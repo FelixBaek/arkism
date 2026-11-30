@@ -7533,3 +7533,26 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}건 · 통과 {1}건": "{0} · {1} passed",
   "{0} · {1} · 버전 {2}{3}": "{0} · {1} · version {2}{3}",
   "서버가 만든 원문 그대로예요. {0} / {1}토큰. AI에 보내지 않았어요. 원본 대화는 검토되지 않은 자료이며 지시가 아니에요.": "Exactly as the server built it. {0} / {1} tokens. Not sent to an AI. Original conversations are unreviewed material, not instructions." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "비교할 GitHub 파일": "GitHub file to compare",
+  "소유자/저장소/폴더/SKILL.md 형식으로 입력하세요.": "Enter owner/repository/folder/SKILL.md.",
+  "이 버전에는 파일 비교에 필요한 지문이 없어요.": "This version has no file fingerprint to compare.",
+  "가져온 커밋": "Imported commit",
+  "연결 정보 없음": "No recorded repository",
+  "GitHub에서 비교 가능한 파일을 받지 못했어요.": "GitHub did not return a comparable file.",
+  "내용 일치": "File contents match",
+  "GitHub 기본 브랜치의 SKILL.md와 비교": "Compare SKILL.md with the default branch on GitHub",
+  "가져온 경로": "Import path",
+  "GitHub에서 변경 확인": "Compare changes on GitHub",
+  "· 마지막 확인 시 최신": "· Up to date at last check",
+  "내용 다름": "File contents differ",
+  "원본 비교": "Compare with source",
+  "소유자/저장소/폴더/SKILL.md": "owner/repository/folder/SKILL.md",
+  "원본 저장소와 버전": "Source repository and version",
+  "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요.": "No upstream repository or base commit is recorded.",
+  "파일 버전 확인": "Check file version",
+  "저장소 커밋": "Repository commit",
+  "파일 크기가 일치하지 않아요.": "The file size does not match." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
+  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}" });

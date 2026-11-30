@@ -44,7 +44,12 @@ export function createToolViews(deps) {
   }
 
   async function refreshTools() {
-    deps.state.data.tools = await loadTools();
+    const generation = deps.generation;
+    const scope = deps.state.scope;
+    const current = () => generation === deps.generation && scope === deps.state.scope;
+    const tools = await loadTools();
+    if (!current()) return;
+    if (tools) deps.state.data.tools = tools;
     deps.renderStatusCard();
     deps.render(false);
     deps.renderDetail();

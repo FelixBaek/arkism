@@ -2,6 +2,7 @@
 // small DOM in crew-dom.cjs, with app.js's helpers copied in their plain form and a recorded request router.
 "use strict";
 const path = require("path");
+require("./browser-modules.cjs");
 const dom = require("./crew-dom.cjs");
 
 const UI = path.join(__dirname, "..");

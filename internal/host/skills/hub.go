@@ -319,6 +319,9 @@ func importPayload(runtime string, row map[string]any, analysis any, scope map[s
 		return nil, hubErr("needs_analysis", str(row["skill_id"]))
 	}
 	origin := map[string]any{"source_type": "import", "original_format": "skill_md", "original_runtime": runtime}
+	if repository == "" && commit == "" {
+		repository, commit = installedGitHubOrigin(filepath.Dir(str(row["path"])))
+	}
 	if repository != "" {
 		origin["repository"] = repository
 	}
@@ -335,6 +338,35 @@ func importPayload(runtime string, row map[string]any, analysis any, scope map[s
 	return map[string]any{"bundle": bundle, "scope": scope, "skill_id": row["skill_id"], "path": row["path"], "content": content,
 		"analysis": analysis, "redact_secrets": true, "origin": origin,
 		"compatibility": compatibility}, nil
+}
+
+// The GitHub installer pins its revision before copying the skill out of git.
+// Older local copies and ZIP imports may have no repository to compare.
+func installedGitHubOrigin(dir string) (string, string) {
+	path := filepath.Join(dir, skillSourceFile)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return "", ""
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", ""
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return "", ""
+	}
+	var meta struct{ Repo, Commit string }
+	raw, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &meta) != nil || !shaRx.MatchString(meta.Commit) {
+		return "", ""
+	}
+	owner, repo, ok := strings.Cut(meta.Repo, "/")
+	if !ok || !ghOwnerRx.MatchString(owner) || !ghSegRx.MatchString(repo) || owner == "." || owner == ".." || repo == "." || repo == ".." {
+		return "", ""
+	}
+	return "https://github.com/" + meta.Repo, meta.Commit
 }
 
 // sameJSON compares two values as their JSON text (Go ints and decoded numbers alike).
