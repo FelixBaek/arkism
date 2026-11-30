@@ -3,10 +3,16 @@ import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
+function normalizedSkillPath(value) {
+  const path = String(value || "").replaceAll("\\", "/");
+  let end = path.length;
+  while (end && path[end - 1] === "/") end--;
+  return path.slice(0, end);
+}
+
 function relativeSkillPath(file, repo) {
-  const norm = (s) => String(s || "").replaceAll("\\", "/").replace(/\/+$/, "");
-  let path = norm(file);
-  const root = norm(repo);
+  let path = normalizedSkillPath(file);
+  const root = normalizedSkillPath(repo);
   if (!root || !path) return null;
   const windows = /^[a-z]:\//i.test(path);
   if (root.startsWith("~/")) {
@@ -23,7 +29,7 @@ export function skillInRepo(file, repo) {
 
 function sameScanFolder(skill, check) {
   if (!check.path) return false;
-  return relativeSkillPath(skill.source_path, check.path.replace(/[\\/]+$/, "") + "/SKILL.md") === "";
+  return relativeSkillPath(skill.source_path, normalizedSkillPath(check.path) + "/SKILL.md") === "";
 }
 
 // Match the selected version, even when multiple agents installed a skill of the same name.
