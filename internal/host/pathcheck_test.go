@@ -53,7 +53,7 @@ func TestMissingPathsWindowsAndRepoBoundary(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := MissingPaths(root, "Run Z:\\arkism-test\\gone.ps1 and skip \\\\host\\share\\x.ps1"); !slices.Equal(got, []string{"Z:/arkism-test/gone.ps1"}) {
+	if got := MissingPaths(root, "Run Z:\\RUNNER~1\\arkism-test\\gone.ps1 and skip \\\\host\\share\\x.ps1"); !slices.Equal(got, []string{"Z:/RUNNER~1/arkism-test/gone.ps1"}) {
 		t.Fatal(got)
 	}
 	if RepoLocalPaths(root, true, []string{"../other-project/gone.ps1"}) {
