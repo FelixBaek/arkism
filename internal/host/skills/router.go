@@ -747,6 +747,32 @@ func sessionProjectKey() string {
 	return host.ProjectKey(cwd)
 }
 
+// recallTool retries a completed empty text search once when the caller supplies
+// another wording. Keep every scope and filter and leave the shared score gate in place.
+func recallTool(args map[string]any) (host.Obj, error) {
+	query := arg(args, "query", "")
+	raw, supplied := args["alternate_query"]
+	if !supplied {
+		return recall(query, args["ids"], args["related_to"], args)
+	}
+	alternate, ok := raw.(string)
+	alternate = strings.TrimSpace(alternate)
+	primary, _ := query.(string)
+	if !ok || alternate == "" || utf8.RuneCountInString(alternate) > 1000 || strings.TrimSpace(primary) == "" || args["ids"] != nil || args["related_to"] != nil {
+		return nil, errors.New("alternate_query requires a text query and another wording of 1 to 1000 characters")
+	}
+	first, err := recall(primary, nil, nil, args)
+	if err != nil || objGet(first, "result") != host.NoRelatedMemory || objGet(first, "degraded") != nil || strings.EqualFold(strings.TrimSpace(primary), alternate) {
+		return first, err
+	}
+	second, err := recall(alternate, nil, nil, args)
+	if err != nil {
+		return nil, err
+	}
+	second.Set("used_alternate_query", true)
+	return second, nil
+}
+
 // recall reads current memories by id (from the SessionStart index) or query.
 // opts carries the search-only options explain and expand_causal (bool) and timezone (IANA name).
 func recall(query, idsArg, relatedTo any, opts map[string]any) (host.Obj, error) {
@@ -1463,7 +1489,7 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 	case "search_knowledge":
 		return searchKnowledge(args)
 	case "recall":
-		return recall(arg(args, "query", ""), args["ids"], args["related_to"], args)
+		return recallTool(args)
 	case "reflect":
 		return reflectAnswer(args)
 	case "browse_memory":
