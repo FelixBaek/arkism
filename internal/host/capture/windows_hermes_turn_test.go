@@ -103,3 +103,36 @@ func TestHermesManagedProfileSeparatesReadOnlyAndCapture(t *testing.T) {
 		t.Fatal("different users shared a capture spool")
 	}
 }
+
+func TestHermesLegacyScopeBindsTheQueuedTurnToItsUserAndAgent(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "capture.token")
+	for name, body := range map[string]string{token: "synthetic", filepath.Join(dir, "capture.runtime-id"): strings.Repeat("b", 64)} {
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := winLocalConn{Mode: "local", URL: "http://127.0.0.1:12345", CaptureTokenFile: token}
+	t.Setenv("ARKISM_WORKSPACE", "trial")
+	t.Setenv("ARKISM_PROJECT", "example")
+	t.Setenv("ARKISM_AGENT", "")
+	seen := map[string]bool{}
+	for _, tc := range []struct{ user, agent string }{{"a", ""}, {"b", ""}, {"b", "assistant"}} {
+		t.Setenv("ARKISM_USER", tc.user)
+		t.Setenv("ARKISM_AGENT", tc.agent)
+		settings, ok := winHermesEnvironment(c)
+		if !ok || !slices.Contains(settings, "ARKISM_USER="+tc.user) {
+			t.Fatal("missing client scope")
+		}
+		var state string
+		for _, setting := range settings {
+			if strings.HasPrefix(setting, "ARKISM_CAPTURE_STATE=") {
+				state = setting
+			}
+		}
+		if state == "" || seen[state] {
+			t.Fatal("two different scopes share the same queue")
+		}
+		seen[state] = true
+	}
+}
