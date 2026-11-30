@@ -1234,6 +1234,12 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "alternate_query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Optional second wording of query in the language the memory was likely written in. Preserve its meaning, names, dates and conditions. Arkism searches it only if the first search completed with no eligible memories. Uses the same filters. Set only with a text query."
+        },
         "related_to": {
           "type": "object",
           "additionalProperties": false,
