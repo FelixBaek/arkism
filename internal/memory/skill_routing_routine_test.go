@@ -45,3 +45,29 @@ func TestRoutineCandidateUsesDeclaredTrigger(t *testing.T) {
 		t.Fatal("greeting requested a briefing")
 	}
 }
+
+func TestUnavailableNamedSkillWithOtherCandidates(t *testing.T) {
+	f := newFixture(t)
+	analysis := detailedSkillAnalysis()
+	analysis.UseWhen = []string{"'/review', 'show design review'라고 할 때"}
+	imp, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: "design-review", Path: "/skills/design-review/SKILL.md", Content: "---\nname: design-review\n---\nReview.", Analysis: analysis})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.SetSkillAvailability(testCtx, f.human, imp.Skill.ID, SkillAvailabilityInput{Scope: scopeA, ExpectedRevision: imp.Skill.Revision, Status: statusActive, Compatibility: map[string]string{"codex": "unsupported"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"design-review", "show design review"} {
+		in := SearchInput{Scope: scopeA, Query: query, Runtime: "codex", ExtraCandidates: []SkillCandidate{{Kind: "plugin", ID: "plugin-charts", Name: "charts", Description: "Plot a chart"}}}
+		out, err := f.svc.RouteSkills(testCtx, f.human, in)
+		if err != nil || len(out.Judgments) != 0 || out.RouteID == "" {
+			t.Fatalf("unrelated substitute for %q: %+v, %v", query, out, err)
+		}
+		in.ExtraCandidates[0].Name = query
+		out, err = f.svc.RouteSkills(testCtx, f.human, in)
+		if err != nil || out.SelectedID != "plugin-charts" {
+			t.Fatalf("lost available explicit match: %+v, %v", out, err)
+		}
+	}
+}
