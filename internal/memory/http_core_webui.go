@@ -17,7 +17,7 @@ const webUIBuildMarker = ".arkism-frontend-output"
 
 // The UI calls only this origin with a Bearer token from sessionStorage; no cookies, so no CSRF surface.
 // Image and font hosts match the desktop shell's CSP (desktop/src-tauri/tauri.conf.json): team cover photos and the web font.
-const webUICSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://images.unsplash.com https://avatars.githubusercontent.com; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+const webUICSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://images.unsplash.com https://avatars.githubusercontent.com; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 
 // Only product asset types are served; anything else in the directory stays private.
 var webUITypes = map[string]string{

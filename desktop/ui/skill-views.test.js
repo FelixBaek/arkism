@@ -611,3 +611,20 @@ test("file comparison uses the monitored checkout root and preserves the spellin
     assert.equal(field.value || "", expected, file);
   }
 });
+
+test("a copied GitHub file link checks the indicated revision and bounds the download", async () => {
+  const { compareSkillFile } = await import("./modules/skillFileVersion.mjs");
+  const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const url = "https://github.com/org/repo/blob/feature/labels/one%20two/SKILL.md?plain=1#L1";
+  const get = async (target, options) => {
+    assert.equal(target, "https://raw.githubusercontent.com/org/repo/feature/labels/one%20two/SKILL.md");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    return new Response("abc");
+  };
+  assert.equal(await compareSkillFile(url, hash, get), true);
+  await assert.rejects(compareSkillFile(url, hash, async () => new Response(new Uint8Array(1048577))), /비교 가능한/);
+  for (const input of [url.replace("/blob/", "/tree/"), url.replace("github.com", "github.com.invalid"), url.replace("one%20two", "%2e%2e"), url.replace("one%20two", "%2F")]) {
+    await assert.rejects(compareSkillFile(input, hash, () => assert.fail("unexpected request")), /형식/);
+  }
+});
