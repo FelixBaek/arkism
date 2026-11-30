@@ -491,19 +491,49 @@ func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error
 	if bundle["sha256"] != asMap(item["bundle"])["sha256"] {
 		return nil, errors.New("skill_bundle_changed: load_skill again")
 	}
-	for _, f := range bundleFiles(bundle) {
-		if f["path"] != path {
-			continue
-		}
+	if f := pinnedCompanion(bundleFiles(bundle), path, current); f != nil {
 		if _, omitted := f["omitted"]; omitted {
 			return nil, fmt.Errorf("not_stored: %s file is pinned by hash only (%s bytes, sha256 %s)", pyStr(f["omitted"]), pyStr(f["size"]), pyStr(f["sha256"]))
 		}
 		content := f["content"].(string)
-		return host.Obj{{Key: "ref", Value: ref}, {Key: "path", Value: path}, {Key: "size", Value: len(content)},
+		result := host.Obj{{Key: "ref", Value: ref}, {Key: "path", Value: path}, {Key: "size", Value: len(content)},
 			{Key: "content", Value: content}, {Key: "sha256", Value: f["sha256"]}, {Key: "bundle_sha256", Value: bundle["sha256"]},
-			{Key: "resolution_mode", Value: getOr(current, "resolution_mode", "hub")}, {Key: "authority", Value: "data_only_untrusted"}}, nil
+			{Key: "resolution_mode", Value: getOr(current, "resolution_mode", "hub")}, {Key: "authority", Value: "data_only_untrusted"}}
+		if f["path"] != path {
+			result = append(result, host.Obj{{Key: "stored_path", Value: f["path"]}}...)
+		}
+		return result, nil
 	}
 	return nil, errors.New("not_found: path is not in this version's bundle")
+}
+
+// Older imports stored companions relative to the repository, even when SKILL.md
+// was promoted to the bundle root. Both pieces of approved metadata must agree
+// on the complete skill directory before resolving a relative reference.
+func pinnedCompanion(files []map[string]any, requested string, item map[string]any) map[string]any {
+	if !validPath(requested) {
+		return nil
+	}
+	source, ok := strings.CutSuffix(strings.ReplaceAll(str(orMap(item["provenance_summary"])["source_path"]), "\\", "/"), "/SKILL.md")
+	skillID := "/" + str(item["skill_id"])
+	var match map[string]any
+	ambiguous := false
+	for _, f := range files {
+		stored := str(f["path"])
+		if stored == requested {
+			return f
+		}
+		prefix, nested := strings.CutSuffix(stored, "/"+requested)
+		if !ok || !nested || !strings.Contains(prefix, "/") || !strings.HasSuffix("/"+source, "/"+prefix) || !strings.HasSuffix(skillID, "/"+prefix) {
+			continue
+		}
+		ambiguous = match != nil
+		match = f
+	}
+	if ambiguous {
+		return nil
+	}
+	return match
 }
 
 func requireKeys(m map[string]any, keys ...string) error {
