@@ -11,9 +11,21 @@ window.ArkismHome = function (ctx) {
 
   // ------------------------------------------------------------ 전체 검색
   const MAX_EACH = 4;
-  let box = null, hits = [], active = 0, serverHits = [], serverQ = "", timer = 0;
+  let box = null, hits = [], active = 0, serverHits = [], serverQ = "", serverOwner = "", timer = 0;
   const searches = globalThis.ArkismKeep.latest(); // a slower search for an older query never replaces a newer one
+  const searchOwner = () => JSON.stringify([state.server, state.token, state.scope]);
   const has = (text, q) => String(text || "").toLowerCase().includes(q);
+  // Match the engine's whole-phrase syntax for the already loaded memory list.
+  function quotedMemoryPattern(q) {
+    const match = /^(?:"([^"]+)"|“([^“”]+)”)$/u.exec(q.trim());
+    const phrase = (match?.[1] || match?.[2] || "").trim();
+    if (!phrase) return null;
+    const word = /[\p{L}\p{N}_]/u;
+    const chars = Array.from(phrase);
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp((word.test(chars[0]) ? "(?:^|[^\\p{L}\\p{N}_])" : "") + escaped +
+      (word.test(chars.at(-1)) ? "(?:$|[^\\p{L}\\p{N}_])" : ""), "iu");
+  }
   function popover() {
     if (box) return box;
     box = el("div", "gsearch");
@@ -32,8 +44,12 @@ window.ArkismHome = function (ctx) {
     const out = [];
     const mems = [];
     const seen = new Set();
-    for (const h of serverHits) if ((!h.collection || h.collection === "memories") && h.text && !seen.has(h.id)) { seen.add(h.id); mems.push(h); }
-    for (const m of d.memories) if (!seen.has(m.id) && has(m.text, q)) { seen.add(m.id); mems.push(m); }
+    const phrase = quotedMemoryPattern(q);
+    const literal = (m) => phrase.test(m.text || "") || phrase.test(m.summary || "");
+    if (serverQ === q && serverOwner === searchOwner()) {
+      for (const h of serverHits) if ((!h.collection || h.collection === "memories") && h.text && !seen.has(h.id) && (!phrase || literal(h))) { seen.add(h.id); mems.push(h); }
+    }
+    for (const m of d.memories) if (!seen.has(m.id) && (phrase ? literal(m) : has(m.text, q))) { seen.add(m.id); mems.push(m); }
     mems.slice(0, each).forEach((m) => out.push({ kind: "memory", id: m.id, title: m.text, where: "MEMORY › 기억", badge: "기억", item: m }));
     d.skills.filter((s) => has(s.name, q) || has(s.description, q)).slice(0, each)
       .forEach((s) => out.push({ kind: "skill", id: s.id, title: s.name, mono: true, where: `스킬${ctx.skillCategory(s) ? ` › ${ctx.skillCategory(s)}` : ""}`, badge: "스킬" }));
@@ -56,16 +72,25 @@ window.ArkismHome = function (ctx) {
   // Server search: exact + full text + meaning, like the agents' own recall; an embedder outage keeps the lexical part.
   function askServer(q) {
     clearTimeout(timer);
+    const t = searches.begin();
+    const owner = searchOwner();
+    const current = () => t.live() && owner === searchOwner();
     if (q.length < 2) { serverHits = []; serverQ = q; return; }
     timer = setTimeout(async () => {
-      const t = searches.begin();
-      const body = { scope: state.scope, query: q, modes: ["exact", "fts", "vector"], purpose: "answer", destination: "internal", limit: MAX_EACH };
-      let items;
-      try { items = (await request("/v1/search", { method: "POST", body: JSON.stringify(body), signal: t.signal }))?.items || []; } catch (_) {
-        try { items = (await request("/v1/search", { method: "POST", body: JSON.stringify({ ...body, modes: ["exact", "fts"] }), signal: t.signal }))?.items || []; } catch (_) { items = []; }
+      if (!current()) return;
+      const quoted = quotedMemoryPattern(q) !== null;
+      const body = { scope: state.scope, query: q, purpose: "answer", destination: "internal", limit: MAX_EACH };
+      if (!quoted) body.modes = ["exact", "fts", "vector"];
+      let items = [];
+      try {
+        items = (await request("/v1/search", { method: "POST", body: JSON.stringify(body), signal: t.signal }))?.items || [];
+      } catch (_) {
+        if (current() && !quoted) {
+          try { items = (await request("/v1/search", { method: "POST", body: JSON.stringify({ ...body, modes: ["exact", "fts"] }), signal: t.signal }))?.items || []; } catch (_) { items = []; }
+        }
       }
-      if (!t.live()) return;
-      serverHits = items; serverQ = q;
+      if (!current()) return;
+      serverHits = items; serverQ = q; serverOwner = owner;
       if (!box?.hidden) paint();
       if (pal?.open) paintPal();
     }, 250);

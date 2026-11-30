@@ -1147,6 +1147,33 @@ test("home search: the server half falls back to lexical modes, and a stale answ
   app.dom.type(search(), ""); await app.settle();
 });
 
+test("global quoted memory search keeps exact labels while typing and with an older server", async () => {
+  await home();
+  const requests = [];
+  const off = route("POST", "/v1/search", (req) => {
+    requests.push(JSON.parse(req.body));
+    return ok({ items: [
+      { id: "short", collection: "memories", text: "The label is Copper Pine 815602." },
+      { id: "long", collection: "memories", text: "Longer number Copper Pine 8156021" },
+      { id: "unrelated", collection: "memories", text: "Unrelated old server result" }
+    ] });
+  });
+  try {
+    app.dom.type(search(), "“COPPER PINE 815602”");
+    await app.settle(300);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].modes, undefined);
+    assert.match(text(gs()), /The label is Copper/);
+    assert.doesNotMatch(text(gs()), /Longer number|Unrelated old server/);
+    app.dom.type(search(), '"Copper Pine 815603"');
+    assert.doesNotMatch(text(gs()), /The label is Copper/);
+    await app.settle(300);
+    assert.doesNotMatch(text(gs()), /The label is Copper|Longer number|Unrelated old server/);
+  } finally {
+    off(); app.dom.type(search(), ""); await app.settle();
+  }
+});
+
 test("home palette: Ctrl K, tabs, keys, results by kind and the empty actions", async () => {
   await home();
   app.dom.key(app.document.body, "k", { ctrlKey: true }); await app.settle();
