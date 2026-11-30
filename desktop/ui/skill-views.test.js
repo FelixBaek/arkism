@@ -545,3 +545,21 @@ test("switching connections during a skill read cancels the pending write", asyn
   assert.equal(s.calls.length, 1);
   assert.equal(s.state.pending.get("a|codex"), "allow");
 });
+
+test("failed version details retry within the same popup", async () => {
+  const sk = SK("a");
+  let attempts = 0;
+  const s = await views({ skills: [sk], handler: async () => {
+    if (++attempts === 1) throw Error("offline");
+    return { analysis: { use_when: ["원고 검토"] } };
+  } });
+  s.state.selected = "skill:a";
+  await s.v.skillDetailV4(sk);
+  const popup = s.doc.querySelector(".detail");
+  assert.match(popup.textContent, /접근 권한을 확인/);
+  assert.doesNotMatch(popup.textContent, /쓰는 때가 적혀 있지/);
+  await btn(popup, "다시 시도").click();
+  await flush();
+  assert.match(popup.textContent, /원고 검토/);
+  assert.equal(attempts, 2);
+});
