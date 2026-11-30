@@ -15,10 +15,14 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 const (
-	builtinVersion      = "1"
+	builtinVersion      = "2"
 	builtinMaxFileBytes = 1 << 20
 	builtinMaxFiles     = 400
 	builtinKeepFindings = 50
@@ -245,7 +249,6 @@ func builtinVerdict(list []builtinFinding) (int, string) {
 }
 
 var (
-	reMDLink  = regexp.MustCompile(`!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(\s+"[^"]*")?\s*\)`)
 	reRefPath = regexp.MustCompile("(?:^|[\\s`'\"(\\[])((?:scripts|references|assets)/[A-Za-z0-9._/-]*[A-Za-z0-9_-]\\.[A-Za-z0-9]{1,8})\\b")
 )
 
@@ -352,7 +355,10 @@ func builtinQuality(folder string) (float64, []string) {
 	} else {
 		issues = append(issues, "깨진 상대 링크 "+strconv.Itoa(broken)+"개")
 	}
-	return float64(min(score, 100)), issues
+	if missingRefs > 0 || broken > 0 {
+		score = min(score, 89) // Grade A requires all referenced files and local links.
+	}
+	return float64(score), issues
 }
 
 // builtinQualityLinks counts mentioned files and relative markdown links that do not exist in the folder.
@@ -364,21 +370,27 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 		}
 	}
 	broken := 0
-	for _, m := range reMDLink.FindAllStringSubmatch(body, -1) {
-		target := m[1]
-		if i := strings.IndexAny(target, "#?"); i >= 0 {
-			target = target[:i]
+	source := []byte(body)
+	doc := goldmark.DefaultParser().Parse(text.NewReader(source))
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
 		}
-		if target == "" || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, "/") || strings.HasPrefix(target, "~") {
-			continue
+		var dest []byte
+		switch n := node.(type) {
+		case *ast.Link:
+			dest = n.Destination
+		case *ast.Image:
+			dest = n.Destination
+		default:
+			return ast.WalkContinue, nil
 		}
-		if t, err := url.PathUnescape(target); err == nil {
-			target = t
-		}
-		if !exists(target) {
+		u, err := url.Parse(string(dest))
+		if err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "~") && !exists(u.Path) {
 			broken++
 		}
-	}
+		return ast.WalkContinue, nil
+	})
 	return missingRefs, broken
 }
 
