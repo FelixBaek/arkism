@@ -163,6 +163,27 @@ func routineSkillRequest(query string) bool {
 	return elementaryCalculation.MatchString(q)
 }
 
+// A use condition may list literal commands, e.g. "'/brief', 'show briefing'라고 할 때".
+func explicitSkillRequest(q string, c SkillCandidate) bool {
+	q = strings.TrimSpace(q)
+	if routineCandidateMatches(q, c) {
+		return true
+	}
+	for _, condition := range c.UseWhen {
+		commands, ok := strings.CutSuffix(strings.TrimSpace(condition), "라고 할 때")
+		if !ok {
+			continue
+		}
+		for command := range strings.SplitSeq(commands, ",") {
+			cmd := strings.TrimSpace(command)
+			if len(cmd) > 2 && (cmd[0] == '\'' || cmd[0] == '"') && cmd[len(cmd)-1] == cmd[0] && strings.EqualFold(cmd[1:len(cmd)-1], q) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func skillQueryVariants(query string) string {
 	terms, seen := []string{}, map[string]bool{}
 	add := func(term string) {
@@ -236,13 +257,13 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	router := s.skillJudge(providers.role("skill_judge"))
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
-	candidates, records := s.skillRouteCandidates(ctx, in, criteria, bundle)
+	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
 	candidates, known := appendRouteExtras(candidates, records, extras)
-	routine := routineSkillRequest(in.Query)
-	if routine {
+	explicitOnly := unavailable || routineSkillRequest(in.Query)
+	if explicitOnly {
 		q := strings.TrimSpace(in.Query)
 		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
-			if routineCandidateMatches(q, c) {
+			if explicitSkillRequest(q, c) {
 				return false
 			}
 			delete(known, c.ID)
@@ -274,7 +295,7 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 			}
 		}
 	}()
-	if routine && len(candidates) == 0 {
+	if explicitOnly && len(candidates) == 0 {
 		return RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}}, nil
 	}
 	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
@@ -315,7 +336,8 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	return result, nil
 }
 
-func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, criteria SearchCriteria, bundle ContextBundle) ([]SkillCandidate, map[string]Record) {
+func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, criteria SearchCriteria, bundle ContextBundle) ([]SkillCandidate, map[string]Record, bool) {
+	var explicitlyUnavailable bool
 	candidates := []SkillCandidate{}
 	records := map[string]Record{}
 	var tools *AgentTools
@@ -334,7 +356,14 @@ func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, crit
 		}
 		if in.Runtime != "" || risky {
 			parent, e := s.Repo.Get(ctx, colSkills, in.Scope, r.SkillID)
-			if e != nil || in.Runtime != "" && effectiveCompatibility(r, parent)[in.Runtime] == "unsupported" || risky && !skillTurnedOn(parent, in.Runtime) {
+			if e != nil || risky && !skillTurnedOn(parent, in.Runtime) {
+				continue
+			}
+			if in.Runtime != "" && effectiveCompatibility(r, parent)[in.Runtime] == "unsupported" {
+				a := r.Analysis
+				if explicitSkillRequest(in.Query, SkillCandidate{ID: r.ID, SkillID: r.SkillID, Name: a.Name, UseWhen: a.UseWhen}) {
+					explicitlyUnavailable = true
+				}
 				continue
 			}
 		}
@@ -346,7 +375,7 @@ func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, crit
 		candidates = append(candidates, c)
 		records[r.ID] = r
 	}
-	return candidates, records
+	return candidates, records, explicitlyUnavailable
 }
 
 // skillTurnedOn: a skill the host scan judged DO_NOT_INSTALL waits until a person marks it
