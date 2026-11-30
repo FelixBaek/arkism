@@ -687,9 +687,9 @@ export function createSkillViews(deps) {
       showOrigin(origin, !!receipt && origin === receipt);
       if (/^[a-f0-9]{64}$/i.test(digest || "")) {
         const check = deps.el("details", "");
-        check.append(deps.el("summary", "v4s-link", "GitHub 기본 브랜치의 SKILL.md와 비교"));
+        check.append(deps.el("summary", "v4s-link", "GitHub의 SKILL.md와 비교"));
         const input = deps.el("input");
-        input.placeholder = "소유자/저장소/폴더/SKILL.md";
+        input.placeholder = "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md";
         input.setAttribute("aria-label", "비교할 GitHub 파일");
         const repo = githubOrigin(origin?.repository || r?.remote);
         const relative = repo && repo.toLowerCase() === githubOrigin(r?.remote).toLowerCase() && relativeSkillPath(sk.source_path, r.repo);
