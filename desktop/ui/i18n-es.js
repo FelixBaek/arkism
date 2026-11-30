@@ -6294,6 +6294,7 @@
  "비교할 GitHub 파일": "GitHub file to compare",
  "소유자/저장소/폴더/SKILL.md 형식으로 입력하세요.": "Enter owner/repository/folder/SKILL.md.",
  "이 버전에는 파일 비교에 필요한 지문이 없어요.": "This version has no file fingerprint to compare.",
+ "이 PC 설치 기록의 커밋": "Commit del registro de instalación de este PC",
  "가져온 커밋": "Imported commit",
  "연결 정보 없음": "No recorded repository",
  "GitHub에서 비교 가능한 파일을 받지 못했어요.": "GitHub did not return a comparable file.",

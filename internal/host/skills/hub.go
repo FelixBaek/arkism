@@ -342,31 +342,93 @@ func importPayload(runtime string, row map[string]any, analysis any, scope map[s
 
 // The GitHub installer pins its revision before copying the skill out of git.
 // Older local copies and ZIP imports may have no repository to compare.
-func installedGitHubOrigin(dir string) (string, string) {
-	path := filepath.Join(dir, skillSourceFile)
+func readInstalledFile(path string, limit int64) []byte {
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
-		return "", ""
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return "", ""
+		return nil
 	}
 	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return "", ""
+		return nil
 	}
-	var meta struct{ Repo, Commit string }
-	raw, err := io.ReadAll(io.LimitReader(file, 4097))
-	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &meta) != nil || !shaRx.MatchString(meta.Commit) {
-		return "", ""
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || int64(len(raw)) > limit {
+		return nil
+	}
+	return raw
+}
+
+type githubInstallReceipt struct{ Repo, Commit, Path string }
+
+var installOwnerRx = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$`)
+
+func readGitHubReceipt(dir string) (githubInstallReceipt, bool) {
+	var meta githubInstallReceipt
+	raw := readInstalledFile(filepath.Join(dir, skillSourceFile), 4096)
+	if json.Unmarshal(raw, &meta) != nil || !shaRx.MatchString(meta.Commit) {
+		return meta, false
 	}
 	owner, repo, ok := strings.Cut(meta.Repo, "/")
-	if !ok || !ghOwnerRx.MatchString(owner) || !ghSegRx.MatchString(repo) || owner == "." || owner == ".." || repo == "." || repo == ".." {
+	return meta, ok && installOwnerRx.MatchString(owner) && ghSegRx.MatchString(repo) && repo != "." && repo != ".."
+}
+
+func installedGitHubOrigin(dir string) (string, string) {
+	meta, ok := readGitHubReceipt(dir)
+	if !ok {
 		return "", ""
 	}
 	return "https://github.com/" + meta.Repo, meta.Commit
+}
+
+// Receipts are written for direct children of configured installation folders.
+// Require a regular SKILL.md beside the receipt and report its actual digest.
+func skillInstallReceipts(dirs []string) []any {
+	out := []any{}
+	seen := map[string]bool{}
+	for _, root := range dirs {
+		root = filepath.Clean(expandHome(root))
+		if !filepath.IsAbs(root) || seen[root] {
+			continue
+		}
+		seen[root] = true
+		entries, _ := os.ReadDir(root)
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			dir := filepath.Join(root, e.Name())
+			meta, ok := readGitHubReceipt(dir)
+			if !ok {
+				continue
+			}
+			if meta.Path != "" && slices.ContainsFunc(strings.Split(meta.Path, "/"), func(p string) bool { return !ghSegRx.MatchString(p) || p == "." || p == ".." }) {
+				continue
+			}
+			upstream := "SKILL.md"
+			if meta.Path != "" {
+				upstream = meta.Path + "/" + upstream
+			}
+			file := filepath.Join(dir, "SKILL.md")
+			reported := filepath.ToSlash(file)
+			if len(reported) > 200 || strings.IndexFunc(reported, func(r rune) bool { return r < 32 }) >= 0 || strings.Contains(reported, "..") || len(upstream) > 300 {
+				continue
+			}
+			raw := readInstalledFile(file, 64000)
+			if len(raw) == 0 {
+				continue
+			}
+			out = append(out, host.Obj{{Key: "file", Value: reported}, {Key: "repository", Value: "https://github.com/" + meta.Repo}, {Key: "commit", Value: meta.Commit}, {Key: "content_hash", Value: digest(raw)}, {Key: "upstream_file", Value: upstream}})
+			if len(out) == 200 {
+				return out
+			}
+		}
+	}
+	return out
 }
 
 // sameJSON compares two values as their JSON text (Go ints and decoded numbers alike).
