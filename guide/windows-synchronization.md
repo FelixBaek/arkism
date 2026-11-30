@@ -45,6 +45,11 @@ Hermes can request context before its first model call. In its existing
 `hooks.pre_llm_call` list, use the installed integration executable with the
 arguments `windows hook hermes`. Quote the absolute executable path if it
 contains spaces. Configure one Arkism handler for this event.
+Start the Hermes CLI interactively and approve that exact command when prompted.
+Run `hermes hooks list` in the same profile and check that the
+`pre_llm_call` entry is allowed. The Windows Store edition runs the hook
+from its package folder and reports the local project in `TERMINAL_CWD`.
+Arkism uses that project for folder exclusions and search scope.
 
 Set the following in the environment used to start Hermes.
 
