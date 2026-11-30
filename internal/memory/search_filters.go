@@ -9,11 +9,12 @@ import (
 )
 
 type SearchCriteria struct {
-	history bool           // Local memory search only; never forwarded to the hub.
-	pending bool           // Candidates waiting for review (provisional recall, recall_quality.go); local only.
-	listing bool           // The question asks for every instance (recall_aggregate.go): the vector lane keeps its tail; local only.
-	Kinds   []string       `json:"kinds,omitempty"`
-	Filters *SearchFilters `json:"filters,omitempty"`
+	literalPhrase *quotedMatch   // Only for an explicitly quoted local memory query.
+	history       bool           // Local memory search only; never forwarded to the hub.
+	pending       bool           // Candidates waiting for review (provisional recall, recall_quality.go); local only.
+	listing       bool           // The question asks for every instance (recall_aggregate.go): the vector lane keeps its tail; local only.
+	Kinds         []string       `json:"kinds,omitempty"`
+	Filters       *SearchFilters `json:"filters,omitempty"`
 	// ProjectKey is the caller's project, e.g. the git repository; it only narrows the
 	// Scope's results: project-reach memories of other keys, or of any key when empty, are left out.
 	ProjectKey string `json:"project_key,omitempty"`
@@ -359,7 +360,7 @@ func (c SearchCriteria) matches(kind string, tags []string, created, updated tim
 	return true
 }
 func (c SearchCriteria) matchesRecord(r Record) bool {
-	return reachVisible(memoryReach(r), r.ReachProject, c.ProjectKey) && c.matchesStatus(r.Status) && c.matches(r.Kind, r.Tags, r.CreatedAt, r.UpdatedAt) &&
+	return c.literalPhrase.matches(r.Text, r.Summary) && reachVisible(memoryReach(r), r.ReachProject, c.ProjectKey) && c.matchesStatus(r.Status) && c.matches(r.Kind, r.Tags, r.CreatedAt, r.UpdatedAt) &&
 		c.matchesIdentity(r.CreatedBy, generatorModel(r), recordFileDigests(r))
 }
 func (c SearchCriteria) matchesHit(h Hit) bool {
@@ -367,7 +368,7 @@ func (c SearchCriteria) matchesHit(h Hit) bool {
 	if h.CreatedAt != nil {
 		created = *h.CreatedAt
 	}
-	return reachVisible(h.Reach, h.ReachProject, c.ProjectKey) && c.matchesStatus(h.Status) && c.matches(h.Kind, h.Tags, created, h.UpdatedAt) &&
+	return c.literalPhrase.matches(h.Text, h.Summary) && reachVisible(h.Reach, h.ReachProject, c.ProjectKey) && c.matchesStatus(h.Status) && c.matches(h.Kind, h.Tags, created, h.UpdatedAt) &&
 		c.matchesIdentity(h.CreatedBy, h.GeneratorModel, hitFileDigests(h))
 }
 

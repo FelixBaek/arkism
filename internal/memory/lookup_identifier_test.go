@@ -1,6 +1,9 @@
 package memory
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestLookupIdentifier(t *testing.T) {
 	for query, want := range map[string]string{
@@ -41,5 +44,45 @@ func TestSearchLiteralIdentifier(t *testing.T) {
 	_, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "VioletCairn874610", Modes: []string{"vector"}})
 	if err != nil || len(f.emb.calls) != 1 {
 		t.Fatal("explicit vector search", err, len(f.emb.calls))
+	}
+}
+
+func TestQuotedMemorySearch(t *testing.T) {
+	t.Run("memory", func(t *testing.T) { testQuotedMemorySearch(t, newFixture(t)) })
+	t.Run("postgres", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Repo = isolatedPostgres(t)
+		testQuotedMemorySearch(t, f)
+	})
+}
+
+func testQuotedMemorySearch(t *testing.T, f *fixture) {
+	t.Helper()
+	right := f.activeMemory("The mark is Copper Pine 815602. 합성 표식은 모래폭포 연두별 87273462. Literal A+B (test).", "first")
+	f.activeMemory("The mark is Copper Pine 8156021.", "second")
+	for i := 0; i < 12; i++ {
+		f.activeMemory(fmt.Sprintf("Copper 815602 Pine distractor %d", i), fmt.Sprintf("other%d", i))
+	}
+	for _, tc := range []struct {
+		query string
+		found bool
+	}{
+		{"\"Copper Pine 815602\"", true}, {"“copper pine 815602”", true},
+		{"“모래폭포 연두별 87273462”", true}, {"\"A+B (test)\"", true},
+		{"\"Copper Pine 815603\"", false}, {"“모래폭포 연두별 87273461”", false},
+	} {
+		before := len(f.emb.calls)
+		got, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: tc.query, Limit: 1})
+		if err != nil || len(f.emb.calls) != before {
+			t.Fatalf("%s: %v, embedding calls %d", tc.query, err, len(f.emb.calls)-before)
+		}
+		if tc.found && (len(got.Items) != 1 || got.Items[0].ID != right.ID) || !tc.found && len(got.Items) != 0 {
+			t.Fatalf("query %q: %d hits", tc.query, len(got.Items))
+		}
+	}
+	for _, q := range []string{"", "\"\"", "say \"hello\"", "\"one\" or \"two\"", "“unfinished"} {
+		if quotedLookup(q) != "" {
+			t.Fatal(q)
+		}
 	}
 }
