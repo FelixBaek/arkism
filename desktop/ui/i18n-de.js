@@ -2,6 +2,7 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["de"] = {
  "strings": {
+ "원문을 열 수 없어요. 다시 열어 보거나 접근 권한을 확인해 주세요.": "Die Quelle konnte nicht geöffnet werden. Öffne sie erneut oder prüfe deine Zugriffsrechte.",
  "켠 모델을 AI 도구에서 골라 쓸 수 있어요.": "Aktivierte Modelle können in KI-Werkzeugen ausgewählt werden.",
  "저장된 자동 선택을 사용 중이에요. 모델을 입력하면 고정돼요.": "Die gespeicherte automatische Auswahl wird verwendet. Die Eingabe eines Modells legt die Auswahl fest.",
  "기본 모델을 골라 주세요.": "Bitte ein Standardmodell auswählen.",
@@ -6313,6 +6314,8 @@
  "파일 크기가 일치하지 않아요.": "The file size does not match."
  },
  "patterns": {
+ "인용 원문 {0} 보기": "Zitierte Quelle {0} ansehen",
+ "인용 원문 {0}개": "Zitierte Quellen: {0}",
  "선택한 {0}판 지침 보기": "Anweisungen für Version {0} anzeigen",
  "근거 기억 {0}개": "{0} Quell-Memories",
  "승인된 다른 AI 정리 {0}개도 근거로 썼어요.": "Zusätzlich {0} freigegebene KI-Zusammenfassungen als Grundlage genutzt.",
