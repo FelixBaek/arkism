@@ -45,11 +45,15 @@ export function createAppConnection(deps) {
     unlockSSH().focus();
   }
 
-  async function open() {
+  async function open(showHome = false) {
     deps.state.caps = await deps.request(`/v1/capabilities?${deps.query()}`);
     firstRun = false;
     deps.$("#unlock").classList.remove("first-run");
     await serverBanner.check();
+    if (showHome) {
+      if (!web()) deps.state.start = 2;
+      deps.go("todo");
+    }
     unlocked(true);
     await deps.loadAll();
     deps.pages.checkUpdate(true);
@@ -205,14 +209,14 @@ export function createAppConnection(deps) {
 
   // 연결은 한 번에 하나: 겹치면 앱의 이전·새 터널과 확정 신호가 서로 엇갈린다.
   let connecting = false;
-  async function sshConnect(form) {
+  async function sshConnect(form, showHome = false) {
     if (connecting) throw new Error("이미 연결하는 중이에요.");
     connecting = true;
-    try { await connectOnce(form); } finally { connecting = false; }
+    try { await connectOnce(form, showHome); } finally { connecting = false; }
   }
 
   // 연결에 실패하면 지금 쓰던 연결을 그대로 둔다.
-  async function connectOnce(form) {
+  async function connectOnce(form, showHome) {
     const bad = sshFormError(form);
     if (bad) throw new Error(bad);
     if (!deps.tauri) throw new Error("서버 연결은 Arkism 앱에서만 돼요.");
@@ -232,7 +236,7 @@ export function createAppConnection(deps) {
       deps.state.scope = { ...deps.defaults, workspace_id: r.workspace_id, project_id: r.project_id };
       // 서버의 Git·스킬 실행도 활성 연결의 포트·개인 키와 승인한 서버 키를 함께 쓴다.
       deps.state.defaults.ssh_host = r.ssh_host;
-      await open();
+      await open(showHome);
     } catch (err) {
       // 앱 쪽에서 새 터널을 닫고 이전 터널을 되살린다. 그래야 돌아간 연결이 실제로 동작한다.
       await deps.tauri.invoke("ssh_connect_done", { ok: false }).catch(() => {});
@@ -274,7 +278,7 @@ export function createAppConnection(deps) {
     };
   }
 
-  async function webConnect(form) {
+  async function webConnect(form, showHome = false) {
     const token = cleanToken(form.token);
     if (!token) throw new Error("접속 토큰을 넣어 주세요. 띄어쓰기 없이 한 줄이어야 해요.");
     deps.state.mode = "remote";
@@ -282,7 +286,7 @@ export function createAppConnection(deps) {
     deps.state.token = token;
     deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id };
     try {
-      await open();
+      await open(showHome);
     } catch (err) {
       deps.state.token = "";
       saveWebToken(globalThis.sessionStorage, "");
@@ -323,14 +327,13 @@ export function createAppConnection(deps) {
     b.lastChild.textContent = "연결하는 중…";
     const form = unlockSSH().read();
     if (web()) {
-      try { await webConnect(form); if (manual === true) deps.go("todo"); }
+      try { await webConnect(form, manual === true); }
       catch (err) { deps.$("#unlock-error").textContent = err.message; unlocked(false); unlockMode(); unlockSSH().focus(); }
       finally { b.disabled = false; b.lastChild.textContent = "연결하기"; }
       return;
     }
     try {
-      await sshConnect(form);
-      if (manual === true) { deps.state.start = 2; deps.go("todo"); }
+      await sshConnect(form, manual === true);
     } catch (err) {
       deps.state.token = "";
       // 키체인에 저장된 비밀번호가 없음: 오류가 아니라 비밀번호 칸으로 안내한다.
