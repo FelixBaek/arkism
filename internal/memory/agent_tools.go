@@ -175,25 +175,42 @@ type AgentTools struct {
 	Requests             []AgentToolRequest    `json:"requests"`
 	SkillChecks          []SkillCheck          `json:"skill_checks,omitempty"`
 	// Scanner names and versions behind SkillChecks, e.g. "skillevaluator 0.4.0 · skillspector 2.12.0".
-	SkillCheckTools string          `json:"skill_check_tools,omitempty"`
-	Agents          []AgentInfo     `json:"agents,omitempty"`
-	SharedDirs      []string        `json:"shared_dirs,omitempty"`
-	MemoryUse       *MemoryUseStats `json:"memory_use,omitempty"`
-	MemoryUse30     *MemoryUseStats `json:"memory_use_30,omitempty"`
-	SkillUpdates    []SkillUpdate   `json:"skill_updates,omitempty"`
-	PCLinks         []PCLink        `json:"pc_links,omitempty"`
-	SkillRepos      []SkillRepo     `json:"skill_repos,omitempty"`
-	AnalysisRun     *AnalysisRun    `json:"analysis_run,omitempty"`
-	Extractor       *Extractor      `json:"extractor,omitempty"`
+	SkillCheckTools   string               `json:"skill_check_tools,omitempty"`
+	Agents            []AgentInfo          `json:"agents,omitempty"`
+	SharedDirs        []string             `json:"shared_dirs,omitempty"`
+	MemoryUse         *MemoryUseStats      `json:"memory_use,omitempty"`
+	MemoryUse30       *MemoryUseStats      `json:"memory_use_30,omitempty"`
+	SkillUpdates      []SkillUpdate        `json:"skill_updates,omitempty"`
+	PCLinks           []PCLink             `json:"pc_links,omitempty"`
+	SkillRepos        []SkillRepo          `json:"skill_repos,omitempty"`
+	AnalysisRun       *AnalysisRun         `json:"analysis_run,omitempty"`
+	Extractor         *Extractor           `json:"extractor,omitempty"`
+	PCCaptureAnalysis *[]PCCaptureAnalysis `json:"pc_capture_analysis,omitempty"`
+}
+
+type PCCaptureAnalysis struct {
+	Agent      string     `json:"agent"`
+	At         *time.Time `json:"at,omitempty"`
+	Unknown    bool       `json:"unknown,omitempty"`
+	Jobs       int        `json:"jobs"`
+	Done       int        `json:"done"`
+	Candidates int        `json:"candidates"`
+	Waiting    int        `json:"waiting"`
+	Failed     int        `json:"failed"`
+	Parked     int        `json:"parked"`
+	Dropped    int        `json:"dropped"`
+	Failure    string     `json:"failure,omitempty"`
 }
 
 // Extractor is what the host runs for 기억 추출 when nothing is picked: the model, its agent CLI and
 // whether that CLI is installed and signed in, with each known CLI's state (ready, login_needed, missing).
 type Extractor struct {
-	Model string            `json:"model"`
-	CLI   string            `json:"cli"`
-	State string            `json:"state"`
-	CLIs  map[string]string `json:"clis,omitempty"`
+	Model     string            `json:"model"`
+	CLI       string            `json:"cli"`
+	State     string            `json:"state"`
+	CLIs      map[string]string `json:"clis,omitempty"`
+	PC        *bool             `json:"pc,omitempty"`
+	Transport string            `json:"transport,omitempty"`
 }
 
 // AnalysisRun is the host's last capture drain that touched a job: how many jobs it settled and how,
@@ -289,7 +306,8 @@ type AgentToolsReport struct {
 	// Absent keeps the last run: an idle drain does not report.
 	AnalysisRun *AnalysisRun `json:"analysis_run,omitempty"`
 	// Absent (an older host) keeps the last one.
-	Extractor *Extractor `json:"extractor,omitempty"`
+	Extractor         *Extractor           `json:"extractor,omitempty"`
+	PCCaptureAnalysis *[]PCCaptureAnalysis `json:"pc_capture_analysis,omitempty"`
 }
 
 const agentToolRequestsKept = 50
@@ -485,6 +503,39 @@ func validAnalysisRun(a *AnalysisRun) bool {
 	return !a.At.IsZero() && code(a.Reason) && code(a.Error) && (a.LastDoneCandidates == nil || *a.LastDoneCandidates >= 0)
 }
 
+func validPCCaptureAnalysis(rows *[]PCCaptureAnalysis) bool {
+	if rows == nil {
+		return true
+	}
+	if len(*rows) > 3 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, r := range *rows {
+		if !slices.Contains([]string{"codex", "hermes", "zcode"}, r.Agent) || seen[r.Agent] {
+			return false
+		}
+		seen[r.Agent] = true
+		if r.Unknown {
+			if r.At != nil || r.Failure != "" || r.Jobs != 0 || r.Done != 0 || r.Candidates != 0 || r.Waiting != 0 || r.Failed != 0 || r.Parked != 0 || r.Dropped != 0 {
+				return false
+			}
+		} else if r.At == nil || r.At.IsZero() {
+			return false
+		}
+		if !slices.Contains([]string{"", "login", "extractor", "other", "candidate_daily_limit"}, r.Failure) ||
+			r.Failure == "candidate_daily_limit" && r.Waiting == 0 {
+			return false
+		}
+		for _, n := range []int{r.Jobs, r.Done, r.Candidates, r.Waiting, r.Failed, r.Parked, r.Dropped} {
+			if n < 0 || n > 1_000_000 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 var extractorStates = []string{"ready", "login_needed", "missing"}
 
 // validExtractor accepts an absent report (the last one is kept).
@@ -492,7 +543,7 @@ func validExtractor(e *Extractor) bool {
 	if e == nil {
 		return true
 	}
-	if !validRunLabel(e.Model, 120) || !agentIDRe.MatchString(e.CLI) || !slices.Contains(extractorStates, e.State) || len(e.CLIs) > 8 {
+	if !validRunLabel(e.Model, 120) || !agentIDRe.MatchString(e.CLI) || !validExtractorStatus(e) || len(e.CLIs) > 8 {
 		return false
 	}
 	for cli, state := range e.CLIs {
@@ -501,6 +552,16 @@ func validExtractor(e *Extractor) bool {
 		}
 	}
 	return true
+}
+
+func validExtractorStatus(e *Extractor) bool {
+	if e.Transport != "" && e.Transport != "native" && e.Transport != "wsl" {
+		return false
+	}
+	if slices.Contains(extractorStates, e.State) {
+		return true
+	}
+	return e.PC != nil && *e.PC && slices.Contains([]string{"configured", "wsl_extractor_unavailable", "extractor_no_key"}, e.State)
 }
 
 func validPCLinks(list []PCLink) bool {
@@ -780,7 +841,7 @@ func validAgentToolsReport(in AgentToolsReport) bool {
 	if !validMemoryUse(in.MemoryUse) || !validMemoryUse(in.MemoryUse30) || !validAnalysisRun(in.AnalysisRun) || !validExtractor(in.Extractor) {
 		return false
 	}
-	return validSharedDirs(in.SharedDirs) && validAgentToolResults(in.Results)
+	return validPCCaptureAnalysis(in.PCCaptureAnalysis) && validSharedDirs(in.SharedDirs) && validAgentToolResults(in.Results)
 }
 
 // validAgentToolsSections checks the report sections a host tool may leave out.
@@ -873,9 +934,58 @@ func (s *Service) ReportAgentTools(ctx context.Context, token string, in AgentTo
 		if in.Extractor != nil {
 			t.Extractor = in.Extractor
 		}
+		if in.PCCaptureAnalysis != nil {
+			if s.CaptureRuntimeID != "" {
+				t.PCCaptureAnalysis = mergePCCaptureAnalysis(t.PCCaptureAnalysis, *in.PCCaptureAnalysis)
+			} else {
+				t.PCCaptureAnalysis = in.PCCaptureAnalysis
+			}
+		}
 		t.settle(in.Results, now)
 		t.expireLogins(now)
 	})
+}
+
+func mergePCCaptureAnalysis(existing *[]PCCaptureAnalysis, incoming []PCCaptureAnalysis) *[]PCCaptureAnalysis {
+	rows := []PCCaptureAnalysis{}
+	if existing != nil {
+		rows = append(rows, (*existing)...)
+	}
+	for _, r := range incoming {
+		idx := slices.IndexFunc(rows, func(v PCCaptureAnalysis) bool { return v.Agent == r.Agent })
+		if idx < 0 {
+			rows = append(rows, r)
+			continue
+		}
+		old := rows[idx]
+		if old.At == nil || r.At != nil && r.At.After(*old.At) {
+			rows[idx] = r
+		}
+	}
+	return &rows
+}
+
+type captureAnalysisReport struct {
+	Scope    Scope             `json:"scope"`
+	Analysis PCCaptureAnalysis `json:"analysis"`
+}
+
+func (s *Service) reportCaptureAnalysis(ctx context.Context, token string, in captureAnalysisReport) error {
+	rows := []PCCaptureAnalysis{in.Analysis}
+	if s.CaptureRuntimeID == "" || !validScope(in.Scope) || !validPCCaptureAnalysis(&rows) {
+		return ErrInvalid
+	}
+	d, err := s.authorize(ctx, token, "write:memory_candidates", in.Scope, "", "")
+	if err != nil {
+		return err
+	}
+	if d.Role != roleService || d.PrincipalID != "pc-capture" {
+		return ErrDenied
+	}
+	_, err = s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, _ time.Time) {
+		t.PCCaptureAnalysis = mergePCCaptureAnalysis(t.PCCaptureAnalysis, rows)
+	})
+	return err
 }
 
 func scopeQuery(r *http.Request) Scope {
@@ -884,6 +994,18 @@ func scopeQuery(r *http.Request) Scope {
 }
 
 func agentToolsRoutes(mux routeRegistrar, s *Service) {
+	mux.HandleFunc("POST /v1/capture/analysis", func(w http.ResponseWriter, r *http.Request) {
+		var in captureAnalysisReport
+		if !decode(w, r, &in) {
+			return
+		}
+		err := s.reportCaptureAnalysis(r.Context(), bearer(r), in)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		respond(w, map[string]bool{"reported": true}, nil)
+	})
 	agentToolLoginRoutes(mux, s)
 	galleryArchiveRoutes(mux, s)
 	mux.HandleFunc("GET /v1/agent_tools", func(w http.ResponseWriter, r *http.Request) {

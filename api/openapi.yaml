@@ -2344,6 +2344,40 @@
         }
       }
     },
+    "/v1/capture/analysis": {
+      "post": {
+        "operationId": "postV1CaptureAnalysis",
+        "summary": "Report standalone PC capture analysis",
+        "parameters": [{ "name": "X-Arkism-Runtime-Id", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "description": "Requires the pc-capture service, write:memory_candidates and matching X-Arkism-Runtime-Id. Newer per-agent observations replace older ones.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["scope", "analysis"], "additionalProperties": false,
+          "properties": { "scope": { "$ref": "#/components/schemas/Scope" }, "analysis": { "$ref": "#/components/schemas/WireResponsePCCaptureAnalysis" } }
+        } } } },
+        "responses": { "200": { "description": "Reported", "content": { "application/json": { "schema": { "type": "object", "properties": { "reported": { "type": "boolean", "const": true } }, "required": ["reported"] } } } },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          } }
+      }
+    },
     "/v1/capture": {
       "post": {
         "operationId": "captureClaims",
@@ -65328,6 +65362,19 @@
                 "type": "null"
               }
             ]
+          },
+          "pc_capture_analysis": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponsePCCaptureAnalysis"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -76082,6 +76129,12 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "pc": {
+            "type": "boolean"
+          },
+          "transport": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -81400,6 +81453,58 @@
         "x-go-type": "memory.SkillInstallReceipt",
         "x-go-source": "internal/memory/agent_tools.go",
         "description": "SkillInstallReceipt describes the local copy inspected by the reporting host."
+      },
+      "WireResponsePCCaptureAnalysis": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unknown": {
+            "type": "boolean"
+          },
+          "jobs": {
+            "type": "integer"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "candidates": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "parked": {
+            "type": "integer"
+          },
+          "dropped": {
+            "type": "integer"
+          },
+          "failure": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "agent",
+          "jobs",
+          "done",
+          "candidates",
+          "waiting",
+          "failed",
+          "parked",
+          "dropped"
+        ],
+        "x-go-type": "memory.PCCaptureAnalysis",
+        "x-go-source": "internal/memory/agent_tools.go"
       }
     },
     "headers": {

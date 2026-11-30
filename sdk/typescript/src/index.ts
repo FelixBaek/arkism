@@ -294,7 +294,7 @@ export type WireResponseInspection = { "rules_version": string; "redacted": bool
 export type WireResponseReflection = { "task_type": string; "outcome": string; "failure_reason": string; "lesson": string; "verification_method": string; "evaluation_score": number; "verified": boolean; "run_id": string; "skill_id": string; "skill_version": string; "evaluation_id": string };
 export type WireResponseSkillAnalysis = { "skill_id": string; "version": string; "content_hash": string; "name": string; "description": string; "problem": string; "use_when": ((Array<string> | null)); "avoid_when": ((Array<string> | null)); "input_format": string; "output_format": string; "tools": ((Array<string> | null)); "apis": ((Array<string> | null)); "permissions": ((Array<string> | null)); "secret_names": ((Array<string> | null)); "reads": boolean; "writes": boolean; "external_transfer": boolean; "irreversible_actions": ((Array<string> | null)); "agents": ((Array<string> | null)); "environments": ((Array<string> | null)); "dependencies": ((Array<string> | null)); "conflicts": ((Array<string> | null)); "success_criteria": ((Array<string> | null)); "failure_types": ((Array<string> | null)); "verification": ((Array<string> | null)); "example_requests": ((Array<string> | null)); "evaluation_stats": (({ [key: string]: number } | null)); "source_path": string; "source_file": string };
 export type WireResponseSkillOrigin = { "source_type": string; "repository"?: string; "commit"?: string; "original_format"?: string; "original_runtime"?: string; "derived_from"?: string };
-export type WireResponseAgentTools = { "collected_at"?: string; "servers": ((Array<WireResponseAgentToolEntry> | null)); "plugins": ((Array<WireResponseAgentToolEntry> | null)); "requests": ((Array<WireResponseAgentToolRequest> | null)); "skill_checks"?: Array<WireResponseSkillCheck>; "skill_check_tools"?: string; "agents"?: Array<WireResponseAgentInfo>; "shared_dirs"?: Array<string>; "memory_use"?: WireResponseMemoryUseStats; "memory_use_30"?: WireResponseMemoryUseStats; "skill_updates"?: Array<WireResponseSkillUpdate>; "pc_links"?: Array<WireResponsePCLink>; "skill_repos"?: Array<WireResponseSkillRepo>; "analysis_run"?: WireResponseAnalysisRun; "extractor"?: WireResponseExtractor; "skill_install_receipts": ((Array<WireResponseSkillInstallReceipt> | null)) };
+export type WireResponseAgentTools = { "collected_at"?: string; "servers": ((Array<WireResponseAgentToolEntry> | null)); "plugins": ((Array<WireResponseAgentToolEntry> | null)); "requests": ((Array<WireResponseAgentToolRequest> | null)); "skill_checks"?: Array<WireResponseSkillCheck>; "skill_check_tools"?: string; "agents"?: Array<WireResponseAgentInfo>; "shared_dirs"?: Array<string>; "memory_use"?: WireResponseMemoryUseStats; "memory_use_30"?: WireResponseMemoryUseStats; "skill_updates"?: Array<WireResponseSkillUpdate>; "pc_links"?: Array<WireResponsePCLink>; "skill_repos"?: Array<WireResponseSkillRepo>; "analysis_run"?: WireResponseAnalysisRun; "extractor"?: WireResponseExtractor; "skill_install_receipts": ((Array<WireResponseSkillInstallReceipt> | null)); "pc_capture_analysis"?: ((Array<WireResponsePCCaptureAnalysis> | null)) };
 export type WireResponseAgentToolEntry = { "name": string; "transport": string; "target"?: string; "agents": (({ [key: string]: string } | null)); "note"?: string; "login"?: { [key: string]: string }; "tools"?: Array<WireResponseAgentTool>; "calls"?: WireResponseAgentToolCalls; "version"?: string; "desc"?: string; "contents"?: Array<WireResponsePluginItem> };
 export type WireResponseAgentTool = { "name": string; "desc"?: string; "risky"?: boolean };
 export type WireResponseAgentToolCalls = { "today": number; "recent"?: Array<WireResponseAgentToolCall> };
@@ -577,7 +577,7 @@ export type ContextViewObservationV1 = { "protocol": "context-view-exclusion-v1"
 export type WireResponseRoutingAttribution = { "decision_id": string; "decided_at": string; "decision": string; "group"?: string; "view_hash"?: string; "chosen": string; "fallbacks": ((Array<string> | null)); "attempts": ((Array<WireResponseRoutingAttributionAttempt> | null)); "stopped"?: string; "arm"?: string; "origin"?: WireResponseRoutingOrigin };
 export type WireResponseRoutingAttributionAttempt = { "index": number; "model": string; "ok": boolean; "error"?: string; "latency_ms": number };
 export type WireResponseUsageCall = { "tool": string; "at": string; "ms": number; "err"?: string };
-export type WireResponseExtractor = { "model": string; "cli": string; "state": string; "clis"?: { [key: string]: string } };
+export type WireResponseExtractor = { "model": string; "cli": string; "state": string; "clis"?: { [key: string]: string }; "pc"?: boolean; "transport"?: string };
 export type WireResponseRoutingRule = { "kind": string; "model": string };
 export type WireResponseCrewHook = { "url": string; "header": string; "token": string; "this_pc_only": boolean };
 export type WireRequestCrewHookInput = { "scope"?: WireRequestScope };
@@ -709,6 +709,7 @@ export type SkillRollbackQualificationPlan = { "dataset_sha256": string; "enviro
 export type WireResponseSkillRollbackQualificationPlan = { "dataset_sha256": string; "environment_sha256": string; "max_cost": number; "max_duration_ms": number; "tasks": ((Array<WireResponseSkillHoldoutTask> | null)) };
 export type WireRequestSkillRollbackQualificationPlan = { "dataset_sha256"?: string; "environment_sha256"?: string; "max_cost"?: number; "max_duration_ms"?: number; "tasks"?: ((Array<WireRequestSkillHoldoutTask> | null)) };
 export type WireResponseSkillInstallReceipt = { "file": string; "repository": string; "commit": string; "content_hash": string; "upstream_file": string };
+export type WireResponsePCCaptureAnalysis = { "agent": string; "at"?: string; "unknown"?: boolean; "jobs": number; "done": number; "candidates": number; "waiting": number; "failed": number; "parked": number; "dropped": number; "failure"?: string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8080 */
@@ -955,6 +956,10 @@ export class ArkismClient {
   /** GET /v1/capture/readiness — Check automatic capture permissions and extraction settings */
   captureReadiness(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<{ "extraction_enabled": boolean; "write_authorized": boolean; "runtime_id"?: string }> {
     return this.request("GET", `/v1/capture/readiness`, query, undefined);
+  }
+  /** POST /v1/capture/analysis — Report standalone PC capture analysis */
+  postV1CaptureAnalysis(headers: { "X-Arkism-Runtime-Id": string }, body: { "scope": Scope; "analysis": WireResponsePCCaptureAnalysis }): Promise<{ "reported": true }> {
+    return this.request("POST", `/v1/capture/analysis`, undefined, body, headers);
   }
   /** POST /v1/capture — capture claims with optional exact archive provenance */
   captureClaims(body: CaptureInput): Promise<unknown> {

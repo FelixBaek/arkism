@@ -250,6 +250,10 @@ class ArkismClient(BaseClient):
         """GET /v1/capture/readiness — Check automatic capture permissions and extraction settings"""
         return self.request("GET", "/v1/capture/readiness", query, None)
 
+    def post_v1_capture_analysis(self, body=None, headers=None):
+        """POST /v1/capture/analysis — Report standalone PC capture analysis; headers: X-Arkism-Runtime-Id"""
+        return self.request("POST", "/v1/capture/analysis", None, body, headers=headers)
+
     def capture_claims(self, body=None):
         """POST /v1/capture — capture claims with optional exact archive provenance"""
         return self.request("POST", "/v1/capture", None, body)
