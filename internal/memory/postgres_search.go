@@ -180,6 +180,9 @@ func pgCriteria(criteria SearchCriteria, start int) (string, []any) {
 		args = append(args, value)
 		next++
 	}
+	if criteria.literalPhrase != nil {
+		add("(doc->>'text' ~* $%[1]d OR doc->>'summary' ~* $%[1]d)", criteria.literalPhrase.postgres)
+	}
 	if len(criteria.Kinds) > 0 {
 		add("doc->>'kind' = ANY($%d::text[])", criteria.Kinds)
 	}

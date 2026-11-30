@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -50,9 +51,63 @@ func containsLookupIdentifier(text, id string) bool {
 	return false
 }
 
+// quotedLookup recognizes a single explicitly quoted search phrase. A request
+// containing prose outside the quotes or multiple phrases keeps normal recall.
+func quotedLookup(query string) string {
+	q := strings.TrimSpace(query)
+	for _, pair := range [][2]string{{"\"", "\""}, {"“", "”"}} {
+		body, ok := strings.CutPrefix(q, pair[0])
+		if !ok {
+			continue
+		}
+		body, ok = strings.CutSuffix(body, pair[1])
+		if ok && !strings.Contains(body, pair[0]) && !strings.Contains(body, pair[1]) {
+			return strings.TrimSpace(body)
+		}
+	}
+	return ""
+}
+
+// Match complete words at the edges so a quoted ticket number cannot also
+// match a longer number. Treat all characters inside the quotes literally.
+type quotedMatch struct {
+	local    *regexp.Regexp
+	postgres string
+}
+
+func (q *quotedMatch) matches(text, summary string) bool {
+	return q == nil || q.local.MatchString(text) || q.local.MatchString(summary)
+}
+
+func quotedPattern(phrase string) *quotedMatch {
+	runes := []rune(phrase)
+	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) }
+	expr := regexp.QuoteMeta(phrase)
+	pg := expr
+	if word(runes[0]) {
+		expr = "(?:^|[^\\pL\\pN_])" + expr
+		// Some PostgreSQL locales classify only ASCII as word characters.
+		// The Go matcher checks Unicode boundaries on every retained record.
+		if runes[0] <= unicode.MaxASCII {
+			pg = `\m` + pg
+		}
+	}
+	if word(runes[len(runes)-1]) {
+		expr += "(?:$|[^\\pL\\pN_])"
+		if runes[len(runes)-1] <= unicode.MaxASCII {
+			pg += `\M`
+		}
+	}
+	return &quotedMatch{local: regexp.MustCompile("(?i)" + expr), postgres: pg}
+}
+
 func (in *SearchInput) configureLiteralLookup(collection string) {
 	if collection == colMemories && len(in.Modes) == 0 && !in.IncludeInactive && in.RelatedTo == nil && in.contextView == nil && in.retrievalQuery == "" && !in.ExpandCausal {
-		if id := lookupIdentifier(in.Query); id != "" {
+		if phrase := quotedLookup(in.Query); phrase != "" {
+			in.literalPhrase = quotedPattern(phrase)
+			in.retrievalQuery = phrase
+			in.Modes = []string{"fts"}
+		} else if id := lookupIdentifier(in.Query); id != "" {
 			in.literalIdentifier = id
 			in.retrievalQuery = id
 			in.Modes = []string{"fts"}
