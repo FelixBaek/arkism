@@ -411,9 +411,9 @@ export function startApp() {
   // did the host report lately, and does any of its MCP servers wait for a sign-in.
   function agentHealth(key) {
     const t = state.data.tools;
-    if (!t?.collected_at || state.loadError) return state.loading ? ["", "확인 중", "서버 보고를 기다리는 중"] : ["", "알 수 없음", "서버 보고를 받지 못했어요"]; // a failed reload keeps the last list on screen, not its agents as current (#187)
+    const unavailable = window.ArkismHomeStart.inventoryStatus(state);
+    if (unavailable) return unavailable;
     const age = Math.round((Date.now() - new Date(t.collected_at).getTime()) / 60000);
-    if (age > 15) return ["bad", "끊김", `서버 보고가 ${age}분째 없어요`];
     const info = (t.agents || []).find((a) => a.id === key);
     // the report is in, so an agent it leaves out is not still being checked (#189)
     if (!info) return t.agents ? ["bad", "연결 안 됨", "서버 보고에 이 에이전트가 없어요"] : ["", "알 수 없음", "이 서버는 에이전트 상태를 보고하지 않아요"];

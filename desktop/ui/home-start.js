@@ -36,6 +36,15 @@
   /** @type {[RegExp, string][]} */
   const AGENT_DIRS = [[/[\\/]\.claude([\\/]|\.json$)|[\\/]claude[\\/]/i, "Claude Code"], [/[\\/]\.codex[\\/]/i, "Codex"], [/[\\/]\.gemini[\\/]/i, "Gemini CLI"],
     [/[\\/]\.grok[\\/]/i, "Grok"], [/zcode/i, "ZCode"], [/opencode/i, "OpenCode"], [/cursor/i, "Cursor"], [/[\\/]\.?hermes[\\/]/i, "Hermes Agent"]];
+  function inventoryStatus(state, now = Date.now()) {
+    const stamp = Date.parse(state.data.tools?.collected_at);
+    if (state.loadError || !Number.isFinite(stamp) || stamp > now + 60000) {
+      return state.loading ? ["", "확인 중", "서버 보고를 기다리는 중"] : ["", "알 수 없음", "서버 보고를 받지 못했어요"];
+    }
+    const age = Math.round((now - stamp) / 60000);
+    return age > 15 ? ["bad", "끊김", `서버 보고가 ${age}분째 없어요`] : null;
+  }
+
   function setupSummary(rec) {
     if (!rec || typeof rec !== "object") return null;
     if (rec.ok === false) return { ok: false, agents: [], backup: "", error: String(rec.error || "") };
@@ -105,20 +114,26 @@
         row(list, "에이전트 연결", "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요.", ["warn", "연결 안 됨"], [retry]);
         return;
       }
+      const unavailable = inventoryStatus(state);
       const names = linked.map((a) => a.name);
-      const words = setup?.agents.length ? setup.agents : names;
-      const parts = [words.length ? `${words.join(" · ")}에 Arkism을 이었어요. 열려 있는 에이전트는 다시 시작하세요.` : "Claude Code나 Codex를 설치하면 1분 안에 이어져요."];
+      const words = setup?.agents.length ? setup.agents : unavailable ? [] : names;
+      const parts = [words.length ? `${words.join(" · ")}에 Arkism을 이었어요. 열려 있는 에이전트는 다시 시작하세요.` : unavailable?.[2] || "Claude Code나 Codex를 설치하면 1분 안에 이어져요."];
+      if (unavailable && words.length) parts.push(el("br"), unavailable[2]);
       if (setup?.backup) {
         const where = el("span", "mono", setup.backup);
         where.setAttribute("data-no-i18n", "");
         parts.push(el("br"), "바꾸기 전 파일은 여기 있어요: ", where);
       }
-      const badge = !t?.collected_at ? ["", "확인 중"] : linked.length ? ["ok", "연결됨"] : ["warn", "없음"];
-      row(list, "에이전트 연결", parts, badge, linked.length ? [] : [button("에이전트 관리", "small", null, toAgents)]);
+      const badge = unavailable || (linked.length ? ["ok", "연결됨"] : ["warn", "없음"]);
+      row(list, "에이전트 연결", parts, badge, !unavailable && linked.length ? [] : [button("에이전트 관리", "small", null, toAgents)]);
     }
     function extractorRow(list) {
       const issue = extractorIssue(state.data.tools), x = state.data.tools?.extractor;
       if (issue) { row(list, "기억 뽑을 모델", `${issue.title}. ${issue.text}`, ["warn", issue.short], issueActions(issue)); return; }
+      if (x?.state === "configured") {
+        row(list, "기억 뽑을 모델", cliName(x.cli), ["", "설정됨"], [button("바꾸기", "small ghost", null, toRoles)]);
+        return;
+      }
       if (x?.state === "ready") { row(list, "기억 뽑을 모델", `${cliName(x.cli)}로 대화에서 기억 후보를 뽑아요.`, ["ok", "준비됨"], [button("바꾸기", "small ghost", null, toRoles)]); return; }
       row(list, "기억 뽑을 모델", "에이전트가 처음 보고하면 여기에 보여요.", ["", "확인 중"]);
     }
@@ -165,7 +180,7 @@
 
   // The CLI that runs 기억 추출, as every screen names it; "" before the host reports one.
   const extractorName = (tools) => (tools?.extractor?.cli ? cliName(tools.extractor.cli) : "");
-  const api = { create, extractorIssue, extractorName, setupSummary, EXTRACTOR_CODES };
+  const api = { create, extractorIssue, extractorName, setupSummary, inventoryStatus, EXTRACTOR_CODES };
   if (typeof window === "undefined" && typeof module === "object" && module.exports) module.exports = api;
   else root.ArkismHomeStart = api;
 })(typeof window === "object" ? window : globalThis);
