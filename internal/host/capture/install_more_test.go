@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,17 @@ func TestInstOpenCodeAndCursorGetTheMCPServerAndUninstallTakesOnlyItOut(t *testi
 // install changes nothing, a layout the editor cannot keep stops the install before any write, and
 // disconnecting gives back the file as it was.
 func TestInstHermesGetsTheMCPServerAndUninstallRestoresTheFile(t *testing.T) {
+	for _, format := range []struct{ name, marker, newline string }{
+		{"lf", "", "\n"}, {"crlf-with-bom", "\uFEFF", "\r\n"},
+	} {
+		t.Run(format.name, func(t *testing.T) {
+			testInstHermesRoundTrip(t, format.marker, format.newline)
+		})
+	}
+}
+
+func testInstHermesRoundTrip(t *testing.T, marker, newline string) {
+	t.Helper()
 	root := instInstallFixture(t)
 	instRun(t, root)
 	hh := host.HermesHome(root)
@@ -75,6 +87,7 @@ func TestInstHermesGetsTheMCPServerAndUninstallRestoresTheFile(t *testing.T) {
 	cfg := filepath.Join(hh, "config.yaml")
 	os.MkdirAll(hh, 0o755)
 	before := "# mine\nmodel:\n  default: x  # keep\nmcp_servers:\n  web:\n    url: https://example.com/mcp\n"
+	before = marker + strings.ReplaceAll(before, "\n", newline)
 	os.WriteFile(cfg, []byte(before), 0o644)
 	instRun(t, root)
 	once, _ := os.ReadFile(cfg)
@@ -84,7 +97,7 @@ func TestInstHermesGetsTheMCPServerAndUninstallRestoresTheFile(t *testing.T) {
 	client := filepath.Join(root, ".config", "arkism", instClient)
 	if err != nil || string(once) != string(twice) || !strings.HasPrefix(string(twice), before) || len(servers) != 2 ||
 		servers["arkism"].Def["command"] != client || !eq(servers["arkism"].Def["args"], []any{"windows", "mcp", "hermes"}) {
-		t.Fatalf("%v\n%s", err, twice)
+		t.Fatalf("parse=%v stable=%t prefix=%t servers=%d command=%q want=%q args=%v", err, bytes.Equal(once, twice), strings.HasPrefix(string(twice), before), len(servers), servers["arkism"].Def["command"], client, servers["arkism"].Def["args"])
 	}
 	if _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
