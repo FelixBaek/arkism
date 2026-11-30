@@ -829,6 +829,8 @@
  "모델": "Modèle",
  "모든 모델": "Tous les modèles",
  "최근 사용": "Dernière utilisation",
+ "동명 폴더 검사": "Analyse du dossier homonyme",
+ "동명 폴더 보안": "Sécurité du dossier homonyme",
  "폴더 검사": "Vérification du dossier",
  "설명 충실도": "Complétude de la description",
  "품질": "Qualité",

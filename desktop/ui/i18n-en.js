@@ -830,6 +830,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "모델": "Model",
   "모든 모델": "All models",
   "최근 사용": "Last used",
+  "동명 폴더 검사": "Same-name folder check",
+  "동명 폴더 보안": "Same-name folder security",
   "폴더 검사": "Folder check",
   "설명 충실도": "Description completeness",
   "품질": "Quality",
