@@ -23,6 +23,20 @@ test("repository paths and default-branch file comparisons use the selected sour
 
 const AGENTS = [["claude_code", "Claude Code", "cc"], ["codex", "Codex", "cx"], ["gemini", "Gemini", "gm"]];
 
+test("GitHub version checks keep Korean names, spaces and URL punctuation in their file segment", async () => {
+  const { compareSkillFile } = await import("./modules/skillFileVersion.mjs");
+  const folder = "한국어 초안 #1?100%";
+  const expected = "https://api.github.com/repos/example/skills/contents/" + encodeURIComponent(folder) + "/SKILL.md";
+  const get = async url => {
+    assert.equal(url, expected);
+    return { ok: true, json: async () => ({ type: "file", encoding: "base64", size: 0, content: "" }) };
+  };
+  assert.equal(await compareSkillFile("example/skills/" + folder + "/SKILL.md", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", get), true);
+  for (const path of ["example/../x/SKILL.md", "example/skills//SKILL.md", "example/skills/a\\b/SKILL.md"]) {
+    await assert.rejects(compareSkillFile(path, "0".repeat(64), get), /형식/);
+  }
+});
+
 function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
   const doc = createDocument();
   globalThis.document = doc;
