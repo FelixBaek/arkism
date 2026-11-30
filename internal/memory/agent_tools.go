@@ -516,21 +516,27 @@ func validPCCaptureAnalysis(rows *[]PCCaptureAnalysis) bool {
 			return false
 		}
 		seen[r.Agent] = true
-		if r.Unknown {
-			if r.At != nil || r.Failure != "" || r.Jobs != 0 || r.Done != 0 || r.Candidates != 0 || r.Waiting != 0 || r.Failed != 0 || r.Parked != 0 || r.Dropped != 0 {
-				return false
-			}
-		} else if r.At == nil || r.At.IsZero() {
+		if !validPCObservation(r) {
 			return false
 		}
-		if !slices.Contains([]string{"", "login", "extractor", "other", "candidate_daily_limit"}, r.Failure) ||
-			r.Failure == "candidate_daily_limit" && r.Waiting == 0 {
+	}
+	return true
+}
+
+func validPCObservation(r PCCaptureAnalysis) bool {
+	if r.Unknown {
+		return r == (PCCaptureAnalysis{Agent: r.Agent, Unknown: true})
+	}
+	if r.At == nil || r.At.IsZero() {
+		return false
+	}
+	if !slices.Contains([]string{"", "login", "extractor", "other", "candidate_daily_limit"}, r.Failure) ||
+		r.Failure == "candidate_daily_limit" && r.Waiting == 0 {
+		return false
+	}
+	for _, n := range []int{r.Jobs, r.Done, r.Candidates, r.Waiting, r.Failed, r.Parked, r.Dropped} {
+		if n < 0 || n > 1_000_000 {
 			return false
-		}
-		for _, n := range []int{r.Jobs, r.Done, r.Candidates, r.Waiting, r.Failed, r.Parked, r.Dropped} {
-			if n < 0 || n > 1_000_000 {
-				return false
-			}
 		}
 	}
 	return true
