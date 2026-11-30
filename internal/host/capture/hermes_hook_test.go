@@ -157,6 +157,68 @@ func TestHermesArchiveRechecksExactWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestHermesArchiveVerifiesStoredTurnBeforeReturningEvidence(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "settings.json"))
+	const prompt = "Check the synthetic tulip receipt."
+	locator := map[string]any{"origin": "hermes", "device": client(), "session_id": "tulip",
+		"turn": strings.Repeat("b", 32), "prompt_sha256": sha256Hex([]byte(prompt))}
+	users := []any{map[string]any{"text": prompt, "at": host.NowISO()}}
+	oldPost := capPost
+	t.Cleanup(func() { capPost = oldPost })
+	var header map[string]any
+	store := newFakeArchive(t)
+	var calls []string
+	echo := prompt
+	capPost = func(route string, payload any, _ time.Duration) (map[string]any, error) {
+		data := payload.(map[string]any)
+		endpoint := filepath.Base(route)
+		calls = append(calls, endpoint)
+		switch endpoint {
+		case "get":
+			if header == nil {
+				return nil, &host.HTTPError{Code: 404}
+			}
+			return header, nil
+		case "chunks", "commit":
+			result, err := store.post(endpoint, data)
+			if endpoint == "commit" {
+				header = data
+				header["state"] = "active"
+				var line map[string]string
+				if err := json.Unmarshal(store.chunks[str(header["sha256"])], &line); err != nil || len(line) != 2 || line["role"] != "user" || line["content"] != prompt {
+					t.Fatal("archive must contain the typed turn alone")
+				}
+			}
+			return result, err
+		case "message":
+			return map[string]any{"ref": data["ref"], "text": echo, "role": "user", "authority": "data_only_untrusted"}, nil
+		default:
+			t.Fatalf("unexpected endpoint %s", endpoint)
+			return nil, nil
+		}
+	}
+	for _, want := range []string{"get,chunks,commit,get,message", "get,message"} {
+		calls = nil
+		linked, err := evidencePrepareHermes(locator, users, dir)
+		if err != nil || len(linked) != 1 || strings.Join(calls, ",") != want {
+			t.Fatalf("archive sequence %v: %v", calls, err)
+		}
+		refs := anyList(autosaveGet(linked[0], "archive_refs"))
+		if len(refs) != 1 || autosaveGet(refs[0], "sha256") != str(header["sha256"]) {
+			t.Fatal("verified archive reference missing")
+		}
+	}
+	echo = "another turn"
+	if linked, err := evidencePrepareHermes(locator, users, dir); err == nil || len(linked) != 0 {
+		t.Fatal("accepted an archive that returned a different message")
+	}
+	header["session_id"] = "different-session"
+	if linked, err := evidencePrepareHermes(locator, users, dir); err == nil || len(linked) != 0 {
+		t.Fatal("accepted a different session's archive")
+	}
+}
+
 func TestHermesTurnReplayKeepsPreparedJobAndReceipt(t *testing.T) {
 	oldState, oldOff, oldDrain := capState, capAgentOff, spawnDrain
 	t.Cleanup(func() { capState, capAgentOff, spawnDrain = oldState, oldOff, oldDrain })
@@ -208,6 +270,65 @@ func TestHermesTurnReplayKeepsPreparedJobAndReceipt(t *testing.T) {
 	call(cwd, "Always keep synthetic answers short.")
 	if wakes != 2 {
 		t.Fatal("excluded folder resumed capture")
+	}
+}
+
+func TestHermesInterruptedSpoolCannotBeReplacedByAnotherTurn(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "pending.json")
+	const prompt = "Inspect the synthetic receipt."
+	job := map[string]any{"event_id": "one", "cwd": dir, "users": []any{map[string]any{"text": prompt}}}
+	if err := ensureHermesSpool(path, job, prompt); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureHermesSpool(path, job, prompt); err != nil {
+		t.Fatal("recovering identical pending turn", err)
+	}
+	if err := ensureHermesSpool(path, job, "different"); err == nil {
+		t.Fatal("changed turn accepted")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(prepared) {
+		t.Fatal("pending turn was overwritten")
+	}
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureHermesSpool(path, job, prompt); err == nil {
+		t.Fatal("corrupt pending turn reused")
+	}
+}
+
+func TestHermesPrunesExpiredReceiptsAfterTheirJobHasCleared(t *testing.T) {
+	root, spool := t.TempDir(), t.TempDir()
+	old := time.Unix(int64(timeNow()-spoolTTL)-10, 0)
+	for _, name := range []string{"pending", "completed", "recent"} {
+		key := sha256Hex([]byte(name))
+		receipt := filepath.Join(root, key+".json")
+		if err := os.WriteFile(receipt, []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if name != "recent" {
+			if err := os.Chtimes(receipt, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if name == "pending" {
+			if err := os.WriteFile(filepath.Join(spool, "hermes-"+key+".json"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := pruneHermesReceipts(root, spool); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"pending": true, "completed": false, "recent": true} {
+		if exists(filepath.Join(root, sha256Hex([]byte(name))+".json")) != want {
+			t.Fatalf("incorrect receipt retention for %s", name)
+		}
 	}
 }
 

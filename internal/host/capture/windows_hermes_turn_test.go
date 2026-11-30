@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,29 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestHermesNativeHookRequiresItsOwnReaderAndLocalEndpoint(t *testing.T) {
+	dir := winFixture(t)
+	token := filepath.Join(dir, "test.token")
+	if err := os.WriteFile(token, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARKISM_HERMES_RECALL_TOKEN_FILE", "")
+	for _, url := range []string{"http://127.0.0.1:12345", "http://127.0.0.1:12345/foreign", "https://example.invalid"} {
+		raw, err := json.Marshal(winLocalConn{Mode: "local", URL: url, TokenFile: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(winLocalConnPath(), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out, diagnostics strings.Builder
+		payload := strings.NewReader(`{"hook_event_name":"pre_llm_call","extra":{"user_message":"private fixture marker"}}`)
+		if code := winHookMain("hermes", payload, &out, &diagnostics); code != 0 || out.Len() != 0 || diagnostics.Len() == 0 || strings.Contains(diagnostics.String(), "private fixture marker") {
+			t.Fatal("invalid connection must return no context and a content-free diagnostic")
+		}
+	}
+}
 
 func TestHermesStoreLauncherUsesLocalProjectOnlyFromInstalledPayload(t *testing.T) {
 	if runtime.GOOS != "windows" {
