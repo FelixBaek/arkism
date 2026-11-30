@@ -59,6 +59,10 @@ func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // isolateAgents points every path the agents sync reads or writes into a temp home and a fake Arkism.
 func isolateAgents(t *testing.T) (*agentsArkism, string, *[][]string) {
 	t.Helper()
+	useLegacyCodexPluginFixture(t)
+	originalClaude, originalCodex := claudeBin, codexBin
+	claudeBin, codexBin = "claude", "codex"
+	t.Cleanup(func() { claudeBin, codexBin = originalClaude, originalCodex })
 	home := t.TempDir()
 	state := filepath.Join(home, "state")
 	a := &agentsArkism{logins: map[string][]map[string]any{}}

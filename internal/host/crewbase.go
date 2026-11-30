@@ -114,10 +114,44 @@ func Bin(env, name string) string {
 	if exists(own) {
 		return own
 	}
+	if runtime.GOOS == "windows" && name == "claude" {
+		return claudeBin(name)
+	}
 	if p, err := exec.LookPath(name); err == nil {
+		if runtime.GOOS == "windows" && name == "codex" {
+			return windowsCodexBinary(p, runtime.GOARCH)
+		}
 		return p
 	}
 	return local
+}
+
+// The npm shim sends arguments through cmd.exe, which can change quoted TOML
+// overrides in structured extraction. Launch the installed native CLI directly.
+func windowsCodexBinary(shim, arch string) string {
+	if !strings.EqualFold(filepath.Base(shim), "codex.cmd") {
+		return shim
+	}
+	target := map[string]string{"amd64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}[arch]
+	if target == "" {
+		return shim
+	}
+	openai := filepath.Join(filepath.Dir(shim), "node_modules", "@openai")
+	codex := filepath.Join(openai, "codex")
+	platform := "codex-win32-x64"
+	if arch == "arm64" {
+		platform = "codex-win32-arm64"
+	}
+	for _, root := range []string{
+		filepath.Join(codex, "node_modules", "@openai", platform),
+		filepath.Join(openai, platform),
+	} {
+		binary := filepath.Join(root, "vendor", target, "bin", "codex.exe")
+		if info, err := os.Stat(binary); err == nil && info.Mode().IsRegular() {
+			return binary
+		}
+	}
+	return shim
 }
 
 // AnthropicURL is a provider's Anthropic-compatible endpoint: <address>/anthropic, unless given.
