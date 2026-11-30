@@ -260,16 +260,7 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
 	candidates, known := appendRouteExtras(candidates, records, extras)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
-	if explicitOnly {
-		q := strings.TrimSpace(in.Query)
-		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
-			if explicitSkillRequest(q, c) {
-				return false
-			}
-			delete(known, c.ID)
-			return true
-		})
-	}
+	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
 	defer func() { // registered first so it runs after the revocation check below
 		if err == nil {
 			out.RouteID = s.recordSkillRoute(ctx, in.Scope, actor, newSkillRoute(out, candidates, in.Runtime))
@@ -334,6 +325,20 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 
 	result.Authority = AuthorityDataOnly
 	return result, nil
+}
+
+func filterExplicitSkills(query string, candidates []SkillCandidate, known map[string]bool, explicitOnly bool) []SkillCandidate {
+	if !explicitOnly {
+		return candidates
+	}
+	query = strings.TrimSpace(query)
+	return slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
+		if explicitSkillRequest(query, c) {
+			return false
+		}
+		delete(known, c.ID)
+		return true
+	})
 }
 
 func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, criteria SearchCriteria, bundle ContextBundle) ([]SkillCandidate, map[string]Record, bool) {
