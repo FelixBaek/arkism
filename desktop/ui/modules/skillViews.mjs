@@ -158,7 +158,7 @@ export function createSkillViews(deps) {
 
   function derivedChecks(v) {
     const a = v?.analysis;
-    if (!a) return { quality: { score: null, grade: "—", cls: "off", missing: [] }, security: { label: "확인 못 함", cls: "off", reasons: ["분석 기록이 없어요"] } };
+    if (!a) return { quality: { label: "설명 충실도", score: null, grade: "—", cls: "off", missing: [] }, security: { label: "확인 못 함", cls: "off", reasons: ["분석 기록이 없어요"] } };
     const missing = QUALITY_PARTS.filter(([k]) => !filled(a[k])).map(([, l]) => l);
     const score = Math.round(((QUALITY_PARTS.length - missing.length) / QUALITY_PARTS.length) * 100);
     const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
@@ -169,7 +169,7 @@ export function createSkillViews(deps) {
     if (a.irreversible_actions?.length) { reasons.push(`되돌릴 수 없는 동작: ${a.irreversible_actions.join(", ")}`); level = Math.max(level, 1); }
     if (a.external_transfer) { reasons.push("밖으로 자료를 보내요"); level = Math.max(level, 1); }
     if (a.secret_names?.length) { reasons.push(`비밀값이 필요해요: ${a.secret_names.join(", ")}`); level = Math.max(level, 1); }
-    return { quality: { score, grade, cls: gradeCls(score), missing }, security: { ...SECURITY[level], reasons } };
+    return { quality: { label: "설명 충실도", score, grade, cls: gradeCls(score), missing }, security: { ...SECURITY[level], reasons } };
   }
 
   function skillChecks(sk) { // null while nothing is known yet
@@ -179,7 +179,7 @@ export function createSkillViews(deps) {
     const derived = derivedChecks(v);
     const out = { ...derived, validated: !!v?.validation_id, source: "app", scans: host };
     const q = host.find((c) => typeof c.quality_score === "number");
-    if (q) out.quality = { score: Math.round(q.quality_score), grade: q.quality_grade || "—", cls: gradeCls(q.quality_score), missing: derived.quality.missing };
+    if (q) out.quality = { label: "폴더 검사", score: Math.round(q.quality_score), grade: q.quality_grade || "—", cls: gradeCls(q.quality_score), missing: derived.quality.missing };
     const s = host.find((c) => c.verdict in VERDICTS);
     if (s) {
       const reasons = s.top_findings?.length ? [...s.top_findings] : [];
@@ -553,7 +553,11 @@ export function createSkillViews(deps) {
     if (sk.status !== "deprecated") titleRow.append(deps.button("개선하기", "small", null, openBetter));
     const c = skillChecks(sk), u = useOf(sk);
     const chips = deps.el("div", "v4s-chips");
-    if (c) chips.append(deps.el("span", `v4s-pill${c.quality.cls === "ok" ? "" : " amber"}`, `품질 ${c.quality.grade}${c.quality.score === null ? "" : ` · ${c.quality.score}`}`), deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`, `보안 ${c.security.label}`));
+    if (c) {
+      const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
+      quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
+      chips.append(quality, deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`, `보안 ${c.security.label}`));
+    }
     if (deps.state.data.skillUse) chips.append(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
     top.append(chips, deps.skillImprove.status(sk, openBetter));
     const parts = [top];

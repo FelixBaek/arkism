@@ -829,6 +829,8 @@
  "모델": "Mô hình",
  "모든 모델": "Tất cả mô hình",
  "최근 사용": "Dùng gần nhất",
+ "폴더 검사": "Kiểm tra thư mục",
+ "설명 충실도": "Mức độ đầy đủ của mô tả",
  "품질": "Chất lượng",
  "보안 검사": "Kiểm tra bảo mật",
  "에이전트": "Agent",
