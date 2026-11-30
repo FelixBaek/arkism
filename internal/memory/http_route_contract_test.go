@@ -180,13 +180,18 @@ func TestHTTPRoutesRejectUnknownJSONFields(t *testing.T) {
 	f := newFixture(t)
 	// Transport validation is exercised with every primary permission granted.
 	// Authorization-denial coverage lives in the common middleware tests.
-	f.svc.Auth = policyDecision(Decision{Allowed: true, PrincipalID: "human-1", Role: roleHuman}, nil)
+
 	h := Handler(f.svc)
 	n := 0
 	for _, r := range sourceRoutes(t) {
 		if httpRoutePolicies[r.method+" "+r.path].scope != routeJSON {
 			continue
 		}
+		caller := Decision{Allowed: true, PrincipalID: "human-1", Role: roleHuman}
+		if r.path == "/v1/capture/analysis" {
+			caller.PrincipalID, caller.Role = "pc-capture", roleService
+		}
+		f.svc.Auth = policyDecision(caller, nil)
 		n++
 		// Supply valid coarse metadata so unknown-field checks reach the typed
 		// transport decoder instead of failing only because scope is absent.
