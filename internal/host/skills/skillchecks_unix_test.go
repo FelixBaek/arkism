@@ -131,7 +131,7 @@ func TestBuiltinFindingsAreAddedNextToTheNvidiaScanners(t *testing.T) {
 	if numFloat(objGet(c, "quality_score")) != 80.2 || objGet(c, "verdict") != "DO_NOT_INSTALL" || numFloat(objGet(c, "findings")) != 4 || numFloat(objGet(c, "risk_score")) != 65 {
 		t.Fatal(c)
 	}
-	if top[0] != "destructive · rm_rf_root_or_home · CRITICAL · install.sh:2" || top[1] != "exfiltration · curl_post · HIGH" || !strings.HasPrefix(tools, "arkism-builtin 1 · skillevaluator") {
+	if top[0] != "destructive · rm_rf_root_or_home · CRITICAL · install.sh:2" || top[1] != "exfiltration · curl_post · HIGH" || !strings.HasPrefix(tools, "arkism-builtin "+builtinVersion+" · skillevaluator") {
 		t.Fatal(top, tools)
 	}
 	if cached := asObj(asList(objGet(loadChecks(), "checks"))[0]); objGet(cached, "source") != "builtin+nvidia+cisco" {

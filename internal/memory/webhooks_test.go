@@ -248,16 +248,19 @@ func TestWebhookIncludeContentKeepsPrivateText(t *testing.T) {
 	srv := newHookServer(t, http.StatusOK)
 	f.hook(srv.URL, true, EventMemoryApproved)
 	plain := approveCandidate(t, f, "use pnpm for installs")
-	hidden := approveCandidate(t, f, "notes <private>card 4242</private> end")
+	const privateMarker = "webhook-private-fixture-4242"
+	hidden := approveCandidate(t, f, "notes <private>"+privateMarker+"</private> end")
 	for range 6 {
 		_ = f.svc.WorkOnce(testCtx, f.work)
 	}
 	got := map[string]*string{}
 	for _, b := range srv.bodies {
 		var p webhookPayload
-		_ = json.Unmarshal(b, &p)
+		if err := json.Unmarshal(b, &p); err != nil || p.Data == nil {
+			t.Fatal("invalid delivery", err)
+		}
 		got[p.Data.ID] = p.Content
-		if strings.Contains(string(b), "4242") {
+		if strings.Contains(string(b), privateMarker) {
 			t.Fatal("private span left the server", string(b))
 		}
 	}
