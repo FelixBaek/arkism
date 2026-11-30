@@ -32,6 +32,28 @@ func loadGolden(t *testing.T, name string) map[string]any {
 	return v.(map[string]any)
 }
 
+func TestInstalledGitHubOrigin(t *testing.T) {
+	dir := t.TempDir()
+	sha := strings.Repeat("a", 40)
+	for _, test := range []struct{ repo, commit, want string }{
+		{"owner/repo", sha, "https://github.com/owner/repo"},
+		{"owner/../repo", sha, ""},
+		{"owner/repo", "main", ""},
+	} {
+		raw, err := json.Marshal(map[string]string{"repo": test.repo, "commit": test.commit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, skillSourceFile), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		repo, commit := installedGitHubOrigin(dir)
+		if repo != test.want || (repo != "" && commit != sha) {
+			t.Fatalf("unexpected origin %q %q", repo, commit)
+		}
+	}
+}
+
 func canon(t *testing.T, v any) string {
 	t.Helper()
 	s, err := host.Dumps(v, host.DumpOpts{Compact: true, SortKeys: true, NoASCII: true})

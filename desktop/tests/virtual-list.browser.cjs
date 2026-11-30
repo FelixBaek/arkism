@@ -22,14 +22,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__
     }, moduleURL);
     const evidence = [];
     async function geometry() {
-      await page.waitForTimeout(100);
-      const value = await page.evaluate(() => {
+      const settled = await page.waitForFunction(() => {
         const port = document.querySelector("#scroller"), bounds = port.getBoundingClientRect();
         const visible = [...document.querySelectorAll(".virtual-item")].map(node => node.getBoundingClientRect()).filter(rect => rect.bottom > bounds.top && rect.top < bounds.bottom);
-        return { mounted: document.querySelectorAll(".row").length, height: port.scrollHeight, top: port.scrollTop,
+        const sample = { mounted: document.querySelectorAll(".row").length, height: port.scrollHeight, top: port.scrollTop,
           covers: visible.length > 0 && visible[0].top <= bounds.top + 1 && visible.at(-1).bottom >= bounds.bottom - 1,
           continuous: visible.every((rect, index) => index === 0 || Math.abs(rect.top - visible[index - 1].bottom) < 0.5) };
-      });
+        return sample.covers && sample.continuous ? sample : false;
+      }, null, { timeout: 3000 });
+      const value = await settled.jsonValue();
+      await settled.dispose();
       assert.ok(value.mounted < 80, JSON.stringify(value));
       assert.ok(value.covers && value.continuous, JSON.stringify(value)); evidence.push(value);
     }

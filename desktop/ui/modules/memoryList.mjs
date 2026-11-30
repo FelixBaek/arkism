@@ -397,11 +397,16 @@ export function createMemoryList(deps) {
   }
 
   async function expireStale(n, trigger) {
+    const generation = deps.generation;
+    const scope = deps.state.scope;
+    const current = () => generation === deps.generation && scope === deps.state.scope;
     if (!await ask(`불러온 목록에 오래된 후보 ${n}개가 있어요. 서버에서 ${STALE_DAYS}일 넘게 결정하지 않은 후보를 최대 100개 정리할까요?\n\n저장되지 않고 만료돼요. 에이전트는 쓰지 않아요.`)) return;
+    if (!current()) return;
     trigger.disabled = true;
     try {
       const before = new Date(Date.now() - STALE_DAYS * deps.DAY).toISOString();
-      const r = await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, before, limit: 100 }) });
+      const r = await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope, before, limit: 100 }) });
+      if (!current()) return;
       const done = r?.expired?.length ?? 0;
       deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
       deps.state.selected = null;

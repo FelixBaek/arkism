@@ -119,6 +119,16 @@ test("loadTools fills defaults, reports a missing host as null, and the minute t
   // refreshTools reads and redraws.
   await s.v.refreshTools();
   assert.deepEqual(s.state.data.tools.servers, [{ name: "late" }]);
+  s.answer = { agent_tools: { servers: [{ name: "old-space" }] } };
+  const previous = s.v.refreshTools();
+  s.deps.generation++;
+  s.state.data.tools = tools();
+  const current = s.state.data.tools;
+  await previous;
+  assert.equal(s.state.data.tools, current);
+  s.fail = true;
+  await s.v.refreshTools();
+  assert.equal(s.state.data.tools, current);
 });
 
 test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and the plugin tab", async () => {

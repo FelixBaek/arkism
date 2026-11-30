@@ -238,6 +238,9 @@ test("candidates group, offer batch and stale cleanup, and expire through the se
   await stale.click(); await dom.flush();
   assert.equal(env.calls.length, 0);
   // accepted: server expires, notice and reload
+  globalThis.ask = async () => { deps.generation++; return true; };
+  await stale.click(); await dom.flush();
+  assert.equal(env.calls.length, 0);
   globalThis.ask = async () => true;
   deps.reply = () => ({ expired: [1, 2] });
   stale.click(); await dom.flush();

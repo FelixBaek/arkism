@@ -12,7 +12,7 @@ import { readSSH } from "./modules/storage.mjs";
 import { createAppApi, loadFailure } from "./modules/appApi.mjs";
 import { createMemoryPaging } from "./modules/memoryPaging.mjs";
 import { createMemoryList } from "./modules/memoryList.mjs";
-import { createSkillViews } from "./modules/skillViews.mjs";
+import { createSkillViews, skillInRepo } from "./modules/skillViews.mjs";
 import { createImageViews } from "./modules/imageViews.mjs";
 import { createDesignViews } from "./modules/designViews.mjs";
 import { createToolViews } from "./modules/toolViews.mjs";
@@ -2227,7 +2227,7 @@ export function startApp() {
     } catch (e) { notice(`요청하지 못했어요 (${e.message}).`); }
   }
   // 스킬이 든 저장소: 원본 주소, 지금 커밋, 새 버전이 있는지, 서버가 마지막으로 확인한 때 (서버가 6시간마다 git fetch)
-  const repoOf = (sk) => (state.data.tools?.skill_repos || []).filter((r) => (sk.source_path || "").includes(`${r.repo.replace(/^~/, "")}/`))
+  const repoOf = (sk) => (state.data.tools?.skill_repos || []).filter((r) => skillInRepo(sk.source_path, r.repo))
     .sort((x, y) => y.repo.length - x.repo.length)[0] || null;
   function openDetail() { if (!popupDetail()) $("#app").classList.add("detail-open"); } // a popup item needs no drawer
   function closeDetail() {

@@ -5,6 +5,22 @@ require("./keep.js"); // the shared stale-reply and redraw guards the screens us
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 const mod = import("./modules/skillViews.mjs");
 
+test("repository paths and default-branch file comparisons use the selected source", async () => {
+  const { skillInRepo } = await mod;
+  assert.equal(skillInRepo("C:\\Users\\Me\\Repo\\A\\SKILL.md", "c:/users/me/repo"), true);
+  assert.equal(skillInRepo("/archive/other/repo/A/SKILL.md", "/repo"), false);
+  const { compareSkillFile } = await import("./modules/skillFileVersion.mjs");
+  const get = async url => {
+    assert.equal(url, "https://api.github.com/repos/org/repo/contents/examples/SKILL.md");
+    return { ok: true, json: async () => ({ type: "file", encoding: "base64", size: 3, content: "YWJj" }) };
+  };
+  const file = "org/repo/examples/SKILL.md", hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  assert.equal(await compareSkillFile(file, hash, get), true);
+  assert.equal(await compareSkillFile(file, "0".repeat(64), get), false);
+  await assert.rejects(compareSkillFile("org/repo/../SKILL.md", hash, get), /형식/);
+  await assert.rejects(compareSkillFile(file, hash, async () => ({ok:false,status:404})), /404/);
+});
+
 const AGENTS = [["claude_code", "Claude Code", "cc"], ["codex", "Codex", "cx"], ["gemini", "Gemini", "gm"]];
 
 function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
@@ -103,10 +119,10 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
 test("list: attention card, filters, sort, copies, categories and the footer", async () => {
   const skills = [
     SK("alpha", { category: "개발", description: "첫 문장이다. 둘째 문장.", skill_compatibility: { codex: "unsupported" }, updated_at: "2026-10-01" }),
-    SK("beta", { source_path: "/x/plugins/beta/SKILL.md", updated_at: "2026-10-03" }),
+    SK("beta", { source_path: "C:\\x\\plugins\\beta\\SKILL.md", updated_at: "2026-10-03" }),
     SK("beta", { id: "beta2", source_path: "/x/codex/beta/SKILL.md" }),
     SK("gamma", { status: "deprecated" }),
-    SK("delta", { source_path: "/repo/tools/delta/SKILL.md" }),
+    SK("delta", { source_path: "/home/u/repo/tools/delta/SKILL.md" }),
   ];
   const s = await views({ skills, snapshot: { total: 120, cursor: "next", facets: { categories: { dev: 2, "": 1 } } } });
   s.state.data.skillUse = new Map([["alpha", { count: 5, last_used_at: "2026-10-02" }], ["beta", { count: 1, last_used_at: "2026-10-05" }]]);
@@ -392,7 +408,8 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   s.state.selected = "skill:l";
   await s.v.skillDetailV4(latest);
   const d3 = s.doc.querySelectorAll(".detail")[2];
-  assert.match(d3.textContent, /v3 · 최신/);
+  assert.match(d3.textContent, /v3/);
+  assert.doesNotMatch(d3.textContent, /최신/);
   assert.ok(btn(d3, "지난 버전 보기 ›"));
   btn(d3, "업데이트 확인").click();
   assert.deepEqual(s.log.at(-1), ["check", "/r2"]);
@@ -515,3 +532,16 @@ test("install page: the catalog install form in the list, its guide in the side"
 });
 
 // The 고르기 시험 (route) and 휴지통·중복 (trash) pages were removed from the skill view in e3f633a (#224); the list's 휴지통 tab is covered above.
+
+test("switching connections during a skill read cancels the pending write", async () => {
+  let finish;
+  const s = await views({ skills: [SK("a", { skill_compatibility: { codex: "unsupported" } })], handler: () => new Promise(resolve => { finish = resolve; }) });
+  s.v.stage("a", "codex", "allow");
+  const click = s.doc.querySelector("#change-apply").click();
+  s.deps.generation++;
+  finish(SK("a"));
+  await click;
+  await flush();
+  assert.equal(s.calls.length, 1);
+  assert.equal(s.state.pending.get("a|codex"), "allow");
+});

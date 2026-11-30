@@ -1,5 +1,25 @@
 import { skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
+import { compareSkillFile } from "./skillFileVersion.mjs";
+
+// Inventory paths can come from Windows, Unix, or a home-relative collector.
+export function skillInRepo(file, repo) {
+  const norm = (s) => String(s || "").replaceAll("\\", "/").replace(/\/+$/, "");
+  let path = norm(file), root = norm(repo);
+  if (!root || !path) return false;
+  if (/^[a-z]:\//i.test(path)) {
+    path = path.toLowerCase(); root = root.toLowerCase();
+  }
+  if (root.startsWith("~/")) {
+    path = path.replace(/^(?:\/home\/[^/]+|\/root|\/Users\/[^/]+|[a-z]:\/users\/[^/]+)\//, "~/");
+  }
+  return path.startsWith(root + "/");
+}
+
+function githubOrigin(value) {
+  const match = /^(?:(?:https:\/\/|git@)?github\.com[/:])?([a-z\d][a-z\d-]*)\/([a-z\d_.-]+?)(?:\.git)?$/i.exec(value || "");
+  return match && ![".", ".."].includes(match[2]) ? match[1] + "/" + match[2] : "";
+}
 // Owns skill lists and details. Dependencies are explicit live ports, never a global scope.
 export function createSkillViews(deps) {
 
@@ -20,7 +40,7 @@ export function createSkillViews(deps) {
 
   const unused = (sk) => !!deps.state.data.skillUse && sk.status !== "deprecated" && !useOf(sk);
 
-  const fromPlugin = (sk) => /\/plugins?\//.test(sk.source_path || "");
+  const fromPlugin = (sk) => /[\\/]plugins?[\\/]/.test(sk.source_path || "");
 
   const SKILL_SORTS = [["used", "많이 쓴 순"], ["recent", "최근 쓴 순"], ["name", "이름 순"], ["updated", "최근 바뀐 순"], ["quality", "품질 순"], ["security", "보안 검사 순"], ["agents", "에이전트 많은 순"]];
 
@@ -54,7 +74,7 @@ export function createSkillViews(deps) {
   }
 
   // 경로만 다른 같은 이름 스킬(도구별 사본·플러그인 캐시)은 한 줄로 묶고 눌러서 펼친다.
-  const COPY_PATH = /\/(codex|copilot|build|\.claude-plugin|\.agents|plugins?|cache|marketplaces)\//;
+  const COPY_PATH = /[\\/](codex|copilot|build|\.claude-plugin|\.agents|plugins?|cache|marketplaces)[\\/]/;
 
   function groupSkills(list, serverOrder = false) { // 대표 사본을 먼저 고른 뒤, 대표 기준으로 정렬한다
     const groups = new Map();
@@ -71,9 +91,9 @@ export function createSkillViews(deps) {
   }
 
   // 원본 저장소에 새 버전이 있는 스킬 (서버가 6시간마다 git fetch로 확인한 목록, 폴더 이름과 저장소 경로가 모두 맞아야 한다)
-  const skillFolder = (sk) => (sk.source_path || "").split("/").slice(-2, -1)[0] || sk.name;
+  const skillFolder = (sk) => (sk.source_path || "").split(/[\\/]/).slice(-2, -1)[0] || sk.name;
  // 표시 이름이 아니라 SKILL.md가 든 폴더 이름
-  const updatesOf = (sk) => (deps.state.data.tools?.skill_updates || []).filter((u) => u.name === skillFolder(sk) && (sk.source_path || "").includes(`${(u.repo || "").replace(/^~/, "")}/`));
+  const updatesOf = (sk) => (deps.state.data.tools?.skill_updates || []).filter((u) => u.name === skillFolder(sk) && skillInRepo(sk.source_path, u.repo));
 
   // stageAll: the 이 스킬 켜기/끄기 switch stages every shown agent at once; the change bar applies it.
   function stageAll(sk, want) {
@@ -540,7 +560,8 @@ export function createSkillViews(deps) {
     const ver = (v) => (/^\d/.test(v || "") ? `v${v}` : v || "");
     const rec = skSection("버전과 기록");
     rec.classList.add("v4s-rec");
-    const version = sk.version ? `${ver(sk.version)}${ups.length ? ` → ${ver(ups[0].to)} 있음` : r ? (r.behind ? ` · 새 커밋 ${r.behind}개` : " · 최신") : ""}` : "";
+    const label = /^[a-f0-9]{16}$/i.test(sk.version || "") ? sk.version : ver(sk.version);
+    const version = label + (ups.length ? ` → ${ver(ups[0].to)} 있음` : r?.behind > 0 ? ` · 새 커밋 ${r.behind}개` : r?.behind === 0 && r.checked_at ? " · 마지막 확인 시 최신" : "");
     const verCell = deps.el("span", "v4s-ver");
     if (version) verCell.append(deps.el("span", "mono", version));
     const link = (label, onClick) => { const b = deps.el("button", "v4s-link", label); b.type = "button"; b.addEventListener("click", onClick); return b; };
@@ -554,7 +575,31 @@ export function createSkillViews(deps) {
       const n = (sk.version_history || []).filter((id) => id !== sk.active_version).length; // the version in use is not a past one
       history = link(n ? `지난 버전 ${n}개 ›` : "지난 버전 보기 ›", () => openSkillPage({ kind: "improve", id: sk.id, step: 2 }));
     }
-    if (r) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
+    if (r?.checked_at) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
+    const originBox = skSection("원본 저장소와 버전");
+    const originRows = deps.el("div", "");
+    originBox.append(originRows);
+    parts.splice(1, 0, originBox);
+    function showOrigin(origin) {
+      const repo = githubOrigin(origin?.repository || r?.remote);
+      const anchor = (label, url) => {
+        const a = deps.el("a", "v4s-link", label);
+        a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        return a;
+      };
+      const commit = origin?.commit;
+      const base = "https://github.com/" + repo;
+      const compare = repo && /^[a-f0-9]{40}$/i.test(commit || "") ? anchor("GitHub에서 변경 확인", base + "/compare/" + commit + "...HEAD") : "";
+      originRows.replaceChildren(skFacts([
+        ["저장소", repo ? anchor(repo, base) : (r?.remote || r?.repo || "연결 정보 없음")],
+        ["가져온 경로", sk.source_path || "", "mono"],
+        ["가져온 커밋", commit || "", "mono"],
+        ["저장소 커밋", r?.head || "", "mono"],
+        ["버전", verCell], ["원본 비교", compare],
+        ["업데이트 확인", !r && !compare ? "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요." : ""]
+      ]));
+    }
+    showOrigin(null);
     // 품질·보안 검사와 에이전트별 사용 기록은 접어 두고, 검사·사용 줄을 누르면 연다.
     const more = deps.el("div", "v4s-more");
     more.hidden = true;
@@ -567,7 +612,7 @@ export function createSkillViews(deps) {
     more.append(pcs);
     const checks = link("품질·보안 검사, 에이전트별 사용 기록 ›", () => { more.hidden = !more.hidden; checks.setAttribute("aria-expanded", String(!more.hidden)); });
     checks.setAttribute("aria-expanded", "false");
-    rec.append(skFacts([["출처", r ? (r.remote || r.repo) : "", "mono"], ["버전", verCell.childNodes.length ? verCell : ""], ["위치", (sk.source_path || "").replace(/\/SKILL\.md$/, ""), "mono"], ["이력", history], ["검사·사용", checks]]), more);
+    rec.append(skFacts([["이력", history], ["검사·사용", checks]]), more);
     if (sk.status !== "deprecated") rec.append(skillSelectionView(deps, sk.id));
     parts.push(rec);
     const foot = deps.el("div", "v4s-trash");
@@ -579,6 +624,41 @@ export function createSkillViews(deps) {
     const v = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}?${deps.query()}`).catch(() => null);
     if (g !== deps.generation || deps.state.selected !== `skill:${sk.id}` || !when.isConnected) return;
     const a = v?.analysis || {};
+    showOrigin(v?.skill_origin);
+    const digest = v?.analysis?.content_hash || sk.content_hash;
+    if (/^[a-f0-9]{64}$/i.test(digest || "")) {
+      const check = deps.el("details", "");
+      check.append(deps.el("summary", "v4s-link", "GitHub 기본 브랜치의 SKILL.md와 비교"));
+      const input = deps.el("input");
+      input.placeholder = "소유자/저장소/폴더/SKILL.md";
+      input.setAttribute("aria-label", "비교할 GitHub 파일");
+      const repo = githubOrigin(v?.skill_origin?.repository || r?.remote);
+      const relative = repo && (sk.source_path || "").replaceAll("\\", "/").split("/" + repo.split("/")[1] + "/");
+      if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
+      const scope = deps.state.scope;
+      const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
+      const saved = deps.readKey(storageKey, null);
+      const status = deps.el("p", "meta", "");
+      status.setAttribute("role", "status");
+      function display(result) {
+        input.value = result.path;
+        status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
+      }
+      if (saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
+      const compare = deps.button("파일 버전 확인", "small", null, async () => {
+        compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
+        try {
+          const path = input.value.trim();
+          const same = await compareSkillFile(path, digest);
+          const result = { path, same, at: new Date().toISOString() };
+          display(result);
+          deps.writeKey(storageKey, result);
+        } catch (e) { status.textContent = e.message; }
+        finally { compare.disabled = false; input.disabled = false; }
+      });
+      check.append(input, compare);
+      originBox.append(check, status);
+    }
     const join = (x) => (Array.isArray(x) ? x.join(" · ") : x || "");
     const rows = [["이럴 때", join(a.use_when)], ["쓰지 마세요", join(a.avoid_when)], ["쓰는 도구", join(a.tools)]];
     when.replaceChildren(when.firstChild, ...(rows.some(([, x]) => x) ? [skFacts(rows, true)] : [deps.el("p", "meta", "스킬 설명에 쓰는 때가 적혀 있지 않아요.")]));
@@ -696,6 +776,9 @@ export function createSkillViews(deps) {
   // One availability call per skill: the owner's labels are replaced as a whole, so
   // read the current ones first and change only the staged agents.
   async function applyChanges() {
+    const generation = deps.generation;
+    const scope = deps.state.scope;
+    const current = () => generation === deps.generation && scope === deps.state.scope;
     const bySkill = new Map();
     for (const [k, want] of deps.state.pending) {
       const [id, agent] = k.split("|");
@@ -709,21 +792,31 @@ export function createSkillViews(deps) {
       for (const [id, changes] of bySkill) {
         const path = `/v1/skills/${encodeURIComponent(id)}`;
         const sk = await deps.request(`${path}?${deps.query()}`);
+        if (!current()) return;
         const compat = { ...sk.skill_compatibility };
         for (const [agent, want] of changes) compat[agent] = want === "allow" ? "supported" : "unsupported";
-        await deps.request(`${path}/availability`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: sk.revision, status: sk.status, compatibility: compat }) });
-        changes.forEach(([agent]) => deps.state.pending.delete(`${id}|${agent}`));
+        await deps.request(`${path}/availability`, { method: "POST", body: JSON.stringify({ scope, expected_revision: sk.revision, status: sk.status, compatibility: compat }) });
+        if (!current()) return;
+        changes.forEach(([agent, want]) => {
+          const key = `${id}|${agent}`;
+          if (deps.state.pending.get(key) === want) deps.state.pending.delete(key);
+        });
         done++;
       }
       deps.notice(`스킬 ${done}개에 적용했어요. 에이전트가 바로 받아요.`);
     } catch (e) {
-      deps.notice(`적용하지 못했어요 (${e.message}). 남은 칸은 그대로 둘게요.`);
+      if (current()) deps.notice(`적용하지 못했어요 (${e.message}). 남은 칸은 그대로 둘게요.`);
     } finally {
       btn.disabled = false;
-      deps.state.data.skills = await deps.collectionPaging.read("skills", true).catch(() => deps.state.data.skills);
-      await deps.catalogQuery.refreshVisible();
-      deps.render(false);
-      deps.renderDetail();
+      if (current()) {
+        const skills = await deps.collectionPaging.read("skills", true).catch(() => deps.state.data.skills);
+        if (current()) {
+          deps.state.data.skills = skills;
+          await deps.catalogQuery.refreshVisible();
+          deps.render(false);
+          deps.renderDetail();
+        }
+      }
     }
   }
 
