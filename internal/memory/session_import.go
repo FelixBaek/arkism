@@ -92,8 +92,8 @@ func validImportInput(in SessionImportInput, now time.Time) bool {
 // (unknown kind, no citation) and is reported as invalid without reaching storage.
 func importClaim(c ImportCandidate) (CaptureClaim, bool) {
 	kind, known := importKinds[c.Kind]
-	quote := strings.Join(strings.Fields(c.Quote), " ")
-	if !known || c.Message < 0 || quote == "" || strings.TrimSpace(c.Text) == "" {
+	quote := strings.TrimSpace(c.Quote)
+	if !known || c.Message < 0 || quote == "" || hasPrivateMarker(quote) || strings.Contains(quote, sessionPrivateMark) || strings.TrimSpace(c.Text) == "" {
 		return CaptureClaim{}, false
 	}
 	subject := strings.TrimSpace(c.Subject)
@@ -104,11 +104,13 @@ func importClaim(c ImportCandidate) (CaptureClaim, bool) {
 		subject = "skill:" + subject
 	}
 	subject = cutUTF8(strings.Join(strings.Fields(subject), "-"), 128)
-	reason := fmt.Sprintf("옛 세션 가져오기 후보(#%d \"%s\")", c.Message, cutUTF8(quote, 300))
+	quote = strings.TrimSpace(cutUTF8(quote, 300))
+	reason := fmt.Sprintf("옛 세션 가져오기 후보(#%d \"%s\")", c.Message, quote)
 	if r := strings.TrimSpace(c.Reason); r != "" {
 		reason += ": " + r
 	}
-	return CaptureClaim{Subject: subject, Text: strings.TrimSpace(c.Text), Kind: kind, Basis: "inferred", Reason: cutUTF8(reason, 500)}, true
+	return CaptureClaim{Subject: subject, Text: strings.TrimSpace(c.Text), Kind: kind, Basis: "inferred", Reason: cutUTF8(reason, 500),
+		importQuote: quote, importMessage: c.Message}, true
 }
 
 // cutUTF8 keeps at most n bytes without splitting a character.
@@ -214,7 +216,7 @@ func (s *Service) importDone(ctx context.Context, scope Scope, sessionID string)
 
 // previewImportClaim is what Capture would answer for one inferred claim, read-only.
 func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c CaptureClaim) (CaptureItem, error) {
-	if containsSecret(structuredText(c)) {
+	if containsSecret(structuredText(c)) || containsSecret(c.importQuote) {
 		return CaptureItem{Status: "rejected", Reason: "secret_detected"}, nil
 	}
 	key := captureKey(scope, c.Kind, c.Text)
@@ -245,4 +247,10 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 		item.Status, item.Reason = "rejected", "invalid_claim"
 	}
 	return item, nil
+}
+
+const importQuoteSourcePrefix = "import-quote:"
+
+func isImportedQuote(r Record) bool {
+	return r.Kind == "message" && strings.HasPrefix(r.SourceRef, importQuoteSourcePrefix)
 }

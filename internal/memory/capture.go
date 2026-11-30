@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"regexp"
@@ -42,6 +43,8 @@ type CaptureEvent struct {
 }
 
 type CaptureClaim struct {
+	importQuote     string
+	importMessage   int
 	MemoryContext   *MemoryContext      `json:"memory_context,omitempty" bson:"memory_context,omitempty"`
 	SourceRefs      []Ref               `json:"source_refs,omitempty"`
 	ArchiveMessages []ArchiveMessageRef `json:"archive_messages,omitempty"`
@@ -296,7 +299,7 @@ func (s *Service) defendedClaim(ctx context.Context, token string, in CaptureInp
 		return CaptureItem{}, ErrExtractionDisabled
 	}
 	texts, labelsBack := claimLabelTexts(&c)
-	if err := s.defendWith(ctx, "", defenseGuard{action: "capture"}, in.Scope, settings.DefenseRules, append([]*string{&c.Subject, &c.Text, &c.Reason, &c.EvidenceSpan}, texts...)...); err != nil {
+	if err := s.defendWith(ctx, "", defenseGuard{action: "capture"}, in.Scope, settings.DefenseRules, append([]*string{&c.Subject, &c.Text, &c.Reason, &c.EvidenceSpan, &c.importQuote}, texts...)...); err != nil {
 		return CaptureItem{}, err
 	}
 	labelsBack()
@@ -427,7 +430,7 @@ func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c Cap
 	if !validCaptureClaim(c) {
 		return CaptureItem{Status: "rejected", Reason: "invalid_claim"}, true
 	}
-	if containsSecret(structuredText(c)) {
+	if containsSecret(structuredText(c)) || containsSecret(c.importQuote) {
 		// the block itself is audited; nothing of the claim is copied.
 		s.auditDeniedInput(ctx, "capture:secret_detected", in.Scope, "")
 		return CaptureItem{Status: "rejected", Reason: "secret_detected"}, true
@@ -597,11 +600,15 @@ func (s *Service) captureEnsurePreparation(ctx context.Context, token string, in
 		return false, nil
 	}
 	sourceText, sourceGenerator := captureSourceText(in, c)
+	sourceRef := "capture:" + in.Event.Type + ":" + in.Event.ID
+	if c.importQuote != "" {
+		sourceRef = fmt.Sprintf("%s%s#%d:%s", importQuoteSourcePrefix, in.Event.SessionID, c.importMessage, ContentHash(c.importQuote))
+	}
 	_, err := s.Create(ctx, token, "sources", CreateInput{
 		capture:         write,
 		ArchiveMessages: c.ArchiveMessages,
 		Scope:           scope, Kind: "message", Text: sourceText, Generator: sourceGenerator, Generated: sourceGenerator != nil, OriginProduct: in.Event.OriginProduct,
-		SourceRef: "capture:" + in.Event.Type + ":" + in.Event.ID, CollectedAt: in.Event.OccurredAt,
+		SourceRef: sourceRef, CollectedAt: in.Event.OccurredAt,
 		IdempotencyKey: "cap-" + ContentHash(key + "\n" + in.Event.ID)[:60], OnSecret: "block",
 	})
 	if errors.Is(err, ErrConflict) {
@@ -613,7 +620,7 @@ func (s *Service) captureEnsurePreparation(ctx context.Context, token string, in
 // captureSourceText labels every non-user addition to the claim text, and
 // names the generator whenever the source is not purely the user's words.
 func captureSourceText(in CaptureInput, c CaptureClaim) (string, *Generator) {
-	sourceText := c.Text
+	sourceText := captureEvidenceText(c)
 	if c.Kind == "episodic" && c.occurred != nil {
 		sourceText += "\n[해석된 사건 시각 · 사용자 원문 아님]\n" + structuredText(c.occurred)
 	}
@@ -818,3 +825,5 @@ func captureErrorCode(err error) string {
 	}
 	return "internal_error"
 }
+
+func captureEvidenceText(c CaptureClaim) string { return cmp.Or(c.importQuote, c.Text) }

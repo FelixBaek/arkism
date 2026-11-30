@@ -310,6 +310,32 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     p.append(raw(el("span", "", mission)));
     return p;
   }
+  function citedSource(id, index) {
+    const panel = el("details", "insight-more"), status = el("p", "meta"), text = raw(el("pre", "original-text"));
+    const owner = identity(), reply = answer;
+    let version = 0;
+    status.setAttribute("role", "status");
+    panel.append(el("summary", "", `인용 원문 ${index + 1} 보기`), status, text);
+    panel.addEventListener("toggle", async () => {
+      const current = ++version;
+      text.textContent = "";
+      status.textContent = "";
+      const stillOpen = () => current === version && panel.open && $("#table")?.contains(panel) && active() && identity() === owner && answer === reply;
+      if (!stillOpen()) return;
+      status.textContent = "원문을 읽는 중…";
+      try {
+        const source = await request(`/v1/reflect/sources/${encodeURIComponent(id)}?${query()}`);
+        if (!stillOpen()) return;
+        if (source?.id !== id || typeof source.text !== "string" || !source.text.trim()) throw new Error("invalid_response");
+        text.textContent = source.text;
+        status.textContent = "";
+      } catch {
+        if (stillOpen()) status.textContent = "원문을 열 수 없어요. 다시 열어 보거나 접근 권한을 확인해 주세요.";
+      }
+    });
+    return panel;
+  }
+
   function paintAsk() {
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
     const status = el("p", "meta original-notice", busy ? "기억에서 답을 찾는 중…" : !answer && !failure ? "승인된 기억만 보고 답해요. 답은 저장하지 않아요." : "");
@@ -324,7 +350,10 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     for (const id of ids) list.append(memoryLink(id));
     const card = el("div", "insight-ask");
     const m = missionLine(answer.mission_used === "own");
-    card.append(box, ...(m ? [m] : []), el("h3", "insight-head", ids.length ? `근거 기억 ${ids.length}개` : "근거로 든 기억이 없어요"), list);
+    const sources = [...new Set(Array.isArray(answer.cited_source_ids) ? answer.cited_source_ids.filter((id) => typeof id === "string" && id) : [])].slice(0, 25);
+    card.append(box, ...(m ? [m] : []));
+    if (ids.length || !sources.length) card.append(el("h3", "insight-head", ids.length ? `근거 기억 ${ids.length}개` : "근거로 든 기억이 없어요"), list);
+    if (sources.length) card.append(el("h3", "insight-head", `인용 원문 ${sources.length}개`), ...sources.map(citedSource));
     // An answer can become a rule only through the rule form: a person reads, edits and saves it.
     if (human() && answer.answer) {
       const row = el("div", "d-buttons");

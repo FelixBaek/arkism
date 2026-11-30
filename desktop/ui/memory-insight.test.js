@@ -588,3 +588,28 @@ test("search context options are opt-in, require explicit conversation budget an
  assert.match(t.h.$("#table").textContent,/최종 문맥 미리보기/);assert.ok(t.h.$("#table").textContent.includes(packet));assert.match(t.h.$("#table").textContent,/AI에 보내지 않았어요/);
  assert.equal(t.h.$("#table").querySelectorAll("b").length,0);
 });
+
+test("ask opens a cited conversation only on demand and rechecks access on reopen", async () => {
+  let available = true;
+  const t = setup("ask", [["/v1/reflect/sources/source%2F1?", () => {
+    if (!available) throw err("not_found", 404);
+    return { id: "source/1", text: "Rowan: Cedar <tag>" };
+  }], ["/v1/reflect", () => ({ answer: "Cedar", cited_memory_ids: [], cited_source_ids: ["source/1", "source/1"], retrieved: [] })]]);
+  t.view.draw();
+  t.h.$("#chips input").value = "질문";
+  dom.fire(t.h.$("#chips form"), "submit"); await dom.flush();
+  const panel = t.h.$("#table .insight-ask details");
+  assert.match(panel.textContent, /인용 원문 1 보기/);
+  const reads = () => t.calls.filter(([path]) => path.startsWith("/v1/reflect/sources/")).length;
+  assert.equal(reads(), 0);
+  panel.open = true; dom.fire(panel, "toggle"); await dom.flush();
+  assert.equal(reads(), 1);
+  assert.equal(panel.querySelector("pre").textContent, "Rowan: Cedar <tag>");
+  panel.open = false; dom.fire(panel, "toggle");
+  assert.equal(panel.querySelector("pre").textContent, "");
+  available = false;
+  panel.open = true; dom.fire(panel, "toggle"); await dom.flush();
+  assert.equal(reads(), 2);
+  assert.match(panel.querySelector("[role=status]").textContent, /원문을 열 수 없어요/);
+  assert.equal(panel.querySelector("pre").textContent, "");
+});

@@ -182,6 +182,10 @@ _ROUTE_V1_WIKI_FOLDERS = "/v1/wiki/folders"
 class ArkismClient(BaseClient):
     """Thin client: one method per route, plain dicts in and out."""
 
+    def get_v1_reflect_sources_by_id(self, id, query=None):
+        """GET /v1/reflect/sources/{id} — Read the current authorized text of an original conversation source"""
+        return self.request("GET", f"/v1/reflect/sources/{urllib.parse.quote(id, safe='')}", query, None)
+
     def post_v1_reflect(self, body=None):
         """POST /v1/reflect — Answer a question from approved memory under person-written directives (search:memories; the model call also needs generate:reflect and external transfer)"""
         return self.request("POST", "/v1/reflect", None, body)
