@@ -71,6 +71,9 @@ func testQuotedMemorySearch(t *testing.T, f *fixture) {
 		{"“모래폭포 연두별 87273462”", true}, {"\"A+B (test)\"", true},
 		{"\"A+B\"", true}, {"\"C++\"", true}, {"\"#7\"", true}, {"\"#8\"", false},
 		{"\"Copper Pine 815603\"", false}, {"“모래폭포 연두별 87273461”", false},
+		{"Copper Pine 815602 label", true}, {"copper pine 815602 MARKER", true},
+		{"Copper Pine 815603 표식", false}, {"모래폭포 연두별 87273462 라벨", true},
+		{"모래폭포 연두별 87273461 표식", false}, {"Pine 8156020 label", false},
 	} {
 		before := len(f.emb.calls)
 		got, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: tc.query, Limit: 1})
@@ -85,5 +88,20 @@ func testQuotedMemorySearch(t *testing.T, f *fixture) {
 		if quotedLookup(q) != "" {
 			t.Fatal(q)
 		}
+	}
+}
+
+func TestNumberedLabelLeavesOrdinaryRecallAvailable(t *testing.T) {
+	for _, q := range []string{"Copper Pine 815602", "find the marker for Copper Pine", "2026 label", "print 1 label", "표식은 뭐였지?", "Silver Maple 781604 or Amber Cedar 418362 label"} {
+		in := SearchInput{Query: q}
+		in.configureLiteralLookup(colMemories)
+		if in.literalPhrase != nil || len(in.Modes) != 0 {
+			t.Errorf("unexpected literal lookup for %q", q)
+		}
+	}
+	in := SearchInput{Query: "Copper Pine 815602 label", Modes: []string{"vector"}}
+	in.configureLiteralLookup(colMemories)
+	if in.literalPhrase != nil || len(in.Modes) != 1 || in.Modes[0] != "vector" {
+		t.Fatal("explicit vector search changed")
 	}
 }

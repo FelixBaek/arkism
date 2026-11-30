@@ -68,6 +68,23 @@ func quotedLookup(query string) string {
 	return ""
 }
 
+// A short name and a serial followed by an explicit label qualifier identifies
+// one marker. Keep unqualified phrases and questions on the usual recall path.
+var numberedLabel = regexp.MustCompile(`(?i)^((?:\p{L}[\p{L}\p{M}]* ){1,3}[0-9]{5,}) (?:label|marker|라벨|표식)$`)
+
+func lookupPhrase(query string) string {
+	if phrase := quotedLookup(query); phrase != "" {
+		return phrase
+	}
+	words := strings.Fields(query)
+	if len(words) >= 3 && len(words) <= 5 {
+		if match := numberedLabel.FindStringSubmatch(strings.Join(words, " ")); match != nil {
+			return match[1]
+		}
+	}
+	return ""
+}
+
 // Match complete words at the edges so a quoted ticket number cannot also
 // match a longer number. Treat all characters inside the quotes literally.
 type quotedMatch struct {
@@ -103,7 +120,7 @@ func quotedPattern(phrase string) *quotedMatch {
 
 func (in *SearchInput) configureLiteralLookup(collection string) {
 	if collection == colMemories && len(in.Modes) == 0 && !in.IncludeInactive && in.RelatedTo == nil && in.contextView == nil && in.retrievalQuery == "" && !in.ExpandCausal {
-		if phrase := quotedLookup(in.Query); phrase != "" {
+		if phrase := lookupPhrase(in.Query); phrase != "" {
 			in.literalPhrase = quotedPattern(phrase)
 			in.retrievalQuery = phrase
 			in.Modes = []string{"fts"}
