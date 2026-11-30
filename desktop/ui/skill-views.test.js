@@ -97,6 +97,7 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.equal(s.v.skillChecks(sk).security.label, "확인 못 함");
   s.state.versions.set("v-a", { validation_id: "x", analysis: { problem: "p", use_when: ["a"], avoid_when: [], output_format: " ", irreversible_actions: ["rm"], external_transfer: true, secret_names: ["TOKEN"] }, inspection: { redacted: true, personal_data: true } });
   const c = s.v.skillChecks(sk);
+  assert.equal(c.quality.label, "설명 충실도");
   assert.equal(c.quality.score, 33);
   assert.equal(c.quality.grade, "F");
   assert.equal(c.security.cls, "bad");
@@ -115,7 +116,7 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   ];
   const h = s.v.skillChecks(sk);
   assert.equal(h.source, "host");
-  assert.deepEqual(h.quality, { score: 50, grade: "C", cls: "warn", missing: ["결과 형식", "성공 기준", "확인 방법"] });
+  assert.deepEqual(h.quality, { label: "폴더 검사", score: 50, grade: "C", cls: "warn", missing: ["결과 형식", "성공 기준", "확인 방법"] });
   assert.deepEqual(h.security.reasons, ["secret · HIGH · run.sh:12", "발견 3건"]);
   assert.equal(s.v.skillChecks(SK("b")).security.cls, "bad");
   s.state.data.tools.skill_checks = [{ name: "c", verdict: "SAFE" }, { name: "c", quality_score: 10 }];
@@ -368,7 +369,7 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   assert.equal(s.v.allowed({ ...sk, skill_compatibility: { claude_code: "supported" } }, "claude_code"), true);
   assert.equal(s.v.allowed({ ...sk, skill_compatibility: { claude_code: "supported" } }, "codex"), false);
   assert.ok(btn(d.querySelector(".v4s-switch"), "이 스킬 켜기"));
-  assert.match(d.textContent, /품질 — · 95/);
+  assert.match(d.textContent, /폴더 검사 — · 95/);
   assert.match(d.textContent, /최근 60일 안 씀/);
   assert.match(d.textContent, /v1\.0 → v2\.0 있음/);
   assert.match(d.textContent, /이럴 때PR 리뷰/);

@@ -829,6 +829,8 @@
  "모델": "Modelo",
  "모든 모델": "Todos los modelos",
  "최근 사용": "Último uso",
+ "폴더 검사": "Revisión de la carpeta",
+ "설명 충실도": "Integridad de la descripción",
  "품질": "Calidad",
  "보안 검사": "Revisión de seguridad",
  "에이전트": "Agentes",
