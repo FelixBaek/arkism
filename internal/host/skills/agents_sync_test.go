@@ -20,10 +20,11 @@ import (
 
 // agentsArkism is a fake Arkism for `agents sync`: it hands out requests and keeps the reports.
 type agentsArkism struct {
-	mu       sync.Mutex
-	requests []any
-	reports  []map[string]any
-	logins   map[string][]map[string]any
+	receiptsSupported bool
+	mu                sync.Mutex
+	requests          []any
+	reports           []map[string]any
+	logins            map[string][]map[string]any
 }
 
 func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +37,11 @@ func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/v1/agent_tools" && r.Method == "GET":
-		json.NewEncoder(w).Encode(map[string]any{"agent_tools": map[string]any{"requests": a.requests}})
+		doc := map[string]any{"requests": a.requests}
+		if a.receiptsSupported {
+			doc["skill_install_receipts"] = nil
+		}
+		json.NewEncoder(w).Encode(map[string]any{"agent_tools": doc})
 	case r.URL.Path == "/v1/agent_tools":
 		a.reports = append(a.reports, body)
 		w.Write([]byte(`{}`))
@@ -145,6 +150,49 @@ func ranCLI(calls *[][]string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestSyncReportsInstalledReceiptsOnlyToSupportingEngine(t *testing.T) {
+	for _, supported := range []bool{true, false} {
+		name := "old"
+		if supported {
+			name = "new"
+		}
+		t.Run(name, func(t *testing.T) {
+			a, home, _ := isolateAgents(t)
+			savedHome := host.Home
+			host.Home = home
+			t.Cleanup(func() { host.Home = savedHome })
+			a.receiptsSupported = supported
+			dir := filepath.Join(host.SkillsRoot, "receipt-example")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte("example approved text")
+			meta, err := json.Marshal(githubInstallReceipt{Repo: "org/example", Commit: strings.Repeat("a", 40), Path: "skills/example"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for file, data := range map[string][]byte{"SKILL.md": raw, skillSourceFile: meta} {
+				if err = os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := syncAgents(); err != nil {
+				t.Fatal(err)
+			}
+			reported, present := a.reports[len(a.reports)-1]["skill_install_receipts"]
+			if present != supported {
+				t.Fatalf("engine support %v, receipt field present %v", supported, present)
+			}
+			if supported {
+				rows := asList(reported)
+				if len(rows) != 1 || orMap(rows[0])["content_hash"] != digest(raw) {
+					t.Fatalf("unexpected receipt %v", reported)
+				}
+			}
+		})
+	}
 }
 
 func TestAgentsSyncAppliesRequestsAndReports(t *testing.T) {
