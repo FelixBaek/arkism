@@ -631,3 +631,49 @@ func TestHermesQueueFailureReportsNoPrivateData(t *testing.T) {
 		t.Fatal("turn conflict reached recall", code, calls)
 	}
 }
+
+func TestHermesArchiveFailureStopsBeforePublishingEvidence(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "settings.json"))
+	old := capPost
+	t.Cleanup(func() { capPost = old })
+	const prompt = "Check the synthetic birch receipt."
+	locator := map[string]any{"origin": "hermes", "session_id": "birch", "device": client(), "turn": strings.Repeat("c", 32), "prompt_sha256": sha256Hex([]byte(prompt))}
+	for _, fail := range []string{"get", "chunks", "commit", "message"} {
+		t.Run(fail, func(t *testing.T) {
+			var header map[string]any
+			failed := false
+			capPost = func(route string, input any, _ time.Duration) (map[string]any, error) {
+				endpoint := filepath.Base(route)
+				if failed {
+					t.Fatal("continued after an archive failure")
+				}
+				if endpoint == fail {
+					failed = true
+					return nil, &host.HTTPError{Code: 503}
+				}
+				switch endpoint {
+				case "get":
+					if header == nil {
+						return nil, &host.HTTPError{Code: 404}
+					}
+					return header, nil
+				case "chunks":
+					return map[string]any{"id": "test-chunk"}, nil
+				case "commit":
+					header = input.(map[string]any)
+					header["state"] = "active"
+					return header, nil
+				default:
+					t.Fatalf("unexpected endpoint %s", endpoint)
+					return nil, nil
+				}
+			}
+			users := []any{map[string]any{"text": prompt, "at": host.NowISO()}}
+			evidence, err := evidencePrepareHermes(locator, users, dir)
+			if !failed || err == nil || len(evidence) != 0 || autosaveGet(users[0], "archive_refs") != nil {
+				t.Fatal("unverified evidence after failure at", fail)
+			}
+		})
+	}
+}
