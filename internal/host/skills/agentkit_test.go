@@ -86,7 +86,7 @@ func TestAgentKitPlanAndApply(t *testing.T) {
 		t.Fatal(got)
 	}
 	joined := strings.Join(calls, "\n")
-	if !strings.Contains(joined, "mcp add-json demo-pdf") || !strings.Contains(joined, filepath.Join(plugin, "bin", "pdf")) ||
+	if !strings.Contains(joined, "mcp add-json demo-pdf") || !strings.Contains(joined, filepath.ToSlash(filepath.Join(plugin, "bin", "pdf"))) ||
 		!strings.Contains(joined, "mcp add files --env ROOT=/data -- npx files-mcp") {
 		t.Fatal(joined)
 	}
@@ -96,7 +96,7 @@ func TestAgentKitPlanAndApply(t *testing.T) {
 	}
 	for _, f := range []string{".claude/settings.json", ".codex/hooks.json"} {
 		raw, _ := os.ReadFile(filepath.Join(home, f))
-		if !strings.Contains(string(raw), filepath.Join(plugin, "hooks", "start.sh")) {
+		if !strings.Contains(string(raw), filepath.ToSlash(filepath.Join(plugin, "hooks", "start.sh"))) {
 			t.Fatal(f, string(raw))
 		}
 	}

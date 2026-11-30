@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -521,7 +522,7 @@ func installSkills(src skillSource, targets []string, update bool) (string, erro
 	}
 	type job struct{ target, dir string }
 	var jobs []job
-	seenDirs := map[string]bool{}
+	var seenDirs []os.FileInfo
 	for _, t := range targets {
 		d := installDir(t)
 		if d == "" {
@@ -530,12 +531,12 @@ func installSkills(src skillSource, targets []string, update bool) (string, erro
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return "", err
 		}
-		r, err := filepath.EvalSymlinks(d) // ~/.claude/skills may be a link to ~/.agents/skills: write once
+		info, err := os.Stat(d) // Different agent paths can point to one physical directory.
 		if err != nil {
 			return "", err
 		}
-		if !seenDirs[r] {
-			seenDirs[r] = true
+		if !slices.ContainsFunc(seenDirs, func(prior os.FileInfo) bool { return os.SameFile(prior, info) }) {
+			seenDirs = append(seenDirs, info)
 			jobs = append(jobs, job{t, d})
 		}
 	}
