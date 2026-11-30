@@ -34,6 +34,11 @@ type winLocalConn struct {
 	Mode      string `json:"mode"`
 	URL       string `json:"url"`
 	TokenFile string `json:"token_file"`
+	Scope     struct {
+		WorkspaceID string `json:"workspace_id"`
+		ProjectID   string `json:"project_id"`
+		UserID      string `json:"user_id"`
+	} `json:"scope"`
 	// With mode "server": the SSH address the app connected with (설정에서 서버에 연결).
 	SSHHost           string `json:"ssh_host"`
 	SSHPort           int    `json:"ssh_port"`
@@ -123,6 +128,12 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 	default:
 		// Work hand-off and archive retention belong to a server; the built-in Arkism has neither.
 		return nil, valueErr("not available with the built-in Arkism")
+	}
+	// Older profiles omit the scope. Explicit client overrides still take precedence.
+	for key, value := range map[string]string{"ARKISM_WORKSPACE": c.Scope.WorkspaceID, "ARKISM_PROJECT": c.Scope.ProjectID, "ARKISM_USER": c.Scope.UserID} {
+		if value != "" && os.Getenv(key) == "" {
+			set[key] = value
+		}
 	}
 	for k, v := range set {
 		os.Setenv(k, v)
