@@ -42,6 +42,16 @@ func TestPostgresRecallQualityExperimentExport(t *testing.T) {
 	if outputPath == "" {
 		t.Skip("ARKISM_RECALL_EXPERIMENT_EXPORT is not set")
 	}
+	baselineProfile := os.Getenv("ARKISM_RECALL_EXPERIMENT_BASELINE")
+	baselineDistance := 0.38
+	switch baselineProfile {
+	case "", "frozen-v1":
+		baselineProfile = "frozen-v1"
+	case "product-default":
+		baselineDistance = DefaultVectorMaxDistance
+	default:
+		t.Fatalf("unknown baseline profile %q", baselineProfile)
+	}
 	if os.Getenv("POSTGRES_TEST_DSN") == "" {
 		t.Fatal("explicit disposable POSTGRES_TEST_DSN is required for an export")
 	}
@@ -216,7 +226,7 @@ func TestPostgresRecallQualityExperimentExport(t *testing.T) {
 		return map[string]float64{"search_ms": s.SearchMS, "json_ms": s.JSONMS, "host_ms": s.HostMS, "total_ms": s.TotalMS}
 	}
 	for _, q := range dataset.Queries {
-		baseline := stage(q.Text, .38, 6, 6000)
+		baseline := stage(q.Text, baselineDistance, 6, 6000)
 		expanded := stage(q.Text, .55, 16, 16000)
 		observations = append(observations, map[string]any{
 			"id": q.ID, "baseline": baseline.FinalIDs, "baseline_candidates": baseline.Candidates, "expanded_candidates": expanded.Candidates, "expanded": expanded.FinalIDs,
@@ -232,7 +242,7 @@ func TestPostgresRecallQualityExperimentExport(t *testing.T) {
 		"test_sha256":    ContentHash(string(testBytes)),
 		"schema_version": 1, "dataset_id": dataset.ID, "dataset_sha256": ContentHash(string(datasetBytes)), "vectors_sha256": ContentHash(string(vectorBytes)),
 		"model": vectors.Model, "revision": vectors.Revision, "space": vectors.Space, "host_budget": budget, "queries": observations,
-		"baseline_config": map[string]any{"max_distance": .38, "limit": 6, "max_chars": 6000, "mode": "hybrid"},
+		"baseline_config": map[string]any{"profile": baselineProfile, "max_distance": baselineDistance, "limit": 6, "max_chars": 6000, "mode": "hybrid"},
 		"expanded_config": map[string]any{"max_distance": .55, "limit": 16, "max_chars": 16000, "final_limit": 6, "final_max_chars": 6000, "mode": "hybrid"},
 		"notes":           "Isolated PostgreSQL; ordinary Service.Search approval/live/source/hash fences and usage receipts; fake human policy authorizer, not a live DOLHARU authorization or RLS-role test; frozen embedding lookup excludes live model latency; no labels decoded/exported; relative vector cut unchanged; host final truncates server order to 6 then default Apply; top-six text fits 6000 runes; candidates preserve order for independent rerank before final limits.",
 	}
