@@ -153,45 +153,43 @@ func ranCLI(calls *[][]string, want string) bool {
 }
 
 func TestSyncReportsInstalledReceiptsOnlyToSupportingEngine(t *testing.T) {
-	for _, supported := range []bool{true, false} {
-		name := "old"
-		if supported {
-			name = "new"
+	t.Run("supporting engine", func(t *testing.T) { checkReceiptReport(t, true) })
+	t.Run("previous engine", func(t *testing.T) { checkReceiptReport(t, false) })
+}
+
+func checkReceiptReport(t *testing.T, supported bool) {
+	t.Helper()
+	a, home, _ := isolateAgents(t)
+	savedHome := host.Home
+	host.Home = home
+	t.Cleanup(func() { host.Home = savedHome })
+	a.receiptsSupported = supported
+	dir := filepath.Join(host.SkillsRoot, "receipt-example")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("example approved text")
+	meta, err := json.Marshal(githubInstallReceipt{Repo: "org/example", Commit: strings.Repeat("a", 40), Path: "skills/example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string][]byte{"SKILL.md": raw, skillSourceFile: meta} {
+		if err = os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
+			t.Fatal(err)
 		}
-		t.Run(name, func(t *testing.T) {
-			a, home, _ := isolateAgents(t)
-			savedHome := host.Home
-			host.Home = home
-			t.Cleanup(func() { host.Home = savedHome })
-			a.receiptsSupported = supported
-			dir := filepath.Join(host.SkillsRoot, "receipt-example")
-			if err := os.MkdirAll(dir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			raw := []byte("example approved text")
-			meta, err := json.Marshal(githubInstallReceipt{Repo: "org/example", Commit: strings.Repeat("a", 40), Path: "skills/example"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for file, data := range map[string][]byte{"SKILL.md": raw, skillSourceFile: meta} {
-				if err = os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := syncAgents(); err != nil {
-				t.Fatal(err)
-			}
-			reported, present := a.reports[len(a.reports)-1]["skill_install_receipts"]
-			if present != supported {
-				t.Fatalf("engine support %v, receipt field present %v", supported, present)
-			}
-			if supported {
-				rows := asList(reported)
-				if len(rows) != 1 || orMap(rows[0])["content_hash"] != digest(raw) {
-					t.Fatalf("unexpected receipt %v", reported)
-				}
-			}
-		})
+	}
+	if err := syncAgents(); err != nil {
+		t.Fatal(err)
+	}
+	reported, present := a.reports[len(a.reports)-1]["skill_install_receipts"]
+	if present != supported {
+		t.Fatalf("engine support %v, receipt field present %v", supported, present)
+	}
+	if supported {
+		rows := asList(reported)
+		if len(rows) != 1 || orMap(rows[0])["content_hash"] != digest(raw) {
+			t.Fatalf("unexpected receipt %v", reported)
+		}
 	}
 }
 

@@ -401,34 +401,42 @@ func skillInstallReceipts(dirs []string) []any {
 			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 				continue
 			}
-			dir := filepath.Join(root, e.Name())
-			meta, ok := readGitHubReceipt(dir)
-			if !ok {
+			receipt := localInstallReceipt(filepath.Join(root, e.Name()))
+			if receipt == nil {
 				continue
 			}
-			if meta.Path != "" && slices.ContainsFunc(strings.Split(meta.Path, "/"), func(p string) bool { return !ghSegRx.MatchString(p) || p == "." || p == ".." }) {
-				continue
-			}
-			upstream := "SKILL.md"
-			if meta.Path != "" {
-				upstream = meta.Path + "/" + upstream
-			}
-			file := filepath.Join(dir, "SKILL.md")
-			reported := filepath.ToSlash(file)
-			if len(reported) > 200 || strings.IndexFunc(reported, func(r rune) bool { return r < 32 }) >= 0 || strings.Contains(reported, "..") || len(upstream) > 300 {
-				continue
-			}
-			raw := readInstalledFile(file, 64000)
-			if len(raw) == 0 {
-				continue
-			}
-			out = append(out, host.Obj{{Key: "file", Value: reported}, {Key: "repository", Value: "https://github.com/" + meta.Repo}, {Key: "commit", Value: meta.Commit}, {Key: "content_hash", Value: digest(raw)}, {Key: "upstream_file", Value: upstream}})
+			out = append(out, receipt)
 			if len(out) == 200 {
 				return out
 			}
 		}
 	}
 	return out
+}
+
+func localInstallReceipt(dir string) host.Obj {
+
+	meta, ok := readGitHubReceipt(dir)
+	if !ok {
+		return nil
+	}
+	if meta.Path != "" && slices.ContainsFunc(strings.Split(meta.Path, "/"), func(p string) bool { return !ghSegRx.MatchString(p) || p == "." || p == ".." }) {
+		return nil
+	}
+	upstream := "SKILL.md"
+	if meta.Path != "" {
+		upstream = meta.Path + "/" + upstream
+	}
+	file := filepath.Join(dir, "SKILL.md")
+	reported := filepath.ToSlash(file)
+	if len(reported) > 200 || strings.IndexFunc(reported, func(r rune) bool { return r < 32 }) >= 0 || strings.Contains(reported, "..") || len(upstream) > 300 {
+		return nil
+	}
+	raw := readInstalledFile(file, 64000)
+	if len(raw) == 0 {
+		return nil
+	}
+	return host.Obj{{Key: "file", Value: reported}, {Key: "repository", Value: "https://github.com/" + meta.Repo}, {Key: "commit", Value: meta.Commit}, {Key: "content_hash", Value: digest(raw)}, {Key: "upstream_file", Value: upstream}}
 }
 
 // sameJSON compares two values as their JSON text (Go ints and decoded numbers alike).
