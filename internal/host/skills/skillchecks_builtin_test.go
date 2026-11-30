@@ -250,3 +250,19 @@ func TestChecksMainPrintsUsageForUnknownCommand(t *testing.T) {
 		t.Fatal("unknown command:", code, out)
 	}
 }
+
+func TestQualityDistinguishesExamplesFromCompanions(t *testing.T) {
+	body := goodSkill + "\nWrite `[example](./project/README.md)` in the user manual.\n" +
+		"~~~md\n[example](example.md)\n~~~\n" +
+		"See [the form][form].\n\n[form]: <자료 양식.md>\n"
+	dir := skillFiles(t, t.TempDir(), map[string]string{
+		"SKILL.md": body, "scripts/collect.py": "", "references/template.md": "",
+	})
+	if score, issues := builtinQuality(dir); builtinGrade(score) == "A" || len(issues) != 1 || issues[0] != "깨진 상대 링크 1개" {
+		t.Fatal(score, issues)
+	}
+	write(t, filepath.Join(dir, "자료 양식.md"), "form")
+	if score, issues := builtinQuality(dir); score != 100 || len(issues) != 0 {
+		t.Fatal(score, issues)
+	}
+}
