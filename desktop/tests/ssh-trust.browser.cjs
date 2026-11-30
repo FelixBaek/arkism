@@ -49,7 +49,9 @@ const ui = path.resolve(__dirname, '../ui');
   await start('stale');await page.locator('dialog[open]').waitFor();await approve();assert.equal((await finished()).error,'ssh_host_key_review_stale');assert.equal((await targetCalls()).length,0);count++;
   await page.setViewportSize({width:360,height:640});await page.evaluate(()=>document.documentElement.style.setProperty('--fs','2'));
   await start('changed');await page.locator('dialog[open]').waitFor();
-  assert.equal(await page.locator('.ssh-trust').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  const overflow = await page.locator('.ssh-trust').evaluate(el => ({ width: el.clientWidth, content: el.scrollWidth,
+    children: [...el.querySelectorAll('*')].filter(child => child.scrollWidth > child.clientWidth + 1 && child.clientWidth).map(child => child.tagName + '.' + child.className) }));
+  assert.ok(overflow.content <= overflow.width + 1, JSON.stringify(overflow));
   if(process.env.SSH_TRUST_SCREENSHOT)await page.screenshot({path:process.env.SSH_TRUST_SCREENSHOT});
   await page.keyboard.press('Escape');await finished();count++;
   console.log(`${count} SSH dialog browser scenarios passed (keyboard, cancellation, approval, rotation, concurrency, stale review, narrow/large text).`);
