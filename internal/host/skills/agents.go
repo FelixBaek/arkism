@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,8 +43,8 @@ func init() { host.Register("agents", agentsMain) }
 
 var (
 	agentsHome        = host.Home
-	claudeBin         = host.Env("ARKISM_CLAUDE_BIN", filepath.Join(host.Home, ".local/bin/claude"))
-	codexBin          = host.Env("ARKISM_CODEX_BIN", filepath.Join(host.Home, ".local/bin/codex"))
+	claudeBin         = host.Bin("ARKISM_CLAUDE_BIN", "claude")
+	codexBin          = host.Bin("ARKISM_CODEX_BIN", "codex")
 	claudeJSON        = filepath.Join(host.Home, ".claude.json")
 	claudeCredentials = filepath.Join(host.Home, ".claude/.credentials.json")
 	agentsState       = host.AgentsState
@@ -75,6 +76,7 @@ func runAgentCLI(timeout time.Duration, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	host.QuietChild(cmd)
 	cmd.WaitDelay = time.Second // a grandchild holding the pipe must not outlive the timeout
 	cmd.Env = append(os.Environ(), "ARKISM_CAPTURE_CHILD=1")
 	var out, errOut strings.Builder
@@ -159,22 +161,31 @@ func readCodexServers() map[string]any {
 	return out
 }
 
-func claudePluginRows() []map[string]any {
+func claudePluginRows() ([]map[string]any, bool) {
 	raw, err := agentRun(60*time.Second, claudeBin, "plugin", "list", "--json")
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	v, err := host.Loads(raw)
 	if err != nil {
-		return nil
+		return nil, false
+	}
+	items, ok := v.([]any)
+	if !ok {
+		return nil, false
 	}
 	var out []map[string]any
-	for _, p := range asList(v) {
-		if truthy(asMap(p)["id"]) {
-			out = append(out, asMap(p))
+	for _, p := range items {
+		row := asMap(p)
+		if !agentNameRx.MatchString(str(row["id"])) {
+			continue
 		}
+		if _, valid := row["enabled"].(bool); !valid {
+			return nil, false
+		}
+		out = append(out, row)
 	}
-	return out
+	return out, true
 }
 
 func loadStash() map[string]any {
@@ -327,7 +338,7 @@ func serverEntry(name string, d map[string]any, claude, codex map[string]any, ot
 	return entry
 }
 
-func inventory() ([]any, []any, error) {
+func inventory(previousPlugins []any) ([]any, []any, error) {
 	claude, codex, stash, others := claudeServers(), codexServers(), loadStash(), fileAgentServers()
 	var srcs []map[string]any
 	for _, a := range mcpFileAgents {
@@ -365,7 +376,7 @@ func inventory() ([]any, []any, error) {
 		}
 		servers[i] = e // Set may grow e past the row stored in servers
 	}
-	return servers, inventoryPlugins(), nil
+	return servers, inventoryPlugins(previousPlugins), nil
 }
 
 // inventoryLive is the servers switched on for some agent.
@@ -386,31 +397,156 @@ func inventoryLive(defs, claude, codex map[string]any, others map[string]map[str
 	return live
 }
 
-// inventoryPlugins is Claude Code's plugins as server-list rows.
-func inventoryPlugins() []any {
-	rows := claudePluginRows()
-	sort.SliceStable(rows, func(i, j int) bool { return pyStr(rows[i]["id"]) < pyStr(rows[j]["id"]) })
-	plugins := []any{}
-	for _, row := range rows {
+// Codex returns installed packages separately from available marketplace entries.
+// Only the public identifier, enabled state and version are reported.
+func codexPluginRows() ([]map[string]any, bool) {
+	rows, err := readCodexInstalled()
+	if err == nil {
+		return rows, true
+	}
+	if !errors.Is(err, errCodexInstalledUnsupported) {
+		return nil, false
+	}
+	return legacyCodexPluginRows()
+}
+
+func legacyCodexPluginRows() ([]map[string]any, bool) {
+	raw, err := agentRun(150*time.Second, codexBin, "plugin", "list", "--json")
+	if err != nil {
+		return nil, false
+	}
+	var report struct {
+		Installed *[]struct {
+			ID        string `json:"pluginId"`
+			Installed bool   `json:"installed"`
+			Enabled   *bool  `json:"enabled"`
+			Version   string `json:"version"`
+		} `json:"installed"`
+	}
+	if json.Unmarshal([]byte(raw), &report) != nil || report.Installed == nil {
+		return nil, false
+	}
+	var rows []map[string]any
+	for _, item := range *report.Installed {
+		if !item.Installed || item.Enabled == nil || !agentNameRx.MatchString(item.ID) {
+			continue
+		}
 		state := "off"
-		if truthy(row["enabled"]) {
+		if *item.Enabled {
 			state = "on"
 		}
-		entry := host.Obj{{Key: "name", Value: row["id"]}, {Key: "transport", Value: "plugin"}, {Key: "target", Value: "Claude Code 플러그인"},
-			{Key: "agents", Value: host.Obj{{Key: "claude_code", Value: state}}}}
-		for _, kv := range pluginContents(str(row["installPath"])) {
+		rows = append(rows, map[string]any{"name": item.ID, "state": state, "version": runeCut(item.Version, 40)})
+	}
+	return rows, true
+}
+
+func inventoryPlugins(previous []any) []any {
+	byName := map[string]host.Obj{}
+	rows, claudeFresh := collectClaudePlugins(previous)
+	for _, row := range rows {
+		byName[str(row["id"])] = claudePluginEntry(row, claudeFresh)
+	}
+	codex, fresh := collectCodexPlugins(previous)
+	for _, plugin := range codex {
+		mergeCodexPlugin(byName, plugin, fresh, claudeFresh)
+	}
+	plugins := []any{}
+	for _, name := range sortedKeys(byName) {
+		plugins = append(plugins, byName[name])
+	}
+	return plugins
+}
+
+func collectClaudePlugins(previous []any) ([]map[string]any, bool) {
+	rows, claudeFresh := claudePluginRows()
+	if !claudeFresh {
+		for _, old := range previous {
+			row := asMap(old)
+			state := str(asMap(row["agents"])["claude_code"])
+			name := str(row["name"])
+			if agentNameRx.MatchString(name) && (state == "on" || state == "off") {
+				rows = append(rows, map[string]any{"id": name, "enabled": state == "on", "version": row["version"]})
+			}
+		}
+	}
+
+	return rows, claudeFresh
+}
+func collectCodexPlugins(previous []any) ([]map[string]any, bool) {
+
+	codex, fresh := codexPluginRows()
+	if !fresh {
+		// A temporary CLI failure must not replace a known inventory with an empty list.
+		for _, old := range previous {
+			row := asMap(old)
+			state := str(asMap(row["agents"])["codex"])
+			if state == "on" || state == "off" {
+				codex = append(codex, map[string]any{"name": row["name"], "state": state, "version": row["version"]})
+			}
+		}
+	}
+	return codex, fresh
+}
+func claudePluginEntry(row map[string]any, fresh bool) host.Obj {
+	state := "off"
+	if truthy(row["enabled"]) {
+		state = "on"
+	}
+	entry := host.Obj{{Key: "name", Value: row["id"]}, {Key: "transport", Value: "plugin"}, {Key: "target", Value: "Claude Code 플러그인"},
+		{Key: "agents", Value: host.Obj{{Key: "claude_code", Value: state}}}}
+	if path := str(row["installPath"]); path != "" {
+		for _, kv := range pluginContents(path) {
 			if truthy(kv.Value) {
 				entry.Set(kv.Key, kv.Value)
 			}
 		}
-		if v := runeCut(pyStr(firstOr(row["version"], objGet(entry, "version"), "")), 40); v != "" {
-			entry.Set("version", v)
-		} else {
+	}
+	if v := runeCut(pyStr(firstOr(row["version"], objGet(entry, "version"), "")), 40); v != "" {
+		entry.Set("version", v)
+	} else {
+		entry.Del("version")
+	}
+	if !fresh {
+		entry.Set("note", "Claude Code 목록을 갱신하지 못해 마지막 확인 상태를 표시해요.")
+	}
+	return entry
+}
+func codexPluginEntry(name string, plugin map[string]any, fresh bool) host.Obj {
+	entry := host.Obj{{Key: "name", Value: name}, {Key: "transport", Value: "plugin"}, {Key: "target", Value: "Codex 플러그인"}, {Key: "agents", Value: host.Obj{}}}
+	if ver := str(plugin["version"]); ver != "" {
+		entry.Set("version", ver)
+		if fresh {
+			root := host.Env("CODEX_HOME", filepath.Join(agentsHome, ".codex"))
+			if installed := codexBundleVersion(root, name); installed != "" && installed != ver {
+				entry.Set("version", installed)
+				entry.Set("desc", "설치 파일 "+installed+" · Codex 목록 "+ver)
+			}
+		}
+	}
+	return entry
+}
+func mergeCodexPlugin(byName map[string]host.Obj, plugin map[string]any, fresh, claudeFresh bool) {
+	name := str(plugin["name"])
+	entry, shared := byName[name]
+	if !shared {
+		entry = codexPluginEntry(name, plugin, fresh)
+	} else {
+		entry.Set("target", "Claude Code · Codex 플러그인")
+		if objGet(entry, "version") != plugin["version"] {
 			entry.Del("version")
 		}
-		plugins = append(plugins, entry)
 	}
-	return plugins
+	agents := objGet(entry, "agents").(host.Obj)
+	agents.Set("codex", plugin["state"])
+	entry.Set("agents", agents)
+	if !fresh {
+		if !claudeFresh && shared {
+			entry.Set("note", "Claude Code와 Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요.")
+		} else {
+			entry.Set("note", "Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요.")
+		}
+	}
+	byName[name] = entry
 }
 
 // ---------------------------------------------------------------- agents and their folders (설정 › 에이전트)
@@ -944,7 +1080,7 @@ func syncAgents() error {
 	if err != nil {
 		return err
 	}
-	servers, plugins, err := inventory()
+	servers, plugins, err := inventory(asList(doc["plugins"]))
 	if err != nil {
 		return err
 	}
@@ -1293,7 +1429,7 @@ func agentsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = agentsLogin(args[1], args[2], args[3])
 	case cmd == "inventory":
 		var servers, plugins []any
-		if servers, plugins, err = inventory(); err == nil {
+		if servers, plugins, err = inventory(nil); err == nil {
 			printJSON(stdout, host.Obj{{Key: "servers", Value: servers}, {Key: "plugins", Value: plugins}}, 1)
 		}
 	default:
