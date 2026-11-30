@@ -162,6 +162,15 @@ func koreanAnswerTopic(query string) string {
 		start--
 	}
 	switch last {
+	case "작성해줘", "작성해주세요", "작성해주십시오", "써줘", "써주세요", "써주십시오":
+		// In "답변은 한국어로 작성해 주세요" the modifier is the topic.
+		// Keep requests about writing a particular document or quoted text intact.
+		if start == 2 && strings.HasSuffix(words[1], "로") {
+			switch words[0] {
+			case "답변은", "답변을", "응답은", "응답을", "대답은", "대답을":
+				return words[1]
+			}
+		}
 	case "답해줘", "답해주세요", "답해주십시오",
 		"답변해줘", "답변해주세요", "답변해주십시오",
 		"대답해줘", "대답해주세요", "대답해주십시오",
