@@ -50,11 +50,14 @@ func codexInstalledPlugins() ([]map[string]any, error) {
 	scan.Buffer(make([]byte, 4096), 16<<20)
 	rows, exchangeErr := readInstalledPluginProtocol(stdin, scan)
 	stdin.Close()
-	if exchangeErr != nil && !errors.Is(exchangeErr, io.EOF) {
+	// A child that rejects app-server can close stdin before our first write.
+	// Wait for its exit status in both cases; the context bounds the wait.
+	closed := errors.Is(exchangeErr, io.EOF) || errors.Is(exchangeErr, io.ErrClosedPipe)
+	if exchangeErr != nil && !closed {
 		cancel()
 	}
 	waitErr := cmd.Wait()
-	if errors.Is(exchangeErr, io.EOF) && ctx.Err() == nil {
+	if closed && ctx.Err() == nil {
 		var exit *exec.ExitError
 		if errors.As(waitErr, &exit) && exit.ExitCode() == 2 {
 			return nil, errCodexInstalledUnsupported
@@ -84,7 +87,13 @@ func inventoryCodexBin() string {
 }
 
 func readInstalledPluginProtocol(out io.Writer, scan *bufio.Scanner) ([]map[string]any, error) {
-	write := func(s string) error { _, e := io.WriteString(out, s+"\n"); return e }
+	write := func(s string) error {
+		_, err := io.WriteString(out, s+"\n")
+		if err != nil {
+			return errors.Join(io.ErrClosedPipe, err)
+		}
+		return nil
+	}
 	if err := write(`{"method":"initialize","id":1,"params":{"clientInfo":{"name":"arkism_inventory","title":"Arkism inventory","version":"1"},"capabilities":{"experimentalApi":true}}}`); err != nil {
 		return nil, err
 	}
