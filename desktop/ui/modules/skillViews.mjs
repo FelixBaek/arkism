@@ -3,26 +3,27 @@ import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
-function matchesSkillPath(file, repo, exact) {
+function relativeSkillPath(file, repo) {
   const norm = (s) => String(s || "").replaceAll("\\", "/").replace(/\/+$/, "");
-  let path = norm(file), root = norm(repo);
-  if (!root || !path) return false;
-  if (/^[a-z]:\//i.test(path)) {
-    path = path.toLowerCase(); root = root.toLowerCase();
-  }
+  let path = norm(file);
+  const root = norm(repo);
+  if (!root || !path) return null;
+  const windows = /^[a-z]:\//i.test(path);
   if (root.startsWith("~/")) {
-    path = path.replace(/^(?:\/home\/[^/]+|\/root|\/Users\/[^/]+|[a-z]:\/users\/[^/]+)\//, "~/");
+    path = path.replace(windows ? /^[a-z]:\/users\/[^/]+\//i : /^(?:\/home\/[^/]+|\/root|\/Users\/[^/]+)\//, "~/");
   }
-  return exact ? path === root : path.startsWith(root + "/");
+  const parts = path.split("/"), prefix = root.split("/");
+  if (parts.length < prefix.length || !prefix.every((p, i) => windows ? p.toLowerCase() === parts[i].toLowerCase() : p === parts[i])) return null;
+  return parts.slice(prefix.length).join("/");
 }
 
 export function skillInRepo(file, repo) {
-  return matchesSkillPath(file, repo, false);
+  return !!relativeSkillPath(file, repo);
 }
 
 function sameScanFolder(skill, check) {
   if (!check.path) return false;
-  return matchesSkillPath(skill.source_path, check.path.replace(/[\\/]+$/, "") + "/SKILL.md", true);
+  return relativeSkillPath(skill.source_path, check.path.replace(/[\\/]+$/, "") + "/SKILL.md") === "";
 }
 
 // Match the selected version, even when multiple agents installed a skill of the same name.
@@ -685,9 +686,9 @@ export function createSkillViews(deps) {
         input.placeholder = "소유자/저장소/폴더/SKILL.md";
         input.setAttribute("aria-label", "비교할 GitHub 파일");
         const repo = githubOrigin(origin?.repository || r?.remote);
-        const relative = repo && (sk.source_path || "").replaceAll("\\", "/").split("/" + repo.split("/")[1] + "/");
+        const relative = repo && repo.toLowerCase() === githubOrigin(r?.remote).toLowerCase() && relativeSkillPath(sk.source_path, r.repo);
         if (receipt && repo === githubOrigin(receipt.repository) && (!origin.commit || origin.commit === receipt.commit)) input.value = repo + "/" + receipt.upstream_file;
-        else if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
+        else if (relative) input.value = repo + "/" + relative;
         const scope = deps.state.scope;
         const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
         const saved = deps.readKey(storageKey, null);
