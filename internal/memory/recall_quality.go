@@ -312,7 +312,7 @@ type ValidToProposal struct {
 // relevanceGate drops the exact and keyword lane hits the vector lane did not also find
 // and that share too few topic terms with the query.
 func relevanceGate(in SearchInput, lists [][]Hit, trace *recallTrace) [][]Hit {
-	if !in.space.recallQuality().gateOn() {
+	if in.literalPhrase != nil || !in.space.recallQuality().gateOn() {
 		return lists
 	}
 	semantic := map[string]bool{}

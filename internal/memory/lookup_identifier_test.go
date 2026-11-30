@@ -58,7 +58,7 @@ func TestQuotedMemorySearch(t *testing.T) {
 
 func testQuotedMemorySearch(t *testing.T, f *fixture) {
 	t.Helper()
-	right := f.activeMemory("The mark is Copper Pine 815602. 합성 표식은 모래폭포 연두별 87273462. Literal A+B (test).", "first")
+	right := f.activeMemory("The mark is Copper Pine 815602. 합성 표식은 모래폭포 연두별 87273462. Literal A+B (test). Also C++ and #7.", "first")
 	f.activeMemory("The mark is Copper Pine 8156021.", "second")
 	for i := 0; i < 12; i++ {
 		f.activeMemory(fmt.Sprintf("Copper 815602 Pine distractor %d", i), fmt.Sprintf("other%d", i))
@@ -69,6 +69,7 @@ func testQuotedMemorySearch(t *testing.T, f *fixture) {
 	}{
 		{"\"Copper Pine 815602\"", true}, {"“copper pine 815602”", true},
 		{"“모래폭포 연두별 87273462”", true}, {"\"A+B (test)\"", true},
+		{"\"A+B\"", true}, {"\"C++\"", true}, {"\"#7\"", true}, {"\"#8\"", false},
 		{"\"Copper Pine 815603\"", false}, {"“모래폭포 연두별 87273461”", false},
 	} {
 		before := len(f.emb.calls)

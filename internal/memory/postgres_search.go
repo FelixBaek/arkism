@@ -323,7 +323,7 @@ func (p *Postgres) searchCollections(ctx context.Context, collections []string, 
 		if searchModeEnabled(modes, "exact") {
 			lane(0, exactQueryKeywords(query), "exact", "", "")
 		}
-		if terms := searchQueryTerms(query); searchModeEnabled(modes, "fts") && len(terms) > 0 {
+		if terms := searchQueryTerms(query); searchModeEnabled(modes, "fts") && (len(terms) > 0 || criteria.literalPhrase != nil) {
 			lane(1, terms, "fts", "", "")
 		}
 		if searchModeEnabled(modes, "vector") && len(vector) > 0 {
@@ -397,7 +397,7 @@ func (p *Postgres) pgLane(ctx context.Context, collection string, scope Scope, c
 		extra = "doc->'keywords_lower' ?| $%d::text[]"
 		args = append(args, terms)
 	}
-	if lane == "fts" {
+	if lane == "fts" && len(terms) > 0 {
 		// Long queries need two distinct terms; a single generic word must not
 		// fill the finite candidate window. Exact/vector/relation lanes stay independent.
 		concepts := searchQueryConcepts(terms)
@@ -433,7 +433,7 @@ func (p *Postgres) pgLane(ctx context.Context, collection string, scope Scope, c
 	if lane == "exact" {
 		order = fmt.Sprintf("(SELECT count(DISTINCT k) FROM jsonb_array_elements_text(doc->'keywords_lower') k WHERE k=ANY($%d::text[])) DESC,updated_at DESC,id ASC", termParam)
 	}
-	if lane == "fts" {
+	if lane == "fts" && len(terms) > 0 {
 		order = pgSearchOrder(termParam, termParam+3)
 	}
 	if lane == "vector" {
