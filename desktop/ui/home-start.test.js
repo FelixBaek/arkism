@@ -2,7 +2,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { extractorIssue, setupSummary, EXTRACTOR_CODES } = require("./home-start.js");
+const { extractorIssue, setupSummary, inventoryStatus, EXTRACTOR_CODES } = require("./home-start.js");
 
 test("each extractor state and failure code turns into a plain sentence with the right fix", () => {
   assert.equal(extractorIssue(null), null, "nothing reported yet");
@@ -44,4 +44,14 @@ test("the install record names the agents whose files changed and keeps the back
   assert.match(ok.backup, /backup/);
   assert.equal(ok.files, 4);
   assert.deepEqual(setupSummary({ ok: false, error: "boom" }), { ok: false, agents: [], backup: "", error: "boom" });
+});
+
+test("stale or unreadable inventory cannot indicate a live agent connection", () => {
+  const now = Date.parse("2026-11-01T12:00:00Z");
+  const state = {data: {tools: {collected_at: "2026-11-01T11:59:00Z", agents: [{enabled:true}]}}};
+  assert.equal(inventoryStatus(state, now), null);
+  assert.equal(inventoryStatus({...state, loadError:true}, now)[1], "알 수 없음");
+  assert.equal(inventoryStatus(state, now + 16 * 60000)[1], "끊김");
+  state.data.tools.collected_at = "invalid";
+  assert.equal(inventoryStatus({...state, loading:true}, now)[1], "확인 중");
 });
