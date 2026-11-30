@@ -21,7 +21,7 @@ function setup(overrides = {}) {
   document.body.append(main, search);
   const calls = [], notices = [], gone = [], log = [];
   const snaps = {};
-  const snap = (name) => (snaps[name] ||= { items: [], total: undefined, facets: {}, error: null, loading: false, cursor: "" });
+  const snap = (name) => (snaps[name] ||= { items: [], ready: true, total: undefined, facets: {}, error: null, loading: false, cursor: "" });
   const state = { data: { candidates: [], memories: [], conflicted: [], maintenance: null }, usageDone: true, view: "memories", selected: null, caps: { actions: { review_decide: true } }, scope: { workspace_id: "w" } };
   const panel = (name) => ({ draw: () => log.push(`draw:${name}`) });
   const deps = {
@@ -187,10 +187,24 @@ test("an empty main list explains why and kinds show no numbers on an older serv
   assert.deepEqual(env.h.$("#chips").querySelectorAll("output").map((o) => o.textContent), []);
   env.deps.memory.query = "zz"; env.snap("memories").error = null; env.snap("memories").loading = true;
   api.renderMemories();
-  assert.match(env.h.$("#table").textContent, /검색과 맞는 기억이 없어요/);
+  assert.doesNotMatch(env.h.$("#table").textContent, /검색과 맞는 기억이 없어요/);
   assert.match(env.h.$("#stats").textContent, /찾는 중/);
   env.deps.memory.memTab = "digests"; api.renderMemories(); assert.ok(env.log.includes("digests"));
   env.deps.memory.memTab = "merge"; api.renderMemories(); assert.ok(env.log.includes("merge"));
+});
+
+test("memory tabs show an empty search only after the last page succeeds", async () => {
+  const env = setup(); const api = await list(env);
+  env.deps.memory.query = "absent";
+  for (const [tab, collection] of [["active", "memories"], ["removed", "memories"], ["candidate", "candidates"], ["conflicted", "conflicted"], ["provenance", "memories"], ["idle", "memories"]]) {
+    env.deps.memory.memTab = tab;
+    const page = env.snap(collection);
+    for (const state of [{ ready: false }, { loading: true }, { error: "offline" }, { cursor: "next" }, {}]) {
+      Object.assign(page, { ready: true, loading: false, cursor: "", error: null }, state);
+      api.renderMemories();
+      assert.equal(env.h.$("#table").textContent.includes("검색과 맞는 기억이 없어요"), !Object.keys(state).length, tab + " " + JSON.stringify(state));
+    }
+  }
 });
 
 test("check lists draw provenance, idle and conflicted rows with their reasons", async () => {

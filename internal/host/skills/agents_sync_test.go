@@ -59,6 +59,10 @@ func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // isolateAgents points every path the agents sync reads or writes into a temp home and a fake Arkism.
 func isolateAgents(t *testing.T) (*agentsArkism, string, *[][]string) {
 	t.Helper()
+	useLegacyCodexPluginFixture(t)
+	originalClaude, originalCodex := claudeBin, codexBin
+	claudeBin, codexBin = "claude", "codex"
+	t.Cleanup(func() { claudeBin, codexBin = originalClaude, originalCodex })
 	home := t.TempDir()
 	state := filepath.Join(home, "state")
 	a := &agentsArkism{logins: map[string][]map[string]any{}}
@@ -430,5 +434,49 @@ func TestRunAgentCLIReportsTheLastLine(t *testing.T) {
 	}
 	if _, err := runAgentCLI(time.Second, filepath.Join(dir, "missing")); err == nil {
 		t.Error("missing CLI must fail")
+	}
+}
+
+func TestInstalledCodexPluginsRespectNativeInventory(t *testing.T) {
+	useLegacyCodexPluginFixture(t)
+	original := agentRun
+	t.Cleanup(func() { agentRun = original })
+	fail := false
+	agentRun = func(_ time.Duration, args ...string) (string, error) {
+		if strings.Join(args[1:], " ") != "plugin list --json" {
+			t.Fatalf("unexpected CLI action %v", args)
+		}
+		if args[0] == claudeBin {
+			return `[{"id":"shared@market","enabled":true,"version":"1.0"}]`, nil
+		}
+		if fail {
+			return "", errTimeoutExpired
+		}
+		return `{"installed":[{"pluginId":"shared@market","version":"2.0","installed":true,"enabled":false},{"pluginId":"on@market","installed":true,"enabled":true,"source":{"path":"private"}},{"pluginId":"cache@market","installed":false,"enabled":true}],"available":[{"pluginId":"listed@market","installed":true,"enabled":true}]}`, nil
+	}
+	rows := inventoryPlugins(nil)
+	if len(rows) != 2 {
+		t.Fatalf("unexpected plugin count %d", len(rows))
+	}
+	shared := rows[1].(host.Obj)
+	if objGet(rows[0].(host.Obj), "name") != "on@market" || objGet(shared, "name") != "shared@market" || objGet(shared, "version") != nil {
+		t.Fatal("invalid names or conflicting shared version")
+	}
+	agents := objGet(shared, "agents").(host.Obj)
+	if objGet(agents, "codex") != "off" || objGet(agents, "claude_code") != "on" {
+		t.Fatal("runtime states differ")
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil || strings.Contains(string(raw), "private") {
+		t.Fatal("private plugin data escaped")
+	}
+	fail = true
+	var previous []any
+	if err := json.Unmarshal(raw, &previous); err != nil {
+		t.Fatal(err)
+	}
+	saved := inventoryPlugins(previous)
+	if len(saved) != 2 || objGet(saved[0].(host.Obj), "note") == nil {
+		t.Fatal("failed refresh lost the prior inventory or status")
 	}
 }
