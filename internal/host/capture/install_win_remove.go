@@ -166,7 +166,7 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 		if strings.TrimSpace(after) == "" || strings.TrimSpace(after) == instGuideHeader {
 			return s.remove(path)
 		}
-		return s.text(path, after)
+		return s.editedText(path, after)
 	}
 	dropHooks := func(data host.Obj) host.Obj {
 		if _, has := data.Get("hooks"); !has {

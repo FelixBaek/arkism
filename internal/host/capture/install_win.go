@@ -802,6 +802,30 @@ func (s *instSaver) save(path string, data []byte) error {
 
 func (s *instSaver) text(path, text string) error { return s.save(path, instText(text)) }
 
+// editedText keeps the encoding marker and newline convention of a user's config.
+// instRead has already normalized the text for the editor.
+func (s *instSaver) editedText(path, text string) error {
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return s.text(path, text)
+	}
+	if err != nil {
+		return err
+	}
+	original := string(raw)
+	if i := strings.IndexAny(original, "\r\n"); i >= 0 && original[i] == '\r' {
+		ending := "\r"
+		if strings.HasPrefix(original[i:], "\r\n") {
+			ending = "\r\n"
+		}
+		text = strings.ReplaceAll(text, "\n", ending)
+	}
+	if strings.HasPrefix(original, "\uFEFF") {
+		text = "\uFEFF" + text
+	}
+	return s.save(path, []byte(text))
+}
+
 func (s *instSaver) json(path string, data host.Obj) error { return s.text(path, instDumps(data)+"\n") }
 
 func instSameFile(a, b string) bool {
@@ -896,7 +920,7 @@ func instInstall(userRoot, roaming, local string, deepseekOnly bool) (summary ho
 		return nil, err
 	}
 	for _, w := range tomlYAML {
-		if err := s.text(w[0], w[1]); err != nil {
+		if err := s.editedText(w[0], w[1]); err != nil {
 			return nil, err
 		}
 	}
