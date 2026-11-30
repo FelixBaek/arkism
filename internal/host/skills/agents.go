@@ -969,6 +969,9 @@ func syncAgents() error {
 	if err != nil {
 		return err
 	}
+	if _, supported := doc["skill_install_receipts"]; supported {
+		body.Set("skill_install_receipts", skillInstallReceipts(dirs))
+	}
 	body.Set("skill_updates", updates)
 	if repos := skillRepoChecks(); repos != nil { // the 스킬 화면's 업데이트 section: remote, commit, last check time per repository
 		body.Set("skill_repos", repos)

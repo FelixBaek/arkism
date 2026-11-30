@@ -32,6 +32,50 @@ func loadGolden(t *testing.T, name string) map[string]any {
 	return v.(map[string]any)
 }
 
+func TestReceiptInventoryMatchesInstalledBytes(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "example")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("# approved skill")
+	meta := githubInstallReceipt{Repo: "org/repo", Commit: strings.Repeat("a", 40), Path: "skills/example"}
+	put := func(name string, raw []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	receipt := func() {
+		raw, err := json.Marshal(meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(skillSourceFile, raw)
+	}
+	receipt()
+	put("SKILL.md", content)
+	rows := skillInstallReceipts([]string{root, root})
+	if len(rows) != 1 {
+		t.Fatal(rows)
+	}
+	row := asObj(rows[0])
+	if objGet(row, "content_hash") != digest(content) || objGet(row, "upstream_file") != "skills/example/SKILL.md" || objGet(row, "repository") != "https://github.com/org/repo" {
+		t.Fatal(row)
+	}
+	meta.Path = "../other"
+	receipt()
+	if rows = skillInstallReceipts([]string{root}); len(rows) != 0 {
+		t.Fatal(rows)
+	}
+	meta.Path = ""
+	receipt()
+	put("SKILL.md", make([]byte, 64001))
+	if rows = skillInstallReceipts([]string{root}); len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}
+
 func TestInstalledGitHubOrigin(t *testing.T) {
 	dir := t.TempDir()
 	sha := strings.Repeat("a", 40)

@@ -158,12 +158,22 @@ type SkillCheck struct {
 	Error        string    `json:"error,omitempty"`
 }
 
+// SkillInstallReceipt describes the local copy inspected by the reporting host.
+type SkillInstallReceipt struct {
+	File         string `json:"file"`
+	Repository   string `json:"repository"`
+	Commit       string `json:"commit"`
+	ContentHash  string `json:"content_hash"`
+	UpstreamFile string `json:"upstream_file"`
+}
+
 type AgentTools struct {
-	CollectedAt *time.Time         `json:"collected_at,omitempty"`
-	Servers     []AgentToolEntry   `json:"servers"`
-	Plugins     []AgentToolEntry   `json:"plugins"`
-	Requests    []AgentToolRequest `json:"requests"`
-	SkillChecks []SkillCheck       `json:"skill_checks,omitempty"`
+	SkillInstallReceipts []SkillInstallReceipt `json:"skill_install_receipts"`
+	CollectedAt          *time.Time            `json:"collected_at,omitempty"`
+	Servers              []AgentToolEntry      `json:"servers"`
+	Plugins              []AgentToolEntry      `json:"plugins"`
+	Requests             []AgentToolRequest    `json:"requests"`
+	SkillChecks          []SkillCheck          `json:"skill_checks,omitempty"`
 	// Scanner names and versions behind SkillChecks, e.g. "skillevaluator 0.4.0 · skillspector 2.12.0".
 	SkillCheckTools string          `json:"skill_check_tools,omitempty"`
 	Agents          []AgentInfo     `json:"agents,omitempty"`
@@ -256,10 +266,11 @@ type AgentToolResult struct {
 }
 
 type AgentToolsReport struct {
-	Scope   Scope             `json:"scope"`
-	Servers []AgentToolEntry  `json:"servers"`
-	Plugins []AgentToolEntry  `json:"plugins"`
-	Results []AgentToolResult `json:"results"`
+	SkillInstallReceipts *[]SkillInstallReceipt `json:"skill_install_receipts,omitempty"`
+	Scope                Scope                  `json:"scope"`
+	Servers              []AgentToolEntry       `json:"servers"`
+	Plugins              []AgentToolEntry       `json:"plugins"`
+	Results              []AgentToolResult      `json:"results"`
 	// Absent keeps the last skill checks: scans run on their own, slower schedule.
 	SkillChecks     *[]SkillCheck `json:"skill_checks,omitempty"`
 	SkillCheckTools string        `json:"skill_check_tools,omitempty"`
@@ -426,6 +437,22 @@ func validSkillUpdates(list []SkillUpdate) bool {
 	}
 	for _, u := range list {
 		if !validRunLabel(u.Name, 128) || !validAgentDir(u.Repo, true) || len(u.From) > 40 || len(u.To) > 40 || u.Commits < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+var installRepoRE = regexp.MustCompile(`^https://github\.com/[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}$`)
+var installCommitRE = regexp.MustCompile(`^[a-f0-9]{40}$`)
+var installPathRE = regexp.MustCompile(`^([a-zA-Z0-9_.-]+/)*SKILL\.md$`)
+
+func validSkillInstallReceipts(rows []SkillInstallReceipt) bool {
+	if len(rows) > 200 {
+		return false
+	}
+	for _, r := range rows {
+		if !validAgentDir(r.File, true) || !strings.HasSuffix(r.File, "/SKILL.md") || !installRepoRE.MatchString(r.Repository) || strings.HasSuffix(r.Repository, "/.") || strings.HasSuffix(r.Repository, "/..") || !installCommitRE.MatchString(r.Commit) || !crewHashRe.MatchString(r.ContentHash) || len(r.UpstreamFile) > 300 || !installPathRE.MatchString(r.UpstreamFile) || strings.Contains("/"+r.UpstreamFile, "/../") || strings.Contains("/"+r.UpstreamFile, "/./") {
 			return false
 		}
 	}
@@ -758,7 +785,7 @@ func validAgentToolsReport(in AgentToolsReport) bool {
 
 // validAgentToolsSections checks the report sections a host tool may leave out.
 func validAgentToolsSections(in AgentToolsReport) bool {
-	return !(in.SkillChecks != nil && !validSkillChecks(*in.SkillChecks) || in.Agents != nil && !validAgentInfos(*in.Agents) || in.SkillUpdates != nil && !validSkillUpdates(*in.SkillUpdates) || in.PCLinks != nil && !validPCLinks(*in.PCLinks) || in.SkillRepos != nil && !validSkillRepos(*in.SkillRepos))
+	return !(in.SkillInstallReceipts != nil && !validSkillInstallReceipts(*in.SkillInstallReceipts) || in.SkillChecks != nil && !validSkillChecks(*in.SkillChecks) || in.Agents != nil && !validAgentInfos(*in.Agents) || in.SkillUpdates != nil && !validSkillUpdates(*in.SkillUpdates) || in.PCLinks != nil && !validPCLinks(*in.PCLinks) || in.SkillRepos != nil && !validSkillRepos(*in.SkillRepos))
 }
 
 func validSharedDirs(dirs *[]string) bool {
@@ -833,6 +860,9 @@ func (s *Service) ReportAgentTools(ctx context.Context, token string, in AgentTo
 		}
 		if in.PCLinks != nil {
 			t.PCLinks = *in.PCLinks
+		}
+		if in.SkillInstallReceipts != nil {
+			t.SkillInstallReceipts = *in.SkillInstallReceipts
 		}
 		if in.SkillRepos != nil {
 			t.SkillRepos = *in.SkillRepos

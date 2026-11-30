@@ -16,6 +16,22 @@ export function skillInRepo(file, repo) {
   return path.startsWith(root + "/");
 }
 
+// Match the selected version, even when multiple agents installed a skill of the same name.
+export function matchingInstallReceipt(rows, file, digest) {
+  if (!/^[a-f0-9]{64}$/i.test(digest || "")) return null;
+  const target = String(file || "").replaceAll("\\", "/");
+  const candidates = rows.filter(row => {
+    if (row.content_hash !== digest || !githubOrigin(row.repository) || !/^[a-f0-9]{40}$/.test(row.commit)) return false;
+    const path = String(row.file || "").replaceAll("\\", "/");
+    if (path === target) return true;
+    const win = /^[a-z]:\//i;
+    if (win.test(path) && win.test(target)) return path.toLowerCase() === target.toLowerCase();
+    return false;
+  });
+  const first = candidates[0];
+  return first && candidates.every(r => r.repository === first.repository && r.commit === first.commit && r.upstream_file === first.upstream_file) ? first : null;
+}
+
 function githubOrigin(value) {
   const match = /^(?:(?:https:\/\/|git@)?github\.com[/:])?([a-z\d][a-z\d-]*)\/([a-z\d_.-]+?)(?:\.git)?$/i.exec(value || "");
   return match && ![".", ".."].includes(match[2]) ? match[1] + "/" + match[2] : "";
@@ -580,7 +596,7 @@ export function createSkillViews(deps) {
     const originRows = deps.el("div", "");
     originBox.append(originRows);
     parts.splice(1, 0, originBox);
-    function showOrigin(origin) {
+    function showOrigin(origin, fromInstallation = false) {
       const repo = githubOrigin(origin?.repository || r?.remote);
       const anchor = (label, url) => {
         const a = deps.el("a", "v4s-link", label);
@@ -593,7 +609,7 @@ export function createSkillViews(deps) {
       originRows.replaceChildren(skFacts([
         ["저장소", repo ? anchor(repo, base) : (r?.remote || r?.repo || "연결 정보 없음")],
         ["가져온 경로", sk.source_path || "", "mono"],
-        ["가져온 커밋", commit || "", "mono"],
+        [fromInstallation ? "이 PC 설치 기록의 커밋" : "가져온 커밋", commit || "", "mono"],
         ["저장소 커밋", r?.head || "", "mono"],
         ["버전", verCell], ["원본 비교", compare],
         ["업데이트 확인", !r && !compare ? "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요." : ""]
@@ -637,17 +653,21 @@ export function createSkillViews(deps) {
     await loadVersion();
     function renderVersion(v) {
       const a = v?.analysis || {};
-      showOrigin(v?.skill_origin);
       const digest = v?.analysis?.content_hash || sk.content_hash;
+      const receipt = matchingInstallReceipt(deps.state.data.tools?.skill_install_receipts || [], sk.source_path, digest);
+      const recorded = v?.skill_origin;
+      const origin = recorded?.repository || (recorded?.commit && recorded.commit !== receipt?.commit) ? recorded : receipt || recorded;
+      showOrigin(origin, !!receipt && origin === receipt);
       if (/^[a-f0-9]{64}$/i.test(digest || "")) {
         const check = deps.el("details", "");
         check.append(deps.el("summary", "v4s-link", "GitHub 기본 브랜치의 SKILL.md와 비교"));
         const input = deps.el("input");
         input.placeholder = "소유자/저장소/폴더/SKILL.md";
         input.setAttribute("aria-label", "비교할 GitHub 파일");
-        const repo = githubOrigin(v?.skill_origin?.repository || r?.remote);
+        const repo = githubOrigin(origin?.repository || r?.remote);
         const relative = repo && (sk.source_path || "").replaceAll("\\", "/").split("/" + repo.split("/")[1] + "/");
-        if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
+        if (receipt && repo === githubOrigin(receipt.repository) && (!origin.commit || origin.commit === receipt.commit)) input.value = repo + "/" + receipt.upstream_file;
+        else if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
         const scope = deps.state.scope;
         const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
         const saved = deps.readKey(storageKey, null);

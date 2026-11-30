@@ -262,6 +262,28 @@ func TestAnalysisRunIsStoredKeptAndValidated(t *testing.T) {
 	}
 }
 
+func TestInstallReceiptReport(t *testing.T) {
+	f := newFixture(t)
+	rows := []SkillInstallReceipt{{File: "C:/Users/test/skills/example/SKILL.md", Repository: "https://github.com/example/skills", Commit: strings.Repeat("a", 40), ContentHash: strings.Repeat("b", 64), UpstreamFile: "skills/example/SKILL.md"}}
+	got, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, SkillInstallReceipts: &rows})
+	if err != nil || len(got.AgentTools.SkillInstallReceipts) != 1 || got.AgentTools.SkillInstallReceipts[0] != rows[0] {
+		t.Fatal("report round trip", err)
+	}
+	got, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA})
+	if err != nil || len(got.AgentTools.SkillInstallReceipts) != 1 {
+		t.Fatal("missing field cleared previous receipts", err)
+	}
+	rows[0].UpstreamFile = "../SKILL.md"
+	if validSkillInstallReceipts(rows) {
+		t.Fatal("accepted parent path")
+	}
+	rows = nil
+	got, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, SkillInstallReceipts: &rows})
+	if err != nil || len(got.AgentTools.SkillInstallReceipts) != 0 {
+		t.Fatal("stale receipt", err)
+	}
+}
+
 func TestSkillReposAreStoredKeptAndValidated(t *testing.T) {
 	f := newFixture(t)
 	repos := []SkillRepo{{Repo: "~/skills/example-skill", Remote: "github.com/example/example-skill", Head: "2f3d943", Behind: 0, CheckedAt: time.Now().UTC()}}

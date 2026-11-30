@@ -65315,10 +65315,24 @@
           },
           "extractor": {
             "$ref": "#/components/schemas/WireResponseExtractor"
+          },
+          "skill_install_receipts": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseSkillInstallReceipt"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "required": [
+          "skill_install_receipts",
           "servers",
           "plugins",
           "requests"
@@ -81355,6 +81369,37 @@
         "x-go-type": "memory.SkillRollbackQualificationPlan",
         "x-go-source": "internal/memory/skill_rollback_qualification.go",
         "description": "The owner can review a distinct qualification contract together with the\nproposed improvement. The immutable parent comparison hash covers both."
+      },
+      "WireResponseSkillInstallReceipt": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "upstream_file": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "repository",
+          "commit",
+          "content_hash",
+          "upstream_file"
+        ],
+        "x-go-type": "memory.SkillInstallReceipt",
+        "x-go-source": "internal/memory/agent_tools.go",
+        "description": "SkillInstallReceipt describes the local copy inspected by the reporting host."
       }
     },
     "headers": {

@@ -563,3 +563,14 @@ test("failed version details retry within the same popup", async () => {
   assert.match(popup.textContent, /원고 검토/);
   assert.equal(attempts, 2);
 });
+
+test("legacy skill origin requires matching path and exact installed bytes", async () => {
+  const { matchingInstallReceipt } = await mod;
+  const hash = "c".repeat(64), path = "C:/Users/Mira/.codex/skills/a/SKILL.md";
+  const receipt = { repository: "https://github.com/org/repo", commit: "a".repeat(40), content_hash: hash, file: path.toLowerCase(), upstream_file: "skills/a/SKILL.md" };
+  assert.equal(matchingInstallReceipt([receipt], path, hash), receipt);
+  assert.equal(matchingInstallReceipt([receipt], path, "b".repeat(64)), null);
+  assert.equal(matchingInstallReceipt([receipt], path.replace("/a/", "/other/"), hash), null);
+  assert.equal(matchingInstallReceipt([receipt, { ...receipt, commit: "d".repeat(40) }], path, hash), null);
+  assert.equal(matchingInstallReceipt([{ ...receipt, file: path.replace("Mira","Other") }], path, hash), null);
+});
