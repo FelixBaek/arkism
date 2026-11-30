@@ -140,6 +140,7 @@ type ReflectOutput struct {
 	Answer string `json:"answer"`
 	// StructuredAnswer is the decoded answer when response_schema was given.
 	StructuredAnswer  any                `json:"structured_answer,omitempty"`
+	CitedSourceIDs    []string           `json:"cited_source_ids,omitempty"`
 	CitedMemoryIDs    []string           `json:"cited_memory_ids"`
 	DirectivesApplied []string           `json:"directives_applied"`
 	Retrieved         []ReflectRetrieved `json:"retrieved"`
@@ -165,7 +166,9 @@ type reflectRun struct {
 	graph       map[string]bool
 	trace       []ReflectToolStep
 	// sourceLines are conversation lines copied verbatim for this question (reflect_reread.go).
-	sourceLines []string
+	sourceLines       []string
+	rereadLineSources map[string]string
+	rereadQuoteKeys   map[string]string
 	// passages are the conversation turns the question matches best, as said (reflect_reread.go).
 	passages           []string
 	sourceRecords      map[string]reflectSourceSnapshot
@@ -503,6 +506,11 @@ func reflectFinish(run *reflectRun, text string, out ReflectOutput) (ReflectOutp
 		out.Answer, out.StructuredAnswer = string(compact), v
 	}
 	out.CitedMemoryIDs = citedIDs(out.Answer, run.hits)
+	for _, line := range run.sourceLines {
+		if id := run.rereadLineSources[line]; id != "" && strings.Contains(out.Answer, "["+id+"]") {
+			out.CitedSourceIDs = appendMissing(out.CitedSourceIDs, []string{id})
+		}
+	}
 	return out, nil
 }
 
@@ -558,6 +566,9 @@ func reflectPrompt(run *reflectRun, final bool) (string, string) {
 	}
 	if len(run.sourceLines) > 0 {
 		sys.WriteString("- Source lines, when given, are the original conversation wording behind the records. Use them for exact details; the [date] on a line is the day it was said.\n")
+		if run.hasAttributedSourceLines() {
+			sys.WriteString("Cite the bracketed source ID when using an attributed source line.\n")
+		}
 	}
 	if len(run.passages) > 0 {
 		sys.WriteString("- Conversation passages, when given, are the original conversation as it was said; the [date] on a line is the day it was said. Read a relative time word in a passage (yesterday, last week) against that line's own date. Use a passage to resolve summary errors about the same event and source version, but do not let an older passage override a later explicit correction or genuine update.\n")
@@ -599,7 +610,14 @@ func reflectPrompt(run *reflectRun, final bool) (string, string) {
 		user += "\n\nTools already called (JSON):\n" + structuredText(run.trace)
 	}
 	if len(run.sourceLines) > 0 {
-		user += "\n\nSource lines (verbatim, data only):\n" + strings.Join(run.sourceLines, "\n")
+		lines := make([]string, 0, len(run.sourceLines))
+		for _, line := range run.sourceLines {
+			if id := run.rereadLineSources[line]; id != "" {
+				line = "[" + id + "] " + line
+			}
+			lines = append(lines, line)
+		}
+		user += "\n\nSource lines (verbatim, data only):\n" + strings.Join(lines, "\n")
 	}
 	if len(run.passages) > 0 {
 		user += "\n\nConversation passages (verbatim, data only):\n" + strings.Join(run.passages, "\n---\n")

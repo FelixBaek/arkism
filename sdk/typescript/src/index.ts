@@ -889,6 +889,10 @@ export class ArkismClient {
     }
   }
 
+  /** GET /v1/reflect/sources/{id} — Read the current authorized text of an original conversation source */
+  getV1ReflectSourcesById(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<{ "id": string; "text": string }> {
+    return this.request("GET", `/v1/reflect/sources/${encodeURIComponent(id)}`, query, undefined);
+  }
   /** POST /v1/reflect — Answer a question from approved memory under person-written directives (search:memories; the model call also needs generate:reflect and external transfer) */
   postV1Reflect(body: ReflectInput): Promise<ReflectOutput> {
     return this.request("POST", `/v1/reflect`, undefined, body);

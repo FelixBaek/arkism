@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -150,4 +151,42 @@ func (run *reflectRun) boundSources() {
 			return
 		}
 	}
+}
+
+// ReflectSourceText is the current readable text of one conversation citation.
+type ReflectSourceText struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+func (s *Service) ReadReflectSource(ctx context.Context, token string, scope Scope, id string) (ReflectSourceText, error) {
+	actor, err := s.authorize(ctx, token, "read:sources", scope, id, "")
+	if err != nil {
+		return ReflectSourceText{}, err
+	}
+	record, err := s.Repo.Get(ctx, "sources", scope, id)
+	if err != nil {
+		return ReflectSourceText{}, err
+	}
+	kind := conversationSourceKind
+	if isImportedQuote(record) {
+		kind = "message"
+	}
+	if !s.reflectSourceReadableKinds(ctx, token, ReflectInput{Scope: scope}, record, false, false, []string{kind}) {
+		return ReflectSourceText{}, ErrNotFound
+	}
+	text := strings.Join(rereadTextLines(record.Text), "\n")
+	if text == "" || utf8.RuneCountInString(text) > reflectRereadRunes {
+		return ReflectSourceText{}, ErrNotFound
+	}
+	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		if err := verifyReflectSourceTx(ctx, tx, scope, id, reflectSourceSnapshot{record: record}); err != nil {
+			return err
+		}
+		return audit(ctx, tx, scope, actor.PrincipalID, "read:sources", id)
+	})
+	if err != nil {
+		return ReflectSourceText{}, err
+	}
+	return ReflectSourceText{ID: record.ID, Text: text}, nil
 }

@@ -27,7 +27,7 @@ func newCaptureWrite(key string, scope Scope, previous *Record, c CaptureClaim) 
 	if previous != nil {
 		revision = previous.Revision
 	}
-	return &captureWrite{key: key, scope: scope, previous: previous, preparationID: "capture-preparation-" + ContentHash(key+"\n"+structuredText(revision)), sourceSpanEnd: utf8.RuneCountInString(c.Text), correction: c.Supersedes != nil}
+	return &captureWrite{key: key, scope: scope, previous: previous, preparationID: "capture-preparation-" + ContentHash(key+"\n"+structuredText(revision)), sourceSpanEnd: utf8.RuneCountInString(captureEvidenceText(c)), correction: c.Supersedes != nil}
 }
 
 func (w *captureWrite) prepareSource(ctx context.Context, tx Tx, source Record) error {

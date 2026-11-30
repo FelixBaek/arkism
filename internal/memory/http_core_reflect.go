@@ -14,6 +14,16 @@ func registerReflectCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetri
 		v, e := s.Reflect(r.Context(), bearer(r), in)
 		respond(w, v, e)
 	})
+	mux.HandleFunc("GET /v1/reflect/sources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		scope, err := parseSourceTraceQuery(r.URL.RawQuery)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := s.ReadReflectSource(r.Context(), bearer(r), scope, r.PathValue("id"))
+		respond(w, out, err)
+	})
 	mux.HandleFunc("GET /v1/directives", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		limit := 0
