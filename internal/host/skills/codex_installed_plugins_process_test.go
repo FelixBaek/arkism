@@ -25,6 +25,10 @@ read -r notification
 read -r request
 echo '{"id":2,"result":{"marketplaces":[{"plugins":[{"id":"example@local","enabled":false,"installed":true}]}],"marketplaceLoadErrors":[]}}'`, 1, false},
 		{"unsupported", "exit 2", -1, true},
+		{"closed input", `read -r init
+exec 0<&-
+echo '{"id":1,"result":{}}'
+exit 2`, -1, true},
 		{"unexpected exit", "exit 1", -1, false},
 		{"malformed", "echo invalid", -1, false},
 	} {
