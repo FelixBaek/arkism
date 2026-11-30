@@ -637,7 +637,12 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 		if len(cued) != 1 || locator["session_id"] != sid || locator["origin"] != origin || locator["device"] != client() {
 			return nil, runtimeErr("archive_locator_invalid")
 		}
-		if locator["origin"] == "zcode" {
+		if locator["origin"] == "hermes" {
+			sourceUsers, err = evidencePrepareHermes(locator, cued, str(job["cwd"]))
+			if err != nil {
+				return nil, err
+			}
+		} else if locator["origin"] == "zcode" {
 			source := capZcodeDB
 			if locator["device"] == "pc" {
 				source = filepath.Join(archivePC, "zcode-sessions")
@@ -834,6 +839,9 @@ func parkedBatchEvents() map[string]bool {
 
 // drainJob runs one spool file through processJob and settles its failure; nil moves on to the next file.
 func drainJob(path string, park func(string) error, parkedEvents map[string]bool) error {
+	if isSymlink(path) && strings.HasPrefix(filepath.Base(path), "hermes-") {
+		return park(path) // move the link itself without opening the target
+	}
 	if isSymlink(path) || !exists(path) { // gone: parked earlier in this pass with its batch parent
 		return nil
 	}
@@ -854,6 +862,13 @@ func drainJob(path string, park func(string) error, parkedEvents map[string]bool
 			}
 		}
 		metric(kv("event", "writeback_failure"), kv("error", "unreadable_spool"))
+		return nil
+	}
+	if err := hermesEnsureReceipt(path, job); err != nil {
+		if errors.Is(err, runtimeErr("hermes_turn_conflict")) || errors.Is(err, runtimeErr("hermes_queue_alias")) {
+			return park(path)
+		}
+		metric(kv("event", "writeback_failure"), kv("error", "hermes_receipt_unavailable"))
 		return nil
 	}
 	save := func() error { return atomicWrite(path, dumps(job)) }
