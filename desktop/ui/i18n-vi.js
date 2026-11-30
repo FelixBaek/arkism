@@ -829,6 +829,8 @@
  "모델": "Mô hình",
  "모든 모델": "Tất cả mô hình",
  "최근 사용": "Dùng gần nhất",
+ "동명 폴더 검사": "Kiểm tra thư mục trùng tên",
+ "동명 폴더 보안": "Bảo mật thư mục trùng tên",
  "폴더 검사": "Kiểm tra thư mục",
  "설명 충실도": "Mức độ đầy đủ của mô tả",
  "품질": "Chất lượng",

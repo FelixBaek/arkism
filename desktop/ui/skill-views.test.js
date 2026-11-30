@@ -116,7 +116,12 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   ];
   const h = s.v.skillChecks(sk);
   assert.equal(h.source, "host");
-  assert.deepEqual(h.quality, { label: "폴더 검사", score: 50, grade: "C", cls: "warn", missing: ["결과 형식", "성공 기준", "확인 방법"] });
+  assert.deepEqual(h.quality, { label: "동명 폴더 검사", score: 50, grade: "C", cls: "warn", missing: ["결과 형식", "성공 기준", "확인 방법"] });
+  assert.equal(h.securitySourceLabel, "동명 폴더 보안");
+  s.state.data.tools.skill_checks[1].path = "~/.claude/skills/a";
+  assert.equal(s.v.skillChecks(sk).quality.label, "폴더 검사");
+  assert.equal(s.v.skillChecks(sk).securitySourceLabel, "보안");
+  assert.equal(s.v.skillChecks({ ...sk, source_path: "/home/u/staging/a/SKILL.md" }).quality.label, "동명 폴더 검사");
   assert.deepEqual(h.security.reasons, ["secret · HIGH · run.sh:12", "발견 3건"]);
   assert.equal(s.v.skillChecks(SK("b")).security.cls, "bad");
   s.state.data.tools.skill_checks = [{ name: "c", verdict: "SAFE" }, { name: "c", quality_score: 10 }];

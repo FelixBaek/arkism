@@ -2206,7 +2206,7 @@ export function startApp() {
     const scans = c.scans.map((x) => `${agentName(x.agent)} ${x.path}${x.error ? ` (${x.error})` : ""}`);
     const dl = facts([["빠진 설명", c.quality.missing.join(", ")], ["걸린 것", c.security.reasons.map(skillViews.findingText).join(" / ")], ["검사한 폴더", scans.join(", ")], ["검사 시각", c.scans[0] ? shortDate(c.scans[0].scanned_at) : ""], ["독립 검증", c.validated ? "평가 기록 있음" : ""]]);
     const add = (k, node) => { const dd = el("dd", ""); dd.append(node); return [el("dt", "", k), dd]; };
-    dl.prepend(...add(c.quality.label, q), ...add("보안", s2));
+    dl.prepend(...add(c.quality.label, q), ...add(c.securitySourceLabel || "보안", s2));
     const tools = state.data.tools?.skill_check_tools;
     // skill_check_tools names the scanners: "arkism-builtin 1" always, NVIDIA's only where installed.
     const nvidia = /skill(evaluator|spector) \d/.test(tools || "");

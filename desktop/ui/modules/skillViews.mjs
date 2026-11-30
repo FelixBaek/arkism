@@ -3,7 +3,7 @@ import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
-export function skillInRepo(file, repo) {
+function matchesSkillPath(file, repo, exact) {
   const norm = (s) => String(s || "").replaceAll("\\", "/").replace(/\/+$/, "");
   let path = norm(file), root = norm(repo);
   if (!root || !path) return false;
@@ -13,7 +13,16 @@ export function skillInRepo(file, repo) {
   if (root.startsWith("~/")) {
     path = path.replace(/^(?:\/home\/[^/]+|\/root|\/Users\/[^/]+|[a-z]:\/users\/[^/]+)\//, "~/");
   }
-  return path.startsWith(root + "/");
+  return exact ? path === root : path.startsWith(root + "/");
+}
+
+export function skillInRepo(file, repo) {
+  return matchesSkillPath(file, repo, false);
+}
+
+function sameScanFolder(skill, check) {
+  if (!check.path) return false;
+  return matchesSkillPath(skill.source_path, check.path.replace(/[\\/]+$/, "") + "/SKILL.md", true);
 }
 
 // Match the selected version, even when multiple agents installed a skill of the same name.
@@ -179,14 +188,17 @@ export function createSkillViews(deps) {
     const derived = derivedChecks(v);
     const out = { ...derived, validated: !!v?.validation_id, source: "app", scans: host };
     const q = host.find((c) => typeof c.quality_score === "number");
-    if (q) out.quality = { label: "폴더 검사", score: Math.round(q.quality_score), grade: q.quality_grade || "—", cls: gradeCls(q.quality_score), missing: derived.quality.missing };
+    if (q) out.quality = { label: sameScanFolder(sk, q) ? "폴더 검사" : "동명 폴더 검사", score: Math.round(q.quality_score), grade: q.quality_grade || "—", cls: gradeCls(q.quality_score), missing: derived.quality.missing };
     const s = host.find((c) => c.verdict in VERDICTS);
     if (s) {
       const reasons = s.top_findings?.length ? [...s.top_findings] : [];
       if (s.findings > reasons.length) reasons.push(`발견 ${s.findings}건`);
+      out.securitySourceLabel = sameScanFolder(sk, s) ? "보안" : "동명 폴더 보안";
       out.security = { ...SECURITY[VERDICTS[s.verdict]], reasons, risk: s.risk_score };
     }
     if (q || s) out.source = "host";
+    out.qualityScanPath = q?.path || "";
+    out.securityScanPath = s?.path || "";
     return out;
   }
 
@@ -556,7 +568,11 @@ export function createSkillViews(deps) {
     if (c) {
       const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
       quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
-      chips.append(quality, deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`, `보안 ${c.security.label}`));
+      const security = deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`);
+      security.append(deps.el("span", "", c.securitySourceLabel || "보안"), " ", deps.el("span", "", c.security.label));
+      if (c.qualityScanPath) quality.title = c.qualityScanPath;
+      if (c.securityScanPath) security.title = c.securityScanPath;
+      chips.append(quality, security);
     }
     if (deps.state.data.skillUse) chips.append(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
     top.append(chips, deps.skillImprove.status(sk, openBetter));

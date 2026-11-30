@@ -829,6 +829,8 @@
  "모델": "Model",
  "모든 모델": "Semua model",
  "최근 사용": "Terakhir dipakai",
+ "동명 폴더 검사": "Pemeriksaan folder bernama sama",
+ "동명 폴더 보안": "Keamanan folder bernama sama",
  "폴더 검사": "Pemeriksaan folder",
  "설명 충실도": "Kelengkapan deskripsi",
  "품질": "Kualitas",
