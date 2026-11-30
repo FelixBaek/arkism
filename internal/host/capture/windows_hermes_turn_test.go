@@ -2,6 +2,8 @@ package capture
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -134,5 +136,71 @@ func TestHermesLegacyScopeBindsTheQueuedTurnToItsUserAndAgent(t *testing.T) {
 			t.Fatal("two different scopes share the same queue")
 		}
 		seen[state] = true
+	}
+}
+
+// The Windows wrapper invokes its own executable. Dispatch that one child
+// invocation to the real hook so this test exercises its pipes and environment.
+func TestMain(m *testing.M) {
+	if os.Getenv("ARKISM_TEST_HERMES_CHILD") == "1" && slices.Equal(os.Args[1:], []string{"capture", "hermes-turn"}) {
+		os.Exit(hermesHookMainWithDiagnostic(os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(m.Run())
+}
+
+func TestHermesNativeReaderSubprocessUsesProfileAndFiltersContext(t *testing.T) {
+	dir := winFixture(t)
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("LOCALAPPDATA", dir)
+	t.Setenv("HERMES_HOME", dir)
+	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "settings.json"))
+	t.Setenv("ARKISM_AGENTS_STATE", dir)
+	t.Setenv("ARKISM_CAPTURE_CHILD", "")
+	t.Setenv("ARKISM_TEST_HERMES_CHILD", "1")
+	t.Setenv("ARKISM_RECALL_BUDGET", "user=2:1500")
+	t.Setenv("ARKISM_HERMES_RECALL_DESTINATION", "external:qa")
+	t.Setenv("ARKISM_HERMES_RECALL_MODEL", "test-model")
+	reader := filepath.Join(dir, "reader.token")
+	if err := os.WriteFile(reader, []byte("synthetic-reader"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARKISM_HERMES_RECALL_TOKEN_FILE", reader)
+	requests := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if r.URL.Path != "/v1/search" || r.Header.Get("Authorization") != "Bearer synthetic-reader" || json.NewDecoder(r.Body).Decode(&body) != nil {
+			http.Error(w, "invalid fixture request", 400)
+			return
+		}
+		requests <- body
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"items":[{"id":"qa-public","kind":"user","sensitivity":"internal","text":"Synthetic orchard note."},{"id":"qa-private","kind":"user","sensitivity":"private","text":"Hidden orchard note."}]}`))
+	}))
+	defer server.Close()
+	profile := winLocalConn{Mode: "local", URL: server.URL, TokenFile: reader}
+	profile.Scope.WorkspaceID, profile.Scope.ProjectID, profile.Scope.UserID = "test", "qa", "owner"
+	raw, err := json.Marshal(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(winLocalConnPath(), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	event := map[string]any{"hook_event_name": "pre_llm_call", "session_id": "orchard", "cwd": dir,
+		"extra": map[string]any{"turn_id": "orchard:one", "platform": "cli", "model": "test-model", "user_message": "Recall the orchard note."}}
+	var out, diagnostic strings.Builder
+	if winHermesTurn([]byte(dumps(event)), &out, &diagnostic) != 0 || diagnostic.Len() != 0 || !strings.Contains(out.String(), "Synthetic orchard note.") || strings.Contains(out.String(), "Hidden orchard note.") {
+		t.Fatalf("unexpected hook result: %s %s", out.String(), diagnostic.String())
+	}
+	select {
+	case req := <-requests:
+		scope := req["scope"].(map[string]any)
+		if scope["user_id"] != "owner" || scope["workspace_id"] != "test" || scope["project_id"] != "qa" || req["destination"] != "external:qa" {
+			t.Fatal("incorrect search scope")
+		}
+	default:
+		t.Fatal("missing search request")
 	}
 }
