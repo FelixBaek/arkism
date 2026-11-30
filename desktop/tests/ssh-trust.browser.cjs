@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__dirname, '../frontend/node_modules/playwright-core'));
 const ui = path.resolve(__dirname, '../ui');
 
 (async () => {

@@ -621,47 +621,61 @@ export function createSkillViews(deps) {
     if (foot.childNodes.length) parts.push(foot);
     body.append(...parts);
     const g = deps.generation;
-    const v = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}?${deps.query()}`).catch(() => null);
-    if (g !== deps.generation || deps.state.selected !== `skill:${sk.id}` || !when.isConnected) return;
-    const a = v?.analysis || {};
-    showOrigin(v?.skill_origin);
-    const digest = v?.analysis?.content_hash || sk.content_hash;
-    if (/^[a-f0-9]{64}$/i.test(digest || "")) {
-      const check = deps.el("details", "");
-      check.append(deps.el("summary", "v4s-link", "GitHub 기본 브랜치의 SKILL.md와 비교"));
-      const input = deps.el("input");
-      input.placeholder = "소유자/저장소/폴더/SKILL.md";
-      input.setAttribute("aria-label", "비교할 GitHub 파일");
-      const repo = githubOrigin(v?.skill_origin?.repository || r?.remote);
-      const relative = repo && (sk.source_path || "").replaceAll("\\", "/").split("/" + repo.split("/")[1] + "/");
-      if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
-      const scope = deps.state.scope;
-      const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
-      const saved = deps.readKey(storageKey, null);
-      const status = deps.el("p", "meta", "");
-      status.setAttribute("role", "status");
-      function display(result) {
-        input.value = result.path;
-        status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
+    async function loadVersion() {
+      const v = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}?${deps.query()}`).catch(() => null);
+      if (g !== deps.generation || deps.state.selected !== `skill:${sk.id}` || !when.isConnected) return;
+      if (!v) {
+        const retry = deps.button("다시 시도", "small", null, () => {
+          retry.disabled = true;
+          return loadVersion();
+        });
+        when.replaceChildren(when.firstChild, deps.el("p", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."), retry);
+        return;
       }
-      if (saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
-      const compare = deps.button("파일 버전 확인", "small", null, async () => {
-        compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
-        try {
-          const path = input.value.trim();
-          const same = await compareSkillFile(path, digest);
-          const result = { path, same, at: new Date().toISOString() };
-          display(result);
-          deps.writeKey(storageKey, result);
-        } catch (e) { status.textContent = e.message; }
-        finally { compare.disabled = false; input.disabled = false; }
-      });
-      check.append(input, compare);
-      originBox.append(check, status);
+      renderVersion(v);
     }
-    const join = (x) => (Array.isArray(x) ? x.join(" · ") : x || "");
-    const rows = [["이럴 때", join(a.use_when)], ["쓰지 마세요", join(a.avoid_when)], ["쓰는 도구", join(a.tools)]];
-    when.replaceChildren(when.firstChild, ...(rows.some(([, x]) => x) ? [skFacts(rows, true)] : [deps.el("p", "meta", "스킬 설명에 쓰는 때가 적혀 있지 않아요.")]));
+    await loadVersion();
+    function renderVersion(v) {
+      const a = v?.analysis || {};
+      showOrigin(v?.skill_origin);
+      const digest = v?.analysis?.content_hash || sk.content_hash;
+      if (/^[a-f0-9]{64}$/i.test(digest || "")) {
+        const check = deps.el("details", "");
+        check.append(deps.el("summary", "v4s-link", "GitHub 기본 브랜치의 SKILL.md와 비교"));
+        const input = deps.el("input");
+        input.placeholder = "소유자/저장소/폴더/SKILL.md";
+        input.setAttribute("aria-label", "비교할 GitHub 파일");
+        const repo = githubOrigin(v?.skill_origin?.repository || r?.remote);
+        const relative = repo && (sk.source_path || "").replaceAll("\\", "/").split("/" + repo.split("/")[1] + "/");
+        if (relative && relative.length === 2) input.value = repo + "/" + relative[1];
+        const scope = deps.state.scope;
+        const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
+        const saved = deps.readKey(storageKey, null);
+        const status = deps.el("p", "meta", "");
+        status.setAttribute("role", "status");
+        function display(result) {
+          input.value = result.path;
+          status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
+        }
+        if (saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
+        const compare = deps.button("파일 버전 확인", "small", null, async () => {
+          compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
+          try {
+            const path = input.value.trim();
+            const same = await compareSkillFile(path, digest);
+            const result = { path, same, at: new Date().toISOString() };
+            display(result);
+            deps.writeKey(storageKey, result);
+          } catch (e) { status.textContent = e.message; }
+          finally { compare.disabled = false; input.disabled = false; }
+        });
+        check.append(input, compare);
+        originBox.append(check, status);
+      }
+      const join = (x) => (Array.isArray(x) ? x.join(" · ") : x || "");
+      const rows = [["이럴 때", join(a.use_when)], ["쓰지 마세요", join(a.avoid_when)], ["쓰는 도구", join(a.tools)]];
+      when.replaceChildren(when.firstChild, ...(rows.some(([, x]) => x) ? [skFacts(rows, true)] : [deps.el("p", "meta", "스킬 설명에 쓰는 때가 적혀 있지 않아요.")]));
+    }
   }
 
 
