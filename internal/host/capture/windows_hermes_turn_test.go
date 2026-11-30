@@ -3,10 +3,42 @@ package capture
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestHermesStoreLauncherUsesLocalProjectOnlyFromInstalledPayload(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows Store launcher")
+	}
+	root, project := t.TempDir(), t.TempDir()
+	reported := filepath.Join(root, "WindowsApps", "NousResearchInc.HermesAgent_1_x64__sznbd6dv1j3v4", "app", "resources", "agent-payload", "hermes-agent")
+	if err := os.MkdirAll(reported, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ProgramFiles", root)
+	t.Setenv("TERMINAL_CWD", project)
+	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(root, "settings.json"))
+	if hermesWorkingDirectory(reported) != "" {
+		t.Fatal("accepted a package path from a different process directory")
+	}
+	t.Chdir(reported)
+	if got := hermesWorkingDirectory(reported); got != project {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".arkism-ignore"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !captureSkipped(hermesWorkingDirectory(reported)) {
+		t.Fatal("excluded terminal project accepted")
+	}
+	t.Setenv("TERMINAL_CWD", "relative")
+	if hermesWorkingDirectory(reported) != "" {
+		t.Fatal("relative terminal project accepted")
+	}
+}
 
 func TestHermesManagedProfileSeparatesReadOnlyAndCapture(t *testing.T) {
 	dir := t.TempDir()

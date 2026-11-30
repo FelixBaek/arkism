@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -50,7 +51,11 @@ func hermesHookMainWithDiagnostic(stdin io.Reader, stdout, stderr io.Writer) int
 	if err != nil || len(raw) > hermesHookBytes || !utf8.Valid(raw) || json.Unmarshal(raw, &hook) != nil ||
 		hook.Event != "pre_llm_call" || hook.Extra.Platform != "cli" || !hermesSessionID.MatchString(hook.SessionID) ||
 		len(hook.Extra.TurnID) > 256 || !strings.HasPrefix(hook.Extra.TurnID, hook.SessionID+":") ||
-		!filepath.IsAbs(hook.CWD) || captureSkipped(hook.CWD) {
+		!filepath.IsAbs(hook.CWD) {
+		return 0
+	}
+	hook.CWD = hermesWorkingDirectory(hook.CWD)
+	if hook.CWD == "" || captureSkipped(hook.CWD) {
 		return 0
 	}
 	prompt := strings.TrimSpace(hook.Extra.Prompt)
@@ -67,6 +72,39 @@ func hermesHookMainWithDiagnostic(stdin io.Reader, stdout, stderr io.Writer) int
 		fmt.Fprintln(stderr, "Arkism: Hermes 기억 검색 또는 문맥 전달을 확인하지 못했습니다.")
 	}
 	return 0
+}
+
+// The Store launcher runs Python in its installed payload. Hermes publishes
+// the project used for local terminal tools separately in TERMINAL_CWD.
+func hermesWorkingDirectory(reported string) string {
+	if runtime.GOOS != "windows" {
+		return reported
+	}
+	programFiles := os.Getenv("ProgramFiles")
+	if !filepath.IsAbs(programFiles) {
+		return reported
+	}
+	rel, err := filepath.Rel(filepath.Join(programFiles, "WindowsApps"), reported)
+	if err != nil {
+		return reported
+	}
+	parts := strings.SplitN(strings.ToLower(filepath.ToSlash(rel)), "/", 2)
+	if len(parts) != 2 || parts[1] != "app/resources/agent-payload/hermes-agent" ||
+		!strings.HasPrefix(parts[0], "nousresearchinc.hermesagent_") || !strings.HasSuffix(parts[0], "__sznbd6dv1j3v4") {
+		return reported
+	}
+	actual, err := os.Getwd()
+	project := os.Getenv("TERMINAL_CWD")
+	if err != nil || !strings.EqualFold(filepath.Clean(actual), filepath.Clean(reported)) || !filepath.IsAbs(project) ||
+		strings.HasPrefix(filepath.VolumeName(project), `\`) || !isDir(project) {
+		return ""
+	}
+	for _, folder := range readCaptureSettings().Exclude {
+		if excludedCaptureFolder(capturePolicyPath(reported), folder) {
+			return ""
+		}
+	}
+	return project
 }
 
 func queueHermesPrompt(sid, turnID, cwd, prompt string, stderr io.Writer) bool {
