@@ -349,26 +349,13 @@ func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, crit
 		if e != nil || r.Revision != hit.Revision || !criteria.matchesRecord(r) || !live(r) || !validAnalysis(r.Analysis) {
 			continue
 		}
-		// shortcut: filtering after the top-8 search can leave fewer candidates; widen the search if runtime copies crowd it.
-		risky := false
-		if _, security := catalogHostSkillChecks(tools, r.Analysis.Name, -1, -1); security == 0 {
-			risky = true
-		}
-		if in.Runtime != "" || risky {
-			parent, e := s.Repo.Get(ctx, colSkills, in.Scope, r.SkillID)
-			if e != nil || risky && !skillTurnedOn(parent, in.Runtime) {
-				continue
-			}
-			if in.Runtime != "" && effectiveCompatibility(r, parent)[in.Runtime] == "unsupported" {
-				a := r.Analysis
-				if explicitSkillRequest(in.Query, SkillCandidate{ID: r.ID, SkillID: r.SkillID, Name: a.Name, UseWhen: a.UseWhen}) {
-					explicitlyUnavailable = true
-				}
-				continue
-			}
-		}
 		a := r.Analysis
 		c := SkillCandidate{ID: r.ID, Kind: "skill", SkillID: r.SkillID, Version: a.Version, Name: a.Name, Description: a.Description, UseWhen: a.UseWhen, AvoidWhen: a.AvoidWhen, Tools: a.Tools, Permissions: a.Permissions, IrreversibleActions: a.IrreversibleActions, Verification: a.Verification, Conflicts: a.Conflicts}
+		eligible, unsupported := s.routeSkillAvailability(ctx, in, r, tools)
+		if !eligible {
+			explicitlyUnavailable = explicitlyUnavailable || unsupported && explicitSkillRequest(in.Query, c)
+			continue
+		}
 		if !safeTransfer(structuredText(c)) {
 			continue
 		}
@@ -376,6 +363,19 @@ func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, crit
 		records[r.ID] = r
 	}
 	return candidates, records, explicitlyUnavailable
+}
+
+func (s *Service) routeSkillAvailability(ctx context.Context, in SearchInput, r Record, tools *AgentTools) (eligible, unsupported bool) {
+	_, security := catalogHostSkillChecks(tools, r.Analysis.Name, -1, -1)
+	if in.Runtime == "" && security != 0 {
+		return true, false
+	}
+	parent, err := s.Repo.Get(ctx, colSkills, in.Scope, r.SkillID)
+	if err != nil || security == 0 && !skillTurnedOn(parent, in.Runtime) {
+		return false, false
+	}
+	unsupported = in.Runtime != "" && effectiveCompatibility(r, parent)[in.Runtime] == "unsupported"
+	return !unsupported, unsupported
 }
 
 // skillTurnedOn: a skill the host scan judged DO_NOT_INSTALL waits until a person marks it
