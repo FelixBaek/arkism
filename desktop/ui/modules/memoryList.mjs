@@ -195,8 +195,7 @@ export function createMemoryList(deps) {
       ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
       : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.originOf(m), deps.ago(m.created_at), deps.memRepo(m).split("/").pop()]), memBadge(m)], deps.renderDetail));
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
-    if (!items.length && !snap.error && !snap.loading) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
-    else if (!items.length && deps.memory.query) deps.$("#table").append(deps.el("div", "empty", "검색과 맞는 기억이 없어요."));
+    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
     memMore(items.length, shown.length);
   }
 
@@ -253,7 +252,7 @@ export function createMemoryList(deps) {
       if (canRestore) line.append(deps.button("되살리기", "small", null, (e) => restore(m, e.currentTarget)));
       return line;
     });
-    if (!items.length) deps.$("#table").append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "지운 기억이 없어요."));
+    if (!items.length && catalogComplete()) deps.$("#table").append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "지운 기억이 없어요."));
     memMore(items.length, shown.length);
   }
 
@@ -303,10 +302,13 @@ export function createMemoryList(deps) {
 
   // 확인해 주세요 (198:716 · 198:1748 · 198:3984): one 3-way segment, rows with a reason badge, ✓ ✕ on new ones.
   // The list filter (state.query): the top-bar #search is hidden (shell.css), so each memory list draws this box.
+  function catalogComplete(snap = deps.catalogQuery.snapshot(catalogName())) {
+    return snap.ready && !snap.loading && !snap.error && !snap.cursor;
+  }
   function catalogNote() {
     const snap = deps.catalogQuery.snapshot(catalogName());
     const past = catalogName() === "memories" && deps.memory.memTab === "active" && deps.memory.validAt;
-    const message = snap.error ? "전체 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요." : snap.loading ? "전체 목록에서 찾는 중…" : past ? "고른 날 맞던 내용이에요. 누르면 지금 내용이 열려요." : ""; // only trouble, waiting or a past day is worth a line
+    const message = snap.error ? "전체 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요." : snap.loading || !snap.ready ? "전체 목록에서 찾는 중…" : past ? "고른 날 맞던 내용이에요. 누르면 지금 내용이 열려요." : ""; // only trouble, waiting or a past day is worth a line
     return deps.el("p", "meta memory-page-note", message);
   }
   // 시점 (next to search): which memories were true on a past day. Empty = now.
@@ -362,7 +364,7 @@ export function createMemoryList(deps) {
         deps.el("span", "mem-badge", "확인하기")
       ], deps.renderDetail);
       drawRows(shownGroups, group => candidateGroup(group, { el: deps.el, button: deps.button, row: candidateRow, request: deps.request, query: deps.query }));
-      if (!groups.length) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 새 기억이 없어요. AI와 대화하면 기억할 만한 내용이 여기에 올라와요."));
+      if (!groups.length && catalogComplete()) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 새 기억이 없어요. AI와 대화하면 기억할 만한 내용이 여기에 올라와요."));
       memMore(groups.length, shownGroups.length);
       return;
     }
@@ -383,7 +385,7 @@ export function createMemoryList(deps) {
         return deps.row(c.id, "minmax(0,1fr) auto", [memCell(c, [deps.kindLabel(c.kind), deps.riskLabel(c), deps.withAgent(c), deps.ago(c.created_at), deps.memRepo(c).split("/").pop()]), ...(why ? [deps.el("span", `mem-badge${warn ? " warn" : ""}`, why.split(" — ")[0])] : [])], deps.renderDetail);
       });
     }
-    if (!items.length) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 기억이 없어요."));
+    if (!items.length && catalogComplete()) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 기억이 없어요."));
     memMore(items.length, shown.length);
   }
 

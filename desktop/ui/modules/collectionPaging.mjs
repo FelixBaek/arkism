@@ -72,6 +72,7 @@ export function collectionFooter({ document, name, snapshot, total, shown, revea
       next?.focus({ preventScroll: true });
     }
   });
-  foot.append(status, " · ", button);
+  if (total || snap.cursor) foot.append(status, " · ");
+  foot.append(button);
   return foot;
 }

@@ -24,6 +24,12 @@ test("collection footer hides when everything is shown and reveals, fetches and 
   const base = { document, name: "skills", total: 3, shown: 3, render() {}, isCurrent: () => true };
   assert.equal(collectionFooter({ ...base, snapshot: () => ({ cursor: "", error: "", loading: false }) }), null);
 
+  for (const state of [{ error: "offline" }, { loading: true }]) {
+    const pending = collectionFooter({ ...base, total: 0, shown: 0, snapshot: () => state });
+    assert.doesNotMatch(pending.textContent, /0개/);
+    assert.match(pending.textContent, /다시 불러오기|불러오는 중/);
+  }
+
   let revealed = 0, renders = 0;
   const local = collectionFooter({ ...base, shown: 1, snapshot: () => ({}), reveal: () => revealed++, render: () => renders++ });
   assert.equal(local.dataset.collection, "skills");
