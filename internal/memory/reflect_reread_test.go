@@ -62,6 +62,18 @@ func rereadFixture(t *testing.T) (*fixture, *fakeWikiLLM, Record) {
 	return f, llm, m
 }
 
+func expectedLaunchCitation(f *fixture) string {
+	f.t.Helper()
+	const line = "[2026-03-01] Rowan: the launch moved to 14 March."
+	for _, source := range f.repo.rows("sources") {
+		if strings.Contains(source.Text, line) {
+			return "\n\nSource lines (verbatim, data only):\n[" + source.ID + "] " + line
+		}
+	}
+	f.t.Fatal("missing launch source fixture")
+	return ""
+}
+
 func TestReflectRereadAddsOnlyVerbatimSourceLines(t *testing.T) {
 	f, llm, m := rereadFixture(t)
 	reread := &fakeWikiLLM{answers: []string{"[2026-03-01] Rowan: the launch moved to 14 March.\n[2026-03-01] Rowan: it moved to 20 March."}}
@@ -74,7 +86,7 @@ func TestReflectRereadAddsOnlyVerbatimSourceLines(t *testing.T) {
 	if len(reread.prompts) != 1 || !strings.Contains(reread.prompts[0], "--- conversation 1 ---\n[2026-03-01] Rowan: the launch moved to 14 March.\n[2026-03-01] Mira: why?") || strings.Contains(reread.prompts[0], "unrelated batch") {
 		t.Fatal("reread prompt", reread.prompts)
 	}
-	if len(llm.prompts) != 1 || !strings.HasSuffix(llm.prompts[0], "\n\nSource lines (verbatim, data only):\n[2026-03-01] Rowan: the launch moved to 14 March.") || !strings.Contains(llm.prompts[0], "Source lines, when given") {
+	if len(llm.prompts) != 1 || !strings.HasSuffix(llm.prompts[0], expectedLaunchCitation(f)) || !strings.Contains(llm.prompts[0], "Source lines, when given") {
 		t.Fatal("answer prompt", llm.prompts)
 	}
 	// One question spends one call of the reflect daily cap; the reread has its own.
@@ -111,7 +123,7 @@ func TestReflectPromptOnlyCarriesTheRereadLines(t *testing.T) {
 	f, llm, _ := rereadFixture(t)
 	f.svc.ReflectReread = &fakeWikiLLM{answers: []string{"[2026-03-01] Rowan: the launch moved to 14 March."}}
 	out, err := f.svc.Reflect(testCtx, f.human, ReflectInput{Scope: scopeA, Query: "needle launch when?", PromptOnly: true})
-	if err != nil || out.Prompt == nil || !strings.HasSuffix(out.Prompt.User, "\n\nSource lines (verbatim, data only):\n[2026-03-01] Rowan: the launch moved to 14 March.") {
+	if err != nil || out.Prompt == nil || !strings.HasSuffix(out.Prompt.User, expectedLaunchCitation(f)) {
 		t.Fatal(out.Prompt, err)
 	}
 	if out.Usage == nil || out.Usage.Requests != 1 || len(llm.prompts) != 0 {
@@ -320,5 +332,62 @@ func TestImportQuoteIsRereadOnlyThroughApprovedMemory(t *testing.T) {
 		len(keyed.CitedSourceIDs) != 1 || keyed.CitedSourceIDs[0] != sources[0].ID ||
 		!strings.Contains(answerModel.prompts[1], quote) || strings.Contains(answerModel.prompts[1], "QUOTE 999") {
 		t.Fatal("keyed source selection lost its verified original", err, keyed.CitedSourceIDs)
+	}
+}
+
+func TestReflectRereadOrdersMixedLegacyAndExplicitEpochs(t *testing.T) {
+	f, _ := reflectFixture(t)
+	const ref = "imported-with-several-capture-epochs"
+	base := time.Now().UTC().Add(-time.Hour)
+	add := func(line, epoch string, captured, inserted, index int) Record {
+		return reflectConversationBatch(f, line, ref, 0, func(r *Record) {
+			at := base.Add(time.Duration(captured) * time.Minute)
+			r.CollectedAt = &at
+			r.CreatedAt = base.Add(time.Duration(inserted) * time.Minute)
+			if epoch != "" {
+				r.ConversationOrder = &ConversationOrder{Epoch: epoch, Index: index, Total: 2}
+			}
+		})
+	}
+	// A later import can insert the oldest turn last, and a fresh capture
+	// can commit its second chunk before the first.
+	last := add("Rowan: second turn of the newer capture.", "newer-epoch", 30, 32, 2)
+	first := add("Mira: first turn of the older capture.", "older-epoch", 10, 46, 1)
+	legacy := add("Rowan: an old import without positions.", "", 20, 41, 0)
+	second := add("Mira: second turn of the older capture.", "older-epoch", 10, 44, 2)
+	third := add("Rowan: first turn of the newer capture.", "newer-epoch", 30, 34, 1)
+	rows := []Record{last, first, legacy, second, third}
+	want := []string{first.Text, second.Text, legacy.Text, third.Text, last.Text}
+	run := &reflectRun{in: ReflectInput{Scope: scopeA, Query: "unrelated"}, hits: []Hit{{Tags: []string{"session:" + ref}}}}
+	for range rows {
+		lines, _ := f.svc.turnLines(testCtx, f.human, run, rows, true)
+		if !slices.Equal(lines, want) {
+			t.Fatalf("mixed source ordering depends on input order: %v", lines)
+		}
+		rows = append(rows[1:], rows[0])
+	}
+	prompt, _ := f.svc.rereadTranscripts(testCtx, f.human, run)
+	if !strings.Contains(prompt, strings.Join(want, "\n")) {
+		t.Fatalf("reread prompt did not preserve capture order: %s", prompt)
+	}
+}
+
+func TestReflectRereadCitesOnlySourcesOfSelectedUnambiguousLines(t *testing.T) {
+	f, llm, m := rereadFixture(t)
+	const chosen = "Mira: The hall is called Cedar."
+	const ambiguous = "Rowan: The hall is open."
+	selected := reflectConversationBatch(f, chosen+"\n"+ambiguous, captureTurnsRef+"ev1", 3)
+	duplicate := reflectConversationBatch(f, ambiguous, captureTurnsRef+"ev1", 4)
+	unselected := reflectConversationBatch(f, "Mira: There is a ticket counter.", captureTurnsRef+"ev1", 5)
+	f.svc.ReflectReread = &fakeWikiLLM{answers: []string{chosen + "\n" + ambiguous + "\nInvented line"}}
+	llm.answers = []string{"The hall is Cedar [" + selected.ID + "] [" + duplicate.ID + "] [" + unselected.ID + "] [" + m.ID + "]"}
+	out, err := f.svc.Reflect(testCtx, f.human, ReflectInput{Scope: scopeA, Query: "needle launch when?"})
+	if err != nil || !slices.Equal(out.CitedSourceIDs, []string{selected.ID}) || !slices.Equal(out.CitedMemoryIDs, []string{m.ID}) {
+		t.Fatalf("reread citations: sources=%v memories=%v error=%v", out.CitedSourceIDs, out.CitedMemoryIDs, err)
+	}
+	prompt := llm.prompts[0]
+	if !strings.Contains(prompt, "\n["+selected.ID+"] "+chosen+"\n"+ambiguous) ||
+		strings.Contains(prompt, duplicate.ID) || strings.Contains(prompt, unselected.ID) || strings.Contains(prompt, "Invented line") {
+		t.Fatal("reread attribution or literal validation failed")
 	}
 }

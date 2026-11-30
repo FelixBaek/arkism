@@ -142,51 +142,64 @@ func (s *Service) rereadRefs(ctx context.Context, token string, run *reflectRun)
 			seen[ref.name] = true
 			return yield(ref)
 		}
-		for _, ref := range groupRereadSources(s.rereadLinkedSources(ctx, token, run), true) {
-			if !emit(ref) {
-				return
-			}
-		}
-		var sessions []string
-		for _, h := range run.hits {
-			for _, name := range rereadEventRefs(h.Tags) {
-				if !emit(rereadRef{name: name}) {
-					return
-				}
-			}
-			for _, tag := range h.Tags {
-				if session, ok := strings.CutPrefix(tag, "session:"); ok && strings.TrimSpace(session) != "" {
-					sessions = appendMissing(sessions, []string{tag})
-				}
-			}
-		}
-		if ctx.Err() != nil {
+		s.visitRereadRefs(ctx, token, run, emit)
+	}
+}
+
+func (s *Service) visitRereadRefs(ctx context.Context, token string, run *reflectRun, emit func(rereadRef) bool) {
+	for _, ref := range groupRereadSources(s.rereadLinkedSources(ctx, token, run), true) {
+		if !emit(ref) {
 			return
 		}
-		matched := s.rereadQuerySources(ctx, token, run)
-		for _, ref := range groupRereadSources(matched, false) {
-			if !emit(ref) {
-				return
+	}
+	sessions, ok := visitRereadHitRefs(run.hits, emit)
+	if !ok {
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	matched := s.rereadQuerySources(ctx, token, run)
+	for _, ref := range groupRereadSources(matched, false) {
+		if !emit(ref) {
+			return
+		}
+	}
+	for _, session := range sessions {
+		if !emit(rereadRef{name: strings.TrimPrefix(session, "session:")}) {
+			return
+		}
+	}
+	s.visitRereadSiblings(ctx, run.in.Scope, sessions, emit)
+}
+func visitRereadHitRefs(hits []Hit, emit func(rereadRef) bool) ([]string, bool) {
+	var sessions []string
+	for _, h := range hits {
+		for _, name := range rereadEventRefs(h.Tags) {
+			if !emit(rereadRef{name: name}) {
+				return nil, false
 			}
 		}
-		for _, session := range sessions {
-			if !emit(rereadRef{name: strings.TrimPrefix(session, "session:")}) {
-				return
+		for _, tag := range h.Tags {
+			if session, ok := strings.CutPrefix(tag, "session:"); ok && strings.TrimSpace(session) != "" {
+				sessions = appendMissing(sessions, []string{tag})
 			}
 		}
-		for _, session := range sessions {
-			siblings, _ := s.Repo.ListMemories(ctx, MemoryListInput{Scope: run.in.Scope, Tag: session, Limit: 100})
-			for _, m := range siblings {
-				for _, name := range rereadEventRefs(m.Tags) {
-					if !emit(rereadRef{name: name}) {
-						return
-					}
+	}
+	return sessions, true
+}
+func (s *Service) visitRereadSiblings(ctx context.Context, scope Scope, sessions []string, emit func(rereadRef) bool) {
+	for _, session := range sessions {
+		siblings, _ := s.Repo.ListMemories(ctx, MemoryListInput{Scope: scope, Tag: session, Limit: 100})
+		for _, m := range siblings {
+			for _, name := range rereadEventRefs(m.Tags) {
+				if !emit(rereadRef{name: name}) {
+					return
 				}
 			}
 		}
 	}
 }
-
 func (s *Service) rereadQuerySources(ctx context.Context, token string, run *reflectRun) []Record {
 	in := reflectSearch(run.in, run.in.Query)
 	rows, err := s.sideLane(ctx, "sources", in, SearchCriteria{Kinds: []string{conversationSourceKind}, Filters: in.Filters})
@@ -218,25 +231,8 @@ func (s *Service) rereadLinkedSources(ctx context.Context, token string, run *re
 			if admitted[link.SourceID] || link.Span == nil {
 				continue
 			}
-			r, seen := lookedUp[link.SourceID]
-			if !seen {
-				if len(lookedUp) >= reflectLinkedLookups {
-					continue
-				}
-				if fetched, err := s.Repo.Get(ctx, "sources", run.in.Scope, link.SourceID); err == nil {
-					r = fetched
-				}
-				lookedUp[link.SourceID] = r
-			}
-			if r.SourceRef == "" || validateSourceSpan(link.Span, ContentHash(r.Text), utf8.RuneCountInString(r.Text)) != nil {
-				continue
-			}
-			kind := conversationSourceKind
-			if isImportedQuote(r) {
-				kind = "message"
-			}
-			if !s.reflectSourceReadableKinds(ctx, token, run.in, r, true, false, []string{kind}) {
-				lookedUp[link.SourceID] = Record{}
+			r, ok := s.rereadLinkedRecord(ctx, token, run.in, link, lookedUp)
+			if !ok {
 				continue
 			}
 			sources = append(sources, r)
@@ -244,6 +240,31 @@ func (s *Service) rereadLinkedSources(ctx context.Context, token string, run *re
 		}
 	}
 	return sources
+}
+
+func (s *Service) rereadLinkedRecord(ctx context.Context, token string, in ReflectInput, link SourceRef, lookedUp map[string]Record) (Record, bool) {
+	r, seen := lookedUp[link.SourceID]
+	if !seen {
+		if len(lookedUp) >= reflectLinkedLookups {
+			return Record{}, false
+		}
+		if fetched, err := s.Repo.Get(ctx, "sources", in.Scope, link.SourceID); err == nil {
+			r = fetched
+		}
+		lookedUp[link.SourceID] = r
+	}
+	if r.SourceRef == "" || validateSourceSpan(link.Span, ContentHash(r.Text), utf8.RuneCountInString(r.Text)) != nil {
+		return Record{}, false
+	}
+	kind := conversationSourceKind
+	if isImportedQuote(r) {
+		kind = "message"
+	}
+	if !s.reflectSourceReadableKinds(ctx, token, in, r, true, false, []string{kind}) {
+		lookedUp[link.SourceID] = Record{}
+		return Record{}, false
+	}
+	return r, true
 }
 
 func rereadEventRefs(tags []string) []string {
@@ -277,9 +298,8 @@ func (s *Service) rereadTranscripts(ctx context.Context, token string, run *refl
 		}
 		// Imported quotes already identify exact, hash-checked sources. For a bounded
 		// one-line quote the selector can refer to its key without retyping evidence.
-		key := ""
-		if ref.linked && len(ref.anchors) == 1 && isImportedQuote(ref.anchors[0]) && len(rereadTextLines(ref.anchors[0].Text)) == 1 {
-			key = "QUOTE " + strconv.Itoa(n+1)
+		key := ref.quoteKey(n + 1)
+		if key != "" {
 			heading += " [" + key + "]"
 		}
 		heading += " ---\n"
@@ -308,6 +328,13 @@ func (s *Service) rereadTranscripts(ctx context.Context, token string, run *refl
 		}
 	}
 	return b.String(), allowed
+}
+
+func (ref rereadRef) quoteKey(index int) string {
+	if ref.linked && len(ref.anchors) == 1 && isImportedQuote(ref.anchors[0]) && len(rereadTextLines(ref.anchors[0].Text)) == 1 {
+		return "QUOTE " + strconv.Itoa(index)
+	}
+	return ""
 }
 
 func (run *reflectRun) indexRereadLines(records []Record, allowed map[string]bool) {

@@ -4,6 +4,7 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "원문을 열 수 없어요. 다시 열어 보거나 접근 권한을 확인해 주세요.": "Could not open the source. Reopen it or check your access.",
   "켠 모델을 AI 도구에서 골라 쓸 수 있어요.": "You can choose enabled models in AI tools.",
   "저장된 자동 선택을 사용 중이에요. 모델을 입력하면 고정돼요.": "Saved automatic selection is in use. Entering a model fixes the selection.",
   "기본 모델을 골라 주세요.": "Please choose a default model.",
@@ -3031,6 +3032,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "연결된 기억": "Linked memories"
  },
  "patterns": {
+  "인용 원문 {0} 보기": "View cited source {0}",
+  "인용 원문 {0}개": "Cited sources: {0}",
  "선택한 {0}판 지침 보기": "View instructions for version {0}",
  "근거 기억 {0}개": "{0} source memories",
  "승인된 다른 AI 정리 {0}개도 근거로 썼어요.": "Also based on {0} other approved AI notes.",
