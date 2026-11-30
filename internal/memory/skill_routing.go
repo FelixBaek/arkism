@@ -141,6 +141,28 @@ var koreanParticles = []string{
 	"은", "는", "이", "가", "을", "를", "과", "와", "도", "만", "로", "랑", "께",
 }
 
+var elementaryCalculation = regexp.MustCompile(`^(?:(?:what is|what's) )?[+-]?[0-9]+(?:\.[0-9]+)?\s*(?:[+*/×÷−-]|더하기|빼기|곱하기|나누기|plus|minus|times|divided by)\s*[+-]?[0-9]+(?:\.[0-9]+)?(?:\s*(?:은|는)?\s*(?:얼마야|얼마예요|얼마인가요|얼마입니까))?$`)
+
+// An approved skill can deliberately name a conventional greeting as a trigger.
+func routineCandidateMatches(q string, c SkillCandidate) bool {
+	match := func(s string) bool { return strings.EqualFold(q, strings.TrimSpace(s)) }
+	return match(c.ID) || match(c.Name) || match(c.SkillID) || slices.ContainsFunc(c.UseWhen, match)
+}
+
+func routineSkillRequest(query string) bool {
+	q := strings.ToLower(strings.Join(strings.Fields(query), " "))
+	q = strings.TrimRight(q, "!.?。！？")
+	switch q {
+	case "hello", "hi", "good morning", "good afternoon", "good evening", "안녕", "안녕하세요", "안녕하십니까", "좋은 아침", "좋은 아침이야", "좋은 아침이에요", "좋은 아침입니다":
+		return true
+	}
+	// A bare number pair may identify a date, range or version.
+	if !strings.Contains(q, " ") && strings.ContainsAny(q, "/-") && !strings.ContainsAny(q, "+*×÷") {
+		return false
+	}
+	return elementaryCalculation.MatchString(q)
+}
+
 func skillQueryVariants(query string) string {
 	terms, seen := []string{}, map[string]bool{}
 	add := func(term string) {
@@ -216,6 +238,17 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	candidates, records := s.skillRouteCandidates(ctx, in, criteria, bundle)
 	candidates, known := appendRouteExtras(candidates, records, extras)
+	routine := routineSkillRequest(in.Query)
+	if routine {
+		q := strings.TrimSpace(in.Query)
+		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
+			if routineCandidateMatches(q, c) {
+				return false
+			}
+			delete(known, c.ID)
+			return true
+		})
+	}
 	defer func() { // registered first so it runs after the revocation check below
 		if err == nil {
 			out.RouteID = s.recordSkillRoute(ctx, in.Scope, actor, newSkillRoute(out, candidates, in.Runtime))
@@ -241,6 +274,9 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 			}
 		}
 	}()
+	if routine && len(candidates) == 0 {
+		return RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}}, nil
+	}
 	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
 	offer := ruleOffer(candidates, bundle, confident)
 	fallback := ruleRoute(offer, "jev_unavailable", confident)
