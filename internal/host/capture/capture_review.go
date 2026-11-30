@@ -453,7 +453,7 @@ func captureMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// Only the automated paths (timers, hook-spawned drain) run as the harness service; the hook only
 	// spools, and commands a person types (review, stats, ...) keep that person's credential.
-	if sessionProcessorOn() && cmd != "hook" {
+	if sessionProcessorOn() && cmd != "hook" && cmd != "hermes-turn" {
 		if err := sessionTokenFile(cmd == "drain" || cmd == "reflect" || cmd == "logs"); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -480,6 +480,8 @@ func captureCommand(cmd string, args []string, stdin io.Reader, stdout, stderr i
 	var err error
 	useRoleModelsFor(cmd)
 	switch {
+	case cmd == "hermes-turn":
+		return hermesHookMainWithDiagnostic(stdin, stdout, stderr), nil
 	case cmd == "hook":
 		return hookMain(stdin, stdout), nil
 	case cmd == "drain":

@@ -31,10 +31,11 @@ var (
 // (runtime/agents.json in the app's data folder). With it the agents talk to that Arkism
 // directly; without it they reach the server over SSH as before.
 type winLocalConn struct {
-	Mode      string `json:"mode"`
-	URL       string `json:"url"`
-	TokenFile string `json:"token_file"`
-	Scope     struct {
+	Mode             string `json:"mode"`
+	URL              string `json:"url"`
+	TokenFile        string `json:"token_file"`
+	CaptureTokenFile string `json:"capture_token_file"`
+	Scope            struct {
 		WorkspaceID string `json:"workspace_id"`
 		ProjectID   string `json:"project_id"`
 		UserID      string `json:"user_id"`
@@ -671,7 +672,21 @@ func winMCPMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // winHookMain relays the hook event on stdin; it never fails the app's hook.
 func winHookMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if origin == "hermes" {
+		stdin = io.LimitReader(stdin, hermesHookBytes+1)
+	}
 	data, err := io.ReadAll(stdin)
+	if origin == "hermes" {
+		if err != nil || len(data) > hermesHookBytes {
+			return 0
+		}
+		var header struct {
+			Event string `json:"hook_event_name"`
+		}
+		if json.Unmarshal(data, &header) == nil && header.Event == "pre_llm_call" {
+			return winHermesTurn(data, stdout, stderr)
+		}
+	}
 	var out []byte
 	if err == nil {
 		out, err = winHook(origin, data, stderr)

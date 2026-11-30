@@ -38,3 +38,25 @@ double. It never registers tasks or runs synchronization. Installed-app checks
 and an actual scheduled retry are separate acceptance steps.
 
 The repeat behavior follows Microsoft's [task repetition duration contract](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-duration-repetitiontype-element).
+
+## Hermes CLI recall on this PC
+
+Hermes can request context before its first model call. In its existing
+`hooks.pre_llm_call` list, use the installed integration executable with the
+arguments `windows hook hermes`. Quote the absolute executable path if it
+contains spaces. Configure one Arkism handler for this event.
+
+Set the following in the environment used to start Hermes.
+
+| Setting | Value |
+| --- | --- |
+| `ARKISM_HERMES_RECALL_MODEL` | The exact model identifier sent by Hermes. |
+| `ARKISM_HERMES_RECALL_DESTINATION` | The external destination authorized for this model, such as `external:hermes-test` in a test installation. |
+| `ARKISM_HERMES_RECALL_TOKEN_FILE` | Absolute path to a dedicated reader credential with search and external-transfer permission for that destination and scope. |
+
+On a stock local profile this hook only reads. A managed profile with a
+dedicated capture credential and database identity can also queue the typed
+turn for capture. Recall checks the model and destination before searching.
+The hook returns only eligible public or internal content to Hermes.
+Capture exclusions and private prompts suppress the hook. To turn off
+first-answer recall, remove the recall settings from the Hermes environment.
