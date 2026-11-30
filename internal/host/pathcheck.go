@@ -13,7 +13,7 @@ import (
 var (
 	// shortcut: only paths with a file extension count (dir names and extensionless files are skipped), widen if missed paths show up.
 	// a lowercase extension (x.go) or a listed all-caps one (Guide.PDF) keeps Go qualified names (path/filepath.Join, net/url.URL) out; ~/ or / alone may lead a file; a bare name (README.md, Next.js) never counts.
-	memoryPathPattern = regexp.MustCompile(`(?:~/+(?:[\w.-]+/+)*|/(?:[\w.-]+/+)*|(?:\.{1,2}/+)?(?:[\w.-]+/+)+)[\w.-]*\.(?:[a-z][A-Za-z0-9]{0,4}|PDF|PNG|JPE?G|GIF|HEIC|TXT|MD|CSV|JSON|ZIP|DOCX?|XLSX?|PPTX?|MP[34]|MOV)\b`)
+	memoryPathPattern = regexp.MustCompile(`(?:(?:[A-Za-z]:|~)/+(?:[\w.-]+/+)*|/(?:[\w.-]+/+)*|(?:\.{1,2}/+)?(?:[\w.-]+/+)+)[\w.-]*\.(?:[a-z][A-Za-z0-9]{0,4}|PDF|PNG|JPE?G|GIF|HEIC|TXT|MD|CSV|JSON|ZIP|DOCX?|XLSX?|PPTX?|MP[34]|MOV)\b`)
 	// protocol-relative //host/... too, unless the // sits inside a path.
 	urlPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://\S+|(?:^|[^\w.~/-])//\S+`)
 )
@@ -28,7 +28,7 @@ func MissingPaths(cwd string, texts ...string) []string {
 	home, _ := os.UserHomeDir()
 	var missing, seen []string
 	for _, text := range texts {
-		clean := urlPattern.ReplaceAllString(text, " ")
+		clean := urlPattern.ReplaceAllString(strings.ReplaceAll(text, `\`, "/"), " ")
 		for _, at := range memoryPathPattern.FindAllStringIndex(clean, -1) {
 			p := clean[at[0]:at[1]]
 			// \w is ASCII only: in 설정/config.yaml the match starts at "/" but is not absolute.
@@ -102,8 +102,17 @@ func RepoLocalPaths(cwd string, relativeOK bool, paths []string) bool {
 			if rel, err := filepath.Rel(root, p); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				return false
 			}
-		case !relativeOK:
+		case !relativeOK || strings.HasPrefix(p, "/") || (len(p) > 1 && p[1] == ':'):
 			return false
+		default:
+			base := root
+			if strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../") {
+				base = cwd
+			}
+			rel, err := filepath.Rel(root, filepath.Join(base, p))
+			if err != nil || !filepath.IsLocal(rel) {
+				return false
+			}
 		}
 	}
 	return true

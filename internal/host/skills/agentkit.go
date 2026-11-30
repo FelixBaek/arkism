@@ -42,7 +42,7 @@ func kitText(path, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	quoted := host.MustDumps(dir, host.DumpOpts{})
+	quoted := host.MustDumps(filepath.ToSlash(dir), host.DumpOpts{})
 	esc := quoted[1 : len(quoted)-1]
 	return strings.NewReplacer("${CLAUDE_PLUGIN_ROOT}", esc, "${MCP_DIR}", esc).Replace(string(raw)), nil
 }

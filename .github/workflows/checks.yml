@@ -174,6 +174,10 @@ jobs:
           -run '^Test(Catalog|UsageSession|Review|Recency|Decay|TrainReview|LoadReview|Daemon|Diagnostics|CandidateSweep|SearchCommit|WorkerPanic|RetryJitter|PassBody|ChatUpstream|GatewaySignal|NotifyRetries|ProcessLock|LoopbackHost|Limiter|HTTP|MeetingDriverAgainstTheServer|FlowCommonAgentRunsPinnedDefinitionThroughActualHandler|FlowCommonTeamWaitsForDurableMeetingConclusion)'
           ./internal/memory ./cmd/memoryd ./internal/httpguard ./internal/processlock
           ./internal/crewrun ./internal/host/gateway
+      - name: Windows skill clients and recalled file paths
+        run: |
+          go test -count=1 ./internal/host/skills
+          go test -count=1 -run "^TestMissingPaths" ./internal/host
       - name: Local state replacement ownership on Windows
         run: go test -race -v -count=1 -run '^TestAtomicWrite' ./internal/host
       - name: Windows API schema and real response contracts

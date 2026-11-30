@@ -28,6 +28,7 @@ func TestMissingPaths(t *testing.T) {
 		t.Fatalf("got %q want %q", got, want)
 	}
 	t.Setenv("HOME", sub)
+	t.Setenv("USERPROFILE", sub)
 	if got, want := MissingPaths(sub, "~/local.txt 있고 ~/gone.md 없다. path/filepath.Join 과 os/exec.Cmd, net/url.URL 은 Go 이름. docs/Guide.PDF 도 없다."), []string{"~/gone.md", "docs/Guide.PDF"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q want %q", got, want)
 	}
@@ -44,5 +45,18 @@ func TestMissingPaths(t *testing.T) {
 	}
 	if got := MissingPaths(sub, many); len(got) != maxCheckedPaths {
 		t.Fatal(len(got))
+	}
+}
+
+func TestMissingPathsWindowsAndRepoBoundary(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := MissingPaths(root, "Run Z:\\arkism-test\\gone.ps1 and skip \\\\host\\share\\x.ps1"); !slices.Equal(got, []string{"Z:/arkism-test/gone.ps1"}) {
+		t.Fatal(got)
+	}
+	if RepoLocalPaths(root, true, []string{"../other-project/gone.ps1"}) {
+		t.Fatal("outside project accepted")
 	}
 }

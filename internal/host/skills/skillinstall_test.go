@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -136,7 +137,18 @@ func TestSkillInstallWritesPinnedFilesWithPlainPermissions(t *testing.T) {
 	_, syncs := stubGitHub(t, makeTarball(t, goodRepo))
 	os.MkdirAll(filepath.Join(agentsHome, ".agents/skills"), 0o755)
 	os.MkdirAll(filepath.Join(agentsHome, ".claude"), 0o755)
-	os.Symlink(filepath.Join(agentsHome, ".agents/skills"), filepath.Join(agentsHome, ".claude/skills")) // same folder twice: written once
+	target, alias := filepath.Join(agentsHome, ".agents/skills"), filepath.Join(agentsHome, ".claude/skills")
+	if err := os.Symlink(target, alias); err != nil {
+		if runtime.GOOS != "windows" {
+			t.Fatal(err)
+		}
+		// A junction exercises directory aliases without requiring Developer Mode.
+		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "New-Item -ItemType Junction -Path $env:ARKISM_TEST_ALIAS -Target $env:ARKISM_TEST_TARGET -ErrorAction Stop | Out-Null")
+		cmd.Env = append(os.Environ(), "ARKISM_TEST_ALIAS="+alias, "ARKISM_TEST_TARGET="+target)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("create fixture junction: %v %s", err, output)
+		}
+	}
 	req := map[string]any{"id": "q2", "agent": "shared", "kind": "skill_install", "name": "o/r/skills/pdf@" + testSHA, "enabled": true, "targets": []any{"claude_code", "agents", "codex"}}
 	res, _ := applyCatalogRequest(req, map[string]any{})
 	if objGet(res, "status") != "done" || *syncs != 1 {
