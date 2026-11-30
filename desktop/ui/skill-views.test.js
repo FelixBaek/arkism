@@ -594,3 +594,20 @@ test("legacy skill origin requires matching path and exact installed bytes", asy
   assert.equal(matchingInstallReceipt([receipt, { ...receipt, commit: "d".repeat(40) }], path, hash), null);
   assert.equal(matchingInstallReceipt([{ ...receipt, file: path.replace("Mira","Other") }], path, hash), null);
 });
+
+test("file comparison uses the monitored checkout root and preserves the spelling of its files", async () => {
+  const remote = "https://github.com/org/library.git";
+  for (const [file, root, origin, expected] of [
+    ["C:/Users/Mira/renamed/Tools/SKILL.md", "c:/users/mira/RENAMED", remote, "org/library/Tools/SKILL.md"],
+    ["/home/mira/library/library/Tools/SKILL.md", "~/library", remote, "org/library/library/Tools/SKILL.md"],
+    ["/copies/library/private/SKILL.md", "", remote, ""],
+    ["/copies/library/Tools/SKILL.md", "/copies/library", "https://github.com/other/library", ""],
+  ]) {
+    const sk = SK("a", {source_path:file, repo:root ? {repo:root, remote} : null});
+    const s = await views({skills:[sk], handler: () => ({skill_origin:{repository:origin}, analysis:{content_hash:"c".repeat(64)}})});
+    s.state.selected = "skill:a";
+    await s.v.skillDetailV4(sk);
+    const field = s.doc.querySelectorAll("input").find(input => input.getAttribute("aria-label") === "비교할 GitHub 파일");
+    assert.equal(field.value || "", expected, file);
+  }
+});
