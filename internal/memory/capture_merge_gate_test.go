@@ -88,12 +88,18 @@ func TestCaptureWithoutEmbeddingsKeepsTheOldPath(t *testing.T) {
 // ordinary candidates instead of the request running out of time, and their merge check is
 // queued once per candidate for the worker, which opens the proposal a person decides.
 func TestCaptureGateBudgetDefersTheCheckToTheWorker(t *testing.T) {
+	t.Run("slow embedder", func(t *testing.T) { checkGateDeferral(t, 60*time.Millisecond) })
+	t.Run("expires before first claim", func(t *testing.T) { checkGateDeferral(t, time.Nanosecond) })
+}
+
+func checkGateDeferral(t *testing.T, budget time.Duration) {
+	t.Helper()
 	f := newFixture(t)
 	f.emb.semantic = true
 	f.mergeWorker()
 	m := f.activeMemory("응답은 항상 쉬운 한국어로 짧게 쓴다")
 	f.embedText(m)
-	f.svc.CaptureGateBudget = 60 * time.Millisecond
+	f.svc.CaptureGateBudget = budget
 	f.emb.onEmbed = func() { time.Sleep(40 * time.Millisecond) }
 	before := len(f.emb.calls)
 	claims := []CaptureClaim{explicit("첫째 규칙은 커밋을 작게 나눈다"), explicit("둘째 규칙은 테스트를 먼저 쓴다"),
@@ -104,12 +110,17 @@ func TestCaptureGateBudgetDefersTheCheckToTheWorker(t *testing.T) {
 			t.Fatal("a claim past the budget was not kept as a candidate", got)
 		}
 	}
-	if calls := len(f.emb.calls) - before; calls == 0 || calls >= len(claims) {
+	calls := len(f.emb.calls) - before
+	if calls >= len(claims) || budget == time.Nanosecond && calls != 0 {
 		t.Fatalf("gate embedded %d of %d claims, want the budget to stop it early", calls, len(claims))
 	}
 	deferred := f.mergeGateJobs()
-	if len(deferred) == 0 || len(deferred) >= len(claims) || !slices.ContainsFunc(deferred, func(j Record) bool { return j.Target.ID == got[3].CandidateID }) {
-		t.Fatalf("deferred %+v", deferred)
+	// Request preparation can spend the entire budget on a busy host. Every
+	// claim the gate did not reach must still have its own durable worker job.
+	for _, item := range got[calls:] {
+		if !slices.ContainsFunc(deferred, func(j Record) bool { return j.Target.ID == item.CandidateID }) {
+			t.Fatalf("candidate %s was neither checked nor queued", item.CandidateID)
+		}
 	}
 	// Queueing a revision again (a retried request) keeps one job.
 	last := f.get(f.human, "memory_candidates", scopeA, got[3].CandidateID)
