@@ -624,7 +624,7 @@ test("a copied GitHub file link checks the indicated revision and bounds the dow
   };
   assert.equal(await compareSkillFile(url, hash, get), true);
   await assert.rejects(compareSkillFile(url, hash, async () => new Response(new Uint8Array(1048577))), /비교 가능한/);
-  for (const input of [url.replace("/blob/", "/tree/"), url.replace("github.com", "github.com.invalid"), url.replace("one%20two", "%2e%2e"), url.replace("one%20two", "%2F")]) {
+  for (const input of [url.replaceAll("/blob/", "/tree/"), url.replaceAll("github.com", "github.com.invalid"), url.replaceAll("one%20two", "%2e%2e"), url.replaceAll("one%20two", "%2F")]) {
     await assert.rejects(compareSkillFile(input, hash, () => assert.fail("unexpected request")), /형식/);
   }
 });
