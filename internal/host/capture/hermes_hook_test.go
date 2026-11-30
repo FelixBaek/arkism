@@ -157,6 +157,14 @@ func TestHermesArchiveRechecksExactWorkingDirectory(t *testing.T) {
 	}
 }
 
+func assertArchivedHermesPrompt(t *testing.T, body []byte, prompt string) {
+	t.Helper()
+	var line map[string]string
+	if err := json.Unmarshal(body, &line); err != nil || len(line) != 2 || line["role"] != "user" || line["content"] != prompt {
+		t.Fatal("archive must contain the typed turn alone")
+	}
+}
+
 func TestHermesArchiveVerifiesStoredTurnBeforeReturningEvidence(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "settings.json"))
@@ -185,10 +193,7 @@ func TestHermesArchiveVerifiesStoredTurnBeforeReturningEvidence(t *testing.T) {
 			if endpoint == "commit" {
 				header = data
 				header["state"] = "active"
-				var line map[string]string
-				if err := json.Unmarshal(store.chunks[str(header["sha256"])], &line); err != nil || len(line) != 2 || line["role"] != "user" || line["content"] != prompt {
-					t.Fatal("archive must contain the typed turn alone")
-				}
+				assertArchivedHermesPrompt(t, store.chunks[str(header["sha256"])], prompt)
 			}
 			return result, err
 		case "message":
