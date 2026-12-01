@@ -73902,6 +73902,10 @@
           },
           "skill_file_reference": {
             "$ref": "#/components/schemas/WireResponseSkillFileReference"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Approved SKILL.md body only. Companion files are tracked separately."
           }
         },
         "additionalProperties": false,

@@ -914,10 +914,14 @@ export function startApp() {
     body.append(nf, mf, where, foot);
   }
   // 비슷한 스킬 비교 (Figma 198:2178): 두 카드 · 남길 이름 · AI 안내 · 합치면 이렇게 돼요.
+  function similarEvidence(p) {
+    if (p.exactBody) return "SKILL.md 본문 일치";
+    const pct = Math.floor(p.score * 100);
+    return `이름·설명 유사도 ${pct}%`;
+  }
   function similarDetail(body, p) {
-    const pct = Math.round(p.score * 100);
     const head = el("div", "home-sum-head");
-    head.append(el("h2", "", `두 스킬이 ${pct}% 비슷해요`), el("p", "meta", "하나로 합치면 두 스킬을 쓰던 에이전트가 모두 합친 스킬을 써요."));
+    head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "하나로 합치면 두 스킬을 쓰던 에이전트가 모두 합친 스킬을 써요."));
     const useOfSkill = (sk) => state.data.skillUse?.get(sk.id)?.count || 0;
     const most = Math.max(1, useOfSkill(p.a), useOfSkill(p.b));
     let keep = useOfSkill(p.b) > useOfSkill(p.a) ? p.b : p.a;
@@ -1185,8 +1189,8 @@ export function startApp() {
         preview: tidy.map((t) => t.keep.text) },
       { id: "suggest", n: sug.items.length, icon: "lightbulb", label: "새 스킬 제안", title: first ? `새 스킬 만들기: ${first.title || first.name}` : "", sub: first?.why || "",
         action: "초안 보기", detail: (body) => suggestDetail(body, first), preview: sug.items.map((x) => x.title || x.name) },
-      { id: "similar", n: pairs.length, icon: "git-branch", label: "비슷한 스킬", title: pair ? `${pair.a.name} ↔ ${pair.b.name} ${Math.round(pair.score * 100)}%` : "",
-        sub: "하나로 합치면 관리가 쉬워요", action: "비교하기", detail: (body, i) => similarDetail(body, pairs[i] || pair), preview: pairs.map((x) => `${x.a.name} ↔ ${x.b.name} ${Math.round(x.score * 100)}%`) },
+      { id: "similar", n: pairs.length, icon: "git-branch", label: "비슷한 스킬", title: pair ? `${pair.a.name} ↔ ${pair.b.name}` : "",
+        sub: pair ? similarEvidence(pair) : "", action: "비교하기", detail: (body, i) => similarDetail(body, pairs[i] || pair), preview: pairs.map((x) => `${x.a.name} ↔ ${x.b.name}`) },
       { id: "unused", n: unusedSkills.length, icon: "clock-counter-clockwise", label: "안 쓰는 스킬", title: `60일 동안 안 쓴 스킬 ${unusedSkills.length}개`,
         sub: "휴지통으로 옮기면 에이전트가 더 읽지 않아요", action: "휴지통으로", run: () => confirmBatch(unusedSkills, () => trashSkills(unusedSkills)), preview: unusedSkills.slice(0, 5).map((sk) => sk.name) },
       { id: "review", ...review, icon: "tray", label: "새 기억 확인", title: review.state === "partial" ? `새 기억 ${review.min}개 이상 확인` : `새 기억 ${review.text}개 확인`,
@@ -1494,7 +1498,7 @@ export function startApp() {
     if (p.kind === "item" && p.t.id === "maintenance") return "어젯밤 기억을 살펴보고 정리할 것을 골랐어요. 고르기 전엔 아무것도 바뀌지 않아요.";
     if (p.kind === "item" && p.t.id === "similar") {
       const pair = similarPairs()[todoIndex(state.selected)] || similarPairs()[0];
-      return pair ? `${pair.a.name}와 ${pair.b.name}가 ${Math.round(pair.score * 100)}% 비슷해요. 하나로 합칠지 골라 주세요.` : "";
+      return pair ? similarEvidence(pair) : "";
     }
     if (p.kind === "item") return p.t.sub;
     if (!items.length) return "지금은 확인할 일이 없어요.";

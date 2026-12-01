@@ -253,7 +253,7 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 	}
 	in := CatalogQueryInput{Scope: scopeA, Sort: "name", Limit: 50, Agents: []string{"codex", "codex", "gemini"}}
 	page, e := f.svc.QuerySkillCatalog(testCtx, f.human, in)
-	if e != nil || page.Total != 516 || page.Facets.Agents["codex"] != 515 || page.Items[0].ID != "skill-514" {
+	if e != nil || page.Total != 516 || page.Items[0].ContentHash != ContentHash("# Review\nA synthetic fixture.") || page.Facets.Agents["codex"] != 515 || page.Items[0].ID != "skill-514" {
 		t.Fatal(page, e)
 	}
 	in.Query = "rare"

@@ -38,3 +38,24 @@ test("only the best twenty pairs stay, and a newer read retires the chunked one 
   assert.ok(top.every((p, i) => !i || top[i - 1].score >= p.score));
   assert.equal(notified, 1);
 });
+
+test("similarity distinguishes identical approved text, descriptions in other scripts and name collisions", async () => {
+  const { createSkillSimilarity } = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({ notify() {} });
+  const a = { id:"a", name:"리뷰", description:"공연 좌석을 예매한다" };
+  const b = { id:"b", name:"리뷰", description:"서버 장애 원인을 분석한다" };
+  assert.deepEqual(engine.read([a,b], []), []);
+  for (const description of ["文章を校正して読みやすくする", "修订文章并保留原意", "Проверяет русскую орфографию"]) {
+    const [pair] = engine.read([{...a,name:"alpha",description},{...b,name:"beta",description}], []);
+    assert.equal(pair.score, 1);
+    assert.equal(pair.exactBody, false);
+  }
+  a.content_hash = b.content_hash = "e".repeat(64);
+  const c = {...a, id:"c", content_hash:"f".repeat(64)};
+  const [first, second] = engine.read([a,c,b], []);
+  assert.equal(first.key, "a|b");
+  assert.equal(first.exactBody, true);
+  assert.equal(second.exactBody, false);
+  b.content_hash = "1".repeat(64);
+  assert.deepEqual(engine.read([a,b], []), []);
+});

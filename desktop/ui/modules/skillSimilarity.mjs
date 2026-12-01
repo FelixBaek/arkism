@@ -1,24 +1,37 @@
 // @ts-check
-// Preserve the existing Dice/Jaccard rule and stable top-20 order. Large loaded
-// catalogs yield between chunks; only 20 results are retained, even if all match.
+// Compare visible names and descriptions. A name can strengthen a description
+// match; it cannot by itself override two unrelated descriptions.
 function features(skill) {
-  const text = (skill.description || "").toLowerCase().replace(/[^a-z0-9가-힣]/g, ""), desc = new Map();
-  for (let i = 0; i < text.length - 1; i++) { const pair = text.slice(i, i + 2); desc.set(pair, (desc.get(pair) || 0) + 1); }
-  return { desc, size: Math.max(0, text.length - 1), name: new Set(skill.name.toLowerCase().split(/[-_]/).filter(word => word.length > 1)) };
+  const chars = Array.from((skill.description || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ""));
+  const desc = new Map();
+  if (chars.length === 1) desc.set(chars[0], 1);
+  for (let i = 1; i < chars.length; i++) {
+    const pair = chars[i - 1] + chars[i];
+    desc.set(pair, (desc.get(pair) || 0) + 1);
+  }
+  const words = skill.name.normalize("NFC").toLowerCase().split(/[-_]/).filter(word => word.length > 1);
+  return { desc, size: chars.length === 1 ? 1 : Math.max(0, chars.length - 1), name: new Set(words) };
 }
+
+function combinedScore(description, name) {
+  if (description >= name || !description) return description;
+  return 2 * description * name / (description + name);
+}
+
 function score(a, b) {
   let shared = 0;
   for (const word of a.name) if (b.name.has(word)) shared++;
   const union = a.name.size + b.name.size - shared, name = union ? shared / union : 0;
+  if (!a.size || !b.size) return name;
   const size = a.size + b.size;
-  // This upper bound skips only descriptions that cannot reach the threshold.
-  if (!size || 2 * Math.min(a.size, b.size) / size < 0.6) return name;
+  const upper = 2 * Math.min(a.size, b.size) / size;
+  if (combinedScore(upper, name) < 0.6) return 0;
   let intersection = 0;
   for (const [pair, count] of a.desc) intersection += Math.min(count, b.desc.get(pair) || 0);
-  return Math.max(name, 2 * intersection / size);
+  return combinedScore(2 * intersection / size, name);
 }
 function retain(top, pair) {
-  const rank = top.findIndex(item => pair.score > item.score);
+  const rank = top.findIndex(item => pair.exactBody !== item.exactBody ? pair.exactBody : pair.score > item.score);
   if (rank < 0 && top.length >= 20) return;
   top.splice(rank < 0 ? top.length : rank, 0, pair);
   if (top.length > 20) top.pop();
@@ -29,10 +42,12 @@ function* compare(skills, dismissed, top) {
   let checks = 0;
   for (let i = 0; i < skills.length; i++) {
     for (let j = i + 1; j < skills.length; j++) {
-      const a = skills[i], b = skills[j], similarity = score(sets[i], sets[j]);
+      const a = skills[i], b = skills[j];
+      const exactBody = a.content_hash === b.content_hash && /^[0-9a-f]{64}$/.test(a.content_hash || "");
+      const similarity = exactBody ? 1 : score(sets[i], sets[j]);
       if (similarity >= 0.6) {
         const key = [a.id, b.id].sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join("|");
-        if (!dismissed.has(key)) retain(top, { a, b, score: similarity, key });
+        if (!dismissed.has(key)) retain(top, { a, b, score: similarity, exactBody, key });
       }
       if (++checks % 256 === 0) yield;
     }
@@ -51,7 +66,7 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
   }
   function read(records, dismissed) {
     const live = records.filter(skill => skill.status !== "deprecated");
-    const next = JSON.stringify([live.map(skill => [skill.id, skill.name, skill.description]), dismissed]);
+    const next = JSON.stringify([live.map(skill => [skill.id, skill.name, skill.description, skill.content_hash]), dismissed]);
     if (next === key) return items;
     key = next; const ticket = runs.begin(), top = [], iterator = compare(live, new Set(dismissed), top);
     items = []; busy = live.length > 150;

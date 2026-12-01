@@ -23,6 +23,8 @@ export function createCollectionPaging({ state, request, createPager }) {
   const pagers = new Map(Object.entries(COLLECTIONS).map(([name, [path, extra]]) => [name, createPager(async (key, page) => {
     const [, scope] = JSON.parse(key);
     const result = await request(`${path}?${new URLSearchParams({ ...scope, ...extra, limit: page.limit, ...(page.cursor ? { cursor: page.cursor } : {}) })}`);
+    // SkillPage omits its cursor on the final page, including empty catalogs.
+    if ((name === "skills" || name === "skillTrash") && result && !("next_cursor" in result)) result.next_cursor = "";
     return name === "skillTrash" ? { ...result, items: result.items?.map(row => ({ ...row, status: "deprecated" })) } : result;
   })]));
   const snapshot = name => {
