@@ -96,3 +96,17 @@ func TestSkillZipRefusesUnsafeArchives(t *testing.T) {
 		})
 	}
 }
+
+func TestZipPreviewShowsOnlyMissingRelativeFileLinks(t *testing.T) {
+	stubGitHub(t, nil)
+	body := "---\nname: demo\ndescription: preview\n---\nSee [form](./form.md), [notes](notes.md), [site](https://example.com/) and `[example](example.md)`."
+	z := makeZip(t, []zipEntry{{name: "demo/SKILL.md", body: body}, {name: "demo/notes.md", body: "present"}, {name: "other/form.md", body: "sibling"}})
+	detail, err := applySkillInstall(map[string]any{"name": "demo.zip", "zip": z})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := asMap(asList(j(t, detail)["skills"])[0])
+	if row["has_missing_links"] != true || canon(t, row["missing_links"]) != `["form.md"]` {
+		t.Fatal(row)
+	}
+}

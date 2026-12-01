@@ -378,6 +378,28 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 	return missingRefs, broken
 }
 
+// List relative links from SKILL.md that this approved version does not ship.
+// A local folder may differ from the approved bundle.
+func missingSkillLinks(body string, exists func(string) bool) []string {
+	var missing []string
+	seen := map[string]bool{}
+	walkRelativeSkillLinks(body, func(dest string) {
+		name := strings.TrimPrefix(dest, "./")
+		// Extensionless relative links may refer to directories in the source repository.
+		if filepath.Ext(name) == "" {
+			return
+		}
+		if len(missing) >= 32 || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
+			return
+		}
+		seen[name] = true
+		if !exists(name) {
+			missing = append(missing, name)
+		}
+	})
+	return missing
+}
+
 func walkRelativeSkillLinks(body string, visit func(string)) {
 	source := []byte(body)
 	doc := goldmark.DefaultParser().Parse(text.NewReader(source))

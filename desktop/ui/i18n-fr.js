@@ -2,6 +2,7 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["fr"] = {
  "strings": {
+ "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Certains fichiers référencés par cette compétence sont absents du paquet d’installation.",
  "승인 버전의 보조 파일": "Fichiers associés à la version approuvée",
  "해시만 보관": "Empreinte seule",
  "이 승인 버전에 보관된 보조 파일이 없어요.": "Aucun fichier associé n’est stocké pour cette version approuvée.",

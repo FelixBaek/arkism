@@ -422,6 +422,10 @@ func previewDetail(src skillSource, commit string, skills []foundSkill, files ma
 		if have != nil {
 			row.Set("installed", have)
 		}
+		if missing := previewMissingLinks(sk, files); len(missing) > 0 {
+			row.Set("has_missing_links", true)
+			row.Set("missing_links", missing[:min(len(missing), 5)])
+		}
 		// The same built-in safety scan the skill list runs, on the files before they are written.
 		findings := previewScan(sk, files)
 		risk, verdict := builtinVerdict(findings)
@@ -444,6 +448,7 @@ func previewDetail(src skillSource, commit string, skills []foundSkill, files ma
 			row := r.(host.Obj)
 			row.Set("description", "")
 			row.Del("findings")
+			row.Del("missing_links")
 			list[i] = row
 		}
 		out.Set("skills", list)
@@ -564,6 +569,16 @@ func installSkills(src skillSource, targets []string, update bool) (string, erro
 		}
 	}
 	return host.MustDumps(host.Obj{{Key: "commit", Value: commit}, {Key: "installed", Value: done}}, host.DumpOpts{Compact: true, NoASCII: true}), nil
+}
+
+// Check the same skill directory that will actually be installed, including nested skills.
+func previewMissingLinks(sk foundSkill, files map[string]repoFile) []string {
+	included := make(map[string]bool, len(sk.files))
+	for _, name := range sk.files {
+		included[name] = true
+	}
+	doc := files[path.Join(sk.dir, "SKILL.md")]
+	return missingSkillLinks(string(doc.data), func(name string) bool { return included[path.Join(sk.dir, name)] })
 }
 
 // previewScan scans one found skill's files from memory, paths relative to the skill folder.
