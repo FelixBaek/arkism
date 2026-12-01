@@ -184,6 +184,23 @@ func explicitSkillRequest(q string, c SkillCandidate) bool {
 	return false
 }
 
+// Match a request to change code, rather than a description of existing changes.
+var codeEditRequest = regexp.MustCompile(`(?i)(?:코드|파일|버그)(?:을|를)?\s+(?:직접\s+)?(?:수정(?:하고|해\s*(?:줘|주)|하세요)|고치고|고쳐\s*(?:줘|주))|^(?:please\s+)?(?:fix|edit|modify|patch)\s+(?:(?:the|this|that|a)\s+)?(?:code|file|bug)\b`)
+
+// Only disqualify a skill whose own guidance explicitly excludes editing files.
+// Its relevance to a requested review step does not cover the entire task.
+func excludesCodeEdits(c SkillCandidate) bool {
+	description := strings.ToLower(c.Description)
+	if !strings.Contains(description, "읽기 전용") && !strings.Contains(description, "read-only") {
+		return false
+	}
+	return slices.ContainsFunc(c.AvoidWhen, func(condition string) bool {
+		condition = strings.ToLower(strings.TrimSpace(condition))
+		return strings.HasPrefix(condition, "파일 수정") && strings.Contains(condition, "필요") ||
+			strings.HasPrefix(condition, "editing files") || strings.HasPrefix(condition, "modifying files")
+	})
+}
+
 func skillQueryVariants(query string) string {
 	terms, seen := []string{}, map[string]bool{}
 	add := func(term string) {
@@ -258,6 +275,11 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
+	readOnlyFirst := false
+	if codeEditRequest.MatchString(in.Query) && len(candidates) > 0 {
+		readOnlyFirst = excludesCodeEdits(candidates[0])
+		candidates = slices.DeleteFunc(candidates, excludesCodeEdits)
+	}
 	candidates, known := appendRouteExtras(candidates, records, extras)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
 	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
@@ -291,6 +313,11 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	}
 	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
 	offer := ruleOffer(candidates, bundle, confident)
+	if readOnlyFirst && !confident {
+		// Nearest alternatives did not independently match the edit request.
+		// Let a configured judge evaluate them, but do not recommend them by default.
+		offer = nil
+	}
 	fallback := ruleRoute(offer, "jev_unavailable", confident)
 	if len(candidates) == 0 || router == nil {
 		return fallback, nil
