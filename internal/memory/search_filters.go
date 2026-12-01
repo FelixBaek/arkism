@@ -378,7 +378,7 @@ var tagsMatchModes = []string{"any", "all", "any_strict", "all_strict", "exact"}
 // same set. any and all also let untagged memories through; the strict modes and exact
 // do not. Empty mode is any_strict, the behaviour before modes existed.
 func tagsMatch(mode string, want, have []string) bool {
-	if len(have) == 0 {
+	if len(have) == 0 || labelOnlyInclusive(mode, want) && !slices.ContainsFunc(have, IsRecallLabel) {
 		return mode == "any" || mode == "all"
 	}
 	has := func(tag string) bool { return slices.Contains(have, tag) }
@@ -389,6 +389,11 @@ func tagsMatch(mode string, want, have []string) bool {
 		return !slices.ContainsFunc(want, func(tag string) bool { return !has(tag) }) && !slices.ContainsFunc(have, func(tag string) bool { return !slices.Contains(want, tag) })
 	}
 	return slices.ContainsFunc(want, has)
+}
+
+// A search for ordinary labels treats capture metadata by itself as unlabelled.
+func labelOnlyInclusive(mode string, want []string) bool {
+	return (mode == "any" || mode == "all") && !slices.ContainsFunc(want, func(tag string) bool { return !IsRecallLabel(tag) })
 }
 
 // tagsHold: the tags pass Tags (as TagsMatch says) and every tag group.

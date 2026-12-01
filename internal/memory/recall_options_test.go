@@ -399,3 +399,20 @@ func TestRecallIncludeSourcesAndEntities(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureMetadataMatchesUnlabelledSearch(t *testing.T) {
+	for _, mode := range []string{"any", "all"} {
+		for _, prefix := range systemTagPrefixes {
+			tags := []string{"capture", prefix + "test"}
+			if !tagsMatch(mode, []string{"ops"}, tags) || tagsMatch(mode, []string{"ops"}, append(tags, "other")) {
+				t.Fatal(mode, prefix)
+			}
+			if tagsMatch(mode, []string{"trace:other"}, tags) {
+				t.Fatal("an explicit provenance filter admitted an unrelated capture", mode)
+			}
+			if !tagsMatch(mode, []string{prefix + "test"}, tags) || tagsMatch("all_strict", []string{"ops"}, tags) {
+				t.Fatal("strict or explicit provenance filter changed", mode, prefix)
+			}
+		}
+	}
+}
