@@ -523,7 +523,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 		if ref.SQLiteStep != "" {
 			return empty, ErrInvalid
 		}
-		roles := map[string]string{}
+		roles := &archiveZcodeRoleCache{}
 		reader := newArchiveLineReader(s, ctx, h, ref)
 		if !cursor.Skip {
 			if err = reader.boundary(); err != nil {
@@ -724,7 +724,7 @@ func (s *Service) readArchiveRawMessage(ctx context.Context, token string, h Rec
 	if in.Ref.RecordKey != "" && in.Ref.RecordKey != key {
 		return empty, ErrConflict
 	}
-	text, role, valid, _, messageErr := s.archiveSafeMessageForHeader(ctx, h, raw, map[string]string{})
+	text, role, valid, _, messageErr := s.archiveSafeMessageForHeader(ctx, h, raw, nil)
 	if errors.Is(messageErr, errArchiveZcodeMetadata) {
 		return empty, ErrInvalid
 	}

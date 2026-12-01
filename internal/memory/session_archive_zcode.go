@@ -11,12 +11,52 @@ import (
 var errArchiveZcodeMetadata = errors.New("unsupported Zcode metadata")
 var errArchiveZcodeRoleMissing = errors.New("Zcode message role missing")
 
-// Resolve only the requested message from the authenticated original. The scan
-// retains one bounded record, not a map proportional to the whole session.
-func (s *Service) archiveZcodeRole(ctx context.Context, h Record, messageID string) (string, int, error) {
-	return s.archiveZcodeRoleHash(ctx, h, ContentHash(messageID))
+// Keep up to 128 hashed message IDs from one authenticated archive, for one page only.
+type archiveZcodeRoleCache struct {
+	roles    map[string]string
+	complete bool
+}
+
+const duplicateZcodeRole = "duplicate"
+
+func (c *archiveZcodeRoleCache) add(id, role string) {
+	if _, exists := c.roles[id]; exists {
+		c.roles[id] = duplicateZcodeRole
+		return
+	}
+	if len(c.roles) == 128 {
+		c.complete = false
+		return
+	}
+	// Only these two roles can expose text. Retain no arbitrary metadata string.
+	if role != "user" && role != "assistant" {
+		role = "ignored"
+	}
+	c.roles[id] = role
 }
 func (s *Service) archiveZcodeRoleHash(ctx context.Context, h Record, messageHash string) (string, int, error) {
+	return s.scanArchiveZcodeRole(ctx, h, messageHash, nil)
+}
+
+func (s *Service) scanArchiveZcodeRole(ctx context.Context, h Record, messageHash string, cache *archiveZcodeRoleCache) (string, int, error) {
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
+	var building *archiveZcodeRoleCache
+	if cache != nil {
+		if role, ok := cache.roles[messageHash]; ok {
+			if role == duplicateZcodeRole {
+				return "", 0, errArchiveZcodeMetadata
+			}
+			return role, 0, nil
+		}
+		if cache.complete {
+			return "", 0, errArchiveZcodeRoleMissing
+		}
+		if cache.roles == nil {
+			building = &archiveZcodeRoleCache{roles: make(map[string]string), complete: true}
+		}
+	}
 	r := newArchiveLineReader(s, ctx, h, ArchiveMessageRef{ArchiveID: h.ID, SHA256: h.SessionArchive.SHA256})
 	scanned, matches := 0, 0
 	role := ""
@@ -49,6 +89,9 @@ func (s *Service) archiveZcodeRoleHash(ctx context.Context, h Record, messageHas
 		if table != "" && table != "message" {
 			break
 		}
+		if table == "message" && building != nil {
+			building.add(id, foundRole)
+		}
 		if table == "message" && id == messageHash {
 			matches++
 			if matches > 1 {
@@ -59,6 +102,10 @@ func (s *Service) archiveZcodeRoleHash(ctx context.Context, h Record, messageHas
 		if eof {
 			break
 		}
+	}
+	// Publish only after the whole metadata prefix has been validated.
+	if building != nil {
+		*cache = *building
 	}
 	if matches == 0 {
 		return "", scanned, errArchiveZcodeRoleMissing
@@ -120,7 +167,7 @@ func archiveZcodeRowRole(raw []byte) (string, string, string, error) {
 	return row.Table, ContentHash(row.Record.ID), role, nil
 }
 
-func (s *Service) archiveSafeMessageForHeader(ctx context.Context, h Record, raw []byte, cache map[string]string) (string, string, bool, int, error) {
+func (s *Service) archiveSafeMessageForHeader(ctx context.Context, h Record, raw []byte, cache *archiveZcodeRoleCache) (string, string, bool, int, error) {
 	if h.SessionArchive.Format != "reconstructed_zcode" {
 		text, role, valid := archiveSafeMessage(raw)
 		return text, role, valid, 0, nil
@@ -140,20 +187,12 @@ func (s *Service) archiveSafeMessageForHeader(ctx context.Context, h Record, raw
 	if row.Record.MessageID == "" {
 		return "", "", false, 0, nil
 	}
-	role, found := cache[row.Record.MessageID]
-	scanned := 0
-	if !found {
-		var err error
-		role, scanned, err = s.archiveZcodeRole(ctx, h, row.Record.MessageID)
-		if errors.Is(err, errArchiveZcodeRoleMissing) {
-			return "", "", false, scanned, nil
-		}
-		if err != nil {
-			return "", "", false, scanned, err
-		}
-		if len(cache) < 128 {
-			cache[row.Record.MessageID] = role
-		}
+	role, scanned, err := s.scanArchiveZcodeRole(ctx, h, ContentHash(row.Record.MessageID), cache)
+	if errors.Is(err, errArchiveZcodeRoleMissing) {
+		return "", "", false, scanned, nil
+	}
+	if err != nil {
+		return "", "", false, scanned, err
 	}
 	text, role, valid := archiveSafeMessageWithRoles(raw, map[string]string{row.Record.MessageID: role})
 	return text, role, valid, scanned, nil
