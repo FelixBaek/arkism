@@ -591,12 +591,13 @@ func TestInventoryDedupAndImporter(t *testing.T) {
 	}
 }
 
-func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
+func checkoutFixture(t *testing.T) (root, dir string, raw []byte, want string, run func(...string) string) {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git unavailable")
 	}
-	root := t.TempDir()
-	run := func(args ...string) string {
+	root = t.TempDir()
+	run = func(args ...string) string {
 		t.Helper()
 		out, err := git(root, 5*time.Second, args...)
 		if err != nil {
@@ -610,17 +611,22 @@ func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
 	if repo, _ := checkoutGitHubOrigin(root, nil); repo != "" {
 		t.Fatal("repository with no commit")
 	}
-	dir := filepath.Join(root, "sub dir", "nested")
+	dir = filepath.Join(root, "sub dir", "nested")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	raw := []byte("---\nname: example\n---\nHello\n")
+	raw = []byte("---\nname: example\n---\nHello\n")
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	run("add", ".")
 	run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
-	want := run("rev-parse", "HEAD")
+	want = run("rev-parse", "HEAD")
+	return
+}
+
+func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
+	root, dir, raw, want, run := checkoutFixture(t)
 	emptyDir := filepath.Join(root, "untracked")
 	if err := os.Mkdir(emptyDir, 0700); err != nil {
 		t.Fatal(err)
@@ -636,6 +642,14 @@ func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
 			t.Fatal("claimed changed file")
 		}
 	}
+	run("remote", "set-url", "origin", "https://example.invalid/example/skills.git")
+	if repo, _ := checkoutGitHubOrigin(dir, raw); repo != "" {
+		t.Fatal("claimed unrelated repository")
+	}
+}
+
+func TestCatalogImportSendsMatchingCheckoutOrigin(t *testing.T) {
+	root, dir, raw, want, _ := checkoutFixture(t)
 	t.Setenv("ARKISM_API_TOKEN", "test")
 	requests := make(chan map[string]any, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -673,8 +687,26 @@ func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
 			t.Fatal("local edit attributed to a commit")
 		}
 	}
-	run("remote", "set-url", "origin", "https://example.invalid/example/skills.git")
-	if repo, _ := checkoutGitHubOrigin(dir, raw); repo != "" {
-		t.Fatal("claimed unrelated repository")
+}
+
+func TestLocalSkillOriginFallsBackWhenGitIsUnavailable(t *testing.T) {
+	root, dir, raw, _, run := checkoutFixture(t)
+	file := filepath.Join(dir, "SKILL.md")
+	for _, remote := range []string{"https://github.com/example/..", "https://github.com/example/.git"} {
+		run("remote", "set-url", "origin", remote)
+		if repo, _ := localSkillOrigin(file, raw); repo != "" {
+			t.Fatalf("invalid repository accepted: %s", remote)
+		}
+	}
+	run("remote", "remove", "origin")
+	if repo, _ := localSkillOrigin(file, raw); repo != "" {
+		t.Fatal("no remote configured")
+	}
+	write(t, filepath.Join(dir, skillSourceFile), `{"repo":"example/installed","commit":"0123456789012345678901234567890123456789"}`)
+	if repo, _ := localSkillOrigin(file, raw); repo != "https://github.com/example/installed" {
+		t.Fatal("lost installation receipt")
+	}
+	if repo, _ := localSkillOrigin(filepath.Join(filepath.Dir(root), "loose", "SKILL.md"), raw); repo != "" {
+		t.Fatal("untracked outside checkout")
 	}
 }
