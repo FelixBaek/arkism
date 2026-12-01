@@ -234,13 +234,9 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 		},
 	}
 	steps = append(steps, instUninstallMore(userRoot, editJSON, editText)...)
-	desktops := []string{}
-	if roaming != "" {
-		desktops = append(desktops, filepath.Join(roaming, "Claude", "claude_desktop_config.json"))
-	}
-	if local != "" {
-		found, _ := filepath.Glob(filepath.Join(globEscape(filepath.Join(local, "Packages")), "Claude*", "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"))
-		desktops = append(desktops, found...)
+	desktops, err := instClaudeDesktopConfigs(roaming, local)
+	if err != nil {
+		return nil, err
 	}
 	for _, path := range desktops {
 		path := path
