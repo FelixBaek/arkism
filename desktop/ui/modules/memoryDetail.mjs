@@ -268,6 +268,8 @@ export function createMemoryDetail(deps) {
       s.append(q);
       return s;
     };
+    const keywords = (c.keywords || []).filter((term, index) => !(index === 0 && term === "memory" && c.tags?.includes("capture")));
+    const searchTerms = keywords.length ? deps.el("p", "meta", `검색어 · ${keywords.join(" · ")}`) : null;
     const instructionLike = (c.tags || []).includes("review:instruction_like");
     const canDecide = !!deps.state.caps?.actions?.review_decide;
     if (c.conflict_id) {
@@ -287,6 +289,7 @@ export function createMemoryDetail(deps) {
       newBox.append(deps.raw(deps.el("div", "", `“${c.text}”`)), foot);
       fresh.append(newBox);
       const parts = [cmp, fresh];
+      if (searchTerms) parts.push(searchTerms);
       if (c.summary) parts.push(deps.raw(deps.el("p", "meta", c.summary)));
       if (canDecide) {
         const act = deps.el("div", "d-choices");
@@ -309,8 +312,9 @@ export function createMemoryDetail(deps) {
     deps.detailHead(body, `${deps.kindLabel(c.kind)} · 새 기억`, c.text, `${deps.withAgent(c)}에서 뽑음 · ${deps.ago(c.created_at)}`);
     const labels = labelLine(memoryLabels(c), deps);
     if (labels) body.append(labels);
+    if (searchTerms) body.append(searchTerms);
     const text = instructionLike ? "AI에게 명령하는 문장처럼 보여요. 저장하면 다른 에이전트가 이 말을 따를 수 있어요."
-      : `${why ? why + ". " : ""}저장하면 모든 에이전트가 자료로 써요.`;
+      : `${why ? why + ". " : ""}저장하면 이 기억을 읽을 권한이 있는 에이전트가 참고할 수 있어요.`;
     if (canDecide) {
       const ok = deps.button("그대로 저장", instructionLike ? "ghost small" : "primary small", null, () => { ok.disabled = no.disabled = true; void deps.decide(c, "approve", ""); });
       // one box (10-18): 고쳐서 저장 saves what is typed here, 버리기 keeps it as the note

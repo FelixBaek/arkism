@@ -1610,6 +1610,17 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "keywords": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Optional search terms for this same fact, such as a translated topic or audience name. Keep its original scope."
+        },
         "text": {
           "type": "string",
           "minLength": 1,
@@ -2521,6 +2532,17 @@
           "type": "integer",
           "minimum": 1,
           "description": "The memory revision recall returned"
+        },
+        "keywords": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Optional search terms for this same fact, such as a translated topic or audience name. Keep its original scope."
         },
         "text": {
           "type": "string",

@@ -1553,7 +1553,7 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 		supersedes = ref
 	}
 	labels := map[string]any{}
-	for _, k := range []string{"tags", "metadata", "entities"} {
+	for _, k := range []string{"tags", "metadata", "entities", "keywords"} {
 		if v, ok := args[k]; ok && v != nil {
 			labels[k] = v
 		}

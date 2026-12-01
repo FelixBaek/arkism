@@ -59,6 +59,27 @@ func activeMemories(f *fixture, scope Scope) []Record {
 	return out
 }
 
+func TestCaptureReviewedSearchKeywords(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{DefenseRules: &[]SpaceDefenseRule{{Pattern: "codename", Action: "redact"}, {Pattern: "forbidden", Action: "block"}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	claim := explicit("Check the invoice recipient.")
+	claim.Keywords = []string{claim.Subject, "invoice", "codename"}
+	result := f.captureAndReview(f.human, captureInput(scopeA, "alias-approved", claim))[0]
+	if result.Status != "accepted" {
+		t.Fatal(result)
+	}
+	m := f.get(f.human, "memories", scopeA, result.MemoryID)
+	if !slices.Equal(m.Keywords, []string{claim.Subject, "invoice", "[redacted]"}) || claim.Keywords[2] != "codename" {
+		t.Fatalf("reviewed keywords %v, input %v", m.Keywords, claim.Keywords)
+	}
+	claim.Keywords = []string{"forbidden"}
+	if blocked := f.capture(f.human, captureInput(scopeA, "alias-blocked", claim))[0]; blocked.Status != "rejected" {
+		t.Fatal(blocked)
+	}
+}
+
 func TestCaptureHumanReviewedStatementOnceAndItIsSearchable(t *testing.T) {
 	f := newFixture(t)
 	text := "앞으로 Demo 기본 UI는 다크 테마로 한다."

@@ -49,7 +49,8 @@ type CaptureClaim struct {
 	SourceRefs      []Ref               `json:"source_refs,omitempty"`
 	ArchiveMessages []ArchiveMessageRef `json:"archive_messages,omitempty"`
 
-	Subject string `json:"subject"`
+	Subject  string   `json:"subject"`
+	Keywords []string `json:"keywords,omitempty"`
 	// Repo names the repository the conversation ran in (owner/name or folder name). Memories that
 	// can differ between repositories (all kinds but "user") carry it as a repo:<name> tag, and
 	// recall leaves them out in other repositories.
@@ -159,7 +160,7 @@ func validCaptureClaimClassification(c CaptureClaim) bool {
 }
 
 func validCaptureClaimFields(c CaptureClaim) bool {
-	return strings.TrimSpace(c.Text) != "" && len(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Reason) <= 500 &&
+	return strings.TrimSpace(c.Text) != "" && len(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Keywords) <= 20 && validTagInput(c.Keywords) && len(c.Reason) <= 500 &&
 		len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64 &&
 		(c.Repo == "" || validRunLabel(c.Repo, 128)) && validEntityInputs(c.Entities) && validClaimLabels(c.Tags, c.Metadata, nil) &&
 		slices.Contains(captureKinds, c.Kind) && slices.Contains(captureBases, c.Basis) &&
@@ -310,12 +311,16 @@ func (s *Service) defendedClaim(ctx context.Context, token string, in CaptureInp
 // func writes the (possibly redacted) metadata values back. The caller's slices stay untouched.
 func claimLabelTexts(c *CaptureClaim) ([]*string, func()) {
 	c.Tags, c.Entities, c.Relations = slices.Clone(c.Tags), slices.Clone(c.Entities), slices.Clone(c.Relations)
+	c.Keywords = slices.Clone(c.Keywords)
 	keys := slices.Sorted(maps.Keys(c.Metadata))
 	values := make([]string, len(keys))
 	texts := []*string{}
 	for i, k := range keys {
 		values[i] = c.Metadata[k]
 		texts = append(texts, &values[i])
+	}
+	for i := range c.Keywords {
+		texts = append(texts, &c.Keywords[i])
 	}
 	for i := range c.Tags {
 		texts = append(texts, &c.Tags[i])
@@ -393,7 +398,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	cand, err := s.Create(ctx, token, "memory_candidates", CreateInput{
 		capture:       write,
 		MemoryContext: c.MemoryContext, Occurred: c.occurred,
-		Scope: scope, Kind: c.Kind, Text: c.Text, Summary: c.Reason, Keywords: []string{c.Subject}, Tags: tags, Entities: c.Entities, entityRelations: c.Relations,
+		Scope: scope, Kind: c.Kind, Text: c.Text, Summary: c.Reason, Keywords: wikiUnion([]string{c.Subject}, c.Keywords), Tags: tags, Entities: c.Entities, entityRelations: c.Relations,
 		EffectiveAt: c.effectiveAt, ExpiresAt: cmp.Or(c.expiresAt, claimExpiry(c, time.Now())),
 		Sources: canonicalSources, Confidence: c.Confidence, Generated: true, Generator: in.Generator,
 		SourceEventID: src.ID, Relations: c.SourceRefs, OnSecret: "block", Classification: c.classification(),
