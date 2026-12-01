@@ -43,7 +43,7 @@ function setup(host = {}, extra = {}) {
 }
 const done = (detail, extra = {}) => (q) => [{ ...q, status: "done", detail: JSON.stringify(detail), ...extra }];
 const dialog = () => document.querySelector("dialog");
-const btn = (root, label) => dom.buttons(root, label)[0];
+const btn = (root, label) => dom.buttons(root, label).find((b) => b.textContent === label) || dom.buttons(root, label)[0];
 
 test("install dialog: bad source asks for a fix, a good one previews skills and installs to the picked agents", async () => {
   const t = setup({ poll: done(SKILLS) });
@@ -67,7 +67,7 @@ test("install dialog: bad source asks for a fix, a good one previews skills and 
   assert.match(t.calls[1][0], /^\/v1\/agent_tools\?workspace_id=w$/);
   const text = dlg.textContent;
   assert.match(text, /o\/r · 커밋 abcdef1 · 파일 3개 · 2KB/);
-  assert.match(text, /이미 있음: Codex, other/);
+  assert.match(text, /설치 폴더에서 발견: Codex, other/);
   assert.match(text, /설명 없음/);
   assert.equal(t.state.data.tools.requests[0].status, "done");
   const update = dlg.querySelector("input[type=checkbox]");
@@ -183,21 +183,21 @@ test("install page: preview list, side detail, agent picks, cancel and install",
   const rows = page.querySelectorAll(".v4s-row");
   assert.equal(rows.length, 2);
   assert.ok(rows[0].classList.contains("selected"));
-  assert.equal(rows[0].querySelector(".v4s-uses").textContent, "이미 있음");
-  assert.equal(rows[1].querySelector(".v4s-badge").textContent, "새 스킬");
+  assert.equal(rows[0].querySelector(".v4s-uses").textContent, "설치 폴더 있음");
+  assert.equal(rows[1].querySelector(".v4s-badge").textContent, "설치 폴더 미발견");
   assert.match(rows[1].textContent, /설명 없음/);
   assert.equal(page.querySelector(".v4s-check").hidden, false);
   assert.equal(page.querySelector("strong").textContent, "스킬 2개");
   assert.match(side.textContent, /스킬이 참조하는 파일 일부가 설치 패키지에 없어요/);
   assert.match(side.textContent, /form\.md/);
   assert.match(side.textContent, /PDF 읽기/);
-  assert.match(side.textContent, /이미 있음Codex, other/);
+  assert.match(side.textContent, /이름이 같은 설치 폴더Codex, other/);
   assert.deepEqual(side.querySelectorAll(".v4s-loc").map((p) => p.textContent), ["~/.claude/skills/pdf"]);
 
   rows[1].click();
   assert.ok(page.querySelectorAll(".v4s-row")[1].classList.contains("selected"));
   assert.equal(side.querySelector("h2").textContent, "doc"); // no description → name
-  assert.match(side.textContent, /이미 있음없음/);
+  assert.match(side.textContent, /이름이 같은 설치 폴더없음/);
   const chips = () => side.querySelectorAll(".v4s-agent");
   assert.equal(chips()[3].firstChild.dataset.spec, "sym:a-zcode");
   chips()[0].click(); // claude off

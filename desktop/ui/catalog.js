@@ -120,7 +120,7 @@
         for (const s of found.skills) {
           const row = el("div", "field");
           row.append(el("strong", "mono", s.name), el("p", "meta", s.description || "설명 없음"),
-            el("p", "meta", `파일 ${s.files}개 · ${size(s.bytes)}${s.installed?.length ? ` · 이미 있음: ${s.installed.map((k) => TARGETS.find(([t]) => t === k)?.[1] || k).join(", ")}` : ""}`));
+            el("p", "meta", `파일 ${s.files}개 · ${size(s.bytes)}${s.installed?.length ? ` · 설치 폴더에서 발견: ${s.installed.map((k) => TARGETS.find(([t]) => t === k)?.[1] || k).join(", ")}` : ""}`));
           showMissingLinks(row, s);
           list.append(row);
         }
@@ -224,7 +224,7 @@
         const head = el("div", "v4s-head");
         head.append(el("span", "v4s-kind mono", s.name), el("h2", "", s.description || s.name));
         const facts = el("dl", "v4s-facts");
-        for (const [k, v] of [["파일", `${s.files}개 · ${size(s.bytes)}`], [zip ? "SHA-256" : "커밋", found.commit.slice(0, 7)], ["이미 있음", (s.installed || []).map((k) => where(k)?.[1] || k).join(", ") || "없음"]]) facts.append(el("dt", "", k), el("dd", "", v));
+        for (const [k, v] of [["파일", `${s.files}개 · ${size(s.bytes)}`], [zip ? "SHA-256" : "커밋", found.commit.slice(0, 7)], ["이름이 같은 설치 폴더", (s.installed || []).map((k) => where(k)?.[1] || k).join(", ") || "없음"]]) facts.append(el("dt", "", k), el("dd", "", v));
         const check = el("section", "v4s-sec"); check.append(el("h3", "", "설치 전 확인"), facts);
         showMissingLinks(check, s);
         const scan = SCAN[s.verdict];
@@ -255,7 +255,7 @@
           const text = el("div", "v4s-text");
           text.append(el("div", "v4s-title v4s-name", s.name), el("div", "v4s-meta", s.description || "설명 없음"));
           const scan = SCAN[s.verdict];
-          r.append(text, ...(scan ? [el("span", "v4s-badge amber", scan[0])] : []), s.installed?.length ? el("span", "v4s-uses", "이미 있음") : el("span", "v4s-badge", "새 스킬"));
+          r.append(text, ...(scan ? [el("span", "v4s-badge amber", scan[0])] : []), s.installed?.length ? el("span", "v4s-uses", "설치 폴더 있음") : el("span", "v4s-badge", "설치 폴더 미발견"));
           r.addEventListener("click", () => { pick = i; drawList(); drawSide(); });
           return r;
         }));
