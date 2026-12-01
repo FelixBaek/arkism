@@ -1774,11 +1774,11 @@ type rawJSON string
 
 // handleBatch answers a JSON-RPC batch: each entry is handled as its own message and the
 // answers come back in one array. A batch of notifications alone has no answer.
-func handleBatch(batch []any) string {
+func handleBatch(batch []any, listed func(int)) string {
 	var answers []string
 	for _, entry := range batch {
 		var out strings.Builder
-		handleMessage(&out, host.MustDumps(entry, host.DumpOpts{Compact: true, NoASCII: true}))
+		handleRouterMessage(&out, host.MustDumps(entry, host.DumpOpts{Compact: true, NoASCII: true}), listed)
 		if s := strings.TrimSpace(out.String()); s != "" {
 			answers = append(answers, s)
 		}
@@ -1789,7 +1789,7 @@ func handleBatch(batch []any) string {
 	return "[" + strings.Join(answers, ",") + "]"
 }
 
-func handleMessage(w io.Writer, line string) {
+func handleRouterMessage(w io.Writer, line string, listed func(int)) {
 	message := map[string]any{}
 	var result any
 	err := func() (err error) {
@@ -1804,7 +1804,7 @@ func handleMessage(w io.Writer, line string) {
 			return rpcError{-32700, "parse error: each line must be one JSON-RPC message"}
 		}
 		if batch, ok := v.([]any); ok && len(batch) > 0 {
-			result = rawJSON(handleBatch(batch))
+			result = rawJSON(handleBatch(batch, listed))
 			message = map[string]any{}
 			return nil
 		}
@@ -1821,12 +1821,15 @@ func handleMessage(w io.Writer, line string) {
 		switch method {
 		case "initialize":
 			result = host.Obj{{Key: "protocolVersion", Value: "2025-03-26"},
-				{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: false}}}}},
+				{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: true}}}}},
 				{Key: "serverInfo", Value: host.Obj{{Key: "name", Value: "arkism-skill-router"}, {Key: "version", Value: "1.0.0"}}}}
 		case "tools/list":
 			tools, err := routerTools()
 			if err != nil {
 				return err
+			}
+			if _, requested := m["id"]; requested && listed != nil {
+				listed(len(tools))
 			}
 			parts := make([]string, len(tools))
 			for i, t := range tools {
@@ -1880,17 +1883,56 @@ func handleMessage(w io.Writer, line string) {
 	}
 }
 
+// The reader may wait for the client indefinitely. The session loop owns stdout,
+// so a recovery notification can never interleave with a request or batch reply.
+func routerLines(stdin io.Reader) <-chan string {
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		in := bufio.NewReader(stdin)
+		for {
+			line, err := in.ReadString('\n')
+			if line != "" {
+				lines <- strings.ReplaceAll(line, "\r\n", "\n")
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return lines
+}
+
 func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	in := bufio.NewReader(stdin)
+	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
+}
+
+func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int {
 	out := bufio.NewWriter(stdout)
+	var recovery <-chan time.Time
+	listed := func(count int) {
+		if count != 0 || !spaceToolsUnreachable() {
+			recovery = nil
+		} else if recovery == nil {
+			recovery = time.After(retry)
+		}
+	}
 	for {
-		line, err := in.ReadString('\n')
-		if line != "" {
-			handleMessage(out, strings.ReplaceAll(line, "\r\n", "\n"))
-			out.Flush()
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				return 0
+			}
+			handleRouterMessage(out, line, listed)
+		case <-recovery:
+			recovery = nil
+			tools, err := routerTools()
+			if err == nil && len(tools) > 0 {
+				_, _ = out.WriteString(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}` + "\n")
+			} else {
+				listed(0)
+			}
 		}
-		if err != nil {
-			return 0
-		}
+		_ = out.Flush()
 	}
 }

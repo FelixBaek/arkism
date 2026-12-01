@@ -3,6 +3,7 @@ package skills
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,10 @@ func writeGolden(t *testing.T, name string, g map[string]any) {
 	if err := os.WriteFile(filepath.Join("testdata", name), append(b, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func handleMessage(w io.Writer, line string) {
+	handleRouterMessage(w, line, nil)
 }
 
 func TestRouterGoldenSessionAndTools(t *testing.T) {
