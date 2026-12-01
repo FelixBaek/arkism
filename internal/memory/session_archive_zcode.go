@@ -57,6 +57,39 @@ func (s *Service) scanArchiveZcodeRole(ctx context.Context, h Record, messageHas
 			building = &archiveZcodeRoleCache{roles: make(map[string]string), complete: true}
 		}
 	}
+	role, scanned, err := s.readArchiveZcodeRoles(ctx, h, messageHash, building)
+	// Missing IDs are also a valid result of scanning the entire metadata prefix.
+	if building != nil && (err == nil || errors.Is(err, errArchiveZcodeRoleMissing)) {
+		*cache = *building
+	}
+	return role, scanned, err
+}
+
+func (r *archiveLineReader) nextZcodeRole() (table, id, role string, scanned int, eof bool, err error) {
+	start := r.pos
+	budget := archiveRecordLimit + 1
+	raw, complete, oversize, eof, err := r.line(&budget, false)
+	scanned = archiveRecordLimit + 1 - budget
+	if err != nil {
+		return
+	}
+	if !oversize && (complete || eof) {
+		table, id, role, err = archiveZcodeRowRole(raw)
+		return
+	}
+	var rec *archiveLargeRecord
+	rec, table, id, role, err = r.s.archiveZcodeLargeRoleEntry(r.ctx, r.header, start)
+	if rec != nil {
+		scanned += rec.scanned
+	}
+	if err == nil {
+		r.pos = rec.next
+		eof = rec.next.Chunk >= len(r.header.SessionArchive.Chunks)
+	}
+	return
+}
+
+func (s *Service) readArchiveZcodeRoles(ctx context.Context, h Record, messageHash string, building *archiveZcodeRoleCache) (string, int, error) {
 	r := newArchiveLineReader(s, ctx, h, ArchiveMessageRef{ArchiveID: h.ID, SHA256: h.SessionArchive.SHA256})
 	scanned, matches := 0, 0
 	role := ""
@@ -64,26 +97,9 @@ func (s *Service) scanArchiveZcodeRole(ctx context.Context, h Record, messageHas
 		if err := ctx.Err(); err != nil {
 			return "", scanned, err
 		}
-		start := r.pos
-		budget := archiveRecordLimit + 1
-		raw, complete, oversize, eof, err := r.line(&budget, false)
-		scanned += archiveRecordLimit + 1 - budget
+		table, id, foundRole, n, eof, err := r.nextZcodeRole()
+		scanned += n
 		if err != nil {
-			return "", scanned, err
-		}
-		var table, id, foundRole string
-		if oversize || !complete && !eof {
-			var rec *archiveLargeRecord
-			rec, table, id, foundRole, err = s.archiveZcodeLargeRoleEntry(ctx, h, start)
-			if rec != nil {
-				scanned += rec.scanned
-			}
-			if err != nil {
-				return "", scanned, err
-			}
-			r.pos = rec.next
-			eof = rec.next.Chunk >= len(h.SessionArchive.Chunks)
-		} else if table, id, foundRole, err = archiveZcodeRowRole(raw); err != nil {
 			return "", scanned, err
 		}
 		if table != "" && table != "message" {
@@ -102,10 +118,6 @@ func (s *Service) scanArchiveZcodeRole(ctx context.Context, h Record, messageHas
 		if eof {
 			break
 		}
-	}
-	// Publish only after the whole metadata prefix has been validated.
-	if building != nil {
-		*cache = *building
 	}
 	if matches == 0 {
 		return "", scanned, errArchiveZcodeRoleMissing
