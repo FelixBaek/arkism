@@ -2,7 +2,6 @@ package memory
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -27,13 +26,16 @@ func TestKoreanAnswerRequestTopicCoverage(t *testing.T) {
 }
 
 func TestKoreanWrittenReplyTopic(t *testing.T) {
-	for _, q := range []string{"답변은 한국어로 작성해 주세요", "응답을 일본어로 써 주세요!", "대답을 존댓말로 작성해주십시오"} {
-		expect := strings.Fields(q)[1]
+	for q, expect := range map[string]string{
+		"답변은 한국어로 작성해 주세요": "한국어로", "응답을 일본어로 써 주세요!": "일본어로",
+		"대답을 존댓말로 작성해주십시오": "존댓말로", "이 답은 한국어로 작성해 주세요": "한국어로",
+		"이번 답변을 영어로 써주세요": "영어로",
+	} {
 		if got := koreanAnswerTopic(q); got != expect {
 			t.Errorf("%q: got %q, want %q", q, got, expect)
 		}
 	}
-	for _, q := range []string{"문서를 한국어로 작성해 주세요", "답변은 한국어로 작성하지 마", "답변은 한국어로 간단히 작성해 주세요", "답변을 '한국어로' 써줘"} {
+	for _, q := range []string{"문서를 한국어로 작성해 주세요", "이번 문서를 한국어로 써 주세요", "시험 답을 한국어로 작성해 주세요", "답변은 한국어로 작성하지 마", "답변은 한국어로 간단히 작성해 주세요", "답변을 '한국어로' 써줘"} {
 		if got := koreanAnswerTopic(q); got != q {
 			t.Errorf("unexpected change to %q: %q", q, got)
 		}
