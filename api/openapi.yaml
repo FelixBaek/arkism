@@ -73485,17 +73485,10 @@
             ]
           },
           "agents": {
-            "anyOf": [
-              {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "integer"
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
           },
           "unclassified": {
             "type": "integer",
