@@ -378,12 +378,14 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 	return missingRefs, broken
 }
 
-// List relative links from SKILL.md that this approved version does not ship.
-// A local folder may differ from the approved bundle.
+// A script invoked from a skill root may be documented only inside a command.
+var rootedSkillScript = regexp.MustCompile(`(?m)(?:^|[[:space:]\x60])(?:python3?|bash|sh|node)[ \t]+["']?\$\{(?:SKILL_ROOT|CLAUDE_SKILL_DIR)\}/(scripts/[A-Za-z0-9_./-]+\.(?:py|sh|js|cjs|mjs))(?:"|'|[[:space:]\x60]|$)`)
+
+// Compare documented file dependencies with the contents that will be available.
 func missingSkillLinks(body string, exists func(string) bool) []string {
 	var missing []string
 	seen := map[string]bool{}
-	walkRelativeSkillLinks(body, func(dest string) {
+	check := func(dest string) {
 		name := strings.TrimPrefix(dest, "./")
 		// Extensionless relative links may refer to directories in the source repository.
 		if filepath.Ext(name) == "" {
@@ -396,7 +398,11 @@ func missingSkillLinks(body string, exists func(string) bool) []string {
 		if !exists(name) {
 			missing = append(missing, name)
 		}
-	})
+	}
+	walkRelativeSkillLinks(body, check)
+	for _, match := range rootedSkillScript.FindAllStringSubmatch(body, -1) {
+		check(match[1])
+	}
 	return missing
 }
 
