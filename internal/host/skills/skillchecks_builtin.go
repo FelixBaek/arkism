@@ -379,7 +379,10 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 }
 
 // A script invoked from a skill root may be documented only inside a command.
-var rootedSkillScript = regexp.MustCompile(`(?m)(?:^|[[:space:]\x60])(?:python3?|bash|sh|node)[ \t]+["']?\$\{(?:SKILL_ROOT|CLAUDE_SKILL_DIR)\}/(scripts/[A-Za-z0-9_./-]+\.(?:py|sh|js|cjs|mjs))(?:"|'|[[:space:]\x60]|$)`)
+const skillRootScriptPath = `\$\{(?:SKILL_ROOT|CLAUDE_SKILL_DIR)\}/(scripts/[A-Za-z0-9_./-]+\.(?:py|sh|js|cjs|mjs))`
+
+var rootedSkillScript = regexp.MustCompile(`(?m)(?:^|[[:space:]\x60])(?:python3?|bash|sh|node)[ \t]+["']?` + skillRootScriptPath + `(?:"|'|[[:space:]\x60]|$)`)
+var inlineRootScript = regexp.MustCompile(`\x60` + skillRootScriptPath + `\x60`)
 
 // Compare documented file dependencies with the contents that will be available.
 func missingSkillLinks(body string, exists func(string) bool) []string {
@@ -400,8 +403,10 @@ func missingSkillLinks(body string, exists func(string) bool) []string {
 		}
 	}
 	walkRelativeSkillLinks(body, check)
-	for _, match := range rootedSkillScript.FindAllStringSubmatch(body, -1) {
-		check(match[1])
+	for _, pattern := range []*regexp.Regexp{rootedSkillScript, inlineRootScript} {
+		for _, match := range pattern.FindAllStringSubmatch(body, -1) {
+			check(match[1])
+		}
 	}
 	return missing
 }

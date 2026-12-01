@@ -424,7 +424,7 @@ func previewDetail(src skillSource, commit string, skills []foundSkill, files ma
 		}
 		if missing := previewMissingLinks(sk, files); len(missing) > 0 {
 			row.Set("has_missing_links", true)
-			row.Set("missing_links", missing[:min(len(missing), 5)])
+			row.Set("missing_links", missing)
 		}
 		// The same built-in safety scan the skill list runs, on the files before they are written.
 		findings := previewScan(sk, files)

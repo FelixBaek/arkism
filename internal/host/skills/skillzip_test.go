@@ -113,14 +113,14 @@ func TestZipPreviewShowsOnlyMissingRelativeFileLinks(t *testing.T) {
 
 func TestZipPreviewFindsRootedScriptCommands(t *testing.T) {
 	stubGitHub(t, nil)
-	body := "---\nname: demo\ndescription: preview\n---\npython3 \"${SKILL_ROOT}/scripts/report.py\" --input data\nnode ${CLAUDE_SKILL_DIR}/scripts/keep.mjs\npython ${SKILL_ROOT}/scripts/report.py\npython ${SKILL_ROOT}/scripts/file.py.example"
+	body := "---\nname: demo\ndescription: preview\n---\npython3 \"${SKILL_ROOT}/scripts/report.py\" --input data\nnode ${CLAUDE_SKILL_DIR}/scripts/keep.mjs\npython ${SKILL_ROOT}/scripts/report.py\npython ${SKILL_ROOT}/scripts/file.py.example\nHelper: `${SKILL_ROOT}/scripts/helper.py`."
 	z := makeZip(t, []zipEntry{{name: "demo/SKILL.md", body: body}, {name: "scripts/report.py", body: "outside install directory"}, {name: "demo/scripts/keep.mjs", body: "included"}})
 	detail, err := applySkillInstall(map[string]any{"name": "demo.zip", "zip": z})
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := asMap(asList(j(t, detail)["skills"])[0])
-	if row["has_missing_links"] != true || canon(t, row["missing_links"]) != `["scripts/report.py"]` {
+	if row["has_missing_links"] != true || canon(t, row["missing_links"]) != `["scripts/report.py","scripts/helper.py"]` {
 		t.Fatal(row)
 	}
 }
