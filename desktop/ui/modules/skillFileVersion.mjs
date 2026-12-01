@@ -94,7 +94,7 @@ export async function compareUpstreamFolder(location, request = fetch) {
   }
   const [before, after] = await Promise.all([filesAt(commit), filesAt("HEAD")]);
   const changes = [];
-  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort((left, right) => left.localeCompare(right, "en"))) {
     if (before.get(path) === after.get(path)) continue;
     const status = !before.has(path) ? "추가" : !after.has(path) ? "삭제" : "변경";
     changes.push({path, status});
