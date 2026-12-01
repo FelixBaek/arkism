@@ -1398,6 +1398,10 @@ export function startApp() {
     // Old links keep their destination available inside FLOW instead of opening separate catalogues.
     if (view === "routing") view = "todo";
     if (view === "workers" || view === "teams") view = "crew";
+    if (state.view !== view) {
+      state.query = "";
+      $("#search").value = "";
+    }
     state.view = view;
     if (view === "todo") state.todoAll = false;
     state.skillPage = null;
