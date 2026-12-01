@@ -240,6 +240,7 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 		analysis.Name = fmt.Sprintf("Fixture %03d", i)
 		if i == 514 {
 			analysis.Name = "A rare skill"
+			analysis.SourcePath = `C:\tools\plugins\rare\SKILL.md`
 			version.SkillCompatibility = map[string]string{"codex": "unsupported"}
 		}
 		version.Analysis = &analysis
@@ -256,6 +257,7 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 		t.Fatal(page, e)
 	}
 	in.Query = "rare"
+	in.State = "plugin"
 	in.Model = "!codex"
 	in.Category = "custom"
 	in.Categories = []CatalogCategory{{ID: "custom", Rules: [][]string{{"name", "*rare*"}}}}
@@ -267,6 +269,21 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 	page, e = f.svc.QuerySkillCatalog(testCtx, f.human, in)
 	if e != nil || page.Total != 0 {
 		t.Fatal(page, e)
+	}
+}
+
+func TestCatalogPluginSkillPaths(t *testing.T) {
+	for source, want := range map[string]bool{
+		`C:\Users\tester\.codex\plugins\cache\example\SKILL.md`: true,
+		`C:\tools/plugin\example/SKILL.md`:                      true,
+		"/home/tester/plugins/example/SKILL.md":                 true,
+		`C:\tools\plugins-backup\SKILL.md`:                      false,
+		"/home/tester/skills/plugin-help/SKILL.md":              false,
+	} {
+		entry := catalogSkill{Item: SkillListItem{SourcePath: source}}
+		if got := skillCatalogMatches(entry, CatalogQueryInput{State: "plugin"}); got != want {
+			t.Errorf("plugin filter on %q = %t, want %t", source, got, want)
+		}
 	}
 }
 
