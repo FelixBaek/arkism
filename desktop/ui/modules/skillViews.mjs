@@ -744,8 +744,16 @@ export function createSkillViews(deps) {
         input.setAttribute("aria-label", "비교할 GitHub 파일");
         const repo = githubOrigin(origin?.repository || r?.remote);
         const relative = repo && repo.toLowerCase() === githubOrigin(r?.remote).toLowerCase() && relativeSkillPath(sk.source_path, r.repo);
-        if (receipt && repo === githubOrigin(receipt.repository) && (!origin.commit || origin.commit === receipt.commit)) input.value = repo + "/" + receipt.upstream_file;
-        else if (relative) input.value = repo + "/" + relative;
+        const receiptMatches = receipt && repo === githubOrigin(receipt.repository) && (!origin.commit || origin.commit === receipt.commit);
+        const upstreamFile = receiptMatches ? receipt.upstream_file : relative;
+        const commit = receiptMatches ? receipt.commit : origin?.commit;
+        let unpinned = "";
+        if (upstreamFile) {
+          unpinned = repo + "/" + upstreamFile;
+          input.value = /^[a-f0-9]{40}$/i.test(commit || "")
+            ? "https://github.com/" + repo + "/blob/" + commit + "/" + upstreamFile.split("/").map(encodeURIComponent).join("/")
+            : unpinned;
+        }
         const scope = deps.state.scope;
         const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
         const saved = deps.readKey(storageKey, null);
@@ -778,7 +786,8 @@ export function createSkillViews(deps) {
         input.addEventListener("input", () => {
           current.hidden = true; currentStatus.textContent = ""; status.textContent = "";
         });
-        if (saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
+        const superseded = saved?.path === unpinned && input.value !== unpinned;
+        if (!superseded && saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
         const compare = deps.button("파일 버전 확인", "small", null, async () => {
           current.hidden = true; currentStatus.textContent = ""; compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
           try {
