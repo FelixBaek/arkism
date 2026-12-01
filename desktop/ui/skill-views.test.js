@@ -183,7 +183,7 @@ test("list: attention card, filters, sort, copies, categories and the footer", a
   assert.equal(s.state.skillModel, "codex");
   s.v.renderSkills(); pop = s.doc.querySelector(".v4s-pop");
   const seg = group("에이전트").querySelector(".segment");
-  assert.deepEqual(seg.querySelectorAll(".tab").map((b) => b.textContent), ["쓰는 스킬", "못 쓰는 스킬1"]);
+  assert.deepEqual(seg.querySelectorAll(".tab").map((b) => b.textContent), ["쓰는 스킬", "못 쓰는 스킬"]);
   btn(seg, "못 쓰는 스킬").click();
   assert.equal(s.state.skillModel, "!codex");
   s.v.renderSkills(); pop = s.doc.querySelector(".v4s-pop");
@@ -192,7 +192,9 @@ test("list: attention card, filters, sort, copies, categories and the footer", a
   assert.equal(s.state.skillModel, "codex");
   btn(group("에이전트"), "Claude Code").click();
   s.v.renderSkills(); pop = s.doc.querySelector(".v4s-pop");
-  assert.equal(group("에이전트").querySelector(".segment"), null); // Claude Code can use every skill: nothing to toggle
+  // A server page of supported skills cannot tell us whether unsupported skills exist.
+  btn(group("에이전트").querySelector(".segment"), "못 쓰는 스킬").click();
+  assert.equal(s.state.skillModel, "!claude_code");
   s.state.skillModel = "codex";
   btn(group("카테고리"), "개발").click();
   assert.equal(s.state.skillCat, "dev");
