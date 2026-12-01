@@ -230,7 +230,6 @@ func makeHermesSession(t *testing.T, project string) {
 		t.Fatal(err)
 	}
 	stmt.Close()
-
 }
 
 func TestHermesSessionProjectReadsOnlyRequestedSession(t *testing.T) {
@@ -245,5 +244,46 @@ func TestHermesSessionProjectReadsOnlyRequestedSession(t *testing.T) {
 	}
 	if got := hermesSessionProject("other"); got != "" {
 		t.Fatal("used another session's working folder")
+	}
+}
+
+func TestHermesStoreSessionFolderValidation(t *testing.T) {
+	payload, project := t.TempDir(), t.TempDir()
+	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(t.TempDir(), "settings.json"))
+	makeHermesSession(t, project)
+	if hermesStoreWorkingDirectory(payload, "session-1") != "" {
+		t.Fatal("accepted the wrong process folder")
+	}
+	t.Chdir(payload)
+	if got := hermesStoreWorkingDirectory(payload, "session-1"); got != project {
+		t.Fatal("missing the bound project", got)
+	}
+	if got := hermesStoreWorkingDirectory(payload, "foreign"); got != "" {
+		t.Fatal("searched outside the bound session", got)
+	}
+	makeHermesSession(t, "relative")
+	if got := hermesStoreWorkingDirectory(payload, "session-1"); got != "" {
+		t.Fatal("accepted a relative project", got)
+	}
+	makeHermesSession(t, filepath.Join(project, "missing"))
+	if got := hermesStoreWorkingDirectory(payload, "session-1"); got != "" {
+		t.Fatal("accepted a missing project", got)
+	}
+}
+
+func TestHermesSessionDatabaseWithoutWorkspaceColumn(t *testing.T) {
+	profile := t.TempDir()
+	t.Setenv("HERMES_HOME", profile)
+	db, err := sqlite.Open(filepath.Join(profile, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Exec("CREATE TABLE sessions(id TEXT PRIMARY KEY)")
+	closeErr := db.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	if got := hermesSessionProject("session-1"); got != "" {
+		t.Fatal("returned project from incompatible session schema", got)
 	}
 }

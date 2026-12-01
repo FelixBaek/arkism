@@ -94,6 +94,10 @@ func hermesWorkingDirectory(reported, sessionID string) string {
 		!strings.HasPrefix(parts[0], "nousresearchinc.hermesagent_") || !strings.HasSuffix(parts[0], "__sznbd6dv1j3v4") {
 		return reported
 	}
+	return hermesStoreWorkingDirectory(reported, sessionID)
+}
+
+func hermesStoreWorkingDirectory(reported, sessionID string) string {
 	actual, err := os.Getwd()
 	if err != nil || !strings.EqualFold(filepath.Clean(actual), filepath.Clean(reported)) {
 		return ""
