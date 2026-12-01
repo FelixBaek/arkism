@@ -58,7 +58,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     segment: (tabs, cur, pick) => { const w = h.el("div", "segment"); for (const [k, l, n] of tabs) { const b = h.el("button", `tab${k === cur ? " active" : ""}`, n === undefined ? l : `${l}${n}`); b.addEventListener("click", () => pick(k)); w.append(b); } return w; },
     loadAll: () => log.push("loadAll"), barActions: (reload) => [h.button("새로고침", "", null, reload), h.button("설치")],
     store: (k, v) => log.push(["store", k, v]), render: (x) => log.push(["render", x]), renderDetail: () => log.push("detail"),
-    catalogQuery: { record: (id) => records().find((x) => `skill:${x.id}` === id) || null, ensure: (c) => log.push(["ensure", c]), snapshot: () => snap, more: async (c) => { log.push(["more", c]); if (snap.moreFails) throw new Error("x"); }, refreshVisible: async () => log.push("refresh") },
+    catalogQuery: { deferSkillSearch: () => {}, record: (id) => records().find((x) => `skill:${x.id}` === id) || null, ensure: (c) => log.push(["ensure", c]), snapshot: () => snap, more: async (c) => { log.push(["more", c]); if (snap.moreFails) throw new Error("x"); }, refreshVisible: async () => log.push("refresh") },
     trashed: () => state.trash || [],
     pages: { categoryOf: (sk) => (sk.category ? { name: sk.category } : null), prefs: { categories: [] } },
     go: (...a) => log.push(["go", ...a]), agentName: (k) => Object.fromEntries(AGENTS.map(([a, n]) => [a, n]))[k] || "",

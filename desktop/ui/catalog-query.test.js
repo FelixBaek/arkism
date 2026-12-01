@@ -67,3 +67,26 @@ test('a changed skill filter keeps the last rows, counts and facets on screen un
  await new Promise(r=>setImmediate(r));releases.forEach(r=>r());await new Promise(r=>setImmediate(r));
  const done=c.snapshot('skills');assert.equal(done.ready,true);assert.equal(done.stale,undefined);assert.deepEqual(done.items,[]);assert.equal(done.total,0);
 });
+
+test('typing a skill name only queries the settled text and discards a pending scope', async () => {
+  const {createCatalogQuery} = await import('./modules/catalogQuery.mjs');
+  const state = {...identity(), view:'skills', skillTab:'all'};
+  const sent = [];
+  const catalog = createCatalogQuery({
+    state, createPager: create, preferences: () => ({categories:[], agents:[]}), render() {},
+    request: async (_, init) => { sent.push(JSON.parse(init.body).q); return result([],0); }
+  });
+  for (const query of ['e','en','engineering']) {
+    state.query = query;
+    catalog.deferSkillSearch();
+    catalog.ensure('skills');
+  }
+  assert.deepEqual(sent, []);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(sent, ['engineering']);
+  state.query = 'previous scope';
+  catalog.deferSkillSearch();
+  state.scope = {workspace_id:'another'};
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(sent, ['engineering']);
+});

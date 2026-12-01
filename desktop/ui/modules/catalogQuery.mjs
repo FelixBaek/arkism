@@ -54,7 +54,23 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     snapshot(name); // remembers this page as the last shown result, even before a render reads it
     if (key(name) === serialized && visible() && currentName() === name) { if (name === "skills" || name === "skillTrash") state.versionsDone = false; render(false); }
   }
+  let pendingSearch = null;
+  function clearSearchDelay() {
+    if (pendingSearch) clearTimeout(pendingSearch.timer);
+    pendingSearch = null;
+  }
+  function deferSkillSearch() {
+    clearSearchDelay();
+    if (!state.query || state.view !== "skills" || state.skillPage) return;
+    const name = currentName(), serialized = key(name);
+    const timer = setTimeout(() => {
+      pendingSearch = null;
+      if (visible() && currentName() === name && key(name) === serialized) ensure(name);
+    }, 250);
+    pendingSearch = { name, serialized, timer };
+  }
   function ensure(name = currentName()) {
+    if (pendingSearch?.name === name && pendingSearch.serialized === key(name)) return;
     if (snapshot(name).ready || snapshot(name).loading || snapshot(name).error) return;
     const serialized = key(name);
     void read(name).catch(() => { if (key(name) === serialized && visible()) render(false); });
@@ -69,10 +85,10 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     }
     return pinned;
   }
-  return { snapshot, ensure, record, currentName, visible,
+  return { snapshot, ensure, deferSkillSearch, record, currentName, visible,
     more: name => read(name),
     refreshVisible: () => visible() ? read(currentName(), true) : Promise.resolve(),
     pin(id, item = record(id)) { if (item) picked = { id, record: item, identity: identity() }; }, // item: a record opened from elsewhere, maybe past the loaded pages
-    reset() { for (const value of entries.values()) value.pager.reset(); entries.clear(); picked = null; }
+    reset() { clearSearchDelay(); for (const value of entries.values()) value.pager.reset(); entries.clear(); picked = null; }
   };
 }
