@@ -972,7 +972,7 @@ export function startApp() {
         const md = el("div", "home-md");
         md.append(el("span", "", `합친 SKILL.md · 원본 저장소에 붙여 넣어 주세요`), ta);
         const row = el("div", "actions");
-        row.append(imageViews.copyButton(ta.value), button(`${drop.name} 휴지통으로`, "", "trash", () => confirmBatch([drop], () => trashSkills([drop]))));
+        row.append(imageViews.copyButton(() => ta.value), button(`${drop.name} 휴지통으로`, "", "trash", () => confirmBatch([drop], () => trashSkills([drop]))));
         out.replaceChildren(md, row);
       } catch (e) { out.replaceChildren(el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
     });
