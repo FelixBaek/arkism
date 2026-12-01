@@ -287,6 +287,9 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	in.Limit = skillSearchLimit(maxSkillPicked, asked, len(extras))
 	searchInput := in
 	searchInput.retrievalQuery = skillQueryVariants(in.Query)
+	if command := skillCommand(in.Query); command != "" {
+		searchInput.retrievalQuery = skillQueryVariants(command)
+	}
 	bundle, actor, err := s.searchWithActor(ctx, token, searchInput)
 	if err != nil {
 		return RouteResult{}, err
@@ -304,6 +307,10 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	candidates, readOnlyFirst := filterEditCandidates(in.Query, candidates, known)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
 	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
+	candidates, err = s.filterManualSkillRoutes(ctx, in, candidates, records, known)
+	if err != nil {
+		return RouteResult{}, err
+	}
 	defer func() { // registered first so it runs after the revocation check below
 		if err == nil {
 			out.RouteID = s.recordSkillRoute(ctx, in.Scope, actor, newSkillRoute(out, candidates, in.Runtime))
@@ -345,6 +352,10 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	if reason != "" {
 		return ruleRoute(offer, reason, confident), nil
 	}
+	return s.judgeRouteCandidates(ctx, in, router, candidates, known, fallback)
+}
+
+func (s *Service) judgeRouteCandidates(ctx context.Context, in SearchInput, router SkillJudge, candidates []SkillCandidate, known map[string]bool, fallback RouteResult) (RouteResult, error) {
 	op, cancel := context.WithTimeout(ctx, jevTimeout)
 	defer cancel()
 	provider, model := judgeIdentity(router)
