@@ -1876,6 +1876,8 @@
  "승인됨": "Disetujui",
  "과거 버전": "Versi lama",
  "중단됨": "Dihentikan",
+ "이 버전의 지침 원문을 확인할 수 없어요.": "Petunjuk versi ini tidak dapat diverifikasi.",
+ "기존 버전의 지침 원문을 확인할 수 없어요.": "Petunjuk versi acuan tidak dapat diverifikasi.",
  "저장된 내용이 없어요.": "Tidak ada isi yang tersimpan.",
  "버전과 평가를 불러오는 중…": "Memuat versi dan evaluasi…",
  "검토할 버전": "Versi untuk di-review",

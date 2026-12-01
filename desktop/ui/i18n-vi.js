@@ -1876,6 +1876,8 @@
  "승인됨": "Đã duyệt",
  "과거 버전": "Phiên bản cũ",
  "중단됨": "Đã dừng",
+ "이 버전의 지침 원문을 확인할 수 없어요.": "Không thể xác minh hướng dẫn của phiên bản này.",
+ "기존 버전의 지침 원문을 확인할 수 없어요.": "Không thể xác minh hướng dẫn của phiên bản đối chiếu.",
  "저장된 내용이 없어요.": "Chưa có nội dung nào được lưu.",
  "버전과 평가를 불러오는 중…": "Đang tải phiên bản và đánh giá…",
  "검토할 버전": "Phiên bản cần duyệt",

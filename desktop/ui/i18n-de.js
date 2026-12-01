@@ -1876,6 +1876,8 @@
  "승인됨": "Genehmigt",
  "과거 버전": "Frühere Version",
  "중단됨": "Abgebrochen",
+ "이 버전의 지침 원문을 확인할 수 없어요.": "Die Anweisungen dieser Version konnten nicht verifiziert werden.",
+ "기존 버전의 지침 원문을 확인할 수 없어요.": "Die Anweisungen der Vergleichsversion konnten nicht verifiziert werden.",
  "저장된 내용이 없어요.": "Nichts gespeichert.",
  "버전과 평가를 불러오는 중…": "Versionen und Bewertungen werden geladen…",
  "검토할 버전": "Zu prüfende Versionen",
