@@ -163,12 +163,12 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
           job = ctx.job = { ...job, ...next };
         }
         if (!live(t)) return;
-        if (job.status === "published") return result(t);
+        if (job.status === "published") { await result(t); return; }
         if (job.status === "interrupted_or_failed") { ctx.missing = []; paint("비교가 중간에 멈췄어요", "다시 비교하면 AI 사용료가 한 번 더 들어요.", row(button("다시 비교", "primary small", null, () => void run(t)))); return; }
         timer = setTimeout(() => void follow(t), 4000);
       } catch (_) { if (live(t)) paint("비교 상태를 확인하지 못했어요", "평가 서버 연결을 확인해 주세요. 진행 중인 비교는 그대로 이어져요.", row(button("다시 확인", "small", null, load))); }
     }
-    function result(t) {
+    async function result(t) {
       const job = ctx.job, r = job.report || {}, kind = verdict(job), [title, lead] = VERDICT[kind];
       const sum = side.table(["", "지금", "새 버전"], [
         [["점수", pts(r.baseline_score), [pts(r.candidate_score), r.candidate_score > r.baseline_score ? "up" : ""]]],
@@ -176,10 +176,14 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
         [["비용", r.baseline_duration_ms ? money(r.baseline_cost) : "—", money(r.candidate_cost)]]]);
       const lines = changed(ctx.baseline.text || "", ctx.candidate.text || "").slice(0, 3);
       const diff = lines.length ? [el("h4", "", "바뀐 줄"), side.table(["지금", "새 버전"], lines.map((cells) => [cells]))] : [];
-      // 적용 only for a better version; otherwise 버리기 is the one clear choice.
-      const drop = button("버리기", kind === "better" ? "ghost" : "primary", null, () => void discard(t));
+      const needsApproval = kind === "better" && ctx.candidate.status === "candidate";
+      const canApply = kind === "better" && (!needsApproval || await passingEvaluation(ctx.candidate, job_evaluation(job)));
+      if (!live(t)) return;
+      const drop = button("버리기", canApply ? "ghost" : "primary", null, () => void discard(t));
       card.className = `v4s-card v4s-better ${kind}`;
-      paint(title, lead, sum, ...diff, kind === "better" ? row(button("적용", "primary", null, () => void apply(t)), drop) : row(drop));
+      const actions = canApply ? row(button("적용", "primary", null, () => void apply(t)), drop) : row(drop);
+      if (needsApproval && !canApply) diff.push(el("p", "meta", "다른 사람이 만든 통과 평가가 있어야 승인할 수 있어요."));
+      paint(title, lead, sum, ...diff, actions);
     }
     // 적용 is the owner's decision: approve with the independent comparison, apply, then start the watch.
     async function apply(t) {
@@ -187,7 +191,7 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
       try {
         let v = await read("skill_versions", ctx.candidate.id);
         if (v.status === "candidate") {
-          const ev = job_evaluation(ctx.job) || (await passingEvaluation(v));
+          const ev = await passingEvaluation(v, job_evaluation(ctx.job));
           if (!ev) throw new Error("no_evaluation");
           await post(`/v1/skill_versions/${encodeURIComponent(v.id)}/transition`, { expected_revision: v.revision, status: "approved", validation_id: ev });
           v = await read("skill_versions", v.id);
@@ -202,12 +206,16 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
       } catch (_) { if (live(t)) paint("적용하지 못했어요", "서버가 승인이나 적용을 거절했어요. 다시 시도하거나 자세히에서 확인해 주세요.", row(button("다시 시도", "small", null, () => void apply(t)))); }
     }
     const job_evaluation = (job) => (typeof job?.evaluation?.id === "string" ? job.evaluation.id : "");
-    async function passingEvaluation(v) {
+    async function passingEvaluation(v, preferred) {
       const target = { collection: "skill_versions", id: v.id, revision: v.revision };
       const page = await post("/v1/evaluations/summary", { target });
+      if (Array.isArray(page?.eligible_validation_ids)) {
+        return page.eligible_validation_ids.includes(preferred) ? preferred : page.eligible_validation_ids[0] || "";
+      }
+
       for (const ref of page?.evaluation_refs || []) {
         const ev = await read("evaluations", ref.id);
-        if (ev.status === "active" && ev.target?.id === v.id && ev.evaluation?.passed === true && ev.evaluation?.eval_type !== "model_self" && ev.created_by !== v.created_by) return ev.id;
+        if (ev.status === "active" && ev.target?.collection === "skill_versions" && ev.target.id === v.id && ev.target.revision === v.revision && ev.evaluation?.passed === true && !["model_self", "llm_judge"].includes(ev.evaluation?.eval_type) && ev.created_by !== v.created_by) return ev.id;
       }
       return "";
     }

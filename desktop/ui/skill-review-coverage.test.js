@@ -28,7 +28,7 @@ function records() {
     "skill_versions/nob": { id: "nob", revision: 1, scope, skill_id: "sk1", text: "x", status: "candidate", base_version: "gone" },
     "evaluations/e1": ev("e1", "v2", { created_by: "bob", evaluation: { passed: true, comparison_report: { baseline_score: 1, candidate_score: 2, candidate_cost: 0.5, candidate_duration_ms: 3, regression_passed: true, safety_passed: false } } }),
     "evaluations/e2": ev("e2", "v2", { evaluation: { eval_type: "model_self", passed: false, comparison_report: { regression_passed: false, safety_passed: true } } }),
-    "evaluations/e3": ev("e3", "v1", { evaluation: { passed: true } }),
+    "evaluations/e3": ev("e3", "v1", { created_by:"independent", evaluation: { passed: true } }),
     "evaluations/e4": ev("e4", "v3", { evaluation: {} }),
   };
 }
@@ -235,4 +235,15 @@ test("execution starts a matched profile once and remembers the request", async 
   const broken = exec({ reply: () => ({ authority: "data_only_untrusted", items: [{ status: "running", job_id: "short" }] }) });
   await openBox(broken.box);
   assert.match(text(broken.root), /불러오지 못했어요/);
+});
+
+test("a passing score outside the engine's eligible evidence stays visible without enabling approval", async () => {
+  const {panel,root} = setup({summary:target => ({
+    authority:"data_only_untrusted",target,eligible_validation_ids:[],
+    evaluation_refs:target.id === "v2" ? [{collection:"evaluations",id:"e1",revision:1}] : []
+  })});
+  await open(panel);
+  await pick(panel,"v2");
+  assert.match(text(root),/평가 결과/);
+  assert.equal(btn(root,"이 평가로 승인").disabled,true);
 });

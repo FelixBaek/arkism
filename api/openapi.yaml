@@ -58007,6 +58007,11 @@
           "authority"
         ],
         "properties": {
+          "eligible_validation_ids": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Evaluation IDs that currently satisfy validation for this skill version and revision. An empty array means none qualify."
+          },
           "evaluation_refs": {
             "type": "array",
             "items": {

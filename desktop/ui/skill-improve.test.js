@@ -20,7 +20,7 @@ const refs = (n) => Array.from({ length: n }, (_, i) => ({ collection: "memory_c
 const profile = { id: "fixed", name: "고정 과제", cases: 4, dataset_sha256: hex, environment_sha256: hex, default_plan: { min_score_gain: 0.05, max_cost: 1e6, max_duration_ms: 240000 } };
 const report = (extra = {}) => ({ baseline_score: 0.8, candidate_score: 0.9, baseline_cost: 0.24, candidate_cost: 0.3, baseline_duration_ms: 32000, candidate_duration_ms: 41000, regression_passed: true, safety_passed: true, ...extra });
 
-function setup({ history = ["v1"], versions = {}, jobs = [], lessons = refs(4), statusJob = { status: "published", passed: true, report: report(), evaluation: { id: "ev1" } }, watch = null, role = "human" } = {}) {
+function setup({ eligible = ["ev1"], history = ["v1"], versions = {}, jobs = [], lessons = refs(4), statusJob = { status: "published", passed: true, report: report(), evaluation: { id: "ev1" } }, watch = null, role = "human" } = {}) {
   const doc = createDocument(); globalThis.document = doc;
   const h = house(doc), state = { server: "s", token: "t", scope: { ...scope }, view: "skills", caps: { role }, defaults: { ssh_host: "box" } };
   const calls = [], invokes = [];
@@ -38,7 +38,7 @@ function setup({ history = ["v1"], versions = {}, jobs = [], lessons = refs(4), 
     if (path.endsWith("/watch")) return { state: "watching" };
     if (path.endsWith("/watch/check")) { if (!watch) throw new Error("not_found"); return watch; }
     if (path.endsWith("/rollback")) return {};
-    if (path === "/v1/evaluations/summary") return { evaluation_refs: [] };
+    if (path === "/v1/evaluations/summary") return { evaluation_refs: [], eligible_validation_ids: eligible };
     throw new Error(`unexpected ${path}`);
   };
   const tauri = { invoke: async (cmd, arg) => {
@@ -164,4 +164,16 @@ test("status: the watch line with 되돌리기, a finished rollback, and the les
   assert.equal(opened, 1);
   const quiet = setup({ lessons: null }).improve.status(sk, () => {}); await idle();
   assert.equal(quiet.hidden, true);
+});
+
+test("a higher score with no qualifying evaluation retains the comparison but offers no apply", async () => {
+  const ctx = setup({eligible:[]});
+  await idle();
+  const card = ctx.page.querySelector(".v4s-better");
+  btn(card, "시작").click();
+  await idle();
+  assert.match(card.textContent, /새 버전이 더 나아요/);
+  assert.match(card.textContent, /통과 평가가 있어야/);
+  assert.equal(btn(card, "적용"), undefined);
+  assert.equal(ctx.posts("/transition").length, 0);
 });

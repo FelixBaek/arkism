@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"math"
 	"reflect"
 )
@@ -62,15 +63,16 @@ type EvaluationTotals struct {
 	MeanScore *float64 `json:"mean_score"`
 }
 type EvaluationSummary struct {
-	Tracking       *MemoryEvaluationTracking   `json:"tracking,omitempty"`
-	EvaluationRefs []Ref                       `json:"evaluation_refs"`
-	Target         Ref                         `json:"target"`
-	Groups         map[string]EvaluationTotals `json:"groups"`
-	PreferredTypes []string                    `json:"preferred_types"`
-	Effective      EvaluationTotals            `json:"effective"`
-	Passed         *bool                       `json:"passed"`
-	LegacyCount    int                         `json:"legacy_count"`
-	Authority      string                      `json:"authority"`
+	EligibleValidationIDs *[]string                   `json:"eligible_validation_ids,omitempty"`
+	Tracking              *MemoryEvaluationTracking   `json:"tracking,omitempty"`
+	EvaluationRefs        []Ref                       `json:"evaluation_refs"`
+	Target                Ref                         `json:"target"`
+	Groups                map[string]EvaluationTotals `json:"groups"`
+	PreferredTypes        []string                    `json:"preferred_types"`
+	Effective             EvaluationTotals            `json:"effective"`
+	Passed                *bool                       `json:"passed"`
+	LegacyCount           int                         `json:"legacy_count"`
+	Authority             string                      `json:"authority"`
 }
 
 const evaluationSummaryLimit = 1000
@@ -180,6 +182,13 @@ func (s *Service) SummarizeEvaluations(ctx context.Context, token string, in Eva
 		if e = groupEvaluations(ctx, tx, in, target, current, &out); e != nil {
 			return e
 		}
+		if in.Target.Collection == "skill_versions" && (target.Status == "candidate" || target.Status == "superseded") {
+			ids, err := eligibleSkillValidations(ctx, tx, target, current)
+			if err != nil {
+				return err
+			}
+			out.EligibleValidationIDs = &ids
+		}
 		preferEvaluations(current, &out)
 		return audit(ctx, tx, in.Scope, actor.PrincipalID, "read:evaluation_summary", ContentHash(structuredText(in.Target)))
 	})
@@ -187,6 +196,23 @@ func (s *Service) SummarizeEvaluations(ctx context.Context, token string, in Eva
 		return EvaluationSummary{}, e
 	}
 	return out, nil
+}
+
+// Use the transition check on the same snapshot as the evaluation summary.
+func eligibleSkillValidations(ctx context.Context, tx Tx, target Record, evaluations []Record) ([]string, error) {
+	ids := []string{}
+	for _, ev := range evaluations {
+		err := validateSkillEvidence(ctx, tx, target, ev, true)
+		switch {
+		case err == nil:
+			ids = append(ids, ev.ID)
+		case errors.Is(err, ErrDenied), errors.Is(err, ErrConflict), errors.Is(err, ErrNotFound):
+			continue
+		default:
+			return nil, err
+		}
+	}
+	return ids, nil
 }
 func validEvaluationSummaryInput(in EvaluationSummaryInput) bool {
 	return validScope(in.Scope) && knownCollection(in.Target.Collection) && in.Target.Collection != "jobs" && in.Target.Collection != "audit_events" && validRunLabel(in.Target.ID, 256) && in.Target.Revision >= 1
