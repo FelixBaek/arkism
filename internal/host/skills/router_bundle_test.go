@@ -240,3 +240,13 @@ func TestLegacyTrialNeverReadsUnversionedLocalFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoadReportsMissingLinksInApprovedInstructions(t *testing.T) {
+	s := newPinned(t)
+	body := "Read [script](./scripts/run.py) and [notes](notes.md#usage). Repeat [notes](./notes.md). Skip `[sample](example.md)` and [site](https://example.com/) or [folder](references)."
+	s.item["instructions"], s.item["content_hash"] = body, digest([]byte(body))
+	out := mustLoad(t, "demo", "")
+	if got := canon(t, field(out, "links_missing_from_approved_bundle")); got != `["notes.md"]` {
+		t.Fatal(got)
+	}
+}

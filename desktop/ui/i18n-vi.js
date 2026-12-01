@@ -2,6 +2,9 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["vi"] = {
  "strings": {
+ "승인 버전의 보조 파일": "Tệp đi kèm của phiên bản đã duyệt",
+ "해시만 보관": "Chỉ lưu mã băm",
+ "이 승인 버전에 보관된 보조 파일이 없어요.": "Phiên bản đã duyệt này không có tệp đi kèm được lưu.",
  "원문을 열 수 없어요. 다시 열어 보거나 접근 권한을 확인해 주세요.": "Không thể mở nguồn. Hãy mở lại hoặc kiểm tra quyền truy cập.",
  "켠 모델을 AI 도구에서 골라 쓸 수 있어요.": "Bạn có thể chọn các mô hình đã bật trong công cụ AI.",
  "저장된 자동 선택을 사용 중이에요. 모델을 입력하면 고정돼요.": "Đang dùng lựa chọn tự động đã lưu. Nhập một mô hình sẽ cố định lựa chọn.",

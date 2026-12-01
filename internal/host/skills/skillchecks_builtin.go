@@ -370,6 +370,15 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 		}
 	}
 	broken := 0
+	walkRelativeSkillLinks(body, func(path string) {
+		if !exists(path) {
+			broken++
+		}
+	})
+	return missingRefs, broken
+}
+
+func walkRelativeSkillLinks(body string, visit func(string)) {
 	source := []byte(body)
 	doc := goldmark.DefaultParser().Parse(text.NewReader(source))
 	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -386,12 +395,11 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 			return ast.WalkContinue, nil
 		}
 		u, err := url.Parse(string(dest))
-		if err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "~") && !exists(u.Path) {
-			broken++
+		if err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "~") {
+			visit(u.Path)
 		}
 		return ast.WalkContinue, nil
 	})
-	return missingRefs, broken
 }
 
 func builtinGrade(score float64) string {
