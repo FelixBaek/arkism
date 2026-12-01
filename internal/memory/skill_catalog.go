@@ -50,7 +50,8 @@ type SkillListItem struct {
 	SourcePath  string    `json:"source_path"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	// Which agent runtimes can use this version (supported | requires_adapter | ...); absent until analysed.
-	SkillCompatibility map[string]string `json:"skill_compatibility,omitempty"`
+	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty"`
+	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty"`
 	// Present for scan-paused catalog entries. An empty list means no person has enabled a runtime.
 	EnabledAfterScan   *[]string `json:"enabled_after_scan,omitempty"`
 	ownerCompatibility map[string]string
@@ -125,7 +126,7 @@ func (s *Service) ListTrashedSkills(ctx context.Context, token string, scope Sco
 		if !ok {
 			continue
 		}
-		out.Items = append(out.Items, SkillListItem{ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
+		out.Items = append(out.Items, SkillListItem{ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description, SourcePath: version.Analysis.SourcePath,
 			UpdatedAt: skill.UpdatedAt, SkillCompatibility: listedCompatibility(version, skill), ownerCompatibility: skill.SkillCompatibility})
 	}
@@ -278,7 +279,7 @@ func fillSkillPage(ctx context.Context, tx Tx, scope Scope, rows []Record, lower
 			chars = utf8.RuneCountInString(source.Text)
 		}
 		out.Items = append(out.Items, SkillListItem{
-			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
+			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description,
 			SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
 			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,

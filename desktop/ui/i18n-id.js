@@ -6326,7 +6326,14 @@
  "파일 크기가 일치하지 않아요.": "The file size does not match.",
  "GitHub 원본 폴더 변경 확인": "Periksa perubahan folder GitHub",
  "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "Tidak ada berkas di folder sumber yang berubah sejak commit yang dipilih.",
- "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Daftar lengkap berkas di folder sumber tidak dapat diverifikasi."
+ "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Daftar lengkap berkas di folder sumber tidak dapat diverifikasi.",
+ "저장된 비교 기준이 바뀌었어요. 스킬을 다시 열어 확인하세요.": "Referensi tersimpan berubah. Buka kembali keterampilan untuk memeriksanya.",
+ "비교 주소를 저장하지 못했어요.": "Tautan perbandingan gagal disimpan.",
+ "비교 주소를 저장했어요.": "Tautan perbandingan disimpan.",
+ "저장된 비교 주소를 지웠어요.": "Tautan perbandingan dihapus.",
+ "비교 주소 지우기": "Hapus tautan perbandingan",
+ "저장된 비교 주소": "Tautan perbandingan tersimpan",
+ "이 버전의 비교 주소 저장": "Simpan tautan untuk versi ini"
  },
  "patterns": {
  "인용 원문 {0} 보기": "Lihat sumber kutipan {0}",

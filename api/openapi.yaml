@@ -49474,6 +49474,193 @@
         },
         "x-go-contract": true
       }
+    },
+    "/v1/skills/{id}/comparison_reference": {
+      "post": {
+        "operationId": "post_v1_skills_id_comparison_reference",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Save or clear a comparison file for the active approved skill",
+        "description": "A human with apply:skills can save a GitHub SKILL.md link pinned to a full commit for the active version and content hash. This is a comparison bookmark; the engine does not fetch the URL or change the approved version. An empty location clears the reference.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WireRequestSkillFileReferenceInput"
+                  },
+                  {
+                    "required": [
+                      "scope",
+                      "expected_revision",
+                      "version_id",
+                      "content_hash",
+                      "location"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -62417,6 +62604,9 @@
           },
           "deferred": {
             "$ref": "#/components/schemas/WireResponseDeferredCall"
+          },
+          "skill_file_reference": {
+            "$ref": "#/components/schemas/WireResponseSkillFileReference"
           }
         },
         "additionalProperties": false,
@@ -73709,6 +73899,9 @@
                 "type": "null"
               }
             ]
+          },
+          "skill_file_reference": {
+            "$ref": "#/components/schemas/WireResponseSkillFileReference"
           }
         },
         "additionalProperties": false,
@@ -81654,6 +81847,53 @@
         ],
         "x-go-type": "memory.PCCaptureAnalysis",
         "x-go-source": "internal/memory/agent_tools.go"
+      },
+      "WireResponseSkillFileReference": {
+        "type": "object",
+        "properties": {
+          "version_id": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version_id",
+          "content_hash",
+          "location"
+        ],
+        "x-go-type": "memory.SkillFileReference",
+        "x-go-source": "internal/memory/skill_file_reference.go",
+        "description": "SkillFileReference is an owner's comparison bookmark. It makes no claim about installation provenance."
+      },
+      "WireRequestSkillFileReferenceInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "version_id": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "description": "Empty removes the bookmark."
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.SkillFileReferenceInput",
+        "x-go-source": "internal/memory/skill_file_reference.go"
       }
     },
     "headers": {

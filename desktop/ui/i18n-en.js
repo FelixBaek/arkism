@@ -7578,3 +7578,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "GitHub 원본 폴더 변경 확인": "Check GitHub folder changes",
   "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "No files in the upstream folder have changed since the selected commit.",
   "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Could not verify the complete upstream folder listing." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "저장된 비교 기준이 바뀌었어요. 스킬을 다시 열어 확인하세요.": "The saved comparison changed. Reopen the skill to review it.",
+  "비교 주소를 저장하지 못했어요.": "Could not save the comparison link.",
+  "비교 주소를 저장했어요.": "Comparison link saved.",
+  "저장된 비교 주소를 지웠어요.": "Saved comparison link removed.",
+  "비교 주소 지우기": "Remove comparison link",
+  "저장된 비교 주소": "Saved comparison link",
+  "이 버전의 비교 주소 저장": "Save comparison link for this version" });

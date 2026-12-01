@@ -292,18 +292,19 @@ type Record struct {
 	// DreamPromoted is the dream run that made this skill version active without a trial (dream_skill.go).
 	DreamPromoted string `json:"-" bson:"dream_promoted,omitempty"`
 	// DreamDerivedFrom are the memories a dream merged or derived this one from; erasing one erases this too.
-	DreamDerivedFrom   []string          `json:"-" bson:"dream_derived_from,omitempty"`
-	SkillCompatibility map[string]string `json:"skill_compatibility,omitempty" bson:"skill_compatibility,omitempty"`
-	ApprovedBy         string            `json:"approved_by,omitempty" bson:"approved_by,omitempty"`
-	ValidationID       string            `json:"validation_id,omitempty" bson:"validation_id,omitempty"`
-	Evaluation         *Evaluation       `json:"evaluation,omitempty" bson:"evaluation,omitempty"`
-	Passed             bool              `json:"passed,omitempty" bson:"passed"`
-	Embedding          *Embedding        `json:"embedding,omitempty" bson:"embedding,omitempty"`
-	Target             *Ref              `json:"target,omitempty" bson:"target,omitempty"`
-	RunAt              *time.Time        `json:"-" bson:"run_at,omitempty"`
-	LeaseUntil         time.Time         `json:"-" bson:"lease_until"`
-	LeaseToken         string            `json:"-" bson:"lease_token"`
-	Attempts           int               `json:"-" bson:"attempts"`
+	DreamDerivedFrom   []string            `json:"-" bson:"dream_derived_from,omitempty"`
+	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty" bson:"skill_file_reference,omitempty"`
+	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty" bson:"skill_compatibility,omitempty"`
+	ApprovedBy         string              `json:"approved_by,omitempty" bson:"approved_by,omitempty"`
+	ValidationID       string              `json:"validation_id,omitempty" bson:"validation_id,omitempty"`
+	Evaluation         *Evaluation         `json:"evaluation,omitempty" bson:"evaluation,omitempty"`
+	Passed             bool                `json:"passed,omitempty" bson:"passed"`
+	Embedding          *Embedding          `json:"embedding,omitempty" bson:"embedding,omitempty"`
+	Target             *Ref                `json:"target,omitempty" bson:"target,omitempty"`
+	RunAt              *time.Time          `json:"-" bson:"run_at,omitempty"`
+	LeaseUntil         time.Time           `json:"-" bson:"lease_until"`
+	LeaseToken         string              `json:"-" bson:"lease_token"`
+	Attempts           int                 `json:"-" bson:"attempts"`
 	// ManualRetries counts operator retries of a failed job (ops_jobs.go), bounded by maxManualJobRetries.
 	ManualRetries int `json:"-" bson:"manual_retries,omitempty"`
 
