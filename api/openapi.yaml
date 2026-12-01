@@ -73690,6 +73690,19 @@
           },
           "content_chars": {
             "type": "integer"
+          },
+          "enabled_after_scan": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
