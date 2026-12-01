@@ -1225,6 +1225,9 @@ func validation(ctx context.Context, tx Tx, r Record, id string, checkRevision b
 	if e != nil {
 		return e
 	}
+	return validateSkillEvidence(ctx, tx, r, v, checkRevision)
+}
+func validateSkillEvidence(ctx context.Context, tx Tx, r, v Record, checkRevision bool) error {
 	if !live(v) || !independentEvaluation(v) || v.Target == nil || v.Target.Collection != "skill_versions" || v.Target.ID != r.ID || v.CreatedBy == r.CreatedBy || !comparisonPasses(r, v) {
 		return ErrDenied
 	}

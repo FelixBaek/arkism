@@ -82,8 +82,11 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
           if (!live(versionTicket)) return;
           const human = state.caps?.role === "human", n = number(id);
           const self = ev => ev.evaluation?.eval_type === "model_self";
-          const approvable = ev => human && version.status === "candidate" && !self(ev) && ev.evaluation?.passed === true && ev.created_by !== version.created_by;
-          const restorable = ev => human && version.status === "superseded" && !version.validation_id && !self(ev) && ev.evaluation?.passed === true;
+          const eligible = ev => Array.isArray(evaluations.eligible_validation_ids)
+            ? evaluations.eligible_validation_ids.includes(ev.id)
+            : !self(ev) && ev.evaluation?.eval_type !== "llm_judge" && ev.evaluation?.passed === true && ev.created_by !== version.created_by;
+          const approvable = ev => human && version.status === "candidate" && eligible(ev);
+          const restorable = ev => human && version.status === "superseded" && !version.validation_id && eligible(ev);
           detail.replaceChildren(el(mode === "review" ? "p" : "h4", mode === "review" ? "meta" : "", `버전 ${n} · ${status[version.status]}`));
           if (baseline) {
             const rows = changed(baseline.text, version.text);

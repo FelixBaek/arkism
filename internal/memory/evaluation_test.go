@@ -268,3 +268,26 @@ func TestEvaluationSummaryFailClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestSkillSummaryIdentifiesEvidenceThatCanApprove(t *testing.T) {
+	f := newFixture(t)
+	src := f.source()
+	skill := Record{ID: "candidate", Revision: 1, Scope: scopeA, Status: "candidate", CreatedBy: f.auth.actors[f.agent].principal, Sources: refs(src)}
+	if err := f.repo.Insert(testCtx, "skill_versions", skill); err != nil {
+		t.Fatal(err)
+	}
+	target := Ref{Collection: "skill_versions", ID: skill.ID, Revision: 1}
+	in := CreateInput{Scope: scopeA, Text: "Independent instruction and file check", Sources: refs(src), Target: &target, Evaluation: &Evaluation{EvalType: "model_self", Passed: boolValue(true)}}
+	f.create(f.agent, "evaluations", in)
+	check := func(want string) {
+		t.Helper()
+		out, err := f.svc.SummarizeEvaluations(testCtx, f.human, EvaluationSummaryInput{Scope: scopeA, Target: target})
+		if err != nil || out.EligibleValidationIDs == nil || strings.Join(*out.EligibleValidationIDs, ",") != want {
+			t.Fatalf("eligible=%v error=%v", out.EligibleValidationIDs, err)
+		}
+	}
+	check("")
+	in.Evaluation = &Evaluation{EvalType: "user_rating", Passed: boolValue(true)}
+	passing := f.create(f.human, "evaluations", in)
+	check(passing.ID)
+}
