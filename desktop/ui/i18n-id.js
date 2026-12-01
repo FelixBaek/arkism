@@ -579,7 +579,7 @@
  "서버 연결은 Arkism 앱에서만 돼요.": "Menyambung ke server hanya bisa di aplikasi Arkism.",
  "접속 토큰": "Token akses",
  "서버 관리자에게 받은 Arkism 접속 토큰. 이 탭을 닫으면 지워져요": "Token akses Arkism dari admin server Anda. Token dihapus saat tab ini ditutup",
- "자세히 (워크스페이스·프로젝트)": "Detail (workspace · proyek)",
+ "자세히 (워크스페이스·프로젝트·사용자)": "Detail (workspace · proyek · pengguna)",
  "워크스페이스": "Workspace",
  "비우면 default": "Jika kosong, default",
  "접속 토큰을 넣어 주세요. 띄어쓰기 없이 한 줄이어야 해요.": "Masukkan token akses: satu baris, tanpa spasi.",

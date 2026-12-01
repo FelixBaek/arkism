@@ -265,7 +265,7 @@ export function createAppConnection(deps) {
     const token = row(box, "접속 토큰", "서버 관리자에게 받은 Arkism 접속 토큰. 이 탭을 닫으면 지워져요", "");
     token.type = "password";
     const more = deps.el("details", "ssh-more");
-    more.append(deps.el("summary", "", "자세히"));
+    more.append(deps.el("summary", "", "자세히 (워크스페이스·프로젝트·사용자)"));
     box.append(more);
     const ws = row(more, "워크스페이스", "비우면 default", deps.state.scope.workspace_id === "default" ? "" : deps.state.scope.workspace_id);
     const project = row(more, "프로젝트", "비우면 default", deps.state.scope.project_id === "default" ? "" : deps.state.scope.project_id);

@@ -579,7 +579,7 @@
  "서버 연결은 Arkism 앱에서만 돼요.": "La connexion à un serveur n'est possible que dans l'application Arkism.",
  "접속 토큰": "Jeton d'accès",
  "서버 관리자에게 받은 Arkism 접속 토큰. 이 탭을 닫으면 지워져요": "Le jeton d'accès Arkism fourni par l'administrateur du serveur. Il est effacé lorsque vous fermez cet onglet",
- "자세히 (워크스페이스·프로젝트)": "Détails (espace de travail · projet)",
+ "자세히 (워크스페이스·프로젝트·사용자)": "Détails (espace de travail · projet · utilisateur)",
  "워크스페이스": "Espace de travail",
  "비우면 default": "Vide = default",
  "접속 토큰을 넣어 주세요. 띄어쓰기 없이 한 줄이어야 해요.": "Saisissez le jeton d'accès : une seule ligne, sans espaces.",
