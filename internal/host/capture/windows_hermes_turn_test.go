@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	sqlite "github.com/ncruces/go-sqlite3"
 )
 
 func TestHermesNativeHookRequiresItsOwnReaderAndLocalEndpoint(t *testing.T) {
@@ -45,24 +47,24 @@ func TestHermesStoreLauncherUsesLocalProjectOnlyFromInstalledPayload(t *testing.
 		t.Fatal(err)
 	}
 	t.Setenv("ProgramFiles", root)
-	t.Setenv("TERMINAL_CWD", project)
+	makeHermesSession(t, project)
+	t.Setenv("TERMINAL_CWD", t.TempDir())
 	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(root, "settings.json"))
-	if hermesWorkingDirectory(reported) != "" {
+	if hermesWorkingDirectory(reported, "session-1") != "" {
 		t.Fatal("accepted a package path from a different process directory")
 	}
 	t.Chdir(reported)
-	if got := hermesWorkingDirectory(reported); got != project {
+	if got := hermesWorkingDirectory(reported, "session-1"); got != project {
 		t.Fatal(got)
 	}
 	if err := os.WriteFile(filepath.Join(project, ".arkism-ignore"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !captureSkipped(hermesWorkingDirectory(reported)) {
+	if !captureSkipped(hermesWorkingDirectory(reported, "session-1")) {
 		t.Fatal("excluded terminal project accepted")
 	}
-	t.Setenv("TERMINAL_CWD", "relative")
-	if hermesWorkingDirectory(reported) != "" {
-		t.Fatal("relative terminal project accepted")
+	if hermesWorkingDirectory(reported, "unknown-session") != "" {
+		t.Fatal("used an unrelated session or the terminal fallback")
 	}
 }
 
@@ -202,5 +204,46 @@ func TestHermesNativeReaderSubprocessUsesProfileAndFiltersContext(t *testing.T) 
 		}
 	default:
 		t.Fatal("missing search request")
+	}
+}
+
+func makeHermesSession(t *testing.T, project string) {
+	t.Helper()
+	profile := t.TempDir()
+	t.Setenv("HERMES_HOME", profile)
+	db, err := sqlite.Open(filepath.Join(profile, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = db.Exec("CREATE TABLE sessions(id TEXT PRIMARY KEY,cwd TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	stmt, _, err := db.Prepare("INSERT INTO sessions VALUES ('session-1',?)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = stmt.BindText(1, project); err != nil {
+		t.Fatal(err)
+	}
+	if err = stmt.Exec(); err != nil {
+		t.Fatal(err)
+	}
+	stmt.Close()
+
+}
+
+func TestHermesSessionProjectReadsOnlyRequestedSession(t *testing.T) {
+	t.Setenv("HERMES_HOME", t.TempDir())
+	if project := hermesSessionProject("session-1"); project != "" {
+		t.Fatal("missing store returned a project")
+	}
+	want := t.TempDir()
+	makeHermesSession(t, want)
+	if got := hermesSessionProject("session-1"); got != want {
+		t.Fatalf("project = %q", got)
+	}
+	if got := hermesSessionProject("other"); got != "" {
+		t.Fatal("used another session's working folder")
 	}
 }
