@@ -55,6 +55,10 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 	if err != nil {
 		return out, err
 	}
+	out.Facets.Agents = make(map[string]int, len(in.Agents))
+	for _, agent := range in.Agents {
+		out.Facets.Agents[agent] = 0
+	}
 	all := []catalogSkill{}
 	for _, item := range rows {
 		if ctx.Err() != nil {
@@ -68,7 +72,11 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 			return out, e
 		}
 		out.Facets.Categories[entry.Category]++
-		if !skillCatalogMatches(entry, in) {
+		if !skillStateAndCategoryMatch(entry, in) {
+			continue
+		}
+		countSkillAgents(out.Facets.Agents, entry.Item)
+		if !skillModelMatches(entry.Item, in.Model) {
 			continue
 		}
 		all = append(all, entry)
@@ -125,18 +133,24 @@ func catalogRulePattern(pattern string) *regexp.Regexp {
 	return re
 }
 
-func skillCatalogMatches(entry catalogSkill, in CatalogQueryInput) bool {
+func countSkillAgents(counts map[string]int, item SkillListItem) {
+	for agent := range counts {
+		if item.availableForAgent(agent) {
+			counts[agent]++
+		}
+	}
+}
+
+func skillModelMatches(item SkillListItem, model string) bool {
+	return model == "" || item.availableForAgent(strings.TrimPrefix(model, "!")) != strings.HasPrefix(model, "!")
+}
+
+func skillStateAndCategoryMatch(entry catalogSkill, in CatalogQueryInput) bool {
 	item := entry.Item
 	if in.Category != "" && in.Category != "all" && entry.Category != in.Category && !(in.Category == "none" && entry.Category == "") {
 		return false
 	}
-	if in.Model != "" {
-		agent := strings.TrimPrefix(in.Model, "!")
-		allowed := item.availableForAgent(agent)
-		if allowed == strings.HasPrefix(in.Model, "!") {
-			return false
-		}
-	}
+
 	switch in.State {
 	case "unused":
 		return entry.Count == 0

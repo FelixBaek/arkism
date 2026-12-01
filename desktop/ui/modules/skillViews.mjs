@@ -367,6 +367,7 @@ export function createSkillViews(deps) {
     deps.catalogQuery.ensure(collection);
     const catalogState = deps.catalogQuery.snapshot(collection), skills = catalogState.items;
     const live = skills.filter((sk) => sk.status !== "deprecated");
+    const completePage = catalogState.total === skills.length && !catalogState.stale;
     const versionsKnown = deps.state.versionsDone;
     const n = {
       missing: skills.filter(blockedAny).length, unused: deps.state.data.skillUse ? skills.filter(unused).length : null,
@@ -383,7 +384,7 @@ export function createSkillViews(deps) {
     if (deps.state.skillTab === "all" && todo.length) {
       const card = deps.el("div", "v4s-attn");
       const text = deps.el("div", "v4s-attn-text");
-      const line = deps.el("div", "v4s-attn-line"); line.append(deps.el("strong", "", "확인해 주세요"), deps.el("output", "", String(todo.reduce((a, [k]) => a + n[k], 0))));
+      const line = deps.el("div", "v4s-attn-line"); line.append(deps.el("strong", "", completePage ? "확인해 주세요" : "불러온 스킬 중 확인할 항목"), deps.el("output", "", String(todo.reduce((a, [k]) => a + n[k], 0))));
       text.append(line, deps.el("p", "", todo.map(([k, l]) => `${l} ${n[k]}`).join(" · ")));
       card.append(text, deps.button("하나씩 확인하기", "primary", null, () => deps.go("skills", todo[0][0])));
       parts.push(card);
@@ -395,7 +396,7 @@ export function createSkillViews(deps) {
     const pickModel = (k) => () => { deps.state.skillModel = k; deps.render(false); };
     const agentOf = deps.state.skillModel.replace("!", "");
     const agentLabel = (k) => { const [, name, logo] = deps.shownAgents().find(([a]) => a === k); const l = deps.el("span", "v4s-pop-agent"); l.append(deps.agentLogo(logo, name), name); return l; };
-    const models = [["모든 에이전트", "", !agentOf, pickModel("")], ...modelKeys.map((k) => [agentLabel(k), live.filter((sk) => allowed(sk, k)).length, agentOf === k, pickModel(k)])];
+    const models = [["모든 에이전트", "", !agentOf, pickModel("")], ...modelKeys.map((k) => [agentLabel(k), catalogState.facets.agents?.[k] ?? (completePage && !agentOf ? live.filter((sk) => allowed(sk, k)).length : ""), agentOf === k, pickModel(k)])];
     let modelToggle = null;
     if (agentOf) {
       modelToggle = deps.segment([["use", "쓰는 스킬"], ["not", "못 쓰는 스킬"]], deps.state.skillModel.startsWith("!") ? "not" : "use", (v) => pickModel(v === "not" ? `!${agentOf}` : agentOf)());
@@ -413,7 +414,7 @@ export function createSkillViews(deps) {
     // 휴지통 is its own list (skillTrash), so 0 here only means none loaded yet: keep the chip, without a number.
     bar.append(panelSearch("스킬 검색"), filterMenu("skills", [
       { title: "카테고리", set: deps.state.skillCat !== "all", chips: catChips },
-      { title: "상태", set: deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || k === "trash" && !n.trash ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
+      { title: "상태", set: deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" || k === "trash" && !n.trash ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
       { title: "에이전트", set: !!deps.state.skillModel, zero: true, chips: models, extra: modelToggle },
       { title: "정렬", chips: sorts }]), ...deps.barActions(deps.loadAll));
     deps.$("#controls").replaceChildren(...parts, bar);
