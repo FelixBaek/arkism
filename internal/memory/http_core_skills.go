@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"strconv"
 )
 
 func registerSkillsCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetrics) {
@@ -133,6 +134,14 @@ func (s *Service) coreHTTPPostV1SkillsRoute(w http.ResponseWriter, r *http.Reque
 	var in SearchInput
 	if !decode(w, r, &in) {
 		return
+	}
+	if raw := r.Header.Get("X-Arkism-Skill-Max-Chars"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 0 {
+			respond(w, nil, ErrInvalid)
+			return
+		}
+		in.skillBodyLimit = &limit
 	}
 	v, e := s.RouteSkills(r.Context(), bearer(r), in)
 	respond(w, v, e)

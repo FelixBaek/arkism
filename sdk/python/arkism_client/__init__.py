@@ -466,9 +466,9 @@ class ArkismClient(BaseClient):
         """GET /v1/skills/trash — Retired (deprecated) skills of the scope with their last version's name and description, in id order, a page at a time (limit, cursor; read:skills)"""
         return self.request("GET", "/v1/skills/trash", query, None)
 
-    def post_v1_skills_route(self, body=None):
-        """POST /v1/skills/route — Jev selection of retrieved skills, rules on failure; never executes"""
-        return self.request("POST", "/v1/skills/route", None, body)
+    def post_v1_skills_route(self, body=None, headers=None):
+        """POST /v1/skills/route — Jev selection of retrieved skills, rules on failure; never executes; headers: X-Arkism-Skill-Max-Chars"""
+        return self.request("POST", "/v1/skills/route", None, body, headers=headers)
 
     def get_v1_auth_google(self):
         """GET /v1/auth/google — Google sign-in configuration for the desktop app (public client ID only)"""

@@ -79,6 +79,7 @@ type SearchInput struct {
 	// RerankOptions lets the model rerank and the recall decision engine also drop off-topic hits and near-duplicates.
 	RerankOptions     *RerankOptions `json:"rerank_options,omitempty"`
 	literalIdentifier string
+	skillBodyLimit    *int // Optional MCP load budget, applied before skill selection.
 	retrievalQuery    string
 	// space is the resolved space settings (space_settings.go); spaceModes marks Modes the space set, not the caller.
 	space      *SpaceConfig

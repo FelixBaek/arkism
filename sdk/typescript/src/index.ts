@@ -1174,8 +1174,8 @@ export class ArkismClient {
     return this.request("GET", `/v1/skills/trash`, query, undefined);
   }
   /** POST /v1/skills/route — Jev selection of retrieved skills, rules on failure; never executes */
-  postV1SkillsRoute(body: (SearchInput & { "include_inactive"?: false | null } & { "related_to"?: null; "modes"?: unknown })): Promise<RouteResult> {
-    return this.request("POST", `/v1/skills/route`, undefined, body);
+  postV1SkillsRoute(body: (SearchInput & { "include_inactive"?: false | null } & { "related_to"?: null; "modes"?: unknown }), headers?: { "X-Arkism-Skill-Max-Chars"?: number }): Promise<RouteResult> {
+    return this.request("POST", `/v1/skills/route`, undefined, body, headers);
   }
   /** GET /v1/auth/google — Google sign-in configuration for the desktop app (public client ID only) */
   getV1AuthGoogle(): Promise<{ "client_id": string }> {

@@ -8837,7 +8837,7 @@
     "/v1/skills/route": {
       "post": {
         "summary": "Jev selection of retrieved skills, rules on failure; never executes",
-        "parameters": [],
+        "parameters": [{ "name": "X-Arkism-Skill-Max-Chars", "in": "header", "required": false, "description": "Maximum number of Unicode characters the caller can load in a complete SKILL.md. Omit to keep all eligible sizes.", "schema": { "type": "integer", "minimum": 0 } }],
         "responses": {
           "200": {
             "description": "RouteResult",
