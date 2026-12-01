@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -587,5 +588,46 @@ func TestInventoryDedupAndImporter(t *testing.T) {
 	}
 	if _, err := importPayload("claude_code", plain, map[string]any{"name": "x"}, testScope, "", ""); hubCode(err) == "" {
 		t.Fatal(err)
+	}
+}
+
+func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	root := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := git(root, 5*time.Second, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("init", "--quiet")
+	run("config", "core.autocrlf", "false")
+	run("remote", "add", "origin", "git@github.com:example/skills.git")
+	dir := filepath.Join(root, "sub dir", "nested")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("---\nname: example\n---\nHello\n")
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("add", ".")
+	run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+	want := run("rev-parse", "HEAD")
+	if repo, commit := checkoutGitHubOrigin(dir, raw); repo != "https://github.com/example/skills" || commit != want {
+		t.Fatalf("wrong origin: %q %q", repo, commit)
+	}
+	for _, other := range [][]byte{[]byte("Hello"), append(append([]byte(nil), raw...), 10)} {
+		if repo, _ := checkoutGitHubOrigin(dir, other); repo != "" {
+			t.Fatal("claimed changed file")
+		}
+	}
+	run("remote", "set-url", "origin", "https://example.invalid/example/skills.git")
+	if repo, _ := checkoutGitHubOrigin(dir, raw); repo != "" {
+		t.Fatal("claimed unrelated repository")
 	}
 }

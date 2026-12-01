@@ -537,6 +537,7 @@ func git(repo string, timeout time.Duration, args ...string) (string, error) {
 	defer cancel()
 	var out, errOut bytes.Buffer
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
+	host.QuietChild(cmd)
 	cmd.WaitDelay = time.Second // a grandchild holding the pipe must not outlive the timeout
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {

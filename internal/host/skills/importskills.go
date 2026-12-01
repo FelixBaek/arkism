@@ -213,8 +213,12 @@ func importMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if err != nil {
 				return exit(err.Error())
 			}
-			data, err := importOne(*endpoint, token, host.Obj{{Key: "bundle", Value: bundle}, {Key: "scope", Value: scopeObj}, {Key: "skill_id", Value: row.skillID},
-				{Key: "path", Value: row.path}, {Key: "content", Value: row.content}, {Key: "analysis", Value: analysis}, {Key: "redact_secrets", Value: true}})
+			payload := host.Obj{{Key: "bundle", Value: bundle}, {Key: "scope", Value: scopeObj}, {Key: "skill_id", Value: row.skillID},
+				{Key: "path", Value: row.path}, {Key: "content", Value: row.content}, {Key: "analysis", Value: analysis}, {Key: "redact_secrets", Value: true}}
+			if repo, commit := localSkillOrigin(row.path, []byte(row.content)); repo != "" {
+				payload.Set("origin", map[string]any{"source_type": "import", "original_format": "skill_md", "repository": repo, "commit": commit})
+			}
+			data, err := importOne(*endpoint, token, payload)
 			if err != nil {
 				return exit("Skill import failed; response and credentials suppressed")
 			}
