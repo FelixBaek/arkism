@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -522,7 +523,7 @@ func TestRouteSkillsReportsLoadAndOutcome(t *testing.T) {
 // hubFake is a resolve endpoint whose answer the test sets; offline drops the connection.
 type hubFake struct {
 	answer   func(payload map[string]any) any
-	offline  bool
+	offline  atomic.Bool
 	payloads []map[string]any
 }
 
@@ -530,7 +531,7 @@ func newHubFake(t *testing.T) *hubFake {
 	t.Helper()
 	h := &hubFake{}
 	srv := httptestServer(t, func(payload map[string]any) (any, bool) {
-		if h.offline {
+		if h.offline.Load() {
 			return nil, false
 		}
 		h.payloads = append(h.payloads, payload)
@@ -642,11 +643,11 @@ func TestLoadSkillListsBundleAndReadsStayInside(t *testing.T) {
 		t.Fatal("outside root listed")
 	}
 	// The same session checks the approved record again when it serves a local file.
-	h.offline = true
+	h.offline.Store(true)
 	if _, err := readSkillFile("pack/demo@1", "scripts/gate.py"); err != nil {
 		t.Fatal("previously loaded legacy version should still resolve offline", err)
 	}
-	h.offline = false
+	h.offline.Store(false)
 	h.answer = func(request map[string]any) any {
 		current := item(skill)
 		if asList(request["refs"])[0] == "pack/demo@latest-approved" {

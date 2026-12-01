@@ -93,7 +93,7 @@ func TestPinnedBytesWithoutLocalFolderAndOfflineAlias(t *testing.T) {
 	if _, err := readSkillFile(refOf(loaded), "extra.txt"); err == nil {
 		t.Fatal("uncaptured file served")
 	}
-	s.hub.offline = true
+	s.hub.offline.Store(true)
 	if r, err := readSkillFile(refOf(loaded), "scripts/run.py"); err != nil || field(r, "resolution_mode") != "offline_cache" {
 		t.Fatal(r, err)
 	}
@@ -169,7 +169,7 @@ func TestOnlineUnavailabilityCannotReappearFromCache(t *testing.T) {
 	if _, err := readSkillFile(refOf(loaded), "scripts/run.py"); err == nil {
 		t.Fatal("unavailable skill served")
 	}
-	s.hub.offline = true
+	s.hub.offline.Store(true)
 	if _, err := readSkillFile(refOf(loaded), "scripts/run.py"); !hubError(err) {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestBundleCorruptionIsRejectedOnlineAndInCache(t *testing.T) {
 		}
 		return nil
 	})
-	s.hub.offline = true
+	s.hub.offline.Store(true)
 	if _, err := readSkillFile(refOf(loaded), "scripts/run.py"); !hubError(err) {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestTrialFileReadsRecheckLifetimeAndNeverCache(t *testing.T) {
 	if _, err := readSkillFile(refOf(loaded), "scripts/run.py"); err == nil || !strings.Contains(err.Error(), "skill_changed_or_unavailable") {
 		t.Fatal(err)
 	}
-	s.hub.offline = true
+	s.hub.offline.Store(true)
 	if _, err := readSkillFile(refOf(loaded), "scripts/run.py"); !hubError(err) {
 		t.Fatal(err)
 	}
