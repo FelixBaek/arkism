@@ -607,6 +607,9 @@ func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
 	run("init", "--quiet")
 	run("config", "core.autocrlf", "false")
 	run("remote", "add", "origin", "git@github.com:example/skills.git")
+	if repo, _ := checkoutGitHubOrigin(root, nil); repo != "" {
+		t.Fatal("repository with no commit")
+	}
 	dir := filepath.Join(root, "sub dir", "nested")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -618,12 +621,56 @@ func TestCheckoutOriginMatchesOnlyCommittedSkill(t *testing.T) {
 	run("add", ".")
 	run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
 	want := run("rev-parse", "HEAD")
+	emptyDir := filepath.Join(root, "untracked")
+	if err := os.Mkdir(emptyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if repo, _ := checkoutGitHubOrigin(emptyDir, raw); repo != "" {
+		t.Fatal("untracked file")
+	}
 	if repo, commit := checkoutGitHubOrigin(dir, raw); repo != "https://github.com/example/skills" || commit != want {
 		t.Fatalf("wrong origin: %q %q", repo, commit)
 	}
 	for _, other := range [][]byte{[]byte("Hello"), append(append([]byte(nil), raw...), 10)} {
 		if repo, _ := checkoutGitHubOrigin(dir, other); repo != "" {
 			t.Fatal("claimed changed file")
+		}
+	}
+	t.Setenv("ARKISM_API_TOKEN", "test")
+	requests := make(chan map[string]any, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || r.URL.Path != "/v1/skills/import" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		requests <- payload
+		w.Write([]byte(`{"record":{"id":"test-version"},"reused":false}`))
+	}))
+	defer server.Close()
+	catalog := filepath.Join(t.TempDir(), "catalog.jsonl")
+	for _, body := range [][]byte{raw, append(append([]byte(nil), raw...), 10)} {
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(map[string]string{"skill_id": "sub dir/nested", "content_hash": digest(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(catalog, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errs strings.Builder
+		if importMain([]string{"--url", server.URL, "--root", root, "--catalog", catalog, "--limit", "1", "--execute"}, nil, &out, &errs) != 0 {
+			t.Fatal(errs.String())
+		}
+		origin := asMap((<-requests)["origin"])
+		if string(body) == string(raw) {
+			if origin["repository"] != "https://github.com/example/skills" || origin["commit"] != want {
+				t.Fatal(origin)
+			}
+		} else if len(origin) > 0 {
+			t.Fatal("local edit attributed to a commit")
 		}
 	}
 	run("remote", "set-url", "origin", "https://example.invalid/example/skills.git")
