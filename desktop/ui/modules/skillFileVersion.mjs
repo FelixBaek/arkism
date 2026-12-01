@@ -68,3 +68,36 @@ export async function compareSkillFile(location, expectedHash, request = fetch) 
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") === expectedHash.toLowerCase();
 }
+
+// Compare two Git trees so a script-only change is visible even when SKILL.md matches.
+export async function compareUpstreamFolder(location, request = fetch) {
+  if (!defaultBranchComparison(location)) throw invalidLocation();
+  const raw = new URL(fileLocation(location).url);
+  const [owner, repo, commit, ...segments] = raw.pathname.slice(1).split("/").map(decodeURIComponent);
+  const folder = segments.slice(0, -1).join("/");
+  async function filesAt(ref) {
+    const spec = folder ? ref + ":" + folder : ref;
+    const response = await request("https://api.github.com/repos/" + owner + "/" + repo + "/git/trees/" + encodeURIComponent(spec) + "?recursive=1", {
+      credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error(`GitHub 파일을 확인하지 못했어요 (HTTP ${response.status}).`);
+    const data = JSON.parse(new TextDecoder().decode(await readRawFile(response)));
+    if (data.truncated !== false || !Array.isArray(data.tree) || !/^[a-f0-9]{40}$/.test(data.sha)) throw new Error("원본 폴더의 전체 파일 목록을 확인하지 못했어요.");
+    const files = new Map();
+    for (const entry of data.tree) {
+      if (entry.type === "tree") continue;
+      if (!["commit", "blob"].includes(entry.type) || typeof entry.path !== "string" || !entry.path || files.has(entry.path) ||
+          !/^[0-7]{6}$/.test(entry.mode) || !/^[a-f0-9]{40}$/.test(entry.sha)) throw new Error("원본 폴더의 전체 파일 목록을 확인하지 못했어요.");
+      files.set(entry.path, entry.mode + ":" + entry.sha);
+    }
+    return files;
+  }
+  const [before, after] = await Promise.all([filesAt(commit), filesAt("HEAD")]);
+  const changes = [];
+  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    if (before.get(path) === after.get(path)) continue;
+    const status = !before.has(path) ? "추가" : !after.has(path) ? "삭제" : "변경";
+    changes.push({path, status});
+  }
+  return {count: after.size, changes};
+}

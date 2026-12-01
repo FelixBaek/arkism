@@ -718,3 +718,28 @@ test("the detail preserves a pinned match while checking and retrying the defaul
   assert.equal(current.hidden,true);
   assert.doesNotMatch(s.doc.body.textContent,/기본 브랜치 · 내용 다름/);
 });
+
+test("upstream folder comparison detects companion changes with an unchanged SKILL.md", async () => {
+  const {compareUpstreamFolder} = await import("./modules/skillFileVersion.mjs");
+  const pin = "a".repeat(40), next = "b".repeat(40);
+  const location = "https://github.com/org/repo/blob/" + pin + "/my%20skills/demo/SKILL.md";
+  const blob = (path, sha=pin, mode="100644") => ({type:"blob",path,sha,mode});
+  const doc = (rows,truncated=false) => Response.json({sha:pin, tree:rows, truncated});
+  const calls=[];
+  const report=await compareUpstreamFolder(location,async (url,options)=>{
+    calls.push(url);
+    assert.equal(options.credentials,"omit");
+    const rows = [blob("SKILL.md")];
+    if(url.includes(pin)) rows.push(blob("old.txt"),blob("run.sh"),blob("guide.md"));
+    else rows.push(blob("new.txt"),blob("run.sh",pin,"100755"),blob("guide.md",next));
+    return doc(rows);
+  });
+  assert.equal(calls.length,2);
+  assert(calls.every(url=>url.endsWith("%3Amy%20skills%2Fdemo?recursive=1")));
+  assert.deepEqual(report.changes,[
+    {path:"guide.md",status:"변경"},{path:"new.txt",status:"추가"},
+    {path:"old.txt",status:"삭제"},{path:"run.sh",status:"변경"}
+  ]);
+  await assert.rejects(compareUpstreamFolder(location,async()=>doc([],true)),/전체 파일 목록/);
+  await assert.rejects(compareUpstreamFolder(location,async()=>new Response(null,{status:404})),/404/);
+});

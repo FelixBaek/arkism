@@ -6322,7 +6322,10 @@
  "기본 브랜치와 비교": "Bandingkan dengan cabang default",
  "파일 버전 확인": "Check file version",
  "저장소 커밋": "Repository commit",
- "파일 크기가 일치하지 않아요.": "The file size does not match."
+ "파일 크기가 일치하지 않아요.": "The file size does not match.",
+ "GitHub 원본 폴더 변경 확인": "Periksa perubahan folder GitHub",
+ "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "Tidak ada berkas di folder sumber yang berubah sejak commit yang dipilih.",
+ "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Daftar lengkap berkas di folder sumber tidak dapat diverifikasi."
  },
  "patterns": {
  "인용 원문 {0} 보기": "Lihat sumber kutipan {0}",
