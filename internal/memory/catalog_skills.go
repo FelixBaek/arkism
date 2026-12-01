@@ -128,7 +128,7 @@ func skillCatalogMatches(entry catalogSkill, in CatalogQueryInput) bool {
 	}
 	if in.Model != "" {
 		agent := strings.TrimPrefix(in.Model, "!")
-		allowed := item.SkillCompatibility[agent] != "unsupported"
+		allowed := item.availableForAgent(agent)
 		if allowed == strings.HasPrefix(in.Model, "!") {
 			return false
 		}
@@ -315,10 +315,30 @@ func (s *Service) catalogSkillEntry(ctx context.Context, token string, in Catalo
 		entry.Quality, entry.Security = catalogSkillChecks(Record{}, tools, item.Name)
 	}
 	entry.Update = catalogSkillUpdate(item, tools)
+	if entry.Security == 0 {
+		_, hostSecurity := catalogHostSkillChecks(tools, item.Name, -1, -1)
+		if hostSecurity == 0 {
+			enabled := []string{}
+			for agent, status := range item.ownerCompatibility {
+				if status == "supported" {
+					enabled = append(enabled, agent)
+				}
+			}
+			slices.Sort(enabled)
+			entry.Item.EnabledAfterScan = &enabled
+		}
+	}
 	for _, agent := range in.Agents {
-		if item.SkillCompatibility[agent] != "unsupported" {
+		if entry.Item.availableForAgent(agent) {
 			entry.Agents++
 		}
 	}
 	return entry, nil
+}
+
+func (item SkillListItem) availableForAgent(agent string) bool {
+	if item.EnabledAfterScan != nil {
+		return slices.Contains(*item.EnabledAfterScan, agent)
+	}
+	return item.SkillCompatibility[agent] != "unsupported"
 }

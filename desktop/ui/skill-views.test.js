@@ -133,6 +133,8 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.equal(s.v.findingText("odd thing · info"), "odd thing · 참고");
   assert.deepEqual(s.v.compatOf({}), {});
   assert.equal(s.v.allowed({ skill_compatibility: { codex: "unsupported" } }, "codex"), false);
+  assert.equal(s.v.allowed({ enabled_after_scan: [], skill_compatibility: { codex: "supported" } }, "codex"), false);
+  assert.equal(s.v.allowed({ enabled_after_scan: ["codex"] }, "codex"), true);
   assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 

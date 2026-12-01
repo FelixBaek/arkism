@@ -36,7 +36,8 @@ func TestRouteSkillsPausesRiskySkillUntilTurnedOn(t *testing.T) {
 	for _, id := range []string{"design-review", "design-review-b"} {
 		a := detailedSkillAnalysis()
 		a.Name = "Design review " + id[len("design-review"):] // the host scan matches skills by name
-		if _, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/skills/" + id + "/SKILL.md", Content: "---\nname: " + id + "\n---\nReview.", Analysis: a}); err != nil {
+		input := ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/skills/" + id + "/SKILL.md", Content: "---\nname: " + id + "\n---\nReview.", Analysis: a, Compatibility: map[string]string{"codex": "supported"}}
+		if _, err := f.svc.ImportSkill(testCtx, f.human, input); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,6 +63,15 @@ func TestRouteSkillsPausesRiskySkillUntilTurnedOn(t *testing.T) {
 	if got := route("claude_code"); len(got) != 1 || got[0] != "design-review" {
 		t.Fatal("risky skill routed before a person turned it on:", got)
 	}
+	checkCatalog := func(model string, want int) {
+		t.Helper()
+		page, err := f.svc.QuerySkillCatalog(testCtx, f.human, CatalogQueryInput{Scope: scopeA, Query: "Design review -b", Model: model, Agents: []string{"codex", "claude_code"}})
+		if err != nil || page.Total != want {
+			t.Fatalf("catalog model %s: got %d, want %d, err %v", model, page.Total, want, err)
+		}
+	}
+	checkCatalog("claude_code", 0)
+	checkCatalog("!claude_code", 1)
 	skill, err := f.svc.Get(testCtx, f.human, colSkills, scopeA, "design-review-b")
 	if err != nil {
 		t.Fatal(err)
@@ -75,4 +85,8 @@ func TestRouteSkillsPausesRiskySkillUntilTurnedOn(t *testing.T) {
 	if got := route("codex"); len(got) != 1 {
 		t.Fatal("risky skill routed to an agent it was not turned on for:", got)
 	}
+	checkCatalog("claude_code", 1)
+	checkCatalog("!claude_code", 0)
+	checkCatalog("codex", 0)
+	checkCatalog("!codex", 1)
 }
