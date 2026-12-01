@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -54,7 +55,7 @@ func hermesHookMainWithDiagnostic(stdin io.Reader, stdout, stderr io.Writer) int
 		!filepath.IsAbs(hook.CWD) {
 		return 0
 	}
-	hook.CWD = hermesWorkingDirectory(hook.CWD)
+	hook.CWD = hermesWorkingDirectory(hook.CWD, hook.SessionID)
 	if hook.CWD == "" || captureSkipped(hook.CWD) {
 		return 0
 	}
@@ -74,9 +75,9 @@ func hermesHookMainWithDiagnostic(stdin io.Reader, stdout, stderr io.Writer) int
 	return 0
 }
 
-// The Store launcher runs Python in its installed payload. Hermes publishes
-// the project used for local terminal tools separately in TERMINAL_CWD.
-func hermesWorkingDirectory(reported string) string {
+// The Store launcher runs Python in its installed payload. Its TERMINAL_CWD
+// can be the profile home even for an explicitly selected project.
+func hermesWorkingDirectory(reported, sessionID string) string {
 	if runtime.GOOS != "windows" {
 		return reported
 	}
@@ -94,8 +95,11 @@ func hermesWorkingDirectory(reported string) string {
 		return reported
 	}
 	actual, err := os.Getwd()
-	project := os.Getenv("TERMINAL_CWD")
-	if err != nil || !strings.EqualFold(filepath.Clean(actual), filepath.Clean(reported)) || !filepath.IsAbs(project) ||
+	if err != nil || !strings.EqualFold(filepath.Clean(actual), filepath.Clean(reported)) {
+		return ""
+	}
+	project := hermesSessionProject(sessionID)
+	if !filepath.IsAbs(project) ||
 		strings.HasPrefix(filepath.VolumeName(project), `\`) || !isDir(project) {
 		return ""
 	}
@@ -105,6 +109,32 @@ func hermesWorkingDirectory(reported string) string {
 		}
 	}
 	return project
+}
+
+// Look up only the folder bound to this exact Hermes session. A missing row on
+// the first turn leaves recall and capture off until the workspace is known.
+func hermesSessionProject(id string) string {
+	dbPath := filepath.Join(host.HermesHome(host.Home), "state.db")
+	if !filepath.IsAbs(dbPath) || strings.HasPrefix(filepath.VolumeName(dbPath), `\`) || !isFile(dbPath) || !resolved(dbPath) {
+		return ""
+	}
+	db, err := openRO(dbPath)
+	if err != nil {
+		return ""
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	db.SetInterrupt(ctx)
+	stmt, _, err := db.Prepare("SELECT cwd FROM sessions WHERE id=? AND typeof(cwd)='text' AND length(cwd) BETWEEN 1 AND 4096")
+	if err != nil {
+		return ""
+	}
+	defer stmt.Close()
+	if stmt.BindText(1, id) != nil || !stmt.Step() {
+		return ""
+	}
+	return stmt.ColumnText(0)
 }
 
 func queueHermesPrompt(sid, turnID, cwd, prompt string, stderr io.Writer) bool {
