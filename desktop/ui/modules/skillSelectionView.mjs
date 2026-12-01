@@ -1,3 +1,4 @@
+export const omissionReason = { binary: "바이너리", too_large: "파일 크기", limit: "전체 용량", secret: "민감 정보" };
 const scopeKeys = ["workspace_id", "project_id", "user_id", "agent_id"];
 const encoder = new TextEncoder();
 const hashPattern = /^[0-9a-f]{64}$/;
@@ -148,10 +149,9 @@ export function skillSelectionView(deps,skillID,preferred) {
           paths.forEach(path=>{const op=el("option","",path+" · "+change(path));op.value=path;file.append(op);});
           file.value=paths.find(path=>change(path)!=="같음") || paths[0];
           fileLabel.append(file);result.append(fileLabel,info);
-          const reasons={binary:"바이너리",too_large:"파일 크기",limit:"전체 용량",secret:"민감 정보"};
           const detail=()=>{info.replaceChildren();for(const [name,v] of [["선택판",a],["최신 승인판",b]]){
             const f=v.files?.get(file.value);
-            info.append(el("p","meta",name+" · "+(f ? (f.omitted?"지문만 제공 ("+reasons[f.omitted]+")":"본문 포함")+" · "+f.size+"바이트 · SHA-256 "+f.sha256 : v.files?"목록에 없음":"명세 미기재")));
+            info.append(el("p","meta",name+" · "+(f ? (f.omitted?"지문만 제공 ("+omissionReason[f.omitted]+")":"본문 포함")+" · "+f.size+"바이트 · SHA-256 "+f.sha256 : v.files?"목록에 없음":"명세 미기재")));
           }};
           file.addEventListener("change",detail);detail();
         }catch{if(live(current))result.replaceChildren(warn());}
