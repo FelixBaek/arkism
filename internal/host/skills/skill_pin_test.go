@@ -142,3 +142,42 @@ func TestLoadSkillRefusesABodyOverBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCatalogSkillSourcePath(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_SESSION_ID", "index")
+	latest := 1
+	hub := versionHub(t, &latest, map[int]string{1: vid("1"), 2: vid("2")})
+	found := hub.answer
+	const path = "agent/work/SKILL.md"
+	refusal := "skill_not_found"
+	hub.answer = func(p map[string]any) any {
+		ref := asList(p["refs"])[0].(string)
+		if id, _, _ := strings.Cut(ref, "@"); id != "agent/work" && refusal != "" {
+			return map[string]any{"items": []any{map[string]any{"ref": ref, "error": refusal}}}
+		}
+		return found(p)
+	}
+	for _, ref := range []string{path + "@1", path} {
+		out, err := loadCatalogSkill(ref, "")
+		if err != nil || field(out, "ref") != "agent/work@1" {
+			t.Fatal(out, err)
+		}
+		latest = 2
+	}
+	for _, ref := range []string{path + "@", path + "@bad", "SKILL.md", "./SKILL.md", "../agent/work/SKILL.md", "/agent/work/SKILL.md", "C:/agent/work/SKILL.md", "dir\\work/SKILL.md"} {
+		before := len(hub.payloads)
+		if _, err := loadCatalogSkill(ref, ""); err != errSkillNotFound || len(hub.payloads) != before+1 {
+			t.Fatal(ref, err)
+		}
+	}
+	refusal = "skill_revoked"
+	if _, err := loadCatalogSkill(path, ""); err == nil || err.Error() != refusal {
+		t.Fatal(err)
+	}
+	refusal = ""
+	out, err := loadCatalogSkill(path, "")
+	if err != nil || field(out, "ref") != path+"@2" {
+		t.Fatal(out, err)
+	}
+}
