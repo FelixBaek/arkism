@@ -7573,3 +7573,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
   "기본 브랜치 · {0} · {1} 확인": "Default branch · {0} · checked {1}",
   "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "GitHub 원본 폴더 변경 확인": "Check GitHub folder changes",
+  "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "No files in the upstream folder have changed since the selected commit.",
+  "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Could not verify the complete upstream folder listing." });

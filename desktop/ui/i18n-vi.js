@@ -6322,7 +6322,10 @@
  "기본 브랜치와 비교": "So sánh với nhánh mặc định",
  "파일 버전 확인": "Check file version",
  "저장소 커밋": "Repository commit",
- "파일 크기가 일치하지 않아요.": "The file size does not match."
+ "파일 크기가 일치하지 않아요.": "The file size does not match.",
+ "GitHub 원본 폴더 변경 확인": "Kiểm tra thay đổi trong thư mục GitHub",
+ "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "Không có tệp nào trong thư mục nguồn thay đổi kể từ commit đã chọn.",
+ "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Không thể xác minh toàn bộ danh sách tệp trong thư mục nguồn."
  },
  "patterns": {
  "인용 원문 {0} 보기": "Xem nguồn trích dẫn {0}",

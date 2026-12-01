@@ -1,7 +1,7 @@
 import { onSearchInput } from "./searchComposition.mjs";
 import { approvedCompanionFiles, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
-import { compareSkillFile, defaultBranchComparison } from "./skillFileVersion.mjs";
+import { compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
 function normalizedSkillPath(value) {
@@ -773,22 +773,51 @@ export function createSkillViews(deps) {
           } catch (e) { currentStatus.textContent = e.message; }
           finally { current.disabled = false; compare.disabled = false; input.disabled = false; }
         });
+        const folderStatus = deps.el("div", "meta", "");
+        folderStatus.setAttribute("role", "status");
+        const folder = deps.button("GitHub 원본 폴더 변경 확인", "small", null, async () => {
+          const selected = checked.path;
+          folder.disabled = true;
+          folderStatus.textContent = "확인 중…";
+          try {
+            const result = await compareUpstreamFolder(selected);
+            if (folder.hidden || input.value !== selected) return;
+            if (!result.changes.length) folderStatus.textContent = "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.";
+            else {
+              const list = deps.el("ul", "");
+              for (const change of result.changes) {
+                const name = deps.el("code", "", change.path);
+                name.translate = false;
+                const row = deps.el("li", "", change.status);
+                row.append(" · ", name);
+                list.append(row);
+              }
+              folderStatus.replaceChildren(list);
+            }
+          } catch (e) {
+            if (!folder.hidden && input.value === selected) folderStatus.textContent = e.message;
+          } finally { folder.disabled = false; }
+        });
+        folder.hidden = true;
         current.hidden = true;
         function display(result) {
           checked = result;
           input.value = result.path;
           status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
           current.hidden = !result.same || !defaultBranchComparison(result.path);
+          folder.hidden = current.hidden;
           const latest = result.latest;
           currentStatus.textContent = !current.hidden && typeof latest?.same === "boolean"
             ? `기본 브랜치 · ${latest.same ? "내용 일치" : "내용 다름"} · ${deps.ago(latest.at)} 확인` : "";
         }
         input.addEventListener("input", () => {
+          folder.hidden = true; folderStatus.textContent = "";
           current.hidden = true; currentStatus.textContent = ""; status.textContent = "";
         });
         const superseded = saved?.path === unpinned && input.value !== unpinned;
         if (!superseded && saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
         const compare = deps.button("파일 버전 확인", "small", null, async () => {
+          folder.hidden = true; folderStatus.textContent = "";
           current.hidden = true; currentStatus.textContent = ""; compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
           try {
             const path = input.value.trim();
@@ -799,8 +828,8 @@ export function createSkillViews(deps) {
           } catch (e) { status.textContent = e.message; }
           finally { compare.disabled = false; input.disabled = false; }
         });
-        check.append(input, compare, current);
-        originBox.append(check, status, currentStatus);
+        check.append(input, compare, current, folder);
+        originBox.append(check, status, currentStatus, folderStatus);
       }
       const join = (x) => (Array.isArray(x) ? x.join(" · ") : x || "");
       const rows = [["이럴 때", join(a.use_when)], ["쓰지 마세요", join(a.avoid_when)], ["쓰는 도구", join(a.tools)]];
