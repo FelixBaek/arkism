@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var catalogPluginPath = regexp.MustCompile(`/plugins?/`)
+var catalogPluginPath = regexp.MustCompile(`[\\/]plugins?[\\/]`)
 
 type catalogSkill struct {
 	Item     SkillListItem
