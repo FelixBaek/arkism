@@ -655,7 +655,7 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   show.click();
   for (let i=0; i<30 && show.disabled; i++) await new Promise(resolve => setTimeout(resolve, 5));
   const list = show.parentNode.querySelector("ul");
-  assert.deepEqual(list.children.map(row => row.textContent), ["guide.md", "sample.bin해시만 보관"]);
+  assert.deepEqual(list.children.map(row => row.textContent), ["guide.md", "sample.bin해시만 보관 · 바이너리"]);
   show.click();
   assert.equal(list.hidden, true);
   show.click();

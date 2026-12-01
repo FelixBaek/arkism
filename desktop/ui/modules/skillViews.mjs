@@ -1,4 +1,4 @@
-import { approvedCompanionFiles, skillSelectionView } from "./skillSelectionView.mjs";
+import { approvedCompanionFiles, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
 
@@ -705,7 +705,11 @@ export function createSkillViews(deps) {
               if (name === "SKILL.md") continue;
               const row = deps.el("li", "");
               const path = deps.el("code", "", name); path.translate = false; row.append(path);
-              if (file.omitted) row.append(deps.el("small", "meta", "해시만 보관"));
+              if (file.omitted) {
+                const availability = deps.el("small", "meta", "해시만 보관");
+                availability.append(" · ", deps.el("span", "", omissionReason[file.omitted]));
+                row.append(availability);
+              }
               list.append(row);
             }
             if (!list.childNodes.length) list.append(deps.el("li", "meta", "이 승인 버전에 보관된 보조 파일이 없어요."));
