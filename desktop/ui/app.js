@@ -1,3 +1,4 @@
+import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
@@ -301,13 +302,17 @@ export function startApp() {
     lang: () => document.documentElement.lang
   });
 
+  function renderSearchResults(reset) {
+    // The committed input redraws with the newest page once composition finishes.
+    if (!searchIsComposing(document.activeElement)) render(reset);
+  }
   const memoryPaging = createMemoryPaging({
     get $() { return $; },
     get el() { return el; },
     get generation() { return state.connection.generation; },
     set generation(value) { state.connection.generation = value; },
     get query() { return appApi.query; },
-    get render() { return render; },
+    get render() { return renderSearchResults; },
     get request() { return appApi.request; },
     get state() { return state; }
   });
@@ -315,7 +320,7 @@ export function startApp() {
   const collectionPaging = createCollectionPaging({ state, request: appApi.request, createPager: window.ArkismMemoryPages.create });
   const virtualList = createVirtualList();
   const catalogQuery = createCatalogQuery({ state, request: appApi.request, createPager: window.ArkismMemoryPages.create,
-    preferences: () => ({ categories: pages.prefs.categories, agents: shownAgents().map(([id]) => id), kept: keptMemories(), collectUnused: pages.prefs.collectUnused !== false }), render: reset => render(reset) });
+    preferences: () => ({ categories: pages.prefs.categories, agents: shownAgents().map(([id]) => id), kept: keptMemories(), collectUnused: pages.prefs.collectUnused !== false }), render: renderSearchResults });
 
   function ago(value) {
     if (!value) return "—";
