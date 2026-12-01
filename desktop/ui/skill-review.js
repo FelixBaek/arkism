@@ -21,6 +21,35 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
     const d = el("details"), p = el("p", "original-text", text || "저장된 내용이 없어요.");
     d.append(el("summary", "", label), p); return d;
   };
+  async function sourceTexts(skill, versions) {
+    const texts = new Map(), pins = [];
+    for (const version of versions) {
+      let analysis = version.analysis;
+      if (!analysis) {
+        try { analysis = JSON.parse(version.text); } catch { /* Older plain-text versions store their instructions directly. */ }
+      }
+      if (!version.analysis && !analysis?.content_hash && !version.sources?.length) {
+        texts.set(version.id, version.text);
+        continue;
+      }
+      const number = skill.version_history.indexOf(version.id) + 1;
+      if (number && /^[0-9a-f]{64}$/.test(analysis?.content_hash)) pins.push({ version, number, hash: analysis.content_hash, ref: skill.id + "@" + number });
+    }
+    if (pins.length) {
+      try {
+        const batch = await request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: state.scope, refs: pins.map(pin => pin.ref) }) });
+        if (batch?.items?.length === pins.length) for (const [i, pin] of pins.entries()) {
+          const item = batch.items[i];
+          if (!item || item.error || item.ref !== pin.ref || item.resolved_version !== pin.number || item.skill_id !== skill.id ||
+              item.version_id !== pin.version.id || item.content_hash !== pin.hash || typeof item.instructions !== "string") continue;
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(item.instructions));
+          const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+          if (hash === pin.hash) texts.set(pin.version.id, item.instructions);
+        }
+      } catch { /* Keep independent evaluation records available if source retrieval fails. */ }
+    }
+    return texts;
+  }
   // What changed, line by line: removed lines on the left, added lines on the right (order kept, not a full diff).
   const changed = (before, after) => {
     const lines = text => text.split("\n").map(line => line.trim()).filter(Boolean), a = lines(before), b = lines(after), inA = new Set(a), inB = new Set(b);
@@ -62,6 +91,8 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
           const baseline = version.base_version ? await read("skill_versions", version.base_version) : null;
           if (!live(versionTicket)) return;
           if (baseline && (baseline.skill_id !== skill.id || typeof baseline.text !== "string")) throw new Error("invalid_baseline");
+          const texts = await sourceTexts(skill, baseline ? [version, baseline] : [version]);
+          if (!live(versionTicket)) return;
           const target = { collection: "skill_versions", id, revision: version.revision };
           const evaluations = await request("/v1/evaluations/summary", { method: "POST", body: JSON.stringify({ scope: state.scope, target }) });
           if (!live(versionTicket)) return;
@@ -88,13 +119,13 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
           const approvable = ev => human && version.status === "candidate" && eligible(ev);
           const restorable = ev => human && version.status === "superseded" && !version.validation_id && eligible(ev);
           detail.replaceChildren(el(mode === "review" ? "p" : "h4", mode === "review" ? "meta" : "", `버전 ${n} · ${status[version.status]}`));
-          if (baseline) {
-            const rows = changed(baseline.text, version.text);
+          if (baseline && texts.has(baseline.id) && texts.has(id)) {
+            const rows = changed(texts.get(baseline.id), texts.get(id));
             detail.append(rows.length ? side.table([`기존 버전 ${number(baseline.id) || "?"}`, `후보 버전 ${n}`], rows.map(cells => [cells])) : el("p", "meta", "기존 버전과 바뀐 줄이 없어요."));
           }
           if (selection) detail.append(selection(skill.id, version.id));
-          detail.append(passage("버전 원문", version.text));
-          if (baseline) detail.append(passage("기존 버전 원문", baseline.text));
+          detail.append(passage("버전 원문", texts.get(id) ?? "이 버전의 지침 원문을 확인할 수 없어요."));
+          if (baseline) detail.append(passage("기존 버전 원문", texts.get(baseline.id) ?? "기존 버전의 지침 원문을 확인할 수 없어요."));
           // 평가 결과: one evaluation at a time; the approvable one first.
           let picked = records.find(approvable) || records.find(restorable) || records[0] || null;
           const note = el("p", "meta", records.length ? "" : "이 버전에 연결된 평가가 없어요."); note.setAttribute("role", "status");

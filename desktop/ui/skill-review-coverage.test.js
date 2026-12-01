@@ -33,7 +33,7 @@ function records() {
   };
 }
 
-function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary } = {}) {
+function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resolve } = {}) {
   const doc = createDocument(); globalThis.document = doc;
   const h = house(doc), state = baseState(), db = records(), calls = [];
   let reloads = 0;
@@ -46,6 +46,7 @@ function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary } = {}
       const refs = { v2: [{ collection: "evaluations", id: "e1", revision: 1 }], v1: [{ collection: "evaluations", id: "e3", revision: 1 }], v3: [{ collection: "evaluations", id: "e4", revision: 1 }] }[target.id] || [];
       return { authority: "data_only_untrusted", target, evaluation_refs: refs };
     }
+    if (resolve && path === "/v1/skills/resolve") return resolve(JSON.parse(opt.body));
     if (opt?.method === "POST") return {};
     const key = path.slice(4).split("?")[0].split("/").map(decodeURIComponent).join("/");
     const r = db[key]; if (!r) throw new Error("not_found"); return r;
@@ -246,4 +247,31 @@ test("a passing score outside the engine's eligible evidence stays visible witho
   await pick(panel,"v2");
   assert.match(text(root),/평가 결과/);
   assert.equal(btn(root,"이 평가로 승인").disabled,true);
+});
+
+test("review compares the pinned candidate and its baseline instructions and hides mismatched source", async () => {
+  const hash = s => require("node:crypto").createHash("sha256").update(s).digest("hex");
+  const sources = ["old instruction", "new instruction"];
+  let corrupt = false;
+  const { panel, root, db } = setup({ resolve: ({ refs, scope: requested }) => {
+    assert.deepEqual(requested, scope);
+    assert.deepEqual(refs, ["sk1@2", "sk1@1"]);
+    return { items: refs.map(ref => {
+      const n = Number(ref.at(-1)), instructions = sources[n - 1];
+      return { ref, resolved_version: n, skill_id: "sk1", version_id: "v" + n, content_hash: hash(instructions),
+        instructions: corrupt && n === 2 ? "different source" : instructions };
+    }) };
+  } });
+  for (let i = 0; i < sources.length; i++) {
+    const v = db["skill_versions/v" + (i + 1)];
+    v.text = JSON.stringify({ content_hash: hash(sources[i]), problem: "analysis-only-marker" });
+  }
+  await open(panel); await pick(panel, "v2");
+  assert.match(text(root), /old instruction · new instruction/);
+  assert.doesNotMatch(text(root), /analysis-only-marker/);
+  corrupt = true;
+  await pick(panel, "v2");
+  assert.match(text(root), /이 버전의 지침 원문을 확인할 수 없어요/);
+  assert.match(text(root), /old instruction/);
+  assert.doesNotMatch(text(root), /analysis-only-marker|different source|new instruction/);
 });
