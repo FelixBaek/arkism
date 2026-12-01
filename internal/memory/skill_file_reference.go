@@ -43,7 +43,11 @@ func validSkillFileLocation(location string) bool {
 	if len(path) < 5 || !installRepoRE.MatchString("https://github.com/"+path[0]+"/"+path[1]) || path[1] == "." || path[1] == ".." || path[2] != "blob" || !installCommitRE.MatchString(path[3]) || path[len(path)-1] != "SKILL.md" {
 		return false
 	}
-	for _, part := range path[4:] {
+	return validSkillReferenceSegments(path[4:])
+}
+
+func validSkillReferenceSegments(segments []string) bool {
+	for _, part := range segments {
 		decoded, err := url.PathUnescape(part)
 		if err != nil || decoded == "" || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, "/\\") || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
 			return false
