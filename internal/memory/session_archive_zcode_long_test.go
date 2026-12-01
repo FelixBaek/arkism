@@ -83,8 +83,40 @@ func TestSessionArchiveZcodeDistantDuplicateAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(testCtx)
 	cancel()
-	if _, scanned, err := f.svc.archiveZcodeRole(ctx, h, "m0"); !errors.Is(err, context.Canceled) || scanned != 0 {
+	if _, scanned, err := f.svc.archiveZcodeRoleHash(ctx, h, ContentHash("m0")); !errors.Is(err, context.Canceled) || scanned != 0 {
 		t.Fatal("cancelled scan continued", scanned, err)
+	}
+}
+func TestZcodeRoleCachePreservesDuplicatesMissingAndCancellation(t *testing.T) {
+	f, now := archiveSearchFixture(t, nil)
+	id := ContentHash("zcode-cache-validation")
+	var raw []byte
+	for _, msg := range []string{"good", "dup", "dup"} {
+		raw = append(raw, jsonLine(map[string]any{"table": "message", "record": map[string]string{"id": msg, "data": `{"role":"user"}`}})...)
+	}
+	archiveSearchUpload(t, f, *now, id, raw, "reconstructed_zcode")
+	h, err := f.svc.Repo.Get(testCtx, colSessionArchives, scopeA, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := &archiveZcodeRoleCache{}
+	role, scanned, err := f.svc.scanArchiveZcodeRole(testCtx, h, ContentHash("good"), cache)
+	if err != nil || role != "user" || scanned == 0 || !cache.complete {
+		t.Fatal(role, scanned, err)
+	}
+	for _, tc := range []struct {
+		id   string
+		want error
+	}{{"dup", errArchiveZcodeMetadata}, {"absent", errArchiveZcodeRoleMissing}} {
+		role, scanned, err = f.svc.scanArchiveZcodeRole(testCtx, h, ContentHash(tc.id), cache)
+		if !errors.Is(err, tc.want) || scanned != 0 || role != "" {
+			t.Fatal(tc.id, role, scanned, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(testCtx)
+	cancel()
+	if _, _, err = f.svc.scanArchiveZcodeRole(ctx, h, ContentHash("good"), cache); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 func TestSessionArchiveZcodeRoleCacheBounded(t *testing.T) {
@@ -103,15 +135,15 @@ func TestSessionArchiveZcodeRoleCacheBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache := map[string]string{}
+	cache := &archiveZcodeRoleCache{}
 	for i := 0; i < 130; i++ {
 		text, role, valid, scanned, err := f.svc.archiveSafeMessageForHeader(testCtx, h, part(i), cache)
-		if err != nil || !valid || text != "근거" || role != "user" || scanned == 0 {
+		if err != nil || !valid || text != "근거" || role != "user" || (scanned > 0) != (i == 0 || i >= 128) {
 			t.Fatal("bounded cache lost result", i, err)
 		}
 	}
-	if len(cache) != 128 {
-		t.Fatal("unbounded cache", len(cache))
+	if len(cache.roles) != 128 {
+		t.Fatal("unbounded cache", len(cache.roles))
 	}
 	_, _, _, scanned, err := f.svc.archiveSafeMessageForHeader(testCtx, h, part(0), cache)
 	if err != nil || scanned != 0 {
@@ -122,7 +154,7 @@ func TestSessionArchiveZcodeRoleCacheBounded(t *testing.T) {
 	metadata := *h.SessionArchive
 	metadata.Chunks = []string{ContentHash("missing-role-chunk")}
 	missing.SessionArchive = &metadata
-	_, _, _, _, err = f.svc.archiveSafeMessageForHeader(testCtx, missing, part(0), map[string]string{})
+	_, _, _, _, err = f.svc.archiveSafeMessageForHeader(testCtx, missing, part(0), &archiveZcodeRoleCache{})
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing chunk swallowed as unknown role", err)
 	}
