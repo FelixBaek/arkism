@@ -122,8 +122,9 @@ func managementHTTPResponses(t *testing.T) []apiContractCase {
 	contractWikiAndKnowledge(c)
 	contractCatalogQueries(c)
 	contractMissingManagement(c)
-	if len(c.seen) != 87 {
-		t.Fatalf("management contract coverage: %d/87", len(c.seen))
+	contractSkillComparisonReference(c)
+	if len(c.seen) != 88 {
+		t.Fatalf("management contract coverage: %d/88", len(c.seen))
 	}
 	t.Logf("all %d management operations exercised successfully and anonymously", len(c.seen))
 	return c.cases
@@ -181,6 +182,15 @@ func contractDigests(c *contractHTTP) {
 	c.call("POST /v1/digests/recall", "", DigestRecallInput{Scope: scopeA, Query: "staging"}, nil)
 	c.call("POST /v1/digests/regenerate", "", DigestRegenerateInput{Scope: scopeA, Kind: "user"}, nil)
 	c.call("POST /v1/digests/user/judge", "", DigestJudgeInput{Scope: scopeA, Judged: memRefs(user), Verdict: "minor"}, nil)
+}
+
+func contractSkillComparisonReference(c *contractHTTP) {
+	first, err := c.f.svc.ImportSkill(testCtx, c.f.human, ImportSkillInput{Scope: c.scope, SkillID: "design-review", Path: "/skills/design-review/SKILL.md", Content: "Contract fixture review.", Analysis: detailedSkillAnalysis()})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	in := SkillFileReferenceInput{Scope: c.scope, ExpectedRevision: first.Skill.Revision, VersionID: first.Record.ID, ContentHash: first.Record.Analysis.ContentHash, Location: "https://github.com/example/skills/blob/" + strings.Repeat("a", 40) + "/SKILL.md"}
+	c.call("POST /v1/skills/{id}/comparison_reference", first.Skill.ID, in, nil)
 }
 
 func contractHostAndSessions(c *contractHTTP) {
