@@ -95,10 +95,16 @@ func readFile(file string, limit int) (string, int, []byte, error) {
 
 // captureBundle collects a skill's text companions; see bundle_unix.go for the rules.
 func captureBundle(sourcePath, inventoryRoot, expectedHash string) (map[string]any, error) {
-	source, _ := filepath.Abs(sourcePath)
+	source, err := bundlePath(sourcePath)
+	if err != nil {
+		return nil, err
+	}
 	boundary := filepath.Dir(source)
 	if inventoryRoot != "" {
-		boundary, _ = filepath.Abs(inventoryRoot)
+		boundary, err = bundlePath(inventoryRoot)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if !isUnder(source, boundary) {
 		return nil, errors.New("skill_bundle_outside_root")
