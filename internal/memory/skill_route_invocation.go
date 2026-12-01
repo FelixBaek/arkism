@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -31,7 +32,25 @@ func (s *Service) filterManualSkillRoutes(ctx context.Context, in SearchInput, c
 	for _, src := range sources {
 		byID[src.ID] = src
 	}
+	if in.skillBodyLimit != nil {
+		candidates = filterSkillLoadBudget(in.Query, *in.skillBodyLimit, candidates, versions, byID, known)
+	}
 	return selectManualInvocations(in.Query, candidates, versions, byID, known), nil
+}
+
+// A named skill that cannot be loaded must not silently select an unrelated fallback.
+func filterSkillLoadBudget(query string, limit int, candidates []SkillCandidate, versions, sources map[string]Record, known map[string]bool) []SkillCandidate {
+	namedUnavailable := false
+	kept := slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
+		refs := versions[c.ID].Sources
+		if len(refs) == 0 || utf8.RuneCountInString(sources[refs[0].SourceID].Text) <= limit {
+			return false
+		}
+		namedUnavailable = namedUnavailable || explicitSkillRequest(query, c)
+		delete(known, c.ID)
+		return true
+	})
+	return filterExplicitSkills(query, kept, known, namedUnavailable)
 }
 
 func selectManualInvocations(query string, candidates []SkillCandidate, versions, byID map[string]Record, known map[string]bool) []SkillCandidate {

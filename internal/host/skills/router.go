@@ -168,6 +168,9 @@ func postJSON(path string, payload any, tokenFile string, refused func(int) erro
 		return nil, errors.New("Arkism request failed")
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
+	if path == "/v1/skills/route" {
+		req.Header.Set("X-Arkism-Skill-Max-Chars", strconv.Itoa(max(0, host.SkillMaxChars)))
+	}
 	req.Header.Set("X-Arkism-Transport", "mcp") // audit events name the MCP router as their transport
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
