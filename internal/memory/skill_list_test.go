@@ -67,6 +67,13 @@ func checkSkillListPages(t *testing.T, f *fixture, store Repository) {
 		}
 	}
 
+	for _, tc := range []struct{ query, want string }{{"gamma", "gamma"}, {"broken", ""}, {"unknown", ""}, {"alpha alpha", "alpha"}} {
+		page, err := f.svc.QuerySkillCatalog(testCtx, f.human, CatalogQueryInput{Scope: scopeA, Query: tc.query})
+		if err != nil || (tc.want == "" && page.Total != 0) || (tc.want != "" && (page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != tc.want)) {
+			t.Fatalf("catalog %q: %v, %+v", tc.query, err, page)
+		}
+	}
+
 	first, err := f.svc.ListSkills(testCtx, f.human, scopeA, 2, "")
 	if err != nil || len(first.Items) != 2 || first.NextCursor == "" {
 		t.Fatal("first page", err, first)

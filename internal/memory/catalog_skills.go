@@ -60,7 +60,7 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 		if ctx.Err() != nil {
 			return out, ErrUnavailable
 		}
-		if !strings.Contains(strings.ToLower(item.Name+" "+item.ID+" "+item.Description), strings.ToLower(in.Query)) {
+		if in.State == "trash" && !matchesSkillText(item.Name, item.ID, item.Description, strings.ToLower(in.Query)) {
 			continue
 		}
 		entry, e := s.catalogSkillEntry(ctx, token, in, item, uses[item.ID], tools)
@@ -82,6 +82,10 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 	out.Items, out.NextCursor, err = catalogWindow(items, in, binding)
 	return out, err
 }
+func matchesSkillText(name, id, description, lowerQuery string) bool {
+	return strings.Contains(strings.ToLower(name+" "+id+" "+description), lowerQuery)
+}
+
 func catalogSkillCategory(item SkillListItem, categories []CatalogCategory) string {
 	for _, category := range categories {
 		for _, rule := range category.Rules {
@@ -296,7 +300,7 @@ func (s *Service) catalogSkillRows(ctx context.Context, token string, in Catalog
 			page, e := s.ListTrashedSkills(ctx, token, in.Scope, 500, after)
 			return page.Items, page.NextCursor, e
 		}
-		page, e := s.ListSkills(ctx, token, in.Scope, 500, after)
+		page, e := s.listSkillsMatching(ctx, token, in.Scope, 500, after, strings.ToLower(in.Query))
 		return page.Items, page.NextCursor, e
 	})
 }

@@ -195,6 +195,10 @@ func parseSkillListQuery(raw string) (Scope, int, string, error) {
 }
 
 func (s *Service) ListSkills(ctx context.Context, token string, scope Scope, limit int, after string) (SkillPage, error) {
+	return s.listSkillsMatching(ctx, token, scope, limit, after, "")
+}
+
+func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Scope, limit int, after, lowerQuery string) (SkillPage, error) {
 	out := SkillPage{Items: []SkillListItem{}, Authority: AuthorityDataOnly}
 	actor, err := s.authorize(ctx, token, actionReadSkills, scope, "", "")
 	if err != nil {
@@ -227,6 +231,11 @@ func (s *Service) ListSkills(ctx context.Context, token string, scope Scope, lim
 		out.Items, out.Withheld = out.Items[:0], nil
 		for _, skill := range rows {
 			version, err := tx.Get(ctx, colSkillVersions, scope, skill.ActiveVersion)
+			// Nonmatches never leave the catalog. Validate the full evidence chain for every returned match.
+			if err == nil && lowerQuery != "" && version.Analysis != nil &&
+				!matchesSkillText(version.Analysis.Name, skill.ID, version.Analysis.Description, lowerQuery) {
+				continue
+			}
 			if err == nil {
 				err = checkActiveSkill(ctx, tx, version)
 			}
