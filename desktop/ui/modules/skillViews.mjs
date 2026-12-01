@@ -1,3 +1,4 @@
+import { onSearchInput } from "./searchComposition.mjs";
 import { approvedCompanionFiles, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
@@ -256,7 +257,7 @@ export function createSkillViews(deps) {
   function panelSearch(placeholder) {
     const box = deps.el("label", "v4s-search");
     const input = deps.el("input"); input.type = "search"; input.placeholder = placeholder; input.value = deps.$("#search").value; input.setAttribute("aria-label", placeholder);
-    input.addEventListener("input", () => { deps.$("#search").value = input.value; deps.state.query = input.value.trim().toLowerCase(); deps.state.skillLimit = 0; deps.render(false); });
+    onSearchInput(input, () => { deps.$("#search").value = input.value; deps.state.query = input.value.trim().toLowerCase(); deps.state.skillLimit = 0; deps.render(false); });
     box.append(deps.icon("magnifying-glass"), input);
     return box;
   }

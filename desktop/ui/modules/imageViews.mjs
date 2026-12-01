@@ -1,3 +1,4 @@
+import { onSearchInput } from "./searchComposition.mjs";
 // Owns image prompt editing. Dependencies are explicit live ports, never a global scope.
 export function createImageViews(deps) {
 
@@ -44,7 +45,7 @@ export function createImageViews(deps) {
     const l = deps.el("label", "pane-search");
     const i = deps.el("input");
     i.type = "search"; i.placeholder = placeholder; i.value = deps.$("#search").value; i.setAttribute("aria-label", placeholder);
-    i.addEventListener("input", () => { deps.$("#search").value = i.value; deps.state.query = i.value.trim().toLowerCase(); redraw(); });
+    onSearchInput(i, () => { deps.$("#search").value = i.value; deps.state.query = i.value.trim().toLowerCase(); redraw(); });
     l.append(deps.icon("magnifying-glass"), i, deps.el("kbd", "", "/"));
     return l;
   }
