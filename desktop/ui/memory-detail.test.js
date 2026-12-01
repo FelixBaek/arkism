@@ -227,6 +227,13 @@ test("review due dates must lie ahead and can be saved or cleared", async () => 
 
 const candidate = {id: "c1", revision: 2, text: "새 규칙", kind: "procedural", created_at: "2026-10-01", summary: "여러 번 반복됨"};
 
+test("reviewers see proposed search terms before deciding", async () => {
+  const h = await setup({caps: {review_decide: true}});
+  await h.ctx.candidateDetail({...candidate, tags: ["capture"], keywords: ["memory", "invoice", "청구서"]});
+  assert.match(texts(h.shell), /검색어 · invoice · 청구서/);
+  assert.doesNotMatch(texts(h.shell), /검색어 · memory/);
+});
+
 test("a new candidate is approved, rejected with a reason, or fixed", async () => {
   const h = await setup({caps: {review_decide: true}});
   await h.ctx.candidateDetail(candidate);

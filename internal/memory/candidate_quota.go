@@ -9,13 +9,13 @@ import (
 var candidateQuotaScope = Scope{WorkspaceID: "101-internal", ProjectID: "candidate-quota"}
 
 func reserveCandidate(ctx context.Context, tx Tx, scope Scope, accepted time.Time, limit int) error {
+	if limit < 1 || limit > 100000 {
+		return ErrUnavailable
+	}
 	if local, ok := tx.(interface {
 		ReserveCandidateQuota(context.Context, Scope, time.Time, int) error
 	}); ok {
 		return local.ReserveCandidateQuota(ctx, scope, accepted, limit)
-	}
-	if limit < 1 || limit > 100000 {
-		return ErrUnavailable
 	}
 	id := "candidate-quota-" + accepted.UTC().Format("2006-01-02")
 	r, e := tx.Get(ctx, "jobs", candidateQuotaScope, id)

@@ -68,8 +68,9 @@ func TestCandidateQuotaDelegatesAndPropagatesError(t *testing.T) {
 
 // 한도 밖 값은 DB 조회 이전에 거부하고, 1과 100000은 정확히 허용한다.
 func TestCandidateQuotaLimitBoundaries(t *testing.T) {
+	var pg *Postgres // An invalid server limit must fail before the SQL adapter is called.
 	for _, limit := range []int{math.MinInt, -1, 0, 100001, math.MaxInt} {
-		if err := reserveCandidate(testCtx, nil, scopeA, time.Time{}, limit); !errors.Is(err, ErrUnavailable) {
+		if err := reserveCandidate(testCtx, pg, scopeA, time.Now(), limit); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("limit %d: %v", limit, err)
 		}
 	}

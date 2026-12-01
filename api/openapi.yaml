@@ -53037,6 +53037,7 @@
           "relations": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["source", "relation", "target"], "properties": {"source": {"type": "string"}, "relation": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"}, "target": {"type": "string"}}}, "description": "Relations between two different names stated in entities (role, team, reports_to). Written as knowledge graph edges only when a person approves the memory; a claim with a relation to an unstated name is refused."},
           "occurred_from": {"type": "string", "maxLength": 64, "description": "First day the event the claim describes happened: YYYY-MM-DD, YYYY-MM, RFC 3339 or a time word, read against event.occurred_at. A reversed, unreadable or more than a year later date is dropped; without one the first time phrase in text is used (stored as occurred)."},
           "occurred_to": {"type": "string", "maxLength": 64, "description": "Last day (inclusive) of the event; empty means the same as occurred_from."},
+          "keywords": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 128}, "description": "Optional search terms for this same fact, such as a translated topic or audience name. Keep its original scope."},
           "subject": {
             "type": "string",
             "maxLength": 128
