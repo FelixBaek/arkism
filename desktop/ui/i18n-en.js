@@ -581,7 +581,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "서버 연결은 Arkism 앱에서만 돼요.": "Connecting to a server works only in the Arkism app.",
   "접속 토큰": "Access token",
   "서버 관리자에게 받은 Arkism 접속 토큰. 이 탭을 닫으면 지워져요": "The Arkism access token from your server admin. It is cleared when you close this tab",
-  "자세히 (워크스페이스·프로젝트)": "Details (workspace · project)",
+  "자세히 (워크스페이스·프로젝트·사용자)": "Details (workspace · project · user)",
   "워크스페이스": "Workspace",
   "비우면 default": "Empty means default",
   "접속 토큰을 넣어 주세요. 띄어쓰기 없이 한 줄이어야 해요.": "Enter the access token: one line, no spaces.",
