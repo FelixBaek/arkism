@@ -4,6 +4,7 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Some files referenced by this skill are missing from the installation package.",
   "승인 버전의 보조 파일": "Companion files in the approved version",
   "해시만 보관": "Hash only",
   "이 승인 버전에 보관된 보조 파일이 없어요.": "This approved version has no stored companion files.",

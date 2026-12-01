@@ -158,7 +158,8 @@ test("install dialog stops quietly when closed while waiting, and reports instal
 });
 
 test("install page: preview list, side detail, agent picks, cancel and install", async () => {
-  const t = setup({ poll: done(SKILLS) });
+  const preview = { ...SKILLS, skills: [{ ...SKILLS.skills[0], has_missing_links: true, missing_links: ["form.md"] }, SKILLS.skills[1]] };
+  const t = setup({ poll: done(preview) });
   const side = h.el("aside");
   let alive = true;
   const page = t.catalog.installPage(side, () => alive);
@@ -187,6 +188,8 @@ test("install page: preview list, side detail, agent picks, cancel and install",
   assert.match(rows[1].textContent, /설명 없음/);
   assert.equal(page.querySelector(".v4s-check").hidden, false);
   assert.equal(page.querySelector("strong").textContent, "스킬 2개");
+  assert.match(side.textContent, /스킬이 참조하는 파일 일부가 설치 패키지에 없어요/);
+  assert.match(side.textContent, /form\.md/);
   assert.match(side.textContent, /PDF 읽기/);
   assert.match(side.textContent, /이미 있음Codex, other/);
   assert.deepEqual(side.querySelectorAll(".v4s-loc").map((p) => p.textContent), ["~/.claude/skills/pdf"]);

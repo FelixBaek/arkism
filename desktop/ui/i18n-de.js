@@ -2,6 +2,7 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["de"] = {
  "strings": {
+ "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Einige von diesem Skill referenzierte Dateien fehlen im Installationspaket.",
  "승인 버전의 보조 파일": "Begleitdateien der freigegebenen Version",
  "해시만 보관": "Nur Hashwert",
  "이 승인 버전에 보관된 보조 파일이 없어요.": "Für diese freigegebene Version sind keine Begleitdateien gespeichert.",

@@ -62,6 +62,13 @@
       }
       return null;
     }
+    function showMissingLinks(container, skill) {
+      if (!skill.has_missing_links) return;
+      container.append(el("p", "v4s-lead", "스킬이 참조하는 파일 일부가 설치 패키지에 없어요."));
+      const missing = el("ul", "");
+      for (const name of skill.missing_links || []) missing.append(el("li", "mono", name));
+      container.append(missing);
+    }
     const latest = (r, kind, name) => (r.agent_tools?.requests || []).findLast((q) => q.kind === kind && q.name === name);
 
     function openInstall() {
@@ -114,6 +121,7 @@
           const row = el("div", "field");
           row.append(el("strong", "mono", s.name), el("p", "meta", s.description || "설명 없음"),
             el("p", "meta", `파일 ${s.files}개 · ${size(s.bytes)}${s.installed?.length ? ` · 이미 있음: ${s.installed.map((k) => TARGETS.find(([t]) => t === k)?.[1] || k).join(", ")}` : ""}`));
+          showMissingLinks(row, s);
           list.append(row);
         }
         const agents = el("div", "crew-callers");
@@ -218,6 +226,7 @@
         const facts = el("dl", "v4s-facts");
         for (const [k, v] of [["파일", `${s.files}개 · ${size(s.bytes)}`], [zip ? "SHA-256" : "커밋", found.commit.slice(0, 7)], ["이미 있음", (s.installed || []).map((k) => where(k)?.[1] || k).join(", ") || "없음"]]) facts.append(el("dt", "", k), el("dd", "", v));
         const check = el("section", "v4s-sec"); check.append(el("h3", "", "설치 전 확인"), facts);
+        showMissingLinks(check, s);
         const scan = SCAN[s.verdict];
         if (scan) {
           const why = el("ul", "");

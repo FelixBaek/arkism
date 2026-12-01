@@ -651,32 +651,10 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: provenance},
 		{Key: "resolution_mode", Value: getOr(item, "resolution_mode", "hub")}, {Key: "trial_id", Value: item["trial_id"]},
 		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
-	if missing := missingApprovedLinks(item, approvedFiles); len(missing) > 0 {
+	if missing := missingSkillLinks(str(item["instructions"]), func(path string) bool { return pinnedCompanion(approvedFiles, path, item) != nil }); len(missing) > 0 {
 		result.Set("links_missing_from_approved_bundle", missing)
 	}
 	return result, nil
-}
-
-// List relative links from SKILL.md that this approved version does not ship.
-// A local folder may differ from the approved bundle.
-func missingApprovedLinks(item map[string]any, files []map[string]any) []string {
-	var missing []string
-	seen := map[string]bool{}
-	walkRelativeSkillLinks(str(item["instructions"]), func(dest string) {
-		name := strings.TrimPrefix(dest, "./")
-		// Extensionless relative links may refer to directories in the source repository.
-		if filepath.Ext(name) == "" {
-			return
-		}
-		if len(missing) >= 32 || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
-			return
-		}
-		seen[name] = true
-		if pinnedCompanion(files, name, item) == nil {
-			missing = append(missing, name)
-		}
-	})
-	return missing
 }
 
 // markRoute reports a load or a run's status on the route decision that offered this version.
