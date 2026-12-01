@@ -1876,6 +1876,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "승인됨": "Approved",
   "과거 버전": "Past version",
   "중단됨": "Stopped",
+  "이 버전의 지침 원문을 확인할 수 없어요.": "The instructions for this version could not be verified.",
+  "기존 버전의 지침 원문을 확인할 수 없어요.": "The baseline instructions could not be verified.",
   "저장된 내용이 없어요.": "Nothing saved.",
   "버전과 평가를 불러오는 중…": "Loading versions and evaluations…",
   "검토할 버전": "Versions to review",
