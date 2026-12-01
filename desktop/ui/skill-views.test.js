@@ -683,8 +683,16 @@ test("the detail preserves a pinned match while checking and retrying the defaul
   s.state.selected = "skill:guide";
   const pin = "https://github.com/example/skills/blob/" + "a".repeat(40) + "/guide/SKILL.md";
   s.state.data.tools = {skill_install_receipts:[{file:sk.source_path, content_hash:digest, repository:"https://github.com/example/skills", commit:"a".repeat(40), upstream_file:"guide/SKILL.md"}]};
+  let folderState = "unavailable";
   let headAvailable = false;
   t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("/git/trees/")) {
+      if (folderState === "unavailable") return new Response(null,{status:403});
+      const sha = "a".repeat(40);
+      const tree = [{type:"blob",mode:"100644",path:"guide.md",sha}];
+      if (folderState === "changed" && url.includes("/HEAD%3A")) tree[0].sha = "b".repeat(40);
+      return Response.json({sha, tree, truncated:false});
+    }
     if (!url.includes("/HEAD/")) return new Response("original");
     return headAvailable ? new Response("changed") : new Response(null,{status:503});
   });
@@ -705,6 +713,17 @@ test("the detail preserves a pinned match while checking and retrying the defaul
   assert.equal(input.value, pin);
   await click(check);
   assert.equal(current.hidden,false);
+  const folder = btn(s.doc,"GitHub 원본 폴더 변경 확인");
+  assert.equal(folder.hidden,false);
+  await click(folder);
+  assert.match(s.doc.body.textContent,/403/);
+  folderState = "same";
+  await click(folder);
+  assert.match(s.doc.body.textContent,/원본 폴더의 파일 변경이 없어요/);
+  folderState = "changed";
+  await click(folder);
+  assert.match(s.doc.body.textContent,/변경 · guide.md/);
+  assert.doesNotMatch(s.doc.body.textContent,/원본 폴더의 파일 변경이 없어요/);
   await click(current);
   assert.match(s.doc.body.textContent,/503/);
   headAvailable = true;
