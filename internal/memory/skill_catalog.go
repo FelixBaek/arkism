@@ -51,6 +51,9 @@ type SkillListItem struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	// Which agent runtimes can use this version (supported | requires_adapter | ...); absent until analysed.
 	SkillCompatibility map[string]string `json:"skill_compatibility,omitempty"`
+	// Present for scan-paused catalog entries. An empty list means no person has enabled a runtime.
+	EnabledAfterScan   *[]string `json:"enabled_after_scan,omitempty"`
+	ownerCompatibility map[string]string
 	// ContentChars is the length of the body load_skill would return, so a host can leave out one over its load budget.
 	ContentChars int `json:"content_chars,omitempty"`
 }
@@ -124,7 +127,7 @@ func (s *Service) ListTrashedSkills(ctx context.Context, token string, scope Sco
 		}
 		out.Items = append(out.Items, SkillListItem{ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
 			Name: version.Analysis.Name, Description: version.Analysis.Description, SourcePath: version.Analysis.SourcePath,
-			UpdatedAt: skill.UpdatedAt, SkillCompatibility: listedCompatibility(version, skill)})
+			UpdatedAt: skill.UpdatedAt, SkillCompatibility: listedCompatibility(version, skill), ownerCompatibility: skill.SkillCompatibility})
 	}
 	return out, nil
 }
@@ -250,7 +253,7 @@ func (s *Service) ListSkills(ctx context.Context, token string, scope Scope, lim
 				ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
 				Name: version.Analysis.Name, Description: version.Analysis.Description,
 				SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
-				SkillCompatibility: listedCompatibility(version, skill), ContentChars: chars,
+				SkillCompatibility: listedCompatibility(version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
 			})
 		}
 		return nil

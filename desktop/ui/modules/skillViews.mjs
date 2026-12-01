@@ -63,7 +63,10 @@ export function createSkillViews(deps) {
   // Only "unsupported" stops the router; no label means every agent gets the skill. A skill the scan calls risky is
   // paused until a person turns it on for that agent ("supported"), the same rule as the server's routing.
   const paused = (sk) => hostChecks(sk)[0]?.verdict === "DO_NOT_INSTALL";
-  const allowed = (sk, key) => (paused(sk) ? compatOf(sk)[key] === "supported" : compatOf(sk)[key] !== "unsupported");
+  const allowed = (sk, key) => {
+    if (Array.isArray(sk.enabled_after_scan)) return sk.enabled_after_scan.includes(key);
+    return paused(sk) ? compatOf(sk)[key] === "supported" : compatOf(sk)[key] !== "unsupported";
+  };
 
   const blockedAny = (sk) => deps.shownAgents().some(([k]) => !allowed(sk, k));
 
