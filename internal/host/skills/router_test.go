@@ -641,6 +641,28 @@ func TestLoadSkillListsBundleAndReadsStayInside(t *testing.T) {
 	if localBundle("/etc/hostname") != nil {
 		t.Fatal("outside root listed")
 	}
+	// The same session checks the approved record again when it serves a local file.
+	h.offline = true
+	if _, err := readSkillFile("pack/demo@1", "scripts/gate.py"); err != nil {
+		t.Fatal("previously loaded legacy version should still resolve offline", err)
+	}
+	h.offline = false
+	h.answer = func(request map[string]any) any {
+		current := item(skill)
+		if asList(request["refs"])[0] == "pack/demo@latest-approved" {
+			current["resolved_version"] = 2
+		}
+		return map[string]any{"items": []any{current}}
+	}
+	if _, err := readSkillFile("pack/demo@1", "scripts/gate.py"); err != nil {
+		t.Fatal("publishing a newer version must preserve the pinned session", err)
+	}
+	h.answer = func(map[string]any) any {
+		return map[string]any{"items": []any{map[string]any{"ref": "pack/demo@latest-approved", "error": "skill_not_found"}}}
+	}
+	if _, err := readSkillFile("pack/demo@1", "scripts/gate.py"); err == nil {
+		t.Fatal("unavailable version returned a local companion")
+	}
 	// 폴더가 사라져도 본문 로드는 산다
 	h.answer = func(map[string]any) any {
 		return map[string]any{"items": []any{item(filepath.Join(base, "moved", "SKILL.md"))}}
