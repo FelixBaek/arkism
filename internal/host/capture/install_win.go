@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -1084,6 +1085,17 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 		return err
 	}
 	servers := instChild(data, key)
+	if prior, ok := servers.Get(name); ok && instOursCommand(prior) {
+		current := prior.(host.Obj)
+		args, _ := current.Get("args")
+		desired, _ := entry.Get("args")
+		if reflect.DeepEqual(args, desired) {
+			// A reconnect changes the executable location but keeps the user's workspace and project.
+			if environment, found := current.Get("env"); found {
+				entry.Set("env", environment)
+			}
+		}
+	}
 	servers.Set(name, entry)
 	data.Set(key, servers)
 	return s.json(path, data)
@@ -1095,10 +1107,9 @@ func instClaudeServers(s *instSaver, userRoot, roaming, local, client string) er
 	if err := instSetServer(s, claude, "mcpServers", "skill-router", instMCP(client, "claude_code")); err != nil {
 		return err
 	}
-	desktops := []string{filepath.Join(roaming, "Claude", "claude_desktop_config.json")}
-	if local != "" {
-		found, _ := filepath.Glob(filepath.Join(globEscape(filepath.Join(local, "Packages")), "Claude*", "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"))
-		desktops = append(desktops, found...)
+	desktops, err := instClaudeDesktopConfigs(roaming, local)
+	if err != nil {
+		return err
 	}
 	for _, path := range desktops {
 		if runtime.GOOS != "windows" && !isDir(filepath.Dir(path)) {
@@ -1109,6 +1120,50 @@ func instClaudeServers(s *instSaver, userRoot, roaming, local, client string) er
 		}
 	}
 	return nil
+}
+
+// The desktop app can store its configuration under its package-family profile.
+// Scan only existing configuration files in direct Claude-Data profile directories.
+func instClaudeDesktopConfigs(roaming, local string) ([]string, error) {
+	const file = "claude_desktop_config.json"
+	var paths []string
+	if roaming != "" {
+		paths = append(paths, filepath.Join(roaming, "Claude", file))
+	}
+	if local == "" {
+		return paths, nil
+	}
+	legacy, _ := filepath.Glob(filepath.Join(globEscape(filepath.Join(local, "Packages")), "Claude*", "LocalCache", "Roaming", "Claude", file))
+	paths = append(paths, legacy...)
+	root := filepath.Join(local, "Claude-Data")
+	info, err := os.Lstat(root)
+	if os.IsNotExist(err) || err == nil && !info.IsDir() {
+		return paths, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, profile := range profiles {
+		if !profile.IsDir() || !strings.HasPrefix(strings.ToLower(profile.Name()), "claude_") {
+			continue
+		}
+		path := filepath.Join(root, profile.Name(), file)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode().IsRegular() {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
 }
 
 // instZcode writes Z Code's MCP server and hooks.

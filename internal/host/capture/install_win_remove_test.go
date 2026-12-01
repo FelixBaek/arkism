@@ -19,7 +19,22 @@ func TestInstUninstallUndoesTheInstallAndKeepsEverythingElse(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, ".claude"), 0o755)
 	os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}]}}`), 0o644)
 	os.WriteFile(filepath.Join(root, ".claude.json"), []byte(`{"mcpServers": {"mine": {"command": "x"}}}`), 0o644)
+	desktopDir := filepath.Join(root, "local", "Claude-Data", "claude_pzs8sxrjxfjjc")
+	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	desktopConfig := filepath.Join(desktopDir, "claude_desktop_config.json")
+	if err := os.WriteFile(desktopConfig, []byte(`{"mcpServers":{"arkism":{"command":"previous/arkism.exe","args":["windows","mcp","claude_code"],"env":{"ARKISM_PROJECT":"trial"}},"mine":{"command":"keep"}},"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	instRun(t, root)
+	connected := instLoad(t, desktopConfig)["mcpServers"].(map[string]any)
+	arkism, ok := connected["arkism"].(map[string]any)
+	command, _ := arkism["command"].(string)
+	if !ok || filepath.Base(command) != instClient ||
+		!eq(arkism["args"], []any{"windows", "mcp", "claude_code"}) || !eq(arkism["env"], map[string]any{"ARKISM_PROJECT": "trial"}) || connected["mine"] == nil {
+		t.Fatal("Claude-Data desktop connection was not preserved and registered")
+	}
 
 	summary, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
 	if err != nil {
@@ -38,6 +53,11 @@ func TestInstUninstallUndoesTheInstallAndKeepsEverythingElse(t *testing.T) {
 		t.Fatal(settings)
 	}
 	servers := instLoad(t, filepath.Join(root, ".claude.json"))["mcpServers"].(map[string]any)
+	desktop := instLoad(t, desktopConfig)
+	remaining := desktop["mcpServers"].(map[string]any)
+	if desktop["theme"] != "dark" || len(remaining) != 1 || remaining["mine"] == nil {
+		t.Fatal("disconnection changed unrelated Claude-Data settings")
+	}
 	if len(servers) != 1 || servers["mine"] == nil {
 		t.Fatal(servers)
 	}
