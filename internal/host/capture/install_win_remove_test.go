@@ -102,3 +102,37 @@ func TestInstallCommandsStopOnUnknownArguments(t *testing.T) {
 		t.Fatal(out.String(), errs.String())
 	}
 }
+
+func TestInstClaudePreservesOccupiedConnectionName(t *testing.T) {
+	root := instInstallFixture(t)
+	dir := filepath.Join(root, "local", "Claude-Data", "claude_existing")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dir, "claude_desktop_config.json")
+	original := []byte(`{"mcpServers":{"arkism":{"command":"C:/bin/custom-arkism.exe","args":["read"],"env":{"PROJECT":"other"}}},"theme":"dark"}`)
+	if err := os.WriteFile(config, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	roaming, local := filepath.Join(root, "roaming"), filepath.Join(root, "local")
+	result, err := instInstall(root, roaming, local, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped, _ := result.Get("skipped")
+	if !eq(skipped, []any{config}) {
+		t.Errorf("skipped = %v, want only the occupied config", skipped)
+	}
+	check := func() {
+		t.Helper()
+		raw, err := os.ReadFile(config)
+		if err != nil || string(raw) != string(original) {
+			t.Fatal("occupied config changed", err)
+		}
+	}
+	check()
+	if _, err := instUninstall(root, roaming, local); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
