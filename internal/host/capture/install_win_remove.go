@@ -45,7 +45,13 @@ func instOursCommand(entry any) bool {
 		return false
 	}
 	command, _ := o.Get("command")
-	return instClientIn(str(command))
+	// JSON command is one executable, unlike a hook command line.
+	executable, ok := command.(string)
+	if !ok {
+		return false
+	}
+	executable = strings.ReplaceAll(executable, "\\", "/")
+	return strings.EqualFold(filepath.Base(executable), "arkism.exe") || strings.HasSuffix(executable, instUnixClient)
 }
 
 // instClientIn reports whether text runs the installed client (Windows, macOS or Linux).

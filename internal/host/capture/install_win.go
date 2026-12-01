@@ -755,6 +755,7 @@ func instCopy(src, dst string) error {
 
 // instSaver backs up every file it replaces and records it in the backup manifest.
 type instSaver struct {
+	skipped  []any
 	backup   string
 	manifest host.Obj
 }
@@ -935,6 +936,7 @@ func instInstall(userRoot, roaming, local string, deepseekOnly bool) (summary ho
 	if err := instInstallDeepseek(text, userRoot, client); err != nil {
 		return nil, err
 	}
+	skipped = append(s.skipped, skipped...)
 	if summary = done(); len(skipped) > 0 {
 		summary.Set("skipped", skipped)
 	}
@@ -1085,7 +1087,11 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 		return err
 	}
 	servers := instChild(data, key)
-	if prior, ok := servers.Get(name); ok && instOursCommand(prior) {
+	if prior, ok := servers.Get(name); ok {
+		if !instOursCommand(prior) {
+			s.skipped = append(s.skipped, path)
+			return nil
+		}
 		current := prior.(host.Obj)
 		args, _ := current.Get("args")
 		desired, _ := entry.Get("args")
