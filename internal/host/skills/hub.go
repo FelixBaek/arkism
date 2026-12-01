@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -320,7 +321,7 @@ func importPayload(runtime string, row map[string]any, analysis any, scope map[s
 	}
 	origin := map[string]any{"source_type": "import", "original_format": "skill_md", "original_runtime": runtime}
 	if repository == "" && commit == "" {
-		repository, commit = installedGitHubOrigin(filepath.Dir(str(row["path"])))
+		repository, commit = localSkillOrigin(str(row["path"]), raw)
 	}
 	if repository != "" {
 		origin["repository"] = repository
@@ -376,6 +377,62 @@ func readGitHubReceipt(dir string) (githubInstallReceipt, bool) {
 	owner, repo, ok := strings.Cut(meta.Repo, "/")
 	return meta, ok && installOwnerRx.MatchString(owner) && ghSegRx.MatchString(repo) && repo != "." && repo != ".."
 }
+
+func localSkillOrigin(file string, raw []byte) (string, string) {
+	dir, err := filepath.Abs(filepath.Dir(file))
+	if err != nil {
+		return "", ""
+	}
+	if repo, commit := installedGitHubOrigin(dir); repo != "" {
+		return repo, commit
+	}
+	return checkoutGitHubOrigin(dir, raw)
+}
+
+// A checkout identifies the source only when the imported bytes match the
+// regular file in that exact commit. Repository lookup stays on this PC.
+func checkoutGitHubOrigin(dir string, raw []byte) (string, string) {
+	for current := dir; ; current = filepath.Dir(current) {
+		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
+			break
+		}
+		if filepath.Dir(current) == current {
+			return "", ""
+		}
+	}
+	const timeout = 3 * time.Second
+	remote, err := git(dir, timeout, "config", "--local", "--get", "remote.origin.url")
+	if err != nil {
+		return "", ""
+	}
+	repo := checkoutRemoteRx.FindStringSubmatch(remote)
+	if repo == nil {
+		return "", ""
+	}
+	name := strings.TrimSuffix(repo[2], ".git")
+	if !ghSegRx.MatchString(name) || name == "." || name == ".." {
+		return "", ""
+	}
+	commit, err := git(dir, timeout, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil || !shaRx.MatchString(commit) {
+		return "", ""
+	}
+	entry, err := git(dir, timeout, "--no-lazy-fetch", "--no-replace-objects", "ls-tree", commit, "--", "SKILL.md")
+	fields := strings.Fields(entry)
+	if err != nil || len(fields) != 4 || (fields[0] != "100644" && fields[0] != "100755") || fields[1] != "blob" || fields[3] != "SKILL.md" {
+		return "", ""
+	}
+	// Git hashes the object header together with the raw file bytes.
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d%c", len(raw), 0)
+	h.Write(raw)
+	if fields[2] != hex.EncodeToString(h.Sum(nil)) {
+		return "", ""
+	}
+	return "https://github.com/" + repo[1] + "/" + name, commit
+}
+
+var checkoutRemoteRx = regexp.MustCompile(`(?i)^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-z0-9][a-z0-9-]{0,38})/([a-z0-9._-]+)/?$`)
 
 func installedGitHubOrigin(dir string) (string, string) {
 	meta, ok := readGitHubReceipt(dir)
