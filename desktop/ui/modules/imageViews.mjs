@@ -160,7 +160,7 @@ export function createImageViews(deps) {
   function copyButton(text, label = "복사", cls = "ghost small") {
     const b = deps.button(label, cls, cls.includes("ghost") ? "copy" : null, async () => {
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
         b.lastChild.textContent = "복사됨";
       } catch (err) {
         b.lastChild.textContent = "복사 안 됨";

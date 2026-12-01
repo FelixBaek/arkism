@@ -199,6 +199,11 @@ test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, the other g
     // the preview polls the assist every second: wait for its answer, not a fixed time (slow under coverage)
     const drafted = async () => { await press(/합쳐서 미리 보기/, 300); for (let i = 0; i < 60 && /하나로 쓰는 중이에요/.test(t(app.$("#detail"))); i++) await app.settle(500); };
     await drafted();
+    const draft = app.$("#detail textarea");
+    assert.ok(draft);
+    draft.value = "# 직접 수정한 스킬\n최종 지침";
+    await app.click(byText("#detail button", /^복사$/), 100);
+    assert.equal(app.clipboard.text, draft.value);
     const trash = byText("#detail button", /휴지통으로/);
     if (trash) {
       await app.click(trash, 100);
