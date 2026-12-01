@@ -20,6 +20,14 @@ function fileLocation(value) {
   return { raw: false, url: `https://api.github.com/repos/${owner}/${repo}/contents/${path.map(encodeURIComponent).join("/")}` };
 }
 
+// Only a full commit ID gives an unambiguous boundary between the ref and the file path.
+export function defaultBranchComparison(location) {
+  const match = /^(https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/)[0-9a-f]{40}(\/.+)$/i.exec(location);
+  if (!match) return "";
+  try { fileLocation(location); } catch { return ""; }
+  return match[1] + "HEAD" + match[2];
+}
+
 async function readRawFile(response) {
   const reader = response.body.getReader();
   const chunks = [];
