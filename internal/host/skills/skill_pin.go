@@ -3,6 +3,7 @@ package skills
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 
@@ -79,6 +80,24 @@ func loadedItem(out host.Obj) (string, map[string]any) {
 	ref, _ := out.Get("ref")
 	r, _ := ref.(string)
 	return r, loadedSkills[r].item
+}
+
+var errSkillNotFound = errors.New("skill_not_found")
+
+// Approved workflow indexes can link another catalog skill by its SKILL.md path.
+// Try the original catalog ID first, including when it literally ends in SKILL.md.
+// Both lookups go through the usual resolver and session pins; no local file is read.
+func loadCatalogSkill(ref, trialID string) (host.Obj, error) {
+	out, err := loadSkill(ref, trialID)
+	if err != errSkillNotFound || trialID != "" {
+		return out, err
+	}
+	id, _, valid := splitRef(ref)
+	directory, ok := strings.CutSuffix(id, "/SKILL.md")
+	if !valid || !ok || directory == "." || !fs.ValidPath(directory) || strings.ContainsAny(directory, "\\:") {
+		return out, err
+	}
+	return loadSkill(directory+strings.TrimPrefix(ref, id), "")
 }
 
 // loadSkill is load_skill: trials and raw version ids resolve as before (a raw id comes back

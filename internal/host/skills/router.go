@@ -611,6 +611,9 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 		return nil, errors.New("list index out of range")
 	}
 	if truthy(item["error"]) {
+		if item["error"] == "skill_not_found" {
+			return nil, errSkillNotFound
+		}
 		return nil, errors.New(pyStr(item["error"]))
 	}
 	if err := requireKeys(item, "skill_id", "resolved_version", "name", "content_hash", "validation_status", "instructions"); err != nil {
@@ -1523,7 +1526,7 @@ func callToolSkills(n string, args map[string]any) (any, error) {
 	case "enable_tool":
 		return enableTool(argStr(args, "kind", ""), argStr(args, "name", ""))
 	case "load_skill":
-		return loadSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
+		return loadCatalogSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 	case "read_skill_file":
 		return readSkillFile(argStr(args, "ref", ""), argStr(args, "path", ""))
 	case "record_skill_usage":
