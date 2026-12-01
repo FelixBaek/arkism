@@ -179,9 +179,10 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
       const needsApproval = kind === "better" && ctx.candidate.status === "candidate";
       const canApply = kind === "better" && (!needsApproval || await passingEvaluation(ctx.candidate, job_evaluation(job)));
       if (!live(t)) return;
-      const drop = button("버리기", canApply ? "ghost" : "primary", null, () => void discard(t));
+      const drop = button("버리기", kind === "better" ? "ghost" : "primary", null, () => void discard(t));
       card.className = `v4s-card v4s-better ${kind}`;
-      const actions = canApply ? row(button("적용", "primary", null, () => void apply(t)), drop) : row(drop);
+      const action = canApply ? button("적용", "primary", null, () => void apply(t)) : button("다시 확인", "small", null, () => void follow(t));
+      const actions = kind === "better" ? row(action, drop) : row(drop);
       if (needsApproval && !canApply) diff.push(el("p", "meta", "다른 사람이 만든 통과 평가가 있어야 승인할 수 있어요."));
       paint(title, lead, sum, ...diff, actions);
     }

@@ -167,7 +167,8 @@ test("status: the watch line with 되돌리기, a finished rollback, and the les
 });
 
 test("a higher score with no qualifying evaluation retains the comparison but offers no apply", async () => {
-  const ctx = setup({eligible:[]});
+  const eligible = [];
+  const ctx = setup({eligible});
   await idle();
   const card = ctx.page.querySelector(".v4s-better");
   btn(card, "시작").click();
@@ -175,5 +176,9 @@ test("a higher score with no qualifying evaluation retains the comparison but of
   assert.match(card.textContent, /새 버전이 더 나아요/);
   assert.match(card.textContent, /통과 평가가 있어야/);
   assert.equal(btn(card, "적용"), undefined);
+  eligible.push("ev1");
+  btn(card, "다시 확인").click();
+  await idle();
+  assert.ok(btn(card, "적용"));
   assert.equal(ctx.posts("/transition").length, 0);
 });
