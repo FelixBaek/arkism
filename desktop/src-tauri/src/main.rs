@@ -1278,6 +1278,15 @@ fn main() {
                 let _ = std::fs::write(&autostart_marker, "on");
             }
             let version = app.package_info().version.to_string();
+            #[cfg(windows)]
+            if managed_local && app_dir.join("managed-agent-client").join("current.sha256").is_file() {
+                let rt = Arc::clone(&rt);
+                std::thread::spawn(move || {
+                    if let Err(error) = run_agent_setup(&rt, "refresh-managed-agent-client") {
+                        eprintln!("Managed agent client refresh failed: {error}");
+                    }
+                });
+            }
             if !managed_local && std::fs::read_to_string(rt.data_dir().join("agents-connected")).ok().as_deref() != Some(version.as_str()) {
                 let rt = Arc::clone(&rt);
                 std::thread::spawn(move || {
