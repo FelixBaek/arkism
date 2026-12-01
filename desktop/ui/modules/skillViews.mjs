@@ -1,6 +1,6 @@
 import { approvedCompanionFiles, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
-import { compareSkillFile } from "./skillFileVersion.mjs";
+import { compareSkillFile, defaultBranchComparison } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
 function normalizedSkillPath(value) {
@@ -738,13 +738,36 @@ export function createSkillViews(deps) {
         const saved = deps.readKey(storageKey, null);
         const status = deps.el("p", "meta", "");
         status.setAttribute("role", "status");
+        let checked;
+        const currentStatus = deps.el("p", "meta", "");
+        currentStatus.setAttribute("role", "status");
+        const current = deps.button("기본 브랜치와 비교", "small", null, async () => {
+          current.disabled = true; compare.disabled = true; input.disabled = true;
+          currentStatus.textContent = "확인 중…";
+          try {
+            const same = await compareSkillFile(defaultBranchComparison(checked.path), digest);
+            checked = { ...checked, latest: { same, at: new Date().toISOString() } };
+            display(checked);
+            deps.writeKey(storageKey, checked);
+          } catch (e) { currentStatus.textContent = e.message; }
+          finally { current.disabled = false; compare.disabled = false; input.disabled = false; }
+        });
+        current.hidden = true;
         function display(result) {
+          checked = result;
           input.value = result.path;
           status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
+          current.hidden = !result.same || !defaultBranchComparison(result.path);
+          const latest = result.latest;
+          currentStatus.textContent = !current.hidden && typeof latest?.same === "boolean"
+            ? `기본 브랜치 · ${latest.same ? "내용 일치" : "내용 다름"} · ${deps.ago(latest.at)} 확인` : "";
         }
+        input.addEventListener("input", () => {
+          current.hidden = true; currentStatus.textContent = ""; status.textContent = "";
+        });
         if (saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
         const compare = deps.button("파일 버전 확인", "small", null, async () => {
-          compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
+          current.hidden = true; currentStatus.textContent = ""; compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
           try {
             const path = input.value.trim();
             const same = await compareSkillFile(path, digest);
@@ -754,8 +777,8 @@ export function createSkillViews(deps) {
           } catch (e) { status.textContent = e.message; }
           finally { compare.disabled = false; input.disabled = false; }
         });
-        check.append(input, compare);
-        originBox.append(check, status);
+        check.append(input, compare, current);
+        originBox.append(check, status, currentStatus);
       }
       const join = (x) => (Array.isArray(x) ? x.join(" · ") : x || "");
       const rows = [["이럴 때", join(a.use_when)], ["쓰지 마세요", join(a.avoid_when)], ["쓰는 도구", join(a.tools)]];

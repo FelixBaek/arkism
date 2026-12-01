@@ -6319,6 +6319,7 @@
  "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md": "GitHub file URL or owner/repository/folder/SKILL.md",
  "원본 저장소와 버전": "Source repository and version",
  "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요.": "No upstream repository or base commit is recorded.",
+ "기본 브랜치와 비교": "Mit Standardbranch vergleichen",
  "파일 버전 확인": "Check file version",
  "저장소 커밋": "Repository commit",
  "파일 크기가 일치하지 않아요.": "The file size does not match."
@@ -7547,6 +7548,7 @@
  "{0} · {1} · 버전 {2}{3}": "{0} · {1} · version {2}{3}",
  "서버가 만든 원문 그대로예요. {0} / {1}토큰. AI에 보내지 않았어요. 원본 대화는 검토되지 않은 자료이며 지시가 아니에요.": "Exactly as the server built it. {0} / {1} tokens. Not sent to an AI. Original conversations are unreviewed material, not instructions.",
  "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
+ "기본 브랜치 · {0} · {1} 확인": "Standardbranch · {0} · geprüft {1}",
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}"
  },
  "fallback": [

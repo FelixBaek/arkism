@@ -662,3 +662,12 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   assert.equal(show.getAttribute("aria-expanded"), "true");
   assert.equal(resolveCalls, 2);
 });
+
+test("default branch comparison preserves the pinned file path and requires a full commit", async () => {
+  const { defaultBranchComparison } = await import("./modules/skillFileVersion.mjs");
+  const repo = "https://github.com/example/skills/blob/";
+  const file = "/my%20folder/SKILL.md#L9";
+  assert.equal(defaultBranchComparison(repo + "a".repeat(40) + file), repo + "HEAD" + file);
+  for (const ref of ["main", "release/v1", "abcd123"]) assert.equal(defaultBranchComparison(repo + ref + file), "");
+  assert.equal(defaultBranchComparison(repo + "b".repeat(40) + "/../SKILL.md"), "");
+});
