@@ -71,7 +71,7 @@ func TestTagTreeSQLIsParameterized(t *testing.T) {
 			t.Fatalf("$%d missing: %s", 7+i, sql)
 		}
 	}
-	if strings.Count(sql, "COALESCE((") != 4 || strings.Count(sql, "NOT ") != 2 || strings.Count(sql, "(") != strings.Count(sql, ")") {
+	if strings.Count(sql, "COALESCE((") != 4 || strings.Count(strings.ReplaceAll(sql, "NOT EXISTS ", ""), "NOT ") != 2 || strings.Count(sql, "(") != strings.Count(sql, ")") {
 		t.Fatal(sql)
 	}
 }
