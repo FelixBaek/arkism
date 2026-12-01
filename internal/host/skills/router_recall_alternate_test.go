@@ -79,3 +79,13 @@ func TestAlternateRecallFailsWithoutBroadening(t *testing.T) {
 		}
 	}
 }
+
+func TestRecallPreservesEachMemorysOwnTags(t *testing.T) {
+	swapRouter(t)
+	fakeRequest(t, `{"items":[{"id":"manager","text":"Approval required.","tags":["capture","event:turn_completed","event_id:private","basis:inferred","session:private","trace:private","sys:private","team leader","hotel reservation"]},{"id":"untagged","text":"Send by email."}]}`)
+	out := structured(t, call(t, "recall", `{"query":"new employee hotel reservation"}`))
+	memories := asList(field(out, "memories"))
+	if len(memories) != 2 || canon(t, field(memories[0], "tags")) != `["team leader","hotel reservation"]` || field(memories[1], "tags") != nil {
+		t.Fatal(memories)
+	}
+}
