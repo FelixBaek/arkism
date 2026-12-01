@@ -72,6 +72,11 @@ func tagHasPrefix(tag string, prefixes []string) bool {
 	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(tag, p) })
 }
 
+// IsRecallLabel reports whether a tag describes the memory rather than its capture provenance.
+func IsRecallLabel(tag string) bool {
+	return tag != "" && tag != "capture" && !tagHasPrefix(tag, systemTagPrefixes)
+}
+
 // validTagEdit accepts plain labels only: valid, and no system tag.
 func validTagEdit(tags []string) bool {
 	return validTags(tags) && !slices.ContainsFunc(tags, func(t string) bool { return tagHasPrefix(t, systemTagPrefixes) })
