@@ -671,3 +671,45 @@ test("default branch comparison preserves the pinned file path and requires a fu
   for (const ref of ["main", "release/v1", "abcd123"]) assert.equal(defaultBranchComparison(repo + ref + file), "");
   assert.equal(defaultBranchComparison(repo + "b".repeat(40) + "/../SKILL.md"), "");
 });
+
+test("the detail preserves a pinned match while checking and retrying the default branch", async (t) => {
+  const sk = SK("guide");
+  const digest = require("node:crypto").createHash("sha256").update("original").digest("hex");
+  const s = await views({skills:[sk], handler:() => ({analysis:{content_hash:digest}})});
+  s.state.selected = "skill:guide";
+  const pin = "https://github.com/example/skills/blob/" + "a".repeat(40) + "/guide/SKILL.md";
+  let headAvailable = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (!url.includes("/HEAD/")) return new Response("original");
+    return headAvailable ? new Response("changed") : new Response(null,{status:503});
+  });
+  async function open() {
+    await s.v.skillDetailV4(sk);
+    const check = btn(s.doc, "파일 버전 확인");
+    return { check, current:btn(s.doc, "기본 브랜치와 비교"), input:check.parentNode.querySelector("input") };
+  }
+  async function click(button) {
+    button.click();
+    for (let i=0; i<50 && button.disabled; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(button.disabled,false);
+  }
+  let {check,current,input} = await open();
+  assert.equal(current.hidden,true);
+  input.value = pin;
+  await click(check);
+  assert.equal(current.hidden,false);
+  await click(current);
+  assert.match(s.doc.body.textContent,/503/);
+  headAvailable = true;
+  await click(current);
+  assert.match(s.doc.body.textContent,/기본 브랜치 · 내용 다름/);
+  s.doc.querySelector(".detail").remove();
+  ({current,input} = await open());
+  assert.equal(input.value,pin);
+  assert.equal(current.hidden,false);
+  assert.match(s.doc.body.textContent,/기본 브랜치 · 내용 다름/);
+  input.value = "";
+  input.dispatchEvent({type:"input"});
+  assert.equal(current.hidden,true);
+  assert.doesNotMatch(s.doc.body.textContent,/기본 브랜치 · 내용 다름/);
+});
