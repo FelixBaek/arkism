@@ -1789,72 +1789,77 @@ func handleBatch(batch []any, listed func(int)) string {
 	return "[" + strings.Join(answers, ",") + "]"
 }
 
-func handleRouterMessage(w io.Writer, line string, listed func(int)) {
-	message := map[string]any{}
-	var result any
-	err := func() (err error) {
-		defer func() {
-			if r := recover(); r != nil {
-				err = fmt.Errorf("%v", r)
-			}
-		}()
-		v, err := loadsStrict(strings.TrimPrefix(line, "\ufeff"))
+func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err error) {
+	method := m["method"]
+	if fromPC && truthy(method) {
+		pcMark(routerRuntime, false, nowFloat())
+	}
+	switch method {
+	case "initialize":
+		result = host.Obj{{Key: "protocolVersion", Value: "2025-03-26"},
+			{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: true}}}}},
+			{Key: "serverInfo", Value: host.Obj{{Key: "name", Value: "arkism-skill-router"}, {Key: "version", Value: "1.0.0"}}}}
+	case "tools/list":
+		tools, err := routerTools()
 		if err != nil {
-			message = map[string]any{"id": nil} // a line that is not JSON has no id to answer under
-			return rpcError{-32700, "parse error: each line must be one JSON-RPC message"}
+			return nil, err
 		}
-		if batch, ok := v.([]any); ok && len(batch) > 0 {
-			result = rawJSON(handleBatch(batch, listed))
-			message = map[string]any{}
-			return nil
+		if _, requested := m["id"]; requested && listed != nil {
+			listed(len(tools))
 		}
-		m, ok := v.(map[string]any)
+		parts := make([]string, len(tools))
+		for i, t := range tools {
+			parts[i] = string(t)
+		}
+		result = rawJSON(`{"tools":[` + strings.Join(parts, ",") + `]}`)
+	case "tools/call":
+		params, ok := getOr(m, "params", map[string]any{}).(map[string]any)
 		if !ok {
-			message = map[string]any{"id": nil}
-			return rpcError{-32600, "invalid request: send one JSON-RPC object, or a non-empty array of them"}
+			return nil, rpcError{-32602, "params must be an object with name and arguments"}
 		}
-		message = m
-		method := m["method"]
-		if fromPC && truthy(method) {
-			pcMark(routerRuntime, false, nowFloat())
+		return callTool(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
+	case "notifications/initialized":
+		return nil, nil // a notification is never answered
+	case "ping":
+		result = map[string]any{}
+	default:
+		if name, ok := method.(string); ok && !strings.HasPrefix(name, "notifications/") {
+			return nil, rpcError{-32601, fmt.Sprintf("method not found: %s (this server answers initialize, ping, tools/list and tools/call)", name)}
 		}
-		switch method {
-		case "initialize":
-			result = host.Obj{{Key: "protocolVersion", Value: "2025-03-26"},
-				{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: true}}}}},
-				{Key: "serverInfo", Value: host.Obj{{Key: "name", Value: "arkism-skill-router"}, {Key: "version", Value: "1.0.0"}}}}
-		case "tools/list":
-			tools, err := routerTools()
-			if err != nil {
-				return err
-			}
-			if _, requested := m["id"]; requested && listed != nil {
-				listed(len(tools))
-			}
-			parts := make([]string, len(tools))
-			for i, t := range tools {
-				parts[i] = string(t)
-			}
-			result = rawJSON(`{"tools":[` + strings.Join(parts, ",") + `]}`)
-		case "tools/call":
-			params, ok := getOr(m, "params", map[string]any{}).(map[string]any)
-			if !ok {
-				return rpcError{-32602, "params must be an object with name and arguments"}
-			}
-			result, err = callTool(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
-			return err
-		case "notifications/initialized":
-			message = map[string]any{} // a notification is never answered
-		case "ping":
-			result = map[string]any{}
-		default:
-			if name, ok := method.(string); ok && !strings.HasPrefix(name, "notifications/") {
-				return rpcError{-32601, fmt.Sprintf("method not found: %s (this server answers initialize, ping, tools/list and tools/call)", name)}
-			}
-			result = map[string]any{}
+		result = map[string]any{}
+	}
+	return result, nil
+}
+
+func decodeRouterMessage(line string, listed func(int)) (message map[string]any, result any, err error) {
+	message = map[string]any{}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
 		}
-		return nil
 	}()
+	v, err := loadsStrict(strings.TrimPrefix(line, "\ufeff"))
+	if err != nil {
+		message = map[string]any{"id": nil} // a line that is not JSON has no id to answer under
+		return message, nil, rpcError{-32700, "parse error: each line must be one JSON-RPC message"}
+	}
+	if batch, ok := v.([]any); ok && len(batch) > 0 {
+		result = rawJSON(handleBatch(batch, listed))
+		message = map[string]any{}
+		return message, result, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		message = map[string]any{"id": nil}
+		return message, nil, rpcError{-32600, "invalid request: send one JSON-RPC object, or a non-empty array of them"}
+	}
+	message = m
+	result, err = dispatchRouterMethod(m, listed)
+	return message, result, err
+}
+
+func handleRouterMessage(w io.Writer, line string, listed func(int)) {
+	message, result, err := decodeRouterMessage(line, listed)
 	if err != nil {
 		if fromPC {
 			pcMark(routerRuntime, true, nowFloat())
