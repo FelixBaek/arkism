@@ -251,9 +251,9 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	in := CatalogQueryInput{Scope: scopeA, Sort: "name", Limit: 50}
+	in := CatalogQueryInput{Scope: scopeA, Sort: "name", Limit: 50, Agents: []string{"codex", "codex", "gemini"}}
 	page, e := f.svc.QuerySkillCatalog(testCtx, f.human, in)
-	if e != nil || page.Total != 516 || page.Items[0].ID != "skill-514" {
+	if e != nil || page.Total != 516 || page.Facets.Agents["codex"] != 515 || page.Items[0].ID != "skill-514" {
 		t.Fatal(page, e)
 	}
 	in.Query = "rare"
@@ -267,7 +267,7 @@ func TestCatalogSkillsGlobalNameCategoryAndModelFilters(t *testing.T) {
 	}
 	in.Model = "codex"
 	page, e = f.svc.QuerySkillCatalog(testCtx, f.human, in)
-	if e != nil || page.Total != 0 {
+	if e != nil || page.Total != 0 || page.Facets.Agents["gemini"] != 1 || page.Facets.Agents["codex"] != 0 {
 		t.Fatal(page, e)
 	}
 }
@@ -281,7 +281,7 @@ func TestCatalogPluginSkillPaths(t *testing.T) {
 		"/home/tester/skills/plugin-help/SKILL.md":              false,
 	} {
 		entry := catalogSkill{Item: SkillListItem{SourcePath: source}}
-		if got := skillCatalogMatches(entry, CatalogQueryInput{State: "plugin"}); got != want {
+		if got := skillStateAndCategoryMatch(entry, CatalogQueryInput{State: "plugin"}); got != want {
 			t.Errorf("plugin filter on %q = %t, want %t", source, got, want)
 		}
 	}

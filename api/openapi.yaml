@@ -73484,6 +73484,19 @@
               }
             ]
           },
+          "agents": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unclassified": {
             "type": "integer",
             "description": "candidates only: matching rows the AI has not classified yet"

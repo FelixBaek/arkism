@@ -146,7 +146,7 @@ test("list: attention card, filters, sort, copies, categories and the footer", a
     SK("gamma", { status: "deprecated" }),
     SK("delta", { source_path: "/home/u/repo/tools/delta/SKILL.md" }),
   ];
-  const s = await views({ skills, snapshot: { total: 120, cursor: "next", facets: { categories: { dev: 2, "": 1 } } } });
+  const s = await views({ skills, snapshot: { total: 120, cursor: "next", facets: { agents: {claude_code: 115, codex: 97, gemini: 68}, categories: { dev: 2, "": 1 } } } });
   s.state.data.skillUse = new Map([["alpha", { count: 5, last_used_at: "2026-10-02" }], ["beta", { count: 1, last_used_at: "2026-10-05" }]]);
   s.state.versions.set("v-alpha", { analysis: { problem: "x" }, inspection: { personal_data: true } });
   s.state.data.tools.skill_updates = [{ name: "delta", repo: "~/repo/tools", to: "2.0" }];
@@ -171,14 +171,14 @@ test("list: attention card, filters, sort, copies, categories and the footer", a
   const group = (title) => pop.querySelectorAll(".v4s-pop-group").find((g) => g.querySelector("h4").textContent === title);
   assert.deepEqual(pop.querySelectorAll("h4").map((x) => x.textContent), ["카테고리", "상태", "에이전트", "정렬"]);
   assert.deepEqual(group("카테고리").querySelectorAll(".chip").map((c) => c.textContent), ["전체3", "개발2", "분류 안 됨1"]);
-  assert.deepEqual(group("상태").querySelectorAll(".chip").map((c) => c.textContent), ["전체", "일부 에이전트에서 꺼짐1", "안 씀2", "보안 주의1", "업데이트 있음1", "플러그인에 든 스킬1"]);
+  assert.deepEqual(group("상태").querySelectorAll(".chip").map((c) => c.textContent), ["전체", "일부 에이전트에서 꺼짐", "안 씀", "보안 주의", "업데이트 있음", "플러그인에 든 스킬"]);
   assert.equal(group("상태").querySelector(".chip.active").textContent, "전체");
   assert.equal(group("정렬").querySelector(".chip.active").textContent, "많이 쓴 순 ↓");
   btn(group("정렬"), "이름 순").click();
   assert.equal(s.state.skillSort, "name");
   assert.equal(s.state.skillDir, 0);
   // 에이전트: one chip per agent with its logo, counting the skills it can use; no toggle until one is picked.
-  assert.deepEqual(group("에이전트").querySelectorAll(".chip").map((c) => c.textContent), ["모든 에이전트", "Claude Code4", "Codex3", "Gemini4"]);
+  assert.deepEqual(group("에이전트").querySelectorAll(".chip").map((c) => c.textContent), ["모든 에이전트", "Claude Code115", "Codex97", "Gemini68"]);
   assert.equal(group("에이전트").querySelectorAll(".chip img").length, 3);
   assert.equal(group("에이전트").querySelector(".segment"), null);
   btn(group("에이전트"), "Codex").click();

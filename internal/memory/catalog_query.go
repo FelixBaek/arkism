@@ -44,6 +44,7 @@ type CatalogFacets struct {
 	Repositories map[string]int `json:"repositories"`
 	Categories   map[string]int `json:"categories"`
 	States       map[string]int `json:"states"`
+	Agents       map[string]int `json:"agents,omitempty"`
 	Unclassified int            `json:"unclassified"` // candidates only: matching rows the AI has not classified yet
 }
 
