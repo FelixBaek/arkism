@@ -273,7 +273,7 @@ func TestDynamicsIntegrationOffShadowSameAnswerPG(t *testing.T) {
 	}
 	worker := &memory.Service{Repo: workerRepo, Auth: auth}
 	offAPI, shadowAPI := &memory.Service{Repo: app, Auth: auth}, &memory.Service{Repo: app, Auth: auth}
-	load, c := daemonDynamicsFixture(t)
+	load, c := daemonSettledSearchFixture(t)
 	c.Scopes = []memory.Scope{{WorkspaceID: "default", ProjectID: "default"}}
 	r, l := daemonDynamicsFiles(t, load, c)
 	t.Setenv("MEMORY_WORKER_TOKEN", db.token)
@@ -282,7 +282,8 @@ func TestDynamicsIntegrationOffShadowSameAnswerPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shadowCfg, err := prepareDaemonDynamics(daemonOptions{DynamicsRuntimeConfig: r, DynamicsLoadConfig: l, Listen: freeAddress(t), DynamicsSearchConfig: daemonSearchModeFiles(t, nil)})
+	shadowMode := daemonSearchModeFiles(t, func(m map[string]any) { m["deadline_ns"] = int64(5 * time.Second) })
+	shadowCfg, err := prepareDaemonDynamics(daemonOptions{DynamicsRuntimeConfig: r, DynamicsLoadConfig: l, Listen: freeAddress(t), DynamicsSearchConfig: shadowMode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,6 +355,9 @@ func daemonSearchWaitPublished(t *testing.T, scope memory.Scope, apis ...*memory
 // daemonSearchCheckShadow checks the two shadow observations: under republishing, then settled.
 func daemonSearchCheckShadow(t *testing.T, obs []memory.NativeSearchShadowObservation) {
 	t.Helper()
+	for _, o := range obs {
+		t.Logf("shadow status=%s reason=%s sources=%d", o.Status, o.Reason, o.SourceCount)
+	}
 	// A lagging cache may only fall back as snapshot_unavailable, never compute on stale state.
 	if len(obs) == 2 && obs[0].Status != "selected" && (obs[0].Status != "fallback" || obs[0].Reason != "snapshot_unavailable") {
 		t.Fatal("shadow under republishing", obs[0])
@@ -361,9 +365,7 @@ func daemonSearchCheckShadow(t *testing.T, obs []memory.NativeSearchShadowObserv
 	if len(obs) != 2 || !obs[0].BaselineReturned || !obs[1].BaselineReturned || obs[1].Status != "selected" || obs[1].SourceCount != 1 {
 		t.Fatal("shadow diagnostic", obs)
 	}
-	for _, o := range obs {
-		t.Logf("shadow status=%s reason=%s sources=%d", o.Status, o.Reason, o.SourceCount)
-	}
+
 }
 
 // daemonSearchSettledGeneration waits until the API cache has held one
