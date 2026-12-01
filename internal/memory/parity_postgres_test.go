@@ -259,6 +259,11 @@ func TestPostgresSearchTagsMatchModes(t *testing.T) {
 func TestPostgresTagFiltersAgreeWithGo(t *testing.T) {
 	_, p := pgFixture(t)
 	filters, stored := tagFilterCases()
+	for _, prefix := range systemTagPrefixes {
+		stored = append(stored, []string{"capture", prefix + "test"}, []string{prefix + "test", "different"})
+	}
+	filters = append(filters, SearchFilters{Tags: []string{"trace:test"}, TagsMatch: "any"}, SearchFilters{Tags: []string{"capture", "a"}, TagsMatch: "all"})
+
 	for _, f := range filters {
 		where, args := pgCriteria(SearchCriteria{Filters: &f}, 2)
 		for _, have := range stored {

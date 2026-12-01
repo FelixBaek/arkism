@@ -109,6 +109,17 @@ var pgTagsMatch = map[string]string{
 	"exact":      "(doc->'tags' ?& $%[1]d::text[] AND doc->'tags' <@ to_jsonb($%[1]d::text[]))",
 }
 
+// For a query about user labels, capture metadata alone counts as unlabelled.
+func pgTagsClause(mode string, want []string) string {
+	if !labelOnlyInclusive(mode, want) {
+		return pgTagsMatch[mode]
+	}
+	const noLabels = `NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(doc->'tags')='array' THEN doc->'tags' ELSE '[]'::jsonb END
+    ) AS t(v) WHERE t.v <> '' AND t.v !~ '^(capture$|session:|event_id:|event:|trace:|basis:|sys:)')`
+	return "(" + pgTagsMatch[mode+"_strict"] + " OR " + noLabels + ")"
+}
+
 // pgTagTests is TagTest.holds in SQL for tests joined by op, binding each leaf's tags at *next.
 func pgTagTests(tests []TagTest, op string, next *int, args *[]any) string {
 	sql := make([]string, len(tests))
@@ -122,7 +133,7 @@ func pgTagTests(tests []TagTest, op string, next *int, args *[]any) string {
 			sql[i] = pgMetaTest(*t.Meta, next, args)
 		default:
 			// COALESCE: a NULL from untagged rows must negate like Go's false does.
-			sql[i] = fmt.Sprintf("COALESCE(("+pgTagsMatch[t.Match]+"), false)", *next)
+			sql[i] = fmt.Sprintf("COALESCE(("+pgTagsClause(t.Match, t.Tags)+"), false)", *next)
 			*args = append(*args, t.Tags)
 			*next++
 		}
@@ -190,7 +201,7 @@ func pgCriteria(criteria SearchCriteria, start int) (string, []any) {
 	add("(doc->>'reach' IS DISTINCT FROM 'project' OR ($%[1]d <> '' AND doc->>'reach_project' = $%[1]d))", criteria.ProjectKey)
 	if f := criteria.Filters; f != nil {
 		if len(f.Tags) > 0 {
-			add(pgTagsMatch[f.TagsMatch], f.Tags)
+			add(pgTagsClause(f.TagsMatch, f.Tags), f.Tags)
 		}
 		for _, group := range f.TagGroups {
 			parts = append(parts, pgTagTests(group, " OR ", &next, &args))
