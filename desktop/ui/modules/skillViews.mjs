@@ -1,3 +1,4 @@
+import { sharedSkillReference } from "./sharedSkillReference.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 import { approvedCompanionFiles, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
@@ -755,6 +756,8 @@ export function createSkillViews(deps) {
             ? "https://github.com/" + repo + "/blob/" + commit + "/" + upstreamFile.split("/").map(encodeURIComponent).join("/")
             : unpinned;
         }
+        const shared = sharedSkillReference(deps, sk, digest, originBox);
+        if (shared.savedPath) input.value = shared.savedPath;
         const scope = deps.state.scope;
         const storageKey = JSON.stringify(["skill-file-check", scope.workspace_id, scope.project_id, scope.user_id, sk.id, sk.version_id, digest]);
         const saved = deps.readKey(storageKey, null);
@@ -807,17 +810,20 @@ export function createSkillViews(deps) {
           status.textContent = `${result.path} · ${result.same ? "내용 일치" : "내용 다름"} · ${deps.ago(result.at)} 확인`;
           current.hidden = !result.same || !defaultBranchComparison(result.path);
           folder.hidden = current.hidden;
+          shared.select(result.same ? result.path : "");
           const latest = result.latest;
           currentStatus.textContent = !current.hidden && typeof latest?.same === "boolean"
             ? `기본 브랜치 · ${latest.same ? "내용 일치" : "내용 다름"} · ${deps.ago(latest.at)} 확인` : "";
         }
         input.addEventListener("input", () => {
+          shared.select("");
           folder.hidden = true; folderStatus.textContent = "";
           current.hidden = true; currentStatus.textContent = ""; status.textContent = "";
         });
         const superseded = saved?.path === unpinned && input.value !== unpinned;
-        if (!superseded && saved && typeof saved.path === "string" && typeof saved.same === "boolean") display(saved);
+        if (!superseded && saved && typeof saved.path === "string" && typeof saved.same === "boolean" && (!shared.savedPath || saved.path === shared.savedPath)) display(saved);
         const compare = deps.button("파일 버전 확인", "small", null, async () => {
+          shared.select("");
           folder.hidden = true; folderStatus.textContent = "";
           current.hidden = true; currentStatus.textContent = ""; compare.disabled = true; input.disabled = true; status.textContent = "확인 중…";
           try {

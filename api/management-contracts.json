@@ -2,6 +2,15 @@
   "description": "Reviewed management API mappings. DTO fields are regenerated from Go source; these operation semantics and query constraints are maintained explicitly.",
   "operations": [
     {
+      "method": "post",
+      "path": "/v1/skills/{id}/comparison_reference",
+      "request": "SkillFileReferenceInput",
+      "response": "Record",
+      "summary": "Save or clear a comparison file for the active approved skill",
+      "description": "A human with apply:skills can save a GitHub SKILL.md link pinned to a full commit for the active version and content hash. This is a comparison bookmark; the engine does not fetch the URL or change the approved version. An empty location clears the reference.",
+      "required_body": ["scope", "expected_revision", "version_id", "content_hash", "location"]
+    },
+    {
       "method": "get",
       "path": "/v1/code_graph/repos",
       "request": null,

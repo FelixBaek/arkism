@@ -1945,3 +1945,7 @@ class ArkismClient(BaseClient):
     def get_v1_memories_id_signal_policy(self, id, query=None):
         """GET /v1/memories/{id}/signal-policy — Explain current memory signal policy and eligible evidence"""
         return self.request("GET", f"/v1/memories/{urllib.parse.quote(id, safe='')}/signal-policy", query, None)
+
+    def post_v1_skills_id_comparison_reference(self, id, body=None):
+        """POST /v1/skills/{id}/comparison_reference — Save or clear a comparison file for the active approved skill"""
+        return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/comparison_reference", None, body)

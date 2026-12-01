@@ -764,3 +764,43 @@ test("upstream folder comparison detects companion changes with an unchanged SKI
   await assert.rejects(compareUpstreamFolder(location,async()=>doc([],true)),/전체 파일 목록/);
   await assert.rejects(compareUpstreamFolder(location,async()=>new Response(null,{status:404})),/404/);
 });
+
+test("verified comparison link is saved across fresh views and stale changes are refused", async t => {
+  const digest = require("node:crypto").createHash("sha256").update("original").digest("hex");
+  const sk = SK("shared");
+  const pin = "https://github.com/example/skills/blob/" + "a".repeat(40) + "/guide/SKILL.md";
+  let parent = {id:sk.id, active_version:sk.version_id, revision:1};
+  let writes = 0;
+  t.mock.method(globalThis,"fetch",async () => new Response("original"));
+  const handler = (url, body) => {
+    if (url.includes("/skill_versions/")) return {analysis:{content_hash:digest}};
+    if (url.includes("/comparison_reference")) {
+      assert.equal(body.expected_revision,parent.revision);
+      assert.equal(body.content_hash,digest);
+      const reference = body.location ? {version_id:sk.version_id,content_hash:digest,location:body.location} : null;
+      parent = {...parent,revision:parent.revision+1,skill_file_reference:reference};
+      writes++;
+    }
+    return parent;
+  };
+  async function open() {
+    const row={...sk,skill_file_reference:parent.skill_file_reference};
+    const s=await views({skills:[row],handler});
+    s.state.selected="skill:shared";await s.v.skillDetailV4(row);
+    return {s,doc:s.doc,input:s.doc.querySelectorAll("input").find(i=>i.getAttribute("aria-label")==="비교할 GitHub 파일")};
+  }
+  let {doc,input}=await open();
+  input.value=pin;
+  await btn(doc,"파일 버전 확인").click();
+  for(let i=0;i<50&&!doc.body.textContent.includes("이 버전의 비교 주소 저장");i++)await new Promise(r=>setTimeout(r,5));
+  await btn(doc,"이 버전의 비교 주소 저장").click();await flush();
+  assert.equal(writes,1);assert.match(doc.body.textContent,/비교 주소를 저장했어요/);
+  ({doc,input}=await open());
+  assert.equal(input.value,pin);
+  const other=await open();
+  await btn(doc,"비교 주소 지우기").click();await flush();
+  assert.equal(writes,2);
+  await btn(other.doc,"비교 주소 지우기").click();await flush();
+  assert.equal(writes,2);assert.match(other.doc.body.textContent,/저장된 비교 기준이 바뀌었어요/);
+  ({input}=await open());assert.equal(input.value||"","");
+});

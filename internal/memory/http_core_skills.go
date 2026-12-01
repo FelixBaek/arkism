@@ -17,6 +17,7 @@ func registerSkillsCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetric
 	mux.HandleFunc("GET /v1/skills", s.coreHTTPGetV1Skills)
 	mux.HandleFunc("GET /v1/skills/trash", s.coreHTTPGetV1SkillsTrash)
 	mux.HandleFunc("POST /v1/skills/route", s.coreHTTPPostV1SkillsRoute)
+	mux.HandleFunc("POST /v1/skills/{id}/comparison_reference", s.coreHTTPSkillFileReference)
 	mux.HandleFunc("POST /v1/skills/{id}/availability", s.coreHTTPPostV1SkillsIdAvailability)
 	mux.HandleFunc("GET /v1/skill_versions/{id}/zip", s.coreHTTPGetV1SkillVersionsIdZip)
 }
@@ -153,6 +154,15 @@ func (s *Service) coreHTTPPostV1SkillsIdAvailability(w http.ResponseWriter, r *h
 		return
 	}
 	v, e := s.SetSkillAvailability(r.Context(), bearer(r), r.PathValue("id"), in)
+	respond(w, v, e)
+}
+
+func (s *Service) coreHTTPSkillFileReference(w http.ResponseWriter, r *http.Request) {
+	var in SkillFileReferenceInput
+	if !decode(w, r, &in) {
+		return
+	}
+	v, e := s.SetSkillFileReference(r.Context(), bearer(r), r.PathValue("id"), in)
 	respond(w, v, e)
 }
 

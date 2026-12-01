@@ -6326,7 +6326,14 @@
  "파일 크기가 일치하지 않아요.": "The file size does not match.",
  "GitHub 원본 폴더 변경 확인": "Verificar alterações na pasta do GitHub",
  "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "Nenhum arquivo da pasta de origem mudou desde o commit selecionado.",
- "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Não foi possível verificar a lista completa de arquivos da pasta de origem."
+ "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Não foi possível verificar a lista completa de arquivos da pasta de origem.",
+ "저장된 비교 기준이 바뀌었어요. 스킬을 다시 열어 확인하세요.": "A referência salva mudou. Reabra a habilidade para verificá-la.",
+ "비교 주소를 저장하지 못했어요.": "Não foi possível salvar o link de comparação.",
+ "비교 주소를 저장했어요.": "Link de comparação salvo.",
+ "저장된 비교 주소를 지웠어요.": "Link de comparação removido.",
+ "비교 주소 지우기": "Remover link de comparação",
+ "저장된 비교 주소": "Link de comparação salvo",
+ "이 버전의 비교 주소 저장": "Salvar o link para esta versão"
  },
  "patterns": {
  "인용 원문 {0} 보기": "Ver fonte citada {0}",

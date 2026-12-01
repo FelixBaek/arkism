@@ -6326,7 +6326,14 @@
  "파일 크기가 일치하지 않아요.": "The file size does not match.",
  "GitHub 원본 폴더 변경 확인": "Kiểm tra thay đổi trong thư mục GitHub",
  "비교한 커밋 이후 원본 폴더의 파일 변경이 없어요.": "Không có tệp nào trong thư mục nguồn thay đổi kể từ commit đã chọn.",
- "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Không thể xác minh toàn bộ danh sách tệp trong thư mục nguồn."
+ "원본 폴더의 전체 파일 목록을 확인하지 못했어요.": "Không thể xác minh toàn bộ danh sách tệp trong thư mục nguồn.",
+ "저장된 비교 기준이 바뀌었어요. 스킬을 다시 열어 확인하세요.": "Tham chiếu đã lưu đã thay đổi. Hãy mở lại kỹ năng để kiểm tra.",
+ "비교 주소를 저장하지 못했어요.": "Không lưu được liên kết so sánh.",
+ "비교 주소를 저장했어요.": "Đã lưu liên kết so sánh.",
+ "저장된 비교 주소를 지웠어요.": "Đã xóa liên kết so sánh.",
+ "비교 주소 지우기": "Xóa liên kết so sánh",
+ "저장된 비교 주소": "Liên kết so sánh đã lưu",
+ "이 버전의 비교 주소 저장": "Lưu liên kết cho phiên bản này"
  },
  "patterns": {
  "인용 원문 {0} 보기": "Xem nguồn trích dẫn {0}",
