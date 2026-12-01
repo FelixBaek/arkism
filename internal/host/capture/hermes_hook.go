@@ -321,6 +321,10 @@ func hermesEnsureReceipt(path string, job map[string]any) error {
 		name != "hermes-"+sha256Hex([]byte(event))+".json" || absPath(filepath.Dir(path)) != absPath(spoolDir()) {
 		return runtimeErr("hermes_turn_conflict")
 	}
+	return ensureHermesReceiptFile(path, job, event, cwd, prompt)
+}
+
+func ensureHermesReceiptFile(path string, job map[string]any, event, cwd, prompt string) error {
 	root := absPath(filepath.Join(capState, "hermes-turns"))
 	if !resolved(root) || !resolved(path) || !resolved(filepath.Join(root, ".lock")) {
 		return runtimeErr("hermes_queue_alias")
@@ -385,25 +389,36 @@ func evidencePrepareHermes(locator map[string]any, users []any, cwd string) ([]a
 	aid := archiveIdentity(device, "hermes", sid, "hook-turn-"+turn)
 	sha := sha256Hex(raw)
 	archive := evidencePolicyClient(capPost, capScope(), &archivePolicy{paths: map[string]struct{}{filepath.Clean(cwd): {}}})
+	if err := ensureHermesPromptArchive(archive, aid, sid, device, sha, prompt, at, raw); err != nil {
+		return nil, err
+	}
+	return verifiedHermesPromptRef(archive, user, aid, sha, prompt, raw)
+}
+
+func ensureHermesPromptArchive(archive evidenceClient, aid, sid, device, sha, prompt string, at float64, raw []byte) error {
 	header, err := archive.post("get", map[string]any{"id": aid})
 	var missing *APIError
 	if errors.As(err, &missing) && missing.Status == 404 {
 		chunk, uploadErr := archive.post("chunks", map[string]any{"parent_id": aid, "sha256": sha, "data": base64.StdEncoding.EncodeToString(raw)})
 		if uploadErr != nil {
-			return nil, uploadErr
+			return uploadErr
 		}
 		if _, commitErr := archive.post("commit", map[string]any{"id": aid, "session_id": sid, "device": device, "origin": "hermes",
 			"format": "jsonl", "observed_at": archiveISO(at), "sha256": sha, "chunks": []any{chunk["id"]}, "text": prompt}); commitErr != nil {
-			return nil, commitErr
+			return commitErr
 		}
 		header, err = archive.post("get", map[string]any{"id": aid})
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if header["state"] != "active" || header["sha256"] != sha || header["origin"] != "hermes" || header["session_id"] != sid || header["device"] != device {
-		return nil, runtimeErr("archive_identity_mismatch")
+		return runtimeErr("archive_identity_mismatch")
 	}
+	return nil
+}
+
+func verifiedHermesPromptRef(archive evidenceClient, user host.Obj, aid, sha, prompt string, raw []byte) ([]any, error) {
 	ref := evidenceRowHint(map[string]any{"archive_id": aid}, raw, 0, map[string]any{"role": "user"}, "jsonl")
 	if ref == nil {
 		return nil, runtimeErr("archive_prompt_invalid")
