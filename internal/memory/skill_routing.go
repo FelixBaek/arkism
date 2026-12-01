@@ -107,6 +107,16 @@ func ruleRouteConfident(candidates []SkillCandidate, records map[string]Record, 
 // shortcut: one embedding model and one small catalog, re-measure when the model changes.
 const skillOfferMaxDistance = 0.4
 
+func editRouteOffer(candidates []SkillCandidate, bundle ContextBundle, confident, readOnlyFirst bool) []SkillCandidate {
+	offer := ruleOffer(candidates, bundle, confident)
+	if readOnlyFirst && !confident {
+		// Nearest alternatives did not independently match the edit request.
+		// Let a configured judge evaluate them, but do not recommend them by default.
+		offer = nil
+	}
+	return offer
+}
+
 // ruleOffer drops the candidates with too little evidence to show without a judge: a
 // skill found by the meaning lane alone and not a close match. The nearest skills always
 // reach the search (vectorKeepNearest), so a request no skill fits gets none.
@@ -189,6 +199,21 @@ var codeEditRequest = regexp.MustCompile(`(?i)(?:코드|파일|버그)(?:을|를
 
 // Only disqualify a skill whose own guidance explicitly excludes editing files.
 // Its relevance to a requested review step does not cover the entire task.
+func filterEditCandidates(query string, candidates []SkillCandidate, known map[string]bool) ([]SkillCandidate, bool) {
+	readOnlyFirst := false
+	if codeEditRequest.MatchString(query) && len(candidates) > 0 {
+		readOnlyFirst = excludesCodeEdits(candidates[0])
+		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
+			if !excludesCodeEdits(c) {
+				return false
+			}
+			delete(known, c.ID)
+			return true
+		})
+	}
+	return candidates, readOnlyFirst
+}
+
 func excludesCodeEdits(c SkillCandidate) bool {
 	description := strings.ToLower(c.Description)
 	if !strings.Contains(description, "읽기 전용") && !strings.Contains(description, "read-only") {
@@ -276,17 +301,7 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
 	candidates, known := appendRouteExtras(candidates, records, extras)
-	readOnlyFirst := false
-	if codeEditRequest.MatchString(in.Query) && len(candidates) > 0 {
-		readOnlyFirst = excludesCodeEdits(candidates[0])
-		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
-			if !excludesCodeEdits(c) {
-				return false
-			}
-			delete(known, c.ID)
-			return true
-		})
-	}
+	candidates, readOnlyFirst := filterEditCandidates(in.Query, candidates, known)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
 	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
 	defer func() { // registered first so it runs after the revocation check below
@@ -318,12 +333,7 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 		return RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}}, nil
 	}
 	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
-	offer := ruleOffer(candidates, bundle, confident)
-	if readOnlyFirst && !confident {
-		// Nearest alternatives did not independently match the edit request.
-		// Let a configured judge evaluate them, but do not recommend them by default.
-		offer = nil
-	}
+	offer := editRouteOffer(candidates, bundle, confident, readOnlyFirst)
 	fallback := ruleRoute(offer, "jev_unavailable", confident)
 	if len(candidates) == 0 || router == nil {
 		return fallback, nil
