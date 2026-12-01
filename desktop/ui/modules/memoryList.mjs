@@ -1,3 +1,4 @@
+import { onSearchInput } from "./searchComposition.mjs";
 // @ts-check
 import { candidateGroup } from "./candidateGroups.mjs";
 import { collectionFooter, serverCount } from "./collectionPaging.mjs";
@@ -322,7 +323,7 @@ export function createMemoryList(deps) {
   function memSearch() {
     const search = deps.el("label", "panel-search");
     const q = deps.el("input"); q.type = "search"; q.placeholder = "기억 검색"; q.setAttribute("aria-label", "기억 검색"); q.value = deps.$("#search").value;
-    q.addEventListener("input", () => {
+    onSearchInput(q, () => {
       deps.$("#search").value = q.value; deps.memory.query = q.value.trim().toLowerCase();
       const restore = globalThis.ArkismKeep.view(document.body);
       deps.render(false);

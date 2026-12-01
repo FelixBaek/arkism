@@ -1,0 +1,18 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+test("list search redraws after an IME commits, and on ordinary input", async () => {
+  const { onSearchInput } = await import("./modules/searchComposition.mjs");
+  const field = new EventTarget();
+  const searches = [];
+  onSearchInput(field, () => searches.push(field.value));
+  for (const value of ["ㅎ", "하", "한"]) {
+    field.value = value;
+    field.dispatchEvent(Object.assign(new Event("input"), { isComposing: true }));
+  }
+  assert.deepEqual(searches, []);
+  field.dispatchEvent(new Event("compositionend"));
+  field.value = "한a";
+  field.dispatchEvent(new Event("input"));
+  assert.deepEqual(searches, ["한", "한a"]);
+});
