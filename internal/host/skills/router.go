@@ -441,6 +441,13 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 	if bundle == nil {
 		return nil, errors.New("no_bundle: this skill has no folder under the skill root")
 	}
+	current, err := resolvedCompanionVersion(item)
+	if err != nil {
+		return nil, err
+	}
+	if _, pinned := current["bundle"]; pinned || !sameJSON(orMap(current["provenance_summary"])["source_path"], orMap(item["provenance_summary"])["source_path"]) {
+		return nil, errors.New("skill_changed_or_unavailable: load_skill again")
+	}
 	rootRel, _ := bundle.Get("root")
 	root := resolve(filepath.Join(host.SkillsRoot, rootRel.(string)))
 	target := resolve(pyJoin(root, path))
@@ -461,9 +468,8 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 		{Key: "resolution_mode", Value: "unversioned_local"}, {Key: "authority", Value: "data_only_untrusted"}}, nil
 }
 
-// readSkillFilePinned serves a file of a version-pinned bundle after rechecking the version still resolves.
-func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error) {
-	// Recheck authorization and trial lifetime for every new file delivery.
+// resolvedCompanionVersion checks that the loaded version can still supply files.
+func resolvedCompanionVersion(item map[string]any) (map[string]any, error) {
 	client, err := newRouterClient()
 	if err != nil {
 		return nil, err
@@ -472,21 +478,47 @@ func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error
 	if item["trial_status"] == "active" && truthy(item["trial_id"]) {
 		trial = pyStr(item["trial_id"])
 	}
-	var items []map[string]any
-	if trial != "" {
-		items, err = client.resolve([]string{pyStr(item["skill_id"]) + "@latest-approved"}, trial, routerRuntime)
-	} else {
-		items, err = client.resolve([]string{pyStr(item["skill_id"]) + "@" + pyStr(item["resolved_version"])}, "", "")
-	}
+	items, err := resolveCompanionRef(client, item, trial)
 	if err != nil {
 		return nil, err
 	}
 	current := items0(items)
-	if current == nil {
-		return nil, errors.New("list index out of range")
-	}
-	if truthy(current["error"]) || !sameJSON(current["version_id"], item["version_id"]) || (trial != "" && current["trial_status"] != "active") {
+	if current == nil || truthy(current["error"]) || (trial != "" && current["trial_status"] != "active") {
 		return nil, errors.New("skill_changed_or_unavailable: load_skill again")
+	}
+	for _, key := range []string{"skill_id", "version_id", "resolved_version", "content_hash"} {
+		if !sameJSON(current[key], item[key]) {
+			return nil, errors.New("skill_changed_or_unavailable: load_skill again")
+		}
+	}
+	if err := skillFits(current); err != nil {
+		return nil, err
+	}
+	return current, nil
+}
+
+func resolveCompanionRef(client *hubClient, item map[string]any, trial string) ([]map[string]any, error) {
+	if trial != "" {
+		return client.resolve([]string{pyStr(item["skill_id"]) + "@latest-approved"}, trial, routerRuntime)
+	}
+	pin := pyStr(item["skill_id"]) + "@" + pyStr(item["resolved_version"])
+	ref := pin
+	// Legacy loads may have only their original ref in the offline cache.
+	if _, pinned := item["bundle"]; !pinned && truthy(item["ref"]) {
+		ref = str(item["ref"])
+	}
+	items, err := client.resolve([]string{ref}, "", "")
+	if current := items0(items); err == nil && current != nil && !truthy(current["error"]) && ref != pin && !sameJSON(current["resolved_version"], item["resolved_version"]) {
+		items, err = client.resolve([]string{pin}, "", "")
+	}
+	return items, err
+}
+
+// readSkillFilePinned serves a file of a version-pinned bundle.
+func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error) {
+	current, err := resolvedCompanionVersion(item)
+	if err != nil {
+		return nil, err
 	}
 	bundle, err := validateBundle(current["bundle"])
 	if err != nil {
