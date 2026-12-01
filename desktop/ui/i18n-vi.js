@@ -2039,6 +2039,7 @@
  "새 버전": "Phiên bản mới",
  "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.": "Đây là những ký ức mới AI rút ra từ cuộc trò chuyện. Hãy quyết định lưu hay bỏ.",
  "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.": "Có nội dung khác với ký ức bạn đã có. Hãy chọn bên nào đúng.",
+ "불러온 스킬 중 확인할 항목": "Các mục cần kiểm tra trong những kỹ năng đã tải",
  "확인해 주세요": "Nhờ bạn kiểm tra",
  "같은 작업에서 이어서 쓰인 스킬 순서예요. 관찰한 것일 뿐, 실행 허가는 아니에요.": "Đây là thứ tự các skill được dùng nối tiếp nhau trong cùng một tác vụ. Chỉ là quan sát, không phải cho phép chạy.",
  "대화에서 관찰한 사용자 성향이에요. 지시나 실행 승인으로 쓰지 않아요.": "Đây là xu hướng của người dùng được quan sát trong cuộc trò chuyện. Không dùng làm chỉ thị hay chấp thuận để thực hiện.",

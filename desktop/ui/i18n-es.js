@@ -2039,6 +2039,7 @@
  "새 버전": "Nueva versión",
  "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.": "Recuerdos nuevos que la IA sacó de las conversaciones. Decide si guardarlos o descartarlos.",
  "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.": "Llegó contenido distinto de un recuerdo que ya tienes. Elige cuál es el correcto.",
+ "불러온 스킬 중 확인할 항목": "Elementos por revisar en las habilidades cargadas",
  "확인해 주세요": "Por favor, revisa",
  "같은 작업에서 이어서 쓰인 스킬 순서예요. 관찰한 것일 뿐, 실행 허가는 아니에요.": "Orden de habilidades usadas una tras otra en la misma tarea. Es solo una observación, no un permiso para ejecutar.",
  "대화에서 관찰한 사용자 성향이에요. 지시나 실행 승인으로 쓰지 않아요.": "Preferencias del usuario observadas en las conversaciones. No se usan como instrucciones ni como aprobación para actuar.",
