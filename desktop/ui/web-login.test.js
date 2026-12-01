@@ -66,6 +66,9 @@ test("a token the server rejects is not kept anywhere", async () => {
 });
 
 test("a good token signs in to this origin, lives in sessionStorage only, and 연결 끊기 forgets it", async () => {
+  const user = app.$("#ssh-form").querySelectorAll("details input").at(-1);
+  assert.equal(user.placeholder, "management:owner");
+  user.value = "  project-owner  ";
   await signIn("  good-token  ");
   const done = () => app.window.sessionStorage.getItem("arkism.webToken") || app.$("#unlock-error").textContent;
   for (let i = 0; i < 300 && !done(); i++) await app.settle(20); // real fetches to the preview server
@@ -74,6 +77,10 @@ test("a good token signs in to this origin, lives in sessionStorage only, and �
   assert.ok(sent.length > 0 && sent.filter(([url]) => url.includes("/v1/capabilities")).every(([url, auth]) => url.startsWith(preview.origin + "/") && auth === "Bearer good-token"));
   assert.equal(app.window.sessionStorage.getItem("arkism.webToken"), "good-token");
   assert.ok(!localValues().some((v) => String(v).includes("good-token")), "the token never reaches localStorage");
+  assert.equal(pages.state.scope.user_id, "project-owner");
+  const scope = JSON.parse(app.window.localStorage.getItem("arkism.scope"));
+  assert.equal(scope.user_id, "project-owner");
+  assert.ok(sent.some(([url]) => new URL(url).searchParams.get("user_id") === "project-owner"));
   pages.disconnect();
   await app.settle(50);
   assert.equal(app.window.sessionStorage.getItem("arkism.webToken"), null);

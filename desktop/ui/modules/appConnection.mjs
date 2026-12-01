@@ -265,14 +265,17 @@ export function createAppConnection(deps) {
     const token = row(box, "접속 토큰", "서버 관리자에게 받은 Arkism 접속 토큰. 이 탭을 닫으면 지워져요", "");
     token.type = "password";
     const more = deps.el("details", "ssh-more");
-    more.append(deps.el("summary", "", "자세히 (워크스페이스·프로젝트)"));
+    more.append(deps.el("summary", "", "자세히"));
     box.append(more);
     const ws = row(more, "워크스페이스", "비우면 default", deps.state.scope.workspace_id === "default" ? "" : deps.state.scope.workspace_id);
     const project = row(more, "프로젝트", "비우면 default", deps.state.scope.project_id === "default" ? "" : deps.state.scope.project_id);
-    more.open = !!(ws.value || project.value);
+    const currentUser = deps.state.scope.user_id;
+    const user = row(more, "사용자", "비우면 기본값을 써요.", currentUser === deps.defaults.user_id ? "" : currentUser || "");
+    user.placeholder = deps.defaults.user_id;
+    more.open = !!(ws.value || project.value || user.value);
     return {
       node: box,
-      read: () => ({ token: token.value, workspace_id: ws.value.trim() || "default", project_id: project.value.trim() || "default" }),
+      read: () => ({ token: token.value, workspace_id: ws.value.trim() || "default", project_id: project.value.trim() || "default", user_id: user.value.trim() || deps.defaults.user_id }),
       fill: (value) => { token.value = value; },
       focus: () => token.focus()
     };
@@ -284,7 +287,7 @@ export function createAppConnection(deps) {
     deps.state.mode = "remote";
     deps.state.server = location.origin;
     deps.state.token = token;
-    deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id };
+    deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id };
     try {
       await open(showHome);
     } catch (err) {
@@ -294,7 +297,7 @@ export function createAppConnection(deps) {
       throw new Error(f.text ? `${f.title}. ${f.text}` : `${f.title}. 서버 주소와 네트워크를 확인하세요.`, { cause: err });
     }
     saveWebToken(globalThis.sessionStorage, token);
-    deps.store("arkism.scope", JSON.stringify({ workspace_id: form.workspace_id, project_id: form.project_id }));
+    deps.store("arkism.scope", JSON.stringify({ workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id }));
   }
 
   // Page reload in the same tab: reconnect with the token this tab already holds.
