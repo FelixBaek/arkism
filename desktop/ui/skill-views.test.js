@@ -628,3 +628,37 @@ test("a copied GitHub file link checks the indicated revision and bounds the dow
     await assert.rejects(compareSkillFile(input, hash, () => assert.fail("unexpected request")), /형식/);
   }
 });
+
+test("approved companion list retries, shows hash-only files, and reopens without fetching twice", async () => {
+  const hash = text => require("node:crypto").createHash("sha256").update(text).digest("hex");
+  const files = [
+    {path:"SKILL.md", content:"instructions", sha256:hash("instructions")},
+    {path:"guide.md", content:"guide", sha256:hash("guide")},
+    {path:"sample.bin", omitted:"binary", size:3, sha256:hash("abc")},
+  ];
+  const bundle = {files, sha256:hash(files.map(f => f.path + "\n" + f.sha256 + "\n").join(""))};
+  const sk = SK("guide");
+  const version = {id:sk.version_id, skill_id:sk.id, approved_by:"owner", skill_bundle_sha256:bundle.sha256};
+  let resolveCalls = 0;
+  const s = await views({skills:[sk], handler(path) {
+    if (path !== "/v1/skills/resolve") return version;
+    if (++resolveCalls === 1) throw Error("connection down");
+    return {items:[{ref:"guide@latest-approved",skill_id:sk.id,version_id:version.id,bundle}]};
+  }});
+  s.state.selected = "skill:guide";
+  await s.v.skillDetailV4(sk);
+  const show = btn(s.doc, "승인 버전의 보조 파일");
+  assert.equal(resolveCalls, 0);
+  show.click();
+  await flush();
+  assert.match(show.parentNode.textContent, /불러오지 못했어요/);
+  show.click();
+  for (let i=0; i<30 && show.disabled; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  const list = show.parentNode.querySelector("ul");
+  assert.deepEqual(list.children.map(row => row.textContent), ["guide.md", "sample.bin해시만 보관"]);
+  show.click();
+  assert.equal(list.hidden, true);
+  show.click();
+  assert.equal(show.getAttribute("aria-expanded"), "true");
+  assert.equal(resolveCalls, 2);
+});
