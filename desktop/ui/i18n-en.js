@@ -4,6 +4,9 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "승인 버전의 보조 파일": "Companion files in the approved version",
+  "해시만 보관": "Hash only",
+  "이 승인 버전에 보관된 보조 파일이 없어요.": "This approved version has no stored companion files.",
   "원문을 열 수 없어요. 다시 열어 보거나 접근 권한을 확인해 주세요.": "Could not open the source. Reopen it or check your access.",
   "켠 모델을 AI 도구에서 골라 쓸 수 있어요.": "You can choose enabled models in AI tools.",
   "저장된 자동 선택을 사용 중이에요. 모델을 입력하면 고정돼요.": "Saved automatic selection is in use. Entering a model fixes the selection.",

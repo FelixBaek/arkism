@@ -37,6 +37,15 @@ async function manifest(bundle) {
   if (await sha(manifestLines.join("")) !== bundle.sha256) fail();
   return files;
 }
+export async function approvedCompanionFiles(deps, skill, version) {
+  const ref = skill.id + "@latest-approved";
+  const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref] }) });
+  const item = batch?.items?.[0];
+  if (batch?.items?.length !== 1 || !item || item.error || item.ref !== ref || item.skill_id !== skill.id ||
+      item.version_id !== skill.version_id || version.id !== item.version_id || version.skill_id !== skill.id ||
+      (version.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "")) fail();
+  return await manifest(item.bundle);
+}
 function compareUTF8(left, right) {
   const a=encoder.encode(left), b=encoder.encode(right);
   for (let n=0; n<Math.min(a.length,b.length); n++) if (a[n] !== b[n]) return a[n]-b[n];

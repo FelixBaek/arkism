@@ -1,4 +1,4 @@
-import { skillSelectionView } from "./skillSelectionView.mjs";
+import { approvedCompanionFiles, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile } from "./skillFileVersion.mjs";
 
@@ -685,6 +685,44 @@ export function createSkillViews(deps) {
       const recorded = v?.skill_origin;
       const origin = recorded?.repository || (recorded?.commit && recorded.commit !== receipt?.commit) ? recorded : receipt || recorded;
       showOrigin(origin, !!receipt && origin === receipt);
+      if (v.approved_by && v.id === sk.version_id && v.skill_id === sk.id) {
+        const area = deps.el("div", "");
+        const list = deps.el("ul", "");
+        let loaded = false;
+        const show = link("승인 버전의 보조 파일", async () => {
+          if (loaded) {
+            list.hidden = !list.hidden;
+            show.setAttribute("aria-expanded", String(!list.hidden));
+            return;
+          }
+          if (show.disabled) return;
+          show.disabled = true;
+          try {
+            const files = await approvedCompanionFiles(deps, sk, v);
+            if (!area.isConnected || deps.generation !== g) return;
+            list.replaceChildren();
+            for (const [name, file] of files || []) {
+              if (name === "SKILL.md") continue;
+              const row = deps.el("li", "");
+              const path = deps.el("code", "", name); path.translate = false; row.append(path);
+              if (file.omitted) row.append(deps.el("small", "meta", "해시만 보관"));
+              list.append(row);
+            }
+            if (!list.childNodes.length) list.append(deps.el("li", "meta", "이 승인 버전에 보관된 보조 파일이 없어요."));
+            loaded = true;
+          } catch {
+            list.replaceChildren(deps.el("li", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));
+          } finally {
+            show.disabled = false;
+            list.hidden = false;
+            show.setAttribute("aria-expanded", "true");
+          }
+        });
+        show.setAttribute("aria-expanded", "false");
+        list.hidden = true;
+        area.append(show, list);
+        rec.append(area);
+      }
       if (/^[a-f0-9]{64}$/i.test(digest || "")) {
         const check = deps.el("details", "");
         check.append(deps.el("summary", "v4s-link", "GitHub의 SKILL.md와 비교"));

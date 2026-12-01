@@ -621,13 +621,15 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 		loadedRef += "#" + pyStr(item["trial_id"])
 	}
 	var listing any
+	var approvedFiles []map[string]any
 	if b, ok := item["bundle"]; ok {
 		bundle, err := validateBundle(b)
 		if err != nil {
 			return nil, err
 		}
 		files, hashOnly := []any{}, []any{}
-		for _, f := range bundleFiles(bundle) {
+		approvedFiles = bundleFiles(bundle)
+		for _, f := range approvedFiles {
 			if _, ok := f["content"]; ok {
 				files = append(files, f["path"])
 			}
@@ -644,11 +646,37 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 	}
 	loadedSkills[loadedRef] = loadedSkill{item, time.Now().UTC()}
 	markRoute(pyStr(item["version_id"]), "loaded")
-	return host.Obj{{Key: "id", Value: item["skill_id"]}, {Key: "name", Value: item["name"]}, {Key: "path", Value: getOr(provenance, "source_path", "")},
+	result := host.Obj{{Key: "id", Value: item["skill_id"]}, {Key: "name", Value: item["name"]}, {Key: "path", Value: getOr(provenance, "source_path", "")},
 		{Key: "ref", Value: loadedRef}, {Key: "version", Value: item["resolved_version"]}, {Key: "content_hash", Value: item["content_hash"]},
 		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: provenance},
 		{Key: "resolution_mode", Value: getOr(item, "resolution_mode", "hub")}, {Key: "trial_id", Value: item["trial_id"]},
-		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}, nil
+		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
+	if missing := missingApprovedLinks(item, approvedFiles); len(missing) > 0 {
+		result.Set("links_missing_from_approved_bundle", missing)
+	}
+	return result, nil
+}
+
+// List relative links from SKILL.md that this approved version does not ship.
+// A local folder may differ from the approved bundle.
+func missingApprovedLinks(item map[string]any, files []map[string]any) []string {
+	var missing []string
+	seen := map[string]bool{}
+	walkRelativeSkillLinks(str(item["instructions"]), func(dest string) {
+		name := strings.TrimPrefix(dest, "./")
+		// Extensionless relative links may refer to directories in the source repository.
+		if filepath.Ext(name) == "" {
+			return
+		}
+		if len(missing) >= 32 || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
+			return
+		}
+		seen[name] = true
+		if pinnedCompanion(files, name, item) == nil {
+			missing = append(missing, name)
+		}
+	})
+	return missing
 }
 
 // markRoute reports a load or a run's status on the route decision that offered this version.
