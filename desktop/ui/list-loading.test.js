@@ -120,7 +120,11 @@ test("chunked similarity preserves exhaustive ranking, dismissed pairs, threshol
     const a = features[i], b = features[j], remaining = [...b.pairs]; let common = 0;
     for (const pair of a.pairs) { const at = remaining.indexOf(pair); if (at >= 0) { common++; remaining.splice(at, 1); } }
     const words = [...a.words].filter(word => b.words.has(word)).length;
-    const score = Math.max(a.pairs.length + b.pairs.length ? 2 * common / (a.pairs.length + b.pairs.length) : 0, words / (a.words.size + b.words.size - words) || 0);
+    const name = words / (a.words.size + b.words.size - words) || 0;
+    const description = 2 * common / (a.pairs.length + b.pairs.length) || 0;
+    let score = description;
+    if (!a.pairs.length || !b.pairs.length) score = name;
+    else if (description && name > description) score = 2 / (1 / description + 1 / name);
     const key = [skills[i].id, skills[j].id].sort().join("|");
     if (score >= 0.6 && !dismissed.includes(key)) expected.push({ key, score });
   }
