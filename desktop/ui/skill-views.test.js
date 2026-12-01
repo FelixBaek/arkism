@@ -675,11 +675,12 @@ test("default branch comparison preserves the pinned file path and requires a fu
 });
 
 test("the detail preserves a pinned match while checking and retrying the default branch", async (t) => {
-  const sk = SK("guide");
+  const sk = SK("guide", {source_path:"C:/skills/guide/SKILL.md"});
   const digest = require("node:crypto").createHash("sha256").update("original").digest("hex");
   const s = await views({skills:[sk], handler:() => ({analysis:{content_hash:digest}})});
   s.state.selected = "skill:guide";
   const pin = "https://github.com/example/skills/blob/" + "a".repeat(40) + "/guide/SKILL.md";
+  s.state.data.tools = {skill_install_receipts:[{file:sk.source_path, content_hash:digest, repository:"https://github.com/example/skills", commit:"a".repeat(40), upstream_file:"guide/SKILL.md"}]};
   let headAvailable = false;
   t.mock.method(globalThis, "fetch", async (url) => {
     if (!url.includes("/HEAD/")) return new Response("original");
@@ -695,9 +696,11 @@ test("the detail preserves a pinned match while checking and retrying the defaul
     for (let i=0; i<50 && button.disabled; i++) await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(button.disabled,false);
   }
+  const legacyKey = JSON.stringify(["skill-file-check", null, "p", null, sk.id, sk.version_id, digest]);
+  s.keys[legacyKey] = {path:"example/skills/guide/SKILL.md", same:true, at:new Date().toISOString()};
   let {check,current,input} = await open();
   assert.equal(current.hidden,true);
-  input.value = pin;
+  assert.equal(input.value, pin);
   await click(check);
   assert.equal(current.hidden,false);
   await click(current);
