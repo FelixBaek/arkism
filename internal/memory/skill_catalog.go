@@ -228,49 +228,63 @@ func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Sc
 	// One read transaction for every row's checks: each standalone read otherwise paid its own
 	// begin/token/commit round trips (about 620 per page of 100).
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		out.Items, out.Withheld = out.Items[:0], nil
-		for _, skill := range rows {
-			version, err := tx.Get(ctx, colSkillVersions, scope, skill.ActiveVersion)
-			// Nonmatches never leave the catalog. Validate the full evidence chain for every returned match.
-			if err == nil && lowerQuery != "" && version.Analysis != nil &&
-				!matchesSkillText(version.Analysis.Name, skill.ID, version.Analysis.Description, lowerQuery) {
-				continue
-			}
-			if err == nil {
-				err = checkActiveSkill(ctx, tx, version)
-			}
-			if err == nil && !validAnalysis(version.Analysis) {
-				err = ErrConflict
-			}
-			if err != nil {
-				if !trialDomainError(err) {
-					return err
-				}
-				out.Withheld = append(out.Withheld, skill.ID)
-				continue
-			}
-			sourceID, chars := "", 0
-			if len(version.Sources) > 0 {
-				sourceID = version.Sources[0].SourceID
-				source, err := tx.Get(ctx, "sources", scope, sourceID)
-				if err != nil && !errors.Is(err, ErrNotFound) {
-					return err
-				}
-				chars = utf8.RuneCountInString(source.Text)
-			}
-			out.Items = append(out.Items, SkillListItem{
-				ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
-				Name: version.Analysis.Name, Description: version.Analysis.Description,
-				SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
-				SkillCompatibility: listedCompatibility(version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
-			})
-		}
-		return nil
+		return fillSkillPage(ctx, tx, scope, rows, lowerQuery, &out)
 	})
 	if err != nil {
 		return SkillPage{Items: []SkillListItem{}, Authority: AuthorityDataOnly}, err
 	}
 	return out, nil
+}
+
+func matchingSkillVersion(ctx context.Context, tx Tx, scope Scope, skill Record, lowerQuery string) (*Record, error) {
+	version, err := tx.Get(ctx, colSkillVersions, scope, skill.ActiveVersion)
+	if err != nil {
+		return nil, err
+	}
+	// Nonmatches never leave the catalog. Validate the full evidence chain for every returned match.
+	if lowerQuery != "" && version.Analysis != nil && !matchesSkillText(version.Analysis.Name, skill.ID, version.Analysis.Description, lowerQuery) {
+		return nil, nil
+	}
+	if err := checkActiveSkill(ctx, tx, version); err != nil {
+		return nil, err
+	}
+	if !validAnalysis(version.Analysis) {
+		return nil, ErrConflict
+	}
+	return &version, nil
+}
+
+func fillSkillPage(ctx context.Context, tx Tx, scope Scope, rows []Record, lowerQuery string, out *SkillPage) error {
+	out.Items, out.Withheld = out.Items[:0], nil
+	for _, skill := range rows {
+		version, err := matchingSkillVersion(ctx, tx, scope, skill, lowerQuery)
+		if err != nil {
+			if !trialDomainError(err) {
+				return err
+			}
+			out.Withheld = append(out.Withheld, skill.ID)
+			continue
+		}
+		if version == nil {
+			continue
+		}
+		sourceID, chars := "", 0
+		if len(version.Sources) > 0 {
+			sourceID = version.Sources[0].SourceID
+			source, err := tx.Get(ctx, "sources", scope, sourceID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			chars = utf8.RuneCountInString(source.Text)
+		}
+		out.Items = append(out.Items, SkillListItem{
+			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version,
+			Name: version.Analysis.Name, Description: version.Analysis.Description,
+			SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
+			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
+		})
+	}
+	return nil
 }
 
 // listedCompatibility is what routing uses (the owner's labels over the
