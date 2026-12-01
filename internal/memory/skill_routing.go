@@ -275,12 +275,18 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
+	candidates, known := appendRouteExtras(candidates, records, extras)
 	readOnlyFirst := false
 	if codeEditRequest.MatchString(in.Query) && len(candidates) > 0 {
 		readOnlyFirst = excludesCodeEdits(candidates[0])
-		candidates = slices.DeleteFunc(candidates, excludesCodeEdits)
+		candidates = slices.DeleteFunc(candidates, func(c SkillCandidate) bool {
+			if !excludesCodeEdits(c) {
+				return false
+			}
+			delete(known, c.ID)
+			return true
+		})
 	}
-	candidates, known := appendRouteExtras(candidates, records, extras)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
 	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
 	defer func() { // registered first so it runs after the revocation check below
