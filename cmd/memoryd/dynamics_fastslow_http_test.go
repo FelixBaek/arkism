@@ -48,11 +48,8 @@ func newDaemonRankingHTTPRig(t *testing.T, withSlow bool) *daemonFastSlowHTTPRig
 		t.Fatal(err)
 	}
 	r := &daemonFastSlowHTTPRig{db: db, worker: &memory.Service{Repo: workerRepo, Auth: auth}}
-	load, c := daemonDynamicsFixture(t)
+	load, c := daemonSettledSearchFixture(t)
 	c.Scopes = []memory.Scope{{WorkspaceID: "default", ProjectID: "default"}}
-	// Hold a settled generation while checking HTTP behavior, not freshness latency.
-	load = bytes.Replace(load, []byte(`"allowed_freshness_ns":1000000000`), []byte(`"allowed_freshness_ns":60000000000`), 1)
-	c.Limits.AllowedFreshnessNS, c.LoadConfigSHA256 = 60_000_000_000, memory.ContentHash(string(load))
 	rc, lc := daemonDynamicsFiles(t, load, c)
 	t.Setenv("MEMORY_WORKER_TOKEN", db.token)
 	t.Setenv("MEMORY_DYNAMICS_READER_TOKEN", reader)

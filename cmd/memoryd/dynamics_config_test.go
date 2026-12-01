@@ -21,6 +21,16 @@ func daemonDynamicsFixture(t *testing.T) ([]byte, memory.DynamicsLoadConfig) {
 	return load, c
 }
 
+// These HTTP tests stop the publisher before checking a settled generation.
+// Keep the last snapshot fresh across the wait and the following HTTP calls.
+func daemonSettledSearchFixture(t *testing.T) ([]byte, memory.DynamicsLoadConfig) {
+	t.Helper()
+	load, c := daemonDynamicsFixture(t)
+	load = bytes.Replace(load, []byte(`"allowed_freshness_ns":1000000000`), []byte(`"allowed_freshness_ns":60000000000`), 1)
+	c.Limits.AllowedFreshnessNS, c.LoadConfigSHA256 = 60_000_000_000, memory.ContentHash(string(load))
+	return load, c
+}
+
 func daemonDynamicsFiles(t *testing.T, load []byte, c memory.DynamicsLoadConfig) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
