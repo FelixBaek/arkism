@@ -38,14 +38,49 @@ async function manifest(bundle) {
   if (await sha(manifestLines.join("")) !== bundle.sha256) fail();
   return files;
 }
-export async function approvedCompanionFiles(deps, skill, version) {
+async function approvedBundle(deps, skill, version) {
   const ref = skill.id + "@latest-approved";
   const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref] }) });
   const item = batch?.items?.[0];
   if (batch?.items?.length !== 1 || !item || item.error || item.ref !== ref || item.skill_id !== skill.id ||
       item.version_id !== skill.version_id || version.id !== item.version_id || version.skill_id !== skill.id ||
       (version.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "")) fail();
-  return await manifest(item.bundle);
+  return item.bundle;
+}
+
+export async function approvedCompanionFiles(deps, skill, version) {
+  return await manifest(await approvedBundle(deps, skill, version));
+}
+
+export function companionPreview(deps, skill, version, name, digest, label) {
+  const details = deps.el("details"), summary = deps.el("summary", "v4s-link"), body = deps.el("div");
+  summary.append(label);
+  details.append(summary, body);
+  const generation = deps.generation;
+  let turn = 0;
+  details.addEventListener("toggle", async () => {
+    const ticket = ++turn;
+    body.replaceChildren();
+    if (!details.open) return;
+    const live = () => details.open && details.isConnected && ticket === turn && deps.generation === generation;
+    body.append(deps.el("small", "meta", "불러오는 중…"));
+    try {
+      if (!matchesScope(version, deps.state.scope)) fail();
+      const bundle = await approvedBundle(deps, skill, version);
+      const files = await manifest(bundle);
+      const file = files?.get(name);
+      if (!file || file.omitted || file.sha256 !== digest) fail();
+      const text = bundle.files.find(f => f.path === name).content;
+      if (!live()) return;
+      const pre = deps.el("pre", "skill-instructions");
+      pre.translate = false;
+      pre.textContent = text;
+      body.replaceChildren(pre);
+    } catch {
+      if (live()) body.replaceChildren(deps.el("small", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));
+    }
+  });
+  return details;
 }
 function compareUTF8(left, right) {
   const a=encoder.encode(left), b=encoder.encode(right);

@@ -649,6 +649,7 @@ test("approved companion list retries, shows hash-only files, and reopens withou
     if (++resolveCalls === 1) throw Error("connection down");
     return {items:[{ref:"guide@latest-approved",skill_id:sk.id,version_id:version.id,bundle}]};
   }});
+  version.scope = s.state.scope;
   s.state.selected = "skill:guide";
   await s.v.skillDetailV4(sk);
   const show = btn(s.doc, "승인 버전의 보조 파일");
@@ -665,6 +666,21 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   show.click();
   assert.equal(show.getAttribute("aria-expanded"), "true");
   assert.equal(resolveCalls, 2);
+  const preview = list.querySelector("details");
+  assert.ok(preview);
+  assert.equal(list.querySelectorAll("details").length, 1);
+  assert.equal(preview.querySelector("pre"), null);
+  preview.open = true;
+  await preview.fire("toggle");
+  assert.equal(preview.querySelector("pre").textContent, "guide");
+  preview.open = false;
+  await preview.fire("toggle");
+  assert.equal(preview.querySelector("pre"), null);
+  files[1].content = "changed without a matching digest";
+  preview.open = true;
+  await preview.fire("toggle");
+  assert.equal(preview.querySelector("pre"), null);
+  assert.match(preview.textContent, /불러오지 못했어요/);
 });
 
 test("default branch comparison preserves the pinned file path and requires a full commit", async () => {

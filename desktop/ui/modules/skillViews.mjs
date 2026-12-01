@@ -1,6 +1,6 @@
 import { sharedSkillReference } from "./sharedSkillReference.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
-import { approvedCompanionFiles, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
+import { approvedCompanionFiles, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
 
@@ -703,6 +703,7 @@ export function createSkillViews(deps) {
         const show = link("승인 버전의 보조 파일", async () => {
           if (loaded) {
             list.hidden = !list.hidden;
+            if (list.hidden) for (const preview of list.querySelectorAll("details[open]")) preview.open = false;
             show.setAttribute("aria-expanded", String(!list.hidden));
             return;
           }
@@ -715,12 +716,12 @@ export function createSkillViews(deps) {
             for (const [name, file] of files || []) {
               if (name === "SKILL.md") continue;
               const row = deps.el("li", "");
-              const path = deps.el("code", "", name); path.translate = false; row.append(path);
+              const path = deps.el("code", "", name); path.translate = false;
               if (file.omitted) {
                 const availability = deps.el("small", "meta", "해시만 보관");
                 availability.append(" · ", deps.el("span", "", omissionReason[file.omitted]));
-                row.append(availability);
-              }
+                row.append(path, availability);
+              } else row.append(companionPreview(deps, sk, v, name, file.sha256, path));
               list.append(row);
             }
             if (!list.childNodes.length) list.append(deps.el("li", "meta", "이 승인 버전에 보관된 보조 파일이 없어요."));
