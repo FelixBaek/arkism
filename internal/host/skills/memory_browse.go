@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -52,12 +53,16 @@ func browseMemory(args map[string]any) (any, error) {
 	if !ok {
 		return nil, errors.New("kind must be directives, observations, mental_models, entities, causal_links, file_job, jobs, knowledge_sources, memories, documents, spaces, tags or stats")
 	}
+	tagQuery, err := browseLabels(args, kind)
+	if err != nil {
+		return nil, err
+	}
 	if k.whole {
 		return browseOne(kind, k.path)
 	}
 	id, query, cursor := argStr(args, "id", ""), strings.TrimSpace(argStr(args, "query", "")), argStr(args, "cursor", "")
 	limit, lok := host.Int(arg(args, "limit", 20))
-	if _, isBool := args["limit"].(bool); isBool || !lok || limit < 1 || limit > 50 || len(query) > 200 || len(cursor) > 256 || !browseID(id, k.fixed == "" && !k.noID) {
+	if _, isBool := args["limit"].(bool); isBool || !lok || limit < 1 || limit > 50 || len(query) > 200 || len(cursor) > browseCursorLimit(kind) || !browseID(id, k.fixed == "" && !k.noID) {
 		return nil, errors.New("invalid browse_memory arguments")
 	}
 	if id == "" && !k.list {
@@ -67,7 +72,7 @@ func browseMemory(args map[string]any) (any, error) {
 		return browseOne(kind, k.path+"/"+pyQuote(id))
 	}
 	q, nextKey := browseListQuery(k, limit, cursor, query)
-	res, err := routerRequest(k.path+"?"+q, nil)
+	res, err := routerRequest(k.path+"?"+q+tagQuery, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -283,4 +288,35 @@ func reflectTagsArg(args map[string]any, payload map[string]any) error {
 		payload["tags_match"] = v
 	}
 	return nil
+}
+
+// Tag-only lookup uses the normal read and pagination route. An empty project
+// key deliberately excludes project-only rows if the session has no project.
+func browseLabels(args map[string]any, kind string) (string, error) {
+	v, ok := args["tags_all"]
+	if !ok {
+		return "", nil
+	}
+	list, ok := v.([]any)
+	if kind != "memories" || !ok || len(list) == 0 || len(list) > 32 {
+		return "", errors.New("tags_all needs 1 to 32 exact memory labels")
+	}
+	for _, t := range list {
+		name, ok := t.(string)
+		if !ok || len(name) == 0 || len(name) > 128 || strings.TrimSpace(name) != name {
+			return "", errors.New("invalid tags_all label")
+		}
+	}
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return "", err
+	}
+	return "&tags_all=" + url.QueryEscape(string(raw)) + "&project_key=" + url.QueryEscape(sessionProjectKey()), nil
+}
+
+func browseCursorLimit(kind string) int {
+	if kind == "memories" {
+		return 2048
+	} // server cursor encodes the full ID and filter binding
+	return 256
 }

@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -274,5 +275,30 @@ func TestBrowseMemoryNewKinds(t *testing.T) {
 		if _, err := callTool("browse_memory", j(t, args)); err == nil {
 			t.Fatal("no item route", args)
 		}
+	}
+}
+
+func TestBrowseExactLabelsWithoutQuery(t *testing.T) {
+	swapRouter(t)
+	calls := fakeRequest(t, `{"items":[],"next_cursor":""}`)
+	_ = structured(t, call(t, "browse_memory", `{"kind":"memories","tags_all":["윤문","A+B"],"limit":3}`))
+	if len(*calls) != 1 || (*calls)[0].payload != nil {
+		t.Fatal("expected one GET")
+	}
+	u, err := url.Parse((*calls)[0].path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if u.Path != "/v1/memories" || q.Get("tags_all") != `["윤문","A+B"]` || q.Has("q") || q.Get("status") != "active" || !q.Has("project_key") || q.Get("project_key") != sessionProjectKey() {
+		t.Fatal(q)
+	}
+	for _, bad := range []any{nil, "tag", []any{}, []any{""}, []any{true}, []any{"a "}} {
+		if _, err := browseMemory(map[string]any{"kind": "memories", "tags_all": bad}); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	if _, err := browseMemory(map[string]any{"kind": "tags", "tags_all": []any{"name"}}); err == nil {
+		t.Fatal("ignored filter")
 	}
 }

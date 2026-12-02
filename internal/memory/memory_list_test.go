@@ -451,3 +451,71 @@ func TestListMemoriesLocksSourcesBeforeCheckingSpans(t *testing.T) {
 		t.Fatal(repo.events)
 	}
 }
+
+func TestMemoryListAllLabels(t *testing.T)         { exerciseAllLabels(t, newFakeRepo()) }
+func TestPostgresMemoryListAllLabels(t *testing.T) { exerciseAllLabels(t, isolatedPostgres(t)) }
+
+func exerciseAllLabels(t *testing.T, repo Repository) {
+	f := newFixture(t)
+	f.svc.Repo = repo
+	f.svc.Embedder = nil
+	deny := map[string]bool{}
+	want := []string{}
+	for i, labels := range [][]string{{"윤문", "Style"}, {"Style", "윤문", "extra"}, {"윤문"}, {"Style"}, {"윤문", "style"}, {"윤문법", "Style"}, nil, {"윤문", "Style"}, {"윤문", "Style"}, {"윤문", "Style"}} {
+		row := f.activeMemory("different prose " + strconv.Itoa(i))
+		row.Tags = labels
+		switch i {
+		case 0, 1:
+			want = append(want, row.ID)
+		case 7:
+			deny[row.ID] = true
+		case 8:
+			row.Reach, row.ReachProject = "project", "other"
+		case 9:
+			row.PrivacyQuarantined = true
+		}
+		if err := repo.Replace(testCtx, colMemories, row, row.Revision); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.svc.Auth = &memoryListAuth{Authorizer: f.auth, deny: deny}
+	base := url.Values{"workspace_id": {scopeA.WorkspaceID}, "project_id": {scopeA.ProjectID}, "user_id": {scopeA.UserID}, "agent_id": {scopeA.AgentID}, "status": {"active"}, "limit": {"1"}, "project_key": {""}}
+	list := func(tags string, code int) MemoryPage {
+		t.Helper()
+		base.Set("tags_all", tags)
+		r := httptest.NewRequest("GET", "/v1/memories?"+base.Encode(), nil)
+		r.Header.Set("Authorization", "Bearer "+f.agent)
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%d: %s", w.Code, w.Body.String())
+		}
+		var page MemoryPage
+		if code == 200 && json.Unmarshal(w.Body.Bytes(), &page) != nil {
+			t.Fatal("invalid response")
+		}
+		return page
+	}
+	first := list(`["Style","윤문"]`, 200)
+	if len(first.Items) != 1 || first.NextCursor == "" {
+		t.Fatal("missing first page")
+	}
+	base.Set("cursor", first.NextCursor)
+	list(`["Style"]`, 400)
+	second := list(`["윤문","Style"]`, 200)
+	if len(second.Items) != 1 || second.NextCursor != "" {
+		t.Fatal("unexpected second page")
+	}
+	slices.Sort(want)
+	if !slices.Equal(want, []string{first.Items[0].ID, second.Items[0].ID}) {
+		t.Fatal("wrong matched records")
+	}
+	base.Del("cursor")
+	base.Set("q", "paraphrase")
+	if len(list(`["Style","윤문"]`, 200).Items) != 0 {
+		t.Fatal("ignored literal")
+	}
+	for _, bad := range []string{"", "null", "[]", "[null]", `["a","a"]`, `["capture"]`, `["password=synthetic-example"]`} {
+		list(bad, 400)
+	}
+}

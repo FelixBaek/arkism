@@ -28,7 +28,8 @@ type MemoryListInput struct {
 	// UpdatedSince lists only rows changed after this time, so a screen can refresh without reading everything again.
 	UpdatedSince *time.Time
 	// Tag lists only memories carrying this tag (the reflect reread follows a session tag); not a request field.
-	Tag string `json:"-"`
+	Tag     string   `json:"-"`
+	TagsAll []string `json:"tags_all,omitempty"`
 }
 type MemoryPage struct {
 	Items      []Record `json:"items"`
@@ -47,6 +48,13 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 	}
 	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.Limit < 1 || in.Limit > 100 || !validMemoryListQuery(in.Query) || !validMemoryListFilters(in) {
 		return in, "", ErrInvalid
+	}
+	if in.TagsAll != nil {
+		if len(in.TagsAll) == 0 || !validTagInput(in.TagsAll) || slices.Contains(in.TagsAll, "capture") {
+			return in, "", ErrInvalid
+		}
+		in.TagsAll = slices.Clone(in.TagsAll)
+		slices.Sort(in.TagsAll)
 	}
 	in.Query = strings.TrimSpace(in.Query)
 	if in.Cursor == "" {
@@ -86,7 +94,7 @@ func parseMemoryListQuery(raw string) (MemoryListInput, error) {
 		return in, ErrInvalid
 	}
 	for k, v := range q {
-		if len(v) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case"}, k) {
+		if len(v) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case", "tags_all"}, k) {
 			return in, ErrInvalid
 		}
 	}
@@ -96,6 +104,11 @@ func parseMemoryListQuery(raw string) (MemoryListInput, error) {
 			return in, ErrInvalid
 		}
 	}
+	return parseMemoryListOptions(in, q)
+}
+
+func parseMemoryListOptions(in MemoryListInput, q url.Values) (MemoryListInput, error) {
+	var e error
 	if v, ok := q["ignore_case"]; ok {
 		if v[0] != "true" && v[0] != "false" {
 			return in, ErrInvalid
@@ -124,6 +137,11 @@ func parseMemoryListQuery(raw string) (MemoryListInput, error) {
 			return in, ErrInvalid
 		}
 	}
+	if q.Has("tags_all") {
+		if json.Unmarshal([]byte(q.Get("tags_all")), &in.TagsAll) != nil || in.TagsAll == nil {
+			return in, ErrInvalid
+		}
+	}
 	in, _, e = normalizeMemoryList(in)
 	return in, e
 }
@@ -135,7 +153,7 @@ func memoryListTextMatches(r Record, in MemoryListInput) bool {
 }
 func memoryListMatches(r Record, in MemoryListInput) bool {
 	return r.Scope == in.Scope && !r.ContentErased && !r.PrivacyQuarantined && (in.IncludeInactive || live(r)) && (in.Status == "" || r.Status == in.Status) && (in.Kind == "" || r.Kind == in.Kind) && memoryListTextMatches(r, in) &&
-		(in.ProjectKey == nil || reachVisible(memoryReach(r), r.ReachProject, *in.ProjectKey)) && (in.UpdatedSince == nil || r.UpdatedAt.After(*in.UpdatedSince)) && (in.Tag == "" || slices.Contains(r.Tags, in.Tag))
+		(in.ProjectKey == nil || reachVisible(memoryReach(r), r.ReachProject, *in.ProjectKey)) && (in.UpdatedSince == nil || r.UpdatedAt.After(*in.UpdatedSince)) && memoryListTagMatch(r, in)
 }
 
 func (s *Service) ListMemories(ctx context.Context, token string, in MemoryListInput) (MemoryPage, error) {
@@ -344,4 +362,8 @@ func listReadLocked(ctx context.Context, tx Tx, locker readLocker, in MemoryList
 		return e
 	}
 	return audit(ctx, tx, in.Scope, actor, "read:memory_list", "")
+}
+
+func memoryListTagMatch(r Record, in MemoryListInput) bool {
+	return (in.Tag == "" || slices.Contains(r.Tags, in.Tag)) && (len(in.TagsAll) == 0 || tagsMatch("all_strict", in.TagsAll, r.Tags))
 }
