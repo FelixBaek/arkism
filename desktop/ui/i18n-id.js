@@ -2,6 +2,13 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["id"] = {
  "strings": {
+ "다름": "Berbeda",
+ "지문만 제공": "Hanya sidik digital",
+ "보조 파일 지문": "Sidik digital berkas pendamping",
+ "처음 다른 줄": "Baris pertama yang berbeda",
+ "다른 승인 스킬과 비교": "Bandingkan dengan keterampilan lain yang disetujui",
+ "두 승인판을 확인할 수 없어요. 스킬과 접근 권한을 다시 확인해 주세요.": "Kedua versi yang disetujui tidak dapat diverifikasi. Periksa keterampilan dan izin akses Anda.",
+ "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Nama dan deskripsi yang mirip dapat berbeda makna. Bandingkan instruksi dan sidik digital berkas pendamping dari versi terbaru yang disetujui untuk setiap keterampilan.",
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Beberapa berkas yang dirujuk oleh skill ini tidak ada dalam paket instalasi.",
  "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Jalur rujukan yang hilang dari versi disetujui (maksimal 32)",
  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Periksa sumber dan kebutuhan. Pulihkan jalur di samping SKILL.md terpasang tanpa menimpa berkas.",

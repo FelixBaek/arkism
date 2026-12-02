@@ -4,6 +4,13 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "다름": "Different",
+  "지문만 제공": "Fingerprint only",
+  "보조 파일 지문": "Companion file fingerprints",
+  "처음 다른 줄": "First differing line",
+  "다른 승인 스킬과 비교": "Compare with another approved skill",
+  "두 승인판을 확인할 수 없어요. 스킬과 접근 권한을 다시 확인해 주세요.": "Could not verify both approved versions. Check the skills and your permissions.",
+  "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Similar names and descriptions can have different meanings. Compare the instructions and companion file fingerprints of the two latest approved versions.",
   "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Some files referenced by this skill are missing from the installation package.",
   "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Referenced paths absent from the approved version (up to 32)",
   "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Verify the source and need. Restore these paths beside the installed SKILL.md without overwriting files.",

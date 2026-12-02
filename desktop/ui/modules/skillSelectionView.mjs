@@ -58,6 +58,35 @@ export async function approvedCompanionFiles(deps, skill, version) {
   return { files, missing };
 }
 
+// Resolve both current approvals together, then bind each response to its
+// own scoped, fingerprinted version. Never infer equality from catalog text.
+export async function approvedPairEvidence(deps, left, right, current = () => true) {
+  if (!left?.id || !right?.id || left.id === right.id || !current()) fail();
+  const rows = [left, right], scope = {...deps.state.scope}, query = deps.query();
+  const refs = rows.map(row => row.id + "@latest-approved");
+  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs})});
+  if (!current() || !Array.isArray(batch?.items) || batch.items.length !== 2) fail();
+  const pair = await Promise.all(rows.map(async (row, i) => {
+    const item = batch.items[i];
+    if (!item || item.error || item.ref !== refs[i] || item.skill_id !== row.id ||
+        !row.version_id || row.version_id !== item.version_id || !Number.isSafeInteger(item.resolved_version) ||
+        item.resolved_version < 1 || typeof item.instructions !== "string" ||
+        (row.content_hash && row.content_hash !== item.content_hash) ||
+        await sha(item.instructions) !== item.content_hash || !current()) fail();
+    const v = await deps.request("/v1/skill_versions/" + encodeURIComponent(item.version_id) + "?" + query);
+    if (!current() || !matchesScope(v, scope) || v.status !== "active" || !v.approved_by ||
+        v.id !== item.version_id || v.skill_id !== row.id || typeof v.text !== "string" ||
+        await sha(v.text) !== v.content_hash || v.analysis?.content_hash !== item.content_hash) fail();
+    const bundleHash = item.bundle?.sha256 || "";
+    if ((v.skill_bundle_sha256 || "") !== bundleHash ||
+        (row.skill_bundle_sha256 && row.skill_bundle_sha256 !== bundleHash)) fail();
+    return {id:row.id, name:row.name, version:item.resolved_version, body:item.instructions,
+      bodyHash:item.content_hash, bundleHash, files:await manifest(item.bundle)};
+  }));
+  if (!current()) fail();
+  return pair;
+}
+
 export function companionPreview(deps, skill, version, name, digest, label) {
   const details = deps.el("details"), summary = deps.el("summary", "v4s-link"), body = deps.el("div");
   summary.append(label);

@@ -1,0 +1,89 @@
+const test = require("node:test"), assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
+const {createDocument, house} = require("./testdata/views-dom.js");
+const sha = text => createHash("sha256").update(text).digest("hex");
+
+function fixture() {
+  const doc = createDocument(), scope = {workspace_id:"demo"};
+  const rows = [], versions = [], items = [], calls = [];
+  for (const [i,id] of ["water","compiler"].entries()) {
+    const instructions = "demo\n"+id, hash = sha(instructions);
+    const analysis = {content_hash:hash}, text = JSON.stringify(analysis);
+    const content = "hidden file "+id;
+    const bundle = {sha256:sha("guide.md\n"+sha(content)+"\n"),files:[{path:"guide.md",sha256:sha(content),content}]};
+    const version_id = "skill-"+sha(id), resolved_version = i+1;
+    rows.push({id,name:id,version_id,content_hash:hash,skill_bundle_sha256:bundle.sha256});
+    items.push({ref:id+"@latest-approved",skill_id:id,version_id,resolved_version,content_hash:hash,instructions,bundle});
+    versions.push({scope,skill_id:id,id:version_id,approved_by:"owner",status:"active",text,content_hash:sha(text),analysis,skill_bundle_sha256:bundle.sha256});
+  }
+  const state={scope,view:"skills",selected:"water",token:"first"};
+  const request=async(path,opt)=>{
+    calls.push(path);
+    if(path==="/v1/skills/query") {
+      const body=JSON.parse(opt.body);
+      assert.equal(body.state,"all");
+      return body.cursor ? {items:[rows[1]],next_cursor:""} : {items:[rows[0]],next_cursor:"next"};
+    }
+    if(path==="/v1/skills/resolve"){
+      assert.deepEqual(JSON.parse(opt.body).refs,["water@latest-approved","compiler@latest-approved"]);
+      return {items};
+    }
+    return versions.find(v=>path==="/v1/skill_versions/"+v.id+"?w=demo");
+  };
+  return {rows,items,versions,calls,doc,deps:{...house(doc),state,request,query:()=>"w=demo"}};
+}
+
+test("manual comparison is on demand, excludes self, crosses pages and keeps instructions literal",async()=>{
+  const {skillPairView}=await import("./modules/skillPairView.mjs");
+  const f=fixture(),panel=skillPairView(f.deps,f.rows[0]);
+  f.doc.body.append(panel);
+  panel.open=true;
+  await panel.fire("toggle");
+  assert.equal(f.calls.length,0);
+  const click=label=>Array.from(panel.querySelectorAll("button")).find(b=>b.textContent===label).fire("click");
+  await click("검색");
+  assert.equal(panel.querySelector("select"),null);
+  await click("다음");
+  assert.equal(f.calls.length,2);
+  await click("비교");
+  assert.match(panel.textContent,/본문 · 다름/);
+  assert.match(panel.textContent,/처음 다른 줄 · 2/);
+  assert.match(panel.textContent,/보조 파일 지문 · 다름/);
+  assert.ok(!panel.textContent.includes("hidden file"));
+  assert.deepEqual(Array.from(panel.querySelectorAll("pre")).map(p=>p.textContent),f.items.map(v=>v.instructions));
+  const loading=click("비교");
+  f.deps.state.token="other";
+  await loading;
+  assert.equal(panel.querySelector("pre"),null);
+});
+
+test("reject swapped, revoked, stale, cross-scope and tampered pairs",async()=>{
+  const {approvedPairEvidence}=await import("./modules/skillSelectionView.mjs");
+  const f=fixture();
+  await assert.rejects(approvedPairEvidence(f.deps,f.rows[0],f.rows[0]));
+  assert.equal(f.calls.length,0);
+  for (const alter of [
+    x=>x.items.reverse(), x=>x.items[1].error="denied", x=>x.rows[1].version_id="old",
+    x=>x.versions[0].status="deprecated", x=>x.versions[0].scope={}, x=>x.versions[0].privacy_quarantined=true,
+    x=>x.versions[1].text="bad", x=>x.items[1].instructions="bad",
+    x=>x.items[1].bundle.files[0].content="bad", x=>x.versions[1].skill_bundle_sha256="bad"
+  ]) {
+    const x=fixture(); alter(x);
+    await assert.rejects(approvedPairEvidence(x.deps,...x.rows));
+  }
+});
+
+test("matching bodies do not imply matching files, absent manifests stay unknown",async()=>{
+  const {approvedPairEvidence}=await import("./modules/skillSelectionView.mjs");
+  const f=fixture();
+  for (const k of ["instructions","content_hash"]) f.items[1][k]=f.items[0][k];
+  f.rows[1].content_hash=f.rows[0].content_hash;
+  for(const k of ["analysis","text","content_hash"]) f.versions[1][k]=f.versions[0][k];
+  const [a,b]=await approvedPairEvidence(f.deps,...f.rows);
+  assert.equal(a.bodyHash,b.bodyHash);
+  assert.notEqual(a.bundleHash,b.bundleHash);
+  delete f.rows[1].skill_bundle_sha256;
+  delete f.versions[1].skill_bundle_sha256;
+  delete f.items[1].bundle;
+  assert.equal((await approvedPairEvidence(f.deps,...f.rows))[1].files,null);
+});
