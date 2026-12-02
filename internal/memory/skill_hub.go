@@ -351,14 +351,18 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 		out.Items = []ResolvedSkill{}
 	}
 	if in.CheckLinks {
-		for i := range out.Items {
-			item := &out.Items[i]
-			if item.Error == "" {
-				item.MissingLinks = missingBundleLinks(item.Instructions, item.Bundle)
-			}
-		}
+		checkResolvedLinks(out.Items)
 	}
 	return out, err
+}
+
+func checkResolvedLinks(items []ResolvedSkill) {
+	for i := range items {
+		item := &items[i]
+		if item.Error == "" {
+			item.MissingLinks = missingBundleLinks(item.Instructions, item.Bundle)
+		}
+	}
 }
 
 // Hash-only entries are present and carry their own omission reason.
