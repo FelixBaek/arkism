@@ -1000,3 +1000,17 @@ html.popout dialog.popout-root[open] > .crew-popup-body, html.popout dialog.popo
 .del-reason-err { margin: 0; color: var(--status-danger); font-size: var(--font-size-md); }
 .del-reason-foot { display: flex; justify-content: flex-end; gap: var(--space-6); }
 .del-reason-hint { color: var(--warn); font-size: var(--font-size-md); align-self: center; }
+
+.skill-selection-compare {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.skill-selection-compare pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skill-selection-compare select {
+  max-width: 100%;
+}

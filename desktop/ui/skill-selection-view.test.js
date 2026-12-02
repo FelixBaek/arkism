@@ -4,10 +4,10 @@ const sha=s=>createHash("sha256").update(s).digest("hex");
 const id="demo",scope={workspace_id:"w"},versions=["skill-"+sha("one"),"skill-"+sha("two")],marker="never expose file contents";
 function bundle(files) {return {sha256:sha(files.map(f=>f.path+"\n"+f.sha256+"\n").join("")),files};}
 const inline=(path,content)=>({path,content,sha256:sha(content)});
-function setup({missing=false,deny=false,invalid=false,delay=false,mutate=null}={}) {
+function setup({legacy=false,missing=false,deny=false,invalid=false,delay=false,mutate=null}={}) {
   const doc=createDocument();globalThis.document=doc;
   const state={server:"local",token:"tokenA",scope:{...scope},view:"skills",selected:"skill:demo"},calls=[];
-  const skill={id,scope,active_version:versions[1],version_history:versions};
+  const skill={id,scope,active_version:versions[legacy?0:1],version_history:legacy?undefined:versions};
   const analysis={content_hash:sha("same"),input_format:"text"};
   const text=JSON.stringify(analysis);
   const b1=bundle([inline("guide.md",marker),inline("old.md",marker)]);
@@ -20,7 +20,7 @@ function setup({missing=false,deny=false,invalid=false,delay=false,mutate=null}=
       if(delay)await gate;
       const {refs}=JSON.parse(opt.body);
       const items=refs.map(ref=>{
-        const i=ref.endsWith("@1")?0:1;
+        const i=legacy||ref.endsWith("@1")?0:1;
         return {ref,version_id:versions[i],resolved_version:i+1,skill_id:id,instructions:"same",content_hash:sha("same"),
           requirements:{reads:true,writes:!!i,secret_names:i?["PRIVATE-NEW"]:["PRIVATE-OLD"]},bundle:i?b2:missing?undefined:b1};
       });
@@ -123,4 +123,12 @@ test("approved companion list binds bytes to the opened version and exposes only
   item.bundle=null;
   await assert.rejects(approvedCompanionFiles(deps,skill,version));
   assert.equal(await approvedCompanionFiles(deps,skill,{...version,skill_bundle_sha256:""}),null);
+});
+
+test("legacy active-only parents require both references to resolve to version one",async()=>{
+  const s=await start({legacy:true});await s.loading;
+  assert.match(s.panel.textContent,/선택 1판 · 최신 승인 1판/);
+  const bad=await start({legacy:true,mutate:items=>{items[1].resolved_version=2;}});
+  await bad.loading;
+  assert.match(bad.panel.textContent,/확인할 수 없어요/);
 });

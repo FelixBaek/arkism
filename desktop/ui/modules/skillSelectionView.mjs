@@ -151,6 +151,12 @@ export function skillSelectionView(deps,skillID,preferred) {
     try {
       const skill=await deps.request("/v1/skills/"+encodeURIComponent(skillID)+"?"+deps.query());
       if (!live(n)) return;
+      // Match skillHistory in the engine. Both @1 and @latest-approved
+      // must still resolve to this exact ID and pass all fingerprint checks.
+      if (skill?.active_version && (skill.version_history == null ||
+          (Array.isArray(skill.version_history) && !skill.version_history.length))) {
+        skill.version_history = [skill.active_version];
+      }
       if (!matchesScope(skill,state.scope) || skill.id!==skillID || !Array.isArray(skill.version_history) || !skill.version_history.includes(skill.active_version) ||
           new Set(skill.version_history).size!==skill.version_history.length) fail();
       const pick=el("select"),label=el("label","field","최신 승인판과 비교할 버전"),result=el("div");
