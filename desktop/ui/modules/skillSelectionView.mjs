@@ -117,7 +117,7 @@ export function companionPreview(deps, skill, version, name, digest, label) {
   });
   return details;
 }
-function compareUTF8(left, right) {
+export function compareUTF8(left, right) {
   const a=encoder.encode(left), b=encoder.encode(right);
   for (let n=0; n<Math.min(a.length,b.length); n++) if (a[n] !== b[n]) return a[n]-b[n];
   return a.length-b.length;
