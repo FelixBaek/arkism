@@ -29,7 +29,7 @@ func TestSkillZipRepairHTTP(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	in.ZipRepair = &SkillZipRepair{BaseVersion: first.Record.ID, Archive: testRepairArchive(t, "example/SKILL.md", doc, "example/refs/guide.md", "checked", "example/LICENSE", "terms")}
+	in.ZipRepair = &SkillZipRepair{BaseVersion: first.Record.ID, Archive: testRepairArchive(t, "example/SKILL.md", doc, "example/refs/guide.md", "checked", "example/LICENSE", "terms", "example/scripts/helper.py", "password=synthetic-example")}
 	post := func(token string, success bool) ImportSkillResult {
 		t.Helper()
 		b, err := json.Marshal(in)
@@ -55,7 +55,7 @@ func TestSkillZipRepairHTTP(t *testing.T) {
 	post(f.human, false)
 	in.Scope = scopeA
 	preview := post(f.human, true)
-	if preview.RepairPreview == nil || len(preview.RepairPreview.Files) != 2 || preview.Record.ID != first.Record.ID {
+	if preview.RepairPreview == nil || len(preview.RepairPreview.Files) != 3 || preview.RepairPreview.Files[2].Omitted != "secret" || preview.RepairPreview.Files[2].Content != "" || preview.Record.ID != first.Record.ID {
 		t.Fatal("missing preview")
 	}
 	in.ZipRepair.ReviewedSHA256 = "stale"
@@ -70,7 +70,7 @@ func TestSkillZipRepairHTTP(t *testing.T) {
 	}
 	post(f.human, false)
 	got, e := f.svc.ResolveSkills(testCtx, f.human, SkillResolveInput{Scope: scopeA, CheckLinks: true, Refs: []string{"restore@latest-approved", "restore@2"}})
-	if e != nil || len(got.Items) != 2 || len(got.Items[0].MissingLinks) != 1 || got.Items[1].Instructions != doc || len(got.Items[1].MissingLinks) != 0 || got.Items[1].Bundle.SHA256 != preview.RepairPreview.SHA256 {
+	if e != nil || len(got.Items) != 2 || len(got.Items[0].MissingLinks) != 1 || got.Items[1].Instructions != doc || len(got.Items[1].MissingLinks) != 0 || got.Items[1].Bundle.Files[2].Omitted != "secret" || got.Items[1].Bundle.SHA256 != preview.RepairPreview.SHA256 {
 		t.Fatal(got, e)
 	}
 }
