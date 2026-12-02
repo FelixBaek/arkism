@@ -265,3 +265,30 @@ func TestSkillBundleRepairReview(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestApprovedNestedCompanionLinks(t *testing.T) {
+	f := newFixture(t)
+	const id = "team/repo/skills/writing/editor"
+	in := ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/approved/" + id + "/SKILL.md",
+		Content:  "# Editor\n[outline](template.sh) [check](scripts/check.sh) [other](scripts/other.sh)\n",
+		Analysis: detailedSkillAnalysis(), Bundle: bundleForTest(
+			SkillBundleFile{Path: "skills/writing/editor/scripts/check.sh", Content: "approved check"},
+			SkillBundleFile{Path: "skills/writing/editor/template.sh", Content: "approved outline"},
+			SkillBundleFile{Path: "skills/writing/sibling/scripts/other.sh", Content: "sibling"},
+		)}
+	if _, err := f.svc.ImportSkill(testCtx, f.human, in); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.svc.ResolveSkills(testCtx, f.agent, SkillResolveInput{Scope: scopeA, Refs: []string{id + "@latest-approved"}, CheckLinks: true})
+	if err != nil || len(result.Items) != 1 {
+		t.Fatal(err)
+	}
+	item := result.Items[0]
+	if item.Error != "" || strings.Join(item.MissingLinks, ",") != "scripts/other.sh" {
+		t.Fatal(item.Error, item.MissingLinks)
+	}
+	item.Provenance = nil
+	if len(missingBundleLinks(&item)) != 3 {
+		t.Fatal("missing provenance must not authorize a relative lookup")
+	}
+}

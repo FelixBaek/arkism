@@ -360,20 +360,28 @@ func checkResolvedLinks(items []ResolvedSkill) {
 	for i := range items {
 		item := &items[i]
 		if item.Error == "" {
-			item.MissingLinks = missingBundleLinks(item.Instructions, item.Bundle)
+			item.MissingLinks = missingBundleLinks(item)
 		}
 	}
 }
 
 // Hash-only entries are present and carry their own omission reason.
-func missingBundleLinks(body string, bundle *SkillBundle) []string {
+func missingBundleLinks(item *ResolvedSkill) []string {
+	bundle := item.Bundle
 	present := map[string]bool{}
 	if bundle != nil {
 		for _, f := range bundle.Files {
 			present[f.Path] = true
 		}
 	}
-	return skilllinks.Missing(body, func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool { return present[path] })
+	source := ""
+	if item.Provenance != nil {
+		source = item.Provenance.SourcePath
+	}
+	has := func(name string) bool { return present[name] }
+	return skilllinks.Missing(item.Instructions, func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
+		return PinnedCompanionPath(path, item.SkillID, source, has) != ""
+	})
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {
