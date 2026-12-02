@@ -1,0 +1,135 @@
+import { approvedPairEvidence, omissionReason } from "./skillSelectionView.mjs";
+
+function comparison(deps, pair) {
+  const {el, raw} = deps, [a,b] = pair, box = el("div");
+  const same = v => v ? "같음" : "다름";
+  function status(label, value) {
+    const line = el("p","meta");
+    line.append(el("span","",label), " · ", el("strong","",value));
+    box.append(line);
+  }
+  status("본문", same(a.bodyHash === b.bodyHash));
+  status("보조 파일 지문", a.files && b.files ? same(a.bundleHash === b.bundleHash) : "확인 불가");
+  let first = -1;
+  if (a.body !== b.body) {
+    const x = a.body.split("\n"), y = b.body.split("\n");
+    let n = 0;
+    while (n < x.length && x[n] === y[n]) n++;
+    first = n;
+    status("처음 다른 줄", String(n + 1));
+  }
+  const columns = el("div","skill-pair-columns");
+  for (const v of pair) {
+    const col = el("section");
+    const body = raw(el("pre","skill-instructions"));
+    body.tabIndex = 0;
+    const lines = v.body.split("\n");
+    if (first >= 0 && first < lines.length) {
+      if (first) body.append(lines.slice(0,first).join("\n") + "\n");
+      body.append(el("mark","",lines[first]));
+      if (first + 1 < lines.length) body.append("\n" + lines.slice(first+1).join("\n"));
+    } else body.append(v.body);
+    col.append(raw(el("strong","",v.name || v.id)), raw(el("p","meta",v.id + " @" + v.version)), body);
+    const hashes = el("details");
+    hashes.append(el("summary","","SHA-256"),el("p","meta","본문"),raw(el("code","",v.bodyHash)),
+      el("p","meta","보조 파일 지문"),v.bundleHash ? raw(el("code","",v.bundleHash)) : el("span","","명세 미기재"));
+    col.append(hashes);
+    columns.append(col);
+  }
+  box.append(columns);
+  const paths = [...new Set(pair.flatMap(v => v.files ? [...v.files.keys()] : []))].sort();
+  if (!paths.length) return box;
+  const pick = el("select"), label = el("label","field","보조 파일 지문"), detail = el("div");
+  const differs = path => a.files?.get(path)?.sha256 !== b.files?.get(path)?.sha256;
+  for (const path of paths) {
+    const op = raw(el("option","",path));
+    op.value = path;
+    pick.append(op);
+  }
+  pick.value = paths.find(differs) || paths[0];
+  label.append(pick);
+  box.append(label,detail);
+  function show() {
+    detail.replaceChildren();
+    for (const v of pair) {
+      const file = v.files?.get(pick.value), line = el("p","meta");
+      line.append(raw(el("code","",v.id)), " · ");
+      if (file) {
+        line.append(raw(el("code","",file.sha256)), " · ", el("span","",file.omitted ? "지문만 제공" : "본문 포함"));
+        if (file.omitted) line.append(" · ", el("span","",omissionReason[file.omitted]));
+      } else line.append(el("span","",v.files ? "목록에 없음" : "명세 미기재"));
+      detail.append(line);
+    }
+  }
+  pick.addEventListener("change",show);
+  show();
+  return box;
+}
+
+export function skillPairView(deps, left) {
+  const {el,state,button,raw} = deps;
+  const panel = el("details","skill-selection-compare skill-pair-compare");
+  const input = el("input"), label = el("label","field","스킬 검색");
+  input.type = "search";
+  input.maxLength = 256;
+  label.append(input);
+  const controls = el("div"), result = el("div");
+  result.setAttribute("aria-live","polite");
+  const owner = () => JSON.stringify([state.server,state.token,state.scope,state.connection?.generation,state.view,state.selected,state.skillPage]);
+  const origin = owner();
+  let turn = 0;
+  const live = n => n === turn && panel.open && panel.isConnected && owner() === origin;
+  const loading = () => el("p","meta","불러오는 중…");
+  const warning = () => el("p","meta","두 승인판을 확인할 수 없어요. 스킬과 접근 권한을 다시 확인해 주세요.");
+  function clear() {
+    turn++;
+    controls.replaceChildren();
+    result.replaceChildren();
+  }
+  async function search(cursor = "") {
+    clear();
+    const n = turn;
+    if (!live(n)) return;
+    result.append(loading());
+    try {
+      const page = await deps.request("/v1/skills/query",{method:"POST",body:JSON.stringify({
+        scope:state.scope, q:input.value.trim(), state:"all", sort:"name", limit:50, cursor
+      })});
+      if (!live(n)) return;
+      if (!Array.isArray(page?.items) || page.items.length > 50 || typeof page.next_cursor !== "string" ||
+          (cursor && page.next_cursor === cursor)) throw Error("invalid_page");
+      const rows = page.items.filter(row => row.id !== left.id);
+      result.replaceChildren();
+      if (rows.length) {
+        const pick = el("select"), choice = el("label","field","선택");
+        rows.forEach((row,i) => {
+          const op = raw(el("option","",row.name + " · " + row.id));
+          op.value = String(i);
+          pick.append(op);
+        });
+        pick.value = "0";
+        choice.append(pick);
+        pick.addEventListener("change",() => { turn++; result.replaceChildren(); });
+        controls.append(choice,button("비교","small",null,async () => {
+          const current = ++turn;
+          if (!live(current) || !pick.isConnected) return;
+          result.replaceChildren(loading());
+          try {
+            const pair = await approvedPairEvidence(deps,left,rows[Number(pick.value)],() => live(current));
+            if (live(current)) result.replaceChildren(comparison(deps,pair));
+          } catch { if (live(current)) result.replaceChildren(warning()); }
+        }));
+      } else result.append(el("p","meta","검색 결과 없음"));
+      if (page.next_cursor) controls.append(button("다음","small",null,() => search(page.next_cursor)));
+    } catch { if (live(n)) result.replaceChildren(warning()); }
+  }
+  input.addEventListener("input",clear);
+  input.addEventListener("keydown",e => {
+    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); search(); }
+  });
+  panel.addEventListener("toggle",() => { if (!panel.open) clear(); });
+  panel.append(el("summary","","다른 승인 스킬과 비교"),
+    el("p","meta","이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다."),
+    label,button("검색","small",null,() => search()),controls,result);
+  return panel;
+}

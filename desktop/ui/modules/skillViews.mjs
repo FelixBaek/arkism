@@ -2,6 +2,7 @@ import { skillZipRepair } from "./skillZipRepair.mjs";
 import { sharedSkillReference } from "./sharedSkillReference.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 import { approvedCompanionFiles, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
+import { skillPairView } from "./skillPairView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
 
@@ -676,7 +677,7 @@ export function createSkillViews(deps) {
     const checks = link("품질·보안 검사, 에이전트별 사용 기록 ›", () => { more.hidden = !more.hidden; checks.setAttribute("aria-expanded", String(!more.hidden)); });
     checks.setAttribute("aria-expanded", "false");
     rec.append(skFacts([["이력", history], ["검사·사용", checks]]), more);
-    if (sk.status !== "deprecated") rec.append(skillSelectionView(deps, sk.id));
+    if (sk.status !== "deprecated") rec.append(skillSelectionView(deps, sk.id), skillPairView(deps, sk));
     parts.push(rec);
     const foot = deps.el("div", "v4s-trash");
     if (sk.version_id) foot.append(deps.button("zip으로 내보내기", "ghost", null, () => exportSkillZip(sk)));

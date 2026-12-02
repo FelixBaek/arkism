@@ -2,6 +2,13 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["es"] = {
  "strings": {
+ "다름": "Diferentes",
+ "지문만 제공": "Solo huella",
+ "보조 파일 지문": "Huellas de archivos auxiliares",
+ "처음 다른 줄": "Primera línea diferente",
+ "다른 승인 스킬과 비교": "Comparar con otra habilidad aprobada",
+ "두 승인판을 확인할 수 없어요. 스킬과 접근 권한을 다시 확인해 주세요.": "No se pudieron verificar ambas versiones aprobadas. Revisa las habilidades y tus permisos.",
+ "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Nombres y descripciones similares pueden tener significados distintos. Compara las instrucciones y las huellas de los archivos auxiliares de las dos últimas versiones aprobadas.",
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Faltan en el paquete de instalación algunos archivos a los que hace referencia esta habilidad.",
  "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Rutas citadas ausentes de la versión aprobada (hasta 32)",
  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Verifica la fuente y la necesidad. Restaura las rutas junto al SKILL.md instalado sin sobrescribir archivos.",
