@@ -62,7 +62,7 @@ func dynamicsMeasureBurst(h *dynamicsMeasureHarness, base MemoryOutcomeInput, n 
 
 // dynamicsMeasureRestart expires the current lease and swaps in a fresh runtime,
 // as a restarted worker process would see it; the old claim must be fenced.
-func dynamicsMeasureRestart(t *testing.T, p *nativePGFixture, mode string) map[string]any {
+func dynamicsMeasureRestart(t *testing.T, p *nativePGFixture) map[string]any {
 	t.Helper()
 	out := map[string]any{"pending_before": dynamicsRebindCoordinator(t, p.admin).DynamicsLoad.Count}
 	old, err := p.worker.claimDynamics(testCtx, scopeA)
@@ -77,9 +77,7 @@ func dynamicsMeasureRestart(t *testing.T, p *nativePGFixture, mode string) map[s
 		c.DynamicsLoad.LeaseUntilNS = dynamicsNowNS() - 1
 		return dynamicsReplace(ctx, tx, c)
 	}), nil, "expire lease")
-	config := dynamicsFixtureConfig()
-	config.Mode = mode
-	restart := dynamicsFixtureRuntime(t, config)
+	restart := dynamicsFixtureRuntime(t, p.worker.DynamicsLoad.config)
 	p.checker.DynamicsLoad, p.worker.DynamicsLoad = restart, restart
 	if _, err = restart.DynamicsSnapshot(scopeA, dynamicsNowNS()); err == nil {
 		t.Fatal("restart inherited the snapshot cache")
@@ -184,7 +182,7 @@ func (h *dynamicsMeasureHarness) drain() {
 func dynamicsMeasureConditions(t *testing.T, mode, runID string) map[string]any {
 	t.Helper()
 	p, shadow, search := dynamicsFunctionalSetup(t)
-	config := dynamicsFixtureConfig()
+	config := dynamicsDrainConfig()
 	config.Mode = mode
 	runtime := dynamicsFixtureRuntime(t, config)
 	p.checker.DynamicsLoad, p.worker.DynamicsLoad = runtime, runtime
@@ -214,7 +212,7 @@ func dynamicsMeasureConditions(t *testing.T, mode, runID string) map[string]any 
 	cold := searchAt("cold")
 	burst := dynamicsMeasureBurst(h, p.in, 6)
 	h.witness()
-	restart := dynamicsMeasureRestart(t, p, mode)
+	restart := dynamicsMeasureRestart(t, p)
 	h.drain()
 	h.publish()
 	warm := searchAt("warm")
@@ -229,7 +227,8 @@ func dynamicsMeasureConditions(t *testing.T, mode, runID string) map[string]any 
 	final := dynamicsRebindCoordinator(t, p.admin).DynamicsLoad
 	return map[string]any{
 		"run_id": runID, "mode": mode, "ingress": h.ingress, "requests": h.rows,
-		"cold_search": cold.SearchStatus, "warm_search": warm.SearchStatus, "after_delete_search": after.SearchStatus,
+		"worker_limits": config.Limits,
+		"cold_search":   cold.SearchStatus, "warm_search": warm.SearchStatus, "after_delete_search": after.SearchStatus,
 		"warm_serves_target": served["warm"], "after_delete_serves_target": served["after_delete"],
 		"after_repair_search": afterRepair.SearchStatus, "after_repair_serves_target": served["after_repair"], "repair": repaired,
 		"burst_statuses": dynamicsMeasureStatuses(burst),
