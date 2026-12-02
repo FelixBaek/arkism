@@ -116,11 +116,11 @@ test("approved companion list binds bytes to the opened version and exposes only
   const item={ref:"demo@latest-approved",skill_id:id,version_id:versions[1],bundle:b};
   const deps={state:{scope},request:async()=>({items:[item]})};
   const skill={id,version_id:versions[1]}, version={id:versions[1],skill_id:id,skill_bundle_sha256:b.sha256};
-  const files=await approvedCompanionFiles(deps,skill,version);
+  const {files}=await approvedCompanionFiles(deps,skill,version);
   assert.deepEqual([...files.keys()],["reference.md"]);
   assert.ok(!JSON.stringify([...files]).includes(marker));
   await assert.rejects(approvedCompanionFiles(deps,skill,{...version,id:versions[0]}));
   item.bundle=null;
   await assert.rejects(approvedCompanionFiles(deps,skill,version));
-  assert.equal(await approvedCompanionFiles(deps,skill,{...version,skill_bundle_sha256:""}),null);
+  assert.deepEqual(await approvedCompanionFiles(deps,skill,{...version,skill_bundle_sha256:""}),{files:null,missing:[]});
 });

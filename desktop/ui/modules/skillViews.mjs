@@ -710,7 +710,7 @@ export function createSkillViews(deps) {
           if (show.disabled) return;
           show.disabled = true;
           try {
-            const files = await approvedCompanionFiles(deps, sk, v);
+            const { files, missing } = await approvedCompanionFiles(deps, sk, v);
             if (!area.isConnected || deps.generation !== g) return;
             list.replaceChildren();
             for (const [name, file] of files || []) {
@@ -725,6 +725,16 @@ export function createSkillViews(deps) {
               list.append(row);
             }
             if (!list.childNodes.length) list.append(deps.el("li", "meta", "이 승인 버전에 보관된 보조 파일이 없어요."));
+            if (missing.length) {
+              const repair = deps.el("li", "");
+              repair.append(deps.el("strong", "", "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)"));
+              for (const name of missing) repair.append(deps.raw(deps.el("div", "mono", name)));
+              repair.append(deps.el("p", "meta", "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요."));
+              if (sk.source_path) repair.append(deps.raw(deps.el("div", "mono", sk.source_path)));
+              repair.append(deps.el("p", "meta", "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요."));
+              repair.append(link("버전 후보 검토", () => openSkillPage({ kind: "improve", id: sk.id, step: 2 })));
+              list.append(repair);
+            }
             loaded = true;
           } catch {
             list.replaceChildren(deps.el("li", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));

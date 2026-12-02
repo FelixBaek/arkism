@@ -38,18 +38,24 @@ async function manifest(bundle) {
   if (await sha(manifestLines.join("")) !== bundle.sha256) fail();
   return files;
 }
-async function approvedBundle(deps, skill, version) {
+async function approvedItem(deps, skill, version, check_links) {
   const ref = skill.id + "@latest-approved";
-  const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref] }) });
+  const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref], check_links }) });
   const item = batch?.items?.[0];
   if (batch?.items?.length !== 1 || !item || item.error || item.ref !== ref || item.skill_id !== skill.id ||
       item.version_id !== skill.version_id || version.id !== item.version_id || version.skill_id !== skill.id ||
       (version.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "")) fail();
-  return item.bundle;
+  return item;
 }
 
 export async function approvedCompanionFiles(deps, skill, version) {
-  return await manifest(await approvedBundle(deps, skill, version));
+  const item = await approvedItem(deps, skill, version, true);
+  const files = await manifest(item.bundle);
+  const missing = item.missing_links ?? [];
+  if (!Array.isArray(missing) || missing.length > 32 || missing.some(name =>
+      typeof name !== "string" || name.length > 512 || name === "SKILL.md" || files?.has(name) ||
+      /[\\:]/.test(name) || name.split("/").some(part => !part || part.startsWith(".")))) fail();
+  return { files, missing };
 }
 
 export function companionPreview(deps, skill, version, name, digest, label) {
@@ -66,7 +72,7 @@ export function companionPreview(deps, skill, version, name, digest, label) {
     body.append(deps.el("small", "meta", "불러오는 중…"));
     try {
       if (!matchesScope(version, deps.state.scope)) fail();
-      const bundle = await approvedBundle(deps, skill, version);
+      const { bundle } = await approvedItem(deps, skill, version);
       const files = await manifest(bundle);
       const file = files?.get(name);
       if (!file || file.omitted || file.sha256 !== digest) fail();

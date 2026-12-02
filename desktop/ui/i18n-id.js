@@ -3,6 +3,10 @@
 (window.ArkismI18nDicts ||= {})["id"] = {
  "strings": {
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Beberapa berkas yang dirujuk oleh skill ini tidak ada dalam paket instalasi.",
+ "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Jalur rujukan yang hilang dari versi disetujui (maksimal 32)",
+ "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Periksa sumber dan kebutuhan. Pulihkan jalur di samping SKILL.md terpasang tanpa menimpa berkas.",
+ "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Folder terkelola diperiksa saat mulai dan sekitar setiap 10 menit. Tinjau perubahan dan evaluasi independen untuk keterampilan yang sama. Versi aktif tetap hingga persetujuan dan penerapan.",
+ "버전 후보 검토": "Tinjau versi kandidat",
  "승인 버전의 보조 파일": "Berkas pendamping versi yang disetujui",
  "해시만 보관": "Hanya hash",
  "이 승인 버전에 보관된 보조 파일이 없어요.": "Tidak ada berkas pendamping yang disimpan untuk versi ini.",

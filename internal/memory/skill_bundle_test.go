@@ -237,3 +237,27 @@ func checkSkillBundleVersions(t *testing.T, f *fixture) {
 		t.Fatal("corrupt bundle returned", e)
 	}
 }
+
+func TestSkillBundleRepairReview(t *testing.T) {
+	f := newFixture(t)
+	in := ImportSkillInput{Scope: scopeA, SkillID: "restore", Path: "/skills/restore/SKILL.md", Content: "# Review\n[Guide](references/guide.md) [Outside](../outside.md)", Analysis: detailedSkillAnalysis()}
+	active, err := f.svc.ImportSkill(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Bundle = bundleForTest(SkillBundleFile{Path: "references/guide.md", Content: "Review this example."})
+	made, err := f.svc.ImportSkill(testCtx, f.human, in)
+	if err != nil || made.Record.Status != "candidate" || made.Skill.ActiveVersion != active.Record.ID {
+		t.Fatal(err)
+	}
+	req := SkillResolveInput{Scope: scopeA, Refs: []string{"restore@latest-approved", "restore@2"}, CheckLinks: true}
+	got, err := f.svc.ResolveSkills(testCtx, f.agent, req)
+	if err != nil || len(got.Items) != 2 || len(got.Items[0].MissingLinks) != 1 || got.Items[0].MissingLinks[0] != "references/guide.md" || got.Items[1].Bundle == nil || len(got.Items[1].MissingLinks) != 0 {
+		t.Fatal(got, err)
+	}
+	req.CheckLinks = false
+	got, err = f.svc.ResolveSkills(testCtx, f.agent, req)
+	if err != nil || len(got.Items) != 2 || got.Items[0].MissingLinks != nil {
+		t.Fatal(got, err)
+	}
+}

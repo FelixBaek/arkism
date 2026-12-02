@@ -56128,6 +56128,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "check_links":{"type":"boolean","description":"Check documented relative links against each resolved manifest."},
           "trial_id":{"type":"string","description":"Explicit trial. Requires one latest-approved ref and runtime. Never a general pin or offline authorization."},
           "runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},
           "scope": {"$ref": "#/components/schemas/Scope"},
@@ -56139,6 +56140,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "missing_links":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"When requested, up to 32 recognized paths absent from this snapshot. Hash-only files are listed separately in bundle."},
           "bundle":{"$ref":"#/components/schemas/SkillBundle"},
 
           "trial_id":{"type":"string"},

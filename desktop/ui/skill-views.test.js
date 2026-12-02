@@ -647,7 +647,7 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   const s = await views({skills:[sk], handler(path) {
     if (path !== "/v1/skills/resolve") return version;
     if (++resolveCalls === 1) throw Error("connection down");
-    return {items:[{ref:"guide@latest-approved",skill_id:sk.id,version_id:version.id,bundle}]};
+    return {items:[{ref:"guide@latest-approved",skill_id:sk.id,version_id:version.id,bundle,missing_links:["references/absent.md"]}]};
   }});
   version.scope = s.state.scope;
   s.state.selected = "skill:guide";
@@ -660,7 +660,8 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   show.click();
   for (let i=0; i<30 && show.disabled; i++) await new Promise(resolve => setTimeout(resolve, 5));
   const list = show.parentNode.querySelector("ul");
-  assert.deepEqual(list.children.map(row => row.textContent), ["guide.md", "sample.bin해시만 보관 · 바이너리"]);
+  assert.match(list.children[2].textContent, /references\/absent.md/);
+  assert.deepEqual(list.children.slice(0,2).map(row => row.textContent), ["guide.md", "sample.bin해시만 보관 · 바이너리"]);
   show.click();
   assert.equal(list.hidden, true);
   show.click();
