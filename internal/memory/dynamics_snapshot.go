@@ -77,7 +77,7 @@ func (s *Service) PublishDynamicsSnapshot(ctx context.Context, token string, sco
 		return err
 	}
 	var snapshot *DynamicsLoadSnapshot
-	err = s.Repo.Transaction(bound, func(ctx context.Context, tx Tx) error {
+	err = s.searchPublicationTransaction(bound, scope, func(ctx context.Context, tx Tx) error {
 		snapshot = nil
 		var e error
 		snapshot, e = s.buildDynamicsSnapshotTx(ctx, tx, scope, false)
