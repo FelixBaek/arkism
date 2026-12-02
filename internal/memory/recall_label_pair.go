@@ -1,0 +1,79 @@
+package memory
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// preferLabelPair breaks a vector ambiguity when the query names two labels
+// and the vector leader has only one. Keep every admitted candidate and its
+// distance. Ambiguous labels and unlabelled leaders retain their original rank.
+func preferLabelPair(query string, hits []Hit) []Hit {
+	if len(hits) < 2 || len(hits[0].Tags) == 0 || !slices.Contains(hits[0].Reasons, reasonVector) {
+		return hits
+	}
+	query = " " + strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("?!,。？！", r)
+	}), " ") + " "
+	matches := map[string]int{}
+	best := -1
+	for i, h := range hits {
+		if !slices.Contains(h.Reasons, reasonVector) {
+			return hits
+		}
+		n := matchingPairLabels(query, h.Tags, matches)
+		if n < 0 || i == 0 && n != 1 {
+			return hits
+		}
+		if n == 2 && best < 0 {
+			best = i
+		}
+	}
+	if best < 0 {
+		return hits
+	}
+	ranked := slices.Clone(hits)
+	copy(ranked[1:], hits[:best])
+	ranked[0] = hits[best]
+	ranked[0].Reasons = append(slices.Clone(ranked[0].Reasons), "label_pair")
+	return ranked
+}
+
+// Return -1 if any matched labels overlap or a third label makes the pair ambiguous.
+func matchingPairLabels(query string, tags []string, matches map[string]int) int {
+	first := ""
+	count := 0
+	for _, tag := range tags {
+		if !IsRecallLabel(tag) {
+			continue
+		}
+		label := strings.ToLower(tag)
+		if _, ok := matches[label]; !ok {
+			pos := strings.Index(query, " "+label+" ")
+			if pos < 0 {
+				continue
+			}
+			if len(matches) == 2 || overlapsPairLabel(matches, label, pos) {
+				return -1
+			}
+			matches[label] = pos
+		}
+		if first == "" {
+			first = label
+			count = 1
+		} else if first != label {
+			count = 2
+		}
+	}
+	return count
+}
+
+func overlapsPairLabel(matches map[string]int, label string, pos int) bool {
+	for other, start := range matches {
+		if pos < start+len(other) && start < pos+len(label) {
+			return true
+		}
+	}
+	return false
+}
