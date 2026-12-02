@@ -1,0 +1,101 @@
+package memory
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func testRepairArchive(t *testing.T, pairs ...string) []byte {
+	t.Helper()
+	var files []archiveFile
+	for i := 0; i < len(pairs); i += 2 {
+		files = append(files, archiveFile{name: pairs[i], body: []byte(pairs[i+1])})
+	}
+	raw, err := zipArchive(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestSkillZipRepairHTTP(t *testing.T) {
+	f := newFixture(t)
+	const doc = "# Review\n[Guide](refs/guide.md)"
+	in := ImportSkillInput{Scope: scopeA, SkillID: "restore", Path: "detached/SKILL.md", Content: doc, Analysis: detailedSkillAnalysis()}
+	first, e := f.svc.ImportSkill(testCtx, f.human, in)
+	if e != nil {
+		t.Fatal(e)
+	}
+	in.ZipRepair = &SkillZipRepair{BaseVersion: first.Record.ID, Archive: testRepairArchive(t, "example/SKILL.md", doc, "example/refs/guide.md", "checked", "example/LICENSE", "terms")}
+	post := func(token string, success bool) ImportSkillResult {
+		t.Helper()
+		b, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/v1/skills/import", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, req)
+		if (w.Code == 200) != success {
+			t.Fatalf("unexpected %d: %s", w.Code, w.Body.String())
+		}
+		var got ImportSkillResult
+		if success && json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatal("invalid response")
+		}
+		return got
+	}
+	post(f.agent, false)
+	in.Scope.ProjectID = "different"
+	post(f.human, false)
+	in.Scope = scopeA
+	preview := post(f.human, true)
+	if preview.RepairPreview == nil || len(preview.RepairPreview.Files) != 2 || preview.Record.ID != first.Record.ID {
+		t.Fatal("missing preview")
+	}
+	in.ZipRepair.ReviewedSHA256 = "stale"
+	post(f.human, false)
+	in.ZipRepair.ReviewedSHA256 = preview.RepairPreview.SHA256
+	in.ZipRepair.BaseVersion = "stale"
+	post(f.human, false)
+	in.ZipRepair.BaseVersion = first.Record.ID
+	made := post(f.human, true)
+	if made.Skill.ActiveVersion != first.Record.ID || made.Version != 2 || made.Record.Status != "candidate" || made.Record.ApprovedBy != "" || made.Record.BaseVersion != first.Record.ID {
+		t.Fatal("not an inert candidate")
+	}
+	post(f.human, false)
+	got, e := f.svc.ResolveSkills(testCtx, f.human, SkillResolveInput{Scope: scopeA, CheckLinks: true, Refs: []string{"restore@latest-approved", "restore@2"}})
+	if e != nil || len(got.Items) != 2 || len(got.Items[0].MissingLinks) != 1 || got.Items[1].Instructions != doc || len(got.Items[1].MissingLinks) != 0 || got.Items[1].Bundle.SHA256 != preview.RepairPreview.SHA256 {
+		t.Fatal(got, e)
+	}
+}
+
+func TestSkillZipRejectsUnsafeRepair(t *testing.T) {
+	item := ResolvedSkill{Instructions: "body", MissingLinks: []string{"ref.md"}}
+	for _, pairs := range [][]string{
+		{"SKILL.md", "changed", "ref.md", "ok"},
+		{"SKILL.md", "body", "ref.md", "ok", "../outside", "no"},
+		{"SKILL.md", "body", "ref.md", "a", "REF.md", "b"},
+		{"SKILL.md", "body", "ref.md", "a", "other/SKILL.md", "b"},
+		{"folder/SKILL.md", "body", "ref.md", "outside"},
+		{"SKILL.md", "body", "ref.md", "\x00"},
+		{"SKILL.md", "body", "ref.md", "password=synthetic-example"},
+		{"SKILL.md", "body", "ref.md", strings.Repeat("a", maxSkillFileBytes+1)},
+		{"SKILL.md", "body", "unrelated.md", "ok"},
+		{"ref.md", "missing body"},
+	} {
+		if _, e := repairBundle(testRepairArchive(t, pairs...), item); e == nil {
+			t.Fatal("accepted invalid archive")
+		}
+	}
+	for _, raw := range [][]byte{nil, make([]byte, (2<<20)+1)} {
+		if _, e := repairBundle(raw, item); e == nil {
+			t.Fatal("invalid archive")
+		}
+	}
+}

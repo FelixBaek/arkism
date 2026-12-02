@@ -56056,10 +56056,17 @@
           ]}}
         }
       },
+      "SkillZipRepair": {
+        "type":"object","additionalProperties":false,
+        "description":"Human import only. In this mode the active version supplies path, body and metadata. Without reviewed_sha256, returns a preview without writing. Echo the preview digest with the same ZIP to create a candidate only.",
+        "properties":{"base_version":{"type":"string"},"archive":{"type":"string","format":"byte","description":"Base64 ZIP up to 2 MiB with the identical SKILL.md and text companions."},"reviewed_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+        "required":["base_version","archive"]
+      },
       "ImportSkillInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "zip_repair": {"$ref":"#/components/schemas/SkillZipRepair"},
           "bundle":{"$ref":"#/components/schemas/SkillBundle"},
 
           "comparison_plan": {"$ref": "#/components/schemas/SkillComparisonPlan"},
@@ -56078,6 +56085,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "repair_preview":{"$ref":"#/components/schemas/SkillBundle"},
           "comparison_plan_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$","description":"Hash to echo in the independent comparison report; absent for ordinary imports."},
           "skill": {"$ref": "#/components/schemas/Record"},
           "record": {"$ref": "#/components/schemas/Record"},

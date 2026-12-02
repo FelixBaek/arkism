@@ -16,7 +16,7 @@ function matchesScope(row, scope) {
   return row?.scope && scopeKeys.every(k => (row.scope[k] || "") === (scope[k] || "")) && !row.content_erased && !row.privacy_quarantined;
 }
 
-async function manifest(bundle) {
+export async function manifest(bundle) {
   if (bundle == null) return null;
   if (!hashPattern.test(bundle.sha256) || !Array.isArray(bundle.files) || bundle.files.length > 2048) fail();
   let previous = "";

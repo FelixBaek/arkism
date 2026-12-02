@@ -17,6 +17,8 @@ import (
 const importedSkillBaselineKind = "imported_skill_baseline"
 
 type ImportSkillInput struct {
+	ZipRepair      *SkillZipRepair `json:"zip_repair,omitempty"`
+	repairBase     string
 	Bundle         *SkillBundle         `json:"bundle,omitempty"`
 	ComparisonPlan *SkillComparisonPlan `json:"comparison_plan,omitempty"`
 	Scope          Scope                `json:"scope"`
@@ -32,10 +34,11 @@ type ImportSkillInput struct {
 }
 
 type ImportSkillResult struct {
-	ComparisonPlanSHA256 string `json:"comparison_plan_sha256,omitempty"`
-	Skill                Record `json:"skill"`
-	Record               Record `json:"record"`
-	Reused               bool   `json:"reused"`
+	RepairPreview        *SkillBundle `json:"repair_preview,omitempty"`
+	ComparisonPlanSHA256 string       `json:"comparison_plan_sha256,omitempty"`
+	Skill                Record       `json:"skill"`
+	Record               Record       `json:"record"`
+	Reused               bool         `json:"reused"`
 	// Version is the public number (skill_id@version).
 	Version int `json:"version"`
 }
@@ -325,6 +328,9 @@ func listedCompatibility(version, skill Record) map[string]string {
 }
 
 func (s *Service) ImportSkill(ctx context.Context, token string, in ImportSkillInput) (ImportSkillResult, error) {
+	if in.ZipRepair != nil {
+		return s.repairSkillZip(ctx, token, in)
+	}
 	return s.importSkill(ctx, token, in, nil)
 }
 
@@ -360,7 +366,7 @@ func skillSizeReason(in ImportSkillInput) error {
 }
 
 func invalidImportSkillInput(in ImportSkillInput) bool {
-	return !validSkillBundle(in.Bundle) || !validComparisonPlan(in.ComparisonPlan) || !validScope(in.Scope) || !validRunLabel(in.SkillID, 256) || in.Path == "" || len(in.Path) > 4096 || strings.TrimSpace(in.Path) != in.Path || strings.IndexFunc(in.Path, unicode.IsControl) >= 0 || !strings.HasSuffix(in.Path, "SKILL.md") || strings.TrimSpace(in.Content) == "" || len(in.Content) > maxSkillContentBytes || in.Analysis == nil || !validSkillOrigin(in.Origin) || !validSkillCompatibility(in.Compatibility)
+	return in.ZipRepair != nil || !validSkillBundle(in.Bundle) || !validComparisonPlan(in.ComparisonPlan) || !validScope(in.Scope) || !validRunLabel(in.SkillID, 256) || in.Path == "" || len(in.Path) > 4096 || strings.TrimSpace(in.Path) != in.Path || strings.IndexFunc(in.Path, unicode.IsControl) >= 0 || !strings.HasSuffix(in.Path, "SKILL.md") || strings.TrimSpace(in.Content) == "" || len(in.Content) > maxSkillContentBytes || in.Analysis == nil || !validSkillOrigin(in.Origin) || !validSkillCompatibility(in.Compatibility)
 }
 
 // Snapshot caller-owned slices; secrets are withheld (hash only), never redacted in place.
@@ -559,7 +565,13 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 				return e
 			}
 		}
+		if e := checkRepairBase(ctx, tx, in, versionID); e != nil {
+			return e
+		}
 		if existing, e := tx.Get(ctx, colSkillVersions, in.Scope, versionID); e == nil {
+			if in.repairBase != "" {
+				return ErrConflict
+			}
 			reused, e := reusedImportedSkill(ctx, tx, in, proposal, existing, contentHash, decision)
 			if e != nil {
 				return e
