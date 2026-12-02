@@ -442,13 +442,21 @@ export function createSkillViews(deps) {
       restore();
       return;
     }
-    const fresh = deps.state.skillTab === "all" && deps.state.skillCat === "all" && !deps.state.skillModel && !deps.state.query;
-    if (!items.length && catalogState.ready && fresh) {
+    const filtered = deps.state.skillTab !== "all" || deps.state.skillCat !== "all" || deps.state.skillModel;
+    if (!items.length && catalogState.ready && !filtered && !deps.state.query) {
       // No skill at all yet: say so, with the one way to get the first.
       const box = deps.el("div", "empty", "아직 스킬이 없어요. GitHub 주소나 zip 파일로 첫 스킬을 설치해 보세요. ");
       box.append(deps.button("스킬 설치", "small", null, () => openSkillPage({ kind: "install" })));
       list.append(box);
-    } else if (!items.length && catalogState.ready) list.append(deps.el("div", "empty", deps.state.query ? "검색과 맞는 스킬이 없어요." : "조건에 맞는 스킬이 없어요."));
+    } else if (!items.length && catalogState.ready) {
+      const box = deps.el("div", "empty");
+      box.append(deps.el("div", "", filtered ? "조건에 맞는 스킬이 없어요." : "검색과 맞는 스킬이 없어요."));
+      if (filtered && deps.state.skillTab !== "trash") box.append(deps.button("필터 초기화", "small", null, () => {
+        Object.assign(deps.state, { skillTab: "all", skillCat: "all", skillModel: "", skillLimit: 0 });
+        deps.render(false);
+      }));
+      list.append(box);
+    }
     const more = collectionFooter({ document, name: collection, total: groups.length, shown: Math.min(limit, groups.length),
       snapshot: () => deps.catalogQuery.snapshot(collection),
       reveal: () => { deps.state.skillLimit = limit + 50; },
