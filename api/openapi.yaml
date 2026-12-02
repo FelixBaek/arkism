@@ -56174,6 +56174,8 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "skill_bundle_sha256":{"type":"string","description":"Recorded companion manifest hash for the verified approved body. This does not guarantee file availability."},
+          "content_hash":{"type":"string","description":"Verified SKILL.md fingerprint."},
           "id": {"type": "string"},
           "version_id": {"type": "string"},
           "version": {"type": "string"},
@@ -73853,6 +73855,7 @@
       "WireResponseSkillListItem": {
         "type": "object",
         "properties": {
+          "skill_bundle_sha256":{"type":"string","description":"Recorded companion manifest hash for the verified approved body. This does not guarantee file availability."},
           "id": {
             "type": "string"
           },
