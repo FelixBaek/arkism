@@ -2,7 +2,7 @@ import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
-import { createSkillSimilarity } from "./modules/skillSimilarity.mjs";
+import { createSkillSimilarity, fingerprintComparison } from "./modules/skillSimilarity.mjs";
 import { retainListFocus } from "./modules/listFocus.mjs";
 import { createVisibleSync } from "./modules/visibleSync.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
@@ -922,6 +922,11 @@ export function startApp() {
   function similarDetail(body, p) {
     const head = el("div", "home-sum-head");
     head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "하나로 합치면 두 스킬을 쓰던 에이전트가 모두 합친 스킬을 써요."));
+    for (const [label,key] of [["SKILL.md ·","content_hash"],["보조 파일 비교 ·","skill_bundle_sha256"]]) {
+      const row = el("p","meta");
+      row.append(el("span","",label)," SHA-256 · ",el("strong","",fingerprintComparison(p.a[key],p.b[key])));
+      head.append(row);
+    }
     const useOfSkill = (sk) => state.data.skillUse?.get(sk.id)?.count || 0;
     const most = Math.max(1, useOfSkill(p.a), useOfSkill(p.b));
     let keep = useOfSkill(p.b) > useOfSkill(p.a) ? p.b : p.a;

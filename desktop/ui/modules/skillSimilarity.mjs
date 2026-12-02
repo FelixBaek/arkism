@@ -66,7 +66,7 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
   }
   function read(records, dismissed) {
     const live = records.filter(skill => skill.status !== "deprecated");
-    const next = JSON.stringify([live.map(skill => [skill.id, skill.name, skill.description, skill.content_hash]), dismissed]);
+    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256]), dismissed]);
     if (next === key) return items;
     key = next; const ticket = runs.begin(), top = [], iterator = compare(live, new Set(dismissed), top);
     items = []; busy = live.length > 150;
@@ -75,4 +75,11 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
     return items;
   }
   return { read, get busy() { return busy; }, reset() { runs.cancel(); key = ""; items = []; busy = false; } };
+}
+
+// Missing fingerprints, including on older catalogs, are never evidence of equality.
+export function fingerprintComparison(a,b) {
+  const valid = h => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+  if (!valid(a) || !valid(b)) return "확인 불가";
+  return a === b ? "같음" : "변경";
 }

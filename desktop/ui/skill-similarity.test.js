@@ -59,3 +59,24 @@ test("similarity distinguishes identical approved text, descriptions in other sc
   b.content_hash = "1".repeat(64);
   assert.deepEqual(engine.read([a,b], []), []);
 });
+
+test("fingerprint evidence distinguishes differences from missing catalog data", async () => {
+  const { fingerprintComparison } = await import("./modules/skillSimilarity.mjs");
+  const a = "a".repeat(64);
+  assert.equal(fingerprintComparison(a,a), "같음");
+  assert.equal(fingerprintComparison(a,"b".repeat(64)), "변경");
+  for (const invalid of [undefined,"","invalid",[a]]) {
+    assert.equal(fingerprintComparison(invalid,invalid), "확인 불가");
+    assert.equal(fingerprintComparison(a,invalid), "확인 불가");
+  }
+});
+test("changing only companion files refreshes the comparison", async () => {
+  const {createSkillSimilarity} = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({notify() {}});
+  const a = {id:"a",name:"alpha",content_hash:"a".repeat(64)};
+  const b = {...a,id:"b"};
+  const first = engine.read([a,b],[]);
+  const refreshed = engine.read([a,{...b,skill_bundle_sha256:"b".repeat(64)}],[]);
+  assert.equal(refreshed.length,1);
+  assert.notEqual(first,refreshed);
+});
