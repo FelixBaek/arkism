@@ -79,7 +79,9 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
 
 // Missing fingerprints, including on older catalogs, are never evidence of equality.
 export function fingerprintComparison(a,b) {
-  const valid = h => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+  // Two empty manifests contain no file evidence, even though their digests match.
+  const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  const valid = h => typeof h === "string" && h !== empty && /^[0-9a-f]{64}$/.test(h);
   if (!valid(a) || !valid(b)) return "확인 불가";
   return a === b ? "같음" : "변경";
 }

@@ -65,7 +65,7 @@ test("fingerprint evidence distinguishes differences from missing catalog data",
   const a = "a".repeat(64);
   assert.equal(fingerprintComparison(a,a), "같음");
   assert.equal(fingerprintComparison(a,"b".repeat(64)), "변경");
-  for (const invalid of [undefined,"","invalid",[a]]) {
+  for (const invalid of [undefined,"","invalid",[a],require("node:crypto").createHash("sha256").digest("hex")]) {
     assert.equal(fingerprintComparison(invalid,invalid), "확인 불가");
     assert.equal(fingerprintComparison(a,invalid), "확인 불가");
   }
