@@ -1765,7 +1765,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/sources/${encodeURIComponent(id)}/derived/count`, query, undefined);
   }
   /** GET /v1/memories — List memories with opt-in historical states */
-  getV1Memories(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number; "project_key"?: string; "q"?: string; "kind"?: "raw" | "semantic" | "episodic" | "procedural" | "user" | "decision" | "lesson"; "status"?: "active" | "superseded" | "conflicted" | "rejected" | "expired"; "include_inactive"?: boolean; "updated_since"?: string; "cursor"?: string; "ignore_case"?: boolean }): Promise<MemoryPage> {
+  getV1Memories(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number; "project_key"?: string; "q"?: string; "kind"?: "raw" | "semantic" | "episodic" | "procedural" | "user" | "decision" | "lesson"; "status"?: "active" | "superseded" | "conflicted" | "rejected" | "expired"; "include_inactive"?: boolean; "tags_all"?: string; "updated_since"?: string; "cursor"?: string; "ignore_case"?: boolean }): Promise<MemoryPage> {
     return this.request("GET", `/v1/memories`, query, undefined);
   }
   /** POST /v1/execution_traces/completed — Store canonical completed trace and source events atomically */

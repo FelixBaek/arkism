@@ -17599,6 +17599,13 @@
             }
           },
           {
+            "name":"tags_all",
+            "in":"query",
+            "required":false,
+            "schema":{"type":"string"},
+            "description":"JSON string array of 1–32 distinct ordinary labels. Every label must match exactly (case-sensitive). Optional q further restricts results."
+          },
+          {
             "name": "updated_since",
             "in": "query",
             "required": false,

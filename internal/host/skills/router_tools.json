@@ -2007,6 +2007,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "tags_all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"type":"string","minLength":1,"maxLength":128},
+          "description": "Memories only. Return active records in session project reach carrying every exact, case-sensitive ordinary label. Use known labels only. Omit query for label-only lookup. Additional labels are allowed. Keep filters when paging."
+        },
         "kind": {
           "type": "string",
           "enum": [
@@ -2038,7 +2046,7 @@
         },
         "cursor": {
           "type": "string",
-          "maxLength": 256,
+          "maxLength": 2048,
           "description": "next_cursor from the previous page"
         },
         "limit": {

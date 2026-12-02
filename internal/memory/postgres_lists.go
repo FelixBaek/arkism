@@ -119,6 +119,10 @@ func (p *Postgres) ListMemories(ctx context.Context, in MemoryListInput) ([]Reco
 		w += fmt.Sprintf(` AND %s > $%d`, pgUpdated, len(args)+6)
 		args = append(args, *in.UpdatedSince)
 	}
+	if len(in.TagsAll) > 0 {
+		w += " AND " + fmt.Sprintf(pgTagsMatch["all_strict"], len(args)+6)
+		args = append(args, in.TagsAll)
+	}
 	if in.Tag != "" {
 		w += fmt.Sprintf(` AND doc->'tags' ? $%d`, len(args)+6)
 		args = append(args, in.Tag)
