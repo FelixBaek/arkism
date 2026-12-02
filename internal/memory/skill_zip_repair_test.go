@@ -83,6 +83,7 @@ func TestSkillZipRejectsUnsafeRepair(t *testing.T) {
 		{"SKILL.md", "body", "ref.md", "a", "REF.md", "b"},
 		{"SKILL.md", "body", "ref.md", "a", "other/SKILL.md", "b"},
 		{"folder/SKILL.md", "body", "ref.md", "outside"},
+		{"SKILL.md", "body", "ref.md", "ok", "docs/skill.md", "not linked"},
 		{"SKILL.md", "body", "ref.md", "\x00"},
 		{"SKILL.md", "body", "ref.md", "password=synthetic-example"},
 		{"SKILL.md", "body", "ref.md", strings.Repeat("a", maxSkillFileBytes+1)},
@@ -97,5 +98,14 @@ func TestSkillZipRejectsUnsafeRepair(t *testing.T) {
 		if _, e := repairBundle(raw, item); e == nil {
 			t.Fatal("invalid archive")
 		}
+	}
+}
+
+func TestSkillZipRepairNestedDocument(t *testing.T) {
+	const body = "[Format](docs/skill.md)"
+	item := ResolvedSkill{Instructions: body, MissingLinks: missingBundleLinks(body, nil)}
+	got, err := repairBundle(testRepairArchive(t, "root/SKILL.md", body, "root/docs/skill.md", "A reference document."), item)
+	if err != nil || len(got.Files) != 1 || got.Files[0].Path != "docs/skill.md" {
+		t.Fatal(got, err)
 	}
 }

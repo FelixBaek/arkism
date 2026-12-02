@@ -102,7 +102,7 @@ func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill)
 			continue
 		}
 		name, ok := strings.CutPrefix(f.Name, prefix)
-		if !ok {
+		if !ok || !validNestedRepairDoc(name, item.MissingLinks) {
 			return nil, ErrInvalid
 		}
 		content, err := readRepairText(f)
@@ -153,7 +153,7 @@ func repairRoot(files []*zip.File) (string, error) {
 			return "", ErrInvalid
 		}
 		seen[lower] = true
-		if lower == "skill.md" || strings.HasSuffix(lower, "/skill.md") {
+		if lower == "skill.md" || (strings.HasSuffix(lower, "/skill.md") && !strings.HasSuffix(name, "/skill.md")) {
 			if doc != "" || !strings.HasSuffix(name, "SKILL.md") || !f.Mode().IsRegular() {
 				return "", ErrInvalid
 			}
@@ -164,6 +164,12 @@ func repairRoot(files []*zip.File) (string, error) {
 		return "", ErrInvalid
 	}
 	return strings.TrimSuffix(doc, "SKILL.md"), nil
+}
+
+// A lowercase skill.md below the selected root may be a reference document.
+// It is inert text, accepted only at the exact path cited by the approved body.
+func validNestedRepairDoc(name string, links []string) bool {
+	return !strings.HasSuffix(name, "/skill.md") || slices.Contains(links, name)
 }
 
 func readRepairText(f *zip.File) (string, error) {
