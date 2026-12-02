@@ -437,7 +437,7 @@ func (s *Service) searchWithActor(ctx context.Context, token string, in SearchIn
 		return ContextBundle{}, Decision{}, ErrUnavailable
 	}
 	defer releaseCommit()
-	if e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+	if e = s.searchPublicationTransaction(ctx, in.Scope, func(ctx context.Context, tx Tx) error {
 		shadow.beginFinal()
 		return commitSearch(ctx, tx, in, d, anchor, run, out, historyRecords, snapshots, usage)
 	}); e != nil {

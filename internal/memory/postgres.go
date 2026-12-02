@@ -152,6 +152,7 @@ func pgVector(e *Embedding) (any, any, any, error) {
 	}
 	return "[" + strings.Join(parts, ",") + "]", e.Space, dim, nil
 }
+
 // classifierWriteRefusal identifies the explicit database guard while preserving
 // ErrDenied for ordinary callers of the repository.
 type classifierWriteRefusal struct{}
@@ -373,47 +374,57 @@ func (p *Postgres) transactionWithIsolation(ctx context.Context, isolation pgx.T
 	if p.tx != nil {
 		return fn(ctx, p)
 	}
+	return p.runTransaction(ctx, isolation, nil, fn)
+}
+
+func (p *Postgres) runTransaction(ctx context.Context, isolation pgx.TxIsoLevel, gate *publicationGate, fn func(context.Context, Tx) error) error {
 	for i := 0; i < txAttempts; i++ {
 		if i > 0 && !txBackoff(ctx, i) {
 			return ErrUnavailable
 		}
-		tx, e := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: isolation})
-		if e != nil {
-			return ErrUnavailable
+		var scope *Scope
+		if gate != nil && (i > 0 || gate.configured) {
+			scope = &gate.scope
 		}
-		if _, e = tx.Exec(ctx, `SELECT arkism.check_maintenance_access()`); e != nil {
-			_ = tx.Rollback(ctx)
-			return pgErr(e)
-		}
-		tokenHash, bound := p.effectiveTokenHash(ctx)
-		if bound {
-			if _, e = tx.Exec(ctx, `SELECT set_config('arkism.token_hash',$1,true)`, tokenHash); e != nil {
-				_ = tx.Rollback(ctx)
-				return pgErr(e)
-			}
-		}
-		child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance}
-		e = fn(ctx, child)
-		if e != nil {
-			_ = tx.Rollback(ctx)
-			var transient transientTransactionError
-			if errors.As(e, &transient) {
-				continue
-			}
-			return e
-		}
-		e = tx.Commit(ctx)
-		if e == nil {
-			return nil
-		}
-		mapped := pgErr(e)
+		err := p.transactionAttempt(ctx, isolation, scope, fn)
 		var transient transientTransactionError
-		if !errors.As(mapped, &transient) {
-			return mapped
+		if !errors.As(err, &transient) {
+			return err
 		}
 	}
 	slog.Warn("PostgreSQL transaction retry budget exhausted", "attempts", txAttempts, "isolation", string(isolation))
 	return ErrUnavailable
+}
+
+func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLevel, gate *Scope, fn func(context.Context, Tx) error) error {
+	begin := p.pool.BeginTx
+	if gate != nil {
+		conn, release, err := p.lockSearchPublication(ctx, *gate)
+		if err != nil {
+			return err
+		}
+		defer release()
+		begin = conn.BeginTx
+	}
+	tx, e := begin(ctx, pgx.TxOptions{IsoLevel: isolation})
+	if e != nil {
+		return ErrUnavailable
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, e = tx.Exec(ctx, `SELECT arkism.check_maintenance_access()`); e != nil {
+		return pgErr(e)
+	}
+	tokenHash, bound := p.effectiveTokenHash(ctx)
+	if bound {
+		if _, e = tx.Exec(ctx, `SELECT set_config('arkism.token_hash',$1,true)`, tokenHash); e != nil {
+			return pgErr(e)
+		}
+	}
+	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance}
+	if e = fn(ctx, child); e != nil {
+		return e
+	}
+	return pgErr(tx.Commit(ctx))
 }
 
 func (p *Postgres) SourceMetadata(ctx context.Context, s Scope, ids []string, includeText bool) ([]Record, error) {
