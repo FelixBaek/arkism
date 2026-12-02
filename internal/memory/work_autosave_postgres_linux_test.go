@@ -19,7 +19,7 @@ import (
 )
 
 // Hooks start a detached `capture drain`; these tests keep drain.lock a folder so
-// that drain exits at once, wait for it in /proc (hence Linux only), and run the
+// it cannot launch, check for remaining processes in /proc (Linux only), and run the
 // drain themselves where the Python test called cap.drain().
 
 func settleDrains(t *testing.T, state string) {

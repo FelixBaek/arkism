@@ -94,8 +94,8 @@ func testCaptureArchive(t *testing.T, origin, device string) {
 	pc := filepath.Join(root, "pc-sessions")
 	zcode := filepath.Join(root, "zcode.sqlite")
 	hookState, drainState := filepath.Join(root, "hook-capture"), filepath.Join(root, "capture")
-	// Hooks queue into hookState, whose drain.lock is blocked, so the drain they spawn
-	// exits at once; the test moves the queue to drainState and drains it itself.
+	// Hooks queue into hookState with detached drains blocked. The test
+	// moves the queue to drainState and drains it itself.
 	blockSpawnedDrain(t, root)
 	if err := os.Rename(drainState, hookState); err != nil {
 		t.Fatal(err)

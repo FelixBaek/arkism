@@ -171,8 +171,8 @@ func arkismHook(t *testing.T, env []string, event map[string]any) string {
 }
 
 // blockSpawnedDrain stops the detached `capture drain` that SessionStart, Stop and
-// SessionEnd hooks start: drain.lock is a folder, so the child fails to open it and
-// exits without touching the state that the test's temp folder cleanup removes.
+// SessionEnd hooks start. A directory at drain.lock prevents launch before
+// the test removes its state, so no late child can recreate it.
 func blockSpawnedDrain(t *testing.T, home string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(home, "capture", "drain.lock"), 0700); err != nil {

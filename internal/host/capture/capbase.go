@@ -63,14 +63,30 @@ var (
 	}
 	// spawnDrain starts `arkism capture drain` in the background, detached from the hook.
 	spawnDrain = func() {
-		cmd := exec.Command(host.Executable(), "capture", "drain")
-		cmd.Env = append(os.Environ(), "ARKISM_CAPTURE_CHILD=1")
-		detach(cmd)
+		cmd := detachedDrainCommand(capState)
+		if cmd == nil {
+			metric(kv("event", "hook_error"), kv("hook", "capture_drain"), kv("error", "invalid_lock_directory"))
+			return
+		}
 		if cmd.Start() == nil {
 			go cmd.Wait()
 		}
 	}
 )
+
+func detachedDrainCommand(state string) *exec.Cmd {
+	// A directory cannot be opened as the drain lock. Detect it before
+	// detaching: a late child could otherwise recreate a removed state
+	// directory and acquire a fresh lock there. Ordinary lock files still
+	// require the child's authoritative lock attempt.
+	if info, err := os.Lstat(filepath.Join(state, "drain.lock")); err == nil && info.IsDir() {
+		return nil
+	}
+	cmd := exec.Command(host.Executable(), "capture", "drain")
+	cmd.Env = append(os.Environ(), "ARKISM_CAPTURE_CHILD=1")
+	detach(cmd)
+	return cmd
+}
 
 // llm runs the extraction model's CLI headless with a JSON schema and returns
 // structured_output[key] (or an empty list; key "" is the whole object). Tests replace it.
