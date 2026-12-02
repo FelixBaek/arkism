@@ -1,4 +1,4 @@
-import { approvedPairEvidence, omissionReason } from "./skillSelectionView.mjs";
+import { approvedPairEvidence, compareUTF8, omissionReason } from "./skillSelectionView.mjs";
 
 function comparison(deps, pair) {
   const {el, raw} = deps, [a,b] = pair, box = el("div");
@@ -37,7 +37,7 @@ function comparison(deps, pair) {
     columns.append(col);
   }
   box.append(columns);
-  const paths = [...new Set(pair.flatMap(v => v.files ? [...v.files.keys()] : []))].sort();
+  const paths = [...new Set(pair.flatMap(v => v.files ? [...v.files.keys()] : []))].sort(compareUTF8);
   if (!paths.length) return box;
   const pick = el("select"), label = el("label","field","보조 파일 지문"), detail = el("div");
   const differs = path => a.files?.get(path)?.sha256 !== b.files?.get(path)?.sha256;
@@ -125,7 +125,7 @@ export function skillPairView(deps, left) {
   }
   input.addEventListener("input",clear);
   input.addEventListener("keydown",e => {
-    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); search(); }
+    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); return search(); }
   });
   panel.addEventListener("toggle",() => { if (!panel.open) clear(); });
   panel.append(el("summary","","다른 승인 스킬과 비교"),
