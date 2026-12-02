@@ -722,6 +722,7 @@
  "새 스킬 제안": "Sugestão de nova skill",
  "초안 보기": "Ver rascunho",
  "비슷한 스킬": "Skills parecidas",
+ "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "A prévia gera apenas um rascunho do texto. Os arquivos auxiliares e as conexões dos agentes permanecem iguais.",
  "SKILL.md 본문 일치": "Texto idêntico em SKILL.md",
  "비교하기": "Comparar",
  "안 쓰는 스킬": "Skills sem uso",

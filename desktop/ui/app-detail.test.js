@@ -193,29 +193,25 @@ test("다시 분석 asks the AI for new skills, and a broken answer or failure i
   await home();
 });
 
-test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, the other goes to the trash, 다른 스킬이에요 hides the pair", async () => {
+test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, both originals remain unchanged, 다른 스킬이에요 hides the pair", async () => {
   await openAll(/비슷한 스킬/);
-  if (byText("#detail button", /합쳐서 미리 보기/)) {
-    // the preview polls the assist every second: wait for its answer, not a fixed time (slow under coverage)
-    const drafted = async () => { await press(/합쳐서 미리 보기/, 300); for (let i = 0; i < 60 && /하나로 쓰는 중이에요/.test(t(app.$("#detail"))); i++) await app.settle(500); };
-    await drafted();
-    const draft = app.$("#detail textarea");
-    assert.ok(draft);
-    draft.value = "# 직접 수정한 스킬\n최종 지침";
-    await app.click(byText("#detail button", /^복사$/), 100);
-    assert.equal(app.clipboard.text, draft.value);
-    const trash = byText("#detail button", /휴지통으로/);
-    if (trash) {
-      await app.click(trash, 100);
-      assert.match(t(app.$("dialog.crew-dialog[open]")), /휴지통으로 옮길까요/);
-      dlgButton("ok").click(); await app.settle(1000);
-    }
-    hook = (a) => (a.path.startsWith("/v1/crew/assists/") ? json(200, { crew_assist: { status: "failed", error: "x" } }) : null);
-    await drafted();
-    await waitNotice(/AI가 답하지 못했어요/, "#detail");
-    hook = () => null;
-    assert.match(t(app.$("#detail")), /AI가 답하지 못했어요/);
-  }
+  assert.ok(byText("#detail button", /합쳐서 미리 보기/));
+  // the preview polls the assist every second: wait for its answer, not a fixed time (slow under coverage)
+  const drafted = async () => { await press(/합쳐서 미리 보기/, 300); for (let i = 0; i < 60 && /하나로 쓰는 중이에요/.test(t(app.$("#detail"))); i++) await app.settle(500); };
+  await drafted();
+  const draft = app.$("#detail textarea");
+  assert.ok(draft);
+  draft.value = "# 직접 수정한 스킬\n최종 지침";
+  await app.click(byText("#detail button", /^복사$/), 100);
+  assert.equal(app.clipboard.text, draft.value);
+  assert.ok(!byText("#detail button", /휴지통으로/));
+  assert.match(t(app.$("#detail")), /본문 초안만/);
+  hook = (a) => (a.path.startsWith("/v1/crew/assists/") ? json(200, { crew_assist: { status: "failed", error: "x" } }) : null);
+  await drafted();
+  await waitNotice(/AI가 답하지 못했어요/, "#detail");
+  hook = () => null;
+  assert.match(t(app.$("#detail")), /AI가 답하지 못했어요/);
+  assert.equal(app.$("#detail textarea").value, draft.value);
   if (byText("#detail button", /다른 스킬이에요/)) await press(/다른 스킬이에요/, 200);
   await home();
 });

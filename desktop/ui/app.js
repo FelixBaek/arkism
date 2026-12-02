@@ -921,7 +921,7 @@ export function startApp() {
   }
   function similarDetail(body, p) {
     const head = el("div", "home-sum-head");
-    head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "하나로 합치면 두 스킬을 쓰던 에이전트가 모두 합친 스킬을 써요."));
+    head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다."));
     for (const [label,key] of [["SKILL.md ·","content_hash"],["보조 파일 비교 ·","skill_bundle_sha256"]]) {
       const row = el("p","meta");
       row.append(el("span","",label)," SHA-256 · ",el("strong","",fingerprintComparison(p.a[key],p.b[key])));
@@ -943,6 +943,7 @@ export function startApp() {
       c.append(raw(el("code", "", sk.name)), use, raw(el("p", "", sk.description || "")));
       cards.append(c);
     }
+    const drafts = new Map();
     const pick = section("남길 이름");
     const options = el("div", "home-pair");
     const draw = () => options.replaceChildren(...[p.a, p.b].map((sk) => {
@@ -950,29 +951,28 @@ export function startApp() {
       o.type = "button";
       o.setAttribute("aria-pressed", String(keep === sk));
       o.append(el("i", ""), raw(el("code", "", sk.name)), el("small", "", `${useText(sk)} · 에이전트 ${where(sk)}곳`));
-      o.addEventListener("click", () => { keep = sk; draw(); plan(); });
+      o.addEventListener("click", () => {
+        if (preview.disabled || keep === sk) return;
+        drafts.set(keep, Array.from(out.children));
+        keep = sk;
+        draw();
+        out.replaceChildren(...(drafts.get(keep) || []));
+      });
       return o;
     }));
     pick.append(options);
     const ai = el("div", "home-card");
     ai.append(el("span", "", "AI가 두 SKILL.md를 하나로 써 줘요"), el("small", "", "합치기 전에 결과를 보고 고칠 수 있어요"));
-    const planBox = section("합치면 이렇게 돼요");
-    const ul = el("ul", "home-bullets");
-    planBox.append(ul);
-    const plan = () => {
-      const drop = keep === p.a ? p.b : p.a;
-      ul.replaceChildren(...[`${keep.name}에 합친 SKILL.md를 써요 (원본 저장소에 붙여 넣어요)`, `${drop.name}는 휴지통으로 가요 (되돌릴 수 있어요)`, `${drop.name}를 쓰던 에이전트는 ${keep.name}를 쓰게 돼요`].map((t) => el("li", "", t)));
-    };
     draw();
-    plan();
     const out = el("div", "section");
     const foot = el("div", "actions");
     const preview = button("합쳐서 미리 보기", "primary", null, async () => {
+      const previous = Array.from(out.children).filter(node => node.tagName !== "P");
       preview.disabled = true;
       out.replaceChildren(el("p", "meta", "AI가 두 SKILL.md를 하나로 쓰는 중이에요…"));
       try {
         const drop = keep === p.a ? p.b : p.a;
-        // the server puts each whole SKILL.md in place of {{SKILL.md:path}}, so steps, limits and scripts survive the merge.
+        // the server puts each whole SKILL.md in place of {{SKILL.md:path}}, without copying any companion files.
         const a = await crew.assist("draft", `Write one SKILL.md that merges the two skills below. Its name is ${keep.name}. Keep every step, constraint and script from both.\n\n===== ${keep.name}/SKILL.md =====\n{{SKILL.md:${keep.source_path}}}\n\n===== ${drop.name}/SKILL.md =====\n{{SKILL.md:${drop.source_path}}}`, { purpose: "skill" });
         if (a.status !== "done") throw new Error(crew.assistError(a));
         const ta = el("textarea", "");
@@ -981,13 +981,13 @@ export function startApp() {
         const md = el("div", "home-md");
         md.append(el("span", "", `합친 SKILL.md · 원본 저장소에 붙여 넣어 주세요`), ta);
         const row = el("div", "actions");
-        row.append(imageViews.copyButton(() => ta.value), button(`${drop.name} 휴지통으로`, "", "trash", () => confirmBatch([drop], () => trashSkills([drop]))));
+        row.append(imageViews.copyButton(() => ta.value));
         out.replaceChildren(md, row);
-      } catch (e) { out.replaceChildren(el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
+      } catch (e) { out.replaceChildren(...previous, el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
     });
     const no = button("다른 스킬이에요", "ghost", null, () => { writeKey(SIMILAR_KEY, [...readKey(SIMILAR_KEY, []), p.key]); state.selected = null; render(); });
     foot.append(no, preview);
-    body.append(head, cards, pick, ai, planBox, foot, out);
+    body.append(head, cards, pick, ai, foot, out);
   }
 
   // 기억 정리 제안: the nightly job pairs memories that say the same thing, or where a

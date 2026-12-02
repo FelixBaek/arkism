@@ -723,6 +723,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "새 스킬 제안": "New skill suggestion",
   "초안 보기": "View draft",
   "비슷한 스킬": "Similar skills",
+  "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "Preview drafts only the instructions. Companion files and agent connections stay unchanged.",
   "SKILL.md 본문 일치": "Identical SKILL.md text",
   "비교하기": "Compare",
   "안 쓰는 스킬": "Unused skills",
