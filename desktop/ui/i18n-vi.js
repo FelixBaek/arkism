@@ -722,6 +722,7 @@
  "새 스킬 제안": "Gợi ý kỹ năng mới",
  "초안 보기": "Xem bản nháp",
  "비슷한 스킬": "Kỹ năng tương tự",
+ "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "Bản xem trước chỉ tạo bản nháp nội dung. Các tệp hỗ trợ và kết nối tác nhân được giữ nguyên.",
  "SKILL.md 본문 일치": "Nội dung SKILL.md giống hệt nhau",
  "비교하기": "So sánh",
  "안 쓰는 스킬": "Kỹ năng không dùng",
