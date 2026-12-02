@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,14 +27,23 @@ func TestMain(m *testing.M) {
 		if err := os.Setenv("GOCOVERDIR", filepath.Dir(executable)); err != nil {
 			os.Exit(1)
 		}
-		// Keep the actual cancellation fixtures (100ms) independent of how
-		// fast a race/coverage-instrumented image starts on a particular host.
 		if os.Args[1] == "run" {
-			time.Sleep(250 * time.Millisecond)
+			time.Sleep(nativeFixtureDelay(os.Args[2:]))
 		}
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
+}
+
+func nativeFixtureDelay(args []string) time.Duration {
+	// test_record_native.py gives the v1 dispatch five seconds including
+	// setup. Delay only that case beyond its deadline. Retry fixtures
+	// separately bound each attempt at 100ms, after setup.
+	i := slices.Index(args, "--out")
+	if i >= 0 && i+1 < len(args) && slices.Contains(strings.Split(filepath.ToSlash(args[i+1]), "/"), "exp02-dispatch-timeout") {
+		return 10 * time.Second
+	}
+	return 250 * time.Millisecond
 }
 
 func TestNativeFormalProjectionActualPythonCLI(t *testing.T) {

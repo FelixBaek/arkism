@@ -168,9 +168,17 @@ def integration(root,native_cli):
     assert all(c['value_decimal'] is None for r in index['rows'] for c in r['cost_measures'] if c['basis']=='missing')
     assert len(result['analysis']['native_projection']['verifications'])==6
     assert report['scientific_approval_verified'] is False and report['product_authority_verified'] is False
-    # Bounded actual timeout: the original helper is really dispatched/killed.
-    timeout,timeout_files=prepare(root/'timeout',native_cli,one=True)
-    timed,projection,report=run(timeout,timeout_files,native_cli,100000000)
+    # Exhaustion before launch must remain distinguishable from a real kill.
+    exhausted,exhausted_files=prepare(root/'exhausted',native_cli,one=True)
+    skipped,_,report=run(exhausted,exhausted_files,native_cli,1)
+    assert report['planned_native_run_processes_started']==0 and skipped['rows'][0]['status']=='not_run'
+    assert skipped['rows'][0]['process_exit'] is None
+    # The v1 deadline includes copying and hashing the instrumented executable
+    # and creating the journal. Give those steps five seconds. Only this
+    # fixture's test-binary run waits ten seconds, so the actual recorder
+    # must dispatch, kill and reap it before it can finish.
+    timeout,timeout_files=prepare(root/'exp02-dispatch-timeout',native_cli,one=True)
+    timed,projection,report=run(timeout,timeout_files,native_cli,5000000000)
     assert report['planned_native_run_processes_started']==1 and timed['rows'][0]['status']=='timeout',(report,timed)
     assert timed['rows'][0]['process_exit'] is not None
     assert (timeout.root/timed['rows'][0]['raw_log']['relative_path']).is_file()
