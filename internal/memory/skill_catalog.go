@@ -219,8 +219,9 @@ func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Sc
 		rows = rows[:limit]
 		out.NextCursor = encodeSkillCursor(scope, rows[len(rows)-1].ID)
 	}
+	authorizeItem := s.itemAuthorizer(ctx, token, actionReadSkills, scope)
 	for _, skill := range rows {
-		decision, err := s.authorize(ctx, token, actionReadSkills, scope, skill.ID, "")
+		decision, err := authorizeItem(skill.ID, "")
 		if err != nil {
 			return out, err
 		}
@@ -233,14 +234,19 @@ func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Sc
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		return fillSkillPage(ctx, tx, scope, rows, lowerQuery, &out)
 	})
+	// Refresh scope-only decisions after the page read so a revocation or
+	// actor change during validation cannot expose the assembled page.
+	if err == nil && len(rows) > 0 && scopeOnly(s.Auth) {
+		_, err = s.authorize(bindRequestActor(ctx, actor), token, actionReadSkills, scope, "", "")
+	}
 	if err != nil {
 		return SkillPage{Items: []SkillListItem{}, Authority: AuthorityDataOnly}, err
 	}
 	return out, nil
 }
 
-func matchingSkillVersion(ctx context.Context, tx Tx, scope Scope, skill Record, lowerQuery string) (*Record, error) {
-	version, err := tx.Get(ctx, colSkillVersions, scope, skill.ActiveVersion)
+func matchingSkillVersion(ctx context.Context, tx Tx, scope Scope, skill Record, lowerQuery string, versions map[string][]byte) (*Record, error) {
+	version, err := skillPageVersion(ctx, tx, scope, skill.ActiveVersion, versions)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +265,23 @@ func matchingSkillVersion(ctx context.Context, tx Tx, scope Scope, skill Record,
 
 func fillSkillPage(ctx context.Context, tx Tx, scope Scope, rows []Record, lowerQuery string, out *SkillPage) error {
 	out.Items, out.Withheld = out.Items[:0], nil
+	// Versions may carry large bundles. Retain only a small group of raw
+	// payloads at a time, within this transaction and retry.
+	for group := range slices.Chunk(rows, 16) {
+		if err := appendSkillGroup(ctx, tx, scope, group, lowerQuery, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lowerQuery string, out *SkillPage) error {
+	versions, err := skillPageVersions(ctx, tx, scope, rows)
+	if err != nil {
+		return err
+	}
 	for _, skill := range rows {
-		version, err := matchingSkillVersion(ctx, tx, scope, skill, lowerQuery)
+		version, err := matchingSkillVersion(ctx, tx, scope, skill, lowerQuery, versions)
 		if err != nil {
 			if !trialDomainError(err) {
 				return err
