@@ -103,7 +103,8 @@ func TestSkillZipRejectsUnsafeRepair(t *testing.T) {
 
 func TestSkillZipRepairNestedDocument(t *testing.T) {
 	const body = "[Format](docs/skill.md)"
-	item := ResolvedSkill{Instructions: body, MissingLinks: missingBundleLinks(body, nil)}
+	item := ResolvedSkill{Instructions: body}
+	item.MissingLinks = missingBundleLinks(&item)
 	got, err := repairBundle(testRepairArchive(t, "root/SKILL.md", body, "root/docs/skill.md", "A reference document."), item)
 	if err != nil || len(got.Files) != 1 || got.Files[0].Path != "docs/skill.md" {
 		t.Fatal(got, err)

@@ -543,33 +543,24 @@ func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error
 	return nil, errors.New("not_found: path is not in this version's bundle")
 }
 
-// Older imports stored companions relative to the repository, even when SKILL.md
-// was promoted to the bundle root. Both pieces of approved metadata must agree
-// on the complete skill directory before resolving a relative reference.
 func pinnedCompanion(files []map[string]any, requested string, item map[string]any) map[string]any {
 	if !validPath(requested) {
 		return nil
 	}
-	source, ok := strings.CutSuffix(strings.ReplaceAll(str(orMap(item["provenance_summary"])["source_path"]), "\\", "/"), "/SKILL.md")
-	skillID := "/" + str(item["skill_id"])
-	var match map[string]any
-	ambiguous := false
+	byPath := make(map[string]map[string]any, len(files))
 	for _, f := range files {
-		stored := str(f["path"])
-		if stored == requested {
+		name := str(f["path"])
+		if name == requested {
 			return f
 		}
-		prefix, nested := strings.CutSuffix(stored, "/"+requested)
-		if !ok || !nested || !strings.Contains(prefix, "/") || !strings.HasSuffix("/"+source, "/"+prefix) || !strings.HasSuffix(skillID, "/"+prefix) {
-			continue
-		}
-		ambiguous = match != nil
-		match = f
+		byPath[name] = f
 	}
-	if ambiguous {
+	source := str(orMap(item["provenance_summary"])["source_path"])
+	path := memory.PinnedCompanionPath(requested, str(item["skill_id"]), source, func(name string) bool { return byPath[name] != nil })
+	if path == "" {
 		return nil
 	}
-	return match
+	return byPath[path]
 }
 
 func requireKeys(m map[string]any, keys ...string) error {

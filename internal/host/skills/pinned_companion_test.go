@@ -32,3 +32,18 @@ func TestPinnedCompanionUsesApprovedDirectory(t *testing.T) {
 		t.Fatal("skill identity mismatch")
 	}
 }
+
+func TestPinnedNestedReadWithoutLocalDirectory(t *testing.T) {
+	s := newPinned(t)
+	const id = "team/repo/skills/writing/editor"
+	const stored = "skills/writing/editor/scripts/run.py"
+	s.item["skill_id"] = id
+	s.item["provenance_summary"] = map[string]any{"source_path": "/approved/" + id + "/SKILL.md"}
+	s.file["path"] = stored
+	s.bundle["sha256"] = bundleHash([]any{s.file})
+	loaded := mustLoad(t, id, "")
+	got, err := readSkillFile(refOf(loaded), "scripts/run.py")
+	if err != nil || field(got, "stored_path") != stored || field(got, "content") != s.file["content"] {
+		t.Fatal(got, err)
+	}
+}

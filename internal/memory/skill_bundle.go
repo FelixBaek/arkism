@@ -98,3 +98,33 @@ func validSkillBundlePath(name, previous string) bool {
 func validOmittedSkillBundleFile(f SkillBundleFile) bool {
 	return (f.Omitted == "binary" || f.Omitted == "too_large" || f.Omitted == "limit" || f.Omitted == "secret") && f.Content == "" && f.Size > 0 && crewHashRe.MatchString(f.SHA256)
 }
+
+// PinnedCompanionPath resolves a name in a validated version manifest. Legacy
+// repository imports may store paths under the skill directory. As in MCP
+// reads, both the approved ID and SKILL.md source must name that directory.
+// Probe exact keys only and fail closed if two roots are possible.
+func PinnedCompanionPath(requested, skillID, sourcePath string, has func(string) bool) string {
+	if !validSkillBundlePath(requested, "") {
+		return ""
+	}
+	// Exact entries, including hash-only pins, take precedence.
+	if has(requested) {
+		return requested
+	}
+	source, ok := strings.CutSuffix(strings.ReplaceAll(sourcePath, "\\", "/"), "/SKILL.md")
+	if !ok {
+		return ""
+	}
+	found := ""
+	for dir := skillID; strings.Contains(dir, "/"); {
+		name := dir + "/" + requested
+		if strings.HasSuffix("/"+source, "/"+dir) && validSkillBundlePath(name, "") && has(name) {
+			if found != "" {
+				return ""
+			}
+			found = name
+		}
+		_, dir, _ = strings.Cut(dir, "/")
+	}
+	return found
+}
