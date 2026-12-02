@@ -196,6 +196,9 @@ test("다시 분석 asks the AI for new skills, and a broken answer or failure i
 test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, both originals remain unchanged, 다른 스킬이에요 hides the pair", async () => {
   await openAll(/비슷한 스킬/);
   assert.ok(byText("#detail button", /합쳐서 미리 보기/));
+  const sources = app.$("#detail").querySelectorAll(".skill-selection-compare");
+  assert.equal(sources.length, 2);
+  assert.notEqual(t(sources[0]), t(sources[1]));
   // the preview polls the assist every second: wait for its answer, not a fixed time (slow under coverage)
   const drafted = async () => { await press(/합쳐서 미리 보기/, 300); for (let i = 0; i < 60 && /하나로 쓰는 중이에요/.test(t(app.$("#detail"))); i++) await app.settle(500); };
   await drafted();

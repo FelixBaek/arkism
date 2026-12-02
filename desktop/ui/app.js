@@ -987,7 +987,13 @@ export function startApp() {
     });
     const no = button("다른 스킬이에요", "ghost", null, () => { writeKey(SIMILAR_KEY, [...readKey(SIMILAR_KEY, []), p.key]); state.selected = null; render(); });
     foot.append(no, preview);
-    body.append(head, cards, pick, ai, foot, out);
+    const sources = el("div", "section");
+    for (const sk of [p.a, p.b]) {
+      const approved = skillSelectionView({state, el, request: appApi.request, query: appApi.query}, sk.id, sk.version_id);
+      approved.querySelector("summary").append(" · ", raw(el("code", "", sk.id)));
+      sources.append(approved);
+    }
+    body.append(head, cards, sources, pick, ai, foot, out);
   }
 
   // 기억 정리 제안: the nightly job pairs memories that say the same thing, or where a
