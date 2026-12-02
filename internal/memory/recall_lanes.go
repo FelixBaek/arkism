@@ -205,7 +205,7 @@ func (s *Service) recallLanes(ctx context.Context, in SearchInput, collection st
 	lists = laneFloors(in, lists, trace)
 	if collection == colMemories {
 		lists = weighKeywordCoverage(in, relevanceGate(in, lists, trace))
-		if len(lists) > 2 && !in.IncludeInactive && len(in.Modes) == 0 && in.Rerank != rerankOff && in.retrievalQuery == "" && in.RelatedTo == nil {
+		if len(lists) > 2 && useLabelPair(in) {
 			lists[2] = preferLabelPair(in.Query, lists[2])
 		}
 		for _, hits := range expandedLanes(in, trace) {

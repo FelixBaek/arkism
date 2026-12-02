@@ -77,3 +77,7 @@ func overlapsPairLabel(matches map[string]int, label string, pos int) bool {
 	}
 	return false
 }
+
+func useLabelPair(in SearchInput) bool {
+	return !in.IncludeInactive && len(in.Modes) == 0 && in.Rerank != rerankOff && in.retrievalQuery == "" && in.RelatedTo == nil
+}
