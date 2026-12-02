@@ -820,3 +820,20 @@ test("verified comparison link is saved across fresh views and stale changes are
   assert.equal(writes,2);assert.match(other.doc.body.textContent,/저장된 비교 기준이 바뀌었어요/);
   ({input}=await open());assert.equal(input.value||"","");
 });
+
+test("empty filtered search can reset list filters without losing the query or scope", async () => {
+  const s = await views({ snapshot: { ready: true } });
+  const table = s.doc.querySelector("#table");
+  const scope = { ...s.state.scope };
+  Object.assign(s.state, { query: "sample-workflow-ko", skillTab: "caution", skillCat: "dev", skillModel: "!codex", skillLimit: 100 });
+  s.v.renderSkills();
+  assert.match(table.textContent, /조건에 맞는 스킬이 없어요/);
+  btn(table, "필터 초기화").click();
+  assert.deepEqual([s.state.skillTab, s.state.skillCat, s.state.skillModel, s.state.skillLimit], ["all", "all", "", 0]);
+  assert.equal(s.state.query, "sample-workflow-ko");
+  assert.deepEqual(s.state.scope, scope);
+  assert.deepEqual(s.log.at(-1), ["render", false]);
+  s.v.renderSkills();
+  assert.match(table.textContent, /검색과 맞는 스킬이 없어요/);
+  assert.equal(btn(table, "필터 초기화"), undefined);
+});
