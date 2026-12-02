@@ -13,9 +13,7 @@ func preferLabelPair(query string, hits []Hit) []Hit {
 	if len(hits) < 2 || len(hits[0].Tags) == 0 || !slices.Contains(hits[0].Reasons, reasonVector) {
 		return hits
 	}
-	query = " " + strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune("?!,。？！", r)
-	}), " ") + " "
+	query = labelQuery(query)
 	matches := map[string]int{}
 	best := -1
 	for i, h := range hits {
@@ -80,4 +78,23 @@ func overlapsPairLabel(matches map[string]int, label string, pos int) bool {
 
 func useLabelPair(in SearchInput) bool {
 	return !in.IncludeInactive && len(in.Modes) == 0 && in.Rerank != rerankOff && in.retrievalQuery == "" && in.RelatedTo == nil
+}
+
+func labelQuery(query string) string {
+	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("?!,。？！", r)
+	}), " ") + " "
+}
+
+// LiteralRecallLabels returns the user labels named by the same phrase
+// comparison used in ranking. It makes no claim about synonyms or negation.
+func LiteralRecallLabels(query string, labels []string) []string {
+	q := labelQuery(query)
+	var found []string
+	for _, label := range labels {
+		if IsRecallLabel(label) && strings.Contains(q, " "+strings.ToLower(label)+" ") {
+			found = append(found, label)
+		}
+	}
+	return found
 }

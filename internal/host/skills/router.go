@@ -881,6 +881,7 @@ func recall(query, idsArg, relatedTo any, opts map[string]any) (host.Obj, error)
 		return nil, err
 	}
 	out := host.Obj{{Key: "memories", Value: memories}, {Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: recallNote}}
+	addRecallTagEvidence(&out, memories, q, search, len(ids) > 0 || relatedTo != nil)
 	out = append(out, searchExtras(res)...)
 	if search["budget_tokens"] != nil {
 		packed, e := recallContextResult(search, res)
