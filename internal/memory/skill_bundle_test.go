@@ -193,6 +193,10 @@ func checkSkillBundleVersions(t *testing.T, f *fixture) {
 	if e != nil || v2.Record.ID == v1.Record.ID || v2.Record.Status != "candidate" || v2.Skill.ActiveVersion != v1.Record.ID {
 		t.Fatal("bundle-only change must be a candidate", e)
 	}
+	page, err := f.svc.ListSkills(testCtx, f.human, scopeA, 10, "")
+	if err != nil || len(page.Items) != 1 || page.Items[0].SkillBundleSHA256 != v1.Record.SkillBundleSHA256 || page.Items[0].SkillBundleSHA256 == in.Bundle.SHA256 {
+		t.Fatal("catalog must fingerprint the approved bundle", err)
+	}
 	got, e := f.svc.ResolveSkills(testCtx, f.agent, SkillResolveInput{Scope: scopeA, Refs: []string{"bundle-review@latest-approved", "bundle-review@2"}})
 	if e != nil || len(got.Items) != 2 {
 		t.Fatal(e)

@@ -41,15 +41,16 @@ type ImportSkillResult struct {
 }
 
 type SkillListItem struct {
-	ContentHash string    `json:"content_hash,omitempty"` // Approved SKILL.md body only. Companion files are tracked separately.
-	ID          string    `json:"id"`
-	VersionID   string    `json:"version_id"`
-	Version     string    `json:"version"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	SourceID    string    `json:"source_id"`
-	SourcePath  string    `json:"source_path"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	SkillBundleSHA256 string    `json:"skill_bundle_sha256,omitempty"` // Recorded manifest fingerprint, not proof that files are available.
+	ContentHash       string    `json:"content_hash,omitempty"`        // Approved SKILL.md body only. Companion files are tracked separately.
+	ID                string    `json:"id"`
+	VersionID         string    `json:"version_id"`
+	Version           string    `json:"version"`
+	Name              string    `json:"name"`
+	Description       string    `json:"description"`
+	SourceID          string    `json:"source_id"`
+	SourcePath        string    `json:"source_path"`
+	UpdatedAt         time.Time `json:"updated_at"`
 	// Which agent runtimes can use this version (supported | requires_adapter | ...); absent until analysed.
 	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty"`
 	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty"`
@@ -270,7 +271,7 @@ func fillSkillPage(ctx context.Context, tx Tx, scope Scope, rows []Record, lower
 		if version == nil {
 			continue
 		}
-		sourceID, bodyHash, chars := "", "", 0
+		sourceID, bodyHash, bundleHash, chars := "", "", "", 0
 		if len(version.Sources) > 0 {
 			sourceID = version.Sources[0].SourceID
 			source, err := tx.Get(ctx, "sources", scope, sourceID)
@@ -280,12 +281,13 @@ func fillSkillPage(ctx context.Context, tx Tx, scope Scope, rows []Record, lower
 			chars = utf8.RuneCountInString(source.Text)
 			if err == nil && chars > 0 && ContentHash(source.Text) == version.Analysis.ContentHash {
 				bodyHash = version.Analysis.ContentHash
+				bundleHash = version.SkillBundleSHA256
 			}
 		}
 		out.Items = append(out.Items, SkillListItem{
 			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description,
-			ContentHash: bodyHash, SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
+			ContentHash: bodyHash, SkillBundleSHA256: bundleHash, SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
 			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
 		})
 	}
