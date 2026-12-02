@@ -29,9 +29,27 @@ func dynamicsFixtureRuntime(t *testing.T, c DynamicsLoadConfig) *DynamicsLoadRun
 }
 func dynamicsPG(t *testing.T) *nativePGFixture {
 	t.Helper()
+	return dynamicsConfiguredPG(t, dynamicsFixtureConfig())
+}
+
+// These tests assert atomicity and retry counts. One substep includes the
+// entire batch and its publication, which can take over a second under -race.
+// Keep the lease longer than that budget and the queue wait longer than both
+// batches. Expiry and stale-lease tests retain the original timing fixture.
+func dynamicsDrainPG(t *testing.T) *nativePGFixture {
+	t.Helper()
+	c := dynamicsFixtureConfig()
+	c.Limits.WorkerSubstepTimeoutNS = int64(5 * time.Second)
+	c.Limits.LeaseNS = int64(8 * time.Second)
+	c.Limits.MaxWaitNS = int64(30 * time.Second)
+	return dynamicsConfiguredPG(t, c)
+}
+
+func dynamicsConfiguredPG(t *testing.T, c DynamicsLoadConfig) *nativePGFixture {
+	t.Helper()
 	p := nativePGSetup(t)
 	p.activate(t, "load_v1")
-	r := dynamicsFixtureRuntime(t, dynamicsFixtureConfig())
+	r := dynamicsFixtureRuntime(t, c)
 	p.checker.DynamicsLoad = r
 	p.worker.DynamicsLoad = r
 	return p
@@ -51,7 +69,7 @@ func TestDynamicsWorkerConfig(t *testing.T) {
 	}
 }
 func TestDynamicsWorkerAtomicAdmissionRetryAndDrainPG(t *testing.T) {
-	p := dynamicsPG(t)
+	p := dynamicsDrainPG(t)
 	first := p.in
 	ref, _ := p.accept(t)
 	for i := 0; i < 3; i++ {
@@ -265,7 +283,7 @@ func TestDynamicsWorkerStorageRetryAndExpiredWaitPG(t *testing.T) {
 }
 func dynamicsStorageRetryPG(t *testing.T) {
 	t.Helper()
-	p := dynamicsPG(t)
+	p := dynamicsDrainPG(t)
 	_, capture := p.accept(t)
 	if _, err := p.admin.q().Exec(testCtx, `CREATE FUNCTION sys05_fail_apply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind='native_dynamics_capture' THEN RAISE EXCEPTION 'own SYS05 apply fault'; END IF; RETURN NEW; END $$; CREATE TRIGGER sys05_fail_apply BEFORE UPDATE ON memory_records FOR EACH ROW EXECUTE FUNCTION sys05_fail_apply()`); err != nil {
 		t.Fatal(err)
