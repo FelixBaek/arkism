@@ -3,6 +3,10 @@
 (window.ArkismI18nDicts ||= {})["de"] = {
  "strings": {
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Einige von diesem Skill referenzierte Dateien fehlen im Installationspaket.",
+ "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Fehlende Verweise in der genehmigten Version (bis zu 32)",
+ "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Quelle und Bedarf prüfen. Pfade neben der installierten SKILL.md wiederherstellen, ohne Dateien zu überschreiben.",
+ "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Verwaltete Ordner werden beim Start und etwa alle 10 Minuten geprüft. Änderungen und unabhängige Bewertungen desselben Skills prüfen. Bis zur Freigabe und Anwendung bleibt die aktive Version erhalten.",
+ "버전 후보 검토": "Versionskandidaten prüfen",
  "승인 버전의 보조 파일": "Begleitdateien der freigegebenen Version",
  "해시만 보관": "Nur Hashwert",
  "이 승인 버전에 보관된 보조 파일이 없어요.": "Für diese freigegebene Version sind keine Begleitdateien gespeichert.",

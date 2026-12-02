@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/skilllinks"
 )
 
 const (
@@ -165,10 +167,11 @@ func skillHistory(parent Record) []string {
 }
 
 type SkillResolveInput struct {
-	TrialID string   `json:"trial_id,omitempty"`
-	Runtime string   `json:"runtime,omitempty"`
-	Scope   Scope    `json:"scope"`
-	Refs    []string `json:"refs"`
+	CheckLinks bool     `json:"check_links,omitempty"`
+	TrialID    string   `json:"trial_id,omitempty"`
+	Runtime    string   `json:"runtime,omitempty"`
+	Scope      Scope    `json:"scope"`
+	Refs       []string `json:"refs"`
 }
 
 type SkillRequirements struct {
@@ -195,6 +198,7 @@ type SkillProvenanceSummary struct {
 }
 
 type ResolvedSkill struct {
+	MissingLinks     []string                `json:"missing_links,omitempty"`
 	Bundle           *SkillBundle            `json:"bundle,omitempty"`
 	TrialID          string                  `json:"trial_id,omitempty"`
 	TrialStatus      string                  `json:"trial_status,omitempty"`
@@ -346,7 +350,26 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 	if err != nil {
 		out.Items = []ResolvedSkill{}
 	}
+	if in.CheckLinks {
+		for i := range out.Items {
+			item := &out.Items[i]
+			if item.Error == "" {
+				item.MissingLinks = missingBundleLinks(item.Instructions, item.Bundle)
+			}
+		}
+	}
 	return out, err
+}
+
+// Hash-only entries are present and carry their own omission reason.
+func missingBundleLinks(body string, bundle *SkillBundle) []string {
+	present := map[string]bool{}
+	if bundle != nil {
+		for _, f := range bundle.Files {
+			present[f.Path] = true
+		}
+	}
+	return skilllinks.Missing(body, func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool { return present[path] })
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {

@@ -5,6 +5,10 @@
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
   "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Some files referenced by this skill are missing from the installation package.",
+  "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Referenced paths absent from the approved version (up to 32)",
+  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Verify the source and need. Restore these paths beside the installed SKILL.md without overwriting files.",
+  "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Managed folders are checked at startup and about every 10 minutes. Review file changes and independent evaluations for the same skill. The active version remains until approval and application.",
+  "버전 후보 검토": "Review candidate versions",
   "승인 버전의 보조 파일": "Companion files in the approved version",
   "해시만 보관": "Hash only",
   "이 승인 버전에 보관된 보조 파일이 없어요.": "This approved version has no stored companion files.",
