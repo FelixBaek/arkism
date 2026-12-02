@@ -1,0 +1,72 @@
+import { manifest } from "./skillSelectionView.mjs";
+
+// The archive stays on the managed local server. Selecting it is read-only.
+// A second action binds the candidate to this exact preview and approved base.
+export function skillZipRepair(deps, skill, version, missing, review) {
+  const { state, el } = deps;
+  const server = state.server;
+  if (state.mode !== "local" || !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(server) ||
+      version.kind !== "imported_skill_baseline" || !version.analysis) return null;
+  const generation = deps.generation, scope = JSON.stringify(state.scope);
+  const area = el("div", ""), picker = el("input", ""), result = el("div", "");
+  const label = el("label", "", "로컬 ZIP 미리보기 (2 MiB 이하)");
+  picker.type = "file";
+  picker.accept = ".zip";
+  label.append(picker);
+  area.append(el("p", "meta", "승인본과 동일한 SKILL.md와 누락 파일을 담은 ZIP을 선택하세요. 추가할 모든 파일의 출처와 내용을 확인하세요. 후보만 저장하며 실행하지 않아요."), label, result);
+  let sequence = 0;
+  const current = seq => area.isConnected && seq === sequence && state.mode === "local" &&
+    state.server === server && deps.generation === generation && JSON.stringify(state.scope) === scope;
+  picker.addEventListener("change", async () => {
+    const seq = ++sequence, file = picker.files?.[0];
+    result.replaceChildren();
+    if (!file || !current(seq)) return;
+    const report = () => result.replaceChildren(el("p", "meta", "ZIP을 확인하지 못했어요. 원문·경로·크기와 현재 버전 기록을 확인하세요."));
+    try {
+      if (file.size > 2 * 1024 * 1024) throw Error();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!current(seq)) return;
+      let raw = "";
+      for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const archive = btoa(raw);
+      const post = reviewed_sha256 => deps.request("/v1/skills/import", {method:"POST", body:JSON.stringify({
+        scope:JSON.parse(scope), skill_id:skill.id, path:"", content:"", analysis:version.analysis,
+        zip_repair:{base_version:version.id, archive, reviewed_sha256}
+      })});
+      const preview = await post();
+      const bundle = preview.repair_preview;
+      const files = await manifest(bundle);
+      if (!current(seq)) return;
+      if (preview.skill?.id !== skill.id || preview.record?.id !== version.id ||
+          !missing.some(path => files?.has(path)) || bundle.files.some(f => f.omitted)) throw Error();
+      for (const f of bundle.files) {
+        const details = el("details", "");
+        details.append(deps.raw(el("summary", "mono", f.path)), deps.raw(el("p", "mono", f.sha256)), deps.raw(el("pre", "", f.content)));
+        result.append(details);
+      }
+      const absent = missing.filter(path => !files.has(path));
+      if (absent.length) result.append(el("p", "meta", "ZIP에도 없는 경로"), deps.raw(el("pre", "", absent.join("\n"))));
+      const submit = deps.button("확인한 파일로 새 후보 만들기", "small", null, async () => {
+        if (!current(seq) || submit.disabled) return;
+        submit.disabled = picker.disabled = true;
+        try {
+          const made = await post(bundle.sha256);
+          if (!current(seq)) return;
+          if (made.skill?.id !== skill.id || made.skill.active_version !== version.id ||
+              made.record?.skill_id !== skill.id || made.record.status !== "candidate" ||
+              made.record.base_version !== version.id || made.record.skill_bundle_sha256 !== bundle.sha256) throw Error();
+          review();
+        } catch {
+          if (current(seq)) report();
+        } finally {
+          picker.disabled = false;
+          picker.value = "";
+        }
+      });
+      result.append(submit);
+    } catch {
+      if (current(seq)) { picker.value = ""; report(); }
+    }
+  });
+  return area;
+}
