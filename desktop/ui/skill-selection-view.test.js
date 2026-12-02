@@ -142,7 +142,7 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   const { skillZipRepair } = await import("./modules/skillZipRepair.mjs");
   const doc = createDocument(), state = { mode:"remote", server:"http://127.0.0.1:18091", scope };
   const skill = { id, active_version:versions[0] }, version = { id:versions[0], kind:"imported_skill_baseline", analysis:{} };
-  const files = bundle([inline("guide.md", marker)]);
+  const files = bundle([inline("guide.md", marker),{path:"helper.py",omitted:"secret",size:6,sha256:sha("hidden")}]);
   const requests = [];
   let reviews = 0, broken = false;
   const deps = { ...house(doc), state, raw:x=>x, request:async (path,opt) => {
@@ -168,6 +168,7 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   assert.equal(requests[0].zip_repair.reviewed_sha256,undefined);
   assert.ok(panel.textContent.includes(marker));
   assert.ok(panel.textContent.includes("other.md"));
+  assert.ok(panel.textContent.includes("해시만 보관"));
   const action = panel.querySelector("button");
   state.scope = {};
   await action.fire("click");

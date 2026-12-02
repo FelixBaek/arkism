@@ -1,4 +1,4 @@
-import { manifest } from "./skillSelectionView.mjs";
+import { manifest, omissionReason } from "./skillSelectionView.mjs";
 
 // The archive stays on the managed local server. Selecting it is read-only.
 // A second action binds the candidate to this exact preview and approved base.
@@ -38,8 +38,15 @@ export function skillZipRepair(deps, skill, version, missing, review) {
       const files = await manifest(bundle);
       if (!current(seq)) return;
       if (preview.skill?.id !== skill.id || preview.record?.id !== version.id ||
-          !missing.some(path => files?.has(path)) || bundle.files.some(f => f.omitted)) throw Error();
+          !missing.some(path => files?.get(path)?.omitted === "")) throw Error();
       for (const f of bundle.files) {
+        if (f.omitted) {
+          const row = el("p", "meta");
+          row.append(deps.raw(el("code", "", f.path)), " · ", el("span", "", "해시만 보관"),
+            " · ", el("span", "", omissionReason[f.omitted]), " · ", deps.raw(el("code", "", f.sha256)));
+          result.append(row);
+          continue;
+        }
         const details = el("details", "");
         details.append(deps.raw(el("summary", "mono", f.path)), deps.raw(el("p", "mono", f.sha256)), deps.raw(el("pre", "", f.content)));
         result.append(details);

@@ -91,10 +91,13 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	return collectRepairBundle(z.File, prefix, item)
+}
+
+func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill) (*SkillBundle, error) {
 	files := []SkillBundleFile{}
-	found := false
 	total := 0
-	for _, f := range z.File {
+	for _, f := range entries {
 		if f.FileInfo().IsDir() {
 			continue
 		}
@@ -116,18 +119,28 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 		if total > maxSkillBundleBytes {
 			return nil, ErrInvalid
 		}
-		if containsSecret(name + "\n" + content) {
-			return nil, ErrSecretDetected
-		}
-		found = found || slices.Contains(item.MissingLinks, name)
 		files = append(files, SkillBundleFile{Path: name, SHA256: ContentHash(content), Content: content})
 	}
 	slices.SortFunc(files, func(a, b SkillBundleFile) int { return strings.Compare(a.Path, b.Path) })
 	bundle := &SkillBundle{SHA256: skillBundleHash(files), Files: files}
-	if !found || !validSkillBundle(bundle) {
+	if !validSkillBundle(bundle) {
 		return nil, ErrInvalid
 	}
-	return bundle, nil
+	return safeRepairSnapshot(bundle, item.MissingLinks)
+}
+
+func safeRepairSnapshot(bundle *SkillBundle, missing []string) (*SkillBundle, error) {
+	// Apply the same secret withholding before any preview reaches a client.
+	safe, err := snapshotSkillBundle(bundle, &Inspection{}, new(string))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range safe.Files {
+		if f.Omitted == "" && slices.Contains(missing, f.Path) {
+			return safe, nil
+		}
+	}
+	return nil, ErrInvalid
 }
 
 func repairRoot(files []*zip.File) (string, error) {
