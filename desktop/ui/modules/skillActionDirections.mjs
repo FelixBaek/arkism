@@ -19,13 +19,14 @@ const koreanShortNegation = /(?:^|\s)안\s+(?=[가-힣])/gu;
 // the preceding vowel in the present tense (e.g. 보낸다).
 function canonicalClause(text) {
   const trimmed = text.trim();
-  const ending = trimmed.endsWith("는다") ? "는다" : "다";
-  if (!trimmed.endsWith(ending)) return trimmed;
-  const stem = trimmed.slice(0, -ending.length);
+  const ending = /는?다$/u.exec(trimmed);
+  if (!ending) return trimmed;
+  const stem = trimmed.slice(0, ending.index);
   const last = stem.charCodeAt(stem.length - 1);
   if (!(last >= 0xAC00 && last <= 0xD7A3)) return trimmed;
   return (last - 0xAC00) % 28 === 4 ? stem.slice(0, -1) + String.fromCharCode(last - 4) : stem;
 }
+const declarative = String.fromCodePoint(0xB2E4); // 다, the dictionary ending of a Korean verb.
 const key = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
 export function actionAnchors(value) {
   const found = new Map();
@@ -37,7 +38,7 @@ export function actionAnchors(value) {
     if (!clause.trim()) continue;
     // An English command or a regular Korean declarative verb with a negated suffix.
     const bare = clause.replace(englishNegation, " ")
-      .replace(koreanNot, "다").replace(koreanProhibition, "다").replace(koreanShortNegation, " ");
+      .replace(koreanNot, declarative).replace(koreanProhibition, declarative).replace(koreanShortNegation, " ");
     add("negation", canonicalClause(bare), bare===clause ? 1 : -1);
     for (const [family, [yes,no]] of opposites.entries()) {
       // Replace negative spelling first (비공개 contains 공개).
