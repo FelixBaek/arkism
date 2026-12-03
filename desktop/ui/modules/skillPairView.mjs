@@ -1,3 +1,4 @@
+import { renderLineDiff } from "./skillLineDiff.mjs";
 import { approvedPairEvidence, compareUTF8, omissionReason } from "./skillSelectionView.mjs";
 
 function comparison(deps, pair) {
@@ -14,9 +15,10 @@ function comparison(deps, pair) {
   if (a.body !== b.body) {
     const x = a.body.split("\n"), y = b.body.split("\n");
     let n = 0;
-    while (n < x.length && x[n] === y[n]) n++;
+    while (n < x.length && x[n] === y[n] && (n+1 < x.length) === (n+1 < y.length)) n++;
     first = n;
     status("처음 다른 줄", String(n + 1));
+    box.append(renderLineDiff(deps,pair));
   }
   const columns = el("div","skill-pair-columns");
   for (const v of pair) {
