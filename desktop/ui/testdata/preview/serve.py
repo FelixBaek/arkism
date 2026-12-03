@@ -7,6 +7,7 @@ A GET for /v1/memories reads v1/memories.json; a missing file answers {"items": 
 All names, projects and texts in the data are made up.
 """
 import http.server, json, os, re, sys
+from urllib.parse import urlsplit, parse_qsl
 HERE = os.path.dirname(os.path.abspath(__file__))
 UI = os.path.dirname(os.path.dirname(HERE))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8790
@@ -60,6 +61,10 @@ class H(http.server.SimpleHTTPRequestHandler):
         return {"items": []} if not suffix else {}
     def do_GET(s):
         p = s.path.split("?")[0]
+        if p == "/v1/capabilities":
+            caps = s._fixture()
+            caps["scope"] = {k: v for k, v in parse_qsl(urlsplit(s.path).query) if k in ("workspace_id", "project_id", "user_id", "agent_id")}
+            return s._json(200, caps)
         if p == "/readyz": return s._json(200, {"status": "ready"})
         # a current server (internal/buildinfo); an older one is tested in server-version.test.js
         if p == "/healthz":  # PREVIEW_SERVER=0.1.0 plays an older server build; "old" one from before /healthz named it

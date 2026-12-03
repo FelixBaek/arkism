@@ -1,3 +1,4 @@
+import { createSkillPreferenceStore } from "./modules/skillPreferenceStore.mjs";
 import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
@@ -88,6 +89,8 @@ export function startApp() {
     pending: new Map() // "skillId|agent" -> "allow" | "block", until 적용
   });
 
+  const skillPrefs = createSkillPreferenceStore(state, { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+  let skillDataOwner = null;
   const $ = (s) => document.querySelector(s);
   function trimSlash(s) {
     let t = s.trim();
@@ -591,12 +594,13 @@ export function startApp() {
   }
   // ---------------------------------------------------------------- data
   let memoryFilterOwner = "";
-  async function loadAll() {
+  async function loadAll(verifiedCaps) {
     const owner = JSON.stringify([state.server, state.scope, state.token]);
     if (memoryFilterOwner !== owner) state.tagsAll = [];
     memoryFilterOwner = owner;
     const g = ++state.connection.generation, t0 = performance.now();
     state.loading = true;
+    skillDataOwner = null;
     collectionPaging.reset(); catalogQuery.reset(); similarity.reset();
     memoryPaging.memoryPages.reset(); memoryPaging.memoryResults.reset(); memoryPaging.maintenanceRecords.clear(); memoryPaging.legacyMemorySearch.clear();
     state.usage = new Map();
@@ -611,6 +615,16 @@ export function startApp() {
     state.versionsDone = false;
     render();
     try {
+      // open() already verified this exact capabilities object. Manual reloads
+      // recheck the account so a narrower grant also changes the local bucket.
+      if (!verifiedCaps || verifiedCaps !== state.caps) {
+        const caps = await appApi.request(`/v1/capabilities?${appApi.query()}`);
+        if (g !== state.connection.generation) return;
+        state.caps = caps;
+      }
+      if (!skillPrefs.matches(state.caps)) await skillPrefs.bind(state.caps);
+      if (g !== state.connection.generation) return;
+      const loadingSkillsFor = skillPrefs.current();
       const canReview = !!state.caps?.actions?.review_list;
       void appApi.request("/readyz").then(() => true, () => false).then((ok) => { if (g === state.connection.generation) { state.ready = ok; renderStatusCard(); } });
       const reviewsReq = reviews.load();
@@ -632,6 +646,7 @@ export function startApp() {
         models.load(), usageReq, reviewsReq, trashReq
       ]);
       if (g !== state.connection.generation) return;
+      skillDataOwner = loadingSkillsFor;
       state.data = { memories, candidates, conflicted, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash };
       window.ArkismPerf?.note("load.all", performance.now() - t0, memories.length);
       void memoryPaging.hydrateMaintenance(g);
@@ -754,39 +769,73 @@ export function startApp() {
   // Function declarations: the skills table reads these before this part of the file has run.
   function readKey(k, d) { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch { return d; } } // private window: default
   function writeKey(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: not kept */ } }
-  const suggestions = () => { const s = readKey(SUGGEST_KEY, { at: "", items: [], dismissed: [] }); return { ...s, items: s.items.filter((x) => !s.dismissed.includes(x.name) && !state.data.skills.some((sk) => sk.name === x.name)) }; };
-  let analyzing = false;
+  const homeOwner = () => skillPrefs.current() === skillDataOwner ? skillDataOwner : null;
+  function homePreference(key, fallback) {
+    try { return JSON.parse(homeOwner()?.read(key) || "null") ?? fallback; } catch { return fallback; }
+  }
+  const suggestions = () => {
+    const s = homePreference(SUGGEST_KEY, {});
+    const dismissed = Array.isArray(s.dismissed) ? s.dismissed : [];
+    const items = Array.isArray(s.items) ? s.items.filter(x => x?.name && !dismissed.includes(x.name) && !state.data.skills.some(sk => sk.name === x.name)) : [];
+    return { at: s.at, items, dismissed };
+  };
+  async function verifyHomeOwner(owner) {
+    if (skillPrefs.current() !== owner) return false;
+    const fresh = await appApi.request(`/v1/capabilities?${appApi.query()}`);
+    if (skillPrefs.current() !== owner) return false;
+    if (skillPrefs.matches(fresh)) return true;
+    await loadAll();
+    return false;
+  }
+  let analysisOwner = null;
   async function analyze() {
-    if (analyzing) return;
-    analyzing = true;
+    const owner = homeOwner();
+    if (!owner || !state.caps?.actions?.read_memories || analysisOwner === owner) return;
+    analysisOwner = owner;
     renderHeadActions();
     const waitText = "AI가 최근 기억과 후보를 보고 새 스킬을 찾는 중이에요…";
     stateNotice("aiWait", {}, { text: waitText });
-    const slow = setTimeout(() => { if (analyzing && !$("#notice").hidden) stateNotice("aiWait", {}, { text: waitText, slow: true }); }, 60000);
+    let waitNode = $("#notice").firstChild;
+    const clearWait = () => { if ($("#notice").firstChild === waitNode) notice(""); };
+    owner.signal.addEventListener("abort", clearWait, { once: true });
+    const slow = setTimeout(() => {
+      if (skillPrefs.current() === owner && analysisOwner === owner && $("#notice").firstChild === waitNode && !$("#notice").hidden) {
+        stateNotice("aiWait", {}, { text: waitText, slow: true });
+        waitNode = $("#notice").firstChild;
+      }
+    }, 60000);
     const d = state.data;
     const lines = [...d.candidates, ...d.memories].filter((m) => ["procedural", "lesson", "decision"].includes(m.kind) || d.candidates.includes(m)).slice(0, 80).map((m) => `- ${(m.text || "").slice(0, 160)}`).join("\n");
     const prompt = `Existing skills: ${d.skills.map((sk) => sk.name).join(", ").slice(0, 4000)}\n\nRecent memories and memory candidates (traces of work the user asked for again and again):\n${lines || "(none)"}`;
     try {
-      const a = await crew.assist("suggest", prompt, { purpose: "skill" });
+      if (!await verifyHomeOwner(owner)) return;
+      const a = await crew.assist("suggest", prompt, { purpose: "skill", signal: owner.signal });
+      if (skillPrefs.current() !== owner) return;
       if (a.status !== "done") throw new Error(crew.assistError(a));
+      if (!await verifyHomeOwner(owner)) return;
       const bracketText = a.output || "";
       const openAt = bracketText.indexOf("[");
       const closeAt = bracketText.lastIndexOf("]");
       const m = openAt >= 0 && closeAt > openAt ? [bracketText.slice(openAt, closeAt + 1)] : null;
       const items = (m ? JSON.parse(m[0]) : []).filter((x) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(x?.name || "") && x.skill_md).slice(0, 3);
-      const prev = readKey(SUGGEST_KEY, { dismissed: [] });
-      writeKey(SUGGEST_KEY, { at: new Date().toISOString(), items, dismissed: prev.dismissed || [] });
+      const prev = JSON.parse(owner.read(SUGGEST_KEY) || "{}");
+      owner.write(SUGGEST_KEY, JSON.stringify({ at: new Date().toISOString(), items, dismissed: Array.isArray(prev.dismissed) ? prev.dismissed : [] }));
       notice(items.length ? `새 스킬 제안 ${items.length}개를 찾았어요.` : "지금은 새 스킬로 만들 만한 반복 요청이 없어요.");
     } catch (e) {
-      notice(e.message.startsWith("Unexpected") ? "AI 답을 읽지 못했어요. 다시 해 주세요." : e.message);
+      if (skillPrefs.current() === owner) notice(e.message.startsWith("Unexpected") ? "AI 답을 읽지 못했어요. 다시 해 주세요." : e.message);
     } finally {
       clearTimeout(slow);
-      analyzing = false;
-      render(false);
+      owner.signal.removeEventListener("abort", clearWait);
+      if (analysisOwner === owner) analysisOwner = null;
+      if (skillPrefs.current() === owner) render(false);
     }
   }
   const similarity = createSkillSimilarity({ notify: () => { if (!state.token || state.loading) return; if (state.view === "todo") render(false); else updateCounts(); } });
-  const similarPairs = () => similarity.read(state.data.skills, readKey(SIMILAR_KEY, []));
+  const similarPairs = () => {
+    if (!homeOwner()) return [];
+    const dismissed = homePreference(SIMILAR_KEY, []);
+    return similarity.read(state.data.skills, Array.isArray(dismissed) ? dismissed : []);
+  };
   async function setSkillStatus(sk, status) {
     const path = `/v1/skills/${encodeURIComponent(sk.id)}`;
     const cur = await appApi.request(`${path}?${appApi.query()}`);
@@ -854,6 +903,11 @@ export function startApp() {
   const AGENT_TARGETS = [["claude_code", "Claude Code", "img:claude.svg"], ["codex", "Codex", "sym:a-codex"], ["gemini", "Gemini CLI", "sym:a-gemini"], ["zcode", "ZCode", "sym:a-zcode"]];
   // 새 스킬 제안 (Figma 210:17783): 이런 요청 · 스킬 이름 · 초안 · 어디에 넣을까요.
   function suggestDetail(body, s) {
+    const owner = homeOwner();
+    const dismiss = () => {
+      const st = JSON.parse(owner.read(SUGGEST_KEY) || "{}");
+      owner.write(SUGGEST_KEY, JSON.stringify({ ...st, dismissed: [...new Set([...(Array.isArray(st.dismissed) ? st.dismissed : []), s.name])] }));
+    };
     const head = el("div", "home-sum-head");
     head.append(raw(el("h2", "", s.title || s.name)), raw(el("p", "meta", s.why || "")));
     body.append(head);
@@ -896,22 +950,24 @@ export function startApp() {
     where.append(row);
     const foot = el("div", "actions");
     const make = button("스킬 만들기", "primary", null, async () => {
+      if (!owner || owner !== homeOwner()) return;
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name.value.trim())) { notice("스킬 이름은 영문 소문자·숫자·하이픈만 써요."); return; }
       make.disabled = true;
       try {
-        const a = await crew.assist("install_skill", JSON.stringify({ name: name.value.trim(), content: md.value, agents: [...picked] }));
+        if (!await verifyHomeOwner(owner)) return;
+        const a = await crew.assist("install_skill", JSON.stringify({ name: name.value.trim(), content: md.value, agents: [...picked] }), {signal: owner.signal});
+        if (skillPrefs.current() !== owner) return;
         if (a.status !== "done") throw new Error(crew.assistError(a));
         const paths = JSON.parse(a.output || "[]");
-        const st = readKey(SUGGEST_KEY, { items: [], dismissed: [] });
-        writeKey(SUGGEST_KEY, { ...st, dismissed: [...(st.dismissed || []), s.name] });
+        dismiss();
         notice(`만들었어요: ${paths.join(", ")}. 에이전트는 다음 대화부터 읽어요.`);
         render(false);
         renderDetail();
-      } catch (e) { notice(e.message); } finally { make.disabled = false; }
+      } catch (e) { if (skillPrefs.current() === owner) notice(e.message); } finally { make.disabled = false; }
     });
     const no = button("스킬이 아니에요", "ghost", null, () => {
-      const st = readKey(SUGGEST_KEY, { items: [], dismissed: [] });
-      writeKey(SUGGEST_KEY, { ...st, dismissed: [...(st.dismissed || []), s.name] });
+      if (!owner || owner !== homeOwner()) return;
+      dismiss();
       state.selected = null;
       render();
     });
@@ -920,6 +976,7 @@ export function startApp() {
   }
   // 비슷한 스킬 비교 (Figma 198:2178): 두 카드 · 남길 이름 · AI 안내 · 합치면 이렇게 돼요.
   function similarDetail(body, p) {
+    const owner = homeOwner();
     const head = el("div", "home-sum-head");
     head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다."));
     for (const [label,key] of [["SKILL.md ·","content_hash"],["보조 파일 비교 ·","skill_bundle_sha256"]]) {
@@ -967,13 +1024,15 @@ export function startApp() {
     const out = el("div", "section");
     const foot = el("div", "actions");
     const preview = button("합쳐서 미리 보기", "primary", null, async () => {
+      if (!owner || owner !== homeOwner()) return;
       const previous = Array.from(out.children).filter(node => node.tagName !== "P");
       preview.disabled = true;
       out.replaceChildren(el("p", "meta", "AI가 두 SKILL.md를 하나로 쓰는 중이에요…"));
       try {
         const drop = keep === p.a ? p.b : p.a;
         const refs = [keep, drop].map(sk => ({skill_id: sk.id, version_id: sk.version_id, content_hash: sk.content_hash}));
-        const a = await crew.assist("merge_skills", JSON.stringify(refs), { purpose: "skill" });
+        const a = await crew.assist("merge_skills", JSON.stringify(refs), { purpose: "skill", signal: owner.signal });
+        if (skillPrefs.current() !== owner) return;
         if (a.status !== "done") throw new Error(crew.assistError(a));
         const ta = el("textarea", "");
         ta.rows = 12;
@@ -983,9 +1042,14 @@ export function startApp() {
         const row = el("div", "actions");
         row.append(imageViews.copyButton(() => ta.value));
         out.replaceChildren(md, row);
-      } catch (e) { out.replaceChildren(...previous, el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
+      } catch (e) { if (skillPrefs.current() === owner) out.replaceChildren(...previous, el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
     });
-    const no = button("다른 스킬이에요", "ghost", null, () => { writeKey(SIMILAR_KEY, [...readKey(SIMILAR_KEY, []), p.key]); state.selected = null; render(); });
+    const no = button("다른 스킬이에요", "ghost", null, () => {
+      if (!owner || owner !== homeOwner()) return;
+      const dismissed = homePreference(SIMILAR_KEY, []);
+      owner.write(SIMILAR_KEY, JSON.stringify([...new Set([...(Array.isArray(dismissed) ? dismissed : []), p.key])]));
+      state.selected = null; render();
+    });
     foot.append(no, preview);
     const sources = el("div", "section");
     for (const sk of [p.a, p.b]) {
@@ -1371,7 +1435,8 @@ export function startApp() {
       const at = suggestions().at;
       const line = el("span", "home-status");
       const link = (label, fn) => { const b = el("button", "link-btn", label); b.type = "button"; b.addEventListener("click", fn); return b; };
-      const ask = link("다시 분석", analyze); ask.disabled = analyzing;
+      const analyzing = !!analysisOwner && skillPrefs.current() === analysisOwner;
+      const ask = link("다시 분석", analyze); ask.disabled = analyzing || !homeOwner() || !state.caps?.actions?.read_memories;
       // Home already refreshes on focus and every 10s (visibleSync); 다시 불러오기 is the manual way for the impatient.
       line.append(icon("clock-counter-clockwise"), el("span", "", analyzing ? "분석 중…" : at ? `${ago(at)} 분석` : "아직 분석 안 함"), " · ", ask, " · ", link("다시 불러오기", loadAll));
       box.replaceChildren(line);
@@ -2264,6 +2329,7 @@ export function startApp() {
     markSelected(); renderDetail();
   }
   const appConnection = createAppConnection({
+    skillPrefs,
     get overview() { return overview; },
     get knowledge() { return knowledge; },
     get collectionPaging() { return collectionPaging; },
@@ -2351,7 +2417,7 @@ export function startApp() {
     try { const a = el("a"); a.href = url; a.download = name; a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   };
   const fileSize = window.ArkismCatalog.fileSize;
-  const pages = window.ArkismPages({ state, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
+  const pages = window.ArkismPages({ state, skillPrefs, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
     request: appApi.request, reloadTools: async () => { await toolViews.refreshTools(); toolViews.pollTools(); }, assist: (...a) => crew.assist(...a), privacyGroup: () => privacy.settingsGroup() });
   function openIntelligenceRecord(record) {
     const list = record.status === "active" ? "memories" : record.conflict_id ? "conflicted" : "candidates";

@@ -42,6 +42,11 @@ test.before(async () => {
       env.window.apiOverride = async (a) => (await hook(a)) || (a.method === "GET" && a.path.split("?")[0] === "/v1/agent_tools" ? tools(a) : null);
     }
   });
+  // Seed the connected fixture after authentication. The unscoped fixture above
+  // remains a legacy export and is never consumed by Home.
+  const owner = deps.ArkismPages.skillPrefs.current();
+  assert.ok(owner, "authenticated skill preferences");
+  owner.write("arkism.skillSuggest", JSON.stringify(suggest));
   t = app.dom.text;
   await app.settle(2000);
 });
@@ -147,15 +152,15 @@ test("새 스킬 제안: a bad name is refused, 스킬 만들기 installs it and
     assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && p === "/v1/crew/assists" && /install_skill/.test(b)));
   }
   // a failed install says why
-  app.window.localStorage.setItem("arkism.skillSuggest", JSON.stringify(suggest));
+  deps.ArkismPages.skillPrefs.current().write("arkism.skillSuggest", JSON.stringify(suggest));
   hook = (a) => (a.path.startsWith("/v1/crew/assists/") ? json(200, { crew_assist: { status: "failed", error: "expired lease" } }) : null);
   await openTodo(/주간 보고/);
   if (byText("#detail button", /스킬 만들기/)) { await press(/스킬 만들기/, 300); await waitNotice(/모델 실행기/); assert.match(t(app.$("#notice")), /모델 실행기/); } // waits for the poll, not a fixed 3s that a loaded runner can miss
   hook = () => null;
   await openTodo(/주간 보고/);
   await press(/스킬이 아니에요/, 200);
-  assert.ok(JSON.parse(app.window.localStorage.getItem("arkism.skillSuggest")).dismissed.includes("weekly-report"));
-  app.window.localStorage.setItem("arkism.skillSuggest", JSON.stringify(suggest));
+  assert.ok(JSON.parse(deps.ArkismPages.skillPrefs.current().read("arkism.skillSuggest")).dismissed.includes("weekly-report"));
+  deps.ArkismPages.skillPrefs.current().write("arkism.skillSuggest", JSON.stringify(suggest));
   await home();
 });
 
@@ -189,8 +194,42 @@ test("다시 분석 asks the AI for new skills, and a broken answer or failure i
     assert.match(t(app.$("#notice")), re);
   }
   hook = () => null;
-  app.window.localStorage.setItem("arkism.skillSuggest", JSON.stringify(suggest));
+  deps.ArkismPages.skillPrefs.current().write("arkism.skillSuggest", JSON.stringify(suggest));
   await home();
+});
+
+test("Home discards a pending suggestion after switching projects and restores only the original account's choices", async () => {
+  const { state, reopen, skillPrefs } = deps.ArkismPages;
+  const first = skillPrefs.current(), before = first.read("arkism.skillSuggest");
+  first.write("arkism.similarDismissed", '["synthetic-a|synthetic-b"]');
+  const other = { ...state.scope, project_id: "synthetic-other" }, original = state.scope;
+  let finish;
+  hook = a => a.path.startsWith("/v1/crew/assists/") ? new Promise(resolve => { finish = resolve; }) : null;
+  await home();
+  byText("#head-actions button", /^다시 분석$/).click();
+  for (let i = 0; !finish && i < 20; i++) await app.settle(1000, 5);
+  try {
+    assert.ok(finish, "the earlier request reached its poll");
+    state.scope = other;
+    await reopen();
+    const second = skillPrefs.current();
+    assert.ok(second);
+    assert.equal(second.read("arkism.skillSuggest"), null);
+    assert.equal(second.read("arkism.similarDismissed"), null);
+    assert.throws(() => first.read("arkism.skillSuggest"), /changed_identity/);
+    finish(json(200, { crew_assist: { status: "done", output: JSON.stringify(suggest.items) } }));
+    await app.settle(2000);
+    assert.equal(second.read("arkism.skillSuggest"), null);
+    assert.doesNotMatch(t(app.$("#table")), /주간 보고/);
+    assert.doesNotMatch(t(app.$("#notice")), /새 스킬 제안 1개|새 스킬을 찾는 중/);
+  } finally {
+    finish?.(json(200, { crew_assist: { status: "done", output: "[]" } }));
+    hook = () => null;
+    state.scope = original;
+    await reopen();
+  }
+  assert.equal(skillPrefs.current().read("arkism.skillSuggest"), before);
+  assert.equal(skillPrefs.current().read("arkism.similarDismissed"), '["synthetic-a|synthetic-b"]');
 });
 
 test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, both originals remain unchanged, 다른 스킬이에요 hides the pair", async () => {

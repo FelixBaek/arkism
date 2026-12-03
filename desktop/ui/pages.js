@@ -1319,24 +1319,34 @@ window.ArkismPages = (ctx) => {
       } catch (e) { notice(importError(e)); }
     }));
     const skillTransfer = group("스킬 제안 옮기기", "스킬 제안 초안과 숨긴 제안을 옮겨요. 같은 계정에서만 가져올 수 있고, 초안 본문이 들어 있어요.");
-    skillTransfer.append(button("스킬 제안 내보내기", "", null, async () => {
-      const owner = JSON.stringify([state.server, state.token, state.scope]);
+    const verifiedSkillOwner = async owner => {
+      const caps = await request(`/v1/capabilities?${query()}`);
+      if (!owner || ctx.skillPrefs.current() !== owner || !ctx.skillPrefs.matches(caps)) throw new Error("changed_identity");
+      return { ...caps, server: state.server };
+    };
+    const exportSkills = async legacy => {
+      const owner = ctx.skillPrefs.current();
       try {
-        const caps = await request(`/v1/capabilities?${query()}`);
-        if (owner !== JSON.stringify([state.server, state.token, state.scope]) || ["workspace_id", "project_id", "user_id", "agent_id"].some(k => (caps.scope?.[k] || "") !== (state.scope[k] || ""))) throw new Error("changed_identity");
-        const text = window.ArkismPreferenceTransfer.exportSkills(k => localStorage.getItem(k), { ...caps, server: state.server });
+        const identity = await verifiedSkillOwner(owner);
+        const text = window.ArkismPreferenceTransfer.exportSkills(legacy ? k => localStorage.getItem(k) : owner.read, identity, legacy ? "legacy-unscoped" : "account-scoped");
         saveFile("arkism-skill-preferences.json", text, "application/json");
         notice("스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.");
       } catch (_) { notice("스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요."); }
-    }), button("스킬 제안 가져오기", "", null, async () => {
+    };
+    skillTransfer.append(button("스킬 제안 내보내기", "", null, () => exportSkills(false)), button("스킬 제안 가져오기", "", null, async () => {
+      const owner = ctx.skillPrefs.current();
       const text = await pickFile();
       if (!text) return;
       try {
-        const n = window.ArkismPreferenceTransfer.importSkills(text, await currentAccount(), (k) => localStorage.getItem(k), (k, v) => localStorage.setItem(k, v));
+        const identity = await verifiedSkillOwner(owner);
+        const n = window.ArkismPreferenceTransfer.importSkills(text, identity, owner.read, owner.write);
         notice(`스킬 제안 초안 ${n}개를 가져왔어요. 할 일에서 볼 수 있어요.`);
-        setTimeout(() => location.reload(), 600);
+        setTimeout(() => { if (ctx.skillPrefs.current() === owner) location.reload(); }, 600);
       } catch (e) { notice(importError(e)); }
     }));
+    if (["arkism.skillSuggest", "arkism.similarDismissed"].some(k => stored(k) !== null)) {
+      skillTransfer.append(button("계정 구분 전 스킬 제안 내보내기", "", null, () => exportSkills(true)));
+    }
     // Right column: the same groups, flattened into short sections (the long notes stay as one line under each title).
     // Moving settings and the ComfyUI address are rare: one folded 자세히 (문제 해결 lives in 정보).
     toSide(more("자세히 · 설정 옮기기·ComfyUI", sideSec("설정 옮기기", ...[transfer, memoryTransfer, skillTransfer].map((grp) => {

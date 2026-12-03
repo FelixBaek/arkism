@@ -27,6 +27,7 @@ export function createAppConnection(deps) {
   }
 
   function lock() {
+    deps.skillPrefs?.reset();
     deps.catalogQuery.reset(); deps.collectionPaging.reset(); deps.virtualList.clear(); deps.similarity.reset();
     deps.memoryPages.reset(); deps.memoryResults.reset(); deps.maintenanceRecords.clear();
     deps.crew.reset();
@@ -46,6 +47,7 @@ export function createAppConnection(deps) {
   }
 
   async function open(showHome = false) {
+    deps.skillPrefs?.reset();
     deps.state.caps = await deps.request(`/v1/capabilities?${deps.query()}`);
     firstRun = false;
     deps.$("#unlock").classList.remove("first-run");
@@ -55,7 +57,7 @@ export function createAppConnection(deps) {
       deps.go("todo");
     }
     unlocked(true);
-    await deps.loadAll();
+    await deps.loadAll(deps.state.caps);
     deps.pages.checkUpdate(true);
   }
 
@@ -220,7 +222,7 @@ export function createAppConnection(deps) {
     const bad = sshFormError(form);
     if (bad) throw new Error(bad);
     if (!deps.tauri) throw new Error("서버 연결은 Arkism 앱에서만 돼요.");
-    const before = { mode: deps.state.mode, server: deps.state.server, token: deps.state.token, scope: deps.state.scope, sshHost: deps.state.defaults.ssh_host };
+    const before = { mode: deps.state.mode, server: deps.state.server, token: deps.state.token, scope: deps.state.scope, sshHost: deps.state.defaults.ssh_host, sshPort: deps.state.defaults.ssh_port };
     let r;
     try {
       r = await deps.tauri.invoke("ssh_connect", { form });
@@ -236,12 +238,14 @@ export function createAppConnection(deps) {
       deps.state.scope = { ...deps.defaults, workspace_id: r.workspace_id, project_id: r.project_id };
       // 서버의 Git·스킬 실행도 활성 연결의 포트·개인 키와 승인한 서버 키를 함께 쓴다.
       deps.state.defaults.ssh_host = r.ssh_host;
+      deps.state.defaults.ssh_port = r.ssh_port;
       await open(showHome);
     } catch (err) {
       // 앱 쪽에서 새 터널을 닫고 이전 터널을 되살린다. 그래야 돌아간 연결이 실제로 동작한다.
       await deps.tauri.invoke("ssh_connect_done", { ok: false }).catch(() => {});
       Object.assign(deps.state, { mode: before.mode, server: before.server, token: before.token, scope: before.scope });
       deps.state.defaults.ssh_host = before.sshHost;
+      deps.state.defaults.ssh_port = before.sshPort;
       throw new Error("연결은 됐지만 서버의 Arkism을 열지 못했어요. 서버에서 Arkism이 켜져 있는지 확인하세요.", { cause: err });
     }
     // 서버는 이미 열렸으니 확정이 실패해도 되돌리지 않는다(에이전트 설정만 못 바꾼 것).

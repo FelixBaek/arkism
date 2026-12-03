@@ -522,6 +522,8 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   app.fake.doctor = new Error("x");
   await press("점검", app.$("#table"));
   assert.match(table(), /점검하지 못했어요/);
+  const legacy = JSON.stringify({items:[{name:"legacy-notes", title:"Legacy notes", why:"", examples:[], skill_md:"# Legacy fixture"}], dismissed:[]});
+  app.window.localStorage.setItem("arkism.skillSuggest", legacy);
   await settings("advanced");
 
   blobs = [];
@@ -547,6 +549,19 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
     await press(inn, side());
     assert.match(notice(), /가져오지 못했어요/);
   }
+  blobs = [];
+  await press("계정 구분 전 스킬 제안 내보내기", side());
+  const legacyFile = await blobs[0].text();
+  assert.equal(JSON.parse(legacyFile).source, "legacy-unscoped");
+  assert.equal(JSON.parse(legacyFile).values.items[0].name, "legacy-notes");
+  nextFile = file(legacyFile);
+  await press("스킬 제안 가져오기", side());
+  blobs = [];
+  await press("스킬 제안 내보내기", side());
+  const scoped = JSON.parse(await blobs[0].text());
+  assert.equal(scoped.source, "account-scoped");
+  assert.equal(scoped.values.items[0].name, "legacy-notes");
+  assert.equal(app.window.localStorage.getItem("arkism.skillSuggest"), legacy);
   nextFile = null;
 
   answers.push(false); await press("이 백업으로 되돌리기");
@@ -638,7 +653,7 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   assert.match(text(app.$(".mode-out")), /서버에 닿지 못했어요/);
   app.fake.ssh_connect = { server: app.origin, token: "preview", workspace_id: "default", project_id: "default", ssh_host: "me@server" };
   await press("저장하고 다시 연결");
-  await app.settle(200);
+  for (let i = 0; i < 100 && app.storage.getItem("arkism.mode") !== "remote"; i++) { await app.sleep(5); await app.settle(200); }
   assert.equal(app.storage.getItem("arkism.mode"), "remote");
   // connected to the server: 설정 › 연결 opens on the SSH card, with 연결 끊기 beside 저장하고 다시 연결
   await settings("connect");
@@ -705,6 +720,8 @@ test("기억 공간: a space bundle goes out and comes back as candidates, in th
   await press("기억 내보내기", app.$("#table"), 1600);
   const out = app.apiCalls.find(([m, p]) => m === "POST" && /\/export$/.test(p));
   assert.equal(out[1], "/v1/spaces/default/default/export", "the current scope, not a guess");
+  for (let i = 0; i < 30 && !blobs.length; i++) await app.settle(200);
+  assert.ok(blobs.length, text(app.$("#table")));
   assert.equal(await blobs.at(-1).text(), '{"format":"arkism.space"}\n');
   assert.match(text(app.$("#table")), /파일 다운로드를 시작했어요/);
   nextFile = file('{"format":"arkism.space"}\n'); answers.length = 0; answers.push(true);
