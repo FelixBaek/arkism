@@ -162,11 +162,11 @@ func koreanAnswerTopic(query string) string {
 		start--
 	}
 	switch last {
-	case "작성해줘", "작성해주세요", "작성해주십시오", "써줘", "써주세요", "써주십시오":
+	case "부탁해", "부탁해요", "부탁합니다", "부탁드려요", "작성해줘", "작성해주세요", "작성해주십시오", "써줘", "써주세요", "써주십시오":
 		// In "답변은 한국어로 작성해 주세요" the modifier is the topic.
 		// Keep requests about writing a particular document or quoted text intact.
 		if topic, ok := writtenReplyModifier(words[:start]); ok {
-			return topic
+			return replyLanguageTopic(topic)
 		}
 	case "답해줘", "답해주세요", "답해주십시오",
 		"답변해줘", "답변해주세요", "답변해주십시오",
@@ -174,10 +174,18 @@ func koreanAnswerTopic(query string) string {
 		"응답해줘", "응답해주세요", "응답해주십시오":
 		topic := strings.Join(words[:start], " ")
 		if slices.ContainsFunc(SearchTokens(topic), func(t string) bool { return !searchQueryScaffolding[t] }) {
-			return topic
+			return replyLanguageTopic(topic)
 		}
 	}
 	return query
+}
+
+// Only a modifier isolated by the reply parser can stand for the reply language.
+func replyLanguageTopic(topic string) string {
+	if topic == "우리말로" {
+		return "한국어로"
+	}
+	return topic
 }
 
 // Isolate the requested style or language only when the object is the reply itself.
