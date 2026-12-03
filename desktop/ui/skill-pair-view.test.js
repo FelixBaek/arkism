@@ -155,3 +155,23 @@ test("matching fingerprints preserve per-version access warnings and the missing
   assert.equal(panel.querySelectorAll("select").at(-1).value,"guide.md");
   assert.ok(!panel.textContent.includes(guide.content));
 });
+
+test("purpose lookup sends only entered text and checks scope and approval before offering a peer",async()=>{
+  const {purposeSkills}=await import("./modules/skillPairView.mjs");
+  const f=fixture(), scope=f.deps.state.scope;
+  const id="skill-"+sha("approved version"),other="skill-"+sha("foreign");
+  let reads=0;const hit={id,scope,collection:"skill_versions",status:"active"};
+  const deps={...f.deps,request:async(path,opt)=>{
+    if(path==="/v1/search"){
+      assert.deepEqual(JSON.parse(opt.body),{scope,query:"양식 검토",purpose:"skills",modes:["vector"],limit:6});
+      return {items:[{...hit,id:other,scope:{...scope,project_id:"elsewhere"}},hit]};
+    }
+    assert.equal(path,"/v1/skill_versions/"+id+"?w=demo");reads++;
+    return {...f.versions[1],id};
+  }};
+  const rows=await purposeSkills(deps,"양식 검토",()=>true);
+  assert.equal(rows.length,1);assert.equal(rows[0].id,"compiler");assert.equal(reads,1);
+  assert.deepEqual(await purposeSkills(deps,"양식 검토",()=>false),[]);assert.equal(reads,1);
+  const denied={...deps,request:async(path,opt)=>path==="/v1/search"?deps.request(path,opt):{...f.versions[1],id,status:"candidate"}};
+  assert.deepEqual(await purposeSkills(denied,"양식 검토",()=>true),[]);
+});

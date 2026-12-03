@@ -12,7 +12,7 @@ async function sha(text) {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
 function fail() { throw Error("invalid_selection_evidence"); }
-function matchesScope(row, scope) {
+export function matchesScope(row, scope) {
   return row?.scope && scopeKeys.every(k => (row.scope[k] || "") === (scope[k] || "")) && !row.content_erased && !row.privacy_quarantined;
 }
 
