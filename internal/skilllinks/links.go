@@ -40,25 +40,32 @@ func MissingInRepository(body, dir string, validPath, exists, repoExists func(st
 	return missing(body, validPath, exists, repoExists, 32, dir)
 }
 
+func bundleReference(dest, dir string) (name string, sibling bool) {
+	name = strings.TrimPrefix(dest, "./")
+	if dir == "" || !strings.HasPrefix(name, "../") {
+		return name, false
+	}
+	if !siblingReferenceDoc.MatchString(name) {
+		return "", false
+	}
+	name = path.Join(dir, name)
+	if name == ".." || strings.HasPrefix(name, "../") {
+		return "", false
+	}
+	if local, ok := strings.CutPrefix(name, dir+"/"); ok {
+		return local, false
+	}
+	return name, true
+}
+
 func missing(body string, validPath, exists, repoExists func(string) bool, limit int, dir string) []string {
 	var missing []string
 	seen := map[string]bool{}
 	check := func(dest string) {
+		name, sibling := bundleReference(dest, dir)
 		present := exists
-		name := strings.TrimPrefix(dest, "./")
-		if strings.HasPrefix(name, "../") && dir != "" {
-			if !siblingReferenceDoc.MatchString(name) {
-				return
-			}
-			name = path.Join(dir, name)
-			if local, ok := strings.CutPrefix(name, dir+"/"); ok {
-				name = local
-			} else {
-				present = repoExists
-			}
-			if name == ".." || strings.HasPrefix(name, "../") {
-				return
-			}
+		if sibling {
+			present = repoExists
 		}
 		// Extensionless relative links may refer to directories in the source repository.
 		if filepath.Ext(name) == "" {
