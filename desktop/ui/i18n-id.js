@@ -810,6 +810,7 @@
  "오래된 순": "Terlama",
  "개": "item",
  "개 · 확인해 주세요": "item · mohon dicek",
+ "파일 지문이 있는 스킬": "Skill dengan sidik jari berkas",
  "후보": "Kandidat",
  "승인": "Setujui",
  "출처": "Sumber",

@@ -810,6 +810,7 @@
  "오래된 순": "Mais antigas",
  "개": "item(ns)",
  "개 · 확인해 주세요": "item(ns) · confira, por favor",
+ "파일 지문이 있는 스킬": "Skill com impressão digital de arquivos",
  "후보": "Candidata",
  "승인": "Aprovar",
  "출처": "Origem",

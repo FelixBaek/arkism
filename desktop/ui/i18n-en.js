@@ -811,6 +811,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "오래된 순": "Oldest",
   "개": "items",
   "개 · 확인해 주세요": "items · please check",
+  "파일 지문이 있는 스킬": "Skill with a file fingerprint",
   "후보": "Candidate",
   "승인": "Approve",
   "출처": "Source",

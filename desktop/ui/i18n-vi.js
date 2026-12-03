@@ -810,6 +810,7 @@
  "오래된 순": "Cũ nhất",
  "개": "mục",
  "개 · 확인해 주세요": "mục · vui lòng kiểm tra",
+ "파일 지문이 있는 스킬": "Kỹ năng có dấu vân tay tệp",
  "후보": "Ứng viên",
  "승인": "Duyệt",
  "출처": "Nguồn",

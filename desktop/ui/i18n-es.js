@@ -810,6 +810,7 @@
  "오래된 순": "Más antiguos",
  "개": "elementos",
  "개 · 확인해 주세요": "elementos · revísalos, por favor",
+ "파일 지문이 있는 스킬": "Habilidad con huella de archivos",
  "후보": "Candidato",
  "승인": "Aprobar",
  "출처": "Origen",

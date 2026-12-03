@@ -109,3 +109,15 @@ test("empty instructions cannot establish a match or outrank description evidenc
   assert.equal(pair.exactBody, false);
   assert.equal(similarEvidence(pair), "이름·설명 유사도 100%");
 });
+
+test("a one-sided bundle fingerprint identifies its skill even for equal display names", async () => {
+  const { singleBundleSource } = await import("./modules/skillSimilarity.mjs");
+  const valid = { id: "one", name: "demo", skill_bundle_sha256: "a".repeat(64) };
+  for (const hash of [undefined, "", "invalid", require("node:crypto").createHash("sha256").digest("hex")]) {
+    const missing = { id: "two", name: "demo", skill_bundle_sha256: hash };
+    assert.equal(singleBundleSource(valid, missing), valid);
+    assert.equal(singleBundleSource(missing, valid), valid);
+    assert.equal(singleBundleSource(missing, missing), null);
+  }
+  assert.equal(singleBundleSource(valid, valid), null);
+});
