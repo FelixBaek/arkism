@@ -229,3 +229,23 @@ test("verified local document copies require the selected record fingerprint and
     assert.equal(s.calls.length,requestCount);
   }
 });
+
+test("local companion verification includes non-Office files and excludes withheld secrets", async () => {
+  for (const reason of ["binary","too_large","limit","secret"]) {
+    const path = "kit/diagram.mjs";
+    const candidate = bundle([{path,sha256:sha("atlas"),size:5,omitted:reason}]);
+    const s = await start({mutate:items=>{items[0].bundle=candidate;},recordBundleHash:candidate.sha256});
+    await s.loading;
+    const file = s.panel.querySelectorAll("select").at(-1);
+    file.value=path; await file.fire("change");
+    const input=s.panel.querySelector("input");
+    if (reason==="secret") { assert.equal(input,null); continue; }
+    assert.equal(input.accept,".mjs");
+    const before=s.calls.length;
+    for (const [body,match] of [["alias",false],["atlas",true]]) {
+      input.files=[new File([body],"diagram.mjs")]; await input.fire("change");
+      assert.equal(s.panel.textContent.includes("검증된 사본 저장"),match);
+    }
+    assert.equal(s.calls.length,before);
+  }
+});
