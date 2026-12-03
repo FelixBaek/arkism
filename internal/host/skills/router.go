@@ -22,8 +22,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
-	"github.com/FelixBaek/arkism/internal/host/recallevidence"
 	"github.com/FelixBaek/arkism/internal/memory"
+	"github.com/FelixBaek/arkism/internal/recalltext"
 )
 
 // Skill router: the thin MCP stdio client for the canonical Arkism
@@ -1168,7 +1168,7 @@ func recallShape(found []any) ([]any, error) {
 				kept = append(kept, host.KV{Key: k, Value: v})
 			}
 		}
-		if labels := recallevidence.Labels(m["tags"]); len(labels) > 0 {
+		if labels := recalltext.Labels(m["tags"]); len(labels) > 0 {
 			kept = append(kept, host.KV{Key: "tags", Value: labels})
 		}
 		if missing := host.MissingPaths(cwd, memoryPathTexts(m)...); len(missing) > 0 {

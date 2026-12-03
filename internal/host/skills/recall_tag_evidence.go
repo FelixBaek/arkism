@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/FelixBaek/arkism/internal/host"
-	"github.com/FelixBaek/arkism/internal/host/recallevidence"
 	"github.com/FelixBaek/arkism/internal/memory"
+	"github.com/FelixBaek/arkism/internal/recalltext"
 )
 
 const recallSingleTagNote = "literal_query_tags lists tag phrases found in the query. A single shared tag can describe a different case. Verify every requested condition together in the same record before using it. Wording can differ. If you know the required tags, retry with tags_match=all_strict. If evidence is insufficient, say so."
@@ -16,13 +16,13 @@ func addRecallTagEvidence(out *host.Obj, hits []any, query string, search map[st
 		return
 	}
 	query = runeCut(query, 1000)
-	rows := make([]recallevidence.Row, len(hits))
+	rows := make([]recalltext.Row, len(hits))
 	for i, hit := range hits {
 		row := hit.(host.Obj)
 		rows[i].Tags, _ = objGet(row, "tags").([]string)
 		rows[i].Text, _ = objGet(row, "text").(string)
 	}
-	matches, tied := recallevidence.Assess(rows, query)
+	matches, tied := recalltext.Assess(rows, query)
 	if len(matches) == 0 {
 		if tied {
 			out.Set("tag_evidence_note", recallTiedTagNote)
