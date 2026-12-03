@@ -12,6 +12,50 @@ export function tagFilterControls(deps) {
   return [edit, deps.button("태그 조건 해제", "ghost small", null, () => set([]))];
 }
 
+// Only offer labels from the current authorized catalog and rows visible inside its scroll area.
+function visibleMemoryIds(table) {
+  const bounds = table.getBoundingClientRect();
+  const visible = new Set();
+  for (const row of table.querySelectorAll("[data-id]")) {
+    const rect = row.getBoundingClientRect();
+    if (row.closest("[hidden]") || row.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) continue;
+    if (rect.width > 0 && rect.height > 0 && rect.bottom > bounds.top && rect.top < bounds.bottom) visible.add(row.dataset.id);
+  }
+  return visible;
+}
+
+function visibleTagChoices(deps) {
+  const visible = visibleMemoryIds(deps.$("#table"));
+  const labels = new Set();
+  for (const row of deps.catalogQuery.snapshot("memories").items) {
+    if (row.status !== "active" || !visible.has(row.id)) continue;
+    for (const tag of row.tags || []) {
+      if (typeof tag === "string" && tag && tag !== "capture" && !/^(session|event_id|event|trace|basis|sys|repo):/.test(tag)) labels.add(tag);
+      if (labels.size === 12) return [...labels];
+    }
+  }
+  return [...labels];
+}
+
+function choiceControls(deps, field) {
+  const choices = visibleTagChoices(deps);
+  if (!choices.length) return [];
+  const select = deps.el("select", "mem-select"), label = deps.el("label", "mem-tag-lines", "현재 보이는 기억의 태그");
+  for (const tag of choices) {
+    const option = deps.raw(deps.el("option", "", tag));
+    option.value = tag;
+    select.append(option);
+  }
+  label.append(select);
+  const add = deps.button("추가", "small", null, () => {
+    const lines = field.value.split(/\r?\n/);
+    if (!lines.some(line => line.trim() === select.value)) field.value = [...lines.filter(line => line.trim()), select.value].join("\n");
+    field.setCustomValidity("");
+    field.focus();
+  });
+  return [label, add];
+}
+
 function openTagFilter(deps, selected, set) {
   const dialog = deps.el("dialog", "cn-confirm"), form = deps.el("form");
   const label = deps.el("label", "mem-tag-lines", "태그를 한 줄에 하나씩 입력하세요.");
@@ -28,7 +72,7 @@ function openTagFilter(deps, selected, set) {
   const title = deps.el("h2", "", "모든 태그 포함");
   title.id = "memory-tag-filter-title";
   dialog.setAttribute("aria-labelledby", title.id);
-  form.append(title, label, buttons);
+  form.append(title, label, ...choiceControls(deps, field), buttons);
   dialog.append(form);
   document.body.append(dialog);
   const owner = () => JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);

@@ -2072,6 +2072,7 @@
  "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Conversas com agentes. Ficam guardadas por 7 dias; quando uma memória é realmente usada, os 7 dias recomeçam a contar.",
  "항상 적용": "Sempre aplicada",
  "하나씩 확인하기": "Conferir um por um",
+ "현재 보이는 기억의 태그": "Etiquetas das memórias visíveis",
  "모든 태그 포함": "Incluir todas as etiquetas",
  "태그 조건 해제": "Limpar filtro de etiquetas",
  "태그를 한 줄에 하나씩 입력하세요.": "Digite uma etiqueta por linha.",
