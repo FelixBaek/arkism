@@ -21,7 +21,16 @@ export function skillZipRepair(deps, skill, version, missing, review) {
     const seq = ++sequence, file = picker.files?.[0];
     result.replaceChildren();
     if (!file || !current(seq)) return;
-    const report = () => result.replaceChildren(el("p", "meta", "ZIP을 확인하지 못했어요. 원문·경로·크기와 현재 버전 기록을 확인하세요."));
+    const report = error => {
+      if (error?.code === "zip_repair_non_text") {
+        result.replaceChildren(el("p", "meta", "ZIP에 UTF-8 텍스트로 읽을 수 없는 파일이 있어요. 이미지 등 바이너리 파일을 빼고 텍스트 문서는 UTF-8로 저장한 뒤 ZIP을 다시 선택하세요."));
+        if (/^[\p{L}\p{N} _./-]{1,128}$/u.test(error.entry || "") && error.entry.split("/").every(part => part && !part.startsWith("."))) {
+          result.append(deps.raw(el("code", "", error.entry)));
+        }
+      } else {
+        result.replaceChildren(el("p", "meta", "ZIP을 확인하지 못했어요. 원문·경로·크기와 현재 버전 기록을 확인하세요."));
+      }
+    };
     try {
       if (file.size > 2 * 1024 * 1024) throw Error();
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -63,16 +72,16 @@ export function skillZipRepair(deps, skill, version, missing, review) {
               made.record?.skill_id !== skill.id || made.record.status !== "candidate" ||
               made.record.base_version !== version.id || made.record.skill_bundle_sha256 !== bundle.sha256) throw Error();
           review();
-        } catch {
-          if (current(seq)) report();
+        } catch (error) {
+          if (current(seq)) report(error);
         } finally {
           picker.disabled = false;
           picker.value = "";
         }
       });
       result.append(submit);
-    } catch {
-      if (current(seq)) { picker.value = ""; report(); }
+    } catch (error) {
+      if (current(seq)) { picker.value = ""; report(error); }
     }
   });
   return area;

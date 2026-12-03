@@ -15,6 +15,7 @@
  "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Folder terkelola diperiksa saat mulai dan sekitar setiap 10 menit. Tinjau perubahan dan evaluasi independen untuk keterampilan yang sama. Versi aktif tetap hingga persetujuan dan penerapan.",
  "로컬 ZIP 미리보기 (2 MiB 이하)": "Pratinjau ZIP lokal (maks. 2 MiB)",
  "승인본과 동일한 SKILL.md와 누락 파일을 담은 ZIP을 선택하세요. 추가할 모든 파일의 출처와 내용을 확인하세요. 후보만 저장하며 실행하지 않아요.": "Pilih ZIP berisi SKILL.md yang identik dengan versi disetujui dan berkas yang hilang. Periksa asal dan isi setiap tambahan. Hanya menyimpan kandidat, tanpa menjalankannya.",
+ "ZIP에 UTF-8 텍스트로 읽을 수 없는 파일이 있어요. 이미지 등 바이너리 파일을 빼고 텍스트 문서는 UTF-8로 저장한 뒤 ZIP을 다시 선택하세요.": "Ada berkas dalam ZIP yang tidak dapat dibaca sebagai teks UTF-8. Hapus berkas biner seperti gambar, simpan dokumen teks sebagai UTF-8, lalu pilih kembali ZIP tersebut.",
  "ZIP을 확인하지 못했어요. 원문·경로·크기와 현재 버전 기록을 확인하세요.": "ZIP tidak dapat diverifikasi. Periksa teks, jalur, ukuran dan riwayat versi.",
  "ZIP에도 없는 경로": "Jalur yang masih hilang di ZIP",
  "확인한 파일로 새 후보 만들기": "Buat kandidat dari berkas yang ditinjau",
