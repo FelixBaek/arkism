@@ -732,7 +732,7 @@ export function createSkillViews(deps) {
           if (show.disabled) return;
           show.disabled = true;
           try {
-            const { files, missing } = await approvedCompanionFiles(deps, sk, v);
+            const { files, missing, excerpts } = await approvedCompanionFiles(deps, sk, v);
             if (!area.isConnected || deps.generation !== g) return;
             list.replaceChildren();
             for (const [name, file] of files || []) {
@@ -750,12 +750,19 @@ export function createSkillViews(deps) {
             if (missing.length) {
               const repair = deps.el("li", "");
               repair.append(deps.el("strong", "", "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)"));
-              for (const name of missing) repair.append(deps.raw(deps.el("div", "mono", name)));
+              for (const name of missing) {
+                const mentions = excerpts.get(name) || [];
+                if (mentions.length) {
+                  const context = deps.el("details", "");
+                  context.append(deps.raw(deps.el("summary", "mono", name)), ...mentions.map(text => deps.raw(deps.el("p", "mono", text))));
+                  repair.append(context);
+                } else repair.append(deps.raw(deps.el("div", "mono", name)));
+              }
               repair.append(deps.el("p", "meta", "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요."));
               if (sk.source_path) repair.append(deps.raw(deps.el("div", "mono", sk.source_path)));
               repair.append(deps.el("p", "meta", "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요."));
               const review = () => openSkillPage({ kind: "improve", id: sk.id, step: 2 });
-              const zip = !files?.size && skillZipRepair(deps, sk, v, missing, review);
+              const zip = skillZipRepair(deps, sk, v, missing, review, files);
               if (zip) repair.append(zip);
               repair.append(link("버전 후보 검토", review));
               list.append(repair);

@@ -58,13 +58,28 @@ func (s *Service) repairSkillZip(ctx context.Context, token string, in ImportSki
 	}
 	// Carry the body's description and compatibility, never attribute the added
 	// files to the upstream repository or to a managed folder.
-	next := ImportSkillInput{Scope: in.Scope, SkillID: in.SkillID, Path: "reviewed-zip/" + bundle.SHA256 + "/SKILL.md", Content: item.Instructions, Analysis: active.Analysis, Compatibility: active.SkillCompatibility, Bundle: bundle, repairBase: active.ID}
+	next := ImportSkillInput{Scope: in.Scope, SkillID: in.SkillID, Path: repairedSkillPath(item, bundle.SHA256), Content: item.Instructions, Analysis: active.Analysis, Compatibility: active.SkillCompatibility, Bundle: bundle, repairBase: active.ID}
 	return s.importSkill(ctx, token, next, nil)
 }
 
 func repairable(item ResolvedSkill, id string) bool {
-	return id != "" && item.VersionID == id && item.Error == "" && item.LatestApproved && !item.Deprecated &&
-		(item.Bundle == nil || len(item.Bundle.Files) == 0)
+	return id != "" && item.VersionID == id && item.Error == "" && item.LatestApproved && !item.Deprecated
+}
+
+// Preserve only the validated skill-directory suffix used for legacy relative
+// file resolution. The reviewed archive still has its own source identity.
+func repairedSkillPath(item ResolvedSkill, hash string) string {
+	root := "reviewed-zip/" + hash
+	if item.Provenance != nil {
+		old := strings.ReplaceAll(item.Provenance.SourcePath, "\\", "/")
+		for dir := item.SkillID; strings.Contains(dir, "/"); {
+			if validSkillBundlePath(dir, "") && strings.HasSuffix("/"+old, "/"+dir+"/SKILL.md") {
+				return root + "/" + dir + "/SKILL.md"
+			}
+			_, dir, _ = strings.Cut(dir, "/")
+		}
+	}
+	return root + "/SKILL.md"
 }
 
 // The guarded import cannot fall back to a first import, reuse an unrelated
@@ -95,7 +110,7 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A repairable base has no bundled files. Match the validated archive
+	// Match the validated archive
 	// entries against the approved instructions, including references beyond
 	// the bounded diagnostic returned by ResolveSkills.
 	names := make(map[string]bool, len(z.File))
@@ -105,7 +120,72 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 		}
 	}
 	linked := skilllinks.Referenced(item.Instructions, names)
-	return collectRepairBundle(z.File, prefix, item.Instructions, linked)
+	incoming, err := collectRepairBundle(z.File, prefix, item.Instructions, linked)
+	if err != nil || item.Bundle == nil || len(item.Bundle.Files) == 0 {
+		return incoming, err
+	}
+	return extendRepairBundle(item, incoming, linked)
+}
+
+// Existing entries, including withheld files, are immutable in a repair.
+func extendRepairBundle(item ResolvedSkill, incoming *SkillBundle, linked []string) (*SkillBundle, error) {
+	base := item.Bundle
+	if !validSkillBundle(base) {
+		return nil, ErrConflict
+	}
+	files := slices.Clone(base.Files)
+	byName := make(map[string]SkillBundleFile, len(files))
+	for _, f := range files {
+		key := strings.ToLower(f.Path)
+		if _, exists := byName[key]; exists {
+			return nil, ErrConflict
+		}
+		byName[key] = f
+	}
+	has := func(name string) bool { f, ok := byName[strings.ToLower(name)]; return ok && f.Path == name }
+	source := ""
+	if item.Provenance != nil {
+		source = item.Provenance.SourcePath
+	}
+	gained := false
+	for _, f := range incoming.Files {
+		if old, ok := byName[strings.ToLower(f.Path)]; ok {
+			if old != f {
+				return nil, ErrConflict
+			}
+			continue
+		}
+		if PinnedCompanionPath(f.Path, item.SkillID, source, has) != "" {
+			return nil, ErrConflict
+		}
+		if f.Omitted == "" && slices.Contains(linked, f.Path) {
+			gained = true
+		}
+		files = append(files, f)
+	}
+	if !gained {
+		return nil, ErrInvalid
+	}
+	slices.SortFunc(files, func(a, b SkillBundleFile) int { return strings.Compare(a.Path, b.Path) })
+	merged := &SkillBundle{Files: files, SHA256: skillBundleHash(files)}
+	if !validSkillBundle(merged) {
+		return nil, ErrInvalid
+	}
+	// A second legacy directory must not make an old short reference ambiguous.
+	mergedNames := make(map[string]bool, len(files))
+	for _, f := range files {
+		mergedNames[f.Path] = true
+	}
+	after := func(name string) bool { return mergedNames[name] }
+	for _, f := range base.Files {
+		for dir := item.SkillID; strings.Contains(dir, "/"); {
+			if short, ok := strings.CutPrefix(f.Path, dir+"/"); ok && PinnedCompanionPath(short, item.SkillID, source, has) == f.Path && PinnedCompanionPath(short, item.SkillID, repairedSkillPath(item, merged.SHA256), after) != f.Path {
+				return nil, ErrConflict
+			}
+			_, dir, _ = strings.Cut(dir, "/")
+		}
+	}
+	return merged, nil
 }
 
 func collectRepairBundle(entries []*zip.File, prefix, instructions string, linked []string) (*SkillBundle, error) {

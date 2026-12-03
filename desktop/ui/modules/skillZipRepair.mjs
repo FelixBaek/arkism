@@ -2,7 +2,7 @@ import { manifest, omissionReason } from "./skillSelectionView.mjs";
 
 // The archive stays on the managed local server. Selecting it is read-only.
 // A second action binds the candidate to this exact preview and approved base.
-export function skillZipRepair(deps, skill, version, missing, review) {
+export function skillZipRepair(deps, skill, version, missing, review, existing) {
   const { state, el } = deps;
   const server = state.server;
   if (state.mode !== "local" || !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(server) ||
@@ -14,6 +14,7 @@ export function skillZipRepair(deps, skill, version, missing, review) {
   picker.accept = ".zip";
   label.append(picker);
   area.append(el("p", "meta", "승인본과 동일한 SKILL.md와 누락 파일을 담은 ZIP을 선택하세요. 추가할 모든 파일의 출처와 내용을 확인하세요. 후보만 저장하며 실행하지 않아요."), label, result);
+  if (existing?.size) label.prepend(el("p", "meta", `기존 보조 파일 ${existing.size}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.`));
   let sequence = 0;
   const current = seq => area.isConnected && seq === sequence && state.mode === "local" &&
     state.server === server && deps.generation === generation && JSON.stringify(state.scope) === scope;
@@ -51,6 +52,10 @@ export function skillZipRepair(deps, skill, version, missing, review) {
       if (!current(seq)) return;
       if (preview.skill?.id !== skill.id || preview.record?.id !== version.id ||
           !missing.some(path => files?.get(path)?.omitted === "")) throw Error();
+      for (const [name, previous] of existing || []) {
+        const next = files.get(name);
+        if (!next || next.sha256 !== previous.sha256 || next.omitted !== previous.omitted || next.size !== previous.size) throw Error();
+      }
       for (const f of bundle.files) {
         if (f.omitted) {
           const row = el("p", "meta");

@@ -127,7 +127,15 @@ test("approved companion list binds bytes to the opened version and exposes only
   await assert.rejects(approvedCompanionFiles(deps,skill,{...version,id:versions[0]}));
   item.bundle=null;
   await assert.rejects(approvedCompanionFiles(deps,skill,version));
-  assert.deepEqual(await approvedCompanionFiles(deps,skill,{...version,skill_bundle_sha256:""}),{files:null,missing:[]});
+  assert.deepEqual(await approvedCompanionFiles(deps,skill,{...version,skill_bundle_sha256:""}),{files:null,missing:[],excerpts:new Map()});
+  item.missing_links=["refs/example.md"];
+  item.instructions="Introduction\nExamples: use `refs/example.md` to illustrate a data table.";
+  item.content_hash=sha(item.instructions);
+  const current={...version,skill_bundle_sha256:"",analysis:{content_hash:item.content_hash}};
+  const {excerpts}=await approvedCompanionFiles(deps,skill,current);
+  assert.match(excerpts.get("refs/example.md")[0],/^L2 \| Examples:/);
+  item.instructions+=" changed";
+  assert.equal((await approvedCompanionFiles(deps,skill,current)).excerpts.size,0);
 });
 
 test("legacy active-only parents require both references to resolve to version one",async()=>{
@@ -154,7 +162,8 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
     if (!input.zip_repair.reviewed_sha256) return {skill, record:version, repair_preview:files};
     return { skill, record:{skill_id:id, status:"candidate", base_version:version.id, skill_bundle_sha256:files.sha256} };
   }};
-  const build = () => skillZipRepair(deps,skill,version,["guide.md","other.md"],()=>reviews++);
+  const existing = new Map([["helper.py",{sha256:sha("hidden"),omitted:"secret",size:6}]]);
+  const build = () => skillZipRepair(deps,skill,version,["guide.md","other.md"],()=>reviews++,existing);
   assert.equal(build(),null);
   state.mode="local";
   const panel = build();
@@ -180,6 +189,10 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   assert.equal(reviews,1);
   assert.equal(requests[1].zip_repair.reviewed_sha256,files.sha256);
   assert.equal(requests[1].zip_repair.archive,requests[0].zip_repair.archive);
+  existing.get("helper.py").sha256 = sha("changed");
+  await input.fire("change");
+  assert.ok(!panel.querySelector("button"));
+  existing.get("helper.py").sha256 = sha("hidden");
   failure = Object.assign(new Error(), {code:"zip_repair_non_text",entry:"assets/logo.png"});
   await input.fire("change");
   assert.match(panel.textContent, /바이너리 파일을 빼고/);

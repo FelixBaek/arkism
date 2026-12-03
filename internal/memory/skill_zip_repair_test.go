@@ -167,3 +167,49 @@ func TestSkillZipRepairBeyondDisplayedLinks(t *testing.T) {
 		t.Fatal("accepted unreferenced nested document")
 	}
 }
+
+func TestRepairPartialBundlePreservesApprovedFiles(t *testing.T) {
+	f := newFixture(t)
+	const id = "library/docs/guide"
+	const doc = "# Guide\n[Existing](refs/existing.md)\n[Restored](refs/restored.md)"
+	baseFiles := []SkillBundleFile{
+		{Path: "docs/guide/refs/existing.md", Content: "existing", SHA256: ContentHash("existing")},
+		{Path: "refs/media.bin", Omitted: "binary", Size: 3, SHA256: ContentHash("bin")},
+	}
+	in := ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/original/library/docs/guide/SKILL.md", Content: doc, Analysis: detailedSkillAnalysis(), Bundle: &SkillBundle{Files: baseFiles, SHA256: skillBundleHash(baseFiles)}}
+	first, err := f.svc.ImportSkill(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repair := ImportSkillInput{Scope: scopeA, SkillID: id, ZipRepair: &SkillZipRepair{BaseVersion: first.Record.ID}}
+	for _, entries := range [][]string{
+		{"refs/existing.md", "shadow", "refs/restored.md", "new"},
+		{"library/docs/guide/refs/existing.md", "ambiguous", "refs/restored.md", "new"},
+		{"refs/media.bin", "bin", "refs/restored.md", "new"},
+		{"docs/guide/refs/existing.md", "changed", "refs/restored.md", "new"},
+		{"docs/guide/refs/existing.md", "existing"},
+	} {
+		repair.ZipRepair.Archive = testRepairArchive(t, append([]string{"SKILL.md", doc}, entries...)...)
+		if _, err = f.svc.ImportSkill(testCtx, f.human, repair); err == nil {
+			t.Fatal("accepted invalid change", entries[0])
+		}
+	}
+	repair.ZipRepair.Archive = testRepairArchive(t, "SKILL.md", doc, "refs/restored.md", "new")
+	preview, err := f.svc.ImportSkill(testCtx, f.human, repair)
+	if err != nil || len(preview.RepairPreview.Files) != 3 {
+		t.Fatal(preview, err)
+	}
+	repair.ZipRepair.ReviewedSHA256 = preview.RepairPreview.SHA256
+	made, err := f.svc.ImportSkill(testCtx, f.human, repair)
+	if err != nil || made.Record.Status != "candidate" || made.Skill.ActiveVersion != first.Record.ID {
+		t.Fatal(made, err)
+	}
+	items, err := f.svc.ResolveSkills(testCtx, f.human, SkillResolveInput{Scope: scopeA, Refs: []string{id + "@1", id + "@2"}, CheckLinks: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, candidate := items.Items[0], items.Items[1]
+	if len(old.MissingLinks) != 1 || old.MissingLinks[0] != "refs/restored.md" || len(candidate.MissingLinks) != 0 || candidate.Instructions != doc || candidate.Bundle.Files[0] != baseFiles[0] || candidate.Bundle.Files[1] != baseFiles[1] {
+		t.Fatal("resolution changed", old.MissingLinks, candidate.MissingLinks)
+	}
+}

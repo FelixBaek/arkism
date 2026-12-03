@@ -49,7 +49,23 @@ async function approvedItem(deps, skill, version, check_links) {
 }
 
 export async function approvedCompanionFiles(deps, skill, version) {
-  return companionEvidence(await approvedItem(deps, skill, version, true));
+  const item = await approvedItem(deps, skill, version, true);
+  const evidence = await companionEvidence(item);
+  const expected = version.analysis?.content_hash || skill.content_hash;
+  const lines = evidence.missing.length && hashPattern.test(expected) && item.content_hash === expected &&
+    typeof item.instructions === "string" && await sha(item.instructions) === expected ? item.instructions.split(/\r?\n/) : [];
+  const excerpts = new Map();
+  for (const name of evidence.missing) {
+    const mentions = [];
+    for (let i = 0; i < lines.length && mentions.length < 3; i++) {
+      const at = lines[i].indexOf(name);
+      if (at < 0) continue;
+      const start = Math.max(0, at - 100), end = at + name.length + 120;
+      mentions.push(`L${i + 1} | ${start ? "…" : ""}${lines[i].slice(start, end).trim()}${end < lines[i].length ? "…" : ""}`);
+    }
+    if (mentions.length) excerpts.set(name, mentions);
+  }
+  return {...evidence, excerpts};
 }
 
 async function companionEvidence(item) {
