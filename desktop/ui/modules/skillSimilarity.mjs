@@ -43,7 +43,7 @@ function* compare(skills, dismissed, top) {
   for (let i = 0; i < skills.length; i++) {
     for (let j = i + 1; j < skills.length; j++) {
       const a = skills[i], b = skills[j];
-      const exactBody = a.content_hash === b.content_hash && /^[0-9a-f]{64}$/.test(a.content_hash || "");
+      const exactBody = a.content_hash === b.content_hash && hasFingerprint(a.content_hash);
       const similarity = exactBody ? 1 : score(sets[i], sets[j]);
       if (similarity >= 0.6) {
         const key = [a.id, b.id].sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join("|");
@@ -87,11 +87,14 @@ export function similarEvidence(pair) {
   return `이름·설명 유사도 ${pct}%`;
 }
 
-// Missing fingerprints, including on older catalogs, are never evidence of equality.
+// An empty instruction file or manifest supplies no evidence of a match.
+function hasFingerprint(hash) {
+  return typeof hash === "string" &&
+    hash !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" &&
+    /^[0-9a-f]{64}$/.test(hash);
+}
+
 export function fingerprintComparison(a,b) {
-  // Two empty manifests contain no file evidence, even though their digests match.
-  const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-  const valid = h => typeof h === "string" && h !== empty && /^[0-9a-f]{64}$/.test(h);
-  if (!valid(a) || !valid(b)) return "확인 불가";
+  if (!hasFingerprint(a) || !hasFingerprint(b)) return "확인 불가";
   return a === b ? "같음" : "변경";
 }
