@@ -3,11 +3,11 @@ const {createHash} = require("node:crypto");
 const {createDocument, house} = require("./testdata/views-dom.js");
 const sha = text => createHash("sha256").update(text).digest("hex");
 
-function fixture() {
+function fixture(bodies) {
   const doc = createDocument(), scope = {workspace_id:"demo"};
   const rows = [], versions = [], items = [], calls = [];
   for (const [i,id] of ["water","compiler"].entries()) {
-    const instructions = "demo\n"+id, hash = sha(instructions);
+    const instructions = bodies?.[i] ?? "demo\n"+id, hash = sha(instructions);
     const analysis = {content_hash:hash}, text = JSON.stringify(analysis);
     const content = "hidden file "+id;
     const bundle = {sha256:sha("guide.md\n"+sha(content)+"\n"),files:[{path:"guide.md",sha256:sha(content),content}]};
@@ -86,4 +86,37 @@ test("matching bodies do not imply matching files, absent manifests stay unknown
   delete f.versions[1].skill_bundle_sha256;
   delete f.items[1].bundle;
   assert.equal((await approvedPairEvidence(f.deps,...f.rows))[1].files,null);
+});
+
+test("early metadata and distant opposite instructions both stay visible with aligned line numbers",async()=>{
+  const {skillPairView}=await import("./modules/skillPairView.mjs");
+  const common=Array.from({length:600},(_,i)=>i%9===0?"공통 문단":"같은 내용");
+  const bodies=[["버전 1",...common,"승인 전에는 보내지 마세요.","끝"].join("\n"),
+    ["버전 2","새 메모",...common,"승인 전에도 보내세요.","끝"].join("\n")];
+  const f=fixture(bodies),panel=skillPairView(f.deps,f.rows[0]);f.doc.body.append(panel);panel.open=true;
+  await panel.fire("toggle");
+  for(const label of ["검색","다음","비교"]) await panel.querySelectorAll("button").find(b=>b.textContent===label).fire("click");
+  const diff=panel.querySelector(".skill-line-diff");
+  assert.ok(diff.querySelectorAll(".skill-diff-remove").some(n=>n.textContent.includes("602 / · −승인 전에는 보내지 마세요.")));
+  assert.ok(diff.querySelectorAll(".skill-diff-add").some(n=>n.textContent.includes("· / 603 +승인 전에도 보내세요.")));
+  assert.ok(diff.textContent.includes("새 메모"));
+  const fold=diff.querySelector("details");assert.ok(!fold.open);assert.equal(fold.querySelector("summary").textContent,"같은 줄 · 598");
+  assert.equal(fold.querySelector("pre").tabIndex,0);
+  assert.deepEqual(panel.querySelector(".skill-pair-columns").querySelectorAll("pre").map(p=>p.textContent),bodies);
+});
+
+test("bounded edits reconstruct both texts including blank lines, duplicates and CRLF",async()=>{
+  const {lineDiff,renderLineDiff}=await import("./modules/skillLineDiff.mjs");
+  const cases=["", "한 줄","\n","a\r\nb","반복\n반복","반복\n큰 변화\n반복","끝\n","시작\n끝"];
+  for(const left of cases)for(const right of cases){
+    const d=lineDiff(left,right);
+    assert.deepEqual(d.rows.filter(r=>r.left).map(r=>r.left),d.a.map((_,i)=>i+1));
+    assert.deepEqual(d.rows.filter(r=>r.right).map(r=>r.right),d.b.map((_,i)=>i+1));
+    for(const r of d.rows.filter(r=>r.type==="same"))assert.equal(d.a[r.left-1],d.b[r.right-1]);
+  }
+  for(const [a,b] of [["a".repeat(131073),"a"],["a\n".repeat(8200),"a"],["x\n".repeat(200),"y\n".repeat(200)]]){
+    assert.equal(lineDiff(a,b),null);
+    const panel=renderLineDiff(fixture().deps,[{body:a,id:"a",version:1},{body:b,id:"b",version:1}]);
+    assert.match(panel.textContent,/줄별 비교를 생략/);assert.equal(panel.querySelector(".skill-diff-line"),null);
+  }
 });

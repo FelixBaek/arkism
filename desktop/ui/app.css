@@ -1028,6 +1028,17 @@ html.popout dialog.popout-root[open] > .crew-popup-body, html.popout dialog.popo
 
 .skill-pair-compare > p, .skill-pair-compare button { margin-block: 0.5rem; }
 
+.skill-line-diff { margin-block: 1rem; }
+.skill-diff-line { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.5rem; padding: 0.1rem 0.45rem; }
+.skill-diff-line code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.skill-diff-line > small { grid-column: 2; }
+.skill-diff-numbers { text-align: end; font-variant-numeric: tabular-nums; }
+.skill-diff-remove, .skill-diff-add { border-inline-start: 0.2rem solid currentColor; }
+.skill-diff-remove { background: color-mix(in srgb, #bb4040 12%, transparent); }
+.skill-diff-add { background: color-mix(in srgb, #238849 12%, transparent); }
+.skill-diff-fold { margin-inline-start: 0.5rem; }
+.skill-diff-fold pre { max-height: 12rem; overflow: auto; }
+
 .skill-pair-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
