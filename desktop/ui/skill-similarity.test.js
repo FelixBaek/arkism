@@ -60,6 +60,27 @@ test("similarity distinguishes identical approved text, descriptions in other sc
   assert.deepEqual(engine.read([a,b], []), []);
 });
 
+test("catalog search reveals pairs outside the first twenty and keeps the other side", async () => {
+  const { createSkillSimilarity } = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({ notify() {} });
+  const records = Array.from({length: 9}, (_, i) => ({
+    id: "duplicate-" + i, name: "summary", description: "write a summary", content_hash: "1".repeat(64)
+  }));
+  records.push(
+    { id: "late-left", name: "교정", description: "맞춤법 검사", content_hash: "2".repeat(64) },
+    { id: "late-right", name: "proofread", description: "check spelling", content_hash: "2".repeat(64) }
+  );
+  const key = "late-left|late-right";
+  assert.equal(engine.read(records, []).length, 20);
+  assert.ok(engine.read(records, []).every(pair => pair.key !== key));
+  for (const query of [" LATE-RIGHT ", "교정".normalize("NFD"), "spelling"]) {
+    assert.deepEqual(engine.read(records, [], query).map(pair => pair.key), [key]);
+  }
+  assert.deepEqual(engine.read(records, [key], "교정"), []);
+  assert.deepEqual(engine.read(records, [], "unknown"), []);
+  assert.equal(engine.read(records, [], "").length, 20);
+});
+
 test("fingerprint evidence distinguishes differences from missing catalog data", async () => {
   const { fingerprintComparison } = await import("./modules/skillSimilarity.mjs");
   const a = "a".repeat(64);
