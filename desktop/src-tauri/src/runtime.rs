@@ -995,6 +995,8 @@ impl Runtime {
             };
             if !alive {
                 let Some(mut cmd) = self.host_command(&["crew", "providers", "watch"]) else { return };
+                // Posting a result requires an agent or service principal.
+                cmd.env("ARKISM_CREW_ASSIST_TOKEN_FILE", self.data_dir().join("agent.token"));
                 quiet(&mut cmd);
                 match self.spawn_child(Role::Watcher, &mut cmd, None, None) {
                     Ok(child) => *watcher = Some(child),
