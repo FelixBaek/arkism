@@ -220,6 +220,11 @@ jobs:
           ./internal/host/capture
       - name: Windows path spelling and reparse protection
         run: go test -v -count=1 -run '^TestWindowsResolved|^TestResolved' ./internal/host/capture
+      - name: Canonical session paths and symlink boundaries in Windows capture
+        run: >-
+          go test -v -count=1
+          -run '^Test(RecentSessionsCanonicalRepositoryBudgetAndDisable|ArchiveCollectFindsEveryAgentFolderAndSkipsWhatItMust|DeliveryIncompleteScanIsUnknownAndNeverFollowsLinks|SelectionInvalidAndCorruptSelectionsAreNotUsed)$'
+          ./internal/host/capture
       - name: Windows atomic receipt publication
         run: go test -v -count=1 -run '^TestEnqueueReceipt|^TestWindowsReceiptPublication' ./internal/crewrun
       - name: Windows install transaction recovery and native process stop
