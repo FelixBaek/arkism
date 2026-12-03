@@ -3063,6 +3063,7 @@
  "확인하지 못했어요": "Tidak bisa memeriksa",
  "다시 만들기": "Buat ulang",
  "토큰 다시 만들기": "Buat ulang token",
+ "판정 모델 응답 실패": "Respons model penilai gagal",
  "판정 모델 없음": "Tidak ada model penilai",
  "확신 낮음": "Keyakinan rendah",
  "보낼 수 없는 스킬": "Skill tidak bisa dikirim",

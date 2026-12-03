@@ -3063,6 +3063,7 @@
  "확인하지 못했어요": "Không kiểm tra được",
  "다시 만들기": "Tạo lại",
  "토큰 다시 만들기": "Tạo lại token",
+ "판정 모델 응답 실패": "Mô hình đánh giá phản hồi không thành công",
  "판정 모델 없음": "Không có mô hình đánh giá",
  "확신 낮음": "Độ chắc chắn thấp",
  "보낼 수 없는 스킬": "Kỹ năng không gửi được",

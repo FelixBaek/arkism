@@ -3063,6 +3063,7 @@
  "확인하지 못했어요": "No se pudo comprobar",
  "다시 만들기": "Volver a crear",
  "토큰 다시 만들기": "Volver a crear el token",
+ "판정 모델 응답 실패": "Falló la respuesta del modelo evaluador",
  "판정 모델 없음": "Sin modelo juez",
  "확신 낮음": "Poca seguridad",
  "보낼 수 없는 스킬": "Skill que no se puede enviar",

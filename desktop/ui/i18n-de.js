@@ -3063,6 +3063,7 @@
  "확인하지 못했어요": "Konnte nicht geprüft werden",
  "다시 만들기": "Neu erstellen",
  "토큰 다시 만들기": "Neues Token erstellen",
+ "판정 모델 응답 실패": "Antwort des Bewertungsmodells fehlgeschlagen",
  "판정 모델 없음": "Kein Bewertungsmodell",
  "확신 낮음": "Geringe Sicherheit",
  "보낼 수 없는 스킬": "Skill kann nicht gesendet werden",

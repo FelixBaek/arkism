@@ -3058,6 +3058,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "확인하지 못했어요": "Couldn't check",
   "다시 만들기": "Make new",
   "토큰 다시 만들기": "Make a new token",
+  "판정 모델 응답 실패": "Judge model response failed",
   "판정 모델 없음": "No judge model",
   "확신 낮음": "Low confidence",
   "보낼 수 없는 스킬": "Skill can't be sent",

@@ -147,7 +147,7 @@ func TestRoutingFallbackAndRevocation(t *testing.T) {
 				if !errors.Is(e, ErrConflict) || got.SelectedID != "" {
 					t.Fatal("revoked fallback selected")
 				}
-			} else if e != nil || got.Provider != "rules" || got.SelectedID != v.ID || !got.Judgments[0].NeedsHumanReview {
+			} else if e != nil || got.Provider != "rules" || !slices.Equal(got.Degraded, []string{"skill_judge_failed"}) || got.SelectedID != v.ID || !got.Judgments[0].NeedsHumanReview {
 				t.Fatalf("unsafe fallback: %+v %v", got, e)
 			}
 		})
@@ -481,5 +481,14 @@ func TestRoutingJudgesExtraMCPAndPluginCandidates(t *testing.T) {
 		if _, e := f.svc.RouteSkills(testCtx, f.human, SearchInput{Scope: scopeA, Query: "index", ExtraCandidates: bad}); !errors.Is(e, ErrInvalid) {
 			t.Fatalf("accepted %+v: %v", bad, e)
 		}
+	}
+}
+
+func TestRulesOnlySkillRouteStatus(t *testing.T) {
+	f := newFixture(t)
+	v := analyzedSkill(t, f)
+	got, err := f.svc.RouteSkills(testCtx, f.human, SearchInput{Scope: scopeA, Query: "index"})
+	if err != nil || got.Provider != "rules" || got.SelectedID != v.ID || len(got.Degraded) != 0 {
+		t.Fatalf("rules-only selection: %+v %v", got, err)
 	}
 }
