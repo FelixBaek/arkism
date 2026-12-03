@@ -1546,6 +1546,15 @@ func callToolSkills(n string, args map[string]any) (any, error) {
 	case "enable_tool":
 		return enableTool(argStr(args, "kind", ""), argStr(args, "name", ""))
 	case "load_skill":
+		if v, present := args["check_latest"]; present {
+			check, ok := v.(bool)
+			if !ok {
+				return nil, errors.New("check_latest must be a boolean")
+			}
+			if check {
+				return checkLatestSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
+			}
+		}
 		return loadCatalogSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 	case "read_skill_file":
 		return readSkillFile(argStr(args, "ref", ""), argStr(args, "path", ""))

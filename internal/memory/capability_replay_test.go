@@ -77,6 +77,78 @@ func TestCapReplayServerPaths(t *testing.T) {
 	})
 }
 
+func TestCapReplayDeclaredFormats(t *testing.T) {
+	forCapabilityRepos(t, func(t *testing.T, f *fixture) {
+		v, _ := capabilitySkill(t, f, "declared-format")
+		in := SkillResolveInput{Scope: scopeA, Refs: []string{"declared-format@1", "declared-format@latest-approved"}}
+		ordinary, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if err != nil || ordinary.Items[0].DeclaredFormats != nil {
+			t.Fatal("ordinary resolve", err)
+		}
+		in.IncludeFormats = true
+		result, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if err != nil || len(result.Items) != 2 {
+			t.Fatal(err)
+		}
+		want := SkillDeclaredFormats{Input: v.Record.Analysis.InputFormat, Output: v.Record.Analysis.OutputFormat}
+		for _, item := range result.Items {
+			if item.VersionID != v.Record.ID || item.DeclaredFormats == nil || *item.DeclaredFormats != want {
+				t.Fatal("declared formats lost their approved version", item.VersionID)
+			}
+		}
+	})
+}
+
+func TestCapReplayWithheldHistoricalEvidence(t *testing.T) {
+	forCapabilityRepos(t, func(t *testing.T, f *fixture) {
+		const id = "approval-history"
+		_, publish := capabilitySkill(t, f, id)
+		second := publish("reviewed middle version")
+		publish("reviewed latest version")
+		base := f.get(f.human, colSkillVersions, scopeA, second.Record.ID)
+		in := SkillResolveInput{Scope: scopeA, Refs: []string{id + "@2", id + "@latest-approved"}, IncludeFormats: true}
+		ok, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if err != nil || ok.Items[0].DeclaredFormats == nil {
+			t.Fatal("valid historical approval", err)
+		}
+		f.svc.Auth = authorizerFunc(func(ctx context.Context, token string, req Authorization) (Decision, error) {
+			if req.Action == "read:evaluations" && req.ResourceID == base.ValidationID {
+				return Decision{}, ErrDenied
+			}
+			return f.auth.Authorize(ctx, token, req)
+		})
+		denied, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if !errors.Is(err, ErrDenied) || len(denied.Items) != 0 {
+			t.Fatal("disclosed comparison on denied historical approval evidence", err)
+		}
+		f.svc.Auth = f.auth
+		assertWithheld := func(code string) {
+			t.Helper()
+			report, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+			if err != nil || len(report.Items) != 2 || report.Items[0].Error != code || report.Items[0].DeclaredFormats != nil || report.Items[0].Instructions != "" || report.Items[1].DeclaredFormats == nil {
+				t.Fatal("returned invalid approval or lost accessible latest", err)
+			}
+		}
+		eval := f.get(f.human, "evaluations", scopeA, base.ValidationID)
+		eval.Revision++
+		eval.Status = "expired"
+		if err := f.svc.Repo.Replace(testCtx, "evaluations", eval, eval.Revision-1); err != nil {
+			t.Fatal(err)
+		}
+		assertWithheld("skill_unavailable")
+		normal := in
+		normal.IncludeFormats = false
+		old, err := f.svc.ResolveSkills(testCtx, f.agent, normal)
+		if err != nil || old.Items[0].VersionID != base.ID || old.Items[0].DeclaredFormats != nil {
+			t.Fatal("ordinary exact replay changed", err)
+		}
+		if err := f.svc.Repo.Delete(testCtx, colSkillVersions, scopeA, base.ID, base.Revision); err != nil {
+			t.Fatal(err)
+		}
+		assertWithheld("version_not_found")
+	})
+}
+
 // server_resolve_authorization, then pin_save_ok / pin_save_failure (server half).
 func capReplayResolveAndPin(t *testing.T, f *fixture) (pinned, latest ResolvedSkill) {
 	t.Helper()

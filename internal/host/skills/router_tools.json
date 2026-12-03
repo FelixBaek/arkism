@@ -471,6 +471,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "check_latest": {
+          "type": "boolean",
+          "description": "Read-only comparison with latest approval. Use an approved id@N, a version ID, or a skill pinned in this session. Returns changed fields and version IDs without loading either version. Cannot be combined with trial_id."
+        },
         "trial_id": {
           "type": "string",
           "description": "Optional human-started trial ID; requires configured runtime and latest-approved. Checked online; never cached."
