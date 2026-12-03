@@ -47,7 +47,7 @@ func activeViewLogin(t *testing.T, p *nativePGFixture) *Postgres {
 	}
 	cfg := p.admin.pool.Config().Copy()
 	cfg.ConnConfig.User = role
-	cfg.ConnConfig.Password = ""
+	cfg.ConnConfig.Password = testLoginPassword(t, p.admin, role)
 	cfg.MaxConns = 1
 	cfg.AfterConnect = nil
 	pool, e := pgxpool.NewWithConfig(testCtx, cfg)

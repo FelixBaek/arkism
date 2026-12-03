@@ -10,6 +10,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// testLoginPassword authenticates a disposable role under SCRAM as well as trust.
+// ID produces a fresh cryptographically random hexadecimal string for each login.
+func testLoginPassword(t *testing.T, admin *Postgres, role string) string {
+	t.Helper()
+	password := ID()
+	_, err := admin.q().Exec(testCtx, "ALTER ROLE "+pgx.Identifier{role}.Sanitize()+" PASSWORD $1",
+		pgx.QueryExecModeSimpleProtocol, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return password
+}
+
 func TestExpireAuditEventsPreviewsCountsAndDeletesOnlyOldRows(t *testing.T) {
 	p := isolatedPostgres(t)
 	ctx := context.Background()
@@ -66,7 +79,7 @@ func TestExpireAuditEventsNeedsTheSchemaOwnerAndAWorkingConnection(t *testing.T)
 	t.Cleanup(func() { schemaExec(t, p, "DROP ROLE IF EXISTS "+pgx.Identifier{role}.Sanitize()) })
 	cfg := p.pool.Config().Copy()
 	cfg.ConnConfig.User = role
-	cfg.ConnConfig.Password = ""
+	cfg.ConnConfig.Password = testLoginPassword(t, p, role)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +120,7 @@ func TestRetentionRejectsOwnerWithoutGlobalRLSVisibility(t *testing.T) {
 	}
 	cfg := p.pool.Config().Copy()
 	cfg.ConnConfig.User = role
-	cfg.ConnConfig.Password = ""
+	cfg.ConnConfig.Password = testLoginPassword(t, p, role)
 	pool, err := pgxpool.NewWithConfig(testCtx, cfg)
 	if err != nil {
 		t.Fatal(err)

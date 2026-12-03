@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -312,11 +311,7 @@ func TestPostgresRecoveryWriteGateMissingOrMalformed(t *testing.T) {
 func TestPostgresRecoveryWriteGateCLI(t *testing.T) {
 	p := isolatedPostgres(t)
 	initial := gateStatus(t, p)
-	binary := filepath.Join(t.TempDir(), "memoryd")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/memoryd")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build %v: %s", err, output)
-	}
+	binary := buildRecoveryTestCLI(t)
 	invoke := func(args ...string) ([]byte, error) {
 		command := exec.Command(binary, args...)
 		command.Env = append(os.Environ(), "MEMORY_STORE=postgres", "MEMORY_DATABASE_URL="+recoveryGateDSN(p), "MEMORY_LOCAL_STANDALONE=true")
