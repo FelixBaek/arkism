@@ -3,6 +3,7 @@ package skilllinks
 
 import (
 	"net/url"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -21,21 +22,40 @@ var inlineRootScript = regexp.MustCompile(`\x60` + skillRootScriptPath + `\x60`)
 // A literal reference-document path in inline code is common in skill instructions and tables.
 var inlineReferenceDoc = regexp.MustCompile(`^(?:\./)?references/(?:[\pL\pN_-][\pL\pN_. -]*/)*[\pL\pN_-][\pL\pN_. -]*\.md$`)
 
+var siblingReferenceDoc = regexp.MustCompile(`^(?:\.\./)+(?:[\pL\pN_-][\pL\pN_.-]*/)*references/(?:[\pL\pN_-][\pL\pN_. -]*/)*[\pL\pN_-][\pL\pN_. -]*\.md$`)
+
 // Compare documented file dependencies with the contents that will be available.
 func Missing(body string, validPath, exists func(string) bool) []string {
-	return missing(body, validPath, exists, 32)
+	return missing(body, validPath, exists, nil, 32, "")
 }
 
 // Referenced returns documented dependencies among a bounded set of candidate file paths.
-func Referenced(body string, candidates map[string]bool) []string {
-	return missing(body, func(name string) bool { return candidates[name] }, func(string) bool { return false }, len(candidates))
+func Referenced(body, dir string, candidates map[string]bool) []string {
+	absent := func(string) bool { return false }
+	return missing(body, func(name string) bool { return candidates[name] }, absent, absent, len(candidates), dir)
 }
 
-func missing(body string, validPath, exists func(string) bool, limit int) []string {
+// MissingInRepository checks a known source layout exclusively against immutable manifest keys.
+func MissingInRepository(body, dir string, validPath, exists, repoExists func(string) bool) []string {
+	return missing(body, validPath, exists, repoExists, 32, dir)
+}
+
+func missing(body string, validPath, exists, repoExists func(string) bool, limit int, dir string) []string {
 	var missing []string
 	seen := map[string]bool{}
 	check := func(dest string) {
+		present := exists
 		name := strings.TrimPrefix(dest, "./")
+		if strings.HasPrefix(name, "../") && dir != "" {
+			if !siblingReferenceDoc.MatchString(name) {
+				return
+			}
+			present = repoExists
+			name = path.Join(dir, name)
+			if name == ".." || strings.HasPrefix(name, "../") {
+				return
+			}
+		}
 		// Extensionless relative links may refer to directories in the source repository.
 		if filepath.Ext(name) == "" {
 			return
@@ -43,12 +63,12 @@ func missing(body string, validPath, exists func(string) bool, limit int) []stri
 		if len(missing) >= limit || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
 			return
 		}
-		seen[name] = true
-		if !exists(name) {
+		if !present(name) {
+			seen[name] = true
 			missing = append(missing, name)
 		}
 	}
-	WalkRelative(body, check)
+	walkRelative(body, check, dir != "")
 	for _, pattern := range []*regexp.Regexp{rootedSkillScript, inlineRootScript} {
 		for _, match := range pattern.FindAllStringSubmatch(body, -1) {
 			check(match[1])
@@ -58,6 +78,10 @@ func missing(body string, validPath, exists func(string) bool, limit int) []stri
 }
 
 func WalkRelative(body string, visit func(string)) {
+	walkRelative(body, visit, false)
+}
+
+func walkRelative(body string, visit func(string), repository bool) {
 	source := []byte(body)
 	doc := goldmark.DefaultParser().Parse(text.NewReader(source))
 	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -75,7 +99,7 @@ func WalkRelative(body string, visit func(string)) {
 			if span, ok := n.FirstChild().(*ast.Text); ok && span.NextSibling() == nil {
 				name := string(span.Segment.Value(source))
 				// Artifact template skills name the root manifest that locates their retained asset.
-				if strings.TrimPrefix(name, "./") == "artifact-template.json" || inlineReferenceDoc.MatchString(name) {
+				if strings.TrimPrefix(name, "./") == "artifact-template.json" || inlineReferenceDoc.MatchString(name) || (repository && siblingReferenceDoc.MatchString(name)) {
 					visit(name)
 				}
 			}

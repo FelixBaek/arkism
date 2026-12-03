@@ -213,3 +213,33 @@ func TestRepairPartialBundlePreservesApprovedFiles(t *testing.T) {
 		t.Fatal("resolution changed", old.MissingLinks, candidate.MissingLinks)
 	}
 }
+
+func TestSiblingReferenceRequiresProvenanceAndExactBundleEntry(t *testing.T) {
+	const key = "sample/copilot/skills/editor"
+	const ref = "skills/editor/references/rules.md"
+	const body = "Use `../../../skills/editor/references/rules.md`.\n" +
+		"Ignore `../../../../elsewhere/references/secret.md`."
+	item := ResolvedSkill{SkillID: key, Instructions: body, Provenance: &SkillProvenanceSummary{SourcePath: "/source/" + key + "/SKILL.md"}}
+	item.MissingLinks = missingBundleLinks(&item)
+	if len(item.MissingLinks) != 1 || item.MissingLinks[0] != ref {
+		t.Fatal(item.MissingLinks)
+	}
+	item.Bundle = &SkillBundle{Files: []SkillBundleFile{{Path: key + "/" + ref}}}
+	if len(missingBundleLinks(&item)) != 1 {
+		t.Fatal("unrelated nested file satisfied the sibling link")
+	}
+	item.Bundle = nil
+	got, err := repairBundle(testRepairArchive(t, "SKILL.md", body, ref, "Use the approved rules."), item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.Bundle = got
+	if len(missingBundleLinks(&item)) != 0 {
+		t.Fatal("pinned reference not resolved")
+	}
+	item.Bundle = nil
+	item.Provenance.SourcePath = "/other/editor/SKILL.md"
+	if len(missingBundleLinks(&item)) != 0 {
+		t.Fatal("inferred a repository layout without matching source")
+	}
+}

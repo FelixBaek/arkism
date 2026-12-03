@@ -365,6 +365,19 @@ func checkResolvedLinks(items []ResolvedSkill) {
 	}
 }
 
+// A repository-relative dependency needs agreement between the imported ID and source directory.
+func skillRepositoryDir(item *ResolvedSkill) string {
+	if item.Provenance == nil || !validSkillBundlePath(item.SkillID, "") {
+		return ""
+	}
+	source := strings.ReplaceAll(item.Provenance.SourcePath, "\\", "/")
+	if !strings.HasSuffix("/"+source, "/"+item.SkillID+"/SKILL.md") {
+		return ""
+	}
+	_, dir, _ := strings.Cut(item.SkillID, "/")
+	return dir
+}
+
 // Hash-only entries are present and carry their own omission reason.
 func missingBundleLinks(item *ResolvedSkill) []string {
 	bundle := item.Bundle
@@ -379,9 +392,9 @@ func missingBundleLinks(item *ResolvedSkill) []string {
 		source = item.Provenance.SourcePath
 	}
 	has := func(name string) bool { return present[name] }
-	return skilllinks.Missing(item.Instructions, func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
+	return skilllinks.MissingInRepository(item.Instructions, skillRepositoryDir(item), func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
 		return PinnedCompanionPath(path, item.SkillID, source, has) != ""
-	})
+	}, has)
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {
