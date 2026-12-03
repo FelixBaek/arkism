@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strconv"
 )
@@ -99,6 +100,11 @@ func (s *Service) coreHTTPPostV1SkillsImport(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	v, e := s.ImportSkill(r.Context(), bearer(r), in)
+	var entry repairNonText
+	if errors.As(e, &entry) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": entry.Error(), "entry": entry.path})
+		return
+	}
 	respond(w, v, e)
 }
 

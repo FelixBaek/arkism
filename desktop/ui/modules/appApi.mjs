@@ -48,6 +48,7 @@ export function createAppApi(deps) {
     if (status < 200 || status >= 300) {
       const error = new Error(body.code || `HTTP ${status}`);
       error.status = status; error.code = body.code || "http_error";
+      if (error.code === "zip_repair_non_text" && typeof body.entry === "string") error.entry = body.entry;
       throw error;
     }
     if (bytes) return bytes; // binary: a file (a kept original, the wiki archive) as bytes

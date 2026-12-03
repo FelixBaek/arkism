@@ -64,3 +64,10 @@ test("transport retains status and server machine error code", async () => {
   const api = createAppApi({state:{server:"local",token:"fixture",scope:{}},tauri:{invoke:async()=>({status:409,body:'{"code":"revision_conflict"}'})},trimSlash:x=>x,readJSON:JSON.parse});
   await assert.rejects(api.request("/v1/crew"), error => error.status === 409 && error.code === "revision_conflict" && error.message === "revision_conflict");
 });
+
+test("ZIP repair exposes the optional entry name from an unsupported text response", async () => {
+  const { createAppApi } = await import("./modules/appApi.mjs");
+  const response = {status:400, body:JSON.stringify({code:"zip_repair_non_text",entry:"assets/logo.png"})};
+  const api = createAppApi({state:{server:"local",token:"fixture",scope:{}},tauri:{invoke:async()=>response},trimSlash:x=>x,readJSON:JSON.parse});
+  await assert.rejects(api.request("/v1/skills/import"), error => error.status === 400 && error.code === "zip_repair_non_text" && error.entry === "assets/logo.png");
+});

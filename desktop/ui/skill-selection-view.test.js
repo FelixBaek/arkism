@@ -144,11 +144,12 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   const skill = { id, active_version:versions[0] }, version = { id:versions[0], kind:"imported_skill_baseline", analysis:{} };
   const files = bundle([inline("guide.md", marker),{path:"helper.py",omitted:"secret",size:6,sha256:sha("hidden")}]);
   const requests = [];
-  let reviews = 0, broken = false;
+  let reviews = 0, broken = false, failure;
   const deps = { ...house(doc), state, raw:x=>x, request:async (path,opt) => {
     assert.equal(path, "/v1/skills/import");
     const input = JSON.parse(opt.body);
     requests.push(input);
+    if (failure) throw failure;
     if (broken) return {};
     if (!input.zip_repair.reviewed_sha256) return {skill, record:version, repair_preview:files};
     return { skill, record:{skill_id:id, status:"candidate", base_version:version.id, skill_bundle_sha256:files.sha256} };
@@ -178,6 +179,15 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   assert.equal(reviews,1);
   assert.equal(requests[1].zip_repair.reviewed_sha256,files.sha256);
   assert.equal(requests[1].zip_repair.archive,requests[0].zip_repair.archive);
+  failure = Object.assign(new Error(), {code:"zip_repair_non_text",entry:"assets/logo.png"});
+  await input.fire("change");
+  assert.match(panel.textContent, /바이너리 파일을 빼고/);
+  assert.match(panel.textContent, /assets\/logo\.png/);
+  assert.ok(!panel.querySelector("button"));
+  failure.entry = "assets/\u202Eunsafe.png";
+  await input.fire("change");
+  assert.doesNotMatch(panel.textContent, /unsafe/);
+  failure = undefined;
   await input.fire("change");
   broken = true;
   await panel.querySelector("button").fire("click");

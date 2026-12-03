@@ -110,3 +110,37 @@ func TestSkillZipRepairNestedDocument(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestRepairNonTextResponse(t *testing.T) {
+	f := newFixture(t)
+	const doc = "# Repair\n[guide](refs/guide.md)"
+	in := ImportSkillInput{Scope: scopeA, SkillID: "non-text-test", Path: "skill/SKILL.md", Content: doc, Analysis: detailedSkillAnalysis()}
+	first, err := f.svc.ImportSkill(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, bytes, code, entry string }{
+		{"assets/image.png", "\x89PNG\r\n\x1a\n", "zip_repair_non_text", "assets/image.png"},
+		{"assets/image\u202e.png", "\x00private bytes", "zip_repair_non_text", ""},
+		{"../image.png", "\x00", "invalid_request", ""},
+	} {
+		in.ZipRepair = &SkillZipRepair{BaseVersion: first.Record.ID, Archive: testRepairArchive(t, "skill/SKILL.md", doc, "skill/refs/guide.md", "valid text", "skill/"+tc.name, tc.bytes)}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/v1/skills/import", bytes.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer "+f.human)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, req)
+		var result map[string]string
+		if w.Code != 400 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result["code"] != tc.code || result["entry"] != tc.entry || len(result) > 2 {
+			t.Fatalf("%q: %d %s", tc.name, w.Code, w.Body.String())
+		}
+	}
+	current, err := f.svc.Get(testCtx, f.human, colSkills, scopeA, in.SkillID)
+	if err != nil || current.ActiveVersion != first.Record.ID || len(skillHistory(current)) != 1 {
+		t.Fatal("failed preview changed version history", err)
+	}
+}

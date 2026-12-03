@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // SkillZipRepair previews a local archive or submits the same reviewed snapshot.
@@ -105,7 +107,7 @@ func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill)
 		if !ok || !validNestedRepairDoc(name, item.MissingLinks) {
 			return nil, ErrInvalid
 		}
-		content, err := readRepairText(f)
+		content, err := readRepairText(f, name)
 		if err != nil {
 			return nil, err
 		}
@@ -172,7 +174,16 @@ func validNestedRepairDoc(name string, links []string) bool {
 	return !strings.HasSuffix(name, "/skill.md") || slices.Contains(links, name)
 }
 
-func readRepairText(f *zip.File) (string, error) {
+// The relative entry name is optional. Do not echo control characters,
+// formatting marks, markup, or unusually long names in the diagnostic.
+var displayRepairPath = regexp.MustCompile(`^[\p{L}\p{N} _./-]{1,128}$`)
+
+type repairNonText struct{ path string }
+
+func (e repairNonText) Error() string { return "zip_repair_non_text" }
+func (e repairNonText) Unwrap() error { return ErrInvalid }
+
+func readRepairText(f *zip.File, name string) (string, error) {
 	if f.UncompressedSize64 > maxSkillFileBytes {
 		return "", ErrInvalid
 	}
@@ -184,6 +195,12 @@ func readRepairText(f *zip.File) (string, error) {
 	closeErr := r.Close()
 	if err != nil || closeErr != nil || len(b) > maxSkillFileBytes {
 		return "", ErrInvalid
+	}
+	if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+		if !displayRepairPath.MatchString(name) {
+			name = ""
+		}
+		return "", repairNonText{path: name}
 	}
 	return string(b), nil
 }
