@@ -61,7 +61,7 @@ fs.mkdirSync(output,{recursive:true});
       }}};
     },{data});
     await page.goto("https://arkism.fixture/", {waitUntil:"commit",timeout:30000});
-    await page.waitForFunction(()=>document.querySelector("#app")?.inert===false&&document.querySelector("#count-memories")?.textContent);
+    await page.waitForFunction(()=>document.querySelector("#app")?.inert===false&&document.querySelector("#count-memories")?.textContent,undefined,{timeout:30000});
     const memorySearch = page.getByRole("searchbox", {name:"기억 검색", exact:true});
     const skillSearch = page.getByRole("searchbox", {name:"스킬 검색", exact:true});
     await page.locator('[data-menu="memory"]').click();
