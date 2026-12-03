@@ -644,7 +644,7 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		loadedRef += "#" + pyStr(item["trial_id"])
 	}
 	var listing any
-	var approvedFiles []map[string]any
+	present := map[string]bool{}
 	if b, ok := item["bundle"]; ok {
 		bundle, err := validateBundle(b)
 		if err != nil {
@@ -652,8 +652,9 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		}
 		files, hashOnly := []any{}, []any{}
 		reasons := map[string]any{}
-		approvedFiles = bundleFiles(bundle)
-		for _, f := range approvedFiles {
+
+		for _, f := range bundleFiles(bundle) {
+			present[str(f["path"])] = true
 			if _, ok := f["content"]; ok {
 				files = append(files, f["path"])
 			}
@@ -682,7 +683,7 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: provenance},
 		{Key: "resolution_mode", Value: getOr(item, "resolution_mode", "hub")}, {Key: "trial_id", Value: item["trial_id"]},
 		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
-	if missing := missingSkillLinks(str(item["instructions"]), func(path string) bool { return pinnedCompanion(approvedFiles, path, item) != nil }); len(missing) > 0 {
+	if missing := memory.MissingSkillBundleLinks(str(item["instructions"]), str(item["skill_id"]), str(provenance["source_path"]), present); len(missing) > 0 {
 		result.Set("links_missing_from_approved_bundle", missing)
 		if listing == nil {
 			result.Set("file_availability_note", unavailableCompanions)

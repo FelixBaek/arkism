@@ -365,36 +365,39 @@ func checkResolvedLinks(items []ResolvedSkill) {
 	}
 }
 
-// A repository-relative dependency needs agreement between the imported ID and source directory.
-func skillRepositoryDir(item *ResolvedSkill) string {
-	if item.Provenance == nil || !validSkillBundlePath(item.SkillID, "") {
+func (item *ResolvedSkill) sourcePath() string {
+	if item.Provenance == nil {
 		return ""
 	}
-	source := strings.ReplaceAll(item.Provenance.SourcePath, "\\", "/")
-	if !strings.HasSuffix("/"+source, "/"+item.SkillID+"/SKILL.md") {
+	return item.Provenance.SourcePath
+}
+
+func skillRepositoryDir(id, source string) string {
+	source = strings.ReplaceAll(source, "\\", "/")
+	if !validSkillBundlePath(id, "") || !strings.HasSuffix("/"+source, "/"+id+"/SKILL.md") {
 		return ""
 	}
-	_, dir, _ := strings.Cut(item.SkillID, "/")
+	_, dir, _ := strings.Cut(id, "/")
 	return dir
 }
 
-// Hash-only entries are present and carry their own omission reason.
+// MissingSkillBundleLinks diagnoses references against the same pinned manifest
+// in the resolve API and the agent's load response. Hash-only entries are present.
+func MissingSkillBundleLinks(body, id, source string, present map[string]bool) []string {
+	has := func(name string) bool { return present[name] }
+	return skilllinks.MissingInRepository(body, skillRepositoryDir(id, source), func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
+		return PinnedCompanionPath(path, id, source, has) != ""
+	}, has)
+}
+
 func missingBundleLinks(item *ResolvedSkill) []string {
-	bundle := item.Bundle
 	present := map[string]bool{}
-	if bundle != nil {
-		for _, f := range bundle.Files {
+	if item.Bundle != nil {
+		for _, f := range item.Bundle.Files {
 			present[f.Path] = true
 		}
 	}
-	source := ""
-	if item.Provenance != nil {
-		source = item.Provenance.SourcePath
-	}
-	has := func(name string) bool { return present[name] }
-	return skilllinks.MissingInRepository(item.Instructions, skillRepositoryDir(item), func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
-		return PinnedCompanionPath(path, item.SkillID, source, has) != ""
-	}, has)
+	return MissingSkillBundleLinks(item.Instructions, item.SkillID, item.sourcePath(), present)
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {

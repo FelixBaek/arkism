@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/skilllinks"
 )
 
 const (
@@ -578,7 +579,7 @@ func previewMissingLinks(sk foundSkill, files map[string]repoFile) []string {
 		included[name] = true
 	}
 	doc := files[path.Join(sk.dir, "SKILL.md")]
-	return missingSkillLinks(string(doc.data), func(name string) bool { return included[path.Join(sk.dir, name)] })
+	return skilllinks.MissingInRepository(string(doc.data), sk.dir, func(name string) bool { return validPath(name) }, func(name string) bool { return included[path.Join(sk.dir, name)] }, func(name string) bool { return included[name] })
 }
 
 // previewScan scans one found skill's files from memory, paths relative to the skill folder.

@@ -119,7 +119,7 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 			names[name] = true
 		}
 	}
-	linked := skilllinks.Referenced(item.Instructions, skillRepositoryDir(&item), names)
+	linked := skilllinks.Referenced(item.Instructions, skillRepositoryDir(item.SkillID, item.sourcePath()), names)
 	incoming, err := collectRepairBundle(z.File, prefix, item.Instructions, linked)
 	if err != nil || item.Bundle == nil || len(item.Bundle.Files) == 0 {
 		return incoming, err

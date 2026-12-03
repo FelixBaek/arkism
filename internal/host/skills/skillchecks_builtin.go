@@ -376,10 +376,6 @@ func builtinQualityLinks(body string, exists func(string) bool) (int, int) {
 	return missingRefs, broken
 }
 
-func missingSkillLinks(body string, exists func(string) bool) []string {
-	return skilllinks.Missing(body, func(path string) bool { return validPath(path) }, exists)
-}
-
 func builtinGrade(score float64) string {
 	switch {
 	case score >= 90:
