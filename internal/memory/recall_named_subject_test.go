@@ -62,3 +62,30 @@ func TestPostgresMixedSubjectRecall(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresEnglishProjectRecurringUse(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Repo = isolatedPostgres(t)
+	current := f.activeMemory("The Copper Observatory test project uses HarborQuartz853 as its permanent checklist label for every release review.")
+	f.activeMemory("The Copper Observatory team used another permanent checklist label for one release review.")
+	for _, tc := range []struct {
+		question string
+		matched  bool
+	}{
+		{"Which permanent checklist label should the Copper Observatory project use for each release review?", true},
+		{"What permanent checklist label does the Copper Observatory project use for every release review?", true},
+		{"Which permanent checklist label should the Copper Observatory project use for every budget review?", false},
+		{"Which permanent checklist label should the Copper Observatory project use instead of River Finch?", false},
+	} {
+		out := f.search(f.human, SearchInput{Scope: scopeA, Query: tc.question, Purpose: "answer", Limit: 6})
+		var matched []string
+		for _, h := range out.Items {
+			if slices.Contains(h.Reasons, reasonNamedSubject) {
+				matched = append(matched, h.ID)
+			}
+		}
+		if tc.matched && (!slices.Equal(matched, []string{current.ID}) || out.Items[0].ID != current.ID) || !tc.matched && len(matched) > 0 {
+			t.Errorf("%q: named results %v, expected recurring evidence %t", tc.question, matched, tc.matched)
+		}
+	}
+}
