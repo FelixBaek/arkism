@@ -144,6 +144,8 @@
  "기억에서 답을 찾는 중…": "Procurando a resposta nas memórias…",
  "승인된 기억만 보고 답해요. 답은 저장하지 않아요.": "As respostas usam só memórias aprovadas. As respostas não são salvas.",
  "답할 만한 기억을 찾지 못했어요.": "Não encontramos nenhuma memória que possa responder.",
+ "답변에 인용됨": "Citado na resposta",
+ "답변에 인용되지 않음": "Não citado na resposta",
  "근거로 든 기억이 없어요": "Nenhuma memória foi citada como fonte",
  "찾아본 기억": "Memórias consultadas",
  "지킨 규칙": "Regras seguidas",

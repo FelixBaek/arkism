@@ -144,6 +144,8 @@
  "기억에서 답을 찾는 중…": "Mencari jawaban di memori…",
  "승인된 기억만 보고 답해요. 답은 저장하지 않아요.": "Jawaban hanya berdasarkan memori yang disetujui. Jawaban tidak disimpan.",
  "답할 만한 기억을 찾지 못했어요.": "Tidak ada memori yang bisa menjawab ini.",
+ "답변에 인용됨": "Dikutip dalam jawaban",
+ "답변에 인용되지 않음": "Tidak dikutip dalam jawaban",
  "근거로 든 기억이 없어요": "Tidak ada memori yang dikutip",
  "찾아본 기억": "Memori yang dicari",
  "지킨 규칙": "Aturan yang dipatuhi",

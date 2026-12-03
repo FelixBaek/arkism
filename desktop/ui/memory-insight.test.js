@@ -461,7 +461,9 @@ test("ask sends filters, budget, fact types and disposition; shows tokens in and
   // evidence tabs: the count only next to the active tab
   const tabs = () => [...table.querySelectorAll(".insight-seg .tm-seg-tab")];
   assert.deepEqual(tabs().map((b) => b.textContent), ["전체3", "교훈", "정리된 관찰"]);
+  assert.deepEqual([...table.querySelectorAll(".dg-item-text small")].map((n) => n.textContent), ["답변에 인용됨", "답변에 인용되지 않음", "답변에 인용되지 않음"]);
   tabs()[2].click(); await dom.flush();
+  assert.deepEqual([...table.querySelectorAll(".dg-item-text small")].map((n) => n.textContent), ["답변에 인용되지 않음"]);
   assert.deepEqual(tabs().map((b) => b.textContent), ["전체", "교훈", "정리된 관찰1"]);
   assert.equal(t.h.$("#table").querySelectorAll(".dg-item").length, 3, "the cited memory, the step's find and the one observation");
   // 규칙으로 만들기 opens a prefilled form; nothing is written until the person saves
@@ -476,7 +478,7 @@ test("ask sends filters, budget, fact types and disposition; shows tokens in and
 });
 
 test("ask shows the prompt only when asked, and the 답 모양 JSON tab sends its own schema or refuses bad JSON", async () => {
-  const t = setup("ask", [["/v1/reflect", () => ({ answer: "", cited_memory_ids: [], directives_applied: [], retrieved: [], tool_trace: [], prompt: { system: "규칙을 지켜요", user: "질문: 배포" } })]]);
+  const t = setup("ask", [["/v1/reflect", () => ({ answer: "", cited_memory_ids: [], directives_applied: [], retrieved: [{ id: "m4", kind: "lesson" }], tool_trace: [], prompt: { system: "규칙을 지켜요", user: "질문: 배포" } })], ["/v1/memories/", () => memory("m4")]]);
   t.view.draw();
   const form = t.h.$("#chips form");
   t.h.$("#chips input").value = "배포";
@@ -491,6 +493,7 @@ test("ask shows the prompt only when asked, and the 답 모양 JSON tab sends it
   assert.equal(sent.prompt_only, true);
   assert.deepEqual(sent.response_schema, { type: "object", properties: { 답: { type: "string" } } });
   assert.match(t.h.$("#table").textContent, /AI에 보내지 않았어요/);
+  assert.doesNotMatch(t.h.$("#table").textContent, /답변에 인용|개가 이 안에 있어요/);
   assert.match(t.h.$("#table").textContent, /질문: 배포/);
 });
 
