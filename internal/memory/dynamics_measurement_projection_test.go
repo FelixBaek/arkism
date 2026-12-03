@@ -415,8 +415,11 @@ func dynamicsProjectionNegatives(t *testing.T, dir string, raw map[string]any) {
 }
 
 func TestDynamicsMeasurementProjectionPG(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 is required to run the unchanged A tools")
+	if _, err := exec.LookPath(integrationPython()); err != nil {
+		if os.Getenv("ARKISM_TEST_PYTHON") != "" {
+			t.Fatalf("configured measurement interpreter is unavailable: %v", err)
+		}
+		t.Skip("python3 or ARKISM_TEST_PYTHON is required to run the measurement tools")
 	}
 	root := os.Getenv("SYS05_MEASUREMENT_DIR")
 	if root == "" {
