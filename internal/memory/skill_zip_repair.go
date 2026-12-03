@@ -171,21 +171,29 @@ func extendRepairBundle(item ResolvedSkill, incoming *SkillBundle, linked []stri
 	if !validSkillBundle(merged) {
 		return nil, ErrInvalid
 	}
+	if !preservesRepairAliases(item, source, has, merged) {
+		return nil, ErrConflict
+	}
+	return merged, nil
+}
+
+func preservesRepairAliases(item ResolvedSkill, source string, has func(string) bool, merged *SkillBundle) bool {
 	// A second legacy directory must not make an old short reference ambiguous.
-	mergedNames := make(map[string]bool, len(files))
-	for _, f := range files {
+	mergedNames := make(map[string]bool, len(merged.Files))
+	for _, f := range merged.Files {
 		mergedNames[f.Path] = true
 	}
 	after := func(name string) bool { return mergedNames[name] }
-	for _, f := range base.Files {
+	nextSource := repairedSkillPath(item, merged.SHA256)
+	for _, f := range item.Bundle.Files {
 		for dir := item.SkillID; strings.Contains(dir, "/"); {
-			if short, ok := strings.CutPrefix(f.Path, dir+"/"); ok && PinnedCompanionPath(short, item.SkillID, source, has) == f.Path && PinnedCompanionPath(short, item.SkillID, repairedSkillPath(item, merged.SHA256), after) != f.Path {
-				return nil, ErrConflict
+			if short, ok := strings.CutPrefix(f.Path, dir+"/"); ok && PinnedCompanionPath(short, item.SkillID, source, has) == f.Path && PinnedCompanionPath(short, item.SkillID, nextSource, after) != f.Path {
+				return false
 			}
 			_, dir, _ = strings.Cut(dir, "/")
 		}
 	}
-	return merged, nil
+	return true
 }
 
 func collectRepairBundle(entries []*zip.File, prefix, instructions string, linked []string) (*SkillBundle, error) {
