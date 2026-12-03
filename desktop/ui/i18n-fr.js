@@ -6376,6 +6376,7 @@
  "이 버전의 비교 주소 저장": "Enregistrer le lien pour cette version"
  },
  "patterns": {
+ "기존 보조 파일 {0}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.": "La version candidate conserve les {0} fichiers annexes existants. Le ZIP doit simplement contenir le SKILL.md approuvé et les fichiers à restaurer.",
  "인용 원문 {0} 보기": "Afficher la source citée {0}",
  "인용 원문 {0}개": "Sources citées : {0}",
  "선택한 {0}판 지침 보기": "Voir les instructions de la version {0}",

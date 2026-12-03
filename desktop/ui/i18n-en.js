@@ -3082,6 +3082,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "연결된 기억": "Linked memories"
  },
  "patterns": {
+  "기존 보조 파일 {0}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.": "The candidate keeps all {0} existing companion files. The ZIP only needs the approved SKILL.md and the files you want to restore.",
   "인용 원문 {0} 보기": "View cited source {0}",
   "인용 원문 {0}개": "Cited sources: {0}",
  "선택한 {0}판 지침 보기": "View instructions for version {0}",
