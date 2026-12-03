@@ -248,13 +248,17 @@ func (s *Service) FinishCrewAssist(ctx context.Context, token, id string, in Cre
 	return s.finishCrewAssist(ctx, token, id, in, false)
 }
 
-func (s *Service) finishCrewAssist(ctx context.Context, token, id string, in CrewAssistResult, local bool) (Record, error) {
+func validateAssistResult(id string, in CrewAssistResult) error {
 	if !validScope(in.Scope) || !validRunLabel(id, 256) || in.Status == "pending" || !slices.Contains(crewAssistStates, in.Status) ||
 		runes(in.Output) > 20000 || runes(in.Error) > 500 || in.Model != "" && !crewModelRe.MatchString(in.Model) ||
 		!validCrewAssistTrace(in.Trace) || in.Status == "running" && (in.Trace == nil || in.Output != "") {
-		return Record{}, ErrInvalid
+		return ErrInvalid
 	}
-	if err := noSecrets(in); err != nil {
+	return noSecrets(in)
+}
+
+func (s *Service) finishCrewAssist(ctx context.Context, token, id string, in CrewAssistResult, local bool) (Record, error) {
+	if err := validateAssistResult(id, in); err != nil {
 		return Record{}, err
 	}
 	d, err := s.authorize(ctx, token, "write:"+colCrewRuns, in.Scope, id, "")

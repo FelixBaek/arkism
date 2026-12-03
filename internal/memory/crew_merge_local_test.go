@@ -69,10 +69,27 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 	if err != nil || view.CrewAssist.Status != "done" || !strings.Contains(view.CrewAssist.Output, "red and blue") || model.calls != 1 {
 		t.Fatal(view.CrewAssist, model.calls, err)
 	}
+	checkMergeDraftReadAccess(t, f, r, requestID)
+	r, job = create()
+	r.Revision++
+	if err = f.repo.Replace(testCtx, colCrewAssists, r, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.svc.runLocalPreview(testCtx, f.agent, job); err != nil {
+		t.Fatal(err)
+	}
+	view, err = f.svc.GetCrewAssist(testCtx, f.human, scopeA, r.ID)
+	if err != nil || view.CrewAssist.Status != "failed" || model.calls != 1 {
+		t.Fatal("interrupted dispatch", view.CrewAssist, model.calls, err)
+	}
+}
+
+func checkMergeDraftReadAccess(t *testing.T, f *fixture, r Record, requestID string) {
+	t.Helper()
 	actor := f.auth.actors[f.human]
 	actor.external = false
 	f.auth.actors[f.human] = actor
-	if _, err = f.svc.GetCrewAssistByRequest(testCtx, f.human, scopeA, requestID); err != nil {
+	if _, err := f.svc.GetCrewAssistByRequest(testCtx, f.human, scopeA, requestID); err != nil {
 		t.Fatal("local read did not require a model call", err)
 	}
 	actor.verbs["!read:skills"] = true
@@ -88,16 +105,4 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 	delete(actor.verbs, "!read:skills")
 	actor.external = true
 	f.auth.actors[f.human] = actor
-	r, job = create()
-	r.Revision++
-	if err = f.repo.Replace(testCtx, colCrewAssists, r, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err = f.svc.runLocalPreview(testCtx, f.agent, job); err != nil {
-		t.Fatal(err)
-	}
-	view, err = f.svc.GetCrewAssist(testCtx, f.human, scopeA, r.ID)
-	if err != nil || view.CrewAssist.Status != "failed" || model.calls != 1 {
-		t.Fatal("interrupted dispatch", view.CrewAssist, model.calls, err)
-	}
 }
