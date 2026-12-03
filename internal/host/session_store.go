@@ -299,11 +299,32 @@ func (s SessionStore) Pin(sid string, p SkillPin) (SkillPin, error) {
 	if sid == "" || p.SkillID == "" || (p.VersionID == "" && p.Version < 1) {
 		return p, errors.New("invalid skill pin")
 	}
+	if kept, ok := s.SkillPin(sid, p.SkillID); ok {
+		return kept, nil
+	}
+	return createPin(pinPath(s.dir(sid), p.SkillID), p)
+}
+
+// PinAfterCandidate records the first approved selection after a verified old
+// candidate pin. The immutable original stays in place; concurrent repairs
+// all observe the same create-only successor.
+func (s SessionStore) PinAfterCandidate(sid string, candidate, approved SkillPin) (SkillPin, error) {
+	if sid == "" || candidate.SkillID == "" || candidate.SkillID != approved.SkillID || candidate.VersionID == "" || approved.VersionID == "" || candidate.VersionID == approved.VersionID {
+		return SkillPin{}, errors.New("invalid candidate pin replacement")
+	}
+	path := pinPath(s.dir(sid), candidate.SkillID)
+	var original SkillPin
+	if err := readJSON(path, &original); err != nil || original != candidate {
+		return SkillPin{}, errors.New("candidate pin changed")
+	}
+	return createPin(path+".approved", approved)
+}
+
+func createPin(path string, p SkillPin) (SkillPin, error) {
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return p, err
 	}
-	path := pinPath(s.dir(sid), p.SkillID)
 	created, err := createOnly(path, raw)
 	if err != nil || created {
 		return p, err
@@ -318,7 +339,15 @@ func (s SessionStore) Pin(sid string, p SkillPin) (SkillPin, error) {
 // SkillPin is the session's pin for skillID, if any.
 func (s SessionStore) SkillPin(sid, skillID string) (SkillPin, bool) {
 	var p SkillPin
-	if sid == "" || readJSON(pinPath(s.dir(sid), skillID), &p) != nil || p.SkillID != skillID {
+	if sid == "" {
+		return SkillPin{}, false
+	}
+	path := pinPath(s.dir(sid), skillID)
+	err := readJSON(path+".approved", &p)
+	if errors.Is(err, os.ErrNotExist) {
+		err = readJSON(path, &p)
+	}
+	if err != nil || p.SkillID != skillID {
 		return SkillPin{}, false
 	}
 	return p, true

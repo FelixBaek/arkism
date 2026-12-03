@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +136,36 @@ func TestAgentSessionFollowsTheHookLink(t *testing.T) {
 	t.Setenv("ARKISM_SESSION_ID", "explicit")
 	if s.AgentSession() != "explicit" {
 		t.Fatal("env override ignored")
+	}
+}
+
+func TestConcurrentCandidatePinRepair(t *testing.T) {
+	s := SessionStore{Root: t.TempDir()}
+	old := SkillPin{SkillID: "demo", VersionID: "candidate", Version: 2}
+	if _, err := s.Pin("session", old); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan SkillPin, 8)
+	for i := 0; i < cap(results); i++ {
+		go func(i int) {
+			next := SkillPin{SkillID: "demo", VersionID: "version-" + strconv.Itoa(i), Version: i + 3}
+			kept, err := s.PinAfterCandidate("session", old, next)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- kept
+		}(i)
+	}
+	winner := <-results
+	for i := 1; i < cap(results); i++ {
+		if other := <-results; other != winner {
+			t.Fatal(winner, other)
+		}
+	}
+	if kept, ok := s.SkillPin("session", "demo"); !ok || kept != winner {
+		t.Fatal(kept, ok)
+	}
+	if kept, err := s.Pin("session", old); err != nil || kept != winner {
+		t.Fatal(kept, err)
 	}
 }
