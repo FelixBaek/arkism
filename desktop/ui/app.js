@@ -1993,6 +1993,7 @@ export function startApp() {
     get skillReview() { return skillReview; },
     get state() { return state; },
     get store() { return store; },
+    get tr() { return tr; },
     get TRASH_KEY() { return TRASH_KEY; },
     get trashed() { return trashed; },
     get trashSkills() { return trashSkills; },

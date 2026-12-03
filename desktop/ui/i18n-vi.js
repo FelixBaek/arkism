@@ -14,6 +14,8 @@
  "처음 다른 줄": "Dòng khác nhau đầu tiên",
  "용도로 찾기": "Tìm theo mục đích",
  "찾을 스킬의 용도를 입력하세요.": "Mô tả công việc kỹ năng cần làm.",
+ "의미 유사성 미확인": "Chưa xác nhận độ gần nghĩa",
+ "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요.": "Các mục được đánh dấu chưa có bằng chứng xác nhận nghĩa gần với mục đích đã nhập. Hãy so sánh hướng dẫn để kiểm tra xem chúng có thực hiện cùng một công việc hay không.",
  "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요.": "Sắp xếp theo độ gần với mô tả. Hãy so sánh hướng dẫn để kiểm tra hai kỹ năng có cùng nhiệm vụ hay không.",
  "용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.": "Không thể tìm theo mục đích. Kiểm tra kết nối embedding hoặc tìm theo tên.",
  "다른 승인 스킬과 비교": "So sánh với kỹ năng khác đã được duyệt",

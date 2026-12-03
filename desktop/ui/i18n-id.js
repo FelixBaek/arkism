@@ -14,6 +14,8 @@
  "처음 다른 줄": "Baris pertama yang berbeda",
  "용도로 찾기": "Cari berdasarkan tujuan",
  "찾을 스킬의 용도를 입력하세요.": "Jelaskan tugas yang harus dilakukan skill.",
+ "의미 유사성 미확인": "Kemiripan makna belum terkonfirmasi",
+ "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요.": "Kandidat yang ditandai belum terbukti memiliki makna yang dekat dengan tujuan pencarian. Bandingkan petunjuknya untuk memeriksa apakah tugasnya sama.",
  "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요.": "Diurutkan berdasarkan kemiripan dengan deskripsi Anda. Bandingkan petunjuk untuk memastikan tugasnya sama.",
  "용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.": "Pencarian tujuan tidak tersedia. Periksa koneksi embedding atau cari berdasarkan nama.",
  "다른 승인 스킬과 비교": "Bandingkan dengan keterampilan lain yang disetujui",

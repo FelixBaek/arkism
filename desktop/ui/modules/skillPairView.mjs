@@ -94,6 +94,14 @@ function comparison(deps, pair) {
   return box;
 }
 
+// Skill search can retain a nearest candidate outside the server's verified
+// distance ceiling. Keep it available for manual comparison.
+function hasPurposeEvidence(match) {
+  return typeof match?.space === "string" && match.space.trim() !== "" &&
+    Number.isFinite(match.max_distance) && match.max_distance > 0 && match.max_distance < 2 &&
+    Number.isFinite(match.distance) && match.distance >= 0 && match.distance <= match.max_distance;
+}
+
 // Only the words the user enters are sent to the configured embedding service.
 export async function purposeSkills(deps, query, isCurrent) {
   const scope = {...deps.state.scope}, suffix = deps.query();
@@ -109,7 +117,7 @@ export async function purposeSkills(deps, query, isCurrent) {
     const v = await deps.request("/v1/skill_versions/"+encodeURIComponent(hit.id)+"?"+suffix);
     if (!isCurrent() || !matchesScope(v,scope) || v.id !== hit.id || v.status !== "active" ||
         !v.approved_by || !v.skill_id || !v.analysis?.content_hash) return null;
-    return {id:v.skill_id, version_id:v.id, name:v.analysis.name || v.skill_id,
+    return {id:v.skill_id, version_id:v.id, name:v.analysis.name || v.skill_id, purposeEvidence:hasPurposeEvidence(hit.vector_match),
       content_hash:v.analysis.content_hash, skill_bundle_sha256:v.skill_bundle_sha256};
   }));
   const rows = reads.flatMap(read => read.status === "fulfilled" && read.value ? [read.value] : []);
@@ -161,14 +169,17 @@ export function skillPairView(deps, left) {
       if (rows.length) {
         const pick = el("select"), choice = el("label","field","선택");
         rows.forEach((row,i) => {
-          const op = raw(el("option","",row.name + " · " + row.id));
+          const evidence = byPurpose && !row.purposeEvidence ? " · " + deps.tr("의미 유사성 미확인") : "";
+          const op = raw(el("option","",row.name + " · " + row.id + evidence));
           op.value = String(i);
           pick.append(op);
         });
         pick.value = "0";
         choice.append(pick);
         pick.addEventListener("change",() => { turn++; result.replaceChildren(); });
-        if (byPurpose) controls.append(el("p","meta","입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요."));
+        if (byPurpose) controls.append(el("p","meta",rows.some(row => !row.purposeEvidence)
+          ? "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요."
+          : "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요."));
         controls.append(choice,button("비교","small",null,async () => {
           const current = ++turn;
           if (!live(current) || !pick.isConnected) return;

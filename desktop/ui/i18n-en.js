@@ -16,6 +16,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "처음 다른 줄": "First differing line",
   "용도로 찾기": "Find by purpose",
   "찾을 스킬의 용도를 입력하세요.": "Describe what the skill should do.",
+  "의미 유사성 미확인": "Semantic similarity unconfirmed",
+  "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요.": "Candidates marked unconfirmed lack verified evidence of a close meaning match. Compare the instructions to check whether the skills perform the same task.",
   "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요.": "Sorted by similarity to your description. Compare the instructions to check whether the skills perform the same task.",
   "용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.": "Purpose search is unavailable. Check the embedding connection or search by name.",
   "다른 승인 스킬과 비교": "Compare with another approved skill",
