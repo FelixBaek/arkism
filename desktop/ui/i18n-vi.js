@@ -6378,6 +6378,7 @@
  "이 버전의 비교 주소 저장": "Lưu liên kết cho phiên bản này"
  },
  "patterns": {
+ "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
  "기존 보조 파일 {0}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.": "Bản ứng viên giữ lại {0} tệp phụ trợ hiện có. Tệp ZIP chỉ cần chứa SKILL.md đã duyệt và các tệp cần khôi phục.",
  "인용 원문 {0} 보기": "Xem nguồn trích dẫn {0}",
  "인용 원문 {0}개": "Số nguồn trích dẫn: {0}",

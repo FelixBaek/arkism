@@ -3,6 +3,7 @@ import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
+import { openCatalogComparison } from "./modules/catalogComparison.mjs";
 import { createSkillSimilarity, fingerprintComparison, similarEvidence } from "./modules/skillSimilarity.mjs";
 import { retainListFocus } from "./modules/listFocus.mjs";
 import { createVisibleSync } from "./modules/visibleSync.mjs";
@@ -601,7 +602,7 @@ export function startApp() {
     const g = ++state.connection.generation, t0 = performance.now();
     state.loading = true;
     skillDataOwner = null;
-    collectionPaging.reset(); catalogQuery.reset(); similarity.reset();
+    collectionPaging.reset(); catalogQuery.reset(); similarity.reset(); closeCatalogComparison();
     memoryPaging.memoryPages.reset(); memoryPaging.memoryResults.reset(); memoryPaging.maintenanceRecords.clear(); memoryPaging.legacyMemorySearch.clear();
     state.usage = new Map();
     state.usageDone = false;
@@ -831,11 +832,19 @@ export function startApp() {
     }
   }
   const similarity = createSkillSimilarity({ notify: () => { if (!state.token || state.loading) return; if (state.view === "todo") render(false); else updateCounts(); } });
-  const similarPairs = () => {
-    if (!homeOwner()) return [];
+  function dismissedPairs() {
     const dismissed = homePreference(SIMILAR_KEY, []);
-    return similarity.read(state.data.skills, Array.isArray(dismissed) ? dismissed : []);
-  };
+    return Array.isArray(dismissed) ? dismissed : [];
+  }
+  const similarPairs = () => homeOwner() ? similarity.read(state.data.skills, dismissedPairs()) : [];
+  let comparisonDialog;
+  function closeCatalogComparison() { if (comparisonDialog?.open) comparisonDialog.close(); comparisonDialog = null; }
+  function compareCatalog() {
+    closeCatalogComparison();
+    if (!homeOwner()) return;
+    comparisonDialog = openCatalogComparison({ el, button, request: appApi.request, scope: { ...state.scope },
+      dismissed: dismissedPairs, detail: similarDetail });
+  }
   async function setSkillStatus(sk, status) {
     const path = `/v1/skills/${encodeURIComponent(sk.id)}`;
     const cur = await appApi.request(`${path}?${appApi.query()}`);
@@ -975,7 +984,7 @@ export function startApp() {
     body.append(nf, mf, where, foot);
   }
   // 비슷한 스킬 비교 (Figma 198:2178): 두 카드 · 남길 이름 · AI 안내 · 합치면 이렇게 돼요.
-  function similarDetail(body, p) {
+  function similarDetail(body, p, afterDismiss) {
     const owner = homeOwner();
     const head = el("div", "home-sum-head");
     head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다."));
@@ -1046,8 +1055,8 @@ export function startApp() {
     });
     const no = button("다른 스킬이에요", "ghost", null, () => {
       if (!owner || owner !== homeOwner()) return;
-      const dismissed = homePreference(SIMILAR_KEY, []);
-      owner.write(SIMILAR_KEY, JSON.stringify([...new Set([...(Array.isArray(dismissed) ? dismissed : []), p.key])]));
+      owner.write(SIMILAR_KEY, JSON.stringify([...new Set([...dismissedPairs(), p.key])]));
+      if (afterDismiss) return afterDismiss();
       state.selected = null; render();
     });
     foot.append(no, preview);
@@ -1452,7 +1461,7 @@ export function startApp() {
   }
   // The end of the 스킬 · 플러그인 · MCP toolbar: reload, and 설치 — the one way in to every install flow.
   function barActions(reload) {
-    return [button("새로고침", "", "arrows-clockwise", reload), button("설치", "", "plus", openInstall)];
+    return [...(state.view === "skills" ? [button("비슷한 스킬 비교", "", "git-branch", compareCatalog)] : []), button("새로고침", "", "arrows-clockwise", reload), button("설치", "", "plus", openInstall)];
   }
   // 설치: every way the app can add a skill, an MCP server or a plugin; the current tab's kind comes first.
   function openInstall() {
@@ -2336,6 +2345,7 @@ export function startApp() {
     get catalogQuery() { return catalogQuery; },
     get virtualList() { return virtualList; },
     get similarity() { return similarity; },
+    closeCatalogComparison,
     get $() { return $; },
     get button() { return button; },
     get crew() { return crew; },
