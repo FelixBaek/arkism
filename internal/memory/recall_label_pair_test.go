@@ -44,3 +44,23 @@ func TestRecallLabelPair(t *testing.T) {
 		t.Fatal("overlapping labels counted twice")
 	}
 }
+
+func TestTiedPartialRecallWords(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		texts []string
+		tied  bool
+	}{
+		{"blue gate", []string{"BLUE room", "Blue hall"}, true},
+		{"blue gate", []string{"blue room", "rear gate"}, false},
+		{"blue gate", []string{"blue room", "blue hall", "blue gate"}, false},
+		{"blue gate", []string{"blue gate west", "blue gate east"}, false},
+		{"blue gate", []string{"indigo door", "navy door"}, false},
+		{"blue gate", []string{"blue"}, false},
+		{"blue", []string{"blue room", "blue hall"}, false},
+	} {
+		if TiedPartialRecallWords(tc.query, tc.texts) != tc.tied {
+			t.Fatalf("%+v", tc)
+		}
+	}
+}
