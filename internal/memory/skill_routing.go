@@ -288,6 +288,10 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	asked := in.Limit
 	// One search at the widest count a pick can ask for; the picked count trims it below.
 	in.Limit = skillSearchLimit(maxSkillPicked, asked, len(extras))
+	literal := skillRouteIdentifier.MatchString(strings.TrimSpace(in.Query))
+	if literal {
+		in.Limit = maxSkillPicked
+	}
 	searchInput := in
 	searchInput.retrievalQuery = skillQueryVariants(in.Query)
 	if command := skillCommand(in.Query); command != "" {
@@ -305,9 +309,13 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	pick := providers.role("skill_judge")
 	router := s.skillJudge(pick)
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
-	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
+	if !literal {
+		bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
+	}
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
-	candidates, known := appendRouteExtras(candidates, records, extras)
+	named := prioritizeNamedSkill(in.Query, candidates)
+	candidates = candidates[:min(in.Limit, len(candidates))]
+	candidates, known := appendRouteExtras(candidates, extras)
 	candidates, readOnlyFirst := filterEditCandidates(in.Query, candidates, known)
 	explicitOnly := unavailable || routineSkillRequest(in.Query)
 	candidates = filterExplicitSkills(in.Query, candidates, known, explicitOnly)
@@ -343,7 +351,7 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	if explicitOnly && len(candidates) == 0 {
 		return RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}}, nil
 	}
-	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
+	confident := (named && len(candidates) > 0 && literalSkillRank(strings.TrimSpace(in.Query), candidates[0]) > 0) || ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
 	offer := editRouteOffer(candidates, bundle, confident, readOnlyFirst)
 	if len(candidates) == 0 {
 		return ruleRoute(offer, "", confident), nil
@@ -390,6 +398,50 @@ func (s *Service) judgeRouteCandidates(ctx context.Context, in SearchInput, rout
 
 	result.Authority = AuthorityDataOnly
 	return result, nil
+}
+
+var skillRouteIdentifier = regexp.MustCompile(`^[\pL\pN][\pL\pN_./-]*$`)
+
+func literalSkillRank(query string, c SkillCandidate) int {
+	if c.Kind != "skill" {
+		return 0
+	}
+	if strings.EqualFold(c.SkillID, query) || strings.EqualFold(c.ID, query) {
+		return 2
+	}
+	if strings.EqualFold(c.Name, query) {
+		return 1
+	}
+	return 0
+}
+
+// A literal skill name is stronger routing evidence than semantic proximity.
+// Keep the original order for ambiguous names and for natural-language requests.
+func prioritizeNamedSkill(query string, candidates []SkillCandidate) bool {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return false
+	}
+	best, index, count := 0, 0, 0
+	for i, c := range candidates {
+		rank := literalSkillRank(query, c)
+		if rank == 0 {
+			continue
+		}
+		if rank > best {
+			best, index, count = rank, i, 0
+		}
+		if rank == best {
+			count++
+		}
+	}
+	if count != 1 {
+		return false
+	}
+	first := candidates[index]
+	copy(candidates[1:index+1], candidates[:index])
+	candidates[0] = first
+	return true
 }
 
 func filterExplicitSkills(query string, candidates []SkillCandidate, known map[string]bool, explicitOnly bool) []SkillCandidate {
@@ -464,9 +516,9 @@ func skillTurnedOn(parent Record, runtime string) bool {
 }
 
 // The caller's MCP servers and plugins carry no record: only their name and description go to the judge.
-func appendRouteExtras(candidates []SkillCandidate, records map[string]Record, extras []SkillCandidate) ([]SkillCandidate, map[string]bool) {
+func appendRouteExtras(candidates []SkillCandidate, extras []SkillCandidate) ([]SkillCandidate, map[string]bool) {
 	known := map[string]bool{}
-	for _, c := range records {
+	for _, c := range candidates {
 		known[c.ID] = true
 	}
 	for _, c := range extras {
