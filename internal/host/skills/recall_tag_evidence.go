@@ -22,6 +22,9 @@ func addRecallTagEvidence(out *host.Obj, hits []any, query string, search map[st
 		rows[i].Tags, _ = objGet(row, "tags").([]string)
 		rows[i].Text, _ = objGet(row, "text").(string)
 	}
+	if recalltext.MissingQuotedText(rows, query) {
+		out.Set("quoted_text_note", "No single displayed memory text contains every quoted phrase verbatim. Open the original before citing exact wording.")
+	}
 	matches, tied := recalltext.Assess(rows, query)
 	if len(matches) == 0 {
 		if tied {
