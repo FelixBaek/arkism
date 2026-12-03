@@ -68,19 +68,9 @@ func (s *Service) appendReplyLanguageLane(ctx context.Context, collection string
 	for index, lane := range lists {
 		lists[index] = slices.DeleteFunc(slices.Clone(lane), otherLanguageSubject)
 	}
-	sub := in
-	sub.Query, sub.Modes, sub.Limit = "한국어", []string{"fts"}, 24
-	found, err := s.Repo.SearchCollection(ctx, collection, sub, nil, "")
+	candidates, err := s.replyLanguageCandidates(ctx, collection, in)
 	if err != nil {
 		return nil, err
-	}
-	var candidates []Hit
-	for _, lane := range found {
-		for _, h := range lane {
-			if koreanReplyEvidence.MatchString(h.Text) {
-				candidates = append(candidates, h)
-			}
-		}
 	}
 	approved, err := clean(candidates)
 	if err != nil {
@@ -97,4 +87,29 @@ func (s *Service) appendReplyLanguageLane(ctx context.Context, collection string
 		lists = append(lists, hits)
 	}
 	return lists, nil
+}
+
+// Search each language name separately. Combining them into one keyword
+// query would require terms from unrelated spellings to occur together.
+func (s *Service) replyLanguageCandidates(ctx context.Context, collection string, sub SearchInput) ([]Hit, error) {
+	sub.Modes, sub.Limit = []string{"fts"}, 24
+	var candidates []Hit
+	seen := make(map[string]bool)
+	for _, alias := range []string{"한국어", "우리말", "한글"} {
+		sub.Query = alias
+		lanes, err := s.Repo.SearchCollection(ctx, collection, sub, nil, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, lane := range lanes {
+			for _, h := range lane {
+				key := hitKey(h)
+				if !seen[key] && koreanReplyEvidence.MatchString(h.Text) {
+					seen[key] = true
+					candidates = append(candidates, h)
+				}
+			}
+		}
+	}
+	return candidates, nil
 }
