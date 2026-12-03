@@ -76,3 +76,61 @@ func readTestZip(t *testing.T, data []byte) map[string]string {
 	}
 	return out
 }
+
+func TestStoredCompanionsRecheckedOnOutput(t *testing.T) {
+	f := newFixture(t)
+	body := "password=" + "synthetic-example"
+	bundle := bundleForTest(SkillBundleFile{Path: "refs/example.md", Content: body}, SkillBundleFile{Path: "refs/guide.md", Content: "safe example"})
+	in := ImportSkillInput{Scope: scopeA, SkillID: "historic", Path: "/skills/historic/SKILL.md", Content: "# Example", Analysis: detailedSkillAnalysis(), Bundle: bundle}
+	v, err := f.svc.ImportSkill(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceID := v.Record.Sources[0].SourceID
+	src, err := f.repo.Get(testCtx, "sources", scopeA, sourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.SkillBundle.Files[0].Omitted != "secret" {
+		t.Fatal("fixture must trip current import rules")
+	}
+	// Populate the old storage representation directly without changing the pin.
+	src.SkillBundle = bundle
+	f.repo.store["sources"][recKey(scopeA, sourceID)] = src
+	got, err := f.svc.Get(testCtx, f.human, "sources", scopeA, sourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := f.svc.ResolveSkills(testCtx, f.agent, SkillResolveInput{Scope: scopeA, Refs: []string{"historic@1"}})
+	if err != nil || len(resolved.Items) != 1 {
+		t.Fatal("resolve", err)
+	}
+	for _, b := range []*SkillBundle{got.SkillBundle, resolved.Items[0].Bundle} {
+		if b == nil || b.SHA256 != bundle.SHA256 || b.Files[0].SHA256 != ContentHash(body) || b.Files[0].Omitted != "secret" || b.Files[0].Content != "" || b.Files[0].Size != int64(len(body)) || b.Files[1].Content != "safe example" {
+			t.Fatal("manifest failed read-time protection")
+		}
+	}
+	data, _, err := f.svc.ExportSkillZip(testCtx, f.human, scopeA, v.Record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := readTestZip(t, data)
+	if _, exists := files["historic/refs/example.md"]; exists || !strings.Contains(files["historic/OMITTED.txt"], "refs/example.md (secret) sha256 "+ContentHash(body)) || files["historic/refs/guide.md"] != "safe example" {
+		t.Fatal("ZIP failed read-time protection")
+	}
+	stored, _ := f.repo.Get(testCtx, "sources", scopeA, sourceID)
+	if stored.SkillBundle.Files[0].Content != body {
+		t.Fatal("read modified stored record")
+	}
+}
+
+func TestProtectedCompanionNameWithholdsSource(t *testing.T) {
+	b := bundleForTest(SkillBundleFile{Path: "password=" + "synthetic.md", Content: "guide"})
+	if _, err := checkedSkillSource(Record{SkillBundle: b}); err != ErrSecretDetected {
+		t.Fatal("protected name was not blocked")
+	}
+	b.Files[0].SHA256 = ContentHash("other contents")
+	if _, err := checkedSkillSource(Record{SkillBundle: b}); err != ErrConflict {
+		t.Fatal("damaged legacy manifest was redacted before validation")
+	}
+}

@@ -43,6 +43,22 @@ func (f SkillBundleFile) MarshalJSON() ([]byte, error) {
 	}{f.Path, f.SHA256, f.Content})
 }
 
+// checkedSkillSource returns the read representation without changing the stored record.
+func checkedSkillSource(r Record) (Record, error) {
+	if r.SkillBundle == nil {
+		return r, nil
+	}
+	if !validSkillBundle(r.SkillBundle) {
+		return Record{}, ErrConflict
+	}
+	safe, err := snapshotSkillBundle(r.SkillBundle, nil, nil)
+	if err != nil {
+		return Record{}, err
+	}
+	r.SkillBundle = safe
+	return r, nil
+}
+
 func skillBundleHash(files []SkillBundleFile) string {
 	var manifest strings.Builder
 	for _, f := range files {

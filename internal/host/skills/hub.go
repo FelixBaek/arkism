@@ -645,7 +645,7 @@ func (c *hubClient) load(ref string) (map[string]any, error) {
 		return nil, nil
 	}
 	if b, has := item["bundle"]; has {
-		if _, err := validateBundle(b); err != nil {
+		if _, err := checkedOutputBundle(b); err != nil {
 			return nil, nil
 		}
 	}
@@ -768,7 +768,7 @@ func (c *hubClient) resolveCheckItem(item map[string]any, trialID string) error 
 	}
 	_, hasBundle := item["bundle"]
 	if hasBundle {
-		if _, err := validateBundle(item["bundle"]); err != nil {
+		if _, err := checkedOutputBundle(item["bundle"]); err != nil {
 			return hubErr("bundle_hash_mismatch", "")
 		}
 	}
@@ -951,7 +951,7 @@ func materialize(item map[string]any, folder, localSource string, extra host.Obj
 	var bundle map[string]any
 	if b, ok := item["bundle"]; ok {
 		var err error
-		if bundle, err = validateBundle(b); err != nil {
+		if bundle, err = checkedOutputBundle(b); err != nil {
 			return "", err
 		}
 	}
@@ -1035,10 +1035,15 @@ func materializeFile(work, localSource string, f map[string]any) error {
 	var raw []byte
 	if content, ok := f["content"].(string); ok {
 		raw = []byte(content)
+	} else if f["omitted"] == "secret" {
+		return hubErr("hash_only_file_unavailable", rel)
 	} else if localSource != "" {
 		var err error
 		if raw, err = localBytes(localSource, rel, str(f["sha256"])); err != nil {
 			return err
+		}
+		if _, protected := secretscan.Companion(rel, string(raw)); protected {
+			return hubErr("hash_only_file_unavailable", "secret")
 		}
 	} else {
 		return hubErr("hash_only_file_unavailable", rel)
