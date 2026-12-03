@@ -824,7 +824,12 @@ func recallTool(args map[string]any) (host.Obj, error) {
 	query := arg(args, "query", "")
 	raw, supplied := args["alternate_query"]
 	if !supplied {
-		return recall(query, args["ids"], args["related_to"], args)
+		first, err := recall(query, args["ids"], args["related_to"], args)
+		primary, _ := query.(string)
+		if err == nil && shouldSuggestTranslation(primary, args, first) {
+			first.Set("alternate_query_hint", "If the original may be in another language, retry once with the same query and filters plus alternate_query in the likely source language. Preserve names, dates, negation and all requested conditions. Verify the returned original before answering.")
+		}
+		return first, err
 	}
 	alternate, ok := raw.(string)
 	alternate = strings.TrimSpace(alternate)
@@ -841,6 +846,9 @@ func recallTool(args map[string]any) (host.Obj, error) {
 		return nil, err
 	}
 	second.Set("used_alternate_query", true)
+	if len(asList(objGet(second, "memories"))) > 0 {
+		second.Set("alternate_query_note", "Retrieved with the alternate wording. Check that the original record supports the requested fact and every condition in the primary question before answering.")
+	}
 	return second, nil
 }
 

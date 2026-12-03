@@ -121,7 +121,7 @@ window.ArkismHome = function (ctx) {
   }
   const searching = q => q.length >= 2 && (serverQ !== q || skillPage?.q !== q || skillPage.owner !== searchOwner());
   // Server search: exact + full text + meaning, like the agents' own recall; an embedder outage keeps the lexical part.
-  function askServer(q) {
+  function askServer(q, memoryOnly = false) {
     clearTimeout(timer);
     const t = searches.begin();
     const owner = searchOwner();
@@ -129,7 +129,7 @@ window.ArkismHome = function (ctx) {
     if (q.length < 2) { serverHits = []; serverQ = q; return; }
     timer = setTimeout(async () => {
       if (!current()) return;
-      void askSkills(q, owner, current, t.signal);
+      if (!memoryOnly) void askSkills(q, owner, current, t.signal);
       const quoted = quotedMemoryPattern(q) !== null;
       const body = { scope: state.scope, query: q, purpose: "answer", destination: "internal", limit: MAX_EACH };
       if (!quoted) body.modes = ["exact", "fts", "vector"];
@@ -197,6 +197,15 @@ window.ArkismHome = function (ctx) {
   const KIND_ICON = { memory: "brain", skill: "puzzle-piece", crew: "users-three", prompt: "image", mcp: "plug", plugin: "stack", setting: "gear-six", action: "arrow-right" };
   let pal = null, palTab = "all", palHits = [], palActive = 0;
   const palQ = () => pal.querySelector(".pal-input").value.trim().toLowerCase();
+  let alternateOwner = "";
+  const alternateQ = () => alternateOwner === searchOwner() && palTab === "memory" ? pal.querySelector(".pal-alternate").value.trim().toLowerCase() : "";
+  function setPalTab(next) {
+    const previous = alternateQ();
+    palTab = next;
+    palActive = 0;
+    if (previous !== alternateQ()) askServer(alternateQ() || palQ(), !!alternateQ());
+    paintPal();
+  }
   function palRow(h, i) {
     const r = el("button", `pal-row${i === palActive ? " active" : ""}`);
     r.type = "button";
@@ -209,7 +218,12 @@ window.ArkismHome = function (ctx) {
     return r;
   }
   function paintPal() {
-    const q = palQ();
+    const primary = palQ();
+    const alternate = primary ? alternateQ() : "";
+    const q = alternate || primary;
+    const alt = pal.querySelector(".pal-alternate");
+    if (alternateOwner !== searchOwner()) alt.value = "";
+    alt.hidden = !primary || palTab !== "memory";
     pal.querySelectorAll(".pal-tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === palTab)));
     const groups = [];
     if (!q) {
@@ -221,7 +235,7 @@ window.ArkismHome = function (ctx) {
         { kind: "action", title: "연결 상태 보기", run: () => { const t = $("#status-toggle"); if ($("#status-card").hidden) t.click(); } },
         { kind: "action", title: "설정 열기", run: () => ctx.openSettings() }]]);
     } else {
-      const hits = collect(q, palTab === "all" ? MAX_EACH : 20).filter((h) => palTab === "all" || h.kind === palTab);
+      const hits = (alternate ? memoryHits(q, 20) : collect(q, palTab === "all" ? MAX_EACH : 20)).filter((h) => palTab === "all" || h.kind === palTab);
       for (const [key, name] of TABS.slice(1)) { const g = hits.filter((h) => h.kind === key); if (g.length) groups.push([name, g]); }
     }
     palHits = groups.flatMap(([, g]) => g);
@@ -235,8 +249,9 @@ window.ArkismHome = function (ctx) {
     });
     if (!parts.length) {
       const input = pal.querySelector(".pal-input");
-      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; palActive = 0; paintPal(); input.focus(); } }, searching(q) ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
+      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; alt.value = ""; palActive = 0; paintPal(); input.focus(); } }, searching(q) ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
     }
+    if (alternate && palHits.length) parts.unshift(el("p", "meta", "다른 표현으로 찾은 후보예요. 원문에 처음 질문의 답이 있는지 확인하세요."));
     body.replaceChildren(...parts);
   }
   function palMark() {
@@ -261,26 +276,34 @@ window.ArkismHome = function (ctx) {
       const tabs = el("div", "pal-tabs"); tabs.setAttribute("role", "tablist");
       for (const [key, name] of TABS) {
         const t = el("button", "pal-tab", name); t.type = "button"; t.dataset.tab = key; t.setAttribute("role", "tab");
-        t.addEventListener("click", () => { palTab = key; palActive = 0; paintPal(); input.focus(); });
+        t.addEventListener("click", () => { setPalTab(key); input.focus(); });
         tabs.append(t);
       }
       const foot = el("div", "pal-foot");
       for (const [what, keys] of [["닫기", ["Esc"]], ["유형 변경", ["Tab"]], ["고르기", ["↑", "↓"]], ["열기", ["Enter"]]]) {
         const s = el("span"); s.append(el("span", "", what), ...keys.map((k) => el("kbd", "", k))); foot.append(s);
       }
-      pal.append(head, tabs, el("div", "pal-body"), foot);
-      input.addEventListener("input", () => { palActive = 0; askServer(palQ()); paintPal(); });
+      const alt = el("input", "pal-alternate");
+      alt.type = "search"; alt.maxLength = 1000;
+      alt.placeholder = "다른 언어·표현으로 기억 찾기"; alt.setAttribute("aria-label", "다른 언어·표현으로 기억 찾기");
+      alt.addEventListener("input", () => { alternateOwner = searchOwner(); palActive = 0; askServer(alternateQ() || palQ(), !!alternateQ()); paintPal(); });
+      pal.append(head, tabs, alt, el("div", "pal-body"), foot);
+      input.addEventListener("input", () => { alt.value = ""; palActive = 0; askServer(palQ()); paintPal(); });
       input.addEventListener("keydown", (e) => {
         if (e.isComposing) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (palHits.length) { palActive = (palActive + (e.key === "ArrowDown" ? 1 : palHits.length - 1)) % palHits.length; palMark(); } }
-        else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !input.value) { e.preventDefault(); const i = TABS.findIndex(([k]) => k === palTab); palTab = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]; palActive = 0; paintPal(); }
-        else if (e.key === "Tab") { e.preventDefault(); const i = TABS.findIndex(([k]) => k === palTab); palTab = TABS[(i + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length][0]; palActive = 0; paintPal(); }
+        else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !input.value) { e.preventDefault(); const i = TABS.findIndex(([k]) => k === palTab); setPalTab(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]); }
+        else if (e.key === "Tab") {
+          e.preventDefault();
+          if (!e.shiftKey && !alt.hidden) alt.focus();
+          else { const i = TABS.findIndex(([k]) => k === palTab); setPalTab(TABS[(i + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length][0]); }
+        }
         else if (e.key === "Enter") { e.preventDefault(); if (palHits[palActive]) palOpen(palHits[palActive]); }
       });
       pal.addEventListener("click", (e) => { if (e.target === pal) pal.close(); });
       document.body.append(pal);
     }
-    if (!pal.open) { pal.querySelector(".pal-input").value = ""; palTab = "all"; palActive = 0; serverHits = []; paintPal(); pal.showModal(); }
+    if (!pal.open) { pal.querySelector(".pal-input").value = ""; pal.querySelector(".pal-alternate").value = ""; palTab = "all"; palActive = 0; serverHits = []; paintPal(); pal.showModal(); }
     pal.querySelector(".pal-input").focus();
   }
   function clear() { $("#search").value = ""; state.query = ""; serverHits = []; hide(); $("#search").focus(); }
