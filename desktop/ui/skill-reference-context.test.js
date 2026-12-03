@@ -9,6 +9,18 @@ test("numbered reference context includes the fenced example introduction and sk
   const [passage]=referencePassages(text,name,hits);
   assert.match(passage,/L1 \| For example:/);assert.match(passage,/› L8 \| Use \.\/refs\/a.md/);assert.match(passage,/› L11 \| Use refs\/a.md#examples/);
 });
+test("a later reference can join separated passages back to their fenced example introduction",async()=>{
+  const {referenceMentions,referencePassages}=await import("./modules/skillReferenceContext.mjs");
+  const name="refs/a.md";
+  const lines=["Example source:","~~~text","first",name,...Array(7).fill("context"),name,"~~~","Review "+name];
+  const text=lines.join("\n"), hits=referenceMentions(text,name);
+  assert.deepEqual(hits.map(hit=>hit.line),[4,12,14]);
+  const passages=referencePassages(text,name,hits);
+  assert.equal(passages.length,1);
+  const numbers=passages[0].split("\n").map(line=>Number(/L(\d+) \|/.exec(line)[1]));
+  assert.deepEqual(numbers,lines.map((_,index)=>index+1));
+  assert.match(passages[0],/L1 \| Example source:/);
+});
 test("later references remain selectable and stale replies never replace a new selection",async()=>{
   const {referenceContext,referenceMentions}=await import("./modules/skillReferenceContext.mjs");
   const doc=createDocument(), name="refs/a.md", text=Array.from({length:24},(_,i)=>i%5===0?name+" "+i:"sample").join("\n");
