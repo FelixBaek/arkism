@@ -37,8 +37,11 @@ function score(a, b) {
   return combinedScore(2 * intersection / size, name);
 }
 function retain(top, pair) {
+  if (top.length === 20) {
+    const tail = top[19];
+    if (tail.exactBody && !pair.exactBody || tail.exactBody === pair.exactBody && tail.score >= pair.score) return;
+  }
   const rank = top.findIndex(item => pair.exactBody !== item.exactBody ? pair.exactBody : pair.score > item.score);
-  if (rank < 0 && top.length >= 20) return;
   top.splice(rank < 0 ? top.length : rank, 0, pair);
   if (top.length > 20) top.pop();
 }
@@ -60,20 +63,22 @@ function consider(nearest, index, value) {
     nearest.second = value;
   }
 }
-function* compare(skills, dismissed, top, query) {
+function* compare(skills, dismissed, top, bySkill) {
   const sets = [], neighbors = [];
   for (const skill of skills) {
     sets.push(features(skill)); neighbors.push({index:-1, best:0, second:0});
     if (sets.length % 64 === 0) yield;
   }
   const hidden = new Set(dismissed);
-  const matches = skills.map(skill => !query || [skill.id, skill.name, skill.description].some(value =>
-    value?.normalize("NFC").toLowerCase().includes(query)));
+  let order = 0;
   function add(i, j, score, exactBody, semantic) {
-    if (!matches[i] && !matches[j]) return;
     const a=skills[i], b=skills[j];
     const key = a.id <= b.id ? a.id+"|"+b.id : b.id+"|"+a.id;
-    if (!hidden.has(key)) retain(top,{a,b,key,score,exactBody,semantic,nameOnly: !sets[i].size || !sets[j].size});
+    if (hidden.has(key)) return;
+    const pair = {a,b,key,score,exactBody,semantic,order:order++,nameOnly: !sets[i].size || !sets[j].size};
+    retain(top,pair);
+    retain(bySkill[i],pair);
+    retain(bySkill[j],pair);
   }
   let checks = 0;
   for (let i=0; i<skills.length; i++) {
@@ -102,27 +107,41 @@ function* compare(skills, dismissed, top, query) {
 }
 export function createSkillSimilarity({ notify, pause = () => new Promise(resolve => setTimeout(resolve, 0)) }) {
   const runs = globalThis.ArkismKeep.latest(); // a newer catalog drops the comparison still yielding
-  let key = "", items = [], busy = false;
-  async function finish(iterator, top, ticket) {
+  let key = "", items = [], busy = false, catalog = [], top = [], bySkill = [], lastSearch = null;
+  async function finish(iterator, ticket) {
     let began = performance.now();
     while (!iterator.next().done) {
       if (!ticket.live()) return;
       if (performance.now() - began >= 6) { await pause(); began = performance.now(); }
     }
-    if (ticket.live()) { items = top; busy = false; queueMicrotask(() => { if (ticket.live()) notify(); }); }
+    if (ticket.live()) { busy = false; queueMicrotask(() => { if (ticket.live()) notify(); }); }
   }
   function read(records, dismissed, search = "") {
     const query = search.trim().normalize("NFC").toLowerCase();
     const live = records.filter(skill => skill.status !== "deprecated");
-    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256, skill.comparison?.space, skill.comparison?.bits]), dismissed, query]);
-    if (next === key) return items;
-    key = next; const ticket = runs.begin(), top = [], iterator = compare(live, dismissed, top, query);
-    items = []; busy = live.length > 150;
-    if (busy) void finish(iterator, top, ticket);
-    else { while (!iterator.next().done) { /* small catalogs retain synchronous rendering */ } items = top; }
+    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256, skill.comparison?.space, skill.comparison?.bits]), dismissed]);
+    if (next !== key) {
+      key = next; catalog = live; top = []; bySkill = live.map(() => []); items = []; lastSearch = null;
+      const ticket = runs.begin(), iterator = compare(live, dismissed, top, bySkill);
+      busy = live.length > 150;
+      if (busy) void finish(iterator, ticket);
+      else { while (!iterator.next().done) { /* small catalogs retain synchronous rendering */ } }
+    }
+    if (busy || query === lastSearch) return items;
+    lastSearch = query;
+    if (!query) { items = top; return items; }
+    // Each qualifying pair has a matching endpoint. A pair below twentieth at
+    // that endpoint cannot make the filtered top twenty. Keep at most 20 per skill.
+    const selected = new Set();
+    catalog.forEach((skill, i) => {
+      if ([skill.id,skill.name,skill.description].some(value => value?.normalize("NFC").toLowerCase().includes(query))) {
+        for (const pair of bySkill[i]) selected.add(pair);
+      }
+    });
+    items = Array.from(selected).sort((a,b) => Number(b.exactBody)-Number(a.exactBody) || b.score-a.score || a.order-b.order).slice(0,20);
     return items;
   }
-  return { read, get busy() { return busy; }, reset() { runs.cancel(); key = ""; items = []; busy = false; } };
+  return { read, get busy() { return busy; }, reset() { runs.cancel(); key = ""; items = []; catalog = []; top = []; bySkill = []; lastSearch = null; busy = false; } };
 }
 
 export function similarEvidence(pair) {

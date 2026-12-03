@@ -37,6 +37,12 @@ test("only the best twenty pairs stay, and a newer read retires the chunked one 
   assert.equal(top.length, 20);
   assert.ok(top.every((p, i) => !i || top[i - 1].score >= p.score));
   assert.equal(notified, 1);
+  const filtered = engine.read(many, ["x|y"], "s199");
+  assert.equal(engine.busy, false);
+  assert.equal(filtered.length, 20);
+  assert.ok(filtered.every(pair => pair.a.id === "s199" || pair.b.id === "s199"));
+  assert.equal(engine.read(many, ["x|y"], ""), top);
+  assert.equal(notified, 1);
 });
 
 test("similarity distinguishes identical approved text, descriptions in other scripts and name collisions", async () => {
