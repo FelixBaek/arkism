@@ -182,7 +182,8 @@ func TestCatalogSkillSourcePath(t *testing.T) {
 	}
 }
 
-func TestCandidateReviewAndApprovedPin(t *testing.T) {
+func candidateHub(t *testing.T) (*hubFake, *int, *string, func(string, string)) {
+	t.Helper()
 	swapRouter(t)
 	latest := 1
 	ids := map[int]string{1: vid("1"), 2: vid("2"), 3: vid("3")}
@@ -207,11 +208,15 @@ func TestCandidateReviewAndApprovedPin(t *testing.T) {
 			t.Fatalf("%s: %v %v", ref, out, err)
 		}
 	}
+	return hub, &latest, &candidateStatus, load
+}
+func TestCandidateReviewAndApprovedPin(t *testing.T) {
+	_, latest, _, load := candidateHub(t)
 	const id = "sample"
 	for _, first := range []bool{true, false} {
 		sid := "order-" + strconv.FormatBool(first)
 		t.Setenv("ARKISM_SESSION_ID", sid)
-		latest = 1
+		*latest = 1
 		if first {
 			load("sample@2", "sample@2")
 			if _, ok := routerSessions().SkillPin(sid, id); ok {
@@ -220,7 +225,7 @@ func TestCandidateReviewAndApprovedPin(t *testing.T) {
 		}
 		load(id, "sample@1")
 		load("sample@2", "sample@2")
-		latest = 3
+		*latest = 3
 		load("sample@latest-approved", "sample@1")
 		if _, err := loadSkill("sample@3", ""); err == nil {
 			t.Fatal("other approval accepted")
@@ -229,19 +234,31 @@ func TestCandidateReviewAndApprovedPin(t *testing.T) {
 			t.Fatal("candidate review lost")
 		}
 	}
+}
+
+func TestRepairLegacyCandidatePin(t *testing.T) {
+	_, latest, _, load := candidateHub(t)
+	*latest = 3
+	const id = "sample"
 	for _, first := range []string{id, "sample@3"} {
 		sid := "old-" + first
 		t.Setenv("ARKISM_SESSION_ID", sid)
-		if _, err := routerSessions().Pin(sid, host.SkillPin{SkillID: id, VersionID: ids[2], Version: 2}); err != nil {
+		if _, err := routerSessions().Pin(sid, host.SkillPin{SkillID: id, VersionID: vid("2"), Version: 2}); err != nil {
 			t.Fatal(err)
 		}
 		load(first, "sample@3")
-		latest = 1
+		*latest = 1
 		load(id, "sample@3")
-		latest = 3
+		*latest = 3
 	}
+}
+
+func TestLegacyCandidatePinNeedsLiveProof(t *testing.T) {
+	hub, latest, candidateStatus, load := candidateHub(t)
+	*latest = 3
+	const id = "sample"
 	t.Setenv("ARKISM_SESSION_ID", "removed")
-	old := host.SkillPin{SkillID: id, VersionID: ids[2], Version: 2}
+	old := host.SkillPin{SkillID: id, VersionID: vid("2"), Version: 2}
 	if _, err := routerSessions().Pin("removed", old); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +271,7 @@ func TestCandidateReviewAndApprovedPin(t *testing.T) {
 		t.Fatal(pin)
 	}
 	hub.offline.Store(false)
-	candidateStatus = "gone"
+	*candidateStatus = "gone"
 	for _, ref := range []string{id, "sample@3"} {
 		if _, err := loadSkill(ref, ""); err == nil {
 			t.Fatal("replaced unverified legacy pin", ref)

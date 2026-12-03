@@ -123,83 +123,104 @@ func loadSkill(skillID, trialID string) (host.Obj, error) {
 	if !ok {
 		return loadSkillResolvedHub(skillID, "", nil)
 	}
-	store, sid := routerSessions(), routerSessionKey()
-	pin, pinned := store.SkillPin(sid, id)
-	target := skillID
-	if number == 0 && pinned && pin.Version > 0 {
-		target = pinRef(pin)
+	selection := skillSelection{id: id, number: number, versionID: expectedID, store: routerSessions(), sid: routerSessionKey()}
+	selection.pin, _ = selection.store.SkillPin(selection.sid, id)
+	return selection.load(skillID)
+}
+
+// One request's explicit selection and the immutable session pin it observed.
+type skillSelection struct {
+	id, versionID, sid string
+	number             int
+	store              host.SessionStore
+	pin                host.SkillPin
+}
+
+var (
+	errLegacyCandidate = errors.New("legacy candidate session pin")
+	errResolvePinnedID = errors.New("resolve original session version")
+)
+
+func (s skillSelection) load(target string) (host.Obj, error) {
+	if s.number == 0 && s.pin.Version > 0 {
+		target = pinRef(s.pin)
 	}
-	legacyCandidate := errors.New("legacy candidate session pin")
-	changedPin := errors.New("resolve original session version")
-	accept := func(item map[string]any) error {
-		served := servedPin(item)
-		if served.SkillID != id || !requestedVersionMatches(number, expectedID, served) {
-			return errors.New("skill_version_mismatch")
-		}
-		if item["validation_status"] == "candidate" {
-			if number > 0 {
-				return nil
-			}
-			if pinned && pin.Version > 0 && pin.VersionID != "" && pin == served && item["resolution_mode"] == "hub" {
-				return legacyCandidate
-			}
-			return errors.New("skill_no_approved_version")
-		}
-		if !pinned {
-			kept, err := store.Pin(sid, served)
-			if err == nil && !pinMatches(kept, served) {
-				return changedErr(kept, served)
-			}
-			return nil
-		}
-		if pinMatches(pin, served) {
-			return nil
-		}
-		if number == 0 && pin.Version == 0 && versionIDRx.MatchString(pin.VersionID) {
-			return changedPin
-		}
-		if pin.Version == served.Version {
-			delete(loadedSkills, pinRef(pin))
-		}
-		if number > 0 {
-			if isLiveCandidatePin(pin) {
-				return legacyCandidate
-			}
-			return fmt.Errorf("skill_version_not_session_pinned: this session is pinned to %s; requested %s@%d", pinRef(pin), id, number)
-		}
-		return changedErr(pin, served)
-	}
-	out, err := loadSkillResolvedHub(target, "", accept)
-	if errors.Is(err, changedPin) {
-		target, err = numberedVersionRef(pin.VersionID)
+	out, err := loadSkillResolvedHub(target, "", s.accept)
+	if errors.Is(err, errResolvePinnedID) {
+		target, err = numberedVersionRef(s.pin.VersionID)
 		if err == nil {
-			expectedID = pin.VersionID
-			out, err = loadSkillResolvedHub(target, "", accept)
+			s.versionID = s.pin.VersionID
+			out, err = loadSkillResolvedHub(target, "", s.accept)
 		}
 	}
-	if errors.Is(err, legacyCandidate) {
-		return loadSkillResolvedHub(id+"@latest-approved", "", func(item map[string]any) error {
-			served := servedPin(item)
-			if served.SkillID != id || item["resolution_mode"] != "hub" || item["validation_status"] != "active" && item["validation_status"] != "approved" {
-				return errors.New("skill_no_approved_version")
-			}
-			if number > 0 && !requestedVersionMatches(number, expectedID, served) {
-				return fmt.Errorf("skill_version_not_session_pinned: requested %s; latest approved is %s", skillID, pinRef(served))
-			}
-			kept, err := store.PinAfterCandidate(sid, pin, served)
-			if err != nil {
-				return err
-			}
-			if !pinMatches(kept, served) {
-				return changedErr(kept, served)
-			}
-			return nil
-		})
+	if errors.Is(err, errLegacyCandidate) {
+		return loadSkillResolvedHub(s.id+"@latest-approved", "", s.repair)
 	}
-	if err != nil && pinned && number == 0 {
-		return nil, fmt.Errorf("skill_pinned_version_unavailable: this session is pinned to %s: %w", pinRef(pin), err)
+	if err != nil && s.pin.SkillID != "" && s.number == 0 {
+		return nil, fmt.Errorf("skill_pinned_version_unavailable: this session is pinned to %s: %w", pinRef(s.pin), err)
 	}
 	return out, err
+}
+
+func (s skillSelection) accept(item map[string]any) error {
+	served := servedPin(item)
+	if served.SkillID != s.id || !requestedVersionMatches(s.number, s.versionID, served) {
+		return errors.New("skill_version_mismatch")
+	}
+	if item["validation_status"] == "candidate" {
+		if s.number > 0 {
+			return nil
+		}
+		if s.pin.Version > 0 && s.pin.VersionID != "" && s.pin == served && item["resolution_mode"] == "hub" {
+			return errLegacyCandidate
+		}
+		return errors.New("skill_no_approved_version")
+	}
+	if s.pin.SkillID == "" {
+		kept, err := s.store.Pin(s.sid, served)
+		if err == nil && !pinMatches(kept, served) {
+			return changedErr(kept, served)
+		}
+		return nil // As before, an unavailable pin store does not prevent loading an approval.
+	}
+	if pinMatches(s.pin, served) {
+		return nil
+	}
+	return s.approvalMismatch(served)
+}
+
+func (s skillSelection) approvalMismatch(served host.SkillPin) error {
+	if s.number == 0 && s.pin.Version == 0 && versionIDRx.MatchString(s.pin.VersionID) {
+		return errResolvePinnedID
+	}
+	if s.pin.Version == served.Version {
+		delete(loadedSkills, pinRef(s.pin))
+	}
+	if s.number == 0 {
+		return changedErr(s.pin, served)
+	}
+	if isLiveCandidatePin(s.pin) {
+		return errLegacyCandidate
+	}
+	return fmt.Errorf("skill_version_not_session_pinned: this session is pinned to %s; requested %s@%d", pinRef(s.pin), s.id, s.number)
+}
+
+func (s skillSelection) repair(item map[string]any) error {
+	served := servedPin(item)
+	if served.SkillID != s.id || item["resolution_mode"] != "hub" || item["validation_status"] != "active" && item["validation_status"] != "approved" {
+		return errors.New("skill_no_approved_version")
+	}
+	if s.number > 0 && !requestedVersionMatches(s.number, s.versionID, served) {
+		return fmt.Errorf("skill_version_not_session_pinned: requested %s@%d; latest approved is %s", s.id, s.number, pinRef(served))
+	}
+	kept, err := s.store.PinAfterCandidate(s.sid, s.pin, served)
+	if err != nil {
+		return err
+	}
+	if !pinMatches(kept, served) {
+		return changedErr(kept, served)
+	}
+	return nil
 }
 
 // The online hub must confirm the old pin's identity before migration.
