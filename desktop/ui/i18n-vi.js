@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Khác nhau",
  "지문만 제공": "Chỉ có dấu vân tay",
+ "표시된 누락 경로 (최대 32개)": "Đường dẫn bị thiếu được hiển thị (tối đa 32)",
+ "본문이 보류된 보조 파일": "Tệp đi kèm có nội dung bị giữ lại",
  "보조 파일 지문": "Dấu vân tay của tệp đi kèm",
  "마지막 줄바꿈 없음": "Không có dấu xuống dòng cuối",
  "줄별 변경": "Thay đổi theo dòng",

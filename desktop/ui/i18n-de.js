@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Unterschiedlich",
  "지문만 제공": "Nur Prüfsumme",
+ "표시된 누락 경로 (최대 32개)": "Angezeigte fehlende Pfade (maximal 32)",
+ "본문이 보류된 보조 파일": "Begleitdateien mit zurückgehaltenem Inhalt",
  "보조 파일 지문": "Prüfsummen der Begleitdateien",
  "마지막 줄바꿈 없음": "Kein abschließender Zeilenumbruch",
  "줄별 변경": "Zeilenänderungen",

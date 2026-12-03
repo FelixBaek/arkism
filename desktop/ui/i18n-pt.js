@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Diferentes",
  "지문만 제공": "Apenas impressão digital",
+ "표시된 누락 경로 (최대 32개)": "Caminhos ausentes exibidos (até 32)",
+ "본문이 보류된 보조 파일": "Arquivos auxiliares com conteúdo retido",
  "보조 파일 지문": "Impressões digitais dos arquivos auxiliares",
  "마지막 줄바꿈 없음": "Sem quebra de linha final",
  "줄별 변경": "Alterações por linha",

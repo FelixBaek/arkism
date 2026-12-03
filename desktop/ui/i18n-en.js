@@ -6,6 +6,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
   "다름": "Different",
   "지문만 제공": "Fingerprint only",
+  "표시된 누락 경로 (최대 32개)": "Missing paths shown (up to 32)",
+  "본문이 보류된 보조 파일": "Companion files with withheld content",
   "보조 파일 지문": "Companion file fingerprints",
   "마지막 줄바꿈 없음": "No final newline",
   "줄별 변경": "Line changes",

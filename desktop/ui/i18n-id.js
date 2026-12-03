@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Berbeda",
  "지문만 제공": "Hanya sidik digital",
+ "표시된 누락 경로 (최대 32개)": "Jalur yang hilang dan ditampilkan (maksimal 32)",
+ "본문이 보류된 보조 파일": "Berkas pendamping yang isinya ditahan",
  "보조 파일 지문": "Sidik digital berkas pendamping",
  "마지막 줄바꿈 없음": "Tanpa baris baru di akhir",
  "줄별 변경": "Perubahan per baris",

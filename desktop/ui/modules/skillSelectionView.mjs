@@ -49,11 +49,15 @@ async function approvedItem(deps, skill, version, check_links) {
 }
 
 export async function approvedCompanionFiles(deps, skill, version) {
-  const item = await approvedItem(deps, skill, version, true);
+  return companionEvidence(await approvedItem(deps, skill, version, true));
+}
+
+async function companionEvidence(item) {
   const files = await manifest(item.bundle);
   const missing = item.missing_links ?? [];
-  if (!Array.isArray(missing) || missing.length > 32 || missing.some(name =>
+  if (!Array.isArray(missing) || missing.length > 32 || new Set(missing).size !== missing.length || missing.some(name =>
       typeof name !== "string" || name.length > 512 || name === "SKILL.md" || files?.has(name) ||
+      Array.from(name).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
       /[\\:]/.test(name) || name.split("/").some(part => !part || part.startsWith(".")))) fail();
   return { files, missing };
 }
@@ -64,7 +68,7 @@ export async function approvedPairEvidence(deps, left, right, current = () => tr
   if (!left?.id || !right?.id || left.id === right.id || !current()) fail();
   const rows = [left, right], scope = {...deps.state.scope}, query = deps.query();
   const refs = rows.map(row => row.id + "@latest-approved");
-  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs})});
+  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs,check_links:true})});
   if (!current() || !Array.isArray(batch?.items) || batch.items.length !== 2) fail();
   const pair = await Promise.all(rows.map(async (row, i) => {
     const item = batch.items[i];
@@ -81,7 +85,7 @@ export async function approvedPairEvidence(deps, left, right, current = () => tr
     if ((v.skill_bundle_sha256 || "") !== bundleHash ||
         (row.skill_bundle_sha256 && row.skill_bundle_sha256 !== bundleHash)) fail();
     return {id:row.id, name:row.name, version:item.resolved_version, body:item.instructions,
-      bodyHash:item.content_hash, bundleHash, files:await manifest(item.bundle)};
+      bodyHash:item.content_hash, bundleHash, ...await companionEvidence(item)};
   }));
   if (!current()) fail();
   return pair;
