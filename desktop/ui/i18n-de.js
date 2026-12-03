@@ -810,6 +810,7 @@
  "오래된 순": "Älteste zuerst",
  "개": "Stück",
  "개 · 확인해 주세요": "Stück · bitte prüfen",
+ "파일 지문이 있는 스킬": "Skill mit Datei-Fingerabdruck",
  "후보": "Kandidat",
  "승인": "Genehmigen",
  "출처": "Quelle",

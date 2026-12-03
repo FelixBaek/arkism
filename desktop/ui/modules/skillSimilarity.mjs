@@ -98,3 +98,10 @@ export function fingerprintComparison(a,b) {
   if (!hasFingerprint(a) || !hasFingerprint(b)) return "확인 불가";
   return a === b ? "같음" : "변경";
 }
+
+export function singleBundleSource(a, b) {
+  const left = hasFingerprint(a.skill_bundle_sha256);
+  const right = hasFingerprint(b.skill_bundle_sha256);
+  if (left === right) return null;
+  return left ? a : b;
+}

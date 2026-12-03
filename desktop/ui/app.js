@@ -4,7 +4,7 @@ import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
 import { openCatalogComparison } from "./modules/catalogComparison.mjs";
-import { createSkillSimilarity, fingerprintComparison, similarEvidence } from "./modules/skillSimilarity.mjs";
+import { createSkillSimilarity, fingerprintComparison, similarEvidence, singleBundleSource } from "./modules/skillSimilarity.mjs";
 import { retainListFocus } from "./modules/listFocus.mjs";
 import { createVisibleSync } from "./modules/visibleSync.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
@@ -991,6 +991,10 @@ export function startApp() {
     for (const [label,key] of [["SKILL.md ·","content_hash"],["보조 파일 비교 ·","skill_bundle_sha256"]]) {
       const row = el("p","meta");
       row.append(el("span","",label)," SHA-256 · ",el("strong","",fingerprintComparison(p.a[key],p.b[key])));
+      if (key === "skill_bundle_sha256") {
+        const source = singleBundleSource(p.a, p.b);
+        if (source) row.append(" · ", el("span", "", "파일 지문이 있는 스킬"), " ", raw(el("code", "", source.id)));
+      }
       head.append(row);
     }
     const useOfSkill = (sk) => state.data.skillUse?.get(sk.id)?.count || 0;
@@ -1017,6 +1021,7 @@ export function startApp() {
       o.type = "button";
       o.setAttribute("aria-pressed", String(keep === sk));
       o.append(el("i", ""), raw(el("code", "", sk.name)), el("small", "", `${useText(sk)} · 에이전트 ${where(sk)}곳`));
+      if (p.a.name === p.b.name) o.append(raw(el("small", "", sk.id)));
       o.addEventListener("click", () => {
         if (preview.disabled || keep === sk) return;
         drafts.set(keep, Array.from(out.children));
