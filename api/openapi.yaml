@@ -56225,6 +56225,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "include_declared_formats":{"type":"boolean","description":"Require current approval evidence and include the stored input and output format declarations. Unavailable for trials."},
           "check_links":{"type":"boolean","description":"Check documented relative links against each resolved manifest."},
           "trial_id":{"type":"string","description":"Explicit trial. Requires one latest-approved ref and runtime. Never a general pin or offline authorization."},
           "runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},
@@ -56237,6 +56238,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "declared_formats":{"type":"object","additionalProperties":false,"properties":{"input":{"type":"string"},"output":{"type":"string"}},"required":["input","output"],"description":"Input and output descriptions from the version's stored analysis."},
           "missing_links":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"When requested, up to 32 recognized paths absent from this snapshot. Hash-only files are listed separately in bundle."},
           "bundle":{"$ref":"#/components/schemas/SkillBundle"},
 
