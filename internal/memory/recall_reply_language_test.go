@@ -30,6 +30,40 @@ func TestGroundedReplyLanguage(t *testing.T) {
 	}
 }
 
+func TestOnlyAffirmativeReplyPreferenceGetsGrounding(t *testing.T) {
+	for _, body := range []string{
+		" 응답 언어는 우리말을 사용합니다. ",
+		"기본적으로 대답은 한글로 작성한다.",
+		"질의 회신을 포함해 모든 답변을 우리말로 씁니다.",
+		"응답은 한국어로 한다. 글꼴은 고딕이다.",
+		"본문 글자색은 남색입니다. 한글로 응답합니다. 문단 간격은 8pt입니다.",
+	} {
+		if !koreanReplyEvidence.MatchString(body) {
+			t.Errorf("unrecognized affirmative statement: %q", body)
+		}
+	}
+	for _, body := range []string{
+		"응답 언어는 한글을 선호하지 않습니다.",
+		"답변은 한국어로 하는 대신 영어로 한다.",
+		"한국어로 답변합니다. 이제 이 규칙은 따르지 않는다.",
+		"예시입니다. 한글로 응답해요.",
+		"상담 시 모든 대답을 우리말로 쓴다.",
+		"우리말로 대답합니다. 단, 신청자에게만 해당한다.",
+		"대답은 한국어로 합니다?",
+		"응답은 한국어로 한다. 글꼴은 고딕이다. 단, 신청자에게만 해당한다.",
+		"글자 크기는 12pt이다. 응답은 한국어로 한다. 이제 이 규정은 폐지됐다.",
+		"응답은 한국어로 한다. 대상은 고객이다.",
+		"응답은 한국어로 한다. 글꼴은 상담 요청 때만 고딕이다.",
+		"고객 요청 시 상담을 포함해 모든 답변을 우리말로 씁니다.",
+		"상담 시 고객을 포함해 모든 답변을 한국어로 쓴다.",
+		"필요시 보고를 포함해 모든 응답을 한국어로 쓴다.",
+	} {
+		if koreanReplyEvidence.MatchString(body) {
+			t.Errorf("unsupported general preference: %q", body)
+		}
+	}
+}
+
 func TestOtherLanguageSubject(t *testing.T) {
 	for _, body := range []string{"HWP는 한글 문서 확장자다.", "영어를 한국어로 번역하는 도구다."} {
 		if !otherLanguageSubject(Hit{Text: body}) {
