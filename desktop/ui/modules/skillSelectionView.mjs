@@ -151,25 +151,25 @@ function fieldValue(group, value) {
   if (typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).sort(([a],[b]) => compareUTF8(a,b)));
   return value;
 }
-export async function selectionEvidence(deps, skill, index, isCurrent = () => true, historyFile) {
-  const references = [skill.id+"@"+(index+1),skill.id+"@latest-approved"];
+async function selectionItems(deps,skill,pins,isCurrent,historyFile,checkLinks) {
   const scope = {...deps.state.scope}, query = deps.query();
-  if (!isCurrent()) fail();
-  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs:references,...(historyFile ? {check_links:true} : {})})});
-  if (!isCurrent() || !Array.isArray(batch?.items) || batch.items.length !== 2) fail();
-  const [selected, latest] = batch.items;
-  if (!Number.isSafeInteger(index) || index < 0 || index >= skill.version_history.length) fail();
-  const numbers = [index + 1, skill.version_history.indexOf(skill.active_version) + 1];
-  for (const [i, item] of batch.items.entries()) {
-    const n = numbers[i], expected = skill.version_history[n - 1];
-    if (!item || item.error || item.ref !== references[i] || item.skill_id !== skill.id ||
-        n < 1 || !Number.isSafeInteger(item.resolved_version) || item.resolved_version !== n ||
-        !/^skill-[0-9a-f]{64}$/.test(expected) || item.version_id !== expected ||
-        !hashPattern.test(item.content_hash) || typeof item.instructions !== "string") fail();
+  if (!isCurrent() || pins.some(pin => !Number.isSafeInteger(pin.number) || pin.number < 1 ||
+      pin.number > skill.version_history.length)) fail();
+  const refs = pins.map(pin=>pin.ref);
+  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs,...(checkLinks ? {check_links:true} : {})})});
+  if (!isCurrent() || !Array.isArray(batch?.items) || batch.items.length !== refs.length) fail();
+  for (const [i,item] of batch.items.entries()) {
+    const {number,ref} = pins[i], expected = skill.version_history[number - 1];
+    if (!item || item.error || item.ref !== ref || item.skill_id !== skill.id ||
+        item.resolved_version !== number || !/^skill-[0-9a-f]{64}$/.test(expected) ||
+        item.version_id !== expected || !hashPattern.test(item.content_hash) || typeof item.instructions !== "string") fail();
   }
-  const sameID = selected.version_id === latest.version_id;
-  if (sameID !== (selected.resolved_version === latest.resolved_version) ||
-      (sameID && selected.content_hash !== latest.content_hash)) fail();
+  if (batch.items.length === 2) {
+    const [selected,latest] = batch.items;
+    const sameID = selected.version_id === latest.version_id;
+    if (sameID !== (selected.resolved_version === latest.resolved_version) ||
+        (sameID && selected.content_hash !== latest.content_hash)) fail();
+  }
   const cache = new Map();
   const pair = await Promise.all(batch.items.map(async item => {
     const expected = item.version_id;
@@ -187,7 +187,7 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
           (v.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "") || !isCurrent()) fail();
       history = {status:v.status, approved:!!v.approved_by, source:item.provenance_summary?.source_path,
         current:item.latest_approved, missing:item.missing_links || []};
-      if (item === selected && historyFile.path && !files?.get(historyFile.path)?.omitted) {
+      if (item === batch.items[0] && historyFile.path && !files?.get(historyFile.path)?.omitted) {
         history.text = item.bundle?.files.find(f => f.path === historyFile.path)?.content;
       }
     }
@@ -195,7 +195,27 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
       requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files, bundleVerified:!!item.bundle && v.skill_bundle_sha256===item.bundle.sha256};
   }));
   if (!isCurrent()) fail();
-  const [a,b]=pair, changes=[];
+  return pair;
+}
+
+function activePin(skill) {
+  return {ref:skill.id+"@latest-approved",number:skill.version_history.indexOf(skill.active_version)+1};
+}
+function historyPin(skill,index) {
+  return {ref:skill.id+"@"+(index+1),number:index+1};
+}
+export async function historyApprovedEvidence(deps,skill,current) {
+  const [approved] = await selectionItems(deps,skill,[activePin(skill)],current,{},true);
+  return approved;
+}
+export async function historyVersionEvidence(deps,skill,index,current) {
+  const [selected] = await selectionItems(deps,skill,[historyPin(skill,index)],current,{},false);
+  return selected;
+}
+
+export async function selectionEvidence(deps, skill, index, isCurrent = () => true, historyFile) {
+  const [a,b] = await selectionItems(deps,skill,[historyPin(skill,index),activePin(skill)],isCurrent,historyFile,!!historyFile);
+  const changes=[];
   if (historyFile) return {a,b,changes};
   for (const [group, names] of Object.entries(fields)) for(const [field,label] of Object.entries(names)) {
     const x=fieldValue(group,a[group][field]), y=fieldValue(group,b[group][field]);

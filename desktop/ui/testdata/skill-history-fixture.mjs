@@ -5,27 +5,30 @@ export async function historyFixture(el) {
   const file = {path:"guide.md",content,sha256:await sha(content)};
   const bundle = {files:[file],sha256:await sha(file.path+"\n"+file.sha256+"\n")};
   const ids = ["skill-"+await sha("candidate"),"skill-"+await sha("active")];
+  const extra = "skill-"+await sha("older");
   const scope = {project_id:"qa"}, id = "demo", source = "D:/qa/demo/SKILL.md";
   const analysis = {content_hash:hash}, text = JSON.stringify(analysis), textHash = await sha(text);
   const state = {scope,selected:"skill:demo",view:"skills",token:"qa"};
   const active = {id:ids[1],scope,analysis};
-  const control = {source, denied:false, requests:[], beforeResolve:async()=>{}, omitted:false};
+  const control = {source, denied:false, long:false, requests:[], resolves:[], beforeResolve:async()=>{}, omitted:false};
   const request = async (path,opts) => {
     control.requests.push(path);
-    if (path.startsWith("/v1/skills/demo?")) return {id,scope,active_version:ids[1],version_history:ids};
+    if (path.startsWith("/v1/skills/demo?")) return {id,scope,active_version:ids[1],version_history:control.long?[...ids,extra]:ids};
     if (path === "/v1/skills/resolve") {
       await control.beforeResolve();
       if (control.denied) throw Error("denied");
       const {refs,check_links} = JSON.parse(opts.body);
-      if (refs.join(",") !== "demo@1,demo@latest-approved" || !check_links) throw Error("unexpected read");
-      return {items:refs.map((ref,i)=>({ref,skill_id:id,resolved_version:i+1,version_id:ids[i],instructions,content_hash:hash,
+      if (refs.some(ref=>!["demo@1","demo@3","demo@latest-approved"].includes(ref)) || !!check_links !== refs.includes("demo@latest-approved")) throw Error("unexpected read");
+      control.resolves.push(refs);
+      return {items:refs.map(ref=>{const i=Number(ref.endsWith("@latest-approved")); return {ref,skill_id:id,resolved_version:ref==="demo@3"?3:i+1,version_id:ref==="demo@3"?extra:ids[i],instructions,content_hash:hash,
         bundle:i?null:control.omitted?{...bundle,files:[{path:file.path,sha256:file.sha256,omitted:"secret",size:19}]}:bundle,
         latest_approved:!!i,validation_status:i?"active":"candidate",missing_links:i?["guide.md"]:[],
-        provenance_summary:{source_path:i?source:control.source}}))};
+        provenance_summary:{source_path:i?source:control.source}};})};
     }
-    const i = ids.findIndex(v=>path.startsWith("/v1/skill_versions/"+v+"?"));
+    const older = path.startsWith("/v1/skill_versions/"+extra+"?");
+    const i = older ? 0 : ids.findIndex(v=>path.startsWith("/v1/skill_versions/"+v+"?"));
     if (i<0 || opts?.method) throw Error("unexpected route");
-    return {id:ids[i],scope,skill_id:id,text,content_hash:textHash,analysis,approved_by:i?"tester":"",status:i?"active":"candidate",
+    return {id:older?extra:ids[i],scope,skill_id:id,text,content_hash:textHash,analysis,approved_by:i?"tester":"",status:i?"active":"candidate",
       skill_bundle_sha256:i?"":bundle.sha256};
   };
   const panel = historyFileSearch({el,state,query:()=>"q=1",generation:0,request},{id,source_path:source},active,["guide.md"]);

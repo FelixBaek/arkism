@@ -1,4 +1,4 @@
-import { companionPreview, selectionEvidence } from "./skillSelectionView.mjs";
+import { companionPreview, historyApprovedEvidence, historyVersionEvidence, selectionEvidence } from "./skillSelectionView.mjs";
 
 const unavailable = "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요.";
 const states = {candidate:"후보", superseded:"이전 버전", approved:"승인됨"};
@@ -61,11 +61,12 @@ export function historyFileSearch(deps, row, version, missing) {
       if (!Array.isArray(history) || !history.includes(version.id) || new Set(history).size !== history.length) throw Error();
       const snapshot = {...skill,version_history:history};
       const results = [], source = row.source_path;
+      const b = history.length > 1 ? await historyApprovedEvidence(deps,snapshot,current) : null;
       let incomplete = false;
       for (let index = history.length - 1; index >= 0 && current(); index--) {
         if (history[index] === version.id) continue;
         try {
-          const {a,b} = await selectionEvidence(deps,snapshot,index,current,{});
+          const a = await historyVersionEvidence(deps,snapshot,index,current);
           for (const name of missing) {
             const found = matches(a,b,version,source,name,row.id);
             if (!found) continue;
