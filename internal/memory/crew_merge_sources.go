@@ -11,6 +11,26 @@ import (
 // The queue holds only the two selected version references. Check the human's
 // access before allowing a runner to resolve them with its own credentials.
 func (s *Service) resolveMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
+	items, err := s.readMergeSources(ctx, token, in)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		v, err := s.Get(ctx, token, colSkillVersions, in.Scope, item.VersionID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.authorizeTransfer(ctx, token, "analyze:skills", in.Scope, item.SkillID, v.Sensitivity, "external:skill-analysis", item.Instructions, v.Sources); err != nil {
+			return nil, err
+		}
+
+	}
+	return items, nil
+}
+
+// Viewing a saved draft requires current read access to the pinned sources.
+// Viewing alone does not transfer either source to a model.
+func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
 	selected, refs, err := mergeReferences(in.Assist.Prompt)
 	if err != nil {
 		return nil, err
@@ -26,13 +46,6 @@ func (s *Service) resolveMergeSources(ctx context.Context, token string, in Crew
 		sel := selected[i]
 		if item.Error != "" || !item.LatestApproved || item.SkillID != sel.SkillID || item.VersionID != sel.VersionID || item.ContentHash != sel.ContentHash || item.ContentHash != ContentHash(item.Instructions) {
 			return nil, ErrConflict
-		}
-		v, err := s.Get(ctx, token, colSkillVersions, in.Scope, item.VersionID)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = s.authorizeTransfer(ctx, token, "analyze:skills", in.Scope, item.SkillID, v.Sensitivity, "external:skill-analysis", item.Instructions, v.Sources); err != nil {
-			return nil, err
 		}
 	}
 	return page.Items, nil

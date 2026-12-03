@@ -32,9 +32,11 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 		}
 		pair = append(pair, HandoffTransferSkill{SkillID: id, VersionID: imported.Record.ID, ContentHash: ContentHash(body)})
 	}
+	var requestID string
 	create := func() (Record, Record) {
+		requestID = ContentHash(ID())[:32]
 		t.Helper()
-		r, err := f.svc.CreateCrewAssist(testCtx, f.human, CrewAssistInput{Scope: scopeA, Assist: CrewAssist{Kind: "merge_skills", Prompt: structuredText(pair)}})
+		r, err := f.svc.CreateCrewAssist(testCtx, f.human, CrewAssistInput{Scope: scopeA, RequestID: requestID, Assist: CrewAssist{Kind: "merge_skills", Prompt: structuredText(pair)}})
 		if err != nil || !r.CrewAssist.LocalPreview {
 			t.Fatal(err)
 		}
@@ -67,6 +69,25 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 	if err != nil || view.CrewAssist.Status != "done" || !strings.Contains(view.CrewAssist.Output, "red and blue") || model.calls != 1 {
 		t.Fatal(view.CrewAssist, model.calls, err)
 	}
+	actor := f.auth.actors[f.human]
+	actor.external = false
+	f.auth.actors[f.human] = actor
+	if _, err = f.svc.GetCrewAssistByRequest(testCtx, f.human, scopeA, requestID); err != nil {
+		t.Fatal("local read did not require a model call", err)
+	}
+	actor.verbs["!read:skills"] = true
+	for _, read := range []func() (Record, error){
+		func() (Record, error) { return f.svc.GetCrewAssist(testCtx, f.human, scopeA, r.ID) },
+		func() (Record, error) { return f.svc.GetCrewAssistByRequest(testCtx, f.human, scopeA, requestID) },
+	} {
+		hidden, err := read()
+		if !errors.Is(err, ErrDenied) || hidden.CrewAssist != nil {
+			t.Fatal("revoked source access", hidden.ID, err)
+		}
+	}
+	delete(actor.verbs, "!read:skills")
+	actor.external = true
+	f.auth.actors[f.human] = actor
 	r, job = create()
 	r.Revision++
 	if err = f.repo.Replace(testCtx, colCrewAssists, r, 1); err != nil {

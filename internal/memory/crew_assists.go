@@ -185,7 +185,7 @@ func (s *Service) GetCrewAssist(ctx context.Context, token string, scope Scope, 
 	if r.CrewAssist == nil {
 		return Record{}, ErrNotFound
 	}
-	return expireAssist(r, time.Now()), nil
+	return s.readCrewAssist(ctx, token, r)
 }
 
 // Lookup is scoped to the authenticated creator; it never searches other people's inputs.
@@ -206,6 +206,15 @@ func (s *Service) GetCrewAssistByRequest(ctx context.Context, token string, scop
 	}
 	if r.CrewAssist == nil || r.CreatedBy != d.PrincipalID || r.CreatedByType != roleHuman {
 		return Record{}, ErrNotFound
+	}
+	return s.readCrewAssist(ctx, token, r)
+}
+
+func (s *Service) readCrewAssist(ctx context.Context, token string, r Record) (Record, error) {
+	if r.CrewAssist.Kind == "merge_skills" && r.CrewAssist.Output != "" {
+		if _, err := s.readMergeSources(ctx, token, CrewAssistInput{Scope: r.Scope, Assist: *r.CrewAssist}); err != nil {
+			return Record{}, err
+		}
 	}
 	return expireAssist(r, time.Now()), nil
 }
