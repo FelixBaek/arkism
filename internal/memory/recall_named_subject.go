@@ -43,13 +43,7 @@ func (s *Service) appendNamedSubjectLane(ctx context.Context, token, collection 
 	}
 	var named []Hit
 	for _, h := range hits {
-		matchesTopic := false
-		if len(project) != 0 {
-			matchesTopic = projectQuestionEvidence(project, h.Text) || projectQuestionEvidence(project, h.Summary)
-		} else {
-			matchesTopic = (mixedNameMatch(name, h.Text) || mixedNameMatch(name, h.Summary)) && mixedTopicMatch(name, in.Query, h)
-		}
-		if matchesTopic {
+		if namedSubjectEvidence(name, in.Query, project, h) {
 			h.Reasons = append(h.Reasons, reasonNamedSubject)
 			named = append(named, h)
 		}
@@ -58,6 +52,13 @@ func (s *Service) appendNamedSubjectLane(ctx context.Context, token, collection 
 		lists = append(lists, named)
 	}
 	return lists, nil
+}
+
+func namedSubjectEvidence(name, query string, project []string, h Hit) bool {
+	if len(project) != 0 {
+		return projectQuestionEvidence(project, h.Text) || projectQuestionEvidence(project, h.Summary)
+	}
+	return (mixedNameMatch(name, h.Text) || mixedNameMatch(name, h.Summary)) && mixedTopicMatch(name, query, h)
 }
 
 func mixedQueryName(query string) string {
