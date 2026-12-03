@@ -60,14 +60,17 @@ function consider(nearest, index, value) {
     nearest.second = value;
   }
 }
-function* compare(skills, dismissed, top) {
+function* compare(skills, dismissed, top, query) {
   const sets = [], neighbors = [];
   for (const skill of skills) {
     sets.push(features(skill)); neighbors.push({index:-1, best:0, second:0});
     if (sets.length % 64 === 0) yield;
   }
   const hidden = new Set(dismissed);
+  const matches = skills.map(skill => !query || [skill.id, skill.name, skill.description].some(value =>
+    value?.normalize("NFC").toLowerCase().includes(query)));
   function add(i, j, score, exactBody, semantic) {
+    if (!matches[i] && !matches[j]) return;
     const a=skills[i], b=skills[j];
     const key = a.id <= b.id ? a.id+"|"+b.id : b.id+"|"+a.id;
     if (!hidden.has(key)) retain(top,{a,b,key,score,exactBody,semantic,nameOnly: !sets[i].size || !sets[j].size});
@@ -108,11 +111,12 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
     }
     if (ticket.live()) { items = top; busy = false; queueMicrotask(() => { if (ticket.live()) notify(); }); }
   }
-  function read(records, dismissed) {
+  function read(records, dismissed, search = "") {
+    const query = search.trim().normalize("NFC").toLowerCase();
     const live = records.filter(skill => skill.status !== "deprecated");
-    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256, skill.comparison?.space, skill.comparison?.bits]), dismissed]);
+    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256, skill.comparison?.space, skill.comparison?.bits]), dismissed, query]);
     if (next === key) return items;
-    key = next; const ticket = runs.begin(), top = [], iterator = compare(live, new Set(dismissed), top);
+    key = next; const ticket = runs.begin(), top = [], iterator = compare(live, dismissed, top, query);
     items = []; busy = live.length > 150;
     if (busy) void finish(iterator, top, ticket);
     else { while (!iterator.next().done) { /* small catalogs retain synchronous rendering */ } items = top; }
