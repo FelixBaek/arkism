@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -11,7 +13,7 @@ import (
 // The queue holds only the two selected version references. Check the human's
 // access before allowing a runner to resolve them with its own credentials.
 func (s *Service) resolveMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
-	items, err := s.readMergeSources(ctx, token, in)
+	items, err := s.readMergeSources(ctx, token, in, true)
 	if err != nil {
 		return nil, err
 	}
@@ -23,17 +25,24 @@ func (s *Service) resolveMergeSources(ctx context.Context, token string, in Crew
 		if _, err = s.authorizeTransfer(ctx, token, "analyze:skills", in.Scope, item.SkillID, v.Sensitivity, "external:skill-analysis", item.Instructions, v.Sources); err != nil {
 			return nil, err
 		}
-
 	}
 	return items, nil
 }
 
 // Viewing a saved draft requires current read access to the pinned sources.
 // Viewing alone does not transfer either source to a model.
-func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
+func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAssistInput, requireLatest bool) ([]ResolvedSkill, error) {
 	selected, refs, err := mergeReferences(in.Assist.Prompt)
 	if err != nil {
 		return nil, err
+	}
+	if !requireLatest {
+		for i, pin := range selected {
+			refs[i], err = s.pinnedMergeRef(ctx, token, in.Scope, pin)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	page, err := s.ResolveSkills(ctx, token, SkillResolveInput{Scope: in.Scope, Refs: refs})
 	if err != nil {
@@ -44,11 +53,23 @@ func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAss
 	}
 	for i, item := range page.Items {
 		sel := selected[i]
-		if item.Error != "" || !item.LatestApproved || item.SkillID != sel.SkillID || item.VersionID != sel.VersionID || item.ContentHash != sel.ContentHash || item.ContentHash != ContentHash(item.Instructions) {
+		if item.Error != "" || item.Deprecated || (requireLatest && !item.LatestApproved) || item.SkillID != sel.SkillID || item.VersionID != sel.VersionID || item.ContentHash != sel.ContentHash || item.ContentHash != ContentHash(item.Instructions) {
 			return nil, ErrConflict
 		}
 	}
 	return page.Items, nil
+}
+
+func (s *Service) pinnedMergeRef(ctx context.Context, token string, scope Scope, pin HandoffTransferSkill) (string, error) {
+	parent, err := s.Get(ctx, token, colSkills, scope, pin.SkillID)
+	if err != nil {
+		return "", err
+	}
+	index := slices.Index(skillHistory(parent), pin.VersionID)
+	if index < 0 {
+		return "", ErrConflict
+	}
+	return pin.SkillID + "@" + strconv.Itoa(index+1), nil
 }
 
 func mergeReferences(prompt string) ([]HandoffTransferSkill, []string, error) {
