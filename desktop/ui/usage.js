@@ -429,7 +429,7 @@ window.ArkismUsage = (ctx) => {
     skill_routed: "스킬 골라 줌", skill_route_loaded: "고른 스킬을 불러옴", role_model_changed: "역할별 모델 바꿈",
     agent_tool_on: "도구 켜기·설치", agent_tool_off: "도구 끄기·제거", ai_help_accepted: "AI 도움대로 함", ai_help_discarded: "AI 도움과 다르게 함"
   };
-  const DECISION_REASONS = { "": "이유 없음", automatic: "자동", pick: "라우터가 고른 것", other: "다른 후보", rules: "규칙", judge: "판정 모델" };
+  const DECISION_REASONS = { "": "이유 없음", automatic: "자동", pick: "라우터가 고른 것", suggested: "후보", other: "다른 후보", rules: "규칙", judge: "판정 모델" };
   const DEC_DAYS = { today: 1, "7d": 7, "30d": 30, "90d": 90, all: 366 };
   const DEC = { key: "", rows: [], state: "idle", error: "" };
   async function loadDecisions(key) {

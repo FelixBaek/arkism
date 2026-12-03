@@ -54,3 +54,24 @@ func TestSkillRouteRecordsLoadAndOutcome(t *testing.T) {
 	requireDecision(t, f.repo, "skill_routed", "judge")
 	requireDecision(t, f.repo, "skill_route_loaded", "pick")
 }
+
+func TestSkillRouteCountsSuggestionLoad(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		f := newFixture(t)
+		v := analyzedSkill(t, f)
+		sr := SkillRoute{Provider: "rules", Suggested: v.ID}
+		if legacy {
+			sr = SkillRoute{Provider: "jev", Selected: v.ID, Degraded: []string{"jev_uncertain"}}
+		}
+		actor, err := f.svc.authorize(testCtx, f.human, "search:skill_versions", scopeA, v.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := f.svc.recordSkillRoute(testCtx, scopeA, actor, sr)
+		got, err := f.svc.MarkSkillRoute(testCtx, f.human, id, SkillRouteUseInput{Scope: scopeA, Event: "loaded", VersionID: v.ID})
+		if err != nil || got.Loaded != v.ID || got.Selected != "" || got.Suggested != v.ID {
+			t.Fatalf("suggestion load: %+v %v", got, err)
+		}
+		requireDecision(t, f.repo, "skill_route_loaded", "suggested")
+	}
+}
