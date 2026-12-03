@@ -5205,6 +5205,8 @@
  "이어서 따라갈 단계 (1~3)": "Étapes de liens à suivre (1 à 3)",
  "태그 (쉼표로 나눠요)": "Tags (séparés par des virgules)",
  "태그 맞추는 방법": "Façon de faire correspondre les tags",
+ "고급 태그 조건 (JSON)": "Conditions avancées sur les tags (JSON)",
+ "고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요.": "Saisissez les conditions sous forme de tableau JSON. Pour les effacer, saisissez [].",
  "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)": "Conditions de tags (une par ligne, toutes doivent être remplies. + pour tous, | pour au moins un, - pour exclure)",
  "정리된 관찰이 있으면 그 원래 기억은 빼기": "Exclure les souvenirs déjà couverts par une observation résumée",
  "원인과 결과로 이어진 기억도 찾기": "Trouver aussi les souvenirs liés par cause et effet",
