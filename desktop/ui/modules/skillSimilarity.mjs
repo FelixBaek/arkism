@@ -1,4 +1,5 @@
 // @ts-check
+import { actionAnchors, opposedActions } from "./skillActionDirections.mjs";
 // Compare visible names and descriptions. A name can strengthen a description
 // match; it cannot by itself override two unrelated descriptions.
 function features(skill) {
@@ -10,7 +11,12 @@ function features(skill) {
     desc.set(pair, (desc.get(pair) || 0) + 1);
   }
   const words = skill.name.normalize("NFC").toLowerCase().split(/[-_]/).filter(word => word.length > 1);
-  return { desc, size: chars.length === 1 ? 1 : Math.max(0, chars.length - 1), name: new Set(words) };
+  const sketch = skill.comparison;
+  let bits = null;
+  if (/^[a-f0-9]{64}$/.test(sketch?.bits || "") && /^[a-f0-9]{64}$/.test(sketch?.space || "")) {
+    bits = Uint8Array.from(sketch.bits.match(/../g), byte => parseInt(byte, 16));
+  }
+  return { actions: actionAnchors(skill.description || ""), bits, space: sketch?.space, desc, size: chars.length === 1 ? 1 : Math.max(0, chars.length - 1), name: new Set(words) };
 }
 
 function combinedScore(description, name) {
@@ -36,21 +42,59 @@ function retain(top, pair) {
   top.splice(rank < 0 ? top.length : rank, 0, pair);
   if (top.length > 20) top.pop();
 }
+const bitCounts = Uint8Array.from({length: 256}, (_, byte) => {
+  let count = 0;
+  while (byte) { byte &= byte - 1; count++; }
+  return count;
+});
+function agreement(left, right) {
+  if (!left.bits || !right.bits || left.space !== right.space) return 0;
+  let different = 0;
+  for (let i=0; i<left.bits.length; i++) different += bitCounts[left.bits[i] ^ right.bits[i]];
+  return 1 - different / 256;
+}
+function consider(nearest, index, value) {
+  if (value > nearest.best) {
+    nearest.second = nearest.best; nearest.best = value; nearest.index = index;
+  } else if (value > nearest.second) {
+    nearest.second = value;
+  }
+}
 function* compare(skills, dismissed, top) {
-  const sets = [];
-  for (const skill of skills) { sets.push(features(skill)); if (sets.length % 64 === 0) yield; }
+  const sets = [], neighbors = [];
+  for (const skill of skills) {
+    sets.push(features(skill)); neighbors.push({index:-1, best:0, second:0});
+    if (sets.length % 64 === 0) yield;
+  }
+  const hidden = new Set(dismissed);
+  function add(i, j, score, exactBody, semantic) {
+    const a=skills[i], b=skills[j];
+    const key=[a.id,b.id].sort().join("|");
+    if (!hidden.has(key)) retain(top,{a,b,key,score,exactBody,semantic,nameOnly: !sets[i].size || !sets[j].size});
+  }
   let checks = 0;
-  for (let i = 0; i < skills.length; i++) {
-    for (let j = i + 1; j < skills.length; j++) {
-      const a = skills[i], b = skills[j];
-      const exactBody = a.content_hash === b.content_hash && hasFingerprint(a.content_hash);
-      const similarity = exactBody ? 1 : score(sets[i], sets[j]);
-      if (similarity >= 0.6) {
-        const key = [a.id, b.id].sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join("|");
-        if (!dismissed.has(key)) retain(top, { a, b, score: similarity, exactBody, nameOnly: !sets[i].size || !sets[j].size, key });
-      }
+  for (let i=0; i<skills.length; i++) {
+    for (let j=i+1; j<skills.length; j++) {
       if (++checks % 256 === 0) yield;
+      const a=skills[i], b=skills[j];
+      if (a.content_hash===b.content_hash && hasFingerprint(a.content_hash)) {
+        add(i,j,1,true,false); continue;
+      }
+      if (opposedActions(sets[i].actions,sets[j].actions)) continue;
+      const lexical=score(sets[i],sets[j]);
+      if (lexical>=0.6) add(i,j,lexical,false,false);
+      const semantic=agreement(sets[i],sets[j]);
+      if (semantic) { consider(neighbors[i],j,semantic); consider(neighbors[j],i,semantic); }
     }
+  }
+  // Bet on a distinct, reciprocal neighbor only. A dense group of similar
+  // descriptions or ties is ambiguous; the first row must not win by order.
+  for (let i=0; i<neighbors.length; i++) {
+    const a=neighbors[i], j=a.index;
+    if (j<=i || a.best<0.74 || a.best-a.second<0.025) continue;
+    const b=neighbors[j];
+    if (b.index!==i || b.best-b.second<0.025 || score(sets[i],sets[j])>=0.6) continue;
+    add(i,j,a.best,false,true);
   }
 }
 export function createSkillSimilarity({ notify, pause = () => new Promise(resolve => setTimeout(resolve, 0)) }) {
@@ -66,7 +110,7 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
   }
   function read(records, dismissed) {
     const live = records.filter(skill => skill.status !== "deprecated");
-    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256]), dismissed]);
+    const next = JSON.stringify([live.map(skill => [skill.id, skill.version_id, skill.name, skill.description, skill.content_hash, skill.skill_bundle_sha256, skill.comparison?.space, skill.comparison?.bits]), dismissed]);
     if (next === key) return items;
     key = next; const ticket = runs.begin(), top = [], iterator = compare(live, new Set(dismissed), top);
     items = []; busy = live.length > 150;
@@ -79,6 +123,7 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
 
 export function similarEvidence(pair) {
   if (pair.exactBody) return "SKILL.md 본문 일치";
+  if (pair.semantic) return "의미 색인으로 찾은 비교 후보";
   const pct = Math.floor(pair.score * 100);
   if (pair.nameOnly) return `이름만 비교 · ${pct}%`;
   if (pct === 100 && fingerprintComparison(pair.a.content_hash, pair.b.content_hash) === "변경") {

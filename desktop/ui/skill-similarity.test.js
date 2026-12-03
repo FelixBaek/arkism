@@ -121,3 +121,29 @@ test("a one-sided bundle fingerprint identifies its skill even for equal display
   }
   assert.equal(singleBundleSource(valid, valid), null);
 });
+
+test("opposite actions are not suggested by surface overlap, even with matching index bits", async () => {
+  const { createSkillSimilarity } = await import("./modules/skillSimilarity.mjs");
+  const compare = (a,b,extra={}) => createSkillSimilarity({notify(){}}).read(
+    [a,b].map((description,i)=>({id:String(i),name:"similar",description,comparison:{space:"a".repeat(64),bits:"b".repeat(64)},...extra})),[]);
+  for(const [a,b] of [
+    ["Include invoices in the report.","Exclude invoices in the report."],
+    ["Sort tickets from oldest to newest.","Sort tickets from newest to oldest."],
+    ["백업 완료 후 알림을 보낸다.","백업 완료 후 알림을 보내지 않는다."],
+    ["주문을 자동으로 처리한다.","주문을 자동으로 처리하지 않는다."],
+  ]) {
+    assert.deepEqual(compare(a,b),[]);
+    assert.equal(compare(a,b,{content_hash:"c".repeat(64)})[0].exactBody,true);
+  }
+});
+test("semantic candidates require compatible current signatures and a distinct reciprocal neighbor", async () => {
+  const { createSkillSimilarity, similarEvidence } = await import("./modules/skillSimilarity.mjs");
+  const a={id:"a",name:"red",description:"record every event",comparison:{space:"a".repeat(64),bits:"01".repeat(32)}};
+  const b={id:"b",name:"blue",description:"상태 기록 작성",comparison:{...a.comparison}};
+  const eng=createSkillSimilarity({notify(){}});
+  assert.equal(similarEvidence(eng.read([a,b],[])[0]),"의미 색인으로 찾은 비교 후보");
+  assert.deepEqual(eng.read([a,{...b,comparison:{...b.comparison,space:"c".repeat(64)}}],[]),[]);
+  assert.deepEqual(eng.read([a,{...b,comparison:null}],[]),[]);
+  assert.deepEqual(eng.read([a,b,{...b,id:"c",name:"green",description:"delta"}],[]),[]);
+  assert.deepEqual(eng.read([a,b],["a|b"]),[]);
+});
