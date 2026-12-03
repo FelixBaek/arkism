@@ -13,13 +13,13 @@ window.ArkismSkillDecisions = (ctx) => {
   const SKILLS_SHOWN = 10;
   // What the agent did with the pick: the run's outcome once reported, else whether it loaded one.
   const OUTCOME = { success: "성공", failure: "실패", cancelled: "취소됨", validation_failed: "검증 실패" };
-  const used = (d) => !d.loaded ? "불러오지 않음" : `${d.loaded === d.selected ? "" : "다른 후보 · "}${OUTCOME[d.outcome] || "불러옴"}`;
+  const used = (d) => !d.loaded ? "불러오지 않음" : `${d.loaded === (d.selected || d.suggested) ? "" : "다른 후보 · "}${OUTCOME[d.outcome] || "불러옴"}`;
   function skillRow(d) {
     const r = el("div", `rtg-call rtg-skill${d.confirmed ? "" : " bad"}`);
     const why = (d.degraded || []).map((k) => DEGRADED[k] || k).join(" · ");
-    const name = raw(el("span", "rtg-model", d.selected_name || d.selected || tr("고른 스킬 없음")));
-    if (d.selected) name.title = d.selected;
-    r.append(el("span", "rtg-tag", judge(d.provider)), name, el("span", "rtg-ok", d.selected ? (why || (d.provider === "rules" ? "규칙" : "확정")) : why || "후보 없음"),
+    const name = raw(el("span", "rtg-model", d.selected_name || d.selected || d.suggested_name || d.suggested || tr("고른 스킬 없음")));
+    if (d.selected || d.suggested) name.title = d.selected || d.suggested;
+    r.append(el("span", "rtg-tag", judge(d.provider)), name, el("span", "rtg-ok", d.selected ? (why || (d.provider === "rules" ? "규칙" : "확정")) : d.suggested ? [tr("후보"), why].filter(Boolean).join(" · ") : why || "후보 없음"),
       el("span", "rtg-num", tr(`후보 ${d.candidates}`)), el("span", "rtg-num", used(d)), el("span", "rtg-num", ago ? ago(d.at) : ""));
     return r;
   }

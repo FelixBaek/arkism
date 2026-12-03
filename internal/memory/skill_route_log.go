@@ -16,13 +16,15 @@ const (
 // SkillRoute is one route_skills decision as the router made it: skill ids,
 // names and the judge, never the query.
 type SkillRoute struct {
-	Selected     string   `json:"selected,omitempty" bson:"selected,omitempty"`
-	SelectedName string   `json:"selected_name,omitempty" bson:"selected_name,omitempty"`
-	Confirmed    bool     `json:"confirmed" bson:"confirmed"` // a judge picked it; false for rules and jev_uncertain
-	Provider     string   `json:"provider" bson:"provider"`   // rules, or the judge model (clef-flash, jev-…)
-	Degraded     []string `json:"degraded,omitempty" bson:"degraded,omitempty"`
-	Candidates   int      `json:"candidates" bson:"candidates"`
-	Runtime      string   `json:"runtime,omitempty" bson:"runtime,omitempty"`
+	Selected      string   `json:"selected,omitempty" bson:"selected,omitempty"`
+	SelectedName  string   `json:"selected_name,omitempty" bson:"selected_name,omitempty"`
+	Suggested     string   `json:"suggested,omitempty" bson:"suggested,omitempty"`
+	SuggestedName string   `json:"suggested_name,omitempty" bson:"suggested_name,omitempty"`
+	Confirmed     bool     `json:"confirmed" bson:"confirmed"` // a judge picked it; false for rules and jev_uncertain
+	Provider      string   `json:"provider" bson:"provider"`   // rules, or the judge model (clef-flash, jev-…)
+	Degraded      []string `json:"degraded,omitempty" bson:"degraded,omitempty"`
+	Candidates    int      `json:"candidates" bson:"candidates"`
+	Runtime       string   `json:"runtime,omitempty" bson:"runtime,omitempty"`
 	// Loaded is the skill version the agent then loaded (the pick or another candidate); Outcome is how
 	// its run ended (a skill.usage status). Both stay empty until the router reports them.
 	Loaded  string `json:"loaded,omitempty" bson:"loaded,omitempty"`
@@ -33,20 +35,29 @@ type SkillRoute struct {
 	RivalName string `json:"rival_name,omitempty" bson:"rival_name,omitempty"`
 }
 
+// Older uncertain judge receipts stored the best suggestion in the selection field.
+func (sr SkillRoute) readDecision() SkillRoute {
+	if !sr.Confirmed && sr.Selected != "" && sr.Suggested == "" && slices.Contains(sr.Degraded, "jev_uncertain") {
+		sr.Suggested, sr.SuggestedName = sr.Selected, sr.SelectedName
+		sr.Selected, sr.SelectedName = "", ""
+	}
+	return sr
+}
+
 func newSkillRoute(out RouteResult, candidates []SkillCandidate, runtime string) SkillRoute {
 	sr := SkillRoute{Selected: out.SelectedID, Confirmed: out.SelectedID != "" && out.Provider != "rules", Provider: out.Provider,
 		Degraded: out.Degraded, Candidates: len(candidates), Runtime: runtime}
 	if sr.Selected == "" { // jev_uncertain withholds the pick: keep the judge's best guess, unconfirmed
 		best := -1.0
 		for _, j := range out.Judgments {
-			if v := j.Suitability * j.Confidence; v > best {
-				best, sr.Selected = v, j.ID
+			if v := j.Suitability * j.Confidence; !j.Conflict && (out.Provider == "rules" || j.Suitability > 0) && v > best {
+				best, sr.Suggested = v, j.ID
 			}
 		}
 	}
 	best := -1.0
 	for _, j := range out.Judgments {
-		if v := j.Suitability * j.Confidence; j.ID != sr.Selected && j.Suitability >= 2 && j.Confidence >= 0.5 && v > best {
+		if v := j.Suitability * j.Confidence; j.ID != sr.Selected && j.ID != sr.Suggested && j.Suitability >= 2 && j.Confidence >= 0.5 && v > best {
 			best, sr.Rival = v, j.ID
 		}
 	}
@@ -54,6 +65,8 @@ func newSkillRoute(out RouteResult, candidates []SkillCandidate, runtime string)
 		switch c.ID {
 		case sr.Selected:
 			sr.SelectedName = c.Name
+		case sr.Suggested:
+			sr.SuggestedName = c.Name
 		case sr.Rival:
 			sr.RivalName = c.Name
 		}
@@ -109,7 +122,7 @@ func (s *Service) MarkSkillRoute(ctx context.Context, token, id string, in Skill
 	if _, err := s.Repo.Get(ctx, colSkillVersions, in.Scope, in.VersionID); err != nil {
 		return SkillRouteItem{}, ErrInvalid
 	}
-	sr := *r.SkillRoute
+	sr := r.SkillRoute.readDecision()
 	firstLoad := sr.Loaded == ""
 	switch {
 	case sr.Outcome != "":
@@ -155,7 +168,7 @@ func (s *Service) SkillRoutes(ctx context.Context, token string, scope Scope) ([
 	out := make([]SkillRouteItem, 0, len(rows))
 	for _, r := range rows {
 		if r.SkillRoute != nil {
-			out = append(out, SkillRouteItem{ID: r.ID, At: r.CreatedAt, SkillRoute: *r.SkillRoute})
+			out = append(out, SkillRouteItem{ID: r.ID, At: r.CreatedAt, SkillRoute: r.SkillRoute.readDecision()})
 		}
 	}
 	return out, nil
