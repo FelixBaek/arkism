@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Différents",
  "지문만 제공": "Empreinte seule",
+ "표시된 누락 경로 (최대 32개)": "Chemins manquants affichés (32 maximum)",
+ "본문이 보류된 보조 파일": "Fichiers annexes dont le contenu est retenu",
  "보조 파일 지문": "Empreintes des fichiers annexes",
  "마지막 줄바꿈 없음": "Aucun saut de ligne final",
  "줄별 변경": "Modifications par ligne",

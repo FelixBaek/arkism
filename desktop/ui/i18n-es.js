@@ -4,6 +4,8 @@
  "strings": {
  "다름": "Diferentes",
  "지문만 제공": "Solo huella",
+ "표시된 누락 경로 (최대 32개)": "Rutas ausentes mostradas (hasta 32)",
+ "본문이 보류된 보조 파일": "Archivos auxiliares con contenido retenido",
  "보조 파일 지문": "Huellas de archivos auxiliares",
  "마지막 줄바꿈 없음": "Sin salto de línea final",
  "줄별 변경": "Cambios por línea",

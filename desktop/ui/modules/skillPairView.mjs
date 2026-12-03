@@ -1,6 +1,29 @@
 import { renderLineDiff } from "./skillLineDiff.mjs";
 import { approvedPairEvidence, compareUTF8, omissionReason } from "./skillSelectionView.mjs";
 
+function companionWarnings({el,raw}, version) {
+  const warnings = [];
+  function add(label, entries) {
+    if (!entries.length) return;
+    const details = el("details","skill-companion-warning"), summary = el("summary");
+    summary.append(el("span","",label), " · ", String(entries.length));
+    const list = el("ul");
+    for (const [path,reason] of entries) {
+      const row = el("li");
+      row.append(raw(el("code","",path)));
+      if (reason) row.append(" · ", el("span","",omissionReason[reason]));
+      list.append(row);
+    }
+    details.append(summary,list);
+    warnings.push(details);
+  }
+  add("표시된 누락 경로 (최대 32개)",version.missing.map(path => [path]));
+  add("본문이 보류된 보조 파일",Array.from(version.files || [])
+    .filter(([,file]) => file.omitted)
+    .map(([path,file]) => [path,file.omitted]));
+  return warnings;
+}
+
 function comparison(deps, pair) {
   const {el, raw} = deps, [a,b] = pair, box = el("div");
   const same = v => v ? "같음" : "다름";
@@ -31,7 +54,7 @@ function comparison(deps, pair) {
       body.append(el("mark","",lines[first]));
       if (first + 1 < lines.length) body.append("\n" + lines.slice(first+1).join("\n"));
     } else body.append(v.body);
-    col.append(raw(el("strong","",v.name || v.id)), raw(el("p","meta",v.id + " @" + v.version)), body);
+    col.append(raw(el("strong","",v.name || v.id)), raw(el("p","meta",v.id + " @" + v.version)), ...companionWarnings(deps,v), body);
     const hashes = el("details");
     hashes.append(el("summary","","SHA-256"),el("p","meta","본문"),raw(el("code","",v.bodyHash)),
       el("p","meta","보조 파일 지문"),v.bundleHash ? raw(el("code","",v.bundleHash)) : el("span","","명세 미기재"));

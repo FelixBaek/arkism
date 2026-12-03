@@ -25,6 +25,7 @@ function fixture(bodies) {
       return body.cursor ? {items:[rows[1]],next_cursor:""} : {items:[rows[0]],next_cursor:"next"};
     }
     if(path==="/v1/skills/resolve"){
+      assert.equal(JSON.parse(opt.body).check_links,true);
       assert.deepEqual(JSON.parse(opt.body).refs,["water@latest-approved","compiler@latest-approved"]);
       return {items};
     }
@@ -50,6 +51,7 @@ test("manual comparison is on demand, excludes self, crosses pages and keeps ins
   assert.match(panel.textContent,/처음 다른 줄 · 2/);
   assert.match(panel.textContent,/보조 파일 지문 · 다름/);
   assert.ok(!panel.textContent.includes("hidden file"));
+  assert.equal(panel.querySelector(".skill-companion-warning"),null);
   assert.deepEqual(Array.from(panel.querySelectorAll("pre")).map(p=>p.textContent),f.items.map(v=>v.instructions));
   const loading=click("비교");
   f.deps.state.token="other";
@@ -66,6 +68,9 @@ test("reject swapped, revoked, stale, cross-scope and tampered pairs",async()=>{
     x=>x.items.reverse(), x=>x.items[1].error="denied", x=>x.rows[1].version_id="old",
     x=>x.versions[0].status="deprecated", x=>x.versions[0].scope={}, x=>x.versions[0].privacy_quarantined=true,
     x=>x.versions[1].text="bad", x=>x.items[1].instructions="bad",
+    x=>x.items[0].missing_links=["../outside.md"], x=>x.items[1].missing_links=["guide.md"],
+    x=>x.items[0].missing_links=["a","a"], x=>x.items[1].missing_links=["a\nb"],
+    x=>x.items[0].missing_links=Array.from({length:33},(_,i)=>i+".md"),
     x=>x.items[1].bundle.files[0].content="bad", x=>x.versions[1].skill_bundle_sha256="bad"
   ]) {
     const x=fixture(); alter(x);
@@ -119,4 +124,29 @@ test("bounded edits reconstruct both texts including blank lines, duplicates and
     const panel=renderLineDiff(fixture().deps,[{body:a,id:"a",version:1},{body:b,id:"b",version:1}]);
     assert.match(panel.textContent,/줄별 비교를 생략/);assert.equal(panel.querySelector(".skill-diff-line"),null);
   }
+});
+
+test("matching fingerprints preserve per-version access warnings and the missing path display cap",async()=>{
+  const {skillPairView}=await import("./modules/skillPairView.mjs");
+  const f=fixture(["same","same"]);
+  const {sha256,files}=f.items[0].bundle;
+  f.items[1].bundle={sha256,files:[{path:"guide.md",sha256:files[0].sha256,size:files[0].content.length,omitted:"secret"}]};
+  f.rows[1].skill_bundle_sha256=f.versions[1].skill_bundle_sha256=sha256;
+  f.items[0].missing_links=Array.from({length:32},(_,i)=>`ref/${i}.md`);
+  const panel=skillPairView(f.deps,f.rows[0]);
+  f.doc.body.append(panel);
+  panel.open=true;
+  for (const label of ["검색","다음","비교"]) await panel.querySelectorAll("button").find(b=>b.textContent===label).fire("click");
+  assert.match(panel.textContent,/보조 파일 지문 · 같음/);
+  const [left,right]=panel.querySelector(".skill-pair-columns").querySelectorAll("section");
+  const [missing]=left.querySelectorAll(".skill-companion-warning");
+  const [omitted]=right.querySelectorAll(".skill-companion-warning");
+  assert.equal(left.querySelectorAll(".skill-companion-warning").length,1);
+  assert.equal(right.querySelectorAll(".skill-companion-warning").length,1);
+  assert.ok(!missing.open && !omitted.open);
+  assert.equal(missing.querySelector("summary").textContent,"표시된 누락 경로 (최대 32개) · 32");
+  assert.deepEqual(missing.querySelectorAll("code").map(n=>n.textContent),f.items[0].missing_links);
+  assert.equal(omitted.querySelector("summary").textContent,"본문이 보류된 보조 파일 · 1");
+  assert.equal(omitted.querySelector("li").textContent,"guide.md · 민감 정보");
+  assert.ok(!panel.textContent.includes(files[0].content));
 });
