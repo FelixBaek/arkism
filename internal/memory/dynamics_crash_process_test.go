@@ -94,6 +94,7 @@ func dynamicsCrashDrainChild(t *testing.T, svc *Service, token string, scope Sco
 	report.DeadlineExceeded = errors.Is(ctx.Err(), context.DeadlineExceeded)
 	report.InjectedAfterCommit = injection != nil && injection.injected
 	if report.InjectedAfterCommit {
+		report.DeadlineExceeded = report.DeadlineExceeded || injection.substepExpired
 		report.InjectedHead = injection.targetHead
 		report.InjectedGeneration = injection.generation
 	}
@@ -106,10 +107,11 @@ func dynamicsCrashDrainChild(t *testing.T, svc *Service, token string, scope Sco
 // publication. No write is rolled back or forged; a later process must publish it.
 type dynamicsCrashPublishDeadline struct {
 	*Postgres
-	scope      Scope
-	targetHead int64
-	generation int64
-	injected   bool
+	scope          Scope
+	targetHead     int64
+	generation     int64
+	injected       bool
+	substepExpired bool
 }
 
 func (r *dynamicsCrashPublishDeadline) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
@@ -127,6 +129,7 @@ func (r *dynamicsCrashPublishDeadline) Transaction(ctx context.Context, fn func(
 	if err == nil && committedTarget && !r.injected {
 		r.injected = true
 		<-ctx.Done()
+		r.substepExpired = errors.Is(ctx.Err(), context.DeadlineExceeded)
 	}
 	return err
 }
