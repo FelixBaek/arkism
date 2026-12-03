@@ -186,3 +186,36 @@ test("purpose lookup sends only entered text and checks scope and approval befor
   const denied={...deps,request:async(path,opt)=>path==="/v1/search"?deps.request(path,opt):{...f.versions[1],id,status:"candidate"}};
   assert.deepEqual(await purposeSkills(denied,"양식 검토",()=>true),[]);
 });
+
+test("purpose comparison guides an empty query, opens approved bodies, and recovers from an outage",async()=>{
+  const {skillPairView}=await import("./modules/skillPairView.mjs");
+  const f=fixture();
+  let mode="ok";
+  const request=async(path,options)=>{
+    if(path!=="/v1/search") return f.deps.request(path,options);
+    if(mode==="offline") throw Error("unavailable");
+    if(mode==="empty") return {items:[]};
+    return {items:[{...f.versions[1],collection:"skill_versions"}]};
+  };
+  const panel=skillPairView({...f.deps,request},f.rows[0]);
+  f.doc.body.append(panel);
+  panel.open=true;
+  const input=panel.querySelector("input");
+  const click=label=>panel.querySelectorAll("button").find(b=>b.textContent===label).fire("click");
+  input.value=" ";
+  await click("용도로 찾기");
+  assert.match(panel.textContent,/찾을 스킬의 용도를 입력하세요/);
+  input.value="컴파일러";
+  await click("용도로 찾기");
+  assert.match(panel.textContent,/같은 작업을 하는지는 본문에서 확인/);
+  await click("비교");
+  assert.deepEqual(panel.querySelectorAll("pre").map(p=>p.textContent),f.items.map(i=>i.instructions));
+  mode="offline";
+  await click("용도로 찾기");
+  assert.match(panel.textContent,/이름으로 검색하세요/);
+  assert.equal(panel.querySelector("select"),null);
+  mode="empty";
+  await click("용도로 찾기");
+  assert.match(panel.textContent,/검색 결과 없음/);
+  assert.equal(panel.querySelector("pre"),null);
+});
