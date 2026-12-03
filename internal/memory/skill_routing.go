@@ -264,14 +264,13 @@ func skillQueryVariants(query string) string {
 	return expanded
 }
 
+func validSkillRouteInput(in SearchInput) bool {
+	return in.RelatedTo == nil && !slices.Contains(in.Modes, "relation") && !in.IncludeInactive &&
+		(in.Runtime == "" || validRunLabel(in.Runtime, 64))
+}
+
 func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput) (out RouteResult, err error) {
-	if in.RelatedTo != nil || slices.Contains(in.Modes, "relation") {
-		return RouteResult{}, ErrInvalid
-	}
-	if in.IncludeInactive {
-		return RouteResult{}, ErrInvalid
-	}
-	if in.Runtime != "" && !validRunLabel(in.Runtime, 64) {
+	if !validSkillRouteInput(in) {
 		return RouteResult{}, ErrInvalid
 	}
 	criteria, err := normalizeSearchCriteria(in.SearchCriteria)
