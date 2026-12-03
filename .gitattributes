@@ -2,3 +2,6 @@
 desktop/src-tauri/tests/fixtures/update/* -text
 # The OpenAPI meta-schema is pinned by SHA-256 and must keep LF bytes.
 api/schema/*.json -text
+
+# The measurement generator verifies this contract's published SHA-256.
+evaluation/memory-harness-v1/system/sys_05/load_contract.json -text
