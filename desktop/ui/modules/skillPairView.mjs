@@ -105,14 +105,17 @@ export async function purposeSkills(deps, query, isCurrent) {
   if (!Array.isArray(hits?.items) || hits.items.length > limit) throw Error("invalid_search");
   const eligible = hits.items.filter(hit => hit.collection === "skill_versions" && hit.status === "active" &&
     matchesScope(hit,scope) && /^skill-[0-9a-f]{64}$/.test(hit.id));
-  const rows = await Promise.all(eligible.map(async hit => {
+  const reads = await Promise.allSettled(eligible.map(async hit => {
     const v = await deps.request("/v1/skill_versions/"+encodeURIComponent(hit.id)+"?"+suffix);
     if (!isCurrent() || !matchesScope(v,scope) || v.id !== hit.id || v.status !== "active" ||
         !v.approved_by || !v.skill_id || !v.analysis?.content_hash) return null;
     return {id:v.skill_id, version_id:v.id, name:v.analysis.name || v.skill_id,
       content_hash:v.analysis.content_hash, skill_bundle_sha256:v.skill_bundle_sha256};
   }));
-  return rows.filter(Boolean);
+  const rows = reads.flatMap(read => read.status === "fulfilled" && read.value ? [read.value] : []);
+  const unavailable = reads.find(read => read.status === "rejected" && ![403,404,410].includes(read.reason?.status));
+  if (!rows.length && unavailable && isCurrent()) throw Error("purpose_read_unavailable");
+  return rows;
 }
 
 export function skillPairView(deps, left) {

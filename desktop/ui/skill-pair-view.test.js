@@ -172,6 +172,17 @@ test("purpose lookup sends only entered text and checks scope and approval befor
   const rows=await purposeSkills(deps,"양식 검토",()=>true);
   assert.equal(rows.length,1);assert.equal(rows[0].id,"compiler");assert.equal(reads,1);
   assert.deepEqual(await purposeSkills(deps,"양식 검토",()=>false),[]);assert.equal(reads,1);
+  const missing={...deps,request:async(path,opt)=>{
+    if (path==="/v1/search") return {items:[{...hit,id:other},hit]};
+    if (path.includes(other)) throw Object.assign(Error("deleted"),{status:404});
+    return deps.request(path,opt);
+  }};
+  assert.deepEqual(await purposeSkills(missing,"양식 검토",()=>true),rows);
+  const offline={...deps,request:async(path,opt)=>{
+    if(path==="/v1/search") return deps.request(path,opt);
+    throw Object.assign(Error("offline"),{status:503});
+  }};
+  await assert.rejects(purposeSkills(offline,"양식 검토",()=>true),/purpose_read_unavailable/);
   const denied={...deps,request:async(path,opt)=>path==="/v1/search"?deps.request(path,opt):{...f.versions[1],id,status:"candidate"}};
   assert.deepEqual(await purposeSkills(denied,"양식 검토",()=>true),[]);
 });
