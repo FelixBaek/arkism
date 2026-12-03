@@ -50,8 +50,12 @@ func missing(body string, validPath, exists, repoExists func(string) bool, limit
 			if !siblingReferenceDoc.MatchString(name) {
 				return
 			}
-			present = repoExists
 			name = path.Join(dir, name)
+			if local, ok := strings.CutPrefix(name, dir+"/"); ok {
+				name = local
+			} else {
+				present = repoExists
+			}
 			if name == ".." || strings.HasPrefix(name, "../") {
 				return
 			}

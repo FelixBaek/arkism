@@ -243,3 +243,22 @@ func TestSiblingReferenceRequiresProvenanceAndExactBundleEntry(t *testing.T) {
 		t.Fatal("inferred a repository layout without matching source")
 	}
 }
+
+func TestSiblingReferenceBackIntoSkillFolder(t *testing.T) {
+	const body = "Read `../editor/references/guide.md`."
+	const key = "sample/copilot/skills/editor"
+	const file = "references/guide.md"
+	item := ResolvedSkill{SkillID: key, Instructions: body, Provenance: &SkillProvenanceSummary{SourcePath: key + "/SKILL.md"}}
+	item.MissingLinks = missingBundleLinks(&item)
+	if len(item.MissingLinks) != 1 || item.MissingLinks[0] != file {
+		t.Fatal(item.MissingLinks)
+	}
+	bundle, err := repairBundle(testRepairArchive(t, "SKILL.md", body, file, "guide"), item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.Bundle = bundle
+	if missing := missingBundleLinks(&item); len(missing) != 0 {
+		t.Fatal(missing)
+	}
+}
