@@ -80,3 +80,20 @@ test("changing only companion files refreshes the comparison", async () => {
   assert.equal(refreshed.length,1);
   assert.notEqual(first,refreshed);
 });
+
+test("comparison labels use the evidence actually available", async () => {
+  const { createSkillSimilarity, similarEvidence } = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({ notify() {} });
+  const a = { id: "a", name: "review", description: "Check a draft" };
+  const b = { ...a, id: "b" };
+  for (const description of [undefined, "", " · "]) {
+    const [pair] = engine.read([a, { ...b, description }], []);
+    assert.equal(similarEvidence(pair), "이름만 비교 · 100%");
+  }
+  assert.equal(similarEvidence(engine.read([a, b], [])[0]), "이름·설명 유사도 100%");
+  const hash = "a".repeat(64);
+  const [different] = engine.read([{ ...a, content_hash: hash }, { ...b, content_hash: "b".repeat(64) }], []);
+  assert.equal(similarEvidence(different), "이름·설명 유사도 100% · 본문 다름");
+  const pair = engine.read([{ ...a, content_hash: hash }, { ...b, description: "", content_hash: hash }], [])[0];
+  assert.equal(similarEvidence(pair), "SKILL.md 본문 일치");
+});
