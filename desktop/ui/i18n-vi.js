@@ -144,6 +144,8 @@
  "기억에서 답을 찾는 중…": "Đang tìm câu trả lời trong ký ức…",
  "승인된 기억만 보고 답해요. 답은 저장하지 않아요.": "Chỉ trả lời dựa trên ký ức đã duyệt. Câu trả lời không được lưu lại.",
  "답할 만한 기억을 찾지 못했어요.": "Không tìm thấy ký ức nào để trả lời.",
+ "답변에 인용됨": "Được trích dẫn trong câu trả lời",
+ "답변에 인용되지 않음": "Không được trích dẫn trong câu trả lời",
  "근거로 든 기억이 없어요": "Không có ký ức nào được dẫn làm căn cứ",
  "찾아본 기억": "Ký ức đã tìm",
  "지킨 규칙": "Quy tắc đã tuân theo",

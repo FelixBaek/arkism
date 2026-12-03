@@ -48,8 +48,8 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   const formHere = () => $("#chips .insight-form")?.dataset.tab === tab;
 
   // A cited or mentioning memory: its text (or the server's snippet), one tap opens it in the memory screen.
-  function memoryLink(id, snippet) {
-    const D = window.ArkismDigests, item = D.memoryItem(ctx, snippet || D.memoryText(undefined)), text = item.querySelector("p");
+  function memoryLink(id, snippet, meta = "") {
+    const D = window.ArkismDigests, item = D.memoryItem(ctx, snippet || D.memoryText(undefined), meta), text = item.querySelector("p");
     const read = () => {
       if (!memo.has(id)) memo.set(id, request(`/v1/memories/${encodeURIComponent(id)}?${query()}`).then((r) => (r?.id === id ? r : null), () => null));
       return memo.get(id);
@@ -377,12 +377,15 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     const kinds = [...new Set(got.map((r) => String(r.kind || "")))], cited = new Set(answer.cited_memory_ids);
     if (evidence !== "all" && !kinds.includes(evidence)) evidence = "all";
     const shown = got.filter((r) => evidence === "all" || String(r.kind || "") === evidence).slice(0, 40), list = el("div", "dg-list");
-    for (const r of shown) list.append(memoryLink(r.id));
+    for (const r of shown) {
+      const label = cited.has(r.id) ? "답변에 인용됨" : "답변에 인용되지 않음";
+      list.append(memoryLink(r.id, undefined, answer.prompt ? "" : label));
+    }
     const tabs = [["all", "전체", got.length], ...kinds.map((k) => [k, k === "observation" ? "정리된 관찰" : k === "mental_model" ? "생각 정리" : ctx.kindLabel(k) || "기타", got.filter((r) => String(r.kind || "") === k).length])];
     const files = shown.flatMap((r) => (Array.isArray(r.attachments) ? r.attachments : []));
     return [el("h3", "insight-head", "찾아본 기억"), seg(tabs, evidence, (k) => { evidence = k; paintAsk(); }), list,
       ...(files.length ? [el("h3", "insight-head", "보관된 원본 파일"), attachments(files)] : []),
-      el("p", "meta", `근거로 든 기억 ${shown.filter((r) => cited.has(r.id)).length}개가 이 안에 있어요.`),
+      ...(answer.prompt ? [] : [el("p", "meta", `근거로 든 기억 ${shown.filter((r) => cited.has(r.id)).length}개가 이 안에 있어요.`)]),
       ...(answer.graph_nodes > 0 ? [el("p", "meta", `관계를 따라가 찾은 기억 ${answer.graph_nodes}개`)] : [])];
   }
   // prompt_only: nothing went to the model; the two prompts it would have got, as text.
