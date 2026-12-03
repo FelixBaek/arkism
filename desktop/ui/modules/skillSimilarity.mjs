@@ -69,7 +69,7 @@ function* compare(skills, dismissed, top) {
   const hidden = new Set(dismissed);
   function add(i, j, score, exactBody, semantic) {
     const a=skills[i], b=skills[j];
-    const key=[a.id,b.id].sort().join("|");
+    const key = a.id <= b.id ? a.id+"|"+b.id : b.id+"|"+a.id;
     if (!hidden.has(key)) retain(top,{a,b,key,score,exactBody,semantic,nameOnly: !sets[i].size || !sets[j].size});
   }
   let checks = 0;
