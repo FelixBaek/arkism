@@ -230,7 +230,7 @@ func mergeFusionLane(merged map[string]*fusedEntry, lane int, list []Hit, weight
 }
 
 func fusionHitWeight(hit Hit) float64 {
-	if slices.Contains(hit.Reasons, reasonNamedSubject) {
+	if slices.ContainsFunc(hit.Reasons, isGroundedSubjectReason) {
 		return fusionExactKeywordWeight
 	}
 	if slices.Contains(hit.Reasons, "exact_keyword") {
@@ -412,7 +412,7 @@ func (s *Service) searchWithActor(ctx context.Context, token string, in SearchIn
 		filterContextViewLanes(one, in.contextView)
 		return one[0], err
 	}
-	lists, err = s.appendNamedSubjectLane(ctx, token, collection, in, lists, clean)
+	lists, err = s.appendSubjectLanes(ctx, token, collection, in, lists, clean)
 	if err != nil {
 		return out, d, err
 	}
