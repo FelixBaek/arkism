@@ -118,7 +118,10 @@ func mixedTopicMatch(name, query string, h Hit) bool {
 var englishProjectQuestion = regexp.MustCompile(`^(?:Which|What|which|what) ([a-z]+(?: [a-z]+){0,4}) (?:does|did|should) the ([A-Z][A-Za-z0-9]*(?: [A-Z][A-Za-z0-9]*){1,3}) project use(?: for (?:each|every) ([a-z]+(?: [a-z]+){0,3}))?\??$`)
 
 func projectQuestionEvidence(parts []string, text string) bool {
-	for _, phrase := range parts[1:] {
+	if qualifier := parts[3]; qualifier != "" && !mixedNameMatch("every "+qualifier, text) && !mixedNameMatch("each "+qualifier, text) {
+		return false
+	}
+	for _, phrase := range parts[1:3] {
 		if phrase != "" && !mixedNameMatch(phrase, text) {
 			return false
 		}
