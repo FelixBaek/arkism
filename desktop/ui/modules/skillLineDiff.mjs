@@ -17,11 +17,21 @@ function recover(trace, a, b) {
   }
   return result.reverse();
 }
+// Keep physical line endings without treating a terminal LF as another line.
+function splitLines(text) {
+  const lines = [];
+  let start = 0;
+  while (start < text.length && lines.length <= MAX_LINES) {
+    const end = text.indexOf("\n",start);
+    const next = end === -1 ? text.length : end + 1;
+    lines.push(text.slice(start,next));
+    start = next;
+  }
+  return lines;
+}
 export function lineDiff(before, after) {
   if (before.length > 131072 || after.length > 131072) return null;
-  // Retain actual line endings; a final LF does not create a phantom line.
-  const split = text => text.match(/[^\n]*\n|[^\n]+$/g) || [];
-  const a = split(before), b = split(after);
+  const a = splitLines(before), b = splitLines(after);
   if (Math.max(a.length,b.length) > MAX_LINES || Math.abs(a.length-b.length) > MAX_EDITS) return null;
   let head=0, tail=0;
   const shared=Math.min(a.length,b.length);
