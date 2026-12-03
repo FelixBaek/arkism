@@ -28,7 +28,7 @@ const (
 // explain (plain-words answer) and draft (a SKILL.md or a merged one) serve the skills screens.
 // suggest proposes new skills from recent memories; install_skill has the runner write a SKILL.md
 // (prompt is {"name","content","agents"} JSON, no model call) into the agents' skill folders.
-var crewAssistKinds = []string{"fill", "polish", "recommend", "classify", "try", "explain", "draft", "suggest", "install_skill", "fix", "comfy", "review", "build", "title", "json"}
+var crewAssistKinds = []string{"fill", "polish", "recommend", "classify", "try", "explain", "draft", "merge_skills", "suggest", "install_skill", "fix", "comfy", "review", "build", "title", "json"}
 var crewAssistStates = []string{"pending", "running", "done", "failed"}
 
 // crewTraceStates are an external runner's task states as the host runner reports them (backends.go).
@@ -139,6 +139,11 @@ func (s *Service) CreateCrewAssist(ctx context.Context, token string, in CrewAss
 	// (try); every other kind is a person's.
 	if d.Role != roleHuman && !((d.Role == roleService || d.Role == roleAgent) && in.Assist.Kind == "try") {
 		return Record{}, ErrDenied
+	}
+	if in.Assist.Kind == "merge_skills" {
+		if _, err := s.resolveMergeSources(ctx, token, in); err != nil {
+			return Record{}, err
+		}
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	a := in.Assist
@@ -283,6 +288,16 @@ func crewAssistRoutes(mux routeRegistrar, s *Service) {
 	})
 	mux.HandleFunc("GET /v1/crew/assists/{id}", func(w http.ResponseWriter, r *http.Request) {
 		out, e := s.GetCrewAssist(r.Context(), bearer(r), scopeQuery(r), r.PathValue("id"))
+		respond(w, out, e)
+	})
+	mux.HandleFunc("POST /v1/crew/assists/{id}/merge-inputs", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Scope Scope `json:"scope"`
+		}
+		if !decodeLimit(w, r, &in, 4096) {
+			return
+		}
+		out, e := s.pendingMergeSources(r.Context(), bearer(r), r.PathValue("id"), in.Scope)
 		respond(w, out, e)
 	})
 	mux.HandleFunc("POST /v1/crew/assists/{id}/result", func(w http.ResponseWriter, r *http.Request) {
