@@ -1029,6 +1029,10 @@ func (s *Service) runClaimedJob(ctx context.Context, workerToken string, job *Re
 		}
 		return e == nil, false, e
 	}
+	if job.Kind == localPreviewKind {
+		e = s.runLocalPreview(ctx, workerToken, *job)
+		return e == nil, false, e
+	}
 	if job.Kind == captureMergeGateKind {
 		e = s.runDeferredMergeGate(ctx, workerToken, *job)
 		return e == nil, false, e

@@ -69,7 +69,7 @@ func (s *Service) pendingMergeSources(ctx context.Context, token, id string, sco
 	if err != nil {
 		return nil, err
 	}
-	if r.CreatedByType != roleHuman || r.CrewAssist == nil || r.CrewAssist.Kind != "merge_skills" || expireAssist(r, time.Now()).CrewAssist.Status != "pending" {
+	if r.CreatedByType != roleHuman || r.CrewAssist == nil || r.CrewAssist.LocalPreview || r.CrewAssist.Kind != "merge_skills" || expireAssist(r, time.Now()).CrewAssist.Status != "pending" {
 		return nil, ErrConflict
 	}
 	items, err := s.resolveMergeSources(ctx, token, CrewAssistInput{Scope: scope, Assist: *r.CrewAssist})
