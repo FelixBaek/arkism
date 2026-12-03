@@ -57,7 +57,7 @@ func TestPostgresSessionArchiveCopyRetention(t *testing.T) {
 		t.Fatal(e)
 	}
 	// PC export-zcode asks the server's archive-retention over SSH; the fake ssh runs it here.
-	env := arkismEnv(root, server.URL, token, "PATH="+fakeTool(t, "ssh")+string(os.PathListSeparator)+os.Getenv("PATH"), "ARKISM_SERVER_BIN="+arkismBinary(t))
+	env := arkismEnv(root, server.URL, token, "ProgramFiles="+root, "PATH="+fakeTool(t, "ssh")+string(os.PathListSeparator)+os.Getenv("PATH"), "ARKISM_SERVER_BIN="+arkismBinary(t))
 	call := func() map[string]int {
 		t.Helper()
 		body := arkismRun(t, env, "", "export-zcode", "--database", filepath.Join(root, "missing.sqlite"), "--output", out, "--execute")

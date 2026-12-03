@@ -15,7 +15,7 @@ import (
 func testLoginPassword(t *testing.T, admin *Postgres, role string) string {
 	t.Helper()
 	password := ID()
-	_, err := admin.q().Exec(testCtx, "ALTER ROLE "+pgx.Identifier{role}.Sanitize()+" PASSWORD $1",
+	_, err := admin.pool.Exec(testCtx, "ALTER ROLE "+pgx.Identifier{role}.Sanitize()+" PASSWORD $1",
 		pgx.QueryExecModeSimpleProtocol, password)
 	if err != nil {
 		t.Fatal(err)

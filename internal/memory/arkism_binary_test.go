@@ -29,7 +29,7 @@ var arkismBuild struct {
 func TestMain(m *testing.M) {
 	// The test binary doubles as a fake external program (see fakeHelper), chosen
 	// by its link name (fakeTool) or, where the caller clears the env, by a variable.
-	if helper := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); helper == "claude" || helper == "ssh" {
+	if helper := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); helper == "claude" || helper == "ssh" || helper == "handoff-claude" {
 		os.Exit(fakeHelper(helper))
 	}
 	if helper := os.Getenv("ARKISM_TEST_HELPER"); helper != "" {
@@ -212,6 +212,17 @@ func fakeTool(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		// This fixture needs an executable with a known name, not a symlink.
+		raw, err := os.ReadFile(self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".exe"), raw, 0700); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
 	if err = os.Symlink(self, filepath.Join(dir, name)); err != nil {
 		t.Fatal(err)
 	}
@@ -228,6 +239,8 @@ func fakeHelper(kind string) int {
 		return fakeClaude()
 	case "ssh":
 		return fakeSSH()
+	case "handoff-claude":
+		return fakeHandoffClaude()
 	case "adapter":
 		return fakeAdapter()
 	case "extension":

@@ -2,10 +2,12 @@ package memory
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,9 +43,13 @@ func TestPostgresAgentHandoffMCPAndCLI(t *testing.T) {
 	defer server.Close()
 	root := t.TempDir()
 	token := filepath.Join(root, "agent.token")
-	stub := filepath.Join(root, "claude")
-	marker := filepath.Join(root, "executions")
-	args := filepath.Join(root, "argv")
+	stubDir := fakeTool(t, "handoff-claude")
+	stub := filepath.Join(stubDir, "handoff-claude")
+	if runtime.GOOS == "windows" {
+		stub += ".exe"
+	}
+	marker := filepath.Join(stubDir, "executions")
+	args := filepath.Join(stubDir, "argv")
 	// The real runner now requests stream-json. Keep the same two result
 	// facts, including tab normalization, inside a successful CLI frame.
 	answer, err := json.Marshal(map[string]any{"type": "result", "subtype": "success", "is_error": false,
@@ -51,12 +57,12 @@ func TestPostgresAgentHandoffMCPAndCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, content := range map[string]string{token: f.agent, stub: "#!/bin/sh\nprintf 'ran\\n' >> '" + marker + "'\nprintf '%s\\n' \"$@\" > '" + args + "'\n/bin/cat >/dev/null\nprintf '%s\\n' '" + string(answer) + "'\n"} {
+	for path, content := range map[string]string{token: f.agent, filepath.Join(stubDir, "result.json"): string(answer)} {
 		if err := os.WriteFile(path, []byte(content), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	env := arkismEnv(root, server.URL, token, "ARKISM_CLAUDE_BIN="+stub, "HANDOFF_MARKER="+marker, "HANDOFF_ARGS="+args, "ARKISM_RUNNER_TOKEN_FILE="+filepath.Join(root, "must-not-use"))
+	env := arkismEnv(root, server.URL, token, "ARKISM_CLAUDE_BIN="+stub, "ARKISM_RUNNER_TOKEN_FILE="+filepath.Join(root, "must-not-use"))
 	input := map[string]any{"id": "handoff-child", "parent_work_id": "handoff-parent", "sender": "codex", "recipient": "claude", "session_id": "session-cross-agent", "task": "Review the current repository using the selected evidence.", "model": "opus", "cwd": root, "skills": []string{"handoff-review"}, "timeout_s": 10}
 	replies := arkismMCP(t, env, mcpCall{"handoff_work", input}, mcpCall{"resume_work", map[string]any{"id": "handoff-child"}})
 	var result map[string]any
@@ -115,4 +121,31 @@ func TestPostgresAgentHandoffMCPAndCLI(t *testing.T) {
 	if wrongCredential.Load() {
 		t.Fatal("handoff used a different credential")
 	}
+}
+
+func fakeHandoffClaude() int {
+	dir := filepath.Dir(os.Args[0])
+	log, err := os.OpenFile(filepath.Join(dir, "executions"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
+	if err != nil {
+		return 1
+	}
+	defer log.Close()
+	if _, err = log.WriteString("ran\n"); err != nil {
+		return 1
+	}
+	if err = os.WriteFile(filepath.Join(dir, "argv"), []byte(strings.Join(os.Args[1:], "\n")+"\n"), 0600); err != nil {
+		return 1
+	}
+	if _, err = io.Copy(io.Discard, os.Stdin); err != nil {
+		return 1
+	}
+	result, err := os.ReadFile(filepath.Join(dir, "result.json"))
+	if err != nil {
+		return 1
+	}
+	_, err = os.Stdout.Write(append(result, '\n'))
+	if err != nil {
+		return 1
+	}
+	return 0
 }
