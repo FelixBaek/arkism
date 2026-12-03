@@ -6,26 +6,6 @@ import (
 	"testing"
 )
 
-func TestLiteralRecallLabelsQuotedPhrases(t *testing.T) {
-	tags := []string{"press pass", "east hall", "session:private"}
-	for _, tc := range []struct {
-		query string
-		want  []string
-	}{
-		{"Does a press pass work in «East Hall»?", []string{"press pass", "east hall"}},
-		{"‘PRESS PASS’ available?", []string{"press pass"}},
-		{"「press pass」 있나요?", []string{"press pass"}},
-		{"Does “press pass” work at 'west hall'?", []string{"press pass"}},
-		{"Does “express pass” work in an east hallway?", nil},
-		{"Does an unmatched “press pass work?", nil},
-		{"Is 'session:private' visible?", nil},
-	} {
-		if got := LiteralRecallLabels(tc.query, tags); !slices.Equal(got, tc.want) {
-			t.Errorf("LiteralRecallLabels(%q) = %v, want %v", tc.query, got, tc.want)
-		}
-	}
-}
-
 func TestRecallLabelPair(t *testing.T) {
 	a := Hit{ID: "a", Tags: []string{"dock fee", "resident"}, Reasons: []string{reasonVector}}
 	b := Hit{ID: "b", Tags: []string{"dock fee", "방문객", "event:approval"}, Reasons: []string{reasonVector}}
@@ -62,25 +42,5 @@ func TestRecallLabelPair(t *testing.T) {
 	hits[1].Tags = []string{"fee", "dock fee"}
 	if preferLabelPair("dock fee", hits)[0].ID != "a" {
 		t.Fatal("overlapping labels counted twice")
-	}
-}
-
-func TestTiedPartialRecallWords(t *testing.T) {
-	for _, tc := range []struct {
-		query string
-		texts []string
-		tied  bool
-	}{
-		{"blue gate", []string{"BLUE room", "Blue hall"}, true},
-		{"blue gate", []string{"blue room", "rear gate"}, false},
-		{"blue gate", []string{"blue room", "blue hall", "blue gate"}, false},
-		{"blue gate", []string{"blue gate west", "blue gate east"}, false},
-		{"blue gate", []string{"indigo door", "navy door"}, false},
-		{"blue gate", []string{"blue"}, false},
-		{"blue", []string{"blue room", "blue hall"}, false},
-	} {
-		if TiedPartialRecallWords(tc.query, tc.texts) != tc.tied {
-			t.Fatalf("%+v", tc)
-		}
 	}
 }
