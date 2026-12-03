@@ -193,6 +193,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'API transport and route contract checks failed' }
           python tools/check_openapi.py --cases $env:ARKISM_OPENAPI_CASES
           if ($LASTEXITCODE -ne 0) { throw 'API response schema validation failed' }
+      - name: Measurement generator and file publication on Windows
+        run: python -m unittest discover -s evaluation/memory-harness-v1/system/sys_05
       - name: Web asset and evaluation input symlink boundaries on Windows
         run: >-
           go test -v -count=1

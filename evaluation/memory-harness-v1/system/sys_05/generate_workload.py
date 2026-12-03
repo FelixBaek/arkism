@@ -166,7 +166,29 @@ def _directory(path):
         raise
 
 
+if os.name == "nt":
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sys05_windows_files", Path(__file__).with_name("windows_files.py"))
+    windows_files = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(windows_files)
+    except Exception:
+        if __name__ == "__main__":
+            print('{"error":"internal_error","path":"$"}')
+            sys.exit(2)
+        raise RuntimeError("sys05_dependency_error") from None
+
+
 def read_raw(path):
+    if os.name == "nt":
+        try:
+            raw = windows_files.read_raw(path, MAX_BYTES)
+        except ValueError as exc:
+            raise LoadError("unsafe_path", "$") from exc
+        except OSError as exc:
+            raise LoadError("io_error", "$") from exc
+        require(len(raw) <= MAX_BYTES, "limit_exceeded", "$")
+        return raw
     fd = parent = None
     try:
         parent, name = _directory(path)
@@ -188,6 +210,13 @@ def read_raw(path):
 
 def publish_new(path, raw):
     require(type(raw) is bytes and len(raw) <= MAX_BYTES, "limit_exceeded", "$")
+    if os.name == "nt":
+        try:
+            return windows_files.publish_new(path, raw)
+        except ValueError as exc:
+            raise LoadError("unsafe_path", "$") from exc
+        except OSError as exc:
+            raise LoadError("io_error", "$") from exc
     parent = None
     temporary = None
     try:

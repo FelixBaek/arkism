@@ -246,23 +246,6 @@ type dynamicsCost struct {
 
 func dynamicsKnown(v int64) *int64 { return &v }
 
-func dynamicsProcRSS(t *testing.T, pid int) *int64 {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "status"))
-	if err != nil {
-		return nil
-	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if f := strings.Fields(line); len(f) == 3 && f[0] == "VmRSS:" {
-			kb, err := strconv.ParseInt(f[1], 10, 64)
-			if err == nil {
-				return dynamicsKnown(kb * 1024)
-			}
-		}
-	}
-	return nil
-}
-
 // dynamicsCosts reads only the own disposable database and this test process.
 func dynamicsCosts(t *testing.T, p *nativePGFixture, ledgerBytes int64) []dynamicsCost {
 	t.Helper()
@@ -287,8 +270,7 @@ func dynamicsCosts(t *testing.T, p *nativePGFixture, ledgerBytes int64) []dynami
 	for pids.Next() {
 		var pid int
 		dynamicsRebindExpect(t, pids.Scan(&pid), nil, "pid")
-		comm, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm"))
-		if rss := dynamicsProcRSS(t, pid); rss != nil && strings.TrimSpace(string(comm)) == "postgres" {
+		if rss := dynamicsProcRSS(t, pid, true); rss != nil {
 			backendRSS += *rss
 		} else {
 			known = false
@@ -308,8 +290,8 @@ func dynamicsCosts(t *testing.T, p *nativePGFixture, ledgerBytes int64) []dynami
 		{"source_bytes", sourceB, sourceN, "stored payload octets of memories/sources/execution_traces/agent_runs/evaluations", "blob roots not opened"},
 		{"log_bytes", dynamicsKnown(ledgerBytes), nil, "length of this run's ingress+request ledgers as in-memory compact JSON (no file written)", "server/worker/DB logs not captured"},
 		{"db_bytes", dynamicsKnown(dbBytes), nil, "pg_database_size of the own disposable test database", "overlaps logical payload; shared WAL excluded"},
-		{"rss_bytes", dynamicsProcRSS(t, os.Getpid()), nil, "VmRSS of this test process (API, worker and client share it)", "no API/worker attribution; async runs before sync in the same process, so the sync sample carries order bias; DB backends reported separately"},
-		{"rss_db_backends", backend, nil, "sum of VmRSS of this database's backends, host /proc, comm=postgres", "shared pages double counted; null if any backend was unreadable or not a host postgres process"},
+		{"rss_bytes", dynamicsProcRSS(t, os.Getpid(), false), nil, dynamicsRSSMethod + " of this test process (API, worker and client share it)", "no API/worker attribution; async runs before sync in the same process, so the sync sample carries order bias; DB backends reported separately"},
+		{"rss_db_backends", backend, nil, "sum of " + dynamicsRSSMethod + " for this database's postgres processes", "shared pages double counted; null if any backend was unreadable or not a host postgres process"},
 	}
 }
 
