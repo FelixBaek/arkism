@@ -98,3 +98,36 @@ func LiteralRecallLabels(query string, labels []string) []string {
 	}
 	return found
 }
+
+// TiedPartialRecallWords compares visible text only. Require the same
+// nonempty, incomplete set of normalized query words in every result.
+// No distances, synonyms, thresholds or semantic judgments enter this check.
+func TiedPartialRecallWords(query string, texts []string) bool {
+	if len(texts) < 2 {
+		return false
+	}
+	terms := slices.DeleteFunc(SearchTokens(query), func(s string) bool { return searchQueryScaffolding[s] })
+	if len(terms) < 2 {
+		return false
+	}
+	var first []bool
+	for _, text := range texts {
+		have := make(map[string]bool)
+		for _, word := range SearchTokens(text) {
+			have[word] = true
+		}
+		found := make([]bool, len(terms))
+		for i, term := range terms {
+			found[i] = have[term]
+		}
+		if first == nil {
+			if !slices.Contains(found, true) || !slices.Contains(found, false) {
+				return false
+			}
+			first = found
+		} else if !slices.Equal(first, found) {
+			return false
+		}
+	}
+	return true
+}

@@ -916,6 +916,7 @@ func recallTail(none bool, relatedTo any, search, res map[string]any) host.Obj {
 	var out host.Obj
 	if none && relatedTo == nil && !(search["conversation_context"] == true && len(asList(res["conversation"])) > 0) {
 		out = append(out, host.KV{Key: "result", Value: host.NoRelatedMemory})
+		suggestExactBrowse(&out, search)
 	}
 	if relatedTo != nil {
 		out = append(out, host.KV{Key: "related_to", Value: relatedTo},
