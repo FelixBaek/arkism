@@ -162,7 +162,7 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
     let analysis=v.analysis;
     if (!analysis) { try {analysis=JSON.parse(v.text);} catch {analysis=null;} }
     return {version:item.resolved_version,id:expected,hash:item.content_hash,instructions:item.instructions,analysis:analysis?.content_hash===item.content_hash ? analysis : {},
-      requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files:await manifest(item.bundle)};
+      requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files:await manifest(item.bundle), bundleVerified:!!item.bundle && v.skill_bundle_sha256===item.bundle.sha256};
   }));
   const [a,b]=pair, changes=[];
   for (const [group, names] of Object.entries(fields)) for(const [field,label] of Object.entries(names)) {
@@ -173,6 +173,50 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
   }
   return {a,b,changes};
 }
+// Office templates are hash-only in the catalog. Copy user-selected bytes only
+// after matching the selected version, without sending the file to the server.
+function templateCopy(el, path, evidence, live) {
+  const area = el("div"), label = el("label","field","대조할 원본 문서 선택");
+  const picker = el("input"), status = el("p","meta");
+  picker.type = "file";
+  picker.accept = path.slice(path.lastIndexOf("."));
+  status.setAttribute("aria-live","polite");
+  label.append(picker);
+  area.append(label,status);
+  let sequence = 0;
+  picker.addEventListener("change", async () => {
+    const current = ++sequence, chosen = picker.files?.[0];
+    status.replaceChildren();
+    const valid = () => current === sequence && area.isConnected && live();
+    if (!chosen || !valid()) return;
+    try {
+      if (chosen.size === evidence.size) {
+        const bytes = await chosen.arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+        if (!valid()) return;
+        if (Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("") === evidence.sha256) {
+          const copy = new Blob([bytes]), save = el("button","small","검증된 사본 저장");
+          save.type = "button";
+          save.addEventListener("click", () => {
+            if (!valid()) return;
+            const url = URL.createObjectURL(copy), link = el("a");
+            link.href = url;
+            link.download = path.split("/").pop();
+            area.append(link);
+            try { link.click(); } finally { link.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); }
+          });
+          status.append(save);
+          return;
+        }
+      }
+      if (valid()) status.textContent = "선택한 파일이 이 버전의 문서와 일치하지 않아요.";
+    } catch {
+      if (valid()) status.textContent = "파일을 읽지 못했어요. 파일을 다시 선택하세요.";
+    }
+  });
+  return area;
+}
+
 export function skillSelectionView(deps,skillID,preferred) {
   const {el,state}=deps;
   const panel=el("details","skill-selection-compare"),inner=el("div");
@@ -232,7 +276,13 @@ export function skillSelectionView(deps,skillID,preferred) {
           const detail=()=>{info.replaceChildren();for(const [name,v] of [["선택판",a],["최신 승인판",b]]){
             const f=v.files?.get(file.value);
             info.append(el("p","meta",name+" · "+(f ? (f.omitted?"지문만 제공 ("+omissionReason[f.omitted]+")":"본문 포함")+" · "+f.size+"바이트 · SHA-256 "+f.sha256 : v.files?"목록에 없음":"명세 미기재")));
-          }};
+          }
+            const selected = a.files?.get(file.value);
+            if (a.bundleVerified && ["binary","too_large"].includes(selected?.omitted) &&
+                /^assets\/reference\.(docx|pptx|xlsx)$/.test(file.value)) {
+              info.append(templateCopy(el,file.value,selected,()=>live(current)));
+            }
+          };
           file.addEventListener("change",detail);detail();
         }catch{if(live(current))result.replaceChildren(warn());}
       };

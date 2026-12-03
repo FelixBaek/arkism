@@ -4,7 +4,7 @@ const sha=s=>createHash("sha256").update(s).digest("hex");
 const id="demo",scope={workspace_id:"w"},versions=["skill-"+sha("one"),"skill-"+sha("two")],marker="never expose file contents";
 function bundle(files) {return {sha256:sha(files.map(f=>f.path+"\n"+f.sha256+"\n").join("")),files};}
 const inline=(path,content)=>({path,content,sha256:sha(content)});
-function setup({legacy=false,missing=false,deny=false,invalid=false,delay=false,mutate=null}={}) {
+function setup({legacy=false,missing=false,deny=false,invalid=false,delay=false,mutate=null,recordBundleHash=undefined}={}) {
   const doc=createDocument();globalThis.document=doc;
   const state={server:"local",token:"tokenA",scope:{...scope},view:"skills",selected:"skill:demo"},calls=[];
   const skill={id,scope,active_version:versions[legacy?0:1],version_history:legacy?undefined:versions};
@@ -29,7 +29,7 @@ function setup({legacy=false,missing=false,deny=false,invalid=false,delay=false,
     }
     const i=versions.findIndex(v=>path.startsWith("/v1/skill_versions/"+v+"?"));
     if(deny||i<0)throw Error("denied");
-    return {id:versions[i],skill_id:id,scope:invalid?{...scope,user_id:"other"}:scope,text,content_hash:sha(text),analysis};
+    return {id:versions[i],skill_bundle_sha256:recordBundleHash,skill_id:id,scope:invalid?{...scope,user_id:"other"}:scope,text,content_hash:sha(text),analysis};
   };
   return {deps:{el:house(doc).el,state,request:req,query:()=>"q=1"},doc,calls,release};
 }
@@ -195,4 +195,24 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   assert.equal(reviews,1);
   await input.fire("change");
   assert.ok(!panel.querySelector("button"));
+});
+
+test("verified local document copies require the selected record fingerprint and identical bytes", async () => {
+  const candidate=bundle([{path:"assets/reference.xlsx",sha256:sha("local"),size:5,omitted:"binary"}]);
+  const mutate=items=>{items[0].bundle=candidate;};
+  const open=async hash=>{
+    const s=await start({mutate,recordBundleHash:hash});await s.loading;
+    const path=s.panel.querySelectorAll("select").at(-1);
+    path.value="assets/reference.xlsx";await path.fire("change");
+    return s;
+  };
+  const unmatched=await open(sha("another bundle"));
+  assert.equal(unmatched.panel.querySelector("input"),null);
+  const s=await open(candidate.sha256), input=s.panel.querySelector("input");
+  const requestCount=s.calls.length;
+  for(const [content,accepted] of [["other",false],["local",true],["bad",false]]){
+    input.files=[new Blob([content])];await input.fire("change");
+    assert.equal(s.panel.textContent.includes("검증된 사본 저장"),accepted);
+    assert.equal(s.calls.length,requestCount);
+  }
 });
