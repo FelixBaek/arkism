@@ -62708,6 +62708,9 @@
           },
           "skill_file_reference": {
             "$ref": "#/components/schemas/WireResponseSkillFileReference"
+          },
+          "skill_zip_repair_base": {
+            "type": "string"
           }
         },
         "additionalProperties": false,

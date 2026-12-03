@@ -142,6 +142,7 @@ type Record struct {
 	ReachSuggestionDismissed string               `json:"reach_suggestion_dismissed,omitempty" bson:"reach_suggestion_dismissed,omitempty"`
 	ModelBudget              *ModelBudgetState    `json:"-" bson:"model_budget,omitempty"`
 	SkillBundle              *SkillBundle         `json:"skill_bundle,omitempty" bson:"skill_bundle,omitempty"`
+	SkillZipRepairBase       string               `json:"skill_zip_repair_base,omitempty" bson:"skill_zip_repair_base,omitempty"`
 	SkillBundleSHA256        string               `json:"skill_bundle_sha256,omitempty" bson:"skill_bundle_sha256,omitempty"`
 	SkillTrial               *SkillTrial          `json:"skill_trial,omitempty" bson:"skill_trial,omitempty"`
 	SkillBasis               *SkillBasis          `json:"skill_basis,omitempty" bson:"skill_basis,omitempty"`

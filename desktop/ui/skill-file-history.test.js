@@ -54,3 +54,19 @@ test("one approved resolution and record per search; opening a file verifies the
   assert.deepEqual(control.resolves.at(-1),["demo@3","demo@latest-approved"]);
   assert.equal(control.requests.filter(path=>path.startsWith("/v1/skill_versions/")).length,5);
 });
+
+test("verified ZIP lineage and unlinked archive candidates require different disclosure",async()=>{
+  for(const lineage of [false,true]){
+    const {control,panel,content}=await setup();control.lineage=lineage;control.source=control.reviewedPath;
+    await open(panel);let preview=panel.querySelector("details");
+    if (!lineage) {
+      assert.doesNotMatch(panel.textContent,/@1/);
+      assert.match(preview.textContent,/가져온 경로.*후보 검토/);
+      await open(preview);
+      preview=preview.querySelector("details");
+    }
+    assert.match(preview.textContent,/@1.*후보/);assert.ok(preview.textContent.includes(control.source));
+    assert.ok(!panel.textContent.includes(content));await open(preview);assert.ok(panel.textContent.includes(content));
+    control.base="other";await open(preview);assert.ok(!panel.textContent.includes(content));
+  }
+});
