@@ -20,7 +20,9 @@ window.ArkismHome = function (ctx) {
   function quotedMemoryPattern(q) {
     const match = /^(?:"([^"]+)"|“([^“”]+)”)$/u.exec(q.trim());
     const phrase = (match?.[1] || match?.[2] || "").trim();
-    if (!phrase) return null;
+    return phrase ? wholeMemoryPattern(phrase) : null;
+  }
+  function wholeMemoryPattern(phrase) {
     const word = /[\p{L}\p{N}_]/u;
     const chars = Array.from(phrase);
     const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -40,18 +42,30 @@ window.ArkismHome = function (ctx) {
     return box;
   }
   // Results in Figma order: 기억 · 스킬 · 워크플로우 · 프롬프트, each row = title + where it lives + one badge.
+  function memoryHits(q, each) {
+    const seen = new Set();
+    const preferred = [], others = [];
+    const phrase = quotedMemoryPattern(q);
+    // The query is already folded to lowercase. Only a single mixed letter/digit token asks for this preference.
+    const marker = /^[a-z0-9]+$/.test(q) && /[a-z]/.test(q) && /[0-9]/.test(q) ? wholeMemoryPattern(q) : null;
+    const matches = (pattern, m) => pattern.test(m.text || "") || pattern.test(m.summary || "");
+    function add(m) {
+      if (seen.has(m.id)) return;
+      seen.add(m.id);
+      if (marker && matches(marker, m)) preferred.push(m);
+      else others.push(m);
+    }
+    if (serverQ === q && serverOwner === searchOwner()) {
+      for (const h of serverHits) if ((!h.collection || h.collection === "memories") && h.text && (!phrase || matches(phrase, h))) add(h);
+    }
+    for (const m of state.data.memories) {
+      if (phrase ? matches(phrase, m) : has(m.text, q) || (marker && matches(marker, m))) add(m);
+    }
+    return preferred.concat(others).slice(0, each).map((m) => ({ kind: "memory", id: m.id, title: m.text, where: "MEMORY › 기억", badge: "기억", item: m }));
+  }
   function collect(q, each = MAX_EACH) {
     const d = state.data;
-    const out = [];
-    const mems = [];
-    const seen = new Set();
-    const phrase = quotedMemoryPattern(q);
-    const literal = (m) => phrase.test(m.text || "") || phrase.test(m.summary || "");
-    if (serverQ === q && serverOwner === searchOwner()) {
-      for (const h of serverHits) if ((!h.collection || h.collection === "memories") && h.text && !seen.has(h.id) && (!phrase || literal(h))) { seen.add(h.id); mems.push(h); }
-    }
-    for (const m of d.memories) if (!seen.has(m.id) && (phrase ? literal(m) : has(m.text, q))) { seen.add(m.id); mems.push(m); }
-    mems.slice(0, each).forEach((m) => out.push({ kind: "memory", id: m.id, title: m.text, where: "MEMORY › 기억", badge: "기억", item: m }));
+    const out = memoryHits(q, each);
     out.push(...skillHits(q, each));
     // 크루: 전문가 · 팀 · 자동화 (personas and templates are not things you open from search).
     const CREW_WHERE = { agent: "전문가", team: "팀", workflow: "자동화" };
