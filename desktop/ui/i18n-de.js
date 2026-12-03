@@ -5205,6 +5205,8 @@
  "이어서 따라갈 단계 (1~3)": "Schritte, um Verknüpfungen zu folgen (1–3)",
  "태그 (쉼표로 나눠요)": "Tags (mit Kommas trennen)",
  "태그 맞추는 방법": "Wie Tags passen sollen",
+ "고급 태그 조건 (JSON)": "Erweiterte Tag-Bedingungen (JSON)",
+ "고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요.": "Gib die Bedingungen als JSON-Array ein. Mit [] entfernst du sie.",
  "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)": "Tag-Bedingungen (eine pro Zeile, alle müssen erfüllt sein. + heißt alle, | heißt mindestens eins, - heißt ausschließen)",
  "정리된 관찰이 있으면 그 원래 기억은 빼기": "Erinnerungen weglassen, die schon eine zusammengefasste Beobachtung abdeckt",
  "원인과 결과로 이어진 기억도 찾기": "Auch Erinnerungen finden, die als Ursache und Wirkung verknüpft sind",

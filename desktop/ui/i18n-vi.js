@@ -5205,6 +5205,8 @@
  "이어서 따라갈 단계 (1~3)": "Số bước đi theo liên kết (1~3)",
  "태그 (쉼표로 나눠요)": "Thẻ (cách nhau bằng dấu phẩy)",
  "태그 맞추는 방법": "Cách khớp thẻ",
+ "고급 태그 조건 (JSON)": "Điều kiện thẻ nâng cao (JSON)",
+ "고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요.": "Nhập điều kiện thẻ dưới dạng mảng JSON. Nhập [] để xóa các điều kiện.",
  "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)": "Điều kiện thẻ (mỗi dòng một điều kiện, tất cả phải thỏa. + là tất cả, | là một trong số đó, - là loại trừ)",
  "정리된 관찰이 있으면 그 원래 기억은 빼기": "Nếu đã có quan sát tổng hợp thì bỏ ký ức gốc của nó",
  "원인과 결과로 이어진 기억도 찾기": "Tìm cả các ký ức liên kết theo nguyên nhân và kết quả",

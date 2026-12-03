@@ -5205,6 +5205,8 @@
  "이어서 따라갈 단계 (1~3)": "Langkah menelusuri tautan (1~3)",
  "태그 (쉼표로 나눠요)": "Tag (pisahkan dengan koma)",
  "태그 맞추는 방법": "Cara mencocokkan tag",
+ "고급 태그 조건 (JSON)": "Kondisi tag lanjutan (JSON)",
+ "고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요.": "Masukkan kondisi tag sebagai larik JSON. Masukkan [] untuk menghapusnya.",
  "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)": "Syarat tag (satu per baris, semuanya harus terpenuhi. + berarti semua, | berarti salah satu, - berarti kecualikan)",
  "정리된 관찰이 있으면 그 원래 기억은 빼기": "Jika ada pengamatan yang sudah dirangkum, singkirkan memori aslinya",
  "원인과 결과로 이어진 기억도 찾기": "Cari juga memori yang terhubung sebagai sebab dan akibat",

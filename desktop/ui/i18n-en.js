@@ -6281,6 +6281,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이어서 따라갈 단계 (1~3)": "Steps to follow links (1–3)",
   "태그 (쉼표로 나눠요)": "Tags (separate with commas)",
   "태그 맞추는 방법": "How tags match",
+  "고급 태그 조건 (JSON)": "Advanced tag conditions (JSON)",
+  "고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요.": "Enter advanced tag conditions as a JSON array. Enter [] to clear them.",
   "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)": "Tag conditions (one per line, all must hold. + means all, | means any, - means not)",
   "정리된 관찰이 있으면 그 원래 기억은 빼기": "Leave out memories a summarized observation already covers",
   "원인과 결과로 이어진 기억도 찾기": "Also find memories linked as cause and effect",

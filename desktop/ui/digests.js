@@ -866,7 +866,16 @@ window.ArkismDigests = (ctx) => {
     const D = window.ArkismDigests;
     const tags = input((r.tags || []).join(", "), 400, "예: 배포, 운영");
     const match = ctx.memSelect("태그 맞추는 방법", TAG_MATCH, r.tags_match || "", () => {});
-    const groups = dirty(el("textarea")); groups.rows = 2; groups.maxLength = 2000; groups.value = D.tagGroupsText(r.tag_groups); groups.placeholder = "예: 배포+운영 | -연습";
+    const storedGroups = r.tag_groups || [];
+    const shortGroups = D.tagGroupsText(storedGroups);
+    const advancedGroups = JSON.stringify(D.tagGroups(shortGroups)) !== JSON.stringify(storedGroups);
+    const groups = dirty(el("textarea"));
+    groups.rows = advancedGroups ? 6 : 2;
+    groups.value = advancedGroups ? JSON.stringify(storedGroups, null, 2) : shortGroups;
+    if (!advancedGroups) {
+      groups.maxLength = 2000;
+      groups.placeholder = "예: 배포+운영 | -연습";
+    }
     // 읽을 종류: one box per kind, every box on (= all) unless the model narrows it
     const facts = FACT_TYPES.map(([k, label]) => { const c = el("input"); c.type = "checkbox"; c.value = k; c.checked = !r.fact_types?.length || r.fact_types.includes(k); const l = el("label", "insight-check"); l.append(c, el("span", "", label)); return l; });
     const factBox = el("div", "dg-facts"); factBox.setAttribute("role", "group"); factBox.setAttribute("aria-label", "읽을 종류"); factBox.append(...facts);
@@ -886,7 +895,7 @@ window.ArkismDigests = (ctx) => {
     more.open = !!(r.cron || r.after_consolidation || r.min_interval || r.strategy || r.full_refresh_cron || r.budget || r.tag_groups?.length || r.fact_types?.length || r.include_chunks || r.recall_max_tokens || r.response_schema);
     more.append(el("summary", "", "자세히"), field("일정 (분 시 일 월 요일, UTC)", cron),
       button("일정 미리보기", "small", null, () => void previewCron(cron.value.trim(), preview)), preview, check, field("최소 간격", gap), strategy, field("전체 다시 쓰기 일정 (UTC)", full), budget,
-      match, field("태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)", groups), field("읽을 종류", factBox), chunkCheck,
+      match, field(advancedGroups ? "고급 태그 조건 (JSON)" : "태그 조건 (한 줄에 하나, 모두 맞아야 해요. + 는 모두, | 는 하나라도, - 는 빼기)", groups), field("읽을 종류", factBox), chunkCheck,
       field("읽을 기억의 최대 양 (토큰, 비우면 제한 없음)", recall), field("요약 모양 (JSON Schema, 비우면 글로 써요)", schema));
     const form = el("div", "insight-edit");
     form.append(field("제목", title), field("질문", q), field("이 태그가 붙은 기억만 읽기 (쉼표로 나눠요)", tags), mode, folder, more);
@@ -895,12 +904,21 @@ window.ArkismDigests = (ctx) => {
     btns.append(button("저장", "primary small", null, () => {
       let shape;
       try { shape = schema.value.trim() ? JSON.parse(schema.value) : undefined; } catch { notice("요약 모양 JSON을 읽을 수 없어요. 중괄호로 감싼 JSON으로 적어 주세요."); return; }
+      let tagGroups;
+      if (advancedGroups) {
+        try {
+          tagGroups = JSON.parse(groups.value);
+          if (!Array.isArray(tagGroups) || !tagGroups.every(group => Array.isArray(group) && group.length > 0)) throw Error();
+        } catch { notice("고급 태그 조건은 JSON 배열로 입력하세요. 조건을 지우려면 []를 입력하세요."); return; }
+      } else {
+        tagGroups = D.tagGroups(groups.value);
+      }
       const kinds = picked();
       if (!kinds.length) { notice("읽을 종류를 하나 이상 골라 주세요."); return; }
       const tagList = globalThis.ArkismKeep.listOf(tags.value);
       void saveModel(m, btns, { title: title.value.trim(), query: q.value.trim(), ...D.folderBody(inWiki, folder.value),
         refresh: D.refreshBody(r, { mode: mode.value, cron: cron.value, after_consolidation: after.checked, min_interval: gap.value, strategy: strategy.value, full_refresh_cron: full.value, budget: budget.value,
-          tags: tagList, tags_match: tagList.length ? match.value : "", tag_groups: D.tagGroups(groups.value), fact_types: kinds.length < FACT_TYPES.length ? kinds : [], include_chunks: chunks.checked,
+          tags: tagList, tags_match: tagList.length ? match.value : "", tag_groups: tagGroups, fact_types: kinds.length < FACT_TYPES.length ? kinds : [], include_chunks: chunks.checked,
           recall_max_tokens: Number.parseInt(recall.value, 10) > 0 ? Number.parseInt(recall.value, 10) : undefined, response_schema: shape }) });
     }),
     button("취소", "ghost small", null, () => { editing = null; if (!m) state.selected = null; detail(); }));
@@ -1128,7 +1146,6 @@ window.ArkismDigests.refreshBody = (base, v) => {
 // The folder part of a save: keep it (nothing), place it, or take it out of the wiki (no_folder, only when it was in).
 window.ArkismDigests.folderBody = (was, picked) => (picked === "\u0000none" ? (was == null ? {} : { no_folder: true }) : picked === was ? {} : { folder: picked });
 // Tag conditions as text, one line per group: "a+b | -c" = (a and b) or not c. Parsed into search tag_groups and back.
-// shortcut: a stored test with match any or exact over several tags reads back as all_strict; edit as JSON through the API to keep those.
 window.ArkismDigests.tagGroups = (text) => String(text || "").split("\n").map((line) => line.split("|").map((t) => t.trim()).filter(Boolean).map((t) => {
   const not = t.startsWith("-"), tags = [...new Set(t.replace(/^-\s*/, "").split("+").map((x) => x.trim()).filter(Boolean))];
   return { tags, ...(tags.length > 1 ? { match: "all_strict" } : {}), ...(not ? { not: true } : {}) };

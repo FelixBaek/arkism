@@ -663,6 +663,28 @@ test("새 주제 만들기 sends only what was filled in; an invalid schedule sa
   assert.equal(t.state.selected, "mm:n1");
 });
 
+test("editing the topic preserves nested, fuzzy, metadata and literal tag conditions", async () => {
+  const groups = [[{ or: [{ tags: ["a", "b"], match: "any", resolve: "fuzzy" }, { tags: ["C++", "a|b"], match: "exact" }] }],
+    [{ not: true, meta: { key: "status", value: "draft" } }]];
+  const m = { id: "x2", revision: 3, title: "배포", query: "배포 순서?", status: "active", refresh: { mode: "manual", tag_groups: groups } };
+  const t = setup({ routes: { "/v1/mental-models?": () => ({ items: [m] }), "/v1/wiki/tree": () => ({ folders: [] }),
+    "/v1/mental-models/x2": (_, o) => ({ id: "x2", ...JSON.parse(o.body) }), "/v1/observations?": () => ({ items: [] }) } });
+  t.state.caps = { role: "human" };
+  t.view.draw(); await dom.flush();
+  seg(t, "직접 정한 주제").click(); await dom.flush();
+  rows(t)[0].click(); await dom.flush();
+  btn(t.h.$("#detail"), "고치기").click(); await dom.flush();
+  const editor = t.h.$("#detail").querySelectorAll("textarea")[1];
+  assert.deepEqual(JSON.parse(editor.value), groups);
+  dom.input(editor, "{}");
+  btn(t.h.$("#detail"), "저장").click(); await dom.flush();
+  assert.match(t.notices.at(-1), /JSON 배열/);
+  assert.equal(sent(t, "/v1/mental-models/x2", "PATCH").length, 0);
+  dom.input(editor, JSON.stringify(groups));
+  btn(t.h.$("#detail"), "저장").click(); await dom.flush();
+  assert.deepEqual(sent(t, "/v1/mental-models/x2", "PATCH")[0].refresh.tag_groups, groups);
+});
+
 test("주제 고치기: tags, recall options, answer shape and the wiki folder go into the save; the folder list comes from the wiki tree", async () => {
   const m = { id: "x2", revision: 3, title: "배포", query: "배포 순서?", status: "active", folder: "ops", refresh: { mode: "manual", tags: ["deploy"], tag_groups: [[{ tags: ["a"] }]] } };
   const t = setup({ routes: { "/v1/mental-models?": () => ({ items: [m] }), "/v1/wiki/tree": () => ({ folders: [{ path: "ops", pages: 1 }, { path: "guides", pages: 0 }] }),
