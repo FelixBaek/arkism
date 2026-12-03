@@ -66,7 +66,7 @@ func TestSkillZipRepairHTTP(t *testing.T) {
 	post(f.human, false)
 	in.ZipRepair.BaseVersion = first.Record.ID
 	made := post(f.human, true)
-	if made.Skill.ActiveVersion != first.Record.ID || made.Version != 2 || made.Record.Status != "candidate" || made.Record.ApprovedBy != "" || made.Record.BaseVersion != first.Record.ID {
+	if made.Skill.ActiveVersion != first.Record.ID || made.Version != 2 || made.Record.Status != "candidate" || made.Record.ApprovedBy != "" || made.Record.SkillZipRepairBase != first.Record.ID || made.Record.BaseVersion != first.Record.ID {
 		t.Fatal("not an inert candidate")
 	}
 	post(f.human, false)

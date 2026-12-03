@@ -10,7 +10,7 @@ export async function historyFixture(el) {
   const analysis = {content_hash:hash}, text = JSON.stringify(analysis), textHash = await sha(text);
   const state = {scope,selected:"skill:demo",view:"skills",token:"qa"};
   const active = {id:ids[1],scope,analysis};
-  const control = {source, denied:false, long:false, requests:[], resolves:[], beforeResolve:async()=>{}, omitted:false};
+  const control = {source, reviewedPath:"reviewed-zip/"+bundle.sha256+"/SKILL.md", base:ids[1], lineage:false, denied:false, long:false, requests:[], resolves:[], beforeResolve:async()=>{}, omitted:false};
   const request = async (path,opts) => {
     control.requests.push(path);
     if (path.startsWith("/v1/skills/demo?")) return {id,scope,active_version:ids[1],version_history:control.long?[...ids,extra]:ids};
@@ -29,6 +29,7 @@ export async function historyFixture(el) {
     const i = older ? 0 : ids.findIndex(v=>path.startsWith("/v1/skill_versions/"+v+"?"));
     if (i<0 || opts?.method) throw Error("unexpected route");
     return {id:older?extra:ids[i],scope,skill_id:id,text,content_hash:textHash,analysis,approved_by:i?"tester":"",status:i?"active":"candidate",
+      base_version:i?"":control.base,skill_zip_repair_base:!i && control.lineage ? control.base : undefined,
       skill_bundle_sha256:i?"":bundle.sha256};
   };
   const panel = historyFileSearch({el,state,query:()=>"q=1",generation:0,request},{id,source_path:source},active,["guide.md"]);

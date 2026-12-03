@@ -552,7 +552,7 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	source := Record{OriginProduct: "arkism", SourceRef: in.Path, CollectedAt: &now, TrustLevel: "user_authored", Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: sourceID, Scope: in.Scope, Kind: "skill_file", Status: statusActive, Revision: 1, Text: in.Content, ContentHash: contentHash, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role}
 	source.SkillBundle = in.Bundle
 	source.Sources = []SourceRef{sourceReference(source, "original")}
-	version := Record{ComparisonPlan: in.ComparisonPlan, SkillOrigin: in.Origin, SkillCompatibility: in.Compatibility, Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: versionID, Scope: in.Scope, Kind: importedSkillBaselineKind, Status: statusActive, Revision: 1, Text: structuredText(analysis), Summary: analysis.Description, Analysis: &analysis, SkillID: in.SkillID, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role, ApprovedBy: decision.PrincipalID}
+	version := Record{SkillZipRepairBase: in.repairBase, ComparisonPlan: in.ComparisonPlan, SkillOrigin: in.Origin, SkillCompatibility: in.Compatibility, Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: versionID, Scope: in.Scope, Kind: importedSkillBaselineKind, Status: statusActive, Revision: 1, Text: structuredText(analysis), Summary: analysis.Description, Analysis: &analysis, SkillID: in.SkillID, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role, ApprovedBy: decision.PrincipalID}
 	if in.Bundle != nil {
 		version.SkillBundleSHA256 = in.Bundle.SHA256
 	}

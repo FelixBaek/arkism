@@ -29,13 +29,22 @@ export function historyPath(files, requested, skillID, source) {
 
 function matches(a,b,version,source,requested,id) {
   if (!source || a.id === b.id || b.id !== version.id || b.hash !== version.analysis?.content_hash ||
-      a.hash !== b.hash || a.history.source !== source || b.history.source !== source ||
+      a.hash !== b.hash || b.history.source !== source ||
       !b.history.current || b.history.status !== "active" || !b.history.approved ||
       a.history.current || !Object.hasOwn(states,a.history.status) ||
       (a.history.status === "approved" && !a.history.approved) ||
       !Array.isArray(b.history.missing) || !b.history.missing.includes(requested)) return;
-  const path = historyPath(a.files,requested,id,source), file = a.files?.get(path);
-  if (file && !file.omitted) return {path, digest:file.sha256, status:a.history.status};
+  let separate = false;
+  if (a.history.source !== source) {
+    if (a.history.base !== b.id || !a.history.bundleHash || typeof a.history.source !== "string") return;
+    const root = "reviewed-zip/" + a.history.bundleHash + "/";
+    if (!a.history.source || !a.history.source.replaceAll("\\","/").endsWith("/SKILL.md")) return;
+    if (a.history.repairBase && (a.history.repairBase !== b.id || !a.history.source.startsWith(root) ||
+        !validPath(a.history.source.slice(root.length)))) return;
+    separate = !a.history.repairBase;
+  }
+  const path = historyPath(a.files,requested,id,a.history.source), file = a.files?.get(path);
+  if (file && !file.omitted) return {path, digest:file.sha256, status:a.history.status, separate, source:a.history.source};
 }
 
 export function historyFileSearch(deps, row, version, missing) {
@@ -60,7 +69,7 @@ export function historyFileSearch(deps, row, version, missing) {
       const history = skill.version_history ?? [skill.active_version];
       if (!Array.isArray(history) || !history.includes(version.id) || new Set(history).size !== history.length) throw Error();
       const snapshot = {...skill,version_history:history};
-      const results = [], source = row.source_path;
+      const results = [], separateSources = [], source = row.source_path;
       const b = history.length > 1 ? await historyApprovedEvidence(deps,snapshot,current) : null;
       let incomplete = false;
       for (let index = history.length - 1; index >= 0 && current(); index--) {
@@ -78,14 +87,31 @@ export function historyFileSearch(deps, row, version, missing) {
               const pair = await selectionEvidence(deps,snapshot,index,live,{path:found.path});
               const fresh = matches(pair.a,pair.b,version,source,name,row.id);
               if (!live() || fresh?.path !== found.path || fresh.digest !== found.digest ||
-                  fresh.status !== found.status || typeof pair.a.history.text !== "string") throw Error();
+                  fresh.status !== found.status || fresh.separate !== found.separate || fresh.source !== found.source || typeof pair.a.history.text !== "string") throw Error();
               return pair.a.history.text;
             };
-            results.push(companionPreview(deps,row,version,found.path,found.digest,label,read));
+            if (found.source !== source) label.append(" · ",el("span","","가져온 경로")," ",el("code","",found.source));
+            const entries = found.separate ? separateSources : results;
+            entries.push(companionPreview(deps,row,version,found.path,found.digest,label,read));
           }
         } catch { incomplete = true; }
       }
       if (!current()) return;
+      if (separateSources.length) {
+        const other = el("details");
+        const review = el("summary","v4s-link");
+        review.append(el("span","","기타"), " · ", el("span","","가져온 경로"), " · ", el("span","","후보 검토"));
+        other.append(review);
+        // Defer attaching candidate controls until this independent source is explicitly reviewed.
+        other.addEventListener("toggle", () => {
+          for (const entry of separateSources) {
+            entry.open = false;
+            entry.remove();
+            if (other.open && current()) other.append(entry);
+          }
+        });
+        results.push(other);
+      }
       if (incomplete) results.push(el("small","meta",unavailable));
       if (!results.length) results.push(el("small","meta","검색 결과 없음"));
       body.replaceChildren(...results);

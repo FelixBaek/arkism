@@ -186,6 +186,7 @@ async function selectionItems(deps,skill,pins,isCurrent,historyFile,checkLinks) 
       if (v.status !== item.validation_status || item.deprecated || !analysis || analysis.content_hash !== item.content_hash ||
           (v.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "") || !isCurrent()) fail();
       history = {status:v.status, approved:!!v.approved_by, source:item.provenance_summary?.source_path,
+        base:v.base_version, repairBase:v.skill_zip_repair_base, bundleHash:v.skill_bundle_sha256,
         current:item.latest_approved, missing:item.missing_links || []};
       if (item === batch.items[0] && historyFile.path && !files?.get(historyFile.path)?.omitted) {
         history.text = item.bundle?.files.find(f => f.path === historyFile.path)?.content;
