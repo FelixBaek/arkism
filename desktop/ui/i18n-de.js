@@ -2,6 +2,9 @@
 // i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.
 (window.ArkismI18nDicts ||= {})["de"] = {
  "strings": {
+ "검색 순위는 문구 일치를 확인하지 않아요. 비교를 누르면 선택한 두 스킬의 승인 SKILL.md에서 확인해요.": "Die Rangfolge prüft keine exakten Texttreffer. Wähle „Vergleichen“, um die freigegebenen SKILL.md-Dateien beider Skills zu prüfen.",
+ "승인 SKILL.md에서 찾음": "In der freigegebenen SKILL.md gefunden",
+ "승인 SKILL.md에 없음": "In der freigegebenen SKILL.md nicht gefunden",
  "다름": "Unterschiedlich",
  "지문만 제공": "Nur Prüfsumme",
  "표시된 누락 경로 (최대 32개)": "Angezeigte fehlende Pfade (maximal 32)",

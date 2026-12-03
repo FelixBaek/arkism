@@ -59,6 +59,25 @@ test("manual comparison is on demand, excludes self, crosses pages and keeps ins
   assert.equal(panel.querySelector("pre"),null);
 });
 
+test("purpose literals use only the two selected approved instructions after authorization",async()=>{
+  const {skillPairView}=await import("./modules/skillPairView.mjs");
+  const f=fixture(["first\nCedarDial-QA-361", "compiler"]);
+  const request=(path,opts)=>path==="/v1/search"?Promise.resolve({items:[{...f.versions[1],collection:"skill_versions"}]}):f.deps.request(path,opts);
+  const panel=skillPairView({...f.deps,request},f.rows[0]);f.doc.body.append(panel);panel.open=true;
+  const input=panel.querySelector("input"), click=text=>panel.querySelectorAll("button").find(b=>b.textContent===text).fire("click");
+  input.value='CedarDial-QA-361 "hidden file"';await click("용도로 찾기");
+  assert.ok(panel.querySelector(".skill-literal-note"));assert.equal(panel.querySelector("select").children.length,1);
+  assert.equal(panel.querySelector(".skill-literal-checks"),null);
+  await click("비교");
+  const [left,right]=panel.querySelectorAll(".skill-literal-checks");
+  assert.match(left.textContent,/CedarDial-QA-361 · 승인 SKILL.md에서 찾음 · L2/);
+  assert.match(right.textContent,/CedarDial-QA-361 · 승인 SKILL.md에 없음/);
+  assert.match(left.textContent,/hidden file · 승인 SKILL.md에 없음/);
+  input.value="end-to-end comparisons";await input.fire("input");
+  assert.equal(panel.querySelector(".skill-literal-checks"),null);
+  await click("용도로 찾기");await click("비교");assert.equal(panel.querySelector(".skill-literal-checks"),null);
+});
+
 test("reject swapped, revoked, stale, cross-scope and tampered pairs",async()=>{
   const {approvedPairEvidence}=await import("./modules/skillSelectionView.mjs");
   const f=fixture();

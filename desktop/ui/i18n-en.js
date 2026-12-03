@@ -4,6 +4,9 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "검색 순위는 문구 일치를 확인하지 않아요. 비교를 누르면 선택한 두 스킬의 승인 SKILL.md에서 확인해요.": "Search rankings do not check for exact text. Select Compare to check the approved SKILL.md of both skills.",
+  "승인 SKILL.md에서 찾음": "Found in approved SKILL.md",
+  "승인 SKILL.md에 없음": "Absent from approved SKILL.md",
   "다름": "Different",
   "지문만 제공": "Fingerprint only",
   "표시된 누락 경로 (최대 32개)": "Missing paths shown (up to 32)",

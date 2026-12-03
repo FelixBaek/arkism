@@ -1,3 +1,4 @@
+import { purposeLiterals, showLiteralChecks } from "./skillPurposeLiterals.mjs";
 import { renderLineDiff } from "./skillLineDiff.mjs";
 import { approvedPairEvidence, compareUTF8, matchesScope, omissionReason } from "./skillSelectionView.mjs";
 
@@ -24,7 +25,7 @@ function companionWarnings({el,raw}, version) {
   return warnings;
 }
 
-function comparison(deps, pair) {
+function comparison(deps, pair, terms) {
   const {el, raw} = deps, [a,b] = pair, box = el("div");
   const same = v => v ? "같음" : "다름";
   function status(label, value) {
@@ -54,7 +55,9 @@ function comparison(deps, pair) {
       body.append(el("mark","",lines[first]));
       if (first + 1 < lines.length) body.append("\n" + lines.slice(first+1).join("\n"));
     } else body.append(v.body);
-    col.append(raw(el("strong","",v.name || v.id)), raw(el("p","meta",v.id + " @" + v.version)), ...companionWarnings(deps,v), body);
+    col.append(raw(el("strong","",v.name || v.id)), raw(el("p","meta",v.id + " @" + v.version)));
+    if (terms.length) col.append(showLiteralChecks(deps,v,terms));
+    col.append(...companionWarnings(deps,v),body);
     const hashes = el("details");
     hashes.append(el("summary","","SHA-256"),el("p","meta","본문"),raw(el("code","",v.bodyHash)),
       el("p","meta","보조 파일 지문"),v.bundleHash ? raw(el("code","",v.bundleHash)) : el("span","","명세 미기재"));
@@ -165,6 +168,7 @@ export function skillPairView(deps, left) {
       if (!Array.isArray(page?.items) || page.items.length > 50 || typeof page.next_cursor !== "string" ||
           (cursor && page.next_cursor === cursor)) throw Error("invalid_page");
       const rows = page.items.filter(row => row.id !== left.id);
+      const terms = byPurpose ? purposeLiterals(words) : [];
       result.replaceChildren();
       if (rows.length) {
         const pick = el("select"), choice = el("label","field","선택");
@@ -176,6 +180,11 @@ export function skillPairView(deps, left) {
         });
         pick.value = "0";
         choice.append(pick);
+        if (terms.length) {
+          const note=el("p","meta skill-literal-note","검색 순위는 문구 일치를 확인하지 않아요. 비교를 누르면 선택한 두 스킬의 승인 SKILL.md에서 확인해요.");
+          for (const term of terms) note.append(" ",raw(el("code","",term.text)));
+          controls.append(note);
+        }
         pick.addEventListener("change",() => { turn++; result.replaceChildren(); });
         if (byPurpose) controls.append(el("p","meta",rows.some(row => !row.purposeEvidence)
           ? "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요."
@@ -186,7 +195,7 @@ export function skillPairView(deps, left) {
           result.replaceChildren(loading());
           try {
             const pair = await approvedPairEvidence(deps,left,rows[Number(pick.value)],() => live(current));
-            if (live(current)) result.replaceChildren(comparison(deps,pair));
+            if (live(current)) result.replaceChildren(comparison(deps,pair,terms));
           } catch { if (live(current)) result.replaceChildren(warning()); }
         }));
       } else result.append(el("p","meta","검색 결과 없음"));
