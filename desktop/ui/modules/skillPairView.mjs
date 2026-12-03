@@ -65,7 +65,10 @@ function comparison(deps, pair) {
   const paths = [...new Set(pair.flatMap(v => v.files ? [...v.files.keys()] : []))].sort(compareUTF8);
   if (!paths.length) return box;
   const pick = el("select"), label = el("label","field","보조 파일 지문"), detail = el("div");
-  const differs = path => a.files?.get(path)?.sha256 !== b.files?.get(path)?.sha256;
+  function differs(path) {
+    const left = a.files?.get(path), right = b.files?.get(path);
+    return left?.sha256 !== right?.sha256 || left?.omitted !== right?.omitted;
+  }
   for (const path of paths) {
     const op = raw(el("option","",path));
     op.value = path;

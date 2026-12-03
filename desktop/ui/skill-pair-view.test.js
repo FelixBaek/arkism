@@ -129,9 +129,13 @@ test("bounded edits reconstruct both texts including blank lines, duplicates and
 test("matching fingerprints preserve per-version access warnings and the missing path display cap",async()=>{
   const {skillPairView}=await import("./modules/skillPairView.mjs");
   const f=fixture(["same","same"]);
-  const {sha256,files}=f.items[0].bundle;
-  f.items[1].bundle={sha256,files:[{path:"guide.md",sha256:files[0].sha256,size:files[0].content.length,omitted:"secret"}]};
-  f.rows[1].skill_bundle_sha256=f.versions[1].skill_bundle_sha256=sha256;
+  const [guide]=f.items[0].bundle.files;
+  const common={path:"a.md",content:"same file",sha256:sha("same file")};
+  const files=[common,guide];
+  const sha256=sha(files.map(file=>file.path+"\n"+file.sha256+"\n").join(""));
+  f.items[0].bundle={sha256,files};
+  f.items[1].bundle={sha256,files:[common,{path:guide.path,sha256:guide.sha256,size:guide.content.length,omitted:"secret"}]};
+  for (const row of [...f.rows,...f.versions]) row.skill_bundle_sha256=sha256;
   f.items[0].missing_links=Array.from({length:32},(_,i)=>`ref/${i}.md`);
   const panel=skillPairView(f.deps,f.rows[0]);
   f.doc.body.append(panel);
@@ -148,5 +152,6 @@ test("matching fingerprints preserve per-version access warnings and the missing
   assert.deepEqual(missing.querySelectorAll("code").map(n=>n.textContent),f.items[0].missing_links);
   assert.equal(omitted.querySelector("summary").textContent,"본문이 보류된 보조 파일 · 1");
   assert.equal(omitted.querySelector("li").textContent,"guide.md · 민감 정보");
-  assert.ok(!panel.textContent.includes(files[0].content));
+  assert.equal(panel.querySelectorAll("select").at(-1).value,"guide.md");
+  assert.ok(!panel.textContent.includes(guide.content));
 });
