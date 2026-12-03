@@ -334,6 +334,10 @@ func TestRoutingUncertainDecisionDoesNotSelect(t *testing.T) {
 	if e != nil || got.SelectedID != "" || !got.Judgments[0].Conflict || !got.Judgments[0].NeedsHumanReview {
 		t.Fatalf("uncertain choice: %+v %v", got, e)
 	}
+	rows, err := f.svc.SkillRoutes(testCtx, f.human, scopeA)
+	if err != nil || len(rows) != 1 || rows[0].Selected != "" || rows[0].Suggested != "" {
+		t.Fatalf("conflicting candidate in decision history: %+v %v", rows, err)
+	}
 }
 
 type unscannedAuth struct{ inner Authorizer }
