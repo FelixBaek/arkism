@@ -160,9 +160,10 @@ test("local ZIP requires a verified preview and separate scoped submission", asy
   const panel = build();
   doc.body.append(panel);
   const input = panel.querySelector("input");
-  input.files = [{size:3*1024*1024}];
+  input.files = [{size:2*1024*1024+1}];
   await input.fire("change");
   assert.equal(requests.length,0);
+  assert.ok(panel.textContent.includes("선택한 ZIP이 2 MiB를 초과해요. 2 MiB 이하인 ZIP을 선택하세요."));
   input.files = [new Blob(["sample"])];
   await input.fire("change");
   assert.equal(requests.length,1);

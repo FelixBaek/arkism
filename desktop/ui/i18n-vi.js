@@ -20,6 +20,7 @@
  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Kiểm tra nguồn và nhu cầu. Khôi phục các đường dẫn cạnh SKILL.md đã cài, không ghi đè tệp.",
  "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Thư mục quản lý được kiểm tra lúc khởi động và khoảng 10 phút một lần. Xem thay đổi và đánh giá độc lập của cùng kỹ năng. Bản hiện tại giữ nguyên đến khi duyệt và áp dụng.",
  "로컬 ZIP 미리보기 (2 MiB 이하)": "Xem trước ZIP cục bộ (tối đa 2 MiB)",
+ "선택한 ZIP이 2 MiB를 초과해요. 2 MiB 이하인 ZIP을 선택하세요.": "Tệp ZIP đã chọn vượt quá 2 MiB. Hãy chọn tệp ZIP có dung lượng tối đa 2 MiB.",
  "승인본과 동일한 SKILL.md와 누락 파일을 담은 ZIP을 선택하세요. 추가할 모든 파일의 출처와 내용을 확인하세요. 후보만 저장하며 실행하지 않아요.": "Chọn ZIP có SKILL.md giống bản đã duyệt và các tệp còn thiếu. Kiểm tra nguồn và nội dung từng tệp thêm. Chỉ lưu bản đề xuất, không chạy tệp.",
  "ZIP에 UTF-8 텍스트로 읽을 수 없는 파일이 있어요. 이미지 등 바이너리 파일을 빼고 텍스트 문서는 UTF-8로 저장한 뒤 ZIP을 다시 선택하세요.": "ZIP chứa tệp không thể đọc dưới dạng văn bản UTF-8. Hãy bỏ các tệp nhị phân như hình ảnh, lưu tài liệu văn bản dưới dạng UTF-8 rồi chọn lại ZIP.",
  "ZIP을 확인하지 못했어요. 원문·경로·크기와 현재 버전 기록을 확인하세요.": "Không xác minh được ZIP. Kiểm tra nội dung, đường dẫn, kích thước và lịch sử phiên bản.",

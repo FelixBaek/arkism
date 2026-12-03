@@ -32,7 +32,10 @@ export function skillZipRepair(deps, skill, version, missing, review) {
       }
     };
     try {
-      if (file.size > 2 * 1024 * 1024) throw Error();
+      if (file.size > 2 * 1024 * 1024) {
+        result.replaceChildren(el("p", "meta", "선택한 ZIP이 2 MiB를 초과해요. 2 MiB 이하인 ZIP을 선택하세요."));
+        return;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (!current(seq)) return;
       let raw = "";
