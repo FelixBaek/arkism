@@ -38,6 +38,10 @@ func TestPostgresMixedSubjectRecall(t *testing.T) {
 		{"River Finch 로드맵의 라벨을 알려줘", true},
 		{"River   Finch 회의실 온도를 알려줘", false},
 		{"River Finch 말고 Amber Lake 로드맵을 알려줘", false},
+		{"Which roadmap label does the River Finch project use?", true},
+		{"Which meeting room does the River Finch project use?", false},
+		{"Which roadmap label does the River Finch project use for every release review?", false},
+		{"Which roadmap label does the River Finch project use instead of Amber Lake?", false},
 	} {
 		out := f.search(f.human, SearchInput{Scope: scopeA, Query: tc.query, Purpose: "answer", Limit: 5})
 		named := []string{}
