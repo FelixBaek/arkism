@@ -673,7 +673,8 @@ test("approved companion list retries, shows hash-only files, and reopens withou
   assert.equal(resolveCalls, 2);
   const preview = list.querySelector("details");
   assert.ok(preview);
-  assert.equal(list.querySelectorAll("details").length, 1);
+  assert.equal(list.querySelectorAll("details").length, 2);
+  assert.match(list.querySelectorAll("details")[1].textContent, /버전 기록.*찾기/);
   assert.equal(preview.querySelector("pre"), null);
   preview.open = true;
   await preview.fire("toggle");
