@@ -471,12 +471,7 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 			return item, nil
 		}
 	}
-	if latest {
-		err = checkActiveSkill(ctx, tx, version)
-	} else if includeFormats {
-		err = checkRecheckApproval(ctx, tx, parent, version, number)
-	}
-	if err != nil {
+	if err = checkResolvedApproval(ctx, tx, parent, version, number, latest, includeFormats); err != nil {
 		if !trialDomainError(err) {
 			return item, err
 		}
@@ -501,8 +496,11 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 // skillRefVersion picks the version a ref names, or returns its per-ref error code.
 // An exact ordinary resolve can replay candidates and historical snapshots.
 // A comparison of approvals must also revalidate the historical evidence.
-func checkRecheckApproval(ctx context.Context, tx Tx, parent, version Record, number int) error {
-	if version.Status == "active" {
+func checkResolvedApproval(ctx context.Context, tx Tx, parent, version Record, number int, latest, recheck bool) error {
+	if !latest && !recheck {
+		return nil
+	}
+	if latest || version.Status == "active" {
 		return checkActiveSkill(ctx, tx, version)
 	}
 	if !live(parent) || (version.Status != "approved" && version.Status != "superseded") || version.ApprovedBy == "" {
