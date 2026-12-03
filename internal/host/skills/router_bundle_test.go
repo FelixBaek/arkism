@@ -264,7 +264,25 @@ func TestLoadReportsMissingLinksInApprovedInstructions(t *testing.T) {
 	body := "Read [script](./scripts/run.py) and [notes](notes.md#usage). Repeat [notes](./notes.md). Skip `[sample](example.md)` and [site](https://example.com/) or [folder](references)."
 	s.item["instructions"], s.item["content_hash"] = body, digest([]byte(body))
 	out := mustLoad(t, "demo", "")
+	if field(out, "file_availability_note") != nil {
+		t.Fatal(out)
+	}
 	if got := canon(t, field(out, "links_missing_from_approved_bundle")); got != `["notes.md"]` {
 		t.Fatal(got)
+	}
+}
+
+func TestLegacyInstructionsExplainUnavailableCompanions(t *testing.T) {
+	s := newPinned(t)
+	delete(s.item, "bundle")
+	s.item["provenance_summary"] = map[string]any{"source_path": filepath.Join(t.TempDir(), "moved", "SKILL.md")}
+	body := "Read [notes](references/notes.md)."
+	s.item["instructions"], s.item["content_hash"] = body, digest([]byte(body))
+	loaded := mustLoad(t, "demo", "")
+	if field(loaded, "bundle") != nil || field(loaded, "content") != body || field(loaded, "file_availability_note") != unavailableCompanions {
+		t.Fatal(loaded)
+	}
+	if _, err := readSkillFile(refOf(loaded), "references/notes.md"); err == nil || err.Error() != "no_bundle: "+unavailableCompanions {
+		t.Fatal(err)
 	}
 }

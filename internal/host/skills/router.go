@@ -425,6 +425,9 @@ func pyJoin(a, b string) string {
 	return filepath.Join(a, b)
 }
 
+// Keep bundle=null for legacy clients when the resolved version has no usable file source.
+const unavailableCompanions = "이 버전에는 저장된 보조 파일 묶음이 없고 이 PC에서도 연결된 스킬 폴더를 열 수 없습니다. 본문에 표시된 누락 경로는 Arkism 스킬 상세의 ‘버전 기록 · 찾기’에서 다른 버전의 파일을 조회할 수 있습니다."
+
 // readSkillFile reads one text file of a loaded skill's bundle (read-only, confined to the bundle root).
 func readSkillFile(ref, path string) (host.Obj, error) {
 	loaded, ok := loadedSkills[ref]
@@ -440,7 +443,7 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 	}
 	bundle := localBundle(str(orMap(item["provenance_summary"])["source_path"]))
 	if bundle == nil {
-		return nil, errors.New("no_bundle: this skill has no folder under the skill root")
+		return nil, errors.New("no_bundle: " + unavailableCompanions)
 	}
 	current, err := resolvedCompanionVersion(item)
 	if err != nil {
@@ -681,6 +684,9 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
 	if missing := missingSkillLinks(str(item["instructions"]), func(path string) bool { return pinnedCompanion(approvedFiles, path, item) != nil }); len(missing) > 0 {
 		result.Set("links_missing_from_approved_bundle", missing)
+		if listing == nil {
+			result.Set("file_availability_note", unavailableCompanions)
+		}
 	}
 	return result, nil
 }
