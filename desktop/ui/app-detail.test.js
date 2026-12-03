@@ -164,6 +164,38 @@ test("새 스킬 제안: a bad name is refused, 스킬 만들기 installs it and
   await home();
 });
 
+test("storage quota does not hide a successful installation or undo a dismissal", async ctx => {
+  const owner = deps.ArkismPages.skillPrefs.current();
+  const keys = ["arkism.skillSuggest", "arkism.similarDismissed"];
+  const previous = keys.map(k => owner.read(k));
+  const original = app.storage.setItem.bind(app.storage);
+  const mock = ctx.mock.method(app.storage, "setItem", (k,v) => {
+    if (keys.some(name => k.startsWith(name + ".v2."))) throw new DOMException("full", "QuotaExceededError");
+    original(k,v);
+  });
+  try {
+    owner.write(keys[0], JSON.stringify(suggest));
+    await openTodo(/주간 보고/);
+    await press(/스킬 만들기/, 4000);
+    await waitNotice(/만들었어요/);
+    assert.match(t(app.$("#notice")), /만들었어요/);
+    assert.ok(JSON.parse(owner.read(keys[0])).dismissed.includes("weekly-report"));
+    owner.write(keys[0], JSON.stringify(suggest));
+    await openTodo(/주간 보고/);
+    await press(/스킬이 아니에요/, 200);
+    assert.ok(JSON.parse(owner.read(keys[0])).dismissed.includes("weekly-report"));
+    owner.write(keys[1], "[]");
+    await openAll(/비슷한 스킬/);
+    await press(/다른 스킬이에요/, 200);
+    assert.equal(JSON.parse(owner.read(keys[1])).length, 1);
+    assert.equal(owner.sessionOnly,true);
+  } finally {
+    mock.mock.restore();
+    owner.write(keys[0], previous[0] || JSON.stringify(suggest));
+    owner.write(keys[1], previous[1] || "[]");
+  }
+});
+
 test("Home's 다시 불러오기 link reads the lists again and leaves the sub-pages", async () => {
   await home();
   // Figma 1583:89751: 분석 상태 · 다시 분석 · 다시 불러오기 left of 전체 항목 보기

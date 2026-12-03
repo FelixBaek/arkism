@@ -496,7 +496,7 @@ test("카테고리: draft edits, the save bar, order and delete", async () => {
 });
 
 
-test("고급: ComfyUI address, settings transfer, doctor, backups and erase", async () => {
+test("고급: ComfyUI address, settings transfer, doctor, backups and erase", async ctx => {
   Object.assign(app.fake, {
     doctor: ({ fix }) => ({ checks: [{ status: "ok", message: "연결" }, { status: "warn", message: "수집 늦음", fix: "다시 시도" }, { status: "fail", message: "디스크 부족" }], summary: { ok: 1, warn: 1, fail: 1 }, fixes: fix ? [{ message: "수집을 다시 시도했어요." }] : [] }),
     local_backups: { backups: Array.from({ length: 12 }, (_, i) => ({ name: `arkism-202610${String(i + 10)}-010203`, created: `202610${String(i + 10)}-010203`, bytes: i ? 4096 : 3 * 1048576, auto: i % 2 === 0, app_version: i ? "0.1.1" : "" })) },
@@ -562,6 +562,21 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   assert.equal(scoped.source, "account-scoped");
   assert.equal(scoped.values.items[0].name, "legacy-notes");
   assert.equal(app.window.localStorage.getItem("arkism.skillSuggest"), legacy);
+  const originalWrite = app.storage.setItem.bind(app.storage);
+  const blocked = ctx.mock.method(app.storage, "setItem", (k,v) => {
+    if (/^arkism\.(skillSuggest|similarDismissed)\.v2\./.test(k)) throw new DOMException("storage blocked", "SecurityError");
+    originalWrite(k,v);
+  });
+  try {
+    const previousReloads = app.window._reloaded;
+    nextFile = file(legacyFile);
+    await press("스킬 제안 가져오기", side()); await app.settle(700);
+    assert.match(notice(), /이번 연결에서만/);
+    assert.equal(app.window._reloaded, previousReloads);
+    blobs = [];
+    await press("스킬 제안 내보내기", side());
+    assert.equal(JSON.parse(await blobs[0].text()).values.items[0].name, "legacy-notes");
+  } finally { blocked.mock.restore(); }
   nextFile = null;
 
   answers.push(false); await press("이 백업으로 되돌리기");
