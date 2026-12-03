@@ -1,9 +1,9 @@
 package memory
 
 import (
+	"github.com/FelixBaek/arkism/internal/recalltext"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // preferLabelPair breaks a vector ambiguity when the query names two labels
@@ -13,7 +13,7 @@ func preferLabelPair(query string, hits []Hit) []Hit {
 	if len(hits) < 2 || len(hits[0].Tags) == 0 || !slices.Contains(hits[0].Reasons, reasonVector) {
 		return hits
 	}
-	query = labelQuery(query)
+	query = recalltext.LabelQuery(query)
 	matches := map[string]int{}
 	best := -1
 	for i, h := range hits {
@@ -80,65 +80,12 @@ func useLabelPair(in SearchInput) bool {
 	return !in.IncludeInactive && len(in.Modes) == 0 && in.Rerank != rerankOff && in.retrievalQuery == "" && in.RelatedTo == nil
 }
 
-func labelQuery(query string) string {
-	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune("?!,。？！", r)
-	}), " ") + " "
-}
-
 // LiteralRecallLabels returns visible labels explicitly named in the query.
-// Quoted phrases count as literal evidence, without changing retrieval rank.
 func LiteralRecallLabels(query string, labels []string) []string {
-	q := labelQuery(query)
-	quoted := strings.ContainsAny(q, "\"'“‘「『«")
-	var found []string
-	for _, label := range labels {
-		phrase := strings.ToLower(label)
-		if IsRecallLabel(label) && (strings.Contains(q, " "+phrase+" ") || quoted && mentionsQuotedRecallLabel(q, phrase)) {
-			found = append(found, label)
-		}
-	}
-	return found
+	return recalltext.LiteralRecallLabels(query, labels)
 }
 
-func mentionsQuotedRecallLabel(query, label string) bool {
-	for _, pair := range [][2]string{{"“", "”"}, {"‘", "’"}, {"\"", "\""}, {"'", "'"}, {"「", "」"}, {"『", "』"}, {"«", "»"}} {
-		if strings.Contains(query, " "+pair[0]+label+pair[1]+" ") {
-			return true
-		}
-	}
-	return false
-}
-
-// TiedPartialRecallWords compares visible text only. Require the same
-// nonempty, incomplete set of normalized query words in every result.
-// No distances, synonyms, thresholds or semantic judgments enter this check.
+// TiedPartialRecallWords checks whether the visible texts cover the same incomplete question.
 func TiedPartialRecallWords(query string, texts []string) bool {
-	if len(texts) < 2 {
-		return false
-	}
-	terms := slices.DeleteFunc(SearchTokens(query), func(s string) bool { return searchQueryScaffolding[s] })
-	if len(terms) < 2 {
-		return false
-	}
-	var first []bool
-	for _, text := range texts {
-		have := make(map[string]bool)
-		for _, word := range SearchTokens(text) {
-			have[word] = true
-		}
-		found := make([]bool, len(terms))
-		for i, term := range terms {
-			found[i] = have[term]
-		}
-		if first == nil {
-			if !slices.Contains(found, true) || !slices.Contains(found, false) {
-				return false
-			}
-			first = found
-		} else if !slices.Equal(first, found) {
-			return false
-		}
-	}
-	return true
+	return recalltext.TiedPartialRecallWords(query, texts)
 }

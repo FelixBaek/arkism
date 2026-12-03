@@ -1,13 +1,11 @@
-// Package recallevidence compares only the records a caller is about to display.
-package recallevidence
+package recalltext
 
 import (
 	"slices"
 	"strings"
-
-	"github.com/FelixBaek/arkism/internal/memory"
 )
 
+// Row contains only the tags and snippet selected for a single recall result.
 type Row struct {
 	Tags []string
 	Text string
@@ -18,7 +16,7 @@ func Labels(value any) []string {
 	items, _ := value.([]any)
 	var labels []string
 	for _, item := range items {
-		if tag, ok := item.(string); ok && memory.IsRecallLabel(tag) {
+		if tag, ok := item.(string); ok && IsRecallLabel(tag) {
 			labels = append(labels, tag)
 		}
 	}
@@ -50,12 +48,12 @@ func indistinctRecallCases(hits []Row, query string) bool {
 	texts := make([]string, len(hits))
 	for i, h := range hits {
 		tags := h.Tags
-		if len(memory.LiteralRecallLabels(query, tags)) != 0 {
+		if len(LiteralRecallLabels(query, tags)) != 0 {
 			return false
 		}
 		texts[i] = h.Text
 	}
-	return texts[0] != texts[1] && memory.TiedPartialRecallWords(query, texts)
+	return texts[0] != texts[1] && TiedPartialRecallWords(query, texts)
 }
 
 func alternativeLabels(a, b []string) bool {
@@ -72,7 +70,7 @@ func singleTagMatches(hits []Row, query string) []string {
 	matches := make([]string, len(hits))
 	for i, h := range hits {
 		tags := h.Tags
-		named := memory.LiteralRecallLabels(query, tags)
+		named := LiteralRecallLabels(query, tags)
 		if len(named) > 1 || len(named) == 1 && len(tags) == 1 {
 			return nil
 		}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/FelixBaek/arkism/internal/recalltext"
 )
 
 // Tags are reviewer-owned labels on active memories. Editing them never
@@ -60,10 +62,7 @@ type TagRenameResult struct {
 	More    bool `json:"more"`
 }
 
-// systemTagPrefixes mark what the server writes itself: capture provenance that session archive
-// use checks read (session_archive.go) and the reserved "sys:" space. A human edit must not forge
-// or cut them.
-var systemTagPrefixes = []string{"session:", "event_id:", "event:", "trace:", "basis:", "sys:"}
+var systemTagPrefixes = recalltext.SystemTagPrefixes()
 
 // idTagPrefixes are system tags that hold one event's id: no use as a filter, so the tag list leaves them out.
 var idTagPrefixes = []string{"event_id:", "trace:"}
@@ -74,7 +73,7 @@ func tagHasPrefix(tag string, prefixes []string) bool {
 
 // IsRecallLabel reports whether a tag describes the memory rather than its capture provenance.
 func IsRecallLabel(tag string) bool {
-	return tag != "" && tag != "capture" && !tagHasPrefix(tag, systemTagPrefixes)
+	return recalltext.IsRecallLabel(tag)
 }
 
 // validTagEdit accepts plain labels only: valid, and no system tag.
