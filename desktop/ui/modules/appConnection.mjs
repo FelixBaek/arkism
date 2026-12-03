@@ -28,7 +28,7 @@ export function createAppConnection(deps) {
 
   function lock() {
     deps.skillPrefs?.reset();
-    deps.catalogQuery.reset(); deps.collectionPaging.reset(); deps.virtualList.clear(); deps.similarity.reset();
+    deps.catalogQuery.reset(); deps.collectionPaging.reset(); deps.virtualList.clear(); deps.similarity.reset(); deps.closeCatalogComparison?.();
     deps.memoryPages.reset(); deps.memoryResults.reset(); deps.maintenanceRecords.clear();
     deps.crew.reset();
     deps.usage.reset();

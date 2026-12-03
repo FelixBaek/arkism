@@ -6378,6 +6378,7 @@
  "이 버전의 비교 주소 저장": "Vergleichslink für diese Version speichern"
  },
  "patterns": {
+ "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
  "기존 보조 파일 {0}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.": "Der Kandidat behält alle {0} vorhandenen Begleitdateien. Das ZIP-Archiv benötigt nur die freigegebene SKILL.md und die wiederherzustellenden Dateien.",
  "인용 원문 {0} 보기": "Zitierte Quelle {0} ansehen",
  "인용 원문 {0}개": "Zitierte Quellen: {0}",

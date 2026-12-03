@@ -6378,6 +6378,7 @@
  "이 버전의 비교 주소 저장": "Salvar o link para esta versão"
  },
  "patterns": {
+ "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
  "기존 보조 파일 {0}개는 후보에 함께 보관됩니다. ZIP에는 승인된 SKILL.md와 복구할 파일만 넣어도 됩니다.": "A versão candidata mantém os {0} arquivos auxiliares existentes. O ZIP só precisa conter o SKILL.md aprovado e os arquivos a restaurar.",
  "인용 원문 {0} 보기": "Ver fonte citada {0}",
  "인용 원문 {0}개": "Fontes citadas: {0}",

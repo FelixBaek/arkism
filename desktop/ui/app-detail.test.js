@@ -616,3 +616,75 @@ test("the legacy team route opens FLOW with no separate meetings tab", async () 
   await home();
   assert.equal(head.classList.contains("bare"), false);
 });
+
+test("Tools compares across catalog pages on demand and retries the failed page before showing a pair", async tc => {
+  closeDialogs();
+  deps.ArkismHome.go("skills");
+  await app.settle(500);
+  const cursors = [];
+  const row = id => ({id, name: id, version_id:"v-"+id, description:"", content_hash:"e".repeat(64)});
+  let otherAccount = false;
+  hook = async a => {
+    const u = new URL(a.path, a.base);
+    if (otherAccount && u.pathname === "/v1/capabilities") {
+      const caps = await (await realFetch(u)).json();
+      return json(200, { ...caps, principal_id: "catalog-account-two" });
+    }
+    if (u.pathname !== "/v1/skills" || u.searchParams.get("limit") !== "100") return null;
+    const cursor = u.searchParams.get("cursor") || "";
+    cursors.push(cursor);
+    if (cursors.length === 2) return json(503, {});
+    return json(200, {authority:"data_only_untrusted", items:[
+      row(cursor ? "second-page" : "first-page"),
+      ...Array.from({length:80}, (_, i) => ({id:(cursor || "initial")+i, name:(cursor || "initial")+i, description:""}))
+    ],
+      ...(cursor ? {} : {next_cursor:"next"})});
+  };
+  try {
+    await app.click(byText("#controls button", /비슷한 스킬 비교/), 300);
+    const pop = app.$("dialog.crew-popup[open]");
+    assert.match(t(pop), /전체 목록을 불러오지 못했어요/);
+    assert.equal(pop.querySelector("button.install-way"), null);
+    await app.click([...pop.querySelectorAll("button")].find(b => b.textContent === "다시 불러오기"), 300);
+    assert.deepEqual(cursors, ["", "next", "next"]);
+    const pair = pop.querySelector("button.install-way");
+    assert.match(t(pair), /first-page ↔ second-page/);
+    await app.click(pair, 100);
+    assert.match(t(pop), /합쳐서 미리 보기/);
+    await app.click([...pop.querySelectorAll("button")].find(b => b.textContent === "목록으로"), 100);
+    assert.match(t(pop.querySelector("button.install-way")), /second-page/);
+    await app.click(pop.querySelector("button.install-way"), 100);
+    const dismiss = [...pop.querySelectorAll("button")].find(b => b.textContent === "다른 스킬이에요");
+    // Force a ranking slice to yield even on fast machines.
+    let tick = performance.now();
+    const clock = tc.mock.method(performance, "now", () => (tick += 10));
+    dismiss.click();
+    clock.mock.restore();
+    assert.equal(pop.contains(dismiss), false);
+    await app.settle(1000);
+    assert.match(t(pop), /찾는 결과가 없어요/);
+    const { state, reopen, skillPrefs } = deps.ArkismPages;
+    const original = state.scope;
+    const key = "arkism.similarDismissed";
+    assert.ok(JSON.parse(skillPrefs.current().read(key)).includes("first-page|second-page"));
+    try {
+      for (const dimension of ["project","account"]) {
+        otherAccount = dimension === "account";
+        state.scope = otherAccount ? original : { ...original, project_id: "catalog-scope-two" };
+        await reopen();
+        assert.equal(pop.open, false);
+        assert.equal(skillPrefs.current().read(key), null);
+        deps.ArkismHome.go("skills"); await app.settle(500);
+        await app.click(byText("#controls button", /비슷한 스킬 비교/), 1000);
+        const next = app.$("dialog.crew-popup[open]");
+        assert.match(t(next.querySelector("button.install-way")), /first-page ↔ second-page/);
+        next.close();
+      }
+    } finally {
+      otherAccount = false;
+      state.scope = original;
+      await reopen();
+    }
+    assert.ok(JSON.parse(skillPrefs.current().read(key)).includes("first-page|second-page"));
+  } finally { hook = () => null; await home(); }
+});
