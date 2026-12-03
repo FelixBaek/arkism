@@ -43,9 +43,11 @@ function contextStart(lines,line) {
 }
 export function referencePassages(text,name,matches) {
   const lines=text.split(/\r\n|\n|\r/), chosen=new Map(matches.map(m=>[m.line,m.at]));
+  const windows=matches.map(({line})=>[contextStart(lines,line),Math.min(lines.length,line+2)]);
+  windows.sort((a,b)=>a[0]-b[0]);
   const ranges=[];
-  for (const {line} of matches) {
-    const start=contextStart(lines,line),end=Math.min(lines.length,line+2),last=ranges.at(-1);
+  for (const [start,end] of windows) {
+    const last=ranges.at(-1);
     if (last && start<=last[1]+1) last[1]=Math.max(last[1],end);
     else ranges.push([start,end]);
   }
