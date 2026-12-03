@@ -109,7 +109,9 @@ func TestDeliveryIncompleteScanIsUnknownAndNeverFollowsLinks(t *testing.T) {
 		}
 	}
 	os.Remove(path)
-	os.Symlink(filepath.Join(f.root, "private-missing-target"), path)
+	if err := os.Symlink(filepath.Join(f.root, "private-missing-target"), path); err != nil {
+		t.Fatalf("create test symlink: %v", err)
+	}
 	if deliveryField(f.status(), "state") != "unknown" {
 		t.Fatal("followed a file link")
 	}

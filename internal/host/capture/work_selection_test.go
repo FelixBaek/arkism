@@ -93,7 +93,9 @@ func TestSelectionInvalidAndCorruptSelectionsAreNotUsed(t *testing.T) {
 	os.Remove(path)
 	original := filepath.Join(root, "target")
 	os.WriteFile(original, []byte(good("", nil)), 0o600)
-	os.Symlink(original, path)
+	if err := os.Symlink(original, path); err != nil {
+		t.Fatalf("create test symlink: %v", err)
+	}
 	if selectionSelected(cwd) != "" {
 		t.Fatal("symlink used")
 	}

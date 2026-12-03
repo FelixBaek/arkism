@@ -63,7 +63,9 @@ func TestArchiveCollectFindsEveryAgentFolderAndSkipsWhatItMust(t *testing.T) {
 	put(t, filepath.Join(home, ".grok/sessions/grok-sid/summary.json"), `{"a": 1}`+"\n")
 	put(t, filepath.Join(home, ".kiro/sessions/kiro-sid/messages.jsonl"), `{"a": 1}`+"\n")
 	put(t, filepath.Join(home, ".qwen/projects/q/private.jsonl"), `{"message": {"role": "user", "content": "<private>비밀</private>"}}`+"\n")
-	os.Symlink(filepath.Join(home, ".claude/projects/p/a.jsonl"), filepath.Join(home, ".claude/projects/p/link.jsonl"))
+	if err := os.Symlink(filepath.Join(home, ".claude/projects/p/a.jsonl"), filepath.Join(home, ".claude/projects/p/link.jsonl")); err != nil {
+		t.Fatalf("create test symlink: %v", err)
+	}
 	conv := filepath.Join(home, ".gemini/antigravity-cli/conversations/conv.db")
 	os.MkdirAll(filepath.Dir(conv), 0o700)
 	db, err := sqlite.Open(conv)
