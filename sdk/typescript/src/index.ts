@@ -506,7 +506,7 @@ export type DeletedEnvelope = { "deleted": boolean };
 export type TwinClaimsPage = { "items": ((Array<WireResponseTwinClaim> | null)); "authority": "data_only_untrusted" };
 export type WireResponseMemoryCatalogPage = { "items": ((Array<WireResponseRecord> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
 export type WireResponseCatalogFacets = { "kinds": (({ [key: string]: number } | null)); "repositories": (({ [key: string]: number } | null)); "categories": (({ [key: string]: number } | null)); "states": (({ [key: string]: number } | null)); "agents"?: { [key: string]: number }; "unclassified": number };
-export type WireRequestCatalogQueryInput = { "scope"?: WireRequestScope; "q"?: string; "state"?: string; "kind"?: string; "repository"?: string; "model"?: string; "category"?: string; "sort"?: string; "direction"?: number; "limit"?: number; "cursor"?: string; "categories"?: Array<WireRequestCatalogCategory>; "agents"?: Array<string>; "kept_ids"?: Array<string>; "collect_unused"?: ((boolean | null)); "format"?: string; "ids"?: Array<string> };
+export type WireRequestCatalogQueryInput = { "scope"?: WireRequestScope; "q"?: string; "state"?: string; "kind"?: string; "repository"?: string; "model"?: string; "category"?: string; "sort"?: string; "direction"?: number; "limit"?: number; "cursor"?: string; "categories"?: Array<WireRequestCatalogCategory>; "agents"?: Array<string>; "kept_ids"?: Array<string>; "collect_unused"?: ((boolean | null)); "format"?: string; "ids"?: Array<string>; "tags_all"?: Array<string> };
 export type WireRequestCatalogCategory = { "id"?: string; "rules"?: ((Array<((Array<string> | null))> | null)) };
 export type WireResponseSkillCatalogPage = { "items": ((Array<WireResponseSkillListItem> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
 export type WireResponseSkillListItem = { "skill_bundle_sha256"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string }; "content_chars"?: number; "enabled_after_scan"?: ((Array<string> | null)); "skill_file_reference"?: WireResponseSkillFileReference; "content_hash"?: string };
@@ -2225,7 +2225,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/wiki/graph`, query, undefined);
   }
   /** POST /v1/memories/query — Query all authorized memories */
-  post_v1_memories_query(body: ((WireRequestCatalogQueryInput) & { "limit"?: number; "q"?: string; "cursor"?: string; "direction"?: number; "sort"?: "" | "recent" | "old" | "used"; "state"?: "" | "active" | "idle" | "provenance"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
+  post_v1_memories_query(body: ((WireRequestCatalogQueryInput) & { "limit"?: number; "q"?: string; "tags_all"?: Array<string>; "cursor"?: string; "direction"?: number; "sort"?: "" | "recent" | "old" | "used"; "state"?: "" | "active" | "idle" | "provenance"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
     return this.request("POST", `/v1/memories/query`, undefined, body);
   }
   /** POST /v1/memory_candidates/query — Query all authorized memory_candidates */

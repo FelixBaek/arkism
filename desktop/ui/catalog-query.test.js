@@ -12,11 +12,13 @@ test('whole-catalog query and next page retain filters and bounded transfer', as
    const body=JSON.parse(init.body);calls.push({path,body});const start=Number(body.cursor)||0;
    return result(Array.from({length:50},(_,i)=>({id:String(start+i),text:body.q})),100,start?'':'50');
  }});
- state.query='Unloaded needle';state.kind='procedural';state.repo='far-repo';state.sort='old';
+ state.query='Unloaded needle';state.kind='procedural';state.repo='far-repo';state.sort='old';state.tagsAll=['Shift A','lab'];
  await catalog.more('memories');await catalog.more('memories');
  assert.equal(catalog.snapshot('memories').items.length,100);
  assert.equal(calls[0].body.q,'Unloaded needle');assert.equal(calls[1].body.cursor,'50');
  assert.equal(calls[1].body.kind,'procedural');assert.equal(calls[1].body.repository,'far-repo');assert.equal(calls[1].body.sort,'old');assert.equal(calls[1].body.limit,50);
+ assert.deepEqual(calls[1].body.tags_all,['Shift A','lab']);
+ state.tagsAll=[];await catalog.more('memories');assert.equal(calls[2].body.tags_all,undefined);assert.equal(calls[2].body.cursor,undefined);
 });
 test('refreshed selection wins over pinned data; late old-scope replies stay hidden',async()=>{
  const {createCatalogQuery}=await import('./modules/catalogQuery.mjs');const state=identity();let release,version=1;
