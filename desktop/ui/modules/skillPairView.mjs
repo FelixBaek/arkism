@@ -1,5 +1,5 @@
 import { renderLineDiff } from "./skillLineDiff.mjs";
-import { approvedPairEvidence, compareUTF8, omissionReason } from "./skillSelectionView.mjs";
+import { approvedPairEvidence, compareUTF8, matchesScope, omissionReason } from "./skillSelectionView.mjs";
 
 function companionWarnings({el,raw}, version) {
   const warnings = [];
@@ -94,6 +94,27 @@ function comparison(deps, pair) {
   return box;
 }
 
+// Only the words the user enters are sent to the configured embedding service.
+export async function purposeSkills(deps, query, isCurrent) {
+  const scope = {...deps.state.scope}, suffix = deps.query();
+  const limit = 6;
+  const hits = await deps.request("/v1/search",{method:"POST",body:JSON.stringify({
+    scope, query, purpose:"skills", modes:["vector"], limit
+  })});
+  if (!isCurrent()) return [];
+  if (!Array.isArray(hits?.items) || hits.items.length > limit) throw Error("invalid_search");
+  const eligible = hits.items.filter(hit => hit.collection === "skill_versions" && hit.status === "active" &&
+    matchesScope(hit,scope) && /^skill-[0-9a-f]{64}$/.test(hit.id));
+  const rows = await Promise.all(eligible.map(async hit => {
+    const v = await deps.request("/v1/skill_versions/"+encodeURIComponent(hit.id)+"?"+suffix);
+    if (!isCurrent() || !matchesScope(v,scope) || v.id !== hit.id || v.status !== "active" ||
+        !v.approved_by || !v.skill_id || !v.analysis?.content_hash) return null;
+    return {id:v.skill_id, version_id:v.id, name:v.analysis.name || v.skill_id,
+      content_hash:v.analysis.content_hash, skill_bundle_sha256:v.skill_bundle_sha256};
+  }));
+  return rows.filter(Boolean);
+}
+
 export function skillPairView(deps, left) {
   const {el,state,button,raw} = deps;
   const panel = el("details","skill-selection-compare skill-pair-compare");
@@ -114,13 +135,19 @@ export function skillPairView(deps, left) {
     controls.replaceChildren();
     result.replaceChildren();
   }
-  async function search(cursor = "") {
+  async function search(cursor = "", byPurpose = false) {
     clear();
     const n = turn;
     if (!live(n)) return;
     result.append(loading());
     try {
-      const page = await deps.request("/v1/skills/query",{method:"POST",body:JSON.stringify({
+      const words = input.value.trim();
+      if (byPurpose && !words) {
+        result.replaceChildren(el("p","meta","찾을 스킬의 용도를 입력하세요."));
+        input.focus();
+        return;
+      }
+      const page = byPurpose ? {items:await purposeSkills(deps,words,() => live(n)),next_cursor:""} : await deps.request("/v1/skills/query",{method:"POST",body:JSON.stringify({
         scope:state.scope, q:input.value.trim(), state:"all", sort:"name", limit:50, cursor
       })});
       if (!live(n)) return;
@@ -138,6 +165,7 @@ export function skillPairView(deps, left) {
         pick.value = "0";
         choice.append(pick);
         pick.addEventListener("change",() => { turn++; result.replaceChildren(); });
+        if (byPurpose) controls.append(el("p","meta","입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요."));
         controls.append(choice,button("비교","small",null,async () => {
           const current = ++turn;
           if (!live(current) || !pick.isConnected) return;
@@ -149,7 +177,9 @@ export function skillPairView(deps, left) {
         }));
       } else result.append(el("p","meta","검색 결과 없음"));
       if (page.next_cursor) controls.append(button("다음","small",null,() => search(page.next_cursor)));
-    } catch { if (live(n)) result.replaceChildren(warning()); }
+    } catch {
+      if (live(n)) result.replaceChildren(byPurpose ? el("p","meta","용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.") : warning());
+    }
   }
   input.addEventListener("input",clear);
   input.addEventListener("keydown",e => {
@@ -158,6 +188,6 @@ export function skillPairView(deps, left) {
   panel.addEventListener("toggle",() => { if (!panel.open) clear(); });
   panel.append(el("summary","","다른 승인 스킬과 비교"),
     el("p","meta","이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다."),
-    label,button("검색","small",null,() => search()),controls,result);
+    label,button("검색","small",null,() => search()),button("용도로 찾기","small",null,() => search("",true)),controls,result);
   return panel;
 }
