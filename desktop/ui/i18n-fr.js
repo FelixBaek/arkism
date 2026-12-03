@@ -3066,6 +3066,7 @@
  "확인하지 못했어요": "Vérification impossible",
  "다시 만들기": "Régénérer",
  "토큰 다시 만들기": "Régénérer le jeton",
+ "판정 모델 응답 실패": "Échec de la réponse du modèle d’évaluation",
  "판정 모델 없음": "Aucun modèle de jugement",
  "확신 낮음": "Confiance faible",
  "보낼 수 없는 스킬": "Compétence non envoyable",

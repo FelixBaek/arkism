@@ -8,7 +8,7 @@ window.ArkismSkillDecisions = (ctx) => {
   const num = (n) => Number(n || 0).toLocaleString(globalThis.ArkismI18n?.locale() || "ko-KR");
 
   // route_skills decisions (GET /v1/routing/skills): which skill, which judge, and why it fell back.
-  const DEGRADED = { jev_unavailable: "판정 모델 없음", jev_uncertain: "확신 낮음", transfer_denied: "보낼 수 없는 스킬" };
+  const DEGRADED = { jev_unavailable: "판정 모델 없음", skill_judge_failed: "판정 모델 응답 실패", jev_uncertain: "확신 낮음", transfer_denied: "보낼 수 없는 스킬" };
   const judge = (p) => (p === "rules" ? "규칙" : /^clef/i.test(p) ? "Clef" : /^jev/i.test(p) ? "Jev" : p);
   const SKILLS_SHOWN = 10;
   // What the agent did with the pick: the run's outcome once reported, else whether it loaded one.
@@ -19,7 +19,7 @@ window.ArkismSkillDecisions = (ctx) => {
     const why = (d.degraded || []).map((k) => DEGRADED[k] || k).join(" · ");
     const name = raw(el("span", "rtg-model", d.selected_name || d.selected || tr("고른 스킬 없음")));
     if (d.selected) name.title = d.selected;
-    r.append(el("span", "rtg-tag", judge(d.provider)), name, el("span", "rtg-ok", d.selected ? (why || "확정") : why || "후보 없음"),
+    r.append(el("span", "rtg-tag", judge(d.provider)), name, el("span", "rtg-ok", d.selected ? (why || (d.provider === "rules" ? "규칙" : "확정")) : why || "후보 없음"),
       el("span", "rtg-num", tr(`후보 ${d.candidates}`)), el("span", "rtg-num", used(d)), el("span", "rtg-num", ago ? ago(d.at) : ""));
     return r;
   }

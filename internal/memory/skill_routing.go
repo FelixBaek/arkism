@@ -67,7 +67,10 @@ type MeteredSkillJudge interface {
 // ruleRoute applies its pick with no judge, so a pick needs confident (see
 // ruleRouteConfident); otherwise the candidates are offered unconfirmed.
 func ruleRoute(candidates []SkillCandidate, reason string, confident bool) RouteResult {
-	out := RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}, Degraded: []string{reason}}
+	out := RouteResult{Provider: "rules", Authority: AuthorityDataOnly, Judgments: []SkillJudgment{}}
+	if reason != "" {
+		out.Degraded = []string{reason}
+	}
 	if len(candidates) > 0 && confident {
 		out.SelectedID = candidates[0].ID
 	}
@@ -299,7 +302,8 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	slices.SortStableFunc(bundle.Items, func(a, b Hit) int { return cmp.Compare(meaningRank(a), meaningRank(b)) })
 	// 설정 › 역할별 모델, read only once the search is authorized; unreadable keeps the defaults.
 	providers, _ := s.providersDoc(ctx, in.Scope)
-	router := s.skillJudge(providers.role("skill_judge"))
+	pick := providers.role("skill_judge")
+	router := s.skillJudge(pick)
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
 	bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
@@ -341,10 +345,17 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	}
 	confident := ruleRouteConfident(candidates, records, bundle, in.Modes, searchInput.retrievalQuery)
 	offer := editRouteOffer(candidates, bundle, confident, readOnlyFirst)
-	fallback := ruleRoute(offer, "jev_unavailable", confident)
-	if len(candidates) == 0 || router == nil {
-		return fallback, nil
+	if len(candidates) == 0 {
+		return ruleRoute(offer, "", confident), nil
 	}
+	if router == nil {
+		reason := ""
+		if pick.Model != "" && pick.Model != "fixed" {
+			reason = "jev_unavailable"
+		}
+		return ruleRoute(offer, reason, confident), nil
+	}
+	fallback := ruleRoute(offer, "skill_judge_failed", confident)
 	reason, err := s.authorizeSkillRoute(ctx, token, in, candidates, records, actor)
 	if err != nil {
 		return RouteResult{}, err
