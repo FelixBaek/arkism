@@ -32,6 +32,11 @@ test("palette runs explicit alternate wording only for memories and preserves th
     assert.ok(palette.querySelector(".pal-title").textContent.includes("linen"));
     assert.deepEqual(memoryCalls.at(-1),{...memoryCalls[0],query:"bookbinder"});
     assert.ok(!skillCalls.includes("bookbinder"));
+    app.dom.type(alt,"unrelated empty wording"); await app.settle();
+    assert.match(app.dom.text(palette), /서버에서도 찾는 중/);
+    await app.settle(320);
+    assert.doesNotMatch(app.dom.text(palette), /서버에서도 찾는 중/);
+    assert.match(app.dom.text(palette), /검색 결과 없음/);
     await type(alt,"");
     assert.equal(memoryCalls.at(-1).query,query);
     assert.equal(palette.querySelector(".pal-title"),null);

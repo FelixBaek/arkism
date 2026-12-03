@@ -119,7 +119,12 @@ window.ArkismHome = function (ctx) {
     skillPage = { q, owner, items };
     repaintSearch();
   }
-  const searching = q => q.length >= 2 && (serverQ !== q || skillPage?.q !== q || skillPage.owner !== searchOwner());
+  function searching(q, memoryOnly = false) {
+    if (q.length < 2) return false;
+    const owner = searchOwner();
+    const memoryPending = serverQ !== q || serverOwner !== owner;
+    return memoryPending || (!memoryOnly && (skillPage?.q !== q || skillPage.owner !== owner));
+  }
   // Server search: exact + full text + meaning, like the agents' own recall; an embedder outage keeps the lexical part.
   function askServer(q, memoryOnly = false) {
     clearTimeout(timer);
@@ -249,7 +254,7 @@ window.ArkismHome = function (ctx) {
     });
     if (!parts.length) {
       const input = pal.querySelector(".pal-input");
-      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; alt.value = ""; palActive = 0; paintPal(); input.focus(); } }, searching(q) ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
+      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; alt.value = ""; palActive = 0; paintPal(); input.focus(); } }, searching(q, !!alternate) ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
     }
     if (alternate && palHits.length) parts.unshift(el("p", "meta", "다른 표현으로 찾은 후보예요. 원문에 처음 질문의 답이 있는지 확인하세요."));
     body.replaceChildren(...parts);
