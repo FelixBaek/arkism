@@ -57064,6 +57064,10 @@
             "suggestion"
           ],
           "properties": {
+          "suggestion_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
             "memory_id": {
               "type": "string"
             },
@@ -57164,6 +57168,10 @@
           "reach"
         ],
         "properties": {
+          "expected_suggestion_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "scope": {
             "$ref": "#/components/schemas/Scope"
           },

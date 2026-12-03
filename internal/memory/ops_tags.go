@@ -155,7 +155,7 @@ func (s *Service) SetMemoryTags(ctx context.Context, token, id string, in Memory
 		len(in.Add)+len(in.Remove) == 0 || !validTagInput(in.Add) || !validTagEdit(in.Remove) {
 		return Record{}, ErrInvalid
 	}
-	return s.editLiveMemory(ctx, token, id, in.Scope, in.ExpectedRevision, "set_tags:memories", func(r *Record) error {
+	return s.editLiveMemory(ctx, token, id, in.Scope, in.ExpectedRevision, "set_tags:memories", func(_ Tx, r *Record) error {
 		next := editTags(r.Tags, in.Add, in.Remove)
 		if slices.Equal(next, r.Tags) {
 			return errMemoryUnchanged
@@ -191,7 +191,7 @@ func (s *Service) RenameTag(ctx context.Context, token string, in TagRenameInput
 	for _, r := range rows {
 		changed := false
 		// Each memory is its own audited revision; a memory changed meanwhile is skipped, not overwritten.
-		_, err := s.editLiveMemory(ctx, token, r.ID, in.Scope, r.Revision, "rename_tag:memories", func(m *Record) error {
+		_, err := s.editLiveMemory(ctx, token, r.ID, in.Scope, r.Revision, "rename_tag:memories", func(_ Tx, m *Record) error {
 			if changed = slices.Contains(m.Tags, in.From); !changed {
 				return errMemoryUnchanged
 			}
