@@ -105,7 +105,12 @@ func TestPostgresCodeGraphArkism(t *testing.T) {
 	if testing.Short() || os.Getenv("POSTGRES_TEST_DSN") == "" {
 		t.Skip("needs POSTGRES_TEST_DSN and the full repository")
 	}
-	env, _, _ := postgresCodeGraphEnv(t)
+	env, admin, _ := postgresCodeGraphEnv(t)
+	// Each test owns its database. Keep this first-read benchmark independent
+	// of whether autoanalyze happens to run while the batches are uploading.
+	if _, err := admin.q().Exec(context.Background(), "ALTER TABLE code_edges SET (autovacuum_enabled=false); ALTER TABLE code_symbols SET (autovacuum_enabled=false)"); err != nil {
+		t.Fatal(err)
+	}
 	started := time.Now()
 	res, err := codegraph.Index(context.Background(), codegraph.Options{Root: "../.."})
 	if err != nil {

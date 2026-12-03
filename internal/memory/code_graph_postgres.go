@@ -280,17 +280,19 @@ func (p *Postgres) CodeNeighbors(ctx context.Context, s Scope, repo string, ids 
 	if !incoming {
 		match, other = "from_id", "e.to_id"
 	}
-	// One index probe per id (code_edges_to or the primary key) and one primary
-	// key probe per edge. OFFSET 0 keeps the planner from flattening the lateral
-	// probes into a join: a freshly uploaded graph has no statistics until
-	// autovacuum runs, and the flattened plan then nests full scans (tens of
-	// seconds on this repository's own graph).
-	rows, err := p.q().Query(ctx, `SELECT `+codeSymbolColumns+`, e.from_id,e.to_id,e.kind,e.path,e.line
-FROM unnest($4::text[]) AS q(id)
-CROSS JOIN LATERAL (SELECT x.from_id,x.to_id,x.kind,x.path,x.line FROM code_edges x
-  WHERE x.organization_id=$1 AND x.project_id=$2 AND x.repo=$3 AND x.`+match+`=q.id AND x.kind=ANY($5) OFFSET 0) e
-CROSS JOIN LATERAL (SELECT y.* FROM code_symbols y
-  WHERE y.organization_id=$1 AND y.project_id=$2 AND y.repo=$3 AND y.id=`+other+` OFFSET 0) s
+	// Materialize both sides of the lookup once. On a newly uploaded graph,
+	// missing statistics can otherwise turn each neighbor into a full repo scan.
+	rows, err := p.q().Query(ctx, `WITH edges AS MATERIALIZED (
+ SELECT from_id,to_id,kind,path,line FROM code_edges
+ WHERE organization_id=$1 AND project_id=$2 AND repo=$3 AND `+match+`=ANY($4::text[]) AND kind=ANY($5)
+), symbols AS MATERIALIZED (
+ SELECT `+codeSymbolColumns+` FROM code_symbols s
+ WHERE s.organization_id=$1 AND s.project_id=$2 AND s.repo=$3
+   AND s.id=ANY(ARRAY(SELECT `+other+` FROM edges e))
+)
+SELECT `+codeSymbolColumns+`, e.from_id,e.to_id,e.kind,e.path,e.line
+FROM edges e JOIN symbols s ON s.id=`+other+`
+JOIN unnest($4::text[]) AS q(id) ON e.`+match+`=q.id
 ORDER BY s.path, s.start_line, e.kind LIMIT $6`, s.WorkspaceID, s.ProjectID, repo, ids, kinds, limit)
 	if err != nil {
 		return nil, pgErr(err)
