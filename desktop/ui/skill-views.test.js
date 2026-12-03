@@ -397,10 +397,14 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   btn(d.querySelector(".v4s-namebar"), "개선하기").click();
   assert.deepEqual(s.state.skillPage, { kind: "better", id: "a" });
   assert.ok(d.querySelector(".v4s-head .better-status"));
-  // 버전과 기록: 언제 쓰나요 comes before it, history opens step 2, 검사·사용 reveals the folded checks and usage.
+  // 버전과 기록: 언제 쓰나요 comes before it, history opens the read-only version selector, 검사·사용 reveals the folded checks and usage.
   assert.ok(d.textContent.indexOf("언제 쓰나요") < d.textContent.indexOf("버전과 기록"));
+  s.state.skillPage = null;
   btn(d, "지난 버전 2개 ›").click(); // three in the history, one of them in use
-  assert.equal(s.state.skillPage.step, 2);
+  assert.equal(s.state.skillPage, null);
+  const versions = d.querySelector(".skill-selection-compare");
+  assert.equal(versions.open, true);
+  assert.equal(s.doc.activeElement, versions.querySelector("summary"));
   const more = d.querySelector(".v4s-more");
   assert.equal(more.hidden, true);
   assert.ok(more.querySelector(".checks") && more.querySelector(".legend"));

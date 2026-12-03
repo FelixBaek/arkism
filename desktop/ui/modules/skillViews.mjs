@@ -629,15 +629,20 @@ export function createSkillViews(deps) {
     const verCell = deps.el("span", "v4s-ver");
     if (version) verCell.append(deps.el("span", "mono", version));
     const link = (label, onClick) => { const b = deps.el("button", "v4s-link", label); b.type = "button"; b.addEventListener("click", onClick); return b; };
+    const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id);
     let history = null;
-    if (sk.status !== "deprecated") {
+    if (versions) {
       if (ups.length) verCell.append(deps.button("업데이트 받기", "small", null, () => deps.updateSkills(ups)));
       else if (r) {
         const checking = (deps.state.data.tools?.requests || []).some((q) => q.kind === "skill_check" && q.name === r.repo && q.status === "pending");
         const b = deps.button(checking ? "확인 중…" : "업데이트 확인", "small", null, () => deps.checkSkillRepo(r)); b.disabled = checking; verCell.append(b);
       }
       const n = (sk.version_history || []).filter((id) => id !== sk.active_version).length; // the version in use is not a past one
-      history = link(n ? `지난 버전 ${n}개 ›` : "지난 버전 보기 ›", () => openSkillPage({ kind: "improve", id: sk.id, step: 2 }));
+      history = link(n ? `지난 버전 ${n}개 ›` : "지난 버전 보기 ›", () => {
+        versions.open = true;
+        versions.querySelector("summary").focus({ preventScroll: true });
+        versions.scrollIntoView({ block: "nearest" });
+      });
     }
     if (r?.checked_at) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
     const originBox = skSection("원본 저장소와 버전");
@@ -677,7 +682,7 @@ export function createSkillViews(deps) {
     const checks = link("품질·보안 검사, 에이전트별 사용 기록 ›", () => { more.hidden = !more.hidden; checks.setAttribute("aria-expanded", String(!more.hidden)); });
     checks.setAttribute("aria-expanded", "false");
     rec.append(skFacts([["이력", history], ["검사·사용", checks]]), more);
-    if (sk.status !== "deprecated") rec.append(skillSelectionView(deps, sk.id), skillPairView(deps, sk));
+    if (versions) rec.append(versions, skillPairView(deps, sk));
     parts.push(rec);
     const foot = deps.el("div", "v4s-trash");
     if (sk.version_id) foot.append(deps.button("zip으로 내보내기", "ghost", null, () => exportSkillZip(sk)));
