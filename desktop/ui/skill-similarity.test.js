@@ -136,6 +136,16 @@ test("opposite actions are not suggested by surface overlap, even with matching 
     assert.equal(compare(a,b,{content_hash:"c".repeat(64)})[0].exactBody,true);
   }
 });
+test("negation comparison retains the subject and normalizes Korean endings", async () => {
+  const { actionAnchors, opposedActions } = await import("./modules/skillActionDirections.mjs");
+  const oppose = (left, right) => opposedActions(actionAnchors(left), actionAnchors(right));
+  assert.equal(oppose("Send alerts.", "Do not send alerts."), true);
+  assert.equal(oppose("Send alerts.", "Do not send invoices."), false);
+  assert.equal(oppose("문서를 공개한다.", "문서를 공개하지 말아야."), true);
+  assert.equal(oppose("문서를 처리한다.", "문서를 안 처리한다."), true);
+  const longNoun = "가".repeat(16000);
+  assert.equal(oppose(longNoun + " 결과를 읽는다.", longNoun + " 결과를 읽지 않는다."), true);
+});
 test("semantic candidates require compatible current signatures and a distinct reciprocal neighbor", async () => {
   const { createSkillSimilarity, similarEvidence } = await import("./modules/skillSimilarity.mjs");
   const a={id:"a",name:"red",description:"record every event",comparison:{space:"a".repeat(64),bits:"01".repeat(32)}};

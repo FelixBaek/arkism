@@ -73980,7 +73980,9 @@
       "WireResponseSkillListItem": {
         "type": "object",
         "properties": {
-          "comparison":{"type":"object","additionalProperties":false,"required":["space","bits"],"properties":{"space":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bits":{"type":"string","pattern":"^[0-9a-f]{64}$"}}},
+          "comparison":{
+            "$ref": "#/components/schemas/WireResponseskillComparisonSignature"
+          },
           "skill_bundle_sha256":{"type":"string","description":"Recorded manifest fingerprint, not proof that files are available."},
           "id": {
             "type": "string"
@@ -82033,6 +82035,25 @@
         "additionalProperties": false,
         "x-go-type": "memory.SkillFileReferenceInput",
         "x-go-source": "internal/memory/skill_file_reference.go"
+      },
+      "WireResponseskillComparisonSignature": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "type": "string"
+          },
+          "bits": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "space",
+          "bits"
+        ],
+        "x-go-type": "memory.skillComparisonSignature",
+        "x-go-source": "internal/memory/skill_comparison_signature.go",
+        "description": "A coarse, scoped comparison of already indexed approved versions. Expose no\nraw vector, content or provider address. A missing or stale index is optional."
       }
     },
     "headers": {
