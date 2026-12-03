@@ -74278,6 +74278,12 @@
           },
           "rival_name": {
             "type": "string"
+          },
+          "suggested": {
+            "type": "string"
+          },
+          "suggested_name": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
