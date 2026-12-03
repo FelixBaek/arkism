@@ -11,7 +11,7 @@ func TestAlternateRecallReusesFilteredSearch(t *testing.T) {
 	swapRouter(t)
 	calls := fakeRequest(t, `{"items":[]}`, `{"items":[{"id":"expected","revision":1,"kind":"lesson","text":"test record","lanes":["keyword"],"score":0.04}]}`)
 	out := structured(t, call(t, "recall", `{"query":"What should the invite include?","alternate_query":"초대장에 무엇을 적어?","timezone":"Asia/Seoul","query_time":"2025-02-05T12:00:00Z","rerank":false}`))
-	if len(*calls) != 2 || field(out, "used_alternate_query") != true || len(asList(field(out, "memories"))) != 1 {
+	if len(*calls) != 2 || field(out, "used_alternate_query") != true || field(out, "alternate_query_note") == nil || len(asList(field(out, "memories"))) != 1 {
 		t.Fatal(out, *calls)
 	}
 	a, b := (*calls)[0], (*calls)[1]
@@ -87,5 +87,27 @@ func TestRecallPreservesEachMemorysOwnTags(t *testing.T) {
 	memories := asList(field(out, "memories"))
 	if len(memories) != 2 || canon(t, field(memories[0], "tags")) != `["team leader","hotel reservation"]` || field(memories[1], "tags") != nil {
 		t.Fatal(memories)
+	}
+}
+
+func TestSuggestTranslationOnlyAfterEmptyKoreanQuestion(t *testing.T) {
+	for _, tc := range []struct {
+		query, response string
+		want            bool
+	}{
+		{"수리용 부품은 어디에 있나요?", `{"items":[]}`, true},
+		{"수리용 부품은 어디에 있나요?", `{"items":[],"degraded":["vector"]}`, false},
+		{"수리용 부품은 어디에 있나요?", `{"items":[{"id":"m","text":"수리용 부품은 지하에 있어요."}]}`, false},
+		{"“수리용 부품”", `{"items":[]}`, false},
+		{"케이블123", `{"items":[]}`, false},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			swapRouter(t)
+			calls := fakeRequest(t, tc.response)
+			out, err := recallTool(map[string]any{"query": tc.query})
+			if err != nil || len(*calls) != 1 || (field(out, "alternate_query_hint") != nil) != tc.want {
+				t.Fatal(out, err)
+			}
+		})
 	}
 }
