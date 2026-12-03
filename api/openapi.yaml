@@ -67961,6 +67961,10 @@
           },
           "trace": {
             "$ref": "#/components/schemas/WireResponseCrewAssistTrace"
+          },
+          "local_preview": {
+            "type": "boolean",
+            "description": "Assigned by the engine, never by the caller."
           }
         },
         "additionalProperties": false,
