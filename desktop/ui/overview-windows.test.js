@@ -409,3 +409,58 @@ test("새 기억 확인 and 쓰는 중인 기억 rows show one label; the detail
   assert.deepEqual(rowText(), ["정정 검토 중"], "an active memory row carries only its leading label");
   win.reset(); delete window.ArkismMemoryLabels;
 });
+
+test("upkeep shows scoped changes, confirms undo, and rereads even after a partial result", async () => {
+  const changes = [0, 1, 2].map(i => ({ op: "expire", target: "fixture-" + i, before: "active", after: "archived", reason: "fixture" }));
+  const run = { started_at: "2026-01-01T12:00:00Z", finished_at: "2026-01-01T12:01:00Z", changes, outcome: "ok" };
+  const posts = [];
+  const { win, state, calls } = windows([], {}, (path, body) => {
+    if (path.startsWith("/v1/dream_runs?")) return { items: [{ id: "run/A", run }] };
+    assert.equal(path, "/v1/dream_runs/run%2FA/undo");
+    posts.push(body);
+    const single = Object.hasOwn(body, "change");
+    changes[single ? 0 : 1].undone_at = run.finished_at;
+    return { undone: [single ? 0 : 1], conflicts: single ? [] : [2] };
+  });
+  state.caps = { role: "human", actions: { supersede: true } };
+  const dialog = () => document.querySelectorAll("dialog.ov-wide-win").at(-1);
+  const pick = t => dialog().querySelectorAll("button").find(b => b.textContent.trim() === t);
+  const settle = async () => { await dom.flush(); await dom.flush(); };
+  win.wide("ops", "", "upkeep"); await settle();
+  assert.match(dialog().textContent, /fixture-0/);
+  pick("이 변경 되돌리기").click(); pick("취소").click();
+  assert.equal(posts.length, 0);
+  pick("이 변경 되돌리기").click(); pick("되돌리기 확인").click(); await settle();
+  pick("이 실행 전체 되돌리기").click(); pick("되돌리기 확인").click(); await settle();
+  assert.deepEqual(posts, [{ scope: {}, change: 0 }, { scope: {} }]);
+  assert.match(dialog().textContent, /나중에 바뀐 항목이라 복구를 건너뛰었어요/);
+  assert.equal(calls.filter(p => p.startsWith("/v1/dream_runs?")).length, 3);
+  pick("이 변경 되돌리기").click(); state.scope.project_id = "other"; pick("되돌리기 확인").click(); await settle();
+  assert.equal(posts.length, 2);
+  win.reset();
+});
+
+test("upkeep ignores stale reads and disables revoked authority during confirmation", async () => {
+  let finish;
+  const initial = new Promise(resolve => { finish = resolve; });
+  const row = { id: "run", run: { started_at: "2026-01-01", finished_at: "2026-01-01", changes: [{ target: "private-fixture" }] } };
+  let first = true;
+  const { win, state, calls } = windows([], {}, () => {
+    if (first) { first = false; return initial; }
+    return { items: [row] };
+  });
+  const last = () => document.querySelectorAll("dialog.ov-wide-win").at(-1);
+  const pick = t => last().querySelectorAll("button").find(b => b.textContent.trim() === t);
+  state.caps = { role: "human", actions: { supersede: true } };
+  win.wide("ops", "", "upkeep"); state.connection.generation++;
+  finish({ items: [row] }); await dom.flush();
+  assert.doesNotMatch(last().textContent, /private-fixture/);
+  win.wide("ops", "", "upkeep"); await dom.flush();
+  pick("이 변경 되돌리기").click();
+  state.caps.actions.supersede = false; pick("되돌리기 확인").click();
+  assert.ok(calls.every(p => !p.endsWith("/undo")));
+  win.wide("ops", "", "upkeep"); await dom.flush();
+  assert.match(last().textContent, /private-fixture/);
+  assert.equal(pick("이 변경 되돌리기"), undefined);
+  win.reset();
+});

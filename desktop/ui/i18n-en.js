@@ -7639,3 +7639,23 @@ Object.assign(window.ArkismI18nEN.strings, {
   "비교 주소 지우기": "Remove comparison link",
   "저장된 비교 주소": "Saved comparison link",
   "이 버전의 비교 주소 저장": "Save comparison link for this version" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "정리 이력": "Upkeep history",
+  "정리 이력을 불러올 수 없어요. 연결과 조회 권한을 확인하세요.": "Could not load upkeep history. Check your connection and read access.",
+  "아직 정리 이력이 없어요.": "No upkeep runs yet.",
+  "복구됨": "Restored",
+  "이 변경 되돌리기": "Undo this change",
+  "나중에 바뀐 항목이라 복구를 건너뛰었어요.": "Skipped because this item changed later.",
+  "건너뛴 항목": "Skipped items",
+  "이 실행에서 바뀐 항목이 없어요.": "This run made no changes.",
+  "이 실행 전체 되돌리기": "Undo this run",
+  "이 실행 전체를 되돌릴까요?": "Undo this entire run?",
+  "이 변경을 되돌릴까요?": "Undo this change?",
+  "나중에 바뀐 항목은 건너뛰고 나머지만 복구해요.": "Items changed later will be skipped. Other items will be restored.",
+  "되돌리기 확인": "Confirm undo",
+  "처리 중…": "Processing…",
+  "복구 결과를 확인할 수 없어요. 최신 이력을 확인하세요.": "The undo result is unknown. Check the latest history." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "승격": "Promote",
+  "통찰": "Insight",
+  "해결": "Resolve" });
