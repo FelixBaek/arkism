@@ -11,18 +11,9 @@ import (
 // The queue holds only the two selected version references. Check the human's
 // access before allowing a runner to resolve them with its own credentials.
 func (s *Service) resolveMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
-	var selected []HandoffTransferSkill
-	dec := json.NewDecoder(strings.NewReader(in.Assist.Prompt))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&selected) != nil || dec.Decode(new(any)) != io.EOF || len(selected) != 2 || selected[0].SkillID == selected[1].SkillID {
-		return nil, ErrInvalid
-	}
-	refs := make([]string, 2)
-	for i, sel := range selected {
-		if !validRunLabel(sel.SkillID, 256) || strings.Contains(sel.SkillID, "@") || !validRunLabel(sel.VersionID, 256) || !sourceHashPattern.MatchString(sel.ContentHash) {
-			return nil, ErrInvalid
-		}
-		refs[i] = sel.SkillID + "@latest-approved"
+	selected, refs, err := mergeReferences(in.Assist.Prompt)
+	if err != nil {
+		return nil, err
 	}
 	page, err := s.ResolveSkills(ctx, token, SkillResolveInput{Scope: in.Scope, Refs: refs})
 	if err != nil {
@@ -45,6 +36,23 @@ func (s *Service) resolveMergeSources(ctx context.Context, token string, in Crew
 		}
 	}
 	return page.Items, nil
+}
+
+func mergeReferences(prompt string) ([]HandoffTransferSkill, []string, error) {
+	var selected []HandoffTransferSkill
+	dec := json.NewDecoder(strings.NewReader(prompt))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&selected) != nil || dec.Decode(new(any)) != io.EOF || len(selected) != 2 || selected[0].SkillID == selected[1].SkillID {
+		return nil, nil, ErrInvalid
+	}
+	refs := make([]string, 2)
+	for i, sel := range selected {
+		if !validRunLabel(sel.SkillID, 256) || strings.Contains(sel.SkillID, "@") || !validRunLabel(sel.VersionID, 256) || !sourceHashPattern.MatchString(sel.ContentHash) {
+			return nil, nil, ErrInvalid
+		}
+		refs[i] = sel.SkillID + "@latest-approved"
+	}
+	return selected, refs, nil
 }
 
 // Open only the pinned inputs of a live human-requested preview, under the
