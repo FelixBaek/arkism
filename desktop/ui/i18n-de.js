@@ -1705,7 +1705,7 @@
  "스킬 제안 옮기기": "Skill-Vorschläge übertragen",
  "계정 구분 전 스킬 제안 내보내기": "Frühere, nicht kontogebundene Skill-Vorschläge exportieren",
  "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요.": "Skill-Vorschläge importiert. Dieser Browser kann sie nicht speichern. Sie sind nur während dieser Verbindung sichtbar.",
-  "스킬 제안 내보내기": "Skill-Vorschläge exportieren",
+ "스킬 제안 내보내기": "Skill-Vorschläge exportieren",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Die Skill-Vorschläge wurden gespeichert. Importiere sie in einer App, die mit demselben Konto angemeldet ist, unter Einstellungen › Erweitert.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Die Skill-Vorschläge konnten nicht exportiert werden. Bitte prüfe deine Anmeldung und die Verbindung.",
  "스킬 제안 가져오기": "Skill-Vorschläge importieren",

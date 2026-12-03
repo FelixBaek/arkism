@@ -1705,7 +1705,7 @@
  "스킬 제안 옮기기": "Transférer les suggestions de skills",
  "계정 구분 전 스킬 제안 내보내기": "Exporter les anciennes suggestions de compétences sans compte associé",
  "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요.": "Suggestions de compétences importées. Ce navigateur ne peut pas les enregistrer. Elles restent disponibles pendant cette connexion.",
-  "스킬 제안 내보내기": "Exporter les suggestions de skills",
+ "스킬 제안 내보내기": "Exporter les suggestions de skills",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Suggestions de skills enregistrées. Importez-les depuis Paramètres › Avancé dans une application connectée au même compte.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Impossible d'exporter les suggestions de skills. Vérifiez votre connexion et votre état de connexion au compte.",
  "스킬 제안 가져오기": "Importer des suggestions de skills",
