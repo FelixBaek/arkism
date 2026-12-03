@@ -47,7 +47,7 @@ function* compare(skills, dismissed, top) {
       const similarity = exactBody ? 1 : score(sets[i], sets[j]);
       if (similarity >= 0.6) {
         const key = [a.id, b.id].sort((x, y) => x < y ? -1 : x > y ? 1 : 0).join("|");
-        if (!dismissed.has(key)) retain(top, { a, b, score: similarity, exactBody, key });
+        if (!dismissed.has(key)) retain(top, { a, b, score: similarity, exactBody, nameOnly: !sets[i].size || !sets[j].size, key });
       }
       if (++checks % 256 === 0) yield;
     }
@@ -75,6 +75,16 @@ export function createSkillSimilarity({ notify, pause = () => new Promise(resolv
     return items;
   }
   return { read, get busy() { return busy; }, reset() { runs.cancel(); key = ""; items = []; busy = false; } };
+}
+
+export function similarEvidence(pair) {
+  if (pair.exactBody) return "SKILL.md 본문 일치";
+  const pct = Math.floor(pair.score * 100);
+  if (pair.nameOnly) return `이름만 비교 · ${pct}%`;
+  if (pct === 100 && fingerprintComparison(pair.a.content_hash, pair.b.content_hash) === "변경") {
+    return "이름·설명 유사도 100% · 본문 다름";
+  }
+  return `이름·설명 유사도 ${pct}%`;
 }
 
 // Missing fingerprints, including on older catalogs, are never evidence of equality.

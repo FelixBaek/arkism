@@ -2,7 +2,7 @@ import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
-import { createSkillSimilarity, fingerprintComparison } from "./modules/skillSimilarity.mjs";
+import { createSkillSimilarity, fingerprintComparison, similarEvidence } from "./modules/skillSimilarity.mjs";
 import { retainListFocus } from "./modules/listFocus.mjs";
 import { createVisibleSync } from "./modules/visibleSync.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
@@ -919,11 +919,6 @@ export function startApp() {
     body.append(nf, mf, where, foot);
   }
   // 비슷한 스킬 비교 (Figma 198:2178): 두 카드 · 남길 이름 · AI 안내 · 합치면 이렇게 돼요.
-  function similarEvidence(p) {
-    if (p.exactBody) return "SKILL.md 본문 일치";
-    const pct = Math.floor(p.score * 100);
-    return `이름·설명 유사도 ${pct}%`;
-  }
   function similarDetail(body, p) {
     const head = el("div", "home-sum-head");
     head.append(el("h2", "", similarEvidence(p)), el("p", "meta", "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다."));
