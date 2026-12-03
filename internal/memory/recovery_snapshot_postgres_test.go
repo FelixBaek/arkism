@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,13 +98,7 @@ VALUES('trace-only','canonical-trace','p','u','a','thread','run','completed',now
 	if data, err := app.ExportRecoverySnapshot(testCtx); !errors.Is(err, ErrDenied) || data != nil {
 		t.Fatal("scoped role exported partial data", err)
 	}
-	root := t.TempDir()
-	binary := filepath.Join(root, "memoryd")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/memoryd")
-	build.Dir = "../.."
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, output)
-	}
+	binary := buildRecoveryTestCLI(t)
 	cfg := p.pool.Config().ConnConfig
 	dsn := url.URL{Scheme: "postgres", User: url.UserPassword(cfg.User, cfg.Password), Host: net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port))), Path: "/" + cfg.Database, RawQuery: "sslmode=disable"}
 	for _, args := range [][]string{{"--export-recovery-snapshot"}, {"--export-recovery-snapshot", "--worker"}, {"--export-recovery-snapshot", "--init-db"}} {
@@ -229,4 +224,18 @@ func TestPostgresRecoverySnapshotFailClosed(t *testing.T) {
 	if len(out.Ledgers) != 0 {
 		t.Fatal("empty DB invented scopes")
 	}
+}
+
+func buildRecoveryTestCLI(t *testing.T) string {
+	t.Helper()
+	name := "memoryd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(t.TempDir(), name)
+	cmd := exec.Command("go", "build", "-o", path, "../../cmd/memoryd")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build recovery command: %v: %s", err, output)
+	}
+	return path
 }

@@ -62,7 +62,11 @@ func TestPostgresConcurrentHTTPRecallMeasurement(t *testing.T) {
 	}
 	// This is a correctness regression; machine-dependent SLO acceptance is a
 	// separate operator run (default budget 800ms), not a flaky shared-CI promise.
-	cmd := exec.Command("python3", "../../tools/http_load.py", "--base-url", srv.URL, "--token-file", tokenFile, "--body-file", bodyFile, "--requests", "100", "--concurrency", "4", "--p95-ms", "10000")
+	python := os.Getenv("ARKISM_TEST_PYTHON")
+	if python == "" {
+		python = "python3"
+	}
+	cmd := exec.Command(python, "../../tools/http_load.py", "--base-url", srv.URL, "--token-file", tokenFile, "--body-file", bodyFile, "--requests", "100", "--concurrency", "4", "--p95-ms", "10000")
 	cmd.Env = append(os.Environ(), "ARKISM_HTTP_LOAD_DIR="+directory)
 	output, err := cmd.CombinedOutput()
 	if err != nil {

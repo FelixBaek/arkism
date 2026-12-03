@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 )
 
@@ -145,10 +144,7 @@ func TestPostgresRecoveryReceiptCauseCLIWithWriteGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	paused := gateChange(t, p, "pause", gateStatus(t, p))
-	binary := filepath.Join(t.TempDir(), "memoryd")
-	if out, err := exec.Command("go", "build", "-o", binary, "../../cmd/memoryd").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
+	binary := buildRecoveryTestCLI(t)
 	invoke := func(args ...string) ([]byte, error) {
 		cmd := exec.Command(binary, args...)
 		cmd.Env = append(os.Environ(), "MEMORY_STORE=postgres", "MEMORY_DATABASE_URL="+recoveryGateDSN(p), "MEMORY_LOCAL_STANDALONE=true")
