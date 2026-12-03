@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -16,6 +17,10 @@ func (s *Service) appendNamedSubjectLane(ctx context.Context, token, collection 
 		return lists, nil
 	}
 	name := mixedQueryName(in.Query)
+	project := englishProjectQuestion.FindStringSubmatch(strings.TrimSpace(in.Query))
+	if len(project) != 0 {
+		name = project[2]
+	}
 	if name == "" {
 		return lists, nil
 	}
@@ -38,7 +43,13 @@ func (s *Service) appendNamedSubjectLane(ctx context.Context, token, collection 
 	}
 	var named []Hit
 	for _, h := range hits {
-		if (mixedNameMatch(name, h.Text) || mixedNameMatch(name, h.Summary)) && mixedTopicMatch(name, in.Query, h) {
+		matchesTopic := false
+		if len(project) != 0 {
+			matchesTopic = projectQuestionEvidence(project, h.Text) || projectQuestionEvidence(project, h.Summary)
+		} else {
+			matchesTopic = (mixedNameMatch(name, h.Text) || mixedNameMatch(name, h.Summary)) && mixedTopicMatch(name, in.Query, h)
+		}
+		if matchesTopic {
 			h.Reasons = append(h.Reasons, reasonNamedSubject)
 			named = append(named, h)
 		}
@@ -100,4 +111,17 @@ func mixedTopicMatch(name, query string, h Hit) bool {
 		}
 	}
 	return false
+}
+
+// Match a direct request for the item a named project uses. Restrict the
+// grammar so comparative and negative questions keep ordinary retrieval.
+var englishProjectQuestion = regexp.MustCompile(`^(?:Which|What|which|what) ([a-z]+(?: [a-z]+){0,4}) (?:does|did|should) the ([A-Z][A-Za-z0-9]*(?: [A-Z][A-Za-z0-9]*){1,3}) project use(?: for (?:each|every) ([a-z]+(?: [a-z]+){0,3}))?\??$`)
+
+func projectQuestionEvidence(parts []string, text string) bool {
+	for _, phrase := range parts[1:] {
+		if phrase != "" && !mixedNameMatch(phrase, text) {
+			return false
+		}
+	}
+	return true
 }
