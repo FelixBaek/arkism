@@ -696,6 +696,13 @@ export function createSkillViews(deps) {
         when.replaceChildren(when.firstChild, deps.el("p", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."), retry);
         return;
       }
+      // A palette hit may not be in any page whose versions were prefetched.
+      // The selected detail's version read must still surface security findings.
+      if ((!c || c.security.cls === "off") && v.id === sk.version_id && v.skill_id === sk.id) {
+        deps.state.versions.set(v.id, v);
+        const loaded = skillChecks(sk);
+        if (["warn", "bad"].includes(loaded.security.cls)) top.append(securityCard(loaded));
+      }
       renderVersion(v);
     }
     await loadVersion();

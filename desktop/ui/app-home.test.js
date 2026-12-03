@@ -1506,3 +1506,36 @@ test("overview: a 버리기 추천 puts its reason in the box, takes the accent 
     assert.ok(!app.apiCalls.some(([, p]) => /cx\/review$/.test(p)), "the reason is never saved as the memory");
   } finally { off(); await closeAll(); }
 });
+
+test("cold palette finds and opens a skill beyond every loaded page", async () => {
+  await home();
+  const skill={id:"codex/humanize-example",name:"humanize-example",description:"Synthetic cold detail",version_id:"cold-version"};
+  const other = {...skill,id:"shared/humanize-example",version_id:"other-version",description:"Other detail"};
+  let release;
+  const off = route("POST", "/v1/skills/query", ({body}) => {
+    const q = JSON.parse(body).q;
+    if (q === "humanize-exam") return new Promise(resolve => { release = resolve; });
+    return q === skill.name ? ok({items:[other,skill,skill],total:3}) : ok({items:[],total:0});
+  });
+  const offVersion = route("GET", "/v1/skill_versions/cold-version", () => ok({
+    id:skill.version_id, skill_id:skill.id, analysis:{external_transfer:true}
+  }));
+  try {
+    app.dom.key(app.document.body,"k",{ctrlKey:true});
+    await app.settle();
+    app.dom.type(pal().querySelector(".pal-input"),"humanize-exam");
+    await app.timers.tick(260); await app.dom.flush(10);
+    await palType("humanize-example");
+    assert.ok(release);
+    release(ok({items:[],total:0})); await app.settle();
+    const found=palRows().filter(r=>text(r).includes("humanize-example"));
+    assert.equal(found.length,2);
+    found.find(r => text(r).includes(skill.id)).click(); await app.settle(100);
+    assert.match(text(app.$("dialog.item-pop[open]")), /Synthetic cold detail/);
+    assert.match(text(app.$("dialog.item-pop[open]")), /보안 주의/);
+    app.$("dialog.item-pop[open]").close();
+    app.$("#search-toggle").click(); await app.settle();
+    await palType("humanize-example");
+    assert.ok(palRows().some(r => text(r).includes(skill.id) && text(r).includes("보안 주의")));
+  } finally {offVersion(); off(); if(pal()?.open)pal().close();}
+});
