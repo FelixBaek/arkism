@@ -34,7 +34,8 @@ const contractUsage = `Task contract hook: the plan a person wrote for a repo, a
 The contract is ` + "`.arkism/contract.md`" + ` in the repo, written and reviewed by a person
 (docs/task-contract.md). Commands run only when ARKISM_CONTRACT_CHECKS=1, and
 always from the copy taken at SessionStart, so a contract the agent edits mid-session does
-not change its own check. The log holds results and command numbers, never command output.
+not change its own check. On Windows, set ARKISM_CONTRACT_BASH to an absolute bash.exe path to pin a shell.
+The log holds results and command numbers, never command output.
 `
 
 const (
@@ -84,7 +85,9 @@ func contractRepoRoot(cwd string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", cwd, "rev-parse", "--show-toplevel").Output()
+	cmd := exec.CommandContext(ctx, "git", "-C", cwd, "rev-parse", "--show-toplevel")
+	host.QuietChild(cmd)
+	out, err := cmd.Output()
 	root := strings.TrimSpace(string(out))
 	if err != nil || root == "" {
 		return ""
@@ -244,12 +247,22 @@ func contractLoad(path string) host.Obj {
 func contractRunChecks(cmds []string, root string, timeout time.Duration) (bool, int, string, error) {
 	deadline := time.Now().Add(timeout)
 	limit := fmt.Sprintf("시간 초과: 완료 확인 전체 제한 %d초를 넘었습니다.", int(timeout/time.Second))
+	if len(cmds) == 0 {
+		return true, 0, "", nil
+	}
+	if timeout <= 0 {
+		return false, 1, limit, nil
+	}
+	shell, err := contractBash(deadline)
+	if err != nil {
+		return false, 0, "", err
+	}
 	for i, cmd := range cmds {
 		left := time.Until(deadline)
 		if left <= 0 {
 			return false, i + 1, limit, nil
 		}
-		code, output, timedOut, err := contractRunOne(cmd, root, left)
+		code, output, timedOut, err := contractRunOne(shell, cmd, root, left)
 		if err != nil {
 			return false, 0, "", err
 		}
@@ -265,13 +278,13 @@ func contractRunChecks(cmds []string, root string, timeout time.Duration) (bool,
 
 // contractRunOne runs cmd in its own process group and ends the whole group afterwards:
 // tests or builds it started in the background must not keep running into the next check.
-func contractRunOne(cmd, root string, timeout time.Duration) (code int, output string, timedOut bool, err error) {
-	c := exec.Command("bash", "-c", cmd)
+func contractRunOne(shell, cmd, root string, timeout time.Duration) (code int, output string, timedOut bool, err error) {
+	c := exec.Command(shell, "-c", cmd)
 	c.Dir = root
 	var out bytes.Buffer
 	c.Stdout, c.Stderr = &out, &out
-	detach(c)
-	if err := c.Start(); err != nil {
+	stop, err := startContractProcess(c)
+	if err != nil {
 		return 0, "", false, err
 	}
 	done := make(chan error, 1)
@@ -280,9 +293,9 @@ func contractRunOne(cmd, root string, timeout time.Duration) (code int, output s
 	defer timer.Stop()
 	select {
 	case <-done:
-		killGroup(c)
+		stop()
 	case <-timer.C:
-		killGroup(c)
+		stop()
 		<-done
 		return 0, "", true, nil
 	}
