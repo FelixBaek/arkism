@@ -91,18 +91,7 @@ func walkRelative(body string, visit func(string), repository bool) {
 		var dest []byte
 		switch n := node.(type) {
 		case *ast.CodeSpan:
-			for parent := n.Parent(); parent != nil; parent = parent.Parent() {
-				if parent.Kind() == ast.KindLink || parent.Kind() == ast.KindImage {
-					return ast.WalkSkipChildren, nil
-				}
-			}
-			if span, ok := n.FirstChild().(*ast.Text); ok && span.NextSibling() == nil {
-				name := string(span.Segment.Value(source))
-				// Artifact template skills name the root manifest that locates their retained asset.
-				if strings.TrimPrefix(name, "./") == "artifact-template.json" || inlineReferenceDoc.MatchString(name) || (repository && siblingReferenceDoc.MatchString(name)) {
-					visit(name)
-				}
-			}
+			visitCodeReference(n, source, repository, visit)
 			return ast.WalkSkipChildren, nil
 		case *ast.Link:
 			dest = n.Destination
@@ -117,4 +106,20 @@ func walkRelative(body string, visit func(string), repository bool) {
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+func visitCodeReference(n *ast.CodeSpan, source []byte, repository bool, visit func(string)) {
+	for parent := n.Parent(); parent != nil; parent = parent.Parent() {
+		if parent.Kind() == ast.KindLink || parent.Kind() == ast.KindImage {
+			return
+		}
+	}
+	span, ok := n.FirstChild().(*ast.Text)
+	if !ok || span.NextSibling() != nil {
+		return
+	}
+	name := string(span.Segment.Value(source))
+	if strings.TrimPrefix(name, "./") == "artifact-template.json" || inlineReferenceDoc.MatchString(name) || (repository && siblingReferenceDoc.MatchString(name)) {
+		visit(name)
+	}
 }
