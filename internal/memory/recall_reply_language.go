@@ -55,14 +55,24 @@ func asksForKoreanReply(q string) bool {
 const (
 	replyNoun   = `(답변|응답|대답)`
 	koreanLang  = `(한국어|우리말|한글)`
-	replyAction = `(쓴다|씁니다|작성한다|작성합니다|작성하는|한다|합니다|하는|해요)`
+	replyAction = `(쓴다|씁니다|작성한다|작성합니다|한다|합니다|해요)`
+	// Only unconditional types of communication can introduce “including ...”.
+	// An arbitrary noun phrase here can itself start with a condition or audience.
+	includedReply = `((진행|상태|결과|업무|질의|질문|중간|최종)\s+)?(보고|회신|답변|응답|요약|안내|공지)(를|을)\s+포함해\s+`
+	replyScope    = `((` + includedReply + `)?모든\s+|기본적으로\s+)?`
+	// An independent presentation setting has its own subject and a single
+	// literal value. It can coexist with a language preference in one memory.
+	presentationSetting = `((본문|제목)\s+)?(글꼴|폰트|글자색|글자\s+크기|글자\s+색상|줄\s+간격|문단\s+간격|텍스트\s+정렬)(은|는)\s+[가-힣A-Za-z0-9#%-]+(이다|입니다)`
 )
 
+// Only a complete affirmative statement gets the extra ranking signal. A
+// clause quoted, narrowed or revoked by its context remains available through
+// ordinary search without being promoted as a general preference.
 var koreanReplyEvidence = regexp.MustCompile(
-	`(^|[.!?。\n]\s*|모든\s+|기본적으로\s+)` +
-		`(` + replyNoun + `(에 사용하는 언어는| 언어는)\s+` + koreanLang + `(를|을)\s+(선호|사용)|` +
+	`^\s*(` + presentationSetting + `[.。]\s*)*` + replyScope +
+		`(` + replyNoun + `(에 사용하는 언어는| 언어는)\s+` + koreanLang + `(를|을)\s+(선호|사용)(한다|합니다|해요)|` +
 		replyNoun + `(을|은|는)\s+(항상\s+|기본적으로\s+)?` + koreanLang + `로\s+` + replyAction + `|` +
-		koreanLang + `로\s+(항상\s+)?` + replyNoun + replyAction + `)`)
+		koreanLang + `로\s+(항상\s+)?` + replyNoun + replyAction + `)([.。]\s*` + presentationSetting + `)*[.!。！]?\s*$`)
 
 // These subjects often match the language name alone. Keep mixed memories
 // whenever they also mention conversational use, including contrary preferences.
