@@ -972,8 +972,8 @@ export function startApp() {
       out.replaceChildren(el("p", "meta", "AI가 두 SKILL.md를 하나로 쓰는 중이에요…"));
       try {
         const drop = keep === p.a ? p.b : p.a;
-        // the server puts each whole SKILL.md in place of {{SKILL.md:path}}, without copying any companion files.
-        const a = await crew.assist("draft", `Write one SKILL.md that merges the two skills below. Its name is ${keep.name}. Keep every step, constraint and script from both.\n\n===== ${keep.name}/SKILL.md =====\n{{SKILL.md:${keep.source_path}}}\n\n===== ${drop.name}/SKILL.md =====\n{{SKILL.md:${drop.source_path}}}`, { purpose: "skill" });
+        const refs = [keep, drop].map(sk => ({skill_id: sk.id, version_id: sk.version_id, content_hash: sk.content_hash}));
+        const a = await crew.assist("merge_skills", JSON.stringify(refs), { purpose: "skill" });
         if (a.status !== "done") throw new Error(crew.assistError(a));
         const ta = el("textarea", "");
         ta.rows = 12;

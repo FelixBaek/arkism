@@ -199,6 +199,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/context/validate":                            {action: "read:memories", scope: routeJSON, limit: 64 << 10},
 	"POST /v1/crew":                                        {action: "write:crew", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/crew/assists":                                {action: "write:crew", scope: routeJSON, limit: 1 << 20},
+	"POST /v1/crew/assists/{id}/merge-inputs":              {action: "write:crew_runs", scope: routeJSON, limit: 4096},
 	"POST /v1/crew/assists/{id}/result":                    {action: "write:crew_runs", scope: routeJSON, limit: 128 << 10},
 	"POST /v1/crew/meetings":                               {action: "write:crew_meetings", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/crew/meetings/{id}/decision":                 {action: "write:crew_meetings", scope: routeJSON, limit: 256 << 10},

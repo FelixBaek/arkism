@@ -202,6 +202,23 @@ test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, both origin
   // the preview polls the assist every second: wait for its answer, not a fixed time (slow under coverage)
   const drafted = async () => { await press(/합쳐서 미리 보기/, 300); for (let i = 0; i < 60 && /하나로 쓰는 중이에요/.test(t(app.$("#detail"))); i++) await app.settle(500); };
   await drafted();
+  const submitted = () => {
+    const [, , body] = app.apiCalls.findLast(([method, path]) => method === "POST" && path === "/v1/crew/assists");
+    const { assist } = typeof body === "string" ? JSON.parse(body) : body;
+    assert.equal(assist.kind, "merge_skills");
+    const refs = JSON.parse(assist.prompt);
+    assert.equal(refs.length, 2);
+    for (const ref of refs) {
+      assert.ok(ref.skill_id && ref.version_id);
+      assert.ok(!("source_path" in ref));
+    }
+    return refs;
+  };
+  const first = submitted();
+  const options = [...app.$("#detail .home-pair").children];
+  await app.click(options.find(option => !option.classList.contains("on")), 100);
+  await drafted();
+  assert.deepEqual(submitted(), [...first].reverse());
   const draft = app.$("#detail textarea");
   assert.ok(draft);
   draft.value = "# 직접 수정한 스킬\n최종 지침";
