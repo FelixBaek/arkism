@@ -18,6 +18,9 @@ const skillRootScriptPath = `\$\{(?:SKILL_ROOT|CLAUDE_SKILL_DIR)\}/(scripts/[A-Z
 var rootedSkillScript = regexp.MustCompile(`(?m)(?:^|[[:space:]\x60])(?:python3?|bash|sh|node)[ \t]+["']?` + skillRootScriptPath + `(?:"|'|[[:space:]\x60]|$)`)
 var inlineRootScript = regexp.MustCompile(`\x60` + skillRootScriptPath + `\x60`)
 
+// A literal reference-document path in inline code is common in skill instructions and tables.
+var inlineReferenceDoc = regexp.MustCompile(`^(?:\./)?references/(?:[\pL\pN_-][\pL\pN_. -]*/)*[\pL\pN_-][\pL\pN_. -]*\.md$`)
+
 // Compare documented file dependencies with the contents that will be available.
 func Missing(body string, validPath, exists func(string) bool) []string {
 	return missing(body, validPath, exists, 32)
@@ -63,6 +66,20 @@ func WalkRelative(body string, visit func(string)) {
 		}
 		var dest []byte
 		switch n := node.(type) {
+		case *ast.CodeSpan:
+			for parent := n.Parent(); parent != nil; parent = parent.Parent() {
+				if parent.Kind() == ast.KindLink || parent.Kind() == ast.KindImage {
+					return ast.WalkSkipChildren, nil
+				}
+			}
+			if span, ok := n.FirstChild().(*ast.Text); ok && span.NextSibling() == nil {
+				name := string(span.Segment.Value(source))
+				// Artifact template skills name the root manifest that locates their retained asset.
+				if strings.TrimPrefix(name, "./") == "artifact-template.json" || inlineReferenceDoc.MatchString(name) {
+					visit(name)
+				}
+			}
+			return ast.WalkSkipChildren, nil
 		case *ast.Link:
 			dest = n.Destination
 		case *ast.Image:

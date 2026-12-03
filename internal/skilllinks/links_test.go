@@ -29,3 +29,15 @@ func TestMissingSnapshotLimit(t *testing.T) {
 		t.Fatalf("unexpected paths: %v", got)
 	}
 }
+
+func TestInlineReferenceDocuments(t *testing.T) {
+	body := "Read `artifact-template.json` and `references/searching.md` and `./references/자료/선택 방법.md`.\n" +
+		"| `references/source-quality.md` | For source review |\n" +
+		"[`references/label.md`](actual.md) and `references/*.md` and `references/../private.md`\n" +
+		"```text\n`references/fenced.md`\n```"
+	want := []string{"artifact-template.json", "references/searching.md", "references/자료/선택 방법.md", "references/source-quality.md", "actual.md"}
+	got := Missing(body, func(string) bool { return true }, func(string) bool { return false })
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
