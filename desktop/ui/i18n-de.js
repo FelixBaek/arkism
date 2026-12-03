@@ -2074,6 +2074,7 @@
  "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Gespräche mit Agenten. Sie werden 7 Tage aufbewahrt; wird eine Erinnerung tatsächlich genutzt, beginnen die 7 Tage von vorn.",
  "항상 적용": "Immer angewendet",
  "하나씩 확인하기": "Einzeln prüfen",
+ "현재 보이는 기억의 태그": "Tags der sichtbaren Erinnerungen",
  "모든 태그 포함": "Alle Tags einschließen",
  "태그 조건 해제": "Tagfilter löschen",
  "태그를 한 줄에 하나씩 입력하세요.": "Geben Sie ein Tag pro Zeile ein.",

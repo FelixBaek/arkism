@@ -2074,6 +2074,7 @@
  "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Percakapan dengan agen. Disimpan 7 hari, dan jika sebuah memori benar-benar dipakai, hitungan 7 hari dimulai lagi dari saat itu.",
  "항상 적용": "Selalu diterapkan",
  "하나씩 확인하기": "Cek satu per satu",
+ "현재 보이는 기억의 태그": "Tag dari memori yang terlihat",
  "모든 태그 포함": "Sertakan semua tag",
  "태그 조건 해제": "Hapus filter tag",
  "태그를 한 줄에 하나씩 입력하세요.": "Masukkan satu tag per baris.",

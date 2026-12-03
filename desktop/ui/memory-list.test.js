@@ -505,3 +505,24 @@ test("exact memory tags apply as distinct full lines, respect UTF-8 limits and c
   const clear = [...env.h.$("#chips").querySelectorAll("button")].find(b => b.textContent === "태그 조건 해제");
   clear.click(); assert.deepEqual(env.deps.memory.tagsAll, []); assert.equal(env.deps.memory.query, "roster");
 });
+test("tag choices use only visible active rows from the current catalog and do not duplicate a line", async () => {
+  const env = setup(), api = await list(env), page = env.snap("memories");
+  const row = (id, tags, status = "active") => ({ id, status, tags, text: id, kind: "user" });
+  page.items = [row("a", ["capture", "sys:one", "repo:west", "shared", "Case A"]), row("b", ["shared", "B"]),
+    row("hidden", ["hidden label"]), row("off", ["offscreen"]), row("old", ["inactive"], "superseded")];
+  env.state.data.memories = [row("unrelated", ["elsewhere"])];
+  api.renderMemories();
+  const table = env.h.$("#table"), rect = top => ({ top, bottom: top + 15, width: 100, height: 15 });
+  table.getBoundingClientRect = () => ({ top: 0, bottom: 80 });
+  for (const el of table.querySelectorAll("[data-id]")) {
+    el.getBoundingClientRect = () => rect(el.dataset.id === "off" ? 120 : 10);
+    if (el.dataset.id === "hidden") el.setAttribute("hidden", "");
+  }
+  env.h.$(".mem-tags-open").click();
+  const dialog = env.h.$("dialog[open]"), options = [...dialog.querySelectorAll("option")], select = dialog.querySelector("select");
+  assert.deepEqual(options.map(o => o.value), ["shared", "Case A", "B"]);
+  const field = dialog.querySelector("textarea"), add = [...dialog.querySelectorAll("button")].find(b => b.textContent === "추가");
+  field.setCustomValidity = () => {}; field.value = "own"; select.value = "Case A"; add.click(); add.click();
+  assert.equal(field.value, "own\nCase A"); assert.equal(env.calls.length, 0);
+  assert.equal(env.deps.memory.tagsAll, undefined);
+});

@@ -2074,6 +2074,7 @@
  "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Đây là các cuộc trò chuyện với agent. Được giữ 7 ngày, và khi một ký ức thực sự được dùng thì 7 ngày được tính lại từ đó.",
  "항상 적용": "Luôn áp dụng",
  "하나씩 확인하기": "Xem từng mục một",
+ "현재 보이는 기억의 태그": "Thẻ từ các bộ nhớ đang hiển thị",
  "모든 태그 포함": "Bao gồm tất cả các thẻ",
  "태그 조건 해제": "Xóa bộ lọc thẻ",
  "태그를 한 줄에 하나씩 입력하세요.": "Nhập mỗi thẻ trên một dòng.",

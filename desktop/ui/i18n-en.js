@@ -2074,6 +2074,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Conversations with agents. Kept for 7 days; when a memory is actually used, the 7 days start over.",
   "항상 적용": "Always applied",
   "하나씩 확인하기": "Review one by one",
+  "현재 보이는 기억의 태그": "Tags from visible memories",
   "모든 태그 포함": "Include all tags",
   "태그 조건 해제": "Clear tag filter",
   "태그를 한 줄에 하나씩 입력하세요.": "Enter one tag per line.",
