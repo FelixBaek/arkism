@@ -49,6 +49,9 @@ func SearchTokens(text string) []string { return recalltext.SearchTokens(text) }
 // fact to retrieve. Keep quoted uses, standalone requests and embedded verbs:
 // their wording can itself be the subject (e.g. a phrase lookup).
 func koreanAnswerTopic(query string) string {
+	if modifier := directReplyModifier(query); modifier != "" {
+		return modifier
+	}
 	words := strings.Fields(query)
 	if len(words) < 2 {
 		return query
