@@ -658,17 +658,20 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 			return nil, err
 		}
 		files, hashOnly := []any{}, []any{}
+		reasons := map[string]any{}
 		approvedFiles = bundleFiles(bundle)
 		for _, f := range approvedFiles {
 			if _, ok := f["content"]; ok {
 				files = append(files, f["path"])
 			}
-			if _, ok := f["omitted"]; ok {
+			if reason, ok := f["omitted"]; ok {
 				hashOnly = append(hashOnly, f["path"])
+				reasons[f["path"].(string)] = reason
 			}
 		}
 		listing = host.Obj{{Key: "mode", Value: "version_pinned"}, {Key: "sha256", Value: bundle["sha256"]}, {Key: "files", Value: files},
-			{Key: "hash_only", Value: hashOnly}, {Key: "how_to_use", Value: "read_skill_file(ref, path)로 이 버전에 저장된 파일을 읽으세요. 경로는 이 목록을 기준으로 합니다."}}
+			{Key: "hash_only", Value: hashOnly}, {Key: "hash_only_reasons", Value: reasons},
+			{Key: "how_to_use", Value: "files에 있는 경로는 read_skill_file(ref, path)로 읽을 수 있습니다. hash_only에 있는 경로는 지문만 저장됐습니다. 각 경로의 사유는 hash_only_reasons에 표시됩니다."}}
 	} else if item["trial_status"] == "active" {
 		listing = host.Obj{{Key: "mode", Value: "unpinned_trial"}, {Key: "files", Value: []any{}}, {Key: "how_to_use", Value: "보조 파일이 고정되지 않아 시험 중 파일 읽기를 사용할 수 없습니다."}}
 	} else if local := localBundle(str(provenance["source_path"])); local != nil {

@@ -157,8 +157,26 @@ func TestHashOnlyCompanionIsListedButNeverServed(t *testing.T) {
 	if canon(t, field(b, "files")) != `["scripts/run.py"]` || canon(t, field(b, "hash_only")) != `["scripts/z.png"]` {
 		t.Fatal(b)
 	}
+	if canon(t, field(b, "hash_only_reasons")) != `{"scripts/z.png":"binary"}` {
+		t.Fatal(b)
+	}
 	if _, err := readSkillFile(refOf(loaded), "scripts/z.png"); err == nil || !strings.HasPrefix(err.Error(), "not_stored: binary") {
 		t.Fatal(err)
+	}
+}
+
+func TestPinnedBundleExplainsEachOmission(t *testing.T) {
+	s := newPinned(t)
+	files := []any{s.file}
+	for _, reason := range []string{"limit", "secret", "too_large"} {
+		files = append(files, map[string]any{"path": "z/" + reason, "sha256": strings.Repeat("12", 32), "size": 32, "omitted": reason})
+	}
+	s.item["bundle"] = map[string]any{"files": files, "sha256": bundleHash(files)}
+	b := field(mustLoad(t, "demo", ""), "bundle")
+	if canon(t, field(b, "files")) != `["scripts/run.py"]` ||
+		canon(t, field(b, "hash_only")) != `["z/limit","z/secret","z/too_large"]` ||
+		canon(t, field(b, "hash_only_reasons")) != `{"z/limit":"limit","z/secret":"secret","z/too_large":"too_large"}` {
+		t.Fatal(b)
 	}
 }
 
