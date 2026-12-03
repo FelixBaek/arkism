@@ -1236,12 +1236,12 @@ window.ArkismOverviewWindows = (ctx, env) => {
   // 기억 관리: numbers (GET /v1/stats), tags (GET /v1/tags, POST /v1/tags/rename) and upkeep — waiting 정리 제안 and stopped
   // background work (GET /v1/operations?status=failed). Renaming onto an existing tag merges; "session:" tags are the server's own.
   // view: 한눈에 (the numbers, upkeep and tags below), 활동 기록 (opsAudit), 모델 호출 (opsModels), 추이 (opsTrend) or 작업 (opsJobs)
-  const OPS_VIEWS = [["summary", "한눈에"], ["audit", "활동 기록"], ["models", "모델 호출"], ["trend", "추이"], ["jobs", "작업"]];
+  const OPS_VIEWS = [["summary", "한눈에"], ["upkeep", "정리 이력"], ["audit", "활동 기록"], ["models", "모델 호출"], ["trend", "추이"], ["jobs", "작업"]];
   async function wideOps(focusTag = "", view = "summary") {
     const M = window.ArkismMemoryManagement, d = shell("기억 관리", null, "숫자·태그·정리 상태·기록", "dream");
     recipe(d, { wide: "ops", args: [focusTag, view] });
     d.append(chipBar(OPS_VIEWS, view, (k) => { if (k !== view) void wideOps(focusTag, k); }));
-    if (view !== "summary") return void ({ audit: opsAudit, models: opsModels, trend: opsTrend, jobs: opsJobs }[view] || opsAudit)(d, M);
+    if (view !== "summary") return void ({ upkeep: opsUpkeep, audit: opsAudit, models: opsModels, trend: opsTrend, jobs: opsJobs }[view] || opsAudit)(d, M);
     const body = el("div", "ov-wide-body"), left = el("div", "ov-wide-left"), right = el("div", "ov-wide-right ov-wide-detail");
     left.append(el("p", "ov-win-empty", "불러오는 중…")); body.append(left, right); d.append(body);
     const [st, tg, ops, ad, ds, mm] = await Promise.allSettled([request(`/v1/stats?${query()}`), request(`/v1/tags?${query()}`), request(`/v1/operations?${query({ status: "failed", limit: 20 })}`),
@@ -1294,6 +1294,99 @@ window.ArkismOverviewWindows = (ctx, env) => {
     }
     right.append(list);
   }
+  // Reports are kept for the latest 50 runs. Keep the engine's original change indexes.
+  function opsUpkeep(d) {
+    const list = el("div", "ov-wide-list"), detail = el("div", "ov-wide-detail");
+    const message = el("p", "ov-win-sub");
+    message.setAttribute("role", "status");
+    const scope = JSON.stringify(state.scope), generation = state.connection.generation;
+    const token = state.token, server = state.server;
+    const current = () => dlg === d && d.isConnected && state.connection.generation === generation &&
+      state.server === server && state.token === token && JSON.stringify(state.scope) === scope;
+    const writable = () => current() && state.caps?.role === "human" && state.caps?.actions?.supersede === true;
+    let reports = [], selected = "", busy = false, conflicts = new Set();
+    const refresh = button("새로고침", "small", null, () => loadReports());
+    twoPane(d, refresh, list, detail);
+    d.append(message);
+    async function loadReports() {
+      if (!current() || busy) return;
+      busy = true; refresh.disabled = true;
+      list.replaceChildren(el("p", "ov-win-empty", "불러오는 중…"));
+      detail.replaceChildren();
+      try {
+        const page = await request(`/v1/dream_runs?${query({ limit: 50 })}`);
+        if (!current()) return;
+        reports = page.items || [];
+        selected = reports.some(item => item.id === selected) ? selected : reports[0]?.id;
+        draw();
+      } catch {
+        if (current()) list.replaceChildren(el("p", "ov-win-err", "정리 이력을 불러올 수 없어요. 연결과 조회 권한을 확인하세요."));
+      } finally { busy = false; refresh.disabled = false; }
+    }
+    function draw() {
+      list.replaceChildren();
+      if (!reports.length) list.append(el("p", "ov-win-empty", "아직 정리 이력이 없어요."));
+      for (const item of reports) {
+        const label = new Date(item.run.started_at).toLocaleString(loc());
+        list.append(button(label, item.id === selected ? "small on" : "small", null, () => {
+          if (busy || !current()) return;
+          if (selected !== item.id) { conflicts.clear(); message.textContent = ""; }
+          selected = item.id; draw();
+        }));
+      }
+      const item = reports.find(r => r.id === selected);
+      detail.replaceChildren();
+      if (!item) return;
+      const run = item.run, changes = run.changes || [];
+      const operations = { approve: "승인", edit_approve: "고쳐서 승인", reject: "거절", supersede: "바꾸기", expire: "기한 지남", resolve: "해결", merge: "합치기", insight: "통찰", promote_skill: "승격", demote_skill: "되돌리기" };
+      detail.append(el("h3", "", new Date(run.started_at).toLocaleString(loc())), el("p", "", [run.trigger, run.outcome].filter(Boolean).join(" · ")));
+      changes.forEach((change, index) => {
+        const section = el("div", "ov-win-item");
+        section.append(el("strong", "", tr(operations[change.op] || change.op)), el("span", "", change.target),
+          el("p", "", [tr(STATUS[change.before] || change.before || "—"), tr(STATUS[change.after] || change.after || "—")].join(" → ")), el("p", "", change.reason));
+        if (Number.isFinite(change.confidence)) section.append(el("small", "", tr("신뢰도") + " " + new Intl.NumberFormat(loc(), { style: "percent" }).format(change.confidence)));
+        if (change.undone_at) section.append(el("span", "", "복구됨"));
+        else if (writable() && run.finished_at) section.append(button("이 변경 되돌리기", "small", null, () => confirmUndo(item, index)));
+        if (conflicts.has(index)) section.append(el("p", "ov-win-err", "나중에 바뀐 항목이라 복구를 건너뛰었어요."));
+        detail.append(section);
+      });
+      if (run.skipped?.length || run.skipped_more) {
+        detail.append(el("h4", "", "건너뛴 항목"));
+        for (const skipped of run.skipped || []) detail.append(el("p", "", [skipped.target, skipped.reason].filter(Boolean).join(" · ")));
+        if (run.skipped_more) detail.append(el("p", "", "+" + num(run.skipped_more)));
+      }
+      if (!changes.length) detail.append(el("p", "", "이 실행에서 바뀐 항목이 없어요."));
+      if (writable() && run.finished_at && changes.some(c => !c.undone_at))
+        detail.append(button("이 실행 전체 되돌리기", "small", null, () => confirmUndo(item)));
+    }
+    function confirmUndo(item, index) {
+      if (busy || !writable() || selected !== item.id) return;
+      detail.replaceChildren(el("h3", "", index === undefined ? "이 실행 전체를 되돌릴까요?" : "이 변경을 되돌릴까요?"),
+        el("p", "", new Date(item.run.started_at).toLocaleString(loc())),
+        el("p", "", index === undefined ? String(item.run.changes.filter(c => !c.undone_at).length) : item.run.changes[index].target),
+        el("p", "", "나중에 바뀐 항목은 건너뛰고 나머지만 복구해요."),
+        button("취소", "small", null, () => { if (current() && !busy) draw(); }),
+        button("되돌리기 확인", "small", null, async () => {
+          if (busy || !writable() || selected !== item.id) return;
+          busy = true; refresh.disabled = true;
+          detail.replaceChildren(el("p", "", "처리 중…"));
+          try {
+            const result = await request(`/v1/dream_runs/${encodeURIComponent(item.id)}/undo`, {
+              method: "POST", body: JSON.stringify({ scope: JSON.parse(scope), change: index })
+            });
+            if (!current()) return;
+            conflicts = new Set(result.conflicts);
+            message.textContent = [tr("복구됨") + " " + num(result.undone.length), tr("충돌") + " " + num(conflicts.size)].join(" · ");
+          } catch {
+            if (!current()) return;
+            message.textContent = tr("복구 결과를 확인할 수 없어요. 최신 이력을 확인하세요.");
+          } finally { busy = false; }
+          if (current()) await loadReports();
+        }));
+    }
+    void loadReports();
+  }
+
   // ------------------------------------------------------------ 기억 관리 › 기록 (people only: the server answers access_denied to an agent token)
   const DAY = 24 * HOUR;
   const iso = (t) => new Date(t).toISOString();
