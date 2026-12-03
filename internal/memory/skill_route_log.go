@@ -139,8 +139,14 @@ func (s *Service) MarkSkillRoute(ctx context.Context, token, id string, in Skill
 		if err := tx.Replace(ctx, colSkillRoutes, r, r.Revision); err != nil || in.Event != "loaded" || !firstLoad {
 			return err
 		}
-		// pick: the agent loaded what the router chose; other: it loaded another candidate.
-		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, "skill_route_loaded", r.ID, map[bool]string{true: "pick", false: "other"}[in.VersionID == sr.Selected], "")
+		reason := "other"
+		switch in.VersionID {
+		case sr.Selected:
+			reason = "pick"
+		case sr.Suggested:
+			reason = "suggested"
+		}
+		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, "skill_route_loaded", r.ID, reason, "")
 	}); err != nil {
 		return SkillRouteItem{}, err
 	}
