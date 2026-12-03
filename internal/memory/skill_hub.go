@@ -462,15 +462,6 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 		item.Error = "skill_unavailable"
 		return item, nil
 	}
-	if version.Kind == proposedSkillKind {
-		if err = checkRelations(ctx, tx, version); err != nil {
-			if !trialDomainError(err) {
-				return item, err
-			}
-			item.Error = "skill_unavailable"
-			return item, nil
-		}
-	}
 	if err = checkResolvedApproval(ctx, tx, parent, version, number, latest, includeFormats); err != nil {
 		if !trialDomainError(err) {
 			return item, err
@@ -493,11 +484,13 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 	return item, nil
 }
 
-// skillRefVersion picks the version a ref names, or returns its per-ref error code.
 // An exact ordinary resolve can replay candidates and historical snapshots.
 // A comparison of approvals must also revalidate the historical evidence.
 func checkResolvedApproval(ctx context.Context, tx Tx, parent, version Record, number int, latest, recheck bool) error {
 	if !latest && !recheck {
+		if version.Kind == proposedSkillKind {
+			return checkRelations(ctx, tx, version)
+		}
 		return nil
 	}
 	if latest || version.Status == "active" {
@@ -517,12 +510,13 @@ func checkResolvedApproval(ctx context.Context, tx Tx, parent, version Record, n
 	if err := checkRelations(ctx, tx, version); err != nil {
 		return err
 	}
-	if number == 1 && version.BaseVersion == "" && eligibleImportedBaseline(parent, visible, visible) {
+	if dreamApprovedWithoutEvaluation(version) || (number == 1 && version.BaseVersion == "" && eligibleImportedBaseline(parent, visible, visible)) {
 		return nil
 	}
 	return validation(ctx, tx, version, version.ValidationID, false)
 }
 
+// skillRefVersion picks the version a ref names, or returns its per-ref error code.
 func skillRefVersion(parent Record, history []string, number int, deprecated bool) (string, int, string) {
 	if number == 0 {
 		if deprecated {
