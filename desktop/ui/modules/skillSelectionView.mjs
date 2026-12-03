@@ -54,7 +54,8 @@ export async function approvedCompanionFiles(deps, skill, version) {
   const evidence = await companionEvidence(item);
   const expected = version.analysis?.content_hash || skill.content_hash;
   const excerpts = new Map();
-  if (evidence.missing.length && hashPattern.test(expected) && item.content_hash === expected &&
+  if (evidence.missing.length && matchesScope(version,deps.state.scope) && item.latest_approved===true &&
+      item.validation_status==="active" && !item.deprecated && hashPattern.test(expected) && item.content_hash === expected &&
       typeof item.instructions === "string" && await sha(item.instructions) === expected) {
     for (const name of evidence.missing) {
       const mentions = referenceMentions(item.instructions,name);

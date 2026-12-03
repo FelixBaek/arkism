@@ -6425,7 +6425,10 @@
  "기억의 회상 범위를 변경했어요.": "Cakupan pemanggilan ingatan diubah.",
  "이 페이지에서 검토할 범위 제안이 없어요.": "Tidak ada saran untuk ditinjau di halaman ini.",
  "이 제안을 기각하고 현재 범위를 유지할까요?": "Tolak saran ini dan pertahankan cakupan saat ini?",
- "제안 적용": "Terapkan saran"
+ "제안 적용": "Terapkan saran",
+ "예시 목록": "Daftar contoh",
+ "링크 표기": "Notasi tautan",
+ "본문 언급": "Penyebutan dalam teks"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
