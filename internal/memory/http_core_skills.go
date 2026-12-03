@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -118,12 +119,20 @@ func (s *Service) coreHTTPPostV1SkillsResolve(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Service) coreHTTPGetV1Skills(w http.ResponseWriter, r *http.Request) {
-	scope, limit, cursor, e := parseSkillListQuery(r.URL.RawQuery)
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	comparison := q.Has("comparison")
+	if err != nil || comparison && (len(q["comparison"]) != 1 || q.Get("comparison") != "1") {
+		respond(w, nil, ErrInvalid)
+		return
+	}
+	q.Del("comparison")
+	scope, limit, cursor, e := parseSkillListQuery(q.Encode())
 	if e != nil {
 		respond(w, nil, e)
 		return
 	}
-	v, e := s.ListSkills(r.Context(), bearer(r), scope, limit, cursor)
+
+	v, e := s.listSkillsMatching(r.Context(), bearer(r), scope, limit, cursor, "", comparison)
 	respond(w, v, e)
 }
 

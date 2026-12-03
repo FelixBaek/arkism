@@ -3,9 +3,20 @@ import { createSkillSimilarity, similarEvidence } from "./skillSimilarity.mjs";
 // Compare the whole authorized catalog on request. The normal Tools list keeps its own cursor.
 export function openCatalogComparison({ el, button, request, scope, dismissed, detail }) {
   const abort = new AbortController();
+  let includeIndex = true;
   const pager = window.ArkismMemoryPages.create(async (_, { limit, cursor }) => {
     const params = new URLSearchParams({ ...scope, limit, ...(cursor ? { cursor } : {}) });
-    const page = await request("/v1/skills?" + params, { signal: abort.signal });
+    if (includeIndex) params.set("comparison", "1");
+    let page;
+    try {
+      page = await request("/v1/skills?" + params, { signal: abort.signal });
+    } catch (error) {
+      // Older engines reject unknown list parameters. Keep their lexical comparison.
+      if (!includeIndex || cursor || error.status !== 400 || abort.signal.aborted) throw error;
+      includeIndex = false;
+      params.delete("comparison");
+      page = await request("/v1/skills?" + params, { signal: abort.signal });
+    }
     return { ...page, next_cursor: Object.hasOwn(page, "next_cursor") ? page.next_cursor : "" };
   }, 100);
   let records = [];

@@ -17,7 +17,7 @@ func TestSkillPageAuthorization(t *testing.T) {
 	}{{false, 5}, {true, 3}} {
 		auth := &countingAuth{inner: f.auth, only: tc.only}
 		f.svc.Auth = auth
-		page, err := f.svc.listSkillsMatching(testCtx, f.human, scopeA, 500, "", "gamma")
+		page, err := f.svc.listSkillsMatching(testCtx, f.human, scopeA, 500, "", "gamma", false)
 		if err != nil || len(page.Items) != 1 || page.Items[0].ID != "gamma" || auth.calls.Load() != tc.calls {
 			t.Fatal(tc, err, auth.calls.Load())
 		}

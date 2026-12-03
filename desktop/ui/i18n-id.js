@@ -764,6 +764,7 @@
  "비슷한 스킬": "Skill yang mirip",
  "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "Pratinjau hanya membuat draf teks. Berkas pendukung dan koneksi agen tetap sama.",
  "이름·설명 유사도 100% · 본문 다름": "Kemiripan nama dan deskripsi 100% · petunjuk berbeda",
+ "의미 색인으로 찾은 비교 후보": "Kandidat perbandingan dari indeks semantik",
  "SKILL.md 본문 일치": "Isi SKILL.md identik",
  "비교하기": "Bandingkan",
  "안 쓰는 스킬": "Skill yang tidak dipakai",

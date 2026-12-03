@@ -764,6 +764,7 @@
  "비슷한 스킬": "Ähnliche Skills",
  "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "Die Vorschau erstellt nur einen Textentwurf. Begleitdateien und Agentenverbindungen bleiben unverändert.",
  "이름·설명 유사도 100% · 본문 다름": "Ähnlichkeit von Name und Beschreibung 100% · unterschiedliche Anweisungen",
+ "의미 색인으로 찾은 비교 후보": "Vergleichskandidat aus dem semantischen Index",
  "SKILL.md 본문 일치": "Identischer SKILL.md-Text",
  "비교하기": "Vergleichen",
  "안 쓰는 스킬": "Ungenutzte Skills",

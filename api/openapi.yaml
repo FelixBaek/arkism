@@ -8159,6 +8159,7 @@
       "get": {
         "summary": "List active skill baselines for the scoped registry",
         "parameters": [
+          {"name":"comparison","in":"query","schema":{"type":"string","enum":["1"]},"description":"Include compact same-index comparison signatures for visible, verified active skills that already have a current index. Does not call a model or create an index."},
           {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "user_id", "in": "query", "schema": {"type": "string"}},
@@ -56275,6 +56276,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "comparison":{"type":"object","additionalProperties":false,"required":["space","bits"],"properties":{"space":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bits":{"type":"string","pattern":"^[0-9a-f]{64}$"}}},
           "skill_bundle_sha256":{"type":"string","description":"Recorded companion manifest hash for the verified approved body. This does not guarantee file availability."},
           "content_hash":{"type":"string","description":"Verified SKILL.md fingerprint."},
           "id": {"type": "string"},
@@ -73978,6 +73980,7 @@
       "WireResponseSkillListItem": {
         "type": "object",
         "properties": {
+          "comparison":{"type":"object","additionalProperties":false,"required":["space","bits"],"properties":{"space":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bits":{"type":"string","pattern":"^[0-9a-f]{64}$"}}},
           "skill_bundle_sha256":{"type":"string","description":"Recorded manifest fingerprint, not proof that files are available."},
           "id": {
             "type": "string"
