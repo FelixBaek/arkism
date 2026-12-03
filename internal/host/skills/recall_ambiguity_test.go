@@ -42,13 +42,13 @@ func TestRecallVisibleAmbiguity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if indistinctRecallCases(hits, tc.query) {
+		out = nil
+		addRecallTagEvidence(&out, hits, tc.query, nil, false)
+		if objGet(out, "tag_evidence_note") == recallTiedTagNote {
 			t.Fatal("third result covers query")
 		}
 	}
-	if alternativeLabels([]string{"one", "two"}, []string{"one", "two", "three"}) {
-		t.Fatal("subset of labels")
-	}
+
 }
 
 func TestRecallExactLookupAdvice(t *testing.T) {

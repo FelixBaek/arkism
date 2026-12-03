@@ -93,7 +93,7 @@ func hookPromptPartWithView(data map[string]any, sid string, chain *receiptchain
 		budgetMetric("below_score", low)
 		return kept, nil
 	}
-	part, delivery, e := promptPartsUsing(prompt, sid, str(or(data["cwd"], "")), recall)
+	part, delivery, e := promptPartsUsing(prompt, sid, str(or(data["cwd"], "")), recall, view == nil)
 	if delivery != nil && chain != nil {
 		delivery.receipt = facts
 		facts.delivery = delivery

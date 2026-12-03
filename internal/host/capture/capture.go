@@ -514,10 +514,14 @@ func sessionCapture(hook map[string]any, kind string) error {
 	return atomicWrite(stateFile, host.MustDumps(state, host.DumpOpts{}))
 }
 
+func indexBody(item map[string]any) string {
+	return strings.Join(pyFields(str(or(item["text"], item["summary"], ""))), " ")
+}
+
 // indexLine is one pointer line. A cut body or omitted applicability/provenance
 // metadata ends with "…" and the id, so recall can recover the complete memory.
 func indexLine(item map[string]any, cwd string) string {
-	text := strings.Join(pyFields(str(or(item["text"], item["summary"], ""))), " ")
+	text := indexBody(item)
 	contextDetails := memoryContextDetails(item)
 	hasPointer := host.Len(text) > indexText || contextDetails
 	if hasPointer {
@@ -843,9 +847,9 @@ func promptContext(prompt, sid, cwd string) (string, error) {
 // block already shows are left out, and so are those an earlier turn showed unless revised since.
 // delivery is committed by markShown only after the final output has been assembled.
 func promptParts(prompt, sid, cwd string) (part host.Part, delivery *promptDelivery, err error) {
-	return promptPartsUsing(prompt, sid, cwd, recallSearch)
+	return promptPartsUsing(prompt, sid, cwd, recallSearch, true)
 }
-func promptPartsUsing(prompt, sid, cwd string, recall func(string, string, int, float64) ([]any, error)) (part host.Part, delivery *promptDelivery, err error) {
+func promptPartsUsing(prompt, sid, cwd string, recall func(string, string, int, float64) ([]any, error), ordinarySearch bool) (part host.Part, delivery *promptDelivery, err error) {
 	text := clean(prompt)
 	if host.Len(text) < 8 {
 		return host.Part{}, nil, nil
@@ -883,7 +887,11 @@ func promptPartsUsing(prompt, sid, cwd string, recall func(string, string, int, 
 	for _, i := range items {
 		delivery.Revisions[str(i["id"])] = revision(i)
 	}
-	full := promptHeader + "\n" + strings.Join(indexLines(items, cwd), "\n")
+	header := promptHeader
+	if ordinarySearch {
+		header = promptRecallHeader(text, items)
+	}
+	full := header + "\n" + strings.Join(indexLines(items, cwd), "\n")
 	part = host.Part{Full: full, Meta: promptHeader + "\n" + strings.Join(metaLines(items), "\n")}
 	delivery.Part = part
 	return part, delivery, nil

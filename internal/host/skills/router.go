@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/host/recallevidence"
 	"github.com/FelixBaek/arkism/internal/memory"
 )
 
@@ -1167,7 +1168,7 @@ func recallShape(found []any) ([]any, error) {
 				kept = append(kept, host.KV{Key: k, Value: v})
 			}
 		}
-		if labels := recallLabels(m["tags"]); len(labels) > 0 {
+		if labels := recallevidence.Labels(m["tags"]); len(labels) > 0 {
 			kept = append(kept, host.KV{Key: "tags", Value: labels})
 		}
 		if missing := host.MissingPaths(cwd, memoryPathTexts(m)...); len(missing) > 0 {
@@ -1177,16 +1178,6 @@ func recallShape(found []any) ([]any, error) {
 		memories = append(memories, kept)
 	}
 	return memories, nil
-}
-
-func recallLabels(value any) []string {
-	var labels []string
-	for _, item := range asList(value) {
-		if tag, ok := item.(string); ok && memory.IsRecallLabel(tag) {
-			labels = append(labels, tag)
-		}
-	}
-	return labels
 }
 
 // proposePathMissing asks a person whether a procedure whose files are gone should be forgotten,

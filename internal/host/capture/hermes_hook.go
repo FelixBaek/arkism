@@ -210,11 +210,12 @@ func hermesRecall(stdout io.Writer, prompt, cwd, model string) error {
 		}
 	}
 	shown, _ := host.LoadRecallBudget().Floor(safe, host.VectorRan(modes, result))
-	lines := indexLines(capBudget(dicts(shown)), cwd)
+	itemsToShow := capBudget(dicts(shown))
+	lines := indexLines(itemsToShow, cwd)
 	if len(lines) == 0 {
 		return nil
 	}
-	return json.NewEncoder(stdout).Encode(map[string]string{"context": promptHeader + "\n" + strings.Join(lines, "\n")})
+	return json.NewEncoder(stdout).Encode(map[string]string{"context": promptRecallHeader(prompt, itemsToShow) + "\n" + strings.Join(lines, "\n")})
 }
 
 // A turn can be delivered repeatedly by Hermes. Keep a content-free receipt for
