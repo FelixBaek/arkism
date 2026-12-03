@@ -23,15 +23,7 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 	f := newFixture(t)
 	model := &mergePreviewRecorder{}
 	f.svc.Analyzer = &ChatSkillAnalyzer{TextModel: model}
-	var pair []HandoffTransferSkill
-	for _, id := range []string{"red", "blue"} {
-		body := "---\nname: " + id + "\n---\nPreserve " + id
-		imported, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/missing/" + id + "/SKILL.md", Content: body, Analysis: detailedSkillAnalysis()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pair = append(pair, HandoffTransferSkill{SkillID: id, VersionID: imported.Record.ID, ContentHash: ContentHash(body)})
-	}
+	pair := importTestMergeSources(t, f)
 	var requestID string
 	create := func() (Record, Record) {
 		requestID = ContentHash(ID())[:32]
@@ -71,17 +63,7 @@ func TestEngineMergePreviewDispatch(t *testing.T) {
 	}
 	checkMergeDraftReadAccess(t, f, r, requestID)
 	r, job = create()
-	r.Revision++
-	if err = f.repo.Replace(testCtx, colCrewAssists, r, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err = f.svc.runLocalPreview(testCtx, f.agent, job); err != nil {
-		t.Fatal(err)
-	}
-	view, err = f.svc.GetCrewAssist(testCtx, f.human, scopeA, r.ID)
-	if err != nil || view.CrewAssist.Status != "failed" || model.calls != 1 {
-		t.Fatal("interrupted dispatch", view.CrewAssist, model.calls, err)
-	}
+	checkInterruptedMergePreview(t, f, r, job, model)
 }
 
 func checkMergeDraftReadAccess(t *testing.T, f *fixture, r Record, requestID string) {
@@ -105,4 +87,33 @@ func checkMergeDraftReadAccess(t *testing.T, f *fixture, r Record, requestID str
 	delete(actor.verbs, "!read:skills")
 	actor.external = true
 	f.auth.actors[f.human] = actor
+}
+
+func importTestMergeSources(t *testing.T, f *fixture) []HandoffTransferSkill {
+	t.Helper()
+	var pair []HandoffTransferSkill
+	for _, id := range []string{"red", "blue"} {
+		body := "---\nname: " + id + "\n---\nPreserve " + id
+		imported, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/missing/" + id + "/SKILL.md", Content: body, Analysis: detailedSkillAnalysis()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pair = append(pair, HandoffTransferSkill{SkillID: id, VersionID: imported.Record.ID, ContentHash: ContentHash(body)})
+	}
+	return pair
+}
+
+func checkInterruptedMergePreview(t *testing.T, f *fixture, r, job Record, model *mergePreviewRecorder) {
+	t.Helper()
+	r.Revision++
+	if err := f.repo.Replace(testCtx, colCrewAssists, r, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.runLocalPreview(testCtx, f.agent, job); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.svc.GetCrewAssist(testCtx, f.human, scopeA, r.ID)
+	if err != nil || view.CrewAssist.Status != "failed" || model.calls != 1 {
+		t.Fatal("interrupted dispatch", view.CrewAssist, model.calls, err)
+	}
 }
