@@ -591,8 +591,8 @@ func numberedVersionRef(skillID string) (string, error) {
 	return pyStr(id) + "@" + strconv.Itoa(index+1), nil
 }
 
-// loadSkillResolvedHub resolves skill_id or skill_id@N through the hub and records it as loaded.
-func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) error) (host.Obj, error) {
+// resolveLoadableSkill applies hub, runtime and body checks before registering a load.
+func resolveLoadableSkill(skillID, trialID string) (map[string]any, error) {
 	ref := skillID
 	if !strings.Contains(skillID, "@") {
 		ref += "@latest-approved"
@@ -623,6 +623,15 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		return nil, err
 	}
 	if err := skillFits(item); err != nil {
+		return nil, err
+	}
+	return item, nil
+}
+
+// loadSkillResolvedHub resolves skill_id or skill_id@N through the hub and records it as loaded.
+func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) error) (host.Obj, error) {
+	item, err := resolveLoadableSkill(skillID, trialID)
+	if err != nil {
 		return nil, err
 	}
 	provenance := orMap(item["provenance_summary"])
