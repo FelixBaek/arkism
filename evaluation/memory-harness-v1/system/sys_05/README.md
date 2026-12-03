@@ -68,7 +68,7 @@ Privacy and embedding coverage must each be represented. Unknown coverage cannot
 
 ## Commands and publication
 
-Use explicit absolute input/output paths. On POSIX, files/ancestors must not be symlinks; inputs must be regular files. Publication writes one new file using an exclusive hard-link commit after fsync; existing paths are never overwritten. This is a single-file atomic publication, not a multi-file transaction. Parent directories must already exist. CLI errors are fixed code/schema-path JSON, with no traceback, raw content or supplied path; dependency bootstrap errors are fixed `internal_error`.
+Use explicit absolute input/output paths. On POSIX, files/ancestors must not be symlinks; inputs must be regular files. Publication writes one new file using an exclusive hard-link commit after fsync; existing paths are never overwritten. This is a single-file atomic publication, not a multi-file transaction. On Windows, supply absolute local drive paths. The tools hold each parent directory open, reject reparse points and publish by renaming the flushed temporary file through its handle with replacement disabled. Windows process-memory costs use the working set reported by the OS. Parent directories must already exist. CLI errors are fixed code/schema-path JSON, with no traceback, raw content or supplied path; dependency bootstrap errors are fixed `internal_error`.
 
 ```sh
 python3 generate_workload.py --config /absolute/config.json --out /absolute/workload.jsonl

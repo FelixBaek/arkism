@@ -371,7 +371,7 @@ class LoadV2Tests(unittest.TestCase):
     def test_contract_tampering_cli_fails_before_publication(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name in ["generate_workload.py", "load_contract.json"]:
+            for name in ["generate_workload.py", "load_contract.json", "windows_files.py"]:
                 (root / name).write_bytes((HERE / name).read_bytes())
             (root / "load_contract.json").write_bytes(b"{}")
             (root / "config").write_bytes(encode(config()))
