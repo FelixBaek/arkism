@@ -266,7 +266,7 @@ func dynamicsProjectionPython(t *testing.T, script string, args ...string) {
 }
 
 func dynamicsProjectionTry(script string, args ...string) error {
-	cmd := exec.Command("python3", append([]string{"-I", filepath.Join(dynamicsProjectionSumDir, script)}, args...)...)
+	cmd := exec.Command(integrationPython(), append([]string{"-I", filepath.Join(dynamicsProjectionSumDir, script)}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: %v %s", script, err, out)
 	}
@@ -481,7 +481,7 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("s", sys.argv[1]); S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
 read = lambda d: [Path(d, n).read_bytes() for n in ("config.json", "workload.jsonl", "ledger.jsonl", "observations.json")]
 print(json.dumps(S.compare(read(sys.argv[2]), read(sys.argv[3]))))`
-	out, err := exec.Command("python3", "-I", "-c", script, filepath.Join(dynamicsProjectionSumDir, "summarize_load.py"),
+	out, err := exec.Command(integrationPython(), "-I", "-c", script, filepath.Join(dynamicsProjectionSumDir, "summarize_load.py"),
 		filepath.Join(root, "av2-async"), filepath.Join(root, "av2-sync")).CombinedOutput()
 	dynamicsRebindExpect(t, err, nil, "compare")
 	var result map[string]any
@@ -497,7 +497,7 @@ print(json.dumps(S.compare(read(sys.argv[2]), read(sys.argv[3]))))`
 // never withholds, and at the look its last applied update is not yet published (behind).
 func dynamicsProjectionCompareV3(t *testing.T, root string) map[string]any {
 	t.Helper()
-	out, err := exec.Command("python3", "-I", filepath.Join(dynamicsProjectionSumDir, "compare_v3.py"),
+	out, err := exec.Command(integrationPython(), "-I", filepath.Join(dynamicsProjectionSumDir, "compare_v3.py"),
 		filepath.Join(root, "av2-async"), filepath.Join(root, "av2-sync")).CombinedOutput()
 	dynamicsRebindExpect(t, err, nil, "compare v3")
 	var result map[string]any
