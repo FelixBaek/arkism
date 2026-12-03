@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/recalltext"
 )
 
 // Agent kit: what the owner puts in one place for every agent. Skills in host.SkillsRoot and in
@@ -341,26 +343,43 @@ func localTools() []localTool {
 	return out
 }
 
-var wordRx = regexp.MustCompile(`[\p{L}\p{N}]{2,}`)
+var toolWordBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
-// matchTools picks up to n local tools whose name or description shares a word with the query.
+// A common type word alone does not identify an individual tool.
+func toolQueryWord(word string) bool {
+	return !recalltext.QueryScaffolding(word) && word != "skill" && word != "plugin" && word != "mcp"
+}
+
+// A named tool takes priority over a description-only match when the router
+// can send only a few local candidates to the judge.
 func matchTools(query string, tools []localTool, n int) []localTool {
-	words := wordRx.FindAllString(strings.ToLower(query), -1)
-	var out []localTool
+	if n <= 0 {
+		return nil
+	}
+	words := recalltext.SearchTokens(query)
+	var named, described []localTool
 	for _, t := range tools {
-		hay := strings.ToLower(t.name + " " + t.desc)
 		name := strings.ToLower(t.name)
-		for _, w := range words {
-			if strings.Contains(hay, w) || len(name) > 2 && strings.Contains(w, name) {
-				out = append(out, t)
-				break
+		// Keep both the full name and its words, including names such as AbletonMCP.
+		names := recalltext.SearchTokens(toolWordBoundary.ReplaceAllString(t.name, "$1 $2"))
+		for _, suffix := range []string{"mcp", "plugin", "skill"} {
+			if product, ok := strings.CutSuffix(name, suffix); ok {
+				names = append(names, recalltext.SearchTokens(product)...)
 			}
 		}
-		if len(out) == n {
-			break
+		if slices.ContainsFunc(words, func(w string) bool { return w == name || (toolQueryWord(w) && slices.Contains(names, w)) }) {
+			named = append(named, t)
+			if len(named) == n {
+				return named
+			}
+			continue
+		}
+		desc := recalltext.SearchTokens(t.desc)
+		if slices.ContainsFunc(words, func(w string) bool { return toolQueryWord(w) && slices.Contains(desc, w) }) {
+			described = append(described, t)
 		}
 	}
-	return out
+	return append(named, described[:min(n-len(named), len(described))]...)
 }
 
 func (t localTool) item() host.Obj {
