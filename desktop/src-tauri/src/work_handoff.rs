@@ -114,9 +114,12 @@ fn execute(cmd: Command, raw: Vec<u8>, timeout: Duration) -> Result<serde_json::
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Allow for interpreter startup and scheduling while other Cargo tests run.
+    const FIXTURE_TIMEOUT: Duration = Duration::from_secs(30);
+
     fn python(script: &str) -> Command {
         let mut c = Command::new(if cfg!(windows) { "python" } else { "python3" });
-        c.args(["-I", "-c", script]);
+        c.args(["-I", "-S", "-c", script]);
         c
     }
     #[test]
@@ -146,12 +149,12 @@ mod tests {
         assert!(!valid("server", "codex", "other"));
     }
     #[test]
-    fn pipe_limits_timeout_and_private_errors() {
+    fn pipe_limits_and_private_errors() {
         let raw = br#"{"goal":"test"}"#.to_vec();
         let value = execute(
             python("import sys;sys.stdout.write(sys.stdin.read())"),
             raw,
-            Duration::from_secs(5),
+            FIXTURE_TIMEOUT,
         )
         .unwrap();
         assert_eq!(value["goal"], "test");
@@ -159,23 +162,15 @@ mod tests {
             execute(
                 python("import sys;sys.stdout.write('x'*300000)"),
                 vec![],
-                Duration::from_secs(5)
+                FIXTURE_TIMEOUT
             ),
             Err("work_admin_response_invalid".into())
         );
         assert_eq!(
             execute(
-                python("import time;time.sleep(60)"),
-                vec![],
-                Duration::from_millis(30)
-            ),
-            Err("work_admin_timeout".into())
-        );
-        assert_eq!(
-            execute(
                 python("import sys;print('{\"error\":\"private detail\"}');sys.exit(1)"),
                 vec![],
-                Duration::from_secs(5)
+                FIXTURE_TIMEOUT
             ),
             Err("work_admin_unavailable".into())
         );
@@ -183,9 +178,20 @@ mod tests {
             execute(
                 python("import sys;print('{\"error\":\"work_event_changed\"}');sys.exit(1)"),
                 vec![],
-                Duration::from_secs(5)
+                FIXTURE_TIMEOUT
             ),
             Err("work_event_changed".into())
+        );
+    }
+    #[test]
+    fn unresponsive_handoff_times_out() {
+        assert_eq!(
+            execute(
+                python("import time;time.sleep(60)"),
+                vec![],
+                Duration::from_millis(30)
+            ),
+            Err("work_admin_timeout".into())
         );
     }
     #[test]
