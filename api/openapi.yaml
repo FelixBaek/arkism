@@ -33880,6 +33880,18 @@
                         "maxLength": 256,
                         "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
                       },
+                      "tags_all": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "description": "For active memories, require every exact case-sensitive label. Each label has a 128 UTF-8 byte limit. Reserved tags are rejected."
+                      },
                       "cursor": {
                         "type": "string",
                         "maxLength": 2048
@@ -73788,6 +73800,13 @@
               "type": "string"
             },
             "description": "memories and candidates only: just these records (≤100), for screens naming memories by id"
+          },
+          "tags_all": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "active memory catalog only, approved records containing every exact label"
           }
         },
         "additionalProperties": false,

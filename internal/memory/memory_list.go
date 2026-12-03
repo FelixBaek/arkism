@@ -50,11 +50,11 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 		return in, "", ErrInvalid
 	}
 	if in.TagsAll != nil {
-		if len(in.TagsAll) == 0 || !validTagInput(in.TagsAll) || slices.Contains(in.TagsAll, "capture") {
-			return in, "", ErrInvalid
+		tags, e := normalizeListTags(in.TagsAll)
+		if e != nil {
+			return in, "", e
 		}
-		in.TagsAll = slices.Clone(in.TagsAll)
-		slices.Sort(in.TagsAll)
+		in.TagsAll = tags
 	}
 	in.Query = strings.TrimSpace(in.Query)
 	if in.Cursor == "" {
@@ -63,6 +63,15 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 	id, e := decodeMemoryListCursor(in)
 	return in, id, e
 }
+func normalizeListTags(tags []string) ([]string, error) {
+	if len(tags) == 0 || !validTagInput(tags) || slices.Contains(tags, "capture") {
+		return nil, ErrInvalid
+	}
+	sorted := slices.Clone(tags)
+	slices.Sort(sorted)
+	return sorted, nil
+}
+
 func validMemoryListQuery(q string) bool {
 	return len(q) <= 256 && utf8.ValidString(q) && strings.IndexFunc(q, unicode.IsControl) < 0 && !containsSecret(q) && (q == "" || strings.TrimSpace(q) != "")
 }

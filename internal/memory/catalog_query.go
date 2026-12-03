@@ -31,7 +31,8 @@ type CatalogQueryInput struct {
 	Categories    []CatalogCategory `json:"categories,omitempty"`
 	Agents        []string          `json:"agents,omitempty"`
 	KeptIDs       []string          `json:"kept_ids,omitempty"`
-	IDs           []string          `json:"ids,omitempty"` // memories and candidates only: just these records (≤100), for screens naming memories by id
+	IDs           []string          `json:"ids,omitempty"`      // memories and candidates only: just these records (≤100), for screens naming memories by id
+	TagsAll       []string          `json:"tags_all,omitempty"` // active memory catalog only, approved records containing every exact label
 	CollectUnused *bool             `json:"collect_unused,omitempty"`
 	Format        string            `json:"format,omitempty"`
 }
@@ -86,6 +87,15 @@ func normalizeCatalog(in CatalogQueryInput, domain string) (CatalogQueryInput, e
 	in, err := normalizeCatalogChoice(in, domain)
 	if err != nil {
 		return in, err
+	}
+	if in.TagsAll != nil {
+		if domain != "memories" || in.State != statusActive {
+			return in, ErrInvalid
+		}
+		in.TagsAll, err = normalizeListTags(in.TagsAll)
+		if err != nil {
+			return in, err
+		}
 	}
 	if err := validateCatalogFilters(in, domain); err != nil {
 		return in, err

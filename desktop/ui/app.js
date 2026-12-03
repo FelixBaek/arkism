@@ -53,6 +53,7 @@ export function startApp() {
     openCopies: new Set(),
     kind: "all",
     repo: "",
+    tagsAll: [],
     sort: "recent",
     query: "",
     validAt: "", // 시점 on the memory list: a YYYY-MM-DD day, "" = now
@@ -589,7 +590,11 @@ export function startApp() {
     stateNotice("denied", { account: () => { notice(""); go("settings"); } }, { text: denied });
   }
   // ---------------------------------------------------------------- data
+  let memoryFilterOwner = "";
   async function loadAll() {
+    const owner = JSON.stringify([state.server, state.scope, state.token]);
+    if (memoryFilterOwner !== owner) state.tagsAll = [];
+    memoryFilterOwner = owner;
     const g = ++state.connection.generation, t0 = performance.now();
     state.loading = true;
     collectionPaging.reset(); catalogQuery.reset(); similarity.reset();
@@ -1434,6 +1439,7 @@ export function startApp() {
     if (view === "crew" && tab) state.crewCat = "all";
     state.kind = "all";
     state.repo = "";
+    state.tagsAll = [];
     state.selected = null;
     notice("");
     $("#table").scrollTop = 0;

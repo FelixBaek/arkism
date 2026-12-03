@@ -479,3 +479,29 @@ test("a known 0 shows no number on the check sub-tabs and kind chips; other coun
   env.deps.memory.kind = "project"; api.renderMemories();
   assert.deepEqual(env.h.$("#chips").querySelectorAll(".mem-kind").map((c) => c.textContent), ["전체", "사용자", "프로젝트"], "a known 0 stays hidden on the open tab too");
 });
+
+test("exact memory tags apply as distinct full lines, respect UTF-8 limits and clear independently", async () => {
+  const env = setup(), api = await list(env);
+  env.deps.memory.query = "roster";
+  const edit = () => {
+    api.renderMemories();
+    env.h.$(".mem-tags-open").click();
+    const dialog = env.h.$("dialog[open]"), field = dialog.querySelector("textarea");
+    field.setCustomValidity = value => { field.validationMessage = value; };
+    return { field, submit: () => dom.fire(dialog.querySelector("form"), "submit") };
+  };
+  let form = edit();
+  for (const invalid of ["가".repeat(43), Array.from({ length: 33 }, (_, i) => "tag" + i).join("\n")]) {
+    form.field.value = invalid; form.submit(); assert.match(form.field.validationMessage, /128/);
+    dom.fire(form.field, "input"); assert.equal(form.field.validationMessage, "");
+    assert.equal(env.deps.memory.tagsAll, undefined);
+  }
+  form.field.value = " Shift A \n\nlab,west\nShift A"; form.submit();
+  assert.deepEqual(env.deps.memory.tagsAll, ["Shift A", "lab,west"]);
+  form = edit(); assert.equal(form.field.value, "Shift A\nlab,west");
+  env.state.scope = { workspace_id: "other" }; form.field.value = "foreign"; form.submit();
+  assert.deepEqual(env.deps.memory.tagsAll, ["Shift A", "lab,west"]);
+  api.renderMemories();
+  const clear = [...env.h.$("#chips").querySelectorAll("button")].find(b => b.textContent === "태그 조건 해제");
+  clear.click(); assert.deepEqual(env.deps.memory.tagsAll, []); assert.equal(env.deps.memory.query, "roster");
+});

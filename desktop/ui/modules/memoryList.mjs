@@ -1,5 +1,6 @@
 import { onSearchInput } from "./searchComposition.mjs";
 // @ts-check
+import { tagFilterControls } from "./memoryTagFilter.mjs";
 import { candidateGroup } from "./candidateGroups.mjs";
 import { collectionFooter, serverCount } from "./collectionPaging.mjs";
 import { memoryLabels, labelLine, rowLabels } from "./memoryLabels.mjs";
@@ -179,7 +180,7 @@ export function createMemoryList(deps) {
     // An older server sends no kind facets: 전체 shows the total, the kinds no number rather than 0. Only the open tab shows its count.
     const snap = deps.catalogQuery.snapshot("memories"), counts = snap.facets.kinds;
     const chips = [["all", "전체", counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : snap.total ?? ""], ...Object.keys(deps.KINDS).map((k) => [k, deps.kindLabel(k), counts ? counts[k] || 0 : ""])];
-    const pops = deps.el("span", "mem-pops"); pops.append(look, popMenu("자세히", "mem-more-pop", ...more)); // the two menus wrap as one
+    const pops = deps.el("span", "mem-pops"); pops.append(...(past ? [] : tagFilterControls(deps)), look, popMenu("자세히", "mem-more-pop", ...more)); // the two menus wrap as one
     deps.$("#chips").replaceChildren(...chips.map(([k, label, num]) => {
       const on = deps.memory.kind === k, c = deps.el("button", `chip mem-kind${on ? " active" : ""}`); c.type = "button";
       c.append(deps.el("span", "", label)); if (on && num !== 0 && num !== "") c.append(deps.el("output", "", String(num))); // no 0 next to an empty kind
@@ -196,7 +197,7 @@ export function createMemoryList(deps) {
       ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
       : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.originOf(m), deps.ago(m.created_at), deps.memRepo(m).split("/").pop()]), memBadge(m)], deps.renderDetail));
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
-    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
+    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
     memMore(items.length, shown.length);
   }
 
@@ -278,14 +279,14 @@ export function createMemoryList(deps) {
   let memPaging = { key: "", n: MEM_PAGE };
 
   function memPage(items) {
-    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query].join("|");
+    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
     if (memPaging.key !== key) memPaging = { key, n: MEM_PAGE };
     const n = Math.max(memPaging.n, items.findIndex((m) => m.id === deps.state.selected) + 1);
     return items.slice(0, n);
   }
 
   function drawRows(items, row) {
-    deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query]) });
+    deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query, deps.memory.tagsAll]) });
   }
 
   function memMore(total, shown) {
