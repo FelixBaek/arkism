@@ -85,7 +85,7 @@ window.ArkismHome = function (ctx) {
       const title = rows.some(other => other.id !== s.id && other.name === s.name) ? s.name + " · " + s.id : s.name;
       const category = ctx.skillCategory(s);
       const checks = ctx.skillChecks?.(s);
-      let where = category ? "스킬 › " + category : "스킬";
+      let where = "스킬" + (category ? " › " + category : "");
       if (["warn","bad"].includes(checks?.security.cls)) where += " · " + (checks.securitySourceLabel || "보안") + " " + checks.security.label;
       return { kind: "skill", id: s.id, title, item: s, owner, mono: true, where, badge: "스킬" };
     });
