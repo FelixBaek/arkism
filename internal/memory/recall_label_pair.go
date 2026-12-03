@@ -86,17 +86,28 @@ func labelQuery(query string) string {
 	}), " ") + " "
 }
 
-// LiteralRecallLabels returns the user labels named by the same phrase
-// comparison used in ranking. It makes no claim about synonyms or negation.
+// LiteralRecallLabels returns visible labels explicitly named in the query.
+// Quoted phrases count as literal evidence, without changing retrieval rank.
 func LiteralRecallLabels(query string, labels []string) []string {
 	q := labelQuery(query)
+	quoted := strings.ContainsAny(q, "\"'“‘「『«")
 	var found []string
 	for _, label := range labels {
-		if IsRecallLabel(label) && strings.Contains(q, " "+strings.ToLower(label)+" ") {
+		phrase := strings.ToLower(label)
+		if IsRecallLabel(label) && (strings.Contains(q, " "+phrase+" ") || quoted && mentionsQuotedRecallLabel(q, phrase)) {
 			found = append(found, label)
 		}
 	}
 	return found
+}
+
+func mentionsQuotedRecallLabel(query, label string) bool {
+	for _, pair := range [][2]string{{"“", "”"}, {"‘", "’"}, {"\"", "\""}, {"'", "'"}, {"「", "」"}, {"『", "』"}, {"«", "»"}} {
+		if strings.Contains(query, " "+pair[0]+label+pair[1]+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 // TiedPartialRecallWords compares visible text only. Require the same

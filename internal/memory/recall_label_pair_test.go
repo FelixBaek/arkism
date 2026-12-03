@@ -6,6 +6,26 @@ import (
 	"testing"
 )
 
+func TestLiteralRecallLabelsQuotedPhrases(t *testing.T) {
+	tags := []string{"press pass", "east hall", "session:private"}
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{"Does a press pass work in «East Hall»?", []string{"press pass", "east hall"}},
+		{"‘PRESS PASS’ available?", []string{"press pass"}},
+		{"「press pass」 있나요?", []string{"press pass"}},
+		{"Does “press pass” work at 'west hall'?", []string{"press pass"}},
+		{"Does “express pass” work in an east hallway?", nil},
+		{"Does an unmatched “press pass work?", nil},
+		{"Is 'session:private' visible?", nil},
+	} {
+		if got := LiteralRecallLabels(tc.query, tags); !slices.Equal(got, tc.want) {
+			t.Errorf("LiteralRecallLabels(%q) = %v, want %v", tc.query, got, tc.want)
+		}
+	}
+}
+
 func TestRecallLabelPair(t *testing.T) {
 	a := Hit{ID: "a", Tags: []string{"dock fee", "resident"}, Reasons: []string{reasonVector}}
 	b := Hit{ID: "b", Tags: []string{"dock fee", "방문객", "event:approval"}, Reasons: []string{reasonVector}}

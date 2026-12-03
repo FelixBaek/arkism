@@ -102,7 +102,7 @@ func singleTagMatches(hits []any, query string) []string {
 		if len(named) == 1 {
 			matches[i] = named[0]
 		}
-		if i == 0 && (matches[0] == "" || strings.EqualFold(strings.Trim(query, " ?!,。？！"), matches[0])) {
+		if i == 0 && (matches[0] == "" || strings.EqualFold(strings.Trim(query, " ?!,。？！\"“”‘’'「」『』«»"), matches[0])) {
 			return nil
 		}
 	}
