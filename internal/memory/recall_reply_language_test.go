@@ -1,6 +1,11 @@
 package memory
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+)
 
 func TestGroundedReplyLanguage(t *testing.T) {
 	for _, q := range []string{"답변은 우리말로 부탁해", "한국어로 답해줘", "한글로 대답해 주세요"} {
@@ -35,5 +40,58 @@ func TestOtherLanguageSubject(t *testing.T) {
 		if otherLanguageSubject(Hit{Text: body}) {
 			t.Fatal(body)
 		}
+	}
+}
+
+type replyLanguageSearch struct {
+	Repository
+	items []Hit
+	err   error
+}
+
+func (r replyLanguageSearch) SearchCollection(_ context.Context, col string, in SearchInput, vec []float64, space string) ([][]Hit, error) {
+	if col != colMemories || in.Query != "한국어" || !slices.Equal(in.Modes, []string{"fts"}) || in.Scope != scopeA || len(vec) != 0 || space != "" {
+		return nil, ErrInvalid
+	}
+	return [][]Hit{r.items}, r.err
+}
+
+func TestReplyLanguageLaneUsesReauthorizedBody(t *testing.T) {
+	current := Hit{ID: "live", Text: "모든 응답을 한국어로 쓴다."}
+	changed := current
+	changed.ID = "changed"
+	irrelevant := Hit{ID: "format", Text: "한글 문서 파일 형식은 HWP다."}
+	repo := replyLanguageSearch{items: []Hit{current, changed, irrelevant}}
+	svc := Service{Repo: repo}
+	in := SearchInput{Scope: scopeA, Query: "우리말로 답해줘"}
+	clean := func(hits []Hit) ([]Hit, error) {
+		if len(hits) != 2 {
+			t.Fatalf("expected two possible matches, got %d", len(hits))
+		}
+		hits[1].Text = "수정된 운영 시간은 오후다."
+		return hits, nil
+	}
+	lists, err := svc.appendSubjectLanes(t.Context(), "", colMemories, in, [][]Hit{{irrelevant}}, clean)
+	if err != nil || len(lists) != 2 || len(lists[0]) != 0 || len(lists[1]) != 1 || lists[1][0].ID != "live" {
+		t.Fatal(lists, err)
+	}
+	h := lists[1][0]
+	if !slices.Contains(h.Reasons, reasonReplyLanguage) || !lexicallyRelevant([]string{"우리말로"}, h) {
+		t.Fatal(h)
+	}
+	repo.err = ErrUnavailable
+	svc.Repo = repo
+	if _, err = svc.appendSubjectLanes(t.Context(), "", colMemories, in, nil, clean); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	repo.err = nil
+	svc.Repo = repo
+	if _, err = svc.appendSubjectLanes(t.Context(), "", colMemories, in, nil, func([]Hit) ([]Hit, error) { return nil, ErrDenied }); !errors.Is(err, ErrDenied) {
+		t.Fatal(err)
+	}
+	in.Modes = []string{"vector"}
+	lists, err = svc.appendSubjectLanes(t.Context(), "", colMemories, in, [][]Hit{{irrelevant}}, clean)
+	if err != nil || len(lists) != 1 || len(lists[0]) != 1 {
+		t.Fatal("explicit search changed", lists, err)
 	}
 }
