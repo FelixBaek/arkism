@@ -107,7 +107,7 @@ export async function approvedPairEvidence(deps, left, right, current = () => tr
   return pair;
 }
 
-export function companionPreview(deps, skill, version, name, digest, label) {
+export function companionPreview(deps, skill, version, name, digest, label, readHistoryFile) {
   const details = deps.el("details"), summary = deps.el("summary", "v4s-link"), body = deps.el("div");
   summary.append(label);
   details.append(summary, body);
@@ -121,11 +121,14 @@ export function companionPreview(deps, skill, version, name, digest, label) {
     body.append(deps.el("small", "meta", "불러오는 중…"));
     try {
       if (!matchesScope(version, deps.state.scope)) fail();
-      const { bundle } = await approvedItem(deps, skill, version);
-      const files = await manifest(bundle);
-      const file = files?.get(name);
-      if (!file || file.omitted || file.sha256 !== digest) fail();
-      const text = bundle.files.find(f => f.path === name).content;
+      const text = readHistoryFile ? await readHistoryFile(live) : await approvedText();
+      async function approvedText() {
+        const { bundle } = await approvedItem(deps, skill, version);
+        const files = await manifest(bundle);
+        const file = files?.get(name);
+        if (!file || file.omitted || file.sha256 !== digest) fail();
+        return bundle.files.find(f => f.path === name).content;
+      }
       if (!live()) return;
       const pre = deps.el("pre", "skill-instructions");
       pre.translate = false;
@@ -148,11 +151,11 @@ function fieldValue(group, value) {
   if (typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).sort(([a],[b]) => compareUTF8(a,b)));
   return value;
 }
-export async function selectionEvidence(deps, skill, index, isCurrent = () => true) {
+export async function selectionEvidence(deps, skill, index, isCurrent = () => true, historyFile) {
   const references = [skill.id+"@"+(index+1),skill.id+"@latest-approved"];
   const scope = {...deps.state.scope}, query = deps.query();
   if (!isCurrent()) fail();
-  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs:references})});
+  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs:references,...(historyFile ? {check_links:true} : {})})});
   if (!isCurrent() || !Array.isArray(batch?.items) || batch.items.length !== 2) fail();
   const [selected, latest] = batch.items;
   if (!Number.isSafeInteger(index) || index < 0 || index >= skill.version_history.length) fail();
@@ -177,10 +180,23 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
     if (!matchesScope(v,scope) || v.id!==expected || v.skill_id!==skill.id || typeof v.text!=="string" || await sha(v.text)!==v.content_hash) fail();
     let analysis=v.analysis;
     if (!analysis) { try {analysis=JSON.parse(v.text);} catch {analysis=null;} }
-    return {version:item.resolved_version,id:expected,hash:item.content_hash,instructions:item.instructions,analysis:analysis?.content_hash===item.content_hash ? analysis : {},
-      requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files:await manifest(item.bundle), bundleVerified:!!item.bundle && v.skill_bundle_sha256===item.bundle.sha256};
+    const files = await manifest(item.bundle);
+    let history;
+    if (historyFile) {
+      if (v.status !== item.validation_status || item.deprecated || !analysis || analysis.content_hash !== item.content_hash ||
+          (v.skill_bundle_sha256 || "") !== (item.bundle?.sha256 || "") || !isCurrent()) fail();
+      history = {status:v.status, approved:!!v.approved_by, source:item.provenance_summary?.source_path,
+        current:item.latest_approved, missing:item.missing_links || []};
+      if (item === selected && historyFile.path && !files?.get(historyFile.path)?.omitted) {
+        history.text = item.bundle?.files.find(f => f.path === historyFile.path)?.content;
+      }
+    }
+    return {history,version:item.resolved_version,id:expected,hash:item.content_hash,instructions:item.instructions,analysis:analysis?.content_hash===item.content_hash ? analysis : {},
+      requirements:item.requirements || {}, resolution:{compatibility:item.compatibility}, files, bundleVerified:!!item.bundle && v.skill_bundle_sha256===item.bundle.sha256};
   }));
+  if (!isCurrent()) fail();
   const [a,b]=pair, changes=[];
+  if (historyFile) return {a,b,changes};
   for (const [group, names] of Object.entries(fields)) for(const [field,label] of Object.entries(names)) {
     const x=fieldValue(group,a[group][field]), y=fieldValue(group,b[group][field]);
     const status=x===null && y===null ? "양쪽 미기재" : x===null || y===null ? "한쪽 미기재" : JSON.stringify(x)===JSON.stringify(y) ? "같음" : "변경";
