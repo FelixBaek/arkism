@@ -212,7 +212,7 @@ func (s *Service) GetCrewAssistByRequest(ctx context.Context, token string, scop
 
 func (s *Service) readCrewAssist(ctx context.Context, token string, r Record) (Record, error) {
 	if r.CrewAssist.Kind == "merge_skills" && r.CrewAssist.Output != "" {
-		if _, err := s.readMergeSources(ctx, token, CrewAssistInput{Scope: r.Scope, Assist: *r.CrewAssist}); err != nil {
+		if _, err := s.readMergeSources(ctx, token, CrewAssistInput{Scope: r.Scope, Assist: *r.CrewAssist}, false); err != nil {
 			return Record{}, err
 		}
 	}
@@ -248,9 +248,13 @@ func (s *Service) FinishCrewAssist(ctx context.Context, token, id string, in Cre
 	return s.finishCrewAssist(ctx, token, id, in, false)
 }
 
+// Model names reported in results are display metadata, including provider
+// identifiers such as openai/gpt-4o and qwen2.5:7b.
+var assistResultModelRe = regexp.MustCompile(`^[a-zA-Z0-9._ :/-]{1,128}$`)
+
 func validateAssistResult(id string, in CrewAssistResult) error {
 	if !validScope(in.Scope) || !validRunLabel(id, 256) || in.Status == "pending" || !slices.Contains(crewAssistStates, in.Status) ||
-		runes(in.Output) > 20000 || runes(in.Error) > 500 || in.Model != "" && !crewModelRe.MatchString(in.Model) ||
+		runes(in.Output) > 20000 || runes(in.Error) > 500 || in.Model != "" && !assistResultModelRe.MatchString(in.Model) ||
 		!validCrewAssistTrace(in.Trace) || in.Status == "running" && (in.Trace == nil || in.Output != "") {
 		return ErrInvalid
 	}

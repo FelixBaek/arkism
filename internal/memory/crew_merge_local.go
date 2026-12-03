@@ -70,6 +70,10 @@ func (s *Service) generateLocalPreview(ctx context.Context, token string, r Reco
 	if model == nil {
 		return result
 	}
+	name := model.Generator().Model
+	if (name != "" && !assistResultModelRe.MatchString(name)) || noSecrets(name) != nil {
+		return result
+	}
 	sources, err := s.resolveMergeSources(ctx, token, CrewAssistInput{Scope: r.Scope, Assist: *r.CrewAssist})
 	if err != nil {
 		return result
@@ -85,7 +89,7 @@ func (s *Service) generateLocalPreview(ctx context.Context, token string, r Reco
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	spec := modelCallSpec{scope: r.Scope, operation: "skill_draft", kind: "draft", provider: "skill_llm", model: model.Generator().Model, prompt: prompt}
+	spec := modelCallSpec{scope: r.Scope, operation: "skill_draft", kind: "draft", provider: "skill_llm", model: name, prompt: prompt}
 	output, _, callErr, err := meteredCall(callCtx, s, spec, func(c context.Context) (string, ProviderUsage, error) { return model.Complete(c, system, prompt, 8192) })
 	if err != nil || callErr != nil || strings.TrimSpace(output) == "" || runes(output) > 20000 || noSecrets(output) != nil {
 		return result
