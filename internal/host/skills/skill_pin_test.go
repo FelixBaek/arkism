@@ -181,3 +181,86 @@ func TestCatalogSkillSourcePath(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestCandidateReviewAndApprovedPin(t *testing.T) {
+	swapRouter(t)
+	latest := 1
+	ids := map[int]string{1: vid("1"), 2: vid("2"), 3: vid("3")}
+	hub := versionHub(t, &latest, ids)
+	answer := hub.answer
+	candidateStatus := "candidate"
+	hub.answer = func(payload map[string]any) any {
+		result := answer(payload).(map[string]any)
+		item := result["items"].([]any)[0].(map[string]any)
+		if item["resolved_version"] == 2 {
+			if candidateStatus == "gone" {
+				return map[string]any{"items": []any{map[string]any{"ref": item["ref"], "error": "skill_revoked"}}}
+			}
+			item["validation_status"] = candidateStatus
+		}
+		return result
+	}
+	load := func(ref, want string) {
+		t.Helper()
+		out, err := loadSkill(ref, "")
+		if err != nil || field(out, "ref") != want {
+			t.Fatalf("%s: %v %v", ref, out, err)
+		}
+	}
+	const id = "sample"
+	for _, first := range []bool{true, false} {
+		sid := "order-" + strconv.FormatBool(first)
+		t.Setenv("ARKISM_SESSION_ID", sid)
+		latest = 1
+		if first {
+			load("sample@2", "sample@2")
+			if _, ok := routerSessions().SkillPin(sid, id); ok {
+				t.Fatal("candidate became default")
+			}
+		}
+		load(id, "sample@1")
+		load("sample@2", "sample@2")
+		latest = 3
+		load("sample@latest-approved", "sample@1")
+		if _, err := loadSkill("sample@3", ""); err == nil {
+			t.Fatal("other approval accepted")
+		}
+		if _, ok := loadedSkills["sample@2"]; !ok {
+			t.Fatal("candidate review lost")
+		}
+	}
+	for _, first := range []string{id, "sample@3"} {
+		sid := "old-" + first
+		t.Setenv("ARKISM_SESSION_ID", sid)
+		if _, err := routerSessions().Pin(sid, host.SkillPin{SkillID: id, VersionID: ids[2], Version: 2}); err != nil {
+			t.Fatal(err)
+		}
+		load(first, "sample@3")
+		latest = 1
+		load(id, "sample@3")
+		latest = 3
+	}
+	t.Setenv("ARKISM_SESSION_ID", "removed")
+	old := host.SkillPin{SkillID: id, VersionID: ids[2], Version: 2}
+	if _, err := routerSessions().Pin("removed", old); err != nil {
+		t.Fatal(err)
+	}
+	load("sample@2", "sample@2") // populate the exact-ref offline cache
+	hub.offline.Store(true)
+	if _, err := loadSkill(id, ""); err == nil {
+		t.Fatal("offline candidate used for default")
+	}
+	if pin, _ := routerSessions().SkillPin("removed", id); pin != old {
+		t.Fatal(pin)
+	}
+	hub.offline.Store(false)
+	candidateStatus = "gone"
+	for _, ref := range []string{id, "sample@3"} {
+		if _, err := loadSkill(ref, ""); err == nil {
+			t.Fatal("replaced unverified legacy pin", ref)
+		}
+	}
+	if pin, _ := routerSessions().SkillPin("removed", id); pin != old {
+		t.Fatal(pin)
+	}
+}

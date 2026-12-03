@@ -572,47 +572,27 @@ func requireKeys(m map[string]any, keys ...string) error {
 	return nil
 }
 
-// loadSkillResolved resolves through the hub: skill_id (latest approved), skill_id@N or a raw version id.
-// The answer carries version, content hash, validation status, provenance and requirements (never a
-// permission). Offline, a hash-verified cached copy is returned with an explicit resolution_mode.
-func loadSkillResolved(skillID, trialID string) (host.Obj, error) {
-	isVersion := versionIDRx.MatchString(skillID)
-	if trialID != "" && (isVersion || strings.Contains(skillID, "@") && !strings.HasSuffix(skillID, "@latest-approved") || !containsStr(routerRuntimes, routerRuntime)) {
-		return nil, errors.New("trial requires latest-approved and a configured runtime")
-	}
-	if !isVersion {
-		return loadSkillResolvedHub(skillID, trialID)
-	}
-	// A raw version ID goes through the same pinned resolve as skill_id@N: same hash/bundle checks,
-	// cache, permissions and usage ref; never a direct source read.
+// numberedVersionRef maps an opaque version ID through its authorized catalog history.
+func numberedVersionRef(skillID string) (string, error) {
 	selected, err := skillVersion(skillID)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	id, _ := selected.Get("id")
 	record, err := routerRequest("/v1/skills/"+pyQuote(pyStr(id))+"?"+scopeQueryAll(), nil)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	history := asList(record["version_history"])
 	index := slices.Index(history, any(skillID))
 	if index < 0 {
-		return nil, errors.New("version_not_in_history")
+		return "", errors.New("version_not_in_history")
 	}
-	loaded, err := loadSkill(pyStr(id)+"@"+strconv.Itoa(index+1), "")
-	if err != nil {
-		return nil, err
-	}
-	ref, _ := loaded.Get("ref")
-	if loadedSkills[ref.(string)].item["version_id"] != skillID {
-		delete(loadedSkills, ref.(string))
-		return nil, errors.New("skill_version_mismatch")
-	}
-	return loaded, nil
+	return pyStr(id) + "@" + strconv.Itoa(index+1), nil
 }
 
 // loadSkillResolvedHub resolves skill_id or skill_id@N through the hub and records it as loaded.
-func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
+func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) error) (host.Obj, error) {
 	ref := skillID
 	if !strings.Contains(skillID, "@") {
 		ref += "@latest-approved"
@@ -673,6 +653,11 @@ func loadSkillResolvedHub(skillID, trialID string) (host.Obj, error) {
 		listing = host.Obj{{Key: "mode", Value: "unpinned_trial"}, {Key: "files", Value: []any{}}, {Key: "how_to_use", Value: "보조 파일이 고정되지 않아 시험 중 파일 읽기를 사용할 수 없습니다."}}
 	} else if local := localBundle(str(provenance["source_path"])); local != nil {
 		listing = append(local, host.KV{Key: "mode", Value: "unversioned_local"})
+	}
+	if accept != nil {
+		if err := accept(item); err != nil {
+			return nil, err
+		}
 	}
 	loadedSkills[loadedRef] = loadedSkill{item, time.Now().UTC()}
 	markRoute(pyStr(item["version_id"]), "loaded")
