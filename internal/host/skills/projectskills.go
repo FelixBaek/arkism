@@ -197,11 +197,13 @@ func projectMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			mayRemove = true
 		}
 	}
+	exitCode := 0
 	for _, t := range targets {
 		for _, kv := range asObj(t.Value) {
 			id := pyStr(kv.Value)
 			msg, err := projectOne(t.Key, kv.Key, id, *check, answers[id], mayRemove)
 			if err != nil {
+				exitCode = 1
 				msg = fmt.Sprintf("%s/%s: 실패 — %v", t.Key, kv.Key, err)
 			}
 			if msg != "" {
@@ -209,7 +211,7 @@ func projectMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 		}
 	}
-	return 0
+	return exitCode
 }
 
 func asObj(v any) host.Obj { o, _ := v.(host.Obj); return o }
