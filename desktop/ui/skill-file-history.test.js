@@ -44,3 +44,13 @@ test("late results discarded after switching grants, selection or collapsing",as
     const work=open(preview);change(s);release();await work;assert.ok(!s.panel.textContent.includes(s.content));
   }
 });
+
+test("one approved resolution and record per search; opening a file verifies the pair again",async()=>{
+  const {control,panel} = await setup(); control.long = true; await open(panel);
+  assert.deepEqual(control.resolves,[["demo@latest-approved"],["demo@3"],["demo@1"]]);
+  const records = control.requests.filter(path=>path.startsWith("/v1/skill_versions/"));
+  assert.equal(records.length,3);assert.equal(new Set(records).size,3);
+  await open(panel.querySelector("details"));
+  assert.deepEqual(control.resolves.at(-1),["demo@3","demo@latest-approved"]);
+  assert.equal(control.requests.filter(path=>path.startsWith("/v1/skill_versions/")).length,5);
+});
