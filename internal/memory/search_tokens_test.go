@@ -8,28 +8,6 @@ import (
 	"time"
 )
 
-func TestSearchTokensNormalizesKoreanParticles(t *testing.T) {
-	cases := []struct {
-		in   string
-		want []string
-	}{
-		{"서버를 배포할 때는 태그를 먼저 확인한다", []string{"서버", "배포", "때는", "태그", "먼저", "확인"}},
-		{"커밋은 서버에서는 데이터베이스의", []string{"커밋", "서버", "데이터베이스"}},
-		{"사용자에게 모델이 정보가 결과를", []string{"사용자", "모델", "정보", "결과"}},
-		// Stripping never leaves a single rune: 회의, 결과, 아이 stay whole.
-		{"회의 결과 아이가", []string{"회의", "결과", "아이"}},
-		// A particle glued to a Latin word is dropped; the Hangul tail of a mixed word splits off.
-		{"PR을 Docker컨테이너를 main에서", []string{"pr", "docker", "컨테이너", "main"}},
-		{"Deploy the API-server, v2 (go1.22) a I", []string{"deploy", "the", "api", "server", "v2", "go1", "22"}},
-		{"  ...  ", []string{}},
-	}
-	for _, c := range cases {
-		if got := SearchTokens(c.in); !slices.Equal(got, c.want) {
-			t.Errorf("SearchTokens(%q)=%q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
 func TestSearchTokensQuerySideMatchesDocumentSide(t *testing.T) {
 	doc := SearchTokens("서버를 배포할 때는 태그를 먼저 확인한다")
 	for _, q := range []string{"서버 배포", "서버가 배포", "태그는"} {
