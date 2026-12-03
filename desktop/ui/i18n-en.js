@@ -7659,3 +7659,20 @@ Object.assign(window.ArkismI18nEN.strings, {
   "승격": "Promote",
   "통찰": "Insight",
   "해결": "Resolve" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "기억 범위 제안": "Memory reach suggestions",
+  "제안이 바뀌었어요. 최신 내용을 다시 확인하세요.": "The suggestion changed. Review the latest version.",
+  "이 기억의 회상 범위를 변경할까요?": "Change where this memory can be recalled?",
+  "적용할 프로젝트 식별자": "Target project identifier",
+  "범위 제안을 불러올 수 없어요. 연결과 조회 권한을 확인하세요.": "Could not load suggestions. Check your connection and read access.",
+  "기존 기억을 어느 프로젝트에서 불러올지 검토해요.": "Review which projects can recall existing memories.",
+  "이 페이지에 범위 제안이 없어요.": "No suggestions on this page.",
+  "변경 결과를 확인할 수 없어요. 최신 제안을 다시 확인하세요.": "The result is unknown. Check the latest suggestions.",
+  "제안 기각": "Dismiss suggestion",
+  "범위 제안을 기각했어요.": "Reach suggestion dismissed.",
+  "처음부터 다시 보기": "Return to the first page",
+  "다음 페이지": "Next page",
+  "기억의 회상 범위를 변경했어요.": "Memory recall reach changed.",
+  "이 페이지에서 검토할 범위 제안이 없어요.": "No reach suggestions to review on this page.",
+  "이 제안을 기각하고 현재 범위를 유지할까요?": "Dismiss this suggestion and keep the current reach?",
+  "제안 적용": "Apply suggestion" });

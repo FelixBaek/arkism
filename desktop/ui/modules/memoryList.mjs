@@ -1,3 +1,4 @@
+import { createReachSuggestions } from "./memoryReachSuggestions.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 // @ts-check
 import { tagFilterControls } from "./memoryTagFilter.mjs";
@@ -8,6 +9,7 @@ import { whenPick as pickDay } from "./memoryTimeline.mjs";
 import { pageTimeline, dayStart } from "./memoryViews.mjs";
 // Owns memory lists, filters and actions. Dependencies are explicit live ports, never a global scope.
 export function createMemoryList(deps) {
+  const reachSuggestions = createReachSuggestions(deps);
 
 
   // ---------------------------------------------------------------- 기억
@@ -39,6 +41,7 @@ export function createMemoryList(deps) {
   // [title, one line under it, count next to the title]
   function memTitle() {
     const t = deps.memory.memTab;
+    if (t === "reach") return ["기억 범위 제안", "기존 기억을 어느 프로젝트에서 불러올지 검토해요.", ""];
     const check = { candidate: "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.", conflicted: "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.",
       idle: "재검토 예정일이 지났거나 최근에 잘 안 불리거나 답에 잘 안 보이는 기억이에요. 실제 활용 여부와는 구분해요.", merge: "새로 들어온 기억이 이미 있는 기억과 비슷해요. AI 제안을 보고 저장할지, 합칠지, 건너뛸지 골라 주세요.",
       notes: "AI가 승인된 기억을 읽고 쓴 정리와 주제 요약 초안이에요. 근거를 보고 쓸지 버릴지 정해 주세요." }[t];
@@ -137,6 +140,7 @@ export function createMemoryList(deps) {
 
   function renderMemories() {
     memBack();
+    if (deps.memory.memTab === "reach") { openPop = ""; reachSuggestions.draw(); return; }
     if (deps.memory.memTab !== "active") openPop = ""; // a menu left open on the list does not come back open from a sub-screen
     if (deps.memory.memTab === "digests") { deps.digests.draw(); return; }
     const panel = memPanels()[deps.memory.memTab];
@@ -173,6 +177,7 @@ export function createMemoryList(deps) {
     }
     if (!past && view === "list") more.push(memSelect("정렬", [["recent", "최근 순"], ["used", "많이 불린 순"], ["old", "오래된 순"]], deps.memory.sort, (v) => { deps.memory.sort = v; deps.render(false); }));
     more.push(deps.inject.button());
+    if (!past) more.push(deps.button("기억 범위 제안", "ghost small", null, () => deps.go("memories", "reach")));
     if (deps.state.caps?.actions?.review_decide) more.push(deps.button("지운 기억", "ghost small", "trash", () => deps.go("memories", "removed")));
     // 모아보기: one menu with every view; one tap opens it
     const look = popMenu("모아보기", "mem-look", ...[["provenance", "승인 기록"], ...MEM_LOOK].map(([k, l]) => menuItem(l, () => deps.go("memories", k))));

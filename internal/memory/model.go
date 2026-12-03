@@ -330,6 +330,7 @@ type VectorRank struct {
 }
 
 type Tx interface {
+	MemoryUseCounts(context.Context, Scope, []string) ([]MemoryUseCount, error)
 	FenceSearchRead(context.Context, Scope, string, string, int64) error
 	// RankVectors orders an explicit, already-authorized ID allowlist by vector
 	// distance. It never widens the candidate set.

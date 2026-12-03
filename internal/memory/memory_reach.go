@@ -43,14 +43,15 @@ func validProjectKey(key string) bool {
 
 // MemoryReachInput changes one active memory's reach. Only a human principal may (ADR-0022).
 type MemoryReachInput struct {
-	Scope            Scope  `json:"scope"`
-	ExpectedRevision int64  `json:"expected_revision"`
-	Reach            string `json:"reach"`
-	ReachProject     string `json:"reach_project,omitempty"`
+	ExpectedSuggestionHash string `json:"expected_suggestion_hash,omitempty"`
+	Scope                  Scope  `json:"scope"`
+	ExpectedRevision       int64  `json:"expected_revision"`
+	Reach                  string `json:"reach"`
+	ReachProject           string `json:"reach_project,omitempty"`
 }
 
 func (s *Service) SetMemoryReach(ctx context.Context, token, id string, in MemoryReachInput) (Record, error) {
-	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.ExpectedRevision < 1 || !validRunLabel(id, 256) || containsSecret(id) {
+	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.ExpectedRevision < 1 || in.ExpectedSuggestionHash != "" && !sourceHashPattern.MatchString(in.ExpectedSuggestionHash) || !validRunLabel(id, 256) || containsSecret(id) {
 		return Record{}, ErrInvalid
 	}
 	in.ReachProject = strings.ToLower(strings.TrimSpace(in.ReachProject)) // same form host.RemoteKey sends
@@ -66,7 +67,17 @@ func (s *Service) SetMemoryReach(ctx context.Context, token, id string, in Memor
 	default:
 		return Record{}, ErrInvalid
 	}
-	return s.editLiveMemory(ctx, token, id, in.Scope, in.ExpectedRevision, "set_reach:memories", func(r *Record) error {
+	return s.editLiveMemory(ctx, token, id, in.Scope, in.ExpectedRevision, "set_reach:memories", func(tx Tx, r *Record) error {
+		if in.ExpectedSuggestionHash != "" {
+			sg, err := transactionSuggestion(ctx, tx, *r)
+			if err != nil {
+				return err
+			}
+			if reachReviewHash(*r, sg) != in.ExpectedSuggestionHash || r.ReachSuggestionDismissed == reachSuggestionKey(sg.Reach, sg.ReachProject) ||
+				sg.Reach != in.Reach || sg.ReachProject != "" && sg.ReachProject != in.ReachProject {
+				return ErrConflict
+			}
+		}
 		r.Reach, r.ReachProject, r.ReachOrigin = in.Reach, in.ReachProject, reachOriginHuman
 		return nil
 	})
@@ -75,7 +86,7 @@ func (s *Service) SetMemoryReach(ctx context.Context, token, id string, in Memor
 // editLiveMemory is the one human-only metadata edit of a live memory: it never
 // changes text or approval, bumps the revision and writes one audit event.
 // expected 0 skips the revision check (tag edits); errMemoryUnchanged skips the write.
-func (s *Service) editLiveMemory(ctx context.Context, token, id string, scope Scope, expected int64, auditAction string, mutate func(*Record) error) (Record, error) {
+func (s *Service) editLiveMemory(ctx context.Context, token, id string, scope Scope, expected int64, auditAction string, mutate func(Tx, *Record) error) (Record, error) {
 	actor, e := s.authorize(ctx, token, "transition:memories", scope, id, "")
 	if e != nil {
 		return Record{}, e
@@ -98,7 +109,7 @@ func (s *Service) editLiveMemory(ctx context.Context, token, id string, scope Sc
 	return out, nil
 }
 
-func editLiveMemoryTx(ctx context.Context, tx Tx, scope Scope, id string, expected int64, principal, auditAction string, mutate func(*Record) error) (Record, error) {
+func editLiveMemoryTx(ctx context.Context, tx Tx, scope Scope, id string, expected int64, principal, auditAction string, mutate func(Tx, *Record) error) (Record, error) {
 	r, e := tx.Get(ctx, colMemories, scope, id)
 	if e != nil {
 		return Record{}, e
@@ -109,7 +120,7 @@ func editLiveMemoryTx(ctx context.Context, tx Tx, scope Scope, id string, expect
 	if r.ConflictID != "" || expected > 0 && r.Revision != expected || !live(r) {
 		return Record{}, ErrConflict
 	}
-	if e = mutate(&r); errors.Is(e, errMemoryUnchanged) {
+	if e = mutate(tx, &r); errors.Is(e, errMemoryUnchanged) {
 		return r, nil
 	} else if e != nil {
 		return Record{}, e
