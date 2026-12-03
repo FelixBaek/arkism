@@ -618,6 +618,11 @@ test("the legacy team route opens FLOW with no separate meetings tab", async () 
 });
 
 test("Tools compares across catalog pages on demand and retries the failed page before showing a pair", async tc => {
+  async function waitForComparison(condition) {
+    const deadline = Date.now() + 5000;
+    while (!condition() && Date.now() < deadline) await app.settle(100, 5);
+    assert.ok(condition(), "comparison did not reach the expected state");
+  }
   closeDialogs();
   deps.ArkismHome.go("skills");
   await app.settle(500);
@@ -643,10 +648,11 @@ test("Tools compares across catalog pages on demand and retries the failed page 
   try {
     await app.click(byText("#controls button", /비슷한 스킬 비교/), 300);
     const pop = app.$("dialog.crew-popup[open]");
-    assert.match(t(pop), /전체 목록을 불러오지 못했어요/);
+    await waitForComparison(() => t(pop).includes("전체 목록을 불러오지 못했어요"));
     assert.equal(pop.querySelector("button.install-way"), null);
     await app.click([...pop.querySelectorAll("button")].find(b => b.textContent === "다시 불러오기"), 300);
     assert.deepEqual(cursors, ["", "next", "next"]);
+    await waitForComparison(() => pop.querySelector("button.install-way"));
     const pair = pop.querySelector("button.install-way");
     assert.match(t(pair), /first-page ↔ second-page/);
     await app.click(pair, 100);
@@ -661,8 +667,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
     dismiss.click();
     clock.mock.restore();
     assert.equal(pop.contains(dismiss), false);
-    await app.settle(1000);
-    assert.match(t(pop), /찾는 결과가 없어요/);
+    await waitForComparison(() => t(pop).includes("찾는 결과가 없어요"));
     const { state, reopen, skillPrefs } = deps.ArkismPages;
     const original = state.scope;
     const key = "arkism.similarDismissed";
@@ -677,6 +682,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
         deps.ArkismHome.go("skills"); await app.settle(500);
         await app.click(byText("#controls button", /비슷한 스킬 비교/), 1000);
         const next = app.$("dialog.crew-popup[open]");
+        await waitForComparison(() => next.querySelector("button.install-way"));
         assert.match(t(next.querySelector("button.install-way")), /first-page ↔ second-page/);
         next.close();
       }
