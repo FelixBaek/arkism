@@ -193,6 +193,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'API transport and route contract checks failed' }
           python tools/check_openapi.py --cases $env:ARKISM_OPENAPI_CASES
           if ($LASTEXITCODE -ne 0) { throw 'API response schema validation failed' }
+      - name: Web asset and evaluation input symlink boundaries on Windows
+        run: >-
+          go test -v -count=1
+          -run '^(TestWebUIRedirectAndAssets|TestWebUINeverLeavesItsDirectory|TestWebUILeavesAPIAuthorizationUnchanged|TestEXP01InputsRefuseLabels)$'
+          ./internal/memory
       - name: Windows agents SSH host identity
         run: >-
           go test -v -count=1
