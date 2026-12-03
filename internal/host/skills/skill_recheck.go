@@ -49,26 +49,36 @@ func checkLatestSkill(ref, trial string) (host.Obj, error) {
 }
 
 func recheckBaseline(ref string) (host.SkillPin, error) {
-	expectedID := ""
 	if versionIDRx.MatchString(ref) {
-		expectedID = ref
-		var err error
-		if ref, err = numberedVersionRef(expectedID); err != nil {
-			return host.SkillPin{}, err
-		}
+		return recheckVersionID(ref, "")
 	}
 	id, number, valid := splitRef(ref)
 	if !valid {
 		return host.SkillPin{}, errors.New("invalid_ref")
 	}
-	if number == 0 {
-		pin, ok := routerSessions().SkillPin(routerSessionKey(), id)
-		if !ok || pin.Version < 1 {
-			return host.SkillPin{}, errors.New("skill_recheck_requires_session_pin_or_numbered_ref")
-		}
-		return pin, nil
+	if number > 0 {
+		return host.SkillPin{SkillID: id, Version: number}, nil
 	}
-	return host.SkillPin{SkillID: id, Version: number, VersionID: expectedID}, nil
+	pin, ok := routerSessions().SkillPin(routerSessionKey(), id)
+	if !ok {
+		return host.SkillPin{}, errors.New("skill_recheck_requires_session_pin_or_numbered_ref")
+	}
+	if pin.Version < 1 {
+		return recheckVersionID(pin.VersionID, id)
+	}
+	return pin, nil
+}
+
+func recheckVersionID(versionID, expectedSkill string) (host.SkillPin, error) {
+	ref, err := numberedVersionRef(versionID)
+	if err != nil {
+		return host.SkillPin{}, err
+	}
+	id, number, valid := splitRef(ref)
+	if !valid || number < 1 || expectedSkill != "" && id != expectedSkill {
+		return host.SkillPin{}, errors.New("skill_version_mismatch")
+	}
+	return host.SkillPin{SkillID: id, Version: number, VersionID: versionID}, nil
 }
 
 func validRecheckItem(id string, item map[string]any) error {
