@@ -35,15 +35,16 @@ var crewAssistStates = []string{"pending", "running", "done", "failed"}
 var crewTraceStates = []string{"", "starting", "accepted", "running", "waiting_approval", "succeeded", "failed", "cancel_requested", "cancelled", "unknown"}
 
 type CrewAssist struct {
-	Kind    string `json:"kind"`
-	Persona string `json:"persona,omitempty"` // the fill persona's instructions
-	Expert  string `json:"expert,omitempty"`  // try: the work agent's handle ("@리뷰어" or "리뷰어")
-	Prompt  string `json:"prompt"`
-	Lang    string `json:"lang,omitempty"` // reply language: "" or "ko" = Korean, "en" = English
-	Status  string `json:"status"`
-	Output  string `json:"output,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Error   string `json:"error,omitempty"`
+	LocalPreview bool   `json:"local_preview,omitempty"` // Assigned by the engine, never by the caller.
+	Kind         string `json:"kind"`
+	Persona      string `json:"persona,omitempty"` // the fill persona's instructions
+	Expert       string `json:"expert,omitempty"`  // try: the work agent's handle ("@리뷰어" or "리뷰어")
+	Prompt       string `json:"prompt"`
+	Lang         string `json:"lang,omitempty"` // reply language: "" or "ko" = Korean, "en" = English
+	Status       string `json:"status"`
+	Output       string `json:"output,omitempty"`
+	Model        string `json:"model,omitempty"`
+	Error        string `json:"error,omitempty"`
 	// Trace: set by the host runner when an external agent runner did the work (try with an expert's backend).
 	Trace *CrewAssistTrace `json:"trace,omitempty"`
 }
@@ -113,6 +114,9 @@ func expireAssist(r Record, now time.Time) Record {
 	if a := r.CrewAssist; a != nil && a.Status == "pending" && now.Sub(r.CreatedAt) > crewAssistTTL {
 		c := *a
 		c.Status, c.Error = "failed", "expired: 서버의 모델 설정 실행기(arkism-providers)가 받지 않았어요"
+		if c.LocalPreview {
+			c.Error = "이 PC의 스킬 미리 보기 요청이 만료됐어요. 저장소 상태를 확인하고 다시 요청해 주세요."
+		}
 		r.CrewAssist = &c
 	} else if a != nil && a.Status == "running" && now.Sub(r.UpdatedAt) > crewAssistRunningTTL {
 		c := *a
@@ -145,6 +149,7 @@ func (s *Service) CreateCrewAssist(ctx context.Context, token string, in CrewAss
 			return Record{}, err
 		}
 	}
+	in.Assist.LocalPreview = s.localPreviewModel(in.Assist) != nil
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	a := in.Assist
 	r := Record{ID: ID(), Scope: in.Scope, Kind: colCrewAssists, Status: statusActive, Revision: 1, Text: a.Kind, CrewAssist: &a,
@@ -155,6 +160,11 @@ func (s *Service) CreateCrewAssist(ctx context.Context, token string, in CrewAss
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		if err := tx.Insert(ctx, colCrewAssists, r); err != nil {
 			return err
+		}
+		if a.LocalPreview {
+			if err := enqueueLocalPreview(ctx, tx, r); err != nil {
+				return err
+			}
 		}
 		return audit(ctx, tx, in.Scope, d.PrincipalID, "create:"+colCrewAssists, r.ID)
 	})
@@ -216,7 +226,7 @@ func (s *Service) PendingCrewAssists(ctx context.Context, token string, scope Sc
 	now := time.Now()
 	out := CrewRunPage{Items: []Record{}}
 	for i := len(rows) - 1; i >= 0; i-- {
-		if r := expireAssist(rows[i], now); r.CrewAssist != nil && (r.CrewAssist.Status == "pending" || withRunning && r.CrewAssist.Status == "running") {
+		if r := expireAssist(rows[i], now); r.CrewAssist != nil && !r.CrewAssist.LocalPreview && (r.CrewAssist.Status == "pending" || withRunning && r.CrewAssist.Status == "running") {
 			out.Items = append(out.Items, r)
 		}
 	}
@@ -226,6 +236,10 @@ func (s *Service) PendingCrewAssists(ctx context.Context, token string, scope Sc
 // FinishCrewAssist records the runner's answer once. Status running (with a trace) is a progress report an external
 // runner's accepted work may send any number of times before the answer.
 func (s *Service) FinishCrewAssist(ctx context.Context, token, id string, in CrewAssistResult) (Record, error) {
+	return s.finishCrewAssist(ctx, token, id, in, false)
+}
+
+func (s *Service) finishCrewAssist(ctx context.Context, token, id string, in CrewAssistResult, local bool) (Record, error) {
 	if !validScope(in.Scope) || !validRunLabel(id, 256) || in.Status == "pending" || !slices.Contains(crewAssistStates, in.Status) ||
 		runes(in.Output) > 20000 || runes(in.Error) > 500 || in.Model != "" && !crewModelRe.MatchString(in.Model) ||
 		!validCrewAssistTrace(in.Trace) || in.Status == "running" && (in.Trace == nil || in.Output != "") {
@@ -249,6 +263,9 @@ func (s *Service) FinishCrewAssist(ctx context.Context, token, id string, in Cre
 		}
 		if r.CrewAssist == nil {
 			return ErrNotFound
+		}
+		if r.CrewAssist.LocalPreview != local {
+			return ErrConflict
 		}
 		if st := expireAssist(r, time.Now()).CrewAssist.Status; st != "pending" && st != "running" || r.CrewAssist.Kind != "try" && in.Status == "running" {
 			return ErrConflict
