@@ -286,12 +286,9 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	}
 	in.ExtraCandidates = nil
 	asked := in.Limit
-	// One search at the widest count a pick can ask for; the picked count trims it below.
-	in.Limit = skillSearchLimit(maxSkillPicked, asked, len(extras))
+	// Retrieve the same bounded evidence pool even when only one suggestion is requested.
+	in.Limit = maxSkillPicked
 	literal := skillRouteIdentifier.MatchString(strings.TrimSpace(in.Query))
-	if literal {
-		in.Limit = maxSkillPicked
-	}
 	searchInput := in
 	searchInput.retrievalQuery = skillQueryVariants(in.Query)
 	if command := skillCommand(in.Query); command != "" {
