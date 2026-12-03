@@ -189,13 +189,14 @@ export async function selectionEvidence(deps, skill, index, isCurrent = () => tr
   }
   return {a,b,changes};
 }
-// Office templates are hash-only in the catalog. Copy user-selected bytes only
+// Some companions are pinned by hash. Copy user-selected bytes only
 // after matching the selected version, without sending the file to the server.
-function templateCopy(el, path, evidence, live) {
-  const area = el("div"), label = el("label","field","대조할 원본 문서 선택");
+function verifiedFileCopy(el, path, evidence, live) {
+  const area = el("div"), label = el("label","field","대조할 원본 파일 선택");
   const picker = el("input"), status = el("p","meta");
   picker.type = "file";
-  picker.accept = path.slice(path.lastIndexOf("."));
+  const extension = path.split("/").pop().match(/\.[a-z0-9]+$/i);
+  if (extension) picker.accept = extension[0];
   status.setAttribute("aria-live","polite");
   label.append(picker);
   area.append(label,status);
@@ -217,7 +218,8 @@ function templateCopy(el, path, evidence, live) {
             if (!valid()) return;
             const url = URL.createObjectURL(copy), link = el("a");
             link.href = url;
-            link.download = path.split("/").pop();
+            // Preserve the canonical Office template name and the local name for other file types.
+            link.download = /^assets\/reference\.(docx|pptx|xlsx)$/.test(path) ? path.split("/").pop() : chosen.name;
             area.append(link);
             try { link.click(); } finally { link.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); }
           });
@@ -225,7 +227,7 @@ function templateCopy(el, path, evidence, live) {
           return;
         }
       }
-      if (valid()) status.textContent = "선택한 파일이 이 버전의 문서와 일치하지 않아요.";
+      if (valid()) status.textContent = "선택한 파일이 이 버전과 일치하지 않아요.";
     } catch {
       if (valid()) status.textContent = "파일을 읽지 못했어요. 파일을 다시 선택하세요.";
     }
@@ -294,9 +296,8 @@ export function skillSelectionView(deps,skillID,preferred) {
             info.append(el("p","meta",name+" · "+(f ? (f.omitted?"지문만 제공 ("+omissionReason[f.omitted]+")":"본문 포함")+" · "+f.size+"바이트 · SHA-256 "+f.sha256 : v.files?"목록에 없음":"명세 미기재")));
           }
             const selected = a.files?.get(file.value);
-            if (a.bundleVerified && ["binary","too_large"].includes(selected?.omitted) &&
-                /^assets\/reference\.(docx|pptx|xlsx)$/.test(file.value)) {
-              info.append(templateCopy(el,file.value,selected,()=>live(current)));
+            if (a.bundleVerified && ["binary","too_large","limit"].includes(selected?.omitted)) {
+              info.append(verifiedFileCopy(el,file.value,selected,()=>live(current)));
             }
           };
           file.addEventListener("change",detail);detail();
