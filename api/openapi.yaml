@@ -10614,6 +10614,76 @@
           }},
         "operationId": "getV1CrewAssistsById"}
     },
+    "/v1/crew/assists/{id}/merge-inputs": {
+      "post": {
+        "operationId": "postV1CrewAssistsByIdMergeInputs",
+        "summary": "Read the two approved skill documents for a pending merge preview",
+        "description": "The runner submits its scope. Access and transfer permission are checked again for both selected versions.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope"
+                ],
+                "properties": {
+                  "scope": {
+                    "$ref": "#/components/schemas/Scope"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Two pinned skill documents in the order selected by the owner"
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing runner or transfer permission"
+          },
+          "404": {
+            "description": "Unknown request"
+          },
+          "409": {
+            "description": "Request inactive or selected version changed"
+          }
+        }
+      }
+    },
     "/v1/crew/assists/{id}/result": {
       "post": {"summary": "The host runner's answer, once (write:crew_runs; service or agent principals)", "description": "Body {scope, status done|failed, output (<=20000), model, error (<=500)}.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Updated record"}, "403": {"description": "Not the runner"}, "409": {"description": "Already answered or expired"}, "422": {"description": "secret_detected"},
           "401": {
