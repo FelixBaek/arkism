@@ -13,7 +13,8 @@ window.ArkismHome = function (ctx) {
   const MAX_EACH = 4;
   let box = null, hits = [], active = 0, serverHits = [], serverQ = "", serverOwner = "", timer = 0;
   const searches = globalThis.ArkismKeep.latest(); // a slower search for an older query never replaces a newer one
-  const searchOwner = () => JSON.stringify([state.server, state.token, state.scope]);
+  let skillPage = null;
+  const searchOwner = () => JSON.stringify([state.server, state.token, state.scope, state.connection?.generation]);
   const has = (text, q) => String(text || "").toLowerCase().includes(q);
   // Match the engine's whole-phrase syntax for the already loaded memory list.
   function quotedMemoryPattern(q) {
@@ -51,8 +52,7 @@ window.ArkismHome = function (ctx) {
     }
     for (const m of d.memories) if (!seen.has(m.id) && (phrase ? literal(m) : has(m.text, q))) { seen.add(m.id); mems.push(m); }
     mems.slice(0, each).forEach((m) => out.push({ kind: "memory", id: m.id, title: m.text, where: "MEMORY › 기억", badge: "기억", item: m }));
-    d.skills.filter((s) => has(s.name, q) || has(s.description, q)).slice(0, each)
-      .forEach((s) => out.push({ kind: "skill", id: s.id, title: s.name, mono: true, where: `스킬${ctx.skillCategory(s) ? ` › ${ctx.skillCategory(s)}` : ""}`, badge: "스킬" }));
+    out.push(...skillHits(q, each));
     // 크루: 전문가 · 팀 · 자동화 (personas and templates are not things you open from search).
     const CREW_WHERE = { agent: "전문가", team: "팀", workflow: "자동화" };
     (d.crew || []).filter((r) => CREW_WHERE[r.crew?.type] && (has(r.crew.name, q) || has(r.crew.handle, q) || has(r.crew.role, q))).slice(0, each)
@@ -69,6 +69,43 @@ window.ArkismHome = function (ctx) {
       .forEach((p) => out.push({ kind: "prompt", id: p.id, title: p.title || "프롬프트", where: `GALLERY › ${p.kind === "slide" ? "슬라이드" : "프롬프트"}`, badge: "프롬프트", item: p }));
     return out;
   }
+  // Tools loads only part of the catalog. Keep remote hits separate from that
+  // list and carry the chosen row through to the detail view by its actual ID.
+  function skillHits(q, each) {
+    const owner = searchOwner();
+    const remote = skillPage?.owner === owner && skillPage.q === q ? skillPage.items : [];
+    const unique = new Map();
+    for (const s of [...remote, ...state.data.skills]) {
+      if (s?.id && s.name && s.status !== "deprecated" && !unique.has(s.id) &&
+          (has(s.name, q) || has(s.id, q) || has(s.description, q))) unique.set(s.id, s);
+    }
+    const rank = s => s.name.toLowerCase() === q ? 0 : has(s.name, q) ? 1 : 2;
+    const rows = [...unique.values()].sort((a, b) => rank(a) - rank(b)).slice(0, each);
+    return rows.map(s => {
+      const title = rows.some(other => other.id !== s.id && other.name === s.name) ? s.name + " · " + s.id : s.name;
+      const category = ctx.skillCategory(s);
+      const checks = ctx.skillChecks?.(s);
+      let where = category ? "스킬 › " + category : "스킬";
+      if (["warn","bad"].includes(checks?.security.cls)) where += " · " + (checks.securitySourceLabel || "보안") + " " + checks.security.label;
+      return { kind: "skill", id: s.id, title, item: s, owner, mono: true, where, badge: "스킬" };
+    });
+  }
+  function repaintSearch() {
+    if (box && !box.hidden) paint();
+    if (pal?.open) paintPal();
+  }
+  async function askSkills(q, owner, current, signal) {
+    let items = [];
+    try {
+      const response = await request("/v1/skills/query", { method:"POST", signal,
+        body:JSON.stringify({ scope:state.scope, state:"all", q, limit:20 }) });
+      if (Array.isArray(response?.items)) items = response.items;
+    } catch { /* Older servers still search the locally loaded skill list. */ }
+    if (!current()) return;
+    skillPage = { q, owner, items };
+    repaintSearch();
+  }
+  const searching = q => q.length >= 2 && (serverQ !== q || skillPage?.q !== q || skillPage.owner !== searchOwner());
   // Server search: exact + full text + meaning, like the agents' own recall; an embedder outage keeps the lexical part.
   function askServer(q) {
     clearTimeout(timer);
@@ -78,6 +115,7 @@ window.ArkismHome = function (ctx) {
     if (q.length < 2) { serverHits = []; serverQ = q; return; }
     timer = setTimeout(async () => {
       if (!current()) return;
+      void askSkills(q, owner, current, t.signal);
       const quoted = quotedMemoryPattern(q) !== null;
       const body = { scope: state.scope, query: q, purpose: "answer", destination: "internal", limit: MAX_EACH };
       if (!quoted) body.modes = ["exact", "fts", "vector"];
@@ -91,8 +129,7 @@ window.ArkismHome = function (ctx) {
       }
       if (!current()) return;
       serverHits = items; serverQ = q; serverOwner = owner;
-      if (!box?.hidden) paint();
-      if (pal?.open) paintPal();
+      repaintSearch();
     }, 250);
   }
   const query$ = () => $("#search").value.trim().toLowerCase();
@@ -106,7 +143,7 @@ window.ArkismHome = function (ctx) {
     head.append(el("strong", "", "전체 검색"), el("span", "", "Ctrl / ⌘ K"));
     const parts = [head];
     if (!hits.length) {
-      parts.push(window.ArkismState.of("noResults", { clear }, serverQ !== q && q.length >= 2 ? { text: "서버에서도 찾는 중이에요…" } : {}));
+      parts.push(window.ArkismState.of("noResults", { clear }, searching(q) ? { text: "서버에서도 찾는 중이에요…" } : {}));
     } else {
       const list = el("div", "gs-list");
       hits.forEach((h, i) => {
@@ -184,7 +221,7 @@ window.ArkismHome = function (ctx) {
     });
     if (!parts.length) {
       const input = pal.querySelector(".pal-input");
-      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; palActive = 0; paintPal(); input.focus(); } }, q.length >= 2 && serverQ !== q ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
+      parts.push(q ? window.ArkismState.of("noResults", { clear: () => { input.value = ""; palActive = 0; paintPal(); input.focus(); } }, searching(q) ? { text: "서버에서도 찾는 중이에요…" } : {}) : el("p", "pal-empty", "찾는 결과가 없어요."));
     }
     body.replaceChildren(...parts);
   }
@@ -246,7 +283,11 @@ window.ArkismHome = function (ctx) {
     }
     if (h.kind === "setting") return ctx.openSettings(h.id);
     if (h.kind === "mcp" || h.kind === "plugin") { state.toolTab = h.kind; go("tools"); state.selected = `tool:${h.id}`; ctx.markSelected(); ctx.renderDetail(); ctx.openDetail(); return; }
-    if (h.kind === "skill") go("skills");
+    if (h.kind === "skill") {
+      if (h.owner !== searchOwner()) return;
+      go("skills", "all");
+      ctx.pinSkill?.("skill:" + h.id, h.item);
+    }
     if (h.kind === "crew" && h.type === "agent") { window.dispatchEvent(new CustomEvent("arkism:open-expert", { detail: { id: h.id } })); return; }
     if (h.kind === "crew" && h.type === "team") { window.dispatchEvent(new CustomEvent("arkism:open-team", { detail: { id: h.id } })); return; }
     if (h.kind === "crew") go("crew");
