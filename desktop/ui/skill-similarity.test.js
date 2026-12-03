@@ -97,3 +97,15 @@ test("comparison labels use the evidence actually available", async () => {
   const pair = engine.read([{ ...a, content_hash: hash }, { ...b, description: "", content_hash: hash }], [])[0];
   assert.equal(similarEvidence(pair), "SKILL.md 본문 일치");
 });
+
+test("empty instructions cannot establish a match or outrank description evidence", async () => {
+  const { createSkillSimilarity, similarEvidence } = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({ notify() {} });
+  const empty = require("node:crypto").createHash("sha256").digest("hex");
+  const a = { id: "archive", name: "archive", description: "Store a report", content_hash: empty };
+  const b = { id: "translate", name: "translate", description: "Translate poetry", content_hash: empty };
+  assert.deepEqual(engine.read([a, b], []), []);
+  const [pair] = engine.read([a, { ...b, description: a.description }], []);
+  assert.equal(pair.exactBody, false);
+  assert.equal(similarEvidence(pair), "이름·설명 유사도 100%");
+});
