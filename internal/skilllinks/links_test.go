@@ -41,3 +41,26 @@ func TestInlineReferenceDocuments(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestRepositoryReferenceLookupUsesCorrectManifest(t *testing.T) {
+	const dir = "copilot/skills/editor"
+	const shared = "skills/editor/references/shared.md"
+	const local = "references/local.md"
+	body := "[local](../editor/references/local.md) [alias](skills/editor/references/shared.md) " +
+		"Read `../../../skills/editor/references/shared.md`. " +
+		"[outside](../../../../references/outside.md) [other](../helpers/run.sh)"
+	valid := func(p string) bool { return p == local || p == shared }
+	// The ordinary relative alias exists but cannot satisfy a repository-relative key.
+	got := MissingInRepository(body, dir, valid, valid, func(string) bool { return false })
+	if !slices.Equal(got, []string{shared}) {
+		t.Fatal(got)
+	}
+	got = MissingInRepository(body, dir, valid, func(p string) bool { return p == shared }, func(p string) bool { return p == shared })
+	if !slices.Equal(got, []string{local}) {
+		t.Fatal(got)
+	}
+	got = Referenced(body, dir, map[string]bool{shared: true, local: true})
+	if !slices.Equal(got, []string{local, shared}) {
+		t.Fatal(got)
+	}
+}
