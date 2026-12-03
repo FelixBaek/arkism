@@ -1340,8 +1340,7 @@ window.ArkismPages = (ctx) => {
       try {
         const identity = await verifiedSkillOwner(owner);
         const n = window.ArkismPreferenceTransfer.importSkills(text, identity, owner.read, owner.write);
-        notice(`스킬 제안 초안 ${n}개를 가져왔어요. 할 일에서 볼 수 있어요.`);
-        setTimeout(() => { if (ctx.skillPrefs.current() === owner) location.reload(); }, 600);
+        notice(owner.sessionOnly ? "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요." : `스킬 제안 초안 ${n}개를 가져왔어요. 할 일에서 볼 수 있어요.`);
       } catch (e) { notice(importError(e)); }
     }));
     if (["arkism.skillSuggest", "arkism.similarDismissed"].some(k => stored(k) !== null)) {
