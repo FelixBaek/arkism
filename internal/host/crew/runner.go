@@ -44,6 +44,9 @@ func runnerAPI(path string, payload any, timeout time.Duration) (map[string]any,
 	tokenFile := host.RunnerTokenFile
 	if !exists(tokenFile) {
 		tokenFile = host.TokenFile
+		if assistFile := os.Getenv("ARKISM_CREW_ASSIST_TOKEN_FILE"); assistFile != "" && strings.HasPrefix(path, "/v1/crew/assists/") && (strings.HasSuffix(path, "/merge-inputs") || strings.HasSuffix(path, "/result")) {
+			tokenFile = assistFile
+		}
 	}
 	raw, err := os.ReadFile(tokenFile)
 	if err != nil {
