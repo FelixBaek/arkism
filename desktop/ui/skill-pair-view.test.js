@@ -170,7 +170,7 @@ test("purpose lookup sends only entered text and checks scope and approval befor
     return {...f.versions[1],id};
   }};
   const rows=await purposeSkills(deps,"양식 검토",()=>true);
-  assert.equal(rows.length,1);assert.equal(rows[0].id,"compiler");assert.equal(reads,1);
+  assert.equal(rows.length,1);assert.equal(rows[0].id,"compiler");assert.equal(rows[0].purposeEvidence,false);assert.equal(reads,1);
   assert.deepEqual(await purposeSkills(deps,"양식 검토",()=>false),[]);assert.equal(reads,1);
   const missing={...deps,request:async(path,opt)=>{
     if (path==="/v1/search") return {items:[{...hit,id:other},hit]};
@@ -195,7 +195,9 @@ test("purpose comparison guides an empty query, opens approved bodies, and recov
     if(path!=="/v1/search") return f.deps.request(path,options);
     if(mode==="offline") throw Error("unavailable");
     if(mode==="empty") return {items:[]};
-    return {items:[{...f.versions[1],collection:"skill_versions"}]};
+    const hit={...f.versions[1],collection:"skill_versions"};
+    if (mode==="verified") hit.vector_match={space:"test",distance:0.25,max_distance:0.5};
+    return {items:[hit]};
   };
   const panel=skillPairView({...f.deps,request},f.rows[0]);
   f.doc.body.append(panel);
@@ -207,9 +209,14 @@ test("purpose comparison guides an empty query, opens approved bodies, and recov
   assert.match(panel.textContent,/찾을 스킬의 용도를 입력하세요/);
   input.value="컴파일러";
   await click("용도로 찾기");
+  assert.match(panel.querySelector("option").textContent,/의미 유사성 미확인/);
   assert.match(panel.textContent,/같은 작업을 하는지는 본문에서 확인/);
   await click("비교");
   assert.deepEqual(panel.querySelectorAll("pre").map(p=>p.textContent),f.items.map(i=>i.instructions));
+  mode="verified";
+  await click("용도로 찾기");
+  assert.doesNotMatch(panel.querySelector("option").textContent,/미확인/);
+  assert.match(panel.textContent,/입력한 용도와 가까운 순서/);
   mode="offline";
   await click("용도로 찾기");
   assert.match(panel.textContent,/이름으로 검색하세요/);
@@ -218,4 +225,22 @@ test("purpose comparison guides an empty query, opens approved bodies, and recov
   await click("용도로 찾기");
   assert.match(panel.textContent,/검색 결과 없음/);
   assert.equal(panel.querySelector("pre"),null);
+});
+
+test("purpose candidates require a complete server distance check before losing the unconfirmed label",async()=>{
+  const {purposeSkills}=await import("./modules/skillPairView.mjs");
+  const f=fixture(), version=f.versions[1];
+  const valid={space:"test",distance:0.5,max_distance:0.5};
+  for (const [match,expected] of [
+    [valid,true],[{...valid,distance:0},true],[null,false],[{},false],
+    [{...valid,space:" "},false],[{...valid,distance:0.51},false],
+    [{...valid,distance:-0.1},false],[{...valid,distance:"0.1"},false],
+    [{...valid,max_distance:2},false],[{...valid,max_distance:0},false],
+  ]) {
+    const deps={...f.deps,request:async(path,opt)=>path==="/v1/search" ?
+      {items:[{...version,collection:"skill_versions",vector_match:match}]} : f.deps.request(path,opt)};
+    const [candidate]=await purposeSkills(deps,"compare",()=>true);
+    assert.equal(candidate.id,version.skill_id);
+    assert.equal(candidate.purposeEvidence,expected);
+  }
 });

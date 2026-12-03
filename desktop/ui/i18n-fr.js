@@ -14,6 +14,8 @@
  "처음 다른 줄": "Première ligne différente",
  "용도로 찾기": "Rechercher par usage",
  "찾을 스킬의 용도를 입력하세요.": "Décrivez la tâche souhaitée.",
+ "의미 유사성 미확인": "Proximité de sens non confirmée",
+ "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요.": "Pour les propositions ainsi marquées, la proximité avec l’usage recherché reste à confirmer. Comparez les instructions pour vérifier si elles couvrent la même tâche.",
  "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요.": "Classés par proximité avec votre description. Comparez les instructions pour vérifier si les tâches sont identiques.",
  "용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.": "La recherche par usage est indisponible. Vérifiez la connexion au service d’embeddings ou cherchez par nom.",
  "다른 승인 스킬과 비교": "Comparer avec une autre compétence approuvée",

@@ -14,6 +14,8 @@
  "처음 다른 줄": "Primeira linha diferente",
  "용도로 찾기": "Buscar por finalidade",
  "찾을 스킬의 용도를 입력하세요.": "Descreva o que a habilidade deve fazer.",
+ "의미 유사성 미확인": "Semelhança semântica não confirmada",
+ "미확인 후보는 검색에서 입력한 용도와 의미가 가깝다고 확인되지 않았습니다. 같은 작업을 하는지는 본문에서 확인하세요.": "Nos candidatos assinalados, a proximidade de significado com a finalidade indicada não foi confirmada. Compare as instruções para verificar se realizam a mesma tarefa.",
  "입력한 용도와 가까운 순서입니다. 두 스킬이 같은 작업을 하는지는 본문에서 확인하세요.": "Ordenado por semelhança com sua descrição. Compare as instruções para verificar se as tarefas são iguais.",
  "용도 검색을 사용할 수 없어요. 임베딩 연결을 확인하거나 이름으로 검색하세요.": "A busca por finalidade está indisponível. Verifique a conexão de embeddings ou busque pelo nome.",
  "다른 승인 스킬과 비교": "Comparar com outra habilidade aprovada",
