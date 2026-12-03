@@ -20,9 +20,13 @@ import (
 
 func dynamicsRefreshFixture(t *testing.T) (*nativePGFixture, *NativeSearchShadowRuntime, SearchInput, DynamicsLoadConfig) {
 	t.Helper()
+	return dynamicsRefreshConfiguredFixture(t, dynamicsFixtureConfig())
+}
+
+func dynamicsRefreshConfiguredFixture(t *testing.T, cfg DynamicsLoadConfig) (*nativePGFixture, *NativeSearchShadowRuntime, SearchInput, DynamicsLoadConfig) {
+	t.Helper()
 	p, shadow, in := nativeSearchPGFixture(t)
 	dynamicsUseLogin(t, p)
-	cfg := dynamicsFixtureConfig()
 	// Explicit process-startup fixture allowance, not a product or scientific default.
 	cfg.Profile = "readonly-process-fixture-v1"
 	cfg.Limits.AllowedFreshnessNS = int64(30 * time.Second)
@@ -213,7 +217,8 @@ func TestDynamicsSnapshotRefreshSeparateWorkerHTTPPG(t *testing.T) {
 func TestDynamicsSnapshotRefreshFaultsPG(t *testing.T) {
 	for _, fault := range []string{"no_publication", "missing_witness", "forged_witness", "head_tail", "state_revision", "withheld", "lease", "stale", "future", "size", "purge", "source_change", "delete", "restore", "pause"} {
 		t.Run(fault, func(t *testing.T) {
-			p, _, _, cfg := dynamicsRefreshFixture(t)
+			// Publish the healthy baseline before injecting the reader fault.
+			p, _, _, cfg := dynamicsRefreshConfiguredFixture(t, dynamicsDrainConfig())
 			if err := p.worker.WorkDynamicsOnce(testCtx, p.workerToken); err != nil {
 				t.Fatal(err)
 			}
