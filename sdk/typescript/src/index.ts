@@ -1388,6 +1388,10 @@ export class ArkismClient {
   getV1CrewAssistsById(id: string): Promise<unknown> {
     return this.request("GET", `/v1/crew/assists/${encodeURIComponent(id)}`, undefined, undefined);
   }
+  /** POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview */
+  postV1CrewAssistsByIdMergeInputs(id: string, body: { "scope": Scope }): Promise<unknown> {
+    return this.request("POST", `/v1/crew/assists/${encodeURIComponent(id)}/merge-inputs`, undefined, body);
+  }
   /** POST /v1/crew/assists/{id}/result — The host runner's answer, once (write:crew_runs; service or agent principals) */
   postV1CrewAssistsByIdResult(id: string): Promise<unknown> {
     return this.request("POST", `/v1/crew/assists/${encodeURIComponent(id)}/result`, undefined, undefined);

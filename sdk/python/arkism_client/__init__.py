@@ -678,6 +678,10 @@ class ArkismClient(BaseClient):
         """GET /v1/crew/assists/{id} — One AI-help request and its answer (read:crew)"""
         return self.request("GET", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}", None, None)
 
+    def post_v1_crew_assists_by_id_merge_inputs(self, id, body=None):
+        """POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview"""
+        return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/merge-inputs", None, body)
+
     def post_v1_crew_assists_by_id_result(self, id):
         """POST /v1/crew/assists/{id}/result — The host runner's answer, once (write:crew_runs; service or agent principals)"""
         return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/result", None, None)
