@@ -188,3 +188,21 @@ func TestProjectCheckDoesNotWrite(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+func TestProjectMissingSourceReportsFailureAndDeploysOtherSkills(t *testing.T) {
+	f := newProjFixture(t)
+	target := filepath.Dir(f.dst)
+	// Both names resolve to the same pin. Only demo has the local binary.
+	config := host.Obj{{Key: "targets", Value: host.Obj{{Key: target, Value: host.Obj{
+		{Key: "first", Value: "missing-source"}, {Key: "second", Value: "demo"},
+	}}}}}
+	write(t, filepath.Join(f.source, "projection.json"), host.MustDumps(config, host.DumpOpts{}))
+	var out, errOut strings.Builder
+	code := projectMain(nil, nil, &out, &errOut)
+	if code != 1 || !strings.Contains(out.String(), "hash_only_file_unavailable") {
+		t.Fatal(code, out.String(), errOut.String())
+	}
+	if exists(filepath.Join(target, "first")) || !exists(filepath.Join(target, "second", ".arkism.json")) {
+		t.Fatal("expected only the skill with its pinned binary to be deployed")
+	}
+}
