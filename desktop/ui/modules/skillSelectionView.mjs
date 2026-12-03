@@ -1,3 +1,4 @@
+import { referenceMentions } from "./skillReferenceContext.mjs";
 export const omissionReason = { binary: "바이너리", too_large: "파일 크기", limit: "전체 용량", secret: "민감 정보" };
 const scopeKeys = ["workspace_id", "project_id", "user_id", "agent_id"];
 const encoder = new TextEncoder();
@@ -52,20 +53,26 @@ export async function approvedCompanionFiles(deps, skill, version) {
   const item = await approvedItem(deps, skill, version, true);
   const evidence = await companionEvidence(item);
   const expected = version.analysis?.content_hash || skill.content_hash;
-  const lines = evidence.missing.length && hashPattern.test(expected) && item.content_hash === expected &&
-    typeof item.instructions === "string" && await sha(item.instructions) === expected ? item.instructions.split(/\r?\n/) : [];
   const excerpts = new Map();
-  for (const name of evidence.missing) {
-    const mentions = [];
-    for (let i = 0; i < lines.length && mentions.length < 3; i++) {
-      const at = lines[i].indexOf(name);
-      if (at < 0) continue;
-      const start = Math.max(0, at - 100), end = at + name.length + 120;
-      mentions.push(`L${i + 1} | ${start ? "…" : ""}${lines[i].slice(start, end).trim()}${end < lines[i].length ? "…" : ""}`);
+  if (evidence.missing.length && hashPattern.test(expected) && item.content_hash === expected &&
+      typeof item.instructions === "string" && await sha(item.instructions) === expected) {
+    for (const name of evidence.missing) {
+      const mentions = referenceMentions(item.instructions,name);
+      if (mentions.length) excerpts.set(name,mentions);
     }
-    if (mentions.length) excerpts.set(name, mentions);
   }
   return {...evidence, excerpts};
+}
+
+export async function readReferenceBody(deps,skill,version,name,live) {
+  if (!live() || !matchesScope(version,deps.state.scope)) fail();
+  const item = await approvedItem(deps,skill,version,true);
+  const expected = version.analysis?.content_hash || skill.content_hash;
+  if (!live() || item.latest_approved !== true || item.validation_status !== "active" || item.deprecated ||
+      !hashPattern.test(expected) || item.content_hash !== expected ||
+      !Array.isArray(item.missing_links) || !item.missing_links.includes(name) ||
+      typeof item.instructions !== "string" || await sha(item.instructions) !== expected || !live()) fail();
+  return item.instructions;
 }
 
 async function companionEvidence(item) {

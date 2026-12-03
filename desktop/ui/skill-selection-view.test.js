@@ -133,7 +133,7 @@ test("approved companion list binds bytes to the opened version and exposes only
   item.content_hash=sha(item.instructions);
   const current={...version,skill_bundle_sha256:"",analysis:{content_hash:item.content_hash}};
   const {excerpts}=await approvedCompanionFiles(deps,skill,current);
-  assert.match(excerpts.get("refs/example.md")[0],/^L2 \| Examples:/);
+  assert.deepEqual(excerpts.get("refs/example.md"),[{line:2,at:15}]);
   item.instructions+=" changed";
   assert.equal((await approvedCompanionFiles(deps,skill,current)).excerpts.size,0);
 });

@@ -1,0 +1,36 @@
+const test=require("node:test"),assert=require("node:assert/strict"),{createHash}=require("node:crypto");
+const {createDocument,house}=require("./testdata/views-dom.js");
+const sha=s=>createHash("sha256").update(s).digest("hex");
+
+test("numbered reference context includes the fenced example introduction and skips different paths",async()=>{
+  const {referenceMentions,referencePassages}=await import("./modules/skillReferenceContext.mjs");
+  const name="refs/a.md", text=["For example:","","```text","refs/","`-- a.md","```","","Use ./refs/a.md.","refs/a.md.backup","older/refs/a.md","Use refs/a.md#examples"].join("\r\n");
+  const hits=referenceMentions(text,name);assert.deepEqual(hits.map(h=>h.line),[8,11]);
+  const [passage]=referencePassages(text,name,hits);
+  assert.match(passage,/L1 \| For example:/);assert.match(passage,/› L8 \| Use \.\/refs\/a.md/);assert.match(passage,/› L11 \| Use refs\/a.md#examples/);
+});
+test("later references remain selectable and stale replies never replace a new selection",async()=>{
+  const {referenceContext,referenceMentions}=await import("./modules/skillReferenceContext.mjs");
+  const doc=createDocument(), name="refs/a.md", text=Array.from({length:24},(_,i)=>i%5===0?name+" "+i:"sample").join("\n");
+  let release,wait=false;const deps={...house(doc),raw:n=>n,state:{scope:{workspace_id:"w"},token:"old"}};
+  const panel=referenceContext(deps,name,referenceMentions(text,name),async()=>{if(wait)await new Promise(r=>{release=r;});return text;});
+  doc.body.append(panel);panel.open=true;await panel.fire("toggle");
+  const pick=panel.querySelector("select");assert.equal(pick.children.length,5);
+  wait=true;pick.value="16";const delayed=pick.fire("change");wait=false;pick.value="21";await pick.fire("change");release();await delayed;
+  assert.match(panel.querySelector("pre").textContent,/› L21/);assert.doesNotMatch(panel.querySelector("pre").textContent,/› L16/);
+  wait=true;const stale=pick.fire("change");deps.state.token="different";release();await stale;assert.equal(panel.querySelector("pre"),null);
+});
+test("commentary requires the pinned approved body hash, active reference and current authorization",async()=>{
+  const {readReferenceBody}=await import("./modules/skillSelectionView.mjs");
+  const skill={id:"a",version_id:"v"},scope={workspace_id:"w"},body="Use refs/a.md",name="refs/a.md";
+  const version={id:"v",skill_id:"a",scope,analysis:{content_hash:sha(body)}};
+  const item={ref:"a@latest-approved",skill_id:"a",version_id:"v",instructions:body,content_hash:sha(body),missing_links:[name],latest_approved:true,validation_status:"active"};
+  const deps={state:{scope},request:async()=>({items:[item]})};
+  assert.equal(await readReferenceBody(deps,skill,version,name,()=>true),body);
+  for(const changed of [{instructions:"stale"},{version_id:"other"},{missing_links:[]},{latest_approved:false},{validation_status:"candidate"},{deprecated:true}]){
+    await assert.rejects(readReferenceBody({...deps,request:async()=>({items:[{...item,...changed}]})},skill,version,name,()=>true));
+  }
+  for(const changed of [{privacy_quarantined:true},{content_erased:true},{scope:{workspace_id:"different"}}]){
+    await assert.rejects(readReferenceBody(deps,skill,{...version,...changed},name,()=>true));
+  }
+});

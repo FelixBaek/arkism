@@ -1,8 +1,9 @@
+import { referenceContext } from "./skillReferenceContext.mjs";
 import { skillZipRepair } from "./skillZipRepair.mjs";
 import { sharedSkillReference } from "./sharedSkillReference.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 import { historyFileSearch } from "./skillFileHistory.mjs";
-import { approvedCompanionFiles, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
+import { approvedCompanionFiles, readReferenceBody, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { skillPairView } from "./skillPairView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareDefaultSkillFile, compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
@@ -722,8 +723,12 @@ export function createSkillViews(deps) {
       if (v.approved_by && v.id === sk.version_id && v.skill_id === sk.id) {
         const area = deps.el("div", "");
         const list = deps.el("ul", "");
+        const owner = () => JSON.stringify([deps.generation,deps.state.server,deps.state.token,deps.state.scope,deps.state.selected]);
+        const initialOwner = owner();
+        const current = () => area.isConnected && owner() === initialOwner;
         let loaded = false;
         const show = link("승인 버전의 보조 파일", async () => {
+          if (!current()) return;
           if (loaded) {
             list.hidden = !list.hidden;
             if (list.hidden) for (const preview of list.querySelectorAll("details[open]")) preview.open = false;
@@ -734,7 +739,7 @@ export function createSkillViews(deps) {
           show.disabled = true;
           try {
             const { files, missing, excerpts } = await approvedCompanionFiles(deps, sk, v);
-            if (!area.isConnected || deps.generation !== g) return;
+            if (!current()) return;
             list.replaceChildren();
             for (const [name, file] of files || []) {
               if (name === "SKILL.md") continue;
@@ -754,9 +759,7 @@ export function createSkillViews(deps) {
               for (const name of missing) {
                 const mentions = excerpts.get(name) || [];
                 if (mentions.length) {
-                  const context = deps.el("details", "");
-                  context.append(deps.raw(deps.el("summary", "mono", name)), ...mentions.map(text => deps.raw(deps.el("p", "mono", text))));
-                  repair.append(context);
+                  repair.append(referenceContext(deps,name,mentions,live=>readReferenceBody(deps,sk,v,name,live)));
                 } else repair.append(deps.raw(deps.el("div", "mono", name)));
               }
               repair.append(historyFileSearch(deps, sk, v, missing));
@@ -771,7 +774,7 @@ export function createSkillViews(deps) {
             }
             loaded = true;
           } catch {
-            list.replaceChildren(deps.el("li", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));
+            if (current()) list.replaceChildren(deps.el("li", "meta", "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));
           } finally {
             show.disabled = false;
             list.hidden = false;
