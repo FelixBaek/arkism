@@ -115,9 +115,21 @@ func TestDeliveryIncompleteScanIsUnknownAndNeverFollowsLinks(t *testing.T) {
 	if deliveryField(f.status(), "state") != "unknown" {
 		t.Fatal("followed a file link")
 	}
-	os.Remove(path)
-	os.Remove(filepath.Dir(path))
-	os.Symlink(filepath.Join(f.root, "private-missing-directory"), filepath.Dir(path))
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+	// Windows chooses the link type from the target. An existing empty
+	// directory also makes following it observable as a false clean scan.
+	targetDir := filepath.Join(f.root, "private-directory")
+	if err := os.Mkdir(targetDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetDir, filepath.Dir(path)); err != nil {
+		t.Fatalf("create directory symlink: %v", err)
+	}
 	if deliveryField(f.status(), "state") != "unknown" {
 		t.Fatal("followed a folder link")
 	}
