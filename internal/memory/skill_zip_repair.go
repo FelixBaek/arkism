@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/skilllinks"
 )
 
 // SkillZipRepair previews a local archive or submits the same reviewed snapshot.
@@ -93,10 +95,20 @@ func repairBundle(data []byte, item ResolvedSkill) (*SkillBundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return collectRepairBundle(z.File, prefix, item)
+	// A repairable base has no bundled files. Match the validated archive
+	// entries against the approved instructions, including references beyond
+	// the bounded diagnostic returned by ResolveSkills.
+	names := make(map[string]bool, len(z.File))
+	for _, entry := range z.File {
+		if name, ok := strings.CutPrefix(entry.Name, prefix); ok && !entry.FileInfo().IsDir() {
+			names[name] = true
+		}
+	}
+	linked := skilllinks.Referenced(item.Instructions, names)
+	return collectRepairBundle(z.File, prefix, item.Instructions, linked)
 }
 
-func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill) (*SkillBundle, error) {
+func collectRepairBundle(entries []*zip.File, prefix, instructions string, linked []string) (*SkillBundle, error) {
 	files := []SkillBundleFile{}
 	total := 0
 	for _, f := range entries {
@@ -104,7 +116,7 @@ func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill)
 			continue
 		}
 		name, ok := strings.CutPrefix(f.Name, prefix)
-		if !ok || !validNestedRepairDoc(name, item.MissingLinks) {
+		if !ok || !validNestedRepairDoc(name, linked) {
 			return nil, ErrInvalid
 		}
 		content, err := readRepairText(f, name)
@@ -112,7 +124,7 @@ func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill)
 			return nil, err
 		}
 		if name == "SKILL.md" {
-			if content != item.Instructions {
+			if content != instructions {
 				return nil, ErrConflict
 			}
 			continue
@@ -128,7 +140,7 @@ func collectRepairBundle(entries []*zip.File, prefix string, item ResolvedSkill)
 	if !validSkillBundle(bundle) {
 		return nil, ErrInvalid
 	}
-	return safeRepairSnapshot(bundle, item.MissingLinks)
+	return safeRepairSnapshot(bundle, linked)
 }
 
 func safeRepairSnapshot(bundle *SkillBundle, missing []string) (*SkillBundle, error) {

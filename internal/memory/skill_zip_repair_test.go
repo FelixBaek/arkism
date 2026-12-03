@@ -3,6 +3,7 @@ package memory
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -142,5 +143,27 @@ func TestRepairNonTextResponse(t *testing.T) {
 	current, err := f.svc.Get(testCtx, f.human, colSkills, scopeA, in.SkillID)
 	if err != nil || current.ActiveVersion != first.Record.ID || len(skillHistory(current)) != 1 {
 		t.Fatal("failed preview changed version history", err)
+	}
+}
+
+func TestSkillZipRepairBeyondDisplayedLinks(t *testing.T) {
+	var doc strings.Builder
+	for i := 0; i < 32; i++ {
+		fmt.Fprintf(&doc, "[note](refs/%d.md)\n", i)
+	}
+	doc.WriteString("[extra](refs/extra.md)\n[guide](nested/skill.md)")
+	item := ResolvedSkill{Instructions: doc.String()}
+	item.MissingLinks = missingBundleLinks(&item)
+	if len(item.MissingLinks) != 32 {
+		t.Fatal("expected capped diagnostic")
+	}
+	for _, name := range []string{"refs/extra.md", "nested/skill.md"} {
+		got, err := repairBundle(testRepairArchive(t, "SKILL.md", item.Instructions, name, "verified text"), item)
+		if err != nil || len(got.Files) != 1 || got.Files[0].Path != name {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if _, err := repairBundle(testRepairArchive(t, "SKILL.md", item.Instructions, "another/skill.md", "unreferenced"), item); err == nil {
+		t.Fatal("accepted unreferenced nested document")
 	}
 }

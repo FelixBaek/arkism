@@ -20,6 +20,15 @@ var inlineRootScript = regexp.MustCompile(`\x60` + skillRootScriptPath + `\x60`)
 
 // Compare documented file dependencies with the contents that will be available.
 func Missing(body string, validPath, exists func(string) bool) []string {
+	return missing(body, validPath, exists, 32)
+}
+
+// Referenced returns documented dependencies among a bounded set of candidate file paths.
+func Referenced(body string, candidates map[string]bool) []string {
+	return missing(body, func(name string) bool { return candidates[name] }, func(string) bool { return false }, len(candidates))
+}
+
+func missing(body string, validPath, exists func(string) bool, limit int) []string {
 	var missing []string
 	seen := map[string]bool{}
 	check := func(dest string) {
@@ -28,7 +37,7 @@ func Missing(body string, validPath, exists func(string) bool) []string {
 		if filepath.Ext(name) == "" {
 			return
 		}
-		if len(missing) >= 32 || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
+		if len(missing) >= limit || seen[name] || !validPath(name) || strings.HasSuffix(name, "/") || name == "SKILL.md" {
 			return
 		}
 		seen[name] = true
