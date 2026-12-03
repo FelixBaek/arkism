@@ -122,20 +122,13 @@ func TestCapReplayWithheldHistoricalEvidence(t *testing.T) {
 			t.Fatal("disclosed comparison on denied historical approval evidence", err)
 		}
 		f.svc.Auth = f.auth
-		assertWithheld := func(code string) {
-			t.Helper()
-			report, err := f.svc.ResolveSkills(testCtx, f.agent, in)
-			if err != nil || len(report.Items) != 2 || report.Items[0].Error != code || report.Items[0].DeclaredFormats != nil || report.Items[0].Instructions != "" || report.Items[1].DeclaredFormats == nil {
-				t.Fatal("returned invalid approval or lost accessible latest", err)
-			}
-		}
 		eval := f.get(f.human, "evaluations", scopeA, base.ValidationID)
 		eval.Revision++
 		eval.Status = "expired"
 		if err := f.svc.Repo.Replace(testCtx, "evaluations", eval, eval.Revision-1); err != nil {
 			t.Fatal(err)
 		}
-		assertWithheld("skill_unavailable")
+		assertHistoricalRefWithheld(t, f, in, "skill_unavailable")
 		normal := in
 		normal.IncludeFormats = false
 		old, err := f.svc.ResolveSkills(testCtx, f.agent, normal)
@@ -145,8 +138,41 @@ func TestCapReplayWithheldHistoricalEvidence(t *testing.T) {
 		if err := f.svc.Repo.Delete(testCtx, colSkillVersions, scopeA, base.ID, base.Revision); err != nil {
 			t.Fatal(err)
 		}
-		assertWithheld("version_not_found")
+		assertHistoricalRefWithheld(t, f, in, "version_not_found")
 	})
+}
+
+func TestCapReplayHistoricalDreamApproval(t *testing.T) {
+	forCapabilityRepos(t, func(t *testing.T, f *fixture) {
+		const id = "dream-history"
+		_, publish := capabilitySkill(t, f, id)
+		middle := publish("draft to promote")
+		publish("later approved version")
+		v := f.get(f.human, colSkillVersions, scopeA, middle.Record.ID)
+		v.DreamPromoted, v.ValidationID = "dream-run", ""
+		v.Revision++
+		if err := f.svc.Repo.Replace(testCtx, colSkillVersions, v, v.Revision-1); err != nil {
+			t.Fatal(err)
+		}
+		in := SkillResolveInput{Scope: scopeA, Refs: []string{id + "@2", id + "@latest-approved"}, IncludeFormats: true}
+		report, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if err != nil || len(report.Items) != 2 || report.Items[0].VersionID != v.ID || report.Items[0].DeclaredFormats == nil {
+			t.Fatal("lost superseded dream approval", err)
+		}
+		v.Status, v.Revision = "rejected", v.Revision+1
+		if err := f.svc.Repo.Replace(testCtx, colSkillVersions, v, v.Revision-1); err != nil {
+			t.Fatal(err)
+		}
+		assertHistoricalRefWithheld(t, f, in, "skill_unavailable")
+	})
+}
+
+func assertHistoricalRefWithheld(t *testing.T, f *fixture, in SkillResolveInput, code string) {
+	t.Helper()
+	report, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+	if err != nil || len(report.Items) != 2 || report.Items[0].Error != code || report.Items[0].DeclaredFormats != nil || report.Items[0].Instructions != "" || report.Items[1].DeclaredFormats == nil {
+		t.Fatal("returned invalid approval or lost accessible latest", err)
+	}
 }
 
 // server_resolve_authorization, then pin_save_ok / pin_save_failure (server half).

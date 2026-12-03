@@ -179,8 +179,12 @@ func checkActiveSkill(ctx context.Context, tx Tx, r Record) error {
 		return nil
 	}
 	// A version the dream promoted from repeated lessons runs before any trial; undo takes it back.
-	if r.DreamPromoted != "" && r.ValidationID == "" && r.ApprovedBy != "" && validAnalysis(r.Analysis) {
+	if dreamApprovedWithoutEvaluation(r) {
 		return nil
 	}
 	return validation(ctx, tx, r, r.ValidationID, false)
+}
+
+func dreamApprovedWithoutEvaluation(r Record) bool {
+	return r.DreamPromoted != "" && r.ValidationID == "" && r.ApprovedBy != "" && validAnalysis(r.Analysis)
 }
