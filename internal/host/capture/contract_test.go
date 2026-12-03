@@ -29,7 +29,9 @@ func newContractEnv(t *testing.T) *contractEnv {
 		t.Skip("git not installed")
 	}
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not installed")
+		if _, fallbackErr := contractBash(time.Now().Add(time.Second)); fallbackErr != nil {
+			t.Skip("bash not installed")
+		}
 	}
 	base := t.TempDir()
 	repo := filepath.Join(base, "repo")
