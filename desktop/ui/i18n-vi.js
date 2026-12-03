@@ -1703,6 +1703,7 @@
  "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Không xuất được cài đặt dọn dẹp ký ức. Hãy kiểm tra đăng nhập và kết nối.",
  "기억 정리 설정 가져오기": "Nhập cài đặt dọn dẹp ký ức",
  "스킬 제안 옮기기": "Chuyển gợi ý skill",
+ "계정 구분 전 스킬 제안 내보내기": "Xuất gợi ý kỹ năng cũ chưa phân theo tài khoản",
  "스킬 제안 내보내기": "Xuất gợi ý skill",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Đã lưu gợi ý skill. Hãy nhập ở Cài đặt › Nâng cao trong ứng dụng đã đăng nhập cùng tài khoản.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Không xuất được các gợi ý kỹ năng. Vui lòng kiểm tra đăng nhập và kết nối.",

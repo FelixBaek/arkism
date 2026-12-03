@@ -1703,6 +1703,7 @@
  "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Gagal mengekspor pengaturan perapian memori. Periksa status masuk dan koneksi Anda.",
  "기억 정리 설정 가져오기": "Impor pengaturan perapian memori",
  "스킬 제안 옮기기": "Pindahkan saran skill",
+ "계정 구분 전 스킬 제안 내보내기": "Ekspor saran keterampilan lama yang belum dipisahkan per akun",
  "스킬 제안 내보내기": "Ekspor saran skill",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Saran skill disimpan. Impor lewat Pengaturan › Lanjutan di aplikasi yang masuk dengan akun yang sama.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Tidak bisa mengekspor saran skill. Periksa status masuk dan koneksi Anda.",

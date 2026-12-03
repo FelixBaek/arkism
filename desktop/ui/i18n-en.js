@@ -1703,6 +1703,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Couldn't export memory cleanup settings. Check your sign-in and connection.",
   "기억 정리 설정 가져오기": "Import memory cleanup settings",
   "스킬 제안 옮기기": "Move skill suggestions",
+  "계정 구분 전 스킬 제안 내보내기": "Export older, unscoped skill suggestions",
   "스킬 제안 내보내기": "Export skill suggestions",
   "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Skill suggestions saved. Import them from Settings › Advanced in an app signed in to the same account.",
   "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Couldn't export skill suggestions. Check your sign-in and connection.",

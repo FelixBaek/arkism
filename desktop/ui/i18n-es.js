@@ -1703,6 +1703,7 @@
  "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "No se pudieron exportar los ajustes de limpieza de memoria. Revisa tu inicio de sesión y la conexión.",
  "기억 정리 설정 가져오기": "Importar ajustes de limpieza de memoria",
  "스킬 제안 옮기기": "Mover las sugerencias de skills",
+ "계정 구분 전 스킬 제안 내보내기": "Exportar sugerencias de habilidades anteriores a la separación por cuenta",
  "스킬 제안 내보내기": "Exportar sugerencias de skills",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Se guardaron las sugerencias de skills. Impórtalas desde Ajustes › Avanzado en una app con la misma cuenta iniciada.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "No se pudieron exportar las sugerencias de skills. Revisa tu inicio de sesión y la conexión.",

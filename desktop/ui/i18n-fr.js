@@ -1703,6 +1703,7 @@
  "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Impossible d'exporter les paramètres de nettoyage de la mémoire. Vérifiez votre connexion et votre état de connexion.",
  "기억 정리 설정 가져오기": "Importer les paramètres de nettoyage de la mémoire",
  "스킬 제안 옮기기": "Transférer les suggestions de skills",
+ "계정 구분 전 스킬 제안 내보내기": "Exporter les anciennes suggestions de compétences sans compte associé",
  "스킬 제안 내보내기": "Exporter les suggestions de skills",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Suggestions de skills enregistrées. Importez-les depuis Paramètres › Avancé dans une application connectée au même compte.",
  "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Impossible d'exporter les suggestions de skills. Vérifiez votre connexion et votre état de connexion au compte.",

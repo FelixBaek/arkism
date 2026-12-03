@@ -10,7 +10,7 @@ window.ArkismPreferenceTransfer = {
     for (const key of ["agentsOff", "categories", "comfyUrl"]) if (Object.hasOwn(prefs, key)) values[key] = prefs[key];
     return JSON.stringify({ product: "arkism-preferences", version: 1, values }, null, 2);
   },
-  exportSkills(read, identity) {
+  exportSkills(read, identity, source = "legacy-unscoped") {
     const envelope = JSON.parse(this.exportMemory(() => null, identity));
     const saved = JSON.parse(read("arkism.skillSuggest") || '{"items":[],"dismissed":[]}');
     const similar = JSON.parse(read("arkism.similarDismissed") || "[]");
@@ -24,6 +24,7 @@ window.ArkismPreferenceTransfer = {
       return { name: item.name, title: text(item.title ?? "", 2000), why: text(item.why ?? "", 10000), skill_md: text(item.skill_md, 20000), examples: text((item.examples || []).join("\n"), 20000) };
     });
     envelope.product = "arkism-skill-preferences";
+    envelope.source = source;
     envelope.values = { items, dismissed: [...new Set(saved.dismissed)], similarDismissed: [...new Set(similar)] };
     const output = JSON.stringify(envelope, null, 2);
     if (new TextEncoder().encode(output).length > 1048576) throw new Error("file_too_large");
@@ -103,8 +104,8 @@ window.ArkismPreferenceTransfer = {
     if (!Array.isArray(items) || items.length > 3 || items.some(i => !i || !name(i.name) || !str(i.title, 2000) || !str(i.why, 10000) || !str(i.skill_md, 20000) || !i.skill_md.trim() || !str(i.examples, 20000))) throw new Error("invalid_drafts");
     if (!Array.isArray(dismissed) || dismissed.length > 5000 || dismissed.some(x => !name(x))) throw new Error("invalid_dismissed");
     if (!Array.isArray(similarDismissed) || similarDismissed.length > 5000 || similarDismissed.some(x => !str(x, 513) || !x || /\p{Cc}/u.test(x))) throw new Error("invalid_similar");
-    write("arkism.skillSuggest", JSON.stringify({ items: items.map(i => ({ name: i.name, title: i.title, why: i.why, skill_md: i.skill_md, examples: i.examples.split("\n").filter(Boolean) })), dismissed: [...new Set(dismissed)] }));
     const current = JSON.parse(read("arkism.similarDismissed") || "[]");
+    write("arkism.skillSuggest", JSON.stringify({ items: items.map(i => ({ name: i.name, title: i.title, why: i.why, skill_md: i.skill_md, examples: i.examples.split("\n").filter(Boolean) })), dismissed: [...new Set(dismissed)] }));
     write("arkism.similarDismissed", JSON.stringify([...new Set([...(Array.isArray(current) ? current : []), ...similarDismissed])].slice(0, 5000)));
     return items.length;
   }
