@@ -21,6 +21,19 @@ func (s *Service) appendSubjectLanes(ctx context.Context, token, collection stri
 	return s.appendNamedSubjectLane(ctx, token, collection, in, lists, clean)
 }
 
+// Korean chat often joins the language modifier and the request into one word.
+// Anchor the entire instruction so a quoted expression or file request stays literal.
+var directKoreanReply = regexp.MustCompile("^" + koreanLang + "로(?:만)?[[:space:]]*(?:답해|답변해|응답해|대답해|말해)[[:space:]]*(?:줘|주세요|주십시오)[.!?。！？]*$")
+
+func directReplyModifier(q string) string {
+	if strings.Contains(q, "로") {
+		if match := directKoreanReply.FindStringSubmatch(strings.TrimSpace(q)); match != nil {
+			return match[1] + "로"
+		}
+	}
+	return ""
+}
+
 // Match an instruction about the reply itself. A request to translate a file,
 // write an email or look up the expression has a different search intent.
 func asksForKoreanReply(q string) bool {

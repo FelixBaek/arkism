@@ -41,3 +41,16 @@ func TestKoreanWrittenReplyTopic(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactKoreanReplyKeepsLiteralLookupsDistinct(t *testing.T) {
+	for _, q := range []string{"한글로답해줘", "우리말로대답해주세요!", "한국어로만 말해 줘", "한국어로만말해주십시오", "한글로 답변해줘"} {
+		if !asksForKoreanReply(q) {
+			t.Error(q)
+		}
+	}
+	for _, q := range []string{"한글로답해줘 뜻", "‘한글로답해줘’", "파일을한글로답해줘", "한국어로만 번역해 줘", "한국어로만 말해 줘라는 문장", "한글파일을읽어줘", "영어로만말해줘", "한글로답해줘.md"} {
+		if asksForKoreanReply(q) || directReplyModifier(q) != "" {
+			t.Error(q)
+		}
+	}
+}
