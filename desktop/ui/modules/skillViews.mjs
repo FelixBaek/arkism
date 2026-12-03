@@ -4,7 +4,7 @@ import { onSearchInput } from "./searchComposition.mjs";
 import { approvedCompanionFiles, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { skillPairView } from "./skillPairView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
-import { compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
+import { compareDefaultSkillFile, compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
 
 // Inventory paths can come from Windows, Unix, or a home-relative collector.
 function normalizedSkillPath(value) {
@@ -806,11 +806,15 @@ export function createSkillViews(deps) {
           current.disabled = true; compare.disabled = true; input.disabled = true;
           currentStatus.textContent = "확인 중…";
           try {
-            const same = await compareSkillFile(defaultBranchComparison(checked.path), digest);
-            checked = { ...checked, latest: { same, at: new Date().toISOString() } };
+            const result = await compareDefaultSkillFile(checked.path, digest);
+            checked = { ...checked, latest: { ...result, at: new Date().toISOString() } };
             display(checked);
             deps.writeKey(storageKey, checked);
-          } catch (e) { currentStatus.textContent = e.message; }
+          } catch (e) {
+            checked = { ...checked, latest: null };
+            deps.writeKey(storageKey, checked);
+            currentStatus.textContent = e.message;
+          }
           finally { current.disabled = false; compare.disabled = false; input.disabled = false; }
         });
         const folderStatus = deps.el("div", "meta", "");
@@ -850,6 +854,9 @@ export function createSkillViews(deps) {
           const latest = result.latest;
           currentStatus.textContent = !current.hidden && typeof latest?.same === "boolean"
             ? `기본 브랜치 · ${latest.same ? "내용 일치" : "내용 다름"} · ${deps.ago(latest.at)} 확인` : "";
+          if (!current.hidden && latest?.relocated) {
+            currentStatus.append(" · ", deps.el("span", "", "기본 브랜치의 새 경로"), " ", deps.el("code", "", latest.relocated));
+          }
         }
         input.addEventListener("input", () => {
           shared.select("");

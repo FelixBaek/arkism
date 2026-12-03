@@ -54,7 +54,7 @@ export async function compareSkillFile(location, expectedHash, request = fetch) 
     credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(15000)
   });
-  if (!res.ok) throw new Error(`GitHub 파일을 확인하지 못했어요 (HTTP ${res.status}).`);
+  if (!res.ok) throw Object.assign(new Error(`GitHub 파일을 확인하지 못했어요 (HTTP ${res.status}).`), { status: res.status });
   let bytes;
   if (file.raw) bytes = await readRawFile(res);
   else {
@@ -67,6 +67,29 @@ export async function compareSkillFile(location, expectedHash, request = fetch) 
   }
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") === expectedHash.toLowerCase();
+}
+
+// A missing old path can be a rename. Confirm the new file's actual bytes before reporting a match.
+export async function compareDefaultSkillFile(location, digest, request = fetch) {
+  const current = defaultBranchComparison(location);
+  if (!current) throw invalidLocation();
+  try {
+    return { same: await compareSkillFile(current, digest, request) };
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    const raw = new URL(fileLocation(location).url);
+    const [owner, repo, commit, ...segments] = raw.pathname.slice(1).split("/").map(decodeURIComponent);
+    const response = await request(`https://api.github.com/repos/${owner}/${repo}/compare/${commit}...HEAD?per_page=1`, {
+      credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw error;
+    const comparison = JSON.parse(new TextDecoder().decode(await readRawFile(response)));
+    const moves = Array.isArray(comparison.files) && comparison.files.filter(f => f.status === "renamed" && f.previous_filename === segments.join("/"));
+    if (!moves || moves.length !== 1 || typeof moves[0].filename !== "string") throw error;
+    const relocated = moves[0].filename;
+    const next = `https://github.com/${owner}/${repo}/blob/HEAD/` + relocated.split("/").map(encodeURIComponent).join("/");
+    return { same: await compareSkillFile(next, digest, request), relocated };
+  }
 }
 
 // Compare two Git trees so a script-only change is visible even when SKILL.md matches.

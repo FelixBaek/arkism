@@ -7601,6 +7601,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md": "GitHub file URL or owner/repository/folder/SKILL.md",
   "원본 저장소와 버전": "Source repository and version",
   "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요.": "No upstream repository or base commit is recorded.",
+  "기본 브랜치의 새 경로": "New path on the default branch",
   "기본 브랜치와 비교": "Compare with default branch",
   "파일 버전 확인": "Check file version",
   "저장소 커밋": "Repository commit",

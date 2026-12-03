@@ -842,3 +842,32 @@ test("empty filtered search can reset list filters without losing the query or s
   assert.match(table.textContent, /검색과 맞는 스킬이 없어요/);
   assert.equal(btn(table, "필터 초기화"), undefined);
 });
+
+test("default branch verification follows a reported rename and checks the replacement body", async () => {
+  const { compareDefaultSkillFile } = await import("./modules/skillFileVersion.mjs");
+  const ref = "a".repeat(40), old = "a/SKILL.md", moved = "b/new name/SKILL.md";
+  const url = `https://github.com/org/repo/blob/${ref}/${old}`;
+  const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  for (const [contents, same] of [["abc", true], ["xyz", false]]) {
+    const calls = [];
+    const result = await compareDefaultSkillFile(url, hash, async (u, options) => {
+      calls.push(u);
+      assert.equal(options.credentials, "omit");
+      if (calls.length === 1) return new Response("", { status: 404 });
+      if (calls.length === 2) return Response.json({ files: [{ status: "renamed", previous_filename: old, filename: moved }] });
+      return new Response(contents);
+    });
+    assert.deepEqual(calls, [
+      "https://raw.githubusercontent.com/org/repo/HEAD/a/SKILL.md",
+      `https://api.github.com/repos/org/repo/compare/${ref}...HEAD?per_page=1`,
+      "https://raw.githubusercontent.com/org/repo/HEAD/b/new%20name/SKILL.md"
+    ]);
+    assert.deepEqual(result, { same, relocated: moved });
+  }
+  for (const files of [[], [{ status: "added", previous_filename: old, filename: moved }]]) {
+    let n = 0;
+    await assert.rejects(compareDefaultSkillFile(url, hash, async () =>
+      ++n === 1 ? new Response("", { status: 404 }) : Response.json({ files })), /404/);
+    assert.equal(n, 2);
+  }
+});
