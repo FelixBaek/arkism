@@ -45,15 +45,16 @@ func TestOtherLanguageSubject(t *testing.T) {
 
 type replyLanguageSearch struct {
 	Repository
-	items []Hit
-	err   error
+	items   []Hit
+	byAlias map[string][]Hit
+	err     error
 }
 
 func (r replyLanguageSearch) SearchCollection(_ context.Context, col string, in SearchInput, vec []float64, space string) ([][]Hit, error) {
-	if col != colMemories || in.Query != "한국어" || !slices.Equal(in.Modes, []string{"fts"}) || in.Scope != scopeA || len(vec) != 0 || space != "" {
+	if col != colMemories || !slices.Contains([]string{"한국어", "우리말", "한글"}, in.Query) || !slices.Equal(in.Modes, []string{"fts"}) || in.Scope != scopeA || len(vec) != 0 || space != "" {
 		return nil, ErrInvalid
 	}
-	return [][]Hit{r.items}, r.err
+	return [][]Hit{append(slices.Clone(r.items), r.byAlias[in.Query]...)}, r.err
 }
 
 func TestReplyLanguageLaneUsesReauthorizedBody(t *testing.T) {
@@ -93,5 +94,15 @@ func TestReplyLanguageLaneUsesReauthorizedBody(t *testing.T) {
 	lists, err = svc.appendSubjectLanes(t.Context(), "", colMemories, in, [][]Hit{{irrelevant}}, clean)
 	if err != nil || len(lists) != 1 || len(lists[0]) != 1 {
 		t.Fatal("explicit search changed", lists, err)
+	}
+}
+
+func TestReplyLanguageFindsAlternateStoredSpelling(t *testing.T) {
+	ours := Hit{ID: "ours", Text: "모든 응답을 우리말로 쓴다."}
+	hangul := Hit{ID: "hangul", Text: "한글로 답변합니다."}
+	svc := Service{Repo: replyLanguageSearch{byAlias: map[string][]Hit{"우리말": {ours}, "한글": {hangul, ours}}}}
+	got, err := svc.replyLanguageCandidates(t.Context(), colMemories, SearchInput{Scope: scopeA})
+	if err != nil || len(got) != 2 || got[0].ID != ours.ID || got[1].ID != hangul.ID {
+		t.Fatal(got, err)
 	}
 }
