@@ -81,3 +81,16 @@ func TestPromptEvidenceComparesOnlyDisplayedText(t *testing.T) {
 		t.Fatal("complete visible evidence marked ambiguous")
 	}
 }
+
+func TestPromptQuotedEvidenceUsesVisibleText(t *testing.T) {
+	const query = "‘도서 반납’ 확인 문구"
+	note := "정확한 문구를 인용하려면 원문을 확인하세요."
+	items := []map[string]any{{"text": strings.Repeat("가", indexText+1) + "도서 반납", "tags": []any{"도서 반납"}}}
+	if !strings.Contains(promptRecallHeader(query, items), note) {
+		t.Fatal("phrase outside the displayed snippet produced no note")
+	}
+	items[0]["text"] = "도서 반납 규칙"
+	if strings.Contains(promptRecallHeader(query, items), note) {
+		t.Fatal("visible phrase was reported missing")
+	}
+}

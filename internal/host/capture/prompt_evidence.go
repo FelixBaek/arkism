@@ -15,12 +15,17 @@ func promptRecallHeader(query string, items []map[string]any) string {
 		text := indexBody(item)
 		rows[i] = recalltext.Row{Tags: recalltext.Labels(item["tags"]), Text: head(text, indexText)}
 	}
-	matched, tied := recalltext.Assess(rows, head(query, 1000))
+	header := promptHeader
+	query = head(query, 1000)
+	if recalltext.MissingQuotedText(rows, query) {
+		header += "\n표시된 기억 본문 중 따옴표 속 문구를 모두 그대로 담은 본문은 없습니다. 정확한 문구를 인용하려면 원문을 확인하세요."
+	}
+	matched, tied := recalltext.Assess(rows, query)
 	if len(matched) > 0 {
-		return promptHeader + "\n" + partialPromptNote
+		return header + "\n" + partialPromptNote
 	}
 	if tied {
-		return promptHeader + "\n" + tiedPromptNote
+		return header + "\n" + tiedPromptNote
 	}
-	return promptHeader
+	return header
 }
