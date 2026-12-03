@@ -343,6 +343,9 @@ func relevanceGate(in SearchInput, lists [][]Hit, trace *recallTrace) [][]Hit {
 // lexicallyRelevant: the hit's text, summary and keywords hold one of the query's topic
 // concepts, or two once the query has three or more (the keyword lane's own rule).
 func lexicallyRelevant(terms []string, h Hit) bool {
+	if slices.Contains(h.Reasons, reasonReplyLanguage) && koreanReplyEvidence.MatchString(h.Text) {
+		return true
+	}
 	if slices.Contains(h.Reasons, reasonNamedSubject) && !lexicallyRelevantTerms(terms, h) {
 		translated := slices.Clone(terms)
 		for i, t := range translated {
