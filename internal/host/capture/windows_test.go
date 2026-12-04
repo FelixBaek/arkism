@@ -191,6 +191,7 @@ func TestWinOfflinePromptSurvivesThenRetriesWithoutReturningOldContext(t *testin
 }
 
 func TestWinSSHCommandsLaunchTheServerBinary(t *testing.T) {
+	t.Setenv("ARKISM_SKILL_MAX_CHARS", "50000") // A local preference must not become a remote assignment.
 	t.Setenv("ARKISM_AGENT_CONNECTION", filepath.Join(t.TempDir(), "none.json"))
 	t.Setenv("ARKISM_SERVER_BIN", "")
 	os.Unsetenv("ARKISM_SERVER_BIN")
@@ -327,5 +328,40 @@ func TestArchiveRootsUseThePCsOwnFoldersInLocalMode(t *testing.T) {
 		if r.device == "server" && (r.origin == "claude_code" || r.origin == "codex") {
 			t.Fatal("the same folder listed twice:", r)
 		}
+	}
+}
+
+func TestLocalCodexBudgetFollowsStoreAndExplicitEnvironment(t *testing.T) {
+	for _, key := range []string{"ARKISM_URL", "ARKISM_TOKEN_FILE", "ARKISM_ORIGIN", "ARKISM_CLIENT", "ARKISM_PC_LOCAL", "ARKISM_REPO_TAGS", "ARKISM_CAPTURE_ON_PROMPT", "ARKISM_CAPTURE_ACK", "ARKISM_CAPTURE_STATE", "ARKISM_RUNTIME"} {
+		t.Setenv(key, "")
+	}
+	for _, tc := range []struct{ name, file, env, origin, want string }{
+		{"absent", "", "", "codex", ""},
+		{"larger", "\uFEFF50000\r\n", "", "codex", "50000"},
+		{"smaller", "1000", "", "codex", "1000"},
+		{"zero", "0", "", "codex", "0"},
+		{"upper", "64000", "", "codex", "64000"},
+		{"excess", "64001", "", "codex", "0"},
+		{"malformed", "50000\nother=value", "", "codex", "0"},
+		{"large input", strings.Repeat(" ", 33) + "50000", "", "codex", "0"},
+		{"explicit lower", "50000", "1000", "codex", "1000"},
+		{"explicit higher", "1000", "50000", "codex", "50000"},
+		{"other origin", "50000", "", "gemini", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.file != "" {
+				if err := os.WriteFile(filepath.Join(dir, "codex-skill-max-chars.txt"), []byte(tc.file), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, mode := range []string{"hook", "mcp"} {
+				t.Setenv("ARKISM_SKILL_MAX_CHARS", tc.env)
+				c := winLocalConn{TokenFile: filepath.Join(dir, "agent.token")}
+				if _, err := winLocalCommand(c, tc.origin, mode); err != nil || os.Getenv("ARKISM_SKILL_MAX_CHARS") != tc.want {
+					t.Fatalf("%s: budget %q, error %v", mode, os.Getenv("ARKISM_SKILL_MAX_CHARS"), err)
+				}
+			}
+		})
 	}
 }

@@ -38,8 +38,8 @@ func skillFits(item map[string]any) error {
 			pyStr(item["skill_id"]), pyStr(item["resolved_version"]), routerRuntime)
 	}
 	if n := host.Len(str(item["instructions"])); n > host.SkillMaxChars {
-		return fmt.Errorf("skill_too_large: %s@%s is %d chars, over the %d-char load budget (ARKISM_SKILL_MAX_CHARS); not loaded, a partial skill is riskier than none",
-			pyStr(item["skill_id"]), pyStr(item["resolved_version"]), n, host.SkillMaxChars)
+		return fmt.Errorf("skill_too_large: %s@%s is %d chars, over the %d-char load budget; to read the whole skill, set ARKISM_SKILL_MAX_CHARS to at least %d in the router environment and reconnect",
+			pyStr(item["skill_id"]), pyStr(item["resolved_version"]), n, host.SkillMaxChars, n)
 	}
 	return nil
 }
