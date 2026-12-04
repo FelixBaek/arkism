@@ -28,6 +28,7 @@
  "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Nomes e descrições semelhantes podem ter significados diferentes. Compare as instruções e as impressões digitais dos arquivos auxiliares da última versão aprovada de cada habilidade.",
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Alguns arquivos referenciados por esta habilidade estão ausentes do pacote de instalação.",
  "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Caminhos citados ausentes da versão aprovada (até 32)",
+ "본문에서 참조하지만 승인 버전에 없는 경로": "Caminhos citados ausentes da versão aprovada",
  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Verifique a origem e a necessidade. Restaure os caminhos junto ao SKILL.md instalado sem sobrescrever arquivos.",
  "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "As pastas gerenciadas são verificadas ao iniciar e cerca de cada 10 minutos. Confira as mudanças e avaliações independentes da mesma habilidade. A versão ativa permanece até a aprovação e aplicação.",
  "대조할 원본 파일 선택": "Selecionar o arquivo original para verificar",
