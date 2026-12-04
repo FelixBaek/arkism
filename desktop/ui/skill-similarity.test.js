@@ -3,6 +3,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
 
+test("dismissing a semantic match reveals the next eligible reciprocal pair", async () => {
+  const { createSkillSimilarity } = await import("./modules/skillSimilarity.mjs");
+  const engine = createSkillSimilarity({ notify() {} });
+  const skill = (id, description, bits) => ({
+    id, name: id, description, comparison: { space: "a".repeat(64), bits }
+  });
+  const records = [
+    skill("a", "alpha", "00".repeat(32)),
+    skill("b", "bravo", "ff" + "00".repeat(31)),
+    skill("c", "charlie", "00".repeat(28) + "ff".repeat(4))
+  ];
+  const keys = dismissed => engine.read(records, dismissed).map(pair => pair.key);
+  assert.deepEqual(keys([]), ["a|b"]);
+  assert.deepEqual(keys(["a|b"]), ["a|c"]);
+  assert.deepEqual(keys([]), ["a|b"]);
+});
+
 test("small catalogs answer synchronously, skip deprecated skills and reuse the same answer", async () => {
   const { createSkillSimilarity } = await import("./modules/skillSimilarity.mjs");
   const engine = createSkillSimilarity({ notify() {} });

@@ -71,10 +71,12 @@ function* compare(skills, dismissed, top, bySkill) {
   }
   const hidden = new Set(dismissed);
   let order = 0;
+  function pairKey(a, b) {
+    return a.id <= b.id ? a.id+"|"+b.id : b.id+"|"+a.id;
+  }
   function add(i, j, score, exactBody, semantic) {
     const a=skills[i], b=skills[j];
-    const key = a.id <= b.id ? a.id+"|"+b.id : b.id+"|"+a.id;
-    if (hidden.has(key)) return;
+    const key = pairKey(a,b);
     const pair = {a,b,key,score,exactBody,semantic,order:order++,nameOnly: !sets[i].size || !sets[j].size};
     retain(top,pair);
     retain(bySkill[i],pair);
@@ -85,6 +87,7 @@ function* compare(skills, dismissed, top, bySkill) {
     for (let j=i+1; j<skills.length; j++) {
       if (++checks % 256 === 0) yield;
       const a=skills[i], b=skills[j];
+      if (hidden.size && hidden.has(pairKey(a,b))) continue;
       if (a.content_hash===b.content_hash && hasFingerprint(a.content_hash)) {
         add(i,j,1,true,false); continue;
       }
