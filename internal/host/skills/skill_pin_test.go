@@ -131,7 +131,7 @@ func TestLoadSkillRefusesABodyOverBudget(t *testing.T) {
 	versionHub(t, &latest, map[int]string{1: vid("1")})
 	host.SkillMaxChars = len("body v1") - 1
 	out, err := loadSkill("agent/z", "")
-	if err == nil || out != nil || !strings.Contains(err.Error(), "skill_too_large") {
+	if err == nil || out != nil || !strings.Contains(err.Error(), "skill_too_large") || !strings.Contains(err.Error(), "set ARKISM_SKILL_MAX_CHARS to at least 7") {
 		t.Fatal(out, err)
 	}
 	if _, ok := routerSessions().SkillPin("sess", "agent/z"); ok || len(loadedSkills) != 0 {

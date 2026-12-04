@@ -109,7 +109,7 @@ jobs:
 
   evaluation:
     runs-on: ${{ vars.ARKISM_USE_HOSTED_RUNNERS != 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && fromJSON('["self-hosted","arkism-self"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,10 +200,10 @@ jobs:
           go test -v -count=1
           -run '^(TestWebUIRedirectAndAssets|TestWebUINeverLeavesItsDirectory|TestWebUILeavesAPIAuthorizationUnchanged|TestEXP01InputsRefuseLabels)$'
           ./internal/memory
-      - name: Windows agents SSH host identity
+      - name: Windows agent connection identity and local Codex skill settings
         run: >-
           go test -v -count=1
-          -run '^TestAgents(UseTheAppsApprovedSSHKey|RejectLegacyOrRedirectedApprovals)$|^TestWinLocalConnectionRunsHereInsteadOfSSH$'
+          -run '^(TestAgents(UseTheAppsApprovedSSHKey|RejectLegacyOrRedirectedApprovals)|TestWinLocalConnectionRunsHereInsteadOfSSH|TestLocalCodexBudgetFollowsStoreAndExplicitEnvironment)$'
           ./internal/host/capture
       - name: Literal user evidence for memory capture on Windows
         run: go test -v -count=1 -run '^TestCaptureClaimEvidence' ./internal/host/capture
