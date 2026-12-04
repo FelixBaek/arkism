@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -113,6 +114,28 @@ func winLocalConnection() (winLocalConn, bool) {
 	return c, ok
 }
 
+// localCodexBudget reads only the scalar preference beside this local store's token.
+func localCodexBudget(c winLocalConn) (string, error) {
+	f, err := os.Open(filepath.Join(filepath.Dir(c.TokenFile), "codex-skill-max-chars.txt"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	const maxBytes = 32
+	raw, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(string(raw), "\uFEFF")), 10, 32)
+	if err != nil || len(raw) > maxBytes || n > 64000 {
+		return "", errors.New("codex-skill-max-chars.txt must contain a whole number from 0 to 64000")
+	}
+	return strconv.FormatUint(n, 10), nil
+}
+
 // winLocalCommand runs mode in this same program against the built-in Arkism. The settings the
 // server side reads from its environment are set here and inherited by the child.
 func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
@@ -129,6 +152,16 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 	default:
 		// Work hand-off and archive retention belong to a server; the built-in Arkism has neither.
 		return nil, valueErr("not available with the built-in Arkism")
+	}
+	if origin == "codex" && os.Getenv("ARKISM_SKILL_MAX_CHARS") == "" {
+		budget, err := localCodexBudget(c)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Arkism local Codex skill limit:", err)
+			budget = "0" // Keep other MCP tools available without raising an unreadable limit.
+		}
+		if budget != "" {
+			set["ARKISM_SKILL_MAX_CHARS"] = budget
+		}
 	}
 	// Older profiles omit the scope. Explicit client overrides still take precedence.
 	for key, value := range map[string]string{"ARKISM_WORKSPACE": c.Scope.WorkspaceID, "ARKISM_PROJECT": c.Scope.ProjectID, "ARKISM_USER": c.Scope.UserID} {

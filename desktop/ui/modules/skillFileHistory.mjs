@@ -1,15 +1,8 @@
+import {validBundlePath as validPath} from "./skillReferencePaths.mjs";
 import { companionPreview, historyApprovedEvidence, historyVersionEvidence, selectionEvidence } from "./skillSelectionView.mjs";
 
 const unavailable = "불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요.";
 const states = {candidate:"후보", superseded:"이전 버전", approved:"승인됨"};
-const encoder = new TextEncoder();
-
-function validPath(path) {
-  return typeof path === "string" && encoder.encode(path).length <= 512 &&
-    !/[\\:\p{Cc}]/u.test(path) && path.split("/").every(part => part && !part.startsWith(".") &&
-      !/^(?:node_modules|__pycache__)$|\.(?:key|pem|token)$/i.test(part));
-}
-
 // Match the engine's PinnedCompanionPath, including exact hash-only pins.
 export function historyPath(files, requested, skillID, source) {
   if (!files || !validPath(requested)) return "";

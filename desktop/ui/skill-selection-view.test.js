@@ -131,9 +131,11 @@ test("approved companion list binds bytes to the opened version and exposes only
   item.missing_links=["refs/example.md"];
   item.instructions="Introduction\nExamples: use `refs/example.md` to illustrate a data table.";
   item.content_hash=sha(item.instructions);
-  const current={...version,skill_bundle_sha256:"",analysis:{content_hash:item.content_hash}};
+  Object.assign(item,{latest_approved:true,validation_status:"active"});
+  const current={...version,scope,skill_bundle_sha256:"",analysis:{content_hash:item.content_hash}};
   const {excerpts}=await approvedCompanionFiles(deps,skill,current);
-  assert.deepEqual(excerpts.get("refs/example.md"),[{line:2,at:15}]);
+  assert.deepEqual(excerpts.get("refs/example.md"),[{line:2,at:15,kinds:["mention"]}]);
+  assert.equal((await approvedCompanionFiles(deps,skill,{...current,content_erased:true})).excerpts.size,0);
   item.instructions+=" changed";
   assert.equal((await approvedCompanionFiles(deps,skill,current)).excerpts.size,0);
 });
