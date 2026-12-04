@@ -3542,7 +3542,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "품질 {0}{1}": "Quality {0}{1}",
   "{0}번 사용 · {1}": "Used {0} times · {1}",
   "→ {0} 있음": "→ {0} available",
-  "· 새 커밋 {0}개": "· {0} new commits",
   "지난 버전 {0}개 ›": "{0} past versions ›",
   "안 쓰는 스킬 {0}개를 휴지통으로 옮길까요?": "Move {0} unused skills to the trash?",
   "로그인 필요 {0}": "Login needed {0}",
@@ -7615,7 +7614,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "GitHub의 SKILL.md와 비교": "Compare SKILL.md on GitHub",
   "가져온 경로": "Import path",
   "GitHub에서 변경 확인": "Compare changes on GitHub",
-  "· 마지막 확인 시 최신": "· Up to date at last check",
   "내용 다름": "File contents differ",
   "원본 비교": "Compare with source",
   "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md": "GitHub file URL or owner/repository/folder/SKILL.md",
@@ -7679,3 +7677,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 페이지에서 검토할 범위 제안이 없어요.": "No reach suggestions to review on this page.",
   "이 제안을 기각하고 현재 범위를 유지할까요?": "Dismiss this suggestion and keep the current reach?",
   "제안 적용": "Apply suggestion" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "마지막 확인 시 최신": "Up to date at last check",
+  "Arkism 승인판": "Approved Arkism revision",
+  "확인할 수 없음": "Unavailable",
+  "본문 지문": "Body fingerprint",
+  "기록된 버전 값": "Recorded version value",
+  "원본 업데이트": "Source updates" });
