@@ -577,7 +577,8 @@ test("switching connections during a skill read cancels the pending write", asyn
 test("failed version details retry within the same popup", async () => {
   const sk = SK("a");
   let attempts = 0;
-  const s = await views({ skills: [sk], handler: async () => {
+  const s = await views({ skills: [sk], handler: async (path) => {
+    if (!path.startsWith("/v1/skill_versions/")) return {};
     if (++attempts === 1) throw Error("offline");
     return { analysis: { use_when: ["원고 검토"] } };
   } });
@@ -870,5 +871,30 @@ test("default branch verification follows a reported rename and checks the repla
     await assert.rejects(compareDefaultSkillFile(url, hash, async () =>
       ++n === 1 ? new Response("", { status: 404 }) : Response.json({ files })), /404/);
     assert.equal(n, 2);
+  }
+});
+
+test("origin facts verify the active Arkism pin independently of upstream labels", async () => {
+  const hash = "1234567890abcdef".repeat(4), prefix = hash.slice(0, 16);
+  const scope = {project_id:"p"};
+  for (const [history, active, scopeOfParent, version, digest, expected, sourceLabel] of [
+    [["first","v-a","candidate"], "v-a", scope, prefix, hash, "@2", "본문 지문"],
+    [undefined, "v-a", scope, "2.1", hash, "@1", "원본 버전"],
+    [[], "v-a", scope, "abcdef0123456789", hash, "@1", "원본 버전"],
+    [["v-a","new-active"], "new-active", scope, prefix, hash, "확인할 수 없음", "본문 지문"],
+    [["elsewhere"], "v-a", scope, prefix, "", "확인할 수 없음", "기록된 버전 값"],
+    [["v-a"], "v-a", {project_id:"another"}, prefix, hash, "확인할 수 없음", "본문 지문"],
+  ]) {
+    const sk = SK("a", {version, content_hash:digest});
+    const parent = {id:"a",scope:scopeOfParent,status:"active",active_version:active,version_history:history};
+    const record = {id:"v-a",skill_id:"a",scope,status:"active",analysis:{version,content_hash:digest}};
+    const s = await views({skills:[sk],handler:path=>path.startsWith("/v1/skill_versions/") ? record : parent});
+    s.state.selected="skill:a";
+    await s.v.skillDetailV4(sk);
+    const detail=s.doc.querySelector(".detail");
+    const label=Array.from(detail.querySelectorAll("dt")).find(el=>el.textContent==="Arkism 승인판");
+    const rows=Array.from(label.parentNode.childNodes);
+    assert.equal(rows[rows.indexOf(label)+1].textContent,expected);
+    assert.ok(rows.some(el=>el.textContent===sourceLabel));
   }
 });

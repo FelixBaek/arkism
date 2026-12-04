@@ -3,7 +3,7 @@ import { skillZipRepair } from "./skillZipRepair.mjs";
 import { sharedSkillReference } from "./sharedSkillReference.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 import { historyFileSearch } from "./skillFileHistory.mjs";
-import { approvedCompanionFiles, readReferenceBody, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
+import { matchesScope, approvedCompanionFiles, readReferenceBody, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { skillPairView } from "./skillPairView.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { compareDefaultSkillFile, compareSkillFile, compareUpstreamFolder, defaultBranchComparison } from "./skillFileVersion.mjs";
@@ -14,6 +14,17 @@ function normalizedSkillPath(value) {
   let end = path.length;
   while (end && path[end - 1] === "/") end--;
   return path.slice(0, end);
+}
+
+function approvedNumber(parent, version, sk, scope) {
+  if (!matchesScope(parent, scope) || !matchesScope(version, scope) || parent.id !== sk.id ||
+      !sk.version_id || parent.active_version !== sk.version_id || version.id !== sk.version_id ||
+      version.skill_id !== sk.id || parent.status !== "active" || !["active", "approved"].includes(version.status)) return null;
+  const ids = parent.version_history;
+  if (ids == null || (Array.isArray(ids) && !ids.length)) return 1;
+  if (!Array.isArray(ids)) return null;
+  const i = ids.indexOf(parent.active_version);
+  return i >= 0 && i === ids.lastIndexOf(parent.active_version) ? i + 1 : null;
 }
 
 function relativeSkillPath(file, repo) {
@@ -626,10 +637,10 @@ export function createSkillViews(deps) {
     const ver = (v) => (/^\d/.test(v || "") ? `v${v}` : v || "");
     const rec = skSection("버전과 기록");
     rec.classList.add("v4s-rec");
-    const label = /^[a-f0-9]{16}$/i.test(sk.version || "") ? sk.version : ver(sk.version);
-    const version = label + (ups.length ? ` → ${ver(ups[0].to)} 있음` : r?.behind > 0 ? ` · 새 커밋 ${r.behind}개` : r?.behind === 0 && r.checked_at ? " · 마지막 확인 시 최신" : "");
+    const upstreamStatus = ups.length ? `→ ${ver(ups[0].to)} 있음` : r?.behind > 0 ? `새 커밋 ${r.behind}개` : r?.behind === 0 && r.checked_at ? "마지막 확인 시 최신" : "";
     const verCell = deps.el("span", "v4s-ver");
-    if (version) verCell.append(deps.el("span", "mono", version));
+    const versionText = deps.el("span", "mono");
+    verCell.append(versionText);
     const link = (label, onClick) => { const b = deps.el("button", "v4s-link", label); b.type = "button"; b.addEventListener("click", onClick); return b; };
     const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id);
     let history = null;
@@ -651,7 +662,14 @@ export function createSkillViews(deps) {
     const originRows = deps.el("div", "");
     originBox.append(originRows);
     parts.splice(1, 0, originBox);
-    function showOrigin(origin, fromInstallation = false) {
+    function showOrigin(origin, fromInstallation = false, number = null, analysis = {}) {
+      const value = analysis.version || sk.version || "";
+      const hash = analysis.content_hash || sk.content_hash || "";
+      const shorthand = /^[a-f0-9]{16}$/i.test(value);
+      const fingerprint = shorthand && /^[a-f0-9]{64}$/i.test(hash) && hash.toLowerCase().startsWith(value.toLowerCase());
+      const unverified = shorthand && !/^[a-f0-9]{64}$/i.test(hash);
+      const sourceVersion = !fingerprint && !unverified && value ? (shorthand ? value : ver(value)) : "";
+      versionText.textContent = [sourceVersion, upstreamStatus].filter(Boolean).join(ups.length ? " " : " · ");
       const repo = githubOrigin(origin?.repository || r?.remote);
       const anchor = (label, url) => {
         const a = deps.el("a", "v4s-link", label);
@@ -666,7 +684,10 @@ export function createSkillViews(deps) {
         ["가져온 경로", sk.source_path || "", "mono"],
         [fromInstallation ? "이 PC 설치 기록의 커밋" : "가져온 커밋", commit || "", "mono"],
         ["저장소 커밋", r?.head || "", "mono"],
-        ["버전", verCell], ["원본 비교", compare],
+        ["Arkism 승인판", number ? "@" + number : "확인할 수 없음"],
+        ["본문 지문", fingerprint ? value : "", "mono"], ["기록된 버전 값", unverified ? value : "", "mono"],
+        [sourceVersion ? "원본 버전" : "원본 업데이트", sourceVersion || upstreamStatus || verCell.childNodes.length > 1 ? verCell : ""],
+        ["원본 비교", compare],
         ["업데이트 확인", !r && !compare ? "비교할 원본 저장소나 기준 커밋이 등록되지 않았어요." : ""]
       ]));
     }
@@ -693,7 +714,10 @@ export function createSkillViews(deps) {
     body.append(...parts);
     const g = deps.generation;
     async function loadVersion() {
-      const v = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}?${deps.query()}`).catch(() => null);
+      const [v, parent] = await Promise.all([
+        deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}?${deps.query()}`).catch(() => null),
+        deps.request(`/v1/skills/${encodeURIComponent(sk.id)}?${deps.query()}`).catch(() => null)
+      ]);
       if (g !== deps.generation || deps.state.selected !== `skill:${sk.id}` || !when.isConnected) return;
       if (!v) {
         const retry = deps.button("다시 시도", "small", null, () => {
@@ -710,16 +734,16 @@ export function createSkillViews(deps) {
         const loaded = skillChecks(sk);
         if (["warn", "bad"].includes(loaded.security.cls)) top.append(securityCard(loaded));
       }
-      renderVersion(v);
+      renderVersion(v, parent);
     }
     await loadVersion();
-    function renderVersion(v) {
+    function renderVersion(v, parent) {
       const a = v?.analysis || {};
       const digest = v?.analysis?.content_hash || sk.content_hash;
       const receipt = matchingInstallReceipt(deps.state.data.tools?.skill_install_receipts || [], sk.source_path, digest);
       const recorded = v?.skill_origin;
       const origin = recorded?.repository || (recorded?.commit && recorded.commit !== receipt?.commit) ? recorded : receipt || recorded;
-      showOrigin(origin, !!receipt && origin === receipt);
+      showOrigin(origin, !!receipt && origin === receipt, approvedNumber(parent, v, sk, deps.state.scope), v.id === sk.version_id && v.skill_id === sk.id ? a : {});
       if (v.approved_by && v.id === sk.version_id && v.skill_id === sk.id) {
         const area = deps.el("div", "");
         const list = deps.el("ul", "");
