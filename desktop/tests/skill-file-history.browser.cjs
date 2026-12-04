@@ -5,7 +5,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__di
   const browser = await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   try {
     const page = await browser.newPage();
-    const modules = new Set(["testdata/skill-history-fixture.mjs","modules/skillFileHistory.mjs","modules/skillSelectionView.mjs","modules/skillReferenceContext.mjs"]);
+    const modules = new Set(["testdata/skill-history-fixture.mjs","modules/skillFileHistory.mjs","modules/skillSelectionView.mjs","modules/skillReferenceContext.mjs","modules/skillReferencePaths.mjs"]);
     await page.route("http://127.0.0.1/**", route=>{
       const name = new URL(route.request().url()).pathname.slice(1);
       if (modules.has(name)) return route.fulfill({contentType:"text/javascript",body:fs.readFileSync(path.resolve(__dirname,"../ui",name),"utf8")});
@@ -32,7 +32,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__di
       const deps={el,raw:n=>n,state:{scope:{project_id:"test"}}};
       document.body.replaceChildren(referenceContext(deps,name,referenceMentions(text,name),async()=>{
         if (window.historyTest.denied) throw Error("denied");
-        return text;
+        return {text,repositoryDir:""};
       }));
       window.historyTest.denied=false;
     });
