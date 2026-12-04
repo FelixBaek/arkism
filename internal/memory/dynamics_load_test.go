@@ -42,9 +42,13 @@ func dynamicsUseLogin(t *testing.T, p *nativePGFixture) {
 }
 func dynamicsFunctionalSetup(t *testing.T) (*nativePGFixture, *NativeSearchShadowRuntime, SearchInput) {
 	t.Helper()
+	return dynamicsFunctionalSetupWithConfig(t, dynamicsFixtureConfig())
+}
+func dynamicsFunctionalSetupWithConfig(t *testing.T, cfg DynamicsLoadConfig) (*nativePGFixture, *NativeSearchShadowRuntime, SearchInput) {
+	t.Helper()
 	p, shadow, in := nativeSearchPGFixture(t)
 	dynamicsUseLogin(t, p)
-	runtime := dynamicsFixtureRuntime(t, dynamicsFixtureConfig())
+	runtime := dynamicsFixtureRuntime(t, cfg)
 	p.checker.DynamicsLoad = runtime
 	p.worker.DynamicsLoad = runtime
 	p.worker.NativeSearchShadow = shadow
@@ -63,7 +67,8 @@ func dynamicsAssertSelected(t *testing.T, p *nativePGFixture, shadow *NativeSear
 	}
 }
 func TestDynamicsLoadFunctionalHTTPMemoryFlowPG(t *testing.T) {
-	p, shadow, in := dynamicsFunctionalSetup(t)
+	// The functional ledger checks two durable batches and their publication under load.
+	p, shadow, in := dynamicsFunctionalSetupWithConfig(t, dynamicsDrainConfig())
 	var ledger []dynamicsFunctionalLedger
 	for i := 0; i < 5; i++ {
 		p.in.EventID = "functional-" + string(rune('a'+i))
@@ -83,7 +88,7 @@ func TestDynamicsLoadFunctionalHTTPMemoryFlowPG(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		if err := p.worker.WorkDynamicsOnce(testCtx, p.workerToken); err != nil {
-			t.Fatal(err)
+			t.Fatalf("drain batch %d: %v", i+1, err)
 		}
 	}
 	dynamicsAssertSelected(t, p, shadow, in)
@@ -118,7 +123,7 @@ func dynamicsFunctionalRestart(t *testing.T, p *nativePGFixture, shadow *NativeS
 	var err error
 	// Drop only the process cache on restart: canonical source/queue survives,
 	// serving falls back until a fresh authoritative rebuild is complete.
-	p.worker.DynamicsLoad = dynamicsFixtureRuntime(t, dynamicsFixtureConfig())
+	p.worker.DynamicsLoad = dynamicsFixtureRuntime(t, p.worker.DynamicsLoad.config)
 	nativeSearchHTTP(t, p.worker, p.workerToken, in)
 	latest := shadow.Observations()
 	if latest[len(latest)-1].Status == "selected" {
