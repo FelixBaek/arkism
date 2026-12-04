@@ -239,7 +239,7 @@ func (s *Service) tagDocumentCandidate(ctx context.Context, token string, d Deci
 	}
 	if cand.Status == "approved" {
 		changed := false
-		_, err = s.editLiveMemory(ctx, token, id, in.Scope, 0, "set_tags:memories", func(r *Record) error {
+		_, err = s.editLiveMemory(ctx, token, id, in.Scope, 0, "set_tags:memories", func(_ Tx, r *Record) error {
 			e := retag(r, in)
 			changed = e == nil
 			return e

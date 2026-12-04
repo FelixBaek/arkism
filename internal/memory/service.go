@@ -1161,7 +1161,7 @@ func (s *Service) Get(ctx context.Context, token, col string, scope Scope, id st
 	}); e != nil {
 		return Record{}, e
 	}
-	return r, nil
+	return checkedSkillSource(r)
 }
 func (s *Service) checkReadRecord(ctx context.Context, col string, scope Scope, r Record) (Record, error) {
 	var e error

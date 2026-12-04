@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 const importedSkillBaselineKind = "imported_skill_baseline"
@@ -44,16 +46,17 @@ type ImportSkillResult struct {
 }
 
 type SkillListItem struct {
-	SkillBundleSHA256 string    `json:"skill_bundle_sha256,omitempty"` // Recorded manifest fingerprint, not proof that files are available.
-	ContentHash       string    `json:"content_hash,omitempty"`        // Approved SKILL.md body only. Companion files are tracked separately.
-	ID                string    `json:"id"`
-	VersionID         string    `json:"version_id"`
-	Version           string    `json:"version"`
-	Name              string    `json:"name"`
-	Description       string    `json:"description"`
-	SourceID          string    `json:"source_id"`
-	SourcePath        string    `json:"source_path"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	Comparison        *skillComparisonSignature `json:"comparison,omitempty"`
+	SkillBundleSHA256 string                    `json:"skill_bundle_sha256,omitempty"` // Recorded manifest fingerprint, not proof that files are available.
+	ContentHash       string                    `json:"content_hash,omitempty"`        // Approved SKILL.md body only. Companion files are tracked separately.
+	ID                string                    `json:"id"`
+	VersionID         string                    `json:"version_id"`
+	Version           string                    `json:"version"`
+	Name              string                    `json:"name"`
+	Description       string                    `json:"description"`
+	SourceID          string                    `json:"source_id"`
+	SourcePath        string                    `json:"source_path"`
+	UpdatedAt         time.Time                 `json:"updated_at"`
 	// Which agent runtimes can use this version (supported | requires_adapter | ...); absent until analysed.
 	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty"`
 	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty"`
@@ -65,6 +68,7 @@ type SkillListItem struct {
 }
 
 type SkillPage struct {
+	comparison bool
 	Items      []SkillListItem `json:"items"`
 	NextCursor string          `json:"next_cursor,omitempty"`
 	Authority  string          `json:"authority"`
@@ -131,7 +135,8 @@ func (s *Service) ListTrashedSkills(ctx context.Context, token string, scope Sco
 		if !ok {
 			continue
 		}
-		out.Items = append(out.Items, SkillListItem{ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, version),
+		out.Items = append(out.Items, SkillListItem{
+			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description, SourcePath: version.Analysis.SourcePath,
 			UpdatedAt: skill.UpdatedAt, SkillCompatibility: listedCompatibility(version, skill), ownerCompatibility: skill.SkillCompatibility})
 	}
@@ -201,11 +206,11 @@ func parseSkillListQuery(raw string) (Scope, int, string, error) {
 }
 
 func (s *Service) ListSkills(ctx context.Context, token string, scope Scope, limit int, after string) (SkillPage, error) {
-	return s.listSkillsMatching(ctx, token, scope, limit, after, "")
+	return s.listSkillsMatching(ctx, token, scope, limit, after, "", false)
 }
 
-func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Scope, limit int, after, lowerQuery string) (SkillPage, error) {
-	out := SkillPage{Items: []SkillListItem{}, Authority: AuthorityDataOnly}
+func (s *Service) listSkillsMatching(ctx context.Context, token string, scope Scope, limit int, after, lowerQuery string, comparison bool) (SkillPage, error) {
+	out := SkillPage{comparison: comparison, Items: []SkillListItem{}, Authority: AuthorityDataOnly}
 	actor, err := s.authorize(ctx, token, actionReadSkills, scope, "", "")
 	if err != nil {
 		return out, err
@@ -308,8 +313,13 @@ func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lo
 				bundleHash = version.SkillBundleSHA256
 			}
 		}
+		var signature *skillComparisonSignature
+		if out.comparison && bodyHash != "" {
+			signature = comparisonSignature(*version)
+		}
 		out.Items = append(out.Items, SkillListItem{
-			ID: skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
+			Comparison: signature,
+			ID:         skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description,
 			ContentHash: bodyHash, SkillBundleSHA256: bundleHash, SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
 			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
@@ -371,20 +381,23 @@ func invalidImportSkillInput(in ImportSkillInput) bool {
 
 // Snapshot caller-owned slices; secrets are withheld (hash only), never redacted in place.
 func snapshotSkillBundle(bundle *SkillBundle, inspection *Inspection, sensitivity *string) (*SkillBundle, error) {
+	if bundle == nil {
+		return nil, nil
+	}
 	clone := *bundle
 	clone.Files = slices.Clone(bundle.Files)
 	for i, file := range clone.Files {
 		// A companion whose text trips the secret scan is pinned by hash only: its bytes are
 		// never stored or served, and the bundle hash (paths + file hashes) is unchanged.
-		text := file.Path + "\n" + file.Content
-		if containsSecret(text) {
-			if file.Omitted != "" || file.Content == "" || containsSecret(file.Path) {
-				return &clone, ErrSecretDetected
+		name, protected := secretscan.Companion(file.Path, file.Content)
+		if protected {
+			if file.Omitted != "" || file.Content == "" || name {
+				return nil, ErrSecretDetected
 			}
 			clone.Files[i] = SkillBundleFile{Path: file.Path, SHA256: file.SHA256, Size: int64(len(file.Content)), Omitted: "secret"}
 			continue
 		}
-		if personalPattern.MatchString(text) {
+		if inspection != nil && personalPattern.MatchString(file.Path+"\n"+file.Content) {
 			inspection.PersonalData = true
 			if *sensitivity != "restricted" {
 				*sensitivity = "private"

@@ -397,6 +397,7 @@
 .pal-input::-webkit-search-cancel-button { display: none; }
 .pal-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--nc-muted); }
 .pal-close:hover { background: var(--nc-raised); color: var(--nc-text); }
+.pal-alternate { margin: 8px 24px; width: calc(100% - 48px); }
 .pal-tabs { display: flex; gap: 4px; padding: 0 20px 12px; border-bottom: 1px solid var(--nc-line); }
 .pal-tab { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--nc-muted); font: 400 calc(14px * var(--fs, 1))/1 var(--sans); }
 .pal-tab:hover { color: var(--nc-text); }

@@ -3,9 +3,20 @@ import { createSkillSimilarity, similarEvidence } from "./skillSimilarity.mjs";
 // Compare the whole authorized catalog on request. The normal Tools list keeps its own cursor.
 export function openCatalogComparison({ el, button, request, scope, dismissed, detail }) {
   const abort = new AbortController();
+  let includeIndex = true;
   const pager = window.ArkismMemoryPages.create(async (_, { limit, cursor }) => {
     const params = new URLSearchParams({ ...scope, limit, ...(cursor ? { cursor } : {}) });
-    const page = await request("/v1/skills?" + params, { signal: abort.signal });
+    if (includeIndex) params.set("comparison", "1");
+    let page;
+    try {
+      page = await request("/v1/skills?" + params, { signal: abort.signal });
+    } catch (error) {
+      // Older engines reject unknown list parameters. Keep their lexical comparison.
+      if (!includeIndex || cursor || error.status !== 400 || abort.signal.aborted) throw error;
+      includeIndex = false;
+      params.delete("comparison");
+      page = await request("/v1/skills?" + params, { signal: abort.signal });
+    }
     return { ...page, next_cursor: Object.hasOwn(page, "next_cursor") ? page.next_cursor : "" };
   }, 100);
   let records = [];
@@ -15,11 +26,28 @@ export function openCatalogComparison({ el, button, request, scope, dismissed, d
     tabs: [{ key: "pairs", label: "스킬", render() {} }],
     onClose() { abort.abort(); pager.reset(); similarity.reset(); }
   });
+  const form = el("form","field");
+  const label = el("label","","스킬 검색"), input = el("input");
+  input.type = "search";
+  input.maxLength = 256;
+  label.append(input);
+  const submit = el("button","small","검색");
+  submit.type = "submit";
+  form.append(label,submit);
+  const results = el("div");
+  results.setAttribute("aria-live","polite");
+  let query = "";
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    query = input.value;
+    showList();
+  });
   function showList() {
     if (!pop.dialog.open) return;
-    const pairs = similarity.read(records, dismissed());
+    if (form.parentNode !== pop.body) pop.body.replaceChildren(form,results);
+    const pairs = similarity.read(records, dismissed(), query);
     if (similarity.busy) {
-      pop.body.replaceChildren(el("p", "meta", "전체 목록에서 찾는 중…"));
+      results.replaceChildren(el("p", "meta", "전체 목록에서 찾는 중…"));
       return;
     }
     const list = el("div", "install-list");
@@ -40,7 +68,7 @@ export function openCatalogComparison({ el, button, request, scope, dismissed, d
       }
       list.append(row);
     }
-    pop.body.replaceChildren(count, pairs.length ? list : el("p", "meta", "찾는 결과가 없어요."));
+    results.replaceChildren(count, pairs.length ? list : el("p", "meta", "찾는 결과가 없어요."));
   }
   async function load() {
     pop.body.replaceChildren(el("p", "meta", "전체 목록에서 찾는 중…"));

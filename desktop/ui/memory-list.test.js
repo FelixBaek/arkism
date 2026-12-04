@@ -141,7 +141,7 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   const more = h.$("#chips .mem-more-pop");
   assert.equal(more.querySelector("summary").textContent, "자세히");
   assert.ok(more.querySelector(".mem-when-pick"), "시점 is under 자세히");
-  assert.deepEqual(more.querySelectorAll("button").map((b) => b.textContent), ["주입", "지운 기억"]);
+  assert.deepEqual(more.querySelectorAll("button").map((b) => b.textContent), ["주입", "기억 범위 제안", "지운 기억"]);
   const [repo, sort] = more.querySelectorAll("select");
   assert.deepEqual(repo.options.map((o) => o.textContent), ["저장소: 모두", "저장소: 공용 2", "저장소: r 4", "저장소: y 0"]);
   dom.input(repo, "o/r"); assert.equal(deps.memory.repo, "o/r");
@@ -525,4 +525,39 @@ test("tag choices use only visible active rows from the current catalog and do n
   field.setCustomValidity = () => {}; field.value = "own"; select.value = "Case A"; add.click(); add.click();
   assert.equal(field.value, "own\nCase A"); assert.equal(env.calls.length, 0);
   assert.equal(env.deps.memory.tagsAll, undefined);
+});
+test("approved reach proposals follow an empty cursor page, confirm choices, and re-read the reviewed version", async () => {
+  const item = { memory_id: "fixture/a", revision: 4, text: "sample", reach: "general", suggestion: { reach: "project", reason: "sample reason" }, suggestion_hash: "f".repeat(64) };
+  let version = 4, available = true;
+  const posts = [];
+  const env = setup({ query: o => new URLSearchParams(o).toString(), request: async (path, opts) => {
+    if (opts) { posts.push([path, JSON.parse(opts.body)]); available = false; return {}; }
+    if (!path.includes("cursor=")) return { items: [], next_cursor: "after-first" };
+    return { items: available ? [{ ...item, revision: version }] : [] };
+  } });
+  env.state.caps = { role: "human", actions: { supersede: true } }; env.deps.memory.memTab = "reach";
+  const api = await list(env); api.renderMemories(); await dom.flush();
+  const root = env.h.$("#table"), btn = label => root.querySelectorAll("button").find(b => b.textContent === label);
+  btn("다음 페이지").click(); await dom.flush(); btn("제안 적용").click(); btn("확인").click();
+  assert.equal(posts.length, 0, "project-only reach needs an explicit project key");
+  root.querySelector("input").value = "team/repo"; version = 5; btn("확인").click(); await dom.flush();
+  assert.equal(posts.length, 0); assert.match(root.textContent, /제안이 바뀌었어요/);
+  btn("제안 기각").click(); btn("취소").click(); await dom.flush(); assert.equal(posts.length, 0);
+  btn("제안 적용").click(); root.querySelector("input").value = "team/repo"; btn("확인").click(); await dom.flush();
+  assert.deepEqual(posts, [["/v1/memories/fixture%2Fa/reach", { scope: env.state.scope, expected_revision: 5, reach: "project", expected_suggestion_hash: item.suggestion_hash, reach_project: "team/repo" }]]);
+  assert.doesNotMatch(root.textContent, /sample reason/);
+});
+
+test("approved reach review suppresses a late private page and holds decisions after an authority change", async () => {
+  let finish;
+  const first = new Promise(resolve => { finish = resolve; });
+  const item = { memory_id: "m", revision: 1, text: "sensitive synthetic material", reach: "personal", suggestion: { reach: "general" } };
+  const posts = []; let reads = 0;
+  const env = setup({ request: async (path, opts) => { if (opts) posts.push(path); return ++reads === 1 ? first : { items: [item] }; } });
+  env.deps.memory.memTab = "reach"; env.state.caps = { role: "human", actions: { supersede: true } };
+  const api = await list(env); api.renderMemories(); env.deps.generation++; finish({ items: [item] }); await dom.flush();
+  const root = env.h.$("#table"), btn = label => root.querySelectorAll("button").find(b => b.textContent === label);
+  assert.doesNotMatch(root.textContent, /sensitive synthetic/);
+  api.renderMemories(); await dom.flush(); btn("제안 기각").click(); env.state.caps.actions.supersede = false; btn("확인").click();
+  api.renderMemories(); await dom.flush(); assert.deepEqual(posts, []); assert.equal(btn("제안 기각"), undefined);
 });

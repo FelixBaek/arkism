@@ -103,14 +103,15 @@ func currentReachSuggestion(r Record, usedProjects []string) ReachSuggestion {
 func reachSuggestionKey(reach, project string) string { return reach + "|" + project }
 
 type ReachSuggestionItem struct {
-	MemoryID     string          `json:"memory_id"`
-	Revision     int64           `json:"revision"`
-	Kind         string          `json:"kind"`
-	Text         string          `json:"text"`
-	Reach        string          `json:"reach"`
-	ReachProject string          `json:"reach_project,omitempty"`
-	UsedProjects int             `json:"used_projects"`
-	Suggestion   ReachSuggestion `json:"suggestion"`
+	SuggestionHash string          `json:"suggestion_hash,omitempty"`
+	MemoryID       string          `json:"memory_id"`
+	Revision       int64           `json:"revision"`
+	Kind           string          `json:"kind"`
+	Text           string          `json:"text"`
+	Reach          string          `json:"reach"`
+	ReachProject   string          `json:"reach_project,omitempty"`
+	UsedProjects   int             `json:"used_projects"`
+	Suggestion     ReachSuggestion `json:"suggestion"`
 }
 type ReachSuggestionPage struct {
 	Items      []ReachSuggestionItem `json:"items"`
@@ -151,9 +152,28 @@ func (s *Service) ReachSuggestions(ctx context.Context, token string, in MemoryL
 		if key == reachSuggestionKey(memoryReach(r), r.ReachProject) || key == r.ReachSuggestionDismissed {
 			continue
 		}
-		out.Items = append(out.Items, ReachSuggestionItem{MemoryID: r.ID, Revision: r.Revision, Kind: r.Kind, Text: r.Text, Reach: memoryReach(r), ReachProject: r.ReachProject, UsedProjects: len(projects), Suggestion: sg})
+		out.Items = append(out.Items, ReachSuggestionItem{SuggestionHash: reachReviewHash(r, sg), MemoryID: r.ID, Revision: r.Revision, Kind: r.Kind, Text: r.Text, Reach: memoryReach(r), ReachProject: r.ReachProject, UsedProjects: len(projects), Suggestion: sg})
 	}
 	return out, nil
+}
+
+// Bind the confirmation to the exact advice and memory revision the person saw.
+func reachReviewHash(r Record, sg ReachSuggestion) string {
+	return ContentHash(structuredText([]any{r.ID, r.Revision, memoryReach(r), r.ReachProject, sg}))
+}
+
+func transactionSuggestion(ctx context.Context, tx Tx, r Record) (ReachSuggestion, error) {
+	counts, err := tx.MemoryUseCounts(ctx, r.Scope, []string{r.ID})
+	if err != nil {
+		return ReachSuggestion{}, err
+	}
+	var uses []MemoryProjectUse
+	for _, c := range counts {
+		if c.MemoryID == r.ID {
+			uses = c.Projects
+		}
+	}
+	return currentReachSuggestion(r, usedProjectsAt(uses, r.Revision)), nil
 }
 
 // ReachSuggestionDismissInput names the suggestion a person turned down.
@@ -195,17 +215,10 @@ func (s *Service) DismissReachSuggestion(ctx context.Context, token, id string, 
 			return ErrConflict
 		}
 		// Only the suggestion shown now can be dismissed, so a later one is never hidden in advance.
-		counts, e := s.Repo.MemoryUseCounts(ctx, in.Scope, []string{r.ID})
+		sg, e := transactionSuggestion(ctx, tx, r)
 		if e != nil {
 			return e
 		}
-		var uses []MemoryProjectUse
-		for _, c := range counts {
-			if c.MemoryID == r.ID {
-				uses = c.Projects
-			}
-		}
-		sg := currentReachSuggestion(r, usedProjectsAt(uses, r.Revision))
 		key := reachSuggestionKey(sg.Reach, sg.ReachProject)
 		if key == reachSuggestionKey(memoryReach(r), r.ReachProject) || key != reachSuggestionKey(in.Reach, in.ReachProject) || key == r.ReachSuggestionDismissed {
 			return ErrConflict

@@ -167,11 +167,12 @@ func skillHistory(parent Record) []string {
 }
 
 type SkillResolveInput struct {
-	CheckLinks bool     `json:"check_links,omitempty"`
-	TrialID    string   `json:"trial_id,omitempty"`
-	Runtime    string   `json:"runtime,omitempty"`
-	Scope      Scope    `json:"scope"`
-	Refs       []string `json:"refs"`
+	IncludeFormats bool     `json:"include_declared_formats,omitempty"`
+	CheckLinks     bool     `json:"check_links,omitempty"`
+	TrialID        string   `json:"trial_id,omitempty"`
+	Runtime        string   `json:"runtime,omitempty"`
+	Scope          Scope    `json:"scope"`
+	Refs           []string `json:"refs"`
 }
 
 type SkillRequirements struct {
@@ -198,6 +199,7 @@ type SkillProvenanceSummary struct {
 }
 
 type ResolvedSkill struct {
+	DeclaredFormats  *SkillDeclaredFormats   `json:"declared_formats,omitempty"`
 	MissingLinks     []string                `json:"missing_links,omitempty"`
 	Bundle           *SkillBundle            `json:"bundle,omitempty"`
 	TrialID          string                  `json:"trial_id,omitempty"`
@@ -217,6 +219,11 @@ type ResolvedSkill struct {
 	LatestApproved   bool                    `json:"latest_approved,omitempty"`
 	Deprecated       bool                    `json:"deprecated,omitempty"`
 	Provenance       *SkillProvenanceSummary `json:"provenance_summary,omitempty"`
+}
+
+type SkillDeclaredFormats struct {
+	Input  string `json:"input"`
+	Output string `json:"output"`
 }
 
 type SkillResolveResult struct {
@@ -293,7 +300,7 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 		if in.TrialID != "" {
 			return resolveSkillTrial(ctx, tx, in, ref)
 		}
-		return resolveSkillRef(ctx, tx, in.Scope, ref)
+		return resolveSkillRefWithFormats(ctx, tx, in.Scope, ref, in.IncludeFormats)
 	}
 	var consulted [][]Ref
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -401,10 +408,14 @@ func missingBundleLinks(item *ResolvedSkill) []string {
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {
-	return (in.TrialID != "" && (!validRunLabel(in.TrialID, 128) || !trialRuntime(in.Runtime) || len(in.Refs) != 1)) || (in.TrialID == "" && in.Runtime != "") || !validScope(in.Scope) || len(in.Refs) == 0 || len(in.Refs) > skillResolveRefMax
+	return (in.TrialID != "" && (in.IncludeFormats || !validRunLabel(in.TrialID, 128) || !trialRuntime(in.Runtime) || len(in.Refs) != 1)) || (in.TrialID == "" && in.Runtime != "") || !validScope(in.Scope) || len(in.Refs) == 0 || len(in.Refs) > skillResolveRefMax
 }
 
 func resolveSkillRef(ctx context.Context, tx Tx, scope Scope, ref string) (ResolvedSkill, error) {
+	return resolveSkillRefWithFormats(ctx, tx, scope, ref, false)
+}
+
+func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref string, includeFormats bool) (ResolvedSkill, error) {
 	item := ResolvedSkill{Ref: ref}
 	id, number, ok := parseSkillRef(ref)
 	if !ok {
@@ -451,36 +462,62 @@ func resolveSkillRef(ctx context.Context, tx Tx, scope Scope, ref string) (Resol
 		item.Error = "skill_unavailable"
 		return item, nil
 	}
-	if version.Kind == proposedSkillKind {
-		if err = checkRelations(ctx, tx, version); err != nil {
-			if !trialDomainError(err) {
-				return item, err
-			}
-			item.Error = "skill_unavailable"
-			return item, nil
+	if err = checkResolvedApproval(ctx, tx, parent, version, number, latest, includeFormats); err != nil {
+		if !trialDomainError(err) {
+			return item, err
 		}
+		item.Error = "skill_unavailable"
+		return item, nil
 	}
-	if latest {
-		if err = checkActiveSkill(ctx, tx, version); err != nil {
-			// A failed statement aborts the transaction; only domain refusals
-			// become a per-ref answer, store errors fail (and retry) the batch.
-			if !trialDomainError(err) {
-				return item, err
-			}
-			item.Error = "skill_unavailable"
-			return item, nil
-		}
+	item.Bundle, err = snapshotSkillBundle(source.SkillBundle, nil, nil)
+	if err != nil {
+		item.Error = "skill_unavailable"
+		return item, nil
 	}
 	a := version.Analysis
+	if includeFormats {
+		item.DeclaredFormats = &SkillDeclaredFormats{Input: a.InputFormat, Output: a.OutputFormat}
+	}
 	item.SkillID, item.Version, item.VersionID, item.ContentHash = id, number, version.ID, a.ContentHash
 	item.Name, item.Description, item.Instructions = a.Name, a.Description, source.Text
-	item.Bundle = source.SkillBundle
 	item.Requirements = &SkillRequirements{Authority: skillRequirementsNote, Tools: nonNil(a.Tools), APIs: nonNil(a.APIs), Permissions: nonNil(a.Permissions), SecretNames: nonNil(a.SecretNames),
 		IrreversibleActions: nonNil(a.IrreversibleActions), Environments: nonNil(a.Environments), Dependencies: nonNil(a.Dependencies), Reads: a.Reads, Writes: a.Writes, ExternalTransfer: a.ExternalTransfer}
 	item.Compatibility = effectiveCompatibility(version, parent)
 	item.ValidationStatus, item.LatestApproved, item.Deprecated = version.Status, version.ID == parent.ActiveVersion, deprecated
 	item.Provenance = &SkillProvenanceSummary{SourceID: source.ID, SourcePath: source.SourceRef, ContentHash: source.ContentHash, ImportedBy: source.CreatedBy, ImportedAt: source.CreatedAt, Origin: version.SkillOrigin}
 	return item, nil
+}
+
+// An exact ordinary resolve can replay candidates and historical snapshots.
+// A comparison of approvals must also revalidate the historical evidence.
+func checkResolvedApproval(ctx context.Context, tx Tx, parent, version Record, number int, latest, recheck bool) error {
+	if !latest && !recheck {
+		if version.Kind == proposedSkillKind {
+			return checkRelations(ctx, tx, version)
+		}
+		return nil
+	}
+	if latest || version.Status == "active" {
+		return checkActiveSkill(ctx, tx, version)
+	}
+	if !live(parent) || (version.Status != "approved" && version.Status != "superseded") || version.ApprovedBy == "" {
+		return ErrConflict
+	}
+	visible := version
+	visible.Status = "active"
+	if !live(visible) {
+		return ErrConflict
+	}
+	if err := checkSources(ctx, tx, version); err != nil {
+		return err
+	}
+	if err := checkRelations(ctx, tx, version); err != nil {
+		return err
+	}
+	if dreamApprovedWithoutEvaluation(version) || (number == 1 && version.BaseVersion == "" && eligibleImportedBaseline(parent, visible, visible)) {
+		return nil
+	}
+	return validation(ctx, tx, version, version.ValidationID, false)
 }
 
 // skillRefVersion picks the version a ref names, or returns its per-ref error code.

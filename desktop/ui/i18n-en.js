@@ -4,6 +4,8 @@
 // Every other language has the same keys in its own i18n-<code>.js (i18n.test.js checks they all cover the UI).
 window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
  "strings": {
+  "다른 표현으로 찾은 후보예요. 원문에 처음 질문의 답이 있는지 확인하세요.": "These candidates match the alternate wording. Check the original for the answer to your first question.",
+  "다른 언어·표현으로 기억 찾기": "Search memories with another language or wording",
   "검색 순위는 문구 일치를 확인하지 않아요. 비교를 누르면 선택한 두 스킬의 승인 SKILL.md에서 확인해요.": "Search rankings do not check for exact text. Select Compare to check the approved SKILL.md of both skills.",
   "승인 SKILL.md에서 찾음": "Found in approved SKILL.md",
   "승인 SKILL.md에 없음": "Absent from approved SKILL.md",
@@ -763,6 +765,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "비슷한 스킬": "Similar skills",
   "미리 보기는 본문 초안만 만듭니다. 보조 파일과 에이전트 연결은 그대로 유지됩니다.": "Preview drafts only the instructions. Companion files and agent connections stay unchanged.",
   "이름·설명 유사도 100% · 본문 다름": "Name and description similarity 100% · different instructions",
+  "의미 색인으로 찾은 비교 후보": "Comparison candidate from the semantic index",
   "SKILL.md 본문 일치": "Identical SKILL.md text",
   "비교하기": "Compare",
   "안 쓰는 스킬": "Unused skills",
@@ -7639,3 +7642,40 @@ Object.assign(window.ArkismI18nEN.strings, {
   "비교 주소 지우기": "Remove comparison link",
   "저장된 비교 주소": "Saved comparison link",
   "이 버전의 비교 주소 저장": "Save comparison link for this version" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "정리 이력": "Upkeep history",
+  "정리 이력을 불러올 수 없어요. 연결과 조회 권한을 확인하세요.": "Could not load upkeep history. Check your connection and read access.",
+  "아직 정리 이력이 없어요.": "No upkeep runs yet.",
+  "복구됨": "Restored",
+  "이 변경 되돌리기": "Undo this change",
+  "나중에 바뀐 항목이라 복구를 건너뛰었어요.": "Skipped because this item changed later.",
+  "건너뛴 항목": "Skipped items",
+  "이 실행에서 바뀐 항목이 없어요.": "This run made no changes.",
+  "이 실행 전체 되돌리기": "Undo this run",
+  "이 실행 전체를 되돌릴까요?": "Undo this entire run?",
+  "이 변경을 되돌릴까요?": "Undo this change?",
+  "나중에 바뀐 항목은 건너뛰고 나머지만 복구해요.": "Items changed later will be skipped. Other items will be restored.",
+  "되돌리기 확인": "Confirm undo",
+  "처리 중…": "Processing…",
+  "복구 결과를 확인할 수 없어요. 최신 이력을 확인하세요.": "The undo result is unknown. Check the latest history." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "승격": "Promote",
+  "통찰": "Insight",
+  "해결": "Resolve" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "기억 범위 제안": "Memory reach suggestions",
+  "제안이 바뀌었어요. 최신 내용을 다시 확인하세요.": "The suggestion changed. Review the latest version.",
+  "이 기억의 회상 범위를 변경할까요?": "Change where this memory can be recalled?",
+  "적용할 프로젝트 식별자": "Target project identifier",
+  "범위 제안을 불러올 수 없어요. 연결과 조회 권한을 확인하세요.": "Could not load suggestions. Check your connection and read access.",
+  "기존 기억을 어느 프로젝트에서 불러올지 검토해요.": "Review which projects can recall existing memories.",
+  "이 페이지에 범위 제안이 없어요.": "No suggestions on this page.",
+  "변경 결과를 확인할 수 없어요. 최신 제안을 다시 확인하세요.": "The result is unknown. Check the latest suggestions.",
+  "제안 기각": "Dismiss suggestion",
+  "범위 제안을 기각했어요.": "Reach suggestion dismissed.",
+  "처음부터 다시 보기": "Return to the first page",
+  "다음 페이지": "Next page",
+  "기억의 회상 범위를 변경했어요.": "Memory recall reach changed.",
+  "이 페이지에서 검토할 범위 제안이 없어요.": "No reach suggestions to review on this page.",
+  "이 제안을 기각하고 현재 범위를 유지할까요?": "Dismiss this suggestion and keep the current reach?",
+  "제안 적용": "Apply suggestion" });

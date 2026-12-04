@@ -8159,6 +8159,7 @@
       "get": {
         "summary": "List active skill baselines for the scoped registry",
         "parameters": [
+          {"name":"comparison","in":"query","schema":{"type":"string","enum":["1"]},"description":"Include compact same-index comparison signatures for visible, verified active skills that already have a current index. Does not call a model or create an index."},
           {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "user_id", "in": "query", "schema": {"type": "string"}},
@@ -56225,6 +56226,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "include_declared_formats":{"type":"boolean","description":"Require current approval evidence and include the stored input and output format declarations. Unavailable for trials."},
           "check_links":{"type":"boolean","description":"Check documented relative links against each resolved manifest."},
           "trial_id":{"type":"string","description":"Explicit trial. Requires one latest-approved ref and runtime. Never a general pin or offline authorization."},
           "runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},
@@ -56237,6 +56239,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "declared_formats":{"type":"object","additionalProperties":false,"properties":{"input":{"type":"string"},"output":{"type":"string"}},"required":["input","output"],"description":"Input and output descriptions from the version's stored analysis."},
           "missing_links":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"When requested, up to 32 recognized paths absent from this snapshot. Hash-only files are listed separately in bundle."},
           "bundle":{"$ref":"#/components/schemas/SkillBundle"},
 
@@ -56273,6 +56276,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "comparison":{"type":"object","additionalProperties":false,"required":["space","bits"],"properties":{"space":{"type":"string","pattern":"^[0-9a-f]{64}$"},"bits":{"type":"string","pattern":"^[0-9a-f]{64}$"}}},
           "skill_bundle_sha256":{"type":"string","description":"Recorded companion manifest hash for the verified approved body. This does not guarantee file availability."},
           "content_hash":{"type":"string","description":"Verified SKILL.md fingerprint."},
           "id": {"type": "string"},
@@ -57062,6 +57066,10 @@
             "suggestion"
           ],
           "properties": {
+          "suggestion_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
             "memory_id": {
               "type": "string"
             },
@@ -57162,6 +57170,10 @@
           "reach"
         ],
         "properties": {
+          "expected_suggestion_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
           "scope": {
             "$ref": "#/components/schemas/Scope"
           },
@@ -73968,6 +73980,9 @@
       "WireResponseSkillListItem": {
         "type": "object",
         "properties": {
+          "comparison":{
+            "$ref": "#/components/schemas/WireResponseskillComparisonSignature"
+          },
           "skill_bundle_sha256":{"type":"string","description":"Recorded manifest fingerprint, not proof that files are available."},
           "id": {
             "type": "string"
@@ -82020,6 +82035,25 @@
         "additionalProperties": false,
         "x-go-type": "memory.SkillFileReferenceInput",
         "x-go-source": "internal/memory/skill_file_reference.go"
+      },
+      "WireResponseskillComparisonSignature": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "type": "string"
+          },
+          "bits": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "space",
+          "bits"
+        ],
+        "x-go-type": "memory.skillComparisonSignature",
+        "x-go-source": "internal/memory/skill_comparison_signature.go",
+        "description": "A coarse, scoped comparison of already indexed approved versions. Expose no\nraw vector, content or provider address. A missing or stale index is optional."
       }
     },
     "headers": {

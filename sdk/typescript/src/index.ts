@@ -98,10 +98,10 @@ export type SkillTrialView = { "record": Record; "status": "active" | "stopped" 
 export type SkillTrialPage = { "authority": "data_only_untrusted"; "items": Array<SkillTrialView>; "next_cursor"?: string };
 export type SkillTrialInput = { "scope": Scope; "event_id": string; "skill_id": string; "candidate": Ref; "runtime": "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "ends_at": string };
 export type SkillTrial = { "candidate": Ref; "baseline_version": string; "runtime": string; "ends_at": string; "stopped_by"?: string; "stopped_at"?: string };
-export type SkillResolveInput = { "check_links"?: boolean; "trial_id"?: string; "runtime"?: "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "scope": Scope; "refs": Array<string> };
-export type ResolvedSkill = { "missing_links"?: Array<string>; "bundle"?: SkillBundle; "trial_id"?: string; "trial_status"?: "active" | "stopped" | "expired" | "invalidated"; "ref": string; "error"?: "invalid_ref" | "skill_not_found" | "version_not_found" | "no_approved_version" | "skill_deprecated" | "skill_unavailable"; "skill_id"?: string; "resolved_version"?: number; "version_id"?: string; "content_hash"?: string; "name"?: string; "description"?: string; "instructions"?: string; "requirements"?: { [key: string]: unknown }; "compatibility"?: { [key: string]: string }; "validation_status"?: "candidate" | "approved" | "active" | "superseded"; "latest_approved"?: boolean; "deprecated"?: boolean; "provenance_summary"?: { [key: string]: unknown } };
+export type SkillResolveInput = { "include_declared_formats"?: boolean; "check_links"?: boolean; "trial_id"?: string; "runtime"?: "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "scope": Scope; "refs": Array<string> };
+export type ResolvedSkill = { "declared_formats"?: { "input": string; "output": string }; "missing_links"?: Array<string>; "bundle"?: SkillBundle; "trial_id"?: string; "trial_status"?: "active" | "stopped" | "expired" | "invalidated"; "ref": string; "error"?: "invalid_ref" | "skill_not_found" | "version_not_found" | "no_approved_version" | "skill_deprecated" | "skill_unavailable"; "skill_id"?: string; "resolved_version"?: number; "version_id"?: string; "content_hash"?: string; "name"?: string; "description"?: string; "instructions"?: string; "requirements"?: { [key: string]: unknown }; "compatibility"?: { [key: string]: string }; "validation_status"?: "candidate" | "approved" | "active" | "superseded"; "latest_approved"?: boolean; "deprecated"?: boolean; "provenance_summary"?: { [key: string]: unknown } };
 export type SkillResolveResult = { "authority": "data_only_untrusted"; "items": Array<ResolvedSkill> };
-export type SkillListItem = { "skill_bundle_sha256"?: string; "content_hash"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string } };
+export type SkillListItem = { "comparison"?: { "space": string; "bits": string }; "skill_bundle_sha256"?: string; "content_hash"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string } };
 export type SkillPage = { "items": Array<SkillListItem>; "next_cursor"?: string; "authority": string; "withheld"?: Array<string> };
 export type AnalyzeSkillInput = { "scope": Scope; "skill_id": string; "version"?: string; "path": string; "content": string };
 export type AnalysisResult = { "record": Record; "reused": boolean };
@@ -120,10 +120,10 @@ export type CandidateReviewBatchItem = { "conflict"?: CandidateReviewConflict; "
 export type CandidateReviewBatchInput = { "scope": Scope; "items": Array<CandidateReviewBatchItem> };
 export type CandidateReviewBatchOutput = { "items": Array<({ "index": number; "status": 200 | 400 | 403 | 404 | 409 | 422 | 503; "code"?: string; "record"?: Record } & ({ "status"?: 200 } | { "status"?: 400 | 403 | 404 | 409 | 422 | 503 }))> };
 export type ReachSuggestion = { "reach": "personal" | "general" | "project"; "reach_project"?: string; "reason": string; "confidence": number };
-export type ReachSuggestionItem = { "memory_id": string; "revision": number; "kind": string; "text": string; "reach": "personal" | "general" | "project"; "reach_project"?: string; "used_projects": number; "suggestion": ReachSuggestion };
+export type ReachSuggestionItem = { "suggestion_hash"?: string; "memory_id": string; "revision": number; "kind": string; "text": string; "reach": "personal" | "general" | "project"; "reach_project"?: string; "used_projects": number; "suggestion": ReachSuggestion };
 export type ReachSuggestionPage = { "items": Array<ReachSuggestionItem>; "next_cursor": string; "authority": "data_only_untrusted" };
 export type ReachSuggestionDismissInput = { "scope": Scope; "expected_revision": number; "reach": "personal" | "general" | "project"; "reach_project"?: string };
-export type MemoryReachInput = { "scope": Scope; "expected_revision": number; "reach": "personal" | "general" | "project"; "reach_project"?: string };
+export type MemoryReachInput = { "expected_suggestion_hash"?: string; "scope": Scope; "expected_revision": number; "reach": "personal" | "general" | "project"; "reach_project"?: string };
 export type SupersedeInput = ({ "tags"?: (Array<string> | null); "scope": Scope; "expected_revision": number; "reason": string; "replacement_memory_id"?: string; "replacement_expected_revision"?: number; "new_content"?: string; "sources"?: Array<SourceRef>; "sensitivity"?: "public" | "internal" | "private" | "restricted" } & (unknown | unknown));
 export type SupersedeOutput = { "old": Record; "new": Record; "relation": Record };
 export type ConflictInput = ({ "scope": Scope; "memories": Array<(Ref & { "collection"?: "memories" | "memory_candidates" })>; "action": "mark" | "resolve"; "reason": string; "hold"?: "both" | "first" | "second"; "conflict_id"?: string; "expected_revision"?: number; "resolution"?: "keep_first" | "keep_second" | "keep_both" | "reject_both" | "first_supersedes_second" | "second_supersedes_first" } & ({ "action"?: "mark" } | { "action"?: "resolve" }));
@@ -509,7 +509,7 @@ export type WireResponseCatalogFacets = { "kinds": (({ [key: string]: number } |
 export type WireRequestCatalogQueryInput = { "scope"?: WireRequestScope; "q"?: string; "state"?: string; "kind"?: string; "repository"?: string; "model"?: string; "category"?: string; "sort"?: string; "direction"?: number; "limit"?: number; "cursor"?: string; "categories"?: Array<WireRequestCatalogCategory>; "agents"?: Array<string>; "kept_ids"?: Array<string>; "collect_unused"?: ((boolean | null)); "format"?: string; "ids"?: Array<string>; "tags_all"?: Array<string> };
 export type WireRequestCatalogCategory = { "id"?: string; "rules"?: ((Array<((Array<string> | null))> | null)) };
 export type WireResponseSkillCatalogPage = { "items": ((Array<WireResponseSkillListItem> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
-export type WireResponseSkillListItem = { "skill_bundle_sha256"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string }; "content_chars"?: number; "enabled_after_scan"?: ((Array<string> | null)); "skill_file_reference"?: WireResponseSkillFileReference; "content_hash"?: string };
+export type WireResponseSkillListItem = { "comparison"?: WireResponseskillComparisonSignature; "skill_bundle_sha256"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string }; "content_chars"?: number; "enabled_after_scan"?: ((Array<string> | null)); "skill_file_reference"?: WireResponseSkillFileReference; "content_hash"?: string };
 export type WireResponseKnowledgeCatalogPage = { "items": ((Array<WireResponseKnowledgeSourceSummary> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
 export type WireResponseUsageSessionCatalogPage = { "items": ((Array<(({ [key: string]: ({ [key: string]: unknown } | Array<unknown> | string | number | boolean | null) } | null))> | null)); "total": number; "next_cursor": string; "authority": string; "facets"?: { [key: string]: (({ [key: string]: number } | null)) }; "sums"?: WireResponseUsageSessionSums };
 export type WireRequestProviderModelsRefresh = { "scope"?: WireRequestScope };
@@ -713,6 +713,7 @@ export type WireResponseSkillInstallReceipt = { "file": string; "repository": st
 export type WireResponsePCCaptureAnalysis = { "agent": string; "at"?: string; "unknown"?: boolean; "jobs": number; "done": number; "candidates": number; "waiting": number; "failed": number; "parked": number; "dropped": number; "failure"?: string };
 export type WireResponseSkillFileReference = { "version_id": string; "content_hash": string; "location": string };
 export type WireRequestSkillFileReferenceInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "version_id"?: string; "content_hash"?: string; "location"?: string };
+export type WireResponseskillComparisonSignature = { "space": string; "bits": string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8080 */
@@ -1129,7 +1130,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/skills/${encodeURIComponent(id)}/rollback`, undefined, body);
   }
   /** GET /v1/skills — List active skill baselines for the scoped registry */
-  getV1Skills(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number; "cursor"?: string }): Promise<SkillPage> {
+  getV1Skills(query: { "comparison"?: "1"; "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number; "cursor"?: string }): Promise<SkillPage> {
     return this.request("GET", `/v1/skills`, query, undefined);
   }
   /** POST /v1/skills/comparisons/record — Atomically record an independently measured skill comparison */

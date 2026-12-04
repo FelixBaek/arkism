@@ -314,7 +314,7 @@ func (s *Service) catalogSkillRows(ctx context.Context, token string, in Catalog
 			page, e := s.ListTrashedSkills(ctx, token, in.Scope, 500, after)
 			return page.Items, page.NextCursor, e
 		}
-		page, e := s.listSkillsMatching(ctx, token, in.Scope, 500, after, strings.ToLower(in.Query))
+		page, e := s.listSkillsMatching(ctx, token, in.Scope, 500, after, strings.ToLower(in.Query), false)
 		return page.Items, page.NextCursor, e
 	})
 }

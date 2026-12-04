@@ -118,6 +118,14 @@ func TestReachSuggestionsHumanDecides(t *testing.T) {
 	if _, e = dismiss(f.human, plain, item.Suggestion); !errors.Is(e, ErrConflict) {
 		t.Fatal("an already dismissed suggestion was dismissed again", e)
 	}
+	if item.SuggestionHash == "" {
+		t.Fatal("missing confirmation hash")
+	}
+	if _, e := f.svc.SetMemoryReach(testCtx, f.human, plain.ID, MemoryReachInput{
+		Scope: scopeA, ExpectedRevision: plain.Revision, Reach: item.Suggestion.Reach, ExpectedSuggestionHash: item.SuggestionHash,
+	}); !errors.Is(e, ErrConflict) {
+		t.Fatal("dismissal at the same revision must invalidate the displayed suggestion", e)
+	}
 	// Accepting is the ST-824 reach change: the suggestion then matches and disappears.
 	sg := find(list(f.human), rule.ID).Suggestion
 	if _, e = f.svc.SetMemoryReach(testCtx, f.human, rule.ID, MemoryReachInput{Scope: scopeA, ExpectedRevision: rule.Revision, Reach: sg.Reach, ReachProject: "owner/a"}); e != nil {

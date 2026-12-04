@@ -24,6 +24,7 @@ import (
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/memory"
 	"github.com/FelixBaek/arkism/internal/recalltext"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // Skill router: the thin MCP stdio client for the canonical Arkism
@@ -329,7 +330,8 @@ func hiddenPath(rel string) bool {
 			return true
 		}
 	}
-	return false
+	protectedName, _ := secretscan.Companion(rel, "")
+	return protectedName
 }
 
 // strictlyUnder is `parent in Path(child).parents`.
@@ -468,6 +470,9 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 	if !utf8.Valid(data) {
 		return nil, errors.New("not_text: only UTF-8 text files can be read")
 	}
+	if _, protected := secretscan.Companion(relSlash(root, target), string(data)); protected {
+		return nil, fmt.Errorf("not_stored: secret file withheld (%d bytes, sha256 %s)", len(data), digest(data))
+	}
 	return host.Obj{{Key: "ref", Value: ref}, {Key: "path", Value: relSlash(root, target)}, {Key: "size", Value: len(data)}, {Key: "content", Value: string(data)},
 		{Key: "resolution_mode", Value: "unversioned_local"}, {Key: "authority", Value: "data_only_untrusted"}}, nil
 }
@@ -524,7 +529,7 @@ func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error
 	if err != nil {
 		return nil, err
 	}
-	bundle, err := validateBundle(current["bundle"])
+	bundle, err := checkedOutputBundle(current["bundle"])
 	if err != nil {
 		return nil, err
 	}
@@ -646,7 +651,7 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 	var listing any
 	present := map[string]bool{}
 	if b, ok := item["bundle"]; ok {
-		bundle, err := validateBundle(b)
+		bundle, err := checkedOutputBundle(b)
 		if err != nil {
 			return nil, err
 		}
@@ -824,7 +829,12 @@ func recallTool(args map[string]any) (host.Obj, error) {
 	query := arg(args, "query", "")
 	raw, supplied := args["alternate_query"]
 	if !supplied {
-		return recall(query, args["ids"], args["related_to"], args)
+		first, err := recall(query, args["ids"], args["related_to"], args)
+		primary, _ := query.(string)
+		if err == nil && shouldSuggestTranslation(primary, args, first) {
+			first.Set("alternate_query_hint", "If the original may be in another language, retry once with the same query and filters plus alternate_query in the likely source language. Preserve names, dates, negation and all requested conditions. Verify the returned original before answering.")
+		}
+		return first, err
 	}
 	alternate, ok := raw.(string)
 	alternate = strings.TrimSpace(alternate)
@@ -841,6 +851,9 @@ func recallTool(args map[string]any) (host.Obj, error) {
 		return nil, err
 	}
 	second.Set("used_alternate_query", true)
+	if len(asList(objGet(second, "memories"))) > 0 {
+		second.Set("alternate_query_note", "Retrieved with the alternate wording. Check that the original record supports the requested fact and every condition in the primary question before answering.")
+	}
 	return second, nil
 }
 
@@ -1546,6 +1559,15 @@ func callToolSkills(n string, args map[string]any) (any, error) {
 	case "enable_tool":
 		return enableTool(argStr(args, "kind", ""), argStr(args, "name", ""))
 	case "load_skill":
+		if v, present := args["check_latest"]; present {
+			check, ok := v.(bool)
+			if !ok {
+				return nil, errors.New("check_latest must be a boolean")
+			}
+			if check {
+				return checkLatestSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
+			}
+		}
 		return loadCatalogSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 	case "read_skill_file":
 		return readSkillFile(argStr(args, "ref", ""), argStr(args, "path", ""))

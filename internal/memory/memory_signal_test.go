@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+func (x fakeTx) MemoryUseCounts(ctx context.Context, scope Scope, ids []string) ([]MemoryUseCount, error) {
+	return (&fakeRepo{store: x.store}).MemoryUseCounts(ctx, scope, ids)
+}
+
 func (f *fakeRepo) MemoryUseCounts(_ context.Context, scope Scope, ids []string) ([]MemoryUseCount, error) {
 	if checkScope(scope) != nil || len(ids) == 0 || len(ids) > memoryGraphMapNodes {
 		return nil, ErrInvalid
