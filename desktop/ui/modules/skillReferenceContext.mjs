@@ -1,3 +1,5 @@
+import {rootedScriptMention,siblingMention} from "./skillReferencePaths.mjs";
+
 const INLINE_MENTIONS = 3;
 const MAX_MARGIN = 100;
 
@@ -41,7 +43,7 @@ function kindLabel(kind) {
 
 // Keep display coordinates in the original, authorized text. A declared missing
 // path stays visible even if it has no literal spelling in the source.
-export function referenceMentions(text,name) {
+export function referenceMentions(text,name,repositoryDir="") {
   const lines = text.split(/\r\n|\n|\r/), matches = [];
   let fence="";
   for (let i=0; i<lines.length; i++) {
@@ -57,10 +59,14 @@ export function referenceMentions(text,name) {
       if (at<0) break;
       from=at+name.length;
       const before=line.slice(0,at).replace(/\.\/$/,"").slice(-1), after=line[from] || "";
-      if (/[\p{L}\p{N}_./-]/u.test(before) || /[\p{L}\p{N}_/-]/u.test(after) || (after==="." && /[\p{L}\p{N}]/u.test(line[from+1] || ""))) continue;
+      if ((/[\p{L}\p{N}_./-]/u.test(before) && !rootedScriptMention(line,at,name)) || /[\p{L}\p{N}_/-]/u.test(after) || (after==="." && /[\p{L}\p{N}]/u.test(line[from+1] || ""))) continue;
       if (!match) { match={line:i+1,at,kinds:[]}; matches.push(match); }
       const kind=mentionKind(line,at,from,fenced);
       if (!match.kinds.includes(kind)) match.kinds.push(kind);
+    }
+    if (!match && !fenced) {
+      const at=siblingMention(line,repositoryDir,name);
+      if(at>=0) matches.push({line:i+1,at,kinds:["mention"]});
     }
   }
   return matches;
@@ -139,9 +145,9 @@ export function referenceContext(deps,name,matches,read) {
     if (!live()) return;
     body.append(el("small","meta","불러오는 중…"));
     try {
-      const text=await read(live);
+      const {text,repositoryDir}=await read(live);
       if (!live()) return;
-      const fresh=referenceMentions(text,name);
+      const fresh=referenceMentions(text,name,repositoryDir);
       if (fresh.length!==matches.length || fresh.some((m,i)=>m.line!==matches[i].line || m.at!==matches[i].at)) throw Error();
       const selected=picker?fresh.filter(m=>String(m.line)===picker.value):fresh;
       const labels=selected.map(m=>{

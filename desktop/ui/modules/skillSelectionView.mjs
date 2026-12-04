@@ -1,4 +1,5 @@
 import { referenceMentions } from "./skillReferenceContext.mjs";
+import { repositoryDirectory } from "./skillReferencePaths.mjs";
 export const omissionReason = { binary: "바이너리", too_large: "파일 크기", limit: "전체 용량", secret: "민감 정보" };
 const scopeKeys = ["workspace_id", "project_id", "user_id", "agent_id"];
 const encoder = new TextEncoder();
@@ -58,7 +59,7 @@ export async function approvedCompanionFiles(deps, skill, version) {
       item.validation_status==="active" && !item.deprecated && hashPattern.test(expected) && item.content_hash === expected &&
       typeof item.instructions === "string" && await sha(item.instructions) === expected) {
     for (const name of evidence.missing) {
-      const mentions = referenceMentions(item.instructions,name);
+      const mentions = referenceMentions(item.instructions,name,repositoryDirectory(item));
       if (mentions.length) excerpts.set(name,mentions);
     }
   }
@@ -73,7 +74,7 @@ export async function readReferenceBody(deps,skill,version,name,live) {
       !hashPattern.test(expected) || item.content_hash !== expected ||
       !Array.isArray(item.missing_links) || !item.missing_links.includes(name) ||
       typeof item.instructions !== "string" || await sha(item.instructions) !== expected || !live()) fail();
-  return item.instructions;
+  return {text:item.instructions,repositoryDir:repositoryDirectory(item)};
 }
 
 async function companionEvidence(item) {
