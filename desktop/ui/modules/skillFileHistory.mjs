@@ -47,7 +47,7 @@ function matches(a,b,version,source,requested,id) {
   if (file && !file.omitted) return {path, digest:file.sha256, status:a.history.status, separate, source:a.history.source};
 }
 
-export function historyFileSearch(deps, row, version, missing) {
+export function historyFileSearch(deps, row, version, missing, offset) {
   const {el,state} = deps;
   const panel = el("details"), action = el("summary","v4s-link"), body = el("div");
   action.append(el("span","","버전 기록"), " · ", el("span","","찾기"));
@@ -70,7 +70,7 @@ export function historyFileSearch(deps, row, version, missing) {
       if (!Array.isArray(history) || !history.includes(version.id) || new Set(history).size !== history.length) throw Error();
       const snapshot = {...skill,version_history:history};
       const results = [], separateSources = [], source = row.source_path;
-      const b = history.length > 1 ? await historyApprovedEvidence(deps,snapshot,current) : null;
+      const b = history.length > 1 ? await historyApprovedEvidence(deps,snapshot,current,offset) : null;
       let incomplete = false;
       for (let index = history.length - 1; index >= 0 && current(); index--) {
         if (history[index] === version.id) continue;
@@ -84,7 +84,7 @@ export function historyFileSearch(deps, row, version, missing) {
             if (found.path !== name) label.append(" · ",el("code","",found.path));
             const read = async previewCurrent => {
               const live = () => current() && previewCurrent();
-              const pair = await selectionEvidence(deps,snapshot,index,live,{path:found.path});
+              const pair = await selectionEvidence(deps,snapshot,index,live,{path:found.path,offset});
               const fresh = matches(pair.a,pair.b,version,source,name,row.id);
               if (!live() || fresh?.path !== found.path || fresh.digest !== found.digest ||
                   fresh.status !== found.status || fresh.separate !== found.separate || fresh.source !== found.source || typeof pair.a.history.text !== "string") throw Error();

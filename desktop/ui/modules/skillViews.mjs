@@ -726,10 +726,11 @@ export function createSkillViews(deps) {
         const owner = () => JSON.stringify([deps.generation,deps.state.server,deps.state.token,deps.state.scope,deps.state.selected]);
         const initialOwner = owner();
         const current = () => area.isConnected && owner() === initialOwner;
-        let loaded = false;
+        let loaded = false, pageTicket = 0;
         const show = link("승인 버전의 보조 파일", async () => {
           if (!current()) return;
           if (loaded) {
+            pageTicket++;
             list.hidden = !list.hidden;
             if (list.hidden) for (const preview of list.querySelectorAll("details[open]")) preview.open = false;
             show.setAttribute("aria-expanded", String(!list.hidden));
@@ -738,7 +739,8 @@ export function createSkillViews(deps) {
           if (show.disabled) return;
           show.disabled = true;
           try {
-            const { files, missing, excerpts } = await approvedCompanionFiles(deps, sk, v);
+            const first = await approvedCompanionFiles(deps, sk, v, 0);
+            const { files } = first;
             if (!current()) return;
             list.replaceChildren();
             for (const [name, file] of files || []) {
@@ -753,23 +755,46 @@ export function createSkillViews(deps) {
               list.append(row);
             }
             if (!list.childNodes.length) list.append(deps.el("li", "meta", "이 승인 버전에 보관된 보조 파일이 없어요."));
-            if (missing.length) {
+            if (first.missing.length) {
               const repair = deps.el("li", "");
-              repair.append(deps.el("strong", "", "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)"));
-              for (const name of missing) {
-                const mentions = excerpts.get(name) || [];
-                if (mentions.length) {
-                  repair.append(referenceContext(deps,name,mentions,live=>readReferenceBody(deps,sk,v,name,live)));
-                } else repair.append(deps.raw(deps.el("div", "mono", name)));
-              }
-              repair.append(historyFileSearch(deps, sk, v, missing));
-              repair.append(deps.el("p", "meta", "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요."));
-              if (sk.source_path) repair.append(deps.raw(deps.el("div", "mono", sk.source_path)));
-              repair.append(deps.el("p", "meta", "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요."));
-              const review = () => openSkillPage({ kind: "improve", id: sk.id, step: 2 });
-              const zip = skillZipRepair(deps, sk, v, missing, review, files);
-              if (zip) repair.append(zip);
-              repair.append(link("버전 후보 검토", review));
+              const renderPage = ({missing,excerpts,total}, offset) => {
+                repair.replaceChildren();
+                const title = total === null ? "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)" : "본문에서 참조하지만 승인 버전에 없는 경로";
+                repair.append(deps.el("strong", "", title));
+                if (total !== null) repair.append(" · ", deps.raw(deps.el("span","mono",(offset+1)+"–"+(offset+missing.length)+" / "+total)));
+                const pageLink = (label, next) => link(label, async () => {
+                  const serial = ++pageTicket;
+                  const live = () => current() && !list.hidden && serial === pageTicket;
+                  try {
+                    const page = await approvedCompanionFiles(deps,sk,v,next);
+                    if (!live()) return;
+                    if (page.total !== first.total) throw Error();
+                    renderPage(page,next);
+                  } catch {
+                    if (live()) {
+                      repair.replaceChildren(deps.el("small","meta","불러오지 못했어요. 연결과 접근 권한을 확인하고 다시 조회하세요."));
+                      loaded=false;
+                    }
+                  }
+                });
+                if (offset) repair.append(pageLink("이전",offset-32));
+                if (total !== null && offset+missing.length<total) repair.append(pageLink("다음",offset+missing.length));
+                for (const name of missing) {
+                  const mentions = excerpts.get(name) || [];
+                  if (mentions.length) {
+                    repair.append(referenceContext(deps,name,mentions,live=>readReferenceBody(deps,sk,v,name,live,offset || undefined)));
+                  } else repair.append(deps.raw(deps.el("div", "mono", name)));
+                }
+                repair.append(historyFileSearch(deps, sk, v, missing, offset || undefined));
+                repair.append(deps.el("p", "meta", "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요."));
+                if (sk.source_path) repair.append(deps.raw(deps.el("div", "mono", sk.source_path)));
+                repair.append(deps.el("p", "meta", "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요."));
+                const review = () => openSkillPage({ kind: "improve", id: sk.id, step: 2 });
+                const zip = skillZipRepair(deps, sk, v, missing, review, files);
+                if (zip) repair.append(zip);
+                repair.append(link("버전 후보 검토", review));
+              };
+              renderPage(first,0);
               list.append(repair);
             }
             loaded = true;

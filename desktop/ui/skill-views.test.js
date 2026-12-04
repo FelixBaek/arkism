@@ -637,6 +637,40 @@ test("a copied GitHub file link checks the indicated revision and bounds the dow
   }
 });
 
+test("the approved detail pages all 45 missing paths and rechecks the selected source line", async () => {
+  const sk = SK("guide"), names = Array.from({length:45},(_,i)=> "references/note-"+(i+1)+".md");
+  const instructions=names.map(path=>"[note]("+path+")").join("\n");
+  const digest=require("node:crypto").createHash("sha256").update(instructions).digest("hex");
+  const version={id:sk.version_id,skill_id:sk.id,approved_by:"owner",analysis:{content_hash:digest}};
+  let denied=false;
+  const s=await views({skills:[sk],handler(path,body) {
+    if(path!=="/v1/skills/resolve") return version;
+    if(denied) throw Error("denied");
+    const offset=body.missing_links_offset??0;
+    return {items:[{ref:"guide@latest-approved",skill_id:sk.id,version_id:version.id,latest_approved:true,
+      validation_status:"active",content_hash:digest,instructions,missing_links:names.slice(offset,offset+32),
+      ...(body.missing_links_offset===undefined?{}:{missing_links_total:names.length})}]};
+  }});
+  version.scope=s.state.scope;
+  s.state.selected="skill:guide";
+  await s.v.skillDetailV4(sk);
+  const show=btn(s.doc,"승인 버전의 보조 파일"),panel=show.parentNode;
+  await show.fire("click");
+  assert.match(panel.textContent,/1–32 \/ 45/);
+  assert.ok(!panel.textContent.includes(names[44]));
+  await btn(panel,"다음").fire("click");
+  assert.match(panel.textContent,/33–45 \/ 45/);
+  const ref=panel.querySelectorAll("details").find(node=>node.textContent.includes(names[44]));
+  ref.open=true;await ref.fire("toggle");
+  assert.match(ref.querySelector("pre").textContent,/› L45/);
+  assert.equal(s.calls.at(-1)[1].missing_links_offset,32);
+  await btn(panel,"이전").fire("click");
+  assert.match(panel.textContent,/1–32 \/ 45/);
+  denied=true;await btn(panel,"다음").fire("click");
+  assert.match(panel.textContent,/접근 권한/);
+  assert.ok(!panel.textContent.includes(names[44]));
+});
+
 test("approved companion list retries, shows hash-only files, and reopens without fetching twice", async () => {
   const hash = text => require("node:crypto").createHash("sha256").update(text).digest("hex");
   const files = [

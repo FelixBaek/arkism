@@ -39,9 +39,9 @@ export async function manifest(bundle) {
   if (await sha(manifestLines.join("")) !== bundle.sha256) fail();
   return files;
 }
-async function approvedItem(deps, skill, version, check_links) {
+async function approvedItem(deps, skill, version, check_links, missing_links_offset) {
   const ref = skill.id + "@latest-approved";
-  const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref], check_links }) });
+  const batch = await deps.request("/v1/skills/resolve", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, refs: [ref], check_links, missing_links_offset }) });
   const item = batch?.items?.[0];
   if (batch?.items?.length !== 1 || !item || item.error || item.ref !== ref || item.skill_id !== skill.id ||
       item.version_id !== skill.version_id || version.id !== item.version_id || version.skill_id !== skill.id ||
@@ -49,8 +49,14 @@ async function approvedItem(deps, skill, version, check_links) {
   return item;
 }
 
-export async function approvedCompanionFiles(deps, skill, version) {
-  const item = await approvedItem(deps, skill, version, true);
+export async function approvedCompanionFiles(deps, skill, version, offset) {
+  let item;
+  try {
+    item = await approvedItem(deps, skill, version, true, offset);
+  } catch (error) {
+    if (offset !== 0 || error.status !== 400) throw error;
+    item = await approvedItem(deps, skill, version, true);
+  }
   const evidence = await companionEvidence(item);
   const expected = version.analysis?.content_hash || skill.content_hash;
   const excerpts = new Map();
@@ -61,12 +67,18 @@ export async function approvedCompanionFiles(deps, skill, version) {
       if (mentions.length) excerpts.set(name,mentions);
     }
   }
+  if (offset !== undefined) {
+    const total=item.missing_links_total;
+    if (offset === 0 && total === undefined) return {...evidence,excerpts,total:evidence.missing.length < 32 ? evidence.missing.length : null};
+    if (!Number.isSafeInteger(total) || total<0 || evidence.missing.length !== Math.min(32, Math.max(0,total-offset))) fail();
+    return {...evidence,excerpts,total};
+  }
   return {...evidence, excerpts};
 }
 
-export async function readReferenceBody(deps,skill,version,name,live) {
+export async function readReferenceBody(deps,skill,version,name,live,offset) {
   if (!live() || !matchesScope(version,deps.state.scope)) fail();
-  const item = await approvedItem(deps,skill,version,true);
+  const item = await approvedItem(deps,skill,version,true,offset);
   const expected = version.analysis?.content_hash || skill.content_hash;
   if (!live() || item.latest_approved !== true || item.validation_status !== "active" || item.deprecated ||
       !hashPattern.test(expected) || item.content_hash !== expected ||
@@ -158,12 +170,12 @@ function fieldValue(group, value) {
   if (typeof value === "object" && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).sort(([a],[b]) => compareUTF8(a,b)));
   return value;
 }
-async function selectionItems(deps,skill,pins,isCurrent,historyFile,checkLinks) {
+async function selectionItems(deps,skill,pins,isCurrent,historyFile,checkLinks,offset) {
   const scope = {...deps.state.scope}, query = deps.query();
   if (!isCurrent() || pins.some(pin => !Number.isSafeInteger(pin.number) || pin.number < 1 ||
       pin.number > skill.version_history.length)) fail();
   const refs = pins.map(pin=>pin.ref);
-  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs,...(checkLinks ? {check_links:true} : {})})});
+  const batch = await deps.request("/v1/skills/resolve", {method:"POST",body:JSON.stringify({scope,refs,...(checkLinks ? {check_links:true,missing_links_offset:offset} : {})})});
   if (!isCurrent() || !Array.isArray(batch?.items) || batch.items.length !== refs.length) fail();
   for (const [i,item] of batch.items.entries()) {
     const {number,ref} = pins[i], expected = skill.version_history[number - 1];
@@ -212,8 +224,8 @@ function activePin(skill) {
 function historyPin(skill,index) {
   return {ref:skill.id+"@"+(index+1),number:index+1};
 }
-export async function historyApprovedEvidence(deps,skill,current) {
-  const [approved] = await selectionItems(deps,skill,[activePin(skill)],current,{},true);
+export async function historyApprovedEvidence(deps,skill,current,offset) {
+  const [approved] = await selectionItems(deps,skill,[activePin(skill)],current,{},true,offset);
   return approved;
 }
 export async function historyVersionEvidence(deps,skill,index,current) {
@@ -222,7 +234,7 @@ export async function historyVersionEvidence(deps,skill,index,current) {
 }
 
 export async function selectionEvidence(deps, skill, index, isCurrent = () => true, historyFile) {
-  const [a,b] = await selectionItems(deps,skill,[historyPin(skill,index),activePin(skill)],isCurrent,historyFile,!!historyFile);
+  const [a,b] = await selectionItems(deps,skill,[historyPin(skill,index),activePin(skill)],isCurrent,historyFile,!!historyFile,historyFile?.offset);
   const changes=[];
   if (historyFile) return {a,b,changes};
   for (const [group, names] of Object.entries(fields)) for(const [field,label] of Object.entries(names)) {
