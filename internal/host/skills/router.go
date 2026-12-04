@@ -285,6 +285,10 @@ func routeSkills(query any) (host.Obj, error) {
 		if err != nil {
 			return nil, err
 		}
+		// No judge confirmed a rules pick; the server records it the same way (SkillRoute.Confirmed).
+		if getOr(routed, "provider", "rules") == "rules" {
+			v = append(v, host.KV{Key: "unconfirmed", Value: true})
+		}
 		skills = append(skills, v)
 	} else {
 		// The ranking judge abstained or was unavailable: offer the two most suitable judged
