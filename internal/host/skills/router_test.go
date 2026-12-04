@@ -487,6 +487,14 @@ func TestRouteSkills(t *testing.T) {
 	if err != nil || field(asList(field(out, "skills"))[0], "id") != "agent/example" || len(*calls) != 2 {
 		t.Fatal(out, err)
 	}
+	// A pick no judge saw is offered unconfirmed; a judge's pick is not.
+	if field(asList(field(out, "skills"))[0], "unconfirmed") != true {
+		t.Fatal("rules pick shown as confirmed", out)
+	}
+	fakeRequest(t, `{"selected_id":"skill-v1","provider":"jev","judgments":[],"degraded":[]}`, versionReply)
+	if out, err = routeSkills("example task"); err != nil || field(asList(field(out, "skills"))[0], "unconfirmed") == true {
+		t.Fatal("judge pick shown as unconfirmed", out, err)
+	}
 	version := func(i string) string {
 		return `{"id":"` + i + `","skill_id":"agent/` + i + `","analysis":{"name":"` + i + `","version":"v1","description":"d","source_path":"/s"},"sources":[],"updated_at":"2026-01-01T00:00:00Z"}`
 	}
