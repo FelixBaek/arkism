@@ -2,6 +2,26 @@ const test=require("node:test"),assert=require("node:assert/strict"),{createHash
 const {createDocument,house}=require("./testdata/views-dom.js");
 const sha=s=>createHash("sha256").update(s).digest("hex");
 
+test("example notation is per occurrence and never demotes an instruction, a link or an ambiguous line",async()=>{
+  const {referenceMentions,referenceContext}=await import("./modules/skillReferenceContext.mjs");
+  const name="refs/schema.md", text=[
+    "- **Examples:** `refs/a.md` for policies, `refs/schema.md` for tables.",
+    "Read [schema](./refs/schema.md#fields).",
+    "Examples: `refs/schema.md`; then load `refs/schema.md`.",
+    "예시: `refs/schema.md`",
+    "```md", "[schema](refs/schema.md)", "Examples: `refs/schema.md`", "```",
+    "Read `refs/schema.md` before making changes.", "Examples: [read](refs/schema.md)",
+  ].join("\n");
+  const hits=referenceMentions(text,name);
+  assert.deepEqual(hits.map(h=>h.kinds),[["example"],["link"],["example","mention"],["example"],["mention"],["mention"],["mention"],["link"]]);
+  const doc=createDocument(),deps={...house(doc),raw:n=>n,state:{scope:{}}};
+  const panel=referenceContext(deps,name,hits,async()=>text);doc.body.append(panel);panel.open=true;await panel.fire("toggle");
+  const summary=panel.querySelector("summary").textContent;
+  for(const label of [name,"예시 목록","링크 표기","본문 언급"]) assert.ok(summary.includes(label));
+  const picker=panel.querySelector("select");picker.value="3";await picker.fire("change");
+  assert.match(panel.textContent,/L3 · 예시 목록 · 본문 언급/);
+});
+
 test("numbered reference context includes the fenced example introduction and skips different paths",async()=>{
   const {referenceMentions,referencePassages}=await import("./modules/skillReferenceContext.mjs");
   const name="refs/a.md", text=["For example:","","```text","refs/","`-- a.md","```","","Use ./refs/a.md.","refs/a.md.backup","older/refs/a.md","Use refs/a.md#examples"].join("\r\n");

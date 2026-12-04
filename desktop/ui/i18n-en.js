@@ -7679,3 +7679,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 페이지에서 검토할 범위 제안이 없어요.": "No reach suggestions to review on this page.",
   "이 제안을 기각하고 현재 범위를 유지할까요?": "Dismiss this suggestion and keep the current reach?",
   "제안 적용": "Apply suggestion" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "예시 목록": "Example list",
+  "링크 표기": "Link notation",
+  "본문 언급": "Text mention" });

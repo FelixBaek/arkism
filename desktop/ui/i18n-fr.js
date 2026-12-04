@@ -6425,7 +6425,10 @@
  "기억의 회상 범위를 변경했어요.": "Portée de rappel modifiée.",
  "이 페이지에서 검토할 범위 제안이 없어요.": "Aucune suggestion à examiner sur cette page.",
  "이 제안을 기각하고 현재 범위를 유지할까요?": "Rejeter cette suggestion et garder la portée actuelle ?",
- "제안 적용": "Appliquer la suggestion"
+ "제안 적용": "Appliquer la suggestion",
+ "예시 목록": "Liste d’exemples",
+ "링크 표기": "Syntaxe de lien",
+ "본문 언급": "Mention dans le texte"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

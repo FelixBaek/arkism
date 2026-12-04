@@ -6425,7 +6425,10 @@
  "기억의 회상 범위를 변경했어요.": "Đã thay đổi phạm vi truy xuất ký ức.",
  "이 페이지에서 검토할 범위 제안이 없어요.": "Trang này không có đề xuất cần xem xét.",
  "이 제안을 기각하고 현재 범위를 유지할까요?": "Bỏ qua đề xuất này và giữ nguyên phạm vi?",
- "제안 적용": "Áp dụng đề xuất"
+ "제안 적용": "Áp dụng đề xuất",
+ "예시 목록": "Danh sách ví dụ",
+ "링크 표기": "Cú pháp liên kết",
+ "본문 언급": "Đề cập trong văn bản"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
