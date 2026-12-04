@@ -30,6 +30,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Similar names and descriptions can have different meanings. Compare the instructions and companion file fingerprints of the two latest approved versions.",
   "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Some files referenced by this skill are missing from the installation package.",
   "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Referenced paths absent from the approved version (up to 32)",
+ "본문에서 참조하지만 승인 버전에 없는 경로": "Referenced paths absent from the approved version",
   "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Verify the source and need. Restore these paths beside the installed SKILL.md without overwriting files.",
   "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Managed folders are checked at startup and about every 10 minutes. Review file changes and independent evaluations for the same skill. The active version remains until approval and application.",
   "대조할 원본 파일 선택": "Choose the original file to verify",

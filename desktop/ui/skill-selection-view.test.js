@@ -110,6 +110,32 @@ test("switching versions displays the selected verified instructions", async () 
   }
 });
 
+test("only a first-page unsupported request can retry the capped legacy resolve", async () => {
+  const {approvedCompanionFiles}=await import("./modules/skillSelectionView.mjs");
+  const skill={id,version_id:versions[1]},version={id:versions[1],skill_id:id};
+  const item={ref:"demo@latest-approved",skill_id:id,version_id:version.id,
+    missing_links:Array.from({length:32},(_,i)=>i+".md")};
+  const calls=[];
+  let status=400;
+  const deps={state:{scope},request:async(_path,options)=>{
+    const body=JSON.parse(options.body);
+    calls.push(body.missing_links_offset);
+    if (body.missing_links_offset!==undefined) throw Object.assign(Error(),{status});
+    return {items:[item]};
+  }};
+  const page=await approvedCompanionFiles(deps,skill,version,0);
+  assert.equal(page.total,null);
+  assert.equal(page.missing.length,32);
+  assert.deepEqual(calls,[0,undefined]);
+  calls.length=0;
+  await assert.rejects(approvedCompanionFiles(deps,skill,version,32));
+  assert.deepEqual(calls,[32]);
+  calls.length=0;
+  status=403;
+  await assert.rejects(approvedCompanionFiles(deps,skill,version,0));
+  assert.deepEqual(calls,[0]);
+});
+
 test("approved companion list binds bytes to the opened version and exposes only file metadata", async () => {
   const {approvedCompanionFiles}=await import("./modules/skillSelectionView.mjs");
   const b=bundle([inline("reference.md",marker)]);

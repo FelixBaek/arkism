@@ -292,3 +292,46 @@ func TestApprovedNestedCompanionLinks(t *testing.T) {
 		t.Fatal("missing provenance must not authorize a relative lookup")
 	}
 }
+
+func TestResolvedMissingLinkPagesUseExactTotalAndSnapshot(t *testing.T) {
+	f := newFixture(t)
+	const id = "qa/reference-pages"
+	var lines []string
+	for i := range 45 {
+		lines = append(lines, fmt.Sprintf("[note](refs/%02d.md)", i))
+	}
+	lines = append(lines, lines[32], "[present](kept.md)", "[external](https://example.org/file.md)", "[outside](../../file.md)")
+	_, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: id, Path: "/qa/reference-pages/SKILL.md", Content: strings.Join(lines, "\n"), Analysis: detailedSkillAnalysis(), Bundle: bundleForTest(SkillBundleFile{Path: "kept.md", Content: "stored"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := SkillResolveInput{Scope: scopeA, Refs: []string{id + "@latest-approved"}, CheckLinks: true}
+	result, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+	if err != nil || len(result.Items) != 1 || len(result.Items[0].MissingLinks) != 32 || result.Items[0].MissingLinksTotal != nil {
+		t.Fatal(result, err)
+	}
+	base := result.Items[0]
+	for _, offset := range []int{0, 32, 44, 45, 999999} {
+		in.MissingLinksOffset = &offset
+		got, err := f.svc.ResolveSkills(testCtx, f.agent, in)
+		if err != nil || len(got.Items) != 1 {
+			t.Fatal(err, got)
+		}
+		item := got.Items[0]
+		if item.VersionID != base.VersionID || item.MissingLinksTotal == nil || *item.MissingLinksTotal != 45 || len(item.MissingLinks) != min(32, max(0, 45-offset)) {
+			t.Fatal(offset, item.MissingLinks, item.MissingLinksTotal)
+		}
+		for i, path := range item.MissingLinks {
+			if path != fmt.Sprintf("refs/%02d.md", offset+i) {
+				t.Fatal(offset, path)
+			}
+		}
+	}
+	if _, err := f.svc.ResolveSkills(testCtx, "unauthorized", in); err == nil {
+		t.Fatal("unauthorized page read")
+	}
+	in.CheckLinks = false
+	if _, err := f.svc.ResolveSkills(testCtx, f.agent, in); err == nil {
+		t.Fatal("offset without link checking accepted")
+	}
+}

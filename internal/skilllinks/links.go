@@ -40,6 +40,11 @@ func MissingInRepository(body, dir string, validPath, exists, repoExists func(st
 	return missing(body, validPath, exists, repoExists, 32, dir)
 }
 
+// AllMissingInRepository checks every distinct path in a size-limited skill snapshot.
+func AllMissingInRepository(body, dir string, validPath, exists, repoExists func(string) bool) []string {
+	return missing(body, validPath, exists, repoExists, len(body), dir)
+}
+
 func bundleReference(dest, dir string) (name string, sibling bool) {
 	name = strings.TrimPrefix(dest, "./")
 	if dir == "" || !strings.HasPrefix(name, "../") {

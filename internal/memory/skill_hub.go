@@ -167,12 +167,13 @@ func skillHistory(parent Record) []string {
 }
 
 type SkillResolveInput struct {
-	IncludeFormats bool     `json:"include_declared_formats,omitempty"`
-	CheckLinks     bool     `json:"check_links,omitempty"`
-	TrialID        string   `json:"trial_id,omitempty"`
-	Runtime        string   `json:"runtime,omitempty"`
-	Scope          Scope    `json:"scope"`
-	Refs           []string `json:"refs"`
+	IncludeFormats     bool     `json:"include_declared_formats,omitempty"`
+	MissingLinksOffset *int     `json:"missing_links_offset,omitempty"`
+	CheckLinks         bool     `json:"check_links,omitempty"`
+	TrialID            string   `json:"trial_id,omitempty"`
+	Runtime            string   `json:"runtime,omitempty"`
+	Scope              Scope    `json:"scope"`
+	Refs               []string `json:"refs"`
 }
 
 type SkillRequirements struct {
@@ -199,26 +200,27 @@ type SkillProvenanceSummary struct {
 }
 
 type ResolvedSkill struct {
-	DeclaredFormats  *SkillDeclaredFormats   `json:"declared_formats,omitempty"`
-	MissingLinks     []string                `json:"missing_links,omitempty"`
-	Bundle           *SkillBundle            `json:"bundle,omitempty"`
-	TrialID          string                  `json:"trial_id,omitempty"`
-	TrialStatus      string                  `json:"trial_status,omitempty"`
-	Ref              string                  `json:"ref"`
-	Error            string                  `json:"error,omitempty"`
-	SkillID          string                  `json:"skill_id,omitempty"`
-	Version          int                     `json:"resolved_version,omitempty"`
-	VersionID        string                  `json:"version_id,omitempty"`
-	ContentHash      string                  `json:"content_hash,omitempty"`
-	Name             string                  `json:"name,omitempty"`
-	Description      string                  `json:"description,omitempty"`
-	Instructions     string                  `json:"instructions,omitempty"`
-	Requirements     *SkillRequirements      `json:"requirements,omitempty"`
-	Compatibility    map[string]string       `json:"compatibility,omitempty"`
-	ValidationStatus string                  `json:"validation_status,omitempty"`
-	LatestApproved   bool                    `json:"latest_approved,omitempty"`
-	Deprecated       bool                    `json:"deprecated,omitempty"`
-	Provenance       *SkillProvenanceSummary `json:"provenance_summary,omitempty"`
+	DeclaredFormats   *SkillDeclaredFormats   `json:"declared_formats,omitempty"`
+	MissingLinksTotal *int                    `json:"missing_links_total,omitempty"`
+	MissingLinks      []string                `json:"missing_links,omitempty"`
+	Bundle            *SkillBundle            `json:"bundle,omitempty"`
+	TrialID           string                  `json:"trial_id,omitempty"`
+	TrialStatus       string                  `json:"trial_status,omitempty"`
+	Ref               string                  `json:"ref"`
+	Error             string                  `json:"error,omitempty"`
+	SkillID           string                  `json:"skill_id,omitempty"`
+	Version           int                     `json:"resolved_version,omitempty"`
+	VersionID         string                  `json:"version_id,omitempty"`
+	ContentHash       string                  `json:"content_hash,omitempty"`
+	Name              string                  `json:"name,omitempty"`
+	Description       string                  `json:"description,omitempty"`
+	Instructions      string                  `json:"instructions,omitempty"`
+	Requirements      *SkillRequirements      `json:"requirements,omitempty"`
+	Compatibility     map[string]string       `json:"compatibility,omitempty"`
+	ValidationStatus  string                  `json:"validation_status,omitempty"`
+	LatestApproved    bool                    `json:"latest_approved,omitempty"`
+	Deprecated        bool                    `json:"deprecated,omitempty"`
+	Provenance        *SkillProvenanceSummary `json:"provenance_summary,omitempty"`
 }
 
 type SkillDeclaredFormats struct {
@@ -358,16 +360,24 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 		out.Items = []ResolvedSkill{}
 	}
 	if in.CheckLinks {
-		checkResolvedLinks(out.Items)
+		checkResolvedLinks(out.Items, in.MissingLinksOffset)
 	}
 	return out, err
 }
 
-func checkResolvedLinks(items []ResolvedSkill) {
+func checkResolvedLinks(items []ResolvedSkill, offset *int) {
 	for i := range items {
 		item := &items[i]
 		if item.Error == "" {
-			item.MissingLinks = missingBundleLinks(item)
+			if offset == nil {
+				item.MissingLinks = missingBundleLinks(item)
+			} else {
+				paths := resolvedBundleLinks(item, true)
+				total := len(paths)
+				item.MissingLinksTotal = &total
+				start := min(*offset, total)
+				item.MissingLinks = paths[start:min(start+32, total)]
+			}
 		}
 	}
 }
@@ -391,23 +401,36 @@ func skillRepositoryDir(id, source string) string {
 // MissingSkillBundleLinks diagnoses references against the same pinned manifest
 // in the resolve API and the agent's load response. Hash-only entries are present.
 func MissingSkillBundleLinks(body, id, source string, present map[string]bool) []string {
+	return skillBundleLinks(body, id, source, present, false)
+}
+
+func skillBundleLinks(body, id, source string, present map[string]bool, all bool) []string {
 	has := func(name string) bool { return present[name] }
-	return skilllinks.MissingInRepository(body, skillRepositoryDir(id, source), func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
+	scan := skilllinks.MissingInRepository
+	if all {
+		scan = skilllinks.AllMissingInRepository
+	}
+	return scan(body, skillRepositoryDir(id, source), func(path string) bool { return validSkillBundlePath(path, "") }, func(path string) bool {
 		return PinnedCompanionPath(path, id, source, has) != ""
 	}, has)
 }
 
-func missingBundleLinks(item *ResolvedSkill) []string {
+func missingBundleLinks(item *ResolvedSkill) []string { return resolvedBundleLinks(item, false) }
+
+func resolvedBundleLinks(item *ResolvedSkill, all bool) []string {
 	present := map[string]bool{}
 	if item.Bundle != nil {
 		for _, f := range item.Bundle.Files {
 			present[f.Path] = true
 		}
 	}
-	return MissingSkillBundleLinks(item.Instructions, item.SkillID, item.sourcePath(), present)
+	return skillBundleLinks(item.Instructions, item.SkillID, item.sourcePath(), present, all)
 }
 
 func invalidSkillResolveInput(in SkillResolveInput) bool {
+	if in.MissingLinksOffset != nil && (!in.CheckLinks || in.TrialID != "" || *in.MissingLinksOffset < 0) {
+		return true
+	}
 	return (in.TrialID != "" && (in.IncludeFormats || !validRunLabel(in.TrialID, 128) || !trialRuntime(in.Runtime) || len(in.Refs) != 1)) || (in.TrialID == "" && in.Runtime != "") || !validScope(in.Scope) || len(in.Refs) == 0 || len(in.Refs) > skillResolveRefMax
 }
 

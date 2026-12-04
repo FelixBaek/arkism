@@ -28,6 +28,7 @@
  "이름·설명이 비슷해도 의미는 다를 수 있어요. 현재 승인된 두 스킬의 본문과 보조 파일 지문을 비교합니다.": "Nama dan deskripsi yang mirip dapat berbeda makna. Bandingkan instruksi dan sidik digital berkas pendamping dari versi terbaru yang disetujui untuk setiap keterampilan.",
  "스킬이 참조하는 파일 일부가 설치 패키지에 없어요.": "Beberapa berkas yang dirujuk oleh skill ini tidak ada dalam paket instalasi.",
  "본문에서 참조하지만 승인 버전에 없는 경로 (최대 32개)": "Jalur rujukan yang hilang dari versi disetujui (maksimal 32)",
+ "본문에서 참조하지만 승인 버전에 없는 경로": "Jalur rujukan yang hilang dari versi disetujui",
  "실제 필요한 파일인지 출처를 확인한 뒤, 설치된 SKILL.md 옆에 위 상대 경로로 복원하세요. 기존 파일은 덮어쓰지 마세요.": "Periksa sumber dan kebutuhan. Pulihkan jalur di samping SKILL.md terpasang tanpa menimpa berkas.",
  "앱은 시작할 때와 약 10분마다 관리 대상 폴더의 변경을 확인해요. 같은 스킬의 새 버전 후보가 생기면 파일 차이와 독립 평가를 검토하세요. 승인·적용 전까지 기존 버전이 유지돼요.": "Folder terkelola diperiksa saat mulai dan sekitar setiap 10 menit. Tinjau perubahan dan evaluasi independen untuk keterampilan yang sama. Versi aktif tetap hingga persetujuan dan penerapan.",
  "대조할 원본 파일 선택": "Pilih file asli untuk diverifikasi",
