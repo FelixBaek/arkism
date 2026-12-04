@@ -1,6 +1,18 @@
 const INLINE_MENTIONS = 3;
 const MAX_MARGIN = 100;
 
+function exampleItemPrefix(prefix) {
+  const parts=prefix.split(",");
+  const last=parts.pop().trim().replace(/^(and|or)\s+/i,"");
+  if (last!=="`") return false;
+  return parts.every(part=>{
+    const item=part.trim(), close=item.indexOf("`",1);
+    if (!item.startsWith("`") || close<2) return false;
+    const rest=item.slice(close+1).trim();
+    return !rest || (/^for\s+\S/i.test(rest) && !/[`;.!?]/.test(rest));
+  });
+}
+
 // Describe visible source notation, never whether an unavailable file is required.
 function mentionKind(line,at,end,fenced) {
   if (fenced) return "mention";
@@ -17,7 +29,7 @@ function mentionKind(line,at,end,fenced) {
   // Only count a code span that is an item of an explicitly labelled example list.
   // A new clause (e.g. '; then read ...') must keep its own interpretation.
   const prefix=before.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?(?:examples?|예시|예제)\s*:(?:\*\*)?\s*/i);
-  if (prefix && after.startsWith("`") && /^(?:`[^`]+`(?:\s+for\s+[^`,;.!?]+)?,\s*(?:(?:and|or)\s+)?)*`$/i.test(before.slice(prefix[0].length))) return "example";
+  if (prefix && after.startsWith("`") && exampleItemPrefix(before.slice(prefix[0].length))) return "example";
   return "mention";
 }
 
@@ -34,10 +46,10 @@ export function referenceMentions(text,name) {
   let fence="";
   for (let i=0; i<lines.length; i++) {
     const line = lines[i];
-    const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker=/^ {0,3}(`{3,}|~{3,})/.exec(line);
     const fenced=Boolean(marker || fence);
     if (marker && !fence) fence=marker[1];
-    else if (marker && marker[1][0]===fence[0] && marker[1].length>=fence.length && !marker[2].trim()) fence="";
+    else if (marker && marker[1].startsWith(fence) && !line.slice(marker[0].length).trim()) fence="";
     let match;
     let from = 0;
     while (from < line.length) {
