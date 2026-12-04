@@ -39,7 +39,7 @@ func inspectSelectionBundle(raw any) (selectionManifest, map[string]*selectionFi
 	if raw == nil {
 		return meta, files, nil
 	}
-	b, err := validateBundle(raw)
+	b, err := checkedOutputBundle(raw)
 	if err != nil {
 		return meta, nil, err
 	}

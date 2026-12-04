@@ -606,6 +606,7 @@ func TestLoadSkillListsBundleAndReadsStayInside(t *testing.T) {
 	write("pack/skills/demo/SKILL.md", "---\nname: demo\ndescription: d\n---\n")
 	write("pack/skills/demo/references/rules.md", "rules")
 	write("pack/scripts/.env.production/config.json", "secret")
+	write("pack/scripts/password="+"synthetic.md", "guide")
 	write("outside.txt", "no")
 	skill := filepath.Join(base, "pack", "skills", "demo", "SKILL.md")
 	item := func(source string) map[string]any {
@@ -630,6 +631,11 @@ func TestLoadSkillListsBundleAndReadsStayInside(t *testing.T) {
 	}
 	if r, err := readSkillFile("pack/demo@1", "scripts/gate.py"); err != nil || field(r, "content") != "print('gate')\n" {
 		t.Fatal(r, err)
+	}
+	protectedBody := "password=" + "synthetic-example"
+	write("pack/skills/demo/references/rules.md", protectedBody)
+	if reply, err := readSkillFile("pack/demo@1", "skills/demo/references/rules.md"); reply != nil || err == nil || !strings.Contains(err.Error(), digest([]byte(protectedBody))) || strings.Contains(err.Error(), protectedBody) {
+		t.Fatal("unversioned read exposed protected file or lost the fingerprint")
 	}
 	for _, bad := range []string{"../outside.txt", "scripts/api.key", "scripts/.env.production/config.json", "scripts", "/etc/passwd"} {
 		if _, err := readSkillFile("pack/demo@1", bad); err == nil {

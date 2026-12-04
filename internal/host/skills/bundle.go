@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"unicode"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // Skill bundles: bounded text companions for the versioned import contract.
@@ -77,6 +79,28 @@ func keysAre(m map[string]any, keys ...string) bool {
 		}
 	}
 	return true
+}
+
+// checkedOutputBundle verifies original hashes before applying current protection to a
+// server response or old cache entry. The manifest fingerprint remains unchanged.
+func checkedOutputBundle(raw any) (map[string]any, error) {
+	b, err := validateBundle(raw)
+	if err != nil {
+		return nil, err
+	}
+	files := b["files"].([]any)
+	for i, raw := range files {
+		f := raw.(map[string]any)
+		body, _ := f["content"].(string)
+		name, protected := secretscan.Companion(f["path"].(string), body)
+		if name {
+			return nil, errors.New("protected_skill_bundle_path")
+		}
+		if protected {
+			files[i] = map[string]any{"path": f["path"], "sha256": f["sha256"], "size": len(body), "omitted": "secret"}
+		}
+	}
+	return b, nil
 }
 
 // validateBundle checks a bundle's shape, limits and hashes and returns it unchanged.

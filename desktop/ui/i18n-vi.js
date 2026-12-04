@@ -6371,7 +6371,6 @@
  "GitHub의 SKILL.md와 비교": "Compare SKILL.md on GitHub",
  "가져온 경로": "Import path",
  "GitHub에서 변경 확인": "Compare changes on GitHub",
- "· 마지막 확인 시 최신": "· Up to date at last check",
  "내용 다름": "File contents differ",
  "원본 비교": "Compare with source",
  "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md": "GitHub file URL or owner/repository/folder/SKILL.md",
@@ -6428,7 +6427,13 @@
  "제안 적용": "Áp dụng đề xuất",
  "예시 목록": "Danh sách ví dụ",
  "링크 표기": "Cú pháp liên kết",
- "본문 언급": "Đề cập trong văn bản"
+ "본문 언급": "Đề cập trong văn bản",
+ "마지막 확인 시 최신": "Đã cập nhật khi kiểm tra lần cuối",
+ "Arkism 승인판": "Bản sửa đổi được Arkism phê duyệt",
+ "확인할 수 없음": "Không thể xác nhận",
+ "본문 지문": "Dấu vân tay nội dung",
+ "기록된 버전 값": "Giá trị phiên bản đã ghi",
+ "원본 업데이트": "Cập nhật từ nguồn"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6875,7 +6880,6 @@
  "품질 {0}{1}": "Chất lượng {0}{1}",
  "{0}번 사용 · {1}": "Đã dùng {0} lần · {1}",
  "→ {0} 있음": "→ có {0}",
- "· 새 커밋 {0}개": "· {0} commit mới",
  "지난 버전 {0}개 ›": "{0} phiên bản cũ ›",
  "안 쓰는 스킬 {0}개를 휴지통으로 옮길까요?": "Chuyển {0} kỹ năng không dùng vào thùng rác?",
  "로그인 필요 {0}": "Cần đăng nhập {0}",
@@ -7733,7 +7737,6 @@
  "GitHub의 SKILL.md와 비교",
  "가져온 경로",
  "GitHub에서 변경 확인",
- "· 마지막 확인 시 최신",
  "내용 다름",
  "원본 비교",
  "GitHub 파일 주소 또는 소유자/저장소/폴더/SKILL.md",

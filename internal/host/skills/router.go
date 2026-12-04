@@ -24,6 +24,7 @@ import (
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/memory"
 	"github.com/FelixBaek/arkism/internal/recalltext"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // Skill router: the thin MCP stdio client for the canonical Arkism
@@ -329,7 +330,8 @@ func hiddenPath(rel string) bool {
 			return true
 		}
 	}
-	return false
+	protectedName, _ := secretscan.Companion(rel, "")
+	return protectedName
 }
 
 // strictlyUnder is `parent in Path(child).parents`.
@@ -468,6 +470,9 @@ func readSkillFile(ref, path string) (host.Obj, error) {
 	if !utf8.Valid(data) {
 		return nil, errors.New("not_text: only UTF-8 text files can be read")
 	}
+	if _, protected := secretscan.Companion(relSlash(root, target), string(data)); protected {
+		return nil, fmt.Errorf("not_stored: secret file withheld (%d bytes, sha256 %s)", len(data), digest(data))
+	}
 	return host.Obj{{Key: "ref", Value: ref}, {Key: "path", Value: relSlash(root, target)}, {Key: "size", Value: len(data)}, {Key: "content", Value: string(data)},
 		{Key: "resolution_mode", Value: "unversioned_local"}, {Key: "authority", Value: "data_only_untrusted"}}, nil
 }
@@ -524,7 +529,7 @@ func readSkillFilePinned(ref, path string, item map[string]any) (host.Obj, error
 	if err != nil {
 		return nil, err
 	}
-	bundle, err := validateBundle(current["bundle"])
+	bundle, err := checkedOutputBundle(current["bundle"])
 	if err != nil {
 		return nil, err
 	}
@@ -646,7 +651,7 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 	var listing any
 	present := map[string]bool{}
 	if b, ok := item["bundle"]; ok {
-		bundle, err := validateBundle(b)
+		bundle, err := checkedOutputBundle(b)
 		if err != nil {
 			return nil, err
 		}

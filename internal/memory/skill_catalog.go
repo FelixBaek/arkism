@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 const importedSkillBaselineKind = "imported_skill_baseline"
@@ -379,20 +381,23 @@ func invalidImportSkillInput(in ImportSkillInput) bool {
 
 // Snapshot caller-owned slices; secrets are withheld (hash only), never redacted in place.
 func snapshotSkillBundle(bundle *SkillBundle, inspection *Inspection, sensitivity *string) (*SkillBundle, error) {
+	if bundle == nil {
+		return nil, nil
+	}
 	clone := *bundle
 	clone.Files = slices.Clone(bundle.Files)
 	for i, file := range clone.Files {
 		// A companion whose text trips the secret scan is pinned by hash only: its bytes are
 		// never stored or served, and the bundle hash (paths + file hashes) is unchanged.
-		text := file.Path + "\n" + file.Content
-		if containsSecret(text) {
-			if file.Omitted != "" || file.Content == "" || containsSecret(file.Path) {
-				return &clone, ErrSecretDetected
+		name, protected := secretscan.Companion(file.Path, file.Content)
+		if protected {
+			if file.Omitted != "" || file.Content == "" || name {
+				return nil, ErrSecretDetected
 			}
 			clone.Files[i] = SkillBundleFile{Path: file.Path, SHA256: file.SHA256, Size: int64(len(file.Content)), Omitted: "secret"}
 			continue
 		}
-		if personalPattern.MatchString(text) {
+		if inspection != nil && personalPattern.MatchString(file.Path+"\n"+file.Content) {
 			inspection.PersonalData = true
 			if *sensitivity != "restricted" {
 				*sensitivity = "private"

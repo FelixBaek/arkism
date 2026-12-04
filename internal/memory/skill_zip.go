@@ -52,7 +52,7 @@ func (s *Service) ExportSkillZip(ctx context.Context, token string, scope Scope,
 			switch {
 			case f.Path == "SKILL.md" || f.Path == skillZipNote:
 			case f.Omitted != "":
-				omitted = append(omitted, f.Path+" ("+f.Omitted+")")
+				omitted = append(omitted, f.Path+" ("+f.Omitted+") sha256 "+f.SHA256)
 			default:
 				err = put(f.Path, f.Content)
 			}
@@ -62,7 +62,7 @@ func (s *Service) ExportSkillZip(ctx context.Context, token string, scope Scope,
 		}
 	}
 	if len(omitted) > 0 {
-		note := "These files were not exported: Arkism keeps only their hash.\n\n" + strings.Join(omitted, "\n") + "\n"
+		note := "These files were omitted from this export.\n\n" + strings.Join(omitted, "\n") + "\n"
 		if err = put(skillZipNote, note); err != nil {
 			return nil, "", err
 		}

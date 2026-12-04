@@ -469,13 +469,17 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 		item.Error = "skill_unavailable"
 		return item, nil
 	}
+	item.Bundle, err = snapshotSkillBundle(source.SkillBundle, nil, nil)
+	if err != nil {
+		item.Error = "skill_unavailable"
+		return item, nil
+	}
 	a := version.Analysis
 	if includeFormats {
 		item.DeclaredFormats = &SkillDeclaredFormats{Input: a.InputFormat, Output: a.OutputFormat}
 	}
 	item.SkillID, item.Version, item.VersionID, item.ContentHash = id, number, version.ID, a.ContentHash
 	item.Name, item.Description, item.Instructions = a.Name, a.Description, source.Text
-	item.Bundle = source.SkillBundle
 	item.Requirements = &SkillRequirements{Authority: skillRequirementsNote, Tools: nonNil(a.Tools), APIs: nonNil(a.APIs), Permissions: nonNil(a.Permissions), SecretNames: nonNil(a.SecretNames),
 		IrreversibleActions: nonNil(a.IrreversibleActions), Environments: nonNil(a.Environments), Dependencies: nonNil(a.Dependencies), Reads: a.Reads, Writes: a.Writes, ExternalTransfer: a.ExternalTransfer}
 	item.Compatibility = effectiveCompatibility(version, parent)

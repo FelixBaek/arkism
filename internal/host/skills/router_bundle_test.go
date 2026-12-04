@@ -286,3 +286,29 @@ func TestLegacyInstructionsExplainUnavailableCompanions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProtectedCompanionFromHubAndHistoricalCache(t *testing.T) {
+	s := newPinned(t)
+	body := "password=" + "synthetic-example"
+	s.file["content"], s.file["sha256"] = body, digest([]byte(body))
+	s.bundle["sha256"] = bundleHash(s.bundle["files"].([]any))
+	loaded := mustLoad(t, "demo", "")
+	check := func() {
+		t.Helper()
+		reply, err := readSkillFile(refOf(loaded), "scripts/run.py")
+		if reply != nil || err == nil || !strings.Contains(err.Error(), "not_stored: secret") || !strings.Contains(err.Error(), digest([]byte(body))) || strings.Contains(err.Error(), body) {
+			t.Fatal("file read returned unexpected body or omission metadata")
+		}
+	}
+	check()
+	client, err := newRouterClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed a cache produced before read-time checks existed.
+	if err = client.store("demo@1", withKeys(s.item, "ref", "demo@1")); err != nil {
+		t.Fatal(err)
+	}
+	s.hub.offline.Store(true)
+	check()
+}
