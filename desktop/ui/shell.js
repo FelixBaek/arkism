@@ -20,17 +20,24 @@ window.ArkismShell = (ctx) => {
       ["overview", "한눈에", () => go("overview"), () => state.view === "overview"],
       ["check", "확인해 주세요", () => check().openCheck(), () => state.view === "memories" && check().isCheck(state.memTab), () => { const t = check().checkTotal(); return t.sum ? t.text : ""; }] // nothing known to wait: no 0 / 0+
     ] },
-    agent: { label: "FLOW", tabs: [
-      // One page, so no tab is drawn; usage sits in each workflow's 기록·사용량 tab. 디스코드 bots live in 설정 › 메신저.
-      ["crew", "워크플로우", () => go("crew"), () => ["crew", "graph", "workers", "teams", "teamNew", "meetings"].includes(state.view), count("crew")]
-    ] },
-    connect: { label: "TOOLS", tabs: [
-      ["skills", "스킬", () => go("skills"), () => state.view === "skills", count("skills")],
-      ["plugin", "플러그인", () => { state.toolTab = "plugin"; go("tools"); }, () => state.view === "tools" && state.toolTab === "plugin", () => String(state.data.tools?.plugins.length ?? "")],
-      ["mcp", "도구 서버(MCP)", () => { state.toolTab = "mcp"; go("tools"); }, () => state.view === "tools" && state.toolTab !== "plugin", () => String(state.data.tools?.servers.length ?? "")],
+    // 스킬 · 플러그인 · MCP: one menu each, one page each, so no tab line is drawn.
+    skills: { label: "SKILLS", tabs: [
+      ["skills", "스킬", () => go("skills"), () => state.view === "skills", count("skills")]
+    ], // Off the menu but kept for later: still reached from other screens (설정 › 스킬 판정, 한눈에 › 사용량), and lit as 스킬 there.
+    more: [
       ["knowledge", "지식", () => go("knowledge"), () => state.view === "knowledge"], // adopt-knowledge (knowledge.js)
       ["manage", "관리", () => go("manage"), () => state.view === "manage"], // 자주·안 씀·업데이트·실패·최근 추가 (app.js manageView)
       ["usage", "사용량", () => go("usage"), () => state.view === "usage"]
+    ] },
+    plugin: { label: "PLUGINS", tabs: [
+      ["plugin", "플러그인", () => { state.toolTab = "plugin"; go("tools"); }, () => state.view === "tools" && state.toolTab === "plugin", () => String(state.data.tools?.plugins.length ?? "")]
+    ] },
+    mcp: { label: "MCP", tabs: [
+      ["mcp", "도구 서버(MCP)", () => { state.toolTab = "mcp"; go("tools"); }, () => state.view === "tools" && state.toolTab !== "plugin", () => String(state.data.tools?.servers.length ?? "")]
+    ] },
+    // FLOW is off the menu (workflows move to n8n): its rail button is hidden like GALLERY's, and the screens stay for now.
+    agent: { label: "FLOW", tabs: [
+      ["crew", "워크플로우", () => go("crew"), () => ["crew", "graph", "workers", "teams", "teamNew", "meetings"].includes(state.view), count("crew")]
     ] },
     gallery: { label: "GALLERY", tabs: [
       ["design", "디자인 시스템", () => go("design"), () => ["design", "tokens"].includes(state.view), count("design")],
@@ -44,13 +51,13 @@ window.ArkismShell = (ctx) => {
     ].map(([k, label]) => [k, label, () => settings(k), () => state.view === "settings" && state.settingsTab === k]) }
   };
   for (const [key, menu] of Object.entries(MENUS)) {
-    for (const [id, label] of menu.tabs) window.ArkismI18n.registerMessages({["navigation." + key + "." + id]: label});
+    for (const [id, label] of [...menu.tabs, ...(menu.more || [])]) window.ArkismI18n.registerMessages({["navigation." + key + "." + id]: label});
   }
   function settings(tab) { state.settingsTab = tab; go("settings"); }
 
   // The menu a screen belongs to. 사용량 shows up under several menus, so the last menu picked wins when it has the screen.
   function menuOf() {
-    const owners = Object.entries(MENUS).filter(([, m]) => m.tabs.some((t) => t[3]())).map(([k]) => k);
+    const owners = Object.entries(MENUS).filter(([, m]) => [...m.tabs, ...(m.more || [])].some((t) => t[3]())).map(([k]) => k);
     if (owners.includes(state.menu)) return state.menu;
     return owners[0] || (MENUS[state.menu] ? state.menu : "home");
   }
@@ -69,7 +76,7 @@ window.ArkismShell = (ctx) => {
     if (mem && wait && !out) { out = el("output", "nav-count"); out.setAttribute("data-no-i18n", ""); mem.append(out); }
     if (out) { out.textContent = wait; out.hidden = !wait; }
     const box = $("#area-tabs");
-    // No tab line for a menu of one page (HOME, FLOW 1424:2375) nor for MEMORY, which has its own navigation controls
+    // No tab line for a menu of one page (HOME, SKILLS, PLUGINS, MCP) nor for MEMORY, which has its own navigation controls
     const tabs = key === "memory" || MENUS[key].tabs.length < 2 ? [] : MENUS[key].tabs;
     box.parentElement.hidden = !tabs.length;
     box.dataset.active = tabs.find((t) => t[3]())?.[1] || ""; // app.js hides a page title that only repeats this tab

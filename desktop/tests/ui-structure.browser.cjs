@@ -71,7 +71,7 @@ fs.mkdirSync(output,{recursive:true});
     await page.locator("#table [data-id]").first().waitFor();
     await page.locator("#table [data-id]").first().focus();await page.keyboard.press("Enter");
     await page.locator("#detail h2").waitFor();await capture("memory");
-    await page.locator('[data-menu="agent"]').click();
+    await page.locator('[data-menu="agent"]').evaluate((b)=>b.click()) /* FLOW's rail button is hidden; the screens stay */;
     await page.locator(".wf-card, .crew-card").first().waitFor();await capture("workflows");
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent("arkism:open-automation",{detail:{id:"wf-research"}})));
     await page.locator("dialog[open]").waitFor();await capture("workflow-popup");
@@ -111,7 +111,7 @@ fs.mkdirSync(output,{recursive:true});
     await page.evaluate(async()=>{ await window.ArkismI18n.setLang("en"); });
     assert.equal(await page.locator("#table").getByText("저장",{exact:true}).count()>0,true,"English changed user text");
     // #194: crew names, categories and intros are the user's words, even when one matches a dictionary entry.
-    await page.locator('[data-menu="agent"]').click();
+    await page.locator('[data-menu="agent"]').evaluate((b)=>b.click()) /* FLOW's rail button is hidden; the screens stay */;
     await page.locator(".wf-card").first().waitFor(); // FLOW is one page, no area tabs
     const flowCats=new Set(data["v1/crew.json"].items.map(r=>r.crew.category));
     // the category menu: each item reads "<the user's category>" and its count, the category left as typed

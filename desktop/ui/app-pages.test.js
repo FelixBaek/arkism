@@ -708,7 +708,9 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   assert.deepEqual(rolePosts.at(-1).off, []);
   assert.equal(roles().querySelector('[aria-label="Cisco Skill Scanner"]'), null); // not installed on this server
   await press("최근 판정", roles());
-  assert.equal(app.$("#area-tabs .area-tab.active").dataset.tab, "manage");
+  // 관리 is off the menu (no tab of its own) but still opens here, under Skills
+  assert.equal(app.$(".nav-item.active").dataset.menu, "skills");
+  assert.ok(app.$("#table .mg-box"), "the 관리 screen draws");
   // a server without role_defaults has no POST /v1/providers/role_model: no picker that would snap back
   providersPatch = (d) => { delete d.role_defaults; delete d.role_options; };
   try {

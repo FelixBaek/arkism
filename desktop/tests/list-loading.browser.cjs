@@ -121,8 +121,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.getByRole("tab", { name: /^서로 다른 기억/ }).click();
     await next("conflicted");
     // Skills: failure preserves rows, retry advances once; search never hides the remote cursor.
-    await page.locator('[data-menu="connect"]').click();
-    await page.getByRole("tab", { name: /^스킬/ }).click();
+    await page.locator('[data-menu="skills"]').click(); // Skills is one page: no tab to pick
     await page.locator(".v4s-row").first().waitFor();
     await page.evaluate(() => window.failCollection = "skills");
     await next("skills");

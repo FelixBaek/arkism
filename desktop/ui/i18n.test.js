@@ -90,11 +90,14 @@ for (const code of codes.filter((c) => c !== "en")) {
 test("menu names stay English in every language", () => {
   // The rail and the folded-rail location are written in English, so no dictionary can reach them.
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"), shell = fs.readFileSync(path.join(__dirname, "shell.js"), "utf8");
-  for (const menu of ["home", "memory", "agent", "connect"]) {
+  for (const menu of ["home", "memory", "skills", "plugin", "mcp"]) {
     const rail = new RegExp(`data-menu="${menu}"[^>]*>.*?<span>([^<]*)</span>`).exec(html)?.[1];
-    assert.match(rail || "", /^(Home|Memory|Flow|Tools)$/, `rail ${menu}`);
-    assert.match(new RegExp(`${menu}: \\{ label: "([^"]+)"`).exec(shell)?.[1] || "", /^(HOME|MEMORY|FLOW|TOOLS)$/, `shell ${menu}`);
+    assert.match(rail || "", /^(Home|Memory|Skills|Plugins|MCP)$/, `rail ${menu}`);
+    assert.match(new RegExp(`${menu}: \\{ label: "([^"]+)"`).exec(shell)?.[1] || "", /^(HOME|MEMORY|SKILLS|PLUGINS|MCP)$/, `shell ${menu}`);
   }
+  // FLOW left the rail (workflows move to n8n): its button stays, hidden, like GALLERY. TOOLS split into three menus.
+  assert.match(html, /data-menu="agent" type="button" hidden>/);
+  assert.doesNotMatch(html, /data-menu="connect"/);
   // Korean words that name a menu elsewhere (the Home tab, flow and tool mentions) map to the English menu name.
   for (const code of codes) for (const [ko, en] of [["홈", "Home"], ["흐름", "Flow"], ["도구", "Tools"]]) assert.equal(dicts[code].strings[ko], en, `${code}: ${ko}`);
 });
