@@ -145,6 +145,11 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 	case "hook":
 		set["ARKISM_CAPTURE_ON_PROMPT"], set["ARKISM_CAPTURE_ACK"] = "1", "1"
 		set["ARKISM_CAPTURE_STATE"] = filepath.Join(winState, "local-capture-"+origin)
+		// The hook recalls with the agent credential; its background drain saves with the capture
+		// credential, which alone may write conversation archives.
+		if filepath.IsAbs(c.CaptureTokenFile) && isFile(c.CaptureTokenFile) {
+			set["ARKISM_CAPTURE_TOKEN_FILE"] = c.CaptureTokenFile
+		}
 		args = []string{"capture", "hook"}
 	case "mcp":
 		set["ARKISM_RUNTIME"] = origin

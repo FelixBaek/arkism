@@ -188,6 +188,10 @@ func Post(path string, payload any, timeout time.Duration) (map[string]any, erro
 	return call(TokenFile, http.MethodPost, path, payload, timeout)
 }
 
+// RuntimeID, when set, is the server instance id that the TokenFile credential is bound to
+// (a managed PC's capture identity); it is sent only with that credential.
+var RuntimeID string
+
 func call(tokenFile, method, path string, payload any, timeout time.Duration) (map[string]any, error) {
 	tok, err := tokenFrom(tokenFile)
 	if err != nil {
@@ -213,6 +217,10 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 	}
 	if Session != "" {
 		req.Header.Set("X-Arkism-Session", Session)
+	}
+	if RuntimeID != "" && tokenFile == TokenFile {
+		// The capture identity's writes are bound to the server instance it was issued by.
+		req.Header.Set("X-Arkism-Runtime-Id", RuntimeID)
 	}
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")

@@ -365,3 +365,48 @@ func TestLocalCodexBudgetFollowsStoreAndExplicitEnvironment(t *testing.T) {
 		})
 	}
 }
+
+// The hook keeps the agent credential; its drain is handed the capture credential, which it
+// uses only with a valid instance id beside it.
+func TestWinLocalHookHandsTheDrainTheCaptureCredential(t *testing.T) {
+	dir := t.TempDir()
+	token, capture := filepath.Join(dir, "agent.token"), filepath.Join(dir, "capture.token")
+	for _, f := range []string{token, capture} {
+		if err := os.WriteFile(f, []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn := filepath.Join(dir, "agents.json")
+	t.Setenv("ARKISM_AGENT_CONNECTION", conn)
+	for _, k := range []string{"ARKISM_URL", "ARKISM_TOKEN_FILE", "ARKISM_CAPTURE_TOKEN_FILE", "ARKISM_CAPTURE_STATE", "ARKISM_PC_LOCAL"} {
+		t.Setenv(k, "")
+	}
+	profile := `{"mode":"local","url":"http://127.0.0.1:8091","token_file":` + strconv.Quote(token) + `,"capture_token_file":` + strconv.Quote(capture) + `}`
+	if err := os.WriteFile(conn, []byte(profile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := winSSHCommand("claude_code", "hook"); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("ARKISM_TOKEN_FILE") != token || os.Getenv("ARKISM_CAPTURE_TOKEN_FILE") != capture {
+		t.Fatal("credentials not split", os.Getenv("ARKISM_TOKEN_FILE"), os.Getenv("ARKISM_CAPTURE_TOKEN_FILE"))
+	}
+	oldFile := host.TokenFile
+	defer func() { host.TokenFile, host.RuntimeID = oldFile, "" }()
+	host.TokenFile = token
+	if err := captureIdentity(); err == nil || host.TokenFile != token {
+		t.Fatal("used the capture credential without an instance id", err)
+	}
+	id := strings.Repeat("ab", 32)
+	if err := os.WriteFile(filepath.Join(dir, "capture.runtime-id"), []byte(id+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := captureIdentity(); err != nil || host.TokenFile != capture || host.RuntimeID != id {
+		t.Fatal("capture credential not used", err, host.TokenFile, host.RuntimeID)
+	}
+	t.Setenv("ARKISM_CAPTURE_TOKEN_FILE", "")
+	host.TokenFile, host.RuntimeID = token, ""
+	if err := captureIdentity(); err != nil || host.TokenFile != token {
+		t.Fatal("changed the credential without a capture credential")
+	}
+}
