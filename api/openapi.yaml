@@ -62761,6 +62761,12 @@
           },
           "skill_zip_repair_base": {
             "type": "string"
+          },
+          "skill_dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseSkillDependency"
+            }
           }
         },
         "additionalProperties": false,
@@ -74075,6 +74081,18 @@
           "content_hash": {
             "type": "string",
             "description": "Approved SKILL.md body only. Companion files are tracked separately."
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseSkillDependency"
+            }
+          },
+          "missing_dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false,
@@ -82092,6 +82110,25 @@
         "x-go-type": "memory.skillComparisonSignature",
         "x-go-source": "internal/memory/skill_comparison_signature.go",
         "description": "A coarse, scoped comparison of already indexed approved versions. Expose no\nraw vector, content or provider address. A missing or stale index is optional."
+      },
+      "WireResponseSkillDependency": {
+        "type": "object",
+        "properties": {
+          "skill_id": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "skill_id",
+          "relation"
+        ],
+        "x-go-type": "memory.SkillDependency",
+        "x-go-source": "internal/memory/skill_dependencies.go",
+        "description": "SkillDependency is one declared edge from a skill version to another skill."
       }
     },
     "headers": {

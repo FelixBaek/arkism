@@ -517,6 +517,21 @@ export function createSkillViews(deps) {
     return s;
   }
 
+  // 필요한 스킬: the skills this version declares in its front matter (requires, recommends). A skill with
+  // no active version in this space is flagged: load_skill cannot bring it along until it is added.
+  function skillDependencySection(sk) {
+    const missing = new Set(sk.missing_dependencies || []);
+    const sec = skSection("필요한 스킬");
+    sec.append(skFacts(sk.dependencies.map((d) => {
+      const v = deps.el("span", "");
+      v.append(deps.el("span", "", d.relation === "requires" ? "먼저 필요" : "함께 쓰면 좋음"));
+      if (missing.has(d.skill_id)) v.append(" ", deps.el("span", "v4s-pill amber", "없음"));
+      return [d.skill_id, v, "mono"];
+    })));
+    if (missing.size) sec.append(deps.el("p", "meta", `이 공간에 없는 스킬 ${missing.size}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.`));
+    return sec;
+  }
+
   // 쓰는 에이전트: one 이 스킬 켜기/끄기 switch; the per-agent chips sit under 자세히. Both only stage changes:
   // the change bar at the bottom (renderChangeBar) is the one place that applies them.
   function skillAgentsSection(sk) {
@@ -629,6 +644,7 @@ export function createSkillViews(deps) {
     const when = skSection("언제 쓰나요");
     const whenRows = deps.el("div", ""); when.append(whenRows, deps.el("p", "meta", "불러오는 중…"));
     parts.push(when);
+    if (sk.dependencies?.length) parts.push(skillDependencySection(sk));
     if (sk.status !== "deprecated") parts.push(skillAgentsSection(sk));
     const crewSec = deps.crew.skillExperts(sk);
     if (crewSec) parts.push(crewSec);

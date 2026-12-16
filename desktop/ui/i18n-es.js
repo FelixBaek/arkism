@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Esa etiqueta ya está.",
  "태그는 32개까지 붙일 수 있어요.": "Un recuerdo puede tener hasta 32 etiquetas.",
  "태그 추가": "Añadir etiqueta",
- "태그를 붙였어요.": "Etiqueta añadida."
+ "태그를 붙였어요.": "Etiqueta añadida.",
+ "먼저 필요": "Necesaria antes",
+ "함께 쓰면 좋음": "Recomendada",
+ "필요한 스킬": "Habilidades necesarias"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7683,7 +7686,8 @@
  "기본 브랜치 · {0} · {1} 확인": "Rama predeterminada · {0} · comprobado {1}",
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "No se pudo cambiar ({0}).",
- "태그 빼기: {0}": "Quitar etiqueta: {0}"
+ "태그 빼기: {0}": "Quitar etiqueta: {0}",
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} de estas habilidades no están en este espacio. No se pueden cargar juntas hasta que las añadas."
  },
  "fallback": [
  "현재 순위 기준 보기",

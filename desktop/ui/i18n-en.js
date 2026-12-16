@@ -7711,3 +7711,10 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "바꾸지 못했어요 ({0}).": "Could not change it ({0}).",
   "태그 빼기: {0}": "Remove tag: {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "먼저 필요": "Required first",
+  "함께 쓰면 좋음": "Recommended" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} of these skills are not in this space. They can't be loaded together until you add them." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "필요한 스킬": "Required skills" });

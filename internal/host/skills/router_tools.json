@@ -495,6 +495,15 @@
         "skill_id": {
           "type": "string",
           "description": "An `id` from route_skills (e.g. agent/arkism), optionally pinned as id@N."
+        },
+        "include_dependencies": {
+          "type": "boolean",
+          "description": "Also load the skills this one lists under `requires:` in its front matter, transitively, under the same session version pins. Returned as `dependencies`, prerequisites first (`dependency_order` ends with this skill). Default false: the response is unchanged."
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "With include_dependencies: an estimated token budget. This skill's body is always kept whole; each prerequisite is then included as its full body, else its one-line summary, else its id only (`included`: full | summary | id_only)."
         }
       },
       "required": [

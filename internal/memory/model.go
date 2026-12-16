@@ -256,40 +256,42 @@ type Record struct {
 	// Skill hub: ordered version IDs on the parent skill (index+1 is the
 	// public version number), import origin and runtime compatibility on a
 	// version. Content stays immutable; only lifecycle status moves.
-	VersionHistory  []string             `json:"version_history,omitempty" bson:"version_history,omitempty"`
-	SkillOrigin     *SkillOrigin         `json:"skill_origin,omitempty" bson:"skill_origin,omitempty"`
-	AgentTools      *AgentTools          `json:"agent_tools,omitempty" bson:"agent_tools,omitempty"`
-	Providers       *Providers           `json:"providers,omitempty" bson:"providers,omitempty"`
-	ImagePrompt     *ImagePrompt         `json:"image_prompt,omitempty" bson:"image_prompt,omitempty"`
-	Crew            *Crew                `json:"crew,omitempty" bson:"crew,omitempty"`
-	CrewRun         *CrewRun             `json:"crew_run,omitempty" bson:"crew_run,omitempty"`
-	FlowDelivery    *FlowDelivery        `json:"delivery,omitempty" bson:"delivery,omitempty"`
-	Webhook         *Webhook             `json:"-" bson:"webhook,omitempty"`
-	WebhookDelivery *WebhookDelivery     `json:"-" bson:"webhook_delivery,omitempty"`
-	LLMRequest      *LLMRequest          `json:"-" bson:"llm_request,omitempty"`
-	FlowEffect      *FlowEffect          `json:"flow_effect,omitempty" bson:"flow_effect,omitempty"`
-	FlowAttempt     *FlowAttempt         `json:"flow_attempt,omitempty" bson:"flow_attempt,omitempty"`
-	FlowBudget      *FlowBudget          `json:"flow_budget,omitempty" bson:"flow_budget,omitempty"`
-	FlowImprovement *FlowImprovement     `json:"flow_improvement,omitempty" bson:"flow_improvement,omitempty"`
-	CrewAssist      *CrewAssist          `json:"crew_assist,omitempty" bson:"crew_assist,omitempty"`
-	CrewMeeting     *CrewMeeting         `json:"crew_meeting,omitempty" bson:"crew_meeting,omitempty"`
-	DiscordBot      *DiscordBot          `json:"discord_bot,omitempty" bson:"discord_bot,omitempty"`
-	DiscordSettings *DiscordSettings     `json:"discord_settings,omitempty" bson:"discord_settings,omitempty"`
-	Routing         *Routing             `json:"routing,omitempty" bson:"routing,omitempty"`
-	RoutingCall     *RoutingCall         `json:"routing_call,omitempty" bson:"routing_call,omitempty"`
-	SkillRoute      *SkillRoute          `json:"skill_route,omitempty" bson:"skill_route,omitempty"`
-	UsageSession    *UsageSession        `json:"usage_session,omitempty" bson:"usage_session,omitempty"`
-	CodeReviews     *CodeReviews         `json:"code_reviews,omitempty" bson:"code_reviews,omitempty"`
-	DesignSystem    *DesignSystem        `json:"design_system,omitempty" bson:"design_system,omitempty"`
-	Maintenance     *MaintenanceProposal `json:"maintenance,omitempty" bson:"maintenance,omitempty"`
-	Merge           *MergeRecord         `json:"merge,omitempty" bson:"merge,omitempty"`
-	Digest          *DigestData          `json:"digest,omitempty" bson:"digest,omitempty"`
-	Observation     *ObservationData     `json:"observation,omitempty" bson:"observation,omitempty"`
-	MentalModel     *MentalModelData     `json:"mental_model,omitempty" bson:"mental_model,omitempty"`
-	AutoDerive      *AutoDeriveJob       `json:"-" bson:"auto_derive,omitempty"`
-	DeriveSchedule  *DeriveScheduleJob   `json:"-" bson:"derive_schedule,omitempty"`
-	Dream           *DreamJob            `json:"-" bson:"dream,omitempty"`
-	DreamRun        *DreamRun            `json:"dream_run,omitempty" bson:"dream_run,omitempty"`
+	VersionHistory []string     `json:"version_history,omitempty" bson:"version_history,omitempty"`
+	SkillOrigin    *SkillOrigin `json:"skill_origin,omitempty" bson:"skill_origin,omitempty"`
+	// SkillDependencies are the requires/recommends a skill version declared in its front matter (skill_dependencies.go).
+	SkillDependencies []SkillDependency    `json:"skill_dependencies,omitempty" bson:"skill_dependencies,omitempty"`
+	AgentTools        *AgentTools          `json:"agent_tools,omitempty" bson:"agent_tools,omitempty"`
+	Providers         *Providers           `json:"providers,omitempty" bson:"providers,omitempty"`
+	ImagePrompt       *ImagePrompt         `json:"image_prompt,omitempty" bson:"image_prompt,omitempty"`
+	Crew              *Crew                `json:"crew,omitempty" bson:"crew,omitempty"`
+	CrewRun           *CrewRun             `json:"crew_run,omitempty" bson:"crew_run,omitempty"`
+	FlowDelivery      *FlowDelivery        `json:"delivery,omitempty" bson:"delivery,omitempty"`
+	Webhook           *Webhook             `json:"-" bson:"webhook,omitempty"`
+	WebhookDelivery   *WebhookDelivery     `json:"-" bson:"webhook_delivery,omitempty"`
+	LLMRequest        *LLMRequest          `json:"-" bson:"llm_request,omitempty"`
+	FlowEffect        *FlowEffect          `json:"flow_effect,omitempty" bson:"flow_effect,omitempty"`
+	FlowAttempt       *FlowAttempt         `json:"flow_attempt,omitempty" bson:"flow_attempt,omitempty"`
+	FlowBudget        *FlowBudget          `json:"flow_budget,omitempty" bson:"flow_budget,omitempty"`
+	FlowImprovement   *FlowImprovement     `json:"flow_improvement,omitempty" bson:"flow_improvement,omitempty"`
+	CrewAssist        *CrewAssist          `json:"crew_assist,omitempty" bson:"crew_assist,omitempty"`
+	CrewMeeting       *CrewMeeting         `json:"crew_meeting,omitempty" bson:"crew_meeting,omitempty"`
+	DiscordBot        *DiscordBot          `json:"discord_bot,omitempty" bson:"discord_bot,omitempty"`
+	DiscordSettings   *DiscordSettings     `json:"discord_settings,omitempty" bson:"discord_settings,omitempty"`
+	Routing           *Routing             `json:"routing,omitempty" bson:"routing,omitempty"`
+	RoutingCall       *RoutingCall         `json:"routing_call,omitempty" bson:"routing_call,omitempty"`
+	SkillRoute        *SkillRoute          `json:"skill_route,omitempty" bson:"skill_route,omitempty"`
+	UsageSession      *UsageSession        `json:"usage_session,omitempty" bson:"usage_session,omitempty"`
+	CodeReviews       *CodeReviews         `json:"code_reviews,omitempty" bson:"code_reviews,omitempty"`
+	DesignSystem      *DesignSystem        `json:"design_system,omitempty" bson:"design_system,omitempty"`
+	Maintenance       *MaintenanceProposal `json:"maintenance,omitempty" bson:"maintenance,omitempty"`
+	Merge             *MergeRecord         `json:"merge,omitempty" bson:"merge,omitempty"`
+	Digest            *DigestData          `json:"digest,omitempty" bson:"digest,omitempty"`
+	Observation       *ObservationData     `json:"observation,omitempty" bson:"observation,omitempty"`
+	MentalModel       *MentalModelData     `json:"mental_model,omitempty" bson:"mental_model,omitempty"`
+	AutoDerive        *AutoDeriveJob       `json:"-" bson:"auto_derive,omitempty"`
+	DeriveSchedule    *DeriveScheduleJob   `json:"-" bson:"derive_schedule,omitempty"`
+	Dream             *DreamJob            `json:"-" bson:"dream,omitempty"`
+	DreamRun          *DreamRun            `json:"dream_run,omitempty" bson:"dream_run,omitempty"`
 	// DreamPromoted is the dream run that made this skill version active without a trial (dream_skill.go).
 	DreamPromoted string `json:"-" bson:"dream_promoted,omitempty"`
 	// DreamDerivedFrom are the memories a dream merged or derived this one from; erasing one erases this too.
