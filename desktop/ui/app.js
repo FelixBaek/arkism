@@ -1446,7 +1446,7 @@ export function startApp() {
       box.replaceChildren(...pageView.head());
     } else if (state.view === "crew") {
       box.replaceChildren(...crew.head());
-    } else if (state.view === "memories" && ["past", "reflections", "traits", "relations", "candidate", "provenance", "conflicted", "idle", "digests", "merge", "notes", "removed", ...Object.keys(insight)].includes(state.memTab)) {
+    } else if (state.view === "memories" && ["past", "reflections", "traits", "relations", "candidate", "provenance", "conflicted", "idle", "digests", "merge", "notes", "removed", "archived", ...Object.keys(insight)].includes(state.memTab)) {
       box.replaceChildren();
     } else if (state.view === "memories" && state.memTab === "originals") {
       box.replaceChildren(button("다시 불러오기", "", "arrows-clockwise", originals.reload));
@@ -2193,7 +2193,7 @@ export function startApp() {
     if (state.view === "memories" && id) {
       const all = [...state.data.memories, ...memoryPaging.memoryResults.snapshot().items, ...state.data.candidates, ...state.data.conflicted];
       const m = catalogQuery.record(id) || all.find((x) => x.id === id);
-      if (m) return m.status === "active" || state.memTab === "removed" ? memoryDetail.memoryDetail(m) : memoryDetail.candidateDetail(m); // 지운 기억 lists deleted memories, not candidates
+      if (m) return m.status === "active" || state.memTab === "removed" || state.memTab === "archived" ? memoryDetail.memoryDetail(m) : memoryDetail.candidateDetail(m); // 지운·보관된 기억 list memories, not candidates
     }
     summaryDetail();
   }

@@ -76,7 +76,7 @@ func validMemoryListQuery(q string) bool {
 	return len(q) <= 256 && utf8.ValidString(q) && strings.IndexFunc(q, unicode.IsControl) < 0 && !containsSecret(q) && (q == "" || strings.TrimSpace(q) != "")
 }
 func validMemoryListFilters(in MemoryListInput) bool {
-	return (in.Kind == "" || validCreateKind("memory_candidates", in.Kind)) && (in.Status == "" || slices.Contains([]string{"active", "superseded", "conflicted", "rejected", "expired"}, in.Status)) && (in.IncludeInactive || in.Status == "" || in.Status == "active") && (in.ProjectKey == nil || validProjectKey(*in.ProjectKey))
+	return (in.Kind == "" || validCreateKind("memory_candidates", in.Kind)) && (in.Status == "" || slices.Contains([]string{"active", "superseded", "conflicted", "rejected", "expired", memoryArchived}, in.Status)) && (in.IncludeInactive || in.Status == "" || in.Status == "active") && (in.ProjectKey == nil || validProjectKey(*in.ProjectKey))
 }
 func decodeMemoryListCursor(in MemoryListInput) (string, error) {
 	if len(in.Cursor) > 2048 {

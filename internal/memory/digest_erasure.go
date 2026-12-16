@@ -194,7 +194,7 @@ func eraseCitedFromMentalModels(ctx context.Context, tx Tx, scope Scope, ref Ref
 
 // dreamDerivedStatuses: every status a memory a dream merged or derived, or its review entry, can hold.
 var dreamDerivedStatuses = []struct{ col, status string }{
-	{colMemories, statusActive}, {colMemories, "superseded"}, {colMemories, "expired"}, {colMemories, "rejected"},
+	{colMemories, statusActive}, {colMemories, "superseded"}, {colMemories, "expired"}, {colMemories, "rejected"}, {colMemories, memoryArchived},
 	{"memory_candidates", "candidate"}, {"memory_candidates", "approved"}, {"memory_candidates", "rejected"},
 }
 

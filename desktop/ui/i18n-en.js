@@ -7718,3 +7718,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} of these skills are not in this space. They can't be loaded together until you add them." });
 Object.assign(window.ArkismI18nEN.strings, {
   "필요한 스킬": "Required skills" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Set aside automatically because it went unused for a long time. Agents don't use it. Restore it to use it again.",
+  "보관된 기억": "Archived memories",
+  "보관된 기억이 없어요.": "No archived memories." });

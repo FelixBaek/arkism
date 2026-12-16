@@ -1011,7 +1011,9 @@
             "",
             "active",
             "idle",
-            "provenance"
+            "provenance",
+            "removed",
+            "archived"
           ],
           "default": "active"
         },

@@ -61,6 +61,9 @@ func (s *Service) memoryCatalogRows(ctx context.Context, token string, in Catalo
 		if in.State == "removed" { // 지운 기억: deleted by a person and still restorable
 			list.Status, list.IncludeInactive = "rejected", true
 		}
+		if in.State == memoryArchived { // 보관된 기억: archived by the dream and still restorable
+			list.Status, list.IncludeInactive = memoryArchived, true
+		}
 		page, err := s.ListMemories(ctx, token, list)
 		return page.Items, page.NextCursor, err
 	})

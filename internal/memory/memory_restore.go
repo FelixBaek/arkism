@@ -11,7 +11,8 @@ type MemoryRestoreInput struct {
 	ExpectedRevision int64 `json:"expected_revision"`
 }
 
-// RestoreMemory brings back a memory a person deleted (only a human can move a memory to rejected).
+// RestoreMemory brings back a memory a person deleted (only a human can move a memory to rejected) or
+// one the dream archived (dream_archive.go).
 // Only a human can do it, the same permission as the delete; it never revives an erased,
 // quarantined, expired or superseded memory, or one nobody approved.
 func (s *Service) RestoreMemory(ctx context.Context, token, id string, in MemoryRestoreInput) (Record, error) {
@@ -65,7 +66,7 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 }
 
 // memoryRestorable rejects an erased or quarantined memory, a stale or conflicted
-// revision, and one that is not a deleted, approved and unexpired memory.
+// revision, and one that is not a deleted or archived, approved and unexpired memory.
 func memoryRestorable(r Record, expectedRevision int64) error {
 	if r.ContentErased || r.PrivacyQuarantined {
 		return ErrNotFound
@@ -73,7 +74,7 @@ func memoryRestorable(r Record, expectedRevision int64) error {
 	if r.Revision != expectedRevision || r.ConflictID != "" {
 		return ErrConflict
 	}
-	if r.Status != "rejected" || r.ApprovedBy == "" || r.ExpiresAt != nil && !r.ExpiresAt.After(time.Now()) {
+	if r.Status != "rejected" && r.Status != memoryArchived || r.ApprovedBy == "" || r.ExpiresAt != nil && !r.ExpiresAt.After(time.Now()) {
 		return ErrInvalid
 	}
 	return nil

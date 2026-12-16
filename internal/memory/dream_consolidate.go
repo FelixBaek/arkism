@@ -1,6 +1,6 @@
 package memory
 
-// Merging paraphrases: memories that say the same thing in other words, or in another language, become
+// Merging paraphrases: last week's close episodes (dream_episodes.go) and memories that say the same thing in other words, or in another language, become
 // one memory. Each memory changed since the last pass goes into a batch with its nearest neighbours
 // (overlapping wording, and the memory search when it finds any); the model returns the groups in a
 // batch that state the same thing and one text that keeps every detail of each. The merged memory
@@ -52,7 +52,8 @@ func (d *dreamer) consolidate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	batches := d.paraphraseBatches(ctx, pool)
+	batches := d.episodeBatches(pool) // last week's close episodes first (dream_episodes.go)
+	batches = append(batches, d.paraphraseBatches(ctx, pool, len(batches))...)
 	if len(batches) == 0 || !d.allowed(ctx, "consolidate", "write:memory_candidates") {
 		return nil
 	}
@@ -84,9 +85,10 @@ func (d *dreamer) consolidate(ctx context.Context) error {
 	return nil
 }
 
-// paraphraseBatches: each memory changed since the last pass with its neighbours, as few batches as fit.
+// paraphraseBatches: each memory changed since the last pass with its neighbours, as few batches as fit
+// in the model calls left after reserved ones.
 // shortcut: a memory is compared when it or a neighbour changes; an old pair nobody touches stays apart.
-func (d *dreamer) paraphraseBatches(ctx context.Context, pool []Record) [][]Record {
+func (d *dreamer) paraphraseBatches(ctx context.Context, pool []Record, reserved int) [][]Record {
 	byID := map[string]Record{}
 	for _, r := range pool {
 		byID[r.ID] = r
@@ -95,7 +97,7 @@ func (d *dreamer) paraphraseBatches(ctx context.Context, pool []Record) [][]Reco
 	byKind := slices.Clone(pool) // one kind and authority share batches, never two
 	slices.SortStableFunc(byKind, func(a, b Record) int { return strings.Compare(batchKey(a), batchKey(b)) })
 	for _, r := range byKind {
-		if len(batches) >= d.set.modelCalls-d.run.ModelCalls {
+		if len(batches)+reserved >= d.set.modelCalls-d.run.ModelCalls {
 			break // no calls left for more: the rest waits for the next run
 		}
 		if !d.touched(r) || in[r.ID] || d.skipped("compared/"+r.ID, r.Revision) {
