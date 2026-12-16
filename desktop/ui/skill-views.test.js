@@ -471,6 +471,19 @@ test("deprecated detail restores the skill, and restore failures are reported", 
   assert.match(s.notices.at(-1), /되돌리지 못했어요 \(locked\)/);
 });
 
+test("detail lists the skills a version needs and warns about the missing ones", async () => {
+  const sk = SK("a", { dependencies: [{ skill_id: "ops/build", relation: "requires" }, { skill_id: "ops/lint", relation: "recommended" }], missing_dependencies: ["ops/lint"] });
+  const s = await views({ skills: [sk] });
+  await s.v.skillDetailV4(sk);
+  const sec = [...s.doc.querySelectorAll(".v4s-sec")].find((x) => /필요한 스킬/.test(x.textContent));
+  assert.ok(sec);
+  assert.match(sec.textContent, /ops\/build[\s\S]*먼저 필요[\s\S]*ops\/lint[\s\S]*함께 쓰면 좋음 없음/);
+  assert.match(sec.textContent, /이 공간에 없는 스킬 1개가 있어요/);
+  const plain = await views({ skills: [SK("b")] });
+  await plain.v.skillDetailV4(SK("b"));
+  assert.equal([...plain.doc.querySelectorAll(".v4s-sec")].some((x) => /필요한 스킬/.test(x.textContent)), false);
+});
+
 test("detail exports the version as a zip, also from the trash, and reports a failure", async () => {
   const urls = [];
   const realURL = globalThis.URL;

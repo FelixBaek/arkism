@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Tag ini sudah ada.",
  "태그는 32개까지 붙일 수 있어요.": "Satu memori bisa memiliki hingga 32 tag.",
  "태그 추가": "Tambah tag",
- "태그를 붙였어요.": "Tag ditambahkan."
+ "태그를 붙였어요.": "Tag ditambahkan.",
+ "먼저 필요": "Diperlukan dulu",
+ "함께 쓰면 좋음": "Disarankan",
+ "필요한 스킬": "Skill yang diperlukan"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7683,7 +7686,8 @@
  "기본 브랜치 · {0} · {1} 확인": "Cabang default · {0} · diperiksa {1}",
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "Tidak dapat diubah ({0}).",
- "태그 빼기: {0}": "Hapus tag: {0}"
+ "태그 빼기: {0}": "Hapus tag: {0}",
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} skill ini tidak ada di ruang ini. Belum bisa dimuat bersama sampai Anda menambahkannya."
  },
  "fallback": [
  "현재 순위 기준 보기",

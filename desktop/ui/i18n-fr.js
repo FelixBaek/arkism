@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Ce tag est déjà présent.",
  "태그는 32개까지 붙일 수 있어요.": "Un souvenir peut avoir jusqu’à 32 tags.",
  "태그 추가": "Ajouter un tag",
- "태그를 붙였어요.": "Tag ajouté."
+ "태그를 붙였어요.": "Tag ajouté.",
+ "먼저 필요": "Requise avant",
+ "함께 쓰면 좋음": "Recommandée",
+ "필요한 스킬": "Compétences requises"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7683,7 +7686,8 @@
  "기본 브랜치 · {0} · {1} 확인": "Branche par défaut · {0} · vérifié {1}",
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "Modification impossible ({0}).",
- "태그 빼기: {0}": "Retirer le tag : {0}"
+ "태그 빼기: {0}": "Retirer le tag : {0}",
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} de ces compétences ne sont pas dans cet espace. Elles ne peuvent pas être chargées ensemble tant que vous ne les avez pas ajoutées."
  },
  "fallback": [
  "현재 순위 기준 보기",

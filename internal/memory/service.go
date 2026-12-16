@@ -1768,6 +1768,9 @@ func activateSkillVersion(ctx context.Context, tx Tx, d Decision, automation Ski
 	if e != nil {
 		return e
 	}
+	if e = checkSkillDependencies(ctx, tx, in.Scope, id, r.SkillDependencies); e != nil {
+		return e
+	}
 	if !unvalidated {
 		if e = validation(ctx, tx, r, vid, vid != target.ValidationID); e != nil {
 			return e

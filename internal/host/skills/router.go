@@ -1616,6 +1616,13 @@ func callToolSkills(n string, args map[string]any) (any, error) {
 				return checkLatestSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 			}
 		}
+		opts, err := loadDependencyOptions(args)
+		if err != nil {
+			return nil, err
+		}
+		if opts.include {
+			return loadSkillWithDependencies(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""), opts)
+		}
 		return loadCatalogSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 	case "read_skill_file":
 		return readSkillFile(argStr(args, "ref", ""), argStr(args, "path", ""))

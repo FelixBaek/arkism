@@ -65,6 +65,10 @@ type SkillListItem struct {
 	ownerCompatibility map[string]string
 	// ContentChars is the length of the body load_skill would return, so a host can leave out one over its load budget.
 	ContentChars int `json:"content_chars,omitempty"`
+	// Dependencies are the skills this version declares (requires | recommended); MissingDependencies
+	// are those with no active version in this space now.
+	Dependencies        []SkillDependency `json:"dependencies,omitempty"`
+	MissingDependencies []string          `json:"missing_dependencies,omitempty"`
 }
 
 type SkillPage struct {
@@ -317,12 +321,17 @@ func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lo
 		if out.comparison && bodyHash != "" {
 			signature = comparisonSignature(*version)
 		}
+		missing, err := missingSkillDependencies(ctx, tx, scope, version.SkillDependencies)
+		if err != nil {
+			return err
+		}
 		out.Items = append(out.Items, SkillListItem{
 			Comparison: signature,
 			ID:         skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description,
 			ContentHash: bodyHash, SkillBundleSHA256: bundleHash, SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
 			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
+			Dependencies: version.SkillDependencies, MissingDependencies: missing,
 		})
 	}
 	return nil
@@ -566,6 +575,7 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	source.SkillBundle = in.Bundle
 	source.Sources = []SourceRef{sourceReference(source, "original")}
 	version := Record{SkillZipRepairBase: in.repairBase, ComparisonPlan: in.ComparisonPlan, SkillOrigin: in.Origin, SkillCompatibility: in.Compatibility, Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: versionID, Scope: in.Scope, Kind: importedSkillBaselineKind, Status: statusActive, Revision: 1, Text: structuredText(analysis), Summary: analysis.Description, Analysis: &analysis, SkillID: in.SkillID, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role, ApprovedBy: decision.PrincipalID}
+	version.SkillDependencies = ParseSkillDependencies(in.Content)
 	if in.Bundle != nil {
 		version.SkillBundleSHA256 = in.Bundle.SHA256
 	}
@@ -600,6 +610,11 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 		parent, e := upsertImportedSkillParent(ctx, tx, in, &version, source, decision, now)
 		if e != nil {
 			return e
+		}
+		if version.Status == statusActive {
+			if e = checkSkillDependencies(ctx, tx, in.Scope, in.SkillID, version.SkillDependencies); e != nil {
+				return e
+			}
 		}
 		if e = insertSourceRecord(ctx, tx, colSkillVersions, version); e != nil {
 			return e
