@@ -199,3 +199,34 @@ func TestEvidenceLiveTranscriptWaitsInsteadOfFailing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A transcript refused for archiving as private gives memories without a source link, as a
+// transcript marked private does, instead of failing every capture of the session.
+func TestEvidencePrivateTranscriptCapturesWithoutLinks(t *testing.T) {
+	root := t.TempDir()
+	path, raw, message := evidenceTranscript(t, root)
+	// A tool result (not the person) shows the marker text: the person marked nothing private,
+	// but the snapshot inspection refuses the bytes.
+	tool := host.Obj{{Key: "type", Value: "assistant"}, {Key: "sessionId", Value: "s"}, {Key: "timestamp", Value: host.NowISO()},
+		{Key: "message", Value: host.Obj{{Key: "role", Value: "assistant"}, {Key: "content", Value: "grep found <private>x</private>"}}}}
+	if err := os.WriteFile(path, append(append([]byte{}, raw...), []byte(host.MustDumps(tool, host.DumpOpts{NoASCII: true})+"\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	context := evidenceClaudeContext(path, root, "s", "server")
+	hint := evidenceRowHint(context, raw, 0, message, "")
+	users := []any{map[string]any{"text": "앞으로 답은 짧게 해주세요", "archive_hint": hint}}
+	post := func(route string, _ any, _ time.Duration) (map[string]any, error) {
+		if strings.HasSuffix(route, "/get") {
+			return nil, &host.HTTPError{Code: 404, Body: []byte("{}")}
+		}
+		t.Fatal("uploaded a private transcript:", route)
+		return nil, nil
+	}
+	out, err := evidencePrepareUsers(context, users, root, post, map[string]any{"workspace_id": "w", "project_id": "p"})
+	if err != nil || len(out) != 1 {
+		t.Fatal(out, err)
+	}
+	if _, has := out[0].(map[string]any)["archive_hint"]; has {
+		t.Fatal("kept a link to an archive that does not exist", out)
+	}
+}

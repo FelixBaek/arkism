@@ -151,6 +151,9 @@ func (c evidenceClient) post(endpoint string, payload map[string]any) (map[strin
 	return nil, &APIError{Status: h.Code, Code: str(code)}
 }
 
+// errEvidencePrivate reports that the transcript was refused for archiving as private.
+var errEvidencePrivate = errors.New("archive_private")
+
 func evidenceWithoutArchiveLinks(users []any) []any {
 	for _, user := range users {
 		if row, ok := user.(map[string]any); ok {
@@ -217,6 +220,11 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 		if c.counts.n["committed"] == 0 {
 			if c.counts.n["capture_skipped"] > 0 {
 				return sessionWait("archive_capture_policy_wait")
+			}
+			if c.counts.n["private_skipped"] > 0 {
+				// The transcript holds private content, so it is never archived: the same as a
+				// transcript marked private, the memories go without a source link.
+				return errEvidencePrivate
 			}
 			if c.counts.n["changed_during_read"] > 0 {
 				// The agent is still writing this transcript (a live session): wait for it to settle,
@@ -306,6 +314,9 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 		}
 		if hint := autosaveGet(user, "archive_hint"); truthy(hint) {
 			ref, err := resolve(hint)
+			if errors.Is(err, errEvidencePrivate) {
+				return evidenceWithoutArchiveLinks(users), nil
+			}
 			if err != nil {
 				return nil, err
 			}
