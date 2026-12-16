@@ -12595,6 +12595,31 @@
           }},
         "operationId": "getV1DecisionsSummary"}
     },
+    "/v1/retrieval-traces": {
+      "get": {"summary": "Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)", "description": "Each item: {id, scope, kind recall|skill_route, query (at most 512 characters; empty with query_withheld when it carried a secret), results[{id, score}] (at most 50; a skill route's score is suitability x confidence), estimated_tokens (tokens handed back, estimated), latency_ms, actor (principal id), created_at}. Traces are written best-effort after the answer, so a recent search may be missing. user_id and agent_id narrow the scope when set. Retention: memoryd -audit-expiry deletes rows older than ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS (default 30).", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}, {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["recall", "skill_route"]}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}, {"name": "cursor", "in": "query", "description": "next_cursor of the previous page", "schema": {"type": "string"}}], "responses": {"200": {"description": "{authority, items[], next_cursor (absent on the last page)}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1RetrievalTraces"}
+    },
     "/v1/decisions": {
       "post": {"summary": "Record a decision only the desktop sees (write:crew, human principals only)", "description": "Body {scope, kind ai_help_accepted|ai_help_discarded, target_id}: whether the person followed the AI help's advice on a candidate. Any other kind is refused.", "responses": {"200": {"description": "{recorded: true}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {

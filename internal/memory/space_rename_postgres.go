@@ -169,6 +169,7 @@ func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *space
  x AS (UPDATE principal_permissions SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
  SELECT (SELECT count(*) FROM m), (SELECT count(*) FROM x)`},
 		{[]string{"decision_daily_counts"}, `WITH d AS (UPDATE decision_daily_counts SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM d`},
+		{[]string{"retrieval_traces"}, `WITH t AS (UPDATE retrieval_traces SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
 	}
 	for _, st := range statements {
 		// The server's own role may not write grants or decision counts; those stay with the old name and are reported.
