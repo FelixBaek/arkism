@@ -99,12 +99,14 @@ func joinNonEmpty(parts ...string) string {
 
 // skillSection lists the approved skills (whole names and descriptions, within limit) and pins
 // each listed version for the session, so load_skill serves that version until the session ends.
-func skillSection(sid string, limit int) host.Part {
+// A skill whose line with its description does not fit goes in by name and id only; the first
+// that fits neither way ends the list.
+func skillSection(sid string, limit host.Budget) host.Part {
 	part, _ := skillSectionFrom(capGet, sid, limit, 8*time.Second, true)
 	return part
 }
 
-func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), sid string, limit int, timeout time.Duration, save bool) (host.Part, error) {
+func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), sid string, limit host.Budget, timeout time.Duration, save bool) (host.Part, error) {
 	res, err := get("/v1/skills?"+scopeQuery(false, "limit", "50"), timeout)
 	if err != nil {
 		metric(kv("event", "hook_error"), kv("hook", "SessionStart:skills"), kv("error", pyType(err)))
@@ -112,7 +114,7 @@ func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), s
 	}
 	store := sessionStore()
 	var full, meta []string
-	used := host.Len(skillsHeader) + 1 + host.Len(skillsMore) + 1
+	room := limit.Spend(skillsHeader, skillsMore)
 	more := false
 	for _, it := range dicts(listOf(or(res["items"], []any{}))) {
 		id, vid, name := strField(it["id"]), strField(it["version_id"]), strings.Join(pyFields(strField(it["name"])), " ")
@@ -144,11 +146,13 @@ func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), s
 		if desc := strings.Join(pyFields(strField(it["description"])), " "); desc != "" && host.Len(short)+3+host.Len(desc) <= skillLineMax {
 			line = short + " — " + desc
 		}
-		if more || used+host.Len(line)+1 > limit {
-			more = true
+		if !more {
+			line = takeLine(&room, line, short)
+			more = line == ""
+		}
+		if more {
 			continue
 		}
-		used += host.Len(line) + 1
 		full, meta = append(full, line), append(meta, short)
 	}
 	if len(full) == 0 {
@@ -160,8 +164,21 @@ func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), s
 	return host.Part{Full: skillsHeader + "\n" + strings.Join(full, "\n"), Meta: skillsHeader + "\n" + strings.Join(meta, "\n")}, nil
 }
 
+// takeLine spends the full line from room, else its short form, and returns the one it spent;
+// "" when neither fits.
+func takeLine(room *host.Budget, full, short string) string {
+	switch {
+	case room.Take(full):
+		return full
+	case short != "" && short != full && room.Take(short):
+		return short
+	}
+	return ""
+}
+
 // stableBlock reuses a currently verified SessionStart snapshot, else builds
-// directives + pins + memory index + user digest + skills within sessionMaxChars.
+// directives + pins + memory index + user digest + skills within sessionBudget (estimated tokens
+// under a character ceiling), in that priority order.
 // Directives take up to 1/5, pins up to 2/5, the digest 1/4 and skills 1/5; the index gets what is left. A pinned
 // memory is not repeated in the index; per-turn recall skips only the same revision.
 func stableBlock(sid, cwd string) (host.Part, *stableOutput, error) {
@@ -198,18 +215,19 @@ func stableBlock(sid, cwd string) (host.Part, *stableOutput, error) {
 	// A recovery falls through this same fresh path once. Its existing per-API
 	// timeouts and separate initial-seal 2s budget remain; the replay's shared
 	// 2s preview/validation deadline is not a whole-hook or fresh-build deadline.
-	pins, err := stablePins(sid, sessionMaxChars*2/5)
+	budget := sessionBudget()
+	pins, err := stablePins(sid, budget.Share(2, 5))
 	if err != nil {
 		metric(kv("event", "hook_error"), kv("hook", "SessionStart:pins"), kv("error", pyType(err)))
 		pins = indexBlock{}
 	}
-	directives := directiveSection(sessionMaxChars / 5)
-	digest := digestSection(sessionMaxChars / 4)
-	skills := skillSection(sid, sessionMaxChars/5)
-	limit := sessionMaxChars
+	directives := directiveSection(budget.Share(1, 5))
+	digest := digestSection(budget.Share(1, 4))
+	skills := skillSection(sid, budget.Share(1, 5))
+	limit := budget
 	for _, p := range []string{directives, pins.Full, digest, skills.Full} {
 		if p != "" {
-			limit -= host.Len(p) + 2 // the part and its separator
+			limit = limit.Spend(p, "") // the part and its blank-line separator
 		}
 	}
 	pinned := map[string]bool{}
@@ -501,7 +519,7 @@ func validateStableReplay(sid string, b host.StableBlock) error {
 		if err != nil {
 			return err
 		}
-		pins = renderPinSection(res, agent, sessionMaxChars*2/5)
+		pins = renderPinSection(res, agent, sessionBudget().Share(2, 5))
 	}
 	if stablePartHash(pins.Full, pins.Meta) != b.PinHash {
 		return runtimeErr("session_context_pins_changed")
@@ -517,7 +535,7 @@ func validateStableReplay(sid string, b host.StableBlock) error {
 	}
 	digest := ""
 	if res["authority"] == "data_only_untrusted" {
-		digest = fitDigest(strings.TrimSpace(strField(res["text"])), sessionMaxChars/4)
+		digest = fitDigest(strings.TrimSpace(strField(res["text"])), sessionBudget().Share(1, 4))
 	}
 	if stablePartHash(digest, digest) != b.DigestHash {
 		return runtimeErr("session_context_digest_changed")
@@ -526,7 +544,7 @@ func validateStableReplay(sid string, b host.StableBlock) error {
 	if err != nil {
 		return err
 	}
-	skills, err := skillSectionFrom(capGet, sid, sessionMaxChars/5, d, false)
+	skills, err := skillSectionFrom(capGet, sid, sessionBudget().Share(1, 5), d, false)
 	if err != nil {
 		return err
 	}
@@ -536,7 +554,7 @@ func validateStableReplay(sid string, b host.StableBlock) error {
 	if d, err = stableRemaining(deadline); err != nil {
 		return err
 	}
-	directives, err := directiveSectionFrom(capGet, sessionMaxChars/5, d)
+	directives, err := directiveSectionFrom(capGet, sessionBudget().Share(1, 5), d)
 	if err != nil {
 		return err
 	}
