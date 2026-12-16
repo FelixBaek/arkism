@@ -49,6 +49,7 @@ export function createMemoryList(deps) {
     if (check) return ["확인해 주세요", check, `${checkTotal().text}개`];
     if (t === "provenance") return ["승인 기록", "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.", `${deps.catalogQuery.snapshot("memories").total ?? checkCounts().provenance.text}개`];
     if (t === "removed") return ["지운 기억", "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
+    if (t === "archived") return ["보관된 기억", "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
     if (t === "digests") return ["모아보기", "비슷한 기억을 주제로 묶고 AI가 요약해요. 요약이 바뀌면 바로 쓰지 않고 먼저 확인을 받아요.", deps.digests.title()];
     const look = { relations: "같은 작업에서 이어서 쓰인 스킬 순서예요. 관찰한 것일 뿐, 실행 허가는 아니에요.", traits: "대화에서 관찰한 사용자 성향이에요. 지시나 실행 승인으로 쓰지 않아요.",
       reflections: "작업하면서 얻은 해석이에요. 사실이나 실행 승인으로 쓰지 않아요.", past: "정한 시각에 쓰이던 기억을 그대로 보여 줘요. 지금 지시로는 쓰지 않아요.",
@@ -150,7 +151,7 @@ export function createMemoryList(deps) {
       panel.draw(); return;
     }
     if (isCheck(deps.memory.memTab) || deps.memory.memTab === "provenance") { renderMemoryCheck(); return; }
-    if (deps.memory.memTab === "removed") { renderRemoved(); return; }
+    if (deps.memory.memTab === "removed" || deps.memory.memTab === "archived") { renderRemoved(); return; }
 
     const source = memorySource();
     // toolbar: search and 기억 추가 only; a picked past day stays in sight so the list never looks like today's
@@ -178,7 +179,7 @@ export function createMemoryList(deps) {
     if (!past && view === "list") more.push(memSelect("정렬", [["recent", "최근 순"], ["used", "많이 불린 순"], ["old", "오래된 순"]], deps.memory.sort, (v) => { deps.memory.sort = v; deps.render(false); }));
     more.push(deps.inject.button());
     if (!past) more.push(deps.button("기억 범위 제안", "ghost small", null, () => deps.go("memories", "reach")));
-    if (deps.state.caps?.actions?.review_decide) more.push(deps.button("지운 기억", "ghost small", "trash", () => deps.go("memories", "removed")));
+    if (deps.state.caps?.actions?.review_decide) more.push(deps.button("지운 기억", "ghost small", "trash", () => deps.go("memories", "removed")), deps.button("보관된 기억", "ghost small", null, () => deps.go("memories", "archived")));
     // 모아보기: one menu with every view; one tap opens it
     const look = popMenu("모아보기", "mem-look", ...[["provenance", "승인 기록"], ...MEM_LOOK].map(([k, l]) => menuItem(l, () => deps.go("memories", k))));
 
@@ -246,7 +247,9 @@ export function createMemoryList(deps) {
   }
 
   // 지운 기억: memories a person deleted. They stay on the server (status rejected) until someone restores them here.
+  // 보관된 기억 (status archived): old memories nobody used, set aside by the dream; they come back the same way.
   function renderRemoved() {
+    const archived = deps.memory.memTab === "archived";
     const tools = deps.el("div", "mem-tools"); tools.append(memSearch());
     deps.$("#controls").replaceChildren(tools);
     deps.$("#chips").replaceChildren();
@@ -255,11 +258,13 @@ export function createMemoryList(deps) {
     drawRows(shown, (m) => {
       const line = deps.el("div", "mem-removed-line");
       const why = window.ArkismDeleteReason.describe(m);
-      line.append(deps.row(m.id, "minmax(0,1fr)", [memCell(m, [deps.kindLabel(m.kind), (m.removal?.at || m.updated_at) ? `${deps.ago(m.removal?.at || m.updated_at)} 지움` : "", why])], deps.renderDetail));
+      const at = archived ? m.updated_at : m.removal?.at || m.updated_at;
+      const when = !at ? "" : archived ? `${deps.ago(at)} 보관` : `${deps.ago(at)} 지움`;
+      line.append(deps.row(m.id, "minmax(0,1fr)", [memCell(m, [deps.kindLabel(m.kind), when, archived ? "" : why])], deps.renderDetail));
       if (canRestore) line.append(deps.button("되살리기", "small", null, (e) => restore(m, e.currentTarget)));
       return line;
     });
-    if (!items.length && catalogComplete()) deps.$("#table").append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "지운 기억이 없어요."));
+    if (!items.length && catalogComplete()) deps.$("#table").append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : archived ? "보관된 기억이 없어요." : "지운 기억이 없어요."));
     memMore(items.length, shown.length);
   }
 

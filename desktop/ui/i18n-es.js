@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Esa etiqueta ya está.",
  "태그는 32개까지 붙일 수 있어요.": "Un recuerdo puede tener hasta 32 etiquetas.",
  "태그 추가": "Añadir etiqueta",
- "태그를 붙였어요.": "Etiqueta añadida."
+ "태그를 붙였어요.": "Etiqueta añadida.",
+ "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Se archivó automáticamente porque llevaba mucho tiempo sin usarse. Los agentes no lo usan. Restáuralo para volver a usarlo.",
+ "보관된 기억": "Recuerdos archivados",
+ "보관된 기억이 없어요.": "No hay recuerdos archivados."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

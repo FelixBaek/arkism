@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Diesen Tag gibt es schon.",
  "태그는 32개까지 붙일 수 있어요.": "Eine Erinnerung kann bis zu 32 Tags haben.",
  "태그 추가": "Tag hinzufügen",
- "태그를 붙였어요.": "Tag hinzugefügt."
+ "태그를 붙였어요.": "Tag hinzugefügt.",
+ "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Automatisch archiviert, weil sie lange nicht genutzt wurde. Agenten verwenden sie nicht. Stelle sie wieder her, um sie erneut zu nutzen.",
+ "보관된 기억": "Archivierte Erinnerungen",
+ "보관된 기억이 없어요.": "Keine archivierten Erinnerungen."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

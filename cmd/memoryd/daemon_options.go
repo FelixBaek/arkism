@@ -38,6 +38,8 @@ type daemonOptions struct {
 	SpaceRename           string
 	SpaceFrom             string
 	SpaceTo               string
+	Consolidate           string
+	DryRun                bool
 	Reindex               bool
 	ReindexMemory         string
 	TrainReview           string
@@ -72,6 +74,8 @@ func daemonFlags() daemonOptions {
 	flag.StringVar(&cfg.SpaceRename, "space-rename", "", "offline administrator, server stopped: preview|execute moving one space (-from workspace/project) to a new project id (-to workspace/project) in one transaction; then exit")
 	flag.StringVar(&cfg.SpaceFrom, "from", "", "workspace/project for -space-rename")
 	flag.StringVar(&cfg.SpaceTo, "to", "", "new workspace/project for -space-rename")
+	flag.StringVar(&cfg.Consolidate, "consolidate", "", "worker token: run one dream (consolidate, archive, expire) for workspace/project[/user/agent] now and print its report as JSON; then exit")
+	flag.BoolVar(&cfg.DryRun, "dry-run", false, "with -consolidate: print what the run would change and write nothing")
 	flag.Func("reindex-memory", "queue only workspace/project/user/agent/memory-id, then exit", func(target string) error {
 		if target == "" {
 			return memory.ErrInvalid
@@ -166,13 +170,13 @@ func validateDaemonRuntimeOptions(cfg daemonOptions, standalone string) error {
 		return memory.ErrInvalid
 	}
 	if cfg.Recovery && (!daemonLoopback(cfg.Listen) || cfg.InitDB || cfg.CheckIndexes) || (cfg.Space != "") != (cfg.SpaceRepair != "") ||
-		(cfg.SpaceFrom != "" || cfg.SpaceTo != "") != (cfg.SpaceRename != "") {
+		(cfg.SpaceFrom != "" || cfg.SpaceTo != "") != (cfg.SpaceRename != "") || cfg.DryRun && cfg.Consolidate == "" {
 		return memory.ErrInvalid
 	}
 	return validateDaemonDynamicsOptions(cfg)
 }
 func (cfg daemonOptions) usesWorkerToken() bool {
-	return cfg.TrainReview != "" || cfg.Worker || cfg.CollectBlobs || cfg.AdoptBlobs || cfg.Reindex || cfg.BackupExpiry != "" || cfg.MemoryReach != "" || cfg.DynamicsRepair
+	return cfg.TrainReview != "" || cfg.Worker || cfg.CollectBlobs || cfg.AdoptBlobs || cfg.Reindex || cfg.BackupExpiry != "" || cfg.MemoryReach != "" || cfg.DynamicsRepair || cfg.Consolidate != ""
 }
 func snapshotDaemonMode(mode string) bool {
 	return mode == "WriteGate" || mode == "ExportSnapshot" || mode == "InspectRestore"
@@ -199,6 +203,7 @@ func daemonMode(cfg daemonOptions) (string, error) {
 		{"AdoptBlobs", cfg.AdoptBlobs},
 		{"Reindex", cfg.Reindex},
 		{"DynamicsRepair", cfg.DynamicsRepair},
+		{"Consolidate", cfg.Consolidate != ""},
 		{"Worker", cfg.Worker},
 	}
 	selected := "HTTP"

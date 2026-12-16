@@ -4,8 +4,8 @@ package memory
 // already judged, without a person approving each item. It decides open
 // maintenance proposals (a duplicate or a newer memory supersedes the other),
 // settles classified review candidates (approve, reject a duplicate or a discard,
-// approve a newer version and supersede what it replaces) and retires memories
-// whose expiry passed. Nothing is deleted: every change is a status change that
+// approve a newer version and supersede what it replaces), retires memories
+// whose expiry passed and archives old ones nobody uses (dream_archive.go). Nothing is deleted: every change is a status change that
 // keeps the old row as history.
 //
 // Every change is logged on the run with the rows it touched (their earlier
@@ -63,7 +63,7 @@ type DreamJob struct {
 
 // DreamRun is one run's report: what it changed, what it skipped and why.
 type DreamRun struct {
-	Trigger    string        `json:"trigger" bson:"trigger"` // idle | schedule
+	Trigger    string        `json:"trigger" bson:"trigger"` // idle | schedule | manual (memoryd -consolidate)
 	StartedAt  time.Time     `json:"started_at" bson:"started_at"`
 	FinishedAt *time.Time    `json:"finished_at,omitempty" bson:"finished_at,omitempty"`
 	Outcome    string        `json:"outcome" bson:"outcome"` // running | ok | item_limit | time_limit | denied:<action>
@@ -77,11 +77,12 @@ type DreamRun struct {
 	ModelCalls int    `json:"model_calls" bson:"model_calls"`
 	seen       map[string]int64
 	since      *time.Time // the previous run: generative stages look at memories changed after it
+	id         string     // the stored report's id, set when the run starts
 }
 
 // DreamChange is one automatic change. Rows hold what undo needs; the rest is the readable summary.
 type DreamChange struct {
-	Op         string     `json:"op" bson:"op"` // approve | edit_approve | reject | supersede | expire | resolve | merge | insight | promote_skill | demote_skill
+	Op         string     `json:"op" bson:"op"` // approve | edit_approve | reject | supersede | expire | archive | resolve | merge | insight | promote_skill | demote_skill
 	Target     string     `json:"target" bson:"target"`
 	Reason     string     `json:"reason" bson:"reason"`
 	Confidence float64    `json:"confidence" bson:"confidence"`
@@ -220,10 +221,16 @@ func queueDream(ctx context.Context, tx Tx, scope Scope, set dreamSettings, now 
 	return tx.Replace(ctx, colJobs, job, prev)
 }
 
-// runDream runs one dream with the worker's credentials and stores the job: pending again after the
-// next idle window when a stage hit its limit or new work arrived, after every when it left new items
-// for a person, else done.
+// runDream runs one dream while it holds the scope's dream lock (dream_lock.go); errDreamBusy when
+// another runner holds it, and then nothing is written.
 func (s *Service) runDream(ctx context.Context, workerToken string, job Record) error {
+	return s.withDreamLock(ctx, job.Scope, func() error { return s.runDreamLocked(ctx, workerToken, job) })
+}
+
+// runDreamLocked runs one dream with the worker's credentials and stores the job: pending again after
+// the next idle window when a stage hit its limit or new work arrived, after every when it left new
+// items for a person, else done.
+func (s *Service) runDreamLocked(ctx context.Context, workerToken string, job Record) error {
 	set := dreamConfig()
 	state := DreamJob{}
 	if job.Dream != nil {
@@ -303,12 +310,12 @@ type dreamer struct {
 
 // dream checks the worker's grants, stores the run report and applies what it may. Each stage (pair
 // proposals, open contradictions, review entries, merging paraphrases, insights, skill promotion,
-// expiry) gets its own item limit and an even share of the time left, so a full first stage never
+// expiry, archiving) gets its own item limit and an even share of the time left, so a full first stage never
 // starves the others. The generative stages share the run's model calls (dream_model.go).
 func (s *Service) dream(ctx context.Context, token string, scope Scope, set dreamSettings, run *DreamRun) (*DreamRun, error) {
 	run.Outcome, run.Changes, run.Skipped = "running", []DreamChange{}, []DreamSkip{}
 	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: run.seen, since: run.since, runID: "dream-run-" + ID(), deadline: run.StartedAt.Add(set.timeLimit)}
-	run.seen = map[string]int64{}
+	run.seen, run.id = map[string]int64{}, d.runID
 	for _, action := range dreamGrants {
 		who, err := s.authorize(ctx, token, action, scope, "", "")
 		if errors.Is(err, ErrDenied) || err == nil && who.Role != roleService {
@@ -335,7 +342,7 @@ func (s *Service) dream(ctx context.Context, token string, scope Scope, set drea
 	if d.modelReady() {
 		run.Model = s.DreamModel.Model
 	}
-	steps := []func(context.Context) error{d.maintenance, d.contradictions, d.candidates, d.consolidate, d.insights, d.skills, d.expire}
+	steps := []func(context.Context) error{d.maintenance, d.contradictions, d.candidates, d.consolidate, d.insights, d.skills, d.expire, d.archive}
 	for i, step := range steps {
 		now := time.Now()
 		d.stageFrom, d.stageEnd = len(run.Changes), now.Add(d.deadline.Sub(now)/time.Duration(len(steps)-i))

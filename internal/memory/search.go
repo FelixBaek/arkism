@@ -1036,7 +1036,9 @@ func (s *Service) runClaimedJob(ctx context.Context, workerToken string, job *Re
 		return false, e == nil, e
 	}
 	if job.Kind == dreamJobKind {
-		e = s.runDream(ctx, workerToken, *job)
+		if e = s.runDream(ctx, workerToken, *job); errors.Is(e, errDreamBusy) {
+			e = s.deferClaimedJob(ctx, *job, time.Minute) // another runner has this scope: look again later
+		}
 		return false, e == nil, e
 	}
 	if job.Kind == approvedEntitiesJobKind {

@@ -15,8 +15,8 @@ export function createMemoryDetail(deps) {
     const modelPanel = deps.renderModelGeneration(m);
     if (modelPanel) body.append(modelPanel);
     const fix = () => deps.button("고치기", "small", null, () => openMemoryFix(m));
-    if (m.status === "rejected") {
-      body.append(deps.actionCard("지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
+    if (m.status === "rejected" || m.status === "archived") {
+      body.append(deps.actionCard(m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
         ...(deps.state.caps?.actions?.review_decide ? [deps.button("되살리기", "primary small", null, (e) => deps.restore(m, e.currentTarget))] : [])));
     } else if (deps.overlapReview(m)) {
       body.append(deps.actionCard(`최근 ${deps.memUse().days}일 동안 에이전트에게 ${s.injected}번 건넸는데 답변에 이 문구가 보인 적이 없어요. 말없이 따른 경우는 셀 수 없어서 실제로 쓰였는지는 몰라요. 아직 맞는 내용인가요?`,

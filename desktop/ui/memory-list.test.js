@@ -141,7 +141,7 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   const more = h.$("#chips .mem-more-pop");
   assert.equal(more.querySelector("summary").textContent, "자세히");
   assert.ok(more.querySelector(".mem-when-pick"), "시점 is under 자세히");
-  assert.deepEqual(more.querySelectorAll("button").map((b) => b.textContent), ["주입", "기억 범위 제안", "지운 기억"]);
+  assert.deepEqual(more.querySelectorAll("button").map((b) => b.textContent), ["주입", "기억 범위 제안", "지운 기억", "보관된 기억"]);
   const [repo, sort] = more.querySelectorAll("select");
   assert.deepEqual(repo.options.map((o) => o.textContent), ["저장소: 모두", "저장소: 공용 2", "저장소: r 4", "저장소: y 0"]);
   dom.input(repo, "o/r"); assert.equal(deps.memory.repo, "o/r");
@@ -448,6 +448,24 @@ test("지운 기억 lists deleted memories and 되살리기 brings one back with
   env.state.caps.actions.review_decide = false; env.snap("memories").items = [];
   api.renderMemories();
   assert.match(env.h.$("#table").textContent, /지운 기억이 없어요/);
+});
+
+test("보관된 기억 lists what the dream archived and 되살리기 brings one back", async () => {
+  const env = setup(); const api = await list(env);
+  delete require.cache[require.resolve("./delete-reason.js")]; require("./delete-reason.js");
+  env.deps.memory.memTab = "archived";
+  assert.equal(api.memTitle()[0], "보관된 기억");
+  env.snap("memories").items = [{ id: "a1", text: "오래된 내용", status: "archived", revision: 4, updated_at: now, created_at: old }];
+  api.renderMemories();
+  assert.match(env.h.$("#table").textContent, /보관/);
+  const btn = [...env.h.$("#table").querySelectorAll("button")].find((b) => b.textContent === "되살리기");
+  assert.ok(btn, "each archived row has 되살리기");
+  btn.click(); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.calls[0][0], "/v1/memories/a1/restore");
+  assert.deepEqual(JSON.parse(env.calls[0][1].body), { scope: { workspace_id: "w" }, expected_revision: 4 });
+  env.snap("memories").items = [];
+  api.renderMemories();
+  assert.match(env.h.$("#table").textContent, /보관된 기억이 없어요/);
 });
 
 test("the main list says what to do when there are no memories yet", async () => {

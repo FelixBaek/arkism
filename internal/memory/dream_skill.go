@@ -11,6 +11,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -187,8 +188,9 @@ func (d *dreamer) receipt(ctx context.Context, eventID string) bool {
 // draftRefusal: why a draft is not activated without a person ("" when it may be). It must be usable
 // as written (draftUnusable), add no
 // address, command, tool grant or permission that neither the version it replaces nor the lessons
-// carry, a revision must not be worse than the file it replaces (revisionWorse), and a skill the
-// deployment runs trials for waits for its trial.
+// carry, a revision must not be worse than the file it replaces (revisionWorse), a skill the
+// deployment runs trials for waits for its trial, and with MEMORY_DREAM_SKILLS=review every draft waits
+// for a person. A refused draft stays an inactive candidate version in the skill's review queue.
 func (d *dreamer) draftRefusal(ctx context.Context, v Record, baseVersion string, lessons []string) string {
 	allowed, baseFile := strings.Join(lessons, "\n"), ""
 	var base *SkillAnalysis
@@ -210,6 +212,9 @@ func (d *dreamer) draftRefusal(ctx context.Context, v Record, baseVersion string
 		return p.Scope == d.scope && slices.Contains(p.SkillIDs, v.SkillID) && p.ExpiresAt.After(time.Now())
 	}) {
 		return "skill_awaits_trial" // the trial path promotes it once it passes
+	}
+	if os.Getenv("MEMORY_DREAM_SKILLS") == "review" {
+		return "skill_awaits_review" // the deployment has a person approve every drafted skill
 	}
 	return ""
 }

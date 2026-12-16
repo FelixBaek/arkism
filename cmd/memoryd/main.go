@@ -97,6 +97,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if cfg.Consolidate != "" {
+		return runDaemonConsolidate(ctx, svc, cfg)
+	}
 	stopTelemetry, err := startTelemetry(svc)
 	if err != nil {
 		return err

@@ -6455,7 +6455,10 @@
  "이미 붙어 있는 태그예요.": "Tag ini sudah ada.",
  "태그는 32개까지 붙일 수 있어요.": "Satu memori bisa memiliki hingga 32 tag.",
  "태그 추가": "Tambah tag",
- "태그를 붙였어요.": "Tag ditambahkan."
+ "태그를 붙였어요.": "Tag ditambahkan.",
+ "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Diarsipkan otomatis karena lama tidak dipakai. Agen tidak memakainya. Pulihkan untuk memakainya lagi.",
+ "보관된 기억": "Memori yang diarsipkan",
+ "보관된 기억이 없어요.": "Tidak ada memori yang diarsipkan."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

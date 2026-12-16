@@ -7711,3 +7711,7 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "바꾸지 못했어요 ({0}).": "Could not change it ({0}).",
   "태그 빼기: {0}": "Remove tag: {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Set aside automatically because it went unused for a long time. Agents don't use it. Restore it to use it again.",
+  "보관된 기억": "Archived memories",
+  "보관된 기억이 없어요.": "No archived memories." });
