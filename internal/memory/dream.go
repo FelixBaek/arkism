@@ -587,6 +587,16 @@ func autoPromoteConfidence() float64 {
 	return 0.85
 }
 
+// unreviewedAction decides a candidate no reviewer has looked at yet. Only what the person said
+// outright, or what the classifier is sure of, is activated now; the rest waits for the automated
+// reviewer, not for a person. Below the dream's own floor the caller reports low_confidence.
+func unreviewedAction(c Record, confidence, minConfidence float64) (string, string) {
+	if statedByUser(c) || confidence >= autoPromoteConfidence() || confidence < minConfidence {
+		return "approve", "auto_promoted " + c.Classification.Risk + " risk"
+	}
+	return "skip", "awaiting_review"
+}
+
 // statedByUser reports a claim taken from the person's own explicit words (basis explicit_user).
 func statedByUser(r Record) bool { return slices.Contains(r.Tags, "basis:explicit_user") }
 
@@ -622,14 +632,7 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	case verdict == "keep":
 		j.action, j.reason = "approve", "classified "+cl.Risk+" risk"
 	case verdict == "":
-		// No reviewer has looked yet. Only what the person said outright, or what the classifier is
-		// sure of, is activated now; the rest waits for the automated reviewer, not for a person.
-		// Below the dream's own floor the gate after this switch reports low_confidence.
-		if statedByUser(c) || j.confidence >= autoPromoteConfidence() || j.confidence < minConfidence {
-			j.action, j.reason = "approve", "auto_promoted "+cl.Risk+" risk"
-		} else {
-			j.action, j.reason = "skip", "awaiting_review"
-		}
+		j.action, j.reason = unreviewedAction(c, j.confidence, minConfidence)
 	default:
 		j.action, j.reason = "skip", "no_verdict"
 	}
