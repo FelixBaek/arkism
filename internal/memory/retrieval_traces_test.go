@@ -118,6 +118,7 @@ func TestRetrievalTraceFailureNeverBreaksTheSearch(t *testing.T) {
 	if got, err := f.svc.Search(testCtx, f.human, in); err != nil || len(got.Items) != len(want.Items) {
 		t.Fatal("a failed trace write changed the search", got, err)
 	}
+	retrievalTraceWrites.Wait() // the store fields change only while no write runs
 	repo.fail, repo.panics = nil, true
 	if got, err := f.svc.Search(testCtx, f.human, in); err != nil || len(got.Items) != len(want.Items) {
 		t.Fatal("a panicking trace store changed the search", got, err)
