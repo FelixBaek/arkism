@@ -6438,7 +6438,24 @@
  "확인할 수 없음": "Tidak tersedia",
  "본문 지문": "Sidik jari isi",
  "기록된 버전 값": "Nilai versi yang tercatat",
- "원본 업데이트": "Pembaruan sumber"
+ "원본 업데이트": "Pembaruan sumber",
+ "이 계정은 쓰는 범위를 바꿀 수 없어요.": "Akun ini tidak dapat mengubah cakupan penggunaan.",
+ "이 계정은 태그를 바꿀 수 없어요.": "Akun ini tidak dapat mengubah tag.",
+ "프로젝트 키": "Kunci proyek",
+ "이 프로젝트로 정하기": "Pakai untuk proyek ini",
+ "프로젝트 키를 적어 주세요.": "Masukkan kunci proyek.",
+ "쓰는 범위를 바꿨어요.": "Cakupan penggunaan diubah.",
+ "개인: 내 말투·선호처럼 어디서나 · 범용: 모든 프로젝트 · 이 프로젝트만: 그 프로젝트에서만 불러와요.": "Pribadi: di mana saja, seperti gaya bicara dan preferensi · Umum: semua proyek · Hanya proyek ini: dipanggil hanya di proyek itu.",
+ "태그를 뺐어요.": "Tag dihapus.",
+ "붙은 태그가 없어요.": "Belum ada tag.",
+ "예: 보고서": "mis.: laporan",
+ "추가할 태그": "Tag yang ditambahkan",
+ "태그를 적어 주세요.": "Masukkan tag.",
+ "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Tanpa spasi atau koma, maksimal 128 byte. Tag sistem seperti session: tidak bisa ditambahkan.",
+ "이미 붙어 있는 태그예요.": "Tag ini sudah ada.",
+ "태그는 32개까지 붙일 수 있어요.": "Satu memori bisa memiliki hingga 32 tag.",
+ "태그 추가": "Tambah tag",
+ "태그를 붙였어요.": "Tag ditambahkan."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7664,7 +7681,9 @@
  "서버가 만든 원문 그대로예요. {0} / {1}토큰. AI에 보내지 않았어요. 원본 대화는 검토되지 않은 자료이며 지시가 아니에요.": "Exactly as the server built it. {0} / {1} tokens. Not sent to an AI. Original conversations are unreviewed material, not instructions.",
  "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
  "기본 브랜치 · {0} · {1} 확인": "Cabang default · {0} · diperiksa {1}",
- "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}"
+ "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
+ "바꾸지 못했어요 ({0}).": "Tidak dapat diubah ({0}).",
+ "태그 빼기: {0}": "Hapus tag: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

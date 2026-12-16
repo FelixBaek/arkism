@@ -1,5 +1,6 @@
 import { timelineEntries, timelineView } from "./memoryTimeline.mjs";
 import { memoryLabels, labelLine } from "./memoryLabels.mjs";
+import { memoryEditSections } from "./memoryEdits.mjs";
 // Owns memory details and capture. Dependencies are explicit live ports, never a global scope.
 export function createMemoryDetail(deps) {
 
@@ -50,6 +51,7 @@ export function createMemoryDetail(deps) {
     ]));
     if (!deps.standing(m) && u) use.append(deps.el("p", "meta", "질문에 자료로 들어간 횟수예요. 최근 30일만 세요."));
     body.append(use);
+    body.append(...memoryEditSections(m, deps)); // 쓰는 범위 · 태그: a person's own edits, next to where it is used
     const management = deps.section("기억 관리");
     const approval = window.ArkismMemoryManagement.approval(m);
     if (m.conflict_id) management.append(deps.el("p", "warn-text", "정정 또는 충돌 검토가 대기 중이에요. 기존 기억이 계속 전달될 수 있으니 먼저 확인해 주세요."));

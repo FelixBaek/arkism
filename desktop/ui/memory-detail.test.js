@@ -333,3 +333,84 @@ test("a conflict whose old memory cannot be read says so", async () => {
   assert.match(texts(h.shell), /기존 기억을 불러오지 못했어요/);
   assert.equal(find(h.shell, "지금 기억 유지"), undefined);
 });
+
+// 쓰는 범위 · 태그 (memoryEdits.mjs): human-only edits of a live memory, POST …/reach and POST …/tags.
+const byLabel = (root, label) => all(root).find(node => node.tag === "button" && node.attrs["aria-label"] === label);
+const inputs = root => all(root).filter(node => node.tag === "input");
+
+test("a person changes a memory's reach from the detail, the current pick marked without a side bar", async () => {
+  const h = await setup({caps: {supersede: true}});
+  await h.ctx.memoryDetail({...memory, reach: "general"});
+  const general = find(h.shell, "범용"), personal = find(h.shell, "개인");
+  assert.match(general.className, /\bon\b/);
+  assert.equal(general.attrs["aria-pressed"], "true");
+  assert.equal(personal.attrs["aria-pressed"], "false");
+  click(general); await settle();
+  assert.equal(h.calls.filter(([route]) => route.endsWith("/reach")).length, 0, "the current pick sends nothing");
+  click(personal); await settle();
+  assert.deepEqual(h.calls.find(([route]) => route === "/v1/memories/m1/reach")[1], {scope: {workspace_id: "w"}, expected_revision: 4, reach: "personal"});
+  assert.equal(h.notices.at(-1), "쓰는 범위를 바꿨어요.");
+  assert.equal(h.reloads(), 1);
+});
+
+test("이 프로젝트만 asks for the project key before it sends", async () => {
+  const h = await setup({caps: {supersede: true}});
+  await h.ctx.memoryDetail(memory);
+  click(find(h.shell, "이 프로젝트만"));
+  const [key] = inputs(h.shell).filter(node => node.attrs["aria-label"] === "프로젝트 키");
+  key.value = "";
+  click(find(h.shell, "이 프로젝트로 정하기")); await settle();
+  assert.equal(key.validity, "프로젝트 키를 적어 주세요.");
+  assert.equal(h.calls.filter(([route]) => route.endsWith("/reach")).length, 0);
+  key.value = "  Owner/Repo ";
+  click(find(h.shell, "이 프로젝트로 정하기")); await settle();
+  assert.deepEqual(h.calls.find(([route]) => route.endsWith("/reach"))[1], {scope: {workspace_id: "w"}, expected_revision: 4, reach: "project", reach_project: "owner/repo"});
+});
+
+test("tags are added and removed one at a time; system tags stay out of reach", async () => {
+  const h = await setup({caps: {supersede: true}});
+  await h.ctx.memoryDetail({...memory, tags: ["capture", "session:abc", "보고", "repo:o/r"]});
+  assert.equal(byLabel(h.shell, "태그 빼기: session:abc"), undefined);
+  assert.equal(byLabel(h.shell, "태그 빼기: capture"), undefined);
+  click(byLabel(h.shell, "태그 빼기: 보고")); await settle();
+  assert.deepEqual(h.calls.find(([route]) => route === "/v1/memories/m1/tags")[1], {scope: {workspace_id: "w"}, expected_revision: 4, remove: ["보고"]});
+  assert.equal(h.notices.at(-1), "태그를 뺐어요.");
+  const [field] = inputs(h.shell).filter(node => node.attrs["aria-label"] === "추가할 태그");
+  for (const bad of ["두 단어", "sys:x", "보고"]) {
+    field.value = bad; click(find(h.shell, "태그 추가")); await settle();
+    assert.ok(field.validity, `${bad} is refused before it is sent`);
+  }
+  assert.equal(h.calls.filter(([route]) => route.endsWith("/tags")).length, 1);
+  field.value = " 주간 "; click(find(h.shell, "태그 추가")); await settle();
+  assert.deepEqual(h.calls.filter(([route]) => route.endsWith("/tags")).at(-1)[1], {scope: {workspace_id: "w"}, expected_revision: 4, add: ["주간"]});
+});
+
+test("reach and tag edits stay hidden without the right, on a waiting correction, and off active memories", async () => {
+  for (const [caps, m] of [[{propose: true, review_decide: true}, memory], [{supersede: true}, {...memory, conflict_id: "c1"}], [{supersede: true}, {...memory, status: "rejected"}]]) {
+    const h = await setup({caps});
+    await h.ctx.memoryDetail(m);
+    assert.equal(find(h.shell, "태그 추가"), undefined);
+    assert.equal(find(h.shell, "이 프로젝트만"), undefined);
+  }
+});
+
+test("a refused or stale edit says why and gives the controls back", async () => {
+  const h = await setup({caps: {supersede: true}, request: async () => { throw new Error("conflict"); }});
+  await h.ctx.memoryDetail(memory);
+  click(find(h.shell, "개인")); await settle();
+  assert.equal(h.notices.at(-1), "그새 바뀐 기억이에요. 다시 선택해 주세요.");
+  assert.equal(h.reloads(), 0);
+});
+
+test("memory edit helpers match the server's checks", async () => {
+  const {currentReach, editableTags, tagToAdd, reachBody} = await import("./modules/memoryEdits.mjs");
+  assert.equal(currentReach({kind: "user"}), "personal");
+  assert.equal(currentReach({kind: "procedural"}), "general");
+  assert.equal(currentReach({kind: "user", reach: "project"}), "project");
+  assert.deepEqual(editableTags({tags: ["capture", "event_id:x", "trace:y", "basis:z", "rule:always"]}), ["rule:always"]);
+  assert.deepEqual(tagToAdd({tags: []}, "x".repeat(129)), {error: "invalid"});
+  assert.deepEqual(tagToAdd({tags: Array.from({length: 32}, (_, i) => `t${i}`)}, "new"), {error: "full"});
+  assert.equal(reachBody({}, {revision: 1}, "project", " "), null);
+  assert.equal(reachBody({}, {revision: 1}, "everywhere"), null);
+  assert.deepEqual(reachBody({}, {revision: 1}, "general"), {scope: {}, expected_revision: 1, reach: "general"});
+});
