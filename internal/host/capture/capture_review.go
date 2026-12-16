@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -451,6 +452,12 @@ func captureMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		cmd = args[0]
 	}
+	if cmd == "drain" {
+		if err := captureIdentity(); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
 	// Only the automated paths (timers, hook-spawned drain) run as the harness service; the hook only
 	// spools, and commands a person types (review, stats, ...) keep that person's credential.
 	if sessionProcessorOn() && cmd != "hook" && cmd != "hermes-turn" {
@@ -534,4 +541,22 @@ func reflectProcessor(stdout io.Writer) error {
 func init() {
 	host.Register("capture", captureMain)
 	host.UtilityCounts = utilityCounts
+}
+
+// captureIdentity switches the drain to the PC's capture credential when the hook named one
+// (ARKISM_CAPTURE_TOKEN_FILE). Saving a conversation archive needs a human or service principal;
+// the agent credential the hook recalls with is refused, so every capture failed with it. The
+// capture credential's writes also carry the server instance id stored beside it.
+func captureIdentity() error {
+	file := os.Getenv("ARKISM_CAPTURE_TOKEN_FILE")
+	if file == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "capture.runtime-id"))
+	id := strings.TrimSpace(string(raw))
+	if decoded, hexErr := hex.DecodeString(id); err != nil || hexErr != nil || len(decoded) != 32 || !isFile(file) {
+		return runtimeErr("capture_identity_unavailable")
+	}
+	host.TokenFile, host.RuntimeID = file, id
+	return nil
 }

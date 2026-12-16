@@ -39,3 +39,32 @@ func TestCallSendsClientAndSessionLabels(t *testing.T) {
 		t.Fatal("empty label sent")
 	}
 }
+
+// The bound server instance id goes only with the credential it belongs to.
+func TestCallSendsRuntimeIDOnlyWithItsCredential(t *testing.T) {
+	var got []http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Clone())
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	file, other := filepath.Join(dir, "capture.token"), filepath.Join(dir, "other.token")
+	for _, f := range []string{file, other} {
+		if err := os.WriteFile(f, []byte("tok"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldURL, oldFile := BaseURL, TokenFile
+	defer func() { BaseURL, TokenFile, RuntimeID = oldURL, oldFile, "" }()
+	BaseURL, TokenFile, RuntimeID = srv.URL, file, "abc"
+	if _, err := Post("/v1/capture", map[string]any{}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PostWith(other, "/v1/search", map[string]any{}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Get("X-Arkism-Runtime-Id") != "abc" || got[1].Get("X-Arkism-Runtime-Id") != "" {
+		t.Fatal("runtime id sent wrongly", got)
+	}
+}
