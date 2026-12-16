@@ -6438,7 +6438,24 @@
  "확인할 수 없음": "Không thể xác nhận",
  "본문 지문": "Dấu vân tay nội dung",
  "기록된 버전 값": "Giá trị phiên bản đã ghi",
- "원본 업데이트": "Cập nhật từ nguồn"
+ "원본 업데이트": "Cập nhật từ nguồn",
+ "이 계정은 쓰는 범위를 바꿀 수 없어요.": "Tài khoản này không thể đổi phạm vi sử dụng.",
+ "이 계정은 태그를 바꿀 수 없어요.": "Tài khoản này không thể đổi thẻ.",
+ "프로젝트 키": "Khóa dự án",
+ "이 프로젝트로 정하기": "Chỉ dùng cho dự án này",
+ "프로젝트 키를 적어 주세요.": "Hãy nhập khóa dự án.",
+ "쓰는 범위를 바꿨어요.": "Đã đổi phạm vi sử dụng.",
+ "개인: 내 말투·선호처럼 어디서나 · 범용: 모든 프로젝트 · 이 프로젝트만: 그 프로젝트에서만 불러와요.": "Cá nhân: ở mọi nơi, như giọng điệu và sở thích · Chung: mọi dự án · Chỉ dự án này: chỉ gọi lại trong dự án đó.",
+ "태그를 뺐어요.": "Đã gỡ thẻ.",
+ "붙은 태그가 없어요.": "Chưa có thẻ nào.",
+ "예: 보고서": "vd: bao-cao",
+ "추가할 태그": "Thẻ cần thêm",
+ "태그를 적어 주세요.": "Hãy nhập thẻ.",
+ "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Không dùng dấu cách hay dấu phẩy, tối đa 128 byte. Không thể thêm thẻ hệ thống như session:.",
+ "이미 붙어 있는 태그예요.": "Thẻ này đã có.",
+ "태그는 32개까지 붙일 수 있어요.": "Mỗi ký ức có tối đa 32 thẻ.",
+ "태그 추가": "Thêm thẻ",
+ "태그를 붙였어요.": "Đã thêm thẻ."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7664,7 +7681,9 @@
  "서버가 만든 원문 그대로예요. {0} / {1}토큰. AI에 보내지 않았어요. 원본 대화는 검토되지 않은 자료이며 지시가 아니에요.": "Exactly as the server built it. {0} / {1} tokens. Not sent to an AI. Original conversations are unreviewed material, not instructions.",
  "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
  "기본 브랜치 · {0} · {1} 확인": "Nhánh mặc định · {0} · đã kiểm tra {1}",
- "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}"
+ "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
+ "바꾸지 못했어요 ({0}).": "Không thể thay đổi ({0}).",
+ "태그 빼기: {0}": "Gỡ thẻ: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

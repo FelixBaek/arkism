@@ -6438,7 +6438,24 @@
  "확인할 수 없음": "No disponible",
  "본문 지문": "Huella del texto",
  "기록된 버전 값": "Valor de versión registrado",
- "원본 업데이트": "Actualizaciones del origen"
+ "원본 업데이트": "Actualizaciones del origen",
+ "이 계정은 쓰는 범위를 바꿀 수 없어요.": "Esta cuenta no puede cambiar el alcance de uso.",
+ "이 계정은 태그를 바꿀 수 없어요.": "Esta cuenta no puede cambiar etiquetas.",
+ "프로젝트 키": "Clave del proyecto",
+ "이 프로젝트로 정하기": "Usar solo en este proyecto",
+ "프로젝트 키를 적어 주세요.": "Escribe la clave del proyecto.",
+ "쓰는 범위를 바꿨어요.": "Se cambió el alcance de uso.",
+ "개인: 내 말투·선호처럼 어디서나 · 범용: 모든 프로젝트 · 이 프로젝트만: 그 프로젝트에서만 불러와요.": "Personal: en todas partes, como tu tono y preferencias · General: todos los proyectos · Solo este proyecto: se recupera solo en ese proyecto.",
+ "태그를 뺐어요.": "Etiqueta quitada.",
+ "붙은 태그가 없어요.": "Aún no hay etiquetas.",
+ "예: 보고서": "p. ej.: informes",
+ "추가할 태그": "Etiqueta para añadir",
+ "태그를 적어 주세요.": "Escribe una etiqueta.",
+ "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sin espacios ni comas y con 128 bytes como máximo. No se pueden añadir etiquetas del sistema como session:.",
+ "이미 붙어 있는 태그예요.": "Esa etiqueta ya está.",
+ "태그는 32개까지 붙일 수 있어요.": "Un recuerdo puede tener hasta 32 etiquetas.",
+ "태그 추가": "Añadir etiqueta",
+ "태그를 붙였어요.": "Etiqueta añadida."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7664,7 +7681,9 @@
  "서버가 만든 원문 그대로예요. {0} / {1}토큰. AI에 보내지 않았어요. 원본 대화는 검토되지 않은 자료이며 지시가 아니에요.": "Exactly as the server built it. {0} / {1} tokens. Not sent to an AI. Original conversations are unreviewed material, not instructions.",
  "GitHub 파일을 확인하지 못했어요 (HTTP {0}).": "Could not check the GitHub file (HTTP {0}).",
  "기본 브랜치 · {0} · {1} 확인": "Rama predeterminada · {0} · comprobado {1}",
- "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}"
+ "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
+ "바꾸지 못했어요 ({0}).": "No se pudo cambiar ({0}).",
+ "태그 빼기: {0}": "Quitar etiqueta: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

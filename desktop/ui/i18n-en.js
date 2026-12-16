@@ -7690,3 +7690,24 @@ Object.assign(window.ArkismI18nEN.strings, {
   "본문 지문": "Body fingerprint",
   "기록된 버전 값": "Recorded version value",
   "원본 업데이트": "Source updates" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "이 계정은 쓰는 범위를 바꿀 수 없어요.": "This account cannot change where this memory is used.",
+  "이 계정은 태그를 바꿀 수 없어요.": "This account cannot change tags.",
+  "프로젝트 키": "Project key",
+  "이 프로젝트로 정하기": "Use for this project",
+  "프로젝트 키를 적어 주세요.": "Enter the project key.",
+  "쓰는 범위를 바꿨어요.": "Changed where this memory is used.",
+  "개인: 내 말투·선호처럼 어디서나 · 범용: 모든 프로젝트 · 이 프로젝트만: 그 프로젝트에서만 불러와요.": "Personal: everywhere, like your tone and preferences · General: every project · This project only: recalled only in that project.",
+  "태그를 뺐어요.": "Removed the tag.",
+  "붙은 태그가 없어요.": "No tags yet.",
+  "예: 보고서": "e.g. reports",
+  "추가할 태그": "Tag to add",
+  "태그를 적어 주세요.": "Enter a tag.",
+  "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Use no spaces or commas and at most 128 bytes. System tags such as session: cannot be added.",
+  "이미 붙어 있는 태그예요.": "This tag is already there.",
+  "태그는 32개까지 붙일 수 있어요.": "A memory can have up to 32 tags.",
+  "태그 추가": "Add tag",
+  "태그를 붙였어요.": "Added the tag." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "바꾸지 못했어요 ({0}).": "Could not change it ({0}).",
+  "태그 빼기: {0}": "Remove tag: {0}" });
