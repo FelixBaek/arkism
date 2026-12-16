@@ -51,8 +51,8 @@ func TestRedactWriteMasksDeterministicallyPerSpace(t *testing.T) {
 
 // Without a session archive key the mask still holds within the process.
 func TestSecretMaskerWithoutArchiveKey(t *testing.T) {
-	svc := &Service{}
-	if svc.secretMasker(scopeA)("JWT", "v") != svc.secretMasker(scopeA)("JWT", "v") || svc.secretMasker(scopeA)("JWT", "v") == svc.secretMasker(scopeB)("JWT", "v") {
+	first, again := &Service{}, &Service{}
+	if first.secretMasker(scopeA)("JWT", "v") != again.secretMasker(scopeA)("JWT", "v") || first.secretMasker(scopeA)("JWT", "v") == first.secretMasker(scopeB)("JWT", "v") {
 		t.Fatal("fallback mask")
 	}
 }

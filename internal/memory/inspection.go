@@ -58,42 +58,10 @@ func inspectCreateMasked(in CreateInput, file bool, mask secretscan.Masker) (Cre
 	if json.Unmarshal(raw, &object) != nil {
 		return CreateInput{}, report, ErrInvalid
 	}
-	var walk func(any, bool) (any, error)
-	walk = func(v any, redactable bool) (any, error) {
-		switch x := v.(type) {
-		case string:
-			clean, e := inspectString(x, in.OnSecret, redactable, mask, &report)
-			if e != nil {
-				return nil, e
-			}
-			return clean, nil
-		case []any:
-			for i, value := range x {
-				clean, e := walk(value, redactable)
-				if e != nil {
-					return nil, e
-				}
-				x[i] = clean
-			}
-			return x, nil
-		case map[string]any:
-			for k, value := range x {
-				// References, identity and scope cannot be silently rewritten by redaction.
-				allowed := redactable && k != "source_id" && k != "id" && k != "collection" && k != "run_id" && k != "evaluation_id" && k != "skill_id" && k != "skill_version"
-				clean, e := walk(value, allowed)
-				if e != nil {
-					return nil, e
-				}
-				x[k] = clean
-			}
-			return x, nil
-		default:
-			return v, nil
-		}
-	}
+	walker := inspectWalker{onSecret: in.OnSecret, mask: mask, report: &report}
 	for k, v := range object {
 		redactable := k == "text" || k == "summary" || k == "keywords" || k == "sources" || k == "reflection"
-		clean, e := walk(v, redactable)
+		clean, e := walker.walk(v, redactable)
 		if e != nil {
 			return CreateInput{}, report, e
 		}
@@ -117,6 +85,43 @@ func inspectCreateMasked(in CreateInput, file bool, mask secretscan.Masker) (Cre
 		return CreateInput{}, report, ErrInvalid
 	}
 	return out, report, nil
+}
+
+// inspectWalker inspects every string of a decoded create input.
+type inspectWalker struct {
+	onSecret string
+	mask     secretscan.Masker
+	report   *Inspection
+}
+
+// unredactable are references, identity and scope: redaction cannot silently rewrite them.
+var unredactable = map[string]bool{"source_id": true, "id": true, "collection": true, "run_id": true, "evaluation_id": true, "skill_id": true, "skill_version": true}
+
+func (w inspectWalker) walk(v any, redactable bool) (any, error) {
+	switch x := v.(type) {
+	case string:
+		return inspectString(x, w.onSecret, redactable, w.mask, w.report)
+	case []any:
+		for i, value := range x {
+			clean, e := w.walk(value, redactable)
+			if e != nil {
+				return nil, e
+			}
+			x[i] = clean
+		}
+		return x, nil
+	case map[string]any:
+		for k, value := range x {
+			clean, e := w.walk(value, redactable && !unredactable[k])
+			if e != nil {
+				return nil, e
+			}
+			x[k] = clean
+		}
+		return x, nil
+	default:
+		return v, nil
+	}
 }
 
 // inspectString records personal data in report and redacts secrets when allowed.
