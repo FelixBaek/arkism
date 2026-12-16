@@ -1,8 +1,12 @@
 package memory
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"strings"
+	"sync"
 
 	"github.com/FelixBaek/arkism/internal/secretscan"
 )
@@ -33,7 +37,15 @@ func inspectCreate(in CreateInput) (CreateInput, Inspection, error) {
 	return inspectCreateInput(in, false)
 }
 
+// inspectCreateInput inspects a write that cannot redact (no space mask key):
+// OnSecret "redact" is refused like "block" when a secret is found.
 func inspectCreateInput(in CreateInput, file bool) (CreateInput, Inspection, error) {
+	return inspectCreateMasked(in, file, nil)
+}
+
+// inspectCreateMasked inspects a write; mask is the space's secret mask
+// (Service.secretMasker) used when in.OnSecret is "redact".
+func inspectCreateMasked(in CreateInput, file bool, mask secretscan.Masker) (CreateInput, Inspection, error) {
 	report := Inspection{RulesVersion: inspectionVersion}
 	if in.OnSecret != "" && in.OnSecret != "block" && in.OnSecret != "redact" || !validSensitivity(in.Sensitivity) {
 		return CreateInput{}, report, ErrInvalid
@@ -50,7 +62,7 @@ func inspectCreateInput(in CreateInput, file bool) (CreateInput, Inspection, err
 	walk = func(v any, redactable bool) (any, error) {
 		switch x := v.(type) {
 		case string:
-			clean, e := inspectString(x, in.OnSecret, redactable, &report)
+			clean, e := inspectString(x, in.OnSecret, redactable, mask, &report)
 			if e != nil {
 				return nil, e
 			}
@@ -108,22 +120,70 @@ func inspectCreateInput(in CreateInput, file bool) (CreateInput, Inspection, err
 }
 
 // inspectString records personal data in report and redacts secrets when allowed.
-func inspectString(x, onSecret string, redactable bool, report *Inspection) (string, error) {
+func inspectString(x, onSecret string, redactable bool, mask secretscan.Masker, report *Inspection) (string, error) {
 	if personalPattern.MatchString(x) {
 		report.PersonalData = true
 	}
-	if containsSecret(x) {
-		if onSecret != "redact" || !redactable {
-			return "", ErrSecretDetected
-		}
-		x = redactSecrets(x)
-		report.Redacted = true
-		if containsSecret(x) {
-			return "", ErrSecretDetected
-		}
+	if !redactable {
+		onSecret = "block"
 	}
-	return x, nil
+	clean, counts, err := scrubText(x, onSecret, mask)
+	if err != nil {
+		return "", err
+	}
+	report.Redacted = report.Redacted || len(counts) > 0
+	return clean, nil
 }
+
+// scrubText is the write gate's one decision for a text: no secret passes it.
+// onSecret "redact" with a mask replaces each secret by mask and returns the
+// count per kind (never a value); anything else refuses with ErrSecretDetected.
+func scrubText(x, onSecret string, mask secretscan.Masker) (string, map[string]int, error) {
+	if !containsSecret(x) {
+		return x, nil, nil
+	}
+	if onSecret != "redact" || mask == nil {
+		return "", nil, ErrSecretDetected
+	}
+	clean, counts := secretscan.RedactWith(x, mask)
+	if containsSecret(clean) {
+		return "", nil, ErrSecretDetected
+	}
+	observeSecretRedactions(counts)
+	return clean, counts, nil
+}
+
+// scrubBeforeWrite applies the write policy to text bound for storage in
+// scope: "block" (or "") refuses a secret, "redact" masks each one as
+// [REDACTED:<KIND>:<hash>] under the space's mask key.
+func (s *Service) scrubBeforeWrite(scope Scope, text, onSecret string) (string, map[string]int, error) {
+	return scrubText(text, onSecret, s.secretMasker(scope))
+}
+
+// secretMaskLabel separates the mask key from every other use of the root key.
+const secretMaskLabel = "arkism/secret-mask/v1"
+
+// fallbackMaskKey is a process-local root for servers without a session
+// archive key: masks then repeat only within one process lifetime.
+var fallbackMaskKey = sync.OnceValue(func() []byte {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	return key
+})
+
+// secretMasker masks secrets for one space (workspace and project). The key is
+// HMAC(root, label, space) where root is the session archive key the daemon
+// already holds, so no new secret is stored and spaces never share masks.
+func (s *Service) secretMasker(scope Scope) secretscan.Masker {
+	root := s.SessionArchiveKey
+	if len(root) != 32 {
+		root = fallbackMaskKey()
+	}
+	m := hmac.New(sha256.New, root)
+	m.Write([]byte(secretMaskLabel + "\x00" + scope.WorkspaceID + "\x00" + scope.ProjectID))
+	return secretscan.HashMask(m.Sum(nil))
+}
+
 func inspectedCreateLimits(out CreateInput, file bool) bool {
 	// Empty original data does not become meaningful merely by passing a scanner.
 	if !file && strings.TrimSpace(out.Text) == "" || len(out.Text) > 64000 || len(out.Summary) > 8000 {

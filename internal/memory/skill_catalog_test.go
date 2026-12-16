@@ -2,6 +2,7 @@ package memory
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -54,7 +55,7 @@ func TestImportSkillCanRedactExampleSecrets(t *testing.T) {
 		t.Fatal("redacted import", err)
 	}
 	source, err := f.repo.Get(testCtx, "sources", scopeA, result.Record.Sources[0].SourceID)
-	if err != nil || source.Text != "# Example\n\n[REDACTED]" || containsSecret(source.Text) {
+	if err != nil || source.Text != "# Example\n\n"+f.svc.secretMasker(scopeA)("LABELED_VALUE", "synthetic-example") || containsSecret(source.Text) || strings.Contains(source.Text, "synthetic-example") {
 		t.Fatal("secret example retained", err)
 	}
 }

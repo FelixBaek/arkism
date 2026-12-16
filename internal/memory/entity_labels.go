@@ -224,5 +224,9 @@ func (c SpaceConfig) entityLabelPrompt() string {
 	return out
 }
 
-// redactedName: a stated name a defense rule ("[redacted]") or the secret scan ("[REDACTED]") cut is dropped.
-func redactedName(name string) bool { return strings.Contains(strings.ToLower(name), spaceRedactMark) }
+// redactedName: a stated name a defense rule ("[redacted]") or the secret scan
+// ("[REDACTED]", "[REDACTED:<KIND>:<hash>]") cut is dropped.
+func redactedName(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.Contains(lower, spaceRedactMark) || strings.Contains(lower, "[redacted:")
+}

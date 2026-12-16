@@ -46,7 +46,8 @@ type Service struct {
 	SkillScope Scope
 	// SessionArchiveKey is the 32-byte AES-256-GCM key for session-archive
 	// chunks. Unset or wrong-length keys make chunk writes and raw reads
-	// unavailable; nothing else in the service shares this key.
+	// unavailable. Nothing else uses this key directly; secretMasker derives
+	// its per-space mask keys from it by HMAC under a separate label.
 	SessionArchiveKey []byte
 	// WebhookKey is the 32-byte AES-256-GCM key sealing webhook signing secrets
 	// (MEMORY_WEBHOOK_KEY). Unset: webhooks cannot be created or signed.
@@ -744,7 +745,7 @@ func createFieldsOversized(in CreateInput, file *textArtifact) bool {
 }
 
 func (s *Service) inspectCreateRequest(ctx context.Context, token, col string, in CreateInput, file *textArtifact) (CreateInput, Inspection, error) {
-	clean, inspection, inspectionErr := inspectCreateInput(in, file != nil)
+	clean, inspection, inspectionErr := inspectCreateMasked(in, file != nil, s.secretMasker(in.Scope))
 	if file != nil {
 		fileInspection, err := inspectArtifactText(file.content, file.metadata.Data.MIME)
 		if err != nil && (inspectionErr == nil || err == ErrSecretDetected) {

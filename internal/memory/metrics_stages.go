@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 )
@@ -96,7 +97,36 @@ func stageFamilies() []metricFamily {
 			extract.points = append(extract.points, histogramPoint([][2]string{{"stage", key[1]}}, *h))
 		}
 	}
-	return []metricFamily{lanes, extract, ops, opDur, docs, hooks}
+	return []metricFamily{lanes, extract, ops, opDur, docs, hooks, secretRedactionFamily()}
+}
+
+// secretRedactions counts values masked at the write gate by kind (a
+// secretscan rule name). Only counts and kinds are kept, never a value.
+var secretRedactions struct {
+	sync.Mutex
+	byKind map[string]uint64
+}
+
+func observeSecretRedactions(counts map[string]int) {
+	secretRedactions.Lock()
+	defer secretRedactions.Unlock()
+	if secretRedactions.byKind == nil {
+		secretRedactions.byKind = map[string]uint64{}
+	}
+	for kind, n := range counts {
+		secretRedactions.byKind[metricLabel(kind)] += uint64(n)
+	}
+}
+
+func secretRedactionFamily() metricFamily {
+	f := metricFamily{name: "arkism_secret_redactions_total", help: "Secrets masked before storage, by kind.", kind: "counter"}
+	secretRedactions.Lock()
+	defer secretRedactions.Unlock()
+	for kind, n := range secretRedactions.byKind {
+		f.points = append(f.points, metricPoint{labels: [][2]string{{"kind", kind}}, value: float64(n)})
+	}
+	sort.Slice(f.points, func(i, j int) bool { return f.points[i].labels[0][1] < f.points[j].labels[0][1] })
+	return f
 }
 
 // JobQueueStat is one job kind's open work across every space this server's worker serves.

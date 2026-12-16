@@ -6,7 +6,10 @@ package secretscan
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"math"
 	"regexp"
 	"slices"
@@ -30,23 +33,63 @@ const badReference = `~[^/\s,;"']|\.[a-z]*[^a-z./\s,;"']|(?:\.\.?|~)?/[^\s,;/"'.
 
 // Deterministic local defence; policy authorization still has to inspect the
 // sanitized complete payload. These patterns are not a universal DLP engine.
-// Rules are the named secret shapes. Contains also runs the high-entropy scanner.
-var Rules = []*regexp.Regexp{
-	regexp.MustCompile(`(?:비밀번호|비밀키|인증토큰)\s*[:=]\s*` + secretValue),
-	regexp.MustCompile(`(?s)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----`),
-	regexp.MustCompile(`(?s)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*`),
+// NamedRules are the named secret shapes; Name is the redaction type (upper
+// snake case). Contains also runs the high-entropy scanners.
+var NamedRules = []Rule{
+	{"KO_LABELED_VALUE", regexp.MustCompile(`(?:비밀번호|비밀키|인증토큰)\s*[:=]\s*` + secretValue), labeledValue},
+	{"PRIVATE_KEY", regexp.MustCompile(`(?s)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----`), nil},
+	{"PRIVATE_KEY", regexp.MustCompile(`(?s)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*`), nil},
 	// user:password@host inside one value: never across JSON quotes ("http://h:8888","x":"a@b" is not one).
-	regexp.MustCompile(`(?i)\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|https?)://(?:[^\s/@:"\\]|\\.)+:(?:[^\s@"\\]|\\.)+@[^\s"']+`),
-	regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+[a-z0-9._~+/=-]+`),
-	regexp.MustCompile(`\beyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`),
-	regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`),
-	regexp.MustCompile(`\bAIza[a-zA-Z0-9_-]{20,}\b`),
-	regexp.MustCompile(`\b(?:gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,})\b`),
-	regexp.MustCompile(`\bxox[baprs]-[a-zA-Z0-9-]{10,}\b`),
+	{"URL_CREDENTIALS", regexp.MustCompile(`(?i)\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|https?)://(?:[^\s/@:"\\]|\\.)+:(?:[^\s@"\\]|\\.)+@[^\s"']+`), nil},
+	{"AUTH_HEADER", regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+[a-z0-9._~+/=-]+`), schemeValue},
+	{"JWT", regexp.MustCompile(`\beyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`), nil},
+	{"AWS_ACCESS_KEY", regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`), nil},
+	{"GOOGLE_API_KEY", regexp.MustCompile(`\bAIza[a-zA-Z0-9_-]{20,}\b`), nil},
+	{"GITHUB_TOKEN", regexp.MustCompile(`\b(?:gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,})\b`), nil},
+	{"SLACK_TOKEN", regexp.MustCompile(`\bxox[baprs]-[a-zA-Z0-9-]{10,}\b`), nil},
 	// Chat bot tokens: base64 bot id . timestamp . HMAC.
-	regexp.MustCompile(`\b[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40}\b`),
-	regexp.MustCompile(`\b(?:sk|al|rk)-(?:[a-zA-Z0-9_-]{12,})\b`),
-	regexp.MustCompile(`(?i)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|password|passwd|secret|비밀번호)\\?["']?\s*[:=]\s*` + secretValue),
+	{"BOT_TOKEN", regexp.MustCompile(`\b[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40}\b`), nil},
+	// Model provider keys (sk-, sk-ant-, al-, rk-).
+	{"PROVIDER_API_KEY", regexp.MustCompile(`\b(?:sk|al|rk)-(?:[a-zA-Z0-9_-]{12,})\b`), nil},
+	{"STRIPE_KEY", regexp.MustCompile(`\b(?:sk|rk)_(?:live|test)_[a-zA-Z0-9]{16,}\b`), nil},
+	{"LABELED_VALUE", regexp.MustCompile(`(?i)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|password|passwd|secret|비밀번호)\\?["']?\s*[:=]\s*` + secretValue), labeledValue},
+}
+
+// EntropyKind is the redaction type of an unnamed high-entropy token.
+const EntropyKind = "HIGH_ENTROPY"
+
+// Rule is one named secret shape.
+type Rule struct {
+	Name    string
+	Pattern *regexp.Regexp
+	// value cuts the secret out of a match (drops a label or scheme) so the
+	// same secret masks alike however it was written; nil keeps the match.
+	value func(string) string
+}
+
+// Rules are the NamedRules patterns, in the same order.
+var Rules = func() []*regexp.Regexp {
+	out := make([]*regexp.Regexp, len(NamedRules))
+	for i, r := range NamedRules {
+		out[i] = r.Pattern
+	}
+	return out
+}()
+
+// labeledValue is the value after "name:" or "name=", unquoted.
+func labeledValue(m string) string {
+	if i := strings.IndexAny(m, ":="); i >= 0 {
+		m = m[i+1:]
+	}
+	return strings.Trim(m, " \t\"'\\")
+}
+
+// schemeValue is the credential after "Bearer " or "Basic ".
+func schemeValue(m string) string {
+	if i := strings.IndexAny(m, " \t"); i >= 0 {
+		return strings.TrimSpace(m[i:])
+	}
+	return m
 }
 
 // Personal is e-mail addresses, mobile numbers and resident registration numbers.
@@ -55,7 +98,8 @@ var Personal = regexp.MustCompile(`(?i)([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b
 // RawOutput marks raw tool output or a raw conversation pasted into a transfer.
 var RawOutput = regexp.MustCompile(`(?i)\b(?:tool_output|raw_output|raw_conversation)\b`)
 
-// Contains is the one secret detector: named rules, then unnamed high-entropy tokens.
+// Contains is the one secret detector: named rules, then unnamed high-entropy
+// tokens, then shorter high-entropy values right after a secret keyword.
 func Contains(s string) bool {
 	for _, r := range Rules {
 		if r.MatchString(s) {
@@ -64,25 +108,66 @@ func Contains(s string) bool {
 	}
 	var scan Scanner
 	scan.Feed(s)
-	return scan.Close()
+	return scan.Close() || len(nearKeywordTokens(s)) > 0
 }
+
+// Masker returns the text that replaces one detected value of a kind
+// (a NamedRules name or EntropyKind).
+type Masker func(kind, value string) string
 
 // Redact replaces every rule match and every high-entropy token with mask.
 func Redact(s, mask string) string {
-	for _, rule := range Rules {
-		s = rule.ReplaceAllLiteralString(s, mask)
+	out, _ := RedactWith(s, func(string, string) string { return mask })
+	return out
+}
+
+// RedactWith replaces every detection with mask(kind, value) and counts the
+// replacements per kind. The counts never carry a value.
+func RedactWith(s string, mask Masker) (string, map[string]int) {
+	counts := map[string]int{}
+	for _, rule := range NamedRules {
+		s = rule.Pattern.ReplaceAllStringFunc(s, func(m string) string {
+			counts[rule.Name]++
+			if rule.value != nil {
+				m = rule.value(m)
+			}
+			return mask(rule.Name, m)
+		})
+	}
+	var spans [][2]int
+	scan := Scanner{OnToken: func(start, end int) { spans = append(spans, [2]int{start, end}) }}
+	scan.Feed(s)
+	scan.Close()
+	s = replaceSpans(s, spans, mask, counts)
+	return replaceSpans(s, nearKeywordTokens(s), mask, counts), counts
+}
+
+// replaceSpans masks the ordered, disjoint byte spans of s as EntropyKind.
+func replaceSpans(s string, spans [][2]int, mask Masker, counts map[string]int) string {
+	if len(spans) == 0 {
+		return s
 	}
 	var out strings.Builder
 	last := 0
-	scan := Scanner{OnToken: func(start, end int) {
-		out.WriteString(s[last:start])
-		out.WriteString(mask)
-		last = end
-	}}
-	scan.Feed(s)
-	scan.Close()
+	for _, sp := range spans {
+		out.WriteString(s[last:sp[0]])
+		out.WriteString(mask(EntropyKind, s[sp[0]:sp[1]]))
+		counts[EntropyKind]++
+		last = sp[1]
+	}
 	out.WriteString(s[last:])
 	return out.String()
+}
+
+// HashMask masks a value as [REDACTED:<KIND>:<8 hex>]: the first 8 hex digits
+// of HMAC-SHA256(key, value). The same value under the same key masks alike, so
+// a repeated secret stays visible as repeated; the value cannot be recovered.
+func HashMask(key []byte) Masker {
+	return func(kind, value string) string {
+		m := hmac.New(sha256.New, key)
+		m.Write([]byte(value))
+		return "[REDACTED:" + kind + ":" + hex.EncodeToString(m.Sum(nil))[:8] + "]"
+	}
 }
 
 // Transferable reports text that may leave the server or the host: no secret,
@@ -149,7 +234,7 @@ func (s *Scanner) Feed(p string) {
 }
 
 func (s *Scanner) endToken() {
-	if s.n > 0 && !s.blob && highEntropyToken(s.tok[:min(s.n, len(s.tok))], s.n) {
+	if s.n > 0 && !s.blob && highEntropyToken(s.tok[:min(s.n, len(s.tok))], s.n, entropyMinLen, entropyMinKey) {
 		s.found = true
 		if s.OnToken != nil {
 			s.OnToken(s.at-s.n, s.at)
@@ -164,15 +249,16 @@ func (s *Scanner) Close() bool {
 	return s.found
 }
 
-// highEntropyToken judges one token. tok holds at most entropyMaxLen+1 bytes; n is its full length.
-func highEntropyToken(tok []byte, n int) bool {
-	if n < entropyMinLen || n > entropyMaxLen || hashDigestPrefix.Match(tok) || encodedText(tok) {
+// highEntropyToken judges one token of at least minLen bytes whose key
+// material is at least minKey. tok holds at most entropyMaxLen+1 bytes; n is its full length.
+func highEntropyToken(tok []byte, n, minLen, minKey int) bool {
+	if n < minLen || n > entropyMaxLen || hashDigestPrefix.Match(tok) || encodedText(tok) || allowedToken(tok) {
 		return false
 	}
 	key := keyMaterial(tok)
 	classes, lower, upper, digit := charClasses(key)
 	// Without a digit it is a word or an identifier ("TestABrokenScannerIsAnErrorNotAPass").
-	if len(key) < entropyMinKey || digit == 0 || wordLike(key, classes, lower, upper) {
+	if len(key) < minKey || digit == 0 || wordLike(key, classes, lower, upper) {
 		return false
 	}
 	return shannonBits(key) >= entropyMinBits
@@ -253,6 +339,57 @@ func shannonBits(key []byte) float64 {
 		}
 	}
 	return bits
+}
+
+// allowedPattern is what is never a secret on its own: a 40- or 64-digit hex
+// digest (git commit ids, sha256 sums) and a UUID.
+var allowedPattern = regexp.MustCompile(`^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
+
+func allowedToken(tok []byte) bool { return allowedPattern.Match(tok) }
+
+// Near a secret keyword a shorter value counts: "my deploy token is <20+
+// random characters>" names what the value is. The keyword must stand as its
+// own word (api_key, x-auth, "credentials"), so "monkey" or "keyboard" is not one.
+const (
+	nearKeywordMinLen = 20
+	nearKeywordMinKey = 16
+	nearKeywordWindow = 40 // bytes from the end of the keyword to the start of the value
+)
+
+var (
+	secretKeyword = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:tokens?|secrets?|keys?|passwords?|passwd|auth(?:orization)?|credentials?)(?:[^a-z]|$)|비밀번호|비밀키|인증토큰`)
+	keywordValue  = regexp.MustCompile(`[A-Za-z0-9_+/-]{20,}`)
+)
+
+// nearKeywordTokens returns the byte spans of high-entropy values that start
+// within nearKeywordWindow bytes after a secret keyword on the same line. A
+// data URI payload (";base64,") is a blob, not a value.
+func nearKeywordTokens(s string) [][2]int {
+	var out [][2]int
+	ends := secretKeyword.FindAllStringIndex(s, -1)
+	if len(ends) == 0 {
+		return nil
+	}
+	for _, v := range keywordValue.FindAllStringIndex(s, -1) {
+		if keywordBefore(s, ends, v[0]) && !strings.HasSuffix(s[:v[0]], ";base64,") && highEntropyToken([]byte(s[v[0]:v[1]]), v[1]-v[0], nearKeywordMinLen, nearKeywordMinKey) {
+			out = append(out, [2]int{v[0], v[1]})
+		}
+	}
+	return out
+}
+
+// keywordBefore reports a keyword ending at most nearKeywordWindow bytes before
+// start, with no line break in between.
+func keywordBefore(s string, keywords [][]int, start int) bool {
+	for _, k := range keywords {
+		if k[1] > start {
+			return false
+		}
+		if start-k[1] <= nearKeywordWindow && !strings.ContainsAny(s[k[1]:start], "\r\n") {
+			return true
+		}
+	}
+	return false
 }
 
 var uuidPattern = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
