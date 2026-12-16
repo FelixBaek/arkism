@@ -336,10 +336,10 @@ func TestToolContractStatusAndVersionPattern(t *testing.T) {
 			t.Fatalf("work tool %d differs from host.WorkTools", i)
 		}
 	}
-	if strings.Join(names, ",") != "save_work,resume_work,list_work,search_session_archives,recall_at,trace_memory_sources,read_session_message,record_memory_usage,route_skills,enable_tool,load_skill,read_skill_file,record_skill_usage,refresh_skills,run_workflow,list_workflow_runs,get_workflow,wait_workflow,cancel_workflow,decide_workflow,list_crew,start_flow_improvement,get_flow_improvement,list_flow_improvements,advance_flow_improvement,recall,router_status,remember,search_knowledge,recall_digest,read_wiki,reflect,browse_memory,code_search_symbols,code_callers,code_callees,code_impact,recent_sessions,recall_for_role,expand_knowledge_graph,handoff_work,send_session_message,read_session_messages,propose_directive,propose_mental_model,propose_memory_update,propose_invalidation,propose_change,add_document,read_document,cancel_job,read_space_config" {
+	if strings.Join(names, ",") != "save_work,resume_work,list_work,search_session_archives,recall_at,trace_memory_sources,read_session_message,record_memory_usage,route_skills,list_skill_categories,enable_tool,load_skill,read_skill_file,record_skill_usage,refresh_skills,run_workflow,list_workflow_runs,get_workflow,wait_workflow,cancel_workflow,decide_workflow,list_crew,start_flow_improvement,get_flow_improvement,list_flow_improvements,advance_flow_improvement,recall,router_status,remember,search_knowledge,recall_digest,read_wiki,reflect,browse_memory,code_search_symbols,code_callers,code_callees,code_impact,recent_sessions,recall_for_role,expand_knowledge_graph,handoff_work,send_session_message,read_session_messages,propose_directive,propose_mental_model,propose_memory_update,propose_invalidation,propose_change,add_document,read_document,cancel_job,read_space_config" {
 		t.Fatal(names)
 	}
-	if _, err := routeSkills("  "); err == nil {
+	if _, err := routeSkills("  ", ""); err == nil {
 		t.Fatal("blank query")
 	}
 }
@@ -483,7 +483,7 @@ const versionReply = `{"id":"skill-v1","skill_id":"agent/example","analysis":{"n
 func TestRouteSkills(t *testing.T) {
 	swapRouter(t)
 	calls := fakeRequest(t, `{"selected_id":"skill-v1","provider":"rules","judgments":[],"degraded":[]}`, versionReply)
-	out, err := routeSkills("example task")
+	out, err := routeSkills("example task", "")
 	if err != nil || field(asList(field(out, "skills"))[0], "id") != "agent/example" || len(*calls) != 2 {
 		t.Fatal(out, err)
 	}
@@ -492,7 +492,7 @@ func TestRouteSkills(t *testing.T) {
 		t.Fatal("rules pick shown as confirmed", out)
 	}
 	fakeRequest(t, `{"selected_id":"skill-v1","provider":"jev","judgments":[],"degraded":[]}`, versionReply)
-	if out, err = routeSkills("example task"); err != nil || field(asList(field(out, "skills"))[0], "unconfirmed") == true {
+	if out, err = routeSkills("example task", ""); err != nil || field(asList(field(out, "skills"))[0], "unconfirmed") == true {
 		t.Fatal("judge pick shown as unconfirmed", out, err)
 	}
 	version := func(i string) string {
@@ -500,7 +500,7 @@ func TestRouteSkills(t *testing.T) {
 	}
 	fakeRequest(t, `{"selected_id":"","provider":"jev","degraded":["jev_uncertain"],"judgments":[{"id":"skill-a","suitability":0.4},{"id":"skill-b","suitability":1.5},{"id":"skill-c","suitability":0.9}]}`,
 		version("skill-b"), version("skill-c"))
-	out, err = routeSkills("task")
+	out, err = routeSkills("task", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +514,7 @@ func TestRouteSkills(t *testing.T) {
 func TestRouteSkillsReportsLoadAndOutcome(t *testing.T) {
 	swapRouter(t)
 	fakeRequest(t, `{"selected_id":"skill-v1","route_id":"route-1","provider":"jev","judgments":[],"degraded":[]}`, versionReply)
-	if _, err := routeSkills("example task"); err != nil || routeOf["skill-v1"] != "route-1" {
+	if _, err := routeSkills("example task", ""); err != nil || routeOf["skill-v1"] != "route-1" {
 		t.Fatal(routeOf, err)
 	}
 	calls := fakeRequest(t, `{}`)

@@ -245,26 +245,44 @@ func numFloat(v any) float64 {
 	return 0
 }
 
-func routeSkills(query any) (host.Obj, error) {
-	q, ok := query.(string)
-	if !ok || pyStrip(q) == "" {
-		return nil, errors.New("query is required")
+// routeExtraTools: MCP servers and plugins whose name or description fits the query are judged
+// beside the skills, unless the route keeps one skill category.
+func routeExtraTools(q, category string) (map[string]localTool, []any) {
+	local := map[string]localTool{}
+	var extras []any
+	if category != "" {
+		return local, nil
 	}
+	for _, t := range matchTools(q, localTools(), 3) {
+		local[t.id()] = t
+		extras = append(extras, map[string]any{"id": t.id(), "kind": t.kind, "name": t.name, "description": t.desc})
+	}
+	return local, extras
+}
+
+// routePayload is the /v1/skills/route request and the local tools it offers beside the skills.
+func routePayload(q, category string) (map[string]any, map[string]localTool) {
 	payload := map[string]any{"scope": host.Scope(), "query": q, "limit": 8, "max_chars": 64000,
 		"modes": []any{"exact", "fts", "vector"}, "purpose": "skills"}
 	if routerRuntime != "" {
 		payload["runtime"] = routerRuntime
 	}
-	// MCP servers and plugins whose name or description fits the query are judged beside the skills.
-	local := map[string]localTool{}
-	var extras []any
-	for _, t := range matchTools(q, localTools(), 3) {
-		local[t.id()] = t
-		extras = append(extras, map[string]any{"id": t.id(), "kind": t.kind, "name": t.name, "description": t.desc})
+	if category != "" {
+		payload["category"] = category // the server keeps that category's skills only
 	}
+	local, extras := routeExtraTools(q, category)
 	if len(extras) > 0 {
 		payload["extra_candidates"] = extras
 	}
+	return payload, local
+}
+
+func routeSkills(query any, category string) (host.Obj, error) {
+	q, ok := query.(string)
+	if !ok || pyStrip(q) == "" {
+		return nil, errors.New("query is required")
+	}
+	payload, local := routePayload(q, category)
 	routed, err := routerRequest("/v1/skills/route", payload)
 	if err != nil {
 		return nil, err
@@ -1516,7 +1534,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 			}
 			return routerRequest(path, payload)
 		}, host.Scope())
-	case "route_skills", "enable_tool", "load_skill", "read_skill_file", "record_skill_usage":
+	case "route_skills", "enable_tool", "load_skill", "read_skill_file", "record_skill_usage", "list_skill_categories":
 		value, err = callToolSkills(n, args)
 	case "run_workflow", "decide_workflow", "get_workflow", "wait_workflow", "cancel_workflow":
 		return callWorkflow(n, args)
@@ -1564,7 +1582,10 @@ func callCrewList() (host.Obj, error) {
 func callToolSkills(n string, args map[string]any) (any, error) {
 	switch n {
 	case "route_skills":
-		return routeSkills(arg(args, "query", ""))
+		category, _ := args["category"].(string)
+		return routeSkills(arg(args, "query", ""), strings.TrimSpace(category))
+	case "list_skill_categories":
+		return listSkillCategories()
 	case "enable_tool":
 		return enableTool(argStr(args, "kind", ""), argStr(args, "name", ""))
 	case "load_skill":
