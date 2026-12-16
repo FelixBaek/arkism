@@ -436,6 +436,11 @@ const unavailableCompanions = "이 버전에는 저장된 보조 파일 묶음�
 
 // readSkillFile reads one text file of a loaded skill's bundle (read-only, confined to the bundle root).
 func readSkillFile(ref, path string) (host.Obj, error) {
+	// The path can come from a remote caller: refuse an absolute one or any parent step before it
+	// touches the file system (the bundle check below still confines the resolved file).
+	if filepath.IsAbs(path) || filepath.VolumeName(path) != "" || strings.Contains(path, "..") {
+		return nil, errors.New("not_found: path must be a file inside the skill bundle")
+	}
 	loaded, ok := loadedSkills[ref]
 	if !ok {
 		return nil, errors.New("read_skill_file this ref first (load_skill it in this session)")
