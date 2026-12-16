@@ -32,6 +32,8 @@ type SearchInput struct {
 	Purpose         string   `json:"purpose,omitempty"`
 	// Runtime (route only) drops skills labelled unsupported on it.
 	Runtime string `json:"runtime,omitempty"`
+	// Category (/v1/skills/route only) keeps the skills of one category, as SkillCategory names it.
+	Category string `json:"category,omitempty"`
 	// ExtraCandidates (route only): the caller's own MCP servers and plugins, judged beside the skills.
 	ExtraCandidates []SkillCandidate `json:"extra_candidates,omitempty"`
 	Scope           Scope            `json:"scope"`

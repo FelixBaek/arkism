@@ -121,7 +121,7 @@ func TestRouteSkillsOffersMCPAndPluginsWithKindAndState(t *testing.T) {
 	// files is switched off in Gemini (stashed) and live nowhere else; the plugin's server is not installed.
 	saveStash(map[string]any{"gemini": map[string]any{"files": map[string]any{"command": "npx"}}})
 	calls := fakeRequest(t, `{"selected_id":"mcp-files","provider":"clef","judgments":[{"id":"mcp-files","suitability":3},{"id":"plugin-demo","suitability":1}],"degraded":[]}`)
-	out, err := routeSkills("search a file")
+	out, err := routeSkills("search a file", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestRouteSkillsOffersMCPAndPluginsWithKindAndState(t *testing.T) {
 	}
 
 	fakeRequest(t, `{"selected_id":"","provider":"rules","judgments":[{"id":"plugin-demo","suitability":1},{"id":"skill-v1","suitability":0.5}],"degraded":[]}`, versionReply)
-	out, err = routeSkills("pdf 만들기")
+	out, err = routeSkills("pdf 만들기", "")
 	if err != nil {
 		t.Fatal(err)
 	}
