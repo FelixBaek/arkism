@@ -1,7 +1,7 @@
-# Builds the desktop app on macOS (Apple silicon) and Linux and checks that each build starts,
-# backs up, erases and restores its built-in Arkism (desktop/build-unix.sh --runtime-check).
-# Nothing is published: releases ship Windows installers only (release.yml). This keeps the
-# macOS and Linux builds from breaking unnoticed. Run it by hand, or it runs when a pull request
+# Builds the desktop app on Linux and checks that the build starts, backs up, erases and
+# restores its built-in Arkism (desktop/build-unix.sh --runtime-check). Nothing is published:
+# releases ship Windows installers only (release.yml). This keeps the Linux build from breaking
+# unnoticed; macOS is not a supported platform. Run it by hand, or it runs when a pull request
 # changes the build script or this file. The bundles are kept as workflow artifacts for 7 days.
 name: desktop-unix
 on:
@@ -22,8 +22,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14 # Apple silicon
-            name: macos
           - os: ubuntu-22.04 # the oldest glibc the AppImage still runs on
             name: linux
     runs-on: ${{ matrix.os }}
