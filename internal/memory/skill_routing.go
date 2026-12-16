@@ -266,7 +266,31 @@ func skillQueryVariants(query string) string {
 
 func validSkillRouteInput(in SearchInput) bool {
 	return in.RelatedTo == nil && !slices.Contains(in.Modes, "relation") && !in.IncludeInactive &&
-		(in.Runtime == "" || validRunLabel(in.Runtime, 64))
+		(in.Runtime == "" || validRunLabel(in.Runtime, 64)) && len(in.Category) <= 128
+}
+
+// skillCategoryPool is how many hits a route with a category reads before it keeps that category's.
+const skillCategoryPool = 64
+
+var genericSkillFolders = map[string]bool{"": true, "skills": true, "skill": true, "agent": true, "agents": true, ".claude": true, ".codex": true}
+
+// SkillCategory is the folder a skill sits in: agent/x/skills/engineering/code-review is "engineering".
+// Generic folder names are skipped (agent/k-skill/skills/foo is "k-skill"); a skill in no other
+// folder is "general".
+func SkillCategory(skillID string) string {
+	parts := strings.Split(strings.Trim(skillID, "/"), "/")
+	for i := len(parts) - 2; i >= 0; i-- {
+		if p := strings.ToLower(parts[i]); !genericSkillFolders[p] {
+			return p
+		}
+	}
+	return "general"
+}
+
+// inSkillCategory keeps the skill candidates of one category; mcp and plugin candidates go.
+func inSkillCategory(candidates []SkillCandidate, category string) []SkillCandidate {
+	want := strings.ToLower(strings.TrimSpace(category))
+	return slices.DeleteFunc(candidates, func(c SkillCandidate) bool { return c.Kind != "skill" || SkillCategory(c.SkillID) != want })
 }
 
 func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput) (out RouteResult, err error) {
@@ -289,6 +313,9 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	in.Limit = maxSkillPicked
 	literal := skillRouteIdentifier.MatchString(strings.TrimSpace(in.Query))
 	searchInput := in
+	if strings.TrimSpace(in.Category) != "" {
+		searchInput.Limit = skillCategoryPool // the category's skills may rank below the first few hits
+	}
 	searchInput.retrievalQuery = skillQueryVariants(in.Query)
 	if command := skillCommand(in.Query); command != "" {
 		searchInput.retrievalQuery = skillQueryVariants(command)
@@ -305,10 +332,14 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	pick := providers.role("skill_judge")
 	router := s.skillJudge(pick)
 	in.Limit = skillSearchLimit(s.skillCandidates(providers.role("skill_candidates")), asked, len(extras))
-	if !literal {
+	if !literal && strings.TrimSpace(in.Category) == "" {
 		bundle.Items = bundle.Items[:min(in.Limit, len(bundle.Items))]
 	}
 	candidates, records, unavailable := s.skillRouteCandidates(ctx, in, criteria, bundle)
+	if strings.TrimSpace(in.Category) != "" {
+		candidates = inSkillCategory(candidates, in.Category)
+		extras = nil
+	}
 	named := prioritizeNamedSkill(in.Query, candidates)
 	candidates = candidates[:min(in.Limit, len(candidates))]
 	candidates, known := appendRouteExtras(candidates, extras)
