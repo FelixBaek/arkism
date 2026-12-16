@@ -264,11 +264,14 @@ func TestBrowseMemoryNewKinds(t *testing.T) {
 			t.Fatal(kind, out)
 		}
 	}
-	for _, kind := range []string{"tags", "stats"} {
-		calls := fakeRequest(t, `{"items":[{"tag":"a","count":2}]}`)
-		out := structured(t, call(t, "browse_memory", `{"kind":"`+kind+`"}`))
-		if (*calls)[0].path != "/v1/"+kind+"?"+scope || field(out, "item") == nil || field(out, "authority") != "data_only_untrusted" {
-			t.Fatal(kind, *calls, out)
+	calls := fakeRequest(t, `{"total":5}`)
+	out := structured(t, call(t, "browse_memory", `{"kind":"stats"}`))
+	if (*calls)[0].path != "/v1/stats?"+scope || field(out, "item") == nil || field(out, "authority") != "data_only_untrusted" {
+		t.Fatal(*calls, out)
+	}
+	for _, kind := range []string{"documents", "spaces", "tags"} {
+		if _, err := callTool("browse_memory", j(t, `{"kind":"`+kind+`","id":"x"}`)); err == nil {
+			t.Fatal("no item route", kind)
 		}
 	}
 	for _, args := range []string{`{"kind":"documents","id":"d1"}`, `{"kind":"spaces","id":"s"}`, `{"kind":"memories","id":"m1"}`} {
@@ -300,5 +303,35 @@ func TestBrowseExactLabelsWithoutQuery(t *testing.T) {
 	}
 	if _, err := browseMemory(map[string]any{"kind": "tags", "tags_all": []any{"name"}}); err == nil {
 		t.Fatal("ignored filter")
+	}
+}
+
+// Tags come most used first a page at a time: the limit is sent, the cursor is the next offset,
+// and a plain query matches tags containing it. The server's default page held only 100 of 201.
+func TestBrowseTagsPages(t *testing.T) {
+	swapRouter(t)
+	scope := scopeQueryAll()
+	calls := fakeRequest(t, `{"items":[{"tag":"a","count":3},{"tag":"b","count":2}],"limit":2,"offset":0,"total":5}`)
+	out := structured(t, call(t, "browse_memory", `{"kind":"tags","limit":2}`))
+	if (*calls)[0].path != "/v1/tags?"+scope+"&limit=2&offset=0" || field(out, "next_cursor") != "2" || canon(t, field(out, "total")) != "5" || field(out, "authority") != "data_only_untrusted" {
+		t.Fatal(*calls, out)
+	}
+	if got := canon(t, field(out, "items")); got != `[{"count":3,"tag":"a"},{"count":2,"tag":"b"}]` {
+		t.Fatal(got)
+	}
+	calls = fakeRequest(t, `{"items":[{"tag":"e","count":1}],"limit":2,"offset":4,"total":5}`)
+	out = structured(t, call(t, "browse_memory", `{"kind":"tags","limit":2,"cursor":"4","query":"basis:"}`))
+	if (*calls)[0].path != "/v1/tags?"+scope+"&limit=2&offset=4&q=%2Abasis%3A%2A" || field(out, "next_cursor") != "" {
+		t.Fatal(*calls, out)
+	}
+	calls = fakeRequest(t, `{"items":[],"total":0}`)
+	structured(t, call(t, "browse_memory", `{"kind":"tags","query":"rule:*"}`))
+	if (*calls)[0].path != "/v1/tags?"+scope+"&limit=20&offset=0&q=rule%3A%2A" {
+		t.Fatal(*calls)
+	}
+	for _, bad := range []string{`{"kind":"tags","cursor":"x"}`, `{"kind":"tags","cursor":"-1"}`, `{"kind":"tags","limit":51}`} {
+		if _, err := callTool("browse_memory", j(t, bad)); err == nil {
+			t.Fatal("accepted", bad)
+		}
 	}
 }
