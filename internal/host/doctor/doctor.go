@@ -60,24 +60,28 @@ type Report struct {
 
 // env is everything the checks read from the computer; tests build their own.
 type env struct {
-	home       string
-	connPath   string // the app's agents.json
-	goos       string
-	lookPath   func(string) (string, error)
-	http       *http.Client
-	freeBytes  func(dir string) (uint64, error)
-	runInstall func() error
+	home     string
+	connPath string // the app's agents.json
+	// managedClient is the stdio client a managed desktop's MCP settings name instead of the
+	// installed one (refresh-managed-agent-client keeps it current); empty where there is none.
+	managedClient string
+	goos          string
+	lookPath      func(string) (string, error)
+	http          *http.Client
+	freeBytes     func(dir string) (uint64, error)
+	runInstall    func() error
 }
 
 func defaultEnv() *env {
 	return &env{
-		home:       host.Home,
-		connPath:   connPath(host.Home),
-		goos:       runtime.GOOS,
-		lookPath:   exec.LookPath,
-		http:       &http.Client{Timeout: 2 * time.Second},
-		freeBytes:  freeBytes,
-		runInstall: runInstaller,
+		home:          host.Home,
+		connPath:      connPath(host.Home),
+		managedClient: managedClient(host.Home),
+		goos:          runtime.GOOS,
+		lookPath:      exec.LookPath,
+		http:          &http.Client{Timeout: 2 * time.Second},
+		freeBytes:     freeBytes,
+		runInstall:    runInstaller,
 	}
 }
 
@@ -93,6 +97,15 @@ func connPath(home string) string {
 		local = host.Env("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	}
 	return host.Env("ARKISM_AGENT_CONNECTION", filepath.Join(local, "dev.arkism.desktop", "runtime", "agents.json"))
+}
+
+// managedClient is the managed desktop's MCP client, beside the app's data folder (Windows only).
+func managedClient(home string) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	local := host.Env("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	return filepath.Join(local, "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
 }
 
 // runInstaller runs `arkism install-arkism` as a child; its output (backup paths) is not shown.
