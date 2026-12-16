@@ -432,11 +432,24 @@
         "query": {
           "type": "string",
           "description": "The task in plain language, e.g. what the user asked for; not a skill name."
+        },
+        "category": {
+          "type": "string",
+          "description": "Optional: keep only skills of this category, as list_skill_categories names it."
         }
       },
       "required": [
         "query"
       ]
+    }
+  },
+  {
+    "name": "list_skill_categories",
+    "description": "List the categories of the approved Arkism skills (the folder each skill sits in), with how many skills each has and a few example names. Metadata only, no skill bodies. Use it to narrow route_skills with category when a task clearly belongs to one area.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
     }
   },
   {

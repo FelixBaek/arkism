@@ -54547,6 +54547,11 @@
             "description": "answer returns approved memory only; reflections only for improvement/risk/skill validation; knowledge returns approved memory only."
           },
           "runtime": { "type": "string", "maxLength": 64, "description": "/v1/skills/route only: drop skills labelled unsupported on this runtime (e.g. claude_code, codex)." },
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "/v1/skills/route only: keep the skills of one category (the folder a skill sits in, generic names such as skills skipped); mcp and plugin candidates are dropped."
+          },
           "destination": {
             "type": "string",
             "pattern": "^(internal|external:[a-zA-Z0-9_.-]{1,64})$",

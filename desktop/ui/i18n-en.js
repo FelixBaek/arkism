@@ -521,8 +521,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "최근 24시간": "Last 24 hours",
   "확인 끝": "Checked",
   "모두 움직임": "All running",
-  "고친 문장을 검토 대기에 넣어요. 검토 후 새 기억으로 승인할 수 있어요.": "The correction goes to review. You can approve it as a new memory after reviewing it.",
-  "검토 대기에 추가해요. 승인한 뒤 모든 에이전트가 자료로 써요.": "Added for review. Agents can use it after you approve it.",
+  "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "The correction becomes the new memory at once. The old one stays in its history.",
+  "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Saved at once. Every agent uses it as reference.",
   "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "This was already captured. Check its status in the memory list.",
   "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Pending review to save it.",
   "기억 검토 규칙 보기": "How memory review works",
@@ -3568,6 +3568,8 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0} 저장소에서만": "Only in the {0} repository",
   "{0} · {1} 저장 · {2}": "{0} · saved {1} · {2}",
   "{0}번 참고 · {1}번 사용": "Referenced {0} times · used {1} times",
+  "{0}번 중 {1}번 실패": "{1} of {0} runs failed",
+  "{0} · {1}번 중 {2}번 실패": "{0} · {2} of {1} runs failed",
   "{0}번 참고 · 30일 {1}번": "Referenced {0} times · {1} in 30 days",
   "{0} · 내용이 달라요": "{0} · content differs",
   "{0} · 정정 대기": "{0} · correction waiting",
@@ -6218,7 +6220,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
 });
 Object.assign(window.ArkismI18nEN.strings, { "고칠 내용 · 버리는 이유": "Edit · or why to discard", "고칠 내용이나 버리는 이유를 쓰세요": "Write the edit, or why you discard it", "고쳐서 저장할 내용 또는 버리는 이유": "Edited text or reason to discard", "위 칸에 고친 내용을 쓰세요.": "Write the edited text in the box above." });
 Object.assign(window.ArkismI18nEN.strings, { "폴더에 직접 넣기": "Put it in the folder yourself", "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣고 새로고침을 누르면 목록에 나와요.": "Put a folder with SKILL.md in the skills folder (Settings › Models by role › Skills folder) and press Refresh to list it.",
-  "스킬 업데이트": "Skill update", "자주 씀": "Used often", "에이전트가 많이 꺼내 쓴 스킬이에요.": "Skills agents used the most.", "거의 안 씀": "Rarely used",
+  "스킬 업데이트": "Skill update", "자주 씀": "Used often", "자주 실패함": "Fails often", "최근 60일 실행 중 30% 넘게 실패했어요. 스킬 내용이나 설정을 확인하세요.": "Over 30% of runs in the last 60 days failed. Check the skill's content or settings.", "자주 실패하는 스킬": "Skills that fail often", "스킬 내용이나 설정을 확인하세요": "Check the skill's content or settings", "에이전트가 많이 꺼내 쓴 스킬이에요.": "Skills agents used the most.", "거의 안 씀": "Rarely used",
   "60일 동안 한 번도 안 쓴 스킬이에요. 필요 없으면 「모두 보기」에서 정리하세요.": "Skills not used in 60 days. If you don't need them, tidy them up from \"See all\".",
   "업데이트 필요": "Needs update", "원본 저장소에 새 버전이 있어요.": "The source repository has a new version.", "모두 업데이트": "Update all", "업데이트·설치 실패": "Failed updates · installs",
   "마지막 요청이 실패했어요. 이유를 보고 다시 시도하세요.": "The last request failed. Check why and try again.", "이유 모름": "Unknown reason", "최근 추가": "Recently added",
