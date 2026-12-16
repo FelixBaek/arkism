@@ -123,7 +123,20 @@ export function createMemoryDetail(deps) {
     drawHistory(lineage);
   }
 
-  async function finishMemoryCapture(item, savedMessage, pendingMessage) {
+  // What a person writes or fixes here is their own decision: a candidate it became is approved at
+  // once, as the same person, so it never waits in a review list. A refused approval leaves it waiting.
+  async function approveOwnCandidate(item) {
+    if (item.status !== "candidate" || !item.candidate_id) return item;
+    try {
+      const id = encodeURIComponent(item.candidate_id);
+      const c = await deps.request(`/v1/memory_candidates/${id}?${deps.query()}`);
+      await deps.request(`/v1/memory_candidates/${id}/review`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: c.revision, action: "approve" }) });
+      return { ...item, status: "approved", memory_id: item.candidate_id };
+    } catch (_) { return item; }
+  }
+
+  async function finishMemoryCapture(captured, savedMessage, pendingMessage) {
+    const item = await approveOwnCandidate(captured);
     if (["accepted", "approved"].includes(item.status) || item.memory_id) {
       deps.notice(savedMessage);
     } else if (item.status === "merged") {
@@ -196,7 +209,7 @@ export function createMemoryDetail(deps) {
     form.method = "dialog";
     const head = deps.el("div", "dialog-head");
     const t = deps.el("div", "");
-    t.append(deps.el("h2", "", m ? "기억 고치기" : "기억 직접 추가"), deps.el("p", "", m ? "고친 문장을 검토 대기에 넣어요. 검토 후 새 기억으로 승인할 수 있어요." : "검토 대기에 추가해요. 승인한 뒤 모든 에이전트가 자료로 써요."));
+    t.append(deps.el("h2", "", m ? "기억 고치기" : "기억 직접 추가"), deps.el("p", "", m ? "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요." : "바로 저장돼요. 모든 에이전트가 자료로 써요."));
     head.append(t);
     const ta = deps.el("textarea");
     ta.rows = 4;

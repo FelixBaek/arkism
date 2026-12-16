@@ -578,6 +578,18 @@ type candidateJudgement struct {
 
 var riskConfidence = map[string]float64{"low": 0.9, "medium": 0.7, "high": 0.3}
 
+// autoPromoteConfidence is MEMORY_AUTO_PROMOTE_CONFIDENCE (0.85, from 0.5 to 1): the confidence at
+// which a candidate no reviewer has judged yet is activated without waiting.
+func autoPromoteConfidence() float64 {
+	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_AUTO_PROMOTE_CONFIDENCE"), 64); err == nil && f >= 0.5 && f <= 1 {
+		return f
+	}
+	return 0.85
+}
+
+// statedByUser reports a claim taken from the person's own explicit words (basis explicit_user).
+func statedByUser(r Record) bool { return slices.Contains(r.Tags, "basis:explicit_user") }
+
 // judgeCandidate turns the classifier's stored advice into an action. A failed meaning check lowers
 // confidence; a contradiction with no known order always waits for a person.
 func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
@@ -607,8 +619,17 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 		j.action, j.reason = "reject", "not_worth_keeping"
 	case verdict == "fix" && cl.Verdict.Text != "":
 		j.action, j.content, j.reason = "edit_approve", cl.Verdict.Text, "reworded"
-	case verdict == "keep" || verdict == "":
+	case verdict == "keep":
 		j.action, j.reason = "approve", "classified "+cl.Risk+" risk"
+	case verdict == "":
+		// No reviewer has looked yet. Only what the person said outright, or what the classifier is
+		// sure of, is activated now; the rest waits for the automated reviewer, not for a person.
+		// Below the dream's own floor the gate after this switch reports low_confidence.
+		if statedByUser(c) || j.confidence >= autoPromoteConfidence() || j.confidence < minConfidence {
+			j.action, j.reason = "approve", "auto_promoted "+cl.Risk+" risk"
+		} else {
+			j.action, j.reason = "skip", "awaiting_review"
+		}
 	default:
 		j.action, j.reason = "skip", "no_verdict"
 	}
