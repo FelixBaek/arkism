@@ -52,8 +52,24 @@ func hitContentTime(h Hit) time.Time { return contentTime(h.UpdatedAt, h.Created
 // decayByRecency rescales fused scores by age and by each hit's outcome
 // weight (1 when absent), and keeps the best limit rows.
 func decayByRecency(rows []ScoredHit, now time.Time, weights map[string]float64, limit int) []ScoredHit {
+	return decayByRecencyWeight(rows, now, weights, limit, 1)
+}
+
+// weightedRecency scales the age discount 1-f by w (0 none, 1 as is, 2 double), never below 0.
+func weightedRecency(f, w float64) float64 { return max(0, 1-w*(1-f)) }
+
+// recencyWeight is the request's recency_weight, 1 when absent.
+func recencyWeight(in SearchInput) float64 {
+	if in.RecencyWeight == nil {
+		return 1
+	}
+	return *in.RecencyWeight
+}
+
+// decayByRecencyWeight is decayByRecency with the age discount scaled by w.
+func decayByRecencyWeight(rows []ScoredHit, now time.Time, weights map[string]float64, limit int, w float64) []ScoredHit {
 	for i := range rows {
-		rows[i].Score *= recencyFactor(rows[i].Hit, now)
+		rows[i].Score *= weightedRecency(recencyFactor(rows[i].Hit, now), w)
 		if w, ok := weights[rows[i].ID]; ok {
 			rows[i].Score *= w
 		}
@@ -86,14 +102,14 @@ func (s *Service) fuseRecallHits(ctx context.Context, token string, lists [][]Hi
 	rows = s.modelRerankRows(ctx, token, in, rows, trace)
 	if recall {
 		now, weights := s.recallClock(in), s.policyOutcomeWeights(ctx, in, rows)
-		trace.noteBoosts(rows, now, weights)
+		trace.noteBoosts(rows, now, weights, recencyWeight(in))
 		// No hit is before the zero time, so no age discount: for an earlier-state question the older
 		// state is the answer, and with rerank off the fused scores sit so close together that the
 		// discount alone would reorder them.
 		if earlierStateIntent(in.Query) || in.Rerank == rerankOff {
 			now = time.Time{}
 		}
-		rows = decayByRecency(rows, now, weights, len(rows))
+		rows = decayByRecencyWeight(rows, now, weights, len(rows), recencyWeight(in))
 		if s.evidenceSelectionStatus(in, collection) == "ready" {
 			trace.evidenceCandidates = slices.Clone(rows)
 		}

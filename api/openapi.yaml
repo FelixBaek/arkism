@@ -54673,6 +54673,12 @@
             "additionalProperties": {"type": "number", "minimum": 0.25, "maximum": 8},
             "description": "Fusion weight per lane, laid over the space's recall_lane_weights (then ARKISM_RECALL_LANE_WEIGHTS); a hit at rank r in a lane of weight w counts as rank r/w. Default 1."
           },
+          "recency_weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2,
+            "description": "Scales how much age lowers a memory's score: 0 ignores age, 1 is the default, 2 lets a stale memory fall to nothing instead of half. Kinds that never go stale are unaffected."
+          },
           "temporal_window": {
             "type": "object",
             "additionalProperties": false,

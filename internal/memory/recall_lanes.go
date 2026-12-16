@@ -539,7 +539,7 @@ func (t *recallTrace) noteFused(rows []ScoredHit) {
 }
 
 // noteBoosts keeps the factors decayByRecency applies, for explain.
-func (t *recallTrace) noteBoosts(rows []ScoredHit, now time.Time, weights map[string]float64) {
+func (t *recallTrace) noteBoosts(rows []ScoredHit, now time.Time, weights map[string]float64, recency float64) {
 	if !t.explain {
 		return
 	}
@@ -549,7 +549,7 @@ func (t *recallTrace) noteBoosts(rows []ScoredHit, now time.Time, weights map[st
 		if !ok {
 			w = 1
 		}
-		t.boosts[hitKey(r.Hit)] = [2]float64{recencyFactor(r.Hit, now), w}
+		t.boosts[hitKey(r.Hit)] = [2]float64{weightedRecency(recencyFactor(r.Hit, now), recency), w}
 	}
 }
 

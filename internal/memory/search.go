@@ -72,6 +72,9 @@ type SearchInput struct {
 	// TemporalWindow is the temporal lane's [from, to) instead of time words in the query:
 	// memories in it rank higher, the others still match (recall_floors.go).
 	TemporalWindow *TemporalWindow `json:"temporal_window,omitempty"`
+	// RecencyWeight scales how much age lowers a memory's score: 0 ignores age, 1 is the default,
+	// 2 lets a stale memory fall to nothing instead of half. Kinds that never go stale stay unaffected.
+	RecencyWeight *float64 `json:"recency_weight,omitempty"`
 	// TemporalWindows explicitly compares up to four intervals through one deduplicated lane.
 	TemporalWindows []TemporalWindow `json:"temporal_windows,omitempty"`
 	// MinScores drops lane hits and reranked hits below per-stage floors (recall_floors.go).
@@ -555,10 +558,21 @@ func searchAuthorizationText(in SearchInput, criteria SearchCriteria) string {
 	return in.Query
 }
 
+// validRecencyWeight accepts no weight or one from 0 to 2 (NaN fails both comparisons).
+func validRecencyWeight(w *float64) bool { return w == nil || *w >= 0 && *w <= 2 }
+
+// validBudgetAndWeights checks the token budget with its encoding and the recency weight.
+func validBudgetAndWeights(in SearchInput) bool {
+	if in.BudgetTokens < 0 || in.BudgetTokens > 64000 || (in.BudgetTokens == 0) != (in.TokenEncoding == "") || in.TokenEncoding != "" && in.TokenEncoding != "cl100k_base" && in.TokenEncoding != "o200k_base" {
+		return false
+	}
+	return validRecencyWeight(in.RecencyWeight)
+}
+
 // boundSearchInput validates the budget, destination and size bounds and
 // fills in the default limit and character budget.
 func boundSearchInput(in *SearchInput) bool {
-	if in.BudgetTokens < 0 || in.BudgetTokens > 64000 || (in.BudgetTokens == 0) != (in.TokenEncoding == "") || in.TokenEncoding != "" && in.TokenEncoding != "cl100k_base" && in.TokenEncoding != "o200k_base" {
+	if !validBudgetAndWeights(*in) {
 		return false
 	}
 	if in.Destination != "" && in.Destination != "internal" && !destinationPattern.MatchString(in.Destination) {
