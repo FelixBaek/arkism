@@ -8,13 +8,10 @@
 # memoryd sends memory text over plain HTTP only to a loopback address. Text never leaves the host.
 name: arkism
 x-embedding: &embedding
-  MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-tei}
+  MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
   MEMORY_SEMANTIC_RETRIEVAL: "1"
-  TEI_ENDPOINT_URL: http://127.0.0.1:8080/embed
-  TEI_MODEL: Qwen/Qwen3-Embedding-0.6B
-  TEI_REVISION: main
-  TEI_QUERY_PREFIX: "Instruct: Given a user request, retrieve the stored memories, rules and skills that help answer it\\nQuery: "
-  TEI_DOCUMENT_PREFIX: ""
+  OLLAMA_ENDPOINT_URL: http://127.0.0.1:11434
+  OLLAMA_MODEL: qwen3-embedding:0.6b
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -27,10 +24,16 @@ services:
       retries: 30
     restart: unless-stopped
   embed:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
-    command: ["--model-id", "Qwen/Qwen3-Embedding-0.6B", "--port", "8080", "--max-client-batch-size", "4", "--auto-truncate"]
-    volumes: [models:/data]
+    # The same embedding model the desktop app uses. The first start downloads it (about 640 MB).
+    image: ollama/ollama:0.40.22
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen3-embedding:0.6b && wait"]
+    volumes: [models:/root/.ollama]
     ports: ["${ARKISM_API_BIND:-127.0.0.1}:8091:8091"]   # the API listens inside this network
+    healthcheck:
+      test: ["CMD", "ollama", "show", "qwen3-embedding:0.6b"]
+      interval: 10s
+      retries: 90
+      start_period: 30s
     restart: unless-stopped
   setup:
     build: {context: ../.., dockerfile: deploy/docker/Dockerfile}
@@ -52,12 +55,11 @@ services:
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on:
       setup: {condition: service_completed_successfully}
-      embed: {condition: service_started}
+      embed: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "arkism-entrypoint", "health"]
       interval: 15s
       retries: 10
-      start_period: 15m   # the first start downloads the embedding model
     restart: unless-stopped
   worker:
     image: arkism-server

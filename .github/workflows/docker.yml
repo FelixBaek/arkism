@@ -32,7 +32,7 @@ jobs:
           test "$code" = 200
           test "$(docker compose ps worker --format '{{.State}}')" = running
           # the local model answers through the API's network
-          docker compose exec -T api curl -fsS -X POST http://127.0.0.1:8080/embed -H 'Content-Type: application/json' -d '{"inputs":["hello"]}' | head -c 80
+          docker compose exec -T api curl -fsS http://127.0.0.1:11434/api/embed -d '{"model":"qwen3-embedding:0.6b","input":"hello"}' | head -c 80
       - name: Logs
         if: always()
         working-directory: deploy/docker

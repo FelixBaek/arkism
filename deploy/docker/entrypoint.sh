@@ -55,9 +55,17 @@ setup)
 	;;
 api)
 	wait_db
-	[ "${ARKISM_AUTO_MIGRATE:-1}" != 1 ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" memoryd -init-db
+	INIT=$(url arkism_init "$(cat "$SECRETS/init.pass")")
+	[ "${ARKISM_AUTO_MIGRATE:-1}" != 1 ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -init-db
+	# A new embedding model re-queues every record once; only the owner role may (as the desktop app does).
+	want="${MEMORY_EMBEDDER:-none}:${OLLAMA_MODEL:-}"
+	if [ "$(cat "$SECRETS/embedder" 2>/dev/null)" != "$want" ] && { [ "${MEMORY_EMBEDDER:-none}" != none ] || [ -e "$SECRETS/embedder" ]; }; then
+		MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -reindex
+		echo "$want" > "$SECRETS/embedder"
+	fi
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
+		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" MEMORY_PRIVACY_NO_AGENT_RUNTIME=true \
 		exec memoryd -listen "${ARKISM_LISTEN:-0.0.0.0:8091}"
 	;;
 worker)
