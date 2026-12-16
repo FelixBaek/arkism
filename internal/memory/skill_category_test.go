@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,9 +17,14 @@ func TestSkillCategoryAndCategoryFilter(t *testing.T) {
 			t.Errorf("%s: %s, want %s", id, got, want)
 		}
 	}
-	got := inSkillCategory([]SkillCandidate{{Kind: "skill", SkillID: "a/engineering/x"}, {Kind: "skill", SkillID: "a/system/y"}, {Kind: "mcp", SkillID: "engineering/z"}}, " Engineering ")
-	if len(got) != 1 || got[0].SkillID != "a/engineering/x" {
-		t.Fatal(got)
+	all := []SkillCandidate{{Kind: "skill", SkillID: "a/engineering/x"}, {Kind: "skill", SkillID: "a/system/y"}, {Kind: "mcp", SkillID: "engineering/z"}}
+	extras := []SkillCandidate{{Kind: "mcp"}}
+	if got, ex := inSkillCategory(slices.Clone(all), extras, ""); len(got) != 3 || len(ex) != 1 {
+		t.Fatal("no category changed the candidates", got, ex)
+	}
+	got, ex := inSkillCategory(slices.Clone(all), extras, " Engineering ")
+	if len(got) != 1 || got[0].SkillID != "a/engineering/x" || ex != nil {
+		t.Fatal(got, ex)
 	}
 	if validSkillRouteInput(SearchInput{Category: strings.Repeat("x", 129)}) {
 		t.Fatal("an overlong category was accepted")
