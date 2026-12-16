@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
   embed:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
-    command: ["--model-id", "Qwen/Qwen3-Embedding-0.6B", "--port", "8080", "--max-client-batch-size", "4"]
+    command: ["--model-id", "Qwen/Qwen3-Embedding-0.6B", "--port", "8080", "--max-client-batch-size", "4", "--auto-truncate"]
     volumes: [models:/data]
     ports: ["${ARKISM_API_BIND:-127.0.0.1}:8091:8091"]   # the API listens inside this network
     restart: unless-stopped

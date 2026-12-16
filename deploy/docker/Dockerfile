@@ -19,7 +19,7 @@ RUN apt-get update \
  && install -d -o arkism -g arkism -m 0700 /var/lib/arkism /var/lib/arkism/secrets /var/lib/arkism/blobs
 COPY --from=build /out/ /usr/local/bin/
 COPY tools/roles.sql /usr/local/share/arkism/roles.sql
-COPY deploy/docker/entrypoint.sh /usr/local/bin/arkism-entrypoint
+COPY --chmod=0755 deploy/docker/entrypoint.sh /usr/local/bin/arkism-entrypoint
 USER arkism
 WORKDIR /var/lib/arkism
 EXPOSE 8091 8787
