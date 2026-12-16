@@ -18,6 +18,9 @@ var recoveryWriteTables = []string{
 	"principal_token_history", "decision_daily_counts", "retrieval_traces",
 }
 
+// recoveryWriteLaterTables are the listed tables a migration after 0012 adds.
+var recoveryWriteLaterTables = []string{"retrieval_traces"}
+
 type RecoveryWriteGate struct {
 	Version    int       `json:"version"`
 	State      string    `json:"state"`
@@ -73,13 +76,18 @@ WHERE i.key='storage_identity' AND g.key='recovery_write_gate'`+lock).Scan(&iden
 	return RecoveryWriteGateStatus{hex.EncodeToString(identity), gate}, nil
 }
 
+// checkRecoveryWriteGateSchema requires the gate on every listed table the schema has. A table a
+// later migration adds may be absent from a partly migrated schema; the migration history check
+// (checkSchemaHistory) is what refuses a schema that misses migrations.
 func (p *Postgres) checkRecoveryWriteGateSchema(ctx context.Context) error {
-	var count int
-	err := p.q().QueryRow(ctx, `SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+	var count, present int
+	err := p.q().QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
 JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='arkism' AND c.relname=ANY($1)
 AND t.tgname='recovery_write_gate' AND NOT t.tgisinternal AND t.tgtype=62 AND t.tgenabled IN ('O','A')
-AND t.tgfoid=to_regprocedure('arkism.check_recovery_write_gate()')`, recoveryWriteTables).Scan(&count)
-	if err != nil || count != len(recoveryWriteTables) {
+AND t.tgfoid=to_regprocedure('arkism.check_recovery_write_gate()')),
+(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='arkism' AND c.relkind='r' AND c.relname=ANY($1))`,
+		recoveryWriteTables).Scan(&count, &present)
+	if err != nil || count != present || present < len(recoveryWriteTables)-len(recoveryWriteLaterTables) {
 		return ErrUnavailable
 	}
 	return nil
