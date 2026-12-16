@@ -104,8 +104,14 @@ func TestTaskLeaseRenewExpireAndRelease(t *testing.T) {
 	if _, err := f.svc.ReleaseTaskLease(testCtx, f.human, TaskLeaseInput{Scope: scopeA, ResourceKey: key, SessionID: "s1"}); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "lease held by") {
 		t.Fatalf("foreign release = %v", err)
 	}
-	// After expiry another caller takes it over.
 	clock.add(601 * time.Second)
+	checkLeaseTakeoverAndRelease(t, f, clock, key)
+}
+
+// checkLeaseTakeoverAndRelease: after expiry another caller takes the lease
+// over, then releases it once.
+func checkLeaseTakeoverAndRelease(t *testing.T, f *fixture, clock *leaseClock, key string) {
+	t.Helper()
 	if listed, err := f.svc.ListTaskLeases(testCtx, f.human, scopeA, 0); err != nil || len(listed.Items) != 0 {
 		t.Fatalf("expired lease listed = %+v %v", listed, err)
 	}
