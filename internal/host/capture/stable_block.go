@@ -125,27 +125,10 @@ func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), s
 		if n, _ := num(it["content_chars"]); int(n) > host.SkillMaxChars {
 			continue
 		}
-		if sid != "" {
-			// Never describe the latest version while load_skill is pinned to another.
-			if pinned, ok := store.SkillPin(sid, id); ok && pinned.VersionID != vid {
-				continue
-			}
-			if save {
-				pinned, err := store.Pin(sid, host.SkillPin{SkillID: id, VersionID: vid})
-				if err != nil {
-					metric(kv("event", "hook_error"), kv("hook", "skill_pin"), kv("error", pyType(err)))
-					continue
-				}
-				if pinned.VersionID != vid {
-					continue
-				}
-			}
+		if !skillListable(store, sid, id, vid, save) {
+			continue
 		}
-		short := fmt.Sprintf("- %s (id: %s)", name, id)
-		line := short
-		if desc := strings.Join(pyFields(strField(it["description"])), " "); desc != "" && host.Len(short)+3+host.Len(desc) <= skillLineMax {
-			line = short + " — " + desc
-		}
+		line, short := skillLines(it, name, id)
 		if !more {
 			line = takeLine(&room, line, short)
 			more = line == ""
@@ -162,6 +145,36 @@ func skillSectionFrom(get func(string, time.Duration) (map[string]any, error), s
 		full, meta = append(full, skillsMore), append(meta, skillsMore)
 	}
 	return host.Part{Full: skillsHeader + "\n" + strings.Join(full, "\n"), Meta: skillsHeader + "\n" + strings.Join(meta, "\n")}, nil
+}
+
+// skillListable reports whether skill id at version vid may be listed for session sid: never
+// the latest version while load_skill is pinned to another. With save it pins vid first.
+func skillListable(store host.SessionStore, sid, id, vid string, save bool) bool {
+	if sid == "" {
+		return true
+	}
+	if pinned, ok := store.SkillPin(sid, id); ok && pinned.VersionID != vid {
+		return false
+	}
+	if !save {
+		return true
+	}
+	pinned, err := store.Pin(sid, host.SkillPin{SkillID: id, VersionID: vid})
+	if err != nil {
+		metric(kv("event", "hook_error"), kv("hook", "skill_pin"), kv("error", pyType(err)))
+		return false
+	}
+	return pinned.VersionID == vid
+}
+
+// skillLines is a skill's list line with its description when that stays within skillLineMax,
+// and its short form (name and id).
+func skillLines(it map[string]any, name, id string) (line, short string) {
+	short = fmt.Sprintf("- %s (id: %s)", name, id)
+	if desc := strings.Join(pyFields(strField(it["description"])), " "); desc != "" && host.Len(short)+3+host.Len(desc) <= skillLineMax {
+		return short + " — " + desc, short
+	}
+	return short, short
 }
 
 // takeLine spends the full line from room, else its short form, and returns the one it spent;
