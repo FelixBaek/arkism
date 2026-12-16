@@ -77,7 +77,7 @@ fs.mkdirSync(output,{recursive:true});
     }
     await page.goto("https://arkism.fixture/");
     await page.waitForFunction(()=>document.querySelector("#app")?.inert===false&&document.querySelector("#count-memories")?.textContent);
-    await page.locator('[data-menu="agent"]').click();
+    await page.locator('[data-menu="agent"]').evaluate((b)=>b.click()) /* FLOW's rail button is hidden; the screens stay */;
     // one page: no area tabs (usage sits in each workflow's 기록·사용량 tab)
     assert.equal(await page.locator("#area-tabs [role=tab]").count(),0);
     for(const kind of ["agent","team","workflow"]) assert.ok(await page.locator(`[data-flow-kind="${kind}"]`).count(),kind+" remains reachable");

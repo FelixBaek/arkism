@@ -15,8 +15,15 @@ test("boots unlocked on the built-in Arkism and fills home", async () => {
   assert.ok(app.apiCalls.some(([, p]) => p.startsWith("/v1/capabilities")));
 });
 
+test("the rail holds only Home, Memory, Skills, Plugins and MCP (plus Settings)", () => {
+  const menus = app.$$(".nav-item[data-menu]").filter((b) => !b.hidden).map((b) => b.dataset.menu);
+  assert.deepEqual(menus, ["home", "memory", "skills", "plugin", "mcp", "settings"]);
+  assert.equal(app.$('.nav-item[data-menu="agent"]').hidden, true, "Flow left the menu (its screens stay)");
+  assert.equal(app.$('.nav-item[data-menu="connect"]'), null, "Tools split into Skills, Plugins and MCP");
+});
+
 test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인해 주세요", async () => {
-  for (const menu of ["home", "memory", "agent"]) {
+  for (const menu of ["home", "memory", "skills", "plugin", "mcp"]) {
     await app.click(app.$(`.nav-item[data-menu="${menu}"]`), 50);
     assert.equal(app.$$("#area-tabs .area-tab").length, 0, `${menu}: no tab line`);
     assert.equal(app.$("#area-tabs").parentElement.hidden, true, `${menu}: the empty tab line is hidden`);
@@ -44,23 +51,16 @@ test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인
   assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
 });
 
-test("TOOLS › 관리 lists skills by use, and the skills page shows the routing flow", async () => {
-  await app.click(app.$('.nav-item[data-menu="connect"]'), 50);
+test("Skills shows the routing flow; 사용량 is off the menu but still opens from home and lights Skills", async () => {
+  await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
   assert.equal(app.$$("#controls .v4s-flow-steps li").length, 5, "스킬 처리 흐름: five steps");
-  app.window.apiOverride = ({ path }) => path.startsWith("/v1/routing/skills?") && {
-    status: 200, body: JSON.stringify({ items: [{ selected: "fixture-skill", selected_name: "Fixture skill", confirmed: true, candidates: 1 }] })
-  };
-  try {
-    await app.click(app.$$("#area-tabs .area-tab").find((t) => t.dataset.tab === "manage"), 50);
-  } finally {
-    delete app.window.apiOverride;
-  }
-  const boxes = app.$$("#table .mg-box").map((b) => app.dom.text(b.querySelector("h3")));
-  assert.deepEqual(boxes, ["자주 씀", "거의 안 씀", "업데이트 필요", "업데이트·설치 실패", "최근 추가", "스킬 판정"]);
-  assert.match(app.dom.text(app.$("#table .rtg-card")), /Fixture skill/);
-  const often = app.$$("#table .mg-box")[0].querySelectorAll(".mg-side");
-  const n = [...often].map((x) => parseInt(app.dom.text(x), 10));
-  assert.ok(n.length && n.every((v, i) => !i || n[i - 1] >= v), "most used first");
+  // 지식·관리·사용량 left the menu but keep their screens. 관리 opens from 설정 › 역할별 모델, which this preview server does not draw.
+  await app.click(app.$('.nav-item[data-menu="home"]'), 50);
+  const stat = app.$("#table .home-stat") || app.$(".home-stat");
+  assert.ok(stat, "home keeps its 이번 주 cards");
+  await app.click(stat, 60);
+  assert.equal(app.$(".nav-item.active").dataset.menu, "skills", "사용량 lights Skills, its menu before the split");
+  assert.equal(app.$$("#area-tabs .area-tab").length, 0, "no tab line on 사용량");
 });
 
 test("every menu and area tab draws", async () => {
@@ -85,27 +85,33 @@ test("every menu and area tab draws", async () => {
   assert.ok(shown.length >= 3, `non-zero counts still show: ${shown}`);
 });
 
-test("the model router is absent and usage remains under TOOLS", async () => {
+test("the model router is absent and 지식·관리·사용량 draw no tabs of their own", async () => {
   assert.equal(app.$('.nav-item[data-menu="router"]'), null);
-  await app.click('.nav-item[data-menu="connect"]', 60);
-  const usage = app.$('#area-tabs [data-tab="usage"]');
-  assert.ok(usage, "TOOLS still opens usage");
-  await app.click(usage, 60);
-  assert.doesNotMatch(app.dom.text(app.$("#controls")), /요청/);
+  for (const menu of ["skills", "plugin", "mcp"]) {
+    await app.click(`.nav-item[data-menu="${menu}"]`, 60);
+    for (const tab of ["knowledge", "manage", "usage"]) assert.equal(app.$(`#area-tabs [data-tab="${tab}"]`), null, `${menu}: no ${tab} tab`);
+  }
+});
+
+test("Plugins and MCP each open their own tool list", async () => {
+  await app.click('.nav-item[data-menu="plugin"]', 60);
+  assert.equal(app.$(".nav-item.active").dataset.menu, "plugin");
+  await app.click('.nav-item[data-menu="mcp"]', 60);
+  assert.equal(app.$(".nav-item.active").dataset.menu, "mcp");
 });
 
 test("the rail folds to icons, says where you are, and stays folded after a reload of the setting", async () => {
   const root = app.$("#app").ownerDocument.documentElement, fold = app.$("#rail-toggle");
-  await app.click(app.$('.nav-item[data-menu="connect"]'), 50);
+  await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
   assert.equal(root.classList.contains("rail-collapsed"), false);
   assert.equal(fold.getAttribute("aria-label"), "메뉴 접기");
   await app.click(fold, 20);
   assert.ok(root.classList.contains("rail-collapsed"));
   assert.equal(fold.getAttribute("aria-expanded"), "false");
   assert.equal(fold.getAttribute("aria-label"), "메뉴 펼치기");
-  assert.equal(app.$("#location-bar").textContent, "Tools›스킬");
-  await app.click(app.$('.nav-item[data-menu="agent"]'), 50);
-  assert.equal(app.$("#location-bar").textContent, "Flow", "a one-page menu names only the menu");
+  assert.equal(app.$("#location-bar").textContent, "Skills", "a one-page menu names only the menu");
+  await app.click(app.$('.nav-item[data-menu="mcp"]'), 50);
+  assert.equal(app.$("#location-bar").textContent, "MCP");
   assert.equal(app.$("#app").ownerDocument.defaultView.localStorage.getItem("arkism.rail.folded"), "1");
   await app.click(fold, 20);
   assert.equal(root.classList.contains("rail-collapsed"), false);
