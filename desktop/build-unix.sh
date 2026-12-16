@@ -34,9 +34,11 @@ mkdir -p "$STAGE/runtime/integration" "$DIR/dist"
 # The built-in Arkism (server programs and database roles) and the agent client, which the app
 # finds in its resources under runtime/ (runtime.rs: find_programs, find_agent_client).
 export CGO_ENABLED=0
-go build -C "$DIR/.." -trimpath -o "$STAGE/runtime/memoryd" ./cmd/memoryd
+# The app checks that its engine reports the app's own version (as the Windows build stamps it).
+STAMP="-X github.com/FelixBaek/arkism/internal/buildinfo.Version=$VERSION"
+go build -C "$DIR/.." -trimpath -ldflags "$STAMP" -o "$STAGE/runtime/memoryd" ./cmd/memoryd
 go build -C "$DIR/.." -trimpath -o "$STAGE/runtime/memory-principal" ./cmd/memory-principal
-go build -C "$DIR/.." -trimpath -o "$STAGE/runtime/integration/arkism" ./cmd/arkism
+go build -C "$DIR/.." -trimpath -ldflags "$STAMP" -o "$STAGE/runtime/integration/arkism" ./cmd/arkism
 cp "$DIR/../tools/roles.sql" "$STAGE/runtime/"
 "$DIR/installer/prepare-runtime.sh" "$CACHE" "$STAGE"
 
