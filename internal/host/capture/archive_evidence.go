@@ -218,6 +218,11 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 			if c.counts.n["capture_skipped"] > 0 {
 				return sessionWait("archive_capture_policy_wait")
 			}
+			if c.counts.n["changed_during_read"] > 0 {
+				// The agent is still writing this transcript (a live session): wait for it to settle,
+				// within the archive window, instead of spending the job's attempts within seconds.
+				return runtimeErr("archive_prompt_pending")
+			}
 			return runtimeErr("archive_snapshot_unavailable")
 		}
 		return nil

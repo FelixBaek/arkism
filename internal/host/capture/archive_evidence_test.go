@@ -164,3 +164,38 @@ func TestEvidenceHintsMatchPythonGolden(t *testing.T) {
 		t.Fatalf("zcode hints %s\nwant %s", host.MustDumps(hints, host.DumpOpts{}), host.MustDumps(get("zcode_hints"), host.DumpOpts{}))
 	}
 }
+
+// A transcript the agent is still writing cannot be archived yet: the evidence waits for it
+// (the drain retries within the archive window) instead of failing the capture.
+func TestEvidenceLiveTranscriptWaitsInsteadOfFailing(t *testing.T) {
+	root := t.TempDir()
+	path, raw, message := evidenceTranscript(t, root)
+	context := evidenceClaudeContext(path, root, "s", "server")
+	hint := evidenceRowHint(context, raw, 0, message, "")
+	users := []any{map[string]any{"text": "앞으로 답은 짧게 해주세요", "archive_hint": hint}}
+	keep := archiveSignature
+	t.Cleanup(func() { archiveSignature = keep })
+	n := 0
+	archiveSignature = func(p string) ([]any, error) {
+		sig, err := keep(p)
+		n++
+		if err == nil && n%2 == 0 {
+			sig = append(append([]any{}, sig...), n) // the file grew between the two reads
+		}
+		return sig, err
+	}
+	post := func(route string, payload any, _ time.Duration) (map[string]any, error) {
+		switch route[strings.LastIndex(route, "/")+1:] {
+		case "get":
+			return nil, &host.HTTPError{Code: 404, Body: []byte("{}")}
+		case "chunks":
+			return map[string]any{"id": payload.(map[string]any)["sha256"]}, nil
+		}
+		t.Fatal("committed a changing transcript:", route)
+		return nil, nil
+	}
+	_, err := evidencePrepareUsers(context, users, root, post, map[string]any{"workspace_id": "w", "project_id": "p"})
+	if err == nil || err.Error() != "archive_prompt_pending" {
+		t.Fatal(err)
+	}
+}
