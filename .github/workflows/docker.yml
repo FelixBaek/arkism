@@ -11,7 +11,7 @@ permissions:
 jobs:
   compose:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,7 +21,7 @@ jobs:
         run: |
           printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" > .env
           docker compose build
-          docker compose up -d --wait --wait-timeout 300 api worker mcp
+          docker compose up -d --wait --wait-timeout 1200 api worker mcp
       - name: API, worker and remote MCP answer
         working-directory: deploy/docker
         run: |
@@ -31,6 +31,8 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8787/mcp -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
           test "$code" = 200
           test "$(docker compose ps worker --format '{{.State}}')" = running
+          # the local model answers through the API's network
+          docker compose exec -T api curl -fsS -X POST http://127.0.0.1:8080/embed -H 'Content-Type: application/json' -d '{"inputs":["hello"]}' | head -c 80
       - name: Logs
         if: always()
         working-directory: deploy/docker
