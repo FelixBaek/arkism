@@ -1975,6 +1975,9 @@ func routerLines(stdin io.Reader) <-chan string {
 }
 
 func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 2 && args[0] == "--http" {
+		return serveRouterHTTP(args[1], stderr) // router_http.go: remote MCP over Streamable HTTP
+	}
 	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
 }
 
