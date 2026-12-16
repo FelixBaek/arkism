@@ -5,6 +5,12 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Mask secrets on writes that ask for redaction (source ingest with
+  `on_secret: "redact"`, skill import) as `[REDACTED:<KIND>:<hash>]`: the hash
+  is a per-space HMAC, so a repeated secret shows as repeated and the value
+  cannot be recovered. Writes that refuse secrets still refuse. Count masks by
+  kind in `arkism_secret_redactions_total`; also catch shorter random values
+  right after a secret keyword and the Stripe key shape.
 - Give agents eight more MCP tools that only propose: directives, mental
   models, memory corrections and invalidations wait for a person; agents can
   also list and cancel their own jobs, read document chunks and history, read

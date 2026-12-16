@@ -535,7 +535,7 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	if in.RedactSecrets {
 		onSecret = "redact"
 	}
-	clean, inspection, err := inspectCreate(CreateInput{Scope: in.Scope, Text: in.Content, Sensitivity: "internal", OnSecret: onSecret})
+	clean, inspection, err := inspectCreateMasked(CreateInput{Scope: in.Scope, Text: in.Content, Sensitivity: "internal", OnSecret: onSecret}, false, s.secretMasker(in.Scope))
 	if err != nil {
 		return out, err
 	}

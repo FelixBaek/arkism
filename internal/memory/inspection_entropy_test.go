@@ -144,7 +144,7 @@ func TestRedactSecretsReplacesEntropyTokensOnly(t *testing.T) {
 	}
 	f := newFixture(t)
 	r, e := f.svc.Create(testCtx, f.human, "sources", sourceInput(CreateInput{Scope: scopeA, Text: "key " + tok, OnSecret: "redact"}))
-	if e != nil || r.Text != "key [REDACTED]" || !r.Inspection.Redacted || r.Inspection.RulesVersion != inspectionVersion {
+	if e != nil || r.Text != "key "+f.svc.secretMasker(scopeA)("HIGH_ENTROPY", tok) || !r.Inspection.Redacted || r.Inspection.RulesVersion != inspectionVersion {
 		t.Fatalf("redaction: %v %q", e, r.Text)
 	}
 	if _, e = f.svc.Create(testCtx, f.human, "sources", sourceInput(CreateInput{Scope: scopeA, Text: "key " + tok})); !errors.Is(e, ErrSecretDetected) {
