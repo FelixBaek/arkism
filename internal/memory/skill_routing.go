@@ -315,6 +315,7 @@ func inSkillCategory(candidates []SkillCandidate, extras []SkillCandidate, categ
 }
 
 func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput) (out RouteResult, err error) {
+	start := time.Now()
 	if !validSkillRouteInput(in) {
 		return RouteResult{}, ErrInvalid
 	}
@@ -343,6 +344,8 @@ func (s *Service) RouteSkills(ctx context.Context, token string, in SearchInput)
 	if err != nil {
 		return RouteResult{}, err
 	}
+	// Registered first, so it runs last and sees the answer the caller gets.
+	defer func() { s.traceSkillRoute(ctx, in, actor, out, err, start) }()
 	// Meaning first: the keyword lanes match a request's incidental words, so their hits
 	// follow the meaning lane's, in its order.
 	slices.SortStableFunc(bundle.Items, func(a, b Hit) int { return cmp.Compare(meaningRank(a), meaningRank(b)) })

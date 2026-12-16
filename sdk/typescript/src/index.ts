@@ -1605,6 +1605,10 @@ export class ArkismClient {
   getV1DecisionsSummary(query: { "workspace_id": string; "project_id": string; "period"?: "day" | "week" | "month"; "days"?: number }): Promise<unknown> {
     return this.request("GET", `/v1/decisions/summary`, query, undefined);
   }
+  /** GET /v1/retrieval-traces — Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only) */
+  getV1RetrievalTraces(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "kind"?: "recall" | "skill_route"; "limit"?: number; "cursor"?: string }): Promise<unknown> {
+    return this.request("GET", `/v1/retrieval-traces`, query, undefined);
+  }
   /** POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only) */
   postV1Decisions(): Promise<unknown> {
     return this.request("POST", `/v1/decisions`, undefined, undefined);

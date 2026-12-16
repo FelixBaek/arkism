@@ -42,20 +42,21 @@ func (p *Postgres) EraseSpace(ctx context.Context, space Scope, only *spaceClear
 	}
 	counts := map[string]int64{}
 	// Graph, traces and code index first: the record trigger then finds nothing left to update.
-	var rel, ent, ev, tr, ce, cs, cr int64
+	var rel, ent, ev, tr, ce, cs, cr, rt int64
 	err := p.q().QueryRow(ctx, `WITH r AS (DELETE FROM relations WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
  e AS (DELETE FROM entities WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
  s AS (DELETE FROM source_events WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
  t AS (DELETE FROM execution_traces WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
  ce AS (DELETE FROM code_edges WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
  cs AS (DELETE FROM code_symbols WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- cr AS (DELETE FROM code_repos WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM r),(SELECT count(*) FROM e),(SELECT count(*) FROM s),(SELECT count(*) FROM t),(SELECT count(*) FROM ce),(SELECT count(*) FROM cs),(SELECT count(*) FROM cr)`,
-		space.WorkspaceID, space.ProjectID).Scan(&rel, &ent, &ev, &tr, &ce, &cs, &cr)
+ cr AS (DELETE FROM code_repos WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
+ rt AS (DELETE FROM retrieval_traces WHERE workspace_id=$1 AND project_id=$2 RETURNING 1)
+ SELECT (SELECT count(*) FROM r),(SELECT count(*) FROM e),(SELECT count(*) FROM s),(SELECT count(*) FROM t),(SELECT count(*) FROM ce),(SELECT count(*) FROM cs),(SELECT count(*) FROM cr),(SELECT count(*) FROM rt)`,
+		space.WorkspaceID, space.ProjectID).Scan(&rel, &ent, &ev, &tr, &ce, &cs, &cr, &rt)
 	if err != nil {
 		return nil, pgErr(err)
 	}
-	for name, n := range map[string]int64{"relations": rel, "entities": ent, "source_events": ev, "execution_traces": tr, "code_edges": ce, "code_symbols": cs, "code_repos": cr} {
+	for name, n := range map[string]int64{"relations": rel, "entities": ent, "source_events": ev, "execution_traces": tr, "code_edges": ce, "code_symbols": cs, "code_repos": cr, "retrieval_traces": rt} {
 		if n > 0 {
 			counts[name] = n
 		}

@@ -293,9 +293,11 @@ func (s *Service) Search(ctx context.Context, token string, in SearchInput) (Con
 		in.locale = in.Locale
 	}
 	return withOperation(s, ctx, token, OpRecall, in.Scope, in, func() (ContextBundle, error) {
-		out, _, err := s.searchWithActor(ctx, token, in)
+		start := time.Now()
+		out, actor, err := s.searchWithActor(ctx, token, in)
 		if err == nil {
 			s.attachSessionLane(ctx, token, in, &out)
+			s.traceRecall(ctx, in, actor, out, start)
 		}
 		return out, err
 	})

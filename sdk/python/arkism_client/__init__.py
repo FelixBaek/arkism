@@ -894,6 +894,10 @@ class ArkismClient(BaseClient):
         """GET /v1/decisions/summary — Counts of people's and the AI's decisions by kind, reason code and period (read:routing, human principals only)"""
         return self.request("GET", "/v1/decisions/summary", query, None)
 
+    def get_v1_retrieval_traces(self, query=None):
+        """GET /v1/retrieval-traces — Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)"""
+        return self.request("GET", "/v1/retrieval-traces", query, None)
+
     def post_v1_decisions(self):
         """POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only)"""
         return self.request("POST", "/v1/decisions", None, None)

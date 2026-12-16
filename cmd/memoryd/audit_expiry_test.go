@@ -12,9 +12,10 @@ import (
 )
 
 type fakeAuditStore struct {
-	calls []bool
-	count int64
-	fail  error
+	calls      []bool
+	traceCalls []bool
+	count      int64
+	fail       error
 }
 
 func (f *fakeAuditStore) ExpireAuditEvents(_ context.Context, cutoff time.Time, execute bool) (int64, error) {
@@ -36,6 +37,12 @@ func (f *fakeAuditStore) ExpireLLMRequests(context.Context, time.Time, bool) (in
 	return 0, nil
 }
 
+// Retrieval traces follow last; the run must reach them.
+func (f *fakeAuditStore) ExpireRetrievalTraces(_ context.Context, _ time.Time, execute bool) (int64, error) {
+	f.traceCalls = append(f.traceCalls, execute)
+	return 0, nil
+}
+
 func TestExpireAuditEventsPreviewsCountsAndOnlyExecuteDeletes(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("MEMORY_AUDIT_RETENTION_DAYS", "")
@@ -54,6 +61,9 @@ func TestExpireAuditEventsPreviewsCountsAndOnlyExecuteDeletes(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"count":4,"deleted":4`) {
 		t.Fatal(out.String())
+	}
+	if len(store.traceCalls) != 2 || store.traceCalls[0] || !store.traceCalls[1] || !strings.Contains(out.String(), `"rows":"retrieval traces"`) {
+		t.Fatal("retrieval traces were not expired after the audit events", store.traceCalls, out.String())
 	}
 	for _, mode := range []string{"", "delete", "Execute"} {
 		if err := expireAuditEvents(ctx, store, mode, &out); !errors.Is(err, memory.ErrInvalid) {

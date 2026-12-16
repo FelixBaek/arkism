@@ -28,6 +28,7 @@ func retentionDays(env string, def int) (int, error) {
 type auditExpirer interface {
 	ExpireAuditEvents(ctx context.Context, cutoff time.Time, execute bool) (int64, error)
 	ExpireLLMRequests(ctx context.Context, cutoff time.Time, execute bool) (int64, error)
+	ExpireRetrievalTraces(ctx context.Context, cutoff time.Time, execute bool) (int64, error)
 }
 
 // runDaemonAuditExpiry counts the audit events and model call traces past retention, logs those
@@ -37,7 +38,8 @@ func runDaemonAuditExpiry(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 }
 
 // expireAuditEvents: MEMORY_AUDIT_RETENTION_DAYS (default 30) for audit events, then
-// ARKISM_LLM_TRACE_RETENTION_DAYS (default 30) for llm_requests.
+// ARKISM_LLM_TRACE_RETENTION_DAYS (default 30) for llm_requests, then
+// ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS (default 30) for retrieval_traces.
 func expireAuditEvents(ctx context.Context, store auditExpirer, mode string, out io.Writer) error {
 	if mode != "preview" && mode != "execute" {
 		return memory.ErrInvalid
@@ -45,7 +47,10 @@ func expireAuditEvents(ctx context.Context, store auditExpirer, mode string, out
 	if err := expireRows(ctx, "audit events", "MEMORY_AUDIT_RETENTION_DAYS", store.ExpireAuditEvents, mode, out); err != nil {
 		return err
 	}
-	return expireRows(ctx, "model call traces", "ARKISM_LLM_TRACE_RETENTION_DAYS", store.ExpireLLMRequests, mode, out)
+	if err := expireRows(ctx, "model call traces", "ARKISM_LLM_TRACE_RETENTION_DAYS", store.ExpireLLMRequests, mode, out); err != nil {
+		return err
+	}
+	return expireRows(ctx, "retrieval traces", "ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS", store.ExpireRetrievalTraces, mode, out)
 }
 
 func expireRows(ctx context.Context, label, env string, expire func(context.Context, time.Time, bool) (int64, error), mode string, out io.Writer) error {
