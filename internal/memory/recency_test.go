@@ -119,3 +119,23 @@ func TestKeepPeriodHitsRestoresTheTimeLane(t *testing.T) {
 		t.Fatalf("no time lane, no change, got %q", got)
 	}
 }
+
+func TestRecencyWeightScalesTheAgeDiscount(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	stale := ScoredHit{Hit: Hit{ID: "stale", Kind: "episodic", UpdatedAt: now.AddDate(-1, 0, 0)}, Score: 1}
+	fresh := ScoredHit{Hit: Hit{ID: "fresh", Kind: "episodic", UpdatedAt: now}, Score: 0.6}
+	if got := decayByRecencyWeight([]ScoredHit{stale, fresh}, now, nil, 2, 0); got[0].ID != "stale" || got[0].Score != 1 {
+		t.Fatal("weight 0 should ignore age", got)
+	}
+	if got := decayByRecencyWeight([]ScoredHit{stale, fresh}, now, nil, 2, 1); got[0].ID != "fresh" {
+		t.Fatal("the default weight should still favour the fresh memory", got)
+	}
+	if got := decayByRecencyWeight([]ScoredHit{stale, fresh}, now, nil, 2, 2); got[1].Score > 0.01 {
+		t.Fatal("weight 2 should drop a year-old episodic memory to nothing", got)
+	}
+	for _, w := range []float64{-0.1, 2.1} {
+		if validRecencyWeight(&w) {
+			t.Fatal("recency_weight out of range must be refused", w)
+		}
+	}
+}

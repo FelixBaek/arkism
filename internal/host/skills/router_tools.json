@@ -1316,6 +1316,12 @@
           "maxLength": 64,
           "description": "Reader's language tag (en-GB, en-US) so an ambiguous slashed date like 03/04/2026 is read"
         },
+        "recency_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "How much age lowers a memory's rank: 0 ignores age (an old fact counts as much as a new one), 1 is the default, 2 favours fresh memories strongly. Durable kinds (preferences, procedures, rules) never age."
+        },
         "query_time": {
           "type": "string",
           "format": "date-time",
