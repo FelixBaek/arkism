@@ -103,11 +103,13 @@ func ruleOf(r Record) string {
 	return ""
 }
 
-// ruleDirective turns an approved rule memory into the active directive a person's
-// approval asks for. It runs in the approval transaction, so both land or neither does.
+// ruleDirective turns an approved rule memory into the active directive. A person's approval
+// adopts any rule; the worker's automated approval adopts only a rule the person stated outright,
+// never one inferred. It runs in the approval transaction, so both land or neither does.
 func ruleDirective(ctx context.Context, tx Tx, memory Record, d Decision) error {
 	rule := ruleOf(memory)
-	if rule == "" || d.Role != roleHuman {
+	automated := d.Role == roleService && dreamRunning(ctx) && statedByUser(memory)
+	if rule == "" || d.Role != roleHuman && !automated {
 		return nil
 	}
 	scope := projectScope(memory.Scope)

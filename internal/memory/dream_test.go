@@ -45,6 +45,7 @@ func TestDreamJudgeCandidate(t *testing.T) {
 		}
 		return Record{Classification: c}
 	}
+	stated := func(r Record) Record { r.Tags = []string{"basis:explicit_user"}; return r }
 	for name, tc := range map[string]struct {
 		in   Record
 		want string
@@ -54,6 +55,10 @@ func TestDreamJudgeCandidate(t *testing.T) {
 		"keep medium failed": {cl("medium", "", "keep", true), "skip"},
 		"high risk":          {cl("high", "", "keep", false), "skip"},
 		"duplicate":          {cl("low", "duplicate", "", false), "reject"},
+		"unreviewed low":     {cl("low", "", "", false), "approve"},
+		"unreviewed medium":  {cl("medium", "", "", false), "skip"},
+		"unreviewed stated":  {stated(cl("medium", "", "", false)), "approve"},
+		"unreviewed high":    {stated(cl("high", "", "", false)), "skip"},
 		"contradiction":      {cl("low", "contradiction", "keep", false), "contradiction"},
 		"newer":              {cl("low", "newer_version", "", false), "supersede"},
 		"discard":            {cl("low", "", "discard", false), "reject"},
@@ -348,4 +353,26 @@ func TestPostgresDreamEndToEndAndUndo(t *testing.T) {
 		colMemories:         {s.retire.ID: "active", s.keep.ID: "active", s.old.ID: "active", s.stale.ID: "active", s.fresh.ID: "rejected", s.newer.ID: "rejected"},
 		"memory_candidates": {s.dup.ID: "candidate", s.contra.ID: "candidate", s.risky.ID: "candidate"},
 	})
+}
+
+// A rule the person stated outright is activated by the dream without a reviewer and becomes a
+// directive; an inferred rule of the same risk waits for the automated reviewer.
+func TestDreamAutoPromotesStatedRuleIntoDirective(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	claim := CaptureClaim{Subject: "운영 배포", Text: "운영 배포 중에는 마이그레이션을 직접 실행하지 않는다", Kind: "procedural", Basis: "explicit_user", Reason: "규칙", Rule: "never"}
+	items := f.capture(f.agent, captureInput(scopeA, "evt-auto-rule", claim))
+	if len(items) != 1 || items[0].CandidateID == "" {
+		t.Fatal(items)
+	}
+	stated := items[0].CandidateID
+	dreamPatch(t, f, "memory_candidates", stated, func(r *Record) { r.Classification = &CandidateClassification{Risk: "medium"} })
+	s.run(t)
+	if got := f.get(f.human, colMemories, scopeA, stated); got.Status != "active" {
+		t.Fatal("stated rule not activated", got.Status)
+	}
+	list, err := f.svc.ListDirectives(testCtx, f.human, scopeA, 0, "")
+	if err != nil || !slices.ContainsFunc(list.Items, func(d DirectiveView) bool { return d.Rule == claim.Text }) {
+		t.Fatalf("no directive from the stated rule: %+v %v", list.Items, err)
+	}
 }
