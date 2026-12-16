@@ -18,7 +18,7 @@ RUN apt-get update \
  && useradd --system --uid 10001 --home /var/lib/arkism arkism \
  && install -d -o arkism -g arkism -m 0700 /var/lib/arkism /var/lib/arkism/secrets /var/lib/arkism/blobs
 COPY --from=build /out/ /usr/local/bin/
-COPY desktop/src-tauri/tools/roles.sql /usr/local/share/arkism/roles.sql
+COPY tools/roles.sql /usr/local/share/arkism/roles.sql
 COPY deploy/docker/entrypoint.sh /usr/local/bin/arkism-entrypoint
 USER arkism
 WORKDIR /var/lib/arkism
