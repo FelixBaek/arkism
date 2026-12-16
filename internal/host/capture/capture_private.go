@@ -106,43 +106,68 @@ const privateLineCap = 64 << 20
 // it. Agent replies and tool output that merely quote the tag (code, docs, logs) must not drop the
 // whole session; a line of unknown shape still counts (fail closed).
 func scanPrivateTyped(r io.Reader) (bool, error) {
-	var marker privateMarker
-	var line []byte
-	over := false
-	typedEnd := func() bool { return marker.marked() && (over || privateTypedLine(line)) }
+	var s typedScan
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := r.Read(buf)
 		if err != nil && err != io.EOF {
 			return false, err
 		}
-		for data := buf[:n]; len(data) > 0; {
-			part := data
-			nl := bytes.IndexByte(data, '\n')
-			if nl >= 0 {
-				part = data[:nl+1]
-			}
-			data = data[len(part):]
-			marker.write(part)
-			if !over && len(line)+len(part) > privateLineCap {
-				over, line = true, nil
-			} else if !over {
-				line = append(line, part...)
-			}
-			if marker.marked() && !over && !bytes.HasPrefix(bytes.TrimLeft(line, " \t\r"), []byte("{")) {
-				return true, nil // not a JSON record: no need to read the rest of the line
-			}
-			if nl >= 0 {
-				if typedEnd() {
-					return true, nil
-				}
-				marker, line, over = privateMarker{}, line[:0], false
-			}
+		if s.chunk(buf[:n]) {
+			return true, nil
 		}
 		if err == io.EOF {
-			return typedEnd(), nil
+			return s.typed(), nil
 		}
 	}
+}
+
+// typedScan holds the transcript line scanPrivateTyped is reading: its mark state and its bytes,
+// up to privateLineCap (over: the line outgrew the cap and is no longer kept).
+type typedScan struct {
+	marker privateMarker
+	line   []byte
+	over   bool
+}
+
+// typed reports a marked line that a person typed, or one too long to parse (fail closed).
+func (s *typedScan) typed() bool { return s.marker.marked() && (s.over || privateTypedLine(s.line)) }
+
+// chunk feeds one read buffer, a line piece at a time, and reports a typed mark.
+func (s *typedScan) chunk(data []byte) bool {
+	for len(data) > 0 {
+		part := data
+		nl := bytes.IndexByte(data, '\n')
+		if nl >= 0 {
+			part = data[:nl+1]
+		}
+		data = data[len(part):]
+		if s.add(part, nl >= 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// add takes one piece of the current line (ends: it reaches the newline) and reports a typed mark.
+func (s *typedScan) add(part []byte, ends bool) bool {
+	s.marker.write(part)
+	if !s.over && len(s.line)+len(part) > privateLineCap {
+		s.over, s.line = true, nil
+	} else if !s.over {
+		s.line = append(s.line, part...)
+	}
+	if s.marker.marked() && !s.over && !bytes.HasPrefix(bytes.TrimLeft(s.line, " \t\r"), []byte("{")) {
+		return true // not a JSON record: no need to read the rest of the line
+	}
+	if !ends {
+		return false
+	}
+	if s.typed() {
+		return true
+	}
+	s.marker, s.line, s.over = privateMarker{}, s.line[:0], false
+	return false
 }
 
 // privateTypedLine reports a record that carries typed words: a human user turn outside tool
