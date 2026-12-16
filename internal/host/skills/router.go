@@ -1090,6 +1090,21 @@ func recallAnchorOptions(opts, out map[string]any) error {
 	return nil
 }
 
+// numberOption copies opts[key] into out when it is a number from 0 to most.
+func numberOption(opts, out map[string]any, key string, most float64) error {
+	v, ok := opts[key]
+	if !ok || v == nil {
+		return nil
+	}
+	n, isNum := v.(json.Number)
+	f, err := n.Float64()
+	if !isNum || err != nil || f < 0 || f > most {
+		return fmt.Errorf("%s must be a number from 0 to %g", key, most)
+	}
+	out[key] = n
+	return nil
+}
+
 // recallFilterOptions checks min_score (0..1) and tags with tags_match into out; the
 // server re-validates both (tag text, secrets, modes).
 func recallFilterOptions(opts, out map[string]any) error {
@@ -1100,6 +1115,9 @@ func recallFilterOptions(opts, out map[string]any) error {
 			return errors.New("min_score must be a number from 0 to 1")
 		}
 		out["min_score"] = n
+	}
+	if err := numberOption(opts, out, "recency_weight", 2); err != nil {
+		return err
 	}
 	filters := map[string]any{}
 	if v, ok := opts["tags"]; ok && v != nil {
