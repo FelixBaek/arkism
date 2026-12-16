@@ -1,0 +1,58 @@
+# Headless Arkism server: Postgres with pgvector, the API, the worker and the remote MCP.
+#   cp deploy/docker/.env.example deploy/docker/.env   # set POSTGRES_PASSWORD
+#   docker compose -f deploy/docker/compose.yaml up -d
+# docs/guides/docker.md has the steps and how to read the tokens.
+name: arkism
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+  setup:
+    build: {context: ../.., dockerfile: deploy/docker/Dockerfile}
+    image: arkism-server
+    command: setup
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ARKISM_WORKSPACE: ${ARKISM_WORKSPACE:-default}
+      ARKISM_PROJECT: ${ARKISM_PROJECT:-default}
+    volumes: [secrets:/var/lib/arkism/secrets]
+    depends_on: {db: {condition: service_healthy}}
+    restart: "no"
+  api:
+    image: arkism-server
+    command: api
+    volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
+    ports: ["${ARKISM_API_BIND:-127.0.0.1}:8091:8091"]
+    depends_on: {setup: {condition: service_completed_successfully}}
+    healthcheck:
+      test: ["CMD", "arkism-entrypoint", "health"]
+      interval: 15s
+      retries: 10
+    restart: unless-stopped
+  worker:
+    image: arkism-server
+    command: worker
+    volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+  mcp:
+    image: arkism-server
+    command: mcp
+    environment:
+      ARKISM_WORKSPACE: ${ARKISM_WORKSPACE:-default}
+      ARKISM_PROJECT: ${ARKISM_PROJECT:-default}
+    volumes: [secrets:/var/lib/arkism/secrets]
+    ports: ["${ARKISM_MCP_BIND:-127.0.0.1}:8787:8787"]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+volumes:
+  db: {}
+  secrets: {}
+  blobs: {}
