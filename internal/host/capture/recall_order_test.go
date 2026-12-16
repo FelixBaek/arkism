@@ -46,7 +46,7 @@ func TestStandingOrderUserThenOldestThenID(t *testing.T) {
 	}
 }
 
-// When the char limit cuts, the newest how-to rule goes, not one that sorts late by id.
+// When the budget cuts, the newest how-to rule goes, not one that sorts late by id.
 func TestSessionIndexCutsNewestRuleFirst(t *testing.T) {
 	t.Chdir(t.TempDir()) // the index reads .arkism/contract.md from the cwd's repo; keep a local one out
 	capFake(t)
@@ -59,7 +59,7 @@ func TestSessionIndexCutsNewestRuleFirst(t *testing.T) {
 		}
 		return map[string]any{"items": []any{newer, old}}, nil // the server lists by id
 	}
-	limit := len([]rune(indexHeader)) + 1 + len([]rune(indexLine(pref, ""))) + 1 + len([]rune(indexLine(old, ""))) + 1 + len([]rune(fmt.Sprintf(indexMoreLine, 999))) + 1
+	limit := exactBudget(indexHeader, indexLine(pref, ""), indexLine(old, ""), fmt.Sprintf(indexMoreLine, 999))
 	idx, err := sessionIndex("s1", "", limit)
 	if err != nil || !reflect.DeepEqual(idx.IDs, itemIDs([]map[string]any{pref, old})) || !strings.Contains(idx.Full, "자동 생성") || !strings.HasSuffix(idx.Full, fmt.Sprintf(indexMoreLine, 1)) {
 		t.Fatal(err, idx.IDs, idx.Full)
@@ -195,7 +195,7 @@ func TestSessionIndexContractBudgetAfterSkip(t *testing.T) {
 		hits = append(hits, map[string]any{"id": fmt.Sprintf("d%d", i), "kind": "decision", "text": fmt.Sprintf("결정 %d", i), "score": 0.05})
 	}
 	search = func(string, string, int, float64) ([]any, bool, error) { return hits, true, nil }
-	idx, err := sessionIndexSkipping("s1", repo, 4000, map[string]bool{"d0": true, "d1": true})
+	idx, err := sessionIndexSkipping("s1", repo, testBudget, map[string]bool{"d0": true, "d1": true})
 	if err != nil || !strings.Contains(idx.Full, "결정 2") {
 		t.Fatal(err, idx.Full)
 	}
@@ -231,7 +231,7 @@ func TestSessionIndexRepoRulesFirstWithinLineBudget(t *testing.T) {
 		}
 		return map[string]any{"items": append(append([]any{}, general...), other, mine, proj)}, nil
 	}
-	idx, err := sessionIndex("s1", repo, 4000)
+	idx, err := sessionIndex("s1", repo, testBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestSessionIndexRepoRulesFirstWithinLineBudget(t *testing.T) {
 		t.Fatal(idx.IDs)
 	}
 	t.Setenv("ARKISM_SESSION_INDEX_LINES", "3")
-	if short, _ := sessionIndex("s2", repo, 4000); len(short.IDs) != 3 || !strings.HasSuffix(short.Full, fmt.Sprintf(indexMoreLine, 12)) {
+	if short, _ := sessionIndex("s2", repo, testBudget); len(short.IDs) != 3 || !strings.HasSuffix(short.Full, fmt.Sprintf(indexMoreLine, 12)) {
 		t.Fatal(short.Full)
 	}
 }
@@ -268,27 +268,27 @@ func TestSessionIndexFirstQuestionThenContract(t *testing.T) {
 		return []any{hit}, true, nil
 	}
 	capGet = func(string, time.Duration) (map[string]any, error) { return map[string]any{"items": []any{}}, nil }
-	idx, err := sessionIndex("s1", "", 4000)
+	idx, err := sessionIndex("s1", "", testBudget)
 	if err != nil || !reflect.DeepEqual(queries, []string{"회상 예산을 어떻게 정하나요"}) || !strings.HasPrefix(idx.Full, questionHeader+"\n- [decision] 예산 규칙") {
 		t.Fatal(err, queries, idx.Full)
 	}
 	hookTranscript, queries = filepath.Join(t.TempDir(), "none.jsonl"), nil
-	if idx, err = sessionIndex("s2", "", 4000); err != nil || len(queries) != 0 || idx.Full != "" {
+	if idx, err = sessionIndex("s2", "", testBudget); err != nil || len(queries) != 0 || idx.Full != "" {
 		t.Fatal(err, queries, idx.Full)
 	}
 }
 
-// A zero line or char budget injects nothing and makes no server call.
+// A zero line, token or char budget injects nothing and makes no server call.
 func TestSessionIndexBudgetZeroInjectsNothing(t *testing.T) {
 	capFake(t)
 	capGet = func(path string, _ time.Duration) (map[string]any, error) {
 		t.Fatal("fetched at budget 0", path)
 		return nil, nil
 	}
-	for _, env := range [][2]string{{"ARKISM_SESSION_INDEX_LINES", "0"}, {"ARKISM_SESSION_INDEX_CHARS", "0"}} {
+	for _, env := range [][2]string{{"ARKISM_SESSION_INDEX_LINES", "0"}, {"ARKISM_SESSION_INDEX_TOKENS", "0"}, {"ARKISM_SESSION_INDEX_CHARS", "0"}} {
 		t.Setenv("ARKISM_SESSION_INDEX_LINES", "10")
 		t.Setenv(env[0], env[1])
-		if idx, err := sessionIndex("s", "", 4000); err != nil || idx.Full != "" || idx.Meta != "" || len(idx.IDs) != 0 {
+		if idx, err := sessionIndex("s", "", testBudget); err != nil || idx.Full != "" || idx.Meta != "" || len(idx.IDs) != 0 {
 			t.Fatal(env, err, idx)
 		}
 	}

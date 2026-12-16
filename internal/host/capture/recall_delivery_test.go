@@ -163,22 +163,23 @@ func TestStableLedgerCommitsOnlySuccessfulFinalOutput(t *testing.T) {
 			t.Setenv("ARKISM_WORK_ID", "")
 			t.Setenv("ARKISM_WORK_AGENT", "")
 			t.Setenv("ARKISM_AGENT", "")
-			oldLimit := sessionMaxChars
-			t.Cleanup(func() { sessionMaxChars = oldLimit })
+			oldLimit, oldTokens := sessionMaxChars, sessionMaxTokens
+			t.Cleanup(func() { sessionMaxChars, sessionMaxTokens = oldLimit, oldTokens })
 			// the meta and stub forms need an index far past the 10-line default
 			t.Setenv("ARKISM_SESSION_INDEX_LINES", "1000")
 			t.Setenv("ARKISM_SESSION_INDEX_CHARS", "100000")
+			t.Setenv("ARKISM_SESSION_INDEX_TOKENS", "100000")
 			*standing = []any{}
 			switch mode {
 			case "meta":
-				sessionMaxChars = 20000
+				sessionMaxChars, sessionMaxTokens = 20000, 20000
 				for i := 0; i < 50; i++ {
 					m := memoryHit(fmt.Sprintf("memory-%d", i), 1, "")
 					m["kind"], m["text"] = "user", strings.Repeat("기억", 80)
 					*standing = append(*standing, m)
 				}
 			case "stub":
-				sessionMaxChars = 20000
+				sessionMaxChars, sessionMaxTokens = 20000, 20000
 				for i := 0; i < 80; i++ {
 					m := memoryHit(fmt.Sprintf("%080d", i), 1, "")
 					m["kind"], m["text"] = "user", strings.Repeat("기억", 80)

@@ -16,6 +16,11 @@ source changes only; they do not claim that a signed installer is available.
 - Start a session with at most 10 memory lines: this repository's rules first, then
   memories close to the first question or the task contract, and one line counting
   the rest (`ARKISM_SESSION_INDEX_LINES`, `ARKISM_SESSION_INDEX_CHARS`).
+- Count the memories, rules and skills the hooks inject in estimated tokens:
+  the session start block gets 2600 (`ARKISM_SESSION_MAX_TOKENS`) under its
+  4000-character ceiling, its memory index 1000 (`ARKISM_SESSION_INDEX_TOKENS`)
+  and each prompt's recall block 1500 (`ARKISM_PROMPT_MAX_TOKENS`). Items keep
+  their order and go in whole or as a short line ending in "…" and the id.
 - Fail a routed group call over to its fallback on a 5xx (529 included) or a
   timeout before any response, and return the pick's own error when none answers.
 - Delete audit events past `MEMORY_AUDIT_RETENTION_DAYS` (30 by default) once

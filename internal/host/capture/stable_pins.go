@@ -56,12 +56,12 @@ func pinLine(it map[string]any) (full, meta string) {
 	return meta + " " + body, meta
 }
 
-// pinSection is the agent's injected pins within limit chars (whole lines; a
-// line that does not fit is cut to what is left once, then the rest is left
-// out). The server records the injected memories in a context_usage receipt.
-func pinSection(sid string, limit int) (indexBlock, error) {
+// pinSection is the agent's injected pins within limit (whole lines; a pin whose
+// text does not fit goes in as its label and id only, and once neither fits the
+// rest is left out). The server records the injected memories in a context_usage receipt.
+func pinSection(sid string, limit host.Budget) (indexBlock, error) {
 	agent := pinAgent()
-	if agent == "" || limit <= 0 {
+	if agent == "" || limit.Empty() {
 		return indexBlock{}, nil
 	}
 	res, err := capPost("/v1/context/pins", host.Obj{{Key: "scope", Value: capScope()}, {Key: "agent", Value: agent}}, 8*time.Second)
@@ -71,9 +71,9 @@ func pinSection(sid string, limit int) (indexBlock, error) {
 	return renderPinSection(res, agent, limit), nil
 }
 
-func renderPinSection(res map[string]any, agent string, limit int) indexBlock {
+func renderPinSection(res map[string]any, agent string, limit host.Budget) indexBlock {
 	header := fmt.Sprintf(pinsHeader, agent)
-	used := host.Len(header) + 1 + host.Len(pinsMore) + 1
+	room := limit.Spend(header, pinsMore)
 	var full, meta []string
 	var shown []map[string]any
 	more := false
@@ -83,17 +83,13 @@ func renderPinSection(res map[string]any, agent string, limit int) indexBlock {
 			continue
 		}
 		line, short := pinLine(it)
+		if !more {
+			line = takeLine(&room, line, short)
+			more = line == ""
+		}
 		if more {
 			continue
 		}
-		if room := limit - used - 1; host.Len(line) > room {
-			more = true
-			if room <= host.Len(short)+20 {
-				continue
-			}
-			line = head(line, room-1) + "…"
-		}
-		used += host.Len(line) + 1
 		full, meta = append(full, line), append(meta, short)
 		shown = append(shown, it)
 	}
@@ -114,27 +110,28 @@ func renderPinSection(res map[string]any, agent string, limit int) indexBlock {
 
 const digestClose = "\n</arkism-user-digest>"
 
-// fitDigest keeps the server's framing and cuts the body to limit chars, or
-// drops the digest when even a short body would not fit.
-func fitDigest(text string, limit int) string {
-	if host.Len(text) <= limit {
+// fitDigest keeps the server's framing and cuts the body to fit limit, ending it
+// with "…", or drops the digest when even a short body would not fit. The digest
+// is one item, so cutting it is the only way to show part of it.
+func fitDigest(text string, limit host.Budget) string {
+	if limit.Fits(text) {
 		return text
 	}
 	if !strings.HasSuffix(text, digestClose) {
 		return ""
 	}
 	inner := strings.TrimSuffix(text, digestClose)
-	keep := limit - host.Len(digestClose) - 1
+	kept := host.HeadWithin(inner, limit.Spend("…"+digestClose))
 	// The framing (open tag and the data-only note) ends at the first blank line.
 	frame := strings.Index(inner, "\n\n")
-	if frame < 0 || keep < host.Len(inner[:frame])+80 {
+	if frame < 0 || host.Len(kept) < host.Len(inner[:frame])+80 {
 		return ""
 	}
-	return head(inner, keep) + "…" + digestClose
+	return kept + "…" + digestClose
 }
 
-// digestSection is the approved user digest (data only) within limit chars, or "".
-func digestSection(limit int) string {
+// digestSection is the approved user digest (data only) within limit, or "".
+func digestSection(limit host.Budget) string {
 	text, err := stableDigest()
 	if err != nil {
 		if host.HTTPCode(err) != 404 {

@@ -705,7 +705,7 @@ func TestNoProjectKeyIsOmittedAndKeepsProjectMemoriesOut(t *testing.T) {
 			map[string]any{"id": "p", "kind": "user", "text": "다른 프로젝트 규칙", "status": "active", "reach": "project", "reach_project": "owner/other"},
 		}}, nil
 	}
-	idx, err := sessionIndex("sid", t.TempDir(), 4000)
+	idx, err := sessionIndex("sid", t.TempDir(), testBudget)
 	if err != nil {
 		t.Fatal(err)
 	}

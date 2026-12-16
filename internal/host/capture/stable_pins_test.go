@@ -88,15 +88,15 @@ func TestPinAgentAndFitDigest(t *testing.T) {
 	if got := pinAgent(); got != "" {
 		t.Fatal(got)
 	}
-	if fitDigest(testDigest, 10000) != testDigest {
+	if fitDigest(testDigest, host.Budget{Tokens: 10000, Chars: 10000}) != testDigest {
 		t.Fatal("short digest changed")
 	}
 	long := strings.Replace(testDigest, "좋아한다.", strings.Repeat("가", 2000), 1)
-	cut := fitDigest(long, 1000)
-	if host.Len(cut) > 1000 || !strings.HasSuffix(cut, "…"+digestClose) || !strings.HasPrefix(cut, "<arkism-user-digest") {
+	cut := fitDigest(long, host.Budget{Tokens: 1000, Chars: host.NoChars})
+	if host.EstimateTokens(cut) > 1000 || host.Len(cut) < 900 || !strings.HasSuffix(cut, "…"+digestClose) || !strings.HasPrefix(cut, "<arkism-user-digest") {
 		t.Fatal(host.Len(cut), cut[len(cut)-40:])
 	}
-	if fitDigest(long, 120) != "" || fitDigest("no frame "+strings.Repeat("x", 50), 20) != "" {
+	if fitDigest(long, host.Budget{Tokens: 120, Chars: host.NoChars}) != "" || fitDigest("no frame "+strings.Repeat("x", 50), host.Budget{Tokens: 5, Chars: 20}) != "" {
 		t.Fatal("unframed or tiny digest kept")
 	}
 }

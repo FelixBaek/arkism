@@ -143,7 +143,7 @@ func TestSkillSectionNeverCutsADescription(t *testing.T) {
 	capGet = func(string, time.Duration) (map[string]any, error) {
 		return map[string]any{"items": []any{map[string]any{"id": "agent/long", "version_id": "v", "name": "long", "description": long}}}, nil
 	}
-	p := skillSection("s1", 800)
+	p := skillSection("s1", host.Budget{Tokens: 800, Chars: 800})
 	if !strings.Contains(p.Full, "- long (id: agent/long)") || strings.Contains(p.Full, "설명") {
 		t.Fatal(p.Full)
 	}
@@ -157,7 +157,7 @@ func TestSkillSectionSkipsABodyTooLargeToLoad(t *testing.T) {
 			map[string]any{"id": "agent/ok", "version_id": "v", "name": "ok", "content_chars": json.Number("10")},
 		}}, nil
 	}
-	p := skillSection("s1", 800)
+	p := skillSection("s1", host.Budget{Tokens: 800, Chars: 800})
 	if strings.Contains(p.Full, "agent/big") || !strings.Contains(p.Full, "- ok (id: agent/ok)") {
 		t.Fatal(p.Full)
 	}
@@ -257,7 +257,7 @@ func TestSkillListNeverDescribesADifferentPinnedVersion(t *testing.T) {
 	capGet = func(string, time.Duration) (map[string]any, error) {
 		return map[string]any{"items": []any{map[string]any{"id": "synthetic-skill", "version_id": "approved-new-version", "name": "synthetic", "description": "synthetic new version description"}}}, nil
 	}
-	part := skillSection("version-mismatch", 800)
+	part := skillSection("version-mismatch", host.Budget{Tokens: 800, Chars: 800})
 	pin, _ := sessionStore().SkillPin("version-mismatch", "synthetic-skill")
 	if pin.VersionID != "approved-old-version" || strings.Contains(part.Full, "synthetic new version description") {
 		t.Fatal("latest metadata was paired with an immutable old version pin")

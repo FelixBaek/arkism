@@ -129,12 +129,13 @@ func TestStableMetadataReplayRetainsFormAndCacheRefs(t *testing.T) {
 	t.Setenv("ARKISM_WORK_ID", "")
 	t.Setenv("ARKISM_WORK_AGENT", "")
 	t.Setenv("ARKISM_AGENT", "")
-	old := sessionMaxChars
-	sessionMaxChars = 20000
-	t.Cleanup(func() { sessionMaxChars = old })
+	old, oldTokens := sessionMaxChars, sessionMaxTokens
+	sessionMaxChars, sessionMaxTokens = 20000, 20000
+	t.Cleanup(func() { sessionMaxChars, sessionMaxTokens = old, oldTokens })
 	// the meta and stub forms need an index far past the 10-line default
 	t.Setenv("ARKISM_SESSION_INDEX_LINES", "1000")
 	t.Setenv("ARKISM_SESSION_INDEX_CHARS", "100000")
+	t.Setenv("ARKISM_SESSION_INDEX_TOKENS", "100000")
 	*standing = nil
 	for i := 0; i < 50; i++ {
 		m := memoryHit(fmt.Sprintf("m%d", i), 3, "")
