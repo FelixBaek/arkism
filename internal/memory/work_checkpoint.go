@@ -96,6 +96,8 @@ type WorkCheckpointPackage struct {
 	Files       []WorkCheckpointFile  `json:"files,omitempty" bson:"files,omitempty"`
 	Checks      []WorkCheckpointCheck `json:"checks,omitempty" bson:"checks,omitempty"`
 	SourceRefs  []Ref                 `json:"source_refs,omitempty" bson:"source_refs,omitempty"`
+	// Handoff is set only by create_handoff and resume_handoff (work_handoff.go).
+	Handoff *WorkCheckpointHandoff `json:"handoff,omitempty" bson:"handoff,omitempty"`
 }
 
 type WorkCheckpointFile struct {
@@ -153,6 +155,8 @@ type WorkCheckpointListItem struct {
 	Status    string    `json:"status"`
 	Origin    string    `json:"origin"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// HandoffState is open, claimed or expired for a handoff packet, absent otherwise.
+	HandoffState string `json:"handoff_state,omitempty"`
 }
 
 type WorkCheckpointListOutput struct {
@@ -203,7 +207,7 @@ func validateWorkCheckpointPackage(in WorkCheckpointPackage) (WorkCheckpointPack
 	default:
 		return WorkCheckpointPackage{}, ErrInvalid
 	}
-	if !validWorkCheckpointNotes(p) || !validWorkCheckpointEvidence(p) {
+	if !validWorkCheckpointNotes(p) || !validWorkCheckpointEvidence(p) || !validHandoffBlock(p.Handoff) {
 		return WorkCheckpointPackage{}, ErrInvalid
 	}
 	if encoded, err := json.Marshal(p); err != nil || len(encoded) > workCheckpointMaxJSON {
@@ -277,7 +281,11 @@ func workCheckpointReceiptID(scope Scope, checkpointID, eventID, principal strin
 
 func workCheckpointListItem(r Record) WorkCheckpointListItem {
 	p := r.WorkCheckpoint.Package
-	return WorkCheckpointListItem{ID: r.ID, Revision: r.Revision, Title: p.Title, Status: p.Status, Origin: p.Origin, UpdatedAt: r.UpdatedAt}
+	item := WorkCheckpointListItem{ID: r.ID, Revision: r.Revision, Title: p.Title, Status: p.Status, Origin: p.Origin, UpdatedAt: r.UpdatedAt}
+	if p.Handoff != nil {
+		item.HandoffState = handoffStateAt(p.Handoff, time.Now())
+	}
+	return item
 }
 
 // authorizeWorkCheckpointSourceRefs checks read permission for every source
@@ -317,6 +325,13 @@ func validateWorkCheckpointSourceRefs(ctx context.Context, tx Tx, scope Scope, r
 	return nil
 }
 
+// validWorkCheckpointSave checks the save envelope. A handoff block is
+// written only through create_handoff and resume_handoff.
+func validWorkCheckpointSave(in WorkCheckpointSaveInput) bool {
+	return validScope(in.Scope) && workCheckpointIDPattern.MatchString(in.ID) && workCheckpointIDPattern.MatchString(in.EventID) &&
+		in.ExpectedRevision >= 0 && in.Package.Handoff == nil
+}
+
 // SaveWorkCheckpoint stores or advances one work checkpoint. Same
 // scope/id/event_id plus identical payload replays the recorded result;
 // the same event_id with a different request is a conflict. CAS, receipt and
@@ -325,7 +340,7 @@ func (s *Service) SaveWorkCheckpoint(ctx context.Context, token string, in WorkC
 	if s.Repo == nil {
 		return WorkCheckpointSaveOutput{}, ErrUnavailable
 	}
-	if !validScope(in.Scope) || !workCheckpointIDPattern.MatchString(in.ID) || !workCheckpointIDPattern.MatchString(in.EventID) || in.ExpectedRevision < 0 {
+	if !validWorkCheckpointSave(in) {
 		return WorkCheckpointSaveOutput{}, ErrInvalid
 	}
 	if containsSecret(structuredText(in.Scope)) {
@@ -492,7 +507,7 @@ func nextWorkCheckpointRecord(current Record, err error, in WorkCheckpointSaveIn
 	case err != nil:
 		return Record{}, false, err
 	}
-	if !isWorkCheckpoint(current) || !live(current) || current.ContentErased {
+	if !isWorkCheckpoint(current) || !live(current) || current.ContentErased || current.WorkCheckpoint.Package.Handoff != nil {
 		return Record{}, false, ErrConflict
 	}
 	if current.Revision != in.ExpectedRevision {
@@ -550,7 +565,7 @@ func (s *Service) GetWorkCheckpoint(ctx context.Context, token string, in WorkCh
 	}); e != nil {
 		return WorkCheckpointView{}, e
 	}
-	return WorkCheckpointView{ArchiveMessages: r.WorkCheckpoint.ArchiveMessages, ID: r.ID, Revision: r.Revision, Package: *r.WorkCheckpoint.Package, UpdatedAt: r.UpdatedAt, Authority: AuthorityDataOnly}, nil
+	return WorkCheckpointView{ArchiveMessages: r.WorkCheckpoint.ArchiveMessages, ID: r.ID, Revision: r.Revision, Package: withHandoffState(*r.WorkCheckpoint.Package, time.Now()), UpdatedAt: r.UpdatedAt, Authority: AuthorityDataOnly}, nil
 }
 
 // ListWorkCheckpoints returns one ID-ordered page of checkpoint metadata.

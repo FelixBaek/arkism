@@ -12620,6 +12620,131 @@
           }},
         "operationId": "getV1RetrievalTraces"}
     },
+    "/v1/handoffs/create": {
+      "post": {"summary": "Create a handoff packet (write:work_checkpoints; human, service or agent)", "description": "Stores a work checkpoint with id handoff-<creation millis>-<hash> whose package carries handoff {from_agent, to_agent, state open, expires_at (now + ttl_minutes, default 24 hours, at most 7 days), open_issues, active_files, linked_skill_ids}. Text carrying a secret is refused (422). The same event_id with the same request replays the packet; with a different request it is a 409. resume_work and list_work read it like any checkpoint (list items add handoff_state); save_work cannot write or overwrite a handoff. The packet is data only, never approval.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "event_id", "summary"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "event_id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$", "description": "Stable ID of this handoff; a retry with the same request returns the same packet"}, "summary": {"type": "string", "maxLength": 8192, "description": "Stored as the checkpoint goal"}, "title": {"type": "string", "description": "Defaults to 'Handoff: ' and the start of the summary"}, "repository": {"type": "string", "description": "Defaults to the project id"}, "decisions": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "open_issues": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "active_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50}, "linked_skill_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 50}, "ttl_minutes": {"type": "integer", "minimum": 1, "maximum": 10080, "default": 1440}, "to_agent": {"type": "string", "description": "Only this agent label may claim it"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{handoff_id, revision, state, expires_at, authority}"}, "409": {"description": "Event replay with a different request"}, "422": {"description": "Secret detected"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1HandoffsCreate"}
+    },
+    "/v1/handoffs/claim": {
+      "post": {"summary": "Claim a handoff packet (write:work_checkpoints; human, service or agent)", "description": "Claims the given packet, or the newest open, unexpired packet whose to_agent is empty or equals agent (among the 50 newest packets of the scope), by a revision compare-and-set: of concurrent claimers exactly one wins. claimed_by is set by the server from the authenticated principal, agent and session_id. A claimed packet answers 409 'handoff already claimed', an expired one 409 'handoff expired', one addressed to another agent 403, none open 404.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "handoff_id": {"type": "string", "pattern": "^handoff-[A-Za-z0-9_.-]{1,120}$", "description": "Packet to claim; omit for the newest open one meant for this agent"}, "agent": {"type": "string", "maxLength": 128, "description": "Agent label matched against to_agent; defaults to scope.agent_id"}, "session_id": {"type": "string", "maxLength": 128, "description": "Session label recorded in claimed_by"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{handoff_id, revision, state claimed, package, updated_at, authority}"}, "404": {"description": "No open handoff"}, "409": {"description": "Already claimed or expired"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1HandoffsClaim"}
+    },
+    "/v1/task-leases/acquire": {
+      "post": {"summary": "Take or renew a task lease (write:work_checkpoints; human, service or agent)", "description": "One INSERT ... ON CONFLICT DO UPDATE takes the row for (workspace, project, resource_key) when it is free, expired or already the caller's (a renewal keeps acquired_at). The holder is built by the server from the authenticated principal, scope.agent_id and session_id. When another holder has it, acquired is false and lease names that holder and its expires_at. A lease is a courtesy lock that nothing else enforces.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "resource_key"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "resource_key": {"type": "string", "minLength": 1, "maxLength": 512}, "ttl_seconds": {"type": "integer", "minimum": 10, "maximum": 3600, "default": 300}, "session_id": {"type": "string", "maxLength": 128, "description": "Session label; part of the holder identity"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{acquired, lease {resource_key, holder, acquired_at, expires_at}, authority}"}, "422": {"description": "Secret in resource_key"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1TaskLeasesAcquire"}
+    },
+    "/v1/task-leases/release": {
+      "post": {"summary": "Release a task lease (write:work_checkpoints; human, service or agent)", "description": "Deletes the caller's lease. A lease of another holder is refused with 409 and left alone; a key nobody holds answers released false.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "resource_key"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "resource_key": {"type": "string", "minLength": 1, "maxLength": 512}, "session_id": {"type": "string", "maxLength": 128}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{released, authority}"}, "409": {"description": "Held by another holder"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1TaskLeasesRelease"}
+    },
+    "/v1/task-leases": {
+      "get": {"summary": "Unexpired task leases of a space, soonest to end first (read:work_checkpoints)", "description": "Each item: {resource_key, holder, acquired_at, expires_at}. Expired rows are not listed; the next acquire overwrites them.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}], "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[], authority}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1TaskLeases"}
+    },
     "/v1/decisions": {
       "post": {"summary": "Record a decision only the desktop sees (write:crew, human principals only)", "description": "Body {scope, kind ai_help_accepted|ai_help_discarded, target_id}: whether the person followed the AI help's advice on a candidate. Any other kind is refused.", "responses": {"200": {"description": "{recorded: true}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {

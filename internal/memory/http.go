@@ -103,6 +103,8 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	mergeProposalRoutes(mux, s)
 	decisionRoutes(mux, s)
 	retrievalTraceRoutes(mux, s)
+	handoffRoutes(mux, s)
+	taskLeaseRoutes(mux, s)
 	crewRunRoutes(mux, s)
 	crewAssistRoutes(mux, s)
 	crewMeetingRoutes(mux, s)

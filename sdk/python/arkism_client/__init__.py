@@ -898,6 +898,26 @@ class ArkismClient(BaseClient):
         """GET /v1/retrieval-traces — Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)"""
         return self.request("GET", "/v1/retrieval-traces", query, None)
 
+    def post_v1_handoffs_create(self, body=None):
+        """POST /v1/handoffs/create — Create a handoff packet (write:work_checkpoints; human, service or agent)"""
+        return self.request("POST", "/v1/handoffs/create", None, body)
+
+    def post_v1_handoffs_claim(self, body=None):
+        """POST /v1/handoffs/claim — Claim a handoff packet (write:work_checkpoints; human, service or agent)"""
+        return self.request("POST", "/v1/handoffs/claim", None, body)
+
+    def post_v1_task_leases_acquire(self, body=None):
+        """POST /v1/task-leases/acquire — Take or renew a task lease (write:work_checkpoints; human, service or agent)"""
+        return self.request("POST", "/v1/task-leases/acquire", None, body)
+
+    def post_v1_task_leases_release(self, body=None):
+        """POST /v1/task-leases/release — Release a task lease (write:work_checkpoints; human, service or agent)"""
+        return self.request("POST", "/v1/task-leases/release", None, body)
+
+    def get_v1_task_leases(self, query=None):
+        """GET /v1/task-leases — Unexpired task leases of a space, soonest to end first (read:work_checkpoints)"""
+        return self.request("GET", "/v1/task-leases", query, None)
+
     def post_v1_decisions(self):
         """POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only)"""
         return self.request("POST", "/v1/decisions", None, None)
