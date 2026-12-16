@@ -322,3 +322,32 @@ func TestHermesAgentMCPEntry(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+// A managed desktop's MCP settings run the managed client, not the installed one: that is connected,
+// not missing, and --fix must not reinstall over the managed settings.
+func TestManagedMCPClientCountsAsConnected(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	managed := filepath.Join(f.home, "local", "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
+	f.env.managedClient = managed
+	write(t, filepath.Join(f.home, ".claude.json"), jsonText(t, map[string]any{"mcpServers": map[string]any{
+		"skill-router": map[string]any{"command": managed, "args": []any{"windows", "mcp", "claude_code"}}}}), 0o600)
+	write(t, filepath.Join(f.home, ".codex", "config.toml"), "[mcp_servers.skill-router]\ncommand = '"+managed+"'\nargs = [\"windows\", \"mcp\", \"codex\"]\n", 0o600)
+	_, r, _ := f.run()
+	for _, id := range []string{"agent.claude", "agent.codex"} {
+		if c := find(t, r, id); c.Status != OK {
+			t.Fatalf("%s: %+v", id, c)
+		}
+	}
+	// Another program under a similar name is still not ours.
+	write(t, filepath.Join(f.home, ".claude.json"), jsonText(t, map[string]any{"mcpServers": map[string]any{
+		"skill-router": map[string]any{"command": filepath.Join(f.home, "other", "arkism.exe")}}}), 0o600)
+	if _, r, _ = f.run(); find(t, r, "agent.claude").Status != Fail {
+		t.Fatal("foreign command accepted")
+	}
+	f.env.managedClient = ""
+	write(t, filepath.Join(f.home, ".claude.json"), jsonText(t, map[string]any{"mcpServers": map[string]any{
+		"skill-router": map[string]any{"command": managed}}}), 0o600)
+	if _, r, _ = f.run(); find(t, r, "agent.claude").Status != Fail {
+		t.Fatal("managed client accepted where there is none")
+	}
+}

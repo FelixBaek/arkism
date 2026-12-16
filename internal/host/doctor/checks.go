@@ -135,11 +135,12 @@ func norm(s string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(s, `\\`, `\`), `\`, "/"))
 }
 
-// ours reports whether s names the installed client (or the Windows Codex wrapper).
+// ours reports whether s names the installed client, the Windows Codex wrapper, or a managed
+// desktop's MCP client (its MCP settings name that one; its hooks still name the installed one).
 func (e *env) ours(s string) bool {
 	s = norm(s)
-	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd")} {
-		if strings.Contains(s, norm(m)) {
+	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), e.managedClient} {
+		if m != "" && strings.Contains(s, norm(m)) {
 			return true
 		}
 	}
