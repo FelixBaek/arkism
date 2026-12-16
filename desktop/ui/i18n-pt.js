@@ -6458,7 +6458,10 @@
  "태그를 붙였어요.": "Tag adicionada.",
  "먼저 필요": "Necessária antes",
  "함께 쓰면 좋음": "Recomendada",
- "필요한 스킬": "Habilidades necessárias"
+ "필요한 스킬": "Habilidades necessárias",
+ "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Arquivada automaticamente porque ficou muito tempo sem uso. Os agentes não a usam. Restaure-a para usá-la de novo.",
+ "보관된 기억": "Memórias arquivadas",
+ "보관된 기억이 없어요.": "Nenhuma memória arquivada."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

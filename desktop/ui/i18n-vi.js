@@ -6458,7 +6458,10 @@
  "태그를 붙였어요.": "Đã thêm thẻ.",
  "먼저 필요": "Cần trước",
  "함께 쓰면 좋음": "Nên dùng cùng",
- "필요한 스킬": "Kỹ năng cần có"
+ "필요한 스킬": "Kỹ năng cần có",
+ "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Được tự động lưu trữ vì lâu không được dùng. Tác nhân không dùng nó. Khôi phục để dùng lại.",
+ "보관된 기억": "Ký ức đã lưu trữ",
+ "보관된 기억이 없어요.": "Không có ký ức đã lưu trữ."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

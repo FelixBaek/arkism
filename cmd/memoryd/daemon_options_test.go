@@ -14,6 +14,7 @@ func TestDaemonModesAreExplicitAndMutuallyExclusive(t *testing.T) {
 		{"RecallBaseline", daemonOptions{RecallBaseline: "self"}}, {"TrainReview", daemonOptions{TrainReview: "model.json"}}, {"SemanticIndex", daemonOptions{SemanticIndex: "create"}}, {"CheckIndexes", daemonOptions{CheckIndexes: true}},
 		{"MemoryReach", daemonOptions{MemoryReach: "apply"}}, {"SpaceRepair", daemonOptions{SpaceRepair: "preview", Space: "ws/proj"}}, {"SpaceRename", daemonOptions{SpaceRename: "preview", SpaceFrom: "ws/a", SpaceTo: "ws/b"}}, {"BackupExpiry", daemonOptions{BackupExpiry: "2026-10-21T00:00:00Z"}}, {"AuditExpiry", daemonOptions{AuditExpiry: "preview"}},
 		{"CollectBlobs", daemonOptions{CollectBlobs: true}}, {"AdoptBlobs", daemonOptions{AdoptBlobs: true}}, {"Reindex", daemonOptions{Reindex: true}}, {"DynamicsRepair", daemonOptions{DynamicsRepair: true}},
+		{"Consolidate", daemonOptions{Consolidate: "ws/proj", DryRun: true}},
 	}
 	for _, tc := range modes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,5 +60,19 @@ func TestDaemonLocalAndRecoveryLoopback(t *testing.T) {
 	}
 	if validateDaemonRuntimeOptions(daemonOptions{Listen: "127.0.0.1:8091", SpaceTo: "ws/b"}, "") == nil {
 		t.Fatal("-to without -space-rename accepted")
+	}
+	if validateDaemonRuntimeOptions(daemonOptions{Listen: "127.0.0.1:8091", DryRun: true}, "") == nil {
+		t.Fatal("-dry-run without -consolidate accepted")
+	}
+	if !(daemonOptions{Consolidate: "ws/proj"}).usesWorkerToken() {
+		t.Fatal("-consolidate runs without the worker token")
+	}
+}
+
+func TestDaemonConsolidateScope(t *testing.T) {
+	for raw, ok := range map[string]bool{"ws/proj": true, "ws/proj/u/a": true, "ws/proj//": true, "ws": false, "/proj": false, "ws/proj/u": false, "a/b/c/d/e": false} {
+		if _, got := daemonScope(raw); got != ok {
+			t.Error(raw, got)
+		}
 	}
 }

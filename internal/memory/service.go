@@ -1204,6 +1204,8 @@ func validTransition(from, to string) bool {
 		return to == "active" || to == "rejected" || to == "expired"
 	case "active":
 		return to == "superseded" || to == "rejected" || to == "expired"
+	case memoryArchived: // a person deletes an archived memory as an active one; restore brings it back
+		return to == "rejected" || to == "expired"
 	}
 	return false
 }

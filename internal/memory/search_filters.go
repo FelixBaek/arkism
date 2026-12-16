@@ -181,7 +181,7 @@ func (f SearchFilters) empty() bool {
 }
 
 func normalizeFilterLabels(f *SearchFilters) bool {
-	if len(f.Statuses) > 5 {
+	if len(f.Statuses) > len(memorySearchStatuses) {
 		return false
 	}
 	for i, status := range f.Statuses {
@@ -426,7 +426,7 @@ func (t TagTest) holds(have []string) bool {
 	return ok != t.Not
 }
 
-var memorySearchStatuses = []string{"active", "superseded", "conflicted", "rejected", "expired"}
+var memorySearchStatuses = []string{"active", "superseded", "conflicted", "rejected", "expired", memoryArchived}
 
 func historySearchable(r Record) bool {
 	return !r.ContentErased && !r.PrivacyQuarantined && r.ApprovedBy != "" && slices.Contains(memorySearchStatuses, r.Status)

@@ -14,7 +14,7 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     if (name === "memories" && state.memTab === "active" && state.validAt) return { scope: state.scope, q: base.q, kind: state.kind === "all" ? "" : state.kind, as_of: state.validAsOf, valid_at: endOfDay(state.validAt) };
     // 타임라인 asks newest first whatever the list sort, so each next page is older (더 이전 불러오기 at its bottom end)
     const tags = name === "memories" && state.memTab === "active" && state.tagsAll?.length ? { tags_all: state.tagsAll } : {};
-    return { ...base, ...tags, state: name === "candidates" ? "candidate" : name === "conflicted" ? "conflicted" : ["idle", "provenance", "removed"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: name === "candidates" ? "risk" : name === "conflicted" ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
+    return { ...base, ...tags, state: name === "candidates" ? "candidate" : name === "conflicted" ? "conflicted" : ["idle", "provenance", "removed", "archived"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: name === "candidates" ? "risk" : name === "conflicted" ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
   }
   const key = name => JSON.stringify({ identity: identity(), body: spec(name) });
   function entry(name) {
@@ -42,7 +42,7 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     return current;
   }
   const currentName = () => state.view === "skills" ? state.skillTab === "trash" ? "skillTrash" : "skills" : ({ candidate: "candidates", conflicted: "conflicted" }[state.memTab] || "memories");
-  const visible = () => state.view === "skills" && !state.skillPage || state.view === "memories" && ["active", "idle", "provenance", "removed", "candidate", "conflicted"].includes(state.memTab);
+  const visible = () => state.view === "skills" && !state.skillPage || state.view === "memories" && ["active", "idle", "provenance", "removed", "archived", "candidate", "conflicted"].includes(state.memTab);
   async function read(name, refresh = false) {
     const value = entry(name), serialized = key(name);
     try { await (refresh ? value.pager.refresh(serialized) : snapshot(name).error ? value.pager.retry(serialized) : value.pager.load(serialized)); }

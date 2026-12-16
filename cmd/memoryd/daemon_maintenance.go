@@ -85,6 +85,31 @@ func runDaemonSpaceRename(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 	return printDaemonReport(report, err)
 }
 
+// runDaemonConsolidate runs (or with -dry-run plans) one dream for the -consolidate scope with the
+// worker token and prints the report as JSON.
+func runDaemonConsolidate(ctx context.Context, svc *memory.Service, cfg daemonOptions) error {
+	scope, ok := daemonScope(cfg.Consolidate)
+	if !ok {
+		return memory.ErrInvalid
+	}
+	op, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	report, err := svc.Consolidate(op, os.Getenv("MEMORY_WORKER_TOKEN"), scope, cfg.DryRun)
+	return printDaemonReport(report, err)
+}
+
+// daemonScope reads workspace/project or workspace/project/user/agent.
+func daemonScope(raw string) (memory.Scope, bool) {
+	parts := strings.Split(raw, "/")
+	switch len(parts) {
+	case 2:
+		return memory.Scope{WorkspaceID: parts[0], ProjectID: parts[1]}, parts[0] != "" && parts[1] != ""
+	case 4:
+		return memory.Scope{WorkspaceID: parts[0], ProjectID: parts[1], UserID: parts[2], AgentID: parts[3]}, parts[0] != "" && parts[1] != ""
+	}
+	return memory.Scope{}, false
+}
+
 // daemonSpace reads a workspace/project flag value.
 func daemonSpace(raw string) (memory.Scope, bool) {
 	workspace, project, ok := strings.Cut(raw, "/")
