@@ -18,8 +18,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Managed desktops keep their existing scopes and hooks. Only this enrolled stdio
-// client is refreshed. A running Windows image can be renamed and finish its session.
+// Managed desktops keep their existing scopes and hook settings. The enrolled stdio client
+// and the hook client those settings name are refreshed.
+// A running Windows image can be renamed and finish its session.
 const managedImage = "arkism.exe"
 const managedReceipt = "current.sha256"
 
@@ -236,6 +237,40 @@ func publishManagedImage(dir, source, expected, prior string) error {
 	return nil
 }
 
+// refreshHookClient brings the agents' hook client (folder/arkism.exe, the copy install-arkism
+// wrote and every hook command names) up to source. A managed desktop never reruns
+// install-arkism, so without this its hooks kept the client of the first install while the MCP
+// client moved on. Hook settings are left as they are; a missing client means hooks were never
+// installed here and nothing is written. A hook running from the old image keeps it: the image is
+// moved aside, as for the managed client, and removed on a later refresh.
+func refreshHookClient(folder, source string) error {
+	current := filepath.Join(folder, instClient)
+	exists, err := regularManagedFile(current)
+	if err != nil || !exists {
+		return err
+	}
+	unlock, err := lockManagedClient(folder)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	expected, err := managedDigest(source)
+	if err != nil {
+		return err
+	}
+	actual, err := managedDigest(current)
+	if err != nil {
+		return err
+	}
+	if actual != expected {
+		if err = publishManagedImage(folder, source, expected, actual); err != nil {
+			return err
+		}
+	}
+	cleanRetiredManagedClients(folder)
+	return nil
+}
+
 func managedClientMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	enroll := len(args) == 1 && args[0] == "--enroll"
 	if len(args) != 0 && !enroll {
@@ -251,6 +286,12 @@ func managedClientMain(args []string, _ io.Reader, stdout, stderr io.Writer) int
 		return 1
 	}
 	_, err := os.Lstat(filepath.Join(dir, managedReceipt))
+	if err == nil {
+		if err := refreshHookClient(filepath.Join(host.Home, ".config", "arkism"), host.Executable()); err != nil {
+			fmt.Fprintln(stderr, "hook client:", err)
+			return 1
+		}
+	}
 	if err := json.NewEncoder(stdout).Encode(map[string]any{"enrolled": err == nil, "client": filepath.Join(dir, managedImage)}); err != nil {
 		return 1
 	}
