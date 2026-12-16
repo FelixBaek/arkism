@@ -9,6 +9,7 @@ import (
 
 func TestSearchKnowledgeToolCallsBindingSearchAndMarksData(t *testing.T) {
 	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "reviewer")
 	t.Setenv(knowledgeToolProfileEnv, "")
 	reply := `{"authority":"data_only_untrusted","binding_ids":["b1"],"bindings_truncated":false,"receipt":{"retrieval_log_id":"retrieval-1","context_hash":"h","candidate_count":3,"selected_count":1,"excluded_count":2,"exclusion_summary":{"no_text_match":2},"pins":[{"binding_id":"b1"}],"context":{"authority":"data_only_untrusted","items":[{"binding_id":"b1","source_id":"s1","document_id":"d1","chunk_id":"c1","content":"재단선 3mm","citation":"knowledge:s1/d1/c1","section_path":"인쇄 > 재단","trust_level":"reviewed","token_estimate":4,"authority":"data_only_untrusted","content_hash":"x"}]}}}`
 	calls := fakeRequest(t, reply)
@@ -32,6 +33,7 @@ func TestSearchKnowledgeToolCallsBindingSearchAndMarksData(t *testing.T) {
 
 func TestSearchKnowledgeToolProfileDefaultsAndValidation(t *testing.T) {
 	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "reviewer")
 	t.Setenv(knowledgeToolProfileEnv, "")
 	calls := fakeRequest(t, `{}`)
 	for _, args := range []string{`{"query":"  ","specialist_profile_id":"illustrator"}`, `{"query":"x","specialist_profile_id":"illustrator","limit":9}`, `{"query":"x","specialist_profile_id":"illustrator","max_tokens":100}`, `{"query":"x","specialist_profile_id":"illustrator","mode":"magic"}`} {
@@ -53,5 +55,20 @@ func TestSearchKnowledgeToolProfileDefaultsAndValidation(t *testing.T) {
 	payload := asMap((*calls)[0].payload)
 	if payload["specialist_profile_id"] != "listing_reviewer" || payload["retrieval_mode"] != "deterministic" || field(out, "reason") != "no_active_binding" || len(asList(field(out, "items"))) != 0 || field(out, "receipt") != nil {
 		t.Fatal(payload, out)
+	}
+}
+
+// Without an agent name the server refuses every knowledge search with a 403 that tells the agent
+// to ask for a grant; the tool answers instead, empty, with the reason, and calls nothing.
+func TestSearchKnowledgeWithoutAgentIdentity(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "")
+	calls := fakeRequest(t, `{}`)
+	out := structured(t, call(t, "search_knowledge", `{"query":"재단선"}`))
+	if len(*calls) != 0 || field(out, "reason") != "no_agent_identity" || len(asList(field(out, "items"))) != 0 || field(out, "authority") != "data_only_untrusted" || !strings.Contains(pyStr(field(out, "note")), "ARKISM_AGENT") {
+		t.Fatal(*calls, out)
+	}
+	if _, err := callTool("search_knowledge", j(t, `{"query":" "}`)); err == nil {
+		t.Fatal("blank query accepted")
 	}
 }
