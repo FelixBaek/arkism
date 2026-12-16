@@ -1545,13 +1545,8 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		value, err = callSessionMessage(n, args)
 	case "recent_sessions", "recall_for_role", "expand_knowledge_graph":
 		value, err = collaborationRead(n, args)
-	case "save_work", "resume_work", "list_work":
-		value, err = host.WorkCall(n, args, func(path string, payload map[string]any) (map[string]any, error) {
-			if payload == nil {
-				return routerRequest(path, nil)
-			}
-			return routerRequest(path, payload)
-		}, host.Scope())
+	case "save_work", "resume_work", "list_work", "create_handoff", "resume_handoff", "acquire_lease", "release_lease":
+		value, err = callWorkTool(n, args)
 	case "route_skills", "enable_tool", "load_skill", "read_skill_file", "record_skill_usage", "list_skill_categories":
 		value, err = callToolSkills(n, args)
 	case "run_workflow", "decide_workflow", "get_workflow", "wait_workflow", "cancel_workflow":
@@ -1582,6 +1577,20 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		return nil, err
 	}
 	return toolText(value)
+}
+
+// callWorkTool dispatches the work checkpoint, handoff and lease tools.
+func callWorkTool(n string, args map[string]any) (map[string]any, error) {
+	request := func(path string, payload map[string]any) (map[string]any, error) {
+		if payload == nil {
+			return routerRequest(path, nil)
+		}
+		return routerRequest(path, payload)
+	}
+	if _, isHandoff := host.HandoffPaths[n]; isHandoff {
+		return host.HandoffCall(n, args, request, host.Scope())
+	}
+	return host.WorkCall(n, args, request, host.Scope())
 }
 
 func callCrewList() (host.Obj, error) {

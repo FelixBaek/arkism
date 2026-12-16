@@ -1610,6 +1610,26 @@ export class ArkismClient {
   getV1RetrievalTraces(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "kind"?: "recall" | "skill_route"; "limit"?: number; "cursor"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/retrieval-traces`, query, undefined);
   }
+  /** POST /v1/handoffs/create — Create a handoff packet (write:work_checkpoints; human, service or agent) */
+  postV1HandoffsCreate(body: { "scope": Scope; "event_id": string; "summary": string; "title"?: string; "repository"?: string; "decisions"?: Array<string>; "open_issues"?: Array<string>; "active_files"?: Array<string>; "linked_skill_ids"?: Array<string>; "ttl_minutes"?: number; "to_agent"?: string }): Promise<unknown> {
+    return this.request("POST", `/v1/handoffs/create`, undefined, body);
+  }
+  /** POST /v1/handoffs/claim — Claim a handoff packet (write:work_checkpoints; human, service or agent) */
+  postV1HandoffsClaim(body: { "scope": Scope; "handoff_id"?: string; "agent"?: string; "session_id"?: string }): Promise<unknown> {
+    return this.request("POST", `/v1/handoffs/claim`, undefined, body);
+  }
+  /** POST /v1/task-leases/acquire — Take or renew a task lease (write:work_checkpoints; human, service or agent) */
+  postV1TaskLeasesAcquire(body: { "scope": Scope; "resource_key": string; "ttl_seconds"?: number; "session_id"?: string }): Promise<unknown> {
+    return this.request("POST", `/v1/task-leases/acquire`, undefined, body);
+  }
+  /** POST /v1/task-leases/release — Release a task lease (write:work_checkpoints; human, service or agent) */
+  postV1TaskLeasesRelease(body: { "scope": Scope; "resource_key": string; "session_id"?: string }): Promise<unknown> {
+    return this.request("POST", `/v1/task-leases/release`, undefined, body);
+  }
+  /** GET /v1/task-leases — Unexpired task leases of a space, soonest to end first (read:work_checkpoints) */
+  getV1TaskLeases(query: { "workspace_id": string; "project_id": string; "limit"?: number }): Promise<unknown> {
+    return this.request("GET", `/v1/task-leases`, query, undefined);
+  }
   /** POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only) */
   postV1Decisions(): Promise<unknown> {
     return this.request("POST", `/v1/decisions`, undefined, undefined);

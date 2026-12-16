@@ -58,6 +58,9 @@ var schemaClassifierCandidateReadAuditSQL string
 //go:embed migrations/0013_retrieval_traces.sql
 var schemaRetrievalTracesSQL string
 
+//go:embed migrations/0014_task_leases.sql
+var schemaTaskLeasesSQL string
+
 type schemaMigration struct {
 	version int
 	name    string
@@ -65,7 +68,7 @@ type schemaMigration struct {
 }
 
 func schemaMigrations() []schemaMigration {
-	return []schemaMigration{{1, "baseline", schemaBaselineSQL}, {2, "memory_context_search", schemaMemoryContextSearchSQL}, {3, "principal_token_lifecycle", schemaPrincipalTokenLifecycleSQL}, {4, "memory_graph_vector_index", schemaMemoryGraphVectorIndexSQL}, {5, "decision_daily_counts", schemaDecisionDailyCountsSQL}, {6, "named_entities", schemaNamedEntitiesSQL}, {7, "conversation_neighbors", schemaConversationNeighborsSQL}, {8, "search_tokens_nfc", schemaSearchTokensNFCSQL}, {9, "maintenance_gate", schemaMaintenanceGateSQL}, {10, "job_queue_indexes", schemaJobQueueIndexesSQL}, {11, "dream_expiry_indexes", schemaDreamExpiryIndexesSQL}, {12, "classifier_candidate_read_audit", schemaClassifierCandidateReadAuditSQL}, {13, "retrieval_traces", schemaRetrievalTracesSQL}}
+	return []schemaMigration{{1, "baseline", schemaBaselineSQL}, {2, "memory_context_search", schemaMemoryContextSearchSQL}, {3, "principal_token_lifecycle", schemaPrincipalTokenLifecycleSQL}, {4, "memory_graph_vector_index", schemaMemoryGraphVectorIndexSQL}, {5, "decision_daily_counts", schemaDecisionDailyCountsSQL}, {6, "named_entities", schemaNamedEntitiesSQL}, {7, "conversation_neighbors", schemaConversationNeighborsSQL}, {8, "search_tokens_nfc", schemaSearchTokensNFCSQL}, {9, "maintenance_gate", schemaMaintenanceGateSQL}, {10, "job_queue_indexes", schemaJobQueueIndexesSQL}, {11, "dream_expiry_indexes", schemaDreamExpiryIndexesSQL}, {12, "classifier_candidate_read_audit", schemaClassifierCandidateReadAuditSQL}, {13, "retrieval_traces", schemaRetrievalTracesSQL}, {14, "task_leases", schemaTaskLeasesSQL}}
 }
 
 func (m schemaMigration) checksum() string {
