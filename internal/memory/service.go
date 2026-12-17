@@ -71,6 +71,20 @@ type Service struct {
 	// (ARKISM_WEBHOOK_ALLOW_PRIVATE=1, development and tests). Link-local and
 	// metadata addresses stay refused.
 	WebhookAllowPrivate bool
+	// ConnectorKey is the 32-byte AES-256-GCM key sealing connector grants
+	// (MEMORY_CONNECTOR_KEY). Unset: no connector can be connected.
+	ConnectorKey []byte
+	// ConnectorApps are the operator's OAuth clients by app (google, notion), from
+	// ARKISM_<APP>_CLIENT_ID and ARKISM_<APP>_CLIENT_SECRET.
+	ConnectorApps map[string]ConnectorApp
+	// ConnectorRedirectURL is the OAuth callback every provider app registers
+	// (ARKISM_CONNECTOR_REDIRECT_URL, ending in /v1/connectors/oauth/callback).
+	ConnectorRedirectURL string
+	// ConnectorSchedule lets the worker run connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on).
+	ConnectorSchedule bool
+	// connectorURLs replaces provider URLs in tests (a fake provider server); nil in production.
+	connectorURLs   map[string]string
+	connectorStates connectorStateHold
 	// SessionArchiveNow replaces the service clock in tests so expiry
 	// boundaries are exact. Nil means time.Now.
 	SessionArchiveNow func() time.Time

@@ -30,6 +30,8 @@ func TestHTTPRoutePolicyCoverage(t *testing.T) {
 		// OAuth for the remote MCP endpoint: off unless configured; each checks its own client, code, token or owner token (oauth_server.go)
 		"GET /.well-known/oauth-authorization-server": true, "POST /oauth/register": true, "GET /oauth/authorize": true,
 		"POST /oauth/authorize": true, "POST /oauth/token": true, "POST /oauth/revoke": true, "GET /v1/oauth/session": true,
+		// The provider redirect carries no bearer token; the one-time state binds it (connector_oauth.go).
+		"GET /v1/connectors/oauth/callback": true,
 	}
 	seen := map[string]bool{}
 	for _, route := range sourceRoutes(t) {
