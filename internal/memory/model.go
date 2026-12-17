@@ -528,6 +528,9 @@ type Hit struct {
 	// Repository-only evidence that its configured vector distance gate ran.
 	// Service rehydrates, authorizes and recomputes before exposing VectorMatch.
 	vectorDistanceLimit float64
+	// partialKeyword: the keyword lane found the hit by the question's names alone
+	// (ftsNameFallback), so the relevance gate asks for one concept, not two.
+	partialKeyword bool
 	// graphHops: steps from a top hit for a graph or causal lane hit (recall_lanes.go).
 	graphHops int
 	// conflictID and keywords feed the pending-correction label and the relevance gate (recall_quality.go).

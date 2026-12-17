@@ -341,8 +341,13 @@ func relevanceGate(in SearchInput, lists [][]Hit, trace *recallTrace) [][]Hit {
 }
 
 // lexicallyRelevant: the hit's text, summary and keywords hold one of the query's topic
-// concepts, or two once the query has three or more (the keyword lane's own rule).
+// concepts, or two once the query has three or more (the keyword lane's own rule). A hit
+// the keyword lane found by the question's names alone needs one (ftsNameFallback).
 func lexicallyRelevant(terms []string, h Hit) bool {
+	if h.partialKeyword {
+		found, _ := conceptsFound(terms, h)
+		return found > 0
+	}
 	if slices.Contains(h.Reasons, reasonReplyLanguage) && koreanReplyEvidence.MatchString(h.Text) {
 		return true
 	}

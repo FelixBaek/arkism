@@ -316,7 +316,16 @@ func (p *Postgres) SearchCollection(ctx context.Context, collection string, in S
 func (p *Postgres) searchCollections(ctx context.Context, collections []string, scope Scope, query string, vector []float64, space string, limit int, criteria SearchCriteria, modes ...string) ([][]Hit, error) {
 	now := time.Now().UTC()
 	out := make([][]Hit, 3)
+	names := searchQueryNames(query)
+	lexicalOnly := !searchModeEnabled(modes, "vector") || len(vector) == 0
 	for _, collection := range collections {
+		criteria := criteria
+		criteria.nameTerms = nil
+		// Skill routing offers a skill only the meaning lane found when it is a close match, so a
+		// named tool ("postgres 테이블에 …") must reach it through the keyword lane as well.
+		if lexicalOnly || collection == colSkillVersions {
+			criteria.nameTerms = names
+		}
 		// The lanes are independent reads: outside a transaction each takes its own
 		// pooled connection and they run side by side. A transaction owns one
 		// connection, so there they stay in order.
@@ -403,6 +412,37 @@ func (p *Postgres) pgLane(ctx context.Context, collection string, scope Scope, c
 	if lane == "exact" && len(terms) == 0 {
 		return nil, nil
 	}
+	rows, err := p.pgLaneRows(ctx, collection, scope, criteria, now, terms, lane, vector, space, limit)
+	partial := err == nil && len(rows) == 0 && ftsNameFallback(lane, criteria, terms)
+	if partial {
+		rows, err = p.pgLaneRows(ctx, collection, scope, criteria, now, criteria.nameTerms, lane, vector, space, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	parents, err := p.pgSearchParents(ctx, collection, scope, rows)
+	if err != nil {
+		return nil, err
+	}
+	hits = p.pgLaneHits(rows, parents, collection, criteria, now, lane, space, limit)
+	for i := range hits {
+		hits[i].partialKeyword = partial
+	}
+	return hits, nil
+}
+
+// ftsNameFallback says whether a keyword lane that found nothing retries with the names the
+// question holds (searchQueryNames) alone. searchCollections offers names without the meaning
+// lane, where a question whose other words the memory says in another language ("When are
+// Atlas deployments scheduled?" for "Atlas 배포는 매주 화요일 …") otherwise misses the
+// two-concept rule and returns nothing, and to skill routing. Beside the meaning lane, memory
+// recall keeps the rule. Generic words never qualify, so they still cannot fill the window.
+func ftsNameFallback(lane string, criteria SearchCriteria, terms []string) bool {
+	return lane == "fts" && len(criteria.nameTerms) > 0 && criteria.literalPhrase == nil && len(searchQueryConcepts(terms)) >= 3
+}
+
+// pgLaneRows reads one lane's candidate rows.
+func (p *Postgres) pgLaneRows(ctx context.Context, collection string, scope Scope, criteria SearchCriteria, now time.Time, terms []string, lane, vector, space string, limit int) ([]Record, error) {
 	extra, args := "", []any{}
 	if lane == "exact" {
 		extra = "doc->'keywords_lower' ?| $%d::text[]"
@@ -453,15 +493,7 @@ func (p *Postgres) pgLane(ctx context.Context, collection string, scope Scope, c
 		// arguments are appended after it and must not shift this reference.
 		order = fmt.Sprintf("embedding <=> $%d::vector ASC, id ASC", 6+len(stateArgs)+1)
 	}
-	rows, err := p.selectRecords(ctx, collection, scope, where, params, order, max(limit*3, limit))
-	if err != nil {
-		return nil, err
-	}
-	parents, err := p.pgSearchParents(ctx, collection, scope, rows)
-	if err != nil {
-		return nil, err
-	}
-	return p.pgLaneHits(rows, parents, collection, criteria, now, lane, space, limit), nil
+	return p.selectRecords(ctx, collection, scope, where, params, order, max(limit*3, limit))
 }
 
 // pgLaneHits keeps the live candidates that match, up to limit.

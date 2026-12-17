@@ -737,8 +737,9 @@ func (s *Service) cleanSearchHit(ctx context.Context, token string, in SearchInp
 	if !ok {
 		return h, false, nil
 	}
-	why, distanceLimit := h.Reasons, h.vectorDistanceLimit
+	why, distanceLimit, partial := h.Reasons, h.vectorDistanceLimit, h.partialKeyword
 	h = HitFromRecord(h.Collection, r)
+	h.partialKeyword = partial
 	if id := in.literalIdentifier; id != "" && !containsLookupIdentifier(h.Text, id) && !containsLookupIdentifier(h.Summary, id) {
 		return h, false, nil
 	}
