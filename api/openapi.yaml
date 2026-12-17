@@ -9324,7 +9324,7 @@
             }
           }},
         "operationId": "postV1MaintenanceProposalsByIdDecide"}},
-    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate)|sync (a capture with reconcile sync), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
+    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate)|sync (a capture with reconcile sync), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|relate|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -50679,6 +50679,28 @@
           },
           "asserted_by": {
             "type": "string"
+          },
+          "provenance": {
+            "enum": [
+              "auto"
+            ],
+            "description": "auto: the dream applied it from the evidence memory (MEMORY_DREAM_TRIPLES); absent for a person's assertion."
+          },
+          "weight": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "An auto relation's extraction confidence; absent for a person's assertion (weight 1)."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the relation starts to hold; absent is always."
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the relation stops holding; absent is never. Expansion follows only relations valid now."
           }
         }
       },
@@ -50700,7 +50722,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 3,
-            "default": 1
+            "default": 2
           },
           "limit": {
             "type": "integer",
@@ -53155,10 +53177,11 @@
                 "temporal",
                 "graph",
                 "causal",
-                "semantic"
+                "semantic",
+                "entity_graph"
               ]
             },
-            "description": "lanes that found this hit, in fixed order exact, keyword, vector, relation, temporal, graph, causal, semantic. temporal: the query named a time (or temporal_window was sent) and the memory happened then; graph: relations or shared-entity steps from a top hit, up to graph_depth. causal: active causal links from a top hit (expand_causal), up to graph_depth. semantic: memories whose stored embedding is a near neighbour (cosine at least 0.80) of a top hit, when the space turns lanes.semantic on (server default off). Each further step halves the lane weight."
+            "description": "lanes that found this hit, in fixed order exact, keyword, vector, relation, temporal, graph, causal, semantic, entity_graph. temporal: the query named a time (or temporal_window was sent) and the memory happened then; graph: relations or shared-entity steps from a top hit, up to graph_depth. causal: active causal links from a top hit (expand_causal), up to graph_depth. semantic: memories whose stored embedding is a near neighbour (cosine at least 0.80) of a top hit, when the space turns lanes.semantic on (server default off). entity_graph: memories naming an entity that a knowledge graph relation valid now links, in either direction, to an entity a top hit names (include_graph), up to graph_depth steps. Each further step halves the lane weight."
           },
           "path_check": {
             "type": "string",
@@ -54781,6 +54804,11 @@
             "default": false,
             "description": "Add memories active causal links (either direction) from the top hits as the causal lane, up to graph_depth steps, at most 20. Ignored with modes, include_inactive or non-memory collections."
           },
+          "include_graph": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add the entity_graph lane: memories that name an entity one knowledge graph relation valid now (a person's assertion or an auto relation the dream applied; either direction, evidence memory still active) away from an entity a top hit names, up to graph_depth steps, at most 20. Fused at weight 0.35, halved per further step. Ignored with modes, include_inactive or non-memory collections."
+          },
           "query_time": {
             "type": "string",
             "format": "date-time",
@@ -54835,8 +54863,8 @@
           },
           "lane_weights": {
             "type": "object",
-            "maxProperties": 8,
-            "propertyNames": {"enum": ["exact", "keyword", "vector", "relation", "temporal", "graph", "causal", "semantic"]},
+            "maxProperties": 9,
+            "propertyNames": {"enum": ["exact", "keyword", "vector", "relation", "temporal", "graph", "causal", "semantic", "entity_graph"]},
             "additionalProperties": {"type": "number", "minimum": 0.25, "maximum": 8},
             "description": "Fusion weight per lane, laid over the space's recall_lane_weights (then ARKISM_RECALL_LANE_WEIGHTS); a hit at rank r in a lane of weight w counts as rank r/w. Default 1."
           },
@@ -81811,7 +81839,7 @@
         "properties": {
           "op": {
             "type": "string",
-            "description": "approve | edit_approve | reject | supersede | expire | archive | resolve | merge | insight | promote_skill | demote_skill"
+            "description": "approve | edit_approve | reject | supersede | expire | archive | resolve | merge | insight | relate | promote_skill | demote_skill"
           },
           "target": {
             "type": "string"

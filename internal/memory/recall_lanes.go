@@ -16,19 +16,23 @@ import (
 // send) keeps fused/bestFused. Recency and outcome weights then multiply that score
 // as before, so they still only break near-ties.
 const (
-	reasonTemporal  = "temporal"
-	reasonGraph     = "graph"
-	reasonCausal    = "causal"
-	reasonSemantic  = "semantic"
-	graphLaneWeight = 0.5 // RRF weight: a neighbour is weaker evidence than a direct match.
-	graphSeedCount  = 5
-	graphFanOut     = 20
-	graphDepthMax   = 3
-	graphStepMax    = 100 // ids one step may read: the repository's neighbour limit
-	graphHopDecay   = 0.5 // each further step halves a neighbour's lane weight
-	rerankMaxRows   = 100
-	rerankTextMax   = 2000
-	rerankBlend     = 0.7
+	reasonTemporal = "temporal"
+	reasonGraph    = "graph"
+	reasonCausal   = "causal"
+	reasonSemantic = "semantic"
+	// reasonEntityGraph: reached over a knowledge graph relation between named entities (include_graph).
+	reasonEntityGraph = "entity_graph"
+	graphLaneWeight   = 0.5 // RRF weight: a neighbour is weaker evidence than a direct match.
+	// entityGraphLaneWeight: an entity relation is one step further from the text than a direct link.
+	entityGraphLaneWeight = 0.35
+	graphSeedCount        = 5
+	graphFanOut           = 20
+	graphDepthMax         = 3
+	graphStepMax          = 100 // ids one step may read: the repository's neighbour limit
+	graphHopDecay         = 0.5 // each further step halves a neighbour's lane weight
+	rerankMaxRows         = 100
+	rerankTextMax         = 2000
+	rerankBlend           = 0.7
 )
 
 // HitExplain is one hit's debug trace: its 1-based rank in each lane that found it.
@@ -289,6 +293,9 @@ func (s *Service) appendNeighborLanes(ctx context.Context, in SearchInput, lists
 	}
 	if spaceLaneOn(in.space, "semantic", false) {
 		sources = append(sources, neighborSource{reasonSemantic, s.semanticNeighbors})
+	}
+	if in.IncludeGraph {
+		sources = append(sources, neighborSource{reasonEntityGraph, s.entityGraphNeighbors})
 	}
 	if len(sources) == 0 {
 		return lists, trace, nil
