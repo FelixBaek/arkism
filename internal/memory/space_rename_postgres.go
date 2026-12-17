@@ -262,7 +262,7 @@ func (p *Postgres) moveSpaceRecord(ctx context.Context, m *spaceRenamer, col, id
 	if b, err = p.resealRenamed(ctx, id, rec, b); err != nil {
 		return err
 	}
-	tag, err := p.q().Exec(ctx, `UPDATE memory_records SET id=$3, project_id=$4, payload=$5, doc=$6 WHERE collection=$1 AND id=$2`, col, id, newID, m.to, b, json.RawMessage(b))
+	tag, err := p.q().Exec(ctx, `UPDATE memory_records SET id=$3, project_id=$4, payload=$5, doc=$6 WHERE collection=$1 AND id=$2`, col, id, newID, m.to, b, storageDoc(b))
 	if err != nil {
 		return pgErr(err)
 	}
