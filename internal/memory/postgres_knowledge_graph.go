@@ -106,7 +106,7 @@ func (p *Postgres) DeleteAutoKnowledgeRelation(ctx context.Context, scope Scope,
 type relationRow struct {
 	kind, provenance string
 	data             []byte
-	weight           float32
+	weight           float64
 	from, until      *time.Time
 }
 
@@ -125,7 +125,7 @@ func (row relationRow) decode(scope Scope) (KnowledgeRelation, error) {
 	}
 	edge.ValidFrom, edge.ValidUntil, edge.Provenance, edge.Weight = row.from, row.until, "", 0
 	if row.provenance == relationProvenanceAuto {
-		edge.Provenance, edge.Weight = relationProvenanceAuto, float64(row.weight)
+		edge.Provenance, edge.Weight = relationProvenanceAuto, row.weight
 	}
 	return edge, nil
 }

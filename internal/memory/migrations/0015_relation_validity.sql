@@ -6,7 +6,7 @@
 -- Graph expansion and the recall entity lane follow only rows whose valid_until is unset or later
 -- than now. Relations whose evidence memory changes are still removed by sync_memory_record_graph.
 ALTER TABLE arkism.relations
- ADD COLUMN weight real NOT NULL DEFAULT 1 CHECK (weight > 0 AND weight <= 1),
+ ADD COLUMN weight double precision NOT NULL DEFAULT 1 CHECK (weight > 0 AND weight <= 1),
  ADD COLUMN valid_from timestamptz,
  ADD COLUMN valid_until timestamptz,
  ADD COLUMN source_memory text CHECK (source_memory IS NULL OR char_length(source_memory) BETWEEN 1 AND 256),
