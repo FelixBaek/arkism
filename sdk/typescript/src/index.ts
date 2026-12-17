@@ -1674,6 +1674,46 @@ export class ArkismClient {
   postV1HandoffsClaim(body: { "scope": Scope; "handoff_id"?: string; "agent"?: string; "session_id"?: string }): Promise<unknown> {
     return this.request("POST", `/v1/handoffs/claim`, undefined, body);
   }
+  /** GET /v1/api-keys — List the API keys of a space (manage:api_keys; human only) */
+  getV1ApiKeys(query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
+    return this.request("GET", `/v1/api-keys`, query, undefined);
+  }
+  /** POST /v1/api-keys — Create an API key for an assistant app (manage:api_keys; human only) */
+  postV1ApiKeys(body: { "scope": Scope; "name": string; "access": "read" | "write"; "expires_in_days"?: number }): Promise<unknown> {
+    return this.request("POST", `/v1/api-keys`, undefined, body);
+  }
+  /** DELETE /v1/api-keys/{id} — Revoke an API key (manage:api_keys; human only) */
+  deleteV1ApiKeysId(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
+    return this.request("DELETE", `/v1/api-keys/${encodeURIComponent(id)}`, query, undefined);
+  }
+  /** GET /v1/assistant/openapi.json — The assistant API description (no token) */
+  getV1AssistantOpenapiJson(): Promise<unknown> {
+    return this.request("GET", `/v1/assistant/openapi.json`, undefined, undefined);
+  }
+  /** GET /v1/assistant/session — The space and user scope of the calling credential (read:memories) */
+  getV1AssistantSession(): Promise<unknown> {
+    return this.request("GET", `/v1/assistant/session`, undefined, undefined);
+  }
+  /** POST /v1/assistant/remember — Remember one fact (read:memory_candidates; write key) */
+  postV1AssistantRemember(body: { "text": string; "kind"?: "user" | "decision" | "procedural" | "lesson"; "basis"?: "inferred" | "explicit_user" | "assistant_result"; "tags"?: Array<string> }): Promise<unknown> {
+    return this.request("POST", `/v1/assistant/remember`, undefined, body);
+  }
+  /** POST /v1/assistant/recall — Recall active memories (search:memories) */
+  postV1AssistantRecall(body: { "query": string; "limit"?: number }): Promise<unknown> {
+    return this.request("POST", `/v1/assistant/recall`, undefined, body);
+  }
+  /** GET /v1/assistant/profile — The user's profile (read:user_digests) */
+  getV1AssistantProfile(): Promise<unknown> {
+    return this.request("GET", `/v1/assistant/profile`, undefined, undefined);
+  }
+  /** GET /v1/assistant/memories — List active memories (read:memories) */
+  getV1AssistantMemories(query?: { "q"?: string; "kind"?: string; "limit"?: number; "cursor"?: string }): Promise<unknown> {
+    return this.request("GET", `/v1/assistant/memories`, query, undefined);
+  }
+  /** POST /v1/assistant/forget — Ask the owner to forget a memory (write:maintenance_proposals; write key) */
+  postV1AssistantForget(body: { "memory_id": string; "reason"?: "outdated" | "incorrect" }): Promise<unknown> {
+    return this.request("POST", `/v1/assistant/forget`, undefined, body);
+  }
   /** POST /v1/task-leases/acquire — Take or renew a task lease (write:work_checkpoints; human, service or agent) */
   postV1TaskLeasesAcquire(body: { "scope": Scope; "resource_key": string; "ttl_seconds"?: number; "session_id"?: string }): Promise<unknown> {
     return this.request("POST", `/v1/task-leases/acquire`, undefined, body);

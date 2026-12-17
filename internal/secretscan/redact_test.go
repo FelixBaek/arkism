@@ -38,6 +38,7 @@ func ruleSamples(r *rand.Rand) map[string][2]string {
 		"BOT_TOKEN":        {"bot " + "M" + gen(r, alnum, 25) + "." + gen(r, alnum, 6) + "." + gen(r, alnum, 30), ""},
 		"PROVIDER_API_KEY": {"model " + "sk-" + "ant-" + gen(r, alnum, 40), ""},
 		"STRIPE_KEY":       {"billing " + "sk_" + "live_" + gen(r, alnum, 24), ""},
+		"ARKISM_API_KEY":   {"assistant " + "ark_" + gen(r, alnum, 43), ""},
 		"LABELED_VALUE":    {"api_key=" + "plainvalue123", "plainvalue123"},
 	}
 	for name, v := range out {

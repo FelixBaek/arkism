@@ -13119,6 +13119,233 @@
           }},
         "operationId": "postV1HandoffsClaim"}
     },
+    "/v1/api-keys": {
+      "post": {"summary": "Create an API key for an assistant app (manage:api_keys; human only)", "description": "Makes a key 'ark_' + 43 base64url characters for one space and, when scope.user_id is set, one user scope. The key is its own agent principal 'app:<id>' with a fixed read or write action set (read: recall, search, profile, list; write adds remember into review, forget by proposal and saving work). It is returned once in `key`; only its SHA-256 digest is stored. It expires after expires_in_days (at most 90). The create is audited as api_key.create.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "name", "access"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "name": {"type": "string", "minLength": 1, "maxLength": 80}, "access": {"type": "string", "enum": ["read", "write"]}, "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 90}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Not the owner, or another space"}, "503": {"description": "Storage unavailable"}, "201": {"description": "{key (shown once), api_key {id, kind, name, hint, workspace_id, project_id, user_id, access, created_by, created_at, expires_at, status}, note}"}, "409": {"description": "api_key_limit: 50 active keys in the space"}, "422": {"description": "Secret in the name"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1ApiKeys"},
+      "get": {"summary": "List the API keys of a space (manage:api_keys; human only)", "description": "Newest first, at most 200: id, name, hint (the first characters), user_id, access, created_by, created_at, expires_at, last_used_at, revoked_at, revoke_reason and status (active, expired or revoked). Never the key.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Not the owner, or another space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[]}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1ApiKeys"}
+    },
+    "/v1/api-keys/{id}": {
+      "delete": {"summary": "Revoke an API key (manage:api_keys; human only)", "description": "Ends the key at once: its principal is deactivated. Revoking a revoked key answers revoked true without a new event. Audited as api_key.revoke.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Not the owner, or another space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{revoked: true}"}, "404": {"description": "No such key in the space"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "deleteV1ApiKeysId"}
+    },
+    "/v1/assistant/openapi.json": {
+      "get": {"summary": "The assistant API description (no token)", "description": "OpenAPI 3.1 for the /v1/assistant routes, with the address it was fetched from as its server, for an assistant app to import.", "security": [], "responses": {"200": {"description": "OpenAPI document"}},
+        "operationId": "getV1AssistantOpenapiJson"}
+    },
+    "/v1/assistant/session": {
+      "get": {"summary": "The space and user scope of the calling credential (read:memories)", "description": "The assistant API takes its scope from the credential: an API key's space and user scope, or the one space a token holds the action in.", "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{workspace_id, project_id, user_id}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1AssistantSession"}
+    },
+    "/v1/assistant/remember": {
+      "post": {"summary": "Remember one fact (read:memory_candidates; write key)", "description": "Captures one claim into review in the credential's scope, through the same capture path as POST /v1/capture: secrets, private spans and the review rules apply. A refused claim answers 422 secret_detected or 400.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 4000}, "kind": {"type": "string", "enum": ["user", "decision", "procedural", "lesson"], "default": "user"}, "basis": {"type": "string", "enum": ["inferred", "explicit_user", "assistant_result"], "default": "inferred"}, "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 8}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{status, reason, candidate_id, memory_id, note}"}, "422": {"description": "secret_detected"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1AssistantRemember"}
+    },
+    "/v1/assistant/recall": {
+      "post": {"summary": "Recall active memories (search:memories)", "description": "Runs POST /v1/search with purpose answer in the credential's scope and returns {items[{id, text, kind, score, tags, created_at}], authority}.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 1000}, "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[], authority}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1AssistantRecall"}
+    },
+    "/v1/assistant/profile": {
+      "get": {"summary": "The user's profile (read:user_digests)", "description": "The approved user summary and up to 20 active user facts in the credential's scope.", "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{summary, facts[], authority}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1AssistantProfile"}
+    },
+    "/v1/assistant/memories": {
+      "get": {"summary": "List active memories (read:memories)", "description": "GET /v1/memories in the credential's scope. Only q, kind, limit and cursor are accepted.", "parameters": [{"name": "q", "in": "query", "schema": {"type": "string"}}, {"name": "kind", "in": "query", "schema": {"type": "string"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}, {"name": "cursor", "in": "query", "schema": {"type": "string"}}], "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[], next_cursor, authority}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1AssistantMemories"}
+    },
+    "/v1/assistant/forget": {
+      "post": {"summary": "Ask the owner to forget a memory (write:maintenance_proposals; write key)", "description": "Files an invalidation proposal for the memory at its current revision; the owner decides. Nothing is deleted.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["memory_id"], "properties": {"memory_id": {"type": "string"}, "reason": {"type": "string", "enum": ["outdated", "incorrect"], "default": "outdated"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{status: proposed, proposal_id, note}"}, "404": {"description": "No such memory in the scope"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1AssistantForget"}
+    },
     "/v1/task-leases/acquire": {
       "post": {"summary": "Take or renew a task lease (write:work_checkpoints; human, service or agent)", "description": "One INSERT ... ON CONFLICT DO UPDATE takes the row for (workspace, project, resource_key) when it is free, expired or already the caller's (a renewal keeps acquired_at). The holder is built by the server from the authenticated principal, scope.agent_id and session_id. When another holder has it, acquired is false and lease names that holder and its expires_at. A lease is a courtesy lock that nothing else enforces.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "resource_key"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "resource_key": {"type": "string", "minLength": 1, "maxLength": 512}, "ttl_seconds": {"type": "integer", "minimum": 10, "maximum": 3600, "default": 300}, "session_id": {"type": "string", "maxLength": 128, "description": "Session label; part of the holder identity"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{acquired, lease {resource_key, holder, acquired_at, expires_at}, authority}"}, "422": {"description": "Secret in resource_key"},
           "401": {

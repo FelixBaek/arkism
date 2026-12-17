@@ -29,3 +29,19 @@
 .rtg-skill { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 120px) 52px 72px auto; }
 .rtg-chip.warn { background: var(--nc-amber-bg); color: var(--nc-amber); }
 .rtg-skill .rtg-ok { overflow-wrap: anywhere; }
+
+/* 설정 › 연결 › 연결된 앱 · API 키 (api-keys.js). No left accent bar: state shows in the chips. */
+.ak-list { display: flex; flex-direction: column; gap: 8px; }
+.ak-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--nc-line); border-radius: 8px; }
+.ak-row.off { opacity: .7; }
+.ak-row > .btn { margin-left: auto; }
+.ak-head, .ak-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ak-meta { flex-basis: 100%; order: 2; }
+.ak-name { color: var(--nc-text); font: 500 calc(13.5px * var(--fs, 1))/1.4 var(--sans); overflow-wrap: anywhere; }
+.ak-chip { padding: 1px 8px; border-radius: 999px; background: var(--nc-subtle); color: var(--nc-muted); font: 500 calc(12px * var(--fs, 1))/1.5 var(--sans); white-space: nowrap; }
+.ak-chip.off { background: var(--nc-amber-bg); color: var(--nc-amber); }
+.ak-hint { color: var(--nc-quiet); font: 400 calc(12px * var(--fs, 1))/1.5 var(--mono); }
+.ak-when { color: var(--nc-quiet); font: 400 calc(12.5px * var(--fs, 1))/1.5 var(--sans); }
+.ak-dialog .ak-field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; color: var(--nc-muted); font: 500 calc(12.5px * var(--fs, 1))/1.4 var(--sans); }
+.ak-dialog .ak-field input, .ak-dialog .ak-field select { padding: 7px 10px; border: 1px solid var(--nc-line); border-radius: 8px; background: var(--nc-raised); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.4 var(--sans); }
+.ak-dialog .ak-key { width: 100%; font-family: var(--mono); }

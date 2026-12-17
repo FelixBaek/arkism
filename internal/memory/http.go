@@ -99,6 +99,8 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	s.registerKnowledgeHTTP(mux)
 	googleLoginRoutes(mux, s)
 	oidcLoginRoutes(mux, s)
+	apiKeyRoutes(mux, s)
+	assistantRoutes(mux, s)
 	agentToolsRoutes(mux, s)
 	crewRoutes(mux, s)
 	contextPinRoutes(mux, s)

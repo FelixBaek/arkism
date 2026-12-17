@@ -1,0 +1,87 @@
+// api-keys.js: 설정 › 연결 › 연결된 앱 · API 키 — key rows, the create body, and the group's load, create and revoke.
+// Run: node --test desktop/ui/api-keys.test.js
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+function node(tag, cls = "", text = "") {
+  return { tag, className: cls, textContent: text, children: [], attrs: {}, style: {},
+    append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; }, setAttribute(k, v) { this.attrs[k] = v; } };
+}
+const text = (n) => (n == null ? "" : typeof n === "string" ? n : n.textContent + n.children.map(text).join(" "));
+const all = (n, pred, out = []) => { if (n && typeof n !== "string") { if (pred(n)) out.push(n); n.children.forEach((c) => all(c, pred, out)); } return out; };
+const button = (label, cls, icon, on) => ({ ...node("button", cls, label), on });
+
+function load(over = {}) {
+  const sandbox = { window: { ask: async () => true, ...over.window }, document: over.document, navigator: {}, Intl, globalThis: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "api-keys.js"), "utf8"), sandbox);
+  return sandbox.window.ArkismApiKeys;
+}
+
+const KEYS = [
+  { id: "k1", name: "휴대폰 비서", hint: "ark_AbCdEf", access: "write", status: "active", expires_at: "2027-03-01T00:00:00Z", last_used_at: "2026-12-17T00:00:00Z" },
+  { id: "k2", name: "old", hint: "ark_ZyXwVu", access: "read", status: "revoked", user_id: "alice" }
+];
+
+test("rows show the name, access, status and the key's first characters, never more, and 폐기 only while active", () => {
+  const K = load();
+  const revoked = [];
+  const rows = K.rows(KEYS, { el: node, button }, (k) => revoked.push(k.id));
+  assert.equal(rows.length, 2);
+  assert.match(text(rows[0]), /휴대폰 비서.*읽고 쓰기.*사용 중.*ark_AbCdEf….*마지막 사용/);
+  assert.match(text(rows[1]), /old.*읽기만.*폐기됨.*사용자 alice.*아직 안 씀/);
+  assert.equal(rows[1].className, "ak-row off");
+  const btns = rows.map((r) => all(r, (x) => x.tag === "button"));
+  assert.equal(btns[0].length, 1);
+  assert.equal(btns[1].length, 0);
+  btns[0][0].on();
+  assert.deepEqual(revoked, ["k1"]);
+  for (const r of rows) assert.ok("data-no-i18n" in all(r, (x) => x.className === "ak-name")[0].attrs);
+  assert.equal(text(K.rows([], { el: node, button }, () => {})[0]), "아직 만든 키가 없어요.");
+});
+
+test("the create body takes the space from the screen and the user scope, access and expiry from the form", () => {
+  const K = load();
+  const scope = { workspace_id: "w", project_id: "p", user_id: "management:owner" };
+  assert.deepEqual(JSON.parse(JSON.stringify(K.body({ name: " 비서 ", access: "write", days: "30", user: " alice " }, scope))),
+    { body: { scope: { workspace_id: "w", project_id: "p", user_id: "alice" }, name: "비서", access: "write", expires_in_days: 30 } });
+  const plain = JSON.parse(JSON.stringify(K.body({ name: "x", access: "admin", days: "365", user: "" }, scope))).body;
+  assert.deepEqual(plain, { scope: { workspace_id: "w", project_id: "p" }, name: "x", access: "read", expires_in_days: 90 });
+  assert.equal(K.body({ name: "  ", access: "read", days: "90", user: "" }, scope).error, "이름을 넣어 주세요.");
+});
+
+test("the group lists the space's keys, revokes after asking, and says when only the owner may manage keys", async () => {
+  const asked = [];
+  const K = load({ window: { ask: async (m) => { asked.push(m); return true; } } });
+  const calls = [];
+  let items = KEYS.slice();
+  const request = async (url, opts = {}) => {
+    calls.push(`${opts.method || "GET"} ${url}`);
+    if (opts.method === "DELETE") { items = items.map((k) => (k.id === "k1" ? { ...k, status: "revoked" } : k)); return { revoked: true }; }
+    return { items };
+  };
+  const notes = [];
+  const group = (title) => { const g = node("section", "pg-group"); g.append(node("h2", "", title)); return g; };
+  const g = K.section({ el: node, button, group, request, query: () => "workspace_id=w&project_id=p", notice: (m) => notes.push(m), scope: () => ({ workspace_id: "w", project_id: "p" }) });
+  await new Promise((r) => setImmediate(r));
+  assert.match(text(g), /연결된 앱 · API 키.*휴대폰 비서.*키 만들기/);
+  const revoke = all(g, (x) => x.tag === "button" && x.textContent === "폐기")[0];
+  await revoke.on();
+  assert.match(asked[0], /^이 키를 폐기할까요\?/);
+  assert.deepEqual(calls, ["GET /v1/api-keys?workspace_id=w&project_id=p", "DELETE /v1/api-keys/k1?workspace_id=w&project_id=p", "GET /v1/api-keys?workspace_id=w&project_id=p"]);
+  assert.deepEqual(notes, ["키를 폐기했어요."]);
+  assert.equal(all(g, (x) => x.tag === "button" && x.textContent === "폐기").length, 0);
+
+  const denied = K.section({ el: node, button, group, request: async () => { throw Object.assign(new Error("x"), { status: 403 }); }, query: () => "", notice() {}, scope: () => ({}) });
+  await new Promise((r) => setImmediate(r));
+  assert.match(text(denied), /주인만 관리할 수 있어요/);
+});
+
+test("no left accent bar on the key rows", () => {
+  const css = fs.readFileSync(path.join(__dirname, "v4-gateway.css"), "utf8");
+  const rules = css.slice(css.indexOf("api-keys.js"));
+  assert.doesNotMatch(rules, /border-left|inset\s+\d+px\s+0/);
+});

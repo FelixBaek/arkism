@@ -140,6 +140,12 @@ func (p *Postgres) planSpaceRename(ctx context.Context, from Scope, m *spaceRena
 // moveSpaceTables moves the rows outside memory_records. Parent and child of
 // each foreign key move in one statement, so the keys hold at its end.
 func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *spaceRenamer, report *SpaceRenameReport) error {
+	// An API key names its space; a renamed space ends its keys instead of moving them (migration 0019).
+	if n, err := p.revokeAPIKeySpace(ctx, from); err != nil {
+		return err
+	} else if n > 0 {
+		report.Tables["api_keys"] = n
+	}
 	olds, news := make([]string, 0, len(m.ids)), make([]string, 0, len(m.ids))
 	for o, n := range m.ids {
 		olds, news = append(olds, o), append(news, n)

@@ -942,6 +942,46 @@ class ArkismClient(BaseClient):
         """POST /v1/handoffs/claim — Claim a handoff packet (write:work_checkpoints; human, service or agent)"""
         return self.request("POST", "/v1/handoffs/claim", None, body)
 
+    def get_v1_api_keys(self, query=None):
+        """GET /v1/api-keys — List the API keys of a space (manage:api_keys; human only)"""
+        return self.request("GET", "/v1/api-keys", query, None)
+
+    def post_v1_api_keys(self, body=None):
+        """POST /v1/api-keys — Create an API key for an assistant app (manage:api_keys; human only)"""
+        return self.request("POST", "/v1/api-keys", None, body)
+
+    def delete_v1_api_keys_id(self, id, query=None):
+        """DELETE /v1/api-keys/{id} — Revoke an API key (manage:api_keys; human only)"""
+        return self.request("DELETE", f"/v1/api-keys/{urllib.parse.quote(id, safe='')}", query, None)
+
+    def get_v1_assistant_openapi_json(self):
+        """GET /v1/assistant/openapi.json — The assistant API description (no token)"""
+        return self.request("GET", "/v1/assistant/openapi.json", None, None)
+
+    def get_v1_assistant_session(self):
+        """GET /v1/assistant/session — The space and user scope of the calling credential (read:memories)"""
+        return self.request("GET", "/v1/assistant/session", None, None)
+
+    def post_v1_assistant_remember(self, body=None):
+        """POST /v1/assistant/remember — Remember one fact (read:memory_candidates; write key)"""
+        return self.request("POST", "/v1/assistant/remember", None, body)
+
+    def post_v1_assistant_recall(self, body=None):
+        """POST /v1/assistant/recall — Recall active memories (search:memories)"""
+        return self.request("POST", "/v1/assistant/recall", None, body)
+
+    def get_v1_assistant_profile(self):
+        """GET /v1/assistant/profile — The user's profile (read:user_digests)"""
+        return self.request("GET", "/v1/assistant/profile", None, None)
+
+    def get_v1_assistant_memories(self, query=None):
+        """GET /v1/assistant/memories — List active memories (read:memories)"""
+        return self.request("GET", "/v1/assistant/memories", query, None)
+
+    def post_v1_assistant_forget(self, body=None):
+        """POST /v1/assistant/forget — Ask the owner to forget a memory (write:maintenance_proposals; write key)"""
+        return self.request("POST", "/v1/assistant/forget", None, body)
+
     def post_v1_task_leases_acquire(self, body=None):
         """POST /v1/task-leases/acquire — Take or renew a task lease (write:work_checkpoints; human, service or agent)"""
         return self.request("POST", "/v1/task-leases/acquire", None, body)

@@ -3,6 +3,13 @@
 [extend]
 useDefault = true
 
+# Arkism API keys (internal/memory/api_keys.go): ark_ and 43 base64url characters.
+[[rules]]
+id = "arkism-api-key"
+description = "Arkism API key"
+regex = '''\bark_[A-Za-z0-9_-]{43}'''
+keywords = ["ark_"]
+
 [[allowlists]]
 description = "fake values in tests and test fixtures"
 paths = [

@@ -16,11 +16,11 @@ var recoveryWriteTables = []string{
 	"memory_records", "execution_traces", "source_events", "entities", "relations",
 	"principals", "organization_memberships", "project_memberships", "principal_permissions", "candidate_daily_usage",
 	"principal_token_history", "decision_daily_counts", "retrieval_traces", "task_leases", "namespace_keys",
-	"sync_tombstones", "sync_mutations",
+	"sync_tombstones", "sync_mutations", "api_keys",
 }
 
 // recoveryWriteLaterTables are the listed tables a migration after 0012 adds.
-var recoveryWriteLaterTables = []string{"retrieval_traces", "task_leases", "namespace_keys", "sync_tombstones", "sync_mutations"}
+var recoveryWriteLaterTables = []string{"retrieval_traces", "task_leases", "namespace_keys", "sync_tombstones", "sync_mutations", "api_keys"}
 
 type RecoveryWriteGate struct {
 	Version    int       `json:"version"`

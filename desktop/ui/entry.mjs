@@ -19,6 +19,7 @@ import "./pages.js";
 import "./assist.js";
 import "./pins.js";
 import "./gateway-token.js";
+import "./api-keys.js";
 import "./perf.js";
 import "./memory-pages.js";
 import "./ai-chat.js";
