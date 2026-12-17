@@ -277,8 +277,8 @@ unless the caller sets TypeScript `retryUnsafe: true` / Python
 `retry_unsafe=True`. Besides the per-route methods
 they have helpers: `recall(scope, query, options)` (`POST /v1/search`),
 `reflect(scope, query, options)` (`POST /v1/reflect`), `remember(scope, text,
-options)` (one `explicit_remember` capture; it stays a candidate until a person
-approves it), `recall_text`/`recallText(scope, query, options)` (the recall
+options)` (one `explicit_remember` capture; it becomes a candidate that the AI
+review activates, or holds for a person when it is high risk), `recall_text`/`recallText(scope, query, options)` (the recall
 hits as prompt lines under a header that marks them as data, `""` when nothing
 matched), `capture_text`/`captureText(scope, content, options)` (one queued
 `POST /v1/memories/ingest` item; extracted claims stay candidates; a document id
@@ -337,11 +337,12 @@ Each adapter offers the same three pieces in the framework's own shape:
 | Piece | What it does |
 |---|---|
 | Memory read | Recalls approved memories for the current question and puts them into the model's context as a system message under a header that marks them as data, not instructions (a retriever, a message helper or a model middleware). |
-| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; none is used until a person approves it. A session id appends to one document. |
+| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; each is used once the AI review and the dream activate it, and high-risk ones wait for a person. A session id appends to one document. |
 | Tools | `recall_memory` (search approved memories) and `remember` (propose one memory as a candidate). |
 
-No adapter approves anything: model output always stays a candidate in the
-review queue.
+No adapter approves anything: model output always starts as a candidate.
+Arkism's AI review and the dream then activate low- and medium-risk ones and
+leave high-risk ones for a person ([server mode](server.md)).
 
 | Framework | Package (folder) | Shape |
 |---|---|---|

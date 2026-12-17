@@ -115,7 +115,7 @@ class BaseClient:
 
     def remember(self, scope, text, kind="semantic", subject="memory", reason="Saved through the client library; a person reviews it.",
                  basis="inferred", origin="sdk", session_id=None):
-        """Remember: propose one memory (POST /v1/capture, explicit_remember). It waits as a candidate until a person approves it."""
+        """Remember: propose one memory (POST /v1/capture, explicit_remember). It becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk."""
         event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember", "origin_product": origin,
                  "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
         if session_id:
@@ -143,7 +143,7 @@ class BaseClient:
 
     def capture_text(self, scope, content, document_id=None, context=None, tags=None):
         """Capture text (a conversation turn, a transcript) for extraction (POST /v1/memories/ingest, queued).
-        Every extracted claim stays a candidate until a person approves it; the same document_id appends to that document."""
+        Every extracted claim becomes a candidate that the AI review activates or holds for a person; the same document_id appends to that document."""
         item = {"content": content}
         for key, value in (("context", context), ("tags", tags), ("document_id", document_id)):
             if value:

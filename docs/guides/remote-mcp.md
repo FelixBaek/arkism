@@ -57,7 +57,7 @@ opens Arkism's consent page, where you:
 Nothing is approved without that page. Each approval is its own grant, limited to one space:
 
 - **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.
-- **Read and write**: adds remembering (as memory candidates you review), proposals (directives,
+- **Read and write**: adds remembering (as memory candidates that the AI review activates or holds for you), proposals (directives,
   mental models, edits, invalidations, changes), saving work checkpoints and recording skill use.
 
 Workflows, extension tools, code tools and tools that act on this machine are never offered. Uploading

@@ -5,7 +5,7 @@ over `arkism-client`; every request goes through that client.
 
 | Piece | What it does |
 |---|---|
-| `ArkismMemoryBlock(client=, scope=, limit=8)` | A long-term memory block for `Memory.from_defaults(memory_blocks=[...])`. On every memory read it recalls approved memories for the latest user message and inserts them under a header that marks them as data. Messages flushed out of short-term memory are sent to `POST /v1/memories/ingest`, appended under the Memory's `session_id`; the server makes candidates and none is used until a person approves it. `accept_short_term_memory=False` makes it read-only. |
+| `ArkismMemoryBlock(client=, scope=, limit=8)` | A long-term memory block for `Memory.from_defaults(memory_blocks=[...])`. On every memory read it recalls approved memories for the latest user message and inserts them under a header that marks them as data. Messages flushed out of short-term memory are sent to `POST /v1/memories/ingest`, appended under the Memory's `session_id`; the server makes candidates and each is used once the AI review activates it, and high-risk ones wait for a person. `accept_short_term_memory=False` makes it read-only. |
 | `capture_messages(client, scope, messages, session_id=None)` | Sends a conversation (one `role: text` line per message, system messages left out) for extraction whenever you choose, not only on flush. |
 | `memory_tools(client, scope, limit=8)` | Two `FunctionTool`s: `recall_memory` (search approved memories) and `remember` (propose one memory; it waits as a candidate for a person's review). |
 

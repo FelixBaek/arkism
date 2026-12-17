@@ -18,7 +18,7 @@ client = ArkismClient("http://127.0.0.1:8080", token=os.environ.get("ARKISM_TOKE
 scope = {"workspace_id": "default", "project_id": "my-project"}
 
 lines = client.recall_text(scope, "what did we decide about the cache?")
-client.remember(scope, "The cache keeps entries for one hour.")  # stays a candidate until a person approves it
+client.remember(scope, "The cache keeps entries for one hour.")  # a candidate until the AI review activates it
 ```
 
 Each API route is one method named by its `operationId`; `request(method, path, query, body, headers)`

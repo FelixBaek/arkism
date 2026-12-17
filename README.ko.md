@@ -32,6 +32,8 @@ Claude Code, Codex, Gemini CLI를 오가도 맥락이 이어집니다. Arkism은
 
 ## 2. 기억이 이어지는 방식
 
+![모으기, AI 검토, 활성 기억, 찾아 건네기, 쓰고 돌아보기, 드리밍. 고위험과 모순은 사람을 기다립니다.](images/memory-flow.svg)
+
 모으기, 가려내기, 찾아 건네기, 돌아보기, 가꾸기 순서로 이어집니다.
 
 ### 2.1 모으기
@@ -41,6 +43,8 @@ Claude Code, Codex, Gemini CLI를 오가도 맥락이 이어집니다. Arkism은
 연결된 에이전트의 대화에서 결정, 선호, 해결 방법을 후보로 정리합니다. 근거가 된 원문을 연결하고, 지원되는 수집 경로에서 비공개 표시와 제외 폴더를 먼저 걸러냅니다.
 
 ### 2.2 가려내기: AI가 먼저, 중요한 것은 사람이
+
+![규칙과 AI 검토자가 후보마다 위험도를 매기고, 안전한 후보는 활성이 되며 위험한 후보는 사람을 기다림](images/review.svg)
 
 AI 검토자가 후보마다 위험도를 매기고, 중복·새 버전·모순을 찾습니다. 기본 모델은 Claude Haiku입니다. 로그인된 Claude Code로 실행하고, 실패하면 Sonnet이 대신 답합니다. 다른 모델이나 OpenAI 호환 주소도 고를 수 있습니다. 모델보다 고정 규칙이 먼저 돕니다. 비공개 내용, 개인정보, 자격 증명, 진행 기록, 사용자가 하지 않은 지시는 늘 고위험입니다. 서버에서는 규칙과 모델 사이에 값싼 판정 엔진을 더할 수도 있습니다([검토 비용 단계](guide/server.md#review-cost-tiers)).
 
@@ -65,6 +69,8 @@ AI 검토자가 후보마다 위험도를 매기고, 중복·새 버전·모순�
 기억을 건넨 기록과 작업 결과 신호를 구분합니다. 건넸다는 사실만으로 모델이 실제로 사용했거나 좋은 결과의 원인이 됐다고 단정하지 않습니다.
 
 ### 2.5 가꾸기 — 드리밍
+
+![쓰기, 조용해짐, 정리, 정리 이력, 되돌리기로 이어지는 순환](images/dreaming.svg)
 
 위에서 말한 정리 실행을 드리밍이라고 부릅니다. 검토 판정을 적용하는 것 말고도 여러 일을 합니다. 충돌을 정리하고(내가 직접 한 말이 이기고, 아니면 더 나중 것이 이깁니다), 기한이 지난 기억을 만료하고, 아무도 쓰지 않는 오래된 기억을 보관함으로 옮깁니다. 서버 모델이 있으면 같은 뜻의 기억을 하나로 합치고, 세 개 이상의 기억에 공통된 통찰을 끌어내고, 지식 그래프에 관계를 더합니다. 세 번 이상의 실행에서 얻은 교훈은 새 스킬 버전으로 만듭니다. 이후 실행에서 도움이 안 되면 그 버전을 거둬들입니다.
 
@@ -98,7 +104,7 @@ AI 검토자가 후보마다 위험도를 매기고, 중복·새 버전·모순�
 
 여러 PC에서 하나의 Arkism을 쓰려면 앱에서 **서버에 SSH로 연결**을 고릅니다. 서버에 Arkism을 먼저 설치해야 합니다. [서버에 설치하기](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)를 참고하세요. 서버에서는 토큰을 붙여 넣는 대신 OpenID Connect 공급자(Okta, Entra ID, Keycloak, Google Workspace 등)로 로그인하게 할 수 있습니다. [SSO](https://github.com/FelixBaek/arkism/blob/main/guide/sso.md)를 보세요.
 
-앱 없이 Linux 호스트에서 Docker로 서버만 띄우려면(pgvector가 든 Postgres, API, 워커, 원격 MCP, 자동 생성되는 소유자 토큰) [Docker로 서버 실행](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md)을 보세요. 다른 컴퓨터의 에이전트는 [원격 MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md)로 Arkism 도구를 쓸 수 있습니다. 서버에 닿지 못해도, 연결된 에이전트는 `arkism sync`가 채운 로컬 캐시로 기억을 찾고 스킬을 불러옵니다. 그동안의 쓰기는 대기열에 두었다가 다음 동기화 때 보냅니다. 암호화된 공간은 캐시하지 않습니다.
+앱 없이 Linux 호스트에서 Docker로 서버만 띄우려면(pgvector가 든 Postgres, API, 워커, 원격 MCP, 자동 생성되는 소유자 토큰) [Docker로 서버 실행](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md)을 보세요. 다른 컴퓨터의 에이전트는 [원격 MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md)로 Arkism 도구를 쓸 수 있습니다. claude.ai, Meta Muse 같은 클라우드 비서는 OAuth로 연결합니다. 승인 화면에서 비서마다 공간 하나와 읽기 전용 또는 읽기·쓰기 권한을 직접 허락합니다. 기본은 꺼져 있고, 공개 HTTPS 주소가 필요합니다([방법](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md#connecting-cloud-assistants-meta-muse-claudeai-chatgpt)). 서버에 닿지 못해도, 연결된 에이전트는 `arkism sync`가 채운 로컬 캐시로 기억을 찾고 스킬을 불러옵니다. 그동안의 쓰기는 대기열에 두었다가 다음 동기화 때 보냅니다. 암호화된 공간은 캐시하지 않습니다.
 
 내 코드에서 Arkism을 부르려면 Python·TypeScript 클라이언트를 씁니다. 어댑터로 LangChain, LangGraph, LlamaIndex, CrewAI, OpenAI Agents SDK, Vercel AI SDK에 이을 수 있습니다. 클라이언트는 PyPI와 npm에 있습니다.
 

@@ -43,7 +43,7 @@ export function arkismMemory(client: ArkismClient, scope: Scope, options: Memory
 
 /**
  * Sends a conversation (for example the response messages from onFinish) for extraction. The server turns
- * it into memory candidates; none is used until a person approves it. The same sessionId appends to one document.
+ * it into memory candidates; each is used once the review activates it. The same sessionId appends to one document.
  */
 export async function captureMessages(client: ArkismClient, scope: Scope, messages: ModelMessage[] | ReadonlyArray<{ role: string; content: Content }>,
   options: { sessionId?: string; context?: string } = {}): Promise<unknown> {
@@ -63,13 +63,13 @@ export function arkismTools(client: ArkismClient, scope: Scope, options: MemoryO
       execute: async ({ query }) => (await client.recallText(scope, query, { limit: options.limit ?? 8 })) || "No matching memories.",
     }),
     remember: tool({
-      description: "Propose one durable fact, preference or decision to remember. It is saved as a candidate that a person reviews before it is used.",
+      description: "Propose one durable fact, preference or decision to remember. It is saved as a candidate and used once Arkism's review activates it.",
       inputSchema: jsonSchema<{ text: string }>({
         type: "object", properties: { text: { type: "string", description: "One self-contained statement" } }, required: ["text"], additionalProperties: false,
       }),
       execute: async ({ text }) => {
         await client.remember(scope, text, { origin: "ai-sdk-adapter" });
-        return "Saved as a candidate; a person approves it before it is used.";
+        return "Saved as a candidate; it is used once the review activates it.";
       },
     }),
   };

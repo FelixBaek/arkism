@@ -3,8 +3,8 @@ a task callback that captures what each task produced. Every HTTP call goes thro
 only maps it onto the framework.
 
 CrewAI's own Memory takes a vector storage backend that receives embeddings, not text, and stores what its LLM
-extracts directly. Arkism recalls by text and keeps every model-made memory as a candidate until a person
-approves it, so this adapter plugs in through tools and callbacks and leaves the crew's memory setting alone."""
+extracts directly. Arkism recalls by text and keeps every model-made memory as a candidate until its AI review
+activates it, so this adapter plugs in through tools and callbacks and leaves the crew's memory setting alone."""
 
 from typing import Any, Type
 
@@ -38,14 +38,14 @@ class RecallMemoryTool(BaseTool):
 class RememberTool(BaseTool):
     name: str = "remember"
     description: str = ("Propose one durable fact, preference or decision to remember. It is saved as a candidate "
-                        "that a person reviews before it is used.")
+                        "and used once Arkism's review activates it.")
     args_schema: Type[BaseModel] = _RememberArgs
     client: Any
     scope: dict
 
     def _run(self, text: str) -> str:
         self.client.remember(self.scope, text, origin="crewai-adapter")
-        return "Saved as a candidate; a person approves it before it is used."
+        return "Saved as a candidate; it is used once the review activates it."
 
 
 def memory_tools(client, scope, limit=8):
@@ -68,7 +68,7 @@ def task_transcript(output) -> str:
 
 def capture_task_output(client, scope, session_id=None, context="crew task"):
     """A callback for Task(callback=...) or Crew(task_callback=...): sends each finished task for extraction.
-    The server makes memory candidates; none is used until a person approves it. The same session_id appends
+    The server makes memory candidates; each is used once the review activates it. The same session_id appends
     to one document."""
 
     def callback(output):
