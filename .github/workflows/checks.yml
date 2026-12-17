@@ -138,11 +138,15 @@ jobs:
         run: python3 tools/generate_sdk.py --check
       - name: Python client tests (offline)
         run: python3 -m unittest discover -s sdk/python/tests
-      - name: Install pinned framework for the adapter tests
+      - name: Framework adapter tests (offline, each adapter with its own pinned framework)
         run: |
-          python3 -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: --target "$RUNNER_TEMP/adapter-deps" -r sdk/python/adapters/langchain/requirements-test.txt
-      - name: Framework adapter tests (offline)
-        run: for d in sdk/python/adapters/*/tests; do PYTHONPATH="$RUNNER_TEMP/adapter-deps" python3 -m unittest discover -s "$d" || exit 1; done
+          for d in sdk/python/adapters/*/; do
+            deps="$RUNNER_TEMP/adapter-deps/$(basename "$d")"
+            python3 -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: --target "$deps" -r "${d}requirements-test.txt"
+            out=$(PYTHONPATH="$deps" python3 -m unittest discover -s "${d}tests" 2>&1) || { echo "$out"; exit 1; }
+            echo "$out"
+            if grep -q "skipped=" <<<"$out"; then echo "::error::${d} tests skipped: its pinned framework did not import"; exit 1; fi
+          done
       - name: Haiku quality evidence agrees with its own rows (config/harness-quality.json)
         run: python3 tools/check_harness_model_quality.py
       - name: Pinned research baseline and roadmap file ownership
