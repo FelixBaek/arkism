@@ -84,10 +84,10 @@ func TestPostgresOAuthGrantLifecycle(t *testing.T) {
 	if err != nil || g.Access != "read" || g.WorkspaceID != scopeA.WorkspaceID || !g.AccessExpiresAt.After(time.Now()) {
 		t.Fatalf("redeem = %+v %v", g, err)
 	}
-	if !pgAllowed(t, f.p, access1, "read:memories") || !pgAllowed(t, f.p, access1, "search:memories") {
+	if !pgAllowed(t, f.p, access1, "read:memories") || !pgAllowed(t, f.p, access1, "search:memories") || !pgAllowed(t, f.p, access1, "external:embedding") {
 		t.Fatal("a read grant cannot read")
 	}
-	for _, action := range []string{"write:memory_candidates", "write:memories", "delete:memories", "apply:skills", "manage:oauth_grants"} {
+	for _, action := range []string{"write:memory_candidates", "write:sources", "write:directives", "write:memories", "delete:memories", "apply:skills", "manage:oauth_grants"} {
 		if pgAllowed(t, f.p, access1, action) {
 			t.Fatal("a read grant may", action)
 		}
