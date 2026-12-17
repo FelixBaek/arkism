@@ -6563,7 +6563,28 @@
  "키를 폐기하지 못했어요.": "Kunci tidak bisa dicabut.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Ruang ini punya terlalu banyak kunci. Cabut kunci yang tidak dipakai lagi.",
  "키를 만들지 못했어요.": "Kunci tidak bisa dibuat.",
- "키 만들기": "Buat kunci"
+ "키 만들기": "Buat kunci",
+ "다시 연결 필요": "Perlu sambung ulang",
+ "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Server belum menyiapkan aplikasi untuk layanan ini. Beri tahu admin server.",
+ "먼저 연결해 주세요.": "Sambungkan dulu.",
+ "서비스가 권한을 거절했어요. 다시 연결해 주세요.": "Layanan menolak akses. Sambungkan lagi.",
+ "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.": "Layanan meminta jeda. Coba lagi sebentar lagi.",
+ "서비스에서 읽지 못했어요. 설정을 확인해 주세요.": "Tidak bisa membaca dari layanan. Periksa pengaturan.",
+ "이 공간의 주인만 연결을 바꿀 수 있어요.": "Hanya pemilik ruang ini yang bisa mengubah sambungan.",
+ "설정 값을 확인해 주세요.": "Periksa nilai pengaturan.",
+ "바뀐 것 없음": "Tidak ada perubahan",
+ "· 남은 것은 다음 실행에서 이어요": "· sisanya berlanjut di proses berikutnya",
+ "정해진 간격마다 동기화해요.": "Menyinkronkan pada interval yang diatur.",
+ "자동 동기화를 껐어요.": "Sinkronisasi otomatis dimatikan.",
+ "서버 설정 필요": "Perlu pengaturan server",
+ "지금 동기화": "Sinkronkan sekarang",
+ "자동 동기화": "Sinkronisasi otomatis",
+ "연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요.": "Dokumen dari layanan yang tersambung melewati filter privasi dan pemeriksaan rahasia seperti unggahan, lalu masuk ke 'Perlu ditinjau' sebagai kandidat. Token disimpan terenkripsi di server dan tidak pernah ditampilkan di sini.",
+ "서비스 연결": "Layanan tersambung",
+ "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Sambungkan dokumen Google Drive, Notion, dan Gmail ke ruang ini. Hanya pemilik ruang yang bisa mengubahnya.",
+ "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Server ini tidak mendukung layanan tersambung. Perbarui server.",
+ "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Sinkronisasi otomatis di server mati. Gunakan 'Sinkronkan sekarang' untuk mengambil sendiri.",
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Sambungkan dokumen Google Drive, Notion, dan Gmail ke ruang ini."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7805,7 +7826,11 @@
  "결과 {0}개": "{0} hasil",
  "사용자 {0}": "Pengguna {0}",
  "만료 {0}": "Kedaluwarsa {0}",
- "마지막 사용 {0}": "Terakhir dipakai {0}"
+ "마지막 사용 {0}": "Terakhir dipakai {0}",
+ "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Halaman masuk {0} sudah dibuka. Setelah mengizinkan, segarkan di sini.",
+ "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Putuskan {0}? Dokumen yang sudah diimpor tetap ada.",
+ "마지막 동기화 {0} · {1}": "Sinkronisasi terakhir {0} · {1}",
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya."
  },
  "fallback": [
  "현재 순위 기준 보기",

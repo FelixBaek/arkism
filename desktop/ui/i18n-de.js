@@ -6563,7 +6563,28 @@
  "키를 폐기하지 못했어요.": "Der Schlüssel konnte nicht widerrufen werden.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Dieser Bereich hat zu viele Schlüssel. Widerrufe die, die du nicht mehr nutzt.",
  "키를 만들지 못했어요.": "Der Schlüssel konnte nicht erstellt werden.",
- "키 만들기": "Schlüssel erstellen"
+ "키 만들기": "Schlüssel erstellen",
+ "다시 연결 필요": "Neu verbinden nötig",
+ "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Der Server hat für diesen Dienst keine App eingerichtet. Sag dem Server-Admin Bescheid.",
+ "먼저 연결해 주세요.": "Zuerst verbinden.",
+ "서비스가 권한을 거절했어요. 다시 연결해 주세요.": "Der Dienst hat den Zugriff verweigert. Bitte neu verbinden.",
+ "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.": "Der Dienst bat um eine Pause. Versuch es gleich noch einmal.",
+ "서비스에서 읽지 못했어요. 설정을 확인해 주세요.": "Konnte nicht vom Dienst lesen. Prüf die Einstellungen.",
+ "이 공간의 주인만 연결을 바꿀 수 있어요.": "Nur der Eigentümer dieses Bereichs kann Verbindungen ändern.",
+ "설정 값을 확인해 주세요.": "Prüf die Einstellungswerte.",
+ "바뀐 것 없음": "Nichts geändert",
+ "· 남은 것은 다음 실행에서 이어요": "· der Rest folgt im nächsten Lauf",
+ "정해진 간격마다 동기화해요.": "Synchronisiert im eingestellten Abstand.",
+ "자동 동기화를 껐어요.": "Automatische Synchronisierung ausgeschaltet.",
+ "서버 설정 필요": "Server-Einrichtung nötig",
+ "지금 동기화": "Jetzt synchronisieren",
+ "자동 동기화": "Automatische Synchronisierung",
+ "연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요.": "Dokumente aus verbundenen Diensten durchlaufen wie Uploads den Datenschutzfilter und die Geheimnisprüfung und landen als Kandidaten unter 'Bitte prüfen'. Tokens liegen verschlüsselt auf dem Server und werden hier nie gezeigt.",
+ "서비스 연결": "Verbundene Dienste",
+ "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Verbinde Dokumente aus Google Drive, Notion und Gmail mit diesem Bereich. Nur der Eigentümer des Bereichs kann das ändern.",
+ "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Dieser Server unterstützt keine verbundenen Dienste. Aktualisiere den Server.",
+ "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Die automatische Synchronisierung ist auf dem Server aus. Mit 'Jetzt synchronisieren' holst du selbst.",
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Verbinde Dokumente aus Google Drive, Notion und Gmail mit diesem Bereich."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7805,7 +7826,11 @@
  "결과 {0}개": "{0} Treffer",
  "사용자 {0}": "Benutzer {0}",
  "만료 {0}": "Läuft ab {0}",
- "마지막 사용 {0}": "Zuletzt benutzt {0}"
+ "마지막 사용 {0}": "Zuletzt benutzt {0}",
+ "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Nach dem Erlauben hier aktualisieren.",
+ "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "{0} trennen? Importierte Dokumente bleiben.",
+ "마지막 동기화 {0} · {1}": "Letzte Synchronisierung {0} · {1}",
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} zu löschende Dokumente werden im nächsten Lauf entfernt."
  },
  "fallback": [
  "현재 순위 기준 보기",

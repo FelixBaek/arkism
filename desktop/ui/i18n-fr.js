@@ -6563,7 +6563,28 @@
  "키를 폐기하지 못했어요.": "Impossible de révoquer la clé.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Cet espace a trop de clés. Révoque celles que tu n’utilises plus.",
  "키를 만들지 못했어요.": "Impossible de créer la clé.",
- "키 만들기": "Créer une clé"
+ "키 만들기": "Créer une clé",
+ "다시 연결 필요": "Reconnexion nécessaire",
+ "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Le serveur n'a pas d'app configurée pour ce service. Prévenez l'administrateur du serveur.",
+ "먼저 연결해 주세요.": "Connectez d'abord.",
+ "서비스가 권한을 거절했어요. 다시 연결해 주세요.": "Le service a refusé l'accès. Reconnectez-vous.",
+ "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.": "Le service a demandé une pause. Réessayez dans un instant.",
+ "서비스에서 읽지 못했어요. 설정을 확인해 주세요.": "Lecture impossible depuis le service. Vérifiez les réglages.",
+ "이 공간의 주인만 연결을 바꿀 수 있어요.": "Seul le propriétaire de cet espace peut modifier les connexions.",
+ "설정 값을 확인해 주세요.": "Vérifiez les valeurs des réglages.",
+ "바뀐 것 없음": "Aucun changement",
+ "· 남은 것은 다음 실행에서 이어요": "· la suite au prochain passage",
+ "정해진 간격마다 동기화해요.": "Synchronise à l'intervalle choisi.",
+ "자동 동기화를 껐어요.": "Synchronisation automatique désactivée.",
+ "서버 설정 필요": "Configuration du serveur requise",
+ "지금 동기화": "Synchroniser maintenant",
+ "자동 동기화": "Synchronisation automatique",
+ "연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요.": "Les documents des services connectés passent le filtre de confidentialité et le contrôle des secrets comme les envois et arrivent comme candidats dans « À vérifier ». Les jetons restent chiffrés sur le serveur et ne sont jamais affichés ici.",
+ "서비스 연결": "Services connectés",
+ "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Reliez des documents Google Drive, Notion et Gmail à cet espace. Seul le propriétaire de l'espace peut le modifier.",
+ "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Ce serveur ne prend pas en charge les services connectés. Mettez le serveur à jour.",
+ "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "La synchronisation automatique est désactivée sur le serveur. Utilisez « Synchroniser maintenant » pour récupérer vous-même.",
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Reliez des documents Google Drive, Notion et Gmail à cet espace."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7805,7 +7826,11 @@
  "결과 {0}개": "{0} résultats",
  "사용자 {0}": "Utilisateur {0}",
  "만료 {0}": "Expire {0}",
- "마지막 사용 {0}": "Dernière utilisation {0}"
+ "마지막 사용 {0}": "Dernière utilisation {0}",
+ "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Page de connexion de {0} ouverte. Après avoir autorisé l'accès, actualisez ici.",
+ "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Déconnecter {0} ? Les documents importés restent.",
+ "마지막 동기화 {0} · {1}": "Dernière synchronisation {0} · {1}",
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents à supprimer seront retirés au prochain passage."
  },
  "fallback": [
  "현재 순위 기준 보기",
