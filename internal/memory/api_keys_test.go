@@ -329,6 +329,27 @@ func TestAssistantAPIHappyPath(t *testing.T) {
 	}
 }
 
+// Without a daily candidate allowance remember is a server problem (503), not bad input; a spent
+// allowance is 429. Recall keeps working either way.
+func TestAssistantRememberRefusalsKeepTheirStatus(t *testing.T) {
+	kh := newKeyHarness(t)
+	key, _ := kh.create("write", "u1")
+	kh.f.svc.CandidateDailyLimit = 0
+	if code, out, body := kh.call("POST", "/v1/assistant/remember", key, map[string]any{"text": "I prefer morning meetings before 10am."}); code != http.StatusServiceUnavailable || out["code"] != "dependency_unavailable" {
+		t.Fatalf("remember without an allowance: %d %s", code, body)
+	}
+	kh.f.svc.CandidateDailyLimit = 1
+	if code, out, body := kh.call("POST", "/v1/assistant/remember", key, map[string]any{"text": "I prefer morning meetings before 10am."}); code != 200 || out["status"] != "candidate" {
+		t.Fatalf("remember with an allowance: %d %s", code, body)
+	}
+	if code, out, body := kh.call("POST", "/v1/assistant/remember", key, map[string]any{"text": "My team meets on Thursdays."}); code != http.StatusTooManyRequests || out["code"] != "candidate_daily_limit" {
+		t.Fatalf("remember past the allowance: %d %s", code, body)
+	}
+	if code, _, body := kh.call("POST", "/v1/assistant/recall", key, map[string]any{"query": "meetings"}); code != 200 {
+		t.Fatalf("recall: %d %s", code, body)
+	}
+}
+
 func TestAssistantAPIRefusesSecretsAndBadInput(t *testing.T) {
 	kh := newKeyHarness(t)
 	key, _ := kh.create("write", "")

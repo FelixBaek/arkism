@@ -156,6 +156,17 @@ func assistantRejection(reason string) error {
 	case "private_content":
 		return reasonError{ErrInvalid, "text: it holds a <private> span, which is never stored"}
 	}
+	// A refusal the client did not cause keeps its own status: a full daily allowance is 429, a server
+	// that cannot take candidates (MEMORY_CANDIDATE_DAILY_LIMIT unset or 0, or a dependency down) is
+	// 503, a refused principal 403. Only the text itself makes a 400.
+	for _, e := range []error{ErrCandidateQuota, ErrUnavailable, ErrDenied, ErrDefenseBlocked, ErrExtractionDisabled, ErrConflict} {
+		if reason == e.Error() {
+			return e
+		}
+	}
+	if reason == "internal_error" {
+		return ErrUnavailable
+	}
 	return invalidf("text: refused (%s)", recallLabel(reason, 64))
 }
 
