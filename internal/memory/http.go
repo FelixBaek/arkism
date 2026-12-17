@@ -190,7 +190,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 		})
 	}
 	timed := http.TimeoutHandler(requestWork(mux), timeout, `{"code":"request_timeout"}`)
-	return httpguard.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.publicGuard(mux, httpguard.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == "POST /v1/sources/ingest" {
 			// Set before TimeoutHandler wraps the writer. Keep the deadline on
@@ -258,8 +258,21 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(min(timeout+5*time.Second, 50*time.Second)))
 		}
 		timed.ServeHTTP(w, r)
-	}))
+	})))
 }
+
+// publicGuard wraps the handler in public mode (public_mode.go); otherwise it returns it unchanged.
+func (s *Service) publicGuard(mux *authorizationMux, next http.Handler) http.Handler {
+	if s.Public == nil {
+		return next
+	}
+	return s.Public.Wrap(next, func(r *http.Request) (string, bool) {
+		_, pattern := mux.Handler(r)
+		policy, ok := httpRoutePolicies[pattern]
+		return pattern, ok && policy.scope == routePublic
+	})
+}
+
 func bearer(r *http.Request) string {
 	v := r.Header.Get("Authorization")
 	if !strings.HasPrefix(v, "Bearer ") {
