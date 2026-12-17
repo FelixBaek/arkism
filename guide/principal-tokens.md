@@ -37,6 +37,39 @@ one minute. An existing principal must use its current token when updating
 project permissions. This does not rotate or extend its credential, even when
 `--expires-in` is supplied. Use explicit rotation to replace a token.
 
+## User scopes
+
+A project grant opens the project-level scope (`user_id` empty), which every
+member of the project shares. A user scope (`user_id` set) is private: a
+principal reaches it only when
+
+- the `user_id` is its own principal ID,
+- it holds `as_user:<user_id>` in that project (an agent working for that person),
+- it holds `as_user:*` in that project (the project's owner or administrator), or
+- its role is `service`, `pipeline` or `classifier` (the worker, pipelines and
+  the reviewer, which process every scope of the projects they are granted).
+
+`--actions '*'` grants every action but no other person's user scope. Give the
+user bindings with `--users` (comma-separated user IDs, or `*`); they are part
+of the project grant and are replaced with it:
+
+```powershell
+memory-principal.exe --principal team:owner --role human `
+  --organization default --project team --actions '*' --users '*'
+memory-principal.exe --principal agent:alice --role agent `
+  --organization default --project team --actions '*' --users team:alice
+```
+
+The service checks this for every request and forced RLS checks it again on
+every row. Operations on a whole space across its users (erase, clearing its
+memories, rename, the space-wide retrieval trace list) need `as_user:*`; a space
+export by a member leaves other people's files out. Migration 0018 keeps
+single-person installs working: in a project with exactly one human member,
+that person receives `as_user:*` and each agent of the project
+`as_user:<that person>`; `management:owner` receives `as_user:*` in every
+project it belongs to. Agents of projects shared by several people need an
+explicit `--users` grant after the upgrade.
+
 ## Inspect and rotate
 
 Set `MEMORY_PRINCIPAL_TOKEN` to the current token and run:

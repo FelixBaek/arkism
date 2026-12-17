@@ -1347,7 +1347,7 @@ impl Runtime {
             run(quiet(Command::new(self.programs()?.join(exe("memory-principal")))
                 .args(["--principal", principal.id(), "--role", principal.role()])
                 .args(SCOPE)
-                .args(["--actions", "*"])
+                .args(["--actions", "*", "--users", principal.users()])
                 .env("MEMORY_DATABASE_URL", &init_url)
                 .env("MEMORY_PRINCIPAL_TOKEN", principal.current(secrets))), "local_token_failed")?;
         }
@@ -2083,6 +2083,9 @@ impl ManagedPrincipal {
     fn id(self) -> &'static str { match self { Self::Owner => "management:owner", Self::Worker => "worker", Self::Agent => "agent" } }
     /// The server role each token is issued with. The agents' token is never the owner's (human).
     fn role(self) -> &'static str { match self { Self::Owner => "human", Self::Worker => "service", Self::Agent => "agent" } }
+    /// The user scopes each principal may act in besides its own (memory-principal --users): the owner
+    /// administers every user scope, the agents work for the owner, the worker's service role reaches all.
+    fn users(self) -> &'static str { match self { Self::Owner => "*", Self::Worker => "", Self::Agent => "management:owner" } }
     fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent } }
     fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref() } }
     fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token) } }
@@ -2948,6 +2951,9 @@ mod tests {
         for (principal, id, role) in [(ManagedPrincipal::Owner, "management:owner", "human"), (ManagedPrincipal::Worker, "worker", "service"), (ManagedPrincipal::Agent, "agent", "agent")] {
             assert_eq!((principal.id(), principal.role()), (id, role));
         }
+        // The agents act in the owner's user scope; the owner administers every user scope.
+        assert_eq!(ManagedPrincipal::Agent.users(), ManagedPrincipal::Owner.id());
+        assert_eq!((ManagedPrincipal::Owner.users(), ManagedPrincipal::Worker.users()), ("*", ""));
     }
 
     #[test]

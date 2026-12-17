@@ -96,6 +96,9 @@ func (s *Service) DeleteSpace(ctx context.Context, token string, scope Scope, co
 		return SpaceDeleteReport{}, ErrInvalid
 	}
 	d, err := s.opsAuthorize(ctx, token, "delete:spaces", scope, "", roleHuman)
+	if err == nil {
+		err = s.authorizeAllUsers(ctx, token, "delete:spaces", scope)
+	}
 	if err != nil {
 		return SpaceDeleteReport{}, err
 	}
@@ -139,6 +142,9 @@ func (s *Service) ClearSpaceMemories(ctx context.Context, token string, scope Sc
 		return SpaceDeleteReport{}, ErrInvalid
 	}
 	d, err := s.opsAuthorize(ctx, token, "delete:memories", scope, "", roleHuman)
+	if err == nil {
+		err = s.authorizeAllUsers(ctx, token, "delete:memories", scope)
+	}
 	if err != nil {
 		return SpaceDeleteReport{}, err
 	}
@@ -252,6 +258,9 @@ func (s *Service) RenameSpace(ctx context.Context, token string, scope Scope, in
 		return SpaceRenameReport{}, ErrInvalid
 	}
 	d, err := s.opsAuthorize(ctx, token, "write:space_configs", from, "", roleHuman)
+	if err == nil {
+		err = s.authorizeAllUsers(ctx, token, "write:space_configs", from)
+	}
 	if err != nil {
 		return SpaceRenameReport{}, err
 	}

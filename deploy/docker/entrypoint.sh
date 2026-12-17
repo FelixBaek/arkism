@@ -47,8 +47,10 @@ setup)
 	for p in owner:management:owner:human worker:worker:service agent:agent:agent; do
 		file=${p%%:*}; rest=${p#*:}; role=${rest##*:}; id=${rest%:*}
 		[ -e "$SECRETS/$file.registered" ] && continue
+		# User scopes besides its own: the owner administers all of them, the agent works for the owner.
+		case $file in owner) users='*' ;; agent) users='management:owner' ;; *) users='' ;; esac
 		MEMORY_DATABASE_URL="$INIT" MEMORY_PRINCIPAL_TOKEN="$(token "$file")" \
-			memory-principal --principal "$id" --role "$role" --organization "$WORKSPACE" --project "$PROJECT" --actions '*'
+			memory-principal --principal "$id" --role "$role" --organization "$WORKSPACE" --project "$PROJECT" --actions '*' --users "$users"
 		: > "$SECRETS/$file.registered"
 	done
 	echo "setup done: tokens are in the secrets volume (owner.token, agent.token)"

@@ -199,6 +199,21 @@ func (r *postgresRows) Err() error {
 
 var permissionPattern = regexp.MustCompile(`^(?:\*|[a-z][a-z0-9_.:-]{0,127})$`)
 
+// AsUserAction is the grant action that lets a principal act in one user's scope of the project
+// (an agent working for that person); AsUserAction+"*" administers every user scope (migration 0018).
+const AsUserAction = "as_user:"
+
+// grantAction normalizes one grant action. A user binding keeps its user id as written, since
+// user ids are case sensitive; every other action is a lowercase permission name.
+func grantAction(action string) (string, bool) {
+	action = strings.TrimSpace(action)
+	if user, ok := strings.CutPrefix(action, AsUserAction); ok {
+		return action, validRunLabel(user, 255) && !strings.Contains(user, ",") && !containsSecret(user)
+	}
+	action = strings.ToLower(action)
+	return action, permissionPattern.MatchString(action) && !strings.HasPrefix(action, AsUserAction)
+}
+
 type PrincipalGrant struct {
 	PrincipalID    string
 	Role           string
@@ -224,8 +239,8 @@ func (p *Postgres) ProvisionPrincipal(ctx context.Context, grant PrincipalGrant)
 	actions := make([]string, 0, len(grant.Actions))
 	seen := map[string]bool{}
 	for _, action := range grant.Actions {
-		action = strings.ToLower(strings.TrimSpace(action))
-		if !permissionPattern.MatchString(action) {
+		action, ok := grantAction(action)
+		if !ok {
 			return ErrInvalid
 		}
 		if !seen[action] {

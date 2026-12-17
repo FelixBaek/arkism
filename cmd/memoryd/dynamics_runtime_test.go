@@ -472,7 +472,7 @@ func daemonDynamicsLogin(t *testing.T, db testDB) *memory.Postgres {
 			t.Error(e)
 		}
 	})
-	grants := "GRANT USAGE ON SCHEMA arkism,extensions TO " + quoted + `; GRANT SELECT ON arkism.memory_storage_metadata TO ` + quoted + `; GRANT SELECT,INSERT,UPDATE,DELETE ON arkism.memory_records,arkism.execution_traces,arkism.source_events,arkism.entities,arkism.relations TO ` + quoted + `; GRANT EXECUTE ON FUNCTION arkism.current_principal(),arkism.has_permission(text,text,text),arkism.has_any_permission(text),arkism.permitted_scopes(text),arkism.authorize_principal(text,text,text),arkism.reserve_candidate_quota(text,text,date,integer),arkism.artifact_gc_held(text),arkism.artifact_cleanup_pending(text,text,text,text,text,text) TO ` + quoted
+	grants := "GRANT USAGE ON SCHEMA arkism,extensions TO " + quoted + `; GRANT SELECT ON arkism.memory_storage_metadata TO ` + quoted + `; GRANT SELECT,INSERT,UPDATE,DELETE ON arkism.memory_records,arkism.execution_traces,arkism.source_events,arkism.entities,arkism.relations TO ` + quoted + `; GRANT EXECUTE ON FUNCTION arkism.current_principal(),arkism.has_permission(text,text,text),arkism.has_any_permission(text),arkism.permitted_scopes(text),arkism.authorize_principal(text,text,text),arkism.user_scope_permitted(text,text,text),arkism.permitted_user_scopes(),arkism.reserve_candidate_quota(text,text,date,integer),arkism.artifact_gc_held(text),arkism.artifact_cleanup_pending(text,text,text,text,text,text) TO ` + quoted
 	if _, err = admin.Exec(ctx, grants); err != nil {
 		t.Fatal(err)
 	}
