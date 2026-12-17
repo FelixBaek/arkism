@@ -19,7 +19,7 @@ func apiKeyPGAllowed(t *testing.T, p *Postgres, token, action string) bool {
 
 func newAPIKeyPG(t *testing.T, p *Postgres, owner, access, user string) (string, APIKey) {
 	t.Helper()
-	key, id, err := mintAPIKey()
+	key, id, err := mintAppToken()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +75,11 @@ func TestPostgresAPIKeyCreateAndActions(t *testing.T) {
 		[]string{"write:memory_candidates", "write:maintenance_proposals", "write:memories", "delete:memories", "transition:memories", "manage:api_keys", "apply:skills"})
 	writeKey, _ := newAPIKeyPG(t, p, owner, "write", "")
 	assertAPIKeyActions(t, p, writeKey, []string{"write:memory_candidates", "write:maintenance_proposals"}, []string{"transition:memories", "manage:api_keys", "delete:memories"})
-	session, found, err := p.APIKeySession(testCtx, readKey)
+	session, found, err := p.AppTokenSession(testCtx, readKey)
 	if err != nil || !found || session.Scope.UserID != "alice" || session.Scope.ProjectID != scopeA.ProjectID || session.Access != "read" {
 		t.Fatalf("session = %+v %v %v", session, found, err)
 	}
-	if _, found, _ := p.APIKeySession(testCtx, owner); found {
+	if _, found, _ := p.AppTokenSession(testCtx, owner); found {
 		t.Fatal("the owner token has a key session")
 	}
 	if _, err := p.ListAPIKeys(testCtx, agent, scopeA); !errors.Is(err, ErrDenied) {
@@ -111,7 +111,7 @@ func TestPostgresAPIKeyUseAndEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertAPIKeyActions(t, p, writeKey, nil, []string{"read:memories"})
-	if _, found, _ := p.APIKeySession(testCtx, writeKey); found {
+	if _, found, _ := p.AppTokenSession(testCtx, writeKey); found {
 		t.Fatal("an expired key has a session")
 	}
 	// Erasing the space ends its keys.

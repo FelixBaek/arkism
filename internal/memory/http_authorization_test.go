@@ -32,7 +32,7 @@ func TestHTTPRoutePolicyCoverage(t *testing.T) {
 		"POST /oauth/authorize": true, "POST /oauth/token": true, "POST /oauth/revoke": true, "GET /v1/oauth/session": true,
 		// The provider redirect carries no bearer token; the one-time state binds it (connector_oauth.go).
 		"GET /v1/connectors/oauth/callback": true,
-		"GET /v1/assistant/openapi.json": true, // the published assistant API description; no data (assistant_api.go)
+		"GET /v1/assistant/openapi.json":    true, // the published assistant API description; no data (assistant_api.go)
 	}
 	seen := map[string]bool{}
 	for _, route := range sourceRoutes(t) {
