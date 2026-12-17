@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -92,6 +93,11 @@ type fakeHub struct {
 	applied  []map[string]any
 	imported []string
 	gets     int
+	// deprecated mirrors the server: retire deprecates, availability switches, and
+	// an import into a deprecated skill is refused.
+	deprecated   map[string]bool
+	availability []string
+	refuseImport bool
 }
 
 func (h *fakeHub) get(_, _, path string) (map[string]any, error) {
@@ -109,6 +115,12 @@ func (h *fakeHub) get(_, _, path string) (map[string]any, error) {
 		return map[string]any{"items": open}, nil
 	case strings.HasPrefix(path, "/v1/skill_versions/"):
 		return map[string]any{"filename": "x.zip", "content_base64": draftZip()}, nil
+	case strings.HasPrefix(path, "/v1/skills/"):
+		sid, status := strings.SplitN(strings.TrimPrefix(path, "/v1/skills/"), "?", 2)[0], "active"
+		if h.deprecated[sid] {
+			status = "deprecated"
+		}
+		return map[string]any{"skill_id": sid, "status": status, "revision": 3, "skill_compatibility": map[string]any{"codex": "unsupported"}}, nil
 	}
 	return nil, errors.New("unexpected GET " + path)
 }
@@ -119,11 +131,18 @@ func (h *fakeHub) post(_, _, path string, payload any) (map[string]any, error) {
 	case path == "/v1/skills/resolve":
 		items := []any{}
 		for _, ref := range asList(body["refs"]) {
-			items = append(items, map[string]any{"ref": ref, "error": "skill_not_found"})
+			code := "skill_not_found"
+			if h.deprecated[strings.TrimSuffix(str(ref), "@latest-approved")] {
+				code = "skill_deprecated"
+			}
+			items = append(items, map[string]any{"ref": ref, "error": code})
 		}
 		return map[string]any{"items": items}, nil
 	case path == "/v1/skills/import":
 		sid := str(body["skill_id"])
+		if h.deprecated[sid] || h.refuseImport {
+			return nil, &host.HTTPError{Code: 409}
+		}
 		h.imported = append(h.imported, sid)
 		return map[string]any{"reused": false, "record": map[string]any{"id": "v-" + strings.ReplaceAll(sid, "/", "-"), "status": "candidate"}}, nil
 	case path == "/v1/skill-gitops/apply":
@@ -133,9 +152,20 @@ func (h *fakeHub) post(_, _, path string, payload any) (map[string]any, error) {
 			items = append(items, map[string]any{"skill_id": asMap(a)["skill_id"], "state": "activated"})
 		}
 		for _, id := range asList(body["retire"]) {
+			if h.deprecated != nil {
+				h.deprecated[str(id)] = true
+			}
 			items = append(items, map[string]any{"skill_id": id, "state": "retired"})
 		}
 		return map[string]any{"approver": "git merge " + str(body["commit_sha"]), "items": items}, nil
+	case strings.HasPrefix(path, "/v1/skills/") && strings.HasSuffix(path, "/availability"):
+		sid := strings.TrimSuffix(strings.TrimPrefix(path, "/v1/skills/"), "/availability")
+		if fmt.Sprint(body["expected_revision"]) != "3" || !reflect.DeepEqual(body["compatibility"], map[string]any{"codex": "unsupported"}) {
+			return nil, errors.New("availability lost the revision or the compatibility")
+		}
+		h.deprecated[sid] = body["status"] == "deprecated"
+		h.availability = append(h.availability, sid+":"+str(body["status"]))
+		return map[string]any{"skill_id": sid, "status": body["status"]}, nil
 	case strings.HasPrefix(path, "/v1/skill-gitops/drafts/"):
 		if h.failPR {
 			return nil, &host.HTTPError{Code: 503}
@@ -289,5 +319,51 @@ func TestSkillGitopsPullActivatesMergedSkillsAndRetiresDeleted(t *testing.T) {
 	}
 	if st := loadGitopsState(); st.Head != g.head || slices.Contains(st.Skills, "alpha") {
 		t.Fatal(st)
+	}
+}
+
+// A folder deleted and then merged back (a revert, or new content) is switched back on, imported and
+// activated; a refused one goes back to deprecated and is tried again on the next pull.
+func TestSkillGitopsPullRestoresAReaddedSkill(t *testing.T) {
+	g, h, token := gitopsFixture(t)
+	h.deprecated = map[string]bool{}
+	alpha := "---\nname: alpha\ndescription: first skill\n---\n1. do\n"
+	g.tree = map[string]string{"skills/alpha/SKILL.md": alpha}
+	runGitopsCmd(t, "pull", token, true)
+	delete(g.tree, "skills/alpha/SKILL.md")
+	g.head = strings.Repeat("b", 40)
+	runGitopsCmd(t, "pull", token, true)
+	if !h.deprecated["alpha"] {
+		t.Fatal("the deleted folder was not retired")
+	}
+	// Merged back, but the import is refused: back to deprecated, and not recorded as settled.
+	g.tree["skills/alpha/SKILL.md"] = alpha
+	g.head = strings.Repeat("c", 40)
+	h.refuseImport = true
+	out := runGitopsCmd(t, "pull", token, true)
+	if v, _ := objValue(out, "refused").(host.Obj).Get("alpha"); v == nil || !h.deprecated["alpha"] || slices.Contains(loadGitopsState().Skills, "alpha") {
+		t.Fatal("a refused re-added skill", out, h.deprecated, loadGitopsState().Skills)
+	}
+	if !reflect.DeepEqual(h.availability, []string{"alpha:active", "alpha:deprecated"}) {
+		t.Fatal(h.availability)
+	}
+	// The next pull tries again and the skill comes back.
+	h.refuseImport = false
+	out = runGitopsCmd(t, "pull", token, true)
+	if !reflect.DeepEqual(objValue(out, "activated"), []any{"alpha"}) || h.deprecated["alpha"] || !slices.Contains(loadGitopsState().Skills, "alpha") {
+		t.Fatal("the re-added skill was not restored", out, h.deprecated)
+	}
+	if n := len(h.imported); n != 2 || h.imported[1] != "alpha" {
+		t.Fatal(h.imported)
+	}
+	// A retired skill whose folder is still gone stays retired without a server call.
+	delete(g.tree, "skills/alpha/SKILL.md")
+	g.head = strings.Repeat("d", 40)
+	runGitopsCmd(t, "pull", token, true)
+	g.head = strings.Repeat("e", 40)
+	before := len(h.availability)
+	runGitopsCmd(t, "pull", token, true)
+	if len(h.availability) != before || !h.deprecated["alpha"] {
+		t.Fatal("a retired skill was switched", h.availability)
 	}
 }
