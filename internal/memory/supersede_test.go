@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -139,5 +140,22 @@ func TestSupersedeCannotRetireReplacementDependency(t *testing.T) {
 	_, e := f.svc.Supersede(testCtx, f.human, old.ID, SupersedeInput{Scope: scopeA, ExpectedRevision: old.Revision, Reason: "replace", ReplacementMemoryID: next.ID, ReplacementExpectedRevision: next.Revision})
 	if !errors.Is(e, ErrConflict) {
 		t.Fatal("replacement dependency retired", e)
+	}
+}
+
+func TestSupersedeMissingSpanNamesTheField(t *testing.T) {
+	f := newFixture(t)
+	src := f.source()
+	old := f.activeMemory("spanless rule")
+	in := SupersedeInput{Scope: scopeA, ExpectedRevision: old.Revision, Reason: "corrected", NewContent: "corrected rule", Sources: refs(src)}
+	in.Sources[0].Span = nil
+	payload, _ := json.Marshal(in)
+	req := httptest.NewRequest("POST", "/v1/memories/"+old.ID+"/supersede", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+f.human)
+	w := httptest.NewRecorder()
+	Handler(f.svc).ServeHTTP(w, req)
+	var body map[string]string
+	if w.Code != 400 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body["code"] != "invalid_request" || !strings.Contains(body["detail"], "sources[0].span") {
+		t.Fatalf("missing span: %d %s", w.Code, w.Body.String())
 	}
 }

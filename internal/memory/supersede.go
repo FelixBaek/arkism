@@ -119,12 +119,15 @@ func (s *Service) Supersede(ctx context.Context, token, id string, in SupersedeI
 }
 
 func inspectSupersedeContent(in SupersedeInput) (CreateInput, Inspection, error) {
-	if in.ReplacementExpectedRevision != 0 || len(in.Sources) < 1 || len(in.Sources) > 64 {
-		return CreateInput{}, Inspection{}, ErrInvalid
+	if in.ReplacementExpectedRevision != 0 {
+		return CreateInput{}, Inspection{}, invalidf("replacement_expected_revision: only with replacement_memory_id")
 	}
-	for _, ref := range in.Sources {
+	if len(in.Sources) < 1 || len(in.Sources) > 64 {
+		return CreateInput{}, Inspection{}, invalidf("sources: new_content needs 1 to 64 sources, got %d", len(in.Sources))
+	}
+	for i, ref := range in.Sources {
 		if ref.Span == nil {
-			return CreateInput{}, Inspection{}, ErrInvalid
+			return CreateInput{}, Inspection{}, invalidf("sources[%d].span: required for every source of new_content", i)
 		}
 	}
 	return inspectCreate(CreateInput{Tags: in.Tags, Scope: in.Scope, Text: in.NewContent, Sources: in.Sources, Sensitivity: in.Sensitivity})

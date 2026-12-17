@@ -42,7 +42,7 @@ var spaceTools struct {
 
 // spaceToolsFetch reads the allowlists of the router's space.
 var spaceToolsFetch = func() (spaceToolLists, error) {
-	res, err := postJSON(spaceConfigPath(), nil, routerTokenFile, func(code int) error { return fmt.Errorf("space settings unavailable (HTTP %d)", code) })
+	res, err := postJSON(spaceConfigPath(), nil, routerTokenFile, func(code int, _ []byte) error { return fmt.Errorf("space settings unavailable (HTTP %d)", code) })
 	if err != nil {
 		return spaceToolLists{}, err
 	}

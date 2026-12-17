@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/memory"
 )
 
 func TestDaemonModesAreExplicitAndMutuallyExclusive(t *testing.T) {
@@ -74,5 +78,24 @@ func TestDaemonConsolidateScope(t *testing.T) {
 		if _, got := daemonScope(raw); got != ok {
 			t.Error(raw, got)
 		}
+	}
+}
+
+func TestDaemonConsolidateScopeErrorNamesAcceptedForms(t *testing.T) {
+	_, err := validateDaemonOptions(daemonOptions{Consolidate: "ws/proj/user"})
+	if !errors.Is(err, memory.ErrInvalid) {
+		t.Fatalf("three-part scope accepted: %v", err)
+	}
+	message := daemonFailureMessage(err)
+	for _, want := range []string{"workspace/project ", "workspace/project/user/agent", "workspace/project/user/ ", "trailing slash"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("message %q lacks %q", message, want)
+		}
+	}
+	if got := daemonFailureMessage(errors.New("postgres://user:pw@host/db refused")); strings.Contains(got, "postgres") {
+		t.Errorf("raw error leaked: %q", got)
+	}
+	if _, err := validateDaemonOptions(daemonOptions{Consolidate: "ws/proj/user/"}); err != nil {
+		t.Errorf("trailing-slash user scope refused: %v", err)
 	}
 }

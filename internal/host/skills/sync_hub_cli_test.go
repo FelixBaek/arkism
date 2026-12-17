@@ -302,7 +302,7 @@ func TestRouterPostJSONHidesRefusalBodies(t *testing.T) {
 	routerBaseURL = srv.URL
 	token := filepath.Join(t.TempDir(), "token")
 	write(t, token, " router-token\n")
-	refused := func(code int) error { return fmt.Errorf("refused %d", code) }
+	refused := func(code int, _ []byte) error { return fmt.Errorf("refused %d", code) }
 	if got, err := postJSON("/ok", nil, token, refused); err != nil || got["ok"] != true {
 		t.Fatal(got, err)
 	}

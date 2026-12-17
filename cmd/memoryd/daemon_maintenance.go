@@ -90,7 +90,7 @@ func runDaemonSpaceRename(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 func runDaemonConsolidate(ctx context.Context, svc *memory.Service, cfg daemonOptions) error {
 	scope, ok := daemonScope(cfg.Consolidate)
 	if !ok {
-		return memory.ErrInvalid
+		return errConsolidateScope
 	}
 	op, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -98,7 +98,18 @@ func runDaemonConsolidate(ctx context.Context, svc *memory.Service, cfg daemonOp
 	return printDaemonReport(report, err)
 }
 
-// daemonScope reads workspace/project or workspace/project/user/agent.
+// errConsolidateScope names the accepted -consolidate forms. The three-part form is refused on purpose,
+// so a user scope always states its agent, even an empty one (the trailing slash).
+var errConsolidateScope = daemonUsageError{"-consolidate takes workspace/project (the whole space), workspace/project/user/agent (one agent) or workspace/project/user/ (the user's own scope with no agent: keep the trailing slash); workspace/project/user without the trailing slash is refused"}
+
+// daemonUsageError is a fixed, secret-free message about a malformed flag. main prints it in place of
+// the generic failure line; errors.Is(err, memory.ErrInvalid) still holds.
+type daemonUsageError struct{ message string }
+
+func (e daemonUsageError) Error() string { return e.message }
+func (daemonUsageError) Unwrap() error   { return memory.ErrInvalid }
+
+// daemonScope reads workspace/project or workspace/project/user/agent (the agent may be empty).
 func daemonScope(raw string) (memory.Scope, bool) {
 	parts := strings.Split(raw, "/")
 	switch len(parts) {
