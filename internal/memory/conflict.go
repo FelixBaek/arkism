@@ -41,7 +41,7 @@ func (s *Service) Conflict(ctx context.Context, token string, in ConflictInput) 
 		return ConflictOutput{}, err
 	}
 	var out ConflictOutput
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 		var e error
 		out, e = applyConflict(ctx, tx, in, principal, winner)
 		return e
@@ -339,6 +339,7 @@ func (c *conflictRun) write(ctx context.Context, tx Tx, rel Record) (ConflictOut
 		}
 	}
 	var replacement *Record
+	hadRule := c.winner < 0 || ruleOf(c.rows[c.winner]) != ""
 	if c.winner >= 0 {
 		r, e := linkSupersession(&c.rows[1-c.winner], &c.rows[c.winner], c.in.Reason, c.principal, c.now)
 		if e != nil {
@@ -354,6 +355,11 @@ func (c *conflictRun) write(ctx context.Context, tx Tx, rel Record) (ConflictOut
 	survivors, e := c.writeRows(ctx, tx, &rel)
 	if e != nil {
 		return ConflictOutput{}, e
+	}
+	if c.winner >= 0 {
+		if e = adoptKeptRule(ctx, tx, c.rows[c.winner], hadRule, Decision{PrincipalID: c.principal, Role: c.role}); e != nil {
+			return ConflictOutput{}, e
+		}
 	}
 	if e := c.writeRelation(ctx, tx, rel); e != nil {
 		return ConflictOutput{}, e
