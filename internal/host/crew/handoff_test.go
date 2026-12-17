@@ -524,3 +524,24 @@ func TestHandoffAmbiguousCommittedResultCannotBeOverwrittenByFallback(t *testing
 	}
 	eq(t, pkg["completed"], []string{"Already committed result"})
 }
+
+func TestHandoffWorkFolderRefusesRelativeClimbingAndMissingPaths(t *testing.T) {
+	base := t.TempDir()
+	inner := filepath.Join(base, "repo")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(base, "file.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cwd := range []string{"", "repo", inner + string(filepath.Separator) + "..", inner + string(filepath.Separator) + ".." + string(filepath.Separator) + "repo", inner + "\x00", filepath.Join(base, "missing"), file} {
+		if got, err := handoffWorkFolder(cwd); err == nil {
+			t.Fatalf("%q was accepted as %q", cwd, got)
+		}
+	}
+	got, err := handoffWorkFolder(inner + string(filepath.Separator))
+	if err != nil || got != inner {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}

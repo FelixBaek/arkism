@@ -367,3 +367,47 @@ func TestSkillGitopsPullRestoresAReaddedSkill(t *testing.T) {
 		t.Fatal("a retired skill was switched", h.availability)
 	}
 }
+
+func zipOf(t *testing.T, names ...string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range names {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte("body"))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestDraftZipRefusesEntriesOutsideTheSkillFolder(t *testing.T) {
+	for _, evil := range []string{"x/../../etc/passwd", "../SKILL.md", "/abs/SKILL.md", "x/refs/../../../escape.md", "x/a/..", "C:/Windows/x.md"} {
+		if _, err := draftZipFiles(zipOf(t, "x/SKILL.md", evil)); err == nil {
+			t.Fatalf("entry %q was accepted", evil)
+		}
+	}
+	files, err := draftZipFiles(zipOf(t, "x/SKILL.md", "x/references/notes.md", "x/.git/config", "top.md", "x/OMITTED.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files["SKILL.md"] == nil || files["references/notes.md"] == nil {
+		t.Fatalf("files = %d entries: %q", len(files), files)
+	}
+}
+
+func TestContainedPathStaysBelowBase(t *testing.T) {
+	base := t.TempDir()
+	if p, err := containedPath(base, "references/notes.md"); err != nil || !strings.HasPrefix(p, base) {
+		t.Fatalf("p=%q err=%v", p, err)
+	}
+	for _, rel := range []string{"../x", "a/../../x", "..", "."} {
+		if _, err := containedPath(base, rel); err == nil {
+			t.Fatalf("%q was accepted", rel)
+		}
+	}
+}

@@ -54,7 +54,7 @@ test("rows list unexpired leases soonest first with key, holder, acquired and ti
   assert.equal(text(find(rows[0], "ov-win-item-title")), "file:internal/mcp/server.go");
   assert.equal(text(find(rows[0], "ov-lease-holder")), "codex · s2");
   assert.equal(find(rows[0], "ov-lease-holder").title, "u|codex|s2");
-  assert.match(text(find(rows[0], "ov-lease-meta")), new RegExp(`ago\\(${iso(-120000).replace(/[.]/g, "\\.")}\\)`));
+  assert.ok(text(find(rows[0], "ov-lease-meta")).includes(`ago(${iso(-120000)})`), "acquired time is shown");
   assert.equal(text(find(rows[0], "ov-lease-left")), "4분 남음");
   assert.equal(text(find(rows[1], "ov-win-item-title")), "task:migration-005");
   assert.ok("data-no-i18n" in find(rows[0], "ov-win-item-title").attrs, "server keys are not translated");
