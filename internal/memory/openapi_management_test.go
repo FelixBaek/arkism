@@ -124,11 +124,27 @@ func managementHTTPResponses(t *testing.T) []apiContractCase {
 	contractMissingManagement(c)
 	contractSkillComparisonReference(c)
 	contractReviewPrescore(c)
-	if len(c.seen) != 89 {
-		t.Fatalf("management contract coverage: %d/89", len(c.seen))
+	contractProfileAndActivation(c)
+	if len(c.seen) != 91 {
+		t.Fatalf("management contract coverage: %d/91", len(c.seen))
 	}
 	t.Logf("all %d management operations exercised successfully and anonymously", len(c.seen))
 	return c.cases
+}
+
+// contractProfileAndActivation reads the profile and undoes an instant activation (capture_instant.go).
+func contractProfileAndActivation(c *contractHTTP) {
+	c.f.profileMemory(c.t, CreateInput{Kind: "user", Text: "Prefers concise answers", Tags: []string{"preference"}})
+	c.call("GET /v1/profile", "", nil, url.Values{"max_tokens": {"200"}})
+	instant := activationInstant
+	if _, err := c.f.svc.PutSpaceConfig(testCtx, c.f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, Activation: &instant}, false); err != nil {
+		c.t.Fatal(err)
+	}
+	item := c.f.capture(c.f.agent, captureInput(scopeA, "contract-instant", explicit("I prefer dark mode in every editor")))[0]
+	if item.Status != "accepted" {
+		c.t.Fatalf("not activated instantly: %+v", item)
+	}
+	c.call("POST /v1/memories/{id}/undo-activation", item.MemoryID, UndoActivationInput{Scope: scopeA}, nil)
 }
 
 func contractCodeGraph(c *contractHTTP) {
