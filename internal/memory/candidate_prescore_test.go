@@ -189,3 +189,16 @@ func TestPrescoreCandidatesSplitsCallsAndFilesThem(t *testing.T) {
 		t.Fatal("each engine call is filed", filed)
 	}
 }
+
+// contractReviewPrescore exercises the prescore route over HTTP for the published response contract.
+func contractReviewPrescore(c *contractHTTP) {
+	a := c.f.auth.actors[c.f.human]
+	a.verbs["classify"] = true
+	c.f.auth.actors[c.f.human] = a
+	c.f.svc.ReviewPrescorer, _ = fakeClef(c.t, answerFor, 0.95, nil)
+	c.call("POST /v1/memory_candidates/prescore", "", CandidatePrescoreInput{Scope: c.scope, Items: []CandidatePrescoreItem{
+		{ID: "contract-cand", Kind: "user", Basis: "explicit_user", Text: "Fixture prefers tea"},
+		{ID: "contract-cand-2", Kind: "decision", Basis: "inferred", Text: "Fixture deploys through staging",
+			Related: []PrescoreRelated{{ID: "contract-mem-1", Text: "Fixture deploys directly"}, {ID: "contract-mem-2", Text: "Fixture staging gate"}}},
+	}}, nil)
+}
