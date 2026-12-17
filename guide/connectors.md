@@ -172,3 +172,38 @@ connector is disconnected with `remove_documents`.
 **Rate:** about three calls a second (`Notion-Version: 2026-12-01`); `429`
 waits for `Retry-After`. Notion rotates refresh tokens; the new one replaces
 the old after each refresh. The workspace name is shown as the account.
+
+## Gmail
+
+Reads only the messages that match the owner's filter, never the whole
+mailbox. Set at least one of:
+
+- `config.query`: a Gmail search, exactly as typed in Gmail's search box
+  (for example `from:release@example.com subject:[release]`);
+- `config.labels`: label names (or ids); a message must carry **every** listed
+  label.
+
+Without either, the settings are refused and a run reads nothing. An unknown
+label stops the run with `connector_provider_error`.
+
+**Setup:** the Google app above, with the Gmail API enabled and the
+`https://www.googleapis.com/auth/gmail.readonly` scope added. Gmail's
+read-only scope is *restricted*; a published app needs Google's verification
+and a security assessment, so most owners keep the app in *Testing* with
+themselves as a test user (grants then expire after 7 days).
+
+**What is stored:** the subject as the title, the sender and date, and the
+plain-text body (or the HTML body as text). Attachments are not read. Each
+message passes the same privacy filter and secret gate as any upload.
+
+**How it syncs:** the first run lists all matching messages. Later runs list
+matches received since the last run (a minute of overlap) and read the
+mailbox history: a deleted message, or one that lost a configured label, has
+its document deleted. If Gmail no longer keeps the history that far back
+(`404`), the run lists the matches again. A message that stops matching a
+*query* (rather than losing a label) stays until it is deleted or the
+connector is disconnected with `remove_documents`.
+
+**API:** Gmail API v1 `users.getProfile`, `users.labels.list`,
+`users.messages.list`, `users.messages.get` (`format=full`) and
+`users.history.list` (`messageDeleted`, `labelRemoved`).
