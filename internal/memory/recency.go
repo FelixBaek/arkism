@@ -69,10 +69,13 @@ func recencyWeight(in SearchInput) float64 {
 // decayByRecencyWeight is decayByRecency with the age discount scaled by w.
 func decayByRecencyWeight(rows []ScoredHit, now time.Time, weights map[string]float64, limit int, w float64) []ScoredHit {
 	for i := range rows {
-		rows[i].Score *= weightedRecency(recencyFactor(rows[i].Hit, now), w)
+		boost := [2]float64{weightedRecency(recencyFactor(rows[i].Hit, now), w), 1}
+		rows[i].Score *= boost[0]
 		if w, ok := weights[rows[i].ID]; ok {
+			boost[1] = w
 			rows[i].Score *= w
 		}
+		rows[i].boosts, rows[i].boosted = boost, true
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Score > rows[j].Score })
 	return rows[:min(limit, len(rows))]

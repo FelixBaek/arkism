@@ -1113,6 +1113,9 @@ func writeCreateTx(ctx context.Context, tx Tx, col string, in CreateInput, r Rec
 			return err
 		}
 	}
+	if err := auditRedactions(ctx, tx, r.Scope, d.PrincipalID, inspection, r.ID); err != nil {
+		return err
+	}
 	return audit(ctx, tx, r.Scope, d.PrincipalID, "create:"+col, r.ID)
 }
 func (s *Service) Get(ctx context.Context, token, col string, scope Scope, id string) (Record, error) {

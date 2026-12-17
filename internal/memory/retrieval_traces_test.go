@@ -3,6 +3,8 @@ package memory
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -222,5 +224,62 @@ func TestListRetrievalTracesPagesNewestFirst(t *testing.T) {
 	f.svc.Repo = f.repo
 	if _, err := f.svc.ListRetrievalTraces(testCtx, f.human, RetrievalTraceQuery{Scope: scopeA}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a store without traces answered", err)
+	}
+}
+
+// A recall trace keeps each hit's score breakdown: the lanes' fusion credits (summing to the fused
+// score), the recency and outcome factors; explain shows the same lane parts as lane_scores.
+func TestRecallTraceKeepsTheScoreBreakdown(t *testing.T) {
+	f, repo := tracingFixture(t)
+	f.activeMemory("deploys go out on tuesdays after the review", "deploy")
+	out, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "deploy", Limit: 5, Explain: true})
+	if err != nil || len(out.Items) == 0 || out.Items[0].Explain == nil {
+		t.Fatal(out, err)
+	}
+	e := out.Items[0].Explain
+	sum := 0.0
+	for _, v := range e.LaneScores {
+		sum += v
+	}
+	if len(e.LaneScores) == 0 || math.Abs(sum-e.FusedScore) > 1e-9 {
+		t.Fatalf("lane scores %+v do not add up to the fused %v", e.LaneScores, e.FusedScore)
+	}
+	traces := repo.written()
+	if len(traces) != 1 || len(traces[0].Results) == 0 {
+		t.Fatalf("traces = %+v", traces)
+	}
+	p := traces[0].Results[0].Parts
+	if p == nil || len(p.Lanes) != len(e.LaneScores) || math.Abs(p.Fused-e.FusedScore) > 1e-6 || p.Recency == nil || p.Outcome == nil {
+		t.Fatalf("parts = %+v, explain %+v", p, e)
+	}
+	for lane, v := range p.Lanes {
+		if math.Abs(v-e.LaneScores[lane]) > 1e-6 {
+			t.Fatalf("lane %s: %v vs %v", lane, v, e.LaneScores[lane])
+		}
+	}
+	// Without explain the trace still has its breakdown, and the answer has no explain.
+	plain, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "deploy", Limit: 5})
+	if err != nil || len(plain.Items) == 0 || plain.Items[0].Explain != nil {
+		t.Fatal(plain, err)
+	}
+	if got := repo.written(); len(got) != 2 || got[1].Results[0].Parts == nil {
+		t.Fatalf("plain trace = %+v", got)
+	}
+}
+
+func TestRetrievalTracePartsAreRoundedAndBounded(t *testing.T) {
+	if retrievalTraceParts(Hit{ID: "x"}) != nil {
+		t.Fatal("a hit without fusion got parts")
+	}
+	credits := map[string]float64{}
+	for i := range retrievalTraceLanesMax + 4 {
+		credits[fmt.Sprintf("lane%02d", i)] = 1.0 / 61
+	}
+	p := retrievalTraceParts(Hit{laneCredits: credits, rerankScore: 0.123456789, reranked: true, boosts: [2]float64{0.987654321, 1}, boosted: true})
+	if len(p.Lanes) != retrievalTraceLanesMax || p.Lanes["lane00"] != 0.016393 || *p.Rerank != 0.123457 || *p.Recency != 0.987654 || *p.Outcome != 1 {
+		t.Fatalf("parts = %+v", p)
+	}
+	if math.Abs(p.Fused-float64(len(credits))/61) > 1e-6 {
+		t.Fatalf("fused %v counts every lane", p.Fused)
 	}
 }

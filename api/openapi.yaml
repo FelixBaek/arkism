@@ -4193,6 +4193,242 @@
         "operationId": "getV1AuditEventsStats"
       }
     },
+    "/v1/secret-redactions/stats": {
+      "get": {
+        "summary": "Count a scope's stored writes that had a secret masked, by kind and UTC day (human read:audit_events)",
+        "description": "A write that masked a secret (on_secret redact) leaves one inspection:redacted:<KIND> audit event per masked kind, in the same transaction, holding the kind and the record id only. This reads those events back: total and by_kind count (write, kind) pairs, by_day the same per UTC day (bucket YYYY-MM-DD, key empty). process is what this server process masked since it started, by kind and in values, across every space (the in-memory arkism_secret_redactions_total). Range defaults to the last 30 days and may span at most 366 days.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "description": "Scope workspace",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "description": "Scope project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "description": "Scope user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "agent_id",
+            "required": false,
+            "description": "Scope agent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "RFC 3339 start (inclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "RFC 3339 end (exclusive)",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authority",
+                    "from",
+                    "to",
+                    "total",
+                    "by_kind",
+                    "by_day",
+                    "process"
+                  ],
+                  "properties": {
+                    "authority": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "by_kind": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "count"
+                        ],
+                        "properties": {
+                          "bucket": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "by_day": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "count"
+                        ],
+                        "properties": {
+                          "bucket": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "process": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "count"
+                        ],
+                        "properties": {
+                          "bucket": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getV1SecretRedactionsStats"
+      }
+    },
     "/v1/audit-events/{id}": {
       "get": {
         "summary": "Read one audit event (human read:audit_events)",
@@ -12716,7 +12952,7 @@
         "operationId": "getV1DecisionsSummary"}
     },
     "/v1/retrieval-traces": {
-      "get": {"summary": "Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)", "description": "Each item: {id, scope, kind recall|skill_route, query (at most 512 characters; empty with query_withheld when it carried a secret), results[{id, score}] (at most 50; a skill route's score is suitability x confidence), estimated_tokens (tokens handed back, estimated), latency_ms, actor (principal id), created_at}. Traces are written best-effort after the answer, so a recent search may be missing. user_id and agent_id narrow the scope when set. Retention: memoryd -audit-expiry deletes rows older than ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS (default 30).", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}, {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["recall", "skill_route"]}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}, {"name": "cursor", "in": "query", "description": "next_cursor of the previous page", "schema": {"type": "string"}}], "responses": {"200": {"description": "{authority, items[], next_cursor (absent on the last page)}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
+      "get": {"summary": "Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)", "description": "Each item: {id, scope, kind recall|skill_route, query (at most 512 characters; empty with query_withheld when it carried a secret), results[{id, score, parts}] (at most 50; a skill route's score is suitability x confidence; a recall hit's parts break its score down: lanes {lane: fusion credit} adding up to fused, then rerank, recency and outcome when they applied, each rounded to 6 places; rows written before parts existed have none), estimated_tokens (tokens handed back, estimated), latency_ms, actor (principal id), created_at}. Traces are written best-effort after the answer, so a recent search may be missing. user_id and agent_id narrow the scope when set. Retention: memoryd -audit-expiry deletes rows older than ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS (default 30).", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}, {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["recall", "skill_route"]}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}, {"name": "cursor", "in": "query", "description": "next_cursor of the previous page", "schema": {"type": "string"}}], "responses": {"200": {"description": "{authority, items[], next_cursor (absent on the last page)}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -12739,6 +12975,56 @@
             }
           }},
         "operationId": "getV1RetrievalTraces"}
+    },
+    "/v1/skill-canaries": {
+      "get": {"summary": "Live skill canaries of a space, newest first (read:skill_trials, human principals only)", "description": "One item per skill whose canary trial still runs: {skill_id, trial_id, runtime, traffic_weight (percent of sessions served the candidate), candidate {collection, id, revision}, started_at, ends_at}. Reads at most 1000 active trial rows; truncated is true when it stopped there. Per-arm success rate and tokens come from POST /v1/skills/{id}/canary/evaluate with dry_run.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}], "responses": {"200": {"description": "{authority, items[], truncated}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "503": {"description": "Storage unavailable"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1SkillCanaries"}
+    },
+    "/v1/skill-drafts": {
+      "get": {"summary": "Candidate skill versions waiting for review, newest first (read:skill_versions, human principals only)", "description": "One item per skill version in status candidate (dream drafts included): {id, skill_id, revision, created_at, created_by, created_by_type}. Reads at most 1000 rows; truncated is true when it stopped there. Approval stays POST /v1/skill_versions/{id}/transition with a passing evaluation.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}], "responses": {"200": {"description": "{authority, items[], truncated}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "503": {"description": "Storage unavailable"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1SkillDrafts"}
     },
     "/v1/handoffs/create": {
       "post": {"summary": "Create a handoff packet (write:work_checkpoints; human, service or agent)", "description": "Stores a work checkpoint with id handoff-<creation millis>-<hash> whose package carries handoff {from_agent, to_agent, state open, expires_at (now + ttl_minutes, default 24 hours, at most 7 days), open_issues, active_files, linked_skill_ids}. Text carrying a secret is refused (422). The same event_id with the same request replays the packet; with a different request it is a 409. resume_work and list_work read it like any checkpoint (list items add handoff_state); save_work cannot write or overwrite a handoff. The packet is data only, never approval.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "event_id", "summary"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "event_id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$", "description": "Stable ID of this handoff; a retry with the same request returns the same packet"}, "summary": {"type": "string", "maxLength": 8192, "description": "Stored as the checkpoint goal"}, "title": {"type": "string", "description": "Defaults to 'Handoff: ' and the start of the summary"}, "repository": {"type": "string", "description": "Defaults to the project id"}, "decisions": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "open_issues": {"type": "array", "items": {"type": "string"}, "maxItems": 100}, "active_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50}, "linked_skill_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 50}, "ttl_minutes": {"type": "integer", "minimum": 1, "maximum": 10080, "default": 1440}, "to_agent": {"type": "string", "description": "Only this agent label may claim it"}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{handoff_id, revision, state, expires_at, authority}"}, "409": {"description": "Event replay with a different request"}, "422": {"description": "Secret detected"},
@@ -53954,7 +54240,8 @@
                 "description": "graph or causal steps from a top hit where this hit was first reached."
               },
               "recency": {"type": "number", "minimum": 0.5, "maximum": 1, "description": "Memory recall only: the age decay the score was multiplied by after fusion and rerank."},
-              "outcome": {"type": "number", "minimum": 0, "description": "Memory recall only: the outcome weight the score was multiplied by (1 when none)."}
+              "outcome": {"type": "number", "minimum": 0, "description": "Memory recall only: the outcome weight the score was multiplied by (1 when none)."},
+              "lane_scores": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}, "description": "Each lane's share of fused_score (its weighted reciprocal-rank credit, keyed by lane name: exact, keyword, vector, relation, temporal, graph, causal, semantic, entity_graph, other); the values add up to fused_score."}
             }
           },
           "source_traces": {

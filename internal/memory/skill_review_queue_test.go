@@ -1,0 +1,59 @@
+package memory
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// The review queue lists the candidate versions waiting for a person and then the live canary,
+// to people only.
+func TestSkillReviewQueueListsDraftsAndLiveCanaries(t *testing.T) {
+	c := canarySkillFixture(t)
+	f := c.f
+	drafts, err := f.svc.ListSkillDrafts(testCtx, f.human, scopeA)
+	if err != nil || len(drafts.Items) != 1 || drafts.Items[0].ID != c.proposed.Record.ID || drafts.Items[0].SkillID != c.skillID || drafts.Authority != AuthorityDataOnly {
+		t.Fatalf("drafts = %+v, %v", drafts, err)
+	}
+	none, err := f.svc.ListSkillCanaries(testCtx, f.human, scopeA)
+	if err != nil || len(none.Items) != 0 {
+		t.Fatalf("canaries before one started = %+v, %v", none, err)
+	}
+	c.approve(t)
+	if after, err := f.svc.ListSkillDrafts(testCtx, f.human, scopeA); err != nil || len(after.Items) != 0 {
+		t.Fatalf("an approved version is still a draft: %+v, %v", after, err)
+	}
+	trial := c.startCanary(t, "queue-canary", 25)
+	live, err := f.svc.ListSkillCanaries(testCtx, f.human, scopeA)
+	if err != nil || len(live.Items) != 1 {
+		t.Fatalf("canaries = %+v, %v", live, err)
+	}
+	got := live.Items[0]
+	if got.SkillID != c.skillID || got.TrialID != trial.ID || got.TrafficWeight != 25 || got.Runtime != "codex" || got.Candidate.ID != c.approved.ID || got.EndsAt.IsZero() {
+		t.Fatalf("canary = %+v", got)
+	}
+	for _, read := range []func() error{
+		func() error { _, e := f.svc.ListSkillCanaries(testCtx, f.agent, scopeA); return e },
+		func() error { _, e := f.svc.ListSkillDrafts(testCtx, f.agent, scopeA); return e },
+	} {
+		if err := read(); !errors.Is(err, ErrDenied) {
+			t.Fatal("an agent read the review queue", err)
+		}
+	}
+	if _, err := f.svc.ListSkillDrafts(testCtx, f.human, Scope{}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("no scope", err)
+	}
+	mux := http.NewServeMux()
+	skillReviewQueueRoutes(mux, f.svc)
+	for _, path := range []string{"/v1/skill-canaries", "/v1/skill-drafts"} {
+		req := httptest.NewRequest(http.MethodGet, path+"?workspace_id="+scopeA.WorkspaceID+"&project_id="+scopeA.ProjectID, nil)
+		req.Header.Set("Authorization", "Bearer "+f.human)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"items"`) {
+			t.Fatalf("%s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}

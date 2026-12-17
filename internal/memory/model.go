@@ -542,6 +542,14 @@ type Hit struct {
 	// keywordQueryKey identifies equivalent lexical queries in opt-in local
 	// expansion. Fusion retains their candidate union but credits each hit once.
 	keywordQueryKey string
+	// laneCredits is the fusion credit each lane gave the hit (search.go mergeFusionLane): their sum is the fused score.
+	laneCredits map[string]float64
+	// boosts are the recency and outcome factors memory recall multiplied the score by (recency.go), when applied.
+	boosts  [2]float64
+	boosted bool
+	// rerankScore is the reranker's score for the hit when reranked is set (recall_lanes.go).
+	rerankScore float64
+	reranked    bool
 }
 type ContextBundle struct {
 	// Joint selection also fences source snapshots across its model call.

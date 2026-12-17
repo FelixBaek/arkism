@@ -150,10 +150,8 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 					return e
 				}
 			}
-			if proposed.Inspection.Redacted || proposed.Inspection.PersonalData {
-				if e = audit(ctx, tx, in.Scope, actor, "inspection:processed:"+inspectionVersion, result.ID); e != nil {
-					return e
-				}
+			if e = auditSourceInspection(ctx, tx, in.Scope, actor, *proposed.Inspection, result); e != nil {
+				return e
 			}
 			action := "create:sources"
 			if result.Duplicate {
@@ -275,4 +273,18 @@ func sourceDeletion(ctx context.Context, tx Tx, scope Scope, id string) (time.Ti
 		return time.Time{}, ErrUnavailable
 	}
 	return r.CreatedAt, nil
+}
+
+// auditSourceInspection records what inspecting a source found, and for a new source the kinds of
+// secret it masked (secret_redactions.go).
+func auditSourceInspection(ctx context.Context, tx Tx, scope Scope, actor string, inspection Inspection, result Record) error {
+	if inspection.Redacted || inspection.PersonalData {
+		if err := audit(ctx, tx, scope, actor, "inspection:processed:"+inspectionVersion, result.ID); err != nil {
+			return err
+		}
+	}
+	if result.Duplicate {
+		return nil
+	}
+	return auditRedactions(ctx, tx, scope, actor, inspection, result.ID)
 }
