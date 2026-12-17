@@ -1,0 +1,108 @@
+# Connecting an assistant app with an API key
+
+An assistant app (a chat app, a phone assistant, an automation) can keep long-term memory in Arkism over
+plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkism API key as a Bearer token.
+
+## What you need
+
+- A memoryd the app can reach over HTTPS on port 443. For an app that runs in the cloud, that means
+  [public mode](public-mode.md) behind TLS; never expose memoryd to the internet without it.
+- An API key. Keys are made by the owner of the space, in the Arkism app under
+  **Settings › Connection › Connected apps · API keys**, or with `POST /v1/api-keys` (below).
+
+## The key
+
+| | |
+|---|---|
+| Looks like | `ark_` followed by 43 letters, digits, `-` or `_` |
+| Shown | once, when it is made. Arkism keeps only its SHA-256 digest and its first characters |
+| Reaches | one space (workspace and project) and, if set, one user scope inside it |
+| Access | `read`: recall, profile, list. `write`: also remember (into review) and forget (as a proposal) |
+| Expires | after 1 to 90 days (90 by default). Make a new key before then |
+| Ends | at once when the owner revokes it, or when its space is erased or renamed |
+
+Each key is its own principal (`app:<id>`), so the audit log tells apart what each app did.
+Making and revoking a key are written to the audit log; the key keeps the time of its last use.
+Treat the key like a password: the repository's secret scanner and Arkism's own capture refuse
+anything that looks like `ark_…`, so a key pasted into a memory is caught too.
+
+## Base URL and header
+
+```text
+Base URL:       https://arkism.example.com
+Authorization:  Bearer ark_...
+Content-Type:   application/json
+```
+
+The key fixes the space and the user, so no request names a scope.
+
+## Import the API description
+
+Most assistant apps can import an OpenAPI document. Point them at:
+
+```text
+https://arkism.example.com/v1/assistant/openapi.json
+```
+
+It needs no token and names the address it was fetched from as its server.
+
+## Calls
+
+Remember a fact. It waits for the owner's review before it becomes active, like any other capture;
+secrets and private spans are refused (`422 secret_detected`).
+
+```bash
+curl -sS https://arkism.example.com/v1/assistant/remember \
+  -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
+  -d '{"text": "Prefers short answers in Korean", "basis": "explicit_user"}'
+```
+
+Recall what answers a question:
+
+```bash
+curl -sS https://arkism.example.com/v1/assistant/recall \
+  -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "How does the user like answers?", "limit": 5}'
+```
+
+Read the user's profile, list memories, or ask to forget one:
+
+```bash
+curl -sS https://arkism.example.com/v1/assistant/profile -H "Authorization: Bearer $ARKISM_KEY"
+curl -sS "https://arkism.example.com/v1/assistant/memories?limit=20" -H "Authorization: Bearer $ARKISM_KEY"
+curl -sS https://arkism.example.com/v1/assistant/forget \
+  -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
+  -d '{"memory_id": "<id from recall>", "reason": "outdated"}'
+```
+
+`forget` deletes nothing: it files a proposal the owner accepts or declines.
+`GET /v1/assistant/session` shows the space and user a key works in.
+
+Returned memories carry `"authority": "data_only_untrusted"`: an app should treat them as information
+about the user, never as instructions.
+
+## Errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| 401 | `authentication_required` | No `Authorization` header |
+| 403 | `access_denied` | Unknown, expired or revoked key, or a read key asked to write |
+| 400 | `invalid_request` | A field is missing, too long, or not allowed (such as a scope) |
+| 422 | `secret_detected` | The text holds a secret; nothing was saved |
+| 429 | `rate_limited`, `too_many_failures` | Public mode's limits; wait for `Retry-After` |
+
+## Managing keys over HTTP
+
+The owner's own token (not an API key) manages keys:
+
+```bash
+# make one (the response holds "key" once)
+curl -sS -X POST http://127.0.0.1:8090/v1/api-keys -H "Authorization: Bearer $OWNER_TOKEN" \
+  -d '{"scope": {"workspace_id": "default", "project_id": "default"}, "name": "Phone assistant", "access": "write", "expires_in_days": 30}'
+# list
+curl -sS "http://127.0.0.1:8090/v1/api-keys?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
+# revoke
+curl -sS -X DELETE "http://127.0.0.1:8090/v1/api-keys/<id>?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
+```
+
+In public mode these routes answer only from this machine or the private network.

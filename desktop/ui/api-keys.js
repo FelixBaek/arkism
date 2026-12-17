@@ -1,0 +1,190 @@
+// @ts-check
+// 설정 › 연결 › 연결된 앱 · API 키. The owner makes a key for an assistant app (one space, read or read-write,
+// an expiry), sees it once to copy, lists the keys (never the key itself: only its first characters) and revokes one.
+// Apps connected by OAuth sign-in are listed and revoked in the same place.
+// Server: POST/GET/DELETE /v1/api-keys (internal/memory/api_keys.go); GET /v1/oauth/grants and
+// POST /v1/oauth/grants/{id}/revoke (internal/memory/oauth_server.go), absent when OAuth is off.
+window.ArkismApiKeys = (() => {
+  "use strict";
+  const ACCESS = { read: "읽기만", write: "읽고 쓰기" };
+  const STATUS = { active: "사용 중", expired: "만료됨", revoked: "폐기됨" };
+  const day = (iso) => (iso ? new Intl.DateTimeFormat(globalThis.ArkismI18n?.locale() || "ko-KR", { year: "numeric", month: "short", day: "numeric" }).format(new Date(iso)) : "");
+
+  // An OAuth grant in the shape of a key row.
+  const fromGrant = (g) => ({ id: g.id, kind: "oauth", name: g.client_name || g.client_id, access: g.access,
+    status: g.revoked_at ? "revoked" : "active", last_used_at: g.refreshed_at || g.created_at || "" });
+
+  // One row per key or OAuth app: name, access, status, a key's first characters, dates, and 폐기 while active.
+  function rows(items, deps, onRevoke) {
+    const { el, button } = deps;
+    if (!items.length) return [el("p", "pg-hint", "아직 만든 키가 없어요.")];
+    return items.map((k) => {
+      const row = el("div", `ak-row${k.status === "active" ? "" : " off"}`);
+      const head = el("div", "ak-head");
+      const name = el("span", "ak-name", k.name);
+      name.setAttribute("data-no-i18n", "");
+      head.append(name, el("span", "ak-chip", k.kind === "oauth" ? "OAuth" : "API 키"), el("span", "ak-chip", ACCESS[k.access] || k.access),
+        el("span", `ak-chip${k.status === "active" ? "" : " off"}`, STATUS[k.status] || k.status));
+      const meta = el("div", "ak-meta");
+      if (k.hint) { const hint = el("code", "ak-hint", `${k.hint}…`); hint.setAttribute("data-no-i18n", ""); meta.append(hint); }
+      if (k.user_id) { const u = el("span", "ak-when", `사용자 ${k.user_id}`); u.setAttribute("data-no-i18n", ""); meta.append(u); }
+      if (k.status === "active" && k.expires_at) meta.append(el("span", "ak-when", `만료 ${day(k.expires_at)}`));
+      meta.append(el("span", "ak-when", k.last_used_at ? `마지막 사용 ${day(k.last_used_at)}` : "아직 안 씀"));
+      row.append(head, meta);
+      if (k.status === "active") row.append(button("폐기", "ghost small", null, () => onRevoke(k)));
+      return row;
+    });
+  }
+
+  // The create form's values as the request body; null with a reason when something is missing.
+  function body(form, scope) {
+    const name = form.name.trim();
+    if (!name) return { error: "이름을 넣어 주세요." };
+    const days = Number(form.days);
+    const s = { workspace_id: scope.workspace_id, project_id: scope.project_id };
+    if (form.user.trim()) s.user_id = form.user.trim();
+    return { body: { scope: s, name, access: form.access === "write" ? "write" : "read", expires_in_days: days >= 1 && days <= 90 ? days : 90 } };
+  }
+
+  function dialog(title) {
+    const dlg = document.createElement("dialog");
+    dlg.className = "cn-confirm ak-dialog";
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const h = document.createElement("h2");
+    h.textContent = title;
+    form.append(h);
+    dlg.append(form);
+    dlg.addEventListener("close", () => dlg.remove());
+    return { dlg, form };
+  }
+
+  function field(label, input) {
+    const l = document.createElement("label");
+    l.className = "ak-field";
+    const span = document.createElement("span");
+    span.textContent = label;
+    l.append(span, input);
+    return l;
+  }
+
+  function select(options, value) {
+    const s = document.createElement("select");
+    for (const [v, text] of options) { const o = document.createElement("option"); o.value = v; o.textContent = text; s.append(o); }
+    s.value = value;
+    return s;
+  }
+
+  // 키 만들기: name, access, expiry and an optional user scope. Resolves with the form values or null.
+  function askCreate() {
+    return new Promise((resolve) => {
+      const { dlg, form } = dialog("API 키 만들기");
+      const name = document.createElement("input");
+      name.maxLength = 80;
+      name.placeholder = "예: 휴대폰 비서";
+      const access = select([["read", "읽기만 (기억 찾기·프로필)"], ["write", "읽고 쓰기 (기억 남기기는 검토를 거쳐요)"]], "read");
+      const days = select([["7", "7일"], ["30", "30일"], ["90", "90일"]], "90");
+      const user = document.createElement("input");
+      user.maxLength = 128;
+      user.placeholder = "비우면 공간 전체";
+      form.append(field("이름", name), field("권한", access), field("만료", days), field("사용자 범위", user));
+      const row = document.createElement("div");
+      row.className = "cn-confirm-btns";
+      const mk = (label, value, cls) => { const b = document.createElement("button"); b.type = "submit"; b.value = value; b.className = cls; b.textContent = label; return b; };
+      row.append(mk("취소", "cancel", "btn"), mk("만들기", "ok", "btn primary"));
+      form.append(row);
+      let answer = "cancel";
+      form.addEventListener("submit", (e) => { answer = e.submitter?.value || "ok"; });
+      dlg.addEventListener("close", () => resolve(answer === "ok" ? { name: name.value, access: access.value, days: days.value, user: user.value } : null));
+      document.body.append(dlg);
+      dlg.showModal();
+      name.focus();
+    });
+  }
+
+  // The key, once: a read-only field, 복사, and the warning that it will not be shown again.
+  function showOnce(key, copy) {
+    return new Promise((resolve) => {
+      const { dlg, form } = dialog("키를 지금 복사해 두세요");
+      const p = document.createElement("p");
+      p.textContent = "이 창을 닫으면 키를 다시 볼 수 없어요. 앱에는 Authorization: Bearer 뒤에 이 키를 넣어요.";
+      const input = document.createElement("input");
+      input.className = "cn-confirm-input ak-key";
+      input.readOnly = true;
+      input.value = key;
+      input.setAttribute("data-no-i18n", "");
+      input.addEventListener("focus", () => input.select());
+      const row = document.createElement("div");
+      row.className = "cn-confirm-btns";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn";
+      copyBtn.textContent = "복사";
+      copyBtn.addEventListener("click", async () => { copyBtn.textContent = (await copy(key)) ? "복사했어요" : "직접 선택해 복사해 주세요"; });
+      const done = document.createElement("button");
+      done.type = "submit";
+      done.value = "ok";
+      done.className = "btn primary";
+      done.textContent = "닫기";
+      row.append(copyBtn, done);
+      form.append(p, input, row);
+      dlg.addEventListener("close", () => { input.value = ""; resolve(); });
+      document.body.append(dlg);
+      dlg.showModal();
+      input.focus();
+    });
+  }
+
+  const copyText = async (text) => { try { await navigator.clipboard.writeText(text); return true; } catch (_) { return false; } };
+
+  // The settings group. ctx: { el, button, group, request, query, scope(), notice }.
+  function section(ctx) {
+    const { el, button, group, request, query, notice } = ctx;
+    const g = group("연결된 앱 · API 키", "AI 비서 앱이 Bearer 토큰으로 이 공간의 기억을 찾고 남길 때 쓰는 키예요. 키마다 공간 하나와 권한, 만료일이 있어요.");
+    const list = el("div", "ak-list");
+    const out = el("p", "pg-hint");
+    out.setAttribute("role", "status");
+    const deps = { el, button };
+    async function load() {
+      try {
+        const [keys, grants] = await Promise.all([request(`/v1/api-keys?${query()}`),
+          request(`/v1/oauth/grants?${query()}`).catch(() => ({ items: [] }))]); // OAuth off answers 404
+        list.replaceChildren(...rows([...(keys.items || []), ...(grants.items || []).map(fromGrant)], deps, revoke));
+      } catch (e) {
+        list.replaceChildren(el("p", "pg-hint warn", e?.status === 403 ? "API 키는 이 공간의 주인만 관리할 수 있어요." : "키 목록을 불러오지 못했어요."));
+      }
+    }
+    async function revoke(k) {
+      if (!(await window.ask("이 키를 폐기할까요?\n이 키를 쓰는 앱은 바로 연결이 끊겨요. 되돌릴 수 없어요.", "폐기"))) return;
+      try {
+        if (k.kind === "oauth") {
+          const s = ctx.scope();
+          await request(`/v1/oauth/grants/${encodeURIComponent(k.id)}/revoke`, { method: "POST", body: JSON.stringify({ scope: { workspace_id: s.workspace_id, project_id: s.project_id } }) });
+        } else await request(`/v1/api-keys/${encodeURIComponent(k.id)}?${query()}`, { method: "DELETE" });
+        notice("키를 폐기했어요.");
+      } catch (_) { notice("키를 폐기하지 못했어요."); }
+      await load();
+    }
+    async function create() {
+      const form = await askCreate();
+      if (!form) return;
+      const made = body(form, ctx.scope());
+      if (made.error) { out.textContent = made.error; return; }
+      try {
+        const r = await request("/v1/api-keys", { method: "POST", body: JSON.stringify(made.body) });
+        out.textContent = "";
+        await showOnce(r.key, copyText);
+      } catch (e) {
+        out.textContent = e?.code === "api_key_limit" ? "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요." : "키를 만들지 못했어요.";
+      }
+      await load();
+    }
+    const acts = el("div", "pg-actions");
+    acts.append(button("키 만들기", "primary", null, create));
+    g.append(list, out, acts);
+    void load();
+    return g;
+  }
+
+  return { rows, body, section, fromGrant };
+})();
