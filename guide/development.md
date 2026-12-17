@@ -169,6 +169,31 @@ Values compiled into the app:
 Coverage floors, measured complexity, repository rules and runner setup:
 [quality and maintenance](quality-and-maintenance.md).
 
+## Docs site
+
+`go run ./tools/docsite -out DIR` builds a static site from `guide/*.md`:
+one page per guide, an index, the guide images, each guide's Markdown source,
+and [`llms.txt`](https://llmstxt.org/) plus `llms-full.txt` for AI tools. It
+needs nothing beyond the Go module (goldmark is already a pinned
+dependency). Pick a `DIR` outside the checkout. Links to another guide become its page; links to any other
+repository file go to GitHub. A link to a missing file, or to a heading the
+target guide does not have (with GitHub's heading IDs), fails the build;
+`go run ./tools/docsite -check` only checks, and the Go tests run the same
+check on every pull request.
+
+Publishing is off. [`.github/workflows/docs.yml`](../.github/workflows/docs.yml)
+skips every job until the owner turns it on:
+
+1. Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+2. Settings → Secrets and variables → Actions → Variables: add
+   `ARKISM_DOCS_PAGES` with the value `on`.
+3. Run the "Docs site" workflow once (Actions → Docs site → Run workflow).
+   After that, each push to `main` that changes `guide/` publishes again.
+
+The site is served at `https://<owner>.github.io/<repository>/`, with
+`llms.txt` and `llms-full.txt` at its root. To stop publishing, remove the
+variable (and unpublish under Settings → Pages if wanted).
+
 ## Releases
 
 Pushing a `vX.Y.Z` tag runs [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds only the Windows installer, checks that it starts its built-in Arkism and can back it up and restore it, and uploads it with `latest.json` as a **draft release**. A maintainer publishes it. Minisign update authentication, provenance and the signed checksum inventory are mandatory for public releases. Authenticode remains optional. See [Windows update security](security-operations.md).

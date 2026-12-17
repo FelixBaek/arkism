@@ -70,7 +70,7 @@ The HTTP/PostgreSQL regression captures a tool observation, requires human
 approval, then retrieves it using only condition terms. It checks returned
 context, scope, unrelated queries and deletion. The schema upgrade regression
 checks old indexes are refreshed without changing canonical records, and that
-paused recovery remains paused. See [database migrations](database-migrations.md)
+paused recovery remains paused. See [database migrations](../database-migrations.md)
 for upgrade and rollback. These deterministic tests do not measure extraction
 completeness or semantic retrieval accuracy on live conversations.
 
