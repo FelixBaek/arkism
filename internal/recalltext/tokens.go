@@ -115,6 +115,8 @@ var searchQueryScaffolding = map[string]bool{
 	"her": true, "their": true, "they": true, "he": true, "she": true,
 	"언제": true, "어디": true, "어디서": true, "누가": true, "누구": true,
 	"무엇": true, "뭐": true, "왜": true, "어떻게": true, "어느": true, "무슨": true,
+	// The Korean counterparts of "which", "how much" and "me" (the last as a particle-bearing word).
+	"어떤": true, "얼마": true, "얼마나": true, "나한테": true, "저한테": true, "나에게": true, "저에게": true,
 }
 
 // QuerySuffixes extends ordinary document normalization with optional query endings.

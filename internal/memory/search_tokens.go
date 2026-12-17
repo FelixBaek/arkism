@@ -358,3 +358,46 @@ func pgSearchTokens(collection string, r Record) any {
 }
 
 const searchTokensBackfillBatch = 500
+
+// searchQueryNames are the query's topic terms written like names: a word with two capitals
+// ("CI", "GitHub"), a capital after the first word ("Atlas" in "Who owns … in Atlas?"), a word
+// mixing letters and digits ("k8s"), or a non-Hangul word in a Hangul question ("postgres 테이블").
+// A memory often keeps such a name while saying the rest in another language.
+func searchQueryNames(query string) []string {
+	terms := searchQueryTerms(query)
+	korean := strings.IndexFunc(query, isHangul) >= 0
+	names := []string{}
+	for i, word := range strings.Fields(query) {
+		if !nameLikeWord(word, i, korean) {
+			continue
+		}
+		for _, t := range SearchTokens(word) {
+			if strings.IndexFunc(t, isHangul) < 0 && slices.Contains(terms, t) && !slices.Contains(names, t) {
+				names = append(names, t)
+			}
+		}
+	}
+	return names
+}
+
+func nameLikeWord(word string, position int, korean bool) bool {
+	upper, letters, digits := 0, 0, 0
+	for _, r := range word {
+		switch {
+		case unicode.IsUpper(r):
+			upper++
+			letters++
+		case unicode.IsLetter(r) && !isHangul(r):
+			letters++
+		case unicode.IsDigit(r):
+			digits++
+		}
+	}
+	switch {
+	case letters == 0:
+		return false
+	case korean || upper >= 2 || digits > 0:
+		return true
+	}
+	return upper == 1 && position > 0 && word != "I"
+}

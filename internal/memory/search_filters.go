@@ -13,6 +13,7 @@ type SearchCriteria struct {
 	history       bool           // Local memory search only; never forwarded to the hub.
 	pending       bool           // Candidates waiting for review (provisional recall, recall_quality.go); local only.
 	listing       bool           // The question asks for every instance (recall_aggregate.go): the vector lane keeps its tail; local only.
+	nameTerms     []string       // The query's names for the keyword lane's fallback (ftsNameFallback); local only.
 	Kinds         []string       `json:"kinds,omitempty"`
 	Filters       *SearchFilters `json:"filters,omitempty"`
 	// ProjectKey is the caller's project, e.g. the git repository; it only narrows the
