@@ -6563,7 +6563,28 @@
  "키를 폐기하지 못했어요.": "Không thu hồi được khóa.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Không gian này có quá nhiều khóa. Hãy thu hồi những khóa không còn dùng.",
  "키를 만들지 못했어요.": "Không tạo được khóa.",
- "키 만들기": "Tạo khóa"
+ "키 만들기": "Tạo khóa",
+ "다시 연결 필요": "Cần kết nối lại",
+ "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Máy chủ chưa cấu hình ứng dụng cho dịch vụ này. Hãy báo quản trị viên máy chủ.",
+ "먼저 연결해 주세요.": "Hãy kết nối trước.",
+ "서비스가 권한을 거절했어요. 다시 연결해 주세요.": "Dịch vụ đã từ chối quyền truy cập. Hãy kết nối lại.",
+ "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.": "Dịch vụ yêu cầu chờ một chút. Hãy thử lại sau.",
+ "서비스에서 읽지 못했어요. 설정을 확인해 주세요.": "Không đọc được từ dịch vụ. Hãy kiểm tra cài đặt.",
+ "이 공간의 주인만 연결을 바꿀 수 있어요.": "Chỉ chủ sở hữu không gian này mới đổi được kết nối.",
+ "설정 값을 확인해 주세요.": "Hãy kiểm tra các giá trị cài đặt.",
+ "바뀐 것 없음": "Không có thay đổi",
+ "· 남은 것은 다음 실행에서 이어요": "· phần còn lại tiếp tục ở lần chạy sau",
+ "정해진 간격마다 동기화해요.": "Đồng bộ theo khoảng thời gian đã đặt.",
+ "자동 동기화를 껐어요.": "Đã tắt đồng bộ tự động.",
+ "서버 설정 필요": "Cần cài đặt máy chủ",
+ "지금 동기화": "Đồng bộ ngay",
+ "자동 동기화": "Đồng bộ tự động",
+ "연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요.": "Tài liệu từ dịch vụ đã kết nối đi qua bộ lọc quyền riêng tư và kiểm tra bí mật như tệp tải lên, rồi vào 'Cần xem lại' dưới dạng ứng viên. Token được mã hóa trên máy chủ và không bao giờ hiện ở đây.",
+ "서비스 연결": "Dịch vụ kết nối",
+ "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Kết nối tài liệu Google Drive, Notion và Gmail với không gian này. Chỉ chủ sở hữu không gian mới đổi được.",
+ "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Máy chủ này không hỗ trợ dịch vụ kết nối. Hãy cập nhật máy chủ.",
+ "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Đồng bộ tự động trên máy chủ đang tắt. Dùng 'Đồng bộ ngay' để tự lấy.",
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Kết nối tài liệu Google Drive, Notion và Gmail với không gian này."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7805,7 +7826,11 @@
  "결과 {0}개": "{0} kết quả",
  "사용자 {0}": "Người dùng {0}",
  "만료 {0}": "Hết hạn {0}",
- "마지막 사용 {0}": "Dùng lần cuối {0}"
+ "마지막 사용 {0}": "Dùng lần cuối {0}",
+ "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Đã mở trang đăng nhập {0}. Sau khi cho phép, hãy làm mới ở đây.",
+ "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Ngắt kết nối {0}? Tài liệu đã nhập vẫn được giữ.",
+ "마지막 동기화 {0} · {1}": "Lần đồng bộ cuối {0} · {1}",
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} tài liệu cần xóa sẽ bị xóa ở lần chạy sau."
  },
  "fallback": [
  "현재 순위 기준 보기",

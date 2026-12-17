@@ -7844,3 +7844,30 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "사용자 {0}": "User {0}",
   "만료 {0}": "Expires {0}",
   "마지막 사용 {0}": "Last used {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "다시 연결 필요": "Reconnect needed",
+  "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "The server has no app set up for this service. Tell the server admin.",
+  "먼저 연결해 주세요.": "Connect first.",
+  "서비스가 권한을 거절했어요. 다시 연결해 주세요.": "The service refused access. Connect again.",
+  "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.": "The service asked to slow down. Try again in a moment.",
+  "서비스에서 읽지 못했어요. 설정을 확인해 주세요.": "Couldn't read from the service. Check the settings.",
+  "이 공간의 주인만 연결을 바꿀 수 있어요.": "Only this space's owner can change connections.",
+  "설정 값을 확인해 주세요.": "Check the setting values.",
+  "바뀐 것 없음": "Nothing changed",
+  "· 남은 것은 다음 실행에서 이어요": "· the rest continues in the next run",
+  "정해진 간격마다 동기화해요.": "Syncs at the set interval.",
+  "자동 동기화를 껐어요.": "Turned off automatic sync.",
+  "서버 설정 필요": "Server setup needed",
+  "지금 동기화": "Sync now",
+  "자동 동기화": "Automatic sync",
+  "연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요.": "Documents from connected services pass the privacy filter and secret check like uploads and arrive as candidates in 'Please review'. Tokens are kept encrypted on the server and never shown here.",
+  "서비스 연결": "Connected services",
+  "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Connect Google Drive, Notion and Gmail documents to this space. Only the space's owner can change this.",
+  "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "This server doesn't support connected services. Update the server.",
+  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Automatic sync is off on the server. Use 'Sync now' to fetch yourself.",
+  "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Connect Google Drive, Notion and Gmail documents to this space." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Opened the {0} sign-in page. After allowing access, refresh here.",
+  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Disconnect {0}? Imported documents stay.",
+  "마지막 동기화 {0} · {1}": "Last sync {0} · {1}",
+  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents to delete will be removed in the next run." });

@@ -64,6 +64,7 @@ import "./skill-generate.js";
 import "./skill-improve.js";
 import "./catalog.js";
 import "./space-settings.js";
+import "./connectors.js";
 import "./spaces.js";
 import "./messenger.js";
 import "./alerts.js";

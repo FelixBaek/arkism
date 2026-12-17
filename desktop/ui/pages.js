@@ -119,6 +119,7 @@ window.ArkismPages = (ctx) => {
   // ---------------------------------------------------------------- 설정
   const messenger = window.ArkismMessenger(ctx);
   const spaceSettings = window.ArkismSpaceSettings(ctx);
+  const connectors = window.ArkismConnectors(ctx);
   // 설정 pages (Figma 07 · 설정, 03 · 모델): [title, one-line description]. The tabs themselves are the area tabs in shell.js.
   const SETTINGS_TABS = {
     general: ["일반", "대화 수집과 앱 시작을 정해요."],
@@ -130,6 +131,7 @@ window.ArkismPages = (ctx) => {
     workflow: ["페르소나", "AI 노드가 맡을 역할과 말투예요."],
     categories: ["카테고리", "스킬을 규칙에 따라 묶어요. 위에 있는 카테고리가 먼저 맞춰져요."],
     space: ["기억 공간", "이 공간에서 기억을 뽑고 막고 답하는 방식을 정해요."],
+    services: ["서비스 연결", "Google Drive·Notion·Gmail 문서를 이 공간에 이어요."],
     advanced: ["고급", "백업·진단·데이터 지우기처럼 자주 바꾸지 않는 설정이에요."],
     info: ["정보", "앱 버전과 Arkism이 기억을 다루는 규칙이에요."]
   };
@@ -1546,7 +1548,7 @@ window.ArkismPages = (ctx) => {
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
     const body = { general: tabGeneral, connect: tabConnect, messenger: () => messenger.tab(kit), appearance: tabAppearance, agents: tabAgents, roles: agentRoleCards,
-      workflow: () => crew.settingsTab({ group }), categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), advanced: tabAdvanced, info: tabInfo }[tab]();
+      workflow: () => crew.settingsTab({ group }), categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), services: () => connectors.tab(kit), advanced: tabAdvanced, info: tabInfo }[tab]();
     if (tab === "workflow") toSide(sideNote("목록을 누르면 펼쳐서 고쳐요. 노드에서 쓰는 페르소나는 지울 수 없어요."));
     const content = el("div", `pg-content v4-set v4-set-${tab}`);
     content.append(...body);
