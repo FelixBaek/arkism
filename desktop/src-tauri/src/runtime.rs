@@ -28,6 +28,8 @@ const API_PORT: u16 = 8091;
 const GATEWAY_PORT: u16 = 8099;
 const DATABASE: &str = "arkism";
 const SCOPE: [&str; 4] = ["--organization", "default", "--project", "default"];
+/// The AI reviewer's token file beside the owner's (ARKISM_REVIEW_TOKEN_FILE).
+const REVIEWER_TOKEN: &str = "reviewer.token";
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct Secrets {
@@ -47,6 +49,12 @@ struct Secrets {
     pending_worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending_agent: Option<String>,
+    /// The AI reviewer's own token (role `service`, REVIEWER_ACTIONS only); empty in settings files
+    /// from before it existed.
+    #[serde(default)]
+    reviewer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_reviewer: Option<String>,
     pg_port: u16,
     api_port: u16,
     /// Set once the owner and worker tokens are registered.
@@ -54,6 +62,9 @@ struct Secrets {
     /// Set once the agent token is registered (older installs get it on their next start).
     #[serde(default)]
     agent_registered: bool,
+    /// Set once the reviewer token is registered (older installs get it on their next start).
+    #[serde(default)]
+    reviewer_registered: bool,
     /// Encrypts the archived agent transcripts that memories point back to (32 bytes, hex).
     /// Added after the first release, so older settings files get one on the next start.
     #[serde(default)]
@@ -861,15 +872,18 @@ impl Runtime {
     fn write_agent_connection(&self, server: Option<&str>, secrets: Option<&Secrets>, ssh: Option<(&str, Option<u16>, Option<&str>, &crate::ssh_identity::Pin)>) -> Result<(), String> {
         let token_file = self.data_dir().join("owner.token");
         let agent_file = self.data_dir().join("agent.token");
+        let reviewer_file = self.data_dir().join(REVIEWER_TOKEN);
         let conn = match (server, secrets) {
             (Some(url), Some(secrets)) => {
                 write_private(&token_file, secrets.owner.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
                 write_private(&agent_file, secrets.agent.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
+                write_private(&reviewer_file, secrets.reviewer.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
                 serde_json::json!({ "mode": "local", "url": url, "token_file": agent_file })
             }
             _ => {
                 let _ = fs::remove_file(&token_file);
                 let _ = fs::remove_file(&agent_file);
+                let _ = fs::remove_file(&reviewer_file);
                 // The agents reach the server over the same SSH address the app connected with.
                 match ssh {
                     Some((host, port, key, pin)) => serde_json::json!({ "mode": "server", "ssh_host": host, "ssh_port": port, "ssh_key": key, "ssh_known_hosts": pin.file, "ssh_host_alias": pin.alias, "ssh_host_algorithms": pin.algorithms }),
@@ -922,6 +936,8 @@ impl Runtime {
         if let Some(model) = roles.review_model() {
             cmd.env("ARKISM_REVIEW_MODEL", model);
         }
+        // The AI review classifies under its own narrow token, never the owner's (capture_review.go).
+        cmd.env("ARKISM_REVIEW_TOKEN_FILE", self.data_dir().join(REVIEWER_TOKEN));
         for (k, v) in roles.root_env() {
             cmd.env(k, v);
         }
@@ -1031,6 +1047,9 @@ impl Runtime {
         }
         if tick % 1440 == 90 {
             run(&["maintain", "run"], &[]);
+        }
+        if review_due(tick) {
+            run(&["capture", "review"], &[]);
         }
         // Topic and user summaries from approved memories, proposed as candidates for a person to
         // approve; the command itself waits when the Claude login is near its usage limit.
@@ -1222,6 +1241,11 @@ impl Runtime {
                 secrets.agent = secret()?;
                 self.save(&secrets)?;
             }
+            if secrets.reviewer.is_empty() {
+                secrets.reviewer = secret()?;
+                secrets.reviewer_registered = false;
+                self.save(&secrets)?;
+            }
             return Ok(secrets);
         }
         let secrets = Secrets {
@@ -1234,10 +1258,13 @@ impl Runtime {
             pending_owner: None,
             pending_worker: None,
             pending_agent: None,
+            reviewer: secret()?,
+            pending_reviewer: None,
             pg_port: free_port(PG_PORT)?,
             api_port: free_port(API_PORT)?,
             registered: false,
             agent_registered: false,
+            reviewer_registered: false,
             archive_key: secret()?,
             embedder: String::new(),
             gateway_port: 0,
@@ -1336,24 +1363,19 @@ impl Runtime {
             .arg("--init-db")
             .env("MEMORY_STORE", "postgres")
             .env("MEMORY_DATABASE_URL", &init_url)), "local_schema_failed")?;
-        // The agent principal came after the first release: installs that already have the owner
-        // and worker register it alone.
-        let missing: &[ManagedPrincipal] = match (secrets.registered, secrets.agent_registered) {
-            (false, _) => &[ManagedPrincipal::Owner, ManagedPrincipal::Worker, ManagedPrincipal::Agent],
-            (true, false) => &[ManagedPrincipal::Agent],
-            (true, true) => &[],
-        };
-        for principal in missing {
+        let missing = missing_principals(secrets);
+        for principal in &missing {
             run(quiet(Command::new(self.programs()?.join(exe("memory-principal")))
                 .args(["--principal", principal.id(), "--role", principal.role()])
                 .args(SCOPE)
-                .args(["--actions", "*"])
+                .args(["--actions", principal.actions()])
                 .env("MEMORY_DATABASE_URL", &init_url)
                 .env("MEMORY_PRINCIPAL_TOKEN", principal.current(secrets))), "local_token_failed")?;
         }
         if !missing.is_empty() {
             secrets.registered = true;
             secrets.agent_registered = true;
+            secrets.reviewer_registered = true;
             self.save(secrets)?;
         }
         self.rotate_managed_tokens(secrets, &init_url)?;
@@ -1362,7 +1384,7 @@ impl Runtime {
 
     fn rotate_managed_tokens(&self, secrets: &mut Secrets, init_url: &str) -> Result<(), String> {
         let program = self.programs()?.join(exe("memory-principal"));
-        for principal in [ManagedPrincipal::Owner, ManagedPrincipal::Worker, ManagedPrincipal::Agent] {
+        for principal in ManagedPrincipal::ALL {
             let mut status = |id: &str, token: &str| {
                 let mut cmd = Command::new(&program);
                 quiet(&mut cmd).args(["--token-status", "--principal", id])
@@ -1572,6 +1594,8 @@ impl Runtime {
             pending_owner: secrets.pending_owner.clone(),
             pending_worker: secrets.pending_worker.clone(),
             pending_agent: secrets.pending_agent.clone(),
+            reviewer: secrets.reviewer.clone(),
+            pending_reviewer: secrets.pending_reviewer.clone(),
             archive_key: secrets.archive_key.clone(),
             auto,
         };
@@ -1682,6 +1706,10 @@ impl Runtime {
         secrets.registered = true;
         // A backup from before the agent principal restores a database without it: made on this start.
         secrets.agent_registered = !secrets.agent.is_empty();
+        // Likewise the reviewer: a backup without one gets a new token, registered on this start.
+        secrets.reviewer_registered = !info.reviewer.is_empty();
+        secrets.reviewer = if info.reviewer.is_empty() { secret()? } else { info.reviewer };
+        secrets.pending_reviewer = info.pending_reviewer;
         secrets.embedder.clear(); // the restored records are indexed again for this computer's embedder
         self.save(&secrets)?;
         let started = self.start_locked()?;
@@ -1702,7 +1730,7 @@ impl Runtime {
                 fs::remove_dir_all(&path).map_err(|e| format!("local_erase_failed: {e}"))?;
             }
         }
-        for name in ["runtime.json", "owner.token", "agent.token", "initdb.pw"] {
+        for name in ["runtime.json", "owner.token", "agent.token", REVIEWER_TOKEN, "initdb.pw"] {
             let _ = fs::remove_file(self.data_dir().join(name));
         }
         if let Some(home) = &self.home {
@@ -1922,6 +1950,10 @@ struct BackupInfo {
     pending_worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending_agent: Option<String>,
+    #[serde(default)]
+    reviewer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_reviewer: Option<String>,
     archive_key: String,
     /// Made by the daily automatic backup (only those are pruned).
     #[serde(default)]
@@ -2077,21 +2109,44 @@ fn free_port(preferred: u16) -> Result<u16, String> {
 }
 
 #[derive(Clone, Copy)]
-enum ManagedPrincipal { Owner, Worker, Agent }
+enum ManagedPrincipal { Owner, Worker, Agent, Reviewer }
+
+/// The AI reviewer's grants (`arkism capture review`): list the waiting candidates, record a risk call,
+/// and read the memories it compares them with. No transition, write or delete grant, so it can never
+/// approve, reject or change a memory. Same list as `memory.ReviewerActions` (internal/memory/reviewer_grant.go).
+const REVIEWER_ACTIONS: &str = "db:read,db:write,review:memory_candidates,classify:memory_candidates,search:memories,context:read,read:memories,read:memory_relations";
 
 impl ManagedPrincipal {
-    fn id(self) -> &'static str { match self { Self::Owner => "management:owner", Self::Worker => "worker", Self::Agent => "agent" } }
+    const ALL: [Self; 4] = [Self::Owner, Self::Worker, Self::Agent, Self::Reviewer];
+    fn id(self) -> &'static str { match self { Self::Owner => "management:owner", Self::Worker => "worker", Self::Agent => "agent", Self::Reviewer => "arkism-memory-reviewer" } }
     /// The server role each token is issued with. The agents' token is never the owner's (human).
-    fn role(self) -> &'static str { match self { Self::Owner => "human", Self::Worker => "service", Self::Agent => "agent" } }
-    fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent } }
-    fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref() } }
-    fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token) } }
+    fn role(self) -> &'static str { match self { Self::Owner => "human", Self::Worker | Self::Reviewer => "service", Self::Agent => "agent" } }
+    /// What each token may do in the built-in project: everything, except the reviewer, which gets only what the review needs.
+    fn actions(self) -> &'static str { match self { Self::Reviewer => REVIEWER_ACTIONS, _ => "*" } }
+    fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent, Self::Reviewer => &s.reviewer } }
+    fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref(), Self::Reviewer => s.pending_reviewer.as_deref() } }
+    fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token), Self::Reviewer => s.pending_reviewer = Some(token) } }
     fn complete(self, s: &mut Secrets, token: String) { match self {
         Self::Owner => { s.owner = token; s.pending_owner = None; }
         Self::Worker => { s.worker = token; s.pending_worker = None; }
         Self::Agent => { s.agent = token; s.pending_agent = None; }
+        Self::Reviewer => { s.reviewer = token; s.pending_reviewer = None; }
     } }
 }
+
+/// The principals this database still lacks. The agent and the reviewer came after the first
+/// release: installs that already have the owner and worker register them alone.
+fn missing_principals(s: &Secrets) -> Vec<ManagedPrincipal> {
+    ManagedPrincipal::ALL.into_iter().filter(|p| !s.registered || match p {
+        ManagedPrincipal::Agent => !s.agent_registered,
+        ManagedPrincipal::Reviewer => !s.reviewer_registered,
+        _ => false,
+    }).collect()
+}
+
+/// The hourly AI review (`arkism capture review`): risk calls and advice on the waiting review
+/// candidates, with the reviewer's own token. `tick` counts minutes since the app started.
+fn review_due(tick: u64) -> bool { tick % 60 == 20 }
 
 fn managed_token_status(data: &[u8], id: &str) -> Result<bool, String> {
     #[derive(serde::Deserialize)]
@@ -2945,9 +3000,45 @@ mod tests {
 
     #[test]
     fn managed_principals_are_issued_with_their_own_roles() {
-        for (principal, id, role) in [(ManagedPrincipal::Owner, "management:owner", "human"), (ManagedPrincipal::Worker, "worker", "service"), (ManagedPrincipal::Agent, "agent", "agent")] {
+        for (principal, id, role) in [(ManagedPrincipal::Owner, "management:owner", "human"), (ManagedPrincipal::Worker, "worker", "service"), (ManagedPrincipal::Agent, "agent", "agent"), (ManagedPrincipal::Reviewer, "arkism-memory-reviewer", "service")] {
             assert_eq!((principal.id(), principal.role()), (id, role));
         }
+    }
+
+    #[test]
+    fn the_reviewer_may_list_search_and_classify_but_never_decide() {
+        assert_eq!(ManagedPrincipal::Reviewer.actions(), REVIEWER_ACTIONS);
+        let actions: Vec<&str> = REVIEWER_ACTIONS.split(',').collect();
+        for needed in ["db:read", "db:write", "review:memory_candidates", "classify:memory_candidates", "search:memories", "context:read", "read:memories", "read:memory_relations"] {
+            assert!(actions.contains(&needed), "the review needs {needed}");
+        }
+        assert!(actions.iter().all(|a| *a != "*" && !a.starts_with("transition:") && !a.starts_with("write:") && !a.starts_with("delete:")), "{actions:?}");
+        for principal in [ManagedPrincipal::Owner, ManagedPrincipal::Worker, ManagedPrincipal::Agent] {
+            assert_eq!(principal.actions(), "*");
+        }
+    }
+
+    #[test]
+    fn the_ai_review_runs_once_an_hour() {
+        assert_eq!((0..1440).filter(|t| review_due(*t)).count(), 24);
+        assert!(review_due(20) && review_due(80) && !review_due(0));
+    }
+
+    #[test]
+    fn installs_from_before_the_reviewer_register_it_alone() {
+        let dir = std::env::temp_dir().join(format!("arkism-reviewer-upgrade-test-{}", secret().unwrap()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("runtime.json"), br#"{"admin":"a","init":"i","app":"p","owner":"o","worker":"w","agent":"g","pg_port":1,"api_port":2,"registered":true,"agent_registered":true,"archive_key":"k"}"#).unwrap();
+        let rt = Runtime::new(None, dir.clone());
+        let mut secrets = rt.secrets().unwrap();
+        assert_eq!(secrets.reviewer.len(), 64);
+        assert_eq!(rt.secrets().unwrap().reviewer, secrets.reviewer, "the new token is saved before anything registers it");
+        assert_eq!(missing_principals(&secrets).iter().map(|p| p.id()).collect::<Vec<_>>(), ["arkism-memory-reviewer"]);
+        secrets.reviewer_registered = true;
+        assert!(missing_principals(&secrets).is_empty());
+        secrets.registered = false; // a new database registers every principal again
+        assert_eq!(missing_principals(&secrets).len(), ManagedPrincipal::ALL.len());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -2963,8 +3054,10 @@ mod tests {
         assert_eq!(token_file, dir.join("agent.token"));
         assert_eq!(fs::read_to_string(&token_file).unwrap(), secrets.agent);
         assert_eq!(fs::read_to_string(dir.join("owner.token")).unwrap(), secrets.owner, "the app's own jobs keep the owner token");
+        assert_eq!(fs::read_to_string(dir.join(REVIEWER_TOKEN)).unwrap(), secrets.reviewer, "the AI review gets its own token");
+        assert!(secrets.reviewer != secrets.owner && secrets.reviewer != secrets.agent);
         rt.write_agent_connection(None, None, None).unwrap();
-        assert!(!token_file.exists() && !dir.join("owner.token").exists());
+        assert!(!token_file.exists() && !dir.join("owner.token").exists() && !dir.join(REVIEWER_TOKEN).exists());
         fs::remove_dir_all(dir).unwrap();
     }
 

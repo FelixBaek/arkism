@@ -961,6 +961,19 @@ record, and the worker embeds them.
 The host's AI reviewer (`arkism capture review`, and `drain` under the session
 processor) gives each waiting memory candidate a risk call. A person still
 decides every candidate; the call only orders the review list and adds advice.
+It runs under its own credential, `ARKISM_REVIEW_TOKEN_FILE` (never the owner
+token). Register that principal with role `service` and only these grants in the
+space: `db:read`, `db:write`, `review:memory_candidates`,
+`classify:memory_candidates`, `search:memories`, `context:read`,
+`read:memories` and `read:memory_relations`, for example
+`memory-principal --principal arkism-memory-reviewer --role service --actions
+db:read,db:write,review:memory_candidates,classify:memory_candidates,search:memories,context:read,read:memories,read:memory_relations`.
+It can then list, search, read and classify, but not approve, reject, write or
+delete. The `classifier` role is not enough: listing candidates and searching
+write audit rows that its database guard refuses. Without the credential the
+review logs `reviewer_credential_required` and classifies nothing. The desktop
+app registers this principal, writes `reviewer.token` beside the owner token and
+runs `arkism capture review` once an hour.
 It runs in tiers, cheapest first, and an item a tier decides never reaches the
 next one:
 
