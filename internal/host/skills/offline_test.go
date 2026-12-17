@@ -71,7 +71,7 @@ func (f *fakeSyncServer) setPage(cursor, answer string) {
 	f.pages[cursor] = answer
 }
 
-// offlineRouter is swapRouter with a token, the real network path and the offline cache on.
+// offlineRouter is swapRouter (which keeps the real routerRequest) with a token and the offline cache on.
 func offlineRouter(t *testing.T, base string) {
 	t.Helper()
 	swapRouter(t)
@@ -81,9 +81,6 @@ func offlineRouter(t *testing.T, base string) {
 	}
 	agentTok := agentTokenFile
 	routerTokenFile, agentTokenFile, routerBaseURL, routerOffline = tok, tok, base, true
-	routerRequest = func(path string, payload any) (map[string]any, error) {
-		return postJSON(path, payload, routerTokenFile, func(code int) error { return routerRefusal(code) })
-	}
 	t.Cleanup(func() { agentTokenFile = agentTok })
 	t.Setenv("ARKISM_WORKSPACE", "ws-a")
 	t.Setenv("ARKISM_PROJECT", "proj-a")
