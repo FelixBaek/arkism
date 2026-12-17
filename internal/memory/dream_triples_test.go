@@ -154,15 +154,32 @@ func TestDreamTriplesHumanAssertionReplacesAuto(t *testing.T) {
 	}
 }
 
+// "A replaced B with C" says C took B's place; A is neither replaced nor the replacement.
+func TestRuleTriplesReadReplacedWithOnlyBetweenNeighbours(t *testing.T) {
+	ents := []*NamedEntity{{ID: "b", Name: "Borealis"}, {ID: "p", Name: "Provider"}, {ID: "r", Name: "Riverpod"}}
+	got := ruleTriples(tripleNote{memory: Record{Text: "Borealis replaced Provider with Riverpod for state management."}, entities: ents})
+	if len(got) != 1 || got[0].source != "p" || got[0].relation != "replaced_by" || got[0].target != "r" {
+		t.Fatalf("want only Provider replaced_by Riverpod, got %+v", got)
+	}
+	ents = append(ents, &NamedEntity{ID: "a", Name: "Arkism"})
+	got = ruleTriples(tripleNote{memory: Record{Text: "Arkism uses Provider and Riverpod."}, entities: ents})
+	if len(got) != 2 || got[0].target != "p" || got[1].target != "r" || got[1].source != "a" || got[1].relation != "uses" {
+		t.Fatalf("a listed name lost its relation: %+v", got)
+	}
+}
+
 func TestRuleTriplesReadEnglishAndKorean(t *testing.T) {
 	ents := []*NamedEntity{{ID: "a", Name: "Arkism"}, {ID: "p", Name: "Postgres"}, {ID: "m", Name: "MySQL", Aliases: []string{"마이에스큐엘"}}}
 	for text, want := range map[string]string{
-		"Arkism uses Postgres.":          "a uses p",
-		"MySQL was replaced by Postgres": "m replaced_by p",
-		"Postgres replaced MySQL.":       "m replaced_by p",
-		"Arkism는 Postgres를 사용한다.":        "a uses p",
-		"마이에스큐엘을 Postgres로 교체했다":         "m replaced_by p",
-		"Arkism and Postgres":            "",
+		"Arkism uses Postgres.":                           "a uses p",
+		"MySQL was replaced by Postgres":                  "m replaced_by p",
+		"Postgres replaced MySQL.":                        "m replaced_by p",
+		"Arkism는 Postgres를 사용한다.":                         "a uses p",
+		"마이에스큐엘을 Postgres로 교체했다":                          "m replaced_by p",
+		"Arkism and Postgres":                             "",
+		"Arkism replaced MySQL with Postgres for search.": "m replaced_by p",
+		"Arkism swapped MySQL with Postgres":              "m replaced_by p",
+		"Arkism uses MySQL and Postgres":                  "a uses m",
 	} {
 		got := ruleTriples(tripleNote{memory: Record{Text: text}, entities: ents})
 		desc := ""
