@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
@@ -170,5 +171,23 @@ func TestCaptureClaimEvidenceBenchmarkAggregateLegacy(t *testing.T) {
 		if claim["basis"] != want || claim["archive_messages"] != nil {
 			t.Fatalf("legacy claim %d basis=%v archive=%v", i, claim["basis"], claim["archive_messages"])
 		}
+	}
+}
+
+// A long Korean claim stays within the server's byte limits (4000 text, 500 reason, 128 subject)
+// and keeps whole characters, instead of being clipped by characters and refused as invalid_claim.
+func TestCaptureClaimKoreanClipsToServerByteLimits(t *testing.T) {
+	long := strings.Repeat("가", 3000)
+	claims, err := buildClaims([]any{map[string]any{"text": long, "reason": strings.Repeat("나", 400), "subject": strings.Repeat("다", 100) + " "}}, "", nil, nil)
+	if err != nil || len(claims) != 1 {
+		t.Fatal(err, claims)
+	}
+	claim := claims[0].(map[string]any)
+	text, reason, subject := claim["text"].(string), claim["reason"].(string), claim["subject"].(string)
+	if len(text) > 4000 || len(reason) > 500 || len(subject) > 128 || !utf8.ValidString(text+reason+subject) {
+		t.Fatalf("over the server limit or split: text %d reason %d subject %d bytes", len(text), len(reason), len(subject))
+	}
+	if len(text) < 3990 || strings.TrimSpace(subject) != subject || subject == "" {
+		t.Fatalf("clipped too much or left space: text %d bytes, subject %q", len(text), subject)
 	}
 }
