@@ -1,0 +1,61 @@
+name: Docs site
+
+# Builds the static docs site from guide/*.md (go run ./tools/docsite) and
+# publishes it with GitHub Pages. It does nothing until the owner turns it on:
+# enable Pages with "GitHub Actions" as the source, then set the repository
+# variable ARKISM_DOCS_PAGES to "on" (guide/development.md, "Docs site").
+# The link check itself runs with the Go tests (tools/docsite/site_test.go).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "guide/**"
+      - "tools/docsite/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.ARKISM_DOCS_PAGES == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the site
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+        run: go run ./tools/docsite -out "$RUNNER_TEMP/site"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: vars.ARKISM_DOCS_PAGES == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
