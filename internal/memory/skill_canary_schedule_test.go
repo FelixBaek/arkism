@@ -208,7 +208,7 @@ func TestScheduledSkillCanaryEvaluationAppliesOnce(t *testing.T) {
 		t.Fatal("lock", err)
 	}
 	dueIn(t, c.runCanaryJob(t, trial.ID), skillCanaryEvalBusyWait)
-	if _, err = c.f.svc.EvaluateSkillCanary(testCtx, c.f.human, c.skillID, SkillCanaryEvaluateInput{Scope: scopeA}); !errors.Is(err, ErrConflict) {
+	if _, err = c.f.svc.EvaluateSkillCanary(testCtx, c.f.human, c.skillID, SkillCanaryEvaluateInput{Scope: scopeA}); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "holds its lock") {
 		t.Fatal("evaluation ran while another held the canary", err)
 	}
 	release()

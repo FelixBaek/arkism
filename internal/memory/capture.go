@@ -270,6 +270,11 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	transient := false
 	for i, c := range in.Claims {
 		item, err := s.defendedClaim(ctx, token, in, settings, c)
+		if errors.Is(err, errSpaceKEKMissing) {
+			// Every claim of the request lands in the same space, so no claim could be written: the
+			// whole request is refused (503 naming MEMORY_KEK, as other writes), and no receipt is kept.
+			return CaptureResult{}, err
+		}
 		if err != nil {
 			item = CaptureItem{Status: "rejected", Reason: captureErrorCode(err), DedupeKey: item.DedupeKey}
 			transient = transient || captureTransient(err, c, item.Reason)

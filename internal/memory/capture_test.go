@@ -1,7 +1,9 @@
 package memory
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -296,5 +298,40 @@ func TestCaptureTagsRepositorySpecificMemories(t *testing.T) {
 	bad.Repo = " spaced "
 	if r := f.captureAndReview(f.human, captureInput(scopeA, "evt-repo-bad", bad)); r[0].Status != "rejected" {
 		t.Fatal(r)
+	}
+}
+
+// keylessRepo refuses every candidate or source write as a store without a KEK refuses a write
+// into an encrypted space (space_seal.go); the in-memory store has no encryption of its own.
+type keylessRepo struct{ Repository }
+
+type keylessTx struct{ Tx }
+
+func (r keylessRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
+	return r.Repository.Transaction(ctx, func(ctx context.Context, tx Tx) error { return fn(ctx, keylessTx{tx}) })
+}
+
+func (t keylessTx) Insert(ctx context.Context, col string, r Record) error {
+	if slices.Contains(spaceEncryptedCollections, col) {
+		return errSpaceKEKMissing
+	}
+	return t.Tx.Insert(ctx, col, r)
+}
+
+// A capture into an encrypted space on a server without the key fails as a whole with the
+// reason that names MEMORY_KEK (HTTP 503), not as a 200 with an opaque per-claim rejection,
+// and keeps no receipt, so the same event is captured once the key is there.
+func TestCaptureIntoEncryptedSpaceWithoutKeyNamesTheKey(t *testing.T) {
+	f := newFixture(t)
+	plain := f.svc.Repo
+	f.svc.Repo = keylessRepo{plain}
+	in := captureInput(scopeA, "keyless", explicit("Answer in Korean"), explicit("Keep answers short"))
+	_, err := f.svc.Capture(testCtx, f.agent, in)
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, errSpaceKEKMissing) || !strings.Contains(err.Error(), "MEMORY_KEK") {
+		t.Fatal("capture without the key", err)
+	}
+	f.svc.Repo = plain
+	if items := f.capture(f.agent, in); items[0].Status != "candidate" || items[1].Status != "candidate" {
+		t.Fatalf("the event was not captured once the key was back: %+v", items)
 	}
 }

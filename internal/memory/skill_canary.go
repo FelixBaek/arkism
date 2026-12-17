@@ -90,11 +90,11 @@ func pointSkillCanary(ctx context.Context, tx Tx, trial Record) error {
 	if err != nil {
 		return err
 	}
-	if _, live, e := liveSkillCanary(ctx, tx, prior); e != nil || live {
+	if running, live, e := liveSkillCanary(ctx, tx, prior); e != nil || live {
 		if e != nil {
 			return e
 		}
-		return ErrConflict
+		return reasonError{ErrConflict, "canary: skill " + trial.SkillID + " already has a live canary (trial " + running.ID + "); stop that trial or let its evaluation finish first"}
 	}
 	prev := prior.Revision
 	prior.Kind, prior.Status, prior.Target = skillCanaryKind, "active", &target

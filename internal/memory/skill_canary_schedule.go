@@ -32,6 +32,9 @@ const (
 // errSkillCanaryBusy: another evaluation holds this skill's canary; the caller skips this run.
 var errSkillCanaryBusy = errors.New("skill canary: another evaluation holds this skill")
 
+// errSkillCanaryLocked is the 409 a caller gets while errSkillCanaryBusy holds.
+var errSkillCanaryLocked = reasonError{ErrConflict, "canary: another evaluation of this skill (a scheduled one included) holds its lock; try again when it finishes"}
+
 // skillCanaryEvalEvery reads MEMORY_SKILL_CANARY_EVAL_EVERY: a Go duration from 1m to 30d, 0
 // turns the scheduled evaluation off, anything else keeps the 6h default.
 func skillCanaryEvalEvery() time.Duration {

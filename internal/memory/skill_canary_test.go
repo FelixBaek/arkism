@@ -97,11 +97,15 @@ func TestExecuteSkillToolRunsOnlyApprovedVersions(t *testing.T) {
 			t.Fatalf("tool name %q: %v", name, err)
 		}
 	}
-	if _, err = c.execute(c.base.Record.ID, "missing", `{}`); !errors.Is(err, ErrNotFound) {
+	// The 404 says where and how the module must be stored, not only that it is missing.
+	if _, err = c.execute(c.base.Record.ID, "missing", `{}`); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "tools/missing.wasm.b64") || !strings.Contains(err.Error(), skillToolDataURI) {
 		t.Fatal("missing tool", err)
 	}
-	if _, err = c.execute(c.base.Record.ID, "echo", `not json`); !errors.Is(err, ErrInvalid) {
+	if _, err = c.execute(c.base.Record.ID, "echo", `not json`); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "input:") {
 		t.Fatal("invalid input", err)
+	}
+	if _, err = c.execute(c.base.Record.ID, "echo", `"`+strings.Repeat("a", 70<<10)+`"`); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "64 KiB") {
+		t.Fatal("input over the limit", err)
 	}
 	if _, err = c.execute("skill-unknown", "echo", `{}`); !errors.Is(err, ErrNotFound) {
 		t.Fatal("unknown version", err)
@@ -126,8 +130,13 @@ func TestSkillToolModuleChecksPinnedBinary(t *testing.T) {
 	}
 	item.Bundle.Files = item.Bundle.Files[1:]
 	item.Bundle.Files[0].Content = base64.StdEncoding.EncodeToString([]byte("not a module"))
-	if _, err := skillToolModule(item, "echo"); !errors.Is(err, ErrInvalid) {
+	if _, err := skillToolModule(item, "echo"); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), skillToolDataURI) {
 		t.Fatal("not a module", err)
+	}
+	// A bare base64 file the secret check withheld is named as withheld, with the format that is kept.
+	item.Bundle.Files[0] = SkillBundleFile{Path: "tools/echo.wasm.b64", Omitted: "secret"}
+	if _, err := skillToolModule(item, "echo"); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "withheld") || !strings.Contains(err.Error(), skillToolDataURI) {
+		t.Fatal("withheld module", err)
 	}
 }
 
@@ -261,7 +270,7 @@ func TestSkillCanaryServesSessionArms(t *testing.T) {
 		t.Fatal("assignment without a canary", item.Canary)
 	}
 	trial := c.startCanary(t, "canary-one", 50)
-	if _, err = c.f.svc.StartSkillCanary(testCtx, c.f.human, c.skillID, SkillCanaryStartInput{Scope: scopeA, EventID: "canary-two", CandidateID: c.approved.ID, Runtime: "codex", TrafficWeight: 10}); !errors.Is(err, ErrConflict) {
+	if _, err = c.f.svc.StartSkillCanary(testCtx, c.f.human, c.skillID, SkillCanaryStartInput{Scope: scopeA, EventID: "canary-two", CandidateID: c.approved.ID, Runtime: "codex", TrafficWeight: 10}); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "already has a live canary (trial "+trial.ID+")") {
 		t.Fatal("second live canary", err)
 	}
 	if _, err = c.f.svc.StartSkillCanary(testCtx, c.f.agent, c.skillID, SkillCanaryStartInput{Scope: scopeA, EventID: "agent", CandidateID: c.approved.ID, Runtime: "codex", TrafficWeight: 10}); !errors.Is(err, ErrDenied) {
@@ -485,5 +494,14 @@ func TestSkillCanaryCLI(t *testing.T) {
 	}
 	if parent, err := c.f.svc.Repo.Get(testCtx, colSkills, scopeA, c.skillID); err != nil || parent.ActiveVersion != c.base.Record.ID {
 		t.Fatal("dry run changed the skill", err)
+	}
+}
+
+// A canary of a version no person approved yet is a 409 that says why.
+func TestSkillCanaryStartNamesAnIneligibleCandidate(t *testing.T) {
+	c := canarySkillFixture(t)
+	_, err := c.f.svc.StartSkillCanary(testCtx, c.f.human, c.skillID, SkillCanaryStartInput{Scope: scopeA, EventID: "early", CandidateID: c.proposed.Record.ID, Runtime: "codex", TrafficWeight: 10})
+	if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "is not an approved version") {
+		t.Fatal("unapproved candidate", err)
 	}
 }

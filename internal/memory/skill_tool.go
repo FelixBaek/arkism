@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -53,18 +54,31 @@ type SkillToolResult struct {
 // skillToolSlots bounds concurrent guest runs; each may hold up to 64 MiB.
 var skillToolSlots = make(chan struct{}, 4)
 
-func validSkillToolInput(id, name string, in SkillToolInput) bool {
-	return validScope(in.Scope) && validRunLabel(id, 256) && skillToolName.MatchString(name) && validRunLabel(in.VersionID, 256) &&
-		(in.TrialID == "" || validRunLabel(in.TrialID, 128) && trialRuntime(in.Runtime)) && (in.TrialID != "" || in.Runtime == "") &&
-		len(in.Input) > 0 && len(in.Input) <= skillToolInputMax && json.Valid(in.Input)
+// skillToolInputError names the first field of an execute request that is wrong (nil when none is).
+func skillToolInputError(id, name string, in SkillToolInput) error {
+	switch {
+	case !validScope(in.Scope) || !validRunLabel(id, 256):
+		return invalidf("scope and skill id: required")
+	case !skillToolName.MatchString(name):
+		return invalidf("name: a tool name matches %s", skillToolName)
+	case !validRunLabel(in.VersionID, 256):
+		return invalidf("version_id: required, the version load_skill returned")
+	case in.TrialID != "" && !(validRunLabel(in.TrialID, 128) && trialRuntime(in.Runtime)) || in.TrialID == "" && in.Runtime != "":
+		return invalidf("trial_id and runtime: a trial needs both, a stable run neither")
+	case len(in.Input) > skillToolInputMax:
+		return invalidf("input: %d bytes, over the limit of %d bytes (64 KiB)", len(in.Input), skillToolInputMax)
+	case len(in.Input) == 0 || !json.Valid(in.Input):
+		return invalidf("input: one JSON value is required")
+	}
+	return nil
 }
 
 // ExecuteSkillTool runs a tool of the exact version the caller loaded. The version is resolved
 // with the same authorization, source and bundle checks as load_skill; only an approved
 // version (or the active candidate of the named trial) runs.
 func (s *Service) ExecuteSkillTool(ctx context.Context, token, id, name string, in SkillToolInput) (SkillToolResult, error) {
-	if !validSkillToolInput(id, name, in) {
-		return SkillToolResult{}, ErrInvalid
+	if err := skillToolInputError(id, name, in); err != nil {
+		return SkillToolResult{}, err
 	}
 	item, err := s.resolveSkillToolVersion(ctx, token, id, in)
 	if err != nil {
@@ -162,18 +176,29 @@ func skillToolModule(item ResolvedSkill, name string) ([]byte, error) {
 	has := func(p string) bool { _, ok := byPath[p]; return ok }
 	encoded := byPath[PinnedCompanionPath("tools/"+name+".wasm.b64", item.SkillID, item.sourcePath(), has)]
 	if encoded.Path == "" || encoded.Omitted != "" {
-		return nil, ErrNotFound
+		return nil, skillToolModuleMissing(name, encoded)
 	}
 	text := strings.TrimPrefix(strings.TrimSpace(encoded.Content), skillToolDataURI)
 	module, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(text), ""))
 	if err != nil || len(module) < 8 || string(module[:4]) != "\x00asm" {
-		return nil, ErrInvalid
+		return nil, invalidf("tools/%s.wasm.b64: not a WebAssembly module; %s", name, skillToolModuleFormat)
 	}
 	binary := byPath[PinnedCompanionPath("tools/"+name+".wasm", item.SkillID, item.sourcePath(), has)]
 	if binary.Path != "" && binary.SHA256 != ContentHash(string(module)) {
 		return nil, ErrConflict
 	}
 	return module, nil
+}
+
+// skillToolModuleFormat is how a module must be stored, for the errors that find it missing or unreadable.
+const skillToolModuleFormat = "store the module as tools/<name>.wasm.b64 holding one line data:application/wasm;base64,<module> (a bare base64 file is withheld by the secret check)"
+
+// skillToolModuleMissing is the 404 for a bundle without a runnable module, saying where it must be.
+func skillToolModuleMissing(name string, encoded SkillBundleFile) error {
+	if encoded.Path != "" {
+		return reasonError{ErrNotFound, fmt.Sprintf("tool %s: %s was withheld (%s); %s", name, encoded.Path, encoded.Omitted, skillToolModuleFormat)}
+	}
+	return reasonError{ErrNotFound, fmt.Sprintf("tool %s: the bundle has no tools/%s.wasm.b64; %s", name, name, skillToolModuleFormat)}
 }
 
 // skillToolFiles is the read-only view the guest sees under /bundle: the stored text files.
