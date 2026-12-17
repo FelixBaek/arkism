@@ -137,7 +137,12 @@ func undoDreamChange(ctx context.Context, tx Tx, scope Scope, runID string, i in
 	}
 	now := time.Now().UTC()
 	for j := len(c.Rows) - 1; j >= 0; j-- {
-		if err = undoDreamRow(ctx, tx, scope, c.Rows[j], principal, now); err != nil {
+		if c.Rows[j].Collection == dreamRelationRows {
+			err = undoDreamRelation(ctx, tx, scope, runID, c.Rows[j], principal)
+		} else {
+			err = undoDreamRow(ctx, tx, scope, c.Rows[j], principal, now)
+		}
+		if err != nil {
 			return err
 		}
 	}

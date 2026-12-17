@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"time"
 )
 
 // Graph relations are explicit human assertions supported by approved memory,
@@ -22,6 +23,18 @@ type KnowledgeRelationInput struct {
 type KnowledgeRelation struct {
 	KnowledgeRelationInput
 	AssertedBy string `json:"asserted_by"`
+	// Provenance is "auto" for a relation the dream applied from an approved memory
+	// (dream_triples.go); empty for a person's assertion.
+	Provenance string `json:"provenance,omitempty"`
+	// Weight is an auto relation's extraction confidence, in (0, 1]; a person's assertion weighs 1
+	// and leaves it out.
+	Weight float64 `json:"weight,omitempty"`
+	// ValidFrom and ValidUntil bound when the relation holds; unset is always. Expansion and the
+	// recall entity lane follow only relations valid now.
+	ValidFrom  *time.Time `json:"valid_from,omitempty"`
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+	// dreamRun is the dream run that applied an auto relation, so its undo removes the row.
+	dreamRun string
 }
 type KnowledgeGraphInput struct {
 	Scope    Scope       `json:"scope"`
@@ -96,16 +109,18 @@ func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in Kno
 	return out, nil
 }
 
-// Expansion is directed, breadth-first and bounded to three hops and fifty
-// returned edges. Each inspected edge requires readable, live evidence; denied
-// nodes cannot become a bridge into otherwise accessible parts of the graph.
+// Expansion is directed, breadth-first and bounded to three hops (two by default) and fifty
+// returned edges. It follows only relations valid now. The store reads the candidate subgraph in
+// one pass (a recursive query on Postgres, knowledge_graph_walk.go) under a hard scan bound that is
+// independent of the authorized result count; the walk below then rechecks each edge's evidence,
+// so a denied node cannot become a bridge into otherwise accessible parts of the graph.
 func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in KnowledgeGraphInput) (KnowledgeGraphResult, error) {
 	out := KnowledgeGraphResult{Items: []KnowledgeRelation{}, Authority: AuthorityDataOnly}
 	if !validKnowledgeGraphInput(in) {
 		return out, ErrInvalid
 	}
 	if in.MaxDepth == 0 {
-		in.MaxDepth = 1
+		in.MaxDepth = knowledgeGraphDefaultDepth
 	}
 	if in.Limit == 0 {
 		in.Limit = 20
@@ -119,93 +134,94 @@ func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in Kno
 	if !ok {
 		return out, ErrUnavailable
 	}
-	finish := func() (KnowledgeGraphResult, error) {
-		// Authorizers may use the same one-connection database pool. Recheck
-		// before opening the transaction, then fence these exact snapshots.
-		snapshots := map[Ref]string{}
-		for _, edge := range out.Items {
-			r, e := s.Repo.Get(ctx, colMemories, in.Scope, edge.Evidence.ID)
-			if e != nil {
-				return KnowledgeGraphResult{}, e
-			}
-			if !validKnowledgeEvidence(r, edge.Evidence, in.Scope) {
-				return KnowledgeGraphResult{}, ErrConflict
-			}
-			if _, e = s.authorize(ctx, token, "read:memories", in.Scope, r.ID, structuredText(r)); e != nil {
-				return KnowledgeGraphResult{}, e
-			}
-			snapshots[edge.Evidence] = searchHitHash(HitFromRecord(colMemories, r))
-		}
-		err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-			checked := searchReadTx{Tx: tx}
-			for _, edge := range out.Items {
-				r, e := checked.Get(ctx, colMemories, in.Scope, edge.Evidence.ID)
-				if e != nil {
-					return e
-				}
-				if !validKnowledgeEvidence(r, edge.Evidence, in.Scope) || searchHitHash(HitFromRecord(colMemories, r)) != snapshots[edge.Evidence] {
-					return ErrConflict
-				}
-				if e = checkSources(ctx, checked, r); e != nil {
-					return e
-				}
-			}
-			return audit(ctx, tx, in.Scope, actor.PrincipalID, "read:knowledge_graph", ContentHash(structuredText(in)))
-		})
-		if err != nil {
-			return KnowledgeGraphResult{}, err
-		}
-		return out, nil
+	edges, truncated, err := knowledgeSubgraph(ctx, store, in, time.Now())
+	if err != nil {
+		return KnowledgeGraphResult{}, err
 	}
+	out.Truncated = truncated
+	if err = s.walkKnowledgeSubgraph(ctx, token, in, edges, &out); err != nil {
+		return KnowledgeGraphResult{}, err
+	}
+	return s.fenceKnowledgeGraph(ctx, token, actor, in, out)
+}
+
+// walkKnowledgeSubgraph visits the subgraph breadth-first from in.Start, keeping each edge whose
+// evidence the caller can read; a node is expanded only once it was reached over such an edge.
+func (s *Service) walkKnowledgeSubgraph(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, out *KnowledgeGraphResult) error {
+	next := knowledgeAdjacency(edges)
 	frontier := []GraphEntity{in.Start}
 	seen := map[GraphEntity]bool{in.Start: true}
-	// Hard scan bound is independent of authorized result count.
-	inspected := 0
 	for depth := 0; depth < in.MaxDepth && len(frontier) > 0; depth++ {
-		next := []GraphEntity{}
+		reached := []GraphEntity{}
 		for _, node := range frontier {
-			remaining := 200 - inspected
-			if remaining <= 0 {
-				out.Truncated = true
-				return finish()
-			}
-			edges, e := store.KnowledgeRelations(ctx, in.Scope, node, remaining+1)
-			if e != nil {
-				return KnowledgeGraphResult{}, e
-			}
-			if len(edges) > remaining {
-				edges = edges[:remaining]
-				out.Truncated = true
-			}
-			inspected += len(edges)
-			for _, edge := range edges {
+			for _, edge := range next[node] {
 				if !knowledgeEdgeCandidate(edge, in.Scope, node) {
 					continue
 				}
-				ok, e := s.readableKnowledgeEvidence(ctx, token, in.Scope, edge)
-				if e != nil {
-					return KnowledgeGraphResult{}, e
+				ok, err := s.readableKnowledgeEvidence(ctx, token, in.Scope, edge)
+				if err != nil {
+					return err
 				}
 				if !ok {
 					continue
 				}
 				if len(out.Items) == in.Limit {
 					out.Truncated = true
-					return finish()
+					return nil
 				}
 				out.Items = append(out.Items, edge)
 				if !seen[edge.Target] {
 					seen[edge.Target] = true
-					next = append(next, edge.Target)
+					reached = append(reached, edge.Target)
 				}
 			}
 		}
-		frontier = next
+		frontier = reached
 	}
-	return finish()
+	return nil
+}
+
+// fenceKnowledgeGraph rechecks every returned edge's evidence and fences those exact snapshots in
+// one transaction with the read audit. Authorizers may use the same one-connection database pool,
+// so the authorization runs before the transaction opens.
+func (s *Service) fenceKnowledgeGraph(ctx context.Context, token string, actor Decision, in KnowledgeGraphInput, out KnowledgeGraphResult) (KnowledgeGraphResult, error) {
+	snapshots := map[Ref]string{}
+	for _, edge := range out.Items {
+		r, e := s.Repo.Get(ctx, colMemories, in.Scope, edge.Evidence.ID)
+		if e != nil {
+			return KnowledgeGraphResult{}, e
+		}
+		if !validKnowledgeEvidence(r, edge.Evidence, in.Scope) {
+			return KnowledgeGraphResult{}, ErrConflict
+		}
+		if _, e = s.authorize(ctx, token, "read:memories", in.Scope, r.ID, structuredText(r)); e != nil {
+			return KnowledgeGraphResult{}, e
+		}
+		snapshots[edge.Evidence] = searchHitHash(HitFromRecord(colMemories, r))
+	}
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		checked := searchReadTx{Tx: tx}
+		for _, edge := range out.Items {
+			r, e := checked.Get(ctx, colMemories, in.Scope, edge.Evidence.ID)
+			if e != nil {
+				return e
+			}
+			if !validKnowledgeEvidence(r, edge.Evidence, in.Scope) || searchHitHash(HitFromRecord(colMemories, r)) != snapshots[edge.Evidence] {
+				return ErrConflict
+			}
+			if e = checkSources(ctx, checked, r); e != nil {
+				return e
+			}
+		}
+		return audit(ctx, tx, in.Scope, actor.PrincipalID, "read:knowledge_graph", ContentHash(structuredText(in)))
+	})
+	if err != nil {
+		return KnowledgeGraphResult{}, err
+	}
+	return out, nil
 }
 func validKnowledgeGraphInput(in KnowledgeGraphInput) bool {
-	return validScope(in.Scope) && validGraphEntity(in.Start) && in.MaxDepth >= 0 && in.MaxDepth <= 3 && in.Limit >= 0 && in.Limit <= 50
+	return validScope(in.Scope) && validGraphEntity(in.Start) && in.MaxDepth >= 0 && in.MaxDepth <= knowledgeGraphMaxDepth && in.Limit >= 0 && in.Limit <= 50
 }
 func knowledgeEdgeCandidate(edge KnowledgeRelation, scope Scope, node GraphEntity) bool {
 	return edge.Scope == scope && edge.Source == node && validGraphEntity(edge.Target) && edge.Evidence.Collection == colMemories

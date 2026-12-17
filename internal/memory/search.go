@@ -54,6 +54,9 @@ type SearchInput struct {
 	QueryTime *time.Time `json:"query_time,omitempty"`
 	// GraphDepth is how many steps the graph and causal lanes walk from the top hits (default 2, at most 3).
 	GraphDepth int `json:"graph_depth,omitempty"`
+	// IncludeGraph adds the entity_graph lane: memories that name an entity related, over a
+	// knowledge graph relation valid now, to an entity a top hit names (recall_entity_graph.go).
+	IncludeGraph bool `json:"include_graph,omitempty"`
 	// MinScore (0..1) drops hits whose final score is below it; explain counts them.
 	MinScore float64 `json:"min_score,omitempty"`
 	// Rerank false skips every reranker for this search; omitted or true keeps the server
@@ -129,7 +132,7 @@ type ScoredHit struct {
 }
 
 // laneByReason names the lane each search reason comes from (existing policy).
-var laneByReason = map[string]string{reasonExactKeyword: "exact", reasonTextSearch: "keyword", reasonVector: "vector", "relation": "relation", reasonTemporal: "temporal", reasonGraph: "graph", reasonCausal: "causal", reasonSemantic: "semantic"}
+var laneByReason = map[string]string{reasonExactKeyword: "exact", reasonTextSearch: "keyword", reasonVector: "vector", "relation": "relation", reasonTemporal: "temporal", reasonGraph: "graph", reasonCausal: "causal", reasonSemantic: "semantic", reasonEntityGraph: "entity_graph"}
 
 // hitLanes lists the lanes that found a fused hit, in a fixed order.
 func hitLanes(reasons []string) []string {
@@ -246,7 +249,11 @@ func fusionHitWeight(hit Hit) float64 {
 		return weight
 	}
 	if slices.ContainsFunc(hit.Reasons, isNeighborReason) {
-		return graphLaneWeight * math.Pow(graphHopDecay, float64(max(hit.graphHops, 1)-1))
+		weight := graphLaneWeight
+		if slices.Contains(hit.Reasons, reasonEntityGraph) {
+			weight = entityGraphLaneWeight
+		}
+		return weight * math.Pow(graphHopDecay, float64(max(hit.graphHops, 1)-1))
 	}
 	if hit.termShare > 0 {
 		return hit.termShare
