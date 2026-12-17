@@ -114,9 +114,9 @@ func TestPostgresAPIKeyUseAndEnd(t *testing.T) {
 	if _, found, _ := p.AppTokenSession(testCtx, writeKey); found {
 		t.Fatal("an expired key has a session")
 	}
-	// Erasing the space ends its keys.
+	// Erasing the space ends its keys that are not revoked yet: the expired one and the new one.
 	thirdKey, _ := newAPIKeyPG(t, p, owner, "read", "")
-	if n, err := p.revokeAPIKeySpace(boundContext(owner), scopeA); err != nil || n != 1 {
+	if n, err := p.revokeAPIKeySpace(boundContext(owner), scopeA); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	assertAPIKeyActions(t, p, thirdKey, nil, []string{"read:memories"})

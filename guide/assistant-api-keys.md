@@ -6,7 +6,7 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 ## What you need
 
 - A memoryd the app can reach over HTTPS on port 443. For an app that runs in the cloud, that means
-  [public mode](public-mode.md) behind TLS; never expose memoryd to the internet without it.
+  public mode (`ARKISM_PUBLIC=on`, described in the public mode guide) behind TLS; never expose memoryd to the internet without it.
 - An API key. Keys are made by the owner of the space, in the Arkism app under
   **Settings › Connection › Connected apps · API keys**, or with `POST /v1/api-keys` (below).
 
