@@ -64,6 +64,12 @@ func (p *Postgres) EraseSpace(ctx context.Context, space Scope, only *spaceClear
 			counts[name] = n
 		}
 	}
+	// An erased space's OAuth grants end with it (migration 0018).
+	if n, err := p.revokeOAuthSpace(ctx, space); err != nil {
+		return counts, err
+	} else if n > 0 {
+		counts["oauth_grants"] = n
+	}
 	err = p.countDeleted(ctx, counts, `WITH d AS (DELETE FROM memory_records WHERE workspace_id=$1 AND project_id=$2 RETURNING collection) SELECT collection, count(*) FROM d GROUP BY 1`, space.WorkspaceID, space.ProjectID)
 	if err != nil {
 		return counts, err

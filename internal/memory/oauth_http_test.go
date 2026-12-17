@@ -1,0 +1,307 @@
+package memory
+
+import (
+	"encoding/json"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestOAuthOffByDefault(t *testing.T) {
+	f := newFixture(t)
+	h := handler(f.svc, 5*time.Second)
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/.well-known/oauth-authorization-server"}, {"POST", "/oauth/register"}, {"GET", "/oauth/authorize"},
+		{"POST", "/oauth/token"}, {"POST", "/oauth/revoke"}, {"GET", "/v1/oauth/session"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(c.method, c.path, strings.NewReader("{}")))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s %s = %d without OAuth", c.method, c.path, w.Code)
+		}
+	}
+}
+
+func TestNewOAuthServerPublicURL(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://arkism.example.com": true, "https://Arkism.Example.com/": true, "http://127.0.0.1:8443": true, "http://localhost:9000": true,
+		"http://arkism.example.com": false, "https://arkism.example.com/base": false, "https://u:p@arkism.example.com": false,
+		"https://arkism.example.com?x=1": false, "": false, "ftp://arkism.example.com": false,
+	} {
+		o, err := NewOAuthServer(raw, "")
+		if (err == nil) != ok {
+			t.Fatalf("%q accepted=%v", raw, err == nil)
+		}
+		if ok && (o.Resource != o.Issuer+"/mcp" || strings.ToLower(o.Issuer) != o.Issuer) {
+			t.Fatalf("%q -> %q %q", raw, o.Issuer, o.Resource)
+		}
+	}
+}
+
+func TestOAuthRegistrationRules(t *testing.T) {
+	good := oauthRegistration{RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/callback", "http://localhost/cb", "http://[::1]:9/cb"}, ClientName: "Claude"}
+	if code := good.validate(); code != "" {
+		t.Fatal(code)
+	}
+	for _, uri := range []string{"http://claude.ai/cb", "https://claude.ai/cb#frag", "javascript:alert(1)", "myapp://cb", "https://user@claude.ai/cb", "/relative", "https://"} {
+		in := oauthRegistration{RedirectURIs: []string{uri}}
+		if in.validate() != "invalid_redirect_uri" {
+			t.Fatal("accepted", uri)
+		}
+	}
+	if (&oauthRegistration{RedirectURIs: good.RedirectURIs, TokenEndpointAuthMethod: "client_secret_basic"}).validate() != "invalid_client_metadata" {
+		t.Fatal("confidential client accepted")
+	}
+	if (&oauthRegistration{RedirectURIs: good.RedirectURIs, GrantTypes: []string{"client_credentials"}}).validate() != "invalid_client_metadata" {
+		t.Fatal("client_credentials accepted")
+	}
+}
+
+// oauthHTTP drives memoryd's OAuth routes with a real database.
+type oauthHTTP struct {
+	t        *testing.T
+	p        *Postgres
+	h        http.Handler
+	o        *OAuthServer
+	owner    string
+	clientID string
+	redirect string
+}
+
+func newOAuthHTTP(t *testing.T) *oauthHTTP {
+	t.Helper()
+	pg := newOAuthPGFixture(t)
+	f := newFixture(t)
+	auth, err := NewPostgresAuthorizer(pg.p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := NewOAuthServer("https://arkism.example.com", pg.agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Repo, f.svc.Auth, f.svc.OAuth = pg.p, auth, o
+	return &oauthHTTP{t: t, p: pg.p, h: handler(f.svc, 10*time.Second), o: o, owner: pg.owner, redirect: "https://claude.ai/api/mcp/auth_callback"}
+}
+
+func (c *oauthHTTP) do(req *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, req)
+	return w
+}
+
+func (c *oauthHTTP) form(path string, v url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	return c.do(req)
+}
+
+func (c *oauthHTTP) register() {
+	c.t.Helper()
+	body := `{"client_name":"Claude","redirect_uris":["` + c.redirect + `"],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"]}`
+	w := c.do(httptest.NewRequest("POST", "/oauth/register", strings.NewReader(body)))
+	var out struct {
+		ClientID string `json:"client_id"`
+	}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &out) != nil || !oauthClientID.MatchString(out.ClientID) {
+		c.t.Fatalf("register = %d %s", w.Code, w.Body)
+	}
+	c.clientID = out.ClientID
+}
+
+func (c *oauthHTTP) authorizeURL(challenge, resource, scope string) string {
+	q := url.Values{"response_type": {"code"}, "client_id": {c.clientID}, "redirect_uri": {c.redirect}, "state": {"st-1"},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "resource": {resource}, "scope": {scope}}
+	return "/oauth/authorize?" + q.Encode()
+}
+
+var consentRequestField = regexp.MustCompile(`name="request" value="([^"]+)"`)
+
+// consent opens the page and submits it; it returns the answer to the submit.
+func (c *oauthHTTP) consent(verifier, token, access string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	page := c.do(httptest.NewRequest("GET", c.authorizeURL(oauthS256(verifier), c.o.Resource, "arkism:read arkism:write"), nil))
+	m := consentRequestField.FindStringSubmatch(page.Body.String())
+	cookies := page.Result().Cookies()
+	if page.Code != http.StatusOK || m == nil || len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode {
+		c.t.Fatalf("consent page = %d %v", page.Code, cookies)
+	}
+	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") || page.Header().Get("X-Frame-Options") != "DENY" {
+		c.t.Fatalf("consent page can be framed: %q", csp)
+	}
+	return c.form("/oauth/authorize", url.Values{"request": {html.UnescapeString(m[1])}, "owner_token": {token}, "workspace_id": {scopeA.WorkspaceID},
+		"project_id": {scopeA.ProjectID}, "access": {access}, "decision": {"approve"}}, cookies[0])
+}
+
+func (c *oauthHTTP) approve(verifier, access string) string {
+	c.t.Helper()
+	w := c.consent(verifier, c.owner, access)
+	loc, err := url.Parse(w.Header().Get("Location"))
+	if w.Code != http.StatusSeeOther || err != nil || !strings.HasPrefix(loc.String(), c.redirect+"?") ||
+		loc.Query().Get("state") != "st-1" || loc.Query().Get("iss") != c.o.Issuer || loc.Query().Get("code") == "" {
+		c.t.Fatalf("approve = %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	return loc.Query().Get("code")
+}
+
+type oauthTokens struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int    `json:"expires_in"`
+	Scope        string `json:"scope"`
+	Error        string `json:"error"`
+}
+
+func (c *oauthHTTP) token(v url.Values) (int, oauthTokens) {
+	c.t.Helper()
+	w := c.form("/oauth/token", v, nil)
+	var out oauthTokens
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		c.t.Fatal(w.Body)
+	}
+	if w.Code == http.StatusOK && w.Header().Get("Cache-Control") != "no-store" {
+		c.t.Fatal("token answer may be cached")
+	}
+	return w.Code, out
+}
+
+func (c *oauthHTTP) exchange(code, verifier, redirect, resource string) (int, oauthTokens) {
+	return c.token(url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}, "client_id": {c.clientID},
+		"redirect_uri": {redirect}, "resource": {resource}})
+}
+
+func (c *oauthHTTP) refresh(refresh string) (int, oauthTokens) {
+	return c.token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {c.clientID}, "resource": {c.o.Resource}})
+}
+
+func (c *oauthHTTP) session(access string) int {
+	req := httptest.NewRequest("GET", "/v1/oauth/session", nil)
+	req.Header.Set("Authorization", "Bearer "+access)
+	return c.do(req).Code
+}
+
+const oauthHTTPVerifier = "http-verifier-0123456789-0123456789-0123456789"
+
+// Discovery, registration, consent with PKCE, the token, its session, refresh
+// with rotation, reuse revoking the family, and the owner's list and revoke.
+func TestPostgresOAuthHTTPFlow(t *testing.T) {
+	c := newOAuthHTTP(t)
+	meta := c.do(httptest.NewRequest("GET", "/.well-known/oauth-authorization-server", nil))
+	var m map[string]any
+	if meta.Code != 200 || json.Unmarshal(meta.Body.Bytes(), &m) != nil || m["issuer"] != c.o.Issuer || m["registration_endpoint"] != c.o.Issuer+"/oauth/register" ||
+		!strings.Contains(meta.Body.String(), `"code_challenge_methods_supported":["S256"]`) {
+		t.Fatalf("metadata = %d %s", meta.Code, meta.Body)
+	}
+	c.register()
+	code := c.approve(oauthHTTPVerifier, "read")
+	if status, out := c.exchange(code, oauthHTTPVerifier+"-wrong", c.redirect, c.o.Resource); status != 400 || out.Error != "invalid_grant" {
+		t.Fatalf("bad verifier = %d %+v", status, out)
+	}
+	code = c.approve(oauthHTTPVerifier, "read")
+	if status, out := c.exchange(code, oauthHTTPVerifier, "https://claude.ai/other", c.o.Resource); status != 400 || out.Error != "invalid_grant" {
+		t.Fatalf("wrong redirect = %d %+v", status, out)
+	}
+	code = c.approve(oauthHTTPVerifier, "read")
+	if status, out := c.exchange(code, oauthHTTPVerifier, c.redirect, "https://other.example.com/mcp"); status != 400 || out.Error != "invalid_target" {
+		t.Fatalf("wrong resource = %d %+v", status, out)
+	}
+	status, first := c.exchange(code, oauthHTTPVerifier, c.redirect, c.o.Resource)
+	if status != 200 || first.AccessToken == "" || first.RefreshToken == "" || first.Scope != "arkism:read" || first.ExpiresIn < 3500 || first.ExpiresIn > 3600 {
+		t.Fatalf("exchange = %d %+v", status, first)
+	}
+	if c.session(first.AccessToken) != 200 || c.session(c.owner) != 401 {
+		t.Fatal("session does not tell an OAuth token from the owner token")
+	}
+	status, second := c.refresh(first.RefreshToken)
+	if status != 200 || second.AccessToken == first.AccessToken || second.RefreshToken == first.RefreshToken || c.session(first.AccessToken) != 401 || c.session(second.AccessToken) != 200 {
+		t.Fatalf("refresh = %d %+v", status, second)
+	}
+	if status, out := c.refresh(first.RefreshToken); status != 400 || out.Error != "invalid_grant" || c.session(second.AccessToken) != 401 {
+		t.Fatalf("reuse = %d %+v", status, out)
+	}
+	oauthOwnerAndClientRevoke(t, c)
+	kinds := map[string]bool{}
+	for _, r := range pgCollection(t, c.p, "audit_events") {
+		kinds[r.Kind] = true
+	}
+	for _, k := range []string{"oauth:approve", "oauth:issue", "oauth:refresh", "oauth:revoke_reuse", "oauth:revoke"} {
+		if !kinds[k] {
+			t.Fatal("no audit event", k, kinds)
+		}
+	}
+}
+
+// oauthOwnerAndClientRevoke: the owner lists and revokes a grant through the
+// API, and a client revokes its own token (RFC 7009).
+func oauthOwnerAndClientRevoke(t *testing.T, c *oauthHTTP) {
+	_, third := c.exchange(c.approve(oauthHTTPVerifier, "write"), oauthHTTPVerifier, c.redirect, c.o.Resource)
+	if third.Scope != "arkism:read arkism:write" {
+		t.Fatalf("write scope = %+v", third)
+	}
+	list := httptest.NewRequest("GET", "/v1/oauth/grants?workspace_id="+scopeA.WorkspaceID+"&project_id="+scopeA.ProjectID, nil)
+	list.Header.Set("Authorization", "Bearer "+c.owner)
+	var grants OAuthGrantList
+	if w := c.do(list); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &grants) != nil || len(grants.Items) != 2 {
+		t.Fatalf("list = %d %s", w.Code, w.Body)
+	}
+	live := grants.Items[0]
+	revoke := httptest.NewRequest("POST", "/v1/oauth/grants/"+live.ID+"/revoke", strings.NewReader(`{"scope":{"workspace_id":"`+scopeA.WorkspaceID+`","project_id":"`+scopeA.ProjectID+`"}}`))
+	revoke.Header.Set("Authorization", "Bearer "+c.owner)
+	if w := c.do(revoke); w.Code != 200 || !strings.Contains(w.Body.String(), `"revoked":true`) || c.session(third.AccessToken) != 401 {
+		t.Fatalf("owner revoke = %d %s", w.Code, w.Body)
+	}
+	// RFC 7009 on a fresh grant.
+	_, fourth := c.exchange(c.approve(oauthHTTPVerifier, "read"), oauthHTTPVerifier, c.redirect, c.o.Resource)
+	if w := c.form("/oauth/revoke", url.Values{"token": {fourth.RefreshToken}, "client_id": {c.clientID}}, nil); w.Code != 200 || c.session(fourth.AccessToken) != 401 {
+		t.Fatalf("client revoke = %d", w.Code)
+	}
+}
+
+// Before the client and redirect URI are known good, errors stay on the page.
+func TestPostgresOAuthAuthorizeErrors(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.register()
+	challenge := oauthS256(oauthHTTPVerifier)
+	unknown := strings.Replace(c.authorizeURL(challenge, c.o.Resource, ""), c.clientID, "client_unknown_abcdefghijkl", 1)
+	if w := c.do(httptest.NewRequest("GET", unknown, nil)); w.Code != 400 || w.Header().Get("Location") != "" {
+		t.Fatalf("unknown client = %d %q", w.Code, w.Header().Get("Location"))
+	}
+	evil := strings.Replace(c.authorizeURL(challenge, c.o.Resource, ""), url.QueryEscape(c.redirect), url.QueryEscape("https://evil.example/cb"), 1)
+	if w := c.do(httptest.NewRequest("GET", evil, nil)); w.Code != 400 || w.Header().Get("Location") != "" {
+		t.Fatalf("open redirect = %d %q", w.Code, w.Header().Get("Location"))
+	}
+	for target, want := range map[string]string{
+		c.authorizeURL(challenge, "https://other.example.com/mcp", ""):                   "invalid_target",
+		c.authorizeURL(challenge, c.o.Resource, "admin"):                                 "invalid_scope",
+		c.authorizeURL("short", c.o.Resource, ""):                                        "invalid_request",
+		strings.Replace(c.authorizeURL(challenge, c.o.Resource, ""), "S256", "plain", 1): "invalid_request",
+	} {
+		w := c.do(httptest.NewRequest("GET", target, nil))
+		loc, _ := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusFound || loc == nil || loc.Query().Get("error") != want || loc.Query().Get("state") != "st-1" {
+			t.Fatalf("%s = %d %q", want, w.Code, w.Header().Get("Location"))
+		}
+	}
+	// The wrong token, a missing CSRF cookie and a deny.
+	if w := c.consent(oauthHTTPVerifier, testPrincipalToken("not-the-owner"), "read"); w.Code != http.StatusForbidden {
+		t.Fatalf("wrong owner token = %d", w.Code)
+	}
+	page := c.do(httptest.NewRequest("GET", c.authorizeURL(challenge, c.o.Resource, ""), nil))
+	m := consentRequestField.FindStringSubmatch(page.Body.String())
+	v := url.Values{"request": {html.UnescapeString(m[1])}, "owner_token": {c.owner}, "workspace_id": {scopeA.WorkspaceID}, "project_id": {scopeA.ProjectID}, "decision": {"approve"}}
+	if w := c.form("/oauth/authorize", v, nil); w.Code != 400 || w.Header().Get("Location") != "" {
+		t.Fatalf("missing CSRF cookie = %d", w.Code)
+	}
+	v.Set("decision", "deny")
+	if w := c.form("/oauth/authorize", v, page.Result().Cookies()[0]); w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "error=access_denied") {
+		t.Fatalf("deny = %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

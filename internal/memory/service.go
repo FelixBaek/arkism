@@ -36,6 +36,8 @@ type Service struct {
 	SkillAutomationPolicies []SkillAutomationPolicy
 	// GoogleLogin, when set, lets the desktop app trade a Google sign-in for its token.
 	GoogleLogin *GoogleLogin
+	// OAuth, when set, is the authorization server for the remote MCP endpoint (oauth_server.go).
+	OAuth *OAuthServer
 	// Unsplash, when set, searches card background photos for teams and automations.
 	Unsplash *Unsplash
 	// ReadinessToken binds /readyz's blob-root check to the service principal
