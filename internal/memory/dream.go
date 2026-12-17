@@ -398,6 +398,9 @@ func (d *dreamer) save(ctx context.Context, first bool) error {
 		if err != nil {
 			return err
 		}
+		// An instant activation's run stays while it can still be undone (capture_instant.go).
+		now := time.Now().UTC()
+		runs = slices.DeleteFunc(runs, func(r Record) bool { return instantKept(r, now) })
 		slices.SortFunc(runs, func(a, b Record) int { return b.CreatedAt.Compare(a.CreatedAt) })
 		if len(runs) >= dreamRunsMax {
 			old = runs[dreamRunsMax-1:]

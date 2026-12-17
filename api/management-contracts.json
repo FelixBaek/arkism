@@ -551,6 +551,17 @@
     },
     {
       "method": "post",
+      "path": "/v1/memories/{id}/undo-activation",
+      "request": "UndoActivationInput",
+      "response": "DreamUndoResult",
+      "summary": "Undo a memory's instant activation inside its undo window (human principals only)",
+      "description": "A space with activation instant (or MEMORY_ACTIVATION=instant) activates a low-risk claim the user stated at capture, logged as a one-item dream run with trigger instant and reason \"instant (undo window)\". This undoes that run like POST /v1/dream_runs/{id}/undo: the memory becomes rejected and the claim waits in review again, tagged dream-undone. Only within MEMORY_INSTANT_UNDO_WINDOW (24h by default) of the capture; after it the answer is 409 undo_window_closed and the memory is edited or forgotten through the normal paths. A memory that was not activated instantly is 404. A later edit of the memory blocks the undo (conflicts). Needs write:maintenance_proposals and transition:memories.",
+      "required_body": [
+        "scope"
+      ]
+    },
+    {
+      "method": "post",
       "path": "/v1/memories/{id}/expiry",
       "request": "MemoryExpiryInput",
       "response": "Record",

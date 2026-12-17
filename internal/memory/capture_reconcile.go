@@ -112,6 +112,12 @@ func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInp
 		item.Status, item.Reason = "candidate", "merge_proposed"
 		return item
 	}
+	if in.activation == activationInstant {
+		if ok, _ := s.activateInstantly(ctx, token, scope, cand); ok {
+			item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", cand.ID
+			return item
+		}
+	}
 	// Authorship describes evidence, not consent to store the extracted wording.
 	item.Status, item.Reason = "candidate", "review_required"
 	return item

@@ -2033,3 +2033,7 @@ class ArkismClient(BaseClient):
     def post_v1_memory_candidates_prescore(self, body=None):
         """POST /v1/memory_candidates/prescore — Pre-score waiting candidates with the server's decision engine"""
         return self.request("POST", "/v1/memory_candidates/prescore", None, body)
+
+    def post_v1_memories_id_undo_activation(self, id, body=None):
+        """POST /v1/memories/{id}/undo-activation — Undo a memory's instant activation inside its undo window (human principals only)"""
+        return self.request("POST", f"/v1/memories/{urllib.parse.quote(id, safe='')}/undo-activation", None, body)

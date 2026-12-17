@@ -18,7 +18,8 @@ import (
 // dedupe and promotion live here so every client behaves the same way.
 //
 // Extraction never approves a claim, even with a human owner's credential or
-// basis=explicit_user. A person must review the resulting candidate separately.
+// basis=explicit_user, unless the space opted into instant activation (capture_instant.go); otherwise
+// the dream or a person reviews the resulting candidate separately.
 // Corrections never overwrite and are marked as conflicts.
 
 // captureAutomaticEvents are the events a hook extracts on its own; a space with extraction off refuses them.
@@ -115,6 +116,8 @@ type CaptureInput struct {
 	zone *time.Location
 	// gateUntil ends the merge gate's wait on the embedder for the whole request (captureGateBudget).
 	gateUntil time.Time
+	// activation is the space's activation setting (capture_instant.go).
+	activation string
 }
 
 type CaptureItem struct {
@@ -266,6 +269,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	}
 	in.zone = cmp.Or(in.zone, settings.zone())
 	in.gateUntil = started.Add(s.captureGateBudget())
+	in.activation = settings.Activation
 	out := CaptureResult{Items: make([]CaptureItem, len(in.Claims))}
 	transient := false
 	for i, c := range in.Claims {

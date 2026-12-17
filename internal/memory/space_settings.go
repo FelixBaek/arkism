@@ -144,7 +144,7 @@ func validExtractionSettings(c SpaceConfig) error {
 	}
 	if len(c.ExtractionStrategies) > spaceStrategiesMax || c.ExtractionDefaultStrategy != "" && !spaceStrategyName.MatchString(c.ExtractionDefaultStrategy) ||
 		c.MemoryLanguage != "" && c.MemoryLanguage != memoryLanguageAuto && !memoryLanguageTag.MatchString(c.MemoryLanguage) ||
-		!slices.Contains(captureModes, c.CaptureMode) || !slices.Contains(captureDensities, c.CaptureDensity) || !validDecisionModels(c.DecisionModels) {
+		!slices.Contains(captureModes, c.CaptureMode) || !slices.Contains(captureDensities, c.CaptureDensity) || !slices.Contains(activationModes, c.Activation) || !validDecisionModels(c.DecisionModels) {
 		return ErrInvalid
 	}
 	if c.DefaultTimezone != "" {
@@ -365,6 +365,19 @@ func applyEntityInput(c *SpaceConfig, in SpaceConfigInput) {
 	}
 }
 
+// applyCaptureInput copies the capture fields a PUT or PATCH sent: whose words, how dense, and when
+// a captured claim becomes active.
+func applyCaptureInput(c *SpaceConfig, in SpaceConfigInput) {
+	for _, f := range []struct {
+		in  *string
+		out *string
+	}{{in.CaptureMode, &c.CaptureMode}, {in.CaptureDensity, &c.CaptureDensity}, {in.Activation, &c.Activation}} {
+		if f.in != nil {
+			*f.out = strings.TrimSpace(*f.in)
+		}
+	}
+}
+
 // applyExtractionInput copies the extraction fields a PUT or PATCH sent.
 func applyExtractionInput(c *SpaceConfig, in SpaceConfigInput) {
 	if in.ExtractionMission != nil {
@@ -403,12 +416,7 @@ func applyExtractionInput(c *SpaceConfig, in SpaceConfigInput) {
 	if in.RecallSessionArchives != nil || in.resets.sessionArchives {
 		c.RecallSessionArchives = in.RecallSessionArchives
 	}
-	if in.CaptureMode != nil {
-		c.CaptureMode = strings.TrimSpace(*in.CaptureMode)
-	}
-	if in.CaptureDensity != nil {
-		c.CaptureDensity = strings.TrimSpace(*in.CaptureDensity)
-	}
+	applyCaptureInput(c, in)
 	if in.DecisionModels != nil {
 		c.DecisionModels = *in.DecisionModels
 	}
@@ -528,7 +536,7 @@ func (s *Service) serverSpaceDefaults() SpaceConfig {
 		RecallLaneWeights: serverLaneWeights(), EntityResolution: entityResolvePropose, EntitiesAllowFreeForm: &on, EntityFreeTypes: &off,
 		ExtractionChunkSize: fileExtractChunkRunes, ExtractCausal: &model, DefaultTimezone: usageZone().String(),
 		MemoryLanguage: memoryLanguageAuto, WorkStateCandidates: &off, StoreDocumentText: &on, RecallSessionArchives: &off,
-		CaptureMode: captureModeUser, CaptureDensity: captureDensityDefault, DecisionModels: map[string]string{decisionTaskConsolidation: decisionModelOff, decisionTaskRefresh: decisionModelOff, decisionTaskDelta: decisionModelOff, decisionTaskReflect: decisionModelOff, decisionTaskRecall: decisionModelOff}}
+		CaptureMode: captureModeUser, CaptureDensity: captureDensityDefault, Activation: serverActivation(), DecisionModels: map[string]string{decisionTaskConsolidation: decisionModelOff, decisionTaskRefresh: decisionModelOff, decisionTaskDelta: decisionModelOff, decisionTaskReflect: decisionModelOff, decisionTaskRecall: decisionModelOff}}
 }
 
 func inheritSetting[T any](out *SpaceConfig, layers []spaceLayer, src map[string]string, name string, field func(*SpaceConfig) *T, set func(T) bool) {
@@ -608,6 +616,7 @@ func resolveExtraction(out *SpaceConfig, layers []spaceLayer, src map[string]str
 	inheritSetting(out, layers, src, "recall_session_archives", func(c *SpaceConfig) **bool { return &c.RecallSessionArchives }, func(v *bool) bool { return v != nil })
 	inheritSetting(out, layers, src, "capture_mode", func(c *SpaceConfig) *string { return &c.CaptureMode }, str)
 	inheritSetting(out, layers, src, "capture_density", func(c *SpaceConfig) *string { return &c.CaptureDensity }, str)
+	inheritSetting(out, layers, src, "activation", func(c *SpaceConfig) *string { return &c.Activation }, str)
 	inheritSetting(out, layers, src, "decision_models", func(c *SpaceConfig) *map[string]string { return &c.DecisionModels }, func(v map[string]string) bool { return len(v) > 0 })
 }
 
