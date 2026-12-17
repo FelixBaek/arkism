@@ -55,6 +55,7 @@ type daemonWorkerStep struct {
 	nextSweep, nextWatch     time.Time
 	nextDeriveSeed           time.Time
 	nextBatchResume          time.Time
+	nextConnectorSync        time.Time
 }
 
 func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptions, control *desktopcontrol.Controller) error {
@@ -114,8 +115,20 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 		}
 		w.nextBatchResume = time.Now().Add(time.Hour)
 	}
+	w.connectorPass(op)
 	slog.Debug("memory worker iteration")
 	if err := w.service.WorkOnce(op, w.token); err != nil && !errors.Is(err, memory.ErrNotFound) {
 		slog.Warn("memory job deferred; see scoped job status")
 	}
+}
+
+// connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.
+func (w *daemonWorkerStep) connectorPass(op context.Context) {
+	if w.recovery || time.Now().Before(w.nextConnectorSync) {
+		return
+	}
+	if _, err := w.service.RunConnectorSyncs(op, w.token); err != nil {
+		slog.Warn("connector sync deferred; retried in five minutes")
+	}
+	w.nextConnectorSync = time.Now().Add(5 * time.Minute)
 }

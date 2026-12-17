@@ -113,6 +113,26 @@ func configureDaemonPolicies(svc *memory.Service) error {
 		svc.WebhookKey = decoded
 	}
 	svc.WebhookAllowPrivate = os.Getenv("ARKISM_WEBHOOK_ALLOW_PRIVATE") == "1"
+	return configureConnectors(svc)
+}
+
+// configureConnectors reads the connector settings: the sealing key, the OAuth
+// callback and each provider app's client. Without them no connector can connect.
+func configureConnectors(svc *memory.Service) error {
+	if key := os.Getenv("MEMORY_CONNECTOR_KEY"); key != "" {
+		decoded, err := hex.DecodeString(key)
+		if err != nil || len(decoded) != 32 {
+			return memory.ErrInvalid
+		}
+		svc.ConnectorKey = decoded
+	}
+	svc.ConnectorRedirectURL = strings.TrimSpace(os.Getenv("ARKISM_CONNECTOR_REDIRECT_URL"))
+	svc.ConnectorSchedule = os.Getenv("MEMORY_CONNECTOR_SYNC") == "on"
+	svc.ConnectorApps = map[string]memory.ConnectorApp{}
+	for _, app := range []string{"google", "notion"} {
+		prefix := "ARKISM_" + strings.ToUpper(app) + "_"
+		svc.ConnectorApps[app] = memory.ConnectorApp{ClientID: strings.TrimSpace(os.Getenv(prefix + "CLIENT_ID")), ClientSecret: strings.TrimSpace(os.Getenv(prefix + "CLIENT_SECRET"))}
+	}
 	return nil
 }
 func configureDaemonStorage(ctx context.Context, svc *memory.Service, cfg daemonOptions, store string) error {
