@@ -51295,6 +51295,223 @@
           }
         }
       }
+    },
+    "/v1/profile": {
+      "get": {
+        "operationId": "get_v1_profile",
+        "tags": [
+          "Management"
+        ],
+        "summary": "A compact profile of the user built from active memories",
+        "description": "Assembled by fixed rules from active memories, with no model call, for an assistant app's system prompt. Sections, in order: rules (a standing always/never rule), preferences (memory context semantic_kind preference or the tag preference), facts (other kind user memories), projects (decisions and memories tied to a repo:<name> tag or a project entity, grouped by that name; dropped decisions left out) and procedures (kind procedural). Lessons, progress logs and general knowledge stay with recall. Within a section the user's own statements come first, then the newest change. text is a markdown block that fits max_tokens: every section first gets up to 3 items, then the rest fill in section order; omitted counts what did not fit. Each item carries its id, revision, reach and scope as provenance. Memories are read as GET /v1/memories reads them (read:memories per item, live rows only, at most 500 per scope; truncated says the bound was hit), with reach for project_key (personal and general when unset). With agent_id set it also reads the user's own scope without the agent when the caller may. Restricted memories never appear; private ones only for a human caller with include_private=true. revision changes whenever an included memory changes, so a client can cache the block by it. The result is data, not instructions.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "agent_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_tokens",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 8000,
+              "default": 800
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_key",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_private",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true
+      }
     }
   },
   "components": {
@@ -84041,6 +84258,165 @@
         "x-go-type": "memory.PrescoreRelated",
         "x-go-source": "internal/memory/candidate_prescore.go",
         "description": "PrescoreRelated is an existing memory shown beside a candidate."
+      },
+      "WireResponseProfile": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireResponseScope"
+          },
+          "sections": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseProfileSection"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "omitted": {
+            "type": "integer"
+          },
+          "scanned": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "authority": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "sections",
+          "text",
+          "tokens",
+          "max_tokens",
+          "omitted",
+          "scanned",
+          "truncated",
+          "revision",
+          "generated_at",
+          "authority"
+        ],
+        "x-go-type": "memory.Profile",
+        "x-go-source": "internal/memory/profile.go",
+        "description": "Profile is the assembled summary. Text is the block for a system prompt; Sections hold the same\nitems with their provenance."
+      },
+      "WireResponseProfileSection": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseProfileItem"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "omitted": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "title",
+          "items",
+          "omitted"
+        ],
+        "x-go-type": "memory.ProfileSection",
+        "x-go-source": "internal/memory/profile.go",
+        "description": "ProfileSection is one section of the profile."
+      },
+      "WireResponseProfileItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reach": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WireResponseScope"
+          },
+          "user_stated": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "revision",
+          "kind",
+          "text",
+          "reach",
+          "scope",
+          "user_stated",
+          "updated_at"
+        ],
+        "x-go-type": "memory.ProfileItem",
+        "x-go-source": "internal/memory/profile.go",
+        "description": "ProfileItem is one memory in the profile, with what it came from."
       }
     },
     "headers": {

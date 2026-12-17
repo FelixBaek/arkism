@@ -83,6 +83,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"GET /v1/maintenance_proposals":                        {action: "read:maintenance_proposals", scope: routeQuery},
 	"GET /v1/dream_runs":                                   {action: "read:maintenance_proposals", scope: routeQuery, roles: []string{roleHuman}},
 	"GET /v1/memories":                                     {action: "read:memories", scope: routeQuery},
+	"GET /v1/profile":                                      {action: "read:memories", scope: routeQuery},
 	"GET /v1/memories/{id}/deletion":                       {action: "read:deletion", scope: routeQuery},
 	"GET /v1/memories/{id}/lineage":                        {action: "read:memories", scope: routeQuery},
 	"GET /v1/memories/{id}/management-status":              {action: "read:memories", scope: routeQuery},
