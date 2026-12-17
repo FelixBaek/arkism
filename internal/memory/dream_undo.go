@@ -90,6 +90,9 @@ func (s *Service) UndoDream(ctx context.Context, token, runID string, in DreamUn
 	if run.Status != dreamRunStatus || run.DreamRun == nil {
 		return out, ErrNotFound
 	}
+	if instantUndoClosed(run.DreamRun, time.Now().UTC()) {
+		return out, ErrUndoWindowClosed // past the window the memory is edited or forgotten instead
+	}
 	todo := []int{}
 	for i := len(run.DreamRun.Changes) - 1; i >= 0; i-- {
 		if in.Change == nil || *in.Change == i {

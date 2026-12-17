@@ -70,6 +70,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	registerMemoryreachsuggestionsCoreHTTP(mux, s, stats)
 	registerMaintenanceProposalsCoreHTTP(mux, s, stats)
 	registerDreamRunsCoreHTTP(mux, s)
+	registerUndoActivationHTTP(mux, s)
 	registerSkillsCoreHTTP(mux, s, stats)
 	registerSkilltrialsCoreHTTP(mux, s, stats)
 	registerSkilltrialoutcomesCoreHTTP(mux, s, stats)
@@ -331,6 +332,9 @@ func flowErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, errGenerationReceiptMissing) {
 		return "generation_receipt_missing", http.StatusConflict
+	}
+	if errors.Is(e, ErrUndoWindowClosed) {
+		return "undo_window_closed", http.StatusConflict
 	}
 	return "", 0
 }

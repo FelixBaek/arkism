@@ -122,6 +122,10 @@ type SpaceConfig struct {
 	// candidates). CaptureDensity (durable, balanced, the default, dense, or conversation for talk between people) is how much it keeps.
 	CaptureMode    string `json:"capture_mode,omitempty" bson:"capture_mode,omitempty"`
 	CaptureDensity string `json:"capture_density,omitempty" bson:"capture_density,omitempty"`
+	// Activation is when a captured claim becomes active: dream (the default) waits for the scope's
+	// dream run; instant activates a low-risk claim the user stated at capture, undoable for a window
+	// (capture_instant.go).
+	Activation string `json:"activation,omitempty" bson:"activation,omitempty"`
 	// DecisionModels picks per task the decision engine that settles easy cases before the server
 	// model is asked: off (the default) or a server engine (decision_models.go).
 	DecisionModels map[string]string `json:"decision_models,omitempty" bson:"decision_models,omitempty"`
@@ -191,6 +195,7 @@ type SpaceConfigInput struct {
 	RecallSessionArchives     *bool                       `json:"recall_session_archives,omitempty"`
 	CaptureMode               *string                     `json:"capture_mode,omitempty"`
 	CaptureDensity            *string                     `json:"capture_density,omitempty"`
+	Activation                *string                     `json:"activation,omitempty"`
 	// DecisionModels replaces the stored map ({} hands every task back).
 	DecisionModels      *map[string]string        `json:"decision_models,omitempty"`
 	ReflectDefaults     *SpaceReflectDefaults     `json:"reflect_default_options,omitempty"`
