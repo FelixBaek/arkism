@@ -77,25 +77,33 @@ func (d *dreamer) triples(ctx context.Context) error {
 	}
 	applied := 0
 	for _, n := range notes {
-		for _, t := range found[n.memory.ID] {
-			if applied >= d.set.triples {
-				d.hit("item_limit") // the rest waits for the next run
-				return nil
-			}
-			if d.stop() {
-				return nil
-			}
-			ok, err := d.applyTriple(ctx, t)
-			if err != nil {
-				return err
-			}
-			if ok {
-				applied++
-			}
+		if done, err := d.applyTriples(ctx, found[n.memory.ID], &applied); done || err != nil {
+			return err
 		}
 		d.remember("triples/"+n.memory.ID, n.memory.Revision)
 	}
 	return nil
+}
+
+// applyTriples applies one memory's triples; done ends the stage (cap reached or out of time).
+func (d *dreamer) applyTriples(ctx context.Context, triples []dreamTriple, applied *int) (bool, error) {
+	for _, t := range triples {
+		if *applied >= d.set.triples {
+			d.hit("item_limit") // the rest waits for the next run
+			return true, nil
+		}
+		if d.stop() {
+			return true, nil
+		}
+		ok, err := d.applyTriple(ctx, t)
+		if err != nil {
+			return true, err
+		}
+		if ok {
+			*applied++
+		}
+	}
+	return false, nil
 }
 
 // tripleNotes lists the newest approved memories changed since the last run that name at least

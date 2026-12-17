@@ -149,36 +149,33 @@ func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in Kno
 // evidence the caller can read; a node is expanded only once it was reached over such an edge.
 func (s *Service) walkKnowledgeSubgraph(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, out *KnowledgeGraphResult) error {
 	next := knowledgeAdjacency(edges)
-	frontier := []GraphEntity{in.Start}
-	seen := map[GraphEntity]bool{in.Start: true}
-	for depth := 0; depth < in.MaxDepth && len(frontier) > 0; depth++ {
-		reached := []GraphEntity{}
-		for _, node := range frontier {
-			for _, edge := range next[node] {
-				if !knowledgeEdgeCandidate(edge, in.Scope, node) {
-					continue
-				}
-				ok, err := s.readableKnowledgeEvidence(ctx, token, in.Scope, edge)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					continue
-				}
-				if len(out.Items) == in.Limit {
-					out.Truncated = true
-					return nil
-				}
-				out.Items = append(out.Items, edge)
-				if !seen[edge.Target] {
-					seen[edge.Target] = true
-					reached = append(reached, edge.Target)
-				}
-			}
+	return walkFrontier(in.Start, in.MaxDepth, func(node GraphEntity) ([]GraphEntity, bool, error) {
+		return s.keepKnowledgeEdges(ctx, token, in, next[node], node, out)
+	})
+}
+
+// keepKnowledgeEdges adds a node's edges whose evidence the caller can read; done once the limit is reached.
+func (s *Service) keepKnowledgeEdges(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, node GraphEntity, out *KnowledgeGraphResult) ([]GraphEntity, bool, error) {
+	targets := []GraphEntity{}
+	for _, edge := range edges {
+		if !knowledgeEdgeCandidate(edge, in.Scope, node) {
+			continue
 		}
-		frontier = reached
+		ok, err := s.readableKnowledgeEvidence(ctx, token, in.Scope, edge)
+		if err != nil {
+			return nil, true, err
+		}
+		if !ok {
+			continue
+		}
+		if len(out.Items) == in.Limit {
+			out.Truncated = true
+			return nil, true, nil
+		}
+		out.Items = append(out.Items, edge)
+		targets = append(targets, edge.Target)
 	}
-	return nil
+	return targets, false, nil
 }
 
 // fenceKnowledgeGraph rechecks every returned edge's evidence and fences those exact snapshots in
