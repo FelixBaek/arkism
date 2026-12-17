@@ -266,7 +266,8 @@ func skippable(err error) bool {
 	return networkish(err) || pyType(err) == "KeyError"
 }
 
-// aiReview classifies waiting candidates and conflicts: rules first, the model for the rest, a batch per call.
+// aiReview classifies waiting candidates and conflicts in tiers (ARKISM_REVIEW_TIERS, capture_review_tiers.go):
+// rules first, then optionally the server's decision engine for confident calls, the model for the rest, a batch per call.
 func aiReview(dryRun bool, stdout io.Writer) error {
 	pending := map[string]bool{}
 	if !dryRun {
@@ -294,11 +295,11 @@ func aiReview(dryRun bool, stdout io.Writer) error {
 			return err
 		}
 	}
-	for i := 0; i < len(todo); i += reviewBatch {
-		if err := reviewChunk(todo[i:min(i+reviewBatch, len(todo))], dryRun, stdout); err != nil {
-			return err
-		}
+	run := &reviewRun{tiers: reviewTierConfig(), dryRun: dryRun, stdout: stdout, tally: reviewTally{Rules: len(ruled)}}
+	if err := run.review(todo); err != nil {
+		return err
 	}
+	run.report()
 	return nil
 }
 
@@ -323,85 +324,113 @@ func reviewWaiting(pending map[string]bool) ([]map[string]any, error) {
 	return waiting, nil
 }
 
-// reviewChunk sends one batch of candidates to the model and classifies what it answers.
-func reviewChunk(chunk []map[string]any, dryRun bool, stdout io.Writer) error {
+// reviewInput is one candidate as its tiers see it: the related memories and, for a conflict, the old side.
+type reviewInput struct {
+	c       map[string]any
+	related []map[string]any
+	old     map[string]any
+}
+
+// reviewChunkInputs renders one batch of candidates for the tiers after the rules, each id once (a later
+// duplicate wins); a candidate classified by rule here, or skipped for the next run, is left out.
+func (r *reviewRun) reviewChunkInputs(chunk []map[string]any) ([]reviewInput, error) {
 	batch := map[any]map[string]any{} // {c["id"]: c}: a later duplicate id wins
-	var prompt []string
 	for _, c := range chunk {
 		batch[hashable(c["id"])] = c
 	}
 	seen := map[any]bool{}
+	var inputs []reviewInput
 	for _, c := range chunk {
 		id := hashable(c["id"])
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		item, ok, err := reviewPromptItem(batch[id], dryRun, stdout)
+		in, ok, err := reviewPromptItem(batch[id], r.dryRun, r.stdout, &r.tally)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if ok {
-			prompt = append(prompt, item)
+			inputs = append(inputs, in)
 		}
 	}
-	if len(prompt) == 0 {
+	return inputs, nil
+}
+
+// reviewLLM sends one batch of candidates to the model and classifies what it answers.
+func (r *reviewRun) reviewLLM(items []reviewInput) error {
+	if len(items) == 0 {
 		return nil
 	}
-	out, err := privateModelOr(reviewSystem, "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\n"+strings.Join(prompt, "\n\n"), reviewModel, reviewFallbackFor(reviewModel), 300*time.Second, reviewSchema, "decisions")
+	if !r.tiers.llm {
+		r.tally.Waiting += len(items) // no model tier: they wait for a person or a later run
+		return nil
+	}
+	batch := map[any]map[string]any{}
+	prompt := make([]string, 0, len(items))
+	for _, in := range items {
+		batch[hashable(in.c["id"])] = in.c
+		prompt = append(prompt, redactPrivate(reviewItem(in.c, in.related, in.old)))
+	}
+	model, fallback := reviewCall()
+	r.tally.LLM += len(items)
+	r.tally.LLMCalls++
+	out, err := privateModelOr(reviewSystem, "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\n"+strings.Join(prompt, "\n\n"), model, fallback, 300*time.Second, reviewSchema, "decisions")
 	if err != nil {
 		if t := pyType(err); t != "RuntimeError" && t != "TimeoutExpired" && t != "ValueError" && t != "JSONDecodeError" {
 			return err
 		}
+		r.tally.LLMFailed++
 		metric(kv("event", "ai_review_failure"), kv("error", head(err.Error(), 80)))
 		return nil
 	}
-	return reviewDecisions(out, batch, dryRun, stdout)
+	return reviewDecisions(out, batch, model, r.dryRun, r.stdout)
 }
 
-// reviewPromptItem renders one candidate for the model prompt; ok is false when it is left out
-// (classified by rule, or skipped for the next run).
-func reviewPromptItem(c map[string]any, dryRun bool, stdout io.Writer) (item string, ok bool, err error) {
+// reviewPromptItem gathers one candidate's related memories (and a conflict's old side) for the tiers; ok is false
+// when it is left out (classified by rule, or skipped for the next run).
+func reviewPromptItem(c map[string]any, dryRun bool, stdout io.Writer, tally *reviewTally) (in reviewInput, ok bool, err error) {
 	var old map[string]any
 	if truthy(c["conflict_id"]) {
 		old, err = conflictOld(c)
 		if err != nil {
 			if !networkish(err) && pyType(err) != "KeyError" {
-				return "", false, err
+				return in, false, err
 			}
-			return "", false, nil // cannot show the old side: leave it for the next run
+			return in, false, nil // cannot show the old side: leave it for the next run
 		}
 		if privatePayload(old["id"]) {
-			return "", false, nil
+			return in, false, nil
 		}
 		if !slices.Contains(reviewKinds, old["kind"]) { // its text never reaches the model
 			ruled := []map[string]any{classifyRequest(c, "high", []any{"기존 기억과 모순"}, str(old["id"]))}
-			return "", false, classifyBatch(ruled, "rule", dryRun, stdout)
+			tally.Rules++
+			return in, false, classifyBatch(ruled, "rule", dryRun, stdout)
 		}
 	}
 	query := redactPrivateValue(str(or(c["text"], "")))
 	if privatePayload(query) {
-		return "", false, sessionWait("review_private_content")
+		return in, false, sessionWait("review_private_content")
 	}
 	found, err := reviewSearch(query)
 	if err != nil {
-		return "", false, err
+		return in, false, err
 	}
 	var related []map[string]any
 	for _, r := range found {
 		rm, err := asDict(r)
 		if err != nil {
-			return "", false, err
+			return in, false, err
 		}
 		if !privatePayload(rm["id"]) && !eq(rm["id"], c["id"]) {
 			related = append(related, rm)
 		}
 	}
-	return redactPrivate(reviewItem(c, related, old)), true, nil
+	return reviewInput{c: c, related: related, old: old}, true, nil
 }
 
 // reviewDecisions classifies the candidates the model answered for, each id once.
-func reviewDecisions(out any, batch map[any]map[string]any, dryRun bool, stdout io.Writer) error {
+func reviewDecisions(out any, batch map[any]map[string]any, by string, dryRun bool, stdout io.Writer) error {
 	decisions, err := asList(out)
 	if err != nil {
 		return err
@@ -425,7 +454,7 @@ func reviewDecisions(out any, batch map[any]map[string]any, dryRun bool, stdout 
 		requests = append(requests, withJudgement(classifyRequest(c, risk.(string), list, dupID), d))
 		delete(batch, hashable(d["id"])) // a repeated id in the answer is classified once
 	}
-	return classifyBatch(requests, reviewModel, dryRun, stdout)
+	return classifyBatch(requests, by, dryRun, stdout)
 }
 
 func conflictOld(c map[string]any) (old map[string]any, err error) {

@@ -100,6 +100,9 @@ var llm = func(system, user, model string, timeout time.Duration, schema, key st
 	case "gemini":
 		run = geminiJSON
 	}
+	if strings.HasPrefix(model, reviewAPIPrefix) {
+		run = apiJSON // ARKISM_REVIEW_PROVIDER=openai-compatible (review_provider.go)
+	}
 	out, err := run(ctx, system, user, model, schema)
 	if ctx.Err() != nil {
 		return nil, errTimeoutExpired
