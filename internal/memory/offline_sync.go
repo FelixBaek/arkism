@@ -66,7 +66,7 @@ func ParseSyncCursor(s string) (SyncCursor, error) {
 	}
 	x, q, ok := strings.Cut(s, ".")
 	xid, err1 := strconv.ParseUint(x, 10, 64)
-	seq, err2 := strconv.ParseUint(q, 10, 64)
+	seq, err2 := strconv.ParseUint(q, 10, 63) // change_seq is a bigint
 	if !ok || err1 != nil || err2 != nil || len(s) > 41 {
 		return SyncCursor{}, ErrInvalid
 	}

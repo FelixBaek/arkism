@@ -36,15 +36,15 @@ func (p *Postgres) SyncChanges(ctx context.Context, scope Scope, after SyncCurso
 	rows, err := p.q().Query(ctx, `SELECT kind,collection,id,xid,seq,payload FROM (
  (SELECT 'r' AS kind,collection,id,change_xid AS xid,change_seq AS seq,payload FROM memory_records
   WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4 AND collection IN ('memories','skills')
-   AND change_seq IS NOT NULL AND (change_xid,change_seq)>($5::text::xid8,$6::bigint) AND change_xid<$7::text::xid8
+   AND change_seq IS NOT NULL AND (change_xid,change_seq)>($5::text::xid8,$6::text::bigint) AND change_xid<$7::text::xid8
   ORDER BY change_xid,change_seq LIMIT $8)
  UNION ALL
  (SELECT 't',collection,record_id,change_xid,change_seq,NULL::bytea FROM sync_tombstones
   WHERE workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4
-   AND (change_xid,change_seq)>($5::text::xid8,$6::bigint) AND change_xid<$7::text::xid8
+   AND (change_xid,change_seq)>($5::text::xid8,$6::text::bigint) AND change_xid<$7::text::xid8
   ORDER BY change_xid,change_seq LIMIT $8)) c ORDER BY xid,seq LIMIT $8`,
 		scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID,
-		strconv.FormatUint(after.XID, 10), int64(after.Seq), xminText, limit+1)
+		strconv.FormatUint(after.XID, 10), strconv.FormatUint(after.Seq, 10), xminText, limit+1)
 	if err != nil {
 		return nil, SyncCursor{}, pgErr(err)
 	}
