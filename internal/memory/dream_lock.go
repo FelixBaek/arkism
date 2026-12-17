@@ -26,7 +26,16 @@ var dreamLocks sync.Map
 
 // TryLockDream takes the scope's dream lock on its own pooled session and keeps it until release.
 func (p *Postgres) TryLockDream(ctx context.Context, scope Scope) (func(), bool, error) {
-	if p.pool == nil || checkScope(scope) != nil {
+	if checkScope(scope) != nil {
+		return nil, false, ErrInvalid
+	}
+	return p.tryAdvisoryLock(ctx, "arkism.dream:"+dreamJobID(scope))
+}
+
+// tryAdvisoryLock takes a session advisory lock on key on its own pooled session and keeps it
+// until release; ok is false while another session holds it.
+func (p *Postgres) tryAdvisoryLock(ctx context.Context, key string) (func(), bool, error) {
+	if p.pool == nil {
 		return nil, false, ErrInvalid
 	}
 	conn, err := p.pool.Acquire(ctx)
@@ -34,7 +43,7 @@ func (p *Postgres) TryLockDream(ctx context.Context, scope Scope) (func(), bool,
 		return nil, false, ErrUnavailable
 	}
 	var ok bool
-	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, "arkism.dream:"+dreamJobID(scope)).Scan(&ok); err != nil {
+	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, key).Scan(&ok); err != nil {
 		_ = conn.Hijack().Close(context.WithoutCancel(ctx)) // a cancelled call may still hold the session lock
 		return nil, false, ErrUnavailable
 	}
@@ -46,7 +55,7 @@ func (p *Postgres) TryLockDream(ctx context.Context, scope Scope) (func(), bool,
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		var released bool
-		if err := conn.QueryRow(cleanup, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "arkism.dream:"+dreamJobID(scope)).Scan(&released); err != nil || !released {
+		if err := conn.QueryRow(cleanup, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, key).Scan(&released); err != nil || !released {
 			_ = conn.Hijack().Close(cleanup) // closing the session drops the lock
 			return
 		}

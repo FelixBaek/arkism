@@ -1056,6 +1056,9 @@ func (s *Service) runClaimedJob(ctx context.Context, workerToken string, job *Re
 		}
 		return e == nil, false, e
 	}
+	if job.Kind == skillCanaryEvalKind {
+		return s.runSkillCanaryJob(ctx, workerToken, *job)
+	}
 	if job.Kind == localPreviewKind {
 		e = s.runLocalPreview(ctx, workerToken, *job)
 		return e == nil, false, e

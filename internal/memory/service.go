@@ -1620,19 +1620,8 @@ func (s *Service) ApplySkill(ctx context.Context, token, id string, in ChangeInp
 	}
 	var automation SkillAutomationPolicy
 	if d.Role != roleHuman {
-		automation, e = s.authorizeSkillAutomation(ctx, token, d, in.Scope, id, "")
-		if e != nil {
+		if ctx, automation, e = s.authorizeAutomatedApply(ctx, token, d, id, in, rollback); e != nil {
 			return Record{}, e
-		}
-		// Automatic rollback needs an explicit validated target; never clear all skills.
-		if in.VersionID == "" {
-			return Record{}, ErrDenied
-		}
-		ctx = bindRequestActor(ctx, d)
-		if !rollback {
-			if e = s.authorizeTrialEvidence(ctx, token, d, in, automation); e != nil {
-				return Record{}, e
-			}
 		}
 	}
 	if rollback && in.VersionID == "" {
@@ -1643,6 +1632,30 @@ func (s *Service) ApplySkill(ctx context.Context, token, id string, in ChangeInp
 		unvalidated = s.watchedPreviousVersion(ctx, in, id)
 	}
 	return s.applySkillVersion(ctx, d, automation, id, in, rollback, unvalidated)
+}
+
+// authorizeAutomatedApply is ApplySkill's gate for an agent or service caller: the skill
+// automation policy with its trial evidence, or the scheduled canary evaluation promoting its own
+// candidate (canaryAutoDecides).
+func (s *Service) authorizeAutomatedApply(ctx context.Context, token string, d Decision, id string, in ChangeInput, rollback bool) (context.Context, SkillAutomationPolicy, error) {
+	if !rollback && canaryAutoDecides(ctx, d, in.Scope, id, in.VersionID) {
+		return bindRequestActor(ctx, d), SkillAutomationPolicy{}, nil
+	}
+	automation, e := s.authorizeSkillAutomation(ctx, token, d, in.Scope, id, "")
+	if e != nil {
+		return ctx, automation, e
+	}
+	// Automatic rollback needs an explicit validated target; never clear all skills.
+	if in.VersionID == "" {
+		return ctx, automation, ErrDenied
+	}
+	ctx = bindRequestActor(ctx, d)
+	if !rollback {
+		if e = s.authorizeTrialEvidence(ctx, token, d, in, automation); e != nil {
+			return ctx, automation, e
+		}
+	}
+	return ctx, automation, nil
 }
 
 // restorableBaseVersion names the version the active one replaced when a rollback can restore it,
@@ -1781,7 +1794,7 @@ func activateSkillVersion(ctx context.Context, tx Tx, d Decision, automation Ski
 			return e
 		}
 	}
-	if d.Role == roleService && !rollback {
+	if d.Role == roleService && !rollback && !canaryAutoDecides(ctx, d, in.Scope, id, in.VersionID) {
 		if e = checkAutomaticSkillPromotion(ctx, tx, r, in, automation); e != nil {
 			return e
 		}
