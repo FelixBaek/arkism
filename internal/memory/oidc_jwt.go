@@ -281,7 +281,7 @@ func jwsVerify(kind string, h crypto.Hash, key crypto.PublicKey, digest, sig []b
 	switch pub := key.(type) {
 	case *rsa.PublicKey:
 		if kind == "rsa" {
-			return rsa.VerifyPKCS1v15(pub, h, digest, sig) == nil
+			return rsa.VerifyPKCS1v15(pub, h, digest, sig) == nil // NOSONAR: RS256 signature verification (RFC 7518 3.3), the algorithm OIDC providers sign ID tokens with; nothing is encrypted
 		}
 		return kind == "pss" && rsa.VerifyPSS(pub, h, digest, sig, nil) == nil
 	case *ecdsa.PublicKey:
