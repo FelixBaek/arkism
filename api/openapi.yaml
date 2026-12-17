@@ -51120,6 +51120,181 @@
         },
         "operationId": "postV1SkillGitopsApply"
       }
+    },
+    "/v1/memory_candidates/prescore": {
+      "post": {
+        "operationId": "post_v1_memory_candidates_prescore",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Pre-score waiting candidates with the server's decision engine",
+        "description": "classify:memory_candidates (the host AI reviewer, ARKISM_REVIEW_TIERS=rules,clef,llm). Asks the server's decision engine (Cloudflare Clef-flash, configured with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN) fixed-choice questions about 1..20 candidates: risk high|medium|low, verdict keep|fix|merge|discard and, with related memories (at most 3), relation none|duplicate|contradiction|newer_version and which related memory. Answers carry the most probable choice and its probability only; nothing is written, the caller decides what to accept and records it through /classify. Ids never reach the engine. Each item's transfer is authorized for the caller as external model input (external:decision-model); an item that may not leave is skipped as transfer_denied, an invalid answer as engine_failed, the daily cap (2000 engine calls per scope, 8 items per call) as budget. Engine calls are filed in the provider ledger. available is false, with no items, when the server has no decision engine.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseCandidatePrescoreResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WireRequestCandidatePrescoreInput"
+                  },
+                  {
+                    "required": [
+                      "scope",
+                      "items"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -83712,6 +83887,160 @@
         "x-go-type": "memory.SkillGitPR",
         "x-go-source": "internal/memory/skill_gitops.go",
         "description": "SkillGitPR is the pull request (or, for a local repository, the branch) that carries a draft."
+      },
+      "WireResponseCandidatePrescoreResult": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseCandidatePrescore"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "available",
+          "items"
+        ],
+        "x-go-type": "memory.CandidatePrescoreResult",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "CandidatePrescoreResult: available is false when the server has no decision engine (the host goes straight to\nits model). Each item has the engine's answers, or skipped with why: transfer_denied (the text may not leave),\nengine_failed (no valid answer) or budget (the daily cap is reached)."
+      },
+      "WireResponseCandidatePrescore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "string"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/WireResponsePrescoreAnswer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/WireResponsePrescoreAnswer"
+          },
+          "relation": {
+            "$ref": "#/components/schemas/WireResponsePrescoreAnswer"
+          },
+          "dup_hint": {
+            "$ref": "#/components/schemas/WireResponsePrescoreAnswer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "x-go-type": "memory.CandidatePrescore",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "CandidatePrescore is the engine's answer for one candidate. relation and dup_hint are absent without related\nmemories; dup_hint is the related memory's id."
+      },
+      "WireResponsePrescoreAnswer": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "probability": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "choice",
+          "probability"
+        ],
+        "x-go-type": "memory.PrescoreAnswer",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "PrescoreAnswer is the most probable choice and its probability."
+      },
+      "WireRequestCandidatePrescoreInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireRequestCandidatePrescoreItem"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.CandidatePrescoreInput",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "CandidatePrescoreInput is up to 20 waiting candidates as the host reviewer would show them to its model."
+      },
+      "WireRequestCandidatePrescoreItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "instruction_like": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireRequestPrescoreRelated"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.CandidatePrescoreItem",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "CandidatePrescoreItem is one candidate: its id (echoed back, never sent to the engine), kind, the basis its\nextractor gave (explicit_user or inferred), whether it reads like an instruction, its text and at most three\nrelated memories (conflict marks the memory it was held against)."
+      },
+      "WireRequestPrescoreRelated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "conflict": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.PrescoreRelated",
+        "x-go-source": "internal/memory/candidate_prescore.go",
+        "description": "PrescoreRelated is an existing memory shown beside a candidate."
       }
     },
     "headers": {

@@ -268,6 +268,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/memory_candidates/expire":                    {action: "expire:memory_candidates", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/memory_candidates/review_batch":              {action: "transition:memory_candidates", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman}},
 	"POST /v1/memory_candidates/{id}/classify":             {action: "classify:memory_candidates", scope: routeJSON, limit: 256 << 10},
+	"POST /v1/memory_candidates/prescore":                  {action: "classify:memory_candidates", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/memory_candidates/{id}/deletion/retry":       {action: "retry:deletion", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/memory_candidates/{id}/hold-conflict":        {action: "transition:memory_candidates", scope: routeJSON, limit: 256 << 10, roles: []string{roleHuman, roleService}},
 	"POST /v1/memory_candidates/{id}/reclassify":           {action: "review:memory_candidates", scope: routeJSON, limit: 256 << 10},

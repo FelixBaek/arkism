@@ -165,6 +165,8 @@ func operationCap(operation string) callCap {
 		return callCap{prefix: recallExpandOperation, limit: recallExpandDailyCalls}
 	case strings.HasPrefix(operation, dreamOperationPrefix):
 		return callCap{prefix: dreamOperationPrefix, limit: dreamDailyCalls}
+	case operation == prescoreOperation:
+		return callCap{prefix: prescoreOperation, limit: prescoreDailyCalls}
 	}
 	return callCap{}
 }

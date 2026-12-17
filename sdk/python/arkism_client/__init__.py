@@ -2029,3 +2029,7 @@ class ArkismClient(BaseClient):
     def post_v1_skill_gitops_apply(self, body=None):
         """POST /v1/skill-gitops/apply — Activate the skills a merge on the skills branch imported and retire the deleted ones (human, apply:skills)"""
         return self.request("POST", "/v1/skill-gitops/apply", None, body)
+
+    def post_v1_memory_candidates_prescore(self, body=None):
+        """POST /v1/memory_candidates/prescore — Pre-score waiting candidates with the server's decision engine"""
+        return self.request("POST", "/v1/memory_candidates/prescore", None, body)
