@@ -77,14 +77,14 @@ func (k *keyRepo) RevokeAPIKey(_ context.Context, _ string, scope Scope, id stri
 	return false, ErrNotFound
 }
 
-func (k *keyRepo) APIKeySession(_ context.Context, token string) (APIKeySession, bool, error) {
+func (k *keyRepo) AppTokenSession(_ context.Context, token string) (AppTokenSession, bool, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	key, ok := k.active(tokenDigest(token))
 	if !ok {
-		return APIKeySession{}, false, nil
+		return AppTokenSession{}, false, nil
 	}
-	return APIKeySession{ID: key.ID, Name: key.Name, Access: key.Access, Scope: Scope{WorkspaceID: key.WorkspaceID, ProjectID: key.ProjectID, UserID: key.UserID}}, true, nil
+	return AppTokenSession{ID: key.ID, Name: key.Name, Access: key.Access, Scope: Scope{WorkspaceID: key.WorkspaceID, ProjectID: key.ProjectID, UserID: key.UserID}}, true, nil
 }
 
 func (k *keyRepo) TouchAPIKey(_ context.Context, token string) error {
@@ -114,7 +114,7 @@ type keyAuth struct {
 }
 
 func (a *keyAuth) Authorize(ctx context.Context, token string, req Authorization) (Decision, error) {
-	if !strings.HasPrefix(token, APIKeyPrefix) {
+	if !strings.HasPrefix(token, AppTokenPrefix) {
 		return a.base.Authorize(ctx, token, req)
 	}
 	a.repo.mu.Lock()
@@ -192,7 +192,7 @@ const keyListPath = "/v1/api-keys?workspace_id=ws-a&project_id=proj-a"
 func TestAPIKeyShownOnceAndStoredAsDigest(t *testing.T) {
 	kh := newKeyHarness(t)
 	key, id := kh.create("write", "")
-	if !strings.HasPrefix(key, APIKeyPrefix) || len(key) != len(APIKeyPrefix)+43 || !secretscan.Contains("my key is "+key) {
+	if !strings.HasPrefix(key, AppTokenPrefix) || len(key) != len(AppTokenPrefix)+43 || !secretscan.Contains("my key is "+key) {
 		t.Fatalf("key shape %q", key)
 	}
 	stored, ok := kh.repo.keys[tokenDigest(key)]

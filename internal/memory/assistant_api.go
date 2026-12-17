@@ -60,7 +60,7 @@ type principalSpaceStore interface {
 // single space the token holds action in.
 func (s *Service) principalScope(ctx context.Context, token, action string) (Scope, error) {
 	if store, ok := s.Repo.(APIKeyStore); ok {
-		k, found, err := store.APIKeySession(ctx, token)
+		k, found, err := store.AppTokenSession(ctx, token)
 		if err != nil {
 			return Scope{}, err
 		}
