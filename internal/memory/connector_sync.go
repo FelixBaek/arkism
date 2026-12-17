@@ -166,6 +166,17 @@ func (c *connectorCall) getJSON(ctx context.Context, path string, query url.Valu
 	return nil
 }
 
+func (c *connectorCall) postJSON(ctx context.Context, path string, body, out any) error {
+	raw, err := c.do(ctx, http.MethodPost, path, nil, body)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(raw, out) != nil {
+		return errConnectorProvider
+	}
+	return nil
+}
+
 // ConnectorSyncInput runs a connector now; DryRun stores nothing.
 type ConnectorSyncInput struct {
 	Scope  Scope `json:"scope"`
