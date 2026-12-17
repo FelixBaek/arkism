@@ -228,6 +228,20 @@ func costRatesFromEnv() (memory.CostRates, error) {
 	return rates, nil
 }
 
+// mcpOAuth turns on the OAuth server for the remote MCP endpoint. It is off
+// unless ARKISM_MCP_OAUTH=on; then ARKISM_PUBLIC_URL must be the public https
+// origin. MEMORY_WORKER_TOKEN, when set, signs the audit events that no owner
+// or grant token covers (a client's own revocation, a reused refresh token).
+func mcpOAuth() (*memory.OAuthServer, error) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ARKISM_MCP_OAUTH"))) {
+	case "", "off", "0", "false":
+		return nil, nil
+	case "on", "1", "true":
+		return memory.NewOAuthServer(os.Getenv("ARKISM_PUBLIC_URL"), os.Getenv("MEMORY_WORKER_TOKEN"))
+	}
+	return nil, fmt.Errorf("ARKISM_MCP_OAUTH must be on or off")
+}
+
 // googleLogin turns on desktop Google sign-in (the Google preset of OIDC
 // sign-in) when all four values are set; a partial configuration is refused at
 // start rather than half working.

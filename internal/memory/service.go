@@ -44,6 +44,8 @@ type Service struct {
 	// sign-in audit events are written as and to (oidc_http.go).
 	SignInAuditToken string
 	SignInAuditScope Scope
+	// OAuth, when set, is the authorization server for the remote MCP endpoint (oauth_server.go).
+	OAuth *OAuthServer
 	// Unsplash, when set, searches card background photos for teams and automations.
 	Unsplash *Unsplash
 	// ReadinessToken binds /readyz's blob-root check to the service principal

@@ -41,6 +41,10 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if e != nil {
 		return nil, e
 	}
+	oauth, err := mcpOAuth()
+	if err != nil {
+		return nil, err
+	}
 	reranker, err := configuredReranker()
 	if err != nil {
 		return nil, err
@@ -49,7 +53,7 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if err != nil {
 		return nil, err
 	}
-	svc := &memory.Service{BlobObjects: objects, SyntheticHandoff: syntheticHandoff == "1", BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), Repo: pg, Auth: auth, Embedder: embed, CandidateDailyLimit: candidateLimit, ReflectRereadDailyLimit: rereadLimit, ReflectPassages: passages, CaptureMergeSimilarity: mergeSimilarity, CaptureGateBudget: gateBudget, CostRates: costRates,
+	svc := &memory.Service{BlobObjects: objects, OAuth: oauth, SyntheticHandoff: syntheticHandoff == "1", BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), Repo: pg, Auth: auth, Embedder: embed, CandidateDailyLimit: candidateLimit, ReflectRereadDailyLimit: rereadLimit, ReflectPassages: passages, CaptureMergeSimilarity: mergeSimilarity, CaptureGateBudget: gateBudget, CostRates: costRates,
 		Reranker: reranker, RecallGraph: os.Getenv("ARKISM_RECALL_GRAPH") == "1"}
 
 	if err := configurePersonSignIn(svc); err != nil {
