@@ -66,6 +66,8 @@ type uploadedFile struct {
 	DryRun       bool
 	// Blocks is text with images in place, read instead of Raw.
 	Blocks []fileBlock
+	// Caption is the person's description of an image.
+	Caption string
 }
 
 // FileBlock is one part of text-with-images input (an upload's or an ingest item's
@@ -155,15 +157,42 @@ func (s *Service) fileMemoryPages(ctx context.Context, token string, d Decision,
 	var paged bool
 	var notes []ExtractSkip
 	var err error
-	if len(f.Blocks) > 0 {
+	switch {
+	case f.Caption != "":
+		pages, notes, err = s.captionedImagePages(ctx, token, d, f)
+	case len(f.Blocks) > 0:
 		pages, err = s.blockPages(ctx, token, d, f)
-	} else {
+	default:
 		pages, paged, notes, err = s.readFilePages(ctx, token, d, f)
 	}
 	if errors.Is(err, errMediaDryRun) {
 		return nil, paged, []ExtractSkip{{Locator: "file", Reason: "dry_run_media"}}, nil
 	}
 	return pages, paged, notes, err
+}
+
+// imageCaptionMax bounds a caption; it is a description, not a document.
+const imageCaptionMax = 4000
+
+func validImageCaption(c string) bool {
+	return strings.TrimSpace(c) != "" && len(c) <= imageCaptionMax && utf8.ValidString(c) && !strings.ContainsRune(c, 0)
+}
+
+// captionedImagePages is an image's caption, followed by the image model's
+// reading when one is configured. Without the model, or in a dry run, the
+// caption alone is the text, with a note saying the image was not read.
+func (s *Service) captionedImagePages(ctx context.Context, token string, d Decision, f uploadedFile) ([]string, []ExtractSkip, error) {
+	caption := "Caption: " + strings.TrimSpace(f.Caption)
+	read, err := s.readImages(ctx, token, d, f, [][]byte{f.Raw})
+	switch {
+	case err == nil:
+		return []string{caption + "\n\n" + strings.TrimSpace(read[0])}, nil, nil
+	case errors.Is(err, errMediaDryRun):
+		return []string{caption}, []ExtractSkip{{Locator: "file", Reason: "dry_run_media"}}, nil
+	case errors.Is(err, errUnsupportedFormat):
+		return []string{caption}, []ExtractSkip{{Locator: "file", Reason: "image_not_read"}}, nil
+	}
+	return nil, nil, err
 }
 
 // uploadMIME checks the client's MIME type against the file name and returns

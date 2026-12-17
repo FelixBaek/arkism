@@ -168,3 +168,23 @@ Gmail이 그만큼 오래된 기록을 갖고 있지 않으면(`404`) 다시 처
 
 **API:** Gmail API v1 `users.getProfile`, `users.labels.list`, `users.messages.list`,
 `users.messages.get`(`format=full`), `users.history.list`(`messageDeleted`, `labelRemoved`).
+
+## 웹 페이지와 이미지
+
+커넥터가 아니라 한 번씩 가져오는 기능입니다. 일정도 OAuth도 없습니다.
+
+**웹 페이지:** `POST /v1/files/memories/url`에 `scope`와 `url`을 보냅니다(`write:memory_candidates`가
+있는 사람과 에이전트). 서버가 직접 페이지를 가져오며 웹훅과 같은 외부 연결 보호를 거칩니다.
+공개 주소만, DNS 뒤와 최대 5번의 리디렉션마다 검사, 20초, 파일 크기 한도(`MEMORY_FILE_MAX_BYTES`)까지.
+페이지의 `<article>`이나 `<main>` 글(없거나 짧으면 페이지 전체)을 남기고 메뉴·머리글·바닥글·
+사이드바·폼·스크립트·스타일은 뺍니다. 일반 텍스트·Markdown·PDF 응답도 읽습니다. 글은 개인정보
+필터와 비밀 검사를 거쳐 추출 문서 `url:<url>`이 되고, 근거 소스에는 `source_ref` `url:<링크>`가
+남습니다. 페이지를 새로 읽으려면 같은 URL을 다시 가져오면 되고, 바뀐 부분만 다시 추출합니다.
+`dry_run`은 저장하지 않고 미리 봅니다. 막힌 주소나 실패한 가져오기는 `502 url_fetch_failed`입니다.
+이 컴퓨터의 개발 서버를 가져오려면 `ARKISM_URL_ALLOW_PRIVATE=1`을 둡니다.
+
+**설명을 붙인 이미지:** `POST /v1/files/memories`에 png·jpg/jpeg·webp 파일과 `caption`(직접 쓴 설명,
+최대 4000바이트)을 보냅니다. `MEMORY_FILE_VISION=1`이면 설명 뒤에 이미지 모델이 읽은 내용(글자와
+시각 설명)이 붙고, 아니면 설명만 저장하며 `skipped`에 `image_not_read`가 남습니다. 둘 다 비밀 검사를
+거칩니다. `keep_original`은 운영자가 `MEMORY_FILE_KEEP_ORIGINALS=request`(`=1`이면 항상)를 두었을 때
+이미지 자체를 블롭 저장소에 보관하고, 비밀을 가린 경우에는 보관하지 않습니다.

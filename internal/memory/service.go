@@ -73,6 +73,10 @@ type Service struct {
 	// (ARKISM_WEBHOOK_ALLOW_PRIVATE=1, development and tests). Link-local and
 	// metadata addresses stay refused.
 	WebhookAllowPrivate bool
+	// URLAllowPrivate lets URL import fetch loopback and private addresses
+	// (ARKISM_URL_ALLOW_PRIVATE=1, development and tests). Link-local and
+	// metadata addresses stay refused.
+	URLAllowPrivate bool
 	// ConnectorKey is the 32-byte AES-256-GCM key sealing connector grants
 	// (MEMORY_CONNECTOR_KEY). Unset: no connector can be connected.
 	ConnectorKey []byte

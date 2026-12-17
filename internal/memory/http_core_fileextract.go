@@ -25,6 +25,15 @@ func registerFileextractCoreHTTP(mux routeRegistrar, s *Service, stats *requestM
 		s.startExtractJob(r, in.Scope, out, e)
 		respond(w, out, e)
 	})
+	mux.HandleFunc("POST /v1/files/memories/url", func(w http.ResponseWriter, r *http.Request) {
+		var in URLMemoriesInput
+		if !decode(w, r, &in) {
+			return
+		}
+		out, e := s.ExtractURLMemories(r.Context(), bearer(r), in)
+		s.startExtractJob(r, in.Scope, out, e)
+		respond(w, out, e)
+	})
 	mux.HandleFunc("POST /v1/memories/ingest", func(w http.ResponseWriter, r *http.Request) {
 		var in IngestInput
 		if !decodeLimit(w, r, &in, ingestRequestBytes) {
