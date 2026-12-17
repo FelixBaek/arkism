@@ -68,8 +68,9 @@ window.ArkismApiKeys = (() => {
     return l;
   }
 
+  /** @returns {HTMLSelectElement} */
   function select(options, value) {
-    const s = document.createElement("select");
+    const s = /** @type {HTMLSelectElement} */ (document.createElement("select"));
     for (const [v, text] of options) { const o = document.createElement("option"); o.value = v; o.textContent = text; s.append(o); }
     s.value = value;
     return s;
@@ -94,7 +95,7 @@ window.ArkismApiKeys = (() => {
       row.append(mk("취소", "cancel", "btn"), mk("만들기", "ok", "btn primary"));
       form.append(row);
       let answer = "cancel";
-      form.addEventListener("submit", (e) => { answer = e.submitter?.value || "ok"; });
+      form.addEventListener("submit", (e) => { answer = /** @type {HTMLButtonElement | null} */ (e.submitter)?.value || "ok"; });
       dlg.addEventListener("close", () => resolve(answer === "ok" ? { name: name.value, access: access.value, days: days.value, user: user.value } : null));
       document.body.append(dlg);
       dlg.showModal();
@@ -120,7 +121,7 @@ window.ArkismApiKeys = (() => {
       copyBtn.type = "button";
       copyBtn.className = "btn";
       copyBtn.textContent = "복사";
-      copyBtn.addEventListener("click", async () => { copyBtn.textContent = (await copy(key)) ? "복사했어요" : "직접 선택해 복사해 주세요"; });
+      copyBtn.addEventListener("click", async () => { copyBtn.textContent = (await copy(key, copyBtn)) ? "복사했어요" : "직접 선택해 복사해 주세요"; });
       const done = document.createElement("button");
       done.type = "submit";
       done.value = "ok";
@@ -135,7 +136,10 @@ window.ArkismApiKeys = (() => {
     });
   }
 
-  const copyText = async (text) => { try { await navigator.clipboard.writeText(text); return true; } catch (_) { return false; } };
+  // A popout window's own clipboard: the main window's refuses the write while the popout has focus (popout-setup.test.js).
+  const copyText = async (text, from) => {
+    try { await from.ownerDocument.defaultView.navigator.clipboard.writeText(text); return true; } catch (_) { return false; }
+  };
 
   // The settings group. ctx: { el, button, group, request, query, scope(), notice }.
   function section(ctx) {
