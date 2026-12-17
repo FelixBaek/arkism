@@ -1,0 +1,14 @@
+{
+  "_note": "USD per 1M tokens, list prices. Check them before quoting a cost: they change. Keys are matched against the model part of a backend spec (exact, then prefix). The claude-cli backend reports its own list-price cost and does not use this table.",
+  "_as_of": "2026-12-18",
+  "models": {
+    "haiku": {"input": 0.10, "output": 0.50, "alias_of": "claude-haiku-5-5"},
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+    "sonnet": {"input": 2.00, "output": 10.00, "alias_of": "claude-sonnet-5-5"},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+    "opus": {"input": 4.00, "output": 20.00, "alias_of": "claude-opus-5-5"},
+    "claude-opus-5-5": {"input": 4.00, "output": 20.00},
+    "gpt-4o": {"input": 2.50, "output": 10.00, "_note": "LongMemEval's reference judge; price as published when the benchmark was released, verify"},
+    "gpt-4o-mini": {"input": 0.15, "output": 0.60, "_note": "verify"}
+  }
+}
