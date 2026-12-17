@@ -61,10 +61,27 @@ func validGraphEntity(e GraphEntity) bool {
 func validKnowledgeEvidence(r Record, ref Ref, scope Scope) bool {
 	return r.Scope == scope && r.ID == ref.ID && r.Revision == ref.Revision && live(r) && !r.ContentErased && r.ApprovedBy != "" && len(r.Sources) > 0
 }
+// knowledgeRelationInputError is nil for a well-formed relation, else ErrInvalid naming the field.
+func knowledgeRelationInputError(in KnowledgeRelationInput) error {
+	switch {
+	case !validScope(in.Scope):
+		return invalidf("scope: workspace_id, project_id and user_id are required and must be valid labels")
+	case !validGraphEntity(in.Source), !validGraphEntity(in.Target):
+		return invalidf("source, target: kind must match %s and id %s", graphLabel, graphID)
+	case in.Source == in.Target:
+		return invalidf("target: must differ from source")
+	case !graphLabel.MatchString(in.Relation):
+		return invalidf("relation: must match %s", graphLabel)
+	case in.Evidence.Collection != colMemories || !validRunLabel(in.Evidence.ID, 256) || in.Evidence.Revision < 1:
+		return invalidf("evidence: collection memories, id and revision (the memory's current revision, 1 or more) are required")
+	}
+	return nil
+}
+
 func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in KnowledgeRelationInput) (KnowledgeRelation, error) {
 	out := KnowledgeRelation{}
-	if !validScope(in.Scope) || !validGraphEntity(in.Source) || !validGraphEntity(in.Target) || in.Source == in.Target || !graphLabel.MatchString(in.Relation) || in.Evidence.Collection != colMemories || !validRunLabel(in.Evidence.ID, 256) || in.Evidence.Revision < 1 {
-		return out, ErrInvalid
+	if err := knowledgeRelationInputError(in); err != nil {
+		return out, err
 	}
 	actor, err := s.authorize(ctx, token, "write:memory_relations", in.Scope, "", structuredText(in))
 	if err != nil {

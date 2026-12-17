@@ -134,13 +134,36 @@ type CaptureResult struct {
 	Items []CaptureItem `json:"items"`
 }
 
-func validCaptureInput(in CaptureInput, now time.Time) bool {
+// captureInputError is nil for a valid capture request, else ErrInvalid naming the first field that is wrong.
+func captureInputError(in CaptureInput, now time.Time) error {
 	e := in.Event
-	return validScope(in.Scope) && validGenerator(in.Generator) && len(in.Claims) > 0 && len(in.Claims) <= 32 &&
-		validRunLabel(e.ID, 256) && slices.Contains(captureEventTypes, e.Type) && originProductPattern.MatchString(e.OriginProduct) &&
-		(e.SessionID == "" || validRunLabel(e.SessionID, 120)) && (e.TraceID == "" || validRunLabel(e.TraceID, 256)) &&
-		e.OccurredAt != nil && storableTime(*e.OccurredAt) && !e.OccurredAt.After(now) && validReconcileMode(in.Reconcile)
+	checks := []struct {
+		ok     bool
+		detail string
+	}{
+		{validScope(in.Scope), "scope: workspace_id, project_id and user_id are required and must be valid labels"},
+		{validGenerator(in.Generator), "generator: model, prompt_version and pipeline_version are required (at most 256 characters each)"},
+		{len(in.Claims) > 0, "claims: at least one claim is required"},
+		{len(in.Claims) <= maxCaptureClaims, fmt.Sprintf("claims: %d sent, at most %d per request", len(in.Claims), maxCaptureClaims)},
+		{validRunLabel(e.ID, 256), "event.id: required, at most 256 characters"},
+		{slices.Contains(captureEventTypes, e.Type), "event.type: must be one of " + strings.Join(captureEventTypes, ", ")},
+		{originProductPattern.MatchString(e.OriginProduct), "event.origin_product: required, a lowercase letter then up to 63 lowercase letters, digits, - or _"},
+		{e.SessionID == "" || validRunLabel(e.SessionID, 120), "event.session_id: at most 120 characters"},
+		{e.TraceID == "" || validRunLabel(e.TraceID, 256), "event.trace_id: at most 256 characters"},
+		{e.OccurredAt != nil, "event.occurred_at: required (RFC 3339 time)"},
+		{e.OccurredAt == nil || storableTime(*e.OccurredAt) && !e.OccurredAt.After(now), "event.occurred_at: out of range"},
+		{validReconcileMode(in.Reconcile), "reconcile: must be async or sync"},
+	}
+	for _, c := range checks {
+		if !c.ok {
+			return invalidf("%s", c.detail)
+		}
+	}
+	return nil
 }
+
+// maxCaptureClaims is how many claims one capture request may carry.
+const maxCaptureClaims = 32
 
 func validCaptureClaim(c CaptureClaim) bool {
 	return validCaptureClaimEvidence(c) && validCaptureClaimClassification(c) && validCaptureClaimFields(c) && validClaimExtras(c)
@@ -229,8 +252,8 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 	if err := checkCaptureClock(&in, started.UTC()); err != nil {
 		return CaptureResult{}, err
 	}
-	if !validCaptureInput(in, started.UTC()) {
-		return CaptureResult{}, ErrInvalid
+	if err := captureInputError(in, started.UTC()); err != nil {
+		return CaptureResult{}, err
 	}
 	// An event is captured once: a replayed turn may be re-extracted with other
 	// wording, which no claim-level key can catch, so the receipt is per event.
