@@ -2163,3 +2163,7 @@ class ArkismClient(BaseClient):
     def post_v1_connectors_provider_disconnect(self, provider, body=None):
         """POST /v1/connectors/{provider}/disconnect — Disconnect a connector"""
         return self.request("POST", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}/disconnect", None, body)
+
+    def post_v1_files_memories_url(self, body=None):
+        """POST /v1/files/memories/url — Import a web page as memory candidates"""
+        return self.request("POST", "/v1/files/memories/url", None, body)

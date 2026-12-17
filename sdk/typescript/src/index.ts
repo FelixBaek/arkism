@@ -749,6 +749,10 @@ export type WireResponseConnectorSyncResult = { "provider": string; "dry_run": b
 export type WireResponseConnectorPreview = { "action": string; "title"?: string; "url"?: string; "bytes"?: number };
 export type WireRequestConnectorSyncInput = { "scope"?: WireRequestScope; "dry_run"?: boolean };
 export type WireRequestConnectorDisconnect = { "scope"?: WireRequestScope; "remove_documents"?: boolean };
+export type WireResponseFileMemoriesResult = { "source_id"?: string; "source_ids"?: Array<string>; "job_id"?: string; "document_id"?: string; "status": string; "candidates_created": number; "claims"?: Array<WireResponseExtractedClaim>; "causes"?: Array<WireResponseExtractedCause>; "skipped": ((Array<WireResponseExtractSkip> | null)); "delta"?: WireResponseFileExtractDelta; "error"?: string };
+export type WireResponseExtractedClaim = { "content": string; "kind": string; "semantic_kind": string; "evidence_kind": string; "occurred_from"?: string; "occurred_to"?: string; "evidence_quote": string; "confidence": number; "locator"?: string; "fact_type"?: string };
+export type WireResponseExtractedCause = { "cause": number; "effect": number; "reason": string };
+export type WireRequestURLMemoriesInput = { "scope"?: WireRequestScope; "url"?: string; "dry_run"?: boolean; "context"?: string; "timestamp"?: ((string | null)); "tags"?: Array<string>; "strategy"?: string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8080 */
@@ -2908,5 +2912,9 @@ export class ArkismClient {
   /** POST /v1/connectors/{provider}/disconnect — Disconnect a connector */
   post_v1_connectors_provider_disconnect(provider: string, body: (WireRequestConnectorDisconnect)): Promise<WireResponseConnectorView> {
     return this.request("POST", `/v1/connectors/${encodeURIComponent(provider)}/disconnect`, undefined, body);
+  }
+  /** POST /v1/files/memories/url — Import a web page as memory candidates */
+  post_v1_files_memories_url(body: (WireRequestURLMemoriesInput)): Promise<WireResponseFileMemoriesResult> {
+    return this.request("POST", `/v1/files/memories/url`, undefined, body);
   }
 }

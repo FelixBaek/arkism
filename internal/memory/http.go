@@ -371,6 +371,9 @@ func featureErrorResponse(e error) (string, int) {
 	if code, status := flowErrorResponse(e); status != 0 {
 		return code, status
 	}
+	if errors.Is(e, errURLFetch) {
+		return "url_fetch_failed", 502
+	}
 	return connectorErrorResponse(e)
 }
 

@@ -145,6 +145,9 @@ type FileMemoriesInput struct {
 	Parsers []string `json:"parsers,omitempty"`
 	// Blocks is text with images in place, sent instead of content_base64.
 	Blocks []FileBlock `json:"blocks,omitempty"`
+	// Caption is the person's description of an image upload (png, jpeg or webp). It is
+	// stored with the image model's reading when one is configured, and alone otherwise.
+	Caption string `json:"caption,omitempty"`
 }
 
 // IngestInput is text to extract memory candidates from (POST /v1/memories/ingest).
@@ -673,7 +676,10 @@ func (s *Service) uploadFile(in FileMemoriesInput) (uploadedFile, error) {
 	if err != nil {
 		return uploadedFile{}, err
 	}
-	f := uploadedFile{Scope: in.Scope, Name: in.Filename, MIME: mime, Parsers: in.Parsers, DryRun: in.DryRun, KeepOriginal: in.KeepOriginal}
+	f := uploadedFile{Scope: in.Scope, Name: in.Filename, MIME: mime, Parsers: in.Parsers, DryRun: in.DryRun, KeepOriginal: in.KeepOriginal, Caption: in.Caption}
+	if in.Caption != "" && (!validImageCaption(in.Caption) || !strings.HasPrefix(mime, "image/") || len(in.Blocks) > 0) {
+		return uploadedFile{}, ErrInvalid
+	}
 	if len(in.Blocks) > 0 {
 		if in.ContentBase64 != "" {
 			return uploadedFile{}, ErrInvalid

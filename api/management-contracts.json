@@ -1917,6 +1917,15 @@
       "summary": "Disconnect a connector",
       "required_body": ["scope"],
       "description": "Owner only. Asks the provider to revoke the grant (best effort), forgets the sealed tokens and the cursor and turns the schedule off. remove_documents also deletes every document the connector synced, as a removed item would be; otherwise they stay. Audited."
+    },
+    {
+      "method": "post",
+      "path": "/v1/files/memories/url",
+      "request": "URLMemoriesInput",
+      "response": "FileMemoriesResult",
+      "summary": "Import a web page as memory candidates",
+      "required_body": ["scope", "url"],
+      "description": "Fetches an absolute http(s) URL (no credentials, at most 2048 bytes, fragment dropped) through the outbound guard: only public addresses, checked after DNS and on each of at most 5 redirects (ARKISM_URL_ALLOW_PRIVATE=1 allows loopback and private addresses for development; link-local and metadata addresses stay refused), 20 s, at most the file size limit. HTML keeps the text of <article> or <main> when it holds enough text, else of the page, without navigation, header, footer, aside, form, script and style; plain text and Markdown are kept as is; PDF uses the built-in reader; other types are 415. The text, headed by the page title and the link (without its query), goes through the same privacy filter, defense rules and secret gate as an upload and becomes extraction document url:<url> whose evidence sources record source_ref url:<link>. Importing the same URL again re-fetches it and updates that document (only changed chunks are extracted again). dry_run fetches and returns the claims, storing nothing. 502 url_fetch_failed when the address is refused, the fetch fails or the answer is not 200. Claims become candidates for review; nothing is approved here."
     }
   ]
 }

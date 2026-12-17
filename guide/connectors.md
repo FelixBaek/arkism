@@ -207,3 +207,33 @@ connector is disconnected with `remove_documents`.
 **API:** Gmail API v1 `users.getProfile`, `users.labels.list`,
 `users.messages.list`, `users.messages.get` (`format=full`) and
 `users.history.list` (`messageDeleted`, `labelRemoved`).
+
+## Web pages and images
+
+These are one-off imports, not connectors: nothing is scheduled and no OAuth
+is needed.
+
+**Web page:** `POST /v1/files/memories/url` with `scope` and `url` (people and
+agents with `write:memory_candidates`). The server fetches the page itself,
+through the same outbound guard as webhooks: public addresses only, checked
+after DNS and on each of at most five redirects, 20 seconds, at most the file
+size limit (`MEMORY_FILE_MAX_BYTES`). It keeps the text of the page's
+`<article>` or `<main>` (or the whole page when those are missing or short),
+leaving out navigation, headers, footers, sidebars, forms, scripts and
+styles; plain text, Markdown and PDF answers are read too. The text passes
+the privacy filter and secret gate and becomes extraction document
+`url:<url>`, its evidence sources marked `source_ref` `url:<link>`. To
+refresh a page, import the same URL again: only the changed chunks are
+extracted again. `dry_run` previews without storing. A refused address or a
+failed fetch answers `502 url_fetch_failed`. For a development server on
+this computer, set `ARKISM_URL_ALLOW_PRIVATE=1`.
+
+**Image with a caption:** `POST /v1/files/memories` with a png, jpg/jpeg or
+webp file and `caption` (your description, at most 4000 bytes). With
+`MEMORY_FILE_VISION=1` the stored text is the caption followed by the image
+model's reading (transcribed text and a visual description); without it, the
+caption alone, and `skipped` lists `image_not_read`. Both pass the secret
+gate. `keep_original` keeps the image itself in blob storage when the
+operator set `MEMORY_FILE_KEEP_ORIGINALS=request` (with `=1` every
+original is kept), and not when a
+secret was masked.

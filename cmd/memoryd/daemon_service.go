@@ -120,6 +120,7 @@ func configureDaemonPolicies(svc *memory.Service) error {
 		svc.WebhookKey = decoded
 	}
 	svc.WebhookAllowPrivate = os.Getenv("ARKISM_WEBHOOK_ALLOW_PRIVATE") == "1"
+	svc.URLAllowPrivate = os.Getenv("ARKISM_URL_ALLOW_PRIVATE") == "1"
 	return configureConnectors(svc)
 }
 

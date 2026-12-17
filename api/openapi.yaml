@@ -41994,7 +41994,7 @@
           "Management"
         ],
         "summary": "Turn a file into memory candidates (an agent only when the space config mcp_tools lists add_document)",
-        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most 4 MiB; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415. Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest.",
+        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most 4 MiB; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415, except an image sent with caption: its text is then the caption alone (skipped lists image_not_read); with the opt-in the caption comes first and the model reading follows (caption is at most 4000 bytes and is refused on other formats). Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest.",
         "responses": {
           "200": {
             "description": "Success",
@@ -53080,6 +53080,181 @@
                   {
                     "required": [
                       "scope"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/files/memories/url": {
+      "post": {
+        "operationId": "post_v1_files_memories_url",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Import a web page as memory candidates",
+        "description": "Fetches an absolute http(s) URL (no credentials, at most 2048 bytes, fragment dropped) through the outbound guard: only public addresses, checked after DNS and on each of at most 5 redirects (ARKISM_URL_ALLOW_PRIVATE=1 allows loopback and private addresses for development; link-local and metadata addresses stay refused), 20 s, at most the file size limit. HTML keeps the text of <article> or <main> when it holds enough text, else of the page, without navigation, header, footer, aside, form, script and style; plain text and Markdown are kept as is; PDF uses the built-in reader; other types are 415. The text, headed by the page title and the link (without its query), goes through the same privacy filter, defense rules and secret gate as an upload and becomes extraction document url:<url> whose evidence sources record source_ref url:<link>. Importing the same URL again re-fetches it and updates that document (only changed chunks are extracted again). dry_run fetches and returns the claims, storing nothing. 502 url_fetch_failed when the address is refused, the fetch fails or the answer is not 200. Claims become candidates for review; nothing is approved here.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseFileMemoriesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WireRequestURLMemoriesInput"
+                  },
+                  {
+                    "required": [
+                      "scope",
+                      "url"
                     ]
                   }
                 ]
@@ -86430,6 +86605,182 @@
         "x-go-type": "memory.ConnectorDisconnect",
         "x-go-source": "internal/memory/connectors.go",
         "description": "ConnectorDisconnect forgets a connector's grant; RemoveDocuments also deletes what it synced."
+      },
+      "WireResponseFileMemoriesResult": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "candidates_created": {
+            "type": "integer"
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseExtractedClaim"
+            }
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseExtractedCause"
+            }
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseExtractSkip"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta": {
+            "$ref": "#/components/schemas/WireResponseFileExtractDelta"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "candidates_created",
+          "skipped"
+        ],
+        "x-go-type": "memory.FileMemoriesResult",
+        "x-go-source": "internal/memory/file_extract.go"
+      },
+      "WireResponseExtractedClaim": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "semantic_kind": {
+            "type": "string"
+          },
+          "evidence_kind": {
+            "type": "string"
+          },
+          "occurred_from": {
+            "type": "string"
+          },
+          "occurred_to": {
+            "type": "string"
+          },
+          "evidence_quote": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "locator": {
+            "type": "string"
+          },
+          "fact_type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "content",
+          "kind",
+          "semantic_kind",
+          "evidence_kind",
+          "evidence_quote",
+          "confidence"
+        ],
+        "x-go-type": "memory.ExtractedClaim",
+        "x-go-source": "internal/memory/file_extract.go",
+        "description": "ExtractedClaim is one model-proposed claim; it is a proposal, never a memory."
+      },
+      "WireResponseExtractedCause": {
+        "type": "object",
+        "properties": {
+          "cause": {
+            "type": "integer"
+          },
+          "effect": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "cause",
+          "effect",
+          "reason"
+        ],
+        "x-go-type": "memory.ExtractedCause",
+        "x-go-source": "internal/memory/file_extract.go",
+        "description": "ExtractedCause is a model-proposed \"claim Cause led to claim Effect\" between claims of one\nanswer (indices into Claims). Stored, it is a causal link candidate a person reviews."
+      },
+      "WireRequestURLMemoriesInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "url": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "context": {
+            "type": "string"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "strategy": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.URLMemoriesInput",
+        "x-go-source": "internal/memory/url_memory.go",
+        "description": "URLMemoriesInput imports one web page (POST /v1/files/memories/url)."
       }
     },
     "headers": {

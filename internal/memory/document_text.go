@@ -25,6 +25,11 @@ var htmlBlocks = map[string]string{"p": "", "div": "", "br": "", "tr": "", "sect
 // htmlText strips tags, skips scripts and styles and decodes entities. It is
 // a reader for text, not a validating parser: broken markup still yields text.
 func htmlText(src string) (string, error) {
+	return htmlTextSkipping(src, htmlSkipped), nil
+}
+
+// htmlTextSkipping is htmlText leaving out the given elements and their content.
+func htmlTextSkipping(src string, skipped map[string]bool) string {
 	var out strings.Builder
 	for i := 0; i < len(src); {
 		lt := strings.IndexByte(src[i:], '<')
@@ -36,7 +41,7 @@ func htmlText(src string) (string, error) {
 		i += lt
 		next, name, closing := htmlTag(src, i)
 		switch {
-		case htmlSkipped[name] && !closing:
+		case skipped[name] && !closing:
 			next = htmlSkipTo(src, next, name)
 		case name == "private":
 			// Keep the marker as text so the privacy filter masks the span.
@@ -55,7 +60,7 @@ func htmlText(src string) (string, error) {
 		}
 		i = next
 	}
-	return htmlParagraphs(out.String()), nil
+	return htmlParagraphs(out.String())
 }
 
 // htmlParagraphs collapses spaces and drops lines holding only marks, one blank line between paragraphs.
