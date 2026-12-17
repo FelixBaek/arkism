@@ -5,6 +5,11 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Add `arkism eval`: replay a labeled query file against no memory, a static
+  guidance file and Arkism, and report Recall@K, MRR, estimated injected tokens
+  and p50/p95 latency per condition, with JSON for CI. It measures retrieval
+  and cost only, not task success.
+
 - Mask secrets on writes that ask for redaction (source ingest with
   `on_secret: "redact"`, skill import) as `[REDACTED:<KIND>:<hash>]`: the hash
   is a per-space HMAC, so a repeated secret shows as repeated and the value
