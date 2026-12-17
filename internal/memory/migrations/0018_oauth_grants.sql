@@ -75,19 +75,18 @@ END $$;
 -- real write.
 CREATE OR REPLACE FUNCTION arkism.oauth_actions(access text) RETURNS text[]
 LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,arkism AS $$
- SELECT CASE access
-  WHEN 'read' THEN ARRAY['db:read','db:write','external:transfer','context:read',
-   'read:memories','search:memories','read:skills','read:skill_versions','search:skill_versions',
+ SELECT CASE WHEN access IN ('read','write') THEN
+  ARRAY['db:read','db:write','external:transfer','external:embedding','context:read',
+   'read:memories','read:memory_at','read:memory_list','search:memories','read:sources',
+   'read:skills','read:skill_versions','search:skill_versions',
    'read:wiki_pages','read:wiki_links','read:knowledge_sources','read:knowledge_documents','retrieve:knowledge',
    'read:topic_digests','read:user_digests','read:memory_relations','read:entities','read:mental_models',
    'read:observations','read:directives','read:work_checkpoints']
-  WHEN 'write' THEN ARRAY['db:read','db:write','external:transfer','context:read',
-   'read:memories','search:memories','read:skills','read:skill_versions','search:skill_versions',
-   'read:wiki_pages','read:wiki_links','read:knowledge_sources','read:knowledge_documents','retrieve:knowledge',
-   'read:topic_digests','read:user_digests','read:memory_relations','read:entities','read:mental_models',
-   'read:observations','read:directives','read:work_checkpoints',
-   'read:memory_candidates','write:memory_candidates','write:work_checkpoints','write:execution_traces',
+  || CASE WHEN access='write' THEN
+  ARRAY['read:memory_candidates','write:memory_candidates','write:sources','external:file_parser',
+   'write:work_checkpoints','write:execution_traces','write:directives','write:mental_models',
    'write:maintenance_proposals','write:merge_proposals','write:knowledge_sources','write:knowledge_chunks']
+  ELSE ARRAY[]::text[] END
  END
 $$;
 
