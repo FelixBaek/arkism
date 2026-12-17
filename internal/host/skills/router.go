@@ -1684,8 +1684,7 @@ func callCrewList() (host.Obj, error) {
 func callToolSkills(n string, args map[string]any) (any, error) {
 	switch n {
 	case "route_skills":
-		category, _ := args["category"].(string)
-		return routeSkills(arg(args, "query", ""), strings.TrimSpace(category))
+		return routeSkillsTool(args)
 	case "list_skill_categories":
 		return listSkillCategories()
 	case "enable_tool":
