@@ -1,21 +1,25 @@
 name: SDK publish
 
 # Publishes the four client packages (arkism-client and arkism-ai-sdk on npm,
-# arkism-client and arkism-langchain on PyPI) from one tag. A person creates the
-# tag sdk-vX.Y.Z and runs this workflow on it; every package version must equal
-# X.Y.Z. The check job builds each package once; the publish jobs only upload
-# those exact files.
+# arkism-client and arkism-langchain on PyPI) from one tag. Pushing the tag
+# sdk-vX.Y.Z starts it (or run it by hand on that tag); every package version
+# must equal X.Y.Z. The check job builds each package once; the publish jobs only
+# upload those exact files.
 #
-# npm: secret NPM_TOKEN (granular automation token limited to the two packages).
-# PyPI: trusted publishing from environment "pypi"; no stored token.
+# Nothing runs until the owner opts in with repository variables:
+#   SDK_PUBLISH_PYPI=true  after adding the PyPI trusted publishers
+#   SDK_PUBLISH_NPM=true   after adding the npm trusted publishers
+# PyPI: trusted publishing (OIDC) from environment "pypi"; no stored token.
+# npm: trusted publishing (OIDC, npm 11.5.1 or later) with provenance. The
+# optional secret NPM_TOKEN is only for the very first publish, before the
+# packages exist on npm and can name a trusted publisher; delete it afterwards.
+# Steps: guide/development.md "Publishing the client packages".
 
 on:
+  push:
+    tags:
+      - "sdk-v*"
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to publish (X.Y.Z); run on tag sdk-vX.Y.Z"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -26,22 +30,25 @@ concurrency:
 
 jobs:
   check:
+    if: vars.SDK_PUBLISH_PYPI == 'true' || vars.SDK_PUBLISH_NPM == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Tag and package versions agree
+      - name: Version from the tag
+        id: version
         env:
-          VERSION: ${{ inputs.version }}
           REF: ${{ github.ref }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z"; exit 1; }
-          [ "$REF" = "refs/tags/sdk-v$VERSION" ] || { echo "run this workflow on tag sdk-v$VERSION (got $REF)"; exit 1; }
+          [[ "$REF" =~ ^refs/tags/sdk-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "run on a tag sdk-vX.Y.Z (got $REF)"; exit 1; }
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Package manifests carry the requested version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           for f in sdk/typescript/package.json sdk/typescript/adapters/ai-sdk/package.json; do
             v=$(node -p "require('./$f').version"); [ "$v" = "$VERSION" ] || { echo "$f is $v"; exit 1; }
@@ -96,6 +103,7 @@ jobs:
 
   npm:
     needs: check
+    if: vars.SDK_PUBLISH_NPM == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -104,22 +112,29 @@ jobs:
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: npm supports trusted publishing
+        run: |
+          v=$(npm --version)
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v" \
+            || { echo "npm $v is older than 11.5.1"; exit 1; }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-packages
           path: npm
       - name: Publish the client before the adapter that depends on it
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          VERSION: ${{ inputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once trusted publishing is set up; OIDC is tried first
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           npm publish --provenance --access public --ignore-scripts "npm/arkism-client-$VERSION.tgz"
           npm publish --provenance --access public --ignore-scripts "npm/arkism-ai-sdk-$VERSION.tgz"
 
   pypi:
     needs: check
+    if: vars.SDK_PUBLISH_PYPI == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: pypi
