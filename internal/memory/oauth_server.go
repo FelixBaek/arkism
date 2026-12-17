@@ -395,8 +395,6 @@ func (o *OAuthServer) checkAuthorize(req *oauthRequest, q url.Values) string {
 	return ""
 }
 
-func (o *OAuthServer) secureCookie() bool { return strings.HasPrefix(o.Issuer, "https://") }
-
 func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
 	req, client, code, problem := o.parseAuthorize(r.Context(), r.URL.Query(), store)
 	if problem != "" {
@@ -414,7 +412,7 @@ func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *
 	}
 	req.Nonce, req.Expires = nonce, o.now().Add(oauthConsentTTL).Unix()
 	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: nonce, Path: "/oauth/authorize", MaxAge: int(oauthConsentTTL / time.Second),
-		HttpOnly: true, Secure: o.secureCookie(), SameSite: http.SameSiteStrictMode})
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}) // browsers keep Secure cookies on loopback http too
 	oauthPage(w, http.StatusOK, newConsentView(client, req, o.sign(req), r.URL.Query().Get("workspace_id"), r.URL.Query().Get("project_id")))
 }
 
@@ -455,7 +453,7 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 		return
 	}
 	// The nonce is single use: a second submit of the same page starts over.
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: o.secureCookie(), SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	if !in.approve {
 		o.redirectError(w, r, in.req.RedirectURI, in.req.State, "access_denied")
 		return
