@@ -25,7 +25,9 @@ type Service struct {
 	NativeSearchShadow *NativeSearchShadowRuntime
 	NativeDynamics     *NativeDynamicsRuntime
 	// usageWindows runs one memory-usage scan per scope at a time; the app asks for it up to three times at once.
-	usageWindows            singleflight.Group
+	usageWindows singleflight.Group
+	// skillGitSyncs are the skills repository pushes the webhook queued for the host (skill_gitops.go).
+	skillGitSyncs           skillGitQueue
 	ModelBudgetPolicy       *ModelBudgetPolicy
 	MemoryReviewPolicies    []MemoryReviewPolicy
 	SkillAutomationPolicies []SkillAutomationPolicy
@@ -1640,7 +1642,7 @@ func (s *Service) ApplySkill(ctx context.Context, token, id string, in ChangeInp
 	}
 	unvalidated := false
 	if rollback && d.Role == roleHuman && in.ValidationID == "" {
-		unvalidated = s.watchedPreviousVersion(ctx, in, id)
+		unvalidated = s.watchedPreviousVersion(ctx, in, id) || s.gitMergedVersion(ctx, in, id)
 	}
 	return s.applySkillVersion(ctx, d, automation, id, in, rollback, unvalidated)
 }
@@ -1658,7 +1660,7 @@ func (s *Service) restorableBaseVersion(ctx context.Context, scope Scope, skillI
 		return ""
 	}
 	base, e := s.Repo.Get(ctx, "skill_versions", scope, active.BaseVersion)
-	if e != nil || base.SkillID != skillID || base.Status != "superseded" || base.ValidationID == "" {
+	if e != nil || base.SkillID != skillID || base.Status != "superseded" || base.ValidationID == "" && !gitMergeApprovedWithoutEvaluation(base) {
 		return ""
 	}
 	return base.ID

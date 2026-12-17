@@ -133,6 +133,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	modelTransferRoutes(mux, s)
 	skillTrialStatusRoutes(mux, s)
 	skillWatchRoutes(mux, s)
+	skillGitopsRoutes(mux, s)
 	modelInputRoutes(mux, s)
 	memoryOutcomeRoutes(mux, s)
 	memoryOutcomeReadRoutes(mux, s)
