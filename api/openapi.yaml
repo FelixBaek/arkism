@@ -12865,6 +12865,56 @@
           }},
         "operationId": "getV1TaskLeases"}
     },
+    "/v1/sync/pull": {
+      "get": {"summary": "Changed active memories and approved skills since a cursor, for an offline client cache (read:memories)", "description": "Answers {memories[], skills[], tombstones[{collection, id}], next_cursor, more, cacheable, authority} for one exact scope. Memories are the active, readable ones without embeddings; skills are resolved as id@latest-approved, exactly as POST /v1/skills/resolve answers them. A memory or skill that was deleted, left the active state or is no longer readable comes back as a tombstone. The cursor is opaque; only changes of committed transactions older than every running one are answered, so a later pull never misses one. cacheable false (an encrypted space) answers no records: the client must drop its cached copy.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "schema": {"type": "string"}}, {"name": "agent_id", "in": "query", "schema": {"type": "string"}}, {"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 64}, "description": "next_cursor of the previous page; empty starts from the beginning"}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}], "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{memories[], skills[], tombstones[], next_cursor, more, cacheable, authority}"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1SyncPull"}
+    },
+    "/v1/sync/push": {
+      "post": {"summary": "Apply writes an offline client queued (read:memory_candidates)", "description": "Each mutation {mutation_id, kind remember|save_work|record_memory_usage|record_skill_usage, base_revision, payload} runs through the same service path as its online route (remember = POST /v1/capture, save_work = POST /v1/work-checkpoints/save, record_skill_usage = POST /v1/traces/ingest, record_memory_usage = POST /v1/sessions/archives/used for the memory's sessions), in order. A mutation_id is recorded once per principal and space: a resend answers duplicate with the first result, and the same id with another payload is rejected mutation_id_reused. save_work is last-writer-wins by arrival: when another writer moved the checkpoint after base_revision, the server copy is kept under a new id and the answer is conflict_recorded. Every result is applied, duplicate, conflict_recorded or rejected with a reason; retryable rejections are not recorded.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "origin_node", "mutations"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "origin_node": {"type": "string", "minLength": 1, "maxLength": 128}, "mutations": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "object", "additionalProperties": false, "required": ["mutation_id", "kind", "payload"], "properties": {"mutation_id": {"type": "string", "minLength": 1, "maxLength": 128}, "kind": {"type": "string", "enum": ["remember", "save_work", "record_memory_usage", "record_skill_usage"]}, "base_revision": {"type": "integer", "minimum": 0}, "payload": {"type": "object"}}}}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Role or scope denied"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{results[{mutation_id, status, original_status, reason, retryable, result, conflict}], authority}"}, "413": {"description": "Body over 8 MiB"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "postV1SyncPush"}
+    },
     "/v1/decisions": {
       "post": {"summary": "Record a decision only the desktop sees (write:crew, human principals only)", "description": "Body {scope, kind ai_help_accepted|ai_help_discarded, target_id}: whether the person followed the AI help's advice on a candidate. Any other kind is refused.", "responses": {"200": {"description": "{recorded: true}"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {

@@ -430,6 +430,12 @@ func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLe
 			return pgErr(e)
 		}
 	}
+	// A pushed offline mutation names its client node on the memories and skills it writes.
+	if node := syncOriginNode(ctx); node != "" {
+		if _, e = tx.Exec(ctx, `SELECT set_config('arkism.origin_node',$1,true)`, node); e != nil {
+			return pgErr(e)
+		}
+	}
 	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys}
 	if e = fn(ctx, child); e != nil {
 		return e

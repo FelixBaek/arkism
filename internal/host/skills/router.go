@@ -155,6 +155,9 @@ func postJSON(path string, payload any, tokenFile string, refused func(int) erro
 	if err != nil {
 		return nil, err
 	}
+	if capture := offlineCapture; capture != nil { // offline_router.go: a write being queued
+		return capture.take(path, payload, tokenFile)
+	}
 	method, body := http.MethodGet, io.Reader(nil)
 	if payload != nil {
 		raw, err := host.Dumps(payload, host.DumpOpts{})
@@ -180,10 +183,10 @@ func postJSON(path string, payload any, tokenFile string, refused func(int) erro
 		return nil, refused(code)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, errors.New("Arkism request failed (no answer within 15 seconds; the server may be busy, try again)")
+		return nil, routerUnreachable("Arkism request failed (no answer within 15 seconds; the server may be busy, try again)")
 	}
 	if err != nil {
-		return nil, errors.New("Arkism request failed")
+		return nil, routerUnreachable("Arkism request failed")
 	}
 	return res, nil
 }
@@ -1958,7 +1961,7 @@ func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err e
 		if !ok {
 			return nil, rpcError{-32602, "params must be an object with name and arguments"}
 		}
-		return callTool(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
+		return callToolWithOffline(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
 	case "notifications/initialized":
 		return nil, nil // a notification is never answered
 	case "ping":
@@ -2053,6 +2056,7 @@ func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 2 && args[0] == "--http" {
 		return serveRouterHTTP(args[1], stderr) // router_http.go: remote MCP over Streamable HTTP
 	}
+	startOfflineSync() // offline_sync.go: the local cache and write queue serve this stdio router
 	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
 }
 

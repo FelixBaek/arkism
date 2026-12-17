@@ -1652,6 +1652,14 @@ export class ArkismClient {
   getV1TaskLeases(query: { "workspace_id": string; "project_id": string; "limit"?: number }): Promise<unknown> {
     return this.request("GET", `/v1/task-leases`, query, undefined);
   }
+  /** GET /v1/sync/pull — Changed active memories and approved skills since a cursor, for an offline client cache (read:memories) */
+  getV1SyncPull(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "cursor"?: string; "limit"?: number }): Promise<unknown> {
+    return this.request("GET", `/v1/sync/pull`, query, undefined);
+  }
+  /** POST /v1/sync/push — Apply writes an offline client queued (read:memory_candidates) */
+  postV1SyncPush(body: { "scope": Scope; "origin_node": string; "mutations": Array<{ "mutation_id": string; "kind": "remember" | "save_work" | "record_memory_usage" | "record_skill_usage"; "base_revision"?: number; "payload": { [key: string]: unknown } }> }): Promise<unknown> {
+    return this.request("POST", `/v1/sync/push`, undefined, body);
+  }
   /** POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only) */
   postV1Decisions(): Promise<unknown> {
     return this.request("POST", `/v1/decisions`, undefined, undefined);
