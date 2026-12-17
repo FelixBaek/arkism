@@ -85,3 +85,54 @@ and when the scope names a user, that user.
 | `GET /v1/connectors/oauth/callback` | Public. The provider's redirect; seals the grant |
 | `POST /v1/connectors/{provider}/sync` | Run now, or preview with `dry_run` |
 | `POST /v1/connectors/{provider}/disconnect` | Revoke and forget the grant; `remove_documents` also deletes what it synced |
+
+## Google app (Google Drive and Gmail)
+
+Google Drive and Gmail share one Google OAuth client. Create it once:
+
+1. Open the Google Cloud console and create a project (or pick one).
+2. **APIs & Services → Library**: enable **Google Drive API** (and **Gmail API**
+   for the Gmail connector). From a shell:
+   `gcloud services enable drive.googleapis.com gmail.googleapis.com`.
+3. **Google Auth platform → Branding**: click **Get started**, enter the app name
+   and a support email, choose the audience (**Internal** for a Workspace
+   organization, otherwise **External**), add a contact email, agree and
+   **Create**.
+4. **Audience → Test users** (External only): add the Google accounts that will
+   connect. While the app is in *Testing*, at most 100 users can connect and
+   Google expires their grants after 7 days, so the owner connects again
+   (state `needs_reauth`). Publishing the app removes that limit, but the
+   scopes below are *restricted*: Google then asks for verification and, for
+   data stored on a server, a security assessment.
+5. **Data access → Add or remove scopes**: add
+   `https://www.googleapis.com/auth/drive.readonly` (Drive) and
+   `https://www.googleapis.com/auth/gmail.readonly` (Gmail).
+6. **Clients → Create client**: type **Web application**, any name, and under
+   **Authorized redirect URIs** add exactly the value of
+   `ARKISM_CONNECTOR_REDIRECT_URL`. Google accepts `http://localhost:<port>/…`
+   for a server on the same computer; anything else must be `https://`.
+7. Copy the client ID and the client secret **now** (Google shows the secret
+   only once) into `ARKISM_GOOGLE_CLIENT_ID` and `ARKISM_GOOGLE_CLIENT_SECRET`,
+   then restart the server. An OAuth client unused for six months is deleted
+   by Google.
+
+Arkism asks for offline access (`access_type=offline`, `prompt=consent`) so it
+gets a refresh token, and sends PKCE.
+
+## Google Drive
+
+Reads Google Docs (exported as plain text) and plain-text and Markdown files
+that the connected account can open, including shared drives. Sheets, slides,
+PDFs and images are not read. Files over 10 MB are left out.
+
+- **What it reads:** with no folders, every supported file the account can
+  see; with `config.folders` (Drive folder ids, the last part of a folder's
+  link), only files directly inside those folders (not their subfolders).
+- **First run:** lists the files, then switches to the Drive changes feed.
+  Later runs read only changes: an edited file is updated, a file deleted,
+  trashed or moved out of the folders has its document deleted.
+- **Rate:** at most ten calls a second; a `403 userRateLimitExceeded` or `429`
+  waits as described above.
+- **API:** Drive API v3 `changes.getStartPageToken`, `changes.list`,
+  `files.list`, `files.export` (`text/plain`) and `files.get?alt=media`;
+  `about.get` names the connected account.
