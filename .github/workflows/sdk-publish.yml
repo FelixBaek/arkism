@@ -136,8 +136,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once trusted publishing is set up; OIDC is tried first
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          npm publish --provenance --access public --ignore-scripts "npm/arkism-client-$VERSION.tgz"
-          npm publish --provenance --access public --ignore-scripts "npm/arkism-ai-sdk-$VERSION.tgz"
+          npm publish --provenance --access public --ignore-scripts "./npm/arkism-client-$VERSION.tgz"
+          npm publish --provenance --access public --ignore-scripts "./npm/arkism-ai-sdk-$VERSION.tgz"
 
   pypi:
     needs: check
@@ -156,6 +156,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+          skip-existing: true
 
   pypi-langchain:
     needs: pypi
@@ -174,3 +175,4 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist
+          skip-existing: true
