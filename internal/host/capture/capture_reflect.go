@@ -43,9 +43,20 @@ const reflectSchema = `{"type": "object", "additionalProperties": false, "requir
 
 var (
 	reflectModel = host.Env("ARKISM_REFLECT_MODEL", "sonnet")
-	// The review model must not default to a third-party wrapper's model name.
-	reviewModel = host.Env("ARKISM_REVIEW_MODEL", "sonnet")
+	// The review model must not default to a third-party wrapper's model name. Haiku is the default (a 40-item
+	// risk bench scored it 98% at about 1/20 of Sonnet's cost); Sonnet answers when it fails.
+	reviewModel = host.Env("ARKISM_REVIEW_MODEL", "haiku")
+	// reviewFallback answers a review the model could not: only the built-in default has one, an env pick stands alone.
+	reviewFallback = envFallback("ARKISM_REVIEW_MODEL", "sonnet")
 )
+
+// envFallback is fallback when name is unset, else "" (a model set in env is the owner's and is not swapped).
+func envFallback(name, fallback string) string {
+	if _, ok := os.LookupEnv(name); ok {
+		return ""
+	}
+	return fallback
+}
 
 const (
 	reflectWindow = 3 * 3600 // the timer period; a session not touched within it is not read on first sight

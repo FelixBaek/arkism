@@ -68,6 +68,11 @@ func privateData(v any) any {
 // privateModel never changes the request: structured sessions authorize these
 // exact bytes before calling it. Callers sanitize decoded data before encoding.
 func privateModel(system, user, model string, timeout time.Duration, schema, key string, policyPaths ...string) (any, error) {
+	return privateModelOr(system, user, model, fallbackModel[model], timeout, schema, key, policyPaths...)
+}
+
+// privateModelOr is privateModel with the model that answers when model cannot ("" for none).
+func privateModelOr(system, user, model, fallback string, timeout time.Duration, schema, key string, policyPaths ...string) (any, error) {
 	if err := privateCapturePolicy("model_capture_policy_wait", policyPaths...); err != nil {
 		return nil, err
 	}
@@ -77,7 +82,7 @@ func privateModel(system, user, model string, timeout time.Duration, schema, key
 	out, err := llm(system, user, model, timeout, schema, key)
 	// The picked model could not answer here: the default does, unless the pick is billed to an API key (any failure,
 	// a missing key included, is said rather than billed to the subscription the default runs on).
-	if def, ok := fallbackModel[model]; ok && err != nil && modelVia[model] != host.BillingAPI && !errors.Is(err, runtimeErr("extractor_no_key")) {
+	if def := fallback; def != "" && def != model && err != nil && modelVia[model] != host.BillingAPI && !errors.Is(err, runtimeErr("extractor_no_key")) {
 		if policyErr := privateCapturePolicy("model_capture_policy_wait", policyPaths...); policyErr != nil {
 			return nil, policyErr // capture was switched off during the first call: nothing more is sent
 		}

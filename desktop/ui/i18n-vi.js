@@ -3828,7 +3828,6 @@
  "이 PC에서 찾은 새 에이전트": "Tác nhân mới tìm thấy trên máy này",
  "‘시스템’은 Windows 설정을 따라요.": "‘Hệ thống’ theo cài đặt của Windows.",
  "기억을 뜻으로 찾을 때 써요.": "Dùng để tìm ký ức theo ý nghĩa.",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Cứ 3 giờ lại tổng hợp bài học và chọn ký ức cần xem xét.",
  "비워 두면 기본 위치를 써요": "Để trống sẽ dùng vị trí mặc định",
  "이 PC에서 Arkism을 실행해요. 인터넷 없이도 돼요.": "Chạy Arkism trên máy này. Không cần internet cũng dùng được.",
  "서버의 Arkism을 SSH로 이어요. 서버에서 따로 할 일은 없어요.": "Kết nối với Arkism trên máy chủ qua SSH. Không cần cài đặt gì thêm trên máy chủ.",
@@ -6536,7 +6535,8 @@
  "바뀐 순서": "Thứ tự thay đổi",
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Ký ức này chưa từng được thay bằng phiên bản khác.",
  "그 시각": "Lúc đó",
- "고른 기억": "Ký ức đã chọn"
+ "고른 기억": "Ký ức đã chọn",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Cứ 3 giờ một lần, tóm tắt bài học và chọn ký ức cần xem xét. Ở mặc định, Claude Haiku xem xét ký ức."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

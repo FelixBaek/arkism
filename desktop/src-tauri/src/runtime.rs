@@ -918,8 +918,10 @@ impl Runtime {
         }
         cmd.env("ARKISM_CAPTURE_MODEL", &roles.extract_model)
             .env("ARKISM_REFLECT_MODEL", &roles.reflect_model)
-            .env("ARKISM_REVIEW_MODEL", &roles.reflect_model)
             .env("ARKISM_MAINTAIN_MODEL", &roles.reflect_model);
+        if let Some(model) = roles.review_model() {
+            cmd.env("ARKISM_REVIEW_MODEL", model);
+        }
         for (k, v) in roles.root_env() {
             cmd.env(k, v);
         }
@@ -1829,6 +1831,12 @@ impl ModelRoles {
             && model(&self.extract_model)
             && model(&self.reflect_model)
             && [&self.skills_root, &self.mcp_root, &self.plugins_root].iter().all(|p| p.is_empty() || root_ok(p))
+    }
+
+    /// 기억 검토 runs the 반성·검토 pick, except at its default (Sonnet): then the host's own review default
+    /// (Haiku, with Sonnet when it fails) runs. Sonnet saved here cannot be told from the default, so it is treated as one.
+    fn review_model(&self) -> Option<&str> {
+        (self.reflect_model != default_sonnet()).then_some(self.reflect_model.as_str())
     }
 
     /// The skill judge the server runs: `same` means Clef or Jev when 라우팅 판정 is one of them, else rules.
@@ -3146,6 +3154,8 @@ mod tests {
         let rt = Runtime::new(None, dir.clone());
         let d = rt.model_roles();
         assert_eq!((d.embedder.as_str(), d.judge.as_str(), d.extract_model.as_str(), d.reflect_model.as_str()), ("auto", "fixed", "haiku", "sonnet"));
+        assert_eq!(d.review_model(), None, "at the default the host reviews with Haiku");
+        assert_eq!(ModelRoles { reflect_model: "opus".into(), ..d.clone() }.review_model(), Some("opus"));
         let mut r = d.clone();
         r.judge = "clef".into();
         r.cloudflare_account = "acc".into();

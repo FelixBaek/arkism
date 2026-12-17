@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -25,19 +26,29 @@ func useRoleModels() {
 		}
 		return page, err
 	}
+	// The review's fallback (Sonnet, under its Haiku default) also backs a pick, so the pick falls back to Sonnet.
 	for _, r := range []struct {
-		cur  *string
-		role string
-	}{{&capModel, "extract"}, {&reflectModel, "reflect"}, {&reviewModel, "reflect"}} {
+		cur      *string
+		role, fb string
+	}{{&capModel, "extract", ""}, {&reflectModel, "reflect", ""}, {&reviewModel, "reflect", reviewFallback}} {
 		m, via := host.RoleModel(get, capScope(), r.role, *r.cur)
 		if via != "" {
 			modelVia[m] = via
 		}
 		if m != *r.cur {
-			fallbackModel[m] = *r.cur
+			fallbackModel[m] = cmp.Or(r.fb, *r.cur)
 			*r.cur = m
 		}
 	}
+}
+
+// reviewFallbackFor is the model that answers a review model cannot: the replaced default for a pick, else the
+// built-in default's fallback (Sonnet; none when ARKISM_REVIEW_MODEL is set).
+func reviewFallbackFor(model string) string {
+	if def, ok := fallbackModel[model]; ok {
+		return def
+	}
+	return reviewFallback
 }
 
 // claudeName is model as the generator records it: claude-<alias>, or the full id (or another CLI's model) as is.
