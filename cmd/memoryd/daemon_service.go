@@ -152,6 +152,8 @@ func configureDaemonStorage(ctx context.Context, svc *memory.Service, cfg daemon
 		svc.ReadinessToken = os.Getenv("MEMORY_WORKER_TOKEN")
 		// Failed skill.usage traces are evaluated by this service principal (operator-approved 2026-09-23).
 		svc.ReflectionToken = os.Getenv("MEMORY_WORKER_TOKEN")
+		// An instant activation for a write-only caller (API key, OAuth grant) runs as this service principal.
+		svc.ActivationToken = os.Getenv("MEMORY_WORKER_TOKEN")
 		// MEMORY_SKILL_SCOPE=workspace/project/user: canonical skills other runtimes resolve from.
 		if parts := strings.Split(os.Getenv("MEMORY_SKILL_SCOPE"), "/"); len(parts) == 3 {
 			svc.SkillScope = memory.Scope{WorkspaceID: parts[0], ProjectID: parts[1], UserID: parts[2]}

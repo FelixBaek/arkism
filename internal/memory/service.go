@@ -58,6 +58,11 @@ type Service struct {
 	// ReflectionToken is the service principal that evaluates failed
 	// skill.usage traces and records their lessons. Empty disables it.
 	ReflectionToken string
+	// ActivationToken is the service principal that makes an instant activation (capture_instant.go)
+	// when the capturing caller holds only write access, such as an API key or an OAuth write grant.
+	// The server's fixed low-risk rules decide; the caller gains no transition grant. Empty: only a
+	// caller that holds the transition grants itself activates instantly.
+	ActivationToken string
 	// SkillScope is the operator's canonical skill scope, consulted last when
 	// validating skill.usage events recorded in another runtime's scope.
 	SkillScope Scope
