@@ -1,0 +1,27 @@
+[project]
+name = "arkism-openai-agents"
+version = "0.2.0"
+description = "Arkism memory adapter for the OpenAI Agents SDK: recalled instructions, session capture and memory tools"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["arkism-client>=0.2.0,<0.3", "openai-agents>=0.27,<0.28"]
+keywords = ["arkism", "memory", "agents", "openai-agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+]
+
+[project.urls]
+Homepage = "https://github.com/FelixBaek/arkism"
+Documentation = "https://github.com/FelixBaek/arkism/blob/main/guide/development.md#framework-adapters"
+Source = "https://github.com/FelixBaek/arkism/tree/main/sdk/python/adapters/openai-agents"
+
+[tool.setuptools]
+packages = ["arkism_openai_agents"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"

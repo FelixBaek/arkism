@@ -1,0 +1,27 @@
+[project]
+name = "arkism-crewai"
+version = "0.2.0"
+description = "Arkism memory adapter for CrewAI: memory tools, recalled task context and task capture"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["arkism-client>=0.2.0,<0.3", "crewai>=1.15,<2"]
+keywords = ["arkism", "memory", "agents", "crewai"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+]
+
+[project.urls]
+Homepage = "https://github.com/FelixBaek/arkism"
+Documentation = "https://github.com/FelixBaek/arkism/blob/main/guide/development.md#framework-adapters"
+Source = "https://github.com/FelixBaek/arkism/tree/main/sdk/python/adapters/crewai"
+
+[tool.setuptools]
+packages = ["arkism_crewai"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"

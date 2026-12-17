@@ -282,8 +282,8 @@ one a stable name from method and path (`POST /v1/reflect` → `postV1Reflect` /
 
 Framework adapters connect agent frameworks to Arkism memory. They live in
 `sdk/python/adapters/` and `sdk/typescript/adapters/`, one folder per framework,
-each a separate package with its own README. They are a thin layer over the
-client libraries above: every request goes through `ArkismClient`, mostly
+each a separate package with its own README and quickstart. They are a thin
+layer over the client libraries above: every request goes through `ArkismClient`, mostly
 `recall_text`/`recallText`, `capture_text`/`captureText` and `remember`. The
 framework is a dependency of the adapter package only (a peer dependency in
 TypeScript), so installing the base client never pulls a framework in.
@@ -299,17 +299,28 @@ Each adapter offers the same three pieces in the framework's own shape:
 No adapter approves anything: model output always stays a candidate in the
 review queue.
 
+| Framework | Package (folder) | Shape |
+|---|---|---|
+| LangChain (`langchain-core`) | `arkism-langchain` (`sdk/python/adapters/langchain`) | Retriever, recall system message, message capture, tools |
+| OpenAI Agents SDK | `arkism-openai-agents` (`sdk/python/adapters/openai-agents`) | `call_model_input_filter` that adds recalled memories to the instructions, a capturing `Session` wrapper, function tools |
+| LangGraph | `arkism-langgraph` (`sdk/python/adapters/langgraph`) | `BaseStore` for `compile(store=...)`: search recalls, put proposes a candidate, delete is refused |
+| LlamaIndex | `arkism-llamaindex` (`sdk/python/adapters/llamaindex`) | `Memory` block that recalls on read and captures flushed messages, message capture, tools |
+| CrewAI | `arkism-crewai` (`sdk/python/adapters/crewai`) | Agent tools, recalled task context, task callback capture (CrewAI's storage backend takes embeddings, not text) |
+| Vercel AI SDK | `arkism-ai-sdk` (`sdk/typescript/adapters/ai-sdk`) | Model middleware, capture, tools |
+
 Offline tests use fake server answers. CI installs each framework at a pinned
-version (`sdk/python/adapters/langchain/requirements-test.txt` with hashes,
-`sdk/typescript/adapters/ai-sdk/package-lock.json`) and runs them; without the
+version (each Python adapter's `requirements-test.txt` with hashes, into its own
+directory, and `sdk/typescript/adapters/ai-sdk/package-lock.json`) and runs them; without the
 framework installed, an adapter's tests skip with the reason. The TypeScript
 adapter's lockfile links the in-repo `arkism-client` (`file:../..`), so it
 installs from a checkout without a registry copy. To run them locally:
 
 ```bash
-python3 -m pip install --require-hashes -r sdk/python/adapters/langchain/requirements-test.txt
 npm ci --prefix sdk/typescript/adapters/ai-sdk --ignore-scripts
-for d in sdk/python/adapters/*/tests; do python3 -m unittest discover -s "$d"; done
+for d in sdk/python/adapters/*/; do
+  python3 -m pip install --require-hashes --target "${TMPDIR:-/tmp}/arkism-adapter-deps/$(basename "$d")" -r "${d}requirements-test.txt"
+  PYTHONPATH="${TMPDIR:-/tmp}/arkism-adapter-deps/$(basename "$d")" python3 -m unittest discover -s "${d}tests"
+done
 node --experimental-strip-types --test sdk/typescript/adapters/*/test/*.test.ts
 ```
 
@@ -324,6 +335,9 @@ the offline tests, builds each package once and checks the files (`npm pack`,
 `tools/requirements-sdk-publish.txt`). The publish jobs upload exactly those
 files: npm with provenance, client before adapter; PyPI through trusted
 publishing.
+
+The OpenAI Agents SDK, LangGraph, LlamaIndex and CrewAI adapters are not in
+this workflow yet; install them from a checkout (each README shows how).
 
 One-time setup, done by the repository owner:
 
