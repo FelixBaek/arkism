@@ -24,8 +24,8 @@ import (
 // fixed read or read-write action set in one space and, optionally, one user scope. The key is shown once
 // and only its SHA-256 digest is stored, as for every principal token.
 
-// APIKeyPrefix marks an Arkism API key so secret scanners recognise a leaked one.
-const APIKeyPrefix = "ark_"
+// AppTokenPrefix marks an Arkism API key so secret scanners recognise a leaked one.
+const AppTokenPrefix = "ark_"
 
 // apiKeyPrincipalPrefix names the principal behind a key.
 const apiKeyPrincipalPrefix = "app:"
@@ -85,8 +85,8 @@ type newAPIKey struct {
 	TTLHours int
 }
 
-// APIKeySession is the key behind the current token.
-type APIKeySession struct {
+// AppTokenSession is the key behind the current token.
+type AppTokenSession struct {
 	ID     string
 	Name   string
 	Scope  Scope
@@ -98,7 +98,7 @@ type APIKeyStore interface {
 	CreateAPIKey(ctx context.Context, token string, k newAPIKey) (APIKey, error)
 	ListAPIKeys(ctx context.Context, token string, scope Scope) ([]APIKey, error)
 	RevokeAPIKey(ctx context.Context, token string, scope Scope, id string) (bool, error)
-	APIKeySession(ctx context.Context, token string) (APIKeySession, bool, error)
+	AppTokenSession(ctx context.Context, token string) (AppTokenSession, bool, error)
 	TouchAPIKey(ctx context.Context, token string) error
 }
 
@@ -126,8 +126,8 @@ func validAPIKeyInput(in APIKeyInput) bool {
 		in.ExpiresInDays >= 0 && in.ExpiresInDays <= apiKeyMaxDays && (in.Scope.UserID == "" || validRunLabel(in.Scope.UserID, 128))
 }
 
-// mintAPIKey makes a key: the prefix and 32 random bytes, unpadded base64url.
-func mintAPIKey() (key, id string, err error) {
+// mintAppToken makes a key: the prefix and 32 random bytes, unpadded base64url.
+func mintAppToken() (key, id string, err error) {
 	raw, ident := make([]byte, 32), make([]byte, 16)
 	if _, err = rand.Read(raw); err != nil {
 		return "", "", err
@@ -135,7 +135,7 @@ func mintAPIKey() (key, id string, err error) {
 	if _, err = rand.Read(ident); err != nil {
 		return "", "", err
 	}
-	return APIKeyPrefix + base64.RawURLEncoding.EncodeToString(raw), hex.EncodeToString(ident), nil
+	return AppTokenPrefix + base64.RawURLEncoding.EncodeToString(raw), hex.EncodeToString(ident), nil
 }
 
 // CreateAPIKey makes a key for one space. Only a person who may manage keys there may; the key is returned
@@ -152,7 +152,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, token string, in APIKeyInput
 	if err != nil || !d.Allowed || d.Role != roleHuman {
 		return APIKeyCreated{}, ErrDenied
 	}
-	key, id, err := mintAPIKey()
+	key, id, err := mintAppToken()
 	if err != nil {
 		return APIKeyCreated{}, ErrUnavailable
 	}
@@ -162,7 +162,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, token string, in APIKeyInput
 		days = apiKeyDefaultDays
 	}
 	created, err := store.CreateAPIKey(ctx, token, newAPIKey{ID: id, Digest: sha256.Sum256([]byte(key)), Name: name,
-		Hint: key[:len(APIKeyPrefix)+6], Scope: in.Scope, Access: in.Access, TTLHours: days * 24})
+		Hint: key[:len(AppTokenPrefix)+6], Scope: in.Scope, Access: in.Access, TTLHours: days * 24})
 	if err != nil {
 		return APIKeyCreated{}, err
 	}
@@ -335,13 +335,13 @@ func (p *Postgres) RevokeAPIKey(ctx context.Context, token string, scope Scope, 
 	return changed, apiKeyPgErr(err)
 }
 
-func (p *Postgres) APIKeySession(ctx context.Context, token string) (APIKeySession, bool, error) {
-	var k APIKeySession
+func (p *Postgres) AppTokenSession(ctx context.Context, token string) (AppTokenSession, bool, error) {
+	var k AppTokenSession
 	var user *string
 	err := p.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT key_id,name,workspace_id,project_id,user_id,access FROM arkism.api_key_session()`).
 		Scan(&k.ID, &k.Name, &k.Scope.WorkspaceID, &k.Scope.ProjectID, &user, &k.Access)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return APIKeySession{}, false, nil
+		return AppTokenSession{}, false, nil
 	}
 	if user != nil {
 		k.Scope.UserID = *user
