@@ -29,18 +29,19 @@ import (
 // sidecarEnv is what the sidecar inherits; the server's own secrets stay out.
 var sidecarEnv = []string{"PATH", "HOME", "TMPDIR", "LANG", "USERPROFILE", "SYSTEMROOT", "LOCALAPPDATA"}
 
-// startModels starts the optional model sidecar, then reads the embedder.
-func startModels(ctx context.Context, cfg daemonOptions) (memory.Embedder, func(), error) {
+// startModels starts the optional model sidecar, then selects the embedder
+// (MEMORY_EMBEDDER=auto probes after the sidecar is ready).
+func startModels(ctx context.Context, cfg daemonOptions) (embedderSelection, func(), error) {
 	stop, err := startModelSidecar(ctx)
 	if err != nil {
-		return nil, nil, err
+		return embedderSelection{}, nil, err
 	}
-	embed, err := configuredEmbedder(cfg.Worker, cfg.Recovery)
+	selection, err := selectEmbedder(ctx, cfg.Worker, cfg.Recovery, slog.Default())
 	if err != nil {
 		stop()
-		return nil, nil, err
+		return embedderSelection{}, nil, err
 	}
-	return embed, stop, nil
+	return selection, stop, nil
 }
 
 func startModelSidecar(ctx context.Context) (func(), error) {

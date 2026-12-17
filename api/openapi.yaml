@@ -81406,6 +81406,18 @@
               "unsupported",
               "disabled"
             ]
+          },
+          "embedder_selection": {
+            "type": "string",
+            "enum": [
+              "configured",
+              "none",
+              "auto_external",
+              "auto_ollama",
+              "auto_tei",
+              "auto_none"
+            ],
+            "description": "How memoryd chose its embedder at startup. With MEMORY_EMBEDDER=auto: auto_external, auto_ollama, auto_tei, or auto_none (no model answered; keyword search only)."
           }
         }
       },

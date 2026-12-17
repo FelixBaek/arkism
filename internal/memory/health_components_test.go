@@ -78,8 +78,12 @@ func TestComponentHealthProbesModelsOnRequest(t *testing.T) {
 		}
 		return got
 	}
-	if got := get(""); got.ServerModel != "" || len(llm.prompts) != 0 {
+	if got := get(""); got.ServerModel != "" || len(llm.prompts) != 0 || got.EmbedderSelection != "" {
 		t.Fatal("probed without models=1", got)
+	}
+	f.svc.EmbedderSelection = "auto_ollama"
+	if got := get(""); got.EmbedderSelection != "auto_ollama" {
+		t.Fatal("embedder selection not reported", got)
 	}
 	if got := get("&models=1"); got.ServerModel != "ready" || got.Embedder != "ready" || got.Reranker != "disabled" {
 		t.Fatal(got)

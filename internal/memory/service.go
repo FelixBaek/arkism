@@ -97,6 +97,8 @@ type Service struct {
 	Repo          Repository
 	Auth          Authorizer
 	Embedder      Embedder
+	// EmbedderSelection is how memoryd chose Embedder (configured, none, auto_*), shown by GET /metrics/health.
+	EmbedderSelection string
 	// Reranker, when set, reorders the fused recall candidates (recall_lanes.go).
 	Reranker *TEIReranker
 	// RecallGraph adds the relations-graph lane to memory recall.

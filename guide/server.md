@@ -141,7 +141,7 @@ A minimal env file, with fake values:
 ```sh
 MEMORY_STORE=postgres
 MEMORY_DATABASE_URL=postgres://arkism_app:change-me@127.0.0.1:5432/arkism?sslmode=disable
-MEMORY_EMBEDDER=none                  # none | tei | embed_texts | embed_passage | ollama | gemini; the worker needs one
+MEMORY_EMBEDDER=none                  # none | auto | tei | embed_texts | embed_passage | ollama | gemini; the worker needs one
 MEMORY_LOCAL_STANDALONE=true          # API listens on loopback only
 MEMORY_WORKER_TOKEN=example-worker-token
 ```
@@ -151,7 +151,8 @@ Keep the file out of Git. All settings:
 | Name | Meaning |
 |---|---|
 | `MEMORY_DATABASE_URL` | Postgres connection (required). API and worker use the `arkism_app` role |
-| `MEMORY_EMBEDDER` | `none`, `tei`, `embed_texts`, `embed_passage`, `ollama` or `gemini`. Required for the worker (see [Model providers](#model-providers)) |
+| `MEMORY_EMBEDDER` | `none`, `auto`, `tei`, `embed_texts`, `embed_passage`, `ollama` or `gemini`. Required for the worker (see [Model providers](#model-providers)). `auto` finds a model at startup (see [Automatic embedder](#automatic-embedder)) |
+| `MEMORY_EMBEDDER_AUTO_TIMEOUT` | How long `auto` waits for each candidate's test embedding (Go duration, default `10s`, at most `2m`) |
 | `ARKISM_MODEL_SIDECAR` | Optional local model server memoryd starts and stops itself, as a JSON argv array (for example `["/opt/models/server","--port","8089"]`). See [Local models](#local-models) |
 | `MEMORY_LOCAL_STANDALONE` | `true` for single-owner mode. The API then listens on loopback only |
 | `MEMORY_WORKER_TOKEN` | Service token for the worker and readiness checks |
@@ -864,6 +865,43 @@ memoryd restarts. Point the providers at it:
 - chat: `SKILL_LLM_PRESET=local` with `SKILL_LLM_BASE_URL=http://127.0.0.1:8089/v1`.
 
 Loopback endpoints keep text on the machine, so they need no `external:transfer`.
+
+### Automatic embedder
+
+`MEMORY_EMBEDDER=auto` picks the embedding model at startup, after the sidecar
+is ready, so a fresh install gets semantic search without naming a provider:
+
+1. An external provider, only when one is configured (`GEMINI_API_KEY`, or a
+   `TEI_ENDPOINT_URL` that is not loopback) **and**
+   `MEMORY_EXTERNAL_EMBEDDER_OPTIN=1`. Without the opt-in it is skipped with a
+   warning and never called.
+2. A loopback Ollama at `OLLAMA_ENDPOINT_URL` (default `http://127.0.0.1:11434`)
+   with `OLLAMA_MODEL` (default `qwen3-embedding:0.6b`). A non-loopback
+   `OLLAMA_ENDPOINT_URL` is refused before any call.
+3. A loopback TEI, when `TEI_ENDPOINT_URL` is set (with `TEI_MODEL`,
+   `TEI_REVISION` and the prefixes, as for `tei`).
+
+Each candidate must answer one short test embedding with a 1024-dimension
+vector within `MEMORY_EMBEDDER_AUTO_TIMEOUT`; the first that does is used. A
+model with another dimension is refused with an error that lists the options
+(a 1024-dimension model, `TEI_SEND_DIMENSIONS=1` for a model that shortens its
+output on request, or `none`), and the next candidate is tried. When none
+answers, memoryd runs with keyword search only and logs one warning that says
+how to turn semantic search on.
+
+The choice holds until memoryd restarts: the service, the worker and the
+stored vectors all use the embedder they started with, so starting Ollama later
+needs a restart of the API and the worker. `GET /metrics/health` reports the
+choice as `embedder_selection` (`configured`, `none`, `auto_external`,
+`auto_ollama`, `auto_tei` or `auto_none`). `auto` is not accepted in synthetic
+mode, which needs an explicit provider.
+
+With any embedder, startup counts the active records whose stored vector is in
+another space (a new model, provider or prefix, or records written while
+search was keyword-only). When there are any, it logs the count and the
+`memoryd -reindex` command; it never reindexes by itself. Run
+`memoryd -reindex` once with the same settings: it queues one embedding job per
+record, and the worker embeds them.
 
 ## Tracing
 

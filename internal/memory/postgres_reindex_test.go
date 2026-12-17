@@ -14,9 +14,16 @@ func TestPostgresEnqueueReindexOnlyLiveOutOfSpaceRecords(t *testing.T) {
 	insertPGRecords(t, p, colMemories,
 		Record{ID: x + "live", Scope: scope, Kind: "user", Status: statusActive, Revision: 1, Text: "a", CreatedAt: now, UpdatedAt: now},
 		Record{ID: x + "deleted", Scope: scope, Kind: "user", Status: "deleted", Revision: 1, Text: "b", CreatedAt: now, UpdatedAt: now})
+	pending, err := p.CountOutsideEmbeddingSpace(ctx, "gemini:gemini-embedding-2:test:1024d")
+	if err != nil || pending < 1 {
+		t.Fatalf("pending=%d err=%v", pending, err)
+	}
 	queued, err := p.EnqueueReindex(ctx, "gemini:gemini-embedding-2:test:1024d")
 	if err != nil || queued < 1 {
 		t.Fatalf("queued=%d err=%v", queued, err)
+	}
+	if _, err = p.CountOutsideEmbeddingSpace(ctx, ""); err == nil {
+		t.Fatal("empty space accepted")
 	}
 	job := false
 	rows, err := p.q().Query(ctx, `SELECT doc->'target'->>'id' FROM memory_records WHERE collection='jobs' AND workspace_id=$1`, scope.WorkspaceID)
