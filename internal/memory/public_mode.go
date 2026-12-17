@@ -470,4 +470,3 @@ func ParseTrustedProxies(list string) ([]netip.Prefix, error) {
 	}
 	return out, nil
 }
-
