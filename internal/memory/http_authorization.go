@@ -28,6 +28,9 @@ const (
 	// routePath reads workspace and project from the {workspace}/{project} path
 	// segments; a project written "@alias" is resolved to the space that owns it.
 	routePath
+	// routePrincipal takes the scope from the credential: an API key's space and user scope, or the one
+	// space the token holds the action in (assistant_api.go). The request carries no scope.
+	routePrincipal
 )
 
 // routePolicy is the coarse route permission. Service methods retain their
@@ -84,7 +87,8 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 			rejectCaptureRuntime(w)
 			return
 		}
-		bound := &httpActor{principal: actor.PrincipalID, role: actor.Role}
+		m.service.touchAPIKey(r.Context(), bearer(r), actor.PrincipalID)
+		bound := &httpActor{principal: actor.PrincipalID, role: actor.Role, scope: actor.Scope}
 		ctx := context.WithValue(r.Context(), httpActorKey{}, bound)
 		// A service may intentionally filter an ordinary per-record denial. An
 		// identity change is different: discard even a masked success response.
@@ -104,6 +108,7 @@ func (m *authorizationMux) Handler(r *http.Request) (http.Handler, string)   { r
 type httpActorKey struct{}
 type httpActor struct {
 	principal, role string
+	scope           Scope // the authorized scope; for routePrincipal, the one the credential holds
 	changed         atomic.Bool
 }
 
@@ -159,6 +164,11 @@ func (s *Service) authorizeHTTPRoute(w http.ResponseWriter, r *http.Request, pol
 	}
 	if policy.scope == routePath {
 		if scope, err = s.resolveSpace(r.Context(), scope); err != nil {
+			return Decision{}, err
+		}
+	}
+	if policy.scope == routePrincipal {
+		if scope, err = s.principalScope(r.Context(), bearer(r), policy.action); err != nil {
 			return Decision{}, err
 		}
 	}
@@ -226,6 +236,12 @@ func (policy routePolicy) requestScope(w http.ResponseWriter, r *http.Request) (
 	}
 	if policy.scope == routeMultipart {
 		return readMultipartRouteScope(w, r, max(policy.limit, maxFileRequestBytes))
+	}
+	if policy.scope == routePrincipal {
+		if policy.limit > 0 {
+			r.Body = http.MaxBytesReader(w, r.Body, policy.limit)
+		}
+		return Scope{}, routeInput{}, nil
 	}
 	if policy.scope == routePath {
 		scope := Scope{WorkspaceID: r.PathValue("workspace"), ProjectID: r.PathValue("project")}

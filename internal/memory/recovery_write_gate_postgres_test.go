@@ -85,7 +85,7 @@ func TestPostgresRecoveryWriteGateLifecycle(t *testing.T) {
 	if _, err := p.ManageRecoveryWrites(testCtx, "resume", paused.StorageIdentity, initial.Gate.Generation); !errors.Is(err, ErrConflict) {
 		t.Fatal("stale resume", err)
 	}
-	columns := []string{"collection", "id", "id", "organization_id", "organization_id", "id", "organization_id", "organization_id", "organization_id", "day", "token_sha256", "day", "created_at", "resource_key", "key_id", "record_id", "mutation_id", "client_id", "id", "code_sha256", "token_sha256"}
+	columns := []string{"collection", "id", "id", "organization_id", "organization_id", "id", "organization_id", "organization_id", "organization_id", "day", "token_sha256", "day", "created_at", "resource_key", "key_id", "record_id", "mutation_id", "client_id", "id", "code_sha256", "token_sha256", "id"}
 	for i, table := range recoveryWriteTables {
 		name := pgx.Identifier{"arkism", table}.Sanitize()
 		column := pgx.Identifier{columns[i]}.Sanitize()

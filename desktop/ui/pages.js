@@ -1172,6 +1172,8 @@ window.ArkismPages = (ctx) => {
   }
 
   // 설정 › 연결 (Figma 293:18786): 연결 방식 on the left; what is connected now, switching back and 진단 on the right.
+  // 연결된 앱 · API 키 (api-keys.js): keys for assistant apps, on the desktop app and the web screens alike.
+  const apiKeys = () => window.ArkismApiKeys?.section({ el, button, group, request, query, notice, scope: () => state.scope }) || null;
   function tabConnect() {
     // 연결 방식: 이 PC(내장) 또는 SSH. SSH는 서버의 Arkism을 터널로 잇는다 — 토큰·주소를 넣을 일이 없다.
     const g = group("연결 방식");
@@ -1181,7 +1183,7 @@ window.ArkismPages = (ctx) => {
       const acts = el("div", "pg-actions mode-actions");
       acts.append(button("연결 끊기", "ghost", null, disconnect));
       g.append(acts);
-      return [g];
+      return [g, apiKeys()].filter(Boolean);
     }
     const modes = [];
     if (state.defaults.local) modes.push(["local", "이 PC", "이 PC에서 Arkism을 실행해요. 인터넷 없이도 돼요."]);
@@ -1253,10 +1255,10 @@ window.ArkismPages = (ctx) => {
     g.append(cards, body, out, actions);
     // 모델 중계기 (gateway-token.js): its own group under 연결 방식, so the page needs no right column.
     const gw = window.ArkismGatewayToken?.({ el, button, tauri, notice })?.side((_, ...nodes) => { const d = el("div", "gw-sec"); d.append(...nodes); return d; });
-    if (!gw) return [g];
+    if (!gw) return [g, apiKeys()].filter(Boolean);
     // The token is made again by itself when missing (gateway-token.js); only a failure shows the card, outside 자세히.
     const [alertCard, ...rest] = gw;
-    return [g, alertCard, more("자세히 · 모델 라우터 토큰", ...rest)];
+    return [g, alertCard, more("자세히 · 모델 라우터 토큰", ...rest), apiKeys()].filter(Boolean);
   }
   // 설정 › 고급 (Figma 198:6392): 수집·데이터·지우기 on the left; 진단, 설정 옮기기, ComfyUI on the right.
   function tabAdvanced() {

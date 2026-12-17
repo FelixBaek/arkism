@@ -146,6 +146,12 @@ func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *space
 	} else if n > 0 {
 		report.Tables["oauth_grants"] = n
 	}
+	// An API key names its space; a renamed space ends its keys instead of moving them (migration 0019).
+	if n, err := p.revokeAPIKeySpace(ctx, from); err != nil {
+		return err
+	} else if n > 0 {
+		report.Tables["api_keys"] = n
+	}
 	olds, news := make([]string, 0, len(m.ids)), make([]string, 0, len(m.ids))
 	for o, n := range m.ids {
 		olds, news = append(olds, o), append(news, n)

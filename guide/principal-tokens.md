@@ -106,3 +106,5 @@ than restoring a snapshot whose current credential they cannot recover.
 No operating database or installed application is changed merely by editing
 this source. See the [Windows runtime validation record](work-records/2026-10-21-managed-token-runtime-check.md)
 for actual packaging and validation status.
+
+An assistant app that cannot run a local agent can use an API key instead: see [Connecting an assistant app with an API key](assistant-api-keys.md).

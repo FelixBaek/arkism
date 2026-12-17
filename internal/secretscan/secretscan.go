@@ -51,6 +51,8 @@ var NamedRules = []Rule{
 	{"BOT_TOKEN", regexp.MustCompile(`\b[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40}\b`), nil},
 	// Model provider keys (sk-, sk-ant-, al-, rk-).
 	{"PROVIDER_API_KEY", regexp.MustCompile(`\b(?:sk|al|rk)-(?:[a-zA-Z0-9_-]{12,})\b`), nil},
+	// Arkism API keys (internal/memory/api_keys.go): ark_ and 43 base64url characters.
+	{"ARKISM_API_KEY", regexp.MustCompile(`\bark_[A-Za-z0-9_-]{40,}`), nil},
 	{"STRIPE_KEY", regexp.MustCompile(`\b(?:sk|rk)_(?:live|test)_[a-zA-Z0-9]{16,}\b`), nil},
 	{"LABELED_VALUE", regexp.MustCompile(`(?i)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|password|passwd|secret|비밀번호)\\?["']?\s*[:=]\s*` + secretValue), labeledValue},
 }

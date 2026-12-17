@@ -7812,3 +7812,35 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "결과 {0}개": "{0} results" });
 Object.assign(window.ArkismI18nEN.strings, {
   "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Every 3 hours, sums up lessons and picks memories to review. At the default, Claude Haiku reviews memories." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "읽기만": "Read only",
+  "읽고 쓰기": "Read and write",
+  "폐기됨": "Revoked",
+  "아직 만든 키가 없어요.": "No keys yet.",
+  "아직 안 씀": "Not used yet",
+  "폐기": "Revoke",
+  "이름을 넣어 주세요.": "Enter a name.",
+  "API 키 만들기": "Create an API key",
+  "예: 휴대폰 비서": "e.g. Phone assistant",
+  "읽기만 (기억 찾기·프로필)": "Read only (recall and profile)",
+  "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Read and write (new memories go to review)",
+  "비우면 공간 전체": "Leave empty for the whole space",
+  "만료": "Expires",
+  "사용자 범위": "User scope",
+  "키를 지금 복사해 두세요": "Copy the key now",
+  "이 창을 닫으면 키를 다시 볼 수 없어요. 앱에는 Authorization: Bearer 뒤에 이 키를 넣어요.": "Once you close this window you can't see the key again. In the app, put it after Authorization: Bearer.",
+  "직접 선택해 복사해 주세요": "Select it and copy it yourself",
+  "연결된 앱 · API 키": "Connected apps · API keys",
+  "AI 비서 앱이 Bearer 토큰으로 이 공간의 기억을 찾고 남길 때 쓰는 키예요. 키마다 공간 하나와 권한, 만료일이 있어요.": "Keys an AI assistant app uses as a Bearer token to recall and save memories in this space. Each key has one space, an access level and an expiry date.",
+  "API 키는 이 공간의 주인만 관리할 수 있어요.": "Only the owner of this space can manage API keys.",
+  "키 목록을 불러오지 못했어요.": "Couldn't load the keys.",
+  "이 키를 폐기할까요?\n이 키를 쓰는 앱은 바로 연결이 끊겨요. 되돌릴 수 없어요.": "Revoke this key?\nApps using it are cut off at once. This can't be undone.",
+  "키를 폐기했어요.": "Key revoked.",
+  "키를 폐기하지 못했어요.": "Couldn't revoke the key.",
+  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "This space has too many keys. Revoke the ones you no longer use.",
+  "키를 만들지 못했어요.": "Couldn't create the key.",
+  "키 만들기": "Create key" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "사용자 {0}": "User {0}",
+  "만료 {0}": "Expires {0}",
+  "마지막 사용 {0}": "Last used {0}" });
