@@ -151,5 +151,13 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(server.calls[0][1], "/v1/memories?workspace_id=w+s&project_id=p&limit=2")
 
 
+    def test_get_profile_builds_query(self):
+        server = self.serve([(200, {"sections": [], "text": ""}, None), (200, {"sections": [], "text": ""}, None)])
+        client = ArkismClient(server.url)
+        client.get_profile({"workspace_id": "w", "project_id": "p"})
+        client.get_profile({"workspace_id": "w", "project_id": "p"}, max_tokens=300, project_key="billing", include_private=True)
+        self.assertEqual(server.calls[0][1], "/v1/profile?workspace_id=w&project_id=p")
+        self.assertEqual(server.calls[1][1], "/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true")
+
 if __name__ == "__main__":
     unittest.main()

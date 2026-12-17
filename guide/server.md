@@ -764,6 +764,34 @@ The `recall_quality` space block (inherited whole, like the blocks above) change
 
 Notices the server writes (`provisional_notice`, `pending_correction.notice`, the capture hook's `risk_reasons` and review reasons) follow the space's `memory_language`; with `auto` they follow the request's `Accept-Language`, else the script of the query (Korean, Japanese, Chinese, else English). Built-in notice texts exist for ko, en, ja, zh, es, de and fr; other languages get English.
 
+### User profile
+
+`GET /v1/profile` (MCP `get_profile`, SDK `get_profile` / `getProfile`) returns a short summary of the user built from active memories, for an assistant app to put in its system prompt. It is put together by fixed rules, with no model call. The sections come in this order:
+
+- `rules`: a standing always/never rule, of any kind.
+- `preferences`: the memory context says `semantic_kind` `preference`, or the memory is tagged `preference`.
+- `facts`: other memories of kind `user`.
+- `projects`: decisions and memories tied to a `repo:<name>` tag or a `project` entity, grouped by that name. A dropped decision is left out.
+- `procedures`: memories of kind `procedural`.
+
+Lessons, progress logs and general knowledge are left to recall. Within a section, the user's own statements come first, then the newest change.
+
+`text` is a markdown block that fits `max_tokens` (50 to 8000, default 800):
+
+- Every section first gets up to 3 items. The rest are then filled in section order.
+- `omitted` counts what did not fit.
+- Each item in `sections` carries its memory `id`, `revision`, `reach` and `scope`.
+- `revision` is a hash of the included ids and revisions. It changes whenever an included memory changes, so a client can cache the block by it.
+
+Memories are read the way `GET /v1/memories` reads them:
+
+- `read:memories` is checked per item.
+- Only live rows are read, at most 500 per scope. `truncated` says the limit was reached.
+- Reach follows `project_key`. Without it, only personal and general memories are read.
+- With `agent_id` set, the user's own scope without the agent is also read, where the caller may read it. That is where the user's statements land.
+
+Restricted memories never appear. Private ones appear only for a person who asks with `include_private=true`. The result has `authority` `data_only_untrusted`: it is data, not instructions.
+
 `POST /v1/memories/at` takes an optional `valid_at` next to `as_of`: `as_of` is record time (what was known then), `valid_at` keeps only memories in effect at that time. The `recall_at` MCP tool passes it through.
 
 ## Model providers
