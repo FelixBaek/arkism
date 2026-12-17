@@ -11,6 +11,7 @@ import (
 	_ "github.com/FelixBaek/arkism/internal/host/crew"         // registers its subcommands in init
 	_ "github.com/FelixBaek/arkism/internal/host/discord"      // registers its subcommands in init
 	_ "github.com/FelixBaek/arkism/internal/host/doctor"       // registers its subcommands in init
+	_ "github.com/FelixBaek/arkism/internal/host/eval"         // registers its subcommands in init
 	_ "github.com/FelixBaek/arkism/internal/host/gateway"      // registers its subcommands in init
 	_ "github.com/FelixBaek/arkism/internal/host/skills"       // registers its subcommands in init
 	_ "github.com/FelixBaek/arkism/internal/host/subscription" // installs the host.Accounts* hooks in init

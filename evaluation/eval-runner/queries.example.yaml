@@ -1,0 +1,18 @@
+# Synthetic example for `arkism eval` (guide/memory-evaluation.md, "Retrieval and cost runner").
+# The ids are placeholders: replace them with ids from your own test space before a real run.
+queries:
+  - id: fixture-test-command
+    query: Which command runs the unit tests in the example service?
+    kind: recall
+    k: 5
+    expected_ids: [mem-fixture-test-command]
+  - id: fixture-release-branch
+    query: Which branch do release builds start from?
+    kind: recall
+    k: 5
+    expected_ids: [mem-fixture-release-branch]
+  - id: fixture-changelog-skill
+    query: Write the changelog entry for this fix
+    kind: skill_route
+    k: 3
+    expected_skill_ids: [fixture/changelog-entry]

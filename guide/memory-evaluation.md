@@ -177,3 +177,64 @@ search. Capture with real human review and skill execution have separate study
 tracks. Sample sizes, budgets, roles and analysis decisions remain pending;
 the draft does not authorize or start an experiment. The recorded v0.1.0 study
 and its archived protocol and results remain historical evidence.
+
+## Retrieval and cost runner (`arkism eval`)
+
+`arkism eval` replays a labeled query set against the three conditions of
+section 3 and reports retrieval quality and cost side by side. It is a Go
+command because it reuses the host client the hooks use (address, token and
+scope from `ARKISM_URL`, `ARKISM_TOKEN_FILE`, `ARKISM_WORKSPACE`,
+`ARKISM_PROJECT`, `ARKISM_USER`) and the hooks' token estimator
+`host.EstimateTokens`; the experiment harnesses under `evaluation/` keep their
+own frozen contracts and are not changed by it.
+
+```sh
+arkism eval --queries evaluation/eval-runner/queries.example.yaml \
+  --static evaluation/eval-runner/static-guidance.example.md \
+  --static-ids mem-fixture-test-command,mem-fixture-release-branch \
+  --json eval-report.json [--server-traces]
+```
+
+The query file (`.json`, `.yaml` or `.yml`) is a list, or `{"queries": [...]}`,
+of `{id, query, kind, k, expected_ids | expected_skill_ids}`. `kind` is
+`recall` (`POST /v1/search`, the hook's recall) or `skill_route`
+(`POST /v1/skills/route`, what `route_skills` asks). `k` defaults to 5. A skill
+label may name the skill or the skill version. Unknown fields are refused, so
+a misspelled label fails instead of scoring zero.
+[`evaluation/eval-runner/queries.example.yaml`](../evaluation/eval-runner/queries.example.yaml)
+is a synthetic example; its ids are placeholders for ids in your own test
+space.
+
+`--conditions` picks among `none`, `static` and `arkism` (default `none,arkism`,
+plus `static` when `--static` is given):
+
+| Condition | What it measures |
+| --- | --- |
+| `none` | Zero baseline: nothing is injected, so Recall@K and MRR are 0 and tokens are 0. No call, so no latency. |
+| `static` | The whole `--static` file on every query: its estimated tokens, and recall over the ids it is declared to cover with `--static-ids` (unranked, so k does not apply and MRR is reported as null). No call, so no latency. Without `--static-ids` it finds nothing. |
+| `arkism` | One real call per query: Recall@K and MRR@K over the returned ids, estimated tokens of the recalled memory text (or of the route answer as JSON), and client-side p50/p95 latency. |
+
+Per condition, and per query kind under `by_kind`, the report gives `recall_at_k`
+(mean share of expected ids in the first k), `mrr` (mean of 1/rank of the first
+expected id within k), `mean_injected_tokens`, `latency_ms_p50` and
+`latency_ms_p95`. Percentiles use the nearest-rank rule of
+`evaluation/skill-route-v1/route_eval.py`. A failed call counts as nothing
+found, is listed on stderr and makes the command exit 1. `--json` writes the
+same numbers (`schema: arkism-eval/v1`) for CI.
+
+`--server-traces` also reads `GET /v1/retrieval-traces` (a human token is
+required) after the `arkism` condition and reports what the server recorded for
+the same queries: matched count, server-side latency p50/p95 and the server's
+own token estimate. Traces are written in the background and may be dropped
+under load or withheld when a query carries a secret, so `matched` can be lower
+than the query count.
+
+Limits:
+
+- **Task success is not measured.** No LLM judge runs here; the report says so
+  in `task_success`. Use sections 3 and 4 for task outcomes.
+- Tokens are estimates of injected text, not provider-billed tokens.
+- Client latency includes the network and the route's judge model when one is
+  configured; skill-version name lookups after the call are not timed.
+- Recall calls go through the same client as the hook and leave the same
+  receipts and traces as an agent's recall; run against a test space.
