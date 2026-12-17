@@ -46,10 +46,10 @@ func TestGoogleLoginIsAllOrNothing(t *testing.T) {
 	}
 	set("id", "secret", " A@Example.com, ,b@example.com ", token)
 	g, err := googleLogin()
-	if err != nil || g.ClientID != "id" || g.ClientSecret != "secret" || g.DesktopToken != token {
+	if err != nil || g.ClientID != "id" || g.ClientSecret != "secret" || g.RoleTokens["member"] != token || g.Issuer != "https://accounts.google.com" {
 		t.Fatalf("login: %+v %v", g, err)
 	}
-	if len(g.Allowed) != 2 || !g.Allowed["a@example.com"] || !g.Allowed["b@example.com"] {
-		t.Fatalf("allowed emails are matched lowercase and trimmed, blanks dropped: %v", g.Allowed)
+	if len(g.AllowedEmails) != 2 || !g.AllowedEmails["a@example.com"] || !g.AllowedEmails["b@example.com"] {
+		t.Fatalf("allowed emails are matched lowercase and trimmed, blanks dropped: %v", g.AllowedEmails)
 	}
 }

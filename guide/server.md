@@ -155,6 +155,8 @@ Keep the file out of Git. All settings:
 | `MEMORY_EMBEDDER` | `none`, `auto`, `tei`, `embed_texts`, `embed_passage`, `ollama` or `gemini`. Required for the worker (see [Model providers](#model-providers)). `auto` finds a model at startup (see [Automatic embedder](#automatic-embedder)) |
 | `MEMORY_EMBEDDER_AUTO_TIMEOUT` | How long `auto` waits for each candidate's test embedding (Go duration, default `10s`, at most `2m`) |
 | `ARKISM_MODEL_SIDECAR` | Optional local model server memoryd starts and stops itself, as a JSON argv array (for example `["/opt/models/server","--port","8089"]`). See [Local models](#local-models) |
+| `MEMORY_GOOGLE_CLIENT_ID`, `MEMORY_GOOGLE_CLIENT_SECRET`, `MEMORY_GOOGLE_ALLOWED_EMAILS`, `MEMORY_DESKTOP_TOKEN` | Google sign-in for the desktop app (all four or none). See [Person sign-in (SSO)](sso.md) |
+| `MEMORY_OIDC_*`, `MEMORY_SIGNIN_AUDIT_SCOPE` | Sign-in with any OpenID Connect provider (Okta, Entra ID, Keycloak, Google), mapped to owner, member and read-only principals. See [Person sign-in (SSO)](sso.md) |
 | `MEMORY_LOCAL_STANDALONE` | `true` for single-owner mode. The API then listens on loopback only |
 | `MEMORY_WORKER_TOKEN` | Service token for the worker and readiness checks |
 | `MEMORY_CANDIDATE_DAILY_LIMIT` | Daily cap (1–100000) for AI-written memory candidates. Unset means none are accepted |

@@ -1226,6 +1226,18 @@ export class ArkismClient {
   postV1AuthGoogle(body: { "code": string; "code_verifier": string; "redirect_uri": string }): Promise<{ "token": string; "email": string }> {
     return this.request("POST", `/v1/auth/google`, undefined, body);
   }
+  /** GET /v1/auth/oidc — Person sign-in configuration (OIDC provider, public client ID, authorization endpoint) */
+  getV1AuthOidc(): Promise<{ "provider": string; "issuer": string; "client_id": string; "authorization_endpoint": string; "scopes": Array<string> }> {
+    return this.request("GET", `/v1/auth/oidc`, undefined, undefined);
+  }
+  /** POST /v1/auth/oidc — Finish an OIDC sign-in: redeem the code of a sign-in /v1/auth/oidc/start began for the token of the person's role principal */
+  postV1AuthOidc(body: { "code": string; "code_verifier": string; "state": string; "redirect_uri": string }): Promise<{ "token": string; "email": string; "role": "owner" | "member" | "read-only" }> {
+    return this.request("POST", `/v1/auth/oidc`, undefined, body);
+  }
+  /** POST /v1/auth/oidc/start — Begin an OIDC sign-in: get the provider authorization URL with a fresh state and nonce */
+  postV1AuthOidcStart(body: { "redirect_uri": string; "code_challenge": string }): Promise<{ "authorization_url": string; "state": string }> {
+    return this.request("POST", `/v1/auth/oidc/start`, undefined, body);
+  }
   /** GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches */
   getV1AgentTools(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/agent_tools`, query, undefined);
