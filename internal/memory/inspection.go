@@ -17,6 +17,22 @@ type Inspection struct {
 	RulesVersion string `json:"rules_version" bson:"rules_version"`
 	Redacted     bool   `json:"redacted" bson:"redacted"`
 	PersonalData bool   `json:"personal_data" bson:"personal_data"`
+	// redactions counts the secrets masked per kind while inspecting (never a value). It is not stored
+	// with the record: the write turns it into inspection:redacted audit events (secret_redactions.go).
+	redactions *map[string]int
+}
+
+// noteRedactions adds counts (kind -> masked values) to the report's tally.
+func (r *Inspection) noteRedactions(counts map[string]int) {
+	if len(counts) == 0 {
+		return
+	}
+	if r.redactions == nil {
+		r.redactions = &map[string]int{}
+	}
+	for kind, n := range counts {
+		(*r.redactions)[kind] += n
+	}
 }
 
 // The detector lives in internal/secretscan so host tools judge text the same way.
@@ -137,6 +153,7 @@ func inspectString(x, onSecret string, redactable bool, mask secretscan.Masker, 
 		return "", err
 	}
 	report.Redacted = report.Redacted || len(counts) > 0
+	report.noteRedactions(counts)
 	return clean, nil
 }
 

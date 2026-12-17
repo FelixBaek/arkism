@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
+	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +32,8 @@ const (
 	retrievalTraceListDefault  = 50
 	retrievalTraceListMax      = 200
 	retrievalTraceWriteTimeout = 2 * time.Second
+	retrievalTracePartDigits   = 1e6
+	retrievalTraceLanesMax     = 16
 )
 
 var (
@@ -39,6 +44,20 @@ var (
 type RetrievalTraceResult struct {
 	ID    string  `json:"id"`
 	Score float64 `json:"score"`
+	// Parts break a recall hit's score down (absent for a skill routing and for rows written before it).
+	Parts *RetrievalTraceParts `json:"parts,omitempty"`
+}
+
+// RetrievalTraceParts is why a recall hit scored as it did, from the same numbers the search used: each
+// lane's fusion credit (their sum is the fused reciprocal-rank score), then the reranker's score and the
+// recency and outcome factors the score was multiplied by, when they applied. Numbers are rounded to
+// retrievalTracePartDigits places and lanes are the fixed recall lane names, so a row stays small.
+type RetrievalTraceParts struct {
+	Lanes   map[string]float64 `json:"lanes,omitempty"`
+	Fused   float64            `json:"fused"`
+	Rerank  *float64           `json:"rerank,omitempty"`
+	Recency *float64           `json:"recency,omitempty"`
+	Outcome *float64           `json:"outcome,omitempty"`
 }
 
 type RetrievalTrace struct {
@@ -113,7 +132,7 @@ func recallTraceResults(out ContextBundle) ([]RetrievalTraceResult, int) {
 	tokens := estimateTokens(out.ContextData)
 	for _, h := range out.Items {
 		if len(results) < retrievalTraceResultsMax {
-			results = append(results, RetrievalTraceResult{ID: h.ID, Score: h.Score})
+			results = append(results, RetrievalTraceResult{ID: h.ID, Score: h.Score, Parts: retrievalTraceParts(h)})
 		}
 		tokens += estimateTokens(h.Text) + estimateTokens(h.Summary)
 	}
@@ -121,6 +140,37 @@ func recallTraceResults(out ContextBundle) ([]RetrievalTraceResult, int) {
 		tokens = out.TokensUsed
 	}
 	return results, tokens
+}
+
+func roundTracePart(v float64) float64 {
+	return math.Round(v*retrievalTracePartDigits) / retrievalTracePartDigits
+}
+
+// roundTracePartIf is the rounded v when set, else nil.
+func roundTracePartIf(v float64, set bool) *float64 {
+	if !set {
+		return nil
+	}
+	r := roundTracePart(v)
+	return &r
+}
+
+// retrievalTraceParts is the hit's score breakdown, or nil when fusion left none (a hit that did not
+// come through recall fusion).
+func retrievalTraceParts(h Hit) *RetrievalTraceParts {
+	if len(h.laneCredits) == 0 {
+		return nil
+	}
+	p := &RetrievalTraceParts{Lanes: make(map[string]float64, min(len(h.laneCredits), retrievalTraceLanesMax)), Rerank: roundTracePartIf(h.rerankScore, h.reranked)}
+	for _, lane := range slices.Sorted(maps.Keys(h.laneCredits)) {
+		p.Fused += h.laneCredits[lane]
+		if len(p.Lanes) < retrievalTraceLanesMax {
+			p.Lanes[lane] = roundTracePart(h.laneCredits[lane])
+		}
+	}
+	p.Fused = roundTracePart(p.Fused)
+	p.Recency, p.Outcome = roundTracePartIf(h.boosts[0], h.boosted), roundTracePartIf(h.boosts[1], h.boosted)
+	return p
 }
 
 // skillRouteTraceResults lists each judged candidate with suitability × confidence; the tokens are

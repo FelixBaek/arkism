@@ -48,6 +48,9 @@ type HitExplain struct {
 	// fusion and rerank (recency.go): age decay (0.5-1) and the outcome weight.
 	Recency *float64 `json:"recency,omitempty"`
 	Outcome *float64 `json:"outcome,omitempty"`
+	// LaneScores is each lane's share of FusedScore (its weighted reciprocal-rank credit), so the
+	// fused score reads as a sum of lane parts.
+	LaneScores map[string]float64 `json:"lane_scores,omitempty"`
 }
 
 // RecallExplain is the search-level debug trace returned with explain=true.
@@ -519,6 +522,7 @@ func (s *Service) rerankRows(ctx context.Context, in SearchInput, d Decision, ro
 	for k, i := range at {
 		rows[i].Score = rerankBlend*scores[k] + (1-rerankBlend)*rows[i].Score
 		trace.rerank[hitKey(rows[i].Hit)] = scores[k]
+		rows[i].rerankScore, rows[i].reranked = scores[k], true
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Score > rows[j].Score })
 	trace.reranked = true
@@ -606,7 +610,7 @@ func (t *recallTrace) annotate(out *ContextBundle, lists [][]Hit) {
 	ranks, hops := t.laneRanks(lists)
 	for i := range out.Items {
 		k := hitKey(out.Items[i])
-		e := &HitExplain{LaneRanks: ranks[k], FusedScore: t.fused[k], GraphHops: hops[k], ModelRank: t.modelRank[k]}
+		e := &HitExplain{LaneRanks: ranks[k], FusedScore: t.fused[k], GraphHops: hops[k], ModelRank: t.modelRank[k], LaneScores: out.Items[i].laneCredits}
 		if v, ok := t.rerank[k]; ok {
 			e.RerankScore = &v
 		}

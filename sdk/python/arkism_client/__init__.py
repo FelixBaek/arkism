@@ -326,6 +326,10 @@ class ArkismClient(BaseClient):
         """GET /v1/audit-events/stats — Count a scope's audit events by action and UTC day (human read:audit_events)"""
         return self.request("GET", "/v1/audit-events/stats", query, None)
 
+    def get_v1_secret_redactions_stats(self, query=None):
+        """GET /v1/secret-redactions/stats — Count a scope's stored writes that had a secret masked, by kind and UTC day (human read:audit_events)"""
+        return self.request("GET", "/v1/secret-redactions/stats", query, None)
+
     def get_v1_audit_events_id(self, id, query=None):
         """GET /v1/audit-events/{id} — Read one audit event (human read:audit_events)"""
         return self.request("GET", f"/v1/audit-events/{urllib.parse.quote(id, safe='')}", query, None)
@@ -909,6 +913,14 @@ class ArkismClient(BaseClient):
     def get_v1_retrieval_traces(self, query=None):
         """GET /v1/retrieval-traces — Retrieval traces: one row per recall search and per skill routing, newest first (read:routing, human principals only)"""
         return self.request("GET", "/v1/retrieval-traces", query, None)
+
+    def get_v1_skill_canaries(self, query=None):
+        """GET /v1/skill-canaries — Live skill canaries of a space, newest first (read:skill_trials, human principals only)"""
+        return self.request("GET", "/v1/skill-canaries", query, None)
+
+    def get_v1_skill_drafts(self, query=None):
+        """GET /v1/skill-drafts — Candidate skill versions waiting for review, newest first (read:skill_versions, human principals only)"""
+        return self.request("GET", "/v1/skill-drafts", query, None)
 
     def post_v1_handoffs_create(self, body=None):
         """POST /v1/handoffs/create — Create a handoff packet (write:work_checkpoints; human, service or agent)"""

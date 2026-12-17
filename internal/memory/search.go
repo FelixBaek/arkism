@@ -211,7 +211,7 @@ func mergeFusionLane(merged map[string]*fusedEntry, lane int, list []Hit, weight
 		entry := merged[key]
 		if entry == nil {
 			hit.Reasons = slices.Clone(hit.Reasons)
-			hit.laneRanks = map[string]int{}
+			hit.laneRanks, hit.laneCredits, hit.boosted, hit.reranked = map[string]int{}, nil, false, false
 			entry = &fusedEntry{ScoredHit: ScoredHit{Hit: hit}, key: key}
 			merged[key] = entry
 		}
@@ -227,14 +227,34 @@ func mergeFusionLane(merged map[string]*fusedEntry, lane int, list []Hit, weight
 		if entry.VectorMatch == nil && hit.VectorMatch != nil {
 			entry.VectorMatch = hit.VectorMatch
 		}
-		credit := fusionHitWeight(hit) / (fusionRankOffset + float64(position+1)/laneWeight(weights, hit.Reasons))
-		entry.Score += entry.dedupeKeywordCredit(hit.keywordQueryKey, credit)
+		credit := entry.dedupeKeywordCredit(hit.keywordQueryKey, fusionHitWeight(hit)/(fusionRankOffset+float64(position+1)/laneWeight(weights, hit.Reasons)))
+		entry.Score += credit
+		entry.noteLaneCredit(hit.Reasons, credit)
 		for _, reason := range hit.Reasons {
 			if !slices.Contains(entry.Hit.Reasons, reason) {
 				entry.Hit.Reasons = append(entry.Hit.Reasons, reason)
 			}
 		}
 	}
+}
+
+// noteLaneCredit adds one lane's fusion credit to the hit's per-lane breakdown, under the lane its first
+// lane reason names (other when none does).
+func (e *fusedEntry) noteLaneCredit(reasons []string, credit float64) {
+	if credit == 0 {
+		return
+	}
+	lane := "other"
+	for _, reason := range reasons {
+		if name, ok := laneByReason[reason]; ok {
+			lane = name
+			break
+		}
+	}
+	if e.laneCredits == nil {
+		e.laneCredits = map[string]float64{}
+	}
+	e.laneCredits[lane] += credit
 }
 
 func fusionHitWeight(hit Hit) float64 {
