@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/rand"
 	_ "embed" // for //go:embed router_tools.json
@@ -1320,8 +1321,9 @@ func memoryPathTexts(m map[string]any) []string {
 // remember submits a candidate through the existing capture gate; it never approves it.
 // remember submits one memory candidate; supersedes (propose_memory_update) makes it a
 // correction of that memory, which a person's approval alone retires. labels carries the
-// optional tags, metadata and entities onto the candidate; the server validates them.
-func remember(text, kind any, supersedes, labels map[string]any, reconcile string) (host.Obj, error) {
+// optional tags, metadata and entities onto the candidate; the server validates them. basis is
+// where the memory came from (rememberBases); a correction is always inferred.
+func remember(text, kind any, supersedes, labels map[string]any, reconcile, basis string) (host.Obj, error) {
 	t, ok := text.(string)
 	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr([]string{"user", "decision", "procedural", "lesson"}, str(kind)) || !isString(kind) {
 		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
@@ -1331,7 +1333,7 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile strin
 		origin = "codex"
 	}
 	// No "reason": the server keeps it as the memory's summary, so a review notice would outlive the approval.
-	claim := map[string]any{"subject": "memory", "text": pyStrip(t), "kind": kind, "basis": "inferred"}
+	claim := map[string]any{"subject": "memory", "text": pyStrip(t), "kind": kind, "basis": cmp.Or(basis, "inferred")}
 	for k, v := range labels {
 		claim[k] = v
 	}
@@ -1357,6 +1359,25 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile strin
 }
 
 func isString(v any) bool { _, ok := v.(string); return ok }
+
+// rememberBases are the capture bases an agent may name for remember: the user's own words, the
+// agent's own result, or an inference (the default). The server keeps personal data and secrets for
+// a person and never lets such a claim retire a memory a person wrote, whatever the basis.
+var rememberBases = []string{"inferred", "explicit_user", "assistant_result"}
+
+// rememberBasis is the remember call's basis, "inferred" when unset. A correction
+// (propose_memory_update) names none: only a person's approval retires the memory it corrects.
+func rememberBasis(tool string, args map[string]any) (string, error) {
+	v, ok := args["basis"]
+	if !ok || v == nil {
+		return "inferred", nil
+	}
+	b, ok := v.(string)
+	if tool != "remember" || !ok || !containsStr(rememberBases, b) {
+		return "", errors.New("basis must be one of inferred, explicit_user or assistant_result, and only remember takes it")
+	}
+	return b, nil
+}
 
 // searchSessionArchives searches or enumerates one selected archive; an unfiltered empty query lists headers.
 func searchSessionArchives(query, after, archiveID any) (map[string]any, error) {
@@ -1757,7 +1778,11 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 	if !ok || reconcile != "" && reconcile != "async" && reconcile != "sync" {
 		return nil, errors.New("reconcile must be async or sync")
 	}
-	v, err := remember(arg(args, "text", ""), arg(args, "kind", "decision"), supersedes, labels, reconcile)
+	basis, err := rememberBasis(n, args)
+	if err != nil {
+		return nil, err
+	}
+	v, err := remember(arg(args, "text", ""), arg(args, "kind", "decision"), supersedes, labels, reconcile, basis)
 	if err != nil {
 		return nil, err
 	}
