@@ -34,7 +34,7 @@ const (
 )
 
 const consolidateSystem = `You tidy a person's long-term memory. Each line is: id, kind, text.
-Find groups of two or more lines that state the same fact, preference or rule, also when they are worded differently or written in different languages. Lines that are related but say different things are not a group; a newer detail that changes a fact is not a group.
+Find groups of two or more lines that state the same fact, preference or rule, also when they are worded differently or written in different languages. Lines that are related but say different things are not a group; a newer detail that changes a fact is not a group. Lines about the same thing that state different facts about it (one says what replaced what, another who owns or runs it) are not a group, and lines with different numbers, dates, versions or names are not a group.
 For each group write one memory that keeps every detail any member states, in the language most members use (the first member's language on a tie), without adding anything.
 Answer with only JSON: {"groups":[{"ids":["id",...],"text":"merged memory","confidence":0.0-1.0}]}. Answer {"groups":[]} when there is none.`
 
@@ -158,7 +158,7 @@ func (d *dreamer) neighbours(ctx context.Context, r Record, pool []Record, byID 
 }
 
 // validGroup checks one answer group against the batch: known, distinct, unmerged members of one kind
-// and one authority, a usable text that stays close to every member, and enough confidence.
+// and one authority that name the same numbers and names, a usable text that stays close to every member, and enough confidence.
 func (d *dreamer) validGroup(ctx context.Context, batch []Record, g dreamGroup, used map[string]bool) ([]Record, string) {
 	if len(g.IDs) < 2 || len(g.IDs) > dreamGroupMax || strings.TrimSpace(g.Text) == "" || utf8.RuneCountInString(g.Text) > 2000 {
 		return nil, "merge_invalid"
@@ -178,6 +178,9 @@ func (d *dreamer) validGroup(ctx context.Context, batch []Record, g dreamGroup, 
 		if m.Kind != members[0].Kind || userStated(m) != userStated(members[0]) {
 			return nil, "merge_mixed"
 		}
+	}
+	if !sameFactAnchors(members) {
+		return nil, "merge_distinct_facts" // different numbers or names: not one fact (dream_merge_anchors.go)
 	}
 	if !d.faithful(ctx, members, g.Text) {
 		return nil, "merge_unfaithful"
