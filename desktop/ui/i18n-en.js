@@ -4683,7 +4683,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 PC에서 찾은 새 에이전트": "New agents found on this PC",
   "‘시스템’은 Windows 설정을 따라요.": "‘System’ follows the Windows setting.",
   "기억을 뜻으로 찾을 때 써요.": "Used to find memories by meaning.",
-  "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Every 3 hours, sums up lessons and picks memories to review.",
   "비워 두면 기본 위치를 써요": "Leave empty for the default location",
   "이 PC에서 Arkism을 실행해요. 인터넷 없이도 돼요.": "Runs Arkism on this PC. Works without internet.",
   "서버의 Arkism을 SSH로 이어요. 서버에서 따로 할 일은 없어요.": "Connects to Arkism on a server over SSH. Nothing to set up on the server.",
@@ -7811,3 +7810,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "1위는 {0} 점수가 가장 컸어요 (융합 점수의 {1}%).": "The top result got most of its score from {0} ({1}% of the fused score).",
   "1위는 {0} 점수가 가장 컸고 (융합 점수의 {1}%), 2위보다 {2} 앞섰어요.": "The top result got most of its score from {0} ({1}% of the fused score) and leads the second by {2}.",
   "결과 {0}개": "{0} results" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Every 3 hours, sums up lessons and picks memories to review. At the default, Claude Haiku reviews memories." });

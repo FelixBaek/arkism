@@ -3828,7 +3828,6 @@
  "이 PC에서 찾은 새 에이전트": "Agentes nuevos encontrados en este PC",
  "‘시스템’은 Windows 설정을 따라요.": "«Sistema» sigue la configuración de Windows.",
  "기억을 뜻으로 찾을 때 써요.": "Se usa para buscar recuerdos por significado.",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Cada 3 horas resume las lecciones y elige recuerdos para revisar.",
  "비워 두면 기본 위치를 써요": "Déjalo vacío para usar la ubicación predeterminada",
  "이 PC에서 Arkism을 실행해요. 인터넷 없이도 돼요.": "Ejecuta Arkism en este PC. Funciona sin internet.",
  "서버의 Arkism을 SSH로 이어요. 서버에서 따로 할 일은 없어요.": "Conecta con el Arkism de un servidor por SSH. No hay que hacer nada en el servidor.",
@@ -6536,7 +6535,8 @@
  "바뀐 순서": "Historial de versiones",
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Este recuerdo nunca fue sustituido por otra versión.",
  "그 시각": "En ese momento",
- "고른 기억": "Recuerdo elegido"
+ "고른 기억": "Recuerdo elegido",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Cada 3 horas resume lecciones y elige recuerdos para revisar. Con el valor predeterminado, Claude Haiku revisa los recuerdos."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

@@ -3828,7 +3828,6 @@
  "이 PC에서 찾은 새 에이전트": "Agen baru yang ditemukan di PC ini",
  "‘시스템’은 Windows 설정을 따라요.": "‘Sistem’ mengikuti pengaturan Windows.",
  "기억을 뜻으로 찾을 때 써요.": "Dipakai untuk mencari memori berdasarkan makna.",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Setiap 3 jam, merangkum pelajaran dan memilih memori untuk ditinjau.",
  "비워 두면 기본 위치를 써요": "Kosongkan untuk memakai lokasi bawaan",
  "이 PC에서 Arkism을 실행해요. 인터넷 없이도 돼요.": "Menjalankan Arkism di PC ini. Bisa tanpa internet.",
  "서버의 Arkism을 SSH로 이어요. 서버에서 따로 할 일은 없어요.": "Menghubungkan ke Arkism di server lewat SSH. Tidak perlu mengatur apa pun di server.",
@@ -6536,7 +6535,8 @@
  "바뀐 순서": "Urutan perubahan",
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Memori ini tidak pernah diganti versi lain.",
  "그 시각": "Saat itu",
- "고른 기억": "Memori terpilih"
+ "고른 기억": "Memori terpilih",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Setiap 3 jam, merangkum pelajaran dan memilih ingatan untuk ditinjau. Pada bawaan, Claude Haiku meninjau ingatan."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

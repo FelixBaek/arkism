@@ -348,7 +348,7 @@ func reviewChunk(chunk []map[string]any, dryRun bool, stdout io.Writer) error {
 	if len(prompt) == 0 {
 		return nil
 	}
-	out, err := privateModel(reviewSystem, "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\n"+strings.Join(prompt, "\n\n"), reviewModel, 300*time.Second, reviewSchema, "decisions")
+	out, err := privateModelOr(reviewSystem, "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\n"+strings.Join(prompt, "\n\n"), reviewModel, reviewFallbackFor(reviewModel), 300*time.Second, reviewSchema, "decisions")
 	if err != nil {
 		if t := pyType(err); t != "RuntimeError" && t != "TimeoutExpired" && t != "ValueError" && t != "JSONDecodeError" {
 			return err
