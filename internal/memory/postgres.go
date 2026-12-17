@@ -33,6 +33,8 @@ type Postgres struct {
 	ownsPool         bool
 	// vectorMaxDistance > 0 keeps weak nearest neighbours out of the vector lane; see pgVectorCut.
 	vectorMaxDistance float64
+	// spaceKeys opens and seals the bodies of encrypted spaces (space_keys.go); nil holds no KEK.
+	spaceKeys *SpaceKeys
 }
 
 var _ Tx = (*Postgres)(nil)
@@ -198,7 +200,7 @@ func (p *Postgres) row(ctx context.Context, collection string, s Scope, id strin
 	if err != nil {
 		return Record{}, pgErr(err)
 	}
-	r, err := pgDecode(b)
+	r, err := p.decode(ctx, b)
 	if err != nil {
 		return Record{}, err
 	}
@@ -245,7 +247,11 @@ func (p *Postgres) Insert(ctx context.Context, c string, r Record) error {
 	for i, k := range r.Keywords {
 		r.KeywordsLower[i] = strings.ToLower(k)
 	}
-	b, j, err := encodeRecord(r)
+	stored, err := p.sealForWrite(ctx, c, r)
+	if err != nil {
+		return err
+	}
+	b, j, err := encodeRecord(stored)
 	if err != nil {
 		return ErrInvalid
 	}
@@ -253,7 +259,7 @@ func (p *Postgres) Insert(ctx context.Context, c string, r Record) error {
 	if err != nil {
 		return err
 	}
-	_, err = p.q().Exec(ctx, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,updated_at,run_at,lease_until,lease_token,attempts,payload,doc,embedding,embedding_space,embedding_dimension,search_tokens) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::vector,$18,$19,$20::tsvector)`, c, r.ID, r.Scope.WorkspaceID, r.Scope.ProjectID, r.Scope.UserID, r.Scope.AgentID, r.Revision, r.Status, r.Kind, r.UpdatedAt, r.RunAt, r.LeaseUntil, r.LeaseToken, r.Attempts, b, j, vec, space, dim, pgSearchTokens(c, r))
+	_, err = p.q().Exec(ctx, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,updated_at,run_at,lease_until,lease_token,attempts,payload,doc,embedding,embedding_space,embedding_dimension,search_tokens) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::vector,$18,$19,$20::tsvector)`, c, r.ID, r.Scope.WorkspaceID, r.Scope.ProjectID, r.Scope.UserID, r.Scope.AgentID, r.Revision, r.Status, r.Kind, r.UpdatedAt, r.RunAt, r.LeaseUntil, r.LeaseToken, r.Attempts, b, j, vec, space, dim, pgSearchTokens(c, stored))
 	return pgErr(err)
 }
 func (p *Postgres) Replace(ctx context.Context, c string, r Record, revision int64) error {
@@ -281,7 +287,11 @@ func (p *Postgres) Replace(ctx context.Context, c string, r Record, revision int
 	for i, k := range r.Keywords {
 		r.KeywordsLower[i] = strings.ToLower(k)
 	}
-	b, j, err := encodeRecord(r)
+	stored, err := p.sealForWrite(ctx, c, r)
+	if err != nil {
+		return err
+	}
+	b, j, err := encodeRecord(stored)
 	if err != nil {
 		return ErrInvalid
 	}
@@ -289,7 +299,7 @@ func (p *Postgres) Replace(ctx context.Context, c string, r Record, revision int
 	if err != nil {
 		return err
 	}
-	res, err := p.q().Exec(ctx, `UPDATE memory_records SET revision=$7,status=$8,kind=$9,updated_at=$10,run_at=$11,lease_until=$12,lease_token=$13,attempts=$14,payload=$15,doc=$16,embedding=$17::vector,embedding_space=$18,embedding_dimension=$19,search_tokens=$21::tsvector,search_context_indexed=true,search_tokens_version=2 WHERE collection=$1 AND id=$2 AND workspace_id=$3 AND project_id=$4 AND user_id=$5 AND agent_id=$6 AND revision=$20`, c, r.ID, r.Scope.WorkspaceID, r.Scope.ProjectID, r.Scope.UserID, r.Scope.AgentID, r.Revision, r.Status, r.Kind, r.UpdatedAt, r.RunAt, r.LeaseUntil, r.LeaseToken, r.Attempts, b, j, vec, space, dim, revision, pgSearchTokens(c, r))
+	res, err := p.q().Exec(ctx, `UPDATE memory_records SET revision=$7,status=$8,kind=$9,updated_at=$10,run_at=$11,lease_until=$12,lease_token=$13,attempts=$14,payload=$15,doc=$16,embedding=$17::vector,embedding_space=$18,embedding_dimension=$19,search_tokens=$21::tsvector,search_context_indexed=true,search_tokens_version=2 WHERE collection=$1 AND id=$2 AND workspace_id=$3 AND project_id=$4 AND user_id=$5 AND agent_id=$6 AND revision=$20`, c, r.ID, r.Scope.WorkspaceID, r.Scope.ProjectID, r.Scope.UserID, r.Scope.AgentID, r.Revision, r.Status, r.Kind, r.UpdatedAt, r.RunAt, r.LeaseUntil, r.LeaseToken, r.Attempts, b, j, vec, space, dim, revision, pgSearchTokens(c, stored))
 	if err != nil {
 		return pgErr(err)
 	}
@@ -420,7 +430,7 @@ func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLe
 			return pgErr(e)
 		}
 	}
-	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance}
+	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys}
 	if e = fn(ctx, child); e != nil {
 		return e
 	}
@@ -442,7 +452,7 @@ func (p *Postgres) SourceMetadata(ctx context.Context, s Scope, ids []string, in
 		if e = rows.Scan(&b); e != nil {
 			return nil, ErrUnavailable
 		}
-		r, e := pgDecode(b)
+		r, e := p.decode(ctx, b)
 		if e != nil {
 			return nil, e
 		}
@@ -579,7 +589,7 @@ func (p *Postgres) LockForRead(ctx context.Context, s Scope, collection string, 
 		if err = rows.Scan(&b); err != nil {
 			return nil, pgErr(err)
 		}
-		r, e := pgDecode(b)
+		r, e := p.decode(ctx, b)
 		if e != nil {
 			return nil, e
 		}

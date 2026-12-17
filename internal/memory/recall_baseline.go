@@ -146,7 +146,7 @@ func (p *Postgres) RecallBaseline(ctx context.Context, scope Scope, queries []Ba
 			return BaselineReport{}, pgErr(err)
 		}
 	}
-	view := &Postgres{pool: p.pool, tx: tx, tokenHash: hash, vectorMaxDistance: p.vectorMaxDistance}
+	view := &Postgres{pool: p.pool, tx: tx, tokenHash: hash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys}
 	if self {
 		known, err := view.baselineKnownItems(ctx, scope)
 		if err != nil {

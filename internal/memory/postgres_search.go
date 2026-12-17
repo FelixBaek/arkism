@@ -61,7 +61,7 @@ func (p *Postgres) selectRecords(ctx context.Context, collection string, scope S
 		if err := rows.Scan(&payload); err != nil {
 			return nil, ErrUnavailable
 		}
-		rec, err := pgDecode(payload)
+		rec, err := p.decode(ctx, payload)
 		if err != nil {
 			return nil, ErrUnavailable
 		}

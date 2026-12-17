@@ -215,6 +215,8 @@ func runDaemonMaintenance(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 		return true, runDaemonBackupExpiry(ctx, pg, cfg, standalone)
 	case "AuditExpiry":
 		return true, runDaemonAuditExpiry(ctx, pg, cfg, standalone)
+	case "RewrapKeys":
+		return true, runDaemonRewrapKeys(ctx, pg, cfg, standalone)
 	case "ExportSnapshot", "InspectRestore":
 		return true, runDaemonSnapshot(ctx, pg, cfg, standalone)
 	case "CollectBlobs", "AdoptBlobs":

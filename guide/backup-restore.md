@@ -65,7 +65,7 @@ Keep every writer (API, worker, timers) stopped, and restore into a **new, empty
    bundle lists at its recorded size, uploads the files the bundle carried, and
    removes their local copies.
 
-4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. `memoryd --inspect-restored-recovery` shows what is still pending.
+4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. `memoryd --inspect-restored-recovery` shows what is still pending.
 5. The normal API refuses to start until the restore is reviewed. There is no command for this step yet. After the replay, remove the review marker with the `arkism_init` connection, then start the API and worker as usual:
 
    ```sql

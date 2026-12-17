@@ -136,6 +136,10 @@ type SpaceConfig struct {
 	// StoreDocumentText (default on, null inherits): off keeps no extracted document text as
 	// evidence once its chunks are extracted, so a document cannot be reprocessed, edited or exported.
 	StoreDocumentText *bool `json:"store_document_text,omitempty" bson:"store_document_text,omitempty"`
+	// Encryption "on" seals the body text of the space's memories, candidates and work
+	// checkpoints at rest (space_encryption.go). Set by a person on an empty space; never inherited,
+	// imported or turned off.
+	Encryption string `json:"encryption,omitempty" bson:"encryption,omitempty"`
 }
 
 func defaultSpaceConfig() SpaceConfig {
@@ -195,6 +199,8 @@ type SpaceConfigInput struct {
 	RecallQuality       *SpaceRecallQuality       `json:"recall_quality,omitempty"`
 	RecallBudget        *SpaceRecallBudget        `json:"recall_budget,omitempty"`
 	StoreDocumentText   *bool                     `json:"store_document_text,omitempty"`
+	// Encryption "on" turns space encryption on; it cannot be turned off.
+	Encryption *string `json:"encryption,omitempty"`
 
 	resets spaceResets // keys a PATCH sent as null (UnmarshalJSON)
 }
@@ -504,9 +510,9 @@ func (s *Service) PutSpaceConfig(ctx context.Context, token string, scope Scope,
 
 func applySpaceConfig(c *SpaceConfig, in SpaceConfigInput, replace bool) error {
 	if replace {
-		aliases := c.Aliases
+		aliases, encryption := c.Aliases, c.Encryption
 		*c = defaultSpaceConfig()
-		c.Aliases = aliases
+		c.Aliases, c.Encryption = aliases, encryption
 	}
 	set := func(dst *string, v *string) {
 		if v != nil {
@@ -518,6 +524,7 @@ func applySpaceConfig(c *SpaceConfig, in SpaceConfigInput, replace bool) error {
 	set(&c.ConsolidationSchedule, in.ConsolidationSchedule)
 	set(&c.Notes, in.Notes)
 	set(&c.ReflectMission, in.ReflectMission)
+	set(&c.Encryption, in.Encryption)
 	if in.ReflectDisposition != nil {
 		c.ReflectDisposition = in.ReflectDisposition
 		if *in.ReflectDisposition == (ReflectDisposition{}) {
@@ -540,6 +547,9 @@ func validSpaceConfig(c SpaceConfig) error {
 	}
 	if containsSecret(c.DisplayName) || containsSecret(c.Notes) || containsSecret(c.ReflectMission) {
 		return ErrSecretDetected
+	}
+	if err := validSpaceEncryption(c.Encryption); err != nil {
+		return err
 	}
 	return validSpaceSettings(c)
 }
@@ -567,11 +577,15 @@ func (s *Service) changeSpaceConfig(ctx context.Context, scope Scope, d Decision
 			config = *rec.SpaceConfig
 			config.Aliases = slices.Clone(config.Aliases)
 		}
+		before := config.Encryption
 		if err = change(&config); err != nil {
 			return err // a wrong value is reported before a stale revision: fixing it comes first
 		}
 		if expected >= 0 && rec.Revision != expected {
 			return ErrConflict
+		}
+		if err = changeSpaceEncryption(ctx, tx, scope, before, config.Encryption); err != nil {
+			return err
 		}
 		if fresh {
 			rec = Record{ID: scopedSingletonID(spaceConfigID, scope), Scope: scope, Kind: "space_config", Status: statusActive, CreatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
@@ -1083,7 +1097,7 @@ func (s *Service) importSpaceConfig(ctx context.Context, d Decision, scope Scope
 	if d.Role != roleHuman {
 		return "skipped_not_human"
 	}
-	c.Aliases = []string{}
+	c.Aliases, c.Encryption = []string{}, "" // encryption is a person's choice for this space, never a bundle's
 	if validSpaceConfig(c) != nil {
 		return "invalid"
 	}

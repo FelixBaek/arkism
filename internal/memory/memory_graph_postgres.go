@@ -90,7 +90,7 @@ WHERE r.rn <= $9 ORDER BY r.cid, r.mid`, params...)
 		}
 		var ok bool
 		if h.Memory, ok = decoded[id]; !ok {
-			if h.Memory, err = pgDecode(payload); err != nil || !sameScope(h.Memory.Scope, in.Scope) || h.Memory.ID != id {
+			if h.Memory, err = p.decode(ctx, payload); err != nil || !sameScope(h.Memory.Scope, in.Scope) || h.Memory.ID != id {
 				return nil, ErrUnavailable
 			}
 			decoded[id] = h.Memory

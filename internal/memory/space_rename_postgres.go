@@ -171,6 +171,7 @@ func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *space
 		{[]string{"decision_daily_counts"}, `WITH d AS (UPDATE decision_daily_counts SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM d`},
 		{[]string{"retrieval_traces"}, `WITH t AS (UPDATE retrieval_traces SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
 		{[]string{"task_leases"}, `WITH t AS (UPDATE task_leases SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
+		{[]string{"namespace_keys"}, `WITH k AS (UPDATE namespace_keys SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM k`},
 	}
 	for _, st := range statements {
 		// The server's own role may not write grants or decision counts; those stay with the old name and are reported.
@@ -243,6 +244,9 @@ func (p *Postgres) moveSpaceRecord(ctx context.Context, m *spaceRenamer, col, id
 	if err != nil || rec.ID != newID || rec.Scope.ProjectID != m.to {
 		return ErrUnavailable // a document whose own scope or id did not follow: stop before half a space moves
 	}
+	if b, err = p.resealRenamed(ctx, id, rec, b); err != nil {
+		return err
+	}
 	tag, err := p.q().Exec(ctx, `UPDATE memory_records SET id=$3, project_id=$4, payload=$5, doc=$6 WHERE collection=$1 AND id=$2`, col, id, newID, m.to, b, json.RawMessage(b))
 	if err != nil {
 		return pgErr(err)
@@ -251,4 +255,28 @@ func (p *Postgres) moveSpaceRecord(ctx context.Context, m *spaceRenamer, col, id
 		return ErrConflict
 	}
 	return nil
+}
+
+// resealRenamed re-seals an encrypted-space record whose id the rename changed: its sealed body
+// is bound to the record id (space_seal.go). Other records keep their bytes.
+func (p *Postgres) resealRenamed(ctx context.Context, oldID string, rec Record, b []byte) ([]byte, error) {
+	if rec.SpaceSealed == nil || rec.ID == oldID {
+		return b, nil
+	}
+	sealed, err := p.resealMoved(ctx, oldID, rec)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err = json.Unmarshal(b, &fields); err != nil {
+		return nil, ErrUnavailable
+	}
+	if fields["space_sealed"], err = storeMarshal(*sealed); err != nil {
+		return nil, ErrUnavailable
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	return out, nil
 }

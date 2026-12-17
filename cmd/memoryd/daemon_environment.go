@@ -50,6 +50,11 @@ func configureDaemonPostgres(pg *memory.Postgres, cfg daemonOptions) error {
 		}
 		memory.TopicDigestCap = n
 	}
+	keys, err := spaceKeysFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	pg.SetSpaceKeys(keys)
 	return nil
 }
 

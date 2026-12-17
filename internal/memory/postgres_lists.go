@@ -589,7 +589,7 @@ func (p *Postgres) ValidateBlobRestore(ctx context.Context, files map[string]int
 				rows.Close()
 				return ErrUnavailable
 			}
-			r, e := pgDecode(b)
+			r, e := p.decode(ctx, b)
 			if e != nil {
 				rows.Close()
 				return e

@@ -26,6 +26,7 @@ type daemonOptions struct {
 	AdoptBlobs            bool
 	BackupExpiry          string
 	AuditExpiry           string
+	RewrapKeys            bool
 	CollectBlobs          bool
 	InitDB                bool
 	SemanticIndex         string
@@ -62,6 +63,7 @@ func daemonFlags() daemonOptions {
 	flag.BoolVar(&cfg.AdoptBlobs, "adopt-restored-blobs", false, "verify quarantined restored files and bind to the restored DB; stopped writers required")
 	flag.StringVar(&cfg.BackupExpiry, "privacy-backup-expiry", "", "RFC3339 time of the oldest retained backup; finish privacy deletions parked before it, then exit")
 	flag.StringVar(&cfg.AuditExpiry, "audit-expiry", "", "schema owner: preview|execute deleting audit events older than MEMORY_AUDIT_RETENTION_DAYS (default 30), then exit")
+	flag.BoolVar(&cfg.RewrapKeys, "rewrap-keys", false, "schema owner: re-wrap every encrypted space's data key under the current KEK (MEMORY_KEK), then exit")
 	flag.BoolVar(&cfg.CollectBlobs, "collect-blobs", false, "collect unreferenced blob files and abandoned temporary files; service maintenance authorization required")
 	flag.BoolVar(&cfg.InitDB, "init-db", false, "create Memory collections and ordinary indexes")
 	flag.StringVar(&cfg.SemanticIndex, "semantic-index", "", "create or drop the opt-in pgvector knowledge index: create|drop")
@@ -199,6 +201,7 @@ func daemonMode(cfg daemonOptions) (string, error) {
 		{"SpaceRename", cfg.SpaceRename != ""},
 		{"BackupExpiry", cfg.BackupExpiry != ""},
 		{"AuditExpiry", cfg.AuditExpiry != ""},
+		{"RewrapKeys", cfg.RewrapKeys},
 		{"CollectBlobs", cfg.CollectBlobs},
 		{"AdoptBlobs", cfg.AdoptBlobs},
 		{"Reindex", cfg.Reindex},

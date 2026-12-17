@@ -43,7 +43,7 @@ func (p *Postgres) SearchMemoriesInWindow(ctx context.Context, in SearchInput, f
 		if err := rows.Scan(&payload); err != nil {
 			return nil, ErrUnavailable
 		}
-		r, err := pgDecode(payload)
+		r, err := p.decode(ctx, payload)
 		if err != nil {
 			return nil, ErrUnavailable
 		}

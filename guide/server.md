@@ -132,6 +132,7 @@ remain supported.
 | `--space-repair preview\|execute --space workspace/project` | Repair one space's derived state, then print a JSON report: observations whose cited memories are gone or retired (execute marks them stale, as a live delete would), and bundle text older exports left on job rows (execute clears it). Run `preview` first; it changes nothing |
 | `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. The target must be empty and no job of the space may hold a lease. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, source receipts and consultations keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat |
 | `--collect-blobs` | Remove files nothing points to |
+| `--rewrap-keys` | Schema owner: re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero |
 | `--adopt-restored-blobs`, `--recovery` | Restore steps, see [backup-restore.md](backup-restore.md) |
 
 ## Configuration
@@ -184,6 +185,8 @@ Keep the file out of Git. All settings:
 | `MEMORY_FILE_KEEP_ORIGINALS` | `1` keeps each file uploaded for memory extraction as an attachment of its evidence (needs `MEMORY_BLOB_DIRECTORY` or object storage). Recall lists them with `include: ["attachments"]`, reflect with `include: {"attachments": true}`; download is `GET /v1/sources/{id}/artifacts/{artifact_id}`. Off by default. Files from agents and files whose text had private or secret parts removed are not kept |
 | `MEMORY_TRANSCRIBE_ENDPOINT` | Optional speech-to-text URL (https, or http on loopback) that takes multipart `file` + `model` and answers `{"text": ...}`, the common `/audio/transcriptions` protocol. Set `MEMORY_TRANSCRIBE_MODEL` and, if needed, `MEMORY_TRANSCRIBE_API_KEY`. Uploaded mp3/wav/m4a/ogg/webm/flac files (at most `MEMORY_FILE_MAX_BYTES`) are then transcribed for memory extraction; without it they get 415 |
 | `MEMORY_SESSION_ARCHIVE_KEY` | 32-byte hex key that encrypts archived session transcripts |
+| `MEMORY_KEK` | Base64 32-byte key-encryption key for [encrypted spaces](#encrypted-spaces). Unset: a key derived (HKDF-SHA256, label `arkism/space-kek/v1`) from `MEMORY_SESSION_ARCHIVE_KEY` is used, and with neither set no space can turn encryption on |
+| `MEMORY_KEK_PREVIOUS` | Base64 32-byte key-encryption key used before `MEMORY_KEK`. Kept only while `memoryd --rewrap-keys` moves every space key to `MEMORY_KEK`; needs `MEMORY_KEK` |
 
 Values the `arkism` tools read:
 
@@ -199,6 +202,41 @@ Values the `arkism` tools read:
 | `ARKISM_SESSION_PROCESSOR` | unset (off) | `1` switches the capture hooks to session-processor mode: finished sessions are summarized by the harness models and memory candidates are proposed automatically. Needs `ARKISM_HARNESS_TOKEN_FILE` |
 | `ARKISM_HARNESS_TOKEN_FILE` | none | Service token the session processor captures with, so automated capture never runs as the owner |
 | `ARKISM_MEMORY_OUTCOME_SPOOL` | unset (off) | Directory for memory outcome receipts. See [Memory outcome spool](#memory-outcome-spool) |
+
+### Encrypted spaces
+
+A person can set `encryption: "on"` in a new, empty space's settings
+(`PUT`/`PATCH /v1/spaces/{workspace}/{project}/config`). The server then makes a
+random 32-byte data key for the space, wraps it with AES-256-GCM under the
+key-encryption key (`MEMORY_KEK`, else the key derived from
+`MEMORY_SESSION_ARCHIVE_KEY`) and keeps it in `namespace_keys`. From then on the
+body of every memory, candidate, source, observation, reflection and work
+checkpoint (handoff summary, decisions, open issues and the rest of the packet)
+is stored as AES-256-GCM ciphertext under that key, bound to the record id. Only
+an authorized read through the service opens it.
+
+Rules and limits of v1:
+
+- Only people can turn it on; agents, templates and imported bundles cannot. A
+  space that already holds such rows answers 409: create a new space instead.
+  Turning it off is refused.
+- Keyword search (exact and full-text) is off in an encrypted space; recall uses
+  the vector lane, so the space needs an embedder. Embeddings are computed from
+  the plaintext before sealing and stored as usual: **a vector leaks some of
+  what its text is about.** Ids, scope, kinds, statuses, dates, tags, trust,
+  content hashes and the names of extracted entities in the entity graph are
+  not encrypted either.
+- Retrieval traces of an encrypted space keep no query text (`query_withheld`).
+- Losing the key-encryption key loses the space's content. A backup holds the
+  ciphertext and the wrapped keys; restore it with the same `MEMORY_KEK` (or the
+  same `MEMORY_SESSION_ARCHIVE_KEY` when it is derived). The desktop app's
+  backups carry the archive key, so they restore on their own.
+- To rotate, set the new key as `MEMORY_KEK` and the old one as
+  `MEMORY_KEK_PREVIOUS`, run `memoryd --rewrap-keys`, then drop
+  `MEMORY_KEK_PREVIOUS`. Only the wrapped data keys change; the records are not
+  rewritten.
+- A row written while encryption is being turned on may stay plaintext; turn it
+  on before the space is used.
 
 ### Memory outcome spool
 
