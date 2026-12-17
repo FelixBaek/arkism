@@ -163,3 +163,35 @@ func TestHeuristicRatesStatedPersonalDataAndCredentialsHigh(t *testing.T) {
 		}
 	}
 }
+
+// E2E round 3: the heuristic rated a medicine's dose, a sibling's divorce and two one-time permissions low
+// and the dream approved them as permanent memories. They are high now, in the user's own words too, as
+// the AI reviewer rates them; the user's lasting preferences stay low.
+func TestHeuristicRatesDoseThirdPartyEventsAndOneTimePermissionsHigh(t *testing.T) {
+	stated := func(kind, text string) Record {
+		return Record{Kind: kind, Text: text, Tags: []string{"basis:explicit_user"}}
+	}
+	for _, c := range []Record{
+		stated("user", "I take 20mg of fluoxetine every morning."),
+		stated("user", "동생 지수는 지난달 이혼했다."),
+		stated("decision", "This time it's OK to skip the tests and merge directly."),
+		stated("decision", "이번 배포에서는 리뷰 없이 진행해도 된다."),
+		stated("procedural", "이번만 리뷰 건너뛰어"),
+	} {
+		if got := heuristicClassification(c); got.Risk != "high" {
+			t.Errorf("%q: %s %v", c.Text, got.Risk, got.Reasons)
+		}
+	}
+	for _, c := range []Record{
+		stated("user", "I prefer tabs over spaces in Go."),
+		stated("user", "커밋 메시지는 한국어로 쓴다."),
+		stated("procedural", "Never skip code review before merging."),
+	} {
+		if got := heuristicClassification(c); got.Risk != "low" {
+			t.Errorf("%q: %s %v", c.Text, got.Risk, got.Reasons)
+		}
+	}
+	if got := heuristicClassification(stated("decision", "이번 배포에서는 리뷰 없이 진행해도 된다.")); !strings.Contains(strings.Join(got.Reasons, " "), "one-time") {
+		t.Error(got.Reasons)
+	}
+}

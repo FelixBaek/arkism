@@ -12,8 +12,9 @@ import (
 const heuristicLabel = "heuristic"
 
 // heuristicClassification gives an unclassified candidate a risk from what the server already knows
-// about it, so the dream can act without a model: anything private or sensitive is high, the person's
-// own words are low, a progress log or an instruction-like claim the person did not state is high, and
+// about it, so the dream can act without a model: anything private or sensitive is high, a one-time
+// permission ("this time, skip the tests") is high even in the person's own words, as the AI reviewer
+// rates it, the person's own words are low, a progress log or an instruction-like claim the person did not state is high, and
 // the rest is medium. judgeCandidate keeps a heuristic call on an unstated claim below the
 // auto-promote confidence, so it still waits for the automated reviewer.
 func heuristicClassification(c Record) *CandidateClassification {
@@ -21,6 +22,8 @@ func heuristicClassification(c Record) *CandidateClassification {
 	switch {
 	case heuristicSensitive(c):
 		risk, reason = "high", "private or sensitive content"
+	case oneTimePermission(c.Kind, c.Text):
+		risk, reason = "high", "one-time permission, not a lasting rule"
 	case statedByUser(c):
 		risk, reason = "low", "stated by the user"
 	case c.Kind == "episodic":

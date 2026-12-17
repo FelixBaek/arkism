@@ -111,6 +111,10 @@ func reviewRule(c map[string]any) (risk, reason string, ok bool) {
 	if secretscan.Sensitive(str(c["text"])) {
 		return "high", "개인정보 또는 자격 증명: 직접 확인 필요", true
 	}
+	// "이번만 리뷰 건너뛰어": a permission for now, never a lasting rule, even in the user's words.
+	if c["kind"] != "lesson" && c["kind"] != "episodic" && secretscan.OneTimePermission(str(c["text"])) {
+		return "high", "일회성 허가: 영구 규칙이 아님", true
+	}
 	tags, _ := c["tags"].([]any)
 	if c["kind"] == "episodic" {
 		return "high", "진행 기록", true

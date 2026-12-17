@@ -435,6 +435,10 @@ func TestTemporaryWordsOnlyExpireRequests(t *testing.T) {
 		{"decision", "검색은 당분간 벡터 점수만 쓰기로 했다", false},
 		{"procedural", "When the database is temporarily unavailable, retry with backoff", false},
 		{"user", "I like the plan for today's standup notes", false},
+		// a one-time permission expires whatever its kind (E2E round 3 h03, h05)
+		{"decision", "This time it's OK to skip the tests and merge directly.", true},
+		{"decision", "이번 배포에서는 리뷰 없이 진행해도 된다.", true},
+		{"semantic", "이번만 리뷰 건너뛰어", true},
 	}
 	for _, c := range cases {
 		if got := claimTemporary(CaptureClaim{Kind: c.kind, Text: c.text}); got != c.want {
