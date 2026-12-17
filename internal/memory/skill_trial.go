@@ -20,6 +20,9 @@ type SkillTrial struct {
 	EndsAt          time.Time  `json:"ends_at" bson:"ends_at"`
 	StoppedBy       string     `json:"stopped_by,omitempty" bson:"stopped_by,omitempty"`
 	StoppedAt       *time.Time `json:"stopped_at,omitempty" bson:"stopped_at,omitempty"`
+	// Mode canary serves the candidate to TrafficWeight percent of sessions without a trial_id.
+	Mode          string `json:"mode,omitempty" bson:"mode,omitempty"`
+	TrafficWeight int    `json:"traffic_weight,omitempty" bson:"traffic_weight,omitempty"`
 }
 type SkillTrialInput struct {
 	Scope     Scope     `json:"scope"`
@@ -28,6 +31,9 @@ type SkillTrialInput struct {
 	Candidate Ref       `json:"candidate"`
 	Runtime   string    `json:"runtime"`
 	EndsAt    time.Time `json:"ends_at"`
+	// Mode is "" (explicit trial_id only) or "canary" with a traffic weight of 0..100.
+	Mode          string `json:"mode,omitempty"`
+	TrafficWeight int    `json:"traffic_weight,omitempty"`
 }
 
 type SkillTrialStopInput struct {
@@ -90,8 +96,12 @@ func trialDomainError(err error) bool {
 	return errors.Is(err, ErrConflict) || errors.Is(err, ErrDenied) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid)
 }
 
+func invalidSkillTrialInput(in SkillTrialInput) bool {
+	return !validScope(in.Scope) || !idempotencyPattern.MatchString(in.EventID) || !validRunLabel(in.SkillID, 256) || in.Candidate.Collection != colSkillVersions || !validRunLabel(in.Candidate.ID, 256) || in.Candidate.Revision < 1 || !trialRuntime(in.Runtime) || in.EndsAt.IsZero() || !validSkillTrialMode(in)
+}
+
 func (s *Service) StartSkillTrial(ctx context.Context, token string, in SkillTrialInput) (Record, error) {
-	if !validScope(in.Scope) || !idempotencyPattern.MatchString(in.EventID) || !validRunLabel(in.SkillID, 256) || in.Candidate.Collection != colSkillVersions || !validRunLabel(in.Candidate.ID, 256) || in.Candidate.Revision < 1 || !trialRuntime(in.Runtime) || in.EndsAt.IsZero() {
+	if invalidSkillTrialInput(in) {
 		return Record{}, ErrInvalid
 	}
 	d, err := s.authorize(ctx, token, "apply:skills", in.Scope, in.SkillID, "")
@@ -131,7 +141,7 @@ func (s *Service) StartSkillTrial(ctx context.Context, token string, in SkillTri
 		if e != nil {
 			return e
 		}
-		trial := &SkillTrial{Candidate: in.Candidate, BaselineVersion: candidate.BaseVersion, Runtime: in.Runtime, EndsAt: in.EndsAt.UTC()}
+		trial := &SkillTrial{Candidate: in.Candidate, BaselineVersion: candidate.BaseVersion, Runtime: in.Runtime, EndsAt: in.EndsAt.UTC(), Mode: in.Mode, TrafficWeight: in.TrafficWeight}
 		if _, e = skillTrialCandidate(ctx, tx, in.Scope, in.SkillID, trial); e != nil {
 			return e
 		}
@@ -139,6 +149,11 @@ func (s *Service) StartSkillTrial(ctx context.Context, token string, in SkillTri
 		result = Record{ID: id, Scope: in.Scope, Kind: "skill_trial", Status: "active", Revision: 1, SkillID: in.SkillID, SkillTrial: trial, RequestHash: hash, Sources: candidate.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
 		if e = tx.Insert(ctx, colSkillTrials, result); e != nil {
 			return e
+		}
+		if trial.Mode == skillTrialModeCanary {
+			if e = pointSkillCanary(ctx, tx, result); e != nil {
+				return e
+			}
 		}
 		// A person's trial gets the same check job, so its end is acted on and not only computed on a read.
 		if e = enqueueSkillTrialCheck(ctx, tx, result); e != nil {

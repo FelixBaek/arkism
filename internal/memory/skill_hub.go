@@ -167,13 +167,15 @@ func skillHistory(parent Record) []string {
 }
 
 type SkillResolveInput struct {
-	IncludeFormats     bool     `json:"include_declared_formats,omitempty"`
-	MissingLinksOffset *int     `json:"missing_links_offset,omitempty"`
-	CheckLinks         bool     `json:"check_links,omitempty"`
-	TrialID            string   `json:"trial_id,omitempty"`
-	Runtime            string   `json:"runtime,omitempty"`
-	Scope              Scope    `json:"scope"`
-	Refs               []string `json:"refs"`
+	IncludeFormats     bool   `json:"include_declared_formats,omitempty"`
+	MissingLinksOffset *int   `json:"missing_links_offset,omitempty"`
+	CheckLinks         bool   `json:"check_links,omitempty"`
+	TrialID            string `json:"trial_id,omitempty"`
+	Runtime            string `json:"runtime,omitempty"`
+	// CanarySession (64 hex, with Runtime) lets a live canary pick this session's arm.
+	CanarySession string   `json:"canary_session,omitempty"`
+	Scope         Scope    `json:"scope"`
+	Refs          []string `json:"refs"`
 }
 
 type SkillRequirements struct {
@@ -206,6 +208,7 @@ type ResolvedSkill struct {
 	Bundle            *SkillBundle            `json:"bundle,omitempty"`
 	TrialID           string                  `json:"trial_id,omitempty"`
 	TrialStatus       string                  `json:"trial_status,omitempty"`
+	Canary            *SkillCanaryAssignment  `json:"canary,omitempty"`
 	Ref               string                  `json:"ref"`
 	Error             string                  `json:"error,omitempty"`
 	SkillID           string                  `json:"skill_id,omitempty"`
@@ -298,9 +301,13 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 			return out, e
 		}
 	}
+	canary := s.canaryResolveAllowed(ctx, token, in, actor)
 	resolve := func(ctx context.Context, tx Tx, ref string) (ResolvedSkill, error) {
 		if in.TrialID != "" {
 			return resolveSkillTrial(ctx, tx, in, ref)
+		}
+		if canary {
+			return resolveSkillCanary(ctx, tx, in, ref)
 		}
 		return resolveSkillRefWithFormats(ctx, tx, in.Scope, ref, in.IncludeFormats)
 	}
@@ -431,7 +438,7 @@ func invalidSkillResolveInput(in SkillResolveInput) bool {
 	if in.MissingLinksOffset != nil && (!in.CheckLinks || in.TrialID != "" || *in.MissingLinksOffset < 0) {
 		return true
 	}
-	return (in.TrialID != "" && (in.IncludeFormats || !validRunLabel(in.TrialID, 128) || !trialRuntime(in.Runtime) || len(in.Refs) != 1)) || (in.TrialID == "" && in.Runtime != "") || !validScope(in.Scope) || len(in.Refs) == 0 || len(in.Refs) > skillResolveRefMax
+	return (in.TrialID != "" && (in.IncludeFormats || !validRunLabel(in.TrialID, 128) || !trialRuntime(in.Runtime) || len(in.Refs) != 1)) || invalidCanaryResolveInput(in) || !validScope(in.Scope) || len(in.Refs) == 0 || len(in.Refs) > skillResolveRefMax
 }
 
 func resolveSkillRef(ctx context.Context, tx Tx, scope Scope, ref string) (ResolvedSkill, error) {
