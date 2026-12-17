@@ -158,6 +158,8 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 	switch reason := str(item["reason"]); {
 	case reason == "secret_detected":
 		return "비밀값(키·토큰·비밀번호)처럼 보여 저장하지 않았습니다.", nil
+	case reason == "private_content":
+		return "비공개(<private>) 표시가 있어 저장하지 않았습니다.", nil
 	case item["status"] == "rejected":
 		return "저장하지 못했습니다 (" + reason + ").", nil
 	case item["status"] == "merged":

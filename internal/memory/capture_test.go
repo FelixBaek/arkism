@@ -130,6 +130,36 @@ func TestCaptureRejectsSecretsWithoutStoringAnything(t *testing.T) {
 	}
 }
 
+// A claim sent straight to the API (REST capture, the remember tool) with a <private> span is refused
+// whole: the host strips such spans, and stored text never holds one.
+func TestCaptureRejectsPrivateSpansWithoutStoringAnything(t *testing.T) {
+	f := newFixture(t)
+	before := len(f.repo.store["sources"]) + len(f.repo.store["memory_candidates"])
+	inText := explicit("I see my therapist <private>for depression</private> every Tuesday")
+	inReason := explicit("보고는 한국어로 짧게 해")
+	inReason.Reason = "said so <PRIVATE>after the asthma attack"
+	got := f.captureAndReview(f.human, captureInput(scopeA, "evt-p", inText, inReason))
+	for i, item := range got {
+		if item.Status != "rejected" || item.Reason != "private_content" {
+			t.Fatal("private claim not rejected", i, got)
+		}
+	}
+	if len(f.repo.store["sources"])+len(f.repo.store["memory_candidates"]) != before {
+		t.Fatal("private claim left records behind")
+	}
+	audited := false
+	for _, a := range f.repo.rows("audit_events") {
+		raw, _ := json.Marshal(a)
+		if strings.Contains(string(raw), "depression") || strings.Contains(string(raw), "asthma") {
+			t.Fatal("audit kept the private text", string(raw))
+		}
+		audited = audited || strings.HasSuffix(a.Kind, "capture:private_content")
+	}
+	if !audited {
+		t.Fatal("private block not audited")
+	}
+}
+
 func TestCaptureKeepsUserFactsOutOfSpecialistScopeAndNeverPromotesModelClaims(t *testing.T) {
 	f := newFixture(t)
 	specialist := Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: scopeA.ProjectID, AgentID: "bot-designer"}

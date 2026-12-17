@@ -446,7 +446,18 @@ func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c Cap
 		s.auditDeniedInput(ctx, "capture:secret_detected", in.Scope, "")
 		return CaptureItem{Status: "rejected", Reason: "secret_detected"}, true
 	}
+	if claimHasPrivateMarker(c) {
+		// <private> text is never stored (hasPrivateMarker); the host strips it, a direct caller may not.
+		s.auditDeniedInput(ctx, "capture:private_content", in.Scope, "")
+		return CaptureItem{Status: "rejected", Reason: "private_content"}, true
+	}
 	return CaptureItem{}, false
+}
+
+// claimHasPrivateMarker: any text the claim would store holds a <private> span.
+func claimHasPrivateMarker(c CaptureClaim) bool {
+	texts := append([]string{c.Text, c.Subject, c.Reason, c.EvidenceSpan, c.importQuote}, c.Keywords...)
+	return slices.ContainsFunc(texts, hasPrivateMarker)
 }
 
 func captureClaimScope(ctx context.Context, in CaptureInput, c CaptureClaim) (context.Context, Scope) {
