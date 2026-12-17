@@ -13,7 +13,7 @@
         "summary": "Remember one fact about the user or their work",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RememberInput"}}}},
         "responses": {
-          "200": {"description": "Saved (usually for review)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RememberResult"}}}},
+          "200": {"description": "Saved: status candidate waits for review; accepted (reason instant_activation) is active now", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RememberResult"}}}},
           "400": {"$ref": "#/components/responses/Error"},
           "403": {"$ref": "#/components/responses/Error"},
           "422": {"$ref": "#/components/responses/Error"},
@@ -100,7 +100,7 @@
         "properties": {
           "text": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "One self-contained fact, e.g. 'Prefers short answers in Korean'"},
           "kind": {"type": "string", "enum": ["user", "decision", "procedural", "lesson"], "default": "user"},
-          "basis": {"type": "string", "enum": ["inferred", "explicit_user", "assistant_result"], "default": "inferred", "description": "explicit_user when the user said it in their own words"},
+          "basis": {"type": "string", "enum": ["inferred", "explicit_user", "assistant_result"], "default": "inferred", "description": "Where the fact came from. Send explicit_user only when you pass on what the user said in their own words; inferred (the default) is your guess and assistant_result is something you worked out, and both always wait for the owner's review. In a space with instant activation, an explicit_user fact the server's low-risk rules allow is active at once (status accepted, reason instant_activation); sensitive or riskier facts still wait for review."},
           "tags": {"type": "array", "items": {"type": "string"}, "maxItems": 8}
         }
       },

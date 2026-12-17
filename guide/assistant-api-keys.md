@@ -22,7 +22,7 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 | Looks like | `ark_` followed by 43 letters, digits, `-` or `_` |
 | Shown | once, when it is made. Arkism keeps only its SHA-256 digest and its first characters |
 | Reaches | one space (workspace and project) and, if set, one user scope inside it |
-| Access | `read`: recall, profile, list. `write`: also remember (into review) and forget (as a proposal) |
+| Access | `read`: recall, profile, list. `write`: also remember (into review, or active at once under instant activation) and forget (as a proposal) |
 | Expires | after 1 to 90 days (90 by default). Make a new key before then |
 | Ends | at once when the owner revokes it, or when its space is erased or renamed |
 
@@ -55,6 +55,17 @@ It needs no token and names the address it was fetched from as its server.
 
 Remember a fact. It waits for the owner's review before it becomes active, like any other capture;
 secrets and private spans are refused (`422 secret_detected`).
+
+`basis` says where the fact came from, and it defaults to `inferred`, so a plain `remember` always
+waits for review. Send `"basis": "explicit_user"` only when you pass on what the user said in their
+own words ("I prefer short answers"), not your guess about them (`inferred`) or a result your app
+worked out (`assistant_result`). If the owner turned on instant activation for the space (space
+setting `activation: instant`, see `MEMORY_ACTIVATION` in the server guide), such a fact becomes
+active at once when the server's fixed low-risk rules allow it: the answer is `"status": "accepted"`
+with `"reason": "instant_activation"` and a `memory_id`, and the next `recall` finds it. Anything
+sensitive (health, private or personal details, secrets), a standing rule or instruction, or a
+riskier claim still waits for review. The server makes this approval itself, so a write key needs no
+other grant and still cannot approve or change memories; the owner can undo it for 24 hours.
 
 ```bash
 curl -sS https://arkism.example.com/v1/assistant/remember \

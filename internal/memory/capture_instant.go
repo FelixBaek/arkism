@@ -9,10 +9,11 @@ package memory
 //
 // The activation goes through the dream's own review path as a one-item dream run with trigger
 // "instant" (like a write-time reconcile, capture_reconcile.go): the same approval checks (secrets,
-// defense rules, the caller's transition grants), audit, and a logged change with reason
-// "instant (undo window)". A person undoes it like any dream change, through POST
-// /v1/dream_runs/{id}/undo or POST /v1/memories/{id}/undo-activation, for MEMORY_INSTANT_UNDO_WINDOW
-// (24h by default) after the capture; undo withdraws the memory and puts the claim back in review.
+// defense rules, transition grants), audit, and a logged change with reason "instant (undo window)".
+// A caller that holds the transition grants makes the change itself; a write-only caller (an API key
+// or an OAuth write grant) has the service principal make it (instantDreamer). A person undoes it like
+// any dream change, through POST /v1/dream_runs/{id}/undo or POST /v1/memories/{id}/undo-activation,
+// for MEMORY_INSTANT_UNDO_WINDOW (24h by default) after the capture; undo withdraws the memory and puts the claim back in review.
 // After the window the memory stays correctable through the normal edit and forget paths.
 //
 // It never fails the capture: anything refused leaves the claim a review candidate.
@@ -99,7 +100,7 @@ func instantRefusal(cand Record) string {
 }
 
 // activateInstantly approves cand now as a one-item dream run with trigger instant, under the
-// caller, and reports whether it did and, when not, why.
+// caller or the service (instantDreamer), and reports whether it did and, when not, why.
 func (s *Service) activateInstantly(ctx context.Context, token string, scope Scope, cand Record) (bool, string) {
 	actor, ok := ctx.Value(requestActorKey{}).(Decision)
 	if !ok || s.Repo == nil {
@@ -108,13 +109,8 @@ func (s *Service) activateInstantly(ctx context.Context, token string, scope Sco
 	if reason := instantRefusal(cand); reason != "" {
 		return false, reason
 	}
-	now := time.Now().UTC()
-	set := dreamConfig()
-	set.items = 1
-	d := &dreamer{s: s, token: token, scope: scope, set: set, known: map[string]int64{}, runID: instantRunID(cand.ID),
-		run:      &DreamRun{Trigger: instantTrigger, StartedAt: now, Outcome: "running", Changes: []DreamChange{}, Skipped: []DreamSkip{}, seen: map[string]int64{}},
-		deadline: now.Add(reconcileTimeout()), principal: actor.PrincipalID, role: actor.Role, reconcile: true}
-	if !(&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
+	ctx, d, ok := s.instantDreamer(ctx, token, scope, actor, cand)
+	if !ok {
 		return false, "not_permitted"
 	}
 	if err := d.save(ctx, true); err != nil {
@@ -132,6 +128,47 @@ func (s *Service) activateInstantly(ctx context.Context, token string, scope Sco
 		return false, reason
 	}
 	return true, ""
+}
+
+// newInstantDreamer is the one-item run that settles cand, acting as who with token.
+func (s *Service) newInstantDreamer(token string, scope Scope, who Decision, cand Record) *dreamer {
+	now := time.Now().UTC()
+	set := dreamConfig()
+	set.items = 1
+	return &dreamer{s: s, token: token, scope: scope, set: set, known: map[string]int64{}, runID: instantRunID(cand.ID),
+		run:      &DreamRun{Trigger: instantTrigger, StartedAt: now, Outcome: "running", Changes: []DreamChange{}, Skipped: []DreamSkip{}, seen: map[string]int64{}},
+		deadline: now.Add(reconcileTimeout()), principal: who.PrincipalID, role: who.Role, reconcile: true}
+}
+
+// instantDreamer picks who makes the activation. A caller that holds the transition grants makes it
+// itself, as before. A caller that may only write candidates in this space (an API key or an OAuth
+// write grant) has it made by the service principal (ActivationToken), because the space's owner chose
+// instant activation and instantRefusal already called the claim low risk and the user's own. That
+// service authority covers only this one claim: the caller gains no grant and still cannot approve or
+// transition anything else. The returned context acts as the service, detached from the caller's
+// request identity and bound to the service's database session.
+func (s *Service) instantDreamer(ctx context.Context, token string, scope Scope, actor Decision, cand Record) (context.Context, *dreamer, bool) {
+	d := s.newInstantDreamer(token, scope, actor, cand)
+	if (&reconciler{d: d, actor: actor, cand: cand}).permitted(ctx) {
+		return ctx, d, true
+	}
+	if s.ActivationToken == "" || s.ActivationToken == token || cand.CreatedBy != actor.PrincipalID {
+		return ctx, nil, false
+	}
+	if who, err := s.authorize(ctx, token, "write:memory_candidates", scope, "", ""); err != nil || who.PrincipalID != actor.PrincipalID {
+		return ctx, nil, false
+	}
+	svcCtx := context.WithValue(reflectionContext(ctx, s.ActivationToken), requestActorKey{}, nil)
+	who, err := s.authorize(svcCtx, s.ActivationToken, "transition:memory_candidates", scope, "", "")
+	if err != nil || who.Role != roleService {
+		return ctx, nil, false
+	}
+	svcCtx = bindRequestActor(svcCtx, who)
+	d = s.newInstantDreamer(s.ActivationToken, scope, who, cand)
+	if !(&reconciler{d: d, actor: who, cand: cand}).permitted(svcCtx) {
+		return ctx, nil, false
+	}
+	return svcCtx, d, true
 }
 
 // UndoActivationInput names the scope of the memory whose instant activation is undone.
