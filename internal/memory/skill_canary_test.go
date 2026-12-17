@@ -35,6 +35,12 @@ type canarySkill struct {
 // both carrying the echo tool.
 func canarySkillFixture(t *testing.T, postgres ...bool) canarySkill {
 	t.Helper()
+	return canarySkillFixtureWith(t, "# Baseline", postgres...)
+}
+
+// canarySkillFixtureWith is canarySkillFixture with the baseline's body.
+func canarySkillFixtureWith(t *testing.T, baselineContent string, postgres ...bool) canarySkill {
+	t.Helper()
 	f := newFixture(t)
 	if len(postgres) > 0 && postgres[0] {
 		f.svc.Repo = isolatedPostgres(t)
@@ -43,7 +49,7 @@ func canarySkillFixture(t *testing.T, postgres ...bool) canarySkill {
 	in.Skill.Bundle = skillToolBundle()
 	baseline := in.Skill
 	baseline.ComparisonPlan = nil
-	baseline.Content = "# Baseline"
+	baseline.Content = baselineContent
 	base, err := f.svc.ImportSkill(testCtx, f.human, baseline)
 	if err != nil {
 		t.Fatal("import baseline", err)

@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -164,8 +165,17 @@ func readSkillCanary(ctx context.Context, tx Tx, scope Scope, skillID string) (c
 	return canaryState{trial: trial, parent: parent, stable: stable, canary: canary}, nil
 }
 
-// EvaluateSkillCanary aggregates both arms and, unless dry_run, applies the decision.
+// EvaluateSkillCanary aggregates both arms and, unless dry_run, applies the decision. An
+// evaluation already running for the skill (a scheduled one included) is a conflict.
 func (s *Service) EvaluateSkillCanary(ctx context.Context, token, skillID string, in SkillCanaryEvaluateInput) (SkillCanaryEvaluation, error) {
+	out, err := s.evaluateSkillCanary(ctx, token, skillID, in)
+	if errors.Is(err, errSkillCanaryBusy) {
+		err = ErrConflict
+	}
+	return out, err
+}
+
+func (s *Service) evaluateSkillCanary(ctx context.Context, token, skillID string, in SkillCanaryEvaluateInput) (SkillCanaryEvaluation, error) {
 	minSamples, margin, tokenMargin, ok := canaryEvaluateSettings(in)
 	if !ok || !validScope(in.Scope) || !validRunLabel(skillID, 256) {
 		return SkillCanaryEvaluation{}, ErrInvalid
@@ -178,21 +188,19 @@ func (s *Service) EvaluateSkillCanary(ctx context.Context, token, skillID string
 	if !supported {
 		return SkillCanaryEvaluation{}, ErrUnavailable
 	}
-	var state canaryState
-	if err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		state, err = readSkillCanary(ctx, tx, in.Scope, skillID)
-		return err
-	}); err != nil {
-		return SkillCanaryEvaluation{}, err
+	if !in.DryRun {
+		// One evaluation per skill at a time, so a decision is applied and audited once.
+		release, err := s.lockSkillCanary(ctx, in.Scope, skillID)
+		if err != nil {
+			return SkillCanaryEvaluation{}, err
+		}
+		defer release()
 	}
-	since := state.trial.CreatedAt
-	outcomes, err := counter.SkillRunOutcomes(ctx, in.Scope, map[string]time.Time{state.stable.VersionID: since, state.canary.VersionID: since})
+	state, out, err := s.measureSkillCanary(ctx, counter, in.Scope, skillID)
 	if err != nil {
 		return SkillCanaryEvaluation{}, err
 	}
-	out := SkillCanaryEvaluation{Authority: AuthorityDataOnly, SkillID: skillID, TrialID: state.trial.ID, MinSamples: minSamples, Margin: margin, TokenMargin: tokenMargin,
-		Stable: canaryArmStats(state.stable.VersionID, state.stable.Version, state.stable.Instructions, outcomes[state.stable.VersionID]),
-		Canary: canaryArmStats(state.canary.VersionID, state.canary.Version, state.canary.Instructions, outcomes[state.canary.VersionID])}
+	out.MinSamples, out.Margin, out.TokenMargin = minSamples, margin, tokenMargin
 	out.Decision = decideSkillCanary(out.Stable, out.Canary, minSamples, margin, tokenMargin)
 	if in.DryRun || out.Decision == skillCanaryInsufficient {
 		return out, nil
@@ -200,24 +208,75 @@ func (s *Service) EvaluateSkillCanary(ctx context.Context, token, skillID string
 	return s.applySkillCanaryDecision(ctx, token, d, in.Scope, state, out)
 }
 
-// applySkillCanaryDecision promotes through ApplySkill or stops the canary trial, then audits.
+// measureSkillCanary reads the live canary and counts both arms' runs since it started. A
+// scheduled job only measures the trial it was queued for.
+func (s *Service) measureSkillCanary(ctx context.Context, counter skillRunOutcomeCounter, scope Scope, skillID string) (canaryState, SkillCanaryEvaluation, error) {
+	var state canaryState
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		state, err = readSkillCanary(ctx, tx, scope, skillID)
+		return err
+	})
+	if err != nil {
+		return state, SkillCanaryEvaluation{}, err
+	}
+	if auto, scheduled := skillCanaryAutoFrom(ctx); scheduled && auto.trialID != state.trial.ID {
+		return state, SkillCanaryEvaluation{}, ErrNotFound
+	}
+	since := state.trial.CreatedAt
+	outcomes, err := counter.SkillRunOutcomes(ctx, scope, map[string]time.Time{state.stable.VersionID: since, state.canary.VersionID: since})
+	if err != nil {
+		return state, SkillCanaryEvaluation{}, err
+	}
+	return state, SkillCanaryEvaluation{Authority: AuthorityDataOnly, SkillID: skillID, TrialID: state.trial.ID,
+		Stable: canaryArmStats(state.stable.VersionID, state.stable.Version, state.stable.Instructions, outcomes[state.stable.VersionID]),
+		Canary: canaryArmStats(state.canary.VersionID, state.canary.Version, state.canary.Instructions, outcomes[state.canary.VersionID])}, nil
+}
+
+// applySkillCanaryDecision promotes through ApplySkill or stops the canary trial, then audits. A
+// scheduled job decides through canaryAutoDecides and is audited as auto:canary with the stats.
 func (s *Service) applySkillCanaryDecision(ctx context.Context, token string, d Decision, scope Scope, state canaryState, out SkillCanaryEvaluation) (SkillCanaryEvaluation, error) {
+	actor := d.PrincipalID
+	auto, scheduled := skillCanaryAutoFrom(ctx)
+	if scheduled {
+		auto.versionID = state.canary.VersionID
+		ctx, actor = context.WithValue(ctx, skillCanaryAutoKey{}, auto), skillCanaryAutoActor
+	}
+	var err error
 	if out.Decision == skillCanaryPromote {
-		skill, err := s.ApplySkill(ctx, token, out.SkillID, ChangeInput{Scope: scope, ExpectedRevision: state.parent.Revision, VersionID: state.canary.VersionID}, false)
-		if err != nil {
-			return out, err
-		}
-		out.Skill = &Ref{Collection: colSkills, ID: skill.ID, Revision: skill.Revision}
+		out.Skill, err = s.promoteSkillCanary(ctx, token, scope, state, scheduled)
 	} else {
-		if _, err := s.StopSkillTrial(ctx, token, state.trial.ID, SkillTrialStopInput{Scope: scope, SkillID: out.SkillID, ExpectedRevision: state.trial.Revision}); err != nil {
-			return out, err
-		}
+		_, err = s.StopSkillTrial(ctx, token, state.trial.ID, SkillTrialStopInput{Scope: scope, SkillID: out.SkillID, ExpectedRevision: state.trial.Revision})
+	}
+	if err != nil {
+		return out, err
 	}
 	out.Applied = true
-	err := s.Repo.Transaction(bindRequestActor(ctx, d), func(ctx context.Context, tx Tx) error {
-		return audit(ctx, tx, scope, d.PrincipalID, "evaluate:skill_canary:"+out.Decision, state.trial.ID)
+	err = s.Repo.Transaction(bindRequestActor(ctx, d), func(ctx context.Context, tx Tx) error {
+		if err := audit(ctx, tx, scope, actor, "evaluate:skill_canary:"+out.Decision, state.trial.ID); err != nil || !scheduled {
+			return err
+		}
+		return recordDecision(ctx, tx, scope, actor, skillCanaryDecisionKind(out.Decision), state.trial.ID, out.Decision, skillCanaryStatsReason(out))
 	})
 	return out, err
+}
+
+// promoteSkillCanary makes the canary the active version through the ordinary apply path. The
+// scheduled job applies it with the evaluation it was approved with.
+func (s *Service) promoteSkillCanary(ctx context.Context, token string, scope Scope, state canaryState, scheduled bool) (*Ref, error) {
+	change := ChangeInput{Scope: scope, ExpectedRevision: state.parent.Revision, VersionID: state.canary.VersionID}
+	if scheduled {
+		candidate, err := s.Repo.Get(ctx, colSkillVersions, scope, state.canary.VersionID)
+		if err != nil {
+			return nil, err
+		}
+		change.ValidationID = candidate.ValidationID
+	}
+	skill, err := s.ApplySkill(ctx, token, state.parent.ID, change, false)
+	if err != nil {
+		return nil, err
+	}
+	return &Ref{Collection: colSkills, ID: skill.ID, Revision: skill.Revision}, nil
 }
 
 func skillCanaryRoutes(mux routeRegistrar, s *Service) {

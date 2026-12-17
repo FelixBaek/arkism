@@ -151,7 +151,7 @@ func (s *Service) StartSkillTrial(ctx context.Context, token string, in SkillTri
 			return e
 		}
 		if trial.Mode == skillTrialModeCanary {
-			if e = pointSkillCanary(ctx, tx, result); e != nil {
+			if e = startSkillCanary(ctx, tx, result); e != nil {
 				return e
 			}
 		}
@@ -172,8 +172,11 @@ func (s *Service) StopSkillTrial(ctx context.Context, token, id string, in Skill
 		return Record{}, err
 	}
 	if d.Role != roleHuman {
-		if _, e := s.authorizeSkillAutomation(ctx, token, d, in.Scope, in.SkillID, ""); e != nil {
-			return Record{}, e
+		// The scheduled canary evaluation stops its own canary without an automation policy.
+		if !canaryAutoDecides(ctx, d, in.Scope, in.SkillID, id) {
+			if _, e := s.authorizeSkillAutomation(ctx, token, d, in.Scope, in.SkillID, ""); e != nil {
+				return Record{}, e
+			}
 		}
 		ctx = bindRequestActor(ctx, d)
 	}
