@@ -300,7 +300,7 @@ func TestSyncPushRecordMemoryUsageNeedsAReadableMemory(t *testing.T) {
 }
 
 func TestSyncCursorRoundTrip(t *testing.T) {
-	for _, s := range []string{"", "0", "12.5", "18446744073709551615.18446744073709551615"} {
+	for _, s := range []string{"", "0", "12.5", "18446744073709551615.9223372036854775807"} {
 		c, err := ParseSyncCursor(s)
 		if err != nil {
 			t.Fatal(s, err)
@@ -309,7 +309,7 @@ func TestSyncCursorRoundTrip(t *testing.T) {
 			t.Fatal(s, c)
 		}
 	}
-	for _, s := range []string{"-1.2", "1", "a.b", "1.2.3"} {
+	for _, s := range []string{"-1.2", "1", "a.b", "1.2.3", "1.9223372036854775808"} {
 		if _, err := ParseSyncCursor(s); err == nil {
 			t.Fatal("accepted", s)
 		}
