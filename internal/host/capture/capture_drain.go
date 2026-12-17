@@ -34,6 +34,8 @@ const (
   translated), faithful to the user's meaning, understandable without this chat. Add nothing.
   It must name what it is about (the product, project, screen or tool). A rule whose subject only this chat knows is not a claim.
   Retain the explicitly named project in every extracted rule; never turn a project-specific rule into a global one.
+  "This repository" (이 저장소, 이 프로젝트) is REPOSITORY from the user message; when REPOSITORY is unknown, keep the
+  user's words ("this repository") and never name a folder, path or directory you were not given.
 - Record the content itself, not the user's action: not "the user asked for X" but what X is.
 `
 	extractSpeakers = "- Only the user's words count: never extract something the assistant said, proposed or restated, even if the user agreed with \"응\".\n"
@@ -578,6 +580,12 @@ func captureCued(job map[string]any, cued []any, sid, origin string, started flo
 	return nil
 }
 
+// promptRepository names the conversation's repository for the extraction: the model runs in the
+// capture state folder, and without a name it took that folder's name for "this repository".
+func promptRepository(job map[string]any) string {
+	return or(repoKey(str(or(job["cwd"], ""))), "unknown").(string)
+}
+
 // prepareCapture extracts the cued turns' claims and checkpoints the exact request before delivery.
 func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPolicy, checkpoint func() error) (map[string]any, error) {
 	linked, err := linkedUsers(job, cued, sid, origin)
@@ -604,7 +612,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	mode, density := captureMode(), captureDensity()
 	system := redactPrivate(withGuidance(capturePrompt(mode, density)))
 	raw, err := extractWindows(density, texts, func(text string) (any, error) {
-		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), existing, text, assistantSection(mode, job)),
+		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), promptRepository(job), existing, text, assistantSection(mode, job)),
 			capModel, 120*time.Second, captureSchema(mode), "claims", str(or(job["cwd"], "")))
 	})
 	if err != nil {
