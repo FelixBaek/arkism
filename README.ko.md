@@ -100,13 +100,19 @@ AI 검토자가 후보마다 위험도를 매기고, 중복·새 버전·모순�
 
 앱 없이 Linux 호스트에서 Docker로 서버만 띄우려면(pgvector가 든 Postgres, API, 워커, 원격 MCP, 자동 생성되는 소유자 토큰) [Docker로 서버 실행](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md)을 보세요. 다른 컴퓨터의 에이전트는 [원격 MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md)로 Arkism 도구를 쓸 수 있습니다. 서버에 닿지 못해도, 연결된 에이전트는 `arkism sync`가 채운 로컬 캐시로 기억을 찾고 스킬을 불러옵니다. 그동안의 쓰기는 대기열에 두었다가 다음 동기화 때 보냅니다. 암호화된 공간은 캐시하지 않습니다.
 
-내 코드에서 Arkism을 부르려면 Python·TypeScript 클라이언트를 씁니다. 어댑터로 LangChain, LangGraph, LlamaIndex, CrewAI, OpenAI Agents SDK, Vercel AI SDK에 이을 수 있습니다. 아직 PyPI·npm에 올라가 있지 않으니 이 저장소에서 설치합니다.
+내 코드에서 Arkism을 부르려면 Python·TypeScript 클라이언트를 씁니다. 어댑터로 LangChain, LangGraph, LlamaIndex, CrewAI, OpenAI Agents SDK, Vercel AI SDK에 이을 수 있습니다. Python 클라이언트는 PyPI에 있습니다.
+
+```bash
+pip install arkism-client
+```
+
+가장 새 코드를 쓰려면 이 저장소에서 설치합니다.
 
 ```bash
 pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
 ```
 
-TypeScript 클라이언트는 받은 저장소에서 빌드해 설치합니다. [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md)를 보세요. 메서드·어댑터·오프라인 테스트는 [개발 가이드](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries)에 있습니다.
+TypeScript 클라이언트는 아직 npm에 없습니다. 받은 저장소에서 빌드해 설치합니다. [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md)를 보세요. 메서드·어댑터·오프라인 테스트는 [개발 가이드](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries)에 있습니다.
 
 ---
 
