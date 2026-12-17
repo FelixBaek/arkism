@@ -738,7 +738,8 @@ func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) er
 		return err
 	}
 	if reason := retireRefusal(c, j, recs[1:]); reason != "" {
-		if reason == "needs_person" && j.op == "" {
+		// A memory the user stated, or one a person pinned, is left for a person with a proposal to retire it.
+		if (reason == "needs_person" || reason == "would_retire_user_statement") && j.op == "" {
 			d.proposeRetire(ctx, recs[1:], "outdated")
 		}
 		d.skip(target, c.Revision, reason, j.confidence)
