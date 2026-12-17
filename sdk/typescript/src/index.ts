@@ -732,6 +732,17 @@ export type WireResponsePrescoreAnswer = { "choice": string; "probability": numb
 export type WireRequestCandidatePrescoreInput = { "scope"?: WireRequestScope; "items"?: ((Array<WireRequestCandidatePrescoreItem> | null)) };
 export type WireRequestCandidatePrescoreItem = { "id"?: string; "kind"?: string; "basis"?: string; "instruction_like"?: boolean; "text"?: string; "related"?: Array<WireRequestPrescoreRelated> };
 export type WireRequestPrescoreRelated = { "id"?: string; "text"?: string; "conflict"?: boolean };
+export type WireResponseConnectorList = { "items": ((Array<WireResponseConnectorView> | null)); "scheduled": boolean };
+export type WireResponseConnectorView = { "provider": string; "available": boolean; "enabled": boolean; "interval_minutes": number; "config": WireResponseConnectorConfig; "state": string; "account"?: string; "items": number; "pending_deletes": number; "last_sync_at"?: string; "next_sync_at"?: string; "last_error"?: string; "stats": WireResponseConnectorStats; "revision": number; "updated_at"?: string; "description": string };
+export type WireResponseConnectorConfig = { "query"?: string; "labels"?: Array<string>; "folders"?: Array<string> };
+export type WireResponseConnectorStats = { "imported": number; "updated": number; "unchanged": number; "removed": number; "skipped": number };
+export type WireRequestConnectorInput = { "scope"?: WireRequestScope; "enabled"?: ((boolean | null)); "interval_minutes"?: ((number | null)); "config"?: ((WireRequestConnectorConfig | null)) };
+export type WireRequestConnectorConfig = { "query"?: string; "labels"?: Array<string>; "folders"?: Array<string> };
+export type WireResponseConnectorAuthorization = { "authorization_url": string; "expires_at": string };
+export type WireResponseConnectorSyncResult = { "provider": string; "dry_run": boolean; "stats": WireResponseConnectorStats; "more": boolean; "skipped": ((Array<WireResponseExtractSkip> | null)); "preview"?: Array<WireResponseConnectorPreview>; "state": string; "error"?: string };
+export type WireResponseConnectorPreview = { "action": string; "title"?: string; "url"?: string; "bytes"?: number };
+export type WireRequestConnectorSyncInput = { "scope"?: WireRequestScope; "dry_run"?: boolean };
+export type WireRequestConnectorDisconnect = { "scope"?: WireRequestScope; "remove_documents"?: boolean };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8080 */
@@ -2739,6 +2750,10 @@ export class ArkismClient {
   post_v1_skills_id_comparison_reference(id: string, body: (WireRequestSkillFileReferenceInput)): Promise<WireResponseRecord> {
     return this.request("POST", `/v1/skills/${encodeURIComponent(id)}/comparison_reference`, undefined, body);
   }
+  /** GET /v1/connectors/oauth/callback — OAuth redirect that finishes connecting a connector */
+  get_v1_connectors_oauth_callback(query: { "state": string; "code"?: string; "error"?: string }): Promise<unknown> {
+    return this.request("GET", `/v1/connectors/oauth/callback`, query, undefined);
+  }
   /** POST /v1/webhooks/git — GitHub push webhook of the skills repository (queues a skills sync) */
   postV1WebhooksGit(headers: { "X-GitHub-Event": string; "X-Hub-Signature-256": string }, body: { [key: string]: unknown }): Promise<GitWebhookResult> {
     return this.request("POST", `/v1/webhooks/git`, undefined, body, headers);
@@ -2762,5 +2777,29 @@ export class ArkismClient {
   /** POST /v1/memory_candidates/prescore — Pre-score waiting candidates with the server's decision engine */
   post_v1_memory_candidates_prescore(body: (WireRequestCandidatePrescoreInput)): Promise<WireResponseCandidatePrescoreResult> {
     return this.request("POST", `/v1/memory_candidates/prescore`, undefined, body);
+  }
+  /** GET /v1/connectors — List the space's connectors */
+  get_v1_connectors(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<WireResponseConnectorList> {
+    return this.request("GET", `/v1/connectors`, query, undefined);
+  }
+  /** GET /v1/connectors/{provider} — Show one connector */
+  get_v1_connectors_provider(provider: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<WireResponseConnectorView> {
+    return this.request("GET", `/v1/connectors/${encodeURIComponent(provider)}`, query, undefined);
+  }
+  /** PATCH /v1/connectors/{provider} — Change a connector's schedule and filters */
+  patch_v1_connectors_provider(provider: string, body: (WireRequestConnectorInput)): Promise<WireResponseConnectorView> {
+    return this.request("PATCH", `/v1/connectors/${encodeURIComponent(provider)}`, undefined, body);
+  }
+  /** POST /v1/connectors/{provider}/authorize — Start connecting a provider (OAuth) */
+  post_v1_connectors_provider_authorize(provider: string, body: (WireRequestWikiScopeInput)): Promise<WireResponseConnectorAuthorization> {
+    return this.request("POST", `/v1/connectors/${encodeURIComponent(provider)}/authorize`, undefined, body);
+  }
+  /** POST /v1/connectors/{provider}/sync — Sync a connector now (or preview it) */
+  post_v1_connectors_provider_sync(provider: string, body: (WireRequestConnectorSyncInput)): Promise<WireResponseConnectorSyncResult> {
+    return this.request("POST", `/v1/connectors/${encodeURIComponent(provider)}/sync`, undefined, body);
+  }
+  /** POST /v1/connectors/{provider}/disconnect — Disconnect a connector */
+  post_v1_connectors_provider_disconnect(provider: string, body: (WireRequestConnectorDisconnect)): Promise<WireResponseConnectorView> {
+    return this.request("POST", `/v1/connectors/${encodeURIComponent(provider)}/disconnect`, undefined, body);
   }
 }

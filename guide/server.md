@@ -306,6 +306,10 @@ wiki. What a person approves and how is described in
    |---|---|
    | `MEMORY_WEBHOOK_KEY` | 32-byte hex key that seals webhook signing secrets. Required to create webhooks; an invalid value stops startup |
    | `ARKISM_WEBHOOK_ALLOW_PRIVATE` | `1` lets webhooks reach loopback and private addresses (development only). Link-local and metadata addresses stay refused |
+   | `MEMORY_CONNECTOR_KEY` | 32-byte hex key that seals connector OAuth grants. Required to connect a connector; an invalid value stops startup (see [Connectors](connectors.md)) |
+   | `ARKISM_CONNECTOR_REDIRECT_URL` | The OAuth callback every connector app registers, ending in `/v1/connectors/oauth/callback` |
+   | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET`, `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | The OAuth clients of the connector apps you created. A provider without its client stays unavailable |
+   | `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run connectors whose owner turned their schedule on, every five minutes. Off by default |
    | `ARKISM_RERANK_URL`, `ARKISM_RERANK_TIMEOUT` | Base URL of a `POST /rerank` service and its timeout (Go duration, at most `1m`). On error or timeout recall keeps the fused order |
    | `ARKISM_RERANK_MODEL`, `ARKISM_RERANK_API_KEY` | Model name and bearer key of a hosted rerank API. Setting the model switches to the hosted request shape (see [Model providers](#model-providers)) |
    | `ARKISM_RERANK_PROTOCOL` | Empty, `passages` or `records`: two other hosted rerank shapes. With either, `ARKISM_RERANK_URL` is the full endpoint and `ARKISM_RERANK_MODEL` is required. Any other value stops startup |

@@ -2010,6 +2010,10 @@ class ArkismClient(BaseClient):
         """POST /v1/skills/{id}/comparison_reference — Save or clear a comparison file for the active approved skill"""
         return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/comparison_reference", None, body)
 
+    def get_v1_connectors_oauth_callback(self, query=None):
+        """GET /v1/connectors/oauth/callback — OAuth redirect that finishes connecting a connector"""
+        return self.request("GET", "/v1/connectors/oauth/callback", query, None)
+
     def post_v1_webhooks_git(self, body=None, headers=None):
         """POST /v1/webhooks/git — GitHub push webhook of the skills repository (queues a skills sync); headers: X-GitHub-Event, X-Hub-Signature-256"""
         return self.request("POST", "/v1/webhooks/git", None, body, headers=headers)
@@ -2033,3 +2037,27 @@ class ArkismClient(BaseClient):
     def post_v1_memory_candidates_prescore(self, body=None):
         """POST /v1/memory_candidates/prescore — Pre-score waiting candidates with the server's decision engine"""
         return self.request("POST", "/v1/memory_candidates/prescore", None, body)
+
+    def get_v1_connectors(self, query=None):
+        """GET /v1/connectors — List the space's connectors"""
+        return self.request("GET", "/v1/connectors", query, None)
+
+    def get_v1_connectors_provider(self, provider, query=None):
+        """GET /v1/connectors/{provider} — Show one connector"""
+        return self.request("GET", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}", query, None)
+
+    def patch_v1_connectors_provider(self, provider, body=None):
+        """PATCH /v1/connectors/{provider} — Change a connector's schedule and filters"""
+        return self.request("PATCH", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}", None, body)
+
+    def post_v1_connectors_provider_authorize(self, provider, body=None):
+        """POST /v1/connectors/{provider}/authorize — Start connecting a provider (OAuth)"""
+        return self.request("POST", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}/authorize", None, body)
+
+    def post_v1_connectors_provider_sync(self, provider, body=None):
+        """POST /v1/connectors/{provider}/sync — Sync a connector now (or preview it)"""
+        return self.request("POST", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}/sync", None, body)
+
+    def post_v1_connectors_provider_disconnect(self, provider, body=None):
+        """POST /v1/connectors/{provider}/disconnect — Disconnect a connector"""
+        return self.request("POST", f"/v1/connectors/{urllib.parse.quote(provider, safe='')}/disconnect", None, body)
