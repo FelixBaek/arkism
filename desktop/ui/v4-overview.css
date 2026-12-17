@@ -126,7 +126,7 @@
 .ov-ticks .now { color: rgb(var(--ov-fg-rgb)); justify-self: end; }
 
 /* bottom chips */
-.ov-chips { position: absolute; left: 24px; right: 24px; top: 872px; display: flex; justify-content: center; gap: 10px; transform: scale(var(--ov-k, 1)); transform-origin: 50% 100%; }
+.ov-chips { position: absolute; z-index: 3; left: 24px; right: 24px; bottom: 26px; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 8px 10px; transform: scale(var(--ov-k, 1)); transform-origin: 50% 100%; }
 .ov-chip { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; background: var(--ov-card); border: 1px solid rgba(var(--ov-fg-rgb),.12); white-space: nowrap; }
 .ov-chip:hover { border-color: rgba(var(--ov-fg-rgb),.32); }
 .ov-chip span { color: rgba(var(--ov-fg-rgb),.6); }
