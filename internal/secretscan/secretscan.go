@@ -449,9 +449,11 @@ func encodedText(tok []byte) bool {
 }
 
 // credentialStatement is a credential named in a sentence with its value right after it ("my PIN is
-// 4821", "비밀번호는 hunter2"): no ":" or "=" as LABELED_VALUE needs. The value must hold a digit, so a
+// 4821", "비밀번호는 hunter2"), also when a short qualifier of one or two words names what it is for ("the recovery code
+// for my 2FA is 7H3K-9QWE"): no ":" or "=" as LABELED_VALUE needs. The value must hold a digit, so a
 // sentence about passwords ("passwords live in the vault") is not one.
 var credentialStatement = regexp.MustCompile(`(?i)(?:\b(?:passwords?|passcode|passwd|pin(?:\s*(?:code|number))?|api\s*key|access\s*token|secret\s*key|recovery\s*code|backup\s*codes?|otp)\b|비밀번호|비번|핀\s*번호|인증\s*(?:번호|코드|토큰)|복구\s*코드|백업\s*코드|보안\s*코드|API\s*키)` +
+	`(?:\s+(?:for|of|on|to)\s+(?:(?:my|the|our|your|this|that)\s+)?[\p{L}\p{N}._-]{1,32}(?:\s+[\p{L}\p{N}._-]{1,32})?)?` +
 	`\s*(?:is|was|are|:|=|는|은|이|가|를|을)?\s*["'“‘]?([^\s"'”’,;]{4,})`)
 
 // StatedCredential reports a credential written out in a sentence, which Contains leaves to the
