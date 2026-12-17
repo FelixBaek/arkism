@@ -92,7 +92,7 @@ func runDaemonConsolidate(ctx context.Context, svc *memory.Service, cfg daemonOp
 	if !ok {
 		return errConsolidateScope
 	}
-	op, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	op, cancel := context.WithTimeout(ctx, 30*time.Minute) // a whole space runs each of its user scopes too
 	defer cancel()
 	report, err := svc.Consolidate(op, os.Getenv("MEMORY_WORKER_TOKEN"), scope, cfg.DryRun)
 	return printDaemonReport(report, err)
