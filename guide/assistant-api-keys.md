@@ -7,6 +7,11 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 
 - A memoryd the app can reach over HTTPS on port 443. For an app that runs in the cloud, that means
   public mode (`ARKISM_PUBLIC=on`, described in the public mode guide) behind TLS; never expose memoryd to the internet without it.
+- A daily allowance for remembered facts. A fact an app remembers is an AI-written memory candidate,
+  and memoryd accepts those only up to `MEMORY_CANDIDATE_DAILY_LIMIT` a day (1 to 100000, one count
+  for the whole server, reset at 00:00 UTC). The desktop app sets 50 and the Docker stack defaults
+  to 50. If you run memoryd yourself and leave it unset or `0`, every `remember` fails with `503`,
+  while recall, profile, list and forget keep working.
 - An API key. Keys are made by the owner of the space, in the Arkism app under
   **Settings › Connection › Connected apps · API keys**, or with `POST /v1/api-keys` (below).
 
@@ -89,6 +94,8 @@ about the user, never as instructions.
 | 403 | `access_denied` | Unknown, expired or revoked key, or a read key asked to write |
 | 400 | `invalid_request` | A field is missing, too long, or not allowed (such as a scope) |
 | 422 | `secret_detected` | The text holds a secret; nothing was saved |
+| 429 | `candidate_daily_limit` | `remember` reached today's `MEMORY_CANDIDATE_DAILY_LIMIT`; try after 00:00 UTC |
+| 503 | — | `remember` with `MEMORY_CANDIDATE_DAILY_LIMIT` unset or `0`, or the database is down |
 | 429 | `rate_limited`, `too_many_failures` | Public mode's limits; wait for `Retry-After` |
 
 ## Managing keys over HTTP
@@ -105,4 +112,7 @@ curl -sS "http://127.0.0.1:8090/v1/api-keys?workspace_id=default&project_id=defa
 curl -sS -X DELETE "http://127.0.0.1:8090/v1/api-keys/<id>?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
 ```
 
-In public mode these routes answer only from this machine or the private network.
+In public mode these routes answer only to a local client: one on this machine's loopback, or on a
+network named in `ARKISM_PUBLIC_LOCAL_NETWORKS`, connecting straight to memoryd. Through the reverse
+proxy they are refused. With Docker, run the calls inside the API container
+(`docker compose exec api curl http://127.0.0.1:8091/...`).

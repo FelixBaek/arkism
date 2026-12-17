@@ -4,15 +4,14 @@ By default `memoryd` is for your own machine and private network. An assistant a
 the cloud can only call an HTTPS address on the internet, so it needs `memoryd` behind a public
 domain on port 443. Public mode is the one supported way to do that.
 
-Turn it on with `ARKISM_PUBLIC=on`. It changes nothing for a client on loopback or a private
-network (the desktop app, local agents, the worker). A client whose address is public gets these
-rules:
+Turn it on with `ARKISM_PUBLIC=on`. It changes nothing for a local client (the desktop app, local
+agents, the worker on the same machine). Every other client is public and gets these rules:
 
 | Rule | What happens |
 | --- | --- |
 | TLS only | Plain HTTP is refused with `403 tls_required`. TLS comes from `memoryd`'s own certificate or from a trusted reverse proxy that sets `X-Forwarded-Proto: https`. |
 | App credentials only | Only API keys and OAuth app tokens are served. The owner, worker and other local tokens get `403` from a public address, so a leaked owner token is useless from the internet. `ARKISM_PUBLIC_ALLOW_OWNER=on` lifts this; do not use it unless you must. |
-| Owner and admin routes | They need the owner, so they are reachable only from loopback or a private network. Token-free pages (the web UI, metrics, readiness, recovery, sign-in) answer `404`. Only `/healthz`, `/livez`, the assistant API description, the OAuth endpoints and the connector sign-in callback (`GET /v1/connectors/oauth/callback`, bound by its one-time state) stay open. `ARKISM_PUBLIC_ROUTES` adds more patterns, e.g. `POST /v1/webhooks/git`. |
+| Owner and admin routes | They need the owner, so they are reachable only from a local client. Token-free pages (the web UI, readiness, recovery, sign-in) and every `/metrics` route answer `404`. Only `/healthz`, `/livez`, the assistant API description, the OAuth endpoints and the connector sign-in callback (`GET /v1/connectors/oauth/callback`, bound by its one-time state) stay open. `ARKISM_PUBLIC_ROUTES` adds more patterns, e.g. `POST /v1/webhooks/git`. |
 | Rate limits | Per address and per credential, 120 requests a minute each with a burst of half that (`ARKISM_PUBLIC_RATE_IP`, `ARKISM_PUBLIC_RATE_KEY`). Over it: `429 rate_limited` with `Retry-After`. |
 | Failed sign-ins | Each `401`/`403` counts against the address, halving every ten minutes. From the 5th the address pauses for 1, 2, 4… seconds; at the 20th it is locked out for 15 minutes (`429 too_many_failures`). |
 | Body size | At most 1 MiB per request (`ARKISM_PUBLIC_MAX_BODY`, in bytes). |
@@ -24,17 +23,70 @@ rules:
 `ARKISM_PUBLIC_TLS_KEY`, or `ARKISM_TRUSTED_PROXIES`. Recovery mode (`--recovery`) refuses public
 mode altogether.
 
+## Which clients are local
+
+A client is local only when all of these hold:
+
+- it connects straight to `memoryd`: the request carries no forwarding header (`Forwarded`,
+  `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Real-IP`, `CF-Connecting-IP`,
+  `True-Client-IP` or the `ARKISM_CLIENT_IP_HEADER` header);
+- it connects from loopback (`127.0.0.1`, `::1`), or from a range listed in
+  `ARKISM_PUBLIC_LOCAL_NETWORKS` (comma-separated addresses and CIDR ranges, empty by default).
+
+Everything else is public. In particular:
+
+- **A request through a reverse proxy is always public**, whatever address its headers name. A
+  header can say who the client is, never vouch that it is local, so a client that writes
+  `X-Forwarded-For: 127.0.0.1` or `CF-Connecting-IP: 127.0.0.1` gets nothing more.
+- **A private-network address is public unless you list it.** A reverse proxy in Docker, or one on
+  the host in front of a Docker container, reaches `memoryd` from a private address such as the
+  bridge gateway `172.18.0.1`, not from loopback. Listing private ranges in
+  `ARKISM_PUBLIC_LOCAL_NETWORKS` lets a desktop app on your LAN in as local; only list ranges the
+  internet cannot reach through a proxy that drops forwarding headers.
+
+A proxy on the same machine that forwards to `127.0.0.1` must set `X-Forwarded-For` (nginx does not
+by default; see recipe C). Without it, its requests look like the desktop app's.
+
 ## Which address is the client
 
-`memoryd` reads `X-Forwarded-For` and `X-Forwarded-Proto` only when the connection comes from an
-address in `ARKISM_TRUSTED_PROXIES` (a comma-separated list of addresses and CIDR ranges). It then
-takes the right-most address that is not itself a trusted proxy, so anything a client writes to
-the left is ignored. A connection from anyone else is judged by its own address, whatever headers
-it sends.
+For a public client `memoryd` still needs an address, for rate limits and lockouts, and needs to
+know the request came over HTTPS. It reads `X-Forwarded-For` and `X-Forwarded-Proto` only when the
+connection comes from an address in `ARKISM_TRUSTED_PROXIES` (a comma-separated list of addresses
+and CIDR ranges). It then takes the right-most address that is not itself a trusted proxy, so
+anything a client writes to the left is ignored. A connection from anyone else is judged by its own
+address and counts as HTTPS only if `memoryd` terminated TLS itself, so a proxy you forgot to trust
+gets `403 tls_required`, never owner access.
 
 Behind Cloudflare, set `ARKISM_CLIENT_IP_HEADER=CF-Connecting-IP`. The header is read only from a
-trusted proxy, but a trusted proxy forwards it from anyone who reaches it, so let only Cloudflare
-reach your proxy (firewall it to Cloudflare's address ranges) or use a tunnel.
+trusted proxy and only picks the address for rate limits. A trusted proxy forwards it from anyone
+who reaches it, so let only Cloudflare reach your proxy (firewall it to Cloudflare's address
+ranges) or use a tunnel; otherwise a client can choose its own rate-limit address.
+
+### The trusted proxy in Docker
+
+`memoryd` sees the proxy at the address it has on the compose network:
+
+| Proxy | Address `memoryd` sees |
+| --- | --- |
+| Caddy or cloudflared from the compose file | the container's address on the compose network |
+| nginx (or another proxy) on the host, forwarding to the published port `127.0.0.1:8091` | the compose network's gateway, e.g. `172.18.0.1` |
+
+The compose default `ARKISM_TRUSTED_PROXIES=172.16.0.0/12` covers Docker's default networks.
+Docker picks the subnet when it creates the network, so pin it and trust exactly that range. In a
+`compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.91.0/24   # gateway 172.30.91.1
+```
+
+then `ARKISM_TRUSTED_PROXIES=172.30.91.0/24` in `.env`. Changing the subnet of an existing network
+needs `docker compose down` first (the volumes stay). Check it with
+`docker network inspect arkism_default --format '{{json .IPAM.Config}}'`.
+Trusting `127.0.0.1` has no effect in Docker: no proxy reaches the container from its loopback.
 
 All limits live in one `memoryd` process and start over when it restarts.
 
@@ -63,7 +115,13 @@ tunnels for you. In the examples, `arkism.example.com` stands for your name.
 
 Caddy ([`deploy/docker/Caddyfile`](../deploy/docker/Caddyfile)) gets and renews the certificate
 and forwards to the API on the compose network, which is the default trusted proxy range
-(`172.16.0.0/12`). Keep `ARKISM_API_BIND` at `127.0.0.1`.
+(`172.16.0.0/12`; pin it as described above). Keep `ARKISM_API_BIND` at `127.0.0.1`.
+
+In public mode the owner routes answer only to a local client. Inside the stack the worker and the
+remote MCP reach the API on loopback, so they keep working. From the host, a request to the
+published port arrives from the compose gateway and is public: run owner calls inside the API
+container (`docker compose exec api curl http://127.0.0.1:8091/...`), or list the gateway in
+`ARKISM_PUBLIC_LOCAL_NETWORKS` (only if every proxy on the host sets `X-Forwarded-For`).
 
 ### B. Docker with a Cloudflare Tunnel (no open ports)
 
@@ -96,19 +154,34 @@ other sites on the same domain.
    `arkism.example.com`: a Let's Encrypt certificate (DNS challenge) or a Cloudflare origin
    certificate.
 3. In the reverse proxy, add a host `arkism.example.com` that forwards to `memoryd`
-   (`http://127.0.0.1:8091`, or the address `ARKISM_API_BIND`/`--listen` gives it). Keep the
-   proxy's default `X-Forwarded-For` and `X-Forwarded-Proto` headers. Turn off any caching for this
-   host and allow at least 1 MiB request bodies.
-4. Start `memoryd` with:
+   (`http://127.0.0.1:8091`, or the address `ARKISM_API_BIND`/`--listen` gives it). The proxy must
+   set `X-Forwarded-For` and `X-Forwarded-Proto`. nginx sends neither by default:
+
+   ```nginx
+   location / {
+       proxy_pass http://127.0.0.1:8091;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_buffering off;
+       client_max_body_size 1m;
+   }
+   ```
+
+   Turn off any caching for this host.
+4. Start `memoryd` with the proxy's address as `memoryd` sees it:
 
    ```sh
    ARKISM_PUBLIC=on
-   ARKISM_TRUSTED_PROXIES=127.0.0.1        # the proxy's address as memoryd sees it
    ARKISM_CLIENT_IP_HEADER=CF-Connecting-IP
+   # memoryd on the host:
+   ARKISM_TRUSTED_PROXIES=127.0.0.1
+   # memoryd in the Docker stack (deploy/docker/.env), with the subnet pinned as above:
+   ARKISM_TRUSTED_PROXIES=172.30.91.0/24
    ```
 
-   If the proxy runs in Docker, `memoryd` sees the container's address: use its network range,
-   e.g. `172.16.0.0/12`.
+   In Docker the host proxy arrives from the compose network's gateway, not from `127.0.0.1`
+   (see [the trusted proxy in Docker](#the-trusted-proxy-in-docker)).
 5. Firewall ports 80 and 443 to Cloudflare's address ranges so nobody can reach the proxy around
    Cloudflare.
 
@@ -126,4 +199,7 @@ curl -sS https://arkism.example.com/healthz                  # 200
 curl -sS http://arkism.example.com/healthz                   # redirect or 403 tls_required
 curl -sS -H "Authorization: Bearer $OWNER_TOKEN" \
   "https://arkism.example.com/v1/memories?workspace_id=default&project_id=default"   # 403
+curl -sS -H "CF-Connecting-IP: 127.0.0.1" -H "Authorization: Bearer $OWNER_TOKEN" \
+  "https://arkism.example.com/v1/memories?workspace_id=default&project_id=default"   # 403
+curl -sS https://arkism.example.com/metrics                  # 404
 ```

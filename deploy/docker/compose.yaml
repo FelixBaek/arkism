@@ -9,14 +9,18 @@
 #   docker compose -f deploy/docker/compose.yaml --profile public up -d   # Caddy, HTTPS on 443
 #   docker compose -f deploy/docker/compose.yaml --profile tunnel up -d   # or a Cloudflare Tunnel
 #
-# The API and the worker share the embed service's network, so they reach the model on localhost:
-# memoryd sends memory text over plain HTTP only to a loopback address. Text never leaves the host.
+# The API, the worker and the remote MCP share the embed service's network, so they reach the model
+# and the API on localhost: memoryd sends memory text over plain HTTP only to a loopback address, and
+# in public mode only loopback counts as local. Text never leaves the host.
 name: arkism
 x-embedding: &embedding
   MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
   MEMORY_SEMANTIC_RETRIEVAL: "1"
   OLLAMA_ENDPOINT_URL: http://127.0.0.1:11434
   OLLAMA_MODEL: qwen3-embedding:0.6b
+  # AI-written memory candidates per day, assistant API remembers included (the desktop app uses 50).
+  # 0 refuses them all.
+  MEMORY_CANDIDATE_DAILY_LIMIT: ${MEMORY_CANDIDATE_DAILY_LIMIT:-50}
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -33,7 +37,9 @@ services:
     image: ollama/ollama:0.40.22
     entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen3-embedding:0.6b && wait"]
     volumes: [models:/root/.ollama]
-    ports: ["${ARKISM_API_BIND:-127.0.0.1}:8091:8091"]   # the API listens inside this network
+    ports:   # the API and the remote MCP listen inside this network
+      - "${ARKISM_API_BIND:-127.0.0.1}:8091:8091"
+      - "${ARKISM_MCP_BIND:-127.0.0.1}:8787:8787"
     healthcheck:
       test: ["CMD", "ollama", "show", "qwen3-embedding:0.6b"]
       interval: 10s
@@ -57,11 +63,13 @@ services:
     network_mode: service:embed
     environment:
       <<: *embedding
-      # Public mode stays off unless .env turns it on. The proxies are Caddy or cloudflared on this
-      # compose network; a header they set is never trusted from anyone else.
+      # Public mode stays off unless .env turns it on. The proxies are Caddy, cloudflared or a proxy
+      # on the host, all reaching the API from this compose network (the host through its gateway);
+      # a header they set is never trusted from anyone else, and a forwarded request is never local.
       ARKISM_PUBLIC: ${ARKISM_PUBLIC:-off}
       ARKISM_TRUSTED_PROXIES: ${ARKISM_TRUSTED_PROXIES:-172.16.0.0/12}
       ARKISM_CLIENT_IP_HEADER: ${ARKISM_CLIENT_IP_HEADER:-}
+      ARKISM_PUBLIC_LOCAL_NETWORKS: ${ARKISM_PUBLIC_LOCAL_NETWORKS:-}
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on:
       setup: {condition: service_completed_successfully}
@@ -83,12 +91,12 @@ services:
   mcp:
     image: arkism-server
     command: mcp
+    network_mode: service:embed
     environment:
-      ARKISM_URL: http://embed:8091
+      ARKISM_URL: http://127.0.0.1:8091
       ARKISM_WORKSPACE: ${ARKISM_WORKSPACE:-default}
       ARKISM_PROJECT: ${ARKISM_PROJECT:-default}
     volumes: [secrets:/var/lib/arkism/secrets]
-    ports: ["${ARKISM_MCP_BIND:-127.0.0.1}:8787:8787"]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
   caddy:
