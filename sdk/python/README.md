@@ -3,8 +3,11 @@
 Thin client for the Arkism memory server API, generated from `api/openapi.yaml`.
 Standard library only; Python 3.9 or later.
 
+`pip install arkism-client` works once a release is on [PyPI](https://pypi.org/project/arkism-client/).
+Until then, install it from this repository (pip 21 or later):
+
 ```bash
-pip install arkism-client
+pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
 ```
 
 ```python
