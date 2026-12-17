@@ -146,3 +146,20 @@ func TestHeuristicClassification(t *testing.T) {
 		t.Fatalf("unstated heuristic medium: %+v", j)
 	}
 }
+
+// Without a model, personal data and credentials are high even in the person's own words; an ordinary
+// stated preference stays low.
+func TestHeuristicRatesStatedPersonalDataAndCredentialsHigh(t *testing.T) {
+	stated := func(text string) Record { return Record{Kind: "user", Text: text, Tags: []string{"basis:explicit_user"}} }
+	for _, text := range []string{"제 은행 PIN은 4821이에요", "내 비밀번호는 hunter2야", "저는 고혈압 약을 복용 중이에요", "제 번호는 010-1234-5678",
+		"My PIN is 4821", "my password is hunter2!", "My home address is 12 Elm Street", "I was diagnosed with type 2 diabetes"} {
+		if got := heuristicClassification(stated(text)); got.Risk != "high" {
+			t.Errorf("%q: %s, want high", text, got.Risk)
+		}
+	}
+	for _, text := range []string{"저는 다크 모드를 선호해요", "I prefer dark mode in every editor"} {
+		if got := heuristicClassification(stated(text)); got.Risk != "low" {
+			t.Errorf("%q: %s, want low", text, got.Risk)
+		}
+	}
+}
