@@ -75,9 +75,9 @@ func TestSessionIndexTokenBudgetKoreanAndEnglish(t *testing.T) {
 func TestSessionIndexUsesSummaryBeforeDropping(t *testing.T) {
 	t.Chdir(t.TempDir())
 	capFake(t)
-	short := standingRow("aaaa0000000000000000000000000001", "user", "2026-01-01T00:00:00Z", "보고는 짧게")
+	short := standingRow("aaaa0000000000000000000000000001", "user", "2026-01-03T00:00:00Z", "보고는 짧게")
 	long := standingRow("bbbb0000000000000000000000000002", "user", "2026-01-02T00:00:00Z", strings.Repeat("아주 긴 규칙 ", 20))
-	last := standingRow("cccc0000000000000000000000000003", "user", "2026-01-03T00:00:00Z", "마지막 규칙")
+	last := standingRow("cccc0000000000000000000000000003", "user", "2026-01-01T00:00:00Z", "마지막 규칙")
 	capGet = func(path string, _ time.Duration) (map[string]any, error) {
 		if strings.Contains(path, "kind=user") {
 			return map[string]any{"items": []any{short, long, last}}, nil

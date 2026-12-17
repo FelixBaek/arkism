@@ -771,11 +771,12 @@ func firstQuestion(transcript string) string {
 }
 
 // standingOrder sorts the standing rules so the line and char limits cut the least important: this
-// repository's rules (project reach or repo tag) before preferences (user) before general how-to rules, then oldest first, then id. List rows carry no use or effect score,
-// and the restate-based utility count reads every transcript and never counts a prohibition kept.
-// Oldest first keeps the rules that lasted, and a new memory joins at the end instead of
-// reshuffling which rules the limit cuts (the server lists by id, a hash). Deterministic, so a
-// session's block stays byte-identical.
+// repository's rules (project reach or repo tag) before preferences (user) before general how-to rules,
+// then the most recently touched first (the latest of created_at, updated_at and last_confirmed_at, so an
+// edit, a correction or a lesson reflect saw hold again counts as recent use), then the most confirmed
+// (proof_count), then id. Newest first keeps a new preference or correction from falling behind ten old
+// ones; the question's related memories (relevance) get their own section. Deterministic, so a session's
+// block stays byte-identical while its memories do not change.
 func standingOrder(items []map[string]any, repo string) []map[string]any {
 	rank := func(i map[string]any) int {
 		if i["reach"] == "project" || repo != "" && containsAny(listOf(or(i["tags"], []any{})), "repo:"+repo) {
@@ -786,21 +787,37 @@ func standingOrder(items []map[string]any, repo string) []map[string]any {
 		}
 		return 2
 	}
-	created := func(i map[string]any) time.Time {
-		t, _ := time.Parse(time.RFC3339Nano, strField(i["created_at"])) // missing sorts first
-		return t
-	}
 	sort.SliceStable(items, func(a, b int) bool {
 		x, y := items[a], items[b]
 		if rx, ry := rank(x), rank(y); rx != ry {
 			return rx < ry
 		}
-		if tx, ty := created(x), created(y); !tx.Equal(ty) {
-			return tx.Before(ty)
+		if tx, ty := touched(x), touched(y); !tx.Equal(ty) {
+			return tx.After(ty)
+		}
+		if px, py := proofs(x), proofs(y); px != py {
+			return px > py
 		}
 		return strField(x["id"]) < strField(y["id"])
 	})
 	return items
+}
+
+// touched is the latest of a list row's created_at, updated_at and last_confirmed_at (zero when none parses).
+func touched(i map[string]any) time.Time {
+	var last time.Time
+	for _, k := range []string{"created_at", "updated_at", "last_confirmed_at"} {
+		if t, err := time.Parse(time.RFC3339Nano, strField(i[k])); err == nil && t.After(last) {
+			last = t
+		}
+	}
+	return last
+}
+
+// proofs is a list row's proof_count (how often reflect saw it hold again), 0 when absent.
+func proofs(i map[string]any) float64 {
+	n, _ := strconv.ParseFloat(fmt.Sprint(or(i["proof_count"], 0)), 64)
+	return n
 }
 
 func keepIf(items []map[string]any, ok func(map[string]any) bool) []map[string]any {

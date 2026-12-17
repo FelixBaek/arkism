@@ -54,13 +54,21 @@
   const forRepo = (items, repo) => items.filter((i) => !(i.tags || []).some((t) => typeof t === "string" && t.startsWith("repo:") && t !== `repo:${repo}`));
   const withText = (items) => items.filter((i) => truthy(i.text));
   // standingOrder in capture.go: this repository's rules (project reach or repo tag) before user before
-  // general procedural, then oldest created_at first (missing first), then id.
+  // general procedural, then the most recently touched first (latest of created_at, updated_at and
+  // last_confirmed_at; none sorts last), then the highest proof_count, then id.
   // Date.parse stops at milliseconds; the rest of the fraction (to nanoseconds, as Go compares) breaks ties.
-  const created = (i) => { const t = Date.parse(i.created_at); return Number.isNaN(t) ? -Infinity : t; };
-  const subMilli = (i) => Number((/\.(\d+)/.exec(String(i.created_at || ""))?.[1] || "").padEnd(9, "0").slice(3, 9));
+  const stamp = (s) => {
+    const t = Date.parse(s);
+    return Number.isNaN(t) ? null : [t, Number((/\.(\d+)/.exec(String(s))?.[1] || "").padEnd(9, "0").slice(3, 9))];
+  };
+  const later = (x, y) => !y || (x && (x[0] - y[0] || x[1] - y[1]) > 0) ? x : y;
+  const touched = (i) => ["created_at", "updated_at", "last_confirmed_at"].map((k) => stamp(i[k])).reduce(later, null) || [-Infinity, 0];
   const rank = (i, repo) => i.reach === "project" || (repo && (i.tags || []).includes(`repo:${repo}`)) ? 0 : i.kind === "user" ? 1 : 2;
-  const standingOrder = (items, repo) => [...items].sort((a, b) =>
-    rank(a, repo) - rank(b, repo) || created(a) - created(b) || subMilli(a) - subMilli(b) || (str(a.id) < str(b.id) ? -1 : str(a.id) > str(b.id) ? 1 : 0));
+  const standingOrder = (items, repo) => [...items].sort((a, b) => {
+    const ta = touched(a), tb = touched(b);
+    return rank(a, repo) - rank(b, repo) || (tb[0] - ta[0] || 0) || tb[1] - ta[1] || (Number(b.proof_count) || 0) - (Number(a.proof_count) || 0) ||
+      (str(a.id) < str(b.id) ? -1 : str(a.id) > str(b.id) ? 1 : 0);
+  });
 
   // standing: the user + procedural pages as GET /v1/memories returned them; related: contract matches.
   // sessionIndexSkipping in capture.go: at most SESSION_INDEX_LINES lines inside SESSION_INDEX_CHARS,

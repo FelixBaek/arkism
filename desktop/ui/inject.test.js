@@ -79,10 +79,21 @@ test("golden: the same SessionStart text the Go hook builds (internal/host/captu
   assert.ok(p.cut.length > 0, "the fixture must exercise the budget");
 });
 
-test("sessionPreview orders created_at below a millisecond like Go", () => {
+test("sessionPreview orders the newest touch first, below a millisecond like Go", () => {
   const items = [
     { id: "a", kind: "user", text: "늦은 규칙", created_at: "2026-10-01T00:00:00.000200Z", tags: [] },
     { id: "z", kind: "user", text: "이른 규칙", created_at: "2026-10-01T00:00:00.0001Z", tags: [] },
   ];
-  assert.deepEqual(core.sessionPreview(items, "").included.map((i) => i.id), ["z", "a"]);
+  assert.deepEqual(core.sessionPreview(items, "").included.map((i) => i.id), ["a", "z"]);
+});
+
+test("sessionPreview keeps an edited or confirmed rule ahead of an old one, then proof_count, then id", () => {
+  const items = [
+    { id: "old", kind: "user", text: "옛 선호", created_at: "2026-09-01T00:00:00Z" },
+    { id: "edited", kind: "user", text: "고친 선호", created_at: "2026-08-01T00:00:00Z", updated_at: "2026-10-16T00:00:00Z" },
+    { id: "conf", kind: "user", text: "확인된 선호", created_at: "2026-08-01T00:00:00Z", last_confirmed_at: "2026-10-14T00:00:00Z" },
+    { id: "p2", kind: "user", text: "더 확인", created_at: "2026-09-01T00:00:00Z", proof_count: 2 },
+    { id: "none", kind: "user", text: "시각 없음" },
+  ];
+  assert.deepEqual(core.sessionPreview(items, "").included.map((i) => i.id), ["edited", "conf", "p2", "old", "none"]);
 });
