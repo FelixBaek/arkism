@@ -18,8 +18,8 @@ import (
 
 // ---------------------------------------------------------------- AI classification
 // AI classifies, people approve. An approved wrong memory reaches every project; a wrong classification
-// only changes the order of the review list. So the reviewer writes nothing but a risk call, under its own classifier
-// credential that the server lets do nothing else; without that credential it fails closed.
+// only changes the order of the review list. So the reviewer writes nothing but a risk call, under its own
+// credential that may only list, search, read and classify (memory.ReviewerActions); without it, it fails closed.
 
 const reviewBatch = 20
 
