@@ -46,14 +46,16 @@ type nameSpan struct {
 	start, end int
 }
 
-// ruleTriples reads the note's triples by the rules.
+// ruleTriples reads the note's triples by the rules. A name pairs with its neighbour, and past it
+// only across a list ("A uses B and C"): a name between two others otherwise belongs to the phrase
+// around it ("A replaced B with C" is not about A and C).
 func ruleTriples(n tripleNote) []dreamTriple {
 	out := []dreamTriple{}
 	for _, sentence := range tripleSentences(strings.ToLower(n.memory.Text)) {
 		spans := nameSpans(sentence, n.entities)
 		for i, a := range spans {
-			for _, b := range spans[i+1:] {
-				if t, ok := matchTripleRule(sentence, a, b); ok {
+			for j := i + 1; j < len(spans) && (j == i+1 || listJoiner(sentence[spans[j-1].end:spans[j].start])); j++ {
+				if t, ok := matchTripleRule(sentence, a, spans[j]); ok {
 					t.memory = n.memory
 					out = append(out, t)
 				}
@@ -61,6 +63,22 @@ func ruleTriples(n tripleNote) []dreamTriple {
 		}
 	}
 	return out
+}
+
+// listJoiner: the text between two names only lists them.
+func listJoiner(gap string) bool {
+	return slices.Contains([]string{",", "and", ", and", "or", ", or", "&", "와", "과", "및"}, strings.TrimSpace(gap))
+}
+
+// replacedWith reads "<who> replaced A with B": A replaced_by B; ok is false when the pair a, b is
+// not that construction. A replace phrase followed by " with " is never "B replaced A".
+func replacedWith(sentence string, a, b nameSpan) (dreamTriple, bool, bool) {
+	verbs := []string{" replaced ", " replaces ", " swapped ", " swaps "}
+	if strings.TrimSpace(sentence[a.end:b.start]) == "with" && slices.ContainsFunc(verbs, func(v string) bool { return strings.HasSuffix(sentence[:a.start], v) }) {
+		return dreamTriple{source: a.entity.ID, target: b.entity.ID, relation: "replaced_by", origin: originRule, confidence: 0.85}, true, true
+	}
+	after := sentence[b.end:]
+	return dreamTriple{}, false, strings.HasPrefix(after, " with ") && slices.ContainsFunc(verbs, func(v string) bool { return strings.Contains(sentence[a.end:b.start], v) })
 }
 
 func tripleSentences(text string) []string {
@@ -99,6 +117,9 @@ func nameSpans(sentence string, entities []*NamedEntity) []nameSpan {
 func matchTripleRule(sentence string, a, b nameSpan) (dreamTriple, bool) {
 	if a.entity.ID == b.entity.ID || b.start < a.end || b.start-a.end > tripleGapMax {
 		return dreamTriple{}, false
+	}
+	if t, ok, skip := replacedWith(sentence, a, b); ok || skip {
+		return t, ok
 	}
 	between, after := sentence[a.end:b.start], sentence[b.end:min(len(sentence), b.end+tripleAfterMax)]
 	for _, rule := range tripleRules {
