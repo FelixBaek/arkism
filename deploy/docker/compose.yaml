@@ -96,7 +96,7 @@ services:
     image: caddy:2.11
     profiles: [public]
     environment:
-      ARKISM_DOMAIN: ${ARKISM_DOMAIN:?set ARKISM_DOMAIN in .env for the public profile}
+      ARKISM_DOMAIN: ${ARKISM_DOMAIN:-} # required for this profile; see env.example
       ARKISM_ACME_EMAIL: ${ARKISM_ACME_EMAIL:-}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
@@ -109,7 +109,7 @@ services:
     profiles: [tunnel]
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env for the tunnel profile}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-} # required for this profile; see env.example
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
 volumes:

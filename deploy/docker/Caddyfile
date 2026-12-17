@@ -6,7 +6,8 @@
 	email {$ARKISM_ACME_EMAIL:}
 }
 
-{$ARKISM_DOMAIN} {
+# Compose cannot require a variable for one profile only, so an unset ARKISM_DOMAIN shows up here by name.
+{$ARKISM_DOMAIN:set-ARKISM_DOMAIN-in-env.invalid} {
 	# memoryd refuses larger bodies from the internet too (ARKISM_PUBLIC_MAX_BODY).
 	request_body {
 		max_size 1MB
