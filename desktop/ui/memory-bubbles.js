@@ -10,7 +10,8 @@ window.ArkismMemoryBubbles = (() => {
   // Line styles = the legend bar (v4-overview.css .ov-map-e-*): 뒷받침 solid, 같은 대화 dotted, 서로 다름 red dashed, 새로 바뀜 purple dotted.
   const EDGE = { supports: { c: "#7fc7a0", dash: [], n: "뒷받침" }, same_session: { c: "#c8c8c2", dash: [1, 3.5], n: "같은 대화" }, conflicts: { c: "#ef5a64", dash: [6, 5], n: "서로 다름" }, supersedes: { c: "#a596f7", dash: [1, 3.5], n: "새로 바뀜" },
     mentions: { c: "#e0a3c8", dash: [2, 3], n: "이름 언급" }, derived_from: { c: "#9fb4c8", dash: [], n: "정리 바탕" }, together: { c: "#e0a3c8", dash: [], n: "같이 나온 이름" },
-    causes: { c: "#f0a35e", dash: [], n: "원인→결과", arrow: true } }; // causes runs from the cause to the effect: an arrowhead at the effect
+    causes: { c: "#f0a35e", dash: [], n: "원인→결과", arrow: true }, // causes runs from the cause to the effect: an arrowhead at the effect
+    kg_human: { c: "#5b8def", dash: [], n: "사람이 단 관계" }, kg_auto: { c: "#9a9a94", dash: [5, 4], n: "자동 관계" } }; // 관계 그래프 (graph-viewer.js): a person's assertion solid, the dream's dashed
   // a line kind this build does not know yet (a newer server's) still draws: grey dashes named by its kind
   const edgeStyle = (t) => EDGE[t] || { c: "#9a9a94", dash: [4, 3], n: String(t || "관계") };
   // arrowhead at (x, y) pointing away from (fx, fy), in the current stroke colour; size in canvas units
@@ -400,5 +401,5 @@ window.ArkismMemoryBubbles = (() => {
   }
   // one colour per memory kind: the 종류별 map here and on the 기억 page, and the kind tags of the overview windows
   const KIND_COLOR = { user: "#c48ef0", decision: "#7c9cff", lesson: "#e8a65d", procedural: "#5fc6a8", episodic: "#6cc3e0", fact: "#b9c56b" };
-  return { create, toSvg, KIND_COLOR };
+  return { create, toSvg, KIND_COLOR, edgeStyle };
 })();

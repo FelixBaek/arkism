@@ -61,7 +61,21 @@ window.ArkismMemoryTime = (ctx) => {
     const s = el("section", "section"), facts = el("dl", "facts");
     facts.append(el("dt", "", "당시 판"), el("dd", "", `${selected.historical_revision} (지금은 ${selected.current_revision})`), el("dt", "", "상태 기록"), el("dd", "", date(selected.observed_at)));
     s.append(el("h3", "", "기록"), facts);
-    body.append(s, el("p", "meta", "지금 기억과 다르면 기억 화면에서 고치세요."));
+    body.append(s, chain(selected), el("p", "meta", "지금 기억과 다르면 기억 화면에서 고치세요."));
+  }
+  // 바뀐 순서 (time-machine.js): the selected memory's versions, read from its lineage after the detail is drawn
+  function chain(item) {
+    const TM = window.ArkismTimeMachine, box = el("div", "tm-chain-slot"), seen = selected, at = asOf;
+    if (!TM) return box;
+    box.append(el("p", "meta", "바뀐 순서를 불러오는 중…"));
+    const lineage = (id) => request(`/v1/memories/${encodeURIComponent(id)}/lineage?${scopeQuery()}`);
+    const openId = (id) => { if (id === item.id) return; void request(`/v1/memories/${encodeURIComponent(id)}?${scopeQuery()}`).then((rec) => { if (rec?.id === id && active()) openRecord(rec); }, () => {}); };
+    void TM.walk(item.id, lineage).then((records) => {
+      if (selected !== seen || !box.isConnected) return;
+      const rows = TM.chainOf({ ...item, created_at: item.effective_at || item.observed_at }, records);
+      box.replaceChildren(TM.chainView(rows, at, { el, day: (t) => day(t) }, openId));
+    }, () => { if (selected === seen && box.isConnected) box.replaceChildren(el("p", "meta", "바뀐 순서를 불러오지 못했어요.")); });
+    return box;
   }
   function paintLine() {
     shownRows = [];
@@ -191,15 +205,18 @@ window.ArkismMemoryTime = (ctx) => {
     queryLabel.append(icon("magnifying-glass"), query);
     const submit = button("과거 조회", "primary small"); submit.type = "submit";
     form.append(timeLabel, queryLabel, submit);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault(); if (busy) return;
+    const runAt = () => {
       const parsed = new Date(time.value);
       if (!Number.isFinite(parsed.getTime()) || parsed > new Date()) { time.setCustomValidity("현재보다 이전 시각을 입력하세요."); time.reportValidity(); return; }
       if (new TextEncoder().encode(query.value.trim()).length > 256) { query.setCustomValidity("검색어를 조금 짧게 입력하세요."); query.reportValidity(); return; }
       when = time.value; term = query.value.trim(); asOf = parsed.toISOString(); void load();
-    });
+    };
+    form.addEventListener("submit", (event) => { event.preventDefault(); if (!busy) runAt(); });
     time.addEventListener("input", () => time.setCustomValidity("")); query.addEventListener("input", () => query.setCustomValidity(""));
-    $("#chips").append(form); paint();
+    $("#chips").append(form);
+    const TM = window.ArkismTimeMachine; // 타임머신: a day slider over the space's range runs the same as-of read
+    if (TM) $("#chips").append(TM.slider(TM.rangeOf(state.data?.memories), when, { el, day: (t) => day(t) }, (v) => { if (busy) return; time.value = v; runAt(); }));
+    paint();
   }
   function close() { const index = (mode === "line" ? shownRows : rows).indexOf(selected); selected = null; paint(); detail(); if (index >= 0) $("#table").querySelectorAll(".original-row")[index]?.focus(); }
   return { draw, reset, detail, close };

@@ -303,6 +303,9 @@ window.ArkismOverview = (ctx) => {
       chip("쓰는 중인 기억", memN, () => openWide("active")),
       chip("세션 기록", sess.n === null ? sess.text : `오늘 ${num(sess.n)}`, () => openWide("sessions")),
       chip("지금 잡혀 있는 작업", "에이전트 작업", () => openWide("leases")), // task-leases.js
+      chip("검색 점수", "왜 이 순서", () => openWide("inspect")), // search-inspector.js
+      chip("관계 그래프", "이름·스킬", () => openWide("graph")), // graph-viewer.js
+      chip("카나리·초안", "사람 결정", () => openWide("queue")), // canary-queue.js
       chip("사용량", by.recall.unknown ? "—" : `7일 ${num(by.recall.big.replace(/\D/g, ""))}회`, () => openWide("usage")),
       chip("기억 관리", "숫자·태그", () => openWide("ops")),
       chip("기억 지도", `점 ${ctx.memoryCount().replace(/\d+/, (n) => num(Math.min(+n, MAP_NODES)))}`, () => openWide("map")), // the map draws at most MAP_NODES (#181)
