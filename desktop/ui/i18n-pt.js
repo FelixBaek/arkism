@@ -6461,7 +6461,12 @@
  "필요한 스킬": "Habilidades necessárias",
  "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Arquivada automaticamente porque ficou muito tempo sem uso. Os agentes não a usam. Restaure-a para usá-la de novo.",
  "보관된 기억": "Memórias arquivadas",
- "보관된 기억이 없어요.": "Nenhuma memória arquivada."
+ "보관된 기억이 없어요.": "Nenhuma memória arquivada.",
+ "지금 잡혀 있는 작업": "Tarefas reservadas agora",
+ "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요": "Trabalho que os agentes reservaram para não se sobreporem",
+ "에이전트 작업": "Trabalho de agentes",
+ "1분 안에 끝나요": "Termina em menos de um minuto",
+ "지금 잡혀 있는 작업이 없어요.": "Nenhuma tarefa reservada agora."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7690,7 +7695,8 @@
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "Não foi possível mudar ({0}).",
  "태그 빼기: {0}": "Remover tag: {0}",
- "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} destas habilidades não estão neste espaço. Não podem ser carregadas juntas até você adicioná-las."
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} destas habilidades não estão neste espaço. Não podem ser carregadas juntas até você adicioná-las.",
+ "{0}분 남음": "Faltam {0} min"
  },
  "fallback": [
  "현재 순위 기준 보기",
