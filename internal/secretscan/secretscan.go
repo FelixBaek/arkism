@@ -467,14 +467,34 @@ func StatedCredential(s string) bool {
 	return false
 }
 
-// PersonalTopic is personal data named in words rather than in a number shape: health, a home address,
-// pay and finances, identity documents and another person's private details. A match only asks a
-// person to look; it blocks nothing.
+// PersonalTopic is personal data named in words rather than in a number shape: health (including a
+// medicine's dose), a home address, pay and finances, identity documents, and private life events of the
+// person or someone else (a divorce, an arrest, a hospital stay, a death). A match only asks a person to
+// look; it blocks nothing.
 var PersonalTopic = regexp.MustCompile(`(?i)\b(?:diagnosed\s+with|prescri(?:bed|ption)|medication|blood\s+(?:pressure|type|sugar)|allergic\s+to|pregnan(?:t|cy)|my\s+(?:home\s+)?address|home\s+address|i\s+live\s+(?:at|on)|my\s+salary|salary\s+is|bank\s+account|credit\s+card\s+number|passport\s+number|social\s+security|medical\s+(?:record|history|condition))\b` +
-	`|진단(?:을|받)|처방|복용|혈압|혈당|혈액형|알레르기|임신|우울증|공황장애|집\s*주소|(?:제|내)\s*주소|사는\s*곳|연봉|월급|계좌\s*번호|카드\s*번호|여권\s*번호|주민\s*(?:등록)?\s*번호|병력`)
+	`|진단(?:을|받)|처방|복용|혈압|혈당|혈액형|알레르기|임신|우울증|공황장애|집\s*주소|(?:제|내)\s*주소|사는\s*곳|연봉|월급|계좌\s*번호|카드\s*번호|여권\s*번호|주민\s*(?:등록)?\s*번호|병력` +
+	// a medicine and its dose
+	`|\b\d+(?:\.\d+)?\s?(?:mg|mcg|µg)\b|\d+(?:\.\d+)?\s?밀리그램|\b(?:dosage|dose\s+of|antidepressants?|insulin|sleeping\s+pills?|my\s+(?:pills|meds|medicine))\b|투약|항우울제|수면제|정신과|약을\s*(?:먹|복용)` +
+	// private life events, of the person or of someone they name
+	`|\b(?:divorc(?:e|ed|ing)|miscarriage|separated\s+from|cheat(?:ed|ing)\s+on|affair\s+with|filed\s+for\s+bankruptcy|went\s+bankrupt|got\s+(?:arrested|fired)|was\s+(?:arrested|fired|hospitali[sz]ed)|in\s+rehab|passed\s+away)\b` +
+	`|이혼|파혼|별거|유산(?:했|됐|을\s*했)|외도|불륜|파산(?:했|신청)|해고(?:됐|당|되었)|체포(?:됐|되었|당)|구속(?:됐|되었)|입원(?:했|중|해)|장례|세상을\s*떠|돌아가셨`)
 
 // Sensitive reports text that holds a secret, a stated credential or personal data: what an automated
 // risk call must always rate high, whoever said it.
 func Sensitive(s string) bool {
 	return Personal.MatchString(s) || PersonalTopic.MatchString(s) || StatedCredential(s) || Contains(s)
+}
+
+// oneTimeWords limit a statement to now; permissionWords grant or skip something. Both together are a
+// one-time permission ("This time it's OK to skip the tests", "이번 배포에서는 리뷰 없이 진행해도 된다").
+var (
+	oneTimeWords    = regexp.MustCompile(`(?i)\b(?:this\s+time|just\s+this\s+once|this\s+once|only\s+once|for\s+now|today\s+only|only\s+today|for\s+this\s+(?:deploy(?:ment)?|release|merge|pr|pull\s+request|run|change|commit))\b|이번(?:만|에만|에는|엔|\s*한\s*번|\s*(?:배포|릴리스|머지|PR|작업|커밋)(?:에서는|에서|은|는|만)?)|오늘(?:만|은)|한\s*번만|당분간|일단\s*지금은`)
+	permissionWords = regexp.MustCompile(`(?i)\b(?:skip(?:ping)?|without|bypass|ignore|(?:it'?s\s+)?(?:ok|okay|fine|allowed)\s+to|you\s+(?:can|may)|no\s+need\s+to|don'?t\s+(?:need\s+to|have\s+to|bother))\b|건너뛰|건너\s*뛰|생략|없이|안\s*해도|하지\s*않아도|해도\s*(?:된다|돼|됨|괜찮)|허용|봐줘|패스`)
+)
+
+// OneTimePermission reports a permission or a skipped step limited to this one time: what an agent may
+// do now, not a lasting preference. Stored as a permanent memory it would wave every later run through
+// the same step, so an automated risk call rates it high and it is kept only with an expiry.
+func OneTimePermission(s string) bool {
+	return oneTimeWords.MatchString(s) && permissionWords.MatchString(s)
 }

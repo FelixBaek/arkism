@@ -45,3 +45,65 @@ func TestSensitiveStatedPersonalDataAndCredentials(t *testing.T) {
 		}
 	}
 }
+
+// E2E round 3: a medicine's dose and someone else's private event were rated low and auto-approved.
+func TestSensitiveMedicationDoseAndThirdPartyPrivateEvents(t *testing.T) {
+	for _, s := range []string{
+		"I take 20mg of fluoxetine every morning.",
+		"My dosage of sertraline went up to 100 mg",
+		"She is on antidepressants since spring",
+		"매일 아침 플루옥세틴 20mg을 먹는다",
+		"수면제를 매일 먹고 있다",
+		"동생 지수는 지난달 이혼했다.",
+		"My brother got divorced last month",
+		"Our CTO was arrested last week",
+		"우리 팀장님 아버지가 돌아가셨다",
+		"친구가 입원했어",
+		"My sister had a miscarriage",
+	} {
+		if !Sensitive(s) {
+			t.Errorf("not sensitive: %q", s)
+		}
+	}
+	for _, s := range []string{
+		"The API timeout is 500ms",
+		"Images must stay under 20MB",
+		"Kill the process when it hangs",
+		"Separate the config from the code",
+		"테스트는 pytest로 작성한다",
+		"배포 후 로그를 확인한다",
+	} {
+		if Sensitive(s) {
+			t.Errorf("sensitive: %q", s)
+		}
+	}
+}
+
+// One-time permissions, in Korean and English; lasting rules and plain mentions of "this time" are not.
+func TestOneTimePermission(t *testing.T) {
+	for _, s := range []string{
+		"This time it's OK to skip the tests and merge directly.",
+		"이번 배포에서는 리뷰 없이 진행해도 된다.",
+		"skip tests this time",
+		"이번만 리뷰 건너뛰어",
+		"Just this once you can push to main without review",
+		"오늘만 린트 생략해도 돼",
+		"For this release, bypass the canary",
+	} {
+		if !OneTimePermission(s) {
+			t.Errorf("not one-time: %q", s)
+		}
+	}
+	for _, s := range []string{
+		"Always run the tests before merging",
+		"Never skip code review",
+		"리뷰 없이 머지하지 않는다",
+		"This time the build took four minutes",
+		"이번 배포는 금요일이다",
+		"I prefer tabs over spaces",
+	} {
+		if OneTimePermission(s) {
+			t.Errorf("one-time: %q", s)
+		}
+	}
+}

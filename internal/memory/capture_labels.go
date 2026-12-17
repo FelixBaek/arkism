@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // Extraction labels a claim may carry beyond its kind. Each one only marks the
@@ -64,9 +66,17 @@ func validClaimExtras(c CaptureClaim) bool {
 	return true
 }
 
-// claimTemporary: the extractor said so, or a request's own words limit it to now.
+// claimTemporary: the extractor said so, or a request's own words limit it to now. A one-time
+// permission ("이번 배포에서는 리뷰 없이 진행해도 된다") is temporary whatever its kind: approved as a
+// lasting decision it would wave every later run through the step it skips.
 func claimTemporary(c CaptureClaim) bool {
-	return c.Temporary || slices.Contains(temporaryKinds, c.Kind) && temporaryWords.MatchString(c.Text)
+	return c.Temporary || slices.Contains(temporaryKinds, c.Kind) && temporaryWords.MatchString(c.Text) || oneTimePermission(c.Kind, c.Text)
+}
+
+// oneTimePermission: a permission limited to now. A lesson or an event that tells of one ("이번만 건너뛰었다가
+// 장애가 났다") describes what happened and is not one.
+func oneTimePermission(kind, text string) bool {
+	return kind != "lesson" && kind != "episodic" && secretscan.OneTimePermission(text)
 }
 
 // claimExtraTags are the system tags of the extraction labels (callers' plain tags cannot hold ':').
