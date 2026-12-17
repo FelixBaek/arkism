@@ -34,12 +34,13 @@ func newDreamModelSeed(t *testing.T, pg *Postgres) dreamModelSeed {
 	f := base.f
 	f.auth.actors[base.worker] = actor("dream-worker", roleService, true, append(slices.Clone(allVerbs), "generate")...)
 	s := dreamModelSeed{dreamSeed: base}
-	s.ko = f.activeMemory("사용자는 답변을 한국어로 받기를 원한다")
-	s.en1 = f.activeMemory("The user wants every answer in Korean")
-	s.en2 = f.activeMemory("Replies to the user should be written in Korean")
-	s.other = f.activeMemory("The nightly backup runs at 3am")
+	// Agents wrote the memories the dream merges or retires; a person's stay for a person (dream_guard_test.go).
+	s.ko = f.agentWritten("사용자는 답변을 한국어로 받기를 원한다")
+	s.en1 = f.agentWritten("The user wants every answer in Korean")
+	s.en2 = f.agentWritten("Replies to the user should be written in Korean")
+	s.other = f.agentWritten("The nightly backup runs at 3am")
 	for _, text := range []string{"Asked for a shorter summary of the report", "Asked to cut the release notes down to five lines", "Asked for the meeting notes as three bullets"} {
-		s.asks = append(s.asks, f.activeMemory(text))
+		s.asks = append(s.asks, f.agentWritten(text))
 	}
 	stated := func(r Record, kind string) Record {
 		return dreamPatch(t, f, colMemories, r.ID, func(r *Record) {
@@ -55,8 +56,8 @@ func newDreamModelSeed(t *testing.T, pg *Postgres) dreamModelSeed {
 	}
 	s.relID = out.Relation.ID
 	earlier := time.Now().Add(-48 * time.Hour)
-	s.standup = dreamPatch(t, f, colMemories, f.activeMemory("The standup is at 9am").ID, func(r *Record) { r.EffectiveAt = &earlier })
-	s.lunch = f.activeMemory("Lunch is at noon")
+	s.standup = dreamPatch(t, f, colMemories, f.agentWritten("The standup is at 9am").ID, func(r *Record) { r.EffectiveAt = &earlier })
+	s.lunch = f.agentWritten("Lunch is at noon")
 	src := f.source()
 	candidate := func(kind, text string, c CandidateClassification) Record {
 		r := f.create(f.agent, "memory_candidates", CreateInput{Scope: scopeA, Kind: kind, Text: text, Sources: refs(src), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}})

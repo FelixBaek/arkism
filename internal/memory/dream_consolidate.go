@@ -5,8 +5,9 @@ package memory
 // (overlapping wording, and the memory search when it finds any); the model returns the groups in a
 // batch that state the same thing and one text that keeps every detail of each. The merged memory
 // cites every source of the group and supersedes its members, so each member keeps its own history.
-// Members are only merged with memories of their own kind and their own authority: what the user
-// stated is never merged into an inference.
+// Members are only merged with memories of their own kind and their own authority. A memory a person
+// wrote or stated, or a standing rule, is left out: a model's text never supersedes it, and keeping it
+// active beside a merged copy would only add another duplicate of it.
 
 import (
 	"context"
@@ -52,6 +53,8 @@ func (d *dreamer) consolidate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A memory a person wrote or stated, or a standing rule, keeps its own words: never merged.
+	pool = slices.DeleteFunc(pool, humanPinned)
 	batches := d.episodeBatches(pool) // last week's close episodes first (dream_episodes.go)
 	batches = append(batches, d.paraphraseBatches(ctx, pool, len(batches))...)
 	if len(batches) == 0 || !d.allowed(ctx, "consolidate", "write:memory_candidates") {

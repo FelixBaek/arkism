@@ -4,7 +4,8 @@ package memory
 // authority first (what the user stated beats what was inferred or observed for them) and then by
 // time (the one that took effect, was observed or was written later, at least a minute apart). The
 // other is superseded, or rejected when one side is still a review entry. A pair neither rule
-// separates stays for a person.
+// separates stays for a person, and so does one where the memory to retire was written or stated by a
+// person, or is a standing rule, and the one kept is not the user's own statement.
 
 import (
 	"context"
@@ -83,6 +84,12 @@ func (d *dreamer) contradictions(ctx context.Context) error {
 	return nil
 }
 
+// pinnedLoser: the memory the rule would retire was written or stated by a person, or is a standing
+// rule, and the one it keeps is not the user's own statement. Automation does not retire it on that claim.
+func pinnedLoser(rel Record, recs []*Record, w int) bool {
+	return rel.Relations[1-w].Collection == colMemories && humanPinned(*recs[1-w]) && !userStated(*recs[w])
+}
+
 func (d *dreamer) resolveConflict(ctx context.Context, rel Record) error {
 	target := "memory_relations/" + rel.ID
 	rows, recs, err := d.snapshot(ctx, rel.Relations[0], rel.Relations[1], Ref{Collection: "memory_relations", ID: rel.ID})
@@ -96,6 +103,10 @@ func (d *dreamer) resolveConflict(ctx context.Context, rel Record) error {
 	w, rule, confidence := currentOf(*recs[0], *recs[1])
 	if w < 0 || confidence < d.set.minConfidence {
 		d.skip(target, rel.Revision, "contradiction_undecidable", confidence)
+		return nil
+	}
+	if pinnedLoser(rel, recs, w) {
+		d.skip(target, rel.Revision, "needs_person", confidence) // the open conflict waits for a person
 		return nil
 	}
 	resolution := []string{"keep_first", "keep_second"}[w]

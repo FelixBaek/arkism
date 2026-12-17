@@ -571,6 +571,10 @@ func (d *dreamer) acceptPair(ctx context.Context, r Record, p MaintenanceProposa
 		d.skip(target, r.Revision, "would_retire_user_statement", confidence)
 		return nil
 	}
+	if humanPinned(*recs[0]) && !userStated(*recs[1]) {
+		d.skip(target, r.Revision, "needs_person", confidence) // the proposal stays open for a person
+		return nil
+	}
 	mark := supersedeInput(d.scope, r, "accept")
 	c := DreamChange{Op: "supersede", Target: colMemories + "/" + p.Retire.ID, Reason: p.Type + ":" + p.Reason + " kept " + p.Keep.ID, Confidence: confidence, After: "superseded"}
 	err = d.s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -734,7 +738,7 @@ func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) er
 		return err
 	}
 	if reason := retireRefusal(c, j, recs[1:]); reason != "" {
-		if newerVersion(c, j) {
+		if reason == "needs_person" && j.op == "" {
 			d.proposeRetire(ctx, recs[1:], "outdated")
 		}
 		d.skip(target, c.Revision, reason, j.confidence)
@@ -783,10 +787,14 @@ func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, ol
 }
 
 // retireRefusal: why the memories an approval would replace must stay ("" when none). The dream
-// never retires a memory the user stated for one that is not. A classifier's newer_version, like a
-// write-time reconcile (capture_reconcile.go refusal), never retires what a person wrote or stated, or
-// a standing rule, unless the replacing claim is the user's own statement: a person decides.
+// never retires a memory the user stated for one that is not. Like a write-time reconcile
+// (capture_reconcile.go refusal), it never retires what a person wrote or stated, or a standing rule,
+// unless the replacing claim is the user's own statement: a classifier's newer_version or a
+// contradiction settled by time leaves it for a person, and a merge or an insight (text the dream's
+// model wrote) never replaces it at all (consolidate leaves such memories out of its groups). A
+// write-time reconcile (op supersede) is left to its own refusal, which knows whether a person asked.
 func retireRefusal(c Record, j candidateJudgement, olds []*Record) string {
+	modelText := j.op == "merge" || j.op == "insight"
 	for _, old := range olds {
 		if old == nil || old.Status != statusActive || old.ConflictID != "" {
 			return "replaced_memory_gone"
@@ -794,17 +802,11 @@ func retireRefusal(c Record, j candidateJudgement, olds []*Record) string {
 		if userStated(*old) && !userStated(c) {
 			return "would_retire_user_statement"
 		}
-		if newerVersion(c, j) && humanPinned(*old) && !userStated(c) {
+		if humanPinned(*old) && (modelText || j.op == "" && !userStated(c)) {
 			return "needs_person"
 		}
 	}
 	return ""
-}
-
-// newerVersion: the judgement is a classifier's newer_version supersede, not a merge, an insight, a
-// reconcile or a contradiction settled by rule (dream_contradiction.go).
-func newerVersion(c Record, j candidateJudgement) bool {
-	return j.action == "supersede" && j.op == "" && c.Classification != nil && c.Classification.Relation == "newer_version"
 }
 
 // proposeRetire leaves the retirement of olds to a person, as propose_invalidation does. Best effort:
