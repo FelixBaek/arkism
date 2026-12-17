@@ -26,7 +26,11 @@ func publicModeFromEnv() (*memory.PublicMode, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &memory.PublicMode{TrustedProxies: proxies, ClientIPHeader: strings.TrimSpace(os.Getenv("ARKISM_CLIENT_IP_HEADER")),
+	local, err := memory.ParseLocalNetworks(os.Getenv("ARKISM_PUBLIC_LOCAL_NETWORKS"))
+	if err != nil {
+		return nil, err
+	}
+	p := &memory.PublicMode{TrustedProxies: proxies, LocalNetworks: local, ClientIPHeader: strings.TrimSpace(os.Getenv("ARKISM_CLIENT_IP_HEADER")),
 		CertFile: os.Getenv("ARKISM_PUBLIC_TLS_CERT"), KeyFile: os.Getenv("ARKISM_PUBLIC_TLS_KEY"),
 		AllowOwner: envOn("ARKISM_PUBLIC_ALLOW_OWNER")}
 	for name, dst := range map[string]*int{"ARKISM_PUBLIC_RATE_IP": &p.IPPerMinute, "ARKISM_PUBLIC_RATE_KEY": &p.KeyPerMinute} {

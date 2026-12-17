@@ -67,12 +67,13 @@ func TestPublicModeAcceptsOnlyAppPrincipalsFromTheInternet(t *testing.T) {
 			t.Fatalf("%s from a public address: %d %s", token, w.Code, w.Body)
 		}
 	}
-	// The owner keeps working from loopback and from a private network, also through the proxy.
+	// The owner keeps working from loopback. Through the proxy every client is public,
+	// even one whose forwarded address is private.
 	if w := ph.do("GET", publicList, "127.0.0.1", "", "owner-token", ""); w.Code != http.StatusOK || w.Header().Get("Strict-Transport-Security") != "" {
 		t.Fatalf("owner on loopback: %d", w.Code)
 	}
-	if w := ph.do("GET", publicList, "10.0.0.2", "192.168.1.20", "owner-token", ""); w.Code != http.StatusOK {
-		t.Fatalf("owner on the private network: %d", w.Code)
+	if w := ph.do("GET", publicList, "10.0.0.2", "192.168.1.20", "owner-token", ""); w.Code != http.StatusForbidden {
+		t.Fatalf("owner forwarded from a private address: %d", w.Code)
 	}
 	// AllowOwner is the explicit opt-in.
 	open := newPublicHarness(t, &PublicMode{AllowOwner: true})
@@ -122,6 +123,76 @@ func TestPublicModeTrustsForwardingHeadersOnlyFromProxies(t *testing.T) {
 	}
 }
 
+// sendRaw sends a request straight from peer with the given headers.
+func (ph *publicHarness) sendRaw(peer string, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", publicList, nil)
+	req.RemoteAddr = peer + ":40000"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	ph.h.ServeHTTP(w, req)
+	return w
+}
+
+// A reverse proxy in Docker reaches memoryd from the bridge gateway, a private address.
+func TestPublicModeTreatsAnUntrustedPrivateProxyAsPublic(t *testing.T) {
+	loopbackOnly := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	ph := newPublicHarness(t, &PublicMode{TrustedProxies: loopbackOnly})
+	owner := map[string]string{"Authorization": "Bearer owner-token"}
+	forwarded := map[string]string{"Authorization": "Bearer owner-token", "X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"}
+	for name, headers := range map[string]map[string]string{"forwarded": forwarded, "bare": owner} {
+		if w := ph.sendRaw("172.18.0.1", headers); w.Code != http.StatusForbidden {
+			t.Fatalf("%s request from the docker gateway: %d %s", name, w.Code, w.Body)
+		}
+	}
+	// A loopback proxy that is not trusted is still a proxy.
+	if w := ph.sendRaw("127.0.0.1", forwarded); w.Code != http.StatusForbidden {
+		t.Fatalf("forwarded request on loopback: %d", w.Code)
+	}
+	// A private network counts as local only when named, and only for direct requests.
+	lan := newPublicHarness(t, &PublicMode{TrustedProxies: loopbackOnly, LocalNetworks: []netip.Prefix{netip.MustParsePrefix("172.18.0.0/16")}})
+	if w := lan.sendRaw("172.18.0.5", owner); w.Code != http.StatusOK {
+		t.Fatalf("named local network: %d", w.Code)
+	}
+	if w := lan.sendRaw("172.18.0.1", forwarded); w.Code != http.StatusForbidden {
+		t.Fatalf("forwarded from a named local network: %d", w.Code)
+	}
+	// With the gateway trusted, the forwarded client is public and the app key works over HTTPS.
+	gw := newPublicHarness(t, &PublicMode{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("172.18.0.1/32")}})
+	key := map[string]string{"Authorization": "Bearer key-token", "X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"}
+	if w := gw.sendRaw("172.18.0.1", key); w.Code != http.StatusOK {
+		t.Fatalf("app key through the trusted gateway: %d %s", w.Code, w.Body)
+	}
+	if w := gw.sendRaw("172.18.0.1", forwarded); w.Code != http.StatusForbidden {
+		t.Fatalf("owner through the trusted gateway: %d", w.Code)
+	}
+}
+
+// A client that goes around Cloudflare cannot claim loopback with CF-Connecting-IP.
+func TestPublicModeClientIPHeaderNeverMakesALocalClient(t *testing.T) {
+	ph := newPublicHarness(t, &PublicMode{ClientIPHeader: "CF-Connecting-IP"})
+	for _, claimed := range []string{"127.0.0.1", "::1", "192.168.1.20"} {
+		spoof := map[string]string{"Authorization": "Bearer owner-token", "CF-Connecting-IP": claimed}
+		// Straight to memoryd from the internet.
+		if w := ph.sendRaw("198.51.100.4", spoof); w.Code != http.StatusForbidden {
+			t.Fatalf("direct %s: %d", claimed, w.Code)
+		}
+		// Through the trusted proxy, which passes the header on.
+		spoof["X-Forwarded-Proto"] = "https"
+		if w := ph.sendRaw("10.0.0.2", spoof); w.Code != http.StatusForbidden {
+			t.Fatalf("proxied %s: %d %s", claimed, w.Code, w.Body)
+		}
+	}
+	// From an untrusted peer the header is not even the rate-limit address.
+	req := httptest.NewRequest("GET", publicList, nil)
+	req.RemoteAddr = "198.51.100.4:5000"
+	req.Header.Set("CF-Connecting-IP", "203.0.113.50")
+	if c := ph.p.classify(req); !c.public || c.addr.String() != "198.51.100.4" {
+		t.Fatalf("untrusted header used: %+v", c)
+	}
+}
+
 func TestPublicModeTokenFreeRoutes(t *testing.T) {
 	ph := newPublicHarness(t, &PublicMode{})
 	if w := ph.do("GET", "/healthz", "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusOK {
@@ -134,7 +205,7 @@ func TestPublicModeTokenFreeRoutes(t *testing.T) {
 	if w := ph.do("GET", "/v1/connectors", "10.0.0.2", "203.0.113.7", "", ""); w.Code == http.StatusOK {
 		t.Fatalf("connector list without a token: %d", w.Code)
 	}
-	for _, path := range []string{"/metrics/prometheus", "/app/", "/readyz", "/v1/auth/google"} {
+	for _, path := range []string{"/metrics", "/metrics/health", "/metrics/prometheus", "/app/", "/readyz", "/v1/auth/google"} {
 		if w := ph.do("GET", path, "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusNotFound {
 			t.Fatalf("%s from the internet: %d", path, w.Code)
 		}

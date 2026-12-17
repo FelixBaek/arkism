@@ -16,11 +16,19 @@ import (
 )
 
 // PublicMode hardens memoryd for a listener the internet can reach (ARKISM_PUBLIC=on,
-// guide/public-mode.md). It changes nothing for a client on loopback or a private
-// network: the desktop app, local agents and the worker keep working as before.
+// guide/public-mode.md). It changes nothing for a local client: the desktop app,
+// local agents and the worker keep working as before.
 //
-// A client is public when its address, after the trusted proxies are peeled off,
-// is neither loopback, private nor link-local. A public client
+// A client is local only when it connects straight to memoryd, sends no forwarding
+// header, and connects from loopback or from a LocalNetworks range. Everything else
+// is public, and that fails safe:
+//   - a request through a reverse proxy (any forwarding header) is public, whatever
+//     address the headers name, so a spoofed X-Forwarded-For or CF-Connecting-IP
+//     can never make a client local;
+//   - a private-network peer is public unless LocalNetworks names it, since a reverse
+//     proxy in Docker connects from the bridge gateway, not from loopback.
+//
+// A public client
 //   - must arrive over TLS (memoryd's own certificate, or X-Forwarded-Proto: https
 //     set by a trusted proxy);
 //   - is rate limited per address and per bearer token, and an address that keeps
@@ -35,8 +43,12 @@ type PublicMode struct {
 	// TrustedProxies are the reverse proxies whose forwarding headers count.
 	TrustedProxies []netip.Prefix
 	// ClientIPHeader, when set (e.g. CF-Connecting-IP), names the client address
-	// header a trusted proxy sets. It is read only from a trusted peer.
+	// header a trusted proxy sets. It is read only from a trusted peer, and only to
+	// tell public clients apart: an address from a header is never local.
 	ClientIPHeader string
+	// LocalNetworks are private-network ranges whose direct connections count as
+	// local. Loopback always does; any other private address is public unless named.
+	LocalNetworks []netip.Prefix
 	// CertFile and KeyFile make memoryd terminate TLS itself.
 	CertFile, KeyFile string
 	// AllowOwner lets every principal in from a public address (not recommended).
@@ -171,17 +183,53 @@ func remoteAddr(r *http.Request) netip.Addr {
 	return netip.Addr{}
 }
 
+// forwardingHeaders mark a request that passed through a reverse proxy.
+var forwardingHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"}
+
+func (p *PublicMode) forwarded(r *http.Request) bool {
+	if p.ClientIPHeader != "" && r.Header.Get(p.ClientIPHeader) != "" {
+		return true
+	}
+	for _, name := range forwardingHeaders {
+		if len(r.Header.Values(name)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// localPeer reports whether a direct connection from a counts as local.
+func (p *PublicMode) localPeer(a netip.Addr) bool {
+	if !a.IsValid() {
+		return false
+	}
+	if a.IsLoopback() {
+		return true
+	}
+	for _, prefix := range p.LocalNetworks {
+		if prefix.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
 // classify finds the client address. Forwarding headers count only from a
 // trusted peer; the right-most address that is not itself a trusted proxy is
-// the client, since a client may put anything to the left.
+// the client, since a client may put anything to the left. A forwarded request
+// is always public: a header can name a client, never vouch for it.
 func (p *PublicMode) classify(r *http.Request) *publicClient {
 	peer := remoteAddr(r)
 	c := &publicClient{addr: peer, secure: r.TLS != nil}
+	if !p.forwarded(r) {
+		c.public = !p.localPeer(peer)
+		return c
+	}
+	c.public = true
 	if peer.IsValid() && p.trusted(peer) {
 		c.addr = p.forwardedClient(r, peer)
 		c.secure = c.secure || lastHeaderValue(r.Header.Values("X-Forwarded-Proto")) == "https"
 	}
-	c.public = !c.addr.IsValid() || !(c.addr.IsLoopback() || c.addr.IsPrivate() || c.addr.IsLinkLocalUnicast())
 	return c
 }
 
@@ -283,13 +331,20 @@ func (p *PublicMode) admit(r *http.Request, c *publicClient, route func(*http.Re
 			return http.StatusTooManyRequests, "rate_limited", time.Minute / time.Duration(p.KeyPerMinute)
 		}
 	}
-	if pattern, tokenFree := route(r); tokenFree && !p.allowlist[pattern] {
+	if pattern, tokenFree := route(r); (tokenFree || publicHiddenRoute(pattern)) && !p.allowlist[pattern] {
 		return http.StatusNotFound, "not_found", 0
 	}
 	if r.ContentLength > p.MaxBody {
 		return http.StatusRequestEntityTooLarge, "payload_too_large", 0
 	}
 	return 0, "", 0
+}
+
+// publicHiddenRoute reports an operator route that answers 404, not 401, to a
+// public client, so the internet cannot tell it exists.
+func publicHiddenRoute(pattern string) bool {
+	_, path, _ := strings.Cut(pattern, " ")
+	return path == "/metrics" || strings.HasPrefix(path, "/metrics/")
 }
 
 // publicWriter hides server error detail from a public client.
@@ -454,6 +509,15 @@ func (f *failureBook) prune(now time.Time) {
 
 // ParseTrustedProxies reads a comma-separated list of addresses and CIDR prefixes.
 func ParseTrustedProxies(list string) ([]netip.Prefix, error) {
+	return parsePrefixes("ARKISM_TRUSTED_PROXIES", list)
+}
+
+// ParseLocalNetworks reads ARKISM_PUBLIC_LOCAL_NETWORKS, a list like ParseTrustedProxies.
+func ParseLocalNetworks(list string) ([]netip.Prefix, error) {
+	return parsePrefixes("ARKISM_PUBLIC_LOCAL_NETWORKS", list)
+}
+
+func parsePrefixes(name, list string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, item := range strings.Split(list, ",") {
 		item = strings.TrimSpace(item)
@@ -466,7 +530,7 @@ func ParseTrustedProxies(list string) ([]netip.Prefix, error) {
 		}
 		a, err := netip.ParseAddr(item)
 		if err != nil {
-			return nil, errors.New("ARKISM_TRUSTED_PROXIES: not an address or CIDR: " + item)
+			return nil, errors.New(name + ": not an address or CIDR: " + item)
 		}
 		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
 	}
