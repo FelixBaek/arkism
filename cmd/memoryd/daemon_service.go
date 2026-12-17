@@ -58,9 +58,6 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if err := setCaptureRuntimeID(svc, standalone, os.Getenv("MEMORY_CAPTURE_RUNTIME_ID")); err != nil {
 		return nil, err
 	}
-	if svc.Public, err = publicModeFromEnv(); err != nil {
-		return nil, err
-	}
 	if err := configureReviewClassifier(svc, cfg); err != nil {
 		return nil, err
 	}
@@ -80,6 +77,9 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 }
 func configureDaemonPolicies(svc *memory.Service) error {
 	var e error
+	if svc.Public, e = publicModeFromEnv(); e != nil {
+		return e
+	}
 	if svc.SpaceTemplate, e = memory.LoadSpaceTemplate(os.Getenv("ARKISM_SPACE_DEFAULT_TEMPLATE")); e != nil {
 		return e
 	}
