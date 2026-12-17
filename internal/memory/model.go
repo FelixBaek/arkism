@@ -326,6 +326,8 @@ type Record struct {
 	SpaceJob    *SpaceJob    `json:"-" bson:"space_job,omitempty"`
 	// ExtData is one extension data entry (ext_data, ext_data.go).
 	ExtData *ExtDataEntry `json:"-" bson:"ext_data,omitempty"`
+	// Connector is one space's connector to an outside service (connectors, connectors.go).
+	Connector *Connector `json:"-" bson:"connector,omitempty"`
 
 	// RoutingAttribution is an RTE-06 step record (jobs, kind routing_attribution).
 	RoutingAttribution *RoutingAttribution `json:"routing_attribution,omitempty" bson:"routing_attribution,omitempty"`

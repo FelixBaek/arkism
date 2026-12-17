@@ -92,6 +92,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	registerEntitiesCoreHTTP(mux, s, stats)
 	registerOpsCoreHTTP(mux, s, stats)
 	registerWebhooksCoreHTTP(mux, s, stats)
+	registerConnectorsCoreHTTP(mux, s)
 	registerSpacesCoreHTTP(mux, s, stats)
 	registerExtensionsCoreHTTP(mux, s)
 	registerCausalCoreHTTP(mux, s, stats)
@@ -342,8 +343,16 @@ func flowErrorResponse(e error) (string, int) {
 	return "", 0
 }
 
-func errorResponse(e error) (string, int) {
+// featureErrorResponse maps the errors of features with their own codes (flows, connectors).
+func featureErrorResponse(e error) (string, int) {
 	if code, status := flowErrorResponse(e); status != 0 {
+		return code, status
+	}
+	return connectorErrorResponse(e)
+}
+
+func errorResponse(e error) (string, int) {
+	if code, status := featureErrorResponse(e); status != 0 {
 		return code, status
 	}
 	code, status := "dependency_unavailable", 503
