@@ -194,7 +194,7 @@ func TestFileIngestPolicyRequestLimit(t *testing.T) {
 func TestFileIngestHTTP(t *testing.T) { exerciseFileIngestHTTP(t, newFakeRepo()) }
 
 func TestFileIngestRefusesBeforeStorage(t *testing.T) {
-	for _, name := range []string{"secret", "secret_redact", "policy_unsafe", "artifact_denied", "changed_actor", "agent", "oversize", "digest", "binary", "invalid_utf8", "scope", "secret_scope", "unset"} {
+	for _, name := range []string{"secret", "policy_unsafe", "artifact_denied", "changed_actor", "agent", "oversize", "digest", "binary", "invalid_utf8", "scope", "secret_scope", "unset"} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			dir := blobTestDir(t)
@@ -204,12 +204,9 @@ func TestFileIngestRefusesBeforeStorage(t *testing.T) {
 			in := FileIngestInput{Source: sourceInput(CreateInput{Scope: scopeA}), Artifact: FileArtifactSpec{Kind: "tool_output", MIME: "text/plain"}}
 			body, token, status := []byte("ordinary file"), f.human, 403
 			switch name {
-			case "secret", "secret_redact":
+			case "secret":
 				body = []byte("password=synthetic-file-secret")
 				status = 422
-				if name == "secret_redact" {
-					in.Source.OnSecret = "redact"
-				}
 			case "policy_unsafe":
 				policy.unsafe = true
 			case "artifact_denied":

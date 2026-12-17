@@ -756,6 +756,7 @@ func (s *Service) inspectCreateRequest(ctx context.Context, token, col string, i
 			inspectionErr = err
 		}
 		inspection.PersonalData = inspection.PersonalData || fileInspection.PersonalData
+		inspection.Redacted = inspection.Redacted || file.redacted
 		if inspection.PersonalData && clean.Sensitivity != "restricted" {
 			clean.Sensitivity = "private"
 		}

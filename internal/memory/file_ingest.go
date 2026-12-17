@@ -31,6 +31,7 @@ type FileIngestResult struct {
 type textArtifact struct {
 	metadata sourceArtifact
 	content  []byte
+	redacted bool // redactFileSecrets masked a secret in content
 }
 
 func (f textArtifact) descriptor() FileArtifactResult {
@@ -52,6 +53,7 @@ func (s *Service) IngestFile(ctx context.Context, token string, in FileIngestInp
 	if in.Artifact.Digest != "" && in.Artifact.Digest != file.metadata.Data.Digest {
 		return FileIngestResult{}, errBlobDigestMismatch
 	}
+	s.redactFileSecrets(in.Source, &file)
 	r, err := s.create(ctx, token, "sources", in.Source, &file)
 	if err != nil {
 		return FileIngestResult{}, err

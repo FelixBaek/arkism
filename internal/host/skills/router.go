@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
@@ -122,12 +123,52 @@ func readToken(path string) (string, error) {
 	return strings.TrimSpace(string(raw)), err
 }
 
-// routerRequest calls Arkism (GET when payload is nil) and hides server bodies in its errors.
+// routerRequest calls Arkism (GET when payload is nil). Its errors keep the status and the server's
+// own error code and short detail (serverReason), never the rest of the body.
 var routerRequest = func(path string, payload any) (map[string]any, error) {
-	return postJSON(path, payload, routerTokenFile, func(code int) error {
-		// Keep conflict/denial visible without returning server bodies or secrets.
+	return postJSON(path, payload, routerTokenFile, func(code int, body []byte) error {
+		if reason := serverReason(body); reason != "" {
+			return serverRefusal{routerRefusal(code), reason}
+		}
 		return routerRefusal(code)
 	})
+}
+
+// serverRefusal is a routerRefusal that also names the server's error code and detail, such as
+// "revision_conflict: handoff expired at ...", so an agent sees why without the full body.
+type serverRefusal struct {
+	routerRefusal
+	reason string
+}
+
+func (e serverRefusal) Error() string {
+	return fmt.Sprintf("Arkism request failed (HTTP %d; %s)", int(e.routerRefusal), e.reason) + routerRefusalHints[int(e.routerRefusal)]
+}
+
+// maxServerReason caps the server detail an MCP error repeats.
+const maxServerReason = 240
+
+var serverErrorCode = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// serverReason reads {"code", "detail"} from an error body: the code only when it is a plain error
+// code, the detail on one line, secrets masked and at most maxServerReason characters. Server details
+// are written to be safe; the masking and the cap only guard against a surprise.
+func serverReason(body []byte) string {
+	var answer struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	}
+	if len(body) > 64<<10 || json.Unmarshal(body, &answer) != nil || !serverErrorCode.MatchString(answer.Code) {
+		return ""
+	}
+	detail := strings.Join(strings.FieldsFunc(answer.Detail, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
+	if detail = secretscan.Redact(detail, "[REDACTED]"); detail == "" {
+		return answer.Code
+	}
+	if runes := []rune(detail); len(runes) > maxServerReason {
+		detail = string(runes[:maxServerReason-1]) + "…"
+	}
+	return answer.Code + ": " + detail
 }
 
 // routerRefusal keeps the status readable by host.HTTPCode without carrying the server body.
@@ -150,7 +191,8 @@ var routerRefusalHints = map[int]string{
 
 func (e routerRefusal) Unwrap() error { return &host.HTTPError{Code: int(e)} }
 
-func postJSON(path string, payload any, tokenFile string, refused func(int) error) (map[string]any, error) {
+// postJSON sends payload (GET when nil); a non-2xx answer becomes refused(status, body).
+func postJSON(path string, payload any, tokenFile string, refused func(int, []byte) error) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
 		return nil, err
@@ -176,8 +218,8 @@ func postJSON(path string, payload any, tokenFile string, refused func(int) erro
 	req.Header.Set("X-Arkism-Transport", "mcp") // audit events name the MCP router as their transport
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
-	if code := host.HTTPCode(err); code != 0 {
-		return nil, refused(code)
+	if failed := (*host.HTTPError)(nil); errors.As(err, &failed) {
+		return nil, refused(failed.Code, failed.Body)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, errors.New("Arkism request failed (no answer within 15 seconds; the server may be busy, try again)")
@@ -773,7 +815,7 @@ func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error)
 		"agent_run": map[string]any{"task_type": taskType, "outcome": outcome, "started_at": isoMillis(loaded.started), "finished_at": isoMillis(finished),
 			"text": fmt.Sprintf("skill usage %s %s", ref, status)},
 		"events": []any{event}}
-	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int) error { return fmt.Errorf("usage refused: http_%d", code) })
+	stored, err := postJSON("/v1/execution_traces/completed", body, agentTokenFile, func(code int, _ []byte) error { return fmt.Errorf("usage refused: http_%d", code) })
 	if err != nil {
 		return nil, err
 	}

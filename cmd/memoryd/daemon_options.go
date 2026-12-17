@@ -76,7 +76,7 @@ func daemonFlags() daemonOptions {
 	flag.StringVar(&cfg.SpaceRename, "space-rename", "", "offline administrator, server stopped: preview|execute moving one space (-from workspace/project) to a new project id (-to workspace/project) in one transaction; then exit")
 	flag.StringVar(&cfg.SpaceFrom, "from", "", "workspace/project for -space-rename")
 	flag.StringVar(&cfg.SpaceTo, "to", "", "new workspace/project for -space-rename")
-	flag.StringVar(&cfg.Consolidate, "consolidate", "", "worker token: run one dream (consolidate, archive, expire) for workspace/project[/user/agent] now and print its report as JSON; then exit")
+	flag.StringVar(&cfg.Consolidate, "consolidate", "", "worker token: run one dream (consolidate, archive, expire) for workspace/project, workspace/project/user/agent or workspace/project/user/ (trailing slash: no agent) now and print its report as JSON; then exit")
 	flag.BoolVar(&cfg.DryRun, "dry-run", false, "with -consolidate: print what the run would change and write nothing")
 	flag.Func("reindex-memory", "queue only workspace/project/user/agent/memory-id, then exit", func(target string) error {
 		if target == "" {
@@ -114,6 +114,9 @@ func validateDaemonOptions(cfg daemonOptions) (string, error) {
 	}
 	if _, err := daemonMode(cfg); err != nil {
 		return "", err
+	}
+	if _, ok := daemonScope(cfg.Consolidate); cfg.Consolidate != "" && !ok {
+		return "", errConsolidateScope
 	}
 	return standalone, nil
 }

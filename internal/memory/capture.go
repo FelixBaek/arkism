@@ -223,6 +223,9 @@ func (s *Service) Capture(ctx context.Context, token string, in CaptureInput) (C
 
 func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (CaptureResult, error) {
 	started := time.Now()
+	if err := checkCaptureClock(&in, started.UTC()); err != nil {
+		return CaptureResult{}, err
+	}
 	if !validCaptureInput(in, started.UTC()) {
 		return CaptureResult{}, ErrInvalid
 	}

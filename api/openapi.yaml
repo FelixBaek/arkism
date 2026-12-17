@@ -16658,7 +16658,7 @@
     "/v1/sources/ingest": {
       "post": {
         "summary": "ingest a bounded text file and source atomically in Mongo",
-        "description": "Partial file support: UTF-8 text/plain or application/json, maximum512KiB. Multipart metadata (maximum256KiB) MUST precede file; exactly two parts. Whole request maximum832KiB, one upload per handler, read deadline at most15s. Original bytes undergo local inspection and complete write:sources + write:artifacts policy checks with content_safe=true and matching principal/role. Storage must be configured. File-only sources are allowed. File secrets always block, while source metadata supports existing redaction. PDF/image/audio and larger files remain unsupported; this is not full or byte-backup completion. Recovery mode does not expose this path. Source/artifact creation and replay-read decisions must share the create-stage principal and role; mismatch returns 403 without result data. The early HTTP preflight principal, role and scope are also bound to every subsequent create-stage decision. A mismatch between preflight and create-stage write decisions refuses publication before writing source/artifact/blob records or file bytes. Bounded file reading and inspection still precede the full-content policy decision. Source replay read checks follow registration commit; earlier receipts/audits and artifact references are retained on response denial. After read authorization, reused sources are compared with the full authorized public record and checked for liveness in a final transaction with a source write fence and body-free audit. Concurrent source deletion or change aborts stale reuse without result data (409 when final validation observes a changed or removed source; database failure or an exhausted retry/deadline may return 503).",
+        "description": "Partial file support: UTF-8 text/plain or application/json, maximum512KiB. Multipart metadata (maximum256KiB) MUST precede file; exactly two parts. Whole request maximum832KiB, one upload per handler, read deadline at most15s. Original bytes undergo local inspection and complete write:sources + write:artifacts policy checks with content_safe=true and matching principal/role. Storage must be configured. File-only sources are allowed. File secrets block by default. With source on_secret=redact the file body is masked by the same gate as the text field ([REDACTED:<KIND>:<hash>]; a JSON body string by string, written back compactly), and the stored digest and size are those of the masked body; a supplied digest is checked against the upload. A body the gate still refuses after masking (for example a mask right after a secret label in JSON) is refused as before. PDF/image/audio and larger files remain unsupported; this is not full or byte-backup completion. Recovery mode does not expose this path. Source/artifact creation and replay-read decisions must share the create-stage principal and role; mismatch returns 403 without result data. The early HTTP preflight principal, role and scope are also bound to every subsequent create-stage decision. A mismatch between preflight and create-stage write decisions refuses publication before writing source/artifact/blob records or file bytes. Bounded file reading and inspection still precede the full-content policy decision. Source replay read checks follow registration commit; earlier receipts/audits and artifact references are retained on response denial. After read authorization, reused sources are compared with the full authorized public record and checked for liveness in a final transaction with a source write fence and body-free audit. Concurrent source deletion or change aborts stale reuse without result data (409 when final validation observes a changed or removed source; database failure or an exhausted retry/deadline may return 503).",
         "requestBody": {
           "required": true,
           "content": {
@@ -53735,6 +53735,27 @@
         ],
         "description": "Span is required for every source of a new memory_candidate. Legacy records may omit it; supplied spans are checked against actual source text. File-only sources have no text span."
       },
+      "SpannedSourceRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "locator": {
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/components/schemas/SourceSpan"
+          }
+        },
+        "required": [
+          "source_id",
+          "locator",
+          "span"
+        ],
+        "description": "A SourceRef whose span is required, as for the sources of a superseding new_content."
+      },
       "Ref": {
         "type": "object",
         "additionalProperties": false,
@@ -54507,7 +54528,8 @@
               },
               "occurred_at": {
                 "type": "string",
-                "format": "date-time"
+                "format": "date-time",
+                "description": "When the event happened. Up to 5 minutes ahead of the server clock is taken as now (clock skew); further ahead is 400 invalid_request with a detail naming both times."
               }
             }
           },
@@ -58379,8 +58401,9 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 64,
+            "description": "For new_content only. Every source needs a span (400 invalid_request naming sources[i].span otherwise).",
             "items": {
-              "$ref": "#/components/schemas/SourceRef"
+              "$ref": "#/components/schemas/SpannedSourceRef"
             }
           },
           "sensitivity": {

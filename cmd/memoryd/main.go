@@ -22,9 +22,19 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if err := run(); err != nil {
-		slog.Error("memoryd stopped: configuration or dependency failure (raw errors suppressed)")
+		slog.Error(daemonFailureMessage(err))
 		os.Exit(1)
 	}
+}
+
+// daemonFailureMessage keeps raw errors, which may carry connection strings, out of the log. The one
+// exception is a daemonUsageError, whose text is fixed and names the accepted flag forms.
+func daemonFailureMessage(err error) string {
+	var usage daemonUsageError
+	if errors.As(err, &usage) {
+		return "memoryd stopped: invalid option: " + usage.Error()
+	}
+	return "memoryd stopped: configuration or dependency failure (raw errors suppressed)"
 }
 func run() error {
 	cfg := daemonFlags()
