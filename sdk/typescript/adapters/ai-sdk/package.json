@@ -1,6 +1,6 @@
 {
   "name": "arkism-ai-sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Arkism memory adapter for the ai package: recall middleware, conversation capture and memory tools",
   "license": "MIT",
   "repository": {
@@ -31,7 +31,7 @@
   },
   "peerDependencies": {
     "ai": ">=5",
-    "arkism-client": "^0.2.0"
+    "arkism-client": "^0.2.1"
   },
   "devDependencies": {
     "ai": "7.0.152",
