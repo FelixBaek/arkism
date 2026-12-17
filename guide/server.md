@@ -237,6 +237,9 @@ Rules and limits of v1:
   rewritten.
 - A row written while encryption is being turned on may stay plaintext; turn it
   on before the space is used.
+- Every `memoryd` process (API and worker) must hold the same key. A process
+  started without one cannot read an encrypted space, but rows it creates there
+  are not sealed.
 
 ### Memory outcome spool
 

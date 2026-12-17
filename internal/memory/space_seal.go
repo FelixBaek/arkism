@@ -161,6 +161,14 @@ func (p *Postgres) sealForWrite(ctx context.Context, c string, r Record) (Record
 	if !slices.Contains(spaceEncryptedCollections, c) {
 		return r, nil
 	}
+	if p.spaceKeys == nil {
+		// A process without a KEK cannot have opened a sealed row, and it does not look up
+		// namespace_keys: every process serving an encrypted space must hold the KEK.
+		if r.SpaceSealed != nil {
+			return r, errSpaceKey
+		}
+		return r, nil
+	}
 	keyID, dek, err := p.spaceWriteKey(ctx, r.Scope)
 	if err != nil || keyID == "" {
 		return r, err
