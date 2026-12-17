@@ -158,6 +158,9 @@ func (s *Service) writeRetrievalTrace(ctx context.Context, t RetrievalTrace) {
 	default:
 		return
 	}
+	// Decided before the goroutine, which must not read the service's fields while a caller may
+	// still change them.
+	s.withholdEncryptedQuery(ctx, &t)
 	retrievalTraceWrites.Add(1)
 	go func() {
 		defer retrievalTraceWrites.Done()
@@ -165,7 +168,6 @@ func (s *Service) writeRetrievalTrace(ctx context.Context, t RetrievalTrace) {
 		defer func() { _ = recover() }() // a broken store must not take the process down
 		op, cancel := context.WithTimeout(context.WithoutCancel(ctx), retrievalTraceWriteTimeout)
 		defer cancel()
-		s.withholdEncryptedQuery(op, &t)
 		_ = store.InsertRetrievalTrace(op, t)
 	}()
 }
