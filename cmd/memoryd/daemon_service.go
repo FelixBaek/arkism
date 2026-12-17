@@ -58,6 +58,9 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if err := setCaptureRuntimeID(svc, standalone, os.Getenv("MEMORY_CAPTURE_RUNTIME_ID")); err != nil {
 		return nil, err
 	}
+	if svc.Public, err = publicModeFromEnv(); err != nil {
+		return nil, err
+	}
 	if err := configureReviewClassifier(svc, cfg); err != nil {
 		return nil, err
 	}

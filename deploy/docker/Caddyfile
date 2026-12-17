@@ -1,0 +1,17 @@
+# Public HTTPS in front of memoryd (compose profile "public", guide/public-mode.md).
+# Caddy gets and renews a certificate for ARKISM_DOMAIN on ports 80 and 443 by itself.
+# Point an A/AAAA record for ARKISM_DOMAIN at this host first; Caddy needs port 80 reachable
+# for the first certificate.
+{
+	email {$ARKISM_ACME_EMAIL:}
+}
+
+{$ARKISM_DOMAIN} {
+	# memoryd refuses larger bodies from the internet too (ARKISM_PUBLIC_MAX_BODY).
+	request_body {
+		max_size 1MB
+	}
+	# Caddy sets X-Forwarded-For and X-Forwarded-Proto: https itself and replaces any a client sent.
+	reverse_proxy embed:8091
+	header -Server
+}

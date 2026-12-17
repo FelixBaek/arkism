@@ -34,6 +34,8 @@ type Service struct {
 	ModelBudgetPolicy       *ModelBudgetPolicy
 	MemoryReviewPolicies    []MemoryReviewPolicy
 	SkillAutomationPolicies []SkillAutomationPolicy
+	// Public, when set, hardens the listener for the internet (public_mode.go).
+	Public *PublicMode
 	// GoogleLogin, when set, lets the desktop app trade a Google sign-in for its token
 	// (the Google preset of OIDCLogin, POST /v1/auth/google).
 	GoogleLogin *OIDCLogin
