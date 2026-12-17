@@ -136,3 +136,39 @@ PDFs and images are not read. Files over 10 MB are left out.
 - **API:** Drive API v3 `changes.getStartPageToken`, `changes.list`,
   `files.list`, `files.export` (`text/plain`) and `files.get?alt=media`;
   `about.get` names the connected account.
+
+## Notion
+
+Reads the pages a Notion workspace shared with the integration, as Markdown.
+
+**Create the app:**
+
+1. Open the Notion developer portal (`https://www.notion.so/profile/integrations`,
+   also reachable as *Settings → Connections → Develop or manage integrations*)
+   and create a new integration of type **Public** (an OAuth connection).
+2. Fill in the required details and, under **OAuth domain & URIs → Redirect
+   URIs**, add exactly the value of `ARKISM_CONNECTOR_REDIRECT_URL`.
+3. Choose where it may be installed (any workspace or selected ones; this
+   cannot be changed later).
+4. Under **Capabilities**, turn on **Read content** only. Leave insert and
+   update off; Arkism never writes to Notion. User information is not needed.
+5. Copy the **OAuth client ID** and **OAuth client secret** into
+   `ARKISM_NOTION_CLIENT_ID` and `ARKISM_NOTION_CLIENT_SECRET` and restart the
+   server.
+
+When the owner connects, Notion asks which pages to share. Only those pages
+(and their children) are read; share more pages from Notion later and the
+next run picks them up.
+
+**How it syncs:** Notion has no change feed, so each run searches pages,
+newest edit first, and stops at the newest edit the previous complete scan
+saw. Each page is read with `GET /v1/pages/{id}/markdown`; when that is
+refused, from its blocks (three levels deep, at most 2000 blocks). A page
+moved to the trash, or no longer shared, has its document deleted when the
+search shows it in the trash or the page can no longer be read. A page that
+silently stops being shared without a new edit stays until it is edited or the
+connector is disconnected with `remove_documents`.
+
+**Rate:** about three calls a second (`Notion-Version: 2026-12-01`); `429`
+waits for `Retry-After`. Notion rotates refresh tokens; the new one replaces
+the old after each refresh. The workspace name is shown as the account.

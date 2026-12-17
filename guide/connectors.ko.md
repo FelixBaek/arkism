@@ -113,3 +113,33 @@ Arkism은 갱신 토큰을 받으려고 오프라인 접근(`access_type=offline
 - **속도:** 1초에 최대 10번 호출합니다. `403 userRateLimitExceeded`나 `429`는 위와 같이 기다립니다.
 - **API:** Drive API v3 `changes.getStartPageToken`, `changes.list`, `files.list`,
   `files.export`(`text/plain`), `files.get?alt=media`. `about.get`으로 연결한 계정을 표시합니다.
+
+## Notion
+
+Notion 워크스페이스가 통합에 공유한 페이지를 Markdown으로 읽습니다.
+
+**앱 만들기:**
+
+1. Notion 개발자 포털(`https://www.notion.so/profile/integrations`, *설정 → 연결 →
+   통합 개발 또는 관리*)을 열고 **Public**(OAuth 연결) 유형의 새 통합을 만듭니다.
+2. 필요한 정보를 넣고 **OAuth domain & URIs → Redirect URIs**에
+   `ARKISM_CONNECTOR_REDIRECT_URL` 값을 글자 그대로 넣습니다.
+3. 설치할 수 있는 곳(모든 워크스페이스 또는 고른 곳, 나중에 바꿀 수 없음)을 고릅니다.
+4. **Capabilities**에서 **Read content**만 켭니다. 삽입·수정은 끕니다. Arkism은 Notion에
+   쓰지 않습니다. 사용자 정보도 필요 없습니다.
+5. **OAuth client ID**와 **OAuth client secret**을 `ARKISM_NOTION_CLIENT_ID`,
+   `ARKISM_NOTION_CLIENT_SECRET`에 넣고 서버를 다시 시작합니다.
+
+주인이 연결할 때 Notion이 공유할 페이지를 묻습니다. 그 페이지(와 하위 페이지)만 읽고,
+나중에 Notion에서 더 공유하면 다음 실행이 가져옵니다.
+
+**동기화 방식:** Notion에는 변경 피드가 없어서, 실행마다 최근 수정 순으로 페이지를
+검색하고 지난번 완료된 검색이 본 가장 최근 수정 시각에서 멈춥니다. 페이지는
+`GET /v1/pages/{id}/markdown`으로 읽고, 거절되면 블록에서 읽습니다(3단계, 최대 2000블록).
+휴지통으로 옮겼거나 더 이상 공유되지 않는 페이지는, 검색에 휴지통으로 보이거나 읽을 수
+없게 되면 문서를 지웁니다. 수정 없이 공유만 조용히 끊긴 페이지는 수정되거나 커넥터를
+`remove_documents`로 끊을 때까지 남습니다.
+
+**속도:** 1초에 약 3번 호출합니다(`Notion-Version: 2026-12-01`). `429`는 `Retry-After`만큼
+기다립니다. Notion은 갱신 토큰을 바꿔 주므로 갱신할 때마다 새 토큰으로 교체합니다.
+계정 자리에는 워크스페이스 이름이 보입니다.
