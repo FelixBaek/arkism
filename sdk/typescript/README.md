@@ -3,8 +3,15 @@
 Typed client for the Arkism memory server API, generated from `api/openapi.yaml`.
 No runtime dependencies; Node 20 or later (or any runtime with `fetch`).
 
+`npm install arkism-client` works once a release is on [npm](https://www.npmjs.com/package/arkism-client).
+Until then, build it from a checkout and install the packed file in your project:
+
 ```bash
-npm install arkism-client
+git clone --depth 1 https://github.com/FelixBaek/arkism.git
+npm install --prefix arkism/sdk/typescript --no-audit --no-fund
+npm run build --prefix arkism/sdk/typescript
+npm pack ./arkism/sdk/typescript        # writes arkism-client-0.2.0.tgz
+npm install ./arkism-client-0.2.0.tgz   # run in your project, with the path to that file
 ```
 
 ```ts

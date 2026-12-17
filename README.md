@@ -92,6 +92,14 @@ Current Windows installers do not have Authenticode publisher signing, so SmartS
 
 To share one Arkism across several PCs, choose **Connect to a server over SSH** (서버에 SSH로 연결) in the app. Arkism must be installed on the server first: see [server mode](https://github.com/FelixBaek/arkism/blob/main/guide/server.md) ([Korean](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)).
 
+To call Arkism from your own code, use the Python or TypeScript client and the LangChain or `ai` adapters. They are not on PyPI or npm yet, so install them from this repository:
+
+```bash
+pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
+```
+
+The TypeScript client is built from a checkout; see [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md). Methods, adapters and offline tests are in the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries).
+
 ---
 
 ## 5. Where your data lives and how it is used

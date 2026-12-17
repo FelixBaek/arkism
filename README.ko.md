@@ -94,6 +94,14 @@ Claude Code, Codex, Gemini CLI를 오갈 때 쓸 맥락을 잇기 위해, 대화
 
 여러 PC에서 하나의 Arkism을 쓰려면 앱에서 **서버에 SSH로 연결**을 고릅니다. 서버에 Arkism을 먼저 설치해야 합니다. [서버에 설치하기](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)를 참고하세요.
 
+내 코드에서 Arkism을 부르려면 Python·TypeScript 클라이언트와 LangChain·`ai` 어댑터를 씁니다. 아직 PyPI·npm에 올라가 있지 않으니 이 저장소에서 설치합니다.
+
+```bash
+pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
+```
+
+TypeScript 클라이언트는 받은 저장소에서 빌드해 설치합니다. [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md)를 보세요. 메서드·어댑터·오프라인 테스트는 [개발 가이드](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries)에 있습니다.
+
 ---
 
 ## 5. 내 데이터의 위치와 사용

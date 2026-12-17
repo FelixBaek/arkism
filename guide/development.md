@@ -271,7 +271,26 @@ node --experimental-strip-types --test sdk/typescript/test/*.test.ts
 
 Both packages carry publishing metadata (`sdk/typescript/package.json` builds
 `dist/` with `npm run build`; `sdk/python/pyproject.toml` builds a wheel) but
-are not published to a registry yet. Bump both versions together.
+are not published to a registry yet. Bump both versions together. Until the
+first release, install them from this repository:
+
+```bash
+pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
+pip install "arkism-langchain @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python/adapters/langchain"
+
+npm install --prefix sdk/typescript --no-audit --no-fund   # in a checkout
+npm run build --prefix sdk/typescript
+npm pack ./sdk/typescript                                  # arkism-client-X.Y.Z.tgz for your project
+```
+
+Install `arkism-client` before `arkism-langchain`: pip otherwise looks for the
+client on PyPI.
+
+`node_modules` folders are never committed. The `npm ci` above creates
+`sdk/typescript/adapters/ai-sdk/node_modules`, whose `arkism-client` entry links
+back to `sdk/typescript`; keep it out of commits with `node_modules/` in
+`.git/info/exclude` (the repository has no `.gitignore`). The checks job fails
+when any tracked path contains `node_modules/`.
 
 Every operation needs a unique `operationId` (`tools/check_openapi.py` fails
 otherwise). `python3 tools/update_api_contracts.py` gives a new route without
