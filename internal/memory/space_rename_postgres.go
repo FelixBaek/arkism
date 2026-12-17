@@ -140,6 +140,12 @@ func (p *Postgres) planSpaceRename(ctx context.Context, from Scope, m *spaceRena
 // moveSpaceTables moves the rows outside memory_records. Parent and child of
 // each foreign key move in one statement, so the keys hold at its end.
 func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *spaceRenamer, report *SpaceRenameReport) error {
+	// An OAuth grant names its space; a renamed space ends the grants instead of moving them (migration 0018).
+	if n, err := p.revokeOAuthSpace(ctx, from); err != nil {
+		return err
+	} else if n > 0 {
+		report.Tables["oauth_grants"] = n
+	}
 	olds, news := make([]string, 0, len(m.ids)), make([]string, 0, len(m.ids))
 	for o, n := range m.ids {
 		olds, news = append(olds, o), append(news, n)
