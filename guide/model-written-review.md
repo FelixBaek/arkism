@@ -2,15 +2,19 @@
 
 The server model can draft four kinds of content from your memories:
 observations, topic summaries (mental models), causal links and memory
-candidates extracted from files. None of them reaches an agent until a person
-approves it. The model never approves, and a service token cannot approve.
+candidates extracted from files. Observations, topic summaries and causal links
+never reach an agent until a person approves them. The model never approves
+them, and a service token cannot approve them. Memory candidates extracted from
+files follow the same path as every other captured claim: the AI reviewer
+rates them, and the dream (`MEMORY_DREAM` in [server mode](server.md)) activates
+the low- and medium-risk ones it keeps and leaves high-risk ones for a person.
 
 | Content | Model output starts as | Approve with | Readers see |
 | --- | --- | --- | --- |
 | Observation | `proposed` | `POST /v1/observations/{id}/review` (`approve`, `reject`, `edit`) or `review_batch` | `active` observations only |
 | Topic summary | `draft` revision | `POST /v1/mental-models/{id}/review` (`approve`, `reject`) | the last approved revision |
 | Causal link | `candidate` | `POST /v1/causal-links/{id}/review` (`approve`, `reject`) | approved links only |
-| File extract | memory candidate | the normal candidate review (`POST /v1/memory_candidates/{id}/review`) | approved memories only |
+| File extract | memory candidate | the AI review and the dream, or a person with the normal candidate review (`POST /v1/memory_candidates/{id}/review`) | active memories only |
 
 In the desktop app the drafts appear in MEMORY's review list (확인해 주세요),
 next to merge proposals. Starting a consolidation run or creating a topic

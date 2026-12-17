@@ -4,8 +4,8 @@ this module only maps store operations onto it.
 
 Arkism is a reviewed memory, not a key-value table, so the store keeps its rules:
 - search with a query recalls approved memories; search without a query, and list_namespaces, return nothing;
-- put proposes the value as one memory candidate (the key becomes its subject) that a person approves before
-  any search or get returns it;
+- put proposes the value as one memory candidate (the key becomes its subject) that search and get return
+  once Arkism's review activates it;
 - get reads one approved memory by its Arkism id;
 - delete is refused: retiring a memory is a person's decision in Arkism.
 """

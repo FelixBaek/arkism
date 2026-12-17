@@ -995,8 +995,11 @@ record, and the worker embeds them.
 ## Review cost tiers
 
 The host's AI reviewer (`arkism capture review`, and `drain` under the session
-processor) gives each waiting memory candidate a risk call. A person still
-decides every candidate; the call only orders the review list and adds advice.
+processor) gives each waiting memory candidate a risk call and a verdict. The
+reviewer itself approves nothing: the dream (`MEMORY_DREAM`, above) applies its
+calls once the space is quiet. Low- and medium-risk items it keeps become
+active, duplicates and discards are rejected, and high-risk items wait for a
+person; a person can still review, edit or undo any of them.
 It runs under its own credential, `ARKISM_REVIEW_TOKEN_FILE` (never the owner
 token). Register that principal with role `service` and only these grants in the
 space: `db:read`, `db:write`, `review:memory_candidates`,

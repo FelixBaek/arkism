@@ -32,6 +32,8 @@ Start on your own PC, without an Arkism account or Docker. Memory extraction and
 
 ## 2. How memory carries on
 
+![Gather, AI review, active memory, find and hand over, use and look back, dreaming. High-risk items and conflicts wait for a person.](images/en/memory-flow.svg)
+
 Gather, sort, find and hand over, look back, and tend. The sections below follow that order.
 
 ### 2.1 Gather
@@ -41,6 +43,8 @@ Gather, sort, find and hand over, look back, and tend. The sections below follow
 Turn decisions, preferences and solutions from connected agents' conversations into candidates. Keep a link to the source text, and filter private markers and excluded folders first on supported capture paths.
 
 ### 2.2 Sort: the AI first, a person when it matters
+
+![Rules and an AI reviewer rate each candidate; safe ones become active, risky ones wait for a person](images/en/review.svg)
 
 An AI reviewer rates each candidate's risk and spots duplicates, newer versions and contradictions. By default it runs Claude Haiku through your signed-in Claude Code, with Sonnet as the fallback. You can pick another model or an OpenAI-compatible endpoint. Fixed rules run first and need no model: private content, personal data, credentials, progress logs and instructions the user did not give are always high risk. A server can add an optional low-cost decision engine between the rules and the model ([review cost tiers](guide/server.md#review-cost-tiers)).
 
@@ -65,6 +69,8 @@ Find active memories that fit the current task, merge their rankings and pass th
 Keep delivery records separate from task outcome signals. Delivering a memory does not establish that the model used it or that it caused a good result.
 
 ### 2.5 Tend memory — dreaming
+
+![Use, a quiet window, tidying, upkeep history and undo, in a loop](images/en/dreaming.svg)
 
 The tidying run above is called a dream. Besides applying review calls, it settles conflicts (what you stated wins, otherwise the later one), expires memories past their date and archives old ones nobody uses. With a server model it also merges memories that say the same thing, draws insights that at least three memories share, adds relations to the knowledge graph, and turns lessons learned in at least three runs into new skill versions. It takes such a version back when later runs show it does not help.
 
@@ -98,7 +104,7 @@ Current Windows installers do not have Authenticode publisher signing, so SmartS
 
 To share one Arkism across several PCs, choose **Connect to a server over SSH** (서버에 SSH로 연결) in the app. Arkism must be installed on the server first: see [server mode](https://github.com/FelixBaek/arkism/blob/main/guide/server.md) ([Korean](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)). A server can let people sign in with any OpenID Connect provider (Okta, Entra ID, Keycloak, Google Workspace and others) instead of pasting a token: see [SSO](https://github.com/FelixBaek/arkism/blob/main/guide/sso.md).
 
-To run only the server on a Linux host with Docker (Postgres with pgvector, the API, the worker, the remote MCP and a generated owner token), see [Headless server with Docker](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md). An agent on another machine can use Arkism's tools over [remote MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md). If the server cannot be reached, connected agents can still recall and load skills from a local cache that `arkism sync` fills, and their writes wait in a queue until the next sync. Encrypted spaces are never cached.
+To run only the server on a Linux host with Docker (Postgres with pgvector, the API, the worker, the remote MCP and a generated owner token), see [Headless server with Docker](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md). An agent on another machine can use Arkism's tools over [remote MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md). Cloud assistants such as claude.ai and Meta Muse can connect through OAuth: you approve each one on a consent page, for one space, read-only or read and write. It is off by default and needs a public HTTPS address ([how](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md#connecting-cloud-assistants-meta-muse-claudeai-chatgpt)). If the server cannot be reached, connected agents can still recall and load skills from a local cache that `arkism sync` fills, and their writes wait in a queue until the next sync. Encrypted spaces are never cached.
 
 To call Arkism from your own code, use the Python or TypeScript client. Adapters connect them to LangChain, LangGraph, LlamaIndex, CrewAI, the OpenAI Agents SDK and the Vercel AI SDK. The clients are on PyPI and npm:
 

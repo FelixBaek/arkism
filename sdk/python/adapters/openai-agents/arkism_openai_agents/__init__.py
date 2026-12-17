@@ -66,8 +66,8 @@ def recall_filter(client, scope, limit=8):
 
 
 def capture_items(client, scope, items, session_id=None, context="agent conversation"):
-    """Send the items' conversation text for extraction. The server makes memory candidates; none is used until
-    a person approves it. The same session_id appends to one document. Returns None when there is no text."""
+    """Send the items' conversation text for extraction. The server makes memory candidates; each is used once
+    the review activates it. The same session_id appends to one document. Returns None when there is no text."""
     text = transcript(items)
     return client.capture_text(scope, text, document_id=session_id, context=context) if text else None
 
@@ -115,13 +115,13 @@ def memory_tools(client, scope, limit=8):
         return client.recall_text(scope, query, limit=limit) or "No matching memories."
 
     def remember(text: str) -> str:
-        """Propose one durable fact, preference or decision to remember. It is saved as a candidate that a
-        person reviews before it is used.
+        """Propose one durable fact, preference or decision to remember. It is saved as a candidate and used
+        once Arkism's review activates it.
 
         Args:
             text: The fact, preference or decision, in one sentence.
         """
         client.remember(scope, text, origin="openai-agents-adapter")
-        return "Saved as a candidate; a person approves it before it is used."
+        return "Saved as a candidate; it is used once the review activates it."
 
     return [function_tool(recall_memory), function_tool(remember)]
