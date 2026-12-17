@@ -228,6 +228,7 @@ func configureDaemonRouting(svc *memory.Service) {
 	var clef *memory.JevJudge
 	if account, token := os.Getenv("CLOUDFLARE_ACCOUNT_ID"), os.Getenv("CLOUDFLARE_AI_TOKEN"); account != "" && token != "" {
 		clef = memory.NewClefJudge(account, token)
+		svc.ReviewPrescorer = clef // the host reviewer's optional pre-score (ARKISM_REVIEW_TIERS=rules,clef,llm)
 	}
 	// Every engine this server can run, by name: 설정 › 역할별 모델 may pick one per scope (role_models.go).
 	judges, pickers := map[string]memory.SkillJudge{}, map[string]memory.ModelPicker{}

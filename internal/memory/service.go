@@ -89,10 +89,13 @@ type Service struct {
 	ModelPicker ModelPicker
 	// Judges and Pickers are the engines 설정 › 역할별 모델 may pick per scope ("clef", "jev", "chat");
 	// Router and ModelPicker stay the default (role_models.go).
-	Judges        map[string]SkillJudge
-	Pickers       map[string]ModelPicker
-	searchCommits searchCommitGate
-	analysisMu    sync.Mutex
+	Judges  map[string]SkillJudge
+	Pickers map[string]ModelPicker
+	// ReviewPrescorer is the decision engine the host's AI reviewer may ask before its model (candidate_prescore.go):
+	// Cloudflare Clef-flash when CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN are set, else nil.
+	ReviewPrescorer *JevJudge
+	searchCommits   searchCommitGate
+	analysisMu      sync.Mutex
 	// ledgerMu serializes capped provider-call reservations in this process (reserveProviderCalls).
 	ledgerMu     sync.Mutex
 	draftMu      sync.Mutex

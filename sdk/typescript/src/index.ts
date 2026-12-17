@@ -726,6 +726,12 @@ export type WireResponseSkillDependency = { "skill_id": string; "relation": stri
 export type WireResponseReconcileResult = { "action": string; "target_ids": ((Array<string> | null)); "reason": string };
 export type GitWebhookResult = { "accepted": boolean; "reason"?: string; "commit"?: string };
 export type WireResponseSkillGitPR = { "url"?: string; "branch": string; "recorded_at": string };
+export type WireResponseCandidatePrescoreResult = { "available": boolean; "engine"?: string; "items": ((Array<WireResponseCandidatePrescore> | null)) };
+export type WireResponseCandidatePrescore = { "id": string; "skipped"?: string; "risk"?: WireResponsePrescoreAnswer; "verdict"?: WireResponsePrescoreAnswer; "relation"?: WireResponsePrescoreAnswer; "dup_hint"?: WireResponsePrescoreAnswer };
+export type WireResponsePrescoreAnswer = { "choice": string; "probability": number };
+export type WireRequestCandidatePrescoreInput = { "scope"?: WireRequestScope; "items"?: ((Array<WireRequestCandidatePrescoreItem> | null)) };
+export type WireRequestCandidatePrescoreItem = { "id"?: string; "kind"?: string; "basis"?: string; "instruction_like"?: boolean; "text"?: string; "related"?: Array<WireRequestPrescoreRelated> };
+export type WireRequestPrescoreRelated = { "id"?: string; "text"?: string; "conflict"?: boolean };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8080 */
@@ -2752,5 +2758,9 @@ export class ArkismClient {
   /** POST /v1/skill-gitops/apply — Activate the skills a merge on the skills branch imported and retire the deleted ones (human, apply:skills) */
   postV1SkillGitopsApply(body: { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "repository": string; "commit_sha": string; "activate"?: (Array<{ "skill_id": string; "version_id": string }> | null); "retire"?: (Array<string> | null) }): Promise<{ "commit": string; "approver": string; "items": Array<{ "skill_id": string; "version_id"?: string; "state": "activated" | "already_active" | "retired" | "already_retired" | "refused"; "reason"?: string }> }> {
     return this.request("POST", `/v1/skill-gitops/apply`, undefined, body);
+  }
+  /** POST /v1/memory_candidates/prescore — Pre-score waiting candidates with the server's decision engine */
+  post_v1_memory_candidates_prescore(body: (WireRequestCandidatePrescoreInput)): Promise<WireResponseCandidatePrescoreResult> {
+    return this.request("POST", `/v1/memory_candidates/prescore`, undefined, body);
   }
 }

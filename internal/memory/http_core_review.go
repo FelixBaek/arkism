@@ -29,6 +29,14 @@ func registerReviewCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetric
 		v, e := s.ClassifyCandidate(r.Context(), bearer(r), r.PathValue("id"), in)
 		respond(w, v, e)
 	})
+	mux.HandleFunc("POST /v1/memory_candidates/prescore", func(w http.ResponseWriter, r *http.Request) {
+		var in CandidatePrescoreInput
+		if !decode(w, r, &in) {
+			return
+		}
+		v, e := s.PrescoreCandidates(r.Context(), bearer(r), in)
+		respond(w, v, e)
+	})
 	mux.HandleFunc("POST /v1/memory_candidates/{id}/reclassify", func(w http.ResponseWriter, r *http.Request) {
 		var in ReclassifyInput
 		if !decode(w, r, &in) {

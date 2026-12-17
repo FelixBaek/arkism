@@ -1818,6 +1818,18 @@
       "summary": "Explain current memory signal policy and eligible evidence",
       "query": {},
       "description": "Requires outcome visibility and read:usage. Returns current content/window/dimension sample counts and baseline factors; observations are not causal proof. applicable refers only to the memory row being active for baseline weighting. Factors are conditional on later search admission; source validity, authorization, query relevance and transfer checks can still exclude the memory."
+    },
+    {
+      "method": "post",
+      "path": "/v1/memory_candidates/prescore",
+      "request": "CandidatePrescoreInput",
+      "response": "CandidatePrescoreResult",
+      "summary": "Pre-score waiting candidates with the server's decision engine",
+      "required_body": [
+        "scope",
+        "items"
+      ],
+      "description": "classify:memory_candidates (the host AI reviewer, ARKISM_REVIEW_TIERS=rules,clef,llm). Asks the server's decision engine (Cloudflare Clef-flash, configured with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN) fixed-choice questions about 1..20 candidates: risk high|medium|low, verdict keep|fix|merge|discard and, with related memories (at most 3), relation none|duplicate|contradiction|newer_version and which related memory. Answers carry the most probable choice and its probability only; nothing is written, the caller decides what to accept and records it through /classify. Ids never reach the engine. Each item's transfer is authorized for the caller as external model input (external:decision-model); an item that may not leave is skipped as transfer_denied, an invalid answer as engine_failed, the daily cap (2000 engine calls per scope, 8 items per call) as budget. Engine calls are filed in the provider ledger. available is false, with no items, when the server has no decision engine."
     }
   ]
 }
