@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -204,10 +205,19 @@ func (a SkillCanaryArmStats) withTokens(n int) SkillCanaryArmStats {
 // canaryOutcomeRepo reports fixed run counts per version, as Postgres would from usage events.
 type canaryOutcomeRepo struct {
 	Repository
+	mu       sync.Mutex // the HTTP tests read counts from server goroutines
 	outcomes map[string][2]int
 }
 
+func (r *canaryOutcomeRepo) set(outcomes map[string][2]int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.outcomes = outcomes
+}
+
 func (r *canaryOutcomeRepo) SkillRunOutcomes(_ context.Context, _ Scope, since map[string]time.Time) (map[string][2]int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	out := map[string][2]int{}
 	for v := range since {
 		out[v] = r.outcomes[v]
@@ -318,7 +328,7 @@ func TestEvaluateSkillCanary(t *testing.T) {
 	}
 	trial := c.startCanary(t, "first", 30)
 
-	counts.outcomes = map[string][2]int{c.base.Record.ID: {40, 2}, c.approved.ID: {12, 0}}
+	counts.set(map[string][2]int{c.base.Record.ID: {40, 2}, c.approved.ID: {12, 0}})
 	out, err := evaluate(SkillCanaryEvaluateInput{})
 	if err != nil || out.Decision != skillCanaryInsufficient || out.Applied || out.Canary.Runs != 12 || out.Stable.Runs != 40 || out.Stable.SuccessRate != 0.95 || out.TrialID != trial.ID {
 		t.Fatal("insufficient samples", out, err)
@@ -326,7 +336,7 @@ func TestEvaluateSkillCanary(t *testing.T) {
 	if out.Stable.InjectedTokens != estimateTokens("# Baseline") || out.Canary.InjectedTokens == 0 {
 		t.Fatal("injected tokens", out.Stable, out.Canary)
 	}
-	counts.outcomes[c.approved.ID] = [2]int{40, 20}
+	counts.set(map[string][2]int{c.base.Record.ID: {40, 2}, c.approved.ID: {40, 20}})
 	if out, err = evaluate(SkillCanaryEvaluateInput{DryRun: true}); err != nil || out.Decision != skillCanaryRollback || out.Applied {
 		t.Fatal("dry run", out, err)
 	}
@@ -352,7 +362,7 @@ func TestEvaluateSkillCanary(t *testing.T) {
 func (c canarySkill) checkPromotion(t *testing.T, counts *canaryOutcomeRepo, evaluate func(SkillCanaryEvaluateInput) (SkillCanaryEvaluation, error)) {
 	t.Helper()
 	second := c.startCanary(t, "second", 30)
-	counts.outcomes = map[string][2]int{c.base.Record.ID: {40, 3}, c.approved.ID: {40, 4}}
+	counts.set(map[string][2]int{c.base.Record.ID: {40, 3}, c.approved.ID: {40, 4}})
 	// The fixture's candidate body is longer than its one-line baseline, so allow its tokens.
 	tokenMargin := 10.0
 	out, err := evaluate(SkillCanaryEvaluateInput{TokenMargin: &tokenMargin})
@@ -462,7 +472,7 @@ func TestSkillCanaryCLI(t *testing.T) {
 	if err := json.Unmarshal(arkismRun(t, env, "", "skills", "canary", "start", c.skillID, "--candidate", c.approved.ID, "--runtime", "codex", "--weight", "20"), &trial); err != nil || trial.SkillTrial == nil || trial.SkillTrial.Mode != skillTrialModeCanary || trial.SkillTrial.TrafficWeight != 20 {
 		t.Fatalf("start: %+v %v", trial.SkillTrial, err)
 	}
-	counts.outcomes = map[string][2]int{c.base.Record.ID: {5, 0}, c.approved.ID: {5, 0}}
+	counts.set(map[string][2]int{c.base.Record.ID: {5, 0}, c.approved.ID: {5, 0}})
 	var out SkillCanaryEvaluation
 	if err := json.Unmarshal(arkismRun(t, env, "", "skills", "canary", "evaluate", c.skillID, "--min-samples", "5", "--token-margin", "10", "--dry-run"), &out); err != nil || out.Decision != skillCanaryPromote || out.Applied || out.TrialID != trial.ID || out.MinSamples != 5 {
 		t.Fatalf("evaluate: %+v %v", out, err)
