@@ -1,7 +1,6 @@
 package skills
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -355,24 +354,13 @@ func summaryText(system, content string) (string, error) {
 		return "", err
 	}
 	key := pyStrip(strings.TrimPrefix(string(rawKey), "\ufeff"))
-	payload := host.Obj{{Key: "model", Value: llmModel}}
-	if !strings.Contains(llmURL, "api.anthropic.com") { // Anthropic's OpenAI-compatible endpoint rejects json_object and temperature (400) and has no enable_thinking; unfence handles its reply
-		payload = append(payload, host.KV{Key: "temperature", Value: 0}, host.KV{Key: "response_format", Value: host.Obj{{Key: "type", Value: "json_object"}}}, host.KV{Key: "enable_thinking", Value: false})
-	}
-	payload = append(payload, host.KV{Key: "messages", Value: []any{
-		host.Obj{{Key: "role", Value: "system"}, {Key: "content", Value: system}},
-		host.Obj{{Key: "role", Value: "user"}, {Key: "content", Value: runeCut(content, 60000)}}}})
-	res, err := postJSONWith(http.DefaultClient, llmURL, "Bearer "+key, payload, 120*time.Second)
+	res, err := postJSONWith(http.DefaultClient, llmURL, "Bearer "+key, host.ChatPayload(llmURL, llmModel, system, runeCut(content, 60000)), 120*time.Second)
 	if err != nil {
 		return "", err
 	}
-	choices := asList(res["choices"])
-	if len(choices) == 0 {
-		return "", keyErr("choices")
-	}
-	text, ok := asMap(asMap(choices[0])["message"])["content"].(string)
-	if !ok {
-		return "", keyErr("content")
+	text, missing := host.ChatText(res)
+	if missing != "" {
+		return "", keyErr(missing)
 	}
 	return text, nil
 }
@@ -467,19 +455,7 @@ func unfence(s string) string {
 
 // postJSONWith sends payload as JSON and decodes the object answer; non-2xx is an *host.HTTPError.
 func postJSONWith(client *http.Client, url, auth string, payload any, timeout time.Duration) (map[string]any, error) {
-	body, err := host.Dumps(payload, host.DumpOpts{})
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte(body)))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", auth)
-	req.Header.Set("Content-Type", "application/json")
-	return host.DoJSON(client, req)
+	return host.PostJSONAuth(client, url, auth, payload, timeout)
 }
 
 func postHub(url, token, path string, payload any) (map[string]any, error) {

@@ -202,6 +202,9 @@ Values the `arkism` tools read:
 | `ARKISM_SKILLS_REPO`, `ARKISM_SKILLS_REPO_BRANCH`, `ARKISM_SKILLS_REPO_DIR`, `ARKISM_GIT_WEBHOOK_SECRET`, `ARKISM_SKILLS_GITOPS_DRAFTS` | none, `main`, `skills`, none, unset | Skills in Git. `ARKISM_SKILLS_REPO` is `owner/name` on GitHub (gh's own login, no token is stored) or a local repository folder; unset, everything below is off. `arkism skill-gitops push` exports each drafted skill version (`GET /v1/skill-gitops/drafts`: candidates from lessons or the dream; with `ARKISM_SKILLS_GITOPS_DRAFTS=all` also those the dream activated) to a new branch `arkism/skill-<name>-<UTC time>` and opens a pull request describing its source and evidence; the pull request is recorded on the version, so a version never gets two. `arkism skill-gitops pull` fetches the branch and imports the changed `SKILL.md` folders under the directory with the `sync-skills` import: merging is the approval, so they become active with approver `git merge <sha>` (`POST /v1/skill-gitops/apply`, audited, reversible by rollback). A skill with a secret or a `requires` cycle is reported, not activated; a deleted folder retires its skill (availability switch restores it). The desktop app runs push every ten minutes and pull every minute; pull fetches only when the server's `POST /v1/webhooks/git` (GitHub push webhook, HMAC `X-Hub-Signature-256` with `ARKISM_GIT_WEBHOOK_SECRET` set on the server) queued a push, or every ten minutes |
 | `ARKISM_SESSION_PROCESSOR` | unset (off) | `1` switches the capture hooks to session-processor mode: finished sessions are summarized by the harness models and memory candidates are proposed automatically. Needs `ARKISM_HARNESS_TOKEN_FILE` |
 | `ARKISM_REVIEW_MODEL` | `haiku` | Claude CLI model (alias or full id) of the AI reviewer (`arkism capture review` / `drain`), which rates each memory candidate's risk and spots duplicates. With nothing set, Claude Sonnet (`sonnet`) answers a batch the default could not; a 설정 › 역할별 모델 반성·검토 pick also runs the review and falls back to Sonnet; a value set here runs alone. The desktop app sets it only when 반성·검토 is not at its default |
+| `ARKISM_REVIEW_TIERS` | `rules,llm` | Which tiers the AI reviewer runs. `rules,clef,llm` asks the server's decision engine before the model. See [Review cost tiers](#review-cost-tiers) |
+| `ARKISM_REVIEW_CLEF_MIN` | `0.9` | Probability every decision-engine answer needs before the reviewer takes its call (0.5 to 1) |
+| `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_API_KEY`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL` | CLI, none, none, none, `sonnet` | `openai-compatible` runs the reviewer's model (`ARKISM_REVIEW_MODEL`, default `qwen3.8-flash` there) on a chat completions endpoint instead of an agent CLI. The key comes from the variable, the key file, or a key stored in 설정 › 에이전트 with the same base URL. When the endpoint fails or answers outside the schema, `ARKISM_REVIEW_FALLBACK_MODEL` answers through the claude CLI |
 | `ARKISM_HARNESS_TOKEN_FILE` | none | Service token the session processor captures with, so automated capture never runs as the owner |
 | `ARKISM_MEMORY_OUTCOME_SPOOL` | unset (off) | Directory for memory outcome receipts. See [Memory outcome spool](#memory-outcome-spool) |
 
@@ -952,6 +955,73 @@ search was keyword-only). When there are any, it logs the count and the
 `memoryd -reindex` command; it never reindexes by itself. Run
 `memoryd -reindex` once with the same settings: it queues one embedding job per
 record, and the worker embeds them.
+
+## Review cost tiers
+
+The host's AI reviewer (`arkism capture review`, and `drain` under the session
+processor) gives each waiting memory candidate a risk call. A person still
+decides every candidate; the call only orders the review list and adds advice.
+It runs in tiers, cheapest first, and an item a tier decides never reaches the
+next one:
+
+1. **Rules.** Fixed checks: private markers, personal data and credentials
+   (the server's scanners), progress logs and instruction-like text the user
+   did not say are high. No model is asked.
+2. **Clef** (opt-in). The host sends the remaining items to
+   `POST /v1/memory_candidates/prescore` under the reviewer credential. The
+   server asks its decision engine, Cloudflare Clef-flash, fixed-choice
+   questions (risk, verdict, relation) and answers with probabilities only;
+   the Cloudflare credentials stay on the server. The reviewer takes a call
+   only when every answer reaches `ARKISM_REVIEW_CLEF_MIN`, the verdict is
+   keep or discard, and the risk is not low for something the user did not
+   state. Rewording (fix), merges, conflicts and every unsure item go on to
+   the model. Clef writes no text, so its reasons are a fixed line marked
+   `clef`.
+3. **Model.** Everything left, 20 items per call, on `ARKISM_REVIEW_MODEL`
+   through the claude, codex or gemini CLI, or on an OpenAI-compatible
+   endpoint with `ARKISM_REVIEW_PROVIDER=openai-compatible`.
+
+The default, `ARKISM_REVIEW_TIERS=rules,llm`, is the review as before. For a
+high-volume reviewer:
+
+```sh
+# host (the PC or server that runs arkism capture)
+ARKISM_REVIEW_TIERS=rules,clef,llm
+ARKISM_REVIEW_PROVIDER=openai-compatible
+ARKISM_REVIEW_BASE_URL=https://<your OpenAI-compatible endpoint>/v1
+ARKISM_REVIEW_MODEL=qwen3.8-flash
+ARKISM_REVIEW_API_KEY_FILE=/srv/arkism/config/review-llm.key   # or ARKISM_REVIEW_API_KEY, or a stored key
+ARKISM_REVIEW_FALLBACK_MODEL=haiku                              # claude CLI, when the endpoint fails
+
+# server (memoryd): enables the Clef tier
+CLOUDFLARE_ACCOUNT_ID=...
+CLOUDFLARE_AI_TOKEN=...
+```
+
+In a 40-item synthetic benchmark with the personal-data rule, qwen3.8-flash
+rated 100% of items right for about $0.13 per 1000 items, Haiku 98% for about
+$0.20, and Clef-flash costs about $0.01 per 1000 for the choice questions.
+
+Notes:
+
+- If the server has no Clef credentials, or is older than the prescore
+  endpoint, the reviewer skips the tier for that run, writes one
+  `ai_review_clef_skipped` metric line and reviews with the model as before.
+- Under Postgres the reviewer credential needs `external:transfer` for the
+  space; without it every item comes back `transfer_denied` and goes to the
+  model. The engine calls are filed in the provider ledger (operation
+  `review_prescore`, at most 2000 calls per scope and day) under the server's
+  `MEMORY_WORKER_TOKEN` principal.
+- `ARKISM_REVIEW_CLEF_MIN` defaults to 0.9. It has not been calibrated against
+  real Clef answers yet; lower it only after checking how often people
+  overturn `clef` calls (`GET /v1/memory_candidates/classification_report`).
+- Each run writes one `ai_review_tiers` line to the capture metrics
+  (`metrics.jsonl`): items per tier (`rules`, `clef`, `llm`, `waiting`), engine
+  and model calls, failed model calls, `llm_calls_saved` and why Clef was
+  skipped. With the Clef tier on, `arkism capture review` also prints it.
+- The endpoint key is sent only in the `Authorization` header; base URLs must
+  be https (or http on loopback), redirects are not followed, and failures
+  are logged as fixed codes such as `review_api_http_401`.
 
 ## Tracing
 
