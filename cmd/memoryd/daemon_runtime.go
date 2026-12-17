@@ -117,9 +117,35 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 	}
 	w.connectorPass(op)
 	slog.Debug("memory worker iteration")
-	if err := w.service.WorkOnce(op, w.token); err != nil && !errors.Is(err, memory.ErrNotFound) {
-		slog.Warn("memory job deferred; see scoped job status")
+	drainWorkerJobs(op, workerDrainBudget, func(ctx context.Context) error { return w.service.WorkOnce(ctx, w.token) })
+}
+
+// One round keeps claiming queued jobs for up to workerDrainBudget (and workerDrainJobs jobs) before the
+// loop's pause. Claiming a single job per round capped the worker at one job per poll interval (2s), so a
+// burst of approvals waited minutes for embeddings; an idle queue still pauses after its first empty claim.
+// The budget stays at the poll interval so a desktop pause, which waits for the running round, is not held
+// much longer than one slow job held it before.
+const (
+	workerDrainBudget = 2 * time.Second
+	workerDrainJobs   = 256
+)
+
+// drainWorkerJobs calls work until the queue is empty (ErrNotFound), a job fails, the budget is spent or
+// the round's context ends. It returns how many calls found work.
+func drainWorkerJobs(ctx context.Context, budget time.Duration, work func(context.Context) error) int {
+	until := time.Now().Add(budget)
+	for n := 0; n < workerDrainJobs; n++ {
+		if err := work(ctx); err != nil {
+			if !errors.Is(err, memory.ErrNotFound) {
+				slog.Warn("memory job deferred; see scoped job status")
+			}
+			return n
+		}
+		if ctx.Err() != nil || !time.Now().Before(until) {
+			return n + 1
+		}
 	}
+	return workerDrainJobs
 }
 
 // connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.
