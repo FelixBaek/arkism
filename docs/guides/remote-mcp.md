@@ -15,4 +15,69 @@ The agent connects to `http://HOST:8787/mcp` with `Authorization: Bearer <conten
 - `initialize` returns an `Mcp-Session-Id`; send it with every later request. `DELETE /mcp` ends it.
 - `X-Arkism-Project` and `X-Arkism-Agent` choose the project and agent of one request.
 - A browser `Origin` other than localhost is refused. Put a TLS proxy in front before exposing it beyond one machine.
-- Requests are handled one at a time.
+- Concurrent requests are accepted and run one tool call at a time: the tools keep process-wide state (the space and the credential), so a request waits for the one before it rather than seeing its space.
+
+## Connecting cloud assistants (Meta Muse, claude.ai, ChatGPT)
+
+Cloud assistants that take custom connectors only through OAuth sign in with OAuth 2.1 instead of the
+static token. Arkism follows the MCP Authorization specification: protected resource metadata
+(RFC 9728), authorization server metadata (RFC 8414), dynamic client registration (RFC 7591), the
+authorization code flow with PKCE (S256), and resource indicators (RFC 8707). It is off unless you
+turn it on; with it off nothing above changes.
+
+### 1. Give the router a public HTTPS address
+
+The assistant's servers call Arkism from the internet, so the router needs an `https://` origin they
+can reach, such as a reverse proxy (Caddy, nginx) with a certificate or a tunnel (Cloudflare Tunnel,
+Tailscale Funnel, ngrok). Forward the whole origin to the router, not only `/mcp`: the assistant also
+reads `/.well-known/...` and `/oauth/...` there. Keep the memory server itself on loopback.
+
+### 2. Turn OAuth on in both processes
+
+Set the same two variables for the memory server (`memoryd`) and for the router:
+
+```sh
+export ARKISM_MCP_OAUTH=on
+export ARKISM_PUBLIC_URL=https://arkism.example.com   # the origin only; no path
+```
+
+`ARKISM_PUBLIC_URL` must use `https` (plain `http` is accepted only on a loopback host, for tests).
+Set `MEMORY_WORKER_TOKEN` on the memory server as well so a revoked or reused token is recorded in
+the audit log. The static `ARKISM_MCP_HTTP_TOKEN_FILE` token keeps working for your own agents.
+
+### 3. Add the connector in the assistant
+
+Give the assistant `https://arkism.example.com/mcp` as the connector URL. It registers itself and
+opens Arkism's consent page, where you:
+
+- check the assistant's name, its return address and the access it asks for;
+- paste your owner token (it is checked once and never stored or handed to the assistant);
+- choose the workspace and space it may use, and read-only or read and write.
+
+Nothing is approved without that page. Each approval is its own grant, limited to one space:
+
+- **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.
+- **Read and write**: adds remembering (as memory candidates you review), proposals (directives,
+  mental models, edits, invalidations, changes), saving work checkpoints and recording skill use.
+
+Workflows, extension tools, code tools and tools that act on this machine are never offered. Uploading
+documents (`add_document`) also needs `add_document` in the space's MCP tool list, as for any agent.
+Access tokens last an hour and are refreshed with rotating refresh tokens; only their SHA-256 digests
+are stored. A reused refresh token or authorization code revokes the whole grant.
+
+### 4. See and revoke connections
+
+The owner lists a space's connections and revokes one with the API (the desktop app has no screen
+for this yet):
+
+```sh
+curl -H "Authorization: Bearer $OWNER_TOKEN" \
+  "$ARKISM_URL/v1/oauth/grants?workspace_id=default&project_id=default"
+curl -X POST -H "Authorization: Bearer $OWNER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"scope":{"workspace_id":"default","project_id":"default"}}' \
+  "$ARKISM_URL/v1/oauth/grants/GRANT_ID/revoke"
+```
+
+Revoking takes effect on the next request. Erasing or renaming a space revokes its connections, and
+an assistant that calls the revocation endpoint ends its own grant. Clients register by dynamic client
+registration; client ID metadata documents are not supported yet.

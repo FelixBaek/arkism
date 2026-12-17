@@ -120,6 +120,9 @@ func scopeQueryAll() string {
 }
 
 func readToken(path string) (string, error) {
+	if tok, ok := oauthCredential(path); ok { // router_oauth.go: a grant's request
+		return tok, nil
+	}
 	raw, err := os.ReadFile(path)
 	return strings.TrimSpace(string(raw)), err
 }
@@ -1511,6 +1514,9 @@ func routerToolEnabled(n string) error {
 	if !spaceToolAllowed(n) {
 		if spaceToolsUnreachable() {
 			return errors.New("tool_not_enabled: the Arkism server could not be read (it is down, or it refused this token), so no tool is available; check the server and the token, then call again")
+		}
+		if oauthCall != nil {
+			return errors.New("tool_not_enabled: this connection's approved access or the space's settings leave this tool out")
 		}
 		return errors.New("tool_not_enabled: this space's settings leave this tool out")
 	}
