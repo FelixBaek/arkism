@@ -123,8 +123,9 @@ func managementHTTPResponses(t *testing.T) []apiContractCase {
 	contractCatalogQueries(c)
 	contractMissingManagement(c)
 	contractSkillComparisonReference(c)
-	if len(c.seen) != 88 {
-		t.Fatalf("management contract coverage: %d/88", len(c.seen))
+	contractReviewPrescore(c)
+	if len(c.seen) != 89 {
+		t.Fatalf("management contract coverage: %d/89", len(c.seen))
 	}
 	t.Logf("all %d management operations exercised successfully and anonymously", len(c.seen))
 	return c.cases
