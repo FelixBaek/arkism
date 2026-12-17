@@ -21,8 +21,15 @@ func scheduledCanary(t *testing.T) (canarySkill, *canaryOutcomeRepo) {
 	return c, counts
 }
 
-// runCanaryJob claims the trial's evaluation job as the worker would and runs it.
+// runCanaryJob claims the trial's evaluation job as the worker would and runs it, a worker
+// interval after the canary started.
 func (c canarySkill) runCanaryJob(t *testing.T, trialID string) Record {
+	t.Helper()
+	return c.claimCanaryJob(t, trialID, 30*24*time.Hour)
+}
+
+// claimCanaryJob claims and runs the trial's evaluation job age after the canary started.
+func (c canarySkill) claimCanaryJob(t *testing.T, trialID string, age time.Duration) Record {
 	t.Helper()
 	svc := c.f.svc
 	id := skillCanaryEvalID(scopeA, trialID)
@@ -39,6 +46,8 @@ func (c canarySkill) runCanaryJob(t *testing.T, trialID string) Record {
 	if err != nil {
 		t.Fatal("claim canary job", err)
 	}
+	skillCanaryNow = func() time.Time { return time.Now().Add(age) }
+	defer func() { skillCanaryNow = time.Now }()
 	success, handled, err := svc.runClaimedJob(testCtx, c.f.work, &job)
 	if err != nil {
 		t.Fatal("run canary job", err)
@@ -99,7 +108,7 @@ func TestScheduledSkillCanaryEvaluation(t *testing.T) {
 	if err != nil || job.Kind != skillCanaryEvalKind || job.SkillID != c.skillID || job.Target == nil || job.Target.ID != trial.ID {
 		t.Fatal("start queued no evaluation", job, err)
 	}
-	dueIn(t, job, skillCanaryEvalDefault)
+	dueIn(t, job, skillCanaryEvalFirstClaim)
 
 	counts.set(map[string][2]int{c.base.Record.ID: {40, 2}, c.approved.ID: {12, 0}})
 	dueIn(t, c.runCanaryJob(t, trial.ID), skillCanaryEvalDefault)
@@ -120,6 +129,29 @@ func TestScheduledSkillCanaryEvaluation(t *testing.T) {
 	}
 	c.checkAutoAudit(t, trial.ID, skillCanaryRollback, "skill_canary_rolled_back", "40 runs 20 failed rate 0.500")
 	c.checkAutoPromotion(t, counts)
+}
+
+// E2E round 3: the API process's interval set the first evaluation, so a worker given 1m still
+// waited the API's 6h. The job is due a minute after the start; the worker's first claim defers it
+// to its own interval after the start and evaluates nothing before that.
+func TestScheduledSkillCanaryFirstRunFollowsWorkerInterval(t *testing.T) {
+	c, counts := scheduledCanary(t)
+	t.Setenv("MEMORY_SKILL_CANARY_EVAL_EVERY", "24h") // the API process
+	trial := c.startCanary(t, "first-run", 30)
+	job, err := c.f.svc.Repo.Get(testCtx, colJobs, scopeA, skillCanaryEvalID(scopeA, trial.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dueIn(t, job, skillCanaryEvalFirstClaim)
+	counts.set(map[string][2]int{c.base.Record.ID: {40, 2}, c.approved.ID: {40, 20}})
+	t.Setenv("MEMORY_SKILL_CANARY_EVAL_EVERY", "10m") // the worker
+	dueIn(t, c.claimCanaryJob(t, trial.ID, 0), 10*time.Minute)
+	if cur, _ := c.f.svc.Repo.Get(testCtx, colSkillTrials, scopeA, trial.ID); cur.Status != "active" {
+		t.Fatal("evaluated before the worker's interval", cur.Status)
+	}
+	if done := c.claimCanaryJob(t, trial.ID, 11*time.Minute); done.Status != JobStatusDone {
+		t.Fatal("not evaluated after the worker's interval", done.Status)
+	}
 }
 
 func (c canarySkill) checkAutoPromotion(t *testing.T, counts *canaryOutcomeRepo) {

@@ -1,7 +1,9 @@
 package memory
 
-// Scheduled canary evaluation. Starting a canary queues one job for it (skill_canary_eval). The
-// server's worker claims it every MEMORY_SKILL_CANARY_EVAL_EVERY (default 6h; 0 turns it off)
+// Scheduled canary evaluation. Starting a canary queues one job for it (skill_canary_eval), due a
+// minute later. The server's worker claims it and evaluates the canary every
+// MEMORY_SKILL_CANARY_EVAL_EVERY of the worker's own environment (default 6h; 0 turns it off),
+// the first time that long after the canary started: the API process's value plays no part
 // and runs the evaluation of POST /v1/skills/{id}/canary/evaluate with its own token and the
 // default thresholds. With enough runs on both arms it promotes the canary or stops it; with too
 // few it looks again after the next interval. The worker decides only through canaryAutoDecides:
@@ -27,7 +29,13 @@ const (
 	skillCanaryAutoActor    = "auto:canary"
 	skillCanaryEvalDefault  = 6 * time.Hour
 	skillCanaryEvalBusyWait = time.Minute
+	// skillCanaryEvalFirstClaim is when the worker first claims a new canary's job, to schedule
+	// the first evaluation by its own interval.
+	skillCanaryEvalFirstClaim = time.Minute
 )
+
+// skillCanaryNow is the clock the first-evaluation wait reads (tests move it).
+var skillCanaryNow = time.Now
 
 // errSkillCanaryBusy: another evaluation holds this skill's canary; the caller skips this run.
 var errSkillCanaryBusy = errors.New("skill canary: another evaluation holds this skill")
@@ -54,14 +62,13 @@ func skillCanaryEvalID(scope Scope, trialID string) string {
 }
 
 // enqueueSkillCanaryEval queues the scheduled evaluation of a canary that just started. It is
-// queued while the schedule is off too, so switching it on later covers running canaries.
+// queued while the schedule is off too, so switching it on later covers running canaries. The job
+// is due soon whatever this process's interval: the worker's first claim defers it to the
+// worker's own interval after the start (skillCanaryJobStep), since the API and the worker may be
+// configured apart.
 func enqueueSkillCanaryEval(ctx context.Context, tx Tx, trial Record) error {
 	now := time.Now().UTC()
-	every := skillCanaryEvalEvery()
-	if every == 0 {
-		every = skillCanaryEvalDefault
-	}
-	at := now.Add(every)
+	at := now.Add(skillCanaryEvalFirstClaim)
 	ref := Ref{Collection: colSkillTrials, ID: trial.ID, Revision: trial.Revision}
 	return tx.Insert(ctx, colJobs, Record{ID: skillCanaryEvalID(trial.Scope, trial.ID), Scope: trial.Scope, Kind: skillCanaryEvalKind, Status: JobStatusPending, Revision: 1,
 		Target: &ref, SkillID: trial.SkillID, RunAt: &at, CreatedBy: trial.CreatedBy, CreatedByType: trial.CreatedByType, CreatedAt: now, UpdatedAt: now})
@@ -150,6 +157,9 @@ func (s *Service) skillCanaryJobStep(ctx context.Context, workerToken string, jo
 	}
 	if every == 0 {
 		return skillCanaryEvalDefault, nil // off: look again later in case it is switched on
+	}
+	if wait := job.CreatedAt.Add(every).Sub(skillCanaryNow()); wait > 0 {
+		return wait, nil // the first evaluation is one worker interval after the canary started
 	}
 	if _, ok := s.Repo.(skillRunOutcomeCounter); !ok {
 		return 0, nil // only Postgres keeps the use events the arms are counted from
