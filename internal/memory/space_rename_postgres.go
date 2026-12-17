@@ -172,6 +172,9 @@ func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *space
 		{[]string{"retrieval_traces"}, `WITH t AS (UPDATE retrieval_traces SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
 		{[]string{"task_leases"}, `WITH t AS (UPDATE task_leases SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
 		{[]string{"namespace_keys"}, `WITH k AS (UPDATE namespace_keys SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM k`},
+		{[]string{"sync_tombstones", "sync_mutations"}, `WITH t AS (UPDATE sync_tombstones SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1),
+ m AS (UPDATE sync_mutations SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1)
+ SELECT (SELECT count(*) FROM t), (SELECT count(*) FROM m)`},
 	}
 	for _, st := range statements {
 		// The server's own role may not write grants or decision counts; those stay with the old name and are reported.

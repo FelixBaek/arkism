@@ -36,6 +36,9 @@ func swapRouter(t *testing.T) {
 	host.CaptureState = t.TempDir() // record_memory_usage writes the metrics log
 	t.Cleanup(func() { host.CaptureState = capState })
 	routerCacheDir, fromPC, receiveOnly, loadedSkills, routeOf = t.TempDir(), false, false, map[string]loadedSkill{}, map[string]string{}
+	syncDir, offline := offlineSyncDir, routerOffline
+	offlineSyncDir, routerOffline = t.TempDir(), false // the offline cache and queue: never this machine's
+	t.Cleanup(func() { offlineSyncDir, routerOffline = syncDir, offline })
 	stubSpaceTools(t, nil, nil) // every tool, no extension tools: never this machine's server
 	sessions, maxChars, pinRoot := routerSessions, host.SkillMaxChars, t.TempDir()
 	routerSessions = func() host.SessionStore { return host.SessionStore{Root: pinRoot} }

@@ -1,0 +1,297 @@
+package skills
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	sqlite "github.com/ncruces/go-sqlite3"
+
+	"github.com/FelixBaek/arkism/internal/host"
+)
+
+// The offline cache is one SQLite file per server, token and scope under the
+// host state directory. It holds what GET /v1/sync/pull answered (active
+// memories, approved skills), the pull cursor, and the writes queued while the
+// server was unreachable. It is a cache and a queue, never a replica: the
+// server stays the only authority and every queued write goes through its
+// normal checks when it is pushed.
+var offlineSyncDir = host.Env("ARKISM_SYNC_STATE", filepath.Join(host.AgentsState, "sync"))
+
+const offlineSchema = `
+CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, body TEXT NOT NULL, search TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS skills (skill_id TEXT PRIMARY KEY, body TEXT NOT NULL, search TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_cursor (name TEXT PRIMARY KEY, cursor TEXT NOT NULL, scope TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pending_mutations (seq INTEGER PRIMARY KEY AUTOINCREMENT, mutation_id TEXT NOT NULL UNIQUE,
+ kind TEXT NOT NULL, token_file TEXT NOT NULL, payload TEXT NOT NULL, base_revision INTEGER, created_at TEXT NOT NULL,
+ state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');`
+
+type offlineDB struct {
+	conn *sqlite.Conn
+	path string
+}
+
+// offlineCachePath names the cache of this router's server, token and scope; the
+// token is only hashed, so a cache never mixes what two principals may read.
+func offlineCachePath() (string, error) {
+	tok, err := readToken(routerTokenFile)
+	if err != nil {
+		return "", err
+	}
+	key, err := host.Dumps([]any{strings.TrimRight(routerBaseURL, "/"), digest([]byte(tok)), host.Scope()}, host.DumpOpts{SortKeys: true})
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(offlineSyncDir, digest([]byte(key))[:32]+".db"), nil
+}
+
+// openOfflineDB opens the cache; with create false a missing file is os.ErrNotExist.
+func openOfflineDB(create bool) (*offlineDB, error) {
+	path, err := offlineCachePath()
+	if err != nil {
+		return nil, err
+	}
+	if !create {
+		if _, err := os.Stat(path); err != nil {
+			return nil, err
+		}
+	} else if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	conn, err := sqlite.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	db := &offlineDB{conn: conn, path: path}
+	if err = conn.BusyTimeout(5 * time.Second); err == nil {
+		err = conn.Exec(offlineSchema)
+	}
+	if err != nil {
+		db.close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func (d *offlineDB) close() { _ = d.conn.Close() }
+
+func bindAll(stmt *sqlite.Stmt, args []any) error {
+	for i, a := range args {
+		var err error
+		switch v := a.(type) {
+		case nil:
+			err = stmt.BindNull(i + 1)
+		case string:
+			err = stmt.BindText(i+1, v)
+		case int:
+			err = stmt.BindInt64(i+1, int64(v))
+		case int64:
+			err = stmt.BindInt64(i+1, v)
+		default:
+			err = fmt.Errorf("offline cache: cannot bind %T", a)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *offlineDB) exec(query string, args ...any) error {
+	stmt, _, err := d.conn.Prepare(query)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	if err := bindAll(stmt, args); err != nil {
+		return err
+	}
+	return stmt.Exec()
+}
+
+func (d *offlineDB) each(query string, args []any, fn func(*sqlite.Stmt) error) error {
+	stmt, _, err := d.conn.Prepare(query)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	if err := bindAll(stmt, args); err != nil {
+		return err
+	}
+	for stmt.Step() {
+		if err := fn(stmt); err != nil {
+			return err
+		}
+	}
+	return stmt.Err()
+}
+
+// tx runs fn in one write transaction; nothing of it is kept when fn fails.
+func (d *offlineDB) tx(fn func() error) error {
+	if err := d.conn.Exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		_ = d.conn.Exec("ROLLBACK")
+		return err
+	}
+	return d.conn.Exec("COMMIT")
+}
+
+const offlineCursorName = "pull"
+
+// cursor is the stored pull cursor; "" before the first complete page.
+func (d *offlineDB) cursor() (string, error) {
+	cursor := ""
+	err := d.each(`SELECT cursor FROM sync_cursor WHERE name=?`, []any{offlineCursorName}, func(s *sqlite.Stmt) error {
+		cursor = s.ColumnText(0)
+		return nil
+	})
+	return cursor, err
+}
+
+func (d *offlineDB) setCursor(cursor string) error {
+	scope, err := host.Dumps(host.Scope(), host.DumpOpts{SortKeys: true})
+	if err != nil {
+		return err
+	}
+	return d.exec(`INSERT INTO sync_cursor (name,cursor,scope,updated_at) VALUES (?,?,?,?)
+ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor, scope=excluded.scope, updated_at=excluded.updated_at`,
+		offlineCursorName, cursor, scope, isoMillis(time.Now()))
+}
+
+// offlineMutation is one queued write.
+type offlineMutation struct {
+	Seq          int64
+	MutationID   string
+	Kind         string
+	TokenFile    string
+	Payload      string
+	BaseRevision *int64
+}
+
+func (d *offlineDB) enqueue(m offlineMutation) error {
+	var base any
+	if m.BaseRevision != nil {
+		base = *m.BaseRevision
+	}
+	return d.exec(`INSERT INTO pending_mutations (mutation_id,kind,token_file,payload,base_revision,created_at) VALUES (?,?,?,?,?,?)`,
+		m.MutationID, m.Kind, m.TokenFile, m.Payload, base, isoMillis(time.Now()))
+}
+
+// pending lists the queued writes still to push, oldest first.
+func (d *offlineDB) pending() ([]offlineMutation, error) {
+	var out []offlineMutation
+	err := d.each(`SELECT seq,mutation_id,kind,token_file,payload,base_revision FROM pending_mutations WHERE state='pending' ORDER BY seq`, nil, func(s *sqlite.Stmt) error {
+		m := offlineMutation{Seq: s.ColumnInt64(0), MutationID: s.ColumnText(1), Kind: s.ColumnText(2), TokenFile: s.ColumnText(3), Payload: s.ColumnText(4)}
+		if s.ColumnType(5) != sqlite.NULL {
+			v := s.ColumnInt64(5)
+			m.BaseRevision = &v
+		}
+		out = append(out, m)
+		return nil
+	})
+	return out, err
+}
+
+func (d *offlineDB) countPending() (int, error) {
+	n := 0
+	err := d.each(`SELECT count(*) FROM pending_mutations WHERE state='pending'`, nil, func(s *sqlite.Stmt) error {
+		n = s.ColumnInt(0)
+		return nil
+	})
+	return n, err
+}
+
+// settle removes a write the server answered for good; a rejection is kept
+// apart (state rejected) so the person can see what was refused.
+func (d *offlineDB) settle(mutationID, status, reason string) error {
+	if status == "rejected" {
+		return d.exec(`UPDATE pending_mutations SET state='rejected', last_error=?, attempts=attempts+1 WHERE mutation_id=?`, reason, mutationID)
+	}
+	return d.exec(`DELETE FROM pending_mutations WHERE mutation_id=?`, mutationID)
+}
+
+func (d *offlineDB) retryLater(mutationID, reason string) error {
+	return d.exec(`UPDATE pending_mutations SET attempts=attempts+1, last_error=? WHERE mutation_id=?`, reason, mutationID)
+}
+
+func offlineSearchText(parts ...any) string {
+	var b strings.Builder
+	for _, p := range parts {
+		switch v := p.(type) {
+		case string:
+			b.WriteString(v)
+		case []any:
+			for _, x := range v {
+				b.WriteString(" " + pyStr(x))
+			}
+		}
+		b.WriteString("\n")
+	}
+	return strings.ToLower(b.String())
+}
+
+func (d *offlineDB) putMemory(m map[string]any) error {
+	body, err := host.Dumps(m, host.DumpOpts{NoASCII: true})
+	if err != nil {
+		return err
+	}
+	id := str(m["id"])
+	if id == "" {
+		return errors.New("offline cache: memory without id")
+	}
+	search := offlineSearchText(m["text"], m["summary"], m["keywords"], m["tags"], m["kind"])
+	return d.exec(`INSERT INTO memories (id,body,search,updated_at) VALUES (?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET body=excluded.body, search=excluded.search, updated_at=excluded.updated_at`, id, body, search, str(m["updated_at"]))
+}
+
+func (d *offlineDB) putSkill(item map[string]any) error {
+	body, err := host.Dumps(item, host.DumpOpts{NoASCII: true})
+	if err != nil {
+		return err
+	}
+	id := str(item["skill_id"])
+	if id == "" {
+		return errors.New("offline cache: skill without skill_id")
+	}
+	search := offlineSearchText(item["name"], item["description"], item["tags"], item["category"], id)
+	return d.exec(`INSERT INTO skills (skill_id,body,search) VALUES (?,?,?)
+ON CONFLICT(skill_id) DO UPDATE SET body=excluded.body, search=excluded.search`, id, body, search)
+}
+
+// offlineRow is one cached record with the lowercased text it is matched on.
+type offlineRow struct {
+	body   map[string]any
+	search string
+}
+
+func (d *offlineDB) rows(table string) ([]offlineRow, error) {
+	query := map[string]string{"memories": `SELECT body,search FROM memories ORDER BY updated_at DESC, id`, "skills": `SELECT body,search FROM skills ORDER BY skill_id`}[table]
+	var out []offlineRow
+	err := d.each(query, nil, func(s *sqlite.Stmt) error {
+		v, err := host.Loads(s.ColumnText(0))
+		if err != nil {
+			return err
+		}
+		out = append(out, offlineRow{body: asMap(v), search: s.ColumnText(1)})
+		return nil
+	})
+	return out, err
+}
+
+// purge drops every cached record (a non-cacheable space, or arkism sync --reset);
+// the write queue is kept.
+func (d *offlineDB) purge() error {
+	return d.tx(func() error {
+		for _, q := range []string{`DELETE FROM memories`, `DELETE FROM skills`, `DELETE FROM sync_cursor`} {
+			if err := d.exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
