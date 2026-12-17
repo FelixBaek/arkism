@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,9 @@ type Postgres struct {
 	vectorMaxDistance float64
 	// spaceKeys opens and seals the bodies of encrypted spaces (space_keys.go); nil holds no KEK.
 	spaceKeys *SpaceKeys
+	// spaceGuard caches, for a store without a KEK, that its role can read namespace_keys
+	// (space_seal.go). Views and transactions share the parent's guard.
+	spaceGuard *spaceWriteGuard
 }
 
 var _ Tx = (*Postgres)(nil)
@@ -71,7 +75,7 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 		p.Close()
 		return nil, ErrUnavailable
 	}
-	return &Postgres{pool: p, ownsPool: true}, nil
+	return &Postgres{pool: p, ownsPool: true, spaceGuard: &spaceWriteGuard{}}, nil
 }
 func (p *Postgres) SetRecoveryMode(enabled bool) { p.erasureOnly = enabled }
 
@@ -228,6 +232,11 @@ func (p *Postgres) memoryObservation(col string) time.Time {
 func (p *Postgres) Insert(ctx context.Context, c string, r Record) error {
 	if checkScope(r.Scope) != nil || r.ID == "" {
 		return ErrInvalid
+	}
+	if p.tx == nil && slices.Contains(spaceEncryptedCollections, c) {
+		// The space-key lookup and the insert share one serializable transaction, so a space
+		// whose encryption is turned on meanwhile never keeps a plaintext row (space_seal.go).
+		return p.Transaction(ctx, func(ctx context.Context, tx Tx) error { return tx.Insert(ctx, c, r) })
 	}
 	now := time.Now().UTC()
 	if r.Revision <= 0 {
@@ -430,7 +439,7 @@ func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLe
 			return pgErr(e)
 		}
 	}
-	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys}
+	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}
 	if e = fn(ctx, child); e != nil {
 		return e
 	}

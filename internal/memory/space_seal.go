@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // Sealed record bodies of encrypted spaces.
@@ -162,18 +163,62 @@ func (p *Postgres) sealForWrite(ctx context.Context, c string, r Record) (Record
 		return r, nil
 	}
 	if p.spaceKeys == nil {
-		// A process without a KEK cannot have opened a sealed row, and it does not look up
-		// namespace_keys: every process serving an encrypted space must hold the KEK.
-		if r.SpaceSealed != nil {
-			return r, errSpaceKey
-		}
-		return r, nil
+		return r, p.refuseKeylessWrite(ctx, r)
 	}
 	keyID, dek, err := p.spaceWriteKey(ctx, r.Scope)
 	if err != nil || keyID == "" {
 		return r, err
 	}
 	return sealRecord(r, keyID, dek)
+}
+
+// errSpaceKEKMissing refuses a write into an encrypted space by a process that holds no KEK:
+// it could not seal the row, and a plaintext row there would defeat the encryption.
+var errSpaceKEKMissing = reasonError{ErrUnavailable, "encryption: this space is encrypted and this server holds no key-encryption key; start memoryd with MEMORY_KEK or MEMORY_SESSION_ARCHIVE_KEY"}
+
+// spaceWriteGuard remembers that the store's role can read namespace_keys. Only that answer is
+// cached: an older schema or a role without the grant is asked again, since a migration or a
+// grant may come later, and whether a given space is encrypted is never cached, since another
+// process may turn it on at any time.
+type spaceWriteGuard struct{ readable atomic.Bool }
+
+// refuseKeylessWrite fails closed for a store without a KEK. It cannot have opened a sealed row,
+// and it refuses a new plaintext row in a space that has a data key. The lookup runs in the
+// writer's serializable transaction, so turning encryption on at the same moment makes one of
+// the two retry rather than leave the row in plaintext.
+func (p *Postgres) refuseKeylessWrite(ctx context.Context, r Record) error {
+	if r.SpaceSealed != nil {
+		return errSpaceKey
+	}
+	readable, err := p.namespaceKeysReadable(ctx)
+	if err != nil || !readable {
+		return err // no table or no grant: no space this role writes can be encrypted
+	}
+	on, err := p.SpaceEncrypted(ctx, r.Scope)
+	if err != nil {
+		return err
+	}
+	if on {
+		return errSpaceKEKMissing
+	}
+	return nil
+}
+
+// namespaceKeysReadable asks the catalog whether namespace_keys exists and the role may read it.
+// The probe itself never fails on an older schema or a restricted role, so it cannot abort the
+// writer's transaction the way a query of a missing or ungranted table would.
+func (p *Postgres) namespaceKeysReadable(ctx context.Context) (bool, error) {
+	if p.spaceGuard != nil && p.spaceGuard.readable.Load() {
+		return true, nil
+	}
+	var ok bool
+	if err := p.q().QueryRow(ctx, `SELECT COALESCE(has_table_privilege(to_regclass('namespace_keys'),'SELECT'),false)`).Scan(&ok); err != nil {
+		return false, pgErr(err)
+	}
+	if ok && p.spaceGuard != nil {
+		p.spaceGuard.readable.Store(true)
+	}
+	return ok, nil
 }
 
 // decode is pgDecode for reads that answer an authorized request: a sealed body is opened
