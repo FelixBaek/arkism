@@ -94,7 +94,13 @@ func newDreamSeed(t *testing.T, pg *Postgres) dreamSeed {
 		t.Fatal(err)
 	}
 	s.stale = f.activeMemory("the release freeze ends Friday")
-	s.old = f.activeMemory("the deploy window is 9am")
+	// An agent wrote s.old, so a newer_version may retire it without a person (dream_guard_test.go has the person's case).
+	oldCand := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: "the deploy window is 9am", Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
+	oldCand = f.transition(f.human, "memory_candidates", oldCand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: oldCand.Revision, Status: "approved"})
+	s.old = f.transition(f.human, colMemories, oldCand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: oldCand.Revision, Status: "active"})
+	if humanPinned(s.old) {
+		t.Fatal("the seed's old memory must not be a person's", s.old.CreatedByType)
+	}
 	past := time.Now().Add(-time.Hour)
 	s.stale = dreamPatch(t, f, colMemories, s.stale.ID, func(r *Record) { r.ExpiresAt = &past })
 	src := f.source()

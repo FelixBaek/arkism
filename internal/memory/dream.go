@@ -733,7 +733,10 @@ func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) er
 	if err != nil {
 		return err
 	}
-	if reason := retireRefusal(c, recs[1:]); reason != "" {
+	if reason := retireRefusal(c, j, recs[1:]); reason != "" {
+		if newerVersion(c, j) {
+			d.proposeRetire(ctx, recs[1:], "outdated")
+		}
 		d.skip(target, c.Revision, reason, j.confidence)
 		return nil
 	}
@@ -780,8 +783,10 @@ func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, ol
 }
 
 // retireRefusal: why the memories an approval would replace must stay ("" when none). The dream
-// never retires a memory the user stated for one that is not.
-func retireRefusal(c Record, olds []*Record) string {
+// never retires a memory the user stated for one that is not. A classifier's newer_version, like a
+// write-time reconcile (capture_reconcile.go refusal), never retires what a person wrote or stated, or
+// a standing rule, unless the replacing claim is the user's own statement: a person decides.
+func retireRefusal(c Record, j candidateJudgement, olds []*Record) string {
 	for _, old := range olds {
 		if old == nil || old.Status != statusActive || old.ConflictID != "" {
 			return "replaced_memory_gone"
@@ -789,8 +794,29 @@ func retireRefusal(c Record, olds []*Record) string {
 		if userStated(*old) && !userStated(c) {
 			return "would_retire_user_statement"
 		}
+		if newerVersion(c, j) && humanPinned(*old) && !userStated(c) {
+			return "needs_person"
+		}
 	}
 	return ""
+}
+
+// newerVersion: the judgement is a classifier's newer_version supersede, not a merge, an insight, a
+// reconcile or a contradiction settled by rule (dream_contradiction.go).
+func newerVersion(c Record, j candidateJudgement) bool {
+	return j.action == "supersede" && j.op == "" && c.Classification != nil && c.Classification.Relation == "newer_version"
+}
+
+// proposeRetire leaves the retirement of olds to a person, as propose_invalidation does. Best effort:
+// the candidate waits in review anyway.
+func (d *dreamer) proposeRetire(ctx context.Context, olds []*Record, reason string) {
+	for _, old := range olds {
+		if old == nil {
+			continue
+		}
+		ref := Ref{Collection: colMemories, ID: old.ID, Revision: old.Revision}
+		_, _ = d.s.ProposeMaintenance(ctx, d.token, MaintenanceInput{Scope: d.scope, Proposal: MaintenanceProposal{Type: invalidationType, Memory: &ref, Reason: reason}})
+	}
 }
 
 // supersedeWith supersedes every old memory with the memory next, inside the review's transaction.
