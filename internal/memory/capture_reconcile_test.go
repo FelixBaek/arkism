@@ -132,6 +132,17 @@ func TestReconcileWithoutModelDropsOnlyDuplicates(t *testing.T) {
 	}
 }
 
+// expectSuperseded checks the history links between the retired memory and the one that replaced it.
+func (f *fixture) expectSuperseded(t *testing.T, oldID, nextID string) {
+	t.Helper()
+	next := f.get(f.human, colMemories, scopeA, nextID)
+	was := f.get(f.human, colMemories, scopeA, oldID)
+	linked := slices.ContainsFunc(next.Supersedes, func(r Ref) bool { return r.ID == oldID })
+	if next.Status != statusActive || was.Status != "superseded" || was.SupersededBy == nil || was.SupersededBy.ID != nextID || !linked {
+		t.Fatalf("lineage: new %s %v, old %s %v", next.Status, next.Supersedes, was.Status, was.SupersededBy)
+	}
+}
+
 func TestReconcileModelUpdatesAndInvalidates(t *testing.T) {
 	for _, action := range []string{reconcileUpdate, reconcileInvalidate} {
 		t.Run(action, func(t *testing.T) {
@@ -142,11 +153,7 @@ func TestReconcileModelUpdatesAndInvalidates(t *testing.T) {
 			if item.Status != "accepted" || item.Reconcile.Action != action || !slices.Equal(item.Reconcile.TargetIDs, []string{old.ID}) || item.MemoryID != item.CandidateID {
 				t.Fatalf("not applied: %+v %+v", item, item.Reconcile)
 			}
-			next := f.get(f.human, colMemories, scopeA, item.MemoryID)
-			was := f.get(f.human, colMemories, scopeA, old.ID)
-			if next.Status != statusActive || was.Status != "superseded" || was.SupersededBy == nil || was.SupersededBy.ID != next.ID || !slices.ContainsFunc(next.Supersedes, func(r Ref) bool { return r.ID == old.ID }) {
-				t.Fatalf("lineage: new %s %v, old %s %v", next.Status, next.Supersedes, was.Status, was.SupersededBy)
-			}
+			f.expectSuperseded(t, old.ID, item.MemoryID)
 			if !slices.Contains(f.auditKinds(item.CandidateID), "review:memory_candidates:approve") {
 				t.Fatal("no audit of the approval", f.auditKinds(item.CandidateID))
 			}
