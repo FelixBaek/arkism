@@ -179,7 +179,7 @@ func checkActiveSkill(ctx context.Context, tx Tx, r Record) error {
 		return nil
 	}
 	// A version the dream promoted from repeated lessons runs before any trial; undo takes it back.
-	if dreamApprovedWithoutEvaluation(r) {
+	if dreamApprovedWithoutEvaluation(r) || gitMergeApprovedWithoutEvaluation(r) {
 		return nil
 	}
 	return validation(ctx, tx, r, r.ValidationID, false)

@@ -294,6 +294,10 @@ type Record struct {
 	DreamRun          *DreamRun            `json:"dream_run,omitempty" bson:"dream_run,omitempty"`
 	// DreamPromoted is the dream run that made this skill version active without a trial (dream_skill.go).
 	DreamPromoted string `json:"-" bson:"dream_promoted,omitempty"`
+	// SkillGitMerge is the merge commit of the skills repository that made this version active (skill_gitops.go).
+	SkillGitMerge string `json:"skill_git_merge,omitempty" bson:"skill_git_merge,omitempty"`
+	// SkillGitPR is the pull request the host opened for this draft version (skill_gitops.go).
+	SkillGitPR *SkillGitPR `json:"skill_git_pr,omitempty" bson:"skill_git_pr,omitempty"`
 	// DreamDerivedFrom are the memories a dream merged or derived this one from; erasing one erases this too.
 	DreamDerivedFrom   []string            `json:"-" bson:"dream_derived_from,omitempty"`
 	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty" bson:"skill_file_reference,omitempty"`

@@ -50024,6 +50024,766 @@
           }
         }
       }
+    },
+    "/v1/webhooks/git": {
+      "post": {
+        "summary": "GitHub push webhook of the skills repository (queues a skills sync)",
+        "description": "Public route: off (404) unless ARKISM_SKILLS_REPO and ARKISM_GIT_WEBHOOK_SECRET are set. Authenticated by the X-Hub-Signature-256 HMAC-SHA256 of the raw body with ARKISM_GIT_WEBHOOK_SECRET; a missing or wrong signature is 401. X-GitHub-Event ping answers 200; other events are ignored. Only a push to ARKISM_SKILLS_REPO_BRANCH (default main) of that repository whose commits touch ARKISM_SKILLS_REPO_DIR (default skills) queues the commit for the host's arkism skill-gitops pull, which imports and activates the merged skills; nothing else changes. Body limit 1 MiB.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-GitHub-Event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "GitHub push event payload (ref, after, deleted, repository.full_name, commits[].added/modified/removed)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ping",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitWebhookResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Queued (accepted true) or ignored (reason ignored_event, ignored_branch, ignored_branch_deleted, ignored_repository, ignored_paths)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitWebhookResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitWebhookResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "invalid_signature"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "const": "not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1WebhooksGit"
+      }
+    },
+    "/v1/skill-gitops/status": {
+      "get": {
+        "summary": "Skills repository settings of this server and the pushes queued since the last sync (human, read:skills)",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SkillGitopsStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "configured",
+                    "webhook",
+                    "pending"
+                  ],
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "repository": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "dir": {
+                      "type": "string"
+                    },
+                    "webhook": {
+                      "type": "boolean"
+                    },
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "commit",
+                          "received_at"
+                        ],
+                        "properties": {
+                          "commit": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{40}$"
+                          },
+                          "received_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "access_denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getV1SkillGitopsStatus"
+      }
+    },
+    "/v1/skill-gitops/drafts": {
+      "get": {
+        "summary": "Drafted skill versions without a pull request, oldest first (human, read:skill_versions)",
+        "description": "Candidates a lesson proposal or the dream drafted. With ARKISM_SKILLS_GITOPS_DRAFTS=all, versions the dream activated on its own are listed too. The host's arkism skill-gitops push exports each (GET /v1/skill_versions/{id}/zip) to a branch arkism/skill-<name>-<UTC time> and opens a pull request. Evidence lists only ids, never lesson text.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SkillGitDraftPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version_id",
+                          "skill_id",
+                          "status",
+                          "name",
+                          "description",
+                          "created_at"
+                        ],
+                        "properties": {
+                          "version_id": {
+                            "type": "string"
+                          },
+                          "skill_id": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "candidate",
+                              "active"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string"
+                          },
+                          "base_version": {
+                            "type": "string"
+                          },
+                          "generator": {
+                            "type": "object",
+                            "properties": {
+                              "model": {
+                                "type": "string"
+                              },
+                              "prompt_version": {
+                                "type": "string"
+                              },
+                              "pipeline_version": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "collection": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          },
+                          "source_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "access_denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getV1SkillGitopsDrafts"
+      }
+    },
+    "/v1/skill-gitops/drafts/{id}/pr": {
+      "post": {
+        "summary": "Record the pull request opened for a draft version (human, write:skill_versions)",
+        "description": "Stored on the version as skill_git_pr and audited as gitops:pr:skill_versions. Recording the same branch and URL again changes nothing; a different one is 409, so a version never gets a second pull request. url is empty for a local-path repository (branch only).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "scope",
+                  "branch"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "object",
+                    "required": [
+                      "workspace_id",
+                      "project_id"
+                    ],
+                    "properties": {
+                      "workspace_id": {
+                        "type": "string"
+                      },
+                      "project_id": {
+                        "type": "string"
+                      },
+                      "user_id": {
+                        "type": "string"
+                      },
+                      "agent_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "description": "https URL of the pull request, or empty"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "pattern": "^arkism/skill-[A-Za-z0-9._-]{1,180}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "access_denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1SkillGitopsDraftsByIdPr"
+      }
+    },
+    "/v1/skill-gitops/apply": {
+      "post": {
+        "summary": "Activate the skills a merge on the skills branch imported and retire the deleted ones (human, apply:skills)",
+        "description": "Merging the pull request is the approval: each listed version (candidate, or the new skill the import already made active) becomes active with approved_by \"git merge <commit_sha>\" and skill_git_merge, without an evaluation; served like a dream-promoted version. The dependency (requires) cycle check still applies: a refused item is reported with its reason and stays as it was. retire deprecates a skill whose active version came from this repository (skill_origin.repository); the availability switch restores it, and a person's rollback restores the version a merge replaced. Audited as gitops:apply:skills and gitops:retire:skills. Clears the queued webhook pushes. At most 500 of each.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "scope",
+                  "repository",
+                  "commit_sha"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "object",
+                    "required": [
+                      "workspace_id",
+                      "project_id"
+                    ],
+                    "properties": {
+                      "workspace_id": {
+                        "type": "string"
+                      },
+                      "project_id": {
+                        "type": "string"
+                      },
+                      "user_id": {
+                        "type": "string"
+                      },
+                      "agent_id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "repository": {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  "commit_sha": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{40}$"
+                  },
+                  "activate": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "skill_id",
+                        "version_id"
+                      ],
+                      "properties": {
+                        "skill_id": {
+                          "type": "string"
+                        },
+                        "version_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "retire": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SkillGitMergeResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "commit",
+                    "approver",
+                    "items"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": "string"
+                    },
+                    "approver": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "skill_id",
+                          "state"
+                        ],
+                        "properties": {
+                          "skill_id": {
+                            "type": "string"
+                          },
+                          "version_id": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "activated",
+                              "already_active",
+                              "retired",
+                              "already_retired",
+                              "refused"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "access_denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1SkillGitopsApply"
+      }
     }
   },
   "components": {
@@ -55694,6 +56454,32 @@
           },
           "conversation_order": {
             "$ref": "#/components/schemas/ConversationOrder"
+          },
+          "skill_git_merge": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Merge commit of the skills repository that made this skill version active (approved_by is \"git merge <sha>\")."
+          },
+          "skill_git_pr": {
+            "type": "object",
+            "required": [
+              "branch",
+              "recorded_at"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "recorded_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "readOnly": true,
+            "description": "Pull request (or local branch) the host opened for this draft skill version."
           }
         },
         "required": [
@@ -63090,6 +63876,12 @@
             "items": {
               "$ref": "#/components/schemas/WireResponseSkillDependency"
             }
+          },
+          "skill_git_merge": {
+            "type": "string"
+          },
+          "skill_git_pr": {
+            "$ref": "#/components/schemas/WireResponseSkillGitPR"
           }
         },
         "additionalProperties": false,
@@ -82507,6 +83299,46 @@
         "x-go-type": "memory.ReconcileResult",
         "x-go-source": "internal/memory/capture_reconcile.go",
         "description": "ReconcileResult is the write-time decision on one captured claim. Reason is a code, never memory text."
+      },
+      "GitWebhookResult": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        }
+      },
+      "WireResponseSkillGitPR": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "branch",
+          "recorded_at"
+        ],
+        "x-go-type": "memory.SkillGitPR",
+        "x-go-source": "internal/memory/skill_gitops.go",
+        "description": "SkillGitPR is the pull request (or, for a local repository, the branch) that carries a draft."
       }
     },
     "headers": {

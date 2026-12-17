@@ -1009,7 +1009,12 @@ impl Runtime {
         // Skills change rarely and a scan reads every SKILL.md: at start, then every ten minutes.
         if tick % 10 == 0 {
             run(&["sync-skills", "--execute", "--limit", "5000"], &[]);
+            // Skills repository (ARKISM_SKILLS_REPO; without it both do nothing): open pull requests for drafts.
+            run(&["skill-gitops", "push"], &[]);
         }
+        // A merged pull request is the approval. Every minute it asks the server for a queued webhook
+        // push; it fetches the repository only then, or every ten minutes.
+        run(&["skill-gitops", "pull"], &[]);
         if tick % 60 == 5 {
             let _ = self.expire();
             // Skill quality and security scores, when the two free scanners are installed

@@ -805,26 +805,49 @@ func orNilStrings(l []string) []string {
 // many analyses it generated.
 func syncOne(sid string, row, current map[string]any, known map[analysisKey]map[string]any, reviewed host.Obj, scope map[string]any,
 	url, token string, updated *[]any) (map[string]any, map[string]any, int, error) {
-	generated := 0
+	analysis, generated, err := syncAnalysis(sid, row, current, known, reviewed, updated)
+	if err != nil {
+		return nil, nil, generated, err
+	}
+	result, payload, err := syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true})
+	if err != nil {
+		return nil, nil, generated, err
+	}
+	return result, fingerprint(str(row["content_hash"]), payload["bundle"].(map[string]any)), generated, nil
+}
+
+// syncAnalysis is the analysis a skill is imported with: a cached one, the SKILL.md frontmatter when no
+// model is set up, or a new model analysis (generated is then 1).
+func syncAnalysis(sid string, row, current map[string]any, known map[analysisKey]map[string]any, reviewed host.Obj, updated *[]any) (map[string]any, int, error) {
 	hash := str(row["content_hash"])
-	var analysis map[string]any
 	if a, ok := known[analysisKey{sid, hash}]; ok {
-		analysis = a
-	} else if summaryBasic || llmURL == "" && summaryModel == "" {
+		return a, 0, nil
+	}
+	if summaryBasic || llmURL == "" && summaryModel == "" {
 		// No analysis model (or 역할별 모델 says 스킬 설명 그대로) (a fresh PC): list the skill from its own frontmatter. Nothing is cached,
 		// so once a model is set up the skill gets a full analysis on the next run.
 		raw, err := os.ReadFile(str(row["path"]))
 		if err != nil {
-			return nil, nil, 0, err
+			return nil, 0, err
 		}
-		analysis = basicAnalysis(sid, string(raw), hash)
-	} else {
-		a, err := syncOneGenerate(sid, row, current, reviewed, hash, updated)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		analysis, generated = a, 1
+		return basicAnalysis(sid, string(raw), hash), 0, nil
 	}
+	a, err := syncOneGenerate(sid, row, current, reviewed, hash, updated)
+	if err != nil {
+		return nil, 0, err
+	}
+	return a, 1, nil
+}
+
+// syncOrigin is where an imported skill came from: a repository and commit (skill-gitops), or none
+// (the import finds a checkout's origin itself). redact masks a secret instead of refusing the skill.
+type syncOrigin struct {
+	repository, commit string
+	redact             bool
+}
+
+// syncImport sends one skill to the hub and returns its answer and the payload it sent.
+func syncImport(sid string, row, analysis, scope map[string]any, url, token string, origin syncOrigin) (map[string]any, map[string]any, error) {
 	sent := map[string]any{}
 	for k, v := range analysis {
 		if k != "original_runtime" {
@@ -837,21 +860,22 @@ func syncOne(sid string, row, current map[string]any, known map[analysisKey]map[
 		imported[k] = v
 	}
 	imported["skill_id"] = sid
-	payload, err := importPayload(str(row["original_runtime"]), imported, sent, scope, "", "")
+	payload, err := importPayload(str(row["original_runtime"]), imported, sent, scope, origin.repository, origin.commit)
 	if err != nil {
-		return nil, nil, generated, err
+		return nil, nil, err
 	}
+	payload["redact_secrets"] = origin.redact
 	for k, v := range runtimeCompatibility(sid) {
 		payload["compatibility"].(map[string]any)[k] = v
 	}
 	result, err := syncPost(url, token, "/v1/skills/import", payload)
 	if err != nil {
-		return nil, nil, generated, err
+		return nil, nil, err
 	}
 	if _, ok := result["reused"]; !ok {
-		return nil, nil, generated, keyErr("reused")
+		return nil, nil, keyErr("reused")
 	}
-	return result, fingerprint(hash, payload["bundle"].(map[string]any)), generated, nil
+	return result, payload, nil
 }
 
 // syncOneGenerate writes a new model analysis to the cache (and the review queue when a reviewed

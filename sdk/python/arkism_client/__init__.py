@@ -1989,3 +1989,23 @@ class ArkismClient(BaseClient):
     def post_v1_skills_id_comparison_reference(self, id, body=None):
         """POST /v1/skills/{id}/comparison_reference — Save or clear a comparison file for the active approved skill"""
         return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/comparison_reference", None, body)
+
+    def post_v1_webhooks_git(self, body=None, headers=None):
+        """POST /v1/webhooks/git — GitHub push webhook of the skills repository (queues a skills sync); headers: X-GitHub-Event, X-Hub-Signature-256"""
+        return self.request("POST", "/v1/webhooks/git", None, body, headers=headers)
+
+    def get_v1_skill_gitops_status(self, query=None):
+        """GET /v1/skill-gitops/status — Skills repository settings of this server and the pushes queued since the last sync (human, read:skills)"""
+        return self.request("GET", "/v1/skill-gitops/status", query, None)
+
+    def get_v1_skill_gitops_drafts(self, query=None):
+        """GET /v1/skill-gitops/drafts — Drafted skill versions without a pull request, oldest first (human, read:skill_versions)"""
+        return self.request("GET", "/v1/skill-gitops/drafts", query, None)
+
+    def post_v1_skill_gitops_drafts_by_id_pr(self, id, body=None):
+        """POST /v1/skill-gitops/drafts/{id}/pr — Record the pull request opened for a draft version (human, write:skill_versions)"""
+        return self.request("POST", f"/v1/skill-gitops/drafts/{urllib.parse.quote(id, safe='')}/pr", None, body)
+
+    def post_v1_skill_gitops_apply(self, body=None):
+        """POST /v1/skill-gitops/apply — Activate the skills a merge on the skills branch imported and retire the deleted ones (human, apply:skills)"""
+        return self.request("POST", "/v1/skill-gitops/apply", None, body)
