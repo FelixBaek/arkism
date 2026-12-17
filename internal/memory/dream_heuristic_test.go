@@ -1,0 +1,148 @@
+package memory
+
+import (
+	"strings"
+	"testing"
+)
+
+// runDreamAgain runs the scope's dream job once more and returns the newest run.
+func (s dreamSeed) runAgain(t *testing.T) DreamRun {
+	t.Helper()
+	job, err := s.f.svc.Repo.Get(testCtx, colJobs, scopeA, dreamJobID(scopeA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.f.svc.runDream(testCtx, s.worker, job); err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.f.svc.ListDreamRuns(testCtx, s.f.human, scopeA, 1)
+	if err != nil || len(page.Items) == 0 {
+		t.Fatal("dream runs", page, err)
+	}
+	return page.Items[0].Run
+}
+
+func dreamSkipReasons(run DreamRun) map[string]string {
+	out := map[string]string{}
+	for _, k := range run.Skipped {
+		out[k.Target] = k.Reason
+	}
+	return out
+}
+
+func dreamChangeReasons(run DreamRun) map[string]string {
+	out := map[string]string{}
+	for _, c := range run.Changes {
+		out[c.Op+" "+c.Target] = c.Reason
+	}
+	return out
+}
+
+func captureOne(t *testing.T, f *fixture, event string, claim CaptureClaim) string {
+	t.Helper()
+	items := f.capture(f.agent, captureInput(scopeA, event, claim))
+	if len(items) != 1 || items[0].CandidateID == "" {
+		t.Fatal(event, items)
+	}
+	return items[0].CandidateID
+}
+
+// A claim captured with no risk (every MCP remember) is classified by the server's rules when no model
+// is configured: the person's own words become active, an inferred claim waits for the automated
+// reviewer and a private one for a person, none of them as not_classified.
+func TestDreamClassifiesUnclassifiedClaimsWithoutModel(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	stated := captureOne(t, f, "evt-heur-stated", explicit("prefers dark mode in every editor"))
+	inferred := captureOne(t, f, "evt-heur-inferred", CaptureClaim{Subject: "demo-ui", Text: "the team ships on Thursdays", Kind: "semantic", Basis: "inferred", Reason: "seen in chat"})
+	private := captureOne(t, f, "evt-heur-private", explicit("reach me at someone@example.com for builds"))
+
+	run := s.runAgain(t)
+	changes, skips := dreamChangeReasons(run), dreamSkipReasons(run)
+	if got := changes["approve memory_candidates/"+stated]; got != "auto_promoted low risk (heuristic)" {
+		t.Fatalf("stated claim: %q; changes %v skips %v", got, changes, skips)
+	}
+	if got := f.get(f.human, colMemories, scopeA, stated); got.Status != "active" {
+		t.Fatal("stated claim not active", got.Status)
+	}
+	if got := skips["memory_candidates/"+inferred]; got != "awaiting_review" {
+		t.Fatalf("inferred claim: %q, skips %v", got, skips)
+	}
+	if got := skips["memory_candidates/"+private]; got != "low_confidence" {
+		t.Fatalf("private claim: %q, skips %v", got, skips)
+	}
+	for target, reason := range skips {
+		if reason == "not_classified" {
+			t.Errorf("%s still not_classified", target)
+		}
+	}
+	for _, id := range []string{inferred, private} {
+		if st := s.status(t, "memory_candidates", id); st != "candidate" {
+			t.Errorf("%s = %s, want candidate", id, st)
+		}
+		// Nothing is stored: a later model classification takes the candidate as it is.
+		if r, _ := f.svc.Repo.Get(testCtx, "memory_candidates", scopeA, id); r.Classification != nil {
+			t.Errorf("%s: heuristic classification was stored", id)
+		}
+	}
+	// A held candidate is not judged again until it changes.
+	again := s.runAgain(t)
+	if _, ok := dreamSkipReasons(again)["memory_candidates/"+inferred]; ok {
+		t.Fatal("unchanged heuristic hold judged again")
+	}
+}
+
+// With a dream model configured nothing changes: an unclassified candidate waits as not_classified.
+// Once the server runs without a model, the candidate an earlier run left stuck is picked up.
+func TestDreamPicksUpStuckCandidateOnceModelIsGone(t *testing.T) {
+	t.Setenv("MEMORY_DREAM_MODEL_CALLS", "0") // configured but never called
+	s := newDreamSeed(t, nil)
+	f := s.f
+	f.svc.DreamModel = LLMConfig{Endpoint: "https://model.invalid/v1", APIKey: "test", Model: "dream-model"}
+	stuck := captureOne(t, f, "evt-heur-stuck", explicit("always answer in Korean"))
+
+	run := s.runAgain(t)
+	if got := dreamSkipReasons(run)["memory_candidates/"+stuck]; got != "not_classified" {
+		t.Fatalf("with a model: %q, want not_classified", got)
+	}
+	if st := s.status(t, "memory_candidates", stuck); st != "candidate" {
+		t.Fatal("with a model the candidate moved", st)
+	}
+
+	f.svc.DreamModel = LLMConfig{}
+	run = s.runAgain(t)
+	if got := dreamChangeReasons(run)["approve memory_candidates/"+stuck]; !strings.HasSuffix(got, "(heuristic)") {
+		t.Fatalf("stuck candidate not picked up: %q; skips %v", got, dreamSkipReasons(run))
+	}
+	if got := f.get(f.human, colMemories, scopeA, stuck); got.Status != "active" {
+		t.Fatal("stuck stated claim not active", got.Status)
+	}
+}
+
+func TestHeuristicClassification(t *testing.T) {
+	stated := []string{"basis:explicit_user"}
+	for name, tc := range map[string]struct {
+		in   Record
+		want string
+	}{
+		"stated":            {Record{Kind: "user", Tags: stated, Text: "likes tea"}, "low"},
+		"stated personal":   {Record{Kind: "user", Tags: stated, Text: "call 010-1234-5678"}, "high"},
+		"stated restricted": {Record{Kind: "user", Tags: stated, Text: "x", Sensitivity: "restricted"}, "high"},
+		"private marker":    {Record{Kind: "user", Tags: stated, Text: "<private>x</private>"}, "high"},
+		"inferred":          {Record{Kind: "semantic", Text: "ships Thursdays"}, "medium"},
+		"episodic":          {Record{Kind: "episodic", Text: "ran the tests"}, "high"},
+		"instruction":       {Record{Kind: "semantic", Tags: []string{"review:instruction_like"}, Text: "x"}, "high"},
+	} {
+		got := heuristicClassification(tc.in)
+		if got.Risk != tc.want || got.By != heuristicLabel {
+			t.Errorf("%s: %+v, want %s", name, got, tc.want)
+		}
+	}
+	// An unstated heuristic call never reaches the auto-promote confidence, even when that is lowered.
+	t.Setenv("MEMORY_AUTO_PROMOTE_CONFIDENCE", "0.7")
+	c := Record{Kind: "semantic", Text: "ships Thursdays"}
+	c.Classification = heuristicClassification(c)
+	if j := judgeCandidate(c, 0.5); j.action != "skip" || j.reason != "awaiting_review" {
+		t.Fatalf("unstated heuristic medium: %+v", j)
+	}
+}

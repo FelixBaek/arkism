@@ -442,7 +442,12 @@ func (d *dreamer) remember(target string, revision int64) {
 
 // skip leaves an item for a person: logged (up to the item limit, then counted) and remembered.
 func (d *dreamer) skip(target string, revision int64, reason string, confidence float64) {
-	d.remember(target, revision)
+	d.skipAs(target, target, revision, reason, confidence)
+}
+
+// skipAs is skip with the item remembered under key, which may differ from the reported target.
+func (d *dreamer) skipAs(key, target string, revision int64, reason string, confidence float64) {
+	d.remember(key, revision)
 	if len(d.run.Skipped) >= d.set.items {
 		d.run.SkippedMore++
 		return
@@ -610,13 +615,29 @@ func autoPromoteConfidence() float64 {
 // reviewer, not for a person. Below the dream's own floor the caller reports low_confidence.
 func unreviewedAction(c Record, confidence, minConfidence float64) (string, string) {
 	if statedByUser(c) || confidence >= autoPromoteConfidence() || confidence < minConfidence {
-		return "approve", "auto_promoted " + c.Classification.Risk + " risk"
+		return "approve", "auto_promoted " + c.Classification.Risk + " risk" + heuristicNote(c)
 	}
 	return "skip", "awaiting_review"
 }
 
 // statedByUser reports a claim taken from the person's own explicit words (basis explicit_user).
 func statedByUser(r Record) bool { return slices.Contains(r.Tags, "basis:explicit_user") }
+
+// classifiedConfidence is the confidence a candidate's risk call gives. A failed meaning check lowers it;
+// a heuristic call on a claim the person did not state stays below the auto-promote confidence.
+func classifiedConfidence(c Record) float64 {
+	confidence := riskConfidence[c.Classification.Risk]
+	for _, check := range c.Classification.Semantic {
+		if !check.OK {
+			confidence -= 0.2
+			break
+		}
+	}
+	if heuristicJudged(c) && !statedByUser(c) {
+		confidence = min(confidence, autoPromoteConfidence()-0.01)
+	}
+	return confidence
+}
 
 // judgeCandidate turns the classifier's stored advice into an action. A failed meaning check lowers
 // confidence; a contradiction with no known order always waits for a person.
@@ -625,13 +646,7 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	if cl == nil {
 		return candidateJudgement{action: "skip", reason: "not_classified"}
 	}
-	j := candidateJudgement{confidence: riskConfidence[cl.Risk]}
-	for _, check := range cl.Semantic {
-		if !check.OK {
-			j.confidence -= 0.2
-			break
-		}
-	}
+	j := candidateJudgement{confidence: classifiedConfidence(c)}
 	verdict := ""
 	if cl.Verdict != nil {
 		verdict = cl.Verdict.Action
@@ -669,7 +684,16 @@ func (d *dreamer) candidates(ctx context.Context) error {
 	for _, c := range rows {
 		target := "memory_candidates/" + c.ID
 		// Lessons wait as candidates for skill promotion (dream_skill.go); held ones for their conflict.
-		if slices.Contains(c.Tags, dreamUndoneTag) || c.Kind == "lesson" || c.ConflictID != "" || d.skipped(target, c.Revision) {
+		if slices.Contains(c.Tags, dreamUndoneTag) || c.Kind == "lesson" || c.ConflictID != "" {
+			continue
+		}
+		// Without a model, an unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
+		c = d.classifyWithoutModel(c)
+		key := target
+		if heuristicJudged(c) {
+			key = heuristicSkipKey(target)
+		}
+		if d.skipped(key, c.Revision) {
 			continue
 		}
 		if d.stop() {
@@ -680,7 +704,7 @@ func (d *dreamer) candidates(ctx context.Context) error {
 			j = d.judgeContradiction(ctx, c, j)
 		}
 		if j.action == "skip" {
-			d.skip(target, c.Revision, j.reason, j.confidence)
+			d.skipAs(key, target, c.Revision, j.reason, j.confidence)
 			continue
 		}
 		if err := d.settle(ctx, c, j); err != nil {
