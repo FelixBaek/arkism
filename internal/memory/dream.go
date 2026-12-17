@@ -164,7 +164,7 @@ func dreamReview(ctx context.Context, review *CandidateReviewInput, d Decision) 
 
 // reviewerMayDecide: an explicit review by a person, or an automated one from the worker's dream run.
 func reviewerMayDecide(ctx context.Context, review *CandidateReviewInput, d Decision) bool {
-	return dreamReview(ctx, review, d) || !review.Automated && d.Role == roleHuman
+	return dreamReview(ctx, review, d) || reconcileReview(review, d) || !review.Automated && d.Role == roleHuman
 }
 
 func dreamJobID(scope Scope) string { return "dream-" + ContentHash(structuredText(scope)) }
@@ -306,6 +306,10 @@ type dreamer struct {
 	limit      string     // the first limit a stage hit
 	since      *time.Time // the previous run, nil before the first
 	demotedNow []string   // skills this run took a version back from
+	// role and reconcile are set only by a write-time reconcile (capture_reconcile.go): the caller's
+	// role decides and the review is the caller's own; a dream run is the worker's (service).
+	role      string
+	reconcile bool
 }
 
 // dream checks the worker's grants, stores the run report and applies what it may. Each stage (pair
@@ -723,7 +727,7 @@ var errReplaceRefused = errors.New("dream: replaced memory changed")
 
 // review decides c and, in the same transaction, supersedes olds with the approved memory and logs the change.
 func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, olds []*Record, rows []dreamRow) error {
-	in := CandidateReviewInput{Automated: true, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
+	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
 	switch j.action {
 	case "reject":
 		in.Reason = "dream: " + j.reason
@@ -767,7 +771,7 @@ func (d *dreamer) supersedeWith(ctx context.Context, tx Tx, next string, olds []
 		}
 		mark := ConflictInput{Scope: d.scope, Memories: []Ref{{Collection: colMemories, ID: old.ID, Revision: old.Revision}, {Collection: colMemories, ID: cur.ID, Revision: cur.Revision}},
 			Action: "mark", Hold: "both", Reason: "dream: " + reason}
-		if err = supersedeInTx(ctx, tx, mark, d.principal, roleService); changed(err) {
+		if err = supersedeInTx(ctx, tx, mark, d.principal, cmp.Or(d.role, roleService)); changed(err) {
 			return errors.Join(errReplaceRefused, err)
 		} else if err != nil {
 			return err

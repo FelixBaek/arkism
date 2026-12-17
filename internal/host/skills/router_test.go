@@ -465,8 +465,18 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 	if canon(t, claim["keywords"]) != `["deploy"]` || canon(t, claim["tags"]) != `["release"]` || canon(t, claim["metadata"]) != `{"channel":"chat"}` || canon(t, claim["entities"]) != `[{"name":"Falcon"}]` {
 		t.Fatal(claim)
 	}
+	if _, set := (*calls)[1].payload.(map[string]any)["reconcile"]; set {
+		t.Fatal("reconcile sent without being asked for")
+	}
+	call(t, "remember", `{"text":"Falcon ships Mondays","reconcile":"sync"}`)
+	if (*calls)[2].payload.(map[string]any)["reconcile"] != "sync" {
+		t.Fatal("reconcile not passed", (*calls)[2].payload)
+	}
+	if _, err := callTool("remember", j(t, `{"text":"Falcon ships Mondays","reconcile":"now"}`)); err == nil || len(*calls) != 3 {
+		t.Fatal("an unknown reconcile mode was sent")
+	}
 	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 1334), json123()} {
-		if _, err := remember(text, "decision", nil, nil); err == nil {
+		if _, err := remember(text, "decision", nil, nil, ""); err == nil {
 			t.Fatal(text)
 		}
 	}

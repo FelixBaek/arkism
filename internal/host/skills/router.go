@@ -1271,7 +1271,7 @@ func memoryPathTexts(m map[string]any) []string {
 // remember submits one memory candidate; supersedes (propose_memory_update) makes it a
 // correction of that memory, which a person's approval alone retires. labels carries the
 // optional tags, metadata and entities onto the candidate; the server validates them.
-func remember(text, kind any, supersedes, labels map[string]any) (host.Obj, error) {
+func remember(text, kind any, supersedes, labels map[string]any, reconcile string) (host.Obj, error) {
 	t, ok := text.(string)
 	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr([]string{"user", "decision", "procedural", "lesson"}, str(kind)) || !isString(kind) {
 		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
@@ -1288,13 +1288,17 @@ func remember(text, kind any, supersedes, labels map[string]any) (host.Obj, erro
 	if supersedes != nil {
 		claim["supersedes"] = supersedes
 	}
-	result, err := routerRequest("/v1/capture", map[string]any{
+	body := map[string]any{
 		"scope":     host.Scope(),
 		"generator": map[string]any{"model": "external-agent", "prompt_version": "memory-mcp-v1", "pipeline_version": "memory-mcp-v1"},
 		"event": map[string]any{"id": "mcp:" + randHex(16), "type": "turn_completed", "origin_product": origin,
 			"occurred_at": isoMillis(time.Now())},
 		"claims": []any{claim},
-	})
+	}
+	if reconcile != "" { // unset leaves the server default (MEMORY_RECONCILE)
+		body["reconcile"] = reconcile
+	}
+	result, err := routerRequest("/v1/capture", body)
 	if err != nil {
 		return nil, err
 	}
@@ -1697,7 +1701,11 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 		}
 		labels["entities"] = stated
 	}
-	v, err := remember(arg(args, "text", ""), arg(args, "kind", "decision"), supersedes, labels)
+	reconcile, ok := arg(args, "reconcile", "").(string)
+	if !ok || reconcile != "" && reconcile != "async" && reconcile != "sync" {
+		return nil, errors.New("reconcile must be async or sync")
+	}
+	v, err := remember(arg(args, "text", ""), arg(args, "kind", "decision"), supersedes, labels, reconcile)
 	if err != nil {
 		return nil, err
 	}

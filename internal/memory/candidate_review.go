@@ -23,6 +23,8 @@ type CandidateReviewInput struct {
 	Occurred *RecallTimeWindow `json:"occurred,omitempty"`
 	// inTx runs inside the review's transaction with the record it settled (the dream logs its change there).
 	inTx func(context.Context, Tx, Record) error
+	// reconcile marks the write-time reconcile's review of the caller's new candidate (capture_reconcile.go).
+	reconcile bool
 }
 type ReviewDecision struct {
 	ReceiptID string    `json:"receipt_id,omitempty" bson:"receipt_id,omitempty"`

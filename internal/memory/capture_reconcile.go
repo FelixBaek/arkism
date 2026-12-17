@@ -1,0 +1,433 @@
+package memory
+
+// Write-time reconcile: with MEMORY_RECONCILE=sync, or reconcile "sync" on one capture request, a
+// captured claim is compared with the closest active memories of its scope right away instead of
+// waiting for the scope's dream (dream.go). The decision is one of
+//
+//	ADD        the claim is new: it stays a review candidate, decided as before (merge gate, dream, person)
+//	NOOP       it repeats an active memory: the candidate is rejected as a duplicate and that memory's id returned
+//	UPDATE     it is a newer version of active memories: it is approved and supersedes them
+//	INVALIDATE it makes active memories wrong: it is approved and supersedes them
+//
+// Without the dream model only an exact or near-exact duplicate is decided (NOOP); everything else is
+// ADD, and nothing is ever invalidated. A change is applied through the dream's own review path
+// (dreamer.settle): the same supersession, audit, history links and a stored dream run with trigger
+// "sync" that a person can undo like any dream run. Anything the reconcile cannot or may not decide
+// (time out, search or model failure, low confidence, a memory a person wrote or stated, a standing
+// rule, a caller without the grants, MEMORY_DREAM=manual) falls back to ADD, so the async dream and
+// the review queue handle it as before. It never fails the capture.
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const (
+	reconcileAsync = "async"
+	reconcileSync  = "sync"
+
+	reconcileAdd        = "ADD"
+	reconcileUpdate     = "UPDATE"
+	reconcileInvalidate = "INVALIDATE"
+	reconcileNoop       = "NOOP"
+
+	// reconcileK is how many similar active memories a decision looks at.
+	reconcileK = 5
+	// defaultReconcileTimeout bounds the search and the model call of one claim (MEMORY_RECONCILE_TIMEOUT).
+	defaultReconcileTimeout = 5 * time.Second
+	// defaultReconcileSimilarity is the cosine similarity a memory needs to be compared at all
+	// (MEMORY_RECONCILE_SIMILARITY); a memory found only by words needs reconcileWordOverlap of the claim's words.
+	defaultReconcileSimilarity = 0.75
+	reconcileWordOverlap       = 0.3
+	// reconcileNearDuplicate is the share of distinct words two texts must have in common to count as
+	// the same statement without a model.
+	reconcileNearDuplicate = 0.9
+)
+
+var reconcileActions = []string{reconcileAdd, reconcileUpdate, reconcileInvalidate, reconcileNoop}
+
+// ReconcileResult is the write-time decision on one captured claim. Reason is a code, never memory text.
+type ReconcileResult struct {
+	Action    string   `json:"action"` // ADD | UPDATE | INVALIDATE | NOOP
+	TargetIDs []string `json:"target_ids"`
+	Reason    string   `json:"reason"`
+}
+
+func reconcileAdded(reason string) ReconcileResult {
+	return ReconcileResult{Action: reconcileAdd, TargetIDs: []string{}, Reason: reason}
+}
+
+// validReconcileMode accepts the request option: empty (the server default), async or sync.
+func validReconcileMode(mode string) bool {
+	return mode == "" || mode == reconcileAsync || mode == reconcileSync
+}
+
+// reconcileMode is the request's option, else MEMORY_RECONCILE, else async.
+func reconcileMode(requested string) string {
+	if requested != "" {
+		return requested
+	}
+	if os.Getenv("MEMORY_RECONCILE") == reconcileSync {
+		return reconcileSync
+	}
+	return reconcileAsync
+}
+
+func reconcileTimeout() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("MEMORY_RECONCILE_TIMEOUT")); err == nil && d >= 100*time.Millisecond && d <= time.Minute {
+		return d
+	}
+	return defaultReconcileTimeout
+}
+
+func reconcileSimilarity() float64 {
+	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_RECONCILE_SIMILARITY"), 64); err == nil && f >= 0.5 && f <= 1 {
+		return f
+	}
+	return defaultReconcileSimilarity
+}
+
+// captureSettle finishes a captured candidate: the write-time reconcile when asked for, then the merge
+// gate and the review queue as before.
+func (s *Service) captureSettle(ctx context.Context, token string, in CaptureInput, scope Scope, cand Record, item CaptureItem) CaptureItem {
+	if reconcileMode(in.Reconcile) == reconcileSync {
+		res := s.reconcileCandidate(ctx, token, scope, cand, in.gateUntil)
+		item.Reconcile = &res
+		switch res.Action {
+		case reconcileNoop:
+			item.Status, item.Reason, item.MemoryID = "merged", "duplicate_memory", res.TargetIDs[0]
+			return item
+		case reconcileUpdate, reconcileInvalidate:
+			item.Status, item.Reason, item.MemoryID = "accepted", "reconciled", cand.ID // the approved memory keeps the candidate's id
+			return item
+		}
+	}
+	if s.captureMergeGate(ctx, token, in, scope, cand) {
+		item.Status, item.Reason = "candidate", "merge_proposed"
+		return item
+	}
+	// Authorship describes evidence, not consent to store the extracted wording.
+	item.Status, item.Reason = "candidate", "review_required"
+	return item
+}
+
+// reconciler is one claim's write-time decision in progress: a one-item dream run under the caller.
+type reconciler struct {
+	d     *dreamer
+	actor Decision
+	cand  Record
+}
+
+// reconcileCandidate decides cand against its scope's active memories and applies the decision. The
+// decision ends at MEMORY_RECONCILE_TIMEOUT, and never after until (the capture request's gate budget),
+// so a request with many claims stays bounded too.
+func (s *Service) reconcileCandidate(ctx context.Context, token string, scope Scope, cand Record, until time.Time) ReconcileResult {
+	actor, ok := ctx.Value(requestActorKey{}).(Decision)
+	if !ok || s.Repo == nil || cand.Status != "candidate" || cand.Kind == "lesson" || cand.ConflictID != "" {
+		return reconcileAdded("not_eligible")
+	}
+	now := time.Now().UTC()
+	deadline := now.Add(reconcileTimeout())
+	if !until.IsZero() && until.Before(deadline) {
+		deadline = until
+	}
+	if !deadline.After(now) {
+		return reconcileAdded("timeout")
+	}
+	run := &DreamRun{Trigger: reconcileSync, StartedAt: now, Outcome: "running", Changes: []DreamChange{}, Skipped: []DreamSkip{}, seen: map[string]int64{}}
+	set := dreamConfig()
+	set.items = 1
+	d := &dreamer{s: s, token: token, scope: scope, set: set, run: run, known: map[string]int64{}, runID: "dream-run-" + ID(),
+		deadline: deadline, principal: actor.PrincipalID, role: actor.Role, reconcile: true}
+	r := &reconciler{d: d, actor: actor, cand: cand}
+	decideCtx, cancel := context.WithDeadline(ctx, d.deadline)
+	res, confidence := r.decide(decideCtx)
+	cancel()
+	if res.Action == reconcileAdd {
+		return res
+	}
+	return r.apply(ctx, res, confidence)
+}
+
+// decide finds the closest active memories and picks an action: deterministic duplicates first,
+// then the model when one is configured.
+func (r *reconciler) decide(ctx context.Context) (ReconcileResult, float64) {
+	similar, vec, space, _, err := r.d.s.similarMemories(ctx, r.d.token, r.actor, r.d.scope, r.cand, reconcileK)
+	if err != nil {
+		return reconcileAdded(timeoutOr(ctx, "search_unavailable")), 0
+	}
+	near := reconcileNeighbours(r.cand, similar, vec, space, reconcileSimilarity())
+	if len(near) == 0 {
+		return reconcileAdded("no_similar_memory"), 0
+	}
+	if id, confidence := duplicateOf(r.cand, near); id != "" {
+		return ReconcileResult{Action: reconcileNoop, TargetIDs: []string{id}, Reason: "duplicate"}, confidence
+	}
+	if !r.d.modelReady() {
+		return reconcileAdded("no_duplicate"), 0
+	}
+	return r.ask(ctx, near)
+}
+
+// timeoutOr is "timeout" when ctx ran out, else reason.
+func timeoutOr(ctx context.Context, reason string) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return reason
+}
+
+// reconcileNeighbours keeps the similar memories close enough to compare: by stored vector when the
+// memory and the query share an embedding space, else by the share of the claim's words it repeats.
+func reconcileNeighbours(cand Record, similar []Record, vec []float64, space string, threshold float64) []Record {
+	words := reconcileWords(cand.Text)
+	out := []Record{}
+	for _, m := range similar {
+		if m.ID == cand.ID || m.Status != statusActive || m.ConflictID != "" {
+			continue
+		}
+		if m.Embedding != nil && m.Embedding.Space == space && len(vec) > 0 {
+			if cosine(vec, m.Embedding.Vector) >= threshold {
+				out = append(out, m)
+			}
+			continue
+		}
+		if overlap(words, reconcileWords(m.Text)) >= reconcileWordOverlap {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// duplicateOf is the memory cand repeats word for word (confidence 1) or nearly (0.9), "" when none.
+func duplicateOf(cand Record, near []Record) (string, float64) {
+	words := reconcileWords(cand.Text)
+	best, score := "", 0.0
+	for _, m := range near {
+		other := reconcileWords(m.Text)
+		if j := jaccard(words, other); j > score && j >= reconcileNearDuplicate {
+			best, score = m.ID, j
+		}
+	}
+	if best == "" {
+		return "", 0
+	}
+	if score == 1 {
+		return best, 1
+	}
+	return best, 0.9
+}
+
+// reconcileWords are the lower-cased letter and digit runs of text, as a set.
+func reconcileWords(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		out[w] = true
+	}
+	return out
+}
+
+func jaccard(a, b map[string]bool) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	common := 0
+	for w := range a {
+		if b[w] {
+			common++
+		}
+	}
+	return float64(common) / float64(len(a)+len(b)-common)
+}
+
+// overlap is the share of a's words b also has.
+func overlap(a, b map[string]bool) float64 {
+	if len(a) == 0 {
+		return 0
+	}
+	common := 0
+	for w := range a {
+		if b[w] {
+			common++
+		}
+	}
+	return float64(common) / float64(len(a))
+}
+
+// reconcileVerdict is the model's strict answer.
+type reconcileVerdict struct {
+	Action     string   `json:"action"`
+	TargetIDs  []string `json:"target_ids"`
+	Confidence float64  `json:"confidence"`
+}
+
+const reconcileSystem = `You keep a person's long-term memory consistent. You get one NEW statement and numbered EXISTING memories (id, tab, kind, tab, text).
+Decide one action:
+- NOOP: NEW says nothing an EXISTING memory does not already say. target_ids: that one memory.
+- UPDATE: NEW is a newer or more exact version of EXISTING memories about the same thing. target_ids: those memories.
+- INVALIDATE: NEW shows EXISTING memories are wrong or no longer true. target_ids: those memories.
+- ADD: NEW is a different fact. target_ids: [].
+Use only ids from the list. confidence is how sure you are, 0 to 1. Answer with JSON only:
+{"action":"ADD|UPDATE|INVALIDATE|NOOP","target_ids":["id"],"confidence":0.0}`
+
+// ask asks the dream model for the action; only memories whose text may leave the server are offered.
+func (r *reconciler) ask(ctx context.Context, near []Record) (ReconcileResult, float64) {
+	now := time.Now()
+	offered := map[string]bool{}
+	var b strings.Builder
+	b.WriteString("NEW\t" + r.cand.Kind + "\t" + r.cand.Text + "\nEXISTING\n")
+	for _, m := range near {
+		if dreamable(m, now) {
+			offered[m.ID] = true
+			b.WriteString(m.ID + "\t" + m.Kind + "\t" + m.Text + "\n")
+		}
+	}
+	if len(offered) == 0 || hasPrivateMarker(r.cand.Text) || r.cand.Sensitivity == "restricted" {
+		return reconcileAdded("model_not_allowed"), 0
+	}
+	r.d.run.Model = r.d.s.DreamModel.Model
+	var v reconcileVerdict
+	if ok, _ := r.d.ask(ctx, "reconcile", reconcileSystem, b.String(), &v); !ok {
+		return reconcileAdded(timeoutOr(ctx, "model_unavailable")), 0
+	}
+	if !validReconcileVerdict(v, offered) {
+		return reconcileAdded("model_invalid"), 0
+	}
+	res := ReconcileResult{Action: v.Action, TargetIDs: slices.Clone(v.TargetIDs), Reason: "model"}
+	if res.Action == reconcileAdd {
+		res.TargetIDs = []string{}
+	}
+	return res, v.Confidence
+}
+
+// validReconcileVerdict: a known action, ids only from the offered list and each once, as many as the action takes.
+func validReconcileVerdict(v reconcileVerdict, offered map[string]bool) bool {
+	n := len(v.TargetIDs)
+	if !slices.Contains(reconcileActions, v.Action) || v.Confidence < 0 || v.Confidence > 1 || n > reconcileK {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, id := range v.TargetIDs {
+		if !offered[id] || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	switch v.Action {
+	case reconcileAdd:
+		return n == 0
+	case reconcileNoop:
+		return n == 1
+	}
+	return n >= 1
+}
+
+// apply carries out a NOOP, UPDATE or INVALIDATE through the dream's review path and logs it as a
+// dream run with trigger sync. Anything refused falls back to ADD.
+func (r *reconciler) apply(ctx context.Context, res ReconcileResult, confidence float64) ReconcileResult {
+	if reason := r.refusal(ctx, res, confidence); reason != "" {
+		if res.Action != reconcileNoop && reason != "low_confidence" {
+			r.propose(ctx, res)
+		}
+		return reconcileAdded(reason)
+	}
+	if !r.permitted(ctx) {
+		return reconcileAdded("not_permitted")
+	}
+	if err := r.d.save(ctx, true); err != nil {
+		return reconcileAdded("not_applied")
+	}
+	j := candidateJudgement{action: "reject", reason: "reconcile duplicate of " + res.TargetIDs[0], confidence: confidence}
+	if res.Action != reconcileNoop {
+		j = candidateJudgement{action: "supersede", op: "supersede", reason: "reconcile " + strings.ToLower(res.Action) + " of " + strings.Join(res.TargetIDs, ","), confidence: confidence, replaces: res.TargetIDs}
+	}
+	err := r.d.settle(ctx, r.cand, j)
+	finished := time.Now().UTC()
+	r.d.run.Outcome, r.d.run.FinishedAt = "ok", &finished
+	// Best effort: the change and its log entry already committed together (logInTx).
+	_ = r.d.save(ctx, false)
+	if err != nil || len(r.d.run.Changes) != 1 {
+		reason := "not_applied"
+		if len(r.d.run.Skipped) > 0 {
+			reason = r.d.run.Skipped[len(r.d.run.Skipped)-1].Reason
+		}
+		return reconcileAdded(reason)
+	}
+	return res
+}
+
+// refusal is why a decision may not be applied now ("" when it may). Retiring a memory needs the
+// confidence the dream asks of an unreviewed candidate (autoPromoteConfidence); dropping a duplicate
+// needs the dream's floor. A caller that is not a person never retires what a person wrote or stated,
+// or a standing rule.
+func (r *reconciler) refusal(ctx context.Context, res ReconcileResult, confidence float64) string {
+	floor := autoPromoteConfidence()
+	if res.Action == reconcileNoop || statedByUser(r.cand) {
+		floor = r.d.set.minConfidence
+	}
+	if confidence < floor {
+		return "low_confidence"
+	}
+	if res.Action == reconcileNoop || r.actor.Role == roleHuman {
+		return ""
+	}
+	for _, id := range res.TargetIDs {
+		old, err := r.d.s.Repo.Get(ctx, colMemories, r.d.scope, id)
+		if err != nil {
+			return "target_unavailable"
+		}
+		if humanPinned(old) && !userStated(r.cand) {
+			return "needs_person"
+		}
+	}
+	return ""
+}
+
+// humanPinned: a person wrote or stated the memory, or it is a standing rule.
+func humanPinned(r Record) bool {
+	return r.CreatedByType == roleHuman || userStated(r) || statedByUser(r) || ruleOf(r) != ""
+}
+
+// permitted: the caller may make the change itself, as the dream worker may: the review and
+// transition grants in this scope, a person or an automated principal, and MEMORY_DREAM not manual.
+func (r *reconciler) permitted(ctx context.Context) bool {
+	if !r.d.set.auto || r.actor.Role != roleHuman && r.actor.Role != roleAgent && r.actor.Role != roleService {
+		return false
+	}
+	for _, action := range []string{"transition:memory_candidates", "transition:" + colMemories} {
+		who, err := r.d.s.authorize(ctx, r.d.token, action, r.d.scope, "", "")
+		if err != nil || who.PrincipalID != r.actor.PrincipalID || !who.ContentSafe {
+			return false
+		}
+	}
+	return true
+}
+
+// propose leaves the decision for a person when the reconcile may not retire a memory: an invalidation
+// proposal per target, as propose_invalidation makes. Best effort; the candidate waits in review anyway.
+func (r *reconciler) propose(ctx context.Context, res ReconcileResult) {
+	reason := "outdated"
+	if res.Action == reconcileInvalidate {
+		reason = "incorrect"
+	}
+	for _, id := range res.TargetIDs {
+		old, err := r.d.s.Repo.Get(ctx, colMemories, r.d.scope, id)
+		if err != nil {
+			continue
+		}
+		ref := Ref{Collection: colMemories, ID: old.ID, Revision: old.Revision}
+		_, _ = r.d.s.ProposeMaintenance(ctx, r.d.token, MaintenanceInput{Scope: r.d.scope, Proposal: MaintenanceProposal{Type: invalidationType, Memory: &ref, Reason: reason}})
+	}
+}
+
+// reconcileReview: the automated review a write-time reconcile makes of the caller's own new candidate
+// (dreamer.reconcile), by an agent or service principal, while MEMORY_DREAM is auto.
+func reconcileReview(review *CandidateReviewInput, d Decision) bool {
+	return review.Automated && review.reconcile && (d.Role == roleAgent || d.Role == roleService) && dreamConfig().auto
+}
