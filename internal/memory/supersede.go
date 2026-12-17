@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -80,6 +81,7 @@ func (s *Service) Supersede(ctx context.Context, token, id string, in SupersedeI
 		old.Revision++
 		old.UpdatedAt = now
 		next.UpdatedAt = now
+		hadRule := ruleOf(next) != ""
 		relation, e := linkSupersession(&old, &next, in.Reason, actor.PrincipalID, now)
 		if e != nil {
 			return e
@@ -96,6 +98,9 @@ func (s *Service) Supersede(ctx context.Context, token, id string, in SupersedeI
 			return e
 		}
 		if e = insertSourceRecord(ctx, tx, "memory_relations", relation); e != nil {
+			return e
+		}
+		if e = adoptKeptRule(ctx, tx, next, hadRule, actor); e != nil {
 			return e
 		}
 		if e = enqueue(ctx, tx, "memories", next); e != nil {
@@ -187,6 +192,32 @@ func newSupersedeMemory(in SupersedeInput, old Record, clean CreateInput, inspec
 	return next, nil
 }
 
+// keepRule: a correction of a rule stays a rule. A memory that replaces a procedural one takes its kind when
+// it was extracted as a decision or a fact ("pnpm 대신 이제부터 bun을 써" came back as a decision), and its
+// always/never rule when it has none, so the next session still gets it as an instruction (E2E round 3, B1).
+// It reports whether next gained the rule, so the caller adopts it as the active directive.
+func keepRule(old, next *Record) bool {
+	if old.Kind != "procedural" || next.Kind != "decision" && next.Kind != "semantic" && next.Kind != "procedural" {
+		return false
+	}
+	next.Kind = "procedural"
+	rule := ruleOf(*old)
+	if rule == "" || ruleOf(*next) != "" {
+		return false
+	}
+	next.Tags = append(slices.Clip(next.Tags), ruleTagPrefix+rule)
+	return true
+}
+
+// adoptKeptRule makes a rule next took over from the memory it replaced (keepRule) the active directive, as
+// approving a rule does; the replaced memory's directive retires with it.
+func adoptKeptRule(ctx context.Context, tx Tx, next Record, hadRule bool, d Decision) error {
+	if hadRule || ruleOf(next) == "" {
+		return nil
+	}
+	return ruleDirective(ctx, tx, next, d)
+}
+
 // Both callers set final states/revisions before constructing historical links.
 func linkSupersession(old, next *Record, reason, actor string, now time.Time) (Record, error) {
 	if old.Scope != next.Scope || old.ID == next.ID || old.Status != "superseded" || next.Status != "active" || len(next.Supersedes) >= 64 {
@@ -195,6 +226,7 @@ func linkSupersession(old, next *Record, reason, actor string, now time.Time) (R
 	if !liveAt(*next, now) {
 		return Record{}, ErrConflict
 	}
+	keepRule(old, next)
 	oldRef := Ref{Collection: "memories", ID: old.ID, Revision: old.Revision}
 	nextRef := Ref{Collection: "memories", ID: next.ID, Revision: next.Revision}
 	old.SupersededBy = &nextRef
