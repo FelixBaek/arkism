@@ -31,6 +31,9 @@ func serveDaemon(ctx context.Context, svc *memory.Service, cfg daemonOptions) er
 func serveDaemonHTTP(ctx context.Context, svc *memory.Service, cfg daemonOptions, control *desktopcontrol.Controller) error {
 	handler := memory.Handler(svc)
 	if cfg.Recovery {
+		if svc.Public != nil {
+			return errors.New("recovery mode is local only: turn ARKISM_PUBLIC off")
+		}
 		handler = memory.RecoveryHandler(svc)
 	}
 	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
@@ -38,6 +41,11 @@ func serveDaemonHTTP(ctx context.Context, svc *memory.Service, cfg daemonOptions
 	if err != nil {
 		return err
 	}
+	secured, err := publicListener(svc.Public, listener)
+	if err != nil {
+		return errors.Join(err, listener.Close())
+	}
+	listener = secured
 	background, err := newDaemonDynamicsBackground(ctx, svc, cfg, control)
 	if err != nil {
 		return errors.Join(err, listener.Close())

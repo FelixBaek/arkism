@@ -73,6 +73,11 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 			respond(w, nil, err)
 			return
 		}
+		if c := publicClientFrom(r.Context()); c != nil && c.public && m.service.Public != nil && !m.service.Public.PublicPrincipal(actor.PrincipalID) {
+			// Public mode: only API-key and OAuth principals act from the internet.
+			respond(w, nil, ErrDenied)
+			return
+		}
 		captureBound := actor.PrincipalID == "pc-capture" && captureRuntimeWrite(r)
 		reviewBound := actor.PrincipalID == "pc-reviewer" && (policy.action == "review:memory_candidates" || policy.action == "classify:memory_candidates")
 		if m.service.CaptureRuntimeID != "" && (captureBound || reviewBound) && r.Header.Get(captureRuntimeHeader) == "" {
