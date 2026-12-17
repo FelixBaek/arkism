@@ -1,6 +1,6 @@
 [project]
 name = "arkism-client"
-version = "0.2.0"
+version = "0.2.1"
 description = "Thin client for the Arkism memory server API (generated from api/openapi.yaml)"
 license = "MIT"
 license-files = ["LICENSE"]
