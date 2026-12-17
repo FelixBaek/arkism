@@ -16,7 +16,7 @@ import (
 // ARKISM_RECALL_LANE_WEIGHTS, e.g. "graph=2,temporal=4"); a lane named nowhere weighs 1.
 
 // recallLaneNames are the recall lanes, in the fixed order hits list them.
-var recallLaneNames = []string{"exact", "keyword", "vector", "relation", "temporal", "graph", "causal", "semantic"}
+var recallLaneNames = []string{"exact", "keyword", "vector", "relation", "temporal", "graph", "causal", "semantic", "entity_graph"}
 
 const (
 	laneWeightMin = 0.25
@@ -78,5 +78,5 @@ func laneWeight(weights map[string]float64, reasons []string) float64 {
 }
 
 func isNeighborReason(r string) bool {
-	return r == reasonGraph || r == reasonCausal || r == reasonSemantic
+	return r == reasonGraph || r == reasonCausal || r == reasonSemantic || r == reasonEntityGraph
 }

@@ -82,7 +82,7 @@ type DreamRun struct {
 
 // DreamChange is one automatic change. Rows hold what undo needs; the rest is the readable summary.
 type DreamChange struct {
-	Op         string     `json:"op" bson:"op"` // approve | edit_approve | reject | supersede | expire | archive | resolve | merge | insight | promote_skill | demote_skill
+	Op         string     `json:"op" bson:"op"` // approve | edit_approve | reject | supersede | expire | archive | resolve | merge | insight | relate | promote_skill | demote_skill
 	Target     string     `json:"target" bson:"target"`
 	Reason     string     `json:"reason" bson:"reason"`
 	Confidence float64    `json:"confidence" bson:"confidence"`
@@ -119,6 +119,9 @@ type dreamSettings struct {
 	idle, every, timeLimit time.Duration
 	items, modelCalls      int
 	minConfidence          float64
+	// triples and tripleMin bound the triple stage (dream_triples.go).
+	triples   int
+	tripleMin float64
 }
 
 type dreamRunKey struct{}
@@ -153,6 +156,7 @@ func dreamConfig() dreamSettings {
 	if n, err := strconv.Atoi(os.Getenv("MEMORY_DREAM_MODEL_CALLS")); err == nil && n >= 0 && n <= 100 {
 		set.modelCalls = n
 	}
+	dreamTripleConfig(&set)
 	return set
 }
 
@@ -310,7 +314,7 @@ type dreamer struct {
 
 // dream checks the worker's grants, stores the run report and applies what it may. Each stage (pair
 // proposals, open contradictions, review entries, merging paraphrases, insights, skill promotion,
-// expiry, archiving) gets its own item limit and an even share of the time left, so a full first stage never
+// relation triples, expiry, archiving) gets its own item limit and an even share of the time left, so a full first stage never
 // starves the others. The generative stages share the run's model calls (dream_model.go).
 func (s *Service) dream(ctx context.Context, token string, scope Scope, set dreamSettings, run *DreamRun) (*DreamRun, error) {
 	run.Outcome, run.Changes, run.Skipped = "running", []DreamChange{}, []DreamSkip{}
@@ -342,7 +346,7 @@ func (s *Service) dream(ctx context.Context, token string, scope Scope, set drea
 	if d.modelReady() {
 		run.Model = s.DreamModel.Model
 	}
-	steps := []func(context.Context) error{d.maintenance, d.contradictions, d.candidates, d.consolidate, d.insights, d.skills, d.expire, d.archive}
+	steps := []func(context.Context) error{d.maintenance, d.contradictions, d.candidates, d.consolidate, d.insights, d.triples, d.skills, d.expire, d.archive}
 	for i, step := range steps {
 		now := time.Now()
 		d.stageFrom, d.stageEnd = len(run.Changes), now.Add(d.deadline.Sub(now)/time.Duration(len(steps)-i))
@@ -464,6 +468,9 @@ func (d *dreamer) snapshot(ctx context.Context, refs ...Ref) ([]dreamRow, []*Rec
 // is never taken for the dream's own.
 func afterRevisions(ctx context.Context, tx Tx, scope Scope, rows []dreamRow) error {
 	for i := range rows {
+		if rows[i].Collection == dreamRelationRows {
+			continue // a graph relation has no revision; undo matches it by its run
+		}
 		r, err := tx.Get(ctx, rows[i].Collection, scope, rows[i].ID)
 		if err != nil {
 			return err

@@ -72,3 +72,38 @@ func TestSearchKnowledgeWithoutAgentIdentity(t *testing.T) {
 		t.Fatal("blank query accepted")
 	}
 }
+
+func TestSearchKnowledgeIncludeGraphAddsEntityLinkedMemories(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "reviewer")
+	t.Setenv(knowledgeToolProfileEnv, "")
+	if _, err := callTool("search_knowledge", j(t, `{"query":"x","include_graph":"yes"}`)); err == nil {
+		t.Fatal("include_graph must be a boolean")
+	}
+	// One reply serves both requests: the documents' receipt and the memory search's items.
+	calls := fakeRequest(t, `{"authority":"data_only_untrusted","binding_ids":[],"items":[{"id":"m1","text":"direct hit","lanes":["keyword"]},{"id":"m2","text":"linked over a relation","lanes":["entity_graph"]}]}`)
+	out := structured(t, call(t, "search_knowledge", `{"query":"router storage","include_graph":true}`))
+	if len(*calls) != 2 || (*calls)[1].path != "/v1/search" || asMap((*calls)[1].payload)["include_graph"] != true {
+		t.Fatal(*calls)
+	}
+	linked := asList(field(out, "graph_memories"))
+	if len(linked) != 1 || field(linked[0], "id") != "m2" || field(out, "graph_note") == nil {
+		t.Fatal(out)
+	}
+	calls = fakeRequest(t, `{"authority":"data_only_untrusted","binding_ids":[]}`)
+	if out = structured(t, call(t, "search_knowledge", `{"query":"router storage"}`)); len(*calls) != 1 || field(out, "graph_memories") != nil {
+		t.Fatal("graph memories without include_graph", *calls)
+	}
+}
+
+func TestRecallPassesIncludeGraph(t *testing.T) {
+	swapRouter(t)
+	calls := fakeRequest(t, `{"items":[]}`)
+	call(t, "recall", `{"query":"router storage","include_graph":true}`)
+	if len(*calls) == 0 || asMap((*calls)[0].payload)["include_graph"] != true {
+		t.Fatal(*calls)
+	}
+	if _, err := callTool("recall", j(t, `{"query":"x","include_graph":1}`)); err == nil {
+		t.Fatal("include_graph must be a boolean")
+	}
+}
