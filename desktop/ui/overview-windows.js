@@ -573,7 +573,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   }
 
   function wide(kindKey, ...args) {
-    ({ review: wideReview, active: wideActive, sessions: wideSessions, usage: wideUsage, map: wideMap, trace: wideTrace, recall: wideRecall, ops: wideOps }[kindKey])(...args); // each sets its own recipe, so a redraw can still pop out
+    ({ review: wideReview, active: wideActive, sessions: wideSessions, leases: wideLeases, usage: wideUsage, map: wideMap, trace: wideTrace, recall: wideRecall, ops: wideOps }[kindKey])(...args); // each sets its own recipe, so a redraw can still pop out
   }
   // Search on its own line; under it the sort control at the far left, a divider, then the filter chips on one line that scrolls sideways (never wraps).
   // wide windows: sort first, then the search, then the kind chips on their own line (they wrap, never scroll sideways)
@@ -1702,6 +1702,17 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const idles = (w?.items || []).filter(idle).slice(0, 3); if (idles.length) { const b = el("div", "ov-detail-list"); idles.forEach((u) => b.append(row("", clip(memText(u.id), 40), "", `${num(u.injected)}번 중 ${num(u.used)}번`))); sec("넣었는데 안 쓰인 기억", b); }
     const act = el("div", "ov-detail-actions"); act.append(button("잘 쓰이나 확인 보기", "primary small", null, () => open("judge")), button("사용량 화면으로", "small", null, () => { dlg.close(); go("usage"); })); right.append(act);
     body.append(left, right); d.append(body);
+  }
+
+  // 지금 잡혀 있는 작업 (task-leases.js): who holds which task now and for how long. A list only: release is the holder's own call.
+  function wideLeases() {
+    const d = shell("지금 잡혀 있는 작업", null, "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요");
+    recipe(d, { wide: "leases", args: [] });
+    const body = el("div", "ov-wide-body ov-lease-body"), left = el("div", "ov-wide-left"), bar = el("div", "ov-wide-bar");
+    left.append(bar); body.append(left); d.append(body);
+    const view = window.ArkismTaskLeases.mount(left, { el, button, request, query, ago, failText: deniedText });
+    bar.append(button("새로고침", "ghost small", null, () => void view.reload()));
+    d.addEventListener("close", view.stop);
   }
 
   const AGENT_COLOR = { claude_code: "var(--ov-green)", codex: "var(--ov-blue)", zcode: "#c58cff" };

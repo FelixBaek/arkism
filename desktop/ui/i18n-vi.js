@@ -6461,7 +6461,12 @@
  "필요한 스킬": "Kỹ năng cần có",
  "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Được tự động lưu trữ vì lâu không được dùng. Tác nhân không dùng nó. Khôi phục để dùng lại.",
  "보관된 기억": "Ký ức đã lưu trữ",
- "보관된 기억이 없어요.": "Không có ký ức đã lưu trữ."
+ "보관된 기억이 없어요.": "Không có ký ức đã lưu trữ.",
+ "지금 잡혀 있는 작업": "Tác vụ đang được giữ",
+ "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요": "Công việc các tác tử đã giữ để không bị chồng chéo",
+ "에이전트 작업": "Công việc của tác tử",
+ "1분 안에 끝나요": "Kết thúc trong vòng 1 phút",
+ "지금 잡혀 있는 작업이 없어요.": "Hiện không có tác vụ nào đang được giữ."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7690,7 +7695,8 @@
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "Không thể thay đổi ({0}).",
  "태그 빼기: {0}": "Gỡ thẻ: {0}",
- "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "Có {0} kỹ năng không có trong không gian này. Chưa thể tải cùng cho đến khi bạn thêm chúng."
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "Có {0} kỹ năng không có trong không gian này. Chưa thể tải cùng cho đến khi bạn thêm chúng.",
+ "{0}분 남음": "Còn {0} phút"
  },
  "fallback": [
  "현재 순위 기준 보기",

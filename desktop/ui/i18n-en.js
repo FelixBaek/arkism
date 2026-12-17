@@ -7722,3 +7722,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Set aside automatically because it went unused for a long time. Agents don't use it. Restore it to use it again.",
   "보관된 기억": "Archived memories",
   "보관된 기억이 없어요.": "No archived memories." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "지금 잡혀 있는 작업": "Tasks held now",
+  "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요": "Work agents have claimed so they don't overlap",
+  "에이전트 작업": "Agent work",
+  "1분 안에 끝나요": "Ends within a minute",
+  "지금 잡혀 있는 작업이 없어요.": "No tasks are held right now." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0}분 남음": "{0} min left" });

@@ -6461,7 +6461,12 @@
  "필요한 스킬": "Skill yang diperlukan",
  "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.": "Diarsipkan otomatis karena lama tidak dipakai. Agen tidak memakainya. Pulihkan untuk memakainya lagi.",
  "보관된 기억": "Memori yang diarsipkan",
- "보관된 기억이 없어요.": "Tidak ada memori yang diarsipkan."
+ "보관된 기억이 없어요.": "Tidak ada memori yang diarsipkan.",
+ "지금 잡혀 있는 작업": "Tugas yang sedang dipegang",
+ "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요": "Pekerjaan yang dipegang agen agar tidak saling tumpang tindih",
+ "에이전트 작업": "Pekerjaan agen",
+ "1분 안에 끝나요": "Berakhir dalam satu menit",
+ "지금 잡혀 있는 작업이 없어요.": "Tidak ada tugas yang sedang dipegang."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7690,7 +7695,8 @@
  "{0} · {1} · {2} 확인": "{0} · {1} · checked {2}",
  "바꾸지 못했어요 ({0}).": "Tidak dapat diubah ({0}).",
  "태그 빼기: {0}": "Hapus tag: {0}",
- "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} skill ini tidak ada di ruang ini. Belum bisa dimuat bersama sampai Anda menambahkannya."
+ "이 공간에 없는 스킬 {0}개가 있어요. 그 스킬을 가져오기 전에는 함께 불러올 수 없어요.": "{0} skill ini tidak ada di ruang ini. Belum bisa dimuat bersama sampai Anda menambahkannya.",
+ "{0}분 남음": "Sisa {0} menit"
  },
  "fallback": [
  "현재 순위 기준 보기",
