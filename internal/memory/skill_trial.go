@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -51,8 +52,11 @@ func skillTrialCandidate(ctx context.Context, tx Tx, scope Scope, skillID string
 	if err != nil {
 		return Record{}, err
 	}
-	if !live(parent) || parent.ContentErased || parent.ActiveVersion != trial.BaselineVersion {
-		return Record{}, ErrConflict
+	if !live(parent) || parent.ContentErased {
+		return Record{}, reasonError{ErrConflict, "trial: skill " + skillID + " is not live"}
+	}
+	if parent.ActiveVersion != trial.BaselineVersion {
+		return Record{}, reasonError{ErrConflict, "trial: the candidate's base_version is not the skill's active version (" + cmp.Or(parent.ActiveVersion, "none") + ")"}
 	}
 	if err = checkSources(ctx, tx, parent); err != nil {
 		return Record{}, err
@@ -70,8 +74,8 @@ func skillTrialCandidate(ctx context.Context, tx Tx, scope Scope, skillID string
 	if err != nil {
 		return Record{}, err
 	}
-	if ineligibleTrialCandidate(candidate, parent, trial, skillID) {
-		return Record{}, ErrConflict
+	if why := ineligibleTrialCandidate(candidate, parent, trial, skillID); why != "" {
+		return Record{}, reasonError{ErrConflict, "trial: candidate " + candidate.ID + " " + why}
 	}
 	if effectiveCompatibility(candidate, parent)[trial.Runtime] == "unsupported" {
 		return Record{}, ErrDenied
@@ -88,8 +92,35 @@ func skillTrialCandidate(ctx context.Context, tx Tx, scope Scope, skillID string
 	return candidate, nil
 }
 
-func ineligibleTrialCandidate(candidate, parent Record, trial *SkillTrial, skillID string) bool {
-	return candidate.Revision != trial.Candidate.Revision || candidate.SkillID != skillID || candidate.Status != "approved" || candidate.ApprovedBy == "" || candidate.Analysis == nil || candidate.ComparisonPlan == nil || candidate.ContentErased || candidate.PrivacyQuarantined || candidate.EffectiveAt != nil && candidate.EffectiveAt.After(time.Now()) || candidate.BaseVersion != trial.BaselineVersion || candidate.ExpiresAt != nil && !candidate.ExpiresAt.After(time.Now()) || !slices.Contains(skillHistory(parent), candidate.ID)
+// ineligibleTrialCandidate is why candidate may not run as the trial's candidate ("" when it may).
+func ineligibleTrialCandidate(candidate, parent Record, trial *SkillTrial, skillID string) string {
+	switch {
+	case candidate.Revision != trial.Candidate.Revision:
+		return "is at revision " + strconv.FormatInt(candidate.Revision, 10) + ", not " + strconv.FormatInt(trial.Candidate.Revision, 10)
+	case candidate.SkillID != skillID || !slices.Contains(skillHistory(parent), candidate.ID):
+		return "is not a version of skill " + skillID
+	case candidate.Status != "approved" || candidate.ApprovedBy == "":
+		return "is not an approved version (status " + candidate.Status + ")"
+	case candidate.Analysis == nil || candidate.ComparisonPlan == nil:
+		return "has no analysis or comparison plan"
+	case candidate.BaseVersion != trial.BaselineVersion:
+		return "was not drafted on the skill's active version"
+	}
+	return unavailableTrialCandidate(candidate)
+}
+
+// unavailableTrialCandidate is why an otherwise eligible candidate cannot run now ("" when it can).
+func unavailableTrialCandidate(candidate Record) string {
+	now := time.Now()
+	switch {
+	case candidate.ContentErased || candidate.PrivacyQuarantined:
+		return "was erased or is held for a privacy request"
+	case candidate.EffectiveAt != nil && candidate.EffectiveAt.After(now):
+		return "takes effect only at " + candidate.EffectiveAt.UTC().Format(time.RFC3339)
+	case candidate.ExpiresAt != nil && !candidate.ExpiresAt.After(now):
+		return "expired"
+	}
+	return ""
 }
 
 func trialDomainError(err error) bool {

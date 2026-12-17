@@ -170,7 +170,7 @@ func readSkillCanary(ctx context.Context, tx Tx, scope Scope, skillID string) (c
 func (s *Service) EvaluateSkillCanary(ctx context.Context, token, skillID string, in SkillCanaryEvaluateInput) (SkillCanaryEvaluation, error) {
 	out, err := s.evaluateSkillCanary(ctx, token, skillID, in)
 	if errors.Is(err, errSkillCanaryBusy) {
-		err = ErrConflict
+		err = errSkillCanaryLocked
 	}
 	return out, err
 }
