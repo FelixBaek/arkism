@@ -30,3 +30,16 @@ func TestSkillCategoryAndCategoryFilter(t *testing.T) {
 		t.Fatal("an overlong category was accepted")
 	}
 }
+
+// A route kept to one category reads a larger pool of hits, but never more than one search may
+// return: a pool above the search limit made every category route fail as an invalid request.
+func TestSkillRouteWithCategoryStaysWithinSearchLimit(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.svc.RouteSkills(testCtx, f.human, SearchInput{Scope: scopeA, Query: "design review", Category: "engineering"}); err != nil {
+		t.Fatal("a category route failed:", err)
+	}
+	in := SearchInput{Scope: scopeA, Query: "design review", Limit: categoryPool(SearchInput{Category: "engineering"})}
+	if !boundSearchInput(&in) {
+		t.Fatal("the category pool is outside the search limit:", in.Limit)
+	}
+}

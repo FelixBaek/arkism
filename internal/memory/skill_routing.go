@@ -270,7 +270,8 @@ func validSkillRouteInput(in SearchInput) bool {
 }
 
 // skillCategoryPool is how many hits a route with a category reads before it keeps that category's.
-const skillCategoryPool = 64
+// It is the most one search returns (boundSearchInput): a larger pool fails the search as invalid.
+const skillCategoryPool = 50
 
 var genericSkillFolders = map[string]bool{"": true, "skills": true, "skill": true, "agent": true, "agents": true, ".claude": true, ".codex": true}
 
