@@ -317,21 +317,42 @@ node --experimental-strip-types --test sdk/typescript/adapters/*/test/*.test.ts
 
 The four packages (`arkism-client` and `arkism-ai-sdk` on npm, `arkism-client`
 and `arkism-langchain` on PyPI) share one version and are published together by
-`.github/workflows/sdk-publish.yml`. Its check job refuses to run unless the
-workflow runs on tag `sdk-vX.Y.Z` and every manifest says `X.Y.Z`; it then runs
-the offline tests, builds each package once and checks the files (`npm pack`,
-`twine check --strict`, with build tools pinned by hash in
+`.github/workflows/sdk-publish.yml` when a tag `sdk-vX.Y.Z` is pushed (or when it
+is run by hand on that tag). The SDK has its own version line, separate from the
+app's `vX.Y.Z` tags. The check job refuses to run unless every manifest says
+`X.Y.Z`; it then runs the offline tests, builds each package once and checks the
+files (`npm pack`, `twine check --strict`, with build tools pinned by hash in
 `tools/requirements-sdk-publish.txt`). The publish jobs upload exactly those
-files: npm with provenance, client before adapter; PyPI through trusted
-publishing.
+files: npm through trusted publishing with provenance, client before adapter;
+PyPI through trusted publishing. No long-lived registry token is stored.
+
+The workflow does nothing until the owner opts in: each registry has a
+repository variable (`SDK_PUBLISH_PYPI`, `SDK_PUBLISH_NPM`), and while it is not
+`true` the jobs are skipped. All four names were free on 2026-12-18 (PyPI and npm
+lookups answered 404).
 
 One-time setup, done by the repository owner:
 
-1. On PyPI, add a trusted publisher for each project (`arkism-client`,
-   `arkism-langchain`): this repository, workflow `sdk-publish.yml`,
-   environment `pypi`. Create the `pypi` environment in the repository settings.
-2. On npm, create a granular token that can publish only `arkism-client` and
-   `arkism-ai-sdk`, and store it as the repository secret `NPM_TOKEN`.
+1. **GitHub environment.** In the repository settings, create the environment
+   `pypi` (optionally with required reviewers, so a person approves each upload).
+2. **PyPI.** Signed in to PyPI, open *Your account › Publishing* and add a
+   *pending* trusted publisher for `arkism-client` and another for
+   `arkism-langchain`: owner `FelixBaek`, repository `arkism`, workflow
+   `sdk-publish.yml`, environment `pypi`. Pending publishers reserve the name
+   and create the project on the first upload. Then set the repository variable
+   `SDK_PUBLISH_PYPI` to `true`.
+3. **npm.** npm attaches a trusted publisher to a package that already exists,
+   so the first publish needs a token: create a granular access token with
+   read and write access and a 7-day expiry, store it as the secret `NPM_TOKEN`, set
+   the repository variable `SDK_PUBLISH_NPM` to `true` and publish the first
+   version (steps below). Then, for both `arkism-client` and `arkism-ai-sdk`,
+   open *Settings › Trusted publishing* on npmjs.com, choose GitHub Actions and
+   enter `FelixBaek`, `arkism`, `sdk-publish.yml` (no environment), set
+   *Publishing access* to require two-factor authentication and disallow
+   tokens, and delete the `NPM_TOKEN` secret and the token itself.
+4. **Check.** After the first release, the PyPI project pages show
+   "Trusted publisher" uploads and `npm view arkism-client dist.attestations`
+   lists a provenance attestation.
 
 Each release:
 
@@ -340,8 +361,8 @@ Each release:
    range), `sdk/python/pyproject.toml` and
    `sdk/python/adapters/langchain/pyproject.toml` (and its `arkism-client`
    range), then merge.
-2. Tag the merged commit `sdk-vX.Y.Z` and push the tag.
-3. Run the `SDK publish` workflow on that tag with version `X.Y.Z`.
+2. Tag the merged commit `sdk-vX.Y.Z` and push the tag. The workflow starts by
+   itself; a failed run can be rerun from the Actions tab on the same tag.
 
 ### Extension hooks
 
