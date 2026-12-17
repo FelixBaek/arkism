@@ -50,7 +50,7 @@ def make_handler(backend, ledger, lock, max_calls):
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
-            pass
+            pass  # the ledger records every call; per-request access lines would only add noise
 
         def _send(self, code, obj):
             data = json.dumps(obj).encode()
