@@ -100,19 +100,20 @@ To share one Arkism across several PCs, choose **Connect to a server over SSH** 
 
 To run only the server on a Linux host with Docker (Postgres with pgvector, the API, the worker, the remote MCP and a generated owner token), see [Headless server with Docker](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md). An agent on another machine can use Arkism's tools over [remote MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md). If the server cannot be reached, connected agents can still recall and load skills from a local cache that `arkism sync` fills, and their writes wait in a queue until the next sync. Encrypted spaces are never cached.
 
-To call Arkism from your own code, use the Python or TypeScript client. Adapters connect them to LangChain, LangGraph, LlamaIndex, CrewAI, the OpenAI Agents SDK and the Vercel AI SDK. The Python client is on PyPI:
+To call Arkism from your own code, use the Python or TypeScript client. Adapters connect them to LangChain, LangGraph, LlamaIndex, CrewAI, the OpenAI Agents SDK and the Vercel AI SDK. The clients are on PyPI and npm:
 
 ```bash
 pip install arkism-client
+npm install arkism-client
 ```
 
-To use the newest code instead, install it from this repository:
+To use the newest code instead, install the Python client from this repository:
 
 ```bash
 pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
 ```
 
-The TypeScript client is not on npm yet. It is built from a checkout; see [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md). Methods, adapters and offline tests are in the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries).
+To build the TypeScript client from a checkout, see [sdk/typescript](https://github.com/FelixBaek/arkism/blob/main/sdk/typescript/README.md). Methods, adapters and offline tests are in the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/development.md#client-libraries).
 
 ---
 
