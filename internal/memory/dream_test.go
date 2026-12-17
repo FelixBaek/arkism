@@ -87,18 +87,16 @@ func newDreamSeed(t *testing.T, pg *Postgres) dreamSeed {
 	s := dreamSeed{f: f, worker: testPrincipalToken("tok-dreamer")}
 	f.auth.actors[s.worker] = actor("dream-worker", roleService, false, allVerbs...)
 	f.svc.MemoryReviewPolicies = []MemoryReviewPolicy{{PrincipalID: "dream-worker", Scope: scopeA, Kinds: []string{"semantic"}, ExpiresAt: time.Now().Add(-time.Hour)}}
-	s.retire = f.activeMemory("answers in Korean")
-	s.keep = f.activeMemory("answers in Korean, in plain words")
+	// Agents wrote what the dream retires here: a person's memory stays for a person (dream_guard_test.go).
+	s.retire = f.agentWritten("answers in Korean")
+	s.keep = f.agentWritten("answers in Korean, in plain words")
 	if _, err := f.svc.ProposeMaintenance(testCtx, f.human, MaintenanceInput{Scope: scopeA, Proposal: MaintenanceProposal{Type: "duplicate", Reason: "same_meaning",
 		Keep: Ref{Collection: colMemories, ID: s.keep.ID, Revision: s.keep.Revision}, Retire: Ref{Collection: colMemories, ID: s.retire.ID, Revision: s.retire.Revision}}}); err != nil {
 		t.Fatal(err)
 	}
 	s.stale = f.activeMemory("the release freeze ends Friday")
-	// An agent wrote s.old, so a newer_version may retire it without a person (dream_guard_test.go has the person's case).
-	oldCand := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: "the deploy window is 9am", Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
-	oldCand = f.transition(f.human, "memory_candidates", oldCand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: oldCand.Revision, Status: "approved"})
-	s.old = f.transition(f.human, colMemories, oldCand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: oldCand.Revision, Status: "active"})
-	if humanPinned(s.old) {
+	s.old = f.agentWritten("the deploy window is 9am")
+	if humanPinned(s.old) || humanPinned(s.keep) || humanPinned(s.retire) {
 		t.Fatal("the seed's old memory must not be a person's", s.old.CreatedByType)
 	}
 	past := time.Now().Add(-time.Hour)
@@ -114,6 +112,15 @@ func newDreamSeed(t *testing.T, pg *Postgres) dreamSeed {
 	s.newer = candidate("the deploy window moved to 2pm", CandidateClassification{Risk: "low", Relation: "newer_version", DupHint: s.old.ID})
 	s.risky = candidate("the root password is in the wiki", CandidateClassification{Risk: "high"})
 	return s
+}
+
+// agentWritten is an active memory an agent wrote and a person approved: not humanPinned, so the dream
+// may retire it without a person.
+func (f *fixture) agentWritten(text string) Record {
+	f.t.Helper()
+	cand := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: text, Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
+	cand = f.transition(f.human, "memory_candidates", cand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: cand.Revision, Status: "approved"})
+	return f.transition(f.human, colMemories, cand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: cand.Revision, Status: "active"})
 }
 
 func dreamPatch(t *testing.T, f *fixture, col, id string, change func(*Record)) Record {

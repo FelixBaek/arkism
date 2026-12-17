@@ -289,6 +289,24 @@ func TestReconcileRespectsWhoMayRetire(t *testing.T) {
 	}
 }
 
+// A person's own capture may still retire a memory a person wrote: the dream's guard on a person's
+// memory (retireRefusal) leaves the reconcile to its own refusal, which knows a person asked.
+func TestReconcileByAPersonRetiresAPersonsMemory(t *testing.T) {
+	f := newFixture(t)
+	written := f.activeMemory("The deploy window is 9am", "deploy")
+	reconcileModel(t, f, reconcileInvalidate, 0.95, written.Text)
+	f.auth.actors[f.human] = actor("human-1", roleHuman, true, append(slices.Clone(allVerbs), "generate")...)
+	in := captureInput(scopeA, "person", reconcileClaim("The deploy window moved to 2pm"))
+	in.Reconcile = reconcileSync
+	item := f.capture(f.human, in)[0]
+	if item.Reconcile == nil || item.Reconcile.Action != reconcileInvalidate {
+		t.Fatalf("a person's reconcile was refused: %+v %+v", item, item.Reconcile)
+	}
+	if got := f.get(f.human, colMemories, scopeA, written.ID).Status; got != "superseded" {
+		t.Fatal("the person's own change did not retire the memory", got)
+	}
+}
+
 func TestReconcileVerdictValidation(t *testing.T) {
 	offered := map[string]bool{"a": true, "b": true}
 	for _, c := range []struct {

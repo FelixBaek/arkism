@@ -14,11 +14,11 @@ import (
 func TestDreamMergeStaysFaithfulToItsMembers(t *testing.T) {
 	s := newDreamModelSeed(t, nil)
 	s.f.emb.semantic = true
-	stated := dreamPatch(t, s.f, colMemories, s.f.activeMemory("Rowan writes reports in Markdown").ID, func(r *Record) {
+	stated := dreamPatch(t, s.f, colMemories, s.f.agentWritten("Rowan writes reports in Markdown").ID, func(r *Record) {
 		r.MemoryContext = &MemoryContext{Domains: []string{"work"}, EvidenceKind: "user_statement", SemanticKind: "preference"}
 	})
-	inferred := s.f.activeMemory("Rowan writes reports in Markdown files")
-	p1, p2 := s.f.activeMemory("Rowan reviews pull requests every morning"), s.f.activeMemory("Rowan reviews the pull requests each morning")
+	inferred := s.f.agentWritten("Rowan writes reports in Markdown files")
+	p1, p2 := s.f.agentWritten("Rowan reviews pull requests every morning"), s.f.agentWritten("Rowan reviews the pull requests each morning")
 	mixed := false
 	dreamModelServer(t, s.f, func(system, user string) string {
 		if !strings.Contains(system, "tidy a person's long-term memory") {
@@ -314,4 +314,137 @@ func TestDreamNewerVersionFromInferenceLeavesPersonsMemory(t *testing.T) {
 	if proposals != 1 {
 		t.Fatal("no proposal left for a person", proposals)
 	}
+}
+
+// testDreamer is a dream run in the seed's scope, to drive one stage directly.
+func (s dreamSeed) testDreamer(runID string) (*dreamer, context.Context) {
+	d := &dreamer{s: s.f.svc, token: s.worker, scope: scopeA, set: dreamConfig(), principal: "dream-worker", runID: runID,
+		run: &DreamRun{seen: map[string]int64{}}, known: map[string]int64{}, deadline: time.Now().Add(time.Minute), stageEnd: time.Now().Add(time.Minute)}
+	return d, context.WithValue(testCtx, dreamRunKey{}, d.runID)
+}
+
+// outdatedProposals counts the invalidation proposals left for a person on memory id.
+func (s dreamSeed) outdatedProposals(id string) int {
+	n := 0
+	for _, r := range s.f.repo.store[colMaintenance] {
+		if r.Maintenance != nil && r.Maintenance.Type == invalidationType && r.Maintenance.Memory != nil && r.Maintenance.Memory.ID == id && r.Maintenance.Reason == "outdated" {
+			n++
+		}
+	}
+	return n
+}
+
+// classifiedCandidate is an agent's review entry with a classification and evidence kind.
+func (s dreamSeed) classifiedCandidate(t *testing.T, text, evidence string, c CandidateClassification) Record {
+	f := s.f
+	r := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: text, Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
+	return dreamPatch(t, f, "memory_candidates", r.ID, func(r *Record) {
+		r.Classification = &c
+		r.MemoryContext = &MemoryContext{Domains: []string{"work"}, EvidenceKind: evidence, SemanticKind: "fact"}
+	})
+}
+
+// The user's own statement is enough: a user-stated newer_version supersedes a memory a person wrote.
+func TestDreamUserStatedNewerVersionSupersedesPersonsMemory(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	written := s.f.activeMemory("the release review is on Mondays")
+	stated := s.classifiedCandidate(t, "the release review moved to Fridays", "user_statement", CandidateClassification{Risk: "low", Relation: "newer_version", DupHint: written.ID})
+	run := s.run(t).Run
+	if !slices.ContainsFunc(run.Changes, func(c DreamChange) bool { return c.Target == "memory_candidates/"+stated.ID && c.Op == "supersede" }) {
+		t.Fatal("a user-stated newer_version did not supersede", run.Changes, run.Skipped)
+	}
+	s.expect(t, "stated", map[string]map[string]string{colMemories: {written.ID: "superseded", stated.ID: "active"}})
+	if n := s.outdatedProposals(written.ID); n != 0 {
+		t.Fatal("a proposal left for a change already made", n)
+	}
+}
+
+// A review entry that contradicts a person's memory and wins only by being newer does not retire it:
+// the entry waits and an invalidation proposal is left for a person.
+func TestDreamNewerContradictionLeavesPersonsMemory(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	earlier := time.Now().Add(-48 * time.Hour)
+	written := dreamPatch(t, s.f, colMemories, s.f.activeMemory("the standup is at 9am").ID, func(r *Record) { r.EffectiveAt = &earlier })
+	inferred := s.classifiedCandidate(t, "the standup moved to 10am", "inference", CandidateClassification{Risk: "low", Relation: "contradiction", DupHint: written.ID})
+	d, ctx := s.testDreamer("dream-run-contra")
+	j := d.judgeContradiction(ctx, inferred, judgeCandidate(inferred, 0.5))
+	if j.action != "supersede" {
+		t.Fatal("the newer entry should win the contradiction", j)
+	}
+	if err := d.settle(ctx, inferred, j); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "needs_person" {
+		t.Fatal("a newer inferred entry retired a person's memory", d.run.Changes, d.run.Skipped)
+	}
+	s.expect(t, "contra", map[string]map[string]string{colMemories: {written.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
+	if n := s.outdatedProposals(written.ID); n != 1 {
+		t.Fatal("no proposal left for a person", n)
+	}
+}
+
+// An open conflict between two memories that only time separates stays open when the older one is a
+// person's and the newer one is not the user's own statement.
+func TestDreamNewerConflictLeavesPersonsMemory(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	earlier := time.Now().Add(-48 * time.Hour)
+	written := dreamPatch(t, f, colMemories, f.activeMemory("lunch is at noon").ID, func(r *Record) { r.EffectiveAt = &earlier })
+	agents := f.agentWritten("lunch is at 1pm")
+	out, err := f.svc.Conflict(testCtx, f.human, ConflictInput{Scope: scopeA, Action: "mark", Reason: "two lunch times",
+		Memories: []Ref{{Collection: colMemories, ID: written.ID, Revision: written.Revision}, {Collection: colMemories, ID: agents.ID, Revision: agents.Revision}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ctx := s.testDreamer("dream-run-conflict")
+	if err := d.contradictions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.run.Changes) != 0 || !slices.ContainsFunc(d.run.Skipped, func(k DreamSkip) bool {
+		return k.Target == "memory_relations/"+out.Relation.ID && k.Reason == "needs_person"
+	}) {
+		t.Fatal("a newer agent memory retired a person's memory", d.run.Changes, d.run.Skipped)
+	}
+	s.expect(t, "conflict", map[string]map[string]string{colMemories: {written.ID: "conflicted", agents.ID: "conflicted"}}) // the conflict stays open
+}
+
+// An open duplicate proposal that would retire a person's memory for one the user did not state stays
+// open for a person.
+func TestDreamPairProposalLeavesPersonsMemory(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	retire, keep := f.activeMemory("reviews happen on Mondays"), f.agentWritten("reviews happen on Mondays, in the morning")
+	p, err := f.svc.ProposeMaintenance(testCtx, f.human, MaintenanceInput{Scope: scopeA, Proposal: MaintenanceProposal{Type: "duplicate", Reason: "same_meaning",
+		Keep: Ref{Collection: colMemories, ID: keep.ID, Revision: keep.Revision}, Retire: Ref{Collection: colMemories, ID: retire.ID, Revision: retire.Revision}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ctx := s.testDreamer("dream-run-pair")
+	if err := d.maintenance(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(d.run.Skipped, func(k DreamSkip) bool { return k.Target == colMaintenance+"/"+p.ID && k.Reason == "needs_person" }) {
+		t.Fatal("the proposal was not left for a person", d.run.Changes, d.run.Skipped)
+	}
+	s.expect(t, "pair", map[string]map[string]string{colMemories: {retire.ID: "active", keep.ID: "active"}})
+}
+
+// The paraphrase merge never sees a memory a person wrote, so a model's text never supersedes it.
+func TestDreamMergeLeavesPersonsMemoryOut(t *testing.T) {
+	s := newDreamModelSeed(t, nil)
+	p1, p2 := s.f.activeMemory("Rowan reviews pull requests every morning"), s.f.activeMemory("Rowan reviews the pull requests each morning")
+	seen := false
+	dreamModelServer(t, s.f, func(system, user string) string {
+		merging := strings.Contains(system, "tidy a person's long-term memory") // insights may still read and cite it
+		seen = seen || merging && (strings.Contains(user, p1.Text+"\n") || strings.Contains(user, p2.Text+"\n"))
+		if ids := idsOf(user, p1.Text, p2.Text); len(ids) == 2 {
+			return structuredText(map[string]any{"groups": []dreamGroup{{IDs: ids, Text: p1.Text, Confidence: 0.95}}})
+		}
+		return s.answer(system, user)
+	})
+	s.run(t)
+	if seen {
+		t.Fatal("the merge stage sent a person's memory to the model")
+	}
+	s.expect(t, "merge", map[string]map[string]string{colMemories: {p1.ID: "active", p2.ID: "active"}})
 }

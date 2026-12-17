@@ -315,7 +315,7 @@ func TestDreamMergesCloseEpisodes(t *testing.T) {
 	texts := []string{"Fixed the flaky login test by waiting for the token", "The flaky login test was fixed by waiting for the token"}
 	eps := []Record{}
 	for _, text := range texts {
-		m := f.activeMemory(text)
+		m := f.agentWritten(text)
 		eps = append(eps, dreamPatch(t, f, colMemories, m.ID, func(r *Record) {
 			r.Kind = "episodic"
 			r.Embedding = &Embedding{Space: "fake", Dimension: 3, Vector: []float64{1, 0.01 * float64(len(eps)), 0}}
