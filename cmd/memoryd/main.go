@@ -228,9 +228,10 @@ func costRatesFromEnv() (memory.CostRates, error) {
 	return rates, nil
 }
 
-// googleLogin turns on desktop Google sign-in when all four values are set; a
-// partial configuration is refused at start rather than half working.
-func googleLogin() (*memory.GoogleLogin, error) {
+// googleLogin turns on desktop Google sign-in (the Google preset of OIDC
+// sign-in) when all four values are set; a partial configuration is refused at
+// start rather than half working.
+func googleLogin() (*memory.OIDCLogin, error) {
 	id, secret := os.Getenv("MEMORY_GOOGLE_CLIENT_ID"), os.Getenv("MEMORY_GOOGLE_CLIENT_SECRET")
 	emails, token := os.Getenv("MEMORY_GOOGLE_ALLOWED_EMAILS"), os.Getenv("MEMORY_DESKTOP_TOKEN")
 	if id == "" && secret == "" && emails == "" && token == "" {
@@ -239,11 +240,5 @@ func googleLogin() (*memory.GoogleLogin, error) {
 	if id == "" || secret == "" || emails == "" || len(token) < 32 {
 		return nil, fmt.Errorf("google login needs MEMORY_GOOGLE_CLIENT_ID, MEMORY_GOOGLE_CLIENT_SECRET, MEMORY_GOOGLE_ALLOWED_EMAILS and MEMORY_DESKTOP_TOKEN together")
 	}
-	allowed := map[string]bool{}
-	for _, e := range strings.Split(emails, ",") {
-		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
-			allowed[e] = true
-		}
-	}
-	return &memory.GoogleLogin{ClientID: id, ClientSecret: secret, Allowed: allowed, DesktopToken: token}, nil
+	return memory.NewGoogleLogin(id, secret, lowerSet(emails), token), nil
 }

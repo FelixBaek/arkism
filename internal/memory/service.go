@@ -34,8 +34,16 @@ type Service struct {
 	ModelBudgetPolicy       *ModelBudgetPolicy
 	MemoryReviewPolicies    []MemoryReviewPolicy
 	SkillAutomationPolicies []SkillAutomationPolicy
-	// GoogleLogin, when set, lets the desktop app trade a Google sign-in for its token.
-	GoogleLogin *GoogleLogin
+	// GoogleLogin, when set, lets the desktop app trade a Google sign-in for its token
+	// (the Google preset of OIDCLogin, POST /v1/auth/google).
+	GoogleLogin *OIDCLogin
+	// OIDCLogin, when set, signs people in with a generic OpenID Connect provider
+	// (/v1/auth/oidc); without it those routes serve GoogleLogin.
+	OIDCLogin *OIDCLogin
+	// SignInAuditToken and SignInAuditScope are the principal and space person
+	// sign-in audit events are written as and to (oidc_http.go).
+	SignInAuditToken string
+	SignInAuditScope Scope
 	// Unsplash, when set, searches card background photos for teams and automations.
 	Unsplash *Unsplash
 	// ReadinessToken binds /readyz's blob-root check to the service principal

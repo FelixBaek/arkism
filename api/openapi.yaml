@@ -9365,13 +9365,13 @@
       },
       "post": {
         "summary": "Redeem a Google authorization code (PKCE, loopback redirect) for the desktop principal's token",
-        "description": "The server redeems the code with Google using its client secret and returns MEMORY_DESKTOP_TOKEN only for a verified e-mail in MEMORY_GOOGLE_ALLOWED_EMAILS. The token belongs to a separate human principal, never the owner token.",
+        "description": "The Google preset of OIDC sign-in. The server redeems the code with Google using its client secret, checks the ID token signature against Google's keys and its issuer, audience and expiry, and returns MEMORY_DESKTOP_TOKEN only for a verified e-mail in MEMORY_GOOGLE_ALLOWED_EMAILS. The token belongs to a separate human principal, never the owner token. Each attempt that reaches Google is audited (auth:sign_in or auth:sign_in_denied).",
         "security": [],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"code": {"type": "string", "maxLength": 2048}, "code_verifier": {"type": "string", "minLength": 43, "maxLength": 128}, "redirect_uri": {"type": "string", "description": "http://127.0.0.1:<port>/... or http://localhost:<port>/... only"}}, "required": ["code", "code_verifier", "redirect_uri"]}}}},
         "responses": {
           "200": {"description": "Signed in", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"token": {"type": "string"}, "email": {"type": "string"}}, "required": ["token", "email"]}}}},
           "400": {"description": "Malformed input or a non-loopback redirect", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
-          "403": {"description": "Google refused the code, or the account is not allowed or not verified", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Google refused the code, the ID token failed verification, or the account is not allowed or not verified", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "404": {"description": "Google sign-in is not configured", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "503": {"description": "Google unreachable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "429": {
@@ -9393,6 +9393,49 @@
           }
         },
         "operationId": "postV1AuthGoogle"
+      }
+    },
+    "/v1/auth/oidc": {
+      "get": {
+        "summary": "Person sign-in configuration (OIDC provider, public client ID, authorization endpoint)",
+        "security": [],
+        "responses": {
+          "200": {"description": "Sign-in is on", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"provider": {"type": "string"}, "issuer": {"type": "string"}, "client_id": {"type": "string"}, "authorization_endpoint": {"type": "string"}, "scopes": {"type": "array", "items": {"type": "string"}}}, "required": ["provider", "issuer", "client_id", "authorization_endpoint", "scopes"]}}}},
+          "404": {"description": "Sign-in is not configured", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "The provider's discovery document is unreachable or names another issuer", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        },
+        "operationId": "getV1AuthOidc"
+      },
+      "post": {
+        "summary": "Finish an OIDC sign-in: redeem the code of a sign-in /v1/auth/oidc/start began for the token of the person's role principal",
+        "description": "The state is single-use and must come from /v1/auth/oidc/start; the code verifier must match its S256 challenge and the redirect must be the same. The server redeems the code (with its client secret when configured), checks the ID token signature against the provider's JWKS and its iss, aud (and azp), exp, iat and nonce, refuses a nonce already used, then admits the person: the highest role a group in the groups claim maps to (MEMORY_OIDC_GROUP_ROLES), else MEMORY_OIDC_DEFAULT_ROLE for a verified e-mail or domain on the allow-list. The returned token is the pre-registered principal token of that role (owner, member or read-only). Every attempt that reaches the provider is audited as auth:sign_in or auth:sign_in_denied with a reason code.",
+        "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"code": {"type": "string", "maxLength": 2048}, "code_verifier": {"type": "string", "minLength": 43, "maxLength": 128}, "state": {"type": "string"}, "redirect_uri": {"type": "string"}}, "required": ["code", "code_verifier", "state", "redirect_uri"]}}}},
+        "responses": {
+          "200": {"description": "Signed in", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"token": {"type": "string"}, "email": {"type": "string"}, "role": {"type": "string", "enum": ["owner", "member", "read-only"]}}, "required": ["token", "email", "role"]}}}},
+          "400": {"description": "Malformed input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Unknown or used state, PKCE mismatch, the provider refused the code, the ID token failed verification, or the person is not allowed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Sign-in is not configured", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "The provider is unreachable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "Too many sign-in attempts. Retry after the indicated number of seconds.", "headers": {"Retry-After": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        },
+        "operationId": "postV1AuthOidc"
+      }
+    },
+    "/v1/auth/oidc/start": {
+      "post": {
+        "summary": "Begin an OIDC sign-in: get the provider authorization URL with a fresh state and nonce",
+        "description": "The app sends its redirect URI (http loopback with a port, or one listed in MEMORY_OIDC_REDIRECT_URIS) and its PKCE S256 code challenge. The server keeps the state and nonce for ten minutes; at most 512 sign-ins are open at once.",
+        "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"redirect_uri": {"type": "string"}, "code_challenge": {"type": "string", "minLength": 43, "maxLength": 43}}, "required": ["redirect_uri", "code_challenge"]}}}},
+        "responses": {
+          "200": {"description": "Open the authorization URL in the browser", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"authorization_url": {"type": "string"}, "state": {"type": "string"}}, "required": ["authorization_url", "state"]}}}},
+          "400": {"description": "Malformed challenge or a redirect that is not allowed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Sign-in is not configured", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "The provider is unreachable, or too many sign-ins are open", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "Too many sign-in attempts. Retry after the indicated number of seconds.", "headers": {"Retry-After": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        },
+        "operationId": "postV1AuthOidcStart"
       }
     },
     "/v1/agent_tools": {

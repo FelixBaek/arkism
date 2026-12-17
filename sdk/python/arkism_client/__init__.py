@@ -494,6 +494,18 @@ class ArkismClient(BaseClient):
         """POST /v1/auth/google — Redeem a Google authorization code (PKCE, loopback redirect) for the desktop principal's token"""
         return self.request("POST", "/v1/auth/google", None, body)
 
+    def get_v1_auth_oidc(self):
+        """GET /v1/auth/oidc — Person sign-in configuration (OIDC provider, public client ID, authorization endpoint)"""
+        return self.request("GET", "/v1/auth/oidc", None, None)
+
+    def post_v1_auth_oidc(self, body=None):
+        """POST /v1/auth/oidc — Finish an OIDC sign-in: redeem the code of a sign-in /v1/auth/oidc/start began for the token of the person's role principal"""
+        return self.request("POST", "/v1/auth/oidc", None, body)
+
+    def post_v1_auth_oidc_start(self, body=None):
+        """POST /v1/auth/oidc/start — Begin an OIDC sign-in: get the provider authorization URL with a fresh state and nonce"""
+        return self.request("POST", "/v1/auth/oidc/start", None, body)
+
     def get_v1_agent_tools(self, query=None):
         """GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches"""
         return self.request("GET", "/v1/agent_tools", query, None)
