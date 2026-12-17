@@ -5,6 +5,63 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.1.40](https://github.com/FelixBaek/arkism/releases/tag/v0.1.40) — 2026-12-18
+
+Everything merged after v0.1.39, grouped. Commit messages carry the detail.
+
+**Memory review and activation**
+
+- Review memory candidates with an AI reviewer (Claude Haiku by default, Sonnet
+  as fallback, or an OpenAI-compatible endpoint) in cost tiers: fixed rules
+  first, then an optional server decision engine, then the model. Rules alone
+  rate private content, personal data, credentials and doses high.
+- Activate low- and medium-risk claims automatically in the dream; a space can
+  set `activation: instant` so a low-risk claim the user stated is active at
+  capture, with a 24-hour undo (`POST /v1/memories/{id}/undo-activation`).
+- Never let a rule-made or model-made retirement, an inferred `newer_version`
+  or a paraphrase merge with different numbers or names retire a person's
+  memory; a corrected rule stays a rule.
+- The desktop app runs the AI review hourly under its own narrow reviewer
+  principal.
+
+**Dreaming and recall**
+
+- Archive old memories nobody uses, merge near-duplicate recent episodes, run
+  one dream per scope at a time (whole-space dreams cover user scopes too), and
+  offer a dry run.
+- Add a multi-hop knowledge graph with an entity recall lane and triples drawn
+  by the dream.
+- Record a retrieval trace for every recall and skill route, with scores by
+  lane; reach a memory by the names it shares in keyword recall and routing.
+- Serve a compact user profile (rules, preferences, facts, projects) from
+  active memories.
+- Reconcile a captured memory at write time when asked.
+
+**Connectors and imports**
+
+- Add a connector framework that syncs outside services into a space, with
+  Google Drive, Notion and Gmail (filtered messages only) connectors. All are
+  off by default and need the operator's OAuth app; the desktop app gets a
+  Connected services settings page ([guide](guide/connectors.md)).
+- Import a web page by URL and an image with a caption (optionally read by an
+  image model) as memory candidates.
+
+**Assistant apps, remote access and sign-in**
+
+- Add owner-managed API keys and an assistant REST API (recall, profile, list,
+  remember, forget), managed in the desktop app
+  ([guide](guide/assistant-api-keys.md)).
+- Add public mode (`ARKISM_PUBLIC=on`) that hardens memoryd for the internet;
+  a proxied or private-network request is never treated as local
+  ([guide](guide/public-mode.md)).
+- Add an OAuth authorization server so cloud assistants can connect to the
+  remote MCP endpoint with a consent page.
+- Sign people in with any OpenID Connect provider.
+
+**Security and isolation**
+
 - Isolate user-scope memories between people of one project (migration 0020).
   A project grant no longer opens other members' user scopes: only the user's
   own principal, agents granted `as_user:<user>` (`memory-principal --users`),
@@ -12,18 +69,50 @@ source changes only; they do not claim that a signed installer is available.
   by the authorizer and again by row-level security. Project-level memories
   stay shared. Single-person installs are migrated automatically; agents in
   projects shared by several people need an explicit `--users` grant.
-
-- Add `arkism eval`: replay a labeled query file against no memory, a static
-  guidance file and Arkism, and report Recall@K, MRR, estimated injected tokens
-  and p50/p95 latency per condition, with JSON for CI. It measures retrieval
-  and cost only, not task success.
-
 - Mask secrets on writes that ask for redaction (source ingest with
   `on_secret: "redact"`, skill import) as `[REDACTED:<KIND>:<hash>]`: the hash
   is a per-space HMAC, so a repeated secret shows as repeated and the value
   cannot be recovered. Writes that refuse secrets still refuse. Count masks by
   kind in `arkism_secret_redactions_total`; also catch shorter random values
   right after a secret keyword and the Stripe key shape.
+- Add per-space envelope encryption of memory bodies; refuse keyless writes
+  into encrypted spaces.
+- Refuse captured claims that hold a `<private>` span, escaping skill zip
+  entries and climbing handoff folders; pin server base images.
+
+**Skills, agents and hooks**
+
+- Run approved skill tools in a WASM sandbox, canary skill versions and decide
+  them on a schedule; keep skills in Git with draft pull requests; declare skill
+  dependencies loaded within a token budget.
+- Hand work to the next agent as a claimable packet with task leases.
+- Add an offline cache and write queue for the MCP router (encrypted spaces are
+  never cached).
+- Count the memories, rules and skills the hooks inject in estimated tokens:
+  the session start block gets 2600 (`ARKISM_SESSION_MAX_TOKENS`) under its
+  4000-character ceiling, its memory index 1000 (`ARKISM_SESSION_INDEX_TOKENS`)
+  and each prompt's recall block 1500 (`ARKISM_PROMPT_MAX_TOKENS`). Items keep
+  their order and go in whole or as a short line ending in "…" and the id.
+- Name the cause in capture, skill tool, canary and 400 errors; answer refused
+  assistant `remember` calls with their real status.
+
+**Desktop, tooling and release**
+
+- Debugging screens for search scores, relation graphs, canaries and the time
+  machine; a held task leases window; edit a memory's reach and tags.
+- Add `arkism eval`: replay a labeled query file against no memory, a static
+  guidance file and Arkism, and report Recall@K, MRR, estimated injected tokens
+  and p50/p95 latency per condition, with JSON for CI. It measures retrieval
+  and cost only, not task success.
+- Add `MEMORY_EMBEDDER=auto` with a startup probe; the worker drains queued
+  jobs within one round.
+- Attach the Linux desktop AppImage and deb to releases.
+- Add OpenAI Agents SDK, LangGraph, LlamaIndex and CrewAI adapters; publish the
+  clients as 0.2.1 on PyPI and npm.
+- Build a static docs site and `llms.txt` from the guides; update the README.
+
+## Earlier changes (0.1.6 to 0.1.39, not split by release)
+
 - Give agents eight more MCP tools that only propose: directives, mental
   models, memory corrections and invalidations wait for a person; agents can
   also list and cancel their own jobs, read document chunks and history, read
@@ -35,11 +124,6 @@ source changes only; they do not claim that a signed installer is available.
 - Start a session with at most 10 memory lines: this repository's rules first, then
   memories close to the first question or the task contract, and one line counting
   the rest (`ARKISM_SESSION_INDEX_LINES`, `ARKISM_SESSION_INDEX_CHARS`).
-- Count the memories, rules and skills the hooks inject in estimated tokens:
-  the session start block gets 2600 (`ARKISM_SESSION_MAX_TOKENS`) under its
-  4000-character ceiling, its memory index 1000 (`ARKISM_SESSION_INDEX_TOKENS`)
-  and each prompt's recall block 1500 (`ARKISM_PROMPT_MAX_TOKENS`). Items keep
-  their order and go in whole or as a short line ending in "…" and the id.
 - Fail a routed group call over to its fallback on a 5xx (529 included) or a
   timeout before any response, and return the pick's own error when none answers.
 - Delete audit events past `MEMORY_AUDIT_RETENTION_DAYS` (30 by default) once

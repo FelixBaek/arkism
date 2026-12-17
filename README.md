@@ -42,6 +42,8 @@ Gather, sort, find and hand over, look back, and tend. The sections below follow
 
 Turn decisions, preferences and solutions from connected agents' conversations into candidates. Keep a link to the source text, and filter private markers and excluded folders first on supported capture paths.
 
+You can also bring in a web page by its URL, or an image with your own caption. With an image model turned on, the image's text and a short description are added. Connected services bring in documents from Google Drive, Notion and Gmail ([connectors](guide/connectors.md)). All of these pass the same privacy filter and secret check, and become candidates like a conversation does.
+
 ### 2.2 Sort: the AI first, a person when it matters
 
 ![Rules and an AI reviewer rate each candidate; safe ones become active, risky ones wait for a person](images/en/review.svg)
@@ -82,7 +84,7 @@ Nothing is deleted, and every change can be undone. Proposals, applied changes a
 
 | Area | What you can do |
 |---|---|
-| **MEMORY** | Search by meaning, words or time ("last week", "10월 말"); edit, merge, delete and undo memories; handle the candidates that wait for you, and review AI-written notes, topic summaries and cause links; ask questions answered from cited memories; set rules agents follow; see a memory map with names and relations; turn files into candidates; move a space as a bundle; view and export sessions; check usage, operations, upkeep history and webhooks. Debug screens show search scores by lane, the relation graph, skill canaries and how memory looked at a past time. |
+| **MEMORY** | Search by meaning, words or time ("last week", "10월 말"); edit, merge, delete and undo memories; handle the candidates that wait for you, and review AI-written notes, topic summaries and cause links; ask questions answered from cited memories; set rules agents follow; see a memory map with names and relations; turn files, web pages and captioned images into candidates; sync Google Drive, Notion and Gmail; move a space as a bundle; view and export sessions; check usage, operations, upkeep history and webhooks. Debug screens show search scores by lane, the relation graph, skill canaries and how memory looked at a past time. |
 | **FLOW** | Manage individual work, collaboration, meetings, and automations together, retaining role/persona settings, graphs, and history. |
 | **TOOLS** | Manage skill versions and validation records; try a new version on part of the runs (canary) and let Arkism keep or drop it on a schedule; keep skills in a Git repository; see the success or failure results agents report after using a skill (self-reported, not independently checked); connect MCP servers and plugins per agent; and manage knowledge sources. |
 
@@ -106,6 +108,10 @@ To share one Arkism across several PCs, choose **Connect to a server over SSH** 
 
 To run only the server on a Linux host with Docker (Postgres with pgvector, the API, the worker, the remote MCP and a generated owner token), see [Headless server with Docker](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md). An agent on another machine can use Arkism's tools over [remote MCP](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md). Cloud assistants such as claude.ai and Meta Muse can connect through OAuth: you approve each one on a consent page, for one space, read-only or read and write. It is off by default and needs a public HTTPS address ([how](https://github.com/FelixBaek/arkism/blob/main/docs/guides/remote-mcp.md#connecting-cloud-assistants-meta-muse-claudeai-chatgpt)). If the server cannot be reached, connected agents can still recall and load skills from a local cache that `arkism sync` fills, and their writes wait in a queue until the next sync. Encrypted spaces are never cached.
 
+A space can stay in step with **Google Drive**, **Notion** and **Gmail** (only the messages that match a search you set). Every connector is off by default and only reads. The server operator first creates the provider's OAuth app (a Google Cloud client, or a Notion public integration), registers Arkism's callback address as its redirect URI, and sets the client ID, the client secret and `MEMORY_CONNECTOR_KEY` on the server. Then the space's owner connects it under **Settings › Connected services** (서비스 연결), picks what it reads and turns its schedule on. The steps are in [connectors](https://github.com/FelixBaek/arkism/blob/main/guide/connectors.md) ([Korean](https://github.com/FelixBaek/arkism/blob/main/guide/connectors.ko.md)).
+
+An assistant app (a chat app, a phone assistant, an automation) can keep long-term memory through a plain REST API with an API key: recall, profile, list, remember and forget. The space's owner makes the key under **Settings › Connection › Connected apps · API keys** (연결된 앱 · API 키). A key reaches one space, and optionally one person in it. It is read-only or read and write, expires within 90 days and is shown only once. What an app remembers goes through review like any other capture ([API keys](https://github.com/FelixBaek/arkism/blob/main/guide/assistant-api-keys.md)). For an app in the cloud, put memoryd on the internet only in public mode (`ARKISM_PUBLIC=on`). It allows only HTTPS and app credentials (API keys and OAuth app tokens), keeps owner routes to the local machine, and limits request rates ([public mode](https://github.com/FelixBaek/arkism/blob/main/guide/public-mode.md)).
+
 To call Arkism from your own code, use the Python or TypeScript client. Adapters connect them to LangChain, LangGraph, LlamaIndex, CrewAI, the OpenAI Agents SDK and the Vercel AI SDK. The clients are on PyPI and npm:
 
 ```bash
@@ -127,7 +133,7 @@ To build the TypeScript client from a checkout, see [sdk/typescript](https://git
 
 ![Start on your PC and control capture exclusions and your data](images/en/local-first.png)
 
-**Built-in mode stores data on your PC.** This includes memories, skills, session records and usage. Archived session transcripts are encrypted. Server mode uses the database on the server you configure, and a person can turn on encryption of memory text for a new, empty space.
+**Built-in mode stores data on your PC.** This includes memories, skills, session records and usage. Archived session transcripts are encrypted. Server mode uses the database on the server you configure, and a person can turn on encryption of memory text for a new, empty space. When several people share a project on one server, each person's own memories stay private: other members and their agents cannot read them, only the project's administrators can. Project-level memories stay shared. An agent that works for a person needs that person in its grant ([user scopes](https://github.com/FelixBaek/arkism/blob/main/guide/principal-tokens.md#user-scopes)).
 
 Creating and reviewing a memory candidate sends relevant parts of a conversation to your chosen model provider. Team workflows and connected external tools may also communicate with their configured providers.
 
