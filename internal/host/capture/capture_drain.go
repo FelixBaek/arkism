@@ -209,6 +209,19 @@ func buildClaims(raw []any, userText string, related []map[string]any, users []a
 	return claims, err
 }
 
+// The server measures a claim's text, reason and subject in bytes (validCaptureClaimFields): a
+// clip in characters let a long Korean claim through as invalid_claim, and the claim was lost.
+const (
+	claimTextBytes    = 4000
+	claimReasonBytes  = 500
+	claimSubjectBytes = 120
+)
+
+// claimSubject is the model's subject, "general" when it gave none, within the server's limit.
+func claimSubject(c map[string]any) string {
+	return or(strings.TrimSpace(clipBytes(pyStrip(str(or(c["subject"], "general"))), claimSubjectBytes)), "general").(string)
+}
+
 func buildClaim(c map[string]any, text, userText string, related []map[string]any, users []any) (map[string]any, error) {
 	quote := str(or(c["quote"], ""))
 	kind, known := claimKinds[hashable(c["kind"])]
@@ -219,8 +232,8 @@ func buildClaim(c map[string]any, text, userText string, related []map[string]an
 	if err != nil {
 		return nil, err
 	}
-	claim := map[string]any{"subject": head(or(pyStrip(str(or(c["subject"], "general"))), "general").(string), 120),
-		"text": head(text, 4000), "kind": kind, "basis": basis, "reason": head(str(or(c["reason"], "")), 500)}
+	claim := map[string]any{"subject": claimSubject(c), "text": clipBytes(text, claimTextBytes), "kind": kind, "basis": basis,
+		"reason": clipBytes(str(or(c["reason"], "")), claimReasonBytes)}
 	for _, f := range riskFields(c, basis, quote, text) {
 		claim[f.Key] = f.Value
 	}
