@@ -573,7 +573,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   }
 
   function wide(kindKey, ...args) {
-    ({ review: wideReview, active: wideActive, sessions: wideSessions, leases: wideLeases, usage: wideUsage, map: wideMap, trace: wideTrace, recall: wideRecall, ops: wideOps }[kindKey])(...args); // each sets its own recipe, so a redraw can still pop out
+    ({ review: wideReview, active: wideActive, sessions: wideSessions, leases: wideLeases, inspect: wideInspect, graph: wideGraph, queue: wideQueue, usage: wideUsage, map: wideMap, trace: wideTrace, recall: wideRecall, ops: wideOps }[kindKey])(...args); // each sets its own recipe, so a redraw can still pop out
   }
   // Search on its own line; under it the sort control at the far left, a divider, then the filter chips on one line that scrolls sideways (never wraps).
   // wide windows: sort first, then the search, then the kind chips on their own line (they wrap, never scroll sideways)
@@ -1713,6 +1713,36 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const view = window.ArkismTaskLeases.mount(left, { el, button, request, query, ago, failText: deniedText });
     bar.append(button("새로고침", "ghost small", null, () => void view.reload()));
     d.addEventListener("close", view.stop);
+  }
+
+  // 디버깅 창 (9-2): search-inspector.js · graph-viewer.js · canary-queue.js, each a read view with its own loading, empty and error states
+  const scopeOf = () => state.scope;
+  const openSkillPage = (d) => (id) => { d.close(); go("skills"); state.selected = `skill:${id}`; render(); };
+  function debugShell(kind, title, hint, cls) {
+    const d = shell(title, null, hint);
+    recipe(d, { wide: kind, args: [] });
+    const body = el("div", `ov-wide-body ov-lease-body ${cls}`), left = el("div", "ov-wide-left"), bar = el("div", "ov-wide-bar");
+    left.append(bar); body.append(left); d.append(body);
+    return { d, left, bar };
+  }
+  // 검색 점수: why a result ranked where it did (lane parts of the fused score, then rerank, recency and outcome) and recent searches
+  function wideInspect() {
+    const { d, left, bar } = debugShell("inspect", "검색 점수", "결과마다 점수가 어느 찾기 방법에서 왔는지 보여 줘요", "dbg-body");
+    const view = window.ArkismSearchInspector.mount(left, { el, button, request, query, scope: scopeOf, ago, failText: deniedText, memText });
+    bar.append(button("최근 검색 새로고침", "ghost small", null, () => void view.reload()));
+    void d;
+  }
+  // 관계 그래프: relations around a name (auto dashed, a person's solid) and a skill's requires tree
+  function wideGraph() {
+    const { d, left } = debugShell("graph", "관계 그래프", "이름 사이 관계와 스킬이 기대는 스킬을 그려요", "dbg-body");
+    const view = window.ArkismGraphViewer.mount(left, { el, button, request, query, scope: scopeOf, failText: deniedText, bubbles: (o) => window.ArkismMemoryBubbles.create(o), openSkill: openSkillPage(d) });
+    d.addEventListener("close", view.destroy);
+  }
+  // 카나리·초안: drafts waiting for review, live canaries (dry run, then apply after a confirm) and secret redaction counts
+  function wideQueue() {
+    const { d, left, bar } = debugShell("queue", "카나리·초안", "사람이 결정할 스킬 초안과 카나리, 가린 비밀값 수", "dbg-body");
+    const view = window.ArkismCanaryQueue.mount(left, { el, button, request, query, scope: scopeOf, ago, failText: deniedText, confirm: (t) => window.ask(t, "적용"), openSkill: openSkillPage(d) });
+    bar.append(button("새로고침", "ghost small", null, () => void view.reload()));
   }
 
   const AGENT_COLOR = { claude_code: "var(--ov-green)", codex: "var(--ov-blue)", zcode: "#c58cff" };
