@@ -479,7 +479,7 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 		t.Fatal("an unknown reconcile mode was sent")
 	}
 	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 1334), json123()} {
-		if _, err := remember(text, "decision", nil, nil, ""); err == nil {
+		if _, err := remember(text, "decision", nil, nil, "", ""); err == nil {
 			t.Fatal(text)
 		}
 	}
@@ -490,6 +490,35 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 }
 
 func json123() any { v, _ := host.Loads("123"); return v }
+
+// An agent names explicit_user only for the user's own words; without basis the claim stays inferred,
+// and a correction or an unknown basis never reaches the server.
+func TestRememberPassesTheStatedBasis(t *testing.T) {
+	swapRouter(t)
+	calls := fakeRequest(t, `{"items":[{"status":"candidate"}]}`)
+	for i, c := range []struct{ args, want string }{
+		{`{"text":"답은 짧게","kind":"user","basis":"explicit_user"}`, "explicit_user"},
+		{`{"text":"Build passed","basis":"assistant_result"}`, "assistant_result"},
+		{`{"text":"Falcon ships Fridays","basis":"inferred"}`, "inferred"},
+		{`{"text":"Falcon ships Fridays"}`, "inferred"},
+	} {
+		call(t, "remember", c.args)
+		if claim := (*calls)[i].payload.(map[string]any)["claims"].([]any)[0].(map[string]any); claim["basis"] != c.want {
+			t.Fatal(c.args, claim)
+		}
+	}
+	for _, bad := range []string{`{"text":"x","basis":"user"}`, `{"text":"x","basis":1}`} {
+		if _, err := callTool("remember", j(t, bad)); err == nil {
+			t.Fatal("bad basis sent", bad)
+		}
+	}
+	if _, err := callTool("propose_memory_update", j(t, `{"memory_id":"m1","revision":1,"text":"x","basis":"explicit_user"}`)); err == nil {
+		t.Fatal("a correction claimed the user's words")
+	}
+	if len(*calls) != 4 {
+		t.Fatal("a refused call reached the server", len(*calls))
+	}
+}
 
 const versionReply = `{"id":"skill-v1","skill_id":"agent/example","analysis":{"name":"example","version":"v1","description":"example skill","source_path":"/skills/example/SKILL.md"},"sources":[{"source_id":"source-v1"}],"updated_at":"2026-01-01T00:00:00Z"}`
 

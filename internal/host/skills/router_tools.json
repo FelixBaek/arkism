@@ -1843,6 +1843,16 @@
           "default": "decision",
           "description": "Memory kind"
         },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "inferred",
+            "explicit_user",
+            "assistant_result"
+          ],
+          "default": "inferred",
+          "description": "Where the memory comes from. explicit_user ONLY when the user directly stated this fact or preference in their own words in this conversation (not when you concluded, summarized or guessed it); such a low-risk memory may become active without review. assistant_result for the outcome of work you did. Otherwise leave inferred. Personal data or secrets wait for a person whatever the basis, and an explicit_user memory never replaces one a person wrote."
+        },
         "reconcile": {
           "type": "string",
           "enum": [

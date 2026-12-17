@@ -235,6 +235,26 @@ func TestReconcileTimeoutFallsBackToAdd(t *testing.T) {
 	}
 }
 
+// The remember tool lets an agent mark a claim as the user's own words (basis explicit_user, no
+// memory context). That lowers the confidence a sync reconcile asks, but never lets the agent retire
+// a memory a person wrote: the person must decide.
+func TestReconcileAgentStatedClaimNeverRetiresAPersonsMemory(t *testing.T) {
+	f := newFixture(t)
+	written := f.activeMemory("The deploy window is 9am", "deploy")
+	reconcileModel(t, f, reconcileInvalidate, 0.95, written.Text)
+	claim := reconcileClaim("The deploy window moved to 2pm")
+	claim.Basis = "explicit_user"
+	in := captureInput(scopeA, "stated", claim)
+	in.Reconcile = reconcileSync
+	item := f.capture(f.agent, in)[0]
+	if item.Status != "candidate" || item.Reconcile == nil || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "needs_person" {
+		t.Fatalf("an agent's explicit_user claim retired a person's memory: %+v %+v", item, item.Reconcile)
+	}
+	if got := f.get(f.human, colMemories, scopeA, written.ID).Status; got != statusActive {
+		t.Fatal("person's memory moved", got)
+	}
+}
+
 func TestReconcileRespectsWhoMayRetire(t *testing.T) {
 	f := newFixture(t)
 	written := f.activeMemory("The deploy window is 9am", "deploy") // a person wrote and approved it
