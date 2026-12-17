@@ -28,6 +28,18 @@ func pgPullAll(t *testing.T, f *fixture, cursor string, limit int) ([]Record, []
 	return nil, nil, ""
 }
 
+// eventuallySync retries a pull check: the horizon is the oldest running write transaction of the
+// whole Postgres server, and other test packages share it, so a pull may wait for theirs to end.
+func eventuallySync(t *testing.T, ok func() bool) bool {
+	t.Helper()
+	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		if ok() {
+			return true
+		}
+	}
+	return false
+}
+
 // Real numbering trigger, keyset paging, delete tombstones and the ledger.
 func TestPostgresSyncPullPagingAndTombstones(t *testing.T) {
 	p := isolatedPostgres(t)
@@ -37,14 +49,20 @@ func TestPostgresSyncPullPagingAndTombstones(t *testing.T) {
 	for _, text := range []string{"alpha sync memory", "beta sync memory", "gamma sync memory"} {
 		ids = append(ids, f.activeMemory(text).ID)
 	}
-	memories, tombstones, cursor := pgPullAll(t, f, "", 1)
-	var got []string
-	for _, m := range memories {
-		got = append(got, m.ID)
-	}
-	slices.Sort(got)
 	slices.Sort(ids)
-	if !slices.Equal(got, ids) || len(tombstones) != 0 {
+	var got []string
+	var tombstones []SyncTombstone
+	cursor := ""
+	if !eventuallySync(t, func() bool {
+		var memories []Record
+		memories, tombstones, cursor = pgPullAll(t, f, "", 1)
+		got = got[:0]
+		for _, m := range memories {
+			got = append(got, m.ID)
+		}
+		slices.Sort(got)
+		return slices.Equal(got, ids)
+	}) || len(tombstones) != 0 {
 		t.Fatalf("pulled %v tombstones %v, want %v", got, tombstones, ids)
 	}
 	if again, gone, next := pgPullAll(t, f, cursor, 10); len(again) != 0 || len(gone) != 0 || next == "" {
@@ -54,8 +72,9 @@ func TestPostgresSyncPullPagingAndTombstones(t *testing.T) {
 	if _, err := p.q().Exec(testCtx, `DELETE FROM memory_records WHERE collection='memories' AND id=$1`, ids[1]); err != nil {
 		t.Fatal(err)
 	}
-	memories, tombstones, _ = pgPullAll(t, f, cursor, 10)
-	if len(memories) != 0 || len(tombstones) != 1 || tombstones[0] != (SyncTombstone{Collection: colMemories, ID: ids[1]}) {
+	var memories []Record
+	if !eventuallySync(t, func() bool { memories, tombstones, _ = pgPullAll(t, f, cursor, 10); return len(tombstones) > 0 }) ||
+		len(memories) != 0 || len(tombstones) != 1 || tombstones[0] != (SyncTombstone{Collection: colMemories, ID: ids[1]}) {
 		t.Fatalf("after delete = %v %v", memories, tombstones)
 	}
 }
@@ -84,8 +103,7 @@ func TestPostgresSyncHorizonWaitsForOlderTransactions(t *testing.T) {
 	if err = open.Commit(testCtx); err != nil {
 		t.Fatal(err)
 	}
-	memories, _, _ = pgPullAll(t, f, cursor, 10)
-	if len(memories) != 1 || memories[0].ID != later.ID {
+	if !eventuallySync(t, func() bool { memories, _, _ = pgPullAll(t, f, cursor, 10); return len(memories) > 0 }) || len(memories) != 1 || memories[0].ID != later.ID {
 		t.Fatalf("after commit = %v", memories)
 	}
 }
@@ -118,7 +136,8 @@ func TestPostgresSyncBackfillNumbersOldRows(t *testing.T) {
 	if err != nil || pending || filled == 0 {
 		t.Fatalf("backfill = %d %v %v", filled, pending, err)
 	}
-	if memories, _, _ := pgPullAll(t, f, "", 10); len(memories) != 1 || memories[0].ID != m.ID {
+	var memories []Record
+	if !eventuallySync(t, func() bool { memories, _, _ = pgPullAll(t, f, "", 10); return len(memories) > 0 }) || len(memories) != 1 || memories[0].ID != m.ID {
 		t.Fatalf("after backfill = %v", memories)
 	}
 }
@@ -189,8 +208,13 @@ func TestPostgresSyncRowLevelSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := boundContext(token)
-	own, _, err := app.SyncChanges(ctx, scopeA, SyncCursor{}, 10)
-	if err != nil || len(own) != 1 || own[0].ID != "gone-a" || !own[0].Deleted {
+	var own []SyncChange
+	var err error
+	if !eventuallySync(t, func() bool {
+		own, _, err = app.SyncChanges(ctx, scopeA, SyncCursor{}, 10)
+		return err != nil || len(own) > 0
+	}) ||
+		err != nil || len(own) != 1 || own[0].ID != "gone-a" || !own[0].Deleted {
 		t.Fatalf("own = %+v %v", own, err)
 	}
 	if foreign, _, err := app.SyncChanges(ctx, scopeB, SyncCursor{}, 10); err != nil || len(foreign) != 0 {
