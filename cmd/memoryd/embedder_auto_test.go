@@ -103,99 +103,122 @@ func runAutoSelection(t *testing.T) (embedderSelection, string) {
 }
 
 func TestAutoEmbedderSelectionMatrix(t *testing.T) {
-	t.Run("external opted in", func(t *testing.T) {
-		autoEnv(t)
-		external, ollama := fakeEmbedder(t, memory.VectorDimension), fakeEmbedder(t, memory.VectorDimension)
-		geminiEnv(t, external.URL)
-		t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
-		t.Setenv("MEMORY_EXTERNAL_EMBEDDER_OPTIN", "1")
-		selection, _ := runAutoSelection(t)
-		if selection.Code != selectionAutoExternal || selection.Embedder == nil || !strings.HasPrefix(selection.Embedder.Space(), "gemini:") {
-			t.Fatalf("got %+v", selection)
-		}
-		if ollama.calls.Load() != 0 {
-			t.Fatal("local model probed after the external provider answered")
-		}
-	})
-	t.Run("external without opt-in is never called", func(t *testing.T) {
-		autoEnv(t)
-		external, ollama := fakeEmbedder(t, memory.VectorDimension), fakeEmbedder(t, memory.VectorDimension)
-		geminiEnv(t, external.URL)
-		t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
-		selection, logs := runAutoSelection(t)
-		if selection.Code != selectionAutoOllama || external.calls.Load() != 0 {
-			t.Fatalf("got %+v, external calls %d", selection, external.calls.Load())
-		}
-		if !strings.Contains(logs, "MEMORY_EXTERNAL_EMBEDDER_OPTIN=1") {
-			t.Fatal("skipped external provider not explained:", logs)
-		}
-	})
-	t.Run("local ollama up", func(t *testing.T) {
-		autoEnv(t)
-		ollama := fakeEmbedder(t, memory.VectorDimension)
-		t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
-		selection, logs := runAutoSelection(t)
-		if selection.Code != selectionAutoOllama || !strings.HasPrefix(selection.Embedder.Space(), "ollama:"+memory.OllamaDefaultModel+":") || ollama.calls.Load() != 1 {
-			t.Fatalf("got %+v", selection)
-		}
-		if !strings.Contains(logs, "embedder auto: selected") {
-			t.Fatal(logs)
-		}
-	})
-	t.Run("tei up", func(t *testing.T) {
-		autoEnv(t)
-		tei := fakeEmbedder(t, memory.VectorDimension)
-		localTEIEnv(t, tei.URL+"/embed")
-		selection, _ := runAutoSelection(t)
-		if selection.Code != selectionAutoTEI || !strings.HasPrefix(selection.Embedder.Space(), "tei:local-model:r1:") {
-			t.Fatalf("got %+v", selection)
-		}
-	})
-	t.Run("nothing up", func(t *testing.T) {
-		autoEnv(t)
-		localTEIEnv(t, closedLoopbackURL(t)+"/embed")
-		selection, logs := runAutoSelection(t)
-		if selection.Code != selectionAutoNone || selection.Embedder != nil {
-			t.Fatalf("got %+v", selection)
-		}
-		if strings.Count(logs, "level=WARN") != 1 || !strings.Contains(logs, "keyword search only") || !strings.Contains(logs, "ollama pull "+memory.OllamaDefaultModel) {
-			t.Fatal("want one warning that says how to enable semantic search:", logs)
-		}
-	})
-	t.Run("wrong dimension", func(t *testing.T) {
-		autoEnv(t)
-		ollama := fakeEmbedder(t, 768)
-		t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
-		selection, logs := runAutoSelection(t)
-		if selection.Code != selectionAutoNone || selection.Embedder != nil || ollama.calls.Load() != 1 {
-			t.Fatalf("got %+v", selection)
-		}
-		if !strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "dimension=768") || !strings.Contains(logs, "MEMORY_EMBEDDER=none") {
-			t.Fatal("dimension refusal not explained:", logs)
-		}
-	})
-	t.Run("wrong dimension falls through to the next candidate", func(t *testing.T) {
-		autoEnv(t)
-		ollama, tei := fakeEmbedder(t, 768), fakeEmbedder(t, memory.VectorDimension)
-		t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
-		localTEIEnv(t, tei.URL+"/embed")
-		if selection, _ := runAutoSelection(t); selection.Code != selectionAutoTEI {
-			t.Fatalf("got %+v", selection)
-		}
-	})
-	t.Run("non-loopback endpoints refused without opt-in", func(t *testing.T) {
-		autoEnv(t)
-		t.Setenv("OLLAMA_ENDPOINT_URL", "http://192.0.2.10:11434")
-		localTEIEnv(t, "https://embed.example.invalid/embed")
-		started := time.Now()
-		selection, logs := runAutoSelection(t)
-		if selection.Code != selectionAutoNone || time.Since(started) > 5*time.Second {
-			t.Fatalf("got %+v after %s", selection, time.Since(started))
-		}
-		if !strings.Contains(logs, `candidate=ollama reason=invalid_settings`) || !strings.Contains(logs, "MEMORY_EXTERNAL_EMBEDDER_OPTIN=1") {
-			t.Fatal("non-loopback endpoints must be refused before any call:", logs)
-		}
-	})
+	for _, c := range []struct {
+		name string
+		run  func(*testing.T)
+	}{
+		{"external opted in", autoCaseExternalOptedIn},
+		{"external without opt-in is never called", autoCaseExternalWithoutOptinIsNeverCalled},
+		{"local ollama up", autoCaseLocalOllamaUp},
+		{"tei up", autoCaseTeiUp},
+		{"nothing up", autoCaseNothingUp},
+		{"wrong dimension", autoCaseWrongDimension},
+		{"wrong dimension falls through to the next candidate", autoCaseWrongDimensionFallsThroughToTheNextCandidate},
+		{"non-loopback endpoints refused without opt-in", autoCaseNonloopbackEndpointsRefusedWithoutOptin},
+	} {
+		t.Run(c.name, c.run)
+	}
+}
+
+func autoCaseExternalOptedIn(t *testing.T) {
+	autoEnv(t)
+	external, ollama := fakeEmbedder(t, memory.VectorDimension), fakeEmbedder(t, memory.VectorDimension)
+	geminiEnv(t, external.URL)
+	t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
+	t.Setenv("MEMORY_EXTERNAL_EMBEDDER_OPTIN", "1")
+	selection, _ := runAutoSelection(t)
+	if selection.Code != selectionAutoExternal || selection.Embedder == nil || !strings.HasPrefix(selection.Embedder.Space(), "gemini:") {
+		t.Fatalf("got %+v", selection)
+	}
+	if ollama.calls.Load() != 0 {
+		t.Fatal("local model probed after the external provider answered")
+	}
+}
+
+func autoCaseExternalWithoutOptinIsNeverCalled(t *testing.T) {
+	autoEnv(t)
+	external, ollama := fakeEmbedder(t, memory.VectorDimension), fakeEmbedder(t, memory.VectorDimension)
+	geminiEnv(t, external.URL)
+	t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
+	selection, logs := runAutoSelection(t)
+	if selection.Code != selectionAutoOllama || external.calls.Load() != 0 {
+		t.Fatalf("got %+v, external calls %d", selection, external.calls.Load())
+	}
+	if !strings.Contains(logs, "MEMORY_EXTERNAL_EMBEDDER_OPTIN=1") {
+		t.Fatal("skipped external provider not explained:", logs)
+	}
+}
+
+func autoCaseLocalOllamaUp(t *testing.T) {
+	autoEnv(t)
+	ollama := fakeEmbedder(t, memory.VectorDimension)
+	t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
+	selection, logs := runAutoSelection(t)
+	if selection.Code != selectionAutoOllama || !strings.HasPrefix(selection.Embedder.Space(), "ollama:"+memory.OllamaDefaultModel+":") || ollama.calls.Load() != 1 {
+		t.Fatalf("got %+v", selection)
+	}
+	if !strings.Contains(logs, "embedder auto: selected") {
+		t.Fatal(logs)
+	}
+}
+
+func autoCaseTeiUp(t *testing.T) {
+	autoEnv(t)
+	tei := fakeEmbedder(t, memory.VectorDimension)
+	localTEIEnv(t, tei.URL+"/embed")
+	selection, _ := runAutoSelection(t)
+	if selection.Code != selectionAutoTEI || !strings.HasPrefix(selection.Embedder.Space(), "tei:local-model:r1:") {
+		t.Fatalf("got %+v", selection)
+	}
+}
+
+func autoCaseNothingUp(t *testing.T) {
+	autoEnv(t)
+	localTEIEnv(t, closedLoopbackURL(t)+"/embed")
+	selection, logs := runAutoSelection(t)
+	if selection.Code != selectionAutoNone || selection.Embedder != nil {
+		t.Fatalf("got %+v", selection)
+	}
+	if strings.Count(logs, "level=WARN") != 1 || !strings.Contains(logs, "keyword search only") || !strings.Contains(logs, "ollama pull "+memory.OllamaDefaultModel) {
+		t.Fatal("want one warning that says how to enable semantic search:", logs)
+	}
+}
+
+func autoCaseWrongDimension(t *testing.T) {
+	autoEnv(t)
+	ollama := fakeEmbedder(t, 768)
+	t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
+	selection, logs := runAutoSelection(t)
+	if selection.Code != selectionAutoNone || selection.Embedder != nil || ollama.calls.Load() != 1 {
+		t.Fatalf("got %+v", selection)
+	}
+	if !strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "dimension=768") || !strings.Contains(logs, "MEMORY_EMBEDDER=none") {
+		t.Fatal("dimension refusal not explained:", logs)
+	}
+}
+
+func autoCaseWrongDimensionFallsThroughToTheNextCandidate(t *testing.T) {
+	autoEnv(t)
+	ollama, tei := fakeEmbedder(t, 768), fakeEmbedder(t, memory.VectorDimension)
+	t.Setenv("OLLAMA_ENDPOINT_URL", ollama.URL)
+	localTEIEnv(t, tei.URL+"/embed")
+	if selection, _ := runAutoSelection(t); selection.Code != selectionAutoTEI {
+		t.Fatalf("got %+v", selection)
+	}
+}
+
+func autoCaseNonloopbackEndpointsRefusedWithoutOptin(t *testing.T) {
+	autoEnv(t)
+	t.Setenv("OLLAMA_ENDPOINT_URL", "http://192.0.2.10:11434")
+	localTEIEnv(t, "https://embed.example.invalid/embed")
+	started := time.Now()
+	selection, logs := runAutoSelection(t)
+	if selection.Code != selectionAutoNone || time.Since(started) > 5*time.Second {
+		t.Fatalf("got %+v after %s", selection, time.Since(started))
+	}
+	if !strings.Contains(logs, `candidate=ollama reason=invalid_settings`) || !strings.Contains(logs, "MEMORY_EXTERNAL_EMBEDDER_OPTIN=1") {
+		t.Fatal("non-loopback endpoints must be refused before any call:", logs)
+	}
 }
 
 func TestAutoEmbedderTimeoutSetting(t *testing.T) {
