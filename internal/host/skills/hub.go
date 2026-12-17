@@ -37,6 +37,7 @@ validated local cache, runtime projection and usage evidence.
   arkism skills resolve REF [REF ...]      # needs ARKISM_URL/ARKISM_API_TOKEN
                                           # and ARKISM_SKILL_SCOPE, e.g. {"workspace_id":"w","project_id":"p"}
   arkism skills project REF --runtime codex --target DIR
+  arkism skills canary start|evaluate SKILL_ID ...   # see: arkism skills canary
 `
 
 func init() {
@@ -680,11 +681,28 @@ func withKeys(item map[string]any, kv ...any) map[string]any {
 }
 
 func (c *hubClient) resolve(refs []string, trialID, runtime string) ([]map[string]any, error) {
+	return c.resolveCanary(refs, trialID, runtime, "")
+}
+
+// resolveCanary also sends the session's canary key: a skill with a live canary for this
+// runtime then serves this session's arm. A hub that predates canaries refuses the field,
+// so the request is repeated without it.
+// resolvePayload asks for a trial's candidate, or, without one, for this session's canary arm.
+func (c *hubClient) resolvePayload(refs []string, trialID, runtime, canary string) map[string]any {
 	payload := map[string]any{"scope": c.scope, "refs": stringsAny(refs)}
 	if trialID != "" {
 		payload["trial_id"], payload["runtime"] = trialID, runtime
+	} else if canary != "" {
+		payload["canary_session"], payload["runtime"] = canary, runtime
 	}
-	res, err := c.post("/v1/skills/resolve", payload)
+	return payload
+}
+
+func (c *hubClient) resolveCanary(refs []string, trialID, runtime, canary string) ([]map[string]any, error) {
+	res, err := c.post("/v1/skills/resolve", c.resolvePayload(refs, trialID, runtime, canary))
+	if canary != "" && trialID == "" && host.HTTPCode(err) == 400 {
+		return c.resolveCanary(refs, "", "", "")
+	}
 	var offline *offlineError
 	if code := host.HTTPCode(err); code != 0 {
 		if trialID == "" && (code == 401 || code == 403 || code == 404) {
@@ -705,6 +723,11 @@ func (c *hubClient) resolve(refs []string, trialID, runtime string) ([]map[strin
 	if err != nil {
 		return nil, err
 	}
+	return c.checkResolved(items, trialID)
+}
+
+// checkResolved drops cached copies of refs the hub refused and checks every resolved item.
+func (c *hubClient) checkResolved(items []map[string]any, trialID string) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		if truthy(item["error"]) && trialID == "" {
@@ -772,7 +795,8 @@ func (c *hubClient) resolveCheckItem(item map[string]any, trialID string) error 
 			return hubErr("bundle_hash_mismatch", "")
 		}
 	}
-	if trialID != "" {
+	// A canary arm is this session's, never the offline answer for every session.
+	if trialID != "" || item["trial_status"] == "active" {
 		return nil
 	}
 	if err := c.store(str(item["ref"]), item); err != nil {
@@ -1156,6 +1180,9 @@ func skillsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprint(stderr, skillsUsage)
 		return 2
+	}
+	if args[0] == "canary" {
+		return skillCanaryMain(args[1:], stdout, stderr)
 	}
 	p := newArgs("skills "+args[0], stderr)
 	var err error

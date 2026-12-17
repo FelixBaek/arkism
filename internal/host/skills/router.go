@@ -637,11 +637,13 @@ func resolveLoadableSkill(skillID, trialID string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runtime := ""
+	runtime, canary := "", ""
 	if trialID != "" {
 		runtime = routerRuntime
+	} else if strings.HasSuffix(ref, "@latest-approved") && containsStr(canaryRuntimes, routerRuntime) {
+		runtime, canary = routerRuntime, canarySession()
 	}
-	items, err := client.resolve([]string{ref}, trialID, runtime)
+	items, err := client.resolveCanary([]string{ref}, trialID, runtime, canary)
 	if err != nil {
 		return nil, err
 	}
@@ -715,6 +717,9 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: provenance},
 		{Key: "resolution_mode", Value: getOr(item, "resolution_mode", "hub")}, {Key: "trial_id", Value: item["trial_id"]},
 		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
+	if arm, ok := item["canary"]; ok {
+		result.Set("canary", arm) // which arm of a running canary served this session
+	}
 	if missing := memory.MissingSkillBundleLinks(str(item["instructions"]), str(item["skill_id"]), str(provenance["source_path"]), present); len(missing) > 0 {
 		result.Set("links_missing_from_approved_bundle", missing)
 		if listing == nil {
@@ -1547,7 +1552,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 		value, err = collaborationRead(n, args)
 	case "save_work", "resume_work", "list_work", "create_handoff", "resume_handoff", "acquire_lease", "release_lease":
 		value, err = callWorkTool(n, args)
-	case "route_skills", "enable_tool", "load_skill", "read_skill_file", "record_skill_usage", "list_skill_categories":
+	case "route_skills", "enable_tool", "load_skill", "read_skill_file", "execute_skill_tool", "record_skill_usage", "list_skill_categories":
 		value, err = callToolSkills(n, args)
 	case "run_workflow", "decide_workflow", "get_workflow", "wait_workflow", "cancel_workflow":
 		return callWorkflow(n, args)
@@ -1635,6 +1640,8 @@ func callToolSkills(n string, args map[string]any) (any, error) {
 		return loadCatalogSkill(argStr(args, "skill_id", ""), argStr(args, "trial_id", ""))
 	case "read_skill_file":
 		return readSkillFile(argStr(args, "ref", ""), argStr(args, "path", ""))
+	case "execute_skill_tool":
+		return executeSkillTool(argStr(args, "skill_id", ""), argStr(args, "tool_name", ""), args["input_json"])
 	case "record_skill_usage":
 		taskType := arg(args, "task_type", nil)
 		if !truthy(taskType) {
