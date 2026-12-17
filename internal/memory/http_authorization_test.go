@@ -27,6 +27,9 @@ func TestHTTPRoutePolicyCoverage(t *testing.T) {
 		"GET /app/":               true, // static web UI files only; the API calls they make need a Bearer token
 		"GET /metrics/prometheus": true, // opt-in; its own scrape token or loopback check (metrics_export.go)
 		"POST /v1/webhooks/git":   true, // off unless configured; its own HMAC signature check (skill_gitops_http.go)
+		// OAuth for the remote MCP endpoint: off unless configured; each checks its own client, code, token or owner token (oauth_server.go)
+		"GET /.well-known/oauth-authorization-server": true, "POST /oauth/register": true, "GET /oauth/authorize": true,
+		"POST /oauth/authorize": true, "POST /oauth/token": true, "POST /oauth/revoke": true, "GET /v1/oauth/session": true,
 	}
 	seen := map[string]bool{}
 	for _, route := range sourceRoutes(t) {
