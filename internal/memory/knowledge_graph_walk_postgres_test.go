@@ -131,7 +131,7 @@ func TestPostgresAutoRelationsNeverReplaceHumanAndUndoOwnRun(t *testing.T) {
 		t.Fatal("auto replaced a human assertion", ok, err)
 	}
 	var provenance string
-	var weight float32
+	var weight float64
 	if err = p.q().QueryRow(testCtx, `SELECT provenance,weight FROM relations WHERE source_id='x' AND target_id='y'`).Scan(&provenance, &weight); err != nil || provenance != "human" || weight != 1 {
 		t.Fatal(provenance, weight, err)
 	}
@@ -211,7 +211,7 @@ func TestSchemaMigrationRelationValidityKeepsExistingRelations(t *testing.T) {
 	if schemaCount(t, p) != len(schemaMigrations()) {
 		t.Fatal("0015 not recorded")
 	}
-	var weight float32
+	var weight float64
 	var provenance string
 	var from, until *time.Time
 	if err := p.q().QueryRow(ctx, `SELECT weight,provenance,valid_from,valid_until FROM relations WHERE source_id='old-a'`).Scan(&weight, &provenance, &from, &until); err != nil || weight != 1 || provenance != "" || from != nil || until != nil {
