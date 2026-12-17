@@ -1,0 +1,296 @@
+package memory
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func reconcileClaim(text string) CaptureClaim {
+	return CaptureClaim{Subject: "memory", Text: text, Kind: "decision", Basis: "inferred"}
+}
+
+// reconcileCapture captures one inferred claim as the agent, with reconcile mode (empty: the server default).
+func (f *fixture) reconcileCapture(event, text, mode string) CaptureItem {
+	f.t.Helper()
+	in := captureInput(scopeA, event, reconcileClaim(text))
+	in.Reconcile = mode
+	return f.capture(f.agent, in)[0]
+}
+
+// agentMemory is an active memory an agent wrote and a person approved: the reconcile may retire it.
+func (f *fixture) agentMemory(t *testing.T, text string) Record {
+	t.Helper()
+	cand := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: text, Keywords: []string{"deploy"}, Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
+	m, err := f.svc.ReviewCandidate(testCtx, f.human, cand.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: cand.Revision, Action: "approve"})
+	if err != nil || m.Status != statusActive || m.CreatedByType != roleAgent {
+		t.Fatal("agent memory", m.Status, m.CreatedByType, err)
+	}
+	return m
+}
+
+// reconcileModel serves the dream model with a fixed verdict (ids picked by text from the prompt).
+func reconcileModel(t *testing.T, f *fixture, action string, confidence float64, targets ...string) {
+	t.Helper()
+	f.auth.actors[f.agent] = actor("agent-1", roleAgent, true, append(slices.Clone(allVerbs), "generate")...)
+	dreamModelServer(t, f, func(system, user string) string {
+		if !strings.Contains(system, "long-term memory consistent") {
+			return ""
+		}
+		ids := idsOf(user, targets...)
+		if len(targets) > 0 && len(ids) == 0 {
+			ids = targets // an id the prompt never offered
+		}
+		return structuredText(map[string]any{"action": action, "target_ids": ids, "confidence": confidence})
+	})
+}
+
+func (f *fixture) syncRuns(t *testing.T) []DreamRunItem {
+	t.Helper()
+	page, err := f.svc.ListDreamRuns(testCtx, f.human, scopeA, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []DreamRunItem{}
+	for _, item := range page.Items {
+		if item.Run.Trigger == reconcileSync {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func (f *fixture) auditKinds(id string) []string {
+	out := []string{}
+	for _, r := range f.repo.store["audit_events"] {
+		if r.Target != nil && r.Target.ID == id {
+			out = append(out, r.Kind)
+		}
+	}
+	return out
+}
+
+func TestReconcileDefaultStaysAsync(t *testing.T) {
+	f := newFixture(t)
+	old := f.agentMemory(t, "The deploy window is 9am")
+	item := f.reconcileCapture("async-default", "The deploy window is 9am", "")
+	if item.Reconcile != nil || item.Status != "candidate" || item.Reason != "review_required" {
+		t.Fatalf("default capture changed: %+v", item)
+	}
+	if got := f.get(f.human, colMemories, scopeA, old.ID).Status; got != statusActive {
+		t.Fatal("the memory moved without a reconcile", got)
+	}
+	// The option overrides the server default both ways.
+	t.Setenv("MEMORY_RECONCILE", "sync")
+	if item = f.reconcileCapture("async-asked", "The deploy window is 9am!", reconcileAsync); item.Reconcile != nil || item.Status != "candidate" {
+		t.Fatalf("async request reconciled: %+v", item)
+	}
+	if item = f.reconcileCapture("sync-default", "The deploy window, is 9am", ""); item.Reconcile == nil || item.Reconcile.Action != reconcileNoop {
+		t.Fatalf("MEMORY_RECONCILE=sync ignored: %+v", item)
+	}
+	in := captureInput(scopeA, "bad-mode", reconcileClaim("x"))
+	in.Reconcile = "later"
+	if _, err := f.svc.Capture(testCtx, f.agent, in); err == nil {
+		t.Fatal("an unknown reconcile mode was accepted")
+	}
+}
+
+func TestReconcileWithoutModelDropsOnlyDuplicates(t *testing.T) {
+	f := newFixture(t)
+	old := f.agentMemory(t, "The deploy window is 9am")
+	item := f.reconcileCapture("dup", "the deploy window is 9AM.", reconcileSync)
+	if item.Status != "merged" || item.MemoryID != old.ID || item.Reconcile.Action != reconcileNoop || !slices.Equal(item.Reconcile.TargetIDs, []string{old.ID}) || item.Reconcile.Reason != "duplicate" {
+		t.Fatalf("duplicate not dropped: %+v %+v", item, item.Reconcile)
+	}
+	if got := f.get(f.human, "memory_candidates", scopeA, item.CandidateID).Status; got != "rejected" {
+		t.Fatal("the duplicate candidate stays", got)
+	}
+	if !slices.Contains(f.auditKinds(item.CandidateID), "review:memory_candidates:reject") {
+		t.Fatal("no audit of the rejection", f.auditKinds(item.CandidateID))
+	}
+	runs := f.syncRuns(t)
+	if len(runs) != 1 || len(runs[0].Run.Changes) != 1 || runs[0].Run.Changes[0].Op != "reject" || runs[0].Run.Outcome != "ok" {
+		t.Fatalf("no sync dream run logged: %+v", runs)
+	}
+	// A new statement is added; without a model nothing is ever invalidated.
+	add := f.reconcileCapture("new", "The deploy window moved to 2pm", reconcileSync)
+	if add.Status != "candidate" || add.Reconcile.Action != reconcileAdd || len(add.Reconcile.TargetIDs) != 0 || add.Reconcile.Reason != "no_duplicate" {
+		t.Fatalf("no-model change not added: %+v %+v", add, add.Reconcile)
+	}
+	if got := f.get(f.human, colMemories, scopeA, old.ID).Status; got != statusActive {
+		t.Fatal("no-model reconcile retired a memory", got)
+	}
+	unrelated := f.reconcileCapture("other", "Lunch is at noon", reconcileSync)
+	if unrelated.Reconcile.Action != reconcileAdd || unrelated.Reconcile.Reason != "no_similar_memory" {
+		t.Fatalf("unrelated claim: %+v", unrelated.Reconcile)
+	}
+	// A person undoes the write-time decision like any dream change.
+	out, err := f.svc.UndoDream(testCtx, f.human, runs[0].ID, DreamUndoInput{Scope: scopeA})
+	if err != nil || len(out.Undone) != 1 {
+		t.Fatal("undo", out, err)
+	}
+}
+
+func TestReconcileModelUpdatesAndInvalidates(t *testing.T) {
+	for _, action := range []string{reconcileUpdate, reconcileInvalidate} {
+		t.Run(action, func(t *testing.T) {
+			f := newFixture(t)
+			old := f.agentMemory(t, "The deploy window is 9am")
+			reconcileModel(t, f, action, 0.95, old.Text)
+			item := f.reconcileCapture("change", "The deploy window moved to 2pm", reconcileSync)
+			if item.Status != "accepted" || item.Reconcile.Action != action || !slices.Equal(item.Reconcile.TargetIDs, []string{old.ID}) || item.MemoryID != item.CandidateID {
+				t.Fatalf("not applied: %+v %+v", item, item.Reconcile)
+			}
+			next := f.get(f.human, colMemories, scopeA, item.MemoryID)
+			was := f.get(f.human, colMemories, scopeA, old.ID)
+			if next.Status != statusActive || was.Status != "superseded" || was.SupersededBy == nil || was.SupersededBy.ID != next.ID || !slices.ContainsFunc(next.Supersedes, func(r Ref) bool { return r.ID == old.ID }) {
+				t.Fatalf("lineage: new %s %v, old %s %v", next.Status, next.Supersedes, was.Status, was.SupersededBy)
+			}
+			if !slices.Contains(f.auditKinds(item.CandidateID), "review:memory_candidates:approve") {
+				t.Fatal("no audit of the approval", f.auditKinds(item.CandidateID))
+			}
+			runs := f.syncRuns(t)
+			if len(runs) != 1 || runs[0].Run.Changes[0].Op != "supersede" || runs[0].Run.Model != "dream-model" || runs[0].Run.ModelCalls != 1 {
+				t.Fatalf("sync run: %+v", runs)
+			}
+			if _, err := f.svc.UndoDream(testCtx, f.human, runs[0].ID, DreamUndoInput{Scope: scopeA}); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.get(f.human, colMemories, scopeA, old.ID).Status; got != statusActive {
+				t.Fatal("undo did not restore the old memory", got)
+			}
+		})
+	}
+}
+
+func TestReconcileModelNoopAddAndBadAnswers(t *testing.T) {
+	cases := []struct {
+		name, action, want, reason string
+		confidence                 float64
+		target                     string
+	}{
+		{"noop", reconcileNoop, reconcileNoop, "model", 0.9, "The deploy window is 9am"},
+		{"add", reconcileAdd, reconcileAdd, "model", 0.9, ""},
+		{"unknown id", reconcileUpdate, reconcileAdd, "model_invalid", 0.95, "mem-not-offered"},
+		{"unknown action", "MERGE", reconcileAdd, "model_invalid", 0.95, "The deploy window is 9am"},
+		{"low confidence", reconcileUpdate, reconcileAdd, "low_confidence", 0.6, "The deploy window is 9am"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			old := f.agentMemory(t, "The deploy window is 9am")
+			targets := []string{}
+			if c.target != "" {
+				targets = append(targets, c.target)
+			}
+			reconcileModel(t, f, c.action, c.confidence, targets...)
+			item := f.reconcileCapture("model", "The 9am deploy window is when deploys happen", reconcileSync)
+			if item.Reconcile.Action != c.want || item.Reconcile.Reason != c.reason {
+				t.Fatalf("got %+v, want %s %s", item.Reconcile, c.want, c.reason)
+			}
+			wantOld := statusActive
+			if got := f.get(f.human, colMemories, scopeA, old.ID).Status; got != wantOld {
+				t.Fatal("old memory", got)
+			}
+			if c.want == reconcileNoop && (item.Status != "merged" || item.MemoryID != old.ID) {
+				t.Fatalf("noop: %+v", item)
+			}
+			if c.want == reconcileAdd && item.Status != "candidate" {
+				t.Fatalf("add: %+v", item)
+			}
+		})
+	}
+}
+
+func TestReconcileTimeoutFallsBackToAdd(t *testing.T) {
+	f := newFixture(t)
+	old := f.agentMemory(t, "The deploy window is 9am")
+	t.Setenv("MEMORY_RECONCILE_TIMEOUT", "200ms")
+	f.auth.actors[f.agent] = actor("agent-1", roleAgent, true, append(slices.Clone(allVerbs), "generate")...)
+	dreamModelServer(t, f, func(string, string) string {
+		time.Sleep(time.Second)
+		return structuredText(map[string]any{"action": reconcileUpdate, "target_ids": []string{old.ID}, "confidence": 0.99})
+	})
+	started := time.Now()
+	item := f.reconcileCapture("slow", "The deploy window moved to 2pm", reconcileSync)
+	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "timeout" {
+		t.Fatalf("timeout: %+v %+v", item, item.Reconcile)
+	}
+	if elapsed := time.Since(started); elapsed > 900*time.Millisecond {
+		t.Fatal("the capture waited for the model", elapsed)
+	}
+	if got := f.get(f.human, colMemories, scopeA, old.ID).Status; got != statusActive {
+		t.Fatal("old memory", got)
+	}
+	if len(f.syncRuns(t)) != 0 {
+		t.Fatal("a fallback stored a dream run")
+	}
+}
+
+func TestReconcileRespectsWhoMayRetire(t *testing.T) {
+	f := newFixture(t)
+	written := f.activeMemory("The deploy window is 9am", "deploy") // a person wrote and approved it
+	reconcileModel(t, f, reconcileInvalidate, 0.95, written.Text)
+	item := f.reconcileCapture("pinned", "The deploy window moved to 2pm", reconcileSync)
+	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "needs_person" {
+		t.Fatalf("agent retired a person's memory: %+v %+v", item, item.Reconcile)
+	}
+	if got := f.get(f.human, colMemories, scopeA, written.ID).Status; got != statusActive {
+		t.Fatal("pinned memory moved", got)
+	}
+	proposals := 0
+	for _, r := range f.repo.store[colMaintenance] {
+		if r.Maintenance != nil && r.Maintenance.Type == invalidationType && r.Maintenance.Memory != nil && r.Maintenance.Memory.ID == written.ID && r.Maintenance.Reason == "incorrect" {
+			proposals++
+		}
+	}
+	if proposals != 1 {
+		t.Fatal("no invalidation proposal left for a person", proposals)
+	}
+
+	// With MEMORY_DREAM=manual every change waits for a person, the reconcile's too.
+	g := newFixture(t)
+	old := g.agentMemory(t, "The deploy window is 9am")
+	t.Setenv("MEMORY_DREAM", "manual")
+	item = g.reconcileCapture("manual", "the deploy window is 9am", reconcileSync)
+	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "not_permitted" {
+		t.Fatalf("manual mode: %+v %+v", item, item.Reconcile)
+	}
+	if got := g.get(g.human, colMemories, scopeA, old.ID).Status; got != statusActive {
+		t.Fatal(got)
+	}
+}
+
+func TestReconcileVerdictValidation(t *testing.T) {
+	offered := map[string]bool{"a": true, "b": true}
+	for _, c := range []struct {
+		v    reconcileVerdict
+		want bool
+	}{
+		{reconcileVerdict{Action: reconcileAdd, TargetIDs: nil, Confidence: 0.5}, true},
+		{reconcileVerdict{Action: reconcileAdd, TargetIDs: []string{"a"}}, false},
+		{reconcileVerdict{Action: reconcileNoop, TargetIDs: []string{"a"}}, true},
+		{reconcileVerdict{Action: reconcileNoop, TargetIDs: []string{"a", "b"}}, false},
+		{reconcileVerdict{Action: reconcileUpdate, TargetIDs: []string{"a", "b"}, Confidence: 1}, true},
+		{reconcileVerdict{Action: reconcileUpdate, TargetIDs: []string{"a", "a"}}, false},
+		{reconcileVerdict{Action: reconcileInvalidate, TargetIDs: []string{}}, false},
+		{reconcileVerdict{Action: reconcileInvalidate, TargetIDs: []string{"c"}}, false},
+		{reconcileVerdict{Action: reconcileUpdate, TargetIDs: []string{"a"}, Confidence: 1.5}, false},
+		{reconcileVerdict{Action: "update", TargetIDs: []string{"a"}}, false},
+	} {
+		if got := validReconcileVerdict(c.v, offered); got != c.want {
+			t.Errorf("%+v = %v, want %v", c.v, got, c.want)
+		}
+	}
+}
+
+func TestReconcileStopsAtTheRequestBudget(t *testing.T) {
+	f := newFixture(t)
+	f.agentMemory(t, "The deploy window is 9am")
+	f.svc.CaptureGateBudget = time.Nanosecond // spent before the first claim is reconciled
+	item := f.reconcileCapture("budget", "The deploy window is 9am", reconcileSync)
+	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "timeout" {
+		t.Fatalf("request budget ignored: %+v %+v", item, item.Reconcile)
+	}
+}

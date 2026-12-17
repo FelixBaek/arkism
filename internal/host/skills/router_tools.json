@@ -1781,7 +1781,7 @@
   },
   {
     "name": "remember",
-    "description": "Propose one durable preference, decision, procedure or lesson to central Arkism. Saves a review candidate; never approves it. Do not send secrets or one-off progress. Report the returned status, not an assumed successful save.",
+    "description": "Propose one durable preference, decision, procedure or lesson to central Arkism. Saves a review candidate; with reconcile sync the server may instead drop a duplicate or apply an update its automatic review allows. Do not send secrets or one-off progress. Report the returned status, not an assumed successful save.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -1813,6 +1813,14 @@
           ],
           "default": "decision",
           "description": "Memory kind"
+        },
+        "reconcile": {
+          "type": "string",
+          "enum": [
+            "async",
+            "sync"
+          ],
+          "description": "Optional. sync compares the memory with the closest saved ones now and reports reconcile {action ADD|UPDATE|INVALIDATE|NOOP, target_ids, reason}: NOOP returns the existing memory, UPDATE or INVALIDATE replace saved ones only when the server's automatic review allows it, anything else stays a review candidate. Unset uses the server default (async: decided later)."
         },
         "tags": {
           "type": "array",

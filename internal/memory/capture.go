@@ -109,6 +109,8 @@ type CaptureInput struct {
 	Event     CaptureEvent   `json:"event"`
 	Claims    []CaptureClaim `json:"claims"`
 	Generator *Generator     `json:"generator"`
+	// Reconcile is async (the dream decides later) or sync (capture_reconcile.go); empty is MEMORY_RECONCILE.
+	Reconcile string `json:"reconcile,omitempty"`
 	// zone reads the claims' relative dates; the space's default time zone when unset.
 	zone *time.Location
 	// gateUntil ends the merge gate's wait on the embedder for the whole request (captureGateBudget).
@@ -121,6 +123,8 @@ type CaptureItem struct {
 	DedupeKey   string `json:"dedupe_key,omitempty"`
 	CandidateID string `json:"candidate_id,omitempty"`
 	MemoryID    string `json:"memory_id,omitempty"`
+	// Reconcile is the write-time decision, present only when the claim was reconciled in sync.
+	Reconcile *ReconcileResult `json:"reconcile,omitempty"`
 }
 
 type CaptureResult struct {
@@ -132,7 +136,7 @@ func validCaptureInput(in CaptureInput, now time.Time) bool {
 	return validScope(in.Scope) && validGenerator(in.Generator) && len(in.Claims) > 0 && len(in.Claims) <= 32 &&
 		validRunLabel(e.ID, 256) && slices.Contains(captureEventTypes, e.Type) && originProductPattern.MatchString(e.OriginProduct) &&
 		(e.SessionID == "" || validRunLabel(e.SessionID, 120)) && (e.TraceID == "" || validRunLabel(e.TraceID, 256)) &&
-		e.OccurredAt != nil && storableTime(*e.OccurredAt) && !e.OccurredAt.After(now)
+		e.OccurredAt != nil && storableTime(*e.OccurredAt) && !e.OccurredAt.After(now) && validReconcileMode(in.Reconcile)
 }
 
 func validCaptureClaim(c CaptureClaim) bool {
@@ -422,13 +426,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		item.Status, item.Reason = "candidate", "review_required:instruction_like"
 		return item, nil
 	}
-	if s.captureMergeGate(ctx, token, in, scope, cand) {
-		item.Status, item.Reason = "candidate", "merge_proposed"
-		return item, nil
-	}
-	// Authorship describes evidence, not consent to store the extracted wording.
-	item.Status, item.Reason = "candidate", "review_required"
-	return item, nil
+	return s.captureSettle(ctx, token, in, scope, cand, item), nil
 }
 
 func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c CaptureClaim) (CaptureItem, bool) {

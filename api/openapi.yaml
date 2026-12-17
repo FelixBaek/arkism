@@ -2506,7 +2506,7 @@
       "post": {
         "operationId": "captureClaims",
         "summary": "capture claims with optional exact archive provenance",
-        "description": "Capture never approves claims, including explicit_user claims submitted with an owner token. A person must approve each candidate through a separate review request. Optional archive_messages must refer to safe live messages in the event session; explicit_user requires user-role messages. No retention renewal. Duplicate events/claims preserve existing provenance.",
+        "description": "Capture never approves claims, including explicit_user claims submitted with an owner token. A person must approve each candidate through a separate review request, unless reconcile sync applies a duplicate, update or invalidation under the dream's automatic review policy (see CaptureInput.reconcile). Optional archive_messages must refer to safe live messages in the event session; explicit_user requires user-role messages. No retention renewal. Duplicate events/claims preserve existing provenance.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9324,7 +9324,7 @@
             }
           }},
         "operationId": "postV1MaintenanceProposalsByIdDecide"}},
-    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
+    "/v1/dream_runs": {"get": {"summary": "What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)", "description": "Query scope fields and limit=1-50 (default 20). mode is auto (the worker applies the AI's judgements while the scope is idle, MEMORY_DREAM=auto, the default) or manual (every item waits for a person). Each item is {id, run}; run holds trigger idle|schedule|manual (memoryd -consolidate)|sync (a capture with reconcile sync), started_at, finished_at, outcome ok|item_limit|time_limit|model_limit|denied:<action>, model (the dream model, empty without one), model_calls, changes [{op approve|edit_approve|reject|supersede|expire|archive|resolve|merge|insight|promote_skill|demote_skill, target, reason, confidence, before, after (statuses; reports hold no memory text), undone_at, undone_by}], skipped [{target, reason, confidence}] (up to MEMORY_DREAM_ITEMS; an item already reported at the same revision is not listed again) and skipped_more (new skips past those). The newest 50 runs per space are kept.", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50}}], "responses": {"200": {"description": "Dream runs, newest first"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -53623,6 +53623,14 @@
             "type": "boolean",
             "default": false,
             "description": "Automatic host workflow; requires service role, preventing inherited owner credentials. Existing scoped policy and source checks still apply."
+          },
+          "reconcile": {
+            "type": "string",
+            "enum": [
+              "async",
+              "sync"
+            ],
+            "description": "When each new candidate is compared with the scope's active memories. async: later, by the dream (the behaviour without this field). sync: now, against the closest five active memories; each item then reports reconcile {action ADD|UPDATE|INVALIDATE|NOOP, target_ids, reason}. NOOP rejects the candidate as a duplicate and returns the existing memory_id (status merged); UPDATE and INVALIDATE approve it and supersede the targets (status accepted, memory_id is the new memory) through the dream's review path, logged as an undoable dream run with trigger sync. Without the dream model only exact or near-exact duplicates are decided and nothing is invalidated. Low confidence, a timeout (MEMORY_RECONCILE_TIMEOUT, default 5s), a search or model failure, MEMORY_DREAM=manual, a caller without transition grants, or a non-human caller retiring a memory a person wrote or stated or a standing rule (an invalidation proposal is left instead) fall back to ADD: the candidate waits for review as before. Omitted: MEMORY_RECONCILE (default async)."
           }
         }
       },
@@ -72712,6 +72720,9 @@
           },
           "memory_id": {
             "type": "string"
+          },
+          "reconcile": {
+            "$ref": "#/components/schemas/WireResponseReconcileResult"
           }
         },
         "additionalProperties": false,
@@ -82258,6 +82269,40 @@
         "x-go-type": "memory.SkillDependency",
         "x-go-source": "internal/memory/skill_dependencies.go",
         "description": "SkillDependency is one declared edge from a skill version to another skill."
+      },
+      "WireResponseReconcileResult": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "ADD | UPDATE | INVALIDATE | NOOP"
+          },
+          "target_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "target_ids",
+          "reason"
+        ],
+        "x-go-type": "memory.ReconcileResult",
+        "x-go-source": "internal/memory/capture_reconcile.go",
+        "description": "ReconcileResult is the write-time decision on one captured claim. Reason is a code, never memory text."
       }
     },
     "headers": {
