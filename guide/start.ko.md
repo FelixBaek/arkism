@@ -4,7 +4,7 @@ Arkism을 처음 설치한 뒤 기억 후보가 모이기까지의 순서예요.
 
 ## 1. 설치하고 고르기
 
-1. [Releases](https://github.com/FelixBaek/arkism/releases/latest)에서 설치 파일을 받아 설치해요. 지금은 Windows 설치 파일만 있어요.
+1. [Releases](https://github.com/FelixBaek/arkism/releases/latest)에서 설치 파일을 받아 설치해요. Windows는 `Arkism-X.Y.Z-setup.exe`, Linux(x86_64)는 0.1.40부터 `Arkism_X.Y.Z_amd64.AppImage`나 `.deb`를 받아요.
 2. 앱을 열면 **Arkism을 어디서 쓸까요?** 화면이 나와요.
    - **이 PC에서 쓰기**: 대부분은 이것을 고르면 돼요. 기억은 이 PC에만 저장돼요. **시작**을 누르면 끝이에요. 저장 폴더를 바꾸고 싶을 때만 **자세히 (저장 위치)**를 열어요.
    - **서버에 SSH로 연결**: 여러 PC가 같은 기억을 써야 할 때만 골라요. 서버에 Arkism이 먼저 설치돼 있어야 해요. [서버에 설치하기](server.ko.md)를 보세요.

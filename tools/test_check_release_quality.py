@@ -334,11 +334,16 @@ class ReleaseQualityTests(unittest.TestCase):
         self.assertIn("needs: validate", windows)
         self.assertNotIn("\n  unix:\n", workflow)
         self.assertNotIn("macos-", workflow)
-        self.assertNotIn("build-unix.sh", workflow)
         release = workflow.split("\n  release:\n")[1]
-        self.assertIn("needs: [windows, server]", release)
+        self.assertIn("needs: [windows, server, linux-desktop]", release)
         self.assertIn("name: windows", release)
         self.assertIn("name: server", release)
+        self.assertIn("name: linux-desktop", release)
+        # The Linux desktop bundles are built and checked without the signing secret, like the installer.
+        desktop = workflow.split("\n  linux-desktop:\n")[1].split("\n  release:\n")[0]
+        self.assertIn("needs: validate", desktop)
+        self.assertIn("./desktop/build-unix.sh --version", desktop)
+        self.assertNotIn("secrets.", desktop)
         # The server bundles are built without the signing secret, like the installer.
         server = workflow.split("\n  server:\n")[1].split("\n  release:\n")[0]
         self.assertIn("needs: validate", server)

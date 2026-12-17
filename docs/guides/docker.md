@@ -2,10 +2,18 @@
 
 Runs Arkism without the desktop app: Postgres with pgvector, a local embedding model, the API, the worker and the remote MCP.
 
+Quick start on a Linux host with Docker Engine and the Compose plugin (the same commands the `Docker server` check runs):
+
 ```sh
-cp deploy/docker/env.example deploy/docker/.env      # set POSTGRES_PASSWORD
-docker compose -f deploy/docker/compose.yaml up -d
+git clone --depth 1 https://github.com/FelixBaek/arkism.git && cd arkism
+printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" > deploy/docker/.env   # or copy env.example and edit it
+docker compose -f deploy/docker/compose.yaml build
+docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker mcp
+curl -fsS http://127.0.0.1:8091/healthz                                          # the API answers
+docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token    # the generated owner token
 ```
+
+The first start downloads the embedding model, so `up` can take several minutes. After that the stack starts in seconds and comes back after a reboot (`restart: unless-stopped`).
 
 - `setup` runs first on every start: roles, schema and the owner, worker and agent principals. It only adds what is missing.
 - The API listens on `127.0.0.1:8091`, the remote MCP on `127.0.0.1:8787`. Bind to `0.0.0.0` (`ARKISM_API_BIND`, `ARKISM_MCP_BIND`) only behind a TLS proxy.

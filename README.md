@@ -82,7 +82,7 @@ Workflows run on Arkism's own Go engine. Team meetings and task execution are ma
 
 ## 4. Get started
 
-1. Download the latest installer from [Releases](https://github.com/FelixBaek/arkism/releases/latest). Only Windows installers are available for now.
+1. Download the latest installer from [Releases](https://github.com/FelixBaek/arkism/releases/latest): `Arkism-X.Y.Z-setup.exe` for Windows, or from 0.1.40 on `Arkism_X.Y.Z_amd64.AppImage` or `Arkism_X.Y.Z_amd64.deb` for Linux (x86_64; `chmod +x` and run the AppImage, or `sudo apt install ./Arkism_X.Y.Z_amd64.deb`). macOS is not supported.
 2. Open the app, choose **Use on this PC** (이 PC에서 쓰기) and press **Start**. The server and database run on your PC.
 3. The app connects your agents (Claude Code, Codex and others) to Arkism by itself. Their settings files are backed up first, and **Get started** (시작하기) on Home shows where. Restart any agent that was open.
 4. Extracting memory candidates needs a signed-in Claude Code, Codex or Gemini CLI. **Get started › Memory extraction model** on Home says whether it is ready.
@@ -91,6 +91,8 @@ Workflows run on Arkism's own Go engine. Team meetings and task execution are ma
 Current Windows installers do not have Authenticode publisher signing, so SmartScreen may warn. App update verification signatures are separate. See the [security guide](https://github.com/FelixBaek/arkism/blob/main/guide/security-operations.md) for installation and update checks.
 
 To share one Arkism across several PCs, choose **Connect to a server over SSH** (서버에 SSH로 연결) in the app. Arkism must be installed on the server first: see [server mode](https://github.com/FelixBaek/arkism/blob/main/guide/server.md) ([Korean](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)).
+
+To run only the server on a Linux host with Docker (Postgres with pgvector, the API, the worker, the remote MCP and a generated owner token), see [Headless server with Docker](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md).
 
 To call Arkism from your own code, use the Python or TypeScript client and the LangChain or `ai` adapters. They are not on PyPI or npm yet, so install them from this repository:
 

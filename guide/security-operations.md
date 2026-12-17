@@ -83,9 +83,12 @@ bundle permits independent verification; this does not assert a SLSA level or
 bit-for-bit reproducibility.
 
 The signed bundle contains the installer and both signature encodings, SPDX
-SBOM, Arkism and Tauri manifests, their detached signatures, provenance bundle,
+SBOM, Arkism and Tauri manifests, the Linux server bundles, the Linux desktop
+AppImage and deb, their detached signatures, provenance bundle,
 `SHA256SUMS`, and `SHA256SUMS.minisig`. The same publisher key signs the manifests,
-installer, SBOM and checksum inventory. The verifier rejects missing, extra,
+installer, SBOM, Linux bundles and checksum inventory. The Linux desktop bundles
+are not covered by the build provenance attestation or by an OS-level package
+signature; check them against `SHA256SUMS` and its minisign signature. The verifier rejects missing, extra,
 linked, empty, duplicate or modified assets, mismatched keys, and inconsistent
 version/channel/feed metadata. Signer errors and failed verification stop before
 any release creation command. The exact-commit quality gate is rechecked too.

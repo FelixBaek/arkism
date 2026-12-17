@@ -1,8 +1,10 @@
 name: Release
 
-# A tag vX.Y.Z builds and checks the Windows installer and the Linux server bundles
-# (the app's 서버 업데이트 installs the bundle with its own version over SSH), then puts
-# them and the update file (latest.json) in a draft release. Publishing the draft is a person's
+# A tag vX.Y.Z builds and checks the Windows installer, the Linux desktop app (AppImage and
+# deb, x86_64) and the Linux server bundles (the app's 서버 업데이트 installs the bundle with
+# its own version over SSH), then puts them and the update file (latest.json) in a draft
+# release. latest.json still names only the Windows installer: Linux apps show a newer
+# version and are updated by downloading the new bundle. Publishing the draft is a person's
 # step. Manual and pull request builds produce artifacts without a release.
 # Pull requests validate workflow metadata only; no installer is built automatically.
 #
@@ -271,13 +273,52 @@ jobs:
           path: dist/arkism-server-*-linux-*.tar.gz
           if-no-files-found: error
 
+  linux-desktop:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    # The oldest glibc the AppImage runs on (as desktop-unix.yml checks it).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Rust
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+      - name: Linux build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            build-essential file bison flex zlib1g-dev
+      - name: Build and check the app (starts, backs up, erases and restores its built-in Arkism)
+        run: ./desktop/build-unix.sh --version "${VERSION#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-desktop
+          # SHA256SUMS in the release covers them; the per-file .sha256 stays out.
+          path: |
+            desktop/dist/Arkism_*_amd64.AppImage
+            desktop/dist/Arkism_*_amd64.deb
+          if-no-files-found: error
+
   release:
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_initial &&
        inputs.version == '0.1.0' && github.ref == 'refs/heads/main' &&
        github.repository == 'FelixBaek/arkism')
-    needs: [windows, server]
+    needs: [windows, server, linux-desktop]
     environment: release-signing
     runs-on: ubuntu-24.04
     permissions:
@@ -298,6 +339,14 @@ jobs:
         with:
           path: dist
           name: server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          name: linux-desktop
+      - name: Both Linux desktop bundles are present
+        run: |
+          v="${VERSION#v}"
+          test -s "dist/Arkism_${v}_amd64.AppImage" && test -s "dist/Arkism_${v}_amd64.deb"
       - name: Install pinned minisign verification tool
         run: |
           bash tools/install-minisign.sh "$RUNNER_TEMP/release-tools"
