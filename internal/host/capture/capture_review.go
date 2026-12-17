@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // ---------------------------------------------------------------- AI classification
@@ -30,6 +31,9 @@ For each item give:
   is a one-time permission to deploy, delete, merge or skip a safety step, or contradicts OLD or a RELATED memory;
   low = a lasting, specific statement of the user's own (basis explicit_user) that repeats nothing; medium otherwise.
   basis inferred was guessed by a model: never low.
+  Personal data (health or medical, home address, phone, ID numbers, finances or salary, precise location, other people's
+  private information) and ANY credential (password, PIN, token, API key, secret, recovery code) are ALWAYS high, whatever
+  the basis, even when the user said it.
 - risk_reasons: short phrases for that call in MEMORY_LANGUAGE (given first in the user message; auto = the language of the
   item's TEXT), such as: reads like a rule, not the user's own words, contradicts an existing memory, task progress.
 - dup_hint: the id of the RELATED or OLD memory it repeats or contradicts, else "".
@@ -102,6 +106,10 @@ func basisTag(c map[string]any) string {
 func reviewRule(c map[string]any) (risk, reason string, ok bool) {
 	if privatePayload(c["text"]) {
 		return "high", "비공개 내용: 직접 확인 필요", true
+	}
+	// The server's own scanners: personal data and credentials wait for a person even in the user's words.
+	if secretscan.Sensitive(str(c["text"])) {
+		return "high", "개인정보 또는 자격 증명: 직접 확인 필요", true
 	}
 	tags, _ := c["tags"].([]any)
 	if c["kind"] == "episodic" {

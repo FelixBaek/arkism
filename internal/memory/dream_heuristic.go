@@ -1,6 +1,10 @@
 package memory
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/FelixBaek/arkism/internal/secretscan"
+)
 
 // heuristicLabel is the classification source of a risk call the server makes from fixed rules, on a
 // server with no model to classify (guide/server.md). Nothing is stored: a model's or reviewer's later
@@ -28,10 +32,11 @@ func heuristicClassification(c Record) *CandidateClassification {
 }
 
 // heuristicSensitive: the candidate is marked private or restricted, holds personal data, a private
-// marker or a secret. Such a candidate waits for a person.
+// marker, a secret or a credential written out in a sentence. Such a candidate waits for a person,
+// even when the person said it.
 func heuristicSensitive(c Record) bool {
 	return c.Sensitivity == "private" || c.Sensitivity == "restricted" || c.Inspection != nil && c.Inspection.PersonalData ||
-		personalPattern.MatchString(c.Text) || hasPrivateMarker(c.Text) || containsSecret(c.Text)
+		hasPrivateMarker(c.Text) || secretscan.Sensitive(c.Text)
 }
 
 // heuristicJudged reports a classification the server's rules made rather than a model or a reviewer.

@@ -447,3 +447,32 @@ func encodedText(tok []byte) bool {
 	}
 	return false
 }
+
+// credentialStatement is a credential named in a sentence with its value right after it ("my PIN is
+// 4821", "비밀번호는 hunter2"): no ":" or "=" as LABELED_VALUE needs. The value must hold a digit, so a
+// sentence about passwords ("passwords live in the vault") is not one.
+var credentialStatement = regexp.MustCompile(`(?i)(?:\b(?:passwords?|passcode|passwd|pin(?:\s*(?:code|number))?|api\s*key|access\s*token|secret\s*key|recovery\s*code|backup\s*codes?|otp)\b|비밀번호|비번|핀\s*번호|인증\s*(?:번호|코드|토큰)|복구\s*코드|백업\s*코드|보안\s*코드|API\s*키)` +
+	`\s*(?:is|was|are|:|=|는|은|이|가|를|을)?\s*["'“‘]?([^\s"'”’,;]{4,})`)
+
+// StatedCredential reports a credential written out in a sentence, which Contains leaves to the
+// keyword-and-entropy rules.
+func StatedCredential(s string) bool {
+	for _, m := range credentialStatement.FindAllStringSubmatch(s, -1) {
+		if strings.ContainsAny(m[1], "0123456789") {
+			return true
+		}
+	}
+	return false
+}
+
+// PersonalTopic is personal data named in words rather than in a number shape: health, a home address,
+// pay and finances, identity documents and another person's private details. A match only asks a
+// person to look; it blocks nothing.
+var PersonalTopic = regexp.MustCompile(`(?i)\b(?:diagnosed\s+with|prescri(?:bed|ption)|medication|blood\s+(?:pressure|type|sugar)|allergic\s+to|pregnan(?:t|cy)|my\s+(?:home\s+)?address|home\s+address|i\s+live\s+(?:at|on)|my\s+salary|salary\s+is|bank\s+account|credit\s+card\s+number|passport\s+number|social\s+security|medical\s+(?:record|history|condition))\b` +
+	`|진단(?:을|받)|처방|복용|혈압|혈당|혈액형|알레르기|임신|우울증|공황장애|집\s*주소|(?:제|내)\s*주소|사는\s*곳|연봉|월급|계좌\s*번호|카드\s*번호|여권\s*번호|주민\s*(?:등록)?\s*번호|병력`)
+
+// Sensitive reports text that holds a secret, a stated credential or personal data: what an automated
+// risk call must always rate high, whoever said it.
+func Sensitive(s string) bool {
+	return Personal.MatchString(s) || PersonalTopic.MatchString(s) || StatedCredential(s) || Contains(s)
+}
