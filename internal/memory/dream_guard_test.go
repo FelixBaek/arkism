@@ -283,3 +283,35 @@ func TestDreamFaithfulRefusesInjectedRewrites(t *testing.T) {
 		t.Error("a merge across languages with an embedder was refused")
 	}
 }
+
+// A classifier's newer_version from an inferred claim never retires a memory a person wrote: the
+// candidate waits, the person's memory stays active, and an invalidation proposal is left for a person.
+func TestDreamNewerVersionFromInferenceLeavesPersonsMemory(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	written := f.activeMemory("the release review is on Mondays") // a person wrote and approved it
+	inferred := f.create(f.agent, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: "the release review moved to Fridays", Sources: refs(f.source()), Generator: &Generator{Model: "m", PromptVersion: "v1", PipelineVersion: "v1"}}))
+	inferred = dreamPatch(t, f, "memory_candidates", inferred.ID, func(r *Record) {
+		r.Classification = &CandidateClassification{Risk: "low", Relation: "newer_version", DupHint: written.ID}
+		r.MemoryContext = &MemoryContext{Domains: []string{"work"}, EvidenceKind: "inference", SemanticKind: "fact"}
+	})
+	d := &dreamer{s: f.svc, token: s.worker, scope: scopeA, set: dreamConfig(), principal: "dream-worker", runID: "dream-run-pinned",
+		run: &DreamRun{seen: map[string]int64{}}, known: map[string]int64{}, deadline: time.Now().Add(time.Minute)}
+	ctx := context.WithValue(testCtx, dreamRunKey{}, d.runID)
+	if err := d.settle(ctx, inferred, judgeCandidate(inferred, 0.5)); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "needs_person" {
+		t.Fatal("an inferred newer_version retired a person's memory", d.run.Changes, d.run.Skipped)
+	}
+	s.expect(t, "pinned", map[string]map[string]string{colMemories: {written.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
+	proposals := 0
+	for _, r := range f.repo.store[colMaintenance] {
+		if r.Maintenance != nil && r.Maintenance.Type == invalidationType && r.Maintenance.Memory != nil && r.Maintenance.Memory.ID == written.ID && r.Maintenance.Reason == "outdated" {
+			proposals++
+		}
+	}
+	if proposals != 1 {
+		t.Fatal("no proposal left for a person", proposals)
+	}
+}

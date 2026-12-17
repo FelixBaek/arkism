@@ -416,14 +416,13 @@ func (r *reconciler) propose(ctx context.Context, res ReconcileResult) {
 	if res.Action == reconcileInvalidate {
 		reason = "incorrect"
 	}
+	var olds []*Record
 	for _, id := range res.TargetIDs {
-		old, err := r.d.s.Repo.Get(ctx, colMemories, r.d.scope, id)
-		if err != nil {
-			continue
+		if old, err := r.d.s.Repo.Get(ctx, colMemories, r.d.scope, id); err == nil {
+			olds = append(olds, &old)
 		}
-		ref := Ref{Collection: colMemories, ID: old.ID, Revision: old.Revision}
-		_, _ = r.d.s.ProposeMaintenance(ctx, r.d.token, MaintenanceInput{Scope: r.d.scope, Proposal: MaintenanceProposal{Type: invalidationType, Memory: &ref, Reason: reason}})
 	}
+	r.d.proposeRetire(ctx, olds, reason)
 }
 
 // reconcileReview: the automated review a write-time reconcile makes of the caller's own new candidate
