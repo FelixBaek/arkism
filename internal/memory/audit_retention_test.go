@@ -107,7 +107,7 @@ func TestRetentionRejectsOwnerWithoutGlobalRLSVisibility(t *testing.T) {
 	owner := pgx.Identifier{p.pool.Config().ConnConfig.User}.Sanitize()
 	schemaExec(t, p, "CREATE ROLE "+quoted+" LOGIN NOSUPERUSER NOBYPASSRLS")
 	schemaExec(t, p, "GRANT SELECT,DELETE ON arkism.memory_records TO "+quoted)
-	schemaExec(t, p, "GRANT EXECUTE ON FUNCTION arkism.permitted_scopes(text),arkism.has_any_permission(text) TO "+quoted)
+	schemaExec(t, p, "GRANT EXECUTE ON FUNCTION arkism.permitted_scopes(text),arkism.has_any_permission(text),arkism.permitted_user_scopes() TO "+quoted)
 	schemaExec(t, p, "ALTER SCHEMA arkism OWNER TO "+quoted)
 	t.Cleanup(func() {
 		schemaExec(t, p, "ALTER SCHEMA arkism OWNER TO "+owner)

@@ -108,12 +108,19 @@ func TestPostgresClassifierAuditsSingleCandidateRead(t *testing.T) {
 	svc := &Service{Repo: app, Auth: auth}
 	bound := ContextWithPostgresToken(ctx, grant.Token)
 	read := func() (Record, error) { return svc.Get(bound, grant.Token, "memory_candidates", scope, candidate.ID) }
-	if _, err = read(); !errors.Is(err, ErrDenied) {
+	// Before the migrations the read is refused: denied, or unavailable once the authorizer needs
+	// a later function (user_scope_permitted, migration 0020).
+	if _, err = read(); !errors.Is(err, ErrDenied) && !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("before migration, single review read = %v", err)
 	}
 	if err = admin.migrateSchema(ctx, migrations); err != nil {
 		t.Fatal(err)
 	}
+	var appRole string
+	if err = app.pool.QueryRow(ctx, "SELECT current_user").Scan(&appRole); err != nil {
+		t.Fatal(err)
+	}
+	grantUserScopeFunctions(t, admin, appRole)
 	before, err := read()
 	if err != nil {
 		t.Fatalf("read before classification: %v", err)

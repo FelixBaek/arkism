@@ -108,7 +108,13 @@ func (s *Service) emitSpaceFiles(ctx context.Context, token string, d Decision, 
 	if err != nil {
 		return err
 	}
+	// Other people's user scopes go into the bundle only for an administrator of the space.
+	gate := &subScopeGate{s: s, token: token, action: "read:memories", d: d, space: scope}
 	for _, sub := range subs {
+		if !gate.reaches(ctx, sub) {
+			report.skip(name, "other_user", 1)
+			continue
+		}
 		err = eachCatalogRecord(ctx, s.Repo, sub, col, func(r Record) error {
 			file, why := each(ctx, token, d, r)
 			if ctx.Err() != nil {

@@ -23,7 +23,7 @@ func TestPostgresTacitMapFromSkillUsage(t *testing.T) {
 	skillScope := scope
 	skillScope.AgentID = ""
 	now := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
-	if err := p.ProvisionPrincipal(ctx, PrincipalGrant{PrincipalID: "owner", Role: "human", Token: testPrincipalToken("h"), OrganizationID: scope.WorkspaceID, ProjectID: scope.ProjectID, Actions: []string{"*"}}); err != nil {
+	if err := p.ProvisionPrincipal(ctx, PrincipalGrant{PrincipalID: "owner", Role: "human", Token: testPrincipalToken("h"), OrganizationID: scope.WorkspaceID, ProjectID: scope.ProjectID, Actions: []string{"*", AsUserAction + "*"}}); err != nil {
 		t.Fatal(err)
 	}
 	// Run as the RLS-restricted application role, like production.
@@ -173,7 +173,7 @@ func TestPostgresFailedUsageBecomesReflection(t *testing.T) {
 	skillScope := scope
 	skillScope.AgentID = ""
 	for token, principal := range map[string][2]string{testPrincipalToken("h"): {"demo-user", "human"}, testPrincipalToken("w"): {"arkism-worker", "service"}} {
-		if err := p.ProvisionPrincipal(ctx, PrincipalGrant{PrincipalID: principal[0], Role: principal[1], Token: token, OrganizationID: scope.WorkspaceID, ProjectID: scope.ProjectID, Actions: []string{"*"}}); err != nil {
+		if err := p.ProvisionPrincipal(ctx, PrincipalGrant{PrincipalID: principal[0], Role: principal[1], Token: token, OrganizationID: scope.WorkspaceID, ProjectID: scope.ProjectID, Actions: []string{"*", AsUserAction + "*"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -271,8 +271,8 @@ func TestPostgresUsageResolvesCanonicalSkillScope(t *testing.T) {
 	run := Scope{WorkspaceID: "demo-app", ProjectID: "default", UserID: "human-local", AgentID: "bot_designer"}
 	canonical := Scope{WorkspaceID: "ws-canon", ProjectID: "skills", UserID: "owner"}
 	grants := []PrincipalGrant{
-		{PrincipalID: "demo-operator", Role: "human", Token: testPrincipalToken("b"), OrganizationID: run.WorkspaceID, ProjectID: run.ProjectID, Actions: []string{"*"}},
-		{PrincipalID: "demo-operator", Role: "human", Token: testPrincipalToken("b"), OrganizationID: canonical.WorkspaceID, ProjectID: canonical.ProjectID, Actions: []string{"db:read", "read:skills", "read:skill_versions", "read:sources"}},
+		{PrincipalID: "demo-operator", Role: "human", Token: testPrincipalToken("b"), OrganizationID: run.WorkspaceID, ProjectID: run.ProjectID, Actions: []string{"*", AsUserAction + "*"}},
+		{PrincipalID: "demo-operator", Role: "human", Token: testPrincipalToken("b"), OrganizationID: canonical.WorkspaceID, ProjectID: canonical.ProjectID, Actions: []string{"db:read", "read:skills", "read:skill_versions", "read:sources", AsUserAction + "*"}},
 	}
 	for _, g := range grants {
 		if err := p.ProvisionPrincipal(ctx, g); err != nil {

@@ -265,6 +265,12 @@ func (s *Service) ListRetrievalTraces(ctx context.Context, token string, q Retri
 	if d.Role != roleHuman {
 		return out, ErrDenied
 	}
+	// An empty user_id lists every user's traces of the space: only an administrator may.
+	if q.Scope.UserID == "" {
+		if err = s.authorizeAllUsers(ctx, token, "read:routing", q.Scope); err != nil {
+			return out, err
+		}
+	}
 	store, ok := s.Repo.(retrievalTraceStore)
 	if !ok {
 		return out, ErrUnavailable

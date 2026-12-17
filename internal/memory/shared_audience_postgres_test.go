@@ -25,7 +25,7 @@ func TestPostgresSharedAudienceOriginAndCheckpointFences(t *testing.T) {
 	}
 	svc := &Service{Repo: app, Auth: auth}
 	scope := Scope{WorkspaceID: "shared-org", ProjectID: "shared-project", UserID: "shared-user", AgentID: "shared-team"}
-	actions := []string{"db:read", "db:write", "write:execution_traces", "write:agent_runs", "write:sources", "read:sources", "read:work_checkpoints", "write:work_checkpoints"}
+	actions := []string{"db:read", "db:write", "write:execution_traces", "write:agent_runs", "write:sources", "read:sources", "read:work_checkpoints", "write:work_checkpoints", AsUserAction + scope.UserID}
 	grant := func(id, token string, allow []string) {
 		t.Helper()
 		if e := p.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: id, Role: "agent", Token: token, OrganizationID: scope.WorkspaceID, ProjectID: scope.ProjectID, Actions: allow}); e != nil {

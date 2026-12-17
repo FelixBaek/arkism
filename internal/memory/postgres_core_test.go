@@ -158,7 +158,7 @@ func TestPostgresPrivateSchemaAndLeastPrivilege(t *testing.T) {
 	if err := p.q().QueryRow(ctx, "SELECT has_schema_privilege($1,'arkism','USAGE')", name).Scan(&allowed); err != nil || allowed {
 		t.Fatalf("unprivileged access: %v", err)
 	}
-	if _, err = p.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+"; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA arkism TO "+quoted+"; GRANT EXECUTE ON FUNCTION has_permission(text,text,text),has_any_permission(text),permitted_scopes(text) TO "+quoted); err != nil {
+	if _, err = p.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+"; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA arkism TO "+quoted+"; GRANT EXECUTE ON FUNCTION has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),permitted_user_scopes() TO "+quoted); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := p.pool.Acquire(ctx)

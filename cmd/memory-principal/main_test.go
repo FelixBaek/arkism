@@ -43,3 +43,13 @@ func TestRejectAmbiguousTokenCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestUsersBecomeAsUserActions(t *testing.T) {
+	got := strings.Join(grantActions("*", "Alice@Example, *"), "|")
+	if got != "*|as_user:Alice@Example|as_user:*" {
+		t.Fatal(got)
+	}
+	if got := strings.Join(grantActions("read:memories", " "), "|"); got != "read:memories" {
+		t.Fatal(got)
+	}
+}
