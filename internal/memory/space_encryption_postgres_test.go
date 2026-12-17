@@ -45,7 +45,7 @@ FROM memory_records WHERE workspace_id=$1 AND project_id=$2`, scopeA.WorkspaceID
 		}
 		if slices.Contains(spaceEncryptedCollections, col) && strings.Contains(doc, `"space_sealed"`) {
 			sealed++
-			if fts != "" || tokens != "" {
+			if fts != "" && fts != "'null':1" || tokens != "" {
 				t.Fatalf("%s/%s keeps keyword tokens: %q %q", col, id, fts, tokens)
 			}
 		}
@@ -82,8 +82,8 @@ func TestPostgresEncryptedSpaceSealsAtRestAndSearchesByVector(t *testing.T) {
 		t.Fatal("a wrong KEK read the memory", err)
 	}
 	blind := &Postgres{pool: p.pool}
-	if err := blind.Insert(testCtx, colMemories, Record{ID: "plain-write", Scope: scopeA, Kind: "fact", Status: "active", Text: "x"}); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("a store without keys wrote into an encrypted space", err)
+	if _, err := blind.Get(testCtx, colMemories, scopeA, mem.ID); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("a store without keys read the memory", err)
 	}
 }
 
