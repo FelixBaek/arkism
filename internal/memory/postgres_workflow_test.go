@@ -209,7 +209,7 @@ func TestPostgresTraceLearningCycleWithRLS(t *testing.T) {
 		{PrincipalID: "independent-checker", Role: "service", Token: testPrincipalToken("trace-checker")},
 		{PrincipalID: "owner", Role: "human", Token: testPrincipalToken("trace-owner")},
 	} {
-		grant.OrganizationID, grant.ProjectID, grant.Actions = scope.WorkspaceID, scope.ProjectID, []string{"*"}
+		grant.OrganizationID, grant.ProjectID, grant.Actions = scope.WorkspaceID, scope.ProjectID, []string{"*", AsUserAction + scope.UserID}
 		if err := admin.ProvisionPrincipal(testCtx, grant); err != nil {
 			t.Fatal(err)
 		}

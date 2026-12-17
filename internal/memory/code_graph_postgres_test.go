@@ -26,7 +26,7 @@ func codeGraphPostgres(t *testing.T, admin *Postgres) *Postgres {
 	})
 	if _, err := admin.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+`; GRANT SELECT ON memory_storage_metadata TO `+quoted+`;
 GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records,code_repos,code_symbols,code_edges TO `+quoted+`;
-GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text) TO `+quoted); err != nil {
+GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),user_scope_permitted(text,text,text),permitted_user_scopes() TO `+quoted); err != nil {
 		t.Fatal(err)
 	}
 	cfg := admin.pool.Config().Copy()

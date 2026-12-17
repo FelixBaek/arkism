@@ -34,6 +34,7 @@ func runArgs(args []string, getenv func(string) string) error {
 	organization := flags.String("organization", "", "organization/workspace ID")
 	project := flags.String("project", "", "project ID")
 	actions := flags.String("actions", "", "comma-separated explicit permissions; replaces project grant")
+	users := flags.String("users", "", "comma-separated user ids whose user scopes this principal may act in, or * for every user (project administrator); part of the project grant")
 	revoke := flags.Bool("revoke", false, "disable this principal across all projects")
 	rotate := flags.Bool("rotate-token", false, "replace current token; requires MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
 	status := flags.Bool("token-status", false, "inspect current token lifecycle; no raw secret or digest output")
@@ -79,12 +80,25 @@ func runArgs(args []string, getenv func(string) string) error {
 		return json.NewEncoder(os.Stdout).Encode(out)
 	}
 	if *rotate {
-		if hasGrantOptions(*role, *organization, *project, *actions) {
+		if hasGrantOptions(*role, *organization, *project, *actions+*users) {
 			return memory.ErrInvalid
 		}
 		return p.RotatePrincipalToken(ctx, memory.PrincipalTokenRotation{PrincipalID: *principal, PreviousToken: getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN"), Token: getenv("MEMORY_PRINCIPAL_TOKEN"), TTL: *ttl})
 	}
-	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: *principal, Role: *role, Token: getenv("MEMORY_PRINCIPAL_TOKEN"), OrganizationID: *organization, ProjectID: *project, Actions: strings.Split(*actions, ","), TokenTTL: *ttl})
+	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: *principal, Role: *role, Token: getenv("MEMORY_PRINCIPAL_TOKEN"), OrganizationID: *organization, ProjectID: *project, Actions: grantActions(*actions, *users), TokenTTL: *ttl})
+}
+
+// grantActions joins the explicit permissions with one as_user:<id> action per --users entry.
+// A principal reaches the project-level scope and its own user scope with its permissions alone.
+func grantActions(actions, users string) []string {
+	out := strings.Split(actions, ",")
+	if strings.TrimSpace(users) == "" {
+		return out
+	}
+	for _, user := range strings.Split(users, ",") {
+		out = append(out, memory.AsUserAction+strings.TrimSpace(user))
+	}
+	return out
 }
 
 func exclusivePrincipalMode(enabled ...bool) bool {

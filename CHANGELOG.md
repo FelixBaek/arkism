@@ -5,6 +5,14 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Isolate user-scope memories between people of one project (migration 0020).
+  A project grant no longer opens other members' user scopes: only the user's
+  own principal, agents granted `as_user:<user>` (`memory-principal --users`),
+  project administrators (`as_user:*`) and the worker roles reach them, checked
+  by the authorizer and again by row-level security. Project-level memories
+  stay shared. Single-person installs are migrated automatically; agents in
+  projects shared by several people need an explicit `--users` grant.
+
 - Add `arkism eval`: replay a labeled query file against no memory, a static
   guidance file and Arkism, and report Recall@K, MRR, estimated injected tokens
   and p50/p95 latency per condition, with JSON for CI. It measures retrieval

@@ -1374,7 +1374,7 @@ impl Runtime {
             run(quiet(Command::new(self.programs()?.join(exe("memory-principal")))
                 .args(["--principal", principal.id(), "--role", principal.role()])
                 .args(SCOPE)
-                .args(["--actions", principal.actions()])
+                .args(["--actions", principal.actions(), "--users", principal.users()])
                 .env("MEMORY_DATABASE_URL", &init_url)
                 .env("MEMORY_PRINCIPAL_TOKEN", principal.current(secrets))), "local_token_failed")?;
         }
@@ -2128,6 +2128,10 @@ impl ManagedPrincipal {
     fn role(self) -> &'static str { match self { Self::Owner => "human", Self::Worker | Self::Reviewer => "service", Self::Agent => "agent" } }
     /// What each token may do in the built-in project: everything, except the reviewer, which gets only what the review needs.
     fn actions(self) -> &'static str { match self { Self::Reviewer => REVIEWER_ACTIONS, _ => "*" } }
+    /// The user scopes each principal may act in besides its own (memory-principal --users): the owner
+    /// administers every user scope, the agents work for the owner; the worker's and the reviewer's
+    /// service role reaches every user scope already.
+    fn users(self) -> &'static str { match self { Self::Owner => "*", Self::Worker | Self::Reviewer => "", Self::Agent => "management:owner" } }
     fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent, Self::Reviewer => &s.review.current } }
     fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref(), Self::Reviewer => s.review.pending.as_deref() } }
     fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token), Self::Reviewer => s.review.pending = Some(token) } }
@@ -3008,6 +3012,9 @@ mod tests {
         for (principal, id, role) in [(ManagedPrincipal::Owner, "management:owner", "human"), (ManagedPrincipal::Worker, "worker", "service"), (ManagedPrincipal::Agent, "agent", "agent"), (ManagedPrincipal::Reviewer, "arkism-memory-reviewer", "service")] {
             assert_eq!((principal.id(), principal.role()), (id, role));
         }
+        // The agents act in the owner's user scope; the owner administers every user scope.
+        assert_eq!(ManagedPrincipal::Agent.users(), ManagedPrincipal::Owner.id());
+        assert_eq!((ManagedPrincipal::Owner.users(), ManagedPrincipal::Worker.users()), ("*", ""));
     }
 
     #[test]

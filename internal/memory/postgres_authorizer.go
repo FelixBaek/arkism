@@ -27,9 +27,11 @@ func (a *PostgresAuthorizer) Authorize(ctx context.Context, token string, reques
 	ctx = ContextWithPostgresToken(ctx, token)
 	var principal, role string
 	var allowed, transferAllowed bool
-	if err := a.store.q().QueryRow(ctx, `SELECT principal_id,principal_role,allowed,
+	// A project grant opens the project-level scope; a user scope also needs the principal to be
+	// that user, act for it (as_user:<id>) or administer the project (as_user:*). Migration 0020.
+	if err := a.store.q().QueryRow(ctx, `SELECT principal_id,principal_role,allowed AND user_scope_permitted($1,$2,$5),
 CASE WHEN $4 LIKE 'external:%' THEN has_permission($1,$2,'external:transfer') ELSE true END
-FROM authorize_principal($1,$2,$3)`, request.Scope.WorkspaceID, request.Scope.ProjectID, request.Action, request.Context.Destination).Scan(&principal, &role, &allowed, &transferAllowed); err != nil {
+FROM authorize_principal($1,$2,$3)`, request.Scope.WorkspaceID, request.Scope.ProjectID, request.Action, request.Context.Destination, request.Scope.UserID).Scan(&principal, &role, &allowed, &transferAllowed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Decision{}, ErrDenied
 		}

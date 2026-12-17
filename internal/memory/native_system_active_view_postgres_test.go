@@ -41,7 +41,7 @@ func activeViewLogin(t *testing.T, p *nativePGFixture) *Postgres {
 			t.Error(e)
 		}
 	})
-	sql := "GRANT USAGE ON SCHEMA arkism,extensions TO " + quoted + `; GRANT SELECT ON memory_storage_metadata TO ` + quoted + `; GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records,execution_traces,source_events,entities,relations TO ` + quoted + `; GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),reserve_candidate_quota(text,text,date,integer),artifact_gc_held(text),artifact_cleanup_pending(text,text,text,text,text,text) TO ` + quoted
+	sql := "GRANT USAGE ON SCHEMA arkism,extensions TO " + quoted + `; GRANT SELECT ON memory_storage_metadata TO ` + quoted + `; GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records,execution_traces,source_events,entities,relations TO ` + quoted + `; GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),user_scope_permitted(text,text,text),permitted_user_scopes(),reserve_candidate_quota(text,text,date,integer),artifact_gc_held(text),artifact_cleanup_pending(text,text,text,text,text,text) TO ` + quoted
 	if _, e := p.admin.q().Exec(testCtx, sql); e != nil {
 		t.Fatal(e)
 	}
