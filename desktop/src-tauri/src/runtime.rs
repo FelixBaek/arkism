@@ -31,6 +31,16 @@ const SCOPE: [&str; 4] = ["--organization", "default", "--project", "default"];
 /// The AI reviewer's token file beside the owner's (ARKISM_REVIEW_TOKEN_FILE).
 const REVIEWER_TOKEN: &str = "reviewer.token";
 
+/// The AI reviewer's token and a rotation in progress, kept in the settings and in each backup;
+/// empty in files from before the reviewer existed.
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
+struct ReviewerToken {
+    #[serde(default, rename = "reviewer")]
+    current: String,
+    #[serde(default, rename = "pending_reviewer", skip_serializing_if = "Option::is_none")]
+    pending: Option<String>,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct Secrets {
     admin: String,
@@ -49,12 +59,9 @@ struct Secrets {
     pending_worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending_agent: Option<String>,
-    /// The AI reviewer's own token (role `service`, REVIEWER_ACTIONS only); empty in settings files
-    /// from before it existed.
-    #[serde(default)]
-    reviewer: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pending_reviewer: Option<String>,
+    /// The AI reviewer's own token (role `service`, REVIEWER_ACTIONS only).
+    #[serde(flatten)]
+    review: ReviewerToken,
     pg_port: u16,
     api_port: u16,
     /// Set once the owner and worker tokens are registered.
@@ -877,7 +884,7 @@ impl Runtime {
             (Some(url), Some(secrets)) => {
                 write_private(&token_file, secrets.owner.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
                 write_private(&agent_file, secrets.agent.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
-                write_private(&reviewer_file, secrets.reviewer.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
+                write_private(&reviewer_file, secrets.review.current.as_bytes()).map_err(|e| format!("local_agent_file: {e}"))?;
                 serde_json::json!({ "mode": "local", "url": url, "token_file": agent_file })
             }
             _ => {
@@ -1241,8 +1248,8 @@ impl Runtime {
                 secrets.agent = secret()?;
                 self.save(&secrets)?;
             }
-            if secrets.reviewer.is_empty() {
-                secrets.reviewer = secret()?;
+            if secrets.review.current.is_empty() {
+                secrets.review.current = secret()?;
                 secrets.reviewer_registered = false;
                 self.save(&secrets)?;
             }
@@ -1258,8 +1265,7 @@ impl Runtime {
             pending_owner: None,
             pending_worker: None,
             pending_agent: None,
-            reviewer: secret()?,
-            pending_reviewer: None,
+            review: ReviewerToken { current: secret()?, pending: None },
             pg_port: free_port(PG_PORT)?,
             api_port: free_port(API_PORT)?,
             registered: false,
@@ -1594,8 +1600,7 @@ impl Runtime {
             pending_owner: secrets.pending_owner.clone(),
             pending_worker: secrets.pending_worker.clone(),
             pending_agent: secrets.pending_agent.clone(),
-            reviewer: secrets.reviewer.clone(),
-            pending_reviewer: secrets.pending_reviewer.clone(),
+            review: secrets.review.clone(),
             archive_key: secrets.archive_key.clone(),
             auto,
         };
@@ -1707,9 +1712,11 @@ impl Runtime {
         // A backup from before the agent principal restores a database without it: made on this start.
         secrets.agent_registered = !secrets.agent.is_empty();
         // Likewise the reviewer: a backup without one gets a new token, registered on this start.
-        secrets.reviewer_registered = !info.reviewer.is_empty();
-        secrets.reviewer = if info.reviewer.is_empty() { secret()? } else { info.reviewer };
-        secrets.pending_reviewer = info.pending_reviewer;
+        secrets.reviewer_registered = !info.review.current.is_empty();
+        secrets.review = info.review;
+        if secrets.review.current.is_empty() {
+            secrets.review.current = secret()?;
+        }
         secrets.embedder.clear(); // the restored records are indexed again for this computer's embedder
         self.save(&secrets)?;
         let started = self.start_locked()?;
@@ -1950,10 +1957,8 @@ struct BackupInfo {
     pending_worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pending_agent: Option<String>,
-    #[serde(default)]
-    reviewer: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pending_reviewer: Option<String>,
+    #[serde(flatten)]
+    review: ReviewerToken,
     archive_key: String,
     /// Made by the daily automatic backup (only those are pruned).
     #[serde(default)]
@@ -2123,14 +2128,14 @@ impl ManagedPrincipal {
     fn role(self) -> &'static str { match self { Self::Owner => "human", Self::Worker | Self::Reviewer => "service", Self::Agent => "agent" } }
     /// What each token may do in the built-in project: everything, except the reviewer, which gets only what the review needs.
     fn actions(self) -> &'static str { match self { Self::Reviewer => REVIEWER_ACTIONS, _ => "*" } }
-    fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent, Self::Reviewer => &s.reviewer } }
-    fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref(), Self::Reviewer => s.pending_reviewer.as_deref() } }
-    fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token), Self::Reviewer => s.pending_reviewer = Some(token) } }
+    fn current(self, s: &Secrets) -> &str { match self { Self::Owner => &s.owner, Self::Worker => &s.worker, Self::Agent => &s.agent, Self::Reviewer => &s.review.current } }
+    fn pending(self, s: &Secrets) -> Option<&str> { match self { Self::Owner => s.pending_owner.as_deref(), Self::Worker => s.pending_worker.as_deref(), Self::Agent => s.pending_agent.as_deref(), Self::Reviewer => s.review.pending.as_deref() } }
+    fn stage(self, s: &mut Secrets, token: String) { match self { Self::Owner => s.pending_owner = Some(token), Self::Worker => s.pending_worker = Some(token), Self::Agent => s.pending_agent = Some(token), Self::Reviewer => s.review.pending = Some(token) } }
     fn complete(self, s: &mut Secrets, token: String) { match self {
         Self::Owner => { s.owner = token; s.pending_owner = None; }
         Self::Worker => { s.worker = token; s.pending_worker = None; }
         Self::Agent => { s.agent = token; s.pending_agent = None; }
-        Self::Reviewer => { s.reviewer = token; s.pending_reviewer = None; }
+        Self::Reviewer => { s.review.current = token; s.review.pending = None; }
     } }
 }
 
@@ -3031,8 +3036,8 @@ mod tests {
         fs::write(dir.join("runtime.json"), br#"{"admin":"a","init":"i","app":"p","owner":"o","worker":"w","agent":"g","pg_port":1,"api_port":2,"registered":true,"agent_registered":true,"archive_key":"k"}"#).unwrap();
         let rt = Runtime::new(None, dir.clone());
         let mut secrets = rt.secrets().unwrap();
-        assert_eq!(secrets.reviewer.len(), 64);
-        assert_eq!(rt.secrets().unwrap().reviewer, secrets.reviewer, "the new token is saved before anything registers it");
+        assert_eq!(secrets.review.current.len(), 64);
+        assert_eq!(rt.secrets().unwrap().review.current, secrets.review.current, "the new token is saved before anything registers it");
         assert_eq!(missing_principals(&secrets).iter().map(|p| p.id()).collect::<Vec<_>>(), ["arkism-memory-reviewer"]);
         secrets.reviewer_registered = true;
         assert!(missing_principals(&secrets).is_empty());
@@ -3054,8 +3059,8 @@ mod tests {
         assert_eq!(token_file, dir.join("agent.token"));
         assert_eq!(fs::read_to_string(&token_file).unwrap(), secrets.agent);
         assert_eq!(fs::read_to_string(dir.join("owner.token")).unwrap(), secrets.owner, "the app's own jobs keep the owner token");
-        assert_eq!(fs::read_to_string(dir.join(REVIEWER_TOKEN)).unwrap(), secrets.reviewer, "the AI review gets its own token");
-        assert!(secrets.reviewer != secrets.owner && secrets.reviewer != secrets.agent);
+        assert_eq!(fs::read_to_string(dir.join(REVIEWER_TOKEN)).unwrap(), secrets.review.current, "the AI review gets its own token");
+        assert!(secrets.review.current != secrets.owner && secrets.review.current != secrets.agent);
         rt.write_agent_connection(None, None, None).unwrap();
         assert!(!token_file.exists() && !dir.join("owner.token").exists() && !dir.join(REVIEWER_TOKEN).exists());
         fs::remove_dir_all(dir).unwrap();
