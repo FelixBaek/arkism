@@ -942,6 +942,14 @@ class ArkismClient(BaseClient):
         """GET /v1/task-leases — Unexpired task leases of a space, soonest to end first (read:work_checkpoints)"""
         return self.request("GET", "/v1/task-leases", query, None)
 
+    def get_v1_sync_pull(self, query=None):
+        """GET /v1/sync/pull — Changed active memories and approved skills since a cursor, for an offline client cache (read:memories)"""
+        return self.request("GET", "/v1/sync/pull", query, None)
+
+    def post_v1_sync_push(self, body=None):
+        """POST /v1/sync/push — Apply writes an offline client queued (read:memory_candidates)"""
+        return self.request("POST", "/v1/sync/push", None, body)
+
     def post_v1_decisions(self):
         """POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only)"""
         return self.request("POST", "/v1/decisions", None, None)

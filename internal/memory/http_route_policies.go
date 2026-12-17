@@ -386,6 +386,8 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/task-leases/acquire":                         {action: "write:work_checkpoints", scope: routeJSON, limit: 4 << 10},
 	"POST /v1/task-leases/release":                         {action: "write:work_checkpoints", scope: routeJSON, limit: 4 << 10},
 	"GET /v1/task-leases":                                  {action: "read:work_checkpoints", scope: routeQuery},
+	"GET /v1/sync/pull":                                    {action: "read:memories", scope: routeQuery},
+	"POST /v1/sync/push":                                   {action: "read:memory_candidates", scope: routeJSON, limit: syncPushBodyLimit},
 	"POST /v1/session-messages/send":                       {action: "write:session_messages", scope: routeJSON, limit: 64 << 10},
 	"POST /v1/session-messages/take":                       {action: "read:session_messages", scope: routeJSON, limit: 64 << 10},
 	"POST /v1/{collection}":                                {action: "write:{collection}", scope: routeJSON, limit: 256 << 10},

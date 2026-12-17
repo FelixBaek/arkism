@@ -17,7 +17,7 @@ func captureRuntimeWrite(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
-	case "/v1/capture", "/v1/capture/analysis", "/v1/sources", "/v1/session-archives/chunks", "/v1/session-archives/commit", "/v1/work-checkpoints/save", "/v1/import/sessions":
+	case "/v1/capture", "/v1/capture/analysis", "/v1/sources", "/v1/session-archives/chunks", "/v1/session-archives/commit", "/v1/work-checkpoints/save", "/v1/import/sessions", "/v1/sync/push":
 		return true
 	default:
 		return false
