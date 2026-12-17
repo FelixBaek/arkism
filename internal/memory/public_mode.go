@@ -66,6 +66,7 @@ var publicTokenFreeRoutes = []string{
 	"GET /healthz", "GET /livez", "GET /v1/assistant/openapi.json",
 	"GET /.well-known/oauth-authorization-server", "GET /.well-known/oauth-protected-resource",
 	"POST /oauth/register", "GET /oauth/authorize", "POST /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke",
+	"GET /v1/oauth/session", // checks its own OAuth access token (oauth_server.go)
 }
 
 // Public principals are the ones an owner hands to a remote app.
