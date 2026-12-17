@@ -466,3 +466,21 @@ func TestConnectorCallbackPageIsPublicAndQuiet(t *testing.T) {
 		t.Fatalf("list without a token %d", w.Code)
 	}
 }
+
+// connectorHTTPContractResponses drives every owner route through real HTTP
+// routing for the OpenAPI response validator, against the fake provider.
+func connectorHTTPContractResponses(t *testing.T) []apiContractCase {
+	t.Helper()
+	f, docs := connectorFixture(t)
+	docs.put("d1", "Plan", "Falcon ships on Fridays.")
+	c := &contractHTTP{t: t, f: f, scope: scopeA, seen: map[string]bool{}}
+	c.call("GET /v1/connectors", "", nil, nil)
+	c.call("POST /v1/connectors/{provider}/authorize", "testdocs", WikiScopeInput{Scope: scopeA}, nil)
+	connectTestDocs(t, f)
+	c.call("GET /v1/connectors/{provider}", "testdocs", nil, nil)
+	interval := 120
+	c.call("PATCH /v1/connectors/{provider}", "testdocs", ConnectorInput{Scope: scopeA, Interval: &interval}, nil)
+	c.call("POST /v1/connectors/{provider}/sync", "testdocs", ConnectorSyncInput{Scope: scopeA}, nil)
+	c.call("POST /v1/connectors/{provider}/disconnect", "testdocs", ConnectorDisconnect{Scope: scopeA, RemoveDocuments: true}, nil)
+	return c.cases
+}

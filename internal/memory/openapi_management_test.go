@@ -31,6 +31,7 @@ func (c *contractHTTP) call(op, id string, body any, extra url.Values) map[strin
 	path = strings.ReplaceAll(path, "{id}", id)
 	path = strings.ReplaceAll(path, "{extension}", "fixture")
 	path = strings.ReplaceAll(path, "{key}", "key")
+	path = strings.ReplaceAll(path, "{provider}", id)
 	q := url.Values{}
 	if method == "GET" || method == "DELETE" {
 		q.Set("workspace_id", c.scope.WorkspaceID)
