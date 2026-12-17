@@ -57,7 +57,7 @@ func (c canarySkill) runCanaryJob(t *testing.T, trialID string) Record {
 
 func dueIn(t *testing.T, job Record, want time.Duration) {
 	t.Helper()
-	if job.Status != JobStatusPending || job.RunAt == nil || job.RunAt.Sub(time.Now()) < want-time.Minute || job.RunAt.Sub(time.Now()) > want+time.Minute {
+	if job.Status != JobStatusPending || job.RunAt == nil || time.Until(*job.RunAt) < want-time.Minute || time.Until(*job.RunAt) > want+time.Minute {
 		t.Fatalf("job not due in %s: %s %v", want, job.Status, job.RunAt)
 	}
 }
