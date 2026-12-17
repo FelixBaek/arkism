@@ -113,6 +113,8 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	discordRoutes(mux, s)
 	messengerRoutes(mux, s)
 	skillUsageRoutes(mux, s)
+	skillToolRoutes(mux, s)
+	skillCanaryRoutes(mux, s)
 	skillRouteLogRoutes(mux, s)
 	codeReviewRoutes(mux, s)
 	codeGraphRoutes(mux, s)

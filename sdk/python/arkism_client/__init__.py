@@ -458,6 +458,18 @@ class ArkismClient(BaseClient):
         """POST /v1/skill-trials/{id}/stop — Stop future trial loads; already running work is not interrupted"""
         return self.request("POST", f"/v1/skill-trials/{urllib.parse.quote(id, safe='')}/stop", None, body)
 
+    def post_v1_skills_by_id_tools_by_name_execute(self, id, name, body=None):
+        """POST /v1/skills/{id}/tools/{name}/execute — Run a skill tool (tools/<name>.wasm) of an approved version in the server's WASM sandbox"""
+        return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/tools/{urllib.parse.quote(name, safe='')}/execute", None, body)
+
+    def post_v1_skills_by_id_canary(self, id, body=None):
+        """POST /v1/skills/{id}/canary — Start a canary: serve an approved candidate to traffic_weight percent of sessions"""
+        return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/canary", None, body)
+
+    def post_v1_skills_by_id_canary_evaluate(self, id, body=None):
+        """POST /v1/skills/{id}/canary/evaluate — Compare the canary with stable and promote or stop it"""
+        return self.request("POST", f"/v1/skills/{urllib.parse.quote(id, safe='')}/canary/evaluate", None, body)
+
     def post_v1_skills_resolve(self, body=None):
         """POST /v1/skills/resolve — Resolve skill_refs (exact pin or latest-approved) to immutable canonical versions"""
         return self.request("POST", "/v1/skills/resolve", None, body)

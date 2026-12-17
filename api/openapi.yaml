@@ -8774,6 +8774,126 @@
         "operationId": "postV1SkillTrialsByIdStop"
       }
     },
+    "/v1/skills/{id}/tools/{name}/execute": {
+      "post": {
+        "summary": "Run a skill tool (tools/<name>.wasm) of an approved version in the server's WASM sandbox",
+        "description": "Resolves the requested version like /v1/skills/resolve (same authorization, source and bundle checks; with trial_id and runtime the trial's active candidate) and refuses a version that never passed approval. The module is the version's stored text companion tools/<name>.wasm.b64 (base64, best as one data:application/wasm;base64, line); a hash-pinned tools/<name>.wasm must match it. It runs as a WASI command under pure-Go wazero: input on stdin (at most 64 KiB), JSON stdout (at most 256 KiB), the version's stored text files read-only under /bundle, no network or other host function, no environment, clock or real randomness, 5 s and 64 MiB at most, four runs at a time. A guest failure is status failure with a fixed error_code (timeout, memory_limit, exit_nonzero, invalid_output, output_too_large, invalid_module, import_denied, trap, input_too_large). The output is data, never permission.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "name", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" } }
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillToolInput"}}}},
+        "responses": {
+          "200": {"description": "SkillToolResult", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillToolResult"}}}},
+          "400": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1SkillsByIdToolsByNameExecute"
+      }
+    },
+    "/v1/skills/{id}/canary": {
+      "post": {
+        "summary": "Start a canary: serve an approved candidate to traffic_weight percent of sessions",
+        "description": "Human apply:skills. Starts a skill trial with mode canary for the candidate's current revision (ends_at defaults to 14 days). One live canary per skill; another is a conflict until it is stopped, promoted or expired. Loads of latest-approved that send canary_session and the canary's runtime get the arm a stable hash of (session, skill) picks; other loads are unchanged.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillCanaryStartInput"}}}},
+        "responses": {
+          "200": {"description": "Canary trial record", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Record"}}}},
+          "400": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1SkillsByIdCanary"
+      }
+    },
+    "/v1/skills/{id}/canary/evaluate": {
+      "post": {
+        "summary": "Compare the canary with stable and promote or stop it",
+        "description": "Human apply:skills. Counts the runs of each arm's version since the canary started (one trace of one agent is one run; cancelled uses are ignored) and the tokens a load injects. With at least min_samples runs on both arms (default 30) the canary is promoted through the ordinary apply path when its success rate is at most margin lower (default 0.05) and its injected tokens at most token_margin higher (default 0.25, relative); otherwise the canary trial is stopped. dry_run only reports. Applied decisions are audited (evaluate:skill_canary:<decision>); a promotion is undone with /v1/skills/{id}/rollback. Needs PostgreSQL usage events (503 otherwise).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillCanaryEvaluateInput"}}}},
+        "responses": {
+          "200": {"description": "SkillCanaryEvaluation", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillCanaryEvaluation"}}}},
+          "400": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postV1SkillsByIdCanaryEvaluate"
+      }
+    },
     "/v1/skills/resolve": {
       "post": {
         "summary": "Resolve skill_refs (exact pin or latest-approved) to immutable canonical versions",
@@ -56385,14 +56505,50 @@
         "properties":{"authority":{"type":"string","const":"data_only_untrusted"},"items":{"type":"array","items":{"$ref":"#/components/schemas/SkillTrialView"}},"next_cursor":{"type":"string"}},
         "required":["authority","items"]
       },
+      "SkillCanaryAssignment": {
+        "type":"object","additionalProperties":false,
+        "description":"The arm of a live canary that served this load. The canary arm also carries trial_id and trial_status active.",
+        "properties":{"trial_id":{"type":"string"},"arm":{"type":"string","enum":["stable","canary"]},"traffic_weight":{"type":"integer","minimum":0,"maximum":100}},
+        "required":["trial_id","arm","traffic_weight"]
+      },
+      "SkillToolInput": {
+        "type":"object","additionalProperties":false,
+        "properties":{"scope":{"$ref":"#/components/schemas/Scope"},"version_id":{"type":"string","description":"The exact version the caller loaded."},"trial_id":{"type":"string"},"runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"],"description":"Only with trial_id."},"input":{"description":"Any JSON value, at most 64 KiB; the tool reads it on stdin."}},
+        "required":["scope","version_id","input"]
+      },
+      "SkillToolResult": {
+        "type":"object","additionalProperties":false,
+        "properties":{"authority":{"type":"string","const":"data_only_untrusted"},"skill_id":{"type":"string"},"resolved_version":{"type":"integer"},"version_id":{"type":"string"},"trial_id":{"type":"string"},"tool_name":{"type":"string"},"module_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"status":{"type":"string","enum":["success","failure"]},"error_code":{"type":"string","enum":["timeout","memory_limit","exit_nonzero","invalid_output","output_too_large","invalid_module","import_denied","trap","input_too_large"]},"exit_code":{"type":"integer","minimum":0},"output":{"description":"The tool's JSON stdout when status is success."},"duration_ms":{"type":"integer","minimum":0}},
+        "required":["authority","skill_id","resolved_version","version_id","tool_name","module_sha256","status","duration_ms"]
+      },
+      "SkillCanaryStartInput": {
+        "type":"object","additionalProperties":false,
+        "properties":{"scope":{"$ref":"#/components/schemas/Scope"},"event_id":{"type":"string","minLength":1,"maxLength":128},"candidate_id":{"type":"string"},"runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},"traffic_weight":{"type":"integer","minimum":0,"maximum":100},"ends_at":{"type":"string","format":"date-time","description":"Default: 14 days from now."}},
+        "required":["scope","event_id","candidate_id","runtime","traffic_weight"]
+      },
+      "SkillCanaryEvaluateInput": {
+        "type":"object","additionalProperties":false,
+        "properties":{"scope":{"$ref":"#/components/schemas/Scope"},"min_samples":{"type":"integer","minimum":1,"maximum":100000,"description":"Runs each arm needs; default 30."},"margin":{"type":"number","minimum":0,"maximum":1,"description":"How much lower the canary's success rate may be; default 0.05."},"token_margin":{"type":"number","minimum":0,"maximum":10,"description":"How much more (relative) the canary may inject; default 0.25."},"dry_run":{"type":"boolean"}},
+        "required":["scope"]
+      },
+      "SkillCanaryArmStats": {
+        "type":"object","additionalProperties":false,
+        "properties":{"version_id":{"type":"string"},"version":{"type":"integer"},"runs":{"type":"integer","minimum":0},"failed":{"type":"integer","minimum":0},"success_rate":{"type":"number","minimum":0,"maximum":1},"injected_tokens":{"type":"integer","minimum":0,"description":"Estimated tokens of the body one load injects."}},
+        "required":["version_id","version","runs","failed","success_rate","injected_tokens"]
+      },
+      "SkillCanaryEvaluation": {
+        "type":"object","additionalProperties":false,
+        "properties":{"authority":{"type":"string","const":"data_only_untrusted"},"skill_id":{"type":"string"},"trial_id":{"type":"string"},"stable":{"$ref":"#/components/schemas/SkillCanaryArmStats"},"canary":{"$ref":"#/components/schemas/SkillCanaryArmStats"},"min_samples":{"type":"integer"},"margin":{"type":"number"},"token_margin":{"type":"number"},"decision":{"type":"string","enum":["promote","rollback","insufficient_samples"]},"applied":{"type":"boolean"},"skill":{"$ref":"#/components/schemas/Ref"}},
+        "required":["authority","skill_id","trial_id","stable","canary","min_samples","margin","token_margin","decision","applied"]
+      },
       "SkillTrialInput": {
         "type":"object","additionalProperties":false,
-        "properties":{"scope":{"$ref":"#/components/schemas/Scope"},"event_id":{"type":"string","minLength":1,"maxLength":128},"skill_id":{"type":"string","maxLength":256},"candidate":{"$ref":"#/components/schemas/Ref"},"runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},"ends_at":{"type":"string","format":"date-time"}},
+        "properties":{"scope":{"$ref":"#/components/schemas/Scope"},"event_id":{"type":"string","minLength":1,"maxLength":128},"skill_id":{"type":"string","maxLength":256},"candidate":{"$ref":"#/components/schemas/Ref"},"runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},"ends_at":{"type":"string","format":"date-time"},"mode":{"type":"string","enum":["canary"],"description":"Omitted: explicit trial_id loads only. canary: also serve traffic_weight percent of sessions (one live canary per skill)."},"traffic_weight":{"type":"integer","minimum":0,"maximum":100,"description":"Only with mode canary."}},
         "required":["scope","event_id","skill_id","candidate","runtime","ends_at"]
       },
       "SkillTrial": {
         "type":"object","additionalProperties":false,
-        "properties":{"candidate":{"$ref":"#/components/schemas/Ref"},"baseline_version":{"type":"string"},"runtime":{"type":"string"},"ends_at":{"type":"string","format":"date-time"},"stopped_by":{"type":"string"},"stopped_at":{"type":"string","format":"date-time"}},
+        "properties":{"candidate":{"$ref":"#/components/schemas/Ref"},"baseline_version":{"type":"string"},"runtime":{"type":"string"},"ends_at":{"type":"string","format":"date-time"},"stopped_by":{"type":"string"},"stopped_at":{"type":"string","format":"date-time"},"mode":{"type":"string","enum":["canary"]},"traffic_weight":{"type":"integer","minimum":0,"maximum":100}},
         "required":["candidate","baseline_version","runtime","ends_at"]
       },
       "SkillResolveInput": {
@@ -56403,7 +56559,8 @@
           "missing_links_offset":{"type":"integer","minimum":0,"description":"For each non-trial ref with check_links, return up to 32 missing paths starting at this offset and their exact total."},
           "check_links":{"type":"boolean","description":"Check documented relative links against each resolved manifest."},
           "trial_id":{"type":"string","description":"Explicit trial. Requires one latest-approved ref and runtime. Never a general pin or offline authorization."},
-          "runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"]},
+          "runtime":{"type":"string","enum":["codex","claude_code","zcode","gemini","grok"],"description":"With trial_id, or with canary_session."},
+          "canary_session":{"type":"string","pattern":"^[0-9a-f]{64}$","description":"A digest of the caller's session. With runtime and without trial_id, a latest-approved ref of a skill with a live canary for that runtime serves the arm a stable hash of (canary_session, skill) picks, and the item says which in canary."},
           "scope": {"$ref": "#/components/schemas/Scope"},
           "refs": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "string", "description": "skill_id@N or skill_id@latest-approved"}}
         },
@@ -56420,6 +56577,7 @@
 
           "trial_id":{"type":"string"},
           "trial_status":{"type":"string","enum":["active","stopped","expired","invalidated"]},
+          "canary":{"$ref":"#/components/schemas/SkillCanaryAssignment"},
           "ref": {"type": "string"},
           "error": {"type": "string", "enum": ["invalid_ref", "skill_not_found", "version_not_found", "no_approved_version", "skill_deprecated", "skill_unavailable"]},
           "skill_id": {"type": "string"},
@@ -63075,6 +63233,12 @@
           "stopped_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "traffic_weight": {
+            "type": "integer"
           }
         },
         "additionalProperties": false,

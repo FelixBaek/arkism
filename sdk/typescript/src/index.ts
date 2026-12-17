@@ -96,10 +96,17 @@ export type SkillOrigin = { "source_type": "import" | "manual" | "derived"; "rep
 export type SkillTrialListInput = { "scope": Scope; "skill_id": string; "candidate_id": string; "limit": number; "after"?: string };
 export type SkillTrialView = { "record": Record; "status": "active" | "stopped" | "expired" | "invalidated"; "resolved_version_id"?: string; "resolved_version"?: number; "resolution_error"?: string };
 export type SkillTrialPage = { "authority": "data_only_untrusted"; "items": Array<SkillTrialView>; "next_cursor"?: string };
-export type SkillTrialInput = { "scope": Scope; "event_id": string; "skill_id": string; "candidate": Ref; "runtime": "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "ends_at": string };
-export type SkillTrial = { "candidate": Ref; "baseline_version": string; "runtime": string; "ends_at": string; "stopped_by"?: string; "stopped_at"?: string };
-export type SkillResolveInput = { "include_declared_formats"?: boolean; "missing_links_offset"?: number; "check_links"?: boolean; "trial_id"?: string; "runtime"?: "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "scope": Scope; "refs": Array<string> };
-export type ResolvedSkill = { "declared_formats"?: { "input": string; "output": string }; "missing_links_total"?: number; "missing_links"?: Array<string>; "bundle"?: SkillBundle; "trial_id"?: string; "trial_status"?: "active" | "stopped" | "expired" | "invalidated"; "ref": string; "error"?: "invalid_ref" | "skill_not_found" | "version_not_found" | "no_approved_version" | "skill_deprecated" | "skill_unavailable"; "skill_id"?: string; "resolved_version"?: number; "version_id"?: string; "content_hash"?: string; "name"?: string; "description"?: string; "instructions"?: string; "requirements"?: { [key: string]: unknown }; "compatibility"?: { [key: string]: string }; "validation_status"?: "candidate" | "approved" | "active" | "superseded"; "latest_approved"?: boolean; "deprecated"?: boolean; "provenance_summary"?: { [key: string]: unknown } };
+export type SkillCanaryAssignment = { "trial_id": string; "arm": "stable" | "canary"; "traffic_weight": number };
+export type SkillToolInput = { "scope": Scope; "version_id": string; "trial_id"?: string; "runtime"?: "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "input": unknown };
+export type SkillToolResult = { "authority": "data_only_untrusted"; "skill_id": string; "resolved_version": number; "version_id": string; "trial_id"?: string; "tool_name": string; "module_sha256": string; "status": "success" | "failure"; "error_code"?: "timeout" | "memory_limit" | "exit_nonzero" | "invalid_output" | "output_too_large" | "invalid_module" | "import_denied" | "trap" | "input_too_large"; "exit_code"?: number; "output"?: unknown; "duration_ms": number };
+export type SkillCanaryStartInput = { "scope": Scope; "event_id": string; "candidate_id": string; "runtime": "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "traffic_weight": number; "ends_at"?: string };
+export type SkillCanaryEvaluateInput = { "scope": Scope; "min_samples"?: number; "margin"?: number; "token_margin"?: number; "dry_run"?: boolean };
+export type SkillCanaryArmStats = { "version_id": string; "version": number; "runs": number; "failed": number; "success_rate": number; "injected_tokens": number };
+export type SkillCanaryEvaluation = { "authority": "data_only_untrusted"; "skill_id": string; "trial_id": string; "stable": SkillCanaryArmStats; "canary": SkillCanaryArmStats; "min_samples": number; "margin": number; "token_margin": number; "decision": "promote" | "rollback" | "insufficient_samples"; "applied": boolean; "skill"?: Ref };
+export type SkillTrialInput = { "scope": Scope; "event_id": string; "skill_id": string; "candidate": Ref; "runtime": "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "ends_at": string; "mode"?: "canary"; "traffic_weight"?: number };
+export type SkillTrial = { "candidate": Ref; "baseline_version": string; "runtime": string; "ends_at": string; "stopped_by"?: string; "stopped_at"?: string; "mode"?: "canary"; "traffic_weight"?: number };
+export type SkillResolveInput = { "include_declared_formats"?: boolean; "missing_links_offset"?: number; "check_links"?: boolean; "trial_id"?: string; "runtime"?: "codex" | "claude_code" | "zcode" | "gemini" | "grok"; "canary_session"?: string; "scope": Scope; "refs": Array<string> };
+export type ResolvedSkill = { "declared_formats"?: { "input": string; "output": string }; "missing_links_total"?: number; "missing_links"?: Array<string>; "bundle"?: SkillBundle; "trial_id"?: string; "trial_status"?: "active" | "stopped" | "expired" | "invalidated"; "canary"?: SkillCanaryAssignment; "ref": string; "error"?: "invalid_ref" | "skill_not_found" | "version_not_found" | "no_approved_version" | "skill_deprecated" | "skill_unavailable"; "skill_id"?: string; "resolved_version"?: number; "version_id"?: string; "content_hash"?: string; "name"?: string; "description"?: string; "instructions"?: string; "requirements"?: { [key: string]: unknown }; "compatibility"?: { [key: string]: string }; "validation_status"?: "candidate" | "approved" | "active" | "superseded"; "latest_approved"?: boolean; "deprecated"?: boolean; "provenance_summary"?: { [key: string]: unknown } };
 export type SkillResolveResult = { "authority": "data_only_untrusted"; "items": Array<ResolvedSkill> };
 export type SkillListItem = { "comparison"?: { "space": string; "bits": string }; "skill_bundle_sha256"?: string; "content_hash"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string } };
 export type SkillPage = { "items": Array<SkillListItem>; "next_cursor"?: string; "authority": string; "withheld"?: Array<string> };
@@ -243,7 +250,7 @@ export type WireResponseMemoryContext = { "domains": ((Array<string> | null)); "
 export type WireResponseReachSuggestion = { "reach": string; "reach_project"?: string; "reason": string; "confidence": number };
 export type WireResponseSkillBundle = { "sha256": string; "files": ((Array<WireResponseSkillBundleFile> | null)) };
 export type WireResponseSkillBundleFile = { "path": string; "sha256": string; "content": string; "size"?: number; "omitted"?: string };
-export type WireResponseSkillTrial = { "candidate": WireResponseRef; "baseline_version": string; "runtime": string; "ends_at": string; "stopped_by"?: string; "stopped_at"?: string };
+export type WireResponseSkillTrial = { "candidate": WireResponseRef; "baseline_version": string; "runtime": string; "ends_at": string; "stopped_by"?: string; "stopped_at"?: string; "mode"?: string; "traffic_weight"?: number };
 export type WireResponseRef = { "collection": string; "id": string; "revision": number };
 export type WireResponseSkillBasis = { "version": WireResponseRef; "content_sha256": string; "validation"?: WireResponseRef };
 export type WireResponseSkillComparisonPlan = { "baseline_version": string; "dataset_sha256": string; "environment_sha256": string; "min_score_gain": number; "max_cost": number; "max_duration_ms": number; "holdout"?: WireResponseSkillHoldoutPlan; "rollback_qualification"?: WireResponseSkillRollbackQualificationPlan };
@@ -1170,6 +1177,18 @@ export class ArkismClient {
   /** POST /v1/skill-trials/{id}/stop — Stop future trial loads; already running work is not interrupted */
   postV1SkillTrialsByIdStop(id: string, body: { "scope": Scope; "skill_id": string; "expected_revision": number }): Promise<Record> {
     return this.request("POST", `/v1/skill-trials/${encodeURIComponent(id)}/stop`, undefined, body);
+  }
+  /** POST /v1/skills/{id}/tools/{name}/execute — Run a skill tool (tools/<name>.wasm) of an approved version in the server's WASM sandbox */
+  postV1SkillsByIdToolsByNameExecute(id: string, name: string, body: SkillToolInput): Promise<SkillToolResult> {
+    return this.request("POST", `/v1/skills/${encodeURIComponent(id)}/tools/${encodeURIComponent(name)}/execute`, undefined, body);
+  }
+  /** POST /v1/skills/{id}/canary — Start a canary: serve an approved candidate to traffic_weight percent of sessions */
+  postV1SkillsByIdCanary(id: string, body: SkillCanaryStartInput): Promise<Record> {
+    return this.request("POST", `/v1/skills/${encodeURIComponent(id)}/canary`, undefined, body);
+  }
+  /** POST /v1/skills/{id}/canary/evaluate — Compare the canary with stable and promote or stop it */
+  postV1SkillsByIdCanaryEvaluate(id: string, body: SkillCanaryEvaluateInput): Promise<SkillCanaryEvaluation> {
+    return this.request("POST", `/v1/skills/${encodeURIComponent(id)}/canary/evaluate`, undefined, body);
   }
   /** POST /v1/skills/resolve — Resolve skill_refs (exact pin or latest-approved) to immutable canonical versions */
   postV1SkillsResolve(body: SkillResolveInput): Promise<SkillResolveResult> {
