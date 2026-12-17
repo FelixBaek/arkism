@@ -145,12 +145,11 @@ func validateHandoffRequest(in *handoffRequest) error {
 			return crewErr("인계 ID와 발신·수신·세션을 명시해 주세요")
 		}
 	}
-	if !filepath.IsAbs(in.CWD) {
-		return crewErr("명시적인 절대 작업 폴더가 필요해요")
+	cwd, err := handoffWorkFolder(in.CWD)
+	if err != nil {
+		return err
 	}
-	if st, err := os.Stat(in.CWD); err != nil || !st.IsDir() {
-		return crewErr("작업 폴더가 없어요")
-	}
+	in.CWD = cwd
 	in.Model = strings.TrimSpace(in.Model)
 	if in.ID == in.ParentWorkID || strings.TrimSpace(in.Task) == "" || len(in.Task) > 8192 || in.Model == "" || strings.EqualFold(in.Model, "auto") || strings.HasPrefix(in.Model, "group/") {
 		return crewErr("서로 다른 작업 ID와 할 일, 실행 모델을 명시해 주세요")
@@ -168,6 +167,19 @@ func validateHandoffRequest(in *handoffRequest) error {
 		return crewErr("인계 access는 read 또는 write여야 해요")
 	}
 	return nil
+}
+
+// handoffWorkFolder is the explicit work folder of a handoff: an absolute, existing directory
+// named without ".." steps or NUL bytes, returned in its cleaned form.
+func handoffWorkFolder(cwd string) (string, error) {
+	if !filepath.IsAbs(cwd) || strings.Contains(cwd, "..") || strings.ContainsRune(cwd, 0) {
+		return "", crewErr("명시적인 절대 작업 폴더가 필요해요")
+	}
+	cwd = filepath.Clean(cwd)
+	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+		return "", crewErr("작업 폴더가 없어요")
+	}
+	return cwd, nil
 }
 
 func handoffModelCLI(in handoffRequest) (host.CLI, error) {

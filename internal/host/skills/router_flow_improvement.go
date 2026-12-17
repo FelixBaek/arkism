@@ -85,7 +85,7 @@ func flowImprovementListPath(base string, args map[string]any) (string, error) {
 }
 
 func flowImprovementPayload(name string, args map[string]any) (map[string]any, error) {
-	payload := make(map[string]any, len(args)+1)
+	payload := make(map[string]any, len(args))
 	for key, value := range args {
 		if key != "id" {
 			payload[key] = value
@@ -121,7 +121,7 @@ func flowImprovementScopedPayload(value any) (map[string]any, error) {
 	if _, exists := input["scope"]; exists {
 		return nil, errors.New("FLOW improvement scope comes from the configured client")
 	}
-	out := make(map[string]any, len(input)+1)
+	out := make(map[string]any, len(input))
 	for key, value := range input {
 		out[key] = value
 	}

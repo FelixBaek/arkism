@@ -130,14 +130,26 @@ func draftFiles(o gitopsOpts, vid string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return draftZipFiles(data)
+}
+
+// draftZipFiles reads a skill zip (<name>/<path> entries). An entry that is absolute, climbs
+// with "..", or would land outside the skill folder refuses the whole draft.
+func draftZipFiles(data []byte) (map[string][]byte, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
 	}
 	files := map[string][]byte{}
 	for _, f := range zr.File {
-		_, rel, ok := strings.Cut(f.Name, "/") // the zip holds <name>/<path>
-		if !ok || !safeSkillPath(rel) || rel == "OMITTED.txt" || f.FileInfo().IsDir() {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rel, err := zipEntryRel(f.Name)
+		if err != nil {
+			return nil, err
+		}
+		if !safeSkillPath(rel) || rel == "OMITTED.txt" {
 			continue
 		}
 		if files[rel], err = readZipFile(f); err != nil {
@@ -148,6 +160,32 @@ func draftFiles(o gitopsOpts, vid string) (map[string][]byte, error) {
 		return nil, errors.New("draft has no SKILL.md")
 	}
 	return files, nil
+}
+
+// zipEntryRel is the skill-folder path of a zip entry named <name>/<path>. An entry that is
+// absolute or climbs with ".." is an error; one with no folder part gives "" (skipped).
+func zipEntryRel(entry string) (string, error) {
+	if strings.Contains(entry, "..") || strings.HasPrefix(entry, "/") || filepath.IsAbs(entry) || filepath.VolumeName(entry) != "" {
+		return "", fmt.Errorf("draft zip entry %q is outside the skill folder", entry)
+	}
+	_, rel, _ := strings.Cut(entry, "/")
+	if rel == "" {
+		return "", nil
+	}
+	if _, err := containedPath("skill", rel); err != nil {
+		return "", err
+	}
+	return rel, nil
+}
+
+// containedPath joins a slash path below base and refuses any result outside base.
+func containedPath(base, rel string) (string, error) {
+	p := filepath.Join(base, filepath.FromSlash(rel))
+	back, err := filepath.Rel(base, p)
+	if err != nil || back == "." || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) || filepath.IsAbs(back) {
+		return "", fmt.Errorf("path %q is outside %q", rel, base)
+	}
+	return p, nil
 }
 
 func readZipFile(f *zip.File) ([]byte, error) {
@@ -175,7 +213,10 @@ func commitDraft(cfg gitopsConfig, branch, sid, vid string, files map[string][]b
 		return err
 	}
 	for name, body := range files {
-		p := filepath.Join(target, filepath.FromSlash(name))
+		p, err := containedPath(target, name)
+		if err != nil {
+			return err
+		}
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return err
 		}
