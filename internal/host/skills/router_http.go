@@ -7,6 +7,8 @@ package skills
 //   - The caller must send Authorization: Bearer <token>, where the token is the content of
 //     ARKISM_MCP_HTTP_TOKEN_FILE (compared in constant time). Without that file the server refuses
 //     to start. The server's own credential (ARKISM_TOKEN_FILE) never leaves this process.
+//   - With ARKISM_MCP_OAUTH=on and ARKISM_PUBLIC_URL, cloud assistants may sign in with OAuth
+//     instead (router_oauth.go); the static token keeps working unchanged.
 //   - X-Arkism-Project and X-Arkism-Agent pick the project and agent of one request (letters, digits,
 //     '.', '_', ':', '-', at most 128); the workspace and user stay this server's own.
 //   - initialize issues an Mcp-Session-Id; a later request must carry a live one. DELETE ends it.
@@ -40,7 +42,8 @@ const (
 var mcpNamespace = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 type mcpHTTP struct {
-	token    [32]byte // sha256 of the bearer token
+	token    [32]byte  // sha256 of the bearer token
+	oauth    *mcpOAuth // nil unless ARKISM_MCP_OAUTH=on (router_oauth.go)
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	now      func() time.Time
@@ -62,6 +65,32 @@ func (s *mcpHTTP) authorized(r *http.Request) bool {
 	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	sum := sha256.Sum256([]byte(strings.TrimSpace(bearer)))
 	return ok && subtle.ConstantTimeCompare(sum[:], s.token[:]) == 1
+}
+
+// caller decides who sends the request: the static token (grant nil), an OAuth grant, or no one.
+// It answers the refusal itself and returns false then.
+func (s *mcpHTTP) caller(w http.ResponseWriter, r *http.Request) (*oauthGrant, bool) {
+	if s.authorized(r) {
+		return nil, true
+	}
+	challenge := `Bearer realm="arkism-mcp"`
+	if s.oauth != nil {
+		challenge = s.oauth.challenge()
+		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.TrimSpace(bearer) != "" {
+			g, err := s.oauth.grant(r.Context(), strings.TrimSpace(bearer))
+			if err == nil {
+				return g, true
+			}
+			if !errors.Is(err, errOAuthToken) {
+				mcpFail(w, http.StatusServiceUnavailable, -32000, err.Error())
+				return nil, false
+			}
+			challenge += `, error="invalid_token"`
+		}
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
+	mcpFail(w, http.StatusUnauthorized, -32001, "a valid bearer token is required")
+	return nil, false
 }
 
 // originAllowed refuses a browser page on another host: only loopback origins may call.
@@ -146,6 +175,9 @@ func withNamespace(r *http.Request, fn func()) error {
 }
 
 func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.oauth != nil && s.oauth.serve(w, r) {
+		return
+	}
 	if r.URL.Path != "/mcp" {
 		http.NotFound(w, r)
 		return
@@ -154,9 +186,8 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		mcpFail(w, http.StatusForbidden, -32000, "origin not allowed")
 		return
 	}
-	if !s.authorized(r) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="arkism-mcp"`)
-		mcpFail(w, http.StatusUnauthorized, -32001, "a valid bearer token is required")
+	grant, ok := s.caller(w, r)
+	if !ok {
 		return
 	}
 	s.mu.Lock()
@@ -190,7 +221,11 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out strings.Builder
-	if err := withNamespace(r, func() { handleRouterMessage(&out, line, nil) }); err != nil {
+	run := withNamespace
+	if grant != nil {
+		run = func(r *http.Request, fn func()) error { return withGrant(grant, r, fn) }
+	}
+	if err := run(r, func() { handleRouterMessage(&out, line, nil) }); err != nil {
 		mcpFail(w, http.StatusBadRequest, -32602, err.Error())
 		return
 	}
@@ -207,6 +242,9 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveRouterHTTP listens on addr until the server fails.
 func serveRouterHTTP(addr string, stderr io.Writer) int {
 	srv, err := newMCPHTTP(os.Getenv("ARKISM_MCP_HTTP_TOKEN_FILE"))
+	if err == nil {
+		srv.oauth, err = newMCPOAuth(os.Getenv("ARKISM_MCP_OAUTH"), os.Getenv("ARKISM_PUBLIC_URL"), routerBaseURL)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2

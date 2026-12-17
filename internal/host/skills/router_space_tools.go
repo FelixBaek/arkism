@@ -131,6 +131,9 @@ func refreshSpaceTools() {
 }
 
 func spaceToolAllowed(name string) bool {
+	if c := oauthCall; c != nil { // router_oauth.go: the grant's space and access decide
+		return c.toolAllowed(name)
+	}
 	spaceTools.mu.Lock()
 	defer spaceTools.mu.Unlock()
 	refreshSpaceTools()
@@ -152,6 +155,9 @@ func useOfflineSpaceTools() {
 
 // spaceToolsUnreachable says the lists were never read, so a refusal is about the server and not the settings.
 func spaceToolsUnreachable() bool {
+	if c := oauthCall; c != nil {
+		return c.err != nil
+	}
 	spaceTools.mu.Lock()
 	defer spaceTools.mu.Unlock()
 	return spaceTools.unreachable
@@ -159,6 +165,9 @@ func spaceToolsUnreachable() bool {
 
 // extensionTools is the cached extension tool list (the server filtered it by both allowlists).
 func extensionTools() []json.RawMessage {
+	if oauthCall != nil { // extensions are never offered over OAuth
+		return nil
+	}
 	spaceTools.mu.Lock()
 	defer spaceTools.mu.Unlock()
 	refreshSpaceTools()
@@ -166,6 +175,9 @@ func extensionTools() []json.RawMessage {
 }
 
 func extensionToolKnown(name string) bool {
+	if oauthCall != nil {
+		return false
+	}
 	spaceTools.mu.Lock()
 	defer spaceTools.mu.Unlock()
 	refreshSpaceTools()
