@@ -379,7 +379,9 @@ app's `vX.Y.Z` tags. The check job refuses to run unless every manifest says
 files (`npm pack`, `twine check --strict`, with build tools pinned by hash in
 `tools/requirements-sdk-publish.txt`). The publish jobs upload exactly those
 files: npm through trusted publishing with provenance, client before adapter;
-PyPI through trusted publishing. No long-lived registry token is stored.
+PyPI through trusted publishing, `arkism-client` in one job and
+`arkism-langchain` in a second job that starts only after the first succeeds.
+No long-lived registry token is stored.
 
 The workflow does nothing until the owner opts in: each registry has a
 repository variable (`SDK_PUBLISH_PYPI`, `SDK_PUBLISH_NPM`), and while it is not
@@ -391,13 +393,20 @@ this workflow yet; install them from a checkout (each README shows how).
 
 One-time setup, done by the repository owner:
 
-1. **GitHub environment.** In the repository settings, create the environment
-   `pypi` (optionally with required reviewers, so a person approves each upload).
-2. **PyPI.** Signed in to PyPI, open *Your account › Publishing* and add a
-   *pending* trusted publisher for `arkism-client` and another for
-   `arkism-langchain`: owner `FelixBaek`, repository `arkism`, workflow
-   `sdk-publish.yml`, environment `pypi`. Pending publishers reserve the name
-   and create the project on the first upload. Then set the repository variable
+1. **GitHub environments.** In the repository settings, create two
+   environments, `pypi` and `pypi-langchain` (optionally with required
+   reviewers, so a person approves each upload).
+2. **PyPI.** Signed in to PyPI, open <https://pypi.org/manage/account/publishing/>
+   and add two *pending* trusted publishers, both with owner `FelixBaek`,
+   repository `arkism` and workflow `sdk-publish.yml`:
+   - project `arkism-client`, environment `pypi`;
+   - project `arkism-langchain`, environment `pypi-langchain`.
+
+   The environments must differ: PyPI refuses a second pending publisher whose
+   owner, repository, workflow and environment match one already registered
+   for another project name. A pending publisher does not reserve the name;
+   anyone can still create the project until the first upload creates it, so
+   publish soon after adding them. Then set the repository variable
    `SDK_PUBLISH_PYPI` to `true`.
 3. **npm.** npm attaches a trusted publisher to a package that already exists,
    so the first publish needs a token: create a granular access token with
