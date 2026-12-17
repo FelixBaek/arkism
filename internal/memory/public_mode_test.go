@@ -127,6 +127,13 @@ func TestPublicModeTokenFreeRoutes(t *testing.T) {
 	if w := ph.do("GET", "/healthz", "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusOK {
 		t.Fatalf("healthz: %d", w.Code)
 	}
+	// The connector callback is reached without a token; an unknown state still fails at its own check.
+	if w := ph.do("GET", "/v1/connectors/oauth/callback?state=unknown&code=x", "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusBadRequest || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("connector callback from the internet: %d", w.Code)
+	}
+	if w := ph.do("GET", "/v1/connectors", "10.0.0.2", "203.0.113.7", "", ""); w.Code == http.StatusOK {
+		t.Fatalf("connector list without a token: %d", w.Code)
+	}
 	for _, path := range []string{"/metrics/prometheus", "/app/", "/readyz", "/v1/auth/google"} {
 		if w := ph.do("GET", path, "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusNotFound {
 			t.Fatalf("%s from the internet: %d", path, w.Code)

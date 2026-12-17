@@ -67,6 +67,8 @@ var publicTokenFreeRoutes = []string{
 	"GET /.well-known/oauth-authorization-server", "GET /.well-known/oauth-protected-resource",
 	"POST /oauth/register", "GET /oauth/authorize", "POST /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke",
 	"GET /v1/oauth/session", // checks its own OAuth access token (oauth_server.go)
+	// A provider sends the owner's browser back here with no token; the one-time state binds it (connector_oauth.go).
+	"GET /v1/connectors/oauth/callback",
 }
 
 // Public principals are the ones an owner hands to a remote app.
