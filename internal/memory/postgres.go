@@ -126,7 +126,36 @@ func encodeRecord(r Record) ([]byte, json.RawMessage, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return b, json.RawMessage(b), nil
+	return b, storageDoc(b), nil
+}
+
+// storageDoc is the doc column for a payload: the payload without the embedding
+// vector, which the embedding column holds. As 1,024 numbers in text the vector
+// was about 85% of a memory's doc, and every search and list filter on doc
+// detoasted it for each row of the scope. A payload without one is used as is.
+func storageDoc(payload []byte) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(payload, &fields) != nil || len(fields["embedding"]) == 0 {
+		return json.RawMessage(payload)
+	}
+	var emb map[string]json.RawMessage
+	if json.Unmarshal(fields["embedding"], &emb) != nil {
+		return json.RawMessage(payload)
+	}
+	if _, ok := emb["vector"]; !ok {
+		return json.RawMessage(payload)
+	}
+	delete(emb, "vector")
+	e, err := json.Marshal(emb)
+	if err != nil {
+		return json.RawMessage(payload)
+	}
+	fields["embedding"] = e
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return json.RawMessage(payload)
+	}
+	return out
 }
 func pgDecode(b []byte) (Record, error) {
 	var r Record
