@@ -143,3 +143,28 @@ Notion 워크스페이스가 통합에 공유한 페이지를 Markdown으로 읽
 **속도:** 1초에 약 3번 호출합니다(`Notion-Version: 2026-12-01`). `429`는 `Retry-After`만큼
 기다립니다. Notion은 갱신 토큰을 바꿔 주므로 갱신할 때마다 새 토큰으로 교체합니다.
 계정 자리에는 워크스페이스 이름이 보입니다.
+
+## Gmail
+
+주인이 정한 조건에 맞는 메일만 읽고, 메일함 전체는 읽지 않습니다. 아래 중 하나 이상을 정합니다.
+
+- `config.query`: Gmail 검색창에 넣는 그대로의 검색어(예: `from:release@example.com subject:[release]`)
+- `config.labels`: 라벨 이름(또는 ID). 적은 라벨을 **모두** 단 메일만 읽습니다.
+
+둘 다 없으면 설정을 거절하고 실행해도 아무것도 읽지 않습니다. 없는 라벨이면 실행이
+`connector_provider_error`로 멈춥니다.
+
+**설정:** 위의 Google 앱에서 Gmail API를 사용 설정하고 `https://www.googleapis.com/auth/gmail.readonly`
+범위를 추가합니다. 이 범위는 *제한된* 범위라서 게시하려면 Google 검증과 보안 평가가 필요합니다.
+그래서 보통은 앱을 *테스트* 상태로 두고 자기 계정을 테스트 사용자로 넣습니다(이때 권한은 7일 뒤 만료).
+
+**저장하는 것:** 제목, 보낸 사람과 날짜, 일반 텍스트 본문(없으면 HTML 본문을 텍스트로).
+첨부 파일은 읽지 않습니다. 메일마다 업로드와 같은 개인정보 필터와 비밀 검사를 거칩니다.
+
+**동기화 방식:** 첫 실행은 조건에 맞는 메일을 모두 읽습니다. 그다음부터는 지난 실행 뒤에 받은
+메일(1분 겹침)을 읽고 메일함 기록을 봐서, 지운 메일이나 정한 라벨이 빠진 메일은 문서를 지웁니다.
+Gmail이 그만큼 오래된 기록을 갖고 있지 않으면(`404`) 다시 처음부터 읽습니다. 라벨이 빠진 것이 아니라
+*검색어*에만 안 맞게 된 메일은 지워지거나 `remove_documents`로 연결을 끊을 때까지 남습니다.
+
+**API:** Gmail API v1 `users.getProfile`, `users.labels.list`, `users.messages.list`,
+`users.messages.get`(`format=full`), `users.history.list`(`messageDeleted`, `labelRemoved`).
