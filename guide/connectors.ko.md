@@ -74,3 +74,42 @@
 | `GET /v1/connectors/oauth/callback` | 공개. 서비스가 돌려보내는 주소, 권한을 봉인 |
 | `POST /v1/connectors/{provider}/sync` | 지금 실행, 또는 `dry_run` 미리 보기 |
 | `POST /v1/connectors/{provider}/disconnect` | 권한 취소·삭제. `remove_documents`면 가져온 문서도 지움 |
+
+## Google 앱 (Google Drive와 Gmail)
+
+Google Drive와 Gmail은 Google OAuth 클라이언트 하나를 같이 씁니다. 한 번만 만듭니다.
+
+1. Google Cloud 콘솔에서 프로젝트를 만들거나 고릅니다.
+2. **API 및 서비스 → 라이브러리**에서 **Google Drive API**(Gmail 커넥터는 **Gmail API**도)를
+   사용 설정합니다. 셸에서는 `gcloud services enable drive.googleapis.com gmail.googleapis.com`.
+3. **Google 인증 플랫폼 → 브랜딩**에서 **시작하기**를 누르고 앱 이름과 지원 이메일을 넣고,
+   대상(Workspace 조직이면 **내부**, 아니면 **외부**)과 연락처 이메일을 넣은 뒤 동의하고 **만들기**.
+4. **대상 → 테스트 사용자**(외부만): 연결할 Google 계정을 추가합니다. 앱이 *테스트* 상태면
+   최대 100명만 연결할 수 있고 Google이 7일 뒤 권한을 만료시켜서 주인이 다시 연결해야
+   합니다(상태 `needs_reauth`). 앱을 게시하면 이 제한은 없어지지만 아래 범위는 *제한된*
+   범위라서 Google 검증과, 서버에 데이터를 두는 경우 보안 평가를 요구합니다.
+5. **데이터 액세스 → 범위 추가 또는 삭제**에서 `https://www.googleapis.com/auth/drive.readonly`(Drive),
+   `https://www.googleapis.com/auth/gmail.readonly`(Gmail)를 추가합니다.
+6. **클라이언트 → 클라이언트 만들기**: 유형 **웹 애플리케이션**, 이름은 아무거나,
+   **승인된 리디렉션 URI**에 `ARKISM_CONNECTOR_REDIRECT_URL` 값을 글자 그대로 넣습니다.
+   같은 컴퓨터의 서버는 `http://localhost:<port>/…`를 쓸 수 있고, 그 밖에는 `https://`여야 합니다.
+7. 클라이언트 ID와 클라이언트 보안 비밀을 **바로** 복사해(보안 비밀은 한 번만 보여 줌)
+   `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET`에 넣고 서버를 다시 시작합니다.
+   6개월 동안 쓰지 않은 OAuth 클라이언트는 Google이 지웁니다.
+
+Arkism은 갱신 토큰을 받으려고 오프라인 접근(`access_type=offline`, `prompt=consent`)을
+요청하고 PKCE를 씁니다.
+
+## Google Drive
+
+연결한 계정이 열 수 있는 Google 문서(일반 텍스트로 내보냄)와 텍스트·Markdown 파일을
+읽습니다. 공유 드라이브도 포함합니다. 스프레드시트·프레젠테이션·PDF·이미지는 읽지
+않고, 10MB가 넘는 파일은 건너뜁니다.
+
+- **읽는 범위:** 폴더가 없으면 계정이 볼 수 있는 모든 지원 파일, `config.folders`(Drive 폴더
+  ID, 폴더 링크의 마지막 부분)가 있으면 그 폴더 바로 안의 파일만(하위 폴더 제외).
+- **첫 실행:** 파일 목록을 읽은 뒤 Drive 변경 피드로 바꿉니다. 그다음부터는 변경만 읽어서,
+  고친 파일은 갱신하고, 지우거나 휴지통에 넣거나 폴더 밖으로 옮긴 파일은 문서를 지웁니다.
+- **속도:** 1초에 최대 10번 호출합니다. `403 userRateLimitExceeded`나 `429`는 위와 같이 기다립니다.
+- **API:** Drive API v3 `changes.getStartPageToken`, `changes.list`, `files.list`,
+  `files.export`(`text/plain`), `files.get?alt=media`. `about.get`으로 연결한 계정을 표시합니다.
