@@ -494,6 +494,42 @@ class ArkismClient(BaseClient):
         """POST /v1/auth/google — Redeem a Google authorization code (PKCE, loopback redirect) for the desktop principal's token"""
         return self.request("POST", "/v1/auth/google", None, body)
 
+    def get_well_known_oauth_authorization_server(self):
+        """GET /.well-known/oauth-authorization-server — OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint"""
+        return self.request("GET", "/.well-known/oauth-authorization-server", None, None)
+
+    def post_oauth_register(self, body=None):
+        """POST /oauth/register — Register a public OAuth client (RFC 7591)"""
+        return self.request("POST", "/oauth/register", None, body)
+
+    def get_oauth_authorize(self, query=None):
+        """GET /oauth/authorize — Owner consent page for an OAuth client (authorization code with PKCE S256)"""
+        return self.request("GET", "/oauth/authorize", query, None)
+
+    def post_oauth_authorize(self):
+        """POST /oauth/authorize — Approve or deny on the consent page with the owner token"""
+        return self.request("POST", "/oauth/authorize", None, None)
+
+    def post_oauth_token(self):
+        """POST /oauth/token — Redeem an authorization code or rotate a refresh token"""
+        return self.request("POST", "/oauth/token", None, None)
+
+    def post_oauth_revoke(self):
+        """POST /oauth/revoke — Revoke an access or refresh token (RFC 7009); the whole grant ends"""
+        return self.request("POST", "/oauth/revoke", None, None)
+
+    def get_v1_oauth_session(self):
+        """GET /v1/oauth/session — The OAuth grant behind the bearer access token"""
+        return self.request("GET", "/v1/oauth/session", None, None)
+
+    def get_v1_oauth_grants(self, query=None):
+        """GET /v1/oauth/grants — List the assistants connected to a space through OAuth (owner only)"""
+        return self.request("GET", "/v1/oauth/grants", query, None)
+
+    def post_v1_oauth_grants_id_revoke(self, id, body=None):
+        """POST /v1/oauth/grants/{id}/revoke — Revoke one OAuth grant (owner only)"""
+        return self.request("POST", f"/v1/oauth/grants/{urllib.parse.quote(id, safe='')}/revoke", None, body)
+
     def get_v1_agent_tools(self, query=None):
         """GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches"""
         return self.request("GET", "/v1/agent_tools", query, None)

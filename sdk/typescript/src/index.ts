@@ -1223,6 +1223,42 @@ export class ArkismClient {
   postV1AuthGoogle(body: { "code": string; "code_verifier": string; "redirect_uri": string }): Promise<{ "token": string; "email": string }> {
     return this.request("POST", `/v1/auth/google`, undefined, body);
   }
+  /** GET /.well-known/oauth-authorization-server — OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint */
+  getWellKnownOauthAuthorizationServer(): Promise<{ "issuer": string; "authorization_endpoint": string; "token_endpoint": string; "registration_endpoint"?: string; "revocation_endpoint"?: string; "code_challenge_methods_supported": Array<string>; "scopes_supported"?: Array<string> }> {
+    return this.request("GET", `/.well-known/oauth-authorization-server`, undefined, undefined);
+  }
+  /** POST /oauth/register — Register a public OAuth client (RFC 7591) */
+  postOauthRegister(body: { "redirect_uris": Array<string>; "client_name"?: string; "token_endpoint_auth_method"?: "none"; "grant_types"?: Array<"authorization_code" | "refresh_token">; "response_types"?: Array<"code"> }): Promise<{ "client_id": string; "client_id_issued_at"?: number; "client_name"?: string; "redirect_uris": Array<string>; "token_endpoint_auth_method"?: string; "grant_types"?: Array<string>; "response_types"?: Array<string> }> {
+    return this.request("POST", `/oauth/register`, undefined, body);
+  }
+  /** GET /oauth/authorize — Owner consent page for an OAuth client (authorization code with PKCE S256) */
+  getOauthAuthorize(query: { "response_type": string; "client_id": string; "redirect_uri": string; "code_challenge": string; "code_challenge_method": string; "state"?: string; "scope"?: string; "resource"?: string; "workspace_id"?: string; "project_id"?: string }): Promise<unknown> {
+    return this.request("GET", `/oauth/authorize`, query, undefined);
+  }
+  /** POST /oauth/authorize — Approve or deny on the consent page with the owner token */
+  postOauthAuthorize(): Promise<unknown> {
+    return this.request("POST", `/oauth/authorize`, undefined, undefined);
+  }
+  /** POST /oauth/token — Redeem an authorization code or rotate a refresh token */
+  postOauthToken(): Promise<{ "access_token": string; "token_type": "Bearer"; "expires_in": number; "refresh_token": string; "scope": string }> {
+    return this.request("POST", `/oauth/token`, undefined, undefined);
+  }
+  /** POST /oauth/revoke — Revoke an access or refresh token (RFC 7009); the whole grant ends */
+  postOauthRevoke(): Promise<unknown> {
+    return this.request("POST", `/oauth/revoke`, undefined, undefined);
+  }
+  /** GET /v1/oauth/session — The OAuth grant behind the bearer access token */
+  getV1OauthSession(): Promise<{ "grant_id": string; "client_id"?: string; "client_name"?: string; "workspace_id": string; "project_id": string; "access": "read" | "write"; "scope"?: string; "resource": string; "audience_ok": boolean; "expires_at": string }> {
+    return this.request("GET", `/v1/oauth/session`, undefined, undefined);
+  }
+  /** GET /v1/oauth/grants — List the assistants connected to a space through OAuth (owner only) */
+  getV1OauthGrants(query: { "workspace_id": string; "project_id": string }): Promise<{ "items": Array<{ "id": string; "client_id": string; "client_name": string; "workspace_id": string; "project_id": string; "access": "read" | "write"; "resource": string; "granted_by"?: string; "created_at"?: string; "refreshed_at"?: string; "access_expires_at": string; "revoked_at"?: string; "revoke_reason"?: "owner" | "client" | "refresh_reuse" | "code_reuse" | "space_removed" }>; "authority": string }> {
+    return this.request("GET", `/v1/oauth/grants`, query, undefined);
+  }
+  /** POST /v1/oauth/grants/{id}/revoke — Revoke one OAuth grant (owner only) */
+  postV1OauthGrantsIdRevoke(id: string, body: { "scope": Scope }): Promise<{ "id": string; "revoked": boolean }> {
+    return this.request("POST", `/v1/oauth/grants/${encodeURIComponent(id)}/revoke`, undefined, body);
+  }
   /** GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches */
   getV1AgentTools(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/agent_tools`, query, undefined);
