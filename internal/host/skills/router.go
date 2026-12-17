@@ -1633,7 +1633,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 	case "list_crew":
 		value, err = callCrewList()
 	case "search_knowledge", "recall", "recall_digest", "search_session_archives", "recall_at", "trace_memory_sources",
-		"read_session_message", "record_memory_usage", "read_wiki", "reflect", "browse_memory":
+		"read_session_message", "record_memory_usage", "read_wiki", "reflect", "browse_memory", "get_profile":
 		value, err = callToolMemory(n, args)
 	case "remember", "propose_memory_update", "propose_directive", "propose_mental_model", "propose_invalidation", "propose_change",
 		"add_document", "cancel_job", "read_document", "read_space_config":
@@ -1747,6 +1747,8 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 		return recordMemoryUsage(arg(args, "memory_id", ""), arg(args, "event_id", ""))
 	case "read_wiki":
 		return readWiki(args)
+	case "get_profile":
+		return getProfile(args)
 	}
 	return nil, errors.New("unknown tool")
 }

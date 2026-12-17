@@ -124,6 +124,12 @@ class BaseClient:
         generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
 
+    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False):
+        """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).
+        Its text fits max_tokens; each item carries its memory id and revision."""
+        options = {"max_tokens": max_tokens, "project_key": project_key, "include_private": "true" if include_private else None}
+        return self.request("GET", "/v1/profile", {**scope, **{k: v for k, v in options.items() if v is not None}})
+
     def reflect(self, scope, query, **options):
         """Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other reflect fields."""
         return self.request("POST", "/v1/reflect", None, {**options, "scope": scope, "query": query})
@@ -2037,3 +2043,7 @@ class ArkismClient(BaseClient):
     def post_v1_memories_id_undo_activation(self, id, body=None):
         """POST /v1/memories/{id}/undo-activation — Undo a memory's instant activation inside its undo window (human principals only)"""
         return self.request("POST", f"/v1/memories/{urllib.parse.quote(id, safe='')}/undo-activation", None, body)
+
+    def get_v1_profile(self, query=None):
+        """GET /v1/profile — A compact profile of the user built from active memories"""
+        return self.request("GET", "/v1/profile", query, None)

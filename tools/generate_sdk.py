@@ -300,6 +300,11 @@ export class ArkismClient {
     return this.request("POST", "/v1/capture", undefined, { scope, event, claims: [claim], generator });
   }
 
+  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens; each item carries its memory id and revision. */
+  getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean } = {}): Promise<WireResponseProfile> {
+    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate });
+  }
+
   /** Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other ReflectInput fields. */
   reflect(scope: Scope, query: string, options?: Omit<ReflectInput, "scope" | "query">): Promise<ReflectOutput> {
     return this.request("POST", "/v1/reflect", undefined, { ...options, scope, query });
@@ -455,6 +460,12 @@ class BaseClient:
         claim = {"subject": subject, "text": text, "kind": kind, "basis": basis, "reason": reason}
         generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
+
+    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False):
+        """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).
+        Its text fits max_tokens; each item carries its memory id and revision."""
+        options = {"max_tokens": max_tokens, "project_key": project_key, "include_private": "true" if include_private else None}
+        return self.request("GET", "/v1/profile", {**scope, **{k: v for k, v in options.items() if v is not None}})
 
     def reflect(self, scope, query, **options):
         """Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other reflect fields."""

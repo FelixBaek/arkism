@@ -71,6 +71,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	registerMaintenanceProposalsCoreHTTP(mux, s, stats)
 	registerDreamRunsCoreHTTP(mux, s)
 	registerUndoActivationHTTP(mux, s)
+	registerProfileHTTP(mux, s)
 	registerSkillsCoreHTTP(mux, s, stats)
 	registerSkilltrialsCoreHTTP(mux, s, stats)
 	registerSkilltrialoutcomesCoreHTTP(mux, s, stats)
