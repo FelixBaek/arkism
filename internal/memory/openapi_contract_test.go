@@ -115,6 +115,7 @@ func TestOpenAPIHTTPResponses(t *testing.T) {
 	cases = append(cases, managementHTTPResponses(t)...)
 	cases = append(cases, flowHTTPContractResponses(t)...)
 	cases = append(cases, signalPolicyHTTPResponses(t)...)
+	cases = append(cases, connectorHTTPContractResponses(t)...)
 	if dest := os.Getenv("ARKISM_OPENAPI_CASES"); dest != "" {
 		b, e := json.MarshalIndent(cases, "", "  ")
 		if e != nil {
