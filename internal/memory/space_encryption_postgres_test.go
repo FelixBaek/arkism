@@ -6,7 +6,9 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // encryptedPostgresFixture turns encryption on for scope A on a fresh database.
@@ -144,5 +146,89 @@ func TestPostgresSpaceKeysRewrapAndEraseWithSpace(t *testing.T) {
 	}
 	if on, err := p.SpaceEncrypted(testCtx, scopeA); err != nil || on {
 		t.Fatal("erase kept the space key", on, err)
+	}
+}
+
+// storedMarkerRows counts rows of a scope whose stored document still holds marker in plaintext.
+func storedMarkerRows(t *testing.T, p *Postgres, s Scope, marker string) int {
+	t.Helper()
+	var n int
+	if err := p.q().QueryRow(testCtx, `SELECT count(*) FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND (doc::text ILIKE '%'||$3||'%' OR convert_from(payload,'UTF8') ILIKE '%'||$3||'%')`,
+		s.WorkspaceID, s.ProjectID, marker).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestPostgresKeylessStoreRefusesEncryptedSpaceWrites(t *testing.T) {
+	_, p := encryptedPostgresFixture(t)
+	blind := &Postgres{pool: p.pool, spaceGuard: &spaceWriteGuard{}}
+	row := func(id string, s Scope) Record {
+		return Record{ID: id, Scope: s, Kind: "fact", Status: statusActive, Text: "keyless " + sealMarker}
+	}
+	err := blind.Insert(testCtx, colMemories, row("keyless-direct", scopeA))
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, errSpaceKEKMissing) || !strings.Contains(err.Error(), "MEMORY_KEK") {
+		t.Fatal("a store without a KEK wrote into an encrypted space", err)
+	}
+	err = blind.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		return tx.Insert(ctx, "sources", row("keyless-source", scopeA))
+	})
+	if !errors.Is(err, errSpaceKEKMissing) {
+		t.Fatal("a keyless transaction wrote a source into an encrypted space", err)
+	}
+	if n := storedMarkerRows(t, p, scopeA, sealMarker); n != 0 {
+		t.Fatal("plaintext rows in the encrypted space", n)
+	}
+	if !blind.spaceGuard.readable.Load() {
+		t.Fatal("the namespace_keys probe was not cached")
+	}
+	// A plain space is written as before, in plaintext, by the same keyless store.
+	if err = blind.Insert(testCtx, colMemories, row("keyless-plain", scopeB)); err != nil {
+		t.Fatal("a plain space refused a keyless write", err)
+	}
+	if n := storedMarkerRows(t, p, scopeB, sealMarker); n != 1 {
+		t.Fatal("the plain space row is not stored as written", n)
+	}
+	if on, err := p.SpaceEncrypted(testCtx, scopeB); err != nil || on {
+		t.Fatal("the plain space gained a key", on, err)
+	}
+}
+
+// Turning encryption on while a write is open makes one of the two give way: the
+// serializable transactions conflict, so the row is either refused or the space stays plain.
+func TestPostgresEncryptionTurnedOnMidWriteLeavesNoPlaintext(t *testing.T) {
+	p := isolatedPostgres(t)
+	p.SetSpaceKeys(testSpaceKeys(t, 1))
+	f := newFixture(t)
+	f.svc.Repo = p
+	blind := &Postgres{pool: p.pool, spaceGuard: &spaceWriteGuard{}}
+	inserted, release := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	written := make(chan error, 1)
+	go func() {
+		written <- blind.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+			err := tx.Insert(ctx, colMemories, Record{ID: "mid-write", Scope: scopeA, Kind: "fact", Status: statusActive, Text: "mid write " + sealMarker})
+			first.Do(func() { close(inserted); <-release })
+			return err
+		})
+	}()
+	<-inserted
+	enableCtx, cancel := context.WithTimeout(testCtx, 30*time.Second)
+	on := spaceEncryptionOn
+	_, enableErr := f.svc.PutSpaceConfig(enableCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, Encryption: &on}, false)
+	cancel()
+	close(release)
+	writeErr := <-written
+	encrypted, err := p.SpaceEncrypted(testCtx, scopeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case encrypted && storedMarkerRows(t, p, scopeA, sealMarker) != 0:
+		t.Fatal("a plaintext row committed into a space that turned encrypted", writeErr)
+	case encrypted && !errors.Is(writeErr, errSpaceKEKMissing):
+		t.Fatal("the keyless write was not refused after the space turned encrypted", writeErr)
+	case !encrypted && (enableErr == nil || writeErr != nil):
+		t.Fatal("neither side gave way", enableErr, writeErr)
 	}
 }

@@ -235,11 +235,15 @@ Rules and limits of v1:
   `MEMORY_KEK_PREVIOUS`, run `memoryd --rewrap-keys`, then drop
   `MEMORY_KEK_PREVIOUS`. Only the wrapped data keys change; the records are not
   rewritten.
-- A row written while encryption is being turned on may stay plaintext; turn it
-  on before the space is used.
+- A write that races with turning encryption on cannot leave a plaintext row:
+  both run in serializable transactions that read what the other writes, so one
+  of them is retried. The write is then sealed (or refused, see below), or
+  turning encryption on answers 409 because the space is no longer empty.
 - Every `memoryd` process (API and worker) must hold the same key. A process
-  started without one cannot read an encrypted space, but rows it creates there
-  are not sealed.
+  started without one can neither read an encrypted space nor write to it: such
+  writes answer 503 naming the missing `MEMORY_KEK`. Plain spaces work as
+  before; on a schema without `namespace_keys`, or a role without access to it,
+  the process treats every space as plain.
 
 ### Memory outcome spool
 
