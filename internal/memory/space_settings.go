@@ -863,6 +863,10 @@ func (s *Service) applySpaceSearch(ctx context.Context, collection string, in *S
 		in.space = &settings
 	}
 	in.applyRecallDefaults()
+	if in.space.encrypted() {
+		encryptedSearchModes(in)
+		return nil
+	}
 	if len(in.Modes) > 0 || in.space.lane("fts") && in.space.lane("vector") {
 		return nil
 	}

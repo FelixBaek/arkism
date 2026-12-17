@@ -181,6 +181,9 @@ type Record struct {
 	// SessionArchive carries encrypted session-archive chunks (cipher, parent)
 	// and header metadata. JSON-silent: raw originals never leave the store.
 	SessionArchive *SessionArchiveData `json:"-" bson:"session_archive,omitempty"`
+	// SpaceSealed is the sealed body of a record in an encrypted space (space_seal.go).
+	// JSON-silent: reads open it, and a row read without its key shows empty text.
+	SpaceSealed *SpaceSealed `json:"-" bson:"space_sealed,omitempty"`
 	// SessionArchiveSettings is a workspace's retention window for those originals.
 	SessionArchiveSettings *SessionArchiveSettings `json:"-" bson:"session_archive_settings,omitempty"`
 	// WorkCheckpoint carries program work-state packages and their

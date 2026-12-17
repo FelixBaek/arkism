@@ -46,7 +46,7 @@ type RetrievalTrace struct {
 	Scope Scope  `json:"scope"`
 	Kind  string `json:"kind"`
 	Query string `json:"query"`
-	// QueryWithheld: the query carried a secret, so it was not kept.
+	// QueryWithheld: the query carried a secret, or its space is encrypted, so it was not kept.
 	QueryWithheld   bool                   `json:"query_withheld,omitempty"`
 	Results         []RetrievalTraceResult `json:"results"`
 	EstimatedTokens int                    `json:"estimated_tokens"`
@@ -165,6 +165,7 @@ func (s *Service) writeRetrievalTrace(ctx context.Context, t RetrievalTrace) {
 		defer func() { _ = recover() }() // a broken store must not take the process down
 		op, cancel := context.WithTimeout(context.WithoutCancel(ctx), retrievalTraceWriteTimeout)
 		defer cancel()
+		s.withholdEncryptedQuery(op, &t)
 		_ = store.InsertRetrievalTrace(op, t)
 	}()
 }
