@@ -20,6 +20,8 @@ Everything merged after v0.1.39, grouped. Commit messages carry the detail.
 - Activate low- and medium-risk claims automatically in the dream; a space can
   set `activation: instant` so a low-risk claim the user stated is active at
   capture, with a 24-hour undo (`POST /v1/memories/{id}/undo-activation`).
+  Captures made with an API key or an OAuth write grant qualify too: the
+  service principal approves them, and the caller gains no grant.
 - Never let a rule-made or model-made retirement, an inferred `newer_version`
   or a paraphrase merge with different numbers or names retire a person's
   memory; a corrected rule stays a rule.
@@ -38,6 +40,8 @@ Everything merged after v0.1.39, grouped. Commit messages carry the detail.
 - Serve a compact user profile (rules, preferences, facts, projects) from
   active memories.
 - Reconcile a captured memory at write time when asked.
+- Keep the embedding vector out of each memory's `doc` column, so keyword and
+  vector search no longer read it for every row of a large scope.
 
 **Connectors and imports**
 
@@ -104,6 +108,7 @@ Everything merged after v0.1.39, grouped. Commit messages carry the detail.
   guidance file and Arkism, and report Recall@K, MRR, estimated injected tokens
   and p50/p95 latency per condition, with JSON for CI. It measures retrieval
   and cost only, not task success.
+- Add LoCoMo, LongMemEval and recall-latency benchmark harnesses.
 - Add `MEMORY_EMBEDDER=auto` with a startup probe; the worker drains queued
   jobs within one round.
 - Attach the Linux desktop AppImage and deb to releases.
