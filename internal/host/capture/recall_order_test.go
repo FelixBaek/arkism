@@ -20,20 +20,29 @@ func standingRow(id, kind, created, text string) map[string]any {
 		"scope": map[string]any{"workspace_id": "w", "project_id": "p", "user_id": "u"}}
 }
 
-// The standing rules sort user first, then oldest first, then id, whatever order the server lists.
-func TestStandingOrderUserThenOldestThenID(t *testing.T) {
+// The standing rules sort user first, then the most recently touched (created, edited or confirmed),
+// then the most confirmed, then id, whatever order the server lists.
+func TestStandingOrderUserThenNewestThenID(t *testing.T) {
 	rows := func() []map[string]any {
+		confirmed := standingRow("cccc0000000000000000000000000000", "procedural", "2026-08-01T00:00:00Z", "확인된 옛 절차")
+		confirmed["last_confirmed_at"], confirmed["proof_count"] = "2026-10-14T00:00:00Z", json.Number("3")
+		edited := standingRow("eeee0000000000000000000000000000", "user", "2026-08-01T00:00:00Z", "고친 선호")
+		edited["updated_at"] = "2026-10-16T00:00:00Z"
+		proven := standingRow("9999000000000000000000000000000c", "procedural", "2026-09-24T10:39:43.513Z", "같은 시각, 더 확인됨")
+		proven["proof_count"] = json.Number("2")
 		return []map[string]any{
 			standingRow("a79d597c4af56e9d17534b150a09436c", "procedural", "2026-10-13T20:22:44.942Z", "새 절차"),
 			standingRow("033b6394712964a139f82bfc9edd59e8", "procedural", "2026-09-24T10:39:43.513Z", "옛 절차"),
 			standingRow("ffff0000000000000000000000000000", "user", "2026-10-15T01:00:00Z", "새 선호"),
 			standingRow("0000ffff000000000000000000000000", "procedural", "2026-09-24T10:39:43.513Z", "같은 시각"), // tie: id decides
-			standingRow("1111000000000000000000000000000a", "procedural", "", "시각 없음"),                         // missing sorts first
+			standingRow("1111000000000000000000000000000a", "procedural", "", "시각 없음"),                         // missing sorts last
 			standingRow("2222000000000000000000000000000b", "user", "2026-09-24T10:39:43.5Z", "옛 선호"),          // shorter fraction parses
+			confirmed, edited, proven,
 		}
 	}
-	want := []string{"2222000000000000000000000000000b", "ffff0000000000000000000000000000", "1111000000000000000000000000000a",
-		"0000ffff000000000000000000000000", "033b6394712964a139f82bfc9edd59e8", "a79d597c4af56e9d17534b150a09436c"}
+	want := []string{"eeee0000000000000000000000000000", "ffff0000000000000000000000000000", "2222000000000000000000000000000b",
+		"cccc0000000000000000000000000000", "a79d597c4af56e9d17534b150a09436c", "9999000000000000000000000000000c",
+		"0000ffff000000000000000000000000", "033b6394712964a139f82bfc9edd59e8", "1111000000000000000000000000000a"}
 	if got := itemIDs(standingOrder(rows(), "")); !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
@@ -46,27 +55,50 @@ func TestStandingOrderUserThenOldestThenID(t *testing.T) {
 	}
 }
 
-// When the budget cuts, the newest how-to rule goes, not one that sorts late by id.
-func TestSessionIndexCutsNewestRuleFirst(t *testing.T) {
+// When the budget cuts, the oldest how-to rule goes, so a new rule or correction is shown.
+func TestSessionIndexCutsOldestRuleFirst(t *testing.T) {
 	t.Chdir(t.TempDir()) // the index reads .arkism/contract.md from the cwd's repo; keep a local one out
 	capFake(t)
-	old := standingRow("ffff6394712964a139f82bfc9edd59e8", "procedural", "2026-09-24T10:39:43.513Z", "PR 본문에 자동 생성 표시 문구를 넣지 않는다.")
-	newer := standingRow("0000597c4af56e9d17534b150a09436c", "procedural", "2026-10-13T20:22:44.942Z", "오래된 branch 자체를 계속 유지하지 않는다.")
+	old := standingRow("0000597c4af56e9d17534b150a09436c", "procedural", "2026-09-24T10:39:43.513Z", "오래된 branch 자체를 계속 유지하지 않는다.")
+	newer := standingRow("ffff6394712964a139f82bfc9edd59e8", "procedural", "2026-10-13T20:22:44.942Z", "PR 본문에 자동 생성 표시 문구를 넣지 않는다.")
 	pref := standingRow("8888000000000000000000000000000c", "user", "2026-10-15T01:00:00Z", "보고는 한국어로 짧게 한다.")
 	capGet = func(path string, _ time.Duration) (map[string]any, error) {
 		if strings.Contains(path, "kind=user") {
 			return map[string]any{"items": []any{pref}}, nil
 		}
-		return map[string]any{"items": []any{newer, old}}, nil // the server lists by id
+		return map[string]any{"items": []any{old, newer}}, nil // the server lists by id
 	}
-	limit := exactBudget(indexHeader, indexLine(pref, ""), indexLine(old, ""), fmt.Sprintf(indexMoreLine, 999))
+	limit := exactBudget(indexHeader, indexLine(pref, ""), indexLine(newer, ""), fmt.Sprintf(indexMoreLine, 999))
 	idx, err := sessionIndex("s1", "", limit)
-	if err != nil || !reflect.DeepEqual(idx.IDs, itemIDs([]map[string]any{pref, old})) || !strings.Contains(idx.Full, "자동 생성") || !strings.HasSuffix(idx.Full, fmt.Sprintf(indexMoreLine, 1)) {
+	if err != nil || !reflect.DeepEqual(idx.IDs, itemIDs([]map[string]any{pref, newer})) || !strings.Contains(idx.Full, "자동 생성") || !strings.HasSuffix(idx.Full, fmt.Sprintf(indexMoreLine, 1)) {
 		t.Fatal(err, idx.IDs, idx.Full)
 	}
 	again, _ := sessionIndex("s2", "", limit)
 	if again.Full != idx.Full {
 		t.Fatal("index not byte-identical across builds")
+	}
+}
+
+// Twelve old preferences and a new correction: the line budget keeps the correction (E2E round 3 saw
+// only the ten oldest preferences).
+func TestSessionIndexKeepsNewPreferenceOverOldOnes(t *testing.T) {
+	t.Chdir(t.TempDir())
+	capFake(t)
+	hookTranscript = ""
+	var prefs []any
+	for i := range 12 {
+		prefs = append(prefs, standingRow(fmt.Sprintf("%031x0", i), "user", fmt.Sprintf("2026-09-%02dT00:00:00Z", i+1), fmt.Sprintf("옛 선호 %d", i)))
+	}
+	correction := standingRow("ffff0000000000000000000000000009", "user", "2026-12-01T00:00:00Z", "이제 보고는 영어로 한다.")
+	capGet = func(path string, _ time.Duration) (map[string]any, error) {
+		if strings.Contains(path, "kind=user") {
+			return map[string]any{"items": append(append([]any{}, prefs...), correction)}, nil
+		}
+		return map[string]any{"items": []any{}}, nil
+	}
+	idx, err := sessionIndex("s1", "", testBudget)
+	if err != nil || len(idx.IDs) != 10 || idx.IDs[0] != "ffff0000000000000000000000000009" || strings.Contains(idx.Full, "옛 선호 0\n") {
+		t.Fatal(err, idx.IDs, idx.Full)
 	}
 }
 
@@ -222,7 +254,7 @@ func TestSessionIndexRepoRulesFirstWithinLineBudget(t *testing.T) {
 	mine["tags"] = []any{"repo:o/a"}
 	other := standingRow("bbbb0000000000000000000000000002", "procedural", "2026-10-20T00:00:00Z", "다른 저장소 규칙")
 	other["tags"] = []any{"repo:o/b"}
-	proj := standingRow("cccc0000000000000000000000000003", "procedural", "2026-10-21T00:00:00Z", "프로젝트 규칙")
+	proj := standingRow("cccc0000000000000000000000000003", "procedural", "2026-10-19T00:00:00Z", "프로젝트 규칙")
 	proj["reach"] = "project"
 	pref := standingRow("dddd0000000000000000000000000004", "user", "2026-09-01T00:00:00Z", "보고는 짧게")
 	capGet = func(path string, _ time.Duration) (map[string]any, error) {
