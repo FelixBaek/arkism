@@ -33,7 +33,7 @@ func reviewServer(t *testing.T, candidates, conflicted string) *[]any {
 		case strings.HasPrefix(path, "/v1/memories/o1?"):
 			return mustLoad(t, `{"id": "o1", "revision": 2, "kind": "decision", "text": "라이트 테마를 쓴다"}`), nil
 		case strings.HasPrefix(path, "/v1/memories/u1?"):
-			return mustLoad(t, `{"id": "u1", "revision": 1, "kind": "user", "text": "개인 정보"}`), nil
+			return mustLoad(t, `{"id": "u1", "revision": 1, "kind": "user", "text": "저는 고혈압 약을 복용 중이에요"}`), nil
 		}
 		t.Fatalf("unexpected read %s", path)
 		return nil, nil
@@ -187,11 +187,12 @@ func TestCaptureAIReviewSurvivesAModelOutageAndStopsOnServerErrors(t *testing.T)
 	}
 }
 
-func TestCaptureAIReviewKeepsUserMemoryTextFromTheModel(t *testing.T) {
+// A user memory holding personal data never reaches the model, even as the old side of a conflict.
+func TestCaptureAIReviewKeepsSensitiveUserMemoryTextFromTheModel(t *testing.T) {
 	capFake(t)
 	got := reviewServer(t, `[]`, `[{"id": "k3", "revision": 2, "kind": "user", "conflict_id": "r3", "text": "y", "tags": ["basis:explicit_user"]}]`)
 	llm = func(string, string, string, time.Duration, string, string) (any, error) {
-		t.Fatal("a user memory's text reached the model")
+		t.Fatal("a sensitive user memory's text reached the model")
 		return nil, nil
 	}
 	if err := aiReview(false, nil); err != nil || len(*got) != 1 {
@@ -213,7 +214,7 @@ func TestCaptureReviewSearchAsksOnlyReviewKinds(t *testing.T) {
 		kinds = field(body, "kinds")
 		return map[string]any{"items": []any{}}, nil
 	}
-	if _, err := reviewSearch("x"); err != nil || host.MustDumps(kinds, host.DumpOpts{}) != `["lesson", "decision", "procedural"]` {
+	if _, err := reviewSearch("x"); err != nil || host.MustDumps(kinds, host.DumpOpts{}) != `["lesson", "decision", "procedural", "semantic", "user"]` {
 		t.Fatal(err, kinds)
 	}
 }
@@ -314,5 +315,34 @@ func TestCaptureAIReviewListsWaitingAsTheReviewer(t *testing.T) {
 	}
 	if err := aiReview(true, &bytes.Buffer{}); err != nil || len(listed) != 2 {
 		t.Fatal(err, listed)
+	}
+}
+
+// E2E round 3: "timeout 30s" (semantic) and "30 -> 60s" both stayed active, because the related search never
+// returned facts or user memories. A fact and a user memory now reach the model as RELATED, so it can call the
+// candidate a newer version; a related memory holding personal data is still left out.
+func TestCaptureAIReviewShowsRelatedFactsAndUserMemories(t *testing.T) {
+	capFake(t)
+	got := reviewServer(t, `[{"id": "n", "revision": 1, "kind": "semantic", "text": "The API timeout is now 60 seconds.", "tags": ["basis:explicit_user"], "created_by": "owner"}]`, `[]`)
+	reviewSearch = func(string) ([]any, error) {
+		return []any{
+			map[string]any{"id": "f30", "kind": "semantic", "text": "The API timeout is 30 seconds."},
+			map[string]any{"id": "u7", "kind": "user", "text": "I prefer short timeouts in tests."},
+			map[string]any{"id": "med", "kind": "user", "text": "My home address is 12 Elm Street."},
+		}, nil
+	}
+	var prompt string
+	llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+		prompt = user
+		return []any{map[string]any{"id": "n", "risk": "medium", "risk_reasons": []any{"newer value"}, "dup_hint": "f30", "relation": "newer_version", "verdict": "keep"}}, nil
+	}
+	if err := aiReview(false, nil); err != nil || len(*got) != 1 {
+		t.Fatal(err, *got)
+	}
+	if !strings.Contains(prompt, "RELATED f30: The API timeout is 30 seconds.") || !strings.Contains(prompt, "RELATED u7:") || strings.Contains(prompt, "Elm Street") {
+		t.Fatal(prompt)
+	}
+	if c := (*got)[0].(map[string]any); c["dup"] != "f30" {
+		t.Fatal(c)
 	}
 }

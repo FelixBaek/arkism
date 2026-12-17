@@ -49,9 +49,16 @@ const reviewSchema = `{"type": "object", "additionalProperties": false, "require
 
 var errReviewerCredential = errors.New("reviewer_credential_required")
 
-// reviewKinds are the existing memories whose text may reach the classifier's model as OLD or RELATED;
-// user and episodic text stays out, and a conflict with one is called by rule.
-var reviewKinds = []any{"lesson", "decision", "procedural"}
+// reviewKinds are the existing memories whose text may reach the classifier's model as OLD or RELATED.
+// Facts (semantic) and what the user said about themselves (user) are included, so a newer value or a
+// contradiction of one is caught; episodic text stays out, and a conflict with one is called by rule.
+// A memory holding personal data or a credential never reaches the model whatever its kind (reviewShareable).
+var reviewKinds = []any{"lesson", "decision", "procedural", "semantic", "user"}
+
+// reviewShareable: a memory of reviewKinds whose text may be shown to the model next to a candidate.
+func reviewShareable(m map[string]any) bool {
+	return slices.Contains(reviewKinds, m["kind"]) && !secretscan.Sensitive(str(or(m["text"], "")))
+}
 
 // reviewSearch finds related memories of reviewKinds only, under the reviewer's credential like the rest of
 // the review (the harness holds no search grant); tests replace it.
@@ -402,7 +409,7 @@ func reviewPromptItem(c map[string]any, dryRun bool, stdout io.Writer, tally *re
 		if privatePayload(old["id"]) {
 			return in, false, nil
 		}
-		if !slices.Contains(reviewKinds, old["kind"]) { // its text never reaches the model
+		if !reviewShareable(old) { // its text never reaches the model
 			ruled := []map[string]any{classifyRequest(c, "high", []any{"기존 기억과 모순"}, str(old["id"]))}
 			tally.Rules++
 			return in, false, classifyBatch(ruled, "rule", dryRun, stdout)
@@ -422,7 +429,8 @@ func reviewPromptItem(c map[string]any, dryRun bool, stdout io.Writer, tally *re
 		if err != nil {
 			return in, false, err
 		}
-		if !privatePayload(rm["id"]) && !eq(rm["id"], c["id"]) {
+		// the search asks for reviewKinds only; one holding personal data or a credential is still left out
+		if !privatePayload(rm["id"]) && !eq(rm["id"], c["id"]) && !secretscan.Sensitive(str(or(rm["text"], ""))) {
 			related = append(related, rm)
 		}
 	}

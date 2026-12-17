@@ -448,3 +448,25 @@ func TestDreamMergeLeavesPersonsMemoryOut(t *testing.T) {
 	}
 	s.expect(t, "merge", map[string]map[string]string{colMemories: {p1.ID: "active", p2.ID: "active"}})
 }
+
+// E2E round 3: a semantic or user memory the user stated is now compared too. An inferred newer_version of it
+// never retires it: the entry waits and an invalidation proposal is left for a person.
+func TestDreamInferredNewerVersionLeavesUserStatementWithProposal(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	stated := dreamPatch(t, s.f, colMemories, s.f.activeMemory("The API timeout is 30 seconds.").ID, func(r *Record) {
+		r.Kind = "semantic"
+		r.MemoryContext = &MemoryContext{Domains: []string{"work"}, EvidenceKind: "user_statement", SemanticKind: "fact"}
+	})
+	inferred := s.classifiedCandidate(t, "The API timeout is now 60 seconds.", "inference", CandidateClassification{Risk: "low", Relation: "newer_version", DupHint: stated.ID})
+	d, ctx := s.testDreamer("dream-run-stated")
+	if err := d.settle(ctx, inferred, judgeCandidate(inferred, 0.5)); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.run.Changes) != 0 || len(d.run.Skipped) != 1 || d.run.Skipped[0].Reason != "would_retire_user_statement" {
+		t.Fatal("an inferred newer_version retired the user's statement", d.run.Changes, d.run.Skipped)
+	}
+	s.expect(t, "stated", map[string]map[string]string{colMemories: {stated.ID: "active"}, "memory_candidates": {inferred.ID: "candidate"}})
+	if n := s.outdatedProposals(stated.ID); n != 1 {
+		t.Fatal("no proposal left for a person", n)
+	}
+}
