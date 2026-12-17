@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"errors"
 	"math"
 	"slices"
@@ -356,4 +357,59 @@ func TestDreamSkillDraftAwaitsReview(t *testing.T) {
 	if skill, err := s.f.svc.Repo.Get(testCtx, colSkills, scopeA, versions[0].SkillID); err == nil && skill.ActiveVersion == versions[0].ID {
 		t.Fatal("the draft is the active version")
 	}
+}
+
+// E2E round 3: a whole-space run (memoryd -consolidate ws/proj) never saw the user-scoped
+// memories, where the hooks write. It now plans and runs each user scope too.
+func TestConsolidateWholeSpaceCoversUserScopes(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	f.svc.Repo = subScopeRepo{f.repo}
+	user := Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: scopeA.ProjectID, UserID: "management:owner"}
+	mine := s.stale
+	mine.ID, mine.Scope = ID(), user
+	if err := f.svc.Repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error { return tx.Insert(ctx, colMemories, mine) }); err != nil {
+		t.Fatal(err)
+	}
+	report, err := f.svc.Consolidate(testCtx, s.worker, scopeA, true)
+	if err != nil || !slices.Contains(report.Expire, s.stale.ID) || slices.Contains(report.Expire, mine.ID) {
+		t.Fatal(report, err)
+	}
+	if len(report.SubScopes) != 1 || report.SubScopes[0].Scope != user || !slices.Contains(report.SubScopes[0].Expire, mine.ID) || len(report.SkippedScopes) != 0 {
+		t.Fatal("user scope not planned", report.SubScopes, report.SkippedScopes)
+	}
+	done, err := f.svc.Consolidate(testCtx, s.worker, scopeA, false)
+	if err != nil || len(done.SubScopes) != 1 || done.SubScopes[0].Run == nil {
+		t.Fatal("execute", done, err)
+	}
+	if got, _ := f.svc.Repo.Get(testCtx, colMemories, user, mine.ID); got.Status != "expired" {
+		t.Fatal("the user scope's expired memory stayed", got.Status)
+	}
+	// One user scope alone does not fan out.
+	if alone, err := f.svc.Consolidate(testCtx, s.worker, Scope{WorkspaceID: user.WorkspaceID, ProjectID: user.ProjectID, UserID: user.UserID}, true); err != nil || alone.SubScopes != nil {
+		t.Fatal(alone, err)
+	}
+}
+
+// subScopeRepo lists a space's sub-scopes from the fake store (spaces_test.go does it on Linux only).
+type subScopeRepo struct{ *fakeRepo }
+
+func (r subScopeRepo) SpaceCounts(context.Context, string, string, []string, int) ([]SpaceCount, error) {
+	return nil, ErrUnavailable
+}
+func (r subScopeRepo) SpaceAliasOwners(context.Context, string, string) ([]Record, error) {
+	return nil, ErrUnavailable
+}
+func (r subScopeRepo) SpaceSubScopes(_ context.Context, space Scope, collections []string, limit int) ([]Scope, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []Scope{}
+	for _, col := range collections {
+		for _, rec := range r.store[col] {
+			if rec.Scope.WorkspaceID == space.WorkspaceID && rec.Scope.ProjectID == space.ProjectID && !slices.Contains(out, rec.Scope) {
+				out = append(out, rec.Scope)
+			}
+		}
+	}
+	return out[:min(limit, len(out))], nil
 }

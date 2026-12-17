@@ -4,9 +4,12 @@ package memory
 // the same per-scope lock as the scheduled one, and gets its run report back. A dry run writes nothing:
 // it lists, by id, what the deterministic stages would change (expiry, archiving), the episode groups
 // the consolidate stage would hand the model, and how many proposals and review entries wait.
+// The whole space (workspace/project) also covers its user and agent scopes holding memories,
+// review entries or cleanup proposals that the worker may transition, each under its own lock.
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -24,11 +27,66 @@ type ConsolidateReport struct {
 	// Run is the stored run report (execute only); undo it with POST /v1/dream_runs/{id}/undo.
 	RunID string    `json:"run_id,omitempty"`
 	Run   *DreamRun `json:"run,omitempty"`
+	// SubScopes is one report per user or agent scope of a whole-space run, SkippedScopes those the
+	// worker may not transition (reason access_denied) or whose run failed.
+	SubScopes     []ConsolidateReport `json:"sub_scopes,omitempty"`
+	SkippedScopes []ConsolidateSkip   `json:"skipped_scopes,omitempty"`
 }
+
+// ConsolidateSkip is a sub-scope a whole-space run left out, and why.
+type ConsolidateSkip struct {
+	Scope  Scope  `json:"scope"`
+	Reason string `json:"reason"`
+}
+
+// consolidateCollections are the collections a dream reads; a sub-scope with none of them has nothing to tidy.
+var consolidateCollections = []string{colMemories, "memory_candidates", colMaintenance}
 
 // Consolidate runs the scope's dream once (dryRun false) or reports what it would change (dryRun true).
 // Only a service principal (the worker) may: the same grants the scheduled dream needs.
 func (s *Service) Consolidate(ctx context.Context, token string, scope Scope, dryRun bool) (ConsolidateReport, error) {
+	out, err := s.consolidateOne(ctx, token, scope, dryRun)
+	if err != nil || scope.UserID != "" || scope.AgentID != "" {
+		return out, err
+	}
+	return out, s.consolidateSubScopes(ctx, token, scope, dryRun, &out)
+}
+
+// consolidateSubScopes runs (or plans) the dream of each user and agent scope of the space the worker
+// may transition. A store that cannot list sub-scopes leaves the space's own report as it is.
+func (s *Service) consolidateSubScopes(ctx context.Context, token string, space Scope, dryRun bool, out *ConsolidateReport) error {
+	store, ok := s.Repo.(spaceStore)
+	if !ok {
+		return nil
+	}
+	subs, err := store.SpaceSubScopes(ctx, space, consolidateCollections, spaceSubScopeMax+1)
+	if err == nil && len(subs) > spaceSubScopeMax {
+		err = ErrUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	for _, sub := range subs {
+		if sub.UserID == "" && sub.AgentID == "" {
+			continue // the space's own scope ran above
+		}
+		report, e := s.consolidateOne(ctx, token, sub, dryRun)
+		switch {
+		case e == nil:
+			out.SubScopes = append(out.SubScopes, report)
+		case errors.Is(e, ErrDenied):
+			out.SkippedScopes = append(out.SkippedScopes, ConsolidateSkip{Scope: sub, Reason: "access_denied"})
+		case errors.Is(e, errDreamBusy):
+			out.SkippedScopes = append(out.SkippedScopes, ConsolidateSkip{Scope: sub, Reason: "busy"})
+		default:
+			return e
+		}
+	}
+	return nil
+}
+
+// consolidateOne runs or plans one scope's dream.
+func (s *Service) consolidateOne(ctx context.Context, token string, scope Scope, dryRun bool) (ConsolidateReport, error) {
 	out := ConsolidateReport{Scope: scope, DryRun: dryRun, Expire: []string{}, EpisodeClusters: [][]string{}, Archive: []ArchiveCandidate{}}
 	if !validScope(scope) || s.Repo == nil {
 		return out, ErrInvalid
