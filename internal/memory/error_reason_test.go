@@ -32,7 +32,7 @@ func TestErrorResponsesCarryAReason(t *testing.T) {
 	if code != 409 || !strings.Contains(body["detail"], "3") || !strings.Contains(body["detail"], "5") {
 		t.Fatalf("conflict: %d %v", code, body)
 	}
-	if code, body = errorBody(t, ErrInvalid); code != 400 || body["detail"] != "" {
+	if code, body = errorBody(t, ErrInvalid); code != 400 || body["detail"] != invalidRequestDetail { // never an empty 400
 		t.Fatalf("bare: %d %v", code, body)
 	}
 	// A write the database's row rules refuse is a permission answer, not an outage.

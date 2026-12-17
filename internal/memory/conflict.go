@@ -53,55 +53,69 @@ func (s *Service) Conflict(ctx context.Context, token string, in ConflictInput) 
 }
 
 // validConflict checks the input shape and returns it with defaults filled in,
-// plus the index of the memory that supersedes the other (-1 for none).
+// plus the index of the memory that supersedes the other (-1 for none). A bad shape is
+// ErrInvalid naming the field.
 func validConflict(in ConflictInput) (ConflictInput, int, error) {
-	if !validConflictRefs(in) {
-		return in, -1, ErrInvalid
+	if err := conflictRefsError(in); err != nil {
+		return in, -1, err
 	}
 	switch in.Action {
 	case "mark":
 		if in.Hold == "" {
 			in.Hold = "both"
 		}
-		if in.Hold != "both" && in.Hold != "first" && in.Hold != "second" || in.ConflictID != "" || in.ExpectedRevision != 0 || in.Resolution != "" {
-			return in, -1, ErrInvalid
+		if in.Hold != "both" && in.Hold != "first" && in.Hold != "second" {
+			return in, -1, invalidf("hold: must be both, first or second")
+		}
+		if in.ConflictID != "" || in.ExpectedRevision != 0 || in.Resolution != "" {
+			return in, -1, invalidf("mark: conflict_id, expected_revision and resolution belong to resolve only")
 		}
 		return in, -1, nil
 	case "resolve":
-		winner, ok := validResolve(in)
-		if !ok {
-			return in, -1, ErrInvalid
-		}
-		return in, winner, nil
+		winner, err := resolveError(in)
+		return in, winner, err
 	}
-	return in, -1, ErrInvalid
+	return in, -1, invalidf("action: must be mark or resolve")
 }
 
-// validResolve: a resolve names its conflict and revision, and a supersession is between two memories.
-func validResolve(in ConflictInput) (int, bool) {
-	if in.Hold != "" || in.ConflictID == "" || len(in.ConflictID) > 256 || in.ExpectedRevision < 1 {
-		return -1, false
+// resolveError: a resolve names its conflict and revision, and a supersession is between two memories.
+func resolveError(in ConflictInput) (int, error) {
+	switch {
+	case in.Hold != "":
+		return -1, invalidf("hold: belongs to mark only")
+	case in.ConflictID == "" || len(in.ConflictID) > 256:
+		return -1, invalidf("conflict_id: required, at most 256 characters")
+	case in.ExpectedRevision < 1:
+		return -1, invalidf("expected_revision: required, the conflict's current revision (1 or more)")
 	}
 	w, ok := resolutionWinner[in.Resolution]
-	if !ok || w >= 0 && (in.Memories[0].Collection != "memories" || in.Memories[1].Collection != "memories") {
-		return -1, false
+	if !ok {
+		return -1, invalidf("resolution: must be one of keep_first, keep_second, keep_both, reject_both, first_supersedes_second, second_supersedes_first")
 	}
-	return w, true
+	if w >= 0 && (in.Memories[0].Collection != "memories" || in.Memories[1].Collection != "memories") {
+		return -1, invalidf("resolution: %s needs two memories, not review entries", in.Resolution)
+	}
+	return w, nil
 }
 
 // resolutionWinner: the member that supersedes the other, -1 when none does.
 var resolutionWinner = map[string]int{"keep_first": -1, "keep_second": -1, "keep_both": -1, "reject_both": -1, "first_supersedes_second": 0, "second_supersedes_first": 1}
 
-func validConflictRefs(in ConflictInput) bool {
-	if len(in.Memories) != 2 || in.Memories[0].ID == in.Memories[1].ID || strings.TrimSpace(in.Reason) == "" || len(in.Reason) > 2000 {
-		return false
+func conflictRefsError(in ConflictInput) error {
+	switch {
+	case len(in.Memories) != 2:
+		return invalidf("memories: exactly two are required")
+	case in.Memories[0].ID == in.Memories[1].ID:
+		return invalidf("memories: the two must differ")
+	case strings.TrimSpace(in.Reason) == "" || len(in.Reason) > 2000:
+		return invalidf("reason: required, at most 2000 bytes")
 	}
-	for _, ref := range in.Memories {
+	for i, ref := range in.Memories {
 		if ref.Collection != "memories" && ref.Collection != "memory_candidates" || ref.ID == "" || len(ref.ID) > 256 || ref.Revision < 1 {
-			return false
+			return invalidf("memories[%d]: collection memories or memory_candidates, id and revision (1 or more) are required", i)
 		}
 	}
-	return true
+	return nil
 }
 
 // conflictPrincipal: both memories must be changed by the same human, and the reason must hold no secret.

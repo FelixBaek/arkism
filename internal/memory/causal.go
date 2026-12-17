@@ -147,7 +147,7 @@ func causalRecord(d Decision, cause, effect Record, reason, status string, now t
 // causalMemory reads one live memory of the scope that the caller may read.
 func (s *Service) causalMemory(ctx context.Context, token string, scope Scope, id string) (Record, error) {
 	if !validRunLabel(id, 256) || containsSecret(id) {
-		return Record{}, ErrInvalid
+		return Record{}, invalidf("cause_id, effect_id: a memory id of at most 256 characters")
 	}
 	m, err := s.Get(ctx, token, colMemories, scope, id)
 	if err != nil {
@@ -201,8 +201,13 @@ func (s *Service) saveCausalLink(ctx context.Context, r Record, revive bool, act
 // LinkCausal records a person's link "cause causes effect"; it is active at once.
 func (s *Service) LinkCausal(ctx context.Context, token string, in CausalLinkInput) (CausalLink, error) {
 	in.Reason = strings.TrimSpace(in.Reason)
-	if !validScope(in.Scope) || in.CauseID == in.EffectID || !validCausalReason(in.Reason) {
-		return CausalLink{}, ErrInvalid
+	switch {
+	case !validScope(in.Scope):
+		return CausalLink{}, invalidf("scope: workspace_id, project_id and user_id are required and must be valid labels")
+	case in.CauseID == in.EffectID:
+		return CausalLink{}, invalidf("effect_id: must differ from cause_id")
+	case !validCausalReason(in.Reason):
+		return CausalLink{}, invalidf("reason: at most %d characters, without secrets or private markers", causalReasonMax)
 	}
 	d, err := s.derivedHuman(ctx, token, colMemoryRelations, in.Scope, "")
 	if err != nil {
@@ -236,7 +241,7 @@ func (s *Service) causalLinkAfter(ctx context.Context, r Record) (CausalLink, er
 // active link; reject retires a proposal or an active link.
 func (s *Service) ReviewCausalLink(ctx context.Context, token, id string, in CausalReviewInput) (CausalLink, error) {
 	if !validRunLabel(id, 256) || in.ExpectedRevision < 1 || !slices.Contains([]string{"approve", "reject"}, in.Action) {
-		return CausalLink{}, ErrInvalid
+		return CausalLink{}, invalidf("id, expected_revision (1 or more) and action (approve or reject) are required")
 	}
 	d, err := s.derivedHuman(ctx, token, colMemoryRelations, in.Scope, id)
 	if err != nil {
@@ -456,7 +461,7 @@ func (s *Service) ProposeCausalLinks(ctx context.Context, token string, in Causa
 		in.MaxGroups = causalGroupsDefault
 	}
 	if in.MaxGroups < 1 || in.MaxGroups > causalGroupsMax {
-		return CausalProposeResult{}, ErrInvalid
+		return CausalProposeResult{}, invalidf("max_groups: 1 to %d", causalGroupsMax)
 	}
 	d, err := s.derivedWriter(ctx, token, colMemoryRelations, in.Scope, "")
 	if err != nil {

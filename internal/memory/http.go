@@ -291,8 +291,11 @@ func decodeReason(e error, limit int64) string {
 	var syntax *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	var tooBig *http.MaxBytesError
+	var badTime *time.ParseError
 	const unknown = "json: unknown field "
 	switch {
+	case errors.As(e, &badTime):
+		return fmt.Sprintf("body: a time field is not an RFC 3339 time such as 2026-01-02T15:04:05Z, got %q", runeHead(badTime.Value, 40))
 	case errors.As(e, &tooBig):
 		return fmt.Sprintf("body: larger than %d bytes", limit)
 	case errors.As(e, &typ):
@@ -325,9 +328,14 @@ func respond(w http.ResponseWriter, v any, e error) {
 		body["detail"] = why.detail
 	} else if errors.As(e, new(rlsRefusal)) {
 		body["detail"] = "the database row policy refused a write this call needs (reads write an audit row); the token lacks write access to this scope"
+	} else if status == http.StatusBadRequest {
+		body["detail"] = invalidRequestDetail // no 400 goes out without a message
 	}
 	writeJSON(w, status, body)
 }
+// invalidRequestDetail is the 400 message when the check that failed names no field.
+const invalidRequestDetail = "the request does not match this endpoint's schema (a field is missing, out of range or not allowed here); see api/openapi.yaml"
+
 func flowErrorResponse(e error) (string, int) {
 	var flowLimit flowLimitError
 	if errors.As(e, &flowLimit) {
