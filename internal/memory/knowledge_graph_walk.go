@@ -41,39 +41,69 @@ func knowledgeSubgraph(ctx context.Context, store knowledgeGraphStore, in Knowle
 // any valid edge, each node expanded once (which also ends every cycle), counting every edge read
 // toward knowledgeScanMax.
 func walkKnowledgeRelations(ctx context.Context, store knowledgeGraphStore, scope Scope, start GraphEntity, maxDepth int, now time.Time) ([]KnowledgeRelation, bool, error) {
-	out := []KnowledgeRelation{}
-	frontier, seen, inspected := []GraphEntity{start}, map[GraphEntity]bool{start: true}, 0
+	scan := &relationScan{ctx: ctx, store: store, scope: scope, now: now, out: []KnowledgeRelation{}}
+	if err := walkFrontier(start, maxDepth, scan.expand); err != nil {
+		return nil, false, err
+	}
+	return scan.out, scan.truncated, nil
+}
+
+// relationScan reads one node's edges at a time, counting every edge read toward knowledgeScanMax.
+type relationScan struct {
+	ctx       context.Context
+	store     knowledgeGraphStore
+	scope     Scope
+	now       time.Time
+	out       []KnowledgeRelation
+	inspected int
+	truncated bool
+}
+
+func (r *relationScan) expand(node GraphEntity) ([]GraphEntity, bool, error) {
+	remaining := knowledgeScanMax - r.inspected
+	if remaining <= 0 {
+		r.truncated = true
+		return nil, true, nil
+	}
+	edges, err := r.store.KnowledgeRelations(r.ctx, r.scope, node, remaining+1)
+	if err != nil {
+		return nil, true, err
+	}
+	r.truncated = len(edges) > remaining
+	edges = edges[:min(len(edges), remaining)]
+	r.inspected += len(edges)
+	targets := []GraphEntity{}
+	for _, edge := range edges {
+		if relationValidAt(edge, r.now) {
+			r.out = append(r.out, edge)
+			targets = append(targets, edge.Target)
+		}
+	}
+	return targets, r.truncated, nil
+}
+
+// walkFrontier walks breadth-first from start for maxDepth steps. expand returns the nodes an
+// expanded node reaches and whether the walk ends there; each node is expanded at most once, which
+// also ends every cycle.
+func walkFrontier(start GraphEntity, maxDepth int, expand func(GraphEntity) ([]GraphEntity, bool, error)) error {
+	frontier, seen := []GraphEntity{start}, map[GraphEntity]bool{start: true}
 	for depth := 0; depth < maxDepth && len(frontier) > 0; depth++ {
 		next := []GraphEntity{}
 		for _, node := range frontier {
-			remaining := knowledgeScanMax - inspected
-			if remaining <= 0 {
-				return out, true, nil
+			targets, done, err := expand(node)
+			if err != nil || done {
+				return err
 			}
-			edges, err := store.KnowledgeRelations(ctx, scope, node, remaining+1)
-			if err != nil {
-				return nil, false, err
-			}
-			truncated := len(edges) > remaining
-			edges = edges[:min(len(edges), remaining)]
-			inspected += len(edges)
-			for _, edge := range edges {
-				if !relationValidAt(edge, now) {
-					continue
+			for _, t := range targets {
+				if !seen[t] {
+					seen[t] = true
+					next = append(next, t)
 				}
-				out = append(out, edge)
-				if !seen[edge.Target] {
-					seen[edge.Target] = true
-					next = append(next, edge.Target)
-				}
-			}
-			if truncated {
-				return out, true, nil
 			}
 		}
 		frontier = next
 	}
-	return out, false, nil
+	return nil
 }
 
 // knowledgeAdjacency groups edges by source, each list in the stored order (relation, target).
