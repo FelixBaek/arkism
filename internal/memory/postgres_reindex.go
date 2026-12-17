@@ -9,6 +9,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// CountOutsideEmbeddingSpace counts the active records in an embeddable
+// collection whose stored vector is not in space: about what EnqueueReindex
+// would queue (it also skips records whose own rules keep them unembedded).
+func (p *Postgres) CountOutsideEmbeddingSpace(ctx context.Context, space string) (int, error) {
+	if space == "" {
+		return 0, ErrInvalid
+	}
+	var count int
+	err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records
+WHERE collection = ANY($1) AND status = 'active' AND embedding_space IS DISTINCT FROM $2`, embeddableCollections, space).Scan(&count)
+	if err != nil {
+		return 0, pgErr(err)
+	}
+	return count, nil
+}
+
 // EnqueueReindex queues one embedding job per record in an embeddable
 // collection whose stored vector is not in space. A target that already has a
 // waiting or running job for its current revision is left alone, and a failed

@@ -18,6 +18,9 @@ type ComponentHealth struct {
 	ServerModel string `json:"server_model,omitempty"`
 	Embedder    string `json:"embedder,omitempty"`
 	Reranker    string `json:"reranker,omitempty"`
+	// EmbedderSelection is how the embedder was chosen at startup: configured, none, or with
+	// MEMORY_EMBEDDER=auto one of auto_external, auto_ollama, auto_tei, auto_none.
+	EmbedderSelection string `json:"embedder_selection,omitempty"`
 }
 
 type componentHealthStore interface {
@@ -108,5 +111,6 @@ func (s *Service) serveComponentHealth(w http.ResponseWriter, r *http.Request) {
 	if models {
 		s.probeModels(ctx, scope, &out)
 	}
+	out.EmbedderSelection = s.EmbedderSelection
 	writeJSON(w, http.StatusOK, out)
 }

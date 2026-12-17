@@ -84,19 +84,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	embed, stopSidecar, err := startModels(ctx, cfg)
+	selection, stopSidecar, err := startModels(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer stopSidecar()
 	if cfg.Reindex {
-		return runDaemonReindex(ctx, pg, embed, cfg.ReindexMemory)
+		return runDaemonReindex(ctx, pg, selection.Embedder, cfg.ReindexMemory)
 	}
+	warnEmbeddingSpace(spaceCheckContext(ctx, cfg), pg, selection.Embedder, slog.Default())
 	defer closeDaemonExtensions()
-	svc, err := newDaemonService(ctx, pg, cfg, store, standalone, synthetic, auth, embed)
+	svc, err := newDaemonService(ctx, pg, cfg, store, standalone, synthetic, auth, selection.Embedder)
 	if err != nil {
 		return err
 	}
+	svc.EmbedderSelection = selection.Code
 	if cfg.Consolidate != "" {
 		return runDaemonConsolidate(ctx, svc, cfg)
 	}

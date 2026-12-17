@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strconv"
@@ -55,10 +57,15 @@ func configuredStore() (string, error) {
 	return "postgres", nil
 }
 
+// configuredEmbedder is the embedder for one-shot commands; memoryd itself
+// uses selectEmbedder so it can report the selection.
 func configuredEmbedder(worker, recovery bool) (memory.Embedder, error) {
-	if recovery {
-		return nil, nil
-	}
+	selection, err := selectEmbedder(context.Background(), worker, recovery, slog.Default())
+	return selection.Embedder, err
+}
+
+// explicitEmbedder builds the provider MEMORY_EMBEDDER names.
+func explicitEmbedder(worker bool) (memory.Embedder, error) {
 	provider := os.Getenv("MEMORY_EMBEDDER")
 	if provider == "" {
 		// The worker exists to embed; it needs an explicit provider.
@@ -73,24 +80,32 @@ func configuredEmbedder(worker, recovery bool) (memory.Embedder, error) {
 	case "tei", memory.EmbedTextsProtocol, memory.EmbedPassageProtocol:
 		return configuredTEIEmbedder(provider)
 	case "ollama":
-		// Loopback only, like TEI: text never leaves the host. The defaults are
-		// the Qwen3-Embedding instruction a TEI deployment would use; an
-		// override that is set but empty means no prefix.
-		prefixes := map[string]string{"query": memory.OllamaDefaultQueryPrefix, "document": memory.OllamaDefaultDocumentPrefix}
-		for purpose, name := range map[string]string{"query": "OLLAMA_QUERY_PREFIX", "document": "OLLAMA_DOCUMENT_PREFIX"} {
-			if value, set := os.LookupEnv(name); set {
-				prefixes[purpose] = strings.ReplaceAll(value, `\n`, "\n")
-			}
-		}
-		return memory.NewOllamaEmbedder(memory.OllamaConfig{EndpointURL: os.Getenv("OLLAMA_ENDPOINT_URL"), Model: os.Getenv("OLLAMA_MODEL"), Prefixes: prefixes})
+		return ollamaEmbedder(os.Getenv("OLLAMA_ENDPOINT_URL"))
 	case "gemini":
-		if dimension := os.Getenv("GEMINI_EMBEDDING_DIMENSION"); dimension != "" && dimension != "1024" {
-			return nil, memory.ErrInvalid
-		}
-		return memory.NewGeminiEmbedder(memory.GeminiConfig{BaseURL: os.Getenv("GEMINI_EMBEDDING_BASE_URL"), APIKey: os.Getenv("GEMINI_API_KEY"), Model: os.Getenv("GEMINI_EMBEDDING_MODEL"), Revision: os.Getenv("GEMINI_EMBEDDING_REVISION"), IPv4Only: os.Getenv("GEMINI_IPV4_ONLY") == "1"})
+		return geminiEmbedder()
 	default:
 		return nil, memory.ErrInvalid
 	}
+}
+
+// ollamaEmbedder is loopback only, like TEI: text never leaves the host. The
+// defaults are the Qwen3-Embedding instruction a TEI deployment would use; an
+// override that is set but empty means no prefix.
+func ollamaEmbedder(endpoint string) (memory.Embedder, error) {
+	prefixes := map[string]string{"query": memory.OllamaDefaultQueryPrefix, "document": memory.OllamaDefaultDocumentPrefix}
+	for purpose, name := range map[string]string{"query": "OLLAMA_QUERY_PREFIX", "document": "OLLAMA_DOCUMENT_PREFIX"} {
+		if value, set := os.LookupEnv(name); set {
+			prefixes[purpose] = strings.ReplaceAll(value, `\n`, "\n")
+		}
+	}
+	return memory.NewOllamaEmbedder(memory.OllamaConfig{EndpointURL: endpoint, Model: os.Getenv("OLLAMA_MODEL"), Prefixes: prefixes})
+}
+
+func geminiEmbedder() (memory.Embedder, error) {
+	if dimension := os.Getenv("GEMINI_EMBEDDING_DIMENSION"); dimension != "" && dimension != "1024" {
+		return nil, memory.ErrInvalid
+	}
+	return memory.NewGeminiEmbedder(memory.GeminiConfig{BaseURL: os.Getenv("GEMINI_EMBEDDING_BASE_URL"), APIKey: os.Getenv("GEMINI_API_KEY"), Model: os.Getenv("GEMINI_EMBEDDING_MODEL"), Revision: os.Getenv("GEMINI_EMBEDDING_REVISION"), IPv4Only: os.Getenv("GEMINI_IPV4_ONLY") == "1"})
 }
 
 // configuredTEIEmbedder reads TEI_* for the tei protocol (picked by URL path)
