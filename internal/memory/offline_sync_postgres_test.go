@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -232,5 +233,23 @@ func TestPostgresSyncRowLevelSecurity(t *testing.T) {
 	}
 	if got, ok, err := app.SyncMutation(ctx, scopeA, "sync-agent", "rls-1"); err != nil || !ok || got.Status != SyncApplied {
 		t.Fatalf("ledger read = %+v %v %v", got, ok, err)
+	}
+}
+
+// An encrypted space is never cached offline: the pull answers no records and cacheable false.
+func TestPostgresSyncWithholdsAnEncryptedSpace(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	f.svc.Repo = p
+	if _, err := p.q().Exec(testCtx, `INSERT INTO namespace_keys (key_id,workspace_id,project_id,wrapped_dek,kek_id) VALUES ($1,$2,$3,'wrapped',$4)`,
+		strings.Repeat("ab", 16), scopeA.WorkspaceID, scopeA.ProjectID, strings.Repeat("cd", 8)); err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.svc.PullSync(testCtx, f.agent, SyncPullInput{Scope: scopeA})
+	if err != nil || out.Cacheable || len(out.Memories) != 0 || len(out.Skills) != 0 || out.NextCursor == "" {
+		t.Fatalf("encrypted pull = %+v %v", out, err)
+	}
+	if out, err = f.svc.PullSync(testCtx, f.agent, SyncPullInput{Scope: scopeB}); err != nil || !out.Cacheable {
+		t.Fatalf("plain space = %+v %v", out, err)
 	}
 }

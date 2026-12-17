@@ -216,11 +216,23 @@ func laterCursor(a, b SyncCursor) SyncCursor {
 }
 
 // syncCacheable asks the optional space hook whether this space may be cached on a client.
+// spaceEncryption is the store that knows which spaces seal their bodies (space_keys.go).
+type spaceEncryption interface {
+	SpaceEncrypted(context.Context, Scope) (bool, error)
+}
+
+// syncCacheable says whether an offline client may keep the space's plaintext: never for an
+// encrypted space, whose bodies stay sealed at rest on the server.
 func (s *Service) syncCacheable(ctx context.Context, scope Scope) (bool, error) {
-	if s.SyncCacheable == nil {
+	if s.SyncCacheable != nil {
+		return s.SyncCacheable(ctx, scope)
+	}
+	keys, ok := s.Repo.(spaceEncryption)
+	if !ok {
 		return true, nil
 	}
-	return s.SyncCacheable(ctx, scope)
+	encrypted, err := keys.SpaceEncrypted(ctx, scope)
+	return !encrypted, err
 }
 
 // syncPage turns changes into current items and tombstones for the caller.

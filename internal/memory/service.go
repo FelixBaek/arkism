@@ -20,7 +20,7 @@ import (
 
 type Service struct {
 	// SyncCacheable, when set, says whether a space may be cached on an offline
-	// client (GET /v1/sync/pull); nil allows every space. An encrypted space answers false.
+	// client (GET /v1/sync/pull); nil asks the store, which refuses an encrypted space.
 	SyncCacheable func(context.Context, Scope) (bool, error)
 	// CaptureRuntimeID identifies the local database targeted by capture clients.
 	CaptureRuntimeID   string
