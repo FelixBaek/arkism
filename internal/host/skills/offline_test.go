@@ -2,6 +2,7 @@ package skills
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -398,5 +399,59 @@ func TestOfflineLoadSkillFromPulledSkillsAndQueuedUsage(t *testing.T) {
 	srv.setDown(true)
 	if _, err := callToolWithOffline("load_skill", map[string]any{"skill_id": "code-review"}); err == nil {
 		t.Fatal("a removed skill still loads offline")
+	}
+}
+
+// A router started while the server is down never read the space's tool lists. The lists arkism sync
+// kept let it list and run the tools the cache answers, under the same lists; a space that may not be
+// cached keeps no lists, so such a router still offers nothing.
+func TestOfflineRouterStartedOfflineUsesKeptToolLists(t *testing.T) {
+	srv := newFakeSyncServer(t)
+	offlineRouter(t, srv.srv.URL)
+	stubToolLists(t, spaceToolLists{Space: []string{"recall", "remember", "router_status"}}, nil, nil)
+	srv.setPage("", pageJSON([]string{memA}, nil, "2.0", false, true))
+	if _, err := runOfflineSync(false); err != nil {
+		t.Fatal(err)
+	}
+	// A new router process: nothing read yet, and the server is unreachable.
+	srv.setDown(true)
+	stubToolLists(t, spaceToolLists{}, errors.New("down"), nil)
+	names := map[string]bool{}
+	tools, err := routerTools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range tools {
+		var tool struct{ Name string }
+		_ = json.Unmarshal(raw, &tool)
+		names[tool.Name] = true
+	}
+	if len(names) != 3 || !names["recall"] || !names["remember"] {
+		t.Fatalf("tools listed offline = %v", names)
+	}
+	out, err := callToolWithOffline("recall", map[string]any{"query": "gateway deploy"})
+	if err != nil || structuredMap(t, out)["resolution_mode"] != "offline_cache" {
+		t.Fatalf("offline recall = %v %v", out, err)
+	}
+	if out, err = callToolWithOffline("remember", map[string]any{"text": "queued while offline"}); err != nil || structuredMap(t, out)["queued"] != true {
+		t.Fatalf("offline remember = %v %v", out, err)
+	}
+	if _, err = callToolWithOffline("route_skills", map[string]any{"query": "x"}); err == nil || !strings.Contains(err.Error(), "tool_not_enabled") {
+		t.Fatalf("a tool the kept lists leave out ran: %v", err)
+	}
+	// An encrypted space answers cacheable=false: its lists are dropped with its records.
+	srv.setDown(false)
+	stubToolLists(t, spaceToolLists{Space: []string{"recall"}}, nil, nil)
+	srv.setPage("2.0", pageJSON(nil, nil, "3.0", false, false))
+	srv.results = func(m []any) []any {
+		return []any{map[string]any{"mutation_id": asMap(m[0])["mutation_id"], "status": "applied"}}
+	}
+	if _, err = runOfflineSync(false); err != nil {
+		t.Fatal(err)
+	}
+	srv.setDown(true)
+	stubToolLists(t, spaceToolLists{}, errors.New("down"), nil)
+	if tools, _ = routerTools(); len(tools) != 0 {
+		t.Fatalf("a space that may not be cached kept its tool lists: %d tools", len(tools))
 	}
 }

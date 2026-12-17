@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS skills (skill_id TEXT PRIMARY KEY, body TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS sync_cursor (name TEXT PRIMARY KEY, cursor TEXT NOT NULL, scope TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pending_mutations (seq INTEGER PRIMARY KEY AUTOINCREMENT, mutation_id TEXT NOT NULL UNIQUE,
  kind TEXT NOT NULL, token_file TEXT NOT NULL, payload TEXT NOT NULL, base_revision INTEGER, created_at TEXT NOT NULL,
- state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');`
+ state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS space_tools (name TEXT PRIMARY KEY, lists TEXT NOT NULL, updated_at TEXT NOT NULL);`
 
 type offlineDB struct {
 	conn *sqlite.Conn

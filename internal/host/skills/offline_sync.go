@@ -118,7 +118,10 @@ func runOfflineSync(reset bool) (offlineSyncReport, error) {
 	if err := pushOffline(db, &rep); err != nil {
 		return rep, err
 	}
-	return rep, pullOffline(db, &rep)
+	if err := pullOffline(db, &rep); err != nil {
+		return rep, err
+	}
+	return rep, keepOfflineSpaceTools(db, rep.Cacheable)
 }
 
 func pushOffline(db *offlineDB, rep *offlineSyncReport) error {

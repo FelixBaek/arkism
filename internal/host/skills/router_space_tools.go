@@ -16,7 +16,8 @@ import (
 // (ARKISM_MCP_TOOLS) narrow what this router lists and runs: a tool must pass
 // both, and an empty list allows every tool. They are read from the server and
 // kept for a minute. When the server cannot be asked and nothing was read
-// before, no tool is available (asking again after 10 seconds);
+// before, no tool is available (asking again after 10 seconds), unless the
+// offline cache kept the lists (offline_tools.go);
 // ARKISM_MCP_TOOLS_ON_ERROR=open keeps every tool instead, the old behaviour.
 //
 // Extension tools (ext_*) come from the server too, already filtered by both lists.
@@ -111,10 +112,14 @@ func refreshSpaceTools() {
 	spaceTools.at = time.Now()
 	lists, err := spaceToolsFetch()
 	spaceTools.unreachable = err != nil && !spaceTools.read
+	if spaceTools.unreachable {
+		useOfflineSpaceTools()
+	}
 	if err != nil {
 		return
 	}
 	spaceTools.read, spaceTools.space, spaceTools.srv = true, nameSet(lists.Space), nameSet(lists.Server)
+	refreshOfflineSpaceTools(lists)
 	if ext, err := extToolsFetch(); err == nil {
 		spaceTools.ext, spaceTools.extNames = ext, map[string]bool{}
 		for _, raw := range ext {
@@ -133,6 +138,16 @@ func spaceToolAllowed(name string) bool {
 		return os.Getenv("ARKISM_MCP_TOOLS_ON_ERROR") == "open"
 	}
 	return (spaceTools.space == nil || spaceTools.space[name]) && (spaceTools.srv == nil || spaceTools.srv[name])
+}
+
+// useOfflineSpaceTools takes the lists the offline cache kept when the server
+// was never read: the stdio router then serves what the cache can answer under
+// the space's own settings. Nothing kept leaves every tool refused, as before.
+// The caller holds the lock.
+func useOfflineSpaceTools() {
+	if lists, ok := offlineSpaceTools(); ok {
+		spaceTools.unreachable, spaceTools.space, spaceTools.srv = false, nameSet(lists.Space), nameSet(lists.Server)
+	}
 }
 
 // spaceToolsUnreachable says the lists were never read, so a refusal is about the server and not the settings.
