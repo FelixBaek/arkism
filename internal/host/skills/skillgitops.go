@@ -264,7 +264,7 @@ func gitopsPull(o gitopsOpts) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	st.Head, st.Skills = head, plan.present
+	st.Head, st.Skills = head, plan.recorded()
 	if err := saveGitopsState(st); err != nil {
 		return nil, err
 	}
@@ -276,6 +276,7 @@ type gitopsPlan struct {
 	activate []any
 	retire   []string
 	present  []string
+	retry    []string // re-added skills refused this time: left out of the record, tried again
 	refused  host.Obj
 	failed   host.Obj
 	imported int
@@ -335,32 +336,53 @@ func (p *gitopsPlan) importChanged(o gitopsOpts, st gitopsState, head string, ro
 // importOne imports one skill folder unless the server already serves it. A skill the owner retired
 // while its folder stayed in the repository stays retired; a folder added again restores it.
 func (p *gitopsPlan) importOne(o gitopsOpts, st gitopsState, head, sid string, row, current map[string]any, known map[analysisKey]map[string]any, reviewed host.Obj) error {
-	deprecated := current["error"] == "skill_deprecated"
+	deprecated, back := current["error"] == "skill_deprecated", readded(st, sid, current)
 	switch {
-	case deprecated && slices.Contains(st.Skills, sid):
+	case deprecated && !back:
 		return nil
 	case !deprecated && bundleMatches(current, str(row["content_hash"]), row["bundle"].(map[string]any)):
+		return nil
+	case back && truthy(row["credential_like"]):
+		p.retryLater(sid, "secret_detected")
 		return nil
 	case truthy(row["credential_like"]):
 		p.refused = append(p.refused, host.KV{Key: sid, Value: "secret_detected"})
 		return nil
 	}
+	result, err := p.importVersion(o, head, sid, row, current, known, reviewed, back)
+	if err != nil || result == nil {
+		return err
+	}
+	p.imported++
+	p.activate = append(p.activate, map[string]any{"skill_id": sid, "version_id": str(asMap(result["record"])["id"])})
+	return nil
+}
+
+// importVersion imports the folder as a candidate version, switching a re-added
+// skill back on first; a refusal is recorded and answers nil, nil.
+func (p *gitopsPlan) importVersion(o gitopsOpts, head, sid string, row, current map[string]any, known map[analysisKey]map[string]any, reviewed host.Obj, back bool) (map[string]any, error) {
 	updated := []any{}
 	analysis, _, err := syncAnalysis(sid, row, current, known, reviewed, &updated)
 	if errors.Is(err, errNotConfigured) {
-		return err
+		return nil, err
+	}
+	if err == nil && back {
+		err = setGitopsAvailability(o, sid, "active")
 	}
 	var result map[string]any
 	if err == nil {
 		result, _, err = syncImport(sid, row, analysis, o.scope, o.url, o.token, syncOrigin{repository: o.cfg.repo, commit: head})
 	}
-	if err != nil {
+	switch {
+	case err == nil:
+		return result, nil
+	case back:
+		_ = setGitopsAvailability(o, sid, "deprecated") // best effort: a failure leaves it on with its last version
+		p.retryLater(sid, failureCode(err))
+	default:
 		p.refused = append(p.refused, host.KV{Key: sid, Value: failureCode(err)})
-		return nil
 	}
-	p.imported++
-	p.activate = append(p.activate, map[string]any{"skill_id": sid, "version_id": str(asMap(result["record"])["id"])})
-	return nil
+	return nil, nil
 }
 
 func (p *gitopsPlan) summary(head string, result map[string]any) host.Obj {
