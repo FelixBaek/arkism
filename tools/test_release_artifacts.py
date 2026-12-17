@@ -114,6 +114,41 @@ class WindowsReleaseTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError):
             self.sign()
 
+    def linux_desktop(self):
+        appimage = self.dist / "Arkism_1.2.3_amd64.AppImage"
+        deb = self.dist / "Arkism_1.2.3_amd64.deb"
+        appimage.write_bytes(b"\x7fELF inert AppImage fixture\n")
+        deb.write_bytes(b"!<arch>\ndebian-binary   inert deb fixture\n")
+        return appimage, deb
+
+    def test_linux_desktop_bundles_are_signed_and_required_together(self):
+        appimage, deb = self.linux_desktop()
+        self.sign()
+        self.verify()
+        for bundle in (appimage, deb):
+            release.verify_signature(bundle, bundle.with_name(bundle.name + ".minisig"), self.pub, "1.2.3")
+            self.assertIn(bundle.name, (self.dist / "SHA256SUMS").read_text())
+        # Removing one bundle (and its signature) after signing leaves a half Linux release.
+        deb.unlink()
+        deb.with_name(deb.name + ".minisig").unlink()
+        with self.assertRaises(release.ReleaseError):
+            self.verify()
+
+    def test_linux_desktop_bundles_are_checked_before_signing(self):
+        appimage, deb = self.linux_desktop()
+        appimage.unlink()
+        with self.assertRaises(release.ReleaseError):
+            self.sign()
+        self.assertFalse(any(p.name.endswith(".minisig") for p in self.dist.iterdir()))
+        self.linux_desktop()
+        deb.write_bytes(b"not a debian package\n")
+        with self.assertRaises(release.ReleaseError):
+            self.sign()
+        self.linux_desktop()
+        appimage.write_bytes(b"#!/bin/sh\n")
+        with self.assertRaises(release.ReleaseError):
+            self.sign()
+
     def test_feed_and_installer_replacement_cannot_forge_publisher(self):
         self.sign()
         self.exe.write_bytes(b"attacker installer")

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the Arkism app for macOS (.app + .dmg) or Linux (.AppImage + .deb) on that system.
-# Checked by .github/workflows/desktop-unix.yml (releases ship Windows only); works the same on a Mac or Linux PC.
+# Checked by .github/workflows/desktop-unix.yml and run by release.yml for the Linux release bundles;
+# works the same on a Mac or Linux PC (macOS bundles are not released).
 #
 #   desktop/build-unix.sh --version 0.3.0
 #

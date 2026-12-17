@@ -1,5 +1,6 @@
-"""Sign and independently verify a release: the Windows installer and the Linux server
-bundles the app installs over SSH. Never publishes or generates keys.
+"""Sign and independently verify a release: the Windows installer, the Linux server
+bundles the app installs over SSH and, when present, the Linux desktop bundles
+(AppImage and deb, both or neither). Never publishes or generates keys.
 
 ARKISM_UPDATE_PUBLIC_KEY is base64 of the complete minisign public-key file,
 matching Tauri's public-key encoding. Secret keys are local files; the optional
@@ -24,6 +25,9 @@ SUMS = "SHA256SUMS"
 SUMS_SIG = SUMS + SIG
 SERVER_ARCHES = ("amd64", "arm64")
 SERVER_FILES = {"arkism", "arkism-crew", "memoryd", "memory-principal"}
+# Linux desktop bundle name suffix -> the bytes it must start with (ELF for the
+# AppImage runtime, an ar archive holding debian-binary first for the deb).
+DESKTOP_LINUX = {"amd64.AppImage": b"\x7fELF", "amd64.deb": b"!<arch>\ndebian-binary"}
 
 
 class ReleaseError(Exception):
@@ -71,6 +75,20 @@ def names(version, channel):
 
 def server_bundles(version):
     return [f"arkism-server-{version}-linux-{arch}.tar.gz" for arch in SERVER_ARCHES]
+
+
+def linux_desktop(directory, version):
+    """The Linux desktop bundles in the release: both of them, or none (Windows-only release)."""
+    found = [f"Arkism_{version}_{suffix}" for suffix in DESKTOP_LINUX]
+    present = [name for name in found if (directory / name).exists() or (directory / name).is_symlink()]
+    if present and present != found:
+        raise ReleaseError("Linux desktop release needs both the AppImage and the deb")
+    for name, magic in zip(present, DESKTOP_LINUX.values()):
+        require_file(directory / name)
+        with (directory / name).open("rb") as source:
+            if source.read(len(magic)) != magic:
+                raise ReleaseError(f"not a Linux desktop bundle: {name}")
+    return present
 
 
 def check_server_bundle(path):
@@ -168,6 +186,7 @@ def sign(directory, version, feed, channel, key):
     check_sbom(directory / sbom)
     for bundle in server_bundles(version):
         check_server_bundle(directory / bundle)
+    desktop = linux_desktop(directory, version)
     with tempfile.TemporaryDirectory(prefix="arkism-verify-key-") as tmp:
         public = Path(tmp) / "public.key"
         public.write_bytes(public_key())
@@ -183,7 +202,7 @@ def sign(directory, version, feed, channel, key):
         tauri = {"version": version, "platforms": {"windows-x86_64": {
             "url": f"{feed}/{installer}", "signature": wrapped}}}
         write_release_text(directory, TAURI_MANIFEST, json.dumps(tauri, separators=(",", ":")) + "\n", "utf-8")
-        for name in (manifest, TAURI_MANIFEST, sbom, *server_bundles(version)):
+        for name in (manifest, TAURI_MANIFEST, sbom, *server_bundles(version), *desktop):
             sign_file(directory / name, key, version, public)
         files = sorted(p for p in directory.iterdir() if p.name not in (SUMS, SUMS_SIG))
         for path in files:
@@ -223,6 +242,9 @@ def verify(directory, version, feed, channel):
                 sbom, sbom + SIG}
     for bundle in server_bundles(version):
         required |= {bundle, bundle + SIG}
+    desktop = linux_desktop(directory.resolve(strict=True), version)
+    for bundle in desktop:
+        required |= {bundle, bundle + SIG}
     # Provenance (a Sigstore bundle; the .intoto.jsonl name is what OpenSSF
     # Scorecard recognizes), when present, is checked by `gh attestation verify` in CI and
     # is signed into SHA256SUMS too. Never accept arbitrary extra release assets.
@@ -232,7 +254,7 @@ def verify(directory, version, feed, channel):
         public = Path(tmp) / "public.key"
         public.write_bytes(public_key())
         sums = verify_inventory(directory, required, public, version)
-        for name in (installer, manifest, TAURI_MANIFEST, sbom, *server_bundles(version)):
+        for name in (installer, manifest, TAURI_MANIFEST, sbom, *server_bundles(version), *desktop):
             verify_signature(directory / name, directory / (name + SIG), public, version)
         document = json.loads((directory / manifest).read_bytes())
         signature = base64.b64encode((directory / (installer + SIG)).read_bytes()).decode("ascii")

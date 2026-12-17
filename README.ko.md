@@ -82,7 +82,7 @@ Claude Code, Codex, Gemini CLI를 오갈 때 쓸 맥락을 잇기 위해, 대화
 
 ## 4. 시작하기
 
-1. [Releases](https://github.com/FelixBaek/arkism/releases/latest)에서 설치 파일을 받습니다. 지금은 Windows 설치 파일만 있습니다.
+1. [Releases](https://github.com/FelixBaek/arkism/releases/latest)에서 설치 파일을 받습니다. Windows는 `Arkism-X.Y.Z-setup.exe`, Linux(x86_64)는 0.1.40부터 `Arkism_X.Y.Z_amd64.AppImage` 또는 `Arkism_X.Y.Z_amd64.deb`입니다. AppImage는 `chmod +x` 후 실행하고, deb는 `sudo apt install ./Arkism_X.Y.Z_amd64.deb`로 설치합니다. macOS는 지원하지 않습니다.
 2. 앱을 열고 **이 PC에서 쓰기**를 고른 뒤 **시작**을 누릅니다. 서버와 데이터베이스가 내 PC에서 실행됩니다.
 3. 앱이 Claude Code·Codex 같은 에이전트 설정에 Arkism을 자동으로 잇습니다. 바꾸기 전 파일은 먼저 백업하고, 홈의 **시작하기**에 그 경로를 보여 줍니다. 열려 있던 에이전트는 다시 시작하세요.
 4. 기억 후보를 뽑으려면 Claude Code, Codex, Gemini CLI 중 하나에 로그인돼 있어야 합니다. 홈의 **시작하기 › 기억 뽑을 모델**이 준비됐는지 알려 줍니다.
@@ -93,6 +93,8 @@ Claude Code, Codex, Gemini CLI를 오갈 때 쓸 맥락을 잇기 위해, 대화
 현재 공개 Windows 설치 파일에는 Authenticode 게시자 서명이 없어 SmartScreen 경고가 표시될 수 있습니다. 앱 업데이트 검증 서명은 별개입니다. 설치·업데이트 확인 방법은 [보안 안내](https://github.com/FelixBaek/arkism/blob/main/guide/security-operations.md)를 참고하세요.
 
 여러 PC에서 하나의 Arkism을 쓰려면 앱에서 **서버에 SSH로 연결**을 고릅니다. 서버에 Arkism을 먼저 설치해야 합니다. [서버에 설치하기](https://github.com/FelixBaek/arkism/blob/main/guide/server.ko.md)를 참고하세요.
+
+앱 없이 Linux 호스트에서 Docker로 서버만 띄우려면(pgvector가 든 Postgres, API, 워커, 원격 MCP, 자동 생성되는 소유자 토큰) [Docker로 서버 실행](https://github.com/FelixBaek/arkism/blob/main/docs/guides/docker.md)을 보세요.
 
 내 코드에서 Arkism을 부르려면 Python·TypeScript 클라이언트와 LangChain·`ai` 어댑터를 씁니다. 아직 PyPI·npm에 올라가 있지 않으니 이 저장소에서 설치합니다.
 

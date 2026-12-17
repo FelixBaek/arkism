@@ -1,7 +1,7 @@
 # Builds the desktop app on Linux and checks that the build starts, backs up, erases and
-# restores its built-in Arkism (desktop/build-unix.sh --runtime-check). Nothing is published:
-# releases ship Windows installers only (release.yml). This keeps the Linux build from breaking
-# unnoticed; macOS is not a supported platform. Run it by hand, or it runs when a pull request
+# restores its built-in Arkism (desktop/build-unix.sh --runtime-check). Nothing is published here:
+# release.yml builds the same bundles for a tag and attaches them to the release. This keeps the
+# Linux build from breaking between releases; macOS is not a supported platform. Run it by hand, or it runs when a pull request
 # changes the build script or this file. The bundles are kept as workflow artifacts for 7 days.
 name: desktop-unix
 on:
