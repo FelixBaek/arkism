@@ -55,6 +55,7 @@ export function startApp() {
     openCopies: new Set(),
     kind: "all",
     repo: "",
+    savedFrom: "", // 출처 on the memory list: an agent id or app name from the saved_from facet, "" = all
     tagsAll: [],
     sort: "recent",
     query: "",
@@ -154,7 +155,7 @@ export function startApp() {
       }
     }
   }
-  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent" };
+  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", muse: "Meta Muse", deepseek: "DeepSeek" };
 
   // ---------------------------------------------------------------- helpers
   function el(tag, cls, text) {
@@ -352,7 +353,21 @@ export function startApp() {
   const kindLabel = (k) => (KINDS[k] || [k || "기억"])[0];
   const memRepo = (m) => (m.tags || []).find((t) => t.startsWith("repo:"))?.slice(5) || "";
   const tagValue = (item, prefix) => (item.tags || []).find((t) => t.startsWith(prefix))?.slice(prefix.length) || "";
+  // Where a memory was saved from (server saved_from: the agent, or an API key or connector app). A product name is shown
+  // as is; a channel only says how it came when no agent or app is named.
+  const SAVED_CHANNELS = { mcp: "기억 도구", hook: "자동 수집", api_key: "API 키", connector: "커넥터", app: "앱", import: "가져오기", cli: "명령줄", api: "API" };
+  const savedFromName = (key) => ORIGINS[key] || key;
+  const savedFromNames = (item) => [...new Set((item.saved_from || []).map((l) => l.agent ? savedFromName(l.agent) : l.app || "").filter(Boolean))].join(", ");
+  function savedFromDetail(item) {
+    return (item.saved_from || []).map((l) => {
+      const how = [SAVED_CHANNELS[l.channel] || "", l.host === "pc" ? "PC" : l.host === "server" ? "서버" : ""].filter(Boolean).join(" · ");
+      const who = l.agent ? savedFromName(l.agent) : l.app || "";
+      return [who, how].filter(Boolean).join(" · ");
+    }).filter(Boolean).join(" / ");
+  }
   function agentOf(item) {
+    const named = savedFromNames(item);
+    if (named) return named;
     const ev = tagValue(item, "event_id:");
     const key = ev.split(":")[0];
     return ORIGINS[key] || "";
@@ -1523,6 +1538,7 @@ export function startApp() {
     if (view === "crew" && tab) state.crewCat = "all";
     state.kind = "all";
     state.repo = "";
+    state.savedFrom = "";
     state.tagsAll = [];
     state.selected = null;
     notice("");
@@ -1947,6 +1963,8 @@ export function startApp() {
     get riskLabel() { return riskLabel; },
     get row() { return row; },
     get savedHow() { return savedHow; },
+    get savedFromName() { return savedFromName; },
+    get savedFromDetail() { return savedFromDetail; },
     get segment() { return segment; },
     get store() { return store; },
     get standing() { return standing; },
@@ -2268,6 +2286,8 @@ export function startApp() {
     get reviewOnce() { return memoryList.reviewOnce; },
     get reviewOverdue() { return reviewOverdue; },
     get savedHow() { return savedHow; },
+    get savedFromName() { return savedFromName; },
+    get savedFromDetail() { return savedFromDetail; },
     get section() { return section; },
     get shortDate() { return shortDate; },
     get standing() { return standing; },

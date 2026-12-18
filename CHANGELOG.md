@@ -36,6 +36,12 @@ source changes only; they do not claim that a signed installer is available.
   version of it was loaded in the session (otherwise the error lists the refs to pass), and
   `load_skill` shows an import path recorded on another machine only as `folder/SKILL.md`
   instead of that machine's absolute path.
+- Memories, candidates and sources record where they were saved from (`saved_from`: agent,
+  channel, app, host), so "what I worked on in Codex" can be asked. An API key or OAuth connector
+  label is taken from the credential, not the request; other agent names are kept as sent.
+  Recall (MCP `recall`, `/v1/search`, `/v1/assistant/recall`) and the memory lists filter by
+  `saved_from`; the desktop app shows the label and a 출처 filter. Existing memories are labelled
+  once from what they already hold (migration 0022 and `--init-db`); the rest stay unlabelled.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 

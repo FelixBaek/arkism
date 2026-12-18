@@ -39,6 +39,9 @@ type SearchFilters struct {
 	CreatedBy       []string `json:"created_by,omitempty"`
 	GeneratorModels []string `json:"generator_models,omitempty"`
 	FileDigests     []string `json:"file_digests,omitempty"`
+	// SavedFrom keeps memories saved from these agents or apps (saved_from.go): a value matches a
+	// saved-from label's agent (aliases folded, e.g. claude-code) or its app name in any case.
+	SavedFrom []string `json:"saved_from,omitempty"`
 }
 
 // TagTest is one test in a tag group: a leaf (Tags matched as Match says, tagsMatch) or a
@@ -177,7 +180,7 @@ func normalizeSearchCriteria(in SearchCriteria) (SearchCriteria, error) {
 }
 
 func (f SearchFilters) empty() bool {
-	return len(f.Statuses) == 0 && len(f.Tags) == 0 && len(f.TagGroups) == 0 && len(f.CreatedBy) == 0 && len(f.GeneratorModels) == 0 && len(f.FileDigests) == 0 &&
+	return len(f.Statuses) == 0 && len(f.Tags) == 0 && len(f.TagGroups) == 0 && len(f.CreatedBy) == 0 && len(f.GeneratorModels) == 0 && len(f.FileDigests) == 0 && len(f.SavedFrom) == 0 &&
 		f.CreatedFrom == nil && f.CreatedTo == nil && f.UpdatedFrom == nil && f.UpdatedTo == nil
 }
 
@@ -273,6 +276,14 @@ func normalizeFilterIdentities(f *SearchFilters) bool {
 	f.CreatedBy = slices.Clone(f.CreatedBy)
 	f.GeneratorModels = slices.Clone(f.GeneratorModels)
 	f.FileDigests = slices.Clone(f.FileDigests)
+	saved, ok := normalizeSavedFromFilter(f.SavedFrom)
+	if !ok {
+		return false
+	}
+	if len(saved) == 0 {
+		saved = nil
+	}
+	f.SavedFrom = saved
 	return true
 }
 
@@ -320,7 +331,7 @@ func hitFileDigests(h Hit) []string {
 	}
 	return out
 }
-func (c SearchCriteria) matchesIdentity(createdBy, model string, digests []string) bool {
+func (c SearchCriteria) matchesIdentity(createdBy, model string, digests []string, saved []SavedFrom) bool {
 	if c.Filters == nil {
 		return true
 	}
@@ -329,6 +340,9 @@ func (c SearchCriteria) matchesIdentity(createdBy, model string, digests []strin
 		return false
 	}
 	if len(f.GeneratorModels) > 0 && !slices.Contains(f.GeneratorModels, model) {
+		return false
+	}
+	if !savedFromMatches(saved, f.SavedFrom) {
 		return false
 	}
 	if len(f.FileDigests) > 0 && !slices.ContainsFunc(digests, func(digest string) bool { return slices.Contains(f.FileDigests, digest) }) {
@@ -362,7 +376,7 @@ func (c SearchCriteria) matches(kind string, tags []string, created, updated tim
 }
 func (c SearchCriteria) matchesRecord(r Record) bool {
 	return c.literalPhrase.matches(r.Text, r.Summary) && reachVisible(memoryReach(r), r.ReachProject, c.ProjectKey) && c.matchesStatus(r.Status) && c.matches(r.Kind, r.Tags, r.CreatedAt, r.UpdatedAt) &&
-		c.matchesIdentity(r.CreatedBy, generatorModel(r), recordFileDigests(r))
+		c.matchesIdentity(r.CreatedBy, generatorModel(r), recordFileDigests(r), r.SavedFrom)
 }
 func (c SearchCriteria) matchesHit(h Hit) bool {
 	created := time.Time{}
@@ -370,7 +384,7 @@ func (c SearchCriteria) matchesHit(h Hit) bool {
 		created = *h.CreatedAt
 	}
 	return c.literalPhrase.matches(h.Text, h.Summary) && reachVisible(h.Reach, h.ReachProject, c.ProjectKey) && c.matchesStatus(h.Status) && c.matches(h.Kind, h.Tags, created, h.UpdatedAt) &&
-		c.matchesIdentity(h.CreatedBy, h.GeneratorModel, hitFileDigests(h))
+		c.matchesIdentity(h.CreatedBy, h.GeneratorModel, hitFileDigests(h), h.SavedFrom)
 }
 
 var tagsMatchModes = []string{"any", "all", "any_strict", "all_strict", "exact"}

@@ -31,8 +31,9 @@ type CatalogQueryInput struct {
 	Categories    []CatalogCategory `json:"categories,omitempty"`
 	Agents        []string          `json:"agents,omitempty"`
 	KeptIDs       []string          `json:"kept_ids,omitempty"`
-	IDs           []string          `json:"ids,omitempty"`      // memories and candidates only: just these records (≤100), for screens naming memories by id
-	TagsAll       []string          `json:"tags_all,omitempty"` // active memory catalog only, approved records containing every exact label
+	IDs           []string          `json:"ids,omitempty"`        // memories and candidates only: just these records (≤100), for screens naming memories by id
+	TagsAll       []string          `json:"tags_all,omitempty"`   // active memory catalog only, approved records containing every exact label
+	SavedFrom     string            `json:"saved_from,omitempty"` // memories and candidates only: records saved from this agent id or app name (case-insensitive)
 	CollectUnused *bool             `json:"collect_unused,omitempty"`
 	Format        string            `json:"format,omitempty"`
 }
@@ -46,7 +47,8 @@ type CatalogFacets struct {
 	Categories   map[string]int `json:"categories"`
 	States       map[string]int `json:"states"`
 	Agents       map[string]int `json:"agents,omitempty"`
-	Unclassified int            `json:"unclassified"` // candidates only: matching rows the AI has not classified yet
+	SavedFrom    map[string]int `json:"saved_from,omitempty"` // memories and candidates only: matching rows per agent id or app name they were saved from
+	Unclassified int            `json:"unclassified"`         // candidates only: matching rows the AI has not classified yet
 }
 
 func newCatalogFacets() CatalogFacets {
@@ -96,6 +98,13 @@ func normalizeCatalog(in CatalogQueryInput, domain string) (CatalogQueryInput, e
 		if err != nil {
 			return in, err
 		}
+	}
+	if in.SavedFrom != "" {
+		saved, ok := normalizeSavedFromFilter([]string{in.SavedFrom})
+		if !ok || domain != "memories" && domain != "candidates" {
+			return in, ErrInvalid
+		}
+		in.SavedFrom = saved[0]
 	}
 	if err := validateCatalogFilters(in, domain); err != nil {
 		return in, err

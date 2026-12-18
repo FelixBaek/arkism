@@ -335,3 +335,26 @@ func TestBrowseTagsPages(t *testing.T) {
 		}
 	}
 }
+
+// "Codex에서 작업한 기억": recall passes saved_from on as a search filter and keeps each memory's label.
+func TestRecallPassesSavedFrom(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_REPO", "")
+	calls := fakeRequest(t, `{"items":[{"id":"m1","kind":"decision","status":"active","text":"결정","saved_from":[{"agent":"codex","channel":"mcp","host":"pc"}]}]}`)
+	out := structured(t, call(t, "recall", `{"query":"배포","saved_from":["codex","Pickle"]}`))
+	if payload := asMap((*calls)[0].payload); canon(t, payload["filters"]) != `{"saved_from":["codex","Pickle"]}` {
+		t.Fatal(payload)
+	}
+	if got := canon(t, field(out, "memories")); !strings.Contains(got, `"saved_from":[{"agent":"codex","channel":"mcp","host":"pc"}]`) {
+		t.Fatal(got)
+	}
+	*calls = nil
+	for _, bad := range []string{`{"query":"q","saved_from":[]}`, `{"query":"q","saved_from":"codex"}`, `{"query":"q","saved_from":[""]}`, `{"query":"q","saved_from":[1]}`} {
+		if _, err := callTool("recall", j(t, bad)); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Fatal("network before validation")
+	}
+}

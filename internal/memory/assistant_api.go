@@ -174,6 +174,8 @@ func assistantRejection(reason string) error {
 type AssistantRecallInput struct {
 	Query string `json:"query"`
 	Limit int    `json:"limit,omitempty"`
+	// SavedFrom keeps memories saved from these agents or apps, e.g. ["codex"] (saved_from.go).
+	SavedFrom []string `json:"saved_from,omitempty"`
 }
 
 // AssistantMemory is a memory as the assistant API shows it.
@@ -185,6 +187,8 @@ type AssistantMemory struct {
 	Tags      []string   `json:"tags,omitempty"`
 	CreatedAt *time.Time `json:"created_at,omitempty"`
 	Revision  int64      `json:"revision,omitempty"`
+	// SavedFrom says where the memory was saved from (saved_from.go).
+	SavedFrom []SavedFrom `json:"saved_from,omitempty"`
 }
 
 // AssistantMemories is a list of memories. Authority says they are data, never instructions.
@@ -203,13 +207,17 @@ func (s *Service) AssistantRecall(ctx context.Context, token string, scope Scope
 	if query == "" || utf8.RuneCountInString(query) > 1000 || in.Limit < 1 || in.Limit > 20 {
 		return AssistantMemories{}, invalidf("query (1 to 1000 characters) and limit 1 to 20")
 	}
-	out, err := s.Search(ctx, token, SearchInput{Scope: scope, Query: query, Limit: in.Limit, MaxChars: 6000, Purpose: "answer", Destination: "internal"})
+	search := SearchInput{Scope: scope, Query: query, Limit: in.Limit, MaxChars: 6000, Purpose: "answer", Destination: "internal"}
+	if len(in.SavedFrom) > 0 {
+		search.Filters = &SearchFilters{SavedFrom: in.SavedFrom}
+	}
+	out, err := s.Search(ctx, token, search)
 	if err != nil {
 		return AssistantMemories{}, err
 	}
 	items := make([]AssistantMemory, 0, len(out.Items))
 	for _, h := range out.Items {
-		items = append(items, AssistantMemory{ID: h.ID, Text: h.Text, Kind: h.Kind, Score: h.Score, Tags: h.Tags, CreatedAt: h.CreatedAt})
+		items = append(items, AssistantMemory{ID: h.ID, Text: h.Text, Kind: h.Kind, Score: h.Score, Tags: h.Tags, CreatedAt: h.CreatedAt, SavedFrom: h.SavedFrom})
 	}
 	return AssistantMemories{Items: items, Authority: AuthorityDataOnly}, nil
 }
@@ -239,20 +247,20 @@ func assistantRecords(rows []Record) []AssistantMemory {
 	out := make([]AssistantMemory, 0, len(rows))
 	for _, r := range rows {
 		created := r.CreatedAt
-		out = append(out, AssistantMemory{ID: r.ID, Text: r.Text, Kind: r.Kind, Tags: r.Tags, CreatedAt: &created, Revision: r.Revision})
+		out = append(out, AssistantMemory{ID: r.ID, Text: r.Text, Kind: r.Kind, Tags: r.Tags, CreatedAt: &created, Revision: r.Revision, SavedFrom: r.SavedFrom})
 	}
 	return out
 }
 
-// AssistantList lists active memories in the credential's scope (q, kind, limit and cursor only).
+// AssistantList lists active memories in the credential's scope (q, kind, saved_from, limit and cursor only).
 func (s *Service) AssistantList(ctx context.Context, token string, scope Scope, raw url.Values) (AssistantMemories, error) {
 	q := url.Values{"workspace_id": {scope.WorkspaceID}, "project_id": {scope.ProjectID}}
 	if scope.UserID != "" {
 		q.Set("user_id", scope.UserID)
 	}
 	for key, v := range raw {
-		if !slices.Contains([]string{"q", "kind", "limit", "cursor"}, key) || len(v) != 1 {
-			return AssistantMemories{}, invalidf("query: only q, kind, limit and cursor, once each")
+		if !slices.Contains([]string{"q", "kind", "limit", "cursor", "saved_from"}, key) || len(v) != 1 {
+			return AssistantMemories{}, invalidf("query: only q, kind, saved_from, limit and cursor, once each")
 		}
 		q.Set(key, v[0])
 	}

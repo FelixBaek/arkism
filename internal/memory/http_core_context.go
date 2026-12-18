@@ -40,6 +40,7 @@ func registerCaptureCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetri
 		if !decode(w, r, &in) {
 			return
 		}
+		in.Event.Host = savedFromHostHeader(r)
 		v, e := s.Capture(r.Context(), bearer(r), in)
 		respond(w, v, e)
 	})

@@ -62,6 +62,36 @@ them from paid model executions and from operation of the deployed service.
 The MCP client fixes scope from its configured identity; tool arguments cannot
 replace it. API requests continue to use normal authentication and RLS.
 
+### Where a memory was saved from
+
+Every new memory candidate, memory and source records `saved_from`: a list of labels with
+`agent` (`claude_code`, `codex`, `opencode`, `gemini`, `hermes`, `muse`, ...), `channel` (`mcp`,
+`hook`, `api_key`, `connector`, `app`, `import`, `cli`, `api`), `app` and `host` (`pc` or `server`).
+
+- The agent is what the client claims (the MCP router's `ARKISM_RUNTIME`, the capture event's
+  `origin_product`). Known spellings fold to one id (`claude-code` is `claude_code`); any other
+  name is kept as sent, so a new agent needs no server change. Without `ARKISM_RUNTIME` the router
+  sends no agent rather than a guess.
+- An API key or OAuth connector is read from the credential: the channel is `api_key` or
+  `connector` and `app` is the key's or client's name, whatever the body says.
+- `host` comes from the `X-Arkism-Host` header the host client sends (`ARKISM_CLIENT=pc` is `pc`,
+  otherwise `server`). A write queued offline and sent later carries no host.
+- Approval keeps the candidate's labels; a dream merge keeps each distinct label of the memories it
+  merged. A duplicate capture that merges into an existing candidate does not add the second label.
+- The label never grants or narrows access and recall never ranks by it.
+
+Filter by it with MCP `recall` `saved_from` (`["codex"]`), HTTP `/v1/search` `filters.saved_from`,
+`GET /v1/memories?saved_from=codex`, `POST /v1/memories/query` `saved_from` (with a
+`facets.saved_from` count per name) and the assistant API. An agent id or an app name matches; app
+names ignore case. The desktop app shows the label on each memory and candidate and offers 출처
+under 자세히 in the memory list.
+
+Memories and candidates written before this label existed are filled once when the database is set up (`--init-db`), in
+bounded batches (up to 30 seconds a run; a very large store finishes on the next `--init-db`): `pipeline_version` `claude-code-hook-v1` becomes `claude_code`/`hook`, `created_by`
+`app:<id>` becomes `api_key` with the key's name, the PC capture service becomes `hook` on `pc`, and
+the capture event's product names the agent. Anything else stays unlabelled (`[]`), and no memory
+text changes.
+
 ### Handoff and recovery
 
 `handoff_work` requires `id`, `parent_work_id`, `sender`, `recipient`,

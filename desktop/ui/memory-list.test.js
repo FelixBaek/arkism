@@ -579,3 +579,16 @@ test("approved reach review suppresses a late private page and holds decisions a
   api.renderMemories(); await dom.flush(); btn("제안 기각").click(); env.state.caps.actions.supersede = false; btn("확인").click();
   api.renderMemories(); await dom.flush(); assert.deepEqual(posts, []); assert.equal(btn("제안 기각"), undefined);
 });
+
+test("출처 lists the agents and apps memories were saved from and picks one; an older server sends none and shows no choice", async () => {
+  const env = setup({ savedFromName: (k) => ({ codex: "Codex" }[k] || k) }); const api = await list(env);
+  const { deps, h } = env;
+  Object.assign(env.snap("memories"), { items: [{ id: "m1", text: "a", created_at: now }], total: 1, facets: { kinds: {} } });
+  api.renderMemories();
+  assert.ok(!h.$("#chips .mem-more-pop").querySelectorAll("select").some((s) => s.getAttribute("aria-label") === "출처"));
+  Object.assign(env.snap("memories"), { facets: { kinds: {}, saved_from: { codex: 3, Pickle: 1 } } });
+  api.renderMemories();
+  const from = h.$("#chips .mem-more-pop").querySelectorAll("select").find((s) => s.getAttribute("aria-label") === "출처");
+  assert.deepEqual(from.options.map((o) => o.textContent), ["출처: 모두", "출처: Codex 3", "출처: Pickle 1"]);
+  dom.input(from, "Pickle"); assert.equal(deps.memory.savedFrom, "Pickle");
+});

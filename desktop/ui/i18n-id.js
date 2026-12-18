@@ -6584,7 +6584,13 @@
  "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Sambungkan dokumen Google Drive, Notion, dan Gmail ke ruang ini. Hanya pemilik ruang yang bisa mengubahnya.",
  "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Server ini tidak mendukung layanan tersambung. Perbarui server.",
  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Sinkronisasi otomatis di server mati. Gunakan 'Sinkronkan sekarang' untuk mengambil sendiri.",
- "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Sambungkan dokumen Google Drive, Notion, dan Gmail ke ruang ini."
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Sambungkan dokumen Google Drive, Notion, dan Gmail ke ruang ini.",
+ "기억 도구": "Alat memori",
+ "자동 수집": "Pengambilan otomatis",
+ "커넥터": "Konektor",
+ "명령줄": "Baris perintah",
+ "저장한 곳": "Disimpan dari",
+ "출처: 모두": "Sumber: semua"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7830,7 +7836,8 @@
  "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Halaman masuk {0} sudah dibuka. Setelah mengizinkan, segarkan di sini.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Putuskan {0}? Dokumen yang sudah diimpor tetap ada.",
  "마지막 동기화 {0} · {1}": "Sinkronisasi terakhir {0} · {1}",
- "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya."
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya.",
+ "출처: {0} {1}": "Sumber: {0} {1}"
  },
  "fallback": [
  "현재 순위 기준 보기",

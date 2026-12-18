@@ -6584,7 +6584,13 @@
  "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Kết nối tài liệu Google Drive, Notion và Gmail với không gian này. Chỉ chủ sở hữu không gian mới đổi được.",
  "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Máy chủ này không hỗ trợ dịch vụ kết nối. Hãy cập nhật máy chủ.",
  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Đồng bộ tự động trên máy chủ đang tắt. Dùng 'Đồng bộ ngay' để tự lấy.",
- "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Kết nối tài liệu Google Drive, Notion và Gmail với không gian này."
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Kết nối tài liệu Google Drive, Notion và Gmail với không gian này.",
+ "기억 도구": "Công cụ ghi nhớ",
+ "자동 수집": "Thu thập tự động",
+ "커넥터": "Trình kết nối",
+ "명령줄": "Dòng lệnh",
+ "저장한 곳": "Lưu từ",
+ "출처: 모두": "Nguồn: tất cả"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7830,7 +7836,8 @@
  "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Đã mở trang đăng nhập {0}. Sau khi cho phép, hãy làm mới ở đây.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Ngắt kết nối {0}? Tài liệu đã nhập vẫn được giữ.",
  "마지막 동기화 {0} · {1}": "Lần đồng bộ cuối {0} · {1}",
- "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} tài liệu cần xóa sẽ bị xóa ở lần chạy sau."
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} tài liệu cần xóa sẽ bị xóa ở lần chạy sau.",
+ "출처: {0} {1}": "Nguồn: {0} {1}"
  },
  "fallback": [
  "현재 순위 기준 보기",

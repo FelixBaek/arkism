@@ -52,6 +52,7 @@
         "parameters": [
           {"name": "q", "in": "query", "schema": {"type": "string"}, "description": "Only memories containing this text"},
           {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["user", "decision", "procedural", "lesson"]}},
+          {"name": "saved_from", "in": "query", "schema": {"type": "string", "minLength": 1, "maxLength": 80}, "description": "Only memories saved from this agent id or app name"},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}},
           {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "next_cursor of the previous page"}
         ],
@@ -118,7 +119,8 @@
         "type": "object", "additionalProperties": false, "required": ["query"],
         "properties": {
           "query": {"type": "string", "minLength": 1, "maxLength": 1000},
-          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+          "saved_from": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}, "minItems": 1, "maxItems": 16, "description": "Only memories saved from one of these agent ids (codex, claude_code, ...) or app names (your API key's name, case-insensitive), e.g. when the user asks for what they worked on in Codex"}
         }
       },
       "Memory": {
@@ -130,7 +132,17 @@
           "score": {"type": "number"},
           "tags": {"type": "array", "items": {"type": "string"}},
           "created_at": {"type": "string", "format": "date-time"},
-          "revision": {"type": "integer"}
+          "revision": {"type": "integer"},
+          "saved_from": {"type": "array", "description": "Where the memory was saved from; a label only. Omitted when unknown.", "items": {"$ref": "#/components/schemas/SavedFrom"}}
+        }
+      },
+      "SavedFrom": {
+        "type": "object",
+        "properties": {
+          "agent": {"type": "string", "description": "Agent or assistant id, e.g. codex, claude_code"},
+          "channel": {"type": "string", "description": "mcp, hook, api_key, connector, app, import, cli or api"},
+          "app": {"type": "string", "description": "API key or OAuth client name, read from the credential"},
+          "host": {"type": "string", "enum": ["pc", "server"]}
         }
       },
       "Memories": {

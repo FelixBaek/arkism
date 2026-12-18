@@ -217,6 +217,7 @@ type Record struct {
 	Removal            *Removal                 `json:"removal,omitempty" bson:"removal,omitempty"`
 	Classification     *CandidateClassification `json:"classification,omitempty" bson:"classification,omitempty"`
 	OriginProduct      string                   `json:"origin_product,omitempty" bson:"origin_product,omitempty"`
+	SavedFrom          []SavedFrom              `json:"saved_from,omitempty" bson:"saved_from,omitempty"` // where it was saved from (saved_from.go); server-set, never read from a request
 	SourceRef          string                   `json:"source_ref,omitempty" bson:"source_ref,omitempty"`
 	SourceEventID      string                   `json:"source_event_id,omitempty" bson:"source_event_id,omitempty"`
 	TraceID            string                   `json:"trace_id,omitempty" bson:"trace_id,omitempty"`
@@ -486,6 +487,7 @@ type Hit struct {
 	TrustLevel         string             `json:"trust_level,omitempty" bson:"trust_level,omitempty"`
 	GeneratorModel     string             `json:"generator_model,omitempty" bson:"generator_model,omitempty"`
 	CreatedBy          string             `json:"created_by,omitempty" bson:"created_by,omitempty"`
+	SavedFrom          []SavedFrom        `json:"saved_from,omitempty" bson:"-"` // the memory's saved-from labels (saved_from.go)
 	CreatedAt          *time.Time         `json:"created_at,omitempty" bson:"created_at,omitempty"`
 	Tags               []string           `json:"tags,omitempty" bson:"tags,omitempty"`
 	Digest             string             `json:"digest,omitempty" bson:"digest,omitempty"`

@@ -42,7 +42,7 @@ function setup() {
     inject: { button: () => h.button("주입", "") },
     KINDS: { user: 1, decision: 1, lesson: 1 }, kindLabel: (k) => k || "기억",
     row: (id, tpl, cells, onClick) => { const r = h.el("div", "row"); r.dataset.id = id; r.append(...cells); r.addEventListener("click", onClick); return r; },
-    originOf: () => "Codex", ago: () => "방금", shortDate: (v) => String(v).slice(0, 10), memRepo: () => "",
+    originOf: () => "Codex", withAgent: () => "Codex", ago: () => "방금", shortDate: (v) => String(v).slice(0, 10), memRepo: () => "",
     renderDetail: () => log.push(`detail:${state.selected}`), markSelected: () => log.push("mark"), openDetail: () => log.push("open"),
     virtualList: { mount: ({ container, items, row }) => container.replaceChildren(...items.map(row)), clear: () => log.push("vclear") },
     render: () => log.push("render"), request: async (path) => { calls.push(path); return { nodes: [], edges: [{ from: "c", to: "d", type: "supports" }, { from: "c", to: "zz", type: "supports" }] }; },

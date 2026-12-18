@@ -264,9 +264,9 @@ class ArkismClient(BaseClient):
         """POST /v1/capture/analysis — Report standalone PC capture analysis; headers: X-Arkism-Runtime-Id"""
         return self.request("POST", "/v1/capture/analysis", None, body, headers=headers)
 
-    def capture_claims(self, body=None):
-        """POST /v1/capture — capture claims with optional exact archive provenance"""
-        return self.request("POST", "/v1/capture", None, body)
+    def capture_claims(self, body=None, headers=None):
+        """POST /v1/capture — capture claims with optional exact archive provenance; headers: X-Arkism-Host"""
+        return self.request("POST", "/v1/capture", None, body, headers=headers)
 
     def work_checkpoint_save(self, body=None):
         """POST /v1/work-checkpoints/save — save"""

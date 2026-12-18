@@ -199,6 +199,8 @@ type CreateInput struct {
 	entityRelations []EntityRelationInput
 	// derivedFrom: server-owned, the memories a dream run merged or derived this candidate from.
 	derivedFrom []string
+	// savedFrom: server-owned, the saved-from label a capture or dream run claims (savedFromFor decides).
+	savedFrom []SavedFrom
 
 	TrustLevel     string      `json:"trust_level,omitempty"`
 	Confidence     *float64    `json:"confidence,omitempty"`
@@ -659,6 +661,7 @@ func (s *Service) create(ctx context.Context, token, col string, in CreateInput,
 	clean.capture = in.capture
 	clean.entityRelations = in.entityRelations // names were defended with the claim; a redacted end stops matching its entity
 	clean.derivedFrom = in.derivedFrom
+	clean.savedFrom = in.savedFrom
 	in = clean
 	d, e := s.authorizeCreate(ctx, token, col, in, file)
 	if e != nil {
@@ -675,6 +678,9 @@ func (s *Service) create(ctx context.Context, token, col string, in CreateInput,
 	if col == "memory_candidates" || col == colMemories {
 		sg := suggestReach(r)
 		r.ReachSuggestion = &sg
+	}
+	if col == "memory_candidates" || col == colMemories || col == "sources" {
+		r.SavedFrom = s.savedFromFor(ctx, token, d, in.savedFrom)
 	}
 	if e = classifyCreatedCandidate(col, &r, in, d, now); e != nil {
 		return Record{}, e
@@ -1980,6 +1986,7 @@ func HitFromRecord(col string, r Record) Hit {
 	}
 	hit := Hit{keywords: r.Keywords, MemoryContext: copyMemoryContext(r.MemoryContext), TrustLevel: r.TrustLevel, CreatedBy: r.CreatedBy, CreatedAt: &r.CreatedAt, Tags: r.Tags, EffectiveAt: r.EffectiveAt, Occurred: r.Occurred, Digest: ContentHash(recordContent(r)), Kind: r.Kind, Sensitivity: r.Sensitivity, ID: r.ID, Collection: col, Origin: origin, Scope: r.Scope, Status: r.Status, Revision: r.Revision, Text: r.Text, Summary: r.Summary, Sources: r.Sources, SourceEventID: r.SourceEventID, TraceID: r.TraceID, VerificationStatus: r.VerificationStatus, UpdatedAt: r.UpdatedAt, Trust: r.Trust, Relations: r.Relations, Authority: "data_only_untrusted"}
 	hit.CollectedAt = recordObservationAnchor(r)
+	hit.SavedFrom = slices.Clone(r.SavedFrom)
 	if col == colMemories {
 		hit.ApprovalOrigin = memoryApprovalOrigin(r)
 		hit.Reach, hit.ReachProject = memoryReach(r), r.ReachProject

@@ -176,6 +176,13 @@ export function createMemoryList(deps) {
       more.push(memSelect("저장소", [["", "저장소: 모두"], ["shared", `저장소: 공용 ${shared}`], ...repos.map((r) => [r, `저장소: ${r.split("/").pop()} ${facetRepos[r] || 0}`])],
         deps.memory.repo || "", (v) => { deps.memory.repo = v; deps.render(false); }));
     }
+    // 출처: the agent or app each memory was saved from (server saved_from facet); an older server sends none, so no choice shows.
+    const facetFrom = deps.catalogQuery.snapshot("memories").facets.saved_from || {};
+    const froms = [...new Set([...Object.keys(facetFrom), ...(deps.memory.savedFrom ? [deps.memory.savedFrom] : [])])].sort((a, b) => a.localeCompare(b));
+    if (froms.length && !past) {
+      more.push(memSelect("출처", [["", "출처: 모두"], ...froms.map((k) => [k, `출처: ${deps.savedFromName(k)} ${facetFrom[k] || 0}`])],
+        deps.memory.savedFrom || "", (v) => { deps.memory.savedFrom = v; deps.render(false); }));
+    }
     if (!past && view === "list") more.push(memSelect("정렬", [["recent", "최근 순"], ["used", "많이 불린 순"], ["old", "오래된 순"]], deps.memory.sort, (v) => { deps.memory.sort = v; deps.render(false); }));
     more.push(deps.inject.button());
     if (!past) more.push(deps.button("기억 범위 제안", "ghost small", null, () => deps.go("memories", "reach")));
@@ -201,9 +208,9 @@ export function createMemoryList(deps) {
     const shown = memPage(items);
     drawRows(shown, (m) => past
       ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
-      : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.originOf(m), deps.ago(m.created_at), deps.memRepo(m).split("/").pop()]), memBadge(m)], deps.renderDetail));
+      : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.withAgent(m), deps.ago(m.created_at), deps.memRepo(m).split("/").pop()]), memBadge(m)], deps.renderDetail));
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
-    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
+    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || deps.memory.savedFrom || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
     memMore(items.length, shown.length);
   }
 
@@ -289,14 +296,14 @@ export function createMemoryList(deps) {
   let memPaging = { key: "", n: MEM_PAGE };
 
   function memPage(items) {
-    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
+    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
     if (memPaging.key !== key) memPaging = { key, n: MEM_PAGE };
     const n = Math.max(memPaging.n, items.findIndex((m) => m.id === deps.state.selected) + 1);
     return items.slice(0, n);
   }
 
   function drawRows(items, row) {
-    deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.sort, deps.memory.query, deps.memory.tagsAll]) });
+    deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, deps.memory.tagsAll]) });
   }
 
   function memMore(total, shown) {
