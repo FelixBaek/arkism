@@ -441,6 +441,18 @@ func (s *Service) RunWikiJob(ctx context.Context, token string, scope Scope, id 
 		if r.Status == JobStatusRunning && r.LeaseUntil.After(now) {
 			return ErrConflict
 		}
+		if r.Status == JobStatusRunning && r.Attempts >= wikiMaxAttempts {
+			// Every attempt lost its lease (the run died or hung): stop here
+			// rather than start another run that may die the same way.
+			releaseExpiredLease(&r, now)
+			prev := r.Revision
+			r.Revision++
+			if err = tx.Replace(ctx, "jobs", r, prev); err != nil {
+				return err
+			}
+			claimed = r
+			return nil
+		}
 		r.Status, r.LeaseUntil, r.LeaseToken, r.UpdatedAt = JobStatusRunning, now.Add(wikiJobLease), ID(), now
 		r.Attempts++
 		prev := r.Revision

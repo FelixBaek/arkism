@@ -581,7 +581,7 @@ func (p *Postgres) writePayload(ctx context.Context, c string, r Record, fenceOn
 	}
 	keys := []string{"memory_reference_fence", "run_call_fence"}
 	if !fenceOnly {
-		keys = append(keys, "revision", "status", "kind", "updated_at", "lease_until", "lease_token", "attempts", "run_at")
+		keys = append(keys, "revision", "status", "kind", "updated_at", "lease_until", "lease_token", "attempts", "run_at", "job_error")
 	}
 	for _, key := range keys {
 		if value, ok := values[key]; ok {
@@ -793,6 +793,7 @@ func (p *Postgres) FinishJob(ctx context.Context, r Record, success bool) error 
 		cur.LeaseToken = ""
 		cur.LeaseUntil = time.Time{}
 		cur.UpdatedAt = now
+		cur.JobError = r.JobError
 		cur.Revision++
 		if success {
 			cur.Status = JobStatusDone

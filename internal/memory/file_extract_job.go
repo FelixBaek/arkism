@@ -287,7 +287,11 @@ func (s *Service) nextExtractChunk(ctx context.Context, token string, d Decision
 func (s *Service) failExtractJob(ctx context.Context, r Record, runErr error) (Record, error, error) {
 	code, _ := errorResponse(runErr)
 	r.FileExtract.Error, r.Status = code, JobStatusFailed
-	r, err := s.saveExtractJob(ctx, r)
+	// The run often fails because its request was cancelled or timed out; a
+	// save under that context fails too and left the job "running" for good.
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	r, err := s.saveExtractJob(saveCtx, r)
 	return r, runErr, err
 }
 
