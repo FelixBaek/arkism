@@ -587,8 +587,16 @@ func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
 		if output, err = winSendPrompt(origin, pending); err != nil {
 			return nil, err
 		}
-	} else if output, err = winSendHook(origin, data); err != nil {
-		return nil, err
+	} else {
+		// Stop and SessionEnd carry the transcript lines the server needs to prove queued prompts.
+		sent := winRelayAttach(origin, &event)
+		if sent != nil {
+			data = []byte(dumps(event))
+		}
+		if output, err = winSendHook(origin, data); err != nil {
+			return nil, err
+		}
+		output = winRelayReceipt(origin, output, sent)
 	}
 	if origin == "zcode" {
 		// The exporter uses a nonblocking OS lock; the hook never waits on DB work.

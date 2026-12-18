@@ -5,7 +5,15 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-- Nothing yet.
+- PC agents connected to a server capture their turns again. Their prompts were queued
+  on the server but the transcripts that prove them stayed on the PC, so every PC prompt
+  waited a week and expired. The PC launcher now sends each Claude Code and Codex
+  transcript's complete lines with its Stop and SessionEnd hooks (bounded chunks,
+  checked against the session, never for transcripts with a typed `<private>` mark), the
+  server keeps them in its PC inbox, and the unchanged evidence check ties each prompt to
+  its exact transcript line. A prompt that is not in the transcript is still refused.
+  Prompts already queued are filled in by later hooks once the server and the PC app are
+  both updated; any left without a transcript expire after seven days as before.
 
 ## [0.1.42](https://github.com/FelixBaek/arkism/releases/tag/v0.1.42) — 2026-12-18
 

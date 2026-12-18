@@ -22,6 +22,27 @@ transcripts too. In server mode, the synced PC inbox remains separate:
 `ARKISM_PC_LOCAL=1`, local roots are used once with the existing PC label.
 Device labels and relative paths used in archive identities are unchanged.
 
+## PC agents in server mode
+
+When the app connects the PC to a server, a PC agent's hook runs on the server
+over SSH, so prompts are queued there while Claude Code and Codex transcripts
+stay on the PC. A prompt is captured only after the drain finds it, by hash, in
+exactly one transcript of that session under `ARKISM_PC_SESSIONS`. The PC
+launcher (`arkism windows hook`) fills that inbox itself: each Stop and
+SessionEnd hook carries the next complete lines of the session's transcript
+(at most 4 MiB per transcript per hook) and, after the server's first answer,
+of one other PC session whose queued prompts are still waiting. The server
+keeps the lines byte for byte at the transcript's path relative to the PC's
+own folder (`claude-projects/<project>/<session>.jsonl`,
+`codex-sessions/<yyyy>/<mm>/<dd>/rollout-…-<session>.jsonl`), checks that
+they name the session, and answers with the size it holds; a copy that stops
+matching the PC is removed and sent again. Transcripts with a typed
+`<private>` mark are never relayed, so their prompts are not captured.
+Nothing else changes: a prompt that is not in the relayed transcript waits and
+expires after seven days as before. Jobs queued before an upgrade are filled
+in by the next hooks of any PC session once both the server binary and the PC
+app are updated.
+
 ## Moving between operating-system users
 
 First inspect the actual producer process user, HOME and CODEX_HOME, and the

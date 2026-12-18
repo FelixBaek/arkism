@@ -384,7 +384,12 @@ func evidenceTranscriptSession(path, origin string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	r := bufio.NewReaderSize(f, 1<<16)
+	return evidenceReaderSession(f, origin)
+}
+
+// evidenceReaderSession is evidenceTranscriptSession over transcript bytes not yet on disk.
+func evidenceReaderSession(source io.Reader, origin string) (string, error) {
+	r := bufio.NewReaderSize(source, 1<<16)
 	for range 8 {
 		raw, err := readLine(r, 2*archiveChunk+1)
 		if err != nil {
