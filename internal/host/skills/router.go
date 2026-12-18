@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -436,6 +437,21 @@ func isUnder(child, parent string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
+// shownSourcePath is the import path load_skill shows. A relative path, or an absolute one
+// under this machine's skill root, is kept. An absolute path anywhere else was recorded on
+// the machine that imported the skill (a restored store keeps another host's paths): it is
+// not a file here, so only its last two parts (folder/SKILL.md) are shown. The full path
+// still decides nothing but local bundle lookup, which ignores paths outside the root.
+func shownSourcePath(p string) string {
+	slashed := strings.ReplaceAll(p, "\\", "/")
+	absolute := strings.HasPrefix(slashed, "/") || filepath.IsAbs(p) || len(slashed) > 2 && slashed[1] == ':' && slashed[2] == '/'
+	if p == "" || !absolute || isUnder(resolve(p), resolve(host.SkillsRoot)) {
+		return p
+	}
+	parts := strings.Split(strings.Trim(slashed, "/"), "/")
+	return strings.Join(parts[max(0, len(parts)-2):], "/")
+}
+
 // localBundle is the folder a skill ships with (scripts/, agents/, references/) when it lives under
 // the skill root, or nil. A plugin-style skill keeps scripts next to its .claude-plugin.
 func localBundle(sourcePath string) host.Obj {
@@ -523,15 +539,40 @@ func pyJoin(a, b string) string {
 const unavailableCompanions = "이 버전에는 저장된 보조 파일 묶음이 없고 이 PC에서도 연결된 스킬 폴더를 열 수 없습니다. 본문에 표시된 누락 경로는 Arkism 스킬 상세의 ‘버전 기록 · 찾기’에서 다른 버전의 파일을 조회할 수 있습니다."
 
 // readSkillFile reads one text file of a loaded skill's bundle (read-only, confined to the bundle root).
+// loadedRef finds what load_skill served this session under ref: the exact ref it
+// returned (id@N, or id@N#trial), or a plain skill id when exactly one version of
+// that skill was loaded. Anything else names the refs to use.
+func loadedRef(ref string) (string, loadedSkill, error) {
+	if loaded, ok := loadedSkills[ref]; ok {
+		return ref, loaded, nil
+	}
+	var refs []string
+	if ref != "" && !strings.ContainsAny(ref, "@#") {
+		for k := range loadedSkills {
+			if strings.HasPrefix(k, ref+"@") {
+				refs = append(refs, k)
+			}
+		}
+	}
+	slices.Sort(refs)
+	switch len(refs) {
+	case 1:
+		return refs[0], loadedSkills[refs[0]], nil
+	case 0:
+		return "", loadedSkill{}, errors.New("load_skill this skill first in this session, then pass the ref it returned (for example skill-id@2)")
+	}
+	return "", loadedSkill{}, errors.New("several versions of this skill were loaded in this session; pass one of these refs: " + strings.Join(refs, ", "))
+}
+
 func readSkillFile(ref, path string) (host.Obj, error) {
 	// The path can come from a remote caller: refuse an absolute one or any parent step before it
 	// touches the file system (the bundle check below still confines the resolved file).
 	if filepath.IsAbs(path) || filepath.VolumeName(path) != "" || strings.Contains(path, "..") {
 		return nil, errors.New("not_found: path must be a file inside the skill bundle")
 	}
-	loaded, ok := loadedSkills[ref]
-	if !ok {
-		return nil, errors.New("read_skill_file this ref first (load_skill it in this session)")
+	ref, loaded, err := loadedRef(ref)
+	if err != nil {
+		return nil, err
 	}
 	item := loaded.item
 	if _, pinned := item["bundle"]; pinned {
@@ -782,9 +823,14 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 	}
 	loadedSkills[loadedRef] = loadedSkill{item, time.Now().UTC()}
 	markRoute(pyStr(item["version_id"]), "loaded")
-	result := host.Obj{{Key: "id", Value: item["skill_id"]}, {Key: "name", Value: item["name"]}, {Key: "path", Value: getOr(provenance, "source_path", "")},
+	shownPath := shownSourcePath(str(provenance["source_path"]))
+	shown := maps.Clone(provenance)
+	if _, ok := shown["source_path"]; ok {
+		shown["source_path"] = shownPath
+	}
+	result := host.Obj{{Key: "id", Value: item["skill_id"]}, {Key: "name", Value: item["name"]}, {Key: "path", Value: shownPath},
 		{Key: "ref", Value: loadedRef}, {Key: "version", Value: item["resolved_version"]}, {Key: "content_hash", Value: item["content_hash"]},
-		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: provenance},
+		{Key: "validation_status", Value: item["validation_status"]}, {Key: "requirements", Value: item["requirements"]}, {Key: "provenance", Value: shown},
 		{Key: "resolution_mode", Value: getOr(item, "resolution_mode", "hub")}, {Key: "trial_id", Value: item["trial_id"]},
 		{Key: "trial_status", Value: item["trial_status"]}, {Key: "bundle", Value: listing}, {Key: "content", Value: item["instructions"]}}
 	if arm, ok := item["canary"]; ok {
@@ -818,9 +864,9 @@ func isoMillis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.
 // status, duration and a fixed error code only. The hub refuses a version/hash it never served.
 func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error) {
 	runtime := routerRuntime
-	loaded, ok := loadedSkills[ref]
-	if !ok {
-		return nil, errors.New("load_skill this ref first (use the ref it returned)")
+	ref, loaded, err := loadedRef(ref)
+	if err != nil {
+		return nil, err
 	}
 	if !containsStr(usageRuntimes, runtime) {
 		return nil, errors.New("runtime must be one of " + strings.Join(usageRuntimes, ", "))

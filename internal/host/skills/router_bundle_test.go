@@ -312,3 +312,47 @@ func TestProtectedCompanionFromHubAndHistoricalCache(t *testing.T) {
 	s.hub.offline.Store(true)
 	check()
 }
+
+// read_skill_file and record_skill_usage take the plain skill id when one version of it
+// was loaded in this session; otherwise the error names the refs to use.
+func TestLoadedRefAcceptsAPlainIDOfOneLoadedVersion(t *testing.T) {
+	old := loadedSkills
+	t.Cleanup(func() { loadedSkills = old })
+	loadedSkills = map[string]loadedSkill{"team/review@2": {item: map[string]any{"skill_id": "team/review"}}}
+	if ref, _, err := loadedRef("team/review"); err != nil || ref != "team/review@2" {
+		t.Fatalf("plain id: %q %v", ref, err)
+	}
+	if ref, _, err := loadedRef("team/review@2"); err != nil || ref != "team/review@2" {
+		t.Fatalf("exact ref: %q %v", ref, err)
+	}
+	if _, _, err := loadedRef("team/review@1"); err == nil || !strings.Contains(err.Error(), "ref it returned") {
+		t.Fatalf("another version: %v", err)
+	}
+	if _, _, err := loadedRef("team/rev"); err == nil {
+		t.Fatal("a prefix of an id matched")
+	}
+	loadedSkills["team/review@3"] = loadedSkill{item: map[string]any{"skill_id": "team/review"}}
+	if _, _, err := loadedRef("team/review"); err == nil || !strings.Contains(err.Error(), "team/review@2, team/review@3") {
+		t.Fatalf("two versions: %v", err)
+	}
+}
+
+// load_skill shows an import path recorded on another machine only as folder/SKILL.md.
+func TestShownSourcePathHidesForeignAbsolutePaths(t *testing.T) {
+	root := t.TempDir()
+	old := host.SkillsRoot
+	host.SkillsRoot = root
+	t.Cleanup(func() { host.SkillsRoot = old })
+	local := filepath.Join(root, "review", "SKILL.md")
+	for in, want := range map[string]string{
+		"/root/003-agent-skills/team/review/SKILL.md": "review/SKILL.md",
+		`C:\Users\old\skills\review\SKILL.md`:         "review/SKILL.md",
+		"skills/review/SKILL.md":                      "skills/review/SKILL.md",
+		local:                                         local,
+		"":                                            "",
+	} {
+		if got := shownSourcePath(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
