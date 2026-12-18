@@ -132,7 +132,7 @@ func (o gitopsOpts) query() string {
 
 func gitopsMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	p := newArgs("skill-gitops", stderr)
-	base := p.str("--url", host.Env("ARKISM_URL", host.DefaultURL))
+	base := p.str("--url", host.ClientSetting("ARKISM_URL", host.DefaultURL))
 	tokenFile := p.str("--token-file", host.Env("ARKISM_TOKEN_FILE", "/srv/arkism/config/owner.token"))
 	workspace := p.str("--workspace", "default")
 	project := p.str("--project", "default")

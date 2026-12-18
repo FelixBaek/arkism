@@ -27,8 +27,8 @@ const (
 // Settings shared by every tool that talks to the Arkism API.
 var (
 	Home      = homeDir()
-	BaseURL   = strings.TrimRight(Env("ARKISM_URL", DefaultURL), "/")
-	TokenFile = Env("ARKISM_TOKEN_FILE", "/srv/arkism/config/owner.token")
+	BaseURL   = strings.TrimRight(ClientSetting("ARKISM_URL", DefaultURL), "/")
+	TokenFile = ClientSetting("ARKISM_TOKEN_FILE", "/srv/arkism/config/owner.token")
 	// CaptureState is the capture client's state dir (spool, metrics).
 	CaptureState = Env("ARKISM_CAPTURE_STATE", filepath.Join(Home, ".local/state/arkism-capture"))
 	// ClaudeBin is the Claude Code CLI the capture client runs for extraction.
@@ -75,6 +75,56 @@ func homeDir() string {
 	}
 	h, _ := os.UserHomeDir()
 	return h
+}
+
+// DefaultClientConfig is the optional client settings file of a server install. A Docker
+// install whose API is published on another address writes ARKISM_URL there once, so
+// the arkism tool run over SSH (hooks, the skill router) finds the API without a wrapper.
+const DefaultClientConfig = "/srv/arkism/config/client.env"
+
+// clientConfigKeys are the settings the client file may hold; every other line is ignored.
+var clientConfigKeys = map[string]bool{"ARKISM_URL": true, "ARKISM_TOKEN_FILE": true}
+
+// ClientSetting is name from the environment when set (an empty value counts as set,
+// like Env), else from the client settings file (ARKISM_CONFIG, default
+// DefaultClientConfig; a missing or unreadable file is no file), else def.
+func ClientSetting(name, def string) string {
+	if v, ok := os.LookupEnv(name); ok {
+		return v
+	}
+	if v, ok := readClientConfig(Env("ARKISM_CONFIG", DefaultClientConfig))[name]; ok {
+		return v
+	}
+	return def
+}
+
+// readClientConfig reads KEY=VALUE lines (blank lines and # comments skipped, an
+// optional "export " prefix and one pair of surrounding quotes removed).
+func readClientConfig(path string) map[string]string {
+	out := map[string]string{}
+	if path == "" {
+		return out
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) > 64<<10 {
+		return out
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if !ok || !clientConfigKeys[key] {
+			continue
+		}
+		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		out[key] = value
+	}
+	return out
 }
 
 // Env is os.getenv(name, def): an empty value counts as set, like Python.

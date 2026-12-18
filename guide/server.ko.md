@@ -30,6 +30,12 @@
 
 6. `/srv/arkism/bin/arkism connect-info`가 접속 정보를 JSON으로 보여 주면 준비가 끝났어요.
 
+API가 `http://127.0.0.1:8091`이 아닌 곳에 열려 있으면(예: Docker 설치에서 다른 포트로 연 경우) `/srv/arkism/config/client.env`에 한 번 적어 두세요. 앱은 SSH로 `arkism`을 실행할 때 셸 설정 파일을 읽지 않으므로, 이 파일이 없으면 "서버를 읽을 수 없음"으로 실패해요. 환경 변수가 있으면 그 값이 먼저예요.
+
+```bash
+printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/client.env >/dev/null
+```
+
 이미 설치한 서버를 올릴 때는 새 바이너리로 `memoryd --init-db`를 먼저 돌려요(마이그레이션 `0006_named_entities`). AI 정리·주제 요약·물어보기·파일 추출은 서버 모델 설정이, 웹훅은 `MEMORY_WEBHOOK_KEY`가 있어야 해요. 토큰에 권한을 하나씩 적었다면 새 권한도 더해요. 자세한 목록은 [Upgrade to the memory review features](server.md#upgrade-to-the-memory-review-features)에 있어요.
 
 ## PC에서 할 일
