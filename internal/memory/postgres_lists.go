@@ -123,6 +123,10 @@ func (p *Postgres) ListMemories(ctx context.Context, in MemoryListInput) ([]Reco
 		w += " AND " + fmt.Sprintf(pgTagsMatch["all_strict"], len(args)+6)
 		args = append(args, in.TagsAll)
 	}
+	if in.SavedFrom != "" {
+		w += " AND " + fmt.Sprintf(pgSavedFromMatch, len(args)+6)
+		args = append(args, []string{in.SavedFrom})
+	}
 	if in.Tag != "" {
 		w += fmt.Sprintf(` AND doc->'tags' ? $%d`, len(args)+6)
 		args = append(args, in.Tag)

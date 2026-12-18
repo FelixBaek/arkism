@@ -244,7 +244,8 @@ func postJSON(path string, payload any, tokenFile string, refused func(int, []by
 	if path == "/v1/skills/route" {
 		req.Header.Set("X-Arkism-Skill-Max-Chars", strconv.Itoa(max(0, host.SkillMaxChars)))
 	}
-	req.Header.Set("X-Arkism-Transport", "mcp") // audit events name the MCP router as their transport
+	req.Header.Set("X-Arkism-Transport", "mcp")         // audit events name the MCP router as their transport
+	req.Header.Set("X-Arkism-Host", host.MachineKind()) // the saved-from label's machine
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
 	if failed := (*host.HTTPError)(nil); errors.As(err, &failed) {
@@ -1228,19 +1229,8 @@ func numberOption(opts, out map[string]any, key string, most float64) error {
 
 // recallFilterOptions checks min_score (0..1) and tags with tags_match into out; the
 // server re-validates both (tag text, secrets, modes).
-func recallFilterOptions(opts, out map[string]any) error {
-	if v, ok := opts["min_score"]; ok && v != nil {
-		n, isNum := v.(json.Number)
-		f, err := n.Float64()
-		if !isNum || err != nil || f < 0 || f > 1 {
-			return errors.New("min_score must be a number from 0 to 1")
-		}
-		out["min_score"] = n
-	}
-	if err := numberOption(opts, out, "recency_weight", 2); err != nil {
-		return err
-	}
-	filters := map[string]any{}
+// tagsArg passes recall's tags and tags_match on as search filters.
+func tagsArg(opts, filters map[string]any) error {
 	if v, ok := opts["tags"]; ok && v != nil {
 		list, isList := v.([]any)
 		if !isList || len(list) == 0 || len(list) > 32 || slices.ContainsFunc(list, func(t any) bool { s, isStr := t.(string); return !isStr || s == "" || len(s) > 128 }) {
@@ -1254,8 +1244,40 @@ func recallFilterOptions(opts, out map[string]any) error {
 		}
 		filters["tags_match"] = v
 	}
-	if err := tagGroupsArg(opts, filters); err != nil {
+	return nil
+}
+
+// savedFromArg passes recall's saved_from (agent ids or app names) on as a search filter.
+func savedFromArg(opts, filters map[string]any) error {
+	v, ok := opts["saved_from"]
+	if !ok || v == nil {
+		return nil
+	}
+	list, isList := v.([]any)
+	if !isList || len(list) == 0 || len(list) > 16 || slices.ContainsFunc(list, func(t any) bool { s, isStr := t.(string); return !isStr || s == "" || len(s) > 80 }) {
+		return errors.New("saved_from must list 1 to 16 agent or app names, such as codex or claude_code")
+	}
+	filters["saved_from"] = list
+	return nil
+}
+
+func recallFilterOptions(opts, out map[string]any) error {
+	if v, ok := opts["min_score"]; ok && v != nil {
+		n, isNum := v.(json.Number)
+		f, err := n.Float64()
+		if !isNum || err != nil || f < 0 || f > 1 {
+			return errors.New("min_score must be a number from 0 to 1")
+		}
+		out["min_score"] = n
+	}
+	if err := numberOption(opts, out, "recency_weight", 2); err != nil {
 		return err
+	}
+	filters := map[string]any{}
+	for _, arg := range []func(opts, filters map[string]any) error{tagsArg, tagGroupsArg, savedFromArg} {
+		if err := arg(opts, filters); err != nil {
+			return err
+		}
 	}
 	if len(filters) > 0 {
 		out["filters"] = filters
@@ -1349,7 +1371,7 @@ func recallShape(found []any) ([]any, error) {
 		}
 		m["conflict_pending"] = truthy(m["conflict_pending"]) || truthy(m["conflict_id"])
 		kept := host.Obj{}
-		for _, k := range []string{"id", "revision", "kind", "reach", "status", "text", "updated_at", "effective_at", "occurred", "collected_at", "sources", "memory_context", "conflict_pending", "pending_correction", "valid_to_proposal", "supersedes", "superseded_by", "score", "lanes", "vector_match", "explain", "source_traces", "entities"} {
+		for _, k := range []string{"id", "revision", "kind", "reach", "status", "text", "updated_at", "effective_at", "occurred", "collected_at", "sources", "memory_context", "conflict_pending", "pending_correction", "valid_to_proposal", "supersedes", "superseded_by", "score", "lanes", "vector_match", "explain", "source_traces", "entities", "saved_from"} {
 			if v, ok := m[k]; ok && v != nil {
 				kept = append(kept, host.KV{Key: k, Value: v})
 			}
@@ -1398,10 +1420,9 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr([]string{"user", "decision", "procedural", "lesson"}, str(kind)) || !isString(kind) {
 		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
 	}
-	origin := routerRuntime
-	if origin == "" {
-		origin = "codex"
-	}
+	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
+	// (mcp_client) rather than a guess. host says which machine ran the client, for the saved-from label.
+	origin := cmp.Or(routerRuntime, "mcp_client")
 	// No "reason": the server keeps it as the memory's summary, so a review notice would outlive the approval.
 	claim := map[string]any{"subject": "memory", "text": pyStrip(t), "kind": kind, "basis": cmp.Or(basis, "inferred")}
 	for k, v := range labels {

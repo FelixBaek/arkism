@@ -19,6 +19,8 @@ test('whole-catalog query and next page retain filters and bounded transfer', as
  assert.equal(calls[1].body.kind,'procedural');assert.equal(calls[1].body.repository,'far-repo');assert.equal(calls[1].body.sort,'old');assert.equal(calls[1].body.limit,50);
  assert.deepEqual(calls[1].body.tags_all,['Shift A','lab']);
  state.tagsAll=[];await catalog.more('memories');assert.equal(calls[2].body.tags_all,undefined);assert.equal(calls[2].body.cursor,undefined);
+ assert.equal(calls[2].body.saved_from,undefined,'no saved_from unless picked: an older server refuses the field');
+ state.savedFrom='codex';await catalog.more('memories');assert.equal(calls[3].body.saved_from,'codex');
 });
 test('refreshed selection wins over pinned data; late old-scope replies stay hidden',async()=>{
  const {createCatalogQuery}=await import('./modules/catalogQuery.mjs');const state=identity();let release,version=1;

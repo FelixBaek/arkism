@@ -47,7 +47,8 @@ export function createMemoryDetail(deps) {
       ["들어가는 때", deps.standing(m) ? "대화를 시작할 때마다" : "질문과 관련 있을 때만"],
       ["쓰는 곳", m.scope?.agent_id ? `에이전트 ${m.scope.agent_id}` : "모든 에이전트 · 내 기억"],
       [deps.standing(m) ? "횟수" : `최근 ${deps.memUse()?.days || 7}일`, uses],
-      ["저장 방식", deps.savedHow(m)]
+      ["저장 방식", deps.savedHow(m)],
+      ...(deps.savedFromDetail?.(m) ? [["저장한 곳", deps.savedFromDetail(m)]] : []) // the agent or app it came from (server saved_from)
     ]));
     if (!deps.standing(m) && u) use.append(deps.el("p", "meta", "질문에 자료로 들어간 횟수예요. 최근 30일만 세요."));
     body.append(use);

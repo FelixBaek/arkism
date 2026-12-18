@@ -269,6 +269,9 @@ func pgCriteria(criteria SearchCriteria, start int) (string, []any) {
 		if len(f.CreatedBy) > 0 {
 			add("doc->>'created_by' = ANY($%d::text[])", f.CreatedBy)
 		}
+		if len(f.SavedFrom) > 0 {
+			add(pgSavedFromMatch, f.SavedFrom)
+		}
 		if len(f.GeneratorModels) > 0 {
 			add("doc->'generator'->>'model' = ANY($%d::text[])", f.GeneratorModels)
 		}

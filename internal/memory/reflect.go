@@ -217,7 +217,7 @@ func (r *reflectRun) inView(h Hit) bool {
 		created = *h.CreatedAt
 	}
 	c := SearchCriteria{Filters: &SearchFilters{CreatedBy: f.CreatedBy, CreatedFrom: f.CreatedFrom, CreatedTo: f.CreatedTo}}
-	return h.Collection != colMentalModels && c.matchesIdentity(h.CreatedBy, "", nil) && c.matches(h.Kind, nil, created, time.Time{})
+	return h.Collection != colMentalModels && c.matchesIdentity(h.CreatedBy, "", nil, nil) && c.matches(h.Kind, nil, created, time.Time{})
 }
 
 func validReflectInput(in *ReflectInput) bool {

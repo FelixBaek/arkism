@@ -30,6 +30,8 @@ type MemoryListInput struct {
 	// Tag lists only memories carrying this tag (the reflect reread follows a session tag); not a request field.
 	Tag     string   `json:"-"`
 	TagsAll []string `json:"tags_all,omitempty"`
+	// SavedFrom lists only memories saved from this agent or app (saved_from.go savedFromMatches).
+	SavedFrom string `json:"saved_from,omitempty"`
 }
 type MemoryPage struct {
 	Items      []Record `json:"items"`
@@ -55,6 +57,13 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 			return in, "", e
 		}
 		in.TagsAll = tags
+	}
+	if in.SavedFrom != "" {
+		saved, ok := normalizeSavedFromFilter([]string{in.SavedFrom})
+		if !ok {
+			return in, "", ErrInvalid
+		}
+		in.SavedFrom = saved[0]
 	}
 	in.Query = strings.TrimSpace(in.Query)
 	if in.Cursor == "" {
@@ -103,12 +112,13 @@ func parseMemoryListQuery(raw string) (MemoryListInput, error) {
 		return in, ErrInvalid
 	}
 	for k, v := range q {
-		if len(v) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case", "tags_all"}, k) {
+		if len(v) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case", "tags_all", "saved_from"}, k) {
 			return in, ErrInvalid
 		}
 	}
 	in = MemoryListInput{Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, Query: q.Get("q"), Kind: q.Get("kind"), Status: q.Get("status"), Cursor: q.Get("cursor"), Limit: 20}
-	for _, key := range []string{"q", "kind", "status"} {
+	in.SavedFrom = q.Get("saved_from")
+	for _, key := range []string{"q", "kind", "status", "saved_from"} {
 		if v, ok := q[key]; ok && v[0] == "" {
 			return in, ErrInvalid
 		}
@@ -162,7 +172,8 @@ func memoryListTextMatches(r Record, in MemoryListInput) bool {
 }
 func memoryListMatches(r Record, in MemoryListInput) bool {
 	return r.Scope == in.Scope && !r.ContentErased && !r.PrivacyQuarantined && (in.IncludeInactive || live(r)) && (in.Status == "" || r.Status == in.Status) && (in.Kind == "" || r.Kind == in.Kind) && memoryListTextMatches(r, in) &&
-		(in.ProjectKey == nil || reachVisible(memoryReach(r), r.ReachProject, *in.ProjectKey)) && (in.UpdatedSince == nil || r.UpdatedAt.After(*in.UpdatedSince)) && memoryListTagMatch(r, in)
+		(in.ProjectKey == nil || reachVisible(memoryReach(r), r.ReachProject, *in.ProjectKey)) && (in.UpdatedSince == nil || r.UpdatedAt.After(*in.UpdatedSince)) && memoryListTagMatch(r, in) &&
+		(in.SavedFrom == "" || savedFromMatches(r.SavedFrom, []string{in.SavedFrom}))
 }
 
 func (s *Service) ListMemories(ctx context.Context, token string, in MemoryListInput) (MemoryPage, error) {

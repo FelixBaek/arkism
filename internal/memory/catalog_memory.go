@@ -166,9 +166,24 @@ func filterMemoryCatalog(rows []Record, in CatalogQueryInput, candidates bool, u
 		if in.Kind != "" && row.Kind != in.Kind || in.Repository != "" && repo != in.Repository && !(in.Repository == "shared" && repo == "") {
 			continue
 		}
+		if !savedFromCatalog(row, in, facets) {
+			continue
+		}
 		items = append(items, row)
 	}
 	return items
+}
+
+// savedFromCatalog counts the row under each agent or app it was saved from, before its own filter so the
+// choices stay listed while one is picked, and says whether the row passes that filter.
+func savedFromCatalog(row Record, in CatalogQueryInput, facets *CatalogFacets) bool {
+	for _, key := range savedFromKeys(row.SavedFrom) {
+		if facets.SavedFrom == nil {
+			facets.SavedFrom = map[string]int{}
+		}
+		facets.SavedFrom[key]++
+	}
+	return in.SavedFrom == "" || savedFromMatches(row.SavedFrom, []string{in.SavedFrom})
 }
 
 func catalogReportedUnused(id string, in CatalogQueryInput, tools *AgentTools) bool {

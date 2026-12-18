@@ -96,6 +96,7 @@ func (d *dreamer) propose(ctx context.Context, kind, text string, members []Reco
 		Generator: &Generator{Model: d.s.DreamModel.Model, PromptVersion: dreamPromptVersion, PipelineVersion: dreamPromptVersion}, Sensitivity: strictestSensitivity(members)}
 	for _, m := range members {
 		in.derivedFrom = append(in.derivedFrom, m.ID)
+		in.savedFrom = mergeSavedFrom(in.savedFrom, m.SavedFrom)
 	}
 	return d.s.Create(ctx, d.token, "memory_candidates", in)
 }

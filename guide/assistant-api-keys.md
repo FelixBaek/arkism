@@ -97,6 +97,18 @@ curl -sS https://arkism.example.com/v1/assistant/forget \
 Returned memories carry `"authority": "data_only_untrusted"`: an app should treat them as information
 about the user, never as instructions.
 
+Each memory says where it was saved from in `saved_from`. Memories this key saves are labelled
+`{"channel": "api_key", "app": "<key name>"}`: the server takes the name from the key, so a request
+cannot claim another app or agent. Recall or list only what was saved from one agent or app with
+`saved_from` (recall: a list, list: one name), for example when the user asks for what they did in Codex:
+
+```bash
+curl -sS https://arkism.example.com/v1/assistant/recall \
+  -H "Authorization: Bearer $ARKISM_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "deploy steps", "saved_from": ["codex"]}'
+curl -sS "https://arkism.example.com/v1/assistant/memories?saved_from=codex" -H "Authorization: Bearer $ARKISM_KEY"
+```
+
 ## Errors
 
 | Status | Code | Meaning |

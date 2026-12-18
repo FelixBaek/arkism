@@ -6584,7 +6584,13 @@
  "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.": "Reliez des documents Google Drive, Notion et Gmail à cet espace. Seul le propriétaire de l'espace peut le modifier.",
  "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "Ce serveur ne prend pas en charge les services connectés. Mettez le serveur à jour.",
  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "La synchronisation automatique est désactivée sur le serveur. Utilisez « Synchroniser maintenant » pour récupérer vous-même.",
- "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Reliez des documents Google Drive, Notion et Gmail à cet espace."
+ "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Reliez des documents Google Drive, Notion et Gmail à cet espace.",
+ "기억 도구": "Outil de mémoire",
+ "자동 수집": "Capture automatique",
+ "커넥터": "Connecteur",
+ "명령줄": "Ligne de commande",
+ "저장한 곳": "Enregistré depuis",
+ "출처: 모두": "Origine : toutes"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7830,7 +7836,8 @@
  "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Page de connexion de {0} ouverte. Après avoir autorisé l'accès, actualisez ici.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Déconnecter {0} ? Les documents importés restent.",
  "마지막 동기화 {0} · {1}": "Dernière synchronisation {0} · {1}",
- "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents à supprimer seront retirés au prochain passage."
+ "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents à supprimer seront retirés au prochain passage.",
+ "출처: {0} {1}": "Origine : {0} {1}"
  },
  "fallback": [
  "현재 순위 기준 보기",

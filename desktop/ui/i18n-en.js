@@ -7871,3 +7871,12 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Disconnect {0}? Imported documents stay.",
   "마지막 동기화 {0} · {1}": "Last sync {0} · {1}",
   "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents to delete will be removed in the next run." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "기억 도구": "Memory tool",
+  "자동 수집": "Auto capture",
+  "커넥터": "Connector",
+  "명령줄": "Command line",
+  "저장한 곳": "Saved from",
+  "출처: 모두": "Source: all" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "출처: {0} {1}": "Source: {0} {1}" });

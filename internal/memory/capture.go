@@ -41,6 +41,9 @@ type CaptureEvent struct {
 	SessionID     string     `json:"session_id,omitempty"`
 	TraceID       string     `json:"trace_id,omitempty"`
 	OccurredAt    *time.Time `json:"occurred_at"`
+	// Host is the machine the client ran on, pc or server, from its X-Arkism-Host header (saved_from.go);
+	// a label only. Not a body field, so a newer client still talks to an older server.
+	Host string `json:"-"`
 }
 
 type CaptureClaim struct {
@@ -473,6 +476,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 		EffectiveAt: c.effectiveAt, ExpiresAt: cmp.Or(c.expiresAt, claimExpiry(c, time.Now())),
 		Sources: canonicalSources, Confidence: c.Confidence, Generated: true, Generator: in.Generator,
 		SourceEventID: src.ID, Relations: c.SourceRefs, OnSecret: "block", Classification: c.classification(),
+		savedFrom: captureSavedFrom(in),
 	})
 	if err != nil {
 		if c.Supersedes != nil || !errors.Is(err, ErrConflict) {
@@ -691,6 +695,7 @@ func (s *Service) captureEnsurePreparation(ctx context.Context, token string, in
 		Scope:           scope, Kind: "message", Text: sourceText, Generator: sourceGenerator, Generated: sourceGenerator != nil, OriginProduct: in.Event.OriginProduct,
 		SourceRef: sourceRef, CollectedAt: in.Event.OccurredAt,
 		IdempotencyKey: "cap-" + ContentHash(key + "\n" + in.Event.ID)[:60], OnSecret: "block",
+		savedFrom: captureSavedFrom(in),
 	})
 	if errors.Is(err, ErrConflict) {
 		return s.captureSourceConflict(ctx, token, scope, write, stale, canonicalSources, err)

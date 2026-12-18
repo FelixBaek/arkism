@@ -262,6 +262,7 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("X-Arkism-Host", MachineKind())
 	if Client != "" {
 		req.Header.Set("X-Arkism-Client", Client)
 	}
@@ -402,4 +403,13 @@ func AgentOff(id string) bool {
 		}
 	}
 	return false
+}
+
+// MachineKind is the machine this process runs on for the server's saved-from label (X-Arkism-Host):
+// "pc" when the Windows app launched it (ARKISM_CLIENT=pc), else "server", as the capture locator says.
+func MachineKind() string {
+	if os.Getenv("ARKISM_CLIENT") == "pc" {
+		return "pc"
+	}
+	return "server"
 }
