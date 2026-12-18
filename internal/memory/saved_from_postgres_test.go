@@ -118,8 +118,8 @@ func TestPostgresSavedFromBackfill(t *testing.T) {
 		t.Fatal("a labelled row was rewritten")
 	}
 	var docOK bool
-	if err = p.pool.QueryRow(testCtx, `SELECT doc->'saved_from'='[]'::jsonb AND convert_from(payload,'UTF8')::jsonb->'saved_from'='[]'::jsonb FROM arkism.memory_records WHERE collection='memories' AND id=$1`, unknown.MemoryID).Scan(&docOK); err != nil || !docOK {
-		t.Fatalf("unknown row not marked read: %v", err)
+	if err = p.pool.QueryRow(testCtx, `SELECT doc->'saved_from'='[]'::jsonb AND NOT (convert_from(payload,'UTF8')::jsonb ? 'saved_from') FROM arkism.memory_records WHERE collection='memories' AND id=$1`, unknown.MemoryID).Scan(&docOK); err != nil || !docOK {
+		t.Fatalf("unknown row not marked read in doc only (its record stays as it was): %v", err)
 	}
 	if filled, more, err = p.BackfillSavedFrom(testCtx, time.Minute); err != nil || more || filled != 0 {
 		t.Fatalf("second backfill %d %v %v", filled, more, err)

@@ -18,8 +18,9 @@ const savedFromBackfillBatch = 500
 //     names (source_event_id), spellings folded as savedFromAgent
 //   - a person's own write (created_by_type human, no generator) -> app
 //
-// A record none of these name gets an empty list: unknown stays empty rather than guessed, and it is
-// not read again. payload and doc hold the same document (storageDoc), so both get the field.
+// A record none of these name gets an empty list in doc only: unknown stays empty rather than guessed,
+// the row is not read again, and its record (payload) is left exactly as it was. A labelled row gets the
+// field in both payload and doc, which hold the same document (storageDoc).
 const savedFromBackfillSQL = `WITH base AS (
  SELECT r.collection, r.id,
   COALESCE(r.doc->>'created_by','') AS created_by,
@@ -75,7 +76,7 @@ const savedFromBackfillSQL = `WITH base AS (
 )
 UPDATE arkism.memory_records r SET
  doc=jsonb_set(r.doc,'{saved_from}',b.label),
- payload=convert_to(jsonb_set(convert_from(r.payload,'UTF8')::jsonb,'{saved_from}',b.label)::text,'UTF8')
+ payload=CASE WHEN b.label='[]'::jsonb THEN r.payload ELSE convert_to(jsonb_set(convert_from(r.payload,'UTF8')::jsonb,'{saved_from}',b.label)::text,'UTF8') END
 FROM labels b
 WHERE r.collection=b.collection AND r.id=b.id AND NOT (r.doc ? 'saved_from')`
 
