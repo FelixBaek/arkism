@@ -467,3 +467,78 @@ func TestSpaceBundleRoundTripKeepsLabelsEntitiesAndCreationTime(t *testing.T) {
 		t.Fatalf("creation time lost: %v want %v", r.EffectiveAt, active.CreatedAt)
 	}
 }
+
+// Confirmed entities travel with their type and aliases; proposals, tombstones and
+// names known only from private memories stay home, and import merges into the target's entities.
+func TestSpaceBundleCarriesConfirmedEntities(t *testing.T) {
+	f, repo := entityFixture(t)
+	at := time.Now().UTC().Add(-time.Hour)
+	shared := Record{ID: "mem-shared", Scope: scopeA, Kind: "decision", Text: "Platform Team owns the launch", Sensitivity: "internal", Status: statusActive,
+		ApprovedBy: "human-1", Revision: 1, Sources: refs(f.source()), CreatedAt: at, UpdatedAt: at}
+	if err := repo.Insert(testCtx, colMemories, shared); err != nil {
+		t.Fatal(err)
+	}
+	private := Record{ID: "mem-private", Scope: scopeA, Kind: "decision", Text: "Secret Codename is the launch name", Sensitivity: "private", Status: statusActive,
+		ApprovedBy: "human-1", Revision: 1, Sources: shared.Sources, CreatedAt: at, UpdatedAt: at}
+	if err := repo.Insert(testCtx, colMemories, private); err != nil {
+		t.Fatal(err)
+	}
+	put := func(id, name, typ string, aliases []string, proposed, deleted bool) {
+		e := NamedEntity{ID: id, Name: name, Type: typ, Aliases: aliases, Proposed: proposed, Deleted: deleted, CreatedAt: at, UpdatedAt: at}
+		e.Keys = entityKeys(e)
+		repo.ents[id] = e
+	}
+	put("e-team", "Platform Team", "organization", []string{"platform squad"}, false, false)
+	put("e-free", "Arkism", "product", nil, false, false)
+	put("e-prop", "Maybe Thing", "concept", nil, true, false)
+	put("e-gone", "Old Name", "concept", nil, false, true)
+	put("e-secret", "Secret Codename", "project", nil, false, false)
+	repo.edges = []EntityMention{
+		{MemoryKind: "memory", MemoryID: shared.ID, EntityID: "e-team", Relation: relMentions, Origin: originHuman, EventAt: at},
+		{MemoryKind: "memory", MemoryID: private.ID, EntityID: "e-secret", Relation: relMentions, Origin: originHuman, EventAt: at},
+	}
+	bundle := exportBundle(t, f, scopeA, SpaceExportInput{})
+	_, lines, err := parseSpaceBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, l := range lines {
+		if l.Section == spaceSectionEntities {
+			if l.Entity == nil {
+				t.Fatalf("entities line without entity: %+v", l)
+			}
+			got = append(got, l.Entity.Name+"/"+l.Entity.Type+"/"+strings.Join(l.Entity.Aliases, ","))
+		}
+	}
+	if strings.Join(got, ";") != "Arkism/product/;Platform Team/organization/platform squad" {
+		t.Fatalf("exported entities = %v", got)
+	}
+	if strings.Contains(bundle, "unknown_collection") || strings.Contains(bundle, "Secret Codename") {
+		t.Fatal("entities section skipped, or a private entity name left")
+	}
+	// The target space is empty; it already knows the team as a concept with no aliases.
+	repo.ents, repo.edges = map[string]NamedEntity{}, nil
+	put("t-team", "platform team", "concept", nil, false, false)
+	report := importBundle(t, f, scopeB, bundle, "")
+	if report.Merged != 1 {
+		t.Fatalf("report = %+v", report)
+	}
+	team, arkism := repo.ents["t-team"], NamedEntity{}
+	for _, e := range repo.ents {
+		if e.Name == "Arkism" {
+			arkism = e
+		}
+	}
+	if team.Type != "organization" || !slices.Contains(team.Aliases, "platform squad") {
+		t.Fatalf("merged entity = %+v", team)
+	}
+	if arkism.ID == "" || arkism.Type != "product" || arkism.Proposed || len(repo.ents) != 2 {
+		t.Fatalf("imported entities = %+v", repo.ents)
+	}
+	// Importing again changes nothing.
+	importBundle(t, f, scopeB, bundle, "")
+	if len(repo.ents) != 2 {
+		t.Fatalf("re-import added entities: %+v", repo.ents)
+	}
+}
