@@ -135,3 +135,21 @@ func TestRouterRefusalHintsNextStep(t *testing.T) {
 		}
 	}
 }
+
+// Naming add_document (opt-in for agents) alone turns it on without turning every other tool off.
+func TestSpaceToolAllowlistOfOptInToolsOnlyKeepsTheRest(t *testing.T) {
+	stubSpaceTools(t, []string{"add_document"}, nil)
+	for _, name := range []string{"add_document", "recall", "remember"} {
+		if !spaceToolAllowed(name) {
+			t.Fatalf("%s refused by a list naming only add_document", name)
+		}
+	}
+	stubSpaceTools(t, []string{"add_document", "recall"}, nil)
+	if !spaceToolAllowed("add_document") || !spaceToolAllowed("recall") || spaceToolAllowed("remember") {
+		t.Fatal("a list naming an ordinary tool still narrows")
+	}
+	stubToolLists(t, spaceToolLists{Server: []string{"add_document"}}, nil, nil)
+	if !spaceToolAllowed("remember") {
+		t.Fatal("a server list naming only add_document narrows nothing")
+	}
+}

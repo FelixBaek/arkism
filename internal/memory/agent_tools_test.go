@@ -374,3 +374,18 @@ func TestValidExtractor(t *testing.T) {
 		}
 	}
 }
+
+// A tool list naming only add_document (opt-in for agents) narrows nothing; one ordinary name narrows.
+func TestMCPToolListOfOptInToolsOnlyKeepsTheRest(t *testing.T) {
+	s := &Service{}
+	if !s.mcpToolAllowed([]string{"add_document"}, "recall") || !s.mcpToolAllowed([]string{"add_document"}, "add_document") {
+		t.Fatal("a list naming only add_document refused a tool")
+	}
+	if s.mcpToolAllowed([]string{"add_document", "recall"}, "remember") || !s.mcpToolAllowed([]string{"add_document", "recall"}, "recall") {
+		t.Fatal("a list naming an ordinary tool must narrow")
+	}
+	s.MCPTools = []string{"add_document"}
+	if !s.mcpToolAllowed(nil, "ext_lookup") {
+		t.Fatal("a server list naming only add_document narrowed")
+	}
+}

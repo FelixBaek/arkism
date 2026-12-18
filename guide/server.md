@@ -332,7 +332,7 @@ wiki. What a person approves and how is described in
    | `ARKISM_SPACE_TEMPLATE_AUTO` | `1` applies the default template's directives and mental model definitions to a space by itself: when a person saves the space's first settings (their settings win), or on a person's first stored memory in a space without settings (the template's settings are stored too). The definitions arrive switched off (directives inactive, mental models on manual refresh) until a person turns them on in that space. Each space gets it once per server run; agent writes never apply it, since the definitions are human-only. Off by default. `GET /v1/spaces/template-schema?workspace_id=…&project_id=…` (`read:space_configs`) returns the JSON schema of a template bundle line |
    | `MEMORY_AUTO_DERIVE` | `on` lets the worker run observation, causal link and model name proposals by itself after approvals. Off by default, so an upgrade does not start spending the daily model calls. Needs the server model; results stay proposals for a person. This is the server default: a space's `auto_derive` setting (`PUT/PATCH /v1/spaces/{workspace}/{project}/config`, or the default template) overrides each field |
    | `ARKISM_EXTENSIONS_FILE` | Path to a JSON file of out-of-process extensions (see item 12). Unset means none. An unreadable file, a bad entry or an extension that does not answer `describe` stops startup |
-   | `ARKISM_MCP_TOOLS` | Comma-separated MCP tool names the server allows in every space (a tool must also pass the space's `mcp_tools`). Empty allows every tool. Shown as `server_mcp_tools` in `GET /v1/spaces/{workspace}/{project}/config/effective`. A bad name stops startup |
+   | `ARKISM_MCP_TOOLS` | Comma-separated MCP tool names the server allows in every space (a tool must also pass the space's `mcp_tools`). Empty allows every tool, and so does a list that names only `add_document`. Shown as `server_mcp_tools` in `GET /v1/spaces/{workspace}/{project}/config/effective`. A bad name stops startup |
    | `ARKISM_EXT_DATA_MAX_KEYS`, `ARKISM_EXT_DATA_VALUE_BYTES` | Per-space limits of each extension's data store: keys (default 200, at most 5000) and one JSON value's size (default 4096 bytes, 64 to 262144). Keys × value size may not pass 16 MiB. A bad value stops startup |
    | `MEMORY_AUTO_DERIVE_THRESHOLD`, `MEMORY_AUTO_DERIVE_INTERVAL` | Approvals that start a run at once (1-1000, default `10`) and the longest wait after the first counted approval (Go duration, `1m` to `720h`, default `6h`) |
    | `MEMORY_DERIVE_SCHEDULE` | `on` lets the worker run mental-model triggers (`daily`, `cron`, `full_refresh_cron`, `on_change`, `after_consolidation`) and a space's `consolidation_schedule` without anyone calling consolidate. One job per scope waits for the earliest due time; a model's `min_interval` (or the space's `mental_model_defaults.min_interval`) folds a burst of triggers into one refresh, and an attempt that wrote nothing waits an hour. Off by default, so an upgrade does not start spending the daily model calls. Results stay drafts and proposals for a person |
@@ -485,7 +485,10 @@ wiki. What a person approves and how is described in
     decides it; open proposals are capped at 20 per scope and kind. Agent file
     uploads (`add_document`) spend the daily model calls, so they are off
     until a person lists `add_document` in the space's `mcp_tools`
-    (`PATCH /v1/spaces/{workspace}/{project}/config`). Space bundle import is
+    (`PATCH /v1/spaces/{workspace}/{project}/config`). `mcp_tools` is an
+    allowlist, but a list that names only `add_document` turns uploads on and
+    leaves every other tool on; any other name in it limits agents to the
+    tools listed. Space bundle import is
     now refused for non-human principals.
 13. **Entity names, labels and graph filters.** Extraction now compares a new
     name with the space's entities by trigram similarity. With the new space

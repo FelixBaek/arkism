@@ -244,11 +244,20 @@ func TestExtensionRoutesAndToolsUseArkismAuthorization(t *testing.T) {
 	}
 	f.svc.MCPTools = nil
 	only := []string{"recall"}
-	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{MCPTools: &only}, false); err != nil {
+	first, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{MCPTools: &only}, false)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if rec = extRequest(t, h, f.agent, http.MethodPost, "/v1/extension-tools/call", call); rec.Code != 403 {
 		t.Fatal("the space allowlist left the tool out", rec.Code)
+	}
+	// Naming only add_document turns uploads on and leaves the other tools alone.
+	only = []string{"add_document"}
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: first.Revision, MCPTools: &only}, false); err != nil {
+		t.Fatal(err)
+	}
+	if rec = extRequest(t, h, f.agent, http.MethodPost, "/v1/extension-tools/call", call); rec.Code != 200 {
+		t.Fatal("a list naming only add_document refused an extension tool", rec.Code, rec.Body)
 	}
 }
 
