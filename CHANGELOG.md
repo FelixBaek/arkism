@@ -12,6 +12,9 @@ source changes only; they do not claim that a signed installer is available.
   `entities` section instead of reporting them as `unknown_collection`, and import and
   clone merge them into the target's entities by name. Space bundles stay project-level:
   user- and agent-level memories never travel in them.
+- A capture whose claims were refused no longer burns its event id: resending the same
+  claims is still a `duplicate_event` replay, but corrected claims under that event id
+  are captured.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 
