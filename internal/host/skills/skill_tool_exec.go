@@ -67,7 +67,7 @@ func executeSkillTool(skillID, toolName string, rawInput any) (host.Obj, error) 
 		return nil, err
 	}
 	item := loaded.item
-	payload := map[string]any{"scope": host.Scope(), "version_id": item["version_id"], "input": input}
+	payload := map[string]any{"scope": skillScope(), "version_id": item["version_id"], "input": input}
 	if item["trial_status"] == "active" && truthy(item["trial_id"]) {
 		payload["trial_id"], payload["runtime"] = item["trial_id"], routerRuntime
 	}

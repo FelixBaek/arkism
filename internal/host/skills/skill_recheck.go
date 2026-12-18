@@ -20,7 +20,7 @@ func checkLatestSkill(ref, trial string) (host.Obj, error) {
 	}
 	id, ref := expected.SkillID, pinRef(expected)
 	latestRef := id + "@latest-approved"
-	response, err := routerRequest("/v1/skills/resolve", map[string]any{"scope": host.Scope(), "refs": []string{ref, latestRef}, "include_declared_formats": true})
+	response, err := routerRequest("/v1/skills/resolve", map[string]any{"scope": skillScope(), "refs": []string{ref, latestRef}, "include_declared_formats": true})
 	if err != nil {
 		return nil, err
 	}
