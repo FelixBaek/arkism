@@ -94,7 +94,10 @@ func (p *Postgres) pgVectorIndexRows(ctx context.Context, scope Scope, where str
 // take a nearer one's place. Inside a caller's transaction a savepoint keeps the settings from
 // outliving fn.
 func (p *Postgres) withVectorIndexScan(ctx context.Context, ef int, fn func(pgQuery) error) error {
-	settings := fmt.Sprintf(`SET LOCAL hnsw.iterative_scan = strict_order; SET LOCAL hnsw.ef_search = %d; SET LOCAL enable_sort = off`, ef)
+	// The vector input function loads pgvector first, so the hnsw settings are its real ones and not
+	// placeholders: on PostgreSQL 16 a placeholder set in the savepoint kept its value after the
+	// rollback to it once the library defined the setting.
+	settings := fmt.Sprintf(`SELECT '[0]'::vector; SET LOCAL hnsw.iterative_scan = strict_order; SET LOCAL hnsw.ef_search = %d; SET LOCAL enable_sort = off`, ef)
 	if p.tx != nil {
 		q := p.q()
 		if _, err := q.Exec(ctx, `SAVEPOINT arkism_vector_lane; `+settings); err != nil {
