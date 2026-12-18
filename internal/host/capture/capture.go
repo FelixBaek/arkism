@@ -1174,6 +1174,17 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 		return 0 // paused, or a folder the user excluded
 	}
 	name := data["hook_event_name"]
+	// A PC relay's transcript lines are stored before the drain this hook starts looks for them.
+	if receipt := func() (r host.Obj) {
+		defer func() {
+			if recover() != nil {
+				r = nil
+			}
+		}()
+		return relayReceive(data, name)
+	}(); receipt != nil && os.Getenv("ARKISM_CAPTURE_ACK") == "1" {
+		fmt.Fprintln(stdout, host.MustDumps(host.Obj{{Key: "arkismTranscript", Value: receipt}}, host.DumpOpts{}))
+	}
 	accepted := false
 	err = func() (err error) {
 		defer recovered(&err)
