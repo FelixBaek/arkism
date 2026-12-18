@@ -669,7 +669,7 @@
       "properties": {
         "ref": {
           "type": "string",
-          "description": "The ref load_skill returned, e.g. agent/arkism@3"
+          "description": "The ref load_skill returned, e.g. agent/arkism@3; the plain skill id also works when one version of it was loaded in this session"
         },
         "path": {
           "type": "string",
@@ -715,7 +715,7 @@
       "properties": {
         "ref": {
           "type": "string",
-          "description": "The ref load_skill returned, e.g. agent/arkism@3"
+          "description": "The ref load_skill returned, e.g. agent/arkism@3; the plain skill id also works when one version of it was loaded in this session"
         },
         "status": {
           "type": "string",

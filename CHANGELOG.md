@@ -32,6 +32,10 @@ source changes only; they do not claim that a signed installer is available.
   Docker default) as local like a local TEI, so it no longer needs an external transfer
   grant, and every knowledge 403 says why: the knowledge routes are off without
   `MEMORY_SYNTHETIC_HANDOFF=1`, the scope lacks `user_id`/`agent_id`, or the embedder is external.
+- `read_skill_file` and `record_skill_usage` accept the plain skill id when exactly one
+  version of it was loaded in the session (otherwise the error lists the refs to pass), and
+  `load_skill` shows an import path recorded on another machine only as `folder/SKILL.md`
+  instead of that machine's absolute path.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 
