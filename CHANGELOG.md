@@ -15,6 +15,9 @@ source changes only; they do not claim that a signed installer is available.
 - A capture whose claims were refused no longer burns its event id: resending the same
   claims is still a `duplicate_event` replay, but corrected claims under that event id
   are captured.
+- The skill import route now says what a re-import does: the same SKILL.md with a new or
+  changed bundle becomes the next version as a candidate, and `load_skill` keeps serving
+  the active version until a person approves and applies it (intended; not changed).
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 
