@@ -68,3 +68,35 @@ func TestCallSendsRuntimeIDOnlyWithItsCredential(t *testing.T) {
 		t.Fatal("runtime id sent wrongly", got)
 	}
 }
+
+// Without ARKISM_URL the client reads the optional settings file; the environment wins.
+func TestClientSettingReadsTheConfigFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "client.env")
+	text := "# Docker install\nexport ARKISM_URL=\"http://127.0.0.1:18080\"\nARKISM_TOKEN_FILE='/srv/arkism/config/agent.token'\nMEMORY_KEK=ignored\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARKISM_CONFIG", path)
+	t.Setenv("ARKISM_URL", "") // restored after the test
+	t.Setenv("ARKISM_TOKEN_FILE", "")
+	os.Unsetenv("ARKISM_URL")
+	os.Unsetenv("ARKISM_TOKEN_FILE")
+	if got := ClientSetting("ARKISM_URL", DefaultURL); got != "http://127.0.0.1:18080" {
+		t.Fatalf("url = %q", got)
+	}
+	if got := ClientSetting("ARKISM_TOKEN_FILE", "x"); got != "/srv/arkism/config/agent.token" {
+		t.Fatalf("token file = %q", got)
+	}
+	if got := ClientSetting("MEMORY_KEK", "def"); got != "def" {
+		t.Fatalf("a key outside the client settings was read: %q", got)
+	}
+	t.Setenv("ARKISM_URL", "http://example.test:9")
+	if got := ClientSetting("ARKISM_URL", DefaultURL); got != "http://example.test:9" {
+		t.Fatalf("environment must win: %q", got)
+	}
+	t.Setenv("ARKISM_CONFIG", filepath.Join(t.TempDir(), "missing.env"))
+	os.Unsetenv("ARKISM_URL")
+	if got := ClientSetting("ARKISM_URL", DefaultURL); got != DefaultURL {
+		t.Fatalf("missing file must keep the default: %q", got)
+	}
+}

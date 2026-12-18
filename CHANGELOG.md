@@ -24,6 +24,10 @@ source changes only; they do not claim that a signed installer is available.
 - `arkism codegraph index` stops with a clear error, uploading nothing, when the tree has
   Go packages and the `go` command is not on PATH, instead of warning and storing every
   Go file with no symbols (which later incremental runs then skipped as unchanged).
+- The `arkism` tool reads `ARKISM_URL` and `ARKISM_TOKEN_FILE` from
+  `/srv/arkism/config/client.env` (or `ARKISM_CONFIG`) when they are not set, so a Docker
+  install whose API is published on another address works over SSH without a wrapper
+  script. The environment still wins; without the file nothing changes.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 

@@ -28,7 +28,15 @@ On the server:
 
 3. Check it: `/srv/arkism/bin/arkism connect-info` prints the connection details as JSON.
 
-The defaults are the API at `http://127.0.0.1:8091` and the token at `/srv/arkism/config/owner.token`. If yours differ, set `ARKISM_URL` and `ARKISM_TOKEN_FILE` for the SSH user. The app looks for `arkism` in `/srv/arkism/bin` and on `PATH`; the connection form also has a field for another path.
+The defaults are the API at `http://127.0.0.1:8091` and the token at `/srv/arkism/config/owner.token`. If yours differ, set `ARKISM_URL` and `ARKISM_TOKEN_FILE` for the SSH user, or write them once into `/srv/arkism/config/client.env`, which every `arkism` command reads when the variable is not set. This is the way for a Docker install whose API is published on another address: the app runs `/srv/arkism/bin/arkism` over SSH without your shell profile, so a variable in `~/.bashrc` does not reach it, and without the file the tool reports that the server could not be read.
+
+```bash
+printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/client.env >/dev/null
+```
+
+The file holds `KEY=VALUE` lines (`#` comments, an optional `export ` and quotes are allowed); only `ARKISM_URL` and `ARKISM_TOKEN_FILE` are read from it, and a variable set in the environment still wins. `ARKISM_CONFIG` names another file. It holds no secret, so mode `0644` is fine.
+
+The app looks for `arkism` in `/srv/arkism/bin` and on `PATH`; the connection form also has a field for another path.
 
 On the PC:
 
@@ -198,6 +206,7 @@ Values the `arkism` tools read:
 |---|---|---|
 | `ARKISM_URL` | `http://127.0.0.1:8091` | Arkism API address |
 | `ARKISM_TOKEN_FILE` | `/srv/arkism/config/owner.token` | Token file the tools use |
+| `ARKISM_CONFIG` | `/srv/arkism/config/client.env` | Optional client settings file the tools read `ARKISM_URL` and `ARKISM_TOKEN_FILE` from when those are not set in the environment |
 | `ARKISM_WORKSPACE`, `ARKISM_PROJECT`, `ARKISM_USER` | `default`, `default`, `management:owner` | Scope the tools read and write. Skills are searched and routed in exactly this scope (workspace, project, user, agent): there is no inheritance between a project-level scope (empty user) and a user scope inside it, in either direction. `arkism import-skills` writes to user `management:owner` by default (`--user`), the router's default, so the router finds what it imports; a skill imported through the API at project level (`user_id` empty) is not routed to a router running with `ARKISM_USER=management:owner`. Import it into the scope the router uses, or run that router with an empty `ARKISM_USER`. A non-empty `ARKISM_USER` must be the token's own principal ID or a user it may act for (`memory-principal --users`, see [principal tokens](principal-tokens.md#user-scopes)); otherwise every call answers 403. |
 | `ARKISM_SKILLS_ROOT` | `~/skills` | Shared skill folder (`SKILL.md` files) |
 | `ARKISM_DATA_DIR` | `~/.local/share/arkism` | Skill catalog data. Keep it out of Git |
