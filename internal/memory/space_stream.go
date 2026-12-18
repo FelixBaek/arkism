@@ -392,6 +392,15 @@ func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 		}
 	case line.Record != nil && defs:
 		imp.s.importSpaceDefinition(ctx, imp.token, imp.d.Role, imp.scope, line, &imp.report)
+	default:
+		imp.addContent(ctx, line)
+	}
+	return nil
+}
+
+// addContent takes the lines that carry no record: files, documents, entities and history.
+func (imp *spaceImporter) addContent(ctx context.Context, line spaceBundleLine) {
+	switch {
 	case line.File != nil && slices.Contains(spaceFiles, line.Section):
 		imp.addFile(ctx, line.Section, *line.File)
 	case line.Document != nil && line.Section == spaceSectionDocuments:
@@ -403,7 +412,6 @@ func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 	default:
 		imp.report.skip(line.Section, "unknown_section", 1)
 	}
-	return nil
 }
 
 func (imp *spaceImporter) flush(ctx context.Context) error {
