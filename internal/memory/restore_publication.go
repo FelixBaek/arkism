@@ -61,8 +61,11 @@ func (p *Postgres) RequireRestoreReview(ctx context.Context, digest string) erro
 
 func (p *Postgres) CheckRestorePublication(ctx context.Context) error {
 	gate, err := p.recoveryWriteGate(ctx, "")
-	if err != nil || gate.Gate.State != "open" {
+	if err != nil {
 		return ErrUnavailable
+	}
+	if gate.Gate.State != "open" {
+		return ErrRecoveryWritesPaused
 	}
 	if err := p.checkRestorePublicationMarker(ctx); err != nil {
 		return err
@@ -77,7 +80,37 @@ func (p *Postgres) checkRestorePublicationMarker(ctx context.Context) error {
 		return pgErr(err)
 	}
 	if pending {
+		return ErrRestoreReviewPending
+	}
+	return nil
+}
+
+// ReleaseRestoreReview removes the restore review marker once the operator has
+// replayed the deletions made after the backup. Only a globally visible
+// maintenance role (superuser, RLS bypass or arkism_init) may run it, the same
+// role the marker could be removed with by hand. It reports ErrNotFound when no
+// review is pending and leaves the native recovery marker and the write gate
+// as they are.
+func (p *Postgres) ReleaseRestoreReview(ctx context.Context) error {
+	if p == nil || p.pool == nil || p.tx != nil {
+		return ErrInvalid
+	}
+	if _, bound := p.effectiveTokenHash(ctx); bound {
+		return ErrDenied
+	}
+	owner, err := retentionOwner(ctx, p.pool)
+	if err != nil {
 		return ErrUnavailable
+	}
+	if !owner {
+		return ErrDenied
+	}
+	tag, err := p.q().Exec(ctx, `DELETE FROM memory_storage_metadata WHERE key='restore_review_pending'`)
+	if err != nil {
+		return pgErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

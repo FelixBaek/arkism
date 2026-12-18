@@ -183,6 +183,11 @@ func runDaemonBlobs(ctx context.Context, pg *memory.Postgres, cfg daemonOptions,
 	}
 	svc := &memory.Service{Repo: pg, Auth: auth, BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), BlobObjects: objects}
 	if cfg.AdoptBlobs {
+		if cfg.RestoredDump != "" {
+			if err = svc.PrepareRestoredBlobs(ctx, os.Getenv("MEMORY_WORKER_TOKEN"), cfg.RestoredDump); err != nil {
+				return err
+			}
+		}
 		if err = svc.AdoptRestoredBlobs(ctx, os.Getenv("MEMORY_WORKER_TOKEN")); err != nil {
 			return err
 		}
@@ -232,6 +237,8 @@ func runDaemonMaintenance(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 		return true, runDaemonSnapshot(ctx, pg, cfg, standalone)
 	case "CollectBlobs", "AdoptBlobs":
 		return true, runDaemonBlobs(ctx, pg, cfg, standalone)
+	case "ReleaseReview":
+		return true, runDaemonReleaseReview(ctx, pg)
 	case "DynamicsRepair":
 		return true, runDaemonDynamicsRepair(ctx, pg, cfg, standalone)
 	}
@@ -272,5 +279,17 @@ func daemonDynamicsRepairRound(ctx context.Context, r daemonDynamicsRepairer, to
 			return e
 		}
 	}
+	return nil
+}
+
+// runDaemonReleaseReview removes the restore review marker after the deletion
+// replay (guide/backup-restore.md step 5). It runs on the schema owner's connection.
+func runDaemonReleaseReview(ctx context.Context, pg *memory.Postgres) error {
+	op, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if err := pg.ReleaseRestoreReview(op); err != nil {
+		return err
+	}
+	fmt.Println("restore review released; the API and worker can start")
 	return nil
 }

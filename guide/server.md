@@ -133,7 +133,7 @@ remain supported.
 | `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. The target must be empty and no job of the space may hold a lease. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, source receipts and consultations keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat |
 | `--collect-blobs` | Remove files nothing points to |
 | `--rewrap-keys` | Schema owner: re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero |
-| `--adopt-restored-blobs`, `--recovery` | Restore steps, see [backup-restore.md](backup-restore.md) |
+| `--adopt-restored-blobs` (`--restored-dump` for a copied file directory), `--recovery`, `--release-restore-review` | Restore steps, see [backup-restore.md](backup-restore.md) |
 
 ## Configuration
 

@@ -65,9 +65,38 @@ Keep every writer (API, worker, timers) stopped, and restore into a **new, empty
    bundle lists at its recorded size, uploads the files the bundle carried, and
    removes their local copies.
 
-4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. `memoryd --inspect-restored-recovery` shows what is still pending.
-5. The normal API refuses to start until the restore is reviewed. There is no command for this step yet. After the replay, remove the review marker with the `arkism_init` connection, then start the API and worker as usual:
+   **Without a bundle** (a plain `pg_dump` loaded into a new database, and the old
+   server's file directory copied as it is): the new database has a different
+   identity, so the copied directory is still bound to the old one and the API
+   refuses to start. Point `MEMORY_BLOB_DIRECTORY` at the copy and pass the dump
+   file the database was loaded from:
 
-   ```sql
-   DELETE FROM arkism.memory_storage_metadata WHERE key = 'restore_review_pending';
+   ```bash
+   memoryd --adopt-restored-blobs --restored-dump old.dump
    ```
+
+   This writes the restore manifest (`.restore-pending`) from the directory's
+   own `.database` marker, its files and the dump's SHA-256, then adopts it as
+   above. It refuses a directory whose marker the restored database did not
+   record as its own active binding (a file directory of another database), a
+   directory already bound to this database, and any entry other than file
+   digests. Adoption still checks every file's digest and size and every
+   reference in the database before the directory opens. With object storage
+   on, the manifest lists the objects the storage holds now. Remove leftover
+   `.upload-*` files from the copy first; they are unfinished uploads.
+
+4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. `memoryd --inspect-restored-recovery` shows what is still pending.
+5. The normal API refuses to start until the restore is reviewed. After the replay, remove the review marker with the `arkism_init` connection (or another superuser or RLS-bypassing role), then start the API and worker as usual:
+
+   ```bash
+   MEMORY_DATABASE_URL="$NEW_DATABASE_URL_AS_ARKISM_INIT" memoryd --release-restore-review
+   ```
+
+   It removes only the review marker. The same SQL works by hand:
+   `DELETE FROM arkism.memory_storage_metadata WHERE key = 'restore_review_pending';`
+
+While any of these steps is unfinished, `memoryd` stops with a message that
+names the next command: `--adopt-restored-blobs --restored-dump` for a file
+directory bound to another database, `--adopt-restored-blobs` for a written but
+unadopted manifest, `--recovery-write-gate resume` for paused writes, and
+`--release-restore-review` for a pending review.

@@ -191,7 +191,7 @@ func (p *Postgres) checkNativeRestorePublication(ctx context.Context) error {
 		return pgErr(err)
 	}
 	if pending {
-		return ErrUnavailable
+		return ErrNativeRestoreReviewPending
 	}
 	return nil
 }
