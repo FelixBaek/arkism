@@ -12,7 +12,7 @@
 
 **Memory, passed on.** Arkism is an open-source app that lets AI coding agents share memories and skills.
 
-Carry context between Claude Code, Codex and Gemini CLI. Arkism collects what is worth keeping from your conversations, has an AI reviewer sort it, and hands over the active memories that match the current job. People step in only where it matters. A test with real agents showed memories reaching the task, but no gain over a static instructions file yet ([report](evaluation/reuse-20261015/REPORT.ko.md), Korean). Manage memory, tools, model selection and team workflows in one place.
+Carry context between Claude Code, Codex and Gemini CLI. Arkism collects what is worth keeping from your conversations, has an AI reviewer sort it, and hands over the active memories that match the current job. People step in only where it matters. A test with real agents showed memories reaching the task, but no gain over a static instructions file yet ([report](evaluation/reuse-20261015/REPORT.ko.md), Korean). Manage memory, skills, and MCP and plugin connections in one place.
 
 > The product overview below and the [future roadmap](ROADMAP.md) describe different stages of the work.
 
@@ -24,7 +24,7 @@ Carry context between Claude Code, Codex and Gemini CLI. Arkism collects what is
 - **Shared memory.** Keep decisions, preferences and solutions with their sources.
 - **Automatic, with you in charge.** An AI reviewer checks each new memory. Safe ones become active on their own. Personal data, credentials and anything that would overrule what a person wrote wait for you. You can search, edit, delete or undo any memory at any time.
 - **Shared skills.** Manage working methods with versions and history. Any agent connected through MCP can load them; installing them as skill folders covers Claude Code, Codex and ZCode only.
-- **Connected work.** Configure tasks and teams in Arkism’s workflow engine.
+- **Connected tools.** Manage each agent's MCP servers and plugins in one place.
 
 Start on your own PC, without an Arkism account or Docker. Memory extraction and review use your chosen model and agent login. Your model provider's terms and charges still apply.
 
@@ -85,10 +85,10 @@ Nothing is deleted, and every change can be undone. Proposals, applied changes a
 | Area | What you can do |
 |---|---|
 | **MEMORY** | Search by meaning, words or time ("last week", "10월 말"); edit, merge, delete and undo memories; handle the candidates that wait for you, and review AI-written notes, topic summaries and cause links; ask questions answered from cited memories; set rules agents follow; see a memory map with names and relations; turn files, web pages and captioned images into candidates; sync Google Drive, Notion and Gmail; move a space as a bundle; view and export sessions; check usage, operations, upkeep history and webhooks. Debug screens show search scores by lane, the relation graph, skill canaries and how memory looked at a past time. |
-| **FLOW** | Manage individual work, collaboration, meetings, and automations together, retaining role/persona settings, graphs, and history. |
+| **FLOW** | Not offered right now. The team-execution code (collaboration, meetings, automations) stays in the repository but is not supported. |
 | **TOOLS** | Manage skill versions and validation records; try a new version on part of the runs (canary) and let Arkism keep or drop it on a schedule; keep skills in a Git repository; see the success or failure results agents report after using a skill (self-reported, not independently checked); connect MCP servers and plugins per agent; and manage knowledge sources. |
 
-Workflows run on Arkism's own Go engine. Team meetings and task execution are managed as separate flows.
+Arkism currently focuses on memory, skills, MCP and plugins. Team execution comes back in a later stage.
 
 ---
 
@@ -135,7 +135,7 @@ To build the TypeScript client from a checkout, see [sdk/typescript](https://git
 
 **Built-in mode stores data on your PC.** This includes memories, skills, session records and usage. Archived session transcripts are encrypted. Server mode uses the database on the server you configure, and a person can turn on encryption of memory text for a new, empty space. When several people share a project on one server, each person's own memories stay private: other members and their agents cannot read them, only the project's administrators can. Project-level memories stay shared. An agent that works for a person needs that person in its grant ([user scopes](https://github.com/FelixBaek/arkism/blob/main/guide/principal-tokens.md#user-scopes)).
 
-Creating and reviewing a memory candidate sends relevant parts of a conversation to your chosen model provider. Team workflows and connected external tools may also communicate with their configured providers.
+Creating and reviewing a memory candidate sends relevant parts of a conversation to your chosen model provider. Connected external tools may also communicate with their configured providers.
 
 - Pause capture or exclude folders. You can also exclude a folder with `.arkism-ignore`.
 - Content marked with `<private>…</private>` is excluded before extraction or model transfer on supported capture paths. Sessions containing the marker are also excluded from raw transcript archiving.
@@ -173,7 +173,7 @@ See the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/
 
 ## 7. Where we are heading
 
-**Build a basis for comparison, strengthen memory and recovery, then expand where the evidence supports it.** The plan covers memory quality, understandable correction states, team execution, model selection and tool compatibility.
+**Build a basis for comparison, strengthen memory and recovery, then expand where the evidence supports it.** The plan covers memory quality, understandable correction states, skill, MCP and plugin connections, model selection and tool compatibility.
 
 [Explore the illustrated roadmap →](ROADMAP.md)
 
@@ -186,6 +186,8 @@ See the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/
 [MIT](https://github.com/FelixBaek/arkism/blob/main/LICENSE)
 
 ### FLOW calls and research
+
+> Not supported right now. The team-execution code remains, but memory, skills, MCP and plugins come first.
 
 `@리서치` starts normal research; the configured `@딥리서치` alias enters deep research in the same definition. Review and save the existing research upgrade in FLOW to enable source/gap checks while preserving models, search services, approvals, and budgets. Elapsed time alone never escalates research. Existing `$handle` calls remain available.
 
