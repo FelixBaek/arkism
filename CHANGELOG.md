@@ -8,6 +8,9 @@ source changes only; they do not claim that a signed installer is available.
 - Vector recall in a scope of 5,000 or more memories reads the HNSW index on memories
   instead of every vector in the scope (100,000 memories: 9.4 s to 31 ms in the store),
   with the same filters and access rules; smaller scopes still compare every vector, once.
+- Keyword recall matches and ranks memories before it checks their status, dates and
+  filters, instead of reading every memory's stored document first (100,000 memories in
+  one scope: 7.2 s to 0.56 s in the store), with the same results in the same order.
 
 ## [0.1.40](https://github.com/FelixBaek/arkism/releases/tag/v0.1.40) — 2026-12-18
 

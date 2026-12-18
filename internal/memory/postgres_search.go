@@ -18,20 +18,31 @@ const pgContextSearchExpression = `to_tsvector('simple', COALESCE(doc->'memory_c
 
 // pgSearchVector is what the fts lane matches and ranks: the normalized
 // search_tokens (see search_tokens.go), or the legacy expression for a row the
-// backfill has not reached yet.
-const pgSearchVector = `(COALESCE(search_tokens, ` + pgTextSearchExpression + `) || CASE WHEN search_context_indexed AND search_tokens IS NOT NULL THEN ''::tsvector ELSE ` + pgContextSearchExpression + ` END)`
+// backfill has not reached yet. A backfilled row reads search_tokens as it is:
+// concatenating it with an empty tsvector gave the same value but copied it for
+// every query term of every candidate row.
+const pgSearchVector = `(CASE WHEN search_context_indexed AND search_tokens IS NOT NULL THEN search_tokens ELSE COALESCE(search_tokens, ` + pgTextSearchExpression + `) || ` + pgContextSearchExpression + ` END)`
 
 // pgSearchMatch retrieves OR matches but requires two distinct matches for queries
 // with at least three normalized terms. Rows not yet backfilled
 // are matched through the legacy expression index with the same terms.
-const pgSearchMatch = `(search_tokens @@ $%d::tsquery OR (search_tokens IS NULL AND ` + pgTextSearchExpression + ` @@ $%d::tsquery) OR ((search_tokens IS NULL OR (` + searchContextPending + `)) AND ` + pgContextSearchExpression + ` @@ $%d::tsquery)) AND cardinality($%d::text[]) > 0 AND (SELECT count(*) FROM unnest($%d::text[]) q WHERE ` + pgSearchVector + ` @@ q::tsquery) >= CASE WHEN cardinality($%d::text[]) >= 3 THEN 2 ELSE 1 END`
+// The terms arrive as text[] and are cast to tsquery[] once per statement; a
+// per-row q::tsquery parsed every term again for every candidate row.
+const pgSearchMatch = `(search_tokens @@ $%d::tsquery OR (search_tokens IS NULL AND ` + pgTextSearchExpression + ` @@ $%d::tsquery) OR ((search_tokens IS NULL OR (` + searchContextPending + `)) AND ` + pgContextSearchExpression + ` @@ $%d::tsquery)) AND cardinality($%d::text[]) > 0 AND (SELECT count(*) FROM unnest($%d::text[]::tsquery[]) q WHERE ` + pgSearchVector + ` @@ q) >= CASE WHEN cardinality($%d::text[]) >= 3 THEN 2 ELSE 1 END`
 
-// pgSearchOrder ranks by how many distinct query terms a row contains, then by
-// the cover-density rank the lane used before, then by recency.
-func pgSearchOrder(queryParam, termsParam int) string {
-	return fmt.Sprintf("(SELECT count(*) FROM unnest($%d::text[]) q WHERE %s @@ q::tsquery) DESC,ts_rank_cd(%s,$%d::tsquery) DESC,updated_at DESC,id ASC",
+// pgSearchRanks are the keyword lane's rank columns: how many distinct query
+// terms a row contains, then the cover-density rank the lane used before.
+// pgSearchOrder sorts by them, then by recency.
+func pgSearchRanks(queryParam, termsParam int) string {
+	return fmt.Sprintf("(SELECT count(*) FROM unnest($%d::text[]::tsquery[]) q WHERE %s @@ q) AS rank_terms,ts_rank_cd(%s,$%d::tsquery) AS rank_cover",
 		termsParam, pgSearchVector, pgSearchVector, queryParam)
 }
+
+const pgSearchOrder = "rank_terms DESC,rank_cover DESC,updated_at DESC,id ASC"
+
+// pgMatchedWindow is how many ranked matches per wanted row selectMatchedRecords
+// reads before the doc filters; see there.
+const pgMatchedWindow = 4
 
 // selectRecords keeps the tenant fence in one place. The caller's predicates
 // start at $6; this makes it difficult to accidentally omit a scope field.
@@ -39,31 +50,80 @@ func (p *Postgres) selectRecords(ctx context.Context, collection string, scope S
 	if err := checkScope(scope); err != nil || collection == "" || limit <= 0 {
 		return nil, ErrInvalid
 	}
-	if order == "" {
-		order = "updated_at DESC, id ASC"
-	}
 	query := "SELECT payload FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5"
 	if where != "" {
 		query += " AND (" + where + ")"
 	}
-	query += " ORDER BY " + order + " LIMIT $" + fmt.Sprint(len(args)+6)
+	if order == "" {
+		order = "updated_at DESC, id ASC"
+	}
+	out, _, err := p.queryRecords(ctx, collection, scope, query+" ORDER BY "+order, args, limit)
+	return out, err
+}
+
+// selectMatchedRecords is selectRecords for the keyword lane: match is the lane's
+// term predicate (it reads search_tokens), where the lifecycle and criteria
+// filters, which read doc, and the rows come in pgSearchOrder over ranks.
+//
+// Each doc->... on the stored column fetches and decompresses the whole toasted
+// document again, and PostgreSQL ran those filters on every row of the scope
+// before the term match, several times per row. Here the match and the ranks run
+// first, under the tenant fence and RLS, and the filters only after them:
+//
+//   - The window query takes the pgMatchedWindow*limit best ranked matches and
+//     evaluates where on those alone. Because the order is total (it ends in id)
+//     and where holds or fails for each row on its own, the first limit rows that
+//     pass are the same rows, in the same order, as filtering first would give.
+//   - If the window was full and fewer than limit rows passed, rows past the
+//     window could still qualify, so the full query runs: every match, with doc
+//     read once per row (doc #> '{}' is doc itself as one detoasted value) and
+//     OFFSET 0 keeping PostgreSQL from moving the filters back below the match.
+func (p *Postgres) selectMatchedRecords(ctx context.Context, collection string, scope Scope, match, where string, args []any, ranks string, limit int) ([]Record, error) {
+	if err := checkScope(scope); err != nil || collection == "" || limit <= 0 || match == "" {
+		return nil, ErrInvalid
+	}
+	if where == "" {
+		where = "true"
+	}
+	fence := " FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5 AND (" + match + ")"
+	window := limit * pgMatchedWindow
+	query := "SELECT CASE WHEN (" + where + ") THEN payload END FROM (SELECT payload,doc,updated_at,id," + ranks + fence +
+		" ORDER BY " + pgSearchOrder + " LIMIT " + fmt.Sprint(window) + ") memory_records ORDER BY " + pgSearchOrder
+	out, n, err := p.queryRecords(ctx, collection, scope, query, args, window)
+	if err != nil || len(out) >= limit || n < window {
+		return out[:min(len(out), limit)], err
+	}
+	query = "SELECT payload FROM (SELECT payload,updated_at,id,doc #> '{}' AS doc," + ranks + fence + " OFFSET 0) memory_records WHERE (" + where + ") ORDER BY " + pgSearchOrder
+	out, _, err = p.queryRecords(ctx, collection, scope, query, args, limit)
+	return out, err
+}
+
+// queryRecords runs query with the scope as $1-$5, args from $6 and limit after
+// them, and decodes each payload; a NULL payload is a row the query declined. n
+// counts every row returned.
+func (p *Postgres) queryRecords(ctx context.Context, collection string, scope Scope, query string, args []any, limit int) (out []Record, n int, err error) {
+	query += " LIMIT $" + fmt.Sprint(len(args)+6)
 	params := []any{collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID}
 	params = append(params, args...)
 	params = append(params, limit)
 	rows, err := p.q().Query(ctx, query, params...)
 	if err != nil {
-		return nil, pgErr(err)
+		return nil, 0, pgErr(err)
 	}
 	defer rows.Close()
-	out := []Record{}
+	out = []Record{}
 	for rows.Next() {
+		n++
 		var payload []byte
 		if err := rows.Scan(&payload); err != nil {
-			return nil, ErrUnavailable
+			return nil, 0, ErrUnavailable
+		}
+		if payload == nil {
+			continue
 		}
 		rec, err := p.decode(ctx, payload)
 		if err != nil {
-			return nil, ErrUnavailable
+			return nil, 0, ErrUnavailable
 		}
 		if rec.ID == "" || !sameScope(rec.Scope, scope) {
 			continue
@@ -71,9 +131,9 @@ func (p *Postgres) selectRecords(ctx context.Context, collection string, scope S
 		out = append(out, rec)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, pgErr(err)
+		return nil, 0, pgErr(err)
 	}
-	return out, nil
+	return out, n, nil
 }
 
 func pgSearchState(criteria SearchCriteria, now time.Time, start int) (string, []any) {
@@ -236,10 +296,23 @@ func pgCriteria(criteria SearchCriteria, start int) (string, []any) {
 }
 
 func pgSearchWhere(criteria SearchCriteria, collection string, now time.Time, extra string, args []any) (string, []any) {
+	filters, match, crit, params := pgSearchParts(criteria, collection, now, extra, args)
+	return strings.Join(slices.DeleteFunc(append(filters, match, crit), func(s string) bool { return s == "" }), " AND "), params
+}
+
+// pgSearchSplit is pgSearchWhere with the lane's own match (extra, formatted)
+// kept apart from the lifecycle and criteria filters, for selectMatchedRecords.
+// The placeholders are numbered exactly as pgSearchWhere numbers them.
+func pgSearchSplit(criteria SearchCriteria, collection string, now time.Time, extra string, args []any) (where, match string, params []any) {
+	filters, match, crit, params := pgSearchParts(criteria, collection, now, extra, args)
+	return strings.Join(slices.DeleteFunc(append(filters, crit), func(s string) bool { return s == "" }), " AND "), match, params
+}
+
+func pgSearchParts(criteria SearchCriteria, collection string, now time.Time, extra string, args []any) (parts []string, match, crit string, params []any) {
 	state, stateArgs := pgSearchState(criteria, now, 6)
 	// state placeholders are relative to the selectRecords predicate ($6).
-	parts := []string{state}
-	params := append([]any{}, stateArgs...)
+	parts = []string{state}
+	params = append([]any{}, stateArgs...)
 	if collection == colMemories && !criteria.history || collection == colObservations {
 		// The service rechecks these conditions, but rejecting only after LIMIT
 		// lets stale active rows displace approved, unerased memories in every
@@ -269,15 +342,12 @@ func pgSearchWhere(criteria SearchCriteria, collection string, now time.Time, ex
 		for i := range values {
 			values[i] = start + i
 		}
-		parts = append(parts, fmt.Sprintf(extra, values...))
+		match = fmt.Sprintf(extra, values...)
 		params = append(params, args...)
 	}
 	crit, critArgs := pgCriteria(criteria, 6+len(params))
-	if crit != "" {
-		parts = append(parts, crit)
-		params = append(params, critArgs...)
-	}
-	return strings.Join(parts, " AND "), params
+	params = append(params, critArgs...)
+	return parts, match, crit, params
 }
 
 func (p *Postgres) Search(ctx context.Context, scope Scope, query string, vector []float64, space string, limit int, modes ...string) ([][]Hit, error) {
@@ -467,22 +537,25 @@ func (p *Postgres) pgLaneRows(ctx context.Context, collection string, scope Scop
 			if len(topics) >= 3 {
 				minimum = 2
 			}
-			extra += fmt.Sprintf(" AND (SELECT count(*) FROM unnest($%%d::text[]) topic WHERE %s @@ topic::tsquery) >= %d", pgSearchVector, minimum)
+			extra += fmt.Sprintf(" AND (SELECT count(*) FROM unnest($%%d::text[]::tsquery[]) topic WHERE %s @@ topic) >= %d", pgSearchVector, minimum)
 			args = append(args, topics)
 		}
 	}
 	if lane == "vector" {
 		return p.pgVectorLaneRows(ctx, collection, scope, criteria, now, vector, space, limit)
 	}
-	where, params := pgSearchWhere(criteria, collection, now, extra, args)
-	order := "updated_at DESC, id ASC"
 	_, stateParams := pgSearchState(criteria, now, 6)
 	termParam := 6 + len(stateParams)
+	if lane == "fts" && len(terms) > 0 {
+		// The match reads search_tokens through its GIN index; the doc filters
+		// and the rank run over the matching rows only.
+		where, match, params := pgSearchSplit(criteria, collection, now, extra, args)
+		return p.selectMatchedRecords(ctx, collection, scope, match, where, params, pgSearchRanks(termParam, termParam+3), max(limit*3, limit))
+	}
+	where, params := pgSearchWhere(criteria, collection, now, extra, args)
+	order := "updated_at DESC, id ASC"
 	if lane == "exact" {
 		order = fmt.Sprintf("(SELECT count(DISTINCT k) FROM jsonb_array_elements_text(doc->'keywords_lower') k WHERE k=ANY($%d::text[])) DESC,updated_at DESC,id ASC", termParam)
-	}
-	if lane == "fts" && len(terms) > 0 {
-		order = pgSearchOrder(termParam, termParam+3)
 	}
 	return p.selectRecords(ctx, collection, scope, where, params, order, max(limit*3, limit))
 }

@@ -229,6 +229,31 @@ stored embeddings, first query excluded from p50):
 The top 10 were the same as the exact scan's for all 22 queries at 10k and 100k
 (`hnsw.ef_search` 200; 100 gave 106 and 109 of 110 rows).
 
+The keyword lane matched on `search_tokens`, but PostgreSQL ran the jsonb lifecycle and
+criteria filters (`doc->>'status'`, `effective_at`, `expires_at`, `approved_by`, `reach`
+and the rest) on every memory in the scope before the term match, and each `doc->...`
+fetched and decompressed the whole toasted document again: about 3.2 million buffer hits
+and 5 s for one query at 100k (`EXPLAIN (ANALYZE, BUFFERS)`). The ranking also copied each
+row's `search_tokens` (concatenated with an empty vector) and parsed every query term again,
+for every term of every candidate row. The lane now matches and ranks first and applies the
+filters to the best candidates only (four times the rows it reads); if they drop so many
+that fewer rows than asked for remain, it filters every match with `doc` read once per row.
+The rows and their order are unchanged. Under row-level security the `@@` operator is not
+leakproof, so PostgreSQL still reads every row of the scope for the match (about 65 ms at
+100k); a query whose words appear in most memories also ranks most of them. Measured in
+the store (`Postgres.Search`, keyword lane only, `limit` 10, as the application role
+through RLS, same rows and machine as above, 23 queries per scope: the first six words of
+twelve stored memories, ten in the forms `bench/scale/latency.py` uses and two that match
+nothing; first query excluded from p50):
+
+| Memories in the scope | Keyword lane p50 before | After | Largest after |
+|---|---:|---:|---:|
+| 500 | 52 ms | 37 ms | 67 ms |
+| 10k | 712 ms | 103 ms | 157 ms |
+| 100k | 7,179 ms | 560 ms | 796 ms |
+
+All 69 queries returned the same memories in the same order before and after.
+
 ## Findings from these runs
 
 - **Fixed:** the worker claimed one job per round (PR #832, embedding throughput 0.42 to
@@ -240,4 +265,5 @@ The top 10 were the same as the exact scan's for all 22 queries at 10k and 100k
 - **Open:** three workers on one queue drained jobs slower than one.
 - **Fixed:** the vector lane scanned the whole scope (100k memories: 9.4 s to 31 ms in the
   store, above).
-- **Open:** keyword recall at 100k memories in one scope (above).
+- **Fixed:** keyword recall filtered every memory in the scope before matching (100k
+  memories: 7.2 s to 0.56 s in the store, above).
