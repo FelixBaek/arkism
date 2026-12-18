@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Nothing yet.
+
+## [0.1.43](https://github.com/FelixBaek/arkism/releases/tag/v0.1.43) — 2026-12-19
+
 - PC agents connected to a server capture their turns again. Their prompts were queued
   on the server but the transcripts that prove them stayed on the PC, so every PC prompt
   waited a week and expired. The PC launcher now sends each Claude Code and Codex
