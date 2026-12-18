@@ -468,6 +468,26 @@ func TestSpaceBundleRoundTripKeepsLabelsEntitiesAndCreationTime(t *testing.T) {
 	}
 }
 
+// bundleEntities lists the entities lines of a bundle as name/type/aliases.
+func bundleEntities(t *testing.T, bundle string) []string {
+	t.Helper()
+	_, lines, err := parseSpaceBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, l := range lines {
+		if l.Section != spaceSectionEntities {
+			continue
+		}
+		if l.Entity == nil {
+			t.Fatalf("entities line without entity: %+v", l)
+		}
+		got = append(got, l.Entity.Name+"/"+l.Entity.Type+"/"+strings.Join(l.Entity.Aliases, ","))
+	}
+	return got
+}
+
 // Confirmed entities travel with their type and aliases; proposals, tombstones and
 // names known only from private memories stay home, and import merges into the target's entities.
 func TestSpaceBundleCarriesConfirmedEntities(t *testing.T) {
@@ -498,20 +518,7 @@ func TestSpaceBundleCarriesConfirmedEntities(t *testing.T) {
 		{MemoryKind: "memory", MemoryID: private.ID, EntityID: "e-secret", Relation: relMentions, Origin: originHuman, EventAt: at},
 	}
 	bundle := exportBundle(t, f, scopeA, SpaceExportInput{})
-	_, lines, err := parseSpaceBundle(bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := []string{}
-	for _, l := range lines {
-		if l.Section == spaceSectionEntities {
-			if l.Entity == nil {
-				t.Fatalf("entities line without entity: %+v", l)
-			}
-			got = append(got, l.Entity.Name+"/"+l.Entity.Type+"/"+strings.Join(l.Entity.Aliases, ","))
-		}
-	}
-	if strings.Join(got, ";") != "Arkism/product/;Platform Team/organization/platform squad" {
+	if got := bundleEntities(t, bundle); strings.Join(got, ";") != "Arkism/product/;Platform Team/organization/platform squad" {
 		t.Fatalf("exported entities = %v", got)
 	}
 	if strings.Contains(bundle, "unknown_collection") || strings.Contains(bundle, "Secret Codename") {
