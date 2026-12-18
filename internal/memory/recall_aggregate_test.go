@@ -44,12 +44,15 @@ func TestAggregateIntent(t *testing.T) {
 // A list question keeps the vector lane's tail: only the absolute ceiling bounds it. Skills keep
 // their own nearest-few rule either way.
 func TestListingVectorCutIsAbsoluteOnly(t *testing.T) {
-	if got := pgVectorCut("w", 7, 0.5, false, true); got != "w AND embedding <=> $7::vector <= 0.5" {
+	if got := pgVectorCut(0.5, false, true); got != "d <= 0.5" {
 		t.Fatal(got)
 	}
 	for _, skills := range []bool{false, true} {
-		if got := pgVectorCut("w", 7, 0.5, skills, skills); !strings.Contains(got, "nearest") {
+		if got := pgVectorCut(0.5, skills, skills); !strings.Contains(got, "nearest") {
 			t.Fatal(skills, got)
 		}
+	}
+	if got := pgVectorCut(0, false, false); got != "true" {
+		t.Fatal("a zero maximum distance turns the cut off", got)
 	}
 }

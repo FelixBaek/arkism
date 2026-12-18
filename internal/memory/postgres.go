@@ -39,6 +39,9 @@ type Postgres struct {
 	// spaceGuard caches, for a store without a KEK, that its role can read namespace_keys
 	// (space_seal.go). Views and transactions share the parent's guard.
 	spaceGuard *spaceWriteGuard
+	// vectorIndexMinScope is the scope size from which the memories vector lane uses the HNSW
+	// index; 0 means DefaultVectorIndexMinScope and a negative value always scans exactly.
+	vectorIndexMinScope int
 	// retentionRows is the execute-mode retention batch size; 0 means DefaultRetentionBatch.
 	retentionRows int
 }
@@ -476,7 +479,7 @@ func (p *Postgres) transactionAttempt(ctx context.Context, isolation pgx.TxIsoLe
 			return pgErr(e)
 		}
 	}
-	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}
+	child := &Postgres{pool: p.pool, tx: tx, erasureOnly: p.erasureOnly, tokenHash: tokenHash, vectorMaxDistance: p.vectorMaxDistance, vectorIndexMinScope: p.vectorIndexMinScope, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}
 	if e = fn(ctx, child); e != nil {
 		return e
 	}

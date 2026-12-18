@@ -41,7 +41,7 @@ func (p *Postgres) WithToken(token string) (*Postgres, error) {
 		return nil, ErrDenied
 	}
 	sum := sha256.Sum256([]byte(token))
-	return &Postgres{pool: p.pool, erasureOnly: p.erasureOnly, tokenHash: hex.EncodeToString(sum[:]), vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}, nil
+	return &Postgres{pool: p.pool, erasureOnly: p.erasureOnly, tokenHash: hex.EncodeToString(sum[:]), vectorMaxDistance: p.vectorMaxDistance, vectorIndexMinScope: p.vectorIndexMinScope, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}, nil
 }
 
 type postgresQuery struct{ store *Postgres }

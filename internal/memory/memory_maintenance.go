@@ -72,7 +72,7 @@ func (p *Postgres) maintenanceTransaction(ctx context.Context, fn func(*Postgres
 	if err != nil {
 		return MemoryMaintenanceStatus{}, err
 	}
-	child := &Postgres{pool: p.pool, tx: tx, vectorMaxDistance: p.vectorMaxDistance, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}
+	child := &Postgres{pool: p.pool, tx: tx, vectorMaxDistance: p.vectorMaxDistance, vectorIndexMinScope: p.vectorIndexMinScope, spaceKeys: p.spaceKeys, spaceGuard: p.spaceGuard}
 	next, err := fn(child, revision, job)
 	if errors.Is(err, errMaintenanceReadOnly) {
 		return maintenanceStatus(revision, job), nil
