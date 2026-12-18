@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func TestDaemonModesAreExplicitAndMutuallyExclusive(t *testing.T) {
 		{"WriteGate", daemonOptions{WriteGate: "status"}}, {"ExportSnapshot", daemonOptions{ExportSnapshot: true}}, {"InspectRestore", daemonOptions{InspectRestore: true}},
 		{"RecallBaseline", daemonOptions{RecallBaseline: "self"}}, {"TrainReview", daemonOptions{TrainReview: "model.json"}}, {"SemanticIndex", daemonOptions{SemanticIndex: "create"}}, {"CheckIndexes", daemonOptions{CheckIndexes: true}},
 		{"MemoryReach", daemonOptions{MemoryReach: "apply"}}, {"SpaceRepair", daemonOptions{SpaceRepair: "preview", Space: "ws/proj"}}, {"SpaceRename", daemonOptions{SpaceRename: "preview", SpaceFrom: "ws/a", SpaceTo: "ws/b"}}, {"BackupExpiry", daemonOptions{BackupExpiry: "2026-10-21T00:00:00Z"}}, {"AuditExpiry", daemonOptions{AuditExpiry: "preview"}}, {"RewrapKeys", daemonOptions{RewrapKeys: true}},
-		{"CollectBlobs", daemonOptions{CollectBlobs: true}}, {"AdoptBlobs", daemonOptions{AdoptBlobs: true}}, {"Reindex", daemonOptions{Reindex: true}}, {"DynamicsRepair", daemonOptions{DynamicsRepair: true}},
+		{"CollectBlobs", daemonOptions{CollectBlobs: true}}, {"AdoptBlobs", daemonOptions{AdoptBlobs: true}}, {"ReleaseReview", daemonOptions{ReleaseReview: true}}, {"Reindex", daemonOptions{Reindex: true}}, {"DynamicsRepair", daemonOptions{DynamicsRepair: true}},
 		{"Consolidate", daemonOptions{Consolidate: "ws/proj", DryRun: true}},
 	}
 	for _, tc := range modes {
@@ -97,5 +98,36 @@ func TestDaemonConsolidateScopeErrorNamesAcceptedForms(t *testing.T) {
 	}
 	if _, err := validateDaemonOptions(daemonOptions{Consolidate: "ws/proj/user/"}); err != nil {
 		t.Errorf("trailing-slash user scope refused: %v", err)
+	}
+}
+
+// Each state a restore leaves behind names the command that clears it, and
+// keeps the raw error out of the log.
+func TestDaemonRestoreFailuresNameTheNextCommand(t *testing.T) {
+	for err, want := range map[error]string{
+		memory.ErrBlobStoreOtherDatabase:     "memoryd --adopt-restored-blobs --restored-dump",
+		memory.ErrRestoredBlobsPending:       "memoryd --adopt-restored-blobs",
+		memory.ErrRecoveryWritesPaused:       "--recovery-write-gate resume",
+		memory.ErrRestoreReviewPending:       "memoryd --release-restore-review",
+		memory.ErrNativeRestoreReviewPending: "native recovery",
+	} {
+		wrapped := fmt.Errorf("postgres://user:pw@host/db: %w", err)
+		got := daemonFailureMessage(wrapped)
+		if !strings.Contains(got, want) || strings.Contains(got, "postgres://") || strings.Contains(got, "raw errors suppressed") {
+			t.Errorf("%v: %q", err, got)
+		}
+		if !errors.Is(err, memory.ErrUnavailable) {
+			t.Errorf("%v no longer reads as unavailable", err)
+		}
+	}
+	if got := daemonFailureMessage(memory.ErrUnavailable); !strings.Contains(got, "raw errors suppressed") {
+		t.Errorf("plain failure: %q", got)
+	}
+	var usage daemonUsageError
+	if err := validateDaemonRuntimeOptions(daemonOptions{Listen: "127.0.0.1:8091", RestoredDump: "dump"}, ""); !errors.As(err, &usage) {
+		t.Errorf("-restored-dump without -adopt-restored-blobs: %v", err)
+	}
+	if err := validateDaemonRuntimeOptions(daemonOptions{Listen: "127.0.0.1:8091", RestoredDump: "dump", AdoptBlobs: true}, ""); err != nil {
+		t.Errorf("-restored-dump with -adopt-restored-blobs: %v", err)
 	}
 }

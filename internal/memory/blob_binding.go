@@ -17,7 +17,7 @@ func (s *Service) withBlobs(ctx context.Context, fn func(*lockedBlobs) error) er
 	}
 	return (blobStore{dir: s.BlobDirectory}).locked(ctx, func(b *lockedBlobs) error {
 		if _, err := b.root.Lstat(".restore-pending"); err == nil {
-			return ErrUnavailable
+			return ErrRestoredBlobsPending
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -78,18 +78,32 @@ func (b *lockedBlobs) bind(identity string) (string, error) {
 	return rootID, nil
 }
 
-// readBindingMarker returns the root ID a marker binds to identity.
+// readBindingMarker returns the root ID a marker binds to identity. A valid
+// marker of another database is ErrBlobStoreOtherDatabase.
 func readBindingMarker(marker *os.File, identity string) (string, error) {
-	data, err := io.ReadAll(io.LimitReader(marker, 131))
-	marker.Close()
+	bound, rootID, err := parseBindingMarker(marker)
 	if err != nil {
 		return "", err
 	}
-	parts := strings.Split(string(data), "\n")
-	if len(parts) != 3 || parts[0] != identity || !sourceHashPattern.MatchString(parts[1]) || parts[2] != "" {
-		return "", ErrUnavailable
+	if bound != identity {
+		return "", ErrBlobStoreOtherDatabase
 	}
-	return parts[1], nil
+	return rootID, nil
+}
+
+// parseBindingMarker reads and closes a .database marker: the database
+// identity and root ID it binds.
+func parseBindingMarker(marker *os.File) (string, string, error) {
+	data, err := io.ReadAll(io.LimitReader(marker, 131))
+	marker.Close()
+	if err != nil {
+		return "", "", err
+	}
+	parts := strings.Split(string(data), "\n")
+	if len(parts) != 3 || !sourceHashPattern.MatchString(parts[0]) || !sourceHashPattern.MatchString(parts[1]) || parts[2] != "" {
+		return "", "", ErrUnavailable
+	}
+	return parts[0], parts[1], nil
 }
 
 func (b *lockedBlobs) removeStaleBinding(directory *os.File) error {

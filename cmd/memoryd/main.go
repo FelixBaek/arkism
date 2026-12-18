@@ -27,15 +27,35 @@ func main() {
 	}
 }
 
-// daemonFailureMessage keeps raw errors, which may carry connection strings, out of the log. The one
-// exception is a daemonUsageError, whose text is fixed and names the accepted flag forms.
+// daemonFailureMessage keeps raw errors, which may carry connection strings, out of the log. The
+// exceptions are a daemonUsageError, whose text is fixed and names the accepted flag forms, and the
+// restore states in restoreFailureMessages, whose fixed text names the command that clears them.
 func daemonFailureMessage(err error) string {
 	var usage daemonUsageError
 	if errors.As(err, &usage) {
 		return "memoryd stopped: invalid option: " + usage.Error()
 	}
+	for _, known := range restoreFailureMessages {
+		if errors.Is(err, known.err) {
+			return "memoryd stopped: " + known.message
+		}
+	}
 	return "memoryd stopped: configuration or dependency failure (raw errors suppressed)"
 }
+
+// restoreFailureMessages names, for each state a restore leaves behind, the
+// next command of guide/backup-restore.md. Every writer stays stopped meanwhile.
+var restoreFailureMessages = []struct {
+	err     error
+	message string
+}{
+	{memory.ErrBlobStoreOtherDatabase, "MEMORY_BLOB_DIRECTORY is bound to another database, as after loading a dump into a new one; with every writer stopped run memoryd --adopt-restored-blobs --restored-dump <the dump file the database was loaded from> (guide/backup-restore.md, Restore step 3)"},
+	{memory.ErrRestoredBlobsPending, "MEMORY_BLOB_DIRECTORY holds restored files not yet adopted (.restore-pending); with every writer stopped run memoryd --adopt-restored-blobs (guide/backup-restore.md, Restore step 3)"},
+	{memory.ErrRecoveryWritesPaused, "database writes are paused by the recovery write gate; read it with memoryd --recovery-write-gate status --expected-storage-identity <storage identity>, then resume it with memoryd --recovery-write-gate resume --expected-storage-identity <storage identity> --expected-write-generation <generation>"},
+	{memory.ErrRestoreReviewPending, "this restored database waits for the deletion replay review; replay deletions with memoryd --recovery, then run memoryd --release-restore-review on the arkism_init connection (guide/backup-restore.md, Restore steps 4-5)"},
+	{memory.ErrNativeRestoreReviewPending, "this restored database waits for native recovery reconciliation before it can serve (guide/backup-restore.md)"},
+}
+
 func run() error {
 	cfg := daemonFlags()
 	if err := configureLogging(cfg.LogLevel); err != nil {

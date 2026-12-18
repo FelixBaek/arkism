@@ -74,6 +74,9 @@ func (s *Service) adoptRestoredBlobs(ctx context.Context, b *lockedBlobs, token 
 	if err = s.uploadRestoredFiles(b, files); err != nil {
 		return err
 	}
+	if err = b.dropSourceBinding(m); err != nil {
+		return err
+	}
 	rootID, err := s.restoredRootID(ctx, b, identity)
 	if err != nil {
 		return err

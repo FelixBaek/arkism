@@ -24,6 +24,8 @@ type daemonOptions struct {
 	InspectRestore        bool
 	ExportSnapshot        bool
 	AdoptBlobs            bool
+	RestoredDump          string
+	ReleaseReview         bool
 	BackupExpiry          string
 	AuditExpiry           string
 	RewrapKeys            bool
@@ -61,6 +63,8 @@ func daemonFlags() daemonOptions {
 	flag.BoolVar(&cfg.InspectRestore, "inspect-restored-recovery", false, "offline administrator: inspect all-scope requests in a publication-blocked restore")
 	flag.BoolVar(&cfg.ExportSnapshot, "export-recovery-snapshot", false, "offline administrator: export all-scope recovery ledger from one read-only database snapshot")
 	flag.BoolVar(&cfg.AdoptBlobs, "adopt-restored-blobs", false, "verify quarantined restored files and bind to the restored DB; stopped writers required")
+	flag.StringVar(&cfg.RestoredDump, "restored-dump", "", "with -adopt-restored-blobs: the dump file the database was loaded from; writes the restore manifest for a file directory copied from the old server")
+	flag.BoolVar(&cfg.ReleaseReview, "release-restore-review", false, "schema owner (arkism_init): after replaying deletions, remove the restore review marker so the API can start, then exit")
 	flag.StringVar(&cfg.BackupExpiry, "privacy-backup-expiry", "", "RFC3339 time of the oldest retained backup; finish privacy deletions parked before it, then exit")
 	flag.StringVar(&cfg.AuditExpiry, "audit-expiry", "", "schema owner: preview|execute deleting audit events older than MEMORY_AUDIT_RETENTION_DAYS (default 30), then exit")
 	flag.BoolVar(&cfg.RewrapKeys, "rewrap-keys", false, "schema owner: re-wrap every encrypted space's data key under the current KEK (MEMORY_KEK), then exit")
@@ -174,6 +178,9 @@ func validateDaemonRuntimeOptions(cfg daemonOptions, standalone string) error {
 	if standalone == "true" && !cfg.Worker && !daemonLoopback(cfg.Listen) {
 		return memory.ErrInvalid
 	}
+	if cfg.RestoredDump != "" && !cfg.AdoptBlobs {
+		return daemonUsageError{"-restored-dump is used only with -adopt-restored-blobs"}
+	}
 	if cfg.Recovery && (!daemonLoopback(cfg.Listen) || cfg.InitDB || cfg.CheckIndexes) || (cfg.Space != "") != (cfg.SpaceRepair != "") ||
 		(cfg.SpaceFrom != "" || cfg.SpaceTo != "") != (cfg.SpaceRename != "") || cfg.DryRun && cfg.Consolidate == "" {
 		return memory.ErrInvalid
@@ -207,6 +214,7 @@ func daemonMode(cfg daemonOptions) (string, error) {
 		{"RewrapKeys", cfg.RewrapKeys},
 		{"CollectBlobs", cfg.CollectBlobs},
 		{"AdoptBlobs", cfg.AdoptBlobs},
+		{"ReleaseReview", cfg.ReleaseReview},
 		{"Reindex", cfg.Reindex},
 		{"DynamicsRepair", cfg.DynamicsRepair},
 		{"Consolidate", cfg.Consolidate != ""},
