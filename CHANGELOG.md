@@ -18,6 +18,9 @@ source changes only; they do not claim that a signed installer is available.
 - The skill import route now says what a re-import does: the same SKILL.md with a new or
   changed bundle becomes the next version as a candidate, and `load_skill` keeps serving
   the active version until a person approves and applies it (intended; not changed).
+- An MCP connection with `ARKISM_AGENT` set now routes, loads and reads skills from the
+  user's agent-less scope, where skills are imported, instead of finding none; memory
+  tools keep the agent scope.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 

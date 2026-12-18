@@ -23,7 +23,7 @@ type skillGroup struct {
 
 // countSkillPage adds one page of skills to the groups and returns the next cursor.
 func countSkillPage(groups map[string]*skillGroup, cursor string) (string, error) {
-	path := "/v1/skills?" + scopeQueryAll() + "&limit=200"
+	path := "/v1/skills?" + skillScopeQuery() + "&limit=200"
 	if cursor != "" {
 		path += "&cursor=" + url.QueryEscape(cursor)
 	}

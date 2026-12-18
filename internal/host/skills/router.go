@@ -119,6 +119,27 @@ func scopeQueryAll() string {
 	return pyURLEncode(pairs)
 }
 
+// skillScope is where the skill catalog is read: the user's agent-less scope.
+// Skills are imported and approved there (arkism import-skills, the desktop
+// app), and the server records usage against that parent scope too, so an
+// agent connection (ARKISM_AGENT) routes, loads and reads the same skills as
+// the user's own connection. Memory tools keep the agent scope.
+func skillScope() map[string]any {
+	s := host.Scope()
+	s["agent_id"] = ""
+	return s
+}
+
+// skillScopeQuery is skillScope as a query string, every key present like scopeQueryAll.
+func skillScopeQuery() string {
+	s := skillScope()
+	var pairs [][2]string
+	for _, k := range []string{"workspace_id", "project_id", "user_id", "agent_id"} {
+		pairs = append(pairs, [2]string{k, str(s[k])})
+	}
+	return pyURLEncode(pairs)
+}
+
 func readToken(path string) (string, error) {
 	if tok, ok := oauthCredential(path); ok { // router_oauth.go: a grant's request
 		return tok, nil
@@ -242,7 +263,7 @@ func newRouterClient() (*hubClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := newHubClient(routerBaseURL, tok, host.Scope(), routerCacheDir, 15*time.Second)
+	c, err := newHubClient(routerBaseURL, tok, skillScope(), routerCacheDir, 15*time.Second)
 	if c != nil {
 		c.transport = "mcp"
 	}
@@ -250,7 +271,7 @@ func newRouterClient() (*hubClient, error) {
 }
 
 func skillVersion(versionID string) (host.Obj, error) {
-	record, err := routerRequest("/v1/skill_versions/"+pyQuote(versionID)+"?"+scopeQueryAll(), nil)
+	record, err := routerRequest("/v1/skill_versions/"+pyQuote(versionID)+"?"+skillScopeQuery(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +332,7 @@ func routeExtraTools(q, category string) (map[string]localTool, []any) {
 
 // routePayload is the /v1/skills/route request and the local tools it offers beside the skills.
 func routePayload(q, category string) (map[string]any, map[string]localTool) {
-	payload := map[string]any{"scope": host.Scope(), "query": q, "limit": 8, "max_chars": 64000,
+	payload := map[string]any{"scope": skillScope(), "query": q, "limit": 8, "max_chars": 64000,
 		"modes": []any{"exact", "fts", "vector"}, "purpose": "skills"}
 	if routerRuntime != "" {
 		payload["runtime"] = routerRuntime
@@ -664,7 +685,7 @@ func numberedVersionRef(skillID string) (string, error) {
 		return "", err
 	}
 	id, _ := selected.Get("id")
-	record, err := routerRequest("/v1/skills/"+pyQuote(pyStr(id))+"?"+scopeQueryAll(), nil)
+	record, err := routerRequest("/v1/skills/"+pyQuote(pyStr(id))+"?"+skillScopeQuery(), nil)
 	if err != nil {
 		return "", err
 	}
@@ -785,7 +806,7 @@ func markRoute(versionID, event string) {
 	if rid == "" {
 		return
 	}
-	_, _ = routerRequest("/v1/routing/skills/"+rid+"/use", map[string]any{"scope": host.Scope(), "event": event, "version_id": versionID})
+	_, _ = routerRequest("/v1/routing/skills/"+rid+"/use", map[string]any{"scope": skillScope(), "event": event, "version_id": versionID})
 	if event != "loaded" {
 		delete(routeOf, versionID)
 	}
