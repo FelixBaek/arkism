@@ -5,12 +5,24 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
+
 - Vector recall in a scope of 5,000 or more memories reads the HNSW index on memories
   instead of every vector in the scope (100,000 memories: 9.4 s to 31 ms in the store),
   with the same filters and access rules; smaller scopes still compare every vector, once.
 - Keyword recall matches and ranks memories before it checks their status, dates and
   filters, instead of reading every memory's stored document first (100,000 memories in
   one scope: 7.2 s to 0.56 s in the store), with the same results in the same order.
+- Restore: `memoryd --adopt-restored-blobs --restored-dump <dump>` writes the restore
+  manifest itself, `memoryd --release-restore-review` clears the review marker, and a
+  refused start names the exact next command instead of a generic failure.
+- Audit expiry deletes in indexed batches of `MEMORY_AUDIT_EXPIRY_BATCH` rows (default
+  50,000); 1M expired rows went from 7 min 36 s to 24 s. Migration 0021 adds the index.
+- Extraction and wiki jobs whose lease expired are settled instead of staying `running`;
+  embedding jobs that can never succeed (unverified reflections, a sourceless wiki page)
+  finish at once, and every failed attempt records an error code.
 
 ## [0.1.40](https://github.com/FelixBaek/arkism/releases/tag/v0.1.40) — 2026-12-18
 
