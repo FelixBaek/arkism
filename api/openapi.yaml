@@ -8738,6 +8738,7 @@
     "/v1/skills/import": {
       "post": {
         "summary": "Import one operator-reviewed current skill baseline without an external model call",
+        "description": "The first import of a skill becomes its active version. Importing it again with the same SKILL.md and bundle reuses that version (reused true). Different content, including the same SKILL.md with a new or changed bundle, never overwrites the active version: it is stored as the next version in status candidate (record.status, version N) based on the active one, and load_skill and route_skills keep serving the active version until a person approves the candidate (POST /v1/skill_versions/{id}/transition with a passing evaluation) and applies it (POST /v1/skills/{id}/apply). GET /v1/skill-drafts lists what waits.",
         "parameters": [],
         "responses": {
           "200": {"description": "ImportSkillResult", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ImportSkillResult"}}}},
