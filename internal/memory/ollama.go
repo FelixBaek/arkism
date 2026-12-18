@@ -116,6 +116,10 @@ func ollamaEmbedURL(raw string) (string, error) {
 
 func (o *OllamaEmbedder) Space() string { return o.space }
 
+// Local: the endpoint is loopback by construction (ollamaEmbedURL), so text never
+// leaves the host and embedding needs no external transfer grant, like a local TEI.
+func (o *OllamaEmbedder) Local() bool { return true }
+
 type ollamaRequest struct {
 	Model string   `json:"model"`
 	Input []string `json:"input"`

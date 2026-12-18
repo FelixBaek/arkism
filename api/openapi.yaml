@@ -19697,7 +19697,7 @@
     "/v1/knowledge/index": {
       "post": {
         "summary": "embed the current chunks of one synthetic knowledge source",
-        "description": "Opt-in local TEI only. Same content hash and embedding space is never re-embedded; a new source version needs a new index run. Embeddings are derived data on the chunk record, not a canonical store.",
+        "description": "Opt-in local TEI only. Same content hash and embedding space is never re-embedded; a new source version needs a new index run. Embeddings are derived data on the chunk record, not a canonical store. Like every /v1/knowledge route it is off unless memoryd runs with MEMORY_SYNTHETIC_HANDOFF=1 (loopback listen, PostgreSQL), and the scope must name user_id and agent_id; a person's owner token (write:knowledge_chunks) then re-runs it for a source whose chunks failed. A local embedder (loopback or private-network TEI, loopback Ollama) needs no further grant; any other needs external:transfer. Each 403 carries a detail naming which of these refused it.",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SyntheticKnowledgeIndexRequest"}}}},
         "responses": {"200": {"description": "Embedded/reused/failed counts with model pins", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SyntheticKnowledgeIndexResult"}}}}, "403": {"description": "Scope or policy denied"}, "409": {"description": "Version or deletion fence conflict"}, "503": {"description": "Embedding server unavailable; the failure is recorded on the chunks"},
           "401": {

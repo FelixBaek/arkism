@@ -389,3 +389,23 @@ func TestMCPToolListOfOptInToolsOnlyKeepsTheRest(t *testing.T) {
 		t.Fatal("a server list naming only add_document narrowed")
 	}
 }
+
+// A loopback Ollama embedder keeps knowledge text on the host like a local TEI, and a
+// knowledge refusal names its cause instead of reading like a missing permission.
+func TestKnowledgeIndexRefusalsNameTheirCause(t *testing.T) {
+	o, err := NewOllamaEmbedder(OllamaConfig{EndpointURL: "http://127.0.0.1:11434", Model: "qwen3-embedding:0.6b", Prefixes: map[string]string{"query": "", "document": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !embedderTransferAllowed(o, Decision{}) {
+		t.Fatal("a loopback Ollama embedder needed an external transfer grant")
+	}
+	s := &Service{}
+	if _, err := s.knowledgeAuthorization(testCtx, "t", "write:knowledge_chunks", Scope{WorkspaceID: "w", ProjectID: "p", UserID: "u", AgentID: "a"}, ""); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "MEMORY_SYNTHETIC_HANDOFF") {
+		t.Fatalf("off: %v", err)
+	}
+	s.SyntheticHandoff = true
+	if _, err := s.knowledgeAuthorization(testCtx, "t", "write:knowledge_chunks", Scope{WorkspaceID: "w", ProjectID: "p", UserID: "u"}, ""); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "agent_id") {
+		t.Fatalf("scope: %v", err)
+	}
+}
