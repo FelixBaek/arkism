@@ -210,8 +210,24 @@ the `doc` column (same rows):
 Capture: 300 short notes into a fresh scope were accepted at 8.2 items/s and were all
 extracted, approved and embedded after 143 s (2.1 items/s end to end, one worker).
 
-The vector lane computes the distance to every vector in the scope, so it grows linearly
-with the scope: a single scope of 100k memories is not interactive on this machine yet.
+The vector lane computed the distance to every vector in the scope (twice: once for the
+nearest-match cut, once for the rows), so it grew linearly with the scope. It now asks the
+HNSW index on memories (`memory_records_memory_graph_vector`) once a scope holds 5,000
+memories, with an iterative scan in strict order so every tenant, RLS and lifecycle filter
+still applies, and ranks the index's candidates by the exact distance; smaller scopes, and an
+index scan that cannot fill the candidate window, read the scope exactly in one pass.
+Measured in the store (`Postgres.Search`, vector lane only, `limit` 10, as the application
+role through RLS, same rows and machine as above, 11 queries per scope made from pairs of
+stored embeddings, first query excluded from p50):
+
+| Memories in the scope | Vector lane p50 before | After |
+|---|---:|---:|
+| 500 | 49 ms | 30 ms |
+| 10k | 1,074 ms | 59 ms |
+| 100k | 9,385 ms | 31 ms |
+
+The top 10 were the same as the exact scan's for all 22 queries at 10k and 100k
+(`hnsw.ef_search` 200; 100 gave 106 and 109 of 110 rows).
 
 ## Findings from these runs
 
@@ -222,4 +238,6 @@ with the scope: a single scope of 100k memories is not interactive on this machi
   stops and leaves the job `running` under its lease; nothing resumes it. About 1 job in 50
   stayed `running` during the LongMemEval subset (five of twelve histories lost one session).
 - **Open:** three workers on one queue drained jobs slower than one.
-- **Open:** vector and keyword recall at 100k memories in one scope (above).
+- **Fixed:** the vector lane scanned the whole scope (100k memories: 9.4 s to 31 ms in the
+  store, above).
+- **Open:** keyword recall at 100k memories in one scope (above).

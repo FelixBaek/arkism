@@ -5,7 +5,9 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-Nothing yet.
+- Vector recall in a scope of 5,000 or more memories reads the HNSW index on memories
+  instead of every vector in the scope (100,000 memories: 9.4 s to 31 ms in the store),
+  with the same filters and access rules; smaller scopes still compare every vector, once.
 
 ## [0.1.40](https://github.com/FelixBaek/arkism/releases/tag/v0.1.40) — 2026-12-18
 

@@ -369,27 +369,30 @@ const vectorRelativeCut = 0.93
 // (e.g. a worktree rule lost to a GitHub-flow memory on a "make a branch and commit" task).
 const vectorKeepNearest = 3
 
-// pgVectorCut narrows a vector-lane predicate to matches no farther than maxDistance and
-// within vectorRelativeCut of the best visible match, or among the vectorKeepNearest closest.
-// The nearest are taken over the same tenant and lane predicate, so filters and RLS bound
-// them exactly like the rows themselves.
+// pgVectorCut is the condition a vector-lane candidate (CTE c, distance d) must meet: no farther
+// than maxDistance and within vectorRelativeCut of the best visible match, or among the
+// vectorKeepNearest closest. The candidates are the nearest rows under the full tenant, RLS and
+// lane predicate in distance order, so their first vectorKeepNearest are the nearest visible
+// matches, and because the cut only bounds the distance, the rows that pass are a prefix of them.
 // keepNearest lets the vectorKeepNearest closest pass maxDistance too: a request that needs a
 // skill seldom reads like the skill's text, so a small catalog's nearest few stay candidates
 // and only the service's VectorMatch says which are close.
 // listing drops the relative cut: the members of a list each sit a little farther from the
 // question than its best match, so only maxDistance bounds them.
-func pgVectorCut(where string, vectorParam int, maxDistance float64, keepNearest, listing bool) string {
-	distance := fmt.Sprintf("embedding <=> $%d::vector", vectorParam)
-	if listing && !keepNearest {
-		return where + fmt.Sprintf(" AND %s <= %g", distance, maxDistance)
+// maxDistance 0 disables the cut.
+func pgVectorCut(maxDistance float64, keepNearest, listing bool) string {
+	if maxDistance <= 0 {
+		return "true"
 	}
-	nearest := fmt.Sprintf("(SELECT %s AS d FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5 AND (%s) ORDER BY 1 LIMIT %d) nearest",
-		distance, where, vectorKeepNearest)
+	if listing && !keepNearest {
+		return fmt.Sprintf("d <= %g", maxDistance)
+	}
+	nearest := fmt.Sprintf("(SELECT d FROM c ORDER BY d LIMIT %d) nearest", vectorKeepNearest)
 	bound := fmt.Sprintf("LEAST(%g, (SELECT GREATEST(1-%g*(1-min(d)), max(d)) FROM %s))", maxDistance, vectorRelativeCut, nearest)
 	if keepNearest {
 		bound = fmt.Sprintf("(SELECT GREATEST(LEAST(%g, 1-%g*(1-min(d))), max(d)) FROM %s)", maxDistance, vectorRelativeCut, nearest)
 	}
-	return where + fmt.Sprintf(" AND %s <= %s", distance, bound)
+	return "d <= " + bound
 }
 
 func vectorSQL(vector []float64) string {
@@ -468,16 +471,10 @@ func (p *Postgres) pgLaneRows(ctx context.Context, collection string, scope Scop
 			args = append(args, topics)
 		}
 	}
-	// shortcut: exact vector scan; add a measured ANN index when corpus latency requires it.
 	if lane == "vector" {
-		extra = "embedding IS NOT NULL AND doc->'embedding'->>'space'=$%d AND (doc->'embedding'->>'dimension')::int=1024 AND embedding <=> $%d::vector < 2"
-		args = append(args, space, vector)
+		return p.pgVectorLaneRows(ctx, collection, scope, criteria, now, vector, space, limit)
 	}
 	where, params := pgSearchWhere(criteria, collection, now, extra, args)
-	if lane == "vector" && p.vectorMaxDistance > 0 {
-		_, stateArgs := pgSearchState(criteria, now, 6)
-		where = pgVectorCut(where, 6+len(stateArgs)+1, p.vectorMaxDistance, collection == colSkillVersions, criteria.listing)
-	}
 	order := "updated_at DESC, id ASC"
 	_, stateParams := pgSearchState(criteria, now, 6)
 	termParam := 6 + len(stateParams)
@@ -486,12 +483,6 @@ func (p *Postgres) pgLaneRows(ctx context.Context, collection string, scope Scop
 	}
 	if lane == "fts" && len(terms) > 0 {
 		order = pgSearchOrder(termParam, termParam+3)
-	}
-	if lane == "vector" {
-		_, stateArgs := pgSearchState(criteria, now, 6)
-		// Vector is the second lane argument (space is first); criteria
-		// arguments are appended after it and must not shift this reference.
-		order = fmt.Sprintf("embedding <=> $%d::vector ASC, id ASC", 6+len(stateArgs)+1)
 	}
 	return p.selectRecords(ctx, collection, scope, where, params, order, max(limit*3, limit))
 }
