@@ -42176,14 +42176,16 @@
                         },
                         "content_base64": {
                           "type": "string"
-                        },
+                        }
+                      }
+                    }
+                  },
                   "context": {"type": "string", "maxLength": 2000, "description": "What the text is (a channel, a meeting); sent to the model next to the text, privacy-filtered, never stored as a claim."},
                   "timestamp": {"type": "string", "format": "date-time", "description": "Reference time of the file: its relative dates are read against it in the space's default_timezone. Default the upload time."},
                   "tags": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 128, "pattern": "^[^:]+$"}, "description": "Plain labels (no ':') put on every candidate."},
-                  "strategy": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "A named strategy of the space's extraction_strategies; default extraction_default_strategy. Unknown names are 400."}
-                      }
-                    }
-                  }
+                  "strategy": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "A named strategy of the space's extraction_strategies; default extraction_default_strategy. Unknown names are 400."},
+                  "caption": {"type": "string", "maxLength": 4000, "description": "The person's own description of an image upload (png, jpeg or webp; not with blocks), at most 4000 UTF-8 bytes. Stored with the image model's reading when MEMORY_FILE_VISION=1, alone otherwise (skipped image_not_read)."},
+                  "keep_original": {"type": "boolean", "description": "Keep the uploaded file as an attachment of its evidence when the operator set MEMORY_FILE_KEEP_ORIGINALS=request (=1 keeps every upload). Files whose text had private or secret parts removed are not kept."}
                 }
               }
             }
