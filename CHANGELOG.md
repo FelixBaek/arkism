@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Nothing yet.
+
+## [0.1.42](https://github.com/FelixBaek/arkism/releases/tag/v0.1.42) — 2026-12-18
+
 - A space whose `mcp_tools` names only `add_document` turns agent uploads on and leaves
   every other tool on, instead of turning every other tool off; a list with any other
   name still limits agents to the tools listed.
