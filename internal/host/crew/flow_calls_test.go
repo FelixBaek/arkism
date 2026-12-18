@@ -103,6 +103,26 @@ func TestFlowTargetUsesCommonCancelAndWaitsForActualStop(t *testing.T) {
 	}
 }
 
+func TestDollarWorkflowCancelSavesTheRunAsStopped(t *testing.T) {
+	rec := runRec("waiting", nil, nil, "", 3)
+	obj(rec["crew_run"])["waiting"] = map[string]any{"node": "review", "kind": "approval"}
+	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) { return rec, nil })
+	posts := 0
+	patch(t, &apiPost, func(path string, body any, _ time.Duration) (map[string]any, error) {
+		posts++
+		sent := obj(plain(t, body))
+		run := obj(sent["run"])
+		if path != "/v1/crew/runs/run-1/progress" || pyStr(sent["expected_revision"]) != "3" || run["status"] != "stopped" || run["waiting"] != nil || run["summary"] == "" {
+			t.Fatal(path, body)
+		}
+		return runRec("stopped", nil, nil, pyStr(run["summary"]), 4), nil
+	})
+	stopped, err := cancelWorkflow("run-1", "workflow")
+	if err != nil || posts != 1 || stopped["terminal"] != true || stopped["status"] != "stopped" {
+		t.Fatal(stopped, err, posts)
+	}
+}
+
 func TestLegacyMeetingWithoutConclusionIsPartial(t *testing.T) {
 	view := meetingView("meeting-1", map[string]any{"status": "no_conclusion", "conclusion": map[string]any{"open_questions": []any{"미해결 사항"}}})
 	if view["status"] != "partial" || view["terminal"] != true || view["result"] != "남은 질문: 미해결 사항" {

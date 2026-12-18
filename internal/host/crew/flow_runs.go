@@ -131,6 +131,9 @@ func cancelWorkflow(id, kind string) (map[string]any, error) {
 	if in([]string{"succeeded", "failed", "stopped"}, pyStr(st["status"])) {
 		return runView(r), nil
 	}
+	if pyStr(st["invocation_mode"]) != "flow" {
+		return stopCallRun(id, r, st)
+	}
 	// An explicit stop endpoint checks creator/role, retains progress, and cancels
 	// the engine context before another step is started.
 	r, err = apiPost("/v1/crew/runs/"+pyQuote(id, "")+"/stop", host.Obj{{Key: "scope", Value: scope()}, {Key: "expected_revision", Value: r["revision"]}}, 15*time.Second)
@@ -141,4 +144,24 @@ func cancelWorkflow(id, kind string) (map[string]any, error) {
 	view["cancel_requested"] = true
 	view["summary"] = strings.TrimSpace(pyStr(view["summary"]))
 	return view, nil
+}
+
+// stopCallRun stops a $handle run. The server's stop endpoint serves FLOW runs
+// only, so a $handle run is saved as stopped with its progress kept; the engine
+// driving it reads the stopped run on its next save and ends there.
+func stopCallRun(id string, r, st map[string]any) (map[string]any, error) {
+	run := map[string]any{}
+	for k, v := range st {
+		run[k] = v
+	}
+	run["status"], run["waiting"] = "stopped", nil
+	if strings.TrimSpace(pyStr(run["summary"])) == "" {
+		run["summary"] = "사용자 요청으로 실행을 중단했어요"
+	}
+	body := host.Obj{{Key: "scope", Value: scope()}, {Key: "expected_revision", Value: r["revision"]}, {Key: "run", Value: run}}
+	saved, err := apiPost("/v1/crew/runs/"+pyQuote(id, "")+"/progress", body, 15*time.Second)
+	if err != nil {
+		return nil, apiErr(err)
+	}
+	return runView(saved), nil
 }
