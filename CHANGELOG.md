@@ -8,6 +8,10 @@ source changes only; they do not claim that a signed installer is available.
 - A space whose `mcp_tools` names only `add_document` turns agent uploads on and leaves
   every other tool on, instead of turning every other tool off; a list with any other
   name still limits agents to the tools listed.
+- Space export carries the space's confirmed named entities (name, type, aliases) in its
+  `entities` section instead of reporting them as `unknown_collection`, and import and
+  clone merge them into the target's entities by name. Space bundles stay project-level:
+  user- and agent-level memories never travel in them.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 

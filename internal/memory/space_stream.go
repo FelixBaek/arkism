@@ -145,6 +145,8 @@ func (s *Service) emitSpaceSection(ctx context.Context, token string, d Decision
 			v := viewAuditEvent(r)
 			return emit(spaceBundleLine{Section: name, Audit: &v})
 		})
+	case name == spaceSectionEntities:
+		return s.emitSpaceEntities(ctx, scope, now, emit, report)
 	case !slices.Contains(spaceExportable, name):
 		report.skip(name, "not_exportable", 1)
 		return nil
@@ -394,6 +396,8 @@ func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 		imp.addFile(ctx, line.Section, *line.File)
 	case line.Document != nil && line.Section == spaceSectionDocuments:
 		imp.addDocument(ctx, *line.Document)
+	case line.Entity != nil && line.Section == spaceSectionEntities:
+		imp.s.importSpaceEntity(ctx, imp.token, imp.scope, *line.Entity, &imp.report)
 	case (line.Audit != nil || line.LLMRequest != nil) && slices.Contains(spaceHistory, line.Section):
 		imp.addHistory(ctx, line)
 	default:

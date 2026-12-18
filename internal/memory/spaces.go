@@ -45,6 +45,7 @@ const (
 	spaceJobTimeout       = 10 * time.Minute
 	spaceExportTTL        = 24 * time.Hour
 	spaceSectionConfig    = "config"
+	spaceSectionEntities  = "entities"
 	// spaceExportDestination: a bundle leaves the server, so the export needs
 	// the principal's external:transfer grant, as every other transfer does.
 	spaceExportDestination = "external:space_bundle"
@@ -53,10 +54,10 @@ const (
 var (
 	// spaceExportable: collections a bundle may carry. Names missing from
 	// Collections at runtime are skipped and reported, never guessed.
-	spaceExportable = []string{colMemories, "memory_candidates", colMentalModels, colDirectives, "entities", colObservations}
+	spaceExportable = []string{colMemories, "memory_candidates", colMentalModels, colDirectives, spaceSectionEntities, colObservations}
 	// spaceData is the "data" part (the default with config). Observations are their own
 	// part: they arrive as text candidates, since the memory ids they cite stay home.
-	spaceData         = []string{colMemories, "memory_candidates", colMentalModels, colDirectives, "entities"}
+	spaceData         = []string{colMemories, "memory_candidates", colMentalModels, colDirectives, spaceSectionEntities}
 	spaceCaptured     = []string{colMemories, "memory_candidates", colObservations}
 	spaceHistory      = []string{"audit_events", colLLMRequests}
 	spaceParts        = []string{spaceSectionConfig, "data", colObservations, "history", spaceSectionKnowledge, spaceSectionAttachments, spaceSectionDocuments}
@@ -298,6 +299,7 @@ type spaceBundleLine struct {
 	LLMRequest *LLMRequestView      `json:"llm_request,omitempty"`
 	File       *SpaceBundleFile     `json:"file,omitempty"`
 	Document   *SpaceBundleDocument `json:"document,omitempty"`
+	Entity     *SpaceBundleEntity   `json:"entity,omitempty"`
 	End        *SpaceBundleEnd      `json:"end,omitempty"`
 }
 
