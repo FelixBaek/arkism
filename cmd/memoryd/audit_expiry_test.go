@@ -93,3 +93,21 @@ func TestExpireAuditEventsPreviewsCountsAndOnlyExecuteDeletes(t *testing.T) {
 		t.Fatal(handled, err)
 	}
 }
+
+func TestRetentionBatchReadsEnvironment(t *testing.T) {
+	t.Setenv("MEMORY_AUDIT_EXPIRY_BATCH", "")
+	if n, err := retentionBatch(); err != nil || n != memory.DefaultRetentionBatch {
+		t.Fatal(n, err)
+	}
+	t.Setenv("MEMORY_AUDIT_EXPIRY_BATCH", "200000")
+	if n, err := retentionBatch(); err != nil || n != 200000 {
+		t.Fatal(n, err)
+	}
+	for _, raw := range []string{"0", "-1", "x", "500001"} {
+		t.Setenv("MEMORY_AUDIT_EXPIRY_BATCH", raw)
+		var usage daemonUsageError
+		if _, err := retentionBatch(); !errors.As(err, &usage) || !strings.Contains(daemonFailureMessage(err), "MEMORY_AUDIT_EXPIRY_BATCH") {
+			t.Fatal(raw, err)
+		}
+	}
+}

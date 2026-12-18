@@ -34,7 +34,28 @@ type auditExpirer interface {
 // runDaemonAuditExpiry counts the audit events and model call traces past retention, logs those
 // counts, and with "execute" deletes them. It runs on the schema owner's connection.
 func runDaemonAuditExpiry(ctx context.Context, pg *memory.Postgres, cfg daemonOptions, standalone string) error {
+	batch, err := retentionBatch()
+	if err != nil {
+		return err
+	}
+	if err = pg.SetRetentionBatch(batch); err != nil {
+		return err
+	}
 	return expireAuditEvents(ctx, pg, cfg.AuditExpiry, os.Stdout)
+}
+
+// retentionBatch reads MEMORY_AUDIT_EXPIRY_BATCH, the rows one delete
+// statement removes (default memory.DefaultRetentionBatch).
+func retentionBatch() (int, error) {
+	raw := os.Getenv("MEMORY_AUDIT_EXPIRY_BATCH")
+	if raw == "" {
+		return memory.DefaultRetentionBatch, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > memory.MaxRetentionBatch {
+		return 0, daemonUsageError{fmt.Sprintf("MEMORY_AUDIT_EXPIRY_BATCH must be 1-%d", memory.MaxRetentionBatch)}
+	}
+	return n, nil
 }
 
 // expireAuditEvents: MEMORY_AUDIT_RETENTION_DAYS (default 30) for audit events, then
@@ -64,15 +85,18 @@ func expireRows(ctx context.Context, label, env string, expire func(context.Cont
 	}
 	cutoff := time.Now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
 	op, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
 	count, err := expire(op, cutoff, false)
+	cancel()
 	if err != nil {
 		return err
 	}
 	slog.Info(label+" past retention", "mode", mode, "before", cutoff.Format(time.RFC3339), "count", count)
 	var deleted int64
 	if mode == "execute" {
-		if deleted, err = expire(op, cutoff, true); err != nil {
+		// No overall deadline: every batch commits on its own, so a large
+		// backlog runs to the end, and an interrupted run resumes where it
+		// stopped when started again.
+		if deleted, err = expire(ctx, cutoff, true); err != nil {
 			return err
 		}
 	}

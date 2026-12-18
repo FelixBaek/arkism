@@ -283,7 +283,11 @@ func TestPostgresUserScopeMigrationBackfill(t *testing.T) {
 	admin := isolatedPostgresSchema(t, false)
 	ctx := context.Background()
 	migrations := schemaMigrations()
-	if err := admin.migrateSchema(ctx, migrations[:len(migrations)-1]); err != nil {
+	before := 0
+	for before < len(migrations) && migrations[before].version < 20 {
+		before++
+	}
+	if err := admin.migrateSchema(ctx, migrations[:before]); err != nil {
 		t.Fatal(err)
 	}
 	solo := Scope{WorkspaceID: "default", ProjectID: "default"}
