@@ -28,6 +28,10 @@ source changes only; they do not claim that a signed installer is available.
   `/srv/arkism/config/client.env` (or `ARKISM_CONFIG`) when they are not set, so a Docker
   install whose API is published on another address works over SSH without a wrapper
   script. The environment still wins; without the file nothing changes.
+- Knowledge indexing (`POST /v1/knowledge/index`) treats the loopback Ollama embedder (the
+  Docker default) as local like a local TEI, so it no longer needs an external transfer
+  grant, and every knowledge 403 says why: the knowledge routes are off without
+  `MEMORY_SYNTHETIC_HANDOFF=1`, the scope lacks `user_id`/`agent_id`, or the embedder is external.
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 

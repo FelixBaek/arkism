@@ -93,7 +93,7 @@ func (s *Service) embedKnowledgeQuery(ctx context.Context, d Decision, query str
 		return nil, ErrUnavailable
 	}
 	if !embedderTransferAllowed(s.Embedder, d) {
-		return nil, ErrDenied
+		return nil, errEmbedderExternal
 	}
 	batch, callErr, err := s.meteredEmbed(ctx, d.Scope, "embedding_query", []string{query}, embedInputQuery)
 	if err = errors.Join(callErr, err); err != nil {
@@ -106,10 +106,10 @@ func (s *Service) embedKnowledgeQuery(ctx context.Context, d Decision, query str
 	return &out[0], nil
 }
 
-// embedderTransferAllowed: loopback or private-network TEI keeps text on your own machines; any other
+// embedderTransferAllowed: a local embedder (loopback or private-network TEI, loopback Ollama) keeps text on your own machines; any other
 // embedder sends it to a provider and needs the decision's external transfer.
 func embedderTransferAllowed(e Embedder, d Decision) bool {
-	if t, ok := e.(*TEIEmbedder); ok && t.Local() {
+	if t, ok := e.(interface{ Local() bool }); ok && t.Local() {
 		return true
 	}
 	return d.ExternalTransfer
@@ -314,7 +314,7 @@ func (s *Service) IndexKnowledgeEmbeddings(ctx context.Context, token string, in
 		return out, ErrUnavailable
 	}
 	if !embedderTransferAllowed(s.Embedder, d) {
-		return out, ErrDenied
+		return out, errEmbedderExternal
 	}
 	space := s.Embedder.Space()
 	var targets []knowledgeIndexTarget

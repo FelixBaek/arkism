@@ -112,11 +112,23 @@ type KnowledgeBindingInput struct {
 }
 
 func (s *Service) knowledgeAuthorization(ctx context.Context, token, action string, scope Scope, id string) (Decision, error) {
-	if !s.SyntheticHandoff || !validScope(scope) || scope.UserID == "" || scope.AgentID == "" {
-		return Decision{}, ErrDenied
+	switch {
+	case !s.SyntheticHandoff:
+		return Decision{}, errKnowledgeOff
+	case !validScope(scope) || scope.UserID == "" || scope.AgentID == "":
+		return Decision{}, errKnowledgeScope
 	}
 	return s.authorize(ctx, token, action, scope, id, "")
 }
+
+// The knowledge refusals name their cause: a 403 that reads like a missing permission sent
+// people looking for a token grant that would not have helped.
+var (
+	errKnowledgeOff     = reasonError{ErrDenied, "knowledge files are off on this server: memoryd needs MEMORY_SYNTHETIC_HANDOFF=1 (a loopback listen address and PostgreSQL); no token permission changes this"}
+	errKnowledgeScope   = reasonError{ErrDenied, "knowledge files live in a user and agent scope: send scope.user_id and scope.agent_id"}
+	errEmbedderExternal = reasonError{ErrDenied, "the configured embedder sends text off this host: the token needs an external:transfer grant to embed knowledge"}
+)
+
 func knowledgeRecord(id string, scope Scope, actor, kind string, sources []SourceRef) Record {
 	r := consultationRecord(id, scope, actor)
 	r.Kind = kind
