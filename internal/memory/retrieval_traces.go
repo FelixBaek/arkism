@@ -386,8 +386,8 @@ func (p *Postgres) ExpireRetrievalTraces(ctx context.Context, cutoff time.Time, 
 			return total, err
 		}
 		tag, err := p.q().Exec(ctx, `WITH batch AS (
- SELECT ctid FROM retrieval_traces WHERE created_at < $1 ORDER BY created_at, id LIMIT $2 FOR UPDATE
-) DELETE FROM retrieval_traces r USING batch b WHERE r.ctid=b.ctid`, cutoff, auditRetentionBatchSize)
+ SELECT ctid FROM retrieval_traces WHERE created_at < $1 ORDER BY created_at LIMIT $2 FOR UPDATE
+) DELETE FROM retrieval_traces r USING batch b WHERE r.ctid=b.ctid`, cutoff, p.retentionBatchSize())
 		if err != nil {
 			return total, ErrUnavailable
 		}

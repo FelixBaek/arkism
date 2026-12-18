@@ -39,6 +39,8 @@ type Postgres struct {
 	// spaceGuard caches, for a store without a KEK, that its role can read namespace_keys
 	// (space_seal.go). Views and transactions share the parent's guard.
 	spaceGuard *spaceWriteGuard
+	// retentionRows is the execute-mode retention batch size; 0 means DefaultRetentionBatch.
+	retentionRows int
 }
 
 var _ Tx = (*Postgres)(nil)

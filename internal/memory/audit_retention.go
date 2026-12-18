@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"log/slog"
 	"time"
 )
 
@@ -36,25 +37,57 @@ func (p *Postgres) expireCollection(ctx context.Context, collection string, cuto
 	if !owner {
 		return 0, ErrDenied
 	}
+	if _, ok := retentionBatchSQL[collection]; !ok {
+		return 0, ErrInvalid
+	}
 	if !execute {
 		var count int64
-		if err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE collection=$1 AND updated_at < $2`, collection, cutoff).Scan(&count); err != nil {
+		if err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE collection='`+collection+`' AND updated_at < $1`, cutoff).Scan(&count); err != nil {
 			return 0, ErrUnavailable
 		}
 		return count, nil
 	}
 	// Each statement commits independently. The unchanged cutoff and the rows
 	// still present are the resume cursor; interruption cannot skip old rows.
+	limit := p.retentionBatchSize()
 	var total int64
 	for {
-		n, err := p.expireCollectionBatch(ctx, collection, cutoff, auditRetentionBatchSize)
+		n, err := p.expireCollectionBatch(ctx, collection, cutoff, limit)
 		total += n
+		if n > 0 {
+			slog.Info("retention batch deleted", "rows", collection, "deleted", n, "total", total)
+		}
 		if err != nil || n == 0 {
 			return total, err
 		}
 	}
 }
 
+// DefaultRetentionBatch is how many expired rows one retention statement
+// deletes when SetRetentionBatch was not called. Each batch is one transaction.
+const DefaultRetentionBatch = 50000
+
+// MaxRetentionBatch bounds one retention transaction's row locks and WAL.
+const MaxRetentionBatch = 500000
+
+// SetRetentionBatch sets how many rows each execute-mode retention statement
+// deletes (1..MaxRetentionBatch); 0 restores DefaultRetentionBatch.
+func (p *Postgres) SetRetentionBatch(n int) error {
+	if p == nil || n < 0 || n > MaxRetentionBatch {
+		return ErrInvalid
+	}
+	p.retentionRows = n
+	return nil
+}
+
+func (p *Postgres) retentionBatchSize() int {
+	if p.retentionRows > 0 {
+		return p.retentionRows
+	}
+	return DefaultRetentionBatch
+}
+
+// auditRetentionBatchSize caps the public single-batch calls below.
 const auditRetentionBatchSize = 1000
 
 // ExpireAuditEventsBatch commits at most limit rows. Reuse the same cutoff after
@@ -89,16 +122,32 @@ func (p *Postgres) expireCollectionBatch(ctx context.Context, collection string,
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	query, ok := retentionBatchSQL[collection]
+	if !ok {
+		return 0, ErrInvalid
+	}
 	// Lock selected rows without SKIP LOCKED: zero must never mean that a
 	// concurrent cleanup merely holds the remaining eligible rows.
-	tag, err := p.q().Exec(ctx, `WITH batch AS (
- SELECT ctid FROM memory_records WHERE collection=$1 AND updated_at < $2
- ORDER BY updated_at,workspace_id,project_id,user_id,agent_id,id LIMIT $3 FOR UPDATE
-) DELETE FROM memory_records r USING batch b WHERE r.ctid=b.ctid`, collection, cutoff, limit)
+	tag, err := p.q().Exec(ctx, query, cutoff, limit)
 	if err != nil {
 		return 0, ErrUnavailable
 	}
 	return tag.RowsAffected(), nil
+}
+
+// The collection is a literal so that even a generic plan can use the partial
+// memory_records_retention_order index (migration 0021): each batch reads the
+// oldest rows in index order instead of scanning and sorting the collection.
+var retentionBatchSQL = map[string]string{
+	"audit_events": retentionBatchQuery("audit_events"),
+	colLLMRequests: retentionBatchQuery(colLLMRequests),
+}
+
+func retentionBatchQuery(collection string) string {
+	return `WITH batch AS (
+ SELECT ctid FROM memory_records WHERE collection='` + collection + `' AND updated_at < $1
+ ORDER BY updated_at LIMIT $2 FOR UPDATE
+) DELETE FROM memory_records r USING batch b WHERE r.ctid=b.ctid`
 }
 
 // Retention needs global row visibility. Schema/database ownership alone does
