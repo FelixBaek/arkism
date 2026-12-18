@@ -463,7 +463,7 @@
       const c = chipEditor({ id: "tool", list, set: (next) => { S.draft.mcp_tools = next; redraw(); }, empty: "모든 도구를 써요.", placeholder: "recall", label: "도구 이름", add: "도구 추가",
         ok: (t) => TOOL.test(t), bad: "도구 이름은 영어 소문자·숫자·밑줄로 써요. 예: recall" });
       g.append(c.chips);
-      if (c.box) g.append(kit.more("자세히 · 도구 고르기", field("도구 이름", c.box, "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요."), c.msg));
+      if (c.box) g.append(kit.more("자세히 · 도구 고르기", field("도구 이름", c.box, "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요. add_document만 넣으면 다른 도구도 그대로 써요."), c.msg));
       g.append(origin("mcp_tools", () => { S.draft.mcp_tools = []; redraw(); }));
       return g;
     }

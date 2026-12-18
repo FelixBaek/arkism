@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,7 +15,9 @@ import (
 
 // The space's MCP tool allowlist (mcp_tools in its settings) and the server's
 // (ARKISM_MCP_TOOLS) narrow what this router lists and runs: a tool must pass
-// both, and an empty list allows every tool. They are read from the server and
+// both, and an empty list allows every tool. A list that names only opt-in
+// tools (add_document, which agents get only where it is named) also allows
+// every tool: naming add_document turns it on without turning the rest off. They are read from the server and
 // kept for a minute. When the server cannot be asked and nothing was read
 // before, no tool is available (asking again after 10 seconds), unless the
 // offline cache kept the lists (offline_tools.go);
@@ -82,8 +85,14 @@ func strList(v any) []string {
 	return names
 }
 
+// optInTools are off for agents until a space names them; naming one adds it
+// and does not make the list narrow the other tools.
+var optInTools = map[string]bool{"add_document": true}
+
+// nameSet is the set a tool list allows; nil allows every tool, as for an
+// empty list or one that names only opt-in tools.
 func nameSet(names []string) map[string]bool {
-	if len(names) == 0 {
+	if !slices.ContainsFunc(names, func(n string) bool { return !optInTools[n] }) {
 		return nil
 	}
 	set := map[string]bool{}

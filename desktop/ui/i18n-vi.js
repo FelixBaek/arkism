@@ -5379,7 +5379,7 @@
  "도구 이름은 영어 소문자·숫자·밑줄로 써요. 예: recall": "Đặt tên công cụ bằng chữ cái tiếng Anh viết thường, số và dấu gạch dưới. Ví dụ: recall",
  "64개까지 넣을 수 있어요.": "Bạn có thể thêm tối đa 64 mục.",
  "자세히 · 도구 고르기": "Chi tiết · chọn công cụ",
- "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요.": "Nhập một tên rồi thêm vào. Khi danh sách đã có ít nhất một mục, chỉ những mục đó được dùng.",
+ "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요. add_document만 넣으면 다른 도구도 그대로 써요.": "Nhập một tên rồi thêm vào. Khi danh sách đã có ít nhất một mục, chỉ những mục đó được dùng. Nếu chỉ có add_document, các công cụ khác vẫn được dùng.",
  "1 · 아주 낮게": "1 · rất thấp",
  "3 · 보통": "3 · vừa phải",
  "5 · 아주 높게": "5 · rất cao",

@@ -171,9 +171,16 @@ func ParseMCPTools(raw string) ([]string, error) {
 	return out, nil
 }
 
-// mcpToolAllowed: a space's mcp_tools and the server's ARKISM_MCP_TOOLS each allow every tool when empty.
+// mcpToolAllowed: a space's mcp_tools and the server's ARKISM_MCP_TOOLS each allow every tool
+// when empty or when they name only opt-in tools (add_document): naming add_document lets
+// agents upload without turning the other tools off.
 func (s *Service) mcpToolAllowed(space []string, name string) bool {
-	return (len(space) == 0 || slices.Contains(space, name)) && (len(s.MCPTools) == 0 || slices.Contains(s.MCPTools, name))
+	return toolListAllows(space, name) && toolListAllows(s.MCPTools, name)
+}
+
+func toolListAllows(list []string, name string) bool {
+	narrows := slices.ContainsFunc(list, func(n string) bool { return n != agentUploadTool })
+	return !narrows || slices.Contains(list, name)
 }
 
 // ExtensionTools lists the extension tools this space and the server allow.

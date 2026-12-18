@@ -5379,7 +5379,7 @@
  "도구 이름은 영어 소문자·숫자·밑줄로 써요. 예: recall": "Tulis nama alat dengan huruf kecil bahasa Inggris, angka, dan garis bawah. Contoh: recall",
  "64개까지 넣을 수 있어요.": "Anda bisa menambahkan sampai 64.",
  "자세히 · 도구 고르기": "Detail · pilih alat",
- "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요.": "Masukkan satu nama lalu tambahkan. Kalau sudah ada isinya, hanya yang ada di daftar yang dipakai.",
+ "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요. add_document만 넣으면 다른 도구도 그대로 써요.": "Masukkan satu nama lalu tambahkan. Kalau sudah ada isinya, hanya yang ada di daftar yang dipakai. Kalau isinya hanya add_document, alat lain tetap dipakai.",
  "1 · 아주 낮게": "1 · sangat rendah",
  "3 · 보통": "3 · sedang",
  "5 · 아주 높게": "5 · sangat tinggi",
