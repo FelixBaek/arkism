@@ -247,6 +247,49 @@ func (s *Service) Capture(ctx context.Context, token string, in CaptureInput) (C
 	return withOperation(s, ctx, token, OpCapture, in.Scope, in, func() (CaptureResult, error) { return s.capture(ctx, token, in) })
 }
 
+// captureReceipt reads the event's receipt. replay is true when the event was captured
+// already. A receipt whose event had rejected claims keeps the hash of those claims: the
+// same claims again are a replay, other claims a corrected resend, which runs again.
+// seen is the receipt to replace on such a resend (Revision 0 when there is none).
+func (s *Service) captureReceipt(ctx context.Context, scope Scope, receipt, claimsHash string) (seen Record, replay bool, err error) {
+	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		var e error
+		seen, e = tx.Get(ctx, "jobs", scope, receipt)
+		return e
+	})
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Record{}, false, nil
+	case err != nil:
+		return Record{}, false, err
+	case seen.Kind != "capture_receipt":
+		return Record{}, false, nil
+	case seen.RequestHash != "" && seen.RequestHash != claimsHash:
+		return seen, false, nil
+	}
+	return Record{}, true, nil
+}
+
+// storeCaptureReceipt records that the event was captured, replacing the receipt of a
+// corrected resend. Without the receipt a retry runs the capture again; the result already stands.
+func (s *Service) storeCaptureReceipt(ctx context.Context, scope Scope, receipt string, seen Record, out CaptureResult, claimsHash string) {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	hash := ""
+	if slices.ContainsFunc(out.Items, func(it CaptureItem) bool { return it.Status == "rejected" }) {
+		hash = claimsHash
+	}
+	if err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		if seen.Revision > 0 {
+			next := seen
+			next.RequestHash, next.Revision, next.UpdatedAt = hash, seen.Revision+1, now
+			return tx.Replace(ctx, "jobs", next, seen.Revision)
+		}
+		return tx.Insert(ctx, "jobs", Record{ID: receipt, Scope: scope, Kind: "capture_receipt", Status: "done", Revision: 1, RequestHash: hash, CreatedAt: now, UpdatedAt: now})
+	}); err != nil {
+		slog.Warn("memory capture receipt not stored", "workspace", scope.WorkspaceID, "error", err)
+	}
+}
+
 func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (CaptureResult, error) {
 	started := time.Now()
 	if err := checkCaptureClock(&in, started.UTC()); err != nil {
@@ -269,25 +312,17 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 		return CaptureResult{}, ErrDenied
 	}
 	ctx = bindRequestActor(ctx, actor)
-	var seen Record
-	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		var e error
-		seen, e = tx.Get(ctx, "jobs", in.Scope, receipt)
-		return e
-	})
-	// A receipt whose event had rejected claims keeps the hash of those claims: the same
-	// claims again are a replay, other claims a corrected resend, which runs again.
 	claimsHash := ContentHash(structuredText(in.Claims))
-	resend := err == nil && seen.Kind == "capture_receipt" && seen.RequestHash != "" && seen.RequestHash != claimsHash
-	if err == nil && seen.Kind == "capture_receipt" && !resend {
+	seen, replay, err := s.captureReceipt(ctx, in.Scope, receipt, claimsHash)
+	if err != nil {
+		return CaptureResult{}, err
+	}
+	if replay {
 		out := CaptureResult{Items: make([]CaptureItem, len(in.Claims))}
 		for i := range out.Items {
 			out.Items[i] = CaptureItem{Status: "merged", Reason: "duplicate_event"}
 		}
 		return out, nil
-	}
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return CaptureResult{}, err
 	}
 	// Space defense rules run before every privacy and secret check (space_settings.go).
 	settings, err := s.spaceSettings(ctx, in.Scope)
@@ -316,24 +351,8 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 			"project", in.Scope.ProjectID, "status", item.Status, "reason", item.Reason, "candidate_id", item.CandidateID,
 			"duration_ms", time.Since(started).Milliseconds())
 	}
-	if !transient {
-		// A transient failure leaves no receipt, so the client's retry runs again.
-		now := time.Now().UTC().Truncate(time.Millisecond)
-		hash := ""
-		if slices.ContainsFunc(out.Items, func(it CaptureItem) bool { return it.Status == "rejected" }) {
-			hash = claimsHash
-		}
-		// Without the receipt a retry runs the capture again; the result already stands.
-		if err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-			if resend {
-				next := seen
-				next.RequestHash, next.Revision, next.UpdatedAt = hash, seen.Revision+1, now
-				return tx.Replace(ctx, "jobs", next, seen.Revision)
-			}
-			return tx.Insert(ctx, "jobs", Record{ID: receipt, Scope: in.Scope, Kind: "capture_receipt", Status: "done", Revision: 1, RequestHash: hash, CreatedAt: now, UpdatedAt: now})
-		}); err != nil {
-			slog.Warn("memory capture receipt not stored", "workspace", in.Scope.WorkspaceID, "error", err)
-		}
+	if !transient { // a transient failure leaves no receipt, so the client's retry runs again
+		s.storeCaptureReceipt(ctx, in.Scope, receipt, seen, out, claimsHash)
 	}
 	if capturedAny(out) {
 		s.autoApplySpaceTemplate(ctx, token, actor, in.Scope, false)
