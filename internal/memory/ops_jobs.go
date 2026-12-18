@@ -60,6 +60,10 @@ func viewOperation(r Record) OperationView {
 	}
 	if job := wikiJobOf(r); job != nil {
 		v.Error = opsText(job.Error)
+	} else if r.FileExtract != nil {
+		v.Error = opsText(r.FileExtract.Error)
+	} else {
+		v.Error = opsText(r.JobError)
 	}
 	if a := r.AutoDerive; a != nil {
 		v.LastRun, v.Outcome = a.LastRun, a.Outcome

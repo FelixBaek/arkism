@@ -395,7 +395,7 @@ func (f *fakeRepo) FinishJob(_ context.Context, rec Record, success bool) error 
 	if !ok || job.LeaseToken != rec.LeaseToken || job.Revision != rec.Revision {
 		return ErrConflict
 	}
-	job.LeaseToken, job.LeaseUntil = "", time.Time{}
+	job.LeaseToken, job.LeaseUntil, job.JobError = "", time.Time{}, rec.JobError
 	switch {
 	case success:
 		job.Status = JobStatusDone

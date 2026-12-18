@@ -63,6 +63,7 @@ type daemonWorkerStep struct {
 	nextSweep, nextWatch     time.Time
 	nextDeriveSeed           time.Time
 	nextBatchResume          time.Time
+	nextLeaseSweep           time.Time
 	nextConnectorSync        time.Time
 }
 
@@ -116,6 +117,7 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 		}
 		w.nextDeriveSeed = time.Now().Add(time.Hour)
 	}
+	w.leaseSweep(op)
 	// Extraction jobs waiting on a provider batch resume at start and hourly, without their owner's poll.
 	if !w.recovery && time.Now().After(w.nextBatchResume) {
 		if _, err := w.service.ResumeExtractBatches(op, w.token); err != nil {
@@ -154,6 +156,18 @@ func drainWorkerJobs(ctx context.Context, budget time.Duration, work func(contex
 		}
 	}
 	return workerDrainJobs
+}
+
+// leaseSweep settles, once a minute, file extractions and wiki builds whose run died and
+// left them "running" with a lapsed lease.
+func (w *daemonWorkerStep) leaseSweep(op context.Context) {
+	if w.recovery || time.Now().Before(w.nextLeaseSweep) {
+		return
+	}
+	if _, err := w.service.ReclaimExpiredJobLeases(op); err != nil {
+		slog.Warn("expired job lease sweep deferred; retried next minute")
+	}
+	w.nextLeaseSweep = time.Now().Add(time.Minute)
 }
 
 // connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.

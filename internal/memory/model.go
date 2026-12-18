@@ -317,6 +317,8 @@ type Record struct {
 	Attempts           int                 `json:"-" bson:"attempts"`
 	// ManualRetries counts operator retries of a failed job (ops_jobs.go), bounded by maxManualJobRetries.
 	ManualRetries int `json:"-" bson:"manual_retries,omitempty"`
+	// JobError is the client-safe error code of a queued job's last attempt (WorkOnce), shown in operations.
+	JobError string `json:"-" bson:"job_error,omitempty"`
 
 	// RejectScore is the review classifier's advice when the queue is listed; never stored.
 	RejectScore *float64 `json:"reject_score,omitempty" bson:"-"`

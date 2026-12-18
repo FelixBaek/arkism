@@ -1030,6 +1030,12 @@ func (s *Service) WorkOnce(ctx context.Context, workerToken string) (result erro
 		}
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
+		// Keep why the attempt ended on the row: a job failed after its last
+		// attempt otherwise gives an operator nothing to act on.
+		job.JobError = ""
+		if result != nil {
+			job.JobError, _ = errorResponse(result)
+		}
 		if err := s.Repo.FinishJob(finishCtx, job, success); result == nil && err != nil {
 			result = err
 		}
@@ -1148,7 +1154,10 @@ func (s *Service) embedJob(ctx context.Context, workerToken string, job *Record)
 		}
 	}
 	if job.Target.Collection == colReflections && checkReflection(ctx, s.Repo, r) != nil {
-		return false, ErrDenied
+		// A reflection cites exact revisions of its run and evaluation, so a
+		// denial now is a denial on every retry: settle the job instead of
+		// spending its attempts and leaving it failed.
+		return true, ErrDenied
 	}
 	content := recordContent(r)
 	if r.Sensitivity == "restricted" || !safeTransfer(content) {
@@ -1157,7 +1166,14 @@ func (s *Service) embedJob(ctx context.Context, workerToken string, job *Record)
 	if embeddingCurrent(s.Embedder, r, content) {
 		return true, nil
 	}
-	embedded, e := s.embedDocument(ctx, workerToken, r, content)
+	sources, embeddable, e := embedTransferSources(ctx, s.Repo, job.Target.Collection, r)
+	if e != nil {
+		return false, e
+	}
+	if !embeddable {
+		return true, nil
+	}
+	embedded, e := s.embedDocument(ctx, workerToken, r, content, sources)
 	if e != nil {
 		return false, e
 	}
@@ -1208,10 +1224,50 @@ func embeddingCurrent(embedder Embedder, r Record, content string) bool {
 	return embedder != nil && r.Embedding != nil && r.Embedding.Space == embedder.Space() && r.Embedding.Dimension == VectorDimension && len(r.Embedding.Vector) == VectorDimension && r.Embedding.ContentHash == ContentHash(content)
 }
 
-// embedDocument authorizes the transfer and embeds content through the
-// metered provider call.
-func (s *Service) embedDocument(ctx context.Context, workerToken string, r Record, content string) (Embedding, error) {
-	if _, e := s.authorizeTransfer(ctx, workerToken, "embed:document", r.Scope, r.ID, r.Sensitivity, "external:embedding", content, r.Sources); e != nil {
+// embedTransferSources returns the evidence whose sensitivity bounds sending
+// r to the embedder. A wiki page built from approved memories has no source
+// rows of its own: its evidence is those memories' sources. A sourceless page
+// that is not served from live memories (or a locked page a person owns) is
+// not embeddable. Asking the transfer check for an empty source list refused
+// such a page as invalid input on every attempt, so its job always failed.
+func embedTransferSources(ctx context.Context, tx Tx, col string, r Record) ([]SourceRef, bool, error) {
+	if col != colWikiPages || len(r.Sources) > 0 {
+		return r.Sources, true, nil
+	}
+	p := wikiPageOf(r)
+	if p == nil || p.Locked || len(p.MemoryIDs) == 0 {
+		return nil, false, nil
+	}
+	var out []SourceRef
+	seen := map[string]bool{}
+	for _, id := range p.MemoryIDs {
+		m, err := tx.Get(ctx, colMemories, r.Scope, id)
+		if errors.Is(err, ErrNotFound) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if !live(m) || m.ContentErased || len(m.Sources) == 0 {
+			return nil, false, nil
+		}
+		for _, ref := range m.Sources {
+			if !seen[ref.SourceID] {
+				seen[ref.SourceID] = true
+				out = append(out, ref)
+			}
+		}
+	}
+	if len(out) > 64 { // more than one transfer check reads; the page stays unembedded
+		return nil, false, nil
+	}
+	return out, true, nil
+}
+
+// embedDocument authorizes the transfer of content, bounded by the
+// sensitivity of sources, and embeds it through the metered provider call.
+func (s *Service) embedDocument(ctx context.Context, workerToken string, r Record, content string, sources []SourceRef) (Embedding, error) {
+	if _, e := s.authorizeTransfer(ctx, workerToken, "embed:document", r.Scope, r.ID, r.Sensitivity, "external:embedding", content, sources); e != nil {
 		return Embedding{}, e
 	}
 	if s.Embedder == nil {
@@ -1244,6 +1300,11 @@ func embeddingEligible(col string, r Record) bool {
 	}
 	if col == "sources" { // only the conversation lane embeds sources
 		return conversationSource(col, r) && live(r)
+	}
+	// An unverified reflection is never recalled, so it is never embedded:
+	// its job finishes at once instead of failing after every attempt.
+	if col == colReflections && !reflectionEligible(r) {
+		return false
 	}
 	return live(r)
 }
