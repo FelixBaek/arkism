@@ -138,15 +138,19 @@ func TestPostgresVectorLaneFallsBackAndScopesSettings(t *testing.T) {
 		t.Fatalf("filtered large scope: %v", got)
 	}
 	err := p.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		// The caller's own values (pgvector 1.0 turns iterative scans on by default, so "off" is no baseline).
+		if _, err := tx.(*Postgres).q().Exec(ctx, "SELECT '[0]'::vector; SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = 41"); err != nil {
+			return err
+		}
 		if got := vectorLaneIDs(t, tx.(*Postgres), ctx, scopeA, 64); !slices.Equal(got, want) {
 			t.Fatalf("in a transaction: %v", got)
 		}
-		var sort, iterative string
-		if err := tx.(*Postgres).q().QueryRow(ctx, "SELECT current_setting('enable_sort'), current_setting('hnsw.iterative_scan')").Scan(&sort, &iterative); err != nil {
+		var sort, iterative, ef string
+		if err := tx.(*Postgres).q().QueryRow(ctx, "SELECT current_setting('enable_sort'), current_setting('hnsw.iterative_scan'), current_setting('hnsw.ef_search')").Scan(&sort, &iterative, &ef); err != nil {
 			return err
 		}
-		if sort != "on" || iterative != "off" {
-			t.Fatalf("index settings outlived the lane: enable_sort=%s iterative_scan=%s", sort, iterative)
+		if sort != "on" || iterative != "relaxed_order" || ef != "41" {
+			t.Fatalf("index settings outlived the lane: enable_sort=%s iterative_scan=%s ef_search=%s", sort, iterative, ef)
 		}
 		return nil
 	})
