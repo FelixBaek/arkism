@@ -386,3 +386,21 @@ App.view.render = function () {}
 		t.Fatalf("lines after the comment and the continued string: %+v", s)
 	}
 }
+
+// Without the go command a tree with Go packages is refused with a clear error
+// instead of uploading every Go file empty; a tree without Go files still indexes.
+func TestIndexWithoutGoCommandRefusesGoTrees(t *testing.T) {
+	old := goCommand
+	goCommand = func() (string, error) { return "", os.ErrNotExist }
+	t.Cleanup(func() { goCommand = old })
+	if _, err := Index(context.Background(), Options{Root: "testdata/fixture"}); err != ErrGoMissing {
+		t.Fatalf("err = %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.js"), []byte("export function f() { return 1 }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Index(context.Background(), Options{Root: dir}); err != nil || res.Stats.JSFiles != 1 {
+		t.Fatalf("JS-only tree: %+v %v", res.Stats, err)
+	}
+}

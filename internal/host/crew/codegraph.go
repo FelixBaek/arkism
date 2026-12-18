@@ -31,7 +31,10 @@ func init() { host.Register("codegraph", codegraphMain) }
 const codegraphUsage = `usage:
   arkism codegraph index <repo-path> [--repo NAME] [--only DIR,...] [--full] [--tests] [--dry-run]
   arkism codegraph index --mirror NAME [--ref BRANCH] [--repo NAME] [--full] [--tests]
-  arkism codegraph repos`
+  arkism codegraph repos
+
+Go packages are read with the go command, which must be on PATH; without it a
+tree with Go files is refused and nothing is uploaded.`
 
 // Batch size targets; the server accepts up to 2000 files, 20000 symbols and 60000 edges.
 var (

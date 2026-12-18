@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"sort"
@@ -159,6 +160,12 @@ func moduleOf(modules []string, rel string) (string, bool) {
 	return best, ok
 }
 
+// ErrGoMissing: the tree has Go packages to read and the go command is not on PATH.
+var ErrGoMissing = errors.New("codegraph: Go files need the go command to be indexed, and go is not on PATH; install Go or add its bin directory to PATH, then index again (nothing was uploaded)")
+
+// goCommand finds the go command the package loader will run.
+var goCommand = func() (string, error) { return exec.LookPath("go") }
+
 // Index reads root and returns the facts to upload.
 func Index(ctx context.Context, opt Options) (Result, error) {
 	started := time.Now()
@@ -221,6 +228,14 @@ func Index(ctx context.Context, opt Options) (Result, error) {
 	for _, p := range res.Removed {
 		if strings.HasSuffix(p, ".go") {
 			touch(p)
+		}
+	}
+	if len(patterns) > 0 {
+		// The Go loader runs the go command. Without it every Go file would be
+		// uploaded with empty facts under its current hash, and later incremental
+		// runs would skip those files as unchanged even once Go is installed.
+		if _, err := goCommand(); err != nil {
+			return Result{}, ErrGoMissing
 		}
 	}
 	loadGo(ctx, g, root, patterns, opt.Tests, &res)

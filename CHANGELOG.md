@@ -21,6 +21,9 @@ source changes only; they do not claim that a signed installer is available.
 - An MCP connection with `ARKISM_AGENT` set now routes, loads and reads skills from the
   user's agent-less scope, where skills are imported, instead of finding none; memory
   tools keep the agent scope.
+- `arkism codegraph index` stops with a clear error, uploading nothing, when the tree has
+  Go packages and the `go` command is not on PATH, instead of warning and storing every
+  Go file with no symbols (which later incremental runs then skipped as unchanged).
 
 ## [0.1.41](https://github.com/FelixBaek/arkism/releases/tag/v0.1.41) — 2026-12-18
 
