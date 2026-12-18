@@ -365,3 +365,29 @@ func TestCaptureIntoEncryptedSpaceWithoutKeyNamesTheKey(t *testing.T) {
 		t.Fatalf("the event was not captured once the key was back: %+v", items)
 	}
 }
+
+// A refused claim does not burn its event id: the same claims again stay a replay,
+// but corrected claims under that id run, and after that the event is done.
+func TestCaptureCorrectedResendOfRejectedEventRuns(t *testing.T) {
+	f := newFixture(t)
+	bad := captureInput(scopeA, "evt-fix", explicit("배포 키는 AKIAIOSFODNN7EXAMPLE 이다."))
+	if got := f.capture(f.human, bad)[0]; got.Status != "rejected" || got.Reason != "secret_detected" {
+		t.Fatalf("secret claim: %+v", got)
+	}
+	if got := f.capture(f.human, bad)[0]; got.Reason != "duplicate_event" {
+		t.Fatalf("replay of the refused claims: %+v", got)
+	}
+	fixed := captureInput(scopeA, "evt-fix", explicit("배포 키는 비밀 저장소에 둔다."))
+	if got := f.capture(f.human, fixed)[0]; got.Status != "candidate" {
+		t.Fatalf("corrected resend: %+v", got)
+	}
+	if got := f.capture(f.human, fixed)[0]; got.Reason != "duplicate_event" {
+		t.Fatalf("replay of the corrected resend: %+v", got)
+	}
+	if got := f.capture(f.human, bad)[0]; got.Reason != "duplicate_event" {
+		t.Fatalf("the event finished; the old claims are a replay: %+v", got)
+	}
+	if n := len(f.repo.rows("memory_candidates")); n != 1 {
+		t.Fatalf("candidates = %d", n)
+	}
+}
