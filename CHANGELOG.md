@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Nothing yet.
+
+## [0.1.45](https://github.com/FelixBaek/arkism/releases/tag/v0.1.45) — 2026-12-19
+
 - Server model calls on the Responses protocol (OpenCode Go `gpt-6-luna`) no longer fail with 400 when they
   ask for a JSON answer: the input now names JSON, which that protocol requires for its JSON mode. PC
   conversation auto-save on the server failed with `review_api_http_400` before this fix.
