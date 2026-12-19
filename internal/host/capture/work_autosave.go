@@ -766,6 +766,7 @@ func autosaveExtract(pkg any, messages []any) (any, error) {
 	if privateCheckpointIdentity(pkg) {
 		return nil, sessionWait("work_private_identity")
 	}
+	defer useModelSession(str(or(evidenceField(pkg, "session_id"), "")))() // one endpoint conversation per work session
 	user := host.MustDumps(privateData(host.Obj{{Key: "prior_checkpoint", Value: pkg}, {Key: "messages", Value: messages}}), host.DumpOpts{NoASCII: true})
 	return privateModel(autosavePrompt, user, capModel, 120*time.Second, autosaveSchema, "claims", str(or(evidenceField(pkg, "repository"), "")))
 }

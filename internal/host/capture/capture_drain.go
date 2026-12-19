@@ -622,6 +622,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	if err != nil {
 		return nil, err
 	}
+	defer useModelSession(sid)() // one endpoint conversation per captured session
 	mode, density := captureMode(), captureDensity()
 	system := redactPrivate(withGuidance(capturePrompt(mode, density)))
 	raw, err := extractWindows(density, texts, func(text string) (any, error) {

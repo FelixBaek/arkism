@@ -10,29 +10,50 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
 // The AI reviewer's model (tier 3) runs on an agent CLI (claude, codex, gemini) by default. With
-// ARKISM_REVIEW_PROVIDER=openai-compatible it asks an OpenAI-compatible chat completions endpoint instead, so a
-// cheap model such as qwen3.8-flash can review: ARKISM_REVIEW_BASE_URL (https, or http on loopback),
-// ARKISM_REVIEW_MODEL, and the key from ARKISM_REVIEW_API_KEY, ARKISM_REVIEW_API_KEY_FILE or a key stored in
-// 설정 › 에이전트 for that base URL. The key travels only in the request header, never in logs or errors.
-// When that model fails, ARKISM_REVIEW_FALLBACK_MODEL (default sonnet) answers through the claude CLI.
+// ARKISM_REVIEW_PROVIDER=openai-compatible it asks an OpenAI-compatible endpoint instead, so a cheap model such as
+// qwen3.8-flash can review: ARKISM_REVIEW_BASE_URL (https, or http on loopback), ARKISM_REVIEW_MODEL,
+// ARKISM_REVIEW_PROTOCOL ("" or "chat" for chat completions, "responses" for the Responses protocol), and the key
+// from ARKISM_REVIEW_API_KEY, ARKISM_REVIEW_API_KEY_FILE or a key stored in 설정 › 에이전트 for that base URL.
+// The key travels only in the request header, never in logs or errors. When that model fails,
+// ARKISM_REVIEW_FALLBACK_MODEL (default sonnet, empty for none) answers through the claude CLI.
+//
+// The same endpoint runs memory extraction when ARKISM_CAPTURE_MODEL names a model with the openai-compatible:
+// prefix (for example openai-compatible:gpt-6-luna), so a server with no agent CLI can drain the PC's hook jobs.
+// Every setting except the key itself may also sit in the client settings file (host.ClientSetting).
 
 const (
 	reviewProviderAPI = "openai-compatible"
-	// reviewAPIPrefix marks the API model in llm's dispatch; it never reaches a CLI or the server.
+	// reviewAPIPrefix marks the API model in llm's dispatch; it never reaches a CLI.
 	reviewAPIPrefix  = "openai-compatible:"
 	reviewAPITimeout = 300 * time.Second
+	reviewResponses  = "responses"
 )
 
 // reviewProvider is ARKISM_REVIEW_PROVIDER: "" (or "cli") for the agent CLI, openai-compatible for the endpoint.
 func reviewProvider() string {
-	return strings.ToLower(strings.TrimSpace(os.Getenv("ARKISM_REVIEW_PROVIDER")))
+	return strings.ToLower(strings.TrimSpace(host.ClientSetting("ARKISM_REVIEW_PROVIDER", "")))
 }
+
+// reviewProtocol is ARKISM_REVIEW_PROTOCOL: "responses", or "" for chat completions ("chat" says the same).
+func reviewProtocol() (string, bool) {
+	switch p := strings.ToLower(strings.TrimSpace(host.ClientSetting("ARKISM_REVIEW_PROTOCOL", ""))); p {
+	case "", "chat", "chat-completions":
+		return "", true
+	case reviewResponses:
+		return p, true
+	}
+	return "", false
+}
+
+// apiModel reports whether model runs on the endpoint rather than a CLI.
+func apiModel(model string) bool { return strings.HasPrefix(model, reviewAPIPrefix) }
 
 // reviewCall picks the model and fallback a review batch runs with: the CLI model as before, or the API model
 // with the CLI fallback.
@@ -40,7 +61,7 @@ func reviewCall() (model, fallback string) {
 	if reviewProvider() != reviewProviderAPI {
 		return reviewModel, reviewFallbackFor(reviewModel)
 	}
-	return reviewAPIPrefix + cmp.Or(strings.TrimSpace(os.Getenv("ARKISM_REVIEW_MODEL")), "qwen3.8-flash"), host.Env("ARKISM_REVIEW_FALLBACK_MODEL", "sonnet")
+	return reviewAPIPrefix + cmp.Or(strings.TrimSpace(host.ClientSetting("ARKISM_REVIEW_MODEL", "")), "qwen3.8-flash"), host.ClientSetting("ARKISM_REVIEW_FALLBACK_MODEL", "sonnet")
 }
 
 // reviewAPIKey is the endpoint's key: the environment first, then a key file, then a stored key whose address is
@@ -49,7 +70,7 @@ func reviewAPIKey(base string) string {
 	if k := strings.TrimSpace(os.Getenv("ARKISM_REVIEW_API_KEY")); k != "" {
 		return k
 	}
-	if f := os.Getenv("ARKISM_REVIEW_API_KEY_FILE"); f != "" {
+	if f := host.ClientSetting("ARKISM_REVIEW_API_KEY_FILE", ""); f != "" {
 		if raw, err := os.ReadFile(f); err == nil {
 			return strings.TrimSpace(strings.TrimPrefix(string(raw), "\ufeff"))
 		}
@@ -74,9 +95,9 @@ func errReviewAPI(code string) error { return runtimeErr("review_api_" + code) }
 // reviewAPIClient follows no redirect, so the key is never replayed to another address; tests replace it.
 var reviewAPIClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// reviewEndpoint is base's chat completions address: https, or plain http only on this machine, so the key never
-// travels in the clear.
-func reviewEndpoint(base string) (string, bool) {
+// reviewEndpoint is base's chat completions address (or its responses address for that protocol): https, or plain
+// http only on this machine, so the key never travels in the clear.
+func reviewEndpoint(base, protocol string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(base))
 	if err != nil || u.Host == "" || u.User != nil {
 		return "", false
@@ -84,7 +105,11 @@ func reviewEndpoint(base string) (string, bool) {
 	if u.Scheme != "https" && (u.Scheme != "http" || !loopbackHost(u.Hostname())) {
 		return "", false
 	}
-	return strings.TrimRight(u.String(), "/") + "/chat/completions", true
+	path := "/chat/completions"
+	if protocol == reviewResponses {
+		path = "/responses"
+	}
+	return strings.TrimRight(u.String(), "/") + path, true
 }
 
 func loopbackHost(h string) bool {
@@ -95,12 +120,59 @@ func loopbackHost(h string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// apiJSON asks the OpenAI-compatible endpoint (the shared host chat client) for one JSON object that follows
-// schema, stated in the prompt since the endpoint may have no schema switch, and checks the answer's shape before
-// anyone uses it. Failures are fixed codes: no reply text, address or key reaches a log.
+// apiConfigured reports whether the endpoint can be asked at all: a valid address and protocol and a key.
+func apiConfigured() bool {
+	protocol, ok := reviewProtocol()
+	base := host.ClientSetting("ARKISM_REVIEW_BASE_URL", "")
+	if _, valid := reviewEndpoint(base, protocol); !ok || !valid {
+		return false
+	}
+	return reviewAPIKey(base) != ""
+}
+
+// modelSession is the conversation the next endpoint calls belong to (a captured session's id); the
+// x-opencode-session header is its hash. Calls outside one share this process's random id.
+var modelSession struct {
+	sync.Mutex
+	id string
+}
+
+var processModelSession = host.ModelSessionID("")
+
+// useModelSession makes the endpoint calls until the returned restore belong to conversation id ("" keeps the
+// process's own id).
+func useModelSession(id string) (restore func()) {
+	modelSession.Lock()
+	prev := modelSession.id
+	modelSession.id = id
+	modelSession.Unlock()
+	return func() {
+		modelSession.Lock()
+		modelSession.id = prev
+		modelSession.Unlock()
+	}
+}
+
+func currentModelSession() string {
+	modelSession.Lock()
+	defer modelSession.Unlock()
+	if modelSession.id == "" {
+		return processModelSession
+	}
+	return host.ModelSessionID("capture\x00" + modelSession.id)
+}
+
+// apiJSON asks the OpenAI-compatible endpoint for one JSON object that follows schema, stated in the prompt since
+// the endpoint may have no schema switch, and checks the answer against schema before anyone uses it: an answer
+// that is not JSON, breaks the schema or was refused fails closed. Failures are fixed codes: no reply text,
+// address or key reaches a log.
 func apiJSON(ctx context.Context, system, user, model, schema string) (map[string]any, error) {
-	base := os.Getenv("ARKISM_REVIEW_BASE_URL")
-	endpoint, ok := reviewEndpoint(base)
+	protocol, ok := reviewProtocol()
+	if !ok {
+		return nil, errReviewAPI("bad_protocol")
+	}
+	base := host.ClientSetting("ARKISM_REVIEW_BASE_URL", "")
+	endpoint, ok := reviewEndpoint(base, protocol)
 	if !ok {
 		return nil, errReviewAPI("bad_base_url")
 	}
@@ -113,16 +185,35 @@ func apiJSON(ctx context.Context, system, user, model, schema string) (map[strin
 		timeout = min(timeout, time.Until(deadline))
 	}
 	prompt := system + "\n\nAnswer with exactly one JSON object that follows this JSON schema, and nothing else:\n" + schema
-	res, err := host.PostJSONAuth(reviewAPIClient, endpoint, "Bearer "+key, host.ChatPayload(endpoint, strings.TrimPrefix(model, reviewAPIPrefix), prompt, user), timeout)
+	name := strings.TrimPrefix(model, reviewAPIPrefix)
+	var payload host.Obj
+	if protocol == reviewResponses {
+		payload = host.ResponsesPayload(name, prompt, user)
+	} else {
+		payload = host.ChatPayload(endpoint, name, prompt, user)
+	}
+	// OpenCode Go refuses a request without a conversation id and asks for the client's own name; others ignore both.
+	header := http.Header{"Authorization": {"Bearer " + key}, "User-Agent": {host.UserAgent()}, "X-Opencode-Session": {currentModelSession()}}
+	res, err := host.PostJSONHeaders(reviewAPIClient, endpoint, header, payload, timeout)
 	if err != nil {
 		if code := host.HTTPCode(err); code != 0 {
 			return nil, errReviewAPI(fmt.Sprintf("http_%d", code))
 		}
 		return nil, errReviewAPI("unreachable")
 	}
-	text, _ := host.ChatText(res)
+	var text string
+	if protocol == reviewResponses {
+		text, _ = host.ResponsesText(res)
+	} else {
+		text, _ = host.ChatText(res)
+	}
 	out, err := answerObject(text)
-	if err != nil || !validReviewAnswer(out) {
+	// The review keeps its own check (as before: semantic notes are optional there); every other schema is checked whole.
+	valid := validReviewAnswer
+	if schema != reviewSchema {
+		valid = func(out map[string]any) bool { return schemaAnswer(out, schema) }
+	}
+	if err != nil || !valid(out) {
 		return nil, errReviewAPI("no_json")
 	}
 	return out, nil

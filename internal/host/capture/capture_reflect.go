@@ -45,14 +45,15 @@ var (
 	reflectModel = host.Env("ARKISM_REFLECT_MODEL", "sonnet")
 	// The review model must not default to a third-party wrapper's model name. Haiku is the default (a 40-item
 	// risk bench scored it 98% at about 1/20 of Sonnet's cost); Sonnet answers when it fails.
-	reviewModel = host.Env("ARKISM_REVIEW_MODEL", "haiku")
+	reviewModel = host.ClientSetting("ARKISM_REVIEW_MODEL", "haiku")
 	// reviewFallback answers a review the model could not: only the built-in default has one, an env pick stands alone.
 	reviewFallback = envFallback("ARKISM_REVIEW_MODEL", "sonnet")
 )
 
-// envFallback is fallback when name is unset, else "" (a model set in env is the owner's and is not swapped).
+// envFallback is fallback when name is unset, else "" (a model set in env or the client settings file is the
+// owner's and is not swapped).
 func envFallback(name, fallback string) string {
-	if _, ok := os.LookupEnv(name); ok {
+	if _, ok := host.LookupClientSetting(name); ok {
 		return ""
 	}
 	return fallback

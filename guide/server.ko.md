@@ -38,6 +38,34 @@ printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/
 
 이미 설치한 서버를 올릴 때는 새 바이너리로 `memoryd --init-db`를 먼저 돌려요(마이그레이션 `0006_named_entities`). AI 정리·주제 요약·물어보기·파일 추출은 서버 모델 설정이, 웹훅은 `MEMORY_WEBHOOK_KEY`가 있어야 해요. 토큰에 권한을 하나씩 적었다면 새 권한도 더해요. 자세한 목록은 [Upgrade to the memory review features](server.md#upgrade-to-the-memory-review-features)에 있어요.
 
+### OpenCode Go 모델로 서버 작업 돌리기
+
+서버에 Claude Code 같은 에이전트 CLI가 없어도 OpenCode Go 키 하나로 서버 쪽 모델 작업을 돌릴 수 있어요. OpenCode Go는 Responses 방식으로 답하고, 대화 id 헤더가 없으면 거절해요(`MissingSessionID`). Arkism은 모든 호출에 `User-Agent: arkism/<버전>`과 `x-opencode-session`(세션 id를 해시한 값, id 자체는 아님)을 붙여 보내요.
+
+API와 작업자(반성·위키·AI 정리)에는 아래를 넣어요. 키는 `.env`가 아니라 0600 파일이나 컨테이너 시크릿에 두세요.
+
+```sh
+SKILL_LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
+SKILL_LLM_PROTOCOL=responses
+SKILL_LLM_MODEL=gpt-6-luna
+SKILL_LLM_API_KEY_FILE=/run/secrets/opencode-go.key
+ARKISM_WIKI=on
+```
+
+PC의 훅 작업을 서버에서 처리하는 기억 추출과 AI 검토는 SSH로 실행되는 `arkism capture`가 맡아요. 셸 설정을 읽지 않으니 `/srv/arkism/config/client.env`에 적어요. 키 파일은 SSH 사용자만 읽게(0600) 둬요.
+
+```sh
+ARKISM_CAPTURE_MODEL=openai-compatible:gpt-6-luna
+ARKISM_REVIEW_PROVIDER=openai-compatible
+ARKISM_REVIEW_PROTOCOL=responses
+ARKISM_REVIEW_BASE_URL=https://opencode.ai/inference/go/openai/v1
+ARKISM_REVIEW_MODEL=gpt-6-luna
+ARKISM_REVIEW_API_KEY_FILE=/srv/arkism/config/opencode-go.key
+ARKISM_REVIEW_FALLBACK_MODEL=
+```
+
+모델이 정해진 JSON 모양으로 답하지 않거나 거절하면 그 묶음은 실패로 남고 나중에 다시 시도해요. 추측한 답을 기억으로 남기지 않아요. 자세한 내용은 [OpenCode Go](server.md#opencode-go)에 있어요.
+
 ## PC에서 할 일
 
 1. 이 PC의 터미널에서 `ssh 사용자@서버주소`로 접속되는지 먼저 확인해요. SSH 키를 쓰면 비밀번호를 묻지 않아요. 비밀번호로도 연결할 수 있고, 그 비밀번호는 PC의 키체인에 저장돼요.

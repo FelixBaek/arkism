@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/httpguard"
 )
 
@@ -119,18 +120,20 @@ func (c LLMConfig) chat(ctx context.Context, req chatRequest) (chatReply, error)
 		// A keyless preset: the connection itself, after DNS, must stay on this machine.
 		client.Transport = httpguard.LoopbackClient(req.timeout).Transport
 	}
-	body, status, err := c.send(ctx, client, c.payload(req))
+	// One session id for this call and its retries: OpenCode Go refuses a call without one (MissingSessionID).
+	session := llmSession(ctx)
+	body, status, err := c.send(ctx, client, session, c.payload(req))
 	if err == nil && status == http.StatusBadRequest && bytes.Contains(body, []byte(`"unsupported_field"`)) {
 		// The route cannot honour a tuning field (one that cannot enforce an output limit refuses
 		// max_tokens): ask once more without the optional fields.
-		body, status, err = c.send(ctx, client, withoutOptional(c.payload(req)))
+		body, status, err = c.send(ctx, client, session, withoutOptional(c.payload(req)))
 	}
 	if err == nil && (status == http.StatusTooManyRequests || status >= 500) {
 		// A busy or failing provider often answers the next call: wait briefly and ask once more.
 		select {
 		case <-ctx.Done():
 		case <-time.After(llmRetryWait):
-			body, status, err = c.send(ctx, client, c.payload(req))
+			body, status, err = c.send(ctx, client, session, c.payload(req))
 		}
 	}
 	if err != nil {
@@ -169,16 +172,19 @@ func withoutOptional(payload map[string]any) map[string]any {
 	return payload
 }
 
-func (c LLMConfig) send(ctx context.Context, client *http.Client, payload map[string]any) ([]byte, int, error) {
+func (c LLMConfig) send(ctx context.Context, client *http.Client, session string, payload map[string]any) ([]byte, int, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil || len(encoded) > defaultRequestMax {
 		return nil, 0, ErrInvalid
 	}
-	return postBody(ctx, client, c.Endpoint, c.header(), encoded, defaultResponseMax)
+	header := c.header()
+	header.Set("X-Opencode-Session", session)
+	return postBody(ctx, client, c.Endpoint, header, encoded, defaultResponseMax)
 }
 
 func (c LLMConfig) header() http.Header {
-	header := http.Header{"Accept": {"application/json"}}
+	// Arkism's own name, not a library default: providers such as OpenCode Go ask clients to say who they are.
+	header := http.Header{"Accept": {"application/json"}, "User-Agent": {host.UserAgent()}}
 	switch {
 	case c.APIKey == "":
 	case c.KeyHeader != "":
@@ -380,3 +386,31 @@ func ApplyLLMPreset(c LLMConfig, preset, base, gatewayBase string) (LLMConfig, e
 
 // Configured reports whether c can make calls: a model, and a key unless keyless.
 func (c LLMConfig) Configured() bool { return c.usable(chatRequest{}) }
+
+// llmSessionKey carries the conversation a server model call belongs to (WithLLMSession).
+type llmSessionKey struct{}
+
+// WithLLMSession makes the server model calls made with ctx one conversation, named by a non-secret id (a
+// reflect request, a wiki job): each sends the same x-opencode-session header, a hash of id. Without one, every
+// call is its own conversation with a fresh random id. Providers other than OpenCode Go ignore the header.
+func WithLLMSession(ctx context.Context, id string) context.Context {
+	if id == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, llmSessionKey{}, host.ModelSessionID("memoryd\x00"+id))
+}
+
+func llmSession(ctx context.Context) string {
+	if s, ok := ctx.Value(llmSessionKey{}).(string); ok && s != "" {
+		return s
+	}
+	return host.ModelSessionID("")
+}
+
+// withNewLLMSession starts one fresh conversation for the calls made with ctx, unless ctx already has one.
+func withNewLLMSession(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(llmSessionKey{}).(string); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, llmSessionKey{}, host.ModelSessionID(""))
+}

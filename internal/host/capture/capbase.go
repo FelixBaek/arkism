@@ -26,7 +26,7 @@ var (
 	capProjects      = or(os.Getenv("ARKISM_CLAUDE_PROJECTS"), filepath.Join(host.Home, ".claude/projects")).(string)
 	capCodexSessions = host.CodexSessionsDir(host.Home)
 	capZcodeDB       = host.Env("ARKISM_ZCODE_DB", filepath.Join(host.Home, ".zcode/cli/db/db.sqlite"))
-	capModel         = host.Env("ARKISM_CAPTURE_MODEL", extractorDefault())
+	capModel         = host.ClientSetting("ARKISM_CAPTURE_MODEL", extractorDefault())
 	capOnPrompt      = os.Getenv("ARKISM_CAPTURE_ON_PROMPT") == "1"
 )
 
