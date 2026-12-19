@@ -685,7 +685,11 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 			for k, v := range cued[0].(map[string]any) {
 				first[k] = v
 			}
-			first["archive_hint"] = hint
+			if hint != nil {
+				first["archive_hint"] = hint
+			} else { // a queued prompt: present in the transcript, but no user record to cite
+				metric(kv("event", "archive_prompt_unlinked"), kv("session", head(sid, 12)))
+			}
 			sourceUsers = []any{first}
 		}
 	}

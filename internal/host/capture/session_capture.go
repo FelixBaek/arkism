@@ -83,7 +83,9 @@ func sessionLinkedUsers(job map[string]any, origin string) (records []any, refs 
 			for k, v := range users[0].(map[string]any) {
 				first[k] = v
 			}
-			first["archive_hint"] = hint
+			if hint != nil { // nil: a queued prompt with no user record; it waits for evidence below
+				first["archive_hint"] = hint
+			}
 			users = []any{first}
 		}
 	} else if autosaveGet(or(context, map[string]any{}), "origin") == "codex" {
@@ -146,7 +148,11 @@ func sessionLinkedUsers(job map[string]any, origin string) (records []any, refs 
 			}
 			texts = append(texts, str(message["text"]))
 		}
-		if !strings.Contains(strings.Join(texts, "\n"), str(user["text"])) {
+		archived := strings.Join(texts, "\n")
+		if typed, command := claudeCommandPrompt(archived); command {
+			archived = typed // the archive keeps a slash command's tags; the hook got what was typed
+		}
+		if !strings.Contains(archived, str(user["text"])) {
 			return nil, nil, sessionWait("session_archive_text_mismatch")
 		}
 		// Revision 1 belongs to this immutable sha-bound evidence envelope, never a canonical sources revision.
