@@ -204,6 +204,9 @@ func dataURL(mime string, data []byte) string {
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
+// responsesJSONNote is the last input part of a Responses request that asks for a JSON object.
+const responsesJSONNote = "Answer in JSON."
+
 func (c LLMConfig) payload(req chatRequest) map[string]any {
 	switch c.Protocol {
 	case llmProtocolMessages:
@@ -224,6 +227,9 @@ func (c LLMConfig) payload(req chatRequest) map[string]any {
 		payload := map[string]any{"model": c.Model, "instructions": req.system, "max_output_tokens": req.maxTokens, "store": false,
 			"input": []map[string]any{{"role": "user", "content": content}}}
 		if req.jsonOut {
+			// The protocol refuses json_object (400) unless an input message, not the instructions, names JSON.
+			content = append(content, map[string]any{"type": "input_text", "text": responsesJSONNote})
+			payload["input"] = []map[string]any{{"role": "user", "content": content}}
 			payload["text"] = map[string]any{"format": map[string]string{"type": "json_object"}}
 		}
 		return payload
