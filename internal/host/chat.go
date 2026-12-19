@@ -28,13 +28,18 @@ func ChatPayload(url, model, system, user string) Obj {
 		Obj{{Key: "role", Value: "user"}, {Key: "content", Value: user}}}})
 }
 
+// ResponsesJSONNote ends the input of a Responses request that asks for a json_object answer: the protocol
+// refuses that format (400) unless an input message, not the instructions, names JSON.
+const ResponsesJSONNote = "Answer in JSON."
+
 // ResponsesPayload is the same request in the Responses protocol (POST .../responses): the system prompt as
 // instructions, the user text as one input message, a JSON object answer, and store:false so the provider keeps
 // nothing between calls. No temperature: reasoning models on this protocol refuse it.
 func ResponsesPayload(model, system, user string) Obj {
 	return Obj{{Key: "model", Value: model}, {Key: "instructions", Value: system},
 		{Key: "input", Value: []any{Obj{{Key: "role", Value: "user"}, {Key: "content", Value: []any{
-			Obj{{Key: "type", Value: "input_text"}, {Key: "text", Value: user}}}}}}},
+			Obj{{Key: "type", Value: "input_text"}, {Key: "text", Value: user}},
+			Obj{{Key: "type", Value: "input_text"}, {Key: "text", Value: ResponsesJSONNote}}}}}}},
 		{Key: "text", Value: Obj{{Key: "format", Value: Obj{{Key: "type", Value: "json_object"}}}}},
 		{Key: "store", Value: false}}
 }
