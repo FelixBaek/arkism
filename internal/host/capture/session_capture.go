@@ -79,14 +79,8 @@ func sessionLinkedUsers(job map[string]any, origin string) (records []any, refs 
 			if context, hint, root, err = evLocatePrompt(locator); err != nil {
 				return nil, nil, err
 			}
-			first := map[string]any{}
-			for k, v := range users[0].(map[string]any) {
-				first[k] = v
-			}
-			if hint != nil { // nil: a queued prompt with no user record; it waits for evidence below
-				first["archive_hint"] = hint
-			}
-			users = []any{first}
+			// A nil hint (a queued prompt with no user record) waits for evidence below.
+			users = []any{hintedUser(users[0], hint)}
 		}
 	} else if autosaveGet(or(context, map[string]any{}), "origin") == "codex" {
 		root = capCodexSessions
@@ -148,11 +142,7 @@ func sessionLinkedUsers(job map[string]any, origin string) (records []any, refs 
 			}
 			texts = append(texts, str(message["text"]))
 		}
-		archived := strings.Join(texts, "\n")
-		if typed, command := claudeCommandPrompt(archived); command {
-			archived = typed // the archive keeps a slash command's tags; the hook got what was typed
-		}
-		if !strings.Contains(archived, str(user["text"])) {
+		if !strings.Contains(archivedTyped(texts), str(user["text"])) {
 			return nil, nil, sessionWait("session_archive_text_mismatch")
 		}
 		// Revision 1 belongs to this immutable sha-bound evidence envelope, never a canonical sources revision.
@@ -824,4 +814,27 @@ func sessionCaptureClaims(job, prepared map[string]any, event, sid, origin strin
 		return sessionWait("session_capture_not_acknowledged")
 	}
 	return nil
+}
+
+// hintedUser copies a cued user and adds the archive hint when there is one: a queued prompt
+// is in the transcript but has no user record, so it has none.
+func hintedUser(user, hint any) map[string]any {
+	first := map[string]any{}
+	for k, v := range user.(map[string]any) {
+		first[k] = v
+	}
+	if hint != nil {
+		first["archive_hint"] = hint
+	}
+	return first
+}
+
+// archivedTyped is the archived user text as typed: the archive keeps a slash command's
+// <command-*> tags, while the hook got "/name args".
+func archivedTyped(texts []string) string {
+	archived := strings.Join(texts, "\n")
+	if typed, command := claudeCommandPrompt(archived); command {
+		return typed
+	}
+	return archived
 }

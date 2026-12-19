@@ -510,36 +510,9 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if origin == "codex" {
 		key, kind = "payload", "response_item"
 	}
-	var matches []host.Obj
-	queued := 0
-	f, err := os.Open(path)
+	matches, queued, err := evidencePromptScan(path, context, key, kind, origin == "claude_code", want)
 	if err != nil {
 		return nil, nil, "", err
-	}
-	defer f.Close()
-	r := bufio.NewReaderSize(f, 1<<16)
-	var offset int64
-	for {
-		raw, err := readLine(r, (8<<20)+1)
-		if err != nil {
-			return nil, nil, "", err
-		}
-		start := offset
-		offset += int64(len(raw))
-		if len(raw) == 0 {
-			break
-		}
-		if len(raw) > 8<<20 {
-			return nil, nil, "", runtimeErr("archive_prompt_record_too_large")
-		}
-		if raw[len(raw)-1] != '\n' {
-			break
-		}
-		if h := evidencePromptHint(context, raw, start, key, kind, want); h != nil {
-			matches = append(matches, h)
-		} else if origin == "claude_code" && evidenceQueuedPrompt(raw, want) {
-			queued++
-		}
 	}
 	after, err := archiveSignature(path)
 	if err != nil {
@@ -561,6 +534,37 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
 	return context, matches[0], root, nil
+}
+
+// evidencePromptScan reads the transcript's complete lines: the user records whose text hashes
+// to want and, for Claude Code, how many queued prompts a person typed do.
+func evidencePromptScan(path string, context host.Obj, key, kind string, claude bool, want any) (matches []host.Obj, queued int, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<16)
+	var offset int64
+	for {
+		raw, err := readLine(r, (8<<20)+1)
+		if err != nil {
+			return nil, 0, err
+		}
+		start := offset
+		offset += int64(len(raw))
+		if len(raw) > 8<<20 {
+			return nil, 0, runtimeErr("archive_prompt_record_too_large")
+		}
+		if len(raw) == 0 || raw[len(raw)-1] != '\n' {
+			return matches, queued, nil
+		}
+		if h := evidencePromptHint(context, raw, start, key, kind, want); h != nil {
+			matches = append(matches, h)
+		} else if claude && evidenceQueuedPrompt(raw, want) {
+			queued++
+		}
+	}
 }
 
 // evidenceContentText is a message's content as the server's archive text: a string as is,
