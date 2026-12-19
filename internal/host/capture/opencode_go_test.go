@@ -106,7 +106,7 @@ func TestExtractionRunsOnTheResponsesEndpointWithSessionAndAgentHeaders(t *testi
 		t.Fatal(body)
 	}
 	if host.MustDumps(body["text"], host.DumpOpts{}) != `{"format": {"type": "json_object"}}` ||
-		host.MustDumps(body["input"], host.DumpOpts{}) != `[{"content": [{"text": "USER MESSAGES", "type": "input_text"}], "role": "user"}]` {
+		host.MustDumps(body["input"], host.DumpOpts{}) != `[{"content": [{"text": "USER MESSAGES", "type": "input_text"}, {"text": "Answer in JSON.", "type": "input_text"}], "role": "user"}]` {
 		t.Fatal(body)
 	}
 }

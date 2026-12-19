@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -108,7 +109,8 @@ func TestLLMChatResponsesProtocol(t *testing.T) {
 	}
 	content := got["input"].([]any)[0].(map[string]any)["content"].([]any)
 	if got["instructions"] != "sys" || got["max_output_tokens"] != float64(9) || got["store"] != false || got["temperature"] != nil ||
-		content[0].(map[string]any)["text"] != "hi" || content[1].(map[string]any)["image_url"] != "data:image/png;base64,UE5H" ||
+		content[0].(map[string]any)["text"] != "hi" || content[1].(map[string]any)["image_url"] != "data:image/png;base64,UE5H" || len(content) != 3 ||
+		!strings.Contains(strings.ToLower(content[2].(map[string]any)["text"].(string)), "json") ||
 		got["text"].(map[string]any)["format"].(map[string]any)["type"] != "json_object" {
 		t.Fatalf("request = %v", got)
 	}
