@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -510,6 +511,7 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 		key, kind = "payload", "response_item"
 	}
 	var matches []host.Obj
+	queued := 0
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, nil, "", err
@@ -535,6 +537,8 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 		}
 		if h := evidencePromptHint(context, raw, start, key, kind, want); h != nil {
 			matches = append(matches, h)
+		} else if origin == "claude_code" && evidenceQueuedPrompt(raw, want) {
+			queued++
 		}
 	}
 	after, err := archiveSignature(path)
@@ -547,10 +551,101 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if len(matches) > 1 {
 		return nil, nil, "", runtimeErr("archive_prompt_ambiguous")
 	}
+	if len(matches) == 0 && queued > 0 {
+		// A prompt typed while a turn was running stays a queued_command attachment in the
+		// transcript and never becomes a user record, so the archive has no user message to cite.
+		// The prompt is proved to be in this session: go on without a source link (nil hint).
+		return context, nil, root, nil
+	}
 	if len(matches) == 0 {
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
 	return context, matches[0], root, nil
+}
+
+// evidenceContentText is a message's content as the server's archive text: a string as is,
+// text blocks joined like host.ArchiveBlockSeparator; anything else is returned unchanged.
+func evidenceContentText(content any) any {
+	blocks, ok := content.([]any)
+	if !ok {
+		return content
+	}
+	var joined strings.Builder
+	prev := ""
+	for _, b := range blocks {
+		m, ok := b.(map[string]any)
+		if !ok {
+			continue
+		}
+		text, _ := m["text"].(string)
+		kind, _ := m["type"].(string)
+		if host.ArchiveTextBlock(kind) {
+			joined.WriteString(host.ArchiveBlockSeparator(prev, kind))
+			joined.WriteString(text)
+			prev = kind
+		}
+	}
+	return joined.String()
+}
+
+// claudeCommandPrompt is what a person typed for a Claude Code slash command. The transcript
+// keeps the command as <command-message>, <command-name> and <command-args> tags, while the
+// UserPromptSubmit hook (and so the locator's prompt_sha256) gets the typed "/name args".
+// ok is false unless text is exactly those tags (the message tag is optional) and whitespace.
+func claudeCommandPrompt(text string) (typed string, ok bool) {
+	values := map[string]string{}
+	rest := text
+	for _, tag := range []string{"command-message", "command-name", "command-args"} {
+		open, end := "<"+tag+">", "</"+tag+">"
+		i := strings.Index(rest, open)
+		if i < 0 {
+			if tag == "command-message" {
+				continue
+			}
+			return "", false
+		}
+		body := rest[i+len(open):]
+		j := strings.Index(body, end)
+		if j < 0 {
+			return "", false
+		}
+		values[tag] = body[:j]
+		rest = rest[:i] + body[j+len(end):]
+	}
+	name := values["command-name"]
+	if strings.TrimSpace(rest) != "" || !strings.HasPrefix(name, "/") || len(name) < 2 || strings.ContainsAny(name, " \t\r\n") {
+		return "", false
+	}
+	if args := values["command-args"]; args != "" {
+		return name + " " + args, true
+	}
+	return name, true
+}
+
+// evidenceQueuedPrompt reports that raw is a Claude Code queued_command attachment a person
+// typed (not a peer or task notification) whose prompt hashes to want.
+func evidenceQueuedPrompt(raw []byte, want any) (found bool) {
+	defer func() {
+		if recover() != nil {
+			found = false
+		}
+	}()
+	if !bytes.Contains(raw, []byte(`"queued_command"`)) {
+		return false
+	}
+	row, err := loadObjBytes(raw)
+	if err != nil || row["type"] != "attachment" {
+		return false
+	}
+	a := row["attachment"]
+	if autosaveGet(a, "type") != "queued_command" || autosaveGet(a, "commandMode") != "prompt" || autosaveGet(a, "humanTurn") != true {
+		return false
+	}
+	if origin := autosaveGet(a, "origin"); origin != nil && autosaveGet(origin, "kind") != "human" {
+		return false
+	}
+	s, ok := evidenceContentText(autosaveGet(a, "prompt")).(string)
+	return ok && !privatePayload(s) && sha256Hex([]byte(s)) == want
 }
 
 // evidencePromptContext returns the file context of the one transcript under root that
@@ -594,29 +689,16 @@ func evidencePromptHint(context host.Obj, raw []byte, offset int64, key, kind st
 	if autosaveGet(message, "role") != "user" {
 		return nil
 	}
-	content := autosaveGet(message, "content")
-	if blocks, ok := content.([]any); ok {
-		// The server's archive message text joins blocks the same way (host.ArchiveBlockSeparator).
-		var joined strings.Builder
-		prev := ""
-		for _, b := range blocks {
-			m, ok := b.(map[string]any)
-			if !ok {
-				continue
-			}
-			text, _ := m["text"].(string)
-			kind, _ := m["type"].(string)
-			if host.ArchiveTextBlock(kind) {
-				joined.WriteString(host.ArchiveBlockSeparator(prev, kind))
-				joined.WriteString(text)
-				prev = kind
-			}
-		}
-		content = joined.String()
-	}
-	s, ok := content.(string)
-	if !ok || privatePayload(s) || sha256Hex([]byte(s)) != want {
+	// The server's archive message text joins blocks the same way (host.ArchiveBlockSeparator).
+	s, ok := evidenceContentText(autosaveGet(message, "content")).(string)
+	if !ok || privatePayload(s) {
 		return nil
+	}
+	if sha256Hex([]byte(s)) != want {
+		typed, command := claudeCommandPrompt(s)
+		if kind != "user" || !command || sha256Hex([]byte(typed)) != want {
+			return nil
+		}
 	}
 	return evidenceRowHint(context, raw, offset, message, "")
 }
