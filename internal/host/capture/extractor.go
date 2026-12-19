@@ -56,6 +56,13 @@ func ExtractorStatus() host.Obj {
 	for _, e := range extractors {
 		clis.Set(e.CLI, extractorState(e.CLI))
 	}
+	if apiModel(capModel) { // the openai-compatible endpoint answers: no CLI to install or sign in to
+		state := "ready"
+		if !apiConfigured() {
+			state = "not_configured"
+		}
+		return host.Obj{{Key: "model", Value: capModel}, {Key: "cli", Value: "api"}, {Key: "state", Value: state}, {Key: "clis", Value: clis}}
+	}
 	cli := extractorCLI(capModel)
 	state, _ := clis.Get(cli)
 	if state == nil {

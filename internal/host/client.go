@@ -82,20 +82,31 @@ func homeDir() string {
 // the arkism tool run over SSH (hooks, the skill router) finds the API without a wrapper.
 const DefaultClientConfig = "/srv/arkism/config/client.env"
 
-// clientConfigKeys are the settings the client file may hold; every other line is ignored.
-var clientConfigKeys = map[string]bool{"ARKISM_URL": true, "ARKISM_TOKEN_FILE": true}
+// clientConfigKeys are the settings the client file may hold; every other line is ignored. Besides the API
+// address and token file, it may say which model the server-side capture runs (the PC hook drain, started over SSH
+// without a shell profile): the extraction model and the reviewer's API provider. Keys themselves stay out of it
+// (the file may be 0644); ARKISM_REVIEW_API_KEY_FILE names a 0600 file instead.
+var clientConfigKeys = map[string]bool{"ARKISM_URL": true, "ARKISM_TOKEN_FILE": true,
+	"ARKISM_CAPTURE_MODEL": true, "ARKISM_REVIEW_PROVIDER": true, "ARKISM_REVIEW_PROTOCOL": true, "ARKISM_REVIEW_BASE_URL": true,
+	"ARKISM_REVIEW_MODEL": true, "ARKISM_REVIEW_API_KEY_FILE": true, "ARKISM_REVIEW_FALLBACK_MODEL": true}
 
 // ClientSetting is name from the environment when set (an empty value counts as set,
 // like Env), else from the client settings file (ARKISM_CONFIG, default
 // DefaultClientConfig; a missing or unreadable file is no file), else def.
 func ClientSetting(name, def string) string {
-	if v, ok := os.LookupEnv(name); ok {
-		return v
-	}
-	if v, ok := readClientConfig(Env("ARKISM_CONFIG", DefaultClientConfig))[name]; ok {
+	if v, ok := LookupClientSetting(name); ok {
 		return v
 	}
 	return def
+}
+
+// LookupClientSetting is ClientSetting that also says whether name is set at all.
+func LookupClientSetting(name string) (string, bool) {
+	if v, ok := os.LookupEnv(name); ok {
+		return v, true
+	}
+	v, ok := readClientConfig(Env("ARKISM_CONFIG", DefaultClientConfig))[name]
+	return v, ok
 }
 
 // readClientConfig reads KEY=VALUE lines (blank lines and # comments skipped, an

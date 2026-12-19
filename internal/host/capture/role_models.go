@@ -31,6 +31,9 @@ func useRoleModels() {
 		cur      *string
 		role, fb string
 	}{{&capModel, "extract", ""}, {&reflectModel, "reflect", ""}, {&reviewModel, "reflect", reviewFallback}} {
+		if apiModel(*r.cur) {
+			continue // an endpoint model the server's operator set (ARKISM_CAPTURE_MODEL=openai-compatible:...) is not swapped for a CLI pick
+		}
 		m, via := host.RoleModel(get, capScope(), r.role, *r.cur)
 		if via != "" {
 			modelVia[m] = via
@@ -53,7 +56,7 @@ func reviewFallbackFor(model string) string {
 
 // claudeName is model as the generator records it: claude-<alias>, or the full id (or another CLI's model) as is.
 func claudeName(model string) string {
-	if strings.HasPrefix(model, "claude-") || extractorCLI(model) != "claude" {
+	if strings.HasPrefix(model, "claude-") || apiModel(model) || extractorCLI(model) != "claude" {
 		return model
 	}
 	return "claude-" + model

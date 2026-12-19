@@ -280,6 +280,7 @@ func applyReflectDefaults(in *ReflectInput, run *reflectRun, space SpaceConfig, 
 
 // Reflect answers from approved memories; an extension's OperationHook may refuse it first.
 func (s *Service) Reflect(ctx context.Context, token string, in ReflectInput) (ReflectOutput, error) {
+	ctx = withNewLLMSession(ctx) // every model call of this reflect request is one provider conversation
 	return withOperation(s, ctx, token, OpReflect, in.Scope, in, func() (ReflectOutput, error) { return s.reflect(ctx, token, in) })
 }
 

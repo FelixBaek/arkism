@@ -417,6 +417,7 @@ func (s *Service) ledgerCall(ctx context.Context, m modelCallSpec, call func(con
 // RunWikiJob takes the job's lease, runs the two model steps, checks every
 // block and writes drafts in one transaction. A finished job is returned as is.
 func (s *Service) RunWikiJob(ctx context.Context, token string, scope Scope, id string) (WikiJobView, error) {
+	ctx = WithLLMSession(ctx, "wiki-job\x00"+id) // the job's model calls are one provider conversation
 	if !validRunLabel(id, 256) {
 		return WikiJobView{}, ErrInvalid
 	}

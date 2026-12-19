@@ -5,7 +5,18 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-- Nothing yet.
+- The server's own model work can run on OpenCode Go. Every server model call
+  (reflect, wiki, AI tidying) and every API-provider capture call now names
+  Arkism in `User-Agent` and sends an `x-opencode-session` conversation id,
+  without which OpenCode Go refuses the call. `SKILL_LLM_API_KEY_FILE` keeps
+  the server model's key in a file or container secret. Memory extraction can
+  run on the same OpenAI-compatible endpoint as the AI reviewer
+  (`ARKISM_CAPTURE_MODEL=openai-compatible:<model>`), over the Responses
+  protocol with `ARKISM_REVIEW_PROTOCOL=responses`, and its answers are checked
+  against the extraction schema, so a refused or malformed answer fails
+  instead of being kept. A server without an agent CLI reads these settings
+  from `/srv/arkism/config/client.env`. See
+  [OpenCode Go](guide/server.md#opencode-go).
 
 ## [0.1.43](https://github.com/FelixBaek/arkism/releases/tag/v0.1.43) — 2026-12-19
 

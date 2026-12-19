@@ -34,7 +34,7 @@ The defaults are the API at `http://127.0.0.1:8091` and the token at `/srv/arkis
 printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/client.env >/dev/null
 ```
 
-The file holds `KEY=VALUE` lines (`#` comments, an optional `export ` and quotes are allowed); only `ARKISM_URL` and `ARKISM_TOKEN_FILE` are read from it, and a variable set in the environment still wins. `ARKISM_CONFIG` names another file. It holds no secret, so mode `0644` is fine.
+The file holds `KEY=VALUE` lines (`#` comments, an optional `export ` and quotes are allowed); only `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_PROTOCOL`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_MODEL`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL`; see [OpenCode Go](#opencode-go)) are read from it, and a variable set in the environment still wins. `ARKISM_CONFIG` names another file. It holds no secret (an API key itself is never read from it, only the path of a key file), so mode `0644` is fine.
 
 The app looks for `arkism` in `/srv/arkism/bin` and on `PATH`; the connection form also has a field for another path.
 
@@ -206,7 +206,7 @@ Values the `arkism` tools read:
 |---|---|---|
 | `ARKISM_URL` | `http://127.0.0.1:8091` | Arkism API address |
 | `ARKISM_TOKEN_FILE` | `/srv/arkism/config/owner.token` | Token file the tools use |
-| `ARKISM_CONFIG` | `/srv/arkism/config/client.env` | Optional client settings file the tools read `ARKISM_URL` and `ARKISM_TOKEN_FILE` from when those are not set in the environment |
+| `ARKISM_CONFIG` | `/srv/arkism/config/client.env` | Optional client settings file the tools read `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REVIEW_*` except the key itself) from when those are not set in the environment |
 | `ARKISM_WORKSPACE`, `ARKISM_PROJECT`, `ARKISM_USER` | `default`, `default`, `management:owner` | Scope the tools read and write. Skills are searched and routed in exactly this scope (workspace, project, user, agent): there is no inheritance between a project-level scope (empty user) and a user scope inside it, in either direction. `arkism import-skills` writes to user `management:owner` by default (`--user`), the router's default, so the router finds what it imports; a skill imported through the API at project level (`user_id` empty) is not routed to a router running with `ARKISM_USER=management:owner`. Import it into the scope the router uses, or run that router with an empty `ARKISM_USER`. A non-empty `ARKISM_USER` must be the token's own principal ID or a user it may act for (`memory-principal --users`, see [principal tokens](principal-tokens.md#user-scopes)); otherwise every call answers 403. |
 | `ARKISM_SKILLS_ROOT` | `~/skills` | Shared skill folder (`SKILL.md` files) |
 | `ARKISM_DATA_DIR` | `~/.local/share/arkism` | Skill catalog data. Keep it out of Git |
@@ -216,7 +216,7 @@ Values the `arkism` tools read:
 | `ARKISM_REVIEW_MODEL` | `haiku` | Claude CLI model (alias or full id) of the AI reviewer (`arkism capture review` / `drain`), which rates each memory candidate's risk and spots duplicates. With nothing set, Claude Sonnet (`sonnet`) answers a batch the default could not; a 설정 › 역할별 모델 반성·검토 pick also runs the review and falls back to Sonnet; a value set here runs alone. The desktop app sets it only when 반성·검토 is not at its default |
 | `ARKISM_REVIEW_TIERS` | `rules,llm` | Which tiers the AI reviewer runs. `rules,clef,llm` asks the server's decision engine before the model. See [Review cost tiers](#review-cost-tiers) |
 | `ARKISM_REVIEW_CLEF_MIN` | `0.9` | Probability every decision-engine answer needs before the reviewer takes its call (0.5 to 1) |
-| `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_API_KEY`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL` | CLI, none, none, none, `sonnet` | `openai-compatible` runs the reviewer's model (`ARKISM_REVIEW_MODEL`, default `qwen3.8-flash` there) on a chat completions endpoint instead of an agent CLI. The key comes from the variable, the key file, or a key stored in 설정 › 에이전트 with the same base URL. When the endpoint fails or answers outside the schema, `ARKISM_REVIEW_FALLBACK_MODEL` answers through the claude CLI |
+| `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_PROTOCOL`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_API_KEY`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL` | CLI, chat completions, none, none, none, `sonnet` | `openai-compatible` runs the reviewer's model (`ARKISM_REVIEW_MODEL`, default `qwen3.8-flash` there) on an OpenAI-compatible endpoint instead of an agent CLI; `ARKISM_REVIEW_PROTOCOL=responses` speaks the Responses protocol (`POST {base}/responses`) instead of chat completions, any other value than empty, `chat` or `responses` fails each call with `review_api_bad_protocol`. The key comes from the variable, the key file, or a key stored in 설정 › 에이전트 with the same base URL. Every call sends `User-Agent: arkism/<version>` and an `x-opencode-session` id (a hash of the captured session's id, never the id itself). When the endpoint fails or answers outside the schema, `ARKISM_REVIEW_FALLBACK_MODEL` answers through the claude CLI; set it empty for no fallback (a server without the CLI). The same endpoint runs memory extraction when `ARKISM_CAPTURE_MODEL` is `openai-compatible:<model>`, see [OpenCode Go](#opencode-go) |
 | `ARKISM_HARNESS_TOKEN_FILE` | none | Service token the session processor captures with, so automated capture never runs as the owner |
 | `ARKISM_MEMORY_OUTCOME_SPOOL` | unset (off) | Directory for memory outcome receipts. See [Memory outcome spool](#memory-outcome-spool) |
 
@@ -303,6 +303,7 @@ wiki. What a person approves and how is described in
    | Name | Meaning |
    |---|---|
    | `SKILL_LLM_ENDPOINT_URL`, `SKILL_LLM_API_KEY`, `SKILL_LLM_MODEL` | Chat model the server calls |
+   | `SKILL_LLM_API_KEY_FILE` | A file (mode `0600`, or a container secret) holding the key instead of `SKILL_LLM_API_KEY`. Setting both, or a missing, empty or multi-line file, stops startup |
    | `SKILL_LLM_PROTOCOL` | Empty for the common chat-completions protocol, `messages` for the messages protocol, `responses` for the responses protocol (see [Model providers](#model-providers)). Any other value stops startup |
    | `SKILL_LLM_BASE_URL` | Base URL instead of `SKILL_LLM_ENDPOINT_URL` (for example `https://api.example.com/v1`); the protocol's path (`/chat/completions`, `/messages`, `/responses`) is added. Setting both stops startup |
    | `SKILL_LLM_PRESET` | `local`, `runner`, `proxy` or `gateway`: a known kind of server, so no endpoint is needed (see [Server model presets](#server-model-presets)). Unset by default |
@@ -865,6 +866,50 @@ Notes:
 - **Upgrade note.** The new protocols, presets and the sidecar are all off
   until set; existing settings behave as before. A set but unknown
   `SKILL_LLM_PRESET` or `ARKISM_RERANK_PROTOCOL` now stops startup.
+- Every server model call sends `User-Agent: arkism/<version>` and an
+  `x-opencode-session` header: one id for all calls of a reflect request or a
+  wiki job, a fresh one for any other call. The id is a hash, never a memory,
+  job or request id itself, and providers that do not use it ignore it.
+
+### OpenCode Go
+
+OpenCode Go serves its models over the Responses protocol at
+`https://opencode.ai/inference/go/openai/v1` with a Bearer key. It refuses a
+call without a conversation id (`MissingSessionID`), which Arkism always sends
+(see above). To run the server model (reflect, wiki, AI tidying) on
+`gpt-6-luna`, set on the API and the worker:
+
+```sh
+SKILL_LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
+SKILL_LLM_PROTOCOL=responses
+SKILL_LLM_MODEL=gpt-6-luna
+SKILL_LLM_API_KEY_FILE=/run/secrets/opencode-go.key   # mode 0600 or a container secret; not in .env
+ARKISM_WIKI=on
+```
+
+Memory extraction and the AI reviewer run in `arkism capture`, not in
+memoryd. On a server that drains the PCs' hook jobs (the app starts
+`/srv/arkism/bin/arkism capture hook` over SSH, without a shell profile) and
+has no agent CLI installed, point both at the same endpoint in
+`/srv/arkism/config/client.env`, which that command reads:
+
+```sh
+ARKISM_CAPTURE_MODEL=openai-compatible:gpt-6-luna
+ARKISM_REVIEW_PROVIDER=openai-compatible
+ARKISM_REVIEW_PROTOCOL=responses
+ARKISM_REVIEW_BASE_URL=https://opencode.ai/inference/go/openai/v1
+ARKISM_REVIEW_MODEL=gpt-6-luna
+ARKISM_REVIEW_API_KEY_FILE=/srv/arkism/config/opencode-go.key   # owned by the SSH user, mode 0600
+ARKISM_REVIEW_FALLBACK_MODEL=                                   # empty: no claude CLI fallback
+```
+
+With an `openai-compatible:` extraction model, a 역할별 모델 기억 추출 pick does
+not replace it, the home checklist reports the extractor as `api`, and
+there is no CLI fallback: an answer that is not one JSON object following
+the extraction schema (a refusal, a cut-off answer, a missing or unknown
+field) fails the batch with `review_api_no_json`, and a refused call with
+`review_api_http_<status>`, handled like any extractor failure (retried up to the job's attempt limit) and never kept as a
+guess. Calls for one captured session share one `x-opencode-session` id.
 
 ### Server model presets
 

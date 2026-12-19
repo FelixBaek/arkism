@@ -185,3 +185,45 @@ func TestHostedEmbedderAndRerankerSettings(t *testing.T) {
 		t.Fatal("a fallback without a first reranker", err)
 	}
 }
+
+func TestConfiguredServerLLMKeyFile(t *testing.T) {
+	for _, k := range []string{"SKILL_LLM_ENDPOINT_URL", "SKILL_LLM_API_KEY", "SKILL_LLM_API_KEY_FILE", "SKILL_LLM_MODEL", "SKILL_LLM_PROTOCOL", "SKILL_LLM_PRESET", "SKILL_LLM_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "opencode-go.key")
+	if err := os.WriteFile(file, []byte("\ufeffsk-file-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SKILL_LLM_BASE_URL", "https://opencode.example/inference/go/openai/v1")
+	t.Setenv("SKILL_LLM_PROTOCOL", "responses")
+	t.Setenv("SKILL_LLM_MODEL", "gpt-6-luna")
+	t.Setenv("SKILL_LLM_API_KEY_FILE", file)
+	c, err := configuredServerLLM(false)
+	if err != nil || !c.Configured() || c.APIKey != "sk-file-key" || c.Endpoint != "https://opencode.example/inference/go/openai/v1/responses" {
+		t.Fatal(c.Endpoint, c.Configured(), err)
+	}
+	// Both forms at once, or a file that is missing, empty or holds more than one line, stop startup.
+	t.Setenv("SKILL_LLM_API_KEY", "inline")
+	if _, err := configuredServerLLM(false); !errors.Is(err, memory.ErrInvalid) {
+		t.Fatal("inline and file", err)
+	}
+	t.Setenv("SKILL_LLM_API_KEY", "")
+	for name, content := range map[string]string{"empty": " \n", "two lines": "a\nb\n"} {
+		bad := filepath.Join(dir, name)
+		if err := os.WriteFile(bad, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SKILL_LLM_API_KEY_FILE", bad)
+		if _, err := configuredServerLLM(false); err == nil || strings.Contains(err.Error(), content) && strings.TrimSpace(content) != "" {
+			t.Fatal(name, err)
+		}
+	}
+	t.Setenv("SKILL_LLM_API_KEY_FILE", filepath.Join(dir, "missing"))
+	if _, err := configuredServerLLM(false); err == nil {
+		t.Fatal("missing key file")
+	}
+	if c, err := configuredServerLLM(true); err != nil || c.Configured() {
+		t.Fatal("recovery reads no key file", err)
+	}
+}

@@ -2,9 +2,14 @@ package host
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/buildinfo"
 )
 
 // One OpenAI-compatible chat completions call asking for a JSON object, shared by the skill analysis
@@ -23,9 +28,66 @@ func ChatPayload(url, model, system, user string) Obj {
 		Obj{{Key: "role", Value: "user"}, {Key: "content", Value: user}}}})
 }
 
+// ResponsesPayload is the same request in the Responses protocol (POST .../responses): the system prompt as
+// instructions, the user text as one input message, a JSON object answer, and store:false so the provider keeps
+// nothing between calls. No temperature: reasoning models on this protocol refuse it.
+func ResponsesPayload(model, system, user string) Obj {
+	return Obj{{Key: "model", Value: model}, {Key: "instructions", Value: system},
+		{Key: "input", Value: []any{Obj{{Key: "role", Value: "user"}, {Key: "content", Value: []any{
+			Obj{{Key: "type", Value: "input_text"}, {Key: "text", Value: user}}}}}}},
+		{Key: "text", Value: Obj{{Key: "format", Value: Obj{{Key: "type", Value: "json_object"}}}}},
+		{Key: "store", Value: false}}
+}
+
+// ResponsesText is the output text of a completed Responses answer; ok is false for any other status (an
+// incomplete or failed answer, a refusal-only answer has no output_text) so callers fail closed.
+func ResponsesText(res map[string]any) (text string, ok bool) {
+	if res["status"] != "completed" {
+		return "", false
+	}
+	output, _ := res["output"].([]any)
+	var b strings.Builder
+	for _, item := range output {
+		m, _ := item.(map[string]any)
+		if m["type"] != "message" {
+			continue
+		}
+		parts, _ := m["content"].([]any)
+		for _, p := range parts {
+			part, _ := p.(map[string]any)
+			if s, isText := part["text"].(string); isText && part["type"] == "output_text" {
+				b.WriteString(s)
+			}
+		}
+	}
+	return b.String(), b.Len() > 0
+}
+
+// UserAgent is how Arkism names itself to a model provider: arkism/<release> ("dev" outside a release build).
+// Some providers (OpenCode Go) ask clients for their own name instead of a library's default.
+func UserAgent() string { return "arkism/" + buildinfo.Version }
+
+// ModelSessionID is the conversation id sent as x-opencode-session: a hash of id, so the header is stable for one
+// conversation and never carries the id itself. OpenCode Go refuses a chat request without one
+// (MissingSessionID); other providers ignore it. An empty id gets a fresh random one.
+func ModelSessionID(id string) string {
+	if id == "" {
+		b := make([]byte, 16)
+		rand.Read(b)
+		return hex.EncodeToString(b)
+	}
+	sum := sha256.Sum256([]byte("arkism-model-session\x00" + id))
+	return hex.EncodeToString(sum[:16])
+}
+
 // PostJSONAuth sends payload as JSON with the Authorization header auth and decodes the object answer; non-2xx is
 // an *HTTPError. The credential travels only in that header.
 func PostJSONAuth(client *http.Client, url, auth string, payload any, timeout time.Duration) (map[string]any, error) {
+	return PostJSONHeaders(client, url, http.Header{"Authorization": {auth}}, payload, timeout)
+}
+
+// PostJSONHeaders is PostJSONAuth with any request headers (Authorization among them).
+func PostJSONHeaders(client *http.Client, url string, header http.Header, payload any, timeout time.Duration) (map[string]any, error) {
 	body, err := Dumps(payload, DumpOpts{})
 	if err != nil {
 		return nil, err
@@ -36,7 +98,9 @@ func PostJSONAuth(client *http.Client, url, auth string, payload any, timeout ti
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", auth)
+	for k, v := range header {
+		req.Header[http.CanonicalHeaderKey(k)] = v
+	}
 	req.Header.Set("Content-Type", "application/json")
 	return DoJSON(client, req)
 }
