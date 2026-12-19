@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Nothing yet.
+
+## [0.1.46](https://github.com/FelixBaek/arkism/releases/tag/v0.1.46) — 2026-12-20
+
 - PC Claude Code capture jobs no longer wait out the 7-day archive window as `archive_prompt_pending` when the
   prompt was a slash command (the transcript keeps it as `<command-*>` tags) or was typed while a turn was
   running (the transcript keeps it only as a queued-command attachment). Slash commands now link to their
