@@ -72,10 +72,10 @@ func schemaArray(x []any, s map[string]any) bool {
 
 // schemaBounds checks n against the schema's lower and upper bound keywords, where present.
 func schemaBounds(n float64, s map[string]any, lower, upper string) bool {
-	if min, has := schemaNumber(s[lower]); has && n < min {
+	if lo, has := schemaNumber(s[lower]); has && n < lo {
 		return false
 	}
-	if max, has := schemaNumber(s[upper]); has && n > max {
+	if hi, has := schemaNumber(s[upper]); has && n > hi {
 		return false
 	}
 	return true
