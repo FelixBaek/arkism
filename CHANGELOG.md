@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Nothing yet.
+
+## [0.1.44](https://github.com/FelixBaek/arkism/releases/tag/v0.1.44) — 2026-12-19
+
 - The server's own model work can run on OpenCode Go. Every server model call
   (reflect, wiki, AI tidying) and every API-provider capture call now names
   Arkism in `User-Agent` and sends an `x-opencode-session` conversation id,
