@@ -133,14 +133,30 @@ func TestRoleDefaultsNameTheModelsThisHostRuns(t *testing.T) {
 		t.Fatal("published", capModel, posts)
 	}
 	got := posts[0]["role_defaults"].(map[string]string)
-	want := map[string]string{"extract": "openai-compatible:gpt-6-luna", "reflect": "sonnet,openai-compatible:gpt-6-luna", "skill_summary": "basic", "skill_scan": "spector"}
+	want := map[string]string{"extract": "openai-compatible:gpt-6-luna", "reflect": "sonnet,openai-compatible:gpt-6-luna"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatal("role_defaults", got) // memoryd's own roles (embed, route_judge) are not echoed back: it refuses them
+		t.Fatal("role_defaults", got) // only its own two: memoryd merges per key (TestProvidersReportMergesRoleDefaults)
 	}
 	stored["extract"], stored["reflect"] = want["extract"], want["reflect"]
 	useRoleModels()
 	if len(posts) != 1 {
 		t.Fatal("posted again with nothing to change", posts)
+	}
+	var logged strings.Builder
+	keepLog := roleLog
+	t.Cleanup(func() { roleLog = keepLog })
+	roleLog = &logged
+	capPost = func(string, any, time.Duration) (map[string]any, error) {
+		return nil, errors.New("HTTP 403 access_denied")
+	}
+	stored["extract"] = "haiku"
+	useRoleModels() // a refused write is told, not swallowed, and the run goes on
+	if !strings.Contains(logged.String(), "role defaults not saved: HTTP 403") || capModel != "openai-compatible:gpt-6-luna" {
+		t.Fatal("refusal", logged.String())
+	}
+	capPost = func(path string, body any, _ time.Duration) (map[string]any, error) {
+		posts = append(posts, body.(map[string]any))
+		return map[string]any{}, nil
 	}
 	capGet = func(string, time.Duration) (map[string]any, error) { // an older server: no role_defaults to correct
 		return map[string]any{"providers": map[string]any{}}, nil
