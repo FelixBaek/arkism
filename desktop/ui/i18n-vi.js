@@ -6536,7 +6536,6 @@
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Ký ức này chưa từng được thay bằng phiên bản khác.",
  "그 시각": "Lúc đó",
  "고른 기억": "Ký ức đã chọn",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Cứ 3 giờ một lần, tóm tắt bài học và chọn ký ức cần xem xét. Ở mặc định, Claude Haiku xem xét ký ức.",
  "읽기만": "Chỉ đọc",
  "읽고 쓰기": "Đọc và ghi",
  "폐기됨": "Đã thu hồi",
@@ -6590,7 +6589,8 @@
  "커넥터": "Trình kết nối",
  "명령줄": "Dòng lệnh",
  "저장한 곳": "Lưu từ",
- "출처: 모두": "Nguồn: tất cả"
+ "출처: 모두": "Nguồn: tất cả",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Cứ 3 giờ một lần, tóm tắt bài học và chọn ký ức cần xem xét."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7837,7 +7837,9 @@
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Ngắt kết nối {0}? Tài liệu đã nhập vẫn được giữ.",
  "마지막 동기화 {0} · {1}": "Lần đồng bộ cuối {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} tài liệu cần xóa sẽ bị xóa ở lần chạy sau.",
- "출처: {0} {1}": "Nguồn: {0} {1}"
+ "출처: {0} {1}": "Nguồn: {0} {1}",
+ "반성 {0}": "Bài học {0}",
+ "검토 {0}": "Xem xét {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -2,6 +2,8 @@ package capture
 
 import (
 	"cmp"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -26,6 +28,12 @@ func useRoleModels() {
 		}
 		return page, err
 	}
+	extract, reflect := RoleDefaults() // before the picks below replace them
+	defer func() {
+		if p, e := get(providersPath(), 15*time.Second); e == nil {
+			publishRoleDefaults(p, extract, reflect)
+		}
+	}()
 	// The review's fallback (Sonnet, under its Haiku default) also backs a pick, so the pick falls back to Sonnet.
 	for _, r := range []struct {
 		cur      *string
@@ -64,6 +72,66 @@ func claudeName(model string) string {
 
 // ReflectModel is the 반성·검토 model this host runs with nothing picked.
 func ReflectModel() string { return reflectModel }
+
+// roleDefaultRe is what memoryd accepts in role_defaults: a value outside it is left out, so one odd model name
+// never gets the whole providers report refused.
+var roleDefaultRe = regexp.MustCompile(`^[A-Za-z0-9._:/ ,-]{0,120}$`)
+
+func roleDefault(v string) string {
+	if roleDefaultRe.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
+// RoleDefaults is what this host runs for 기억 추출 and 반성·검토 with nothing picked, as role_defaults carries them.
+// extract is the extraction model, an endpoint model as openai-compatible:<model> (ARKISM_CAPTURE_MODEL). reflect is
+// the reflection model, then after a comma the review model when the review runs another one: Haiku by default, or
+// the endpoint model with ARKISM_REVIEW_PROVIDER=openai-compatible.
+func RoleDefaults() (extract, reflect string) {
+	reflect = reflectModel
+	if review, _ := reviewCall(); review != "" && review != reflectModel {
+		reflect += "," + review
+	}
+	return roleDefault(capModel), roleDefault(reflect)
+}
+
+// providersPath is GET /v1/providers for this host's scope, the read host.RolePick makes.
+func providersPath() string {
+	q := url.Values{}
+	for k, v := range capScope() {
+		if s, _ := v.(string); s != "" {
+			q.Set(k, s)
+		}
+	}
+	return "/v1/providers?" + q.Encode()
+}
+
+// publishRoleDefaults puts this host's 기억 추출 and 반성·검토 defaults into the providers record when it names others.
+// The runner reports role_defaults from its own env, and on a server the app runs no runner beside the capture, so
+// 설정 › 역할별 모델 kept naming a model these runs do not use (Claude Haiku while an endpoint model extracts).
+// The runner's other host roles stay as reported; a server without role_defaults (older) is left alone.
+func publishRoleDefaults(page map[string]any, extract, reflect string) {
+	providers, _ := page["providers"].(map[string]any)
+	have, ok := providers["role_defaults"].(map[string]any)
+	if !ok || have["extract"] == extract && have["reflect"] == reflect {
+		return
+	}
+	next := map[string]string{}
+	for _, k := range []string{"skill_summary", "skill_scan"} { // the other roles memoryd keeps from the runner
+		if v, ok := have[k].(string); ok {
+			next[k] = v
+		}
+	}
+	if extract != "" {
+		next["extract"] = extract
+	}
+	if reflect != "" {
+		next["reflect"] = reflect
+	}
+	// Needs handoff:providers (the owner token a server host runs with); without it the record keeps the runner's.
+	_, _ = capPost("/v1/providers", map[string]any{"scope": capScope(), "role_defaults": next}, 15*time.Second)
+}
 
 // useRoleModelsFor reads the picks for the commands that run a model.
 func useRoleModelsFor(cmd string) {

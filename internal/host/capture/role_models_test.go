@@ -3,6 +3,8 @@ package capture
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +85,69 @@ func TestReviewDefaultsToHaikuAndFallsBackToSonnet(t *testing.T) {
 	reviewModel, reviewFallback, fallbackModel = "opus", "", map[string]string{}
 	if got := review(); got != "opus" {
 		t.Fatal("env pick", got)
+	}
+}
+
+// 설정 › 역할별 모델 names what these runs use with nothing picked: an endpoint model the operator set for extraction
+// and review, not the Claude default the runner's env would give; the capture puts it into the record itself.
+func TestRoleDefaultsNameTheModelsThisHostRuns(t *testing.T) {
+	capFake(t)
+	c, r, v := capModel, reflectModel, reviewModel
+	t.Cleanup(func() { capModel, reflectModel, reviewModel = c, r, v })
+	t.Setenv("ARKISM_CONFIG", filepath.Join(t.TempDir(), "none.env"))
+	t.Setenv("ARKISM_REVIEW_PROVIDER", "")
+	capModel, reflectModel, reviewModel = "haiku", "sonnet", "haiku"
+	if e, rf := RoleDefaults(); e != "haiku" || rf != "sonnet,haiku" {
+		t.Fatal("built-in defaults", e, rf)
+	}
+	reviewModel = "sonnet"
+	if _, rf := RoleDefaults(); rf != "sonnet" {
+		t.Fatal("one model for both", rf)
+	}
+	capModel = "openai-compatible:gpt-6-luna"
+	t.Setenv("ARKISM_REVIEW_PROVIDER", "openai-compatible")
+	t.Setenv("ARKISM_REVIEW_MODEL", "gpt-6-luna")
+	if e, rf := RoleDefaults(); e != "openai-compatible:gpt-6-luna" || rf != "sonnet,openai-compatible:gpt-6-luna" {
+		t.Fatal("endpoint models", e, rf)
+	}
+	capModel = "opus[1m]" // memoryd refuses this in role_defaults: left out, the rest of the report still goes
+	if e, _ := RoleDefaults(); e != "" {
+		t.Fatal("unsafe value kept", e)
+	}
+	capModel = "openai-compatible:gpt-6-luna"
+
+	var posts []map[string]any
+	capPost = func(path string, body any, _ time.Duration) (map[string]any, error) {
+		if path != "/v1/providers" {
+			t.Fatal("unexpected post", path)
+		}
+		posts = append(posts, body.(map[string]any))
+		return map[string]any{}, nil
+	}
+	stored := map[string]any{"extract": "haiku", "reflect": "haiku", "skill_summary": "basic", "skill_scan": "spector", "embed": "none", "route_judge": "fixed"}
+	capGet = func(string, time.Duration) (map[string]any, error) {
+		return map[string]any{"providers": map[string]any{"role_defaults": stored}}, nil
+	}
+	useRoleModels() // nothing picked: the endpoint models stay, and the record learns them
+	if capModel != "openai-compatible:gpt-6-luna" || len(posts) != 1 {
+		t.Fatal("published", capModel, posts)
+	}
+	got := posts[0]["role_defaults"].(map[string]string)
+	want := map[string]string{"extract": "openai-compatible:gpt-6-luna", "reflect": "sonnet,openai-compatible:gpt-6-luna", "skill_summary": "basic", "skill_scan": "spector"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("role_defaults", got) // memoryd's own roles (embed, route_judge) are not echoed back: it refuses them
+	}
+	stored["extract"], stored["reflect"] = want["extract"], want["reflect"]
+	useRoleModels()
+	if len(posts) != 1 {
+		t.Fatal("posted again with nothing to change", posts)
+	}
+	capGet = func(string, time.Duration) (map[string]any, error) { // an older server: no role_defaults to correct
+		return map[string]any{"providers": map[string]any{}}, nil
+	}
+	stored["extract"] = "haiku"
+	useRoleModels()
+	if len(posts) != 1 {
+		t.Fatal("posted to an older server", posts)
 	}
 }

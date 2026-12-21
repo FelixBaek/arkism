@@ -933,8 +933,11 @@ func providersWatchUntil(interval, reportEvery time.Duration, stderr io.Writer, 
 }
 
 // roleDefaults is what the host runs for its 설정 › 역할별 모델 roles when nothing is picked.
-// shortcut: read from this runner's env; a capture or skill timer started with other env shows the runner's values.
+// 기억 추출 and 반성·검토 name what the capture runs (an endpoint model when one is set, the review's after a comma);
+// a capture on another host with other settings puts its own in (capture.publishRoleDefaults).
+// shortcut: read from this runner's env; a skill timer started with other env shows the runner's values.
 func roleDefaults() host.Obj {
-	return host.Obj{{Key: "extract", Value: capture.CaptureModel()}, {Key: "reflect", Value: capture.ReflectModel()},
+	extract, reflect := capture.RoleDefaults()
+	return host.Obj{{Key: "extract", Value: extract}, {Key: "reflect", Value: reflect},
 		{Key: "skill_summary", Value: skills.SummaryDefault()}, {Key: "skill_scan", Value: strings.Join(skills.InstalledScanners(), ",")}}
 }

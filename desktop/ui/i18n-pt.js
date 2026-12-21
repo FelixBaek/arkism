@@ -6536,7 +6536,6 @@
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Esta memória nunca foi substituída por outra versão.",
  "그 시각": "Naquele momento",
  "고른 기억": "Memória escolhida",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "A cada 3 horas, resume lições e escolhe memórias para revisar. No padrão, o Claude Haiku revisa as memórias.",
  "읽기만": "Somente leitura",
  "읽고 쓰기": "Leitura e escrita",
  "폐기됨": "Revogada",
@@ -6590,7 +6589,8 @@
  "커넥터": "Conector",
  "명령줄": "Linha de comando",
  "저장한 곳": "Salvo a partir de",
- "출처: 모두": "Origem: todas"
+ "출처: 모두": "Origem: todas",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "A cada 3 horas, resume lições e escolhe memórias para revisar."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7837,7 +7837,9 @@
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Desconectar {0}? Os documentos importados ficam.",
  "마지막 동기화 {0} · {1}": "Última sincronização {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documentos a apagar serão removidos na próxima execução.",
- "출처: {0} {1}": "Origem: {0} {1}"
+ "출처: {0} {1}": "Origem: {0} {1}",
+ "반성 {0}": "Lições {0}",
+ "검토 {0}": "Revisão {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",
