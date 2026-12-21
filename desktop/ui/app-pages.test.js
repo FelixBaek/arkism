@@ -684,7 +684,13 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   assert.doesNotMatch(text(roles()), /서버가 정함/);
   // the first option names what the server runs: its own engines, and the models the host reported
   assert.equal(sel("스킬 판정 모델").options[0].textContent, "서버 기본값 · Clef");
-  assert.equal(sel("반성·검토 모델").options[0].textContent, "서버 기본값 · Claude Sonnet");
+  // 반성·검토 names both models when the review runs another one (an endpoint model the server set)
+  assert.equal(sel("반성·검토 모델").options[0].textContent, "서버 기본값 · 반성 Claude Sonnet · 검토 gpt-6-luna (API)");
+  assert.doesNotMatch(text(roles()), /Claude Haiku가 해요/); // the hint names no model: the default can be any
+  // the embedder shows as its model; the full space id (dimensions, prefix hash) stays in the title
+  assert.equal(sel("임베딩 모델").options[0].textContent, "서버 기본값 · qwen3-embedding:0.6b");
+  assert.match(sel("임베딩 모델").options[0].title, /^ollama:qwen3-embedding:0\.6b:1024d:[0-9a-f]{64}$/);
+  assert.ok(sel("임베딩 모델").closest(".v4-role-pick"), "the embedder select sits in the row's controls (app.css keeps them from squeezing the title)");
   assert.equal(sel("스킬 요약 모델").options[0].textContent, "서버 기본값 · 스킬 설명 그대로");
   assert.equal(sel("기억 추출 모델").value, "anthropic|claude-haiku-4-5"); // the preview's pick
   // 기억 추출 offers every provider the server says it can run (role_options.extract); 반성·검토 only Anthropic

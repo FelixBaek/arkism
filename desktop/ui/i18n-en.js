@@ -7811,8 +7811,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "1위는 {0} 점수가 가장 컸고 (융합 점수의 {1}%), 2위보다 {2} 앞섰어요.": "The top result got most of its score from {0} ({1}% of the fused score) and leads the second by {2}.",
   "결과 {0}개": "{0} results" });
 Object.assign(window.ArkismI18nEN.strings, {
-  "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Every 3 hours, sums up lessons and picks memories to review. At the default, Claude Haiku reviews memories." });
-Object.assign(window.ArkismI18nEN.strings, {
   "읽기만": "Read only",
   "읽고 쓰기": "Read and write",
   "폐기됨": "Revoked",
@@ -7880,3 +7878,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "출처: 모두": "Source: all" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "출처: {0} {1}": "Source: {0} {1}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Every 3 hours, sums up lessons and picks memories to review." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "반성 {0}": "Lessons {0}",
+  "검토 {0}": "Review {0}" });

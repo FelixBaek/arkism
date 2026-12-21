@@ -199,6 +199,12 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .setting-group > p { margin: 0 0 6px; color: var(--text-3); font-size: calc(12px * var(--fs, 1)); }
 .setting { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
 .setting div { flex: 1; }
+/* 설정 › 역할별 모델: the controls keep their width and the title column its share. A long option (an embedder id) is cut
+   with … instead of squeezing the title and its hint into a column one letter wide. */
+.setting > div:first-child { min-width: 0; }
+.setting > .v4-role-pick { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; max-width: 60%; }
+.v4-role-pick > .pill { flex: none; }
+.v4-role-pick select { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setting strong { display: block; font-weight: 400; font-size: calc(13px * var(--fs, 1)); }
 .setting small { color: var(--text-3); font-size: calc(12px * var(--fs, 1)); }
 .setting output { font: 12px var(--mono); color: var(--text-2); }

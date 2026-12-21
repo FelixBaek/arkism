@@ -6536,7 +6536,6 @@
  "이 기억은 다른 판으로 바뀐 적이 없어요.": "Memori ini tidak pernah diganti versi lain.",
  "그 시각": "Saat itu",
  "고른 기억": "Memori terpilih",
- "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요.": "Setiap 3 jam, merangkum pelajaran dan memilih ingatan untuk ditinjau. Pada bawaan, Claude Haiku meninjau ingatan.",
  "읽기만": "Hanya baca",
  "읽고 쓰기": "Baca dan tulis",
  "폐기됨": "Dicabut",
@@ -6590,7 +6589,8 @@
  "커넥터": "Konektor",
  "명령줄": "Baris perintah",
  "저장한 곳": "Disimpan dari",
- "출처: 모두": "Sumber: semua"
+ "출처: 모두": "Sumber: semua",
+ "3시간마다 교훈을 정리하고 검토할 기억을 골라요.": "Setiap 3 jam, merangkum pelajaran dan memilih ingatan untuk ditinjau."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7837,7 +7837,9 @@
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Putuskan {0}? Dokumen yang sudah diimpor tetap ada.",
  "마지막 동기화 {0} · {1}": "Sinkronisasi terakhir {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya.",
- "출처: {0} {1}": "Sumber: {0} {1}"
+ "출처: {0} {1}": "Sumber: {0} {1}",
+ "반성 {0}": "Pelajaran {0}",
+ "검토 {0}": "Tinjauan {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

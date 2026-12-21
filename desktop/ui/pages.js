@@ -1016,6 +1016,16 @@ window.ArkismPages = (ctx) => {
   // The first option names what the server runs with nothing picked (providers.role_defaults).
   const ENGINE = { fixed: "고정 규칙", clef: "Clef", jev: "Jev", chat: "내 모델" };
   const SCAN_NAMES = Object.fromEntries(SCANNERS.map(([k, name]) => [k, name]));
+  const API_MODEL = "openai-compatible:";
+  // An embedding space id (ollama:qwen3-embedding:0.6b:1024d:<hash>, gemini:<model>:<revision>:768d) as its model:
+  // the provider, the dimensions and the prefix hash dropped. Short enough for the row; the full id is the title.
+  function embedName(id) {
+    const p = String(id || "").split(":");
+    if (p.length > 2 && /^[0-9a-f]{16,}$/i.test(p.at(-1))) p.pop();
+    if (p.length > 2 && /^\d+d$/.test(p.at(-1))) p.pop();
+    if (p.length > 1) p.shift();
+    return p.join(":");
+  }
   function serverRoles(fill, rows) {
     const d = () => state.data.providers || {};
     const hint = Object.fromEntries(rows);
@@ -1051,8 +1061,11 @@ window.ArkismPages = (ctx) => {
     }
     const engines = (role) => (d().role_options?.[role] || ["fixed"]).map((k) => [k, ENGINE[k] || k]);
     const def = (role) => d().role_defaults?.[role] || "";
-    // haiku/sonnet/opus as the host reports them read as the model's name; anything else is shown as reported.
-    const modelName = (v) => ROLE_MODELS.find(([k]) => k === v)?.[1] || v;
+    // haiku/sonnet/opus as the host reports them read as the model's name, an endpoint model (openai-compatible:<model>,
+    // set on the server for extraction or review) as its own name; anything else is shown as reported.
+    const modelName = (v) => ROLE_MODELS.find(([k]) => k === v)?.[1] || (v.startsWith(API_MODEL) ? `${v.slice(API_MODEL.length)} (API)` : v);
+    // 반성·검토 reports the reflection model, then the review's after a comma when the review runs another one.
+    const reflectName = (v) => { const [lessons, review] = v.split(","); return review ? [`반성 ${modelName(lessons)}`, `검토 ${modelName(review)}`].join(" · ") : modelName(lessons); };
     const row = (title, right, ...extra) => roleBlock(line(title, hint[title], right), ...extra);
     function scanRow() {
       const installed = (def("skill_scan") || "").split(",").filter((k) => SCAN_NAMES[k]);
@@ -1067,10 +1080,11 @@ window.ArkismPages = (ctx) => {
       const counts = ["4", "6", "8"].map((k) => [k, `${k}개`]);
       const embed = el("select", "ag-select");
       embed.setAttribute("aria-label", "임베딩 모델");
-      embed.append(Object.assign(el("option", "", `서버 기본값 · ${def("embed") === "none" ? "끄기" : def("embed") || "아직 확인 안 됨"}`), { value: "" }));
+      // The id names the embedder in full (provider:model:dims:hash); the option shows the model and keeps the id as its title.
+      embed.append(Object.assign(el("option", "", `서버 기본값 · ${def("embed") === "none" ? "끄기" : embedName(def("embed")) || "아직 확인 안 됨"}`), { value: "", title: def("embed") }));
       embed.disabled = true; // one embedder per server: changing it means a server setting and a full re-index
       const memory = [row("기억 추출", picker("extract", "기억 추출", modelName(def("extract")), [], true)),
-        row("반성·검토", picker("reflect", "반성·검토", modelName(def("reflect")), [], true)),
+        row("반성·검토", picker("reflect", "반성·검토", reflectName(def("reflect")), [], true)),
         row("임베딩", controls(source(false), embed), el("p", "pg-hint", "이 서버가 돌릴 수 있는 임베딩은 이것 하나예요. 바꾸려면 서버 설정을 바꾸고 기억을 다시 색인해야 해요."))];
       const skill = [row("스킬 요약", picker("skill_summary", "스킬 요약", summaryDef, [["basic", "스킬 설명 그대로"]], true)),
         row("스킬 후보 찾기", picker("skill_candidates", "스킬 후보 찾기", def("skill_candidates") && `${def("skill_candidates")}개`, counts, false)),
@@ -1114,7 +1128,7 @@ window.ArkismPages = (ctx) => {
       kitRedraw.push(() => { const next = roleBlock(line("AI 도구", "프롬프트 칸 채우기, 글 다듬기, 분류에 써요.", models.assistPicker())); assistRow.replaceWith(next); assistRow = next; });
     }
     const ROWS = [["기억 추출", "대화에서 기억 후보를 뽑아요. 가벼운 모델이 좋아요."],
-      ["반성·검토", "3시간마다 교훈을 정리하고 검토할 기억을 골라요. 기본값이면 기억 검토는 Claude Haiku가 해요."],
+      ["반성·검토", "3시간마다 교훈을 정리하고 검토할 기억을 골라요."],
       ["임베딩", "기억을 뜻으로 찾을 때 써요. 바꾸면 기억을 다시 색인해요."]];
     const SKILL_ROWS = [["스킬 요약", "새 스킬이 들어오면 무엇을 언제 쓰는지 정리해요."], ["스킬 후보 찾기", "요약을 뜻이나 낱말로 찾아 판정에 넘겨요."],
       ["스킬 판정", "후보 중 지금 요청에 맞는 스킬·MCP·플러그인을 골라요."], ["스킬 보안 검사", "새 스킬을 검사 엔진으로 확인해요."]];
