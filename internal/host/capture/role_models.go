@@ -2,7 +2,10 @@ package capture
 
 import (
 	"cmp"
+	"fmt"
+	"io"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -110,7 +113,9 @@ func providersPath() string {
 // publishRoleDefaults puts this host's 기억 추출 and 반성·검토 defaults into the providers record when it names others.
 // The runner reports role_defaults from its own env, and on a server the app runs no runner beside the capture, so
 // 설정 › 역할별 모델 kept naming a model these runs do not use (Claude Haiku while an endpoint model extracts).
-// The runner's other host roles stay as reported; a server without role_defaults (older) is left alone.
+// POST /v1/providers merges role_defaults per key, so only these two are sent: the runner's skill_summary and
+// skill_scan stay, and memoryd's own roles are never stored. A server without role_defaults (older) is left alone.
+// A refused write (no handoff:providers, an older server) is logged and the run goes on.
 func publishRoleDefaults(page map[string]any, extract, reflect string) {
 	providers, _ := page["providers"].(map[string]any)
 	have, ok := providers["role_defaults"].(map[string]any)
@@ -118,20 +123,22 @@ func publishRoleDefaults(page map[string]any, extract, reflect string) {
 		return
 	}
 	next := map[string]string{}
-	for _, k := range []string{"skill_summary", "skill_scan"} { // the other roles memoryd keeps from the runner
-		if v, ok := have[k].(string); ok {
-			next[k] = v
-		}
-	}
 	if extract != "" {
 		next["extract"] = extract
 	}
 	if reflect != "" {
 		next["reflect"] = reflect
 	}
-	// Needs handoff:providers (the owner token a server host runs with); without it the record keeps the runner's.
-	_, _ = capPost("/v1/providers", map[string]any{"scope": capScope(), "role_defaults": next}, 15*time.Second)
+	if len(next) == 0 {
+		return
+	}
+	if _, err := capPost("/v1/providers", map[string]any{"scope": capScope(), "role_defaults": next}, 15*time.Second); err != nil {
+		fmt.Fprintf(roleLog, "Arkism role defaults not saved: %v\n", err)
+	}
 }
+
+// roleLog is where a refused role_defaults write is told; tests replace it.
+var roleLog io.Writer = os.Stderr
 
 // useRoleModelsFor reads the picks for the commands that run a model.
 func useRoleModelsFor(cmd string) {

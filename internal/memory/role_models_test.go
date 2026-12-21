@@ -3,7 +3,9 @@ package memory
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -176,5 +178,44 @@ func TestModelPickerFollowsPick(t *testing.T) {
 	}
 	if got := engineName(s.Pickers, s.Pickers["jev"]); got != "jev" {
 		t.Fatal("engine name", got)
+	}
+}
+
+// POST /v1/providers merges role_defaults per key: a capture that reports only 기억 추출 and 반성·검토 keeps the
+// runner's other host roles, and memoryd's own roles still come from memoryd on every read.
+func TestProvidersReportMergesRoleDefaults(t *testing.T) {
+	f := newFixture(t)
+	runner := f.runner()
+	post := func(body string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/v1/providers", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+runner)
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("HTTP %d: %s", w.Code, w.Body.String())
+		}
+	}
+	scope := `{"workspace_id":"ws-a","project_id":"proj-a"}`
+	post(`{"scope":` + scope + `,"role_defaults":{"extract":"haiku","reflect":"sonnet","skill_summary":"basic","skill_scan":"spector"}}`)
+	post(`{"scope":` + scope + `,"role_defaults":{"extract":"openai-compatible:gpt-6-luna","reflect":"sonnet,openai-compatible:gpt-6-luna"}}`)
+	r, err := f.svc.Providers(testCtx, runner, scopeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := r.Providers.RoleDefaults
+	if d["extract"] != "openai-compatible:gpt-6-luna" || d["reflect"] != "sonnet,openai-compatible:gpt-6-luna" || d["skill_summary"] != "basic" || d["skill_scan"] != "spector" {
+		t.Fatal("merged", d)
+	}
+	if d["embed"] == "" || d["route_judge"] == "" || d["skill_judge"] == "" || d["skill_candidates"] == "" {
+		t.Fatal("memoryd's own roles", d)
+	}
+	// memoryd's own roles cannot be written: the report is refused whole
+	req := httptest.NewRequest("POST", "/v1/providers", strings.NewReader(`{"scope":`+scope+`,"role_defaults":{"embed":"none"}}`))
+	req.Header.Set("Authorization", "Bearer "+runner)
+	w := httptest.NewRecorder()
+	Handler(f.svc).ServeHTTP(w, req)
+	if w.Code != 400 {
+		t.Fatalf("embed written: HTTP %d", w.Code)
 	}
 }

@@ -240,7 +240,8 @@ type ProvidersReport struct {
 	// Absent keeps the last inventory: a watch round may only settle requests.
 	Providers *[]Provider      `json:"providers,omitempty"`
 	Results   []ProviderResult `json:"results"`
-	// The host's defaults for the roles it runs (extract, reflect, skill_summary, skill_scan); absent keeps the last.
+	// The host's defaults for the roles it runs (extract, reflect, skill_summary, skill_scan), merged per key: a key
+	// sent replaces that one, a key left out keeps the last (a capture reports only extract and reflect).
 	RoleDefaults map[string]string `json:"role_defaults,omitempty"`
 }
 
@@ -894,7 +895,20 @@ func (s *Service) ReportProviders(ctx context.Context, token string, in Provider
 			p.Providers, p.CollectedAt = *in.Providers, &now
 		}
 		if in.RoleDefaults != nil {
-			p.RoleDefaults = in.RoleDefaults
+			// Merged per key: the runner reports every host role, and a capture on a server with no runner beside
+			// it reports only 기억 추출 and 반성·검토, which must not erase the runner's skill_summary or skill_scan.
+			// memoryd's own roles (embed, route_judge, skill_judge, skill_candidates) are never stored: Providers
+			// adds them on each read (addRoleDefaults), and validRoleDefaults refuses them here.
+			merged := map[string]string{}
+			for k, v := range p.RoleDefaults {
+				if slices.Contains(hostRoles, k) {
+					merged[k] = v
+				}
+			}
+			for k, v := range in.RoleDefaults {
+				merged[k] = v
+			}
+			p.RoleDefaults = merged
 		}
 		index := map[string]ProviderResult{}
 		for _, res := range in.Results {
