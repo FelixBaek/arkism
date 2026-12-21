@@ -60,6 +60,9 @@ func budgetQuotaApplies(q map[string]any, model string) (label string, span time
 // It reads the last usage the app recorded for the Claude login the CLI runs as (no probe); no
 // reading, a failed one or an expired window means go ahead, as before.
 func LLMBudgetReason(model string) string {
+	if apiModel(model) {
+		return "" // an endpoint model bills its own key, not the Claude login
+	}
 	profiles := host.AccountsProfiles("claude", host.Home, host.AgentsState)
 	if len(profiles) == 0 {
 		return ""

@@ -137,6 +137,7 @@ func TestLLMBudgetReason(t *testing.T) {
 		{"env lowers limit", "sonnet", `[{"window": "5h", "left_pct": 40}]`, "50", true},
 		{"bad env keeps default", "sonnet", `[{"window": "5h", "left_pct": 10}]`, "abc", true},
 		{"scoped to this model", "claude-sonnet-4-5", `[{"window": "week-sonnet", "model": "sonnet", "left_pct": 5}]`, "", true},
+		{"endpoint model bills its own key", "openai-compatible:gpt-6-luna", `[{"window": "5h", "left_pct": 1}]`, "", false},
 		{"scoped to another model", "haiku", `[{"window": "week-sonnet", "model": "sonnet", "left_pct": 5}]`, "", false},
 	}
 	for _, c := range cases {
