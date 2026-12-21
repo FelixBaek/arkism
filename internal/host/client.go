@@ -87,7 +87,7 @@ const DefaultClientConfig = "/srv/arkism/config/client.env"
 // without a shell profile): the extraction model and the reviewer's API provider. Keys themselves stay out of it
 // (the file may be 0644); ARKISM_REVIEW_API_KEY_FILE names a 0600 file instead.
 var clientConfigKeys = map[string]bool{"ARKISM_URL": true, "ARKISM_TOKEN_FILE": true,
-	"ARKISM_CAPTURE_MODEL": true, "ARKISM_REVIEW_PROVIDER": true, "ARKISM_REVIEW_PROTOCOL": true, "ARKISM_REVIEW_BASE_URL": true,
+	"ARKISM_CAPTURE_MODEL": true, "ARKISM_REFLECT_MODEL": true, "ARKISM_REVIEW_PROVIDER": true, "ARKISM_REVIEW_PROTOCOL": true, "ARKISM_REVIEW_BASE_URL": true,
 	"ARKISM_REVIEW_MODEL": true, "ARKISM_REVIEW_API_KEY_FILE": true, "ARKISM_REVIEW_FALLBACK_MODEL": true}
 
 // ClientSetting is name from the environment when set (an empty value counts as set,

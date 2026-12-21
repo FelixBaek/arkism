@@ -52,10 +52,11 @@ SKILL_LLM_API_KEY_FILE=/run/secrets/opencode-go.key
 ARKISM_WIKI=on
 ```
 
-PC의 훅 작업을 서버에서 처리하는 기억 추출과 AI 검토는 SSH로 실행되는 `arkism capture`가 맡아요. 셸 설정을 읽지 않으니 `/srv/arkism/config/client.env`에 적어요. 키 파일은 SSH 사용자만 읽게(0600) 둬요.
+PC의 훅 작업을 서버에서 처리하는 기억 추출과 반성, AI 검토는 SSH로 실행되는 `arkism capture`가 맡아요. 셸 설정을 읽지 않으니 `/srv/arkism/config/client.env`에 적어요. 키 파일은 SSH 사용자만 읽게(0600) 둬요.
 
 ```sh
 ARKISM_CAPTURE_MODEL=openai-compatible:gpt-6-luna
+ARKISM_REFLECT_MODEL=openai-compatible:gpt-6-luna
 ARKISM_REVIEW_PROVIDER=openai-compatible
 ARKISM_REVIEW_PROTOCOL=responses
 ARKISM_REVIEW_BASE_URL=https://opencode.ai/inference/go/openai/v1

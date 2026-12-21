@@ -34,7 +34,7 @@ The defaults are the API at `http://127.0.0.1:8091` and the token at `/srv/arkis
 printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/client.env >/dev/null
 ```
 
-The file holds `KEY=VALUE` lines (`#` comments, an optional `export ` and quotes are allowed); only `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_PROTOCOL`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_MODEL`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL`; see [OpenCode Go](#opencode-go)) are read from it, and a variable set in the environment still wins. `ARKISM_CONFIG` names another file. It holds no secret (an API key itself is never read from it, only the path of a key file), so mode `0644` is fine.
+The file holds `KEY=VALUE` lines (`#` comments, an optional `export ` and quotes are allowed); only `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REFLECT_MODEL`, `ARKISM_REVIEW_PROVIDER`, `ARKISM_REVIEW_PROTOCOL`, `ARKISM_REVIEW_BASE_URL`, `ARKISM_REVIEW_MODEL`, `ARKISM_REVIEW_API_KEY_FILE`, `ARKISM_REVIEW_FALLBACK_MODEL`; see [OpenCode Go](#opencode-go)) are read from it, and a variable set in the environment still wins. `ARKISM_CONFIG` names another file. It holds no secret (an API key itself is never read from it, only the path of a key file), so mode `0644` is fine.
 
 The app looks for `arkism` in `/srv/arkism/bin` and on `PATH`; the connection form also has a field for another path.
 
@@ -206,7 +206,7 @@ Values the `arkism` tools read:
 |---|---|---|
 | `ARKISM_URL` | `http://127.0.0.1:8091` | Arkism API address |
 | `ARKISM_TOKEN_FILE` | `/srv/arkism/config/owner.token` | Token file the tools use |
-| `ARKISM_CONFIG` | `/srv/arkism/config/client.env` | Optional client settings file the tools read `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REVIEW_*` except the key itself) from when those are not set in the environment |
+| `ARKISM_CONFIG` | `/srv/arkism/config/client.env` | Optional client settings file the tools read `ARKISM_URL`, `ARKISM_TOKEN_FILE` and the server-side capture model settings (`ARKISM_CAPTURE_MODEL`, `ARKISM_REFLECT_MODEL`, `ARKISM_REVIEW_*` except the key itself) from when those are not set in the environment |
 | `ARKISM_WORKSPACE`, `ARKISM_PROJECT`, `ARKISM_USER` | `default`, `default`, `management:owner` | Scope the tools read and write. Skills are searched and routed in exactly this scope (workspace, project, user, agent): there is no inheritance between a project-level scope (empty user) and a user scope inside it, in either direction. `arkism import-skills` writes to user `management:owner` by default (`--user`), the router's default, so the router finds what it imports; a skill imported through the API at project level (`user_id` empty) is not routed to a router running with `ARKISM_USER=management:owner`. Import it into the scope the router uses, or run that router with an empty `ARKISM_USER`. A non-empty `ARKISM_USER` must be the token's own principal ID or a user it may act for (`memory-principal --users`, see [principal tokens](principal-tokens.md#user-scopes)); otherwise every call answers 403. |
 | `ARKISM_SKILLS_ROOT` | `~/skills` | Shared skill folder (`SKILL.md` files) |
 | `ARKISM_DATA_DIR` | `~/.local/share/arkism` | Skill catalog data. Keep it out of Git |
@@ -887,14 +887,15 @@ SKILL_LLM_API_KEY_FILE=/run/secrets/opencode-go.key   # mode 0600 or a container
 ARKISM_WIKI=on
 ```
 
-Memory extraction and the AI reviewer run in `arkism capture`, not in
+Memory extraction, reflection (`arkism capture reflect`) and the AI reviewer run in `arkism capture`, not in
 memoryd. On a server that drains the PCs' hook jobs (the app starts
 `/srv/arkism/bin/arkism capture hook` over SSH, without a shell profile) and
-has no agent CLI installed, point both at the same endpoint in
+has no agent CLI installed, point them at the same endpoint in
 `/srv/arkism/config/client.env`, which that command reads:
 
 ```sh
 ARKISM_CAPTURE_MODEL=openai-compatible:gpt-6-luna
+ARKISM_REFLECT_MODEL=openai-compatible:gpt-6-luna
 ARKISM_REVIEW_PROVIDER=openai-compatible
 ARKISM_REVIEW_PROTOCOL=responses
 ARKISM_REVIEW_BASE_URL=https://opencode.ai/inference/go/openai/v1

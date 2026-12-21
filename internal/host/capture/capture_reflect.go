@@ -42,7 +42,7 @@ Rules:
 const reflectSchema = `{"type": "object", "additionalProperties": false, "required": ["claims"], "properties": {"claims": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["subject", "text", "quote", "action", "target_id", "reason", "risk", "risk_reasons", "dup_hint"], "properties": {"subject": {"type": "string"}, "text": {"type": "string"}, "quote": {"type": "string"}, "action": {"type": "string", "enum": ["new", "confirm", "replace"]}, "target_id": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "reason": {"type": "string"}, ` + riskProps + `}}}}}`
 
 var (
-	reflectModel = host.Env("ARKISM_REFLECT_MODEL", "sonnet")
+	reflectModel = host.ClientSetting("ARKISM_REFLECT_MODEL", "sonnet")
 	// The review model must not default to a third-party wrapper's model name. Haiku is the default (a 40-item
 	// risk bench scored it 98% at about 1/20 of Sonnet's cost); Sonnet answers when it fails.
 	reviewModel = host.ClientSetting("ARKISM_REVIEW_MODEL", "haiku")

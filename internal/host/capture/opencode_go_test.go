@@ -151,12 +151,12 @@ func TestServerCaptureSettingsComeFromTheClientFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf := filepath.Join(dir, "client.env")
-	lines := "ARKISM_REVIEW_PROVIDER=openai-compatible\nARKISM_REVIEW_PROTOCOL=responses\nARKISM_REVIEW_BASE_URL=https://opencode.example/go/v1\n" +
+	lines := "ARKISM_REFLECT_MODEL=openai-compatible:gpt-6-luna\nARKISM_REVIEW_PROVIDER=openai-compatible\nARKISM_REVIEW_PROTOCOL=responses\nARKISM_REVIEW_BASE_URL=https://opencode.example/go/v1\n" +
 		"ARKISM_REVIEW_MODEL=gpt-6-luna\nARKISM_REVIEW_API_KEY_FILE=" + keyFile + "\nARKISM_REVIEW_API_KEY=inline-key-is-ignored\n"
 	if err := os.WriteFile(conf, []byte(lines), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"ARKISM_REVIEW_PROVIDER", "ARKISM_REVIEW_PROTOCOL", "ARKISM_REVIEW_BASE_URL", "ARKISM_REVIEW_MODEL", "ARKISM_REVIEW_API_KEY_FILE", "ARKISM_REVIEW_API_KEY", "ARKISM_REVIEW_FALLBACK_MODEL"} {
+	for _, k := range []string{"ARKISM_REFLECT_MODEL", "ARKISM_REVIEW_PROVIDER", "ARKISM_REVIEW_PROTOCOL", "ARKISM_REVIEW_BASE_URL", "ARKISM_REVIEW_MODEL", "ARKISM_REVIEW_API_KEY_FILE", "ARKISM_REVIEW_API_KEY", "ARKISM_REVIEW_FALLBACK_MODEL"} {
 		t.Setenv(k, "")
 		os.Unsetenv(k)
 	}
@@ -166,6 +166,13 @@ func TestServerCaptureSettingsComeFromTheClientFile(t *testing.T) {
 	}
 	if p, ok := reviewProtocol(); !ok || p != "responses" {
 		t.Fatal(p, ok)
+	}
+	// The reflection model comes from the same file, and matches the review model in what the host reports.
+	keep := reflectModel
+	t.Cleanup(func() { reflectModel = keep })
+	reflectModel = host.ClientSetting("ARKISM_REFLECT_MODEL", "sonnet")
+	if _, reflect := RoleDefaults(); reflect != reviewAPIPrefix+"gpt-6-luna" {
+		t.Fatal(reflect)
 	}
 	// The key is never read from the shared file itself, only from the file it names.
 	if k := reviewAPIKey("https://opencode.example/go/v1"); k != "file-key" {
