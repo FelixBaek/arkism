@@ -5,11 +5,18 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.1.47](https://github.com/FelixBaek/arkism/releases/tag/v0.1.47) — 2026-12-22
+
 - Settings › Role models on a server now names the models extraction and review really run with nothing
   picked: an endpoint model the server set (for example `gpt-6-luna`) instead of Claude Haiku, and for
   reflection and review both models when they differ. The server-side capture writes these defaults itself,
   so they show even when no app runner reports from the server. The 반성·검토 hint no longer names a model,
   and the embedding row shows the model name (full id in the tooltip) without squeezing the row title.
+- `ARKISM_REFLECT_MODEL` is now read from `/srv/arkism/config/client.env` like the extraction and review
+  models, so a server without an agent CLI can point `arkism capture reflect` at its endpoint model. An
+  endpoint model no longer waits on the Claude login's usage limit.
 
 ## [0.1.46](https://github.com/FelixBaek/arkism/releases/tag/v0.1.46) — 2026-12-20
 
