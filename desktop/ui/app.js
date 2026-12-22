@@ -1398,7 +1398,7 @@ export function startApp() {
     const page = pages.views[state.view] || crew.pages[state.view];
     $("#app").classList.toggle("wide", (!!page && !page.keepDetail) || popupDetail()); // TOOLS lists take the full width; an item opens in a popup
     if (!popupDetail()) itemPop?.dialog.close();
-    $("#app").classList.toggle("keep-detail", !!page && !!page.keepDetail); // narrow windows: this detail sits under the list, not in a drawer
+    $("#app").classList.toggle("keep-detail", state.view === "todo" || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
     $("#app").classList.toggle("memory-mode", state.view === "memories");
     $("#app").classList.toggle("knowledge-mode", state.view === "knowledge");
     $("#app").classList.toggle("skills-mode", state.view === "skills");

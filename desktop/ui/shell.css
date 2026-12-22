@@ -76,10 +76,10 @@
 /* a head left with only buttons (the tab already names the screen) puts them at the right end of the tab row, not on an empty row of its own.
    Wide windows only: below 1180 the tabs fill and wrap the whole first line, so the buttons would cover the last tabs. */
 @media (min-width: 1181px) {
-  .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all))) { position: absolute; top: var(--nc-page-pad); right: var(--nc-page-pad); height: 40px; justify-content: center; }
+  .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { position: absolute; top: var(--nc-page-pad); right: var(--nc-page-pad); height: 40px; justify-content: center; }
 }
 /* a head with nothing to show (hidden title, no buttons) leaves the flow, so it never adds a second 24px gap under the tabs */
-.app:not(.home-mode) .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all))):not(:has(#head-actions > *)) { position: absolute; }
+.app:not(.home-mode) .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))):not(:has(#head-actions > *)) { position: absolute; }
 /* a narrow window keeps the title on one line and moves the actions under it, never squeezing the title a letter per line */
 .title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .main > .page-head h1 { flex: 0 1 auto; min-width: min(100%, max-content); font: 500 calc(22px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
@@ -127,6 +127,15 @@
   .app.keep-detail .panel-main { flex: none; }
   .app.keep-detail .panel > .detail { position: static; transform: none; width: auto; box-shadow: none; border-left: 0; border-top: 1px solid var(--nc-line); background: none; overflow: visible; }
   .app.keep-detail .panel > .detail .detail-close { display: none; }
+}
+
+/* 1181 to 1560: settings has twelve tabs. They sit closer together, and when they still do not fit beside the search,
+   the search takes the next line instead of covering the last tab. */
+@media (min-width: 1181px) and (max-width: 1560px) {
+  .area-bar { flex-wrap: wrap; row-gap: 12px; }
+  .area-tabs { flex: 1 1 max-content; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+  .area-tab { padding: 0 11px; }
+  .area-bar .search { flex: 0 1 200px; }
 }
 
 /* Below 1180 the head actions leave too little room for every tab, so tabs own the first line; search and the
@@ -177,7 +186,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
 :root.rail-collapsed .sidebar .nav-count { position: absolute; top: 0.25rem; right: 0; margin: 0; font-size: calc(0.625rem * var(--fs, 1)); }
 :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) span { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :root.rail-collapsed .sidebar .status-card { top: auto; bottom: 16px; left: calc(100% + 8px); right: auto; width: 318px; }
-:root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all))) { top: calc(53px + 24px); }
+:root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { top: calc(53px + 24px); }
 @media (max-width: 1000px) {
   .app, .app.wide { grid-template-rows: minmax(0, 1fr); }
   .sidebar { flex-direction: column; flex-wrap: nowrap; border-bottom: 0; }

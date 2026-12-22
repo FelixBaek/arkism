@@ -93,7 +93,11 @@
     return sel;
   }
 
-  const api = { plan, fill, pickValue, parsePick, MORE, CONNECT };
+  // A Claude model id as people read it: claude-haiku-5-5 → Claude Haiku 5.5; anything else as it is.
+  /** @param {string} id */
+  const claudeName = (id) => String(id).replace(/^claude-([a-z])([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/, (_, a, rest, major, minor) => `Claude ${a.toUpperCase()}${rest} ${major}${minor ? `.${minor}` : ""}`);
+
+  const api = { plan, fill, pickValue, parsePick, claudeName, MORE, CONNECT };
   globalThis.ArkismModelPick = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

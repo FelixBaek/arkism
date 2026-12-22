@@ -488,7 +488,7 @@ export function createSkillViews(deps) {
   function routerFlow() {
     const p = deps.state.data.providers || {}, now = (role) => p.roles?.[role]?.model || p.role_defaults?.[role] || "";
     const NAME = { fixed: "고정 규칙", clef: "Clef", jev: "Jev", chat: "내 모델", basic: "스킬 설명 그대로", haiku: "Claude Haiku", sonnet: "Claude Sonnet", opus: "Claude Opus" };
-    const name = (v) => (v ? NAME[v] || v : "기본값");
+    const name = (v) => (v ? NAME[v] || globalThis.ArkismModelPick.claudeName(v) : "기본값");
     const scan = (now("skill_scan") || "").split(",").filter((k) => k && !(p.roles?.skill_scan?.off || []).includes(k)).length;
     const steps = [["보안 검사", scan ? `기본 + 엔진 ${scan}개` : "기본 검사"], ["요약", name(now("skill_summary"))],
       ["후보 찾기", `요청마다 ${now("skill_candidates") || 8}개`], ["판정", name(now("skill_judge"))], ["건네기", "고른 스킬을 에이전트에 알려요"]];

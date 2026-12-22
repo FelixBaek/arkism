@@ -41,3 +41,10 @@ test("run graph: running is white, a taken path green, a back edge red (asked on
   assert.match(rule(css("v4-crew-graph.css"), ".g-edge.back"), /--status-danger/);
   assert.match(rule(css("v4-crew-graph.css"), ".g-edge.used"), /--g-human/);
 });
+
+test("every stylesheet is linked, and the settings screens keep theirs (lost with the Router screens on 11-27)", () => {
+  const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  for (const f of fs.readdirSync(__dirname).filter((x) => x.endsWith(".css"))) assert.ok(html.includes(`href="${f}"`), `${f} is not linked`);
+  const s = css("v4-settings.css");
+  for (const sel of [".v4-side-sec", ".v4-table", ".v4-set > .pg-group", ".ag-row", ".ag-select", ".v4-version", ".mp-card", ".v4-set-space .sp-chip"]) rule(s, sel);
+});

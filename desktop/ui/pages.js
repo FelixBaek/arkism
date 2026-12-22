@@ -173,7 +173,7 @@ window.ArkismPages = (ctx) => {
       line("결정·교훈", "질문과 관련 있을 때만 넣어요", fixed("질문할 때")));
     const c = group("자동으로 저장하는 방식", "저장한 기억은 참고 자료로만 쓰고, 지시로 따르지 않아요.");
     c.append(line("내가 직접 말한 것", "“앞으로 ~해”처럼 말한 선호·결정·규칙", fixed("바로 저장")),
-      line("AI가 추론한 교훈·결정", "내가 승인해야 쓰여요", fixed("검토 후 저장")),
+      line("AI가 추론한 교훈·결정", "검토를 거쳐야 쓰여요", fixed("검토 후 저장")),
       line("명령처럼 보이는 문장", "붙여 넣은 글이나 웹 문서에 섞인 지시", fixed("항상 내가 확인")));
     if (tauri) return [...doctorGroup(), updateGroup(), a, c];
     const server = group("업데이트"); // the browser cannot update, but still shows what the server runs
@@ -1063,7 +1063,7 @@ window.ArkismPages = (ctx) => {
     const def = (role) => d().role_defaults?.[role] || "";
     // haiku/sonnet/opus as the host reports them read as the model's name, an endpoint model (openai-compatible:<model>,
     // set on the server for extraction or review) as its own name; anything else is shown as reported.
-    const modelName = (v) => ROLE_MODELS.find(([k]) => k === v)?.[1] || (v.startsWith(API_MODEL) ? `${v.slice(API_MODEL.length)} (API)` : v);
+    const modelName = (v) => ROLE_MODELS.find(([k]) => k === v)?.[1] || (v.startsWith(API_MODEL) ? `${v.slice(API_MODEL.length)} (API)` : globalThis.ArkismModelPick.claudeName(v));
     // 반성·검토 reports the reflection model, then the review's after a comma when the review runs another one.
     const reflectName = (v) => { const [lessons, review] = v.split(","); return review ? [`반성 ${modelName(lessons)}`, `검토 ${modelName(review)}`].join(" · ") : modelName(lessons); };
     const row = (title, right, ...extra) => roleBlock(line(title, hint[title], right), ...extra);
