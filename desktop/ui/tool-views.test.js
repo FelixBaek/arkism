@@ -135,6 +135,10 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   const s = await views();
   s.state.data.tools.collected_at = "2020-01-01T00:00:00Z";
   s.v.renderTools();
+  assert.match(s.doc.querySelector("#stats .cn-stale").textContent, /지금 켜거나 꺼도 적용되지 않아요/); // the sync stopped long ago
+  s.state.data.tools.collected_at = new Date(Date.now() - 10 * 60000).toISOString();
+  s.v.renderTools();
+  assert.equal(s.doc.querySelector("#stats .cn-stale"), null);
   assert.match(s.notices[0], /5분 넘게 새로 오지 않았어요/);
   const tiles = s.doc.querySelectorAll("#stats .cn-tile strong").map((x) => x.textContent);
   assert.deepEqual(tiles, ["1", "1", "2", "2"]);
@@ -266,7 +270,7 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   const foot = btn(d, "연결 끊기");
   foot.click();
   let pop = dialogs(s).at(-1);
-  assert.match(pop.textContent, /연결 끊기할까요/);
+  assert.match(pop.textContent, /연결을 끊을까요/);
   btn(pop, "취소").click();
   await flush();
   const n = s.calls.length;
@@ -466,7 +470,7 @@ test("reconnect a program server: out and back in per agent, with its failures",
   const d = s.doc.querySelector(".detail");
   btn(d.querySelector(".cn-callout"), "다시 연결").click();
   const pop = dialogs(s).at(-1);
-  assert.match(pop.textContent, /Claude Code·Codex 설정에서 broken을 뺐다가/);
+  assert.match(pop.textContent, /Claude Code·Codex 설정에서 broken 항목을 뺐다가/);
   const go = btn(pop.querySelector(".dialog-foot"), "다시 연결");
   go.click(); go.disabled = false; go.click();
   await until(() => /다시 연결했어요/.test(pop.textContent));

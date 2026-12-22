@@ -1541,6 +1541,7 @@ export function startApp() {
     state.savedFrom = "";
     state.tagsAll = [];
     state.selected = null;
+    $("#app").classList.remove("detail-open"); // nothing is picked on the new screen: a narrow window's drawer would cover its list
     notice("");
     $("#table").scrollTop = 0;
     render();
@@ -2181,6 +2182,8 @@ export function startApp() {
     if (state.view === "memories" && ["digests", "merge", "notes"].includes(state.memTab)) return digests.detail();
     if (state.view === "memories" && insight[state.memTab]) return insight[state.memTab].detail();
     const id = state.selected;
+    // Nothing is picked (a filter or a chip cleared it): in a narrow window the drawer would cover the list with the overview.
+    if (!id && state.view !== "todo") $("#app").classList.remove("detail-open");
     if (state.view === "todo") {
       if (state.start) return home.startDetail();
       const t = id && todoItems().find((x) => x.id === todoKey(id));
@@ -2230,7 +2233,7 @@ export function startApp() {
     const byKind = Object.keys(KINDS).map((k) => [kindLabel(k), `${kinds ? kinds[k] || 0 : d.memories.filter((m) => m.kind === k).length}개`]).filter(([, v]) => v !== "0개");
     const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", "아직 저장된 기억이 없어요.")); body.append(s);
     const r = section("어떻게 쓰이나요");
-    r.append(facts([["대화 시작", "선호·작업 규칙을 모두 넣어요"], ["질문할 때", "관련 있는 기억만 최대 6개"], ["새 기억", "대화에서 기억할 만한 내용을 찾아요. 저장할지는 사람이 정해요."], ["저장소", "저장소에서 나온 기억은 그 저장소에서만, 나머지는 어디서나 써요"]]));
+    r.append(facts([["대화 시작", "선호·작업 규칙을 모두 넣어요"], ["질문할 때", "관련 있는 기억만 최대 6개"], ["새 기억", "대화에서 기억할 만한 내용을 찾아요. 검토를 거쳐 저장해요."], ["저장소", "저장소에서 나온 기억은 그 저장소에서만, 나머지는 어디서나 써요"]]));
     body.append(r);
   }
   const renderMemoryContext = window.ArkismMemoryContext({ el });

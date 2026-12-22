@@ -239,7 +239,9 @@ export function createToolViews(deps) {
     dlg.showModal();
   }
 
-  const CONFIG_FILES = { claude_code: "~/.claude.json", codex: "~/.codex/config.toml" };
+  // The file each agent keeps its MCP servers in (internal/host/skills/agents_mcpfiles.go).
+  const CONFIG_FILES = { claude_code: "~/.claude.json", codex: "~/.codex/config.toml", gemini: "~/.gemini/settings.json", zcode: "~/.zcode/cli/config.json", grok: "~/.grok/config.toml",
+    opencode: "~/.config/opencode/opencode.json", cursor: "~/.cursor/mcp.json", hermes: "~/.hermes/config.yaml" };
 
   function toolLogos(entry) {
     const on = deps.AGENTS.filter(([k]) => entry.agents[k] === "on");
@@ -328,7 +330,8 @@ export function createToolViews(deps) {
     }
     deps.headExtras({ count: `${(plugin ? t.plugins : t.servers).length}개` }); // 플러그인 · MCP are area tabs already
     const age = t.collected_at ? Date.now() - new Date(t.collected_at).getTime() : Infinity;
-    if (age > 5 * 60000) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 잠시 뒤 새로고침을 눌러 주세요.");
+    const stopped = !!t.collected_at && age > 60 * 60000; // over an hour: the sync that makes this list and applies the switches is not running
+    if (age > 5 * 60000 && !stopped) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 잠시 뒤 새로고침을 눌러 주세요.");
     if (plugin) deps.$("#stats").replaceChildren();
     else {
       const n = (g) => t.servers.filter((e) => toolGroup(e) === g).length;
@@ -336,6 +339,11 @@ export function createToolViews(deps) {
       // Only the states some server is in: a fresh install shows no row of 0개.
       for (const [g, label, warn] of [["ok", "정상"], ["login", "로그인 필요", true], ["broken", "끊김", true], ["off", "꺼짐"]]) if (n(g)) tiles.append(cnTile(label, String(n(g)), "개", warn));
       deps.$("#stats").replaceChildren(...(tiles.childNodes.length ? [tiles] : []));
+    }
+    if (stopped) {
+      const note = deps.el("p", "cn-stale", `${deps.ago(t.collected_at)}에 받은 목록이에요. 서버에서 목록을 맞추는 작업이 멈춰 있어서, 지금 켜거나 꺼도 적용되지 않아요.`);
+      note.setAttribute("role", "status");
+      deps.$("#stats").prepend(note);
     }
     // 에이전트: only what that agent has on.
     const keys = deps.shownAgents().map(([k]) => k);
@@ -483,7 +491,7 @@ export function createToolViews(deps) {
     if (on) now = login ? `지금 ${n}에서 켜져 있어요. 그런데 로그인이 안 돼서 아직 못 써요.` : `지금 ${n}에서 켜져 있어요.`;
     const rows = [
       now,
-      `켜고 끄면 서버의 ${file}에 넣고 빼요. 1분 안에 적용되고, ${n}을 새로 열면 바로 써요.`,
+      `켜고 끄면 서버의 ${file}에 넣고 빼요. 1분 안에 적용되고, ${n} 창을 새로 열면 바로 써요.`,
       remote ? "이 서버는 로그인이 필요할 수 있어요. 로그인을 누르면 브라우저가 열리고, 허용하면 서버에 자동으로 적용돼요." : null
     ].filter(Boolean);
     let busy = false;
@@ -497,7 +505,7 @@ export function createToolViews(deps) {
           lg.disabled = sw.disabled = true;
           try {
             await mcpLogin(entry, agent, show, pop);
-            show(`${n}에 로그인했어요. 이제 ${entry.name}을 써요.`, "ok");
+            show(`${n}에 로그인했어요. 이제 ${entry.name} 도구를 쓸 수 있어요.`, "ok");
             await refreshTools();
             setTimeout(() => dlg.close(), 1500);
           } catch (e) {
@@ -659,7 +667,7 @@ export function createToolViews(deps) {
     const on = Object.entries(entry.agents || {}).filter(([, v]) => v === "on").map(([k]) => k);
     const foot = deps.el("div", "cn-foot");
     if (on.length) foot.append(deps.button(kind === "plugin" ? "끄기" : "연결 끊기", "cn-link", null, async () => {
-      if (!await confirmPop(kind === "plugin" ? "플러그인을 끌까요?" : "연결 끊기할까요?", `${entry.name}를 ${on.map(value => deps.agentName(value)).join("·")}에서 끌까요? 설정은 보관돼서 다시 켜면 그대로 돌아와요.`, kind === "plugin" ? "끄기" : "연결 끊기")) return;
+      if (!await confirmPop(kind === "plugin" ? "플러그인을 끌까요?" : "연결을 끊을까요?", `${entry.name}를 ${on.map(value => deps.agentName(value)).join("·")}에서 끌까요? 설정은 보관돼서 다시 켜면 그대로 돌아와요.`, kind === "plugin" ? "끄기" : "연결 끊기")) return;
       for (const k of on) await switchTool(entry, k, false);
     }));
     if (kind === "plugin") foot.append(deps.el("span", "cn-grow"), deps.button("제거", "cn-link", null, async () => {
@@ -696,7 +704,7 @@ export function createToolViews(deps) {
     const names = on.map(value => deps.agentName(value)).join("·");
     let busy = false;
     applyPopup(`다시 연결 · ${entry.name}`, "MCP 서버", [
-      `${names} 설정에서 ${entry.name}을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.`,
+      `${names} 설정에서 ${entry.name} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.`,
       "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요."
     ], (dlg, show) => {
       const go_ = deps.button("다시 연결", "primary", null, async () => {
@@ -710,7 +718,7 @@ export function createToolViews(deps) {
             show(`${deps.agentName(k)}에 다시 넣는 중…`);
             await sendSwitch(entry, k, true);
           }
-          show(`다시 연결했어요. ${names}을 새로 열면 바로 써요.`, "ok");
+          show(`다시 연결했어요. ${names} 창을 새로 열면 바로 써요.`, "ok");
           await refreshTools();
           setTimeout(() => dlg.close(), 1500);
         } catch (e) {

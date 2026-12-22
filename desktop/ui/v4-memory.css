@@ -263,7 +263,7 @@
 /* phone width: the search takes its own line and the other tools wrap instead of running off the screen */
 @media (max-width: 640px) { .mem-tools { flex-wrap: wrap; } .mem-tools > .panel-search { flex: 1 0 100%; } }
 /* the list panel starts right under the area tabs (Figma 383:29822: tabs 32–72, panel 96) */
-.app.memory-mode .main > .page-head:has(#title.sr-only):not(:has(#head-actions > *)) { display: none; }
+.app.memory-mode .main > .page-head:has(#title.sr-only):not(:has(#head-actions > *, .mem-back:not([hidden]))) { display: none; } /* ← 기억 stays: it is the only way back */
 /* the picked area tab: surface fill, a 1px line, accent text (Figma 02 Brain) */
 .app:is(.memory-mode, .overview-mode) .area-tab.active { background: var(--nc-surface); box-shadow: inset 0 0 0 0.0625rem var(--nc-line); color: var(--nc-accent); }
 
@@ -376,3 +376,7 @@
 .tlc-n { margin-left: auto; font-weight: 400; color: var(--nc-quiet); font-variant-numeric: tabular-nums; }
 .tlc-day .mem-brief-row + .mem-brief-row { margin-top: 1rem; }
 @media (prefers-reduced-motion: no-preference) { .tlc-bar i { transition: background-color 120ms ease-out; } }
+/* the overview's button and the tag dialog's 추가 stretch in their column: keep the label centred, the small one its own size */
+.app.memory-mode .detail .section > .btn { justify-content: center; }
+.mem-tag-lines + .btn.small { align-self: flex-start; }
+.memory-page-note + .btn { width: auto; align-self: flex-start; justify-content: center; }

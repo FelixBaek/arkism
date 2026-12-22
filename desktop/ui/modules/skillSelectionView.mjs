@@ -270,7 +270,7 @@ function verifiedFileCopy(el, path, evidence, live) {
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
         if (!valid()) return;
         if (Array.from(digest,b=>b.toString(16).padStart(2,"0")).join("") === evidence.sha256) {
-          const copy = new Blob([bytes]), save = el("button","small","검증된 사본 저장");
+          const copy = new Blob([bytes]), save = el("button","btn small","검증된 사본 저장");
           save.type = "button";
           save.addEventListener("click", () => {
             if (!valid()) return;
