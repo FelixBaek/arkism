@@ -232,7 +232,7 @@
 
     // ---------------------------------------------------------- groups
     function extractGroup(kit) {
-      const g = kit.group("기억 뽑기", "대화와 파일에서 기억 후보를 만드는 방식이에요. 후보는 내가 승인해야 기억이 돼요.");
+      const g = kit.group("기억 뽑기", "대화와 파일에서 기억 후보를 만드는 방식이에요. 후보는 검토를 거쳐 기억이 돼요.");
       const d = S.draft, edit = human() && d;
       const on = d ? d.extraction_enabled !== false : S.eff.extraction_enabled !== false;
       g.append(kit.line("자동으로 기억 뽑기", on ? "대화와 파일에서 기억 후보를 만들어요." : "멈췄어요. 자동 수집과 서버의 기억 뽑기를 하지 않아요. 직접 저장은 그대로 돼요.",

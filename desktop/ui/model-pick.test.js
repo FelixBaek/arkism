@@ -95,3 +95,10 @@ test("subscriptions and API keys are listed apart", () => {
   const { shown } = plan(groups, "", undefined, true);
   assert.deepEqual(shown.map((p) => [p.id, p.via]), [["anthropic", "sub"], ["openai", "api"], ["zai", "off"]]);
 });
+
+test("a Claude model id reads as its name, any other id as it is", () => {
+  const { claudeName } = require("./model-pick.js");
+  assert.equal(claudeName("claude-haiku-5-5"), "Claude Haiku 5.5");
+  assert.equal(claudeName("claude-opus-4-20250514"), "Claude Opus 4");
+  assert.equal(claudeName("gpt-6-luna"), "gpt-6-luna");
+});

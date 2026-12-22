@@ -5,7 +5,13 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-Nothing yet.
+- The settings screens have their design back. Removing the Router screens on 2026-11-27 also removed the
+  stylesheet that Settings shares with them, so Agents, Categories, Memory spaces, Role models and About showed
+  unstyled buttons, tables and select boxes. A test now fails when a stylesheet or these rules go missing.
+- Settings tabs no longer hide the last tab behind the search box, Home keeps its side column (shortcuts) in
+  windows up to 1180 px wide, and an empty gap above settings and the faint remove icon on tool chips are gone.
+- Claude model ids read as names (`Claude Haiku 5.5`), and two hints no longer say that only a person can turn
+  a candidate into a memory.
 
 ## [0.1.47](https://github.com/FelixBaek/arkism/releases/tag/v0.1.47) — 2026-12-22
 
