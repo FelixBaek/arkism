@@ -26,12 +26,12 @@ export function openCatalogComparison({ el, button, request, scope, dismissed, d
     tabs: [{ key: "pairs", label: "스킬", render() {} }],
     onClose() { abort.abort(); pager.reset(); similarity.reset(); }
   });
-  const form = el("form","field");
+  const form = el("form","compare-search");
   const label = el("label","","스킬 검색"), input = el("input");
   input.type = "search";
   input.maxLength = 256;
   label.append(input);
-  const submit = el("button","small","검색");
+  const submit = el("button","btn","검색");
   submit.type = "submit";
   form.append(label,submit);
   const results = el("div");

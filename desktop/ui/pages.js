@@ -891,6 +891,7 @@ window.ArkismPages = (ctx) => {
       el("output", "", `${Math.round(cur.zoom * 100)}%`),
       button("", "", "plus", () => pick({ zoom: cur.zoom + look.ZOOM_STEP })),
       button("기본값", "", null, () => pick({ zoom: 1 })));
+    zoom.querySelectorAll("button").forEach((b, i) => { if (i < 2) b.setAttribute("aria-label", i ? "화면 크게" : "화면 작게"); });
     const THEMES = [["system", "시스템"], ["dark", "어둡게"], ["light", "밝게"]], FONTS = [["sm", "작게"], ["md", "보통"], ["lg", "크게"], ["xl", "아주 크게"]];
     card.append(line("테마", "‘시스템’은 Windows 설정을 따라요.", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
       line("글자 크기", "글자만 키우거나 줄여요", segment(FONTS, cur.font, (k) => pick({ font: k }))),
@@ -1418,7 +1419,7 @@ window.ArkismPages = (ctx) => {
       const input = el("input"); input.placeholder = "C:\\work\\secret-repo"; input.setAttribute("aria-label", "뺄 폴더 경로");
       const add = button("제외 폴더 추가", "", null, () => {
         const folder = input.value.trim();
-        if (!folder) return;
+        if (!folder) { input.focus(); notice("폴더 경로를 넣어 주세요."); return; }
         if (current.exclude.includes(folder)) { notice("이미 뺀 폴더예요."); return; }
         void save({ ...current, exclude: [...current.exclude, folder] }, "이 폴더는 수집하지 않아요.");
       });
