@@ -5,6 +5,10 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+Nothing yet.
+
+## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
+
 - The settings screens have their design back. Removing the Router screens on 2026-11-27 also removed the
   stylesheet that Settings shares with them, so Agents, Categories, Memory spaces, Role models and About showed
   unstyled buttons, tables and select boxes. A test now fails when a stylesheet or these rules go missing.
@@ -12,6 +16,12 @@ source changes only; they do not claim that a signed installer is available.
   windows up to 1180 px wide, and an empty gap above settings and the faint remove icon on tool chips are gone.
 - Claude model ids read as names (`Claude Haiku 5.5`), and two hints no longer say that only a person can turn
   a candidate into a memory.
+- In windows up to 1180 px wide, Memory no longer opens an empty side panel over the list after changing a filter
+  or screen, and "← 기억" shows on every 모아보기 tab.
+- MCP and Plugins say when their list is old because the server's tool sync has stopped, and that switches do
+  nothing until it runs. The agent popup names each agent's own config file instead of "undefined".
+- The similar-skills window has a proper search box and rows, zoom buttons have names for screen readers, and
+  adding an empty folder to the capture exclusions says what is missing.
 
 ## [0.1.47](https://github.com/FelixBaek/arkism/releases/tag/v0.1.47) — 2026-12-22
 
