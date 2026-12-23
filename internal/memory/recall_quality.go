@@ -323,14 +323,14 @@ func relevanceGate(in SearchInput, lists [][]Hit, trace *recallTrace) [][]Hit {
 			}
 		}
 	}
-	terms, whole := searchQueryTerms(in.Query), strings.TrimSpace(in.Query)
+	terms, whole := in.topicTerms(in.Query), strings.TrimSpace(in.Query)
 	out := make([][]Hit, len(lists))
 	for i, list := range lists {
 		out[i] = slices.DeleteFunc(slices.Clone(list), func(h Hit) bool {
 			lexical := slices.Contains(h.Reasons, reasonExactKeyword) || slices.Contains(h.Reasons, reasonTextSearch)
 			// A keyword equal to the whole query is a deliberate exact lookup.
 			whole := slices.ContainsFunc(h.keywords, func(k string) bool { return strings.EqualFold(k, whole) })
-			if !lexical || whole || semantic[hitKey(h)] || lexicallyRelevant(terms, h) {
+			if !lexical || whole || semantic[hitKey(h)] || lexicallyRelevant(in.relevanceTerms(terms, h), h) {
 				return false
 			}
 			trace.drop("relevance")
@@ -406,7 +406,7 @@ func conceptsFound(terms []string, h Hit) (found, concepts int) {
 // most of the space shares (a person's name, a project name) no longer ties a semantic match
 // of the whole question, while a hit holding every concept counts as before.
 func weighKeywordCoverage(in SearchInput, lists [][]Hit) [][]Hit {
-	terms := searchQueryTerms(in.Query)
+	terms := in.topicTerms(in.Query)
 	localQuality := localExpandOn(in, colMemories)
 	keywordKey := ""
 	if localQuality && len(terms) > 0 {
@@ -526,7 +526,7 @@ func (s *Service) provisionalHits(ctx context.Context, token string, in SearchIn
 	if err != nil {
 		return err
 	}
-	terms := searchQueryTerms(in.Query)
+	terms := in.topicTerms(in.Query)
 	for _, row := range rows {
 		if len(out.Provisional) == provisionalMax {
 			break
@@ -537,7 +537,7 @@ func (s *Service) provisionalHits(ctx context.Context, token string, in SearchIn
 		}
 		h := HitFromRecord("memory_candidates", r)
 		h.Origin, h.Text, h.Reasons, h.Authority = "provisional", runeCutString(h.Text, pendingTextRunes), []string{"provisional"}, AuthorityDataOnly
-		if (slices.Contains(row.Hit.Reasons, reasonVector) || lexicallyRelevant(terms, h)) && s.pendingReadable(ctx, token, in, out, r) {
+		if (slices.Contains(row.Hit.Reasons, reasonVector) || lexicallyRelevant(in.relevanceTerms(terms, h), h)) && s.pendingReadable(ctx, token, in, out, r) {
 			out.Provisional = append(out.Provisional, h)
 		}
 	}
@@ -550,6 +550,7 @@ func (s *Service) provisionalHits(ctx context.Context, token string, in SearchIn
 // sideLane runs the recall's own lanes (exact, keyword and, with the recall's query vector,
 // vector) over another collection and fuses them, best first. The caller rechecks each row.
 func (s *Service) sideLane(ctx context.Context, collection string, in SearchInput, criteria SearchCriteria) ([]ScoredHit, error) {
+	criteria.period = in.period
 	lane := SearchInput{Scope: in.Scope, Query: in.Query, Modes: in.Modes, Limit: provisionalLaneLimit, SearchCriteria: criteria, space: in.space}
 	if collection == "sources" && localExpandOn(in, colMemories) {
 		lane.Limit = localRecallCandidateLimit

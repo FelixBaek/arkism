@@ -100,6 +100,8 @@ type SearchInput struct {
 	client, session string
 	// locale is the request's Locale, else its Accept-Language, which notices follow when the space sets no memory_language.
 	locale string
+	// windowTopic is what the question asks about in the period its words name (recall_window_topic.go).
+	windowTopic []string
 	// queryVector and querySpace are the recall's embedded query, reused by the provisional lane.
 	queryVector []float64
 	querySpace  string
@@ -409,6 +411,7 @@ func (s *Service) searchWithActor(ctx context.Context, token string, in SearchIn
 		return ContextBundle{}, Decision{}, err
 	}
 	in.configureLiteralLookup(collection)
+	in.readPeriod(collection, s.recallClock(in))
 	queryVector, querySpace, degraded, memoryErr := s.searchQueryVector(ctx, in, d, searchContent)
 	if memoryErr != nil {
 		return out, Decision{}, ErrUnavailable

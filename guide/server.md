@@ -490,6 +490,11 @@ wiki. What a person approves and how is described in
    ahead ("다음 주", "tomorrow"), quarters and half-years ("Q3", "작년 하반기"),
    seasons ("last summer", "내년 여름") and a range ("10월부터 11월까지", "from
    October to November").
+   A Korean or English question about a whole period ("어제 뭐 했지", "summarize
+   last week") lists it, newest first. A question about something in a period
+   ("이번 주 배포") only gets that period's memories about it: the ones with its
+   words first, then the ones close in meaning. A period the request sets itself
+   (`temporal_window`) still lists everything in it.
 11. **Recall tuning (all optional; defaults keep the old order).**
     - `lane_weights` on a search, the space setting `recall_lane_weights` and
       `ARKISM_RECALL_LANE_WEIGHTS` weigh lanes in fusion; `explain.lane_weights`

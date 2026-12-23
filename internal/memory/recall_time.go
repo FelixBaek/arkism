@@ -17,7 +17,12 @@ type timeWindow struct {
 	// relative: the phrase only points at a period ("지난주", "last summer"), where a calendar date
 	// ("10월 31일", "Q3") is also a word memories are written with.
 	relative bool
+	// spoken: the phrase is Korean or English, whose question words searchQueryTerms knows.
+	spoken bool
 }
+
+// The first two timeLexicons entries.
+const langEnglish, langKorean = 0, 1
 
 // timeRule turns one regexp match into a window. ok=false means the phrase names no
 // real span (2026-02-30), so parsing stops, unless retry lets the next match try.
@@ -402,7 +407,7 @@ func onePhraseIntent(q, locale string, now time.Time) (timeWindow, bool) {
 				continue
 			}
 			if from, to, ok := rule.span(m, now); ok {
-				return timeWindow{From: from, To: to, Phrase: phrase, relative: rule.relative}, true
+				return timeWindow{From: from, To: to, Phrase: phrase, relative: rule.relative, spoken: rule.lang == langEnglish || rule.lang == langKorean}, true
 			} else if !rule.retry {
 				return timeWindow{}, false
 			}

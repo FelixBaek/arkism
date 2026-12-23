@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sort"
@@ -66,7 +67,7 @@ func (p *Postgres) windowIDs(ctx context.Context, query string, args []any, w ti
 		return nil, pgErr(err)
 	}
 	defer rows.Close()
-	hits := []Hit{}
+	groups := [windowOffTopic][]Hit{}
 	for rows.Next() {
 		var id, times string
 		if err := rows.Scan(&id, &times); err != nil {
@@ -76,20 +77,33 @@ func (p *Postgres) windowIDs(ctx context.Context, query string, args []any, w ti
 		if err != nil {
 			return nil, ErrUnavailable
 		}
-		h := Hit{ID: id, Occurred: r.Occurred, MemoryContext: r.MemoryContext, CreatedAt: &r.CreatedAt, EffectiveAt: r.EffectiveAt, UpdatedAt: r.UpdatedAt}
-		if hitInWindow(h, w, loc) {
-			hits = append(hits, h)
+		if r.ID == "" || r.Scope != in.Scope {
+			continue
 		}
+		eligible := windowHits([]Record{r}, criteria, now, timeWindow{From: from, To: to}, loc, 1)
+		if len(eligible) == 0 {
+			continue
+		}
+		h := eligible[0]
+		group := in.windowTopicGroup(r, h, cmp.Or(p.vectorMaxDistance, DefaultVectorMaxDistance))
+		if group == windowOffTopic {
+			continue
+		}
+		hits := groups[group]
+		at := sort.Search(len(hits), func(i int) bool { return hitEventTime(hits[i], loc).Before(hitEventTime(h, loc)) })
+		if at >= in.Limit {
+			continue
+		}
+		hits = append(hits, Hit{})
+		copy(hits[at+1:], hits[at:])
+		hits[at] = h
+		groups[group] = hits[:min(in.Limit, len(hits))]
 	}
 	if err := rows.Err(); err != nil {
 		return nil, pgErr(err)
 	}
-	sort.SliceStable(hits, func(i, j int) bool { return hitEventTime(hits[i], loc).After(hitEventTime(hits[j], loc)) })
-	ids := make([]string, len(hits))
-	for i, h := range hits {
-		ids[i] = h.ID
-	}
-	return ids, nil
+	hits := slices.Concat(groups[:]...)
+	return hits[:min(in.Limit, len(hits))], nil
 }
 
 // windowHits keeps the live approved memories whose event time is in w, newest event first.

@@ -14,7 +14,11 @@ import (
 func spokenTimeRules() []timeRule {
 	var rules []timeRule
 	add := func(relative bool, pattern string, span func(m []string, now time.Time) (time.Time, time.Time, bool)) {
-		rules = append(rules, timeRule{regexp.MustCompile(pattern), span, true, -1, relative})
+		lang := langEnglish
+		if strings.ContainsFunc(pattern, isHangul) {
+			lang = langKorean
+		}
+		rules = append(rules, timeRule{regexp.MustCompile(pattern), span, true, lang, relative})
 	}
 	ko := func(p string) string { return `(?:^|` + timeEdge + `)(?:` + p + `)` }
 	// "q4_k_m" and "q4-large" are names, so a sign that joins words is no boundary here.
@@ -251,7 +255,7 @@ func timeRangeIntent(q, locale string, now time.Time) (timeWindow, bool) {
 		if m[4]+len(right) == m[5] && re == timeRangeRe[0] {
 			end = m[1]
 		}
-		return timeWindow{From: a.From, To: b.To, Phrase: q[start:end], relative: true}, true
+		return timeWindow{From: a.From, To: b.To, Phrase: q[start:end], relative: true, spoken: a.spoken}, true
 	}
 	return timeWindow{}, false
 }
@@ -269,7 +273,7 @@ func timeRangeEnd(part, locale string, now time.Time, at func(words []string, n 
 		}
 		if phrase == "지금" || phrase == "현재" || phrase == "now" {
 			from, to, _ := daySpan(now, 0)
-			return phrase, timeWindow{From: from, To: to, Phrase: phrase, relative: true}, true
+			return phrase, timeWindow{From: from, To: to, Phrase: phrase, relative: true, spoken: true}, true
 		}
 	}
 	return "", timeWindow{}, false
