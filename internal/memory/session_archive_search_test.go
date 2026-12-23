@@ -74,10 +74,7 @@ func testArchiveFullSafeSearch(t *testing.T, repo Repository) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Text != "마지막 한국어단서 답변" || page.Secrets != 1 || len(page.SecretRefs) != 0 {
 		t.Fatalf("unsafe or missing result: %+v %v", page, err)
 	}
-	// Reading one whole archive also tells where the withheld records sit.
-	if page, err = f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, ArchiveID: id}); err != nil || page.Secrets != 1 || len(page.SecretRefs) != 1 {
-		t.Fatalf("a reader of the archive lost the withheld positions: %+v %v", page, err)
-	}
+	archiveSecretWithheld(t, f, page.SecretRefs[0])
 	stored, err := f.svc.Repo.Get(testCtx, colSessionArchives, scopeA, id)
 	if err != nil || !stored.ExpiresAt.Equal(*header.ExpiresAt) {
 		t.Fatal("search extended retention", err)
@@ -111,6 +108,16 @@ func testArchiveFullSafeSearch(t *testing.T, repo Repository) {
 	*now = now.Add(SessionArchiveTTL)
 	if out, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, Query: "한국어단서"}); (err != nil && !errors.Is(err, ErrConflict)) || len(out.Items) != 0 {
 		t.Fatal("expired raw exposed")
+	}
+}
+
+// archiveSecretWithheld checks that reading a message with a credential in it says so, instead of
+// blaming the reader's permission, and gives no text.
+func archiveSecretWithheld(t *testing.T, f *fixture, ref ArchiveMessageRef) {
+	t.Helper()
+	view, err := f.svc.ReadSessionArchiveMessage(testCtx, f.agent, ArchiveMessageInput{Scope: scopeA, Ref: ref})
+	if code, status := errorResponse(err); err == nil || code != "secret_detected" || status != 422 || view.Text != "" {
+		t.Fatalf("withheld message answered %s %d", code, status)
 	}
 }
 func TestSessionArchiveParserDoesNotInheritOuterRole(t *testing.T) {

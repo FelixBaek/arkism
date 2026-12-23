@@ -202,6 +202,48 @@ func TestRelayNeverSendsPrivateTranscripts(t *testing.T) {
 	}
 }
 
+// The transcript of a session marked private stays on the PC, so the server is told to stop waiting for it.
+func TestRelayedPrivateSessionIsCapturedWithoutASourceLink(t *testing.T) {
+	w := relayFixture(t)
+	other := "8ccd08d2-e2ef-4f1b-a244-b097a0e23e99"
+	linked := func(sid, prompt string) ([]any, error) {
+		return linkedUsers(map[string]any{"archive_locator": map[string]any{"origin": "claude_code", "device": "pc", "session_id": sid, "prompt_sha256": sha256Hex([]byte(prompt))}},
+			[]any{map[string]any{"text": prompt}}, sid, "claude_code")
+	}
+	pending := func(sid string) {
+		t.Helper()
+		if _, err := linked(sid, "앞으로 짧게"); err == nil || err.Error() != "archive_prompt_pending" {
+			t.Fatal(err)
+		}
+	}
+	for _, sid := range []string{relaySID, other} {
+		if _, err := promptCapture(map[string]any{"session_id": sid, "prompt": "앞으로 짧게"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := relayRow(relaySID, "user", "<private>비밀</private>") + relayRow(relaySID, "user", "앞으로 짧게")
+	w.appendPC(t, rows)
+	os.MkdirAll(filepath.Join(w.pcProjects, "C--other"), 0o700)
+	os.WriteFile(filepath.Join(w.pcProjects, "C--other", other+".jsonl"), []byte(strings.ReplaceAll(rows, relaySID, other)), 0o600)
+	w.stop(t, relaySID, w.transcript) // learns that the server relays and what it waits for
+	pending(relaySID)
+	pending(other)
+	w.stop(t, relaySID, w.transcript)
+	if text := dumps(w.lastSent); strings.Contains(text, "비밀") || len(w.held(t)) != 0 || w.lastSent["arkism_transcripts"] != nil {
+		t.Fatal("private transcript left the PC", text)
+	}
+	for _, sid := range []string{relaySID, other} {
+		users, err := linked(sid, "앞으로 짧게")
+		if err != nil || len(users) != 1 || field(users[0], "archive_refs") != nil || field(users[0], "archive_ref") != nil {
+			t.Fatal(sid, users, err)
+		}
+	}
+	if want := relayWanted(""); len(want) != 0 {
+		t.Fatal("still asked for", want)
+	}
+	pending("00000000-e2ef-4f1b-a244-b097a0e23e99") // a session no PC reported
+}
+
 func TestRelayWriteRefusesWhatTheEvidenceCouldNotTrust(t *testing.T) {
 	relayFixture(t)
 	good := []byte(relayRow(relaySID, "user", "질문"))

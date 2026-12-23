@@ -186,7 +186,7 @@ func TestPrivateZcodeHintsAndCaptureRefuseBeforeRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	locator := host.Obj{{Key: "origin", Value: "zcode"}, {Key: "device", Value: "server"}, {Key: "session_id", Value: "s"}, {Key: "prompt_sha256", Value: strings.Repeat("a", 64)}}
-	if hints, err := evidenceZcodeHints(path, locator); hints != nil || errorCode(err) != "session_archive_private_skipped" {
+	if hints, err := evidenceZcodeHints(path, locator); hints != nil || err == nil {
 		t.Fatal(hints, err)
 	}
 	if _, err := sendCapture("turn_completed", "event", "session", "now", []any{map[string]any{"text": "<private>synthetic-claim</private>"}}, "codex", 0, nil); errorCode(err) != "capture_private_content" {

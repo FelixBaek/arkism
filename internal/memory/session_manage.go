@@ -265,7 +265,7 @@ func (s *Service) transcriptPage(ctx context.Context, token string, scope Scope,
 			if err == nil {
 				text += part.Text
 				truncated = part.NextOffset != nil
-			} else if errors.Is(err, ErrDenied) {
+			} else if errors.Is(err, ErrSecretDetected) {
 				hidden.Secrets++
 				continue
 			}

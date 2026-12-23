@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -21,6 +22,11 @@ const archiveSearchBudget = 16 << 20
 const archiveRecordLimit = 8 << 20
 const archiveSearchWindow = 4096 // bytes of a message a search hit shows
 const archiveMessagePage = 64 << 10
+
+// errArchiveSecret answers for one message the archive withholds because it holds a credential: the
+// caller reads secret_detected, not a permission it lacks, and code that skips what it may not read
+// still skips it.
+var errArchiveSecret = fmt.Errorf("%w: %w", ErrSecretDetected, ErrDenied)
 
 type ArchiveMessageRef struct {
 	SQLiteStep    string `json:"sqlite_step,omitempty" bson:"sqlite_step,omitempty"`
@@ -767,7 +773,7 @@ func (s *Service) readArchiveLargeMessage(ctx context.Context, token string, h R
 		return empty, largeErr
 	}
 	if state == "secret" {
-		return empty, ErrDenied
+		return empty, errArchiveSecret
 	}
 	if state == "unmatched" {
 		return empty, ErrInvalid
@@ -797,7 +803,7 @@ func (s *Service) readArchiveRawMessage(ctx context.Context, token string, h Rec
 		return empty, ErrNotFound
 	}
 	if containsSecret(text) {
-		return empty, ErrDenied
+		return empty, errArchiveSecret
 	}
 	digest := archiveMessageHash(h.SessionArchive.Format, role, raw)
 	if in.Ref.MessageSHA256 != "" && in.Ref.MessageSHA256 != digest {

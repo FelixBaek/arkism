@@ -177,7 +177,11 @@ func TestWinOfflinePromptSurvivesThenRetriesWithoutReturningOldContext(t *testin
 	if _, isFloat := body[pcTime]; !isFloat || !strings.Contains(string(body[pcTime].(json.Number)), ".") {
 		t.Fatal(body)
 	}
+	if _, isInt := host.Int(body[pcZone]); !isInt {
+		t.Fatal(body)
+	}
 	delete(body, pcTime)
+	delete(body, pcZone)
 	want, _ := loadObjBytes(first)
 	if !eq(body, want) || len(winJSONFiles(dir)) != 0 {
 		t.Fatal(body)

@@ -12,6 +12,7 @@ import (
 const (
 	spoolTTL = 7 * 86400
 	pcTime   = "arkism_queued_at"
+	pcZone   = "arkism_utc_offset" // seconds east of UTC on the PC at that time
 )
 
 // spoolTimestamp is an aware ISO time or a finite number (never a bool); ok false otherwise.

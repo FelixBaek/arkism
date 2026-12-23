@@ -16,9 +16,26 @@ import (
 
 const assistantResultsMode = "assistant_results"
 
-func captureMode() string { return strField(spaceConfig()["capture_mode"]) }
+// With automatic extraction off both are the narrowest ones, and cuedUsers picks the turns.
+func captureMode() string {
+	if !extractionOn() {
+		return ""
+	}
+	return strField(spaceConfig()["capture_mode"])
+}
+
 func captureDensity() string {
+	if !extractionOn() {
+		return "durable"
+	}
 	return cmp.Or(strField(spaceConfig()["capture_density"]), "balanced")
+}
+
+// extractionOn is false when a person switched automatic extraction off for the space: the server refuses
+// what a hook would extract, so no conversation goes to the model either.
+func extractionOn() bool {
+	on, set := spaceConfig()["extraction_enabled"].(bool)
+	return on || !set
 }
 
 // keepsAssistant: a job carries the agent's last reply when the mode reads it, or may (the settings could not

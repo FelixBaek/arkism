@@ -242,7 +242,7 @@ func TestEvidenceRefusedMessageCapturesWithoutLinks(t *testing.T) {
 	for _, kv := range context {
 		reply[kv.Key] = kv.Value
 	}
-	prepare := func(getCode, messageCode int) ([]any, error) {
+	prepare := func(getCode, messageCode int, body string) ([]any, error) {
 		users := []any{map[string]any{"text": "앞으로 답은 짧게 해주세요", "archive_hint": hint}}
 		return evidencePrepareUsers(context, users, root, func(route string, _ any, _ time.Duration) (map[string]any, error) {
 			if strings.HasSuffix(route, "/get") {
@@ -251,21 +251,24 @@ func TestEvidenceRefusedMessageCapturesWithoutLinks(t *testing.T) {
 				}
 				return reply, nil
 			}
-			return nil, &host.HTTPError{Code: messageCode, Body: []byte("{}")}
+			return nil, &host.HTTPError{Code: messageCode, Body: []byte(body)}
 		}, map[string]any{"workspace_id": "w", "project_id": "p"})
 	}
-	out, err := prepare(0, 403)
-	if err != nil || len(out) != 1 {
-		t.Fatal(out, err)
-	}
-	if row := out[0].(map[string]any); row["archive_hint"] != nil || row["archive_ref"] != nil || row["text"] == nil {
-		t.Fatal(row)
+	const secret = `{"error":"secret_detected"}`
+	for code, body := range map[int]string{422: secret, 403: "{}"} { // 403 is an older server's answer
+		out, err := prepare(0, code, body)
+		if err != nil || len(out) != 1 {
+			t.Fatal(code, out, err)
+		}
+		if row := out[0].(map[string]any); row["archive_hint"] != nil || row["archive_ref"] != nil || row["text"] == nil {
+			t.Fatal(code, row)
+		}
 	}
 	// A token that may not read archives at all still fails: that is a setup fault to report.
-	if _, err := prepare(403, 0); err == nil || err.Error() != "archive_evidence_unavailable" || captureOutage(err) {
+	if _, err := prepare(403, 0, "{}"); err == nil || err.Error() != "archive_evidence_unavailable" || captureOutage(err) {
 		t.Fatal(err)
 	}
-	if _, err := prepare(0, 503); err == nil || err.Error() != "archive_evidence_unavailable" || !captureOutage(err) {
+	if _, err := prepare(0, 503, "{}"); err == nil || err.Error() != "archive_evidence_unavailable" || !captureOutage(err) {
 		t.Fatal(err)
 	}
 }
