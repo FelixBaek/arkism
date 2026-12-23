@@ -196,8 +196,11 @@ func (s *Service) resolveHandoffTransferSkills(ctx context.Context, token string
 			return nil, nil, ErrConflict
 		}
 		item := page.Items[0]
-		if item.Error != "" || !item.LatestApproved || item.SkillID != skill.SkillID || item.VersionID != skill.VersionID || item.ContentHash != skill.ContentHash || !strings.Contains(instructions, item.Instructions) {
-			return nil, nil, ErrConflict
+		if item.Error != "" || !item.LatestApproved || item.SkillID != skill.SkillID || item.VersionID != skill.VersionID || item.ContentHash != skill.ContentHash {
+			return nil, nil, reasonError{ErrConflict, "skills: " + skill.SkillID + " changed or lost its approval"}
+		}
+		if !strings.Contains(instructions, item.Instructions) {
+			return nil, nil, reasonError{ErrConflict, "skills: the instructions do not carry the approved text of " + skill.SkillID + " unchanged"}
 		}
 		version, e := s.Get(ctx, token, colSkillVersions, in.Scope, item.VersionID)
 		if e != nil {

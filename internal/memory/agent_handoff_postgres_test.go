@@ -28,7 +28,7 @@ func TestPostgresAgentHandoffMCPAndCLI(t *testing.T) {
 	if _, err := f.svc.SaveWorkCheckpoint(testCtx, f.agent, WorkCheckpointSaveInput{Scope: scopeA, ID: "handoff-parent", EventID: "initial", Package: pkg, ArchiveMessages: []ArchiveMessageRef{{ArchiveID: archiveID, SHA256: ContentHash(string(archiveRaw))}}}); err != nil {
 		t.Fatal(err)
 	}
-	skill, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: "handoff-review", Path: "/skills/handoff-review/SKILL.md", Content: "# Handoff review\nCheck the original source ID before answering.", Analysis: detailedSkillAnalysis()})
+	skill, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: "handoff-review", Path: "/skills/handoff-review/SKILL.md", Content: "# Handoff review\nCheck the original source ID before answering.\n", Analysis: detailedSkillAnalysis()})
 	if err != nil {
 		t.Fatal(err)
 	}
