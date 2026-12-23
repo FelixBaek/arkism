@@ -227,7 +227,7 @@ func TestSessionIndexContractBudgetAfterSkip(t *testing.T) {
 		hits = append(hits, map[string]any{"id": fmt.Sprintf("d%d", i), "kind": "decision", "text": fmt.Sprintf("결정 %d", i), "score": 0.05})
 	}
 	search = func(string, string, int, float64) ([]any, bool, error) { return hits, true, nil }
-	idx, err := sessionIndexSkipping("s1", repo, testBudget, map[string]bool{"d0": true, "d1": true})
+	idx, err := sessionIndexSkipping("s1", repo, testBudget, map[string]bool{"d0": true, "d1": true}, fetchIndexItems(repo))
 	if err != nil || !strings.Contains(idx.Full, "결정 2") {
 		t.Fatal(err, idx.Full)
 	}

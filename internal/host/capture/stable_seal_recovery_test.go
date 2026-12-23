@@ -290,8 +290,8 @@ func TestStableSealRecoveryCanonicalReadFailureNeverResealsOldBytes(t *testing.T
 	part, out, _ := sealTestStart(t, "fetch-failure", root)
 	_, cached := sessionStore().Stable("fetch-failure")
 	// The existing fresh renderer may still emit freshly fetched skills, but it
-	// cannot store a partial block or request a seal over the unavailable memory.
-	if strings.Contains(part.Full, "synthetic unavailable old canonical body") || cached || out != nil && out.Block != nil || sealed != 1 || fresh != 0 || reads != 1 {
+	// cannot store a partial block or request a seal over the unavailable memory. Its two lists are each asked once.
+	if strings.Contains(part.Full, "synthetic unavailable old canonical body") || cached || out != nil && out.Block != nil || sealed != 1 || fresh != 0 || reads != 2 {
 		t.Fatal("canonical failure reused cached bytes or retried issuance", cached, sealed, fresh, reads)
 	}
 }

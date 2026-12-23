@@ -3,11 +3,15 @@ package capture
 import (
 	"bytes"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +47,16 @@ func capFake(t *testing.T) string {
 		revPost = func(string, any, time.Duration) (map[string]any, error) { return nil, errReviewerCredential }
 		// reviewer reads go to the test's capGet stub (looked up per call, so a later stub applies)
 		revGet = func(path string, d time.Duration) (map[string]any, error) { return capGet(path, d) }
+	}
+	{
+		// the fakes keep plain variables, so the session start's requests go one after another
+		tg := together
+		save(func() { together = tg })
+		together = func(fs ...func()) {
+			for _, f := range fs {
+				f()
+			}
+		}
 	}
 	{
 		ip := inboxPost
@@ -178,14 +192,14 @@ func TestCaptureSearchRetriesShareOneBudgetAndKeepSuccessfulResults(t *testing.T
 	for _, c := range []struct {
 		elapsed float64
 		calls   int
-	}{{7, 2}, {8, 1}} {
+	}{{3, 2}, {5, 1}, {8, 1}} {
 		clock(c.elapsed)
 		answers(first(), errTimeout)
 		got, _, err := search("query", "", 6, 8)
 		if err != nil || len(got) != 1 || len(calls) != c.calls {
 			t.Fatal(got, err, calls)
 		}
-		if c.calls == 2 && calls[1].timeout != time.Second {
+		if c.calls == 2 && calls[1].timeout != 5*time.Second {
 			t.Fatal(calls[1].timeout)
 		}
 	}
@@ -734,4 +748,70 @@ func TestCapturesOnPrompt(t *testing.T) {
 			t.Errorf("capturesOnPrompt(%q, %q) = %v", tc.origin, tc.setting, got)
 		}
 	}
+}
+
+// A server that takes requests and never answers costs a prompt a few seconds once, and the prompt is still saved.
+func TestHookGivesUpOnAHangingServer(t *testing.T) {
+	dir := capFake(t)
+	capOrigin, capOnPrompt, capPost, capGet = "codex", true, host.Post, host.Get
+	over := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over }))
+	t.Cleanup(func() { close(over); srv.Close() })
+	base, token := host.BaseURL, host.TokenFile
+	t.Cleanup(func() { host.BaseURL, host.TokenFile = base, token })
+	host.BaseURL, host.TokenFile = srv.URL, filepath.Join(dir, "token")
+	if err := os.WriteFile(host.TokenFile, []byte("t"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hook := func(event string) time.Duration {
+		start := time.Now()
+		in := dumps(map[string]any{"hook_event_name": event, "session_id": "s1", "cwd": dir, "prompt": "Which linter runs before a commit here?"})
+		if code := hookMain(strings.NewReader(in), io.Discard); code != 0 {
+			t.Fatal(event, code)
+		}
+		return time.Since(start)
+	}
+	if took := hook("SessionStart"); took > 5*time.Second {
+		t.Error("SessionStart took", took)
+	}
+	if took := hook("UserPromptSubmit"); took > 2500*time.Millisecond {
+		t.Error("the next prompt took", took)
+	}
+	if jobs, _ := filepath.Glob(filepath.Join(spoolDir(), "*.json")); len(jobs) != 1 {
+		t.Error("saved prompts:", jobs)
+	}
+}
+
+// The parts of a session's start are asked for at the same time, so a slow server still gives them inside the hook's limit.
+func TestSessionStartAsksForItsPartsAtOnce(t *testing.T) {
+	atOnce := together // capFake runs them in turn
+	root := t.TempDir()
+	stableFake(t)
+	together = atOnce
+	const slow = 200 * time.Millisecond
+	var mu sync.Mutex
+	asked, get, post := 0, capGet, capPost
+	wait := func() { time.Sleep(slow); mu.Lock(); asked++ }
+	capGet = func(path string, d time.Duration) (map[string]any, error) {
+		wait()
+		defer mu.Unlock()
+		return get(path, d)
+	}
+	capPost = func(path string, body any, d time.Duration) (map[string]any, error) {
+		wait()
+		defer mu.Unlock()
+		return post(path, body, d)
+	}
+	start := time.Now()
+	part, _, err := stableBlock("slow", root)
+	took := time.Since(start)
+	if err != nil || part.Full == "" || asked < 5 || took > time.Duration(asked-1)*slow {
+		t.Fatalf("%d requests took %v: %v, %d chars", asked, took, err, len(part.Full))
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a panic in one part was lost")
+		}
+	}()
+	together(func() {}, func() { panic("part") })
 }
