@@ -84,6 +84,16 @@ func TestHandoffTransferChecksCanonicalArchiveAndSkills(t *testing.T) {
 	if e != nil || !out.Authorized {
 		t.Fatal(out, e)
 	}
+	// A skill whose scan found something dangerous goes only to the agent a person turned it on for.
+	f.patchRecord(colSkillVersions, scopeA, imported.Record.ID, func(r *Record) { r.SkillSecurityCheck = &SkillSecurityCheck{Verdict: skillDoNotInstall} })
+	f.patchRecord(colSkills, scopeA, "handoff-review", func(r *Record) { r.SkillCompatibility = map[string]string{"codex": "supported"} })
+	if out, e = f.svc.AuthorizeHandoffTransfer(testCtx, f.agent, in); e == nil || !strings.Contains(e.Error(), "stays off for claude_code") {
+		t.Fatal("held skill accepted", out, e)
+	}
+	in.Destination = "external:openai"
+	if out, e = f.svc.AuthorizeHandoffTransfer(testCtx, f.agent, in); e != nil || !out.Authorized {
+		t.Fatal(out, e)
+	}
 	in.Skills[0].ContentHash = ContentHash("changed")
 	if out, e = f.svc.AuthorizeHandoffTransfer(testCtx, f.agent, in); e == nil || out.Authorized {
 		t.Fatal("changed skill accepted")

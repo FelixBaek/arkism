@@ -77,9 +77,12 @@ var resolveSkills = func(refs []string) ([]map[string]any, error) {
 	return host.ResolveSkills(host.BaseURL, strings.TrimSpace(string(raw)), host.Scope(), skillCache(), 15*time.Second, refs, "", "")
 }
 
+// skillAgents is the agent a person turns a skill on for, by CLI; a CLI that is not here has no name of its own.
+var skillAgents = map[string]string{"claude": "claude_code", "glm": "claude_code", "custom": "claude_code", "codex": "codex", "gemini": "gemini", "grok": "grok"}
+
 // skillText is the SKILL.md bodies of the skills a node names, from the hub (latest approved), as one instructions
-// block. A skill the hub cannot give fails the step: a node that names a skill must not run without it.
-func skillText(ids []string) (string, error) {
+// block for agent. A skill the hub cannot give fails the step: a node that names a skill must not run without it.
+func skillText(ids []string, agent string) (string, error) {
 	if len(ids) == 0 {
 		return "", nil
 	}
@@ -106,6 +109,9 @@ func skillText(ids []string) (string, error) {
 		item := items[i]
 		if truthy(item["error"]) {
 			return "", crewErr(fmt.Sprintf("스킬 %s을(를) 찾지 못했어요", ref))
+		}
+		if host.SkillHeld(item, agent) {
+			return "", crewErr(fmt.Sprintf("스킬 %s은(는) 보안 위험이라 이 에이전트에서 꺼져 있어요. 앱에서 내용을 확인하고 켜 주세요", ref))
 		}
 		parts = append(parts, fmt.Sprintf("## 스킬: %s\n%s", pyStr(item["name"]), strings.TrimSpace(str(item["instructions"]))))
 	}
@@ -341,7 +347,7 @@ func runLocalNode(spec map[string]any) (res map[string]any, err error) {
 		return nil, err
 	}
 	own := withRules(rules, strings.TrimSpace(sOr(spec["instructions"])))
-	skills, err := skillText(stringList(spec["skills"]))
+	skills, err := skillText(stringList(spec["skills"]), skillAgents[row.Name])
 	if err != nil {
 		return nil, err
 	}

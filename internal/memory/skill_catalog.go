@@ -33,8 +33,8 @@ type ImportSkillInput struct {
 	// validates their shape and fixed state codes.
 	Origin        *SkillOrigin      `json:"origin,omitempty"`
 	Compatibility map[string]string `json:"compatibility,omitempty"`
-	// Memories are the approved memories a person wrote this text from (skill_from_memories.go).
-	Memories []Ref `json:"memories,omitempty"`
+	// SecurityCheck is what the importer's own scan of the folder found (skill_hold.go).
+	SecurityCheck *SkillSecurityCheck `json:"security_check,omitempty"`
 }
 
 type ImportSkillResult struct {
@@ -62,7 +62,7 @@ type SkillListItem struct {
 	// Which agent runtimes can use this version (supported | requires_adapter | ...); absent until analysed.
 	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty"`
 	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty"`
-	// Present for scan-paused catalog entries. An empty list means no person has enabled a runtime.
+	// Present for scan-paused entries (skill_hold.go). An empty list means no person has enabled a runtime.
 	EnabledAfterScan   *[]string `json:"enabled_after_scan,omitempty"`
 	ownerCompatibility map[string]string
 	// ContentChars is the length of the body load_skill would return, so a host can leave out one over its load budget.
@@ -347,7 +347,8 @@ func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lo
 			Name: version.Analysis.Name, Description: version.Analysis.Description,
 			ContentHash: bodyHash, SkillBundleSHA256: bundleHash, SourceID: sourceID, SourcePath: version.Analysis.SourcePath, UpdatedAt: version.UpdatedAt,
 			SkillCompatibility: listedCompatibility(*version, skill), ownerCompatibility: skill.SkillCompatibility, ContentChars: chars,
-			Dependencies: version.SkillDependencies, MissingDependencies: missing,
+			EnabledAfterScan: enabledAfterImport(*version, skill),
+			Dependencies:     version.SkillDependencies, MissingDependencies: missing,
 		})
 	}
 	return nil
@@ -401,7 +402,7 @@ func skillSizeReason(in ImportSkillInput) error {
 }
 
 func invalidImportSkillInput(in ImportSkillInput) bool {
-	return in.ZipRepair != nil || !validSkillBundle(in.Bundle) || !validComparisonPlan(in.ComparisonPlan) || !validScope(in.Scope) || !validRunLabel(in.SkillID, 256) || in.Path == "" || len(in.Path) > 4096 || strings.TrimSpace(in.Path) != in.Path || strings.IndexFunc(in.Path, unicode.IsControl) >= 0 || !strings.HasSuffix(in.Path, "SKILL.md") || strings.TrimSpace(in.Content) == "" || len(in.Content) > maxSkillContentBytes || in.Analysis == nil || !validSkillOrigin(in.Origin) || !validSkillCompatibility(in.Compatibility)
+	return in.ZipRepair != nil || !validSkillBundle(in.Bundle) || !validComparisonPlan(in.ComparisonPlan) || !validScope(in.Scope) || !validRunLabel(in.SkillID, 256) || in.Path == "" || len(in.Path) > 4096 || strings.TrimSpace(in.Path) != in.Path || strings.IndexFunc(in.Path, unicode.IsControl) >= 0 || !strings.HasSuffix(in.Path, "SKILL.md") || strings.TrimSpace(in.Content) == "" || len(in.Content) > maxSkillContentBytes || in.Analysis == nil || !validSkillOrigin(in.Origin) || !validSkillCompatibility(in.Compatibility) || !validSkillSecurityCheck(in.SecurityCheck)
 }
 
 // Snapshot caller-owned slices; secrets are withheld (hash only), never redacted in place.
@@ -599,7 +600,7 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	source := Record{OriginProduct: "arkism", SourceRef: in.Path, CollectedAt: &now, TrustLevel: "user_authored", Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: sourceID, Scope: in.Scope, Kind: "skill_file", Status: statusActive, Revision: 1, Text: in.Content, ContentHash: contentHash, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role}
 	source.SkillBundle = in.Bundle
 	source.Sources = []SourceRef{sourceReference(source, "original")}
-	version := Record{SkillZipRepairBase: in.repairBase, ComparisonPlan: in.ComparisonPlan, SkillOrigin: in.Origin, SkillCompatibility: in.Compatibility, Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: versionID, Scope: in.Scope, Kind: importedSkillBaselineKind, Status: statusActive, Revision: 1, Text: structuredText(analysis), Summary: analysis.Description, Analysis: &analysis, SkillID: in.SkillID, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role, ApprovedBy: decision.PrincipalID}
+	version := Record{SkillZipRepairBase: in.repairBase, ComparisonPlan: in.ComparisonPlan, SkillOrigin: in.Origin, SkillCompatibility: in.Compatibility, SkillSecurityCheck: in.SecurityCheck, Sensitivity: clean.Sensitivity, Inspection: &inspection, ID: versionID, Scope: in.Scope, Kind: importedSkillBaselineKind, Status: statusActive, Revision: 1, Text: structuredText(analysis), Summary: analysis.Description, Analysis: &analysis, SkillID: in.SkillID, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role, ApprovedBy: decision.PrincipalID}
 	version.SkillDependencies = ParseSkillDependencies(in.Content)
 	if in.Bundle != nil {
 		version.SkillBundleSHA256 = in.Bundle.SHA256

@@ -33,9 +33,13 @@ func routerSessionKey() string {
 	return "mcp:" + sessionThread
 }
 
-// skillFits refuses a skill this runtime is marked unable to run (route_skills already leaves
-// it out) and a skill body over the load budget instead of truncating it.
+// skillFits refuses a dangerous skill no person turned on for this runtime, a skill this runtime is
+// marked unable to run (route_skills already leaves both out) and a skill body over the load budget
+// instead of truncating it.
 func skillFits(item map[string]any) error {
+	if host.SkillHeld(item, routerRuntime) {
+		return errSkillHeld
+	}
 	if routerRuntime != "" && orMap(item["compatibility"])[routerRuntime] == "unsupported" {
 		return fmt.Errorf("skill_unsupported_runtime: %s@%s is marked unsupported on %s; not loaded",
 			pyStr(item["skill_id"]), pyStr(item["resolved_version"]), routerRuntime)

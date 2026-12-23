@@ -135,6 +135,10 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.equal(s.v.allowed({ skill_compatibility: { codex: "unsupported" } }, "codex"), false);
   assert.equal(s.v.allowed({ enabled_after_scan: [], skill_compatibility: { codex: "supported" } }, "codex"), false);
   assert.equal(s.v.allowed({ enabled_after_scan: ["codex"] }, "codex"), true);
+  // A skill the server holds says why, although this computer has no scan of it; one a person approved does not.
+  s.state.versions.set("v-held", { skill_security_check: { verdict: "DO_NOT_INSTALL", top_findings: ["destructive · CRITICAL · SKILL.md:7"] } });
+  assert.deepEqual(s.v.skillChecks(SK("held", { enabled_after_scan: [] })).security, { label: "위험", cls: "bad", reasons: ["destructive · CRITICAL · SKILL.md:7"] });
+  assert.notEqual(s.v.skillChecks(SK("held")).security.cls, "bad");
   assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 

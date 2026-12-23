@@ -24,6 +24,8 @@ type reviewHub struct {
 	// availability last stored by POST .../availability
 	status any
 	compat any
+	// enabled is the enabled_after_scan of demo; nil when the server does not hold it.
+	enabled []any
 }
 
 const ownerTok, workerTok = "owner-t", "worker-t"
@@ -55,7 +57,11 @@ func (h *reviewHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case p == "/v1/skills" && r.Method == "GET":
 		if r.URL.Query().Get("cursor") == "" {
-			reply(map[string]any{"items": []any{map[string]any{"id": "demo"}}, "withheld": []any{"held"}, "next_cursor": "c2"})
+			demo := map[string]any{"id": "demo"}
+			if h.enabled != nil {
+				demo["enabled_after_scan"] = h.enabled
+			}
+			reply(map[string]any{"items": []any{demo}, "withheld": []any{"held"}, "next_cursor": "c2"})
 		} else {
 			reply(map[string]any{"items": []any{}})
 		}
@@ -74,7 +80,8 @@ func (h *reviewHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status = "rejected"
 		}
 		reply(map[string]any{"id": id, "revision": 2, "status": status, "skill_id": "demo", "created_at": "2026-10-01",
-			"analysis": map[string]any{"content_hash": "h2"}, "sources": []any{"s1"}})
+			"analysis": map[string]any{"content_hash": "h2"}, "sources": []any{"s1"},
+			"skill_security_check": map[string]any{"verdict": "DO_NOT_INSTALL", "top_findings": []any{"destructive · CRITICAL · SKILL.md:7"}}})
 	case p == "/v1/evaluations":
 		reply(map[string]any{"id": "ev" + string(rune('0'+len(h.posts[p])))})
 	case strings.HasSuffix(p, "/transition"):

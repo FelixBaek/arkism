@@ -310,6 +310,7 @@ type Record struct {
 	DreamDerivedFrom   []string            `json:"-" bson:"dream_derived_from,omitempty"`
 	SkillFileReference *SkillFileReference `json:"skill_file_reference,omitempty" bson:"skill_file_reference,omitempty"`
 	SkillCompatibility map[string]string   `json:"skill_compatibility,omitempty" bson:"skill_compatibility,omitempty"`
+	SkillSecurityCheck *SkillSecurityCheck `json:"skill_security_check,omitempty" bson:"skill_security_check,omitempty"`
 	ApprovedBy         string              `json:"approved_by,omitempty" bson:"approved_by,omitempty"`
 	ValidationID       string              `json:"validation_id,omitempty" bson:"validation_id,omitempty"`
 	Evaluation         *Evaluation         `json:"evaluation,omitempty" bson:"evaluation,omitempty"`

@@ -283,7 +283,7 @@ func (st *backendStep) request(spec map[string]any, task, access string, timeout
 	name, caps := st.b.Name, st.caps
 	instructions := strings.TrimSpace(sOr(spec["instructions"]))
 	skillIDs := stringList(spec["skills"])
-	skills, err := skillText(skillIDs)
+	skills, err := skillText(skillIDs, "")
 	if err != nil {
 		return err
 	}

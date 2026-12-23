@@ -532,6 +532,8 @@ func failureCode(err error) any {
 	switch {
 	case host.HTTPCode(err) != 0:
 		return httpFailure(err)
+	case errors.Is(err, errServerCannotHold):
+		return err.Error()
 	case errors.As(err, &hubE):
 		return hubE.Code
 	case errors.Is(err, fs.ErrNotExist):
@@ -640,7 +642,7 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 	if err != nil {
 		return nil, err
 	}
-	updated := []any{}
+	updated, held := []any{}, []any{}
 	counts := map[string]int{}
 	for _, sid := range pending[:min(limit, len(pending))] {
 		row := rows[sid]
@@ -665,6 +667,9 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 			continue
 		}
 		state[sid] = fp
+		if isNew && truthy(orMap(orMap(result["record"])["skill_security_check"])["verdict"]) {
+			held = append(held, sid)
+		}
 		if truthy(result["reused"]) {
 			counts["reused"]++
 		} else {
@@ -678,6 +683,7 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 		{Key: "up_to_date", Value: len(ids) - len(pending) - len(reverted) + counts["rejected"]}, {Key: "new", Value: counts["new"]},
 		{Key: "changed_candidates", Value: counts["changed_candidates"]}, {Key: "reused", Value: counts["reused"]},
 		{Key: "reverted_to_old_version", Value: stringsAny(orNilStrings(reverted))}, {Key: "generated_analyses", Value: counts["generated_analyses"]},
+		{Key: "held_for_review", Value: held},
 		{Key: "failed", Value: failed}, {Key: "skipped_no_frontmatter", Value: noFrontmatter}, {Key: "deferred", Value: max(0, len(pending)-limit)}, {Key: "catalog_updated", Value: updated}}, nil
 }
 
@@ -801,7 +807,14 @@ func syncOne(sid string, row, current map[string]any, known map[analysisKey]map[
 	if err != nil {
 		return nil, nil, generated, err
 	}
-	result, payload, err := syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true})
+	result, payload, err := syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true, scan: true})
+	if refusesSecurityCheck(err) {
+		if current["error"] != nil {
+			return nil, nil, generated, errServerCannotHold
+		}
+		// Next to the version in use, changed text waits for a person on an older server too.
+		result, payload, err = syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true})
+	}
 	if err != nil {
 		return nil, nil, generated, err
 	}
@@ -832,10 +845,11 @@ func syncAnalysis(sid string, row, current map[string]any, known map[analysisKey
 }
 
 // syncOrigin is where an imported skill came from: a repository and commit (skill-gitops), or none
-// (the import finds a checkout's origin itself). redact masks a secret instead of refusing the skill.
+// (the import finds a checkout's origin itself). redact masks a secret instead of refusing the skill. scan sends
+// what the skill check found, so a new dangerous skill waits for a person; a merge there is already a person's approval.
 type syncOrigin struct {
 	repository, commit string
-	redact             bool
+	redact, scan       bool
 }
 
 // syncImport sends one skill to the hub and returns its answer and the payload it sent.
@@ -857,6 +871,11 @@ func syncImport(sid string, row, analysis, scope map[string]any, url, token stri
 		return nil, nil, err
 	}
 	payload["redact_secrets"] = origin.redact
+	if origin.scan {
+		if check := importedSecurity(str(row["path"])); check != nil {
+			payload["security_check"] = check
+		}
+	}
 	for k, v := range runtimeCompatibility(sid) {
 		payload["compatibility"].(map[string]any)[k] = v
 	}

@@ -223,6 +223,7 @@ type ResolvedSkill struct {
 	ValidationStatus  string                  `json:"validation_status,omitempty"`
 	LatestApproved    bool                    `json:"latest_approved,omitempty"`
 	Deprecated        bool                    `json:"deprecated,omitempty"`
+	EnabledAfterScan  *[]string               `json:"enabled_after_scan,omitempty"` // as in SkillListItem; no other agent may get it
 	Provenance        *SkillProvenanceSummary `json:"provenance_summary,omitempty"`
 }
 
@@ -514,6 +515,7 @@ func resolveSkillRefWithFormats(ctx context.Context, tx Tx, scope Scope, ref str
 		IrreversibleActions: nonNil(a.IrreversibleActions), Environments: nonNil(a.Environments), Dependencies: nonNil(a.Dependencies), Reads: a.Reads, Writes: a.Writes, ExternalTransfer: a.ExternalTransfer}
 	item.Compatibility = effectiveCompatibility(version, parent)
 	item.ValidationStatus, item.LatestApproved, item.Deprecated = version.Status, version.ID == parent.ActiveVersion, deprecated
+	item.EnabledAfterScan = enabledAfterImport(version, parent)
 	item.Provenance = &SkillProvenanceSummary{SourceID: source.ID, SourcePath: source.SourceRef, ContentHash: source.ContentHash, ImportedBy: source.CreatedBy, ImportedAt: source.CreatedAt, Origin: version.SkillOrigin}
 	return item, nil
 }
