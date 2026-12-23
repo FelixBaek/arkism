@@ -353,31 +353,50 @@ func TestManagedMCPClientCountsAsConnected(t *testing.T) {
 	}
 }
 
-// Server mode asks the server and counts the prompts that wait on this PC.
-func TestServerModeReportsUnreachableServerAndUnsentPrompts(t *testing.T) {
+// On a server install the hooks and MCP entries run the server's client and the queues live in the
+// state folder: that is connected, not broken, and --fix must not install a PC client over it.
+func TestServerInstallIsConnected(t *testing.T) {
 	f := healthy(t, http.StatusOK)
-	write(t, f.env.connPath, `{"mode": "server"}`, 0o600)
-	for _, name := range []string{"a.json", "b.json"} {
-		write(t, filepath.Join(f.env.folder(), "spool", "codex", name), `{"prompt": "SECRET"}`, 0o600)
-	}
-	f.env.probeServer = func() error { return errors.New("SECRET host") }
-	code, r, _ := f.run()
-	if c := find(t, r, "server.ssh"); code != 1 || c.Status != Fail || c.Fix == "" {
-		t.Fatalf("server: %d %+v", code, c)
-	}
-	if c := find(t, r, "unsent.codex"); c.Status != Warn || c.Details["unsent"] != float64(2) {
-		t.Fatalf("unsent: %+v", c)
-	}
-	// No connection file: a PC with the installed client warns, the server itself is not asked.
-	os.Remove(f.env.connPath)
-	if _, r, _ := f.run(); find(t, r, "server.ssh").Status != Warn {
-		t.Fatalf("no file: %+v", r.Checks)
-	}
+	server := filepath.Join(f.home, "srv", "bin", "arkism")
+	write(t, server, "#!/bin/sh\n", 0o755)
 	os.Remove(f.env.client())
-	_, r, _ = f.run()
-	for _, c := range r.Checks {
-		if c.ID == "server.ssh" {
-			t.Fatalf("server asked without a client: %+v", c)
-		}
+	os.RemoveAll(filepath.Join(f.home, ".codex"))
+	handler := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "env ARKISM_ORIGIN=claude_code " + server + " capture hook"}}}}
+	hooks := map[string]any{}
+	for _, ev := range hookEvents4 {
+		hooks[ev] = handler
+	}
+	settings := filepath.Join(f.home, ".claude", "settings.json")
+	write(t, settings, jsonText(t, map[string]any{"hooks": hooks}), 0o600)
+	write(t, filepath.Join(f.home, ".claude.json"), jsonText(t, map[string]any{"mcpServers": map[string]any{
+		"skill-router": map[string]any{"command": server, "args": []any{"skill-router"}}}}), 0o600)
+	if code, r, _ := f.run(); code != 1 || find(t, r, "client").Status != Fail || find(t, r, "agent.claude").Status != Fail {
+		t.Fatalf("a PC accepted a server path: %d %+v", code, r.Checks)
+	}
+
+	f.env.serverClient, f.env.stateDir = server, filepath.Join(f.home, "state")
+	write(t, filepath.Join(f.env.stateDir, "arkism-capture-pc-codex", "failed", "a.json"), `{"attempts": 5, "last_error": "http_503"}`, 0o600)
+	if err := os.MkdirAll(filepath.Join(f.env.stateDir, "arkism-capture"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(f.home, ".gemini"), 0o700); err != nil { // a folder nobody connected
+		t.Fatal(err)
+	}
+	code, r, raw := f.run()
+	if code != 0 || find(t, r, "client").Status != OK || find(t, r, "agent.claude").Status != OK || find(t, r, "agent.gemini").Status != Warn {
+		t.Fatalf("server install: %d %s", code, raw)
+	}
+	if find(t, r, "queue.server").Status != OK || find(t, r, "queue.pc-codex").Status != Warn {
+		t.Fatalf("server queues: %s", raw)
+	}
+
+	delete(hooks, "Stop")
+	write(t, settings, jsonText(t, map[string]any{"hooks": hooks}), 0o600)
+	code, r, raw = f.run("--fix")
+	if code != 1 || f.installs != 0 || find(t, r, "agent.claude").Status != Fail || !strings.Contains(find(t, r, "agent.claude").Fix, server) {
+		t.Fatalf("broken server hook: %d installs %d %s", code, f.installs, raw)
+	}
+	if c := find(t, r, "queue.pc-codex"); c.Status != OK || c.Details["spool"] != float64(1) {
+		t.Fatalf("requeue: %+v", c)
 	}
 }
