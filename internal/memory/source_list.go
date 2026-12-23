@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,22 +56,23 @@ func sourceListBinding(in SourceListInput) string {
 
 // validSearchQuery bounds the words of a list or conversation search in characters, as the API
 // description counts them: a byte bound left Korean a third of the room.
+const searchQueryNeed = "at most 256 characters, not only spaces, no control characters and no secret"
+
 func validSearchQuery(q string) bool {
 	return utf8.ValidString(q) && utf8.RuneCountInString(q) <= 256
 }
 func normalizeSourceList(in SourceListInput) (SourceListInput, *keysetCursor, error) {
-	if !validSearchQuery(in.Query) || strings.IndexFunc(in.Query, unicode.IsControl) >= 0 || containsSecret(in.Query) {
-		return in, nil, ErrInvalid
-	}
-	if in.Query != "" && strings.TrimSpace(in.Query) == "" {
-		return in, nil, ErrInvalid
+	if !validMemoryListQuery(in.Query) {
+		return in, nil, invalidf("q: %s", searchQueryNeed)
 	}
 	in.Query = strings.TrimSpace(in.Query)
 	if in.Limit == 0 {
 		in.Limit = 20
 	}
-	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.Limit < 1 || in.Limit > 100 || in.Kind != "" && !validCreateKind("sources", in.Kind) || in.OriginProduct != "" && (!originProductPattern.MatchString(in.OriginProduct) || containsSecret(in.OriginProduct)) {
-		return in, nil, ErrInvalid
+	if e := checkFields(scopeRule(in.Scope), noSecretRule("scope", structuredText(in.Scope)), rangeRule("limit", in.Limit, 1, 100),
+		fieldRule{in.Kind == "" || validCreateKind("sources", in.Kind), "kind", "not a kind of source"},
+		fieldRule{in.OriginProduct == "" || originProductPattern.MatchString(in.OriginProduct) && !containsSecret(in.OriginProduct), "origin_product", "not a product name"}); e != nil {
+		return in, nil, e
 	}
 	if e := normalizeSourceListTimes(&in); e != nil {
 		return in, nil, e
@@ -92,30 +91,30 @@ func normalizeSourceListTimes(in *SourceListInput) error {
 		if *field != nil {
 			at := (**field).UTC().Truncate(time.Millisecond)
 			if at.IsZero() || at.Year() < 1 || at.Year() > 9999 {
-				return ErrInvalid
+				return invalidf("collected_from, collected_to: must be in the years 1 to 9999")
 			}
 			*field = &at
 		}
 	}
 	if in.CollectedFrom != nil && in.CollectedTo != nil && !in.CollectedFrom.Before(*in.CollectedTo) {
-		return ErrInvalid
+		return invalidf("collected_from: must be before collected_to")
 	}
 	return nil
 }
 func decodeKeysetCursor(raw, binding string) (*keysetCursor, error) {
 	if len(raw) > 2048 || strings.IndexFunc(raw, unicode.IsSpace) >= 0 {
-		return nil, ErrInvalid
+		return nil, errPageCursor
 	}
 	data, e := base64.RawURLEncoding.Strict().DecodeString(raw)
 	if e != nil {
-		return nil, ErrInvalid
+		return nil, errPageCursor
 	}
 	var after keysetCursor
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	var extra any
 	if dec.Decode(&after) != nil || dec.Decode(&extra) != io.EOF || after.Binding != binding || after.ID == "" || len(after.ID) > 256 || strings.IndexFunc(after.ID, unicode.IsControl) >= 0 || containsSecret(after.ID) || after.At.IsZero() || !after.At.Equal(after.At.Truncate(time.Millisecond)) {
-		return nil, ErrInvalid
+		return nil, errPageCursor
 	}
 	return &after, nil
 }
@@ -235,23 +234,18 @@ func (s *Service) scanSourceList(ctx context.Context, token string, in SourceLis
 
 func parseSourceListQuery(raw string) (SourceListInput, error) {
 	var in SourceListInput
-	q, e := url.ParseQuery(raw)
+	q, e := queryParams(raw, "workspace_id", "project_id", "user_id", "agent_id", "kind", "origin_product", "collected_from", "collected_to", "limit", "cursor", "q")
 	if e != nil {
-		return in, ErrInvalid
-	}
-	for key, values := range q {
-		if len(values) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "kind", "origin_product", "collected_from", "collected_to", "limit", "cursor", "q"}, key) {
-			return in, ErrInvalid
-		}
+		return in, e
 	}
 	if q.Has("q") && strings.TrimSpace(q.Get("q")) == "" {
-		return in, ErrInvalid
+		return in, invalidf("q: empty; leave it out instead")
 	}
 	in = SourceListInput{Query: q.Get("q"), Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, Kind: q.Get("kind"), OriginProduct: q.Get("origin_product"), Cursor: q.Get("cursor"), Limit: 20}
 	if values, ok := q["limit"]; ok {
 		in.Limit, e = strconv.Atoi(values[0])
 		if e != nil || in.Limit < 1 {
-			return in, ErrInvalid
+			return in, checkFields(rangeRule("limit", 0, 1, 100))
 		}
 	}
 	for _, field := range []struct {
@@ -261,7 +255,7 @@ func parseSourceListQuery(raw string) (SourceListInput, error) {
 		if value, ok := q[field.key]; ok {
 			at, e := time.Parse(time.RFC3339Nano, value[0])
 			if e != nil {
-				return in, ErrInvalid
+				return in, invalidf("%s: must be a time such as 2026-01-02T15:04:05Z", field.key)
 			}
 			*field.target = &at
 		}

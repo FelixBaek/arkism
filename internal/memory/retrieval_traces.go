@@ -239,20 +239,19 @@ func decodeRetrievalTraceCursor(raw string) (*retrievalTraceCursor, error) {
 	return &c, nil
 }
 
-func validRetrievalTraceQuery(q *RetrievalTraceQuery) bool {
+func retrievalTraceQueryError(q *RetrievalTraceQuery) error {
 	if q.Limit == 0 {
 		q.Limit = retrievalTraceListDefault
 	}
-	kindOK := q.Kind == "" || q.Kind == RetrievalTraceRecall || q.Kind == RetrievalTraceSkillRoute
-	return validScope(q.Scope) && kindOK && q.Limit >= 1 && q.Limit <= retrievalTraceListMax
+	return checkFields(scopeRule(q.Scope), oneOfRule("kind", q.Kind, "", RetrievalTraceRecall, RetrievalTraceSkillRoute), rangeRule("limit", q.Limit, 1, retrievalTraceListMax))
 }
 
 // ListRetrievalTraces pages the space's retrieval traces, newest first. Only a person reads them:
 // the queries are what people and their agents asked.
 func (s *Service) ListRetrievalTraces(ctx context.Context, token string, q RetrievalTraceQuery) (RetrievalTracePage, error) {
 	out := RetrievalTracePage{Authority: AuthorityDataOnly, Items: []RetrievalTrace{}}
-	if !validRetrievalTraceQuery(&q) {
-		return out, ErrInvalid
+	if err := retrievalTraceQueryError(&q); err != nil {
+		return out, err
 	}
 	after, err := decodeRetrievalTraceCursor(q.Cursor)
 	if err != nil {
@@ -294,7 +293,7 @@ func retrievalTraceRoutes(mux routeRegistrar, s *Service) {
 		if v := q.Get("limit"); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil {
-				respond(w, nil, ErrInvalid)
+				respond(w, nil, checkFields(rangeRule("limit", 0, 1, retrievalTraceListMax)))
 				return
 			}
 			in.Limit = n

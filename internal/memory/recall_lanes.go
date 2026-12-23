@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"sync"
@@ -189,15 +190,21 @@ func (s *Service) recallClock(in SearchInput) time.Time {
 }
 
 // boundRecallOptions checks the timezone and recall-only options and fills the graph depth default.
-func boundRecallOptions(in *SearchInput) bool {
-	if !validTimezone(in.Timezone) || in.QueryTime != nil && (in.QueryTime.Year() < 1970 || in.QueryTime.Year() > 9999) {
-		return false
-	}
+func boundRecallOptions(in *SearchInput) error {
 	if in.GraphDepth == 0 {
 		in.GraphDepth = 2
 	}
-	return in.GraphDepth >= 1 && in.GraphDepth <= graphDepthMax && in.MinScore >= 0 && in.MinScore <= 1 && validInclude(in.Include, in.IncludeOptions) &&
-		validLaneWeights(in.LaneWeights) && in.TemporalWindow.valid() && in.validTemporalWindows() && in.MinScores.valid()
+	return checkFields(
+		fieldRule{validTimezone(in.Timezone), "timezone", "must be a time zone name such as Asia/Seoul"},
+		fieldRule{in.QueryTime == nil || in.QueryTime.Year() >= 1970 && in.QueryTime.Year() <= 9999, "query_time", "must be in the years 1970 to 9999"},
+		rangeRule("graph_depth", in.GraphDepth, 1, graphDepthMax),
+		fieldRule{in.MinScore >= 0 && in.MinScore <= 1, "min_score", "must be 0 to 1"},
+		fieldRule{validInclude(in.Include, in.IncludeOptions), "include", fmt.Sprintf("must be %s, each once, and include_options only for a part in include, 1 to %d tokens", orList(includeParts), includeTokensMax)},
+		fieldRule{validLaneWeights(in.LaneWeights), "lane_weights", "unknown lane or weight out of range"},
+		fieldRule{in.TemporalWindow.valid(), "temporal_window", "from must be before to"},
+		fieldRule{in.validTemporalWindows(), "temporal_windows", "up to four, each with from before to, and not with temporal_window"},
+		fieldRule{in.MinScores.valid(), "min_scores", "each must be 0 to 1"},
+	)
 }
 
 func hitKey(h Hit) string { return h.Origin + ":" + h.Collection + ":" + h.ID }

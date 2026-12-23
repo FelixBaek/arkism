@@ -45,6 +45,7 @@ func TestDecodeNamesTheBadField(t *testing.T) {
 	for in, want := range map[string]string{
 		`{"limit":"x"}`:      "limit: wrong JSON type",
 		`{"nope":1}`:         `unknown field \"nope\"`,
+		`[1]`:                "body: wrong JSON type",
 		`{"limit":1`:         "body: JSON ends early",
 		``:                   "body: empty",
 		`{"limit":1}{"a":2}`: "more than one JSON value",

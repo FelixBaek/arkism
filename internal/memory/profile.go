@@ -28,7 +28,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,8 +121,11 @@ func (s *Service) GetProfile(ctx context.Context, token string, in ProfileInput)
 	if in.MaxTokens == 0 {
 		in.MaxTokens = profileDefaultTokens
 	}
-	if !validScope(in.Scope) || in.MaxTokens < profileMinTokens || in.MaxTokens > profileMaxTokens || !validProjectKey(in.ProjectKey) {
-		return Profile{}, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), rangeRule("max_tokens", in.MaxTokens, profileMinTokens, profileMaxTokens)); err != nil {
+		return Profile{}, err
+	}
+	if !validProjectKey(in.ProjectKey) {
+		return Profile{}, errProjectKey
 	}
 	actor, err := s.authorize(ctx, token, "read:memories", in.Scope, "", "")
 	if err != nil {
@@ -342,29 +344,26 @@ func renderProfile(sections []ProfileSection) string {
 
 // parseProfileQuery reads GET /v1/profile's query.
 func parseProfileQuery(raw string) (ProfileInput, error) {
-	q, err := url.ParseQuery(raw)
+	q, err := queryParams(raw, "workspace_id", "project_id", "user_id", "agent_id", "max_tokens", "project_key", "include_private", "include_sections")
 	if err != nil {
-		return ProfileInput{}, ErrInvalid
-	}
-	allowed := []string{"workspace_id", "project_id", "user_id", "agent_id", "max_tokens", "project_key", "include_private", "include_sections"}
-	for k, v := range q {
-		if len(v) != 1 || !slices.Contains(allowed, k) {
-			return ProfileInput{}, ErrInvalid
-		}
+		return ProfileInput{}, err
 	}
 	in := ProfileInput{Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, ProjectKey: q.Get("project_key")}
 	if v := q.Get("max_tokens"); v != "" {
 		if in.MaxTokens, err = strconv.Atoi(v); err != nil || in.MaxTokens == 0 {
-			return ProfileInput{}, ErrInvalid
+			return ProfileInput{}, checkFields(rangeRule("max_tokens", 0, profileMinTokens, profileMaxTokens))
 		}
 	}
-	for name, field := range map[string]*bool{"include_private": &in.IncludePrivate, "include_sections": &in.IncludeSections} {
-		switch q.Get(name) {
+	for _, f := range []struct {
+		name string
+		to   *bool
+	}{{"include_private", &in.IncludePrivate}, {"include_sections", &in.IncludeSections}} {
+		switch q.Get(f.name) {
 		case "", "false":
 		case "true":
-			*field = true
+			*f.to = true
 		default:
-			return ProfileInput{}, ErrInvalid
+			return ProfileInput{}, invalidf("%s: must be true or false", f.name)
 		}
 	}
 	return in, nil

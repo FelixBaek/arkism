@@ -273,7 +273,7 @@ func (s *Service) approvedMemories(ctx context.Context, token string, scope Scop
 func (s *Service) PlanDigests(ctx context.Context, token string, in DigestPlanInput) (DigestPlan, error) {
 	col, ok := digestCollection(in.Kind)
 	if !ok {
-		return DigestPlan{}, ErrInvalid
+		return DigestPlan{}, errDigestKind
 	}
 	d, err := s.digestAuthorize(ctx, token, "write", col, in.Scope, "")
 	if err != nil {
@@ -621,8 +621,8 @@ func (s *Service) RecallDigests(ctx context.Context, token string, in DigestReca
 	if in.Limit == 0 {
 		in.Limit = 3
 	}
-	if in.Limit < 1 || in.Limit > digestRecallMax || utf8.RuneCountInString(in.Query) > 1000 || !utf8.ValidString(in.Query) || containsSecret(in.Query) {
-		return DigestRecallPage{}, ErrInvalid
+	if err := checkFields(rangeRule("limit", in.Limit, 1, digestRecallMax), textRule("query", in.Query, 1000), noSecretRule("query", in.Query)); err != nil {
+		return DigestRecallPage{}, err
 	}
 	page, err := s.ListDigests(ctx, token, in.Scope, digestKindTopic, digestActive)
 	if err != nil {

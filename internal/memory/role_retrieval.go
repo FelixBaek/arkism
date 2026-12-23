@@ -27,8 +27,8 @@ func roleMemoryKinds(role string) []string {
 
 func (s *Service) SearchForRole(ctx context.Context, token string, in RoleSearchInput) (ContextBundle, error) {
 	kinds := roleMemoryKinds(in.Role)
-	if kinds == nil || in.Purpose != "" && in.Purpose != "answer" && in.Purpose != "knowledge" {
-		return ContextBundle{}, ErrInvalid
+	if err := checkFields(fieldRule{kinds != nil, "role", "must be researcher, implementer or reviewer"}, oneOfRule("purpose", in.Purpose, "", "answer", "knowledge")); err != nil {
+		return ContextBundle{}, err
 	}
 	if _, err := normalizeSearchCriteria(in.SearchCriteria); err != nil {
 		return ContextBundle{}, err
@@ -42,7 +42,7 @@ func (s *Service) SearchForRole(ctx context.Context, token string, in RoleSearch
 		}
 		// Empty means unconstrained to Search; reject instead of widening the request.
 		if len(narrowed) == 0 {
-			return ContextBundle{}, ErrInvalid
+			return ContextBundle{}, invalidf("kinds: this role reads %s only", orList(kinds))
 		}
 		kinds = narrowed
 	}

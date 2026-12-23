@@ -12,6 +12,9 @@ and `WireResponse*` schemas preserve JSON tags, types, pointer/slice/map
 nullability and omitempty. Open-ended JSON is explicit only for actual
 `json.RawMessage` / `any` values and map values; unknown types fail generation.
 The record envelope is documented as a record, not its nested payload alone.
+`request_bodies` in the same manifest gives a hand-written operation its body
+from the Go input type and leaves the rest of the operation as it is; a test
+fails when an operation that carries JSON has no body here.
 
 ```bash
 python tools/update_api_contracts.py --check

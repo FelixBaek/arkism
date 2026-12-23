@@ -1486,7 +1486,7 @@ func checkTransition(ctx context.Context, tx Tx, col string, in ChangeInput, r *
 		return reasonError{ErrConflict, fmt.Sprintf("status: the record is %q (or conflicted, or expired) and cannot take this change", r.Status)}
 	}
 	if transitionInvalid(col, in, *r, review, resolvedRejection) {
-		return invalidf("status: %q cannot change to %q", r.Status, in.Status)
+		return invalidf("status: %q cannot change to %q", r.Status, recallLabel(in.Status, 64))
 	}
 	if review == nil || in.Status != "rejected" {
 		if e := checkSources(ctx, tx, *r); e != nil {

@@ -116,17 +116,17 @@ func decodeArchiveCursor(in ArchiveSearchInput) (archiveSearchCursor, error) {
 		return c, nil
 	}
 	if len(in.After) > 2048 {
-		return c, ErrInvalid
+		return c, errPageCursor
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(in.After)
 	if err != nil {
-		return c, ErrInvalid
+		return c, errPageCursor
 	}
 	c = archiveSearchCursor{}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&c) != nil || !validArchiveCursor(c, in) {
-		return c, ErrInvalid
+		return c, errPageCursor
 	}
 	return c, nil
 }
@@ -591,8 +591,9 @@ func (s *Service) searchArchiveSlice(ctx context.Context, token string, in Archi
 	if in.Limit == 0 {
 		in.Limit = 20
 	}
-	if !validScope(in.Scope) || (in.Query == "" && in.ArchiveID == "") || (in.ArchiveID != "" && !sourceHashPattern.MatchString(in.ArchiveID)) || !validSearchQuery(in.Query) || in.Limit < 1 || in.Limit > 50 {
-		return empty, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), fieldRule{in.Query != "" || in.ArchiveID != "", "q", "required unless archive_id is given"}, textRule("q", in.Query, 256),
+		fieldRule{in.ArchiveID == "" || sourceHashPattern.MatchString(in.ArchiveID), "archive_id", "must be 64 lowercase hex characters"}, rangeRule("limit", in.Limit, 1, 50)); err != nil {
+		return empty, err
 	}
 	cursor, err := decodeArchiveCursor(in)
 	if err != nil {

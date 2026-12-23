@@ -122,10 +122,12 @@ func (s *Service) coreHTTPPatchV1SpacesConfig(w http.ResponseWriter, r *http.Req
 	respond(w, out, err)
 }
 
+type SpaceAliasInput struct {
+	Alias string `json:"alias"`
+}
+
 func (s *Service) coreHTTPPostV1SpacesAliases(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Alias string `json:"alias"`
-	}
+	var in SpaceAliasInput
 	if !decode(w, r, &in) {
 		return
 	}

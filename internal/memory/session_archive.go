@@ -637,8 +637,8 @@ func (s *Service) ListSessionArchives(ctx context.Context, token string, in Sess
 	if s.Repo == nil {
 		return SessionArchiveListOutput{}, ErrUnavailable
 	}
-	if !validScope(in.Scope) || in.Limit < 1 || in.Limit > sessionArchiveMaxLimit || !validSearchQuery(in.Query) {
-		return SessionArchiveListOutput{}, ErrInvalid
+	if e := checkFields(scopeRule(in.Scope), rangeRule("limit", in.Limit, 1, sessionArchiveMaxLimit), textRule("q", in.Query, 256)); e != nil {
+		return SessionArchiveListOutput{}, e
 	}
 	binding := in.binding()
 	var after *keysetCursor

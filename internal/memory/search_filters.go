@@ -154,16 +154,11 @@ func knownSearchKinds(collection string, kinds []string) error {
 }
 
 func normalizeSearchCriteria(in SearchCriteria) (SearchCriteria, error) {
-	if len(in.Kinds) > 16 || !validTags(in.Kinds) {
-		return in, ErrInvalid
-	}
-	for _, kind := range in.Kinds {
-		if !validRunLabel(kind, 64) || containsSecret(kind) {
-			return in, ErrInvalid
-		}
+	if len(in.Kinds) > 16 || !validTags(in.Kinds) || slices.ContainsFunc(in.Kinds, func(k string) bool { return !validRunLabel(k, 64) || containsSecret(k) }) {
+		return in, invalidf("kinds: up to 16 different names of at most 64 bytes")
 	}
 	if !validProjectKey(in.ProjectKey) {
-		return in, ErrInvalid
+		return in, errProjectKey
 	}
 	in.Kinds = slices.Clone(in.Kinds)
 	if in.Filters == nil {
@@ -171,8 +166,12 @@ func normalizeSearchCriteria(in SearchCriteria) (SearchCriteria, error) {
 	}
 	f := *in.Filters
 	in.Filters = &f
-	if !normalizeFilterLabels(&f) || !normalizeFilterIdentities(&f) || !normalizeFilterTimes(&f) {
-		return in, ErrInvalid
+	if err := checkFields(
+		fieldRule{normalizeFilterLabels(&f), "filters", "statuses, tags, tags_match or tag_groups has an unknown, repeated or too long value"},
+		fieldRule{normalizeFilterIdentities(&f), "filters", "created_by, generator_models, file_digests or saved_from has a repeated or malformed value"},
+		fieldRule{normalizeFilterTimes(&f), "filters", "each from time must be before its to time"},
+	); err != nil {
+		return in, err
 	}
 	if f.empty() {
 		in.Filters = nil
