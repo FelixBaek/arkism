@@ -1091,7 +1091,7 @@ func (s *Service) checkCreateTx(ctx context.Context, tx Tx, col string, in Creat
 			return e
 		}
 	}
-	if col == "memory_candidates" && (requiresGenerator(d.Role, col) || in.Generated || in.Generator != nil) {
+	if col == "memory_candidates" && aiWritten(d.Role, in) {
 		if e := reserveCandidate(ctx, tx, r.Scope, now, s.CandidateDailyLimit); e != nil {
 			return e
 		}
