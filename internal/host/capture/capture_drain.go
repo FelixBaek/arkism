@@ -230,10 +230,10 @@ func buildClaims(raw []any, userText string, related []map[string]any, users []a
 	return claims, err
 }
 
-// The server measures a claim's text, reason and subject in bytes (validCaptureClaimFields): a
-// clip in characters let a long Korean claim through as invalid_claim, and the claim was lost.
+// The server's limits (validCaptureClaimFields): it counts a claim's text in characters, but its reason
+// and subject in bytes. A claim over one of them is refused as invalid_claim and lost.
 const (
-	claimTextBytes    = 4000
+	claimTextRunes    = 4000
 	claimReasonBytes  = 500
 	claimSubjectBytes = 120
 )
@@ -253,7 +253,7 @@ func buildClaim(c map[string]any, text, userText string, related []map[string]an
 	if err != nil {
 		return nil, err
 	}
-	claim := map[string]any{"subject": claimSubject(c), "text": clipBytes(text, claimTextBytes), "kind": kind, "basis": basis,
+	claim := map[string]any{"subject": claimSubject(c), "text": head(text, claimTextRunes), "kind": kind, "basis": basis,
 		"reason": clipBytes(str(or(c["reason"], "")), claimReasonBytes)}
 	for _, f := range riskFields(c, basis, quote, text) {
 		claim[f.Key] = f.Value
