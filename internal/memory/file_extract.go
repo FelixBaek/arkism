@@ -334,9 +334,10 @@ func validExtractedClaim(c ExtractedClaim, source string) bool {
 		math.IsNaN(c.Confidence) || c.Confidence < 0 || c.Confidence > 1 || len(c.OccurredFrom) > 64 || len(c.OccurredTo) > 64 {
 		return false
 	}
-	quote := extractSpaces(c.EvidenceQuote)
-	// A quote the source does not contain is the model's own wording, not evidence.
-	if quote == "" || len(c.EvidenceQuote) > 1200 || !strings.Contains(extractSpaces(source), quote) {
+	// A quote the source does not contain is the model's own wording, not evidence. Spaces do not
+	// count: a PDF line may end inside a Korean word that the quote writes whole.
+	quote := strings.Join(strings.Fields(c.EvidenceQuote), "")
+	if quote == "" || len(c.EvidenceQuote) > 1200 || !strings.Contains(strings.Join(strings.Fields(source), ""), quote) {
 		return false
 	}
 	return true
