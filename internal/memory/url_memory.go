@@ -140,14 +140,16 @@ func (s *Service) fetchPage(ctx context.Context, u *url.URL) (string, string, er
 }
 
 // pageText reads a fetched body by its type: HTML by its main content, plain text and Markdown as is, PDF with the built-in reader.
+// Text is read in the charset the answer or the page declares.
 func pageText(contentType string, raw []byte) (string, string, error) {
-	kind, _, _ := mime.ParseMediaType(contentType)
+	kind, params, _ := mime.ParseMediaType(contentType)
 	switch kind {
 	case "text/html", "application/xhtml+xml":
-		src := strings.ToValidUTF8(string(raw), "")
-		return htmlTitle(src), htmlMainText(src), nil
+		src, err := decodeText(raw, params["charset"])
+		return htmlTitle(src), htmlMainText(src), err
 	case "text/plain", "text/markdown":
-		return "", strings.ToValidUTF8(string(raw), ""), nil
+		text, err := decodeText(raw, params["charset"])
+		return "", text, err
 	case "application/pdf":
 		pages, _, err := builtinPages(".pdf", raw)
 		return "", strings.Join(pages, "\n\n"), err

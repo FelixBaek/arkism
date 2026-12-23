@@ -21859,7 +21859,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -43028,7 +43028,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -43326,7 +43326,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type",
+            "description": "unsupported_media_type, or unsupported_encoding when the text names no charset that can be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -44288,7 +44288,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -62065,6 +62065,7 @@
               "flow_legacy_run",
               "effect_outcome_unknown",
               "unsupported_media_type",
+              "unsupported_encoding",
               "defense_blocked",
               "extraction_disabled",
               "no_extractable_text",

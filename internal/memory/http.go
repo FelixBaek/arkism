@@ -372,7 +372,7 @@ func flowErrorResponse(e error) (string, int) {
 	return "", 0
 }
 
-// featureErrorResponse maps the errors of features with their own codes (flows, connectors).
+// featureErrorResponse maps the errors of features with their own codes (flows, imports, connectors).
 func featureErrorResponse(e error) (string, int) {
 	if code, status := flowErrorResponse(e); status != 0 {
 		return code, status
@@ -380,8 +380,8 @@ func featureErrorResponse(e error) (string, int) {
 	if errors.Is(e, errURLFetch) {
 		return "url_fetch_failed", 502
 	}
-	if errors.Is(e, ErrSkillIDTaken) {
-		return "skill_id_taken", http.StatusConflict
+	if errors.Is(e, errUnsupportedEncoding) {
+		return "unsupported_encoding", http.StatusUnsupportedMediaType
 	}
 	return connectorErrorResponse(e)
 }

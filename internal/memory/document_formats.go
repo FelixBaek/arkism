@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 const (
@@ -45,7 +44,7 @@ const (
 
 var errUnsupportedFormat = errors.New("unsupported document format")
 
-// documentFormat is one known extension; read nil means UTF-8 text kept as is.
+// documentFormat is one known extension; read nil means text kept as is.
 type documentFormat struct {
 	mime string
 	read func([]byte) ([]string, bool, error)
@@ -306,10 +305,11 @@ func builtinPages(ext string, raw []byte) ([]string, bool, error) {
 	case known && f.read != nil:
 		return f.read(raw)
 	case known:
-		if !utf8.Valid(raw) || slices.Contains(raw, 0) {
-			return nil, false, ErrInvalid
+		content, err := decodeText(raw, "")
+		if err != nil {
+			return nil, false, err
 		}
-		text, failed := normalizeKnowledgeContent(string(raw), ext)
+		text, failed := normalizeKnowledgeContent(content, ext)
 		if failed {
 			return nil, false, ErrInvalid
 		}
@@ -328,13 +328,14 @@ func pdfPages(raw []byte) ([]string, bool, error) {
 	return pages, true, err
 }
 
-// textPage reads a UTF-8 text format through convert into one page.
+// textPage reads a text format through convert into one page.
 func textPage(convert func(string) (string, error)) func([]byte) ([]string, bool, error) {
 	return func(raw []byte) ([]string, bool, error) {
-		if !utf8.Valid(raw) || slices.Contains(raw, 0) {
-			return nil, false, ErrInvalid
+		content, err := decodeText(raw, "")
+		if err != nil {
+			return nil, false, err
 		}
-		text, err := convert(strings.ReplaceAll(string(raw), "\r\n", "\n"))
+		text, err := convert(strings.ReplaceAll(content, "\r\n", "\n"))
 		if err == nil && strings.TrimSpace(text) == "" {
 			err = ErrInvalid
 		}
