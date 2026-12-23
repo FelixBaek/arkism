@@ -80,6 +80,7 @@ window.ArkismMemoryTime = (ctx) => {
   function paintLine() {
     shownRows = [];
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
+    $("#chips button[type=submit]")?.toggleAttribute("disabled", busy);
     const status = el("p", "meta original-notice"); status.setAttribute("role", "status");
     status.textContent = busy ? "시간순 기억을 찾는 중…" : error || (!searched ? "언제 있었던 일인지 적어 보세요. 예: 지난주, 10월 말, 어제 배포" : win ? `‘${win.phrase}’ · ${day(Date.parse(win.from))} ~ ${day(Date.parse(win.to) - 1)}` : "시간 표현을 찾지 못해 내용으로만 찾았어요. 날짜를 같이 적으면 그때 일을 먼저 보여 줘요.");
     table.append(status);
@@ -89,7 +90,7 @@ window.ArkismMemoryTime = (ctx) => {
       table.append(tries);
     }
     if (error) { const again = button("다시 찾기", "small", null, () => void load()); again.disabled = busy; table.append(again); }
-    if (!searched || busy || error) { $("#chips button[type=submit]")?.toggleAttribute("disabled", busy); return; }
+    if (!searched || busy || error) return;
     const counts = { all: rows.length, facts: 0, events: 0, observations: 0 }; for (const h of rows) counts[laneOf(h)]++;
     const chips = el("div", "chips mem-time-lanes"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "기억 종류");
     for (const [k, label] of Object.entries(LANES)) {

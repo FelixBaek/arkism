@@ -366,6 +366,15 @@ test("시간순 says when no time was found, retries a failure and drops stale a
   }
   reply = hits([], week); dom.buttons(h.$("#table"), "다시 찾기")[0].click(); await dom.flush();
   assert.match(h.$("#table").textContent, /‘지난주’/);
+  // a finished search leaves the form ready for the next one
+  const go = h.$("#chips button[type=submit]"), q = h.$("#chips form input");
+  assert.equal(go.disabled, false);
+  reply = hits([{ id: "b", collection: "memories", text: "새 답" }], { ...week, phrase: "어제" });
+  dom.input(q, "어제"); h.$("#chips form").requestSubmit();
+  assert.equal(go.disabled, true);
+  await dom.flush();
+  assert.match(h.$("#table").textContent, /‘어제’.*새 답/s);
+  assert.equal(go.disabled, false);
   let release; reply = new Promise((r) => { release = r; });
   const { view: v2, state: s2 } = lineView(async () => reply);
   v2.draw(); dom.input(h.$("#chips form input"), "어제"); h.$("#chips form").requestSubmit();
