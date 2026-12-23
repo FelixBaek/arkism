@@ -130,6 +130,10 @@ func TestImportSessionsDryRunCallsNoModel(t *testing.T) {
 	if _, err := os.Stat(siLedgerFile()); !os.IsNotExist(err) {
 		t.Fatal("dry run wrote the ledger")
 	}
+	capAgentOff = func(string) bool { return true }
+	if c = counts(runImport(t)); c["ignored"] != 3.0 || c["to_read"] != 0.0 {
+		t.Fatal("read the sessions of an agent that is off", c)
+	}
 }
 
 func TestImportSessionsRunIsResumableAndIdempotent(t *testing.T) {

@@ -475,7 +475,7 @@ func process(job map[string]any, persist func() error) (err error) {
 	if _, err := loadSpaceConfig(); err != nil { // without the settings a turn could be dropped or sent against them
 		return err
 	}
-	if sessionProcessorOn() {
+	if sessionProcessing() {
 		return sessionProcess(job, persist, origin)
 	}
 	if users, err = sanitizeLegacyUsers(job, users, persist); err != nil {
@@ -574,9 +574,13 @@ func sanitizeLegacyUsers(job map[string]any, users []any, persist func() error) 
 
 // cuedUsers is the turns whose text carries a memory cue; a malformed turn panics into recovered.
 func cuedUsers(users []any) []any {
+	cue := cueRE
+	if !extractionOn() { // only what the user asked to remember, as the server takes it
+		cue = rememberRE
+	}
 	var cued []any
 	for _, u := range users {
-		if cueRE.MatchString(u.(map[string]any)["text"].(string)) {
+		if cue.MatchString(u.(map[string]any)["text"].(string)) {
 			cued = append(cued, u)
 		}
 	}

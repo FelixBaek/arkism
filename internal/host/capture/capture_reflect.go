@@ -368,7 +368,7 @@ type chat struct {
 
 func stem(p string) string { return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) }
 
-// chats are the conversations of every agent whose reflection is on.
+// chats are the conversations of every agent; the caller leaves out an agent that is off.
 func chats() ([]chat, error) {
 	var out []chat
 	add := func(pattern, origin string, read func(string, int64) (readResult, error)) error {
@@ -383,17 +383,13 @@ func chats() ([]chat, error) {
 		}
 		return nil
 	}
-	if !capAgentOff("claude_code") {
-		if err := add(filepath.Join(globEscape(capProjects), "*", "*.jsonl"), "claude_code", readClaude); err != nil {
-			return nil, err
-		}
+	if err := add(filepath.Join(globEscape(capProjects), "*", "*.jsonl"), "claude_code", readClaude); err != nil {
+		return nil, err
 	}
-	if !capAgentOff("codex") {
-		if err := add(filepath.Join(globEscape(capCodexSessions), "*", "*", "*", "*.jsonl"), "codex", readCodex); err != nil {
-			return nil, err
-		}
+	if err := add(filepath.Join(globEscape(capCodexSessions), "*", "*", "*", "*.jsonl"), "codex", readCodex); err != nil {
+		return nil, err
 	}
-	if !capAgentOff("zcode") && exists(capZcodeDB) {
+	if exists(capZcodeDB) {
 		db, err := openRO(capZcodeDB)
 		if err != nil {
 			return nil, err
@@ -781,7 +777,7 @@ func reflectSession(c chat, start int64, existing existingLessons, dryRun bool, 
 	}
 	if skipped, err := chatSkipped(c); err != nil {
 		return 0, false, err
-	} else if skipped {
+	} else if skipped || capAgentOff(c.origin) || !extractionOn() {
 		return r.end, true, nil // passed over for good: coming back must not send it after all
 	}
 	if r.users < 2 {
@@ -835,15 +831,10 @@ func reflectRun(dryRun bool, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	active, err := lessons("active")
+	existing, err := loadLessons()
 	if err != nil {
 		return err
 	}
-	waiting, err := lessons("candidate")
-	if err != nil {
-		return err
-	}
-	existing := existingLessons{active, waiting, knownLessons(active, waiting)}
 	all, err := chats()
 	if err != nil {
 		return err
@@ -886,6 +877,19 @@ func reflectRun(dryRun bool, stdout io.Writer) error {
 		return err
 	}
 	return classifyWaiting(stdout)
+}
+
+// loadLessons reads the lessons a reflection compares with, once the space's settings are known.
+func loadLessons() (existingLessons, error) {
+	if _, err := loadSpaceConfig(); err != nil {
+		return existingLessons{}, err
+	}
+	active, err := lessons("active")
+	if err != nil {
+		return existingLessons{}, err
+	}
+	waiting, err := lessons("candidate")
+	return existingLessons{active, waiting, knownLessons(active, waiting)}, err
 }
 
 // loadReflectState reads reflect.json: how far each chat was reflected on (empty when absent).

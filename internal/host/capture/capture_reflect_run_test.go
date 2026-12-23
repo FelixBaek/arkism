@@ -206,7 +206,7 @@ func TestCaptureReflectRunSkipsHeadlessAndKeepsGoingPastAFailure(t *testing.T) {
 	}
 }
 
-func TestCaptureReflectLeavesOutPausedAndExcludedChats(t *testing.T) {
+func TestCaptureReflectLeavesOutChatsWhileCaptureIsOff(t *testing.T) {
 	dir := capFake(t)
 	projects := reflectDirs(t)
 	reflectServer(t)
@@ -248,6 +248,14 @@ func TestCaptureReflectLeavesOutPausedAndExcludedChats(t *testing.T) {
 	appendRows(t, open, row(dir, "비밀 다섯"), row(dir, "비밀 여섯"))
 	run()
 	os.WriteFile(settings, []byte(`{}`), 0o600)
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"extraction_enabled": false}, nil }
+	appendRows(t, open, row(dir, "비밀 일곱"), row(dir, "비밀 여덟"))
+	run()
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"extraction_enabled": true}, nil }
+	capAgentOff = func(string) bool { return true }
+	appendRows(t, open, row(dir, "비밀 아홉"), row(dir, "비밀 열"))
+	run()
+	capAgentOff = func(string) bool { return false }
 	appendRows(t, open, row(dir, "뒤 하나"), row(dir, "뒤 둘"))
 	appendRows(t, excluded, row(dir, "뒤 셋"), row(dir, "뒤 넷"))
 	run()
@@ -310,7 +318,7 @@ func TestCaptureReflectRunBusyLockAndBadStateAndServerErrors(t *testing.T) {
 	}
 }
 
-func TestCaptureChatsListsEveryAgentWhoseReflectionIsOn(t *testing.T) {
+func TestCaptureChatsListsEveryAgent(t *testing.T) {
 	capFake(t)
 	projects := reflectDirs(t)
 	claude := writeSession(t, projects, "cs", row(userRow, "안녕"))
@@ -353,10 +361,6 @@ func TestCaptureChatsListsEveryAgentWhoseReflectionIsOn(t *testing.T) {
 	}
 	if all[1].sid != "rollout-x" {
 		t.Fatal(all[1])
-	}
-	capAgentOff = func(origin string) bool { return origin != "codex" }
-	if all, err := chats(); err != nil || len(all) != 1 || all[0].origin != "codex" {
-		t.Fatal(all, err)
 	}
 }
 

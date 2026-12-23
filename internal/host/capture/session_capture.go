@@ -18,6 +18,9 @@ import (
 // sessionProcessorOn: ARKISM_SESSION_PROCESSOR=1 replaces cue extraction and reflect with the processor.
 func sessionProcessorOn() bool { return os.Getenv("ARKISM_SESSION_PROCESSOR") == "1" }
 
+// sessionProcessing: a job goes to the session processor, which is automatic extraction too.
+func sessionProcessing() bool { return sessionProcessorOn() && extractionOn() }
+
 // sessionTokenFile points the capture client at the harness service credential: the processor's
 // automated capture must never run as the owner. With automated false (a command a person types)
 // the person's credential stays and only the shared audience partition is selected.
