@@ -36,6 +36,7 @@ validated local cache, runtime projection and usage evidence.
   arkism skills inventory [--root LABEL=DIR ...]
   arkism skills resolve REF [REF ...]      # needs ARKISM_URL/ARKISM_API_TOKEN
                                           # and ARKISM_SKILL_SCOPE, e.g. {"workspace_id":"w","project_id":"p"}
+                                          # REF is SKILL_ID@N or SKILL_ID@latest-approved
   arkism skills project REF --runtime codex --target DIR
   arkism skills canary start|evaluate SKILL_ID ...   # see: arkism skills canary
 `
@@ -710,7 +711,7 @@ func (c *hubClient) resolveCanary(refs []string, trialID, runtime, canary string
 				c.discard(ref)
 			}
 		}
-		return nil, hubErr("hub_error", strconv.Itoa(code))
+		return nil, hubErr("hub_error", strings.TrimPrefix(host.WithServerReason(err).Error(), "HTTP Error "))
 	} else if errors.As(err, &offline) {
 		if trialID != "" {
 			return nil, hubErr("trial_unavailable_offline", "")
@@ -1177,12 +1178,16 @@ func cliClient() (*hubClient, error) {
 }
 
 func skillsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
+	if len(args) == 0 {
 		fmt.Fprint(stderr, skillsUsage)
 		return 2
 	}
 	if args[0] == "canary" {
 		return skillCanaryMain(args[1:], stdout, stderr)
+	}
+	if slices.Contains(args, "-h") || slices.Contains(args, "--help") {
+		_, _ = io.WriteString(stdout, skillsUsage)
+		return 0
 	}
 	p := newArgs("skills "+args[0], stderr)
 	var err error
@@ -1208,7 +1213,7 @@ func skillsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if c, err = cliClient(); err == nil {
 			if items, err = c.resolve(p.pos, "", ""); err == nil {
 				printJSON(stdout, items, 2)
-				return 0
+				return refsExitCode(items, stderr)
 			}
 		}
 	case "project":
@@ -1233,6 +1238,23 @@ func skillsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, err)
 	return 1
+}
+
+// refsExitCode is 1 when the hub refused a ref; each refused one is named on stderr.
+func refsExitCode(items []map[string]any, stderr io.Writer) int {
+	code := 0
+	for _, item := range items {
+		if !truthy(item["error"]) {
+			continue
+		}
+		code = 1
+		hint := ""
+		if item["error"] == "invalid_ref" {
+			hint = "; write SKILL_ID@N or SKILL_ID@latest-approved"
+		}
+		fmt.Fprintf(stderr, "%s: %s%s\n", pyStr(item["ref"]), pyStr(item["error"]), hint)
+	}
+	return code
 }
 
 func inventoryReport(roots []skillRoot) host.Obj {

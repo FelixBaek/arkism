@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"time"
 
@@ -30,6 +31,10 @@ Needs ARKISM_URL, ARKISM_API_TOKEN (a person's token) and ARKISM_SKILL_SCOPE.
 `
 
 func skillCanaryMain(args []string, stdout, stderr io.Writer) int {
+	if slices.Contains(args, "-h") || slices.Contains(args, "--help") {
+		_, _ = io.WriteString(stdout, skillCanaryUsage)
+		return 0
+	}
 	if len(args) == 0 || (args[0] != "start" && args[0] != "evaluate") {
 		fmt.Fprint(stderr, skillCanaryUsage)
 		return 2
