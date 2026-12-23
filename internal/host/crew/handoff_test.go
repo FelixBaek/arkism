@@ -278,7 +278,7 @@ func TestHandoffKeepsTheLastSkillUnchanged(t *testing.T) {
 
 func TestHandoffNamesTheServersReason(t *testing.T) {
 	refuse := func(code int, body string) error {
-		return withServerReason(&host.HTTPError{Code: code, Body: []byte(body)})
+		return host.WithServerReason(&host.HTTPError{Code: code, Body: []byte(body)})
 	}
 	for _, tc := range []struct {
 		err  error

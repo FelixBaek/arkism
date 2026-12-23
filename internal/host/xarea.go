@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -123,6 +124,13 @@ var (
 		return nil, errNotPorted
 	}
 )
+
+// SkillHeld: the security check judged this skill dangerous and no person has turned it on for agent. For an
+// agent without a name, any agent it is on for is enough, as in routing.
+func SkillHeld(item map[string]any, agent string) bool {
+	on, risky := item["enabled_after_scan"].([]any)
+	return risky && !slices.Contains(on, any(agent)) && (agent != "" || len(on) == 0)
+}
 
 // ReadJSONFile reads a small JSON file; anything missing, larger than limit or invalid is {}.
 func ReadJSONFile(path string, limit int64) map[string]any {

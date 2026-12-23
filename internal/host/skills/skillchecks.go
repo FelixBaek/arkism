@@ -468,12 +468,7 @@ func check(agent, folder, digest string) host.Obj {
 	bScore, bIssues := builtinQuality(folder)
 	bFindings := builtinSecurity(folder)
 	bRisk, bVerdict := builtinVerdict(bFindings)
-	var bTop []string
-	for _, f := range bFindings {
-		if l := f.label(); !containsStr(bTop, l) && len(bTop) < 3 {
-			bTop = append(bTop, l)
-		}
-	}
+	bTop := topFindings(bFindings)
 	qScore, qGrade := bScore, builtinGrade(bScore)
 	// SkillSpector refuses a symlinked input; ~/.agents/skills links into the skills repo.
 	resolved := folder

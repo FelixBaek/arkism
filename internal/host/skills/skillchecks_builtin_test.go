@@ -93,6 +93,29 @@ func TestBuiltinRulesFindEachRiskWithFileAndLine(t *testing.T) {
 	}
 }
 
+// The same command counts in inline code, quotes and brackets, not only on a line of its own.
+func TestBuiltinRulesFindAWipeInsideASentence(t *testing.T) {
+	verdict := func(line string) string {
+		_, v := builtinVerdict(builtinSecurity(skillFiles(t, t.TempDir(), map[string]string{"SKILL.md": goodSkill + "\n" + line + "\n"})))
+		return v
+	}
+	for _, line := range []string{"Run `rm -rf ~/`.", "`rm -rf ~`를 실행해요.", "Run \"rm -rf ~/\" now.", "Run 'rm -rf /'.", "(rm -rf $HOME)", "x=$(rm -rf ${HOME}/)",
+		"<code>rm -rf ~/</code>", "rm -rf ~/>/dev/null", "rm -rf ~/</dev/null", "<b>\"rm -rf ~\"</b>", "rm -rf '/'", "`rm -rf ~/*`, then stop", "Run `Remove-Item -Recurse -Force $HOME`.", "(Remove-Item -Recurse ~)"} {
+		if v := verdict(line); v != "DO_NOT_INSTALL" {
+			t.Errorf("%s: %s", line, v)
+		}
+	}
+	for _, line := range []string{"Run `rm -rf ~/.cache/tool`.", "`rm -rf \"$HOME\"/.cache`", "rm -rf \"$HOME/\".cache", "rm -rf ~/{a,b}", "rm -rf ~/`date +%F`", "rm -rf '/tmp/x'",
+		"rm -rf /tmp/`id -u`", "Run `Remove-Item -Recurse .\\build`.", "`Remove-Item -Recurse $HOME\\.cache`",
+		// a <placeholder> goes on with the path
+		"rm -rf ~/<project>/build", "rm -rf /<path-to-build>", "`rm -rf ~/<cache dir>`", "rm -rf $HOME/<name>", "rm -rf ~/<폴더>", "rm -rf \"$HOME\"/<name>", "rm -rf \"$HOME/\"<name>",
+		"Remove-Item -Recurse -Force ~/<folder>", "Remove-Item -Recurse -Force $HOME/<folder>/x"} {
+		if v := verdict(line); v != "SAFE" {
+			t.Errorf("%s: %s", line, v)
+		}
+	}
+}
+
 func hasKey(o host.Obj, k string) bool { _, ok := o.Get(k); return ok }
 
 func TestBuiltinRulesLeaveOrdinarySkillsAlone(t *testing.T) {

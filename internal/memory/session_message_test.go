@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 type sessionMessageFake struct{ *fakeRepo }
@@ -78,6 +79,43 @@ func TestSessionMessageSendIsIdempotentPerEvent(t *testing.T) {
 	}
 	if n := len(f.repo.rows(colSessionMessages)); n != 1 {
 		t.Fatalf("rows = %d", n)
+	}
+}
+
+// The same words sent again after they were read are news: "tests pass" may be said after every run.
+func TestSameMessageIsDeliveredAgainOnceRead(t *testing.T) {
+	f := sessionMessageFixture(t)
+	key := SessionMessageContentKey("claude-1", "codex-1", "tests pass")
+	var last time.Time
+	take := func(want int) {
+		t.Helper()
+		time.Sleep(2 * time.Millisecond) // the store keeps milliseconds
+		got, err := f.svc.TakeSessionMessages(testCtx, f.agent, SessionMessageTakeInput{Scope: scopeA, Session: "codex-1"})
+		if err != nil || len(got.Items) != want || want > 0 && got.Items[0].Text != "tests pass" {
+			t.Fatalf("take = %+v, %v; want %d", got, err, want)
+		}
+		if want > 0 {
+			if !got.Items[0].CreatedAt.After(last) {
+				t.Fatalf("sent at %v, the message before it at %v", got.Items[0].CreatedAt, last)
+			}
+			last = got.Items[0].CreatedAt
+		}
+	}
+	for range 3 {
+		for range 2 { // still waiting: the second call is a retry of the first
+			if _, err := sendSessionMessage(f, f.agent, key, "codex-1", "tests pass"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		take(1)
+		take(0)
+	}
+	// A caller's own event id names one sending, so its retry never arrives twice.
+	for _, want := range []int{1, 0} {
+		if _, err := sendSessionMessage(f, f.agent, "evt-1", "codex-1", "tests pass"); err != nil {
+			t.Fatal(err)
+		}
+		take(want)
 	}
 }
 

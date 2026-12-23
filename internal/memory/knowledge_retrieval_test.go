@@ -143,8 +143,8 @@ func TestKnowledgeRetrievalBudgetScopeAndLifecycle(t *testing.T) {
 	b = knowledgeActivate(t, f, b)
 	req.MaxTokens = 256
 	r, e := f.svc.RetrieveKnowledge(testCtx, f.work, req)
-	if e != nil || len(r.Context.Items) != 0 {
-		t.Fatalf("budget: %v", e)
+	if e != nil || len(r.Context.Items) != 1 {
+		t.Fatalf("the smallest budget holds one short passage: %v %+v", e, r.Context.Items)
 	}
 	req.MaxTokens = 4096
 	for _, scope := range []Scope{{WorkspaceID: "other", ProjectID: in.Scope.ProjectID, UserID: in.Scope.UserID, AgentID: in.Scope.AgentID}, {WorkspaceID: in.Scope.WorkspaceID, ProjectID: "other", UserID: in.Scope.UserID, AgentID: in.Scope.AgentID}, {WorkspaceID: in.Scope.WorkspaceID, ProjectID: in.Scope.ProjectID, UserID: "other", AgentID: in.Scope.AgentID}, {WorkspaceID: in.Scope.WorkspaceID, ProjectID: in.Scope.ProjectID, UserID: in.Scope.UserID, AgentID: "other"}} {

@@ -6,14 +6,13 @@ package skills
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/memory"
 )
 
 // codexQueue wakes a Codex session on this machine with a short nudge; tests replace it.
@@ -50,9 +49,8 @@ func sendSessionMessage(args map[string]any) (any, error) {
 	}
 	from := routerSessionKey()
 	event := argStr(args, "event_id", "")
-	if event == "" { // an identical retry from the same session is the same message
-		sum := sha256.Sum256([]byte(from + "\n" + target + "\n" + text))
-		event = hex.EncodeToString(sum[:])
+	if event == "" { // an identical message is one message until the other session has read it
+		event = memory.SessionMessageContentKey(from, target, text)
 	}
 	payload := map[string]any{"scope": host.Scope(), "event_id": event, "target_session": target, "from_session": from, "text": text}
 	if routerRuntime != "" {

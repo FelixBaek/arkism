@@ -55,10 +55,73 @@ func TestSyncDetectsBundleOnlyChangeAndDoesNotRepeatCandidate(t *testing.T) {
 		t.Fatal("candidate repeated")
 	}
 	// A legacy body-only state must not suppress migration to pinned companions.
+	states, _ := filepath.Glob(strings.TrimSuffix(syncState, ".json") + "-*.json")
+	if len(states) != 1 || os.Remove(states[0]) != nil {
+		t.Fatal(states)
+	}
 	os.WriteFile(syncState, []byte(host.MustDumps(map[string]any{sid: f.hash}, host.DumpOpts{})), 0o644)
 	if n := objGet(run(), "changed_candidates"); canon(t, n) != "1" {
 		t.Fatal(n)
 	}
+}
+
+// What one space already has says nothing about another space, or about a server that lost the skill.
+func TestSyncSendsASkillTheServerDoesNotHave(t *testing.T) {
+	f := newBundleFixture(t)
+	d := swapSync(t)
+	sid := "pack/skills/demo"
+	token := filepath.Join(d, "token")
+	os.WriteFile(token, []byte("synthetic-local-token"), 0o600)
+	os.WriteFile(syncCatalog, []byte(host.MustDumps(map[string]any{"skill_id": sid, "content_hash": f.hash, "name": "demo"}, host.DumpOpts{})+"\n"), 0o644)
+	// The server keeps a masked copy, so its hash never equals the file's.
+	has, rejects := map[string]bool{}, ""
+	syncPost = func(url, token, path string, payload any) (map[string]any, error) {
+		space := strings.TrimRight(url, "/") + str(asMap(payload.(map[string]any)["scope"])["project_id"])
+		if strings.HasSuffix(path, "import") {
+			if url == rejects {
+				return nil, &host.HTTPError{Code: 409, Body: []byte(`{"code":"conflict"}`)}
+			}
+			has[space] = true
+			return map[string]any{"reused": false}, nil
+		}
+		item := map[string]any{"ref": sid + "@latest-approved", "error": "skill_not_found"}
+		if has[space] {
+			item = map[string]any{"ref": sid + "@latest-approved", "resolved_version": 1, "content_hash": "masked"}
+		}
+		return map[string]any{"items": []any{item}}, nil
+	}
+	syncRoots = func() []skillRoot { return []skillRoot{{"agent-skills", f.root, "generic"}} }
+	run := func(url, project, key string) {
+		t.Helper()
+		var out, errOut strings.Builder
+		if code := syncMain([]string{"--execute", "--token-file", token, "--url", url, "--project", project}, nil, &out, &errOut); code != 0 {
+			t.Fatal(code, out.String(), errOut.String())
+		}
+		v, _ := loadsOrdered(out.String())
+		if n := objGet(v.(host.Obj), key); canon(t, n) != "1" {
+			t.Fatalf("%s %s: want one %s: %s", url, project, key, out.String())
+		}
+	}
+	run("http://a", "one", "new")
+	run("http://a", "one", "up_to_date")
+	run("http://a/", "one", "up_to_date")
+	run("http://a", "two", "new")
+	run("http://b", "one", "new")
+	run("http://a", "one", "up_to_date")
+	clear(has)
+	run("http://a", "one", "new")
+
+	// The note older versions kept for every server says nothing about one that holds an older version of the skill.
+	// It only tells a version a person rejected, which the server refuses, from one that failed.
+	bundle, _ := f.capture(t)
+	os.WriteFile(syncState, []byte(host.MustDumps(map[string]any{sid: fingerprint(f.hash, bundle)}, host.DumpOpts{})), 0o644)
+	has["http://cone"], has["http://done"] = true, true
+	run("http://c", "one", "changed_candidates")
+	run("http://c", "one", "up_to_date")
+	rejects = "http://d"
+	run("http://d", "one", "up_to_date")
+	rejects = ""
+	run("http://d", "one", "up_to_date")
 }
 
 func TestOldVersionComparisonIncludesBundle(t *testing.T) {

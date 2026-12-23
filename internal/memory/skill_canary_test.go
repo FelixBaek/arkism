@@ -483,6 +483,9 @@ func TestSkillCanaryCLI(t *testing.T) {
 	if out, err := arkismExec(t, env, "", "skills", "canary", "start", c.skillID, "--candidate", c.approved.ID, "--runtime", "codex", "--weight", "101"); err == nil {
 		t.Fatalf("weight 101 accepted: %s", out)
 	}
+	if out, err := arkismExec(t, env, "", "skills", "canary", "start", c.skillID, "--candidate", c.base.Record.ID, "--runtime", "codex", "--weight", "20"); err == nil || !strings.Contains(string(out), "is not the skill's active version") {
+		t.Fatalf("a refusal must say why: %s", out)
+	}
 	var trial Record
 	if err := json.Unmarshal(arkismRun(t, env, "", "skills", "canary", "start", c.skillID, "--candidate", c.approved.ID, "--runtime", "codex", "--weight", "20"), &trial); err != nil || trial.SkillTrial == nil || trial.SkillTrial.Mode != skillTrialModeCanary || trial.SkillTrial.TrafficWeight != 20 {
 		t.Fatalf("start: %+v %v", trial.SkillTrial, err)
@@ -504,4 +507,42 @@ func TestSkillCanaryStartNamesAnIneligibleCandidate(t *testing.T) {
 	if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "is not an approved version") {
 		t.Fatal("unapproved candidate", err)
 	}
+}
+
+// A changed skill that a sync brought in has no comparison plan. A person's approval is enough for
+// its canary, which compares the runs itself and may make the version active; an explicit trial and a
+// program's promotion policy still need the plan.
+func TestSkillCanaryOfAnImportedVersion(t *testing.T) {
+	c, counts := scheduledCanary(t)
+	f := c.f
+	imported, err := f.svc.ImportSkill(testCtx, f.human, ImportSkillInput{Scope: scopeA, SkillID: c.skillID, Path: "/skills/example/SKILL.md", Content: "# Changed on disk", Analysis: c.base.Record.Analysis})
+	if err != nil || imported.Record.Status != "candidate" || imported.Record.ComparisonPlan != nil {
+		t.Fatal("import", imported.Record.Status, err)
+	}
+	target := Ref{Collection: colSkillVersions, ID: imported.Record.ID, Revision: imported.Record.Revision}
+	pass := true
+	ev := f.create(f.human2, "evaluations", CreateInput{Scope: scopeA, Text: "Automated check", Sources: refs(f.source()), Target: &target, Evaluation: &Evaluation{EvalType: "user_rating", Passed: &pass}})
+	approved, err := f.svc.Transition(testCtx, f.human, colSkillVersions, target.ID, ChangeInput{Scope: scopeA, ExpectedRevision: target.Revision, Status: "approved", ValidationID: ev.ID})
+	if err != nil {
+		t.Fatal("approve", err)
+	}
+	explicit := SkillTrialInput{Scope: scopeA, EventID: "explicit", SkillID: c.skillID, Runtime: "codex", EndsAt: time.Now().Add(time.Hour), Candidate: Ref{Collection: colSkillVersions, ID: approved.ID, Revision: approved.Revision}}
+	if _, err = f.svc.StartSkillTrial(testCtx, f.human, explicit); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "has no comparison plan") {
+		t.Fatal("explicit trial without a plan", err)
+	}
+	c.approved = approved
+	trial := c.startCanary(t, "imported", 50)
+	c.checkArms(t, trial.ID)
+	if promotableSkillTrial(trial, approved, SkillAutomationPolicy{Runtimes: []string{"codex"}}) {
+		t.Fatal("a version without a comparison plan must not be promoted by a program")
+	}
+	// The scheduled evaluation decides the canary a person started, plan or not.
+	counts.set(map[string][2]int{c.base.Record.ID: {40, 3}, approved.ID: {40, 2}})
+	if done := c.runCanaryJob(t, trial.ID); done.Status != JobStatusDone {
+		t.Fatal("canary not decided", done.Status)
+	}
+	if parent := f.get(f.human, colSkills, scopeA, c.skillID); parent.ActiveVersion != approved.ID {
+		t.Fatal("canary not promoted", parent.ActiveVersion)
+	}
+	c.checkAutoAudit(t, trial.ID, skillCanaryPromote, "skill_canary_promoted", "40 runs 2 failed rate 0.950")
 }

@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -386,18 +385,9 @@ func handoffSkills(ids []string, request host.Requester, scope map[string]any) (
 
 func handoffCallerRequest(path string, payload map[string]any) (map[string]any, error) {
 	out, err := host.Post(path, payload, 15*time.Second)
-	return out, withServerReason(err)
+	return out, host.WithServerReason(err)
 }
 
-// withServerReason adds the server's own code and detail to a refused request; the status stays readable.
-func withServerReason(err error) error {
-	var refused *host.HTTPError
-	var answer struct{ Code, Detail string }
-	if !errors.As(err, &refused) || json.Unmarshal(refused.Body, &answer) != nil || answer.Code == "" {
-		return err
-	}
-	return fmt.Errorf("%w (%s)", err, strings.TrimSuffix(answer.Code+": "+answer.Detail, ": "))
-}
 func init() {
 	host.RunHandoff = func(input map[string]any, request host.Requester) (map[string]any, error) {
 		raw, err := json.Marshal(input)

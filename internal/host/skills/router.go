@@ -837,6 +837,9 @@ func loadSkillResolvedHub(skillID, trialID string, accept func(map[string]any) e
 	if arm, ok := item["canary"]; ok {
 		result.Set("canary", arm) // which arm of a running canary served this session
 	}
+	if check := servedSecurity(item); check != nil {
+		result.Set("security_check", check)
+	}
 	if missing := memory.MissingSkillBundleLinks(str(item["instructions"]), str(item["skill_id"]), str(provenance["source_path"]), present); len(missing) > 0 {
 		result.Set("links_missing_from_approved_bundle", missing)
 		if listing == nil {
