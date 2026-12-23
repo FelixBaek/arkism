@@ -63,7 +63,7 @@ func arkismBinary(t *testing.T) string {
 // arkismEnv is a closed environment: HOME is a test folder and the API and token
 // are explicit, so no default can reach the real server or the user's state.
 func arkismEnv(home, url, tokenFile string, extra ...string) []string {
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "ARKISM_URL=" + url, "ARKISM_TOKEN_FILE=" + tokenFile,
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "ARKISM_CONFIG=", "ARKISM_URL=" + url, "ARKISM_TOKEN_FILE=" + tokenFile,
 		"ARKISM_WORKSPACE=" + scopeA.WorkspaceID, "ARKISM_PROJECT=" + scopeA.ProjectID, "ARKISM_USER=" + scopeA.UserID, "ARKISM_AGENT=" + scopeA.AgentID,
 		"ARKISM_CAPTURE_STATE=" + filepath.Join(home, "capture"), "ARKISM_CAPTURE_CLAUDE=" + filepath.Join(home, "missing-claude"), "TMPDIR=" + os.TempDir()}
 	if runtime.GOOS == "windows" {

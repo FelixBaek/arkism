@@ -224,7 +224,7 @@ func TestCrossAgentHTTPPostgresReuse(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, binary, "skill-router")
-			cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "ARKISM_URL=" + server.URL, "ARKISM_TOKEN_FILE=" + tokenFile, "ARKISM_AGENT_TOKEN_FILE=" + tokenFile, "ARKISM_WORKSPACE=" + scopeA.WorkspaceID, "ARKISM_PROJECT=" + scopeA.ProjectID, "ARKISM_USER=management:owner", "ARKISM_RUNTIME=" + runtime, "ARKISM_SKILL_CACHE=" + filepath.Join(dir, "cache")}
+			cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "ARKISM_CONFIG=", "ARKISM_URL=" + server.URL, "ARKISM_TOKEN_FILE=" + tokenFile, "ARKISM_AGENT_TOKEN_FILE=" + tokenFile, "ARKISM_WORKSPACE=" + scopeA.WorkspaceID, "ARKISM_PROJECT=" + scopeA.ProjectID, "ARKISM_USER=management:owner", "ARKISM_RUNTIME=" + runtime, "ARKISM_SKILL_CACHE=" + filepath.Join(dir, "cache")}
 			cmd.Stdin = bytes.NewReader(append(raw, '\n'))
 			output, err := cmd.Output()
 			if err != nil {
