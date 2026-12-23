@@ -1455,8 +1455,8 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if supersedes != nil { // a correction may keep a kind no agent can remember directly
 		kinds = append(kinds, "episodic", "semantic")
 	}
-	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr(kinds, str(kind)) || !isString(kind) {
-		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
+	if !ok || pyStrip(t) == "" || host.Len(t) > 4000 || !containsStr(kinds, str(kind)) || !isString(kind) {
+		return nil, errors.New("one nonempty memory of at most 4000 characters and a valid kind are required")
 	}
 	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
 	// (mcp_client) rather than a guess. host says which machine ran the client, for the saved-from label.

@@ -115,7 +115,7 @@ func (in AssistantRememberInput) claim() (CaptureClaim, bool) {
 	if basis == "" {
 		basis = "inferred"
 	}
-	ok := text != "" && len(text) <= 4000 && utf8.ValidString(text) && len(in.Tags) <= 8 &&
+	ok := text != "" && runes(text) <= 4000 && utf8.ValidString(text) && len(in.Tags) <= 8 &&
 		slices.Contains([]string{"user", "decision", "procedural", "lesson"}, kind) &&
 		slices.Contains([]string{"inferred", "explicit_user", "assistant_result"}, basis)
 	return CaptureClaim{Subject: "memory", Text: text, Kind: kind, Basis: basis, Tags: in.Tags}, ok
@@ -125,7 +125,7 @@ func (in AssistantRememberInput) claim() (CaptureClaim, bool) {
 func (s *Service) AssistantRemember(ctx context.Context, token string, scope Scope, in AssistantRememberInput) (AssistantRememberResult, error) {
 	claim, ok := in.claim()
 	if !ok {
-		return AssistantRememberResult{}, invalidf("text (1 to 4000 bytes), kind user|decision|procedural|lesson, basis inferred|explicit_user|assistant_result and at most 8 tags")
+		return AssistantRememberResult{}, invalidf("text (1 to 4000 characters), kind user|decision|procedural|lesson, basis inferred|explicit_user|assistant_result and at most 8 tags")
 	}
 	now := time.Now().UTC()
 	out, err := s.Capture(ctx, token, CaptureInput{Scope: scope, Claims: []CaptureClaim{claim},

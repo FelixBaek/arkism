@@ -480,11 +480,13 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 	if _, err := callTool("remember", j(t, `{"text":"Falcon ships Mondays","reconcile":"now"}`)); err == nil || len(*calls) != 3 {
 		t.Fatal("an unknown reconcile mode was sent")
 	}
-	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 1334), json123()} {
+	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 4001), json123()} {
 		if _, err := remember(text, "decision", nil, nil, "", ""); err == nil {
 			t.Fatal(text)
 		}
 	}
+	// The limit is 4,000 characters in any language, as the schema says.
+	call(t, "remember", `{"text":"`+strings.Repeat("가", 4000)+`"}`)
 	fakeRequest(t, `{"items":[{"status":"rejected","reason":"secret_detected"}]}`)
 	if field(call(t, "remember", `{"text":"invalid"}`), "isError") != true {
 		t.Fatal("rejection hidden")
