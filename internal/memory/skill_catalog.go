@@ -71,6 +71,13 @@ type SkillListItem struct {
 	// are those with no active version in this space now.
 	Dependencies        []SkillDependency `json:"dependencies,omitempty"`
 	MissingDependencies []string          `json:"missing_dependencies,omitempty"`
+	// checks are the version's own quality and security marks, kept so sorting by them reads no version again.
+	checks *skillVersionChecks
+}
+
+type skillVersionChecks struct {
+	quality  float64
+	security int
 }
 
 type SkillPage struct {
@@ -294,6 +301,11 @@ func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lo
 	if err != nil {
 		return err
 	}
+	done, err := readSkillsAhead(ctx, tx, scope, rows)
+	defer done()
+	if err != nil {
+		return err
+	}
 	for _, skill := range rows {
 		version, err := matchingSkillVersion(ctx, tx, scope, skill, lowerQuery, versions)
 		if err != nil {
@@ -327,7 +339,9 @@ func appendSkillGroup(ctx context.Context, tx Tx, scope Scope, rows []Record, lo
 		if err != nil {
 			return err
 		}
+		quality, security := catalogSkillChecks(*version, nil, "")
 		out.Items = append(out.Items, SkillListItem{
+			checks:     &skillVersionChecks{quality, security},
 			Comparison: signature,
 			ID:         skill.ID, VersionID: version.ID, Version: version.Analysis.Version, SkillFileReference: listedFileReference(skill, *version),
 			Name: version.Analysis.Name, Description: version.Analysis.Description,

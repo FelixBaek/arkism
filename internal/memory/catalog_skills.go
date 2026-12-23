@@ -60,6 +60,7 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 		out.Facets.Agents[agent] = 0
 	}
 	all := []catalogSkill{}
+	readVersion := s.itemAuthorizer(ctx, token, "read:"+colSkillVersions, in.Scope)
 	for _, item := range rows {
 		if ctx.Err() != nil {
 			return out, ErrUnavailable
@@ -67,7 +68,7 @@ func (s *Service) QuerySkillCatalog(ctx context.Context, token string, in Catalo
 		if in.State == "trash" && !matchesSkillText(item.Name, item.ID, item.Description, strings.ToLower(in.Query)) {
 			continue
 		}
-		entry, e := s.catalogSkillEntry(ctx, token, in, item, uses[item.ID], tools)
+		entry, e := s.catalogSkillEntry(ctx, token, in, item, uses[item.ID], tools, readVersion)
 		if e != nil {
 			return out, e
 		}
@@ -318,17 +319,17 @@ func (s *Service) catalogSkillRows(ctx context.Context, token string, in Catalog
 		return page.Items, page.NextCursor, e
 	})
 }
-func (s *Service) catalogSkillEntry(ctx context.Context, token string, in CatalogQueryInput, item SkillListItem, use SkillUse, tools *AgentTools) (catalogSkill, error) {
+func (s *Service) catalogSkillEntry(ctx context.Context, token string, in CatalogQueryInput, item SkillListItem, use SkillUse, tools *AgentTools, readVersion func(id, content string) (Decision, error)) (catalogSkill, error) {
 	entry := catalogSkill{Item: item, Count: use.Count, Last: use.LastUsed, Quality: -1, Security: -1, Category: catalogSkillCategory(item, in.Categories)}
 	if in.Sort == "quality" || in.Sort == "security" || in.State == "caution" {
-		version, e := s.Get(ctx, token, colSkillVersions, in.Scope, item.VersionID)
+		checks, e := s.catalogVersionChecks(ctx, token, in.Scope, item, readVersion)
 		if e != nil && !errors.Is(e, ErrDenied) && !errors.Is(e, ErrNotFound) {
 			return entry, e
 		}
 		if catalogActorChanged(ctx) {
 			return entry, ErrDenied
 		}
-		entry.Quality, entry.Security = catalogSkillChecks(version, tools, item.Name)
+		entry.Quality, entry.Security = catalogHostSkillChecks(tools, item.Name, checks.quality, checks.security)
 	} else {
 		entry.Quality, entry.Security = catalogSkillChecks(Record{}, tools, item.Name)
 	}
@@ -352,6 +353,24 @@ func (s *Service) catalogSkillEntry(ctx context.Context, token string, in Catalo
 		}
 	}
 	return entry, nil
+}
+
+// catalogVersionChecks uses the marks the page read made from the validated version; only trashed skills,
+// whose list does not read versions, need a read each.
+func (s *Service) catalogVersionChecks(ctx context.Context, token string, scope Scope, item SkillListItem, readVersion func(id, content string) (Decision, error)) (skillVersionChecks, error) {
+	none := skillVersionChecks{quality: -1, security: -1}
+	if item.checks != nil {
+		if _, err := readVersion(item.VersionID, ""); err != nil {
+			return none, err
+		}
+		return *item.checks, nil
+	}
+	version, err := s.Get(ctx, token, colSkillVersions, scope, item.VersionID)
+	if err != nil {
+		return none, err
+	}
+	quality, security := catalogSkillChecks(version, nil, "")
+	return skillVersionChecks{quality, security}, nil
 }
 
 func (item SkillListItem) availableForAgent(agent string) bool {

@@ -570,6 +570,9 @@ func captureCommand(cmd string, args []string, stdin io.Reader, stdout, stderr i
 	case cmd == "outcomes" && Outcomes != nil:
 		return Outcomes(args[1:], stdin, stdout, stderr), nil
 	default:
+		if !slices.Contains([]string{"", "--help"}, cmd) {
+			fmt.Fprintf(stderr, "arkism capture: unknown command %q\n", cmd)
+		}
 		fmt.Fprint(stdout, captureDoc+"\n")
 		return 2, nil
 	}

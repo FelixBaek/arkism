@@ -194,10 +194,7 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if hasKeys(d) {
-		return writeAtomicMode(a.filePath(), out, 0o600)
-	}
-	return writeAtomic(a.filePath(), out)
+	return host.ReplaceFile(a.filePath(), []byte(out))
 }
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.
@@ -230,7 +227,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 		if err := saveStash(stash); err != nil {
 			return err
 		}
-		return writeAtomic(a.filePath(), out)
+		return host.ReplaceFile(a.filePath(), []byte(out))
 	}
 	if has {
 		return nil
@@ -257,7 +254,7 @@ func (a mcpFileAgent) switchMCP(name string, enabled bool, stash map[string]any)
 			return err
 		}
 	}
-	if err := writeAtomic(a.filePath(), out); err != nil {
+	if err := host.ReplaceFile(a.filePath(), []byte(out)); err != nil {
 		return err
 	}
 	delete(orMap(stash[a.id]), name)
@@ -295,44 +292,6 @@ func otherDef(name, except string, stash map[string]any) map[string]any {
 		}
 	}
 	return nil
-}
-
-// writeAtomic replaces path (through a symlink) with data, keeping its mode.
-func writeAtomic(path, data string) error {
-	mode := os.FileMode(0o600)
-	if st, err := os.Stat(path); err == nil {
-		mode = st.Mode().Perm()
-	}
-	return writeAtomicMode(path, data, mode)
-}
-
-// writeAtomicMode replaces path with data under mode; the new file never has a wider one.
-func writeAtomicMode(path, data string, mode os.FileMode) error {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".arkism-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	_, err = f.WriteString(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp, mode)
-	}
-	if err == nil {
-		err = os.Rename(tmp, path)
-	}
-	if err != nil {
-		os.Remove(tmp)
-	}
-	return err
 }
 
 // ---------------------------------------------------------------- formats

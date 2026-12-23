@@ -455,11 +455,11 @@ fn ssh_disconnect(rt: tauri::State<Arc<runtime::Runtime>>) -> Result<(), String>
 }
 
 /// Runs the bundled agent client with one setup command (`install-arkism`).
-fn run_agent_setup(rt: &runtime::Runtime, command: &'static str) -> Result<String, String> {
+fn run_agent_setup(rt: &runtime::Runtime, command: &[&str]) -> Result<String, String> {
     let _activity = rt.activity()?;
     let client = rt.agent_client().ok_or("agents_connect_unavailable")?;
     let mut cmd = std::process::Command::new(client);
-    cmd.arg(command).stdin(std::process::Stdio::null());
+    cmd.args(command).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -489,6 +489,29 @@ fn read_agent_setup(rt: &runtime::Runtime) -> serde_json::Value {
     std::fs::read_to_string(rt.data_dir().join("agents-setup.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(serde_json::Value::Null)
 }
 
+/// The first start of each version connects every agent on this PC.
+fn connect_agents(rt: &runtime::Runtime, version: &str) {
+    let Ok(_activity) = rt.activity() else { return };
+    let result = run_agent_setup(rt, &["install-arkism"]);
+    record_agent_setup(rt, &result);
+    if result.is_ok() {
+        // Read after the setup: the first start may have picked another 저장 위치 meanwhile.
+        let marker = rt.data_dir().join("agents-connected");
+        let _ = std::fs::create_dir_all(rt.data_dir());
+        let _ = std::fs::write(&marker, version);
+    }
+}
+
+/// Keeps what `install-arkism --new` did: it connects the agents installed after Arkism or skipped until now. It
+/// prints nothing when there is none, and an agent that is skipped again is no news.
+fn record_new_agents(rt: &runtime::Runtime, result: &Result<String, String>) {
+    let Ok(out) = result else { return };
+    let Ok(summary) = serde_json::from_str::<serde_json::Value>(out.trim()) else { return };
+    if read_agent_setup(rt)["summary"] != summary {
+        record_agent_setup(rt, result);
+    }
+}
+
 /// 홈 시작 안내: the last agent connection result (null before the first run finished).
 #[tauri::command]
 fn agents_setup(rt: tauri::State<Arc<runtime::Runtime>>) -> serde_json::Value {
@@ -500,7 +523,7 @@ fn agents_setup(rt: tauri::State<Arc<runtime::Runtime>>) -> serde_json::Value {
 async fn agents_setup_retry(rt: tauri::State<'_, Arc<runtime::Runtime>>) -> Result<serde_json::Value, String> {
     let rt = Arc::clone(&rt);
     tauri::async_runtime::spawn_blocking(move || {
-        let result = run_agent_setup(&rt, "install-arkism");
+        let result = run_agent_setup(&rt, &["install-arkism"]);
         record_agent_setup(&rt, &result);
         Ok(read_agent_setup(&rt))
     })
@@ -526,7 +549,7 @@ async fn gateway_token_regenerate(rt: tauri::State<'_, Arc<runtime::Runtime>>) -
     tauri::async_runtime::spawn_blocking(move || {
         let _activity = rt.activity()?;
         gateway_token::regenerate()?;
-        let agents_updated = run_agent_setup(&rt, "install-arkism").is_ok();
+        let agents_updated = run_agent_setup(&rt, &["install-arkism"]).is_ok();
         Ok(serde_json::json!({ "status": gateway_token::status()?, "agents_updated": agents_updated }))
     })
     .await
@@ -580,7 +603,7 @@ async fn agent_login(rt: tauri::State<'_, Arc<runtime::Runtime>>, cli: String, a
 #[tauri::command]
 async fn agents_install(rt: tauri::State<'_, Arc<runtime::Runtime>>) -> Result<(), String> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || run_agent_setup(&rt, "install-arkism").map(|_| ())).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || run_agent_setup(&rt, &["install-arkism"]).map(|_| ())).await.map_err(|e| e.to_string())?
 }
 
 fn show_main(app: &tauri::AppHandle) {
@@ -1268,7 +1291,7 @@ fn main() {
 
             // The PC's agents are connected without asking, whether the app uses the built-in Arkism
             // or a server: on the first start and after each update (the client they run is refreshed
-            // then). Uninstalling the app disconnects them again.
+            // then), and every minute the ones installed since. Uninstalling the app disconnects them again.
             // Start at login by default, once: after that the user's choice in 설정 › 일반 stays.
             general::init(app.handle(), default.clone());
             let autostart_marker = default.join("autostart-default");
@@ -1283,22 +1306,20 @@ fn main() {
             if managed_local && app_dir.join("managed-agent-client").join("current.sha256").is_file() {
                 let rt = Arc::clone(&rt);
                 std::thread::spawn(move || {
-                    if let Err(error) = run_agent_setup(&rt, "refresh-managed-agent-client") {
+                    if let Err(error) = run_agent_setup(&rt, &["refresh-managed-agent-client"]) {
                         eprintln!("Managed agent client refresh failed: {error}");
                     }
                 });
             }
-            if !managed_local && std::fs::read_to_string(rt.data_dir().join("agents-connected")).ok().as_deref() != Some(version.as_str()) {
+            if !managed_local {
                 let rt = Arc::clone(&rt);
                 std::thread::spawn(move || {
-                    let Ok(_activity) = rt.activity() else { return };
-                    let result = run_agent_setup(&rt, "install-arkism");
-                    record_agent_setup(&rt, &result);
-                    if result.is_ok() {
-                        // Read after the setup: the first start may have picked another 저장 위치 meanwhile.
-                        let marker = rt.data_dir().join("agents-connected");
-                        let _ = std::fs::create_dir_all(rt.data_dir());
-                        let _ = std::fs::write(&marker, version);
+                    if std::fs::read_to_string(rt.data_dir().join("agents-connected")).ok().as_deref() != Some(version.as_str()) {
+                        connect_agents(&rt, &version);
+                    }
+                    loop {
+                        std::thread::sleep(Duration::from_secs(60));
+                        record_new_agents(&rt, &run_agent_setup(&rt, &["install-arkism", "--new"]));
                     }
                 });
             }
@@ -1356,6 +1377,22 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_minute_check_for_new_agents_keeps_the_last_record_unless_something_changed() {
+        let dir = std::env::temp_dir().join(format!("arkism-new-agents-{}", std::process::id()));
+        let rt = runtime::Runtime::for_release(None, dir.clone(), "0".into()).isolated();
+        let first = r#"{"agents":["claude_code"],"files":["a"]}"#;
+        record_agent_setup(&rt, &Ok(first.into()));
+        let kept = read_agent_setup(&rt);
+        for quiet in [Ok(String::new()), Err("agents_setup_failed: busy".into()), Ok(first.into())] {
+            record_new_agents(&rt, &quiet);
+            assert_eq!(read_agent_setup(&rt), kept);
+        }
+        record_new_agents(&rt, &Ok(r#"{"agents":["claude_code"],"files":[],"skipped":["b"]}"#.into()));
+        assert_eq!(read_agent_setup(&rt)["summary"]["skipped"][0], "b");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn update_unstarted_cleans_only_returned_stage_and_preserves_primary_failure() {

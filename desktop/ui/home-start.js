@@ -32,7 +32,8 @@
     return null;
   }
 
-  // install-arkism's record (agents-setup.json): which agents' files it changed, where the backup is.
+  // install-arkism's record (agents-setup.json): which agents' files it changed, where the backup is, and the settings
+  // files it could not edit (skipped). connected holds the ids of the agents that are linked now.
   /** @type {[RegExp, string][]} */
   const AGENT_DIRS = [[/[\\/]\.claude([\\/]|\.json$)|[\\/]claude[\\/]/i, "Claude Code"], [/[\\/]\.codex[\\/]/i, "Codex"], [/[\\/]\.gemini[\\/]/i, "Gemini CLI"],
     [/[\\/]\.grok[\\/]/i, "Grok"], [/zcode/i, "ZCode"], [/opencode/i, "OpenCode"], [/cursor/i, "Cursor"], [/[\\/]\.?hermes[\\/]/i, "Hermes Agent"]];
@@ -50,10 +51,14 @@
     : "다시 연결하지 못했어요. 설정 › 고급 › 진단에서 점검해 보세요.";
   function setupSummary(rec) {
     if (!rec || typeof rec !== "object") return null;
-    if (rec.ok === false) return { ok: false, agents: [], backup: "", error: String(rec.error || "") };
-    const files = Array.isArray(rec.summary?.files) ? rec.summary.files.map(String) : [];
+    const list = (v) => (Array.isArray(v) ? v.map(String) : []);
+    if (rec.ok === false) {
+      const error = String(rec.error || "");
+      return { ok: false, agents: [], connected: [], skipped: [...error.matchAll(/: skipped (.+?): /g)].map((m) => m[1]), backup: "", error };
+    }
+    const files = list(rec.summary?.files);
     const agents = AGENT_DIRS.filter(([re]) => files.some((f) => re.test(f))).map(([, name]) => name);
-    return { ok: true, agents, backup: String(rec.summary?.backup || ""), files: files.length, at: rec.at || "" };
+    return { ok: true, agents, connected: list(rec.summary?.agents), skipped: list(rec.summary?.skipped), backup: String(rec.summary?.backup || ""), files: files.length, at: rec.at || "" };
   }
 
   function create(ctx) {
@@ -106,15 +111,22 @@
       const t = state.data.tools;
       const linked = (t?.agents || []).filter((a) => a.found !== false && a.enabled);
       const setup = setupSummary(G.setup);
-      if (setup && !setup.ok) {
+      const path = (text) => { const where = el("span", "mono", text); where.setAttribute("data-no-i18n", ""); return where; };
+      if (setup && (!setup.ok || setup.skipped.length)) {
         const retry = button("다시 연결", "small primary", null, async (e) => {
           const b = e.currentTarget;
           b.disabled = true;
-          try { G.setup = await tauri.invoke("agents_setup_retry"); notice("에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요."); }
+          try {
+            G.setup = await tauri.invoke("agents_setup_retry");
+            const now = setupSummary(G.setup);
+            notice(now?.ok && !now.skipped.length ? "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요." : "아직 연결하지 못한 에이전트가 있어요.");
+          }
           catch (_) { notice("다시 연결하지 못했어요. 설정 › 정보에서 점검해 보세요."); }
           render(false);
         });
-        row(list, "에이전트 연결", "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요.", ["warn", "연결 안 됨"], [retry]);
+        const parts = [setup.ok ? "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요." : "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요."];
+        if (setup.skipped.length) parts.push(el("br"), "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요: ", path(setup.skipped.join(", ")));
+        row(list, "에이전트 연결", parts, ["warn", setup.ok ? "일부만 연결됨" : "연결 안 됨"], [retry]);
         return;
       }
       const unavailable = inventoryStatus(state);
@@ -122,11 +134,7 @@
       const words = setup?.agents.length ? setup.agents : unavailable ? [] : names;
       const parts = [words.length ? `${words.join(" · ")}에 Arkism을 이었어요. 열려 있는 에이전트는 다시 시작하세요.` : unavailable?.[2] || "Claude Code나 Codex를 설치하면 1분 안에 이어져요."];
       if (unavailable && words.length) parts.push(el("br"), unavailable[2]);
-      if (setup?.backup) {
-        const where = el("span", "mono", setup.backup);
-        where.setAttribute("data-no-i18n", "");
-        parts.push(el("br"), "바꾸기 전 파일은 여기 있어요: ", where);
-      }
+      if (setup?.backup) parts.push(el("br"), "바꾸기 전 파일은 여기 있어요: ", path(setup.backup));
       const badge = unavailable || (linked.length ? ["ok", "연결됨"] : ["warn", "없음"]);
       row(list, "에이전트 연결", parts, badge, !unavailable && linked.length ? [] : [button("에이전트 관리", "small", null, toAgents)]);
     }

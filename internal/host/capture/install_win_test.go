@@ -1,7 +1,7 @@
 package capture
 
 import (
-	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -171,14 +171,20 @@ func TestInstCodexQuotedTablesAreUpdatedAndUnhandledLayoutsFail(t *testing.T) {
 	}
 }
 
+// instInstallFixture is a home with Codex, Claude Code and ZCode installed but never configured.
 func instInstallFixture(t *testing.T) string {
 	instNoSSHHost(t)
 	root := t.TempDir()
+	for _, agent := range []string{instCodex, ".claude", ".zcode"} {
+		if err := os.Mkdir(filepath.Join(root, agent), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return root
 }
 
 func instRun(t *testing.T, root string) {
-	if _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false); err != nil {
+	if _, _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -304,15 +310,258 @@ func TestInstInstallPointsInstalledGeminiAndGrokAtTheHubAndSkipsAbsentOnes(t *te
 	}
 }
 
-func TestInstRefusedTOMLWritesNothing(t *testing.T) {
+// A settings file nobody can edit safely leaves that agent exactly as it was and is named with the
+// reason; the other agents are connected all the same, and fixing the file is enough to connect it.
+func TestInstBrokenConfigSkipsOnlyThatAgent(t *testing.T) {
+	for _, c := range []struct{ file, text, reason string }{
+		{".claude/settings.json", `{"hooks": {bad`, "not valid JSON"},
+		{".claude/settings.json", `{"hooks": `, "ends too early"},
+		{".claude/settings.json", "{\n  // mine\n  \"model\": \"x\"\n}\n", "not valid JSON"},
+		{".claude/settings.json", `{"hooks": []}`, "hooks is not an object"},
+		{".claude.json", `[1]`, "not a JSON object"},
+		{".codex/hooks.json", `nonsense`, "not valid JSON"},
+		{".codex/config.toml", "[mcp_servers]\nskill-router={command=\"old\"}\n", "unsupported MCP TOML layout"},
+		{".zcode/cli/config.json", `{"hooks": 1}`, "hooks is not an object"},
+	} {
+		root := instInstallFixture(t)
+		path := filepath.Join(root, filepath.FromSlash(c.file))
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(c.text), 0o644)
+		summary, notes, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+		if err != nil {
+			t.Fatal(c.file, err)
+		}
+		skipped, _ := summary.Get("skipped")
+		agents, _ := summary.Get("agents")
+		if !eq(skipped, []any{path}) || len(notes) != 1 || !strings.HasPrefix(notes[0], path+": ") || !strings.Contains(notes[0], c.reason) || len(agents.([]any)) != 2 {
+			t.Fatal(c.file, skipped, notes, agents)
+		}
+		if raw, _ := os.ReadFile(path); string(raw) != c.text {
+			t.Fatal(c.file, "changed:", string(raw))
+		}
+		// Nothing else of that agent was touched, and every other agent has its guide.
+		for _, guide := range []string{".claude/CLAUDE.md", ".codex/AGENTS.md", ".zcode/AGENTS.md"} {
+			broken := strings.HasPrefix(c.file, strings.Split(guide, "/")[0])
+			if exists(filepath.Join(root, filepath.FromSlash(guide))) == broken {
+				t.Fatal(c.file, guide, "broken:", broken)
+			}
+		}
+		os.WriteFile(path, nil, 0o644) // an empty file holds nothing to lose
+		instRun(t, root)
+		if !exists(filepath.Join(root, ".claude", "CLAUDE.md")) || !exists(filepath.Join(root, ".codex", "AGENTS.md")) || !exists(filepath.Join(root, ".zcode", "AGENTS.md")) {
+			t.Fatal(c.file, "not connected after the repair")
+		}
+	}
+}
+
+// Settings files can hold API keys: a private one stays private, and a new one starts private. A link
+// into a dotfiles folder stays a link, also when Arkism is taken out again.
+func TestInstKeepsPermissionsAndLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links and permission bits need a POSIX file system")
+	}
 	root := instInstallFixture(t)
-	os.Mkdir(filepath.Join(root, ".codex"), 0o755)
-	os.WriteFile(filepath.Join(root, ".codex", "config.toml"), []byte("[mcp_servers]\nskill-router={command=\"old\"}\n"), 0o644)
-	if _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false); !errors.Is(err, errInstTOML) || !strings.Contains(err.Error(), "config.toml") {
+	dots := filepath.Join(root, "dots")
+	os.Mkdir(dots, 0o755)
+	private := filepath.Join(root, ".claude", "settings.json")
+	os.WriteFile(private, []byte(`{}`), 0o600)
+	os.WriteFile(filepath.Join(root, ".claude.json"), []byte(`{}`), 0o640)
+	guide, config := filepath.Join(root, ".claude", "CLAUDE.md"), filepath.Join(root, ".codex", "config.toml")
+	os.WriteFile(filepath.Join(dots, "CLAUDE.md"), nil, 0o644)
+	os.WriteFile(filepath.Join(dots, "codex.toml"), []byte("model = \"x\"\n"), 0o644)
+	os.Symlink("../dots/CLAUDE.md", guide)
+	os.Symlink("../dots/codex.toml", config)
+	instRun(t, root)
+	for path, want := range map[string]os.FileMode{private: 0o600, filepath.Join(root, ".claude.json"): 0o640, filepath.Join(dots, "CLAUDE.md"): 0o644,
+		filepath.Join(root, ".codex", "hooks.json"): 0o600, filepath.Join(root, ".config", "arkism", "backups"): 0o700} {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
+			t.Fatal(path, fi.Mode().Perm(), want, err)
+		}
+	}
+	if !isSymlink(guide) || !isSymlink(config) || !strings.Contains(lfText(t, filepath.Join(dots, "CLAUDE.md")), "`skill-router` MCP") ||
+		!strings.Contains(lfText(t, filepath.Join(dots, "codex.toml")), "[mcp_servers.skill-router]") {
+		t.Fatal("the linked files were replaced or not updated")
+	}
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
 	}
-	if exists(filepath.Join(root, ".claude")) || exists(filepath.Join(root, ".config", "arkism", instClient)) {
-		t.Fatal("wrote after refusal")
+	if !isSymlink(guide) || !isSymlink(config) || lfText(t, filepath.Join(dots, "CLAUDE.md")) != "" || lfText(t, filepath.Join(dots, "codex.toml")) != "model = \"x\"\n" {
+		t.Fatal("Arkism's text was left behind the links")
+	}
+}
+
+// instTree is every file under dir with its content, so that a test can say nothing changed.
+func instTree(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, _ := os.ReadFile(path) // a link that leads nowhere reads as nothing
+		out[path] = d.Type().String() + " " + string(raw)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// All files of an agent are connected or none: hooks without the MCP server would send the agent to tools
+// that are not there. That covers an entry of the user's own and a file that cannot be replaced.
+func TestInstSkippedAgentIsLeftAsItWas(t *testing.T) {
+	root := instInstallFixture(t)
+	mine := filepath.Join(root, ".claude.json")
+	os.WriteFile(mine, []byte(`{"mcpServers": {"skill-router": {"command": "mine"}}}`), 0o600)
+	os.WriteFile(filepath.Join(root, ".codex", "hooks.json"), []byte(`{}`), 0o600)
+	want := []any{mine}
+	if runtime.GOOS != "windows" { // a link needs a POSIX file system
+		config := filepath.Join(root, ".codex", "config.toml")
+		os.Symlink(filepath.Join(root, "not-mounted", "config.toml"), config)
+		want = []any{config, mine}
+	}
+	before := []map[string]string{instTree(t, filepath.Join(root, ".codex")), instTree(t, filepath.Join(root, ".claude"))}
+	summary, notes, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skipped, _ := summary.Get("skipped"); !eq(skipped, want) || !strings.HasSuffix(notes[len(notes)-1], "its own MCP server named skill-router") {
+		t.Fatal(skipped, notes)
+	}
+	if !maps.Equal(before[1], instTree(t, filepath.Join(root, ".claude"))) || len(want) == 2 && !maps.Equal(before[0], instTree(t, filepath.Join(root, ".codex"))) {
+		t.Fatal("a skipped agent was changed")
+	}
+	if !exists(filepath.Join(root, ".zcode", "AGENTS.md")) {
+		t.Fatal("the other agent was not connected")
+	}
+}
+
+// A file that fails after others were replaced (another program holds it) puts those back.
+func TestInstCommitRollsBack(t *testing.T) {
+	root := t.TempDir()
+	old, fresh, last := filepath.Join(root, "old"), filepath.Join(root, "fresh"), filepath.Join(root, "last")
+	os.WriteFile(old, []byte("mine"), 0o600)
+	os.WriteFile(last, []byte("mine too"), 0o600)
+	s := newInstSaver(root, "")
+	var files []instWrite
+	for _, path := range []string{old, fresh, last} {
+		w, err := instStage(path, []byte("arkism"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, w)
+	}
+	files[2].file.Discard()
+	if err := s.commit(files); err == nil || !strings.HasPrefix(err.Error(), last+": ") {
+		t.Fatal(err)
+	}
+	if lfText(t, old) != "mine" || exists(fresh) || lfText(t, last) != "mine too" || len(s.manifest) != 0 {
+		t.Fatal(instTree(t, root), s.manifest)
+	}
+}
+
+// An agent that is not there gets no files. One installed later is connected once by the app's minute
+// job, but never one whose entries the user took out, and nothing after an uninstall.
+func TestInstConnectsOnlyInstalledAgentsAndNewOnesLater(t *testing.T) {
+	instNoSSHHost(t)
+	root := t.TempDir()
+	roaming, local := filepath.Join(root, "roaming"), filepath.Join(root, "local")
+	later := func(agents, skipped []any) {
+		t.Helper()
+		summary, _, err := connectNewAgents(root, roaming, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if agents == nil {
+			if summary != nil {
+				t.Fatal("something to do:", summary)
+			}
+			return
+		}
+		got, _ := summary.Get("agents")
+		left, _ := summary.Get("skipped")
+		if !eq(got, agents) || !eq(left, or(skipped, nil)) {
+			t.Fatal(got, left)
+		}
+	}
+	later(nil, nil)
+	if exists(filepath.Join(root, ".config")) {
+		t.Fatal("connected before the first install")
+	}
+	instRun(t, root)
+	for _, path := range []string{".codex", ".claude", ".claude.json", ".zcode", ".gemini", ".grok", "roaming"} {
+		if exists(filepath.Join(root, path)) {
+			t.Fatal("made settings for an agent that is not here:", path)
+		}
+	}
+	later(nil, nil)
+	os.Mkdir(filepath.Join(root, ".codex"), 0o755)
+	hooks := filepath.Join(root, ".codex", "hooks.json")
+	later([]any{"codex"}, nil)
+	if instLoad(t, hooks)["hooks"].(map[string]any)["Stop"] == nil || exists(filepath.Join(root, ".claude")) {
+		t.Fatal("a new agent was not connected on its own")
+	}
+	os.WriteFile(hooks, []byte(`{}`), 0o600) // the user took the hooks out
+	later(nil, nil)
+	if lfText(t, hooks) != "{}" {
+		t.Fatal("connected again against the user's choice")
+	}
+
+	// One whose settings are broken is named every time, without a backup folder each, until it is repaired.
+	os.Mkdir(filepath.Join(root, ".claude"), 0o755)
+	settings := filepath.Join(root, ".claude", "settings.json")
+	os.WriteFile(settings, []byte(`{bad`), 0o600)
+	backups, _ := filepath.Glob(filepath.Join(root, ".config", "arkism", "backups", "*"))
+	later([]any{"codex"}, []any{settings})
+	later([]any{"codex"}, []any{settings})
+	if now, _ := filepath.Glob(filepath.Join(root, ".config", "arkism", "backups", "*")); len(now) != len(backups) {
+		t.Fatal("backups of nothing:", now)
+	}
+	os.WriteFile(settings, []byte(`{}`), 0o600)
+	later([]any{"codex", "claude_code"}, nil)
+	later(nil, nil)
+
+	if _, _, err := instUninstall(root, roaming, local); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(root, ".gemini"), 0o755)
+	later(nil, nil)
+	if exists(filepath.Join(root, ".gemini", "settings.json")) {
+		t.Fatal("connected after an uninstall")
+	}
+}
+
+// The desktop app runs install-arkism --new every minute and keeps what it prints for the start card.
+func TestInstNewCommand(t *testing.T) {
+	instNoSSHHost(t)
+	home := host.Home
+	t.Cleanup(func() { host.Home = home })
+	host.Home = t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("APPDATA", filepath.Join(host.Home, "roaming"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(host.Home, "local"))
+	t.Setenv("PATH", "")
+	run := func(args ...string) string {
+		t.Helper()
+		var out, errOut strings.Builder
+		if code := host.Main(append([]string{"install-arkism"}, args...), nil, &out, &errOut); code != 0 {
+			t.Fatal(args, code, errOut.String())
+		}
+		return out.String()
+	}
+	run()
+	if out := run("--new"); out != "" {
+		t.Fatal(out)
+	}
+	os.Mkdir(filepath.Join(host.Home, ".cursor"), 0o755)
+	if out := run("--new"); !strings.Contains(out, `"agents": ["cursor"]`) || !strings.Contains(lfText(t, filepath.Join(host.Home, ".cursor", "mcp.json")), "arkism") {
+		t.Fatal(out)
+	}
+	os.Mkdir(filepath.Join(host.Home, ".claude"), 0o755)
+	os.WriteFile(filepath.Join(host.Home, ".claude", "settings.json"), []byte(`{bad`), 0o600)
+	if out := run("--new"); !strings.Contains(out, `"skipped": [`) {
+		t.Fatal(out)
 	}
 }
 

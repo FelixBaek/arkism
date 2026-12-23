@@ -189,9 +189,7 @@ func winSSHCommand(origin, mode string) ([]string, error) {
 	if c, ok := winLocalConnection(); ok {
 		return winLocalCommand(c, origin, mode)
 	}
-	// Where the server keeps the Arkism binary and per-client capture state (paths on the server).
-	bin := host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism")
-	state := host.Env("ARKISM_SERVER_STATE", "$HOME/.local/state")
+	bin, state := winServerPaths()
 	var remote string
 	switch mode {
 	case "hook":
@@ -209,6 +207,16 @@ func winSSHCommand(origin, mode string) ([]string, error) {
 		// The server knows the call came from the PC.
 		remote = fmt.Sprintf("env ARKISM_RUNTIME=%s ARKISM_CLIENT=pc %s skill-router", origin, bin)
 	}
+	return winSSHArgv(remote)
+}
+
+// winServerPaths is where the server keeps the Arkism binary and per-client capture state (paths on the server).
+func winServerPaths() (bin, state string) {
+	return host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism"), host.Env("ARKISM_SERVER_STATE", "$HOME/.local/state")
+}
+
+// winSSHArgv is the argv that runs the remote command line on the server the agents use.
+func winSSHArgv(remote string) ([]string, error) {
 	// Windows OpenSSH can hang on piped stdin/stdout; Git's installed OpenSSH handles MCP pipes.
 	ssh := "ssh"
 	if git := filepath.Join(host.Env("ProgramFiles", "C:/Program Files"), "Git", "usr", "bin", "ssh.exe"); exists(git) {
@@ -255,18 +263,27 @@ var winRun = func(argv []string, input []byte, timeout time.Duration) (int, []by
 	return 0, stdout.Bytes(), nil
 }
 
-// ProbeServer reports whether this PC reaches the server's Arkism over SSH the way its agents do.
-func ProbeServer(timeout time.Duration) error {
-	argv, err := winSSHCommand("codex", "hook")
+// ErrServerClient: SSH reached the server, but its Arkism binary did not run.
+var ErrServerClient = errors.New("server_client_missing")
+
+// ServerDoctor is what `arkism doctor --json` prints on the server this computer's agents reach over
+// SSH. An error other than ErrServerClient means that SSH did not get there.
+func ServerDoctor() ([]byte, error) {
+	bin, state := winServerPaths()
+	argv, err := winSSHArgv(fmt.Sprintf("env ARKISM_SERVER_BIN=%s ARKISM_PC_STATE=%s %s doctor --json", bin, state, bin))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	argv[len(argv)-1] = host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism") + " version"
-	code, _, err := winRun(argv, nil, timeout)
-	if err == nil && code != 0 {
-		err = errors.New("ssh_failed")
+	code, stdout, err := winRun(argv, nil, 18*time.Second)
+	switch {
+	case err != nil:
+		return nil, err
+	case code == 255: // ssh's own exit code
+		return nil, errors.New("ssh_failed")
+	case code == 126 || code == 127:
+		return nil, ErrServerClient
 	}
-	return err
+	return stdout, nil
 }
 
 func winSendWorkEvent(origin string, data []byte) (any, error) {
@@ -648,7 +665,7 @@ func winHookRetry(origin, queuedWork string, started time.Time, stderr io.Writer
 	}
 }
 
-const winUsage = "usage: arkism windows [-h] [--ssh-host SSH_HOST] {hook,mcp,drain-work} {codex,claude_code,zcode,gemini,grok,deepseek}\n"
+var winUsage = "usage: arkism windows [-h] [--ssh-host SSH_HOST] {hook,mcp,drain-work} {" + strings.Join(winOrigins, ",") + "}\n"
 
 func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fail := func(msg string) int {
@@ -713,27 +730,6 @@ func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return winMCPMain(origin, stdin, stdout, stderr)
 	}
 	return winHookMain(origin, stdin, stdout, stderr)
-}
-
-// winMCPMain relays the MCP stdio session over SSH and returns its exit code.
-func winMCPMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
-	argv, err := winSSHCommand(origin, "mcp")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	err = cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode()
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	return 0
 }
 
 // winHookMain relays the hook event on stdin; it never fails the app's hook.

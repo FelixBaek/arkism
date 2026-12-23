@@ -36,7 +36,7 @@ func TestInstUninstallUndoesTheInstallAndKeepsEverythingElse(t *testing.T) {
 		t.Fatal("Claude-Data desktop connection was not preserved and registered")
 	}
 
-	summary, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	summary, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestInstUninstallUndoesTheInstallAndKeepsEverythingElse(t *testing.T) {
 		t.Fatal(files, manifest)
 	}
 	// Running it again changes nothing and leaves no empty backup folder.
-	again, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	again, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
 	againFiles, _ := again.Get("files")
 	againBackup, _ := again.Get("backup")
 	if err != nil || len(againFiles.([]any)) != 0 || exists(againBackup.(string)) {
@@ -115,7 +115,7 @@ func TestInstClaudePreservesOccupiedConnectionName(t *testing.T) {
 		t.Fatal(err)
 	}
 	roaming, local := filepath.Join(root, "roaming"), filepath.Join(root, "local")
-	result, err := instInstall(root, roaming, local, false)
+	result, _, err := instInstall(root, roaming, local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestInstClaudePreservesOccupiedConnectionName(t *testing.T) {
 		}
 	}
 	check()
-	if _, err := instUninstall(root, roaming, local); err != nil {
+	if _, _, err := instUninstall(root, roaming, local); err != nil {
 		t.Fatal(err)
 	}
 	check()

@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -48,6 +50,37 @@ func writeSSHProfile(t *testing.T, file string, c winLocalConn) {
 		t.Fatal(err)
 	}
 }
+
+// The doctor asks the server over the same approved connection the hooks use, and tells a server it
+// cannot reach from one that has no Arkism.
+func TestServerDoctorUsesTheAgentsConnection(t *testing.T) {
+	run := winRun
+	t.Cleanup(func() { winRun = run })
+	file := filepath.Join(t.TempDir(), "agents.json")
+	t.Setenv("ARKISM_AGENT_CONNECTION", file)
+	t.Setenv("ARKISM_SERVER_BIN", "/opt/arkism")
+	c := approvedSSHProfile(t, file)
+	answer := func(code int, out string) ([]byte, error) {
+		winRun = func(argv []string, _ []byte, _ time.Duration) (int, []byte, error) {
+			line := strings.Join(argv, " ")
+			if !strings.Contains(line, c.SSHHostAlias) || !strings.HasSuffix(line, " alex@example.com env ARKISM_SERVER_BIN=/opt/arkism ARKISM_PC_STATE=$HOME/.local/state /opt/arkism doctor --json") {
+				t.Fatalf("argv %q", argv)
+			}
+			return code, []byte(out), nil
+		}
+		return ServerDoctor()
+	}
+	if out, err := answer(1, "{}"); err != nil || string(out) != "{}" { // 1: the server's doctor found something
+		t.Fatal(string(out), err)
+	}
+	if _, err := answer(255, ""); err == nil || errors.Is(err, ErrServerClient) {
+		t.Fatal(err)
+	}
+	if _, err := answer(127, ""); !errors.Is(err, ErrServerClient) {
+		t.Fatal(err)
+	}
+}
+
 func TestAgentsUseTheAppsApprovedSSHKey(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "with spaces % store", "agents.json")
 	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {

@@ -1,6 +1,6 @@
 // Package doctor is `arkism doctor`: a read-only health check of this computer's Arkism
-// client (app connection, agent hooks and MCP entries, model CLIs, capture queues, capture
-// settings, disk), with `--fix` for the two safe repairs: re-running the agent installer and
+// client (app or server connection, agent hooks and MCP entries, model CLIs, capture queues, what
+// was not delivered, capture settings, disk), with `--fix` for the two safe repairs: re-running the agent installer and
 // moving failed capture jobs back into the spool. It never prints tokens or message text.
 package doctor
 
@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,11 +71,14 @@ type env struct {
 	// Agents on that computer, and PC agents over SSH, run this path instead of the installed one.
 	serverClient string
 	stateDir     string // the folder that holds the capture state of a server's hooks
+	serverURL    string // the API a server's hooks use
+	// serverDoctor is the report of the server that a PC's agents reach over SSH.
+	serverDoctor func() ([]byte, error)
 	goos         string
 	lookPath     func(string) (string, error)
 	http         *http.Client
 	freeBytes    func(dir string) (uint64, error)
-	runInstall   func() error
+	runInstall   func() (skipped []string, err error) // skipped: settings files the installer left alone
 }
 
 func defaultEnv() *env {
@@ -84,6 +88,8 @@ func defaultEnv() *env {
 		managedClient: managedClient(host.Home),
 		serverClient:  serverClient(),
 		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
+		serverURL:     host.BaseURL,
+		serverDoctor:  capture.ServerDoctor,
 		goos:          runtime.GOOS,
 		lookPath:      exec.LookPath,
 		http:          &http.Client{Timeout: 2 * time.Second},
@@ -128,15 +134,18 @@ func serverClient() string {
 	return path
 }
 
-// runInstaller runs `arkism install-arkism` as a child; its output (backup paths) is not shown.
-func runInstaller() error {
+// runInstaller runs `arkism install-arkism` as a child; of its output only the skipped files are kept.
+func runInstaller() ([]string, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	cmd := exec.Command(exe, "install-arkism")
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
-	return cmd.Run()
+	out, err := exec.Command(exe, "install-arkism").Output()
+	var summary struct {
+		Skipped []string `json:"skipped"`
+	}
+	_ = json.Unmarshal(out, &summary)
+	return summary.Skipped, err
 }
 
 func (e *env) folder() string { return filepath.Join(e.home, ".config", "arkism") }
@@ -156,6 +165,8 @@ func (e *env) run() []Check {
 	out = append(out, e.checkAgents()...)
 	out = append(out, e.checkCLIs()...)
 	out = append(out, e.checkQueues()...)
+	out = append(out, e.checkOutbox()...)
+	out = append(out, e.checkExpired()...)
 	out = append(out, e.checkSettings())
 	out = append(out, e.checkDisk())
 	return out
@@ -172,24 +183,64 @@ func report(checks []Check, fixes []Action) Report {
 	return r
 }
 
+// unlinked names what the client and agent checks found broken: 클라이언트 for the client, else the agent.
+func unlinked(checks []Check) (names []string) {
+	for _, c := range checks {
+		if name, ok := strings.CutPrefix(c.ID, "agent."); c.Status != OK && ok {
+			names = append(names, name)
+		} else if c.Status != OK && c.ID == "client" {
+			names = append(names, "클라이언트")
+		}
+	}
+	return names
+}
+
+// reinstall runs the agent installer and reports, of what was broken, what it repaired and what it could not. The
+// installer goes over every agent, so a file it left alone counts as a failure only where the agent is still broken.
+func (e *env) reinstall(broken []string) (actions []Action) {
+	skipped, err := e.runInstall()
+	left := unlinked(append([]Check{e.checkClient()}, e.checkAgents()...))
+	var repaired, stuck, other []string
+	for _, name := range broken {
+		if !slices.Contains(left, name) {
+			repaired = append(repaired, name)
+		}
+	}
+	for _, path := range skipped {
+		if rel, relErr := filepath.Rel(e.home, path); relErr == nil && filepath.IsLocal(rel) {
+			path = "~/" + filepath.ToSlash(rel)
+		}
+		if slices.ContainsFunc(left, func(name string) bool { return strings.HasPrefix(path, "~/."+name) }) {
+			stuck = append(stuck, path)
+		} else {
+			other = append(other, path)
+		}
+	}
+	if len(repaired) > 0 {
+		actions = append(actions, Action{"fix.install", OK, "에이전트 설치(install-arkism)를 다시 실행해 고쳤습니다: " + strings.Join(repaired, ", ")})
+	}
+	if len(stuck) > 0 {
+		actions = append(actions, Action{"fix.install", Fail, "고칠 수 없는 설정 파일은 그대로 두었습니다. 직접 고친 뒤 다시 실행하세요: " + strings.Join(stuck, ", ")})
+	} else if err != nil && len(skipped) == 0 {
+		actions = append(actions, Action{"fix.install", Fail, "에이전트 설치 재실행 실패: " + errCode(err)})
+	} else if len(left) > 0 {
+		actions = append(actions, Action{"fix.install", Fail, "에이전트 설치(install-arkism)를 다시 실행했지만 고쳐지지 않았습니다: " + strings.Join(left, ", ")})
+	}
+	if len(other) > 0 {
+		actions = append(actions, Action{"fix.skipped", Warn, "바꾸지 않고 그대로 둔 설정 파일이 있습니다. Arkism을 이으려면 형식이나 같은 이름의 항목을 확인하세요: " + strings.Join(other, ", ")})
+	}
+	return actions
+}
+
 // fix applies the safe repairs the checks call for.
 func (e *env) fix(checks []Check) []Action {
 	var actions []Action
-	needInstall := false
-	for _, c := range checks {
-		if c.Status != OK && (c.ID == "client" || strings.HasPrefix(c.ID, "agent.")) {
-			needInstall = true
-		}
-	}
-	if needInstall && e.serverClient != "" {
+	broken := unlinked(checks)
+	if len(broken) > 0 && e.serverClient != "" {
 		// The installer connects a PC's agents over SSH; here it would replace working server settings.
 		actions = append(actions, Action{"fix.install", Warn, "서버 컴퓨터에서는 에이전트 설정을 자동으로 바꾸지 않습니다"})
-	} else if needInstall {
-		if err := e.runInstall(); err != nil {
-			actions = append(actions, Action{"fix.install", Fail, "에이전트 설치 재실행 실패: " + errCode(err)})
-		} else {
-			actions = append(actions, Action{"fix.install", OK, "에이전트 설치(install-arkism)를 다시 실행했습니다"})
-		}
+	} else if len(broken) > 0 {
+		actions = append(actions, e.reinstall(broken)...)
 	}
 	for _, q := range e.queues() {
 		moved, skipped, err := requeue(q.dir)

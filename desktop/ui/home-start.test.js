@@ -43,7 +43,14 @@ test("the install record names the agents whose files changed and keeps the back
   assert.deepEqual(ok.agents, ["Claude Code", "Codex", "Gemini CLI"]);
   assert.match(ok.backup, /backup/);
   assert.equal(ok.files, 4);
-  assert.deepEqual(setupSummary({ ok: false, error: "boom" }), { ok: false, agents: [], backup: "", error: "boom" });
+  assert.deepEqual(setupSummary({ ok: false, error: "boom" }), { ok: false, agents: [], connected: [], skipped: [], backup: "", error: "boom" });
+});
+
+test("a settings file the installer could not edit is named, whether or not other agents were connected", () => {
+  const some = setupSummary({ ok: true, summary: { files: ["/home/a/.codex/config.toml"], agents: ["codex"], skipped: ["/home/a/.claude/settings.json"] } });
+  assert.deepEqual([some.connected, some.skipped], [["codex"], ["/home/a/.claude/settings.json"]]);
+  const none = setupSummary({ ok: false, error: "agents_setup_failed: arkism install-arkism: skipped C:\\Users\\a\\.claude.json: not valid JSON: invalid character\narkism install-arkism: no agent was connected." });
+  assert.deepEqual(none.skipped, ["C:\\Users\\a\\.claude.json"]);
 });
 
 test("stale or unreadable inventory cannot indicate a live agent connection", () => {
