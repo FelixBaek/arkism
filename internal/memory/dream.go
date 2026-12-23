@@ -702,8 +702,8 @@ func (d *dreamer) candidates(ctx context.Context) error {
 		if slices.Contains(c.Tags, dreamUndoneTag) || c.Kind == "lesson" || c.ConflictID != "" {
 			continue
 		}
-		// Without a model, an unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
-		c = d.classifyWithoutModel(c)
+		// An unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
+		c = classifyByRule(c)
 		key := target
 		if heuristicJudged(c) {
 			key = heuristicSkipKey(target)

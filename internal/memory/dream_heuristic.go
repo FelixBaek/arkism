@@ -6,13 +6,13 @@ import (
 	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
-// heuristicLabel is the classification source of a risk call the server makes from fixed rules, on a
-// server with no model to classify (guide/server.md). Nothing is stored: a model's or reviewer's later
-// classification of the same candidate simply takes its place.
+// heuristicLabel is the classification source of a risk call the server makes from fixed rules, for a
+// candidate no classifier has judged (guide/server.md). Nothing is stored: a model's or reviewer's
+// later classification of the same candidate simply takes its place.
 const heuristicLabel = "heuristic"
 
 // heuristicClassification gives an unclassified candidate a risk from what the server already knows
-// about it, so the dream can act without a model: anything private or sensitive is high, a one-time
+// about it, so the dream can act without a classifier: anything private or sensitive is high, a one-time
 // permission ("this time, skip the tests") is high even in the person's own words, as the AI reviewer
 // rates it, the person's own words are low, a progress log or an instruction-like claim the person did not state is high, and
 // the rest is medium. judgeCandidate keeps a heuristic call on an unstated claim below the
@@ -55,10 +55,10 @@ func heuristicNote(c Record) string {
 	return ""
 }
 
-// classifyWithoutModel fills in the heuristic risk call for a candidate no one classified, when the
-// server has no model to classify with. With a model configured the candidate is left as it is.
-func (d *dreamer) classifyWithoutModel(c Record) Record {
-	if c.Classification == nil && !d.s.DreamModel.Configured() {
+// classifyByRule fills in the heuristic risk call for a candidate no one classified. The dream's own
+// model does not classify candidates, so this does not depend on MEMORY_DREAM_MODEL.
+func classifyByRule(c Record) Record {
+	if c.Classification == nil {
 		c.Classification = heuristicClassification(c)
 	}
 	return c
