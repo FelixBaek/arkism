@@ -665,7 +665,7 @@ func winHookRetry(origin, queuedWork string, started time.Time, stderr io.Writer
 	}
 }
 
-const winUsage = "usage: arkism windows [-h] [--ssh-host SSH_HOST] {hook,mcp,drain-work} {codex,claude_code,zcode,gemini,grok,deepseek}\n"
+var winUsage = "usage: arkism windows [-h] [--ssh-host SSH_HOST] {hook,mcp,drain-work} {" + strings.Join(winOrigins, ",") + "}\n"
 
 func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fail := func(msg string) int {

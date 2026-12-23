@@ -28,12 +28,12 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		run, ok := commands[args[0]]
 		switch {
-		case ok && len(args) == 2 && (args[1] == "--help" || args[1] == "-h"):
+		case ok && asksHelp(args):
 			printCommandHelp(args[0], run, stdin, stdout)
 			return 0
 		case ok:
 			return run(args[1:], stdin, stdout, stderr)
-		case len(args) == 2 && args[0] == "help" && commands[args[1]] != nil:
+		case len(args) >= 2 && args[0] == "help" && commands[args[1]] != nil:
 			printCommandHelp(args[1], commands[args[1]], stdin, stdout)
 			return 0
 		case helpWord(args[0]):

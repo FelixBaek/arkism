@@ -95,6 +95,29 @@ func helpFor(name string) (commandHelp, bool) {
 	return commandHelp{}, false
 }
 
+// ownHelp are the commands and subcommands that read --help themselves.
+var ownHelp = map[string]bool{"backup-archive": true, "codegraph index": true, "crew": true}
+
+// asksHelp reports whether args (a command and its arguments) ask for help: -h or --help anywhere before "--", or
+// help as the only argument of the command or its subcommand. A subcommand that does not know the word would run,
+// so the command's help is printed instead.
+func asksHelp(args []string) bool {
+	rest := args[1:]
+	if end := slices.Index(rest, "--"); end >= 0 {
+		rest = rest[:end]
+	}
+	if len(rest) == 0 {
+		return false
+	}
+	if len(rest) == 1 {
+		return helpWord(rest[0])
+	}
+	if ownHelp[args[0]] || ownHelp[args[0]+" "+args[1]] {
+		return false
+	}
+	return slices.Contains(rest, "--help") || slices.Contains(rest, "-h") || len(rest) == 2 && rest[1] == "help"
+}
+
 func helpWord(arg string) bool { return arg == "--help" || arg == "-h" || arg == "help" }
 
 func printCommands(out io.Writer) {
