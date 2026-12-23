@@ -130,6 +130,44 @@ func TestPromptEvidenceTypedTwiceCitesTheLastOne(t *testing.T) {
 	}
 }
 
+func TestPromptEvidenceInAPrivateTranscriptIsProvedButNotCited(t *testing.T) {
+	root, _ := evidenceHome(t)
+	capFake(t)
+	os.WriteFile(filepath.Join(root, "s.jsonl"), bytes.Join(append(promptRows(evidencePrompt), promptRows("<private>x</private> hi")[1]), nil), 0o600)
+	database := filepath.Join(t.TempDir(), "db.sqlite")
+	zcodeDB(t, database, false)
+	db, err := sqlite.Open(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Exec(`UPDATE part SET data=replace(data, 'text": "', 'text": "<private>x</private>') WHERE message_id='sagent_runtime'`)
+	db.Close()
+	keep := capZcodeDB
+	t.Cleanup(func() { capZcodeDB = keep })
+	capZcodeDB = database
+	if err != nil {
+		t.Fatal(err)
+	}
+	for origin, prompt := range map[string]string{"codex": evidencePrompt, "zcode": zcodePrompt} {
+		job := func(text string) map[string]any {
+			return map[string]any{"session_id": "s", "users": []any{map[string]any{"text": text}},
+				"archive_locator": map[string]any{"origin": origin, "device": "server", "session_id": "s", "prompt_sha256": sha256Hex([]byte(text))}}
+		}
+		// capFake fails the test on any request: nothing of the transcript is uploaded.
+		found, forged := job(prompt), job("쓴 적 없는 말")
+		users, err := linkedUsers(found, found["users"].([]any), "s", origin)
+		if err != nil || len(users) != 1 || field(users[0], "archive_refs") != nil || field(users[0], "archive_ref") != nil {
+			t.Fatal(origin, users, err)
+		}
+		if _, err := linkedUsers(forged, forged["users"].([]any), "s", origin); err == nil || err.Error() != "archive_prompt_pending" {
+			t.Fatal(origin, err)
+		}
+		if _, _, err := sessionLinkedUsers(found, origin); errorCode(err) != "session_archive_private_skipped" {
+			t.Fatal(origin, err)
+		}
+	}
+}
+
 func TestPromptEvidencePcHookMarksDeviceAndSeparatesEventIDs(t *testing.T) {
 	dir := capFake(t)
 	capOrigin = "codex"

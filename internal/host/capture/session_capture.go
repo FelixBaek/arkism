@@ -71,12 +71,16 @@ func sessionLinkedUsers(job map[string]any, origin string) (records []any, refs 
 			if locator["device"] == "pc" {
 				source = filepath.Join(archivePC, "zcode-sessions")
 			}
-			if users, err = evPrepareZcode(locator, users, source); err != nil {
+			if users, err = evPrepareZcode(locator, users, source); promptPrivate(locator, err) {
+				return nil, nil, sessionWait("session_archive_private_skipped")
+			} else if err != nil {
 				return nil, nil, err
 			}
 		} else {
 			var hint any
-			if context, hint, root, err = evLocatePrompt(locator); err != nil {
+			if context, hint, root, err = evLocatePrompt(locator); promptPrivate(locator, err) {
+				return nil, nil, sessionWait("session_archive_private_skipped")
+			} else if err != nil {
 				return nil, nil, err
 			}
 			// A nil hint (a queued prompt with no user record) waits for evidence below.

@@ -31,6 +31,10 @@ import (
 // queued prompts still wait for a transcript, so a launcher fills in sessions that were queued
 // before it could relay. A prompt that no relayed transcript contains is still never captured.
 //
+// A transcript with a typed <private> mark stays on the PC. The launcher names the session instead,
+// and the server captures its queued prompts without a source link, as for a private transcript of
+// its own: the PC's word is also all that backs a relayed transcript.
+//
 // A ZCode session is rows in a database, not a file that only grows: its snapshot travels whole,
 // compressed, and replaces the server's copy.
 
@@ -88,9 +92,10 @@ func relayInbox(origin string) string {
 // transcript chunks and returns the receipt; nil when the event is not a relay hook.
 func relayReceive(data map[string]any, name any) host.Obj {
 	version, has := data["arkism_relay"]
-	items := data["arkism_transcripts"]
+	items, private := data["arkism_transcripts"], data["arkism_private_sessions"]
 	delete(data, "arkism_relay")
 	delete(data, "arkism_transcripts")
+	delete(data, "arkism_private_sessions")
 	if !has || client() != "pc" || os.Getenv("ARKISM_PC_LOCAL") == "1" || !relayOrigin(capOrigin) ||
 		(name != "Stop" && name != "SessionEnd") {
 		return nil
@@ -110,6 +115,7 @@ func relayReceive(data map[string]any, name any) host.Obj {
 		}
 		results = append(results, result)
 	}
+	relayMarkPrivate(anyList(private))
 	sid, _ := data["session_id"].(string)
 	return host.Obj{{Key: "version", Value: relayVersion}, {Key: "results", Value: results}, {Key: "want", Value: relayWanted(sid)}}
 }
@@ -312,6 +318,32 @@ func relayStartsWith(target string, info os.FileInfo, chunk []byte) (bool, error
 	return bytes.Equal(head, chunk), nil
 }
 
+// relayPrivatePath marks a PC session whose transcript stays on the PC.
+func relayPrivatePath(sid string) string {
+	return filepath.Join(capState, "relay-private", sha256Hex([]byte(sid))[:32])
+}
+
+// relayMarkPrivate remembers the sessions the PC named, for as long as a prompt may wait.
+func relayMarkPrivate(sids []any) {
+	if len(sids) == 0 {
+		return
+	}
+	dir := filepath.Dir(relayPrivatePath(""))
+	old, _ := filepath.Glob(filepath.Join(globEscape(dir), "*"))
+	for _, path := range old {
+		if info, err := os.Lstat(path); err == nil && mtime(info)+spoolTTL < timeNow() {
+			_ = os.Remove(path)
+		}
+	}
+	for _, v := range sids[:min(len(sids), relayWantMax+1)] {
+		if sid, _ := v.(string); relaySessionRE.MatchString(sid) && os.MkdirAll(dir, 0o700) == nil {
+			_ = atomicWrite(relayPrivatePath(sid), "")
+		}
+	}
+}
+
+func relayPrivate(sid string) bool { return exists(relayPrivatePath(sid)) }
+
 // relayWanted lists the PC sessions (other than sid) whose queued prompts still wait for their transcript.
 func relayWanted(sid string) []any {
 	names, _ := filepath.Glob(filepath.Join(globEscape(spoolDir()), "*.json"))
@@ -333,7 +365,7 @@ func relayWanted(sid string) []any {
 		locator, _ := job["archive_locator"].(map[string]any)
 		waiting := job["last_error"] == nil || job["last_error"] == "" || job["last_error"] == "archive_prompt_pending"
 		s, _ := locator["session_id"].(string)
-		if locator == nil || locator["device"] != "pc" || locator["origin"] != capOrigin || !waiting || !relaySessionRE.MatchString(s) || seen[s] {
+		if locator == nil || locator["device"] != "pc" || locator["origin"] != capOrigin || !waiting || !relaySessionRE.MatchString(s) || seen[s] || relayPrivate(s) {
 			continue
 		}
 		seen[s] = true
@@ -376,13 +408,14 @@ func relayLoad(path string) map[string]any {
 
 // relaySent is one chunk on its way: where it ends locally decides which server sizes are believable.
 type relaySent struct {
+	private  bool // nothing is sent: the transcript is marked private
 	logical  string
 	complete int64
 	sum      string // of a whole snapshot: its size alone does not say what the server holds
 }
 
 // relayChunkFor builds the next chunk of one transcript, or nil when the server holds all of it,
-// the transcript is not the session's own, or it is marked private (never relayed).
+// the transcript is not the session's own, or it is marked private (reported, never relayed).
 func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 	if origin == "zcode" {
 		return relaySnapshotFor(sid)
@@ -410,8 +443,10 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 	if offset == info.Size() {
 		return nil, nil
 	}
-	if marked, err := privateMarked(file); err != nil || marked {
+	if marked, err := privateMarked(file); err != nil {
 		return nil, nil
+	} else if marked {
+		return nil, &relaySent{private: true}
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil || int64(len(raw)) > relayMaxBytes {
@@ -439,14 +474,19 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 }
 
 // relaySnapshotFor is the current snapshot of one ZCode session, or nil when the server holds it,
-// it is marked private or excluded, or it does not fit one hook.
+// it is marked private (reported) or excluded, or it does not fit one hook.
 func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
 	_ = zcodeSnapshot(capZcodeDB, sid, func(snapshot string, _ float64, _ any) error {
-		if err := evidenceZcodeReadable(snapshot); err != nil {
+		marked, err := evidenceZcodeReadable(snapshot)
+		if err != nil {
 			return err
 		}
 		if err := newArchivePolicy(capZcodeDB).inspect(snapshot, "reconstructed_zcode"); err != nil {
 			return err
+		}
+		if marked {
+			sent = &relaySent{private: true}
+			return nil
 		}
 		raw, err := os.ReadFile(snapshot)
 		if err != nil || int64(len(raw)) > relayMaxBytes {
@@ -514,20 +554,26 @@ func winRelayAttach(origin string, event *host.Obj) (sent []*relaySent) {
 	if v, _ := host.Int(server["version"]); v != relayVersion {
 		return []*relaySent{} // ask first: an older server would keep the chunk as part of the hook
 	}
-	items, sent := relayItems(origin, *event, server)
+	items, private, sent := relayItems(origin, *event, server)
 	if len(items) > 0 {
 		event.Set("arkism_transcripts", items)
+	}
+	if len(private) > 0 {
+		event.Set("arkism_private_sessions", private)
 	}
 	return sent
 }
 
-// relayItems is the hook session's next chunk, then one waiting session's.
-func relayItems(origin string, event host.Obj, server map[string]any) ([]any, []*relaySent) {
-	items, sent := []any{}, []*relaySent{}
+// relayItems is the hook session's next chunk, then one waiting session's; private lists those of
+// them whose transcript stays here.
+func relayItems(origin string, event host.Obj, server map[string]any) (items, private []any, sent []*relaySent) {
+	items, sent = []any{}, []*relaySent{}
 	add := func(sid, transcript string) bool {
 		item, s := relayChunkFor(origin, sid, transcript)
 		if item != nil {
 			items, sent = append(items, item), append(sent, s)
+		} else if s != nil && s.private {
+			private = append(private, sid)
 		}
 		return item != nil
 	}
@@ -550,7 +596,7 @@ func relayItems(origin string, event host.Obj, server map[string]any) ([]any, []
 			break
 		}
 	}
-	return items, sent
+	return items, private, sent
 }
 
 // winRelayReceipt takes the server's relay receipt out of the hook output and records it.

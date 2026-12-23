@@ -708,12 +708,16 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 			if locator["device"] == "pc" {
 				source = filepath.Join(archivePC, "zcode-sessions")
 			}
-			if sourceUsers, err = evPrepareZcode(locator, cued, source); err != nil {
+			if sourceUsers, err = evPrepareZcode(locator, cued, source); promptPrivate(locator, err) {
+				return evidenceWithoutArchiveLinks(cued), nil
+			} else if err != nil {
 				return nil, err
 			}
 		} else {
 			var hint any
-			if context, hint, root, err = evLocatePrompt(locator); err != nil {
+			if context, hint, root, err = evLocatePrompt(locator); promptPrivate(locator, err) {
+				return evidenceWithoutArchiveLinks(cued), nil
+			} else if err != nil {
 				return nil, err
 			}
 			if hint == nil { // a queued prompt: present in the transcript, but no user record to cite
@@ -723,6 +727,13 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 		}
 	}
 	return evPrepareUsers(context, sourceUsers, root)
+}
+
+// promptPrivate reports that a queued prompt belongs to a session marked private: found in the
+// transcript here, or reported by the PC that keeps the transcript to itself.
+func promptPrivate(locator map[string]any, err error) bool {
+	return errors.Is(err, errEvidencePrivate) || errorCode(err) == "archive_prompt_pending" && locator["device"] == "pc" &&
+		relayPrivate(sstr(locator["session_id"]))
 }
 
 // captureEventType names the capture event the user's own words call for.
