@@ -68,15 +68,33 @@ func TestAgentRepeatedProposalIsNotQueuedTwice(t *testing.T) {
 	if directive(f.agent, "Use SI units.") == first || directive(f.human, "Use metric units.") == first {
 		t.Fatal("another rule, or a person's own directive, took the open proposal")
 	}
-	model := func(query string) string {
-		v, err := f.svc.CreateMentalModel(testCtx, f.agent, MentalModelInput{Scope: scopeA, Title: "Deploys", Query: query, Refresh: MentalModelRefresh{Mode: "manual"}})
-		if err != nil {
-			t.Fatal(err)
+	// The router asks for a directive that is off; with a person's token it is that person's.
+	off, in := false, directiveInput("Units", "Use metric units.", "both", 5)
+	in.Active = &off
+	mine, err := f.svc.CreateDirective(testCtx, f.human, in)
+	if again, e := f.svc.CreateDirective(testCtx, f.human, in); err != nil || e != nil || again.ID != mine.ID || mine.ID == first || again.Active {
+		t.Fatal("a switched-off copy was stored twice", mine.ID, again.ID, err, e)
+	}
+	model := func(token, query, status string, proposed bool) string {
+		v, err := f.svc.CreateMentalModel(testCtx, token, MentalModelInput{Scope: scopeA, Title: "Deploys", Query: query, Refresh: MentalModelRefresh{Mode: "manual"}, Proposed: proposed})
+		if err != nil || v.Status != status {
+			t.Fatal(v.Status, err)
 		}
 		return v.ID
 	}
-	if a := model("deploy order"); model("deploy order") != a || model("rollback order") == a {
+	if a := model(f.agent, "deploy order", obsProposed, false); model(f.agent, "deploy order", obsProposed, true) != a || model(f.agent, "rollback order", obsProposed, false) == a {
 		t.Fatal("mental model proposals")
+	}
+	// The router asks for a proposal whatever its token; a person's own save is active and needs no approval.
+	b := model(f.human, "on-call order", obsProposed, true)
+	if model(f.human, "on-call order", obsProposed, true) != b || model(f.human, "on-call order", statusActive, false) == b {
+		t.Fatal("a person's mental model proposals")
+	}
+	if r, _ := f.repo.Get(testCtx, colMentalModels, scopeA, b); r.ApprovedBy != "" {
+		t.Fatal("a proposal is approved by", r.ApprovedBy)
+	}
+	if _, err := f.svc.UpdateMentalModel(testCtx, f.human, b, MentalModelInput{Scope: scopeA, ExpectedRevision: 1, Title: "Deploys", Query: "x", Refresh: MentalModelRefresh{Mode: "manual"}, Proposed: true}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a save that asks for a proposal must not approve", err)
 	}
 }
 

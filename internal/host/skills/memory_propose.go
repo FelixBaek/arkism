@@ -103,11 +103,21 @@ func proposeMentalModel(args map[string]any) (any, error) {
 	if !okT || !okQ || strings.ContainsAny(title, "\r\n") {
 		return nil, errors.New("a one-line title (at most 120) and a query (at most 1000) are required")
 	}
-	res, err := routerRequest("/v1/mental-models", map[string]any{"scope": host.Scope(), "title": title, "query": query, "refresh": map[string]any{"mode": "manual"}})
+	payload := map[string]any{"scope": host.Scope(), "title": title, "query": query, "refresh": map[string]any{"mode": "manual"}, "proposed": true}
+	res, err := routerRequest("/v1/mental-models", payload)
+	var refused serverRefusal
+	if errors.As(err, &refused) && strings.Contains(refused.reason, `unknown field "proposed"`) {
+		delete(payload, "proposed") // an older server: only an agent's token makes a proposal there
+		res, err = routerRequest("/v1/mental-models", payload)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return proposed(res), nil
+	out := proposed(res)
+	if res["status"] == "active" {
+		out.Set("note", "이 서버는 이 토큰의 주제를 제안이 아니라 바로 적용했습니다. 사용자에게 그대로 알리세요.")
+	}
+	return out, nil
 }
 
 // memoryRef reads memory_id and revision (the revision the agent saw, from recall).

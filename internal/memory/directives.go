@@ -141,7 +141,7 @@ func (s *Service) CreateDirective(ctx context.Context, token string, in Directiv
 		Text: strings.TrimSpace(in.Rule), Tags: in.Tags, Directive: &Directive{Title: strings.TrimSpace(in.Title), Priority: in.Priority, AppliesTo: in.AppliesTo},
 		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
 	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
-		if status == obsProposed {
+		if status != statusActive { // a router that runs with a person's token stores its proposals switched off
 			open, found, err := openProposal(ctx, tx, r, colDirectives, directiveProposedMax, func(a, b Record) bool {
 				return a.Text == b.Text && slices.Equal(a.Tags, b.Tags) && structuredText(a.Directive) == structuredText(b.Directive)
 			})
@@ -400,23 +400,23 @@ func directiveRule(r Record) DirectiveRule {
 	return DirectiveRule{ID: r.ID, Title: r.Directive.Title, Rule: r.Text, Priority: r.Directive.Priority}
 }
 
-// openProposal is the open proposal of the scope that already says what next does, so a repeated
-// call does not queue it for a person twice. Otherwise it refuses next once the scope holds limit
-// open ones. It reads inside the insert's serializable transaction, so two racing proposals cannot
+// openProposal is the record of the scope that already waits, with next's status, for a person and
+// says what next does, so a repeated call does not queue it twice. Otherwise it refuses a proposed
+// next once the scope holds limit open ones. It reads inside the insert's serializable transaction, so two racing proposals cannot
 // both take the last slot (one is retried and then sees the other).
 func openProposal(ctx context.Context, tx Tx, next Record, col string, limit int, same func(a, b Record) bool) (Record, bool, error) {
 	lister := listerOf(ctx, tx)
 	if lister == nil {
 		return Record{}, false, ErrUnavailable
 	}
-	open, err := lister.ListRecordsByStatus(ctx, next.Scope, col, obsProposed, limit)
+	open, err := lister.ListRecordsByStatus(ctx, next.Scope, col, next.Status, limit)
 	if err != nil {
 		return Record{}, false, err
 	}
 	if i := slices.IndexFunc(open, func(r Record) bool { return same(r, next) }); i >= 0 {
 		return open[i], true, nil
 	}
-	if len(open) >= limit {
+	if next.Status == obsProposed && len(open) >= limit {
 		return Record{}, false, ErrConflict
 	}
 	return Record{}, false, nil
