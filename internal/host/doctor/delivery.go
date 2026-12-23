@@ -89,28 +89,17 @@ func (e *env) checkOutbox() []Check {
 	return out
 }
 
-// checkExpired counts the receipts the capture client leaves when it deletes a copy that nobody took for seven days.
+// checkExpired counts the prompts that no server took for seven days. The queues report their own.
 func (e *env) checkExpired() []Check {
-	var dirs []string
-	for _, q := range e.queues() {
-		dirs = append(dirs, filepath.Join(q.dir, "spool"), filepath.Join(q.dir, "failed"))
-	}
-	for _, q := range e.outboxes() {
-		dirs = append(dirs, q.dir)
-	}
 	n := 0
-	for _, dir := range dirs {
-		for _, p := range jobFiles(filepath.Join(dir, ".expiry-receipts")) {
-			if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) < 7*24*time.Hour {
-				n++
-			}
-		}
+	for _, q := range e.outboxes() {
+		n += len(expiredCopies(q.dir))
 	}
 	if n == 0 {
 		return nil
 	}
-	return []Check{{ID: "expired", Status: Warn, Message: fmt.Sprintf("최근 7일 동안 처리되지 못하고 지워진 기록 %d건", n),
-		Fix:     "위의 연결·대기열 문제를 먼저 고치세요. 원래 대화는 에이전트에 남아 있어 arkism import-sessions 로 다시 읽을 수 있습니다",
+	return []Check{{ID: "expired", Status: Warn, Message: fmt.Sprintf("최근 7일 동안 서버로 보내지 못하고 지워진 기록 %d건", n),
+		Fix:     "위의 연결 문제를 먼저 고치세요. 원래 대화는 에이전트에 남아 있어 arkism import-sessions 로 다시 읽을 수 있습니다",
 		Details: map[string]any{"expired": n}}}
 }
 
