@@ -32,14 +32,14 @@ func serveDaemonHTTP(ctx context.Context, svc *memory.Service, cfg daemonOptions
 	handler := memory.Handler(svc)
 	if cfg.Recovery {
 		if svc.Public != nil {
-			return errors.New("recovery mode is local only: turn ARKISM_PUBLIC off")
+			return daemonUsageError{"recovery mode is local only: turn ARKISM_PUBLIC off"}
 		}
 		handler = memory.RecoveryHandler(svc)
 	}
 	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
-		return err
+		return during("the listen address", err, "-listen")
 	}
 	secured, err := publicListener(svc.Public, listener)
 	if err != nil {
@@ -70,11 +70,11 @@ type daemonWorkerStep struct {
 func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptions, control *desktopcontrol.Controller) error {
 	token := os.Getenv("MEMORY_WORKER_TOKEN")
 	if token == "" {
-		return memory.ErrInvalid
+		return daemonUsageError{"MEMORY_WORKER_TOKEN is not set; the worker needs a service token (guide/server.md)"}
 	}
 	scope, days, err := candidateSweepConfig()
 	if err != nil {
-		return err
+		return during("the candidate expiry settings", err, "MEMORY_CANDIDATE_EXPIRY_SCOPE", "MEMORY_CANDIDATE_EXPIRY_DAYS")
 	}
 	worker := &daemonWorkerStep{service: svc, token: token, recovery: cfg.Recovery, noAgentRuntime: privacyNoAgentRuntime(), expiryScope: scope, expiryDays: days}
 	interval := 2 * time.Second

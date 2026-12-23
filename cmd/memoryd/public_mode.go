@@ -20,7 +20,7 @@ func publicModeFromEnv() (*memory.PublicMode, error) {
 		return nil, nil
 	case "on", "1", "true":
 	default:
-		return nil, fmt.Errorf("ARKISM_PUBLIC must be on or off")
+		return nil, daemonUsageError{"ARKISM_PUBLIC must be on or off"}
 	}
 	proxies, err := memory.ParseTrustedProxies(os.Getenv("ARKISM_TRUSTED_PROXIES"))
 	if err != nil {
@@ -67,7 +67,7 @@ func envInt(name string, lo, hi int) (int, error) {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < lo || n > hi {
-		return 0, fmt.Errorf("%s must be an integer from %d to %d", name, lo, hi)
+		return 0, daemonUsageError{fmt.Sprintf("%s must be an integer from %d to %d", name, lo, hi)}
 	}
 	return n, nil
 }

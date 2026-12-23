@@ -15,7 +15,7 @@ import (
 func configureLogging(level string) error {
 	var parsed slog.Level
 	if err := parsed.UnmarshalText([]byte(level)); err != nil {
-		return errors.New("invalid log level")
+		return daemonUsageError{"-log-level must be debug, info, warn or error"}
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: parsed})))
 	return nil
@@ -29,7 +29,7 @@ func startDiagnostics(ctx context.Context, address, token string) (func(), error
 	}
 	host, _, err := net.SplitHostPort(address)
 	if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || len(token) < 32 {
-		return nil, errors.New("pprof requires a loopback IP and MEMORY_DIAGNOSTICS_TOKEN (at least 32 bytes)")
+		return nil, daemonUsageError{"pprof requires a loopback IP and MEMORY_DIAGNOSTICS_TOKEN (at least 32 bytes)"}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/debug/pprof/", pprof.Index)

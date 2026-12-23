@@ -20,7 +20,7 @@ func retentionDays(env string, def int) (int, error) {
 	}
 	days, err := strconv.Atoi(raw)
 	if err != nil || days < 0 || days > 3650 {
-		return 0, memory.ErrInvalid
+		return 0, daemonUsageError{env + " must be a number of days from 0 (keep every row) to 3650"}
 	}
 	return days, nil
 }
@@ -63,7 +63,7 @@ func retentionBatch() (int, error) {
 // ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS (default 30) for retrieval_traces.
 func expireAuditEvents(ctx context.Context, store auditExpirer, mode string, out io.Writer) error {
 	if mode != "preview" && mode != "execute" {
-		return memory.ErrInvalid
+		return daemonUsageError{"-audit-expiry takes preview or execute"}
 	}
 	if err := expireRows(ctx, "audit events", "MEMORY_AUDIT_RETENTION_DAYS", store.ExpireAuditEvents, mode, out); err != nil {
 		return err

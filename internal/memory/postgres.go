@@ -54,7 +54,7 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 	}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, &StoreProblem{"MEMORY_DATABASE_URL is not a PostgreSQL address such as postgres://user:password@host:5432/database", ErrUnavailable}
 	}
 	// Bound each process independently of host CPU count. Explicit DSN pool
 	// parameters remain authoritative for dedicated server deployments.
@@ -74,11 +74,11 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 	cfg.ConnConfig.RuntimeParams["search_path"] = "arkism,extensions,pg_catalog"
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, connectProblem(err)
 	}
 	if err = p.Ping(ctx); err != nil {
 		p.Close()
-		return nil, ErrUnavailable
+		return nil, connectProblem(err)
 	}
 	return &Postgres{pool: p, ownsPool: true, spaceGuard: &spaceWriteGuard{}}, nil
 }
@@ -119,7 +119,7 @@ func (p *Postgres) checkSearchSchema(ctx context.Context) error {
 	if err := p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector') AND to_regclass('arkism.memory_records') IS NOT NULL AND to_regclass('arkism.memory_storage_metadata') IS NOT NULL AND to_regclass('arkism.memory_records_fts') IS NOT NULL AND to_regclass('arkism.memory_records_keywords') IS NOT NULL AND to_regclass('arkism.memory_records_search_tokens') IS NOT NULL
 AND (SELECT count(*)=5 AND bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid=ANY(ARRAY[to_regclass('arkism.memory_records'),to_regclass('arkism.execution_traces'),to_regclass('arkism.source_events'),to_regclass('arkism.entities'),to_regclass('arkism.relations')]))
 AND to_regclass('arkism.principals') IS NOT NULL AND to_regclass('arkism.principal_permissions') IS NOT NULL`).Scan(&ok); err != nil || !ok {
-		return ErrUnavailable
+		return schemaFailure("incomplete: the pgvector extension, a search index or row-level security is missing; run --init-db with the migration owner")
 	}
 	return p.checkRecoveryWriteGateSchema(ctx)
 }

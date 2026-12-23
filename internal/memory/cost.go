@@ -82,6 +82,10 @@ func embedMeasured(ctx context.Context, embedder Embedder, texts []string, input
 	return EmbeddingBatch{Items: items, Usage: ProviderUsage{Provider: embeddingProvider(embedder), Model: embedder.Space(), Requests: 1}}, err
 }
 
+// queryEmbedBudget bounds one query embedding. Agent hooks wait 8 seconds for a whole search: without a
+// bound, a busy or loading embedder used all of it and the search returned nothing, keyword hits included.
+var queryEmbedBudget = 5 * time.Second
+
 // meteredEmbed is the one path for a service embedding call: the call is filed in
 // the provider_usage ledger and traced in llm_requests under operation.
 // callErr is the provider's failure or a short answer (callers degrade on it);
@@ -89,6 +93,11 @@ func embedMeasured(ctx context.Context, embedder Embedder, texts []string, input
 func (s *Service) meteredEmbed(ctx context.Context, scope Scope, operation string, texts []string, purpose string) (EmbeddingBatch, error, error) {
 	m := modelCallSpec{scope: scope, operation: operation, kind: "embed", provider: embeddingProvider(s.Embedder), model: s.Embedder.Space(), prompt: strings.Join(texts, "\n")}
 	batch, _, callErr, err := meteredCall(ctx, s, m, func(ctx context.Context) (EmbeddingBatch, ProviderUsage, error) {
+		if purpose == "query" {
+			bounded, cancel := context.WithTimeout(ctx, queryEmbedBudget)
+			defer cancel()
+			ctx = bounded
+		}
 		batch, err := embedMeasured(ctx, s.Embedder, texts, purpose)
 		if err == nil && len(batch.Items) != len(texts) {
 			err = ErrUnavailable

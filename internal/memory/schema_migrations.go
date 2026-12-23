@@ -107,25 +107,13 @@ func (m schemaMigration) checksum() string {
 
 func schemaFailure(message string) error {
 	// Never return SQL, a DSN, data, credentials or raw database diagnostics.
-	return fmt.Errorf("database schema %s: %w", message, ErrUnavailable)
+	return &StoreProblem{"database schema " + message, ErrUnavailable}
 }
 
 func schemaDatabaseFailure(message string, err error) error {
-	code := "unknown"
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr != nil && len(pgErr.Code) == 5 {
-		valid := true
-		for _, c := range pgErr.Code {
-			if (c < '0' || c > '9') && (c < 'A' || c > 'Z') {
-				valid = false
-				break
-			}
-		}
-		if valid {
-			code = pgErr.Code
-		}
-	}
-	return schemaFailure(fmt.Sprintf("%s (SQLSTATE %s)", message, code))
+	errors.As(err, &pgErr)
+	return schemaFailure(fmt.Sprintf("%s (SQLSTATE %s)", message, sqlState(pgErr)))
 }
 
 // Init applies only unapplied, immutable migrations. Search backfill is a separate,

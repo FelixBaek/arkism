@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -39,14 +38,14 @@ func configureDaemonPostgres(pg *memory.Postgres, cfg daemonOptions) error {
 	if raw := os.Getenv("MEMORY_VECTOR_MAX_DISTANCE"); raw != "" {
 		d, err := strconv.ParseFloat(raw, 64)
 		if err != nil || d <= 0 || d >= 2 {
-			return fmt.Errorf("MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)")
+			return daemonUsageError{"MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)"}
 		}
 		pg.SetVectorMaxDistance(d)
 	}
 	if raw := os.Getenv("MEMORY_TOPIC_DIGEST_MAX"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 100 {
-			return fmt.Errorf("MEMORY_TOPIC_DIGEST_MAX must be 1-100")
+			return daemonUsageError{"MEMORY_TOPIC_DIGEST_MAX must be 1-100"}
 		}
 		memory.TopicDigestCap = n
 	}
