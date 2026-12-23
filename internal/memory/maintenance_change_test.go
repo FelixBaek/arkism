@@ -40,6 +40,30 @@ func TestChangeProposalIsOnlyRecordedAndDecidedByAPerson(t *testing.T) {
 	}
 }
 
+// Directives are stored for the project while an agent always proposes in its user's scope.
+func TestChangeProposalFindsADirectiveFromAUserScope(t *testing.T) {
+	f := newFixture(t)
+	user := scopeA
+	user.UserID = "user-a"
+	in := directiveInput("Units", "Use metric units.", "both", 5)
+	in.Scope = user
+	dir, err := f.svc.CreateDirective(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	propose := func(revision int64) (Record, error) {
+		change := changeInput(ChangeRequest{Action: "directive_delete", Target: dir.ID, Revision: revision})
+		change.Scope = user
+		return f.svc.ProposeMaintenance(testCtx, f.agent, change)
+	}
+	if _, err = propose(dir.Revision + 1); !errors.Is(err, ErrConflict) {
+		t.Fatal("a stale revision was taken", err)
+	}
+	if p, err := propose(dir.Revision); err != nil || p.Status != maintenanceOpen || p.Maintenance.Change == nil {
+		t.Fatal(p.Status, err)
+	}
+}
+
 func TestChangeProposalChecksShapeTargetAndText(t *testing.T) {
 	f := newFixture(t)
 	dir := f.put(colDirectives, Record{ID: "d1", Kind: "directive", Status: "active"})

@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -58,6 +59,25 @@ func TestCandidateConflictReviewWithOldMemoryStillActive(t *testing.T) {
 			if current.Status != want || current.ConflictID != "" || got.ConflictID != "" {
 				t.Fatal(resolution, reverse, current.Status, current.ConflictID)
 			}
+		}
+	}
+}
+
+// A correction of a memory kept to one project must not come back in every project.
+func TestCorrectionKeepsTheReachOfTheMemory(t *testing.T) {
+	for _, chosen := range []string{"", ReachGeneral} {
+		f, c, old, in := conflictReviewFixtureHold(t, "replace_old", false, "candidate")
+		old.Reach, old.ReachProject, old.ReachOrigin = ReachProject, "owner/mine", reachOriginHuman
+		if err := f.repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error { return tx.Replace(ctx, colMemories, old, old.Revision) }); err != nil {
+			t.Fatal(err)
+		}
+		in.Reach = chosen
+		got, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if chosen == "" && (got.Reach != ReachProject || got.ReachProject != "owner/mine") || chosen != "" && (got.Reach != chosen || got.ReachProject != "") {
+			t.Fatal(chosen, got.Reach, got.ReachProject)
 		}
 	}
 }

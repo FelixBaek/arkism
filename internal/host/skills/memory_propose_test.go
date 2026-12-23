@@ -16,7 +16,7 @@ import (
 var proposalTools = map[string][2]string{
 	"propose_directive":     {`{"title":"Units","rule":"Use metric units."}`, "/v1/directives"},
 	"propose_mental_model":  {`{"title":"Deploys","query":"deploy order"}`, "/v1/mental-models"},
-	"propose_memory_update": {`{"memory_id":"m1","revision":3,"text":"Deploy on Thursday."}`, "/v1/capture"},
+	"propose_memory_update": {`{"memory_id":"m1","revision":3,"text":"Deploy on Thursday.","kind":"decision"}`, "/v1/capture"},
 	"propose_invalidation":  {`{"memory_id":"m1","revision":3,"reason":"incorrect"}`, "/v1/maintenance_proposals"},
 	"add_document":          {`{"filename":"notes.md","text":"배포는 목요일"}`, "/v1/files/memories"},
 	"cancel_job":            {`{"id":"job1"}`, "/v1/operations/job1/cancel"},
@@ -67,6 +67,25 @@ func TestProposeMemoryUpdateSendsACorrectionCandidate(t *testing.T) {
 	call(t, "remember", `{"text":"plain"}`)
 	if c := (*calls)[0].payload.(map[string]any)["claims"].([]any)[0].(map[string]any); c["supersedes"] != nil {
 		t.Fatal("remember sent supersedes", c)
+	}
+}
+
+func TestProposeMemoryUpdateKeepsTheKindOfTheMemory(t *testing.T) {
+	for stored, want := range map[string]string{"user": "user", "lesson": "lesson", "semantic": "semantic", "raw": "decision"} {
+		swapRouter(t)
+		calls := fakeRequest(t, `{"id":"m1","kind":"`+stored+`"}`, `{"items":[{"status":"candidate"}]}`)
+		call(t, "propose_memory_update", `{"memory_id":"m1","revision":3,"text":"짧은 답을 좋아함"}`)
+		if len(*calls) != 2 || !strings.HasPrefix((*calls)[0].path, "/v1/memories/m1?") || (*calls)[0].payload != nil {
+			t.Fatal(stored, *calls)
+		}
+		if c := (*calls)[1].payload.(map[string]any)["claims"].([]any)[0].(map[string]any); c["kind"] != want {
+			t.Fatal(stored, "became", c["kind"])
+		}
+	}
+	swapRouter(t)
+	fakeRequest(t) // no request may go out
+	if _, err := callTool("remember", j(t, `{"text":"x","kind":"semantic"}`)); err == nil {
+		t.Fatal("remember took a kind it does not offer")
 	}
 }
 

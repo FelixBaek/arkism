@@ -101,6 +101,7 @@ func finishReviewReplacement(ctx context.Context, tx Tx, old, next *Record, in C
 			return Record{}, ErrConflict
 		}
 	}
+	keepReach(*old, next)
 	oldRevision := old.Revision
 	old.Status = "superseded"
 	old.Revision++

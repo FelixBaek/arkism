@@ -1418,7 +1418,11 @@ func memoryPathTexts(m map[string]any) []string {
 // where the memory came from (rememberBases); a correction is always inferred.
 func remember(text, kind any, supersedes, labels map[string]any, reconcile, basis string) (host.Obj, error) {
 	t, ok := text.(string)
-	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr([]string{"user", "decision", "procedural", "lesson"}, str(kind)) || !isString(kind) {
+	kinds := []string{"user", "decision", "procedural", "lesson"}
+	if supersedes != nil { // a correction may keep a kind no agent can remember directly
+		kinds = append(kinds, "episodic", "semantic")
+	}
+	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr(kinds, str(kind)) || !isString(kind) {
 		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
 	}
 	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
@@ -1849,13 +1853,16 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 
 // callToolRemember submits a memory candidate and marks the answer as an error when it was rejected.
 func callToolRemember(n string, args map[string]any) (host.Obj, error) {
+	basis, err := rememberBasis(n, args)
+	if err != nil {
+		return nil, err
+	}
 	var supersedes map[string]any
+	kind := arg(args, "kind", "decision")
 	if n == "propose_memory_update" {
-		ref, ok := memoryRef(args)
-		if !ok {
-			return nil, errors.New("memory_id and the revision recall returned are required")
+		if supersedes, kind, err = correctionOf(args); err != nil {
+			return nil, err
 		}
-		supersedes = ref
 	}
 	labels := map[string]any{}
 	for _, k := range []string{"tags", "metadata", "entities", "keywords"} {
@@ -1874,11 +1881,7 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 	if !ok || reconcile != "" && reconcile != "async" && reconcile != "sync" {
 		return nil, errors.New("reconcile must be async or sync")
 	}
-	basis, err := rememberBasis(n, args)
-	if err != nil {
-		return nil, err
-	}
-	v, err := remember(arg(args, "text", ""), arg(args, "kind", "decision"), supersedes, labels, reconcile, basis)
+	v, err := remember(arg(args, "text", ""), kind, supersedes, labels, reconcile, basis)
 	if err != nil {
 		return nil, err
 	}

@@ -171,6 +171,35 @@ func TestReconcileModelUpdatesAndInvalidates(t *testing.T) {
 	}
 }
 
+// A correction the model applied is recalled where the memory it replaces was, like one a person approves.
+func TestReconcileKeepsTheReachOfTheMemory(t *testing.T) {
+	for name, tc := range map[string]struct{ first, second, want string }{
+		"personal": {ReachPersonal, ReachPersonal, ReachPersonal},
+		"mixed":    {ReachPersonal, ReachGeneral, ""}, // no reach is right for both
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			olds := []Record{f.agentMemory(t, "The deploy window is 9am"), f.agentMemory(t, "The deploy window opens at 9am sharp")}
+			for i, reach := range []string{tc.first, tc.second} {
+				olds[i] = f.editRecord(colMemories, olds[i].ID, func(r *Record) { r.Reach, r.ReachOrigin = reach, reachOriginHuman })
+			}
+			reconcileModel(t, f, reconcileUpdate, 0.95, olds[0].Text, olds[1].Text)
+			in := captureInput(scopeA, "change", reconcileClaim("The deploy window moved to 2pm"))
+			in.Reconcile = reconcileSync
+			item := f.capture(f.agent, in)[0]
+			if item.Status != "accepted" || len(item.Reconcile.TargetIDs) != 2 {
+				t.Fatalf("not applied: %+v %+v", item, item.Reconcile)
+			}
+			for _, old := range olds {
+				f.expectSuperseded(t, old.ID, item.MemoryID)
+			}
+			if got := f.get(f.human, colMemories, scopeA, item.MemoryID); got.Reach != tc.want || (got.ReachOrigin == reachOriginHuman) != (tc.want != "") {
+				t.Fatalf("reach %q (%s), want %q", got.Reach, got.ReachOrigin, tc.want)
+			}
+		})
+	}
+}
+
 func TestReconcileModelNoopAddAndBadAnswers(t *testing.T) {
 	cases := []struct {
 		name, action, want, reason string

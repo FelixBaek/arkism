@@ -189,7 +189,16 @@ func newSupersedeMemory(in SupersedeInput, old Record, clean CreateInput, inspec
 	if next.SourceEventID == "" && len(next.Sources) > 0 {
 		next.SourceEventID = next.Sources[0].SourceID
 	}
+	keepReach(old, &next)
 	return next, nil
+}
+
+// keepReach: a corrected memory is recalled where the old one was, unless a person chose another
+// reach for it. Without this a memory kept to one project would come back in every project.
+func keepReach(old Record, next *Record) {
+	if next.Reach == "" {
+		next.Reach, next.ReachProject, next.ReachOrigin = old.Reach, old.ReachProject, old.ReachOrigin
+	}
 }
 
 // keepRule: a correction of a rule stays a rule. A memory that replaces a procedural one takes its kind when

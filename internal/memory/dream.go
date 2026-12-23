@@ -833,12 +833,20 @@ func (d *dreamer) proposeRetire(ctx context.Context, olds []*Record, reason stri
 	}
 }
 
-// supersedeWith supersedes every old memory with the memory next, inside the review's transaction.
+// supersedeWith supersedes every old memory with the memory next, inside the review's transaction. The new
+// memory keeps the reach the old ones share.
 func (d *dreamer) supersedeWith(ctx context.Context, tx Tx, next string, olds []*Record, reason string) error {
+	shared := !slices.ContainsFunc(olds, func(old *Record) bool { return !sameReach(*old, *olds[0]) })
 	for _, old := range olds {
 		cur, err := tx.Get(ctx, colMemories, d.scope, next)
 		if err != nil {
 			return err
+		}
+		if shared && cur.Reach == "" && old.Reach != "" {
+			keepReach(*old, &cur)
+			if err = tx.Replace(ctx, colMemories, cur, cur.Revision); err != nil {
+				return err
+			}
 		}
 		mark := ConflictInput{Scope: d.scope, Memories: []Ref{{Collection: colMemories, ID: old.ID, Revision: old.Revision}, {Collection: colMemories, ID: cur.ID, Revision: cur.Revision}},
 			Action: "mark", Hold: "both", Reason: "dream: " + reason}

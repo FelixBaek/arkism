@@ -1,6 +1,9 @@
 package memory
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRuleRouteNeedsMeaningMatch(t *testing.T) {
 	c := []SkillCandidate{{ID: "a", Kind: "skill", Name: "k-ledger"}, {ID: "b", Kind: "skill"}}
@@ -47,6 +50,34 @@ func TestRuleRouteNeedsMeaningMatch(t *testing.T) {
 	}
 	if ruleRouteConfident(nil, embedded, both, nil, "") {
 		t.Fatal("no candidates cannot be confident")
+	}
+}
+
+// Only the first two reach an agent when no judge picks: a skill both lanes found must not be cut
+// behind the skills that are merely the nearest in meaning.
+func TestUnconfirmedOfferPutsAgreedSkillsFirst(t *testing.T) {
+	hit := func(id string, distance float64, lanes map[string]int) Hit {
+		return Hit{ID: id, VectorMatch: &VectorMatch{Distance: distance}, laneRanks: lanes}
+	}
+	c := []SkillCandidate{{ID: "near", Kind: "skill"}, {ID: "nearer-than-most", Kind: "skill"}, {ID: "release-notes", Kind: "skill"}, {ID: "word-only", Kind: "skill"}}
+	bundle := ContextBundle{Items: []Hit{
+		hit("near", 0.31, map[string]int{"vector": 1}),
+		hit("nearer-than-most", 0.32, map[string]int{"vector": 2}),
+		hit("release-notes", 0.33, map[string]int{"vector": 3, "keyword": 1}),
+		{ID: "word-only", laneRanks: map[string]int{"keyword": 2}},
+	}}
+	order := func(confident bool) string {
+		ids := []string{}
+		for _, c := range ruleOffer(c, bundle, confident) {
+			ids = append(ids, c.ID)
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := order(false); got != "release-notes near nearer-than-most word-only" {
+		t.Fatal("unconfirmed offer:", got)
+	}
+	if got := order(true); got != "near nearer-than-most release-notes word-only" {
+		t.Fatal("a confident pick must stay first:", got)
 	}
 }
 
