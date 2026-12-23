@@ -1,7 +1,7 @@
 // Settings and the Arkism design-token pages. app.js passes the shared helpers in once, so these screens use the same state and builders.
 window.ArkismPages = (ctx) => {
   "use strict";
-  const { state, $, el, icon, button, segment, go, render, query, AGENTS, agentLogo, allowed, notice, store, stored, disconnect, useLocal, startLocal, sshFields, sshTest, sshConnect, sshLabel, storageRow, tauri, models, crew, request, reloadTools, assist, pcStatus, saveFile } = ctx;
+  const { state, $, el, icon, button, segment, go, render, query, AGENTS, agentLogo, allowed, notice, store, stored, disconnect, useLocal, startLocal, sshFields, sshTest, sshConnect, sshLabel, storageRow, tauri, models, request, reloadTools, assist, pcStatus, saveFile } = ctx;
 
   // ---------------------------------------------------------------- saved choices (this PC only)
   const PREFS_KEY = "arkism.prefs";
@@ -117,18 +117,15 @@ window.ArkismPages = (ctx) => {
   }
 
   // ---------------------------------------------------------------- 설정
-  const messenger = window.ArkismMessenger(ctx);
   const spaceSettings = window.ArkismSpaceSettings(ctx);
   const connectors = window.ArkismConnectors(ctx);
   // 설정 pages (Figma 07 · 설정, 03 · 모델): [title, one-line description]. The tabs themselves are the area tabs in shell.js.
   const SETTINGS_TABS = {
     general: ["일반", "대화 수집과 앱 시작을 정해요."],
     connect: ["연결", "이 PC의 Arkism을 쓸지, 서버의 Arkism에 이을지 정해요."],
-    messenger: ["메신저", "디스코드·텔레그램 같은 메신저에 봇을 연결해요. 메신저마다 봇은 1개예요."],
     appearance: ["모양", "바꾸면 바로 적용돼요."],
     agents: ["에이전트", "스킬과 대화를 읽어 올 에이전트를 정해요."],
     roles: ["역할별 모델", "일마다 쓸 모델과, 스킬을 요약·찾기·판정·검사하는 방법을 정해요."],
-    workflow: ["페르소나", "AI 노드가 맡을 역할과 말투예요."],
     categories: ["카테고리", "스킬을 규칙에 따라 묶어요. 위에 있는 카테고리가 먼저 맞춰져요."],
     space: ["기억 공간", "이 공간에서 기억을 뽑고 막고 답하는 방식을 정해요."],
     services: ["서비스 연결", "Google Drive·Notion·Gmail 문서를 이 공간에 이어요."],
@@ -252,7 +249,6 @@ window.ArkismPages = (ctx) => {
     if (!a) return g;
     const row = (key, title, hint) => line(title, hint, sw(a[key], title, (on) => { window.ArkismAlerts.set({ [key]: on }); render(false); }));
     g.append(row("review", "검토할 기억 알림", "승인이 필요한 기억이 생기면 알려줘요."),
-      row("done", "작업 완료 알림", "FLOW 작업이 끝나면 알려줘요."),
       row("error", "연결·수집 오류 알림", "연결이 끊기거나 대화를 저장하지 못하면 알려줘요."),
       row("sound", "알림 소리", "데스크톱 알림이 올 때 소리를 내요."));
     return g;
@@ -266,7 +262,7 @@ window.ArkismPages = (ctx) => {
     t.title = name;
     return t;
   }
-  const logoOf = (a) => (AGENT_LOGOS[a.id] ? agentLogo(AGENT_LOGOS[a.id], a.name) : monogram(a.name));
+  const logoOf = (a) => (AGENT_LOGOS[a.id] ? agentLogo(AGENT_LOGOS[a.id], a.name) : window.ArkismBrand?.tile(a.name) || window.ArkismBrand?.tile(a.id) || monogram(a.name));
   async function agentRequest(body, okText) {
     try {
       await request("/v1/agent_tools/requests", { method: "POST", body: JSON.stringify({ scope: state.scope, ...body }) });
@@ -1561,8 +1557,8 @@ window.ArkismPages = (ctx) => {
     $("#controls").replaceChildren();
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
-    const body = { general: tabGeneral, connect: tabConnect, messenger: () => messenger.tab(kit), appearance: tabAppearance, agents: tabAgents, roles: agentRoleCards,
-      workflow: () => crew.settingsTab({ group }), categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), services: () => connectors.tab(kit), advanced: tabAdvanced, info: tabInfo }[tab]();
+    const body = { general: tabGeneral, connect: tabConnect, appearance: tabAppearance, agents: tabAgents, roles: agentRoleCards,
+      categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), services: () => connectors.tab(kit), advanced: tabAdvanced, info: tabInfo }[tab]();
     const content = el("div", `pg-content v4-set v4-set-${tab}`);
     content.append(...body);
     $("#table").replaceChildren(content);

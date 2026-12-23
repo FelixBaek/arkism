@@ -15,15 +15,15 @@ test("boots unlocked on the built-in Arkism and fills home", async () => {
   assert.ok(app.apiCalls.some(([, p]) => p.startsWith("/v1/capabilities")));
 });
 
-test("the rail holds only Home, Memory, Skills, Plugins and MCP (plus Settings)", () => {
+test("the rail holds only Home, Memory, Skills and Plugins (plus Settings)", () => {
   const menus = app.$$(".nav-item[data-menu]").filter((b) => !b.hidden).map((b) => b.dataset.menu);
-  assert.deepEqual(menus, ["home", "memory", "skills", "plugin", "mcp", "settings"]);
+  assert.deepEqual(menus, ["home", "memory", "skills", "plugin", "settings"]);
   assert.equal(app.$('.nav-item[data-menu="agent"]').hidden, true, "Flow left the menu (its screens stay)");
-  assert.equal(app.$('.nav-item[data-menu="connect"]'), null, "Tools split into Skills, Plugins and MCP");
+  assert.equal(app.$('.nav-item[data-menu="connect"]'), null, "Tools split into Skills and Plugins");
 });
 
 test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인해 주세요", async () => {
-  for (const menu of ["home", "memory", "skills", "plugin", "mcp"]) {
+  for (const menu of ["home", "memory", "skills"]) {
     await app.click(app.$(`.nav-item[data-menu="${menu}"]`), 50);
     assert.equal(app.$$("#area-tabs .area-tab").length, 0, `${menu}: no tab line`);
     assert.equal(app.$("#area-tabs").parentElement.hidden, true, `${menu}: the empty tab line is hidden`);
@@ -86,17 +86,26 @@ test("every menu and area tab draws", async () => {
 
 test("the model router is absent and 지식·관리·사용량 draw no tabs of their own", async () => {
   assert.equal(app.$('.nav-item[data-menu="router"]'), null);
-  for (const menu of ["skills", "plugin", "mcp"]) {
+  for (const menu of ["skills", "plugin"]) {
     await app.click(`.nav-item[data-menu="${menu}"]`, 60);
     for (const tab of ["knowledge", "manage", "usage"]) assert.equal(app.$(`#area-tabs [data-tab="${tab}"]`), null, `${menu}: no ${tab} tab`);
   }
 });
 
-test("Plugins and MCP each open their own tool list", async () => {
+test("Plugins opens the plugin list and holds the MCP servers as its second tab", async () => {
   await app.click('.nav-item[data-menu="plugin"]', 60);
+  assert.deepEqual(app.$$("#area-tabs .area-tab").map((b) => b.dataset.tab), ["plugin", "mcp"]);
+  assert.equal(app.$("#area-tabs .active").dataset.tab, "plugin");
+  await app.click('#area-tabs [data-tab="mcp"]', 60);
+  assert.equal(app.$("#area-tabs .active").dataset.tab, "mcp");
   assert.equal(app.$(".nav-item.active").dataset.menu, "plugin");
-  await app.click('.nav-item[data-menu="mcp"]', 60);
-  assert.equal(app.$(".nav-item.active").dataset.menu, "mcp");
+});
+
+test("Settings has no messenger or persona page", async () => {
+  await app.click('.nav-item[data-menu="settings"]', 60);
+  const tabs = app.$$("#area-tabs .area-tab").map((b) => b.dataset.tab);
+  assert.ok(tabs.includes("agents") && tabs.includes("roles"));
+  for (const gone of ["messenger", "workflow"]) assert.ok(!tabs.includes(gone), gone);
 });
 
 test("the rail folds to icons, says where you are, and stays folded after a reload of the setting", async () => {
@@ -109,8 +118,8 @@ test("the rail folds to icons, says where you are, and stays folded after a relo
   assert.equal(fold.getAttribute("aria-expanded"), "false");
   assert.equal(fold.getAttribute("aria-label"), "메뉴 펼치기");
   assert.equal(app.$("#location-bar").textContent, "Skills", "a one-page menu names only the menu");
-  await app.click(app.$('.nav-item[data-menu="mcp"]'), 50);
-  assert.equal(app.$("#location-bar").textContent, "MCP");
+  await app.click(app.$('.nav-item[data-menu="plugin"]'), 50);
+  assert.equal(app.$("#location-bar").textContent, "Plugins›플러그인");
   assert.equal(app.$("#app").ownerDocument.defaultView.localStorage.getItem("arkism.rail.folded"), "1");
   await app.click(fold, 20);
   assert.equal(root.classList.contains("rail-collapsed"), false);

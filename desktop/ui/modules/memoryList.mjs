@@ -108,6 +108,8 @@ export function createMemoryList(deps) {
     const cell = deps.el("div", "cell mem-cell"), line = deps.el("div", "mem-meta");
     const labels = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.state.data.maintenance })), deps);
     if (labels) line.append(labels);
+    const logo = deps.agentMark?.(m);
+    if (logo) line.append(logo);
     line.append(meta.filter(Boolean).join(" · "));
     cell.append(deps.raw(deps.el("div", "text", m.text)), line);
     return cell;

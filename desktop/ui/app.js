@@ -156,7 +156,9 @@ export function startApp() {
       }
     }
   }
-  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", muse: "Meta Muse", deepseek: "DeepSeek" };
+  const ORIGINS = { "claude-code": "Claude Code", claude_code: "Claude Code", codex: "Codex", zcode: "ZCode", gemini: "Gemini CLI", grok: "Grok", opencode: "OpenCode", cursor: "Cursor", hermes: "Hermes Agent", muse: "Meta Muse", deepseek: "DeepSeek",
+    pickle: "Pickle", openclaw: "OpenClaw", openhands: "OpenHands", copilot: "GitHub Copilot", windsurf: "Windsurf", cline: "Cline", roocode: "Roo Code", kilocode: "Kilo Code",
+    amp: "Amp", goose: "Goose", devin: "Devin", manus: "Manus", kiro: "Kiro", junie: "Junie", trae: "Trae", qoder: "Qoder", perplexity: "Perplexity", grokbot: "Grok Bot" };
 
   // ---------------------------------------------------------------- helpers
   function el(tag, cls, text) {
@@ -373,6 +375,7 @@ export function startApp() {
     const key = ev.split(":")[0];
     return ORIGINS[key] || "";
   }
+  const agentMark = (item) => window.ArkismBrand?.mark(agentOf(item)) || null; // the logo of the agent or app it was saved from
   const withAgent = (item) => (agentOf(item) ? `${originOf(item)} · ${agentOf(item)}` : originOf(item));
   const isReflection = (item) => (item.generator?.prompt_version || "").startsWith("session-reflect");
   function originOf(item) {
@@ -1135,7 +1138,8 @@ export function startApp() {
       if (who) {
         const spec = AGENTS.find(([, n]) => n === who)?.[2];
         meta.append(el("span", "", "·"));
-        if (spec) meta.append(agentLogo(spec, who));
+        const logo = spec ? agentLogo(spec, who) : window.ArkismBrand?.tile(who);
+        if (logo) meta.append(logo);
         meta.append(el("span", "", `${who} 대화`));
       }
       c.append(el("span", "", tag), raw(el("p", "", m.text)), meta);
@@ -1848,6 +1852,7 @@ export function startApp() {
     get traits() { return traits; },
     get usageOf() { return usageOf; },
     get waitReason() { return waitReason; },
+    get agentMark() { return agentMark; },
     get withAgent() { return withAgent; }
   });
 
@@ -2169,6 +2174,7 @@ export function startApp() {
     get tr() { return tr; },
     get usageOf() { return usageOf; },
     get waitReason() { return waitReason; },
+    get agentMark() { return agentMark; },
     get withAgent() { return withAgent; }
   });
 

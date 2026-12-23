@@ -3736,7 +3736,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
 Object.assign(window.ArkismI18nEN.strings, {
   "리서치": "Research",
   "FLOW 목록을 불러오지 못했어요": "Couldn't load the FLOW list",
-  "FLOW 작업이 끝나면 알려줘요.": "Tells you when a FLOW job finishes.",
   "실행 조건": "Run trigger",
   "실행 방식": "Execution type",
   "딥리서치": "Deep research",
@@ -4125,7 +4124,6 @@ Object.assign(window.ArkismI18nEN.patterns, {});
 // 설정 › 메신저 · 서버 모드 역할별 모델
 Object.assign(window.ArkismI18nEN.strings, {
   "메신저": "Messengers",
-  "디스코드·텔레그램 같은 메신저에 봇을 연결해요. 메신저마다 봇은 1개예요.": "Connect a bot to messengers like Discord and Telegram. One bot per messenger.",
   "서버가 정함": "Set by server",
   "저장됨": "Saved",
   "저장하고 연결": "Save and connect",
@@ -4550,7 +4548,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 PC의 Arkism을 쓸지, 서버의 Arkism에 이을지 정해요.": "Use Arkism on this PC, or connect to Arkism on a server.",
   "바꾸면 바로 적용돼요.": "Changes apply right away.",
   "스킬과 대화를 읽어 올 에이전트를 정해요.": "Choose the agents whose skills and chats are read.",
-  "AI 노드가 맡을 역할과 말투예요.": "The role and tone an AI node takes.",
   "백업·진단·데이터 지우기처럼 자주 바꾸지 않는 설정이에요.": "Settings you rarely change, like backup, diagnostics and erasing data.",
   "말투·보고 방식·작업 절차처럼 늘 지킬 것": "Things to always follow, like tone, reporting and work steps",
   "검토를 거쳐야 쓰여요": "Used only after review",
@@ -5156,7 +5153,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "창을 닫아도 트레이에서 계속 실행해요.": "Arkism keeps running in the tray after the window closes.", "창을 닫으면 Arkism이 끝나요. 끝나 있는 동안은 수집도 멈춰요.": "Closing the window quits Arkism. Capture stops while it's closed.",
   "단축키를 껐어요.": "Shortcut turned off.", "다른 앱이 이 키를 쓰고 있어 지금은 동작하지 않아요.": "Another app is using this key, so it doesn't work right now.", "키를 누르세요…": "Press a key…",
   "언어와 단축키": "Language and shortcuts", "알림": "Notifications", "검토할 기억 알림": "Memories to review",
-  "승인이 필요한 기억이 생기면 알려줘요.": "Tells you when a memory needs your approval.", "작업 완료 알림": "Finished jobs",
+  "승인이 필요한 기억이 생기면 알려줘요.": "Tells you when a memory needs your approval.", 
   "연결·수집 오류 알림": "Connection and capture errors", "연결이 끊기거나 대화를 저장하지 못하면 알려줘요.": "Tells you when the connection drops or a conversation can't be saved.",
   "알림 소리": "Notification sound", "데스크톱 알림이 올 때 소리를 내요.": "Plays a sound with desktop notifications.",
   "대화 원문 보관": "Conversation originals", "고른 기간이 지나면 원문을 지워요. 기억에 쓰인 원문은 쓸 때마다 그만큼 늘어나요.": "Originals are deleted after the period you pick. Each time a memory uses one, it's kept that much longer.", "대화 원문 보관 기간": "Keep conversation originals for", "보관 기간을 바꿨어요. 다음에 저장하거나 쓰는 대화부터 적용돼요.": "Changed how long originals are kept. It applies from the next conversation saved or used.", "보관 기간을 저장하지 못했어요.": "Couldn't save how long originals are kept.", "서버가 보관 기간 바꾸기를 아직 지원하지 않아요.": "This server can't change how long originals are kept yet.",

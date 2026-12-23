@@ -24,7 +24,13 @@ test("provider names and base URL hosts find their LobeHub mark; unknown ones fi
   const w = {};
   vm.runInNewContext(fs.readFileSync(require("node:path").join(__dirname, "brand.js"), "utf8"), { window: w, document, String });
   const file = (n) => { const m = w.ArkismBrand.mark(n); return m && (m.src || m.style["--brand"]); };
-  for (const [n, f] of [["NousPortal", "nousresearch"], ["opencode", "opencode"], ["QWEN", "qwen-color"], ["Deepseek", "deepseek-color"], ["deepseek.com", "deepseek-color"], ["Z.ai", "zai"], ["github", "github"], ["figma", "figma-color"], ["Notion", "notion"], ["cloudflare", "cloudflare-color"]]) assert.match(file(n), new RegExp(`img/brand/${f}\\.svg`), n);
+  for (const [n, f] of [["NousPortal", "nousresearch"], ["opencode", "opencode"], ["QWEN", "qwen-color"], ["Deepseek", "deepseek-color"], ["deepseek.com", "deepseek-color"], ["Z.ai", "zai"], ["github", "github"], ["figma", "figma-color"], ["Notion", "notion"], ["cloudflare", "cloudflare-color"], ["Meta Muse", "muse-color"], ["muse", "muse-color"], ["meta-llama", "meta-color"], ["Pickle", "pickle.png"], ["피클", "pickle.png"], ["Grok Bot", "grokbot"], ["grok-4", "grok"], ["openclaw", "openclaw-color"], ["pixtral-12b", "mistral-color"], ["Cursor", "cursor"]]) assert.match(file(n), new RegExp(`img/brand/${f.includes(".") ? f : `${f}\\.svg`}`), n);
   assert.equal(w.ArkismBrand.mark("custom-abc"), null);
   assert.equal(w.ArkismBrand.mark("githubcopilot"), null, "a GitHub-hosted product is not the GitHub mark");
+});
+
+test("every mark's file is in img/brand", () => {
+  const dir = require("node:path").join(__dirname, "img/brand");
+  const src = fs.readFileSync(require("node:path").join(__dirname, "brand.js"), "utf8");
+  for (const [, f] of src.matchAll(/^ {4}\[\/\^.*\/, "([^"]+)", (?:true|false)\]/gm)) assert.ok(fs.existsSync(`${dir}/${f.includes(".") ? f : `${f}.svg`}`), f);
 });

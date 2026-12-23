@@ -19,6 +19,7 @@ source changes only; they do not claim that a signed installer is available.
 - On a phone the menu is a bar at the bottom and pages use the whole width. Settings tabs scroll sideways on one line.
 - The browser sign-in page is one centred button; the access token field opens from a link under it.
 - Memory shows Category and Tags as two separate filters, and each picked tag is a chip you can take out on its own.
+- MCP servers moved under Plugins, so the main menu is Home, Memory, Skills and Plugins. The messenger and persona pages left Settings. Memories show the logo of the agent or app they were saved from, and more agents have a logo.
 - Skills no longer shows the five-step processing card above the list; the models it named are under Settings › Role models.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
   privacy and permanent deletion stay.
