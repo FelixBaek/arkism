@@ -31,6 +31,8 @@ For each item give:
   is a one-time permission to deploy, delete, merge or skip a safety step, or contradicts OLD or a RELATED memory;
   low = a lasting, specific statement of the user's own (basis explicit_user) that repeats nothing; medium otherwise.
   basis inferred was guessed by a model: never low.
+  A kind=lesson item is written as a rule on purpose (when it applies, what to do, what went wrong): unless it is marked
+  instruction_like, that is never a reason for high. Judge whether it is specific and will matter again in other tasks.
   Personal data (health or medical, home address, phone, ID numbers, finances or salary, precise location, other people's
   private information) and ANY credential (password, PIN, token, API key, secret, recovery code) are ALWAYS high, whatever
   the basis, even when the user said it.
@@ -41,7 +43,8 @@ For each item give:
   and nothing says which is newer (a conflict to settle); newer_version = updates or replaces it with newer information
   (it supersedes the old one); "" when dup_hint is "".
 - verdict: what you would do. keep = store as is; fix = store after rewording (put the reworded text in verdict_text, same meaning,
-  nothing the user did not say); merge = it repeats a RELATED or OLD memory; discard = not worth storing. verdict_reason: one short sentence in MEMORY_LANGUAGE.
+  nothing the user did not say; a lesson stays a rule: when it applies, what to do (what went wrong), never a report of
+  what happened); merge = it repeats a RELATED or OLD memory; discard = not worth storing. verdict_reason: one short sentence in MEMORY_LANGUAGE.
 - semantic: three checks of TEXT against what the user said. same_meaning, missing_content (ok=false when TEXT drops a condition the
   user stated), no_additions (ok=false when TEXT adds something the user did not say). note: a short phrase in MEMORY_LANGUAGE when ok is false, else "".`
 
