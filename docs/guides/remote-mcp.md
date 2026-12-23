@@ -60,6 +60,10 @@ opens Arkism's consent page, where you:
 - paste your owner token (it is checked once and never stored or handed to the assistant);
 - choose the workspace and space it may use, and read-only or read and write.
 
+The page is in Korean or English, by the browser's language. After a mistyped token it shows the form
+again with the reason. An assistant that registers with a client secret is registered as a public
+client without one (`token_endpoint_auth_method` `none`); PKCE protects its sign-in.
+
 Nothing is approved without that page. Each approval is its own grant, limited to one space:
 
 - **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.

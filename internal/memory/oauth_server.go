@@ -288,26 +288,31 @@ type oauthRegistration struct {
 	ResponseTypes           []string `json:"response_types"`
 }
 
-// validate checks the registration and returns the RFC 7591 error code.
-func (in *oauthRegistration) validate() string {
+// validate checks the registration and returns the RFC 7591 error code with the field at fault.
+// Every client is public: one that asks for a client secret is registered with
+// token_endpoint_auth_method none instead (RFC 7591 3.2.1 lets the server replace a value and answer
+// what it registered), so it is given no secret and PKCE guards its codes as for any other client.
+func (in *oauthRegistration) validate() (code, problem string) {
 	if len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > 8 || slices.ContainsFunc(in.RedirectURIs, func(u string) bool { return !oauthRedirectURI(u) }) {
-		return "invalid_redirect_uri"
+		return "invalid_redirect_uri", "redirect_uris needs 1 to 8 addresses, each https, or http on a loopback host, without a fragment"
 	}
 	in.ClientName = strings.TrimSpace(in.ClientName)
 	if in.ClientName == "" {
 		in.ClientName = "Unnamed client"
 	}
 	if len([]rune(in.ClientName)) > 120 || containsSecret(in.ClientName) || strings.IndexFunc(in.ClientName, func(r rune) bool { return r < 0x20 }) >= 0 {
-		return "invalid_client_metadata"
+		return "invalid_client_metadata", "client_name must be at most 120 plain characters and hold no secret"
 	}
-	if in.TokenEndpointAuthMethod != "" && in.TokenEndpointAuthMethod != "none" {
-		return "invalid_client_metadata"
+	if !slices.Contains([]string{"", "none", "client_secret_post", "client_secret_basic"}, in.TokenEndpointAuthMethod) {
+		return "invalid_client_metadata", "token_endpoint_auth_method must be none: every client here is public and uses PKCE"
 	}
-	allowedGrant := func(g string) bool { return g != "authorization_code" && g != "refresh_token" }
-	if slices.ContainsFunc(in.GrantTypes, allowedGrant) || slices.ContainsFunc(in.ResponseTypes, func(t string) bool { return t != "code" }) {
-		return "invalid_client_metadata"
+	if slices.ContainsFunc(in.GrantTypes, func(g string) bool { return g != "authorization_code" && g != "refresh_token" }) {
+		return "invalid_client_metadata", "grant_types may hold only authorization_code and refresh_token"
 	}
-	return ""
+	if slices.ContainsFunc(in.ResponseTypes, func(t string) bool { return t != "code" }) {
+		return "invalid_client_metadata", "response_types may hold only code"
+	}
+	return "", ""
 }
 
 func (s *Service) oauthRegister(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
@@ -317,8 +322,8 @@ func (s *Service) oauthRegister(w http.ResponseWriter, r *http.Request, o *OAuth
 		oauthError(w, http.StatusBadRequest, "invalid_client_metadata", "the body must be a JSON object")
 		return
 	}
-	if code := in.validate(); code != "" {
-		oauthError(w, http.StatusBadRequest, code, "redirect URIs must be https, or http on a loopback host; the client is public (token_endpoint_auth_method none)")
+	if code, problem := in.validate(); code != "" {
+		oauthError(w, http.StatusBadRequest, code, problem)
 		return
 	}
 	if !o.register.allow(r, o.now()) {
@@ -401,17 +406,17 @@ func oauthCallback(redirect string, values url.Values) string {
 
 // parseAuthorize validates the client and redirect URI first: until both are
 // known good, an error is shown on the page and never redirected (no open redirect).
-func (o *OAuthServer) parseAuthorize(ctx context.Context, q url.Values, store OAuthStore) (oauthRequest, OAuthClient, string, string) {
+func (o *OAuthServer) parseAuthorize(ctx context.Context, q url.Values, store OAuthStore, t consentText) (oauthRequest, OAuthClient, string, string) {
 	req := oauthRequest{ClientID: q.Get("client_id"), RedirectURI: q.Get("redirect_uri"), State: q.Get("state"), Challenge: q.Get("code_challenge"), Resource: q.Get("resource")}
 	if !oauthClientID.MatchString(req.ClientID) {
-		return req, OAuthClient{}, "", "unknown client"
+		return req, OAuthClient{}, "", t.UnknownClient
 	}
 	client, err := store.OAuthClientByID(ctx, req.ClientID)
 	if err != nil {
-		return req, client, "", "unknown client"
+		return req, client, "", t.UnknownClient
 	}
 	if !slices.Contains(client.RedirectURIs, req.RedirectURI) {
-		return req, client, "", "the redirect URI is not registered for this client"
+		return req, client, "", t.BadRedirect
 	}
 	return req, client, o.checkAuthorize(&req, q), ""
 }
@@ -443,24 +448,42 @@ func (o *OAuthServer) checkAuthorize(req *oauthRequest, q url.Values) string {
 }
 
 func (s *Service) oauthAuthorizePage(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
-	req, client, code, problem := o.parseAuthorize(r.Context(), r.URL.Query(), store)
+	t := consentLanguage(r)
+	req, client, code, problem := o.parseAuthorize(r.Context(), r.URL.Query(), store, t)
 	if problem != "" {
-		oauthPage(w, http.StatusBadRequest, consentView{Problem: problem})
+		oauthPage(w, http.StatusBadRequest, consentView{Text: t, Problem: problem})
 		return
 	}
 	if code != "" {
 		o.redirectError(w, r, req.RedirectURI, req.State, code)
 		return
 	}
+	space := func(name string) string {
+		if v := r.URL.Query().Get(name); scopeName(v) {
+			return v
+		}
+		return "default"
+	}
+	o.consentForm(w, http.StatusOK, t, client, req, consentInput{scope: Scope{WorkspaceID: space("workspace_id"), ProjectID: space("project_id")}}, "")
+}
+
+// consentForm answers with the approval form under a fresh single-use nonce, filled with what in
+// chose. After a problem it is the way to try again; the token has to be typed again.
+func (o *OAuthServer) consentForm(w http.ResponseWriter, status int, t consentText, client OAuthClient, req oauthRequest, in consentInput, problem string) {
 	nonce, err := oauthRandom()
 	if err != nil {
-		oauthPage(w, http.StatusServiceUnavailable, consentView{Problem: "the server could not start the sign-in; try again"})
+		oauthPage(w, http.StatusServiceUnavailable, consentView{Text: t, Problem: t.NotStarted})
 		return
 	}
 	req.Nonce, req.Expires = nonce, o.now().Add(oauthConsentTTL).Unix()
 	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: nonce, Path: "/oauth/authorize", MaxAge: int(oauthConsentTTL / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode}) // browsers keep Secure cookies on loopback http too
-	oauthPage(w, http.StatusOK, newConsentView(client, req, o.sign(req), r.URL.Query().Get("workspace_id"), r.URL.Query().Get("project_id")))
+	view := newConsentView(t, client, req, o.sign(req))
+	view.Problem, view.Access = problem, in.access
+	if !containsSecret(structuredText(in.scope)) { // a token pasted into the wrong field is not shown
+		view.Workspace, view.Project = in.scope.WorkspaceID, in.scope.ProjectID
+	}
+	oauthPage(w, status, view)
 }
 
 // consentInput is the owner's answer on the consent page.
@@ -472,15 +495,15 @@ type consentInput struct {
 	approve bool
 }
 
-func (o *OAuthServer) readConsent(r *http.Request) (consentInput, string) {
+func (o *OAuthServer) readConsent(r *http.Request, t consentText) (consentInput, string) {
 	var in consentInput
 	if err := r.ParseForm(); err != nil {
-		return in, "the form could not be read"
+		return in, t.Unreadable
 	}
 	req, ok := o.verify(r.PostForm.Get("request"))
 	cookie, err := r.Cookie(oauthCSRFCookie)
 	if !ok || err != nil || req.Nonce == "" || !hmac.Equal([]byte(cookie.Value), []byte(req.Nonce)) {
-		return in, "this approval page expired or was opened elsewhere; start the connection again from the assistant"
+		return in, t.Expired
 	}
 	in.req, in.approve = req, r.PostForm.Get("decision") == "approve"
 	in.token = strings.TrimSpace(r.PostForm.Get("owner_token"))
@@ -493,53 +516,62 @@ func (o *OAuthServer) readConsent(r *http.Request) (consentInput, string) {
 }
 
 func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
+	t := consentLanguage(r)
 	r.Body = http.MaxBytesReader(w, r.Body, oauthFormMax)
-	in, problem := o.readConsent(r)
+	in, problem := o.readConsent(r, t)
 	if problem != "" {
-		oauthPage(w, http.StatusBadRequest, consentView{Problem: problem})
+		oauthPage(w, http.StatusBadRequest, consentView{Text: t, Problem: problem})
 		return
 	}
-	// The nonce is single use: a second submit of the same page starts over.
-	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	if !in.approve {
+		o.spendConsent(w)
 		o.redirectError(w, r, in.req.RedirectURI, in.req.State, "access_denied")
 		return
 	}
-	if !o.consent.allow(r, o.now()) {
+	code, status, problem := "", http.StatusTooManyRequests, t.TooMany
+	if o.consent.Allow() {
+		var err error
+		if code, err = s.issueOAuthCode(r.Context(), store, in); err == nil {
+			o.spendConsent(w)
+			http.Redirect(w, r, oauthCallback(in.req.RedirectURI, url.Values{"code": {code}, "state": {in.req.State}, "iss": {o.Issuer}}), http.StatusSeeOther)
+			return
+		}
+		status, problem = consentProblem(err, in, t)
+	} else {
 		w.Header().Set("Retry-After", "6")
-		oauthPage(w, http.StatusTooManyRequests, consentView{Problem: "too many attempts; wait a few seconds and start again"})
-		return
 	}
-	code, err := s.issueOAuthCode(r.Context(), store, in)
+	client, err := store.OAuthClientByID(r.Context(), in.req.ClientID)
 	if err != nil {
-		oauthPage(w, consentStatus(err), consentView{Problem: consentProblem(err)})
+		o.spendConsent(w)
+		oauthPage(w, status, consentView{Text: t, Problem: problem})
 		return
 	}
-	http.Redirect(w, r, oauthCallback(in.req.RedirectURI, url.Values{"code": {code}, "state": {in.req.State}, "iss": {o.Issuer}}), http.StatusSeeOther)
+	o.consentForm(w, status, t, client, in.req, in, problem)
 }
 
-func consentStatus(err error) int {
-	if errors.Is(err, ErrInvalid) {
-		return http.StatusBadRequest
-	}
-	if errors.Is(err, ErrDenied) {
-		return http.StatusForbidden
-	}
-	return http.StatusServiceUnavailable
+// spendConsent drops the page's nonce: it is single use, so a second submit of the same page starts
+// over. A form shown again carries a new one.
+func (o *OAuthServer) spendConsent(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: oauthCSRFCookie, Value: "", Path: "/oauth/authorize", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 }
 
-func consentProblem(err error) string {
-	if errors.Is(err, ErrInvalid) {
-		return "the space name is not valid; start again"
+func consentProblem(err error, in consentInput, t consentText) (int, string) {
+	switch {
+	case errors.Is(err, ErrInvalid) && in.token == "":
+		return http.StatusBadRequest, t.Missing
+	case errors.Is(err, ErrInvalid):
+		return http.StatusBadRequest, t.BadScope
+	case errors.Is(err, ErrDenied):
+		return http.StatusForbidden, t.Refused
 	}
-	if errors.Is(err, ErrDenied) {
-		return "the token was not accepted: it must be the owner token, with access to that space; start again"
-	}
-	return "the server could not record the approval; try again"
+	return http.StatusServiceUnavailable, t.NotRecorded
 }
 
 func (s *Service) issueOAuthCode(ctx context.Context, store OAuthStore, in consentInput) (string, error) {
-	if !validScope(in.scope) || containsSecret(structuredText(in.scope)) || in.token == "" || len(in.token) > 4096 {
+	if len(in.token) > 4096 {
+		return "", ErrDenied
+	}
+	if in.token == "" || !validScope(in.scope) || containsSecret(structuredText(in.scope)) {
 		return "", ErrInvalid
 	}
 	code, err := oauthRandom()
