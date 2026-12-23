@@ -75,7 +75,7 @@ func TestUninstallRemovesKnownTaskHelpersButPreservesUnrelatedFiles(t *testing.T
 	previous := instRemoveTasks
 	instRemoveTasks = func() []string { return append([]string(nil), instTaskNames...) }
 	t.Cleanup(func() { instRemoveTasks = previous })
-	result, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	result, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
 	if err != nil {
 		t.Fatal(err)
 	}

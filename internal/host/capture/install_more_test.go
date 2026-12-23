@@ -47,7 +47,7 @@ func TestInstOpenCodeAndCursorGetTheMCPServerAndUninstallTakesOnlyItOut(t *testi
 		t.Fatal("cursor hooks written")
 	}
 
-	if _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
 	}
 	ocAfter := instLoad(t, filepath.Join(oc, "opencode.json"))
@@ -63,8 +63,27 @@ func TestInstOpenCodeAndCursorGetTheMCPServerAndUninstallTakesOnlyItOut(t *testi
 	}
 }
 
+// An agent that was just installed has no settings file yet, or one without any MCP server.
+func TestInstOpenCodeAndCursorWithoutServersGetTheMCPServer(t *testing.T) {
+	for _, before := range []string{"", "{}", `{"theme": "dark"}`} {
+		root := instInstallFixture(t)
+		for file, key := range map[string]string{filepath.Join(".config", "opencode", "opencode.json"): "mcp", filepath.Join(".cursor", "mcp.json"): "mcpServers"} {
+			path := filepath.Join(root, file)
+			os.MkdirAll(filepath.Dir(path), 0o755)
+			if before != "" {
+				os.WriteFile(path, []byte(before), 0o600)
+			}
+			instRun(t, root)
+			data := instLoad(t, path)
+			if servers, _ := data[key].(map[string]any); servers["arkism"] == nil || strings.Contains(before, "dark") && data["theme"] != "dark" {
+				t.Errorf("%s from %q: %v", file, before, data)
+			}
+		}
+	}
+}
+
 // Hermes Agent's config.yaml gets the Arkism entry with every other line and comment kept, a second
-// install changes nothing, a layout the editor cannot keep stops the install before any write, and
+// install changes nothing, a layout the editor cannot keep is left alone and named, and
 // disconnecting gives back the file as it was.
 func TestInstHermesGetsTheMCPServerAndUninstallRestoresTheFile(t *testing.T) {
 	for _, format := range []struct{ name, marker, newline string }{
@@ -99,7 +118,7 @@ func testInstHermesRoundTrip(t *testing.T, marker, newline string) {
 		servers["arkism"].Def["command"] != client || !eq(servers["arkism"].Def["args"], []any{"windows", "mcp", "hermes"}) {
 		t.Fatalf("parse=%v stable=%t prefix=%t servers=%d command=%q want=%q args=%v", err, bytes.Equal(once, twice), strings.HasPrefix(string(twice), before), len(servers), servers["arkism"].Def["command"], client, servers["arkism"].Def["args"])
 	}
-	if _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
 	}
 	if raw, _ := os.ReadFile(cfg); string(raw) != before {
@@ -108,8 +127,12 @@ func testInstHermesRoundTrip(t *testing.T, marker, newline string) {
 
 	flow := "mcp_servers: {web: {url: x}}\n"
 	os.WriteFile(cfg, []byte(flow), 0o644)
-	if _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false); err == nil {
-		t.Fatal("flow layout accepted")
+	summary, _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skipped, _ := summary.Get("skipped"); !eq(skipped, []any{cfg}) {
+		t.Fatal("flow layout accepted", skipped)
 	}
 	if raw, _ := os.ReadFile(cfg); string(raw) != flow {
 		t.Fatal(string(raw))
@@ -123,7 +146,7 @@ func TestInstOpenCodeCommentedConfigIsSkippedNotRewritten(t *testing.T) {
 	os.MkdirAll(oc, 0o755)
 	text := "{\n  // mine\n  \"model\": \"x\"\n}\n"
 	os.WriteFile(filepath.Join(oc, "opencode.json"), []byte(text), 0o644)
-	summary, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false)
+	summary, _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +154,7 @@ func TestInstOpenCodeCommentedConfigIsSkippedNotRewritten(t *testing.T) {
 	if raw, _ := os.ReadFile(filepath.Join(oc, "opencode.json")); string(raw) != text || len(skipped.([]any)) != 1 {
 		t.Fatal(string(raw), skipped)
 	}
-	if _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
+	if _, _, err := instUninstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local")); err != nil {
 		t.Fatal(err)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(oc, "opencode.json")); string(raw) != text {

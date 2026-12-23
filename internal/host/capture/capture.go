@@ -32,7 +32,9 @@ const captureDoc = `Claude Code / Codex / ZCode -> Arkism automatic memory captu
   logs      agents without hooks (Gemini CLI): queue the new, answered user messages from their chat logs
   reflect   every few hours (timer): read the Claude Code sessions since the last run and save the
             lessons they show (a mistake that was found, and the rule that avoids it) as memories
+  review    let the AI reviewer rate the waiting candidates; --dry-run prints its calls and saves nothing
   backfill  import a reviewed plan of existing Claude memory files
+  import-agents  propose the statements of the agents' instruction files as candidates; --dry-run counts them
   stats     capture metrics from the local log
   utility   record_memory_usage receipts per recalled memory, with transcript text overlap as an estimate
   trial     retire trial memories that prompt search keeps injecting and no answer uses (reflect runs it too)

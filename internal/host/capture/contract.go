@@ -31,10 +31,10 @@ const contractUsage = `Task contract hook: the plan a person wrote for a repo, a
          hands the output back so the agent keeps fixing (at most MAX_BLOCKS times).
   check  run the "완료 확인" commands of the contract in the current repo and print the result
 
-The contract is ` + "`.arkism/contract.md`" + ` in the repo, written and reviewed by a person
-(docs/task-contract.md). Commands run only when ARKISM_CONTRACT_CHECKS=1, and
-always from the copy taken at SessionStart, so a contract the agent edits mid-session does
-not change its own check. On Windows, set ARKISM_CONTRACT_BASH to an absolute bash.exe path to pin a shell.
+The contract is ` + "`.arkism/contract.md`" + ` in the repo, written and reviewed by a person. The
+first code block under its "완료 확인" (or "Done when") heading holds the commands, one per
+line. They run only when ARKISM_CONTRACT_CHECKS=1, and always from the copy taken at
+SessionStart, so a contract the agent edits mid-session does not change its own check. On Windows, set ARKISM_CONTRACT_BASH to an absolute bash.exe path to pin a shell.
 The log holds results and command numbers, never command output.
 `
 

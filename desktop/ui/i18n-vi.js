@@ -6529,7 +6529,10 @@
  "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once saved, import it on the other PC in Settings › More.",
  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the memory tidy-up settings. Import them in Settings › More of an app signed in to the same account.",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the skill suggestions. Import them in Settings › More of an app signed in to the same account.",
- "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe."
+ "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
+ "아직 연결하지 못한 에이전트가 있어요.": "Vẫn còn agent chưa được kết nối.",
+ "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Cuộc trò chuyện của agent có tệp cài đặt không sửa được sẽ không được thu thập.",
+ "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Không sửa được tệp này. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn “Kết nối lại”:"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7772,7 +7775,8 @@
  "AI 정리 {0}개": "{0} ghi chú của AI",
  "에이전트가 낸 변경 제안 {0}개": "{0} đề xuất thay đổi từ tác nhân",
  "기억 {0}개를 묶었어요": "Combined from {0} memories",
- "고칠 내용 {0}": "Corrected text {0}"
+ "고칠 내용 {0}": "Corrected text {0}",
+ "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Chưa kết nối được vì không sửa được tệp cài đặt. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn lại: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

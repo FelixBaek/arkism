@@ -493,7 +493,12 @@ window.ArkismPages = (ctx) => {
     if (!linked && tauri && a.found !== false) {
       const fix = button("지금 연결", "primary small", null, async () => {
         fix.disabled = true;
-        try { await tauri.invoke("agents_install"); notice(`${a.name}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.`); await reloadTools(); }
+        try {
+          const setup = window.ArkismHomeStart.setupSummary(await tauri.invoke("agents_setup_retry"));
+          if (setup?.connected.includes(a.id)) { notice(`${a.name}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.`); await reloadTools(); return; }
+          if (!setup?.skipped.length) throw new Error(setup?.error || "not connected");
+          notice(`설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: ${setup.skipped.join(", ")}`); fix.disabled = false;
+        }
         catch { notice("기억을 연결하지 못했어요. 설정 › 정보 › 문제 해결에서 고치기를 눌러 보세요."); fix.disabled = false; }
       });
       memRow.append(fix);

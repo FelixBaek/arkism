@@ -1,0 +1,64 @@
+{
+  "ok": false,
+  "summary": {
+    "fail": 1,
+    "ok": 4,
+    "warn": 3
+  },
+  "checks": [
+    {
+      "id": "app.connection",
+      "status": "ok",
+      "message": "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
+      "details": {
+        "mode": "server"
+      }
+    },
+    {
+      "id": "client",
+      "status": "fail",
+      "message": "설치된 클라이언트(~/.config/arkism/arkism)가 없음",
+      "fix": "arkism doctor --fix (install-arkism 재실행)"
+    },
+    {
+      "id": "agents",
+      "status": "warn",
+      "message": "설치된 에이전트 폴더(~/.claude, ~/.codex 등)가 없음",
+      "fix": "Claude Code나 Codex를 설치한 뒤 arkism doctor --fix"
+    },
+    {
+      "id": "cli.claude",
+      "status": "warn",
+      "message": "claude CLI가 PATH에 없음",
+      "fix": "claude CLI를 설치하고 PATH에 넣으세요"
+    },
+    {
+      "id": "cli.codex",
+      "status": "warn",
+      "message": "codex CLI가 PATH에 없음",
+      "fix": "codex CLI를 설치하고 PATH에 넣으세요"
+    },
+    {
+      "id": "queue",
+      "status": "ok",
+      "message": "수집 대기열 없음"
+    },
+    {
+      "id": "capture.settings",
+      "status": "ok",
+      "message": "수집 켜짐, 제외 폴더 0개",
+      "details": {
+        "excluded": 0,
+        "paused": false
+      }
+    },
+    {
+      "id": "disk",
+      "status": "ok",
+      "message": "앱 데이터 볼륨 여유 11.2GB",
+      "details": {
+        "free_bytes": 11980861440
+      }
+    }
+  ]
+}
