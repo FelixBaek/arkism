@@ -14,9 +14,15 @@ If an encoded or incomplete marker remains after span redaction, extraction mask
 
 Pause, folder exclusions and `.arkism-ignore` apply to the source folder and explicit project paths recorded in supported session metadata. They are checked again before archive requests and retries, and before queued extraction or checkpoint delivery. Windows drive and UNC exclusions also work for imported metadata on another operating system. Local symbolic links are checked against their resolved folders.
 
-What was typed while capture was paused, in an excluded folder or while the agent was switched off is not collected after you turn it back on. This also holds for agents whose own logs are read and for the periodic lessons. Lessons skip everything new in a paused chat, including what was typed since the last lessons run before the pause.
+What was typed while capture was paused, in an excluded folder or while the agent was switched off is not collected after you turn it back on. What was typed before and after is, also when a pause begins or ends in the middle of a turn. This holds for the hooks, for agents whose own logs are read, for the periodic lessons and for the import of old sessions:
 
-With automatic extraction switched off for the space (`extraction_enabled`, 자동으로 기억 뽑기), conversations and the periodic lessons are not sent to the model at all, and what was said meanwhile is not read once it is back on. Only a message that asks to be remembered (기억해, remember) still goes to the model and becomes a candidate.
+- Every typed message is judged by the settings of its own time and folder. For this Arkism keeps the times of these changes beside the settings (`capture-history.json`, and `agents-history.json` beside the list of agents). The files hold times, folders and agent names, never text.
+- The agent's reply is left out with the message it answers. Once the agent has touched an excluded folder, everything it says is left out until your next message.
+- The settings are looked at in every hook and once a minute while the app runs. If the file was written again in between without any difference, the time since the last look counts as a pause.
+- What was typed before the settings last changed is left out when no history from that time exists yet, as right after an upgrade. `arkism import-sessions`, which a person starts, reads it.
+- What was typed before a pause and not sent yet waits until capture is back on, for up to seven days.
+
+With automatic extraction switched off for the space (`extraction_enabled`, 자동으로 기억 뽑기), conversations and the periodic lessons are not sent to the model at all, and what was said meanwhile is not read once it is back on. The import of old sessions is a command a person starts and does not follow this switch. Only a message that asks to be remembered (기억해, remember) still goes to the model and becomes a candidate.
 
 A missing capture settings file keeps the default behavior. Invalid JSON, invalid setting types, unreadable settings or settings larger than 1 MiB pause capture. Inspection errors stop archive transmission. Waiting does not approve a memory, change its scope or advance its durable processing cursor.
 

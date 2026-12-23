@@ -391,6 +391,8 @@ func siFailed(p siPlanned, cause error, run bool, ledger *siLedger, tally *siTal
 func siPlan(all []chat, ledger siLedger, opt siOptions, tally *siTally) []siPlanned {
 	var plan []siPlanned
 	counts := tally.counts
+	rules := rulesFor("", "", clock())
+	rules.loose = true // a person asked for conversations from before Arkism was here
 	for _, c := range all {
 		counts["found"]++
 		id := siSessionID(c.origin, c.sid)
@@ -425,7 +427,8 @@ func siPlan(all []chat, ledger siLedger, opt siOptions, tally *siTally) []siPlan
 			counts["ignored"]++ // .arkism-ignore or excluded in the app: not even read
 			continue
 		}
-		r, err := c.read(0)
+		rules.origin = c.origin
+		r, err := c.read(0, c.filter(rules, meta.cwd))
 		if err != nil {
 			counts["unreadable"]++
 			continue

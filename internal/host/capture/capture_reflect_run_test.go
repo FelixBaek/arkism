@@ -327,8 +327,14 @@ func TestCaptureReflectLeavesOutChatsWhileCaptureIsOff(t *testing.T) {
 	reflectServer(t)
 	settings, work := filepath.Join(dir, "capture.json"), filepath.Join(dir, "secret")
 	os.MkdirAll(work, 0o755)
+	at := time.Now().Add(-time.Hour)
+	next := func() time.Time { // everything below happens a minute after what is above it
+		at = at.Add(time.Minute)
+		timeNow = func() float64 { return float64(at.Unix()) }
+		return at
+	}
 	row := func(folder, text string) string {
-		return dumps(host.Obj{{Key: "type", Value: "user"}, {Key: "entrypoint", Value: "cli"}, {Key: "cwd", Value: folder}, {Key: "message", Value: host.Obj{{Key: "content", Value: text}}}})
+		return dumps(host.Obj{{Key: "type", Value: "user"}, {Key: "entrypoint", Value: "cli"}, {Key: "timestamp", Value: next().UTC().Format(time.RFC3339Nano)}, {Key: "cwd", Value: folder}, {Key: "message", Value: host.Obj{{Key: "content", Value: text}}}})
 	}
 	var sent string
 	llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) { sent += user; return []any{}, nil }
@@ -338,6 +344,7 @@ func TestCaptureReflectLeavesOutChatsWhileCaptureIsOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	noteCaptureSettings("", next()) // Arkism was here before any of it
 	excluded := writeSession(t, projects, "excluded", row(work, "비밀 하나"), row(work, "비밀 둘"))
 	open := writeSession(t, projects, "open", row(dir, "말 하나"), row(dir, "말 둘"))
 	capZcodeDB = filepath.Join(dir, "zcode.sqlite")
@@ -354,23 +361,36 @@ func TestCaptureReflectLeavesOutChatsWhileCaptureIsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(settings, []byte(`{"exclude":["`+filepath.ToSlash(work)+`"]}`), 0o600)
+	writeAt(t, settings, `{"exclude":["`+filepath.ToSlash(work)+`"]}`, next())
 	run()
 	if !strings.Contains(sent, "말 둘") || strings.Contains(sent, "비밀") {
 		t.Fatal(sent)
 	}
-	os.WriteFile(settings, []byte(`{"paused":true}`), 0o600)
+	appendRows(t, open, row(dir, "앞 하나"), row(dir, "앞 둘")) // typed before the pause: read after it
+	writeAt(t, settings, `{"paused":true}`, next())
 	appendRows(t, open, row(dir, "비밀 다섯"), row(dir, "비밀 여섯"))
 	run()
-	os.WriteFile(settings, []byte(`{}`), 0o600)
+	if strings.Contains(sent, "앞 둘") {
+		t.Fatal("read while paused", sent)
+	}
+	writeAt(t, settings, `{}`, next())
+	run()
+	if !strings.Contains(sent, "앞 둘") {
+		t.Fatal("what was typed before the pause was lost", sent)
+	}
 	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"extraction_enabled": false}, nil }
 	appendRows(t, open, row(dir, "비밀 일곱"), row(dir, "비밀 여덟"))
 	run()
 	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"extraction_enabled": true}, nil }
 	capAgentOff = func(string) bool { return true }
+	next()
+	run()
 	appendRows(t, open, row(dir, "비밀 아홉"), row(dir, "비밀 열"))
+	next()
 	run()
 	capAgentOff = func(string) bool { return false }
+	next()
+	run()
 	appendRows(t, open, row(dir, "뒤 하나"), row(dir, "뒤 둘"))
 	appendRows(t, excluded, row(dir, "뒤 셋"), row(dir, "뒤 넷"))
 	run()
@@ -471,7 +491,7 @@ func TestCaptureChatsListsEveryAgent(t *testing.T) {
 	if z.sid != "zs" || z.size != 5 || z.mtime != 1760000000 {
 		t.Fatal(z)
 	}
-	if r, err := z.read(0); err != nil || !reflect.DeepEqual(r.lines, []string{"사용자: 이거 해줘"}) || r.end != 5 {
+	if r, err := z.read(0, nil); err != nil || !reflect.DeepEqual(r.lines, []string{"사용자: 이거 해줘"}) || r.end != 5 {
 		t.Fatal(r, err)
 	}
 	if all[1].sid != "rollout-x" {

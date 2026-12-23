@@ -129,7 +129,7 @@ func TestCaptureClaimEvidencePreparedTranscriptKeepsUserBoundaries(t *testing.T)
 	if err := os.WriteFile(path, []byte(raw.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	users, _, _, _, err := readNew(path, 0, nil)
+	users, _, _, _, err := readNew(path, 0, nil, nil)
 	if err != nil || len(users) != 2 {
 		t.Fatal(err, users)
 	}

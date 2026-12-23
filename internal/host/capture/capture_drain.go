@@ -875,6 +875,7 @@ func drain(allWorkOrigins bool) (err error) {
 		return err
 	}
 	defer lock.Close()
+	noteCapture()
 	tally = &analysisRun{reasons: map[string]int{}}
 	defer func() {
 		run := tally

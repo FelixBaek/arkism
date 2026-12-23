@@ -160,27 +160,45 @@ func userLines(content any) ([]string, int, error) {
 	return lines, users, nil
 }
 
-// readDialogue is user turns, assistant text and failed tool results after offset, as log lines.
-func readDialogue(path string, offset int64, answerChars int) ([]string, int, int64, string, error) {
+// readDialogue is user turns, assistant text and failed tool results after offset, as log lines, without what
+// filter (nil for none) leaves out. A record it cannot read is passed over alone.
+func readDialogue(path string, offset int64, answerChars int, filter *recordFilter) ([]string, int, int64, string, error) {
 	var lines []string
 	users, entry := 0, ""
-	end, err := eachLine(path, offset, func(raw []byte, _ int64) error {
-		v, err := loadsBytes(raw)
-		if err != nil {
-			return nil
-		}
-		d, err := asDict(v)
-		if err != nil {
-			return err
+	end, err := eachRecord(path, offset, filter != nil, func(d map[string]any, read bool) {
+		out := filter.leaveClaude(d)
+		if !read {
+			return
 		}
 		if entry == "" {
 			entry = str(or(d["entrypoint"], ""))
 		}
-		got, n, err := recordLines(d, answerChars)
-		lines, users = append(lines, got...), users+n
-		return err
+		if out {
+			return
+		}
+		if got, n, err := recordLines(d, answerChars); err == nil {
+			lines, users = append(lines, got...), users+n
+		}
 	})
 	return lines, users, end, entry, err
+}
+
+// eachRecord calls fn with each whole JSON object of a transcript from offset on, and with whole set also with
+// those before it (read false): where the conversation works and what was left out carries over.
+func eachRecord(path string, offset int64, whole bool, fn func(d map[string]any, read bool)) (int64, error) {
+	from := offset
+	if whole {
+		from = 0
+	}
+	end, err := eachLine(path, from, func(raw []byte, start int64) error {
+		if v, err := loadsBytes(raw); err == nil {
+			if d, ok := v.(map[string]any); ok {
+				fn(d, start >= offset)
+			}
+		}
+		return nil
+	})
+	return end, err
 }
 
 type readResult struct {
@@ -190,8 +208,8 @@ type readResult struct {
 	headless bool
 }
 
-func readClaude(path string, start int64) (readResult, error) {
-	lines, users, end, entry, err := readDialogue(path, start, 1500)
+func readClaude(path string, start int64, filter *recordFilter) (readResult, error) {
+	lines, users, end, entry, err := readDialogue(path, start, 1500, filter)
 	return readResult{lines, users, end, strings.HasPrefix(entry, "sdk")}, err // headless `claude -p` runs
 }
 
@@ -232,7 +250,7 @@ func codexItemLines(it map[string]any, answerChars int) ([]string, int) {
 }
 
 // readCodex is readDialogue for a Codex rollout; `codex exec` and subagent threads are headless.
-func readCodex(path string, offset int64) (readResult, error) {
+func readCodex(path string, offset int64, filter *recordFilter) (readResult, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return readResult{}, err
@@ -259,35 +277,51 @@ func readCodex(path string, offset int64) (readResult, error) {
 	}
 	var lines []string
 	users := 0
-	end, err := eachLine(path, offset, func(raw []byte, _ int64) error {
-		v, err := loadsBytes(raw)
-		if err != nil {
-			return nil
-		}
-		d, err := asDict(v)
-		if err != nil {
-			return err
-		}
+	end, err := eachRecord(path, offset, filter != nil, func(d map[string]any, read bool) {
 		p, _ := or(d["payload"], map[string]any{}).(map[string]any)
+		var got []string
+		n := 0
 		if d["type"] == "event_msg" && p["type"] == "item_completed" {
 			it, _ := or(p["item"], map[string]any{}).(map[string]any)
-			got, n := codexItemLines(it, 1500)
+			got, n = codexItemLines(it, 1500)
+		} else if cwd := sstr(p["cwd"]); filter != nil && cwd != "" && (d["type"] == "session_meta" || d["type"] == "turn_context") {
+			filter.cwd = cwd // where the turn that begins here works
+			return
+		}
+		if !filter.leave(d, n > 0, recordTime(d["timestamp"])) && read {
 			lines, users = append(lines, got...), users+n
 		}
-		return nil
 	})
 	return readResult{lines, users, end, false}, err
 }
 
 // readZcode is readDialogue for a ZCode session in its database; offsets are message sequence
 // numbers. Only what the person typed counts as theirs (semantics.origin real_user).
-func readZcode(sid string, start int64) (readResult, error) {
+func readZcode(sid string, start int64, filter *recordFilter) (readResult, error) {
 	res := readResult{end: start}
 	db, err := openRO(capZcodeDB)
 	if err != nil {
 		return res, err
 	}
 	defer db.Close()
+	from := start
+	if filter != nil {
+		from = 0 // what was left out before carries over
+		policy := newArchivePolicy()
+		err = eachRow(db, "SELECT * FROM session WHERE id = ?", []any{sid}, func(cols []string, vals []any) error {
+			session := map[string]any{}
+			for i, col := range cols {
+				session[col] = vals[i]
+			}
+			return policy.walk(session, 0)
+		})
+		if err != nil {
+			return res, err
+		}
+		for path := range policy.paths {
+			filter.folders = append(filter.folders, path)
+		}
+	}
 	type msg struct {
 		id   any
 		seq  int64
@@ -295,7 +329,7 @@ func readZcode(sid string, start int64) (readResult, error) {
 	}
 	var msgs []msg
 	err = eachRow(db, "SELECT id, sequence, data FROM message WHERE session_id = ? AND sequence >= ? ORDER BY sequence",
-		[]any{sid, start}, func(_ []string, v []any) error {
+		[]any{sid, from}, func(_ []string, v []any) error {
 			seq, _ := v[1].(int64)
 			msgs = append(msgs, msg{v[0], seq, str(v[2])})
 			return nil
@@ -306,22 +340,37 @@ func readZcode(sid string, start int64) (readResult, error) {
 	for _, m := range msgs {
 		data, err := loadObj([]byte(m.data))
 		if err != nil {
-			return res, err
+			res.end = max(res.end, m.seq+1)
+			continue
 		}
 		tm, _ := or(data["time"], map[string]any{}).(map[string]any)
-		if data["role"] == "assistant" && !truthy(tm["completed"]) {
+		if data["role"] == "assistant" && !truthy(tm["completed"]) && m.seq >= start {
 			break // still being written; the next run reads it whole
 		}
 		var parts []map[string]any
 		id, _ := m.id.(string)
 		if err := eachRow(db, "SELECT data FROM part WHERE message_id = ? ORDER BY sequence", []any{id}, func(_ []string, v []any) error {
-			p, err := loadObj([]byte(str(v[0])))
-			parts = append(parts, p)
-			return err
+			if p, err := loadObj([]byte(str(v[0]))); err == nil {
+				parts = append(parts, p)
+			}
+			return nil
 		}); err != nil {
 			return res, err
 		}
-		zcodeLines(&res, data, parts)
+		sem, _ := or(data["semantics"], map[string]any{}).(map[string]any)
+		var at time.Time
+		if created, ok := archiveTimestamp(tm["created"]); ok && created > 0 {
+			at = time.UnixMicro(int64(created * 1e6))
+		}
+		record := []any{data}
+		for _, p := range parts {
+			record = append(record, p)
+		}
+		if out := filter.leave(record, data["role"] == "user" && sem["origin"] == "real_user", at); m.seq < start {
+			continue
+		} else if !out {
+			zcodeLines(&res, data, parts)
+		}
 		res.end = m.seq + 1
 	}
 	return res, nil
@@ -366,7 +415,17 @@ type chat struct {
 	key, origin, sid string
 	size             int64
 	mtime            float64
-	read             func(start int64) (readResult, error)
+	read             func(start int64, filter *recordFilter) (readResult, error)
+}
+
+// filter leaves out what may not be read later either: what lies in a folder excluded by now, the transcript's
+// own included.
+func (c chat) filter(rules *captureRules, cwd string) *recordFilter {
+	source := c.key
+	if c.origin == "zcode" {
+		source = capZcodeDB
+	}
+	return &recordFilter{rules: rules, cwd: cwd, current: true, folders: []string{archivePathDir(source)}}
 }
 
 func stem(p string) string { return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) }
@@ -374,7 +433,7 @@ func stem(p string) string { return strings.TrimSuffix(filepath.Base(p), filepat
 // chats are the conversations of every agent; the caller leaves out an agent that is off.
 func chats() ([]chat, error) {
 	var out []chat
-	add := func(pattern, origin string, read func(string, int64) (readResult, error)) error {
+	add := func(pattern, origin string, read func(string, int64, *recordFilter) (readResult, error)) error {
 		paths, _ := filepath.Glob(pattern)
 		sortPaths(paths)
 		for _, p := range paths {
@@ -382,7 +441,7 @@ func chats() ([]chat, error) {
 			if err != nil {
 				return err
 			}
-			out = append(out, chat{p, origin, stem(p), info.Size(), mtime(info), func(start int64) (readResult, error) { return read(p, start) }})
+			out = append(out, chat{p, origin, stem(p), info.Size(), mtime(info), func(start int64, f *recordFilter) (readResult, error) { return read(p, start, f) }})
 		}
 		return nil
 	}
@@ -403,7 +462,7 @@ func chats() ([]chat, error) {
 			sid := str(v[0])
 			updated, _ := num(v[1])
 			last, _ := v[2].(int64)
-			out = append(out, chat{"zcode:" + sid, "zcode", sid, last + 1, updated / 1000, func(start int64) (readResult, error) { return readZcode(sid, start) }})
+			out = append(out, chat{"zcode:" + sid, "zcode", sid, last + 1, updated / 1000, func(start int64, f *recordFilter) (readResult, error) { return readZcode(sid, start, f) }})
 			return nil
 		})
 		if err != nil {
@@ -411,33 +470,6 @@ func chats() ([]chat, error) {
 		}
 	}
 	return out, nil
-}
-
-// chatSkipped reports that Arkism stays out of a chat: it is paused, or a folder the chat records is excluded.
-func chatSkipped(c chat) (bool, error) {
-	policy := newArchivePolicy(c.key)
-	if policy.check() != nil {
-		return true, nil
-	}
-	if c.origin != "zcode" {
-		if err := policy.inspect(c.key, "jsonl"); err != nil {
-			return false, err
-		}
-		return policy.check() != nil, nil
-	}
-	db, err := openRO(capZcodeDB)
-	if err != nil {
-		return false, err
-	}
-	defer db.Close()
-	err = eachRow(db, "SELECT * FROM session WHERE id = ?", []any{c.sid}, func(cols []string, vals []any) error {
-		session := map[string]any{}
-		for i, col := range cols {
-			session[col] = vals[i]
-		}
-		return policy.walk(session, 0)
-	})
-	return policy.check() != nil, err
 }
 
 // tail is the last whole lines that fit in limit chars.
@@ -768,19 +800,23 @@ type existingLessons struct {
 	known           string
 }
 
-// reflectSession reflects on one conversation from start; ok false means reread later.
+// reflectSession reflects on one conversation from start; ok false means reread later. A failure after the
+// conversation was read names where the part that failed ends.
 func reflectSession(c chat, start int64, existing existingLessons, dryRun bool, stdout io.Writer) (end int64, ok bool, err error) {
 	defer recovered(&err)
-	r, err := c.read(start)
+	rules := rulesFor(c.origin, "", clock())
+	if rules.outNow() {
+		return 0, false, nil // read once Arkism is back, without what is typed until then
+	}
+	filter := c.filter(rules, "")
+	r, err := c.read(start, filter)
 	if err != nil {
 		return 0, false, err
 	}
 	if r.headless {
 		return r.end, true, nil // `claude -p`, `codex exec` and subagent threads are pipelines, not conversations
 	}
-	if skipped, err := chatSkipped(c); err != nil {
-		return 0, false, err
-	} else if skipped || capAgentOff(c.origin) || !extractionOn() {
+	if !extractionOn() || r.users == 0 && filter.left {
 		return r.end, true, nil // passed over for good: coming back must not send it after all
 	}
 	if r.users < 2 {
@@ -822,6 +858,7 @@ func reflectRun(dryRun bool, stdout io.Writer) error {
 	if err := os.MkdirAll(capState, 0o700); err != nil {
 		return err
 	}
+	noteCapture()
 	stateFile := filepath.Join(capState, "reflect.json")
 	lock, err := lockFile(filepath.Join(capState, "reflect.lock"), false)
 	if errors.Is(err, errBusy) {
@@ -1309,7 +1346,7 @@ func utilityCounts(since string) (map[string]host.MemoryUse, int, error) {
 		if mtime(info) > timeNow()-settled {
 			continue
 		}
-		lines, _, _, _, err := readDialogue(matches[0], 0, answerAll)
+		lines, _, _, _, err := readDialogue(matches[0], 0, answerAll, nil)
 		if err != nil {
 			return nil, 0, err
 		}

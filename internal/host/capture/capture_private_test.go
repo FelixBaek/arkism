@@ -41,7 +41,7 @@ func TestPrivateNeverReachesCaptureJobs(t *testing.T) {
 	transcript := filepath.Join(t.TempDir(), "t.jsonl")
 	os.WriteFile(transcript, []byte(`{"type":"user","message":{"content":"앞으로 이건 <private>집 주소 서울시</private> 빼고"}}`+"\n"+
 		`{"type":"user","message":{"content":[{"type":"text","text":"열린 태그 <private>여기부터 전부 비밀"}]}}`+"\n"), 0o644)
-	users, _, _, _, err := readNew(transcript, 0, nil)
+	users, _, _, _, err := readNew(transcript, 0, nil, nil)
 	if err != nil || len(users) != 2 {
 		t.Fatal(users, err)
 	}
