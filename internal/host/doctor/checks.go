@@ -18,6 +18,14 @@ import (
 
 const fixInstall = "arkism doctor --fix (install-arkism 재실행)"
 
+// installFix is how to repair a missing client or agent setting on this computer.
+func (e *env) installFix() string {
+	if e.serverClient != "" {
+		return "에이전트 설정의 명령이 " + e.serverClient + " 를 실행하게 하세요(서버에서는 자동으로 바꾸지 않음)"
+	}
+	return fixInstall
+}
+
 // readSmall reads a settings file of at most 4MB (Claude's .claude.json grows).
 func readSmall(path string) ([]byte, error) {
 	f, err := os.Open(path)
@@ -132,15 +140,19 @@ func (e *env) checkServer(unreachable string) Check {
 // ---- 2. client and agents ----
 
 func (e *env) checkClient() Check {
-	path := e.client()
+	path, name := e.client(), "설치된 클라이언트"
 	fi, err := os.Stat(path)
+	if os.IsNotExist(err) && e.serverClient != "" {
+		path, name = e.serverClient, "서버 클라이언트"
+		fi, err = os.Stat(path)
+	}
 	if err != nil || !fi.Mode().IsRegular() {
-		return Check{ID: "client", Status: Fail, Message: "설치된 클라이언트(~/.config/arkism/" + filepath.Base(path) + ")가 없음", Fix: fixInstall}
+		return Check{ID: "client", Status: Fail, Message: "설치된 클라이언트(~/.config/arkism/" + filepath.Base(path) + ")가 없음", Fix: e.installFix()}
 	}
 	if e.goos != "windows" && fi.Mode().Perm()&0o111 == 0 {
-		return Check{ID: "client", Status: Fail, Message: "설치된 클라이언트에 실행 권한이 없음", Fix: fixInstall}
+		return Check{ID: "client", Status: Fail, Message: name + "에 실행 권한이 없음", Fix: e.installFix()}
 	}
-	return Check{ID: "client", Status: OK, Message: "설치된 클라이언트 있음"}
+	return Check{ID: "client", Status: OK, Message: name + " 있음"}
 }
 
 // norm lower-cases a path and writes it with forward slashes, undoing JSON/TOML \\ escapes.
@@ -148,11 +160,11 @@ func norm(s string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(s, `\\`, `\`), `\`, "/"))
 }
 
-// ours reports whether s names the installed client, the Windows Codex wrapper, or a managed
-// desktop's MCP client (its MCP settings name that one; its hooks still name the installed one).
+// ours reports whether s names the installed client, the Windows Codex wrapper, a managed desktop's
+// MCP client (its MCP settings name that one; its hooks still name the installed one), or a server's client.
 func (e *env) ours(s string) bool {
 	s = norm(s)
-	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), e.managedClient} {
+	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), e.managedClient, e.serverClient} {
 		if m != "" && strings.Contains(s, norm(m)) {
 			return true
 		}
@@ -249,6 +261,21 @@ func (e *env) yamlServer(path, name string) bool {
 	return err == nil && ok && e.mentions(s.Def["command"])
 }
 
+// anyNamesClient reports whether any settings file the checks read for this agent names the client.
+func (e *env) anyNamesClient(dir string) bool {
+	paths := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, "hooks.json"), filepath.Join(dir, "config.toml"),
+		filepath.Join(dir, "config.yaml"), filepath.Join(dir, "cli", "config.json")}
+	if filepath.Base(dir) == ".claude" {
+		paths = append(paths, dir+".json")
+	}
+	for _, p := range paths {
+		if data, err := readSmall(p); err == nil && e.ours(string(data)) {
+			return true
+		}
+	}
+	return false
+}
+
 var hookEvents4 = []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}
 
 func (e *env) checkAgents() []Check {
@@ -315,9 +342,14 @@ func (e *env) checkAgents() []Check {
 			continue
 		}
 		id := "agent." + a.name
-		if problems := a.probe(); len(problems) > 0 {
+		problems := a.probe()
+		if len(problems) > 0 && e.serverClient != "" && !e.anyNamesClient(a.dir) {
+			// A server's agents are connected by hand, one by one: a folder that never named Arkism is not broken.
+			out = append(out, Check{ID: id, Status: Warn, Message: a.name + "는 Arkism에 연결하지 않음",
+				Fix: "쓰지 않으면 그대로 두세요. 쓰려면 " + e.installFix(), Details: map[string]any{"missing": problems}})
+		} else if len(problems) > 0 {
 			out = append(out, Check{ID: id, Status: Fail, Message: a.name + " 연결 빠짐: " + strings.Join(problems, "; "),
-				Fix: fixInstall, Details: map[string]any{"missing": problems}})
+				Fix: e.installFix(), Details: map[string]any{"missing": problems}})
 		} else {
 			out = append(out, Check{ID: id, Status: OK, Message: a.name + " 훅·MCP 연결됨"})
 		}
@@ -380,13 +412,20 @@ func (e *env) checkCLIs() []Check {
 type queue struct{ origin, dir string }
 
 func (e *env) queues() []queue {
-	found, _ := filepath.Glob(filepath.Join(e.folder(), "local-capture-*"))
-	sort.Strings(found)
 	var out []queue
-	for _, d := range found {
-		if isDir(d) {
-			out = append(out, queue{strings.TrimPrefix(filepath.Base(d), "local-capture-"), d})
+	add := func(pattern string, origin func(name string) string) {
+		found, _ := filepath.Glob(pattern)
+		sort.Strings(found)
+		for _, d := range found {
+			if isDir(d) {
+				out = append(out, queue{origin(filepath.Base(d)), d})
+			}
 		}
+	}
+	add(filepath.Join(e.folder(), "local-capture-*"), func(n string) string { return strings.TrimPrefix(n, "local-capture-") })
+	if e.serverClient != "" { // this computer's own hooks, then those of each PC agent that arrive over SSH
+		add(filepath.Join(e.stateDir, "arkism-capture"), func(string) string { return "server" })
+		add(filepath.Join(e.stateDir, "arkism-capture-pc-*"), func(n string) string { return strings.TrimPrefix(n, "arkism-capture-") })
 	}
 	return out
 }

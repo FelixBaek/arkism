@@ -66,12 +66,15 @@ type env struct {
 	// managedClient is the stdio client a managed desktop's MCP settings name instead of the
 	// installed one (refresh-managed-agent-client keeps it current); empty where there is none.
 	managedClient string
-	goos          string
-	lookPath      func(string) (string, error)
-	http          *http.Client
-	freeBytes     func(dir string) (uint64, error)
-	runInstall    func() error
-	probeServer   func() error // reaches the server over SSH as the agents do
+	// serverClient is the client of a server install (ARKISM_SERVER_BIN); empty where there is none.
+	// Agents on that computer, and PC agents over SSH, run this path instead of the installed one.
+	serverClient string
+	stateDir     string // the folder that holds the capture state of a server's hooks
+	goos         string
+	lookPath     func(string) (string, error)
+	http         *http.Client
+	freeBytes    func(dir string) (uint64, error)
+	runInstall   func() error
 }
 
 func defaultEnv() *env {
@@ -79,6 +82,8 @@ func defaultEnv() *env {
 		home:          host.Home,
 		connPath:      connPath(host.Home),
 		managedClient: managedClient(host.Home),
+		serverClient:  serverClient(),
+		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
 		goos:          runtime.GOOS,
 		lookPath:      exec.LookPath,
 		http:          &http.Client{Timeout: 2 * time.Second},
@@ -109,6 +114,18 @@ func managedClient(home string) string {
 	}
 	local := host.Env("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
 	return filepath.Join(local, "dev.arkism.desktop", "managed-agent-client", "arkism.exe")
+}
+
+// serverClient is the server install's client on this computer, empty on a PC.
+func serverClient() string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	path := host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism")
+	if !filepath.IsAbs(path) || !isFile(path) {
+		return ""
+	}
+	return path
 }
 
 // runInstaller runs `arkism install-arkism` as a child; its output (backup paths) is not shown.
@@ -164,7 +181,10 @@ func (e *env) fix(checks []Check) []Action {
 			needInstall = true
 		}
 	}
-	if needInstall {
+	if needInstall && e.serverClient != "" {
+		// The installer connects a PC's agents over SSH; here it would replace working server settings.
+		actions = append(actions, Action{"fix.install", Warn, "서버 컴퓨터에서는 에이전트 설정을 자동으로 바꾸지 않습니다"})
+	} else if needInstall {
 		if err := e.runInstall(); err != nil {
 			actions = append(actions, Action{"fix.install", Fail, "에이전트 설치 재실행 실패: " + errCode(err)})
 		} else {
