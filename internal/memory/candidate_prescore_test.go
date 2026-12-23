@@ -95,6 +95,9 @@ func TestPrescoreCandidatesAnswersEachItemWithoutSendingIDs(t *testing.T) {
 	if len(bodies) != 1 {
 		t.Fatal("one engine call for two items", len(bodies))
 	}
+	if !strings.Contains(bodies[0], "kind lesson is written as a rule on purpose") {
+		t.Fatal("the engine is not told that a lesson is a rule")
+	}
 	for _, id := range []string{"cand-alpha-7", "cand-beta-9", "mem-old-1", "mem-old-2"} {
 		if strings.Contains(bodies[0], id) {
 			t.Fatal("an id reached the engine", id)

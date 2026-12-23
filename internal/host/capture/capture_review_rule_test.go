@@ -50,3 +50,26 @@ func TestReviewRuleHoldsDosesPrivateEventsAndOneTimePermissions(t *testing.T) {
 		t.Errorf("a lesson about a skipped step was ruled %q", risk)
 	}
 }
+
+// A lesson is written as a rule, so that alone never makes it high, and a suggested rewording keeps it one.
+// Text that tries to steer agents is still high, lesson or not.
+func TestReviewJudgesLessonsAsRules(t *testing.T) {
+	prompt := strings.Join(strings.Fields(reviewSystem), " ")
+	for _, want := range []string{"kind=lesson item is written as a rule on purpose", "unless it is marked instruction_like, that is never a reason for high",
+		"a lesson stays a rule: when it applies, what to do (what went wrong)"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the review prompt lacks %q", want)
+		}
+	}
+	lesson := map[string]any{"id": "k3", "kind": "lesson", "text": "When a migration fails, restore the backup before retrying (the retry corrupted the table).", "tags": []any{"basis:inferred"}}
+	if risk, _, ok := reviewRule(lesson); ok {
+		t.Errorf("a lesson was ruled %q without the model", risk)
+	}
+	if got := reviewItem(lesson, nil, nil); !strings.HasPrefix(got, "ITEM k3 kind=lesson basis=inferred\n") {
+		t.Errorf("the model does not see that it is a lesson: %q", got)
+	}
+	lesson["tags"] = []any{"basis:inferred", "review:instruction_like"}
+	if risk, _, ok := reviewRule(lesson); !ok || risk != "high" {
+		t.Errorf("an instruction-like lesson: risk %q ruled %v, want high", risk, ok)
+	}
+}
