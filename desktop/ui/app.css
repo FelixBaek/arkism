@@ -296,7 +296,7 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 32
 .todo-item.selected { background: var(--bg-selected); }
 .todo-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg-muted); font: 11px var(--mono); color: var(--text-2); flex: none; }
 .todo-item .cell { flex: 1; }
-.todo-item .sub { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); }
+.todo-item .sub { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); overflow-wrap: anywhere; }
 .todo-item .sub.warn-text { color: var(--warn); }
 .todo-rest .todo-item { padding: 10px 14px; }
 .todo-rest .label { font-weight: 500; font-size: calc(13px * var(--fs, 1)); color: var(--text-1); }

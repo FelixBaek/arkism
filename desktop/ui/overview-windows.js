@@ -346,20 +346,28 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const RUN_WHY = { session_batch_wait: "대화가 끝나고 5분 쉬면 분석해요", archive_prompt_pending: "대화 원문이 보관되기를 기다려요",
     session_archive_private_skipped: "비공개로 표시한 대화라 건너뛰었어요", capture_policy_pending: "저장 정책 승인을 기다려요",
     session_batch_parent_pending: "같은 대화의 앞 묶음을 기다려요", 429: "모델 사용 한도에 걸려 1시간 뒤 다시 해요",
-    401: "서버가 분석 요청을 거부했어요 (로그인 만료)", 403: "서버가 분석 요청을 거부했어요 (권한 없음)" };
+    401: "서버가 분석 요청을 거부했어요 (로그인 만료)", 403: "서버가 분석 요청을 거부했어요 (권한 없음)",
+    session_model_budget_wait: "정해 둔 모델 사용 한도를 다 써서 기다려요", archive_prompt_expired: "대화 원문이 7일 안에 오지 않아 분석하지 못했어요",
+    archive_prompt_ambiguous: "한 대화에 같은 문장이 여러 번 있어 어느 것인지 정하지 못했어요", archive_evidence_unavailable: "서버에서 대화 원문을 확인하지 못했어요. 다음 분석 때 다시 해요",
+    capture_origin_invalid: "어느 에이전트의 대화인지 알 수 없어요. Arkism을 업데이트해 주세요" };
+  const runWhy = (code) => RUN_WHY[code] || (/^(URLError|TimeoutError|unavailable|408|5\d\d)$/.test(code) ? "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요"
+    : /_private_/.test(code) ? "비공개 내용이 있어 분석하지 않았어요" : "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요");
   const RUN_CMD = "/srv/arkism/bin/arkism doctor"; // every server has it, whatever starts its jobs
-  // 기억 추출 failures (home-start.js extractorIssue): a plain sentence and one button; the code only under 자세히
+  // why a run stopped or failed, one line per sentence (each is translated on its own); the code goes only under 자세히
+  function whyBox(lines, code) {
+    const l = el("div", "ov-sum-why"), more = el("details", "ov-recall-more");
+    l.append(el("small", "", "이유"), ...lines.map((x) => { const p = el("p", ""); p.append(el("span", "", x)); return p; }));
+    more.append(el("summary", "", "자세히"), el("p", "mono", code));
+    return code ? [l, more] : [l];
+  }
+  // 기억 추출 failures (home-start.js extractorIssue): the sentence and one button
   function extractorWhy(issue) {
-    const l = el("div", "ov-sum-why"), p = el("p", "");
-    p.append(el("span", "", `${issue.title}. ${issue.text}`));
-    l.append(el("small", "", "이유"), p);
+    const [l, ...more] = whyBox([issue.title, issue.text], issue.code);
     const to = (tab) => (e) => { e.target.closest("dialog")?.close(); state.settingsTab = tab; go("settings"); };
     const act = issue.action === "login" ? button("로그인하기", "small primary ov-win-act", null, to("agents"))
       : issue.action === "model" ? button("다른 모델 고르기", "small primary ov-win-act", null, to("roles"))
         : button("다시 시도", "small primary ov-win-act", null, () => void ctx.reload?.()); // reads the next run's result
-    const out = [l, act];
-    if (issue.code) { const more = el("details", "ov-recall-more"); more.append(el("summary", "", "자세히"), el("p", "mono", issue.code)); out.push(more); }
-    return out;
+    return [l, act, ...more];
   }
   function runBox(stopped) {
     const run = D().tools?.analysis_run, box = block("마지막 분석");
@@ -371,7 +379,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         ["건너뜀·보류·실패", `${num(run.dropped + run.parked + run.failed)}개`], ["새 후보", `${num(run.candidates)}건`]]));
       const code = run.error || run.reason, issue = window.ArkismHomeStart?.extractorIssue(D().tools);
       if (issue) box.append(...extractorWhy(issue));
-      else if (code) { const l = el("div", "ov-sum-why"), p = el("p", ""); p.append(el("span", "", RUN_WHY[code] || code)); l.append(el("small", "", "이유"), p); box.append(l); }
+      else if (code) box.append(...whyBox([runWhy(code)], run.failed || run.error || !RUN_WHY[code] ? code : ""));
       box.append(cellRow([["마지막으로 분석을 끝낸 때", run.last_done_at ? ago(time(run.last_done_at)) : "—"], ["그때 나온 후보", run.last_done_at ? `${num(run.last_done_candidates)}건` : "—"]]));
     }
     const auth = /^40[13]$/.test(run?.error || run?.reason || "");

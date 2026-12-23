@@ -119,7 +119,7 @@ test("분석 and 대화 저장 summarize what went in and what came out, each re
 });
 
 test("분석 explains an extractor failure in plain words with one fix, the code only under 자세히", () => {
-  const cases = [["extractor_exit_1", "로그인하기", "agents"], ["extractor_no_json", "다른 모델 고르기", "roles"], ["TimeoutExpired", "다시 시도", null]];
+  const cases = [["extractor_exit_1", "로그인하기", "agents"], ["extractor_no_json", "다른 모델 고르기", "roles"], ["TimeoutExpired", "다시 시도", null], ["review_api_http_401", "다시 시도", null]];
   for (const [code, label, tab] of cases) {
     const state = { data: { memories: [], candidates: [], conflicted: [], tools: { extractor: { cli: "codex", state: "ready" }, analysis_run: { at: new Date().toISOString(), jobs: 1, failed: 1, error: code } } }, scope: {}, connection: { generation: 1 } };
     let went = null, reloaded = 0;
@@ -130,7 +130,9 @@ test("분석 explains an extractor failure in plain words with one fix, the code
     assert.ok(document.querySelector("dialog.ov-win-extract .ov-win-badge.a"), "the failed run's warning tone");
     assert.match(document.querySelector("dialog.ov-win-extract .ov-stage-what").textContent, /AI \(Codex\)/, "the extractor that runs, not a fixed name");
     const why = document.querySelector(".ov-sum-why");
-    assert.doesNotMatch(why.textContent, /extractor_|TimeoutExpired/, "no raw code as the main text");
+    assert.doesNotMatch(why.textContent, /extractor_|review_api_|TimeoutExpired/, "no raw code as the main text");
+    const { title, text } = window.ArkismHomeStart.extractorIssue(state.data.tools);
+    assert.deepEqual([...why.querySelectorAll("span")].map((x) => x.textContent), [title, text], "apart, or no dictionary entry matches them");
     const more = document.querySelector("details.ov-recall-more");
     assert.match(more.textContent, /자세히/); assert.ok(more.textContent.includes(code));
     const b = document.querySelectorAll("button").find((x) => x.textContent === label);
@@ -139,6 +141,27 @@ test("분석 explains an extractor failure in plain words with one fix, the code
     if (tab) { assert.equal(went, "settings"); assert.equal(state.settingsTab, tab); } else assert.equal(reloaded, 1);
     win.reset();
   }
+});
+
+// Everything else that can stop a run: words for every code, also one this app does not know yet, and the code under 자세히 when it failed.
+test("분석 never shows a failure code as the reason", () => {
+  const reason = (run) => {
+    const state = { data: { memories: [], candidates: [], conflicted: [], tools: { analysis_run: { at: new Date().toISOString(), jobs: 1, ...run } } }, scope: {}, connection: { generation: 1 } };
+    const ctx = { state, ...h, query: (o = {}) => h.query(o), request: async () => ({ items: [] }), ago: () => "방금", go() {}, render() {},
+      remoteCollection: () => ({ load: async () => {}, reset() {}, snapshot: () => ({ items: [], total: 0, loading: false }) }) };
+    const win = window.ArkismOverviewWindows(ctx, { stages: () => [{ key: "extract", label: "분석", tiles: [], badge: ["정상", "n"] }], sessions: () => [] });
+    win.open("extract");
+    const found = [document.querySelector(".ov-sum-why span").textContent, document.querySelector("details.ov-recall-more")?.textContent || ""];
+    win.reset();
+    return found;
+  };
+  for (const [code, words] of [["archive_evidence_unavailable", /원문을 확인하지 못했어요/], ["archive_prompt_ambiguous", /같은 문장이 여러 번/], ["capture_origin_invalid", /어느 에이전트의 대화인지/],
+    ["URLError", /서버에 연결하지 못했어요/], ["503", /서버에 연결하지 못했어요/], ["capture_private_content", /비공개 내용/], ["a_code_from_a_newer_host", /문제 해결에서 점검해/]]) {
+    const [text, more] = reason({ failed: 1, reason: code });
+    assert.match(text, words); assert.ok(!text.includes(code), code);
+    assert.ok(more.includes(code), `${code} is kept for a report`);
+  }
+  assert.deepEqual(reason({ waiting: 1, reason: "session_batch_wait" }), ["대화가 끝나고 5분 쉬면 분석해요", ""], "an ordinary wait needs no code");
 });
 
 // The command to run on the server is offered only when it helps: work waits, nothing ran for hours, and there is a server.

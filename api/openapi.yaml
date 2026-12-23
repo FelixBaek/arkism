@@ -83288,7 +83288,7 @@
         ],
         "x-go-type": "memory.Extractor",
         "x-go-source": "internal/memory/agent_tools.go",
-        "description": "Extractor is what the host runs for 기억 추출 when nothing is picked: the model, its agent CLI and\nwhether that CLI is installed and signed in, with each known CLI's state (ready, login_needed, missing)."
+        "description": "Extractor is what the host runs for 기억 추출 when nothing is picked: the model, its agent CLI and\nwhether that CLI is installed and signed in, with each known CLI's state (ready, login_needed, missing).\nCLI \"api\" is a model on an API endpoint: ready, or not_configured without a valid address or a key."
       },
       "WireResponseRoutingRule": {
         "type": "object",
