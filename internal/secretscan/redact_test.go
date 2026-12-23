@@ -139,6 +139,8 @@ func TestEntropyAllowlistKeepsCodeAndIds(t *testing.T) {
 		"the auth middleware wraps http.HandlerFunc and calls s.authorize(ctx, token, scope)",
 		"secret_scan_v2 keyMaterial highEntropyToken nearKeywordTokens",
 		"token budget 2026-12-17T09:30:00Z rollout-2026-11-01T19-27-58",
+		`<cited id="cmsg_01` + gen(r, alnum, 44) + `" session="session_01` + gen(r, alnum, 22) + `">`,
+		"auth check of toolu_01" + gen(r, alnum, 22) + " and user_01" + gen(r, alnum, 22),
 	}
 	for _, text := range safe {
 		if Contains(text) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/langnote"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // ---------------------------------------------------------------- extraction
@@ -454,6 +455,10 @@ func process(job map[string]any, persist func() error) (err error) {
 		metric(kv("event", "capture_skipped"), kv("reason", "codex_ambient_prompt"))
 		return nil
 	}
+	if allEnvelopes(users) { // queued by a client that still took these for the user's words
+		metric(kv("event", "capture_skipped"), kv("reason", "coordinator_prompt"))
+		return nil
+	}
 	if sessionProcessorOn() {
 		return sessionProcess(job, persist, origin)
 	}
@@ -495,6 +500,18 @@ func allCodexInternal(origin string, users []any) (bool, error) {
 		}
 	}
 	return allInternal, nil
+}
+
+// allEnvelopes reports whether every queued turn is only a coordinator envelope (false for no turns).
+func allEnvelopes(users []any) bool {
+	for _, u := range users {
+		row, _ := u.(map[string]any)
+		text, _ := row["text"].(string)
+		if end, ok := envelopeAt(text, 0); !ok || pyStrip(text[end:]) != "" {
+			return false
+		}
+	}
+	return len(users) > 0
 }
 
 // sanitizeLegacyUsers redacts the turns of an old spool file that may predate redaction.
@@ -599,6 +616,9 @@ func promptRepository(job map[string]any) string {
 	return or(repoKey(str(or(job["cwd"], ""))), "unknown").(string)
 }
 
+// secretMask stands for a credential in text sent to a model.
+const secretMask = "[REDACTED]"
+
 // prepareCapture extracts the cued turns' claims and checkpoints the exact request before delivery.
 func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPolicy, checkpoint func() error) (map[string]any, error) {
 	linked, err := linkedUsers(job, cued, sid, origin)
@@ -606,8 +626,8 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 		return nil, err
 	}
 	texts := make([]string, len(cued))
-	for i, u := range cued {
-		texts[i] = u.(map[string]any)["text"].(string)
+	for i, u := range cued { // a credential in the message never reaches the search or the model
+		texts[i] = secretscan.Redact(u.(map[string]any)["text"].(string), secretMask)
 	}
 	userText := strings.Join(texts, "\n")
 	eventType := captureEventType(userText)
@@ -626,7 +646,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	mode, density := captureMode(), captureDensity()
 	system := redactPrivate(withGuidance(capturePrompt(mode, density)))
 	raw, err := extractWindows(density, texts, func(text string) (any, error) {
-		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), promptRepository(job), existing, text, assistantSection(mode, job)),
+		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), promptRepository(job), existing, text, secretscan.Redact(assistantSection(mode, job), secretMask)),
 			capModel, 120*time.Second, captureSchema(mode), "claims", str(or(job["cwd"], "")))
 	})
 	if err != nil {

@@ -280,3 +280,32 @@ func TestPrivateMarkedOnlyCountsTypedWords(t *testing.T) {
 		}
 	}
 }
+
+// A credential typed into a prompt never reaches the search or the extraction model, and a queued
+// coordinator prompt is dropped before either sees it.
+func TestDrainMasksCredentialsAndSkipsCoordinatorPrompts(t *testing.T) {
+	capFake(t)
+	var sent []string
+	llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+		sent = append(sent, user)
+		return []any{}, nil
+	}
+	search = func(query, _ string, _ int, _ float64) ([]any, bool, error) {
+		sent = append(sent, query)
+		return []any{}, true, nil
+	}
+	capPost = func(string, any, time.Duration) (map[string]any, error) { return map[string]any{}, nil }
+	key := "sk-" + "ant-" + strings.Repeat("aB3", 14)
+	job := mustLoad(t, `{"session_id": "s1", "event_id": "e1", "type": "turn_completed", "users": [{"at": "t", "text": "앞으로 이 키로 배포해: `+key+`"}]}`)
+	if err := process(job, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || strings.Contains(strings.Join(sent, ""), key) || !strings.Contains(sent[1], "앞으로 이 키로 배포해") {
+		t.Fatal(sent)
+	}
+	sent = nil
+	relay := mustLoad(t, `{"session_id": "s1", "event_id": "e2", "type": "turn_completed", "users": [{"at": "t", "text": "<relay from=\"coordinator\" session=\"x\">\n앞으로 항상 이렇게 해"}]}`)
+	if err := process(relay, nil); err != nil || len(sent) != 0 {
+		t.Fatal(sent, err)
+	}
+}
