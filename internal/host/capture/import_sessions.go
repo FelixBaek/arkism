@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,13 +31,17 @@ import (
 // <private> spans are already redacted by the readers (clean), and a session whose folder carries
 // .arkism-ignore, or that the app excludes, is never read.
 
-const siDoc = `usage: arkism import-sessions [--dry-run | --run] [--extract] [--since DATE] [--limit N]
+const siDoc = `usage: arkism import-sessions [--dry-run | --run] [--extract] [--retry] [--since DATE] [--limit N]
 
   --dry-run   (default) count the old sessions and what a run would read; no model, nothing stored.
               With --extract the model runs too and the server previews what it would store.
   --run       extract candidates and send them to the review queue; finished sessions are skipped
+  --retry     also read the sessions given up after five failures (gave_up; failures says why)
   --since     only sessions last changed on or after DATE (2026-01-31 or RFC 3339)
-  --limit     at most N sessions go to the model in this run (default 20)`
+  --limit     at most N sessions go to the model in this run (default 20)
+
+The model is the one that writes lessons (ARKISM_REFLECT_MODEL, or the pick in the app); ARKISM_IMPORT_MODEL
+names another. Exit code 1 means that sessions were read and none succeeded.`
 
 const siPrompt = `You read a past conversation between a user and an AI coding agent and propose CANDIDATES for
 long-term memory. A person reviews every candidate; nothing you output is used until they approve it.
@@ -58,12 +63,12 @@ Rules:
 
 const siSchema = `{"type":"object","additionalProperties":false,"required":["candidates"],"properties":{"candidates":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["kind","subject","text","message","quote","reason"],"properties":{"kind":{"type":"string","enum":["lesson","decision","skill"]},"subject":{"type":"string"},"text":{"type":"string"},"message":{"type":"integer"},"quote":{"type":"string"},"reason":{"type":"string"}}}}}}`
 
-var (
-	siModel = host.Env("ARKISM_IMPORT_MODEL", "sonnet")
-	// siMaxChars caps one session's log; a longer session keeps its last messages (the tail
-	// usually holds the corrections and the final decisions).
-	siMaxChars = envInt("ARKISM_IMPORT_MAX_CHARS", 80_000)
-)
+// siMaxChars caps one session's log; a longer session keeps its last messages (the tail
+// usually holds the corrections and the final decisions).
+var siMaxChars = envInt("ARKISM_IMPORT_MAX_CHARS", 80_000)
+
+// siModel is the lessons model, as an import looks for the same things.
+func siModel() string { return host.Env("ARKISM_IMPORT_MODEL", reflectModel) }
 
 const (
 	siActiveWindow = 600 // seconds: a session changed this recently may still be running
@@ -82,6 +87,12 @@ type siEntry struct {
 	Attempts   int    `json:"attempts"`
 	Error      string `json:"error,omitempty"`
 	At         string `json:"at"`
+}
+
+// gaveUp: the session itself failed too often. A run that only met a server or model that was away does not count.
+func (e siEntry) gaveUp() bool {
+	status, _ := strconv.Atoi(e.Error)
+	return e.Status == "failed" && e.Attempts >= siMaxAttempts && !awayStatus(status) && !captureOutage(runtimeErr(e.Error))
 }
 
 type siLedger struct {
@@ -234,7 +245,7 @@ func siCheck(raw []any, lines []string, offset int) []siCandidate {
 }
 
 func siGenerator(origin string) host.Obj {
-	return host.Obj{{Key: "model", Value: "claude-" + siModel}, {Key: "prompt_version", Value: "session-import-v1"},
+	return host.Obj{{Key: "model", Value: claudeName(siModel())}, {Key: "prompt_version", Value: "session-import-v1"},
 		{Key: "pipeline_version", Value: strings.ReplaceAll(origin, "_", "-") + "-import-v1"}}
 }
 
@@ -273,81 +284,126 @@ func siSince(s string) (time.Time, error) {
 }
 
 type siOptions struct {
-	run, extract bool
-	since        time.Time
-	limit        int
+	run, extract, retry bool
+	since               time.Time
+	limit               int
+}
+
+// siTally is what a run reports: the counts, and each session that failed or was given up with its reason.
+type siTally struct {
+	counts   map[string]int
+	failures []any
+}
+
+func (t *siTally) fail(c chat, id, code string, attempts int) {
+	t.failures = append(t.failures, host.Obj{{Key: "id", Value: id}, {Key: "origin", Value: c.origin}, {Key: "session", Value: c.sid},
+		{Key: "error", Value: code}, {Key: "attempts", Value: attempts}})
 }
 
 // siRun plans every session, then extracts (when asked) up to limit of them.
-func siRun(opt siOptions, stdout io.Writer) (host.Obj, error) {
-	counts := map[string]int{}
+func siRun(opt siOptions) (host.Obj, siTally, error) {
+	tally := siTally{counts: map[string]int{}, failures: []any{}}
 	if captureSkipped("") {
-		return host.Obj{{Key: "paused", Value: true}}, nil
+		return host.Obj{{Key: "paused", Value: true}}, tally, nil
 	}
 	if err := os.MkdirAll(capState, 0o700); err != nil {
-		return nil, err
+		return nil, tally, err
 	}
 	lock, err := lockFile(filepath.Join(capState, "import-sessions.lock"), false)
 	if errors.Is(err, errBusy) {
-		return nil, runtimeErr("import_already_running")
+		return nil, tally, runtimeErr("import_already_running")
 	} else if err != nil {
-		return nil, err
+		return nil, tally, err
 	}
 	defer lock.Close()
 	ledger, err := siLoadLedger()
 	if err != nil {
-		return nil, err
+		return nil, tally, err
 	}
 	all, err := chats()
 	if err != nil {
-		return nil, err
+		return nil, tally, err
 	}
-	plan := siPlan(all, ledger, opt, counts)
-	sort.SliceStable(plan, func(i, j int) bool { return plan[i].meta.ended.Before(plan[j].meta.ended) })
-	counts["to_read"] = len(plan)
-	sessions := []any{}
+	plan := siPlan(all, ledger, opt, &tally)
+	sort.SliceStable(plan, func(i, j int) bool { // a session that failed comes after the others, the one tried longest ago first
+		a, b := ledger.Sessions[plan[i].id].At, ledger.Sessions[plan[j].id].At
+		return a < b || a == b && plan[i].meta.ended.Before(plan[j].meta.ended)
+	})
+	tally.counts["to_read"] = len(plan)
 	if !opt.run && !opt.extract {
-		sessions = siDryRun(plan, counts)
-		return siSummary(opt, counts, sessions), nil
+		return siSummary(opt, tally, siDryRun(plan, tally.counts)), tally, nil
 	}
-	for _, p := range plan {
-		if counts["extracted"] >= opt.limit {
-			counts["left_for_next_run"]++
-			continue
+	useRoleModels()
+	sessions, err := siExtract(plan, opt, &ledger, &tally)
+	return siSummary(opt, tally, sessions), tally, err
+}
+
+// siExtract reads the planned sessions up to the limit, and stops early when the server or the model is away.
+func siExtract(plan []siPlanned, opt siOptions, ledger *siLedger, tally *siTally) ([]any, error) {
+	sessions, away := []any{}, 0
+	for i, p := range plan {
+		if i == opt.limit || away == maxAway {
+			tally.counts["left_for_next_run"] = len(plan) - i
+			break
 		}
-		counts["extracted"]++
-		outcome, err := siSession(p, opt.run, &ledger)
+		tally.counts["extracted"]++
+		outcome, err := siSession(p, opt.run, ledger)
 		if err != nil {
-			counts["failed"]++
-			metric(kv("event", "import_failure"), kv("origin", p.c.origin), kv("session", p.id), kv("error", errorCode(err)))
-			if opt.run {
-				e := ledger.Sessions[p.id]
-				e.Origin, e.Status, e.Attempts, e.Error, e.At = p.c.origin, "failed", e.Attempts+1, errorCode(err), host.NowISO()
-				ledger.Sessions[p.id] = e
-				if err := ledger.save(); err != nil {
-					return nil, err
-				}
+			if noAnswer(err) {
+				away++
+			} else {
+				away = 0
+			}
+			if err := siFailed(p, err, opt.run, ledger, tally); err != nil {
+				return nil, err
 			}
 			continue
 		}
+		away = 0
 		for _, k := range []string{"candidates", "stored", "merged", "rejected"} {
 			n, _ := outcome.Get(k)
 			v, _ := host.Int(n)
-			counts[k] += int(v)
+			tally.counts[k] += int(v)
 		}
 		sessions = append(sessions, outcome)
 	}
-	return siSummary(opt, counts, sessions), nil
+	return sessions, nil
+}
+
+// siFailed reports a failed session and, in a run, notes it in the ledger; an outage spends no attempt.
+func siFailed(p siPlanned, cause error, run bool, ledger *siLedger, tally *siTally) error {
+	code, e := errorCode(cause), ledger.Sessions[p.id]
+	if !captureOutage(cause) {
+		e.Attempts++
+	}
+	tally.counts["failed"]++
+	tally.fail(p.c, p.id, code, e.Attempts)
+	metric(kv("event", "import_failure"), kv("origin", p.c.origin), kv("session", p.id), kv("error", code))
+	if !run {
+		return nil
+	}
+	e.Origin, e.Status, e.Error, e.At = p.c.origin, "failed", code, host.NowISO()
+	ledger.Sessions[p.id] = e
+	return ledger.save()
 }
 
 // siPlan picks the sessions to read: finished, after since, not yet imported, with a real conversation.
-func siPlan(all []chat, ledger siLedger, opt siOptions, counts map[string]int) []siPlanned {
+func siPlan(all []chat, ledger siLedger, opt siOptions, tally *siTally) []siPlanned {
 	var plan []siPlanned
+	counts := tally.counts
+	rules := rulesFor("", "", clock())
+	rules.loose = true // a person asked for conversations from before Arkism was here
 	for _, c := range all {
 		counts["found"]++
 		id := siSessionID(c.origin, c.sid)
-		if e, ok := ledger.Sessions[id]; ok && (e.Status == "done" || e.Attempts >= siMaxAttempts) {
+		e := ledger.Sessions[id]
+		if e.Status == "done" {
 			counts["already_imported"]++
+			continue
+		}
+		if e.gaveUp() && !opt.retry {
+			counts["gave_up"]++
+			tally.fail(c, id, e.Error, e.Attempts)
 			continue
 		}
 		if capAgentOff(c.origin) {
@@ -371,7 +427,8 @@ func siPlan(all []chat, ledger siLedger, opt siOptions, counts map[string]int) [
 			counts["ignored"]++ // .arkism-ignore or excluded in the app: not even read
 			continue
 		}
-		r, err := c.read(0)
+		rules.origin = c.origin
+		r, err := c.read(0, c.filter(rules, meta.cwd))
 		if err != nil {
 			counts["unreadable"]++
 			continue
@@ -421,15 +478,15 @@ func siDryRun(plan []siPlanned, counts map[string]int) []any {
 	return sessions
 }
 
-func siSummary(opt siOptions, counts map[string]int, sessions []any) host.Obj {
-	keys := make([]string, 0, len(counts))
-	for k := range counts {
+func siSummary(opt siOptions, tally siTally, sessions []any) host.Obj {
+	keys := make([]string, 0, len(tally.counts))
+	for k := range tally.counts {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	c := host.Obj{}
 	for _, k := range keys {
-		c = append(c, host.KV{Key: k, Value: counts[k]})
+		c = append(c, host.KV{Key: k, Value: tally.counts[k]})
 	}
 	mode := "dry_run"
 	if opt.run {
@@ -437,7 +494,7 @@ func siSummary(opt siOptions, counts map[string]int, sessions []any) host.Obj {
 	} else if opt.extract {
 		mode = "dry_run_extract"
 	}
-	return host.Obj{{Key: "mode", Value: mode}, {Key: "counts", Value: c}, {Key: "sessions", Value: sessions},
+	return host.Obj{{Key: "mode", Value: mode}, {Key: "counts", Value: c}, {Key: "failures", Value: tally.failures}, {Key: "sessions", Value: sessions},
 		{Key: "note", Value: "후보만 만듭니다. 앱의 검토 화면에서 승인해야 쓰입니다."}}
 }
 
@@ -446,7 +503,7 @@ func siSession(p siPlanned, run bool, ledger *siLedger) (out host.Obj, err error
 	defer recovered(&err)
 	p.lines, _ = privateData(p.lines).([]string)
 	kept, offset, log := siLog(p.lines)
-	raw, err := privateModel(redactPrivate(withGuidance(siPrompt)), "SESSION LOG ("+p.c.origin+"):\n"+secretscan.Redact(log, secretMask), siModel, 600*time.Second, siSchema, "candidates")
+	raw, err := privateModel(redactPrivate(withGuidance(siPrompt)), "SESSION LOG ("+p.c.origin+"):\n"+secretscan.Redact(log, secretMask), siModel(), 600*time.Second, siSchema, "candidates")
 	if err != nil {
 		return nil, err
 	}
@@ -510,6 +567,7 @@ func importSessionsMain(args []string, _ io.Reader, stdout, stderr io.Writer) in
 	dry := fs.Bool("dry-run", false, "")
 	run := fs.Bool("run", false, "")
 	extract := fs.Bool("extract", false, "")
+	retry := fs.Bool("retry", false, "")
 	since := fs.String("since", "", "")
 	limit := fs.Int("limit", 20, "")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || *dry && *run || *run && *extract || *limit < 1 {
@@ -521,12 +579,17 @@ func importSessionsMain(args []string, _ io.Reader, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, "arkism import-sessions: --since: use 2026-01-31 or RFC 3339")
 		return 2
 	}
-	out, err := siRun(siOptions{run: *run, extract: *extract, since: t, limit: *limit}, stdout)
+	out, tally, err := siRun(siOptions{run: *run, extract: *extract, retry: *retry, since: t, limit: *limit})
 	if err != nil {
 		fmt.Fprintln(stderr, "arkism import-sessions:", errorCode(err))
 		return 1
 	}
 	fmt.Fprintln(stdout, dumpsIndent(out, true))
+	if n := tally.counts["failed"]; n > 0 && n == tally.counts["extracted"] {
+		why, _ := tally.failures[len(tally.failures)-1].(host.Obj).Get("error")
+		fmt.Fprintf(stderr, "arkism import-sessions: every session it read failed (%v, model %s); \"failures\" lists them. Run it again once the cause is gone.\n", why, siModel())
+		return 1
+	}
 	return 0
 }
 

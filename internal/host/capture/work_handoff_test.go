@@ -450,3 +450,56 @@ func TestHandoffFileArchiveStopsWhenTheBoundPrefixNoLongerMatches(t *testing.T) 
 		t.Fatal(job)
 	}
 }
+
+// A conversation tied to a work item goes to the extraction model for its checkpoint too, unless a person switched
+// automatic extraction off: then the checkpoint stays, and what was said meanwhile is not sent later either.
+func TestHandoffFollowsTheExtractionSwitch(t *testing.T) {
+	capFake(t)
+	f := newHandoffFixture(t)
+	spawnDrain = func() {}
+	archive, start := newFakeArchive(t), int64(0)
+	capPost = func(path string, body any, _ time.Duration) (map[string]any, error) {
+		sha := func() any { return archive.commits[len(archive.commits)-1]["sha256"] }
+		id := func() any { return archive.commits[len(archive.commits)-1]["id"] }
+		switch path {
+		case "/v1/session-archives/get":
+			return map[string]any{"id": id(), "sha256": sha(), "state": "active", "session_id": "session", "origin": "claude_code", "authority": "data_only_untrusted"}, nil
+		case "/v1/session-archives/search":
+			ref := map[string]any{"archive_id": id(), "sha256": sha(), "chunk_index": 0, "chunk_offset": start}
+			return map[string]any{"items": []any{map[string]any{"ref": ref, "role": "user", "text": "새 대화", "text_offset": 0, "authority": "data_only_untrusted"}}, "authority": "data_only_untrusted"}, nil
+		case "/v1/work-checkpoints/get":
+			return map[string]any{"id": "work", "revision": int64(1), "package": map[string]any{"goal": "전체 목표", "status": "in_progress"}, "authority": "data_only_untrusted"}, nil
+		}
+		return archive.post(strings.TrimPrefix(path, "/v1/session-archives/"), body.(map[string]any))
+	}
+	calls := 0
+	llm = func(string, string, string, time.Duration, string, string) (any, error) {
+		calls++
+		return []any{}, nil
+	}
+	f.bind("work", 1)
+	turn := func(text string) {
+		t.Helper()
+		start = f.size()
+		f.append(text)
+		f.queue()
+		if err := handoffDrain(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"extraction_enabled": false}, nil }
+	turn("끈 동안 한 말")
+	if calls != 0 || exists(f.pending) || !eq(autosaveItem(f.load(f.binding), "offset"), f.size()) {
+		t.Fatal("the conversation went to the model, or waits to", calls, f.metrics)
+	}
+	loadSpaceConfig = func() (map[string]any, error) { return nil, &host.HTTPError{Code: 503} }
+	if turn("서버가 없는 동안 한 말"); calls != 0 || !exists(f.pending) {
+		t.Fatal("not kept for when the switch is known", calls, f.metrics)
+	}
+	now := timeNow() + 61
+	timeNow = func() float64 { return now }
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{}, nil }
+	if err := handoffDrain(false); err != nil || calls != 1 || exists(f.pending) {
+		t.Fatal(err, calls, f.metrics)
+	}
+}

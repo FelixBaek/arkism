@@ -1141,6 +1141,9 @@ func usageMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer lock.Close()
+	if execute {
+		noteCapture() // the app runs this every minute, with or without connected agents
+	}
 	state, err := usageReadState()
 	if err != nil {
 		fmt.Fprintln(stderr, "JSONDecodeError:", err)

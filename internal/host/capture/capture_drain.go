@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -430,7 +431,9 @@ func queuedOrigin(job map[string]any) (string, error) {
 	return first, nil
 }
 
-var retryableReasons = map[any]bool{"dependency_unavailable": true, "revision_conflict": true, "internal_error": true}
+// retryableReasons are the rejections worth sending again. A correction whose memory was edited meanwhile can be
+// refused every time, so it uses up its attempts instead of waiting like the server's own troubles.
+var retryableReasons = map[any]string{"dependency_unavailable": "capture_retryable", "internal_error": "capture_retryable", "revision_conflict": "revision_conflict"}
 
 // process extracts and sends one spooled job; persist checkpoints the job before each
 // at-least-once step so a retry resends the exact request.
@@ -624,8 +627,8 @@ func captureCued(job map[string]any, cued []any, sid, origin string, started flo
 		if err := checkpoint(); err != nil {
 			return err
 		}
-		if retry {
-			return runtimeErr("capture_retryable")
+		if retry != "" {
+			return runtimeErr(retry)
 		}
 		job["captured"], job["session_candidates"] = true, len(claims)
 		if err := checkpoint(); err != nil {
@@ -710,8 +713,29 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	return prepared, nil
 }
 
-// linkedUsers links the cued turns to their archive records, through the job's archive locator when it has one.
+// linkedUsers links the cued turns to their archive records. Turns whose message the server withholds go without
+// a link, and so do turns typed in a folder of their own when the conversation also worked in an excluded one:
+// its transcript is never archived.
 func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, error) {
+	users, err := archivedUsers(job, cued, sid, origin)
+	if err != nil && (errors.Is(err, errEvidenceWithheld) || errorCode(err) == "archive_capture_policy_wait" && excludedElsewhere(job, origin)) {
+		return evidenceWithoutArchiveLinks(cued), nil
+	}
+	return users, err
+}
+
+// excludedElsewhere reports that neither the job's own folder nor the one its agent keeps transcripts in is excluded.
+func excludedElsewhere(job map[string]any, origin string) bool {
+	cwd := sstr(job["cwd"])
+	kept := map[string]string{"claude_code": capProjects, "codex": capCodexSessions, "zcode": filepath.Dir(capZcodeDB)}[origin]
+	if path, _ := objGet(job["archive_context"], "path"); truthy(path) {
+		kept = archivePathDir(sstr(path))
+	}
+	return cwd != "" && privateCapturePolicy("capture_policy_wait", cwd, kept) == nil
+}
+
+// archivedUsers finds the turns in their archive, through the job's archive locator when it has one.
+func archivedUsers(job map[string]any, cued []any, sid, origin string) ([]any, error) {
 	var err error
 	context, sourceUsers, root := job["archive_context"], cued, capProjects
 	if locator, _ := job["archive_locator"].(map[string]any); truthy(job["archive_locator"]) {
@@ -798,8 +822,8 @@ func tagClaimRepo(job map[string]any, claims []any) {
 	}
 }
 
-// mergeCaptureItems keeps a merged item's earlier candidate receipt and reports whether any rejection is retryable.
-func mergeCaptureItems(job map[string]any, items, claims []any) ([]any, bool, error) {
+// mergeCaptureItems keeps a merged item's earlier candidate receipt and names what a retryable rejection waits for.
+func mergeCaptureItems(job map[string]any, items, claims []any) ([]any, string, error) {
 	previous, hasPrev := job["capture_items"]
 	if !hasPrev {
 		blank := make([]any, len(claims))
@@ -810,23 +834,23 @@ func mergeCaptureItems(job map[string]any, items, claims []any) ([]any, bool, er
 	}
 	prev, isList := previous.([]any)
 	if !isList || len(prev) != len(claims) {
-		return nil, false, runtimeErr("capture_receipt_invalid")
+		return nil, "", runtimeErr("capture_receipt_invalid")
 	}
 	for _, p := range prev {
 		if _, ok := p.(map[string]any); !ok {
-			return nil, false, runtimeErr("capture_receipt_invalid")
+			return nil, "", runtimeErr("capture_receipt_invalid")
 		}
 	}
 	merged := make([]any, len(items))
-	retry := false
+	retry := ""
 	for i, v := range items {
 		item, old := v.(map[string]any), prev[i].(map[string]any)
 		if item["status"] == "merged" && truthy(old["candidate_id"]) {
 			item = old
 		}
 		merged[i] = item
-		if item["status"] == "rejected" && retryableReasons[hashable(item["reason"])] {
-			retry = true
+		if why := retryableReasons[hashable(item["reason"])]; item["status"] == "rejected" && why != "" && retry != "capture_retryable" {
+			retry = why
 		}
 	}
 	return merged, retry, nil
@@ -872,6 +896,7 @@ func drain(allWorkOrigins bool) (err error) {
 		return err
 	}
 	defer lock.Close()
+	noteCapture()
 	tally = &analysisRun{reasons: map[string]int{}}
 	defer func() {
 		run := tally
@@ -900,8 +925,14 @@ func drain(allWorkOrigins bool) (err error) {
 		return os.Rename(path, filepath.Join(failedDir(), filepath.Base(path)))
 	}
 	parkedEvents := parkedBatchEvents() // batch parents already in the failed spool
+	away := 0
 	for _, path := range paths {
-		if err := drainJob(path, park, parkedEvents); err != nil {
+		err := drainJob(path, park, parkedEvents)
+		if err == errAway {
+			if away++; away == maxAway {
+				break // every further job would only wait as long for the same answer; the next drain goes on from here
+			}
+		} else if err != nil {
 			return err
 		}
 	}
@@ -927,7 +958,13 @@ func parkedBatchEvents() map[string]bool {
 	return parkedEvents
 }
 
-// drainJob runs one spool file through processJob and settles its failure; nil moves on to the next file.
+// maxAway is how many failures on a server or a model that does not answer end one pass over jobs or sessions.
+const maxAway = 2
+
+// errAway reports a settled job whose server or model was away or gave no answer in time.
+var errAway = errors.New("away")
+
+// drainJob runs one spool file through processJob and settles its failure; nil or errAway moves on to the next file.
 func drainJob(path string, park func(string) error, parkedEvents map[string]bool) error {
 	if isSymlink(path) && strings.HasPrefix(filepath.Base(path), "hermes-") {
 		return park(path) // move the link itself without opening the target
@@ -993,7 +1030,13 @@ func drainJob(path string, park func(string) error, parkedEvents map[string]bool
 		count("done", "")
 		return nil
 	}
-	return settleJobFailure(job, path, err, park, save, parkedEvents)
+	if settleErr := settleJobFailure(job, path, err, park, save, parkedEvents); settleErr != nil {
+		return settleErr
+	}
+	if noAnswer(err) {
+		return errAway
+	}
+	return nil
 }
 
 // settleJobFailure pauses, drops, parks or retries a job whose step failed; nil moves on to the next file.
@@ -1126,15 +1169,19 @@ func captureOutage(err error) bool {
 	if status != 0 {
 		return false
 	}
+	// Not a time-out or an unexplained exit of the model: one conversation can cause those every time.
 	switch code := errorCode(err); code {
-	case "URLError", "TimeoutError", "TimeoutExpired", "capture_retryable", "extractor_missing", "extractor_no_key", "unavailable":
+	case "URLError", "TimeoutError", "capture_retryable", "extractor_missing", "extractor_no_key", "unavailable",
+		"review_api_unreachable", "review_api_not_configured", "review_api_bad_base_url", "review_api_bad_protocol", "review_api_http_404":
 		return true
-	case "review_api_no_json", "review_api_http_400", "review_api_http_413", "review_api_http_422": // about this request
-		return false
-	default: // a CLI that ended without an answer: signed out, out of its limit; an endpoint that refuses every request
-		return strings.HasPrefix(code, "extractor_exit_") || strings.HasPrefix(code, "review_api_")
+	default:
+		status, _ = strconv.Atoi(strings.TrimPrefix(code, "review_api_http_"))
+		return awayStatus(status)
 	}
 }
+
+// noAnswer reports a failure that the next job or session would most likely meet as well, right now.
+func noAnswer(err error) bool { return captureOutage(err) || errors.Is(err, errTimeoutExpired) }
 
 // awayStatus is an HTTP status that says nothing about the request itself; a 401 is a login to renew.
 func awayStatus(status int) bool {
@@ -1158,13 +1205,13 @@ func waitOut(job map[string]any, code, sid string, save func() error) error {
 	return nil
 }
 
-// spendAttempt counts a failed attempt and parks the job once it has used them all. The attempts are
-// spaced out: a hook starts a drain at every turn, and five of them can pass within seconds.
+// spendAttempt counts a failed attempt and parks the job once it has used them all. The attempts are spread
+// over more than an hour: a hook starts a drain at every turn, and a failure nobody can name may still be an outage.
 func spendAttempt(job map[string]any, path, code, sid string, park func(string) error, save func() error) error {
 	attempts, _ := num(or(job["attempts"], 0))
 	job["attempts"] = int(attempts) + 1
 	job["last_error"] = code
-	job["archive_retry_after"] = timeNow() + waitGap(attempts+1)
+	job["archive_retry_after"] = timeNow() + waitGap(2*attempts+1)
 	metric(kv("event", "writeback_failure"), kv("session", sid), kv("error", code), kv("attempts", job["attempts"]))
 	count("failed", code)
 	if int(attempts)+1 >= capMaxAttempts {

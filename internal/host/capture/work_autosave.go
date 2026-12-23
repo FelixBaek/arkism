@@ -761,8 +761,15 @@ func autosaveSave(job host.Obj, request autosaveRequest, prepared any, revision 
 	return r, nil
 }
 
-// autosaveExtract asks the model for quoted claims about the dialogue.
+// autosaveExtract asks the model for quoted claims about the dialogue. With automatic extraction off there are
+// none: the work's checkpoint stays as it is and its bookkeeping goes on past what was said.
 func autosaveExtract(pkg any, messages []any) (any, error) {
+	if _, err := loadSpaceConfig(); err != nil {
+		return nil, err
+	}
+	if !extractionOn() {
+		return []any{}, nil
+	}
 	if privateCheckpointIdentity(pkg) {
 		return nil, sessionWait("work_private_identity")
 	}

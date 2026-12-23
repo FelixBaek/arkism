@@ -152,9 +152,12 @@ func (c evidenceClient) post(endpoint string, payload map[string]any) (map[strin
 	return nil, &APIError{Status: h.Code, Code: str(code)}
 }
 
-// errEvidencePrivate reports that the transcript was refused for archiving as private, or that the
-// server will not serve the message because it holds a credential.
+// errEvidencePrivate reports that the transcript was refused for archiving as private.
 var errEvidencePrivate = errors.New("archive_private")
+
+// errEvidenceWithheld reports that the server does not serve this message to the reader: it holds a
+// credential. The conversation itself is not private.
+const errEvidenceWithheld = runtimeErr("archive_message_withheld")
 
 // evidenceRefused reports that the server withholds one message because it holds a credential, and
 // will on every retry. An older server says so with a 403, for a message of an archive whose header
@@ -281,7 +284,7 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 				ref.Set("sha256", s)
 				message, err := client.post("message", map[string]any{"ref": ref})
 				if evidenceRefused(err) {
-					return nil, errEvidencePrivate
+					return nil, errEvidenceWithheld
 				}
 				if err != nil {
 					return nil, err
@@ -330,7 +333,7 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 		}
 		if hint := autosaveGet(user, "archive_hint"); truthy(hint) {
 			ref, err := resolve(hint)
-			if errors.Is(err, errEvidencePrivate) {
+			if errors.Is(err, errEvidencePrivate) || errors.Is(err, errEvidenceWithheld) {
 				return evidenceWithoutArchiveLinks(users), nil
 			}
 			if err != nil {
@@ -840,7 +843,7 @@ func evidenceZcodeRefs(client evidenceClient, hints []any, sha string, refs []an
 		ref.Set("sha256", sha)
 		message, err := client.post("message", map[string]any{"ref": ref})
 		if evidenceRefused(err) {
-			return refs, errEvidencePrivate
+			return refs, errEvidenceWithheld
 		}
 		if err != nil {
 			return refs, err
