@@ -492,8 +492,9 @@ func evidenceValidateLocator(locator any) (host.Obj, error) {
 	return l, nil
 }
 
-// evidenceLocatePrompt finds the one transcript record whose user text hashes to the
-// locator's prompt_sha256 and returns its file context, row hint and root.
+// evidenceLocatePrompt finds the transcript record whose user text hashes to the locator's
+// prompt_sha256 and returns its file context, row hint and root. Words typed more than once in the
+// session are cited where they stand last: every match is the same text of the same person.
 func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err error) {
 	l, err := evidenceValidateLocator(locator)
 	if err != nil {
@@ -537,9 +538,6 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if !eq(after, before) {
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
-	if len(matches) > 1 {
-		return nil, nil, "", runtimeErr("archive_prompt_ambiguous")
-	}
 	if len(matches) == 0 && queued > 0 {
 		// A prompt typed while a turn was running stays a queued_command attachment in the
 		// transcript and never becomes a user record, so the archive has no user message to cite.
@@ -549,7 +547,7 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if len(matches) == 0 {
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
-	return context, matches[0], root, nil
+	return context, matches[len(matches)-1], root, nil
 }
 
 // evidencePromptScan reads the transcript's complete lines: the user records whose text hashes
@@ -929,7 +927,7 @@ func evidenceZcodeTextPart(v, record any, raw []byte, start int64, aid string) (
 	return canon(autosaveItem(record, "message_id")), evidenceZcodePart{n, text, hint}, true, nil
 }
 
-// evidenceZcodeSelect returns the hints of the one real-user message whose joined parts
+// evidenceZcodeSelect returns the hints of the last real-user message whose joined parts
 // hash to want.
 func evidenceZcodeSelect(order []string, messages map[string]bool, parts map[string][]evidenceZcodePart, want any) ([]any, error) {
 	var matches [][]any
@@ -951,15 +949,14 @@ func evidenceZcodeSelect(order []string, messages map[string]bool, parts map[str
 			matches = append(matches, hints)
 		}
 	}
-	switch {
-	case len(matches) > 1:
-		return nil, runtimeErr("archive_prompt_ambiguous")
-	case len(matches) == 0:
+	if len(matches) == 0 {
 		return nil, runtimeErr("archive_prompt_pending")
-	case len(matches[0]) > 8:
+	}
+	last := matches[len(matches)-1]
+	if len(last) > 8 {
 		return nil, runtimeErr("archive_prompt_too_many_parts")
 	}
-	return matches[0], nil
+	return last, nil
 }
 
 // evidencePrepareZcode uploads the exact Zcode snapshot the prompt came from (when the
