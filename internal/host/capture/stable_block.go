@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
@@ -60,6 +61,24 @@ var (
 	// stableDigest is the approved user digest, already framed as data by the server.
 	stableDigest = func() (string, error) { return host.UserDigestContextFrom(capGet, 3*time.Second) }
 	stableNow    = time.Now
+	// together runs fs at the same time and waits for all: each asks the server for something, and a person waits for
+	// the hook. A panic reaches the caller as if fs had run there. Tests with unlocked fakes run them in turn.
+	together = func(fs ...func()) {
+		panics := make([]any, len(fs))
+		var wg sync.WaitGroup
+		for i, f := range fs {
+			wg.Go(func() {
+				defer func() { panics[i] = recover() }()
+				f()
+			})
+		}
+		wg.Wait()
+		for _, p := range panics {
+			if p != nil {
+				panic(p)
+			}
+		}
+	}
 )
 
 func metaLine(item map[string]any) string {
@@ -226,17 +245,25 @@ func stableBlock(sid, cwd string) (host.Part, *stableOutput, error) {
 		}
 	}
 	// A recovery falls through this same fresh path once. Its existing per-API
-	// timeouts and separate initial-seal 2s budget remain; the replay's shared
+	// timeouts and separate initial-seal 4s budget remain; the replay's shared
 	// 2s preview/validation deadline is not a whole-hook or fresh-build deadline.
 	budget := sessionBudget()
-	pins, err := stablePins(sid, budget.Share(2, 5))
+	var pins indexBlock
+	var directives, digest string
+	var skills host.Part
+	var found indexItems
+	var err error
+	together(
+		func() { pins, err = stablePins(sid, budget.Share(2, 5)) },
+		func() { directives = directiveSection(budget.Share(1, 5)) },
+		func() { digest = digestSection(budget.Share(1, 4)) },
+		func() { skills = skillSection(sid, budget.Share(1, 5)) },
+		func() { found = fetchIndexItems(cwd) },
+	)
 	if err != nil {
 		metric(kv("event", "hook_error"), kv("hook", "SessionStart:pins"), kv("error", pyType(err)))
 		pins = indexBlock{}
 	}
-	directives := directiveSection(budget.Share(1, 5))
-	digest := digestSection(budget.Share(1, 4))
-	skills := skillSection(sid, budget.Share(1, 5))
 	limit := budget
 	for _, p := range []string{directives, pins.Full, digest, skills.Full} {
 		if p != "" {
@@ -247,7 +274,7 @@ func stableBlock(sid, cwd string) (host.Part, *stableOutput, error) {
 	for _, id := range pins.IDs {
 		pinned[id] = true
 	}
-	idx, err := sessionIndexSkipping(sid, cwd, limit, pinned)
+	idx, err := sessionIndexSkipping(sid, cwd, limit, pinned, found)
 	if err != nil {
 		full := joinNonEmpty(directives, pins.Full, digest, skills.Full)
 		if full == "" {
@@ -274,7 +301,7 @@ func stableBlock(sid, cwd string) (host.Part, *stableOutput, error) {
 	b.PinHash, b.DigestHash, b.SkillHash = stablePartHash(pins.Full, pins.Meta), stablePartHash(digest, digest), stablePartHash(skills.Full, skills.Meta)
 	b.DirectiveHash = stablePartHash(directives, directives)
 	b.BlockHash = stableBlockHash(b)
-	if err = validateStableSnapshot(&b, time.Now().Add(2*time.Second)); err != nil {
+	if err = validateStableSnapshot(&b, time.Now().Add(4*time.Second)); err != nil {
 		return host.Part{}, nil, err
 	}
 	part := host.Part{Full: b.Full, Meta: b.Meta, Stable: true}

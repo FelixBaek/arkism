@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -194,9 +195,10 @@ func recallPostObserved(path string, body map[string]any, timeout, deadline floa
 	}
 	observe.emit(res, false)
 	if degraded, _ := res["degraded"].([]any); containsAny(degraded, "memory_vector_unavailable") {
-		// Retry within the caller's budget; never double a foreground hook's wait.
+		// Retry within the caller's budget; never double a foreground hook's wait. An embedder that is
+		// slow, not down, would take as long again.
 		metric(kv("event", "recall_degraded"), kv("reason", "memory_vector_unavailable"))
-		if remaining := deadline - monotonic(); remaining > 0 {
+		if remaining := deadline - monotonic(); remaining > timeout/2 {
 			retry, err := capPost(path, body, secs(remaining))
 			if err == nil {
 				observe.emit(retry, false)
@@ -666,7 +668,7 @@ type indexBlock struct {
 // sessionIndex is an index of the standing rules (preferences and how-to rules) within limit;
 // memories matching the repo's task contract go first.
 func sessionIndex(sid, cwd string, limit host.Budget) (indexBlock, error) {
-	return sessionIndexSkipping(sid, cwd, limit, nil)
+	return sessionIndexSkipping(sid, cwd, limit, nil, fetchIndexItems(cwd))
 }
 
 // sessionIndexLines and sessionIndexBudget bound the SessionStart index: at most this many memory
@@ -680,19 +682,22 @@ func sessionIndexBudget() host.Budget {
 
 // standingItems lists the active preferences and how-to rules for cwd's project.
 func standingItems(cwd string) ([]map[string]any, error) {
-	var items []map[string]any
 	project := host.ProjectKey(cwd)
-	for _, kind := range []string{"user", "procedural"} {
+	list := func(kind string) (items []map[string]any, err error) {
 		args := []string{"status", "active", "kind", kind, "limit", "100"}
 		if project != "" {
 			args = append(args, "project_key", project)
 		}
 		res, err := capGet("/v1/memories?"+scopeQuery(false, args...), 8*time.Second)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, dicts(listOf(or(res["items"], []any{})))...)
+		return dicts(listOf(or(res["items"], []any{}))), err
 	}
+	var items, procedural []map[string]any
+	var userErr, proceduralErr error
+	together(func() { items, userErr = list("user") }, func() { procedural, proceduralErr = list("procedural") })
+	if err := cmp.Or(userErr, proceduralErr); err != nil {
+		return nil, err
+	}
+	items = append(items, procedural...)
 	if project == "" { // without project_key the list returns every reach; outside a repository keep project ones out
 		items = keepIf(items, func(i map[string]any) bool { return i["reach"] != "project" })
 	}
@@ -700,23 +705,40 @@ func standingItems(cwd string) ([]map[string]any, error) {
 	return standingOrder(withText(forRepo(items, repo)), repo), nil
 }
 
+// indexItems is what the session index is made of: the standing rules, and the memories related to the
+// first question (or task contract) under their header.
+type indexItems struct {
+	standing, related []map[string]any
+	header            string
+	err               error
+}
+
+func fetchIndexItems(cwd string) (found indexItems) {
+	if sessionIndexLines() <= 0 || sessionIndexBudget().Empty() {
+		return found
+	}
+	project := host.ProjectKey(cwd)
+	together(func() { found.standing, found.err = standingItems(cwd) }, func() {
+		found.related, found.header = recallRelated(firstQuestion(hookTranscript), project, "SessionStart:question"), questionHeader
+		if len(found.related) == 0 {
+			found.related, found.header = recallRelated(taskContract(cwd), project, "SessionStart:contract"), contractHeader
+		}
+	})
+	return found
+}
+
 // sessionIndexSkipping is sessionIndex without the memories in skip (already pinned). The lines go
 // this repository's rules first, then the first question's (or task contract's) related memories
 // (up to half the lines), then general preferences; a closing line counts what was left out.
-func sessionIndexSkipping(sid, cwd string, limit host.Budget, skip map[string]bool) (indexBlock, error) {
+func sessionIndexSkipping(sid, cwd string, limit host.Budget, skip map[string]bool, found indexItems) (indexBlock, error) {
 	maxLines, room := sessionIndexLines(), limit.Min(sessionIndexBudget())
 	if maxLines <= 0 || room.Empty() {
 		return indexBlock{}, nil
 	}
-	items, err := standingItems(cwd)
-	if err != nil {
-		return indexBlock{}, err
+	if found.err != nil {
+		return indexBlock{}, found.err
 	}
-	project := host.ProjectKey(cwd)
-	related, header := recallRelated(firstQuestion(hookTranscript), project, "SessionStart:question"), questionHeader
-	if len(related) == 0 {
-		related, header = recallRelated(taskContract(cwd), project, "SessionStart:contract"), contractHeader
-	}
+	items, related, header := found.standing, found.related, found.header
 	if len(skip) > 0 {
 		unpinned := func(i map[string]any) bool { return !skip[strField(i["id"])] }
 		items, related = keepIf(items, unpinned), keepIf(related, unpinned)
@@ -1172,8 +1194,9 @@ func workContext(hook map[string]any) string {
 	return out
 }
 
-// hookCallTime is what all API calls of one hook may take together; the agent waits for the hook.
-const hookCallTime = 8 * time.Second
+// hookLimit is all the time one hook may wait for the server: a search that falls back to keywords
+// because the embedder is stuck needs five seconds of it.
+const hookLimit = 8 * time.Second
 
 // hookMain is `arkism capture hook`: it never fails the agent session.
 func hookMain(stdin io.Reader, stdout io.Writer) int {
@@ -1203,7 +1226,7 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 	if captureSkipped(str(or(data["cwd"], ""))) {
 		return 0 // paused, or a folder the user excluded
 	}
-	defer host.LimitCalls(hookCallTime)()
+	defer host.HookWait(hookLimit, filepath.Join(capState, "server-silent"))()
 	name := data["hook_event_name"]
 	// A PC relay's transcript lines are stored before the drain this hook starts looks for them.
 	if receipt := func() (r host.Obj) {

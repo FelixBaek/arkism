@@ -2,7 +2,6 @@ package host
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -331,8 +330,7 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 		}
 		body = strings.NewReader(raw)
 	}
-	limit := calls.Load()
-	ctx, cancel := context.WithTimeout(context.Background(), limit.room(timeout))
+	ctx, cancel := hookWaiting.Load().request(timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, BaseURL+path, body)
 	if err != nil {
