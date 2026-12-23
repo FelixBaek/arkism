@@ -100,3 +100,20 @@ func TestClientSettingReadsTheConfigFile(t *testing.T) {
 		t.Fatalf("missing file must keep the default: %q", got)
 	}
 }
+
+// A test that names no server must not reach the Arkism installed on the computer that runs it.
+func TestTestsNeverUseTheInstalledArkism(t *testing.T) {
+	for _, name := range []string{"ARKISM_CONFIG", "ARKISM_URL", "ARKISM_TOKEN_FILE"} {
+		t.Setenv(name, "") // restored after the test
+		os.Unsetenv(name)
+	}
+	if got := installed(DefaultClientConfig, ""); got != "" {
+		t.Fatalf("client settings file under test = %q", got)
+	}
+	if got := ClientSetting("ARKISM_URL", installed(DefaultURL, "http://127.0.0.1:1")); got != "http://127.0.0.1:1" {
+		t.Fatalf("API address under test = %q", got)
+	}
+	if _, set := LookupClientSetting("ARKISM_REVIEW_PROVIDER"); set {
+		t.Fatal("a setting of the installed Arkism was read")
+	}
+}
