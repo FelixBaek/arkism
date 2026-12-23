@@ -3573,7 +3573,6 @@
  "24시간 전 ··· 지금": "24 jam lalu ··· sekarang",
  "지금 보여 줄 항목이 없어요.": "Tidak ada yang bisa ditampilkan sekarang.",
  "서버가 불러오기 집계를 주지 못했어요. 잠시 뒤 다시 열어 보세요.": "Server tidak memberikan rekap pemanggilan. Coba buka lagi sebentar lagi.",
- "사건": "Kejadian",
  "에이전트 대화를 세션 단위로 모아 저장해요": "Mengumpulkan percakapan agen per sesi lalu menyimpannya",
  "Claude Code · Codex · BULTUK 등": "Claude Code · Codex · BULTUK, dll.",
  "대화가 끝날 때마다": "Setiap percakapan selesai",
@@ -6639,7 +6638,12 @@
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Masih membaca teks atau file sebelumnya. Anda bisa mengirim ini setelah selesai.",
  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Teks dan file yang dijadikan calon memori. Lihat hasilnya, lalu ubah atau hapus.",
  "비우면 사용자 없이 저장한 기억만": "Kosong: hanya memori yang disimpan tanpa pengguna",
- "사용자 없이 저장한 기억만": "Hanya memori yang disimpan tanpa pengguna"
+ "사용자 없이 저장한 기억만": "Hanya memori yang disimpan tanpa pengguna",
+ "관계를 선택하세요": "Pilih hubungan",
+ "특성을 선택하세요": "Pilih sifat",
+ "교훈을 선택하세요": "Pilih pelajaran",
+ "특성을 불러오는 중…": "Memuat sifat…",
+ "교훈을 불러오는 중…": "Memuat pelajaran…"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -6919,8 +6923,6 @@
  "작업 · {0} / 결과 · {1}": "Tugas · {0} / Hasil · {1}",
  "연결 출처 · {0}": "Sumber tertaut · {0}",
  "{0}과 근거": "{0} dan bukti",
- "{0}을 선택하세요": "Pilih {0}",
- "{0}을 불러오는 중…": "Memuat {0}…",
  "{0}개 {1}": "{0} {1}",
  "{0} 조회": "Lihat {0}",
  "{0}개 항목 · {1} 기준": "{0} item · per {1}",

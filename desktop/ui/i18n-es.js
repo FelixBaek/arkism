@@ -3573,7 +3573,6 @@
  "24시간 전 ··· 지금": "Hace 24 horas ··· ahora",
  "지금 보여 줄 항목이 없어요.": "No hay nada que mostrar por ahora.",
  "서버가 불러오기 집계를 주지 못했어요. 잠시 뒤 다시 열어 보세요.": "El servidor no pudo darnos el recuento de recuperaciones. Vuelve a abrir esto en un momento.",
- "사건": "Evento",
  "에이전트 대화를 세션 단위로 모아 저장해요": "Reúne y guarda las conversaciones del agente por sesión",
  "Claude Code · Codex · BULTUK 등": "Claude Code, Codex, BULTUK, etc.",
  "대화가 끝날 때마다": "Cada vez que termina una conversación",
@@ -6639,7 +6638,12 @@
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Aún se está leyendo el texto o archivo anterior. Podrás enviar este cuando termine.",
  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Textos y archivos convertidos en recuerdos candidatos. Mira qué salió de cada uno y edítalos o bórralos.",
  "비우면 사용자 없이 저장한 기억만": "Vacío: solo los recuerdos guardados sin usuario",
- "사용자 없이 저장한 기억만": "Solo los recuerdos guardados sin usuario"
+ "사용자 없이 저장한 기억만": "Solo los recuerdos guardados sin usuario",
+ "관계를 선택하세요": "Selecciona una relación",
+ "특성을 선택하세요": "Selecciona un rasgo",
+ "교훈을 선택하세요": "Selecciona una lección",
+ "특성을 불러오는 중…": "Cargando rasgos…",
+ "교훈을 불러오는 중…": "Cargando lecciones…"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -6919,8 +6923,6 @@
  "작업 · {0} / 결과 · {1}": "Tarea · {0} / Resultado · {1}",
  "연결 출처 · {0}": "Origen vinculado · {0}",
  "{0}과 근거": "{0} y pruebas",
- "{0}을 선택하세요": "Selecciona {0}",
- "{0}을 불러오는 중…": "Cargando {0}…",
  "{0}개 {1}": "{0} {1}",
  "{0} 조회": "Consultar {0}",
  "{0}개 항목 · {1} 기준": "{0} elementos · a fecha de {1}",

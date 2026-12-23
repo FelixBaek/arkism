@@ -9,7 +9,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const num = (n) => Number(n || 0).toLocaleString("ko-KR");
   const loc = () => globalThis.ArkismI18n?.locale() || "ko-KR"; // dates follow the screen language
   const time = (v) => { const t = new Date(v || 0).getTime(); return Number.isNaN(t) ? 0 : t; };
-  const KIND = { user: "선호", decision: "결정", lesson: "교훈", procedural: "작업 규칙", episodic: "사건", fact: "사실" };
+  const KIND = { user: "선호", decision: "결정", lesson: "교훈", procedural: "작업 규칙", episodic: "기록", semantic: "사실" }; // the words of KINDS in app.js
   const kind = (k) => KIND[k] || k || "기억";
   // one colour per kind (tags here and the 종류별 map); the label decides, so a row helper given only text still colours it
   const KIND_COLOR = window.ArkismMemoryBubbles.KIND_COLOR; // shared with the 기억 page's 그래프 view

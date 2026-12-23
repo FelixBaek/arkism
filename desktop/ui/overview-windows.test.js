@@ -49,7 +49,7 @@ test("a server without the ids filter falls back to one read per memory", async 
 });
 
 test("사용 기록 sorts, filters and says the trend in words", async () => {
-  const mems = [{ id: "x", kind: "lesson", text: "X rule" }, { id: "y", kind: "decision", text: "Y rule" }, { id: "z", kind: "fact", text: "Z rule" }];
+  const mems = [{ id: "x", kind: "lesson", text: "X rule" }, { id: "y", kind: "decision", text: "Y rule" }, { id: "z", kind: "semantic", text: "Z rule" }];
   const { win, state } = windows(mems, { days: 30, injections: 20, items: [{ id: "x", injected: 10, used: 1 }, { id: "y", injected: 4, used: 3 }, { id: "z", injected: 6, used: 0, unused: true }] }, () => ({}));
   state.usage = new Map([["x", { d7: 9, d30: 12, last: "2026-10-01T00:00:00Z" }], ["y", { d7: 0, d30: 10, last: "2026-10-03T00:00:00Z" }]]);
   win.open("trace");
@@ -87,7 +87,7 @@ test("분석 and 대화 저장 summarize what went in and what came out, each re
   const calls = [];
   const request = async (path, opts) => {
     calls.push(path);
-    if (path.startsWith("/v1/memory_candidates?")) return { items: [{ id: "r1", kind: "fact", review: { reason: "작업과 관계없음" } }, { id: "r2", kind: "fact", review: { reason: "작업과 관계없음" } }] };
+    if (path.startsWith("/v1/memory_candidates?")) return { items: [{ id: "r1", kind: "semantic", review: { reason: "작업과 관계없음" } }, { id: "r2", kind: "semantic", review: { reason: "작업과 관계없음" } }] };
     if (path === "/v1/usage/sessions/archives") { assert.deepEqual(JSON.parse(opts.body).ids, ["ss-1", "ss-2", "ss-3"]); return { items: [{ id: "ss-1", state: "active", archives: [{ state: "active", expires_at: new Date(Date.now() + 2.5 * 86400000).toISOString() }] }, { id: "ss-2", state: "expired", archives: [] }], missing: ["ss-3"] }; }
     return {};
   };
@@ -115,6 +115,66 @@ test("분석 and 대화 저장 summarize what went in and what came out, each re
   win.open("extract");
   assert.ok(body().includes("최근 7일 대화 120개, 메시지 900개를 봤어요."));
   assert.ok(body().includes("막대는 최근 대화 3개 기준이에요."));
+  win.reset();
+});
+
+test("AI 도움 then 승인 or 버리기 tells the server whether the person followed the advice (#466)", async () => {
+  window.ArkismMemoryEvaluation = { reviewPayload: (id, p) => p };
+  let pick = "approve";
+  window.ArkismAIChat = { kit: { assist: async () => ({ status: "done", output: "x" }), assistError: () => "", parseJSON: () => ({ pick, reason: "좋아요" }) } };
+  const cand = (id) => ({ id, kind: "semantic", text: `후보 ${id}`, revision: 1, created_at: new Date().toISOString() });
+  const state = { data: { memories: [], candidates: [cand("c1"), cand("c2"), cand("c3")], conflicted: [] }, scope: { project_id: "p" }, connection: { generation: 1 } };
+  const posts = [];
+  const request = async (path, opts) => { if (path === "/v1/decisions") posts.push(JSON.parse(opts.body)); return {}; };
+  const ctx = { state, ...h, query: (o = {}) => h.query(o), request, ago: () => "방금", go() {}, render() {} };
+  const win = window.ArkismOverviewWindows(ctx, { stages: () => [{ key: "classify", label: "분류", tiles: [] }], sessions: () => [] });
+  win.open("classify"); // 분류 lists waiting candidates with 승인·버리기·AI 도움
+  const row = (id) => document.querySelectorAll(".ov-win-item").find((r) => r.textContent.includes(`후보 ${id}`));
+  const press = async (id, label) => { dom.buttons(row(id), label)[0].click(); await dom.flush(); };
+  await press("c1", "AI 도움"); await press("c1", "승인"); // followed
+  pick = "reject";
+  await press("c2", "AI 도움"); await press("c2", "승인"); // went against it
+  await press("c3", "승인"); // no AI help asked: nothing to count
+  await dom.flush();
+  assert.deepEqual(posts, [
+    { scope: { project_id: "p" }, kind: "ai_help_accepted", target_id: "c1" },
+    { scope: { project_id: "p" }, kind: "ai_help_discarded", target_id: "c2" },
+  ]);
+  delete window.ArkismAIChat; delete window.ArkismMemoryEvaluation;
+});
+
+test("분류 AI 도움 can be cancelled, a late answer is ignored, and 다시 시도 asks again", async () => {
+  const { win, state } = windows([], null, () => ({}));
+  state.data.candidates = [{ id: "c1", kind: "lesson", text: "Keep PRs small", created_at: "2026-10-29T00:00:00Z" }];
+  const asks = [];
+  window.ArkismAIChat = { kit: {
+    assist: (kind, prompt, opts) => new Promise((resolve, reject) => { asks.push({ resolve, signal: opts.signal, model: opts.model }); opts.signal.addEventListener("abort", () => reject(Object.assign(Error("취소했어요"), { code: "cancelled" }))); }),
+    assistError: (a) => a.error, parseJSON: (t) => JSON.parse(t) } };
+  win.open("classify");
+  const ai = () => dom.buttons(document.body, "AI 도움").concat(dom.buttons(document.body, "취소"), dom.buttons(document.body, "다시 시도")).find((b) => b.querySelector("svg"));
+  const note = () => document.querySelector(".ov-win-err").textContent;
+  ai().click();
+  assert.match(ai().textContent, /취소/);
+  assert.match(note(), /1분 안에/);
+  assert.equal(asks[0].model, "haiku", "one short pick goes to the fast model");
+  assert.ok(dom.buttons(document.body, "승인")[0].disabled, "승인 waits while AI reads");
+  ai().click(); await dom.flush();
+  assert.ok(asks[0].signal.aborted);
+  assert.equal(note(), "AI 도움을 취소했어요. 후보는 그대로예요.");
+  assert.match(ai().textContent, /다시 시도/);
+  asks[0].resolve({ status: "done", output: '{"pick":"approve","reason":"late"}' }); await dom.flush();
+  assert.ok(document.querySelector(".ov-verdict").hidden, "an answer after cancel changes nothing");
+  ai().click(); // 다시 시도
+  asks[1].resolve({ status: "failed", error: "11분 안에 답이 오지 않았어요. 다시 시도해 주세요." }); await dom.flush();
+  assert.match(note(), /AI 도움을 받지 못했어요: 11분 안에/);
+  assert.match(ai().textContent, /다시 시도/);
+  assert.ok(!dom.buttons(document.body, "승인")[0].disabled);
+  ai().click();
+  asks[2].resolve({ status: "done", output: '{"pick":"reject","reason":"one-off"}' }); await dom.flush();
+  assert.match(document.querySelector(".ov-verdict").textContent, /AI 추천 · 버리기/);
+  assert.match(ai().textContent, /AI 도움/);
+  assert.equal(state.data.candidates[0].text, "Keep PRs small");
+  delete window.ArkismAIChat;
   win.reset();
 });
 
@@ -191,8 +251,8 @@ test("분석 offers the server's check command only while its analysis is stoppe
 // 분류 › 자세히 used to open 승인 대기, which looked like the same screen; it now opens the row's own classification.
 test("분류 자세히 shows the classification in the row", async () => {
   const { win, state } = windows([], null, () => ({}));
-  state.data.candidates = [{ id: "c1", kind: "fact", text: "Deploy on Fridays", created_at: "2026-10-29T00:00:00Z" },
-    { id: "c2", kind: "fact", text: "Uses port 8091", created_at: "2026-10-29T00:00:00Z", classification: { risk_reasons: ["개인 정보"] } }];
+  state.data.candidates = [{ id: "c1", kind: "semantic", text: "Deploy on Fridays", created_at: "2026-10-29T00:00:00Z" },
+    { id: "c2", kind: "semantic", text: "Uses port 8091", created_at: "2026-10-29T00:00:00Z", classification: { risk_reasons: ["개인 정보"] } }];
   win.open("classify");
   const dialogs = () => document.querySelectorAll("dialog").length, before = dialogs();
   const row = document.querySelectorAll(".ov-win-item").find((r) => r.textContent.includes("Deploy on Fridays"));
@@ -205,6 +265,18 @@ test("분류 자세히 shows the classification in the row", async () => {
   dom.buttons(row, "자세히")[0].click();
   assert.ok(more.hidden, "자세히 again folds it");
   assert.ok(!document.body.textContent.includes("Uses port 8091"), "a classified candidate has left 분류");
+  win.reset();
+});
+
+test("기억 관리 names every kind of memory and link the server counts, in the words of the 기억 page", async () => {
+  require("./memory-management.js");
+  const kinds = { user: 7, decision: 6, lesson: 5, procedural: 4, episodic: 3, semantic: 2 }, links = { supersedes: 4, conflicts_with: 3, supports: 2, causes: 1 };
+  const { win } = windows([], {}, (path) => (path.startsWith("/v1/stats") ? { memories: { by_kind: kinds, by_status: { active: 27 } }, links } : {}));
+  win.wide("ops"); await dom.flush(); await dom.flush();
+  const text = document.querySelectorAll("dialog.ov-wide-win").at(-1).textContent;
+  assert.match(text, /선호7개결정6개교훈5개작업 규칙4개기록3개사실2개/);
+  assert.match(text, /대체4서로 다름3지지2원인→결과1/);
+  for (const k of Object.keys(kinds)) assert.ok(window.ArkismMemoryBubbles.KIND_COLOR[k], `${k} has its colour`);
   win.reset();
 });
 
@@ -379,8 +451,8 @@ test("쓰는 중인 기억 rows show one label; the detail keeps them all", asyn
   const { whenPick, validPage, endOfDay } = await import("./modules/memoryTimeline.mjs");
   window.ArkismMemoryTimeline = { whenPick, validPage, endOfDay };
   const tags = ["temporary", "rule:always", "review:pending_correction"], at = new Date().toISOString();
-  const cand = { id: "c1", kind: "fact", text: "Deploy on Fridays", tags, revision: 1, created_at: at };
-  const mem = { id: "m1", kind: "fact", text: "Port 8091", tags, status: "active", conflict_id: "k1", revision: 1, created_at: at };
+  const cand = { id: "c1", kind: "semantic", text: "Deploy on Fridays", tags, revision: 1, created_at: at };
+  const mem = { id: "m1", kind: "semantic", text: "Port 8091", tags, status: "active", conflict_id: "k1", revision: 1, created_at: at };
   let items = [cand];
   const state = { data: { memories: [mem], candidates: [cand], tools: {} }, scope: {}, connection: { generation: 1 } };
   const ctx = { state, ...h, query: (o = {}) => h.query(o), request: async () => ({ items: [] }), ago: () => "방금", go() {}, render() {},

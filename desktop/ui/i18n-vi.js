@@ -3573,7 +3573,6 @@
  "24시간 전 ··· 지금": "24 giờ trước ··· bây giờ",
  "지금 보여 줄 항목이 없어요.": "Hiện chưa có mục nào để hiển thị.",
  "서버가 불러오기 집계를 주지 못했어요. 잠시 뒤 다시 열어 보세요.": "Máy chủ chưa trả về số liệu tổng hợp lượt gọi lại. Hãy mở lại sau ít phút.",
- "사건": "Sự kiện",
  "에이전트 대화를 세션 단위로 모아 저장해요": "Gom các cuộc trò chuyện của agent theo từng phiên và lưu lại",
  "Claude Code · Codex · BULTUK 등": "Claude Code, Codex, BULTUK, v.v.",
  "대화가 끝날 때마다": "Mỗi khi cuộc trò chuyện kết thúc",
@@ -6639,7 +6638,12 @@
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Vẫn đang đọc văn bản hoặc tệp đã gửi trước. Bạn có thể gửi khi xong.",
  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Các văn bản và tệp đã tạo ký ức đề xuất. Xem kết quả của từng mục, sửa hoặc xóa chúng.",
  "비우면 사용자 없이 저장한 기억만": "Để trống: chỉ ký ức được lưu không kèm người dùng",
- "사용자 없이 저장한 기억만": "Chỉ ký ức được lưu không kèm người dùng"
+ "사용자 없이 저장한 기억만": "Chỉ ký ức được lưu không kèm người dùng",
+ "관계를 선택하세요": "Hãy chọn một mối quan hệ",
+ "특성을 선택하세요": "Hãy chọn một đặc điểm",
+ "교훈을 선택하세요": "Hãy chọn một bài học",
+ "특성을 불러오는 중…": "Đang tải đặc điểm…",
+ "교훈을 불러오는 중…": "Đang tải bài học…"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6919,8 +6923,6 @@
  "작업 · {0} / 결과 · {1}": "Tác vụ · {0} / Kết quả · {1}",
  "연결 출처 · {0}": "Nguồn liên kết · {0}",
  "{0}과 근거": "{0} và căn cứ",
- "{0}을 선택하세요": "Hãy chọn {0}",
- "{0}을 불러오는 중…": "Đang tải {0}…",
  "{0}개 {1}": "{0} {1}",
  "{0} 조회": "Tra cứu {0}",
  "{0}개 항목 · {1} 기준": "{0} mục · tính đến {1}",

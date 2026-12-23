@@ -38,6 +38,16 @@ const toggle = (panel) => panel.dispatchEvent(new dom.Event("toggle")); // toggl
 // waits until the reader settles (the span check hashes on another thread)
 const open = async (panel) => { panel.open = true; toggle(panel); for (let i = 0; i < 200 && panel.children[1].getAttribute("aria-busy") === "true"; i++) await dom.flush(1); };
 
+test("asking for a choice and waiting use the particle each word takes", async () => {
+  for (const [tab, choose, wait] of [["relations", "관계를 선택하세요", "관계를 불러오는 중…"], ["traits", "특성을 선택하세요", "특성을 불러오는 중…"], ["reflections", "교훈을 선택하세요", "교훈을 불러오는 중…"]]) {
+    const t = setup(tab, [["/v1/", () => new Promise(() => {})]]);
+    t.view.draw(); t.view.detail();
+    assert.match(t.h.$("#detail").textContent, new RegExp(choose));
+    if (t.h.$("#chips input")) await t.submit("figma"); else { dom.fire(t.h.$("#chips form"), "submit"); await dom.flush(); }
+    assert.match(t.h.$("#table").textContent, new RegExp(wait));
+  }
+});
+
 test("reflections need a topic, list lessons for it and show their observation", async () => {
   const items = [lesson(), lesson({ id: "l2", status: "validated", interpretation: "다른 교훈", observation: "" })];
   const t = setup(undefined, [["/v1/reflections", () => page(items)]]);
