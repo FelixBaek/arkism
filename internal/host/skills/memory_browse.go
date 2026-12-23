@@ -138,6 +138,9 @@ func browseListQuery(k browseKind, limit int64, cursor, query string) (string, s
 	}
 	if query != "" && k.query {
 		q += "&q=" + url.QueryEscape(query)
+		if k.path == "/v1/memories" {
+			q += "&ignore_case=true"
+		}
 	}
 	return q, nextKey
 }

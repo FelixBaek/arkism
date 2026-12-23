@@ -162,7 +162,7 @@ func filterMemoryCatalog(rows []Record, in CatalogQueryInput, candidates bool, u
 		if len(in.IDs) > 0 && !slices.Contains(in.IDs, row.ID) {
 			continue
 		}
-		if !strings.Contains(strings.ToLower(row.Text+" "+row.Summary), strings.ToLower(in.Query)) || !memoryCatalogState(row, in, usage, tools) {
+		if !memoryListTextMatches(row, MemoryListInput{Query: in.Query, FoldQuery: true}) || !memoryCatalogState(row, in, usage, tools) {
 			continue
 		}
 		category := memoryCatalogCategory(row)

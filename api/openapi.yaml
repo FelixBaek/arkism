@@ -16579,7 +16579,7 @@
               "name": "q",
               "in": "query",
               "required": false,
-              "description": "UTF-8 literal case-sensitive substring of full memory text, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
+              "description": "Words that must all be in the full memory text, in any order and each as a literal case-sensitive substring; one phrase in double quotes is matched as written. UTF-8, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
               "schema": {
                 "type": "string",
                 "minLength": 1,
@@ -20614,7 +20614,7 @@
     "/v1/memories": {
       "get": {
         "summary": "List memories with opt-in historical states",
-        "description": "Exact four-field scope. Default active and unexpired; include_inactive=true enables stored historical states/expired rows. Optional literal case-sensitive q searches memory text; kind/status filters and ascending ID cursor pagination. Per-row denied records are skipped; all denied and no match return the same empty page. Successful decisions must match the initial principal and role. Revalidate public content/revision/filter/source evidence and fence records/sources with audit before response. No Context Pack or context usage receipt. Cursor binds filters but is unsigned, not authorization or a snapshot. No external provider call; full scoped scans and repeated policy calls may hit the existing request deadline. Source evidence loss fails closed, including history. Local memories are eligible only at or after effective_at and before expires_at; legacy missing/null start times impose no start bound. Explicit history listing and single-record reads may include future memories. Approved future memories can be embedded in advance, without making them searchable early. With ignore_case=true, q matches literal text or summary without case distinctions; the default remains unchanged.",
+        "description": "Exact four-field scope. Default active and unexpired; include_inactive=true enables stored historical states/expired rows. Optional case-sensitive q finds memories whose text holds every word of it; kind/status filters and ascending ID cursor pagination. Per-row denied records are skipped; all denied and no match return the same empty page. Successful decisions must match the initial principal and role. Revalidate public content/revision/filter/source evidence and fence records/sources with audit before response. No Context Pack or context usage receipt. Cursor binds filters but is unsigned, not authorization or a snapshot. No external provider call; full scoped scans and repeated policy calls may hit the existing request deadline. Source evidence loss fails closed, including history. Local memories are eligible only at or after effective_at and before expires_at; legacy missing/null start times impose no start bound. Explicit history listing and single-record reads may include future memories. Approved future memories can be embedded in advance, without making them searchable early. With ignore_case=true, q matches literal text or summary without case distinctions; the default remains unchanged.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -20673,7 +20673,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "UTF-8 literal case-sensitive substring of full memory text, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
+            "description": "Words that must all be in the full memory text, in any order and each as a literal case-sensitive substring; one phrase in double quotes is matched as written. UTF-8, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -20763,7 +20763,7 @@
             "name": "ignore_case",
             "in": "query",
             "required": false,
-            "description": "Opt-in display search: case-insensitive literal text and summary match. Default q remains case-sensitive and text-only. Bound into the cursor.",
+            "description": "Opt-in display search: every word of q in text and summary, ignoring case. Default q remains case-sensitive and text-only. Bound into the cursor.",
             "schema": {
               "type": "boolean",
               "default": false
