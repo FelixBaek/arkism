@@ -91,9 +91,9 @@ test("search, empty sections and failures each show their own message", async ()
   assert.doesNotMatch($("#table").textContent, /불러오지 못했어요/);
 
   const form = $(".original-search"), input = form.querySelector("input");
-  input.value = "가".repeat(100); dom.fire(form, "submit");
-  assert.equal(input.validity, "검색어를 조금 짧게 입력하세요.");
-  dom.fire(input, "input"); assert.equal(input.validity, "");
+  assert.equal(input.maxLength, 256); // characters, as the server counts them
+  input.value = "가".repeat(256); dom.fire(form, "submit"); await dom.flush();
+  assert.equal(t.calls.at(-1).body.q, "가".repeat(256));
   mode = "found"; input.value = " 찾기 "; dom.fire(form, "submit"); await dom.flush();
   assert.equal(t.calls.at(-1).path, "/v1/session-archives/search");
   assert.equal(t.calls.at(-1).body.q, "찾기");

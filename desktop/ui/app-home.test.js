@@ -588,7 +588,7 @@ test("overview: 기억 지도 picks a memory, follows its links and filters", as
       { id: "m3", label: "세 번째", kind: "lesson", reach: "personal" },
       { id: "m4", label: "네 번째", kind: "lesson" },
       { id: "m5", label: "다섯", kind: "user", reach: "personal" },
-      { id: "gone", label: "없는 기억", kind: "fact", reach: "general" }
+      { id: "gone", label: "없는 기억", kind: "semantic", reach: "general" }
     ],
     edges: [
       { from: "m1", to: "m2", type: "supports" }, { from: "m1", to: "m3", type: "human_link" }, { from: "m4", to: "m1", type: "conflicts" },

@@ -32,7 +32,7 @@ export function timelineGroups(items) {
 
 const loc = () => globalThis.ArkismI18n?.locale?.() || "ko-KR";
 const fmt = (o) => new Intl.DateTimeFormat(loc(), o);
-const kindColor = (k) => globalThis.ArkismMemoryBubbles?.KIND_COLOR?.[k === "semantic" ? "fact" : k] || "";
+const kindColor = (k) => globalThis.ArkismMemoryBubbles?.KIND_COLOR?.[k] || "";
 
 /** One memory: its text, then a kind dot · kind · 답에 보임 N번, then at most one label (정정 검토 중 …). */
 function memRow(m, ctx, deps) {

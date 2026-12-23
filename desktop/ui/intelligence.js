@@ -121,7 +121,7 @@ window.ArkismIntelligence = (ctx, tab) => {
     const body = detailShell(title);
     detailHost = body; detailItem = selected; detailOwner = identity();
     const lead = edges ? "같은 작업에서 이어서 사용한 스킬의 관측이에요. 인과관계나 실행 허가를 뜻하지 않아요." : twin ? "사용자에 대한 관측과 추정이에요. 현재 지시나 실행 승인을 뜻하지 않아요." : "작업에서 얻은 해석이에요. 사실이나 실행 승인을 뜻하지 않아요.";
-    if (!selected) { body.append(el("h2", "", `${noun}을 선택하세요`)); return; }
+    if (!selected) { body.append(el("h2", "", edges ? "관계를 선택하세요" : twin ? "특성을 선택하세요" : "교훈을 선택하세요")); return; }
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", `${edges ? "작업 관계" : twin ? types[selected.type] : `교훈 · ${selected.subject}`} · ${labels[selected.status]}`), el("h2", "", text(selected)), el("p", "lead", lead));
     body.append(head);
@@ -141,7 +141,7 @@ window.ArkismIntelligence = (ctx, tab) => {
   }
   function paint() {
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
-    const status = el("p", "meta original-notice", busy ? `${noun}을 불러오는 중…` : error || (!searched ? (edges ? "관계 조회를 눌러 현재 범위의 사용 순서를 확인하세요." : twin ? "특성 조회를 눌러 저장된 관측을 확인하세요." : "확인할 작업 주제를 입력하세요.") : rows.length ? `${rows.length}개 ${noun}` : (edges ? "표시할 작업 관계가 없어요." : twin ? "표시할 사용자 특성이 없어요." : "이 주제에 저장된 교훈이 없어요.")));
+    const status = el("p", "meta original-notice", busy ? (edges ? "관계를 불러오는 중…" : twin ? "특성을 불러오는 중…" : "교훈을 불러오는 중…") : error || (!searched ? (edges ? "관계 조회를 눌러 현재 범위의 사용 순서를 확인하세요." : twin ? "특성 조회를 눌러 저장된 관측을 확인하세요." : "확인할 작업 주제를 입력하세요.") : rows.length ? `${rows.length}개 ${noun}` : (edges ? "표시할 작업 관계가 없어요." : twin ? "표시할 사용자 특성이 없어요." : "이 주제에 저장된 교훈이 없어요.")));
     status.setAttribute("role", "status"); table.append(status);
     for (const item of rows) {
       const row = el("button", `original-row${selected === item ? " selected" : ""}`); row.type = "button";

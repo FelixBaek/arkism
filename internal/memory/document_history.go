@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -120,7 +121,7 @@ func parseDocumentQuery(raw string) (Scope, DocumentPage, error) {
 		}
 		page.Limit = n
 	}
-	if len(page.Cursor) > 256 || len(page.Q) > 200 || page.Tag != "" && !validTagEdit([]string{page.Tag}) || !slices.Contains([]string{"", "created", "updated"}, page.TimeField) {
+	if len(page.Cursor) > 256 || utf8.RuneCountInString(page.Q) > 200 || page.Tag != "" && !validTagEdit([]string{page.Tag}) || !slices.Contains([]string{"", "created", "updated"}, page.TimeField) {
 		return Scope{}, DocumentPage{}, ErrInvalid
 	}
 	return scope, page, nil

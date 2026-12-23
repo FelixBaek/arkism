@@ -93,10 +93,11 @@ type RerankStage struct {
 
 const laneHitsMax = 20
 
+// RecallTimeWindow is a span of days [From, To) cut at the midnights of one zone. Both times keep that zone's offset.
 type RecallTimeWindow struct {
 	Phrase string    `json:"phrase"`
-	From   time.Time `json:"from"`
-	To     time.Time `json:"to"`
+	From   time.Time `json:"from" bson:"from,zoned"`
+	To     time.Time `json:"to" bson:"to,zoned"`
 }
 
 // recallTrace follows one search through fusion; the maps are filled only for explain.

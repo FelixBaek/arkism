@@ -40,6 +40,8 @@ export type ArchiveMessageInput = { "scope": { "workspace_id": string; "project_
 export type ArchiveMessageView = { "ref": ArchiveMessageRef; "role": "user" | "assistant"; "text": string; "text_offset": number; "next_text_offset"?: number; "raw_bytes": number; "authority": "data_only_untrusted" };
 export type ArchiveSearchOutput = { "unsupported_records"?: number; "secret_refs"?: Array<ArchiveMessageRef>; "items": Array<ArchiveMessageView>; "next_cursor"?: string; "scanned_bytes": number; "oversized_records": number; "invalid_records": number; "secret_records": number; "unsupported_archives": number; "authority": "data_only_untrusted" };
 export type SessionArchiveListInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "after"?: string; "limit": number; "q"?: string };
+export type SessionArchiveListOutput = { "items": Array<SessionArchiveView>; "next_cursor"?: string; "authority": "data_only_untrusted" };
+export type SessionArchiveView = { "id": string; "state": "active" | "expired"; "session_id"?: string; "device"?: string; "origin"?: string; "format"?: string; "observed_at": string; "last_used_at"?: string; "sha256": string; "chunk_count": number; "text"?: string; "authority": "data_only_untrusted"; "expires_at"?: string; "created_at": string; "updated_at": string; "revision": number };
 export type SessionArchiveGetInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "id": string };
 export type SessionArchiveReadInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "id": string; "chunk_id": string };
 export type SessionArchiveUsedInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "id": string; "memory_id": string; "event_id": string };
@@ -1094,7 +1096,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/session-archives/message`, undefined, body);
   }
   /** POST /v1/session-archives/list — list */
-  sessionArchiveList(body: SessionArchiveListInput): Promise<unknown> {
+  sessionArchiveList(body: SessionArchiveListInput): Promise<SessionArchiveListOutput> {
     return this.request("POST", `/v1/session-archives/list`, undefined, body);
   }
   /** POST /v1/session-archives/get — get */

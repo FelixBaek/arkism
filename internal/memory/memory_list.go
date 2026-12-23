@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 )
 
 type MemoryListInput struct {
@@ -82,7 +81,7 @@ func normalizeListTags(tags []string) ([]string, error) {
 }
 
 func validMemoryListQuery(q string) bool {
-	return len(q) <= 256 && utf8.ValidString(q) && strings.IndexFunc(q, unicode.IsControl) < 0 && !containsSecret(q) && (q == "" || strings.TrimSpace(q) != "")
+	return validSearchQuery(q) && strings.IndexFunc(q, unicode.IsControl) < 0 && !containsSecret(q) && (q == "" || strings.TrimSpace(q) != "")
 }
 func validMemoryListFilters(in MemoryListInput) bool {
 	return (in.Kind == "" || validCreateKind("memory_candidates", in.Kind)) && (in.Status == "" || slices.Contains([]string{"active", "superseded", "conflicted", "rejected", "expired", memoryArchived}, in.Status)) && (in.IncludeInactive || in.Status == "" || in.Status == "active") && (in.ProjectKey == nil || validProjectKey(*in.ProjectKey))

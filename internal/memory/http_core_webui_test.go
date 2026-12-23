@@ -2,9 +2,11 @@ package memory
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,6 +59,27 @@ func TestWebUIDisabledByDefault(t *testing.T) {
 	}
 	if w := webUIGet(h, "/app/"); w.Code != http.StatusNotFound {
 		t.Fatalf("disabled /app/ = %d", w.Code)
+	}
+}
+
+// The build copies these two folders whole (desktop/frontend/build.cjs); a type missing here is a broken picture.
+func TestWebUIServesEveryPictureAndFont(t *testing.T) {
+	ui, seen := os.DirFS("../../desktop/ui"), 0
+	for _, dir := range []string{"img", "fonts"} {
+		if err := fs.WalkDir(ui, dir, func(name string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || path.Ext(name) == ".txt" { // licence notes stay private
+				return err
+			}
+			if seen++; webUITypes[path.Ext(name)] == "" || !webUIName(name) {
+				t.Errorf("%s is in the build but not served", name)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no assets checked")
 	}
 }
 
