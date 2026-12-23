@@ -136,10 +136,20 @@ func localCodexBudget(c winLocalConn) (string, error) {
 	return strconv.FormatUint(n, 10), nil
 }
 
+// winLocalSet is what the last winLocalCommand set because the user had not. An MCP client calls
+// it again after every drop, and the profile may say something else by then.
+var winLocalSet = map[string]string{}
+
 // winLocalCommand runs mode in this same program against the built-in Arkism. The settings the
 // server side reads from its environment are set here and inherited by the child.
 func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 	set := map[string]string{"ARKISM_URL": c.URL, "ARKISM_TOKEN_FILE": c.TokenFile, "ARKISM_ORIGIN": origin, "ARKISM_CLIENT": "pc", "ARKISM_PC_LOCAL": "1", "ARKISM_REPO_TAGS": "1"}
+	for key, value := range winLocalSet {
+		if os.Getenv(key) == value {
+			os.Unsetenv(key)
+		}
+	}
+	clear(winLocalSet)
 	var args []string
 	switch mode {
 	case "hook":
@@ -152,7 +162,7 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 		}
 		args = []string{"capture", "hook"}
 	case "mcp":
-		set["ARKISM_RUNTIME"] = origin
+		set["ARKISM_RUNTIME"], set["ARKISM_MCP_SESSION"] = origin, host.MCPSession
 		args = []string{"skill-router"}
 	default:
 		// Work hand-off and archive retention belong to a server; the built-in Arkism has neither.
@@ -166,12 +176,13 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 		}
 		if budget != "" {
 			set["ARKISM_SKILL_MAX_CHARS"] = budget
+			winLocalSet["ARKISM_SKILL_MAX_CHARS"] = budget
 		}
 	}
 	// Older profiles omit the scope. Explicit client overrides still take precedence.
 	for key, value := range map[string]string{"ARKISM_WORKSPACE": c.Scope.WorkspaceID, "ARKISM_PROJECT": c.Scope.ProjectID, "ARKISM_USER": c.Scope.UserID} {
 		if value != "" && os.Getenv(key) == "" {
-			set[key] = value
+			set[key], winLocalSet[key] = value, value
 		}
 	}
 	for k, v := range set {
@@ -204,8 +215,8 @@ func winSSHCommand(origin, mode string) ([]string, error) {
 		remote = fmt.Sprintf("env ARKISM_ORIGIN=%s ARKISM_CLIENT=pc ARKISM_CAPTURE_STATE=%s/arkism-capture-pc-%s %s work-pc-receiver",
 			origin, state, origin, bin)
 	default:
-		// The server knows the call came from the PC.
-		remote = fmt.Sprintf("env ARKISM_RUNTIME=%s ARKISM_CLIENT=pc %s skill-router", origin, bin)
+		// The server knows the call came from the PC, and that a router after a lost connection serves the same session.
+		remote = fmt.Sprintf("env ARKISM_RUNTIME=%s ARKISM_CLIENT=pc ARKISM_MCP_SESSION=%s %s skill-router", origin, host.MCPSession, bin)
 	}
 	return winSSHArgv(remote)
 }

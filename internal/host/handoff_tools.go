@@ -4,8 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"os"
+	"regexp"
 	"strings"
-	"sync"
 )
 
 // Handoff packets and task leases: MCP tools over /v1/handoffs and /v1/task-leases.
@@ -66,11 +67,23 @@ var HandoffPaths = map[string]string{
 	"release_lease":  "/v1/task-leases/release",
 }
 
-var processSession = sync.OnceValue(func() string {
-	var b [8]byte
+var mcpSessionRx = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// MCPSession is the random label of the session this process serves. An MCP client that starts a new
+// router after every lost connection (arkism windows mcp) hands each one its own label in
+// ARKISM_MCP_SESSION, so the agent keeps its leases and messages.
+var MCPSession = mcpSession()
+
+func mcpSession() string {
+	label := os.Getenv("ARKISM_MCP_SESSION")
+	_ = os.Unsetenv("ARKISM_MCP_SESSION") // an agent this process starts is another session
+	if mcpSessionRx.MatchString(label) {
+		return label
+	}
+	var b [16]byte
 	_, _ = rand.Read(b[:])
-	return "mcp-" + hex.EncodeToString(b[:])
-})
+	return hex.EncodeToString(b[:])
+}
 
 func randomEventID() string {
 	var b [12]byte
@@ -126,7 +139,7 @@ func handoffPayload(name string, arguments map[string]any) (map[string]any, erro
 		payload["event_id"] = randomEventID()
 	}
 	if name != "create_handoff" && !truthy(payload["session_id"]) {
-		payload["session_id"] = processSession()
+		payload["session_id"] = "mcp-" + MCPSession
 	}
 	if id, set := payload["event_id"].(string); set && !workKey.MatchString(id) {
 		return nil, errors.New("invalid event_id")

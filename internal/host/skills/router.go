@@ -66,7 +66,7 @@ type loadedSkill struct {
 // life; the HTTP router puts the state of each request's session here while it serves it.
 var (
 	// One thread per agent session: the hub links consecutive skill uses.
-	sessionThread = "skill-session-" + randHex(16)
+	sessionThread = "skill-session-" + host.MCPSession
 	// ref -> resolved item and load time; usage needs the exact version and hash that were served.
 	loadedSkills = map[string]loadedSkill{}
 	// version id -> the route decision that offered it, so load and outcome are reported on that decision.
@@ -595,7 +595,7 @@ func loadedRef(ref string) (string, loadedSkill, error) {
 	case 1:
 		return refs[0], loadedSkills[refs[0]], nil
 	case 0:
-		return "", loadedSkill{}, errors.New("load_skill this skill first in this session, then pass the ref it returned (for example skill-id@2)")
+		return "", loadedSkill{}, errors.New("load_skill this skill first in this session (once more if the connection to the server was lost since), then pass the ref it returned (for example skill-id@2)")
 	}
 	return "", loadedSkill{}, errors.New("several versions of this skill were loaded in this session; pass one of these refs: " + strings.Join(refs, ", "))
 }

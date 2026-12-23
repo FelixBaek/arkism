@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 func TestSendSessionMessageCarriesSenderAndWakesWithoutBody(t *testing.T) {
@@ -50,5 +52,25 @@ func TestReadSessionMessagesDefaultsToOwnSessionAsData(t *testing.T) {
 	p := (*calls)[0].payload.(map[string]any)
 	if (*calls)[0].path != "/v1/session-messages/take" || p["session"] != "hermes-run-7" || out["authority"] != "data_only_untrusted" {
 		t.Fatalf("call = %+v out = %+v", (*calls)[0], out)
+	}
+}
+
+// Without a session of its own to name, a router reads the inbox of the MCP client that started it,
+// which is the same one after a lost connection. What it had loaded is gone, and it says so.
+func TestARouterAfterALostConnectionServesTheSameSession(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_SESSION_ID", "")
+	calls := fakeRequest(t, `{"items":[],"more":false}`)
+	call(t, "read_session_messages", `{}`)
+	if p := (*calls)[0].payload.(map[string]any); p["session"] != "mcp:skill-session-"+host.MCPSession {
+		t.Fatalf("payload = %+v", p)
+	}
+	for tool, args := range map[string]string{
+		"record_skill_usage": `{"ref":"demo@1","status":"success","task_type":"test"}`,
+		"execute_skill_tool": `{"skill_id":"demo","tool_name":"run","input_json":"{}"}`,
+	} {
+		if _, err := callTool(tool, j(t, args)); err == nil || !strings.Contains(err.Error(), "once more if the connection to the server was lost") {
+			t.Errorf("%s: %v", tool, err)
+		}
 	}
 }
