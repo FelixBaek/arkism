@@ -388,3 +388,16 @@ func TestSupersedeMovesMentionsToReplacement(t *testing.T) {
 		t.Fatal("replacement not re-extracted", repo.edges)
 	}
 }
+
+// A dream merge supersedes its members inside the approval, which moves the merged memory's revision;
+// its names were read against the revision before that and refused, so the merged memory had no links.
+func TestDreamMergeLinksTheNamesOfTheMergedMemory(t *testing.T) {
+	s := newDreamModelSeed(t, nil)
+	repo := newEntityTestRepo(s.f.svc.Repo)
+	s.f.svc.Repo = repo
+	s.run(t)
+	merged := s.memoryWithText(t, mergedKorean)
+	if !slices.ContainsFunc(repo.edges, func(m EntityMention) bool { return m.MemoryID == merged.ID }) {
+		t.Fatal("the merged memory is linked to no entity", repo.edges)
+	}
+}

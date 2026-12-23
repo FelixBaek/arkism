@@ -616,15 +616,20 @@ func closeCorrectedFact(ctx context.Context, tx Tx, review *CandidateReviewInput
 }
 
 // recordReviewOutcome records a candidate review, then closes or proposes closing the
-// fact a kept correction replaced.
-func recordReviewOutcome(ctx context.Context, tx Tx, id, principal string, review *CandidateReviewInput, result Record, autoClose bool) error {
+// fact a kept correction replaced. It returns the record as the transaction leaves it.
+func recordReviewOutcome(ctx context.Context, tx Tx, id, principal string, review *CandidateReviewInput, result Record, autoClose bool) (Record, error) {
 	if err := recordMemoryReview(ctx, tx, id, principal, *review, result); err != nil {
-		return err
+		return result, err
 	}
 	if err := closeCorrectedFact(ctx, tx, review, result, autoClose, principal); err != nil || review.inTx == nil {
-		return err
+		return result, err
 	}
-	return review.inTx(ctx, tx, result)
+	if err := review.inTx(ctx, tx, result); err != nil || result.Status != statusActive {
+		return result, err
+	}
+	// A dream merge moves the new memory's revision once per memory it replaces, and what
+	// follows an approval (entity links) refuses an older one.
+	return tx.Get(ctx, colMemories, result.Scope, result.ID)
 }
 
 // autoCloseOn reads the space switch before a review that resolves a conflict keeping both.

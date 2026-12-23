@@ -1415,14 +1415,14 @@ func (s *Service) transition(ctx context.Context, token, col, id string, in Chan
 		if result.ID == "" {
 			result = r
 		}
-		activated = activatedMemory(col, result) // replays never reach here
 		action := "transition:" + col + ":" + in.Status
 		if review != nil {
-			if e = recordReviewOutcome(ctx, tx, id, d.PrincipalID, review, result, autoClose); e != nil {
+			if result, e = recordReviewOutcome(ctx, tx, id, d.PrincipalID, review, result, autoClose); e != nil {
 				return e
 			}
 			action = "review:memory_candidates:" + review.Action
 		}
+		activated = activatedMemory(col, result) // replays never reach here
 		if e = recordTransitionDecision(ctx, tx, col, in.Status, r, review, d); e != nil {
 			return e
 		}
