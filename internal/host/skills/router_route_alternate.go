@@ -16,6 +16,14 @@ import (
 func routeSkillsTool(args map[string]any) (host.Obj, error) {
 	category, _ := args["category"].(string)
 	category = strings.TrimSpace(category)
+	out, err := routeSkillsWordings(args, category)
+	if err == nil && category != "" && len(asList(objGet(out, "skills"))) == 0 {
+		out = append(out, emptyCategoryNote(category)...)
+	}
+	return out, err
+}
+
+func routeSkillsWordings(args map[string]any, category string) (host.Obj, error) {
 	query := arg(args, "query", "")
 	raw, supplied := args["alternate_query"]
 	if !supplied {

@@ -1,6 +1,9 @@
 package skills
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSkillCategoryIsTheFolderASkillSitsIn(t *testing.T) {
 	for id, want := range map[string]string{
@@ -36,5 +39,21 @@ func TestAgentConnectionReadsSkillsInTheUserScope(t *testing.T) {
 	}
 	if scopeQueryAll() == skillScopeQuery() {
 		t.Fatal("memory tools must keep the agent scope")
+	}
+}
+
+// An empty route within a category says whether the category is wrong or just holds nothing fitting.
+func TestRouteSkillsExplainsAnEmptyCategory(t *testing.T) {
+	for _, tc := range []struct{ category, note, categories string }{
+		{"nope", "no skill category with this name", `["general","engineering"]`},
+		{"Engineering", "No skill in this category fits", "null"},
+	} {
+		swapRouter(t)
+		calls := fakeRequest(t, emptyRoute, `{"items":[{"id":"a/x/skills/engineering/review"},{"id":"solo"},{"id":"other"}]}`)
+		out := structured(t, call(t, "route_skills", `{"query":"review this","category":"`+tc.category+`"}`))
+		note, _ := field(out, "category_note").(string)
+		if !strings.Contains(note, tc.note) || canon(t, field(out, "categories")) != tc.categories || len(*calls) != 2 {
+			t.Fatal(tc.category, out, *calls)
+		}
 	}
 }
