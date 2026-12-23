@@ -104,6 +104,18 @@ window.ArkismShell = (ctx) => {
     if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - 24;
   }
 
+  // On a phone the tabs and chips of a page scroll sideways on one line: after a redraw, bring the open one back in sight.
+  if (window.MutationObserver) {
+    const reveal = () => document.querySelectorAll("#controls .mem-seg, #chips, #chips .mem-filter-line").forEach((line) => {
+      const on = line.scrollWidth > line.clientWidth && line.querySelector(".active");
+      if (!on) return;
+      const a = on.getBoundingClientRect(), b = line.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) line.scrollLeft += a.left - b.left - 24;
+    });
+    const watch = new MutationObserver(reveal);
+    ["#controls", "#chips"].forEach((id) => watch.observe($(id), { childList: true }));
+  }
+
   // Left rail: a menu opens its first tab.
   document.querySelectorAll(".nav-item[data-menu]").forEach((b) => b.addEventListener("click", () => {
     const key = b.dataset.menu;

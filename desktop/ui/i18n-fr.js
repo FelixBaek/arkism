@@ -6573,7 +6573,8 @@
  "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "Le serveur manque d'espace disque. Libérez de la place, puis relancez la mise à jour.",
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Le nouveau serveur n'a pas démarré correctement. La base de données avait déjà changé : la nouvelle version a été conservée au lieu de revenir en arrière. Consultez le journal du serveur.",
  "접속 토큰으로 로그인": "Se connecter avec un jeton d’accès",
- "이 탭을 닫으면 다시 로그인해야 해요.": "Si vous fermez cet onglet, vous devrez vous reconnecter."
+ "이 탭을 닫으면 다시 로그인해야 해요.": "Si vous fermez cet onglet, vous devrez vous reconnecter.",
+ "태그 고르기": "Choisir des étiquettes"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

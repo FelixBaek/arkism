@@ -18,6 +18,9 @@ source changes only; they do not claim that a signed installer is available.
   asking the AI for new skills stays under Skills › Install.
 - On a phone the menu is a bar at the bottom and pages use the whole width. Settings tabs scroll sideways on one line.
 - The browser sign-in page is one centred button; the access token field opens from a link under it.
+- Memory shows Category and Tags as two separate filters, and each picked tag is a chip you can take out on its own.
+- On a phone, toolbars, tabs and filter chips no longer break onto a second line in any menu: they scroll sideways, and
+  refresh and install show as icons.
 
 ## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
 

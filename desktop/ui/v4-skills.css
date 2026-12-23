@@ -63,7 +63,10 @@
 .v4s-filter::after { content: ""; position: absolute; top: calc(100% + 5px); right: 28px; z-index: 31; width: 10px; height: 10px; background: var(--nc-surface); border-left: 1px solid var(--nc-line); border-top: 1px solid var(--nc-line); transform: rotate(45deg); display: none; }
 .v4s-filter:has(.v4s-pop)::after { display: block; }
 @media (max-width: 760px) { /* narrow: the bubble spans the toolbar instead of hanging off the button */
-  .v4s-bar { position: relative; }
+  .v4s-bar { position: relative; flex-wrap: nowrap; }
+  .v4s-bar > :is(.v4s-search, .panel-search) { flex: 1 1 0; min-width: 0; }
+  .app .panel-main .v4s-bar > .btn:has(> .icon) { width: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; } /* icon only, the name stays for screen readers */
+  .v4s-bar > .btn > .icon { width: 18px; height: 18px; }
   .v4s-filter { position: static; }
   .v4s-pop { left: 0; right: 0; width: auto; }
   .v4s-filter:has(.v4s-pop)::after { display: none; }
@@ -512,7 +515,7 @@ button.v4s-tr:hover, .v4s-tr.on { background: var(--nc-raised); }
 .v4s-flow-steps strong { font: 500 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
 .v4s-flow-steps strong::before { content: counter(flow) ". "; color: var(--nc-quiet); font-family: var(--mono); }
 .v4s-flow-steps span { font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); overflow-wrap: anywhere; }
-@media (max-width: 900px) { .v4s-flow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .v4s-flow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .v4s-flow-steps li:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* TOOLS › 관리 */
 .mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: 16px; }

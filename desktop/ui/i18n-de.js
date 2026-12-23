@@ -6573,7 +6573,8 @@
  "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "Auf dem Server ist kein Speicherplatz frei. Schaffe Platz und aktualisiere dann erneut.",
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Der neue Server startete nicht richtig. Die Datenbank war schon geändert, daher blieb die neue Version statt der alten installiert. Prüfe das Server-Protokoll.",
  "접속 토큰으로 로그인": "Mit Zugriffstoken anmelden",
- "이 탭을 닫으면 다시 로그인해야 해요.": "Nach dem Schließen dieses Tabs müssen Sie sich erneut anmelden."
+ "이 탭을 닫으면 다시 로그인해야 해요.": "Nach dem Schließen dieses Tabs müssen Sie sich erneut anmelden.",
+ "태그 고르기": "Tags auswählen"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

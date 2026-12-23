@@ -6573,7 +6573,8 @@
  "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "Máy chủ hết dung lượng đĩa. Hãy giải phóng dung lượng rồi cập nhật lại.",
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Máy chủ mới không khởi động đúng. CSDL đã thay đổi nên phiên bản mới được giữ lại thay vì quay về bản cũ. Hãy kiểm tra nhật ký máy chủ.",
  "접속 토큰으로 로그인": "Đăng nhập bằng mã truy cập",
- "이 탭을 닫으면 다시 로그인해야 해요.": "Sau khi đóng thẻ này, bạn sẽ phải đăng nhập lại."
+ "이 탭을 닫으면 다시 로그인해야 해요.": "Sau khi đóng thẻ này, bạn sẽ phải đăng nhập lại.",
+ "태그 고르기": "Chọn thẻ"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

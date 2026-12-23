@@ -295,7 +295,12 @@ dialog.item-pop .btn.cn-link, dialog.item-pop .btn.ghost { min-height: 0; paddin
 .item-pop:has(.cn-detail) .crew-popup-who h2 { display: none; } /* MCP·플러그인 say their kind in the body (as the old panel hid its bar) */
 
 @media (max-width: 760px) {
-  /* tool rows: what does not fit beside the name moves under it, instead of cutting the name to a letter */
-  .cn-row { flex-wrap: wrap; row-gap: 8px; }
-  .cn-row-body { flex: 1 1 120px; }
+  /* a tool that needs something: its state takes the description's place under the name, so every row keeps two lines */
+  .cn-row:has(> .cn-mini) { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; row-gap: 4px; }
+  .cn-row:has(> .cn-mini) > :is(.cn-row-icon, .cn-logos, .cn-mini) { grid-row: 1 / 3; }
+  .cn-row:has(> .cn-mini) > .cn-row-body { grid-area: 1 / 2; }
+  .cn-row:has(> .cn-mini) :is(.cn-row-desc, .cn-row-meta) { display: none; }
+  .cn-row:has(> .cn-mini) > :last-child { grid-area: 2 / 2; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-tile { padding: 10px 8px; }
+  .cn-tile p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

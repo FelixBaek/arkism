@@ -119,7 +119,7 @@ test("the rail folds to icons, says where you are, and stays folded after a relo
 
 test("a 모아보기 page keeps ← 기억 but no title repeating its open tab", async () => {
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  const past = app.$$("#chips .mem-look button.cat-menu-item").find((c) => app.dom.text(c) === "과거 시점");
+  const past = app.$$("#controls .mem-look button.cat-menu-item").find((c) => app.dom.text(c) === "과거 시점");
   assert.ok(past, "the 과거 시점 item in 모아보기");
   await app.click(past, 50);
   assert.equal(app.dom.text(app.$("#controls .mem-seg .tab.active")), "과거 시점");

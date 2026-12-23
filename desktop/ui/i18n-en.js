@@ -7888,4 +7888,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "The new server did not start and going back failed too. Check the server log first. If the database structure was not changed, you can restore the old files from {0}. If it was, the old files will not start, so update to the new version again." });
 Object.assign(window.ArkismI18nEN.strings, {
   "접속 토큰으로 로그인": "Sign in with an access token",
-  "이 탭을 닫으면 다시 로그인해야 해요.": "You will need to sign in again after closing this tab." });
+  "이 탭을 닫으면 다시 로그인해야 해요.": "You will need to sign in again after closing this tab.",
+  "태그 고르기": "Choose tags" });
