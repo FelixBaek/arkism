@@ -7806,7 +7806,9 @@
  "고칠 내용 {0}": "Corrected text {0}",
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Chưa kết nối được vì không sửa được tệp cài đặt. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn lại: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "Không tạo lại {0} nội dung đã có từ tài liệu khác.",
- "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Chưa lưu được ngay ({0}). Nội dung bạn viết nằm ở Memory › Nhờ bạn kiểm tra. Hãy lưu tại đó."
+ "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Chưa lưu được ngay ({0}). Nội dung bạn viết nằm ở Memory › Nhờ bạn kiểm tra. Hãy lưu tại đó.",
+ "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Nội dung quá dài: hiện có {0} byte, chỉ lưu được tối đa {1} byte. Một chữ có dấu chiếm 2–3 byte.",
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Đã hết số ký ức mới có thể nhận hôm nay. Bạn có thể lưu lại từ {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7806,7 +7806,9 @@
  "고칠 내용 {0}": "Corrected text {0}",
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Tidak terhubung: berkas pengaturan tidak dapat diubah. Periksa format, izin tulis, dan entri bernama sama, lalu tekan lagi: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} isi yang sudah ada dari dokumen lain tidak dibuat lagi.",
- "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Tidak bisa langsung disimpan ({0}). Teks Anda ada di Memory › Mohon dicek. Simpan dari sana."
+ "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Tidak bisa langsung disimpan ({0}). Teks Anda ada di Memory › Mohon dicek. Simpan dari sana.",
+ "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Teksnya terlalu panjang: sekarang {0} bita, sedangkan yang bisa disimpan paling banyak {1} bita.",
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Batas memori baru hari ini sudah habis. Anda bisa menyimpan lagi mulai {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

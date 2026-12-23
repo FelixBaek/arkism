@@ -173,7 +173,7 @@ export function createMemoryDetail(deps) {
     try {
       const item = await captureMemory(text, m.kind, m, "Arkism 앱에서 사용자가 이전 내용으로 되돌림");
       await finishMemoryCapture(item, m, "이전 내용으로 되돌렸어요.", "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 저장하면 되돌려져요.");
-    } catch (e) { deps.notice(`되돌리지 못했어요 (${e.message}).`); trigger.disabled = false; }
+    } catch (e) { deps.notice(captureFailure(e, `되돌리지 못했어요 (${e.message}).`)); trigger.disabled = false; }
   }
 
   // 잊기 / 지우기: the reason picker opens inside host; the memory leaves recall and stays in history with the reason.
@@ -190,9 +190,20 @@ export function createMemoryDetail(deps) {
     } }));
   }
 
+  const TEXT_BYTES = 4000; // one captured memory (capture.go validCaptureClaimFields)
+  // Two refusals a person can do something about get their own sentence.
+  function captureFailure(e, other) {
+    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.bytes.toLocaleString()}바이트인데 ${TEXT_BYTES.toLocaleString()}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.`;
+    if (e.message !== "candidate_daily_limit") return other;
+    const reset = new Date(Math.ceil(Date.now() / 864e5) * 864e5); // the count starts again at 00:00 UTC
+    return `오늘 받을 수 있는 새 기억 수를 다 썼어요. ${reset.toLocaleTimeString(globalThis.ArkismI18n?.locale() || "ko-KR", { hour: "numeric", minute: "2-digit" })}부터 다시 저장할 수 있어요.`;
+  }
+
   // 직접 추가·고치기 go through the same path as a sentence the user said in a chat (explicit_remember):
   // the server applies its own rules, and a fix names the memory it replaces.
   async function captureMemory(text, kind, replaces, why) {
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > TEXT_BYTES) throw Object.assign(new Error("text_too_long"), { bytes });
     const claim = { subject: "general", text, kind, basis: "explicit_user", reason: why || (replaces ? "Arkism 앱에서 사용자가 고침" : "Arkism 앱에서 사용자가 직접 추가") };
     if (replaces) claim.supersedes = { collection: "memories", id: replaces.id, revision: replaces.revision };
     const ev = { id: `desktop:${Date.now().toString(36)}:${crypto.randomUUID().slice(0, 8)}`, type: replaces ? "user_corrected_fact" : "explicit_remember",
@@ -234,7 +245,6 @@ export function createMemoryDetail(deps) {
     const ta = deps.el("textarea");
     ta.rows = 4;
     ta.value = m?.text || "";
-    ta.maxLength = 2000;
     ta.placeholder = "보고는 결론부터 짧게 쓴다.";
     const f = deps.el("label", "field", "기억");
     f.append(ta);
@@ -263,7 +273,7 @@ export function createMemoryDetail(deps) {
         dlg.close();
         await finishMemoryCapture(item, m, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
           "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.");
-      } catch (error_) { deps.notice(`저장하지 못했어요 (${error_.message}).`); ok.disabled = false; }
+      } catch (error_) { deps.notice(captureFailure(error_, `저장하지 못했어요 (${error_.message}).`)); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());

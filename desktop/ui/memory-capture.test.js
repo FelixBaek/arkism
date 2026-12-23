@@ -124,3 +124,22 @@ test("a memory with a waiting correction opens that choice instead of taking a s
   assert.equal(h.context.state.selected, "c9");
   assert.match(h.notices[0], /먼저 정할 내용이 있어요/);
 });
+
+test("a text over the server's size and a used-up daily limit are explained, and the typed text stays", async () => {
+  const submit = async (h, text) => {
+    h.context.openMemoryFix(null);
+    const dialog = h.body.children.at(-1), form = dialog.children[0];
+    form.children[1].children[0].children[0].value = text; form.children[1].children[1].children[0].value = "user";
+    await form.listeners.submit({submitter: {value: "ok"}, preventDefault() {}});
+    return dialog;
+  };
+  const h = await setup({status: "rejected", reason: "candidate_daily_limit"});
+  assert.equal((await submit(h, "가".repeat(1334))).closed, undefined); // 4,002 bytes in 1,334 letters
+  assert.equal(h.captures.length, 0);
+  assert.match(h.notices[0], /^글이 너무 길어요\. 지금 4,002바이트인데 4,000바이트까지/);
+  assert.equal((await submit(h, "a".repeat(4000))).closed, undefined);
+  assert.equal(h.captures.length, 1);
+  assert.match(h.notices[1], /^오늘 받을 수 있는 새 기억 수를 다 썼어요\. .+부터 다시 저장할 수 있어요\.$/);
+  await h.context.revertMemory({id: "m1", revision: 2, text: "current", kind: "user"}, "previous", {});
+  assert.match(h.notices[2], /^오늘 받을 수 있는/);
+});
