@@ -103,11 +103,18 @@ func TestArkRememberCreatesCandidateOnly(t *testing.T) {
 	claims := field(sent, "claims").([]any)
 	claim := claims[0].(host.Obj)
 	text := str(field(claim, "text"))
-	if strings.Contains(text, "hunter2") || !strings.Contains(text, privateMark) || field(claim, "basis") != "inferred" {
+	if strings.Contains(text, "hunter2") || !strings.Contains(text, privateMark) || field(claim, "basis") != "explicit_user" {
 		t.Fatal("claim", claim)
 	}
 	if ev := field(sent, "event"); field(ev, "type") != "explicit_remember" {
 		t.Fatal("event", ev)
+	}
+	// A space that stores the user's own words at once says so.
+	capPost = func(string, any, time.Duration) (map[string]any, error) {
+		return map[string]any{"items": []any{map[string]any{"status": "accepted", "reason": "instant_activation", "memory_id": "cand_2"}}}, nil
+	}
+	if v, _ := arkHook(t, "ark:remember 배포는 화요일"); !strings.Contains(str(v["reason"]), "저장했습니다 (id: cand_2)") {
+		t.Fatal("instant reply", v)
 	}
 	// The server's secret verdict is shown, not hidden.
 	capPost = func(string, any, time.Duration) (map[string]any, error) {
