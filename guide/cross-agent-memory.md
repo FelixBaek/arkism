@@ -56,7 +56,7 @@ them from paid model executions and from operation of the deployed service.
 | MCP `propose_directive`, `propose_mental_model`, HTTP `POST /v1/directives`, `POST /v1/mental-models` | An agent's directive or mental model is stored as `proposed`: it applies nowhere, is not refreshed and is not exported. A person saving it approves it (`GET /v1/mental-models?status=proposed` lists the open ones) |
 | MCP `propose_memory_update`, `propose_invalidation`, HTTP `POST /v1/capture` (`supersedes`), `POST /v1/maintenance_proposals` (`invalidation`) | A correction candidate, or a question in the maintenance queue. A correction keeps the memory's kind and reach unless another is chosen. Only a person's approval replaces a memory; only a person's `forget` decision retires one |
 | MCP `add_document`, HTTP `POST /v1/files/memories` | Extraction candidates for review. Agents only in a space whose `mcp_tools` list names `add_document` (it spends the model budget); a list of only `add_document` leaves the other tools on |
-| MCP `read_document`, `read_space_config`, `browse_memory` `jobs`/`knowledge_sources`, `cancel_job` | Document chunks and history, the space's effective settings, and the jobs this agent started (an agent cancels only its own) |
+| MCP `read_document`, `read_space_config`, `browse_memory` `jobs`/`knowledge_sources`, `cancel_job` | A document's pieces (place, hash, state and the candidates made from them, not the text) and its history, the space's effective settings, and the jobs this agent started (an agent cancels only its own) |
 | HTTP `/v1/knowledge-graph/relations` | Human-only assertion; an agent cannot approve its own relation |
 
 The MCP client fixes scope from its configured identity; tool arguments cannot
