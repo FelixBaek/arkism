@@ -18,7 +18,7 @@ func bindBlobRoot(ctx context.Context, repo Repository, identity, rootID string)
 		saved, err := tx.Get(ctx, colBlobs, blobScope(), id)
 		if err == nil {
 			if saved.Kind != "blob_root_binding" || saved.Status != statusActive || saved.BlobRootID != rootID {
-				return ErrUnavailable
+				return &StoreProblem{"this database keeps its files in another directory; set MEMORY_BLOB_DIRECTORY to the one it was first started with, or restore that directory (guide/backup-restore.md)", ErrUnavailable}
 			}
 			return nil
 		}

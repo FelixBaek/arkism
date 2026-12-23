@@ -52,10 +52,10 @@ func syntheticEmbedderAllowed() error {
 // Postgres is the only store. MEMORY_STORE may be omitted or "postgres".
 func configuredStore() (string, error) {
 	if store := os.Getenv("MEMORY_STORE"); store != "" && store != "postgres" {
-		return "", fmt.Errorf("MEMORY_STORE must be postgres or unset: %w", memory.ErrInvalid)
+		return "", daemonUsageError{"MEMORY_STORE may only be postgres; remove it"}
 	}
 	if os.Getenv("MEMORY_DATABASE_URL") == "" {
-		return "", fmt.Errorf("MEMORY_DATABASE_URL is not set: %w", memory.ErrInvalid)
+		return "", daemonUsageError{"MEMORY_DATABASE_URL is not set; it is the PostgreSQL address, such as postgres://arkism_app:password@127.0.0.1:5432/arkism"}
 	}
 	return "postgres", nil
 }
@@ -73,7 +73,7 @@ func explicitEmbedder(worker bool) (memory.Embedder, error) {
 	if provider == "" {
 		// The worker exists to embed; it needs an explicit provider.
 		if worker {
-			return nil, fmt.Errorf("MEMORY_EMBEDDER is required for --worker (none turns embedding off): %w", memory.ErrInvalid)
+			return nil, daemonUsageError{"MEMORY_EMBEDDER is not set; the worker needs tei, ollama, gemini, " + memory.EmbedTextsProtocol + ", " + memory.EmbedPassageProtocol + " or none"}
 		}
 		return nil, nil
 	}
@@ -90,7 +90,7 @@ func explicitEmbedder(worker bool) (memory.Embedder, error) {
 		embed, err := geminiEmbedder()
 		return namedEmbedder(embed, err, "GEMINI_API_KEY, GEMINI_EMBEDDING_REVISION or another GEMINI setting is missing or not valid")
 	default:
-		return nil, fmt.Errorf("MEMORY_EMBEDDER names no known embedder: %w", memory.ErrInvalid)
+		return nil, daemonUsageError{"MEMORY_EMBEDDER must be auto, tei, ollama, gemini, " + memory.EmbedTextsProtocol + ", " + memory.EmbedPassageProtocol + " or none"}
 	}
 }
 
@@ -120,7 +120,7 @@ func ollamaEmbedder(endpoint string) (memory.Embedder, error) {
 
 func geminiEmbedder() (memory.Embedder, error) {
 	if dimension := os.Getenv("GEMINI_EMBEDDING_DIMENSION"); dimension != "" && dimension != "1024" {
-		return nil, memory.ErrInvalid
+		return nil, daemonUsageError{"GEMINI_EMBEDDING_DIMENSION may only be 1024"}
 	}
 	return memory.NewGeminiEmbedder(memory.GeminiConfig{BaseURL: os.Getenv("GEMINI_EMBEDDING_BASE_URL"), APIKey: os.Getenv("GEMINI_API_KEY"), Model: os.Getenv("GEMINI_EMBEDDING_MODEL"), Revision: os.Getenv("GEMINI_EMBEDDING_REVISION"), IPv4Only: os.Getenv("GEMINI_IPV4_ONLY") == "1"})
 }
@@ -132,7 +132,7 @@ func configuredTEIEmbedder(provider string) (memory.Embedder, error) {
 	document, documentSet := os.LookupEnv("TEI_DOCUMENT_PREFIX")
 	// The hosted protocols carry the purpose as input_type, so their prefixes default to none.
 	if provider == "tei" && (!querySet || !documentSet) {
-		return nil, memory.ErrInvalid
+		return nil, daemonUsageError{"MEMORY_EMBEDDER=tei needs TEI_QUERY_PREFIX and TEI_DOCUMENT_PREFIX; set them empty for a model without prefixes"}
 	}
 	protocol := provider // "tei" picks the protocol from the URL path
 	if provider == "tei" {
@@ -148,7 +148,7 @@ func configuredTEIEmbedder(provider string) (memory.Embedder, error) {
 	if raw := os.Getenv("TEI_MAX_BATCH"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			return nil, fmt.Errorf("TEI_MAX_BATCH: %w", memory.ErrInvalid)
+			return nil, daemonUsageError{"TEI_MAX_BATCH must be a whole number"}
 		}
 		clientBatch = parsed
 	}
@@ -156,7 +156,7 @@ func configuredTEIEmbedder(provider string) (memory.Embedder, error) {
 	if raw := os.Getenv("TEI_SERVER_MAX_CLIENT_BATCH"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			return nil, fmt.Errorf("TEI_SERVER_MAX_CLIENT_BATCH: %w", memory.ErrInvalid)
+			return nil, daemonUsageError{"TEI_SERVER_MAX_CLIENT_BATCH must be a whole number"}
 		}
 		serverBatch = parsed
 	}
@@ -182,7 +182,7 @@ func configuredTEIEmbedder(provider string) (memory.Embedder, error) {
 func configuredReranker() (*memory.TEIReranker, error) {
 	if os.Getenv("ARKISM_RERANK_URL") == "" {
 		if os.Getenv("ARKISM_RERANK_FALLBACK_URL") != "" {
-			return nil, fmt.Errorf("ARKISM_RERANK_FALLBACK_URL needs ARKISM_RERANK_URL: %w", memory.ErrInvalid)
+			return nil, daemonUsageError{"ARKISM_RERANK_FALLBACK_URL needs ARKISM_RERANK_URL"}
 		}
 		if os.Getenv("ARKISM_RERANK_LOCAL") == "1" {
 			return memory.NewLocalReranker(), nil
@@ -193,7 +193,7 @@ func configuredReranker() (*memory.TEIReranker, error) {
 	if v := os.Getenv("ARKISM_RERANK_TIMEOUT"); v != "" {
 		parsed, err := time.ParseDuration(v)
 		if err != nil || parsed <= 0 || parsed > time.Minute {
-			return nil, fmt.Errorf("ARKISM_RERANK_TIMEOUT: %w", memory.ErrInvalid)
+			return nil, daemonUsageError{"ARKISM_RERANK_TIMEOUT must be a duration up to 1m"}
 		}
 		timeout = parsed
 	}

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/hex"
-	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -19,7 +19,7 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 		var e error
 		candidateLimit, e = strconv.Atoi(raw)
 		if e != nil || candidateLimit < 0 || candidateLimit > 100000 {
-			return nil, memory.ErrInvalid
+			return nil, daemonUsageError{"MEMORY_CANDIDATE_DAILY_LIMIT must be 0-100000"}
 		}
 	}
 	if candidateLimit == 0 {
@@ -43,39 +43,39 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	}
 	oauth, err := mcpOAuth()
 	if err != nil {
-		return nil, err
+		return nil, during("the MCP sign-in settings", err, "ARKISM_PUBLIC_URL", "MEMORY_WORKER_TOKEN")
 	}
 	reranker, err := configuredReranker()
 	if err != nil {
-		return nil, err
+		return nil, during("the reranker settings", err, "ARKISM_RERANK_URL")
 	}
 	objects, err := memory.BlobObjectStoreFromEnv()
 	if err != nil {
-		return nil, err
+		return nil, during("the object storage settings", err, "MEMORY_BLOB_*")
 	}
 	svc := &memory.Service{BlobObjects: objects, OAuth: oauth, SyntheticHandoff: syntheticHandoff == "1", BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), Repo: pg, Auth: auth, Embedder: embed, CandidateDailyLimit: candidateLimit, ReflectRereadDailyLimit: rereadLimit, ReflectPassages: passages, CaptureMergeSimilarity: mergeSimilarity, CaptureGateBudget: gateBudget, CostRates: costRates,
 		Reranker: reranker, RecallGraph: os.Getenv("ARKISM_RECALL_GRAPH") == "1"}
 
 	if err := configurePersonSignIn(svc); err != nil {
-		return nil, err
+		return nil, during("the sign-in settings", err)
 	}
 	if err := setCaptureRuntimeID(svc, standalone, os.Getenv("MEMORY_CAPTURE_RUNTIME_ID")); err != nil {
 		return nil, err
 	}
 	if err := configureReviewClassifier(svc, cfg); err != nil {
-		return nil, err
+		return nil, during("the review classifier", err, "MEMORY_REVIEW_CLASSIFIER")
 	}
 	if err := configureDaemonPolicies(svc); err != nil {
-		return nil, err
+		return nil, during("the policy settings", err)
 	}
 	if err := configureDaemonDynamics(ctx, svc, cfg); err != nil {
-		return nil, err
+		return nil, during("the dynamics configuration", err)
 	}
 	if err := configureDaemonStorage(ctx, svc, cfg, store); err != nil {
-		return nil, err
+		return nil, during("the file directory", err, "MEMORY_BLOB_DIRECTORY", "MEMORY_WORKER_TOKEN")
 	}
 	if err := configureDaemonProviders(svc, cfg); err != nil {
-		return nil, err
+		return nil, during("the model and file settings", err)
 	}
 	return svc, nil
 }
@@ -85,7 +85,7 @@ func configureDaemonPolicies(svc *memory.Service) error {
 		return e
 	}
 	if svc.SpaceTemplate, e = memory.LoadSpaceTemplate(os.Getenv("ARKISM_SPACE_DEFAULT_TEMPLATE")); e != nil {
-		return e
+		return during("the space template", e, "ARKISM_SPACE_DEFAULT_TEMPLATE")
 	}
 	if e = configureDaemonExtensions(svc); e != nil {
 		return e
@@ -95,45 +95,48 @@ func configureDaemonPolicies(svc *memory.Service) error {
 	}
 	svc.ModelBudgetPolicy, e = memory.ParseModelBudgetPolicy(os.Getenv("MEMORY_MODEL_BUDGET_POLICY"))
 	if e != nil {
-		return e
+		return during("the model budget policy", e, "MEMORY_MODEL_BUDGET_POLICY")
 	}
 	svc.MemoryReviewPolicies, e = memory.ParseMemoryReviewPolicies(os.Getenv("MEMORY_REVIEW_POLICIES"))
 	if e != nil {
-		return e
+		return during("the review policies", e, "MEMORY_REVIEW_POLICIES")
 	}
 	svc.SkillAutomationPolicies, e = memory.ParseSkillAutomationPolicies(os.Getenv("MEMORY_SKILL_AUTOMATION_POLICIES"))
 	if e != nil {
+		return during("the skill automation policies", e, "MEMORY_SKILL_AUTOMATION_POLICIES")
+	}
+	if svc.SessionArchiveKey, e = hexKeyFromEnv("MEMORY_SESSION_ARCHIVE_KEY"); e != nil {
 		return e
 	}
-	if key := os.Getenv("MEMORY_SESSION_ARCHIVE_KEY"); key != "" {
-		decoded, err := hex.DecodeString(key)
-		if err != nil || len(decoded) != 32 {
-			return memory.ErrInvalid
-		}
-		svc.SessionArchiveKey = decoded
-	}
-	if key := os.Getenv("MEMORY_WEBHOOK_KEY"); key != "" {
-		decoded, err := hex.DecodeString(key)
-		if err != nil || len(decoded) != 32 {
-			return memory.ErrInvalid
-		}
-		svc.WebhookKey = decoded
+	if svc.WebhookKey, e = hexKeyFromEnv("MEMORY_WEBHOOK_KEY"); e != nil {
+		return e
 	}
 	svc.WebhookAllowPrivate = os.Getenv("ARKISM_WEBHOOK_ALLOW_PRIVATE") == "1"
 	svc.URLAllowPrivate = os.Getenv("ARKISM_URL_ALLOW_PRIVATE") == "1"
 	return configureConnectors(svc)
 }
 
+// hexKeyFromEnv is the 32-byte key a variable holds as hex, nil when it is unset.
+func hexKeyFromEnv(name string) ([]byte, error) {
+	raw := os.Getenv(name)
+	if raw == "" {
+		return nil, nil
+	}
+	key, err := hex.DecodeString(raw)
+	if err != nil || len(key) != 32 {
+		return nil, daemonUsageError{name + " must be 32 bytes of hex (64 digits)"}
+	}
+	return key, nil
+}
+
 // configureConnectors reads the connector settings: the sealing key, the OAuth
 // callback and each provider app's client. Without them no connector can connect.
 func configureConnectors(svc *memory.Service) error {
-	if key := os.Getenv("MEMORY_CONNECTOR_KEY"); key != "" {
-		decoded, err := hex.DecodeString(key)
-		if err != nil || len(decoded) != 32 {
-			return memory.ErrInvalid
-		}
-		svc.ConnectorKey = decoded
+	key, err := hexKeyFromEnv("MEMORY_CONNECTOR_KEY")
+	if err != nil {
+		return err
 	}
+	svc.ConnectorKey = key
 	svc.ConnectorRedirectURL = strings.TrimSpace(os.Getenv("ARKISM_CONNECTOR_REDIRECT_URL"))
 	svc.ConnectorSchedule = os.Getenv("MEMORY_CONNECTOR_SYNC") == "on"
 	svc.ConnectorApps = map[string]memory.ConnectorApp{}
@@ -181,10 +184,10 @@ func configureDaemonProviders(svc *memory.Service, cfg daemonOptions) error {
 	svc.Prometheus = memory.PrometheusConfig{Enabled: os.Getenv("ARKISM_PROMETHEUS") == "1", Token: os.Getenv("ARKISM_PROMETHEUS_TOKEN")}
 	config, err := configuredServerLLM(cfg.Recovery)
 	if err != nil {
-		return err
+		return during("the server model settings", err, "SKILL_LLM_ENDPOINT_URL", "SKILL_LLM_BASE_URL", "SKILL_LLM_MODEL", "SKILL_LLM_PROTOCOL", "SKILL_LLM_PRESET")
 	}
 	if err := configureTerraText(svc, config, cfg.Recovery); err != nil {
-		return err
+		return during("the local text model", err, "MEMORY_LOCAL_TERRA_TEXT", "MEMORY_LOCAL_TERRA_SKILLS")
 	}
 	if config.Configured() {
 		svc.Analyzer = &memory.ChatSkillAnalyzer{Config: config}
@@ -213,7 +216,7 @@ func configureDaemonProviders(svc *memory.Service, cfg daemonOptions) error {
 	svc.SignalRankingOff = os.Getenv("ARKISM_RANK_SIGNAL") == "off" // recall ranking ignores judged outcomes
 	// Empty: no web screens, and GET / keeps the plain text.
 	if err := svc.SetWebUIDir(os.Getenv("ARKISM_WEB_UI_DIR")); err != nil {
-		return err
+		return during("the web screens", err, "ARKISM_WEB_UI_DIR")
 	}
 	if cfg.Recovery {
 		return nil
@@ -227,10 +230,10 @@ func configureDaemonProviders(svc *memory.Service, cfg daemonOptions) error {
 		svc.Transcriber = transcriber
 	}
 	if err != nil {
-		return err
+		return during("the transcription settings", err, "MEMORY_TRANSCRIBE_*")
 	}
 	svc.Files, err = memory.FileSettingsFromEnv() // MEMORY_FILE_*: upload limits and reader order
-	return err
+	return during("the file settings", err, "MEMORY_FILE_*")
 }
 func configureDaemonAnthropic(svc *memory.Service) error {
 	if os.Getenv("ARKISM_ANTHROPIC_SKILL_DRAFTER") != "1" {
@@ -240,7 +243,7 @@ func configureDaemonAnthropic(svc *memory.Service) error {
 	keyFile := os.Getenv("ARKISM_ANTHROPIC_KEY_FILE")
 	key, err := os.ReadFile(keyFile)
 	if err != nil || strings.TrimSpace(string(key)) == "" || os.Getenv("ARKISM_ANTHROPIC_WORKSPACE_ID") == "" || svc.ModelBudgetPolicy == nil {
-		return errors.New("Anthropic skill drafter requires key file, workspace and model budget policy")
+		return daemonUsageError{"Anthropic skill drafter requires key file, workspace and model budget policy"}
 	}
 	svc.Drafter = &memory.AnthropicSkillDrafter{Service: svc, APIKey: strings.TrimSpace(string(key)), WorkspaceID: os.Getenv("ARKISM_ANTHROPIC_WORKSPACE_ID"), BudgetScope: svc.ModelBudgetPolicy.Scope}
 	return nil
@@ -319,7 +322,7 @@ func rereadLimitFromEnv() (int, error) {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 || n > 100000 {
-		return 0, memory.ErrInvalid
+		return 0, daemonUsageError{"ARKISM_REFLECT_REREAD_DAILY_LIMIT must be 1-100000"}
 	}
 	return n, nil
 }
@@ -332,7 +335,7 @@ func reflectPassagesFromEnv() (int, error) {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 0 || n > memory.ReflectPassagesMax {
-		return 0, memory.ErrInvalid
+		return 0, daemonUsageError{fmt.Sprintf("ARKISM_REFLECT_PASSAGES must be 0-%d", memory.ReflectPassagesMax)}
 	}
 	return n, nil
 }
@@ -345,14 +348,14 @@ func captureGateFromEnv() (float64, time.Duration, error) {
 		var err error
 		similarity, err = strconv.ParseFloat(raw, 64)
 		if err != nil || similarity <= 0 || similarity > 1 {
-			return 0, 0, memory.ErrInvalid
+			return 0, 0, daemonUsageError{"MEMORY_CAPTURE_MERGE_SIMILARITY must be above 0 and at most 1"}
 		}
 	}
 	if raw := os.Getenv("MEMORY_CAPTURE_GATE_BUDGET"); raw != "" {
 		var err error
 		budget, err = time.ParseDuration(raw)
 		if err != nil || budget <= 0 || budget > 40*time.Second { // under the 45s request timeout
-			return 0, 0, memory.ErrInvalid
+			return 0, 0, daemonUsageError{"MEMORY_CAPTURE_GATE_BUDGET must be a duration up to 40s"}
 		}
 	}
 	return similarity, budget, nil
@@ -364,7 +367,7 @@ func setCaptureRuntimeID(svc *memory.Service, standalone, id string) error {
 	}
 	raw, err := hex.DecodeString(id)
 	if standalone != "true" || err != nil || len(raw) != 32 || id != strings.ToLower(id) {
-		return memory.ErrInvalid
+		return daemonUsageError{"MEMORY_CAPTURE_RUNTIME_ID is 64 lowercase hex digits and needs MEMORY_LOCAL_STANDALONE=true"}
 	}
 	svc.CaptureRuntimeID = id
 	return nil

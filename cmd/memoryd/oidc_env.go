@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -65,12 +64,12 @@ func roleTokens() (map[string]string, error) {
 			continue
 		}
 		if len(v) < 32 {
-			return nil, fmt.Errorf("%s must be a principal token (at least 32 characters)", name)
+			return nil, daemonUsageError{name + " must be a principal token (at least 32 characters)"}
 		}
 		tokens[role] = v
 	}
 	if len(tokens) == 0 {
-		return nil, errors.New("oidc sign-in needs at least one of MEMORY_OIDC_OWNER_TOKEN, MEMORY_OIDC_MEMBER_TOKEN, MEMORY_OIDC_READONLY_TOKEN")
+		return nil, daemonUsageError{"oidc sign-in needs at least one of MEMORY_OIDC_OWNER_TOKEN, MEMORY_OIDC_MEMBER_TOKEN, MEMORY_OIDC_READONLY_TOKEN"}
 	}
 	return tokens, nil
 }
@@ -115,15 +114,15 @@ func oidcLogin() (*memory.OIDCLogin, error) {
 func checkOIDCLogin(o *memory.OIDCLogin) error {
 	switch {
 	case !strings.HasPrefix(o.Issuer, "https://") && !strings.HasPrefix(o.Issuer, "http://localhost") && !strings.HasPrefix(o.Issuer, "http://127.0.0.1"):
-		return errors.New("MEMORY_OIDC_ISSUER must be the provider's https issuer URL (http only on localhost)")
+		return daemonUsageError{"MEMORY_OIDC_ISSUER must be the provider's https issuer URL (http only on localhost)"}
 	case o.ClientID == "":
-		return errors.New("oidc sign-in needs MEMORY_OIDC_CLIENT_ID")
+		return daemonUsageError{"oidc sign-in needs MEMORY_OIDC_CLIENT_ID"}
 	case len(o.AllowedEmails)+len(o.AllowedDomains)+len(o.GroupRoles) == 0:
-		return errors.New("oidc sign-in needs MEMORY_OIDC_ALLOWED_EMAILS, MEMORY_OIDC_ALLOWED_DOMAINS or MEMORY_OIDC_GROUP_ROLES")
+		return daemonUsageError{"oidc sign-in needs MEMORY_OIDC_ALLOWED_EMAILS, MEMORY_OIDC_ALLOWED_DOMAINS or MEMORY_OIDC_GROUP_ROLES"}
 	case !memory.ValidOIDCRole(o.DefaultRole):
-		return errors.New("MEMORY_OIDC_DEFAULT_ROLE must be owner, member or read-only")
+		return daemonUsageError{"MEMORY_OIDC_DEFAULT_ROLE must be owner, member or read-only"}
 	case o.DefaultRole == memory.RoleOwner && len(o.AllowedDomains) > 0:
-		return errors.New("MEMORY_OIDC_DEFAULT_ROLE=owner with MEMORY_OIDC_ALLOWED_DOMAINS would make a whole domain owners; map owners by e-mail or group")
+		return daemonUsageError{"MEMORY_OIDC_DEFAULT_ROLE=owner with MEMORY_OIDC_ALLOWED_DOMAINS would make a whole domain owners; map owners by e-mail or group"}
 	}
 	for v := range o.RedirectURIs {
 		if !strings.HasPrefix(v, "https://") {
@@ -142,7 +141,7 @@ func signInAuditScope() (memory.Scope, error) {
 	}
 	ws, project, ok := strings.Cut(v, "/")
 	if !ok || ws == "" || project == "" || strings.Contains(project, "/") {
-		return memory.Scope{}, errors.New("MEMORY_SIGNIN_AUDIT_SCOPE must be workspace/project")
+		return memory.Scope{}, daemonUsageError{"MEMORY_SIGNIN_AUDIT_SCOPE must be workspace/project"}
 	}
 	return memory.Scope{WorkspaceID: ws, ProjectID: project}, nil
 }

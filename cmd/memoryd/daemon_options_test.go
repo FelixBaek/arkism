@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/FelixBaek/arkism/internal/memory"
@@ -129,5 +131,61 @@ func TestDaemonRestoreFailuresNameTheNextCommand(t *testing.T) {
 	}
 	if err := validateDaemonRuntimeOptions(daemonOptions{Listen: "127.0.0.1:8091", RestoredDump: "dump", AdoptBlobs: true}, ""); err != nil {
 		t.Errorf("-restored-dump with -adopt-restored-blobs: %v", err)
+	}
+}
+
+// A stopped start names what to fix, in fixed words: the step, the class of cause and the setting, never a value.
+func TestDaemonStartupFailuresNameTheSetting(t *testing.T) {
+	secret := "postgres://user:pw@host/db"
+	for _, c := range []struct {
+		name string
+		err  error
+		want []string
+	}{
+		{"step", during("the listen address", fmt.Errorf("listen %s: %w", secret, syscall.EADDRINUSE), "-listen"), []string{"the listen address", "already in use", "check -listen"}},
+		{"named in the text", during("the reranker settings", fmt.Errorf("ARKISM_RERANK_FALLBACK %s: %w", secret, memory.ErrInvalid), "ARKISM_RERANK_URL"), []string{"missing or not allowed", "check ARKISM_RERANK_FALLBACK"}},
+		{"store", during("the database", &memory.StoreProblem{Problem: "PostgreSQL refused the user"}), []string{"memoryd stopped: PostgreSQL refused the user"}},
+		{"no step", fmt.Errorf("%s: %w", secret, os.ErrPermission), []string{"configuration or dependency failure", "permission denied"}},
+	} {
+		got := daemonFailureMessage(c.err)
+		for _, want := range c.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %q lacks %q", c.name, got, want)
+			}
+		}
+		if strings.Contains(got, "pw@") || strings.Contains(got, "ARKISM_RERANK_URL") {
+			t.Errorf("%s: leaked or misnamed: %q", c.name, got)
+		}
+	}
+	if during("anything", nil) != nil {
+		t.Error("a nil error became a failure")
+	}
+}
+
+func TestDaemonSettingsErrorsNameTheVariable(t *testing.T) {
+	for name, c := range map[string]struct {
+		value string
+		read  func() error
+	}{
+		"MEMORY_DATABASE_URL":               {"", func() error { _, err := configuredStore(); return err }},
+		"MEMORY_STORE":                      {"sqlite", func() error { _, err := configuredStore(); return err }},
+		"MEMORY_EMBEDDER":                   {"typo", func() error { _, err := explicitEmbedder(false); return err }},
+		"MEMORY_WEBHOOK_KEY":                {"short", func() error { _, err := hexKeyFromEnv("MEMORY_WEBHOOK_KEY"); return err }},
+		"MEMORY_CAPTURE_GATE_BUDGET":        {"1h", func() error { _, _, err := captureGateFromEnv(); return err }},
+		"ARKISM_REFLECT_PASSAGES":           {"many", func() error { _, err := reflectPassagesFromEnv(); return err }},
+		"ARKISM_REFLECT_REREAD_DAILY_LIMIT": {"none", func() error { _, err := rereadLimitFromEnv(); return err }},
+		"JEV_USD_PER_REQUEST":               {"free", func() error { _, err := costRatesFromEnv(); return err }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, c.value)
+			err := c.read()
+			if !errors.Is(err, memory.ErrInvalid) {
+				t.Fatalf("%q accepted: %v", c.value, err)
+			}
+			got := daemonFailureMessage(err)
+			if !strings.Contains(got, name) || c.value != "" && strings.Contains(got, c.value) {
+				t.Fatalf("message %q", got)
+			}
+		})
 	}
 }
