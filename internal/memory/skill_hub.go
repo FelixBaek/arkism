@@ -339,7 +339,7 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 			return out, e
 		}
 		for _, resource := range consulted[i] {
-			d, e := s.authorize(ctx, token, "read:"+resource.Collection, in.Scope, resource.ID, "")
+			d, e := s.authorize(ctx, token, consultedSkillAction(actor, resource.Collection), in.Scope, resource.ID, "")
 			if e == nil && (d.PrincipalID != actor.PrincipalID || d.Role != actor.Role) {
 				e = ErrDenied
 			}
@@ -371,6 +371,17 @@ func (s *Service) ResolveSkills(ctx context.Context, token string, in SkillResol
 		checkResolvedLinks(out.Items, in.MissingLinksOffset)
 	}
 	return out, err
+}
+
+// consultedSkillAction is what a reader needs for one record a resolution consulted: reading its
+// collection. A connected assistant (an OAuth grant, 0023) holds no right to read the lessons, runs and
+// evaluations behind an approval, and the answer carries none of them; it needs the right to be told
+// that they still stand.
+func consultedSkillAction(actor Decision, collection string) string {
+	if strings.HasPrefix(actor.PrincipalID, oauthPrincipalPrefix) && collection != colSkills && collection != colSkillVersions && collection != "sources" {
+		return "read:skill_evidence"
+	}
+	return "read:" + collection
 }
 
 func checkResolvedLinks(items []ResolvedSkill, offset *int) {
