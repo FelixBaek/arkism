@@ -182,7 +182,7 @@ func TestReleaseMetrics(t *testing.T) {
 		if err := os.WriteFile(path, []byte(transcript), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		users, _, _, _, err := readNew(path, 0, nil)
+		users, _, _, _, err := readNew(path, 0, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

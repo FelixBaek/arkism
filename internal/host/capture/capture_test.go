@@ -70,6 +70,9 @@ func capFake(t *testing.T) string {
 	})
 	capState = dir
 	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "capture.json"))
+	agents := host.AgentsState
+	save(func() { host.AgentsState = agents })
+	host.AgentsState = dir
 	// The real work modules run under drain and the hook: keep their state in dir too.
 	t.Setenv("ARKISM_WORK_SELECTION_STATE", filepath.Join(dir, "selections"))
 	t.Setenv("ARKISM_WORK_AUTOSAVE_STATE", filepath.Join(dir, "work-autosave"))
@@ -432,7 +435,7 @@ func TestCaptureDialogueSkipsALineStillBeingWritten(t *testing.T) {
 	path := writeRows(t, `{"type": "user", "entrypoint": "cli", "message": {"content": "그거 틀렸어"}}`,
 		`{"type": "user", "message": {"content": [{"type": "tool_result", "is_error": true, "content": "exit 1"}]}}`,
 		`{"type": "assistant", "message": {"content": [{"type": "text", "text": "고쳤습니다"}]}}`)
-	lines, users, end, entry, err := readDialogue(path, 0, 1500)
+	lines, users, end, entry, err := readDialogue(path, 0, 1500, nil)
 	info, _ := os.Stat(path)
 	if err != nil || !reflect.DeepEqual(lines, []string{"사용자: 그거 틀렸어", "도구 실패: exit 1", "AI: 고쳤습니다"}) || users != 1 || entry != "cli" || end >= info.Size() {
 		t.Fatal(lines, users, end, entry, err)
@@ -445,7 +448,7 @@ func TestCaptureOnlyTextThePersonTypedIsCaptured(t *testing.T) {
 		`{"type": "user", "origin": {"kind": "peer"}, "message": {"content": "보고: 틀렸어"}}`,
 		`{"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "완료"}}`}
 	path := writeRows(t, rows...)
-	users, _, end, entry, err := readNew(path, 0, nil)
+	users, _, end, entry, err := readNew(path, 0, nil, nil)
 	info, _ := os.Stat(path)
 	if err != nil || len(users) != 1 || users[0].(map[string]any)["text"] != "앞으로 다크로 해" || entry != "claude-desktop" || end >= info.Size() {
 		t.Fatal(users, entry, end, err)
@@ -657,14 +660,14 @@ func TestCaptureCodexAndZcodeLogsKeepOnlyWhatThePersonTyped(t *testing.T) {
 		item(`{"type": "CommandExecution", "status": "completed", "aggregated_output": "ok"}`)}
 	chatPath := filepath.Join(dir, "rollout-a.jsonl")
 	os.WriteFile(chatPath, []byte(strings.Join(append([]string{`{"type": "session_meta", "payload": {"originator": "codex-tui", "source": "cli"}}`}, body...), "\n")+"\n"), 0o600)
-	r, err := readCodex(chatPath, 0)
+	r, err := readCodex(chatPath, 0, nil)
 	info, _ := os.Stat(chatPath)
 	if err != nil || !reflect.DeepEqual(r.lines, []string{"사용자: 배포해줘", "AI: 배포할게요", "도구 실패: permission denied"}) || r.users != 1 || r.end != info.Size() || r.headless {
 		t.Fatal(r, err)
 	}
 	for _, meta := range []string{`{"originator": "codex_exec", "source": "exec"}`, `{"originator": "codex-tui", "source": {"subagent": {}}}`} {
 		os.WriteFile(chatPath, []byte(`{"type": "session_meta", "payload": `+meta+"}\n"+body[0]+"\n"), 0o600)
-		if r, _ := readCodex(chatPath, 0); !r.headless { // pipelines and subagents are not conversations
+		if r, _ := readCodex(chatPath, 0, nil); !r.headless { // pipelines and subagents are not conversations
 			t.Fatal(meta)
 		}
 	}
@@ -689,11 +692,11 @@ func TestCaptureCodexAndZcodeLogsKeepOnlyWhatThePersonTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err = readZcode("s", 0)
+	r, err = readZcode("s", 0, nil)
 	if err != nil || !reflect.DeepEqual(r.lines, []string{"사용자: 고쳐줘", "AI: 고쳤어요", "도구 실패: File has not been read"}) || r.users != 1 || r.end != 3 {
 		t.Fatal(r, err)
 	}
-	if r, err := readZcode("s", 3); err != nil || len(r.lines) != 0 || r.users != 0 || r.end != 3 { // still being written: read next time
+	if r, err := readZcode("s", 3, nil); err != nil || len(r.lines) != 0 || r.users != 0 || r.end != 3 { // still being written: read next time
 		t.Fatal(r, err)
 	}
 }

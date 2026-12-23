@@ -125,8 +125,8 @@ func arkRun(name, arg string, data map[string]any) (string, error) {
 	return "알 수 없는 명령: ark:" + name + "\n\n" + arkHelp, nil
 }
 
-// arkRemember sends the text as one inferred claim through the capture gate, the same path the MCP
-// remember tool uses: secrets are rejected there and nothing is approved here.
+// arkRemember sends the text as one claim in the user's own words (the hook sees only what they typed) through
+// the capture gate, the same path the MCP remember tool uses: secrets are rejected there and nothing is approved here.
 func arkRemember(arg, sid, cwd string) (string, error) {
 	if captureSkipped(cwd) {
 		return "Arkism 수집이 멈췄거나 이 폴더는 제외되어 저장하지 않았습니다.", nil
@@ -145,7 +145,7 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 		{Key: "event", Value: host.Obj{{Key: "id", Value: "ark:" + sha256Hex([]byte(origin + "\x00" + sid + "\x00" + text))[:32]}, {Key: "type", Value: "explicit_remember"},
 			{Key: "origin_product", Value: origin}, {Key: "session_id", Value: head(sid, 120)}, {Key: "occurred_at", Value: host.NowISO()}}},
 		{Key: "claims", Value: []any{host.Obj{{Key: "subject", Value: "memory"}, {Key: "text", Value: text}, {Key: "kind", Value: "decision"},
-			{Key: "basis", Value: "inferred"}, {Key: "reason", Value: "ark:remember로 사용자가 남긴 기억. 사람의 검토가 필요합니다."}}}},
+			{Key: "basis", Value: "explicit_user"}, {Key: "reason", Value: "사용자가 ark:remember로 직접 남긴 기억"}}}},
 	}, 8*time.Second)
 	if err != nil {
 		return "", err
@@ -164,6 +164,8 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 		return "저장하지 못했습니다 (" + reason + ").", nil
 	case item["status"] == "merged":
 		return "이미 같은 기억이나 후보가 있습니다" + arkID(item) + ".", nil
+	case item["status"] == "accepted": // a space that takes the user's own words without a review
+		return "기억으로 저장했습니다" + arkID(item) + ".", nil
 	}
 	return "기억 후보로 남겼습니다" + arkID(item) + ". 앱의 검토 화면에서 승인해야 쓰입니다.", nil
 }

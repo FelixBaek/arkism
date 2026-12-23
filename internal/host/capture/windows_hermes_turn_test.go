@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	sqlite "github.com/ncruces/go-sqlite3"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 func TestHermesNativeHookRequiresItsOwnReaderAndLocalEndpoint(t *testing.T) {
@@ -147,7 +149,16 @@ func TestMain(m *testing.M) {
 	if os.Getenv("ARKISM_TEST_HERMES_CHILD") == "1" && slices.Equal(os.Args[1:], []string{"capture", "hermes-turn"}) {
 		os.Exit(hermesHookMainWithDiagnostic(os.Stdin, os.Stdout, os.Stderr))
 	}
-	os.Exit(m.Run())
+	// A test that names no settings of its own must not note anything beside this computer's.
+	dir, err := os.MkdirTemp("", "capture-test-")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "capture.json"))
+	host.AgentsState = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 func TestHermesNativeReaderSubprocessUsesProfileAndFiltersContext(t *testing.T) {

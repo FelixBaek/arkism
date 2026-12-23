@@ -4,7 +4,7 @@ package capture
 // (설정 › 고급 › 수집): {"paused": true} stops it everywhere, "exclude" lists folders it leaves
 // alone. A .arkism-ignore file in a folder or any folder above it does the same for that folder,
 // so a repository can carry its own opt-out. Skipped means nothing at all: no capture, no queue,
-// no memories put into the conversation.
+// no memories put into the conversation. capture_history.go keeps what is typed meanwhile out for good.
 
 import (
 	"encoding/json"
@@ -149,17 +149,6 @@ func readCaptureSettings() captureSettings {
 		return captureSettings{Paused: true}
 	}
 	return *s
-}
-
-// captureSettingsChanged is when the pause, the excluded folders or the connected agents last
-// changed; zero when neither file is there to tell.
-func captureSettingsChanged() (at time.Time) {
-	for _, path := range []string{captureSettingsPath(), filepath.Join(host.AgentsState, "agents.json")} {
-		if info, err := os.Stat(path); err == nil && info.ModTime().After(at) {
-			at = info.ModTime()
-		}
-	}
-	return at
 }
 
 func captureSettingsTypesValid(data []byte) bool {

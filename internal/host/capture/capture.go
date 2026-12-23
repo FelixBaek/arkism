@@ -421,8 +421,9 @@ func eachLine(path string, offset int64, fn func(raw []byte, start int64) error)
 	}
 }
 
-// readNew returns user-typed texts, the last assistant text and the entrypoint after offset.
-func readNew(transcript string, offset int64, archiveContext any) ([]any, string, int64, string, error) {
+// readNew returns user-typed texts, the last assistant text and the entrypoint after offset, without what
+// filter (nil for none) leaves out.
+func readNew(transcript string, offset int64, archiveContext any, filter *recordFilter) ([]any, string, int64, string, error) {
 	users := []any{}
 	assistant, entry := "", ""
 	end, err := eachLine(transcript, offset, func(raw []byte, start int64) error {
@@ -441,6 +442,9 @@ func readNew(transcript string, offset int64, archiveContext any) ([]any, string
 		content, err := dget(msg, "content")
 		if err != nil {
 			return err
+		}
+		if filter.leaveClaude(d) {
+			return nil
 		}
 		if humanTyped(d) {
 			if list, isList := content.([]any); isList {
@@ -522,50 +526,9 @@ func sessionReadState(sid string) (stateFile string, state host.Obj, offset int6
 	return stateFile, state, offset, nil
 }
 
-// passOver keeps what was typed while Arkism stayed out of a session from being read once it is
-// back: a turn that ends moves the read position past it, and a prompt marks its turn.
-func passOver(data map[string]any) (err error) {
-	defer recovered(&err)
-	name, sid, transcript := data["hook_event_name"], sstr(data["session_id"]), sstr(data["transcript_path"])
-	if capOnPrompt || sid == "" || transcript == "" || name != "UserPromptSubmit" && name != "Stop" && name != "SessionEnd" {
-		return nil
-	}
-	stateFile, state, offset, err := sessionReadState(sid)
-	if err != nil {
-		return err
-	}
-	if name == "UserPromptSubmit" {
-		state.Set("skipped", timeNow())
-	} else {
-		if !exists(transcript) {
-			return nil
-		}
-		end, err := eachLine(transcript, offset, func([]byte, int64) error { return nil })
-		if err != nil {
-			return err
-		}
-		state.Set("offset", end)
-		state.Del("skipped")
-	}
-	return atomicWrite(stateFile, host.MustDumps(state, host.DumpOpts{}))
-}
-
-// typedSinceBack keeps the users' texts written after the settings let Arkism back in; none when
-// the settings do not say (nothing changed in them since the prompt it stayed out of).
-func typedSinceBack(users []any, skipped any) []any {
-	back, kept := captureSettingsChanged(), []any{}
-	last, _ := num(skipped)
-	for _, u := range users {
-		at, err := time.Parse(time.RFC3339Nano, str(u.(map[string]any)["at"]))
-		if err == nil && float64(back.UnixNano())/1e9 > last && at.After(back) {
-			kept = append(kept, u)
-		}
-	}
-	return kept
-}
-
-// sessionCapture spools the user turns a Stop or SessionEnd hook has not seen yet.
-func sessionCapture(hook map[string]any, kind string) error {
+// sessionCapture spools the user turns a Stop or SessionEnd hook has not seen yet, except those typed where or
+// while Arkism stayed out. Those typed before a pause are spooled and wait there until it ends.
+func sessionCapture(hook map[string]any, kind string, rules *captureRules) error {
 	sid, _ := or(hook["session_id"], "").(string)
 	transcript, _ := or(hook["transcript_path"], "").(string)
 	if sid == "" || transcript == "" || !exists(transcript) {
@@ -582,22 +545,27 @@ func sessionCapture(hook map[string]any, kind string) error {
 			return err
 		}
 	}
-	users, assistant, end, _, err := readNew(transcript, offset, context)
+	skipped, _ := state.Get("skipped") // the last prompt read was left out, and its answer may still go on
+	filter := &recordFilter{rules: rules, cwd: sstr(hook["cwd"]), out: truthy(skipped)}
+	users, assistant, end, _, err := readNew(transcript, offset, context, filter)
 	if err != nil {
 		return err
 	}
-	window := sessionProcessorOn() && end > offset
-	if skipped, _ := state.Get("skipped"); truthy(skipped) {
-		// A prompt of these turns was typed while Arkism stayed out: only what came after that is read.
-		users, assistant, window = typedSinceBack(users, skipped), "", false
-		state.Del("skipped")
+	if state.Del("skipped"); filter.out {
+		state.Set("skipped", true)
 	}
+	cwd := or(hook["cwd"], "")
+	if filter.typed != "" && captureSkipped(sstr(cwd)) {
+		cwd = filter.typed // the turn ended in a folder Arkism leaves alone, and was typed in another
+	}
+	// The processor reads a window whole, so one with something left out goes as its texts alone.
+	window := sessionProcessorOn() && end > offset && !filter.left
 	t, _ := state.Get("turns")
 	turns, _ := host.Int(t)
 	turns += int64(len(users))
 	state.Set("turns", turns)
 	if len(users) > 0 || window {
-		job := map[string]any{"type": kind, "session_id": sid, "cwd": or(hook["cwd"], ""), "users": users, "turns": turns,
+		job := map[string]any{"type": kind, "session_id": sid, "cwd": cwd, "users": users, "turns": turns,
 			"event_id": fmt.Sprintf("%s:%s:%s:%d", strings.ReplaceAll(capOrigin, "_", "-"), sid, kind, end), "queued_at": host.NowISO()}
 		if assistant != "" && keepsAssistant() {
 			job["assistant"] = redactPrivateValue(assistant)
@@ -1274,8 +1242,9 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 	if !ok {
 		return 1 // Python failed on data.get outside its handler
 	}
+	rules := rulesFor(capOrigin, str(or(data["cwd"], "")), clock())
 	if capAgentOff(capOrigin) {
-		hookPassOver(data)
+		hookCapture(data, rules)
 		return 0
 	}
 	hookTranscript = str(or(data["transcript_path"], ""))
@@ -1286,9 +1255,9 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 		}
 		return 0
 	}
-	if captureSkipped(str(or(data["cwd"], ""))) {
-		hookPassOver(data)
-		return 0 // paused, or a folder the user excluded
+	if captureSkipped(str(or(data["cwd"], ""))) { // paused, or a folder the user excluded
+		hookCapture(data, rules)
+		return 0
 	}
 	defer host.HookWait(hookLimit, filepath.Join(capState, "server-silent"))()
 	name := data["hook_event_name"]
@@ -1304,30 +1273,36 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 		fmt.Fprintln(stdout, host.MustDumps(host.Obj{{Key: "arkismTranscript", Value: receipt}}, host.DumpOpts{}))
 	}
 	accepted := false
-	err = func() (err error) {
-		defer recovered(&err)
-		switch {
-		case name == "SessionStart" || name == "UserPromptSubmit":
+	if name == "SessionStart" || name == "UserPromptSubmit" {
+		err = func() (err error) {
+			defer recovered(&err)
 			return hookInject(data, name, stdout, &accepted)
-		case capOnPrompt:
-		case name == "Stop":
-			return sessionCapture(data, "turn_completed")
-		case name == "SessionEnd":
-			return sessionCapture(data, "session_end")
-		}
-		return nil
-	}()
-	if err != nil { // never break the agent session; the failure is counted
-		metric(kv("event", "hook_error"), kv("hook", name), kv("error", pyType(err)))
+		}()
+		hookFailed(name, err)
+	} else {
+		hookCapture(data, rules)
 	}
 	hookFinish(data, name, stdout, accepted)
 	return 0
 }
 
-// hookPassOver is passOver from the hook: it never breaks the agent session.
-func hookPassOver(data map[string]any) {
-	if err := passOver(data); err != nil {
-		metric(kv("event", "hook_error"), kv("hook", data["hook_event_name"]), kv("error", pyType(err)))
+// hookCapture spools a turn or a session that ended.
+func hookCapture(data map[string]any, rules *captureRules) {
+	name := sstr(data["hook_event_name"])
+	kind := map[string]string{"Stop": "turn_completed", "SessionEnd": "session_end"}[name]
+	if kind == "" || capOnPrompt {
+		return
+	}
+	hookFailed(name, func() (err error) {
+		defer recovered(&err)
+		return sessionCapture(data, kind, rules)
+	}())
+}
+
+// hookFailed counts a hook's failure; it never breaks the agent session.
+func hookFailed(name any, err error) {
+	if err != nil {
+		metric(kv("event", "hook_error"), kv("hook", name), kv("error", pyType(err)))
 	}
 }
 

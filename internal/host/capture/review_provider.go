@@ -3,6 +3,7 @@ package capture
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -198,6 +199,10 @@ func apiJSON(ctx context.Context, system, user, model, schema string) (map[strin
 	if err != nil {
 		if code := host.HTTPCode(err); code != 0 {
 			return nil, errReviewAPI(fmt.Sprintf("http_%d", code))
+		}
+		var dial *net.OpError
+		if errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &dial) && dial.Op == "dial") {
+			return nil, errTimeoutExpired // it took the request and gave no answer in time
 		}
 		return nil, errReviewAPI("unreachable")
 	}
