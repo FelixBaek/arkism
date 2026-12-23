@@ -53,6 +53,7 @@ window.ArkismKnowledge = (ctx) => {
   const errText = (e) => ({ revision_conflict: "그새 바뀌었어요. 새로고침했어요.", access_denied: "권한이 없어요. 사람만 할 수 있는 동작이에요.", secret_detected: "비밀값이 들어 있어 받지 않았어요.",
     invalid_request: "파일을 읽지 못했어요. 내용과 형식을 확인하고 다시 올려 주세요.", payload_too_large: "파일이 너무 커요.", artifact_too_large: "파일이 너무 커요.",
     unsupported_media_type: `이 형식은 읽지 못해요. 서버에 변환기를 연결하지 않았어요. ${KINDS} 파일로 저장해서 올려 주세요.`,
+    unsupported_encoding: "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.",
     no_extractable_text: "파일에서 글자를 찾지 못했어요. 스캔한 PDF나 암호가 걸린 PDF는 읽지 못해요." }[e?.message] || "잠시 문제가 생겼어요. 다시 시도해 주세요.");
   const noI18n = (n) => { n.dataset.noI18n = ""; return n; };
   const num = (n) => Number(n || 0).toLocaleString(globalThis.ArkismI18n?.locale() || "ko-KR");
@@ -1213,7 +1214,7 @@ window.ArkismKnowledge = (ctx) => {
       const all = [];
       for (let cursor = "", i = 0; i < 20; i++) {
         const r = await get(`/v1/files/memories/documents/${encodeURIComponent(d.id)}/chunks`, { limit: 200, ...(cursor ? { cursor } : {}) });
-        all.push(...(r?.items || [])); cursor = r?.next_cursor || "";
+        all.push(...(r?.items || []), { candidates: r?.earlier_candidates }); cursor = r?.next_cursor || "";
         if (!cursor) break;
       }
       if (F.del?.id === d.id) F.del = { id: d.id, state: "preview", ...window.ArkismKnowledge.deleteImpact(all) };

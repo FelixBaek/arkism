@@ -269,6 +269,7 @@ func (p *Postgres) ExpiringCandidates(ctx context.Context, s Scope, before time.
 }
 
 // JobQueueStats counts open jobs by kind across scopes, as the job worker's ClaimJob sees them.
+// An evaluation obligation is no work for the worker: it waits for an outcome that may never come.
 func (p *Postgres) JobQueueStats(ctx context.Context) ([]JobQueueStat, error) {
 	now := time.Now().UTC()
 	rows, err := p.q().Query(ctx, `SELECT kind,
@@ -276,8 +277,8 @@ count(*) FILTER (WHERE status=ANY($1)),
 count(*) FILTER (WHERE status='running'),
 count(*) FILTER (WHERE status='failed'),
 min(COALESCE(run_at,updated_at)) FILTER (WHERE status=ANY($1))
-FROM memory_records WHERE collection='jobs' AND status=ANY($2) GROUP BY kind ORDER BY kind LIMIT $3`,
-		[]string{JobStatusPending, JobStatusRetry}, []string{JobStatusPending, JobStatusRetry, JobStatusRunning, JobStatusFailed}, jobQueueKindsMax)
+FROM memory_records WHERE collection='jobs' AND status=ANY($2) AND kind<>$4 GROUP BY kind ORDER BY kind LIMIT $3`,
+		[]string{JobStatusPending, JobStatusRetry}, []string{JobStatusPending, JobStatusRetry, JobStatusRunning, JobStatusFailed}, jobQueueKindsMax, memoryEvaluationKind)
 	if err != nil {
 		return nil, pgErr(err)
 	}

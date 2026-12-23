@@ -220,7 +220,10 @@ after DNS and on each of at most five redirects, 20 seconds, at most the file
 size limit (`MEMORY_FILE_MAX_BYTES`). It keeps the text of the page's
 `<article>` or `<main>` (or the whole page when those are missing or short),
 leaving out navigation, headers, footers, sidebars, forms, scripts and
-styles; plain text, Markdown and PDF answers are read too. The text passes
+styles; plain text, Markdown and PDF answers are read too. The text is read in
+the charset the answer or the page declares (Korean EUC-KR and CP949 too, also
+in uploaded text files that do not say so); text in an unknown charset answers
+`415 unsupported_encoding` and stores nothing. The text passes
 the privacy filter and secret gate and becomes extraction document
 `url:<url>`, its evidence sources marked `source_ref` `url:<link>`. To
 refresh a page, import the same URL again: only the changed chunks are

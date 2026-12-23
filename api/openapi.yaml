@@ -4679,7 +4679,7 @@
     "/v1/operations": {
       "get": {
         "summary": "List background jobs (read:jobs; an agent sees only the jobs it created)",
-        "description": "Every jobs row of the scope, newest first, as metadata (no payloads); an agent gets only the jobs it can follow or cancel, not internal receipts. Only embedding, wiki_build and file_memory_extract jobs are operable.",
+        "description": "Every jobs row of the scope, newest first, as metadata (no payloads). Only embedding, wiki_build and file_memory_extract jobs are operable. A memory_evaluation row is no work of the server: it waits for an independent outcome of one memory revision, so it is listed only when kind asks for it, and becomes cancelled once that revision is no longer active.",
         "parameters": [
           {
             "in": "query",
@@ -21859,7 +21859,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -43028,7 +43028,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -43326,7 +43326,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type",
+            "description": "unsupported_media_type, or unsupported_encoding when the text names no charset that can be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -43846,7 +43846,7 @@
           "Management"
         ],
         "summary": "Delete a memory-extraction document",
-        "description": "Human only (delete:jobs). Removes the document and its upload jobs. Its waiting candidates are rejected through the normal review path (audited); approved memories stay and keep their evidence, they only stop being listed under the document. A document whose last upload is pending or running is refused (409).",
+        "description": "Human only (delete:jobs). Removes the document and its upload jobs. The waiting candidates of all its uploads are rejected through the normal review path (audited); approved memories stay and keep their evidence, they only stop being listed under the document. A document whose last upload is pending or running is refused (409).",
         "parameters": [
           {
             "in": "path",
@@ -44184,7 +44184,7 @@
           "Management"
         ],
         "summary": "Turn a file into memory candidates (an agent only when the space config mcp_tools lists add_document)",
-        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most 4 MiB; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415, except an image sent with caption: its text is then the caption alone (skipped lists image_not_read); with the opt-in the caption comes first and the model reading follows (caption is at most 4000 bytes and is refused on other formats). Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. The same text under another name is a document of its own that shares the stored evidence; a claim the other document already gave is not made again and is listed in skipped as merged:duplicate_claim. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest.",
+        "description": "Reads txt, md, json, docx, pdf, html/htm, csv, tsv, xlsx (a Markdown table per sheet), pptx (a page per slide), eml (headers, text body, attachment names) and the legacy binary doc (main text), xls (string and number cells, a table per sheet) and ppt (a page per slide) with built-in readers (base64, at most 4 MiB; encrypted PDFs, and scanned PDFs unless image reading is on, return no_extractable_text). Images (png, jpg/jpeg, webp) and scanned PDFs (JPEG page images, at most 8 pages; later pages are skipped with vision_page_limit) are read by the server chat model only when the operator set MEMORY_FILE_VISION=1; audio (mp3, wav, m4a, ogg, webm, flac) is transcribed only when MEMORY_TRANSCRIBE_ENDPOINT and MEMORY_TRANSCRIBE_MODEL are set. Each such file needs transfer:model_input (destination external:wiki-llm or external:transcription, decided on the file name, type, size and sha256) before its bytes leave the server, counts against the daily model call cap and is filed in the usage ledger (operations wiki_file_vision, wiki_file_transcribe); the returned text goes through the same privacy filters and candidate review. Without the opt-in these formats are 415, except an image sent with caption: its text is then the caption alone (skipped lists image_not_read); with the opt-in the caption comes first and the model reading follows (caption is at most 4000 bytes and is refused on other formats). Other extensions are 415 unsupported_media_type unless the operator configured MEMORY_DOCUMENT_CONVERTER (absolute path, run without a shell, empty environment, private temporary folder, 60 s and 4 MiB output limits) and listed the extension in MEMORY_DOCUMENT_CONVERTER_EXTENSIONS; converted text goes through the same privacy filters. The result carries document_id for the document chunk and history routes. With dry_run the claims are returned and nothing is stored. Otherwise the filtered text is stored as source evidence and claims become candidates with page/chunk locators; every stored upload returns job_id, and a file larger than one request's budget runs as that job. When the same person uploads the same file name again in the same scope, the upload extracts only the chunks whose normalized text changed (sha256 per chunk); unchanged chunks make no model call and no candidates. An unchanged chunk whose model answer could not be read, or whose claims hit the daily limit or an outage, is read again. The delta object reports chunks_total, chunks_unchanged, chunks_changed (changed or new), chunks_removed and removed_sources (locator, source and candidate_ids of chunks that are gone); those candidates and memories are left untouched for a person to retire. Each upload gets a new job id, so a cancelled job is never reused. The same text under another name is a document of its own that shares the stored evidence; a claim the other document already gave is not made again and is listed in skipped as merged:duplicate_claim. Claims become memory candidates through capture; nothing is ever approved here, a person reviews every candidate. Private markers and secret-looking text are removed before the model sees any text. context, timestamp, tags and strategy work as on POST /v1/memories/ingest.",
         "responses": {
           "200": {
             "description": "Success",
@@ -44288,7 +44288,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the file extension has no reader and no configured converter.",
+            "description": "unsupported_media_type: the file extension has no reader and no configured converter. unsupported_encoding: the text names no charset that can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -62065,6 +62065,7 @@
               "flow_legacy_run",
               "effect_outcome_unknown",
               "unsupported_media_type",
+              "unsupported_encoding",
               "defense_blocked",
               "extraction_disabled",
               "no_extractable_text",
@@ -64950,11 +64951,12 @@
                 "type": "string",
                 "enum": [
                   "pending",
-                  "done"
+                  "done",
+                  "cancelled"
                 ]
               }
             },
-            "description": "Optional durable evaluation obligation for this exact memory revision. done means an independent rated observation was recorded, not that it passed or proved utility. Missing means this historical revision was not scheduled."
+            "description": "Optional durable evaluation obligation for this exact memory revision. done means an independent rated observation was recorded, not that it passed or proved utility. cancelled means the revision was changed, deleted or expired before one came. Missing means this historical revision was not scheduled."
           },
           "target": {
             "$ref": "#/components/schemas/Ref"
@@ -85123,6 +85125,12 @@
           },
           "next_cursor": {
             "type": "string"
+          },
+          "earlier_candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseDocumentCandidate"
+            }
           }
         },
         "additionalProperties": false,

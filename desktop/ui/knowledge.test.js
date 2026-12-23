@@ -886,7 +886,7 @@ test("기억 문서: list with filters, tag edits, reprocess asks first, delete 
   const docs = [{ id: "fd1", label: "plan.pdf", status: "done", job_id: "j1", tags: ["work"], chunks: 3, candidates_created: 4, updated_at: "2026-10-05T00:00:00Z", created_at: T },
     { id: "fd2", label: "memo", status: "failed", job_id: "j2", tags: [], chunks: 1, candidates_created: 0, updated_at: "2026-10-01T00:00:00Z", created_at: T }];
   const k = await setup({
-    "/v1/files/memories/documents/fd1/chunks": () => ({ items: [{ candidates: [{ id: "a", status: "candidate" }, { id: "b", status: "approved", memory_id: "b" }] }], next_cursor: "" }),
+    "/v1/files/memories/documents/fd1/chunks": () => ({ items: [{ candidates: [{ id: "a", status: "candidate" }, { id: "b", status: "approved", memory_id: "b" }] }], next_cursor: "", earlier_candidates: [{ id: "c", status: "candidate" }] }),
     "/v1/files/memories/documents/fd1/reprocess": () => ({ job_id: "j3", status: "done", candidates_created: 1 }),
     "/v1/files/memories/documents/fd1": (_, body) => (body.add || body.remove ? { candidates: 2, memories: 1, skipped: 0 } : { rejected: 1, kept: 1, jobs: 0 }),
     "/v1/files/memories/documents": (path) => ({ items: path.includes("tag=work") || path.includes("from=") ? [docs[0]] : docs, next_cursor: "" })
@@ -926,7 +926,7 @@ test("기억 문서: list with filters, tag edits, reprocess asks first, delete 
   assert.equal(k.posted("/v1/files/memories/documents/fd1/reprocess").length, 1);
   // delete: the card counts first and nothing is deleted until it is pressed
   await k.press(k.detail(), "지우기"); await dom.flush();
-  assert.match(d(), /확인을 기다리는 후보 1개는 버려지고, 이미 승인한 기억 1개는 그대로 남아요/);
+  assert.match(d(), /확인을 기다리는 후보 2개는 버려지고, 이미 승인한 기억 1개는 그대로 남아요/, "candidates of earlier uploads are counted");
   assert.equal(k.srv.calls.filter((c) => c.method === "DELETE").length, 0);
   k.btn(k.detail().querySelector(".v4k-card") || k.detail(), "지우기").click(); await dom.flush(); await dom.flush();
   const del = k.srv.calls.filter((c) => c.method === "DELETE");

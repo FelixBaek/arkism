@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -223,8 +222,8 @@ func gdriveText(ctx context.Context, c *connectorCall, f gdriveFile) (string, er
 	if err != nil {
 		return "", err
 	}
-	text := strings.TrimPrefix(string(raw), "\uFEFF")
-	if !utf8.ValidString(text) {
+	text, err := decodeText(raw, "")
+	if err != nil {
 		return "", errBlobTooLarge // not text the extractor can read; left out like an oversized file
 	}
 	return text, nil

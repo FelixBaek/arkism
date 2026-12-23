@@ -90,17 +90,17 @@ func (s *Service) spaceDocument(ctx context.Context, d Decision, scope Scope, do
 	if strings.HasPrefix(j.Ref, "knowledge:") {
 		return SpaceBundleDocument{}, "knowledge_part"
 	}
-	chunks, err := s.extractDocState(ctx, scope, doc.ID)
+	chunks, _, err := s.extractDocState(ctx, scope, doc.ID)
 	if err != nil || len(chunks) == 0 {
 		return SpaceBundleDocument{}, "not_live"
 	}
 	for _, id := range extractSourceIDs(chunks) {
 		src, err := s.Repo.Get(ctx, "sources", scope, id)
-		switch {
-		case err != nil || src.ContentErased || src.PrivacyQuarantined:
+		if err != nil {
 			return SpaceBundleDocument{}, "not_live"
-		case src.Sensitivity == "restricted" || src.Sensitivity == "private" && src.CreatedBy != d.PrincipalID:
-			return SpaceBundleDocument{}, "private"
+		}
+		if why := evidenceHidden(src, d.PrincipalID); why != "" {
+			return SpaceBundleDocument{}, why
 		}
 	}
 	if chunks, err = s.storedChunks(ctx, scope, chunks); err != nil {
@@ -112,6 +112,17 @@ func (s *Service) spaceDocument(ctx context.Context, d Decision, scope Scope, do
 		out.Chunks = append(out.Chunks, SpaceDocumentChunk{Locator: ch.Locator, Text: ch.Text})
 	}
 	return out, ""
+}
+
+// evidenceHidden says why the principal may not see a document's evidence text, "" when it may.
+func evidenceHidden(src Record, principal string) string {
+	switch {
+	case src.Status != "active" || src.ContentErased || src.PrivacyQuarantined:
+		return "not_live"
+	case src.Sensitivity == "restricted" || src.Sensitivity == "private" && src.CreatedBy != principal:
+		return "private"
+	}
+	return ""
 }
 
 func validSpaceDocument(doc SpaceBundleDocument, now time.Time) bool {
@@ -188,7 +199,7 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 		chunks = append(chunks, FileExtractChunk{Locator: ch.Locator, Text: ch.Text, Hash: ContentHash(extractSpaces(ch.Text))})
 	}
 	docID := extractDocID(scope, d.PrincipalID, doc.Ref)
-	prev, err := s.extractDocState(ctx, scope, docID)
+	prev, _, err := s.extractDocState(ctx, scope, docID)
 	if err != nil {
 		return "", err
 	}

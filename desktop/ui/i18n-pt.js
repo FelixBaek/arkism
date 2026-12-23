@@ -6559,7 +6559,8 @@
  "비공개 내용이 있어 분석하지 않았어요": "Não analisada porque tem conteúdo privado",
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "A análise falhou. Se continuar acontecendo, faça a verificação em Configurações › Sobre › Solução de problemas",
  "아직 연결된 에이전트가 없어요.": "Nenhum agente conectado ainda.",
- "이런 도구는 없어요. 이름을 확인해 주세요.": "Essa ferramenta não existe. Confira o nome."
+ "이런 도구는 없어요. 이름을 확인해 주세요.": "Essa ferramenta não existe. Confira o nome.",
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Não foi possível reconhecer a codificação deste texto, por isso ele não foi lido. Se for um arquivo, salve em UTF-8 e envie de novo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

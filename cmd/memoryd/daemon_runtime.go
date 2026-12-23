@@ -64,6 +64,7 @@ type daemonWorkerStep struct {
 	nextDeriveSeed           time.Time
 	nextBatchResume          time.Time
 	nextLeaseSweep           time.Time
+	nextEvaluationSettle     time.Time
 	nextConnectorSync        time.Time
 }
 
@@ -118,6 +119,7 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 		w.nextDeriveSeed = time.Now().Add(time.Hour)
 	}
 	w.leaseSweep(op)
+	w.evaluationSettle(op)
 	// Extraction jobs waiting on a provider batch resume at start and hourly, without their owner's poll.
 	if !w.recovery && time.Now().After(w.nextBatchResume) {
 		if _, err := w.service.ResumeExtractBatches(op, w.token); err != nil {
@@ -168,6 +170,18 @@ func (w *daemonWorkerStep) leaseSweep(op context.Context) {
 		slog.Warn("expired job lease sweep deferred; retried next minute")
 	}
 	w.nextLeaseSweep = time.Now().Add(time.Minute)
+}
+
+// evaluationSettle cancels, at start and hourly, the waiting evaluation records of memories that
+// were changed or deleted since.
+func (w *daemonWorkerStep) evaluationSettle(op context.Context) {
+	if w.recovery || time.Now().Before(w.nextEvaluationSettle) {
+		return
+	}
+	if _, err := w.service.SettleMemoryEvaluations(op); err != nil {
+		slog.Warn("memory evaluation settling deferred; retried next hour")
+	}
+	w.nextEvaluationSettle = time.Now().Add(time.Hour)
 }
 
 // connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.

@@ -441,7 +441,8 @@ wiki. What a person approves and how is described in
    document; facts the other document already gave are not made again
    (`merged:duplicate_claim` in `skipped`).
    `DELETE /v1/files/memories/documents/{id}` (people only) removes a document
-   and its upload jobs, rejects its waiting candidates (audited) and leaves
+   and its upload jobs, rejects the waiting candidates of all its versions
+   (audited) and leaves
    approved memories and their evidence in place. An agent's document list
    shows only the documents it uploaded.
    The list takes `from` and `to` (RFC 3339) to keep documents first added
@@ -1286,7 +1287,8 @@ no scope data. **Upgrade note.** The rerank counters used to be one
 unlabelled series for the first stage only; they now carry `stage` and
 `provider` labels, so a query on the old series needs `stage="0"`. The queue gauges are counted with the server's own store
 binding on each scrape (2 s limit; `arkism_job_queue_stats_up` is 0 when the
-count failed); cached input and reasoning tokens appear only when the provider
+count failed) and leave out `memory_evaluation` records, which wait for an
+outcome and not for the worker; cached input and reasoning tokens appear only when the provider
 reports them.
 
 - `ARKISM_PROMETHEUS=1` serves `GET /metrics/prometheus` in Prometheus text
