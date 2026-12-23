@@ -230,6 +230,34 @@ func skillsCLI(args ...string) (int, string, string) {
 	return rc, out.String(), errOut.String()
 }
 
+func TestSkillsCommandsExplainThemselves(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"resolve", "--help"}, {"project", "demo@1", "-h"}, {"canary", "--help"}, {"canary", "start", "--help"}} {
+		rc, out, errOut := skillsCLI(args...)
+		if want := "arkism skills " + args[0]; rc != 0 || errOut != "" || args[0] != "--help" && !strings.Contains(out, want) {
+			t.Fatalf("%v: rc %d, stdout %q, stderr %q", args, rc, out, errOut)
+		}
+	}
+}
+
+func TestSkillsResolveFailsOnARefusedRef(t *testing.T) {
+	status, answer := http.StatusOK, `{"items":[{"ref":"demo","error":"invalid_ref"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	t.Setenv("ARKISM_URL", srv.URL)
+	t.Setenv("ARKISM_SKILL_CACHE", t.TempDir())
+	rc, out, errOut := skillsCLI("resolve", "demo")
+	if rc != 1 || !strings.Contains(out, `"error": "invalid_ref"`) || errOut != "demo: invalid_ref; write SKILL_ID@N or SKILL_ID@latest-approved\n" {
+		t.Fatal(rc, out, errOut)
+	}
+	status, answer = http.StatusForbidden, `{"code":"access_denied","detail":"no read:skills"}`
+	if rc, _, errOut = skillsCLI("resolve", "demo@1"); rc != 1 || errOut != "hub_error: 403 (access_denied: no read:skills)\n" {
+		t.Fatal(rc, errOut)
+	}
+}
+
 func TestSkillsInventoryCountsDefaultRepoAndExtraRoots(t *testing.T) {
 	home := swapHome(t)
 	skill := "---\nname: s\ndescription: d\n---\nbody\n"
@@ -282,10 +310,10 @@ func TestSkillsCommandResolveAndProject(t *testing.T) {
 		t.Fatal(rc, errOut)
 	}
 	// Without a scope the hub answers a bare 400, so the usage must name the variable.
-	if _, _, errOut := skillsCLI("--help"); !strings.Contains(errOut, "ARKISM_SKILL_SCOPE") {
-		t.Error(errOut)
+	if _, out, _ := skillsCLI("--help"); !strings.Contains(out, "ARKISM_SKILL_SCOPE") {
+		t.Error(out)
 	}
-	for _, args := range [][]string{nil, {"--help"}, {"nope"}, {"resolve"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"resolve"}} {
 		if rc, _, errOut := skillsCLI(args...); rc != 2 || errOut == "" {
 			t.Errorf("%v: %d %q", args, rc, errOut)
 		}
