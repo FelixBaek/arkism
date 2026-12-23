@@ -124,24 +124,30 @@ export function createMemoryDetail(deps) {
     drawHistory(lineage);
   }
 
-  // What a person writes or fixes here is their own decision: a candidate it became is approved at
-  // once, as the same person, so it never waits in a review list. A refused approval leaves it waiting.
-  async function approveOwnCandidate(item) {
-    if (item.status !== "candidate" || !item.candidate_id) return item;
+  // What a person writes or fixes here is their own decision: the candidate it became, or the waiting one that
+  // already said the same, is approved at once as the same person, so it never waits in a review list. A correction
+  // is held against the memory it corrects, so its approval must also replace that memory. A refused approval leaves it waiting.
+  async function approveOwnCandidate(item, replaced) {
+    if (!["candidate", "merged"].includes(item.status) || !item.candidate_id) return item;
     try {
       const id = encodeURIComponent(item.candidate_id);
       const c = await deps.request(`/v1/memory_candidates/${id}?${deps.query()}`);
-      await deps.request(`/v1/memory_candidates/${id}/review`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: c.revision, action: "approve" }) });
+      if (item.status === "merged" && !["candidate", "conflicted"].includes(c.status)) return item;
+      if (c.conflict_id && !replaced) return item; // it differs from another memory: that choice is still open
+      if (c.conflict_id) await deps.reviewConflict(c, "new", { against: replaced.id });
+      else await deps.request(`/v1/memory_candidates/${id}/review`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: c.revision, action: "approve" }) });
       return { ...item, status: "approved", memory_id: item.candidate_id };
-    } catch (_) { return item; }
+    } catch (error) { return { ...item, status: "candidate", error }; }
   }
 
-  async function finishMemoryCapture(captured, savedMessage, pendingMessage) {
-    const item = await approveOwnCandidate(captured);
+  async function finishMemoryCapture(captured, replaced, savedMessage, pendingMessage) {
+    const item = await approveOwnCandidate(captured, replaced);
     if (["accepted", "approved"].includes(item.status) || item.memory_id) {
       deps.notice(savedMessage);
     } else if (item.status === "merged") {
       deps.notice("이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.");
+    } else if (item.error && item.error.message !== "access_denied") {
+      deps.notice(`바로 저장하지 못했어요 (${item.error.message}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.`);
     } else {
       deps.notice(pendingMessage);
     }
@@ -149,13 +155,25 @@ export function createMemoryDetail(deps) {
     await deps.reloadMemories();
   }
 
+  // The server takes no second correction while one waits on the memory, so the waiting choice comes first.
+  function waitingFirst(m) {
+    if (!m?.conflict_id) return false;
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // 기억 지도 opens 고치기 over itself
+    deps.go("memories", "conflicted");
+    const waiting = deps.state.data.conflicted.find((c) => c.conflict_id === m.conflict_id);
+    if (waiting) { deps.state.selected = waiting.id; deps.render(); deps.openDetail(); }
+    deps.notice("이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.");
+    return true;
+  }
+
   async function revertMemory(m, text, trigger) {
+    if (waitingFirst(m)) return;
     if (!await ask(`이전 내용으로 되돌릴까요?\n\n지금: “${m.text}”\n이전: “${text}”\n\n지금 내용은 변경 이력에 남아요.`)) return;
     trigger.disabled = true;
     try {
       const item = await captureMemory(text, m.kind, m, "Arkism 앱에서 사용자가 이전 내용으로 되돌림");
-      await finishMemoryCapture(item, "이전 내용으로 되돌렸어요.", "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 저장하면 되돌려져요.");
-    } catch (e) { deps.notice(`되돌리지 못했어요 (${e.message}).`); trigger.disabled = false; }
+      await finishMemoryCapture(item, m, "이전 내용으로 되돌렸어요.", "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 저장하면 되돌려져요.");
+    } catch (e) { deps.notice(captureFailure(e, `되돌리지 못했어요 (${e.message}).`)); trigger.disabled = false; }
   }
 
   // 잊기 / 지우기: the reason picker opens inside host; the memory leaves recall and stays in history with the reason.
@@ -172,9 +190,20 @@ export function createMemoryDetail(deps) {
     } }));
   }
 
+  const TEXT_BYTES = 4000; // one captured memory (capture.go validCaptureClaimFields)
+  // Two refusals a person can do something about get their own sentence.
+  function captureFailure(e, other) {
+    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.bytes.toLocaleString()}바이트인데 ${TEXT_BYTES.toLocaleString()}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.`;
+    if (e.message !== "candidate_daily_limit") return other;
+    const reset = new Date(Math.ceil(Date.now() / 864e5) * 864e5); // the count starts again at 00:00 UTC
+    return `오늘 받을 수 있는 새 기억 수를 다 썼어요. ${reset.toLocaleTimeString(globalThis.ArkismI18n?.locale() || "ko-KR", { hour: "numeric", minute: "2-digit" })}부터 다시 저장할 수 있어요.`;
+  }
+
   // 직접 추가·고치기 go through the same path as a sentence the user said in a chat (explicit_remember):
   // the server applies its own rules, and a fix names the memory it replaces.
   async function captureMemory(text, kind, replaces, why) {
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > TEXT_BYTES) throw Object.assign(new Error("text_too_long"), { bytes });
     const claim = { subject: "general", text, kind, basis: "explicit_user", reason: why || (replaces ? "Arkism 앱에서 사용자가 고침" : "Arkism 앱에서 사용자가 직접 추가") };
     if (replaces) claim.supersedes = { collection: "memories", id: replaces.id, revision: replaces.revision };
     const ev = { id: `desktop:${Date.now().toString(36)}:${crypto.randomUUID().slice(0, 8)}`, type: replaces ? "user_corrected_fact" : "explicit_remember",
@@ -205,6 +234,7 @@ export function createMemoryDetail(deps) {
 
   // 고치기 (m) or 직접 추가 (no m).
   function openMemoryFix(m) {
+    if (waitingFirst(m)) return;
     const dlg = deps.el("dialog", "crew-dialog");
     const form = deps.el("form");
     form.method = "dialog";
@@ -215,7 +245,6 @@ export function createMemoryDetail(deps) {
     const ta = deps.el("textarea");
     ta.rows = 4;
     ta.value = m?.text || "";
-    ta.maxLength = 2000;
     ta.placeholder = "보고는 결론부터 짧게 쓴다.";
     const f = deps.el("label", "field", "기억");
     f.append(ta);
@@ -242,9 +271,9 @@ export function createMemoryDetail(deps) {
       try {
         const item = await captureMemory(ta.value.trim(), m?.kind || kind.value, m);
         dlg.close();
-        await finishMemoryCapture(item, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
-          "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.");
-      } catch (error_) { deps.notice(`저장하지 못했어요 (${error_.message}).`); ok.disabled = false; }
+        await finishMemoryCapture(item, m, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
+          "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.");
+      } catch (error_) { deps.notice(captureFailure(error_, `저장하지 못했어요 (${error_.message}).`)); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -289,8 +318,8 @@ export function createMemoryDetail(deps) {
     if (c.conflict_id) {
       // 헷갈림: 지금 기억 → 새로 들어온 내용 → 이유 → 고르기.
       const correction = deps.isCorrection(c);
-      if (correction) deps.detailHead(body, `${deps.kindLabel(c.kind)} · 정정 대기`, "기존 기억을 고친 내용이 들어왔어요", "고를 때까지 에이전트는 지금 기억을 그대로 써요.");
-      else deps.detailHead(body, `${deps.kindLabel(c.kind)} · 내용이 달라요`, "기존 기억과 내용이 달라요", "어느 쪽이 맞나요?");
+      if (correction) deps.detailHead(body, `${deps.kindLabel(c.kind)} · 정정 대기`, deps.tr("기존 기억을 고친 내용이 들어왔어요"), "고를 때까지 에이전트는 지금 기억을 그대로 써요.");
+      else deps.detailHead(body, `${deps.kindLabel(c.kind)} · 내용이 달라요`, deps.tr("기존 기억과 내용이 달라요"), "어느 쪽이 맞나요?");
       if (instructionLike) body.append(deps.actionCard("AI에게 명령하는 문장처럼 보여요. 붙여 넣은 글이나 웹 문서에서 섞여 들어온 문장일 수 있어요."));
       const cmp = deps.section("지금 기억");
       const oldBox = deps.el("div", correction ? "quote diff-del" : "quote");

@@ -2,7 +2,9 @@ package memory
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestRestoreMemoryBringsBackADeletedMemory(t *testing.T) {
@@ -41,5 +43,34 @@ func TestRestoreMemoryBringsBackADeletedMemory(t *testing.T) {
 	}
 	if _, err = f.svc.RestoreMemory(testCtx, f.human, "missing", MemoryRestoreInput{Scope: scopeA, ExpectedRevision: 1}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing memory", err)
+	}
+}
+
+// 지운 기억 and 보관된 기억 show what left last on top, however old the memory is.
+func TestRemovedMemoriesListLastDeletedFirst(t *testing.T) {
+	f := newFixture(t)
+	saved := []Record{}
+	for _, text := range []string{"first saved", "second saved", "third saved"} {
+		saved = append(saved, f.activeMemory(text))
+		time.Sleep(2 * time.Millisecond)
+	}
+	want := []string{}
+	for _, m := range []Record{saved[2], saved[0], saved[1]} { // deleted in this order
+		if _, err := f.svc.Transition(testCtx, f.human, colMemories, m.ID, ChangeInput{Scope: scopeA, ExpectedRevision: m.Revision, Status: "rejected", ReasonCode: "wrong"}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Millisecond)
+		want = append([]string{m.ID}, want...)
+	}
+	page, err := f.svc.QueryMemoryCatalog(testCtx, f.human, CatalogQueryInput{Scope: scopeA, State: "removed"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, m := range page.Items {
+		got = append(got, m.ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

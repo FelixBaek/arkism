@@ -50,10 +50,11 @@ test("delivery state names done, retry, failed and waiting deliveries", () => {
 test("tag rows mark session tags; tag change refuses bad names and spots merges", () => {
   const rows = management.tagRows({ items: [{ tag: "work", count: 3 }, { tag: "home", count: 1 }, { tag: "session:abc", count: 9 }, { tag: "" }] });
   assert.equal(rows.find((r) => r.tag === "session:abc").system, true);
-  for (const to of ["", "work", "session:x", "a b", "a,b", "x".repeat(65)]) assert.equal(management.tagChange(rows, "work", to), null, to);
+  for (const to of ["", "work", " work ", "session:x", "a,b", "x".repeat(65)]) assert.equal(management.tagChange(rows, "work", to), null, to);
   assert.equal(management.tagChange(rows, "session:abc", "x"), null);
   assert.deepEqual(management.tagChange(rows, "work", "home"), { from: "work", to: "home", merge: true, moving: 3, into: 1 });
   assert.equal(management.tagChange(rows, "work", "job").merge, false);
+  assert.equal(management.tagChange(rows, "work", "hotel  reservation").to, "hotel reservation");
 });
 
 test("stat tiles read totals and leave unknown values empty", () => {

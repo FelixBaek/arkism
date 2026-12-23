@@ -33,7 +33,7 @@ async function setup({caps = {}, routes = {}, ...overrides} = {}) {
     el, raw: node => node, facts: rows => el("dl", "", rows.flat().join(" ")),
     section: (title, meta) => el("section", "", title + (meta ? ` ${meta}` : "")),
     actionCard: (text, ...buttons) => { const card = el("div", "card", text); card.append(...buttons); return card; },
-    button: (text, cls, icon, onClick) => Object.assign(el("button", cls, text), {onClick}),
+    button: (text, cls, icon, onClick) => { const node = Object.assign(el("button", cls, text), {onClick}); return Object.assign(node, {click: () => click(node)}); },
     detailShell: () => shell, detailHead: (body, ...head) => body.append(el("header", "", head.join(" | "))),
     usageOf: () => ({last: "2026-10-01", label7: 2, d30: 5}), memStat: () => ({injected: 3, used: 0}),
     memUse: () => ({days: 7}), kindLabel: kind => kind, originOf: () => "chat", shortDate: when => String(when || "-").slice(0, 10),
@@ -268,13 +268,20 @@ test("tags are added and removed one at a time; system tags stay out of reach", 
   assert.deepEqual(h.calls.find(([route]) => route === "/v1/memories/m1/tags")[1], {scope: {workspace_id: "w"}, expected_revision: 4, remove: ["보고"]});
   assert.equal(h.notices.at(-1), "태그를 뺐어요.");
   const [field] = inputs(h.shell).filter(node => node.attrs["aria-label"] === "추가할 태그");
-  for (const bad of ["두 단어", "sys:x", "보고"]) {
+  for (const bad of ["하나, 둘", "sys:x", "보고"]) {
     field.value = bad; click(find(h.shell, "태그 추가")); await settle();
     assert.ok(field.validity, `${bad} is refused before it is sent`);
   }
   assert.equal(h.calls.filter(([route]) => route.endsWith("/tags")).length, 1);
   field.value = " 주간 "; click(find(h.shell, "태그 추가")); await settle();
   assert.deepEqual(h.calls.filter(([route]) => route.endsWith("/tags")).at(-1)[1], {scope: {workspace_id: "w"}, expected_revision: 4, add: ["주간"]});
+  // a tag of several words, sent by Enter; the Enter that ends a Hangul syllable sends nothing
+  field.value = "hotel  reservation";
+  const enter = (init) => { let stopped = false; field.listeners.keydown({key: "Enter", preventDefault() { stopped = true; }, ...init}); return stopped; };
+  assert.equal(enter({isComposing: true}), false); await settle();
+  assert.equal(h.calls.filter(([route]) => route.endsWith("/tags")).length, 2);
+  assert.equal(enter({}), true); await settle();
+  assert.deepEqual(h.calls.filter(([route]) => route.endsWith("/tags")).at(-1)[1].add, ["hotel reservation"]);
 });
 
 test("reach and tag edits stay hidden without the right, on a waiting correction, and off active memories", async () => {
