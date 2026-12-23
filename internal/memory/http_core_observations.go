@@ -19,7 +19,7 @@ func queryLimit(r *http.Request) (int, error) {
 	return n, nil
 }
 
-type mentalModelDeleteInput struct {
+type MentalModelDeleteInput struct {
 	Scope            Scope `json:"scope"`
 	ExpectedRevision int64 `json:"expected_revision"`
 }
@@ -101,7 +101,7 @@ func registerMentalModelsHTTP(mux routeRegistrar, s *Service) {
 		respond(w, v, e)
 	})
 	mux.HandleFunc("DELETE /v1/mental-models/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var in mentalModelDeleteInput
+		var in MentalModelDeleteInput
 		if !decode(w, r, &in) {
 			return
 		}

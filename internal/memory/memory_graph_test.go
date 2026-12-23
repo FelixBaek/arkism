@@ -347,7 +347,7 @@ func checkGraphMap(t *testing.T, svc *Service, token string) {
 		t.Fatal("map cap", len(g.Nodes), g.Truncated, g.NodesTruncated, e)
 	}
 	for _, bad := range []MemoryGraphQuery{{Scope: scopeA, MemoryID: "c"}, {Scope: scopeA, Depth: 1}, {Scope: scopeA, Limit: memoryGraphMapNodes + 1}} {
-		if _, e = svc.MemoryGraphMap(testCtx, token, bad); e != ErrInvalid {
+		if _, e = svc.MemoryGraphMap(testCtx, token, bad); !errors.Is(e, ErrInvalid) {
 			t.Fatal("bad map query", bad, e)
 		}
 	}

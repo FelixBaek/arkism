@@ -118,8 +118,11 @@ func memoryAtBinding(in MemoryAtInput) string {
 }
 func normalizeMemoryAt(in MemoryAtInput) (MemoryAtInput, MemoryListInput, error) {
 	list, _, e := normalizeMemoryList(MemoryListInput{Scope: in.Scope, Query: in.Query, Kind: in.Kind, Limit: in.Limit, IncludeInactive: true, FoldQuery: true})
-	if e != nil || in.AsOf.IsZero() || in.AsOf.After(time.Now()) {
-		return in, list, ErrInvalid
+	if e != nil {
+		return in, list, e
+	}
+	if in.AsOf.IsZero() || in.AsOf.After(time.Now()) {
+		return in, list, invalidf("as_of: required, a time that has passed")
 	}
 	in.AsOf = in.AsOf.UTC()
 	valid := in.AsOf
@@ -127,18 +130,18 @@ func normalizeMemoryAt(in MemoryAtInput) (MemoryAtInput, MemoryListInput, error)
 		valid = in.ValidAt.UTC()
 	}
 	if in.ValidAt = &valid; valid.Year() < 1970 || valid.Year() > 9999 {
-		return in, list, ErrInvalid
+		return in, list, invalidf("valid_at: must be in the years 1970 to 9999")
 	}
 	in.Query = list.Query
 	in.Limit = list.Limit
 	if in.Cursor != "" {
 		if len(in.Cursor) > 2048 {
-			return in, list, ErrInvalid
+			return in, list, errPageCursor
 		}
 		raw, e := base64.RawURLEncoding.Strict().DecodeString(in.Cursor)
 		var c memoryCursor
 		if e != nil || json.Unmarshal(raw, &c) != nil || c.Binding != memoryAtBinding(in) || structuredText(c) != string(raw) || !validRunLabel(c.ID, 256) || containsSecret(c.ID) {
-			return in, list, ErrInvalid
+			return in, list, errPageCursor
 		}
 		list.Cursor = memoryListCursor(list, c.ID)
 	}

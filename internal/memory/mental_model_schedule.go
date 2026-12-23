@@ -211,8 +211,8 @@ func (s *Service) PreviewCron(ctx context.Context, token string, in CronPreviewI
 		in.Count = 5
 	}
 	c, err := crewrun.ParseCron(in.Cron)
-	if err != nil || in.Count < 1 || in.Count > mmCronPreviewMax || !validScope(in.Scope) {
-		return CronPreview{}, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), fieldRule{err == nil, "cron", "must be five fields (minute hour day month weekday) such as 0 9 * * 1"}, rangeRule("count", in.Count, 1, mmCronPreviewMax)); err != nil {
+		return CronPreview{}, err
 	}
 	if _, err := s.authorize(ctx, token, "read:"+colMentalModels, in.Scope, "", ""); err != nil {
 		return CronPreview{}, err
@@ -235,8 +235,8 @@ func (s *Service) PreviewCron(ctx context.Context, token string, in CronPreviewI
 // ClearMentalModel empties the approved text and any draft but keeps the topic, its
 // trigger and its history (a "cleared" entry records who cleared it). People only.
 func (s *Service) ClearMentalModel(ctx context.Context, token, id string, in MentalModelReviewInput) (MentalModelView, error) {
-	if !validRunLabel(id, 256) || in.ExpectedRevision < 1 || len(in.Reason) > 500 {
-		return MentalModelView{}, ErrInvalid
+	if err := checkFields(idRule(id), revisionRule(in.ExpectedRevision), fieldRule{len(in.Reason) <= 500, "reason", "at most 500 bytes"}); err != nil {
+		return MentalModelView{}, err
 	}
 	d, err := s.derivedHuman(ctx, token, colMentalModels, in.Scope, id)
 	if err != nil {

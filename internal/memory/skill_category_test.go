@@ -39,7 +39,7 @@ func TestSkillRouteWithCategoryStaysWithinSearchLimit(t *testing.T) {
 		t.Fatal("a category route failed:", err)
 	}
 	in := SearchInput{Scope: scopeA, Query: "design review", Limit: categoryPool(SearchInput{Category: "engineering"})}
-	if !boundSearchInput(&in) {
+	if err := boundSearchInput(&in); err != nil {
 		t.Fatal("the category pool is outside the search limit:", in.Limit)
 	}
 }

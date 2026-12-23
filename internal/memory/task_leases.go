@@ -15,6 +15,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -90,8 +91,10 @@ func taskLeaseHolder(principal, agent, session string) string {
 // leaseCaller checks the input and authorizes a lease call, returning the
 // caller's holder identity.
 func (s *Service) leaseCaller(ctx context.Context, token string, in TaskLeaseInput) (string, TaskLeaseStore, error) {
-	if !validScope(in.Scope) || !validWorkCheckpointString(in.ResourceKey, taskLeaseKeyMax) || !validTaskLeaseLabel(in.SessionID) {
-		return "", nil, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope),
+		fieldRule{validWorkCheckpointString(in.ResourceKey, taskLeaseKeyMax), "resource_key", fmt.Sprintf("1 to %d bytes with no space around it", taskLeaseKeyMax)},
+		fieldRule{validTaskLeaseLabel(in.SessionID), "session_id", "at most 128 bytes with no space around it"}); err != nil {
+		return "", nil, err
 	}
 	if containsSecret(in.ResourceKey) || containsSecret(structuredText(in.Scope)) {
 		return "", nil, ErrSecretDetected
@@ -152,8 +155,8 @@ func (s *Service) ListTaskLeases(ctx context.Context, token string, scope Scope,
 	if limit == 0 {
 		limit = 50
 	}
-	if !validScope(scope) || limit < 1 || limit > taskLeaseListMax {
-		return out, ErrInvalid
+	if err := checkFields(scopeRule(scope), rangeRule("limit", limit, 1, taskLeaseListMax)); err != nil {
+		return out, err
 	}
 	if _, err := s.authorize(ctx, token, "read:"+colWorkCheckpoints, scope, "", ""); err != nil {
 		return out, err
@@ -192,7 +195,7 @@ func taskLeaseRoutes(mux routeRegistrar, s *Service) {
 		if v := r.URL.Query().Get("limit"); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil {
-				respond(w, nil, ErrInvalid)
+				respond(w, nil, checkFields(rangeRule("limit", 0, 1, taskLeaseListMax)))
 				return
 			}
 			limit = n

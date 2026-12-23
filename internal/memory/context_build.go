@@ -52,9 +52,9 @@ type ContextPack struct {
 }
 
 func (s *Service) BuildContext(ctx context.Context, token string, in ContextBuildInput) (ContextPack, error) {
-	maxItems, budget, ok := contextBuildLimits(in)
-	if !ok {
-		return ContextPack{}, ErrInvalid
+	maxItems, budget, err := contextBuildLimits(in)
+	if err != nil {
+		return ContextPack{}, err
 	}
 	view, err := freezeContextView(in.Scope, in.ContextView)
 	if err != nil {
@@ -80,7 +80,7 @@ func (s *Service) BuildContext(ctx context.Context, token string, in ContextBuil
 	}
 	if in.Agent != "" {
 		if in.TokenEncoding != "cl100k_base" && in.TokenEncoding != "o200k_base" {
-			return ContextPack{}, ErrInvalid
+			return ContextPack{}, invalidf("token_encoding: must be cl100k_base or o200k_base")
 		}
 		bundle, err := s.pinnedContext(ctx, token, in, maxItems, budget)
 		if err != nil {
@@ -98,9 +98,9 @@ func (s *Service) BuildContext(ctx context.Context, token string, in ContextBuil
 // contextBuildLimits validates the agent and size options and returns the item
 // limit and token budget. Without budget_tokens the space's recall budget
 // applies (read in directivesFirst, after validation).
-func contextBuildLimits(in ContextBuildInput) (maxItems, budget int, ok bool) {
+func contextBuildLimits(in ContextBuildInput) (maxItems, budget int, err error) {
 	if in.Agent != "" && (in.ConversationContext || in.WholeItems || in.BestEffortLanes || in.TemporalWindow != nil || in.TemporalWindows != nil) {
-		return 0, 0, false
+		return 0, 0, invalidf("agent: not with conversation_context, whole_items, best_effort_lanes or a temporal window")
 	}
 	maxItems, budget = 6, 2000
 	if in.MaxItems != nil {
@@ -109,10 +109,8 @@ func contextBuildLimits(in ContextBuildInput) (maxItems, budget int, ok bool) {
 	if in.BudgetTokens != nil {
 		budget = *in.BudgetTokens
 	}
-	if maxItems < 3 || maxItems > 8 || budget < 1 || budget > 64000 || in.TokenEncoding == "" {
-		return 0, 0, false
-	}
-	return maxItems, budget, true
+	return maxItems, budget, checkFields(rangeRule("max_items", maxItems, 3, 8), rangeRule("budget_tokens", budget, 1, 64000),
+		fieldRule{in.TokenEncoding != "", "token_encoding", "required, cl100k_base or o200k_base"})
 }
 
 // directivesFirst validates the search before any service call, then packs the
@@ -122,8 +120,8 @@ func (s *Service) directivesFirst(ctx context.Context, token string, search *Sea
 	if _, err := prepareSearchInput(&probe); err != nil {
 		return nil, err
 	}
-	if !boundSearchInput(&probe) {
-		return nil, ErrInvalid
+	if err := boundSearchInput(&probe); err != nil {
+		return nil, err
 	}
 	settings, err := s.searchSpaceSettings(ctx, token, search.Scope)
 	if err != nil {

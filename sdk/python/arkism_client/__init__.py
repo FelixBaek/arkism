@@ -623,10 +623,6 @@ class ArkismClient(BaseClient):
         """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied"""
         return self.request("POST", "/v1/agent_tools", None, body)
 
-    def get_v1_agent_tools_handoff(self, query=None):
-        """GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools)"""
-        return self.request("GET", "/v1/agent_tools/handoff", query, None)
-
     def post_v1_agent_tools_requests(self, body=None):
         """POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)"""
         return self.request("POST", "/v1/agent_tools/requests", None, body)
@@ -2035,9 +2031,9 @@ class ArkismClient(BaseClient):
         """GET /v1/mental-models — Mental models of the scope, paginated (read:mental_models)"""
         return self.request("GET", "/v1/mental-models", query, None)
 
-    def post_v1_mental_models(self):
+    def post_v1_mental_models(self, body=None):
         """POST /v1/mental-models — Create a mental model (a person's is active; an agent's, or one sent with proposed true, is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)"""
-        return self.request("POST", "/v1/mental-models", None, None)
+        return self.request("POST", "/v1/mental-models", None, body)
 
     def get_v1_mental_models_by_id(self, id, query=None):
         """GET /v1/mental-models/{id} — One mental model"""

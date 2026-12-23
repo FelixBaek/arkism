@@ -355,8 +355,11 @@ func (s *Service) ListMentalModels(ctx context.Context, token string, scope Scop
 		status = statusActive
 	}
 	offset, ok := parseOffsetCursor(cursor, mmListLimit)
-	if !validScope(scope) || limit < 1 || limit > mmPageMax || !ok || status != statusActive && status != obsProposed {
-		return MentalModelPage{}, ErrInvalid
+	if err := checkFields(scopeRule(scope), rangeRule("limit", limit, 1, mmPageMax), oneOfRule("status", status, statusActive, obsProposed)); err != nil {
+		return MentalModelPage{}, err
+	}
+	if !ok {
+		return MentalModelPage{}, errPageCursor
 	}
 	if _, err := s.authorize(ctx, token, "read:"+colMentalModels, scope, "", ""); err != nil {
 		return MentalModelPage{}, err
@@ -416,8 +419,8 @@ func (s *Service) updateMentalModel(ctx context.Context, token, id string, in Me
 	if err := validMentalModelInput(in); err != nil {
 		return MentalModelView{}, err
 	}
-	if in.ExpectedRevision < 1 || !validRunLabel(id, 256) || in.Proposed {
-		return MentalModelView{}, ErrInvalid
+	if err := checkFields(idRule(id), revisionRule(in.ExpectedRevision), fieldRule{!in.Proposed, "proposed", "only for a new model"}); err != nil {
+		return MentalModelView{}, err
 	}
 	d, err := s.derivedHuman(ctx, token, colMentalModels, in.Scope, id)
 	if err != nil {
@@ -442,8 +445,8 @@ func (s *Service) updateMentalModel(ctx context.Context, token, id string, in Me
 }
 
 func (s *Service) DeleteMentalModel(ctx context.Context, token string, scope Scope, id string, expected int64) error {
-	if expected < 1 || !validRunLabel(id, 256) {
-		return ErrInvalid
+	if err := checkFields(idRule(id), revisionRule(expected)); err != nil {
+		return err
 	}
 	d, err := s.derivedHuman(ctx, token, colMentalModels, scope, id)
 	if err != nil {
@@ -521,8 +524,8 @@ func (s *Service) RefreshMentalModel(ctx context.Context, token, id string, in M
 }
 
 func (s *Service) refreshMentalModelByID(ctx context.Context, token, id string, in MentalModelRefreshInput) (MentalModelView, error) {
-	if !validRunLabel(id, 256) {
-		return MentalModelView{}, ErrInvalid
+	if err := checkFields(idRule(id)); err != nil {
+		return MentalModelView{}, err
 	}
 	d, err := s.derivedWriter(ctx, token, colMentalModels, in.Scope, id)
 	if err != nil {
@@ -694,8 +697,8 @@ func (s *Service) citedSummaryDraft(ctx context.Context, token string, d Decisio
 
 // ReviewMentalModel: a person approves the draft (it becomes the active revision) or rejects it.
 func (s *Service) ReviewMentalModel(ctx context.Context, token, id string, in MentalModelReviewInput) (MentalModelView, error) {
-	if !validRunLabel(id, 256) || in.ExpectedRevision < 1 || (in.Action != mmReviewApprove && in.Action != mmReviewReject) || utf8.RuneCountInString(in.Reason) > 500 {
-		return MentalModelView{}, ErrInvalid
+	if err := checkFields(idRule(id), revisionRule(in.ExpectedRevision), oneOfRule("action", in.Action, mmReviewApprove, mmReviewReject), fieldRule{utf8.RuneCountInString(in.Reason) <= 500, "reason", "at most 500 characters"}); err != nil {
+		return MentalModelView{}, err
 	}
 	d, err := s.derivedHuman(ctx, token, colMentalModels, in.Scope, id)
 	if err != nil {

@@ -18,14 +18,14 @@ type MemoryExpiryInput struct {
 }
 
 func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in MemoryExpiryInput) (Record, error) {
-	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.ExpectedRevision < 1 || !validRunLabel(id, 256) || containsSecret(id) {
-		return Record{}, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), noSecretRule("scope", structuredText(in.Scope)), revisionRule(in.ExpectedRevision), idRule(id), noSecretRule("id", id)); err != nil {
+		return Record{}, err
 	}
 	now := time.Now().UTC()
 	if in.ExpiresAt != nil {
 		at := in.ExpiresAt.UTC().Truncate(time.Millisecond)
 		if at.Year() > 9999 {
-			return Record{}, ErrInvalid
+			return Record{}, invalidf("expires_at: must be before the year 10000")
 		}
 		in.ExpiresAt = &at
 	}
@@ -53,7 +53,7 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 			return ErrConflict
 		}
 		if in.ExpiresAt != nil && !in.ExpiresAt.After(now) && (r.ValidToProposal == nil || !r.ValidToProposal.At.Equal(*in.ExpiresAt)) {
-			return ErrInvalid
+			return invalidf("expires_at: must be later than now")
 		}
 		r.ExpiresAt, r.ValidToProposal = in.ExpiresAt, nil
 		r.Revision++

@@ -757,7 +757,166 @@ export type WireResponseExtractedClaim = { "content": string; "kind": string; "s
 export type WireResponseExtractedCause = { "cause": number; "effect": number; "reason": string };
 export type WireRequestURLMemoriesInput = { "scope"?: WireRequestScope; "url"?: string; "dry_run"?: boolean; "context"?: string; "timestamp"?: ((string | null)); "tags"?: Array<string>; "strategy"?: string };
 export type WireResponseSavedFrom = { "agent"?: string; "channel"?: string; "app"?: string; "host"?: string };
+export type WireRequestAgentToolsReport = { "skill_install_receipts"?: ((((Array<WireRequestSkillInstallReceipt> | null)) | null)); "scope"?: WireRequestScope; "servers"?: ((Array<WireRequestAgentToolEntry> | null)); "plugins"?: ((Array<WireRequestAgentToolEntry> | null)); "results"?: ((Array<WireRequestAgentToolResult> | null)); "skill_checks"?: ((((Array<WireRequestSkillCheck> | null)) | null)); "skill_check_tools"?: string; "agents"?: ((((Array<WireRequestAgentInfo> | null)) | null)); "shared_dirs"?: ((((Array<string> | null)) | null)); "memory_use"?: ((WireRequestMemoryUseStats | null)); "memory_use_30"?: ((WireRequestMemoryUseStats | null)); "skill_updates"?: ((((Array<WireRequestSkillUpdate> | null)) | null)); "pc_links"?: ((((Array<WireRequestPCLink> | null)) | null)); "skill_repos"?: ((((Array<WireRequestSkillRepo> | null)) | null)); "analysis_run"?: ((WireRequestAnalysisRun | null)); "extractor"?: ((WireRequestExtractor | null)); "pc_capture_analysis"?: ((((Array<WireRequestPCCaptureAnalysis> | null)) | null)) };
+export type WireRequestSkillInstallReceipt = { "file"?: string; "repository"?: string; "commit"?: string; "content_hash"?: string; "upstream_file"?: string };
+export type WireRequestAgentToolEntry = { "name"?: string; "transport"?: string; "target"?: string; "agents"?: (({ [key: string]: string } | null)); "note"?: string; "login"?: { [key: string]: string }; "tools"?: Array<WireRequestAgentTool>; "calls"?: ((WireRequestAgentToolCalls | null)); "version"?: string; "desc"?: string; "contents"?: Array<WireRequestPluginItem> };
+export type WireRequestAgentTool = { "name"?: string; "desc"?: string; "risky"?: boolean };
+export type WireRequestAgentToolCalls = { "today"?: number; "recent"?: Array<WireRequestAgentToolCall> };
+export type WireRequestAgentToolCall = { "tool"?: string; "ok"?: boolean; "at"?: string };
+export type WireRequestPluginItem = { "kind"?: string; "name"?: string; "desc"?: string };
+export type WireRequestSkillCheck = { "agent"?: string; "name"?: string; "path"?: string; "quality_score"?: ((number | null)); "quality_grade"?: string; "risk_score"?: ((number | null)); "verdict"?: string; "findings"?: number; "top_findings"?: Array<string>; "scanned_at"?: string; "error"?: string };
 export type WireResponseSkillSecurityCheck = { "verdict": string; "top_findings"?: Array<string> };
+export type WireRequestAgentInfo = { "id"?: string; "name"?: string; "skills_dirs"?: ((Array<string> | null)); "chats_dir"?: string; "found"?: boolean; "enabled"?: boolean; "custom"?: boolean; "skills"?: number; "version"?: string };
+export type WireRequestMemoryUseStats = { "days"?: number; "sessions"?: number; "injections"?: number; "used"?: number; "items"?: ((Array<WireRequestMemoryUseStat> | null)); "inject_sessions"?: number; "inject_chars"?: number; "estimated"?: number; "unused_after"?: number };
+export type WireRequestMemoryUseStat = { "id"?: string; "injected"?: number; "used"?: number; "estimated"?: number; "unreceipted"?: number; "unused"?: boolean };
+export type WireRequestSkillUpdate = { "name"?: string; "repo"?: string; "from"?: string; "to"?: string; "commits"?: number };
+export type WireRequestPCLink = { "agent"?: string; "last_seen"?: ((string | null)); "failing"?: boolean; "pending"?: number };
+export type WireRequestSkillRepo = { "repo"?: string; "remote"?: string; "head"?: string; "behind"?: number; "checked_at"?: string };
+export type WireRequestAnalysisRun = { "at"?: string; "jobs"?: number; "done"?: number; "candidates"?: number; "waiting"?: number; "dropped"?: number; "parked"?: number; "failed"?: number; "reason"?: string; "error"?: string; "last_done_at"?: ((string | null)); "last_done_candidates"?: ((number | null)) };
+export type WireRequestExtractor = { "model"?: string; "cli"?: string; "state"?: string; "clis"?: { [key: string]: string }; "pc"?: ((boolean | null)); "transport"?: string };
+export type WireRequestPCCaptureAnalysis = { "agent"?: string; "at"?: ((string | null)); "unknown"?: boolean; "jobs"?: number; "done"?: number; "candidates"?: number; "waiting"?: number; "failed"?: number; "parked"?: number; "dropped"?: number; "failure"?: string };
+export type WireRequestAgentToolSwitch = { "scope"?: WireRequestScope; "agent"?: string; "kind"?: string; "name"?: string; "enabled"?: boolean; "skills_dir"?: string; "chats_dir"?: string; "command"?: Array<string>; "url"?: string; "targets"?: Array<string>; "update"?: boolean; "zip"?: string };
+export type WireRequestAgentToolLogin = { "scope"?: WireRequestScope; "status"?: string; "auth_url"?: string; "error"?: string; "callback"?: string };
+export type WireRequestPromptInput = { "scope"?: WireRequestScope; "prompt"?: WireRequestImagePrompt };
+export type WireRequestImagePrompt = { "title"?: string; "kind"?: string; "engine"?: string; "prompt"?: string; "negative"?: string; "size"?: string; "count"?: number; "seed"?: string; "script_name"?: string; "script"?: string; "tags"?: Array<string>; "experts"?: Array<string>; "images"?: Array<string> };
+export type WireRequestPromptUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "prompt"?: ((WireRequestImagePrompt | null)); "archive"?: boolean };
+export type WireRequestMaintenanceInput = { "scope"?: WireRequestScope; "proposal"?: WireRequestMaintenanceProposal };
+export type WireRequestMaintenanceProposal = { "type"?: string; "keep"?: WireRequestRef; "retire"?: WireRequestRef; "memory"?: ((WireRequestRef | null)); "evidence"?: ((WireRequestMaintenanceEvidence | null)); "change"?: ((WireRequestChangeRequest | null)); "reason"?: string; "decision"?: string; "decided_by"?: string; "decided_at"?: ((string | null)) };
+export type WireRequestMaintenanceEvidence = { "samples"?: number; "passed"?: number; "pass_rate"?: number };
+export type WireRequestChangeRequest = { "action"?: string; "target"?: string; "revision"?: number; "params"?: ({ [key: string]: unknown } | Array<unknown> | string | number | boolean | null) };
+export type WireRequestMaintenanceDecision = { "scope"?: WireRequestScope; "expected_revision"?: number; "decision"?: string; "reason_code"?: string; "reason"?: string; "confirm"?: string };
+export type WireRequestDreamUndoInput = { "scope"?: WireRequestScope; "change"?: ((number | null)) };
+export type WireRequestPinInjectInput = { "scope"?: WireRequestScope; "agent"?: string; "destination"?: string };
+export type WireRequestSpaceAliasInput = { "alias"?: string };
+export type WireRequestSpaceCloneInput = { "target"?: WireRequestScope; "include"?: Array<string>; "parts"?: Array<string>; "import_as"?: string };
+export type WireRequestSpaceDeleteBatchInput = { "spaces"?: ((Array<WireRequestSpaceDeleteItem> | null)) };
+export type WireRequestSpaceDeleteItem = { "project_id"?: string; "confirm"?: string };
+export type WireRequestSpaceRenameInput = { "project_id"?: string; "execute"?: boolean };
+export type WireRequestSpaceExportInput = { "include"?: Array<string>; "parts"?: Array<string>; "template"?: boolean; "document_ids"?: Array<string> };
+export type WireRequestSpaceImportInput = { "bundle"?: string; "import_as"?: string; "default_template"?: boolean; "as_template"?: boolean; "document_conflict"?: string };
+export type WireRequestMergeSubmitInput = { "scope"?: WireRequestScope; "pool_id"?: string; "pool_revision"?: number; "generator"?: ((WireRequestGenerator | null)); "verdicts"?: ((Array<WireRequestMergeVerdict> | null)); "usage"?: ((WireRequestModelCallUsage | null)) };
+export type WireRequestMergeVerdict = { "candidate_id"?: string; "action"?: string; "target_ids"?: Array<string>; "reason_code"?: string; "reason"?: string };
+export type WireRequestMergePoolInput = { "scope"?: WireRequestScope; "limit"?: number; "k"?: number };
+export type WireRequestMergeDecision = { "scope"?: WireRequestScope; "expected_revision"?: number; "decision"?: string; "content"?: string };
+export type WireRequestCrewInput = { "scope"?: WireRequestScope; "crew"?: WireRequestCrew };
+export type WireRequestCrew = { "flow_policy"?: ((WireRequestFlowPolicy | null)); "research"?: ((WireRequestCrewResearch | null)); "type"?: string; "name"?: string; "handle"?: string; "role"?: string; "category"?: string; "avatar"?: ((WireRequestCrewAvatar | null)); "instructions"?: string; "model"?: string; "effort"?: string; "run_mode"?: string; "skills"?: Array<string>; "tools"?: Array<string>; "agents"?: Array<string>; "skill_rules"?: Array<WireRequestCrewSkillRule>; "skills_off"?: Array<string>; "file_name"?: string; "install"?: Array<string>; "memory"?: { [key: string]: string }; "scripts"?: Array<WireRequestCrewScript>; "template"?: string; "trigger"?: ((WireRequestCrewTrigger | null)); "enabled"?: boolean; "limits"?: ((WireRequestCrewLimits | null)); "graph"?: ((WireRequestCrewGraph | null)); "cover"?: ((WireRequestCrewCover | null)); "goal"?: ((WireRequestCrewGoal | null)); "notify"?: ((WireRequestCrewNotify | null)); "model_mode"?: string; "fallback_model"?: string; "image_model"?: string; "temperature"?: ((number | null)); "max_output_tokens"?: number; "output_format"?: string; "file_edits"?: string; "workflow"?: string; "backend"?: string; "budget"?: ((WireRequestCrewBudget | null)); "pinned"?: Array<WireRequestCrewPin>; "members"?: Array<WireRequestCrewMember>; "mode"?: string; "ending"?: ((WireRequestCrewEnding | null)); "context"?: Array<WireRequestCrewContextRef>; "templates"?: Array<WireRequestCrewMeetingTemplate>; "discord_mirror"?: boolean };
+export type WireRequestFlowPolicy = { "max_depth"?: number; "max_children"?: number; "max_concurrent"?: number; "max_tokens"?: number; "max_cost_usd"?: number };
+export type WireRequestCrewResearch = { "quick_node"?: string; "deep_node"?: string; "deep_alias"?: string; "evidence_strategy"?: string; "helper_origin"?: string };
+export type WireRequestCrewAvatar = { "art"?: string; "bg"?: string };
+export type WireRequestCrewSkillRule = { "field"?: string; "value"?: string };
+export type WireRequestCrewScript = { "name"?: string; "desc"?: string; "lang"?: string; "code"?: string };
+export type WireRequestCrewTrigger = { "kind"?: string; "cron"?: string; "label"?: string };
+export type WireRequestCrewLimits = { "max_steps"?: number; "max_minutes"?: number };
+export type WireRequestCrewGraph = { "nodes"?: ((Array<WireRequestCrewNode> | null)); "edges"?: ((Array<WireRequestCrewEdge> | null)) };
+export type WireRequestCrewNode = { "id"?: string; "type"?: string; "title"?: string; "x"?: number; "y"?: number; "config"?: { [key: string]: string } };
+export type WireRequestCrewEdge = { "from"?: string; "port"?: string; "to"?: string; "max"?: number };
+export type WireRequestCrewCover = { "id"?: string; "url"?: string; "thumb"?: string; "author"?: string; "author_url"?: string };
+export type WireRequestCrewGoal = { "task"?: string; "done"?: string; "output"?: string };
+export type WireRequestCrewNotify = { "channels"?: Array<WireRequestCrewNotifyChannel>; "moments"?: Array<string> };
+export type WireRequestCrewNotifyChannel = { "kind"?: string; "channel"?: string; "when"?: string };
+export type WireRequestCrewBudget = { "monthly_usd"?: number; "ask_over_usd"?: number };
+export type WireRequestCrewPin = { "collection"?: string; "id"?: string; "revision"?: number; "injection"?: string; "priority"?: number };
+export type WireRequestCrewMember = { "agent_id"?: string; "order"?: number; "role"?: string; "focus"?: string; "model_override"?: string };
+export type WireRequestCrewEnding = { "max_rounds"?: number; "token_cap"?: number; "end_on_all_approved"?: boolean; "end_on_moderator"?: boolean };
+export type WireRequestCrewContextRef = { "collection"?: string; "id"?: string; "title"?: string; "share"?: string };
+export type WireRequestCrewMeetingTemplate = { "key"?: string; "name"?: string; "prompt"?: string; "overrides"?: ((WireRequestCrewTemplateOverrides | null)) };
+export type WireRequestCrewTemplateOverrides = { "mode"?: string; "ending"?: ((WireRequestCrewEnding | null)) };
+export type WireRequestCrewUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "crew"?: ((WireRequestCrew | null)); "archive"?: boolean };
+export type WireRequestCrewAssistInput = { "request_id"?: string; "scope"?: WireRequestScope; "assist"?: WireRequestCrewAssist };
+export type WireRequestCrewAssist = { "local_preview"?: boolean; "kind"?: string; "persona"?: string; "expert"?: string; "prompt"?: string; "lang"?: string; "status"?: string; "output"?: string; "model"?: string; "error"?: string; "trace"?: ((WireRequestCrewAssistTrace | null)) };
+export type WireRequestCrewAssistTrace = { "backend"?: string; "task_id"?: string; "state"?: string; "requested_model"?: string; "model"?: string; "not_applied"?: Array<string>; "context"?: Array<string>; "usage"?: string; "fallback"?: boolean };
+export type WireRequestCrewAssistResult = { "scope"?: WireRequestScope; "status"?: string; "output"?: string; "model"?: string; "error"?: string; "trace"?: ((WireRequestCrewAssistTrace | null)) };
+export type WireRequestUnsplashUseInput = { "scope"?: WireRequestScope };
+export type WireRequestCrewRunInput = { "request_id"?: string; "scope"?: WireRequestScope; "run"?: WireRequestCrewRun };
+export type WireRequestCrewRun = { "result_revision"?: number; "effects"?: { [key: string]: string }; "source_type"?: string; "root_id"?: string; "parent_id"?: string; "parent_node_id"?: string; "depth"?: number; "children"?: { [key: string]: WireRequestFlowChildRef }; "definitions"?: { [key: string]: WireRequestFlowDefinition }; "policy"?: ((WireRequestFlowPolicy | null)); "research_mode"?: string; "cancel_requested"?: boolean; "invocation_mode"?: string; "definition"?: ((WireRequestCrew | null)); "crew_id"?: string; "crew_revision"?: number; "trigger"?: string; "status"?: string; "input"?: string; "nodes"?: (({ [key: string]: WireRequestCrewRunNode } | null)); "waiting"?: ((WireRequestCrewRunWaiting | null)); "decisions"?: { [key: string]: WireRequestCrewRunDecision }; "summary"?: string; "only"?: string; "loops"?: { [key: string]: number }; "deadline"?: ((string | null)); "origin"?: ((WireRequestCrewRunOrigin | null)) };
+export type WireRequestFlowChildRef = { "kind"?: string; "id"?: string; "crew_id"?: string; "node_id"?: string; "attempt"?: number; "required"?: boolean };
+export type WireRequestFlowDefinition = { "id"?: string; "revision"?: number; "crew"?: WireRequestCrew };
+export type WireRequestCrewRunNode = { "status"?: string; "port"?: string; "started_at"?: ((string | null)); "finished_at"?: ((string | null)); "output"?: string; "error"?: string; "runs"?: number; "tokens"?: number; "backend"?: ((WireRequestCrewAssistTrace | null)) };
+export type WireRequestCrewRunWaiting = { "effect_id"?: string; "effect_hash"?: string; "child_run_id"?: string; "child_kind"?: string; "decision_kind"?: string; "child_revision"?: number; "node_id"?: string; "kind"?: string; "resume_at"?: ((string | null)); "question"?: string; "callback_hash"?: string };
+export type WireRequestCrewRunDecision = { "approve"?: boolean; "note"?: string; "decided_by"?: string; "decided_at"?: string };
+export type WireRequestCrewRunOrigin = { "connector"?: string; "guild_id"?: string; "channel_id"?: string; "user_id"?: string; "event_id"?: string; "bot_id"?: string; "thread_id"?: string };
+export type WireRequestCrewRunUpdate = { "lease_token"?: string; "scope"?: WireRequestScope; "expected_revision"?: number; "run"?: WireRequestCrewRun };
+export type WireRequestCrewRunDecisionInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "node_id"?: string; "approve"?: boolean; "note"?: string };
+export type WireRequestCrewMeetingInput = { "scope"?: WireRequestScope; "meeting"?: WireRequestCrewMeeting };
+export type WireRequestCrewMeeting = { "root_id"?: string; "parent_id"?: string; "parent_node_id"?: string; "status"?: string; "team_id"?: string; "team_revision"?: number; "team_snapshot"?: ((WireRequestMeetingSnapshot | null)); "title"?: string; "topic"?: string; "template_key"?: string; "trigger"?: string; "round"?: number; "max_rounds"?: number; "speaking"?: string; "turns"?: ((Array<WireRequestMeetingTurn> | null)); "notes_pending"?: ((Array<WireRequestMeetingNote> | null)); "tokens_used"?: number; "token_cap"?: number; "cost_usd"?: number; "cost_estimate_usd"?: number; "conclusion"?: ((WireRequestMeetingConclusion | null)); "ended_reason"?: string; "waiting"?: ((WireRequestMeetingWaiting | null)); "saved"?: ((WireRequestMeetingSaved | null)); "discord"?: ((WireRequestMeetingDiscord | null)); "budget_approved"?: ((WireRequestMeetingApproval | null)); "lease_until"?: ((string | null)) };
+export type WireRequestMeetingSnapshot = { "team"?: WireRequestCrew; "agents"?: (({ [key: string]: WireRequestCrew } | null)) };
+export type WireRequestMeetingTurn = { "seq"?: number; "round"?: number; "agent_id"?: string; "speaker"?: string; "model"?: string; "kind"?: string; "stance"?: string; "text"?: string; "input_tokens"?: number; "output_tokens"?: number; "cost_usd"?: number; "estimated"?: boolean; "started_at"?: ((string | null)); "finished_at"?: ((string | null)); "ok"?: boolean; "error"?: string };
+export type WireRequestMeetingNote = { "by"?: string; "text"?: string; "at"?: string };
+export type WireRequestMeetingConclusion = { "summary"?: string; "decisions"?: ((Array<string> | null)); "todos"?: ((Array<string> | null)); "open_questions"?: ((Array<string> | null)) };
+export type WireRequestMeetingWaiting = { "kind"?: string; "reason"?: string; "at"?: string };
+export type WireRequestMeetingSaved = { "capture_event_id"?: string; "candidate_ids"?: Array<string> };
+export type WireRequestMeetingDiscord = { "bot_id"?: string; "guild_id"?: string; "channel_id"?: string; "thread_id"?: string; "thread_url"?: string; "last_posted_seq"?: number };
+export type WireRequestMeetingApproval = { "by"?: string; "at"?: string };
+export type WireRequestCrewMeetingNoteInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "text"?: string; "by"?: string };
+export type WireRequestCrewMeetingStopInput = { "scope"?: WireRequestScope };
+export type WireRequestCrewMeetingDecisionInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "approve"?: boolean };
+export type WireRequestCrewMeetingUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "lease_token"?: string; "meeting"?: WireRequestCrewMeeting };
+export type WireRequestCrewMeetingDiscordInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "discord"?: WireRequestMeetingDiscord };
+export type WireRequestTeamEstimateInput = { "scope"?: WireRequestScope; "team"?: WireRequestCrew };
+export type WireRequestDiscordBotCreate = { "scope"?: WireRequestScope; "bot"?: WireRequestDiscordBotInput };
+export type WireRequestDiscordBotInput = { "name"?: string; "token"?: string; "channels"?: Array<WireRequestDiscordChannel>; "target"?: ((WireRequestDiscordAction | null)); "allowed"?: ((WireRequestDiscordAllowed | null)); "guild_id"?: string };
+export type WireRequestDiscordChannel = { "channel_id"?: string; "name"?: string; "label"?: string; "action"?: ((WireRequestDiscordAction | null)); "auto_start"?: boolean };
+export type WireRequestDiscordAction = { "kind"?: string; "id"?: string; "template_key"?: string };
+export type WireRequestDiscordAllowed = { "user_ids"?: ((Array<string> | null)); "role_ids"?: ((Array<string> | null)) };
+export type WireRequestDiscordBotUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "bot"?: ((WireRequestDiscordBotInput | null)); "archive"?: boolean };
+export type WireRequestDiscordScopeInput = { "scope"?: WireRequestScope };
+export type WireRequestDiscordSettingsInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "settings"?: WireRequestDiscordSettings };
+export type WireRequestDiscordSettings = { "guild_id"?: string; "guild_name"?: string; "reply_to"?: string; "daily_usd"?: number; "bot_mode"?: string };
+export type WireRequestDiscordReport = { "scope"?: WireRequestScope; "bot_id"?: string; "state"?: string; "application_id"?: string; "bot_user_id"?: string; "token_last4"?: string; "guilds"?: ((Array<WireRequestDiscordGuild> | null)); "channels"?: ((Array<WireRequestDiscordKnownChannel> | null)); "missing"?: ((Array<WireRequestDiscordMissing> | null)); "posted"?: Array<WireRequestDiscordPosted> };
+export type WireRequestDiscordGuild = { "id"?: string; "name"?: string };
+export type WireRequestDiscordKnownChannel = { "channel_id"?: string; "name"?: string; "parent"?: string };
+export type WireRequestDiscordMissing = { "channel_id"?: string; "perms"?: ((Array<string> | null)) };
+export type WireRequestDiscordPosted = { "meeting_id"?: string; "last_posted_seq"?: number };
+export type WireRequestProvidersReport = { "scope"?: WireRequestScope; "providers"?: ((((Array<WireRequestProvider> | null)) | null)); "results"?: ((Array<WireRequestProviderResult> | null)); "role_defaults"?: { [key: string]: string } };
+export type WireRequestProvider = { "id"?: string; "name"?: string; "kind"?: string; "custom"?: boolean; "accounts"?: ((Array<WireRequestProviderAccount> | null)); "keys"?: ((Array<WireRequestProviderKey> | null)); "models"?: ((Array<string> | null)) };
+export type WireRequestProviderAccount = { "id"?: string; "label"?: string; "cli"?: string; "status"?: string; "default"?: boolean; "quota"?: ((WireRequestProviderQuota | null)); "quotas"?: Array<WireRequestProviderQuota>; "plan"?: string; "usage_status"?: string; "usage_checked_at"?: ((string | null)); "credits"?: ((WireRequestProviderCredits | null)); "cli_info"?: ((WireRequestProviderCLIInfo | null)) };
+export type WireRequestProviderQuota = { "window"?: string; "model"?: string; "left_pct"?: ((number | null)); "resets_at"?: ((string | null)) };
+export type WireRequestProviderCredits = { "balance"?: ((number | null)); "unlimited"?: ((boolean | null)) };
+export type WireRequestProviderCLIInfo = { "version"?: string; "latest"?: string; "via"?: string; "update"?: boolean };
+export type WireRequestProviderKey = { "id"?: string; "name"?: string; "last4"?: string; "base_url"?: string; "monthly_budget_usd"?: ((number | null)); "header_names"?: Array<string>; "created_at"?: string };
+export type WireRequestProviderResult = { "id"?: string; "status"?: string; "error"?: string; "models"?: Array<string>; "note"?: string };
+export type WireRequestProviderModelSwitch = { "scope"?: WireRequestScope; "provider"?: string; "model"?: string; "enabled"?: boolean; "add"?: boolean; "remove"?: boolean };
+export type WireRequestProviderKeyInput = { "scope"?: WireRequestScope; "provider"?: string; "name"?: string; "key"?: string; "base_url"?: string; "monthly_budget_usd"?: ((number | null)); "test_only"?: boolean; "headers"?: Array<WireRequestProviderHeader> };
+export type WireRequestProviderHeader = { "name"?: string; "value"?: string };
+export type WireRequestProviderAssistModel = { "scope"?: WireRequestScope; "model"?: string; "provider"?: string; "via"?: string };
+export type WireRequestProviderKeyRemoval = { "scope"?: WireRequestScope; "provider"?: string; "key_id"?: string };
+export type WireRequestSkillRouteUseInput = { "scope"?: WireRequestScope; "event"?: string; "version_id"?: string };
+export type WireRequestRoutingPolicyInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "auto_routing"?: ((boolean | null)); "auto_failover"?: ((boolean | null)); "default_model"?: ((string | null)); "failover"?: ((WireRequestRoutingFailoverInput | null)); "rules"?: ((((Array<WireRequestRoutingRule> | null)) | null)); "monthly_budget_usd"?: ((number | null)) };
+export type WireRequestRoutingFailoverInput = { "error_rate_pct"?: number; "p95_ms"?: number; "order"?: ((Array<string> | null)); "error_minutes"?: ((number | null)); "p95_minutes"?: ((number | null)); "auto_return"?: ((boolean | null)) };
+export type WireRequestRoutingFailover = { "error_rate_pct"?: number; "p95_ms"?: number; "order"?: ((Array<string> | null)) };
+export type WireRequestRoutingRule = { "kind"?: string; "model"?: string };
+export type WireRequestRoutingModelInput = { "scope"?: WireRequestScope; "id"?: string; "expected_revision"?: number; "enabled"?: ((boolean | null)); "order"?: ((number | null)); "rpm_limit"?: ((number | null)); "concurrency"?: ((number | null)); "when"?: string; "share_pct"?: ((number | null)); "price_in"?: ((number | null)); "price_out"?: ((number | null)) };
+export type WireRequestRoutingModel = { "enabled"?: ((boolean | null)); "order"?: ((number | null)); "rpm_limit"?: ((number | null)); "concurrency"?: ((number | null)); "when"?: string };
+export type WireRequestRoutingAttributionInput = { "scope"?: WireRequestScope; "record"?: WireRequestRoutingAttribution };
+export type WireRequestRoutingAttribution = { "decision_id"?: string; "decided_at"?: string; "decision"?: string; "group"?: string; "view_hash"?: string; "chosen"?: string; "fallbacks"?: ((Array<string> | null)); "attempts"?: ((Array<WireRequestRoutingAttributionAttempt> | null)); "stopped"?: string; "arm"?: string; "origin"?: ((WireRequestRoutingOrigin | null)) };
+export type WireRequestRoutingAttributionAttempt = { "index"?: number; "model"?: string; "ok"?: boolean; "error"?: string; "latency_ms"?: number };
+export type WireRequestRoutingOrigin = { "kind"?: string; "workflow_id"?: string; "run_id"?: string; "node_id"?: string; "agent_id"?: string; "team_id"?: string; "meeting_id"?: string; "trigger"?: string; "side"?: string; "session_id"?: string; "turn_seq"?: number };
+export type WireRequestRoutingGroupsInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "groups"?: ((Array<WireRequestRoutingGroup> | null)); "auto_discover"?: boolean };
+export type WireRequestRoutingGroup = { "id"?: string; "name"?: string; "enabled"?: boolean; "strategy"?: string; "members"?: ((Array<string> | null)); "discovered"?: boolean };
+export type WireRequestRoutingDecideInput = { "group"?: string; "scope"?: WireRequestScope; "task"?: string; "exclude"?: Array<string>; "providers"?: Array<string>; "view"?: ((WireRequestRoutingPrechoiceView | null)) };
+export type WireRequestRoutingPrechoiceView = { "checkpoint"?: WireRequestRoutingViewCheckpoint; "refs"?: ((Array<WireRequestRef> | null)); "history"?: string; "history_count"?: number };
+export type WireRequestRoutingViewCheckpoint = { "id"?: string; "revision"?: number; "updated_at"?: string };
+export type WireRequestSystemOneInput = { "scope"?: WireRequestScope; "request"?: ({ [key: string]: unknown } | Array<unknown> | string | number | boolean | null) };
+export type WireRequestRoutingCallInput = { "scope"?: WireRequestScope; "call"?: WireRequestRoutingCall };
+export type WireRequestRoutingCall = { "model"?: string; "family"?: string; "decision"?: string; "replaced"?: string; "rule"?: string; "ok"?: boolean; "latency_ms"?: number; "classifier_ms"?: number; "input_tokens"?: number; "output_tokens"?: number; "cost_usd"?: ((number | null)); "error"?: string; "estimated"?: boolean; "origin"?: ((WireRequestRoutingOrigin | null)) };
+export type WireRequestUsageSessionsInput = { "scope"?: WireRequestScope; "items"?: ((Array<WireRequestUsageSession> | null)) };
+export type WireRequestUsageSession = { "agent"?: string; "device"?: string; "session_id"?: string; "title"?: string; "project"?: string; "folder"?: string; "file"?: string; "started_at"?: string; "ended_at"?: string; "messages"?: number; "active_seconds"?: number; "days"?: (({ [key: string]: (({ [key: string]: WireRequestUsageTokens } | null)) } | null)); "hours"?: Array<number>; "tools"?: { [key: string]: number }; "skills"?: { [key: string]: number }; "calls"?: Array<WireRequestUsageCall> };
+export type WireRequestUsageTokens = { "input"?: number; "output"?: number; "cache_read"?: number; "cache_write"?: number; "requests"?: number; "cost_usd"?: ((number | null)) };
+export type WireRequestUsageCall = { "tool"?: string; "at"?: string; "ms"?: number; "err"?: string };
+export type WireRequestDecisionReport = { "scope"?: WireRequestScope; "kind"?: string; "target_id"?: string };
+export type WireRequestDesignSystemInput = { "scope"?: WireRequestScope; "system"?: WireRequestDesignSystem };
+export type WireRequestDesignSystem = { "title"?: string; "product"?: string; "purpose"?: string; "description"?: string; "source"?: string; "colors"?: Array<WireRequestDesignColor>; "fonts"?: Array<string>; "guide"?: string; "tags"?: Array<string> };
+export type WireRequestDesignColor = { "name"?: string; "value"?: string };
+export type WireRequestDesignSystemUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "system"?: ((WireRequestDesignSystem | null)); "archive"?: boolean };
+export type WireRequestEntitySummaryInput = { "scope"?: WireRequestScope; "dry_run"?: boolean };
+export type WireRequestObservationConsolidateInput = { "scope"?: WireRequestScope; "dry_run"?: boolean; "max_groups"?: number; "plan_only"?: boolean };
+export type WireRequestObservationReviewBatchInput = { "scope"?: WireRequestScope; "items"?: ((Array<WireRequestObservationReviewItem> | null)) };
+export type WireRequestObservationReviewItem = { "id"?: string; "expected_revision"?: number; "action"?: string; "content"?: string; "reason"?: string };
+export type WireRequestObservationReviewInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "action"?: string; "content"?: string; "reason"?: string };
+export type WireRequestMentalModelInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "title"?: string; "query"?: string; "refresh"?: WireRequestMentalModelRefresh; "folder"?: ((string | null)); "no_folder"?: boolean; "proposed"?: boolean };
+export type WireRequestMentalModelDeleteInput = { "scope"?: WireRequestScope; "expected_revision"?: number };
+export type WireRequestMentalModelRefreshInput = { "scope"?: WireRequestScope; "dry_run"?: boolean };
+export type WireRequestMentalModelReviewInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "action"?: string; "reason"?: string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8091 */
@@ -1355,10 +1514,6 @@ export class ArkismClient {
   postV1AgentTools(body: (WireRequestAgentToolsReport)): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools`, undefined, body);
   }
-  /** GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools) */
-  getV1AgentToolsHandoff(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
-    return this.request("GET", `/v1/agent_tools/handoff`, query, undefined);
-  }
   /** POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only) */
   postV1AgentToolsRequests(body: (WireRequestAgentToolSwitch)): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools/requests`, undefined, body);
@@ -1424,7 +1579,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/spaces/imports/${encodeURIComponent(job)}`, query, undefined);
   }
   /** POST /v1/spaces/{workspace}/{project}/aliases — Add an alias to a space (human principals only) */
-  postV1SpacesByWorkspaceByProjectAliases(workspace: string, project: string, body: { "alias": string }): Promise<unknown> {
+  postV1SpacesByWorkspaceByProjectAliases(workspace: string, project: string, body: (WireRequestSpaceAliasInput)): Promise<unknown> {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/aliases`, undefined, body);
   }
   /** DELETE /v1/spaces/{workspace}/{project}/aliases/{alias} — Remove an alias from a space (human principals only) */
@@ -1436,7 +1591,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/clone`, undefined, body);
   }
   /** POST /v1/spaces/delete — Delete several spaces of one workspace (human principals only, delete:spaces) */
-  postV1SpacesDelete(query: { "workspace_id": string; "project_id": string }, body: (WireRequestSpaceDeleteBatchInput)): Promise<unknown> {
+  postV1SpacesDelete(query: { "workspace_id": string; "project_id"?: string }, body: (WireRequestSpaceDeleteBatchInput)): Promise<unknown> {
     return this.request("POST", `/v1/spaces/delete`, query, body);
   }
   /** DELETE /v1/spaces/{workspace}/{project} — Delete a space and everything in it (human principals only, delete:spaces) */
@@ -1564,7 +1719,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/unsplash/search`, query, undefined);
   }
   /** POST /v1/unsplash/photos/{id}/use — Tell Unsplash a photo was picked (download tracking; read:crew) */
-  postV1UnsplashPhotosByIdUse(id: string, body: { "scope": WireRequestScope }): Promise<unknown> {
+  postV1UnsplashPhotosByIdUse(id: string, body: (WireRequestUnsplashUseInput)): Promise<unknown> {
     return this.request("POST", `/v1/unsplash/photos/${encodeURIComponent(id)}/use`, undefined, body);
   }
   /** GET /v1/crew/runs — Graph runs of the scope, newest first (read:crew) */
@@ -1736,7 +1891,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/routing/groups`, query, undefined);
   }
   /** POST /v1/routing/groups — Replace routing groups (human write:routing) */
-  postV1RoutingGroups(body: { "scope": WireRequestScope; "expected_revision": number; "groups": Array<(WireRequestRoutingGroup)>; "auto_discover": boolean }): Promise<unknown> {
+  postV1RoutingGroups(body: (WireRequestRoutingGroupsInput)): Promise<unknown> {
     return this.request("POST", `/v1/routing/groups`, undefined, body);
   }
   /** POST /v1/routing/decide — Pick a model for a task (route:models) */
@@ -2768,8 +2923,8 @@ export class ArkismClient {
     return this.request("GET", `/v1/mental-models`, query, undefined);
   }
   /** POST /v1/mental-models — Create a mental model (a person's is active; an agent's, or one sent with proposed true, is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it) */
-  postV1MentalModels(): Promise<unknown> {
-    return this.request("POST", `/v1/mental-models`, undefined, undefined);
+  postV1MentalModels(body: (WireRequestMentalModelInput)): Promise<unknown> {
+    return this.request("POST", `/v1/mental-models`, undefined, body);
   }
   /** GET /v1/mental-models/{id} — One mental model */
   getV1MentalModelsById(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
@@ -2780,7 +2935,7 @@ export class ArkismClient {
     return this.request("PATCH", `/v1/mental-models/${encodeURIComponent(id)}`, undefined, body);
   }
   /** DELETE /v1/mental-models/{id} — Delete a mental model (human principals only) */
-  deleteV1MentalModelsById(id: string, body: (WireRequestmentalModelDeleteInput)): Promise<unknown> {
+  deleteV1MentalModelsById(id: string, body: (WireRequestMentalModelDeleteInput)): Promise<unknown> {
     return this.request("DELETE", `/v1/mental-models/${encodeURIComponent(id)}`, undefined, body);
   }
   /** GET /v1/mental-models/{id}/history — All summary revisions of one mental model with line diffs */

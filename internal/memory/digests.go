@@ -59,6 +59,7 @@ var UserDigestMinorThreshold = 5
 
 var (
 	digestJudgeVerdicts = []string{"conflict", "new_rule", "minor", "none"}
+	errDigestKind       = invalidf("kind: must be topic or user")
 	digestDecisions     = map[string]string{"approve": digestActive, "reject": digestRejected}
 	// errDigestChanged: a member memory or the replaced digest changed after the proposal.
 	errDigestChanged = errors.New("digest: basis changed")
@@ -236,8 +237,8 @@ func memberKind(kind string) string {
 }
 
 func (s *Service) digestAuthorize(ctx context.Context, token, verb, col string, scope Scope, id string) (Decision, error) {
-	if !validScope(scope) {
-		return Decision{}, ErrInvalid
+	if err := checkFields(scopeRule(scope)); err != nil {
+		return Decision{}, err
 	}
 	return s.authorize(ctx, token, verb+":"+col, scope, id, "")
 }
@@ -378,8 +379,11 @@ func (s *Service) ListDigests(ctx context.Context, token string, scope Scope, ki
 	if status == "" {
 		status = digestActive
 	}
-	if !ok || !slices.Contains([]string{digestActive, digestCandidate, digestRejected, digestSuperseded, digestStale}, status) {
-		return DigestPage{}, ErrInvalid
+	if !ok {
+		return DigestPage{}, errDigestKind
+	}
+	if err := checkFields(oneOfRule("status", status, digestActive, digestCandidate, digestRejected, digestSuperseded, digestStale)); err != nil {
+		return DigestPage{}, err
 	}
 	if _, err := s.digestAuthorize(ctx, token, "read", col, scope, ""); err != nil {
 		return DigestPage{}, err
@@ -409,8 +413,11 @@ func (s *Service) ListDigests(ctx context.Context, token string, scope Scope, ki
 
 func (s *Service) GetDigest(ctx context.Context, token string, scope Scope, kind, id string) (DigestView, error) {
 	col, ok := digestCollection(kind)
-	if !ok || !validRunLabel(id, 256) {
-		return DigestView{}, ErrInvalid
+	if !ok {
+		return DigestView{}, errDigestKind
+	}
+	if err := checkFields(idRule(id)); err != nil {
+		return DigestView{}, err
 	}
 	if _, err := s.digestAuthorize(ctx, token, "read", col, scope, id); err != nil {
 		return DigestView{}, err
@@ -672,8 +679,12 @@ func clearTopicRequest(ctx context.Context, tx Tx, scope Scope, replaces []Ref, 
 func (s *Service) DecideDigest(ctx context.Context, token, id string, in DigestDecisionInput) (DigestView, error) {
 	col, ok := digestCollection(in.Kind)
 	status, known := digestDecisions[in.Decision]
-	if !ok || !known || !validRunLabel(id, 256) || in.ExpectedRevision < 1 || utf8.RuneCountInString(in.Reason) > 500 || containsSecret(in.Reason) {
-		return DigestView{}, ErrInvalid
+	if !ok {
+		return DigestView{}, errDigestKind
+	}
+	if err := checkFields(fieldRule{known, "decision", "must be approve or reject"}, idRule(id), revisionRule(in.ExpectedRevision),
+		fieldRule{utf8.RuneCountInString(in.Reason) <= 500, "reason", "at most 500 characters"}, noSecretRule("reason", in.Reason)); err != nil {
+		return DigestView{}, err
 	}
 	d, err := s.digestAuthorize(ctx, token, "write", col, in.Scope, id)
 	if err != nil {
@@ -759,8 +770,11 @@ func (s *Service) markDigestStale(ctx context.Context, col string, scope Scope, 
 // worker run writes it as a candidate (never active on its own).
 func (s *Service) RegenerateDigest(ctx context.Context, token string, in DigestRegenerateInput) (DigestJudgeResult, error) {
 	col, ok := digestCollection(in.Kind)
-	if !ok || in.Kind == digestKindTopic && !validRunLabel(in.ID, 256) || in.Kind == digestKindUser && in.ID != "" {
-		return DigestJudgeResult{}, ErrInvalid
+	if !ok {
+		return DigestJudgeResult{}, errDigestKind
+	}
+	if in.Kind == digestKindTopic && !validRunLabel(in.ID, 256) || in.Kind == digestKindUser && in.ID != "" {
+		return DigestJudgeResult{}, invalidf("id: required for a topic digest, left out for the user digest")
 	}
 	d, err := s.digestAuthorize(ctx, token, "write", col, in.Scope, in.ID)
 	if err != nil {
