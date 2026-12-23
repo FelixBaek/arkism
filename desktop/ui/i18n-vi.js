@@ -299,7 +299,6 @@
  "파일에서 기억 후보 만들기": "Tạo ứng viên ký ức từ tệp",
  "웹훅 알림": "Thông báo webhook",
  "새 태그 이름": "Tên thẻ mới",
- "다른 이름을 넣어 주세요. 띄어쓰기와 'session:'은 쓸 수 없어요.": "Hãy nhập một tên khác. Không được dùng dấu cách và 'session:'.",
  "바꾸는 중…": "Đang đổi…",
  "이 이름은 쓸 수 없어요.": "Không dùng được tên này.",
  "태그는 사람 계정만 바꿀 수 있어요.": "Chỉ tài khoản của người dùng mới thay đổi được thẻ.",
@@ -6264,7 +6263,6 @@
  "예: 보고서": "vd: bao-cao",
  "추가할 태그": "Thẻ cần thêm",
  "태그를 적어 주세요.": "Hãy nhập thẻ.",
- "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Không dùng dấu cách hay dấu phẩy, tối đa 128 byte. Không thể thêm thẻ hệ thống như session:.",
  "이미 붙어 있는 태그예요.": "Thẻ này đã có.",
  "태그는 32개까지 붙일 수 있어요.": "Mỗi ký ức có tối đa 32 thẻ.",
  "태그 추가": "Thêm thẻ",
@@ -6561,7 +6559,9 @@
  "이런 도구는 없어요. 이름을 확인해 주세요.": "Không có công cụ này. Hãy kiểm tra tên.",
  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Không xác định được bảng mã ký tự của văn bản này nên không đọc được. Nếu là tệp, hãy lưu dưới dạng UTF-8 rồi tải lên lại.",
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Đã vào hàng chờ xem xét. Phê duyệt tại Memory › Nhờ bạn kiểm tra thì sẽ được lưu.",
- "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Ký ức này đang chờ bạn chọn. Hãy chọn bên nào đúng, rồi bạn có thể sửa."
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Ký ức này đang chờ bạn chọn. Hãy chọn bên nào đúng, rồi bạn có thể sửa.",
+ "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Hãy nhập một tên khác. Không được dùng dấu phẩy và 'session:'.",
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Không dùng dấu phẩy, tối đa 128 byte. Không thể thêm thẻ hệ thống như session:."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

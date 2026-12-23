@@ -299,7 +299,6 @@
  "파일에서 기억 후보 만들기": "Candidatos de recuerdo desde un archivo",
  "웹훅 알림": "Aviso de webhook",
  "새 태그 이름": "Nombre de la etiqueta nueva",
- "다른 이름을 넣어 주세요. 띄어쓰기와 'session:'은 쓸 수 없어요.": "Escribe otro nombre. No se permiten espacios ni «session:».",
  "바꾸는 중…": "Cambiando…",
  "이 이름은 쓸 수 없어요.": "Este nombre no se puede usar.",
  "태그는 사람 계정만 바꿀 수 있어요.": "Las etiquetas solo las puede cambiar una cuenta de persona.",
@@ -6264,7 +6263,6 @@
  "예: 보고서": "p. ej.: informes",
  "추가할 태그": "Etiqueta para añadir",
  "태그를 적어 주세요.": "Escribe una etiqueta.",
- "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sin espacios ni comas y con 128 bytes como máximo. No se pueden añadir etiquetas del sistema como session:.",
  "이미 붙어 있는 태그예요.": "Esa etiqueta ya está.",
  "태그는 32개까지 붙일 수 있어요.": "Un recuerdo puede tener hasta 32 etiquetas.",
  "태그 추가": "Añadir etiqueta",
@@ -6561,7 +6559,9 @@
  "이런 도구는 없어요. 이름을 확인해 주세요.": "No existe esa herramienta. Revisa el nombre.",
  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "No se pudo reconocer la codificación de este texto, así que no se leyó. Si es un archivo, guárdalo en UTF-8 y vuelve a subirlo.",
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Pasó a la lista de revisión. Se guardará cuando la apruebes en Memory › Por favor, revisa.",
- "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Este recuerdo tiene una decisión pendiente. Elige cuál es correcto y luego podrás corregirlo."
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Este recuerdo tiene una decisión pendiente. Elige cuál es correcto y luego podrás corregirlo.",
+ "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Escribe otro nombre. No se permiten comas ni «session:».",
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sin comas y con 128 bytes como máximo. No se pueden añadir etiquetas del sistema como session:."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

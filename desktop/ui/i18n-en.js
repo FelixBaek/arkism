@@ -301,7 +301,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "파일에서 기억 후보 만들기": "Memory candidates from a file",
   "웹훅 알림": "Webhook notice",
   "새 태그 이름": "New tag name",
-  "다른 이름을 넣어 주세요. 띄어쓰기와 'session:'은 쓸 수 없어요.": "Enter a different name. Spaces and 'session:' aren't allowed.",
   "바꾸는 중…": "Changing…",
   "이 이름은 쓸 수 없어요.": "This name can't be used.",
   "태그는 사람 계정만 바꿀 수 있어요.": "Only a person's account can change tags.",
@@ -7484,7 +7483,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "예: 보고서": "e.g. reports",
   "추가할 태그": "Tag to add",
   "태그를 적어 주세요.": "Enter a tag.",
-  "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Use no spaces or commas and at most 128 bytes. System tags such as session: cannot be added.",
   "이미 붙어 있는 태그예요.": "This tag is already there.",
   "태그는 32개까지 붙일 수 있어요.": "A memory can have up to 32 tags.",
   "태그 추가": "Add tag",
@@ -7884,7 +7882,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이런 도구는 없어요. 이름을 확인해 주세요.": "There is no such tool. Check the name.",
   "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Couldn't tell this text's character encoding, so it wasn't read. If it's a file, save it as UTF-8 and upload it again.",
   "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Please check to save it.",
-  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "This memory has a choice waiting. Pick which one is right, then you can edit it." });
+  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "This memory has a choice waiting. Pick which one is right, then you can edit it.",
+  "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Enter a different name. Commas and 'session:' aren't allowed.",
+  "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Use no commas and at most 128 bytes. System tags such as session: cannot be added." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

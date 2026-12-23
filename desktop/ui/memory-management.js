@@ -28,8 +28,8 @@
   }
   // Renaming onto a tag that already exists merges the two; anything else is a plain rename. null = not allowed.
   function tagChange(rows, from, to) {
-    const name = String(to || "").trim();
-    if (!name || name === from || from.startsWith(SYSTEM_TAG) || name.startsWith(SYSTEM_TAG) || /[\s,]/u.test(name) || name.length > 64) return null;
+    const name = String(to || "").trim().replace(/\s+/gu, " ");
+    if (!name || name === from || from.startsWith(SYSTEM_TAG) || name.startsWith(SYSTEM_TAG) || name.includes(",") || name.length > 64) return null;
     const into = rows.find(r => r.tag === name);
     return { from, to: name, merge: !!into, moving: rows.find(r => r.tag === from)?.count || 0, into: into?.count || 0 };
   }

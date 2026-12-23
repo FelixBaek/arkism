@@ -1431,7 +1431,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     input.value = r.tag; input.setAttribute("aria-label", "새 태그 이름"); input.dataset.noI18n = "";
     const go2 = async () => {
       const c = window.ArkismMemoryManagement.tagChange(rows, r.tag, input.value);
-      if (!c) { st.textContent = tr("다른 이름을 넣어 주세요. 띄어쓰기와 'session:'은 쓸 수 없어요."); return; }
+      if (!c) { st.textContent = tr("다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요."); return; }
       const title = c.merge ? `'${c.from}' 태그를 '${c.to}'에 합칠까요?` : `'${c.from}' 태그 이름을 '${c.to}'(으)로 바꿀까요?`;
       askConfirm(title, c.merge ? `기억 ${num(c.moving)}개가 '${c.to}' 태그로 바뀌어요.` : `기억 ${num(c.moving)}개가 바뀌어요.`, async () => {
         box.querySelectorAll("button,input").forEach((b) => (b.disabled = true)); st.textContent = tr("바꾸는 중…");

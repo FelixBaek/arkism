@@ -18,11 +18,11 @@ export const currentReach = (m) => m?.reach || (m?.kind === "user" ? "personal" 
 /** Tags a person may remove: everything but system tags and the plain capture marker. */
 export const editableTags = (m) => (Array.isArray(m?.tags) ? m.tags : []).filter((t) => typeof t === "string" && t && t !== "capture" && !system(t));
 
-/** One typed tag checked as the server will (validTagInput): {tag} or {error}. */
+/** One typed tag checked as the server will (validTagInput): {tag} or {error}. A tag may be several words. */
 export function tagToAdd(m, typed) {
-  const tag = String(typed ?? "").trim(), tags = Array.isArray(m?.tags) ? m.tags : [];
+  const tag = String(typed ?? "").trim().replace(/\s+/gu, " "), tags = Array.isArray(m?.tags) ? m.tags : [];
   if (!tag) return { error: "empty" };
-  if (/[\s,]/u.test(tag) || /\p{Cc}/u.test(tag) || bytes(tag) > TAG_BYTES || system(tag)) return { error: "invalid" };
+  if (/[,\p{Cc}]/u.test(tag) || bytes(tag) > TAG_BYTES || system(tag)) return { error: "invalid" };
   if (tags.includes(tag)) return { error: "exists" };
   if (tags.length >= TAG_MAX) return { error: "full" };
   return { tag };
@@ -73,12 +73,14 @@ export function memoryEditSections(m, deps) {
   const key = deps.el("input"); key.type = "text"; key.maxLength = PROJECT_BYTES;
   key.value = m.reach_project || deps.memRepo?.(m) || ""; key.placeholder = "owner/repo"; key.setAttribute("aria-label", "프로젝트 키");
   key.addEventListener("input", () => key.setCustomValidity(""));
+  const onEnter = (field, button) => field.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); button.click(); } });
   const saveProject = deps.button("이 프로젝트로 정하기", "small", null, () => {
     const body = reachBody(deps.state.scope, m, "project", key.value);
     if (!body) { key.setCustomValidity("프로젝트 키를 적어 주세요."); key.reportValidity(); return; }
     if (now === "project" && body.reach_project === m.reach_project) return;
     void send(reach, "reach", body, "쓰는 범위를 바꿨어요.");
   });
+  onEnter(key, saveProject);
   project.append(key, saveProject);
   project.hidden = now !== "project";
   for (const [value, text] of REACH) {
@@ -105,12 +107,13 @@ export function memoryEditSections(m, deps) {
   const add = deps.el("div", "d-buttons d-project");
   const input = deps.el("input"); input.type = "text"; input.maxLength = TAG_BYTES; input.placeholder = "예: 보고서"; input.setAttribute("aria-label", "추가할 태그");
   input.addEventListener("input", () => input.setCustomValidity(""));
-  const WHY = { empty: "태그를 적어 주세요.", invalid: "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.", exists: "이미 붙어 있는 태그예요.", full: "태그는 32개까지 붙일 수 있어요." };
+  const WHY = { empty: "태그를 적어 주세요.", invalid: "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.", exists: "이미 붙어 있는 태그예요.", full: "태그는 32개까지 붙일 수 있어요." };
   const addTag = deps.button("태그 추가", "small", null, () => {
     const got = tagToAdd(m, input.value);
     if (got.error) { input.setCustomValidity(WHY[got.error]); input.reportValidity(); return; }
     void send(tags, "tags", tagsBody(deps.state.scope, m, { add: [got.tag] }), "태그를 붙였어요.");
   });
+  onEnter(input, addTag);
   add.append(input, addTag);
   tags.append(list, add);
   return [reach, tags];

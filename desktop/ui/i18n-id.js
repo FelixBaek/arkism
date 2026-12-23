@@ -299,7 +299,6 @@
  "파일에서 기억 후보 만들기": "Buat kandidat memori dari file",
  "웹훅 알림": "Pemberitahuan webhook",
  "새 태그 이름": "Nama tag baru",
- "다른 이름을 넣어 주세요. 띄어쓰기와 'session:'은 쓸 수 없어요.": "Masukkan nama yang berbeda. Spasi dan 'session:' tidak boleh dipakai.",
  "바꾸는 중…": "Sedang mengganti…",
  "이 이름은 쓸 수 없어요.": "Nama ini tidak bisa dipakai.",
  "태그는 사람 계정만 바꿀 수 있어요.": "Tag hanya bisa diubah oleh akun manusia.",
@@ -6264,7 +6263,6 @@
  "예: 보고서": "mis.: laporan",
  "추가할 태그": "Tag yang ditambahkan",
  "태그를 적어 주세요.": "Masukkan tag.",
- "띄어쓰기·쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Tanpa spasi atau koma, maksimal 128 byte. Tag sistem seperti session: tidak bisa ditambahkan.",
  "이미 붙어 있는 태그예요.": "Tag ini sudah ada.",
  "태그는 32개까지 붙일 수 있어요.": "Satu memori bisa memiliki hingga 32 tag.",
  "태그 추가": "Tambah tag",
@@ -6561,7 +6559,9 @@
  "이런 도구는 없어요. 이름을 확인해 주세요.": "Tool ini tidak ada. Periksa namanya.",
  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Pengodean karakter teks ini tidak dikenali, jadi tidak dibaca. Jika ini file, simpan sebagai UTF-8 lalu unggah lagi.",
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Masuk ke antrean tinjauan. Setujui di Memory › Mohon dicek agar tersimpan.",
- "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Memori ini masih menunggu pilihan. Pilih mana yang benar, lalu Anda bisa memperbaikinya."
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Memori ini masih menunggu pilihan. Pilih mana yang benar, lalu Anda bisa memperbaikinya.",
+ "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Masukkan nama yang berbeda. Koma dan 'session:' tidak boleh dipakai.",
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Tanpa koma, maksimal 128 byte. Tag sistem seperti session: tidak bisa ditambahkan."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
