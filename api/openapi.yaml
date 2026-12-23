@@ -12184,7 +12184,7 @@
       }
     },
     "/v1/crew/runs/{id}/decision": {
-      "post": {"summary": "Decide the approval node a run waits on (human principals only)", "description": "Body {scope, expected_revision, node_id, approve, note (<=500)}. Only while the run waits on that approval node, once per round of that node. The host engine then follows the approve or reject port.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Updated record with decisions"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "409": {"description": "Not waiting on that node, already decided, or revision_conflict"}, "422": {"description": "secret_detected"},
+      "post": {"summary": "Decide the approval node a run waits on (human principals only)", "description": "Body {scope, expected_revision, node_id, approve, note (<=500)}. Only while the run waits on that approval node, once per round of that node. The host engine then follows the approve or reject port.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Updated record with decisions"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal (detail starts with 'role: '), or the token lacks write:crew_runs"}, "409": {"description": "Not waiting on that node, already decided, or revision_conflict"}, "422": {"description": "secret_detected"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
