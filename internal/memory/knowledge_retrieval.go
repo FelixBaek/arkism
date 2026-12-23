@@ -325,9 +325,6 @@ func (s *Service) RetrieveKnowledge(ctx context.Context, token string, in Knowle
 		log := &KnowledgeRetrievalLog{QueryHash: ContentHash(in.Query), BindingIDs: ids, CandidateChunkIDs: []string{}, Selected: []KnowledgeSelection{}, Exclusions: []KnowledgeExclusion{}, Pins: []KnowledgePin{}, ProfileID: in.ProfileID, ProfileVersion: in.ProfileVersion, SkillID: in.SkillID, SkillVersion: in.SkillVersion, MaxTokens: in.MaxTokens, AdapterVersion: knowledgeAdapterVersion(mode)}
 		knowledgeLogMode(log, in.Mode, mode, policy, fallback, embedding)
 		c := KnowledgeContext{Authority: "data_only_untrusted", Scope: in.Scope, Items: []KnowledgeEvidence{}}
-		if len([]rune(structuredText(c))) > in.MaxTokens {
-			return ErrInvalid
-		}
 		sources := []SourceRef{}
 		sourceSet := map[string]bool{}
 		eligible := []knowledgeCandidate{}
@@ -450,6 +447,15 @@ func knowledgeMatchedCandidates(log *KnowledgeRetrievalLog, mode string, eligibl
 	}
 	return candidates
 }
+
+// knowledgeTokens is what max_tokens bounds: the passages, by the token_estimate each one carries.
+func knowledgeTokens(items []KnowledgeEvidence) int {
+	sum := 0
+	for _, item := range items {
+		sum += item.TokenEstimate
+	}
+	return sum
+}
 func knowledgeSelectEvidence(ctx context.Context, tx Tx, in KnowledgeRetrieveInput, mode string, ordered []knowledgeCandidate, c *KnowledgeContext, log *KnowledgeRetrievalLog) error {
 	selected := map[string]bool{}
 	for _, item := range ordered {
@@ -466,7 +472,7 @@ func knowledgeSelectEvidence(ctx context.Context, tx Tx, in KnowledgeRetrieveInp
 		evidence := knowledgeEvidence(item.b, item.h, item.doc, item.chunk)
 		knowledgeRankEvidence(&evidence, mode, item, len(c.Items)+1)
 		c.Items = append(c.Items, evidence)
-		if len([]rune(structuredText(*c))) > in.MaxTokens {
+		if knowledgeTokens(c.Items) > in.MaxTokens {
 			c.Items = c.Items[:len(c.Items)-1]
 			log.Exclusions = append(log.Exclusions, KnowledgeExclusion{ID: item.chunk.ID, Reason: "context_budget"})
 			continue
@@ -564,7 +570,7 @@ func (s *Service) RevalidateKnowledge(ctx context.Context, token string, in Know
 			evidence.Rank, evidence.VectorDistance, evidence.FusionScore = selection.Rank, selection.VectorDistance, selection.FusionScore
 			c.Items = append(c.Items, evidence)
 		}
-		if knowledgeContextHash(c, log) != in.ContextHash || len([]rune(structuredText(c))) > log.MaxTokens {
+		if knowledgeContextHash(c, log) != in.ContextHash || knowledgeTokens(c.Items) > log.MaxTokens {
 			return ErrConflict
 		}
 		if e = audit(ctx, tx, in.Scope, d.PrincipalID, "revalidate:knowledge", r.ID); e != nil {

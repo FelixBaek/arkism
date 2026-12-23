@@ -5,6 +5,7 @@ package memory
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -152,10 +153,18 @@ func knowledgeRealFixtureOn(t *testing.T, repo Repository) (*fixture, KnowledgeI
 		a.verbs["read"] = true
 		f.auth.actors[token] = a
 	}
+	ing, b := knowledgeBindFile(t, f, "print-guide", knowledgeGuideMarkdown)
+	req := KnowledgeRetrieveInput{Scope: b.Scope, ProfileID: "illustrator", ProfileVersion: "v1", SkillID: "illustrator.v1", SkillVersion: "v1", BindingIDs: []string{b.ID}, Query: "절차", MaxTokens: 4096, Limit: 4}
+	return f, ing, b, req
+}
+
+// knowledgeBindFile uploads a reviewed Markdown file and binds it to the illustrator.
+func knowledgeBindFile(t *testing.T, f *fixture, key, content string) (KnowledgeIngestResult, Record) {
+	t.Helper()
 	in := knowledgeFixtureInput()
 	in.Synthetic = false
-	in.SourceKey, in.Filename = "print-guide", "print-guide.md"
-	in.Content = knowledgeGuideMarkdown
+	in.SourceKey, in.Filename = key, key+".md"
+	in.Content = content
 	ing, err := f.svc.IngestKnowledge(testCtx, f.human, in)
 	if err != nil {
 		t.Fatal(err)
@@ -165,13 +174,11 @@ func knowledgeRealFixtureOn(t *testing.T, repo Repository) (*fixture, KnowledgeI
 		t.Fatal(err)
 	}
 	ing.Source = head
-	b, err := f.svc.CreateKnowledgeBinding(testCtx, f.human, KnowledgeBindingInput{Scope: in.Scope, BindingKey: "guide", KnowledgeSourceID: head.ID, SpecialistProfileID: "illustrator", SpecialistProfileVersionID: "v1", SkillID: "illustrator.v1", TrustRequirement: "reviewed", AccessMode: "cite_required"})
+	b, err := f.svc.CreateKnowledgeBinding(testCtx, f.human, KnowledgeBindingInput{Scope: in.Scope, BindingKey: key, KnowledgeSourceID: head.ID, SpecialistProfileID: "illustrator", SpecialistProfileVersionID: "v1", SkillID: "illustrator.v1", TrustRequirement: "reviewed", AccessMode: "cite_required"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b = knowledgeActivate(t, f, b)
-	req := KnowledgeRetrieveInput{Scope: in.Scope, ProfileID: "illustrator", ProfileVersion: "v1", SkillID: "illustrator.v1", SkillVersion: "v1", BindingIDs: []string{b.ID}, Query: "절차", MaxTokens: 4096, Limit: 4}
-	return f, ing, b, req
+	return ing, knowledgeActivate(t, f, b)
 }
 
 func TestKnowledgeNonSyntheticSourceEndToEnd(t *testing.T) {
@@ -401,12 +408,24 @@ func TestKnowledgeSearchBudgetAndOrdering(t *testing.T) {
 	if _, err := f.svc.SearchKnowledge(testCtx, f.work, KnowledgeSearchInput{Scope: req.Scope, ProfileID: "illustrator", Query: "절차", MaxTokens: 100}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("budget below minimum: %v", err)
 	}
-	got, err := f.svc.SearchKnowledge(testCtx, f.work, KnowledgeSearchInput{Scope: req.Scope, ProfileID: "illustrator", Query: "인쇄 CMYK 저장 재단", MaxTokens: 256})
-	if err != nil {
-		t.Fatal(err)
+	// The budget counts the passages, not the ids, hashes and citations around them.
+	long := ""
+	for i := range 6 {
+		long += fmt.Sprintf("## 단계 %d\n\n제본 %s\n\n", i, strings.Repeat("순서를 지킨다. ", 50))
 	}
-	if got.Receipt.ExclusionSummary["context_budget"] == 0 {
-		t.Fatalf("tight budget must exclude: %+v", got.Receipt)
+	knowledgeBindFile(t, f, "binding-steps", long)
+	for budget, want := range map[int]int{256: 2, 2048: 4, 0: 4} {
+		got, err := f.svc.SearchKnowledge(testCtx, f.work, KnowledgeSearchInput{Scope: req.Scope, ProfileID: "illustrator", Query: "제본", MaxTokens: budget, Limit: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := got.Receipt
+		if sum := knowledgeTokens(r.Context.Items); len(r.Context.Items) != want || budget > 0 && sum > budget || (r.ExclusionSummary["context_budget"] > 0) != (budget == 256) {
+			t.Fatalf("budget %d: %d passages of %d tokens, %v", budget, len(r.Context.Items), sum, r.ExclusionSummary)
+		}
+		if _, err := f.svc.RevalidateKnowledge(testCtx, f.work, knowledgeValidateRequest(*r)); err != nil {
+			t.Fatalf("budget %d: a receipt must stay valid: %v", budget, err)
+		}
 	}
 	wide, err := f.svc.SearchKnowledge(testCtx, f.work, KnowledgeSearchInput{Scope: req.Scope, ProfileID: "illustrator", Query: "인쇄 CMYK 저장", Limit: 8})
 	if err != nil || len(wide.Receipt.Context.Items) < 2 || wide.Receipt.Context.Items[0].SectionPath != "인쇄 가이드 > 색상 > CMYK" {
