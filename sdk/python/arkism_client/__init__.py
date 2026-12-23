@@ -272,7 +272,7 @@ class ArkismClient(BaseClient):
         return self.request("GET", "/v1/directives", query, None)
 
     def post_v1_directives(self, body=None):
-        """POST /v1/directives — Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope)"""
+        """POST /v1/directives — Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)"""
         return self.request("POST", "/v1/directives", None, body)
 
     def get_v1_directives_by_id(self, id, query=None):
@@ -2039,9 +2039,9 @@ class ArkismClient(BaseClient):
         """GET /v1/mental-models — Mental models of the scope, paginated (read:mental_models)"""
         return self.request("GET", "/v1/mental-models", query, None)
 
-    def post_v1_mental_models(self, body=None):
-        """POST /v1/mental-models — Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope)"""
-        return self.request("POST", "/v1/mental-models", None, body)
+    def post_v1_mental_models(self):
+        """POST /v1/mental-models — Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)"""
+        return self.request("POST", "/v1/mental-models", None, None)
 
     def get_v1_mental_models_by_id(self, id, query=None):
         """GET /v1/mental-models/{id} — One mental model"""

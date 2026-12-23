@@ -123,6 +123,7 @@ func editRouteOffer(candidates []SkillCandidate, bundle ContextBundle, confident
 // ruleOffer drops the candidates with too little evidence to show without a judge: a
 // skill found by the meaning lane alone and not a close match. The nearest skills always
 // reach the search (vectorKeepNearest), so a request no skill fits gets none.
+// Without a confident pick, skills more than one lane found come first.
 func ruleOffer(candidates []SkillCandidate, bundle ContextBundle, confident bool) []SkillCandidate {
 	hits := map[string]Hit{}
 	for _, h := range bundle.Items {
@@ -135,6 +136,13 @@ func ruleOffer(candidates []SkillCandidate, bundle ContextBundle, confident bool
 		if i == 0 && confident || !lone || h.VectorMatch != nil && h.VectorMatch.Distance <= skillOfferMaxDistance {
 			kept = append(kept, c)
 		}
+	}
+	if !confident {
+		// The router shows only the first few: a skill two lanes agree on goes before one that is
+		// merely the nearest in meaning, each group in the meaning lane's order.
+		slices.SortStableFunc(kept, func(a, b SkillCandidate) int {
+			return cmp.Compare(min(len(hits[b.ID].laneRanks), 2), min(len(hits[a.ID].laneRanks), 2))
+		})
 	}
 	return kept
 }

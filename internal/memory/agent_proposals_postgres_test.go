@@ -2,6 +2,7 @@ package memory
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestPostgresAgentProposalCapHoldsUnderRace(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = f.svc.CreateMentalModel(testCtx, f.agent, MentalModelInput{Scope: scopeA, Title: "race", Query: "race", Refresh: MentalModelRefresh{Mode: mmRefreshManual}})
+			_, errs[i] = f.svc.CreateMentalModel(testCtx, f.agent, MentalModelInput{Scope: scopeA, Title: fmt.Sprint("race ", i), Query: "race", Refresh: MentalModelRefresh{Mode: mmRefreshManual}})
 		}(i)
 	}
 	wg.Wait()

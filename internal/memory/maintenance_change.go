@@ -151,6 +151,9 @@ func checkChangeTarget(ctx context.Context, tx Tx, scope Scope, c *ChangeRequest
 	if spec.collection == "" {
 		return nil
 	}
+	if spec.collection == colDirectives { // directives belong to the project, not to one user
+		scope = projectScope(scope)
+	}
 	r, err := tx.Get(ctx, spec.collection, scope, c.Target)
 	if err == nil && spec.collection == colJobs && r.Kind != fileExtractDocKind {
 		err = ErrNotFound

@@ -38,6 +38,20 @@ func TestSupersedeNewMemoryAtomicHistory(t *testing.T) {
 	}
 }
 
+func TestSupersedeWithNewTextKeepsTheReach(t *testing.T) {
+	f := newFixture(t)
+	src := f.source()
+	old := f.activeMemory("old decision")
+	old, err := f.svc.SetMemoryReach(testCtx, f.human, old.ID, MemoryReachInput{Scope: scopeA, ExpectedRevision: old.Revision, Reach: ReachProject, ReachProject: "owner/mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.svc.Supersede(testCtx, f.human, old.ID, SupersedeInput{Scope: scopeA, ExpectedRevision: old.Revision, Reason: "decision updated", NewContent: "new decision", Sources: refs(src)})
+	if err != nil || out.New.Reach != ReachProject || out.New.ReachProject != "owner/mine" {
+		t.Fatal(out.New.Reach, out.New.ReachProject, err)
+	}
+}
+
 type staleSupersedeSearch struct {
 	Repository
 	hits []Hit
