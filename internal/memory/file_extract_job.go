@@ -54,24 +54,24 @@ func (s *Service) createExtractJob(ctx context.Context, d Decision, scope Scope,
 }
 
 // extractDocState returns the chunks the document's last upload has
-// extracted so far, minus any whose source was deleted since.
-func (s *Service) extractDocState(ctx context.Context, scope Scope, docID string) ([]FileExtractChunk, error) {
+// extracted so far, minus any whose source was deleted since, and what that upload skipped.
+func (s *Service) extractDocState(ctx context.Context, scope Scope, docID string) ([]FileExtractChunk, []ExtractSkip, error) {
 	doc, err := s.Repo.Get(ctx, "jobs", scope, docID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if doc.Kind != fileExtractDocKind || doc.Target == nil {
-		return nil, ErrConflict
+		return nil, nil, ErrConflict
 	}
 	last, err := s.extractJob(ctx, s.Repo, scope, doc.Target.ID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	job := last.FileExtract
 	done := append(slices.Clone(job.Kept), job.Chunks[:min(job.Next, len(job.Chunks))]...)
@@ -81,7 +81,7 @@ func (s *Service) extractDocState(ctx context.Context, scope Scope, docID string
 		if !seen {
 			src, err := s.Repo.Get(ctx, "sources", scope, ch.Source.ID)
 			if err != nil && !errors.Is(err, ErrNotFound) {
-				return nil, err
+				return nil, nil, err
 			}
 			ok = err == nil && src.Status == "active"
 			live[ch.Source.ID] = ok
@@ -90,7 +90,7 @@ func (s *Service) extractDocState(ctx context.Context, scope Scope, docID string
 			out = append(out, ch)
 		}
 	}
-	return out, nil
+	return out, job.Skipped, nil
 }
 
 func (s *Service) extractJob(ctx context.Context, tx Tx, scope Scope, id string) (Record, error) {

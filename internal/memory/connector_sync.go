@@ -501,7 +501,7 @@ func removeString(list []string, v string) []string {
 // rejected) and then deletes its evidence sources through the normal source
 // deletion, which erases their text and what was derived from them.
 func (s *Service) deleteConnectorDocument(ctx context.Context, token string, scope Scope, docID string) error {
-	chunks, err := s.extractDocState(ctx, scope, docID)
+	chunks, _, err := s.extractDocState(ctx, scope, docID)
 	if err != nil {
 		return err
 	}

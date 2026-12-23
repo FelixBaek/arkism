@@ -131,3 +131,32 @@ func TestDeleteReachesTheCandidatesOfEarlierVersions(t *testing.T) {
 		t.Fatalf("delete %+v %v, waiting %q", gone, err, candidateTexts(f, "candidate"))
 	}
 }
+
+// A chunk whose answer could not be read is not taken for an unchanged one: the same file uploaded
+// again reads it once more, and only once it was read.
+func TestReuploadReadsAChunkTheModelAnsweredBadly(t *testing.T) {
+	f, llm := wikiFixture(t, "not json", factsAnswer("semantic", docFactTest))
+	first := extractUpload(t, f, docFactTest)
+	if first.CandidatesCreated != 0 || len(first.Skipped) != 1 || first.Skipped[0].Reason != "malformed_answer" {
+		t.Fatalf("first %+v", first)
+	}
+	if again := extractUpload(t, f, docFactTest); again.CandidatesCreated != 1 || again.Delta.ChunksChanged != 1 || !slices.Equal(candidateTexts(f, "candidate"), []string{docFactTest}) {
+		t.Fatalf("again %+v, waiting %q", again, candidateTexts(f, "candidate"))
+	}
+	if same := extractUpload(t, f, docFactTest); same.Delta.ChunksUnchanged != 1 || len(llm.prompts) != 2 {
+		t.Fatalf("a read chunk was read again: %+v, %d calls", same, len(llm.prompts))
+	}
+}
+
+// A claim the daily limit held back is offered when the document comes again.
+func TestReuploadOffersWhatTheDailyLimitHeldBack(t *testing.T) {
+	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest, docFactColor), factsAnswer("semantic", docFactTest, docFactColor))
+	f.svc.CandidateDailyLimit = 1
+	if first := extractUpload(t, f, docFactTest, docFactColor); first.CandidatesCreated != 1 || first.Skipped[0].Reason != "rejected:candidate_daily_limit" {
+		t.Fatalf("first %+v", first)
+	}
+	f.svc.CandidateDailyLimit = 10
+	if again := extractUpload(t, f, docFactTest, docFactColor); again.CandidatesCreated != 1 || len(candidateTexts(f, "candidate")) != 2 {
+		t.Fatalf("again %+v, waiting %q", again, candidateTexts(f, "candidate"))
+	}
+}

@@ -90,7 +90,7 @@ func (s *Service) spaceDocument(ctx context.Context, d Decision, scope Scope, do
 	if strings.HasPrefix(j.Ref, "knowledge:") {
 		return SpaceBundleDocument{}, "knowledge_part"
 	}
-	chunks, err := s.extractDocState(ctx, scope, doc.ID)
+	chunks, _, err := s.extractDocState(ctx, scope, doc.ID)
 	if err != nil || len(chunks) == 0 {
 		return SpaceBundleDocument{}, "not_live"
 	}
@@ -188,7 +188,7 @@ func (s *Service) restoreSpaceDocument(ctx context.Context, token string, d Deci
 		chunks = append(chunks, FileExtractChunk{Locator: ch.Locator, Text: ch.Text, Hash: ContentHash(extractSpaces(ch.Text))})
 	}
 	docID := extractDocID(scope, d.PrincipalID, doc.Ref)
-	prev, err := s.extractDocState(ctx, scope, docID)
+	prev, _, err := s.extractDocState(ctx, scope, docID)
 	if err != nil {
 		return "", err
 	}
