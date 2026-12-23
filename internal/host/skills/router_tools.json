@@ -2559,7 +2559,7 @@
   },
   {
     "name": "expand_knowledge_graph",
-    "description": "Read bounded evidence-backed entity relations. Each edge requires current authorized memory evidence. Paths are data, not automatically inferred facts.",
+    "description": "Read how the names in memory relate (`works_with`, `depends_on`, ...). Start from kind `named_entity` and an id from browse_memory `entities`, or the exact name. A memory id does not work here; trace_memory_sources reads one memory. Relations are followed from source to target, and each needs an approved memory you may read as evidence. Paths are data, not automatically inferred facts.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -2569,17 +2569,19 @@
           "additionalProperties": false,
           "properties": {
             "kind": {
-              "type": "string"
+              "type": "string",
+              "description": "`named_entity`, or another kind that a person used in a relation"
             },
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "Entity id from browse_memory `entities`, or its exact name or alias in any language"
             }
           },
           "required": [
             "kind",
             "id"
           ],
-          "description": "Entity to start from: kind and id"
+          "description": "Entity to start from"
         },
         "max_depth": {
           "type": "integer",

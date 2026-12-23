@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const knowledgeGraphPrefix = "asserted_"
@@ -128,6 +130,32 @@ func (row relationRow) decode(scope Scope) (KnowledgeRelation, error) {
 		edge.Provenance, edge.Weight = relationProvenanceAuto, row.weight
 	}
 	return edge, nil
+}
+
+// HasGraphKind reads the graph nodes: one stays only while a relation uses it.
+func (p *Postgres) HasGraphKind(ctx context.Context, scope Scope, kind string) (bool, error) {
+	if checkScope(scope) != nil {
+		return false, ErrInvalid
+	}
+	var known bool
+	err := p.q().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM entities WHERE organization_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4 AND kind=$5)`,
+		scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, knowledgeGraphPrefix+kind).Scan(&known)
+	return known, pgErr(err)
+}
+
+// StoredGraphNames reads the named_entity graph nodes that no named entity has as its id.
+func (p *Postgres) StoredGraphNames(ctx context.Context, scope Scope) ([]string, error) {
+	if checkScope(scope) != nil {
+		return nil, ErrInvalid
+	}
+	rows, err := p.q().Query(ctx, `SELECT g.external_id FROM entities g WHERE g.organization_id=$1 AND g.project_id=$2 AND g.user_id=$3 AND g.agent_id=$4 AND g.kind=$5
+ AND NOT EXISTS (SELECT 1 FROM entities e WHERE e.organization_id=g.organization_id AND e.project_id=g.project_id AND e.user_id=g.user_id AND e.agent_id=g.agent_id AND e.kind=$6 AND e.external_id=g.external_id)
+ ORDER BY g.external_id LIMIT $7`, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, knowledgeGraphPrefix+namedEntityKind, namedEntityKind, entityScanLimit)
+	if err != nil {
+		return nil, pgErr(err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return names, pgErr(err)
 }
 
 func (p *Postgres) KnowledgeRelations(ctx context.Context, scope Scope, node GraphEntity, limit int) ([]KnowledgeRelation, error) {

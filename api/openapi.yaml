@@ -56147,11 +56147,14 @@
         "properties": {
           "kind": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "description": "named_entity for a name that memories mention (GET /v1/entities); any other kind is a person's own."
           },
           "id": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Letters A-Z, digits, _ and -. For kind named_entity a request may instead send the exact name or an alias, in any language; answers hold the id, except in an old relation whose stored name is not the name of exactly one entity."
           }
         }
       },

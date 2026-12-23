@@ -129,11 +129,9 @@ func TestCollaborationHTTPPostgres(t *testing.T) {
 	if len(graph.Items) != 1 || graph.Items[0].Evidence.ID != procedural.ID || graph.Items[0].Evidence.Revision != procedural.Revision {
 		t.Fatalf("graph: %+v", graph)
 	}
+	// No relation of the other space uses the kind, and the answer says so.
 	graphIn.Scope = scopeB
-	call(reader, "POST", "/v1/knowledge-graph/expand", graphIn, 200, &graph)
-	if len(graph.Items) != 0 {
-		t.Fatal("graph crossed scope")
-	}
+	call(reader, "POST", "/v1/knowledge-graph/expand", graphIn, 400, nil)
 	graphIn.Scope = scopeA
 	call("invalid", "POST", "/v1/knowledge-graph/expand", graphIn, 403, nil)
 
@@ -144,10 +142,7 @@ func TestCollaborationHTTPPostgres(t *testing.T) {
 	if len(bundle.Items) != 0 {
 		t.Fatal("deleted evidence remained in role retrieval")
 	}
-	call(reader, "POST", "/v1/knowledge-graph/expand", graphIn, 200, &graph)
-	if len(graph.Items) != 0 {
-		t.Fatal("deleted evidence remained in graph")
-	}
+	call(reader, "POST", "/v1/knowledge-graph/expand", graphIn, 400, nil) // the relation and its nodes are gone, so is the kind
 	// Quarantined candidates are excluded without suppressing other eligible sessions.
 	call(reader, "POST", "/v1/work-checkpoints/recent", recentIn, 200, &recent)
 	if len(recent.Items) != 0 {
