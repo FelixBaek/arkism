@@ -21,6 +21,8 @@ test('whole-catalog query and next page retain filters and bounded transfer', as
  state.tagsAll=[];await catalog.more('memories');assert.equal(calls[2].body.tags_all,undefined);assert.equal(calls[2].body.cursor,undefined);
  assert.equal(calls[2].body.saved_from,undefined,'no saved_from unless picked: an older server refuses the field');
  state.savedFrom='codex';await catalog.more('memories');assert.equal(calls[3].body.saved_from,'codex');
+ // the lists of deleted and archived memories have no order choice: last gone first, whatever the main list uses
+ for(const tab of ['removed','archived']){state.memTab=tab;await catalog.more('memories');assert.equal(calls.at(-1).body.state,tab);assert.equal(calls.at(-1).body.sort,'recent');}
 });
 test('refreshed selection wins over pinned data; late old-scope replies stay hidden',async()=>{
  const {createCatalogQuery}=await import('./modules/catalogQuery.mjs');const state=identity();let release,version=1;
