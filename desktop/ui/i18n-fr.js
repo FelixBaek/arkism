@@ -6355,7 +6355,6 @@
  "예: 휴대폰 비서": "p. ex. Assistant du téléphone",
  "읽기만 (기억 찾기·프로필)": "Lecture seule (rappel et profil)",
  "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Lecture et écriture (les nouveaux souvenirs passent en revue)",
- "비우면 공간 전체": "Vide pour tout l’espace",
  "만료": "Expire",
  "사용자 범위": "Portée utilisateur",
  "키를 지금 복사해 두세요": "Copie la clé maintenant",
@@ -6638,7 +6637,9 @@
  "기억 문서 보기": "Voir les documents mémoire",
  "붙여넣은 글": "Texte collé",
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Le texte ou fichier précédent est encore en cours de lecture. Vous pourrez envoyer celui-ci ensuite.",
- "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Textes et fichiers transformés en souvenirs proposés. Voyez ce qui en est sorti, modifiez-les ou supprimez-les."
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Textes et fichiers transformés en souvenirs proposés. Voyez ce qui en est sorti, modifiez-les ou supprimez-les.",
+ "비우면 사용자 없이 저장한 기억만": "Vide : seulement les souvenirs enregistrés sans utilisateur",
+ "사용자 없이 저장한 기억만": "Seulement les souvenirs enregistrés sans utilisateur"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

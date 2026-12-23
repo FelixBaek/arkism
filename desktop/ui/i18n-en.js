@@ -7597,7 +7597,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "예: 휴대폰 비서": "e.g. Phone assistant",
   "읽기만 (기억 찾기·프로필)": "Read only (recall and profile)",
   "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Read and write (new memories go to review)",
-  "비우면 공간 전체": "Leave empty for the whole space",
   "만료": "Expires",
   "사용자 범위": "User scope",
   "키를 지금 복사해 두세요": "Copy the key now",
@@ -7961,7 +7960,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기억 문서 보기": "View memory docs",
   "붙여넣은 글": "Pasted text",
   "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Still reading the text or file you sent before. You can send this when it is done.",
-  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Texts and files turned into memory candidates. See what came out of each, and edit or delete them." });
+  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Texts and files turned into memory candidates. See what came out of each, and edit or delete them.",
+  "비우면 사용자 없이 저장한 기억만": "Empty: only memories saved without a user",
+  "사용자 없이 저장한 기억만": "Only memories saved without a user" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

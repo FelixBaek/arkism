@@ -6355,7 +6355,6 @@
  "예: 휴대폰 비서": "VD: Trợ lý trên điện thoại",
  "읽기만 (기억 찾기·프로필)": "Chỉ đọc (tìm ký ức và hồ sơ)",
  "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Đọc và ghi (ký ức mới phải qua xét duyệt)",
- "비우면 공간 전체": "Để trống cho cả không gian",
  "만료": "Hết hạn",
  "사용자 범위": "Phạm vi người dùng",
  "키를 지금 복사해 두세요": "Hãy sao chép khóa ngay",
@@ -6638,7 +6637,9 @@
  "기억 문서 보기": "Xem tài liệu ký ức",
  "붙여넣은 글": "Văn bản đã dán",
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Vẫn đang đọc văn bản hoặc tệp đã gửi trước. Bạn có thể gửi khi xong.",
- "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Các văn bản và tệp đã tạo ký ức đề xuất. Xem kết quả của từng mục, sửa hoặc xóa chúng."
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Các văn bản và tệp đã tạo ký ức đề xuất. Xem kết quả của từng mục, sửa hoặc xóa chúng.",
+ "비우면 사용자 없이 저장한 기억만": "Để trống: chỉ ký ức được lưu không kèm người dùng",
+ "사용자 없이 저장한 기억만": "Chỉ ký ức được lưu không kèm người dùng"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

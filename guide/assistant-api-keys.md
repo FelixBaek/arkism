@@ -21,7 +21,7 @@ plain HTTPS with one header. It needs no browser sign-in: the app sends an Arkis
 |---|---|
 | Looks like | `ark_` followed by 43 letters, digits, `-` or `_` |
 | Shown | once, when it is made. Arkism keeps only its SHA-256 digest and its first characters |
-| Reaches | one space (workspace and project) and, if set, one user scope inside it |
+| Reaches | one space (workspace and project) and the memories of one user in it. The app fills in your own user (`management:owner` unless you changed it). A key made without a user finds only memories saved without one, not the whole space |
 | Access | `read`: recall, profile, list. `write`: also remember (into review, or active at once under instant activation) and forget (as a proposal) |
 | Expires | after 1 to 90 days (90 by default). Make a new key before then |
 | Ends | at once when the owner revokes it, or when its space is erased or renamed |
@@ -128,7 +128,7 @@ The owner's own token (not an API key) manages keys:
 ```bash
 # make one (the response holds "key" once)
 curl -sS -X POST http://127.0.0.1:8090/v1/api-keys -H "Authorization: Bearer $OWNER_TOKEN" \
-  -d '{"scope": {"workspace_id": "default", "project_id": "default"}, "name": "Phone assistant", "access": "write", "expires_in_days": 30}'
+  -d '{"scope": {"workspace_id": "default", "project_id": "default", "user_id": "management:owner"}, "name": "Phone assistant", "access": "write", "expires_in_days": 30}'
 # list
 curl -sS "http://127.0.0.1:8090/v1/api-keys?workspace_id=default&project_id=default" -H "Authorization: Bearer $OWNER_TOKEN"
 # revoke

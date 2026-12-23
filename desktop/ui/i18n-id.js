@@ -6355,7 +6355,6 @@
  "예: 휴대폰 비서": "mis. Asisten di ponsel",
  "읽기만 (기억 찾기·프로필)": "Hanya baca (cari memori dan profil)",
  "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Baca dan tulis (memori baru melewati peninjauan)",
- "비우면 공간 전체": "Kosongkan untuk seluruh ruang",
  "만료": "Kedaluwarsa",
  "사용자 범위": "Cakupan pengguna",
  "키를 지금 복사해 두세요": "Salin kunci sekarang",
@@ -6638,7 +6637,9 @@
  "기억 문서 보기": "Lihat dokumen memori",
  "붙여넣은 글": "Teks yang ditempel",
  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Masih membaca teks atau file sebelumnya. Anda bisa mengirim ini setelah selesai.",
- "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Teks dan file yang dijadikan calon memori. Lihat hasilnya, lalu ubah atau hapus."
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Teks dan file yang dijadikan calon memori. Lihat hasilnya, lalu ubah atau hapus.",
+ "비우면 사용자 없이 저장한 기억만": "Kosong: hanya memori yang disimpan tanpa pengguna",
+ "사용자 없이 저장한 기억만": "Hanya memori yang disimpan tanpa pengguna"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

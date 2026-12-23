@@ -21,7 +21,8 @@ import (
 
 // API keys (migration 0019): the owner makes a key in the app for an assistant app that calls the REST API
 // with "Authorization: Bearer ark_..." and no browser sign-in. A key is its own principal "app:<id>" with a
-// fixed read or read-write action set in one space and, optionally, one user scope. The key is shown once
+// fixed read or read-write action set in one space and one user scope (without one it reaches only memories
+// saved without a user). The key is shown once
 // and only its SHA-256 digest is stored, as for every principal token.
 
 // AppTokenPrefix marks an Arkism API key so secret scanners recognise a leaked one.
