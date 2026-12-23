@@ -133,8 +133,11 @@ func importOne(endpoint, token string, payload host.Obj) (map[string]any, error)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode/100 != 2 {
-		return nil, errors.New("import failed")
+	if res.StatusCode/100 != 2 {
+		return nil, host.WithServerReason(&host.HTTPError{Code: res.StatusCode, Body: raw})
+	}
+	if err != nil {
+		return nil, err
 	}
 	v, err := host.Loads(string(raw))
 	data, ok := v.(map[string]any)
@@ -202,6 +205,7 @@ func importMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		end = min(start+*limit, len(rows))
 	}
 	scopeObj := host.Obj{{Key: "workspace_id", Value: *workspace}, {Key: "project_id", Value: *project}, {Key: "user_id", Value: *user}, {Key: "agent_id", Value: *agent}}
+	code := 0
 	for _, row := range rows[start:end] {
 		analysis := catalog[row.skillID]
 		if objGet(analysis, "content_hash") != row.contentHash {
@@ -222,12 +226,16 @@ func importMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				payload.Set("origin", map[string]any{"source_type": "import", "original_format": "skill_md", "repository": repo, "commit": commit})
 			}
 			data, err := importOne(*endpoint, token, payload)
+			if refusesSecurityCheck(err) { // the other skills still go
+				code = exit("Skill not imported: " + row.skillID + ": " + errServerCannotHold.Error())
+				continue
+			}
 			if err != nil {
-				return exit("Skill import failed; response and credentials suppressed")
+				return exit("Skill import failed: " + row.skillID + ": " + err.Error())
 			}
 			result = append(result, host.KV{Key: "reused", Value: data["reused"]}, host.KV{Key: "record_id", Value: data["record_id"]})
 		}
 		fmt.Fprintln(stdout, host.MustDumps(result, host.DumpOpts{NoASCII: true}))
 	}
-	return 0
+	return code
 }
