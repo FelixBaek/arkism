@@ -60,7 +60,7 @@ func executeSkillTool(skillID, toolName string, rawInput any) (host.Obj, error) 
 	}
 	ref, loaded, ok := loadedForTool(skillID)
 	if !ok {
-		return nil, errors.New("load_skill this skill first: execute_skill_tool runs the version load_skill served in this session")
+		return nil, errors.New("load_skill this skill first (once more if the connection to the server was lost since): execute_skill_tool runs the version load_skill served in this session")
 	}
 	input, err := toolInput(rawInput)
 	if err != nil {
