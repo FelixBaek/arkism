@@ -53,6 +53,9 @@ func opsRecordWhere(q opsRecordQuery) *pgOpsWhere {
 	if q.KindPrefix != "" {
 		w.add(`left(kind, length($?))=$?`, q.KindPrefix, q.KindPrefix)
 	}
+	if q.NotKind != "" {
+		w.add(`kind<>$?`, q.NotKind)
+	}
 	if q.Actor != "" {
 		w.add(`doc->>'created_by'=$?`, q.Actor)
 	}

@@ -1287,7 +1287,8 @@ no scope data. **Upgrade note.** The rerank counters used to be one
 unlabelled series for the first stage only; they now carry `stage` and
 `provider` labels, so a query on the old series needs `stage="0"`. The queue gauges are counted with the server's own store
 binding on each scrape (2 s limit; `arkism_job_queue_stats_up` is 0 when the
-count failed); cached input and reasoning tokens appear only when the provider
+count failed) and leave out `memory_evaluation` records, which wait for an
+outcome and not for the worker; cached input and reasoning tokens appear only when the provider
 reports them.
 
 - `ARKISM_PROMETHEUS=1` serves `GET /metrics/prometheus` in Prometheus text
