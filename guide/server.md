@@ -485,6 +485,11 @@ wiki. What a person approves and how is described in
    ISO weeks (`2026-W44`) and a year alone (`2025년`). Numeric dates with dots
    or dashes are read day first: `03-04-2026` is 3 April, never March 4.
    Dates with slashes are not read, since both orders are common there.
+   Korean and English questions can also name the last N days, weeks, months or
+   years ("지난 3개월", "past 7 days"), a few days ago ("며칠 전", "엊그제"), what is
+   ahead ("다음 주", "tomorrow"), quarters and half-years ("Q3", "작년 하반기"),
+   seasons ("last summer", "내년 여름") and a range ("10월부터 11월까지", "from
+   October to November").
 11. **Recall tuning (all optional; defaults keep the old order).**
     - `lane_weights` on a search, the space setting `recall_lane_weights` and
       `ARKISM_RECALL_LANE_WEIGHTS` weigh lanes in fusion; `explain.lane_weights`
