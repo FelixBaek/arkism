@@ -6557,7 +6557,8 @@
  "어느 에이전트의 대화인지 알 수 없어요. Arkism을 업데이트해 주세요": "No se sabe de qué agente es esta conversación. Actualiza Arkism",
  "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요": "No se pudo conectar con el servidor. Se volverá a intentar solo en el próximo análisis",
  "비공개 내용이 있어 분석하지 않았어요": "No se analizó porque tiene contenido privado",
- "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "El análisis falló. Si sigue pasando, haz la comprobación en Ajustes › Información › Solución de problemas"
+ "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "El análisis falló. Si sigue pasando, haz la comprobación en Ajustes › Información › Solución de problemas",
+ "아직 연결된 에이전트가 없어요.": "Todavía no hay ningún agente conectado."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

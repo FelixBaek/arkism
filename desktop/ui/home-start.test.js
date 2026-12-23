@@ -42,13 +42,12 @@ test("every extractor failure code has a short sentence and exactly one of the f
   }
 });
 
-test("the install record names the agents whose files changed and keeps the backup path", () => {
+test("the install record names every connected agent, also when the last run changed no file, and keeps the backup path", () => {
   assert.equal(setupSummary(null), null);
-  const ok = setupSummary({ ok: true, at: "t", summary: { installed: true, backup: "C:\\\\Users\\\\a\\\\.arkism\\\\backup\\\\1", files: [
-    "C:\\\\Users\\\\a\\\\.claude\\\\settings.json", "C:\\\\Users\\\\a\\\\.codex\\\\config.toml", "/home/a/.gemini/settings.json", "/home/a/.arkism/bin/arkism"] } });
+  const ok = setupSummary({ ok: true, at: 1, summary: { installed: true, backup: "C:\\Users\\a\\.arkism\\backup\\1", agents: ["claude_code", "codex", "gemini"], files: ["C:\\Users\\a\\.codex\\config.toml"] } });
   assert.deepEqual(ok.agents, ["Claude Code", "Codex", "Gemini CLI"]);
   assert.match(ok.backup, /backup/);
-  assert.equal(ok.files, 4);
+  assert.deepEqual(setupSummary({ ok: true, summary: { agents: ["cursor"], files: [], backup: "" } }).agents, ["Cursor"]);
   assert.deepEqual(setupSummary({ ok: false, error: "boom" }), { ok: false, agents: [], connected: [], skipped: [], backup: "", error: "boom" });
 });
 
