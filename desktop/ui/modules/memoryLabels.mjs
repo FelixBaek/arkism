@@ -13,7 +13,9 @@ const DECISION = { proposed: "결정: 제안", confirmed: "결정: 확정", drop
 export function memoryLabels(item, { maintenance = [], provisional = false } = {}) {
   const tags = Array.isArray(item?.tags) ? item.tags : [], out = [];
   if (provisional) out.push({ text: "임시 · 승인 전" });
-  if (tags.includes("review:pending_correction") || item?.pending_correction || item?.status === "active" && item?.conflict_id) out.push({ text: "정정 검토 중" });
+  // An approved correction keeps the tag it waited with, so on a memory only an open conflict counts.
+  const waits = [undefined, "candidate", "conflicted"].includes(item?.status) && tags.includes("review:pending_correction");
+  if (waits || item?.pending_correction || item?.status === "active" && item?.conflict_id) out.push({ text: "정정 검토 중" });
   if (tags.includes("temporary")) out.push({ text: "이번만 · 7일 뒤 만료" });
   if (tags.includes("rule:always")) out.push({ text: "규칙: 항상" });
   else if (tags.includes("rule:never")) out.push({ text: "규칙: 하지 않기" });
