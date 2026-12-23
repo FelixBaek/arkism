@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -312,25 +313,26 @@ func (s *Service) ClaimHandoff(ctx context.Context, token string, in HandoffClai
 	if !validHandoffClaim(in) {
 		return HandoffClaimOutput{}, ErrInvalid
 	}
-	ctx, d, err := s.handoffWriter(ctx, token, in.Scope, in.HandoffID, "")
-	if err != nil {
+	if _, _, err := s.handoffWriter(ctx, token, in.Scope, in.HandoffID, ""); err != nil {
 		return HandoffClaimOutput{}, err
 	}
 	agent := in.Agent
 	if agent == "" {
 		agent = in.Scope.AgentID
 	}
-	id := in.HandoffID
-	if id == "" {
-		if id, err = s.newestOpenHandoff(ctx, in.Scope, agent); err != nil {
-			return HandoffClaimOutput{}, err
-		}
+	scope, id, err := s.findHandoff(ctx, token, in, agent)
+	if err != nil {
+		return HandoffClaimOutput{}, err
+	}
+	ctx, d, err := s.handoffWriter(ctx, token, scope, id, "")
+	if err != nil {
+		return HandoffClaimOutput{}, err
 	}
 	claimant := handoffHolder(d, agent, in.SessionID)
 	var out HandoffClaimOutput
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
-		out, err = claimHandoffTx(ctx, tx, in.Scope, id, agent, claimant, d.PrincipalID)
+		out, err = claimHandoffTx(ctx, tx, scope, id, agent, claimant, d.PrincipalID)
 		return err
 	})
 	if err != nil {
@@ -379,7 +381,7 @@ func claimedHandoffRecord(current Record, agent, claimant string, now time.Time)
 	}
 	switch handoffStateAt(h, now) {
 	case HandoffStateClaimed:
-		return Record{}, reasonError{ErrConflict, fmt.Sprintf("handoff already claimed by %s at %s", h.ClaimedBy, h.ClaimedAt.UTC().Format(time.RFC3339))}
+		return Record{}, reasonError{ErrConflict, fmt.Sprintf("handoff already claimed by %s at %s; who claimed it reads it again with resume_work", h.ClaimedBy, h.ClaimedAt.UTC().Format(time.RFC3339))}
 	case HandoffStateExpired:
 		return Record{}, reasonError{ErrConflict, "handoff expired at " + h.ExpiresAt.UTC().Format(time.RFC3339)}
 	}
@@ -395,6 +397,38 @@ func claimedHandoffRecord(current Record, agent, claimant string, now time.Time)
 	record.UpdatedAt = now
 	record.WorkCheckpoint = &WorkCheckpoint{ArchiveMessages: current.WorkCheckpoint.ArchiveMessages, Package: &pkg}
 	return record, nil
+}
+
+// findHandoff finds the packet to claim, the given one or the newest open one, wherever one of the user's
+// agents left it.
+func (s *Service) findHandoff(ctx context.Context, token string, in HandoffClaimInput, agent string) (Scope, string, error) {
+	scopes, err := s.agentScopes(ctx, token, "write:"+colWorkCheckpoints, colWorkCheckpoints, in.Scope)
+	if err != nil {
+		return Scope{}, "", err
+	}
+	var at Scope
+	var newest string
+	var missing error
+	for _, scope := range scopes {
+		id := in.HandoffID
+		if id == "" {
+			id, err = s.newestOpenHandoff(ctx, scope, agent)
+		} else {
+			_, err = s.Repo.Get(ctx, colWorkCheckpoints, scope, id)
+		}
+		switch {
+		case errors.Is(err, ErrNotFound):
+			missing = err
+		case err != nil:
+			return Scope{}, "", err
+		case id > newest: // ids start with the creation time
+			at, newest = scope, id
+		}
+	}
+	if newest == "" {
+		return Scope{}, "", missing
+	}
+	return at, newest, nil
 }
 
 // newestOpenHandoff picks the newest open, unexpired packet meant for agent
@@ -422,6 +456,33 @@ func (s *Service) newestOpenHandoff(ctx context.Context, scope Scope, agent stri
 		}
 	}
 	return "", reasonError{ErrNotFound, "no open handoff for this agent"}
+}
+
+// claimedHandoff reads the packet in.ID that this principal claimed from an agent with another name: it stays
+// where that agent left it. The decision is the one for that scope.
+func (s *Service) claimedHandoff(ctx context.Context, token string, in WorkCheckpointGetInput, d Decision) (Record, Decision, error) {
+	scopes, err := s.agentScopes(ctx, token, "read:"+colWorkCheckpoints, colWorkCheckpoints, in.Scope)
+	if err != nil {
+		return Record{}, d, err
+	}
+	for _, at := range scopes[1:] {
+		r, err := s.Repo.Get(ctx, colWorkCheckpoints, at, in.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return Record{}, d, err
+		}
+		if !isWorkCheckpoint(r) || r.WorkCheckpoint.Package.Handoff == nil {
+			continue
+		}
+		// Only the principal of the holder counts: its session label is another one after a restart.
+		if by, _, _ := strings.Cut(r.WorkCheckpoint.Package.Handoff.ClaimedBy, "|"); by == url.QueryEscape(d.PrincipalID) {
+			d, err = s.authorize(ctx, token, "read:"+colWorkCheckpoints, at, in.ID, "")
+			return r, d, err
+		}
+	}
+	return Record{}, d, ErrNotFound
 }
 
 var _ HandoffStore = (*Postgres)(nil)

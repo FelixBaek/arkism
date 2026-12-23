@@ -16,6 +16,7 @@ func TestRouterRequestPassesServerReason(t *testing.T) {
 	swapRouter(t)
 	bodies := map[string]string{
 		"/expired": `{"code":"revision_conflict","detail":"handoff expired at 2026-12-17T01:02:03Z"}`,
+		"/newer":   `{"code":"revision_conflict","detail":"revision: sent 3, stored 5"}`,
 		"/secret":  `{"code":"invalid_request","detail":"token ghp_abcdefghijklmnopqrstuvwxyz123456\nnext line"}`,
 		"/long":    `{"code":"invalid_request","detail":"` + strings.Repeat("x", 2000) + `"}`,
 		"/odd":     `{"code":"Not A Code","detail":"anything"}`,
@@ -31,7 +32,10 @@ func TestRouterRequestPassesServerReason(t *testing.T) {
 	write(t, routerTokenFile, "router-token\n")
 	for path, check := range map[string]func(string) bool{
 		"/expired": func(m string) bool {
-			return strings.Contains(m, "HTTP 409; revision_conflict: handoff expired at 2026-12-17T01:02:03Z") && strings.Contains(m, "current revision")
+			return strings.HasSuffix(m, "(HTTP 409; revision_conflict: handoff expired at 2026-12-17T01:02:03Z)") // no revision helps here
+		},
+		"/newer": func(m string) bool {
+			return strings.Contains(m, "sent 3, stored 5") && strings.Contains(m, "retry with the current revision")
 		},
 		"/secret": func(m string) bool {
 			return !strings.Contains(m, "ghp_") && strings.Contains(m, "[REDACTED]") && !strings.Contains(m, "\n")

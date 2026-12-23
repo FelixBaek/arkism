@@ -430,7 +430,11 @@ func (s *Service) SaveWorkCheckpoint(ctx context.Context, token string, in WorkC
 			return err
 		}
 		if created {
-			if err := tx.Insert(ctx, colWorkCheckpoints, record); err != nil {
+			err := tx.Insert(ctx, colWorkCheckpoints, record)
+			if errors.Is(err, ErrConflict) { // an id is one of its kind in the whole store, not per agent name
+				return reasonError{ErrConflict, "id: already in use; when resume_work does not find it, another agent name or space has it, so save this under a new id"}
+			}
+			if err != nil {
 				return err
 			}
 		} else if err := tx.Replace(ctx, colWorkCheckpoints, record, in.ExpectedRevision); err != nil {
@@ -499,7 +503,7 @@ func nextWorkCheckpointRecord(current Record, err error, in WorkCheckpointSaveIn
 	switch {
 	case errors.Is(err, ErrNotFound):
 		if in.ExpectedRevision != 0 {
-			return Record{}, false, ErrConflict
+			return Record{}, false, reasonError{ErrConflict, "id: this agent name has no work under it; expected_revision 0 saves new work"}
 		}
 		return Record{ID: in.ID, Scope: in.Scope, Kind: kindWorkCheckpoint, Status: statusActive, Revision: 1,
 			CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role,
@@ -508,10 +512,10 @@ func nextWorkCheckpointRecord(current Record, err error, in WorkCheckpointSaveIn
 		return Record{}, false, err
 	}
 	if !isWorkCheckpoint(current) || !live(current) || current.ContentErased || current.WorkCheckpoint.Package.Handoff != nil {
-		return Record{}, false, ErrConflict
+		return Record{}, false, reasonError{ErrConflict, "id: taken by a handoff packet or deleted work; save this under a new id"}
 	}
 	if current.Revision != in.ExpectedRevision {
-		return Record{}, false, ErrConflict
+		return Record{}, false, revisionConflict(in.ExpectedRevision, current.Revision)
 	}
 	record := current
 	record.Revision = current.Revision + 1
@@ -534,6 +538,10 @@ func (s *Service) GetWorkCheckpoint(ctx context.Context, token string, in WorkCh
 		return WorkCheckpointView{}, e
 	}
 	r, e := s.Repo.Get(ctx, colWorkCheckpoints, in.Scope, in.ID)
+	if errors.Is(e, ErrNotFound) && isHandoffID(in.ID) {
+		r, d, e = s.claimedHandoff(ctx, token, in, d)
+		in.Scope = r.Scope
+	}
 	if e != nil {
 		return WorkCheckpointView{}, e
 	}

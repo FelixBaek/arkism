@@ -14,7 +14,7 @@ func (s *Service) decideFlowChild(ctx context.Context, tx Tx, token string, pare
 	}
 	w := parent.CrewRun.Waiting
 	if actor.Role == roleService && (w.DecisionKind != "budget" || !discord) {
-		return Record{}, ErrDenied
+		return Record{}, errPersonDecides
 	}
 	ref, ok := parent.CrewRun.Children[flowChildKey(w.NodeID, parent.CrewRun.Nodes[w.NodeID].Runs)]
 	if !ok || ref.ID != w.ChildRunID || ref.Kind != w.ChildKind {

@@ -171,6 +171,42 @@ func TestRemoteMCPSessionsKeepTheirOwnSkills(t *testing.T) {
 	}
 }
 
+// One HTTP router serves many kinds of client, so it is started without a runtime of its own: a skill use is
+// still recorded, under a name that claims no client, and loading stays free of any client's compatibility.
+func TestRemoteMCPRecordsSkillUseWithoutARuntime(t *testing.T) {
+	swapRouter(t)
+	latest := 1
+	h := versionHub(t, &latest, map[int]string{1: vid("1")})
+	resolve := h.answer
+	h.answer = func(p map[string]any) any {
+		if p["agent_run"] != nil {
+			return map[string]any{"trace": map[string]any{"id": "tr"}, "run": map[string]any{"id": "run"}}
+		}
+		item := resolve(p).(map[string]any)
+		asMap(asList(item["items"])[0])["compatibility"] = map[string]any{"codex": "unsupported"}
+		return item
+	}
+	oldAgent := agentTokenFile
+	agentTokenFile = routerTokenFile
+	t.Cleanup(func() { agentTokenFile = oldAgent })
+	t.Setenv("ARKISM_AGENT", "")
+	routerRuntime = ""
+	srv := mcpTestServer(t)
+	session := mcpOpen(t, srv.URL)
+	for _, call := range []string{`{"name":"load_skill","arguments":{"skill_id":"agent/x"}}`,
+		`{"name":"record_skill_usage","arguments":{"ref":"agent/x@1","status":"success"}}`} {
+		_, out := mcpPost(t, srv.URL, "remote-token-0123456789", session, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":`+call+`}`, nil)
+		if result := asMap(out["result"]); result == nil || truthy(result["isError"]) {
+			t.Fatal(call, canon(t, out))
+		}
+	}
+	sent := h.payloads[len(h.payloads)-1]
+	event := asMap(asMap(asList(sent["events"])[0])["payload"])
+	if event["runtime"] != "mcp_client" || event["version_id"] != vid("1") || asMap(sent["scope"])["agent_id"] != "mcp_client" {
+		t.Fatal(canon(t, sent))
+	}
+}
+
 // A full session table makes room by ending the session unused for longest, not by refusing.
 func TestRemoteMCPSessionLimitDropsTheOldest(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)

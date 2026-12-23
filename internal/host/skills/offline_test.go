@@ -175,6 +175,50 @@ func TestOfflineRecallAnswersFromTheCacheOnlyWhenUnreachable(t *testing.T) {
 	}
 }
 
+// A status call answers while the server is down: why, what the cache holds and what waits to be sent.
+func TestRouterStatusAnswersWhileTheServerIsDown(t *testing.T) {
+	srv := newFakeSyncServer(t)
+	offlineRouter(t, srv.srv.URL)
+	status := func() map[string]any {
+		t.Helper()
+		out, err := callToolWithOffline("router_status", map[string]any{})
+		if err != nil || field(out, "isError") == true {
+			t.Fatal(out, err)
+		}
+		got := structuredMap(t, out)
+		if got["ready"] != false || got["source"] != "arkism" {
+			t.Fatal(got)
+		}
+		return got
+	}
+	srv.setDown(true)
+	if got := status(); !strings.HasPrefix(str(got["reason"]), "the Arkism server cannot be reached: ") || got["offline_cache"] != nil || canon(t, got["queued_writes"]) != "0" || str(got["note"]) == "" {
+		t.Fatal("no cache yet", got)
+	}
+	srv.setDown(false)
+	srv.setPage("", pageJSON([]string{memA, memB}, nil, "5.1", false, true))
+	if _, err := runOfflineSync(false); err != nil {
+		t.Fatal(err)
+	}
+	srv.setDown(true)
+	if _, err := callToolWithOffline("remember", map[string]any{"text": "Release notes are written in Korean"}); err != nil {
+		t.Fatal(err)
+	}
+	got := status()
+	if cache := asMap(got["offline_cache"]); canon(t, cache["memories"]) != "2" || str(cache["synced_at"]) == "" || canon(t, got["queued_writes"]) != "1" {
+		t.Fatal(got)
+	}
+	// Reached but not ready: the cache is not used, so nothing says it is. The HTTP router keeps no cache.
+	srv.setDown(false)
+	if got := status(); !strings.Contains(str(got["reason"]), "HTTP 404") || got["note"] != nil {
+		t.Fatal(got)
+	}
+	routerOffline = false
+	if got := status(); len(got) != 3 {
+		t.Fatal(got)
+	}
+}
+
 func TestOfflineRecallWithoutACacheKeepsTheError(t *testing.T) {
 	srv := newFakeSyncServer(t)
 	srv.setDown(true)
@@ -238,7 +282,7 @@ func queueOfflineCalls(t *testing.T) []string {
 		args map[string]any
 	}{
 		{"remember", map[string]any{"text": "Release notes are written in Korean", "kind": "decision"}},
-		{"save_work", map[string]any{"id": "task.offline", "event_id": "evt-off", "expected_revision": json.Number("3"), "package": map[string]any{"title": "t"}}},
+		{"save_work", map[string]any{"id": "task.offline", "event_id": "evt-off", "expected_revision": json.Number("3"), "package": map[string]any{"title": "t", "goal": "g", "repository": "r", "origin": "o"}}},
 		{"record_memory_usage", map[string]any{"memory_id": "m-a", "event_id": "use-1"}},
 	}
 	var ids []string

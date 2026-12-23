@@ -623,6 +623,9 @@ func keepsApprovals(old *CrewRun, run CrewRun, approvals map[string]bool) bool {
 	return true
 }
 
+// errPersonDecides is the refusal no permission changes; the host tells it from a missing one by "role: ".
+var errPersonDecides = reasonError{ErrDenied, "role: only a person may decide this"}
+
 // DecideCrewRun records a person's answer to the approval node the run waits
 // on, or to a budget wait (go on over the budget, or stop). The engine sees
 // the decision and resumes the run.
@@ -638,7 +641,7 @@ func (s *Service) DecideCrewRun(ctx context.Context, token, id string, in CrewRu
 		return Record{}, err
 	}
 	if d.Role != roleHuman && d.Role != roleService {
-		return Record{}, ErrDenied
+		return Record{}, errPersonDecides
 	}
 	var out Record
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -695,7 +698,7 @@ func checkCrewRunDecision(r Record, in CrewRunDecisionInput, role string) error 
 	w := run.Waiting
 	// A service (the Discord host, on an allowed person's button) answers budget waits only; approvals stay people's.
 	if role == roleService && (w == nil || w.Kind != "budget" || run.Trigger != "discord") {
-		return ErrDenied
+		return errPersonDecides
 	}
 	if r.Revision != in.ExpectedRevision || run.Status != "waiting" || w == nil || w.Kind != "approval" && w.Kind != "budget" || w.NodeID != in.NodeID {
 		return ErrConflict

@@ -12,12 +12,14 @@ package memory
 //   - event_id가 내용에서 나온 값(SessionMessageContentKey)이면 앞 메시지가 이미 전달됐을 때 다시 남긴다.
 //   - take는 한 트랜잭션에서 꺼낸 메시지를 delivered로 바꾸고 본문을 지운다.
 //     보낸 세션·받는 세션·시간 메타데이터만 남는다.
+//   - 이름(agent_id)이 다른 에이전트가 남긴 메시지도 같은 사용자의 세션이면 받는다.
 
 import (
 	"context"
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -189,11 +191,11 @@ func (s *Service) TakeSessionMessages(ctx context.Context, token string, in Sess
 	if !ok {
 		return out, ErrUnavailable
 	}
-	ctx = bindRequestActor(ctx, d)
-	rows, err := store.SessionMessageRows(ctx, in.Scope, in.Session, in.Limit+1)
+	rows, err := s.waitingSessionMessages(ctx, token, store, in)
 	if err != nil {
 		return out, err
 	}
+	ctx = bindRequestActor(ctx, d)
 	if len(rows) > in.Limit {
 		rows, out.More = rows[:in.Limit], true
 	}
@@ -201,7 +203,9 @@ func (s *Service) TakeSessionMessages(ctx context.Context, token string, in Sess
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		out.Items = []SessionMessageItem{}
 		for _, row := range rows {
-			item, err := deliverSessionMessage(ctx, tx, in, d.PrincipalID, row.ID, now)
+			at := in
+			at.Scope = row.Scope // where its sender left it
+			item, err := deliverSessionMessage(ctx, tx, at, d.PrincipalID, row.ID, now)
 			if err != nil {
 				return err
 			}
@@ -215,6 +219,24 @@ func (s *Service) TakeSessionMessages(ctx context.Context, token string, in Sess
 		return SessionMessageTakeOutput{Items: []SessionMessageItem{}, Authority: AuthorityDataOnly}, err
 	}
 	return out, nil
+}
+
+// waitingSessionMessages lists the session's waiting messages from every agent of the user, oldest first.
+func (s *Service) waitingSessionMessages(ctx context.Context, token string, store sessionMessageRowsReader, in SessionMessageTakeInput) ([]Record, error) {
+	scopes, err := s.agentScopes(ctx, token, "read:"+colSessionMessages, colSessionMessages, in.Scope)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Record
+	for _, scope := range scopes {
+		found, err := store.SessionMessageRows(ctx, scope, in.Session, in.Limit+1)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, found...)
+	}
+	slices.SortStableFunc(rows, func(a, b Record) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	return rows, nil
 }
 
 // deliverSessionMessage marks one waiting message delivered and erases its body; nil when it is no longer waiting.

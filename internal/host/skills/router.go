@@ -45,15 +45,17 @@ var (
 	agentTokenFile = host.Env("ARKISM_AGENT_TOKEN_FILE", host.TokenFile)
 	routerRuntime  = os.Getenv("ARKISM_RUNTIME") // set per MCP config
 	routerRuntimes = []string{"codex", "claude_code", "zcode", "gemini", "grok", "deepseek"}
-	// Hermes reports ordinary usage for a loaded skill; trial resolution has its own runtime contract.
-	usageRuntimes = slices.Concat(routerRuntimes, []string{"hermes"})
-	receiveOnly   = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
+	receiveOnly    = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
 	// 스킬 화면의 PC 아이콘: Windows 설치기가 MCP를 띄울 때만 ARKISM_CLIENT=pc 를 붙인다.
 	// SSH로 들어왔다는 사실만으로는 PC가 아니다.
 	fromPC      = pcClient()
 	versionIDRx = regexp.MustCompile(`^skill-[0-9a-f]{64}$`)
 	archiveIDRx = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
+
+// unnamedRuntime labels what a client did when no ARKISM_RUNTIME names it, as for the many remote callers
+// of one HTTP router: a label for the record, never a claim about which skills fit.
+const unnamedRuntime = "mcp_client"
 
 type loadedSkill struct {
 	item    map[string]any
@@ -134,8 +136,6 @@ func pyTypeName(v any) string {
 	return "object"
 }
 
-func attrErr(v any) error { return fmt.Errorf("'%s' object has no attribute 'get'", pyTypeName(v)) }
-
 // scopeQueryAll is urlencode(scope()) including empty values.
 func scopeQueryAll() string {
 	s := host.Scope()
@@ -195,8 +195,12 @@ type serverRefusal struct {
 
 func (e serverRefusal) Error() string {
 	hint := routerRefusalHints[int(e.routerRefusal)]
-	if e.routerRefusal == http.StatusForbidden && strings.Contains(e.reason, ": ") {
+	_, detail, explained := strings.Cut(e.reason, ": ")
+	switch {
+	case explained && e.routerRefusal == http.StatusForbidden:
 		hint = ": do not retry, tell the user this reason" // the server says why, and it is often not a permission to ask for
+	case explained && e.routerRefusal == http.StatusConflict && !strings.HasPrefix(detail, "revision: "):
+		hint = "" // the reason says what to do, and it is not to retry with another revision
 	}
 	return fmt.Sprintf("Arkism request failed (HTTP %d; %s)", int(e.routerRefusal), e.reason) + hint
 }
@@ -221,6 +225,7 @@ func serverReason(body []byte) string {
 	if detail = secretscan.Redact(detail, "[REDACTED]"); detail == "" {
 		return answer.Code
 	}
+	detail = strings.TrimSuffix(detail, "; see api/openapi.yaml") // a file the agent cannot read
 	if runes := []rune(detail); len(runes) > maxServerReason {
 		detail = string(runes[:maxServerReason-1]) + "…"
 	}
@@ -897,13 +902,13 @@ func isoMillis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.
 // recordSkillUsage records one skill.usage event for a skill loaded in this session: IDs, hash,
 // status, duration and a fixed error code only. The hub refuses a version/hash it never served.
 func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error) {
-	runtime := routerRuntime
+	runtime := cmp.Or(routerRuntime, unnamedRuntime)
 	ref, loaded, err := loadedRef(ref)
 	if err != nil {
 		return nil, err
 	}
-	if !containsStr(usageRuntimes, runtime) {
-		return nil, errors.New("runtime must be one of " + strings.Join(usageRuntimes, ", "))
+	if routerRuntime != "" && !containsStr(routerRuntimes, routerRuntime) {
+		return nil, errors.New("runtime must be one of " + strings.Join(routerRuntimes, ", "))
 	}
 	finished := time.Now().UTC()
 	event, err := usageEvent(randHex(16), loaded.item, runtime, status, isoMillis(loaded.started), isoMillis(finished), usageOpts{errorCode: errorCode})
@@ -1459,8 +1464,8 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 		return nil, errors.New("one nonempty memory of at most 4000 characters and a valid kind are required")
 	}
 	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
-	// (mcp_client) rather than a guess. host says which machine ran the client, for the saved-from label.
-	origin := cmp.Or(routerRuntime, "mcp_client")
+	// (unnamedRuntime) rather than a guess. host says which machine ran the client, for the saved-from label.
+	origin := cmp.Or(routerRuntime, unnamedRuntime)
 	// No "reason": the server keeps it as the memory's summary, so a review notice would outlive the approval.
 	claim := map[string]any{"subject": "memory", "text": pyStrip(t), "kind": kind, "basis": cmp.Or(basis, "inferred")}
 	for k, v := range labels {
@@ -1657,30 +1662,6 @@ type rpcError struct {
 
 func (e rpcError) Error() string { return e.msg }
 
-// missingArgs names the required arguments (inputSchema.required) a call left out, so the answer says what to send.
-func missingArgs(name string, args map[string]any) error {
-	tools, _ := routerTools() // a bad list was already refused by routerToolEnabled
-	for _, raw := range tools {
-		var t struct {
-			Name        string
-			InputSchema struct{ Required []string }
-		}
-		if json.Unmarshal(raw, &t) != nil || t.Name != name {
-			continue
-		}
-		var missing []string
-		for _, k := range t.InputSchema.Required {
-			if args[k] == nil {
-				missing = append(missing, k)
-			}
-		}
-		if len(missing) > 0 {
-			return rpcError{-32602, fmt.Sprintf("%s: missing required argument(s): %s", name, strings.Join(missing, ", "))}
-		}
-	}
-	return nil
-}
-
 // routerTools is the tools list in the exact order and key order clients have always seen. A tool that
 // could only refuse this caller is left out; calling it anyway still answers with the reason.
 func routerTools() ([]json.RawMessage, error) {
@@ -1737,7 +1718,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := missingArgs(n, args); err != nil {
+	if err := checkToolArgs(n, args); err != nil {
 		return nil, err
 	}
 	if strings.HasPrefix(n, "ext_") {
@@ -1774,10 +1755,11 @@ func callTool(name, argsAny any) (host.Obj, error) {
 	case "code_search_symbols", "code_callers", "code_callees", "code_impact":
 		value, err = callCodeGraph(n, args)
 	case "refresh_skills", "router_status":
-		var res map[string]any
-		if res, err = routerRequest("/readyz", nil); err == nil {
-			value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
+		res, down := routerRequest("/readyz", nil)
+		if down != nil {
+			return nil, routerNotReady{down}
 		}
+		value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
 	default:
 		return nil, errors.New("unknown tool")
 	}
@@ -1798,7 +1780,28 @@ func callWorkTool(n string, args map[string]any) (map[string]any, error) {
 	if _, isHandoff := host.HandoffPaths[n]; isHandoff {
 		return host.HandoffCall(n, args, request, host.Scope())
 	}
-	return host.WorkCall(n, args, request, host.Scope())
+	out, err := host.WorkCall(n, args, request, host.Scope())
+	return explainOwnWork(n, argStr(args, "id", ""), out, err)
+}
+
+// explainOwnWork says why work that exists may be missing: a connection with an agent name reads only the work
+// saved under it, because the memories and conversations a checkpoint cites are kept by name too.
+func explainOwnWork(n, id string, out map[string]any, err error) (map[string]any, error) {
+	agent := str(host.Scope()["agent_id"])
+	empty := n == "list_work" && err == nil && len(asList(out["items"])) == 0
+	unknown := n == "resume_work" && host.HTTPCode(err) == http.StatusNotFound
+	if agent == "" || !empty && !unknown {
+		return out, err
+	}
+	why := fmt.Sprintf("this connection works under the agent name %q (ARKISM_AGENT) and reads only work saved under it; an agent with another name can pass its work on with create_handoff, and resume_handoff claims it here", agent)
+	if strings.HasPrefix(id, "handoff-") {
+		why = "a handoff packet of an agent with another name is read here once resume_handoff has claimed it on this connection"
+	}
+	if unknown {
+		return nil, fmt.Errorf("%w; %s", err, why)
+	}
+	out["note"] = why
+	return out, nil
 }
 
 func callCrewList() (host.Obj, error) {

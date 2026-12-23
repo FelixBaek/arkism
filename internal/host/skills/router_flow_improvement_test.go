@@ -12,7 +12,7 @@ import (
 func TestFlowImprovementToolsForwardEvidenceWithConfiguredScope(t *testing.T) {
 	swapRouter(t)
 	calls := fakeRequest(t, `{"id":"flow-improvement-one","revision":1,"improvement":{"stage":"evidence_ready"}}`)
-	args := j(t, `{"request_id":"request-one","source_run":{"collection":"crew_runs","id":"run-one","revision":7},"generation":{"event_id":"generation-one","skill_id":"skill-one","path":"/fixture/SKILL.md","lessons":[{"collection":"memory_candidates","id":"lesson-one","revision":3}],"comparison_plan":{"baseline_version":"version-one","dataset_sha256":"fixture-data","environment_sha256":"fixture-env","min_score_gain":0.1,"max_cost":0.2,"max_duration_ms":100}},"runtime":"codex","trial_ends_at":"2026-10-28T10:00:00Z"}`)
+	args := j(t, `{"request_id":"request-one","source_run":{"collection":"crew_runs","id":"run-one","revision":7},"generation":{"event_id":"generation-one","skill_id":"skill-one","path":"/fixture/SKILL.md","lessons":[{"collection":"memory_candidates","id":"lesson-one","revision":3},{"collection":"memory_candidates","id":"lesson-two","revision":1},{"collection":"memory_candidates","id":"lesson-three","revision":1}],"comparison_plan":{"baseline_version":"version-one","dataset_sha256":"`+strings.Repeat("d", 64)+`","environment_sha256":"`+strings.Repeat("e", 64)+`","min_score_gain":0.1,"max_cost":0.2,"max_duration_ms":100}},"runtime":"codex","trial_ends_at":"2026-10-28T10:00:00Z"}`)
 	original := asMap(args["generation"])
 	out, e := callTool("start_flow_improvement", args)
 	if e != nil {

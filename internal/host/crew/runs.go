@@ -274,7 +274,10 @@ func decideRun(runID string, approve bool, note string, wait float64) (map[strin
 	}
 	rec, err = apiPost("/v1/crew/runs/"+pyQuote(runID, "/")+"/decision", body, 15*time.Second)
 	if host.HTTPCode(err) == http.StatusForbidden {
-		return nil, crewErr("승인과 거절은 사람만 할 수 있어요. 에이전트 연결로는 정할 수 없으니, 사용자에게 Arkism 앱에서 정해 달라고 알려 주세요")
+		if strings.HasPrefix(refusalDetail(err), "role: ") {
+			return nil, crewErr("승인과 거절은 사람만 할 수 있어요. 에이전트 연결로는 정할 수 없으니, 사용자에게 Arkism 앱에서 정해 달라고 알려 주세요")
+		}
+		return nil, crewErr("이 토큰에는 이 실행을 승인하거나 거절할 권한이 없어요. Arkism 앱에서 정하거나, 권한이 있는 사람의 토큰으로 연결해 주세요")
 	}
 	if err != nil {
 		return nil, apiErr(err)

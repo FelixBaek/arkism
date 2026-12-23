@@ -38,15 +38,53 @@ var offlineWritePaths = map[string]string{
 
 const offlineNote = "Arkism 서버에 연결되지 않아 이 컴퓨터의 오프라인 캐시로 답했습니다. 마지막 동기화 이후 바뀐 내용은 빠질 수 있습니다."
 
+const offlineStatusNote = "서버에 연결될 때까지 recall과 search_knowledge는 이 컴퓨터의 캐시가 있으면 그것으로 답하고, remember·save_work·record_memory_usage·record_skill_usage는 대기열에 넣었다가 연결되면 보냅니다."
+
 func isRouterUnreachable(err error) bool {
 	var u routerUnreachable
 	return errors.As(err, &u)
+}
+
+// routerNotReady is what router_status finds when Arkism does not serve: its answer, not a failed call.
+type routerNotReady struct{ error }
+
+// notReadyStatus says why Arkism does not serve and, where the offline cache is on, what this computer holds.
+func notReadyStatus(why error) host.Obj {
+	reason := why.Error()
+	if isRouterUnreachable(why) {
+		reason = "the Arkism server cannot be reached: " + reason
+	}
+	out := host.Obj{{Key: "ready", Value: false}, {Key: "source", Value: "arkism"}, {Key: "reason", Value: reason}}
+	if !routerOffline {
+		return out
+	}
+	var state offlineState
+	db, err := openOfflineDB(false)
+	if err == nil {
+		state, err = db.state()
+		db.close()
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return append(out, host.KV{Key: "offline_cache", Value: "unreadable"})
+	}
+	var cache any // null before the first sync
+	if state.syncedAt != "" {
+		cache = host.Obj{{Key: "synced_at", Value: state.syncedAt}, {Key: "memories", Value: state.memories}, {Key: "skills", Value: state.skills}}
+	}
+	out = append(out, host.KV{Key: "offline_cache", Value: cache}, host.KV{Key: "queued_writes", Value: state.queued}, host.KV{Key: "rejected_writes", Value: state.rejected})
+	if isRouterUnreachable(why) {
+		out = append(out, host.KV{Key: "note", Value: offlineStatusNote})
+	}
+	return out
 }
 
 // callToolWithOffline answers a tool call online; when the server cannot be
 // reached it answers reads from the cache and queues the writes it can.
 func callToolWithOffline(name, argsAny any) (host.Obj, error) {
 	out, err := callTool(name, argsAny)
+	if down := (routerNotReady{}); errors.As(err, &down) {
+		return toolText(notReadyStatus(down.error))
+	}
 	if !routerOffline {
 		return out, err
 	}
