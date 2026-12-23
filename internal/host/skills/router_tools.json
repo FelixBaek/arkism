@@ -2833,8 +2833,7 @@
             "procedural",
             "lesson"
           ],
-          "default": "decision",
-          "description": "Memory kind after the change"
+          "description": "Memory kind after the change; default: the kind of the corrected memory"
         }
       },
       "required": [

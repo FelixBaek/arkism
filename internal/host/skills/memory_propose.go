@@ -117,6 +117,26 @@ func memoryRef(args map[string]any) (map[string]any, bool) {
 	return map[string]any{"collection": "memories", "id": id, "revision": rev}, okID && okRev && rev > 0
 }
 
+// correctionOf is the memory a propose_memory_update corrects and the kind the correction takes:
+// the one the caller names, else the corrected memory's own, so a preference stays a preference.
+func correctionOf(args map[string]any) (map[string]any, any, error) {
+	ref, ok := memoryRef(args)
+	if _, okText := toolString(args, "text", 4000); !ok || !okText {
+		return nil, nil, errors.New("memory_id, the revision recall returned and the corrected text are required")
+	}
+	if kind := args["kind"]; kind != nil {
+		return ref, kind, nil
+	}
+	old, err := routerRequest("/v1/memories/"+pyQuote(str(ref["id"]))+"?"+scopeQueryAll(), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if old["kind"] == "raw" { // the one memory kind a claim cannot have
+		return ref, "decision", nil
+	}
+	return ref, old["kind"], nil
+}
+
 func proposeInvalidation(args map[string]any) (any, error) {
 	ref, ok := memoryRef(args)
 	reason := argStr(args, "reason", "outdated")
