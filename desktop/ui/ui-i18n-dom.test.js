@@ -18,6 +18,7 @@ const confirmed = [];
 window.confirm = (m) => { confirmed.push(m); return true; };
 require("./keep.js");
 require("./i18n.js");
+require("./ask.js");
 const I = window.ArkismI18n;
 const { $, flush } = dom;
 
@@ -86,6 +87,11 @@ test("English translates text, attributes, the title and messages, but not user 
     window.HTMLInputElement.prototype.setCustomValidity.call(field, text);
     assert.equal(field._validity, want);
   }
+  // a question of several lines (ask.js) is one text in the dictionary, though the window shows a title and a body
+  void window.ask("이 규칙을 지울까요?\n지우면 AI가 더 이상 지키지 않아요.", "지우기");
+  await flush();
+  assert.equal($("dialog h2").textContent + "|" + $("dialog p").textContent, window.ArkismI18nEN.strings["이 규칙을 지울까요?\n지우면 AI가 더 이상 지키지 않아요."].replace("\n", "|"));
+  $("dialog").remove();
   // new and changed text is translated as it appears; translated text is not translated twice
   const p = document.createElement("p");
   const span = document.createElement("span");
