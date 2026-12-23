@@ -736,7 +736,7 @@ export type WireRequestPrescoreRelated = { "id"?: string; "text"?: string; "conf
 export type WireResponseDreamUndoResult = { "undone": ((Array<number> | null)); "conflicts": ((Array<number> | null)); "run": WireResponseDreamRunItem };
 export type WireResponseDreamRunItem = { "id": string; "run": WireResponseDreamRun };
 export type WireRequestUndoActivationInput = { "scope"?: WireRequestScope };
-export type WireResponseProfile = { "scope": WireResponseScope; "sections": ((Array<WireResponseProfileSection> | null)); "text": string; "tokens": number; "max_tokens": number; "omitted": number; "scanned": number; "truncated": boolean; "revision": string; "generated_at": string; "authority": string };
+export type WireResponseProfile = { "scope": WireResponseScope; "sections"?: Array<WireResponseProfileSection>; "text": string; "tokens": number; "max_tokens": number; "omitted": number; "scanned": number; "truncated": boolean; "revision": string; "generated_at": string; "authority": string; "memory_ids": ((Array<string> | null)) };
 export type WireResponseProfileSection = { "name": string; "title": string; "items": ((Array<WireResponseProfileItem> | null)); "omitted": number };
 export type WireResponseProfileItem = { "id": string; "revision": number; "kind": string; "text": string; "group"?: string; "rule"?: string; "entities"?: Array<string>; "reach": string; "scope": WireResponseScope; "user_stated": boolean; "updated_at": string };
 export type WireResponseConnectorList = { "items": ((Array<WireResponseConnectorView> | null)); "scheduled": boolean };
@@ -950,14 +950,9 @@ export class ArkismClient {
     return this.request("POST", "/v1/capture", undefined, { scope, event, claims: [claim], generator });
   }
 
-  /** Remember, answered as one line for the model that says whether it was saved, already known or refused and why. Framework adapters return it from their remember tool. */
-  async rememberText(scope: Scope, text: string, options: RememberOptions = {}): Promise<string> {
-    return rememberMessage(await this.remember(scope, text, options));
-  }
-
-  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens; each item carries its memory id and revision. */
-  getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean } = {}): Promise<WireResponseProfile> {
-    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate });
+  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens and memory_ids names the memory of each line; includeSections adds the entries with their provenance. */
+  getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean; includeSections?: boolean } = {}): Promise<WireResponseProfile> {
+    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate, include_sections: options.includeSections });
   }
 
   /** Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other ReflectInput fields. */
@@ -2943,7 +2938,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/memories/${encodeURIComponent(id)}/undo-activation`, undefined, body);
   }
   /** GET /v1/profile — A compact profile of the user built from active memories */
-  get_v1_profile(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "max_tokens"?: number; "project_key"?: string; "include_private"?: boolean }): Promise<WireResponseProfile> {
+  get_v1_profile(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "max_tokens"?: number; "project_key"?: string; "include_private"?: boolean; "include_sections"?: boolean }): Promise<WireResponseProfile> {
     return this.request("GET", `/v1/profile`, query, undefined);
   }
   /** GET /v1/connectors — List the space's connectors */

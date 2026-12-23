@@ -350,14 +350,9 @@ export class ArkismClient {
     return this.request("POST", "/v1/capture", undefined, { scope, event, claims: [claim], generator });
   }
 
-  /** Remember, answered as one line for the model that says whether it was saved, already known or refused and why. Framework adapters return it from their remember tool. */
-  async rememberText(scope: Scope, text: string, options: RememberOptions = {}): Promise<string> {
-    return rememberMessage(await this.remember(scope, text, options));
-  }
-
-  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens; each item carries its memory id and revision. */
-  getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean } = {}): Promise<WireResponseProfile> {
-    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate });
+  /** Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile). Its text fits maxTokens and memory_ids names the memory of each line; includeSections adds the entries with their provenance. */
+  getProfile(scope: Scope, options: { maxTokens?: number; projectKey?: string; includePrivate?: boolean; includeSections?: boolean } = {}): Promise<WireResponseProfile> {
+    return this.request("GET", "/v1/profile", { ...scope, max_tokens: options.maxTokens, project_key: options.projectKey, include_private: options.includePrivate, include_sections: options.includeSections });
   }
 
   /** Reflect: an answer drawn from the scope's memories (POST /v1/reflect); options are the other ReflectInput fields. */
@@ -582,15 +577,11 @@ class BaseClient:
         generator = {"model": "client-library", "prompt_version": "sdk-remember-v1", "pipeline_version": "sdk-v1"}
         return self.request("POST", "/v1/capture", None, {"scope": scope, "event": event, "claims": [claim], "generator": generator})
 
-    def remember_text(self, scope, text, **options):
-        """Remember, answered as one line for the model that says whether it was saved, already known or refused
-        and why. Framework adapters return it from their remember tool."""
-        return remember_message(self.remember(scope, text, **options))
-
-    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False):
+    def get_profile(self, scope, max_tokens=None, project_key=None, include_private=False, include_sections=False):
         """Profile: a compact summary of the user built from active memories, for a system prompt (GET /v1/profile).
-        Its text fits max_tokens; each item carries its memory id and revision."""
-        options = {"max_tokens": max_tokens, "project_key": project_key, "include_private": "true" if include_private else None}
+        Its text fits max_tokens and memory_ids names the memory of each line; include_sections adds the entries with their provenance."""
+        options = {"max_tokens": max_tokens, "project_key": project_key, "include_private": "true" if include_private else None,
+                   "include_sections": "true" if include_sections else None}
         return self.request("GET", "/v1/profile", {**scope, **{k: v for k, v in options.items() if v is not None}})
 
     def reflect(self, scope, query, **options):

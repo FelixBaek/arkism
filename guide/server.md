@@ -865,7 +865,8 @@ Lessons, progress logs and general knowledge are left to recall. Within a sectio
 
 - Every section first gets up to 3 items. The rest are then filled in section order.
 - `omitted` counts what did not fit.
-- Each item in `sections` carries its memory `id`, `revision`, `reach` and `scope`.
+- `memory_ids` names the memory behind each line of `text`, in the same order.
+- `include_sections=true` adds `sections`: the same entries, each with its memory `id`, `revision`, `reach` and `scope`. They make the reply several times larger, so they are left out unless asked for. The MCP tool never returns them.
 - `revision` is a hash of the included ids and revisions. It changes whenever an included memory changes, so a client can cache the block by it.
 
 Memories are read the way `GET /v1/memories` reads them:

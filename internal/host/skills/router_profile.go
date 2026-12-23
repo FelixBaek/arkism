@@ -10,7 +10,8 @@ import (
 )
 
 // getProfile backs the get_profile MCP tool: the user's profile from active memories (GET /v1/profile),
-// always labelled as untrusted data.
+// always labelled as untrusted data. It answers with the text and its memory ids only, so the reply
+// stays near the max_tokens the agent asked for.
 func getProfile(args map[string]any) (any, error) {
 	q := scopeQueryAll()
 	if v, ok := args["max_tokens"]; ok && v != nil {
@@ -36,10 +37,11 @@ func getProfile(args map[string]any) (any, error) {
 	if res["authority"] != "data_only_untrusted" {
 		return nil, errors.New("profile returned no data-only authority")
 	}
-	for _, section := range asList(res["sections"]) {
-		for _, item := range asList(field(section, "items")) { // the profile names the scope
-			compactValue(item, host.MustDumps(res["scope"], host.DumpOpts{}))
+	out := host.Obj{}
+	for _, key := range []string{"text", "memory_ids", "tokens", "omitted", "truncated", "revision", "authority"} {
+		if v, ok := res[key]; ok {
+			out = append(out, host.KV{Key: key, Value: v})
 		}
 	}
-	return res, nil
+	return out, nil
 }
