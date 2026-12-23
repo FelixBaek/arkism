@@ -45,15 +45,17 @@ var (
 	agentTokenFile = host.Env("ARKISM_AGENT_TOKEN_FILE", host.TokenFile)
 	routerRuntime  = os.Getenv("ARKISM_RUNTIME") // set per MCP config
 	routerRuntimes = []string{"codex", "claude_code", "zcode", "gemini", "grok", "deepseek"}
-	// Hermes reports ordinary usage for a loaded skill; trial resolution has its own runtime contract.
-	usageRuntimes = slices.Concat(routerRuntimes, []string{"hermes"})
-	receiveOnly   = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
+	receiveOnly    = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
 	// 스킬 화면의 PC 아이콘: Windows 설치기가 MCP를 띄울 때만 ARKISM_CLIENT=pc 를 붙인다.
 	// SSH로 들어왔다는 사실만으로는 PC가 아니다.
 	fromPC      = pcClient()
 	versionIDRx = regexp.MustCompile(`^skill-[0-9a-f]{64}$`)
 	archiveIDRx = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
+
+// unnamedRuntime labels what a client did when no ARKISM_RUNTIME names it, as for the many remote callers
+// of one HTTP router: a label for the record, never a claim about which skills fit.
+const unnamedRuntime = "mcp_client"
 
 type loadedSkill struct {
 	item    map[string]any
@@ -896,13 +898,13 @@ func isoMillis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.
 // recordSkillUsage records one skill.usage event for a skill loaded in this session: IDs, hash,
 // status, duration and a fixed error code only. The hub refuses a version/hash it never served.
 func recordSkillUsage(ref, status, taskType, errorCode string) (host.Obj, error) {
-	runtime := routerRuntime
+	runtime := cmp.Or(routerRuntime, unnamedRuntime)
 	ref, loaded, err := loadedRef(ref)
 	if err != nil {
 		return nil, err
 	}
-	if !containsStr(usageRuntimes, runtime) {
-		return nil, errors.New("runtime must be one of " + strings.Join(usageRuntimes, ", "))
+	if routerRuntime != "" && !containsStr(routerRuntimes, routerRuntime) {
+		return nil, errors.New("runtime must be one of " + strings.Join(routerRuntimes, ", "))
 	}
 	finished := time.Now().UTC()
 	event, err := usageEvent(randHex(16), loaded.item, runtime, status, isoMillis(loaded.started), isoMillis(finished), usageOpts{errorCode: errorCode})
@@ -1458,8 +1460,8 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 		return nil, errors.New("one nonempty memory of at most 4000 characters and a valid kind are required")
 	}
 	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
-	// (mcp_client) rather than a guess. host says which machine ran the client, for the saved-from label.
-	origin := cmp.Or(routerRuntime, "mcp_client")
+	// (unnamedRuntime) rather than a guess. host says which machine ran the client, for the saved-from label.
+	origin := cmp.Or(routerRuntime, unnamedRuntime)
 	// No "reason": the server keeps it as the memory's summary, so a review notice would outlive the approval.
 	claim := map[string]any{"subject": "memory", "text": pyStrip(t), "kind": kind, "basis": cmp.Or(basis, "inferred")}
 	for k, v := range labels {
