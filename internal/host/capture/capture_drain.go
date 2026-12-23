@@ -145,16 +145,32 @@ func claimEvidenceSpan(quote string) string { return head(pyStrip(quote), 2000) 
 var claimKinds = map[any]string{"user": "user", "decision": "decision", "procedural": "procedural", "lesson": "lesson", "person": "semantic", "episodic": "episodic"}
 
 // messageDay is the TODAY the extraction resolves "yesterday" and "next week" against: the date of
-// the last queued message, not the drain's own run (a queued job can be drained hours or days later).
-func messageDay(cued []any) string {
+// the last queued message, not the drain's own run (a queued job can be drained hours or days later),
+// on the calendar of the person who wrote it.
+func messageDay(job map[string]any, cued []any) string {
+	at := time.Now()
 	if len(cued) > 0 {
 		if m, ok := cued[len(cued)-1].(map[string]any); ok {
 			if t, err := time.Parse(time.RFC3339Nano, str(m["at"])); err == nil {
-				return t.Format("2006-01-02")
+				at = t
 			}
 		}
 	}
-	return host.NowISO()[:10]
+	return at.In(messageZone(job)).Format("2006-01-02")
+}
+
+// messageZone is the time zone a job was written in: the PC's own when it sent it, this computer's in
+// the app's built-in Arkism, else the space's default_timezone (the server's zone when unset).
+func messageZone(job map[string]any) *time.Location {
+	if offset, ok := host.Int(job["utc_offset"]); ok {
+		return time.FixedZone("", int(offset))
+	}
+	if name := strField(spaceConfig()["default_timezone"]); name != "" && os.Getenv("ARKISM_PC_LOCAL") != "1" {
+		if zone, err := time.LoadLocation(name); err == nil {
+			return zone
+		}
+	}
+	return time.Local
 }
 
 // norm is re.sub(r"\s+", " ", s).strip().lower().
@@ -661,7 +677,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	mode, density := captureMode(), captureDensity()
 	system := redactPrivate(withGuidance(capturePrompt(mode, density)))
 	raw, err := extractWindows(density, texts, func(text string) (any, error) {
-		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), promptRepository(job), existing, text, secretscan.Redact(assistantSection(mode, job), secretMask)),
+		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(job, cued), memoryLanguage(), promptRepository(job), existing, text, secretscan.Redact(assistantSection(mode, job), secretMask)),
 			capModel, 120*time.Second, captureSchema(mode), "claims", str(or(job["cwd"], "")))
 	})
 	if err != nil {

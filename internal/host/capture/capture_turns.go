@@ -109,7 +109,7 @@ func storeTurns(job map[string]any, cued []any, origin string, checkpoint func()
 	for i, u := range cued {
 		turns[i] = "user: " + u.(map[string]any)["text"].(string)
 	}
-	chunks := ConversationChunks(messageDay(cued), turns)
+	chunks := ConversationChunks(messageDay(job, cued), turns)
 	if privatePayload(chunks) {
 		return sessionWait("capture_private_content")
 	}

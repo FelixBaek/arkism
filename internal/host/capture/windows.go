@@ -400,6 +400,8 @@ func winQueuePrompt(origin string, data []byte) (target string, err error) {
 			return fmt.Errorf("%w: event", errType)
 		}
 		event.Set(pcTime, timeNow())
+		_, offset := time.Now().Zone()
+		event.Set(pcZone, offset)
 		return outboxWrite(target, []byte(dumps(event)))
 	})
 	return target, err
