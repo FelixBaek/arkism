@@ -13,9 +13,9 @@ name: SDK publish
 # own job and environment ("pypi" for arkism-client, "pypi-langchain" for
 # arkism-langchain), because PyPI refuses two pending publishers with the same
 # workflow and environment. The client job runs first.
-# npm: trusted publishing (OIDC, npm 11.5.1 or later) with provenance. The
-# optional secret NPM_TOKEN is only for the very first publish, before the
-# packages exist on npm and can name a trusted publisher; delete it afterwards.
+# npm: trusted publishing (OIDC, npm 11.5.1 or later) with provenance; no stored
+# token. Each package's trusted publisher must allow "npm publish", and a new one
+# expires unless its first publish succeeds within 2 days.
 # Steps: guide/development.md "Publishing the client packages".
 
 on:
@@ -133,7 +133,6 @@ jobs:
           path: npm
       - name: Publish the client before the adapter that depends on it
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once trusted publishing is set up; OIDC is tried first
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           npm publish --provenance --access public --ignore-scripts "./npm/arkism-client-$VERSION.tgz"
