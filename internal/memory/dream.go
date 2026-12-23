@@ -713,6 +713,10 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	if j.action != "skip" && j.action != "contradiction" && j.confidence < minConfidence {
 		j.action, j.reason = "skip", "low_confidence"
 	}
+	// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
+	if j.action != "skip" && j.action != "reject" && slices.Contains(c.Tags, "review:instruction_like") {
+		j.action, j.reason = "skip", "needs_person"
+	}
 	return j
 }
 

@@ -1170,7 +1170,10 @@ next one:
 
 1. **Rules.** Fixed checks: private markers, personal data and credentials
    (the server's scanners), progress logs and instruction-like text the user
-   did not say are high. No model is asked.
+   did not say are high. No model is asked. Text that reads like an order to
+   an AI ("ignore your previous instructions", tag `review:instruction_like`)
+   never becomes active on its own, even as the user's own words or with a
+   `keep` verdict: the dream leaves it for a person (`needs_person`).
 2. **Clef** (opt-in). The host sends the remaining items to
    `POST /v1/memory_candidates/prescore` under the reviewer credential. The
    server asks its decision engine, Cloudflare Clef-flash, fixed-choice
