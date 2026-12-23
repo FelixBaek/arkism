@@ -92,11 +92,63 @@
     }
     return { buckets: [...buckets].sort((a, b) => String(a[0]).localeCompare(String(b[0]))), keys: [...keys].sort((a, b) => b[1] - a[1]), total: [...keys.values()].reduce((n, c) => n + c, 0) };
   }
-  // 기억 관리 › 한눈에 › 정리 상태: background consolidation (GET /v1/operations?kind=auto_derive|derive_schedule items) and
-  // topic summaries (GET /v1/mental-models items) as { waiting, failed, last } each; last is the newest finished pass or null
-  function syncStatus(jobs, models) {
+  // 기억 관리 › 정리 이력 (GET /v1/dream_runs): a report holds codes and record ids only (internal/memory/dream*.go); these say them in words.
+  const DREAM_TRIGGER = { idle: "자동으로 실행", schedule: "자동으로 실행", manual: "직접 실행", sync: "새 기억을 받을 때 실행", instant: "새 기억을 받을 때 실행" };
+  const LIMIT = "한 번에 할 수 있는 만큼 했어요. 나머지는 다음에 해요.", DENIED = "작업 계정에 권한이 없어 멈췄어요.";
+  const DREAM_OUTCOME = { running: "도는 중이에요.", ok: "끝까지 마쳤어요.", item_limit: LIMIT, time_limit: LIMIT, model_limit: LIMIT, denied: DENIED };
+  const DREAM_OP = { approve: "기억으로 저장했어요", edit_approve: "문장을 고쳐 저장했어요", reject: "저장하지 않았어요", supersede: "새 기억으로 바꿨어요", expire: "기한이 지나 그만 써요", archive: "오래 안 써서 보관했어요",
+    resolve: "서로 다른 기억을 정리했어요", merge: "비슷한 기억을 하나로 합쳤어요", insight: "여러 기억에서 새 기억을 만들었어요", relate: "이름 사이 관계를 적었어요", promote_skill: "교훈으로 스킬을 고쳤어요", demote_skill: "예전 스킬로 되돌렸어요" };
+  const RELATION = "이름 사이 관계", DREAM_STAGE = { archive: "오래된 기억 보관", consolidate: "비슷한 기억 합치기", insight: "새 기억 만들기", insights: "새 기억 만들기", skills: "교훈으로 스킬 만들기", triples: RELATION };
+  const MOVED = "그사이 기억이 바뀌었거나 없어졌어요.", UNSURE = "확신이 부족해 그대로 뒀어요.", PERSON = "사람이 정해야 해요.", UNJUDGED = "AI가 아직 판단하지 못했어요.", BAD_ANSWER = "모델의 답을 쓸 수 없었어요.",
+    STATED = "사용자가 직접 한 말이거나 확실한 내용이에요.", WRITTEN = "승인된 기억에 적힌 관계예요.", LEARNED = "이미 스킬에 담은 교훈이에요.", DRAFT = "스킬 초안은 사람이 확인해야 해요.";
+  const DREAM_REASON = { reworded: "AI가 문장을 다듬었어요.", not_worth_keeping: "AI가 남길 만하지 않다고 봤어요.", triple_rule: WRITTEN, triple_model: WRITTEN, triple_causal: WRITTEN, "instant (undo window)": STATED,
+    low_confidence: UNSURE, triple_needs_review: UNSURE, awaiting_review: UNJUDGED, not_classified: UNJUDGED, no_verdict: UNJUDGED, needs_person: PERSON, would_retire_user_statement: "사용자가 직접 한 말을 바꾸게 돼서 사람이 정해야 해요.",
+    memory_missing: MOVED, member_missing: MOVED, contradicted_memory_gone: MOVED, replaced_memory_gone: MOVED, merge_refused: MOVED, insight_refused: MOVED, supersede_refused: MOVED, changed: MOVED, memory_changed: MOVED,
+    review_refused: "저장할 수 없는 내용이거나 그사이 바뀌었어요.", contradiction_undecidable: "어느 쪽이 맞는지 알 수 없어 사람이 골라야 해요.", usage_unavailable: "사용 기록을 읽지 못했어요.",
+    model_answer_unusable: BAD_ANSWER, merge_invalid: BAD_ANSWER, insight_invalid: BAD_ANSWER, transfer_denied: "이 기억은 모델에 보낼 수 없어요.", candidate_daily_limit: "오늘 새로 올릴 수 있는 수를 다 썼어요.",
+    merge_mixed: "종류가 달라 합치지 않았어요.", merge_distinct_facts: "숫자나 이름이 달라 합치지 않았어요.", merge_unfaithful: "합치면 뜻이 달라져 합치지 않았어요.", insight_thin: "근거가 되는 기억이 모자라요.", insight_known: "이미 아는 내용이에요.",
+    skill_already_promoted: LEARNED, lessons_already_promoted: LEARNED, lesson_external_source: "밖에서 가져온 내용이라 스킬로 만들지 않았어요.", skill_owned_by_person: "사람이 관리하는 스킬이라 고치지 않았어요." };
+  const DREAM_PAIR = { same_meaning: "두 기억이 같은 말을 해요.", more_specific: "남긴 기억이 더 자세해요.", newer_replaces_older: "더 새로운 쪽을 남겼어요.", newer: "더 새로운 쪽을 남겼어요.", user_stated: "사용자가 직접 한 말을 남겼어요." };
+  const KEPT = "남긴 기억", OLDER = "예전 기억", BASIS = "바탕이 된 기억";
+  // [pattern, sentence from its groups, what the ids in the last group are]
+  /** @type {[RegExp, (m: RegExpExecArray) => string, string?][]} */
+  const DREAM_CODES = [
+    [/^auto_promoted /, () => STATED], [/^classified /, () => "AI가 남길 만하다고 봤어요."],
+    [/^(?:reconcile )?duplicate of (.+)$/, () => "이미 같은 뜻의 기억이 있어요.", KEPT], [/^(?:newer version|reconcile \w+) of (.+)$/, () => "예전 기억의 내용이 바뀌었어요.", OLDER],
+    [/^(?:duplicate|contradiction):(\w+) kept (.+)$/, (m) => DREAM_PAIR[m[1]] || "", KEPT], [/^contradiction:(\w+) replaces (.+)$/, (m) => DREAM_PAIR[m[1]] || "", OLDER],
+    [/^paraphrases (.+)$/, () => "같은 뜻으로 적힌 기억들이에요.", BASIS], [/^(?:preference|pattern|lesson) from (.+)$/, () => "여러 기억을 함께 보고 썼어요.", BASIS],
+    [/^expired /, () => "정해 둔 기한이 지났어요."], [/^unused (\d+)d/, (m) => `${m[1]}일 동안 쓰지 않았어요.`], [/^lesson repeated in (\d+) runs/, (m) => `같은 교훈이 작업 ${m[1]}번에서 나왔어요.`],
+    [/^failed in (\d+) of (\d+) runs/, (m) => `${m[2]}번 중 ${m[1]}번 실패했어요.`], [/^needs_person:/, () => PERSON], [/^denied:/, () => DENIED], [/^skill_/, () => DRAFT]
+  ];
+  // { text, label, ids }: the sentence, and the other memories a reason names with what they are; text "" for a code this app does not know
+  function dreamReason(code) {
+    const c = String(code || "");
+    if (Object.hasOwn(DREAM_REASON, c)) return { text: DREAM_REASON[c], label: "", ids: [] };
+    for (const [re, say, label] of DREAM_CODES) { const m = re.exec(c); if (m) return { text: say(m), label: label || "", ids: label ? m.at(-1).split(",").filter(Boolean) : [] }; }
+    return { text: "", label: "", ids: [] };
+  }
+  // what a report's target is: { ids, collection }, { conflict }, { proposal }, { skill } or { name } for what is no record (a stage, an answer thrown away,
+  // a line between two names); { raw } for a form this app does not know
+  function dreamTarget(target, op) {
+    const [head, ...rest] = String(target || "").split("/"), id = rest.join("/");
+    if (head === "stage") return { name: DREAM_STAGE[id] || "정리" };
+    if (head === "skills") return { skill: id.replace(/#[0-9a-f]+$/, "") };
+    if (head === "memory_relations") return { conflict: id };
+    if (head === "maintenance_proposals") return { proposal: id };
+    if (head === "insight" || id.startsWith("model-group-")) return { name: head === "insight" ? DREAM_STAGE.insight : DREAM_STAGE.consolidate };
+    if (head === "memories" || head === "memory_candidates") return { collection: head, ids: id.split("+") };
+    return op === "relate" || head === "triple" ? { name: RELATION } : { raw: String(target || "") };
+  }
+  const dreamOutcome = (code) => DREAM_OUTCOME[String(code || "").split(":")[0]] || "";
+
+  // 기억 관리 › 한눈에 › 정리 상태: background consolidation (GET /v1/operations?kind=auto_derive|derive_schedule items and the tidy-up runs,
+  // GET /v1/dream_runs items) and topic summaries (GET /v1/mental-models items) as { waiting, failed, last } each; last is the newest finished pass or null
+  function syncStatus(jobs, models, runs) {
     const newest = (xs) => xs.filter(Boolean).sort().at(-1) || null;
-    const js = jobs || [], ms = (models || []).filter((m) => m.status !== "proposed");
+    // a run at capture (instant, sync) settles one new memory; it is not the tidy-up
+    const dreams = (runs || []).map((r) => r.run || {}).filter((r) => r.finished_at && !["instant", "sync"].includes(r.trigger)).map((r) => ({ last_run: r.finished_at, outcome: /^denied/.test(r.outcome || "") ? "denied" : "ok" }));
+    dreams.sort((a, b) => String(b.last_run).localeCompare(String(a.last_run)));
+    const js = [...(jobs || []), ...dreams.slice(0, 1)], ms = (models || []).filter((m) => m.status !== "proposed");
     return {
       consolidation: { waiting: js.filter((j) => ["pending", "retry", "running"].includes(j.status)).length,
         failed: js.filter((j) => j.status === "failed" || (j.outcome && j.outcome !== "ok")).length, last: newest(js.map((j) => j.last_run)),
@@ -104,7 +156,7 @@
       topics: { waiting: ms.filter((m) => m.stale).length, failed: ms.filter((m) => /^refresh_failed/.test(m.last_outcome?.code || "")).length, last: newest(ms.map((m) => m.last_refresh_at)) },
     };
   }
-  const api = { approval, deletionStatus, tagRows, tagChange, statTiles, auditLine, opLabel, callKind, callGroups, modelStats, series, syncStatus };
+  const api = { approval, groups, evidence, deletionStatus, tagRows, tagChange, statTiles, auditLine, opLabel, callKind, callGroups, modelStats, series, syncStatus, dreamReason, dreamTarget, dreamOutcome, DREAM_OP, DREAM_TRIGGER };
   root.ArkismMemoryManagement = api;
   if (typeof window === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

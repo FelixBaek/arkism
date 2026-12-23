@@ -1210,8 +1210,9 @@ window.ArkismOverviewWindows = (ctx, env) => {
     if (view !== "summary") return void ({ upkeep: opsUpkeep, audit: opsAudit, models: opsModels, trend: opsTrend, jobs: opsJobs }[view] || opsAudit)(d, M);
     const body = el("div", "ov-wide-body"), left = el("div", "ov-wide-left"), right = el("div", "ov-wide-right ov-wide-detail");
     left.append(el("p", "ov-win-empty", "불러오는 중…")); body.append(left, right); d.append(body);
-    const [st, tg, ops, ad, ds, mm] = await Promise.allSettled([request(`/v1/stats?${query()}`), request(`/v1/tags?${query()}`), request(`/v1/operations?${query({ status: "failed", limit: 20 })}`),
-      request(`/v1/operations?${query({ kind: "auto_derive", limit: 5 })}`), request(`/v1/operations?${query({ kind: "derive_schedule", limit: 5 })}`), request(`/v1/mental-models?${query({ limit: 100 })}`)]);
+    const [st, tg, ops, ad, ds, mm, dr] = await Promise.allSettled([request(`/v1/stats?${query()}`), request(`/v1/tags?${query()}`), request(`/v1/operations?${query({ status: "failed", limit: 20 })}`),
+      request(`/v1/operations?${query({ kind: "auto_derive", limit: 5 })}`), request(`/v1/operations?${query({ kind: "derive_schedule", limit: 5 })}`), request(`/v1/mental-models?${query({ limit: 100 })}`),
+      request(`/v1/dream_runs?${query({ limit: 50 })}`)]); // people only; without it the row still tells what the other two passes did
     if (!d.isConnected) return;
     const redo = () => { if (dlg === d) void wideOps(focusTag); };
     const human = state.caps?.actions?.review_decide !== false; // rename and retry are people-only routes: an agent token sees no button
@@ -1233,9 +1234,11 @@ window.ArkismOverviewWindows = (ctx, env) => {
       for (const o of failed.slice(0, 10)) upkeep.append(row("", `멈춘 작업 · ${opKind(o.kind)}`, ago(o.updated_at), "", jobButtons({ ...o, status: "failed" }, human, redo).filter((b) => b.dataset.act === "retry")));
     }
     // 기억 정리 and 직접 정한 주제 run in the background: when they last ran, what waits, what failed
-    if (ad.status === "fulfilled" || ds.status === "fulfilled" || mm.status === "fulfilled") {
-      const sync = M.syncStatus([...(ad.value?.items || []), ...(ds.value?.items || [])], mm.value?.items);
-      const line = (x) => [x.last ? `${tr("마지막 실행")} ${ago(x.last)}` : tr("아직 실행 안 했어요"), x.waiting ? tr(`기다림 ${num(x.waiting)}`) : "", x.failed ? tr(`실패 ${num(x.failed)}`) : ""].filter(Boolean).join(" · ");
+    if ([ad, ds, mm, dr].some((x) => x.status === "fulfilled")) {
+      const sync = M.syncStatus([...(ad.value?.items || []), ...(ds.value?.items || [])], mm.value?.items, dr.value?.items);
+      // an agent token may not read the tidy-up runs, and then nobody knows that it never ran
+      const hidden = dr.status === "rejected" && !sync.consolidation.last ? (dr.reason?.message === "access_denied" ? "사람 계정으로 로그인하면 보여요." : "잠시 뒤 다시 열어 보세요.") : "";
+      const line = (x) => [x.last ? `${tr("마지막 실행")} ${ago(x.last)}` : tr(x === sync.consolidation && hidden || "아직 실행 안 했어요"), x.waiting ? tr(`기다림 ${num(x.waiting)}`) : "", x.failed ? tr(`실패 ${num(x.failed)}`) : ""].filter(Boolean).join(" · ");
       const why = { model_budget_exceeded: "모델 예산을 다 써서 멈췄어요.", model_not_configured: "서버 모델이 없어 멈췄어요.", denied: "작업 계정에 권한이 없어 멈췄어요." }[sync.consolidation.reason];
       upkeep.append(row(sync.consolidation.failed ? "실패" : "", "기억 정리", [line(sync.consolidation), why && tr(why)].filter(Boolean).join(" · ")), row(sync.topics.failed ? "실패" : "", "직접 정한 주제", line(sync.topics)));
     }
@@ -1261,7 +1264,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     right.append(list);
   }
   // Reports are kept for the latest 50 runs. Keep the engine's original change indexes.
-  function opsUpkeep(d) {
+  function opsUpkeep(d, M) {
     const list = el("div", "ov-wide-list"), detail = el("div", "ov-wide-detail");
     const message = el("p", "ov-win-sub");
     message.setAttribute("role", "status");
@@ -1271,6 +1274,52 @@ window.ArkismOverviewWindows = (ctx, env) => {
       state.server === server && state.token === token && JSON.stringify(state.scope) === scope;
     const writable = () => current() && state.caps?.role === "human" && state.caps?.actions?.supersede === true;
     let reports = [], selected = "", busy = false, conflicts = new Set();
+    // The reports name records by id only: texts holds what they say ("collection/id" → text, "" = gone), waiting the lines still to fill
+    const texts = new Map(), waiting = new Map(), LOST = "(지워졌거나 아직 못 읽은 기억)";
+    const show = (node, text) => { node.textContent = clip(text || LOST, 160); if (text) node.dataset.noI18n = ""; };
+    function textOf(key) {
+      const node = el("span", "", "불러오는 중…"), have = memOf(key.split("/")[1])?.text || texts.get(key);
+      if (have != null) { show(node, have); return node; }
+      if (!waiting.size) queueMicrotask(readTexts); // one pass for everything this drawing asks for
+      waiting.set(key, [...(waiting.get(key) || []), node]);
+      return node;
+    }
+    async function readTexts() {
+      const asked = new Map(waiting), left = [...asked.keys()]; waiting.clear();
+      const put = (key, text) => { if (!current()) return; texts.set(key, text); for (const n of asked.get(key)) show(n, text); };
+      const one = async (key) => { const [col, id] = key.split("/"); let text = ""; // a reason names an id alone: a memory, or one still waiting for review
+        for (const c of col === "memories" ? [col, "memory_candidates"] : [col]) { text = text || (await request(`/v1/${c}/${encodeURIComponent(id)}?${query()}`).catch(() => null))?.text || ""; } put(key, text); };
+      await Promise.all(Array.from({ length: 6 }, async () => { while (left.length && current()) await one(left.shift()); }));
+    }
+    // the two sides of a conflict, once its relation says which they are
+    function conflictOf(id) {
+      const box = el("span", "", "불러오는 중…");
+      void request(`/v1/memory_relations/${encodeURIComponent(id)}?${query()}`).then((r) => r?.relations || [], () => []).then((refs) => {
+        if (!current()) return;
+        if (!refs.length) { show(box, ""); return; }
+        box.textContent = ""; refs.forEach((ref, i) => box.append(...(i ? [" ↔ "] : []), textOf(`${ref.collection}/${ref.id}`)));
+      });
+      return box;
+    }
+    // what a change or a skip is about, in words
+    function targetLine(target, op) {
+      const t = M.dreamTarget(target, op), p = t.proposal && (D().maintenance || []).find((x) => x.id === t.proposal)?.maintenance;
+      const line = el("p", "ov-up-what");
+      if (t.ids) t.ids.forEach((id, i) => line.append(...(i ? [" · "] : []), textOf(`${t.collection}/${id}`)));
+      else if (t.conflict) line.append(conflictOf(t.conflict));
+      else if (t.skill || t.raw) { const s = el("span", t.raw ? "mono" : "", D().skills?.find((x) => x.id === t.skill)?.name || t.skill || t.raw); s.dataset.noI18n = ""; line.append(s); }
+      else if (p && proposalRefs(p).length) proposalRefs(p).forEach((ref, i) => line.append(...(i ? [" ↔ "] : []), textOf(`memories/${ref.id}`)));
+      else line.append(el("span", "", t.name || (p?.change && CHANGES[p.change.action]?.label) || "정리 제안"));
+      return line;
+    }
+    // why, and the other memories the reason names; a code this app does not know stays readable as it came
+    function reasonLines(code) {
+      const r = M.dreamReason(code);
+      if (!r.text) { if (!code) return []; const raw = el("small", "mono", code); raw.dataset.noI18n = ""; return [raw]; }
+      const out = [el("p", "ov-up-why", r.text)];
+      if (r.ids.length) { const more = el("small", "ov-up-other"); more.append(el("span", "", `${tr(r.label)}: `)); r.ids.forEach((id, i) => more.append(...(i ? [" · "] : []), textOf(`memories/${id}`))); out.push(more); }
+      return out;
+    }
     const refresh = button("새로고침", "small", null, () => loadReports());
     twoPane(d, refresh, list, detail);
     d.append(message);
@@ -1298,18 +1347,18 @@ window.ArkismOverviewWindows = (ctx, env) => {
           if (busy || !current()) return;
           if (selected !== item.id) { conflicts.clear(); message.textContent = ""; }
           selected = item.id; draw();
-        }));
+        })); list.lastChild.setAttribute("aria-pressed", String(item.id === selected));
       }
       const item = reports.find(r => r.id === selected);
       detail.replaceChildren();
       if (!item) return;
       const run = item.run, changes = run.changes || [];
-      const operations = { approve: "승인", edit_approve: "고쳐서 승인", reject: "거절", supersede: "바꾸기", expire: "기한 지남", resolve: "해결", merge: "합치기", insight: "통찰", promote_skill: "승격", demote_skill: "되돌리기" };
-      detail.append(el("h3", "", new Date(run.started_at).toLocaleString(loc())), el("p", "", [run.trigger, run.outcome].filter(Boolean).join(" · ")));
+      detail.append(el("h3", "", new Date(run.started_at).toLocaleString(loc())), el("p", "", [M.DREAM_TRIGGER[run.trigger], M.dreamOutcome(run.outcome)].filter(Boolean).map(tr).join(" · ")));
       changes.forEach((change, index) => {
-        const section = el("div", "ov-win-item");
-        section.append(el("strong", "", tr(operations[change.op] || change.op)), el("span", "", change.target),
-          el("p", "", [tr(STATUS[change.before] || change.before || "—"), tr(STATUS[change.after] || change.after || "—")].join(" → ")), el("p", "", change.reason));
+        const section = el("div", "ov-win-item ov-up-item");
+        const states = [change.before, change.after].map((s) => STATUS[s]).filter(Boolean); // a skill's before and after are version ids
+        section.append(el("strong", "", M.DREAM_OP[change.op] || "바꿨어요"), targetLine(change.target, change.op), ...reasonLines(change.reason),
+          ...(states.length ? [el("small", "", states.map(tr).join(" → "))] : []));
         if (Number.isFinite(change.confidence)) section.append(el("small", "", tr("신뢰도") + " " + new Intl.NumberFormat(loc(), { style: "percent" }).format(change.confidence)));
         if (change.undone_at) section.append(el("span", "", "복구됨"));
         else if (writable() && run.finished_at) section.append(button("이 변경 되돌리기", "small", null, () => confirmUndo(item, index)));
@@ -1318,8 +1367,8 @@ window.ArkismOverviewWindows = (ctx, env) => {
       });
       if (run.skipped?.length || run.skipped_more) {
         detail.append(el("h4", "", "건너뛴 항목"));
-        for (const skipped of run.skipped || []) detail.append(el("p", "", [skipped.target, skipped.reason].filter(Boolean).join(" · ")));
-        if (run.skipped_more) detail.append(el("p", "", "+" + num(run.skipped_more)));
+        for (const skipped of run.skipped || []) { const section = el("div", "ov-win-item ov-up-item"); section.append(targetLine(skipped.target), ...reasonLines(skipped.reason)); detail.append(section); }
+        if (run.skipped_more) detail.append(el("p", "", `이 밖에 ${num(run.skipped_more)}개를 더 건너뛰었어요.`));
       }
       if (!changes.length) detail.append(el("p", "", "이 실행에서 바뀐 항목이 없어요."));
       if (writable() && run.finished_at && changes.some(c => !c.undone_at))
@@ -1329,7 +1378,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
       if (busy || !writable() || selected !== item.id) return;
       detail.replaceChildren(el("h3", "", index === undefined ? "이 실행 전체를 되돌릴까요?" : "이 변경을 되돌릴까요?"),
         el("p", "", new Date(item.run.started_at).toLocaleString(loc())),
-        el("p", "", index === undefined ? String(item.run.changes.filter(c => !c.undone_at).length) : item.run.changes[index].target),
+        index === undefined ? el("p", "", `되돌릴 변경 ${num(item.run.changes.filter(c => !c.undone_at).length)}개`) : targetLine(item.run.changes[index].target, item.run.changes[index].op),
         el("p", "", "나중에 바뀐 항목은 건너뛰고 나머지만 복구해요."),
         button("취소", "small", null, () => { if (current() && !busy) draw(); }),
         button("되돌리기 확인", "small", null, async () => {
@@ -1349,6 +1398,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
           } finally { busy = false; }
           if (current()) await loadReports();
         }));
+      detail.firstChild.scrollIntoView?.({ block: "nearest" }); // the question first, however far down the change was; on a phone the window scrolls, not this box
     }
     void loadReports();
   }
@@ -1536,7 +1586,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const TREND_COL = [["memories", "기억"], ["memory_candidates", "기억 후보"], ["sources", "올린 자료"]];
   const TREND_BY = [["kind", "종류별"], ["status", "상태별"], ["source", "어디서 왔는지"]];
   const TREND_TIME = [["created", "저장한 때 기준"], ["occurred", "일어난 때 기준"], ["mentioned", "말한 때 기준"]];
-  const STATUS = { active: "쓰는 중", candidate: "확인 기다림", approved: "승인됨", superseded: "바뀜", rejected: "버림", expired: "기한 지남", conflicted: "헷갈림" };
+  const STATUS = { active: "쓰는 중", candidate: "확인 기다림", approved: "승인됨", superseded: "바뀜", rejected: "버림", expired: "기한 지남", archived: "보관됨", conflicted: "헷갈림" };
   const trendF = { collection: "memories", by: "kind", days: "30", time_field: "created" };
   async function opsTrend(d, M) {
     const body = el("div", "ov-wide-body"), left = el("div", "ov-wide-left"), right = el("div", "ov-wide-right ov-wide-detail");
@@ -1795,7 +1845,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   // 기억 지도 (611:54134 · 611:56374): GET /v1/memory-graph?mode=all, grouped by 칸 (reach), curved lines between memories.
   // The map has no AI-suggestion write API (POST /v1/knowledge-graph/relations writes a separate store the map never reads), so 연결/아니요 are not drawn.
   const REACH = { personal: ["개인", 0], general: ["범용", 1], project: ["프로젝트", 2] };
-  const EDGE = { supports: "지지", supersedes: "대체", conflicts: "서로 다름", human_link: "직접 연결", same_session: "관련", similar: "비슷함", mentions: "이름 언급", derived_from: "정리 바탕", causes: "원인→결과", together: "같이 나온 이름" };
+  const EDGE = { supports: "지지", supersedes: "대체", conflicts: "서로 다름", conflicts_with: "서로 다름", human_link: "직접 연결", same_session: "관련", similar: "비슷함", mentions: "이름 언급", derived_from: "정리 바탕", causes: "원인→결과", together: "같이 나온 이름" };
   const REACH_COLOR = { personal: "#7fc79c", general: "#6aa3ff", project: "#f5b955" }; // same colours as the 칸 chips (v4-overview.css .ov-map-personal …)
   // names (GET /v1/entities/graph) and approved observations (GET /v1/observations) join the map as their own areas; their lines are 이름 언급 and 정리 바탕
   const NAMED = { key: "_named", name: "이름", ord: 997, color: "#e0a3c8" }, OBSERVED = { key: "_observed", name: "정리된 관찰", ord: 998, color: "#9fb4c8" };
