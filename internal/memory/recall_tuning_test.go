@@ -362,14 +362,14 @@ func TestIncludeEntityObservationsAndSourceBudget(t *testing.T) {
 func TestReflectTagFilters(t *testing.T) {
 	groups := [][]TagTest{{{Not: true, Or: []TagTest{{Tags: []string{"draft"}}, {Tags: []string{"old"}}}}}}
 	in := ReflectInput{Scope: scopeA, Query: "q", Tags: []string{"ops"}, TagsMatch: "all_strict", TagGroups: groups}
-	if !validReflectInput(&in) {
+	if err := reflectInputError(&in); err != nil {
 		t.Fatal("valid")
 	}
 	if s := reflectSearch(in, "q"); s.Filters == nil || s.Filters.TagsMatch != "all_strict" || len(s.Filters.TagGroups) != 1 {
 		t.Fatalf("%+v", s.Filters)
 	}
 	for _, bad := range []ReflectInput{{Scope: scopeA, Query: "q", Tags: []string{"a"}, TagsMatch: "most"}, {Scope: scopeA, Query: "q", TagGroups: [][]TagTest{{{}}}}} {
-		if validReflectInput(&bad) {
+		if reflectInputError(&bad) == nil {
 			t.Fatalf("%+v", bad)
 		}
 	}

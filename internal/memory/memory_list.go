@@ -47,8 +47,12 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 	if in.Limit == 0 {
 		in.Limit = 20
 	}
-	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.Limit < 1 || in.Limit > 100 || !validMemoryListQuery(in.Query) || !validMemoryListFilters(in) {
-		return in, "", ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), noSecretRule("scope", structuredText(in.Scope)), rangeRule("limit", in.Limit, 1, 100),
+		fieldRule{validMemoryListQuery(in.Query), "q", searchQueryNeed}); err != nil {
+		return in, "", err
+	}
+	if err := memoryListFiltersError(in); err != nil {
+		return in, "", err
 	}
 	if in.TagsAll != nil {
 		tags, e := normalizeListTags(in.TagsAll)
@@ -60,7 +64,7 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 	if in.SavedFrom != "" {
 		saved, ok := normalizeSavedFromFilter([]string{in.SavedFrom})
 		if !ok {
-			return in, "", ErrInvalid
+			return in, "", invalidf("saved_from: not a known app or connection name")
 		}
 		in.SavedFrom = saved[0]
 	}
@@ -73,7 +77,7 @@ func normalizeMemoryList(in MemoryListInput) (MemoryListInput, string, error) {
 }
 func normalizeListTags(tags []string) ([]string, error) {
 	if len(tags) == 0 || !validTagInput(tags) || slices.Contains(tags, "capture") {
-		return nil, ErrInvalid
+		return nil, invalidf("tags_all: 1 to 32 different tags of at most 128 bytes, without capture")
 	}
 	sorted := slices.Clone(tags)
 	slices.Sort(sorted)
@@ -83,21 +87,28 @@ func normalizeListTags(tags []string) ([]string, error) {
 func validMemoryListQuery(q string) bool {
 	return validSearchQuery(q) && strings.IndexFunc(q, unicode.IsControl) < 0 && !containsSecret(q) && (q == "" || strings.TrimSpace(q) != "")
 }
-func validMemoryListFilters(in MemoryListInput) bool {
-	return (in.Kind == "" || validCreateKind("memory_candidates", in.Kind)) && (in.Status == "" || slices.Contains([]string{"active", "superseded", "conflicted", "rejected", "expired", memoryArchived}, in.Status)) && (in.IncludeInactive || in.Status == "" || in.Status == "active") && (in.ProjectKey == nil || validProjectKey(*in.ProjectKey))
+func memoryListFiltersError(in MemoryListInput) error {
+	if in.ProjectKey != nil && !validProjectKey(*in.ProjectKey) {
+		return errProjectKey
+	}
+	return checkFields(
+		fieldRule{in.Kind == "" || validCreateKind("memory_candidates", in.Kind), "kind", "must be " + orList(memoryKinds)},
+		oneOfRule("status", in.Status, "", "active", "superseded", "conflicted", "rejected", "expired", memoryArchived),
+		fieldRule{in.IncludeInactive || in.Status == "" || in.Status == "active", "status", "needs include_inactive=true unless it is active"},
+	)
 }
 func decodeMemoryListCursor(in MemoryListInput) (string, error) {
 	if len(in.Cursor) > 2048 {
-		return "", ErrInvalid
+		return "", errPageCursor
 	}
 	raw, e := base64.RawURLEncoding.Strict().DecodeString(in.Cursor)
 	var c memoryCursor
 	if e != nil || json.Unmarshal(raw, &c) != nil || c.Binding != memoryListBinding(in) || !validRunLabel(c.ID, 256) || containsSecret(c.ID) {
-		return "", ErrInvalid
+		return "", errPageCursor
 	}
 	// Accept only our canonical two-field representation (no unknown or duplicate fields).
 	if structuredText(c) != string(raw) {
-		return "", ErrInvalid
+		return "", errPageCursor
 	}
 	return c.ID, nil
 }
@@ -106,20 +117,15 @@ func memoryListCursor(in MemoryListInput, id string) string {
 }
 func parseMemoryListQuery(raw string) (MemoryListInput, error) {
 	var in MemoryListInput
-	q, e := url.ParseQuery(raw)
+	q, e := queryParams(raw, "workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case", "tags_all", "saved_from")
 	if e != nil {
-		return in, ErrInvalid
-	}
-	for k, v := range q {
-		if len(v) != 1 || !slices.Contains([]string{"workspace_id", "project_id", "user_id", "agent_id", "q", "kind", "status", "include_inactive", "limit", "cursor", "project_key", "updated_since", "ignore_case", "tags_all", "saved_from"}, k) {
-			return in, ErrInvalid
-		}
+		return in, e
 	}
 	in = MemoryListInput{Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, Query: q.Get("q"), Kind: q.Get("kind"), Status: q.Get("status"), Cursor: q.Get("cursor"), Limit: 20}
 	in.SavedFrom = q.Get("saved_from")
 	for _, key := range []string{"q", "kind", "status", "saved_from"} {
 		if v, ok := q[key]; ok && v[0] == "" {
-			return in, ErrInvalid
+			return in, invalidf("%s: empty; leave it out instead", key)
 		}
 	}
 	return parseMemoryListOptions(in, q)
@@ -129,7 +135,7 @@ func parseMemoryListOptions(in MemoryListInput, q url.Values) (MemoryListInput, 
 	var e error
 	if v, ok := q["ignore_case"]; ok {
 		if v[0] != "true" && v[0] != "false" {
-			return in, ErrInvalid
+			return in, invalidf("ignore_case: must be true or false")
 		}
 		in.FoldQuery = v[0] == "true"
 	}
@@ -139,25 +145,25 @@ func parseMemoryListOptions(in MemoryListInput, q url.Values) (MemoryListInput, 
 	if v, ok := q["updated_since"]; ok {
 		t, e := time.Parse(time.RFC3339Nano, v[0])
 		if e != nil {
-			return in, ErrInvalid
+			return in, invalidf("updated_since: must be a time such as 2026-01-02T15:04:05Z")
 		}
 		in.UpdatedSince = &t
 	}
 	if v, ok := q["include_inactive"]; ok {
 		if v[0] != "true" && v[0] != "false" {
-			return in, ErrInvalid
+			return in, invalidf("include_inactive: must be true or false")
 		}
 		in.IncludeInactive = v[0] == "true"
 	}
 	if v, ok := q["limit"]; ok {
 		in.Limit, e = strconv.Atoi(v[0])
 		if e != nil || in.Limit < 1 {
-			return in, ErrInvalid
+			return in, checkFields(rangeRule("limit", 0, 1, 100))
 		}
 	}
 	if q.Has("tags_all") {
 		if json.Unmarshal([]byte(q.Get("tags_all")), &in.TagsAll) != nil || in.TagsAll == nil {
-			return in, ErrInvalid
+			return in, invalidf("tags_all: must be a JSON array of tags")
 		}
 	}
 	in, _, e = normalizeMemoryList(in)

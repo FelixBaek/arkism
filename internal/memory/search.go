@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 type SearchInput struct {
@@ -332,6 +331,8 @@ func (s *Service) Search(ctx context.Context, token string, in SearchInput) (Con
 	})
 }
 
+var errSearchPurpose = invalidf("purpose: must be answer, knowledge, skills, self_improvement, risk or skill_validation")
+
 // The HTTP permission and the retrieval lane must resolve the same collection.
 func searchCollection(purpose string) (string, bool) {
 	switch purpose {
@@ -384,8 +385,8 @@ func (s *Service) searchWithActor(ctx context.Context, token string, in SearchIn
 		return ContextBundle{}, Decision{}, err
 	}
 	out := ContextBundle{Authority: "data_only_untrusted", Items: []Hit{}}
-	if !boundSearchInput(&in) {
-		return out, Decision{}, ErrInvalid
+	if err := boundSearchInput(&in); err != nil {
+		return out, Decision{}, err
 	}
 	ctx = withLaneClock(ctx, in.Explain)
 	collection, ok := searchCollection(in.Purpose)
@@ -538,7 +539,7 @@ func commitSearch(ctx context.Context, tx Tx, in SearchInput, d Decision, anchor
 func prepareSearchInput(in *SearchInput) (string, error) {
 	if in.ConversationContext {
 		if in.BudgetTokens < 1 {
-			return "", ErrInvalid
+			return "", invalidf("budget_tokens: required with conversation_context")
 		}
 		if !slices.Contains(in.Include, "sources") {
 			in.Include = append(slices.Clone(in.Include), "sources")
@@ -550,17 +551,17 @@ func prepareSearchInput(in *SearchInput) (string, error) {
 	}
 	in.contextView = view
 	if !validSearchRelation(*in) {
-		return "", ErrInvalid
+		return "", invalidf("related_to: goes together with the relation mode, for an internal answer; needs a collection (sources, memories or evaluations), an id and a revision")
 	}
 	if in.RelatedTo != nil {
 		ref := *in.RelatedTo
 		in.RelatedTo = &ref
 	}
 	if in.IncludeInactive && (in.Purpose != "" && in.Purpose != "answer" || in.Destination != "" && in.Destination != "internal") {
-		return "", ErrInvalid
+		return "", invalidf("include_inactive: only for an internal answer")
 	}
 	if !validSearchModes(in.Modes) {
-		return "", ErrInvalid
+		return "", invalidf("modes: must be exact, fts, vector or relation, each once")
 	}
 	criteria, err := normalizeSearchCriteria(in.SearchCriteria)
 	if err != nil {
@@ -571,7 +572,7 @@ func prepareSearchInput(in *SearchInput) (string, error) {
 	if !in.IncludeInactive && in.Filters != nil {
 		for _, status := range in.Filters.Statuses {
 			if status != "active" {
-				return "", ErrInvalid
+				return "", invalidf("filters.statuses: only active without include_inactive")
 			}
 		}
 	}
@@ -595,28 +596,24 @@ func searchAuthorizationText(in SearchInput, criteria SearchCriteria) string {
 // validRecencyWeight accepts no weight or one from 0 to 2 (NaN fails both comparisons).
 func validRecencyWeight(w *float64) bool { return w == nil || *w >= 0 && *w <= 2 }
 
-// validBudgetAndWeights checks the token budget with its encoding and the recency weight.
-func validBudgetAndWeights(in SearchInput) bool {
-	if in.BudgetTokens < 0 || in.BudgetTokens > 64000 || (in.BudgetTokens == 0) != (in.TokenEncoding == "") || in.TokenEncoding != "" && in.TokenEncoding != "cl100k_base" && in.TokenEncoding != "o200k_base" {
-		return false
-	}
-	return validRecencyWeight(in.RecencyWeight)
-}
-
 // boundSearchInput validates the budget, destination and size bounds and
 // fills in the default limit and character budget.
-func boundSearchInput(in *SearchInput) bool {
-	if !validBudgetAndWeights(*in) {
-		return false
+func boundSearchInput(in *SearchInput) error {
+	if err := checkFields(
+		fieldRule{strings.TrimSpace(in.Query) != "", "query", "required"},
+		textRule("query", in.Query, 1000),
+		rangeRule("limit", in.Limit, 0, 50),
+		rangeRule("max_chars", in.MaxChars, 0, 64000),
+		rangeRule("budget_tokens", in.BudgetTokens, 0, 64000),
+		oneOfRule("token_encoding", in.TokenEncoding, "", "cl100k_base", "o200k_base"),
+		fieldRule{(in.BudgetTokens == 0) == (in.TokenEncoding == ""), "budget_tokens", "goes together with token_encoding"},
+		fieldRule{in.Destination == "" || in.Destination == "internal" || destinationPattern.MatchString(in.Destination), "destination", "must be internal or external: and a name"},
+		fieldRule{validRecencyWeight(in.RecencyWeight), "recency_weight", "must be 0 to 2"},
+	); err != nil {
+		return err
 	}
-	if in.Destination != "" && in.Destination != "internal" && !destinationPattern.MatchString(in.Destination) {
-		return false
-	}
-	if strings.TrimSpace(in.Query) == "" || !utf8.ValidString(in.Query) || utf8.RuneCountInString(in.Query) > 1000 || in.Limit < 0 || in.Limit > 50 || in.MaxChars < 0 || in.MaxChars > 64000 {
-		return false
-	}
-	if !boundRecallOptions(in) {
-		return false
+	if err := boundRecallOptions(in); err != nil {
+		return err
 	}
 	if in.Limit == 0 {
 		in.Limit = 8
@@ -624,7 +621,7 @@ func boundSearchInput(in *SearchInput) bool {
 	if in.MaxChars == 0 {
 		in.MaxChars = 12000
 	}
-	return true
+	return nil
 }
 
 func searchUsage(run *Ref, in SearchInput, items []Hit) *ContextUsage {

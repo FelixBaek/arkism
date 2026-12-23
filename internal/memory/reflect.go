@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -220,7 +221,7 @@ func (r *reflectRun) inView(h Hit) bool {
 	return h.Collection != colMentalModels && c.matchesIdentity(h.CreatedBy, "", nil, nil) && c.matches(h.Kind, nil, created, time.Time{})
 }
 
-func validReflectInput(in *ReflectInput) bool {
+func reflectInputError(in *ReflectInput) error {
 	if in.MaxTokens == 0 {
 		in.MaxTokens = reflectDefaultMaxTokens
 	}
@@ -229,17 +230,29 @@ func validReflectInput(in *ReflectInput) bool {
 	}
 	in.Mission = strings.TrimSpace(in.Mission)
 	in.About = strings.TrimSpace(in.About)
-	return validScope(in.Scope) && in.Limit >= 0 && in.Limit <= 20 && in.MaxTokens >= 64 && in.MaxTokens <= reflectMaxTokens && validReflectTags(*in) &&
-		in.MaxIterations >= 1 && in.MaxIterations <= reflectMaxIter && utf8.RuneCountInString(in.Mission) <= reflectMissionMax && utf8.ValidString(in.Mission) &&
-		in.Disposition.valid() && len(in.ResponseSchema) <= reflectSchemaMax && validReflectOptions(in) &&
-		utf8.RuneCountInString(in.About) <= reflectAboutMax && utf8.ValidString(in.About)
+	if err := checkFields(
+		scopeRule(in.Scope),
+		rangeRule("limit", in.Limit, 0, 20),
+		rangeRule("max_tokens", in.MaxTokens, 64, reflectMaxTokens),
+		rangeRule("max_iterations", in.MaxIterations, 1, reflectMaxIter),
+		textRule("mission", in.Mission, reflectMissionMax),
+		textRule("about", in.About, reflectAboutMax),
+		fieldRule{in.Disposition.valid(), "disposition", "skepticism, literalism and empathy must be 0 to 5"},
+		fieldRule{len(in.ResponseSchema) <= reflectSchemaMax, "response_schema", fmt.Sprintf("at most %d bytes", reflectSchemaMax)},
+		oneOfRule("budget", in.Budget, "", "low", "mid", "high"),
+		fieldRule{validFactTypes(in.FactTypes), "fact_types", "must be " + orList(reflectFactTypes)},
+		fieldRule{validReflectOptions(in), "exclude_mental_model_ids", fmt.Sprintf("at most %d ids", reflectMentalModelsMax)},
+	); err != nil {
+		return err
+	}
+	return reflectTagsError(*in)
 }
 
-// validReflectTags checks tags, tags_match, tag_groups and the recorder view as the search would.
-func validReflectTags(in ReflectInput) bool {
+// reflectTagsError checks tags, tags_match, tag_groups and the recorder view as the search would.
+func reflectTagsError(in ReflectInput) error {
 	f := reflectFilters(in)
 	_, err := normalizeSearchCriteria(SearchCriteria{Filters: &f})
-	return err == nil
+	return err
 }
 
 // reflectFilters is the tag and recorder-view part of every reflect search.
@@ -286,8 +299,8 @@ func (s *Service) Reflect(ctx context.Context, token string, in ReflectInput) (R
 
 func (s *Service) reflect(ctx context.Context, token string, in ReflectInput) (ReflectOutput, error) {
 	spaceTokens, iterSet, limitSet := in.MaxTokens == 0, in.MaxIterations != 0, in.Limit != 0
-	if !validReflectInput(&in) {
-		return ReflectOutput{}, ErrInvalid
+	if err := reflectInputError(&in); err != nil {
+		return ReflectOutput{}, err
 	}
 	if containsSecret(in.Mission) || containsSecret(in.About) {
 		return ReflectOutput{}, ErrSecretDetected

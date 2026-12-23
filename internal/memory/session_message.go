@@ -22,7 +22,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -113,10 +112,16 @@ func (s *Service) SendSessionMessage(ctx context.Context, token string, in Sessi
 		return SessionMessageSendOutput{}, ErrUnavailable
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if !validScope(in.Scope) || !workCheckpointIDPattern.MatchString(in.EventID) || !sessionMessageIDPattern.MatchString(in.TargetSession) ||
-		!sessionMessageIDPattern.MatchString(in.FromSession) || in.FromOrigin != "" && !sessionMessageIDPattern.MatchString(in.FromOrigin) ||
-		in.Text == "" || !utf8.ValidString(in.Text) || utf8.RuneCountInString(in.Text) > sessionMessageMaxText {
-		return SessionMessageSendOutput{}, ErrInvalid
+	const session = "1 to 128 letters, digits, dots, colons, hyphens or underscores"
+	if err := checkFields(
+		scopeRule(in.Scope),
+		fieldRule{workCheckpointIDPattern.MatchString(in.EventID), "event_id", "1 to 128 letters, digits, dots, hyphens or underscores"},
+		fieldRule{sessionMessageIDPattern.MatchString(in.TargetSession), "target_session", session},
+		fieldRule{sessionMessageIDPattern.MatchString(in.FromSession), "from_session", session},
+		fieldRule{in.FromOrigin == "" || sessionMessageIDPattern.MatchString(in.FromOrigin), "from_origin", session},
+		fieldRule{in.Text != "", "text", "required"}, textRule("text", in.Text, sessionMessageMaxText),
+	); err != nil {
+		return SessionMessageSendOutput{}, err
 	}
 	if containsSecret(in.Text) || containsSecret(structuredText(in.Scope)) {
 		return SessionMessageSendOutput{}, ErrSecretDetected
@@ -180,8 +185,9 @@ func (s *Service) TakeSessionMessages(ctx context.Context, token string, in Sess
 	if in.Limit == 0 {
 		in.Limit = sessionMessageTakeLimit
 	}
-	if !validScope(in.Scope) || !sessionMessageIDPattern.MatchString(in.Session) || in.Limit < 1 || in.Limit > sessionMessageTakeLimit {
-		return out, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), fieldRule{sessionMessageIDPattern.MatchString(in.Session), "session", "1 to 128 letters, digits, dots, colons, hyphens or underscores"},
+		rangeRule("limit", in.Limit, 1, sessionMessageTakeLimit)); err != nil {
+		return out, err
 	}
 	d, err := s.authorize(ctx, token, "read:"+colSessionMessages, in.Scope, in.Session, "")
 	if err != nil {

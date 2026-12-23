@@ -37,6 +37,8 @@ func reachVisible(reach, reachProject, projectKey string) bool {
 	return reach != ReachProject || projectKey != "" && reachProject == projectKey
 }
 
+var errProjectKey = invalidf("project_key: at most 256 bytes with no space around it")
+
 func validProjectKey(key string) bool {
 	return key == "" || validRunLabel(key, 256) && !containsSecret(key)
 }

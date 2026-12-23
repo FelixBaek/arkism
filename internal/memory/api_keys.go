@@ -121,10 +121,16 @@ func apiKeyName(name string) (string, bool) {
 	return name, ok
 }
 
-func validAPIKeyInput(in APIKeyInput) bool {
+func apiKeyInputError(in APIKeyInput) error {
 	_, okName := apiKeyName(in.Name)
-	return okName && validScope(in.Scope) && in.Scope.AgentID == "" && (in.Access == "read" || in.Access == "write") &&
-		in.ExpiresInDays >= 0 && in.ExpiresInDays <= apiKeyMaxDays && (in.Scope.UserID == "" || validRunLabel(in.Scope.UserID, 128))
+	return checkFields(
+		scopeRule(in.Scope),
+		fieldRule{in.Scope.AgentID == "", "scope.agent_id", "a key is not for one agent; leave it out"},
+		fieldRule{in.Scope.UserID == "" || validRunLabel(in.Scope.UserID, 128), "scope.user_id", "at most 128 bytes with no space around it"},
+		fieldRule{okName, "name", "1 to 80 plain characters, not a key or password"},
+		oneOfRule("access", in.Access, "read", "write"),
+		rangeRule("expires_in_days", in.ExpiresInDays, 0, apiKeyMaxDays),
+	)
 }
 
 // mintAppToken makes a key: the prefix and 32 random bytes, unpadded base64url.
@@ -142,8 +148,8 @@ func mintAppToken() (key, id string, err error) {
 // CreateAPIKey makes a key for one space. Only a person who may manage keys there may; the key is returned
 // once and never again.
 func (s *Service) CreateAPIKey(ctx context.Context, token string, in APIKeyInput) (APIKeyCreated, error) {
-	if !validAPIKeyInput(in) {
-		return APIKeyCreated{}, ErrInvalid
+	if err := apiKeyInputError(in); err != nil {
+		return APIKeyCreated{}, err
 	}
 	store, err := s.apiKeyStore()
 	if err != nil {

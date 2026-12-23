@@ -328,7 +328,7 @@ func TestReflectAboutAndRecorderView(t *testing.T) {
 		t.Fatal(got, llm.prompts[1])
 	}
 	late := day.Add(48 * time.Hour)
-	if in := (ReflectInput{Scope: scopeA, Query: "q", CreatedFrom: &late, CreatedTo: &day}); validReflectInput(&in) {
+	if in := (ReflectInput{Scope: scopeA, Query: "q", CreatedFrom: &late, CreatedTo: &day}); reflectInputError(&in) == nil {
 		t.Fatal("a window that ends before it starts is invalid")
 	}
 }

@@ -791,8 +791,8 @@ func (s *Service) ResolveCrew(ctx context.Context, token string, scope Scope, ha
 		ns = "@"
 	}
 	key := crewKey(handle)
-	if !validScope(scope) || !crewHandleRe.MatchString(key) {
-		return CrewResolution{}, ErrInvalid
+	if err := checkFields(scopeRule(scope), fieldRule{crewHandleRe.MatchString(key), "handle", "required, the name of an agent, team or workflow such as @reviewer or $release"}); err != nil {
+		return CrewResolution{}, err
 	}
 	page, err := s.ListCrew(ctx, token, scope)
 	if err != nil {

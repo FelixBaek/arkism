@@ -137,6 +137,10 @@ func (s *Service) UseUnsplash(ctx context.Context, token string, scope Scope, id
 	return s.Unsplash.get(ctx, "/photos/"+id+"/download", url.Values{}, nil)
 }
 
+type UnsplashUseInput struct {
+	Scope Scope `json:"scope"`
+}
+
 func unsplashRoutes(mux routeRegistrar, s *Service) {
 	mux.HandleFunc("GET /v1/unsplash/search", func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -147,9 +151,7 @@ func unsplashRoutes(mux routeRegistrar, s *Service) {
 		respond(w, out, e)
 	})
 	mux.HandleFunc("POST /v1/unsplash/photos/{id}/use", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Scope Scope `json:"scope"`
-		}
+		var in UnsplashUseInput
 		if !decode(w, r, &in) {
 			return
 		}

@@ -264,8 +264,8 @@ type routeInput struct {
 func (policy routePolicy) requestScope(w http.ResponseWriter, r *http.Request) (Scope, routeInput, error) {
 	if policy.scope == routeQuery {
 		scope := scopeQuery(r)
-		if !validScope(scope) {
-			return Scope{}, routeInput{}, ErrInvalid
+		if err := checkFields(scopeRule(scope)); err != nil {
+			return Scope{}, routeInput{}, err
 		}
 		return scope, routeInput{}, nil
 	}
@@ -295,19 +295,22 @@ func (policy routePolicy) requestScope(w http.ResponseWriter, r *http.Request) (
 		if errors.As(err, &tooLarge) {
 			return Scope{}, routeInput{}, errBlobTooLarge
 		}
-		return Scope{}, routeInput{}, ErrInvalid
+		return Scope{}, routeInput{}, invalidf("body: could not be read to its end")
 	}
 	original := r.Body
 	r.Body = &replayedBody{Reader: bytes.NewReader(data), original: original}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return Scope{}, routeInput{}, invalidf("body: empty; this route takes a JSON object with scope")
+	}
 	var input routeInput
-	if json.Unmarshal(data, &input) != nil {
-		return Scope{}, routeInput{}, ErrInvalid
+	if err := json.Unmarshal(data, &input); err != nil {
+		return Scope{}, routeInput{}, invalidf("%s", decodeReason(err, policy.limit))
 	}
 	if r.URL.Path == "/v1/skills/propose" {
 		input.Scope = input.Skill.Scope
 	}
-	if !validScope(input.Scope) {
-		return Scope{}, routeInput{}, ErrInvalid
+	if err := checkFields(scopeRule(input.Scope)); err != nil {
+		return Scope{}, routeInput{}, err
 	}
 	if containsSecret(structuredText(input.Scope)) {
 		return Scope{}, routeInput{}, ErrSecretDetected
@@ -346,8 +349,8 @@ func readMultipartRouteScope(w http.ResponseWriter, r *http.Request, limit int64
 	if input.Source.Scope == (Scope{}) {
 		input.Source.Scope = input.Scope // a batch upload names its scope at the top
 	}
-	if !validScope(input.Source.Scope) {
-		return Scope{}, routeInput{}, ErrInvalid
+	if err := checkFields(scopeRule(input.Source.Scope)); err != nil {
+		return Scope{}, routeInput{}, err
 	}
 	if containsSecret(structuredText(input.Source.Scope)) {
 		return Scope{}, routeInput{}, ErrSecretDetected
@@ -392,7 +395,7 @@ func routeCollection(r *http.Request, input routeInput, action string) (string, 
 		}
 		collection, ok := digestCollection(kind)
 		if !ok {
-			return "", ErrInvalid
+			return "", errDigestKind
 		}
 		return collection, nil
 	}
@@ -413,7 +416,7 @@ func routeCollection(r *http.Request, input routeInput, action string) (string, 
 		var ok bool
 		collection, ok = searchCollection(input.Purpose)
 		if !ok {
-			return "", ErrInvalid
+			return "", errSearchPurpose
 		}
 	}
 	return collection, nil
@@ -421,12 +424,12 @@ func routeCollection(r *http.Request, input routeInput, action string) (string, 
 
 func conflictRouteActions(refs []Ref) ([]string, error) {
 	if len(refs) != 2 {
-		return nil, ErrInvalid
+		return nil, invalidf("memories: exactly two are required")
 	}
 	var actions []string
 	for _, ref := range refs {
 		if ref.Collection != "memories" && ref.Collection != "memory_candidates" {
-			return nil, ErrInvalid
+			return nil, invalidf("memories: collection must be memories or memory_candidates")
 		}
 		action := "transition:" + ref.Collection
 		if !slices.Contains(actions, action) {

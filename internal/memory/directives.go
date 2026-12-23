@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -95,14 +94,17 @@ func viewDirective(r Record) DirectiveView {
 
 func validDirectiveInput(in DirectiveInput) error {
 	title, rule := strings.TrimSpace(in.Title), strings.TrimSpace(in.Rule)
-	if !validScope(in.Scope) || title == "" || rule == "" || !utf8.ValidString(in.Title+in.Rule) ||
-		utf8.RuneCountInString(title) > directiveTitleMaxRunes || utf8.RuneCountInString(rule) > directiveRuleMaxRunes ||
-		in.Priority < 0 || in.Priority > directiveMaxPriority || !slices.Contains(directiveTargets, in.AppliesTo) || !validTags(in.Tags) {
-		return ErrInvalid
-	}
-	// A private span is never stored, not even as a rule.
-	if hasPrivateMarker(in.Title + in.Rule + strings.Join(in.Tags, " ")) {
-		return ErrInvalid
+	if err := checkFields(
+		scopeRule(in.Scope),
+		fieldRule{title != "", "title", "required"}, textRule("title", title, directiveTitleMaxRunes),
+		fieldRule{rule != "", "rule", "required"}, textRule("rule", rule, directiveRuleMaxRunes),
+		rangeRule("priority", in.Priority, 0, directiveMaxPriority),
+		oneOfRule("applies_to", in.AppliesTo, directiveTargets...),
+		fieldRule{validTags(in.Tags), "tags", "up to 32 different tags of at most 128 bytes"},
+		// A private span is never stored, not even as a rule.
+		fieldRule{!hasPrivateMarker(in.Title + in.Rule + strings.Join(in.Tags, " ")), "rule", "a private span cannot be stored"},
+	); err != nil {
+		return err
 	}
 	if containsSecret(structuredText(in)) {
 		return ErrSecretDetected
@@ -119,7 +121,7 @@ func directiveStatus(active *bool) string {
 
 func (s *Service) CreateDirective(ctx context.Context, token string, in DirectiveInput) (DirectiveView, error) {
 	if err := validDirectiveInput(in); err != nil || in.ExpectedRevision != 0 {
-		return DirectiveView{}, cmp.Or(err, ErrInvalid)
+		return DirectiveView{}, cmp.Or(err, invalidf("expected_revision: only for a change, not for a new directive"))
 	}
 	d, err := s.wikiAuthorize(ctx, token, "write:"+colDirectives, in.Scope, "", "", roleHuman, roleAgent)
 	if err != nil {
@@ -203,8 +205,8 @@ func (s *Service) GetDirective(ctx context.Context, token string, scope Scope, i
 // UpdateDirective replaces every field; expected_revision guards against a concurrent edit.
 // A person saving a proposed directive approves it (active unless they turn it off).
 func (s *Service) UpdateDirective(ctx context.Context, token, id string, in DirectiveInput) (DirectiveView, error) {
-	if err := validDirectiveInput(in); err != nil || in.ExpectedRevision < 1 || !validRunLabel(id, 256) {
-		return DirectiveView{}, cmp.Or(err, ErrInvalid)
+	if err := cmp.Or(validDirectiveInput(in), checkFields(idRule(id), revisionRule(in.ExpectedRevision))); err != nil {
+		return DirectiveView{}, err
 	}
 	d, err := s.wikiAuthorize(ctx, token, "write:"+colDirectives, in.Scope, id, "", roleHuman)
 	if err != nil {
@@ -244,8 +246,8 @@ func (s *Service) UpdateDirective(ctx context.Context, token, id string, in Dire
 }
 
 func (s *Service) DeleteDirective(ctx context.Context, token, id string, in DirectiveDeleteInput) error {
-	if in.ExpectedRevision < 1 || !validRunLabel(id, 256) {
-		return ErrInvalid
+	if err := checkFields(idRule(id), revisionRule(in.ExpectedRevision)); err != nil {
+		return err
 	}
 	d, err := s.wikiAuthorize(ctx, token, "write:"+colDirectives, in.Scope, id, "", roleHuman)
 	if err != nil {
@@ -280,8 +282,8 @@ func (s *Service) ListDirectives(ctx context.Context, token string, scope Scope,
 	if limit == 0 {
 		limit = directiveListDefault
 	}
-	if limit < 1 || limit > directiveMaxPerScope {
-		return out, ErrInvalid
+	if err := checkFields(rangeRule("limit", limit, 1, directiveMaxPerScope)); err != nil {
+		return out, err
 	}
 	if _, err = s.wikiAuthorize(ctx, token, "read:"+colDirectives, scope, "", ""); err != nil {
 		return out, err

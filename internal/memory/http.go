@@ -307,7 +307,8 @@ func decodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) boo
 	return true
 }
 
-// decodeReason names the field a request body got wrong without echoing Go type names.
+// decodeReason names the field a request body got wrong without echoing Go type names. It leaves out
+// a time that was sent, and a field or map key that looks like a secret: a key may be pasted anywhere.
 func decodeReason(e error, limit int64) string {
 	var syntax *json.SyntaxError
 	var typ *json.UnmarshalTypeError
@@ -316,11 +317,15 @@ func decodeReason(e error, limit int64) string {
 	const unknown = "json: unknown field "
 	switch {
 	case errors.As(e, &badTime):
-		return fmt.Sprintf("body: a time field is not an RFC 3339 time such as 2026-01-02T15:04:05Z, got %q", runeHead(badTime.Value, 40))
+		return "body: a time field is not an RFC 3339 time such as 2026-01-02T15:04:05Z"
 	case errors.As(e, &tooBig):
 		return fmt.Sprintf("body: larger than %d bytes", limit)
 	case errors.As(e, &typ):
-		return fmt.Sprintf("%s: wrong JSON type, got %s", typ.Field, typ.Value)
+		field := typ.Field
+		if field == "" || containsSecret(field) {
+			field = "body"
+		}
+		return fmt.Sprintf("%s: wrong JSON type, got %s", field, typ.Value)
 	case errors.As(e, &syntax):
 		return fmt.Sprintf("body: malformed JSON at offset %d", syntax.Offset)
 	case errors.Is(e, io.EOF):
@@ -328,7 +333,11 @@ func decodeReason(e error, limit int64) string {
 	case errors.Is(e, io.ErrUnexpectedEOF):
 		return "body: JSON ends early"
 	case strings.HasPrefix(e.Error(), unknown):
-		return "body: unknown field " + strings.TrimPrefix(e.Error(), unknown)
+		name := strings.TrimPrefix(e.Error(), unknown)
+		if containsSecret(name) {
+			name = "whose name looks like a password or key"
+		}
+		return "body: unknown field " + name
 	}
 	return "body: not valid JSON for this request"
 }

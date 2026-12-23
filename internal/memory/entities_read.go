@@ -114,8 +114,8 @@ type entityView struct {
 }
 
 func (s *Service) entityReader(ctx context.Context, token string, scope Scope, id string) (*entityView, error) {
-	if !validScope(scope) || id != "" && !graphID.MatchString(id) {
-		return nil, ErrInvalid
+	if err := checkFields(scopeRule(scope), fieldRule{id == "" || graphID.MatchString(id), "id", "must be an entity id from GET /v1/entities"}); err != nil {
+		return nil, err
 	}
 	d, err := s.authorize(ctx, token, "read:entities", scope, id, "")
 	if err != nil {
@@ -211,8 +211,12 @@ func entityMatches(e NamedEntity, query, typ string) bool {
 func (s *Service) ListEntities(ctx context.Context, token string, in EntityListInput) (EntityList, error) {
 	offset, ok := parseOffsetCursor(in.Cursor, math.MaxInt-entityListMax)
 	in.Limit = cmp.Or(in.Limit, entityListDefault)
-	if !ok || in.Limit < 1 || in.Limit > entityListMax || utf8.RuneCountInString(in.Query) > 200 || !validEntityTypeFilter(in.Type) {
-		return EntityList{}, ErrInvalid
+	if !ok {
+		return EntityList{}, errPageCursor
+	}
+	if err := checkFields(rangeRule("limit", in.Limit, 1, entityListMax), fieldRule{utf8.RuneCountInString(in.Query) <= 200, "q", "at most 200 characters"},
+		fieldRule{validEntityTypeFilter(in.Type), "type", "not an entity type"}); err != nil {
+		return EntityList{}, err
 	}
 	v, err := s.entityReader(ctx, token, in.Scope, "")
 	if err != nil {
@@ -331,9 +335,11 @@ func (v *entityView) related(id string) []RelatedEntity {
 func (s *Service) EntityGraphView(ctx context.Context, token string, in EntityGraphInput) (EntityGraph, error) {
 	in.Limit, in.MinCount = cmp.Or(in.Limit, entityListDefault), cmp.Or(in.MinCount, 1)
 	filter := SearchFilters{Tags: in.Tags, TagsMatch: in.TagsMatch, TagGroups: in.TagGroups}
-	if in.Limit < 1 || in.Limit > entityGraphNodesMax || !validEntityTypeFilter(in.Type) || in.From != nil && in.To != nil && in.To.Before(*in.From) ||
-		in.MinCount < 1 || in.MinCount > 1000 || !normalizeFilterLabels(&filter) {
-		return EntityGraph{}, ErrInvalid
+	if err := checkFields(rangeRule("limit", in.Limit, 1, entityGraphNodesMax), rangeRule("min_count", in.MinCount, 1, 1000),
+		fieldRule{validEntityTypeFilter(in.Type), "type", "not an entity type"},
+		fieldRule{in.From == nil || in.To == nil || !in.To.Before(*in.From), "from", "must not be after to"},
+		fieldRule{normalizeFilterLabels(&filter), "tags", "tags, tags_match or tag_groups has an unknown, repeated or too long value"}); err != nil {
+		return EntityGraph{}, err
 	}
 	v, err := s.entityReader(ctx, token, in.Scope, "")
 	if err != nil {
