@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
 
-// Expiry receipts contain no path, session id, text, quote or model response.
+// Expiry receipts contain no path, session id, text, quote or model response, only the code of the last failure.
 // They distinguish retention cleanup from a verified successful delivery.
 type captureExpiryReceipt struct {
 	Version    int     `json:"version"`
@@ -18,9 +19,13 @@ type captureExpiryReceipt struct {
 	Prepared   bool    `json:"extraction_prepared"`
 	Completion string  `json:"completion"`
 	Removed    bool    `json:"removal_verified"`
+	LastError  string  `json:"last_error,omitempty"`
 }
 
-func saveCaptureExpiryReceipt(root, path string, queued, now float64, prepared, removed bool) error {
+// errorCodeRE is what a receipt takes over from last_error: a short code, never free text.
+var errorCodeRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,80}$`)
+
+func saveCaptureExpiryReceipt(root, path string, queued, now float64, prepared, removed bool, lastError string) error {
 	dir := filepath.Join(root, ".expiry-receipts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -29,7 +34,7 @@ func saveCaptureExpiryReceipt(root, path string, queued, now float64, prepared, 
 		return valueErr("capture_expiry_receipt_alias")
 	}
 	key := sha256Hex([]byte(filepath.Base(path) + "/" + spoolISO(queued)))
-	r := captureExpiryReceipt{Version: 1, CopyKey: key, ExpiredAt: now, QueuedAt: queued, Prepared: prepared, Completion: "not_verified", Removed: removed}
+	r := captureExpiryReceipt{Version: 1, CopyKey: key, ExpiredAt: now, QueuedAt: queued, Prepared: prepared, Completion: "not_verified", Removed: removed, LastError: lastError}
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return err

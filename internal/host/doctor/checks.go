@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/processlock"
 )
 
 const fixInstall = "arkism doctor --fix (install-arkism 재실행)"
@@ -474,19 +476,54 @@ func lastError(paths []string) (code string, at time.Time) {
 	return s, at
 }
 
-// checkUnsent counts the prompts each agent's hook saved on this PC because sending them failed.
-func (e *env) checkUnsent() []Check {
-	dirs, _ := filepath.Glob(filepath.Join(e.folder(), "spool", "*"))
-	sort.Strings(dirs)
-	var out []Check
-	for _, d := range dirs {
-		if n := len(jobFiles(d)); n > 0 {
-			origin := filepath.Base(d)
-			out = append(out, Check{ID: "unsent." + origin, Status: Warn, Message: fmt.Sprintf("%s 요청 %d건을 아직 보내지 못함", origin, n),
-				Fix: "Arkism 연결을 확인하세요. 연결되면 다음 요청 때 다시 보내고, 7일이 지나면 지웁니다", Details: map[string]any{"unsent": n}})
+// waitingLong is how long a job may wait for its transcript before it counts as stuck.
+const waitingLong = time.Hour
+
+// plannedWaits are the codes of jobs the drain itself puts off: until the conversation rests, or until the model's
+// budget is free again. They count as stuck after a day.
+var plannedWaits = []string{"429", "session_batch_wait", "session_model_budget_wait", "session_batch_parent_pending"}
+
+// stuckJobs are the waiting jobs that did not get through when they were last tried, and the time the oldest of
+// them was queued.
+func stuckJobs(spool []string) (stuck []string, oldest time.Time) {
+	for _, p := range spool {
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue // sent meanwhile
+		}
+		job, _ := readJSON(p)
+		if job["last_error"] == nil {
+			continue
+		}
+		at := fi.ModTime()
+		text, _ := job["queued_at"].(string)
+		if queued, err := time.Parse(time.RFC3339, text); err == nil {
+			at = queued
+		}
+		limit := waitingLong
+		if code, _ := job["last_error"].(string); slices.Contains(plannedWaits, code) {
+			limit = 24 * time.Hour
+		}
+		if attempts, _ := job["attempts"].(float64); attempts == 0 && job["outage_waits"] == nil && time.Since(at) < limit {
+			continue
+		}
+		if stuck = append(stuck, p); oldest.IsZero() || at.Before(oldest) {
+			oldest = at
 		}
 	}
-	return out
+	return stuck, oldest
+}
+
+// expiredCopies are the receipts of what was deleted unsent from these folders in the last seven days.
+func expiredCopies(dirs ...string) (gone []string) {
+	for _, dir := range dirs {
+		for _, p := range jobFiles(filepath.Join(dir, ".expiry-receipts")) {
+			if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) < 7*24*time.Hour {
+				gone = append(gone, p)
+			}
+		}
+	}
+	return gone
 }
 
 func (e *env) checkQueues() []Check {
@@ -495,33 +532,113 @@ func (e *env) checkQueues() []Check {
 		return []Check{{ID: "queue", Status: OK, Message: "수집 대기열 없음"}}
 	}
 	for _, q := range qs {
-		spool, failed := jobFiles(filepath.Join(q.dir, "spool")), jobFiles(filepath.Join(q.dir, "failed"))
-		c := Check{ID: "queue." + q.origin, Status: OK,
-			Message: fmt.Sprintf("%s 대기 %d건, 실패 %d건", q.origin, len(spool), len(failed)),
-			Details: map[string]any{"spool": len(spool), "failed": len(failed)}}
-		if len(failed) > 0 {
-			code, at := lastError(failed)
-			c.Status = Warn
-			c.Message += ", 최근 오류 " + code
-			c.Fix = "arkism doctor --fix 로 실패 건을 다시 대기열에 넣습니다"
-			c.Details["last_error"] = code
-			c.Details["last_failed_at"] = at.UTC().Format(time.RFC3339)
-		} else if len(spool) >= 100 {
-			c.Status = Warn
-			c.Message += ": 대기 건이 쌓여 있음"
-			c.Fix = "에이전트를 한 번 실행해 전송을 다시 시작하세요"
-		} else if age := oldest(spool); age >= 24*time.Hour {
-			c.Status = Warn
-			c.Message += ", 가장 오래된 대기 " + ago(age)
-			if code, _ := lastError(spool); code != "unknown" { // a job nobody tried yet has none
-				c.Message += ", 최근 오류 " + code
-				c.Details["last_error"] = code
-			}
-			c.Fix = "수집 작업(arkism capture drain)이 돌고 있는지, 추출 모델에 로그인되어 있는지 확인하세요"
-		}
-		out = append(out, c)
+		out = append(out, checkQueue(q))
 	}
 	return out
+}
+
+func checkQueue(q queue) Check {
+	spool, failed := jobFiles(filepath.Join(q.dir, "spool")), jobFiles(filepath.Join(q.dir, "failed"))
+	c := Check{ID: "queue." + q.origin, Status: OK,
+		Message: fmt.Sprintf("%s 대기 %d건, 실패 %d건", q.origin, len(spool), len(failed)),
+		Details: map[string]any{"spool": len(spool), "failed": len(failed)}}
+	stuck, since := stuckJobs(spool)
+	gone := expiredCopies(filepath.Join(q.dir, "spool"), filepath.Join(q.dir, "failed"))
+	switch {
+	case len(failed) > 0:
+		code, at := lastError(failed)
+		c.Message += ", 최근 오류 " + code
+		c.Fix = "arkism doctor --fix 로 실패 건을 다시 대기열에 넣습니다"
+		c.Details["last_error"] = code
+		c.Details["last_failed_at"] = at.UTC().Format(time.RFC3339)
+	case len(stuck) > 0:
+		code, _ := lastError(stuck)
+		c.Message += ", 최근 오류 " + code
+		c.Details["last_error"] = code
+		c.Fix = "원인을 고치면 저절로 전송됩니다. arkism doctor --fix 는 기다리지 않고 바로 다시 보냅니다"
+	case len(gone) > 0:
+		code, _ := lastError(gone)
+		c.Fix = "지워진 대화는 arkism import-sessions --run 으로 다시 읽을 수 있습니다"
+		c.Details["last_error"] = code
+	case oldest(spool) >= 24*time.Hour: // nobody has even tried them
+		c.Message += ", 가장 오래된 대기 건은 " + ago(oldest(spool))
+		c.Fix = "수집 작업(arkism capture drain)이 돌고 있는지 확인하세요"
+	case len(spool) >= 100:
+		c.Message += ": 대기 건이 쌓여 있음"
+		c.Fix = "에이전트를 한 번 실행해 전송을 다시 시작하세요"
+	default:
+		return c
+	}
+	c.Status = Warn
+	if len(stuck) > 0 {
+		c.Message += ", 가장 오래된 대기 건은 " + ago(time.Since(since)) + "(7일이 지나면 지워짐)"
+		c.Details["stuck"], c.Details["oldest_queued_at"] = len(stuck), since.UTC().Format(time.RFC3339)
+	}
+	if len(gone) > 0 {
+		c.Message += fmt.Sprintf(", 지난 7일 동안 %d건을 보내지 못하고 지움", len(gone))
+		c.Details["expired"] = len(gone)
+	}
+	return c
+}
+
+// resetJob forgets the failed tries of a queued job, so the next drain sends it at once.
+func resetJob(path string) ([]byte, error) {
+	data, err := readSmall(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(data)))
+	dec.UseNumber()
+	var job map[string]any
+	if err := dec.Decode(&job); err != nil || job == nil {
+		return nil, errors.New("unreadable job")
+	}
+	job["attempts"] = 0
+	for _, key := range []string{"last_error", "archive_retry_after", "outage_waits"} {
+		delete(job, key)
+	}
+	return json.Marshal(job)
+}
+
+// replaceJob writes a job into the spool in one step.
+func replaceJob(dst string, text []byte) error {
+	tmp := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp") // drain's *.json glob skips it
+	if err := os.WriteFile(tmp, text, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// resend ends the wait of the jobs in spool/ whose last try failed. A running drain owns them, and is trying them.
+func resend(dir string) (n int, err error) {
+	stuck, _ := stuckJobs(jobFiles(filepath.Join(dir, "spool")))
+	if len(stuck) == 0 {
+		return 0, nil
+	}
+	unlock, err := processlock.Acquire(filepath.Join(dir, "drain.lock"))
+	if err != nil {
+		return 0, nil
+	}
+	defer unlock()
+	for _, p := range stuck {
+		text, rerr := resetJob(p)
+		if os.IsNotExist(rerr) {
+			continue // sent meanwhile
+		}
+		if rerr == nil {
+			rerr = replaceJob(p, text)
+		}
+		if rerr != nil {
+			err = rerr
+			continue
+		}
+		n++
+	}
+	return n, err
 }
 
 // requeue moves failed/*.json back into spool/ with the attempt count reset.
@@ -540,33 +657,11 @@ func requeue(dir string) (moved, skipped int, err error) {
 			skipped++
 			continue
 		}
-		data, rerr := readSmall(p)
+		text, rerr := resetJob(p)
+		if rerr == nil {
+			rerr = replaceJob(dst, text)
+		}
 		if rerr != nil {
-			err = rerr
-			continue
-		}
-		dec := json.NewDecoder(strings.NewReader(string(data)))
-		dec.UseNumber()
-		var job map[string]any
-		if derr := dec.Decode(&job); derr != nil || job == nil {
-			err = errors.New("unreadable job")
-			continue
-		}
-		job["attempts"] = 0
-		delete(job, "last_error")
-		delete(job, "archive_retry_after")
-		text, merr := json.Marshal(job)
-		if merr != nil {
-			err = merr
-			continue
-		}
-		tmp := filepath.Join(spoolDir, "."+filepath.Base(p)+".tmp") // drain's *.json glob skips it
-		if werr := os.WriteFile(tmp, text, 0o600); werr != nil {
-			err = werr
-			continue
-		}
-		if rerr := os.Rename(tmp, dst); rerr != nil {
-			os.Remove(tmp)
 			err = rerr
 			continue
 		}

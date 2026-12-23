@@ -14,7 +14,7 @@ func TestExpiredCaptureLeavesBodylessUnknownCompletionReceipt(t *testing.T) {
 	now := timeNow()
 	path := filepath.Join(root, "private-session.json")
 	secret := "synthetic-private-utterance-never-in-receipts"
-	body := map[string]any{"queued_at": now - spoolTTL, "text": secret, "session_prepared": map[string]any{"text": secret}}
+	body := map[string]any{"queued_at": now - spoolTTL, "text": secret, "session_prepared": map[string]any{"text": secret}, "last_error": "TimeoutExpired"}
 	raw, _ := json.Marshal(body)
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestExpiredCaptureLeavesBodylessUnknownCompletionReceipt(t *testing.T) {
 	if err = json.Unmarshal(raw, &r); err != nil {
 		t.Fatal(err)
 	}
-	if !r.Prepared || !r.Removed || r.Completion != "not_verified" {
+	if !r.Prepared || !r.Removed || r.Completion != "not_verified" || r.LastError != "TimeoutExpired" {
 		t.Fatal(r)
 	}
 	// The metadata itself expires even if no new copy is removed that day.
@@ -101,7 +101,7 @@ func TestCaptureExpiryReceiptBoundsAndRejectsDirectoryAlias(t *testing.T) {
 	aliasRoot := t.TempDir()
 	target := t.TempDir()
 	os.Symlink(target, filepath.Join(aliasRoot, ".expiry-receipts"))
-	if err := saveCaptureExpiryReceipt(aliasRoot, "copy.json", now-1, now, false, true); err == nil {
+	if err := saveCaptureExpiryReceipt(aliasRoot, "copy.json", now-1, now, false, true, ""); err == nil {
 		t.Fatal("directory alias accepted")
 	}
 	files, _ = os.ReadDir(target)
