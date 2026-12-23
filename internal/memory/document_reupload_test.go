@@ -107,3 +107,27 @@ func TestDocumentsWithoutStoredTextDoNotCollide(t *testing.T) {
 		t.Fatalf("first %+v second %+v", first, second)
 	}
 }
+
+// Deleting a document rejects what every version of it left waiting, and says so beforehand.
+func TestDeleteReachesTheCandidatesOfEarlierVersions(t *testing.T) {
+	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest), factsAnswer("semantic", docFactColor), factsAnswer("semantic", docFactNew))
+	f.svc.Repo = opsFakeRepo{f.repo}
+	up := extractUpload(t, f, docFactTest)
+	for _, text := range []string{docFactColor, docFactNew} {
+		if _, err := f.svc.EditDocumentText(testCtx, f.human, up.DocumentID, DocumentTextInput{Scope: scopeA, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.approveCandidate(candidateByText(f, docFactTest).ID)
+	page, err := f.svc.DocumentChunks(testCtx, f.human, scopeA, up.DocumentID, DocumentPage{Limit: 10})
+	if want := []DocumentCandidate{{ID: candidateByText(f, docFactColor).ID, Status: "candidate"}, {ID: candidateByText(f, docFactTest).ID, Status: "approved", MemoryID: candidateByText(f, docFactTest).ID}}; err != nil || !slices.Equal(page.Earlier, want) {
+		t.Fatalf("earlier candidates %+v %v, want %+v", page.Earlier, err, want)
+	}
+	if tags, err := f.svc.EditDocumentTags(testCtx, f.human, up.DocumentID, DocumentTagsInput{Scope: scopeA, Add: []string{"team"}}); err != nil || tags.Candidates != 2 || tags.Memories != 1 {
+		t.Fatalf("tags %+v %v", tags, err)
+	}
+	gone, err := f.svc.DeleteExtractDocument(testCtx, f.human, up.DocumentID, WikiScopeInput{Scope: scopeA})
+	if err != nil || gone.Rejected != 2 || gone.Kept != 1 || gone.Jobs != 3 || len(candidateTexts(f, "candidate")) != 0 {
+		t.Fatalf("delete %+v %v, waiting %q", gone, err, candidateTexts(f, "candidate"))
+	}
+}

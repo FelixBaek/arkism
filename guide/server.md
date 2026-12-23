@@ -441,7 +441,8 @@ wiki. What a person approves and how is described in
    document; facts the other document already gave are not made again
    (`merged:duplicate_claim` in `skipped`).
    `DELETE /v1/files/memories/documents/{id}` (people only) removes a document
-   and its upload jobs, rejects its waiting candidates (audited) and leaves
+   and its upload jobs, rejects the waiting candidates of all its versions
+   (audited) and leaves
    approved memories and their evidence in place. An agent's document list
    shows only the documents it uploaded.
    The list takes `from` and `to` (RFC 3339) to keep documents first added

@@ -1213,7 +1213,7 @@ window.ArkismKnowledge = (ctx) => {
       const all = [];
       for (let cursor = "", i = 0; i < 20; i++) {
         const r = await get(`/v1/files/memories/documents/${encodeURIComponent(d.id)}/chunks`, { limit: 200, ...(cursor ? { cursor } : {}) });
-        all.push(...(r?.items || [])); cursor = r?.next_cursor || "";
+        all.push(...(r?.items || []), { candidates: r?.earlier_candidates }); cursor = r?.next_cursor || "";
         if (!cursor) break;
       }
       if (F.del?.id === d.id) F.del = { id: d.id, state: "preview", ...window.ArkismKnowledge.deleteImpact(all) };

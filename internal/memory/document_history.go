@@ -39,6 +39,9 @@ type DocumentChunkPage struct {
 	Items      []DocumentChunk `json:"items"`
 	Total      int             `json:"total"`
 	NextCursor string          `json:"next_cursor"`
+	// Earlier are candidates only earlier uploads gave, on the first page: no chunk names them now,
+	// but they are the document's too (its tags and its deletion reach them).
+	Earlier []DocumentCandidate `json:"earlier_candidates,omitempty"`
 }
 
 type DocumentUpload struct {
@@ -179,6 +182,18 @@ func (s *Service) DocumentChunks(ctx context.Context, token string, scope Scope,
 		if out.Items[i].Candidates, err = s.documentCandidates(ctx, scope, chunks[i].Candidates); err != nil {
 			return DocumentChunkPage{}, err
 		}
+	}
+	if start > 0 || job.Previous == "" {
+		return out, nil
+	}
+	earlier, err := s.documentJobs(ctx, s.Repo, scope, docID, job.Previous)
+	if err != nil {
+		return DocumentChunkPage{}, err
+	}
+	now := documentCandidateIDs([]Record{last})
+	ids := slices.DeleteFunc(documentCandidateIDs(earlier), func(id string) bool { return slices.Contains(now, id) })
+	if out.Earlier, err = s.documentCandidates(ctx, scope, ids); err != nil {
+		return DocumentChunkPage{}, err
 	}
 	return out, nil
 }

@@ -198,7 +198,11 @@ func (s *Service) EditDocumentTags(ctx context.Context, token, id string, in Doc
 	if err != nil {
 		return out, err
 	}
-	for _, cid := range documentCandidateIDs([]Record{job}) {
+	jobs, err := s.documentJobs(ctx, s.Repo, in.Scope, id, job.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, cid := range documentCandidateIDs(jobs) {
 		kind, err := s.tagDocumentCandidate(ctx, token, d, in, cid)
 		if err != nil {
 			return out, err
@@ -432,7 +436,11 @@ func (s *Service) DeleteExtractDocument(ctx context.Context, token, id string, i
 	if job.Status != JobStatusDone && job.Status != JobStatusFailed {
 		return out, ErrConflict
 	}
-	if err := s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs([]Record{job}), &out); err != nil {
+	jobs, err := s.documentJobs(ctx, s.Repo, in.Scope, id, job.ID)
+	if err != nil {
+		return out, err
+	}
+	if err = s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs(jobs), &out); err != nil {
 		return out, err
 	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {

@@ -43846,7 +43846,7 @@
           "Management"
         ],
         "summary": "Delete a memory-extraction document",
-        "description": "Human only (delete:jobs). Removes the document and its upload jobs. Its waiting candidates are rejected through the normal review path (audited); approved memories stay and keep their evidence, they only stop being listed under the document. A document whose last upload is pending or running is refused (409).",
+        "description": "Human only (delete:jobs). Removes the document and its upload jobs. The waiting candidates of all its uploads are rejected through the normal review path (audited); approved memories stay and keep their evidence, they only stop being listed under the document. A document whose last upload is pending or running is refused (409).",
         "parameters": [
           {
             "in": "path",
@@ -85123,6 +85123,12 @@
           },
           "next_cursor": {
             "type": "string"
+          },
+          "earlier_candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseDocumentCandidate"
+            }
           }
         },
         "additionalProperties": false,
