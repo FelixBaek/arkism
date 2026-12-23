@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 func TestManagedLocalCommandScope(t *testing.T) {
@@ -33,7 +35,7 @@ func TestManagedLocalCommandScope(t *testing.T) {
 
 // An MCP client starts its router again after a drop, and the app's settings may have changed by then.
 func TestLocalSettingsAreReadAgain(t *testing.T) {
-	for _, key := range []string{"ARKISM_URL", "ARKISM_TOKEN_FILE", "ARKISM_ORIGIN", "ARKISM_CLIENT", "ARKISM_PC_LOCAL", "ARKISM_REPO_TAGS", "ARKISM_RUNTIME", "ARKISM_PROJECT", "ARKISM_USER", "ARKISM_SKILL_MAX_CHARS"} {
+	for _, key := range []string{"ARKISM_URL", "ARKISM_TOKEN_FILE", "ARKISM_ORIGIN", "ARKISM_CLIENT", "ARKISM_PC_LOCAL", "ARKISM_REPO_TAGS", "ARKISM_RUNTIME", "ARKISM_PROJECT", "ARKISM_USER", "ARKISM_SKILL_MAX_CHARS", "ARKISM_MCP_SESSION"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("ARKISM_WORKSPACE", "explicit")
@@ -50,7 +52,7 @@ func TestLocalSettingsAreReadAgain(t *testing.T) {
 		if _, err := winLocalCommand(c, "codex", "mcp"); err != nil {
 			t.Fatal(err)
 		}
-		for key, want := range map[string]string{"ARKISM_WORKSPACE": "explicit", "ARKISM_PROJECT": project, "ARKISM_USER": user, "ARKISM_SKILL_MAX_CHARS": chars} {
+		for key, want := range map[string]string{"ARKISM_WORKSPACE": "explicit", "ARKISM_PROJECT": project, "ARKISM_USER": user, "ARKISM_SKILL_MAX_CHARS": chars, "ARKISM_MCP_SESSION": host.MCPSession} {
 			if got := os.Getenv(key); got != want {
 				t.Fatalf("%s=%q, want %q", key, got, want)
 			}

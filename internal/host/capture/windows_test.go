@@ -207,7 +207,7 @@ func TestWinSSHCommandsLaunchTheServerBinary(t *testing.T) {
 	want := map[string]string{
 		"hook":       "env ARKISM_ORIGIN=codex ARKISM_CAPTURE_ON_PROMPT=1 ARKISM_CAPTURE_ACK=1 ARKISM_CLIENT=pc ARKISM_CAPTURE_STATE=/state/arkism-capture-pc-codex /srv/arkism/bin/arkism capture hook",
 		"work-event": "env ARKISM_ORIGIN=codex ARKISM_CLIENT=pc ARKISM_CAPTURE_STATE=/state/arkism-capture-pc-codex /srv/arkism/bin/arkism work-pc-receiver",
-		"mcp":        "env ARKISM_RUNTIME=codex ARKISM_CLIENT=pc /srv/arkism/bin/arkism skill-router",
+		"mcp":        "env ARKISM_RUNTIME=codex ARKISM_CLIENT=pc ARKISM_MCP_SESSION=" + host.MCPSession + " /srv/arkism/bin/arkism skill-router",
 	}
 	for mode, remote := range want {
 		argv, err := winSSHCommand("codex", mode)

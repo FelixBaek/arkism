@@ -162,7 +162,7 @@ func winLocalCommand(c winLocalConn, origin, mode string) ([]string, error) {
 		}
 		args = []string{"capture", "hook"}
 	case "mcp":
-		set["ARKISM_RUNTIME"] = origin
+		set["ARKISM_RUNTIME"], set["ARKISM_MCP_SESSION"] = origin, host.MCPSession
 		args = []string{"skill-router"}
 	default:
 		// Work hand-off and archive retention belong to a server; the built-in Arkism has neither.
@@ -215,8 +215,8 @@ func winSSHCommand(origin, mode string) ([]string, error) {
 		remote = fmt.Sprintf("env ARKISM_ORIGIN=%s ARKISM_CLIENT=pc ARKISM_CAPTURE_STATE=%s/arkism-capture-pc-%s %s work-pc-receiver",
 			origin, state, origin, bin)
 	default:
-		// The server knows the call came from the PC.
-		remote = fmt.Sprintf("env ARKISM_RUNTIME=%s ARKISM_CLIENT=pc %s skill-router", origin, bin)
+		// The server knows the call came from the PC, and that a router after a lost connection serves the same session.
+		remote = fmt.Sprintf("env ARKISM_RUNTIME=%s ARKISM_CLIENT=pc ARKISM_MCP_SESSION=%s %s skill-router", origin, host.MCPSession, bin)
 	}
 	return winSSHArgv(remote)
 }
