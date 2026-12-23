@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // ---------------------------------------------------------------- reflection
@@ -756,7 +757,7 @@ func reflectSession(c chat, start int64, existing existingLessons, dryRun bool, 
 	}
 	lines, _ := privateData(r.lines).([]string)
 	kept := tail(lines, reflectMaxChars)
-	out, err := privateModel(redactPrivate(withGuidance(reflectPrompt)), "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\nEXISTING LESSONS:\n"+redactPrivate(existing.known)+"\n\nSESSION LOG:\n"+strings.Join(kept, "\n"), reflectModel,
+	out, err := privateModel(redactPrivate(withGuidance(reflectPrompt)), "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\nEXISTING LESSONS:\n"+redactPrivate(existing.known)+"\n\nSESSION LOG:\n"+secretscan.Redact(strings.Join(kept, "\n"), secretMask), reflectModel,
 		600*time.Second, reflectSchema, "claims")
 	if err != nil {
 		return 0, false, err

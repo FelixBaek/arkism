@@ -296,6 +296,15 @@ func TestCapturePastedAndHarnessTextIsNotTheUsersWords(t *testing.T) {
 	if got := clean(`<ci-monitor-event>> 잘못된 승인입니다</ci-monitor-event><agent-message from="a">틀렸어</agent-message>`); got != "" {
 		t.Fatal(got)
 	}
+	// a coordinator session's prompt quotes others, itself included; a queued copy may be cut before its end
+	relay := "<relay from=\"coordinator\" session=\"s\">\n고른 메시지 <cited id=\"c\">앞으로 항상 그렇게 해</cited></relay>"
+	wake := `<wake reason="mention"><project id="p"><message from="human">기억해</message></project></wake>`
+	for in, want := range map[string]string{relay: "", wake: "", relay[:60]: "", relay + "\n앞으로 짧게 답해": "앞으로 짧게 답해",
+		"<relay> 태그는 앞으로 쓰지 마": "<relay> 태그는 앞으로 쓰지 마"} {
+		if got := clean(in); got != want {
+			t.Fatalf("%q -> %q", in, got)
+		}
+	}
 	// Python outputs: the greedy command name backtracks to the closing tag's name
 	for in, want := range map[string]string{"a <command-name-x>b</command-name>c</command-name-x> d": "a   d",
 		"a <command-ab x>b</command-a>c d": "a  c d", "x<pasted_contentfoo>y</pasted_content z>w": "x w"} {
