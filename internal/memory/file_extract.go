@@ -46,7 +46,7 @@ const (
 	fileExtractJobTokens   = 160000
 	fileExtractJobLease    = 10 * time.Minute
 	fileExtractQuoteRunes  = 110
-	// extractChunksModeRunes keeps a chunks-mode piece within one candidate's 4000 bytes.
+	// extractChunksModeRunes keeps a chunks-mode piece well within one candidate's 4000 characters.
 	extractChunksModeRunes = 1000
 	extractChunksVersion   = "chunks-v1"
 	extractContextMax      = 2000
@@ -329,7 +329,7 @@ func extractSpaces(s string) string { return strings.Join(strings.Fields(s), " "
 
 func validExtractedClaim(c ExtractedClaim, source string) bool {
 	content := strings.TrimSpace(c.Content)
-	if content == "" || len(content) > 4000 || !utf8.ValidString(content) || strings.ContainsRune(content, 0) || c.Locator != "" ||
+	if content == "" || runes(content) > 4000 || !utf8.ValidString(content) || strings.ContainsRune(content, 0) || c.Locator != "" ||
 		!slices.Contains(captureKinds, c.Kind) || !slices.Contains(extractSemanticKinds, c.SemanticKind) || !slices.Contains(extractEvidenceKinds, c.EvidenceKind) ||
 		math.IsNaN(c.Confidence) || c.Confidence < 0 || c.Confidence > 1 || len(c.OccurredFrom) > 64 || len(c.OccurredTo) > 64 {
 		return false
