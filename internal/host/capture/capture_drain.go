@@ -713,11 +713,12 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	return prepared, nil
 }
 
-// linkedUsers links the cued turns to their archive records. Turns typed in a folder of their own go without a
-// link when the conversation also worked in an excluded one: its transcript is never archived.
+// linkedUsers links the cued turns to their archive records. Turns whose message the server withholds go without
+// a link, and so do turns typed in a folder of their own when the conversation also worked in an excluded one:
+// its transcript is never archived.
 func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, error) {
 	users, err := archivedUsers(job, cued, sid, origin)
-	if err != nil && errorCode(err) == "archive_capture_policy_wait" && excludedElsewhere(job, origin) {
+	if err != nil && (errors.Is(err, errEvidenceWithheld) || errorCode(err) == "archive_capture_policy_wait" && excludedElsewhere(job, origin)) {
 		return evidenceWithoutArchiveLinks(cued), nil
 	}
 	return users, err

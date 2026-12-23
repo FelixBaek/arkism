@@ -417,6 +417,57 @@ func TestZcodeEvidencePermissionDenialNeverUploads(t *testing.T) {
 	}
 }
 
+// A message the server withholds because it holds a key does not make the conversation private: the words are
+// captured without a link, and the session processor, which reads them from the archive, keeps them in failed/.
+func TestZcodeMessageTheServerWithholdsIsNotDropped(t *testing.T) {
+	for name, refused := range map[string]*host.HTTPError{
+		"secret": {Code: 422, Body: []byte(`{"error":"secret_detected"}`)}, "older server": {Code: 403, Body: []byte("{}")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			capFake(t)
+			keep := capZcodeDB
+			t.Cleanup(func() { capZcodeDB = keep })
+			capZcodeDB = filepath.Join(t.TempDir(), "db.sqlite")
+			zcodeDB(t, capZcodeDB, false)
+			archive := newFakeArchive(t)
+			capPost = func(path string, body any, _ time.Duration) (map[string]any, error) {
+				endpoint, isArchive := strings.CutPrefix(path, "/v1/session-archives/")
+				if !isArchive {
+					t.Fatal(path)
+				}
+				switch n := len(archive.commits); {
+				case endpoint == "message":
+					return nil, refused
+				case endpoint == "get" && n == 0:
+					return nil, &host.HTTPError{Code: 404, Body: []byte("{}")}
+				case endpoint == "get":
+					return map[string]any{"state": "active", "origin": "zcode", "device": "server", "session_id": "s", "sha256": archive.commits[n-1]["sha256"]}, nil
+				}
+				return archive.post(endpoint, body.(map[string]any))
+			}
+			queued := func() map[string]any {
+				job, _ := loadObj([]byte(dumps(host.Obj{{Key: "queued_at", Value: archiveISO(timeNow())}, {Key: "session_id", Value: "s"}, {Key: "event_id", Value: "e1"},
+					{Key: "type", Value: "task_finished"}, {Key: "origin_product", Value: "zcode"}, {Key: "users", Value: []any{host.Obj{{Key: "text", Value: zcodePrompt}}}},
+					{Key: "archive_locator", Value: evidencePromptLocator("zcode", "server", "s", zcodePrompt)}})))
+				return job
+			}
+			job := queued()
+			users, err := linkedUsers(job, job["users"].([]any), "s", "zcode")
+			if err != nil || len(users) != 1 || field(users[0], "text") != zcodePrompt || field(users[0], "archive_refs") != nil || len(archive.commits) != 1 {
+				t.Fatal(users, err)
+			}
+			t.Setenv("ARKISM_SESSION_PROCESSOR", "1")
+			t.Setenv("ARKISM_HARNESS_TOKEN_FILE", put(t, filepath.Join(t.TempDir(), "tok"), "t"))
+			capOrigin = "zcode"
+			put(t, filepath.Join(spoolDir(), "job.json"), dumps(queued()))
+			drainHours(t, capMaxAttempts)
+			if jobs := spoolJobs(t, failedDir()); len(jobs) != 1 || jobs[0]["last_error"] != "archive_message_withheld" {
+				t.Fatal("dropped", jobs)
+			}
+		})
+	}
+}
+
 // A conversation that also worked in an excluded folder is never archived, so what was typed in another folder is
 // captured without a link instead of waiting until it is deleted.
 func TestWordsTypedOutsideAnExcludedFolderAreCapturedWithoutALink(t *testing.T) {
