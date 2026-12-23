@@ -97,7 +97,7 @@ func exerciseEffectiveAt(t *testing.T, repo Repository) {
 	}
 	// Set the test fixture's time in the past without touching status/embedding;
 	// the existing vector must immediately become usable, with no new job.
-	past := time.Now().Add(-time.Hour).UTC().Truncate(time.Millisecond)
+	past := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Millisecond)
 	m.EffectiveAt = &past
 	if err = repo.Replace(testCtx, colMemories, m, m.Revision); err != nil {
 		t.Fatal(err)

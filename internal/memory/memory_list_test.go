@@ -519,3 +519,53 @@ func exerciseAllLabels(t *testing.T, repo Repository) {
 		list(bad, 400)
 	}
 }
+
+// The memory list, the time machine and the catalog find a memory by its words in any order and
+// letter case; quotes ask for the words as written.
+func exerciseMemoryListWords(t *testing.T, use func(*fixture)) {
+	f := newFixture(t)
+	use(f)
+	m := f.activeMemory("운영 서버 배포는 매주 목요일 오후 3시에 한다. 금요일에는 Hotfix 만 올린다.")
+	f.activeMemory("회의는 금요일 아침에 한다.")
+	for query, found := range map[string]bool{
+		"금요일 배포": true, "배포 요일": true, "hotfix 배포": true, "배포는 매주": true, `"배포는 매주 목요일"`: true, "“배포는 매주”": true,
+		`"배포 목요일"`: false, "금요일 결제": false, "배포%": false,
+	} {
+		want := []string{}
+		if found {
+			want = append(want, m.ID)
+		}
+		check := func(where string, ids []string, err error) {
+			t.Helper()
+			if err != nil || !slices.Equal(ids, want) {
+				t.Errorf("%s %q: %v (%v), want %v", where, query, ids, err, want)
+			}
+		}
+		list, err := f.svc.ListMemories(testCtx, f.human, MemoryListInput{Scope: scopeA, Query: query, FoldQuery: true})
+		got := []string{}
+		for _, r := range list.Items {
+			got = append(got, r.ID)
+		}
+		check("list", got, err)
+		at, err := f.svc.MemoriesAt(testCtx, f.human, MemoryAtInput{Scope: scopeA, Query: query, AsOf: time.Now()})
+		got = []string{}
+		for _, h := range at.Items {
+			got = append(got, h.ID)
+		}
+		check("time machine", got, err)
+		catalog, err := f.svc.QueryMemoryCatalog(testCtx, f.human, CatalogQueryInput{Scope: scopeA, State: "active", Query: query}, false)
+		raw, got := structuredText(catalog), []string{}
+		if strings.Contains(raw, m.ID) {
+			got = append(got, m.ID)
+		}
+		check("catalog", got, err)
+	}
+	// Without ignore_case the letters must match.
+	if page, err := f.svc.ListMemories(testCtx, f.human, MemoryListInput{Scope: scopeA, Query: "hotfix 배포"}); err != nil || len(page.Items) != 0 {
+		t.Error("case-sensitive search ignored letter case", err)
+	}
+}
+func TestMemoryListWords(t *testing.T) { exerciseMemoryListWords(t, func(*fixture) {}) }
+func TestPostgresMemoryListWords(t *testing.T) {
+	exerciseMemoryListWords(t, func(f *fixture) { f.svc.Repo = isolatedPostgres(t) })
+}

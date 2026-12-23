@@ -247,7 +247,7 @@ func TestBrowseMemoryNewKinds(t *testing.T) {
 	swapRouter(t)
 	scope := scopeQueryAll()
 	for kind, c := range map[string][2]string{
-		"memories":  {`{"kind":"memories","query":"deploy"}`, "/v1/memories?" + scope + "&status=active&limit=20&q=deploy"},
+		"memories":  {`{"kind":"memories","query":"deploy"}`, "/v1/memories?" + scope + "&status=active&limit=20&q=deploy&ignore_case=true"},
 		"documents": {`{"kind":"documents","cursor":"c1"}`, "/v1/files/memories/documents?" + scope + "&limit=20&cursor=c1"},
 		"spaces":    {`{"kind":"spaces","cursor":"w/p"}`, "/v1/spaces?" + scope + "&limit=20&after=w%2Fp"},
 	} {

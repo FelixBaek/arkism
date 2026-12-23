@@ -3,6 +3,7 @@ package recalltext
 
 import (
 	"golang.org/x/text/unicode/norm"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -111,12 +112,10 @@ var searchQueryScaffolding = map[string]bool{
 	"would": true, "should": true, "the": true, "an": true,
 	"and": true, "or": true, "of": true, "in": true, "on": true,
 	"at": true, "to": true, "for": true, "with": true, "by": true,
-	"you": true, "your": true, "me": true, "my": true, "his": true,
+	"we": true, "our": true, "you": true, "your": true, "me": true, "my": true, "his": true,
 	"her": true, "their": true, "they": true, "he": true, "she": true,
-	"언제": true, "어디": true, "어디서": true, "누가": true, "누구": true,
-	"무엇": true, "뭐": true, "왜": true, "어떻게": true, "어느": true, "무슨": true,
-	// The Korean counterparts of "which", "how much" and "me" (the last as a particle-bearing word).
-	"어떤": true, "얼마": true, "얼마나": true, "나한테": true, "저한테": true, "나에게": true, "저에게": true,
+	// Korean question words with their endings are questionWord; these are the rest and "me".
+	"누가": true, "무엇": true, "왜": true, "나한테": true, "저한테": true, "나에게": true, "저에게": true,
 }
 
 // QuerySuffixes extends ordinary document normalization with optional query endings.
@@ -124,4 +123,100 @@ func QuerySuffixes(particles, endings []string) []string {
 	return longestFirst(slices.Concat(koreanSuffixes, particles, endings))
 }
 
-func QueryScaffolding(term string) bool { return searchQueryScaffolding[term] }
+// QueryScaffolding: the word only asks; it says nothing about the question's subject.
+func QueryScaffolding(term string) bool { return QueryTopic(term) == "" }
+
+// questionWord starts a Korean question word whatever particle or ending speech puts on it
+// ("뭘로", "언제야", "며칠까지"); no topic word starts this way.
+var questionWord = regexp.MustCompile(`^(?:뭐|뭘|뭔|몇|며칠|언제|어디|누구|누군|누굴|얼마|무슨|어떤|어떻|어느)`)
+
+// lightVerbs are the spoken forms of 하다, 되다, 쓰다 and 맞다 and the words that point at a thing:
+// like "do" and "it" they carry the question. Absence ("없") and prohibition stay topics.
+var lightVerbs = map[string]bool{
+	"하지": true, "해야": true, "해도": true, "하는데": true, "하더라": true, "돼요": true, "되나": true, "되지": true, "되는데": true,
+	"쓰는": true, "쓰고": true, "쓰지": true, "쓰나": true, "쓰면": true, "써도": true, "써야": true, "써요": true, "맞지": true, "맞나": true,
+	"그거": true, "이거": true, "저거": true, "그게": true, "이게": true, "그건": true, "이건": true,
+}
+
+// pastQuestionEndings follow a past verb only in a question or in speech ("정했지", "먹었더라"). A
+// memory is written in the plain form ("정했다"), so such a word never matches one.
+var pastQuestionEndings = []string{"", "지", "죠", "어", "어요", "나", "나요", "니", "냐", "던", "던가", "더라", "더라고", "는지", "는데", "을까", "을까요", "습니까"}
+
+// nounQuestionEndings make a question of the noun before them ("배포할까", "생일인가요").
+var nounQuestionEndings = longestFirst([]string{
+	"할까", "할까요", "될까", "될까요", "할지", "될지", "하는지", "되는지", "하나요", "되나요", "하죠", "되죠", "하더라", "되더라", "합니까", "됩니까",
+	"인가", "인가요", "인지", "이야", "이냐", "이더라", "예요", "이에요",
+})
+
+// verbQuestionEndings end no noun, so what they follow is a verb ("쓰는지", "열리나요", "좋더라").
+var verbQuestionEndings = []string{"는지", "나요", "더라", "더라고"}
+
+// QueryTopic is what a question's word says about its subject: the word itself, the noun of a
+// question verb ("배포했지" → "배포"), or "" for a word that only asks.
+func QueryTopic(term string) string {
+	runes := []rune(term)
+	if len(runes) == 0 || searchQueryScaffolding[term] || lightVerbs[term] || slices.Contains(koreanSuffixes, term) || questionWord.MatchString(term) || runes[0] == '있' {
+		return ""
+	}
+	if !isHangul(runes[0]) || runes[0] == '없' {
+		return term
+	}
+	if past := slices.IndexFunc(runes, func(r rune) bool { return finalConsonant(r) == finalSS }); past >= 0 {
+		end := past
+		for end < len(runes) && finalConsonant(runes[end]) == finalSS { // "했었지"
+			end++
+		}
+		if !slices.Contains(pastQuestionEndings, string(runes[end:])) {
+			return term
+		}
+		return pastVerbNoun(runes[:past], runes[past])
+	}
+	for _, ending := range nounQuestionEndings {
+		if noun, ok := strings.CutSuffix(term, ending); ok {
+			return queryNoun(noun)
+		}
+	}
+	bare := []rune(strings.TrimSuffix(term, "요")) // "쓸까", "좋을까요"
+	if n := len(bare); n >= 2 && bare[n-1] == '까' && finalConsonant(bare[n-2]) == finalL ||
+		slices.ContainsFunc(verbQuestionEndings, func(e string) bool { return strings.HasSuffix(term, e) }) {
+		return ""
+	}
+	return term
+}
+
+// pastVerbNoun is the noun a past 하다, 되다 or 이다 was built on, "" for any other verb.
+func pastVerbNoun(stem []rune, past rune) string {
+	word := string(stem)
+	switch {
+	case past == '했' || past == '됐':
+		return queryNoun(word)
+	case past == '었' && strings.HasSuffix(word, "되"):
+		return queryNoun(strings.TrimSuffix(word, "되"))
+	case (past == '었' || past == '였') && strings.HasSuffix(word, "이"):
+		return queryNoun(strings.TrimSuffix(word, "이"))
+	case past == '였' && len(stem) > 0 && finalConsonant(stem[len(stem)-1]) == 0:
+		return queryNoun(word)
+	}
+	return ""
+}
+
+// queryNoun drops what is left of a question verb when it is no noun of its own.
+func queryNoun(word string) string {
+	if utf8.RuneCountInString(word) < MinRunes || searchQueryScaffolding[word] || lightVerbs[word] {
+		return ""
+	}
+	return word
+}
+
+// finalConsonant is a Hangul syllable's closing consonant in Unicode order, 0 for none.
+func finalConsonant(r rune) rune {
+	if r < '가' || r > '힣' {
+		return 0
+	}
+	return (r - '가') % 28
+}
+
+const (
+	finalL  = 8  // ㄹ
+	finalSS = 20 // ㅆ
+)

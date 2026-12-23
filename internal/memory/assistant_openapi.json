@@ -50,7 +50,7 @@
         "operationId": "listMemories",
         "summary": "List active memories, newest first",
         "parameters": [
-          {"name": "q", "in": "query", "schema": {"type": "string"}, "description": "Only memories containing this text"},
+          {"name": "q", "in": "query", "schema": {"type": "string"}, "description": "Only memories holding every one of these words"},
           {"name": "kind", "in": "query", "schema": {"type": "string", "enum": ["user", "decision", "procedural", "lesson"]}},
           {"name": "saved_from", "in": "query", "schema": {"type": "string", "minLength": 1, "maxLength": 80}, "description": "Only memories saved from this agent id or app name"},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}},

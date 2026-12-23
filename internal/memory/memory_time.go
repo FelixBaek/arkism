@@ -117,7 +117,7 @@ func memoryAtBinding(in MemoryAtInput) string {
 	return ContentHash(structuredText(in))
 }
 func normalizeMemoryAt(in MemoryAtInput) (MemoryAtInput, MemoryListInput, error) {
-	list, _, e := normalizeMemoryList(MemoryListInput{Scope: in.Scope, Query: in.Query, Kind: in.Kind, Limit: in.Limit, IncludeInactive: true})
+	list, _, e := normalizeMemoryList(MemoryListInput{Scope: in.Scope, Query: in.Query, Kind: in.Kind, Limit: in.Limit, IncludeInactive: true, FoldQuery: true})
 	if e != nil || in.AsOf.IsZero() || in.AsOf.After(time.Now()) {
 		return in, list, ErrInvalid
 	}

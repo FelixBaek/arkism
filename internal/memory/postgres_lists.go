@@ -97,12 +97,12 @@ func (p *Postgres) ListMemories(ctx context.Context, in MemoryListInput) ([]Reco
 	}
 	w, args := `COALESCE((doc->>'content_erased')::boolean,false)=false AND COALESCE((doc->>'privacy_quarantined')::boolean,false)=false`, []any{}
 	if in.Query != "" {
+		text, word := `COALESCE(doc->>'text','')`, `word`
 		if in.FoldQuery {
-			w += ` AND strpos(lower(COALESCE(doc->>'text','') || ' ' || COALESCE(doc->>'summary','')),lower($6))>0`
-		} else {
-			w += ` AND strpos(COALESCE(doc->>'text',''),$6)>0`
+			text, word = `lower(COALESCE(doc->>'text','') || ' ' || COALESCE(doc->>'summary',''))`, `lower(word)`
 		}
-		args = append(args, in.Query)
+		w += ` AND NOT EXISTS (SELECT 1 FROM unnest($6::text[]) AS q(word) WHERE strpos(` + text + `,` + word + `)=0)`
+		args = append(args, memoryListWords(in.Query))
 	}
 	if in.Kind != "" {
 		w += fmt.Sprintf(` AND kind=$%d`, len(args)+6)

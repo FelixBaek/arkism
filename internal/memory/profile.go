@@ -12,8 +12,9 @@ package memory
 //
 // Lessons, progress logs and general knowledge stay with recall. Within a section the user's own
 // statements come first, then the most recently changed. The text block fits max_tokens: every
-// section first gets up to profileFirstPass items, then the rest fill in section order; each item
-// carries its id and revision as provenance, and omitted counts what did not fit.
+// section first gets up to profileFirstPass items, then the rest fill in section order, and omitted
+// counts what did not fit. memory_ids names the memories behind the text; the sections, which repeat
+// each entry with its provenance, come only when asked for, because the caller set a budget.
 //
 // It reads memories the way GET /v1/memories does (ListMemories): the caller's read:memories grant
 // per item, live rows only, reach for the given project_key (personal and general when none). With an
@@ -62,14 +63,17 @@ type ProfileInput struct {
 	ProjectKey string
 	// IncludePrivate adds private memories for a person; restricted ones never appear.
 	IncludePrivate bool
+	// IncludeSections adds the entries with their provenance next to the text.
+	IncludeSections bool
 }
 
-// Profile is the assembled summary. Text is the block for a system prompt; Sections hold the same
-// items with their provenance.
+// Profile is the assembled summary. Text is the block for a system prompt; MemoryIDs are the memories
+// of its lines, in the same order; Sections hold the same items with their provenance.
 type Profile struct {
 	Scope     Scope            `json:"scope"`
-	Sections  []ProfileSection `json:"sections"`
+	Sections  []ProfileSection `json:"sections,omitzero"`
 	Text      string           `json:"text"`
+	MemoryIDs []string         `json:"memory_ids"`
 	Tokens    int              `json:"tokens"`
 	MaxTokens int              `json:"max_tokens"`
 	// Omitted counts memories that belong in a section but did not fit max_tokens.
@@ -141,6 +145,9 @@ func (s *Service) GetProfile(ctx context.Context, token string, in ProfileInput)
 		}
 	}
 	fitProfile(&out, entries)
+	if !in.IncludeSections {
+		out.Sections = nil
+	}
 	return out, nil
 }
 
@@ -259,7 +266,7 @@ func fitProfile(out *Profile, entries []profileEntry) {
 			b.fill(sec.name, sec.title, bySection[sec.name], limit)
 		}
 	}
-	out.Sections = []ProfileSection{}
+	out.Sections, out.MemoryIDs = []ProfileSection{}, []string{}
 	hash := []string{}
 	for _, sec := range profileSections {
 		items := b.kept[sec.name]
@@ -274,6 +281,7 @@ func fitProfile(out *Profile, entries []profileEntry) {
 		slices.SortStableFunc(items, func(a, c ProfileItem) int { return strings.Compare(a.Group, c.Group) })
 		out.Sections = append(out.Sections, ProfileSection{Name: sec.name, Title: sec.title, Items: items, Omitted: omitted})
 		for _, it := range items {
+			out.MemoryIDs = append(out.MemoryIDs, it.ID)
 			hash = append(hash, it.ID+"@"+strconv.FormatInt(it.Revision, 10))
 		}
 	}
@@ -338,7 +346,7 @@ func parseProfileQuery(raw string) (ProfileInput, error) {
 	if err != nil {
 		return ProfileInput{}, ErrInvalid
 	}
-	allowed := []string{"workspace_id", "project_id", "user_id", "agent_id", "max_tokens", "project_key", "include_private"}
+	allowed := []string{"workspace_id", "project_id", "user_id", "agent_id", "max_tokens", "project_key", "include_private", "include_sections"}
 	for k, v := range q {
 		if len(v) != 1 || !slices.Contains(allowed, k) {
 			return ProfileInput{}, ErrInvalid
@@ -350,12 +358,14 @@ func parseProfileQuery(raw string) (ProfileInput, error) {
 			return ProfileInput{}, ErrInvalid
 		}
 	}
-	switch q.Get("include_private") {
-	case "", "false":
-	case "true":
-		in.IncludePrivate = true
-	default:
-		return ProfileInput{}, ErrInvalid
+	for name, field := range map[string]*bool{"include_private": &in.IncludePrivate, "include_sections": &in.IncludeSections} {
+		switch q.Get(name) {
+		case "", "false":
+		case "true":
+			*field = true
+		default:
+			return ProfileInput{}, ErrInvalid
+		}
 	}
 	return in, nil
 }

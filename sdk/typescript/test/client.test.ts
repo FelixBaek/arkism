@@ -157,12 +157,12 @@ test("recallText formats approved hits; captureText queues one ingest item", asy
 });
 
 test("getProfile reads GET /v1/profile with its options", async () => {
-  const { calls, fetchFn } = fake([{ status: 200, body: { sections: [], text: "" } }]);
+  const { calls, fetchFn } = fake([{ status: 200, body: { memory_ids: [], text: "" } }]);
   const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn });
   await client.getProfile(scope);
-  await client.getProfile(scope, { maxTokens: 300, projectKey: "billing", includePrivate: true });
+  await client.getProfile(scope, { maxTokens: 300, projectKey: "billing", includePrivate: true, includeSections: true });
   assert.deepEqual([calls[0].method, calls[0].url], ["GET", "http://x/v1/profile?workspace_id=w&project_id=p"]);
-  assert.equal(calls[1].url, "http://x/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true");
+  assert.equal(calls[1].url, "http://x/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=true");
 });
 
 test("pages follows next_cursor until empty and stops at maxPages", async () => {

@@ -107,6 +107,7 @@ func run() error {
 		return during("the embedder", err, "MEMORY_EMBEDDER", "TEI_ENDPOINT_URL", "OLLAMA_ENDPOINT_URL", "OLLAMA_MODEL")
 	}
 	defer stopSidecar()
+	setModelVectorDistance(pg, selection.Embedder)
 	if cfg.Reindex {
 		return runDaemonReindex(ctx, pg, selection.Embedder, cfg.ReindexMemory)
 	}

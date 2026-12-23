@@ -579,8 +579,9 @@ type ContextBundle struct {
 	Authority               string          `json:"authority"`
 	Items                   []Hit           `json:"items"`
 	Degraded                []string        `json:"degraded,omitempty"`
-	budgetDropped           int             // approved items left out because the token budget was too small
-	Explain                 *RecallExplain  `json:"explain,omitempty"`
+	// BudgetDropped counts the found items budget_tokens had no room for.
+	BudgetDropped int            `json:"budget_dropped,omitempty"`
+	Explain       *RecallExplain `json:"explain,omitempty"`
 	// EmptyReason says why a recall that found hits returned none (recall_quality.go).
 	EmptyReason string `json:"empty_reason,omitempty"`
 	// Provisional are pending candidates a space opted in to show, never mixed into Items.

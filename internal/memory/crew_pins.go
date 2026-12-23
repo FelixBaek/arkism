@@ -338,7 +338,7 @@ func (s *Service) pinnedContext(ctx context.Context, token string, in ContextBui
 	if err = packContext(ctx, &pinned, budget, in.TokenEncoding); err != nil {
 		return ContextBundle{}, err
 	}
-	out := ContextBundle{Authority: AuthorityDataOnly, Items: pinned.Items}
+	out := ContextBundle{Authority: AuthorityDataOnly, Items: pinned.Items, BudgetDropped: pinned.BudgetDropped}
 	refs := pinRefs(pinned.Items)
 	// What the pins left, counting the shared envelope once.
 	if left := budget - pinned.TokensUsed + empty.TokensUsed; left > empty.TokensUsed {
@@ -362,6 +362,7 @@ func (s *Service) pinnedContext(ctx context.Context, token string, in ContextBui
 				out.Items = append(out.Items, h)
 			}
 		}
+		out.BudgetDropped += bundle.BudgetDropped
 		out.History, out.Degraded, out.ContextID, out.Explain = bundle.History, bundle.Degraded, bundle.ContextID, bundle.Explain
 	}
 	if out.ContextID == "" {

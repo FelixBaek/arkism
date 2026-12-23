@@ -211,9 +211,10 @@ func TestRecallTemporalLaneWithExplain(t *testing.T) {
 	if lane := out.Explain.LaneHits["temporal"]; len(lane) != 1 || lane[0].ID != "yday" || lane[0].Collection != colMemories {
 		t.Fatalf("lane hits %+v", out.Explain.LaneHits)
 	}
-	// The temporal lane never filters: a plain match still comes back beside it.
+	// The temporal lane never filters: a plain match from another day still comes back, and the
+	// day's memories about something else do not.
 	out, err = f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "gamma 어제"})
-	if err != nil || !slices.Contains(ids(out.Items), "yday") || out.Explain != nil || out.Items[0].Explain != nil {
+	if err != nil || !slices.Equal(ids(out.Items), []string{"gamma"}) || out.Explain != nil || out.Items[0].Explain != nil {
 		t.Fatal(ids(out.Items), err)
 	}
 	if _, err = f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "어제", Timezone: "Mars/Base"}); !errors.Is(err, ErrInvalid) {

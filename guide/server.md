@@ -191,6 +191,7 @@ Write comments on lines of their own: systemd makes a comment after a value part
 | `MEMORY_TOPIC_DIGEST_MAX` | Most topic digests one space keeps (1–100, default 15) |
 | `MEMORY_SKILL_SCOPE` | `workspace/project/user` where skill use reported from another space is looked up last. Any other form is ignored |
 | `MEMORY_EMBEDDER_AUTO_TIMEOUT` | How long `auto` waits for each candidate's test embedding (Go duration, default `10s`, at most `2m`) |
+| `MEMORY_VECTOR_MAX_DISTANCE` | How far in meaning a memory may be from the question to be found without a matching word: a cosine distance between 0 and 2. Lower returns fewer unrelated memories, higher misses fewer. Unset uses `0.55` with the default model `qwen3-embedding:0.6b` and `0.5` with any other. Models place text at different distances, so set it after checking a few questions |
 | `ARKISM_MODEL_SIDECAR` | Optional local model server memoryd starts and stops itself, as a JSON argv array (for example `["/opt/models/server","--port","8089"]`). See [Local models](#local-models) |
 | `MEMORY_GOOGLE_CLIENT_ID`, `MEMORY_GOOGLE_CLIENT_SECRET`, `MEMORY_GOOGLE_ALLOWED_EMAILS`, `MEMORY_DESKTOP_TOKEN` | Google sign-in for the desktop app (all four or none). See [Person sign-in (SSO)](sso.md) |
 | `MEMORY_OIDC_*`, `MEMORY_SIGNIN_AUDIT_SCOPE` | Sign-in with any OpenID Connect provider (Okta, Entra ID, Keycloak, Google), mapped to owner, member and read-only principals. See [Person sign-in (SSO)](sso.md) |
@@ -485,6 +486,16 @@ wiki. What a person approves and how is described in
    ISO weeks (`2026-W44`) and a year alone (`2025년`). Numeric dates with dots
    or dashes are read day first: `03-04-2026` is 3 April, never March 4.
    Dates with slashes are not read, since both orders are common there.
+   Korean and English questions can also name the last N days, weeks, months or
+   years ("지난 3개월", "past 7 days"), a few days ago ("며칠 전", "엊그제"), what is
+   ahead ("다음 주", "tomorrow"), quarters and half-years ("Q3", "작년 하반기"),
+   seasons ("last summer", "내년 여름") and a range ("10월부터 11월까지", "from
+   October to November").
+   A Korean or English question about a whole period ("어제 뭐 했지", "summarize
+   last week") lists it, newest first. A question about something in a period
+   ("이번 주 배포") only gets that period's memories about it: the ones with its
+   words first, then the ones close in meaning. A period the request sets itself
+   (`temporal_window`) still lists everything in it.
 11. **Recall tuning (all optional; defaults keep the old order).**
     - `lane_weights` on a search, the space setting `recall_lane_weights` and
       `ARKISM_RECALL_LANE_WEIGHTS` weigh lanes in fusion; `explain.lane_weights`
@@ -854,7 +865,8 @@ Lessons, progress logs and general knowledge are left to recall. Within a sectio
 
 - Every section first gets up to 3 items. The rest are then filled in section order.
 - `omitted` counts what did not fit.
-- Each item in `sections` carries its memory `id`, `revision`, `reach` and `scope`.
+- `memory_ids` names the memory behind each line of `text`, in the same order.
+- `include_sections=true` adds `sections`: the same entries, each with its memory `id`, `revision`, `reach` and `scope`. They make the reply several times larger, so they are left out unless asked for. The MCP tool never returns them.
 - `revision` is a hash of the included ids and revisions. It changes whenever an included memory changes, so a client can cache the block by it.
 
 Memories are read the way `GET /v1/memories` reads them:

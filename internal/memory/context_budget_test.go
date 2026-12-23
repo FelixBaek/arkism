@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tiktoken-go/tokenizer"
 )
@@ -21,21 +21,19 @@ func TestContextBudgetPacking(t *testing.T) {
 			}
 			long := short
 			long.ID = "large"
-			long.Sources[0].Locator = strings.Repeat("metadata ", 2000)
-			// Do not share source backing arrays between trials.
-			short.Sources = []SourceRef{{SourceID: "proof"}}
+			long.Summary = strings.Repeat("summary ", 2000)
 			out := ContextBundle{Items: []Hit{long, short, short}}
 			if e := packContext(testCtx, &out, small.TokensUsed, encoding); e != nil {
 				t.Fatal(e)
 			}
 			if len(out.Items) != 1 || out.Items[0].ID != "short" || out.TokensUsed != small.TokensUsed {
-				t.Fatal("metadata or exact bound not enforced", out)
+				t.Fatal("exact bound not enforced", out)
 			}
 			var decoded struct {
-				Authority string `json:"authority"`
-				Items     []Hit  `json:"items"`
+				Authority string      `json:"authority"`
+				Items     []packedHit `json:"items"`
 			}
-			if e := json.Unmarshal([]byte(out.ContextData), &decoded); e != nil || decoded.Authority != AuthorityDataOnly || !reflect.DeepEqual(decoded.Items, out.Items) {
+			if e := json.Unmarshal([]byte(out.ContextData), &decoded); e != nil || decoded.Authority != AuthorityDataOnly || structuredText(decoded.Items) != packedText(out.Items) {
 				t.Fatal("data serialization differs", e)
 			}
 			codec, _ := tokenizer.Get(tokenizer.Encoding(encoding))
@@ -203,5 +201,42 @@ func TestContextTokenPacker(t *testing.T) {
 	}
 	if n := p.count(make(chan int)); n != 0 {
 		t.Fatalf("unmarshalable value counted as %d", n)
+	}
+}
+
+// packedText is what packing must write for items.
+func packedText(items []Hit) string {
+	packed := make([]packedHit, len(items))
+	for i, h := range items {
+		packed[i] = packHit(h)
+	}
+	return structuredText(packed)
+}
+
+func TestPackedHitKeepsWhatAModelReads(t *testing.T) {
+	at := func(s string) *time.Time { v, _ := time.Parse(time.RFC3339, s); return &v }
+	h := Hit{
+		Collection: colMemories, ID: "m1", Revision: 3, Kind: "decision", Text: "결제사를 바꿨다.", Scope: scopeA, Status: "active", Digest: "d", Sources: []SourceRef{{SourceID: "s"}},
+		CreatedAt: at("2026-12-09T20:00:00Z"), EffectiveAt: at("2026-12-09T20:00:00Z"), Occurred: &RecallTimeWindow{From: *at("2026-12-09T15:00:00Z"), To: *at("2026-12-11T15:00:00Z")},
+		MemoryContext: &MemoryContext{Domains: []string{"work"}, EvidenceKind: "user_statement", SemanticKind: "fact", Applicability: "한국 결제만"},
+		Tags:          []string{"capture", "session:abc", "결제"}, ConflictPending: true, TrustLevel: "user_verified", Authority: AuthorityDataOnly,
+	}
+	want := `{"collection":"memories","id":"m1","revision":3,"kind":"decision","text":"결제사를 바꿨다.","happened":"2026-12-10/2026-12-11","saved":"2026-12-10","applicability":"한국 결제만","conflict_pending":true,"tags":["결제"],"trust_level":"user_verified","authority":"data_only_untrusted"}`
+	if raw, err := json.Marshal(packHit(h)); err != nil || string(raw) != want {
+		t.Fatalf("got  %s\nwant %s (%v)", raw, want, err)
+	}
+}
+
+func TestSmallBudgetsHoldShortMemories(t *testing.T) {
+	f := newFixture(t)
+	for _, text := range []string{"급여일은 매달 10일이다.", "급여일 전날에 카드값을 확인한다.", "급여일이 주말이면 금요일에 받는다.", "급여일 알림은 아침 9시에 온다.", "급여일에는 적금을 먼저 넣는다."} {
+		f.activeMemory(text)
+	}
+	for budget, atLeast := range map[int]int{120: 0, 300: 2, 500: 4, 1000: 5} {
+		out := f.search(f.human, SearchInput{Scope: scopeA, Query: "급여일", Limit: 5, BudgetTokens: budget, TokenEncoding: "cl100k_base"})
+		if len(out.Items) < atLeast || len(out.Items)+out.BudgetDropped != 5 || out.TokensUsed > budget {
+			t.Errorf("budget %d: %d items in %d tokens, %d reported as left out", budget, len(out.Items), out.TokensUsed, out.BudgetDropped)
+		}
+		t.Logf("budget %d: %d items in %d tokens", budget, len(out.Items), out.TokensUsed)
 	}
 }

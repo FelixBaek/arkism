@@ -91,8 +91,23 @@ func (p *Postgres) SetRecoveryMode(enabled bool) { p.erasureOnly = enabled }
 // prefix: the right memory for 15 reworded questions sat at cosine distance 0.29-0.495, the nearest
 // memory for 11 unrelated questions at 0.508-0.655. Without a cutoff an unrelated question still
 // returned its nearest neighbours and no hit carried the VectorMatch evidence hosts rely on.
-// shortcut: one value for every embedding space, re-measure and set the variable for another embedder.
+// VectorMaxDistance is the value the daemon uses once it knows the embedder.
 const DefaultVectorMaxDistance = 0.5
+
+// defaultModelMaxDistance is the cutoff for OllamaDefaultModel. Measured on 197 mixed Korean/English
+// memories with 143 questions that have an answer and 23 that have none: 0.55 finds more reworded
+// questions than 0.50 and answers no more of the unanswerable ones, 0.60 and 0.65 answer three to
+// five times as many of those.
+const defaultModelMaxDistance = 0.55
+
+// VectorMaxDistance is the cutoff for an embedding space when MEMORY_VECTOR_MAX_DISTANCE is unset.
+// shortcut: only the default model is measured; set the variable for another embedder.
+func VectorMaxDistance(space string) float64 {
+	if strings.HasPrefix(space, "ollama:"+OllamaDefaultModel+":") {
+		return defaultModelMaxDistance
+	}
+	return DefaultVectorMaxDistance
+}
 
 // SetVectorMaxDistance sets the cosine distance above which a vector-only match is not
 // returned. The value belongs to one embedding space (measured per model); 0 disables it.

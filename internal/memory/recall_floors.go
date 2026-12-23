@@ -63,7 +63,7 @@ func laneFloors(in SearchInput, lists [][]Hit, trace *recallTrace) [][]Hit {
 	if f.Semantic == 0 && f.Keyword == 0 {
 		return lists
 	}
-	terms := searchQueryTerms(in.Query)
+	terms := in.topicTerms(in.Query)
 	out := make([][]Hit, len(lists))
 	for i, list := range lists {
 		out[i] = slices.DeleteFunc(slices.Clone(list), func(h Hit) bool {
