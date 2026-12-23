@@ -3,10 +3,23 @@ package memory
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
 var candidateQuotaScope = Scope{WorkspaceID: "101-internal", ProjectID: "candidate-quota"}
+
+// personGenerators name a person instead of a model as the author of a captured text: the app's own
+// add and fix form, and the ark:remember command.
+var personGenerators = []string{"user", "user-command"}
+
+// aiWritten reports whether the daily limit counts a new candidate. The credential's role decides
+// first: what an agent, a service or a pipeline writes counts whatever its request says. Only a
+// person's credential, which may add candidates without a generator anyway, can name the person as
+// the author; hooks that run on that credential name their model and are counted.
+func aiWritten(role string, in CreateInput) bool {
+	return requiresGenerator(role, "memory_candidates") || in.Generator != nil && !slices.Contains(personGenerators, in.Generator.Model)
+}
 
 func reserveCandidate(ctx context.Context, tx Tx, scope Scope, accepted time.Time, limit int) error {
 	if limit < 1 || limit > 100000 {

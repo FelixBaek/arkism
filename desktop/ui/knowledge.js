@@ -343,6 +343,7 @@ window.ArkismKnowledge = (ctx) => {
     if (x.active && x.total) { const bar = el("progress", "v4k-progress"); bar.max = x.total; bar.value = x.next; bar.setAttribute("aria-label", "진행"); c.append(bar, el("p", "v4k-card-note", `${num(x.total)}부분 중 ${num(x.next)}부분 읽음`)); }
     if (x.active && !x.total) c.append(el("p", "v4k-card-note", x.phase === "sending" ? "파일을 서버로 보내고 있어요…" : "파일을 읽고 있어요…"));
     if (!x.active && !x.error) c.append(el("p", "", x.created ? `기억 후보 ${num(x.created)}개를 만들었어요. 저장할지는 내가 골라요.` : "새로 만든 후보가 없어요."));
+    if (x.same) c.append(el("p", "v4k-card-note", `다른 문서에 이미 있는 내용 ${num(x.same)}개는 다시 만들지 않았어요.`));
     if (x.delta) c.append(el("p", "v4k-card-note", deltaLine(x.delta)));
     if (x.delta?.left) c.append(el("p", "v4k-card-note", `빠진 부분에서 나온 기억 후보 ${num(x.delta.left)}개는 그대로 남아 있어요. 필요 없으면 '확인해 주세요'에서 버려 주세요.`));
     if (x.error || x.jobError) c.append(el("p", "v4k-warn", x.error || extractErr({ message: x.jobError })));
@@ -1343,9 +1344,10 @@ window.ArkismKnowledge = (ctx) => {
 // One shape for a file-extraction answer: the first POST ({job_id, status, delta, …}) or a job read ({id, status, revision, job: {…, delta}}).
 // Re-extraction counts (delta: chunks_total/unchanged/changed/removed, removed_sources) show only when the server sends them.
 window.ArkismKnowledge.extractState = (r = {}) => {
+  const same = (x) => String(x?.reason || "").startsWith("merged:"); // a claim another document already gave
   const j = r.job || r, phase = { pending: "queued", retry: "queued", waiting: "queued", running: "running", done: "done", cancelled: "cancelled", failed: "failed" }[r.status] || "queued";
   return { id: r.id || r.job_id || "", revision: r.revision || 0, phase, active: !r.job_id && !r.id ? false : phase === "queued" || phase === "running",
-    total: j.total || 0, next: j.next || 0, created: j.candidates_created || 0, skipped: (j.skipped || []).length, jobError: phase === "failed" ? j.error || "failed" : "",
+    total: j.total || 0, next: j.next || 0, created: j.candidates_created || 0, skipped: (j.skipped || []).filter((x) => !same(x)).length, same: (j.skipped || []).filter(same).length, jobError: phase === "failed" ? j.error || "failed" : "",
     doc: r.document_id || j.document || "", delta: window.ArkismKnowledge.delta(j.delta || r.delta) };
 };
 // A server delta (chunks_total/unchanged/changed/removed, removed_sources) in the screen's words; null when the server sent none.

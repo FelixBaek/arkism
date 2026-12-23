@@ -31,6 +31,7 @@ const (
 	pdfMaxPages    = 1000
 	pdfMaxDepth    = 32
 	pdfMaxCMap     = 1 << 16
+	pdfMaxStates   = 256 // graphics states a page may save at once
 	pdfMaxText     = 2 << 20
 	pdfMaxCMapDst  = 64 // bytes of UTF-16 one code may map to (a ligature is a few)
 )
@@ -571,15 +572,50 @@ func (d *pdfDoc) pageFonts(page pdfDict) map[pdfName]*pdfFont {
 	return fonts
 }
 
+// pdfMatrix is a PDF transform [a b c d e f].
+type pdfMatrix [6]float64
+
+var pdfIdentity = pdfMatrix{1, 0, 0, 1, 0, 0}
+
+// then applies m first and n after it.
+func (m pdfMatrix) then(n pdfMatrix) pdfMatrix {
+	return pdfMatrix{
+		m[0]*n[0] + m[1]*n[2], m[0]*n[1] + m[1]*n[3],
+		m[2]*n[0] + m[3]*n[2], m[2]*n[1] + m[3]*n[3],
+		m[4]*n[0] + m[5]*n[2] + n[4], m[4]*n[1] + m[5]*n[3] + n[5],
+	}
+}
+
+func pdfMatrixArgs(args []any) pdfMatrix {
+	var m pdfMatrix
+	for i := range m {
+		m[i] = pdfNumber(args, i)
+	}
+	return m
+}
+
+// pdfState is what q saves and Q brings back.
+type pdfState struct {
+	page                                         pdfMatrix
+	font                                         *pdfFont
+	size, charSpace, wordSpace, stretch, leading float64
+}
+
+// pdfText follows the pen, because the operators alone do not say where a line ends: a browser
+// draws every font run of one line in a text object of its own.
 type pdfText struct {
-	out   pdfOut
-	font  *pdfFont
-	fonts map[pdfName]*pdfFont
-	lastY float64
+	pdfState
+	saved    []pdfState
+	line, at pdfMatrix // the start of the text line, and the pen
+	end      pdfMatrix // the pen after the last text written to out, on the page
+	em       float64   // the size of that text; 0 before any
+	newline  bool      // an operator that names a new line ran since
+	out      pdfOut
+	fonts    map[pdfName]*pdfFont
 }
 
 func (d *pdfDoc) pageText(page pdfDict) (string, bool) {
-	t := &pdfText{fonts: d.pageFonts(page), lastY: math.NaN()}
+	t := &pdfText{fonts: d.pageFonts(page), line: pdfIdentity, at: pdfIdentity, pdfState: pdfState{page: pdfIdentity, stretch: 1}}
 	l := &pdfLexer{b: d.pageContent(page)}
 	var args []any
 	for l.i < len(l.b) {
@@ -617,36 +653,78 @@ func pdfNumber(args []any, i int) float64 {
 
 func (t *pdfText) operator(op string, args []any) {
 	switch op {
-	case "Tf":
-		if len(args) > 0 {
-			name, _ := args[0].(pdfName)
-			t.font = t.fonts[name]
-		}
 	case "Tj":
 		t.show(args)
-	case "'", "\"":
-		t.out.add("\n")
+	case "'":
+		t.nextLine()
+		t.show(args)
+	case "\"":
+		t.wordSpace, t.charSpace = pdfNumber(args, 0), pdfNumber(args, 1)
+		t.nextLine()
 		t.show(args)
 	case "TJ":
 		t.showArray(args)
-	case "T*", "ET":
-		t.out.add("\n")
-	case "Td", "TD":
-		if pdfNumber(args, 1) != 0 {
-			t.out.add("\n")
-		}
+	case "T*":
+		t.nextLine()
+	case "BT":
+		t.line, t.at = pdfIdentity, pdfIdentity
+	case "Td":
+		t.moveLine(pdfNumber(args, 0), pdfNumber(args, 1))
+	case "TD":
+		t.leading = -pdfNumber(args, 1)
+		t.moveLine(pdfNumber(args, 0), pdfNumber(args, 1))
 	case "Tm":
-		if y := pdfNumber(args, 5); y != t.lastY {
-			t.lastY = y
-			t.out.add("\n")
-		}
+		t.line = pdfMatrixArgs(args)
+		t.at = t.line
+	default:
+		t.setState(op, args)
 	}
 }
+
+func (t *pdfText) setState(op string, args []any) {
+	switch op {
+	case "q":
+		if len(t.saved) < pdfMaxStates {
+			t.saved = append(t.saved, t.pdfState)
+		}
+	case "Q":
+		if n := len(t.saved); n > 0 {
+			t.pdfState, t.saved = t.saved[n-1], t.saved[:n-1]
+		}
+	case "cm":
+		t.page = pdfMatrixArgs(args).then(t.page)
+	case "Tf":
+		if len(args) > 0 {
+			name, _ := args[0].(pdfName)
+			t.font, t.size = t.fonts[name], pdfNumber(args, 1)
+		}
+	case "Tc":
+		t.charSpace = pdfNumber(args, 0)
+	case "Tw":
+		t.wordSpace = pdfNumber(args, 0)
+	case "Tz":
+		t.stretch = pdfNumber(args, 0) / 100
+	case "TL":
+		t.leading = pdfNumber(args, 0)
+	}
+}
+
+func (t *pdfText) moveLine(x, y float64) {
+	t.line = pdfMatrix{1, 0, 0, 1, x, y}.then(t.line)
+	t.at = t.line
+}
+
+func (t *pdfText) nextLine() {
+	t.newline = true
+	t.moveLine(0, -t.leading)
+}
+
+func (t *pdfText) movePen(x float64) { t.at = pdfMatrix{1, 0, 0, 1, x, 0}.then(t.at) }
 
 func (t *pdfText) show(args []any) {
 	if len(args) > 0 {
 		if s, ok := args[len(args)-1].(string); ok {
-			t.out.add(t.font.text(s))
+			t.write(s)
 		}
 	}
 }
@@ -659,13 +737,69 @@ func (t *pdfText) showArray(args []any) {
 	for _, it := range items {
 		switch x := it.(type) {
 		case string:
-			t.out.add(t.font.text(x))
+			t.write(x)
 		case float64:
-			if x < -250 { // a wide kerning gap is a word space
-				t.out.add(" ")
-			}
+			t.movePen(-x / 1000 * t.size * t.stretch)
 		}
 	}
+}
+
+func (t *pdfText) write(s string) {
+	text := t.font.text(s)
+	if text != "" {
+		start := t.at.then(t.page)
+		em := math.Abs(t.size) * math.Hypot(start[0], start[1])
+		t.out.add(t.separator(start, em, text))
+		t.out.add(text)
+		t.em, t.newline = em, false
+	}
+	t.movePen(t.advance(s))
+	if text != "" {
+		t.end = t.at.then(t.page)
+	}
+}
+
+// separator is what stands between the last text and next, which starts at start: nothing when it
+// goes on where that text ended, a space after a gap on the same line (another word or table cell),
+// else a line break, and an empty line after a wide one.
+func (t *pdfText) separator(start pdfMatrix, em float64, next string) string {
+	if t.em == 0 {
+		return ""
+	}
+	unit := math.Hypot(start[0], start[1])
+	dx, dy := start[4]-t.end[4], start[5]-t.end[5]
+	along, across := (dx*start[0]+dy*start[1])/unit, math.Abs(dy*start[0]-dx*start[1])/unit
+	em = min(em, t.em)
+	switch {
+	case across > 2*em:
+		return "\n\n"
+	case t.newline || across > .6*em: // a raised or lowered character stays on its line
+		return "\n"
+	case (along > .2*em || along < -em) && !strings.HasPrefix(next, " ") && !strings.HasSuffix(t.out.String(), " "):
+		return " "
+	}
+	return ""
+}
+
+// advance is how far showing s moves the pen. A font that lists no widths moves it by nothing, so
+// text placed anew after it always counts as a gap.
+func (t *pdfText) advance(s string) float64 {
+	if t.font == nil || t.font.widths == nil {
+		return 0
+	}
+	sum, n := 0.0, t.font.width
+	for i := 0; i+n <= len(s); i += n {
+		code := pdfCode(s[i : i+n])
+		w, ok := t.font.widths[code]
+		if !ok {
+			w = t.font.otherWidth
+		}
+		sum += w*t.size + t.charSpace
+		if n == 1 && code == ' ' {
+			sum += t.wordSpace
+		}
+	}
+	return sum * t.stretch
 }
 
 // pdfOut stops growing at pdfMaxText, so a font map that turns one code into
@@ -696,6 +830,9 @@ type pdfFont struct {
 	width   int
 	twoByte bool
 	cmap    map[string]string
+	// widths are how far codes move the pen at size 1, otherWidth is for the codes not listed.
+	widths     map[uint64]float64
+	otherWidth float64
 }
 
 func (d *pdfDoc) font(ref any) *pdfFont {
@@ -713,10 +850,75 @@ func (d *pdfDoc) font(ref any) *pdfFont {
 			f.readCMap(data)
 		}
 	}
+	d.readWidths(f, dict)
 	if isRef {
 		d.fonts[r.num] = f
 	}
 	return f
+}
+
+// readWidths reads a font's glyph widths. A two-byte font lists them by glyph number, which is the
+// code itself in the Identity encoding that browsers and office suites write.
+func (d *pdfDoc) readWidths(f *pdfFont, dict pdfDict) {
+	left := pdfMaxCMap // a width list may repeat a range or a reference without end
+	set := func(code int, v any, unit float64) {
+		if n, ok := d.resolve(v).(float64); ok && left > 0 {
+			f.widths[uint64(code)] = n * unit
+		}
+		left--
+	}
+	if !f.twoByte {
+		list, _ := d.resolve(dict["Widths"]).([]any)
+		if len(list) == 0 {
+			return
+		}
+		unit := .001
+		if m, _ := d.resolve(dict["FontMatrix"]).([]any); dict["Subtype"] == pdfName("Type3") && len(m) > 0 {
+			unit = pdfNumber(m, 0)
+		}
+		first, _ := pdfInt(d.resolve(dict["FirstChar"]))
+		f.widths = map[uint64]float64{}
+		for i := 0; i < len(list) && left > 0; i++ {
+			set(first+i, list[i], unit)
+		}
+		return
+	}
+	kids, _ := d.resolve(dict["DescendantFonts"]).([]any)
+	if len(kids) == 0 {
+		return
+	}
+	kid := d.dictOf(kids[0])
+	f.widths, f.otherWidth = map[uint64]float64{}, 1
+	if w, ok := d.resolve(kid["DW"]).(float64); ok {
+		f.otherWidth = w / 1000
+	}
+	d.readGlyphWidths(kid, func(code int, v any) bool { set(code, v, .001); return left > 0 })
+}
+
+// readGlyphWidths walks a W array, "first [w w ...]" and "first last w", until set refuses.
+func (d *pdfDoc) readGlyphWidths(kid pdfDict, set func(int, any) bool) {
+	w, _ := d.resolve(kid["W"]).([]any)
+	for i := 0; i+1 < len(w); {
+		first, _ := pdfInt(d.resolve(w[i]))
+		if list, ok := d.resolve(w[i+1]).([]any); ok {
+			for j, v := range list {
+				if !set(first+j, v) {
+					return
+				}
+			}
+			i += 2
+			continue
+		}
+		last, _ := pdfInt(d.resolve(w[i+1]))
+		if i+2 < len(w) {
+			for c := first; c <= last; c++ {
+				if !set(c, w[i+2]) {
+					return
+				}
+			}
+		}
+		i += 3
+	}
 }
 
 func (f *pdfFont) readCMap(data []byte) {

@@ -100,3 +100,36 @@ func TestCandidateQuotaUTCDayAndNoRefund(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+// The limit is for AI-written candidates. A person saving in the app is never stopped by it, and no
+// other credential gets past it by sending the app's own labels.
+func TestDailyLimitNeverStopsThePersonInTheApp(t *testing.T) {
+	f := newFixture(t)
+	f.svc.CandidateDailyLimit = 1
+	app := func(event, text string) CaptureInput {
+		in := captureInput(scopeA, event, explicit(text))
+		in.Generator = &Generator{Model: "user", PromptVersion: "desktop-v1", PipelineVersion: "arkism-desktop"}
+		in.Event.Type, in.Event.OriginProduct = "explicit_remember", "arkism_desktop"
+		return in
+	}
+	if got := f.capture(f.agent, captureInput(scopeA, "ai", explicit("The AI wrote this one.")))[0]; got.Status != "candidate" {
+		t.Fatal(got)
+	}
+	f.auth.actors[f.work] = actor("worker-1", "service", true, allVerbs...)
+	for name, token := range map[string]string{"agent": f.agent, "service": f.work} {
+		if got := f.capture(token, app("posing-"+name, "Posing as the app: "+name))[0]; got.Reason != ErrCandidateQuota.Error() {
+			t.Fatal(name, "passed the limit by claiming to be the app", got)
+		}
+	}
+	// Hooks on the owner's own credential send what a model wrote.
+	if got := f.capture(f.human, captureInput(scopeA, "hook", explicit("A hook extracted this.")))[0]; got.Reason != ErrCandidateQuota.Error() {
+		t.Fatal("a model's text on the owner's credential was not counted", got)
+	}
+	for i, limit := range []int{1, 0} { // used up, and not configured at all
+		f.svc.CandidateDailyLimit = limit
+		in := app([]string{"typed-1", "typed-2"}[i], []string{"I typed this myself.", "And this one too."}[i])
+		if got := f.capture(f.human, in)[0]; got.Status != "candidate" || got.CandidateID == "" {
+			t.Fatal("the person was refused with limit", limit, got)
+		}
+	}
+}
