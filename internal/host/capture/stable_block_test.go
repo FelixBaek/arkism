@@ -190,9 +190,6 @@ func fakeStableValidation(t *testing.T, standing *[]any) {
 		if path != "/v1/context/validate" {
 			return post(path, body, d)
 		}
-		if d <= 0 || d > 2*time.Second {
-			t.Fatal("unbounded validation timeout", d)
-		}
 		raw, _ := json.Marshal(body)
 		var in struct {
 			Scope       map[string]string      `json:"scope"`
@@ -203,6 +200,13 @@ func fakeStableValidation(t *testing.T, standing *[]any) {
 		}
 		if json.Unmarshal(raw, &in) != nil {
 			t.Fatal("invalid synthetic request")
+		}
+		least, limit := time.Duration(0), 2*time.Second // a replay's previews and check share it
+		if in.Fingerprint == "" {
+			least, limit = limit, 4*time.Second // the first check of a new block may take longer: without it nothing is shown
+		}
+		if d <= least || d > limit {
+			t.Fatal("wrong validation timeout", d)
 		}
 		if in.Refs == nil {
 			in.Refs = []host.StableMemoryRef{}
