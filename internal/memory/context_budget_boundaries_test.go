@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 잘못된 인코딩·예산과 JSON에 담을 수 없는 숫자는 결과를 발행하지 않는다.
@@ -12,18 +13,17 @@ func TestContextBudgetInvalidValues(t *testing.T) {
 	for _, tc := range []struct {
 		name, encoding string
 		budget         int
-		trust          float64
+		correctedAt    time.Time
 		want           error
 	}{
-		{"unknown encoding", "unknown", 64000, 1, ErrInvalid},
-		{"empty encoding", "", 64000, 1, ErrInvalid},
-		{"zero budget", "o200k_base", 0, 1, ErrInvalid},
-		{"minimum integer budget", "o200k_base", math.MinInt, 1, ErrInvalid},
-		{"NaN trust", "o200k_base", 64000, math.NaN(), ErrUnavailable},
-		{"infinite trust", "o200k_base", 64000, math.Inf(1), ErrUnavailable},
+		{"unknown encoding", "unknown", 64000, time.Time{}, ErrInvalid},
+		{"empty encoding", "", 64000, time.Time{}, ErrInvalid},
+		{"zero budget", "o200k_base", 0, time.Time{}, ErrInvalid},
+		{"minimum integer budget", "o200k_base", math.MinInt, time.Time{}, ErrInvalid},
+		{"date JSON cannot hold", "o200k_base", 64000, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC), ErrUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out := ContextBundle{Items: []Hit{{ID: "keep", Text: "한국어 문서", Trust: tc.trust}}}
+			out := ContextBundle{Items: []Hit{{ID: "keep", Text: "한국어 문서", ValidToProposal: &ValidToProposal{At: tc.correctedAt}}}}
 			if err := packContext(testCtx, &out, tc.budget, tc.encoding); !errors.Is(err, tc.want) {
 				t.Fatalf("error %v, want %v", err, tc.want)
 			}

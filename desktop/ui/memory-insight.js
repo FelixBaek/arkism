@@ -515,7 +515,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       return d;
     })];
   }
-  const DROPS = { semantic: "비슷한 뜻 하한", keyword: "단어 하한", reranker: "다시 매긴 점수 하한", prune: "주제와 멂", dedup: "겹침" };
+  const DROPS = { semantic: "비슷한 뜻 하한", keyword: "단어 하한", reranker: "다시 매긴 점수 하한", prune: "주제와 멂", dedup: "겹침", token_budget: "토큰 한도" };
   // explain.expand: whether the server model split the question (recall_expand.go), and why not
   const EXPAND = { applied: "서버 AI가 나눠서 같이 찾았어요", model_not_configured: "서버 AI가 없어 나누지 못했어요", denied: "이 질문은 서버 AI에 보낼 수 없어 나누지 않았어요",
     budget_exceeded: "모델 예산을 넘어 나누지 않았어요", failed: "나누지 못해 질문 그대로 찾았어요" };
@@ -559,7 +559,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     if (!active()) return;
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
     const items = answer?.items || [];
-    const status = el("p", "meta original-notice", busy ? "찾는 중…" : failure ? "" : !answer ? "에이전트가 기억을 찾을 때와 똑같이 찾고, 어떤 방법으로 몇 위에 찾았는지 보여 줘요." : !items.length ? "맞는 기억이 없어요." : "");
+    const status = el("p", "meta original-notice", busy ? "찾는 중…" : failure ? "" : !answer ? "에이전트가 기억을 찾을 때와 똑같이 찾고, 어떤 방법으로 몇 위에 찾았는지 보여 줘요." : !items.length && !answer.budget_dropped ? "맞는 기억이 없어요." : "");
     status.setAttribute("role", "status"); status.hidden = !status.textContent; table.append(status);
     if (failure) { table.append(searchError(failure)); return; }
     if (!answer) return;

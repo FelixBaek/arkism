@@ -39,8 +39,8 @@ func testContextRelationshipMetadata(t *testing.T, repo Repository) {
 		if err != nil || n != out.TokensUsed || n > 2000 {
 			t.Fatal("metadata not budgeted", err)
 		}
-		var decoded ContextBundle
-		if json.Unmarshal([]byte(out.ContextData), &decoded) != nil || structuredText(decoded.Items) != structuredText(out.Items) {
+		var decoded struct{ Items []packedHit }
+		if json.Unmarshal([]byte(out.ContextData), &decoded) != nil || structuredText(decoded.Items) != packedText(out.Items) {
 			t.Fatal("metadata dropped from model payload")
 		}
 		return out

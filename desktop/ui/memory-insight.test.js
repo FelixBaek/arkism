@@ -592,6 +592,14 @@ test("search context options are opt-in, require explicit conversation budget an
  assert.equal(t.h.$("#table").querySelectorAll("b").length,0);
 });
 
+test("a token budget too small for what was found is not shown as no memory", async () => {
+ const t=setup("search",[["/v1/search",()=>({items:[],context_data:"{}",tokens_used:11,token_encoding:"cl100k_base",budget_dropped:4,explain:{dropped:{token_budget:4}}})]]);
+ t.view.draw();const form=t.h.$("#chips form");t.h.$("#chips input").value="급여일";
+ form.querySelector('[data-opt="budget"]').value="40";dom.fire(form,"submit");await dom.flush();
+ const shown=t.h.$("#table").textContent;
+ assert.doesNotMatch(shown,/맞는 기억이 없어요/);assert.match(shown,/토큰 한도 4/);
+});
+
 test("ask opens a cited conversation only on demand and rechecks access on reopen", async () => {
   let available = true;
   const t = setup("ask", [["/v1/reflect/sources/source%2F1?", () => {

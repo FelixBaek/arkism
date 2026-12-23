@@ -38,8 +38,8 @@ func TestContextBuildHTTP(t *testing.T) {
 				if e != nil || n != out.TokensUsed || n > 64000 || out.Authority != AuthorityDataOnly {
 					t.Fatal("budget or authority", e)
 				}
-				var data ContextBundle
-				if json.Unmarshal([]byte(out.ContextData), &data) != nil || structuredText(data.Items) != structuredText(out.Items) {
+				var data struct{ Items []packedHit }
+				if json.Unmarshal([]byte(out.ContextData), &data) != nil || structuredText(data.Items) != packedText(out.Items) {
 					t.Fatal("payload mismatch")
 				}
 				receipt, e := f.repo.Get(testCtx, "jobs", scopeA, out.ContextID)

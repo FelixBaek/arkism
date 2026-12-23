@@ -60816,11 +60816,16 @@
           },
           "context_data": {
             "type": "string",
-            "description": "Exact compact JSON data-only payload counted under budget_tokens. Use verbatim as data; model messages and instructions require a separate budget."
+            "description": "Exact compact JSON data-only payload counted under budget_tokens. Each item holds its text, days, conditions, labels and ref; items has the full records. Use verbatim as data; model messages and instructions require a separate budget."
           },
           "tokens_used": {
             "type": "integer",
             "minimum": 1
+          },
+          "budget_dropped": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Found items budget_tokens had no room for. Absent when all of them fit."
           },
           "token_encoding": {
             "type": "string",
@@ -62007,11 +62012,16 @@
           },
           "context_data": {
             "type": "string",
-            "description": "Exact compact JSON data-only payload counted under budget_tokens. Use verbatim as data; model messages and instructions require a separate budget."
+            "description": "Exact compact JSON data-only payload counted under budget_tokens. Each item holds its text, days, conditions, labels and ref; items has the full records. Use verbatim as data; model messages and instructions require a separate budget."
           },
           "tokens_used": {
             "type": "integer",
             "minimum": 1
+          },
+          "budget_dropped": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Found items budget_tokens had no room for. Absent when all of them fit."
           },
           "token_encoding": {
             "type": "string",
