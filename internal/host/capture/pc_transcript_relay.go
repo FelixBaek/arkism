@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -29,6 +30,9 @@ import (
 // with the size it holds (it is the authority on what it has), and with the PC sessions whose
 // queued prompts still wait for a transcript, so a launcher fills in sessions that were queued
 // before it could relay. A prompt that no relayed transcript contains is still never captured.
+//
+// A ZCode session is rows in a database, not a file that only grows: its snapshot travels whole,
+// compressed, and replaces the server's copy.
 
 const (
 	relayVersion  = 1
@@ -43,7 +47,9 @@ const (
 var relaySessionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$`)
 
 // relayOrigin reports the agents whose transcripts the relay carries.
-func relayOrigin(origin string) bool { return origin == "claude_code" || origin == "codex" }
+func relayOrigin(origin string) bool {
+	return origin == "claude_code" || origin == "codex" || origin == "zcode"
+}
 
 // relayLogicalOK accepts a slash-separated relative .jsonl path with no hidden, empty or parent part.
 func relayLogicalOK(logical string) bool {
@@ -65,6 +71,9 @@ func relayLogicalOK(logical string) bool {
 
 // relayInbox is the server's PC inbox for origin, the root the evidence lookup reads.
 func relayInbox(origin string) string {
+	if origin == "zcode" {
+		return filepath.Join(archivePC, "zcode-sessions")
+	}
 	for _, r := range archiveRoots() {
 		if r.origin == origin && r.device == "pc" && r.glob == "*.jsonl" {
 			return r.root
@@ -132,11 +141,23 @@ func relayDecode(item any) (in relayIn, ok bool) {
 		return in, false
 	}
 	chunk, err := base64.StdEncoding.DecodeString(encoded)
+	if err == nil && m["encoding"] == "gzip" {
+		chunk, err = relayUnzip(chunk, complete)
+	}
 	if err != nil || len(chunk) == 0 || chunk[len(chunk)-1] != '\n' || sha256Hex(chunk) != sum || offset+int64(len(chunk)) > complete {
 		return in, false
 	}
 	in.chunk = chunk
 	return in, true
+}
+
+// relayUnzip expands data, reading at most one byte past size (more than size is refused by the caller).
+func relayUnzip(data []byte, size int64) ([]byte, error) {
+	r, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(io.LimitReader(r, size+1))
 }
 
 // relayTarget is the inbox file for logical, with its folders made; code names a refusal.
@@ -357,11 +378,15 @@ func relayLoad(path string) map[string]any {
 type relaySent struct {
 	logical  string
 	complete int64
+	sum      string // of a whole snapshot: its size alone does not say what the server holds
 }
 
 // relayChunkFor builds the next chunk of one transcript, or nil when the server holds all of it,
 // the transcript is not the session's own, or it is marked private (never relayed).
 func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
+	if origin == "zcode" {
+		return relaySnapshotFor(sid)
+	}
 	root := relayPCRoot(origin)
 	context := evidenceFileContext(transcript, root, sid, "pc", true, origin)
 	if context == nil {
@@ -410,13 +435,51 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 	chunk := raw[offset:end]
 	return host.Obj{{Key: "origin", Value: origin}, {Key: "session_id", Value: sid}, {Key: "logical", Value: logical},
 		{Key: "offset", Value: offset}, {Key: "size", Value: complete}, {Key: "prefix_sha256", Value: sha256Hex(raw[:offset])},
-		{Key: "data_sha256", Value: sha256Hex(chunk)}, {Key: "data", Value: base64.StdEncoding.EncodeToString(chunk)}}, &relaySent{logical, complete}
+		{Key: "data_sha256", Value: sha256Hex(chunk)}, {Key: "data", Value: base64.StdEncoding.EncodeToString(chunk)}}, &relaySent{logical: logical, complete: complete}
+}
+
+// relaySnapshotFor is the current snapshot of one ZCode session, or nil when the server holds it,
+// it is marked private or excluded, or it does not fit one hook.
+func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
+	_ = zcodeSnapshot(capZcodeDB, sid, func(snapshot string, _ float64, _ any) error {
+		if err := evidenceZcodeReadable(snapshot); err != nil {
+			return err
+		}
+		if err := newArchivePolicy(capZcodeDB).inspect(snapshot, "reconstructed_zcode"); err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(snapshot)
+		if err != nil || int64(len(raw)) > relayMaxBytes {
+			return err
+		}
+		logical, sum := sha256Hex([]byte(sid))+".jsonl", sha256Hex(raw)
+		if state := relayLoad(relayStatePath("zcode", logical)); state["sha256"] == sum && eq(state["offset"], int64(len(raw))) {
+			return nil
+		}
+		var data bytes.Buffer
+		w := gzip.NewWriter(&data)
+		if _, err := w.Write(raw); err != nil {
+			return err
+		}
+		if err := w.Close(); err != nil || data.Len() > relayChunk {
+			return err
+		}
+		item = host.Obj{{Key: "origin", Value: "zcode"}, {Key: "session_id", Value: sid}, {Key: "logical", Value: logical},
+			{Key: "offset", Value: 0}, {Key: "size", Value: len(raw)}, {Key: "prefix_sha256", Value: sha256Hex(nil)},
+			{Key: "data_sha256", Value: sum}, {Key: "encoding", Value: "gzip"}, {Key: "data", Value: base64.StdEncoding.EncodeToString(data.Bytes())}}
+		sent = &relaySent{logical: logical, complete: int64(len(raw)), sum: sum}
+		return nil
+	})
+	return item, sent
 }
 
 // relayFind is the one transcript of a waiting session on this PC, or "".
 func relayFind(origin, sid string) string {
 	if !relaySessionRE.MatchString(sid) {
 		return ""
+	}
+	if origin == "zcode" {
+		return capZcodeDB
 	}
 	var found []string
 	if origin == "codex" {
@@ -470,6 +533,9 @@ func relayItems(origin string, event host.Obj, server map[string]any) ([]any, []
 	}
 	sid, _ := event.Get("session_id")
 	transcript, _ := event.Get("transcript_path")
+	if origin == "zcode" {
+		transcript = capZcodeDB
+	}
 	current, _ := sid.(string)
 	if p, ok := transcript.(string); ok && relaySessionRE.MatchString(current) {
 		add(current, p)
@@ -547,6 +613,6 @@ func relayRecord(origin string, receipt map[string]any, sent []*relaySent) {
 		if size < 0 || size > s.complete {
 			size = 0 // the server holds more than this transcript has: send it again
 		}
-		_ = atomicWrite(relayStatePath(origin, s.logical), dumps(map[string]any{"logical": s.logical, "offset": size}))
+		_ = atomicWrite(relayStatePath(origin, s.logical), dumps(map[string]any{"logical": s.logical, "offset": size, "sha256": s.sum}))
 	}
 }

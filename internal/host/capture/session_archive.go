@@ -433,6 +433,12 @@ func zcodeExportMetadata(path string) (string, float64, error) {
 // pcZcodeSnapshot copies a stable PC Zcode export of sid under root and calls fn with the
 // copy, its observed time and the source signature.
 func pcZcodeSnapshot(root, sid string, fn func(target string, observed float64, before []any) error) error {
+	if os.Getenv("ARKISM_PC_LOCAL") == "1" {
+		// On the PC itself the agent's own database is at hand; no copy is synced anywhere.
+		return zcodeSnapshot(capZcodeDB, sid, func(target string, observed float64, revision any) error {
+			return fn(target, observed, []any{revision})
+		})
+	}
 	root = absPath(root)
 	path := filepath.Join(root, sha256Hex([]byte(sid))+".jsonl")
 	if !resolved(root) || !resolved(path) {

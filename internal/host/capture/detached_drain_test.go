@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,5 +39,23 @@ func TestDetachedDrainLockDirectory(t *testing.T) {
 	}
 	if detachedDrainCommand(state) == nil {
 		t.Fatal("ordinary file must allow the child to attempt the lock")
+	}
+}
+
+// The built-in Arkism's agent credential may not store archives: its hook leaves the queue to the app's drain.
+func TestHookLeavesTheLocalQueueToTheApp(t *testing.T) {
+	for _, tc := range []struct {
+		local, credential string
+		drains            int
+	}{{"", "", 1}, {"1", "", 0}, {"1", "/path/capture.token", 1}} {
+		capFake(t)
+		t.Setenv("ARKISM_CAPTURE_CHILD", "")
+		t.Setenv("ARKISM_PC_LOCAL", tc.local)
+		t.Setenv("ARKISM_CAPTURE_TOKEN_FILE", tc.credential)
+		drains := 0
+		spawnDrain = func() { drains++ }
+		if hookFinish(map[string]any{}, "Stop", io.Discard, false); drains != tc.drains {
+			t.Fatal(tc, drains)
+		}
 	}
 }

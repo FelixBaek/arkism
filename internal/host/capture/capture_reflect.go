@@ -414,6 +414,33 @@ func chats() ([]chat, error) {
 	return out, nil
 }
 
+// chatSkipped reports that Arkism stays out of a chat: it is paused, or a folder the chat records is excluded.
+func chatSkipped(c chat) (bool, error) {
+	policy := newArchivePolicy(c.key)
+	if policy.check() != nil {
+		return true, nil
+	}
+	if c.origin != "zcode" {
+		if err := policy.inspect(c.key, "jsonl"); err != nil {
+			return false, err
+		}
+		return policy.check() != nil, nil
+	}
+	db, err := openRO(capZcodeDB)
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	err = eachRow(db, "SELECT * FROM session WHERE id = ?", []any{c.sid}, func(cols []string, vals []any) error {
+		session := map[string]any{}
+		for i, col := range cols {
+			session[col] = vals[i]
+		}
+		return policy.walk(session, 0)
+	})
+	return policy.check() != nil, err
+}
+
 // tail is the last whole lines that fit in limit chars.
 func tail(lines []string, limit int) []string {
 	size, i := 0, len(lines)
@@ -751,6 +778,11 @@ func reflectSession(c chat, start int64, existing existingLessons, dryRun bool, 
 	}
 	if r.headless {
 		return r.end, true, nil // `claude -p`, `codex exec` and subagent threads are pipelines, not conversations
+	}
+	if skipped, err := chatSkipped(c); err != nil {
+		return 0, false, err
+	} else if skipped {
+		return r.end, true, nil // passed over for good: coming back must not send it after all
 	}
 	if r.users < 2 {
 		return 0, false, nil // too little yet; read again with what follows

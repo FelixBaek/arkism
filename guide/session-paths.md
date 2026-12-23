@@ -26,7 +26,7 @@ Device labels and relative paths used in archive identities are unchanged.
 
 When the app connects the PC to a server, a PC agent's hook runs on the server
 over SSH, so prompts are queued there while Claude Code and Codex transcripts
-stay on the PC. A prompt is captured only after the drain finds it, by hash, in
+and the ZCode database stay on the PC. A prompt is captured only after the drain finds it, by hash, in
 exactly one transcript of that session under `ARKISM_PC_SESSIONS`. The PC
 launcher (`arkism windows hook`) fills that inbox itself: each Stop and
 SessionEnd hook carries the next complete lines of the session's transcript
@@ -36,7 +36,11 @@ keeps the lines byte for byte at the transcript's path relative to the PC's
 own folder (`claude-projects/<project>/<session>.jsonl`,
 `codex-sessions/<yyyy>/<mm>/<dd>/rollout-…-<session>.jsonl`), checks that
 they name the session, and answers with the size it holds; a copy that stops
-matching the PC is removed and sent again. Transcripts with a typed
+matching the PC is removed and sent again. A ZCode session is rows in a
+database, so its whole snapshot travels compressed with each Stop hook and
+replaces the server's copy (`zcode-sessions/<sha256 of the session>.jsonl`); a
+snapshot above 4 MiB compressed is not sent. In local mode the app's built-in
+Arkism reads the transcripts and the database where they are. Transcripts with a typed
 `<private>` mark are never relayed, so their prompts are not captured.
 Nothing else changes: a prompt that is not in the relayed transcript waits and
 expires after seven days as before. Jobs queued before an upgrade are filled

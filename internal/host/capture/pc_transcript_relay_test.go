@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	sqlite "github.com/ncruces/go-sqlite3"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
@@ -267,12 +270,127 @@ func TestRelayIgnoresLocalAndNonRelayHooks(t *testing.T) {
 			t.Fatal(name)
 		}
 	}
-	if stop := (host.Obj{{Key: "hook_event_name", Value: "Stop"}}); winRelayAttach("zcode", &stop) != nil {
-		t.Fatal("zcode has its own exporter")
+	if stop := (host.Obj{{Key: "hook_event_name", Value: "Stop"}}); winRelayAttach("gemini", &stop) != nil {
+		t.Fatal("the app reads this agent's log itself")
 	}
 	data := map[string]any{"hook_event_name": "Stop", "arkism_relay": 1, "arkism_transcripts": []any{}}
 	t.Setenv("ARKISM_CLIENT", "server")
 	if relayReceive(data, "Stop") != nil || data["arkism_transcripts"] != nil {
 		t.Fatal("a server-local hook accepted a relay", data)
+	}
+}
+
+// zcodePC makes the test's PC database the one ZCode keeps.
+func zcodePC(t *testing.T) string {
+	t.Helper()
+	db := capZcodeDB
+	t.Cleanup(func() { capZcodeDB = db })
+	capZcodeDB = filepath.Join(t.TempDir(), "db.sqlite")
+	zcodeDB(t, capZcodeDB, false)
+	return capZcodeDB
+}
+
+func TestRelayCarriesTheZcodeSnapshotThatProvesAPCPrompt(t *testing.T) {
+	w := relayFixture(t)
+	capOrigin = "zcode"
+	database := zcodePC(t)
+	stop := func(sid string) {
+		t.Helper()
+		event := host.Obj{{Key: "hook_event_name", Value: "Stop"}, {Key: "session_id", Value: sid}, {Key: "cwd", Value: "C:/repo"}}
+		if _, err := winHook("zcode", []byte(host.MustDumps(event, host.DumpOpts{})), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change := func(sql string) {
+		t.Helper()
+		db, err := sqlite.Open(database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err := db.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inbox := filepath.Join(archivePC, "zcode-sessions")
+	held := func(sid string) string {
+		var out string
+		_ = pcZcodeSnapshot(inbox, sid, func(target string, _ float64, _ []any) error {
+			raw, _ := os.ReadFile(target)
+			out = string(raw)
+			return nil
+		})
+		return out
+	}
+	proved := func(sid, prompt string) error {
+		calls := 0
+		_, err := evidencePrepareZcode(evidencePromptLocator("zcode", "pc", sid, prompt), []any{map[string]any{"text": prompt}}, inbox,
+			func(string, any, time.Duration) (map[string]any, error) {
+				calls++
+				return nil, &host.HTTPError{Code: 403, Body: []byte("{}")}
+			}, map[string]any{})
+		if calls > 0 {
+			return nil // the prompt was found, and the snapshot is about to be uploaded
+		}
+		return err
+	}
+	// A prompt of another session waits on the server from before the relay.
+	if _, err := promptCapture(map[string]any{"session_id": "other", "prompt": zcodePrompt}); err != nil {
+		t.Fatal(err)
+	}
+	stop("s") // learns that the server relays
+	if held("s") != "" {
+		t.Fatal("relayed before the server answered")
+	}
+	stop("s")
+	for _, sid := range []string{"s", "other"} {
+		if err := proved(sid, zcodePrompt); err != nil {
+			t.Fatal(sid, err)
+		}
+		if err := proved(sid, "쓴 적 없는 말"); err == nil || err.Error() != "archive_prompt_pending" {
+			t.Fatal("forged prompt accepted", sid, err)
+		}
+	}
+	stop("s")
+	if _, has := w.lastSent["arkism_transcripts"]; has {
+		t.Fatal("resent a snapshot the server holds")
+	}
+	// The next turn changes rows anywhere in the snapshot, also without changing its size.
+	before := held("s")
+	change("UPDATE part SET data=replace(data, 'text\": \"', 'text\": \"다') WHERE id='sagent_runtime0'")
+	stop("s")
+	if now := held("s"); now == before || !strings.HasPrefix(now, `{"session"`) {
+		t.Fatalf("not replaced: %q", now)
+	}
+	change("UPDATE session SET time_updated=time_updated+1 WHERE id='s'")
+	before = held("s")
+	stop("s")
+	if now := held("s"); now == before || len(now) != len(before) {
+		t.Fatalf("a snapshot of the same size was not replaced: %q", now)
+	}
+	// A typed private mark keeps the session on the PC.
+	change("UPDATE session SET time_updated=time_updated+1 WHERE id='s'; UPDATE part SET data=replace(data, 'text\": \"', 'text\": \"<private>x</private>') WHERE id='sreal_user0'")
+	before = held("s")
+	stop("s")
+	if _, has := w.lastSent["arkism_transcripts"]; has || held("s") != before {
+		t.Fatal("private session relayed")
+	}
+}
+
+func TestPCLocalModeProvesAZcodePromptInTheAgentsOwnDatabase(t *testing.T) {
+	capFake(t)
+	zcodePC(t)
+	t.Setenv("ARKISM_PC_LOCAL", "1")
+	calls := 0
+	_, err := evidencePrepareZcode(evidencePromptLocator("zcode", "pc", "s", zcodePrompt), []any{map[string]any{"text": zcodePrompt}},
+		filepath.Join(t.TempDir(), "zcode-sessions"), func(route string, body any, _ time.Duration) (map[string]any, error) {
+			calls++
+			if id := body.(map[string]any)["id"]; route != "/v1/session-archives/get" || id != archiveIdentity("pc", "zcode", "s", "db-session") {
+				t.Fatal(route, body)
+			}
+			return nil, &host.HTTPError{Code: 403, Body: []byte("{}")}
+		}, map[string]any{})
+	if calls != 1 {
+		t.Fatal("the prompt was not found on this PC", err)
 	}
 }

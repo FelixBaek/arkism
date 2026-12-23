@@ -945,8 +945,14 @@ not replace it, the home checklist reports the extractor as `api`, and
 there is no CLI fallback: an answer that is not one JSON object following
 the extraction schema (a refusal, a cut-off answer, a missing or unknown
 field) fails the batch with `review_api_no_json`, and a refused call with
-`review_api_http_<status>`, handled like any extractor failure (retried up to the job's attempt limit) and never kept as a
-guess. Calls for one captured session share one `x-opencode-session` id.
+`review_api_http_<status>`, and nothing is kept as a guess. Calls for one captured session share one
+`x-opencode-session` id.
+
+A queued conversation gets five attempts, one to eight minutes apart, and then moves to `failed/` in the capture
+state folder; `arkism doctor --fix` queues it again. An attempt is only spent on a failure of the conversation itself,
+such as an unusable answer. While the Arkism server, the model, its key or its login is away (no connection, a time-out,
+401, 429, 5xx, a CLI that is missing or signed out), the job waits: it is tried again after a minute, then at growing
+gaps of up to an hour. A queued or failed job is deleted after seven days.
 
 ### Server model presets
 

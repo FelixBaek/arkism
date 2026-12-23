@@ -26,7 +26,43 @@ const logsSeenLimit = 4000
 
 type logsState struct {
 	Since int64               `json:"since"` // unix seconds of the first run
-	Seen  map[string][]string `json:"seen"`  // chat file -> user message ids already queued
+	Seen  map[string][]string `json:"seen"`  // chat file -> user message ids already queued or passed over
+	// The pause and the excluded folders at the last run, and when that was.
+	Settings *captureSettings `json:"settings,omitempty"`
+	Checked  time.Time        `json:"checked"`
+}
+
+// logsRules judges a message by the settings in force when it was typed, so what was typed during
+// a pause, in an excluded folder or while the agent was off is not captured later either.
+type logsRules struct {
+	before, now captureSettings
+	changed     time.Time // zero when the settings are those of the last run
+}
+
+// rules compares the settings with those of the last run and keeps them for the next one.
+func (s *logsState) rules(now time.Time) logsRules {
+	current := readCaptureSettings()
+	current = captureSettings{Paused: current.Paused || capAgentOff(capOrigin), Exclude: current.Exclude}
+	r := logsRules{before: current, now: current}
+	if last := s.Settings; last != nil && (last.Paused != current.Paused || !slices.Equal(last.Exclude, current.Exclude)) {
+		r.before, r.changed = *last, captureSettingsChanged()
+		if !r.changed.After(s.Checked) || r.changed.After(now) {
+			r.changed = now
+		}
+	}
+	s.Settings, s.Checked = &current, now
+	return r
+}
+
+// skipped reports that Arkism stays out of a message typed at that time (zero when the log has none).
+func (r logsRules) skipped(cwd string, at time.Time) bool {
+	switch {
+	case at.IsZero():
+		return captureSkippedWithSettings(cwd, r.before) || captureSkippedWithSettings(cwd, r.now)
+	case at.Before(r.changed):
+		return captureSkippedWithSettings(cwd, r.before)
+	}
+	return captureSkippedWithSettings(cwd, r.now)
 }
 
 type logsMessage struct {
@@ -107,9 +143,6 @@ func logsCapture(root string, now time.Time) (queued int, err error) {
 // pattern; read gives a file's session id, folder and messages in order ("user" is the person,
 // any other type an answer).
 func logsCaptureFrom(root, pattern string, read func(string) (string, string, []logsMessage, error), now time.Time) (queued int, err error) {
-	if capAgentOff(capOrigin) {
-		return 0, nil
-	}
 	if err := os.MkdirAll(sessionsDir(), 0o700); err != nil {
 		return 0, err
 	}
@@ -125,6 +158,10 @@ func logsCaptureFrom(root, pattern string, read func(string) (string, string, []
 		state.Since = now.Add(-logsLookback).Unix()
 	}
 	since := time.Unix(state.Since, 0)
+	rules := state.rules(now)
+	if rules.before.Paused && rules.now.Paused {
+		return 0, state.save(statePath) // nothing typed since the last run may be read
+	}
 	live := map[string]bool{}
 	for _, path := range globAll(root, pattern) {
 		live[path] = true
@@ -133,11 +170,11 @@ func logsCaptureFrom(root, pattern string, read func(string) (string, string, []
 			continue
 		}
 		sid, cwd, msgs, err := read(path)
-		if err != nil || captureSkipped(cwd) {
+		if err != nil {
 			continue
 		}
 		seen := state.Seen[path]
-		users, ids := logsNewUsers(msgs, seen, since)
+		users, ids := logsNewUsers(msgs, seen, since, func(at time.Time) bool { return rules.skipped(cwd, at) })
 		if len(users) > 0 {
 			turns := int64(len(seen) + len(ids))
 			job := map[string]any{"type": "turn_completed", "session_id": sid, "cwd": cwd, "users": users, "turns": turns,
@@ -160,20 +197,28 @@ func logsCaptureFrom(root, pattern string, read func(string) (string, string, []
 			delete(state.Seen, path) // the chat file is gone
 		}
 	}
-	raw, _ := json.Marshal(state)
-	return queued, atomicWrite(statePath, string(raw))
+	return queued, state.save(statePath)
+}
+
+func (s logsState) save(path string) error {
+	raw, _ := json.Marshal(s)
+	return atomicWrite(path, string(raw))
 }
 
 // logsNewUsers gives the answered user messages not yet seen, and the ids to remember: those
-// captured, and the answered ones older than since.
-func logsNewUsers(msgs []logsMessage, seen []string, since time.Time) (users []any, ids []string) {
+// captured, the skipped ones, and the answered ones older than since.
+func logsNewUsers(msgs []logsMessage, seen []string, since time.Time, skipped func(at time.Time) bool) (users []any, ids []string) {
 	for i, m := range msgs {
 		if m.typ != "user" || slices.Contains(seen, m.id) {
 			continue
 		}
+		at, perr := time.Parse(time.RFC3339Nano, m.at) // zero on error
+		if skipped(at) {
+			ids = append(ids, m.id)
+			continue
+		}
 		// Only answered messages: the turn is over, as at a Stop hook.
 		answered := slices.ContainsFunc(msgs[i+1:], func(x logsMessage) bool { return x.typ != "user" })
-		at, perr := time.Parse(time.RFC3339Nano, m.at)
 		if !answered || perr == nil && at.Before(since) {
 			if answered {
 				ids = append(ids, m.id) // older than the first run: remembered, not captured

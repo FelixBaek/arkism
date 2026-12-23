@@ -301,8 +301,8 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 			}()
 			var api *APIError
 			if errors.As(err, &api) {
-				if host.Unreachable(err) {
-					return nil, err
+				if awayStatus(api.Status) {
+					return nil, outageErr{runtimeErr("archive_evidence_unavailable")}
 				}
 				if !(attempt == 0 && (api.Status == 400 || api.Status == 404 || api.Status == 409)) {
 					return nil, runtimeErr("archive_evidence_unavailable")
@@ -431,6 +431,8 @@ func evidenceReaderSession(source io.Reader, origin string) (string, error) {
 			sid = p["id"]
 		case origin == "claude_code":
 			sid = row["sessionId"]
+		case origin == "zcode":
+			sid = obj(row["session"])["id"]
 		default:
 			continue
 		}

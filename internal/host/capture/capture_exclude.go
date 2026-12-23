@@ -74,17 +74,25 @@ func withGuidance(prompt string) string {
 	return prompt + userGuidance(note)
 }
 
-// spaceConfig is this space's effective settings on the server, read once per process;
-// empty when the server cannot be asked.
-var spaceConfig = sync.OnceValue(func() map[string]any {
+// loadSpaceConfig is this space's effective settings on the server, read once per process: empty when the
+// server has none for this client (an older server), an error when it could not be asked.
+var loadSpaceConfig = sync.OnceValues(readSpaceConfig)
+
+func readSpaceConfig() (map[string]any, error) {
 	scope := host.Scope()
 	res, err := host.Get("/v1/spaces/"+url.PathEscape(strField(scope["workspace_id"]))+"/"+url.PathEscape(strField(scope["project_id"]))+"/config/effective", 5*time.Second)
-	if err != nil {
-		return map[string]any{}
+	if host.HTTPCode(err) != 0 && !captureOutage(err) {
+		return map[string]any{}, nil
 	}
 	config, _ := res["config"].(map[string]any)
+	return config, err
+}
+
+// spaceConfig is loadSpaceConfig for a caller that goes on without the server; a drain checks the error first.
+var spaceConfig = func() map[string]any {
+	config, _ := loadSpaceConfig()
 	return config
-})
+}
 
 // memoryLanguage is the language this space writes memories in: "auto" (the person's own) unless set.
 func memoryLanguage() string {
@@ -141,6 +149,17 @@ func readCaptureSettings() captureSettings {
 		return captureSettings{Paused: true}
 	}
 	return *s
+}
+
+// captureSettingsChanged is when the pause, the excluded folders or the connected agents last
+// changed; zero when neither file is there to tell.
+func captureSettingsChanged() (at time.Time) {
+	for _, path := range []string{captureSettingsPath(), filepath.Join(host.AgentsState, "agents.json")} {
+		if info, err := os.Stat(path); err == nil && info.ModTime().After(at) {
+			at = info.ModTime()
+		}
+	}
+	return at
 }
 
 func captureSettingsTypesValid(data []byte) bool {

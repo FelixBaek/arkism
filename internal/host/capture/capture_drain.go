@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -447,17 +448,16 @@ func process(job map[string]any, persist func() error) (err error) {
 	if err != nil {
 		return err
 	}
-	allInternal, err := allCodexInternal(origin, users)
+	reason, err := machineTurns(origin, users)
 	if err != nil {
 		return err
 	}
-	if allInternal {
-		metric(kv("event", "capture_skipped"), kv("reason", "codex_ambient_prompt"))
+	if reason != "" {
+		metric(kv("event", "capture_skipped"), kv("reason", reason))
 		return nil
 	}
-	if allEnvelopes(users) { // queued by a client that still took these for the user's words
-		metric(kv("event", "capture_skipped"), kv("reason", "coordinator_prompt"))
-		return nil
+	if _, err := loadSpaceConfig(); err != nil { // without the settings a turn could be dropped or sent against them
+		return err
 	}
 	if sessionProcessorOn() {
 		return sessionProcess(job, persist, origin)
@@ -484,6 +484,21 @@ func process(job map[string]any, persist func() error) (err error) {
 		metric(kv("event", job["type"]), kv("session", head(sid, 12)), kv("status", "skipped_no_cue"), kv("turns", len(users)))
 	}
 	return storeTurns(job, cued, origin, checkpoint)
+}
+
+// machineTurns names what the queued turns are when a person typed none of them, else "".
+func machineTurns(origin string, users []any) (string, error) {
+	internal, err := allCodexInternal(origin, users)
+	if err != nil {
+		return "", err
+	}
+	if internal {
+		return "codex_ambient_prompt", nil
+	}
+	if allEnvelopes(users) { // queued by a client that still took these for the user's words
+		return "coordinator_prompt", nil
+	}
+	return "", nil
 }
 
 // allCodexInternal reports whether every queued turn is a Codex ambient prompt (false for no turns).
@@ -1055,17 +1070,70 @@ func retryJob(job map[string]any, path string, err error, code, sid string, park
 		}
 		code = "archive_prompt_expired"
 	}
-	return spendAttempt(job, path, err, code, sid, park, save)
+	if captureOutage(err) {
+		return waitOut(job, code, sid, save)
+	}
+	return spendAttempt(job, path, code, sid, park, save)
 }
 
-// spendAttempt counts a failed attempt and parks the job once it has used them all.
-func spendAttempt(job map[string]any, path string, err error, code, sid string, park func(string) error, save func() error) error {
+// outageErr marks a failure whose cause is that the server or the model is away, not the job.
+type outageErr struct{ error }
+
+func (e outageErr) Unwrap() error { return e.error }
+
+// captureOutage reports an error that ends when the server, the model or its login is back: the drain
+// waits it out, because sending the same job again is all there is to do.
+func captureOutage(err error) bool {
+	var api *APIError
+	status := host.HTTPCode(err)
+	if errors.As(err, &api) {
+		status = api.Status
+	}
+	if errors.As(err, new(outageErr)) || awayStatus(status) {
+		return true
+	}
+	if status != 0 {
+		return false
+	}
+	switch code := errorCode(err); code {
+	case "URLError", "TimeoutError", "TimeoutExpired", "capture_retryable", "extractor_missing", "extractor_no_key", "unavailable":
+		return true
+	case "review_api_no_json", "review_api_http_400", "review_api_http_413", "review_api_http_422": // about this request
+		return false
+	default: // a CLI that ended without an answer: signed out, out of its limit; an endpoint that refuses every request
+		return strings.HasPrefix(code, "extractor_exit_") || strings.HasPrefix(code, "review_api_")
+	}
+}
+
+// awayStatus is an HTTP status that says nothing about the request itself; a 401 is a login to renew.
+func awayStatus(status int) bool {
+	return status == 401 || status == 408 || status == 429 || status >= 500
+}
+
+// waitGap is the pause after the nth failure in a row: one minute, then doubled up to an hour.
+func waitGap(n float64) float64 { return min(60*math.Pow(2, n-1), 3600) }
+
+// waitOut keeps a job for a later drain without spending an attempt. spoolTTL still ends the wait.
+func waitOut(job map[string]any, code, sid string, save func() error) error {
+	waits, _ := num(or(job["outage_waits"], 0))
+	job["outage_waits"] = int(waits) + 1
+	job["archive_retry_after"] = timeNow() + waitGap(waits+1)
+	job["last_error"] = code
+	if err := save(); err != nil {
+		return err
+	}
+	metric(kv("event", "capture_outage_wait"), kv("session", sid), kv("error", code))
+	count("waiting", code)
+	return nil
+}
+
+// spendAttempt counts a failed attempt and parks the job once it has used them all. The attempts are
+// spaced out: a hook starts a drain at every turn, and five of them can pass within seconds.
+func spendAttempt(job map[string]any, path, code, sid string, park func(string) error, save func() error) error {
 	attempts, _ := num(or(job["attempts"], 0))
 	job["attempts"] = int(attempts) + 1
 	job["last_error"] = code
-	if sessionProcessorOn() && errors.Is(err, errSessionPending) {
-		job["archive_retry_after"] = timeNow() + 60
-	}
+	job["archive_retry_after"] = timeNow() + waitGap(attempts+1)
 	metric(kv("event", "writeback_failure"), kv("session", sid), kv("error", code), kv("attempts", job["attempts"]))
 	count("failed", code)
 	if int(attempts)+1 >= capMaxAttempts {

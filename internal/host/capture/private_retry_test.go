@@ -89,11 +89,7 @@ func TestPrivatePolicyWaitClassificationDoesNotMakeDefectsFree(t *testing.T) {
 			t.Cleanup(func() { processJob = process })
 			processJob = func(map[string]any, func() error) error { return sessionWait(code) }
 			path := put(t, filepath.Join(spoolDir(), "defect.json"), dumps(map[string]any{"queued_at": archiveISO(timeNow()), "session_id": "s", "users": []any{}}))
-			for range capMaxAttempts {
-				if err := drain(false); err != nil {
-					t.Fatal(err)
-				}
-			}
+			drainHours(t, capMaxAttempts)
 			failed, err := readJob(filepath.Join(failedDir(), "defect.json"))
 			if err != nil || exists(path) || !eq(failed["attempts"], capMaxAttempts) || failed["last_error"] != code {
 				t.Fatal("permanent failure contract changed", err, failed)
