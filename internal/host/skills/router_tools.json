@@ -2689,7 +2689,7 @@
         "event_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_.-]{1,128}$",
-          "description": "Optional retry key; default derives from sender, target and text."
+          "description": "Optional key of this one sending: a retry with the same key never arrives twice. Without it, an identical message is kept once while it waits and is delivered again after it was read."
         },
         "wake": {
           "type": "boolean",
