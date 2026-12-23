@@ -13,6 +13,9 @@ arkism skill-router --http 127.0.0.1:8787
 The agent connects to `http://HOST:8787/mcp` with `Authorization: Bearer <content of mcp.token>`.
 
 - `initialize` returns an `Mcp-Session-Id`; send it with every later request. `DELETE /mcp` ends it.
+  Each session keeps its own loaded skills and skill versions, so a new session gets a newly approved
+  version. A session ends after 24 idle hours, or earlier when 1,024 newer ones are open; its next
+  request then gets 404, and the client sends `initialize` again.
 - `X-Arkism-Project` and `X-Arkism-Agent` choose the project and agent of one request.
 - A browser `Origin` other than localhost is refused. Put a TLS proxy in front before exposing it beyond one machine.
 - Concurrent requests are accepted and run one tool call at a time: the tools keep process-wide state (the space and the credential), so a request waits for the one before it rather than seeing its space.

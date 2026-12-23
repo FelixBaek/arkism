@@ -50,13 +50,7 @@ var (
 	receiveOnly   = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
 	// 스킬 화면의 PC 아이콘: Windows 설치기가 MCP를 띄울 때만 ARKISM_CLIENT=pc 를 붙인다.
 	// SSH로 들어왔다는 사실만으로는 PC가 아니다.
-	fromPC = pcClient()
-	// One thread per router process (= one agent session): the hub links consecutive skill uses.
-	sessionThread = "skill-session-" + randHex(16)
-	// ref -> resolved item and load time; usage needs the exact version and hash that were served.
-	loadedSkills = map[string]loadedSkill{}
-	// version id -> the route decision that offered it, so load and outcome are reported on that decision.
-	routeOf     = map[string]string{}
+	fromPC      = pcClient()
 	versionIDRx = regexp.MustCompile(`^skill-[0-9a-f]{64}$`)
 	archiveIDRx = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -64,6 +58,38 @@ var (
 type loadedSkill struct {
 	item    map[string]any
 	started time.Time
+}
+
+// The skill state of the agent session being served. A stdio router is one session for its whole
+// life; the HTTP router puts the state of each request's session here while it serves it.
+var (
+	// One thread per agent session: the hub links consecutive skill uses.
+	sessionThread = "skill-session-" + randHex(16)
+	// ref -> resolved item and load time; usage needs the exact version and hash that were served.
+	loadedSkills = map[string]loadedSkill{}
+	// version id -> the route decision that offered it, so load and outcome are reported on that decision.
+	routeOf = map[string]string{}
+	// remoteSession: the state belongs to one of many HTTP sessions, not to this process.
+	remoteSession = false
+)
+
+// skillSession is the kept state of one HTTP session.
+type skillSession struct {
+	thread string
+	loaded map[string]loadedSkill
+	routes map[string]string
+}
+
+func newSkillSession() *skillSession {
+	return &skillSession{thread: "skill-session-" + randHex(16), loaded: map[string]loadedSkill{}, routes: map[string]string{}}
+}
+
+// serve runs fn with this session's state; the HTTP router serves one request at a time.
+func (s *skillSession) serve(fn func()) {
+	thread, loaded, routes, remote := sessionThread, loadedSkills, routeOf, remoteSession
+	sessionThread, loadedSkills, routeOf, remoteSession = s.thread, s.loaded, s.routes, true
+	defer func() { sessionThread, loadedSkills, routeOf, remoteSession = thread, loaded, routes, remote }()
+	fn()
 }
 
 const (
