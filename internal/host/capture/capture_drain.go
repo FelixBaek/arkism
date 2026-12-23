@@ -713,8 +713,28 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	return prepared, nil
 }
 
-// linkedUsers links the cued turns to their archive records, through the job's archive locator when it has one.
+// linkedUsers links the cued turns to their archive records. Turns typed in a folder of their own go without a
+// link when the conversation also worked in an excluded one: its transcript is never archived.
 func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, error) {
+	users, err := archivedUsers(job, cued, sid, origin)
+	if err != nil && errorCode(err) == "archive_capture_policy_wait" && excludedElsewhere(job, origin) {
+		return evidenceWithoutArchiveLinks(cued), nil
+	}
+	return users, err
+}
+
+// excludedElsewhere reports that neither the job's own folder nor the one its agent keeps transcripts in is excluded.
+func excludedElsewhere(job map[string]any, origin string) bool {
+	cwd := sstr(job["cwd"])
+	kept := map[string]string{"claude_code": capProjects, "codex": capCodexSessions, "zcode": filepath.Dir(capZcodeDB)}[origin]
+	if path, _ := objGet(job["archive_context"], "path"); truthy(path) {
+		kept = archivePathDir(sstr(path))
+	}
+	return cwd != "" && privateCapturePolicy("capture_policy_wait", cwd, kept) == nil
+}
+
+// archivedUsers finds the turns in their archive, through the job's archive locator when it has one.
+func archivedUsers(job map[string]any, cued []any, sid, origin string) ([]any, error) {
 	var err error
 	context, sourceUsers, root := job["archive_context"], cued, capProjects
 	if locator, _ := job["archive_locator"].(map[string]any); truthy(job["archive_locator"]) {

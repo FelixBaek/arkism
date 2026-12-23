@@ -41,9 +41,9 @@ database, so its whole snapshot travels compressed with each Stop hook and
 replaces the server's copy (`zcode-sessions/<sha256 of the session>.jsonl`); a
 snapshot above 4 MiB compressed is not sent. In local mode the app's built-in
 Arkism reads the transcripts and the database where they are. Transcripts with a typed
-`<private>` mark are never relayed: the launcher only names the session, and
-the server captures its queued prompts with the marked words removed and
-without a source link.
+`<private>` mark, and those that name a folder excluded on the PC, are never
+relayed: the launcher only names the session, and the server captures its
+queued prompts with the marked words removed and without a source link.
 Nothing else changes: a prompt that is not in the relayed transcript waits and
 expires after seven days as before. Jobs queued before an upgrade are filled
 in by the next hooks of any PC session once both the server binary and the PC

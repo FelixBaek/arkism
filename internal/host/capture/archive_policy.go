@@ -83,7 +83,12 @@ func (p *archivePolicy) inspect(path, format string) error {
 		return err
 	}
 	defer f.Close()
-	r := bufio.NewReaderSize(f, 64<<10)
+	return p.records(f)
+}
+
+// records adds the folders that JSON records name.
+func (p *archivePolicy) records(source io.Reader) error {
+	r := bufio.NewReaderSize(source, 64<<10)
 	for {
 		record, done, err := nextArchiveMetadata(r)
 		if err != nil {

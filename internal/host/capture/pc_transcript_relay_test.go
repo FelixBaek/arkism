@@ -436,3 +436,54 @@ func TestPCLocalModeProvesAZcodePromptInTheAgentsOwnDatabase(t *testing.T) {
 		t.Fatal("the prompt was not found on this PC", err)
 	}
 }
+
+// A conversation that worked in, or read from, an excluded folder stays on the PC, also when the folder was
+// excluded after a prompt of it was queued.
+func TestRelayKeepsAnExcludedSessionOnThePC(t *testing.T) {
+	w := relayFixture(t)
+	other := "8ccd08d2-e2ef-4f1b-a244-b097a0e23e99"
+	for _, sid := range []string{relaySID, other} {
+		if _, err := promptCapture(map[string]any{"session_id": sid, "prompt": "앞으로 짧게", "cwd": "C:/repo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := func(sid, cwd string, content any, role string) string {
+		return dumps(host.Obj{{Key: "type", Value: role}, {Key: "sessionId", Value: sid}, {Key: "cwd", Value: cwd}, {Key: "message", Value: host.Obj{{Key: "role", Value: role}, {Key: "content", Value: content}}}}) + "\n"
+	}
+	w.appendPC(t, row(relaySID, "C:/repo", "앞으로 짧게", "user"),
+		row(relaySID, "C:/repo", []any{host.Obj{{Key: "type", Value: "tool_use"}, {Key: "input", Value: host.Obj{{Key: "file_path", Value: "C:/secret/plan.md"}}}}}, "assistant"))
+	os.MkdirAll(filepath.Join(w.pcProjects, "C--secret"), 0o700)
+	os.WriteFile(filepath.Join(w.pcProjects, "C--secret", other+".jsonl"), []byte(row(other, "C:/secret", "앞으로 짧게", "user")), 0o600)
+	writeAt(t, captureSettingsPath(), `{"exclude":["C:/secret"]}`, time.Now())
+	w.stop(t, relaySID, w.transcript) // learns that the server relays and what it waits for
+	w.stop(t, relaySID, w.transcript)
+	if w.lastSent["arkism_transcripts"] != nil || !eq(w.lastSent["arkism_private_sessions"], []any{relaySID}) || len(globAll(w.inbox, "*.jsonl")) != 0 {
+		t.Fatal("an excluded conversation left the PC", w.lastSent)
+	}
+
+	w = relayFixture(t)
+	capOrigin = "zcode"
+	database := zcodePC(t)
+	if _, err := promptCapture(map[string]any{"session_id": "s", "prompt": zcodePrompt}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Open(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Exec("ALTER TABLE session ADD COLUMN directory; UPDATE session SET directory='C:/secret' WHERE id='s'")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAt(t, captureSettingsPath(), `{"exclude":["C:/secret"]}`, time.Now())
+	for range 2 {
+		event := host.Obj{{Key: "hook_event_name", Value: "Stop"}, {Key: "session_id", Value: "another"}, {Key: "cwd", Value: "C:/repo"}}
+		if _, err := winHook("zcode", []byte(dumps(event)), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w.lastSent["arkism_transcripts"] != nil || w.lastSent["arkism_private_sessions"] != nil || !eq(relayWanted(""), []any{"s"}) {
+		t.Fatal("an excluded ZCode conversation left the PC", w.lastSent, relayWanted(""))
+	}
+}

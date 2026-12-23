@@ -417,6 +417,25 @@ func TestZcodeEvidencePermissionDenialNeverUploads(t *testing.T) {
 	}
 }
 
+// A conversation that also worked in an excluded folder is never archived, so what was typed in another folder is
+// captured without a link instead of waiting until it is deleted.
+func TestWordsTypedOutsideAnExcludedFolderAreCapturedWithoutALink(t *testing.T) {
+	capFake(t) // fails the test on any request: nothing of the transcript is uploaded
+	root, _ := evidenceHome(t)
+	raw := promptRows(evidencePrompt)
+	turn := dumps(host.Obj{{Key: "type", Value: "turn_context"}, {Key: "payload", Value: host.Obj{{Key: "cwd", Value: "/home/fixture/secret"}}}})
+	os.WriteFile(filepath.Join(root, "s.jsonl"), bytes.Join(append(raw, []byte(turn+"\n")), nil), 0o600)
+	writeAt(t, captureSettingsPath(), `{"exclude":["/home/fixture/secret"]}`, time.Now())
+	for cwd, want := range map[string]string{"/home/fixture/work": "", "/home/fixture/secret/sub": "archive_capture_policy_wait", "": "archive_capture_policy_wait"} {
+		job := map[string]any{"session_id": "s", "cwd": cwd, "users": []any{map[string]any{"text": evidencePrompt}},
+			"archive_locator": map[string]any{"origin": "codex", "device": "server", "session_id": "s", "prompt_sha256": sha256Hex([]byte(evidencePrompt))}}
+		users, err := linkedUsers(job, job["users"].([]any), "s", "codex")
+		if want != "" && errorCode(err) != want || want == "" && (err != nil || len(users) != 1 || field(users[0], "archive_ref") != nil) {
+			t.Fatal(cwd, users, err)
+		}
+	}
+}
+
 // Codex keeps a prompt with images as input_text blocks around input_image ones and hands
 // its hook the blocks joined with nothing; the locator and the server archive text
 // (memory TestArchiveCodexInputTextBlocksJoinLikeHookPrompt) must join them the same way.

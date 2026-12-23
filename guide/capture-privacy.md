@@ -22,6 +22,8 @@ What was typed while capture was paused, in an excluded folder or while the agen
 - What was typed before the settings last changed is left out when no history from that time exists yet, as right after an upgrade. `arkism import-sessions`, which a person starts, reads it.
 - What was typed before a pause and not sent yet waits until capture is back on, for up to seven days.
 
+A conversation that touched an excluded folder is not archived and does not leave the PC as a transcript. What you typed in other folders is still captured, without a link to its source.
+
 With automatic extraction switched off for the space (`extraction_enabled`, 자동으로 기억 뽑기), conversations and the periodic lessons are not sent to the model at all, and what was said meanwhile is not read once it is back on. The import of old sessions is a command a person starts and does not follow this switch. Only a message that asks to be remembered (기억해, remember) still goes to the model and becomes a candidate.
 
 A missing capture settings file keeps the default behavior. Invalid JSON, invalid setting types, unreadable settings or settings larger than 1 MiB pause capture. Inspection errors stop archive transmission. Waiting does not approve a memory, change its scope or advance its durable processing cursor.

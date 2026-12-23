@@ -409,13 +409,14 @@ func relayLoad(path string) map[string]any {
 // relaySent is one chunk on its way: where it ends locally decides which server sizes are believable.
 type relaySent struct {
 	private  bool // nothing is sent: the transcript is marked private
+	excluded bool // nothing is sent: the transcript names an excluded folder, or cannot be checked for one
 	logical  string
 	complete int64
 	sum      string // of a whole snapshot: its size alone does not say what the server holds
 }
 
 // relayChunkFor builds the next chunk of one transcript, or nil when the server holds all of it,
-// the transcript is not the session's own, or it is marked private (reported, never relayed).
+// the transcript is not the session's own, or it is private or excluded (reported, never relayed).
 func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 	if origin == "zcode" {
 		return relaySnapshotFor(sid)
@@ -459,6 +460,9 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 	if offset == complete {
 		return nil, nil
 	}
+	if policy := newArchivePolicy(file); policy.records(bytes.NewReader(raw[:complete])) != nil || policy.check() != nil {
+		return nil, &relaySent{excluded: true}
+	}
 	end := min(complete, offset+relayChunk)
 	if cut := bytes.LastIndexByte(raw[offset:end], '\n'); cut >= 0 {
 		end = offset + int64(cut) + 1
@@ -474,18 +478,19 @@ func relayChunkFor(origin, sid, transcript string) (host.Obj, *relaySent) {
 }
 
 // relaySnapshotFor is the current snapshot of one ZCode session, or nil when the server holds it,
-// it is marked private (reported) or excluded, or it does not fit one hook.
+// it is marked private or excluded (reported), or it does not fit one hook.
 func relaySnapshotFor(sid string) (item host.Obj, sent *relaySent) {
 	_ = zcodeSnapshot(capZcodeDB, sid, func(snapshot string, _ float64, _ any) error {
 		marked, err := evidenceZcodeReadable(snapshot)
 		if err != nil {
 			return err
 		}
-		if err := newArchivePolicy(capZcodeDB).inspect(snapshot, "reconstructed_zcode"); err != nil {
-			return err
-		}
 		if marked {
 			sent = &relaySent{private: true}
+			return nil
+		}
+		if policy := newArchivePolicy(capZcodeDB); policy.inspect(snapshot, "reconstructed_zcode") != nil || policy.check() != nil {
+			sent = &relaySent{excluded: true}
 			return nil
 		}
 		raw, err := os.ReadFile(snapshot)
@@ -565,24 +570,25 @@ func winRelayAttach(origin string, event *host.Obj) (sent []*relaySent) {
 }
 
 // relayItems is the hook session's next chunk, then one waiting session's; private lists those of
-// them whose transcript stays here.
+// them whose transcript stays here. An excluded one is listed only for the session of this hook, which works
+// in a folder that is not excluded: what a waiting one was asked may come from the excluded folder.
 func relayItems(origin string, event host.Obj, server map[string]any) (items, private []any, sent []*relaySent) {
 	items, sent = []any{}, []*relaySent{}
+	id, _ := event.Get("session_id")
+	current, _ := id.(string)
 	add := func(sid, transcript string) bool {
 		item, s := relayChunkFor(origin, sid, transcript)
 		if item != nil {
 			items, sent = append(items, item), append(sent, s)
-		} else if s != nil && s.private {
+		} else if s != nil && (s.private || s.excluded && sid == current) {
 			private = append(private, sid)
 		}
 		return item != nil
 	}
-	sid, _ := event.Get("session_id")
 	transcript, _ := event.Get("transcript_path")
 	if origin == "zcode" {
 		transcript = capZcodeDB
 	}
-	current, _ := sid.(string)
 	if p, ok := transcript.(string); ok && relaySessionRE.MatchString(current) {
 		add(current, p)
 	}
