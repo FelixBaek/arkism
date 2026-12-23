@@ -468,7 +468,7 @@
         "operationId": "getV1Directives"
       },
       "post": {
-        "summary": "Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)",
+        "summary": "Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope; repeating an open proposal or an identical inactive directive returns it)",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -49679,8 +49679,8 @@
         "operationId": "getV1MentalModels"
       },
       "post": {
-        "summary": "Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)",
-        "description": "Body {scope, title 1-120, query 1-1000, refresh, folder}. folder (optional) places the model in the wiki tree as a query page (\"\" is the root); on update an omitted folder keeps the current one. A query page refreshes into a draft a person reviews, like any mental model; refreshes spend model budget only by the refresh mode a person chose. refresh is {mode manual|on_change|daily, cron (5 fields, UTC; refreshes on a tick only when approved memories changed), after_consolidation, min_interval (duration up to 720h), kinds, tags (recall filters, up to 16 each), max_tokens 1000-40000, strategy full|delta}; a bare mode string is still accepted. strategy delta (opt-in) refreshes from the approved text, its citations and only the memories changed since approval; with nothing new the refresh answers 404, and a citation that may no longer be sent falls back to a full rewrite. Secrets and private spans are refused.",
+        "summary": "Create a mental model (a person's is active; an agent's, or one sent with proposed true, is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it)",
+        "description": "Body {scope, title 1-120, query 1-1000, refresh, folder, proposed}. folder (optional) places the model in the wiki tree as a query page (\"\" is the root); on update an omitted folder keeps the current one. A query page refreshes into a draft a person reviews, like any mental model; refreshes spend model budget only by the refresh mode a person chose. refresh is {mode manual|on_change|daily, cron (5 fields, UTC; refreshes on a tick only when approved memories changed), after_consolidation, min_interval (duration up to 720h), kinds, tags (recall filters, up to 16 each), max_tokens 1000-40000, strategy full|delta}; a bare mode string is still accepted. strategy delta (opt-in) refreshes from the approved text, its citations and only the memories changed since approval; with nothing new the refresh answers 404, and a citation that may no longer be sent falls back to a full rewrite. Secrets and private spans are refused.",
         "parameters": [],
         "responses": {"200": {"description": "Mental model view"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "postV1MentalModels",

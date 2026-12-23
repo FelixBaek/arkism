@@ -186,6 +186,8 @@ type MentalModelInput struct {
 	Folder *string `json:"folder,omitempty"`
 	// NoFolder (update) takes the model out of the wiki tree.
 	NoFolder bool `json:"no_folder,omitempty"`
+	// Proposed (create) stores a person's model as a proposal, as an agent's always is.
+	Proposed bool `json:"proposed,omitempty"`
 }
 
 type MentalModelRefreshInput struct {
@@ -275,7 +277,7 @@ func (s *Service) CreateMentalModel(ctx context.Context, token string, in Mental
 		}
 	}
 	status, approvedBy := statusActive, d.PrincipalID
-	if d.Role == roleAgent {
+	if d.Role == roleAgent || in.Proposed {
 		status, approvedBy = obsProposed, ""
 		// An agent's text passes the space's defense rules like any other ingestion.
 		if err = s.defendSpace(ctx, "", defenseGuard{}, in.Scope, &in.Title, &in.Query); err != nil {
@@ -414,7 +416,7 @@ func (s *Service) updateMentalModel(ctx context.Context, token, id string, in Me
 	if err := validMentalModelInput(in); err != nil {
 		return MentalModelView{}, err
 	}
-	if in.ExpectedRevision < 1 || !validRunLabel(id, 256) {
+	if in.ExpectedRevision < 1 || !validRunLabel(id, 256) || in.Proposed {
 		return MentalModelView{}, ErrInvalid
 	}
 	d, err := s.derivedHuman(ctx, token, colMentalModels, in.Scope, id)

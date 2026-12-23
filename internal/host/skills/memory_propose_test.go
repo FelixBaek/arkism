@@ -3,6 +3,7 @@ package skills
 import (
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,6 +49,38 @@ func TestNoMemoryWriteToolCanMakeAnythingActive(t *testing.T) {
 	call(t, "propose_directive", proposalTools["propose_directive"][0])
 	if (*calls)[0].payload.(map[string]any)["active"] != false {
 		t.Fatal((*calls)[0].payload)
+	}
+}
+
+// The router asks for a proposal whatever token it has. A server that does not know the field is asked once more
+// without it, and a model it made active is not called a proposal.
+func TestProposeMentalModelAsksForAProposal(t *testing.T) {
+	swapRouter(t)
+	var sent []any
+	status := "proposed"
+	old := false
+	routerRequest = func(_ string, payload any) (map[string]any, error) {
+		p := maps.Clone(payload.(map[string]any))
+		sent = append(sent, p["proposed"])
+		if old && p["proposed"] != nil {
+			return nil, serverRefusal{400, `invalid_request: body: unknown field "proposed"`}
+		}
+		return map[string]any{"id": "mm", "status": status}, nil
+	}
+	text := func() string {
+		t.Helper()
+		return canon(t, call(t, "propose_mental_model", proposalTools["propose_mental_model"][0]))
+	}
+	if out := text(); canon(t, sent) != `[true]` || !strings.Contains(out, "제안만 저장했습니다") {
+		t.Fatal(sent, out)
+	}
+	sent, old = nil, true
+	if out := text(); canon(t, sent) != `[true,null]` || !strings.Contains(out, "제안만 저장했습니다") {
+		t.Fatal(sent, out)
+	}
+	status = "active"
+	if out := text(); strings.Contains(out, "제안만 저장했습니다") || !strings.Contains(out, "바로 적용했습니다") {
+		t.Fatal(out)
 	}
 }
 
