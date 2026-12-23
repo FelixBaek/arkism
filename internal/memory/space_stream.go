@@ -395,7 +395,7 @@ func (imp *spaceImporter) add(ctx context.Context, line spaceBundleLine) error {
 			return imp.flush(ctx)
 		}
 	case line.Record != nil && defs:
-		imp.s.importSpaceDefinition(ctx, imp.token, imp.d.Role, imp.scope, line, &imp.report)
+		imp.addDefinition(ctx, line)
 	default:
 		imp.addContent(ctx, line)
 	}

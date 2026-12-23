@@ -309,7 +309,6 @@
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "O arquivo é grande demais. O limite para importar é 8MB.",
  "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Não foi possível concluir. Confira a conexão e tente de novo.",
  "내보낼 파일을 만드는 중…": "Criando o arquivo de exportação…",
- "이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.": "Importar as memórias deste arquivo? Nada é salvo de imediato; tudo chega como candidata em 'Confira por favor'.",
  "가져오는 중…": "Importando…",
  "기억 공간 옮기기": "Mover um espaço de memória",
  "기억 내보내기": "Exportar memórias",
@@ -5234,7 +5233,6 @@
  "쌓인 게 적어도 이 간격이 지나면 정리해요": "A organização também roda depois desse intervalo, mesmo que tenham se acumulado poucas",
  "기본 템플릿": "Modelo padrão",
  "기본 템플릿 가져오기": "Importar modelo padrão",
- "서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.": "Importar o modelo padrão do servidor para este espaço? Nada é usado de imediato; tudo entra como candidato em 'Precisa de confirmação'.",
  "서버에 기본 템플릿이 없어요.": "O servidor não tem um modelo padrão.",
  "이미 설정을 저장한 공간이라 템플릿을 가져올 수 없어요.": "Este espaço já tem configurações salvas, então não é possível importar o modelo.",
  "템플릿은 사람 계정만 가져올 수 있어요.": "Só contas de pessoa podem importar o modelo.",
@@ -6643,7 +6641,12 @@
  "특성을 선택하세요": "Selecione uma característica",
  "교훈을 선택하세요": "Selecione uma lição",
  "특성을 불러오는 중…": "Carregando características…",
- "교훈을 불러오는 중…": "Carregando lições…"
+ "교훈을 불러오는 중…": "Carregando lições…",
+ "규칙 보러 가기": "Ver as regras",
+ "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Importar as memórias deste arquivo?\nAs memórias chegam como candidatas em 'Confira, por favor' e as regras chegam desativadas.",
+ "템플릿을 넣었어요.": "Template aplicado.",
+ "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Traz para este espaço as regras e a estrutura de organização do modelo padrão do servidor. Só funciona em um espaço cujas configurações nunca foram salvas. As regras chegam desativadas.",
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Importar o modelo padrão do servidor para este espaço?\nAs regras chegam desativadas."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -6671,7 +6674,6 @@
  "'{0}' 태그 이름을 '{1}'(으)로 바꿀까요?": "Renomear a tag '{0}' para '{1}'?",
  "기억 {0}개가 '{1}' 태그로 바뀌어요.": "{0} memórias passam a ter a tag '{1}'.",
  "기억 {0}개가 바뀌어요.": "{0} memórias serão alteradas.",
- "후보 {0}개를 가져왔어요. 이미 있는 기억 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} candidatas importadas. {1} já existentes foram ignoradas e {2} não foram aceitas.",
  "{0}. 서버 주소와 네트워크를 확인하세요.": "{0}. Verifique o endereço do servidor e a rede.",
  "{0}를 찾지 못해 대화에서 기억 후보를 뽑지 못해요. Claude Code나 Codex를 설치하고 로그인하거나, 다른 모델을 고르세요.": "Não encontrei {0}, então não consigo extrair candidatas a memória das conversas. Instale o Claude Code ou o Codex e faça login, ou escolha outro modelo.",
  "{0}에 로그인하면 대화에서 기억 후보를 뽑기 시작해요.": "Faça login em {0} e as candidatas a memória começarão a ser extraídas das suas conversas.",
@@ -7707,7 +7709,6 @@
  "{0} · 템플릿 규칙이라 여기서 못 바꿔요": "{0} · é uma regra do modelo, então não dá para mudar aqui",
  "막혀요 · ‘{0}’ 규칙에 걸려 저장하지 않아요.": "Bloqueado · a regra ‘{0}’ foi acionada, então não será salvo.",
  "가려서 저장해요 · {0}곳": "Salvo com partes ocultas · {0}",
- "후보 {0}개를 가져왔어요. '확인해 주세요'에서 승인해 주세요.": "{0} candidatos foram importados. Aprove-os em 'Precisa de confirmação'.",
  "{0}에서 {1} 사이로 넣어 주세요.": "Digite um número entre {0} e {1}.",
  "일어난 때 {0}": "Aconteceu {0}",
  "이 형식은 읽지 못해요. 서버에 변환기를 연결하지 않았어요. {0} 파일로 저장해서 올려 주세요.": "Não é possível ler este formato. O servidor não tem um conversor conectado. Salve como arquivo {0} e envie de novo.",
@@ -7766,10 +7767,8 @@
  "부분 {0}개 · 후보 {1}개 · {2} 올림": "{0} partes · {1} candidatas · enviado {2}",
  "{0}% 비슷해요": "{0}% parecido",
  "이 이름을 '{0}'에 합칠까요?\n이 이름이 나온 기억은 모두 그 이름으로 옮겨지고, 이 이름은 다른 이름으로 남아요.": "Unir este nome a '{0}'?\nTodas as memórias com este nome passam para aquele nome, e este nome continua como um nome alternativo.",
- "템플릿을 넣었어요. 규칙·정리 틀 {0}개는 '확인해 주세요'에서 승인해야 쓰여요.": "Template aplicado. {0} modelos de regras e de organização precisam da sua aprovação em 'Confira, por favor' antes de serem usados.",
  "별칭 ‘{0}’를 뺄까요?\n@{1}로 부르던 곳은 이 공간을 찾지 못해요.": "Remover o apelido ‘{0}’?\nOs lugares que chamavam este espaço de @{1} não vão conseguir encontrá-lo.",
  "{0} 대표로": "Tornar {0} principal",
- "이 공간을 ‘{0}’에 복제할까요?\n복제한 기억은 그 공간의 '확인해 주세요'에 후보로 들어가요.": "Copiar este espaço para ‘{0}’?\nAs memórias copiadas entram como candidatas em 'Confira, por favor' desse espaço.",
  "‘{0}’에 후보 {1}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.": "Adicionei {1} candidatas a ‘{0}’. Mude para esse espaço e aprove-as em 'Confira, por favor'.",
  "· 기억 {0}개": "· {0} memórias",
  "관계 {0}개": "{0} relações",
@@ -7896,7 +7895,10 @@
  "{0}번 중 {1}번 실패했어요.": "Falhou {1} de {0} vezes.",
  "이 밖에 {0}개를 더 건너뛰었어요.": "Mais {0} foram ignorados.",
  "되돌릴 변경 {0}개": "Alterações a desfazer: {0}",
- "파일 {0}개 중 {1}개를 다 읽었어요.": "Leitura concluída de {1} de {0} arquivos."
+ "파일 {0}개 중 {1}개를 다 읽었어요.": "Leitura concluída de {1} de {0} arquivos.",
+ "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} candidatas importadas. {1} itens já existentes foram ignorados e {2} não foram aceitos.",
+ "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} regras novas estão desativadas. Leia em Memória › Ver mais › Regras e depois ative.",
+ "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Copiar este espaço para ‘{0}’?\nAs memórias entram como candidatas em 'Confira, por favor' desse espaço e as regras entram desativadas."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -309,7 +309,6 @@
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "Tệp quá lớn. Có thể nhập tối đa 8MB.",
  "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Không xử lý được. Hãy kiểm tra kết nối rồi thử lại.",
  "내보낼 파일을 만드는 중…": "Đang tạo tệp để xuất…",
- "이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.": "Nhập các ký ức trong tệp này nhé? Chúng sẽ không được lưu ngay mà đều vào mục 'Hãy xem giúp' dưới dạng ứng viên.",
  "가져오는 중…": "Đang nhập…",
  "기억 공간 옮기기": "Chuyển không gian ký ức",
  "기억 내보내기": "Xuất ký ức",
@@ -5234,7 +5233,6 @@
  "쌓인 게 적어도 이 간격이 지나면 정리해요": "Dù tích lũy chưa nhiều, việc dọn dẹp vẫn chạy sau khoảng thời gian này",
  "기본 템플릿": "Mẫu mặc định",
  "기본 템플릿 가져오기": "Nhập mẫu mặc định",
- "서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.": "Nhập mẫu mặc định của máy chủ vào không gian này? Mẫu sẽ không được dùng ngay mà vào mục 'Vui lòng xem lại' dưới dạng ứng viên.",
  "서버에 기본 템플릿이 없어요.": "Máy chủ không có mẫu mặc định.",
  "이미 설정을 저장한 공간이라 템플릿을 가져올 수 없어요.": "Không gian này đã lưu cài đặt nên không thể nhập mẫu.",
  "템플릿은 사람 계정만 가져올 수 있어요.": "Chỉ tài khoản của người mới nhập được mẫu.",
@@ -6643,7 +6641,12 @@
  "특성을 선택하세요": "Hãy chọn một đặc điểm",
  "교훈을 선택하세요": "Hãy chọn một bài học",
  "특성을 불러오는 중…": "Đang tải đặc điểm…",
- "교훈을 불러오는 중…": "Đang tải bài học…"
+ "교훈을 불러오는 중…": "Đang tải bài học…",
+ "규칙 보러 가기": "Đi xem các quy tắc",
+ "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Nhập các ký ức trong tệp này nhé?\nKý ức vào mục 'Cần bạn xác nhận' dưới dạng ứng viên, còn quy tắc được nhập ở trạng thái tắt.",
+ "템플릿을 넣었어요.": "Đã áp dụng mẫu.",
+ "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Đưa các quy tắc và khung dọn dẹp của mẫu mặc định trên máy chủ vào không gian này. Chỉ dùng được với không gian chưa từng lưu cài đặt. Quy tắc được đưa vào ở trạng thái tắt.",
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Nhập mẫu mặc định của máy chủ vào không gian này?\nQuy tắc được nhập ở trạng thái tắt."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6671,7 +6674,6 @@
  "'{0}' 태그 이름을 '{1}'(으)로 바꿀까요?": "Đổi tên thẻ '{0}' thành '{1}'?",
  "기억 {0}개가 '{1}' 태그로 바뀌어요.": "{0} bộ nhớ sẽ chuyển sang thẻ '{1}'.",
  "기억 {0}개가 바뀌어요.": "{0} bộ nhớ sẽ thay đổi.",
- "후보 {0}개를 가져왔어요. 이미 있는 기억 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Đã nhập {0} ứng viên. Đã bỏ qua {1} bộ nhớ có sẵn và {2} mục chưa được nhận.",
  "{0}. 서버 주소와 네트워크를 확인하세요.": "{0}. Hãy kiểm tra địa chỉ máy chủ và mạng.",
  "{0}를 찾지 못해 대화에서 기억 후보를 뽑지 못해요. Claude Code나 Codex를 설치하고 로그인하거나, 다른 모델을 고르세요.": "Không tìm thấy {0} nên chưa thể lấy ứng viên ký ức từ cuộc trò chuyện. Hãy cài đặt và đăng nhập Claude Code hoặc Codex, hoặc chọn mô hình khác.",
  "{0}에 로그인하면 대화에서 기억 후보를 뽑기 시작해요.": "Đăng nhập vào {0} thì Arkism sẽ bắt đầu lấy ứng viên ký ức từ các cuộc trò chuyện.",
@@ -7707,7 +7709,6 @@
  "{0} · 템플릿 규칙이라 여기서 못 바꿔요": "{0} · là quy tắc của mẫu nên không thể đổi ở đây",
  "막혀요 · ‘{0}’ 규칙에 걸려 저장하지 않아요.": "Bị chặn · khớp với quy tắc ‘{0}’ nên sẽ không được lưu.",
  "가려서 저장해요 · {0}곳": "Lưu và che một phần · {0} chỗ",
- "후보 {0}개를 가져왔어요. '확인해 주세요'에서 승인해 주세요.": "Đã nhập {0} ứng viên. Hãy duyệt chúng trong 'Vui lòng xem lại'.",
  "{0}에서 {1} 사이로 넣어 주세요.": "Vui lòng nhập một số từ {0} đến {1}.",
  "일어난 때 {0}": "Xảy ra lúc {0}",
  "이 형식은 읽지 못해요. 서버에 변환기를 연결하지 않았어요. {0} 파일로 저장해서 올려 주세요.": "Không đọc được định dạng này. Máy chủ chưa kết nối bộ chuyển đổi. Hãy lưu thành tệp {0} rồi tải lên nhé.",
@@ -7766,10 +7767,8 @@
  "부분 {0}개 · 후보 {1}개 · {2} 올림": "{0} phần · {1} ứng viên · tải lên {2}",
  "{0}% 비슷해요": "Giống {0}%",
  "이 이름을 '{0}'에 합칠까요?\n이 이름이 나온 기억은 모두 그 이름으로 옮겨지고, 이 이름은 다른 이름으로 남아요.": "Gộp tên này vào '{0}' nhé?\nTất cả ký ức có tên này sẽ chuyển sang tên đó, còn tên này sẽ được giữ lại như một tên khác.",
- "템플릿을 넣었어요. 규칙·정리 틀 {0}개는 '확인해 주세요'에서 승인해야 쓰여요.": "Đã áp dụng mẫu. {0} quy tắc và khuôn sắp xếp cần được duyệt trong 'Cần bạn xác nhận' thì mới được dùng.",
  "별칭 ‘{0}’를 뺄까요?\n@{1}로 부르던 곳은 이 공간을 찾지 못해요.": "Xóa bí danh ‘{0}’ nhé?\nNhững nơi đang gọi @{1} sẽ không tìm thấy không gian này.",
  "{0} 대표로": "Đặt {0} làm chính",
- "이 공간을 ‘{0}’에 복제할까요?\n복제한 기억은 그 공간의 '확인해 주세요'에 후보로 들어가요.": "Sao chép không gian này sang ‘{0}’ nhé?\nCác ký ức được sao chép sẽ vào mục 'Cần bạn xác nhận' của không gian đó dưới dạng ứng viên.",
  "‘{0}’에 후보 {1}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.": "Đã thêm {1} ứng viên vào ‘{0}’. Hãy chuyển sang không gian đó rồi duyệt trong 'Cần bạn xác nhận'.",
  "· 기억 {0}개": "· {0} ký ức",
  "관계 {0}개": "{0} quan hệ",
@@ -7896,7 +7895,10 @@
  "{0}번 중 {1}번 실패했어요.": "Thất bại {1} trong {0} lần.",
  "이 밖에 {0}개를 더 건너뛰었어요.": "Đã bỏ qua thêm {0} mục.",
  "되돌릴 변경 {0}개": "Thay đổi sẽ hoàn tác: {0}",
- "파일 {0}개 중 {1}개를 다 읽었어요.": "Đã đọc xong {1} trên {0} tệp."
+ "파일 {0}개 중 {1}개를 다 읽었어요.": "Đã đọc xong {1} trên {0} tệp.",
+ "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Đã nhập {0} ứng viên. Đã bỏ qua {1} mục đã có sẵn và {2} mục không được nhận.",
+ "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} quy tắc mới đang tắt. Hãy đọc trong Ký ức › Xem thêm › Quy tắc rồi bật lên.",
+ "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Sao chép không gian này sang ‘{0}’ nhé?\nKý ức sẽ vào mục 'Cần bạn xác nhận' của không gian đó dưới dạng ứng viên, còn quy tắc ở trạng thái tắt."
  },
  "fallback": [
  "현재 순위 기준 보기",

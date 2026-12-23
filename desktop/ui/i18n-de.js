@@ -309,7 +309,6 @@
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "Die Datei ist zu groß. Maximal 8 MB.",
  "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
  "내보낼 파일을 만드는 중…": "Exportdatei wird erstellt…",
- "이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.": "Die Erinnerungen in dieser Datei importieren? Sie werden nicht direkt gespeichert, sondern landen alle als Kandidaten unter „Bitte prüfen“.",
  "가져오는 중…": "Wird importiert…",
  "기억 공간 옮기기": "Erinnerungsraum übertragen",
  "기억 내보내기": "Erinnerungen exportieren",
@@ -5234,7 +5233,6 @@
  "쌓인 게 적어도 이 간격이 지나면 정리해요": "Wenn dieser Abstand vergangen ist, wird auch bei weniger Erinnerungen aufgeräumt",
  "기본 템플릿": "Standardvorlage",
  "기본 템플릿 가져오기": "Standardvorlage importieren",
- "서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.": "Die Standardvorlage vom Server in diesen Bereich importieren? Sie wird nicht sofort verwendet, sondern kommt als Kandidaten unter „Bitte prüfen“.",
  "서버에 기본 템플릿이 없어요.": "Auf dem Server gibt es keine Standardvorlage.",
  "이미 설정을 저장한 공간이라 템플릿을 가져올 수 없어요.": "In diesem Bereich wurden schon Einstellungen gespeichert, deshalb kann die Vorlage nicht importiert werden.",
  "템플릿은 사람 계정만 가져올 수 있어요.": "Nur Personenkonten können die Vorlage importieren.",
@@ -6643,7 +6641,12 @@
  "특성을 선택하세요": "Wähle eine Eigenschaft aus",
  "교훈을 선택하세요": "Wähle eine Erkenntnis aus",
  "특성을 불러오는 중…": "Eigenschaften werden geladen…",
- "교훈을 불러오는 중…": "Erkenntnisse werden geladen…"
+ "교훈을 불러오는 중…": "Erkenntnisse werden geladen…",
+ "규칙 보러 가기": "Regeln ansehen",
+ "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Die Erinnerungen in dieser Datei importieren?\nErinnerungen landen als Kandidaten unter „Bitte prüfen“, Regeln kommen ausgeschaltet an.",
+ "템플릿을 넣었어요.": "Die Vorlage wurde eingefügt.",
+ "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Holt die Regeln und Gliederungen der Standardvorlage vom Server in diesen Bereich. Das geht nur in einem Bereich, dessen Einstellungen noch nie gespeichert wurden. Regeln kommen ausgeschaltet an.",
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Die Standardvorlage vom Server in diesen Bereich importieren?\nRegeln kommen ausgeschaltet an."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -6671,7 +6674,6 @@
  "'{0}' 태그 이름을 '{1}'(으)로 바꿀까요?": "Tag „{0}“ in „{1}“ umbenennen?",
  "기억 {0}개가 '{1}' 태그로 바뀌어요.": "{0} Memories bekommen den Tag „{1}“.",
  "기억 {0}개가 바뀌어요.": "{0} Memories werden geändert.",
- "후보 {0}개를 가져왔어요. 이미 있는 기억 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} Kandidaten importiert. {1} bereits vorhandene Memories übersprungen, {2} nicht angenommen.",
  "{0}. 서버 주소와 네트워크를 확인하세요.": "{0}. Prüfe die Serveradresse und das Netzwerk.",
  "{0}를 찾지 못해 대화에서 기억 후보를 뽑지 못해요. Claude Code나 Codex를 설치하고 로그인하거나, 다른 모델을 고르세요.": "{0} wurde nicht gefunden, daher können keine Erinnerungskandidaten aus Gesprächen gezogen werden. Installiere Claude Code oder Codex und melde dich an, oder wähle ein anderes Modell.",
  "{0}에 로그인하면 대화에서 기억 후보를 뽑기 시작해요.": "Melde dich bei {0} an, dann werden aus deinen Gesprächen Erinnerungskandidaten gezogen.",
@@ -7707,7 +7709,6 @@
  "{0} · 템플릿 규칙이라 여기서 못 바꿔요": "{0} · Vorlagenregel, daher hier nicht änderbar",
  "막혀요 · ‘{0}’ 규칙에 걸려 저장하지 않아요.": "Blockiert · Die Regel „{0}“ greift, deshalb wird nichts gespeichert.",
  "가려서 저장해요 · {0}곳": "Mit Schwärzungen gespeichert · {0} Stellen",
- "후보 {0}개를 가져왔어요. '확인해 주세요'에서 승인해 주세요.": "{0} Kandidaten wurden importiert. Genehmige sie unter „Bitte prüfen“.",
  "{0}에서 {1} 사이로 넣어 주세요.": "Gib bitte einen Wert zwischen {0} und {1} ein.",
  "일어난 때 {0}": "Passiert am {0}",
  "이 형식은 읽지 못해요. 서버에 변환기를 연결하지 않았어요. {0} 파일로 저장해서 올려 주세요.": "Dieses Format kann nicht gelesen werden. Auf dem Server ist kein Konverter verbunden. Speichere die Datei als {0} und lade sie hoch.",
@@ -7766,10 +7767,8 @@
  "부분 {0}개 · 후보 {1}개 · {2} 올림": "{0} Teile · {1} Kandidaten · {2} hochgeladen",
  "{0}% 비슷해요": "{0} % ähnlich",
  "이 이름을 '{0}'에 합칠까요?\n이 이름이 나온 기억은 모두 그 이름으로 옮겨지고, 이 이름은 다른 이름으로 남아요.": "Diesen Namen mit „{0}“ zusammenführen?\nAlle Erinnerungen mit diesem Namen werden auf jenen Namen umgestellt, und dieser Name bleibt als weiterer Name bestehen.",
- "템플릿을 넣었어요. 규칙·정리 틀 {0}개는 '확인해 주세요'에서 승인해야 쓰여요.": "Die Vorlage wurde eingefügt. {0} Regeln und Ordnungsvorlagen musst du unter „Bitte prüfen“ genehmigen, damit sie verwendet werden.",
  "별칭 ‘{0}’를 뺄까요?\n@{1}로 부르던 곳은 이 공간을 찾지 못해요.": "Alias „{0}“ entfernen?\nStellen, die diesen Space mit @{1} ansprechen, finden ihn dann nicht mehr.",
  "{0} 대표로": "{0} zum Haupt-Alias",
- "이 공간을 ‘{0}’에 복제할까요?\n복제한 기억은 그 공간의 '확인해 주세요'에 후보로 들어가요.": "Diesen Space nach „{0}“ kopieren?\nKopierte Erinnerungen landen in „Bitte prüfen“ jenes Spaces als Kandidaten.",
  "‘{0}’에 후보 {1}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.": "{1} Kandidaten wurden zu „{0}“ hinzugefügt. Wechsle zu diesem Space und genehmige sie unter „Bitte prüfen“.",
  "· 기억 {0}개": "· {0} Erinnerungen",
  "관계 {0}개": "{0} Beziehungen",
@@ -7896,7 +7895,10 @@
  "{0}번 중 {1}번 실패했어요.": "{1} von {0} Mal fehlgeschlagen.",
  "이 밖에 {0}개를 더 건너뛰었어요.": "{0} weitere übersprungen.",
  "되돌릴 변경 {0}개": "Rückgängig zu machende Änderungen: {0}",
- "파일 {0}개 중 {1}개를 다 읽었어요.": "{1} von {0} Dateien fertig gelesen."
+ "파일 {0}개 중 {1}개를 다 읽었어요.": "{1} von {0} Dateien fertig gelesen.",
+ "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} Kandidaten importiert. {1} bereits vorhandene Einträge übersprungen, {2} nicht angenommen.",
+ "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} neue Regeln sind ausgeschaltet. Lies sie unter Memory › Mehr anzeigen › Regeln und schalte sie dann ein.",
+ "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Diesen Space nach „{0}“ kopieren?\nErinnerungen landen in „Bitte prüfen“ jenes Spaces als Kandidaten, Regeln kommen ausgeschaltet an."
  },
  "fallback": [
  "현재 순위 기준 보기",
