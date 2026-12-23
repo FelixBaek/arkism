@@ -191,6 +191,7 @@ Write comments on lines of their own: systemd makes a comment after a value part
 | `MEMORY_TOPIC_DIGEST_MAX` | Most topic digests one space keeps (1–100, default 15) |
 | `MEMORY_SKILL_SCOPE` | `workspace/project/user` where skill use reported from another space is looked up last. Any other form is ignored |
 | `MEMORY_EMBEDDER_AUTO_TIMEOUT` | How long `auto` waits for each candidate's test embedding (Go duration, default `10s`, at most `2m`) |
+| `MEMORY_VECTOR_MAX_DISTANCE` | How far in meaning a memory may be from the question to be found without a matching word: a cosine distance between 0 and 2. Lower returns fewer unrelated memories, higher misses fewer. Unset uses `0.55` with the default model `qwen3-embedding:0.6b` and `0.5` with any other. Models place text at different distances, so set it after checking a few questions |
 | `ARKISM_MODEL_SIDECAR` | Optional local model server memoryd starts and stops itself, as a JSON argv array (for example `["/opt/models/server","--port","8089"]`). See [Local models](#local-models) |
 | `MEMORY_GOOGLE_CLIENT_ID`, `MEMORY_GOOGLE_CLIENT_SECRET`, `MEMORY_GOOGLE_ALLOWED_EMAILS`, `MEMORY_DESKTOP_TOKEN` | Google sign-in for the desktop app (all four or none). See [Person sign-in (SSO)](sso.md) |
 | `MEMORY_OIDC_*`, `MEMORY_SIGNIN_AUDIT_SCOPE` | Sign-in with any OpenID Connect provider (Okta, Entra ID, Keycloak, Google), mapped to owner, member and read-only principals. See [Person sign-in (SSO)](sso.md) |
