@@ -240,6 +240,12 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   assert.ok(app.$$(".v4-side input").some((i) => i.placeholder === "모델 검색" || /모델 \d+개에서 찾기/.test(i.placeholder)));
   app.$$(".ag-row-main").find((b) => text(b).startsWith("Codex")).click(); await app.settle();
   assert.match(text(app.$(".ag-link")), /훅연결 안 됨|훅 ?연결 안 됨/);
+  // 지금 연결 says which settings file kept this agent out, and only claims a link the installer made
+  const connect = async (setup) => { app.fake.agents_setup_retry = setup; await press("지금 연결"); return notice(); };
+  assert.match(await connect({ ok: true, summary: { files: [], agents: ["claude_code"], skipped: ["/home/a/.codex/config.toml"] } }), /설정 파일을 고치지 못해.*\/home\/a\/\.codex\/config\.toml/);
+  assert.match(await connect({ ok: false, error: "agents_setup_failed" }), /기억을 연결하지 못했어요/);
+  assert.match(await connect({ ok: true, summary: { files: [], agents: ["claude_code", "codex"], skipped: ["/home/a/.gemini/settings.json"] } }), /Codex에 기억을 연결했어요/);
+  app.$$(".ag-row-main").find((b) => text(b).startsWith("Codex")).click(); await app.settle();
   // what the old ROUTER › 모델 설정 tab held lives here now: account names, typed-in models, providers with no agent
   assert.ok(app.$$(".ag-account button").some((x) => /이름 고치기$/.test(x.getAttribute("aria-label") || "")));
   assert.ok(app.$$(".v4-side button").some((x) => text(x) === "목록 새로고침"));

@@ -7853,7 +7853,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once saved, import it on the other PC in Settings › More.",
   "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the memory tidy-up settings. Import them in Settings › More of an app signed in to the same account.",
   "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the skill suggestions. Import them in Settings › More of an app signed in to the same account.",
-  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe." });
+  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
+  "아직 연결하지 못한 에이전트가 있어요.": "Some agents are not connected yet.",
+  "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Conversations of an agent whose settings file could not be edited are not collected.",
+  "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "This file could not be edited. Check its format, write permission and any entry with the same name, then press Reconnect:" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7861,4 +7864,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "AI 정리 {0}개": "{0} AI notes",
   "에이전트가 낸 변경 제안 {0}개": "{0} change proposals from agents",
   "기억 {0}개를 묶었어요": "Combined from {0} memories",
-  "고칠 내용 {0}": "Corrected text {0}" });
+  "고칠 내용 {0}": "Corrected text {0}",
+  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Not connected: the settings file could not be edited. Check its format, write permission and any entry with the same name, then press again: {0}" });

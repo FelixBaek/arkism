@@ -62,10 +62,10 @@ func healthy(t *testing.T, ready int) *fixture {
 		lookPath:  func(name string) (string, error) { return filepath.Join(home, "bin", name), nil },
 		http:      srv.Client(),
 		freeBytes: func(string) (uint64, error) { return 10 << 30, nil },
-		runInstall: func() error {
+		runInstall: func() ([]string, error) {
 			f.installs++
 			f.writeAgents(true)
-			return nil
+			return nil, nil
 		},
 		probeServer: func() error { return nil },
 	}
@@ -172,7 +172,7 @@ func TestMissingHooksFixReinstalls(t *testing.T) {
 	if code != 0 || f.installs != 1 || r.Fixes[0].ID != "fix.install" || r.Fixes[0].Status != OK {
 		t.Fatalf("fix: %d installs %d %+v", code, f.installs, r.Fixes)
 	}
-	f.env.runInstall = func() error { return errors.New("boom") }
+	f.env.runInstall = func() ([]string, error) { return nil, errors.New("boom") }
 	if runtime.GOOS == "windows" {
 		// Windows has no execute bit; a missing client is the Windows way to break it.
 		os.Remove(f.env.client())
@@ -319,8 +319,57 @@ func TestHermesAgentMCPEntry(t *testing.T) {
 	}
 	write(t, cfg, "model:\n  default: x  # mine\nmcp_servers:\n  arkism:\n    command: \""+f.env.client()+"\"\n    args:\n      - windows\n      - mcp\n      - hermes\n", 0o600)
 	_, r, _ = f.run()
-	if c := find(t, r, "agent.hermes"); c.Status != OK {
-		t.Fatal(c)
+	if c := find(t, r, "agent.hermes"); c.Status != OK || strings.Contains(c.Message, "훅·MCP") {
+		t.Fatal("Hermes Agent has only the MCP entry:", c)
+	}
+}
+
+// A settings file that is not JSON cannot be repaired by the installer: the check names the file and
+// asks for the edit first, and --fix says which file it left alone. An empty file is only not connected yet.
+func TestUnreadableSettingsAreNamed(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	broken := filepath.Join(f.home, ".claude.json")
+	write(t, broken, `{"mcpServers": `, 0o600)
+	_, r, _ := f.run()
+	if c := find(t, r, "agent.claude"); c.Status != Fail || c.Message != "claude 연결 빠짐: .claude.json 읽기 실패" || !strings.HasPrefix(c.Fix, ".claude.json의 JSON 문법") {
+		t.Fatalf("%+v", c)
+	}
+	f.env.runInstall = func() ([]string, error) { return []string{broken}, nil }
+	code, r, _ := f.run("--fix")
+	if code != 1 || r.Fixes[0].Status != Fail || !strings.HasSuffix(r.Fixes[0].Message, ": ~/.claude.json") {
+		t.Fatalf("%d %+v", code, r.Fixes)
+	}
+	// Codex is repaired in the same run, and a skipped file of an agent no check covers is only a warning.
+	f.writeAgents(false)
+	write(t, broken, `{"mcpServers": `, 0o600)
+	foreign := filepath.Join(f.home, ".config", "opencode", "opencode.json")
+	f.env.runInstall = func() ([]string, error) {
+		f.writeAgents(true)
+		write(t, broken, `{"mcpServers": `, 0o600)
+		return []string{broken, foreign}, nil
+	}
+	code, r, _ = f.run("--fix")
+	if code != 1 || len(r.Fixes) != 3 || r.Fixes[0].Status != OK || !strings.HasSuffix(r.Fixes[0].Message, ": codex") ||
+		r.Fixes[1].Status != Fail || !strings.HasSuffix(r.Fixes[1].Message, ": ~/.claude.json") ||
+		r.Fixes[2].Status != Warn || !strings.HasSuffix(r.Fixes[2].Message, ": ~/.config/opencode/opencode.json") {
+		t.Fatalf("%d %+v", code, r.Fixes)
+	}
+	f.writeAgents(false)
+	f.env.runInstall = func() ([]string, error) { f.writeAgents(true); return []string{foreign}, nil }
+	code, r, _ = f.run("--fix")
+	if code != 0 || len(r.Fixes) != 2 || r.Fixes[0].Status != OK || r.Fixes[1].Status != Warn {
+		t.Fatalf("a repair that worked: %d %+v", code, r.Fixes)
+	}
+	f.writeAgents(false)
+	f.env.runInstall = func() ([]string, error) { return nil, nil }
+	code, r, _ = f.run("--fix")
+	if code != 1 || len(r.Fixes) != 1 || r.Fixes[0].Status != Fail || !strings.HasSuffix(r.Fixes[0].Message, ": codex") {
+		t.Fatalf("a repair that changed nothing: %d %+v", code, r.Fixes)
+	}
+	write(t, broken, "\n", 0o600)
+	_, r, _ = f.run()
+	if c := find(t, r, "agent.claude"); c.Status != Fail || !strings.Contains(c.Message, "MCP(skill-router) 없음") || strings.Contains(c.Fix, "JSON") {
+		t.Fatalf("%+v", c)
 	}
 }
 

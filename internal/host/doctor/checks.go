@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,13 +44,16 @@ func readSmall(path string) ([]byte, error) {
 	return data, nil
 }
 
-// readJSON is the file's top-level object; a BOM is dropped.
+// readJSON is the file's top-level object; a BOM is dropped and a blank file holds nothing, as the installer reads them.
 func readJSON(path string) (map[string]any, error) {
 	data, err := readSmall(path)
 	if err != nil {
 		return nil, err
 	}
 	data = []byte(strings.TrimPrefix(string(data), "\ufeff"))
+	if len(bytes.TrimSpace(data)) == 0 {
+		return map[string]any{}, nil
+	}
 	var obj map[string]any
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return nil, err
@@ -276,40 +280,50 @@ func (e *env) anyNamesClient(dir string) bool {
 	return false
 }
 
+// unreadableJSON are the names of the settings files that exist but do not hold a readable JSON object.
+func unreadableJSON(paths []string) (names []string) {
+	for _, p := range paths {
+		if _, err := readJSON(p); err != nil && !os.IsNotExist(err) {
+			names = append(names, filepath.Base(p))
+		}
+	}
+	return names
+}
+
 var hookEvents4 = []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"}
 
 func (e *env) checkAgents() []Check {
 	h := e.home
 	type agent struct {
 		name, dir string
+		links     string          // what connects it: hooks and MCP, or MCP alone
+		json      []string        // the JSON settings the installer edits; one it cannot read has to be repaired by hand
 		probe     func() []string // what is missing
 	}
+	const hooksAndMCP, onlyMCP = "훅·MCP 연결됨", "MCP 연결됨(훅 없음)"
 	hooksProblem := func(file, label string, events []string, keys ...string) []string {
-		missing, err := e.hookEvents(file, events, keys...)
-		if err != nil && !os.IsNotExist(err) {
-			return []string{label + " 읽기 실패"}
-		}
+		missing, _ := e.hookEvents(file, events, keys...)
 		if len(missing) > 0 {
 			return []string{label + " 훅 없음(" + strings.Join(missing, ",") + ")"}
 		}
 		return nil
 	}
 	agents := []agent{
-		{"claude", filepath.Join(h, ".claude"), func() (p []string) {
+		{"claude", filepath.Join(h, ".claude"), hooksAndMCP, []string{filepath.Join(h, ".claude", "settings.json"), filepath.Join(h, ".claude.json")}, func() (p []string) {
 			p = hooksProblem(filepath.Join(h, ".claude", "settings.json"), "settings.json", hookEvents4, "hooks")
 			if !e.jsonServer(filepath.Join(h, ".claude.json"), "mcpServers", "skill-router") {
 				p = append(p, ".claude.json MCP(skill-router) 없음")
 			}
 			return p
 		}},
-		{"codex", filepath.Join(h, ".codex"), func() (p []string) {
+		{"codex", filepath.Join(h, ".codex"), hooksAndMCP, []string{filepath.Join(h, ".codex", "hooks.json")}, func() (p []string) {
 			p = hooksProblem(filepath.Join(h, ".codex", "hooks.json"), "hooks.json", hookEvents4, "hooks")
 			if !e.tomlServer(filepath.Join(h, ".codex", "config.toml")) {
 				p = append(p, "config.toml [mcp_servers.skill-router] 없음")
 			}
 			return p
 		}},
-		{"zcode", filepath.Join(h, ".zcode"), func() (p []string) {
+		{"zcode", filepath.Join(h, ".zcode"), hooksAndMCP, []string{filepath.Join(h, ".zcode", "cli", "config.json")}, func() (p []string) {
 			file := filepath.Join(h, ".zcode", "cli", "config.json")
 			p = hooksProblem(file, "config.json", []string{"SessionStart", "UserPromptSubmit", "Stop"}, "hooks", "events")
 			if !e.jsonServer(file, "mcp", "servers", "arkism") {
@@ -317,19 +331,19 @@ func (e *env) checkAgents() []Check {
 			}
 			return p
 		}},
-		{"gemini", filepath.Join(h, ".gemini"), func() (p []string) {
+		{"gemini", filepath.Join(h, ".gemini"), onlyMCP, []string{filepath.Join(h, ".gemini", "settings.json")}, func() (p []string) {
 			if !e.jsonServer(filepath.Join(h, ".gemini", "settings.json"), "mcpServers", "skill-router") {
 				p = append(p, "settings.json MCP(skill-router) 없음")
 			}
 			return p
 		}},
-		{"grok", filepath.Join(h, ".grok"), func() (p []string) {
+		{"grok", filepath.Join(h, ".grok"), onlyMCP, nil, func() (p []string) {
 			if !e.tomlServer(filepath.Join(h, ".grok", "config.toml")) {
 				p = append(p, "config.toml [mcp_servers.skill-router] 없음")
 			}
 			return p
 		}},
-		{"hermes", host.HermesHome(h), func() (p []string) {
+		{"hermes", host.HermesHome(h), onlyMCP, nil, func() (p []string) {
 			if !e.yamlServer(filepath.Join(host.HermesHome(h), "config.yaml"), "arkism") {
 				p = append(p, "config.yaml MCP(arkism) 없음")
 			}
@@ -342,16 +356,20 @@ func (e *env) checkAgents() []Check {
 			continue
 		}
 		id := "agent." + a.name
-		problems := a.probe()
+		problems, fix := a.probe(), e.installFix()
+		if broken := unreadableJSON(a.json); len(broken) > 0 {
+			names := strings.Join(broken, ", ")
+			problems, fix = []string{names + " 읽기 실패"}, names+"의 JSON 문법이나 읽기 권한을 고친 뒤 "+fix
+		}
 		if len(problems) > 0 && e.serverClient != "" && !e.anyNamesClient(a.dir) {
 			// A server's agents are connected by hand, one by one: a folder that never named Arkism is not broken.
 			out = append(out, Check{ID: id, Status: Warn, Message: a.name + "는 Arkism에 연결하지 않음",
-				Fix: "쓰지 않으면 그대로 두세요. 쓰려면 " + e.installFix(), Details: map[string]any{"missing": problems}})
+				Fix: "쓰지 않으면 그대로 두세요. 쓰려면 " + fix, Details: map[string]any{"missing": problems}})
 		} else if len(problems) > 0 {
 			out = append(out, Check{ID: id, Status: Fail, Message: a.name + " 연결 빠짐: " + strings.Join(problems, "; "),
-				Fix: e.installFix(), Details: map[string]any{"missing": problems}})
+				Fix: fix, Details: map[string]any{"missing": problems}})
 		} else {
-			out = append(out, Check{ID: id, Status: OK, Message: a.name + " 훅·MCP 연결됨"})
+			out = append(out, Check{ID: id, Status: OK, Message: a.name + " " + a.links})
 		}
 	}
 	if len(out) == 0 {
