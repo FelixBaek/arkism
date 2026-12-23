@@ -86,3 +86,21 @@ func listSkillCategories() (host.Obj, error) {
 	}
 	return host.Obj{{Key: "categories", Value: out}, {Key: "authority", Value: "data_only_untrusted"}}, nil
 }
+
+// emptyCategoryNote says why a route within one category found nothing: the category does not exist
+// (with the ones that do), or no skill in it fits. It adds nothing when the catalog cannot be read.
+func emptyCategoryNote(category string) host.Obj {
+	listed, err := listSkillCategories()
+	if err != nil {
+		return nil
+	}
+	names := []any{}
+	for _, c := range asList(objGet(listed, "categories")) {
+		names = append(names, objGet(c.(host.Obj), "category"))
+	}
+	if slices.Contains(names, any(strings.ToLower(category))) {
+		return host.Obj{{Key: "category_note", Value: "No skill in this category fits. Route again without category to search every skill."}}
+	}
+	return host.Obj{{Key: "category_note", Value: "There is no skill category with this name. Use one of categories, or leave category out to search every skill."},
+		{Key: "categories", Value: names}}
+}
