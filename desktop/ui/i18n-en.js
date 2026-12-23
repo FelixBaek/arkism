@@ -7892,4 +7892,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "에이전트가 낸 변경 제안 {0}개": "{0} change proposals from agents",
   "기억 {0}개를 묶었어요": "Combined from {0} memories",
   "고칠 내용 {0}": "Corrected text {0}",
-  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Not connected: the settings file could not be edited. Check its format, write permission and any entry with the same name, then press again: {0}" });
+  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Not connected: the settings file could not be edited. Check its format, write permission and any entry with the same name, then press again: {0}",
+  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} items already given by another document were not made again." });

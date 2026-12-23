@@ -233,7 +233,7 @@ type FileExtractChunk struct {
 	Text       string   `json:"-" bson:"text,omitempty"`
 	Hash       string   `json:"-" bson:"hash,omitempty"`
 	Candidates []string `json:"-" bson:"candidates,omitempty"`
-	// Round names a reprocess run, so its capture events are new rather than retries.
+	// Round makes the chunk's capture event new rather than a retry: a reprocess, or text stored before.
 	Round string `json:"-" bson:"round,omitempty"`
 }
 
@@ -907,13 +907,18 @@ func (s *Service) ingestItem(ctx context.Context, token string, d Decision, scop
 }
 
 // storeExtractSources stores the filtered text as source evidence, in parts
-// small enough for a source record, and points every chunk at its part. With
-// dropText (store_document_text off) a part keeps only its chunks' locators.
+// small enough for a source record, and points every chunk at its part. With dropText
+// (store_document_text off) a part keeps only its document's name and its chunks' locators.
+// Text another document already stored is reused as the same evidence; its chunks get a new
+// round, or Capture would take them for a repeat of that document's events.
 func (s *Service) storeExtractSources(ctx context.Context, token string, scope Scope, sourceRef string, chunks []FileExtractChunk, dropText bool) error {
 	now := time.Now().UTC()
 	for start := 0; start < len(chunks); {
 		end, size := start, 0
 		var text strings.Builder
+		if dropText { // locators alone are the same for every document
+			text.WriteString("(" + sourceRef + ")\n\n")
+		}
 		for end < len(chunks) && (end == start || size+len(chunks[end].Text)+64 <= fileExtractSourceBytes) {
 			part := "[" + chunks[end].Locator + "]\n" + chunks[end].Text + "\n\n"
 			if dropText {
@@ -924,12 +929,15 @@ func (s *Service) storeExtractSources(ctx context.Context, token string, scope S
 			end++
 		}
 		src, err := s.Create(ctx, token, "sources", CreateInput{Scope: scope, Kind: "document", Text: strings.TrimSpace(text.String()),
-			OriginProduct: "arkism", SourceRef: sourceRef, CollectedAt: &now})
+			OriginProduct: "arkism", SourceRef: sourceRef, anySourceRef: true, CollectedAt: &now})
 		if err != nil {
 			return err
 		}
 		for i := start; i < end; i++ {
 			chunks[i].Source = Ref{Collection: "sources", ID: src.ID, Revision: src.Revision}
+			if src.Duplicate && chunks[i].Round == "" {
+				chunks[i].Round = ID()[:12]
+			}
 		}
 		start = end
 	}
@@ -1095,11 +1103,11 @@ func (s *Service) extractAndCapture(ctx context.Context, token string, d Decisio
 
 // captureChunk stores one chunk's read answer: its claims as candidates, its causes as causal link candidates.
 func (s *Service) captureChunk(ctx context.Context, token string, d Decision, scope Scope, plan *FileExtractJob, ch FileExtractChunk, res ExtractPreviewResult) ([]string, []ExtractSkip, error) {
-	ids, more, err := s.captureExtracted(ctx, token, scope, plan, ch, res.Claims)
+	ids, own, more, err := s.captureExtracted(ctx, token, scope, plan, ch, res.Claims)
 	if err == nil && len(res.Causes) > 0 {
 		err = s.storeExtractCauses(ctx, d, scope, ids, res.Causes)
 	}
-	return slices.DeleteFunc(ids, func(id string) bool { return id == "" }), append(res.Skipped, more...), err
+	return own, append(res.Skipped, more...), err
 }
 
 // claimTextKey is a fact by its words alone: the model may label the same fact with another kind.
@@ -1136,34 +1144,35 @@ func (s *Service) knownClaims(ctx context.Context, scope Scope, job *FileExtract
 	return known, nil
 }
 
-// newCandidates counts the ids that no earlier upload of the document gave.
+// gave reports whether an earlier upload or chunk of the document gave the candidate.
+func (j *FileExtractJob) gave(id string) bool {
+	return slices.ContainsFunc(j.Chunks, func(ch FileExtractChunk) bool { return slices.Contains(ch.Candidates, id) }) ||
+		slices.Contains(slices.Collect(maps.Values(j.known)), id)
+}
+
+// newCandidates counts the ids the document gives for the first time.
 func (j *FileExtractJob) newCandidates(ids []string) int {
-	earlier := map[string]bool{}
-	for _, id := range j.known {
-		earlier[id] = true
-	}
-	n := 0
-	for _, id := range ids {
-		if !earlier[id] {
-			n++
-		}
-	}
-	return n
+	return len(slices.DeleteFunc(slices.Clone(ids), j.gave))
 }
 
 // captureExtracted hands claims the document did not give before to Capture, which dedupes and
-// screens them and only ever creates candidates; one event per chunk makes a retry a no-op. The
-// ids are aligned with claims ("" where none was created). The item's timestamp is the
-// event time, its labels go on every claim.
-func (s *Service) captureExtracted(ctx context.Context, token string, scope Scope, plan *FileExtractJob, ch FileExtractChunk, claims []ExtractedClaim) ([]string, []ExtractSkip, error) {
-	ids, at := make([]string, len(claims)), []int{} // at: the position in claims of each claim sent
+// screens them and only ever creates candidates; one event per chunk makes a retry a no-op. ids
+// are aligned with claims ("" where none was created); own are the document's own candidates. A
+// claim that merged into another document's candidate is reported as skipped, not owned: deleting
+// this document must not reject it. The item's timestamp is the event time, its labels go on
+// every claim.
+func (s *Service) captureExtracted(ctx context.Context, token string, scope Scope, plan *FileExtractJob, ch FileExtractChunk, claims []ExtractedClaim) (ids, own []string, skipped []ExtractSkip, _ error) {
+	ids, own = make([]string, len(claims)), []string{}
+	at := []int{} // the position in claims of each claim sent
 	for i, c := range claims {
 		if ids[i] = plan.known[claimTextKey(scope, c.Content)]; ids[i] == "" {
 			at = append(at, i)
+		} else if !slices.Contains(own, ids[i]) {
+			own = append(own, ids[i])
 		}
 	}
 	if len(at) == 0 {
-		return ids, nil, nil
+		return ids, own, nil, nil
 	}
 	gen := Generator{Model: "none", PromptVersion: extractChunksVersion, PipelineVersion: fileExtractPipelineVersion}
 	if plan.Settings.Mode != spaceExtractChunks {
@@ -1185,16 +1194,20 @@ func (s *Service) captureExtracted(ctx context.Context, token string, scope Scop
 	}
 	res, err := s.Capture(ctx, token, in)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	skipped := []ExtractSkip{}
 	for i, item := range res.Items {
-		ids[at[i]] = item.CandidateID
-		if item.CandidateID == "" {
+		id := item.CandidateID
+		ids[at[i]] = id
+		switch {
+		case slices.Contains(own, id):
+		case id != "" && (item.Status != "merged" || plan.gave(id)):
+			own = append(own, id)
+		default:
 			skipped = append(skipped, ExtractSkip{Locator: ch.Locator, Reason: item.Status + ":" + item.Reason})
 		}
 	}
-	return ids, skipped, nil
+	return ids, own, skipped, nil
 }
 
 // storeExtractCauses records causes between one answer's claims as causal link

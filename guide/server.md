@@ -437,6 +437,9 @@ wiki. What a person approves and how is described in
    When a document is uploaded again or its text is edited, a fact it already
    gave does not come back for review, whether it was approved, rejected or
    still waits. A reprocess offers a rejected or deleted fact once more.
+   The same text under another file name or document id is accepted as its own
+   document; facts the other document already gave are not made again
+   (`merged:duplicate_claim` in `skipped`).
    `DELETE /v1/files/memories/documents/{id}` (people only) removes a document
    and its upload jobs, rejects its waiting candidates (audited) and leaves
    approved memories and their evidence in place. An agent's document list

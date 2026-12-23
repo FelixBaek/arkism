@@ -69,3 +69,41 @@ func TestReuploadedDocumentAsksOnlyAboutTheChangedFact(t *testing.T) {
 		t.Fatalf("reprocess %+v %v, waiting %q", again, err, candidateTexts(f, "candidate"))
 	}
 }
+
+// The same text under another file name or document id is its own document with the same evidence:
+// its facts are not asked twice, and deleting it leaves the first document's candidates alone.
+func TestSameTextUnderAnotherNameIsAccepted(t *testing.T) {
+	answer := factsAnswer("semantic", docFactTest)
+	f, _ := wikiFixture(t, answer, answer, answer, answer)
+	f.svc.Repo = opsFakeRepo{f.repo}
+	first := uploadNamed(t, f, "규칙.txt", docFactTest)
+	copied := uploadNamed(t, f, "규칙 (1).txt", docFactTest)
+	if copied.DocumentID == first.DocumentID || copied.SourceID != first.SourceID || copied.CandidatesCreated != 0 || len(copied.Skipped) != 1 || copied.Skipped[0].Reason != "merged:duplicate_claim" {
+		t.Fatalf("copy %+v", copied)
+	}
+	sent, err := f.svc.Ingest(testCtx, f.human, IngestInput{Scope: scopeA, Items: []IngestItem{{Content: docFactTest, DocumentID: "rules"}}})
+	if err != nil || sent.Items[0].Status != JobStatusDone {
+		t.Fatalf("ingest %+v %v", sent, err)
+	}
+	gone, err := f.svc.DeleteExtractDocument(testCtx, f.human, copied.DocumentID, WikiScopeInput{Scope: scopeA})
+	if err != nil || gone.Rejected != 0 || !slices.Equal(candidateTexts(f, "candidate"), []string{docFactTest}) {
+		t.Fatalf("delete the copy %+v %v, waiting %q", gone, err, candidateTexts(f, "candidate"))
+	}
+	// A deleted document that is uploaded again asks again.
+	if gone, err = f.svc.DeleteExtractDocument(testCtx, f.human, first.DocumentID, WikiScopeInput{Scope: scopeA}); err != nil || gone.Rejected != 1 {
+		t.Fatalf("delete %+v %v", gone, err)
+	}
+	if back := uploadNamed(t, f, "규칙.txt", docFactTest); back.CandidatesCreated != 1 || !slices.Equal(candidateTexts(f, "candidate"), []string{docFactTest}) {
+		t.Fatalf("upload after delete %+v, waiting %q", back, candidateTexts(f, "candidate"))
+	}
+}
+
+// Where a space keeps no document text, every document still has its own evidence.
+func TestDocumentsWithoutStoredTextDoNotCollide(t *testing.T) {
+	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest), factsAnswer("semantic", docFactColor))
+	putSettings(t, f, scopeA, SpaceConfigInput{StoreDocumentText: ptr(false)})
+	first, second := uploadNamed(t, f, "a.txt", docFactTest), uploadNamed(t, f, "b.txt", docFactColor)
+	if first.SourceID == second.SourceID || second.CandidatesCreated != 1 {
+		t.Fatalf("first %+v second %+v", first, second)
+	}
+}

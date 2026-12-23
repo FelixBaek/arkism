@@ -125,7 +125,7 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 			}
 			pointer, e := tx.Get(ctx, "jobs", in.Scope, digestID)
 			if e == nil {
-				saved, e := digestSource(ctx, tx, in.Scope, pointer, proposed)
+				saved, e := digestSource(ctx, tx, in.Scope, pointer, proposed, in.anySourceRef)
 				if e != nil {
 					return e
 				}
@@ -217,7 +217,7 @@ func replayedSource(ctx context.Context, tx Tx, scope Scope, receipt Record, req
 	return saved, nil
 }
 
-func digestSource(ctx context.Context, tx Tx, scope Scope, pointer, proposed Record) (Record, error) {
+func digestSource(ctx context.Context, tx Tx, scope Scope, pointer, proposed Record, anySourceRef bool) (Record, error) {
 	if pointer.Kind != "source_digest" || pointer.Target == nil {
 		return Record{}, ErrConflict
 	}
@@ -233,6 +233,9 @@ func digestSource(ctx context.Context, tx Tx, scope Scope, pointer, proposed Rec
 	}
 	if saved.Revision != pointer.Target.Revision || saved.ContentHash != proposed.ContentHash {
 		return Record{}, ErrConflict
+	}
+	if anySourceRef {
+		proposed.SourceRef = saved.SourceRef
 	}
 	if structuredText(saved.ConversationOrder) != structuredText(proposed.ConversationOrder) || sourceTrustLevel(saved.TrustLevel) != sourceTrustLevel(proposed.TrustLevel) || saved.Sensitivity != proposed.Sensitivity || saved.Kind != proposed.Kind || saved.OriginProduct != proposed.OriginProduct || saved.SourceRef != proposed.SourceRef || !sameSourceArchiveMessages(saved.ArchiveMessages, proposed.ArchiveMessages) || structuredText(saved.Generator) != structuredText(proposed.Generator) || structuredText(saved.ExpiresAt) != structuredText(proposed.ExpiresAt) || structuredText(saved.Relations) != structuredText(proposed.Relations) {
 		return Record{}, errSourceOtherProvenance
