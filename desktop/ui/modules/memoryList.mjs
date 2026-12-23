@@ -50,7 +50,7 @@ export function createMemoryList(deps) {
       notes: "AI가 승인된 기억을 읽고 쓴 정리와 주제 요약 초안이에요. 근거를 보고 쓸지 버릴지 정해 주세요." }[t];
     // everything waiting, as on the 한눈에 chip: each sub-tab already shows its own count
     if (check) return ["확인해 주세요", check, `${checkTotal().text}개`];
-    if (t === "provenance") return ["승인 기록", "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.", `${deps.catalogQuery.snapshot("memories").total ?? checkCounts().provenance.text}개`];
+    if (t === "provenance") return ["승인 기록", "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.", `${deps.catalogQuery.snapshot("memories").total ?? checkCounts().provenance.text}개`];
     if (t === "removed") return ["지운 기억", "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
     if (t === "archived") return ["보관된 기억", "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요.", `${deps.catalogQuery.snapshot("memories").total ?? "…"}개`];
     if (t === "digests") return ["모아보기", "비슷한 기억을 주제로 묶고 AI가 요약해요. 요약이 바뀌면 바로 쓰지 않고 먼저 확인을 받아요.", deps.digests.title()];
@@ -400,8 +400,11 @@ export function createMemoryList(deps) {
     const table = deps.$("#table"), items = memorySource();
     const shown = memPage(items);
     if (deps.memory.memTab === "provenance") {
-      drawRows(shown, m => deps.row(m.id, "minmax(0,1fr) auto", [memCell(m, [deps.kindLabel(m.kind), deps.savedHow(m)]), deps.el("span", "mem-badge warn", "확인 기록 없음")], deps.renderDetail));
-    } else {
+      drawRows(shown, m => {
+        const { state, at } = window.ArkismMemoryManagement.approval(m), auto = state === "automatic";
+        return deps.row(m.id, "minmax(0,1fr) auto", [memCell(m, [deps.kindLabel(m.kind), deps.savedHow(m), auto && at ? deps.ago(at) : ""]), deps.el("span", `mem-badge${auto ? "" : " warn"}`, auto ? "자동 저장" : "확인 기록 없음")], deps.renderDetail);
+      });
+    } else if (deps.memory.memTab === "idle") {
       const w = deps.memUse();
       drawRows(shown, (m) => {
         const s = deps.memStat(m.id), often = deps.overlapReview(m);

@@ -1179,8 +1179,9 @@ export function startApp() {
   }
 
   // 기억 검토: up to 5 candidates in one view, each set to keep or drop, sent as one review_batch.
-  // A sentence that reads like an instruction, or a rule that would become a directive, starts as "버리기"; everything else starts as "저장".
-  // The AI's risk call (ADR-0022) only orders the list: high risk first and shown in full, the rest in one line.
+  // A sentence that reads like an instruction, or a rule that would become a directive, starts as "버리기".
+  // The AI's risk call (ADR-0022) orders the list, high risk first and shown in full, the rest in one line. A high-risk
+  // sentence starts with neither choice and waits until a person picks one; everything else starts as "저장".
   const BATCH = 5;
   const RISK = { high: [0, "주의"], medium: [1, "보통"], low: [2, "낮음"] };
   const riskOf = (c) => RISK[c.classification?.risk]?.[0] ?? 3;
@@ -1188,11 +1189,11 @@ export function startApp() {
   const riskLabel = (c) => RISK[c.classification?.risk] ? `위험도 ${RISK[c.classification.risk][1]}` : "";
   function reviewBatchDetail(body) {
     const list = [...state.data.candidates].sort(byRisk).slice(0, BATCH);
-    const keep = new Map(list.map((c) => [c.id, !(c.tags || []).includes("review:instruction_like") && !isRule(c)]));
+    const keep = new Map(list.map((c) => [c.id, (c.tags || []).includes("review:instruction_like") || isRule(c) ? false : riskOf(c) === 0 ? undefined : true]));
     const cards = el("div", "tidy-cards");
     const paint = () => cards.replaceChildren(...list.map((c) => {
       const on = keep.get(c.id);
-      const card = el("div", `sim-card${on ? " on" : " off"}`);
+      const card = el("div", `sim-card${on === undefined ? "" : on ? " on" : " off"}`);
       const suspect = (c.tags || []).includes("review:instruction_like");
       const open = riskOf(c) === 0;
       const text = el("p", open ? "" : "one-line", c.text);
@@ -1208,10 +1209,18 @@ export function startApp() {
       return card;
     }));
     const applyBtn = button("", "primary", "check", () => apply());
-    const label = () => { const n = list.filter((c) => keep.get(c.id)).length; applyBtn.lastChild.textContent = `${n}개 저장 · ${list.length - n}개 버리기 반영`; };
+    const undecided = el("p", "meta");
+    const picked = () => list.filter((c) => keep.get(c.id) !== undefined);
+    const label = () => {
+      const n = list.filter((c) => keep.get(c.id)).length, all = picked().length;
+      applyBtn.lastChild.textContent = `${n}개 저장 · ${all - n}개 버리기 반영`;
+      applyBtn.disabled = !all;
+      undecided.hidden = all === list.length;
+      undecided.textContent = `위험도가 ‘주의’인 ${list.length - all}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.`;
+    };
     const paintAll = () => { paint(); label(); };
     const apply = () => memoryList.reviewOnce("batch", async () => {
-      const items = list.map((c) => keep.get(c.id) ? { id: c.id, expected_revision: c.revision, action: "approve" }
+      const items = picked().map((c) => keep.get(c.id) ? { id: c.id, expected_revision: c.revision, action: "approve" }
         : { id: c.id, expected_revision: c.revision, action: "reject", reason: "Arkism 앱 묶음 검토에서 버림" });
       const r = await appApi.request("/v1/memory_candidates/review_batch", { method: "POST", body: JSON.stringify({ scope: state.scope, items }) });
       const failed = (r.items || []).filter((x) => x.status >= 300).length;
@@ -1220,7 +1229,7 @@ export function startApp() {
     });
     // the apply button sits on top and stays there while the list scrolls
     const head = el("div", "batch-head");
-    head.append(el("h2", "", `새 기억 확인 ${list.length}개`), el("p", "lead", "카드마다 저장할지 버릴지 골라 한 번에 반영해요. 버리면 기억하지 않아요."), applyBtn);
+    head.append(el("h2", "", `새 기억 확인 ${list.length}개`), el("p", "lead", "카드마다 저장할지 버릴지 골라 한 번에 반영해요. 버리면 기억하지 않아요."), undecided, applyBtn);
     body.append(head);
     const rest = state.data.candidates.length - list.length;
     body.append(cards, el("p", "meta", rest > 0 ? `반영하면 다음 ${Math.min(rest, BATCH)}개가 이어서 나와요 · 불러온 남은 후보 ${rest}개` : collectionPaging.snapshot("candidates").cursor ? "다음 목록에도 후보가 있어요." : "이게 전부예요."),

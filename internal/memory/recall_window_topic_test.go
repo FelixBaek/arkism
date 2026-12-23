@@ -57,11 +57,11 @@ func TestPeriodQuestionTopic(t *testing.T) {
 }
 
 func TestPeriodQuestionAnswersItsTopic(t *testing.T) {
-	stores := map[string]func(*fixture){"memory": func(*fixture) {}, "postgres": func(f *fixture) { f.svc.Repo = isolatedPostgres(t) }}
+	stores := map[string]func(*testing.T, *fixture){"memory": func(*testing.T, *fixture) {}, "postgres": func(t *testing.T, f *fixture) { f.svc.Repo = isolatedPostgres(t) }}
 	for name, use := range stores {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			use(f)
+			use(t, f)
 			src := f.source()
 			noon := time.Date(2026, 12, 23, 12, 0, 0, 0, recallLocation(""))
 			f.svc.RecallNow = func() time.Time { return noon }

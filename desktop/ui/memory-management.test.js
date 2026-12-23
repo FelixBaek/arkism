@@ -14,6 +14,10 @@ test("approval labels do not turn user speech, trust or old actor names into a h
   const reviewed = { status: "active", approved_by: "owner", review: { receipt_id: "receipt", actor_role: "human", channel: "explicit_review_api", by: "owner", action: "approve" } };
   assert.equal(management.approval(reviewed).state, "review_recorded");
   assert.notEqual(management.approval({ ...reviewed, approved_by: "different" }).state, "review_recorded");
+  // the server's own approval has a receipt too: it is neither a person's check nor an old record without one
+  const own = { status: "active", approved_by: "worker", review: { receipt_id: "receipt", actor_role: "service", channel: "dream", by: "worker", action: "approve", at: "2026-12-23T04:00:00Z" } };
+  assert.deepEqual([management.approval(own).state, management.approval(own).at], ["automatic", "2026-12-23T04:00:00Z"]);
+  assert.equal(management.approval({ ...own, review: { ...own.review, action: "reject" } }).state, "legacy_unknown");
 });
 
 test("deletion completion is a server report with separately unknown external copies", () => {

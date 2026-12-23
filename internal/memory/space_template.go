@@ -49,7 +49,7 @@ func (s *Service) autoApplySpaceTemplate(ctx context.Context, token string, d De
 	if err != nil {
 		return
 	}
-	dormantDefinitions(lines)
+	manualRefresh(lines)
 	isConfig := func(l spaceBundleLine) bool { return l.Section == spaceSectionConfig }
 	if definitionsOnly {
 		lines = slices.DeleteFunc(lines, isConfig)
@@ -73,16 +73,12 @@ func (s *Service) autoApplySpaceTemplate(ctx context.Context, token string, d De
 	}
 }
 
-// dormantDefinitions switches the template's directives off and its mental models to
-// manual refresh, so nothing the template defines acts or spends model budget before
-// a person enables it in this space.
-func dormantDefinitions(lines []spaceBundleLine) {
+// manualRefresh sets the template's mental models to manual refresh, so none spends model
+// budget before a person enables it in this space. Its directives arrive inactive like
+// those of every import (addDefinition).
+func manualRefresh(lines []spaceBundleLine) {
 	for _, l := range lines {
-		switch {
-		case l.Record == nil:
-		case l.Section == colDirectives:
-			l.Record.Status = "inactive"
-		case l.Section == colMentalModels && l.Record.MentalModel != nil:
+		if l.Section == colMentalModels && l.Record != nil && l.Record.MentalModel != nil {
 			r := &l.Record.MentalModel.Refresh
 			r.Mode, r.Cron, r.AfterConsolidation = mmRefreshManual, "", false
 		}

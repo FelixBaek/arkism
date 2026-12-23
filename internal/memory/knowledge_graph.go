@@ -1,14 +1,21 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // Graph relations are explicit human assertions supported by approved memory,
-// not inferred facts. Opaque node IDs avoid copying names into a second store.
+// not inferred facts. Opaque node IDs avoid copying names into a second store: a request may name a
+// named_entity by its name, which is looked up and never stored here. A relation stored before that
+// lookup existed may still hold the name itself as the id; joinedGraph reads it.
 type GraphEntity struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
@@ -52,30 +59,154 @@ type knowledgeGraphStore interface {
 	KnowledgeRelations(context.Context, Scope, GraphEntity, int) ([]KnowledgeRelation, error)
 }
 
+// graphKindStore tells whether any relation of a scope has an end of this kind.
+type graphKindStore interface {
+	HasGraphKind(ctx context.Context, scope Scope, kind string) (bool, error)
+}
+
+// graphNameStore lists the named_entity ends of a scope's relations that are no named entity's id.
+type graphNameStore interface {
+	StoredGraphNames(ctx context.Context, scope Scope) ([]string, error)
+}
+
 var graphLabel = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 var graphID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 func validGraphEntity(e GraphEntity) bool {
 	return graphLabel.MatchString(e.Kind) && graphID.MatchString(e.ID) && !containsSecret(e.ID)
 }
+
+// graphEntityRules are the rules for an end of a relation as a request gives it; a named entity
+// may also be given by its name (namedNode).
+func graphEntityRules(field string, e GraphEntity) []fieldRule {
+	named := e.Kind == namedEntityKind && validEntityName(e.ID) && !strings.ContainsFunc(e.ID, unicode.IsControl)
+	return []fieldRule{
+		{graphLabel.MatchString(e.Kind), field + ".kind", "1 to 64 of a-z, 0-9 and _, starting with a letter; named_entity for a name that memories mention"},
+		{graphID.MatchString(e.ID) || named, field + ".id", "1 to 128 of A-Z, a-z, 0-9, _ and -; only kind named_entity also takes a name, in any language"},
+		noSecretRule(field+".id", e.ID),
+	}
+}
+
 func validKnowledgeEvidence(r Record, ref Ref, scope Scope) bool {
 	return r.Scope == scope && r.ID == ref.ID && r.Revision == ref.Revision && live(r) && !r.ContentErased && r.ApprovedBy != "" && len(r.Sources) > 0
 }
+
 // knowledgeRelationInputError is nil for a well-formed relation, else ErrInvalid naming the field.
 func knowledgeRelationInputError(in KnowledgeRelationInput) error {
-	switch {
-	case !validScope(in.Scope):
-		return invalidf("scope: workspace_id, project_id and user_id are required and must be valid labels")
-	case !validGraphEntity(in.Source), !validGraphEntity(in.Target):
-		return invalidf("source, target: kind must match %s and id %s", graphLabel, graphID)
-	case in.Source == in.Target:
-		return invalidf("target: must differ from source")
-	case !graphLabel.MatchString(in.Relation):
-		return invalidf("relation: must match %s", graphLabel)
-	case in.Evidence.Collection != colMemories || !validRunLabel(in.Evidence.ID, 256) || in.Evidence.Revision < 1:
-		return invalidf("evidence: collection memories, id and revision (the memory's current revision, 1 or more) are required")
+	return checkFields(slices.Concat([]fieldRule{scopeRule(in.Scope)}, graphEntityRules("source", in.Source), graphEntityRules("target", in.Target), []fieldRule{
+		differentEndsRule(in),
+		{graphLabel.MatchString(in.Relation), "relation", "1 to 64 of a-z, 0-9 and _, starting with a letter"},
+		{in.Evidence.Collection == colMemories && validRunLabel(in.Evidence.ID, 256) && in.Evidence.Revision >= 1, "evidence", "collection memories, id and revision (the memory's current revision, 1 or more) are required"},
+	})...)
+}
+
+func differentEndsRule(in KnowledgeRelationInput) fieldRule {
+	return fieldRule{in.Source != in.Target, "target", "must differ from source"}
+}
+
+// namedNode is the named entity an end of a relation means: by its id, or by its exact name or
+// alias. Any other kind is returned as given.
+func (s *Service) namedNode(ctx context.Context, token string, scope Scope, field string, e GraphEntity) (GraphEntity, error) {
+	if e.Kind != namedEntityKind {
+		return e, nil
 	}
-	return nil
+	v, err := s.entityReader(ctx, token, scope, "")
+	if (errors.Is(err, ErrDenied) || errors.Is(err, ErrUnavailable)) && graphID.MatchString(e.ID) {
+		return e, nil // a caller that may not read the names can still use an id
+	}
+	if err != nil || v.entity(e.ID) != nil {
+		return e, err
+	}
+	ids := v.idsNamed(e.ID)
+	switch len(ids) {
+	case 0:
+		return e, invalidf("%s.id: no named entity has this id, name or alias; GET /v1/entities (browse_memory entities) lists them", field)
+	case 1:
+		e.ID = ids[0]
+		return e, nil
+	}
+	return e, invalidf("%s.id: more than one named entity has this name; send the id: %s", field, orList(ids))
+}
+
+// idsNamed are the ids of the entities the caller may see that have this exact name or alias.
+func (v *entityView) idsNamed(name string) []string {
+	ids := []string{}
+	for _, c := range v.g.byKey[entityKey(name)] {
+		if v.entity(c.ID) != nil && !slices.Contains(ids, c.ID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids
+}
+
+// joinedGraph reads relations with every end stored as a name moved to the one entity of that name, so
+// relations recorded by name and by id meet in one node.
+type joinedGraph struct {
+	knowledgeGraphStore
+	ids map[string]string // stored name to entity id
+}
+
+// joinedGraph finds the names stored in the scope's relations. One that no entity, or more than one,
+// has stays a node of its own; so do all of them for a caller that may not read names.
+func (s *Service) joinedGraph(ctx context.Context, token string, scope Scope) (joinedGraph, error) {
+	relations, ok := s.Repo.(knowledgeGraphStore)
+	if !ok {
+		return joinedGraph{}, ErrUnavailable
+	}
+	graph := joinedGraph{relations, map[string]string{}}
+	store, ok := s.Repo.(graphNameStore)
+	if !ok {
+		return graph, nil
+	}
+	names, err := store.StoredGraphNames(ctx, scope)
+	if err != nil || len(names) == 0 {
+		return graph, err
+	}
+	v, err := s.entityReader(ctx, token, scope, "")
+	if errors.Is(err, ErrDenied) {
+		return graph, nil
+	}
+	if err != nil {
+		return graph, err
+	}
+	for _, name := range names {
+		if ids := v.idsNamed(name); len(ids) == 1 {
+			graph.ids[name] = ids[0]
+		}
+	}
+	return graph, nil
+}
+
+func (g joinedGraph) node(e GraphEntity) GraphEntity {
+	if id := g.ids[e.ID]; id != "" && e.Kind == namedEntityKind {
+		e.ID = id
+	}
+	return e
+}
+
+// KnowledgeRelations is the node's relations and those of every name stored for it, each once.
+func (g joinedGraph) KnowledgeRelations(ctx context.Context, scope Scope, node GraphEntity, limit int) ([]KnowledgeRelation, error) {
+	nodes := []GraphEntity{node}
+	for _, name := range slices.Sorted(maps.Keys(g.ids)) {
+		if stored := (GraphEntity{namedEntityKind, name}); g.node(stored) == node {
+			nodes = append(nodes, stored)
+		}
+	}
+	out, seen := []KnowledgeRelation{}, map[KnowledgeRelationInput]bool{}
+	for _, n := range nodes {
+		edges, err := g.knowledgeGraphStore.KnowledgeRelations(ctx, scope, n, limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, edge := range edges {
+			edge.Source, edge.Target = g.node(edge.Source), g.node(edge.Target)
+			if len(out) < limit && !seen[edge.KnowledgeRelationInput] {
+				seen[edge.KnowledgeRelationInput] = true
+				out = append(out, edge)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in KnowledgeRelationInput) (KnowledgeRelation, error) {
@@ -91,6 +222,15 @@ func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in Kno
 		return out, ErrDenied
 	}
 	ctx = context.WithValue(ctx, requestActorKey{}, actor)
+	if in.Source, err = s.namedNode(ctx, token, in.Scope, "source", in.Source); err != nil {
+		return out, err
+	}
+	if in.Target, err = s.namedNode(ctx, token, in.Scope, "target", in.Target); err != nil {
+		return out, err
+	}
+	if err = checkFields(differentEndsRule(in)); err != nil {
+		return out, err
+	}
 	evidence, err := s.Get(ctx, token, colMemories, in.Scope, in.Evidence.ID)
 	if err != nil {
 		return out, err
@@ -132,34 +272,65 @@ func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in Kno
 // independent of the authorized result count; the walk below then rechecks each edge's evidence,
 // so a denied node cannot become a bridge into otherwise accessible parts of the graph.
 func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in KnowledgeGraphInput) (KnowledgeGraphResult, error) {
-	out := KnowledgeGraphResult{Items: []KnowledgeRelation{}, Authority: AuthorityDataOnly}
-	if !validKnowledgeGraphInput(in) {
-		return out, ErrInvalid
-	}
-	if in.MaxDepth == 0 {
-		in.MaxDepth = knowledgeGraphDefaultDepth
-	}
-	if in.Limit == 0 {
-		in.Limit = 20
+	in.MaxDepth, in.Limit = cmp.Or(in.MaxDepth, knowledgeGraphDefaultDepth), cmp.Or(in.Limit, 20)
+	if err := knowledgeGraphInputError(in); err != nil {
+		return KnowledgeGraphResult{}, err
 	}
 	actor, err := s.authorize(ctx, token, "read:memory_relations", in.Scope, "", structuredText(in))
 	if err != nil {
-		return out, err
+		return KnowledgeGraphResult{}, err
 	}
 	ctx = context.WithValue(ctx, requestActorKey{}, actor)
-	store, ok := s.Repo.(knowledgeGraphStore)
-	if !ok {
-		return out, ErrUnavailable
-	}
-	edges, truncated, err := knowledgeSubgraph(ctx, store, in, time.Now())
+	graph, err := s.joinedGraph(ctx, token, in.Scope)
 	if err != nil {
 		return KnowledgeGraphResult{}, err
 	}
-	out.Truncated = truncated
-	if err = s.walkKnowledgeSubgraph(ctx, token, in, edges, &out); err != nil {
+	in.Start = graph.node(in.Start)
+	out, err := s.readKnowledgeGraph(ctx, token, graph, in)
+	if err == nil && len(out.Items) == 0 {
+		// Nothing starts there: the caller may have given a name, or something that is no entity.
+		given := in.Start
+		if in.Start, err = s.knownGraphStart(ctx, token, in); err == nil && in.Start != given {
+			out, err = s.readKnowledgeGraph(ctx, token, graph, in)
+		}
+	}
+	if err != nil {
 		return KnowledgeGraphResult{}, err
 	}
 	return s.fenceKnowledgeGraph(ctx, token, actor, in, out)
+}
+
+// knownGraphStart is the start the caller means, or ErrInvalid saying what to send instead. An
+// entity or kind that has relations, none of which starts here for this caller, is a known start.
+func (s *Service) knownGraphStart(ctx context.Context, token string, in KnowledgeGraphInput) (GraphEntity, error) {
+	if in.Start.Kind == namedEntityKind {
+		return s.namedNode(ctx, token, in.Scope, "start", in.Start)
+	}
+	store, ok := s.Repo.(graphKindStore)
+	if !ok {
+		return in.Start, nil
+	}
+	known, err := store.HasGraphKind(ctx, in.Scope, in.Start.Kind)
+	if err == nil && !known {
+		err = invalidf("start.kind: no relation here uses this kind; use named_entity with an id or name from GET /v1/entities (browse_memory entities)")
+	}
+	return in.Start, err
+}
+
+// readKnowledgeGraph reads the relations around in.Start that the caller may see.
+func (s *Service) readKnowledgeGraph(ctx context.Context, token string, graph joinedGraph, in KnowledgeGraphInput) (KnowledgeGraphResult, error) {
+	out := KnowledgeGraphResult{Items: []KnowledgeRelation{}, Authority: AuthorityDataOnly}
+	store := graph.knowledgeGraphStore
+	if len(graph.ids) > 0 {
+		store = graph // read node by node: the store's own walk knows no names
+	}
+	edges, truncated, err := knowledgeSubgraph(ctx, store, in, time.Now())
+	if err != nil {
+		return out, err
+	}
+	out.Truncated = truncated
+	err = s.walkKnowledgeSubgraph(ctx, token, in, edges, &out)
+	return out, err
 }
 
 // walkKnowledgeSubgraph visits the subgraph breadth-first from in.Start, keeping each edge whose
@@ -234,8 +405,11 @@ func (s *Service) fenceKnowledgeGraph(ctx context.Context, token string, actor D
 	}
 	return out, nil
 }
-func validKnowledgeGraphInput(in KnowledgeGraphInput) bool {
-	return validScope(in.Scope) && validGraphEntity(in.Start) && in.MaxDepth >= 0 && in.MaxDepth <= knowledgeGraphMaxDepth && in.Limit >= 0 && in.Limit <= 50
+
+func knowledgeGraphInputError(in KnowledgeGraphInput) error {
+	return checkFields(slices.Concat([]fieldRule{scopeRule(in.Scope)}, graphEntityRules("start", in.Start), []fieldRule{
+		rangeRule("max_depth", in.MaxDepth, 1, knowledgeGraphMaxDepth), rangeRule("limit", in.Limit, 1, 50),
+	})...)
 }
 func knowledgeEdgeCandidate(edge KnowledgeRelation, scope Scope, node GraphEntity) bool {
 	return edge.Scope == scope && edge.Source == node && validGraphEntity(edge.Target) && edge.Evidence.Collection == colMemories

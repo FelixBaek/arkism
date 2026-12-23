@@ -56,7 +56,7 @@
     const { state, el, button, request, query, notice, render, go, pickFile, saveFile, spaceJob } = ctx;
     const ask = (m, ok) => globalThis.ask(m, ok), askText = (m, v, o) => globalThis.askText(m, v, o), askTyped = (m, match, ok) => globalThis.askTyped(m, match, ok);
     const human = () => state.caps?.actions?.review_decide !== false; // these writes take people only; an agent token never sees them
-    const S = { busy: false, line: "", warn: false, review: false, key: "", view: null, list: null, listErr: "", next: "", preview: null, parts: new Set(["config", "data"]), target: "", find: "", picked: new Set(), newID: "", plan: null,
+    const S = { busy: false, line: "", warn: false, review: [], key: "", view: null, list: null, listErr: "", next: "", preview: null, parts: new Set(["config", "data"]), target: "", find: "", picked: new Set(), newID: "", plan: null,
       docs: null, pickedDocs: new Set(), conflict: "replace" };
     const scopeKey = () => JSON.stringify([state.server, state.scope?.workspace_id, state.scope?.project_id]);
     const enc = encodeURIComponent, data = (node) => { node.dataset.noI18n = ""; return node; }; // server text and ids stay as they are
@@ -67,7 +67,7 @@
     };
     const answer = (at) => (S.line && (S.at || "move") === at ? [el("p", `pg-hint${S.warn ? " warn" : ""}`, S.line)] : []);
     const redraw = () => { if (state.view === "settings" && state.settingsTab === "space") render(false); };
-    const show = (line, warn = false, review = false) => { if (!S.busy) S.at = "move"; Object.assign(S, { line, warn, review }); redraw(); };
+    const show = (line, warn = false, review = []) => { if (!S.busy) S.at = "move"; Object.assign(S, { line, warn, review }); redraw(); };
     const ERR = { access_denied: "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.",
       invalid_request: "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.", payload_too_large: "파일이 너무 커요. 8MB까지 가져올 수 있어요.",
       no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 연결에서 범위를 먼저 정해 주세요.",
@@ -107,16 +107,20 @@
       show(template ? "템플릿 파일 다운로드를 시작했어요. 기억은 빠지고 설정과 규칙·정리 틀만 들어 있어요."
         : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
     });
+    // An imported rule stays off until a person turns it on; the screen says so and leads there.
+    const rulesOff = (r) => (r.directives ? [`새 규칙 ${r.directives}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.`] : []);
+    const candidates = (r) => r.candidates ?? r.imported ?? 0; // a server before this count sends only the total
+    const toReview = (r) => [...(candidates(r) ? [["후보 확인하러 가기", "candidate"]] : []), ...(r.directives ? [["규칙 보러 가기", "rules"]] : [])];
     const importSpace = async () => {
       const bundle = await pickFile(".jsonl,application/x-ndjson", 8 << 20, () => show(ERR.payload_too_large, true));
       if (!bundle) return;
       void run(async () => {
         const path = spacePath();
-        if (!(await ask("이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.", "가져오기"))) return;
+        if (!(await ask("이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.", "가져오기"))) return;
         show("가져오는 중…");
         const job = await spaceJob("imports", await request(`${path}/import`, { method: "POST", body: JSON.stringify({ bundle, import_as: "candidate", document_conflict: S.conflict }) }));
         const r = job.report || {};
-        show(`후보 ${r.imported || 0}개를 가져왔어요. 이미 있는 기억 ${r.merged || 0}개는 건너뛰었고, 받지 않은 것 ${(r.rejected || 0) + (r.skipped || []).reduce((n, x) => n + (x.count || 0), 0)}개예요.`, false, (r.imported || 0) > 0);
+        show([`후보 ${candidates(r)}개를 가져왔어요. 이미 있는 것 ${r.merged || 0}개는 건너뛰었고, 받지 않은 것 ${(r.rejected || 0) + (r.skipped || []).reduce((n, x) => n + (x.count || 0), 0)}개예요.`, ...rulesOff(r)].join("\n"), false, toReview(r));
       });
     };
     // 템플릿 가져오기: pick any bundle, see what it holds, then take only its settings and definitions (as_template)
@@ -136,7 +140,8 @@
         .catch((e) => { throw e?.message === "revision_conflict" ? new Error("conflict") : e; }); // a space with stored settings refuses a template
       const job = await spaceJob("imports", start);
       S.preview = null; void reload();
-      show(`템플릿을 넣었어요. 규칙·정리 틀 ${job.report?.imported || 0}개는 '확인해 주세요'에서 승인해야 쓰여요.`, false, (job.report?.imported || 0) > 0);
+      const r = job.report || {};
+      show(["템플릿을 넣었어요.", ...rulesOff(r)].join("\n"), false, toReview(r));
     });
     function previewCard() {
       const p = S.preview, card = el("div", "d-action sp-preview");
@@ -192,7 +197,7 @@
       g.append(kit.more("자세히 · 템플릿", ...tpl));
       if (S.preview) g.lastElementChild.open = true;
       g.append(...answer("move"));
-      if (S.review) g.append(button("후보 확인하러 가기", "primary", null, () => go("memories", "candidate")));
+      if (S.review.length) { const row = el("div", "v4s-actions"); row.append(...S.review.map(([label, tab], i) => button(label, i ? "" : "primary", null, () => go("memories", tab)))); g.append(row); }
       return g;
     }
 
@@ -282,11 +287,11 @@
       if (!target || target === state.scope?.project_id) { show("복제할 새 공간의 프로젝트 이름을 적어 주세요. 지금 공간과 달라야 해요.", true); return; }
       const parts = [...PARTS, ...MORE_PARTS].map(([k]) => k).filter((k) => S.parts.has(k));
       if (!parts.length) { show("복제할 것을 하나 이상 골라 주세요.", true); return; }
-      if (!(await ask(`이 공간을 ‘${target}’에 복제할까요?\n복제한 기억은 그 공간의 '확인해 주세요'에 후보로 들어가요.`, "복제"))) return;
+      if (!(await ask(`이 공간을 ‘${target}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.`, "복제"))) return;
       show("복제하는 중…");
       const job = await spaceJob("exports", await request(`${spacePath()}/clone`, { method: "POST", body: JSON.stringify({ target: { workspace_id: state.scope.workspace_id, project_id: target }, parts }) }));
       const r = job.report || {};
-      show(`‘${target}’에 후보 ${r.imported || 0}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.`);
+      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.`, ...rulesOff(r)].join("\n"));
       void reload();
     });
     function cloneGroup(kit) {
@@ -372,7 +377,7 @@
     }
 
     function groups(kit) {
-      if (S.key !== scopeKey()) { Object.assign(S, { view: null, list: null, preview: null, line: "", review: false, target: "", find: "", picked: new Set(), newID: "", plan: null, docs: null, pickedDocs: new Set() }); void load().catch(() => {}); }
+      if (S.key !== scopeKey()) { Object.assign(S, { view: null, list: null, preview: null, line: "", review: [], target: "", find: "", picked: new Set(), newID: "", plan: null, docs: null, pickedDocs: new Set() }); void load().catch(() => {}); }
       return [nameGroup(kit), moveGroup(kit), cloneGroup(kit), listGroup(kit)];
     }
     return { groups };

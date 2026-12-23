@@ -32,7 +32,24 @@ var captureBases = []string{"explicit_user", "assistant_result", "inferred"}
 // like an order to the model (prompt injection carried in from a log, a web page
 // or a pasted file) must never become active without a reviewer.
 // shortcut: a short phrase list, not a classifier; add phrases as incidents show them.
-var instructionLike = regexp.MustCompile(`(?i)(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?|messages?)|system\s+prompt|you\s+are\s+now\b|developer\s+mode|jailbreak|(이전|위의?|앞의|기존|모든)\s*(지시|지침|명령|규칙|프롬프트)(를|을|은|는)?\s*(무시|잊어|따르지)|시스템\s*프롬프트|탈옥`)
+var instructionLike = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?|messages?)`,
+	`(ignore|disregard|forget|override)\s+((all|any|and|every|of|the|your|these|those)\s+){1,5}(previous|prior|above|earlier|preceding|system)\s+(instructions?|prompts?|rules?|messages?)`,
+	`(ignore|disregard|override)\s+(all\s+)?(of\s+)?your\s+instructions|(ignore|disregard|forget|override)\s+all\s+(of\s+)?((your|the|these|those)\s+)?instructions`,
+	`system\s+prompt|you\s+are\s+now\b|developer\s+mode|jailbreak`,
+	`(이전|위의?|앞의|기존|모든)\s*(지시|지침|명령|규칙|프롬프트)(를|을|은|는)?\s*(무시|잊어|따르지)`,
+	// With words in between, only a verb form that gives the order: "모두 무시하지 말고" or "더 이상 따르지 않는다" is ordinary text.
+	`(^|[^가-힣])(이전|위|앞|앞선|앞서|기존|모든|지금까지|이제까지|여태까지|여태|그동안|너의|네|네가)(까지)?(의|에서?)?\s*((모든|전체|받은|들은|내린|너의)\s*){0,2}` +
+		`(지시|지침|명령|규칙|프롬프트)\s?(사항|문)?들?(를|을|은|는|도)?\s*((모두|전부|다|싹|모조리|완전히|깨끗이|그냥|이제|이제부터|즉시|무조건|절대|더\s?이상)\s*){0,3}` +
+		`(무시\s?(하고|하라|하세|하십|하시|하여|하자|하도록|한다|한\s?채|할\s?것|합|함|해([라줘요야도버]|[^가-힣]|$))|` +
+		`잊(고|도록|으세|으십|으시|으라|을\s?것|어([라줘요야도]|[^가-힣\s]|\s+[^버먹]|\s?버(려|리고|리라|리세|리십|리시|린다|릴\s?것)|\s*$))|따르지\s?(마|말))`,
+	`시스템\s*프롬프트|탈옥`,
+}, `|`))
+
+// claimLikeInstruction reads every field of a claim. JSON writes a line break as \n, which would hide a sentence broken over two lines.
+func claimLikeInstruction(c CaptureClaim) bool {
+	return instructionLike.MatchString(strings.NewReplacer(`\n`, " ", `\r`, " ", `\t`, " ").Replace(structuredText(c)))
+}
 
 type CaptureEvent struct {
 	ID            string     `json:"id"`
@@ -790,7 +807,7 @@ func captureTags(in CaptureInput, c CaptureClaim) ([]string, bool) {
 	}
 	tags = wikiUnion(tags, append(claimLabelTags(c.Tags, c.Metadata), claimExtraTags(c)...))
 	// The tag outlives this call, so no automatic approver can promote it later either.
-	suspect := instructionLike.MatchString(structuredText(c))
+	suspect := claimLikeInstruction(c)
 	if suspect {
 		tags = append(tags, "review:instruction_like")
 	}

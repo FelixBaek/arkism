@@ -240,7 +240,7 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 			return item, nil
 		}
 	}
-	if instructionLike.MatchString(structuredText(c)) {
+	if claimLikeInstruction(c) {
 		item.Reason = "review_required:instruction_like"
 	}
 	if !slices.Contains(captureKinds, c.Kind) {

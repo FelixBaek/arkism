@@ -387,16 +387,75 @@ func TestSpaceTemplateCarriesDefinitionsForHumansOnly(t *testing.T) {
 	if got := waitSpaceJob(t, f, scopeA, job.ID).Report; got.Imported != 0 || len(scopeRecords(f, colDirectives, scopeB)) != 0 {
 		t.Fatalf("agent clone wrote a directive: %+v", got)
 	}
-	if report := importBundle(t, f, scopeB, bundle, ""); report.Imported != 2 {
+	if report := importBundle(t, f, scopeB, bundle, ""); report.Imported != 2 || report.Directives != 1 || report.MentalModels != 1 || report.Candidates != 0 {
 		t.Fatalf("human import = %+v", report)
 	}
 	got := scopeRecords(f, colDirectives, scopeB)
-	if len(got) != 1 || got[0].Text != in.Rule || got[0].Directive == nil || got[0].Directive.Priority != 7 || got[0].Directive.AppliesTo != "both" || got[0].Status != "active" {
+	if len(got) != 1 || got[0].Text != in.Rule || got[0].Directive == nil || got[0].Directive.Priority != 7 || got[0].Directive.AppliesTo != "both" || got[0].Status != "inactive" {
 		t.Fatalf("imported directive = %+v", got)
 	}
 	models := scopeRecords(f, colMentalModels, scopeB)
 	if len(models) != 1 || models[0].MentalModel == nil || models[0].MentalModel.Query != mm.Query || models[0].MentalModel.Active != nil {
 		t.Fatalf("imported mental model = %+v", models)
+	}
+}
+
+func TestSpaceImportSwitchesRulesOffAndNeverDoublesThem(t *testing.T) {
+	f := newFixture(t)
+	f.activeMemory("keep commits small", "git")
+	on := directiveInput("Units", "Always use metric units.", "both", 7)
+	on.Scope = scopeA
+	off := directiveInput("Tone", "Answer in full sentences.", "context", 3)
+	off.Scope, off.Active = scopeA, ptr(false)
+	for _, in := range []DirectiveInput{on, off} {
+		if _, err := f.svc.CreateDirective(testCtx, f.human, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.svc.CreateMentalModel(testCtx, f.human, MentalModelInput{Scope: scopeA, Title: "Deploy habits", Query: "how do we deploy", Refresh: MentalModelRefresh{Mode: "manual"}}); err != nil {
+		t.Fatal(err)
+	}
+	bundle := exportBundle(t, f, scopeA, SpaceExportInput{})
+	states := func(scope Scope) (out []string) {
+		for _, r := range scopeRecords(f, colDirectives, scope) {
+			out = append(out, r.Directive.Title+" "+r.Status)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if r := importBundle(t, f, scopeB, bundle, "candidate"); r.Candidates != 1 || r.Directives != 2 || r.MentalModels != 1 || r.Imported != 4 {
+		t.Fatalf("import = %+v", r)
+	}
+	if got := states(scopeB); !slices.Equal(got, []string{"Tone inactive", "Units inactive"}) {
+		t.Fatalf("imported rules = %v", got)
+	}
+	if rules, err := f.svc.directives(testCtx, scopeB, "context"); err != nil || len(rules) != 0 {
+		t.Fatalf("an unread rule binds agents: %+v %v", rules, err)
+	}
+	// The person turns one on and makes it more urgent; the file changes neither it nor the count.
+	for _, r := range scopeRecords(f, colDirectives, scopeB) {
+		if r.Directive.Title == "Units" {
+			edit := on
+			edit.Scope, edit.ExpectedRevision, edit.Priority = scopeB, r.Revision, 90
+			if _, err := f.svc.UpdateDirective(testCtx, f.human, r.ID, edit); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if r := importBundle(t, f, scopeB, bundle, "candidate"); r.Imported != 0 || r.Merged != 4 {
+		t.Fatalf("second import = %+v", r)
+	}
+	if got := states(scopeB); !slices.Equal(got, []string{"Tone inactive", "Units active"}) {
+		t.Fatalf("rules after the second import = %v", got)
+	}
+	if r := importBundle(t, f, scopeA, bundle, "approved"); r.Directives != 0 || len(states(scopeA)) != 2 {
+		t.Fatalf("own file doubled the rules: %+v %v", r, states(scopeA))
+	}
+	// import_as=approved is the person's own approval of what was approved there.
+	scopeC := Scope{WorkspaceID: "ws-a", ProjectID: "proj-c"}
+	importBundle(t, f, scopeC, bundle, "approved")
+	if got := states(scopeC); !slices.Equal(got, []string{"Tone inactive", "Units active"}) {
+		t.Fatalf("approved import = %v", got)
 	}
 }
 
