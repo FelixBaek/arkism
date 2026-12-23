@@ -7898,7 +7898,8 @@
  "파일 {0}개 중 {1}개를 다 읽었어요.": "{1} dari {0} file selesai dibaca.",
  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} kandidat berhasil diimpor. {1} yang sudah ada dilewati, dan {2} tidak diterima.",
  "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} aturan baru nonaktif. Baca di Memori › Lihat lebih banyak › Aturan, lalu aktifkan.",
- "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Salin ruang ini ke ‘{0}’?\nMemori masuk sebagai kandidat di 'Mohon dicek' ruang itu, dan aturan masuk dalam keadaan nonaktif."
+ "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Salin ruang ini ke ‘{0}’?\nMemori masuk sebagai kandidat di 'Mohon dicek' ruang itu, dan aturan masuk dalam keadaan nonaktif.",
+ "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Pilih sendiri untuk {0} dengan tingkat risiko “Hati-hati”. Jika tidak dipilih, tetap ada di daftar."
  },
  "fallback": [
  "현재 순위 기준 보기",
