@@ -44,8 +44,11 @@ services:
     # The same embedding model the desktop app uses. The first start downloads it (about 640 MB).
     # With ARKISM_EMBEDDER=none nothing is downloaded; the service stays for its network and ports.
     image: ollama/ollama:0.40.22
-    entrypoint: ["/bin/sh", "-c", "[ $$ARKISM_EMBEDDER != none ] || exec ollama serve; ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen3-embedding:0.6b && wait"]
-    environment: {ARKISM_EMBEDDER: "${ARKISM_EMBEDDER:-ollama}"}
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen3-embedding:0.6b && wait"]
+    environment:
+      # Keep the model in memory (about 1.2 GB). Ollama drops it after 5 idle minutes by default, and the next
+      # search, the one a new agent session waits for, then takes 2 to 3 seconds instead of a tenth.
+      OLLAMA_KEEP_ALIVE: ${ARKISM_EMBED_KEEP_ALIVE:--1}
     volumes: [models:/root/.ollama]
     ports:   # the API and the remote MCP listen inside this network
       - "${ARKISM_API_BIND:-127.0.0.1}:8091:8091"
@@ -98,6 +101,18 @@ services:
     environment:
       <<: *embedding
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
+  retention:
+    # Deletes access records (audit events) and model call and search traces older than these days, once a
+    # day; 0 keeps them all. Memories and their sources are never touched.
+    image: arkism-server
+    command: retention
+    environment:
+      MEMORY_AUDIT_RETENTION_DAYS: ${MEMORY_AUDIT_RETENTION_DAYS:-30}
+      ARKISM_LLM_TRACE_RETENTION_DAYS: ${ARKISM_LLM_TRACE_RETENTION_DAYS:-30}
+      ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS: ${ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS:-30}
+    volumes: [secrets:/var/lib/arkism/secrets]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
   mcp:

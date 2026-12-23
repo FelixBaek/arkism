@@ -1,8 +1,9 @@
 #!/bin/sh
-# arkism-entrypoint setup|api|worker|mcp|health|rotate|retention
+# arkism-entrypoint setup|api|worker|retention|mcp|health
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
 #   api     the HTTP API on 0.0.0.0:8091
 #   worker  embeddings, dreams and maintenance
+#   retention  once a day, delete access records and traces past their days (guide/server.md)
 #   mcp     the remote MCP on 0.0.0.0:8787 (docs/guides/remote-mcp.md)
 #   rotate  [owner|agent|worker]: a new token in place of the current one (default owner)
 #   retention  [preview|execute]: count or delete old audit events, model call and recall traces
@@ -156,6 +157,17 @@ worker)
 	app_env
 	serve -worker
 	;;
+retention)
+	# Only the schema owner may delete audit rows, so this is not the worker's job. Without it they grow forever.
+	trap 'exit 0' TERM INT
+	while :; do
+		wait_db
+		MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" memoryd -audit-expiry execute ||
+			echo "retention did not finish; it runs again in a day" >&2
+		sleep 86400 &
+		wait $!
+	done
+	;;
 mcp)
 	[ -s "$SECRETS/mcp.token" ] || secret mcp.token > /dev/null
 	ARKISM_URL=${ARKISM_URL:-http://api:8091} ARKISM_TOKEN_FILE="$SECRETS/agent.token" ARKISM_MCP_HTTP_TOKEN_FILE="$SECRETS/mcp.token" \
@@ -183,7 +195,7 @@ health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|api|worker|mcp|rotate|retention" >&2
+	echo "usage: arkism-entrypoint setup|api|worker|retention|mcp" >&2
 	exit 2
 	;;
 esac

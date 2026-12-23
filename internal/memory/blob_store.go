@@ -38,11 +38,14 @@ func (s blobStore) locked(ctx context.Context, fn func(*lockedBlobs) error) erro
 		return ErrInvalid
 	}
 	info, err := os.Lstat(s.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.Join(&StoreProblem{"MEMORY_BLOB_DIRECTORY does not exist; create it with mode 0700 for the user that runs memoryd", ErrUnavailable}, err)
+	}
 	if err != nil {
 		return err
 	}
 	if !info.IsDir() {
-		return ErrInvalid
+		return &StoreProblem{"MEMORY_BLOB_DIRECTORY is not a directory", ErrInvalid}
 	}
 	root, err := os.OpenRoot(s.dir)
 	if err != nil {
@@ -56,7 +59,9 @@ func (s blobStore) locked(ctx context.Context, fn func(*lockedBlobs) error) erro
 	if !os.SameFile(info, opened) {
 		return ErrInvalid
 	}
-	if err = privateBlobRoot(root, opened); err != nil {
+	if err = privateBlobRoot(root, opened); errors.Is(err, ErrInvalid) {
+		return &StoreProblem{"MEMORY_BLOB_DIRECTORY must belong to the user that runs memoryd and be closed to everyone else (chmod 700)", ErrInvalid}
+	} else if err != nil {
 		return err
 	}
 	lock, err := openPrivateBlob(root, ".lock", os.O_CREATE|os.O_RDWR, 0600)

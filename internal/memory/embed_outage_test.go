@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -158,5 +159,34 @@ func TestPostgresReindexRequeuesFailedEmbeddingsOnce(t *testing.T) {
 	again, e := p.EnqueueReindex(ctx, "test:other-space:1024d")
 	if e != nil || again != 0 {
 		t.Fatal("second run queued again", again, e)
+	}
+}
+
+// stuckEmbedder answers only when its caller gives up, like a model server that is loading or starved.
+type stuckEmbedder struct{ space string }
+
+func (e stuckEmbedder) Embed(ctx context.Context, _ []string, _ string) ([]Embedding, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (e stuckEmbedder) Space() string { return e.space }
+
+// A slow embedder must cost a search its vector lane, not the whole answer: the hooks give up after 8 seconds.
+func TestSearchAnswersByKeywordWhenTheEmbedderIsStuck(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	f.svc.Repo = p
+	want := f.digestMemory("decision", "The nightly export runs from the lighthouse server.")
+	f.svc.Embedder = stuckEmbedder{f.emb.Space()}
+	defer func(d time.Duration) { queryEmbedBudget = d }(queryEmbedBudget)
+	queryEmbedBudget = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(testCtx, 8*time.Second)
+	defer cancel()
+	out, err := f.svc.Search(ctx, f.human, SearchInput{Scope: scopeA, Query: "lighthouse server export", Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Items) != 1 || out.Items[0].ID != want.ID || !slices.Contains(out.Degraded, "memory_vector_unavailable") {
+		t.Fatalf("items %+v degraded %v", out.Items, out.Degraded)
 	}
 }

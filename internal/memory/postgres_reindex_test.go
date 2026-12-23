@@ -131,3 +131,42 @@ func TestPostgresEnqueueSingleMemoryReindexConcurrentRetry(t *testing.T) {
 		t.Fatalf("cross-scope repair n=%d err=%v", n, err)
 	}
 }
+
+// The start-up warning counts only what a reindex can fix: rows that never get a vector must not keep it on.
+func TestPostgresEmbeddingSpaceCountReachesZero(t *testing.T) {
+	p, scope := openPostgresListsTest(t)
+	ctx := context.Background()
+	const space = "test:space:1024d"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	row := func(id, kind string) Record {
+		return Record{ID: scope.ProjectID + "-" + id, Scope: scope, Kind: kind, Status: statusActive, Revision: 1, Text: "text", CreatedAt: now, UpdatedAt: now}
+	}
+	count := func() int {
+		t.Helper()
+		n, err := p.CountOutsideEmbeddingSpace(ctx, space)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	unverified := row("unverified", "reflection")
+	unverified.Reflection = &Reflection{Outcome: "failed", Lesson: "not verified"}
+	draft := row("draft", "wiki_page")
+	draft.Wiki = &WikiRecord{Page: &WikiPage{}}
+	insertPGRecords(t, p, "sources", row("note", "note"), row("message", "message"))
+	insertPGRecords(t, p, colReflections, unverified)
+	insertPGRecords(t, p, colWikiPages, draft)
+	if n := count(); n != before {
+		t.Fatalf("rows that never get a vector were counted: %d, was %d", n, before)
+	}
+	reviewed, verified := row("reviewed", "wiki_page"), row("verified", "reflection")
+	reviewed.Wiki = &WikiRecord{Page: &WikiPage{Reviewed: &WikiBody{}}}
+	verified.Reflection = &Reflection{Verified: true}
+	insertPGRecords(t, p, "sources", row("talk", conversationSourceKind))
+	insertPGRecords(t, p, colReflections, verified)
+	insertPGRecords(t, p, colWikiPages, reviewed)
+	if n := count(); n != before+3 {
+		t.Fatalf("rows waiting for a vector = %d, want %d", n, before+3)
+	}
+}

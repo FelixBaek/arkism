@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"time"
@@ -26,7 +25,7 @@ func spaceKeysFromEnv(getenv func(string) string) (*memory.SpaceKeys, error) {
 	if raw := getenv("MEMORY_SESSION_ARCHIVE_KEY"); raw != "" {
 		archive, err := hex.DecodeString(raw)
 		if err != nil || len(archive) != 32 {
-			return nil, errors.New("MEMORY_SESSION_ARCHIVE_KEY must be 32 bytes of hex")
+			return nil, daemonUsageError{"MEMORY_SESSION_ARCHIVE_KEY must be 32 bytes of hex"}
 		}
 		if derived, err = memory.DeriveSpaceKEK(archive); err != nil {
 			return nil, err
@@ -42,7 +41,7 @@ func spaceKeysFromEnv(getenv func(string) string) (*memory.SpaceKeys, error) {
 	}
 	if current == nil {
 		if previous != nil {
-			return nil, errors.New("MEMORY_KEK_PREVIOUS needs MEMORY_KEK")
+			return nil, daemonUsageError{"MEMORY_KEK_PREVIOUS needs MEMORY_KEK"}
 		}
 		if derived == nil {
 			return nil, nil
@@ -65,7 +64,7 @@ func envKEK(getenv func(string) string, name string) ([]byte, error) {
 	}
 	key, err := memory.ParseSpaceKEK(raw)
 	if err != nil {
-		return nil, errors.New(name + " must be 32 bytes of base64")
+		return nil, daemonUsageError{name + " must be 32 bytes of base64"}
 	}
 	return key, nil
 }
@@ -91,7 +90,7 @@ func rewrapSpaceKeys(ctx context.Context, store spaceKeyRewrapper, out io.Writer
 		return err
 	}
 	if report.Failed > 0 {
-		return errors.New("some namespace keys open under no held KEK; set MEMORY_KEK_PREVIOUS to the key they were wrapped with")
+		return daemonUsageError{"some namespace keys open under no held KEK; set MEMORY_KEK_PREVIOUS to the key they were wrapped with"}
 	}
 	return nil
 }

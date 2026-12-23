@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -55,15 +54,15 @@ func serverLLMKeyFile(file, inline string) (string, error) {
 	}
 	info, err := os.Stat(file)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
-		return "", errors.New("SKILL_LLM_API_KEY_FILE is not a readable key file")
+		return "", daemonUsageError{"SKILL_LLM_API_KEY_FILE is not a readable key file"}
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return "", errors.New("SKILL_LLM_API_KEY_FILE is not a readable key file")
+		return "", daemonUsageError{"SKILL_LLM_API_KEY_FILE is not a readable key file"}
 	}
 	key := strings.TrimSpace(strings.TrimPrefix(string(raw), "\ufeff"))
 	if key == "" || strings.ContainsAny(key, "\r\n") {
-		return "", errors.New("SKILL_LLM_API_KEY_FILE must hold one key")
+		return "", daemonUsageError{"SKILL_LLM_API_KEY_FILE must hold one key"}
 	}
 	return key, nil
 }

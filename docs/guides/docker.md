@@ -8,7 +8,7 @@ Quick start on a Linux host with Docker Engine and the Compose plugin (the same 
 git clone --depth 1 https://github.com/FelixBaek/arkism.git && cd arkism
 printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)" > deploy/docker/.env   # or copy env.example and edit it
 docker compose -f deploy/docker/compose.yaml build
-docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker mcp
+docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker retention mcp
 curl -fsS http://127.0.0.1:8091/healthz                                          # the API answers
 docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token    # the generated owner token
 ```
@@ -24,75 +24,6 @@ The first start downloads the embedding model, so `up` can take several minutes.
 - `api` applies new schema on start (`ARKISM_AUTO_MIGRATE=0` turns it off).
 - Tokens are created once in the `secrets` volume and never printed. To read one for a client:
   `docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token` (the app), `agent.token` (agents), `mcp.token` (remote MCP callers).
-- Tokens are valid for 90 days. The server renews its own worker token when 30 days are left; you renew the owner and agent tokens (see below).
-- Back up the `db`, `secrets` and `blobs` volumes together (see below).
-
-## More settings
-
-Every setting in [server mode](../../guide/server.md#configuration) works here too. Put it in `deploy/docker/server.env`, one `NAME=value` a line, and run `up -d` again. The API and the worker read this file; it needs Docker Compose 2.24 or newer. For example, a server model:
-
-```sh
-ARKISM_WIKI=on
-SKILL_LLM_ENDPOINT_URL=https://api.example.com/v1/chat/completions
-SKILL_LLM_API_KEY=...
-SKILL_LLM_MODEL=...
-```
-
-The names `compose.yaml` sets itself (for example `MEMORY_EMBEDDER` or `MEMORY_CANDIDATE_DAILY_LIMIT`) win over this file; change those in `.env`. Keep both files out of Git: in a clone, add `deploy/docker/.env` and `deploy/docker/server.env` to `.git/info/exclude`.
-
-## Delete old logs
-
-Audit events, model call traces and recall traces (they hold the search questions) stay until you delete them. This counts and deletes the ones older than 30 days:
-
-```sh
-docker compose -f deploy/docker/compose.yaml exec -T api arkism-entrypoint retention           # count only
-docker compose -f deploy/docker/compose.yaml exec -T api arkism-entrypoint retention execute   # delete
-```
-
-Nothing runs it for you. For a daily run, add a cron line on the host with the second command and the full path of `compose.yaml`:
-
-```
-10 4 * * * docker compose -f /path/to/arkism/deploy/docker/compose.yaml exec -T api arkism-entrypoint retention execute
-```
-
-`MEMORY_AUDIT_RETENTION_DAYS`, `ARKISM_LLM_TRACE_RETENTION_DAYS` and `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` in `server.env` change the days for each; `0` keeps that kind for ever.
-
-## Back up and restore
-
-Three volumes belong together: `arkism_db` (the database), `arkism_secrets` (the tokens, the database passwords and the key for stored session originals) and `arkism_blobs` (attached files). The API does not start when the files are missing or come from another database. Copy them while the stack is stopped, so that they show the same moment:
-
-```sh
-mkdir -p backup && chmod 700 backup
-docker compose -f deploy/docker/compose.yaml stop
-for v in db secrets blobs; do
-  docker run --rm -v arkism_$v:/from:ro -v "$PWD/backup:/to" debian:bookworm-slim tar -C /from --numeric-owner -czpf /to/$v.tar.gz . || echo "backup of $v FAILED"
-done
-docker compose -f deploy/docker/compose.yaml up -d
-```
-
-Add your `--profile` to these commands if you use one. Copy the `backup` folder to another machine, and encrypt it: it holds every secret of the server. Keep `.env` and `server.env` with it.
-
-To restore on a host without an Arkism stack, put `.env` and `server.env` back and unpack into new volumes before the first start:
-
-```sh
-docker compose -f deploy/docker/compose.yaml create   # makes the empty volumes
-for v in db secrets blobs; do
-  docker run --rm -v arkism_$v:/to -v "$PWD/backup:/from:ro" debian:bookworm-slim tar -C /to --numeric-owner -xzpf /from/$v.tar.gz || echo "restore of $v FAILED"
-done
-docker compose -f deploy/docker/compose.yaml up -d
-```
-
-Never unpack over a volume that is in use. Deletions made after the backup come back with it; [backup and restore](../../guide/backup-restore.md) explains how to replay them. Try a restore once on a spare machine before you rely on it: these commands have not been run in this repository's checks.
-
-## Renew tokens
-
-Every token stops working 90 days after it was made. The worker token is only used inside the stack, so `setup` and `api` renew it for you, also while the server keeps running; the API and the worker then start again by themselves.
-
-The owner and agent tokens are copied to your apps and agents, so they are never replaced without you. From 30 days before the end, `docker compose -f deploy/docker/compose.yaml logs setup api` shows a warning with the days left. Then run:
-
-```sh
-docker compose -f deploy/docker/compose.yaml exec api arkism-entrypoint rotate owner   # or: rotate agent
-docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token          # the new token
-```
-
-The old token stops working at once: put the new one in every app and agent that used it, also in `/srv/arkism/config/owner.token` if the desktop app connects over SSH. The command works after the 90 days too, and permissions stay as they are. If it is cut off, run it again; it finishes the same rotation. The remote MCP of this stack reads the new agent token by itself, and `mcp.token` does not expire.
+- `retention` deletes access records (audit events) and model call and search traces older than 30 days, once a day. Set `MEMORY_AUDIT_RETENTION_DAYS`, `ARKISM_LLM_TRACE_RETENTION_DAYS` or `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` in `.env` for another number of days; `0` keeps them all. Memories and their sources are never touched. An install made before this service existed starts it with the next `up -d`; to see first what it would delete:
+  `docker compose -f deploy/docker/compose.yaml run --rm --entrypoint sh retention -c 'MEMORY_DATABASE_URL="postgres://arkism_init:$(cat secrets/init.pass)@db:5432/arkism?sslmode=disable" memoryd -audit-expiry preview'`.
+- Back up the `db`, `secrets` and `blobs` volumes together: `blobs` holds uploaded files, and the archive key in `secrets` decrypts the stored session originals.

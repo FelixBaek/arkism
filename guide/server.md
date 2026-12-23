@@ -361,6 +361,7 @@ wiki. What a person approves and how is described in
    | `ARKISM_OTLP_METRICS_ENDPOINT`, `ARKISM_OTLP_METRICS_INTERVAL` | Metrics export (see [Metrics](#metrics)). Off by default |
    | `ARKISM_PROMETHEUS`, `ARKISM_PROMETHEUS_TOKEN` | `GET /metrics/prometheus` (see [Metrics](#metrics)). Off by default |
    | `ARKISM_LLM_TRACE_OPERATIONS`, `ARKISM_LLM_TRACE_EXCLUDE_OPERATIONS` | Which model call operations get a trace row (see [Model call traces](#model-call-traces)). Empty records all |
+   | `MEMORY_AUDIT_RETENTION_DAYS` | Days access records (audit events) are kept by `memoryd --audit-expiry execute` (default `30`, `0` keeps them all). The Docker install and the desktop app run it once a day; on a server installed by hand, enable a daily timer (`deploy/systemd/arkism-audit-retention.*`), or the database keeps growing |
    | `ARKISM_LLM_TRACE_RETENTION_DAYS` | Days model call traces are kept by `memoryd --audit-expiry execute` (default `30`) |
    | `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | The same for recall traces, which hold the search questions (default `30`). `0` keeps them, here and in the two other retention settings |
    | `MEMORY_MODEL_BUDGET_POLICY` | One line of JSON with a spending limit for service principals in one space (see `ModelBudgetPolicy` in `internal/memory/model_budget.go`). Unset means no limit of this kind |
