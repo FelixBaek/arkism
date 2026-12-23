@@ -14,7 +14,7 @@ test.before(async () => {
   app = await boot({
     stored: { "arkism.mode": "choose" },
     invoke: {
-      agents_setup: { ok: true, at: "2026-10-30T00:00:00Z", summary: { installed: true, backup: "/home/me/.arkism/backup/20261030", files: ["/home/me/.claude/settings.json", "/home/me/.codex/config.toml"] } },
+      agents_setup: { ok: true, at: "2026-10-30T00:00:00Z", summary: { installed: true, backup: "/home/me/.arkism/backup/20261030", agents: ["claude_code", "codex"], files: ["/home/me/.claude/settings.json", "/home/me/.codex/config.toml"] } },
       import_agent_memories: (a) => (a.dryRun ? { statements: 3, files: 1 } : { candidates: 3 }),
       autostart_set: null,
       local_location_set: () => ({ path: "/home/me/.local/share/arkism/runtime", next: "/home/me/.local/share/arkism/runtime", default: "/home/me/.local/share/arkism/runtime", default_has_data: false })
@@ -69,4 +69,18 @@ test("first run: 시작 opens an empty 홈 with the start checklist", async () =
   off.click(); await app.settle(100);
   assert.ok(app.calls.some(([c, a]) => c === "autostart_set" && a.on === false));
   assert.match(t(app.$("#table")), /켜지지 않아요/);
+});
+
+test("first run: an agent the app connects later turns up on the open card within a minute, and a file it could not edit is named", async () => {
+  app.fake.agents_setup = { ok: true, at: 2, summary: { installed: true, backup: "", files: [], agents: ["claude_code", "codex"], skipped: ["/home/me/.gemini/settings.json"] } };
+  await app.settle(60000);
+  const home = t(app.$("#table"));
+  assert.match(home, /일부만 연결됨/);
+  assert.match(home, /\/home\/me\/\.gemini\/settings\.json/);
+  app.fake.agents_setup = { ok: true, at: 3, summary: { installed: true, backup: "", files: [], agents: [], skipped: ["/home/me/.gemini/settings.json"] } };
+  await app.settle(60000);
+  assert.match(t(app.$("#table")), /연결 안 됨/, "nothing is connected, so not 'partly'");
+  app.fake.agents_setup = { ok: true, at: 4, summary: { installed: true, backup: "/home/me/.config/arkism/backups/2", files: ["/home/me/.gemini/settings.json"], agents: ["claude_code", "codex", "gemini"] } };
+  await app.settle(60000);
+  assert.match(t(app.$("#table")), /Claude Code · Codex · Gemini CLI에 Arkism을 이었어요/);
 });

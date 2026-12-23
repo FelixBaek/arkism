@@ -396,7 +396,7 @@
 .home-start-list .start-agent-text { flex: 1 1 280px; }
 .home-start-list .start-agent-text .mono { word-break: break-all; }
 .start-autostart .link-btn { margin-left: 4px; }
-.home-start-list .start-agent-text small { white-space: normal; overflow: visible; }
+.home-start-list .start-agent-text small { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 
 /* 둘 다 지우기 confirm (1408:3366): a small card above the buttons, not a full dialog */
 .detail-body .actions:has(> .tidy-confirm) { position: relative; }

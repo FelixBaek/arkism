@@ -2518,7 +2518,7 @@ export function startApp() {
     skillCategory: (sk) => pages.categoryOf(sk)?.name || "", isPage: (v) => pages.views[v] || crew.pages[v], settingsTabs: () => [...shell.MENUS.settings.tabs, ...shell.MENUS.settings.more], openRecord: openIntelligenceRecord,
     openSettings: (tab) => { if (tab) state.settingsTab = tab; go("settings"); }, sshLabel: appConnection.sshLabel, sshErrorText: appConnection.sshErrorText, useLocal: appConnection.useLocal, lock: appConnection.lock, reconnect: appConnection.reconnect });
   const homeChecks = window.ArkismHomeChecks({ count: serverCount, state, request: appApi.request, query: appApi.query, go, ago, render }); // 홈 › 기억 처리 멈춤 · 지식 줄 (home-checks.js)
-  const homeStart = window.ArkismHomeStart.create({ state, el, button, render, notice, tauri, ask: (...a) => window.ask(...a), openSettings: (tab) => { state.settingsTab = tab; go("settings"); } }); // 홈 › 시작하기 · 기억 뽑을 모델 (home-start.js)
+  const homeStart = window.ArkismHomeStart.create({ state, el, button, render, notice, tauri, ask: (...a) => window.ask(...a), openSettings: (tab) => { state.settingsTab = tab; go("settings"); }, openAnalysis: () => window.dispatchEvent(new CustomEvent("arkism:open-overview-window", { detail: { key: "extract" } })) }); // 홈 › 시작하기 · 기억 뽑을 모델 (home-start.js)
   home.wireSearch();
   shell = window.ArkismShell({ state, $, el, go, render, memoryCheck: memoryList, reviewTotal });
   $("#status-toggle").addEventListener("click", () => renderStatusCard()); // after shell.js opened it: show what is known now
