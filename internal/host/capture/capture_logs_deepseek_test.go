@@ -83,7 +83,8 @@ func TestLogsCaptureDeepseekSessions(t *testing.T) {
 		t.Fatal("answered later", n)
 	}
 	// Paused or excluded: nothing.
-	write(append(lines, user("m5", "새 말", now), assistant("응", now), turnEnd("completed", now))...)
+	lines = append(lines, user("m5", "멈춘 동안 쓴 말", now), assistant("응", now), turnEnd("completed", now))
+	write(lines...)
 	os.WriteFile(settings, []byte(`{"paused":true}`), 0o600)
 	if n, _ := logsCaptureFrom(root, deepseekChatFile, deepseekChat, now); n != 0 {
 		t.Fatal("paused captured", n)
@@ -93,6 +94,10 @@ func TestLogsCaptureDeepseekSessions(t *testing.T) {
 		t.Fatal("excluded captured", n)
 	}
 	os.WriteFile(settings, []byte(`{}`), 0o600)
+	if n, _ := logsCaptureFrom(root, deepseekChatFile, deepseekChat, now); n != 0 {
+		t.Fatal("typed while paused, captured after resuming", n)
+	}
+	write(append(lines, user("m6", "새 말", now), assistant("응", now), turnEnd("completed", now))...)
 	if n, _ := logsCaptureFrom(root, deepseekChatFile, deepseekChat, now); n != 1 {
 		t.Fatal("resumed", n)
 	}

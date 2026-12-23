@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -202,6 +203,56 @@ func TestCaptureReflectRunSkipsHeadlessAndKeepsGoingPastAFailure(t *testing.T) {
 	}
 	if !found {
 		t.Fatal(events)
+	}
+}
+
+func TestCaptureReflectLeavesOutPausedAndExcludedChats(t *testing.T) {
+	dir := capFake(t)
+	projects := reflectDirs(t)
+	reflectServer(t)
+	settings, work := filepath.Join(dir, "capture.json"), filepath.Join(dir, "secret")
+	os.MkdirAll(work, 0o755)
+	row := func(folder, text string) string {
+		return dumps(host.Obj{{Key: "type", Value: "user"}, {Key: "entrypoint", Value: "cli"}, {Key: "cwd", Value: folder}, {Key: "message", Value: host.Obj{{Key: "content", Value: text}}}})
+	}
+	var sent string
+	llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) { sent += user; return []any{}, nil }
+	run := func() {
+		t.Helper()
+		if err := reflectRun(false, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	excluded := writeSession(t, projects, "excluded", row(work, "비밀 하나"), row(work, "비밀 둘"))
+	open := writeSession(t, projects, "open", row(dir, "말 하나"), row(dir, "말 둘"))
+	capZcodeDB = filepath.Join(dir, "zcode.sqlite")
+	db, err := sqlite.Open(capZcodeDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := `{"role":"user","semantics":{"origin":"real_user"}}`
+	err = db.Exec(`CREATE TABLE session (id, time_updated, task_type, parent_id, directory); CREATE TABLE message (id, session_id, sequence, data); CREATE TABLE part (message_id, sequence, data);
+		INSERT INTO session VALUES ('z', ` + strconv.FormatInt(int64(timeNow()*1000), 10) + `, 'interactive', NULL, '` + work + `');
+		INSERT INTO message VALUES ('m1', 'z', 0, '` + data + `'), ('m2', 'z', 1, '` + data + `');
+		INSERT INTO part VALUES ('m1', 0, '{"type":"text","text":"비밀 셋"}'), ('m2', 0, '{"type":"text","text":"비밀 넷"}')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(settings, []byte(`{"exclude":["`+filepath.ToSlash(work)+`"]}`), 0o600)
+	run()
+	if !strings.Contains(sent, "말 둘") || strings.Contains(sent, "비밀") {
+		t.Fatal(sent)
+	}
+	os.WriteFile(settings, []byte(`{"paused":true}`), 0o600)
+	appendRows(t, open, row(dir, "비밀 다섯"), row(dir, "비밀 여섯"))
+	run()
+	os.WriteFile(settings, []byte(`{}`), 0o600)
+	appendRows(t, open, row(dir, "뒤 하나"), row(dir, "뒤 둘"))
+	appendRows(t, excluded, row(dir, "뒤 셋"), row(dir, "뒤 넷"))
+	run()
+	if !strings.Contains(sent, "뒤 둘") || !strings.Contains(sent, "뒤 넷") || strings.Contains(sent, "비밀") {
+		t.Fatal(sent)
 	}
 }
 

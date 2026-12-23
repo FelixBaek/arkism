@@ -498,6 +498,72 @@ func enqueue(job map[string]any) error {
 
 func client() string { return host.Env("ARKISM_CLIENT", "server") }
 
+// sessionReadState is how far a session's transcript was read, with the file that keeps it.
+func sessionReadState(sid string) (stateFile string, state host.Obj, offset int64, err error) {
+	if err := os.MkdirAll(sessionsDir(), 0o700); err != nil {
+		return "", nil, 0, err
+	}
+	stateFile = filepath.Join(sessionsDir(), sha256Hex([]byte(sid))[:32]+".json")
+	state = host.Obj{{Key: "offset", Value: 0}, {Key: "turns", Value: 0}}
+	if raw, err := os.ReadFile(stateFile); err == nil {
+		v, err := loadsOrdered(raw)
+		if err != nil {
+			return "", nil, 0, err
+		}
+		if o, ok := v.(host.Obj); ok {
+			state = o
+		}
+	}
+	off, _ := state.Get("offset")
+	offset, ok := host.Int(off)
+	if !ok {
+		return "", nil, 0, fmt.Errorf("%w: offset", errType)
+	}
+	return stateFile, state, offset, nil
+}
+
+// passOver keeps what was typed while Arkism stayed out of a session from being read once it is
+// back: a turn that ends moves the read position past it, and a prompt marks its turn.
+func passOver(data map[string]any) (err error) {
+	defer recovered(&err)
+	name, sid, transcript := data["hook_event_name"], sstr(data["session_id"]), sstr(data["transcript_path"])
+	if capOnPrompt || sid == "" || transcript == "" || name != "UserPromptSubmit" && name != "Stop" && name != "SessionEnd" {
+		return nil
+	}
+	stateFile, state, offset, err := sessionReadState(sid)
+	if err != nil {
+		return err
+	}
+	if name == "UserPromptSubmit" {
+		state.Set("skipped", timeNow())
+	} else {
+		if !exists(transcript) {
+			return nil
+		}
+		end, err := eachLine(transcript, offset, func([]byte, int64) error { return nil })
+		if err != nil {
+			return err
+		}
+		state.Set("offset", end)
+		state.Del("skipped")
+	}
+	return atomicWrite(stateFile, host.MustDumps(state, host.DumpOpts{}))
+}
+
+// typedSinceBack keeps the users' texts written after the settings let Arkism back in; none when
+// the settings do not say (nothing changed in them since the prompt it stayed out of).
+func typedSinceBack(users []any, skipped any) []any {
+	back, kept := captureSettingsChanged(), []any{}
+	last, _ := num(skipped)
+	for _, u := range users {
+		at, err := time.Parse(time.RFC3339Nano, str(u.(map[string]any)["at"]))
+		if err == nil && float64(back.UnixNano())/1e9 > last && at.After(back) {
+			kept = append(kept, u)
+		}
+	}
+	return kept
+}
+
 // sessionCapture spools the user turns a Stop or SessionEnd hook has not seen yet.
 func sessionCapture(hook map[string]any, kind string) error {
 	sid, _ := or(hook["session_id"], "").(string)
@@ -505,42 +571,32 @@ func sessionCapture(hook map[string]any, kind string) error {
 	if sid == "" || transcript == "" || !exists(transcript) {
 		return nil
 	}
-	if err := os.MkdirAll(sessionsDir(), 0o700); err != nil {
+	stateFile, state, offset, err := sessionReadState(sid)
+	if err != nil {
 		return err
-	}
-	stateFile := filepath.Join(sessionsDir(), sha256Hex([]byte(sid))[:32]+".json")
-	state := host.Obj{{Key: "offset", Value: 0}, {Key: "turns", Value: 0}}
-	if raw, err := os.ReadFile(stateFile); err == nil {
-		v, err := loadsOrdered(raw)
-		if err != nil {
-			return err
-		}
-		if o, ok := v.(host.Obj); ok {
-			state = o
-		}
 	}
 	// Where a session ended is not saved: such notes are stale by the next session.
 	var context any
 	if capOrigin == "claude_code" {
-		var err error
 		if context, err = evClaudeContext(transcript, capProjects, sid, client()); err != nil {
 			return err
 		}
-	}
-	off, _ := state.Get("offset")
-	offset, ok := host.Int(off)
-	if !ok {
-		return fmt.Errorf("%w: offset", errType)
 	}
 	users, assistant, end, _, err := readNew(transcript, offset, context)
 	if err != nil {
 		return err
 	}
+	window := sessionProcessorOn() && end > offset
+	if skipped, _ := state.Get("skipped"); truthy(skipped) {
+		// A prompt of these turns was typed while Arkism stayed out: only what came after that is read.
+		users, assistant, window = typedSinceBack(users, skipped), "", false
+		state.Del("skipped")
+	}
 	t, _ := state.Get("turns")
 	turns, _ := host.Int(t)
 	turns += int64(len(users))
 	state.Set("turns", turns)
-	if len(users) > 0 || sessionProcessorOn() && end > offset {
+	if len(users) > 0 || window {
 		job := map[string]any{"type": kind, "session_id": sid, "cwd": or(hook["cwd"], ""), "users": users, "turns": turns,
 			"event_id": fmt.Sprintf("%s:%s:%s:%d", strings.ReplaceAll(capOrigin, "_", "-"), sid, kind, end), "queued_at": host.NowISO()}
 		if assistant != "" && keepsAssistant() {
@@ -548,7 +604,7 @@ func sessionCapture(hook map[string]any, kind string) error {
 		}
 		if truthy(context) {
 			job["archive_context"] = context
-			if sessionProcessorOn() {
+			if window {
 				job["source_start"], job["source_end"] = offset, end
 			}
 		}
@@ -1200,7 +1256,7 @@ const hookLimit = 8 * time.Second
 
 // hookMain is `arkism capture hook`: it never fails the agent session.
 func hookMain(stdin io.Reader, stdout io.Writer) int {
-	if os.Getenv("ARKISM_CAPTURE_CHILD") != "" || capAgentOff(capOrigin) {
+	if os.Getenv("ARKISM_CAPTURE_CHILD") != "" {
 		return 0
 	}
 	raw, err := io.ReadAll(stdin)
@@ -1215,6 +1271,10 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 	if !ok {
 		return 1 // Python failed on data.get outside its handler
 	}
+	if capAgentOff(capOrigin) {
+		hookPassOver(data)
+		return 0
+	}
 	hookTranscript = str(or(data["transcript_path"], ""))
 	// An `ark:` command is answered here, before capture and recall (ark_commands.go).
 	if data["hook_event_name"] == "UserPromptSubmit" && arkHandle(data, stdout) {
@@ -1224,6 +1284,7 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 		return 0
 	}
 	if captureSkipped(str(or(data["cwd"], ""))) {
+		hookPassOver(data)
 		return 0 // paused, or a folder the user excluded
 	}
 	defer host.HookWait(hookLimit, filepath.Join(capState, "server-silent"))()
@@ -1258,6 +1319,13 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 	}
 	hookFinish(data, name, stdout, accepted)
 	return 0
+}
+
+// hookPassOver is passOver from the hook: it never breaks the agent session.
+func hookPassOver(data map[string]any) {
+	if err := passOver(data); err != nil {
+		metric(kv("event", "hook_error"), kv("hook", data["hook_event_name"]), kv("error", pyType(err)))
+	}
 }
 
 // hookInject answers SessionStart and UserPromptSubmit with recall, work and crew context.

@@ -151,6 +151,17 @@ func readCaptureSettings() captureSettings {
 	return *s
 }
 
+// captureSettingsChanged is when the pause, the excluded folders or the connected agents last
+// changed; zero when neither file is there to tell.
+func captureSettingsChanged() (at time.Time) {
+	for _, path := range []string{captureSettingsPath(), filepath.Join(host.AgentsState, "agents.json")} {
+		if info, err := os.Stat(path); err == nil && info.ModTime().After(at) {
+			at = info.ModTime()
+		}
+	}
+	return at
+}
+
 func captureSettingsTypesValid(data []byte) bool {
 	var fields map[string]any
 	if !utf8.Valid(data) || json.Unmarshal(data, &fields) != nil || fields == nil {
