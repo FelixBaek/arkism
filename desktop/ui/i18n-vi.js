@@ -6561,7 +6561,15 @@
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Đã vào hàng chờ xem xét. Phê duyệt tại Memory › Nhờ bạn kiểm tra thì sẽ được lưu.",
  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Ký ức này đang chờ bạn chọn. Hãy chọn bên nào đúng, rồi bạn có thể sửa.",
  "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Hãy nhập một tên khác. Không được dùng dấu phẩy và 'session:'.",
- "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Không dùng dấu phẩy, tối đa 128 byte. Không thể thêm thẻ hệ thống như session:."
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Không dùng dấu phẩy, tối đa 128 byte. Không thể thêm thẻ hệ thống như session:.",
+ "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요.": "Tệp có thể đã được chuyển đi hoặc chỉ có trên máy tính khác. Nếu đã chuyển, hãy dùng Sửa để đổi đường dẫn.",
+ "적힌 경로에 파일이 없었어요.": "Không có tệp nào ở đường dẫn được ghi.",
+ "적힌 내용이 사실과 다르다고 봤어요.": "Nội dung có vẻ không đúng sự thật.",
+ "지금은 달라진 내용이라고 봤어요.": "Nội dung có vẻ đã thay đổi so với trước.",
+ "이 기억에 적힌 파일을 찾지 못했어요. 지울까요?": "Không tìm thấy tệp được ghi trong ký ức này. Xóa nhé?",
+ "이 기억은 사실과 다를 수 있어요. 지울까요?": "Ký ức này có thể không đúng sự thật. Xóa nhé?",
+ "이 기억은 이제 맞지 않을 수 있어요. 지울까요?": "Ký ức này có thể không còn đúng nữa. Xóa nhé?",
+ "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Bấm Giữ nguyên thì ký ức vẫn được dùng tiếp. Ký ức đã xóa vẫn còn trong lịch sử ký ức kèm lý do xóa."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7808,7 +7816,9 @@
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "Không tạo lại {0} nội dung đã có từ tài liệu khác.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Chưa lưu được ngay ({0}). Nội dung bạn viết nằm ở Memory › Nhờ bạn kiểm tra. Hãy lưu tại đó.",
  "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Nội dung quá dài: hiện có {0} byte, chỉ lưu được tối đa {1} byte. Một chữ có dấu chiếm 2–3 byte.",
- "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Đã hết số ký ức mới có thể nhận hôm nay. Bạn có thể lưu lại từ {0}."
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Đã hết số ký ức mới có thể nhận hôm nay. Bạn có thể lưu lại từ {0}.",
+ "{0}시간 대기": "Chờ {0} giờ",
+ "{0}분 대기": "Chờ {0} phút"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7884,7 +7884,15 @@ Object.assign(window.ArkismI18nEN.strings, {
   "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Please check to save it.",
   "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "This memory has a choice waiting. Pick which one is right, then you can edit it.",
   "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Enter a different name. Commas and 'session:' aren't allowed.",
-  "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Use no commas and at most 128 bytes. System tags such as session: cannot be added." });
+  "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Use no commas and at most 128 bytes. System tags such as session: cannot be added.",
+  "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요.": "The file may have moved, or be on another computer only. If it moved, use Edit to change the path.",
+  "적힌 경로에 파일이 없었어요.": "There was no file at the path it names.",
+  "적힌 내용이 사실과 다르다고 봤어요.": "What it says seems to be wrong.",
+  "지금은 달라진 내용이라고 봤어요.": "What it says seems to have changed since.",
+  "이 기억에 적힌 파일을 찾지 못했어요. 지울까요?": "A file named in this memory was not found. Clear it?",
+  "이 기억은 사실과 다를 수 있어요. 지울까요?": "This memory may be wrong. Clear it?",
+  "이 기억은 이제 맞지 않을 수 있어요. 지울까요?": "This memory may be out of date. Clear it?",
+  "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Leave as is keeps the memory in use. A removed memory stays in memory history with its reason." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7897,4 +7905,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} items already given by another document were not made again.",
   "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Couldn't save it right away ({0}). Your text is in Memory › Please check. Save it there.",
   "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "The text is too long: {0} bytes, and up to {1} bytes can be saved. A Korean letter takes 3 bytes.",
-  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Today's limit for new memories is used up. You can save again from {0}." });
+  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Today's limit for new memories is used up. You can save again from {0}.",
+  "{0}시간 대기": "Waiting {0} hr",
+  "{0}분 대기": "Waiting {0} min" });

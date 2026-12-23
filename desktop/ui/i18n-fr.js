@@ -6561,7 +6561,15 @@
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Ajouté à la révision. Approuvez-le dans Memory › Merci de vérifier pour l'enregistrer.",
  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Un choix est en attente pour ce souvenir. Choisissez ce qui est juste, puis vous pourrez le modifier.",
  "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Saisissez un autre nom. Les virgules et « session: » ne sont pas autorisées.",
- "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sans virgules, 128 octets au plus. Les tags système comme session: ne peuvent pas être ajoutés."
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sans virgules, 128 octets au plus. Les tags système comme session: ne peuvent pas être ajoutés.",
+ "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요.": "Le fichier a peut-être été déplacé ou n'existe que sur un autre ordinateur. S'il a été déplacé, changez le chemin avec Modifier.",
+ "적힌 경로에 파일이 없었어요.": "Aucun fichier ne se trouvait au chemin indiqué.",
+ "적힌 내용이 사실과 다르다고 봤어요.": "Son contenu semble faux.",
+ "지금은 달라진 내용이라고 봤어요.": "Son contenu semble avoir changé depuis.",
+ "이 기억에 적힌 파일을 찾지 못했어요. 지울까요?": "Un fichier cité dans ce souvenir est introuvable. L'effacer ?",
+ "이 기억은 사실과 다를 수 있어요. 지울까요?": "Ce souvenir est peut-être faux. L'effacer ?",
+ "이 기억은 이제 맞지 않을 수 있어요. 지울까요?": "Ce souvenir n'est peut-être plus à jour. L'effacer ?",
+ "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Laisser tel quel garde le souvenir en service. Un souvenir supprimé reste dans l'historique des souvenirs avec sa raison."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7808,7 +7816,9 @@
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} élément(s) déjà fourni(s) par un autre document n'ont pas été recréés.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Impossible d'enregistrer tout de suite ({0}). Votre texte est dans Memory › Merci de vérifier. Enregistrez-le là.",
  "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Le texte est trop long : {0} octets, pour {1} octets au maximum. Une lettre accentuée occupe 2 octets.",
- "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "La limite de nouveaux souvenirs du jour est atteinte. Vous pourrez enregistrer à nouveau à partir de {0}."
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "La limite de nouveaux souvenirs du jour est atteinte. Vous pourrez enregistrer à nouveau à partir de {0}.",
+ "{0}시간 대기": "En attente depuis {0} h",
+ "{0}분 대기": "En attente depuis {0} min"
  },
  "fallback": [
  "현재 순위 기준 보기",

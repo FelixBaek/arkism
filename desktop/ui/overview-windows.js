@@ -61,6 +61,12 @@ window.ArkismOverviewWindows = (ctx, env) => {
   };
   const tag = (m, p) => (m.tags || []).find((t) => t.startsWith(p))?.slice(p.length) || "";
   const clip = (t, n = 80) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const waitFor = (v) => { const h = (Date.now() - time(v)) / HOUR, m = Math.floor(h * 60); return h >= 24 ? `${Math.floor(h / 24)}일 대기` : h >= 1 ? `${Math.floor(h)}시간 대기` : m >= 1 ? `${m}분 대기` : ago(v); }; // whole texts, so each has a translation
+  const REACH_WHERE = { personal: "나만 (개인)", general: "모든 프로젝트 (범용)", project: "이 프로젝트만" };
+  // 승인 대기 list kinds (Figma 592:51366): a candidate that repeats or contradicts an existing memory is 헷갈림
+  const confusing = (c, merges) => !!(c.conflict_id || c.status === "conflicted" || merges?.has(c.id) || c.classification?.dup_hint);
+  const VERDICT = { keep: "그대로 저장 추천", fix: "고쳐서 저장 추천", merge: "기존 기억에 합치기 추천", discard: "버리기 추천" };
+  const SEMANTIC = { same_meaning: ["뜻이 원문과 같아요", "뜻이 원문과 달라요"], missing_content: ["빠진 내용이 없어요", "빠진 내용이 있어요"], no_additions: ["원문에 없는 말을 더하지 않았어요", "원문에 없는 말을 더했어요"] };
 
   // Share the app's loaded-window refresh; review must not walk every memory.
   async function reload() {
@@ -226,9 +232,11 @@ window.ArkismOverviewWindows = (ctx, env) => {
         return r;
       })),
       dream: () => dreamItems().slice(0, cap).map((c) => keepRow(c.dream, () => {
-        const t = c.dream.maintenance || {}, ev = t.evidence;
-        const meta = t.change ? (CHANGES[t.change.action]?.ask ? "되돌릴 수 없는 일이라 사람이 정해요" : "에이전트가 묻는 거라 사람이 정해요") : !t.memory ? `→ ${clip(memText(t.retire?.id), 40)}` : ev ? (t.type === "lesson_often_failing" ? `자주 어기는 교훈 · ${num(ev.samples)}번 중 ${num(ev.passed)}번만 지켜졌어요` : `자주 어기는 규칙 · 통과율 ${Math.round((ev.pass_rate || 0) * 100)}% (${num(ev.passed)}/${num(ev.samples)})`) : t.type === "lesson_often_failing" ? "실패가 잦은 교훈" : "자주 어기는 규칙";
-        return row(c.label, c.text, meta, "", [button("확인하기", "small", null, () => openReview(c))]);
+        const t = c.dream.maintenance || {}, ev = t.evidence, wrap = el("div", "ov-win-proposal"), panel = el("div", "ov-win-proposal-panel"); panel.hidden = true;
+        const meta = t.change ? (CHANGES[t.change.action]?.ask ? "되돌릴 수 없는 일이라 사람이 정해요" : "에이전트가 묻는 거라 사람이 정해요") : doubtOf(t) ? doubtOf(t)[1] : !t.memory ? `→ ${clip(memText(t.retire?.id), 40)}` : ev ? (t.type === "lesson_often_failing" ? `자주 어기는 교훈 · ${num(ev.samples)}번 중 ${num(ev.passed)}번만 지켜졌어요` : `자주 어기는 규칙 · 통과율 ${Math.round((ev.pass_rate || 0) * 100)}% (${num(ev.passed)}/${num(ev.samples)})`) : t.type === "lesson_often_failing" ? "실패가 잦은 교훈" : "자주 어기는 규칙";
+        const toggle = button("결정하기 ⌄", "small", null, () => { panel.hidden = !panel.hidden; toggle.textContent = panel.hidden ? "결정하기 ⌄" : "접기 ⌃"; if (!panel.hidden && !panel.childElementCount) panel.append(...dreamDecision(c, () => redraw?.())); });
+        wrap.append(row(c.label, c.text, meta, "", [toggle]), panel);
+        return wrap;
       }))
     };
     return rows[key]?.() || [];
@@ -537,11 +545,18 @@ window.ArkismOverviewWindows = (ctx, env) => {
     return s;
   }
 
-  // A dreaming proposal: what stays, what goes to history, and the person's choices (nothing is hard-deleted); the memory page and the 드리밍 window share it
+  // One memory an agent or the tidy-up doubts (maintenance.go invalidationReasons): [title, why, reason code for 지우기, what to check first]
+  const DOUBT = {
+    outdated: ["이 기억은 이제 맞지 않을 수 있어요. 지울까요?", "지금은 달라진 내용이라고 봤어요.", "stale"],
+    incorrect: ["이 기억은 사실과 다를 수 있어요. 지울까요?", "적힌 내용이 사실과 다르다고 봤어요.", "wrong"],
+    path_missing: ["이 기억에 적힌 파일을 찾지 못했어요. 지울까요?", "적힌 경로에 파일이 없었어요.", "stale", "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요."]
+  };
+  const doubtOf = (x) => (x.type === "invalidation" ? DOUBT[x.reason] || [DOUBT.outdated[0], "", ""] : null);
+  // A dreaming proposal: what stays, what goes to history, and the person's choices (nothing is hard-deleted); 승인 대기 and the 드리밍 window share it
   function dreamDecision(c, done) { // done: after a decision, once the data is reloaded
-    const p = c.dream, x = p.maintenance || {}, signal = !!x.memory, merge = x.type !== "contradiction", chg = x.change && CHANGES[x.change.action];
+    const p = c.dream, x = p.maintenance || {}, doubt = doubtOf(x), signal = !!x.memory, merge = x.type !== "contradiction", chg = x.change && CHANGES[x.change.action];
     const h = el("div", "ov-detail-head"); h.append(tagEl("정리"), tagEl(c.label), el("small", "", `정리 제안${c.created_at ? ` · ${ago(c.created_at)}` : ""}`));
-    const head = el("div", "ov-detail-group"); head.append(h, el("h3", "", chg ? chg.title : signal ? (x.type === "lesson_often_failing" ? "이 교훈이 자주 실패해요. 다시 볼까요?" : "이 규칙을 자주 어겨요. 다시 볼까요?") : merge ? "비슷한 기억 2개, 하나로 합칠까요?" : "서로 다른 말을 하는 기억, 새 것으로 바꿀까요?"));
+    const head = el("div", "ov-detail-group"); head.append(h, el("h3", "", chg ? chg.title : doubt ? doubt[0] : signal ? (x.type === "lesson_often_failing" ? "이 교훈이 자주 실패해요. 다시 볼까요?" : "이 규칙을 자주 어겨요. 다시 볼까요?") : merge ? "비슷한 기억 2개, 하나로 합칠까요?" : "서로 다른 말을 하는 기억, 새 것으로 바꿀까요?"));
     const g = el("div", "ov-detail-group"), cmp = el("div", "ov-detail-list");
     const card = (cls, label, id) => { const b = el("div", `ov-cmp ${cls}`); b.append(el("small", "", label), el("span", "", memText(id))); cmp.append(b); };
     if (signal) { card("", "대상 기억", x.memory.id); const ev = x.evidence; if (ev) cmp.append(el("p", "", `최근 ${num(ev.samples)}번 중 ${num(ev.passed)}번만 지켜졌어요.`)); }
@@ -549,7 +564,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const pair = (stay, gone) => { cmp.replaceChildren(); stay.forEach((r) => card("diff-add", "남길 기억", r?.id)); gone.forEach((r) => card("diff-del", "이력으로 넘길 기억", r?.id)); };
     if (chg) { cmp.append(el("p", "", chg.what)); const on = changeOn(x.change); if (on) { const o = el("p", "mono", on); o.dataset.noI18n = ""; cmp.append(o); } }
     else if (!signal) pair([x.keep], [x.retire]);
-    const why = { same_meaning: "두 기억이 같은 말을 해요.", more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.", newer_replaces_older: "새 기억이 예전 기억과 반대예요. 지금 생각은 새 기억이라고 봤어요." }[x.reason];
+    const why = [{ same_meaning: "두 기억이 같은 말을 해요.", more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.", newer_replaces_older: "새 기억이 예전 기억과 반대예요. 지금 생각은 새 기억이라고 봤어요." }[x.reason], doubt?.[1], doubt?.[3]].filter(Boolean);
     const st = el("p", "ov-win-err", ""), act = el("div", "ov-detail-actions");
     // invalid_request here means an older server without this decision (forget_both)
     const go2 = async (decision, extra = {}) => { act.querySelectorAll("button").forEach((b) => (b.disabled = true));
@@ -558,7 +573,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     // 지우기: either memory or both, with a reason; each removed memory keeps it in its history
     // an older server answers forget_both with invalid_request, so 둘 다 is left out there (the banner asks for an update)
     const pairTargets = [["forget_retire", "넘길 기억"], ["forget_keep", "남길 기억"], ["forget_both", "둘 다"]].filter(([v]) => v !== "forget_both" || !state.serverLacks?.has("forget_both"));
-    const forget = button("지우기", "small danger", null, () => DR().openAfter(act, { targets: signal ? null : pairTargets,
+    const forget = button("지우기", "small danger", null, () => DR().openAfter(act, { targets: signal ? null : pairTargets, reason: doubt?.[2],
       target: signal ? "forget" : "forget_retire", onConfirm: ({ code, note, target }) => go2(target, DR().rejectFields({ code, note })) }));
     const stale = DR().maybeStale(p, proposalRefs(x).map((ref) => memOf(ref.id))) ? [DR().staleHint()] : [];
     if (chg) {
@@ -569,7 +584,8 @@ window.ArkismOverviewWindows = (ctx, env) => {
         act.append(chg.ask ? button(chg.ok, "small danger", null, async () => { if (await window.askTyped(chg.ask(id), id, chg.ok)) void go2("accept", { confirm: id }); })
           : button("좋아요", "small primary", null, () => go2("accept")), button("그대로 두기", "small", null, () => go2("dismiss")));
       else act.append(el("small", "ov-detail-hint", "이 제안은 사람만 정할 수 있어요."));
-    } else if (signal) act.append(button("다시 볼게요", "small primary", null, () => go2("accept")), button("괜찮아요", "small", null, () => go2("dismiss")), forget, ...stale);
+    } else if (doubt) act.append(forget, button("고치기", "small", null, () => editMemory(memOf(x.memory.id), x.memory.id)), button("그대로 두기", "small", null, () => go2("dismiss")), ...stale);
+    else if (signal) act.append(button("다시 볼게요", "small primary", null, () => go2("accept")), button("괜찮아요", "small", null, () => go2("dismiss")), forget, ...stale);
     else {
       // a choice first shows its result in place; only 이대로 적용 sends it, 취소 puts the proposal back
       const RESULT = { accept: [[x.keep], [x.retire], "남길 기억은 계속 쓰고, 넘길 기억은 기억 이력에 남아요."], swap: [[x.retire], [x.keep], "남길 기억은 계속 쓰고, 넘길 기억은 기억 이력에 남아요."],
@@ -580,7 +596,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         act.replaceChildren(button("이대로 적용", "small primary", null, () => go2(decision)), button("취소", "small", null, back)); };
       act.append(...choices);
     }
-    g.append(cmp, ...(why ? [el("p", "ov-detail-why", why)] : []), act, el("small", "ov-detail-hint", chg ? (chg.ask ? "그대로 두기를 누르면 아무것도 지워지지 않아요." : "그대로 두기를 누르면 아무것도 바뀌지 않아요.") : signal ? "다시 볼게요·괜찮아요는 기억을 바꾸지 않아요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요." : "아주 지우지는 않아요. 넘기거나 지운 기억은 기억 이력에 남아요."), st);
+    g.append(cmp, ...why.map((w) => el("p", "ov-detail-why", w)), act, el("small", "ov-detail-hint", chg ? (chg.ask ? "그대로 두기를 누르면 아무것도 지워지지 않아요." : "그대로 두기를 누르면 아무것도 바뀌지 않아요.") : doubt ? "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요." : signal ? "다시 볼게요·괜찮아요는 기억을 바꾸지 않아요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요." : "아주 지우지는 않아요. 넘기거나 지운 기억은 기억 이력에 남아요."), st);
     return [head, g];
   }
   const proposalRefs = (x) => (x.change ? [] : x.memory ? [x.memory] : [x.keep, x.retire]).filter(Boolean);
@@ -604,7 +620,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const known = (ref) => { const m = ref && memOf(ref.id); return !!m && (ref.revision == null || m.revision === ref.revision); };
   // a proposal whose memory is gone or changed since is hidden, as on the 기억 screen: deciding it would only go stale
   const dreamItems = () => (D().maintenance || []).filter((p) => { const t = p.maintenance || {}; return t.change ? !!CHANGES[t.change.action] : t.memory ? known(t.memory) : known(t.keep) && known(t.retire); }).map((p) => { const t = p.maintenance || {}, chg = t.change && CHANGES[t.change.action];
-    return { dream: p, id: p.id, created_at: p.created_at, text: chg ? (!chg.ask && changeOn(t.change)) || chg.title : memText(t.memory?.id || t.keep?.id), label: chg ? chg.label : t.memory ? "고치기" : DREAM_LABEL[t.type] || "정리" }; });
+    return { dream: p, id: p.id, created_at: p.created_at, text: chg ? (!chg.ask && changeOn(t.change)) || chg.title : memText(t.memory?.id || t.keep?.id), label: chg ? chg.label : doubtOf(t) ? "지우기" : t.memory ? "고치기" : DREAM_LABEL[t.type] || "정리" }; });
   // 충돌: the existing memory beside the new candidate, resolved here with the 기억 screen's resolveConflict (its notices and guards);
   // AI 제안 only lights one button and says why, the person still clicks
   const CONFLICT_PICK = { new: "새 내용으로 바꾸기", both: "둘 다 남기기", keep_old: "기존 것 유지" };
@@ -657,6 +673,187 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const choices = el("div", "d-choices"); for (const b of picks) { const w = el("div", "d-choice"); w.append(b, el("small", "meta", result[b.dataset.choice])); choices.append(w); }
     into.append(advice); act.append(choices, ai, drop);
   }
+  function wideReview(focusId, startKind) {
+    const all = waiting(), dreams = dreamItems(), d = shell("새 기억 확인", `${num(all.length + dreams.length)}건`, "AI는 분류만 해요. 승인은 사람이 해요.", "review");
+    recipe(d, { wide: "review", args: [focusId, startKind] });
+    let q = "", kindF = startKind || "new", picked = false, typeF = "", sel = focusId || (startKind === "dream" ? dreams[0]?.id : all[0]?.id), order = "old"; const checked = new Set();
+    const list = el("div", "ov-wide-list"), detail = el("div", "ov-wide-detail"), more = el("div", "ov-wide-foot-note");
+    const merges = new Map();
+    // the text a person is shaping per candidate, and its AI sparkle state: paint() rebuilds the detail, these outlive it
+    const drafts = new Map();
+    request(`/v1/merge_proposals?${query({ status: "open" })}`).then((r) => { for (const x of r?.items || []) { const pr = x.merge?.proposal; if (pr?.action === "merge" && pr.candidate?.id) merges.set(pr.candidate.id, x); } if (merges.size && d.isConnected) paint(); }, () => {});
+    const chipHost = el("div");
+    const search = el("input", "ov-wide-search"); search.placeholder = "후보 찾기"; search.setAttribute("aria-label", "후보 찾기");
+    const batch = button("선택 0개 승인", "small", null, async () => { const items = remote.snapshot().items.filter((c) => checked.has(c.id)); if (!items.length) return; batch.disabled = true; let fail = 0; for (const c of items) { const r = await decide(c, "approve", {}, true); if (r?.error) fail++; else checked.delete(c.id); } await reload(); wideReview(null, kindF); if (fail) dlg.querySelector(".ov-wide-foot-note").textContent = `${fail}건은 처리하지 못했어요.`; });
+    batch.disabled = true;
+    // 정렬 (764:61615): oldest first by default, so nothing waits forever
+    const ORDERS = [["old", "오래된 순"], ["new", "최신 순"], ["risk", "위험도 높은 순"]];
+    const sorter = sortSelect(ORDERS, order, (k) => { order = k; paint(); });
+    // 필터: the kinds sit in a small bubble under this button, not a second chip row; it closes on a click outside or Esc
+    const filt = el("div", "ov-filter"), pop = el("div", "ov-filter-pop"), filtBtn = button("필터 ⌄", "ghost small", null, (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; filtBtn.setAttribute("aria-expanded", String(!pop.hidden)); });
+    pop.hidden = true; filtBtn.setAttribute("aria-expanded", "false"); filt.append(filtBtn, pop);
+    const shut = () => { if (pop.hidden) return false; pop.hidden = true; filtBtn.setAttribute("aria-expanded", "false"); return true; };
+    pop.addEventListener("click", (e) => e.stopPropagation()); d.addEventListener("click", shut);
+    d.addEventListener("keydown", (e) => { if (e.key === "Escape" && shut()) { e.preventDefault(); filtBtn.focus(); } });
+    const bar = filterBar([filt, search, batch], sorter, chipHost);
+    const RISK_RANK = { high: 0, medium: 1, low: 2 }, rank = (c) => c.dream ? 2 : RISK_RANK[c.classification?.risk] ?? (confusing(c, merges) ? 1 : 3); // no AI risk yet: 헷갈림 counts as medium
+    const byOrder = (a, b) => order === "new" ? time(b.created_at) - time(a.created_at)
+      : order === "risk" ? rank(a) - rank(b) || time(a.created_at) - time(b.created_at)
+      : time(a.created_at) - time(b.created_at);
+    const remote = pagedWindow(d, "/v1/memory_candidates/query", () => ({ q, state: "all", category: ["new", "confusing"].includes(kindF) ? kindF : "", kind: typeF, sort: order === "new" ? "recent" : order }), paint);
+    // 자세히 on a card opens that candidate even when it is not on the loaded page (the list pages 50 oldest first)
+    const focus = focusId && all.find((c) => c.id === focusId);
+    const pinned = (items) => (focus && kindF !== "dream" && !q && !typeF && !items.some((c) => c.id === focusId) ? [focus, ...items] : items);
+    const filtered = () => [...(kindF === "dream" ? [] : pinned(remote.snapshot().items)), ...(kindF === "dream" ? dreamItems().filter(c => !q || c.text.toLowerCase().includes(q.toLowerCase())).sort(byOrder) : [])];
+    const drawChips = () => { const snap = remote.snapshot(), counts = snap.facets.states || {}, sum = Object.values(counts).reduce((a, b) => a + b, 0);
+      const every = (Object.keys(counts).length ? sum : snap.total ?? 0) + dreamItems().length; // the title counts every waiting item and the proposals
+      // one kind at a time (never a mixed list); the first open lands on the first kind that has something
+      const tabs = [["new", "새 기억 확인", counts.new || 0], ["confusing", "서로 다른 기억", counts.confusing || 0], ["dream", "정리 제안", dreamItems().length]];
+      if (!picked && !snap.loading && Object.keys(counts).length && !tabs.find(([k]) => k === kindF)[2]) { const first = tabs.find(([, , n]) => n); if (first) { picked = true; kindF = first[0]; } } // facets count every state, so the switch is safe; the rest of paint loads the new kind
+      chipHost.replaceChildren(chipBar(tabs.filter(([k, , n]) => n || k === kindF), kindF, (k) => { picked = true; kindF = k; if (k === "dream") typeF = ""; paint(); }));
+      // 종류 in the 필터 bubble: a kind with nothing in it is not offered; the picked one again clears it
+      const kinds = Object.entries(snap.facets.kinds || {}).filter(([k, n]) => n || k === typeF);
+      pop.replaceChildren(el("small", "ov-filter-label", "종류"), chipBar(kinds.map(([k, n]) => [k, kind(k), n]), typeF, (k) => { typeF = k === typeF ? "" : k; paint(); }));
+      filtBtn.textContent = typeF ? "필터 1 ⌄" : "필터 ⌄"; filtBtn.classList.toggle("on", !!typeF);
+      filt.hidden = kindF === "dream" || (kinds.length < 2 && !typeF);
+      if (!snap.loading) badge.textContent = `${num(every)}건`; }; // the title counts every waiting item, not only the loaded page
+    const badge = d.querySelector(".ov-win-badge");
+    function paint() {
+      drawChips(); const items = filtered(); list.replaceChildren();
+      if (!items.length) list.append(el("p", "ov-win-empty", remote.snapshot().loading ? "불러오는 중…" : "지금 보여 줄 후보가 없어요."));
+      for (const c of items) {
+        if (c.dream) { list.append(dreamRow(c)); continue; }
+        const r = el("div", `ov-wide-row${c.id === sel ? " on" : ""}`), cb = el("input"); cb.type = "checkbox"; cb.checked = checked.has(c.id); cb.setAttribute("aria-label", "선택");
+        cb.addEventListener("click", (e) => e.stopPropagation()); cb.addEventListener("change", () => { cb.checked ? checked.add(c.id) : checked.delete(c.id); batch.textContent = `선택 ${checked.size}개 승인`; batch.disabled = !checked.size; });
+        const t = el("div", "ov-wide-row-t"), l1 = el("div", "ov-win-item-t"), conf = confusing(c, merges); l1.append(...(conf ? [tagEl("서로 다름", "ov-tag-r")] : []), tagEl(kind(c.kind)), el("span", "ov-win-item-title", clip(c.text, 70)));
+        const dupText = c.classification?.dup_hint && D().memories.find((m) => m.id === c.classification.dup_hint)?.text;
+        t.append(l1, el("small", "", [dupText ? `“${clip(dupText, 24)}”와 같은 뜻` : c.conflict_id ? "충돌 중" : c.classification?.risk_reasons?.[0] || "", ago(c.created_at)].filter(Boolean).join(" · ")));
+        const labels = labels0(c, true); if (labels) t.append(labels);
+        r.append(cb, t, el("span", `ov-wide-row-r ${time(c.created_at) < Date.now() - 24 * HOUR ? "ov-r-a" : ""}`, waitFor(c.created_at))); r.addEventListener("click", () => { sel = c.id; paint(); }); list.append(r);
+      }
+      more.replaceChildren(); remote.footer(more);
+      const cur = items.find((c) => c.id === sel) || items[0]; sel = cur?.id; list.querySelectorAll(".ov-wide-row").forEach((rw, k) => rw.classList.toggle("on", items[k]?.id === sel)); detailFor(cur);
+    }
+    search.addEventListener("input", () => { q = search.value.trim(); paint(); });
+    // reading order (2026-10-21): what it says → AI 판단 → final text + buttons; then 판단 근거; then 어디서 왔나요·승인하면 as compact meta
+    function dreamRow(c) {
+      const r = el("div", `ov-wide-row ov-wide-row-dream${c.id === sel ? " on" : ""}`), t = el("div", "ov-wide-row-t"), l1 = el("div", "ov-win-item-t"), x = c.dream.maintenance || {};
+      l1.append(tagEl("정리"), tagEl(c.label), el("span", "ov-win-item-title", clip(c.text, 70)));
+      t.append(l1, el("small", "", [x.change ? (CHANGES[x.change.action]?.ask ? "되돌릴 수 없어요" : "에이전트 제안") : doubtOf(x) ? doubtOf(x)[1] : x.retire?.id ? `→ ${clip(memText(x.retire.id), 30)}` : x.evidence ? `${num(x.evidence.samples)}번 중 ${num(x.evidence.passed)}번 지켜짐` : "", "정리 제안"].filter(Boolean).join(" · ")));
+      r.append(el("span", "ov-wide-row-cb"), t, el("span", "ov-wide-row-r", c.created_at ? waitFor(c.created_at) : "")); r.addEventListener("click", () => { sel = c.id; paint(); });
+      return r;
+    }
+    function dreamDetail(c) { detail.append(...dreamDecision(c, () => { sel = null; wideReview(null, kindF); })); }
+    function detailFor(c) {
+      detail.replaceChildren();
+      if (!c) { detail.append(el("p", "ov-win-empty", "고를 후보가 없어요.")); return; }
+      if (c.dream) { dreamDetail(c); return; }
+      const k = c.classification, conf = confusing(c, merges), mp = merges.get(c.id), v = k?.verdict;
+      const h = el("div", "ov-detail-head"); h.append(...(conf ? [tagEl("서로 다름", "ov-tag-r")] : []), tagEl(kind(c.kind)), el("small", "", `${k?.by ? "AI 분류 · " : ""}${ago(k?.at || c.created_at)}`));
+      const labels = labels0(c); if (labels) h.append(labels);
+      if (!drafts.has(c.id)) drafts.set(c.id, { text: null, talk: {} });
+      // the AI's words go straight into the box: the fixed sentence, or why to drop it
+      const dr = drafts.get(c.id), fixText = v?.action === "fix" && v.text ? v.text : "", dropWhy = v?.action === "discard" && v.reason ? v.reason : "";
+      // one box (10-18): 고쳐서 저장 saves what is typed here, 버리기 keeps it as the note
+      const edit = el("textarea", "ov-detail-edit"); edit.value = dr.text ?? (fixText || dropWhy); edit.rows = 3; edit.placeholder = tr("고칠 내용이나 버리는 이유를 쓰세요"); edit.setAttribute("aria-label", "고쳐서 저장할 내용 또는 버리는 이유");
+      // the heading shows what 승인 would save once the person (or the AI sparkle's 저장, which types into the box) changed it
+      const title = el("h3", "", dr.text ?? c.text), head = el("div", "ov-detail-group"); head.append(h, title); detail.append(head);
+      edit.addEventListener("input", () => { dr.text = edit.value; title.textContent = edit.value.trim() ? edit.value : c.text; });
+      const decide1 = el("div", "ov-detail-group"), basisG = el("div", "ov-detail-group ov-detail-group-sub"), metaG = el("div", "ov-detail-group ov-detail-group-sub");
+      basisG.append(el("h4", "ov-detail-group-t", "판단 근거")); metaG.append(el("h4", "ov-detail-group-t", "자세한 정보"));
+      const sec = (into, title, ...nodes) => { const s2 = el("div", "ov-detail-sec"); s2.append(el("small", "", title), ...nodes); into.append(s2); return s2; };
+      // AI 판단 (764:61615): advice only, the buttons below stay the person's
+      if (v && VERDICT[v.action]) {
+        // one line (10-31): AI 판단 · date · the verdict · 다시 보기; the reason only when the box does not already hold it, kept short
+        const box = el("div", "ov-verdict"); if (v.reason && !dropWhy) box.append(el("p", "", clip(v.reason, 140)));
+        // 다시 보기: a person asks for a fresh judgement; the hourly AI review writes it, the old one stays until then
+        const again = button("", "small ghost icon-btn ov-verdict-again", null, async () => {
+          again.disabled = true;
+          try { const r = await request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/reclassify`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: c.revision }) }); Object.assign(c, r || {}); if (c.classification) c.classification.by = ""; detailFor(c); }
+          catch (_) { again.disabled = false; again.title = tr("다시 보게 하지 못했어요. 한 번 더 눌러 보세요."); }
+        });
+        again.append(icon("sparkle")); again.title = tr("AI에게 다시 보게 하기"); again.setAttribute("aria-label", again.title);
+        // AI 의미 검사 (592:51366) belongs to this judgement: marks only, a person decides; the note indented under its item
+        const checks = el("ul", "ov-checks"); // passed checks are noise: only what failed
+        for (const x of k?.semantic || []) { const lab = SEMANTIC[x.check]; if (!lab || x.ok) continue; const li = el("li", `ov-check ${x.ok ? "ok" : "no"}`); const ic = el("span", "ov-check-i", x.ok ? "✓" : "!"); ic.setAttribute("aria-hidden", "true"); li.append(ic, el("span", "", lab[x.ok ? 0 : 1])); if (!x.ok && x.note) li.append(el("small", "ov-check-note", clip(x.note, 120))); checks.append(li); }
+        if (checks.children.length) box.append(checks);
+        if (!k.by) { again.disabled = true; box.append(el("small", "ov-verdict-wait", "다시 보는 중이에요. 다음 AI 검토(매시 정각)에 바뀌어요.")); }
+        const line = el("div", "ov-verdict-line"); line.append(el("small", "", `AI 판단${k.at ? ` · ${new Date(k.at).toLocaleDateString(loc(), { month: "numeric", day: "numeric" })}` : ""}`), el("strong", `ov-verdict-${v.action}`, VERDICT[v.action]), again);
+        const s3 = el("div", "ov-detail-sec ov-detail-sec-verdict"); s3.append(line, ...(box.children.length ? [box] : [])); decide1.append(s3);
+      }
+      // 쓰는 범위 (#524): the AI suggestion is the default pick; the person's pick goes with 승인 and 고쳐서 저장
+      const rs = c.reach_suggestion, kindReach = c.reach || (c.kind === "user" ? "personal" : "general"), reachBtns = [];
+      // a keyless project suggestion cannot be sent: nothing is picked, and approve sends no reach until a click
+      if (rs && dr.reach === undefined) dr.reach = rs.reach !== "project" || rs.reach_project ? rs.reach : null;
+      const reachExtra = () => (rs && dr.reach ? { reach: dr.reach, ...(dr.reach === "project" ? { reach_project: rs.reach_project } : {}) } : {});
+      const whereNow = el("strong", "", REACH_WHERE[(rs && dr.reach) || kindReach] || REACH_WHERE.general);
+      if (rs) {
+        const chips = el("div", "ov-wide-chips"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", tr("쓰는 범위"));
+        for (const [val, l] of [["personal", "개인"], ["general", "범용"], ["project", "이 프로젝트만"]]) {
+          const b = el("button", "ov-wide-chip", val === rs.reach ? `${l} · AI 추천` : l); b.type = "button";
+          if (val === "project" && !rs.reach_project) { b.disabled = true; b.title = tr("어느 프로젝트인지 몰라 고를 수 없어요"); }
+          b.addEventListener("click", () => { dr.reach = val; paintReach(); }); reachBtns.push([val, b]); chips.append(b);
+        }
+        sec(decide1, "쓰는 범위 · AI 추천이 기본, 정하는 건 사람이에요", chips, ...(rs.reason ? [el("p", "", rs.reason)] : []));
+      }
+      function paintReach() { for (const [val, b] of reachBtns) { b.classList.toggle("on", val === dr.reach); b.setAttribute("aria-pressed", String(val === dr.reach)); } whereNow.textContent = REACH_WHERE[dr.reach || kindReach] || REACH_WHERE.general; }
+      if (rs) paintReach();
+      // 일어난 때 (#3): the event days the server read from the content; the person fixes or empties them, and they go with 승인 / 고쳐서 저장
+      // the days as the server cut them ([from, to), in the bounds' own offset); a person's pick goes back at their own midnights
+      const { boundDay, dayStart } = window.ArkismMemoryTime;
+      const oc = c.occurred, ocFrom = el("input"), ocTo = el("input");
+      ocFrom.type = ocTo.type = "date"; ocFrom.setAttribute("aria-label", "일어난 첫날"); ocTo.setAttribute("aria-label", "일어난 마지막 날");
+      if (oc?.from) { ocFrom.value = boundDay(oc.from, undefined, 0, true); ocTo.value = boundDay(oc.to, undefined, -1, true) || ocFrom.value; }
+      const ocWas = `${ocFrom.value}~${ocTo.value}`;
+      const occurredExtra = () => { // unchanged sends nothing; emptied sends {} (clear); one day filled means that day
+        if (`${ocFrom.value}~${ocTo.value}` === ocWas) return {};
+        const a = ocFrom.value || ocTo.value, b = ocTo.value || ocFrom.value;
+        if (!a) return { occurred: {} };
+        return { occurred: { from: dayStart(a), to: dayStart(b, 1) } };
+      };
+      const ocRow = el("div", "ov-wide-chips"); ocRow.append(ocFrom, el("span", "", "~"), ocTo);
+      sec(decide1, oc?.phrase ? `일어난 때 · 글의 "${oc.phrase}"를 보고 정했어요` : "일어난 때", ocRow, el("p", "", oc?.from ? "틀렸으면 고치거나 지우세요. 승인할 때 같이 저장돼요." : "날짜가 있는 일이면 적어 두세요. 비워 둬도 돼요."));
+      const oldId = mp?.merge?.proposal?.targets?.[0]?.id || k?.dup_hint, oldMem = oldId && D().memories.find((m) => m.id === oldId);
+      if (oldMem) {
+        const cmp = el("div", "ov-detail-list"), nw = el("div", "ov-cmp diff-add"), od = el("div", "ov-cmp diff-del"), u = usage(oldId), n = u ? u.d30 || u.d7 || 0 : 0;
+        nw.append(el("small", "", "새 후보"), el("span", "", c.text)); od.append(el("small", "", n ? `기존 기억 · ${num(n)}번 쓰임` : "기존 기억"), el("span", "", oldMem.text)); cmp.append(od, nw); sec(decide1, "비교", cmp);
+      }
+      const st = el("p", "ov-win-err", ""), act = el("div", "ov-detail-actions");
+      const go1 = async (action, extra) => { act.querySelectorAll("button").forEach((b) => (b.disabled = true)); const r = await decide(c, action, extra); if (r?.error) { st.textContent = r.error; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); } else { sel = null; wideReview(null, kindF); } };
+      if (c.conflict_id || c.status === "conflicted") conflictPanel(c, decide1, act, st, sec, () => { sel = null; wideReview(null, kindF); });
+      else {
+        const pick = v?.action === "fix" ? "fix" : v?.action === "merge" && mp ? "merge" : v?.action === "discard" ? "reject" : "approve"; // the AI's pick only takes the accent; nothing runs on its own
+        const mk = (key, label, fn) => button(label, `small${pick === key ? " primary" : ""}`, null, fn);
+        if (mp) act.append(mk("merge", "기존 기억에 합치기", async (e) => {
+          const mb = e.currentTarget; act.querySelectorAll("button").forEach((b) => (b.disabled = true));
+          try { await request(`/v1/merge_proposals/${encodeURIComponent(mp.id)}/decide`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: mp.revision, decision: "accept" }) }); merges.delete(c.id); sel = null; await reload(); wideReview(null, kindF); }
+          catch (er) { st.textContent = er.message === "revision_conflict" ? "후보나 대상 기억이 바뀌어 이 제안은 낡았어요." : `합치지 못했어요: ${er.message}`; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); mb.focus(); }
+        }));
+        const typed = () => edit.value.trim();
+        act.append(mk("approve", mp || oldMem ? "새 기억으로 승인" : "그대로 승인", () => go1("approve", { ...reachExtra(), ...occurredExtra() })),
+          mk("fix", "고쳐서 저장", () => { if (!typed() || typed() === c.text || (dropWhy && typed() === dropWhy)) { st.textContent = tr("위 칸에 고친 내용을 쓰세요."); edit.focus(); return; } go1("edit_approve", { content: typed(), ...reachExtra(), ...occurredExtra() }).catch(() => {}); }),
+          // a typed note goes with the reject as is; an empty box still asks why (the server needs a reason)
+          mk("reject", "버리기", () => (typed() ? go1("reject", { reason: typed() }) : DR().openAfter(act, { title: "왜 버리나요?", confirmLabel: "버리기", onConfirm: (why) => go1("reject", DR().rejectFields(why)) }))),
+          ...(DR().maybeStale(c, [oldMem]) ? [DR().staleHint()] : []));
+      }
+      if (!c.conflict_id && c.status !== "conflicted") sec(decide1, "고칠 내용 · 버리는 이유", edit); // a conflict has its own choices
+      window.ArkismAIChat?.field(edit, { state: dr.talk, title: "기억 다듬기", preset: "You polish one memory an AI agent will be given later: one clear Korean statement of the rule, decision or fact, keeping its meaning and its applicability conditions, nothing added that the text does not say. At most 1000 characters.", context: () => JSON.stringify({ kind: c.kind, original: c.text, summary: c.summary || "" }) });
+      decide1.append(act, ...(mp || oldMem ? [el("small", "ov-detail-hint", "합치기는 위 기존 기억에 이 내용을 더해 하나로 만들어요. 새 기억으로 승인하면 둘 다 따로 남아요.")] : []), st); detail.append(decide1);
+      // 판단 근거: why it was flagged, the source quote, the meaning checks
+      if (conf && (c.summary || k?.risk_reasons?.length)) { const why = el("p", "ov-detail-why"); why.append(tagEl("서로 다름", "ov-tag-r"), el("span", "", c.summary || k.risk_reasons.join(" · "))); sec(basisG, "AI가 본 이유", why); }
+      else if (c.summary) sec(basisG, "요약", el("p", "", c.summary));
+      if (!conf && k?.risk_reasons?.length) sec(basisG, `AI 분류 · 위험도 ${k.risk}`, el("p", "", k.risk_reasons.join(" · ")));
+      if (k?.evidence_span) { const basis = tag(c, "basis:"); sec(basisG, ["원문 근거", basis === "explicit_user" ? "사용자 말" : basis === "inferred" ? "AI가 짐작" : "", new Date(c.created_at).toLocaleDateString(loc(), { month: "numeric", day: "numeric" })].filter(Boolean).join(" · "), contextBox(c, k.evidence_span, false)); }
+      if (basisG.children.length > 1) detail.append(basisG);
+      if (!k?.evidence_span && tag(c, "event_id:")) sec(metaG, "어디서 왔나요", contextBox(c, "", false));
+      const f = el("div", "ov-detail-facts"), fact = (a2, b2) => { const p = el("p", ""); p.append(el("span", "", a2), el("strong", "", b2)); f.append(p); };
+      // without a suggestion approve sends no reach: personal for a user memory, general otherwise
+      fact("들어갈 곳", "쓰는 중인 기억"); const wp = el("p", ""); wp.append(el("span", "", "쓰는 곳"), whereNow); f.append(wp); sec(metaG, "승인하면", f);
+      detail.append(metaG);
+    }
+    twoPane(d, bar, list, detail); d.lastChild.querySelector(".ov-wide-left").append(more); paint();
+  }
+
   // 쓰는 중인 기억 (579:48597)
   // filter "idle" (검증 › 정리할 기억): the same 안 쓰임 rule as the 검증 step, opened in place
   function wideActive(filter, focusId) {

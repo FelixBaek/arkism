@@ -6561,7 +6561,15 @@
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Pasó a la lista de revisión. Se guardará cuando la apruebes en Memory › Por favor, revisa.",
  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Este recuerdo tiene una decisión pendiente. Elige cuál es correcto y luego podrás corregirlo.",
  "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Escribe otro nombre. No se permiten comas ni «session:».",
- "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sin comas y con 128 bytes como máximo. No se pueden añadir etiquetas del sistema como session:."
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Sin comas y con 128 bytes como máximo. No se pueden añadir etiquetas del sistema como session:.",
+ "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요.": "Puede que el archivo se haya movido o que solo esté en otro ordenador. Si se movió, cambia la ruta con Editar.",
+ "적힌 경로에 파일이 없었어요.": "No había ningún archivo en la ruta indicada.",
+ "적힌 내용이 사실과 다르다고 봤어요.": "Parece que lo que dice es incorrecto.",
+ "지금은 달라진 내용이라고 봤어요.": "Parece que lo que dice ha cambiado desde entonces.",
+ "이 기억에 적힌 파일을 찾지 못했어요. 지울까요?": "No se encontró un archivo que menciona este recuerdo. ¿Borrarlo?",
+ "이 기억은 사실과 다를 수 있어요. 지울까요?": "Puede que este recuerdo sea incorrecto. ¿Borrarlo?",
+ "이 기억은 이제 맞지 않을 수 있어요. 지울까요?": "Puede que este recuerdo ya no sea válido. ¿Borrarlo?",
+ "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Si pulsas Dejar como está, el recuerdo se sigue usando. Un recuerdo eliminado queda en el historial de recuerdos junto con el motivo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7808,7 +7816,9 @@
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "No se volvieron a crear {0} elementos que ya venían de otro documento.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "No se pudo guardar enseguida ({0}). Tu texto está en Memory › Por favor, revisa. Guárdalo ahí.",
  "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "El texto es demasiado largo: tiene {0} bytes y se pueden guardar hasta {1}. Una letra con tilde ocupa 2 bytes.",
- "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Se agotó el límite de recuerdos nuevos de hoy. Podrás volver a guardar a partir de las {0}."
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Se agotó el límite de recuerdos nuevos de hoy. Podrás volver a guardar a partir de las {0}.",
+ "{0}시간 대기": "Esperando {0} h",
+ "{0}분 대기": "Esperando {0} min"
  },
  "fallback": [
  "현재 순위 기준 보기",

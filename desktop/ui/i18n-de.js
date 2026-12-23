@@ -6561,7 +6561,15 @@
  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Wurde zur Prüfung hinzugefügt. Gib es unter Memory › Bitte prüfen frei, um es zu speichern.",
  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Bei dieser Erinnerung steht noch eine Entscheidung aus. Wähle, was stimmt, dann kannst du sie ändern.",
  "다른 이름을 넣어 주세요. 쉼표와 'session:'은 쓸 수 없어요.": "Gib einen anderen Namen ein. Kommas und „session:“ sind nicht erlaubt.",
- "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Ohne Kommas, höchstens 128 Byte. System-Tags wie session: lassen sich nicht hinzufügen."
+ "쉼표 없이 128바이트 안으로 적어 주세요. session: 같은 시스템 태그는 못 붙여요.": "Ohne Kommas, höchstens 128 Byte. System-Tags wie session: lassen sich nicht hinzufügen.",
+ "파일을 옮겼거나 다른 컴퓨터에만 있을 수도 있어요. 옮겼다면 고치기로 경로를 바꿔 주세요.": "Die Datei wurde vielleicht verschoben oder liegt nur auf einem anderen Computer. Wurde sie verschoben, ändere den Pfad mit „Bearbeiten“.",
+ "적힌 경로에 파일이 없었어요.": "Unter dem genannten Pfad lag keine Datei.",
+ "적힌 내용이 사실과 다르다고 봤어요.": "Der Inhalt scheint falsch zu sein.",
+ "지금은 달라진 내용이라고 봤어요.": "Der Inhalt scheint sich inzwischen geändert zu haben.",
+ "이 기억에 적힌 파일을 찾지 못했어요. 지울까요?": "Eine in dieser Erinnerung genannte Datei wurde nicht gefunden. Löschen?",
+ "이 기억은 사실과 다를 수 있어요. 지울까요?": "Diese Erinnerung ist vielleicht falsch. Löschen?",
+ "이 기억은 이제 맞지 않을 수 있어요. 지울까요?": "Diese Erinnerung stimmt vielleicht nicht mehr. Löschen?",
+ "그대로 두기를 누르면 계속 써요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Mit „Unverändert lassen“ wird die Erinnerung weiter genutzt. Eine gelöschte Erinnerung bleibt mit ihrem Grund im Erinnerungsverlauf."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7808,7 +7816,9 @@
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} Einträge, die schon aus einem anderen Dokument stammen, wurden nicht noch einmal erstellt.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Sofortiges Speichern fehlgeschlagen ({0}). Dein Text liegt unter Memory › Bitte prüfen. Speichere ihn dort.",
  "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Der Text ist zu lang: {0} Byte, gespeichert werden können bis zu {1} Byte. Ein Umlaut belegt 2 Byte.",
- "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Das heutige Limit für neue Erinnerungen ist erreicht. Ab {0} kannst du wieder speichern."
+ "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Das heutige Limit für neue Erinnerungen ist erreicht. Ab {0} kannst du wieder speichern.",
+ "{0}시간 대기": "{0} Std. Wartezeit",
+ "{0}분 대기": "{0} Min. Wartezeit"
  },
  "fallback": [
  "현재 순위 기준 보기",
