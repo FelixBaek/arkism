@@ -1,6 +1,6 @@
 // Package doctor is `arkism doctor`: a read-only health check of this computer's Arkism
-// client (app connection, agent hooks and MCP entries, model CLIs, capture queues, capture
-// settings, disk), with `--fix` for the two safe repairs: re-running the agent installer and
+// client (app or server connection, agent hooks and MCP entries, model CLIs, capture queues, what
+// was not delivered, capture settings, disk), with `--fix` for the two safe repairs: re-running the agent installer and
 // moving failed capture jobs back into the spool. It never prints tokens or message text.
 package doctor
 
@@ -71,6 +71,9 @@ type env struct {
 	// Agents on that computer, and PC agents over SSH, run this path instead of the installed one.
 	serverClient string
 	stateDir     string // the folder that holds the capture state of a server's hooks
+	serverURL    string // the API a server's hooks use
+	// serverDoctor is the report of the server that a PC's agents reach over SSH.
+	serverDoctor func() ([]byte, error)
 	goos         string
 	lookPath     func(string) (string, error)
 	http         *http.Client
@@ -85,6 +88,8 @@ func defaultEnv() *env {
 		managedClient: managedClient(host.Home),
 		serverClient:  serverClient(),
 		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
+		serverURL:     host.BaseURL,
+		serverDoctor:  capture.ServerDoctor,
 		goos:          runtime.GOOS,
 		lookPath:      exec.LookPath,
 		http:          &http.Client{Timeout: 2 * time.Second},
@@ -160,6 +165,8 @@ func (e *env) run() []Check {
 	out = append(out, e.checkAgents()...)
 	out = append(out, e.checkCLIs()...)
 	out = append(out, e.checkQueues()...)
+	out = append(out, e.checkOutbox()...)
+	out = append(out, e.checkExpired()...)
 	out = append(out, e.checkSettings())
 	out = append(out, e.checkDisk())
 	return out

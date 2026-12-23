@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/host/capture"
 )
 
 type fixture struct {
@@ -61,6 +62,10 @@ func healthy(t *testing.T, ready int) *fixture {
 		goos:      runtime.GOOS,
 		lookPath:  func(name string) (string, error) { return filepath.Join(home, "bin", name), nil },
 		http:      srv.Client(),
+		serverURL: srv.URL,
+		serverDoctor: func() ([]byte, error) {
+			return []byte(`{"ok": true, "checks": [{"id": "server.readyz", "status": "ok", "message": "ready"}]}`), nil
+		},
 		freeBytes: func(string) (uint64, error) { return 10 << 30, nil },
 		runInstall: func() ([]string, error) {
 			f.installs++
@@ -154,6 +159,88 @@ func TestServerModeAndReadyzDown(t *testing.T) {
 	code, r, _ := f.run()
 	if code != 0 || find(t, r, "app.connection").Details["mode"] != "server" {
 		t.Fatalf("server mode: %d %+v", code, r.Checks)
+	}
+}
+
+// On a PC whose agents use a server, the report covers the way there and what waits at both ends:
+// everything on this computer can be right while nothing is captured.
+func TestServerDeliveryProblemsAreReported(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	write(t, f.env.connPath, `{"mode": "server"}`, 0o600)
+	code, r, raw := f.run()
+	if code != 0 || r.Summary[Warn] != 0 || find(t, r, "server.ssh").Status != OK {
+		t.Fatalf("healthy server: %d %s", code, raw)
+	}
+
+	outbox := filepath.Join(f.env.folder(), "spool", "claude_code")
+	prompt := func(name string, seconds int) {
+		t.Helper()
+		write(t, filepath.Join(outbox, name), `{"prompt": "SECRET"}`, 0o600)
+		if err := os.Chtimes(filepath.Join(outbox, name), timeAgo(seconds), timeAgo(seconds)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prompt("a.json", 0)
+	if code, r, _ = f.run(); code != 0 || find(t, r, "outbox.claude_code").Status != OK {
+		t.Fatalf("a prompt on its way is not a problem: %+v", find(t, r, "outbox.claude_code"))
+	}
+	prompt("b.json", 3*86400)
+	prompt(".expiry-receipts/c.json", 2*86400)
+	prompt(".expiry-receipts/d.json", 8*86400)
+	f.env.serverDoctor = func() ([]byte, error) { return nil, errors.New("ssh_failed") }
+	code, r, _ = f.run()
+	if c := find(t, r, "outbox.claude_code"); code != 1 || find(t, r, "server.ssh").Status != Fail || c.Status != Warn || !strings.Contains(c.Message, "2건, 가장 오래된 것 3일 전") {
+		t.Fatalf("server down: %d %+v", code, r.Checks)
+	}
+	if c := find(t, r, "expired"); c.Status != Warn || c.Details["expired"] != float64(1) {
+		t.Fatalf("expired: %+v", c)
+	}
+	f.env.serverDoctor = func() ([]byte, error) { return nil, capture.ErrServerClient }
+	if _, r, _ = f.run(); find(t, r, "server.client").Status != Fail {
+		t.Fatalf("no arkism on the server: %+v", r.Checks)
+	}
+
+	// The server's own findings about capture are repeated, its other ones are not this computer's.
+	f.env.serverDoctor = func() ([]byte, error) {
+		return []byte(`{"checks": [{"id": "server.readyz", "status": "fail", "message": "down", "fix": "start it"},
+			{"id": "queue.pc-claude_code", "status": "warn", "message": "실패 4건"}, {"id": "queue.server", "status": "ok"},
+			{"id": "agent.codex", "status": "fail"}, {"id": "capture.settings", "status": "warn", "message": "수집 일시정지됨"}]}`), nil
+	}
+	code, r, _ = f.run()
+	if c := find(t, r, "server.readyz"); code != 1 || c.Status != Fail || c.Fix != "서버에서: start it" {
+		t.Fatalf("server API: %+v", c)
+	}
+	if c := find(t, r, "server.queue.pc-claude_code"); c.Status != Warn || c.Message != "서버: 실패 4건" {
+		t.Fatalf("server queue: %+v", c)
+	}
+	find(t, r, "server.capture.settings")
+	for _, c := range r.Checks {
+		if c.ID == "server.agent.codex" || c.ID == "server.queue.server" {
+			t.Fatalf("repeated %+v", c)
+		}
+	}
+	f.env.serverDoctor = func() ([]byte, error) { return []byte("usage"), nil }
+	if _, r, _ = f.run(); find(t, r, "server.doctor").Status != Warn {
+		t.Fatalf("no report: %+v", r.Checks)
+	}
+	// 0.1.48 answers, but says nothing about its API (which was down here) or its queues.
+	f.env.serverDoctor = func() ([]byte, error) { return os.ReadFile(filepath.Join("testdata", "server-0.1.48.json")) }
+	if _, r, _ = f.run(); find(t, r, "server.doctor").Status != Warn {
+		t.Fatalf("an old server: %+v", r.Checks)
+	}
+}
+
+// A job that waited a whole day means that nobody drains the queue or the model keeps failing.
+func TestStaleQueueIsReported(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	job := filepath.Join(f.env.folder(), "local-capture-claude_code", "spool", "a.json")
+	write(t, job, `{"queued_at": "`+timeAgo(3600).UTC().Format(time.RFC3339)+`", "last_error": "session_batch_wait"}`, 0o600)
+	if _, r, _ := f.run(); find(t, r, "queue.claude_code").Status != OK {
+		t.Fatalf("an hour is normal: %+v", find(t, r, "queue.claude_code"))
+	}
+	write(t, job, `{"queued_at": "`+timeAgo(2*86400).UTC().Format(time.RFC3339)+`", "last_error": "login_needed"}`, 0o600)
+	if _, r, _ := f.run(); !strings.Contains(find(t, r, "queue.claude_code").Message, "대기 2일 전, 최근 오류 login_needed") {
+		t.Fatalf("stale: %+v", find(t, r, "queue.claude_code"))
 	}
 }
 

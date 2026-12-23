@@ -82,12 +82,8 @@ type conn struct {
 func (e *env) checkConnection() []Check {
 	data, err := readSmall(e.connPath)
 	if os.IsNotExist(err) {
-		out := []Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
-			Details: map[string]any{"mode": "server"}}}
-		if isFile(e.client()) { // without the installed client no agent here uses SSH (the server itself)
-			out = append(out, e.checkServer(Warn))
-		}
-		return out
+		return append([]Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
+			Details: map[string]any{"mode": "server"}}}, e.checkServer()...)
 	}
 	var c conn
 	if err == nil {
@@ -98,8 +94,8 @@ func (e *env) checkConnection() []Check {
 			Fix: "Arkism 앱을 다시 시작해 연결 파일을 새로 쓰게 하세요"}}
 	}
 	if c.Mode != "local" {
-		return []Check{{ID: "app.connection", Status: OK, Message: "서버 모드: 에이전트가 SSH로 서버 Arkism에 연결",
-			Details: map[string]any{"mode": "server"}}, e.checkServer(Fail)}
+		return append([]Check{{ID: "app.connection", Status: OK, Message: "서버 모드: 에이전트가 SSH로 서버 Arkism에 연결",
+			Details: map[string]any{"mode": "server"}}}, e.checkServer()...)
 	}
 	port := strings.TrimPrefix(c.URL, "http://127.0.0.1:")
 	if !strings.HasPrefix(c.URL, "http://127.0.0.1:") || port == "" || strings.ContainsAny(port, "/?#@") {
@@ -114,22 +110,23 @@ func (e *env) checkConnection() []Check {
 	} else {
 		out = append(out, Check{ID: "app.token", Status: OK, Message: "토큰 파일 있음"})
 	}
-	resp, err := e.http.Get(c.URL + "/readyz")
-	switch {
-	case err != nil:
-		out = append(out, Check{ID: "app.readyz", Status: Fail, Message: "내장 Arkism이 응답하지 않음(2초)",
-			Fix: "Arkism 앱이 켜져 있는지 확인하고 다시 시작하세요"})
-	default:
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		resp.Body.Close()
-		if resp.StatusCode/100 == 2 {
-			out = append(out, Check{ID: "app.readyz", Status: OK, Message: "내장 Arkism 준비됨(readyz)"})
-		} else {
-			out = append(out, Check{ID: "app.readyz", Status: Fail, Message: fmt.Sprintf("내장 Arkism이 준비되지 않음(HTTP %d)", resp.StatusCode),
-				Fix: "잠시 뒤 다시 확인하고, 계속되면 앱을 다시 시작하세요", Details: map[string]any{"http_status": resp.StatusCode}})
-		}
+	return append(out, e.checkReady("app.readyz", "내장 Arkism", c.URL,
+		"Arkism 앱이 켜져 있는지 확인하고 다시 시작하세요", "잠시 뒤 다시 확인하고, 계속되면 앱을 다시 시작하세요"))
+}
+
+// checkReady asks the API at url whether it is ready; down and notReady are how to repair each case.
+func (e *env) checkReady(id, name, url, down, notReady string) Check {
+	resp, err := e.http.Get(url + "/readyz")
+	if err != nil {
+		return Check{ID: id, Status: Fail, Message: name + "이 응답하지 않음(2초)", Fix: down}
 	}
-	return out
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	if resp.StatusCode/100 != 2 {
+		return Check{ID: id, Status: Fail, Message: fmt.Sprintf("%s이 준비되지 않음(HTTP %d)", name, resp.StatusCode),
+			Fix: notReady, Details: map[string]any{"http_status": resp.StatusCode}}
+	}
+	return Check{ID: id, Status: OK, Message: name + " 준비됨(readyz)"}
 }
 
 // checkServer asks the server for its version over SSH; unreachable is the status when it does not answer.
@@ -513,6 +510,14 @@ func (e *env) checkQueues() []Check {
 			c.Status = Warn
 			c.Message += ": 대기 건이 쌓여 있음"
 			c.Fix = "에이전트를 한 번 실행해 전송을 다시 시작하세요"
+		} else if age := oldest(spool); age >= 24*time.Hour {
+			c.Status = Warn
+			c.Message += ", 가장 오래된 대기 " + ago(age)
+			if code, _ := lastError(spool); code != "unknown" { // a job nobody tried yet has none
+				c.Message += ", 최근 오류 " + code
+				c.Details["last_error"] = code
+			}
+			c.Fix = "수집 작업(arkism capture drain)이 돌고 있는지, 추출 모델에 로그인되어 있는지 확인하세요"
 		}
 		out = append(out, c)
 	}
