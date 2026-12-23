@@ -141,6 +141,50 @@ test("분석 explains an extractor failure in plain words with one fix, the code
   }
 });
 
+// The command to run on the server is offered only when it helps: work waits, nothing ran for hours, and there is a server.
+test("분석 offers the server's check command only while its analysis is stopped", () => {
+  const shows = (mode, stopped, hoursAgo) => {
+    const run = hoursAgo == null ? null : { at: new Date(Date.now() - hoursAgo * 3600000).toISOString(), jobs: 1, done: 1 };
+    const state = { mode, data: { memories: [], candidates: [], conflicted: [], tools: { analysis_run: run } }, scope: {}, connection: { generation: 1 } };
+    const ctx = { state, ...h, query: (o = {}) => h.query(o), request: async () => ({ items: [] }), ago: () => "방금", go() {}, render() {},
+      remoteCollection: () => ({ load: async () => {}, reset() {}, snapshot: () => ({ items: [], total: 0, loading: false }) }) };
+    const win = window.ArkismOverviewWindows(ctx, { stages: () => [{ key: "extract", label: "분석", tiles: [], badge: [stopped ? "3시간째 멈춤" : "정상", stopped ? "r" : "g"] }], sessions: () => [] });
+    win.open("extract");
+    const cmd = document.querySelector("dialog.ov-win-extract .ov-sum-cmd code"), note = document.querySelector("dialog.ov-win-extract .ov-win-note-r");
+    const found = [cmd ? cmd.textContent : "", note ? note.textContent : ""];
+    win.reset();
+    return found;
+  };
+  const [cmd, note] = shows("remote", true, 80);
+  assert.equal(cmd, "/srv/arkism/bin/arkism doctor");
+  assert.match(note, /예약 작업\(arkism capture drain\)/);
+  assert.equal(shows("remote", true, null)[0], cmd, "a server that never reported a run");
+  assert.equal(shows("remote", false, 80)[0], "", "nothing waits");
+  assert.equal(shows("remote", true, 0.1)[0], "", "it is running");
+  const local = shows("local", true, 80);
+  assert.equal(local[0], ""); assert.match(local[1], /앱이 켜져 있는 동안에만/);
+});
+
+// 분류 › 자세히 used to open 승인 대기, which looked like the same screen; it now opens the row's own classification.
+test("분류 자세히 shows the classification in the row", async () => {
+  const { win, state } = windows([], null, () => ({}));
+  state.data.candidates = [{ id: "c1", kind: "fact", text: "Deploy on Fridays", created_at: "2026-10-29T00:00:00Z" },
+    { id: "c2", kind: "fact", text: "Uses port 8091", created_at: "2026-10-29T00:00:00Z", classification: { risk_reasons: ["개인 정보"] } }];
+  win.open("classify");
+  const dialogs = () => document.querySelectorAll("dialog").length, before = dialogs();
+  const row = document.querySelectorAll(".ov-win-item").find((r) => r.textContent.includes("Deploy on Fridays"));
+  const more = row.querySelector(".ov-class-more");
+  assert.ok(more.hidden);
+  dom.buttons(row, "자세히")[0].click(); await dom.flush();
+  assert.ok(!more.hidden);
+  assert.match(more.textContent, /아직 위험도와 중복 힌트가 붙지 않았어요/);
+  assert.equal(dialogs(), before, "no second window");
+  dom.buttons(row, "자세히")[0].click();
+  assert.ok(more.hidden, "자세히 again folds it");
+  assert.ok(!document.body.textContent.includes("Uses port 8091"), "a classified candidate has left 분류");
+  win.reset();
+});
+
 test("기억 관리: numbers, a merge that asks first, retry on stopped work; an agent token gets no change buttons", async () => {
   require("./memory-management.js");
   const last = (sel) => document.querySelectorAll(sel).at(-1);

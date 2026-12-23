@@ -1,0 +1,9 @@
+[Unit]
+Description=Arkism lessons every three hours
+
+[Timer]
+OnCalendar=00/3:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -24,8 +24,8 @@ import (
 const checksUsage = `Score and security-scan this host's agent skill folders for Arkism.
 
   scan   check every skill folder whose content changed since the last scan and
-         write the results to CACHE (run hourly by arkism-skill-checks.timer;
-         agents sync sends CACHE)
+         write the results to CACHE (run hourly by the desktop app or
+         arkism-hourly.timer; agents sync sends CACHE)
   show   print CACHE
 
 Built in (always runs, offline, no tools needed): secrets, remote execution,

@@ -1762,7 +1762,6 @@
  "문제 없음": "Không có vấn đề",
  "AI 리뷰": "Đánh giá của AI",
  "코멘트": "Bình luận",
- "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요.": "Máy chủ chưa thu thập đánh giá từ GitHub. arkism-agents.timer thu thập mỗi 10 phút.",
  "이 서버는 아직 코드 리뷰를 지원하지 않아요.": "Máy chủ này chưa hỗ trợ đánh giá mã.",
  "이번 주 검토": "Đã xem xét tuần này",
  "평균 시간": "Thời gian trung bình",
@@ -4391,7 +4390,6 @@
  "서버가 분석 요청을 거부했어요 (로그인 만료)": "Máy chủ đã từ chối yêu cầu phân tích (đăng nhập hết hạn)",
  "서버가 분석 요청을 거부했어요 (권한 없음)": "Máy chủ đã từ chối yêu cầu phân tích (không có quyền)",
  "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요.": "Máy chủ đã từ chối yêu cầu phân tích. Hãy kiểm tra đăng nhập của tác nhân nhé.",
- "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요.": "Máy chủ không chạy phân tích trong 2 giờ qua. Hãy bật bộ hẹn giờ phân tích trên máy chủ nhé.",
  "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.": "Phân tích vẫn đang chạy nhưng các cuộc trò chuyện chưa kết thúc hoặc đang chờ.",
  "취소했어요": "Đã hủy",
  "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Không kết nối được với máy chủ. Hãy kiểm tra kết nối rồi thử lại nhé.",
@@ -4650,7 +4648,6 @@
  "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Hãy kiểm tra tên và giá trị của khóa. Tên gồm chữ và số, giá trị nằm trên một dòng.",
  "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Có giá trị trông giống khóa hoặc token. Chỉ nhập vào ô “Khóa hoặc token”.",
  "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Kết nối bằng địa chỉ máy chủ từ xa. Nếu cần đăng nhập, hãy đăng nhập sau khi thêm.",
- "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Hãy kiểm tra arkism-agents.timer trên máy chủ có đang chạy không.",
  "화면 작게": "Thu nhỏ",
  "화면 크게": "Phóng to",
  "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "Chưa có plugin nào. Cài bằng /plugin trong Claude Code trên máy chủ thì trong vòng 1 phút sẽ hiện ở đây.",
@@ -6532,7 +6529,12 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
  "아직 연결하지 못한 에이전트가 있어요.": "Vẫn còn agent chưa được kết nối.",
  "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Cuộc trò chuyện của agent có tệp cài đặt không sửa được sẽ không được thu thập.",
- "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Không sửa được tệp này. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn “Kết nối lại”:"
+ "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Không sửa được tệp này. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn “Kết nối lại”:",
+ "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Ứng dụng làm mới danh sách này mỗi phút. Hãy kiểm tra trong Cài đặt › Thông tin › Khắc phục sự cố.",
+ "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "arkism agents sync làm mới danh sách này mỗi phút trên máy chủ. Hãy kiểm tra xem nó có đang chạy ở đó không.",
+ "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Không có phân tích nào chạy trong 2 giờ qua. Arkism chỉ phân tích khi ứng dụng đang mở. Hãy kiểm tra trong Cài đặt › Thông tin › Khắc phục sự cố.",
+ "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "Máy chủ không chạy phân tích trong 2 giờ qua. Hãy xem lý do trên máy chủ bằng lệnh bên dưới và kiểm tra tác vụ định kỳ (arkism capture drain) đã bật chưa.",
+ "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "Máy chủ chưa thu thập đánh giá từ GitHub. Máy chủ thu thập mỗi 10 phút khi arkism agents sync đang chạy."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

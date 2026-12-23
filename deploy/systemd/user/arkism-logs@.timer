@@ -1,0 +1,10 @@
+[Unit]
+Description=Arkism conversations from chat logs every minute (%i)
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

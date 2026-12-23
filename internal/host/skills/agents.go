@@ -25,7 +25,7 @@ const agentsUsage = `Sync this host's agent MCP servers and plugins with Arkism.
 
   sync       apply the owner's pending on/off switches with the agents' own CLIs,
              then report what each agent has configured (run every minute by
-             arkism-agents.timer)
+             the desktop app or arkism-agents.timer)
   login ID   run one MCP sign-in the owner asked for (started by sync): the agent's
              CLI prints its sign-in address, the desktop app opens it and hands
              back the redirect, which is replayed here on the CLI's loopback
