@@ -12,9 +12,13 @@ import (
 // The keys of a new MCP server (mcp_add) never sit in the request: it names them, and the values are collected
 // here once from memoryd's memory (GET /v1/agent_tools/handoff) and written into the agent's own config.
 
+// secretsKept is how long memoryd holds a key (providerKeyTTL).
+const secretsKept = 10 * time.Minute
+
 // collectSecrets puts the handed-out values into their requests (req["_secrets"]). One that names keys but got
-// none (the server restarted, or ten minutes passed) is left without, and addServer refuses it.
-func collectSecrets(doc map[string]any) error {
+// none (the server restarted, or ten minutes passed) is left without, and addServer refuses it. When the server
+// does not answer, only the requests that need a key sit this round out: every other switch still applies.
+func collectSecrets(doc map[string]any, now time.Time) {
 	waiting := map[string]map[string]any{}
 	for _, r := range asList(doc["requests"]) {
 		if req := asMap(r); req["status"] == "pending" && len(asList(req["secret_names"])) > 0 {
@@ -22,11 +26,18 @@ func collectSecrets(doc map[string]any) error {
 		}
 	}
 	if len(waiting) == 0 {
-		return nil
+		return
 	}
 	page, err := host.Get("/v1/agent_tools/handoff?"+scopeQuery(host.Scope()), 30*time.Second)
 	if err != nil {
-		return err
+		_ = host.Metric(map[string]any{"event": "mcp_key_handoff_failed", "error": pyErrName(err)})
+		for _, req := range waiting {
+			// Past the server's own limit the key is gone: let addServer say so instead of waiting for ever.
+			if at, perr := time.Parse(time.RFC3339, str(req["requested_at"])); perr == nil && now.Sub(at) < secretsKept {
+				req["status"] = "waiting"
+			}
+		}
+		return
 	}
 	for _, it := range asList(page["items"]) {
 		item := asMap(it)
@@ -34,7 +45,6 @@ func collectSecrets(doc map[string]any) error {
 			req["_secrets"] = item["secrets"]
 		}
 	}
-	return nil
 }
 
 // withSecrets adds the request's keys to d: headers for an address, environment variables for a program.

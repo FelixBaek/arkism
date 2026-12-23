@@ -1082,9 +1082,7 @@ func syncAgents() error {
 		return err
 	}
 	doc := orMap(res["agent_tools"])
-	if err := collectSecrets(doc); err != nil {
-		return err // the requests still wait; the next round asks again
-	}
+	collectSecrets(doc, time.Now())
 	results, done, failed, err := syncAgentsApply(doc)
 	if err != nil {
 		return err

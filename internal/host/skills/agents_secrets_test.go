@@ -2,12 +2,16 @@ package skills
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 func secretHome(t *testing.T) string {
@@ -107,5 +111,45 @@ func TestOpenCodeReadsItsJSONCFile(t *testing.T) {
 	}
 	if got := fileAgentServers()["opencode"]; len(got) != 0 {
 		t.Fatal("opencode.json comes first", got)
+	}
+}
+
+// A handoff that fails holds back only the requests that wait for a key, and not past the key's own limit.
+func TestFailedKeyHandoffLeavesOtherSwitchesAlone(t *testing.T) {
+	status, body := 503, `{"code":"unavailable"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	oldURL, oldToken, oldState := host.BaseURL, host.TokenFile, host.CaptureState
+	t.Cleanup(func() { host.BaseURL, host.TokenFile, host.CaptureState = oldURL, oldToken, oldState })
+	host.BaseURL, host.CaptureState = srv.URL, t.TempDir()
+	host.TokenFile = filepath.Join(t.TempDir(), "owner.token")
+	if err := os.WriteFile(host.TokenFile, []byte("t"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	doc := func(at time.Time) (map[string]any, map[string]any, map[string]any) {
+		add := map[string]any{"id": "1", "kind": "mcp_add", "status": "pending", "secret_names": []any{"TOKEN"}, "requested_at": at.Format(time.RFC3339Nano)}
+		other := map[string]any{"id": "2", "kind": "mcp", "status": "pending"}
+		return map[string]any{"requests": []any{add, other}}, add, other
+	}
+	d, add, other := doc(now)
+	collectSecrets(d, now)
+	if add["status"] != "waiting" || other["status"] != "pending" {
+		t.Fatal(add, other)
+	}
+	d, add, _ = doc(now.Add(-time.Hour))
+	collectSecrets(d, now)
+	if add["status"] != "pending" || add["_secrets"] != nil {
+		t.Fatal("a lost key must be reported", add)
+	}
+	status, body = 200, `{"items":[{"id":"1","secrets":{"TOKEN":"k"}}]}`
+	d, add, _ = doc(now)
+	collectSecrets(d, now)
+	if add["status"] != "pending" || orMap(add["_secrets"])["TOKEN"] != "k" {
+		t.Fatal(add)
 	}
 }
