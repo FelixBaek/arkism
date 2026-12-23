@@ -550,6 +550,29 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   d4.querySelectorAll(".mcp-preset")[1].click();
   await d4.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} });
   assert.equal(s.calls.at(-1)[1].url, "https://cf.example/mcp");
+  // A key: a bearer header by default, the name the server asks for otherwise, an environment variable for a program.
+  const withKey = async (fill) => { s.v.openAddServer(); const d = dialogs(s).at(-1); const by = (p) => d.querySelectorAll("input").find((i) => i.placeholder === p || i.type === p); fill(d, by); await d.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} }); return [s.calls.at(-1)[1].secrets, d]; };
+  const address = (by) => { by("https://mcp.example.com/mcp").value = "https://mcp.notes.example.com/mcp"; };
+  let [sent, kd] = await withKey((d, by) => { address(by); by("password").value = " k-1 "; });
+  assert.deepEqual(sent, [{ name: "Authorization", value: "Bearer k-1" }]);
+  assert.equal(kd.querySelectorAll(".mcp-warn").length, 0);
+  [sent] = await withKey((d, by) => { address(by); by("password").value = "Basic abc"; });
+  assert.deepEqual(sent, [{ name: "Authorization", value: "Basic abc" }]);
+  [sent] = await withKey((d, by) => { address(by); by("password").value = "k-2"; by("Authorization").value = "X-API-Key"; });
+  assert.deepEqual(sent, [{ name: "X-API-Key", value: "k-2" }]);
+  [sent] = await withKey((d, by) => { address(by); });
+  assert.equal(sent, undefined, "no key, no secrets field");
+  const before = s.calls.length;
+  await withKey((d, by) => { d.querySelectorAll(".mcp-preset")[0].click(); by("password").value = "k-3"; });
+  assert.equal(s.calls.length, before, "a program's key needs its variable");
+  assert.match(s.notices.at(-1), /환경 변수 이름을 넣어/);
+  [sent] = await withKey((d, by) => { d.querySelectorAll(".mcp-preset")[0].click(); by("password").value = "k-3"; by("GITHUB_TOKEN").value = "GH_TOKEN"; });
+  assert.deepEqual(sent, [{ name: "GH_TOKEN", value: "k-3" }]);
+  // Only the agents the host found start picked.
+  s.state.data.tools.agents = [{ id: "codex", found: true }, { id: "gemini", found: false }];
+  s.v.openAddServer();
+  assert.deepEqual(dialogs(s).at(-1).querySelectorAll(".mcp-agent .switch").map((x) => x.getAttribute("aria-checked")), ["false", "true", "false"]);
+  delete s.state.data.tools.agents;
   for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요 \(boom\)/]]) {
     fail = f;
     s.v.openAddServer();

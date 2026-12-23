@@ -125,6 +125,14 @@ export function createToolViews(deps) {
     url.placeholder = "https://mcp.example.com/mcp";
     const f = (label, input, hint) => { const l = deps.el("label", "field", label); l.append(input); if (hint) l.append(deps.el("small", "", hint)); return l; };
     const cmdF = f("실행할 프로그램", cmd), urlF = f("주소", url, "HTTP 연결은 https 주소만 사용할 수 있어요.");
+    // The server's key: a header for an address, an environment variable for a program. It goes to the agents' own
+    // config files only; the request that is kept and shown carries its name.
+    const key = deps.el("input", "mono"); key.type = "password"; key.autocomplete = "new-password"; key.spellcheck = false;
+    const keyHeader = deps.el("input", "mono"); keyHeader.placeholder = "Authorization";
+    const keyEnv = deps.el("input", "mono"); keyEnv.placeholder = "GITHUB_TOKEN";
+    const keyF = f("키나 토큰 (선택)", key, "키가 필요한 서버만 넣어요. 에이전트의 설정 파일에만 저장하고, Arkism에는 남기지 않아요.");
+    const keyHeaderF = f("키를 보낼 헤더 이름", keyHeader, "비워 두면 Authorization: Bearer로 보내요. 서버 안내에 다른 이름이 적혀 있으면 그 이름을 넣어요.");
+    const keyEnvF = f("키를 넣을 환경 변수 이름", keyEnv, "서버 안내에 적힌 이름이에요. 예: GITHUB_TOKEN");
     // 연결 방식: two pill buttons drive the select (the preset picker sets the select and calls sync).
     const howSeg = deps.el("div", "segment mcp-how");
     const howBtns = [["stdio", "stdio", "프로그램 실행"], ["http", "http", "https 주소"]].map(([k, code, sub]) => {
@@ -135,11 +143,12 @@ export function createToolViews(deps) {
       return b;
     });
     how.value = "http"; // an address to paste is the plain start; a program to run sits behind 자세히
-    const sync = () => { cmdF.hidden = how.value !== "stdio"; urlF.hidden = how.value !== "http"; howBtns.forEach((b) => b.classList.toggle("active", b.dataset.how === how.value)); };
+    const sync = () => { cmdF.hidden = how.value !== "stdio"; urlF.hidden = keyHeaderF.hidden = how.value !== "http"; keyEnvF.hidden = how.value !== "stdio"; howBtns.forEach((b) => b.classList.toggle("active", b.dataset.how === how.value)); };
     how.addEventListener("change", sync);
     sync();
-    // Every agent the app can add a server to starts picked; 자세히 narrows it.
-    const picked = new Set(deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k)).map(([k]) => k));
+    // Every agent on the server the app can add one to starts picked; 자세히 narrows it. Until the host reports them, all do.
+    const here = (deps.state.data.tools?.agents || []).filter((a) => a.found).map((a) => a.id);
+    const picked = new Set(deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k) && (!here.length || here.includes(k))).map(([k]) => k));
     const agents = deps.el("div", "mcp-agents");
     for (const [k, n, spec] of deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k))) {
       const r = deps.el("div", "mcp-agent");
@@ -176,9 +185,9 @@ export function createToolViews(deps) {
     const agentsF = deps.el("div", "field");
     agentsF.append("넣을 에이전트", agents, deps.el("small", "", "각 에이전트의 프로그램으로 서버에 추가해요."));
     const more = deps.el("details", "mcp-more");
-    more.append(deps.el("summary", "", "자세히 · 이름, 연결 방식, 넣을 에이전트"), f("이름", name, "영문·숫자·@._/- · 최대 128자"), howF, agentsF);
+    more.append(deps.el("summary", "", "자세히 · 이름, 연결 방식, 넣을 에이전트"), f("이름", name, "영문·숫자·@._/- · 최대 128자"), howF, keyHeaderF, agentsF);
     const main = deps.el("div", "mcp-main");
-    main.append(preset, urlF, cmdF, more, deps.el("p", "mcp-warn", "키나 토큰이 필요한 서버는 아직 여기서 추가할 수 없어요. 키는 이 칸들에 넣지 마세요."));
+    main.append(preset, urlF, cmdF, keyF, keyEnvF, more);
     // Right column: the add requests sent lately, and what the two methods mean.
     const side = deps.el("aside", "mcp-side");
     const reqs = (deps.state.data.tools?.requests || []).filter((q) => ["mcp_add", "mcp", "mcp_login"].includes(q.kind)).slice(-5).reverse();
@@ -221,6 +230,13 @@ export function createToolViews(deps) {
         deps.notice("이름, 프로그램이나 https 주소, 에이전트를 확인해 주세요.");
         return;
       }
+      const secret = key.value.trim();
+      if (secret) {
+        const http = how.value === "http", kn = (http ? keyHeader : keyEnv).value.trim() || (http ? "Authorization" : "");
+        if (!kn) { keyEnv.focus(); deps.notice("키를 넣을 환경 변수 이름을 넣어 주세요."); return; }
+        // Authorization takes a scheme; a key pasted with its own (Bearer …, Basic …) stays as it is.
+        extra.secrets = [{ name: kn, value: http && kn.toLowerCase() === "authorization" && !/^[A-Za-z]+ \S/.test(secret) ? `Bearer ${secret}` : secret }];
+      }
       ok.disabled = true;
       try {
         let r;
@@ -231,7 +247,7 @@ export function createToolViews(deps) {
         deps.render(false);
         pollTools();
         deps.catalog.watchAdd(r, n);
-      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 빼고 다시 넣어 주세요. 키가 필요한 서버는 아직 여기서 추가할 수 없어요." : `요청하지 못했어요 (${error_.message}).`); ok.disabled = false; }
+      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요." : error_.message === "invalid_request" && extra.secrets ? "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요." : `요청하지 못했어요 (${error_.message}).`); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());

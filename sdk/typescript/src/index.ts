@@ -1306,6 +1306,10 @@ export class ArkismClient {
   postV1AgentTools(): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools`, undefined, undefined);
   }
+  /** GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools) */
+  getV1AgentToolsHandoff(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
+    return this.request("GET", `/v1/agent_tools/handoff`, query, undefined);
+  }
   /** POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only) */
   postV1AgentToolsRequests(): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools/requests`, undefined, undefined);

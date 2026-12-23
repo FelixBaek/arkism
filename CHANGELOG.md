@@ -5,7 +5,12 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-Nothing yet.
+- Tools › MCP can add a server that needs a key or token: a header for an address (Authorization: Bearer unless
+  another name is given), an environment variable for a program. The server keeps the key in memory for up to ten
+  minutes and hands it to the host once; it is written only into the agents' own config files. The request shows
+  the name of the header or variable, never the value. New servers start on the agents found on the host.
+- OpenCode's MCP servers are read from `opencode.jsonc` when there is no `opencode.json`, so a connected server no
+  longer shows as off.
 
 ## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
 

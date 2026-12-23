@@ -123,14 +123,17 @@ type AgentToolRequest struct {
 	ChatsDir  string   `json:"chats_dir,omitempty"`
 	Command   []string `json:"command,omitempty"` // mcp_add over stdio: program then arguments
 	URL       string   `json:"url,omitempty"`     // mcp_add over http
-	Targets   []string `json:"targets,omitempty"` // skill_install: the agents' skill folders to install into
-	Update    bool     `json:"update,omitempty"`  // skill_install: replace a skill already there
-	Zip       string   `json:"zip,omitempty"`     // skill_install from a zip file (base64); Name is the file name. Cleared once applied
-	Name      string   `json:"name"`
-	Enabled   bool     `json:"enabled"`
-	Status    string   `json:"status"` // pending | waiting (mcp_login: auth_url is open) | done | failed
-	Error     string   `json:"error,omitempty"`
-	Detail    string   `json:"detail,omitempty"` // a host's short JSON answer: skill_install preview, mcp_add warnings
+	// mcp_add: the names of the headers or variables the server needs. Their values never enter the record
+	// (agent_tool_secrets.go).
+	SecretNames []string `json:"secret_names,omitempty"`
+	Targets     []string `json:"targets,omitempty"` // skill_install: the agents' skill folders to install into
+	Update      bool     `json:"update,omitempty"`  // skill_install: replace a skill already there
+	Zip         string   `json:"zip,omitempty"`     // skill_install from a zip file (base64); Name is the file name. Cleared once applied
+	Name        string   `json:"name"`
+	Enabled     bool     `json:"enabled"`
+	Status      string   `json:"status"` // pending | waiting (mcp_login: auth_url is open) | done | failed
+	Error       string   `json:"error,omitempty"`
+	Detail      string   `json:"detail,omitempty"` // a host's short JSON answer: skill_install preview, mcp_add warnings
 	// mcp_login: the agent CLI's sign-in address, and the address the browser came back to
 	// (path and query only), which the host replays on its own loopback. Both are cleared when it ends.
 	AuthURL     string     `json:"auth_url,omitempty"`
@@ -273,6 +276,8 @@ type AgentToolSwitch struct {
 	Targets   []string `json:"targets,omitempty"`
 	Update    bool     `json:"update,omitempty"`
 	Zip       string   `json:"zip,omitempty"`
+	// mcp_add only: the headers (http) or environment variables (stdio) that carry the server's key.
+	Secrets []AgentToolSecret `json:"secrets,omitempty"`
 }
 
 type AgentToolResult struct {
@@ -709,6 +714,8 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 	if err := s.knownMCPServer(ctx, in); err != nil {
 		return Record{}, err
 	}
+	id := ID()
+	s.holdAgentToolSecrets(id, in) // before the request shows: a host that reads it at once must find them
 	return s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {
 		// A newer switch for the same thing replaces one still waiting.
 		kept := make([]AgentToolRequest, 0, len(t.Requests)+1)
@@ -718,8 +725,8 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 				kept = append(kept, q)
 			}
 		}
-		t.Requests = append(kept, AgentToolRequest{ID: ID(), Agent: in.Agent, Kind: in.Kind, Name: in.Name, Enabled: in.Enabled,
-			SkillsDir: in.SkillsDir, ChatsDir: in.ChatsDir, Command: in.Command, URL: in.URL, Targets: in.Targets, Update: in.Update, Zip: in.Zip, Status: "pending", RequestedBy: d.PrincipalID, RequestedAt: now})
+		t.Requests = append(kept, AgentToolRequest{ID: id, Agent: in.Agent, Kind: in.Kind, Name: in.Name, Enabled: in.Enabled,
+			SkillsDir: in.SkillsDir, ChatsDir: in.ChatsDir, Command: in.Command, URL: in.URL, SecretNames: agentToolSecretNames(in.Secrets), Targets: in.Targets, Update: in.Update, Zip: in.Zip, Status: "pending", RequestedBy: d.PrincipalID, RequestedAt: now})
 		if over := len(t.Requests) - agentToolRequestsKept; over > 0 {
 			t.Requests = t.Requests[over:]
 		}
@@ -755,6 +762,9 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 	if in.Kind != "skill_install" && skillInstallExtras(in) {
 		return invalidf("targets, update, zip: only a skill_install switch takes these")
 	}
+	if in.Kind != "mcp_add" && len(in.Secrets) > 0 {
+		return invalidf("secrets: only an mcp_add switch takes these")
+	}
 	switch in.Kind {
 	case "mcp", "plugin", "plugin_remove", "mcp_login":
 		switch {
@@ -767,7 +777,7 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 		}
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
-	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; no keys or headers
+	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; its key only in secrets
 		return validMCPAddSwitch(in)
 	case "skill_update", "skill_check": // update: pull one skill repository forward (git pull --ff-only); check: ask its upstream again now. Name is the repository folder
 		if in.Agent != "shared" || !validAgentDir(in.Name, true) || switchHasExtras(in) {
@@ -808,11 +818,15 @@ func validMCPAddSwitch(in AgentToolSwitch) error {
 		in.URL != "" && (!strings.HasPrefix(in.URL, "https://") || len(in.URL) > 400) {
 		return ErrInvalid
 	}
+	if !validAgentToolSecrets(in.Secrets, in.URL != "") {
+		return invalidf("secrets: up to %d headers (url) or environment variables (command), each a name and a value on one line", agentToolSecretsMax)
+	}
 	for _, a := range in.Command {
 		if a == "" || len(a) > 400 || strings.IndexFunc(a, func(r rune) bool { return r < 0x20 }) >= 0 {
 			return ErrInvalid
 		}
 	}
+	in.Secrets = nil // a key belongs there; anywhere else it would be stored
 	return noSecrets(in)
 }
 
@@ -1013,6 +1027,7 @@ func agentToolsRoutes(mux routeRegistrar, s *Service) {
 		respond(w, map[string]bool{"reported": true}, nil)
 	})
 	agentToolLoginRoutes(mux, s)
+	agentToolSecretRoutes(mux, s)
 	galleryArchiveRoutes(mux, s)
 	mux.HandleFunc("GET /v1/agent_tools", func(w http.ResponseWriter, r *http.Request) {
 		out, e := s.AgentTools(r.Context(), bearer(r), scopeQuery(r))

@@ -556,6 +556,10 @@ class ArkismClient(BaseClient):
         """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied"""
         return self.request("POST", "/v1/agent_tools", None, None)
 
+    def get_v1_agent_tools_handoff(self, query=None):
+        """GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools)"""
+        return self.request("GET", "/v1/agent_tools/handoff", query, None)
+
     def post_v1_agent_tools_requests(self):
         """POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)"""
         return self.request("POST", "/v1/agent_tools/requests", None, None)

@@ -970,7 +970,7 @@ func switchCodex(name string, enabled bool, stash map[string]any) error {
 var switches = map[string]func(string, bool, map[string]any) error{"claude_code": switchClaude, "codex": switchCodex,
 	"gemini": mcpFileAgents[0].switchMCP, "zcode": mcpFileAgents[1].switchMCP, "grok": mcpFileAgents[2].switchMCP}
 
-// addServer adds a new MCP server for one agent with that agent's own CLI. No keys: an address or a program only.
+// addServer adds a new MCP server for one agent with that agent's own CLI or config file, with the keys it names.
 func addServer(req map[string]any) error {
 	name, agent := str(req["name"]), str(req["agent"])
 	if !agentNameRx.MatchString(name) {
@@ -984,7 +984,10 @@ func addServer(req map[string]any) error {
 	} else {
 		return runtimeError{"실행할 프로그램이나 주소가 필요해요"}
 	}
-	return addServerDef(agent, name, d)
+	if err := withSecrets(req, &d); err != nil {
+		return err
+	}
+	return hideSecrets(req, addServerDef(agent, name, d))
 }
 
 // addServerDef writes one server definition (Claude's shape) with the agent's own CLI or config file.
@@ -1003,6 +1006,9 @@ func addServerDef(agent, name string, d host.Obj) error {
 		m := map[string]any{}
 		for _, kv := range d {
 			m[kv.Key] = kv.Value
+		}
+		if truthy(m["headers"]) {
+			return codexFile.addNew(name, m)
 		}
 		args, err := toCodexArgs(name, m)
 		if err != nil {
@@ -1076,6 +1082,9 @@ func syncAgents() error {
 		return err
 	}
 	doc := orMap(res["agent_tools"])
+	if err := collectSecrets(doc); err != nil {
+		return err // the requests still wait; the next round asks again
+	}
 	results, done, failed, err := syncAgentsApply(doc)
 	if err != nil {
 		return err

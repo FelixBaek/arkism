@@ -55,7 +55,11 @@ func (a mcpFileAgent) filePath() string {
 	if a.root != nil {
 		return filepath.Join(a.homePath(), a.file)
 	}
-	return filepath.Join(agentsHome, a.file)
+	path := filepath.Join(agentsHome, a.file)
+	if a.id == "opencode" && !isFile(path) && isFile(path+"c") {
+		return path + "c" // OpenCode also keeps its config as opencode.jsonc; one with comments is still left alone
+	}
+	return path
 }
 
 // load reads the config; a missing file is an empty one.
@@ -190,7 +194,13 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(a.filePath(), out)
+	if err := writeAtomic(a.filePath(), out); err != nil {
+		return err
+	}
+	if truthy(d["headers"]) || truthy(d["env"]) {
+		return ownerOnly(a.filePath())
+	}
+	return nil
 }
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.

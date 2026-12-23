@@ -135,6 +135,8 @@ type Service struct {
 	ledgerMu     sync.Mutex
 	draftMu      sync.Mutex
 	providerKeys providerKeyHold
+	// agentToolSecrets holds a new MCP server's keys until the host collects them (agent_tool_secrets.go).
+	agentToolSecrets providerKeyHold
 	// discordTokens holds typed Discord bot tokens until the host collects them, like providerKeys.
 	discordTokens providerKeyHold
 	Repo          Repository

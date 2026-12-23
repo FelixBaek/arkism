@@ -9495,8 +9495,33 @@
           }},
         "operationId": "postV1AgentTools"}
     },
+    "/v1/agent_tools/handoff": {
+      "get": {"summary": "Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools)", "description": "Each request's headers or environment variables are held in memory for ten minutes, handed out once and never stored; the request itself carries their names in secret_names. A request whose values were already collected or have expired is left out, and the host reports it failed.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "required": false, "schema": {"type": "string"}}], "responses": {"200": {"description": "items[{id, secrets{name: value}}]"}, "403": {"description": "No handoff:agent_tools permission"},
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }},
+        "operationId": "getV1AgentToolsHandoff"}
+    },
     "/v1/agent_tools/requests": {
-      "post": {"summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)", "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.", "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
+      "post": {"summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)", "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_add adds a server: command (a program and its arguments) or url (https); its key goes in secrets[{name, value}] (up to 8 headers with url, environment variables with command), which is accepted for this kind only, never stored, and shown afterwards as secret_names. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.", "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
