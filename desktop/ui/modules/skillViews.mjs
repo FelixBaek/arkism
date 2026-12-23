@@ -171,8 +171,8 @@ export function createSkillViews(deps) {
 
   // 품질·보안 come from Arkism's built-in check (always) plus, where installed, NVIDIA SkillEvaluator
   // (quality-check, 0–100 and A–F) and SkillSpector (--no-llm: SAFE / CAUTION / DO_NOT_INSTALL),
-  // which arkism-skill-checks.timer runs on the host's
-  // skill folders and arkism-agents.timer reports with the agent tools. A skill no scan covers yet
+  // which arkism skill-checks scan runs on the host's
+  // skill folders and arkism agents sync reports with the agent tools. A skill no scan covers yet
   // falls back to what Arkism records for the active version: how complete the analysis is, and
   // what the import inspection found.
   const QUALITY_PARTS = [["problem", "풀려는 문제"], ["use_when", "이럴 때 써요"], ["avoid_when", "이럴 땐 쓰지 마세요"], ["output_format", "결과 형식"], ["success_criteria", "성공 기준"], ["verification", "확인 방법"]];

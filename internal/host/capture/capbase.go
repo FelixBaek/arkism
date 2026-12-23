@@ -27,8 +27,14 @@ var (
 	capCodexSessions = host.CodexSessionsDir(host.Home)
 	capZcodeDB       = host.Env("ARKISM_ZCODE_DB", filepath.Join(host.Home, ".zcode/cli/db/db.sqlite"))
 	capModel         = host.ClientSetting("ARKISM_CAPTURE_MODEL", extractorDefault())
-	capOnPrompt      = os.Getenv("ARKISM_CAPTURE_ON_PROMPT") == "1"
+	capOnPrompt      = capturesOnPrompt(capOrigin, os.Getenv("ARKISM_CAPTURE_ON_PROMPT"))
 )
+
+// capturesOnPrompt reports whether the hook saves each prompt as it is typed. Without a setting only
+// Claude Code waits for the turn's end: that is read from its transcript, and no other agent's can be.
+func capturesOnPrompt(origin, setting string) bool {
+	return setting == "1" || setting == "" && origin != "claude_code"
+}
 
 const capMaxAttempts = 5
 

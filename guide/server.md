@@ -1318,7 +1318,55 @@ go build -o arkism-crew ./cmd/arkism-crew && sudo install -m 0755 arkism-crew /s
 
 The binary must be executable by uid 65532, because the backup job runs part of it as that user.
 
-To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository ships only the units for deleting old logs ([`deploy/systemd`](../deploy/systemd)), which run [`tools/audit_retention.sh`](../tools/audit_retention.sh) with Docker every day; you write the others.
+To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository has no unit files for these four, because their users and settings differ from server to server.
+
+### Scheduled jobs
+
+The hooks put conversations in a queue on the server and wake the extraction only while an agent is in use. Everything else needs these commands on a schedule. (In **이 PC** mode the desktop app runs them itself while it is open.) [`deploy/systemd/user/`](../deploy/systemd/user/) has an example unit for each. They are user units, because the commands use the login of the agent CLI, the queue and the `owner.token` of the SSH user the app connects with.
+
+| Unit | Command | Interval | Without it |
+| --- | --- | --- | --- |
+| `arkism-capture@AGENT.timer` | `arkism capture drain` | every minute | the last conversation waits until the agent is used again, failed ones are not retried, and what waits seven days is dropped |
+| `arkism-agents.timer` | `arkism agents sync` | every minute | MCP and plugin switches are not applied; the app has no agents, models, code reviews or last analysis to show |
+| `arkism-reflect.timer` | `arkism capture reflect` | every 3 hours | no lessons from finished sessions |
+| `arkism-hourly.timer` | `arkism capture review` | hourly | waiting candidates get no risk rating. It needs its own credential: [Review cost tiers](#review-cost-tiers) |
+| | `arkism usage-index --execute` | hourly | no token and cost numbers |
+| | `arkism session-archive expire --execute` | hourly | saved transcripts stay past their keeping time |
+| | `arkism skill-checks scan` | hourly | no quality and security scores for skills |
+| `arkism-daily.timer` | `arkism maintain run` | daily | no merge or cleanup proposals |
+| | `arkism digests run` | daily | no topic summaries to approve |
+| `arkism-logs@AGENT.timer` | `arkism capture logs`, then `arkism capture drain` | every minute | no conversations of Gemini CLI, Grok and DeepSeek [on the server itself](#agents-that-run-on-the-server-itself) |
+
+As that SSH user, install them and enable one `arkism-capture@` timer for each agent of the PC (`claude_code`, `codex`, `zcode`, `hermes`):
+
+```bash
+sudo install -d -m 0700 -o "$USER" /srv/arkism/session-inbox   # transcripts the PC sends
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/user/* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now arkism-agents.timer arkism-reflect.timer arkism-hourly.timer arkism-daily.timer \
+  arkism-capture@claude_code.timer arkism-capture@codex.timer
+sudo loginctl enable-linger "$USER"                            # keeps them running after you log out
+```
+
+`systemctl --user list-timers` shows the next runs, `journalctl --user -u 'arkism-*'` what they printed, and `arkism doctor` whether conversations are still waiting. `drain`, `reflect`, `review`, `maintain` and `digests` ask a model, by default through the Claude CLI of that user; [OpenCode Go](#opencode-go) shows how to use an endpoint instead. They read `/srv/arkism/config/client.env`, not the shell's settings; put anything else in the unit (`systemctl --user edit`).
+
+Schedule these too when you use the feature:
+
+| Command | Interval | For |
+| --- | --- | --- |
+| `memoryd --audit-expiry execute` | daily | removing old access records (`deploy/systemd/arkism-audit-retention.*`) |
+| `arkism expire-candidates --workspace-id … --project-id … --retention-days 14 --execute` | hourly | dropping candidates nobody reviewed; the token comes from `MEMORY_API_TOKEN` |
+| `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server |
+| `arkism skill-gitops push` and `arkism skill-gitops pull` | 10 minutes | keeping skills in a Git repository (`ARKISM_SKILLS_REPO`) |
+| `arkism capture outcomes` | daily | the [memory outcome spool](#memory-outcome-spool) |
+| the backup job | nightly | [backup-restore.md](backup-restore.md) |
+
+#### Agents that run on the server itself
+
+An agent used on the server, not on a PC, calls the same binary without SSH. Its hook command is `env ARKISM_ORIGIN=codex /srv/arkism/bin/arkism capture hook` (events `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`) and its MCP server is `env ARKISM_RUNTIME=codex /srv/arkism/bin/arkism skill-router`. Its queue is `~/.local/state/arkism-capture`; for a timer, copy `arkism-capture@` without its `ARKISM_CLIENT` and `ARKISM_CAPTURE_STATE` lines. For Claude Code leave `ARKISM_ORIGIN` out: the hook reads its transcript at the end of a turn. Every other agent's prompts are saved as they are typed; `ARKISM_CAPTURE_ON_PROMPT` (`1` or `0`) overrides this.
+
+Gemini CLI, Grok and DeepSeek have no hooks, only the MCP server. Their conversations come from their own chat logs: as the user who runs the agent, enable `arkism-logs@gemini.timer` (or `grok`, `deepseek`). The first run reads the last three hours. On a PC only **이 PC** mode collects them; a PC that uses a server keeps those logs to itself, so their conversations do not reach the server.
 
 Backups for a server: [backup-restore.md](backup-restore.md). Discord bots: [discord.md](discord.md).
 

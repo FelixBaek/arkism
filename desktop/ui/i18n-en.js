@@ -1762,7 +1762,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "문제 없음": "No issues",
   "AI 리뷰": "AI review",
   "코멘트": "Comments",
-  "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요.": "The server hasn't collected reviews from GitHub yet. arkism-agents.timer collects every 10 minutes.",
   "이 서버는 아직 코드 리뷰를 지원하지 않아요.": "This server doesn't support code review yet.",
   "이번 주 검토": "Reviewed this week",
   "평균 시간": "Average time",
@@ -5355,7 +5354,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버가 분석 요청을 거부했어요 (로그인 만료)": "The server refused the analysis request (sign-in expired)",
   "서버가 분석 요청을 거부했어요 (권한 없음)": "The server refused the analysis request (no permission)",
   "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요.": "The server refused the analysis request. Check the agent sign-in.",
-  "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요.": "The server has not run an analysis in the last 2 hours. Start the analysis timer on the server.",
   "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.": "Analysis is running, but conversations are still going or waiting."
 });
 Object.assign(window.ArkismI18nEN.patterns, {
@@ -5657,7 +5655,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Check the key's name and value. The name uses letters and digits, and the value is one line.",
   "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Something looks like a key or token. Put it only in the “Key or token” field.",
   "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Connects to a remote server address. If it needs a sign-in, sign in after adding.",
-  "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Check that arkism-agents.timer is running on the server.",
   "화면 작게": "Zoom out",
   "화면 크게": "Zoom in",
   "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "No plugins yet. Install one with /plugin in Claude Code on the server and it shows here within a minute.",
@@ -7856,7 +7853,12 @@ Object.assign(window.ArkismI18nEN.strings, {
   "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
   "아직 연결하지 못한 에이전트가 있어요.": "Some agents are not connected yet.",
   "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Conversations of an agent whose settings file could not be edited are not collected.",
-  "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "This file could not be edited. Check its format, write permission and any entry with the same name, then press Reconnect:" });
+  "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "This file could not be edited. Check its format, write permission and any entry with the same name, then press Reconnect:",
+  "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "The app rebuilds this list every minute. Run a check under Settings › About › Troubleshooting.",
+  "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "The server rebuilds this list every minute with arkism agents sync. Check that it is running on the server.",
+  "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "No analysis has run in the last 2 hours. Arkism analyzes only while the app is open. Run a check under Settings › About › Troubleshooting.",
+  "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "The server has not run an analysis in the last 2 hours. Find the reason with the command below on the server, and check that its scheduled job (arkism capture drain) is on.",
+  "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "The server hasn't collected reviews from GitHub yet. It collects them every 10 minutes while arkism agents sync runs on the server." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

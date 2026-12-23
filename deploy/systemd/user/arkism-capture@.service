@@ -1,0 +1,13 @@
+# Turns waiting conversations into memory candidates. The instance is a PC agent whose hooks reach this
+# server over SSH: claude_code, codex, zcode, hermes.
+[Unit]
+Description=Arkism memory extraction (%i)
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ARKISM_ORIGIN=%i ARKISM_CLIENT=pc
+Environment=ARKISM_CAPTURE_STATE=%h/.local/state/arkism-capture-pc-%i
+ExecStart=/srv/arkism/bin/arkism capture drain
+TimeoutStartSec=30min
+Nice=10

@@ -80,7 +80,7 @@ window.ArkismReviews = (ctx) => {
     table.className = "rv-wrap";
     if (!d?.collected_at) {
       $("#stats").replaceChildren();
-      table.replaceChildren(el("div", "empty", d ? "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요." : "이 서버는 아직 코드 리뷰를 지원하지 않아요."));
+      table.replaceChildren(el("div", "empty", d ? "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요." : "이 서버는 아직 코드 리뷰를 지원하지 않아요."));
       return;
     }
     const all = items();

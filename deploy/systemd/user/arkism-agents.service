@@ -1,0 +1,13 @@
+# Tells the app which agents, tools and models this server has and when it last extracted memories, and
+# applies the switches made in the app.
+[Unit]
+Description=Arkism agent report
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The queue whose last analysis the app shows.
+Environment=ARKISM_CAPTURE_STATE=%h/.local/state/arkism-capture-pc-claude_code
+ExecStart=/srv/arkism/bin/arkism agents sync
+TimeoutStartSec=5min
+Nice=10

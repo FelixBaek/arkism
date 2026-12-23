@@ -1,0 +1,13 @@
+# Lessons from the PC sessions that ended since the last run.
+[Unit]
+Description=Arkism lessons from recent sessions
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ARKISM_ORIGIN=claude_code ARKISM_CLIENT=pc
+Environment=ARKISM_CAPTURE_STATE=%h/.local/state/arkism-capture-pc-claude_code
+Environment=ARKISM_CLAUDE_PROJECTS=/srv/arkism/session-inbox/pc-sessions/claude-projects
+ExecStart=/srv/arkism/bin/arkism capture reflect
+TimeoutStartSec=2h
+Nice=10

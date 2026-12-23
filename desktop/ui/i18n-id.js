@@ -1762,7 +1762,6 @@
  "문제 없음": "Tidak ada masalah",
  "AI 리뷰": "Ulasan AI",
  "코멘트": "Komentar",
- "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요.": "Server belum mengumpulkan ulasan dari GitHub. arkism-agents.timer mengumpulkannya setiap 10 menit.",
  "이 서버는 아직 코드 리뷰를 지원하지 않아요.": "Server ini belum mendukung ulasan kode.",
  "이번 주 검토": "Ditinjau minggu ini",
  "평균 시간": "Waktu rata-rata",
@@ -4391,7 +4390,6 @@
  "서버가 분석 요청을 거부했어요 (로그인 만료)": "Server menolak permintaan analisis (login kedaluwarsa)",
  "서버가 분석 요청을 거부했어요 (권한 없음)": "Server menolak permintaan analisis (tidak ada izin)",
  "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요.": "Server menolak permintaan analisis. Periksa login agen.",
- "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요.": "Dalam 2 jam terakhir analisis di server tidak berjalan. Nyalakan timer analisis di server.",
  "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.": "Analisis berjalan, tetapi percakapan belum selesai atau masih menunggu.",
  "취소했어요": "Dibatalkan",
  "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Tidak bisa terhubung ke server. Periksa koneksi lalu coba lagi.",
@@ -4650,7 +4648,6 @@
  "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Periksa nama dan nilai kunci. Nama berisi huruf dan angka, nilai satu baris.",
  "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Ada yang tampak seperti kunci atau token. Masukkan hanya di kolom “Kunci atau token”.",
  "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Terhubung lewat alamat server jarak jauh. Jika perlu login, login setelah menambahkannya.",
- "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Pastikan arkism-agents.timer berjalan di server.",
  "화면 작게": "Perkecil",
  "화면 크게": "Perbesar",
  "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "Belum ada plugin. Pasang dengan /plugin di Claude Code pada server, dan plugin akan muncul di sini dalam 1 menit.",
@@ -6532,7 +6529,12 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
  "아직 연결하지 못한 에이전트가 있어요.": "Masih ada agen yang belum terhubung.",
  "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Percakapan agen yang berkas pengaturannya tidak dapat diubah tidak dikumpulkan.",
- "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Berkas ini tidak dapat diubah. Periksa format, izin tulis, dan entri bernama sama, lalu tekan “Hubungkan ulang”:"
+ "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Berkas ini tidak dapat diubah. Periksa format, izin tulis, dan entri bernama sama, lalu tekan “Hubungkan ulang”:",
+ "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Aplikasi memperbarui daftar ini setiap menit. Jalankan pemeriksaan di Pengaturan › Info › Pemecahan masalah.",
+ "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "arkism agents sync memperbarui daftar ini setiap menit di server. Pastikan perintah itu berjalan di server.",
+ "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Dalam 2 jam terakhir tidak ada analisis yang berjalan. Arkism hanya menganalisis saat aplikasi terbuka. Jalankan pemeriksaan di Pengaturan › Info › Pemecahan masalah.",
+ "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "Dalam 2 jam terakhir analisis di server tidak berjalan. Cari penyebabnya di server dengan perintah di bawah dan pastikan tugas terjadwal (arkism capture drain) aktif.",
+ "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "Server belum mengumpulkan ulasan dari GitHub. Server mengumpulkannya setiap 10 menit selama arkism agents sync berjalan di server."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

@@ -3,7 +3,7 @@ export function createToolViews(deps) {
 
 
   // ---------------------------------------------------------------- MCP·플러그인
-  // The host tool (arkism-agents.timer) applies a switch within a minute and reports back.
+  // The host tool (arkism agents sync) applies a switch within a minute and reports back.
   const SWITCHABLE = { mcp: ["claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes"], plugin: ["claude_code"] };
 
   // What only an unused agent holds (not installed here, or switched off in 설정 › 에이전트) is left out: nobody can act on it.
@@ -360,7 +360,7 @@ export function createToolViews(deps) {
       deps.headExtras();
       deps.$("#stats").replaceChildren();
       const box = deps.el("div", "empty", "MCP 목록을 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요.");
-      const why = deps.el("details", "meta"); why.append(deps.el("summary", "", "자세히"), deps.el("p", "", "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요."));
+      const why = deps.el("details", "meta"); why.append(deps.el("summary", "", "자세히"), deps.el("p", "", deps.state.mode === "local" ? "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요." : "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요."));
       box.append(why);
       table.replaceChildren(box);
       const bar = deps.el("div", "v4s-bar"); bar.append(deps.button("다시 불러오기", "", "arrows-clockwise", refreshTools), ...deps.barActions());
