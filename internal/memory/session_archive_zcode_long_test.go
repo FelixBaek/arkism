@@ -35,7 +35,7 @@ func testArchiveZcodeLongMetadata(t *testing.T, repo Repository) {
 	id := ContentHash("long-zcode-metadata")
 	header := archiveSearchUpload(t, f, *now, id, longZcodeOriginal(false), "reconstructed_zcode")
 	in := ArchiveSearchInput{Scope: scopeA, ArchiveID: id, Query: "한국어"}
-	first, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, in)
+	first, err := f.svc.searchArchiveSlice(testCtx, f.agent, in)
 	if err != nil || first.Next == "" || len(first.Items) != 0 || first.Unsupported != 0 {
 		t.Fatalf("metadata pagination: %+v %v", first, err)
 	}

@@ -134,7 +134,7 @@ func TestSessionArchiveOversizedPaginationAndCoverage(t *testing.T) {
 	raw = append(raw, []byte("\"}\nnot-json\n{\"role\":\"user\",\"content\":\"끝 단서\"}")...)
 	archiveSearchUpload(t, f, *now, ContentHash("oversized"), raw, "jsonl")
 	input := ArchiveSearchInput{Scope: scopeA, Query: "단서"}
-	page, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, input)
+	page, err := f.svc.searchArchiveSlice(testCtx, f.agent, input)
 	if err != nil || len(page.Items) != 0 || page.ScannedBytes <= archiveSearchBudget || page.Next == "" {
 		t.Fatalf("unbounded first page: %+v %v", page, err)
 	}

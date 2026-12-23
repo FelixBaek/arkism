@@ -1,5 +1,5 @@
 {
   "internal/host/capture/session_capture.go:sessionLinkedUsers": 51,
   "internal/host/capture/work_autosave.go:autosaveDialogue": 53,
-  "internal/memory/session_archive_search.go:Service.SearchSessionArchiveMessages": 66
+  "internal/memory/session_archive_search.go:Service.searchArchiveSlice": 61
 }

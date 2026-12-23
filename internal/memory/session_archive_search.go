@@ -19,6 +19,10 @@ import (
 )
 
 const archiveSearchBudget = 16 << 20
+const archiveSearchPage = 20 // conversations one slice opens
+
+// archiveSearchWait is how long a search with no match yet keeps opening older conversations.
+const archiveSearchWait = 4 * time.Second
 const archiveRecordLimit = 8 << 20
 const archiveSearchWindow = 4096 // bytes of a message a search hit shows
 const archiveMessagePage = 64 << 10
@@ -79,8 +83,8 @@ type ArchiveMessageInput struct {
 type archiveSearchCursor struct {
 	ArchiveID string            `json:"archive_id,omitempty"`
 	Ref       ArchiveMessageRef `json:"ref"`
-	After     string            `json:"after"`              // the last archive read to its end
-	AfterAt   *time.Time        `json:"after_at,omitempty"` // and when it was observed: newer archives come first
+	After     string            `json:"after"` // the conversation last opened, and when it was seen
+	AfterAt   time.Time         `json:"after_at,omitzero"`
 	Skip      bool              `json:"skip"`
 	QueryHash string            `json:"q_hash"`
 }
@@ -126,11 +130,20 @@ func decodeArchiveCursor(in ArchiveSearchInput) (archiveSearchCursor, error) {
 	}
 	return c, nil
 }
+
+// open marks the conversation being read. A cursor issued before places carried a time gets one here.
+func (c *archiveSearchCursor) open(ref ArchiveMessageRef, h Record) {
+	c.Ref = ref
+	if c.ArchiveID == "" && c.AfterAt.IsZero() {
+		c.After, c.AfterAt = h.ID, h.SessionArchive.ObservedAt
+	}
+}
 func validArchiveCursor(c archiveSearchCursor, in ArchiveSearchInput) bool {
 	if c.QueryHash != ContentHash(in.Query) || c.ArchiveID != in.ArchiveID || c.After != "" && !sourceHashPattern.MatchString(c.After) {
 		return false
 	}
-	if (c.After == "") != (c.AfterAt == nil) {
+	// A place between two conversations needs the time of the last one.
+	if c.ArchiveID == "" && c.Ref.ArchiveID == "" && c.After != "" && c.AfterAt.IsZero() {
 		return false
 	}
 	if c.Skip && c.Ref.Chunk == 0 && c.Ref.Offset == 0 {
@@ -512,7 +525,63 @@ func (s *Service) fenceArchiveSearch(ctx context.Context, token string, headers 
 		return nil
 	})
 }
+
+// SearchSessionArchiveMessages reads conversations newest first. A page that would come out empty
+// goes on to older conversations until something matches, nothing is left or archiveSearchWait passes.
 func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string, in ArchiveSearchInput) (ArchiveSearchOutput, error) {
+	return s.searchArchivesUntil(ctx, token, in, time.Now().Add(archiveSearchWait))
+}
+func (s *Service) searchArchivesUntil(ctx context.Context, token string, in ArchiveSearchInput, until time.Time) (ArchiveSearchOutput, error) {
+	out, err := s.searchArchiveSlice(ctx, token, in)
+	for err == nil && len(out.Items) == 0 && out.Next != "" && time.Now().Before(until) {
+		in.After = out.Next
+		more, e := s.searchArchiveSlice(ctx, token, in)
+		if e != nil {
+			break // what was read so far stands; the next page meets the error if it is still there
+		}
+		more.ScannedBytes += out.ScannedBytes
+		more.Oversized += out.Oversized
+		more.Invalid += out.Invalid
+		more.Secrets += out.Secrets
+		more.SecretRefs = append(out.SecretRefs, more.SecretRefs...)
+		more.UnsupportedRecords += out.UnsupportedRecords
+		more.Unsupported += out.Unsupported
+		out = more
+	}
+	return out, err
+}
+
+// nextArchive names the conversation to read: the one the cursor stopped in, the one asked for, or the
+// next older one, taken from ahead. ok is false when none is left.
+func (s *Service) nextArchive(ctx context.Context, store SessionArchiveStore, in ArchiveSearchInput, cursor *archiveSearchCursor, ahead *[]Record) (ref ArchiveMessageRef, ok bool, err error) {
+	if cursor.Ref.ArchiveID != "" {
+		return cursor.Ref, true, nil
+	}
+	if in.ArchiveID != "" {
+		return ArchiveMessageRef{ArchiveID: in.ArchiveID}, cursor.After != in.ArchiveID, nil
+	}
+	if len(*ahead) == 0 {
+		var after *keysetCursor
+		if cursor.After != "" {
+			after = &keysetCursor{At: cursor.AfterAt, ID: cursor.After}
+		}
+		if *ahead, err = store.SessionArchiveRows(ctx, in.Scope, after, archiveSearchPage, ""); err != nil || len(*ahead) == 0 {
+			return ref, false, err
+		}
+	}
+	h := (*ahead)[0]
+	*ahead = (*ahead)[1:]
+	if h.Scope != in.Scope || !isSessionArchiveHeader(h) {
+		return ref, false, ErrUnavailable
+	}
+	// The place is the time this row was listed with: a conversation that grows meanwhile moves to the
+	// front, and following it there would start the walk again.
+	cursor.After, cursor.AfterAt = h.ID, h.SessionArchive.ObservedAt
+	return ArchiveMessageRef{ArchiveID: h.ID}, true, nil
+}
+
+// searchArchiveSlice reads at most archiveSearchPage conversations or archiveSearchBudget bytes.
+func (s *Service) searchArchiveSlice(ctx context.Context, token string, in ArchiveSearchInput) (ArchiveSearchOutput, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	empty := ArchiveSearchOutput{}
@@ -541,32 +610,16 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 	out := ArchiveSearchOutput{Items: []ArchiveMessageView{}, Authority: AuthorityDataOnly}
 	budget := archiveSearchBudget
 	metadataScanned := 0
-	var headers []Record
+	var headers, ahead []Record
 	finished := false
-	for len(headers) < 20 && budget > 0 && len(out.Items) < in.Limit {
-		ref := cursor.Ref
-		if ref.ArchiveID == "" {
-			if in.ArchiveID != "" {
-				if cursor.After == in.ArchiveID {
-					finished = true
-					break
-				}
-				ref = ArchiveMessageRef{ArchiveID: in.ArchiveID}
-			} else {
-				rows, err := store.SessionArchiveNewestRows(ctx, in.Scope, cursor.AfterAt, cursor.After, 1)
-				if err != nil {
-					return empty, err
-				}
-				if len(rows) == 0 {
-					finished = true
-					break
-				}
-				if rows[0].Scope != in.Scope || !isSessionArchiveHeader(rows[0]) {
-					return empty, ErrUnavailable
-				}
-				ref = ArchiveMessageRef{ArchiveID: rows[0].ID, SHA256: rows[0].SessionArchive.SHA256}
-				cursor.Ref = ref
-			}
+	for len(headers) < archiveSearchPage && budget > 0 && len(out.Items) < in.Limit {
+		ref, ok, err := s.nextArchive(ctx, store, in, &cursor, &ahead)
+		if err != nil {
+			return empty, err
+		}
+		if !ok {
+			finished = true
+			break
 		}
 		h, err := s.archiveSearchHeader(ctx, token, in.Scope, ref, actor)
 		if err != nil {
@@ -575,7 +628,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 		if ref.SHA256 == "" {
 			ref.SHA256 = h.SessionArchive.SHA256
 		}
-		cursor.Ref = ref
+		cursor.open(ref, h)
 		headers = append(headers, h)
 		if !archiveSupported(h.SessionArchive.Format) {
 			out.Unsupported++

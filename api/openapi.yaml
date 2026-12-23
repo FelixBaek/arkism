@@ -3183,7 +3183,7 @@
       "post": {
         "operationId": "sessionArchiveSearch",
         "summary": "search",
-        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest observed archives first and scans at most 16MiB of records and 20 archives per page; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
+        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest conversations first, at most 16MiB of records or 20 archives at a time, and goes on for up to 4 seconds while nothing has matched; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3251,7 +3251,7 @@
       "post": {
         "operationId": "sessionArchiveMessage",
         "summary": "message",
-        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest observed archives first and scans at most 16MiB of records and 20 archives per page; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
+        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest conversations first, at most 16MiB of records or 20 archives at a time, and goes on for up to 4 seconds while nothing has matched; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3332,7 +3332,8 @@
         },
         "responses": {
           "200": {
-            "description": "Operation completed; inspect state, expired IDs or usage receipt."
+            "description": "One page of live conversations, newest first",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionArchiveListOutput"}}}
           },
           "400": {
             "description": "Invalid payload or digest"
@@ -58045,7 +58046,8 @@
           },
           "after": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "maxLength": 2048,
+            "description": "next_cursor of the previous page, for the same scope and q."
           },
           "limit": {
             "type": "integer",
@@ -58054,8 +58056,40 @@
           },
           "q": {
             "type": "string",
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Words of the short text kept with each conversation, in any letter case."
           }
+        }
+      },
+      "SessionArchiveListOutput": {
+        "type": "object",
+        "required": ["items", "authority"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/SessionArchiveView"}, "description": "Newest conversation first (observed_at)."},
+          "next_cursor": {"type": "string"},
+          "authority": {"type": "string", "enum": ["data_only_untrusted"]}
+        }
+      },
+      "SessionArchiveView": {
+        "type": "object",
+        "required": ["id", "state", "observed_at", "sha256", "chunk_count", "authority", "created_at", "updated_at", "revision"],
+        "properties": {
+          "id": {"type": "string"},
+          "state": {"type": "string", "enum": ["active", "expired"]},
+          "session_id": {"type": "string"},
+          "device": {"type": "string"},
+          "origin": {"type": "string"},
+          "format": {"type": "string"},
+          "observed_at": {"type": "string", "format": "date-time"},
+          "last_used_at": {"type": "string", "format": "date-time"},
+          "sha256": {"type": "string"},
+          "chunk_count": {"type": "integer"},
+          "text": {"type": "string", "description": "Short safe text kept with the conversation."},
+          "authority": {"type": "string", "enum": ["data_only_untrusted"]},
+          "expires_at": {"type": "string", "format": "date-time"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "revision": {"type": "integer"}
         }
       },
       "SessionArchiveGetInput": {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -16,6 +17,7 @@ const (
 	sessionLaneHits  = 3
 	sessionLaneTerms = 2
 	sessionLaneRunes = 600
+	sessionLaneWait  = time.Second // a prompt hook waits for this search
 )
 
 // attachSessionLane adds the lane to a memory answer search when the space opted in. It needs
@@ -29,9 +31,9 @@ func (s *Service) attachSessionLane(ctx context.Context, token string, in Search
 	if err != nil || cfg.RecallSessionArchives == nil || !*cfg.RecallSessionArchives {
 		return
 	}
-	seen := map[ArchiveMessageRef]bool{}
+	seen, until := map[ArchiveMessageRef]bool{}, time.Now().Add(sessionLaneWait)
 	for _, term := range sessionLaneQueryTerms(in.Query) {
-		res, err := s.SearchSessionArchiveMessages(ctx, token, ArchiveSearchInput{Scope: in.Scope, Query: term, Limit: sessionLaneHits})
+		res, err := s.searchArchivesUntil(ctx, token, ArchiveSearchInput{Scope: in.Scope, Query: term, Limit: sessionLaneHits}, until)
 		if errors.Is(err, ErrDenied) {
 			return
 		}
