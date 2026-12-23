@@ -195,6 +195,43 @@ func TestObservationSpansTheEventDaysOfItsCitedNotes(t *testing.T) {
 		t.Fatal("undated notes give an undated observation")
 	}
 }
+
+// A date without a year is not always a past one: told in December, "1월 25일" is next month.
+func TestResolveOccurredChoosesTheYearOfAYearlessDate(t *testing.T) {
+	ref := time.Date(2026, 12, 23, 10, 0, 0, 0, usageZone())
+	for text, want := range map[string]time.Time{
+		"docs 사이트 점검은 1월 25일에 한다.":             seoulDay(2027, 1, 25),
+		"다음 출시는 1월 20일이다":                      seoulDay(2027, 1, 20),
+		"계약은 3월에 끝난다":                          seoulDay(2027, 3, 1),
+		"출시일을 1월 20일로 미뤘다":                     seoulDay(2027, 1, 20),
+		"1월 25일에 점검하기로 했다":                     seoulDay(2027, 1, 25),
+		"현우가 계약은 3월에 끝난다고 했다":                  seoulDay(2027, 3, 1),
+		"The launch is planned for January 20": seoulDay(2027, 1, 20),
+		"We moved the launch to January 20":    seoulDay(2027, 1, 20),
+		"The contract ends in March":           seoulDay(2027, 3, 1),
+		"发布日期是1月20日":                           seoulDay(2027, 1, 20),
+		"El contrato termina el 3 de marzo":    seoulDay(2027, 3, 3),
+		// told as past, still running, nearer behind than ahead, or with its own year
+		"1월 20일에 새 앱을 출시했다":            seoulDay(2026, 1, 20),
+		"We launched it on January 20": seoulDay(2026, 1, 20),
+		"12월에 정리한다":                    seoulDay(2026, 12, 1),
+		"12월 18일에 2.4를 출시한다":           seoulDay(2026, 12, 18),
+		"10월 출시 준비":                    seoulDay(2026, 10, 1),
+		"2026년 1월 25일에 점검한다":           seoulDay(2026, 1, 25),
+	} {
+		if w := resolveOccurred("", "", text, ref); w == nil || !w.From.Equal(want) {
+			t.Errorf("%q occurred = %+v, want %s", text, w, want.Format(time.DateOnly))
+		}
+	}
+	// the extractor's own dates are read the same way, and a question still means the last one
+	if w := resolveOccurred("12월 30일", "1월 2일", "휴가", ref); w == nil || !w.From.Equal(seoulDay(2026, 12, 30)) || !w.To.Equal(seoulDay(2027, 1, 3)) {
+		t.Errorf("a span over the new year = %+v", w)
+	}
+	if w, ok := parseTimeIntent("1월 25일에 뭐 했지", "", ref); !ok || !w.From.Equal(seoulDay(2026, 1, 25)) {
+		t.Errorf("a question about a yearless date = %+v", w)
+	}
+}
+
 func TestResolveOccurredTakesTheFirstTimePhrase(t *testing.T) {
 	ref := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
