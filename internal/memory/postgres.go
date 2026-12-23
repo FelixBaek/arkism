@@ -44,6 +44,8 @@ type Postgres struct {
 	vectorIndexMinScope int
 	// retentionRows is the execute-mode retention batch size; 0 means DefaultRetentionBatch.
 	retentionRows int
+	// page holds payloads read ahead for one group of a skill list (postgres_skill_page.go).
+	page *readAhead
 }
 
 var _ Tx = (*Postgres)(nil)
@@ -231,6 +233,8 @@ func (p *Postgres) row(ctx context.Context, collection string, s Scope, id strin
 	lock := ""
 	if forUpdate {
 		lock = " FOR UPDATE"
+	} else if b, ok := p.page.payload(collection, s, id); ok {
+		return p.decodeIn(ctx, s, b)
 	}
 	var b []byte
 	err := p.q().QueryRow(ctx, `SELECT payload FROM memory_records WHERE collection=$1 AND id=$2 AND workspace_id=$3 AND project_id=$4 AND user_id=$5 AND agent_id=$6`+lock, collection, id, s.WorkspaceID, s.ProjectID, s.UserID, s.AgentID).Scan(&b)
@@ -240,6 +244,10 @@ func (p *Postgres) row(ctx context.Context, collection string, s Scope, id strin
 	if err != nil {
 		return Record{}, pgErr(err)
 	}
+	return p.decodeIn(ctx, s, b)
+}
+
+func (p *Postgres) decodeIn(ctx context.Context, s Scope, b []byte) (Record, error) {
 	r, err := p.decode(ctx, b)
 	if err != nil {
 		return Record{}, err
@@ -492,17 +500,12 @@ func (p *Postgres) SourceMetadata(ctx context.Context, s Scope, ids []string, in
 	if checkScope(s) != nil || len(ids) == 0 || len(ids) > 64 {
 		return nil, ErrInvalid
 	}
-	rows, e := p.q().Query(ctx, `SELECT payload FROM memory_records WHERE collection='sources' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4 AND id=ANY($5)`, s.WorkspaceID, s.ProjectID, s.UserID, s.AgentID, ids)
+	payloads, e := p.sourcePayloads(ctx, s, ids)
 	if e != nil {
-		return nil, pgErr(e)
+		return nil, e
 	}
-	defer rows.Close()
 	var out []Record
-	for rows.Next() {
-		var b []byte
-		if e = rows.Scan(&b); e != nil {
-			return nil, ErrUnavailable
-		}
+	for _, b := range payloads {
 		r, e := p.decode(ctx, b)
 		if e != nil {
 			return nil, e
@@ -513,10 +516,19 @@ func (p *Postgres) SourceMetadata(ctx context.Context, s Scope, ids []string, in
 		}
 		out = append(out, r)
 	}
-	if e = rows.Err(); e != nil {
+	return out, nil
+}
+
+func (p *Postgres) sourcePayloads(ctx context.Context, s Scope, ids []string) ([][]byte, error) {
+	if ahead, ok := p.page.all("sources", s, ids); ok {
+		return ahead, nil
+	}
+	rows, e := p.q().Query(ctx, `SELECT payload FROM memory_records WHERE collection='sources' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4 AND id=ANY($5)`, s.WorkspaceID, s.ProjectID, s.UserID, s.AgentID, ids)
+	if e != nil {
 		return nil, pgErr(e)
 	}
-	return out, nil
+	out, e := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	return out, pgErr(e)
 }
 
 func (p *Postgres) fence(ctx context.Context, s Scope, c, id string, rev int64, mode string) error {
