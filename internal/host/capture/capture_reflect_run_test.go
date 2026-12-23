@@ -191,11 +191,10 @@ func TestCaptureReflectRunSkipsHeadlessAndKeepsGoingPastAFailure(t *testing.T) {
 	if n, _ := num(state[headless]); int64(n) != info.Size() || calls != 1 {
 		t.Fatal(state, calls)
 	}
-	if _, has := state[broken]; has { // the failed one is retried next run
-		t.Fatal(state)
-	}
-	if n, has := state[young]; !has || n != json.Number("0") { // known now, read again when it grows
-		t.Fatal(state)
+	for _, unread := range []string{broken, young} { // known, so a later run reads them: the failed one again, the short one when it grows
+		if n, has := state[unread]; !has || n != json.Number("0") {
+			t.Fatal(state)
+		}
 	}
 	found := false
 	for _, e := range events {
@@ -203,6 +202,69 @@ func TestCaptureReflectRunSkipsHeadlessAndKeepsGoingPastAFailure(t *testing.T) {
 	}
 	if !found {
 		t.Fatal(events)
+	}
+}
+
+// A run that fails, or that comes late because the computer was off, loses no session.
+func TestCaptureReflectReadsASessionAfterAFailedRun(t *testing.T) {
+	capFake(t)
+	projects := reflectDirs(t)
+	reflectServer(t)
+	get, start := capGet, timeNow()
+	read, answer := map[string]int{}, error(nil)
+	llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+		_, user, _ = strings.Cut(user, "SESSION LOG:\n사용자: ")
+		read[strings.Fields(user)[0]]++
+		return []any{}, answer
+	}
+	session := func(name string, at float64) {
+		t.Helper()
+		touch(t, writeSession(t, projects, name, row(userRow, name+" 하나"), row(userRow, "둘")), at)
+	}
+	// runAt is a run at a time in seconds from the start, which the state file then carries.
+	runAt := func(at float64) error {
+		t.Helper()
+		timeNow = func() float64 { return start + at }
+		defer touch(t, filepath.Join(capState, "reflect.json"), start+at)
+		return reflectRun(false, &bytes.Buffer{})
+	}
+	const hour = 3600
+	session("a-model", start-hour)
+	answer = runtimeErr("extractor_no_json")
+	if err := runAt(0); err != nil || read["a-model"] != 1 {
+		t.Fatal(err, read)
+	}
+	session("b-server", start+hour)
+	capGet = func(string, time.Duration) (map[string]any, error) { return nil, &host.HTTPError{Code: 503} }
+	if err := runAt(3 * hour); err == nil {
+		t.Fatal("the server is away")
+	}
+	capGet, answer = get, nil
+	session("c-off", start+4*hour) // then the computer sleeps for a day
+	if err := runAt(28 * hour); err != nil || !reflect.DeepEqual(read, map[string]int{"a-model": 2, "b-server": 1, "c-off": 1}) {
+		t.Fatal(err, read)
+	}
+	if err := runAt(31 * hour); err != nil || len(read) != 3 || read["a-model"] != 2 {
+		t.Fatal("a finished session was read again", err, read)
+	}
+	// a session that never succeeds is given up after a week
+	session("d-bad", start+31*hour)
+	answer = runtimeErr("extractor_no_json")
+	for _, at := range []float64{32 * hour, 100 * hour, 31*hour + reflectKeep + 1, 31*hour + reflectKeep + hour} {
+		if err := runAt(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if read["d-bad"] != 2 {
+		t.Fatal(read)
+	}
+	// with the model away the rest of the sessions wait for the next run
+	for _, name := range []string{"e1", "e2", "e3"} {
+		session(name, start+31*hour+reflectKeep+2*hour)
+	}
+	answer = runtimeErr("extractor_missing")
+	if err := runAt(31*hour + reflectKeep + 3*hour); err != nil || read["e2"] != 1 || read["e3"] != 0 {
+		t.Fatal(err, read)
 	}
 }
 
