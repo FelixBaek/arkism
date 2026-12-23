@@ -544,6 +544,9 @@ func winDrainWork(origin string) (host.Obj, error) {
 
 // winSpawnExport starts `arkism export-zcode --execute` without waiting. Tests replace it.
 var winSpawnExport = func() {
+	if _, local := winLocalConnection(); local {
+		return // the built-in Arkism reads ZCode's own database
+	}
 	cmd := exec.Command(host.Executable(), "export-zcode", "--execute")
 	detach(cmd)
 	if cmd.Start() == nil {

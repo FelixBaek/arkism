@@ -431,6 +431,8 @@ func evidenceReaderSession(source io.Reader, origin string) (string, error) {
 			sid = p["id"]
 		case origin == "claude_code":
 			sid = row["sessionId"]
+		case origin == "zcode":
+			sid = obj(row["session"])["id"]
 		default:
 			continue
 		}
