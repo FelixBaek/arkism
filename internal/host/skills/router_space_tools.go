@@ -32,24 +32,18 @@ const (
 
 type spaceToolLists struct {
 	Space, Server []string
+	Unavailable   []string // tools the server would refuse this caller whatever the lists say
 }
 
 // spaceTools holds the lists of the space being served. The remote MCP serves many spaces in one
 // process, so the state of the others waits in kept.
 var spaceTools struct {
-	mu sync.Mutex
-	spaceToolState
-	scope string
-	kept  map[string]spaceToolState
-}
-
-// spaceToolsKept bounds the spaces remembered at once; past it they are read again.
-const spaceToolsKept = 256
-
-type spaceToolState struct {
+	mu          sync.Mutex
+	path        string // the space the rest was read for; remote requests may name another project
 	at          time.Time
 	read        bool
 	space, srv  map[string]bool // nil = every tool
+	off         []string        // spaceToolLists.Unavailable
 	ext         []json.RawMessage
 	extNames    map[string]bool
 	unreachable bool
@@ -62,7 +56,7 @@ var spaceToolsFetch = func() (spaceToolLists, error) {
 		return spaceToolLists{}, err
 	}
 	config, _ := res["config"].(map[string]any)
-	return spaceToolLists{Space: strList(config["mcp_tools"]), Server: strList(res["server_mcp_tools"])}, nil
+	return spaceToolLists{Space: strList(config["mcp_tools"]), Server: strList(res["server_mcp_tools"]), Unavailable: strList(res["unavailable_mcp_tools"])}, nil
 }
 
 // extToolsFetch reads the extension tools this space may use; a server without extensions has none.
@@ -119,25 +113,12 @@ func spaceConfigPath() string {
 	return "/v1/spaces/" + url.PathEscape(str(scope["workspace_id"])) + "/" + url.PathEscape(str(scope["project_id"])) + "/config/effective"
 }
 
-// selectSpaceTools makes spaceTools the state of the request's scope; the caller holds the lock.
-func selectSpaceTools() {
-	scope := scopeQueryAll()
-	if scope == spaceTools.scope {
-		return
-	}
-	if spaceTools.scope != "" {
-		if spaceTools.kept == nil || len(spaceTools.kept) >= spaceToolsKept {
-			spaceTools.kept = map[string]spaceToolState{}
-		}
-		spaceTools.kept[spaceTools.scope] = spaceTools.spaceToolState
-		spaceTools.spaceToolState = spaceTools.kept[scope]
-	}
-	spaceTools.scope = scope
-}
-
-// refreshSpaceTools rereads the lists when they are old; the caller holds the lock.
+// refreshSpaceTools rereads the lists when they are old or another space's; the caller holds the lock.
 func refreshSpaceTools() {
-	selectSpaceTools()
+	if path := spaceConfigPath(); path != spaceTools.path {
+		spaceTools.path, spaceTools.at, spaceTools.read = path, time.Time{}, false
+		spaceTools.space, spaceTools.srv, spaceTools.off, spaceTools.ext, spaceTools.extNames = nil, nil, nil, nil, nil
+	}
 	wait := spaceToolsTTL
 	if !spaceTools.read {
 		wait = spaceToolsRetry
@@ -155,7 +136,7 @@ func refreshSpaceTools() {
 	if err != nil {
 		return
 	}
-	spaceTools.read, spaceTools.space, spaceTools.srv = true, nameSet(lists.Space), nameSet(lists.Server)
+	spaceTools.read, spaceTools.space, spaceTools.srv, spaceTools.off = true, nameSet(lists.Space), nameSet(lists.Server), lists.Unavailable
 	refreshOfflineSpaceTools(lists)
 	if ext, err := extToolsFetch(); err == nil {
 		spaceTools.ext, spaceTools.extNames = ext, map[string]bool{}
@@ -180,13 +161,28 @@ func spaceToolAllowed(name string) bool {
 	return (spaceTools.space == nil || spaceTools.space[name]) && (spaceTools.srv == nil || spaceTools.srv[name])
 }
 
+// toolUnavailable says every call of the tool would be refused here: the server named it, or it searches
+// knowledge files, which are kept per agent, for a connection without an agent name.
+func toolUnavailable(name string) bool {
+	if name == "search_knowledge" && host.Scope()["agent_id"] == "" {
+		return true
+	}
+	if c := oauthCall; c != nil {
+		return slices.Contains(c.lists.Unavailable, name)
+	}
+	spaceTools.mu.Lock()
+	defer spaceTools.mu.Unlock()
+	refreshSpaceTools()
+	return slices.Contains(spaceTools.off, name)
+}
+
 // useOfflineSpaceTools takes the lists the offline cache kept when the server
 // was never read: the stdio router then serves what the cache can answer under
 // the space's own settings. Nothing kept leaves every tool refused, as before.
 // The caller holds the lock.
 func useOfflineSpaceTools() {
 	if lists, ok := offlineSpaceTools(); ok {
-		spaceTools.unreachable, spaceTools.space, spaceTools.srv = false, nameSet(lists.Space), nameSet(lists.Server)
+		spaceTools.unreachable, spaceTools.space, spaceTools.srv, spaceTools.off = false, nameSet(lists.Space), nameSet(lists.Server), lists.Unavailable
 	}
 }
 

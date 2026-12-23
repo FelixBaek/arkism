@@ -7882,7 +7882,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요": "Could not connect to the server. The next analysis tries again on its own",
   "비공개 내용이 있어 분석하지 않았어요": "Not analyzed because it has private content",
   "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › About › Troubleshooting",
-  "아직 연결된 에이전트가 없어요.": "No agent is connected yet." });
+  "아직 연결된 에이전트가 없어요.": "No agent is connected yet.",
+  "이런 도구는 없어요. 이름을 확인해 주세요.": "There is no such tool. Check the name." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

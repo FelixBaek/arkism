@@ -108,8 +108,10 @@ func forwardClient(pr *httputil.ProxyRequest) {
 // metadataURL is where a 401 sends a client to discover the authorization server.
 func (o *mcpOAuth) metadataURL() string { return o.issuer + oauthPRMPath + "/mcp" }
 
+// challenge names both scopes: a client asks for what the challenge says, and the consent page offers
+// write only when it was asked for. The person still chooses there, with read only preselected.
 func (o *mcpOAuth) challenge() string {
-	return fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, o.metadataURL(), oauthScopeRead)
+	return fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, o.metadataURL(), oauthScopeRead+" "+oauthScopeWrite)
 }
 
 // serve answers the discovery and authorization routes; false leaves the request to /mcp.

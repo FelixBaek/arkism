@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/httpguard"
 )
 
 func TestOAuthOffByDefault(t *testing.T) {
@@ -46,20 +48,25 @@ func TestNewOAuthServerPublicURL(t *testing.T) {
 
 func TestOAuthRegistrationRules(t *testing.T) {
 	good := oauthRegistration{RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:33418/callback", "http://localhost/cb", "http://[::1]:9/cb"}, ClientName: "Claude"}
-	if code := good.validate(); code != "" {
+	if code, _ := good.validate(); code != "" {
 		t.Fatal(code)
 	}
 	for _, uri := range []string{"http://claude.ai/cb", "https://claude.ai/cb#frag", "javascript:alert(1)", "myapp://cb", "https://user@claude.ai/cb", "/relative", "https://"} {
 		in := oauthRegistration{RedirectURIs: []string{uri}}
-		if in.validate() != "invalid_redirect_uri" {
-			t.Fatal("accepted", uri)
+		if code, problem := in.validate(); code != "invalid_redirect_uri" || !strings.Contains(problem, "redirect_uris") {
+			t.Fatal("accepted", uri, problem)
 		}
 	}
-	if (&oauthRegistration{RedirectURIs: good.RedirectURIs, TokenEndpointAuthMethod: "client_secret_basic"}).validate() != "invalid_client_metadata" {
-		t.Fatal("confidential client accepted")
-	}
-	if (&oauthRegistration{RedirectURIs: good.RedirectURIs, GrantTypes: []string{"client_credentials"}}).validate() != "invalid_client_metadata" {
-		t.Fatal("client_credentials accepted")
+	// Each refusal names the field at fault.
+	for field, in := range map[string]oauthRegistration{
+		"token_endpoint_auth_method": {RedirectURIs: good.RedirectURIs, TokenEndpointAuthMethod: "private_key_jwt"},
+		"grant_types":                {RedirectURIs: good.RedirectURIs, GrantTypes: []string{"client_credentials"}},
+		"response_types":             {RedirectURIs: good.RedirectURIs, ResponseTypes: []string{"token"}},
+		"client_name":                {RedirectURIs: good.RedirectURIs, ClientName: strings.Repeat("a", 121)},
+	} {
+		if code, problem := in.validate(); code != "invalid_client_metadata" || !strings.HasPrefix(problem, field+" ") {
+			t.Fatal(field, code, problem)
+		}
 	}
 }
 
@@ -116,6 +123,84 @@ func (c *oauthHTTP) register() {
 		c.t.Fatalf("register = %d %s", w.Code, w.Body)
 	}
 	c.clientID = out.ClientID
+}
+
+// A client that asks for a secret is registered as the public client it can only be here.
+func TestPostgresOAuthRegistersSecretClientsAsPublic(t *testing.T) {
+	c := newOAuthHTTP(t)
+	for _, method := range []string{"client_secret_post", "client_secret_basic"} {
+		w := c.do(httptest.NewRequest("POST", "/oauth/register", strings.NewReader(`{"redirect_uris":["`+c.redirect+`"],"token_endpoint_auth_method":"`+method+`"}`)))
+		var out map[string]any
+		if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &out) != nil || out["token_endpoint_auth_method"] != "none" {
+			t.Fatalf("%s = %d %s", method, w.Code, w.Body)
+		}
+		if _, secret := out["client_secret"]; secret {
+			t.Fatal("a public client got a secret")
+		}
+	}
+}
+
+// A mistyped owner token, a bad space name and too many attempts show the form again with the reason,
+// what was chosen and a fresh nonce; the page then works, and the used one does not.
+func TestPostgresOAuthConsentCanBeTriedAgain(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.register()
+	open := httptest.NewRequest("GET", c.authorizeURL(oauthS256(oauthHTTPVerifier), c.o.Resource, "arkism:read arkism:write"), nil)
+	open.Header.Set("Accept-Language", "ko-KR,ko;q=0.9,en;q=0.8")
+	page := c.do(open)
+	if !strings.Contains(page.Body.String(), `<html lang="ko">`) || !strings.Contains(page.Body.String(), "주인 토큰") || strings.Contains(page.Body.String(), `role="alert"`) {
+		t.Fatal(page.Body)
+	}
+	answer := func(token, project string) *httptest.ResponseRecorder {
+		t.Helper()
+		m := consentRequestField.FindStringSubmatch(page.Body.String())
+		if m == nil || len(page.Result().Cookies()) != 1 {
+			t.Fatalf("no form to answer: %s", page.Body)
+		}
+		old := page
+		page = c.form("/oauth/authorize", url.Values{"request": {html.UnescapeString(m[1])}, "owner_token": {token}, "workspace_id": {scopeA.WorkspaceID},
+			"project_id": {project}, "access": {"write"}, "decision": {"approve"}}, page.Result().Cookies()[0])
+		if page.Code >= 400 && page.Result().Cookies()[0].Value == old.Result().Cookies()[0].Value {
+			t.Fatal("the nonce was used twice")
+		}
+		return page
+	}
+	wrong := testPrincipalToken("mistyped")
+	for _, try := range []struct {
+		token, project, want string
+		status               int
+	}{
+		{wrong, scopeA.ProjectID, consentEnglish.Refused, http.StatusForbidden},
+		{"", scopeA.ProjectID, consentEnglish.Missing, http.StatusBadRequest},
+		{c.owner, "bad/name", consentEnglish.BadScope, http.StatusBadRequest},
+	} {
+		w := answer(try.token, try.project)
+		body := html.UnescapeString(w.Body.String())
+		if w.Code != try.status || !strings.Contains(body, try.want) || !strings.Contains(body, `name="project_id" value="`+try.project+`"`) ||
+			!strings.Contains(body, `value="write" checked`) || strings.Contains(body, `value="read" checked`) {
+			t.Fatalf("%s = %d %s", try.want, w.Code, body)
+		}
+		if try.token != "" && strings.Contains(body, try.token) {
+			t.Fatal("the page repeats the token")
+		}
+	}
+	c.o.consent = httpguard.NewLimiter(0, time.Hour)
+	if w := answer(c.owner, scopeA.ProjectID); w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), consentEnglish.TooMany) {
+		t.Fatalf("limited = %d", w.Code)
+	}
+	c.o.consent = httpguard.NewLimiter(10, time.Second)
+	pasted, _ := oauthRandom() // the shape of a real token
+	if w := answer(c.owner, pasted); w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), pasted) {
+		t.Fatalf("a token typed as the space = %d, or shown", w.Code)
+	}
+	w := answer(c.owner, scopeA.ProjectID)
+	loc, err := url.Parse(w.Header().Get("Location"))
+	if w.Code != http.StatusSeeOther || err != nil || loc.Query().Get("state") != "st-1" {
+		t.Fatalf("approve after the mistakes = %d %s", w.Code, w.Body)
+	}
+	if status, got := c.exchange(loc.Query().Get("code"), oauthHTTPVerifier, c.redirect, c.o.Resource); status != http.StatusOK || got.Scope != "arkism:read arkism:write" {
+		t.Fatalf("exchange = %d %+v", status, got)
+	}
 }
 
 func (c *oauthHTTP) authorizeURL(challenge, resource, scope string) string {

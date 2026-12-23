@@ -127,7 +127,7 @@ func TestRemoteMCPOAuthSettings(t *testing.T) {
 func TestRemoteMCPOAuthDiscovery(t *testing.T) {
 	srv, fake := oauthRouter(t)
 	res, _ := mcpPost(t, srv.URL, "", "", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, nil)
-	want := `Bearer resource_metadata="https://arkism.example.com/.well-known/oauth-protected-resource/mcp", scope="arkism:read"`
+	want := `Bearer resource_metadata="https://arkism.example.com/.well-known/oauth-protected-resource/mcp", scope="arkism:read arkism:write"`
 	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") != want {
 		t.Fatal("challenge:", res.StatusCode, res.Header.Get("WWW-Authenticate"))
 	}

@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
-	"time"
+	"github.com/FelixBaek/arkism/internal/memory"
 )
 
 func stubSpaceTools(t *testing.T, names []string, err error) {
@@ -26,7 +27,7 @@ func stubToolLists(t *testing.T, lists spaceToolLists, err error, ext []json.Raw
 }
 
 func resetSpaceTools() {
-	spaceTools.at, spaceTools.read, spaceTools.space, spaceTools.srv, spaceTools.ext, spaceTools.extNames, spaceTools.unreachable = time.Time{}, false, nil, nil, nil, nil, false
+	spaceTools.path, spaceTools.at, spaceTools.read, spaceTools.space, spaceTools.srv, spaceTools.off, spaceTools.ext, spaceTools.extNames, spaceTools.unreachable = "", time.Time{}, false, nil, nil, nil, nil, nil, false
 }
 
 func TestSpaceToolAllowlistFiltersListAndCalls(t *testing.T) {
@@ -151,5 +152,80 @@ func TestSpaceToolAllowlistOfOptInToolsOnlyKeepsTheRest(t *testing.T) {
 	stubToolLists(t, spaceToolLists{Server: []string{"add_document"}}, nil, nil)
 	if !spaceToolAllowed("remember") {
 		t.Fatal("a server list naming only add_document narrows nothing")
+	}
+}
+
+func listedTools(t *testing.T) string {
+	t.Helper()
+	tools, err := routerTools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "\n" + toolNames(tools)
+}
+
+// A tool that would refuse every call of this connection is not offered; calling it still gives the reason.
+func TestToolsThatCanOnlyRefuseAreNotListed(t *testing.T) {
+	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "codex")
+	stubToolLists(t, spaceToolLists{Unavailable: []string{"add_document"}}, nil, nil)
+	if names := listedTools(t); strings.Contains(names, "\nadd_document\n") || !strings.Contains(names, "\nsearch_knowledge\n") {
+		t.Fatal(names)
+	}
+	stubToolLists(t, spaceToolLists{Unavailable: []string{"search_knowledge"}}, nil, nil)
+	if names := listedTools(t); !strings.Contains(names, "\nadd_document\n") || strings.Contains(names, "\nsearch_knowledge\n") {
+		t.Fatal(names)
+	}
+	stubToolLists(t, spaceToolLists{}, nil, nil)
+	t.Setenv("ARKISM_AGENT", "")
+	if names := listedTools(t); strings.Contains(names, "\nsearch_knowledge\n") {
+		t.Fatal("knowledge search is per agent and was offered to a connection without one")
+	}
+	if out := structured(t, call(t, "search_knowledge", `{"query":"x"}`)); field(out, "reason") != "no_agent_identity" {
+		t.Fatal(out)
+	}
+	err := error(serverRefusal{routerRefusal(403), "access_denied: agents may not add documents in this space"})
+	if text := err.Error(); !strings.Contains(text, "agents may not add documents") || strings.Contains(text, "ask the user for the permission") {
+		t.Fatal(text)
+	}
+	if text := (serverRefusal{routerRefusal(403), "access_denied"}).Error(); !strings.Contains(text, "ask the user for the permission") {
+		t.Fatal(text)
+	}
+}
+
+// The lists belong to a space: a remote request for another project does not get the first one's.
+func TestToolListsAreReadPerProject(t *testing.T) {
+	stubSpaceTools(t, nil, nil)
+	spaceToolsFetch = func() (spaceToolLists, error) {
+		if strings.Contains(spaceConfigPath(), "/open/") {
+			return spaceToolLists{}, nil
+		}
+		return spaceToolLists{Space: []string{"recall"}}, nil
+	}
+	t.Setenv("ARKISM_PROJECT", "open")
+	if !spaceToolAllowed("remember") {
+		t.Fatal("open project")
+	}
+	t.Setenv("ARKISM_PROJECT", "narrow")
+	if spaceToolAllowed("remember") || !spaceToolAllowed("recall") {
+		t.Fatal("the narrow project used the open project's list")
+	}
+}
+
+// The server's list of tool names, which unknown mcp_tools are judged by, is the router's.
+func TestServerKnowsTheRouterTools(t *testing.T) {
+	known := routerToolNames()
+	names := memory.MCPToolNames()
+	if len(names) != len(known) {
+		t.Errorf("the server knows %d tools, the router has %d", len(names), len(known))
+	}
+	for _, name := range names {
+		if !known[name] {
+			t.Errorf("internal/memory/mcp_tool_names.go names %q, which router_tools.json does not", name)
+		}
+		delete(known, name)
+	}
+	if len(known) != 0 {
+		t.Errorf("internal/memory/mcp_tool_names.go misses %v", known)
 	}
 }

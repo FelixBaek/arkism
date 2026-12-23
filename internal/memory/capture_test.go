@@ -391,3 +391,23 @@ func TestCaptureCorrectedResendOfRejectedEventRuns(t *testing.T) {
 		t.Fatalf("candidates = %d", n)
 	}
 }
+
+// The documented limit is 4,000 characters, so Korean text gets as much room as English.
+func TestCaptureTextLimitCountsCharacters(t *testing.T) {
+	f := newFixture(t)
+	long := strings.Repeat("가나다 ", 1000)
+	long = long[:len(long)-1] + "." // 4,000 characters, 10,000 bytes
+	items := f.captureAndReview(f.human, captureInput(scopeA, "evt-long", explicit(long)))
+	if len(items) != 1 || items[0].Status == "rejected" {
+		t.Fatal(items)
+	}
+	if active, _ := f.repo.ListRecordsByStatus(testCtx, scopeA, colMemories, statusActive, 10); len(active) != 1 || active[0].Text != long {
+		t.Fatal("not stored whole", len(active))
+	}
+	if items = f.capture(f.human, captureInput(scopeA, "evt-longer", explicit(long+"가"))); items[0].Status != "rejected" {
+		t.Fatal("over the limit", items)
+	}
+	if _, ok := (AssistantRememberInput{Text: long}).claim(); !ok {
+		t.Fatal("the assistant API refuses what capture takes")
+	}
+}

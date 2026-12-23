@@ -56,3 +56,58 @@ func TestColdRouterNotifiesConnectedClient(t *testing.T) {
 		t.Fatalf("tools = %v", reply.Result.Tools)
 	}
 }
+
+// A client that listed the tools hears once when a later call finds the space's list changed.
+func TestRouterTellsAConnectedClientItsToolsChanged(t *testing.T) {
+	swapRouter(t)
+	fakeRequest(t, `{"status":"ready"}`)
+	stubSpaceTools(t, []string{"router_status", "recall"}, nil)
+	const notice = `"method":"notifications/tools/list_changed"`
+	run := func(lines ...string) string {
+		in := make(chan string, len(lines))
+		for _, line := range lines {
+			in <- line
+		}
+		close(in)
+		var out strings.Builder
+		serveRouter(in, &out, time.Minute)
+		return out.String()
+	}
+	list, status := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"router_status"}}`
+	if out := run(list, status, status); strings.Contains(out, notice) {
+		t.Fatal("nothing changed", out)
+	}
+	reads := 0
+	spaceToolsFetch = func() (spaceToolLists, error) {
+		if reads++; reads == 1 {
+			return spaceToolLists{Space: []string{"router_status", "recall"}}, nil
+		}
+		return spaceToolLists{Space: []string{"router_status", "remember"}}, nil
+	}
+	resetSpaceTools()
+	t.Cleanup(resetSpaceTools)
+	in, out := make(chan string), make(recoveryOutput, 8)
+	done := make(chan struct{})
+	go func() { defer close(done); serveRouter(in, out, time.Minute) }()
+	in <- list
+	<-out
+	spaceTools.mu.Lock()
+	spaceTools.at = time.Now().Add(-2 * spaceToolsTTL)
+	spaceTools.mu.Unlock()
+	in <- status
+	if msg := <-out; strings.Count(msg, notice) != 1 || strings.Index(msg, `"id":2`) > strings.Index(msg, notice) {
+		t.Fatalf("want the answer, then one notice: %s", msg)
+	}
+	in <- status
+	if msg := <-out; strings.Contains(msg, notice) {
+		t.Fatal("told twice", msg)
+	}
+	close(in)
+	<-done
+	// The HTTP endpoint opens no stream, so it does not promise the notice.
+	var remote strings.Builder
+	handleRouterMessage(&remote, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, nil)
+	if !strings.Contains(remote.String(), `"listChanged":false`) {
+		t.Fatal(remote.String())
+	}
+}

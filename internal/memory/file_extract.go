@@ -471,8 +471,8 @@ func (s *Service) extractActor(ctx context.Context, token, action string, scope 
 		return d, SpaceConfig{}, err
 	}
 	settings, err := s.spaceSettings(ctx, scope)
-	if err == nil && d.Role == roleAgent && (!slices.Contains(settings.MCPTools, agentUploadTool) || !s.mcpToolAllowed(nil, agentUploadTool)) {
-		return Decision{}, SpaceConfig{}, ErrDenied
+	if err == nil && d.Role == roleAgent && !s.agentMayUpload(settings) {
+		return Decision{}, SpaceConfig{}, errAgentUpload
 	}
 	if err == nil && !settings.ExtractionEnabled {
 		err = ErrExtractionDisabled
@@ -499,6 +499,13 @@ func (s *Service) extractLLM() WikiLLM { return cmp.Or(s.Wiki, s.ExtractModel) }
 
 // agentUploadTool is the MCP tool a space must list to let agents upload files for extraction.
 const agentUploadTool = "add_document"
+
+func (s *Service) agentMayUpload(settings SpaceConfig) bool {
+	return slices.Contains(settings.MCPTools, agentUploadTool) && s.mcpToolAllowed(nil, agentUploadTool)
+}
+
+// errAgentUpload names the setting: a bare 403 reads like a token permission that nobody can grant.
+var errAgentUpload = reasonError{ErrDenied, "agents may not add documents in this space: a person turns it on by adding add_document to the space's tool list (mcp_tools, in the space settings); no token permission changes this"}
 
 // modelTransfer authorizes text leaving the server for the model under verb and
 // requires the decision to be the caller's own, external and content-safe.

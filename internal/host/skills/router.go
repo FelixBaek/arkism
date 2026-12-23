@@ -50,13 +50,7 @@ var (
 	receiveOnly   = os.Getenv("ARKISM_SKILLS_RECEIVE_ONLY") == "1"
 	// 스킬 화면의 PC 아이콘: Windows 설치기가 MCP를 띄울 때만 ARKISM_CLIENT=pc 를 붙인다.
 	// SSH로 들어왔다는 사실만으로는 PC가 아니다.
-	fromPC = pcClient()
-	// One thread per router process (= one agent session): the hub links consecutive skill uses.
-	sessionThread = "skill-session-" + randHex(16)
-	// ref -> resolved item and load time; usage needs the exact version and hash that were served.
-	loadedSkills = map[string]loadedSkill{}
-	// version id -> the route decision that offered it, so load and outcome are reported on that decision.
-	routeOf     = map[string]string{}
+	fromPC      = pcClient()
 	versionIDRx = regexp.MustCompile(`^skill-[0-9a-f]{64}$`)
 	archiveIDRx = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -64,6 +58,38 @@ var (
 type loadedSkill struct {
 	item    map[string]any
 	started time.Time
+}
+
+// The skill state of the agent session being served. A stdio router is one session for its whole
+// life; the HTTP router puts the state of each request's session here while it serves it.
+var (
+	// One thread per agent session: the hub links consecutive skill uses.
+	sessionThread = "skill-session-" + randHex(16)
+	// ref -> resolved item and load time; usage needs the exact version and hash that were served.
+	loadedSkills = map[string]loadedSkill{}
+	// version id -> the route decision that offered it, so load and outcome are reported on that decision.
+	routeOf = map[string]string{}
+	// remoteSession: the state belongs to one of many HTTP sessions, not to this process.
+	remoteSession = false
+)
+
+// skillSession is the kept state of one HTTP session.
+type skillSession struct {
+	thread string
+	loaded map[string]loadedSkill
+	routes map[string]string
+}
+
+func newSkillSession() *skillSession {
+	return &skillSession{thread: "skill-session-" + randHex(16), loaded: map[string]loadedSkill{}, routes: map[string]string{}}
+}
+
+// serve runs fn with this session's state; the HTTP router serves one request at a time.
+func (s *skillSession) serve(fn func()) {
+	thread, loaded, routes, remote := sessionThread, loadedSkills, routeOf, remoteSession
+	sessionThread, loadedSkills, routeOf, remoteSession = s.thread, s.loaded, s.routes, true
+	defer func() { sessionThread, loadedSkills, routeOf, remoteSession = thread, loaded, routes, remote }()
+	fn()
 }
 
 const (
@@ -168,7 +194,11 @@ type serverRefusal struct {
 }
 
 func (e serverRefusal) Error() string {
-	return fmt.Sprintf("Arkism request failed (HTTP %d; %s)", int(e.routerRefusal), e.reason) + routerRefusalHints[int(e.routerRefusal)]
+	hint := routerRefusalHints[int(e.routerRefusal)]
+	if e.routerRefusal == http.StatusForbidden && strings.Contains(e.reason, ": ") {
+		hint = ": do not retry, tell the user this reason" // the server says why, and it is often not a permission to ask for
+	}
+	return fmt.Sprintf("Arkism request failed (HTTP %d; %s)", int(e.routerRefusal), e.reason) + hint
 }
 
 // maxServerReason caps the server detail an MCP error repeats.
@@ -1425,8 +1455,8 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if supersedes != nil { // a correction may keep a kind no agent can remember directly
 		kinds = append(kinds, "episodic", "semantic")
 	}
-	if !ok || pyStrip(t) == "" || len(t) > 4000 || !containsStr(kinds, str(kind)) || !isString(kind) {
-		return nil, errors.New("one nonempty memory of at most 4000 UTF-8 bytes and a valid kind are required")
+	if !ok || pyStrip(t) == "" || host.Len(t) > 4000 || !containsStr(kinds, str(kind)) || !isString(kind) {
+		return nil, errors.New("one nonempty memory of at most 4000 characters and a valid kind are required")
 	}
 	// The agent that remembers is the MCP config's ARKISM_RUNTIME; without one the server labels no agent
 	// (mcp_client) rather than a guess. host says which machine ran the client, for the saved-from label.
@@ -1651,7 +1681,8 @@ func missingArgs(name string, args map[string]any) error {
 	return nil
 }
 
-// routerTools is the tools list in the exact order and key order clients have always seen.
+// routerTools is the tools list in the exact order and key order clients have always seen. A tool that
+// could only refuse this caller is left out; calling it anyway still answers with the reason.
 func routerTools() ([]json.RawMessage, error) {
 	var all []json.RawMessage
 	if err := json.Unmarshal(routerToolsJSON, &all); err != nil {
@@ -1661,7 +1692,7 @@ func routerTools() ([]json.RawMessage, error) {
 	for _, raw := range all {
 		var t struct{ Name string }
 		_ = json.Unmarshal(raw, &t) // raw came from the parse above
-		if !(receiveOnly && t.Name == "record_skill_usage") && spaceToolAllowed(t.Name) {
+		if !(receiveOnly && t.Name == "record_skill_usage") && spaceToolAllowed(t.Name) && !toolUnavailable(t.Name) {
 			out = append(out, raw)
 		}
 	}
@@ -1917,7 +1948,7 @@ func callWorkflow(name string, args map[string]any) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	return workflowToolResult(value, kind)
+	return workflowToolResult(name, value, kind)
 }
 
 func workflowWait(args map[string]any) (time.Duration, error) {
@@ -1994,7 +2025,7 @@ func dispatchWorkflow(name string, args map[string]any, runID, kind string, wait
 	return value, err
 }
 
-func workflowToolResult(value map[string]any, kind string) (host.Obj, error) {
+func workflowToolResult(name string, value map[string]any, kind string) (host.Obj, error) {
 	if value == nil {
 		value = map[string]any{}
 	}
@@ -2025,7 +2056,8 @@ func workflowToolResult(value map[string]any, kind string) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(out, host.KV{Key: "isError", Value: status == "failed" || status == "stopped" || status == "cancelled" || status == "partial"}), nil
+	stopped := status == "stopped" || status == "cancelled"
+	return append(out, host.KV{Key: "isError", Value: status == "failed" || status == "partial" || stopped && name != "cancel_workflow"}), nil // a stopped run is what cancelling asks for
 }
 
 func workflowNeedsDecision(value map[string]any) bool {
@@ -2087,11 +2119,11 @@ type rawJSON string
 
 // handleBatch answers a JSON-RPC batch: each entry is handled as its own message and the
 // answers come back in one array. A batch of notifications alone has no answer.
-func handleBatch(batch []any, listed func(int)) string {
+func handleBatch(batch []any, client *stdioClient) string {
 	var answers []string
 	for _, entry := range batch {
 		var out strings.Builder
-		handleRouterMessage(&out, host.MustDumps(entry, host.DumpOpts{Compact: true, NoASCII: true}), listed)
+		handleRouterMessage(&out, host.MustDumps(entry, host.DumpOpts{Compact: true, NoASCII: true}), client)
 		if s := strings.TrimSpace(out.String()); s != "" {
 			answers = append(answers, s)
 		}
@@ -2102,7 +2134,7 @@ func handleBatch(batch []any, listed func(int)) string {
 	return "[" + strings.Join(answers, ",") + "]"
 }
 
-func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err error) {
+func dispatchRouterMethod(m map[string]any, client *stdioClient) (result any, err error) {
 	method := m["method"]
 	if fromPC && truthy(method) {
 		pcMark(routerRuntime, false, nowFloat())
@@ -2110,15 +2142,15 @@ func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err e
 	switch method {
 	case "initialize":
 		result = host.Obj{{Key: "protocolVersion", Value: "2025-03-26"},
-			{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: true}}}}},
+			{Key: "capabilities", Value: host.Obj{{Key: "tools", Value: host.Obj{{Key: "listChanged", Value: client != nil}}}}},
 			{Key: "serverInfo", Value: host.Obj{{Key: "name", Value: "arkism-skill-router"}, {Key: "version", Value: "1.0.0"}}}}
 	case "tools/list":
 		tools, err := routerTools()
 		if err != nil {
 			return nil, err
 		}
-		if _, requested := m["id"]; requested && listed != nil {
-			listed(len(tools))
+		if _, requested := m["id"]; requested && client != nil {
+			client.listed(tools)
 		}
 		parts := make([]string, len(tools))
 		for i, t := range tools {
@@ -2129,6 +2161,9 @@ func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err e
 		params, ok := getOr(m, "params", map[string]any{}).(map[string]any)
 		if !ok {
 			return nil, rpcError{-32602, "params must be an object with name and arguments"}
+		}
+		if client != nil {
+			client.called = true
 		}
 		return callToolWithOffline(getOr(params, "name", ""), getOr(params, "arguments", map[string]any{}))
 	case "notifications/initialized":
@@ -2144,7 +2179,7 @@ func dispatchRouterMethod(m map[string]any, listed func(int)) (result any, err e
 	return result, nil
 }
 
-func decodeRouterMessage(line string, listed func(int)) (message map[string]any, result any, err error) {
+func decodeRouterMessage(line string, client *stdioClient) (message map[string]any, result any, err error) {
 	message = map[string]any{}
 	defer func() {
 		if r := recover(); r != nil {
@@ -2157,7 +2192,7 @@ func decodeRouterMessage(line string, listed func(int)) (message map[string]any,
 		return message, nil, rpcError{-32700, "parse error: each line must be one JSON-RPC message"}
 	}
 	if batch, ok := v.([]any); ok && len(batch) > 0 {
-		result = rawJSON(handleBatch(batch, listed))
+		result = rawJSON(handleBatch(batch, client))
 		message = map[string]any{}
 		return message, result, nil
 	}
@@ -2167,12 +2202,12 @@ func decodeRouterMessage(line string, listed func(int)) (message map[string]any,
 		return message, nil, rpcError{-32600, "invalid request: send one JSON-RPC object, or a non-empty array of them"}
 	}
 	message = m
-	result, err = dispatchRouterMethod(m, listed)
+	result, err = dispatchRouterMethod(m, client)
 	return message, result, err
 }
 
-func handleRouterMessage(w io.Writer, line string, listed func(int)) {
-	message, result, err := decodeRouterMessage(line, listed)
+func handleRouterMessage(w io.Writer, line string, client *stdioClient) {
+	message, result, err := decodeRouterMessage(line, client)
 	if err != nil {
 		if fromPC {
 			pcMark(routerRuntime, true, nowFloat())
@@ -2229,31 +2264,64 @@ func routerMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return serveRouter(routerLines(stdin), stdout, spaceToolsRetry)
 }
 
+// stdioClient is what a stdio session knows of its client's tool list, so it can say when that list is
+// out of date. A remote request has none (nil): the HTTP endpoint opens no stream to say it on.
+type stdioClient struct {
+	retry    time.Duration
+	recovery <-chan time.Time // set while the client holds an empty list because the server was never read
+	has      bool             // the client listed the tools
+	names    string           // what it was given
+	called   bool             // a tool was called since the last check, which reread old lists
+}
+
+func (c *stdioClient) listed(tools []json.RawMessage) {
+	c.has, c.names = true, toolNames(tools)
+	if len(tools) != 0 || !spaceToolsUnreachable() {
+		c.recovery = nil
+	} else if c.recovery == nil {
+		c.recovery = time.After(c.retry)
+	}
+}
+
+// changed says once that the tools differ from what the client holds.
+func (c *stdioClient) changed() bool {
+	tools, err := routerTools()
+	if err != nil || !c.has {
+		return false
+	}
+	before := c.names
+	c.listed(tools)
+	return c.names != before
+}
+
+func toolNames(tools []json.RawMessage) string {
+	var names strings.Builder
+	for _, raw := range tools {
+		var t struct{ Name string }
+		_ = json.Unmarshal(raw, &t) // routerTools parsed it
+		names.WriteString(t.Name + "\n")
+	}
+	return names.String()
+}
+
 func serveRouter(lines <-chan string, stdout io.Writer, retry time.Duration) int {
 	out := bufio.NewWriter(stdout)
-	var recovery <-chan time.Time
-	listed := func(count int) {
-		if count != 0 || !spaceToolsUnreachable() {
-			recovery = nil
-		} else if recovery == nil {
-			recovery = time.After(retry)
-		}
-	}
+	client := &stdioClient{retry: retry}
 	for {
+		check := false
 		select {
 		case line, ok := <-lines:
 			if !ok {
 				return 0
 			}
-			handleRouterMessage(out, line, listed)
-		case <-recovery:
-			recovery = nil
-			tools, err := routerTools()
-			if err == nil && len(tools) > 0 {
-				_, _ = out.WriteString(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}` + "\n")
-			} else {
-				listed(0)
-			}
+			handleRouterMessage(out, line, client)
+			check, client.called = client.called, false
+		case <-client.recovery:
+			client.recovery = nil
+			check = true
+		}
+		if check && client.changed() {
+			_, _ = out.WriteString(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}` + "\n")
 		}
 		_ = out.Flush()
 	}

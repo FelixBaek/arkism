@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -114,158 +115,85 @@ func TestRemoteMCPNamespaceIsPerRequest(t *testing.T) {
 	}
 }
 
-const mcpTestToken = "remote-token-0123456789"
-
-func mcpSessionID(t *testing.T, url string, headers map[string]string) string {
+// mcpOpen starts a session and returns its id.
+func mcpOpen(t *testing.T, url string) string {
 	t.Helper()
-	res, _ := mcpPost(t, url, mcpTestToken, "", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`, headers)
+	res, out := mcpPost(t, url, "remote-token-0123456789", "", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`, nil)
 	id := res.Header.Get("Mcp-Session-Id")
-	if id == "" {
-		t.Fatal("no session")
+	if res.StatusCode != http.StatusOK || id == "" {
+		t.Fatal("initialize:", res.StatusCode, out)
 	}
 	return id
 }
 
-func mcpTool(name, args string) string {
-	return `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"` + name + `","arguments":` + args + `}}`
-}
-
-// Each remote session pins its own skill versions, and only what it loaded counts as its use.
-func TestRemoteMCPKeepsSkillsPerSession(t *testing.T) {
+// Remote callers are different agents: a version one session pinned, the skills it loaded, its
+// canary arm and its inbox do not reach the next session, nor another project of the same session.
+func TestRemoteMCPSessionsKeepTheirOwnSkills(t *testing.T) {
 	swapRouter(t)
-	t.Setenv("ARKISM_SESSION_ID", "")
+	t.Setenv("ARKISM_SESSION_ID", "the-process") // what the serving process belongs to names no caller
 	latest, ids := 2, map[int]string{2: vid("2"), 3: vid("3")}
-	versionHub(t, &latest, ids)
+	h := versionHub(t, &latest, ids)
+	routerRuntime = "codex"
 	srv := mcpTestServer(t)
-	one, two := mcpSessionID(t, srv.URL, nil), mcpSessionID(t, srv.URL, nil)
-	load := func(session string) string {
-		_, out := mcpPost(t, srv.URL, mcpTestToken, session, mcpTool("load_skill", `{"skill_id":"agent/x"}`), nil)
-		return str(field(field(out["result"], "structuredContent"), "ref"))
+	load := func(session, ref string, headers map[string]string) string {
+		_, out := mcpPost(t, srv.URL, "remote-token-0123456789", session,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"load_skill","arguments":{"skill_id":"`+ref+`"}}}`, headers)
+		if e := asMap(out["error"]); len(e) != 0 {
+			return str(e["message"])
+		}
+		return str(asMap(asMap(out["result"])["structuredContent"])["ref"])
 	}
-	if ref := load(one); ref != "agent/x@2" {
-		t.Fatal(ref)
+	arm := func() any { return h.payloads[len(h.payloads)-1]["canary_session"] }
+	first := mcpOpen(t, srv.URL)
+	if got := load(first, "agent/x", nil); got != "agent/x@2" {
+		t.Fatal(got)
 	}
-	latest = 3
-	if ref := load(two); ref != "agent/x@3" {
-		t.Fatal("a new session got the other session's version:", ref)
+	firstArm := arm() // asked with the first load; a pinned skill needs none
+	latest = 3        // approved while the first session is open
+	if got := load(first, "agent/x", nil); got != "agent/x@2" {
+		t.Fatal("the open session changed its version:", got)
 	}
-	if ref := load(one); ref != "agent/x@2" {
-		t.Fatal("the first session lost its version:", ref)
+	second := mcpOpen(t, srv.URL)
+	if got := load(second, "agent/x", nil); got != "agent/x@3" || firstArm == nil || arm() == nil || arm() == firstArm {
+		t.Fatal("a new session took over another caller's pin or canary arm:", got)
 	}
-	three := mcpSessionID(t, srv.URL, nil)
-	_, out := mcpPost(t, srv.URL, mcpTestToken, three, mcpTool("record_skill_usage", `{"skill_id":"agent/x@2","outcome":"success"}`), nil)
-	if out["error"] == nil {
-		t.Fatal("recorded a skill this session never loaded:", out)
+	if got := load(second, "agent/x@2", nil); !strings.Contains(got, "skill_version_not_session_pinned") {
+		t.Fatal(got)
 	}
-	if len(loadedSkills) != 0 || remoteSession {
-		t.Fatal("session state leaked into the process")
+	if got := load(first, "agent/x", map[string]string{"X-Arkism-Project": "other"}); got != "agent/x@3" {
+		t.Fatal("another project of the session took over the pin:", got)
+	}
+	if got := load(first, "agent/x", nil); got != "agent/x@2" {
+		t.Fatal("the session lost its pin:", got)
+	}
+	if len(loadedSkills) != 0 || remoteSession || routerSessionKey() != "the-process" {
+		t.Fatal("a remote session's state stayed in the process")
 	}
 }
 
-// One project's tool list never decides for another.
-func TestRemoteMCPToolListIsPerProject(t *testing.T) {
-	swapRouter(t)
-	srv := mcpTestServer(t)
-	spaceToolsFetch = func() (spaceToolLists, error) {
-		if os.Getenv("ARKISM_PROJECT") == "small" {
-			return spaceToolLists{Space: []string{"router_status"}}, nil
-		}
-		return spaceToolLists{}, nil
+// A full session table makes room by ending the session unused for longest, not by refusing.
+func TestRemoteMCPSessionLimitDropsTheOldest(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	s := &mcpHTTP{sessions: map[string]*mcpSession{}, now: func() time.Time { now = now.Add(time.Second); return now }}
+	for i := range mcpSessionLimit {
+		s.sessions["s"+strconv.Itoa(i)] = &mcpSession{seen: s.now()}
 	}
-	session := mcpSessionID(t, srv.URL, nil)
-	count := func(project string) int {
-		_, out := mcpPost(t, srv.URL, mcpTestToken, session, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, map[string]string{"X-Arkism-Project": project})
-		return len(asList(field(out["result"], "tools")))
+	req := func(id string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		r.Header.Set("Mcp-Session-Id", id)
+		return r
 	}
-	all := count("big")
-	if small := count("small"); small != 1 || all < 10 {
-		t.Fatal("small project lists", small, "of", all)
+	if _, ses := s.session(req("s0"), false); ses == nil { // the oldest is in use again
+		t.Fatal("a live session was refused")
 	}
-	if again := count("big"); again != all {
-		t.Fatal("the small project's list reached the other:", again)
+	id, ses := s.session(req(""), true)
+	if ses == nil || len(s.sessions) != mcpSessionLimit || s.sessions[id] != ses {
+		t.Fatal("a new client was refused at the limit")
 	}
-}
-
-// A client that sends its body slowly, or waits for a run, does not hold up another client.
-func TestRemoteMCPClientsDoNotBlockEachOther(t *testing.T) {
-	swapRouter(t)
-	srv := mcpTestServer(t)
-	poll, start, wait := mcpWaitPoll, host.StartWorkflow, host.WaitWorkflow
-	t.Cleanup(func() { mcpWaitPoll, host.StartWorkflow, host.WaitWorkflow = poll, start, wait })
-	mcpWaitPoll = 50 * time.Millisecond
-	var looks atomic.Int32
-	var done atomic.Bool
-	view := func() map[string]any {
-		if done.Load() {
-			return map[string]any{"run_id": "r1", "run_kind": "workflow", "status": "succeeded", "result": "ok"}
-		}
-		return map[string]any{"run_id": "r1", "run_kind": "workflow", "status": "running"}
+	if s.sessions["s0"] == nil || s.sessions["s1"] != nil {
+		t.Fatal("the session unused for longest must go")
 	}
-	host.StartWorkflow = func(_, _ string, d time.Duration, _ string) (map[string]any, error) {
-		time.Sleep(d)
-		return view(), nil
-	}
-	host.WaitWorkflow = func(id, kind string, d time.Duration) (map[string]any, error) {
-		if id != "r1" || kind != "workflow" {
-			return nil, errors.New("another run")
-		}
-		looks.Add(1)
-		time.Sleep(d)
-		return view(), nil
-	}
-	session := mcpSessionID(t, srv.URL, nil)
-
-	pr, pw := io.Pipe() // the stalled body
-	defer pw.Close()
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/mcp", pr)
-	req.Header.Set("Authorization", "Bearer "+mcpTestToken)
-	req.Header.Set("Mcp-Session-Id", session)
-	go func() {
-		if res, err := http.DefaultClient.Do(req); err == nil {
-			res.Body.Close()
-		}
-	}()
-	_, _ = pw.Write([]byte(`{"jsonrpc":`))
-
-	answers := make(chan map[string]any, 1)
-	go func() {
-		_, out := mcpPost(t, srv.URL, mcpTestToken, session, mcpTool("run_workflow", `{"handle":"x","task":"y","wait_seconds":20}`), nil)
-		answers <- out
-	}()
-	for deadline := time.Now().Add(5 * time.Second); looks.Load() == 0; {
-		if time.Now().After(deadline) {
-			t.Fatal("the waiting call holds its turn")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	began := time.Now()
-	for _, body := range []string{`{"jsonrpc":"2.0","id":2,"method":"ping"}`, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`} {
-		if _, out := mcpPost(t, srv.URL, mcpTestToken, session, body, nil); out["result"] == nil {
-			t.Fatal(out)
-		}
-	}
-	if took := time.Since(began); took > 5*time.Second {
-		t.Fatal("other requests waited", took)
-	}
-	done.Store(true)
-	select {
-	case out := <-answers:
-		run := asMap(field(out["result"], "structuredContent"))
-		if out["id"] != float64(7) || run["status"] != "succeeded" || run["terminal"] != true {
-			t.Fatal(out)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the waiting call did not end with its run")
-	}
-}
-
-// The server's own next_cursor is accepted for every kind; a jobs cursor is longer than 256 characters.
-func TestBrowseMemoryAcceptsTheServersCursor(t *testing.T) {
-	swapRouter(t)
-	for _, kind := range []string{"jobs", "observations", "memories"} {
-		calls := fakeRequest(t, `{"items":[]}`)
-		if _, err := callTool("browse_memory", map[string]any{"kind": kind, "cursor": strings.Repeat("c", 274)}); err != nil || len(*calls) != 1 {
-			t.Fatal(kind, err)
-		}
+	if _, ses := s.session(req("s1"), false); ses != nil {
+		t.Fatal("a dropped session still answers")
 	}
 }

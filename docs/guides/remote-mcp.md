@@ -13,6 +13,9 @@ arkism skill-router --http 127.0.0.1:8787
 The agent connects to `http://HOST:8787/mcp` with `Authorization: Bearer <content of mcp.token>`.
 
 - `initialize` returns an `Mcp-Session-Id`; send it with every later request. `DELETE /mcp` ends it.
+  Each session keeps its own loaded skills and skill versions, so a new session gets a newly approved
+  version. A session ends after 24 idle hours, or earlier when 1,024 newer ones are open; its next
+  request then gets 404, and the client sends `initialize` again.
 - `X-Arkism-Project` and `X-Arkism-Agent` choose the project and agent of one request.
 - A browser `Origin` other than localhost is refused. Put a TLS proxy in front before exposing it beyond one machine.
 - Concurrent requests are accepted and run one tool call at a time: the tools keep process-wide state (the space and the credential), so a request waits for the one before it rather than seeing its space.
@@ -57,6 +60,10 @@ opens Arkism's consent page, where you:
 - paste your owner token (it is checked once and never stored or handed to the assistant);
 - choose the workspace and space it may use, and read-only or read and write.
 
+The page is in Korean or English, by the browser's language. After a mistyped token it shows the form
+again with the reason. An assistant that registers with a client secret is registered as a public
+client without one (`token_endpoint_auth_method` `none`); PKCE protects its sign-in.
+
 Nothing is approved without that page. Each approval is its own grant, limited to one space:
 
 - **Read only**: recall and search memories, digests, the wiki, documents, skills and work checkpoints.
@@ -64,7 +71,9 @@ Nothing is approved without that page. Each approval is its own grant, limited t
   mental models, edits, invalidations, changes), saving work checkpoints and recording skill use.
 
 Workflows, extension tools, code tools and tools that act on this machine are never offered. Uploading
-documents (`add_document`) also needs `add_document` in the space's MCP tool list, as for any agent.
+documents (`add_document`) is offered only in a space whose MCP tool list names `add_document`, as for
+any agent. Knowledge search (`search_knowledge`) works per agent, so it is offered only when the client
+sends `X-Arkism-Agent` and the server has knowledge files.
 Access tokens last an hour and are refreshed with rotating refresh tokens; only their SHA-256 digests
 are stored. A reused refresh token or authorization code revokes the whole grant.
 

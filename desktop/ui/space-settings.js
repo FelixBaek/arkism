@@ -114,7 +114,7 @@
   // ------------------------------------------------------------ the tab
   function create(ctx) {
     const { state, el, button, icon, request, notice, render } = ctx;
-    const S = { key: "", loading: false, loaded: false, err: "", stored: null, revision: 0, eff: null, src: {}, draft: null, busy: false, sample: "", job: "",
+    const S = { key: "", loading: false, loaded: false, err: "", stored: null, revision: 0, eff: null, src: {}, unknownTools: [], draft: null, busy: false, sample: "", job: "",
       chip: {}, rules: null, trial: { text: "", strategy: "", run: "prompt", op: "retain", out: null, busy: false } };
     const human = () => state.caps?.actions?.review_decide !== false; // config writes take people only; an agent token sees no editor
     const scopeKey = () => JSON.stringify([state.server, state.scope?.workspace_id, state.scope?.project_id]);
@@ -140,7 +140,7 @@
         const [cfg, eff] = await Promise.allSettled([request(`${base}/config`), request(`${base}/config/effective`)]);
         if (eff.status === "rejected") throw eff.reason;
         if (key !== scopeKey()) return;
-        S.eff = eff.value.config || {}; S.src = eff.value.sources || {}; S.revision = eff.value.revision || 0;
+        S.eff = eff.value.config || {}; S.src = eff.value.sources || {}; S.unknownTools = eff.value.unknown_mcp_tools || []; S.revision = eff.value.revision || 0;
         S.stored = cfg.status === "fulfilled" ? cfg.value.config || {} : null;
         if (cfg.status === "fulfilled") S.revision = cfg.value.revision || 0;
         S.draft = S.stored ? clone(S.stored) : null; S.err = ""; S.rules = null;
@@ -463,6 +463,11 @@
       const c = chipEditor({ id: "tool", list, set: (next) => { S.draft.mcp_tools = next; redraw(); }, empty: "모든 도구를 써요.", placeholder: "recall", label: "도구 이름", add: "도구 추가",
         ok: (t) => TOOL.test(t), bad: "도구 이름은 영어 소문자·숫자·밑줄로 써요. 예: recall" });
       g.append(c.chips);
+      const unknown = list.filter((t) => S.unknownTools.includes(t)); // the server judges saved names
+      if (unknown.length) {
+        const names = el("span", "mono", unknown.join(", ")); names.dataset.noI18n = "";
+        const p = el("p", "warn"); p.append(el("span", "", "이런 도구는 없어요. 이름을 확인해 주세요."), " ", names); g.append(p);
+      }
       if (c.box) g.append(kit.more("자세히 · 도구 고르기", field("도구 이름", c.box, "이름 하나를 넣고 추가해요. 하나라도 넣으면 넣은 것만 써요. add_document만 넣으면 다른 도구도 그대로 써요."), c.msg));
       g.append(origin("mcp_tools", () => { S.draft.mcp_tools = []; redraw(); }));
       return g;

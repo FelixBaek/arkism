@@ -6558,7 +6558,8 @@
  "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요": "Không kết nối được với máy chủ. Lần phân tích tiếp theo sẽ tự thử lại",
  "비공개 내용이 있어 분석하지 않았어요": "Không phân tích vì có nội dung riêng tư",
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Phân tích không thành công. Nếu vẫn lặp lại, hãy kiểm tra trong Cài đặt › Thông tin › Khắc phục sự cố",
- "아직 연결된 에이전트가 없어요.": "Chưa có tác nhân nào được kết nối."
+ "아직 연결된 에이전트가 없어요.": "Chưa có tác nhân nào được kết nối.",
+ "이런 도구는 없어요. 이름을 확인해 주세요.": "Không có công cụ này. Hãy kiểm tra tên."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
