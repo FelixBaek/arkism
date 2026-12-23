@@ -414,9 +414,6 @@ func TestPythonStyleValueHelpers(t *testing.T) {
 			t.Errorf("%v: %s", want, got)
 		}
 	}
-	if attrErr([]any{}).Error() != "'list' object has no attribute 'get'" {
-		t.Fatal(attrErr([]any{}))
-	}
 	if got, err := pyIter("한글"); err != nil || canon(t, got) != `["한","글"]` {
 		t.Fatal(got, err)
 	}

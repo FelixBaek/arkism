@@ -134,8 +134,6 @@ func pyTypeName(v any) string {
 	return "object"
 }
 
-func attrErr(v any) error { return fmt.Errorf("'%s' object has no attribute 'get'", pyTypeName(v)) }
-
 // scopeQueryAll is urlencode(scope()) including empty values.
 func scopeQueryAll() string {
 	s := host.Scope()
@@ -221,6 +219,7 @@ func serverReason(body []byte) string {
 	if detail = secretscan.Redact(detail, "[REDACTED]"); detail == "" {
 		return answer.Code
 	}
+	detail = strings.TrimSuffix(detail, "; see api/openapi.yaml") // a file the agent cannot read
 	if runes := []rune(detail); len(runes) > maxServerReason {
 		detail = string(runes[:maxServerReason-1]) + "…"
 	}
@@ -1657,30 +1656,6 @@ type rpcError struct {
 
 func (e rpcError) Error() string { return e.msg }
 
-// missingArgs names the required arguments (inputSchema.required) a call left out, so the answer says what to send.
-func missingArgs(name string, args map[string]any) error {
-	tools, _ := routerTools() // a bad list was already refused by routerToolEnabled
-	for _, raw := range tools {
-		var t struct {
-			Name        string
-			InputSchema struct{ Required []string }
-		}
-		if json.Unmarshal(raw, &t) != nil || t.Name != name {
-			continue
-		}
-		var missing []string
-		for _, k := range t.InputSchema.Required {
-			if args[k] == nil {
-				missing = append(missing, k)
-			}
-		}
-		if len(missing) > 0 {
-			return rpcError{-32602, fmt.Sprintf("%s: missing required argument(s): %s", name, strings.Join(missing, ", "))}
-		}
-	}
-	return nil
-}
-
 // routerTools is the tools list in the exact order and key order clients have always seen. A tool that
 // could only refuse this caller is left out; calling it anyway still answers with the reason.
 func routerTools() ([]json.RawMessage, error) {
@@ -1737,7 +1712,7 @@ func callTool(name, argsAny any) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := missingArgs(n, args); err != nil {
+	if err := checkToolArgs(n, args); err != nil {
 		return nil, err
 	}
 	if strings.HasPrefix(n, "ext_") {

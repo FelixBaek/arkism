@@ -238,7 +238,7 @@ func queueOfflineCalls(t *testing.T) []string {
 		args map[string]any
 	}{
 		{"remember", map[string]any{"text": "Release notes are written in Korean", "kind": "decision"}},
-		{"save_work", map[string]any{"id": "task.offline", "event_id": "evt-off", "expected_revision": json.Number("3"), "package": map[string]any{"title": "t"}}},
+		{"save_work", map[string]any{"id": "task.offline", "event_id": "evt-off", "expected_revision": json.Number("3"), "package": map[string]any{"title": "t", "goal": "g", "repository": "r", "origin": "o"}}},
 		{"record_memory_usage", map[string]any{"memory_id": "m-a", "event_id": "use-1"}},
 	}
 	var ids []string

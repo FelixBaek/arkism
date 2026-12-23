@@ -35,9 +35,12 @@ func toolCallAllowed(name string, args map[string]any) (err error) {
 
 // toolArgs checks the argument object, then asks the extension hook.
 func toolArgs(name string, argsAny any) (map[string]any, error) {
+	if argsAny == nil { // "arguments": null is a call without arguments
+		argsAny = map[string]any{}
+	}
 	args, ok := argsAny.(map[string]any)
 	if !ok {
-		return nil, attrErr(argsAny)
+		return nil, rpcError{-32602, name + ": arguments must be an object"}
 	}
 	return args, toolCallAllowed(name, args)
 }
