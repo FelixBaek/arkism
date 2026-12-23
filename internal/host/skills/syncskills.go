@@ -52,6 +52,7 @@ var (
 	syncCacheDir       = host.Env("ARKISM_SKILL_CACHE", filepath.Join(host.Home, ".cache", "arkism-skills"))
 	syncCache          = filepath.Join(syncCacheDir, "generated-analyses.jsonl")
 	// Last file hash synced per skill: the hub may store a redacted copy whose hash never equals the file's.
+	// Every server and scope has a file of its own beside this one (syncStatePath).
 	syncState = filepath.Join(syncCacheDir, "sync-state.json")
 	llmURL    = os.Getenv("ARKISM_SKILL_LLM_URL") // OpenAI-compatible chat completions URL; required for analysis
 	llmModel  = host.Env("ARKISM_SKILL_LLM_MODEL", "qwen3.8-flash")
@@ -531,6 +532,8 @@ func failureCode(err error) any {
 	switch {
 	case host.HTTPCode(err) != 0:
 		return httpFailure(err)
+	case errors.Is(err, errServerCannotHold):
+		return err.Error()
 	case errors.As(err, &hubE):
 		return hubE.Code
 	case errors.Is(err, fs.ErrNotExist):
@@ -621,10 +624,12 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 	if err != nil {
 		return nil, err
 	}
-	state, err := syncRunState()
+	statePath := syncStatePath(url, scope)
+	state, err := syncRunState(statePath)
 	if err != nil {
 		return nil, err
 	}
+	noted, _ := syncRunState(syncState) // the one file older versions kept for every server
 	pending, reverted, err := syncRunPending(url, token, scope, ids, rows, current, state)
 	if err != nil {
 		return nil, err
@@ -637,7 +642,7 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 	if err != nil {
 		return nil, err
 	}
-	updated := []any{}
+	updated, held := []any{}, []any{}
 	counts := map[string]int{}
 	for _, sid := range pending[:min(limit, len(pending))] {
 		row := rows[sid]
@@ -651,31 +656,47 @@ func syncRun(url, tokenFile string, scope map[string]any, limit int, execute boo
 		if errors.Is(err, errNotConfigured) {
 			return nil, err
 		}
+		// Sent by an older version and refused now: a person rejected it here. It is not sent every time.
+		if sent := fingerprint(str(row["content_hash"]), row["bundle"].(map[string]any)); host.HTTPCode(err) == http.StatusConflict && sameJSON(noted[sid], sent) {
+			state[sid] = sent
+			counts["rejected"]++
+			continue
+		}
 		if err != nil {
 			failed.Set(sid, failureCode(err))
 			continue
 		}
 		state[sid] = fp
+		if isNew && truthy(orMap(orMap(result["record"])["skill_security_check"])["verdict"]) {
+			held = append(held, sid)
+		}
 		if truthy(result["reused"]) {
 			counts["reused"]++
 		} else {
 			counts[syncChangeKey(isNew)]++
 		}
 	}
-	if err := saveExecutedSyncState(execute, state); err != nil {
+	if err := saveExecutedSyncState(execute, statePath, state); err != nil {
 		return nil, err
 	}
 	return host.Obj{{Key: "scanned", Value: len(ids) + captureFailed},
-		{Key: "up_to_date", Value: len(ids) - len(pending) - len(reverted)}, {Key: "new", Value: counts["new"]},
+		{Key: "up_to_date", Value: len(ids) - len(pending) - len(reverted) + counts["rejected"]}, {Key: "new", Value: counts["new"]},
 		{Key: "changed_candidates", Value: counts["changed_candidates"]}, {Key: "reused", Value: counts["reused"]},
 		{Key: "reverted_to_old_version", Value: stringsAny(orNilStrings(reverted))}, {Key: "generated_analyses", Value: counts["generated_analyses"]},
+		{Key: "held_for_review", Value: held},
 		{Key: "failed", Value: failed}, {Key: "skipped_no_frontmatter", Value: noFrontmatter}, {Key: "deferred", Value: max(0, len(pending)-limit)}, {Key: "catalog_updated", Value: updated}}, nil
 }
 
+// syncStatePath is the state file of one server and scope: what one space already has says nothing about another.
+func syncStatePath(url string, scope map[string]any) string {
+	target := digest([]byte(strings.TrimRight(url, "/") + "\n" + host.MustDumps(scope, host.DumpOpts{SortKeys: true})))
+	return strings.TrimSuffix(syncState, ".json") + "-" + target[:16] + ".json"
+}
+
 // syncRunState reads the fingerprints of the last run; a missing file is an empty state.
-func syncRunState() (map[string]any, error) {
+func syncRunState(path string) (map[string]any, error) {
 	state := map[string]any{}
-	if raw, err := os.ReadFile(syncState); err == nil {
+	if raw, err := os.ReadFile(path); err == nil {
 		v, err := host.Loads(string(raw))
 		if err != nil {
 			return nil, err
@@ -755,8 +776,9 @@ func syncRunPending(url, token string, scope map[string]any, ids []string, rows,
 		}
 		row := rows[i]
 		fp := fingerprint(str(row["content_hash"]), row["bundle"].(map[string]any))
-		// A deprecated skill stays retired even if its folder is still on disk.
-		if item["error"] == "skill_deprecated" || bundleMatches(item, str(row["content_hash"]), row["bundle"].(map[string]any)) || sameJSON(state[i], fp) {
+		// A deprecated skill stays retired even if its folder is still on disk. A skill the server does not
+		// know is sent again whatever the last run noted: the server may be new.
+		if item["error"] == "skill_deprecated" || bundleMatches(item, str(row["content_hash"]), row["bundle"].(map[string]any)) || item["error"] != "skill_not_found" && sameJSON(state[i], fp) {
 			continue
 		}
 		// A runtime that rewrites its bundled skills can flip a folder back to an older hub version;
@@ -785,7 +807,14 @@ func syncOne(sid string, row, current map[string]any, known map[analysisKey]map[
 	if err != nil {
 		return nil, nil, generated, err
 	}
-	result, payload, err := syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true})
+	result, payload, err := syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true, scan: true})
+	if refusesSecurityCheck(err) {
+		if current["error"] != nil {
+			return nil, nil, generated, errServerCannotHold
+		}
+		// Next to the version in use, changed text waits for a person on an older server too.
+		result, payload, err = syncImport(sid, row, analysis, scope, url, token, syncOrigin{redact: true})
+	}
 	if err != nil {
 		return nil, nil, generated, err
 	}
@@ -816,10 +845,11 @@ func syncAnalysis(sid string, row, current map[string]any, known map[analysisKey
 }
 
 // syncOrigin is where an imported skill came from: a repository and commit (skill-gitops), or none
-// (the import finds a checkout's origin itself). redact masks a secret instead of refusing the skill.
+// (the import finds a checkout's origin itself). redact masks a secret instead of refusing the skill. scan sends
+// what the skill check found, so a new dangerous skill waits for a person; a merge there is already a person's approval.
 type syncOrigin struct {
 	repository, commit string
-	redact             bool
+	redact, scan       bool
 }
 
 // syncImport sends one skill to the hub and returns its answer and the payload it sent.
@@ -841,6 +871,11 @@ func syncImport(sid string, row, analysis, scope map[string]any, url, token stri
 		return nil, nil, err
 	}
 	payload["redact_secrets"] = origin.redact
+	if origin.scan {
+		if check := importedSecurity(str(row["path"])); check != nil {
+			payload["security_check"] = check
+		}
+	}
 	for k, v := range runtimeCompatibility(sid) {
 		payload["compatibility"].(map[string]any)[k] = v
 	}
@@ -965,12 +1000,12 @@ func captureSyncBundles(rows map[string]map[string]any, order []string) host.Obj
 	return failed
 }
 
-func saveExecutedSyncState(execute bool, state map[string]any) error {
+func saveExecutedSyncState(execute bool, path string, state map[string]any) error {
 	if execute {
-		if err := os.MkdirAll(filepath.Dir(syncState), 0o777); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 			return err
 		}
-		if err := os.WriteFile(syncState, []byte(host.MustDumps(state, host.DumpOpts{SortKeys: true})), 0o666); err != nil {
+		if err := os.WriteFile(path, []byte(host.MustDumps(state, host.DumpOpts{SortKeys: true})), 0o666); err != nil {
 			return err
 		}
 	}

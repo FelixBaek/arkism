@@ -1074,6 +1074,8 @@ func TestNamedSkillsJoinAndMissingOneRefuses(t *testing.T) {
 		for _, x := range r {
 			if strings.Contains(x, "missing") {
 				out = append(out, map[string]any{"error": "not_found"})
+			} else if strings.Contains(x, "held") {
+				out = append(out, map[string]any{"name": "held", "instructions": "본문", "enabled_after_scan": []any{"codex"}})
 			} else {
 				name, _, _ := strings.Cut(x, "@")
 				out = append(out, map[string]any{"name": name, "instructions": " 본문 "})
@@ -1081,16 +1083,32 @@ func TestNamedSkillsJoinAndMissingOneRefuses(t *testing.T) {
 		}
 		return out, nil
 	})
-	if got, _ := skillText(nil); got != "" {
+	if got, _ := skillText(nil, ""); got != "" {
 		t.Fatal(got)
 	}
-	got, _ := skillText([]string{"design/a", "b/c@3"})
+	got, _ := skillText([]string{"design/a", "b/c@3"}, "claude_code")
 	if got != "# 이 단계에서 따를 스킬\n\n## 스킬: design/a\n본문\n\n## 스킬: b/c\n본문" {
 		t.Fatal(got)
 	}
 	eq(t, refs, []string{"design/a@latest-approved", "b/c@3"})
-	_, err := skillText([]string{"design/missing"})
+	_, err := skillText([]string{"design/missing"}, "claude_code")
 	mustCrewErr(t, err, "missing")
+	_, err = skillText([]string{"design/held"}, "claude_code")
+	mustCrewErr(t, err, "held for review")
+	for _, agent := range []string{"codex", ""} { // "" is a runner without a name of its own
+		if got, err = skillText([]string{"design/held"}, agent); err != nil || !strings.Contains(got, "본문") {
+			t.Fatal(agent, got, err)
+		}
+	}
+	// A step asks for the agent its model runs in.
+	fakeSpawn(t, "끝", "", 0)
+	step := map[string]any{"model": "opus", "task": "x", "once": true, "skills": []any{"design/held"}}
+	_, err = runNode(step)
+	mustCrewErr(t, err, "held for review")
+	step["model"] = "gpt-5"
+	if res, err := runNode(step); err != nil || res["ok"] != true {
+		t.Fatal(res, err)
+	}
 }
 
 func TestSkillsAreNeverCut(t *testing.T) {

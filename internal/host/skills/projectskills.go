@@ -82,6 +82,19 @@ func resolveAll(ids []string) (map[string]any, error) {
 	return out, nil
 }
 
+// heldInFolder: some agent that reads skills from target may not get this skill yet.
+func heldInFolder(item map[string]any, target string) bool {
+	known := false
+	for _, a := range knownAgents {
+		if slices.ContainsFunc(a.skills, func(dir string) bool { return resolve(expand(dir)) == resolve(target) }) {
+			if known = true; host.SkillHeld(item, a.id) {
+				return true
+			}
+		}
+	}
+	return !known && host.SkillHeld(item, "")
+}
+
 // projectOne returns the report line, or "" when the copy is already current.
 func projectOne(target, name, skillID string, check bool, approved any, mayRemove bool) (string, error) {
 	src, dst := filepath.Join(projectSource, skillID), filepath.Join(target, name)
@@ -96,6 +109,9 @@ func projectOne(target, name, skillID string, check bool, approved any, mayRemov
 		return projectOneRefused(dst, code, check, mayRemove)
 	}
 	item := asMap(approved)
+	if heldInFolder(item, target) {
+		return projectOneRefused(dst, "skill_held_for_review", check, mayRemove)
+	}
 	ref := skillID + "@" + pyStr(item["resolved_version"])
 	if _, ok := item["bundle"]; !ok {
 		return fmt.Sprintf("%s: %s에 고정된 보조 파일이 없어 이전 사본 유지 (동기화 후 다시 시도)", dst, ref), nil

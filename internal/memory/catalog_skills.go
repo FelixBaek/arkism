@@ -334,17 +334,12 @@ func (s *Service) catalogSkillEntry(ctx context.Context, token string, in Catalo
 		entry.Quality, entry.Security = catalogSkillChecks(Record{}, tools, item.Name)
 	}
 	entry.Update = catalogSkillUpdate(item, tools)
-	if entry.Security == 0 {
+	if item.EnabledAfterScan != nil {
+		entry.Security = 0
+	} else if entry.Security == 0 {
 		_, hostSecurity := catalogHostSkillChecks(tools, item.Name, -1, -1)
 		if hostSecurity == 0 {
-			enabled := []string{}
-			for agent, status := range item.ownerCompatibility {
-				if status == "supported" {
-					enabled = append(enabled, agent)
-				}
-			}
-			slices.Sort(enabled)
-			entry.Item.EnabledAfterScan = &enabled
+			entry.Item.EnabledAfterScan = enabledAgents(item.ownerCompatibility)
 		}
 	}
 	for _, agent := range in.Agents {

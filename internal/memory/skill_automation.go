@@ -149,7 +149,7 @@ func checkAutomaticSkillPromotion(ctx context.Context, tx Tx, r Record, in Chang
 }
 
 func promotableSkillTrial(trial, r Record, policy SkillAutomationPolicy) bool {
-	return trial.SkillTrial != nil && trial.Status == "active" && !trial.ContentErased && !trial.PrivacyQuarantined && trial.SkillID == r.SkillID && trial.SkillTrial.Candidate.ID == r.ID && trial.SkillTrial.Candidate.Revision == r.Revision && slices.Contains(policy.Runtimes, trial.SkillTrial.Runtime)
+	return r.ComparisonPlan != nil && trial.SkillTrial != nil && trial.Status == "active" && !trial.ContentErased && !trial.PrivacyQuarantined && trial.SkillID == r.SkillID && trial.SkillTrial.Candidate.ID == r.ID && trial.SkillTrial.Candidate.Revision == r.Revision && slices.Contains(policy.Runtimes, trial.SkillTrial.Runtime)
 }
 
 // The request must name exactly the trial's canonical usage sources.

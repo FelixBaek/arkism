@@ -9,6 +9,7 @@ package memory
 // 규칙:
 //   - send는 write:session_messages, take는 read:session_messages 권한을 본다.
 //   - 같은 scope/event_id/principal 재전송은 같은 메시지를 답하고, 다른 내용이면 409다.
+//   - event_id가 내용에서 나온 값(SessionMessageContentKey)이면 앞 메시지가 이미 전달됐을 때 다시 남긴다.
 //   - take는 한 트랜잭션에서 꺼낸 메시지를 delivered로 바꾸고 본문을 지운다.
 //     보낸 세션·받는 세션·시간 메타데이터만 남는다.
 
@@ -86,8 +87,22 @@ type sessionMessageRowsReader interface {
 	SessionMessageRows(context.Context, Scope, string, int) ([]Record, error)
 }
 
+// SessionMessageContentKey is the event id of a sender that names none. It says what the message is, not which
+// sending it is, so it only stops a second copy of one that is still waiting.
+func SessionMessageContentKey(from, target, text string) string {
+	return ContentHash(from + "\n" + target + "\n" + text)
+}
+
 func isSessionMessage(r Record) bool {
 	return r.Kind == kindSessionMessage && r.SessionMessage != nil
+}
+
+// sessionMessageSentAt: a waiting message last changed when it was sent, maybe again; its record keeps the first time.
+func sessionMessageSentAt(r Record) time.Time {
+	if live(r) {
+		return r.UpdatedAt
+	}
+	return r.CreatedAt
 }
 
 // SendSessionMessage leaves one message for another session.
@@ -116,6 +131,11 @@ func (s *Service) SendSessionMessage(ctx context.Context, token string, in Sessi
 	id := ContentHash(strings.Join([]string{structuredText(in.Scope), in.EventID, d.PrincipalID}, "\n"))
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	var out SessionMessageSendOutput
+	message := Record{
+		ID: id, Scope: in.Scope, Kind: kindSessionMessage, Status: statusActive, Revision: 1,
+		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role,
+		SessionMessage: &SessionMessage{FromSession: in.FromSession, FromOrigin: in.FromOrigin, TargetSession: in.TargetSession, Text: in.Text, RequestHash: requestHash},
+	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		previous, err := tx.Get(ctx, colSessionMessages, in.Scope, id)
 		switch {
@@ -123,17 +143,21 @@ func (s *Service) SendSessionMessage(ctx context.Context, token string, in Sessi
 			if !isSessionMessage(previous) || previous.SessionMessage.RequestHash != requestHash {
 				return ErrConflict
 			}
-			out = SessionMessageSendOutput{ID: id, TargetSession: previous.SessionMessage.TargetSession, CreatedAt: previous.CreatedAt, Authority: AuthorityDataOnly}
+			if previous.Status == sessionMessageStatusDelivered && in.EventID == SessionMessageContentKey(in.FromSession, in.TargetSession, in.Text) {
+				message.CreatedAt, message.Revision = previous.CreatedAt, previous.Revision+1
+				if err := tx.Replace(ctx, colSessionMessages, message, previous.Revision); err != nil {
+					return err
+				}
+				break
+			}
+			out = SessionMessageSendOutput{ID: id, TargetSession: previous.SessionMessage.TargetSession, CreatedAt: sessionMessageSentAt(previous), Authority: AuthorityDataOnly}
 			return nil
 		case !errors.Is(err, ErrNotFound):
 			return err
-		}
-		if err := tx.Insert(ctx, colSessionMessages, Record{
-			ID: id, Scope: in.Scope, Kind: kindSessionMessage, Status: statusActive, Revision: 1,
-			CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role,
-			SessionMessage: &SessionMessage{FromSession: in.FromSession, FromOrigin: in.FromOrigin, TargetSession: in.TargetSession, Text: in.Text, RequestHash: requestHash},
-		}); err != nil {
-			return err
+		default:
+			if err := tx.Insert(ctx, colSessionMessages, message); err != nil {
+				return err
+			}
 		}
 		out = SessionMessageSendOutput{ID: id, TargetSession: in.TargetSession, CreatedAt: now, Authority: AuthorityDataOnly}
 		return audit(ctx, tx, in.Scope, d.PrincipalID, "create:"+colSessionMessages, id)
@@ -207,7 +231,8 @@ func deliverSessionMessage(ctx context.Context, tx Tx, in SessionMessageTakeInpu
 		return nil, nil
 	}
 	m := *current.SessionMessage
-	item := SessionMessageItem{ID: current.ID, FromSession: m.FromSession, FromOrigin: m.FromOrigin, TargetSession: m.TargetSession, Text: m.Text, CreatedAt: current.CreatedAt}
+	item := SessionMessageItem{ID: current.ID, FromSession: m.FromSession, FromOrigin: m.FromOrigin, TargetSession: m.TargetSession, Text: m.Text,
+		CreatedAt: sessionMessageSentAt(current)}
 	next, delivered := current, m
 	delivered.Text, delivered.DeliveredAt = "", &now
 	next.SessionMessage = &delivered

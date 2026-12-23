@@ -24,7 +24,8 @@ Approval follows the hub rule: an independent evaluation first, then a
 human approves and applies.
 
   compare-selected SKILL_ID@N [--file PATH]   compare with the latest approved version
-  list                       candidates waiting for review
+  list                       candidates waiting for review, and new skills held because the skill
+                             check rated them DO_NOT_INSTALL (held_for_review says what it found)
   diff   SKILL_ID@N          unified diff against the active version
   approve SKILL_ID@N         worker token records an automated_check
                              (hash, frontmatter, size, secret scan), then the
@@ -36,11 +37,15 @@ human approves and applies.
                              blocks approval. Defaults to evals/evals.json
                              next to the skill's source SKILL.md, then
                              $SKILL_EVALS_DIR/<skill_id>/evals.json.
+          [--no-apply]       only approve, for a canary (arkism skills canary),
+                             which makes the version active if it does well;
+                             approve again without it to do that at once
   availability SKILL_ID       owner switch on the whole skill; omitted parts
           [--status active|deprecated]   stay as they are. deprecated: routing
           [--unsupported RUNTIME ...]    and latest-approved stop serving it
-                             (pins still replay); unsupported: never routed
-                             to that runtime (e.g. claude_code, codex)
+          [--supported RUNTIME ...]      (pins still replay); unsupported: never routed
+                             to that runtime (e.g. claude_code, codex);
+                             supported: turns a held skill on for that runtime
   approve-pins [--yes]       candidates whose SKILL.md equals the active version and only
                              add pinned companion files (first pinned sync): list them,
                              then with --yes approve each (deterministic checks, no
@@ -175,6 +180,13 @@ func candidates() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
+			if enabled, held := asMap(s)["enabled_after_scan"].([]any); held && len(enabled) == 0 {
+				row, err := heldRow(parent)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, row)
+			}
 			history := asList(parent["version_history"])
 			if len(history) == 0 {
 				history = []any{parent["active_version"]}
@@ -199,6 +211,18 @@ func candidates() ([]any, error) {
 			return out, nil
 		}
 	}
+}
+
+// heldRow lists a new skill the skill check stopped, with what it found.
+func heldRow(parent map[string]any) (host.Obj, error) {
+	id, active := pyStr(parent["id"]), parent["active_version"]
+	version, err := reviewCall("GET", "/v1/skill_versions/"+pyQuote(pyStr(active))+reviewQuery(), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	n := max(1, slices.Index(asList(parent["version_history"]), active)+1)
+	return host.Obj{{Key: "ref", Value: fmt.Sprintf("%s@%d", id, n)}, {Key: "version_id", Value: active},
+		{Key: "created_at", Value: version["created_at"]}, {Key: "held_for_review", Value: orMap(version["skill_security_check"])["top_findings"]}}, nil
 }
 
 func bundleByPath(item map[string]any) map[string]map[string]any {
@@ -468,17 +492,24 @@ func evaluate(item map[string]any, evalsPath, state string, behavior bool) (map[
 	return version, evaluation["id"], nil
 }
 
-func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
+// approveVersion checks and approves ref without making it active, and returns the resolved ref.
+// A version approved before needs no second check unless the caller names evals.
+func approveVersion(ref, evalsPath string, behavior bool) (map[string]any, error) {
 	item, err := reviewResolve(ref)
-	if err != nil {
-		return nil, err
+	if err != nil || item["validation_status"] == "approved" && evalsPath == "" {
+		return item, err
 	}
 	version, evaluationID, err := evaluate(item, evalsPath, "candidate", behavior)
 	if err != nil {
 		return nil, err
 	}
-	approved, err := reviewCall("POST", "/v1/skill_versions/"+pyQuote(pyStr(version["id"]))+"/transition", host.Obj{{Key: "scope", Value: host.Scope()},
+	_, err = reviewCall("POST", "/v1/skill_versions/"+pyQuote(pyStr(version["id"]))+"/transition", host.Obj{{Key: "scope", Value: host.Scope()},
 		{Key: "expected_revision", Value: version["revision"]}, {Key: "status", Value: "approved"}, {Key: "validation_id", Value: evaluationID}}, "")
+	return item, err
+}
+
+func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
+	item, err := approveVersion(ref, evalsPath, behavior)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +519,7 @@ func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
 		return nil, err
 	}
 	if _, err := reviewCall("POST", "/v1/skills/"+skill+"/apply", host.Obj{{Key: "scope", Value: host.Scope()},
-		{Key: "expected_revision", Value: parent["revision"]}, {Key: "version_id", Value: approved["id"]}}, ""); err != nil {
+		{Key: "expected_revision", Value: parent["revision"]}, {Key: "version_id", Value: item["version_id"]}}, ""); err != nil {
 		return nil, err
 	}
 	return resolveApproved(pyStr(item["skill_id"]))
@@ -503,6 +534,9 @@ func pinOnlyCandidates() ([]host.Obj, []host.Obj, error) {
 	}
 	var pins, skipped []host.Obj
 	for _, c := range list {
+		if field(c, "held_for_review") != nil {
+			continue
+		}
 		ref := pyStr(field(c, "ref"))
 		item, err := reviewResolve(ref)
 		if err != nil {
@@ -603,18 +637,22 @@ func rejectRef(ref string) error {
 	return err
 }
 
-func availability(skillID, status string, unsupported []string, setUnsupported bool) (map[string]any, error) {
+// availability replaces the labels of each state given in labels; the other labels stay.
+func availability(skillID, status string, labels map[string][]string) (map[string]any, error) {
 	parent, err := reviewCall("GET", "/v1/skills/"+pyQuote(skillID)+reviewQuery(), nil, "")
 	if err != nil {
 		return nil, err
 	}
-	compat := any(orMap(parent["skill_compatibility"]))
-	if setUnsupported {
-		c := host.Obj{}
-		for _, r := range unsupported {
-			c.Set(r, "unsupported")
+	compat := map[string]any{}
+	for runtime, state := range orMap(parent["skill_compatibility"]) {
+		if _, replaced := labels[str(state)]; !replaced {
+			compat[runtime] = state
 		}
-		compat = c
+	}
+	for state, runtimes := range labels {
+		for _, r := range runtimes {
+			compat[r] = state
+		}
 	}
 	st := any(status)
 	if status == "" {
@@ -628,19 +666,19 @@ func reviewMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "compare-selected" {
 		return compareSelectedMain(args[1:], stdout, stderr)
 	}
-	// --unsupported takes zero or more values, like nargs="*".
-	var unsupported []string
-	setUnsupported := false
+	// --supported and --unsupported take zero or more values, like nargs="*".
+	labels := map[string][]string{}
 	var rest []string
 	for i := 0; i < len(args); i++ {
-		if args[i] != "--unsupported" {
+		if args[i] != "--unsupported" && args[i] != "--supported" {
 			rest = append(rest, args[i])
 			continue
 		}
-		setUnsupported, unsupported = true, []string{}
+		state := strings.TrimPrefix(args[i], "--")
+		labels[state] = []string{}
 		for i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 			i++
-			unsupported = append(unsupported, args[i])
+			labels[state] = append(labels[state], args[i])
 		}
 	}
 	if slices.Contains(rest, "-h") || slices.Contains(rest, "--help") {
@@ -649,6 +687,7 @@ func reviewMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	p := newArgs("skill-review", stderr)
 	evals, status, yes := p.str("--evals", ""), p.str("--status", ""), p.flag("--yes")
+	noApply := p.flag("--no-apply")
 	if !p.parse(rest, 1, 2) {
 		return 2
 	}
@@ -686,13 +725,21 @@ func reviewMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			fmt.Fprintln(stdout, out)
 		case "approve":
+			if *noApply {
+				item, err := approveVersion(ref, *evals, true)
+				if err != nil {
+					return 0, err
+				}
+				fmt.Fprintf(stdout, "approved, not active: %s (version_id %s)\n", ref, pyStr(item["version_id"]))
+				return 0, nil
+			}
 			active, err := reviewApprove(ref, *evals, true)
 			if err != nil {
 				return 0, err
 			}
 			fmt.Fprintf(stdout, "approved and active: %s@%s\n", pyStr(active["skill_id"]), pyStr(active["resolved_version"]))
 		case "availability":
-			skill, err := availability(ref, *status, unsupported, setUnsupported)
+			skill, err := availability(ref, *status, labels)
 			if err != nil {
 				return 0, err
 			}

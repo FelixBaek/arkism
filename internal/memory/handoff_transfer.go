@@ -183,6 +183,10 @@ func (s *Service) resolveHandoffTransferSkills(ctx context.Context, token string
 	resolved := []ResolvedSkill{}
 	refs := []Ref{}
 	seenSkills := map[string]bool{}
+	agent := "claude_code" // a handoff runs in one of two agents, and the destination names which
+	if in.Destination == "external:openai" {
+		agent = "codex"
+	}
 	for _, skill := range in.Skills {
 		if !validRunLabel(skill.SkillID, 256) || strings.Contains(skill.SkillID, "@") || !validRunLabel(skill.VersionID, 256) || !sourceHashPattern.MatchString(skill.ContentHash) || seenSkills[skill.SkillID] {
 			return nil, nil, ErrInvalid
@@ -198,6 +202,9 @@ func (s *Service) resolveHandoffTransferSkills(ctx context.Context, token string
 		item := page.Items[0]
 		if item.Error != "" || !item.LatestApproved || item.SkillID != skill.SkillID || item.VersionID != skill.VersionID || item.ContentHash != skill.ContentHash {
 			return nil, nil, reasonError{ErrConflict, "skills: " + skill.SkillID + " changed or lost its approval"}
+		}
+		if item.EnabledAfterScan != nil && !slices.Contains(*item.EnabledAfterScan, agent) {
+			return nil, nil, reasonError{ErrConflict, "skills: " + skill.SkillID + " stays off for " + agent + " until a person has checked what its security check found"}
 		}
 		if !strings.Contains(instructions, item.Instructions) {
 			return nil, nil, reasonError{ErrConflict, "skills: the instructions do not carry the approved text of " + skill.SkillID + " unchanged"}

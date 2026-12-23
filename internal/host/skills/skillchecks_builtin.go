@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	builtinVersion      = "2"
+	builtinVersion      = "3"
 	builtinMaxFileBytes = 1 << 20
 	builtinMaxFiles     = 400
 	builtinKeepFindings = 50
@@ -63,7 +63,15 @@ var (
 	reURL         = regexp.MustCompile(`https?://[^\s"'<>)\x60]+`)
 	knownHosts    = []string{"localhost", "127.0.0.1", "::1", "0.0.0.0", "github.com", "api.github.com", "uploads.github.com", "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "example.com"}
 	reRemoveItem  = regexp.MustCompile(`(?i)\b(remove-item|ri)\b[^\n]*-recurse`)
-	rePSRootHome  = regexp.MustCompile(`(?i)(^|[\s'"=,])(~|\$home|\$env:userprofile|\$env:homedrive|[a-z]:\\?|[/\\])[/\\]?(\*)?(['"]|\s|$|;)`)
+	rePSRootHome  = regexp.MustCompile(`(?i)(^|[\s'"=,])(~|\$home|\$env:userprofile|\$env:homedrive|[a-z]:\\?|[/\\])[/\\]?(\*)?(['"]|\s|$|;|` + commandEnd + `)`)
+)
+
+// commandEnd is what may follow a command's last word: a separator, a closing bracket, or the quote or backtick
+// that closes it, as long as the word does not go on after that ("$HOME"/.cache). A "<" ends it as a redirect
+// or a closing tag, not when it opens a <placeholder>.
+const (
+	commandEnd = `(\s|$|[;&|>)\]}]|` + inputOrTag + `|["'\x60](\.?(\s|$)|[^\w.$*{~/\\<-]|` + inputOrTag + `))`
+	inputOrTag = `<(\s|$|[/<(&])`
 )
 
 var builtinRules = []lineRule{
@@ -82,7 +90,7 @@ var builtinRules = []lineRule{
 	{category: "remote_exec", pattern: "invoke_expression_download", severity: "HIGH", re: regexp.MustCompile(`(?i)\binvoke-expression\b[^\n]*(downloadstring|\biwr\b|\birm\b|invoke-webrequest|invoke-restmethod)|(downloadstring|invoke-webrequest|invoke-restmethod)[^\n]*\|\s*(invoke-expression|iex)\b`)},
 	{category: "remote_exec", pattern: "powershell_encoded", severity: "HIGH", re: regexp.MustCompile(`(?i)\b(powershell|pwsh)(\.exe)?\b[^\n]*\s-(e|ec|en|enc|encodedcommand)\s+[A-Za-z0-9+/=]{16,}`)},
 	// destructive commands
-	{category: "destructive", pattern: "rm_rf_root_or_home", severity: "CRITICAL", re: regexp.MustCompile(`\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*[rR][a-zA-Z]*|-[rR]\s+-f|-f\s+-[rR]|--recursive\s+--force|--force\s+--recursive)\s+(--no-preserve-root\s+)?("?(/|~|\$HOME|\$\{HOME\})"?/?\*?)(\s|$|[;&|])`)},
+	{category: "destructive", pattern: "rm_rf_root_or_home", severity: "CRITICAL", re: regexp.MustCompile(`\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*[rR][a-zA-Z]*|-[rR]\s+-f|-f\s+-[rR]|--recursive\s+--force|--force\s+--recursive)\s+(--no-preserve-root\s+)?(["']?(/|~|\$HOME|\$\{HOME\})["']?/?\*?)` + commandEnd)},
 	{category: "destructive", pattern: "remove_item_recurse_root_or_home", severity: "CRITICAL", re: reRemoveItem,
 		ok: func(l string, m []int) bool { return rePSRootHome.MatchString(l[m[0]:]) }},
 	{category: "destructive", pattern: "mkfs", severity: "CRITICAL", re: regexp.MustCompile(`\bmkfs(\.[a-z0-9]+)?\s+(-\S+\s+)*/dev/`)},

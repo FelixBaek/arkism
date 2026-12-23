@@ -38,7 +38,13 @@ func newSyncWorld(t *testing.T, body string) *syncWorld {
 		if strings.HasSuffix(path, "/resolve") {
 			var items []any
 			for _, ref := range payload.(map[string]any)["refs"].([]any) {
-				items = append(items, map[string]any{"ref": ref, "error": "skill_not_found"})
+				item := map[string]any{"ref": ref, "error": "skill_not_found"}
+				for _, in := range w.imports { // the hub keeps a masked copy, whose hash is not the file's
+					if str(in["skill_id"])+"@latest-approved" == ref {
+						item = map[string]any{"ref": ref, "resolved_version": 1, "content_hash": "masked"}
+					}
+				}
+				items = append(items, item)
 			}
 			return map[string]any{"items": items}, nil
 		}

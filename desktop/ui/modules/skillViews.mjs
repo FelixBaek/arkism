@@ -76,10 +76,12 @@ export function createSkillViews(deps) {
   const compatOf = (sk) => sk.skill_compatibility || {};
 
   // Only "unsupported" stops the router; no label means every agent gets the skill. A skill the scan calls risky is
-  // paused until a person turns it on for that agent ("supported"), the same rule as the server's routing.
-  const paused = (sk) => hostChecks(sk)[0]?.verdict === "DO_NOT_INSTALL";
+  // paused until a person turns it on for that agent ("supported"), the same rule as the server's routing. The server
+  // marks one its importer called risky with enabled_after_scan, also when this computer never scanned it.
+  const heldByServer = (sk) => Array.isArray(sk.enabled_after_scan);
+  const paused = (sk) => heldByServer(sk) || hostChecks(sk)[0]?.verdict === "DO_NOT_INSTALL";
   const allowed = (sk, key) => {
-    if (Array.isArray(sk.enabled_after_scan)) return sk.enabled_after_scan.includes(key);
+    if (heldByServer(sk)) return sk.enabled_after_scan.includes(key);
     return paused(sk) ? compatOf(sk)[key] === "supported" : compatOf(sk)[key] !== "unsupported";
   };
 
@@ -223,6 +225,8 @@ export function createSkillViews(deps) {
       out.security = { ...SECURITY[VERDICTS[s.verdict]], reasons, risk: s.risk_score };
     }
     if (q || s) out.source = "host";
+    const imported = heldByServer(sk) && !s ? v?.skill_security_check : null;
+    if (imported) out.security = { ...SECURITY[VERDICTS[imported.verdict]], reasons: imported.top_findings || [] };
     out.qualityScanPath = q?.path || "";
     out.securityScanPath = s?.path || "";
     return out;

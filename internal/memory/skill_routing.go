@@ -545,18 +545,19 @@ func (s *Service) skillRouteCandidates(ctx context.Context, in SearchInput, crit
 
 func (s *Service) routeSkillAvailability(ctx context.Context, in SearchInput, r Record, tools *AgentTools) (eligible, unsupported bool) {
 	_, security := catalogHostSkillChecks(tools, r.Analysis.Name, -1, -1)
-	if in.Runtime == "" && security != 0 {
+	risky := security == 0 || riskyImport(r)
+	if in.Runtime == "" && !risky {
 		return true, false
 	}
 	parent, err := s.Repo.Get(ctx, colSkills, in.Scope, r.SkillID)
-	if err != nil || security == 0 && !skillTurnedOn(parent, in.Runtime) {
+	if err != nil || risky && !skillTurnedOn(parent, in.Runtime) {
 		return false, false
 	}
 	unsupported = in.Runtime != "" && effectiveCompatibility(r, parent)[in.Runtime] == "unsupported"
 	return !unsupported, unsupported
 }
 
-// skillTurnedOn: a skill the host scan judged DO_NOT_INSTALL waits until a person marks it
+// skillTurnedOn: a skill the host scan or its importer judged DO_NOT_INSTALL waits until a person marks it
 // "supported" (only SetSkillAvailability, human-only, writes the skill-level labels).
 // Without a runtime any agent a person turned it on for is enough.
 func skillTurnedOn(parent Record, runtime string) bool {

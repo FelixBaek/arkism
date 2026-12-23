@@ -6,10 +6,13 @@ import (
 	"io"
 	"strconv"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 const skillCanaryUsage = `Skill canaries: serve an approved candidate to a share of sessions, then
-promote it or roll it back from the recorded runs of both arms.
+promote it or roll it back from the recorded runs of both arms. Approve the candidate
+without making it active first: arkism skill-review approve SKILL_ID@N --no-apply
 
   arkism skills canary start SKILL_ID --candidate VERSION_ID --runtime RUNTIME --weight 0..100
                              [--days 14] [--event-id ID]
@@ -19,6 +22,9 @@ promote it or roll it back from the recorded runs of both arms.
 evaluate promotes the canary when both arms have at least --min-samples runs and its
 success rate is at most --margin lower and its injected tokens at most --token-margin
 (relative) higher than stable; otherwise it stops the canary. --dry-run only reports.
+The server also evaluates a running canary by itself with these defaults, every 6 hours
+unless MEMORY_SKILL_CANARY_EVAL_EVERY says otherwise (0: never), so a canary you start can
+become the active version, or stop, without another question.
 A promotion is undone with the skill's rollback; a stopped canary can be started again.
 Needs ARKISM_URL, ARKISM_API_TOKEN (a person's token) and ARKISM_SKILL_SCOPE.
 `
@@ -48,7 +54,7 @@ func skillCanaryMain(args []string, stdout, stderr io.Writer) int {
 		out, err = c.post(path, payload)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, host.WithServerReason(err))
 		return 1
 	}
 	printJSON(stdout, out, 2)
