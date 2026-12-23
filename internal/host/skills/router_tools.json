@@ -241,7 +241,7 @@
   },
   {
     "name": "list_work",
-    "description": "List saved work checkpoints in the shared scope, with titles and status but without full bodies. Follow next_cursor using after; resume_work reads the selected package.",
+    "description": "List the work checkpoints saved in this space under this connection's agent name (ARKISM_AGENT; most connections have none and share one list), with titles and status but without full bodies. Follow next_cursor using after; resume_work reads the selected package.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

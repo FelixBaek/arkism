@@ -2,6 +2,7 @@ package skills
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/FelixBaek/arkism/internal/host"
@@ -49,5 +50,27 @@ func TestCollaborationMCPHandoff(t *testing.T) {
 	}
 	if _, err := callTool("handoff_work", j(t, `{"id":"handoff-1","parent_work_id":"w1","sender":"claude_code","recipient":"codex","session_id":"s1","task":"check","model":"m","cwd":"/tmp"}`)); err == nil {
 		t.Fatal("handoff denial hidden")
+	}
+}
+
+// Work is kept by agent name, so a connection with a name is told why work it was promised may be missing.
+func TestWorkOfAnotherAgentNameIsExplained(t *testing.T) {
+	swapRouter(t)
+	fakeRequest(t, `{"items":[]}`)
+	list := func() any { return structured(t, call(t, "list_work", `{}`)).(map[string]any)["note"] }
+	if note := list(); note != nil {
+		t.Fatal("a connection without a name was told", note)
+	}
+	t.Setenv("ARKISM_AGENT", "reviewer")
+	if note := str(list()); !strings.Contains(note, `"reviewer"`) || !strings.Contains(note, "create_handoff") {
+		t.Fatal(note)
+	}
+	routerRequest = func(string, any) (map[string]any, error) { return nil, routerRefusal(404) }
+	if _, err := callTool("resume_work", j(t, `{"id":"w1"}`)); host.HTTPCode(err) != 404 || !strings.Contains(err.Error(), `"reviewer"`) {
+		t.Fatal(err)
+	}
+	routerRequest = func(string, any) (map[string]any, error) { return nil, routerRefusal(503) }
+	if _, err := callTool("resume_work", j(t, `{"id":"w1"}`)); err == nil || strings.Contains(err.Error(), "reviewer") {
+		t.Fatal(err)
 	}
 }
