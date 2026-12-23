@@ -174,20 +174,29 @@ func TestCaptureClaimEvidenceBenchmarkAggregateLegacy(t *testing.T) {
 	}
 }
 
-// A long Korean claim stays within the server's byte limits (4000 text, 500 reason, 128 subject)
-// and keeps whole characters, instead of being clipped by characters and refused as invalid_claim.
-func TestCaptureClaimKoreanClipsToServerByteLimits(t *testing.T) {
-	long := strings.Repeat("가", 3000)
-	claims, err := buildClaims([]any{map[string]any{"text": long, "reason": strings.Repeat("나", 400), "subject": strings.Repeat("다", 100) + " "}}, "", nil, nil)
-	if err != nil || len(claims) != 1 {
-		t.Fatal(err, claims)
-	}
-	claim := claims[0].(map[string]any)
-	text, reason, subject := claim["text"].(string), claim["reason"].(string), claim["subject"].(string)
-	if len(text) > 4000 || len(reason) > 500 || len(subject) > 128 || !utf8.ValidString(text+reason+subject) {
-		t.Fatalf("over the server limit or split: text %d reason %d subject %d bytes", len(text), len(reason), len(subject))
-	}
-	if len(text) < 3990 || strings.TrimSpace(subject) != subject || subject == "" {
-		t.Fatalf("clipped too much or left space: text %d bytes, subject %q", len(text), subject)
+// A long Korean claim stays within the server's limits (4,000 characters of text, 500 bytes of reason, 128 of
+// subject) and keeps whole characters: over them the server refuses it, and far under them text is lost.
+func TestCaptureClaimKoreanClipsToServerLimits(t *testing.T) {
+	reason, subject := strings.Repeat("나", 400), strings.Repeat("다", 100)+" "
+	for _, n := range []int{3000, 4500} {
+		claims, err := buildClaims([]any{map[string]any{"text": strings.Repeat("가", n), "reason": reason, "subject": subject}}, "", nil, nil)
+		if err != nil || len(claims) != 1 {
+			t.Fatal(err, claims)
+		}
+		claim := claims[0].(map[string]any)
+		if text := claim["text"].(string); text != strings.Repeat("가", min(n, 4000)) {
+			t.Fatalf("%d characters became %d", n, utf8.RuneCountInString(text))
+		}
+		lessons, err := reflectionClaims([]any{map[string]any{"text": strings.Repeat("가", n), "quote": "배포 전에 확인"}}, []string{"배포 전에 확인"}, nil, nil)
+		if err != nil || len(lessons) != 1 {
+			t.Fatal(err, lessons)
+		}
+		if text, _ := lessons[0].claim.Get("text"); text != strings.Repeat("가", min(n, 4000)) {
+			t.Fatalf("a lesson of %d characters became %d", n, utf8.RuneCountInString(str(text)))
+		}
+		reason, subject := claim["reason"].(string), claim["subject"].(string)
+		if len(reason) > 500 || len(reason) < 498 || len(subject) > 128 || !utf8.ValidString(reason+subject) || strings.TrimSpace(subject) != subject || subject == "" {
+			t.Fatalf("reason %d bytes, subject %q", len(reason), subject)
+		}
 	}
 }

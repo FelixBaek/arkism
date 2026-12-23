@@ -50,6 +50,13 @@ func TestParseExtractedClaimsIsStrict(t *testing.T) {
 			t.Fatalf("%v kept: %+v", dates, claims)
 		}
 	}
+	// A claim may have as many characters as a memory, Korean ones too.
+	for n, kept := range map[int]int{4000: 1, 4001: 0} {
+		claim := strings.Replace(extractRuleClaim, `"content":"선택 상태에 주황 강조선을 쓰지 않는다"`, `"content":"`+strings.Repeat("가", n)+`"`, 1)
+		if res, _ := parseExtractedClaims(extractAnswer(claim), extractKoreanSource, "chunk:1", ref); len(res.Claims) != kept {
+			t.Fatalf("%d characters: kept %d, skipped %+v", n, len(res.Claims), res.Skipped)
+		}
+	}
 	for _, answer := range []string{"not json", extractAnswer() + "{}", `{"claims":[],"note":"x"}`} {
 		if _, ok := parseExtractedClaims(answer, extractKoreanSource, "chunk:1", ref); ok {
 			t.Fatalf("accepted %q", answer)

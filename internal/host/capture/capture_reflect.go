@@ -540,7 +540,7 @@ func reflectionClaims(raw []any, lines []string, active, waiting []map[string]an
 			action, target = "new", nil
 		}
 		claim := host.Obj{{Key: "subject", Value: claimSubject(c)},
-			{Key: "text", Value: clipBytes(text, claimTextBytes)}, {Key: "kind", Value: "lesson"}, {Key: "basis", Value: "inferred"},
+			{Key: "text", Value: head(text, claimTextRunes)}, {Key: "kind", Value: "lesson"}, {Key: "basis", Value: "inferred"},
 			{Key: "reason", Value: clipBytes(str(or(c["reason"], "")), claimReasonBytes)}}
 		risk := riskFields(c, "inferred", quote, text)
 		if _, has := risk.Get("dup_hint"); target != nil && !has { // a confirm or replace names its lesson
