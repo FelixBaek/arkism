@@ -71,7 +71,9 @@ Nothing is approved without that page. Each approval is its own grant, limited t
   mental models, edits, invalidations, changes), saving work checkpoints and recording skill use.
 
 Workflows, extension tools, code tools and tools that act on this machine are never offered. Uploading
-documents (`add_document`) also needs `add_document` in the space's MCP tool list, as for any agent.
+documents (`add_document`) is offered only in a space whose MCP tool list names `add_document`, as for
+any agent. Knowledge search (`search_knowledge`) works per agent, so it is offered only when the client
+sends `X-Arkism-Agent` and the server has knowledge files.
 Access tokens last an hour and are refreshed with rotating refresh tokens; only their SHA-256 digests
 are stored. A reused refresh token or authorization code revokes the whole grant.
 

@@ -96,11 +96,12 @@ func writeGolden(t *testing.T, name string, g map[string]any) {
 }
 
 func handleMessage(w io.Writer, line string) {
-	handleRouterMessage(w, line, nil)
+	handleRouterMessage(w, line, &stdioClient{})
 }
 
 func TestRouterGoldenSessionAndTools(t *testing.T) {
 	swapRouter(t)
+	t.Setenv("ARKISM_AGENT", "codex") // without an agent search_knowledge is not listed
 	g := loadGolden(t, "router.json")
 	fakeRequest(t, `{"items":[{"id":"m1","status":"candidate","text":"\u2028한글"}],"a":2,"z":1}`)
 	var out strings.Builder
@@ -330,6 +331,7 @@ func TestToolContractStatusAndVersionPattern(t *testing.T) {
 	if !truthy(host.Scope()["workspace_id"]) {
 		t.Fatal("scope")
 	}
+	t.Setenv("ARKISM_AGENT", "codex")
 	tools, _ := routerTools()
 	var names []string
 	for i, raw := range tools {

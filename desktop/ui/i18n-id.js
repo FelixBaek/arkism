@@ -6558,7 +6558,8 @@
  "서버에 연결하지 못했어요. 다음 분석 때 저절로 다시 해요": "Tidak bisa terhubung ke server. Analisis berikutnya akan mencoba lagi dengan sendirinya",
  "비공개 내용이 있어 분석하지 않았어요": "Tidak dianalisis karena berisi hal pribadi",
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Analisis gagal. Jika terus begini, jalankan pemeriksaan di Pengaturan › Info › Pemecahan masalah",
- "아직 연결된 에이전트가 없어요.": "Belum ada agen yang tersambung."
+ "아직 연결된 에이전트가 없어요.": "Belum ada agen yang tersambung.",
+ "이런 도구는 없어요. 이름을 확인해 주세요.": "Tool ini tidak ada. Periksa namanya."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
