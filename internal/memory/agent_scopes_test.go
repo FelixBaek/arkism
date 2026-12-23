@@ -112,4 +112,27 @@ func TestPostgresAgentsWithTheirOwnNamesReachEachOther(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Repo = p
 	checkAgentsReachEachOther(t, f)
+
+	// A work ID exists once in the store: the name that comes second is told so, whatever revision it sends.
+	save := func(agent, event string, revision int64) error {
+		scope := scopeA
+		scope.AgentID = agent
+		_, err := f.svc.SaveWorkCheckpoint(testCtx, f.agent, WorkCheckpointSaveInput{Scope: scope, ID: "work-1", EventID: event, ExpectedRevision: revision, Package: workCheckpointPackage()})
+		return err
+	}
+	if err := save("a", "first", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		agent, event string
+		revision     int64
+		want         string
+	}{{"b", "taken", 0, "save this under a new id"}, {"b", "none", 1, "expected_revision 0"}, {"a", "old", 0, "revision: sent 0, stored 1"}} {
+		if err := save(c.agent, c.event, c.revision); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%+v: %v", c, err)
+		}
+	}
+	if err := save("a", "second", 1); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -109,6 +109,9 @@ To pass work to another name, leave it with `create_handoff`. Once `resume_hando
 `resume_work` reads it again by its ID, also after a restart; it still belongs to the name that left it, so
 `list_work` does not show it.
 
+A work ID is one of its kind in the whole store. `save_work` refuses an ID that another name already uses and
+says that a new ID is needed.
+
 ### Handoff and recovery
 
 `handoff_work` requires `id`, `parent_work_id`, `sender`, `recipient`,
