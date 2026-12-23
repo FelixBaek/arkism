@@ -414,9 +414,10 @@ func TestAutosaveCLIOutboxScrubsSuccessAndExpiryUsesCreationTime(t *testing.T) {
 	f := newAutosaveFixture(t)
 	tmp := t.TempDir()
 	t.Setenv("ARKISM_WORK_AUTOSAVE_STATE", tmp)
-	s, sc, p, l := capState, capScope, capPost, llm
-	t.Cleanup(func() { capState, capScope, capPost, llm = s, sc, p, l })
+	s, sc, p, l, sp := capState, capScope, capPost, llm, loadSpaceConfig
+	t.Cleanup(func() { capState, capScope, capPost, llm, loadSpaceConfig = s, sc, p, l, sp })
 	capState = tmp
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{}, nil }
 	capScope = func() map[string]any { return f.scope }
 	capPost = func(path string, body any, _ time.Duration) (map[string]any, error) { return f.request(path, body) }
 	llm = func(_, _, _ string, _ time.Duration, _, key string) (any, error) {
@@ -543,8 +544,7 @@ func TestAutosaveExtractMatchesPythonGolden(t *testing.T) {
 	}
 	want := loadsOrderedMust(raw)
 	get := func(k string) any { v, _ := objGet(want, k); return v }
-	keep := llm
-	t.Cleanup(func() { llm = keep })
+	capFake(t)
 	var system, user, schema string
 	llm = func(s, u, _ string, _ time.Duration, sc, _ string) (any, error) {
 		system, user, schema = s, u, sc
