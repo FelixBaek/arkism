@@ -59,8 +59,17 @@ class Target {
   }
 }
 
+// The links between nodes are private: a failed assertion prints its values in full, and through open links that was
+// the whole page over and over, until the test ate all memory.
 class Node extends Target {
-  constructor(doc) { super(); this.ownerDocument = doc; this.parentNode = null; this.childNodes = []; }
+  #doc; #parent = null; #kids = [];
+  constructor(doc) { super(); this.#doc = doc; }
+  get ownerDocument() { return this.#doc; }
+  set ownerDocument(v) { this.#doc = v; }
+  get parentNode() { return this.#parent; }
+  set parentNode(v) { this.#parent = v; }
+  get childNodes() { return this.#kids; }
+  set childNodes(v) { this.#kids = v; }
   get parentElement() { return this.parentNode instanceof Element ? this.parentNode : null; }
   get firstChild() { return this.childNodes[0] || null; }
   get lastChild() { return this.childNodes.at(-1) || null; }

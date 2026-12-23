@@ -99,6 +99,17 @@ for (const [name, item] of [
   assert.deepEqual(h.reviews[0].conflict, {id: "k1", expected_revision: 5, memory: {collection: "memories", id: "m1", revision: 4}, resolution: "replace_old", reason: "Arkism 앱에서 사용자가 선택"});
 });
 
+test("the window that opened a fix is told once it is saved, not when it is refused", async () => {
+  for (const [item, want] of [[{status: "accepted", memory_id: "m2"}, 1], [{status: "rejected", reason: "secret_detected"}, 0]]) {
+    const h = await setup(item); let saved = 0;
+    h.context.openMemoryFix({id: "m1", revision: 2, text: "old", kind: "user"}, () => { saved++; });
+    const form = h.body.children[0].children[0];
+    form.children[1].children[0].children[0].value = "new";
+    await form.listeners.submit({submitter: {value: "ok"}, preventDefault() {}});
+    assert.equal(saved, want);
+  }
+});
+
 test("a fix never replaces a memory other than the one it corrects", async () => {
   const h = await setup({status: "candidate", candidate_id: "c1"}, "", {status: "conflicted", conflict_id: "k1"});
   await h.context.revertMemory({id: "other", revision: 2, text: "current", kind: "user"}, "previous", {});

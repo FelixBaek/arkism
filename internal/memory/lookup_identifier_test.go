@@ -60,6 +60,7 @@ func testQuotedMemorySearch(t *testing.T, f *fixture) {
 	t.Helper()
 	right := f.activeMemory("The mark is Copper Pine 815602. 합성 표식은 모래폭포 연두별 87273462. Literal A+B (test). Also C++ and #7.", "first")
 	f.activeMemory("The mark is Copper Pine 8156021.", "second")
+	korean := f.activeMemory("급여일은 매달 10일이다. 결제 대행사는 토스페이먼츠이고 저장소는 Postgres로 옮긴다. 느린 이유는 N+1 쿼리였다. 한도는 815를 넘지 않고 예산은 20만원이다.", "third")
 	for i := 0; i < 12; i++ {
 		f.activeMemory(fmt.Sprintf("Copper 815602 Pine distractor %d", i), fmt.Sprintf("other%d", i))
 	}
@@ -82,6 +83,15 @@ func testQuotedMemorySearch(t *testing.T, f *fixture) {
 		}
 		if tc.found && (len(got.Items) != 1 || got.Items[0].ID != right.ID) || !tc.found && len(got.Items) != 0 {
 			t.Fatalf("query %q: %d hits", tc.query, len(got.Items))
+		}
+	}
+	for query, found := range map[string]bool{
+		`"급여일"`: true, `"토스페이먼츠"`: true, `"postgres"`: true, `"N+1 쿼리"`: true, `"815"`: true,
+		`"여일"`: false, `"Postgre"`: false, `"ostgres"`: false, `"81"`: false, `"20"`: false, `"급여일이"`: false,
+	} {
+		got, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: query, Limit: 1})
+		if err != nil || found && (len(got.Items) != 1 || got.Items[0].ID != korean.ID) || !found && len(got.Items) != 0 {
+			t.Errorf("query %s: %d hits, %v", query, len(got.Items), err)
 		}
 	}
 	for _, q := range []string{"", "\"\"", "say \"hello\"", "\"one\" or \"two\"", "“unfinished"} {

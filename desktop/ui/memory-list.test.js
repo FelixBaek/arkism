@@ -145,8 +145,13 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   // 더 보기 is one short menu: one tap opens that view
   const look = h.$("#head-actions .mem-more-pop");
   assert.equal(look.querySelector("summary").textContent, "더 보기");
-  assert.deepEqual(look.querySelectorAll("button").map((c) => c.textContent), ["날짜별로 보기", "물어보기", "주제 요약", "대화", "규칙", "지운 기억", "보관된 기억"]);
+  assert.deepEqual(look.querySelectorAll("button").map((c) => c.textContent), ["날짜별로 보기", "물어보기", "주제 요약", "대화", "기억 문서", "규칙", "지운 기억", "보관된 기억"]);
   dom.buttons(look, "규칙")[0].click(); assert.deepEqual(env.gone.at(-1), ["memories", "rules"]);
+  // text and files: what became of them stands above the list, and 기억 문서 lists them
+  const card = h.el("div", "v4k-import"); deps.knowledge = { importCard: () => card, documents: { draw: () => env.log.push("draw:documents") } }; api.renderMemories();
+  assert.equal(controls.children[0], card);
+  const at = deps.memory.memTab; deps.memory.memTab = "documents"; api.renderMemories(); assert.ok(env.log.includes("draw:documents")); assert.equal(api.memTitle()[0], "기억 문서");
+  deps.memory.memTab = at; delete deps.knowledge; api.renderMemories();
   assert.equal(dom.buttons(h.$("#head-actions"), "추가").length, 1);
   dom.input(sort, "used"); assert.equal(deps.memory.sort, "used");
   api.renderMemories();

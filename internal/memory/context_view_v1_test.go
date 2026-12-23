@@ -339,8 +339,11 @@ func viewCorrectedPhases(t *testing.T, f *fixture, old, current Record) {
 		t.Fatal("explicit history/old tag not diagnosed")
 	}
 	var contextData ContextBundle
-	if json.Unmarshal([]byte(historical.ContextData), &contextData) != nil || len(contextData.Items) != 0 {
+	if json.Unmarshal([]byte(historical.ContextData), &contextData) != nil || viewHas(contextData.Items, old.ID) {
 		t.Fatal("history metadata is not current context data")
+	}
+	if !viewHas(contextData.Items, current.ID) {
+		t.Fatal("the correction lost the label of the memory it corrects")
 	}
 	alternate := viewMemory(t, f, scopeA, old.Text, "view:alternate")
 	in := viewInput(scopeA)

@@ -101,7 +101,11 @@ func finishReviewReplacement(ctx context.Context, tx Tx, old, next *Record, in C
 			return Record{}, ErrConflict
 		}
 	}
-	keepReach(*old, next)
+	dated := next.Occurred
+	carryOver(old, next)
+	if in.Occurred != nil { // the reviewer's date stands, a cleared one too
+		next.Occurred = dated
+	}
 	oldRevision := old.Revision
 	old.Status = "superseded"
 	old.Revision++
