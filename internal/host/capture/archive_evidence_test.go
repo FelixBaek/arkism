@@ -230,3 +230,42 @@ func TestEvidencePrivateTranscriptCapturesWithoutLinks(t *testing.T) {
 		t.Fatal("kept a link to an archive that does not exist", out)
 	}
 }
+
+// The server serves an archive's header but refuses the one message that holds a credential. No
+// retry changes that, so the memories go without a source link instead of failing five times.
+func TestEvidenceRefusedMessageCapturesWithoutLinks(t *testing.T) {
+	root := t.TempDir()
+	path, raw, message := evidenceTranscript(t, root)
+	context := evidenceClaudeContext(path, root, "s", "server")
+	hint := evidenceRowHint(context, raw, 0, message, "")
+	reply := map[string]any{"state": "active", "sha256": sha256Hex(raw)}
+	for _, kv := range context {
+		reply[kv.Key] = kv.Value
+	}
+	prepare := func(getCode, messageCode int) ([]any, error) {
+		users := []any{map[string]any{"text": "앞으로 답은 짧게 해주세요", "archive_hint": hint}}
+		return evidencePrepareUsers(context, users, root, func(route string, _ any, _ time.Duration) (map[string]any, error) {
+			if strings.HasSuffix(route, "/get") {
+				if getCode != 0 {
+					return nil, &host.HTTPError{Code: getCode, Body: []byte("{}")}
+				}
+				return reply, nil
+			}
+			return nil, &host.HTTPError{Code: messageCode, Body: []byte("{}")}
+		}, map[string]any{"workspace_id": "w", "project_id": "p"})
+	}
+	out, err := prepare(0, 403)
+	if err != nil || len(out) != 1 {
+		t.Fatal(out, err)
+	}
+	if row := out[0].(map[string]any); row["archive_hint"] != nil || row["archive_ref"] != nil || row["text"] == nil {
+		t.Fatal(row)
+	}
+	// A token that may not read archives at all still fails: that is a setup fault to report.
+	if _, err := prepare(403, 0); err == nil || err.Error() != "archive_evidence_unavailable" {
+		t.Fatal(err)
+	}
+	if _, err := prepare(0, 503); err == nil || err.Error() != "archive_evidence_unavailable" {
+		t.Fatal(err)
+	}
+}

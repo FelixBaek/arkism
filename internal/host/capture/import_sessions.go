@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
 // `arkism import-sessions`: cold start from old conversations. It reads the agent transcripts this
@@ -441,7 +442,7 @@ func siSession(p siPlanned, run bool, ledger *siLedger) (out host.Obj, err error
 	defer recovered(&err)
 	p.lines, _ = privateData(p.lines).([]string)
 	kept, offset, log := siLog(p.lines)
-	raw, err := privateModel(redactPrivate(withGuidance(siPrompt)), "SESSION LOG ("+p.c.origin+"):\n"+log, siModel, 600*time.Second, siSchema, "candidates")
+	raw, err := privateModel(redactPrivate(withGuidance(siPrompt)), "SESSION LOG ("+p.c.origin+"):\n"+secretscan.Redact(log, secretMask), siModel, 600*time.Second, siSchema, "candidates")
 	if err != nil {
 		return nil, err
 	}

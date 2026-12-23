@@ -288,13 +288,38 @@ func noiseAt(text string, i int) (int, bool) {
 	return 0, false
 }
 
-// clean drops text the user did not type as their own words (pasted blocks, harness tags) and
-// what they marked <private>; a message that was all private is "".
+// envelopeMarks open a prompt a coordinator session wrote for this one: it quotes other people's
+// and agents' messages with their ids, and none of it is what the user typed here.
+var envelopeMarks = []string{`<relay from="`, `<wake reason="`}
+
+// envelopeAt is the end of the coordinator envelope opening at text[i]: its last closing tag, or
+// the end of the text when a queued prompt was cut before it.
+func envelopeAt(text string, i int) (int, bool) {
+	for _, mark := range envelopeMarks {
+		if !strings.HasPrefix(text[i:], mark) {
+			continue
+		}
+		closing := "</" + mark[1:strings.IndexByte(mark, ' ')] + ">"
+		if p := strings.LastIndex(text[i:], closing); p >= 0 {
+			return i + p + len(closing), true
+		}
+		return len(text), true
+	}
+	return 0, false
+}
+
+// clean drops text the user did not type as their own words (pasted blocks, harness tags,
+// coordinator envelopes) and what they marked <private>; a message that was all private is "".
 func clean(text string) string {
 	text = redactPrivate(text)
 	var b strings.Builder
 	for i := 0; i < len(text); {
 		if text[i] == '<' {
+			if end, ok := envelopeAt(text, i); ok {
+				b.WriteByte(' ')
+				i = end
+				continue
+			}
 			if end, ok := noiseAt(text, i); ok {
 				b.WriteByte(' ')
 				i = end

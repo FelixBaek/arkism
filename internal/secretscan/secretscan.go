@@ -344,8 +344,9 @@ func shannonBits(key []byte) float64 {
 }
 
 // allowedPattern is what is never a secret on its own: a 40- or 64-digit hex
-// digest (git commit ids, sha256 sums) and a UUID.
-var allowedPattern = regexp.MustCompile(`^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
+// digest (git commit ids, sha256 sums), a UUID, and an id that names its own kind
+// (session_01..., cmsg_01..., toolu_01...), which agent prompts and tool logs are full of.
+var allowedPattern = regexp.MustCompile(`^(?:(?:session|cmsg|msg|srvtoolu|toolu|chan|user|req|file|event|trig|env)_01[0-9A-Za-z]{20,48}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
 
 func allowedToken(tok []byte) bool { return allowedPattern.Match(tok) }
 

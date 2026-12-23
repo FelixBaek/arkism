@@ -152,8 +152,16 @@ func (c evidenceClient) post(endpoint string, payload map[string]any) (map[strin
 	return nil, &APIError{Status: h.Code, Code: str(code)}
 }
 
-// errEvidencePrivate reports that the transcript was refused for archiving as private.
+// errEvidencePrivate reports that the transcript was refused for archiving as private, or that the
+// server will not serve the message because it holds a credential.
 var errEvidencePrivate = errors.New("archive_private")
+
+// evidenceRefused reports a 403 for one message of an archive whose header the same token just
+// read: the server withholds a message with a credential in it, and will on every retry.
+func evidenceRefused(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.Status == 403
+}
 
 func evidenceWithoutArchiveLinks(users []any) []any {
 	for _, user := range users {
@@ -271,6 +279,9 @@ func evidencePrepareUsers(context any, users []any, root string, post evidencePo
 				ref := append(host.Obj{}, h...)
 				ref.Set("sha256", s)
 				message, err := client.post("message", map[string]any{"ref": ref})
+				if evidenceRefused(err) {
+					return nil, errEvidencePrivate
+				}
 				if err != nil {
 					return nil, err
 				}
