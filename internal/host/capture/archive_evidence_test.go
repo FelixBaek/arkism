@@ -262,10 +262,10 @@ func TestEvidenceRefusedMessageCapturesWithoutLinks(t *testing.T) {
 		t.Fatal(row)
 	}
 	// A token that may not read archives at all still fails: that is a setup fault to report.
-	if _, err := prepare(403, 0); err == nil || err.Error() != "archive_evidence_unavailable" {
+	if _, err := prepare(403, 0); err == nil || err.Error() != "archive_evidence_unavailable" || captureOutage(err) {
 		t.Fatal(err)
 	}
-	if _, err := prepare(0, 503); err == nil || err.Error() != "archive_evidence_unavailable" {
+	if _, err := prepare(0, 503); err == nil || err.Error() != "archive_evidence_unavailable" || !captureOutage(err) {
 		t.Fatal(err)
 	}
 }

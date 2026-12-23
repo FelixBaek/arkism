@@ -1,9 +1,12 @@
 package capture
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
-// Capture modes and density (space settings capture_mode, capture_density). The server's default
-// density is balanced; durable (a space's choice, or no server to ask) keeps only the user's own
+// Capture modes and density (space settings capture_mode, capture_density). The default density is
+// balanced, also for a server that names none; durable (a space's choice) keeps only the user's own
 // lasting statements from turns with a memory cue; conversation (opt-in) reads a conversation
 // between people for every fact of every speaker.
 // assistant_results (opt-in) also reads the agent's last reply of the turn and keeps facts the
@@ -13,8 +16,17 @@ import "strings"
 
 const assistantResultsMode = "assistant_results"
 
-func captureMode() string    { return strField(spaceConfig()["capture_mode"]) }
-func captureDensity() string { return strField(spaceConfig()["capture_density"]) }
+func captureMode() string { return strField(spaceConfig()["capture_mode"]) }
+func captureDensity() string {
+	return cmp.Or(strField(spaceConfig()["capture_density"]), "balanced")
+}
+
+// keepsAssistant: a job carries the agent's last reply when the mode reads it, or may (the settings could not
+// be asked); assistantSection leaves it out of the prompt in every other mode.
+func keepsAssistant() bool {
+	_, err := loadSpaceConfig()
+	return err != nil || captureMode() == assistantResultsMode
+}
 
 // captureEveryTurn: assistant_results, balanced, dense and conversation read every turn instead of cued ones only.
 func captureEveryTurn() bool {

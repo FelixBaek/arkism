@@ -85,17 +85,11 @@ func TestSpoolServerServerCleanupAndLegacyRetryPreserveFirstTime(t *testing.T) {
 	touch(t, legacy, now-60)
 	info, _ := os.Stat(legacy)
 	initial := mtime(info)
-	for range capMaxAttempts {
-		if err := drain(false); err != nil {
-			t.Fatal(err)
-		}
-	}
+	drainHours(t, capMaxAttempts)
 	jobs := spoolJobs(t, failed)
 	if at, ok := spoolTimestamp(or(jobs, []map[string]any{{}}).([]map[string]any)[0]["queued_at"]); len(jobs) != 1 || !ok || math.Abs(at-initial) > 1e-3 {
 		t.Fatal(jobs)
 	}
-	keep := timeNow
-	t.Cleanup(func() { timeNow = keep })
 	timeNow = func() float64 { return initial + spoolTTL + 1 }
 	if err := drain(false); err != nil {
 		t.Fatal(err)
