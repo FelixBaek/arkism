@@ -123,8 +123,17 @@ func (s *Service) addExtractDocuments(ctx context.Context, d Decision, scope Sco
 				item.CandidatesCreated += s.earlierUploadCandidates(ctx, scope, j.Previous)
 			}
 		}
-		if d.Role == roleAgent && (item.JobID == "" || !ownsJob(d, job)) || page.Q != "" && !documentMatches(item, job.FileExtract, page.Q) || !updatedIn(page, doc.UpdatedAt) {
+		if d.Role == roleAgent && (item.JobID == "" || !ownsJob(d, job)) || !updatedIn(page, doc.UpdatedAt) {
 			continue
+		}
+		if page.Q != "" {
+			found, err := s.documentMatches(ctx, d, scope, item, job.FileExtract, page.Q)
+			if err != nil {
+				return err
+			}
+			if !found {
+				continue
+			}
 		}
 		out.Items = append(out.Items, item)
 	}
@@ -136,17 +145,39 @@ func updatedIn(page DocumentPage, t time.Time) bool {
 	return page.TimeField != "updated" || (page.From.IsZero() || !t.Before(page.From)) && (page.To.IsZero() || t.Before(page.To))
 }
 
-// documentMatches reports whether q is in the document's name, a tag or a chunk's text, ignoring case.
-func documentMatches(item ExtractDocument, job *FileExtractJob, q string) bool {
-	has := func(v string) bool { return strings.Contains(strings.ToLower(v), strings.ToLower(q)) }
+// documentMatches reports whether q is in the document's name, a tag or a chunk's text, ignoring
+// case and line breaks. A chunk's text is read back from its evidence source: the job drops it once
+// the chunk is extracted.
+func (s *Service) documentMatches(ctx context.Context, d Decision, scope Scope, item ExtractDocument, job *FileExtractJob, q string) (bool, error) {
+	q = strings.ToLower(extractSpaces(q))
+	has := func(v string) bool { return strings.Contains(strings.ToLower(extractSpaces(v)), q) }
 	if has(item.Label) || slices.ContainsFunc(item.Tags, has) {
-		return true
+		return true, nil
 	}
 	if job == nil {
-		return false
+		return false, nil
 	}
-	return slices.ContainsFunc(job.Kept, func(c FileExtractChunk) bool { return has(c.Text) }) ||
-		slices.ContainsFunc(job.Chunks, func(c FileExtractChunk) bool { return has(c.Text) })
+	chunks := append(slices.Clone(job.Kept), job.Chunks...)
+	for _, id := range extractSourceIDs(chunks) {
+		src, err := s.Repo.Get(ctx, "sources", scope, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if evidenceHidden(src, d.PrincipalID) != "" || !has(src.Text) {
+			continue
+		}
+		// The source also holds locator lines and chunks the document no longer has.
+		if slices.ContainsFunc(chunks, func(ch FileExtractChunk) bool {
+			text, ok := sourceChunkText(src.Text, ch)
+			return ch.Source.ID == id && ok && has(text)
+		}) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // documentJob is the document's last upload job.
@@ -198,7 +229,11 @@ func (s *Service) EditDocumentTags(ctx context.Context, token, id string, in Doc
 	if err != nil {
 		return out, err
 	}
-	for _, cid := range documentCandidateIDs([]Record{job}) {
+	jobs, err := s.documentJobs(ctx, s.Repo, in.Scope, id, job.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, cid := range documentCandidateIDs(jobs) {
 		kind, err := s.tagDocumentCandidate(ctx, token, d, in, cid)
 		if err != nil {
 			return out, err
@@ -432,7 +467,11 @@ func (s *Service) DeleteExtractDocument(ctx context.Context, token, id string, i
 	if job.Status != JobStatusDone && job.Status != JobStatusFailed {
 		return out, ErrConflict
 	}
-	if err := s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs([]Record{job}), &out); err != nil {
+	jobs, err := s.documentJobs(ctx, s.Repo, in.Scope, id, job.ID)
+	if err != nil {
+		return out, err
+	}
+	if err = s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs(jobs), &out); err != nil {
 		return out, err
 	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {

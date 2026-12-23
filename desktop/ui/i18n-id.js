@@ -6559,7 +6559,8 @@
  "비공개 내용이 있어 분석하지 않았어요": "Tidak dianalisis karena berisi hal pribadi",
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Analisis gagal. Jika terus begini, jalankan pemeriksaan di Pengaturan › Info › Pemecahan masalah",
  "아직 연결된 에이전트가 없어요.": "Belum ada agen yang tersambung.",
- "이런 도구는 없어요. 이름을 확인해 주세요.": "Tool ini tidak ada. Periksa namanya."
+ "이런 도구는 없어요. 이름을 확인해 주세요.": "Tool ini tidak ada. Periksa namanya.",
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Pengodean karakter teks ini tidak dikenali, jadi tidak dibaca. Jika ini file, simpan sebagai UTF-8 lalu unggah lagi."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

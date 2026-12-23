@@ -6559,7 +6559,8 @@
  "비공개 내용이 있어 분석하지 않았어요": "Không phân tích vì có nội dung riêng tư",
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Phân tích không thành công. Nếu vẫn lặp lại, hãy kiểm tra trong Cài đặt › Thông tin › Khắc phục sự cố",
  "아직 연결된 에이전트가 없어요.": "Chưa có tác nhân nào được kết nối.",
- "이런 도구는 없어요. 이름을 확인해 주세요.": "Không có công cụ này. Hãy kiểm tra tên."
+ "이런 도구는 없어요. 이름을 확인해 주세요.": "Không có công cụ này. Hãy kiểm tra tên.",
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Không xác định được bảng mã ký tự của văn bản này nên không đọc được. Nếu là tệp, hãy lưu dưới dạng UTF-8 rồi tải lên lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

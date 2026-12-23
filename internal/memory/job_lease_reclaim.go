@@ -110,7 +110,12 @@ func (p *Postgres) ExpiredJobLeases(ctx context.Context, kinds []string, before 
 	if len(kinds) == 0 || limit <= 0 {
 		return nil, ErrInvalid
 	}
-	rows, e := p.q().Query(ctx, `SELECT payload FROM memory_records WHERE collection='jobs' AND kind=ANY($1::text[]) AND status=$2 AND lease_until<=$3 ORDER BY lease_until,id LIMIT $4`, kinds, JobStatusRunning, before.UTC(), limit)
+	return p.jobRows(ctx, `SELECT payload FROM memory_records WHERE collection='jobs' AND kind=ANY($1::text[]) AND status=$2 AND lease_until<=$3 ORDER BY lease_until,id LIMIT $4`, kinds, JobStatusRunning, before.UTC(), limit)
+}
+
+// jobRows decodes the payloads of a query that reads jobs across scopes.
+func (p *Postgres) jobRows(ctx context.Context, query string, args ...any) ([]Record, error) {
+	rows, e := p.q().Query(ctx, query, args...)
 	if e != nil {
 		return nil, pgErr(e)
 	}

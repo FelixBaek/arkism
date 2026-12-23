@@ -3,7 +3,6 @@ package memory
 // HTML pages and saved e-mails (.eml) are read into Markdown-like text with
 // the standard library.
 import (
-	"bytes"
 	"encoding/base64"
 	"errors"
 	"html"
@@ -115,7 +114,14 @@ func emlText(src string) (string, error) {
 	if err != nil {
 		return "", ErrInvalid
 	}
-	dec := new(mime.WordDecoder)
+	dec := &mime.WordDecoder{CharsetReader: func(charset string, r io.Reader) (io.Reader, error) {
+		raw, err := io.ReadAll(r)
+		if err != nil {
+			return nil, err
+		}
+		text, err := decodeText(raw, charset)
+		return strings.NewReader(text), err
+	}}
 	var out strings.Builder
 	for _, key := range []string{"Subject", "From", "To", "Cc", "Date"} {
 		if v := msg.Header.Get(key); v != "" {
@@ -167,7 +173,7 @@ func (b *emlBody) read(contentType, encoding, disposition string, r io.Reader, d
 	}
 	text, ok := emlDecode(r, encoding, params["charset"])
 	if !ok {
-		return nil // a part in another charset is left out rather than garbled
+		return nil // a part in an unknown charset is left out rather than garbled
 	}
 	switch media {
 	case "text/plain":
@@ -194,7 +200,7 @@ func (b *emlBody) readParts(mr *multipart.Reader, depth int) error {
 	}
 }
 
-// emlDecode undoes the transfer encoding; only UTF-8 and ASCII text is kept.
+// emlDecode undoes the transfer encoding and reads the text in the part's charset.
 func emlDecode(r io.Reader, encoding, charset string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(encoding)) {
 	case "quoted-printable":
@@ -206,10 +212,6 @@ func emlDecode(r io.Reader, encoding, charset string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	switch strings.ToLower(charset) {
-	case "", "utf-8", "us-ascii", "utf8":
-	default:
-		return "", false
-	}
-	return string(bytes.ToValidUTF8(raw, []byte("�"))), true
+	text, err := decodeText(raw, charset)
+	return text, err == nil
 }

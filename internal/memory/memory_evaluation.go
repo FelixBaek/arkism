@@ -10,6 +10,8 @@ import (
 // job: the embedding/erasure worker must not claim it or exhaust retries while
 // waiting for an outcome. Recording an independent, rated evaluation settles
 // it in that evaluation's transaction. Pending is neither success nor failure.
+// Once the memory's revision is gone no outcome can settle it, so the worker
+// cancels it (SettleMemoryEvaluations).
 const memoryEvaluationKind = "memory_evaluation"
 
 type MemoryEvaluationTracking struct {
@@ -91,4 +93,57 @@ func memoryEvaluationTracking(ctx context.Context, tx Tx, scope Scope, target Re
 		return nil, ErrConflict
 	}
 	return &MemoryEvaluationTracking{JobID: job.ID, Status: job.Status}, nil
+}
+
+const evaluationSettleBatch = 200
+
+// unmetEvaluationLister is a store that finds, across scopes, the obligations
+// no outcome can settle any more (Postgres).
+type unmetEvaluationLister interface {
+	UnmetMemoryEvaluations(ctx context.Context, now time.Time, limit int) ([]Record, error)
+}
+
+// SettleMemoryEvaluations cancels the obligations whose memory was deleted,
+// replaced, expired or moved to another revision, and returns how many. One
+// pass covers every way a memory changes, and the obligations an older server
+// left behind. A memory that becomes active again gets a new obligation then.
+func (s *Service) SettleMemoryEvaluations(ctx context.Context) (int, error) {
+	lister, ok := s.Repo.(unmetEvaluationLister)
+	if !ok {
+		return 0, nil
+	}
+	n := 0
+	for {
+		rows, err := lister.UnmetMemoryEvaluations(ctx, time.Now().UTC(), evaluationSettleBatch)
+		if err != nil {
+			return n, err
+		}
+		before := n
+		for _, job := range rows {
+			prev := job.Revision
+			job.Revision++
+			job.Status, job.UpdatedAt = JobStatusCancelled, time.Now().UTC()
+			err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return tx.Replace(ctx, colJobs, job, prev) })
+			if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+				continue // settled or erased meanwhile
+			}
+			if err != nil {
+				return n, err
+			}
+			n++
+		}
+		if len(rows) < evaluationSettleBatch || n == before {
+			return n, nil
+		}
+	}
+}
+
+// UnmetMemoryEvaluations lists waiting obligations whose exact memory revision
+// is no longer active. Row security grants by scope, so a memory this caller
+// could not read would hide its obligation too.
+func (p *Postgres) UnmetMemoryEvaluations(ctx context.Context, now time.Time, limit int) ([]Record, error) {
+	return p.jobRows(ctx, `SELECT j.payload FROM memory_records j
+LEFT JOIN memory_records m ON m.collection='memories' AND m.workspace_id=j.workspace_id AND m.project_id=j.project_id AND m.user_id=j.user_id AND m.agent_id=j.agent_id AND m.id=j.doc->'target'->>'id'
+WHERE j.collection='jobs' AND j.kind=$1 AND j.status='pending' AND (m.id IS NULL OR m.status<>'active' OR m.revision<>(j.doc->'target'->>'revision')::bigint OR (m.doc->'expires_at'->>'$date')::timestamptz<=$2)
+ORDER BY j.updated_at,j.id LIMIT $3`, memoryEvaluationKind, now, limit)
 }

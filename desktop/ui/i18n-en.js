@@ -7883,7 +7883,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "비공개 내용이 있어 분석하지 않았어요": "Not analyzed because it has private content",
   "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › About › Troubleshooting",
   "아직 연결된 에이전트가 없어요.": "No agent is connected yet.",
-  "이런 도구는 없어요. 이름을 확인해 주세요.": "There is no such tool. Check the name." });
+  "이런 도구는 없어요. 이름을 확인해 주세요.": "There is no such tool. Check the name.",
+  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Couldn't tell this text's character encoding, so it wasn't read. If it's a file, save it as UTF-8 and upload it again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

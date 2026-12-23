@@ -108,6 +108,12 @@ type ExtractSkip struct {
 	Reason  string `json:"reason"`
 }
 
+// retry reports a chunk whose answer or claim was lost to a passing failure, not to what it
+// says: the next upload of the document reads it again.
+func (sk ExtractSkip) retry() bool {
+	return slices.Contains([]string{"malformed_answer", "rejected:" + ErrCandidateQuota.Error(), "rejected:" + ErrUnavailable.Error(), "rejected:" + ErrConflict.Error(), "rejected:internal_error"}, sk.Reason)
+}
+
 // ExtractPreviewInput is a dry run: strategy and overrides try settings without
 // changing the space, and prompt_only renders the prompt with no model call.
 type ExtractPreviewInput struct {
@@ -963,12 +969,16 @@ func (s *Service) extractStored(ctx context.Context, token string, d Decision, s
 	// The uploader is part of the identity: another person's file of the same
 	// name is a different document, and its chunks and candidates stay theirs.
 	docID := extractDocID(scope, cmp.Or(plan.docOwner, d.PrincipalID), docRef)
-	prev, err := s.extractDocState(ctx, scope, docID)
+	prev, skipped, err := s.extractDocState(ctx, scope, docID)
 	if err != nil {
 		return FileMemoriesResult{}, err
 	}
 	if appendText {
 		chunks = appendExtractChunks(prev, chunks)
+	} else {
+		prev = slices.DeleteFunc(prev, func(ch FileExtractChunk) bool {
+			return slices.ContainsFunc(skipped, func(sk ExtractSkip) bool { return sk.Locator == ch.Locator && sk.retry() })
+		})
 	}
 	if plan.Reprocess = round != ""; plan.Reprocess { // every chunk is extracted again under new event ids
 		prev = nil
