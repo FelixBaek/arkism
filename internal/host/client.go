@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 )
 
@@ -29,8 +30,8 @@ const (
 // Settings shared by every tool that talks to the Arkism API.
 var (
 	Home      = homeDir()
-	BaseURL   = strings.TrimRight(ClientSetting("ARKISM_URL", DefaultURL), "/")
-	TokenFile = ClientSetting("ARKISM_TOKEN_FILE", "/srv/arkism/config/owner.token")
+	BaseURL   = strings.TrimRight(ClientSetting("ARKISM_URL", installed(DefaultURL, "http://127.0.0.1:1")), "/")
+	TokenFile = ClientSetting("ARKISM_TOKEN_FILE", installed("/srv/arkism/config/owner.token", "no-owner-token-in-tests"))
 	// CaptureState is the capture client's state dir (spool, metrics).
 	CaptureState = Env("ARKISM_CAPTURE_STATE", filepath.Join(Home, ".local/state/arkism-capture"))
 	// ClaudeBin is the Claude Code CLI the capture client runs for extraction.
@@ -45,6 +46,16 @@ var (
 	// recall receipts say which coding agent and session got the memories. A hook sets them; empty sends none.
 	Client, Session string
 )
+
+// installed is a default that names this computer's own Arkism. Under `go test` it is inTests, a place
+// where nothing answers: a test that sets no server of its own must fail, not read or write the live
+// one of the computer it runs on. A value set in the environment still wins.
+func installed(def, inTests string) string {
+	if testing.Testing() {
+		return inTests
+	}
+	return def
+}
 
 // claudeBin turns a Windows npm shim (claude.cmd / claude.ps1) into the claude.exe behind it.
 // Going through cmd.exe re-parses the arguments and breaks the JSON schema and the empty
@@ -107,7 +118,7 @@ func LookupClientSetting(name string) (string, bool) {
 	if v, ok := os.LookupEnv(name); ok {
 		return v, true
 	}
-	v, ok := readClientConfig(Env("ARKISM_CONFIG", DefaultClientConfig))[name]
+	v, ok := readClientConfig(Env("ARKISM_CONFIG", installed(DefaultClientConfig, "")))[name]
 	return v, ok
 }
 
