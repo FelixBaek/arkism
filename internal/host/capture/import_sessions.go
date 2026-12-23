@@ -325,7 +325,10 @@ func siRun(opt siOptions) (host.Obj, siTally, error) {
 		return nil, tally, err
 	}
 	plan := siPlan(all, ledger, opt, &tally)
-	sort.SliceStable(plan, func(i, j int) bool { return plan[i].meta.ended.Before(plan[j].meta.ended) })
+	sort.SliceStable(plan, func(i, j int) bool { // a session that failed comes after the others, the one tried longest ago first
+		a, b := ledger.Sessions[plan[i].id].At, ledger.Sessions[plan[j].id].At
+		return a < b || a == b && plan[i].meta.ended.Before(plan[j].meta.ended)
+	})
 	tally.counts["to_read"] = len(plan)
 	if !opt.run && !opt.extract {
 		return siSummary(opt, tally, siDryRun(plan, tally.counts)), tally, nil
@@ -339,14 +342,14 @@ func siRun(opt siOptions) (host.Obj, siTally, error) {
 func siExtract(plan []siPlanned, opt siOptions, ledger *siLedger, tally *siTally) ([]any, error) {
 	sessions, away := []any{}, 0
 	for i, p := range plan {
-		if i == opt.limit || away == 2 {
+		if i == opt.limit || away == maxAway {
 			tally.counts["left_for_next_run"] = len(plan) - i
 			break
 		}
 		tally.counts["extracted"]++
 		outcome, err := siSession(p, opt.run, ledger)
 		if err != nil {
-			if captureOutage(err) {
+			if noAnswer(err) {
 				away++
 			} else {
 				away = 0

@@ -1,7 +1,6 @@
 package capture
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -11,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -135,20 +135,38 @@ func runExtractor(ctx context.Context, model string, argv []string, stdin string
 	cmd.Env = env
 	cmd.Dir = capState
 	cmd.Stdin = strings.NewReader(stdin)
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	err = cmd.Run()
+	stdout, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, errTimeoutExpired
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return stdout.Bytes(), runtimeErr(fmt.Sprintf("extractor_exit_%d", exit.ExitCode()))
+		err = runtimeErr(fmt.Sprintf("extractor_exit_%d", exit.ExitCode()))
+		if extractorAwayRE.MatchString(lastSaid(exit.Stderr)) {
+			err = outageErr{err}
+		}
+		return stdout, err
 	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		return nil, runtimeErr("extractor_missing")
 	}
-	return stdout.Bytes(), err
+	return stdout, err
+}
+
+// extractorAwayRE matches what the CLIs say when a login, a limit or the network stops every request. A refusal
+// of one conversation (a usage policy, a context limit) must not match: it would be sent again for a week.
+var extractorAwayRE = regexp.MustCompile(`(?i)/login|\b(log|sign)(ged|ed)? ?(in|out)\b|\bapi key|authenticat|unauthori[sz]ed|\b(oauth|access|refresh) token|` +
+	`credit balance|\bquota\b|\b(usage|spend|spending|rate|session|weekly|daily|your) limit|\bhit your\b.{0,40}\blimit|overloaded|too many requests|` +
+	`connection (error|refused|reset|closed)|unable to connect|network error|error sending request|fetch failed|\bE(CONN|NOTFOUND|AI_AGAIN)|` +
+	`\b(error|status|http|code)\W{0,4}(401|408|429|5\d\d)\b`)
+
+// lastSaid is how a CLI's error output ends: its JSON error or its last line. What comes before can repeat the conversation.
+func lastSaid(stderr []byte) string {
+	text := strings.TrimSpace(string(stderr))
+	if at := strings.LastIndex("\n"+text, "\n{"); at >= 0 && json.Valid([]byte(text[at:])) {
+		return text[at:]
+	}
+	return text[strings.LastIndexByte(text, '\n')+1:]
 }
 
 // claudeJSON: Claude Code checks the answer against the schema itself.
@@ -156,16 +174,17 @@ func claudeJSON(ctx context.Context, system, user, model, schema string) (map[st
 	raw, err := runExtractor(ctx, model, []string{host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", system,
 		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", schema}, user)
 	result, parseErr := loadObj(raw)
-	if parseErr == nil && result["subtype"] == "error_max_structured_output_retries" {
-		return nil, runtimeErr("extractor_no_json") // the model answered, and never in the schema's shape
+	if parseErr == nil && truthy(result["is_error"]) {
+		status, _ := host.Int(result["api_error_status"])
+		if said, _ := result["result"].(string); awayStatus(int(status)) || extractorAwayRE.MatchString(said) {
+			return nil, outageErr{cmp.Or(err, error(runtimeErr("extractor_exit_0")))} // a limit or a lapsed login, not this conversation
+		}
+		return nil, runtimeErr("extractor_no_json") // the model refused this conversation, or never answered in the schema's shape
 	}
 	if err = cmp.Or(err, parseErr); err != nil {
 		return nil, err
 	}
 	recordSubscriptionUsage(llmOperation(system), model, result)
-	if truthy(result["is_error"]) {
-		return nil, outageErr{runtimeErr("extractor_no_json")} // a usage limit or a lapsed login, not this conversation
-	}
 	out, isMap := result["structured_output"].(map[string]any)
 	if !isMap {
 		return nil, runtimeErr("extractor_no_json")

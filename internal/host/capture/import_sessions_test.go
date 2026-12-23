@@ -3,6 +3,7 @@ package capture
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -206,7 +207,7 @@ func TestImportSessionsFailureIsRetried(t *testing.T) {
 	for _, sid := range []string{"s1", "s2", "s3"} {
 		writeClaudeSession(t, projects, "-p1", sid, t.TempDir(), "하나", "둘", "셋", "넷")
 	}
-	calls, code := 0, "extractor_exit_1"
+	calls, code := 0, "extractor_missing"
 	llm = func(string, string, string, time.Duration, string, string) (any, error) {
 		calls++
 		if code == "" {
@@ -262,6 +263,44 @@ func TestImportSessionsFailureIsRetried(t *testing.T) {
 	}
 	if v = runImport(t, "--run", "--retry"); calls != 3 || counts(v)["gave_up"] != nil || len(v["failures"].([]any)) != 0 {
 		t.Fatal(v, calls)
+	}
+}
+
+// Two sessions the model never answers for are given up in the end and do not hold up the ones after them.
+func TestImportSessionsGoesPastSessionsThatAlwaysFail(t *testing.T) {
+	for name, cause := range map[string]error{"refused": runtimeErr("extractor_exit_1"), "timeout": errTimeoutExpired} {
+		t.Run(name, func(t *testing.T) {
+			projects, srv := importFake(t)
+			ended := time.Now().Add(-48 * time.Hour)
+			for i, sid := range []string{"bad1", "bad2", "good"} { // the oldest is read first
+				path := writeClaudeSession(t, projects, "-p1", sid, t.TempDir(), sid+" 하나", "둘", "셋", "넷")
+				os.Chtimes(path, ended.Add(time.Duration(i)*time.Minute), ended.Add(time.Duration(i)*time.Minute))
+			}
+			calls := map[string]int{}
+			llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+				for _, sid := range []string{"bad1", "bad2"} {
+					if strings.Contains(user, sid) {
+						calls[sid]++
+						return nil, cause
+					}
+				}
+				calls["good"]++
+				return []any{map[string]any{"kind": "lesson", "subject": "d", "text": "운영 전 스테이징.", "message": 0, "quote": "good 하나"}}, nil
+			}
+			for range 2 {
+				importSessionsMain([]string{"--run"}, nil, io.Discard, io.Discard)
+			}
+			if calls["good"] != 1 || !srv.imported[siSessionID("claude_code", "good")] {
+				t.Fatal("a session that fails keeps the others from being read", calls)
+			}
+			for range siMaxAttempts - 2 {
+				importSessionsMain([]string{"--run"}, nil, io.Discard, io.Discard)
+			}
+			c := counts(runImport(t, "--run"))
+			if c["gave_up"] != 2.0 || calls["bad1"] != siMaxAttempts || calls["bad2"] != siMaxAttempts || calls["good"] != 1 {
+				t.Fatal(c, calls)
+			}
+		})
 	}
 }
 

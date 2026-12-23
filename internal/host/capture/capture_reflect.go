@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -789,15 +791,15 @@ func reflectSession(c chat, start int64, existing existingLessons, dryRun bool, 
 	out, err := privateModel(redactPrivate(withGuidance(reflectPrompt)), "MEMORY_LANGUAGE: "+memoryLanguage()+"\n\nEXISTING LESSONS:\n"+redactPrivate(existing.known)+"\n\nSESSION LOG:\n"+secretscan.Redact(strings.Join(kept, "\n"), secretMask), reflectModel,
 		600*time.Second, reflectSchema, "claims")
 	if err != nil {
-		return 0, false, err
+		return r.end, false, err
 	}
 	raw, err := asList(out)
 	if err != nil {
-		return 0, false, err
+		return r.end, false, err
 	}
 	checked, err := reflectionClaims(raw, kept, existing.active, existing.waiting)
 	if err != nil {
-		return 0, false, err
+		return r.end, false, err
 	}
 	metric(kv("event", "reflection"), kv("origin", c.origin), kv("session", head(c.sid, 12)), kv("lessons", len(checked)))
 	if dryRun {
@@ -852,36 +854,88 @@ func reflectRun(dryRun bool, stdout io.Writer) error {
 	return classifyWaiting(stdout)
 }
 
-// reflectChats reads what is new in every known chat and saves how far it came after each.
+// reflectFailure is a chat whose last try failed: when, and how often in a row for a reason of its own.
+type reflectFailure struct {
+	n  int
+	at float64
+}
+
+// reflectFailedKey keeps the failures in reflect.json, beside how far each chat was read.
+const reflectFailedKey = "failed"
+
+func reflectFailures(state host.Obj) map[string]reflectFailure {
+	failed := map[string]reflectFailure{}
+	v, _ := state.Get(reflectFailedKey)
+	entries, _ := v.(host.Obj)
+	for _, e := range entries {
+		n, _ := objGet(e.Value, "n")
+		at, _ := objGet(e.Value, "at")
+		count, _ := num(n)
+		when, _ := num(at)
+		failed[e.Key] = reflectFailure{int(count), when}
+	}
+	return failed
+}
+
+func setReflectFailures(state *host.Obj, failed map[string]reflectFailure) {
+	state.Del(reflectFailedKey)
+	entries := host.Obj{}
+	for _, key := range slices.Sorted(maps.Keys(failed)) {
+		entries.Set(key, host.Obj{{Key: "n", Value: failed[key].n}, {Key: "at", Value: failed[key].at}})
+	}
+	if len(entries) > 0 {
+		state.Set(reflectFailedKey, entries)
+	}
+}
+
+// reflectChats reads what is new in every known chat and saves how far it came after each. A chat that failed
+// comes after the others, the one tried longest ago first, so none keeps the rest from being read.
 func reflectChats(all []chat, state *host.Obj, save func() error, dryRun bool, stdout io.Writer) error {
 	existing, err := loadLessons()
 	if err != nil {
 		return err
 	}
+	failed := reflectFailures(*state)
+	sort.SliceStable(all, func(i, j int) bool { return failed[all[i].key].at < failed[all[j].key].at })
 	away := 0
 	for _, c := range all {
 		readTo, known := state.Get(c.key)
 		seenAt, _ := num(readTo)
-		if !known || float64(c.size) <= seenAt || seenAt == 0 && c.mtime < timeNow()-reflectKeep {
+		failure, again := failed[c.key]
+		if !known || float64(c.size) <= seenAt || (seenAt == 0 || again) && c.mtime < timeNow()-reflectKeep {
 			continue
 		}
 		end, ok, err := reflectSession(c, int64(seenAt), existing, dryRun, stdout)
 		if err != nil { // one bad session must not stop the rest; it is retried next run
 			metric(kv("event", "reflection_failure"), kv("origin", c.origin), kv("session", head(c.sid, 12)), kv("error", errorCode(err)))
-			if !captureOutage(err) {
+			if noAnswer(err) {
+				away++
+			} else {
 				away = 0
-			} else if away++; away == 2 { // the server or the model is away: the rest would only fail alike
-				break
 			}
-			continue
+			if failure.at = timeNow(); !captureOutage(err) && end > 0 {
+				failure.n++
+			}
+			if ok = failure.n >= capMaxAttempts; ok { // this part of the chat fails every time: go on after it
+				metric(kv("event", "reflection_gave_up"), kv("origin", c.origin), kv("session", head(c.sid, 12)), kv("error", errorCode(err)))
+			} else {
+				failed[c.key] = failure
+			}
+		} else {
+			away = 0
 		}
-		away = 0
-		if dryRun || !ok {
-			continue
+		if ok {
+			state.Set(c.key, end)
+			delete(failed, c.key)
 		}
-		state.Set(c.key, end)
-		if err := save(); err != nil {
-			return err
+		if !dryRun && (ok || err != nil) {
+			setReflectFailures(state, failed)
+			if err := save(); err != nil {
+				return err
+			}
+		}
+		if away == maxAway { // the server or the model does not answer: the rest would only wait for it too
+			break
 		}
 	}
 	return nil

@@ -268,6 +268,59 @@ func TestCaptureReflectReadsASessionAfterAFailedRun(t *testing.T) {
 	}
 }
 
+// Two sessions the model never answers for do not keep the ones after them from being read.
+func TestCaptureReflectReadsPastSessionsThatAlwaysFail(t *testing.T) {
+	for name, cause := range map[string]error{"refused": runtimeErr("extractor_exit_1"), "timeout": errTimeoutExpired} {
+		t.Run(name, func(t *testing.T) {
+			capFake(t)
+			projects, start := reflectDirs(t), timeNow()
+			reflectServer(t)
+			read := map[string]int{}
+			llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+				_, user, _ = strings.Cut(user, "SESSION LOG:\n사용자: ")
+				sid, _, _ := strings.Cut(user, " ")
+				if read[sid]++; strings.HasSuffix(sid, "bad") {
+					return nil, cause
+				}
+				return []any{}, nil
+			}
+			var bad string
+			for _, sid := range []string{"a-bad", "b-bad", "c-good", "d-good"} {
+				path := writeSession(t, projects, sid, row(userRow, sid+" 하나"), row(userRow, "둘"))
+				touch(t, path, start)
+				if sid == "b-bad" {
+					bad = path
+				}
+			}
+			run := func(at float64) {
+				t.Helper()
+				timeNow = func() float64 { return start + at*3600 }
+				if err := reflectRun(false, &bytes.Buffer{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for n := range 2 {
+				run(float64(3 * n))
+			}
+			if read["c-good"] != 1 || read["d-good"] != 1 {
+				t.Fatal("a session that fails keeps the others from being read", read)
+			}
+			for n := range 2 * capMaxAttempts {
+				run(float64(3 * (n + 2)))
+			}
+			if want := map[string]int{"a-bad": capMaxAttempts, "b-bad": capMaxAttempts, "c-good": 1, "d-good": 1}; !reflect.DeepEqual(read, want) {
+				t.Fatal(read)
+			}
+			// What is typed there afterwards is read on its own.
+			appendRows(t, bad, row(userRow, "e-good 하나"), row(userRow, "둘"))
+			touch(t, bad, timeNow())
+			if run(40); read["e-good"] != 1 || read["b-bad"] != capMaxAttempts {
+				t.Fatal(read)
+			}
+		})
+	}
+}
+
 func TestCaptureReflectLeavesOutChatsWhileCaptureIsOff(t *testing.T) {
 	dir := capFake(t)
 	projects := reflectDirs(t)

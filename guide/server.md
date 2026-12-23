@@ -948,20 +948,23 @@ field) fails the batch with `review_api_no_json`, and a refused call with
 `review_api_http_<status>`, and nothing is kept as a guess. Calls for one captured session share one
 `x-opencode-session` id.
 
-A queued conversation gets five attempts, one to eight minutes apart, and then moves to `failed/` in the capture
-state folder; `arkism doctor --fix` queues it again. An attempt is only spent on a failure of the conversation itself,
-such as an unusable answer. While the Arkism server, the model, its key or its login is away (no connection, a time-out,
-401, 429, 5xx, a CLI that is missing or signed out), the job waits: it is tried again after a minute, then at growing
-gaps of up to an hour. A queued or failed job is deleted after seven days.
+A queued conversation gets five attempts within about an hour and a half and then moves to `failed/` in the capture
+state folder; `arkism doctor --fix` queues it again. An attempt is spent on every failure that one conversation can
+cause: an unusable answer, a refusal, no answer in time, a CLI that ends without saying why, or a correction whose
+memory was edited meanwhile. While the Arkism server, the model, its key or its login is away (no connection, 401, 429,
+5xx, a CLI that is missing or says it is signed out or out of its limit), the job waits: it is tried again after a
+minute, then at growing gaps of up to an hour. After two conversations in a row without an answer the rest wait for the
+next pass. A queued or failed job is deleted after seven days.
 
 `arkism capture reflect` reads the sessions that changed since its last run, seven days back at most, also when the
-computer was off in between. A session that could not be read, because the model or the server was away or the answer was
-unusable, is tried again at the next runs for up to seven days.
+computer was off in between. A session that could not be read is tried again at the next runs, after the others, for up
+to seven days. After five answers that failed for a reason of its own, the lessons go on with what comes after that part.
 
 `arkism import-sessions --run` reads the older sessions of this computer once and puts what it finds in the review
 queue. It uses the model that writes lessons (`ARKISM_REFLECT_MODEL`, or the pick in the app); `ARKISM_IMPORT_MODEL`
 names another. While the server or the model is away, it stops, says so and exits with 1, and the next run reads those
-sessions. A session whose own answer failed five times is counted under `gave_up` with its reason; `--retry` reads it again.
+sessions. A session that failed comes after the others in the next run. One that failed five times for a reason of its
+own is counted under `gave_up` with that reason; `--retry` reads it again.
 
 ### Server model presets
 
