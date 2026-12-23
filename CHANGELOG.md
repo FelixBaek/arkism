@@ -5,7 +5,9 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-Nothing yet.
+- The browser screens (`/app/`) show "Sign in with Google", or a work account for another OpenID Connect provider,
+  when person sign-in is on and the page is on https. Pasting an access token still works. `POST /v1/auth/oidc` also
+  returns the workspace and project to open.
 
 ## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
 

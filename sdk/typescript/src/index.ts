@@ -1291,7 +1291,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/auth/oidc`, undefined, undefined);
   }
   /** POST /v1/auth/oidc — Finish an OIDC sign-in: redeem the code of a sign-in /v1/auth/oidc/start began for the token of the person's role principal */
-  postV1AuthOidc(body: { "code": string; "code_verifier": string; "state": string; "redirect_uri": string }): Promise<{ "token": string; "email": string; "role": "owner" | "member" | "read-only" }> {
+  postV1AuthOidc(body: { "code": string; "code_verifier": string; "state": string; "redirect_uri": string }): Promise<{ "token": string; "email": string; "role": "owner" | "member" | "read-only"; "workspace_id"?: string; "project_id"?: string }> {
     return this.request("POST", `/v1/auth/oidc`, undefined, body);
   }
   /** POST /v1/auth/oidc/start — Begin an OIDC sign-in: get the provider authorization URL with a fresh state and nonce */

@@ -385,10 +385,10 @@ func TestOIDCSignInRoutesAuditEverySignIn(t *testing.T) {
 		f.set(f.claimsFor(u.Query().Get("nonce"), change))
 		return signInHTTP(t, h, "POST", "/v1/auth/oidc", `{"code":"c","code_verifier":"`+testVerifier+`","state":"`+started.State+`","redirect_uri":"`+testRedirect+`"}`)
 	}
-	if w := run(nil); w.Code != 200 || !strings.Contains(w.Body.String(), memberTok) || !strings.Contains(w.Body.String(), `"role":"member"`) {
+	if w := run(nil); w.Code != 200 || !strings.Contains(w.Body.String(), memberTok) || !strings.Contains(w.Body.String(), `"role":"member","workspace_id":"default","project_id":"default"`) {
 		t.Fatal("sign-in", w.Code, w.Body.String())
 	}
-	if w := run(map[string]any{"aud": "x"}); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "token\"") {
+	if w := run(map[string]any{"aud": "x"}); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "token\"") || strings.Contains(w.Body.String(), "workspace_id") {
 		t.Fatal("denied sign-in", w.Code, w.Body.String())
 	}
 	if w := signInHTTP(t, h, "POST", "/v1/auth/oidc", `{"code":"c"}`); w.Code != http.StatusBadRequest {

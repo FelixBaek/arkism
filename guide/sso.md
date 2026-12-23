@@ -27,7 +27,8 @@ maps to.
      PS256/384, ES256/384; `none` and HMAC are refused), then `iss`, `aud`
      (and `azp` with several audiences), `exp`, `iat` and the `nonce`, allowing
      one minute of clock skew, and refuses a nonce it has already accepted;
-   - admits the person and returns `{token, email, role}`.
+   - admits the person and returns `{token, email, role, workspace_id, project_id}`;
+     the last two are `MEMORY_SIGNIN_AUDIT_SCOPE`, the space a browser opens.
 
 `GET /v1/auth/oidc` returns the provider name, issuer, client ID,
 authorization endpoint and scopes (never the secret). All three routes answer
@@ -74,6 +75,18 @@ At least one of `MEMORY_OIDC_ALLOWED_EMAILS`, `MEMORY_OIDC_ALLOWED_DOMAINS`
 or `MEMORY_OIDC_GROUP_ROLES` is required. Register the redirect URIs the app
 uses at the provider (for a desktop app, a loopback redirect such as
 `http://127.0.0.1/callback`; most providers accept any port for loopback).
+
+### In the browser
+
+The screens under `/app/` (`ARKISM_WEB_UI_DIR`, see [server.md](server.md)) show a
+sign-in button above the token field when sign-in is on. The page must be on
+`https` (or `localhost`): without it the browser offers no PKCE digest and the
+button stays hidden. Register `https://<your address>/app/` at the provider and
+list exactly the same address in `MEMORY_OIDC_REDIRECT_URIS`. For Google, use a
+"Web application" client and `MEMORY_OIDC_ISSUER=https://accounts.google.com`;
+the older Google settings below allow loopback redirects only. Set
+`MEMORY_SIGNIN_AUDIT_SCOPE` to the space the role tokens belong to. The token
+stays in that tab's session storage; closing the tab signs the person out.
 
 ### Google
 

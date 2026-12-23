@@ -107,6 +107,9 @@ type OIDCSignIn struct {
 	Token string `json:"token"`
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	// WorkspaceID and ProjectID name the space to open (MEMORY_SIGNIN_AUDIT_SCOPE), so a browser need not ask.
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	ProjectID   string `json:"project_id,omitempty"`
 }
 
 // signInFailure carries the reason a sign-in was refused, for the audit row.
