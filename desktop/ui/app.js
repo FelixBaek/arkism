@@ -1374,7 +1374,7 @@ export function startApp() {
     virtualList.clear();
     if (state.view !== "todo") state.start = 0; // 시작 2·3단계 lives on 홈 only
     if (state.view !== "memories" || state.memTab !== "originals") originals.reset();
-    if (state.view !== "knowledge") knowledge.reset();
+    if (state.view !== "knowledge") knowledge.leave();
     if (state.view !== "memories" || state.memTab !== "past") memoryTime.reset();
     if (state.view !== "memories" || state.memTab !== "reflections") reflections.reset();
     if (state.view !== "memories" || state.memTab !== "traits") traits.reset();
@@ -1407,7 +1407,7 @@ export function startApp() {
     if (!popupDetail()) itemPop?.dialog.close();
     $("#app").classList.toggle("keep-detail", state.view === "todo" || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
     $("#app").classList.toggle("memory-mode", state.view === "memories");
-    $("#app").classList.toggle("knowledge-mode", state.view === "knowledge");
+    $("#app").classList.toggle("knowledge-mode", state.view === "knowledge" || (state.view === "memories" && state.memTab === "documents"));
     $("#app").classList.toggle("skills-mode", state.view === "skills");
     $("#app").classList.toggle("gallery-mode", ["images", "design", "tokens"].includes(state.view));
     $("#app").classList.toggle("home-mode", state.view === "todo");
@@ -1471,6 +1471,8 @@ export function startApp() {
       box.replaceChildren();
     } else if (state.view === "memories" && state.memTab === "originals") {
       box.replaceChildren(button("다시 불러오기", "", "arrows-clockwise", originals.reload));
+    } else if (state.view === "memories" && state.memTab === "documents") {
+      box.replaceChildren(button("글·파일 가져오기", "primary", null, knowledge.openAdd));
     } else if (state.view === "memories") {
       box.replaceChildren(); // 기억 추가 sits in the list toolbar
     } else if (state.view === "todo") {
@@ -1852,6 +1854,7 @@ export function startApp() {
     get DAY() { return DAY; },
     get digests() { return digests; },
     get overview() { return overview; },
+    get knowledge() { return knowledge; },
     get insight() { return insight; },
     get el() { return el; },
     get ensureMemoryResults() { return memoryPaging.ensureMemoryResults; },
@@ -2128,6 +2131,7 @@ export function startApp() {
     if (state.view === "memories" && state.memTab === "reflections") return reflections.detail();
     if (state.view === "memories" && state.memTab === "past") return memoryTime.detail();
     if (state.view === "memories" && state.memTab === "originals") return originals.detail();
+    if (state.view === "memories" && state.memTab === "documents") return knowledge.documents.detail();
     if (state.view === "memories" && ["digests", "merge", "notes"].includes(state.memTab)) return digests.detail();
     if (state.view === "memories" && insight[state.memTab]) return insight[state.memTab].detail();
     if (memoryList.reviewing()) { $("#app").classList.remove("detail-open"); $("#detail").replaceChildren(); return; } // its cards show everything
@@ -2219,6 +2223,7 @@ export function startApp() {
     get memUse() { return memUse; },
     get notice() { return notice; },
     get openDetail() { return openDetail; },
+    get openImport() { return knowledge.openAdd; },
     get originals() { return originals; },
     get originOf() { return originOf; },
     get overlapReview() { return overlapReview; },
@@ -2320,7 +2325,7 @@ export function startApp() {
     itemPop?.dialog.close(); pickNext = false;
     $("#app").classList.remove("detail-open"); state.selected = null;
     if (state.view === "todo") { render(); return; } // home's title and body change with the selection too
-    const panel = state.view === "memories" && { traits, reflections, relations, past: memoryTime, originals, digests, merge: digests, notes: digests, ...insight }[state.memTab];
+    const panel = state.view === "memories" && { traits, reflections, relations, past: memoryTime, originals, documents: knowledge.documents, digests, merge: digests, notes: digests, ...insight }[state.memTab];
     if (panel) { panel.close(); return; }
     markSelected(); renderDetail();
   }
@@ -2459,8 +2464,8 @@ export function startApp() {
   const inject = window.ArkismInject({ state, el, button, request: appApi.request, query: appApi.query, section, facts });
   const originals = window.ArkismOriginals({ state, $, el, icon, button, request: appApi.request, detailShell, openDetail, ago });
   const privacy = window.ArkismPrivacy({ state, el, button, request: appApi.request, query: appApi.query, notice, section, afterChange: async () => { await memoryList.reloadMemories(); renderDetail(); } });
-  const knowledge = window.ArkismKnowledge({ go, openMemory, remoteCollection, virtualList, state, $, el, button, icon, render, request: appApi.request, query: appApi.query, ago, detailShell, headExtras, confirmPop: toolViews.confirmPop, saveFile, fileSize }); // TOOLS › 지식 (knowledge.js)
-  const overview = window.ArkismOverview({ count: serverCount, remoteCollection, state, $, el, button, icon, request: appApi.request, query: appApi.query, ago, go, render, saveFile, reloadMemories: () => memoryList.reloadMemories(), maintenanceRecords: memoryPaging.maintenanceRecords, openRecord: openIntelligenceRecord, reload: loadAll, fixMemory: (m) => memoryDetail.openMemoryFix(m), kept: keptMemories, keepMemory: (id) => { try { localStorage.setItem(KEEP_KEY, JSON.stringify([...keptMemories(), id])); } catch (_) { /* private window */ } }, resolveConflict: (c, choice) => memoryList.resolveConflict(c, choice), memoryCount: () => memoryPaging.memoryCount(), memoryCheck: memoryList, notice }); // its windows: stalled extraction, sessions, change proposals (overview.js)
+  const knowledge = window.ArkismKnowledge({ go, openMemory, openDetail, remoteCollection, virtualList, state, $, el, button, icon, render, request: appApi.request, query: appApi.query, ago, detailShell, headExtras, confirmPop: toolViews.confirmPop, saveFile, fileSize }); // TOOLS › 지식 (knowledge.js)
+  const overview = window.ArkismOverview({ count: serverCount, remoteCollection, state, $, el, button, icon, request: appApi.request, query: appApi.query, ago, go, render, saveFile, reloadMemories: () => memoryList.reloadMemories(), maintenanceRecords: memoryPaging.maintenanceRecords, openRecord: openIntelligenceRecord, reload: loadAll, fixMemory: (m, saved) => memoryDetail.openMemoryFix(m, saved), kept: keptMemories, keepMemory: (id) => { try { localStorage.setItem(KEEP_KEY, JSON.stringify([...keptMemories(), id])); } catch (_) { /* private window */ } }, resolveConflict: (c, choice) => memoryList.resolveConflict(c, choice), memoryCount: () => memoryPaging.memoryCount(), memoryCheck: memoryList, notice }); // its windows: stalled extraction, sessions, change proposals (overview.js)
   // TOOLS › 관리: what to look after, from the lists already loaded (skill use counts, update offers, apply requests).
   function manageView() {
     const skillCard = window.ArkismSkillDecisions({ el, ago });

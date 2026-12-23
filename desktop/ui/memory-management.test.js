@@ -57,5 +57,37 @@ test("정리 상태 counts waiting and failed consolidation passes and topic sum
   const st = management.syncStatus([{ status: "pending", outcome: "ok", last_run: "2026-11-05T01:00:00Z" }, { status: "done", outcome: "model_budget_exceeded", last_run: "2026-11-05T03:00:00Z" }, { status: "failed" }],
     [{ stale: true, last_refresh_at: "2026-11-04T00:00:00Z" }, { last_outcome: { code: "refresh_failed_error" }, last_refresh_at: "2026-11-05T02:00:00Z" }, { status: "proposed", stale: true }]);
   assert.deepEqual(st, { consolidation: { waiting: 1, failed: 2, last: "2026-11-05T03:00:00Z", reason: "model_budget_exceeded" }, topics: { waiting: 1, failed: 1, last: "2026-11-05T02:00:00Z" } });
+  // the tidy-up is its own job: its newest finished run counts, one at capture does not
+  const run = (trigger, finished_at, outcome = "ok") => ({ run: { trigger, finished_at, outcome } });
+  const tidy = management.syncStatus([], [], [run("idle", "2026-11-05T04:00:00Z"), run("schedule", "2026-11-05T06:00:00Z"), run("instant", "2026-11-05T09:00:00Z"), run("idle", undefined, "running")]).consolidation;
+  assert.deepEqual(tidy, { waiting: 0, failed: 0, last: "2026-11-05T06:00:00Z", reason: "" });
+  assert.equal(management.syncStatus([], [], [run("idle", "2026-11-05T04:00:00Z", "denied:write:memories")]).consolidation.reason, "denied");
   assert.deepEqual(management.syncStatus(null, null), { consolidation: { waiting: 0, failed: 0, last: null, reason: "" }, topics: { waiting: 0, failed: 0, last: null } });
+});
+
+test("a tidy-up report says its codes in words", () => {
+  const { dreamReason: why, dreamTarget: what, dreamOutcome } = management;
+  assert.deepEqual(why("duplicate of m1"), { text: "이미 같은 뜻의 기억이 있어요.", label: "남긴 기억", ids: ["m1"] });
+  assert.deepEqual(why("duplicate:more_specific kept m2"), { text: "남긴 기억이 더 자세해요.", label: "남긴 기억", ids: ["m2"] });
+  assert.deepEqual(why("contradiction:user_stated replaces m3"), { text: "사용자가 직접 한 말을 남겼어요.", label: "예전 기억", ids: ["m3"] });
+  assert.deepEqual(why("reconcile update of m1,m2").ids, ["m1", "m2"]); assert.deepEqual(why("paraphrases a,b").ids, ["a", "b"]);
+  assert.equal(why("unused 93d, 0 uses, score 0.0123").text, "93일 동안 쓰지 않았어요."); assert.equal(why("failed in 3 of 5 runs").text, "5번 중 3번 실패했어요.");
+  for (const code of ["auto_promoted low risk (heuristic)", "classified medium risk", "needs_person:change", "denied:write:skills", "skill_risky_addition:host:example.org", "skill_draft_no_steps", "expired 2026-01-01T00:00:00Z", "merge_unfaithful"]) assert.match(why(code).text, /요\.$/, code);
+  assert.deepEqual(why("a_code_from_a_newer_server"), { text: "", label: "", ids: [] }); assert.equal(why().text, "");
+  assert.deepEqual(what("memory_candidates/c1"), { collection: "memory_candidates", ids: ["c1"] }); assert.deepEqual(what("memories/a+b").ids, ["a", "b"]);
+  assert.deepEqual(what("memory_relations/r1"), { conflict: "r1" }); assert.deepEqual(what("maintenance_proposals/p1"), { proposal: "p1" }); assert.deepEqual(what("skills/release#0123456789ab"), { skill: "release" });
+  for (const t of ["stage/archive", "stage/new", "insight/0123", "memories/model-group-0123", "triple/x"]) assert.match(what(t).name, /[가-힣]/, t);
+  assert.equal(what("0a1b", "relate").name, "이름 사이 관계"); assert.deepEqual(what("newer/form", "approve"), { raw: "newer/form" }, "an unknown target stays readable");
+  assert.equal(dreamOutcome("denied:write:memories"), "작업 계정에 권한이 없어 멈췄어요."); assert.equal(dreamOutcome("unknown"), "");
+});
+
+// every reason, outcome and trigger the server writes into a report has its words
+test("the server's tidy-up codes are all known", () => {
+  const fs = require("node:fs"), path = require("node:path"), dir = path.join(__dirname, "../../internal/memory");
+  const src = fs.readdirSync(dir).filter((f) => /^dream.*\.go$/.test(f) && !f.endsWith("_test.go")).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+  const codes = new Set([...src.matchAll(/d\.skip\([^\n]*?, "([a-z_]+)", /g), ...src.matchAll(/action: "skip", reason: "([a-z_]+)"/g), ...src.matchAll(/j\.action, j\.reason = "[a-z_]+", "([a-z_]+)"\n/g), ...src.matchAll(/return (?:nil, )?"((?:merge|insight|skill|lesson|lessons|replaced|would|needs)_[a-z_]+)"/g)].map((m) => m[1]));
+  assert.ok(codes.size > 25, `only ${codes.size} codes found: did the server code move?`);
+  assert.deepEqual([...codes].filter((c) => !management.dreamReason(c).text), []);
+  const ops = new Set([...src.matchAll(/DreamChange\{Op: "([a-z_]+)"/g)].map((m) => m[1])); assert.ok(ops.size >= 5);
+  assert.deepEqual([...ops].filter((o) => !management.DREAM_OP[o]), []);
 });

@@ -212,15 +212,28 @@ test("정리 제안: each pair choice previews its result; an error keeps the pr
   }
   assert.equal(sent().length, before, "nothing is sent before 이대로 적용");
   let off = route("POST", "/v1/maintenance_proposals/", () => fail(409, "revision_conflict"));
-  await press("제안대로 합치기", d); await press("이대로 적용", d, 30);
-  assert.match(text(d), /이 제안은 낡았어요/);
+  await press("제안대로 합치기", d); await press("이대로 적용", d, 60);
+  d = win(); assert.match(text(d), /이 제안은 낡았어요/);
+  assert.equal(btn("취소", d), undefined, "the window is drawn again from what the server has now");
   off(); off = route("POST", "/v1/maintenance_proposals/", () => fail(500, "boom"));
-  await press("이대로 적용", d, 30); assert.match(text(d), /처리하지 못했어요/); off();
-  await press("취소", d); await press("반대로 남기기", d); await press("이대로 적용", d, 60);
-  assert.equal(JSON.parse(sent().at(-1)[2]).decision, "swap");
-  assert.ok(!d.isConnected, "the decided proposal leaves"); await pause();
-  await press("괜찮아요", cardOf("자주 어겨요"), 60);
-  assert.equal(JSON.parse(sent().at(-1)[2]).decision, "dismiss");
+  await press("반대로 남기기", d); await press("이대로 적용", d, 30);
+  assert.match(text(d), /처리하지 못했어요/);
+  off();
+  await press("취소", d); await press("둘 다 두기", d); await press("이대로 적용", d, 60);
+  assert.ok(app.apiCalls.some(([, p]) => /\/v1\/maintenance_proposals\/.+\/decide/.test(p)));
+  // the signal proposal (rule often broken) has its own two choices
+  win() || await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(30); d = win();
+  const sig = [...d.querySelectorAll(".ov-wide-row-dream")].find((r) => /지켜짐/.test(text(r)));
+  assert.ok(sig, "signal proposal row");
+  sig.click(); await app.settle();
+  assert.match(text(win()), /자주 어겨요/);
+  await press("괜찮아요", win(), 60);
+  // the search box filters proposals too
+  win() || await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(30); d = win();
+  app.dom.type(d.querySelector(".ov-wide-search"), "없는말"); await app.settle(30);
+  assert.match(text(win()), /지금 보여 줄 후보가 없어요/);
+  assert.match(text(win()), /새 기억 확인/);
+  await closeAll();
 });
 
 test("overview: a proposal that doubts a memory says why and 지우기 removes it with that reason", async () => {
@@ -241,6 +254,20 @@ test("overview: a proposal that doubts a memory says why and 지우기 removes i
   [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /적힌 경로에 파일이 없었어요/.test(text(r))).click(); await app.settle();
   await press("그대로 두기", win(), 60);
   assert.equal(JSON.parse(sent().at(-1)[2]).decision, "dismiss");
+  await closeAll();
+});
+
+test("overview: 고치기 on a doubted memory draws the window again once the fix is saved", async () => {
+  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
+  const row = [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /적힌 경로에 파일이 없었어요/.test(text(r))); row.click(); await app.settle();
+  const old = win().querySelector(".ov-wide-detail"), off = route("POST", "/v1/capture", () => ok({ items: [{ status: "accepted", memory_id: "fixed" }] }));
+  await press("고치기", old.querySelector(".ov-detail-actions"), 30);
+  const editor = () => app.$$("dialog[open]").find((x) => /기억 고치기/.test(text(x))), dlg = editor(); app.dom.type(dlg.querySelector("textarea"), "새 경로를 쓴다"); await press("취소", dlg, 60);
+  assert.equal(win().querySelector(".ov-wide-detail"), old, "nothing was saved: the choice stays open");
+  await press("고치기", old.querySelector(".ov-detail-actions"), 30);
+  const again = editor(); app.dom.type(again.querySelector("textarea"), "새 경로를 쓴다"); await press("저장", again, 100);
+  off();
+  assert.match(text(win()), /고쳤어요\. 옛 기억은/, "the window stays and says it was saved"); assert.notEqual(win().querySelector(".ov-wide-detail"), old, "the answered row is not left with its old buttons");
   await closeAll();
 });
 

@@ -416,7 +416,11 @@ func (p *Postgres) searchCollections(ctx context.Context, collections []string, 
 		if searchModeEnabled(modes, "exact") {
 			lane(0, exactQueryKeywords(query), "exact", "", "")
 		}
-		if terms := searchQueryTerms(query); searchModeEnabled(modes, "fts") && (len(terms) > 0 || criteria.literalPhrase != nil) {
+		words := query
+		if criteria.literalPhrase != nil {
+			words = criteria.literalPhrase.words
+		}
+		if terms := searchQueryTerms(words); searchModeEnabled(modes, "fts") && (len(terms) > 0 || criteria.literalPhrase != nil) {
 			lane(1, terms, "fts", "", "")
 		}
 		if searchModeEnabled(modes, "vector") && len(vector) > 0 {

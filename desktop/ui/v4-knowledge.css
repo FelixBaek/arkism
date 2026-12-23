@@ -61,7 +61,8 @@
 .v4k-aside { font: 400 12px/1.5 var(--sans); color: var(--nc-quiet); }
 
 .v4k-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-amber-bg); }
-.v4k-card > p { margin: 0; font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
+.v4k-card > p { margin: 0; font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); overflow-wrap: anywhere; }
+.v4k-card > p.v4k-warn { color: var(--nc-amber); }
 .v4k-card > p.v4k-card-note { font-size: 12px; color: var(--nc-muted); }
 
 .v4k-chunks, .v4k-near { display: flex; flex-direction: column; gap: 8px; }
@@ -126,6 +127,13 @@ button.v4k-src:hover { background: var(--nc-subtle); }
 .v4k-excl b { flex: none; font-weight: 400; color: var(--nc-text); }
 /* 파일 → 기억 후보: one progress bar in the extraction card */
 .v4k-extract { background: var(--nc-surface); }
+/* a phone has no room for the toolbar, the card and the list at once: the panel scrolls while the card is up */
+@media (max-width: 640px) {
+  .panel-main:has(> .controls > .v4k-import:not([hidden])) { overflow-y: auto; }
+  .panel-main:has(> .controls > .v4k-import:not([hidden])) > * { flex: none; }
+  .panel-main:has(> .controls > .v4k-import:not([hidden])) > .table-wrap { height: 60vh; }
+}
+.v4k-failed { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 0.375rem; max-height: 9rem; overflow-y: auto; }
 .v4k-progress { width: 100%; height: 0.375rem; accent-color: var(--nc-accent); }
 /* 기억 후보 만들기 window, 기억 문서 and wiki folders */
 .v4k-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; font: 400 0.75rem/1.5 var(--sans); color: var(--nc-muted); }

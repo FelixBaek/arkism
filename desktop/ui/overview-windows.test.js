@@ -426,6 +426,30 @@ test("upkeep shows scoped changes, confirms undo, and rereads even after a parti
   win.reset();
 });
 
+test("upkeep history shows what the records say, not their ids and codes", async () => {
+  const run = { trigger: "idle", outcome: "item_limit", started_at: "2026-01-01T12:00:00Z", finished_at: "2026-01-01T12:01:00Z",
+    changes: [{ op: "reject", target: "memory_candidates/c1", reason: "duplicate of m1", confidence: 0.9, before: "candidate", after: "rejected" }, { op: "archive", target: "memories/m2", reason: "unused 93d, 0 uses, score 0.01", before: "active", after: "archived" },
+      { op: "promote_skill", target: "skills/release", reason: "lesson repeated in 4 runs, no trial configured", before: "v1hash", after: "v2hash" }],
+    skipped: [{ target: "memory_relations/r1", reason: "contradiction_undecidable" }, { target: "memories/gone", reason: "changed" }, { target: "stage/archive", reason: "a_newer_code" }], skipped_more: 3 };
+  const texts = { "memory_candidates/c1": "Lunch is at noon", "memories/m1": "We eat at twelve", "memories/m2": "Old port 8091", "memories/m3": "Notes on Friday", "memory_candidates/c3": "Notes on Monday" };
+  const { win, state } = windows([], {}, (path) => {
+    if (path.startsWith("/v1/dream_runs?")) return { items: [{ id: "run", run }] };
+    const key = path.replace(/^\/v1\//, "").replace(/\?.*$/, "");
+    if (key === "memory_relations/r1") return { relations: [{ collection: "memories", id: "m3" }, { collection: "memory_candidates", id: "c3" }] };
+    if (!texts[key]) throw new Error("not_found");
+    return { id: key.split("/")[1], text: texts[key] };
+  });
+  state.caps = { role: "human", actions: { supersede: true } };
+  const last = () => document.querySelectorAll("dialog.ov-wide-win").at(-1), pick = t => last().querySelectorAll("button").find(b => b.textContent.trim() === t);
+  win.wide("ops", "", "upkeep"); for (let i = 0; i < 12; i++) await dom.flush();
+  const said = last().textContent;
+  for (const want of [/자동으로 실행 · 한 번에 할 수 있는 만큼/, /저장하지 않았어요Lunch is at noon이미 같은 뜻의 기억이 있어요\.남긴 기억: We eat at twelve/, /오래 안 써서 보관했어요Old port 8091 ?93일 동안 쓰지 않았어요\.쓰는 중 → 보관됨/,
+    /교훈으로 스킬을 고쳤어요release같은 교훈이 작업 4번에서/, /Notes on Friday ↔ Notes on Monday어느 쪽이 맞는지/, /\(지워졌거나 아직 못 읽은 기억\)그사이/, /오래된 기억 보관a_newer_code/, /이 밖에 3개를 더/]) assert.match(said, want);
+  assert.doesNotMatch(said, /memory_candidates|memories\/|contradiction_undecidable|v1hash|item_limit|idle/);
+  pick("이 변경 되돌리기").click(); assert.match(last().textContent, /이 변경을 되돌릴까요\?.*Lunch is at noon/s);
+  win.reset();
+});
+
 test("upkeep ignores stale reads and disables revoked authority during confirmation", async () => {
   let finish;
   const initial = new Promise(resolve => { finish = resolve; });

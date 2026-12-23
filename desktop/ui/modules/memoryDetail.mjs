@@ -232,8 +232,8 @@ export function createMemoryDetail(deps) {
     })();
   }
 
-  // 고치기 (m) or 직접 추가 (no m).
-  function openMemoryFix(m) {
+  // 고치기 (m) or 직접 추가 (no m). saved: after it was saved and the lists are read again.
+  function openMemoryFix(m, saved) {
     if (waitingFirst(m)) return;
     const dlg = deps.el("dialog", "crew-dialog");
     const form = deps.el("form");
@@ -262,6 +262,7 @@ export function createMemoryDetail(deps) {
     const ok = deps.button("저장", "primary");
     ok.type = "submit";
     ok.value = "ok";
+    if (!m && deps.openImport) body.append(deps.button("글·파일 가져오기", "ghost small", null, () => { dlg.close(); deps.openImport(); })); // a long text or a file makes candidates instead
     foot.append(cancel, ok);
     form.append(head, body, foot);
     form.addEventListener("submit", async (e) => {
@@ -273,6 +274,7 @@ export function createMemoryDetail(deps) {
         dlg.close();
         await finishMemoryCapture(item, m, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
           "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.");
+        saved?.();
       } catch (error_) { deps.notice(captureFailure(error_, `저장하지 못했어요 (${error_.message}).`)); ok.disabled = false; }
     });
     dlg.append(form);

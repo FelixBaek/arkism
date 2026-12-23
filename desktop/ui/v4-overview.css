@@ -168,6 +168,7 @@
 .ov-win-item { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
 .ov-win-item-t { display: flex; gap: 8px; min-width: 0; } .ov-win-item-t > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-win-item small { color: var(--text-2); white-space: nowrap; }
+.ov-win-item.ov-up-item { flex-direction: column; align-items: flex-start; gap: 4px; } .ov-up-item > * { margin: 0; max-width: 100%; overflow-wrap: anywhere; } .ov-win-item.ov-up-item small { white-space: normal; } .ov-up-what { line-height: 1.55; } .ov-up-why { color: var(--text-2); }
 .ov-win-tag { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--bg-muted); color: var(--text-2); font-size: 11px; }
 .ov-win-empty { color: var(--text-2); font-size: 12.5px; margin: 0; }
 .ov-win-foot { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--border); gap: 8px; }
