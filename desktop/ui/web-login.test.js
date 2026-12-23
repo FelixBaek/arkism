@@ -47,7 +47,7 @@ test("the login form asks for a token, in Korean, with no SSH or this-PC choice"
   assert.equal(app.$("#start-choice").hidden, true, "no 이 PC / SSH cards in a browser");
   assert.equal(app.$("#ssh-test").hidden, true);
   assert.equal(tokenInput().type, "password");
-  assert.ok(sent.every(([, auth]) => auth === "Bearer "), "no token goes out before sign-in");
+  assert.ok(sent.every(([, auth]) => auth === "Bearer " || auth === ""), "no token goes out before sign-in");
 });
 
 test("a malformed token is refused before any request", async () => {

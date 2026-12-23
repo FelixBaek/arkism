@@ -56,3 +56,52 @@ test("in web mode the API goes to the same origin with the token as a Bearer hea
     assert.equal(seen[0][1].Authorization, "Bearer tok");
   } finally { globalThis.fetch = realFetch; }
 });
+
+const b64url = (buf) => Buffer.from(buf).toString("base64url");
+async function withFetch(answer, run) {
+  const real = globalThis.fetch, seen = [];
+  globalThis.fetch = async (url, init) => { seen.push([url, init?.body ? JSON.parse(init.body) : null]); return answer(url); };
+  try { return await run(seen); } finally { globalThis.fetch = real; }
+}
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+test("the sign-in button follows the server: Google, another provider, off, or unreachable", async () => {
+  const { webSignInProvider } = await load();
+  const ask = (answer) => withFetch(answer, () => webSignInProvider("https://a.test"));
+  assert.deepEqual(await ask(() => json({ client_id: "c", issuer: "https://accounts.google.com" })), { google: true });
+  assert.deepEqual(await ask(() => json({ client_id: "c", issuer: "https://idp.test" })), { google: false });
+  assert.equal(await ask(() => json({ code: "not_found" }, 404)), null);
+  assert.equal(await ask(() => { throw new TypeError("offline"); }), null);
+});
+
+test("starting a sign-in sends an S256 challenge and keeps the verifier in this tab only", async () => {
+  const { beginWebSignIn, WEB_SIGNIN_KEY } = await load();
+  const s = memory();
+  await withFetch(() => json({ authorization_url: "https://idp.test/auth?x=1", state: "st" }), async (seen) => {
+    assert.equal(await beginWebSignIn("https://a.test", s), "https://idp.test/auth?x=1");
+    const kept = JSON.parse(s.getItem(WEB_SIGNIN_KEY));
+    assert.equal(kept.redirect, "https://a.test/app/");
+    assert.match(kept.verifier, /^[\w-]{43}$/);
+    const digest = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(kept.verifier)));
+    assert.deepEqual(seen, [["https://a.test/v1/auth/oidc/start", { redirect_uri: "https://a.test/app/", code_challenge: digest }]]);
+  });
+  const none = memory();
+  await withFetch(() => json({ authorization_url: "javascript:alert(1)", state: "st" }), () => assert.rejects(beginWebSignIn("https://a.test", none)));
+  assert.equal(none.m.size, 0, "a non-https address is never followed");
+});
+
+test("the provider's answer is used once, only in the tab that asked, and leaves the address bar", async () => {
+  const { takeWebSignIn, WEB_SIGNIN_KEY } = await load();
+  const start = () => { const s = memory(); s.setItem(WEB_SIGNIN_KEY, JSON.stringify({ state: "st", verifier: "v", redirect: "https://a.test/app/" })); return s; };
+  const urls = [], hist = { replaceState: (_a, _b, u) => urls.push(u) };
+  assert.equal(takeWebSignIn({ search: "" }, start(), hist), null);
+  assert.equal(takeWebSignIn({ search: "?state=st" }, start(), hist), null);
+  assert.deepEqual(urls, []);
+  const s = start();
+  assert.deepEqual(takeWebSignIn({ search: "?code=c&state=st" }, s, hist), { code: "c", state: "st", code_verifier: "v", redirect_uri: "https://a.test/app/" });
+  assert.deepEqual(urls, ["/app/"]);
+  assert.equal(s.m.size, 0);
+  assert.deepEqual(takeWebSignIn({ search: "?code=c&state=st" }, s, hist), { error: "unknown_state" }, "a replay");
+  assert.deepEqual(takeWebSignIn({ search: "?code=c&state=other" }, start(), hist), { error: "unknown_state" }, "someone else's link");
+  assert.deepEqual(takeWebSignIn({ search: "?error=access_denied&state=st" }, start(), hist), { error: "access_denied" });
+});

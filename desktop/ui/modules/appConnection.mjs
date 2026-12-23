@@ -1,7 +1,7 @@
 // Owns lock and server connections. Dependencies are explicit live ports, never a global scope.
 import { createServerBanner } from "./serverVersion.mjs";
 import { loadFailure } from "./appApi.mjs";
-import { cleanToken, readWebToken, saveWebToken } from "./webMode.mjs";
+import { beginWebSignIn, cleanToken, finishWebSignIn, readWebToken, saveWebToken, takeWebSignIn, webSignInProvider } from "./webMode.mjs";
 
 export function createAppConnection(deps) {
   let appVersion = "";
@@ -304,8 +304,46 @@ export function createAppConnection(deps) {
     deps.store("arkism.scope", JSON.stringify({ workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id }));
   }
 
-  // Page reload in the same tab: reconnect with the token this tab already holds.
+  // 회사·Google 계정 로그인. 서버에서 켜 두었을 때만 단추가 보이고, 토큰 칸은 비상용으로 그대로 둔다.
+  let signIn = null;
+  const signInErrorText = (code) => code === 403 ? "이 계정으로는 들어올 수 없어요. 서버에서 허용한 계정인지 확인하세요."
+    : code === "access_denied" ? "로그인을 취소했어요."
+      : code === 429 ? "로그인을 너무 여러 번 시도했어요. 잠시 뒤에 다시 시도하세요."
+        : "로그인을 끝내지 못했어요. 다시 시도하세요.";
+
+  async function drawSignIn() {
+    signIn = await webSignInProvider(location.origin);
+    deps.$("#web-signin-button").textContent = signIn?.google ? "Google로 로그인" : "회사 계정으로 로그인";
+    if (deps.$("#unlock").hidden === false) unlockMode();
+  }
+
+  deps.$("#web-signin-button").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    deps.$("#unlock-error").textContent = "";
+    b.disabled = true;
+    try { location.assign(await beginWebSignIn(location.origin, globalThis.sessionStorage)); }
+    catch (err) { deps.$("#unlock-error").textContent = signInErrorText(err.status); }
+    finally { b.disabled = false; } // also right after 뒤로 가기 from the provider
+  });
+
+  async function finishSignIn(answer) {
+    try {
+      if (answer.error) throw Object.assign(new Error(answer.error), { status: answer.error });
+      const r = await finishWebSignIn(location.origin, answer);
+      const scope = deps.state.scope;
+      await webConnect({ token: r.token, workspace_id: r.workspace_id || scope.workspace_id, project_id: r.project_id || scope.project_id, user_id: scope.user_id }, true);
+    } catch (err) {
+      deps.$("#unlock-error").textContent = err.message === "sign_in_failed" || answer.error ? signInErrorText(err.status) : err.message;
+      unlocked(false);
+      unlockMode();
+    }
+  }
+
+  // Page load: finish a sign-in the provider just answered, else reconnect with the token this tab already holds.
   function webResume() {
+    void drawSignIn();
+    const answer = takeWebSignIn(location, globalThis.sessionStorage, globalThis.history);
+    if (answer) return finishSignIn(answer);
     const token = readWebToken(globalThis.sessionStorage);
     if (!token) return;
     unlockSSH().fill(token);
@@ -397,11 +435,13 @@ export function createAppConnection(deps) {
       deps.$("#local-retry").hidden = !deps.state.localError;
       return;
     }
+    deps.$("#web-signin").hidden = !(web() && signIn);
     if (web()) {
       deps.$("#ssh-test").hidden = true;
       deps.$("#ssh-hint").hidden = true;
       deps.$("#unlock-title").textContent = "Arkism 서버에 로그인";
-      deps.$("#unlock-intro").textContent = "서버 관리자에게 받은 접속 토큰을 붙여 넣으세요. 토큰은 이 브라우저 탭에만 두고, 탭을 닫으면 지워져요.";
+      deps.$("#unlock-intro").textContent = signIn ? "계정으로 로그인하거나 접속 토큰을 붙여 넣으세요. 이 탭을 닫으면 다시 로그인해야 해요."
+        : "서버 관리자에게 받은 접속 토큰을 붙여 넣으세요. 토큰은 이 브라우저 탭에만 두고, 탭을 닫으면 지워져요.";
       return;
     }
     deps.$("#unlock-intro").textContent = choose ? "처음 한 번만 고르면 돼요. 나중에 설정 › 연결에서 바꿀 수 있어요." : builtIn

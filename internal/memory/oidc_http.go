@@ -103,6 +103,9 @@ func oidcLoginRoutes(mux routeRegistrar, s *Service) {
 		}
 		out, e := o.Finish(r.Context(), in)
 		s.recordSignIn(r.Context(), o, out, e)
+		if e == nil {
+			out.WorkspaceID, out.ProjectID = s.SignInAuditScope.WorkspaceID, s.SignInAuditScope.ProjectID
+		}
 		respond(w, out, e)
 	})
 }
