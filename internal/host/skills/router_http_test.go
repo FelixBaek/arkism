@@ -149,7 +149,7 @@ func TestRemoteMCPSessionsKeepTheirOwnSkills(t *testing.T) {
 		t.Fatal(got)
 	}
 	firstArm := arm() // asked with the first load; a pinned skill needs none
-	latest = 3 // approved while the first session is open
+	latest = 3        // approved while the first session is open
 	if got := load(first, "agent/x", nil); got != "agent/x@2" {
 		t.Fatal("the open session changed its version:", got)
 	}
