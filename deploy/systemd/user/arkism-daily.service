@@ -1,0 +1,11 @@
+# A failed command does not stop the next one.
+[Unit]
+Description=Arkism daily jobs: cleanup proposals and topic summaries
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=-/srv/arkism/bin/arkism maintain run
+ExecStart=-/srv/arkism/bin/arkism digests run
+TimeoutStartSec=2h
+Nice=10

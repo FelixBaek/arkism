@@ -204,6 +204,10 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   // No report from the host.
   s.state.data.tools = null; s.v.renderTools();
   assert.match(s.doc.querySelector("#table").textContent, /MCP 목록을 불러오지 못했어요/);
+  assert.match(s.doc.querySelector("#table").textContent, /서버에서 arkism agents sync가/);
+  s.state.mode = "local"; s.v.renderTools();
+  assert.match(s.doc.querySelector("#table").textContent, /앱이 1분마다/);
+  delete s.state.mode;
   assert.deepEqual(s.doc.querySelectorAll("#head-actions .btn").map((b) => b.textContent), ["arrows-clockwise다시 불러오기", "설치"]);
   s.state.data.tools = tools();
   // Never collected: treated as stale.

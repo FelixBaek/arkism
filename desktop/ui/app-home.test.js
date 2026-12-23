@@ -925,13 +925,13 @@ test("home: a finished analysis run with no candidate is not a stall, and the �
   assert.match(text(d), /대화가 끝나고 5분 쉬면 분석해요/);
   assert.ok(!d.querySelector(".ov-win-note-r"), "no stall note");
   await closeAll(); offs.pop()();
-  // no run for 80 hours: a real stall, and the window names the server command
+  // no run for 80 hours: a real stall; on this PC the app itself runs the analysis, so there is no server command to copy
   offs.push(run(ago(80), { last_done_at: ago(80) }));
   app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(100);
   await home(); await app.settle(100);
   d = await openWindow({ key: "extract" });
-  assert.match(text(d.querySelector(".ov-win-note-r")), /분석 타이머를 켜 주세요/);
-  assert.match(text(d), /sudo systemctl start arkism-reflect.service/);
+  assert.match(text(d.querySelector(".ov-win-note-r")), /앱이 켜져 있는 동안에만 분석해요/);
+  assert.equal(d.querySelector(".ov-sum-cmd"), null);
   await closeAll(); offs.pop()();
   // the server refused the run: the action is the agent sign-in
   offs.push(run(ago(0.2), { done: 0, failed: 1, error: "401", last_done_at: ago(80) }));

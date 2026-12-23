@@ -722,3 +722,16 @@ func TestNoProjectKeyIsOmittedAndKeepsProjectMemoriesOut(t *testing.T) {
 		t.Fatal(paths, idx.Full)
 	}
 }
+
+// Only Claude Code's own transcript is read at a turn's end, so a hook of any other agent that runs
+// without the setting must save the prompt itself, or the turn is lost.
+func TestCapturesOnPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		origin, setting string
+		want            bool
+	}{{"claude_code", "", false}, {"claude_code", "1", true}, {"codex", "", true}, {"zcode", "", true}, {"codex", "0", false}, {"codex", "1", true}} {
+		if got := capturesOnPrompt(tc.origin, tc.setting); got != tc.want {
+			t.Errorf("capturesOnPrompt(%q, %q) = %v", tc.origin, tc.setting, got)
+		}
+	}
+}

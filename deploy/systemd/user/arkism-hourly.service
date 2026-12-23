@@ -1,0 +1,13 @@
+# A failed command does not stop the next one.
+[Unit]
+Description=Arkism hourly jobs: risk review, usage report, transcript expiry, skill checks
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=-/srv/arkism/bin/arkism capture review
+ExecStart=-/srv/arkism/bin/arkism usage-index --execute
+ExecStart=-/srv/arkism/bin/arkism session-archive expire --execute
+ExecStart=-/srv/arkism/bin/arkism skill-checks scan
+TimeoutStartSec=1h
+Nice=10

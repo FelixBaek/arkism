@@ -1,0 +1,13 @@
+# Conversations of an agent on this server that has no hooks: its own chat logs are read instead. The instance
+# is gemini, grok or deepseek. Their conversations on a PC are read by the desktop app, in PC mode only.
+[Unit]
+Description=Arkism conversations from chat logs (%i)
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ARKISM_ORIGIN=%i
+ExecStart=/srv/arkism/bin/arkism capture logs
+ExecStart=/srv/arkism/bin/arkism capture drain
+TimeoutStartSec=30min
+Nice=10

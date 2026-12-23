@@ -1762,7 +1762,6 @@
  "문제 없음": "Aucun problème",
  "AI 리뷰": "Revue par l'IA",
  "코멘트": "Commentaires",
- "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요.": "Le serveur n'a pas encore récupéré de revues depuis GitHub. arkism-agents.timer les récupère toutes les 10 minutes.",
  "이 서버는 아직 코드 리뷰를 지원하지 않아요.": "Ce serveur ne prend pas encore en charge la revue de code.",
  "이번 주 검토": "Revues cette semaine",
  "평균 시간": "Durée moyenne",
@@ -4391,7 +4390,6 @@
  "서버가 분석 요청을 거부했어요 (로그인 만료)": "Le serveur a refusé la demande d'analyse (connexion expirée)",
  "서버가 분석 요청을 거부했어요 (권한 없음)": "Le serveur a refusé la demande d'analyse (pas d'autorisation)",
  "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요.": "Le serveur a refusé la demande d'analyse. Vérifiez la connexion de l'agent.",
- "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요.": "Le serveur n'a lancé aucune analyse ces 2 dernières heures. Activez le minuteur d'analyse sur le serveur.",
  "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.": "L'analyse tourne, mais les conversations ne sont pas terminées ou sont en attente.",
  "취소했어요": "Annulé",
  "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Impossible de joindre le serveur. Vérifiez la connexion et réessayez.",
@@ -4650,7 +4648,6 @@
  "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Vérifiez le nom et la valeur de la clé. Le nom contient des lettres et des chiffres, la valeur tient sur une ligne.",
  "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Une valeur ressemble à une clé ou à un jeton. Mettez-la uniquement dans le champ « Clé ou jeton ».",
  "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Se connecte via l'adresse d'un serveur distant. Si une connexion est nécessaire, connectez-vous après l'avoir ajouté.",
- "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Vérifiez que arkism-agents.timer fonctionne sur le serveur.",
  "화면 작게": "Réduire",
  "화면 크게": "Agrandir",
  "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "Aucun plugin pour l'instant. Installez-en un avec /plugin dans Claude Code sur le serveur : il apparaîtra ici en moins d'une minute.",
@@ -6532,7 +6529,12 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
  "아직 연결하지 못한 에이전트가 있어요.": "Certains agents ne sont pas encore connectés.",
  "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "Les conversations d’un agent dont le fichier de réglages n’a pas pu être modifié ne sont pas collectées.",
- "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Ce fichier n’a pas pu être modifié. Vérifiez le format, le droit d’écriture et une éventuelle entrée du même nom, puis cliquez sur « Se reconnecter » :"
+ "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Ce fichier n’a pas pu être modifié. Vérifiez le format, le droit d’écriture et une éventuelle entrée du même nom, puis cliquez sur « Se reconnecter » :",
+ "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "L'application renouvelle cette liste chaque minute. Lancez une vérification dans Réglages › À propos › Dépannage.",
+ "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "arkism agents sync renouvelle cette liste chaque minute sur le serveur. Vérifiez qu'il y fonctionne.",
+ "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Aucune analyse n'a été lancée ces 2 dernières heures. Arkism n'analyse que lorsque l'application est ouverte. Lancez une vérification dans Réglages › À propos › Dépannage.",
+ "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "Le serveur n'a lancé aucune analyse ces 2 dernières heures. Cherchez la cause sur le serveur avec la commande ci-dessous et vérifiez que la tâche planifiée (arkism capture drain) est activée.",
+ "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "Le serveur n'a pas encore récupéré de revues depuis GitHub. Il les récupère toutes les 10 minutes tant que arkism agents sync fonctionne sur le serveur."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

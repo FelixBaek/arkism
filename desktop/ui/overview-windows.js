@@ -347,7 +347,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     session_archive_private_skipped: "비공개로 표시한 대화라 건너뛰었어요", capture_policy_pending: "저장 정책 승인을 기다려요",
     session_batch_parent_pending: "같은 대화의 앞 묶음을 기다려요", 429: "모델 사용 한도에 걸려 1시간 뒤 다시 해요",
     401: "서버가 분석 요청을 거부했어요 (로그인 만료)", 403: "서버가 분석 요청을 거부했어요 (권한 없음)" };
-  const RUN_CMD = "sudo systemctl start arkism-reflect.service";
+  const RUN_CMD = "/srv/arkism/bin/arkism doctor"; // every server has it, whatever starts its jobs
   // 기억 추출 failures (home-start.js extractorIssue): a plain sentence and one button; the code only under 자세히
   function extractorWhy(issue) {
     const l = el("div", "ov-sum-why"), p = el("p", "");
@@ -364,7 +364,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   function runBox(stopped) {
     const run = D().tools?.analysis_run, box = block("마지막 분석");
     const copy = () => { const b = button("명령 복사", "ghost small", null, () => Promise.resolve().then(() => b.ownerDocument.defaultView.navigator.clipboard.writeText(RUN_CMD)).then(() => { b.textContent = "복사했어요"; }, () => { b.textContent = "복사하지 못했어요"; })); return b; };
-    const stale = !run || Date.now() - time(run.at) > 2 * HOUR; // reflect runs hourly and drain every minute; two missed hours means no run
+    const stale = !run || Date.now() - time(run.at) > 2 * HOUR; // drain runs every minute; with conversations waiting, two hours means no run
     if (!run) box.append(el("p", "ov-win-empty", "서버가 아직 분석 결과를 보고하지 않았어요."));
     else {
       box.append(cellRow([["마지막 실행", ago(time(run.at))], ["본 대화", `${num(run.jobs)}개`], ["끝남", `${num(run.done)}개`], ["대기", `${num(run.waiting)}개`],
@@ -375,9 +375,9 @@ window.ArkismOverviewWindows = (ctx, env) => {
       box.append(cellRow([["마지막으로 분석을 끝낸 때", run.last_done_at ? ago(time(run.last_done_at)) : "—"], ["그때 나온 후보", run.last_done_at ? `${num(run.last_done_candidates)}건` : "—"]]));
     }
     const auth = /^40[13]$/.test(run?.error || run?.reason || "");
-    const why = stopped && note("r", `${stopped}이에요`, auth ? "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요." : stale ? "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요." : "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.");
+    const why = stopped && note("r", `${stopped}이에요`, auth ? "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요." : stale ? (state.mode === "local" ? "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요." : "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.") : "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.");
     if (auth) box.append(button("에이전트 설정 열기", "ghost small", null, (e) => { e.target.closest("dialog")?.close(); state.settingsTab = "agents"; go("settings"); }));
-    else if (stale) { const r = el("div", "ov-sum-cmd"); r.append(el("code", "", RUN_CMD), copy()); box.append(r); }
+    else if (stopped && stale && state.mode !== "local") { const r = el("div", "ov-sum-cmd"); r.append(el("code", "", RUN_CMD), copy()); box.append(r); }
     return why ? [why, box] : [box];
   }
   // the 7-day total from the server, not the 50 rows one page holds (owner: exact counts)

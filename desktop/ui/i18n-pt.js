@@ -1762,7 +1762,6 @@
  "문제 없음": "Sem problemas",
  "AI 리뷰": "Revisão por IA",
  "코멘트": "Comentários",
- "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. arkism-agents.timer가 10분마다 모아요.": "O servidor ainda não coletou revisões do GitHub. O arkism-agents.timer coleta a cada 10 minutos.",
  "이 서버는 아직 코드 리뷰를 지원하지 않아요.": "Este servidor ainda não oferece suporte à revisão de código.",
  "이번 주 검토": "Revisados esta semana",
  "평균 시간": "Tempo médio",
@@ -4391,7 +4390,6 @@
  "서버가 분석 요청을 거부했어요 (로그인 만료)": "O servidor recusou o pedido de análise (login expirado)",
  "서버가 분석 요청을 거부했어요 (권한 없음)": "O servidor recusou o pedido de análise (sem permissão)",
  "서버가 분석 요청을 거부했어요. 에이전트 로그인을 확인해 주세요.": "O servidor recusou o pedido de análise. Confira o login do agente.",
- "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 분석 타이머를 켜 주세요.": "O servidor não executou nenhuma análise nas últimas 2 horas. Ative o timer de análise no servidor.",
  "분석은 돌고 있지만 대화가 끝나지 않았거나 기다리는 중이에요.": "A análise está rodando, mas as conversas ainda não terminaram ou estão em espera.",
  "취소했어요": "Cancelado",
  "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Não foi possível alcançar o servidor. Verifique a conexão e tente de novo.",
@@ -4650,7 +4648,6 @@
  "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Confira o nome e o valor da chave. O nome usa letras e números, e o valor ocupa uma linha.",
  "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Algo parece uma chave ou um token. Coloque apenas no campo “Chave ou token”.",
  "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Conecta pelo endereço de um servidor remoto. Se exigir login, entre depois de adicionar.",
- "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Verifique se o arkism-agents.timer está em execução no servidor.",
  "화면 작게": "Diminuir zoom",
  "화면 크게": "Aumentar zoom",
  "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "Ainda não há plugins. Instale um com /plugin no Claude Code do servidor e ele aparece aqui em até 1 minuto.",
@@ -6532,7 +6529,12 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe.",
  "아직 연결하지 못한 에이전트가 있어요.": "Ainda há agentes sem conexão.",
  "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요.": "As conversas de um agente cujo arquivo de configuração não pôde ser editado não são coletadas.",
- "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Não foi possível editar este arquivo. Verifique o formato, a permissão de escrita e se já há uma entrada com o mesmo nome e clique em “Reconectar”:"
+ "이 파일을 고치지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 연결을 누르세요:": "Não foi possível editar este arquivo. Verifique o formato, a permissão de escrita e se já há uma entrada com o mesmo nome e clique em “Reconectar”:",
+ "이 목록은 앱이 1분마다 새로 만들어요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "O app renova esta lista a cada minuto. Faça uma verificação em Configurações › Sobre › Solução de problemas.",
+ "이 목록은 서버에서 arkism agents sync가 1분마다 새로 만들어요. 서버에서 돌고 있는지 확인해 주세요.": "O arkism agents sync renova esta lista a cada minuto no servidor. Verifique se ele está em execução lá.",
+ "최근 2시간 동안 분석이 돌지 않았어요. Arkism 앱이 켜져 있는 동안에만 분석해요. 설정 › 정보 › 문제 해결에서 점검해 주세요.": "Nenhuma análise foi executada nas últimas 2 horas. O Arkism só analisa enquanto o app está aberto. Faça uma verificação em Configurações › Sobre › Solução de problemas.",
+ "최근 2시간 동안 서버의 분석이 돌지 않았어요. 서버에서 아래 명령으로 이유를 확인하고, 예약 작업(arkism capture drain)이 켜져 있는지 봐 주세요.": "O servidor não executou nenhuma análise nas últimas 2 horas. Veja o motivo no servidor com o comando abaixo e verifique se a tarefa agendada (arkism capture drain) está ativada.",
+ "서버가 아직 GitHub에서 리뷰를 모으지 않았어요. 서버에서 arkism agents sync가 돌면 10분마다 모아요.": "O servidor ainda não coletou revisões do GitHub. Ele coleta a cada 10 minutos enquanto o arkism agents sync estiver em execução no servidor."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

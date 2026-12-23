@@ -28,7 +28,8 @@
    sudo chmod 0600 /srv/arkism/config/owner.token
    ```
 
-6. `/srv/arkism/bin/arkism connect-info`가 접속 정보를 JSON으로 보여 주면 준비가 끝났어요.
+6. `/srv/arkism/bin/arkism connect-info`가 접속 정보를 JSON으로 보여 주면 접속 준비가 끝났어요.
+7. 대화에서 기억을 뽑고 앱에 상태를 알려 주는 [예약 작업](#예약-작업-켜기)을 켜요.
 
 API가 `http://127.0.0.1:8091`이 아닌 곳에 열려 있으면(예: Docker 설치에서 다른 포트로 연 경우) `/srv/arkism/config/client.env`에 한 번 적어 두세요. 앱은 SSH로 `arkism`을 실행할 때 셸 설정 파일을 읽지 않으므로, 이 파일이 없으면 "서버를 읽을 수 없음"으로 실패해요. 환경 변수가 있으면 그 값이 먼저예요.
 
@@ -37,6 +38,33 @@ printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/
 ```
 
 이미 설치한 서버를 직접 올릴 때는 DB를 백업하고 **새** 바이너리로 `memoryd --init-db`를 먼저 돌려요. 앱의 **서버 업데이트** 버튼은 DB 변경이 필요하면 아무것도 바꾸지 않고 멈춘 뒤, 서버에 남겨 둔 새 `memoryd`의 위치를 `needs_migration`으로 알려 줘요. 그 파일로 `--init-db`를 돌리고 바로 다시 업데이트하세요([When the update needs a database migration](server.md#when-the-update-needs-a-database-migration)). AI 정리·주제 요약·물어보기·파일 추출은 서버 모델 설정이, 웹훅은 `MEMORY_WEBHOOK_KEY`가 있어야 해요. 토큰에 권한을 하나씩 적었다면 새 권한도 더해요. 자세한 목록은 [Upgrade to the memory review features](server.md#upgrade-to-the-memory-review-features)에 있어요.
+
+### 예약 작업 켜기
+
+훅은 대화를 서버의 대기열에 넣고, 에이전트를 쓰는 동안에만 분석을 깨워요. 나머지는 아래 명령을 정해진 간격으로 돌려야 해요. **이 PC에서 쓰기**에서는 앱이 켜져 있는 동안 직접 돌리니 따로 할 일이 없어요.
+
+| 타이머 | 명령 | 간격 | 꺼져 있으면 |
+| --- | --- | --- | --- |
+| `arkism-capture@에이전트.timer` | `arkism capture drain` | 1분 | 마지막 대화는 다음에 에이전트를 쓸 때까지 기다리고, 7일이 지나면 버려져요. |
+| `arkism-agents.timer` | `arkism agents sync` | 1분 | MCP·플러그인 스위치가 적용되지 않고, 앱에 에이전트·모델·코드 리뷰·마지막 분석이 나오지 않아요. |
+| `arkism-reflect.timer` | `arkism capture reflect` | 3시간 | 끝난 대화에서 교훈을 뽑지 않아요. |
+| `arkism-hourly.timer` | `arkism capture review`, `usage-index --execute`, `session-archive expire --execute`, `skill-checks scan` | 1시간 | 후보의 위험도, 사용량, 원문 정리, 스킬 점수가 새로 나오지 않아요. |
+| `arkism-daily.timer` | `arkism maintain run`, `arkism digests run` | 하루 | 정리 제안과 주제 요약이 나오지 않아요. |
+| `arkism-logs@에이전트.timer` | `arkism capture logs`, `arkism capture drain` | 1분 | 서버에서 직접 쓰는 Gemini CLI·Grok·DeepSeek의 대화를 모으지 않아요. |
+
+예시 파일은 [`deploy/systemd/user/`](../deploy/systemd/user/)에 있어요. 앱이 접속하는 SSH 사용자로 켜요. `arkism-capture@` 타이머는 PC에서 쓰는 에이전트마다 하나씩 켜요(`claude_code`, `codex`, `zcode`, `hermes`). Gemini CLI·Grok·DeepSeek는 훅이 없어서 대화 기록 파일을 읽어 모아요. 서버에서 직접 쓴다면 `arkism-logs@gemini.timer`(또는 `grok`, `deepseek`)를 켜요. PC에서 쓰는 이 셋의 대화는 **이 PC에서 쓰기**에서만 모으고, 서버에 연결한 PC에서는 모으지 않아요.
+
+```bash
+sudo install -d -m 0700 -o "$USER" /srv/arkism/session-inbox   # PC가 보내는 대화 원문
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/user/* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now arkism-agents.timer arkism-reflect.timer arkism-hourly.timer arkism-daily.timer \
+  arkism-capture@claude_code.timer arkism-capture@codex.timer
+sudo loginctl enable-linger "$USER"                            # 로그아웃해도 계속 돌아요
+```
+
+`arkism capture review`는 전용 토큰이 있어야 해요. 토큰 만들기와 그 밖의 예약 작업(백업, 오래된 접근 기록 지우기 등), 서버에서 직접 쓰는 에이전트 연결은 [Scheduled jobs](server.md#scheduled-jobs)에 있어요.
 
 ### OpenCode Go 모델로 서버 작업 돌리기
 
