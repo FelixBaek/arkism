@@ -51,9 +51,8 @@ test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인
   assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
 });
 
-test("Skills shows the routing flow; 사용량 is off the menu but still opens and lights Skills", async () => {
+test("사용량 is off the menu but still opens and lights Skills", async () => {
   await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
-  assert.equal(app.$$("#controls .v4s-flow-steps li").length, 5, "스킬 처리 흐름: five steps");
   // 지식·관리·사용량 left the menu but keep their screens. 관리 opens from 설정 › 역할별 모델, which this preview server does not draw.
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
   await app.click(app.$$("#controls button").find((b) => app.dom.text(b) === "한눈에"), 50);

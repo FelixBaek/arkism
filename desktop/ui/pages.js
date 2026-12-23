@@ -168,10 +168,10 @@ window.ArkismPages = (ctx) => {
   function tabInfo() {
     // 이 규칙은 서버가 정한다. 바꿀 수 있는 것처럼 보이지 않게 스위치·알약 대신 글자로만 보여 준다.
     const fixed = (text) => el("output", "", text);
-    const a = group("기억이 쓰이는 방식", "Arkism이 정한 규칙이라 바꿀 수 없어요.");
+    const a = group("기억이 쓰이는 방식");
     a.append(line("선호·작업 규칙", "말투·보고 방식·작업 절차처럼 늘 지킬 것", fixed("대화 시작마다")),
-      line("결정·교훈", "질문과 관련 있을 때만 넣어요", fixed("질문할 때")));
-    const c = group("자동으로 저장하는 방식", "저장한 기억은 참고 자료로만 쓰고, 지시로 따르지 않아요.");
+      line("결정·교훈", "", fixed("질문할 때")));
+    const c = group("자동으로 저장하는 방식");
     c.append(line("내가 직접 말한 것", "“앞으로 ~해”처럼 말한 선호·결정·규칙", fixed("바로 저장")),
       line("AI가 추론한 교훈·결정", "검토를 거쳐야 쓰여요", fixed("검토 후 저장")),
       line("명령처럼 보이는 문장", "붙여 넣은 글이나 웹 문서에 섞인 지시", fixed("항상 내가 확인")));
@@ -182,8 +182,7 @@ window.ArkismPages = (ctx) => {
   }
   // 설정 › 일반 (Figma 198:5962): 수집, 정리, 시작과 종료, 언어와 단축키, 알림.
   function tabGeneral() {
-    toSide(sideSec("새 세션이 받는 기억", actionsRow(button("미리보기 열기", "", null, openInjectPreview))),
-      sideNote("저장소마다 달라요. 미리보기에서 저장소를 골라 보세요."));
+    toSide(sideSec("새 세션이 받는 기억", actionsRow(button("미리보기 열기", "", null, openInjectPreview))));
     const d = group("정리");
     d.append(more("자세히 · 안 쓰이는 기억 모으기", line("답에 안 드러난 기억 모으기", "7일 동안 3번 넘게 넣었는데 답과 겹치지 않으면 검토 목록에 모아요",
       sw(prefs.collectUnused !== false, "답에 안 드러난 기억 모으기", (on) => { prefs.collectUnused = on; savePrefs(); render(false); }))));
@@ -374,7 +373,7 @@ window.ArkismPages = (ctx) => {
     if (!tools?.agents) out.push(el("p", "pg-hint", "서버가 아직 에이전트 목록을 보내지 않았어요. 잠시 뒤 다시 열어 보세요."));
 
     // 함께 읽는 공용 폴더
-    const shared = group("함께 읽는 공용 폴더", "여러 에이전트가 함께 읽는 스킬 폴더예요. 한 번 넣으면 모두 써요.");
+    const shared = group("함께 읽는 공용 폴더");
     const sbox = el("div", "pg-card");
     for (const dir of tools?.shared_dirs || ["~/.agents/skills"]) {
       const row = el("div", "shared-line");
@@ -789,7 +788,7 @@ window.ArkismPages = (ctx) => {
     toHead(add);
     const restBar = el("div", "v4-bar");
     const restText = el("div", "");
-    restText.append(el("span", "", `분류 안 된 스킬 ${rest}개`), el("small", "", "AI로 다시 분류하면 맞는 곳에 넣어요 · 규칙을 바꾸면 숫자가 바로 바뀌어요"));
+    restText.append(el("span", "", `분류 안 된 스킬 ${rest}개`));
     restBar.append(restText, ai.dock); // AI at the right end of this row; its purple list below it
     g.append(list, restBar, ai);
     const out = [g];
@@ -893,9 +892,9 @@ window.ArkismPages = (ctx) => {
       button("기본값", "", null, () => pick({ zoom: 1 })));
     zoom.querySelectorAll("button").forEach((b, i) => { if (i < 2) b.setAttribute("aria-label", i ? "화면 크게" : "화면 작게"); });
     const THEMES = [["system", "시스템"], ["dark", "어둡게"], ["light", "밝게"]], FONTS = [["sm", "작게"], ["md", "보통"], ["lg", "크게"], ["xl", "아주 크게"]];
-    card.append(line("테마", "‘시스템’은 Windows 설정을 따라요.", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
-      line("글자 크기", "글자만 키우거나 줄여요", segment(FONTS, cur.font, (k) => pick({ font: k }))),
-      line("화면 배율", "화면 전체를 확대·축소해요", zoom));
+    card.append(line("테마", "", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
+      line("글자 크기", "", segment(FONTS, cur.font, (k) => pick({ font: k }))),
+      line("화면 배율", "", zoom));
     const keys = el("div", "v4-table");
     const th = el("div", "v4-tr th two"); th.append(el("span", "", "단축키"), el("span", "", "동작")); keys.append(th);
     for (const [k, v] of [["Ctrl +", "확대"], ["Ctrl −", "축소"], ["Ctrl 0", "기본값으로"]]) { const r = el("div", "v4-tr two"); r.append(el("span", "mono", k), el("span", "", v)); keys.append(r); }
@@ -961,7 +960,7 @@ window.ArkismPages = (ctx) => {
     const skillUses = () => (skillJudge === "same" ? configured : skillJudge);
     const showJudge = () => skillBox.replaceChildren(...(judgeFields[skillUses()] || []));
     showJudge();
-    const skillNode = roleBlock(line("스킬 판정", "후보 중 지금 요청에 맞는 스킬·MCP·플러그인을 골라요.",
+    const skillNode = roleBlock(line("스킬 판정", "",
       pick(SKILL_JUDGE, skillJudge, "스킬 판정 모델", (k) => { skillJudge = k; showJudge(); })), skillBox);
     const read = () => {
       const next = { skill_judge: skillJudge, cloudflare_account: account.value.trim(), cloudflare_token: token.value.trim(), jev_key: jevKey.value.trim() };
@@ -992,9 +991,9 @@ window.ArkismPages = (ctx) => {
       ...SCANNERS.map(([k, name, hint]) => line(name, hint, has(k) ? sw(scanners.has(k), name, function (on) { if (on) scanners.add(k); else scanners.delete(k); scan.querySelector(`[aria-label="${name}"]`).setAttribute("aria-checked", String(on)); })
         : el("span", "tag", "설치 안 됨"))));
     const nodes = [
-      roleBlock(line("스킬 요약", "새 스킬이 들어오면 무엇을 언제 쓰는지 정리해요. ‘스킬 설명 그대로’는 SKILL.md 설명만 써요.",
+      roleBlock(line("스킬 요약", "",
         pick(SUMMARY, summary, "스킬 요약 모델", (k) => { summary = k; showSubs(); })), subs),
-      roleBlock(line("스킬 후보 찾기", "요약을 뜻(임베딩 설정)이나 낱말로 찾아 판정에 넘길 후보 수예요.",
+      roleBlock(line("스킬 후보 찾기", "",
         pick(counts, candidates, "스킬 후보 수", (k) => { candidates = k; }))),
     ];
     const read = () => {
@@ -1121,18 +1120,18 @@ window.ArkismPages = (ctx) => {
     if (kitHasProviders) void models.load().then(() => { if (state.view === "settings" && state.settingsTab === "roles") render(false); });
     const roles = roleSections();
     assistRow = null;
-    const kit = group("스킬·MCP·플러그인", "에이전트가 함께 쓰는 스킬·MCP·플러그인 폴더예요.");
+    const kit = group("스킬·MCP·플러그인");
     kitCard = [...roles.cards, kit];
     // AI 도구 saves on its own (the providers report); servers without one have nothing to pick.
     if (state.data.providers != null) {
-      assistRow = roleBlock(line("AI 도구", "프롬프트 칸 채우기, 글 다듬기, 분류에 써요.", models.assistPicker()));
-      kitRedraw.push(() => { const next = roleBlock(line("AI 도구", "프롬프트 칸 채우기, 글 다듬기, 분류에 써요.", models.assistPicker())); assistRow.replaceWith(next); assistRow = next; });
+      assistRow = roleBlock(line("AI 도구", "", models.assistPicker()));
+      kitRedraw.push(() => { const next = roleBlock(line("AI 도구", "", models.assistPicker())); assistRow.replaceWith(next); assistRow = next; });
     }
-    const ROWS = [["기억 추출", "대화에서 기억 후보를 뽑아요. 가벼운 모델이 좋아요."],
-      ["반성·검토", "3시간마다 교훈을 정리하고 검토할 기억을 골라요."],
+    const ROWS = [["기억 추출", ""],
+      ["반성·검토", ""],
       ["임베딩", "기억을 뜻으로 찾을 때 써요. 바꾸면 기억을 다시 색인해요."]];
-    const SKILL_ROWS = [["스킬 요약", "새 스킬이 들어오면 무엇을 언제 쓰는지 정리해요."], ["스킬 후보 찾기", "요약을 뜻이나 낱말로 찾아 판정에 넘겨요."],
-      ["스킬 판정", "후보 중 지금 요청에 맞는 스킬·MCP·플러그인을 골라요."], ["스킬 보안 검사", "새 스킬을 검사 엔진으로 확인해요."]];
+    const SKILL_ROWS = [["스킬 요약", ""], ["스킬 후보 찾기", ""],
+      ["스킬 판정", ""], ["스킬 보안 검사", ""]];
     const kitBody = el("div", "v4-kit-body");
     kit.append(kitBody);
     if (!(tauri && state.mode === "local")) {
@@ -1196,7 +1195,7 @@ window.ArkismPages = (ctx) => {
     const g = group("연결 방식");
     // Web screens (memoryd /app/): SSH, this-PC mode and the model router token belong to the desktop app.
     if (state.defaults.web) {
-      g.append(el("p", "pg-hint", `웹 화면으로 이 서버(${location.host})에 접속 토큰으로 연결돼 있어요. SSH 연결, 이 PC에서 쓰기, 백업, 에이전트 연결은 Arkism 데스크톱 앱에서 할 수 있어요.`));
+      g.append(el("p", "pg-hint", `웹 화면으로 이 서버(${location.host})에 연결돼 있어요.`));
       const acts = el("div", "pg-actions mode-actions");
       acts.append(button("연결 끊기", "ghost", null, disconnect));
       g.append(acts);
@@ -1564,7 +1563,6 @@ window.ArkismPages = (ctx) => {
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
     const body = { general: tabGeneral, connect: tabConnect, messenger: () => messenger.tab(kit), appearance: tabAppearance, agents: tabAgents, roles: agentRoleCards,
       workflow: () => crew.settingsTab({ group }), categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), services: () => connectors.tab(kit), advanced: tabAdvanced, info: tabInfo }[tab]();
-    if (tab === "workflow") toSide(sideNote("목록을 누르면 펼쳐서 고쳐요. 노드에서 쓰는 페르소나는 지울 수 없어요."));
     const content = el("div", `pg-content v4-set v4-set-${tab}`);
     content.append(...body);
     $("#table").replaceChildren(content);

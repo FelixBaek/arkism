@@ -111,7 +111,7 @@ window.ArkismOriginals = (ctx) => {
   function detail() {
     const host = detailShell("대화 원문"), selected = selection, owner = identity();
     const live = () => host.isConnected && owner === identity() && originalView() && selection === selected;
-    if (!selected) { host.append(el("h2", "", "보존 중인 대화 확인"), el("p", "lead", "목록에서 원본을 고르거나 대화 내용을 검색하세요. 읽기만 해서는 보존 기간이 늘어나지 않아요.")); return; }
+    if (!selected) { host.append(el("h2", "", "보존 중인 대화 확인")); return; }
     if (selected.ref) {
       host.append(el("h2", "", "검색한 메시지")); messageReader(host, selected.ref, live);
     } else {

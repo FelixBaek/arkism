@@ -1268,7 +1268,7 @@ export function startApp() {
         sub: "기존 기억과 내용이 달라 어느 쪽이 맞는지 골라야 해요", warn: true, action: "고르기", go: ["memories", "conflicted"],
         preview: d.conflicted.slice(0, 5).map((c) => c.text) },
       { id: "blocked", n: blocked.length, icon: "plug", label: "빠진 에이전트", title: blocked.length ? `${blocked[0][0].name}를 ${agentName(blocked[0][1])}에서 못 써요` : "",
-        sub: "칸을 눌러 추가하고 적용하면 바로 써요", action: blocked.length ? `${agentName(blocked[0][1])}에 추가` : "",
+        sub: "", action: blocked.length ? `${agentName(blocked[0][1])}에 추가` : "",
         run: () => { skillViews.stage(blocked[0][0].id, blocked[0][1], "allow"); go("skills", "missing"); }, go: ["skills", "missing"],
         agent: blocked.length ? [AGENTS.find(([k]) => k === blocked[0][1])?.[2] || "sym:i-plug", agentName(blocked[0][1])] : null,
         preview: blocked.slice(0, 5).map(([sk, k]) => `${sk.name}가 ${agentName(k)}에 없음`) },
@@ -1628,7 +1628,6 @@ export function startApp() {
       h.append(fold);
       parts.push(h);
       if (!state.todoFolded) parts.push(restList(rest));
-      parts.push(el("p", "home-note", "묶음 안의 \"모두 …\" 작업은 실행 전에 대상 목록을 보여 주고, 실행 뒤 되돌릴 수 있어요."));
     }
     wrap.replaceChildren(...parts);
   }
@@ -1659,9 +1658,8 @@ export function startApp() {
       item.dataset.id = id;
       const cell = el("div", "cell");
       const meta = el("div", `sub${warn ? " warn-text" : ""}`);
-      if (t.id === "blocked" && t.agent) meta.append(agentLogo(...t.agent));
-      meta.append(sub || "");
-      cell.append(raw(el("div", "text", tr(title))), meta);
+      cell.append(raw(el("div", "text", tr(title))));
+      if (sub) { meta.append(sub); cell.append(meta); }
       item.append(el("span", "todo-num", t.id === "stalled" ? (++n, "!") : String(++n)), cell, todoAct(t, id));
       item.addEventListener("click", () => (t.id === "stalled" ? go(...t.go) : pickTodo(id)));
       list.append(item);
@@ -1739,7 +1737,7 @@ export function startApp() {
       box.append(item);
     }
     const wrapper = el("div", "home-table-wrap");
-    wrapper.append(box, el("p", "home-note", "묶음 안의 \"모두 …\" 작업은 실행 전에 대상 목록을 보여 주고, 실행 뒤 되돌릴 수 있어요."));
+    wrapper.append(box);
     return wrapper;
   }
   // The right column on 홈 when nothing is picked: empty, unless the connection is lost and its reasons help.
@@ -2097,7 +2095,7 @@ export function startApp() {
   function summaryDetail() {
     const body = detailShell("요약");
     const d = state.data;
-    body.append(el("h2", "", "Arkism"), el("p", "lead", "에이전트들이 함께 쓰는 기억과 스킬이에요. 목록에서 하나를 고르면 왜 저장됐는지와 언제 쓰였는지 볼 수 있어요."));
+    body.append(el("h2", "", "Arkism"));
     // 확인할 것: what waits for a person, first, with the one way in (the rail shows the same total next to Memory)
     const waiting = memoryList.checkLines();
     if (waiting.length) {
@@ -2107,10 +2105,7 @@ export function startApp() {
     // Kinds across every memory on the server; without its totals, the loaded rows say so in the title.
     const kinds = state.memoryTotals?.kinds, unread = state.loadError && !kinds; // a failed load is not an empty memory
     const byKind = Object.keys(KINDS).map((k) => [kindLabel(k), `${kinds ? kinds[k] || 0 : d.memories.filter((m) => m.kind === k).length}개`]).filter(([, v]) => v !== "0개");
-    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", unread ? "기억을 불러오지 못했어요." : "아직 저장된 기억이 없어요.")); body.append(s);
-    const r = section("어떻게 쓰이나요");
-    r.append(facts([["대화 시작", "선호·작업 규칙을 모두 넣어요"], ["질문할 때", "관련 있는 기억만 최대 6개"], ["새 기억", "대화에서 기억할 만한 내용을 찾아요. 검토를 거쳐 저장해요."], ["저장소", "저장소에서 나온 기억은 그 저장소에서만, 나머지는 어디서나 써요"]]));
-    body.append(r);
+    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", "아직 저장된 기억이 없어요.")); body.append(s);
   }
   const renderMemoryContext = window.ArkismMemoryContext({ el });
   const renderModelGeneration = window.ArkismModelGeneration({ el });

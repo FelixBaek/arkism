@@ -22,7 +22,7 @@ window.ArkismMemoryTime = (ctx) => {
   }
   function lineDetail() {
     const body = detailShell("시간순 기억");
-    if (!selected) { body.append(el("h2", "", "기억을 골라 확인하세요"), el("p", "lead", "언제 있었던 일인지 순서대로 보여 줘요. 사람이 승인한 기억만 나와요.")); return; }
+    if (!selected) { body.append(el("h2", "", "기억을 골라 확인하세요")); return; }
     const at = eventAt(selected), head = el("div", "d-head");
     const title = el("h2", "", selected.text || selected.summary || "본문 없음"); title.setAttribute("data-no-i18n", "");
     head.append(el("p", "d-kind", LANES[laneOf(selected)]), title);
@@ -49,7 +49,7 @@ window.ArkismMemoryTime = (ctx) => {
   function detail() {
     if (mode === "line") { lineDetail(); return; }
     const body = detailShell("과거 기억");
-    if (!selected) { body.append(el("h2", "", "날짜를 골라 확인하세요"), el("p", "lead", "과거에 저장된 자료예요. 지금도 유효한 지시나 승인을 뜻하지 않아요.")); return; }
+    if (!selected) { body.append(el("h2", "", "날짜를 골라 확인하세요")); return; }
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", `${date(asOf)} 기준`), el("h2", "", selected.reason ? "과거 상태를 확인할 수 없음" : selected.text || selected.summary || "본문 없음"));
     body.append(head);

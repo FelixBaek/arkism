@@ -232,14 +232,14 @@
 
     // ---------------------------------------------------------- groups
     function extractGroup(kit) {
-      const g = kit.group("기억 뽑기", "대화와 파일에서 기억 후보를 만드는 방식이에요. 후보는 검토를 거쳐 기억이 돼요.");
+      const g = kit.group("기억 뽑기");
       const d = S.draft, edit = human() && d;
       const on = d ? d.extraction_enabled !== false : S.eff.extraction_enabled !== false;
-      g.append(kit.line("자동으로 기억 뽑기", on ? "대화와 파일에서 기억 후보를 만들어요." : "멈췄어요. 자동 수집과 서버의 기억 뽑기를 하지 않아요. 직접 저장은 그대로 돼요.",
+      g.append(kit.line("자동으로 기억 뽑기", on ? "" : "멈췄어요. 자동 수집과 서버의 기억 뽑기를 하지 않아요. 직접 저장은 그대로 돼요.",
         edit ? kit.sw(on, "자동으로 기억 뽑기", (next) => { d.extraction_enabled = next; redraw(); }) : readOnly(on ? "켜짐" : "꺼짐")));
       const inherited = S.src.extraction_mode !== "space" ? `물려받기 · ${modeName(S.eff.extraction_mode)}` : "물려받기";
       const mode = edit ? select([["", inherited], ...MODES], d.extraction_mode || "", "뽑는 방식", (v) => { setDraft("extraction_mode", v); redraw(); }) : readOnly(modeName(S.eff.extraction_mode));
-      const modeRow = kit.line("뽑는 방식", "간결하게: 핵심만 · 자세하게: 맥락까지 · 원문 그대로: 말한 그대로 · 직접 쓰기: 아래 안내를 따라요 · 조각 그대로: 글을 나눈 조각마다 후보 하나 (모델 안 씀)", mode);
+      const modeRow = kit.line("뽑는 방식", "", mode);
       g.append(modeRow, origin("extraction_mode", () => { setDraft("extraction_mode", ""); redraw(); }));
       const custom = (d?.extraction_mode || S.eff.extraction_mode) === "custom";
       const guide = edit ? area(d.extraction_instructions, 2000, "뽑을 때 따를 안내", "예: 배포 절차와 고객 요청은 꼭 남기고, 잡담은 빼 주세요.", (v) => setDraft("extraction_instructions", v))
@@ -381,7 +381,7 @@
     const RULE_ERR = { empty: "패턴을 넣어 주세요.", too_long: "패턴이 너무 길어요 (512바이트까지).", unsupported: "서버가 받지 않는 형식이에요 (앞뒤 살피기·되돌아 참조는 못 써요).",
       invalid: "패턴을 읽을 수 없어요. 괄호와 기호를 확인해 주세요.", matches_empty: "빈 글에도 맞는 패턴이라 모든 글을 바꿔 버려요." };
     function defenseGroup(kit) {
-      const g = kit.group("막을 내용", "기억에 들어가기 전에 글을 검사해요. 가리기는 맞는 부분을 [redacted]로 바꾸고, 막기는 저장을 거절해요. 규칙은 사람에게만 보여요.");
+      const g = kit.group("막을 내용");
       if (!human()) { g.append(el("p", "pg-hint", "규칙은 사람 계정에게만 보여요. 어디서 정했는지만 보여 줘요."), origin("defense_rules")); return g; }
       const all = S.eff.defense_rules || [], own = S.stored?.defense_rules || [];
       const inherited = all.slice(0, Math.max(0, all.length - own.length)); // the server lists template rules first, then this space's
@@ -417,7 +417,7 @@
       const sample = el("textarea"); sample.rows = 3; sample.value = S.sample; sample.placeholder = "예: ACC-123456 으로 연락 주세요"; sample.setAttribute("aria-label", "시험해 볼 글");
       const out = el("div", "sp-test-out"); out.setAttribute("role", "status");
       function paintTest() {
-        if (!S.sample.trim()) { out.replaceChildren(el("small", "", "글을 넣으면 규칙을 거친 결과가 바로 보여요.")); return; }
+        if (!S.sample.trim()) { out.replaceChildren(); return; }
         const r = testRules([...inherited, ...rules], S.sample);
         const shown = el("p", "mono", r.text); shown.dataset.noI18n = "";
         if (r.blocked) out.replaceChildren(el("strong", "warn", `막혀요 · ‘${r.blocked}’ 규칙에 걸려 저장하지 않아요.`));
@@ -470,7 +470,7 @@
 
     // 활동 기록: what changes something is always recorded; a space may stop or narrow only the optional reads and searches
     function auditGroup(kit) {
-      const g = kit.group("활동 기록", "누가 언제 무엇을 했는지 남기는 기록이에요. 바꾸는 일은 언제나 남겨요.");
+      const g = kit.group("활동 기록");
       const d = S.draft, edit = human() && d, a = (d ? d.audit : S.eff.audit) || {};
       const on = a.enabled !== false;
       g.append(kit.line("읽기·찾기도 기록하기", on ? "읽고 찾은 일도 남겨요." : "읽기·찾기는 남기지 않아요. 원문 읽기와 바꾸는 일은 그대로 남겨요.",
@@ -487,8 +487,8 @@
     const LABEL_TYPES = [["value", "값 하나"], ["multi-values", "값 여러 개"], ["text", "글 하나"], ["multi-text", "글 여러 개"]];
     const LABEL_KEY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
     function entityGroup(kit) {
-      const g = kit.group("이름 정리", "기억 속 사람·도구·프로젝트 이름을 하나로 모으는 방식이에요. 합치는 일은 내가 정해요.");
-      g.append(...choice(kit, "entity_resolution", RESOLUTION, "같은 이름 찾기", "비슷한 이름을 어떻게 다룰지예요."));
+      const g = kit.group("이름 정리");
+      g.append(...choice(kit, "entity_resolution", RESOLUTION, "같은 이름 찾기", ""));
       g.append(kit.more("자세히 · 이름 종류와 라벨",
         ...flag(kit, "entities_allow_free_form", "라벨 밖의 이름도 받기", "라벨을 정해 두어도 자유로운 이름을 함께 뽑아요."),
         ...flag(kit, "entity_free_types", "새 이름 종류 허용", "사람·도구 같은 기본 종류 밖의 종류도 받아요."),
@@ -539,7 +539,7 @@
     const WEIGHTS = [["exact", "똑같은 글"], ["keyword", "낱말"], ["vector", "뜻"], ["relation", "관계"], ["temporal", "시간"], ["graph", "연결"], ["causal", "원인"], ["semantic", "가까운 뜻"]];
     const CONFLICT = [["attach", "같이 보여 주고 ‘정정 검토 중’ 표시"], ["exclude", "결정할 때까지 빼기"]];
     function recallGroup(kit) {
-      const g = kit.group("기억 찾기", "에이전트가 기억을 찾을 때 쓰는 방법이에요. 에이전트가 따로 정하지 않을 때 이대로 찾아요.");
+      const g = kit.group("기억 찾기");
       const d = S.draft, edit = human() && d;
       const lane = (k) => { const v = d?.lanes?.[k] ?? S.eff.lanes?.[k]; return k === "semantic" ? v === true : v !== false; };
       const rows = LANES.map(([k, title, hint]) => [kit.line(title, hint, edit ? kit.sw(lane(k), title, (next) => { d.lanes = { ...(d.lanes || {}), [k]: next }; redraw(); }) : readOnly(lane(k) ? "켜짐" : "꺼짐")),
@@ -646,7 +646,7 @@
     const LEVELS = [["0", "정하지 않음"], ["1", "1 · 아주 낮게"], ["2", "2"], ["3", "3 · 보통"], ["4", "4"], ["5", "5 · 아주 높게"]];
     const DISPOSITION = [["skepticism", "의심하는 정도", "기억끼리 다르면 얼마나 조심스럽게 말할지"], ["literalism", "글자 그대로 읽는 정도", "기억에 적힌 말을 얼마나 그대로 따를지"], ["empathy", "마음을 헤아리는 정도", "사람의 사정과 기분을 얼마나 살필지"]];
     function reflectGroup(kit) {
-      const g = kit.group("질문에 답하는 방식", "에이전트가 기억을 모아 답할 때(reflect) 따를 목표와 태도예요.");
+      const g = kit.group("질문에 답하는 방식");
       const d = S.draft, edit = human() && d;
       g.append(field("답할 때 지킬 목표", edit ? area(d.reflect_mission, 2000, "답할 때 지킬 목표", "예: 이 저장소의 결정 이유를 짧게, 근거 기억과 함께 알려 줘요.", (v) => setDraft("reflect_mission", v)) : readOnly(S.eff.reflect_mission || "없음")),
         origin("reflect_mission", () => { setDraft("reflect_mission", ""); redraw(); }));
@@ -689,7 +689,7 @@
 
     const INTERVALS = [["", "물려받기"], ["1h", "1시간마다"], ["6h", "6시간마다"], ["24h", "하루마다"], ["168h", "일주일마다"]];
     function deriveGroup(kit) {
-      const g = kit.group("자동 정리 제안", "승인한 기억이 쌓이면 서버 모델이 읽고 관찰·원인·이름 정리를 제안해요. 제안은 내가 승인해야 쓰여요.");
+      const g = kit.group("자동 정리 제안");
       const d = S.draft, edit = human() && d, cur = d ? d.auto_derive || {} : {};
       const on = d && cur.enabled != null ? !!cur.enabled : !!S.eff.auto_derive?.enabled;
       const set = (patchIn) => { const next = { ...(d.auto_derive || {}), ...patchIn }; d.auto_derive = unset(next) ? null : next; redraw(); };
@@ -843,7 +843,7 @@
     // 템플릿: the server's default template (ARKISM_SPACE_DEFAULT_TEMPLATE) sets up a space that has no saved settings yet;
     // its rules and outlines arrive as candidates to review, never active.
     function templateGroup(kit, spaceJob) {
-      const g = kit.group("기본 템플릿", "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 가져온 것은 후보로 들어가요.");
+      const g = kit.group("기본 템플릿");
       const has = Object.values(S.src).some((s) => String(s).includes("template"));
       const b = button("기본 템플릿 가져오기", "", null, async () => {
         if (!(await ask("서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.", "가져오기"))) return;
@@ -866,8 +866,7 @@
       const { workspace_id: w = "", project_id: p = "" } = state.scope || {};
       const ws = el("b", "mono", w || "—"), pj = el("b", "mono", p || "—"); ws.dataset.noI18n = pj.dataset.noI18n = "";
       const kv = (k, v) => { const r = kit.kvRow(k, v); r.classList.add("sp-kv"); return r; }; // labels as wide as they need (German ones are long)
-      kit.side(kit.sideSec("이 공간", kv("작업 공간", ws), kv("프로젝트", pj), kv("저장한 횟수", String(S.revision || 0))),
-        kit.sideNote("값 아래의 작은 글은 그 값이 어디서 왔는지예요: 이 공간에서 정함 · 템플릿에서 옴 · 기본값. ‘기본값으로’를 누르면 이 공간의 값을 지우고 물려받아요."));
+      kit.side(kit.sideSec("이 공간", kv("작업 공간", ws), kv("프로젝트", pj), kv("저장한 횟수", String(S.revision || 0))));
       if (human() && S.stored && S.revision > 0) kit.side(kit.more("자세히 · 모두 물려받기", kit.sideNote("이 공간에서 정한 동작 설정을 모두 지워요. 이름·메모는 남아요."), button("모두 물려받기", "ghost", null, resetAll)));
       if (!S.loaded) return [el("p", "pg-hint", "불러오는 중…"), ...extra];
       if (S.err) return [el("p", "pg-hint warn", S.err), ...extra];

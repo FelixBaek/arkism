@@ -280,11 +280,11 @@ window.ArkismMessenger = (ctx) => {
     if (S.herr) return card(title, ["상태 모름", ""], button("다시 불러오기", "", null, () => void load()), el("p", "mg-note warn", `웹훅을 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.herr)}`));
     const on = S.hooks.filter((h) => h.active).length;
     return card(title, S.hooks.length ? [`${on}개 켜짐`, on ? "on" : ""] : ["없음", ""], null,
-      el("p", "mg-note", "기억 후보가 생기거나 기억이 승인·변경될 때 다른 서비스로 알림을 보내요."), ...S.hooks.map(hookRow), hookForm());
+      ...S.hooks.map(hookRow), hookForm());
   }
   function channelsPanel() {
     const sec = el("section", "v4-side-sec");
-    sec.append(el("h3", "", "연결된 채널"), el("p", "mg-note", "바꾸려면 팀·전문가 상세의 채널 연결에서 해요."));
+    sec.append(el("h3", "", "연결된 채널"));
     // one group per messenger, each under its logo; telegram and slack have one destination each
     const groups = [["디스코드", S.bots.flatMap((b) => (b.channels || []).map((c) => [`#${c.name || c.channel_id}`, c.label || "", (b.missing || []).some((m) => m.channel_id === c.channel_id)]))],
       ["텔레그램", dest("telegram") ? [[dest("telegram").chat_id || "채팅 ID 없음", "알림을 보내는 곳", false, true]] : []],

@@ -403,6 +403,8 @@ button.v4-tr:hover { background: var(--nc-raised); }
   .v4-role > .setting > .v4-role-pick > select { flex: 1; width: auto; }
   .v4-set-space .setting:has(> select) { flex-direction: column; align-items: stretch; gap: 8px; }
   .v4-set-space .setting > select { width: 100%; max-width: none; }
+  .setting:has(> :is(.segment, .zoom-control)) { flex-wrap: wrap; }
+  .setting:has(> :is(.segment, .zoom-control)) > div:first-child { flex: 1 0 auto; }
   .ag-row-top { gap: 6px; }
   .ag-row-top:has(> .ag-update) > .ag-cli { display: none; } /* the new version says enough; the detail shows both */
   .v4-bar .ex-ai-btn { flex: none; white-space: nowrap; }
