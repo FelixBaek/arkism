@@ -633,6 +633,15 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   answers.push(false); await press("가져오기");
 });
 
+test("정보: says what the server saves by itself, and no screen promises that a person approves every memory", async () => {
+  await settings("info");
+  const page = text(app.$("#table"));
+  assert.match(page, /AI가 추론한 교훈·결정 ?위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요 ?일부는 자동 저장/);
+  const { statics, templates } = require("./i18n-extract.js").extract(__dirname);
+  const promises = [...statics.keys(), ...templates.keys()].filter((s) => /검토를 거쳐|승인한 것만 저장|승인해야 기억이|승인한 기억만|후보는 .*승인해야/.test(s));
+  assert.deepEqual(promises, []);
+});
+
 test("모양: theme, font size and zoom apply at once", async () => {
   await settings("appearance");
   await press("어둡게"); await press("크게");

@@ -85,7 +85,7 @@ window.ArkismApiKeys = (() => {
       const name = document.createElement("input");
       name.maxLength = 80;
       name.placeholder = "예: 휴대폰 비서";
-      const access = select([["read", "읽기만 (기억 찾기·프로필)"], ["write", "읽고 쓰기 (기억 남기기는 검토를 거쳐요)"]], "read");
+      const access = select([["read", "읽기만 (기억 찾기·프로필)"], ["write", "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)"]], "read");
       const days = select([["7", "7일"], ["30", "30일"], ["90", "90일"]], "90");
       const user = document.createElement("input");
       user.maxLength = 128;

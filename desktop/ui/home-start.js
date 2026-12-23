@@ -177,7 +177,7 @@
       row(list, "기억 뽑을 모델", "에이전트가 처음 보고하면 여기에 보여요.", ["", "확인 중"]);
     }
     function talkRow(list) {
-      row(list, "평소처럼 대화하기", "에이전트와 평소처럼 대화하면, 대화가 끝나고 몇 분 뒤 기억 후보가 여기 와요. 내가 승인한 것만 저장돼요.", ["", "기다리는 중"]);
+      row(list, "평소처럼 대화하기", "에이전트와 평소처럼 대화하면, 대화가 끝나고 몇 분 뒤 기억 후보가 여기 와요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.", ["", "기다리는 중"]);
     }
     function importRow(list) {
       if (!tauri || state.mode !== "local") return;
@@ -185,7 +185,7 @@
       if (G.found === undefined) { row(list, "기존 지침 파일 가져오기", "에이전트 지침 파일을 살펴보는 중이에요…", ["", "확인 중"]); return; }
       if (!n) { row(list, "기존 지침 파일 가져오기", "가져올 지침 파일이 없어요.", ["", "없음"]); return; }
       const run = button("가져오기", "small", null, () => window.ArkismAgentMemoryImport.run({ invoke: (cmd, args) => tauri.invoke(cmd, args), ask: ctx.ask, notice }).then(() => { G.found = { statements: 0 }; render(false); }));
-      row(list, "기존 지침 파일 가져오기", `에이전트 지침 파일에서 기억 ${n}개를 찾았어요. 가져오면 검토 대기로 가고, 승인한 것만 저장돼요.`, ["", `${n}개`], [run]);
+      row(list, "기존 지침 파일 가져오기", `에이전트 지침 파일에서 기억 ${n}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.`, ["", `${n}개`], [run]);
     }
     function autostartLine() {
       if (typeof G.autostart !== "boolean") return null;
