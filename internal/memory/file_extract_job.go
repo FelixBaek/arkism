@@ -101,6 +101,24 @@ func (s *Service) extractJob(ctx context.Context, tx Tx, scope Scope, id string)
 	return r, err
 }
 
+// documentJobs reads the upload jobs of document docID from the job with id from back to the
+// first one, newest first. History ends where an older job was removed.
+func (s *Service) documentJobs(ctx context.Context, tx Tx, scope Scope, docID, from string) ([]Record, error) {
+	out := []Record{}
+	for id := from; id != "" && len(out) < documentJobChainMax; {
+		r, err := s.extractJob(ctx, tx, scope, id)
+		if errors.Is(err, ErrNotFound) || err == nil && r.FileExtract.Document != docID {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+		id = r.FileExtract.Previous
+	}
+	return out, nil
+}
+
 // GetFileExtractJob shows a job's progress; chunk text never leaves the server. The
 // owner's poll of a job waiting on a provider batch resumes following it in the background.
 func (s *Service) GetFileExtractJob(ctx context.Context, token string, scope Scope, id string) (FileExtractJobView, error) {
@@ -235,6 +253,9 @@ func (s *Service) runExtractJob(ctx context.Context, token string, d Decision, r
 		observeOperation(fileExtractJobKind, cmp.Or(runErr, err), time.Since(start))
 	}(time.Now())
 	job := r.FileExtract
+	if job.known, err = s.knownClaims(ctx, r.Scope, job); err != nil {
+		return s.failExtractJob(ctx, r, err)
+	}
 	var answers map[int]ExtractPreviewResult
 	if b := s.extractBatcher(ctx, r.Scope, job); b != nil {
 		answers, err = s.extractBatchAnswers(ctx, token, d, r.Scope, b, job)
@@ -257,7 +278,8 @@ func (s *Service) runExtractJob(ctx context.Context, token string, d Decision, r
 		if runErr != nil {
 			return s.failExtractJob(ctx, r, runErr)
 		}
-		job.CandidatesCreated += len(ids)
+		job.CandidatesCreated += job.newCandidates(ids)
+		job.Delta.stillGiven(ids)
 		job.Skipped = append(job.Skipped, skipped...)
 		job.Chunks[job.Next].Text, job.Chunks[job.Next].Candidates = "", ids
 		job.Next++

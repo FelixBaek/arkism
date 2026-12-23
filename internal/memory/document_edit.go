@@ -198,7 +198,7 @@ func (s *Service) EditDocumentTags(ctx context.Context, token, id string, in Doc
 	if err != nil {
 		return out, err
 	}
-	for _, cid := range documentCandidateIDs(*job.FileExtract) {
+	for _, cid := range documentCandidateIDs([]Record{job}) {
 		kind, err := s.tagDocumentCandidate(ctx, token, d, in, cid)
 		if err != nil {
 			return out, err
@@ -215,12 +215,15 @@ func (s *Service) EditDocumentTags(ctx context.Context, token, id string, in Doc
 	return out, nil
 }
 
-func documentCandidateIDs(j FileExtractJob) []string {
-	ids := []string{}
-	for _, ch := range append(slices.Clone(j.Kept), j.Chunks...) {
-		for _, id := range ch.Candidates {
-			if !slices.Contains(ids, id) {
-				ids = append(ids, id)
+// documentCandidateIDs lists each candidate the upload jobs gave once, in job order.
+func documentCandidateIDs(jobs []Record) []string {
+	ids, seen := []string{}, map[string]bool{}
+	for _, r := range jobs {
+		for _, ch := range append(slices.Clone(r.FileExtract.Kept), r.FileExtract.Chunks...) {
+			for _, id := range ch.Candidates {
+				if !seen[id] {
+					ids, seen[id] = append(ids, id), true
+				}
 			}
 		}
 	}
@@ -329,7 +332,7 @@ func (s *Service) ReprocessDocument(ctx context.Context, token, id string, in Wi
 	}
 	fresh, _, delta := diffExtractChunks(nil, chunks)
 	// The new round keeps the document's settings and options; its progress starts over.
-	plan := FileExtractJob{Label: j.Label, Document: id, Ref: j.Ref, Chunks: fresh, Delta: delta, Settings: j.Settings, Options: j.Options, Zone: j.Zone, Language: j.Language}
+	plan := FileExtractJob{Label: j.Label, Document: id, Ref: j.Ref, Chunks: fresh, Delta: delta, Settings: j.Settings, Options: j.Options, Zone: j.Zone, Language: j.Language, Reprocess: true}
 	return s.launchExtract(ctx, token, d, in.Scope, plan, FileMemoriesResult{Skipped: []ExtractSkip{}}, fileExtractSyncChunks)
 }
 
@@ -405,7 +408,7 @@ type DocumentDeleteResult struct {
 	Jobs       int    `json:"jobs"`
 }
 
-// documentJobChainMax bounds the upload history a delete walks.
+// documentJobChainMax bounds the upload history that is read back.
 const documentJobChainMax = 1000
 
 // DeleteExtractDocument removes a document and its upload jobs. Its waiting
@@ -429,7 +432,7 @@ func (s *Service) DeleteExtractDocument(ctx context.Context, token, id string, i
 	if job.Status != JobStatusDone && job.Status != JobStatusFailed {
 		return out, ErrConflict
 	}
-	if err := s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs(*job.FileExtract), &out); err != nil {
+	if err := s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs([]Record{job}), &out); err != nil {
 		return out, err
 	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -481,23 +484,11 @@ func (s *Service) rejectDocumentCandidates(ctx context.Context, token string, sc
 // deleteDocumentJobChain deletes the upload jobs of document id, newest first,
 // and returns how many it deleted.
 func (s *Service) deleteDocumentJobChain(ctx context.Context, tx Tx, scope Scope, id, jobID string) (int, error) {
-	deleted := 0
-	for next, n := jobID, 0; next != "" && n < documentJobChainMax; n++ {
-		r, e := s.extractJob(ctx, tx, scope, next)
-		if errors.Is(e, ErrNotFound) {
-			break
+	jobs, err := s.documentJobs(ctx, tx, scope, id, jobID)
+	for i, r := range jobs {
+		if err = tx.Delete(ctx, "jobs", scope, r.ID, r.Revision); err != nil {
+			return i, err
 		}
-		if e != nil {
-			return deleted, e
-		}
-		if r.FileExtract.Document != id {
-			break
-		}
-		if e = tx.Delete(ctx, "jobs", scope, r.ID, r.Revision); e != nil {
-			return deleted, e
-		}
-		deleted++
-		next = r.FileExtract.Previous
 	}
-	return deleted, nil
+	return len(jobs), err
 }

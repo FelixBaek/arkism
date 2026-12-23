@@ -210,12 +210,20 @@ type FileExtractDelta struct {
 	RemovedSources  []FileExtractRemoved `json:"removed_sources" bson:"removed_sources"`
 }
 
-// FileExtractRemoved is a chunk of the last upload that is gone now; its
-// candidates (an approved candidate keeps its id as a memory) stay as they are.
+// FileExtractRemoved is a chunk of the last upload that is gone now; its candidates the new
+// text does not give again (an approved candidate keeps its id as a memory) stay as they are.
 type FileExtractRemoved struct {
 	Locator      string   `json:"locator" bson:"locator"`
 	Source       Ref      `json:"source" bson:"source"`
 	CandidateIDs []string `json:"candidate_ids" bson:"candidate_ids"`
+}
+
+// stillGiven takes ids out of the removed chunks' candidates: the new text gives the same facts.
+func (d *FileExtractDelta) stillGiven(ids []string) {
+	for i := range d.RemovedSources {
+		gone := &d.RemovedSources[i].CandidateIDs
+		*gone = slices.DeleteFunc(*gone, func(id string) bool { return slices.Contains(ids, id) })
+	}
 }
 
 // FileExtractChunk is one model request's worth of text and where it came from.
@@ -261,11 +269,15 @@ type FileExtractJob struct {
 	// to its new candidates.
 	Ref  string   `json:"-" bson:"ref,omitempty"`
 	Tags []string `json:"tags,omitempty" bson:"tags,omitempty"`
+	// Reprocess: a person asked for every chunk to be read again, not for what changed.
+	Reprocess bool `json:"-" bson:"reprocess,omitempty"`
 	// docOwner and sourceRef are set only while a connector or URL import plans a document (never
 	// stored): docOwner names the person whose document it is when another principal runs the sync,
 	// and sourceRef is the evidence provenance (e.g. url:https://...) instead of file:<label>.
 	docOwner  string
 	sourceRef string
+	// known is set while the job runs: the facts of the document's earlier uploads (knownClaims).
+	known map[string]string
 }
 
 // zone is the job's time zone; the server's for a job queued before zones were stored.
@@ -950,7 +962,7 @@ func (s *Service) extractStored(ctx context.Context, token string, d Decision, s
 	if appendText {
 		chunks = appendExtractChunks(prev, chunks)
 	}
-	if round != "" { // a reprocess round extracts every chunk again under new event ids
+	if plan.Reprocess = round != ""; plan.Reprocess { // every chunk is extracted again under new event ids
 		prev = nil
 		for i := range chunks {
 			chunks[i].Round = round
@@ -1002,7 +1014,7 @@ func (s *Service) launchExtract(ctx context.Context, token string, d Decision, s
 	if err != nil {
 		return FileMemoriesResult{}, err
 	}
-	out.Status, out.CandidatesCreated, out.Skipped = r.Status, r.FileExtract.CandidatesCreated, r.FileExtract.Skipped
+	out.Status, out.CandidatesCreated, out.Skipped, out.Delta = r.Status, r.FileExtract.CandidatesCreated, r.FileExtract.Skipped, &r.FileExtract.Delta
 	return out, nil
 }
 
@@ -1090,23 +1102,79 @@ func (s *Service) captureChunk(ctx context.Context, token string, d Decision, sc
 	return slices.DeleteFunc(ids, func(id string) bool { return id == "" }), append(res.Skipped, more...), err
 }
 
-// captureExtracted hands claims to Capture, which dedupes and screens them and
-// only ever creates candidates; one event per chunk makes a retry a no-op. The ids
-// are aligned with claims ("" where none was created). The item's timestamp is the
+// claimTextKey is a fact by its words alone: the model may label the same fact with another kind.
+func claimTextKey(scope Scope, text string) string {
+	return candidateNormalizedKey(Record{Scope: scope, Text: text})
+}
+
+// knownClaims are the facts the document's earlier uploads already gave, each with its
+// candidate. Capture cannot match them: a changed chunk is new evidence, so its unchanged facts
+// would come back for review. A rejected fact stays rejected, but a reprocess offers again
+// whatever no longer stands.
+func (s *Service) knownClaims(ctx context.Context, scope Scope, job *FileExtractJob) (map[string]string, error) {
+	jobs, err := s.documentJobs(ctx, s.Repo, scope, job.Document, job.Previous)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]string{}
+	for _, id := range documentCandidateIDs(jobs) {
+		cand, err := s.Repo.Get(ctx, "memory_candidates", scope, id)
+		if errors.Is(err, ErrNotFound) || err == nil && cand.ContentErased {
+			continue
+		}
+		stands := !job.Reprocess
+		if err == nil && job.Reprocess {
+			stands, err = s.captureTargetLive(ctx, scope, id)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if key := claimTextKey(scope, cand.Text); stands && known[key] == "" { // the newest upload's wins
+			known[key] = id
+		}
+	}
+	return known, nil
+}
+
+// newCandidates counts the ids that no earlier upload of the document gave.
+func (j *FileExtractJob) newCandidates(ids []string) int {
+	earlier := map[string]bool{}
+	for _, id := range j.known {
+		earlier[id] = true
+	}
+	n := 0
+	for _, id := range ids {
+		if !earlier[id] {
+			n++
+		}
+	}
+	return n
+}
+
+// captureExtracted hands claims the document did not give before to Capture, which dedupes and
+// screens them and only ever creates candidates; one event per chunk makes a retry a no-op. The
+// ids are aligned with claims ("" where none was created). The item's timestamp is the
 // event time, its labels go on every claim.
 func (s *Service) captureExtracted(ctx context.Context, token string, scope Scope, plan *FileExtractJob, ch FileExtractChunk, claims []ExtractedClaim) ([]string, []ExtractSkip, error) {
-	if len(claims) == 0 {
-		return nil, nil, nil
+	ids, at := make([]string, len(claims)), []int{} // at: the position in claims of each claim sent
+	for i, c := range claims {
+		if ids[i] = plan.known[claimTextKey(scope, c.Content)]; ids[i] == "" {
+			at = append(at, i)
+		}
+	}
+	if len(at) == 0 {
+		return ids, nil, nil
 	}
 	gen := Generator{Model: "none", PromptVersion: extractChunksVersion, PipelineVersion: fileExtractPipelineVersion}
 	if plan.Settings.Mode != spaceExtractChunks {
 		gen = s.extractLLM().Generator()
 		gen.PromptVersion, gen.PipelineVersion = fileExtractPromptVersion, fileExtractPipelineVersion
 	}
-	at, o := plan.refTime().UTC(), plan.Options
+	written, o := plan.refTime().UTC(), plan.Options
 	in := CaptureInput{Scope: scope, Generator: &gen, zone: plan.zone(),
-		Event: CaptureEvent{ID: extractEventID(ch), Type: "backfill", OriginProduct: "arkism", OccurredAt: &at}}
-	for _, c := range claims {
+		Event: CaptureEvent{ID: extractEventID(ch), Type: "backfill", OriginProduct: "arkism", OccurredAt: &written}}
+	for _, i := range at {
+		c := claims[i]
 		confidence := c.Confidence
 		in.Claims = append(in.Claims, CaptureClaim{Subject: "file-extract", Text: c.Content, Kind: c.Kind, Basis: "inferred", Confidence: &confidence,
 			Reason:     ch.Locator + ": " + runeCutString(extractSpaces(c.EvidenceQuote), fileExtractQuoteRunes),
@@ -1119,9 +1187,9 @@ func (s *Service) captureExtracted(ctx context.Context, token string, scope Scop
 	if err != nil {
 		return nil, nil, err
 	}
-	ids, skipped := make([]string, len(claims)), []ExtractSkip{}
+	skipped := []ExtractSkip{}
 	for i, item := range res.Items {
-		ids[i] = item.CandidateID
+		ids[at[i]] = item.CandidateID
 		if item.CandidateID == "" {
 			skipped = append(skipped, ExtractSkip{Locator: ch.Locator, Reason: item.Status + ":" + item.Reason})
 		}

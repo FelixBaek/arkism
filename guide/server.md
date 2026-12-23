@@ -434,6 +434,9 @@ wiki. What a person approves and how is described in
    `POST /v1/files/memories/documents/{id}/reprocess` (the uploader) reads a
    finished document again from its stored evidence; it spends model calls
    like an upload and only creates candidates.
+   When a document is uploaded again or its text is edited, a fact it already
+   gave does not come back for review, whether it was approved, rejected or
+   still waits. A reprocess offers a rejected or deleted fact once more.
    `DELETE /v1/files/memories/documents/{id}` (people only) removes a document
    and its upload jobs, rejects its waiting candidates (audited) and leaves
    approved memories and their evidence in place. An agent's document list
