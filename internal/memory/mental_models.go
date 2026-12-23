@@ -291,7 +291,11 @@ func (s *Service) CreateMentalModel(ctx context.Context, token string, in Mental
 		MentalModel: &MentalModelData{Title: strings.TrimSpace(in.Title), Query: strings.TrimSpace(in.Query), Refresh: in.Refresh, Folder: mentalModelFolder(in)}}
 	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 		if status == obsProposed {
-			if err := proposalCapReached(ctx, tx, in.Scope, colMentalModels, mmProposedMax); err != nil {
+			open, found, err := openProposal(ctx, tx, r, colMentalModels, mmProposedMax, func(a, b Record) bool {
+				return structuredText(a.MentalModel) == structuredText(b.MentalModel) // title, query, refresh and folder: a proposal has no summary yet
+			})
+			if err != nil || found {
+				r = open
 				return err
 			}
 		}

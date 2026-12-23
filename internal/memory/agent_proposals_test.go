@@ -5,6 +5,7 @@ package memory
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,19 +38,45 @@ func TestAgentDirectiveProposalAppliesOnlyAfterAPersonSaves(t *testing.T) {
 	if err != nil || !got.Active || got.Proposed {
 		t.Fatal("a person's save approves", got, err)
 	}
-	for i := 1; i < directiveProposedMax; i++ {
-		if _, err = f.svc.CreateDirective(testCtx, f.agent, directiveInput("t", "rule", "both", 1)); err != nil {
+	for i := range directiveProposedMax { // the cap counts only open proposals: the approved one is not among them
+		if _, err = f.svc.CreateDirective(testCtx, f.agent, directiveInput(fmt.Sprint("t", i), "rule", "both", 1)); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	if _, err = f.svc.CreateDirective(testCtx, f.agent, directiveInput("t", "rule", "both", 1)); err != nil {
-		t.Fatal("cap counts only open proposals", err)
-	}
-	if _, err = f.svc.CreateDirective(testCtx, f.agent, directiveInput("t", "rule", "both", 1)); !errors.Is(err, ErrConflict) {
+	if _, err = f.svc.CreateDirective(testCtx, f.agent, directiveInput("one more", "rule", "both", 1)); !errors.Is(err, ErrConflict) {
 		t.Fatal("proposal cap", err)
 	}
 	if _, err = f.svc.CreateDirective(testCtx, f.human, directiveInput("t", "rule", "both", 1)); err != nil {
 		t.Fatal("people are not held by the proposal cap", err)
+	}
+}
+
+// An agent that proposes the same thing again gets the proposal that already waits for a person.
+func TestAgentRepeatedProposalIsNotQueuedTwice(t *testing.T) {
+	f := newFixture(t)
+	directive := func(token, rule string) string {
+		v, err := f.svc.CreateDirective(testCtx, token, directiveInput("Units", rule, "both", 5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.ID
+	}
+	first := directive(f.agent, "Use metric units.")
+	if again := directive(f.agent, "Use metric units."); again != first || len(f.repo.rows(colDirectives)) != 1 {
+		t.Fatal("queued twice", first, again)
+	}
+	if directive(f.agent, "Use SI units.") == first || directive(f.human, "Use metric units.") == first {
+		t.Fatal("another rule, or a person's own directive, took the open proposal")
+	}
+	model := func(query string) string {
+		v, err := f.svc.CreateMentalModel(testCtx, f.agent, MentalModelInput{Scope: scopeA, Title: "Deploys", Query: query, Refresh: MentalModelRefresh{Mode: "manual"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.ID
+	}
+	if a := model("deploy order"); model("deploy order") != a || model("rollback order") == a {
+		t.Fatal("mental model proposals")
 	}
 }
 

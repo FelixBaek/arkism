@@ -141,6 +141,15 @@ func (s *Service) CreateDirective(ctx context.Context, token string, in Directiv
 		Text: strings.TrimSpace(in.Rule), Tags: in.Tags, Directive: &Directive{Title: strings.TrimSpace(in.Title), Priority: in.Priority, AppliesTo: in.AppliesTo},
 		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
 	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
+		if status == obsProposed {
+			open, found, err := openProposal(ctx, tx, r, colDirectives, directiveProposedMax, func(a, b Record) bool {
+				return a.Text == b.Text && slices.Equal(a.Tags, b.Tags) && structuredText(a.Directive) == structuredText(b.Directive)
+			})
+			if err != nil || found {
+				r = open
+				return err
+			}
+		}
 		return insertDirective(ctx, tx, r, d.PrincipalID)
 	})
 	if err != nil {
@@ -149,17 +158,11 @@ func (s *Service) CreateDirective(ctx context.Context, token string, in Directiv
 	return viewDirective(r), nil
 }
 
-// insertDirective stores a new directive once its status has room: an active one
-// within the directive capacity, a proposed one within the open-proposal cap.
+// insertDirective stores a new directive; an active one needs room within the directive capacity.
 func insertDirective(ctx context.Context, tx Tx, r Record, actor string) error {
 	if r.Status == statusActive {
 		if e := checkDirectiveCapacity(ctx, tx, r.Scope, actor, ""); e != nil {
 			return e
-		}
-	}
-	if r.Status == obsProposed {
-		if err := proposalCapReached(ctx, tx, r.Scope, colDirectives, directiveProposedMax); err != nil {
-			return err
 		}
 	}
 	if err := tx.Insert(ctx, colDirectives, r); err != nil {
@@ -397,20 +400,24 @@ func directiveRule(r Record) DirectiveRule {
 	return DirectiveRule{ID: r.ID, Title: r.Directive.Title, Rule: r.Text, Priority: r.Directive.Priority}
 }
 
-// proposalCapReached refuses an agent proposal once a scope holds limit open ones of a
-// collection. It counts inside the insert's serializable transaction, so two racing
-// proposals cannot both take the last slot (one is retried and then sees the other).
-func proposalCapReached(ctx context.Context, tx Tx, scope Scope, col string, limit int) error {
+// openProposal is the open proposal of the scope that already says what next does, so a repeated
+// call does not queue it for a person twice. Otherwise it refuses next once the scope holds limit
+// open ones. It reads inside the insert's serializable transaction, so two racing proposals cannot
+// both take the last slot (one is retried and then sees the other).
+func openProposal(ctx context.Context, tx Tx, next Record, col string, limit int, same func(a, b Record) bool) (Record, bool, error) {
 	lister := listerOf(ctx, tx)
 	if lister == nil {
-		return ErrUnavailable
+		return Record{}, false, ErrUnavailable
 	}
-	open, err := lister.ListRecordsByStatus(ctx, scope, col, obsProposed, limit)
+	open, err := lister.ListRecordsByStatus(ctx, next.Scope, col, obsProposed, limit)
 	if err != nil {
-		return err
+		return Record{}, false, err
+	}
+	if i := slices.IndexFunc(open, func(r Record) bool { return same(r, next) }); i >= 0 {
+		return open[i], true, nil
 	}
 	if len(open) >= limit {
-		return ErrConflict
+		return Record{}, false, ErrConflict
 	}
-	return nil
+	return Record{}, false, nil
 }

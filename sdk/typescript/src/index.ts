@@ -1157,7 +1157,7 @@ export class ArkismClient {
   getV1Directives(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "limit"?: number; "cursor"?: string }): Promise<DirectiveList> {
     return this.request("GET", `/v1/directives`, query, undefined);
   }
-  /** POST /v1/directives — Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope) */
+  /** POST /v1/directives — Create a directive (write:directives; a person's is stored as asked, an agent's is always stored inactive with proposed=true until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it) */
   postV1Directives(body: DirectiveInput): Promise<Directive> {
     return this.request("POST", `/v1/directives`, undefined, body);
   }
@@ -2925,9 +2925,9 @@ export class ArkismClient {
   getV1MentalModels(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "status"?: "active" | "proposed"; "cursor"?: string; "limit"?: number }): Promise<unknown> {
     return this.request("GET", `/v1/mental-models`, query, undefined);
   }
-  /** POST /v1/mental-models — Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope) */
-  postV1MentalModels(body: (WireRequestMentalModelInput)): Promise<unknown> {
-    return this.request("POST", `/v1/mental-models`, undefined, body);
+  /** POST /v1/mental-models — Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope; repeating an open proposal returns it) */
+  postV1MentalModels(): Promise<unknown> {
+    return this.request("POST", `/v1/mental-models`, undefined, undefined);
   }
   /** GET /v1/mental-models/{id} — One mental model */
   getV1MentalModelsById(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
