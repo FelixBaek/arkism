@@ -1749,10 +1749,11 @@ func callTool(name, argsAny any) (host.Obj, error) {
 	case "code_search_symbols", "code_callers", "code_callees", "code_impact":
 		value, err = callCodeGraph(n, args)
 	case "refresh_skills", "router_status":
-		var res map[string]any
-		if res, err = routerRequest("/readyz", nil); err == nil {
-			value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
+		res, down := routerRequest("/readyz", nil)
+		if down != nil {
+			return nil, routerNotReady{down}
 		}
+		value = host.Obj{{Key: "ready", Value: res["status"] == "ready"}, {Key: "source", Value: "arkism"}}
 	default:
 		return nil, errors.New("unknown tool")
 	}
