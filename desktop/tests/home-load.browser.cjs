@@ -68,9 +68,8 @@ async function overview(page) {
     assert.ok(home.includes("기억 추출이 15일째 멈췄어요") && !home.includes("360시간"), "long stall in days");
     // #189: an agent the finished report leaves out is not connected, not checking
     await shot(page, "partial-home");
-    // Home lists only agents the server sees running (58255469), so a left-out one is not shown as checking or working
-    await page.locator(".home-agent").first().waitFor();
-    assert.equal(await page.locator(".home-agent", { hasText: "OpenCode" }).count(), 0, "OpenCode is not listed as working");
+    // Home names no agents at all: the connection card is their one place
+    assert.ok(!home.includes("OpenCode"), "OpenCode is not listed as working");
     const stalled = await overview(page);
     await shot(page, "partial-overview");
     assert.ok(stalled.includes("15일째 멈춤") && !stalled.includes("360시간"), "overview stall in days");
@@ -85,7 +84,8 @@ async function overview(page) {
     await page.evaluate(() => { window.__fail = ["/v1/memories"]; });
     await page.locator("#status-toggle").click();
     await page.locator('.nav-item[data-menu="home"]').click();
-    await page.getByRole("button", { name: "다시 불러오기" }).first().click();
+    // a save in a popped-out window asks this one for a full reload
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "arkism.popout-saved" })));
     await page.waitForFunction(() => document.body.innerText.includes("서버에 문제가 생겼어요"));
     await page.locator("#status-toggle").click();
     const claude = await page.locator('#status-agents [data-agent="claude_code"] .st-badge').innerText();
@@ -103,8 +103,7 @@ async function overview(page) {
     assert.ok(!home.includes("멈췄어요") && !home.includes("검토할 기억 0개") && !home.includes("지금은 확인할 일이 없어요"), "no stall, zero count or all-clear after a failed load");
     await shot(page, "failed-home");
     assert.equal(times(home, "서버가 요청을 처리하지 못했어요"), 1, "the error sentence shows once");
-    const summary = await page.locator(".home-nums").innerText();
-    assert.ok(!/먼저 확인\s*0/.test(summary) && !home.includes("새 일이 생기면 여기에 모여요"), `summary counts unknown: ${summary}`);
+    assert.ok(!/먼저 확인\s*0/.test(home), "no zero to-do count after a failed load");
     await page.getByRole("button", { name: "전체 항목 보기" }).click();
     await page.waitForTimeout(200);
     assert.ok(!(await page.locator("#table").innerText()).includes("확인할 일이 없어요"), "전체 항목 keeps the error");

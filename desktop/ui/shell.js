@@ -85,6 +85,7 @@ window.ArkismShell = (ctx) => {
     const tab = MENUS[key].tabs.length > 1 && MENUS[key].tabs.find((t) => t[3]());
     if (tab) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
     $("#location-bar").replaceChildren(...where);
+    const left = box.scrollLeft;
     box.replaceChildren(...tabs.map(([id, , open, active, n]) => {
       const t = el("button", `area-tab${active() ? " active" : ""}`);
       t.type = "button";
@@ -97,6 +98,10 @@ window.ArkismShell = (ctx) => {
       t.addEventListener("click", () => { state.menu = key; open(); });
       return t;
     }));
+    // on a phone the tabs are one line that scrolls sideways: keep its place, and keep the open tab in sight
+    box.scrollLeft = left;
+    const on = box.querySelector(".active");
+    if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - 24;
   }
 
   // Left rail: a menu opens its first tab.

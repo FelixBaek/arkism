@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Arkism</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/PlexKR-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -157,7 +157,6 @@
         <button id="status-toggle" class="rail-tool" type="button" aria-expanded="false" aria-controls="status-card" aria-label="Connection" title="Connection"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><i id="status-dot" class="dot" hidden></i><span id="status-badge" class="sr-only">자세히</span></button>
       </div>
       </div>
-      <div class="rail-art" id="rail-art" aria-hidden="true"></div>
     </aside>
 
     <main class="main">
@@ -206,7 +205,7 @@
             <div id="start-mode-body" class="start-mode-body" hidden></div>
           </div>
           <div id="unlock-box" class="unlock-box">
-            <div id="web-signin" class="unlock-actions" hidden><button id="web-signin-button" class="btn primary" type="button">Google로 로그인</button></div>
+            <div id="web-signin" class="unlock-actions" hidden><button id="web-signin-button" class="btn primary" type="button">Google로 로그인</button><button id="web-token-link" class="unlock-link" type="button" aria-expanded="false">접속 토큰으로 로그인</button></div>
             <div id="ssh-form"></div>
             <output id="ssh-test-result" class="unlock-hint"></output>
             <p id="unlock-error" class="form-error" role="alert"></p>

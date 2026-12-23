@@ -196,32 +196,35 @@ test("storage quota does not hide a successful installation or undo a dismissal"
   }
 });
 
-test("Home's 다시 불러오기 link reads the lists again and leaves the sub-pages", async () => {
+// 새 스킬 제안 받기 sits in 설치 on Skills; Home itself carries only its lists.
+const askSkills = async () => {
+  closeDialogs(); await app.click('.nav-item[data-menu="skills"]', 100);
+  const install = byText("button", /^설치$/); assert.ok(install, "no 설치 on Skills"); await app.click(install, 100);
+  return byText("dialog[open] .install-way", /AI에게 새 스킬 제안 받기/);
+};
+
+test("Home shows only its to-do lists: no picture, no week cards, no side column", async () => {
   await home();
-  // Figma 1583:89751: 분석 상태 · 다시 분석 · 다시 불러오기 left of 전체 항목 보기
-  assert.match(t(app.$("#head-actions")), /아직 분석 안 함|분석 중…| 분석 · 다시 분석 · 다시 불러오기/);
-  const reload = byText("#head-actions button", /^다시 불러오기$/);
-  assert.ok(reload, "no 다시 불러오기 on Home");
-  const reads = () => app.apiCalls.filter(([m, p]) => m === "GET" && /^\/v1\/memories(\?|$)/.test(p)).length;
-  const before = reads();
-  await app.click(reload, 1000);
-  assert.ok(reads() > before, "다시 불러오기 reads memories again");
-  await app.click("#home-all", 300);
-  assert.equal(app.$("#head-actions").children.length, 0, "전체 항목 has no Home-only buttons");
+  assert.equal(app.$("#head-actions").children.length, 0);
+  assert.equal(app.$("#detail").children.length, 0);
+  assert.equal(app.$(".home-week"), null);
+  assert.equal(app.$$(".home-col").length, 2);
+  assert.ok(app.$("#app").classList.contains("home-plain"));
+  await app.click(app.$(".home-first .todo-item"), 200);
+  assert.ok(!app.$("#app").classList.contains("home-plain"), "a picked row brings its detail back");
   await home();
 });
 
-test("다시 분석 asks the AI for new skills, and a broken answer or failure is a notice", async () => {
-  await home();
-  const again = () => byText("#head-actions button", /^다시 분석$/);
-  assert.ok(again());
-  await app.click(again(), 0);
+test("새 스킬 제안 받기 asks the AI for new skills, and a broken answer or failure is a notice", async () => {
+  const again = await askSkills();
+  assert.ok(again);
+  await app.click(again, 0);
   await app.settle(61000); // past a minute the wait notice says it is slow
   await waitNotice(/새 스킬 제안 \d+개|반복 요청이 없어요/);
   assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && p === "/v1/crew/assists" && /"suggest"/.test(b)));
   for (const [answer, re] of [[{ status: "done", output: "[not json]" }, /AI 답을 읽지 못했어요/], [{ status: "done", output: "[]" }, /반복 요청이 없어요/], [{ status: "failed", error: "boom" }, /AI가 답하지 못했어요/]]) {
     hook = (a) => (a.path.startsWith("/v1/crew/assists/") ? json(200, { crew_assist: answer }) : null);
-    await home(); await app.click(again(), 0);
+    await app.click(await askSkills(), 0);
     await waitNotice(re);
     assert.match(t(app.$("#notice")), re);
   }
@@ -237,8 +240,8 @@ test("Home discards a pending suggestion after switching projects and restores o
   const other = { ...state.scope, project_id: "synthetic-other" }, original = state.scope;
   let finish;
   hook = a => a.path.startsWith("/v1/crew/assists/") ? new Promise(resolve => { finish = resolve; }) : null;
+  (await askSkills()).click();
   await home();
-  byText("#head-actions button", /^다시 분석$/).click();
   for (let i = 0; !finish && i < 20; i++) await app.settle(1000, 5);
   try {
     assert.ok(finish, "the earlier request reached its poll");

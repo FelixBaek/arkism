@@ -51,14 +51,14 @@ test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인
   assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
 });
 
-test("Skills shows the routing flow; 사용량 is off the menu but still opens from home and lights Skills", async () => {
+test("Skills shows the routing flow; 사용량 is off the menu but still opens and lights Skills", async () => {
   await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
   assert.equal(app.$$("#controls .v4s-flow-steps li").length, 5, "스킬 처리 흐름: five steps");
   // 지식·관리·사용량 left the menu but keep their screens. 관리 opens from 설정 › 역할별 모델, which this preview server does not draw.
-  await app.click(app.$('.nav-item[data-menu="home"]'), 50);
-  const stat = app.$("#table .home-stat") || app.$(".home-stat");
-  assert.ok(stat, "home keeps its 이번 주 cards");
-  await app.click(stat, 60);
+  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
+  await app.click(app.$$("#controls button").find((b) => app.dom.text(b) === "한눈에"), 50);
+  await app.click(app.$$("#table .ov-chip").find((c) => /사용량/.test(app.dom.text(c))), 50);
+  await app.click(app.$$("dialog[open] button").find((b) => app.dom.text(b) === "사용량 화면으로"), 60);
   assert.equal(app.$(".nav-item.active").dataset.menu, "skills", "사용량 lights Skills, its menu before the split");
   assert.equal(app.$$("#area-tabs .area-tab").length, 0, "no tab line on 사용량");
 });

@@ -1421,18 +1421,8 @@ export function startApp() {
       box.replaceChildren(button("다시 불러오기", "", "arrows-clockwise", originals.reload));
     } else if (state.view === "memories") {
       box.replaceChildren(); // 기억 추가 sits in the list toolbar
-    } else if (state.view === "todo" && homePage().kind !== "home") {
-      box.replaceChildren(); // 시작하기 and the sub-pages (새 기억 확인 …) carry their own actions
     } else if (state.view === "todo") {
-      // Figma 1583:89751: when the skills were last analyzed · 다시 분석 · 다시 불러오기, left of 전체 항목 보기
-      const at = suggestions().at;
-      const line = el("span", "home-status");
-      const link = (label, fn) => { const b = el("button", "link-btn", label); b.type = "button"; b.addEventListener("click", fn); return b; };
-      const analyzing = !!analysisOwner && skillPrefs.current() === analysisOwner;
-      const ask = link("다시 분석", analyze); ask.disabled = analyzing || !homeOwner() || !state.caps?.actions?.read_memories;
-      // Home already refreshes on focus and every 10s (visibleSync); 다시 불러오기 is the manual way for the impatient.
-      line.append(icon("clock-counter-clockwise"), el("span", "", analyzing ? "분석 중…" : at ? `${ago(at)} 분석` : "아직 분석 안 함"), " · ", ask, " · ", link("다시 불러오기", loadAll));
-      box.replaceChildren(line);
+      box.replaceChildren(); // Home refreshes on focus and every 10s (visibleSync); 새 스킬 제안 받기 is in 설치
     } else if (state.view === "images") {
       box.replaceChildren(state.promptRun ? button("이 프롬프트로 만들기", "primary", null, (e) => imageViews.runPrompt(e.currentTarget)) : button("프롬프트 추가", "primary", null, () => imageViews.openPromptEditor(null)));
     } else if (state.view === "design") {
@@ -1585,25 +1575,10 @@ export function startApp() {
   function pickTodo(id) { state.selected = id; render(); openDetail(); }
   function homeBack() { state.selected = null; state.todoAll = false; $("#app").classList.remove("detail-open"); render(); }
 
-  // Parts of the shared frame only 홈 uses: the picture on top, ← 홈, and 전체 항목 보기 on the title row.
+  // Parts of the shared frame only 홈 uses: ← 홈, and 전체 항목 보기 on the title row.
   function homeFrame(page) {
     const head = $(".main > .page-head");
-    let hero = $("#home-hero");
-    if (!hero) {
-      hero = el("section", "home-hero");
-      hero.id = "home-hero";
-      hero.setAttribute("aria-hidden", "true");
-      const words = el("div", "home-hero-words");
-      const big = el("p", "home-hero-title");
-      big.append(el("span", "", "Every thought,"), el("span", "", "a new beginning."));
-      words.append(el("p", "home-hero-kicker", "THE ART OF REMEMBERING"), big);
-      const art = el("div", "home-hero-art");
-      const img = el("img"); img.src = "img/arkism-art-hero.svg"; img.alt = ""; img.width = 310; img.height = 187;
-      const cap = el("div", "home-hero-cap");
-      cap.append(el("span", "fig", "FIG. 01"), el("span", "", "TRIANGLES OF THOUGHT"));
-      art.append(img, cap);
-      hero.append(words, art);
-      head.before(hero, el("div", "home-hero-line"));
+    if (!$("#home-back")) {
       const back = el("button", "home-back", "← 홈");
       back.type = "button"; back.id = "home-back";
       back.addEventListener("click", homeBack);
@@ -1615,6 +1590,8 @@ export function startApp() {
     }
     $("#app").classList.toggle("home-sub", page.kind !== "home");
     $("#app").classList.toggle("home-start", page.kind === "start");
+    // nothing picked: the lists take the whole width and the side column is gone (it stays for the reasons of a lost connection)
+    $("#app").classList.toggle("home-plain", page.kind !== "start" && !state.selected && !(state.loadError && !state.loadError.reached));
   }
 
   function renderTodo() {
@@ -1631,13 +1608,19 @@ export function startApp() {
     const now = items.slice(0, firstCount(items)), rest = items.slice(firstCount(items));
     // nothing saved yet: 시작하기 comes first, above whatever else the new install already found
     const start = page.kind === "home" && !lost ? homeStart.checklist() : null;
-    const parts = [...(lost ? [lost] : []), ...(start ? [start] : []), homeHead("먼저 확인", el("output", "", String(now.length))), firstList(now)];
+    const parts = [...(lost ? [lost] : []), ...(start ? [start] : [])];
+    const first = [homeHead("먼저 확인", el("output", "", String(now.length))), firstList(now)];
     if (!state.selected) {
+      // two lists side by side in a wide window, one under the other on a phone
+      const cols = el("div", "home-cols"), col = (...nodes) => { const c = el("section", "home-col"); c.append(...nodes); cols.append(c); };
+      col(...first);
       const menus = menuRows(rest);
-      if (menus) parts.push(homeHead("메뉴별 확인할 것", null, "누르면 그 메뉴로 가요"), menus);
-      const week = weekCards();
-      if (week) parts.push(homeHead("이번 주", null, "누르면 사용량으로 가요"), week);
-    } else if (rest.length) {
+      if (menus) col(homeHead("메뉴별 확인할 것"), menus);
+      wrap.replaceChildren(...parts, cols);
+      return;
+    }
+    parts.push(...first);
+    if (rest.length) {
       const fold = el("button", "link-btn home-fold", state.todoFolded ? "펼쳐서 보기" : "접기");
       fold.type = "button";
       fold.addEventListener("click", () => { state.todoFolded = !state.todoFolded; render(false); });
@@ -1651,12 +1634,11 @@ export function startApp() {
   }
   function homeEmpty() {
     return homeStart.checklist() || window.ArkismState.panel({ title: "지금은 확인할 일이 없어요", text: "확인할 새 기억이나 스킬 제안이 생기면 여기에 모여요.",
-      actions: [["기억 보기", () => go("memories", "active")]] }); // 다시 불러오기 is the icon on the title row
+      actions: [["기억 보기", () => go("memories", "active")]] }); // no reload button: Home refreshes on focus and every 10s (visibleSync)
   }
-  function homeHead(text, count, aside) {
+  function homeHead(text, count) {
     const h = el("h2", "home-head", text);
     if (count) h.append(count);
-    if (aside) h.append(el("span", "home-aside", aside));
     return h;
   }
   function todoAct(t, id) {
@@ -1728,44 +1710,17 @@ export function startApp() {
       rows.push(["TOOLS", "MCP", parts, ["tools"]]);
     }
     let any = false;
-    for (const [menu, name, parts, target] of rows) {
+    for (const [, name, parts, target] of rows) {
       const n = todoTotal(parts);
       if (!parts.some((t) => t.n === null || t.n > 0)) continue; // an unknown count keeps its row
       any = true;
       const item = el("div", "todo-item");
       const text = parts.map((t) => (t.id ? `${TODO_SHORT[t.id] || t.label} ${t.text ?? t.n ?? "…"}` : t.label)).join(" · ");
-      item.append(el("span", "home-menu", menu), el("span", "label", name), raw(el("span", "sub", tr(text))), el("output", "home-badge warn", parts.some((t) => t.n === null) ? (n ? `${n}+` : "…") : String(n)), el("span", "home-chev", "›"));
+      item.append(el("span", "label", name), raw(el("span", "sub", tr(text))), el("output", "home-badge warn", parts.some((t) => t.n === null) ? (n ? `${n}+` : "…") : String(n)), el("span", "home-chev", "›"));
       item.addEventListener("click", () => go(...target));
       list.append(item);
     }
     return any ? list : null;
-  }
-  // 이번 주: the server's usage summary for 7 days (GET /v1/usage/summary); hidden when the server has none.
-  let week = { g: -1, doc: undefined };
-  function weekCards() {
-    if (week.g !== state.connection.generation) {
-      week = { g: state.connection.generation, doc: undefined };
-      const g = state.connection.generation;
-      void appApi.request(`/v1/usage/summary?${appApi.query({ range: "7d" })}`).then((d) => (d?.kpi ? d : null), () => null)
-        .then((doc) => { if (week.g !== g) return; week.doc = doc; if (state.view === "todo" && !state.selected) render(false); });
-    }
-    const k = week.doc?.kpi;
-    if (!k) return null;
-    const f = usage.fmt;
-    // Server totals when known; the loaded rows only when they are every memory (older servers).
-    const t = state.memoryTotals, mem = t?.active ?? state.data.memories.length;
-    const idleN = t ? t.idle : !memoryPaging.partialMemories() && state.usageDone ? state.data.memories.filter(idleFromUsage).length : null;
-    const used = mem && idleN != null ? `${Math.round(((mem - idleN) / mem) * 100)}%` : mem === 0 ? "—" : "…";
-    const box = el("div", "home-week");
-    for (const [label, value, sub] of [["이번 주 세션", f.num(k.sessions), "최근 7일"], ["이번 주 토큰", f.num(k.tokens), `다시 쓴 입력 ${k.cache_hit_pct}%`],
-      ["이번 주 비용", f.usd(k.cost_usd, k.priced), "공개 가격으로 계산한 추정"], ["기억 사용", used, "최근 30일 답변에 쓰인 기억"]]) {
-      const c = el("button", "home-stat");
-      c.type = "button";
-      c.append(el("span", "", label), el("strong", "", value), el("small", "", sub));
-      c.addEventListener("click", () => go("usage"));
-      box.append(c);
-    }
-    return box;
   }
   // 전체 항목 (Figma 198:3812): every kind in one table — 항목 · 개수 · 다음 할 일.
   function todoTable(items) {
@@ -1787,43 +1742,10 @@ export function startApp() {
     wrapper.append(box, el("p", "home-note", "묶음 안의 \"모두 …\" 작업은 실행 전에 대상 목록을 보여 주고, 실행 뒤 되돌릴 수 있어요."));
     return wrapper;
   }
-  // The right column on 홈 when nothing is picked (Figma 198:200 Detail).
+  // The right column on 홈 when nothing is picked: empty, unless the connection is lost and its reasons help.
   function homeSummary() {
-    const body = detailShell("오늘 요약");
-    const items = todoItems(), now = items.slice(0, firstCount(items)), rest = items.slice(firstCount(items));
-    const head = el("div", "home-sum-head");
-    head.append(el("h2", "", state.loadError ? "확인할 일을 불러오지 못했어요" : now.length ? `확인할 일 ${now.length}개가 먼저 기다려요` : "지금은 확인할 일이 없어요"),
-      el("p", "meta", state.loadError ? "" : rest.length ? `나머지 ${todoTotal(rest)}개는 메뉴별로 모아 두었어요.` : "새 일이 생기면 여기에 모여요."));
-    const agents = presentAgents().filter(([k]) => ["ok", "warn"].includes(agentHealth(k)[0])); // 7 listed is not 7 working: only the ones the server sees running
-    const nums = el("div", "home-nums");
-    for (const [label, value, warn] of [["먼저 확인", now.length, true], ["메뉴별 확인할 것", todoTotal(rest)], ["함께 일하는 에이전트", agents.length]]) {
-      const r = el("div", "");
-      const known = !state.loadError || label === "함께 일하는 에이전트"; // the to-do counts have nothing to count after a failed load
-      r.append(el("span", "", label), el("output", known && warn && value ? "warn" : "", known ? String(value) : "—"));
-      nums.append(r);
-    }
-    const team = el("section", "section home-agents");
-    team.append(el("h3", "", "함께 일하는 에이전트"));
-    const blockedBy = new Map();
-    for (const sk of state.data.skills) for (const [k] of agents) if (sk.skill_compatibility?.[k] === "unsupported") blockedBy.set(k, [...(blockedBy.get(k) || []), sk.name]);
-    for (const [k, name, spec] of agents) {
-      const r = el("div", "home-agent");
-      const [cls, label] = agentHealth(k);
-      const miss = blockedBy.get(k);
-      const side = miss ? `${miss[0]} 빠짐${miss.length > 1 ? ` 외 ${miss.length - 1}개` : ""}` : cls === "ok" ? "기억 · 스킬 연결" : label;
-      r.append(agentLogo(spec, name), el("span", "", name), el("small", miss || cls === "warn" || cls === "bad" ? "warn" : "", side));
-      team.append(r);
-    }
-    const links = el("section", "section home-links");
-    links.append(el("h3", "", "바로가기"));
-    for (const [label, view, tab] of [["기억 보기", "memories", "active"], ["스킬 보기", "skills"], ["사용량", "usage"]]) {
-      const b = el("button", "home-link");
-      b.type = "button";
-      b.append(el("span", "", label), el("span", "home-chev", "›"));
-      b.addEventListener("click", () => go(view, tab));
-      links.append(b);
-    }
-    body.append(head, ...(state.loadError && !state.loadError.reached ? [home.lostSide()] : []), nums, team, links, el("p", "meta", "각 줄을 누르면 해당 목록으로 가요. 승인·막기는 실행 전에 무엇이 바뀌는지 보여 줘요."));
+    if (state.loadError && !state.loadError.reached) detailShell("연결 끊김").append(home.lostSide());
+    else $("#detail").replaceChildren();
   }
   function todoDetail(t) {
     const i = todoIndex(state.selected);

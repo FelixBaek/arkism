@@ -293,3 +293,9 @@ dialog.apply-pop .dialog-foot { padding: 12px 24px 20px; border-top: 0; }
 .item-pop .btn { height: auto; min-height: 34px; padding: 7px 14px; font: 500 calc(13px * var(--fs, 1))/1.5 var(--sans); }
 dialog.item-pop .btn.cn-link, dialog.item-pop .btn.ghost { min-height: 0; padding: 7px 0; border: 0; background: none; color: var(--nc-muted); }
 .item-pop:has(.cn-detail) .crew-popup-who h2 { display: none; } /* MCP·플러그인 say their kind in the body (as the old panel hid its bar) */
+
+@media (max-width: 760px) {
+  /* tool rows: what does not fit beside the name moves under it, instead of cutting the name to a letter */
+  .cn-row { flex-wrap: wrap; row-gap: 8px; }
+  .cn-row-body { flex: 1 1 120px; }
+}

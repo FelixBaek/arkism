@@ -621,7 +621,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "Arkism 서버에 로그인": "Sign in to the Arkism server",
   "Google로 로그인": "Sign in with Google",
   "회사 계정으로 로그인": "Sign in with your work account",
-  "계정으로 로그인하거나 접속 토큰을 붙여 넣으세요. 이 탭을 닫으면 다시 로그인해야 해요.": "Sign in with your account or paste an access token. Closing this tab signs you out.",
   "이 계정으로는 들어올 수 없어요. 서버에서 허용한 계정인지 확인하세요.": "This account can't sign in. Check that the server allows it.",
   "로그인을 취소했어요.": "Sign-in was cancelled.",
   "로그인을 너무 여러 번 시도했어요. 잠시 뒤에 다시 시도하세요.": "Too many sign-in attempts. Try again in a moment.",
@@ -792,7 +791,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "펼쳐서 보기": "Expand",
   "접기": "Collapse",
   "자세히 보기": "Show details",
-  "각 줄을 누르면 해당 목록으로 가요. 승인·막기는 실행 전에 무엇이 바뀌는지 보여 줘요.": "Click a row to go to its list. Approve and block show what will change before they run.",
   "미리 보기": "Preview",
   "목록 보기": "View list",
   "작업 관계": "Work relations",
@@ -2052,25 +2050,15 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "전체 항목 보기": "See all items",
   "먼저 확인": "Check first",
   "메뉴별 확인할 것": "To check, by menu",
-  "누르면 그 메뉴로 가요": "Click to go to that menu",
   "이번 주": "This week",
-  "누르면 사용량으로 가요": "Click to go to Usage",
   "묶음 안의 \"모두 …\" 작업은 실행 전에 대상 목록을 보여 주고, 실행 뒤 되돌릴 수 있어요.": "\"All …\" actions in a group show the targets before running, and can be undone afterward.",
   "지금은 확인할 일이 없어요": "Nothing to check right now",
   "기억 보기": "See memories",
-  "이번 주 토큰": "Tokens this week",
-  "이번 주 비용": "Cost this week",
-  "최근 30일 답변에 쓰인 기억": "Memories used in answers, last 30 days",
   "항목": "Item",
   "개수": "Count",
   "다음 할 일": "Next step",
-  "오늘 요약": "Today's summary",
-  "새 일이 생기면 여기에 모여요.": "New work gathers here.",
-  "함께 일하는 에이전트": "Agents you work with",
   "아직 저장된 기억이 없어요.": "No saved memories yet.",
   "확인할 새 기억이 없어요. AI와 대화하면 기억할 만한 내용이 여기에 올라와요.": "No new memories to review. Things worth remembering from your AI chats show up here.",
-  "바로가기": "Shortcuts",
-  "스킬 보기": "See skills",
   "새 버전": "New version",
   "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.": "New memories AI pulled from conversations. Decide whether to save or discard them.",
   "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.": "This differs from a memory you already have. Pick which one is right.",
@@ -2771,10 +2759,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "기억 추가": "Add memory",
   "프롬프트 추가": "Add prompt",
   "디자인 시스템 추가": "Add design system",
-  "이번 주 세션": "Sessions this week",
   "최근 7일": "Last 7 days",
-  "기억 사용": "Memory use",
-  "기억 · 스킬 연결": "Memory · skills connected",
   "과거 시점": "Point in time",
   "저장소: 모두": "Repository: All",
   "이 스킬 개선하기": "Improve this skill",
@@ -3482,8 +3467,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0}가지 · {1}개": "{0} kinds · {1} items",
   "어젯밤 정리 · {0}": "Last night's cleanup · {0}",
   "{0} 설정 확인": "Check {0} settings",
-  "확인할 일 {0}개가 먼저 기다려요": "{0} to-dos are waiting first",
-  "나머지 {0}개는 메뉴별로 모아 두었어요.": "The other {0} are grouped by menu.",
   "{0} 빠짐{1}": "{0} missing{1}",
   "AI가 답할 때 참고하는 내용이에요.{0}": "What AI refers to when answering.{0}",
   "{0}번 쓰임": "Used {0} times",
@@ -5096,8 +5079,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "스킬 목록을 불러오지 못했어요": "Couldn't load the skill list",
   "프롬프트 목록을 불러오지 못했어요": "Couldn't load the prompt list",
   "디자인 시스템 목록을 불러오지 못했어요": "Couldn't load the design system list",
-  "불러오지 못한 목록": "Lists not loaded",
-  "확인할 일을 불러오지 못했어요": "Couldn't load what to check"
+  "불러오지 못한 목록": "Lists not loaded"
 });
 Object.assign(window.ArkismI18nEN.patterns, {
   "목록 {0}개를 불러오지 못했어요": "Couldn't load {0} lists",
@@ -5843,11 +5825,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
 // memory follow-up: plain names for the overview, review, sources and topics
 Object.assign(window.ArkismI18nEN.strings, {
   "아직 시작 전": "Not started yet",
-  "다시 분석": "Analyze again",
-  "분석 중…": "Analyzing…",
-  "아직 분석 안 함": "Not analyzed yet",
   "스킬 제안 받기": "Get skill suggestions",
-  "공개 가격으로 계산한 추정": "Estimate from public prices",
   "자주 쓰는 순": "Most used",
   "요즘 자주 씀": "Used often lately",
   "한동안 안 씀": "Not used for a while",
@@ -7908,3 +7886,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "The installed files differ from the running server. Nothing was changed. Restart {0} on the server, then update again.",
   "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "The new server did not start and going back failed too. Check the server log first. If the database structure was not changed, you can restore the old files from {0}. If it was, the old files will not start, so update to the new version again." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "접속 토큰으로 로그인": "Sign in with an access token",
+  "이 탭을 닫으면 다시 로그인해야 해요.": "You will need to sign in again after closing this tab." });

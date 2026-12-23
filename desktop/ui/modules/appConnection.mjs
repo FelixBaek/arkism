@@ -326,6 +326,13 @@ export function createAppConnection(deps) {
     finally { b.disabled = false; } // also right after 뒤로 가기 from the provider
   });
 
+  // The token field is the spare way in: folded under the sign-in button until asked for.
+  deps.$("#web-token-link").addEventListener("click", (e) => {
+    const open = deps.$("#unlock").classList.toggle("web-token");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    if (open) deps.$("#ssh-form input")?.focus();
+  });
+
   async function finishSignIn(answer) {
     try {
       if (answer.error) throw Object.assign(new Error(answer.error), { status: answer.error });
@@ -436,11 +443,13 @@ export function createAppConnection(deps) {
       return;
     }
     deps.$("#web-signin").hidden = !(web() && signIn);
+    deps.$("#unlock").classList.toggle("web", web());
+    deps.$("#unlock").classList.toggle("web-account", !!(web() && signIn));
     if (web()) {
       deps.$("#ssh-test").hidden = true;
       deps.$("#ssh-hint").hidden = true;
       deps.$("#unlock-title").textContent = "Arkism 서버에 로그인";
-      deps.$("#unlock-intro").textContent = signIn ? "계정으로 로그인하거나 접속 토큰을 붙여 넣으세요. 이 탭을 닫으면 다시 로그인해야 해요."
+      deps.$("#unlock-intro").textContent = signIn ? "이 탭을 닫으면 다시 로그인해야 해요."
         : "서버 관리자에게 받은 접속 토큰을 붙여 넣으세요. 토큰은 이 브라우저 탭에만 두고, 탭을 닫으면 지워져요.";
       return;
     }
