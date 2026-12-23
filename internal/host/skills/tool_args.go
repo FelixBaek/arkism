@@ -19,7 +19,7 @@ import (
 // Arguments are checked against the tool's own inputSchema before anything runs, so a wrong call is told
 // which argument breaks which rule. The server's 400 cannot say that about every field, and an unknown
 // argument that is dropped silently changes what the call means. Only the keywords router_tools.json uses
-// are read. An optional argument sent as null counts as left out.
+// are read.
 
 type argSchema struct {
 	Type          string
@@ -79,6 +79,7 @@ func checkToolArgs(name string, args map[string]any) error {
 	if schema == nil {
 		return nil
 	}
+	schema.tidy(args)
 	problems := schema.fields("", args)
 	if len(problems) == 0 {
 		return nil
@@ -87,6 +88,33 @@ func checkToolArgs(name string, args map[string]any) error {
 		problems = append(problems[:maxArgProblems], fmt.Sprintf("and %d more", more))
 	}
 	return rpcError{-32602, name + ": " + strings.Join(problems, "; ")}
+}
+
+// tidy puts what means the same into one form, for the check and for the tool after it: an optional
+// argument sent as null or as empty text counts as left out, and the spaces around an identifier (text with
+// a pattern) are not part of it. What the schema does not name, such as free-form params, stays as sent.
+func (s *argSchema) tidy(v any) {
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			if s.Items != nil {
+				s.Items.tidy(item)
+			}
+		}
+	case map[string]any:
+		for k, p := range s.Properties {
+			text, isText := x[k].(string)
+			if isText && p.Pattern != "" {
+				text = strings.TrimSpace(text)
+				x[k] = text
+			}
+			if x[k] == nil || isText && text == "" && p.Type == "string" && !slices.Contains(s.Required, k) {
+				delete(x, k)
+			} else {
+				p.tidy(x[k])
+			}
+		}
+	}
 }
 
 // fields checks an object's members; at is the object's path, "" for the arguments themselves.
@@ -99,7 +127,7 @@ func (s *argSchema) fields(at string, v map[string]any) []string {
 	}
 	var out, missing []string
 	for _, k := range s.Required {
-		if v[k] == nil {
+		if _, sent := v[k]; !sent {
 			missing = append(missing, path(k))
 		}
 	}
@@ -117,7 +145,7 @@ func (s *argSchema) fields(at string, v map[string]any) []string {
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		p, known := s.Properties[k]
 		switch {
-		case known && (v[k] == nil || at == "" && clampedArgs[k]):
+		case known && at == "" && clampedArgs[k]:
 		case known:
 			out = append(out, p.check(path(k), v[k])...)
 		case closed:
