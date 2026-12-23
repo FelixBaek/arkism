@@ -7902,7 +7902,9 @@
  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "{0} candidatas importadas. {1} itens já existentes foram ignorados e {2} não foram aceitos.",
  "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} regras novas estão desativadas. Leia em Memória › Ver mais › Regras e depois ative.",
  "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Copiar este espaço para ‘{0}’?\nAs memórias entram como candidatas em 'Confira, por favor' desse espaço e as regras entram desativadas.",
- "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Escolha você mesmo em {0} com risco “Atenção”. Sem escolha, continuam na lista."
+ "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Escolha você mesmo em {0} com risco “Atenção”. Sem escolha, continuam na lista.",
+ "원문 {0}": "Fonte {0}",
+ "근거 기억 {0} 열기": "Abrir a memória de origem {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

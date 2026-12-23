@@ -7991,4 +7991,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Imported {0} candidates. Skipped {1} already present; {2} not accepted.",
   "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} new rules are switched off. Read them under Memory › Show more › Rules, then turn them on.",
   "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Copy this space to ‘{0}’?\nMemories go into that space's 'Please check' as candidates, and rules arrive switched off.",
-  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "{0} marked ‘Risk Caution’ need your own choice. Without one they stay in the list." });
+  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "{0} marked ‘Risk Caution’ need your own choice. Without one they stay in the list.",
+  "원문 {0}": "Source {0}",
+  "근거 기억 {0} 열기": "Open source memory {0}" });

@@ -59,6 +59,23 @@ test("ask sends the question, shows the answer and opens a cited memory", async 
   assert.equal(t.opened[0].id, "m4");
 });
 
+test("ask shows each cited id as the number of its row, and a rule draft carries no ids", async () => {
+  const [a, b, src, stray] = ["a", "b", "c", "d"].map((c) => c.repeat(32));
+  const t = setup("ask", [["/v1/reflect", () => ({ answer: `수요일에 배포해요 [${b}]. 먼저 태그를 달아요 [${a}, ${b}] (기준 [2024년]).\n원문도 같아요 [${src}] [${stray}].`, cited_memory_ids: [a, b], cited_source_ids: [src], directives_applied: [], retrieved: [{ id: a }] })],
+    [`/v1/memories/${a}?`, () => memory(a)], [`/v1/memories/${b}?`, () => memory(b)]]);
+  t.view.draw();
+  t.h.$("#chips input").value = "배포는 언제 해?"; dom.fire(t.h.$("#chips form"), "submit"); await dom.flush();
+  const p = t.h.$("#table .insight-answer p");
+  assert.equal(p.textContent, "수요일에 배포해요 [1]. 먼저 태그를 달아요 [2][1] (기준 [2024년]).\n원문도 같아요 [원문 1].");
+  assert.deepEqual(t.h.$("#table").querySelectorAll(".dg-item").slice(0, 2).map((n) => /\[\d\]/.exec(n.textContent)[0]), ["[1]", "[2]"], "the rows carry the same numbers");
+  const cites = p.querySelectorAll("button");
+  assert.equal(cites[1].getAttribute("aria-label"), "근거 기억 2 열기");
+  cites[1].click(); await dom.flush();
+  assert.equal(t.opened[0].id, a);
+  t.h.$("#table").querySelectorAll("button").find((x) => x.textContent === "규칙으로 만들기").click();
+  assert.equal(t.h.$("#detail textarea").value, "수요일에 배포해요. 먼저 태그를 달아요 (기준 [2024년]).\n원문도 같아요.");
+});
+
 test("ask says a model must be set up when the server has none, and other failures plainly", async () => {
   let fail = err("model_not_configured", 503);
   const t = setup("ask", [["/v1/reflect", () => { throw fail; }]]);
@@ -459,11 +476,12 @@ test("ask sends filters, budget, fact types and disposition; shows tokens in and
   assert.match(table.textContent, /관계를 따라가 찾은 기억 2개/);
   assert.match(table.querySelector(".insight-step").textContent, /1개 찾음 · 37ms/);
   // evidence tabs: the count only next to the active tab
+  const marks = () => [...table.querySelectorAll(".dg-item-text small")].map((n) => n.textContent).filter((x) => !x.startsWith("[")); // without the row numbers
   const tabs = () => [...table.querySelectorAll(".insight-seg .tm-seg-tab")];
   assert.deepEqual(tabs().map((b) => b.textContent), ["전체3", "교훈", "정리된 관찰"]);
-  assert.deepEqual([...table.querySelectorAll(".dg-item-text small")].map((n) => n.textContent), ["답변에 인용됨", "답변에 인용되지 않음", "답변에 인용되지 않음"]);
+  assert.deepEqual(marks(), ["답변에 인용됨", "답변에 인용되지 않음", "답변에 인용되지 않음"]);
   tabs()[2].click(); await dom.flush();
-  assert.deepEqual([...table.querySelectorAll(".dg-item-text small")].map((n) => n.textContent), ["답변에 인용되지 않음"]);
+  assert.deepEqual(marks(), ["답변에 인용되지 않음"]);
   assert.deepEqual(tabs().map((b) => b.textContent), ["전체", "교훈", "정리된 관찰1"]);
   assert.equal(t.h.$("#table").querySelectorAll(".dg-item").length, 3, "the cited memory, the step's find and the one observation");
   // 규칙으로 만들기 opens a prefilled form; nothing is written until the person saves
