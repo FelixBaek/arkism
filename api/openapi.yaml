@@ -9063,7 +9063,7 @@
     "/v1/skills/{id}/canary": {
       "post": {
         "summary": "Start a canary: serve an approved candidate to traffic_weight percent of sessions",
-        "description": "Human apply:skills. Starts a skill trial with mode canary for the candidate's current revision (ends_at defaults to 14 days). One live canary per skill; another is a conflict until it is stopped, promoted or expired. Loads of latest-approved that send canary_session and the canary's runtime get the arm a stable hash of (session, skill) picks; other loads are unchanged.",
+        "description": "Human apply:skills. Starts a skill trial with mode canary for the candidate's current revision (ends_at defaults to 14 days). A candidate without a comparison plan, such as a synced change, is accepted from a person only. The worker evaluates every running canary on its own (MEMORY_SKILL_CANARY_EVAL_EVERY, 6h by default) and makes the candidate the active version or stops the canary, with or without a comparison plan. One live canary per skill; another is a conflict until it is stopped, promoted or expired. Loads of latest-approved that send canary_session and the canary's runtime get the arm a stable hash of (session, skill) picks; other loads are unchanged.",
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
         ],

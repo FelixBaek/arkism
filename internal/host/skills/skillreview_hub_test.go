@@ -127,7 +127,7 @@ func newReviewHub(t *testing.T) (*reviewHub, string) {
 		"demo@2":               {"skill_id": "demo", "version_id": "v2", "resolved_version": 2, "instructions": reviewSkillMD + "new\n", "validation_status": "candidate"},
 		"demo@1":               {"skill_id": "demo", "version_id": "v1", "resolved_version": 1, "instructions": reviewSkillMD, "validation_status": "superseded"},
 		"demo@latest-approved": {"skill_id": "demo", "version_id": "v1", "resolved_version": 1, "instructions": reviewSkillMD},
-		"bare@2":               {"skill_id": "bare", "version_id": "v2", "instructions": "no frontmatter", "validation_status": "approved"},
+		"bare@2":               {"skill_id": "bare", "version_id": "v2", "instructions": "no frontmatter", "validation_status": "superseded"},
 	}}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -187,6 +187,25 @@ func TestReviewApproveRunsBehaviorEvalThenApplies(t *testing.T) {
 	}
 	if ap := h.posts["/v1/skills/demo/apply"]; len(ap) != 1 || ap[0]["version_id"] != "v2" || ap[0]["expected_revision"] != float64(7) {
 		t.Fatalf("apply = %v", ap)
+	}
+}
+
+// --no-apply leaves the active version alone, for a canary; a later approve makes the version active.
+func TestReviewApproveWithoutApplying(t *testing.T) {
+	h, _ := newReviewHub(t)
+	code, out, errOut := runReview("approve", "demo@2", "--no-apply")
+	if code != 0 || out != "approved, not active: demo@2 (version_id v2)\n" {
+		t.Fatal(code, out, errOut)
+	}
+	if tr := h.posts["/v1/skill_versions/v2/transition"]; len(tr) != 1 || tr[0]["status"] != "approved" || len(h.called("POST /v1/skills/demo/apply")) != 0 {
+		t.Fatalf("transition = %v, calls %v", tr, h.calls)
+	}
+	h.items["demo@2"]["validation_status"] = "approved"
+	if code, out, errOut = runReview("approve", "demo@2"); code != 0 || !strings.Contains(out, "approved and active: demo@2") {
+		t.Fatal(code, out, errOut)
+	}
+	if len(h.posts["/v1/skill_versions/v2/transition"]) != 1 || len(h.posts["/v1/skills/demo/apply"]) != 1 {
+		t.Fatalf("an approved version is only applied: %v", h.calls)
 	}
 }
 

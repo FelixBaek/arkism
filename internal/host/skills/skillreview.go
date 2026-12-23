@@ -37,6 +37,9 @@ human approves and applies.
                              blocks approval. Defaults to evals/evals.json
                              next to the skill's source SKILL.md, then
                              $SKILL_EVALS_DIR/<skill_id>/evals.json.
+          [--no-apply]       only approve, for a canary (arkism skills canary),
+                             which makes the version active if it does well;
+                             approve again without it to do that at once
   availability SKILL_ID       owner switch on the whole skill; omitted parts
           [--status active|deprecated]   stay as they are. deprecated: routing
           [--unsupported RUNTIME ...]    and latest-approved stop serving it
@@ -489,17 +492,24 @@ func evaluate(item map[string]any, evalsPath, state string, behavior bool) (map[
 	return version, evaluation["id"], nil
 }
 
-func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
+// approveVersion checks and approves ref without making it active, and returns the resolved ref.
+// A version approved before needs no second check unless the caller names evals.
+func approveVersion(ref, evalsPath string, behavior bool) (map[string]any, error) {
 	item, err := reviewResolve(ref)
-	if err != nil {
-		return nil, err
+	if err != nil || item["validation_status"] == "approved" && evalsPath == "" {
+		return item, err
 	}
 	version, evaluationID, err := evaluate(item, evalsPath, "candidate", behavior)
 	if err != nil {
 		return nil, err
 	}
-	approved, err := reviewCall("POST", "/v1/skill_versions/"+pyQuote(pyStr(version["id"]))+"/transition", host.Obj{{Key: "scope", Value: host.Scope()},
+	_, err = reviewCall("POST", "/v1/skill_versions/"+pyQuote(pyStr(version["id"]))+"/transition", host.Obj{{Key: "scope", Value: host.Scope()},
 		{Key: "expected_revision", Value: version["revision"]}, {Key: "status", Value: "approved"}, {Key: "validation_id", Value: evaluationID}}, "")
+	return item, err
+}
+
+func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
+	item, err := approveVersion(ref, evalsPath, behavior)
 	if err != nil {
 		return nil, err
 	}
@@ -509,7 +519,7 @@ func approveRef(ref, evalsPath string, behavior bool) (map[string]any, error) {
 		return nil, err
 	}
 	if _, err := reviewCall("POST", "/v1/skills/"+skill+"/apply", host.Obj{{Key: "scope", Value: host.Scope()},
-		{Key: "expected_revision", Value: parent["revision"]}, {Key: "version_id", Value: approved["id"]}}, ""); err != nil {
+		{Key: "expected_revision", Value: parent["revision"]}, {Key: "version_id", Value: item["version_id"]}}, ""); err != nil {
 		return nil, err
 	}
 	return resolveApproved(pyStr(item["skill_id"]))
@@ -677,6 +687,7 @@ func reviewMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	p := newArgs("skill-review", stderr)
 	evals, status, yes := p.str("--evals", ""), p.str("--status", ""), p.flag("--yes")
+	noApply := p.flag("--no-apply")
 	if !p.parse(rest, 1, 2) {
 		return 2
 	}
@@ -714,6 +725,14 @@ func reviewMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			fmt.Fprintln(stdout, out)
 		case "approve":
+			if *noApply {
+				item, err := approveVersion(ref, *evals, true)
+				if err != nil {
+					return 0, err
+				}
+				fmt.Fprintf(stdout, "approved, not active: %s (version_id %s)\n", ref, pyStr(item["version_id"]))
+				return 0, nil
+			}
 			active, err := reviewApprove(ref, *evals, true)
 			if err != nil {
 				return 0, err

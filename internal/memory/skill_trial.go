@@ -101,8 +101,10 @@ func ineligibleTrialCandidate(candidate, parent Record, trial *SkillTrial, skill
 		return "is not a version of skill " + skillID
 	case candidate.Status != "approved" || candidate.ApprovedBy == "":
 		return "is not an approved version (status " + candidate.Status + ")"
-	case candidate.Analysis == nil || candidate.ComparisonPlan == nil:
-		return "has no analysis or comparison plan"
+	case candidate.Analysis == nil:
+		return "has no analysis"
+	case candidate.ComparisonPlan == nil && trial.Mode != skillTrialModeCanary: // a canary compares real runs itself
+		return "has no comparison plan"
 	case candidate.BaseVersion != trial.BaselineVersion:
 		return "was not drafted on the skill's active version"
 	}
@@ -175,6 +177,9 @@ func (s *Service) StartSkillTrial(ctx context.Context, token string, in SkillTri
 		trial := &SkillTrial{Candidate: in.Candidate, BaselineVersion: candidate.BaseVersion, Runtime: in.Runtime, EndsAt: in.EndsAt.UTC(), Mode: in.Mode, TrafficWeight: in.TrafficWeight}
 		if _, e = skillTrialCandidate(ctx, tx, in.Scope, in.SkillID, trial); e != nil {
 			return e
+		}
+		if d.Role != roleHuman && candidate.ComparisonPlan == nil {
+			return reasonError{ErrConflict, "trial: candidate " + candidate.ID + " has no comparison plan, so only a person may start its canary"}
 		}
 		now := time.Now().UTC()
 		result = Record{ID: id, Scope: in.Scope, Kind: "skill_trial", Status: "active", Revision: 1, SkillID: in.SkillID, SkillTrial: trial, RequestHash: hash, Sources: candidate.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}

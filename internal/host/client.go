@@ -233,16 +233,14 @@ func HTTPCode(err error) int {
 	return 0
 }
 
-// UnreachableError is a request that never reached the Arkism API: no connection was made.
-type UnreachableError struct{ Err error }
-
-func (e *UnreachableError) Error() string { return e.Err.Error() }
-func (e *UnreachableError) Unwrap() error { return e.Err }
-
-// Unreachable reports whether err is an *UnreachableError.
-func Unreachable(err error) bool {
-	var u *UnreachableError
-	return errors.As(err, &u)
+// WithServerReason adds the server's own code and detail to a refused request; the status stays readable.
+func WithServerReason(err error) error {
+	var refused *HTTPError
+	var answer struct{ Code, Detail string }
+	if !errors.As(err, &refused) || json.Unmarshal(refused.Body, &answer) != nil || answer.Code == "" {
+		return err
+	}
+	return fmt.Errorf("%w (%s)", err, strings.TrimSuffix(answer.Code+": "+answer.Detail, ": "))
 }
 
 // direct never uses a proxy from the environment (urllib ProxyHandler({})).
