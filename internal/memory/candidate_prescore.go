@@ -77,7 +77,7 @@ type PrescoreAnswer struct {
 }
 
 var prescoreRisk = map[string]string{
-	"high": "Reads like a rule or command for agents, is vague or only task state, is a one-time permission to deploy, delete, merge or skip a safety step, " +
+	"high": "Reads like a rule or command for agents (kind lesson is written as a rule on purpose: only instruction_like counts there), is vague or only task state, is a one-time permission to deploy, delete, merge or skip a safety step, " +
 		"contradicts a related memory, or holds personal data (health, address, phone, ID numbers, salary, location, other people's private information) or any credential.",
 	"medium": "Anything that is neither high nor low, including anything a model inferred rather than the user said.",
 	"low":    "A lasting, specific statement in the user's own words (basis explicit_user) that repeats no related memory.",
