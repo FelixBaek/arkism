@@ -14,6 +14,8 @@ If an encoded or incomplete marker remains after span redaction, extraction mask
 
 Pause, folder exclusions and `.arkism-ignore` apply to the source folder and explicit project paths recorded in supported session metadata. They are checked again before archive requests and retries, and before queued extraction or checkpoint delivery. Windows drive and UNC exclusions also work for imported metadata on another operating system. Local symbolic links are checked against their resolved folders.
 
+What was typed while capture was paused, in an excluded folder or while the agent was switched off is not collected after you turn it back on. This also holds for agents whose own logs are read and for the periodic lessons. Lessons skip everything new in a paused chat, including what was typed since the last lessons run before the pause.
+
 A missing capture settings file keeps the default behavior. Invalid JSON, invalid setting types, unreadable settings or settings larger than 1 MiB pause capture. Inspection errors stop archive transmission. Waiting does not approve a memory, change its scope or advance its durable processing cursor.
 
 If a legacy job's transcript no longer exists, it can still extract from its redacted queued text without archive links. Other inspection errors retain the batch for bounded retries. Structured session processing continues to require verified archive evidence.

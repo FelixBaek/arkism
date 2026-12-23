@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -142,7 +143,7 @@ func runExtractor(ctx context.Context, model string, argv []string, stdin string
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return nil, runtimeErr(fmt.Sprintf("extractor_exit_%d", exit.ExitCode()))
+		return stdout.Bytes(), runtimeErr(fmt.Sprintf("extractor_exit_%d", exit.ExitCode()))
 	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		return nil, runtimeErr("extractor_missing")
@@ -154,16 +155,19 @@ func runExtractor(ctx context.Context, model string, argv []string, stdin string
 func claudeJSON(ctx context.Context, system, user, model, schema string) (map[string]any, error) {
 	raw, err := runExtractor(ctx, model, []string{host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", system,
 		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", schema}, user)
-	if err != nil {
-		return nil, err
+	result, parseErr := loadObj(raw)
+	if parseErr == nil && result["subtype"] == "error_max_structured_output_retries" {
+		return nil, runtimeErr("extractor_no_json") // the model answered, and never in the schema's shape
 	}
-	result, err := loadObj(raw)
-	if err != nil {
+	if err = cmp.Or(err, parseErr); err != nil {
 		return nil, err
 	}
 	recordSubscriptionUsage(llmOperation(system), model, result)
+	if truthy(result["is_error"]) {
+		return nil, outageErr{runtimeErr("extractor_no_json")} // a usage limit or a lapsed login, not this conversation
+	}
 	out, isMap := result["structured_output"].(map[string]any)
-	if truthy(result["is_error"]) || !isMap {
+	if !isMap {
 		return nil, runtimeErr("extractor_no_json")
 	}
 	return out, nil

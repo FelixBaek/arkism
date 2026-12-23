@@ -93,7 +93,7 @@ ARKISM_REVIEW_API_KEY_FILE=/srv/arkism/config/opencode-go.key
 ARKISM_REVIEW_FALLBACK_MODEL=
 ```
 
-모델이 정해진 JSON 모양으로 답하지 않거나 거절하면 그 묶음은 실패로 남고 나중에 다시 시도해요. 추측한 답을 기억으로 남기지 않아요. 자세한 내용은 [OpenCode Go](server.md#opencode-go)에 있어요.
+모델이 정해진 JSON 모양으로 답하지 않으면 몇 분 간격으로 다섯 번까지 다시 시도하고, 그래도 안 되면 실패로 남겨요(`arkism doctor --fix`로 다시 넣어요). 서버나 모델에 연결할 수 없거나 키·로그인·사용 한도가 문제면 시도 횟수를 쓰지 않고 풀릴 때까지 기다려요. 기다리는 대화는 7일 뒤에 지워져요. 추측한 답을 기억으로 남기지 않아요. 자세한 내용은 [OpenCode Go](server.md#opencode-go)에 있어요.
 
 ## PC에서 할 일
 

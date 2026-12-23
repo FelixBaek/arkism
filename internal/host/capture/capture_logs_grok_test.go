@@ -76,7 +76,9 @@ func TestLogsCaptureGrokSessions(t *testing.T) {
 		t.Fatal("answered later", n)
 	}
 	// Paused or excluded: nothing.
-	write(append(updates, update(3, now)), append(lines, `{"type":"assistant","content":"끝"}`, user(3, "새 말"), `{"type":"assistant","content":"응"}`)...)
+	updates = append(updates, update(3, now))
+	lines = append(lines, `{"type":"assistant","content":"끝"}`, user(3, "멈춘 동안 쓴 말"), `{"type":"assistant","content":"응"}`)
+	write(updates, lines...)
 	os.WriteFile(settings, []byte(`{"paused":true}`), 0o600)
 	if n, _ := logsCaptureFrom(root, grokChatFile, grokChat, now); n != 0 {
 		t.Fatal("paused captured", n)
@@ -86,6 +88,10 @@ func TestLogsCaptureGrokSessions(t *testing.T) {
 		t.Fatal("excluded captured", n)
 	}
 	os.WriteFile(settings, []byte(`{}`), 0o600)
+	if n, _ := logsCaptureFrom(root, grokChatFile, grokChat, now); n != 0 {
+		t.Fatal("typed while paused, captured after resuming", n)
+	}
+	write(append(updates, update(4, now)), append(lines, user(4, "새 말"), `{"type":"assistant","content":"응"}`)...)
 	if n, _ := logsCaptureFrom(root, grokChatFile, grokChat, now); n != 1 {
 		t.Fatal("resumed", n)
 	}

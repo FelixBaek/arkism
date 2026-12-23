@@ -73,6 +73,9 @@ func capFake(t *testing.T) string {
 	// The real work modules run under drain and the hook: keep their state in dir too.
 	t.Setenv("ARKISM_WORK_SELECTION_STATE", filepath.Join(dir, "selections"))
 	t.Setenv("ARKISM_WORK_AUTOSAVE_STATE", filepath.Join(dir, "work-autosave"))
+	config := loadSpaceConfig
+	save(func() { loadSpaceConfig = config })
+	loadSpaceConfig = func() (map[string]any, error) { return map[string]any{"capture_density": "durable"}, nil }
 	metric = func(...host.KV) {}
 	spawnDrain = func() {}
 	capPost = func(string, any, time.Duration) (map[string]any, error) {
