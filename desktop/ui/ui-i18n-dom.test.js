@@ -81,6 +81,11 @@ test("English translates text, attributes, the title and messages, but not user 
   window.confirm("설정");
   window.confirm(42);
   assert.deepEqual(confirmed.splice(0), ["Settings", 42]);
+  // the browser draws a field's own message outside the page
+  for (const [text, want] of [["설정", "Settings"], ["", ""]]) {
+    window.HTMLInputElement.prototype.setCustomValidity.call(field, text);
+    assert.equal(field._validity, want);
+  }
   // new and changed text is translated as it appears; translated text is not translated twice
   const p = document.createElement("p");
   const span = document.createElement("span");

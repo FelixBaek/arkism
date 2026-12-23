@@ -272,15 +272,56 @@ func TestFileBatchUpload(t *testing.T) {
 	}
 	f.svc.Files.BatchFiles = 1
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, batchRequest(t, `{"scope":`+string(mustJSON(t, scopeA))+`}`, files, []string{"a.md", "b.txt"}, f.human))
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("file count: %d %s", w.Code, w.Body)
+	h.ServeHTTP(w, batchRequest(t, `{"scope":`+string(mustJSON(t, scopeA))+`}`, files, []string{"a.md", "b.txt", "c.exe"}, f.human))
+	out = FileBatchOutput{}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Files) != 3 ||
+		out.Files[0].Result == nil || out.Files[1].Error != "payload_too_large" || out.Files[2].Error != "payload_too_large" || out.Files[2].Filename != "c.exe" {
+		t.Fatalf("over the file count, the stored file's result must not be lost: %d %s", w.Code, w.Body)
 	}
 	f.svc.Files.BatchFiles, f.svc.Files.BatchBytes = 0, 4
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, batchRequest(t, `{"scope":`+string(mustJSON(t, scopeA))+`}`, files, []string{"a.md"}, f.human))
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("bytes: %d %s", w.Code, w.Body)
+	}
+}
+
+// Files before a stop are stored already: whatever ends the batch, their results come back.
+func TestFileBatchKeepsTheResultsBeforeAStop(t *testing.T) {
+	small, big := "첫 파일 본문", strings.Repeat("긴 본문 ", 40)
+	meta := `{"scope":` + string(mustJSON(t, scopeA)) + `}`
+	send := func(f *fixture, r *http.Request) FileBatchOutput {
+		t.Helper()
+		var out FileBatchOutput
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, r)
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Files) < 2 || out.Files[0].Result == nil {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return out
+	}
+	files := map[string]string{"a.md": small, "big.md": big, "c.md": "셋째 파일 본문"}
+	order := []string{"a.md", "big.md", "c.md"}
+
+	f, _ := mediaFixture(t, extractAnswer(), extractAnswer())
+	f.svc.Files.MaxBytes = 64
+	if out := send(f, batchRequest(t, meta, files, order, f.human)); out.Files[1].Error != "payload_too_large" || out.Files[2].Result == nil {
+		t.Fatalf("one file too large must not stop the others: %+v", out.Files)
+	}
+	f, _ = mediaFixture(t, extractAnswer())
+	f.svc.Files.BatchBytes = 64
+	if out := send(f, batchRequest(t, meta, files, order, f.human)); out.Files[1].Error != "payload_too_large" || out.Files[2].Error != "payload_too_large" {
+		t.Fatalf("over the batch's bytes: %+v", out.Files)
+	}
+	f, _ = mediaFixture(t, extractAnswer())
+	r := batchRequest(t, meta, files, order, f.human)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(bytes.Replace(raw, []byte(`name="file"; filename="big.md"`), []byte(`name="other"; filename="big"`), 1)))
+	if out := send(f, r); len(out.Files) != 2 || out.Files[1].Filename != "" || out.Files[1].Error != "invalid_request" {
+		t.Fatalf("a part that cannot be read: %+v", out.Files)
 	}
 }
 

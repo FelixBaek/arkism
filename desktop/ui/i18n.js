@@ -317,6 +317,12 @@
     };
   }
 
+  // 입력 칸 아래에 브라우저가 띄우는 안내(setCustomValidity)는 DOM에 없어서 위의 관찰로는 번역되지 않는다.
+  for (const name of ["HTMLInputElement", "HTMLTextAreaElement", "HTMLSelectElement"]) {
+    const proto = root[name]?.prototype, native = proto?.setCustomValidity;
+    if (typeof native === "function") proto.setCustomValidity = function (message) { native.call(this, lang !== "ko" ? translate(String(message)) : message); };
+  }
+
   const wanted = () => (root.ArkismLook && root.ArkismLook.get().lang) || "ko";
   root.addEventListener("arkism-look", () => { void setLang(wanted()); });
   const initialLanguage = setLang(wanted());

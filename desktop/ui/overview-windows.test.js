@@ -380,8 +380,8 @@ test("쓰는 중인 기억 rows show one label; the detail keeps them all", asyn
   window.ArkismMemoryTimeline = { whenPick, validPage, endOfDay };
   const tags = ["temporary", "rule:always", "review:pending_correction"], at = new Date().toISOString();
   const cand = { id: "c1", kind: "fact", text: "Deploy on Fridays", tags, revision: 1, created_at: at };
-  const mem = { id: "m1", kind: "fact", text: "Port 8091", tags, status: "active", revision: 1, created_at: at };
-  const items = [mem];
+  const mem = { id: "m1", kind: "fact", text: "Port 8091", tags, status: "active", conflict_id: "k1", revision: 1, created_at: at };
+  let items = [cand];
   const state = { data: { memories: [mem], candidates: [cand], tools: {} }, scope: {}, connection: { generation: 1 } };
   const ctx = { state, ...h, query: (o = {}) => h.query(o), request: async () => ({ items: [] }), ago: () => "방금", go() {}, render() {},
     remoteCollection: () => ({ load: async () => {}, reset() {}, footer() {}, snapshot: () => ({ items, total: items.length, facets: {}, loading: false }) }) };

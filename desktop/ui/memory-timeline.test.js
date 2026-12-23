@@ -22,6 +22,9 @@ test("labels: provisional, correction, temporary, rule, decision, relations and 
   assert.deepEqual(labels.map((l) => l.text), ["임시 · 승인 전", "정정 검토 중", "이번만 · 7일 뒤 만료", "규칙: 하지 않기", "결정: 확정", "관계 1개", "파일 경로 없음"]);
   assert.equal(labels[5].title, "api → uses → db");
   assert.deepEqual(memoryLabels({ id: "x" }, { maintenance: null }), []); // a list loaded before maintenance has none
+  // the tag of a correction outlives its approval: it only counts while the correction itself waits
+  const fix = { tags: ["review:pending_correction"] };
+  for (const [status, want] of [["candidate", 1], ["conflicted", 1], ["active", 0], ["superseded", 0]]) assert.equal(memoryLabels({ ...fix, status }).length, want, status);
   assert.equal(labelLine([], { el }), null);
   assert.deepEqual(texts(labelLine(labels, { el })), labels.map((l) => l.text));
 });

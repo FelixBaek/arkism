@@ -138,10 +138,10 @@ func fileBatchMetadata(m *multipart.Reader) (FileBatchInput, error) {
 }
 
 // batchFile is one file of a batch; next returns io.EOF after the last one.
+// Read loads its bytes, so a file the batch no longer takes is only named.
 type batchFile struct {
 	Name string
-	MIME string
-	Raw  []byte
+	Read func() ([]byte, error)
 }
 
 func multipartFiles(m *multipart.Reader, perFile int64) func() (batchFile, error) {
@@ -153,17 +153,15 @@ func multipartFiles(m *multipart.Reader, perFile int64) func() (batchFile, error
 		if err != nil || part.FormName() != "file" || part.Header.Get("Content-Transfer-Encoding") != "" {
 			return batchFile{}, fileReadError(err)
 		}
-		raw, err := filePartBytes(part, perFile)
-		if err != nil {
-			return batchFile{}, err
-		}
-		return batchFile{Name: part.FileName(), Raw: raw}, nil
+		return batchFile{Name: part.FileName(), Read: func() ([]byte, error) { return filePartBytes(part, perFile) }}, nil
 	}
 }
 
 // ExtractFileBatch extracts up to the batch file limit one after another. A
 // file that fails is reported and the rest go on; going over the batch byte
-// or file limit, or a refusal, stops the batch.
+// or file limit, or a refusal, stops the batch. The files before the stop are
+// stored already, so their results are kept and every file after it is reported
+// with the reason; a batch that stops at its first file answers the error itself.
 func (s *Service) ExtractFileBatch(ctx context.Context, token string, in FileBatchInput, next func() (batchFile, error)) (FileBatchOutput, error) {
 	out := FileBatchOutput{Files: []FileBatchResult{}}
 	opts := ExtractOptions{Context: in.Context, Timestamp: in.Timestamp, Tags: in.Tags, Strategy: in.Strategy}
@@ -179,20 +177,27 @@ func (s *Service) ExtractFileBatch(ctx context.Context, token string, in FileBat
 		return out, err
 	}
 	var total int64
+	var stopped error
 	for i := 0; ; i++ {
 		file, err := next()
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
+		if err != nil && i > 0 {
+			out.Files = append(out.Files, batchResult("", FileMemoriesResult{}, err)) // the rest cannot be read, nor named
+			break
+		} else if err != nil {
 			return out, err
 		}
-		if total += int64(len(file.Raw)); i >= s.Files.batchFiles() || total > s.Files.batchBytes() {
-			return out, errBlobTooLarge
+		var result FileMemoriesResult
+		if err = stopped; err == nil {
+			var stop bool
+			if result, stop, err = s.extractBatchFile(ctx, token, d, plan, in, i, file, &total); stop {
+				stopped = err
+			}
 		}
-		result, err := s.extractBatchFile(ctx, token, d, plan, in, in.item(i), file)
-		if errors.Is(err, ErrDenied) || errors.Is(err, ErrModelBudget) {
-			return out, err
+		if stopped != nil && i == 0 {
+			return out, stopped
 		}
 		out.Files = append(out.Files, batchResult(file.Name, result, err))
 	}
@@ -214,15 +219,29 @@ func (in FileBatchInput) item(i int) FileBatchItem {
 	return item
 }
 
-func (s *Service) extractBatchFile(ctx context.Context, token string, d Decision, plan FileExtractJob, in FileBatchInput, item FileBatchItem, file batchFile) (FileMemoriesResult, error) {
-	if !validUploadName(file.Name) || len(file.Raw) == 0 {
-		return FileMemoriesResult{}, ErrInvalid
+// extractBatchFile extracts the i-th file and adds its bytes to total. stop
+// says its error ends the batch: a batch limit, a refusal or a spent budget.
+func (s *Service) extractBatchFile(ctx context.Context, token string, d Decision, plan FileExtractJob, in FileBatchInput, i int, file batchFile, total *int64) (out FileMemoriesResult, stop bool, err error) {
+	if i >= s.Files.batchFiles() {
+		return out, true, errBlobTooLarge
 	}
+	raw, err := file.Read()
+	if err != nil {
+		return out, i == 0, err // nothing is stored yet: answer the error itself
+	}
+	if *total += int64(len(raw)); *total > s.Files.batchBytes() {
+		return out, true, errBlobTooLarge
+	}
+	if !validUploadName(file.Name) || len(raw) == 0 {
+		return out, false, ErrInvalid
+	}
+	item := in.item(i)
 	mime, err := s.uploadMIME(file.Name, item.MIME)
 	if err != nil {
-		return FileMemoriesResult{}, err
+		return out, false, err
 	}
-	return s.extractUploaded(ctx, token, d, plan, uploadedFile{Scope: in.Scope, Name: file.Name, MIME: mime, Raw: file.Raw, Parsers: item.Parsers, DryRun: in.DryRun})
+	out, err = s.extractUploaded(ctx, token, d, plan, uploadedFile{Scope: in.Scope, Name: file.Name, MIME: mime, Raw: raw, Parsers: item.Parsers, DryRun: in.DryRun})
+	return out, errors.Is(err, ErrDenied) || errors.Is(err, ErrModelBudget), err
 }
 
 func batchResult(name string, result FileMemoriesResult, err error) FileBatchResult {

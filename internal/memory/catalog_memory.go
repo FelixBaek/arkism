@@ -35,7 +35,7 @@ func (s *Service) QueryMemoryCatalog(ctx context.Context, token string, in Catal
 		return out, err
 	}
 	items := filterMemoryCatalog(rows, in, candidates, usage, tools, &out.Facets)
-	sort.SliceStable(items, func(i, j int) bool { return memoryCatalogLess(items[i], items[j], in.Sort, usage) })
+	sort.SliceStable(items, func(i, j int) bool { return memoryCatalogLess(items[i], items[j], in, usage) })
 	out.Total = len(items)
 	out.Items, out.NextCursor, err = catalogWindow(items, in, binding)
 	return out, err
@@ -94,21 +94,34 @@ func memoryCatalogState(row Record, in CatalogQueryInput, usage map[string]int, 
 
 	return usage[row.ID] == 0 && row.Kind != "user" && row.Kind != "procedural" && row.CreatedAt.Before(time.Now().Add(-7*24*time.Hour))
 }
-func memoryCatalogLess(a, b Record, mode string, usage map[string]int) bool {
-	if mode == "risk" {
+
+// catalogTime is what "recent" and "old" order by: when a memory was saved or, in the lists of deleted
+// and archived memories, when it left.
+func catalogTime(row Record, state string) time.Time {
+	if state != "removed" && state != memoryArchived {
+		return row.CreatedAt
+	}
+	if row.Removal != nil && !row.Removal.At.IsZero() {
+		return row.Removal.At
+	}
+	return row.UpdatedAt
+}
+func memoryCatalogLess(a, b Record, in CatalogQueryInput, usage map[string]int) bool {
+	if in.Sort == "risk" {
 		ar, br := catalogRisk(a), catalogRisk(b)
 		if ar != br {
 			return ar < br
 		}
 	}
-	if mode == "used" && usage[a.ID] != usage[b.ID] {
+	if in.Sort == "used" && usage[a.ID] != usage[b.ID] {
 		return usage[a.ID] > usage[b.ID]
 	}
-	if !a.CreatedAt.Equal(b.CreatedAt) {
-		if mode == "old" {
-			return a.CreatedAt.Before(b.CreatedAt)
+	at, bt := catalogTime(a, in.State), catalogTime(b, in.State)
+	if !at.Equal(bt) {
+		if in.Sort == "old" {
+			return at.Before(bt)
 		}
-		return a.CreatedAt.After(b.CreatedAt)
+		return at.After(bt)
 	}
 	return a.ID < b.ID
 }

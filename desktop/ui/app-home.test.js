@@ -223,11 +223,36 @@ test("정리 제안: each pair choice previews its result; an error keeps the pr
   assert.equal(JSON.parse(sent().at(-1)[2]).decision, "dismiss");
 });
 
-test("정리 제안: 기억 비우기 waits for a person who types the project id; another change only records yes or no", async () => {
-  await review("정리 제안"); await pause();
-  const d = cardOf("이 공간의 기억을 비우자고 해요"); assert.match(text(d), /되돌릴 수 없어요/);
-  const sent = (id) => app.apiCalls.filter(([m, p]) => m === "POST" && p === `/v1/maintenance_proposals/${id}/decide`);
-  const real = app.window.askTyped, asks = []; let typed = false;
+test("overview: a proposal that doubts a memory says why and 지우기 removes it with that reason", async () => {
+  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
+  const row = [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /적힌 경로에 파일이 없었어요/.test(text(r)));
+  assert.ok(row, "the row says why"); assert.match(text(row), /지우기/); row.click(); await app.settle();
+  const panel = win().querySelector(".ov-wide-detail");
+  assert.match(text(panel), /이 기억에 적힌 파일을 찾지 못했어요/); assert.match(text(panel), /고치기로 경로를 바꿔 주세요/);
+  assert.doesNotMatch(text(panel), /자주 어겨요/, "it is no often-broken rule"); assert.equal(btn("다시 볼게요", panel), undefined, "no main button that changes nothing");
+  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/mp-path\/decide$/.test(p));
+  await press("지우기", panel.querySelector(".ov-detail-actions"), 30);
+  assert.equal(sent().length, 0, "the reason comes first");
+  const pick = win().querySelector(".del-reason"); assert.equal(btn("오래된 기억", pick).getAttribute("aria-pressed"), "true", "the reason is picked already");
+  await press("지우기", pick, 60);
+  const body = JSON.parse(sent().at(-1)[2]);
+  assert.deepEqual([body.decision, body.reason_code, body.expected_revision], ["forget", "stale", 1]);
+  win() || await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
+  [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /적힌 경로에 파일이 없었어요/.test(text(r))).click(); await app.settle();
+  await press("그대로 두기", win(), 60);
+  assert.equal(JSON.parse(sent().at(-1)[2]).decision, "dismiss");
+  await closeAll();
+});
+
+test("overview: an agent's 기억 비우기 proposal waits for a person who types the project id", async () => {
+  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
+  const row = [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /기억 비우기/.test(text(r)));
+  assert.ok(row, "change proposal row"); row.click(); await app.settle();
+  assert.match(text(win()), /이 공간의 기억을 비우자고 해요/);
+  assert.match(text(win()), /되돌릴 수 없어요/);
+  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/mp-clear\/decide$/.test(p));
+  const real = app.window.askTyped, asks = [];
+  let typed = false;
   app.window.askTyped = async (m, match) => { asks.push([m, match]); return typed; };
   try {
     await press("비우기", d, 30);
