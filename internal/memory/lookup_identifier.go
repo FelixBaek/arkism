@@ -90,6 +90,9 @@ func lookupPhrase(query string) string {
 type quotedMatch struct {
 	local    *regexp.Regexp
 	postgres string
+	// words are the phrase's words that a match holds as whole search tokens: not a last Korean
+	// word, whose token in the text carries whatever is written onto it ("쿼리였다").
+	words string
 }
 
 func (q *quotedMatch) matches(text, summary string) bool {
@@ -109,13 +112,21 @@ func quotedPattern(phrase string) *quotedMatch {
 			pg = `\m` + pg
 		}
 	}
-	if word(runes[len(runes)-1]) {
-		expr += "(?:$|[^\\pL\\pN_])"
-		if runes[len(runes)-1] <= unicode.MaxASCII {
-			pg += `\M`
-		}
+	// Korean writes a particle onto the word ("급여일은", "Postgres를"), so Hangul
+	// may follow a phrase. After a digit only a particle may: "10만" is another number.
+	last, words := runes[len(runes)-1], phrase
+	switch {
+	case unicode.Is(unicode.Hangul, last):
+		words = phrase[:strings.LastIndexFunc(phrase, unicode.IsSpace)+1]
+	case unicode.IsNumber(last):
+		expr += "(?:$|[^\\pL\\pN_]|[은는이가을를의에로으과와도부까])"
+	case word(last):
+		expr += "(?:$|[^\\pL\\pN_]|\\p{Hangul})"
 	}
-	return &quotedMatch{local: regexp.MustCompile("(?i)" + expr), postgres: pg}
+	if last <= unicode.MaxASCII && word(last) {
+		pg += `(?![0-9A-Za-z_])`
+	}
+	return &quotedMatch{local: regexp.MustCompile("(?i)" + expr), postgres: pg, words: words}
 }
 
 func (in *SearchInput) configureLiteralLookup(collection string) {
