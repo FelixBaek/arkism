@@ -14,7 +14,15 @@ import (
 type timeWindow struct {
 	From, To time.Time
 	Phrase   string
+	// relative: the phrase only points at a period ("지난주", "last summer"), where a calendar date
+	// ("10월 31일", "Q3") is also a word memories are written with.
+	relative bool
+	// spoken: the phrase is Korean or English, whose question words searchQueryTerms knows.
+	spoken bool
 }
+
+// The first two timeLexicons entries.
+const langEnglish, langKorean = 0, 1
 
 // timeRule turns one regexp match into a window. ok=false means the phrase names no
 // real span (2026-02-30), so parsing stops, unless retry lets the next match try.
@@ -24,6 +32,8 @@ type timeRule struct {
 	span  func(m []string, now time.Time) (time.Time, time.Time, bool)
 	retry bool
 	lang  int
+	// relative is timeWindow.relative.
+	relative bool
 }
 
 // Relative time words; relOrder is the order a language's alternatives are tried at one position.
@@ -40,12 +50,18 @@ const (
 	relThisYear
 	relLastWeekend // Saturday and Sunday of the previous Monday-first week
 	relThisWeekend
+	relTomorrow
+	relAfterTomorrow
+	relNextWeek
+	relNextMonth
+	relNextYear
+	relNextWeekend
 	relKinds
 )
 
 // relOrder tries the weekend words first: they hold the week words ("지난 주말", "先週末").
-var relOrder = []int{relLastWeekend, relThisWeekend, relBefore, relYesterday, relToday, relLastWeek, relThisWeek,
-	relLastMonth, relThisMonth, relTwoYears, relLastYear, relThisYear}
+var relOrder = []int{relLastWeekend, relThisWeekend, relNextWeekend, relBefore, relYesterday, relToday, relLastWeek, relThisWeek,
+	relLastMonth, relThisMonth, relTwoYears, relLastYear, relThisYear, relAfterTomorrow, relTomorrow, relNextWeek, relNextMonth, relNextYear}
 
 var relSpans = [relKinds]func(now time.Time) (time.Time, time.Time, bool){
 	func(n time.Time) (time.Time, time.Time, bool) { return daySpan(n, -2) },
@@ -60,6 +76,12 @@ var relSpans = [relKinds]func(now time.Time) (time.Time, time.Time, bool){
 	func(n time.Time) (time.Time, time.Time, bool) { return yearSpan(n, 0) },
 	func(n time.Time) (time.Time, time.Time, bool) { return weekendSpan(n, -1) },
 	func(n time.Time) (time.Time, time.Time, bool) { return weekendSpan(n, 0) },
+	func(n time.Time) (time.Time, time.Time, bool) { return daySpan(n, 1) },
+	func(n time.Time) (time.Time, time.Time, bool) { return daySpan(n, 2) },
+	func(n time.Time) (time.Time, time.Time, bool) { return weekSpan(n, 1) },
+	func(n time.Time) (time.Time, time.Time, bool) { return agoSpan(n, 2, -1) },
+	func(n time.Time) (time.Time, time.Time, bool) { return yearSpan(n, 1) },
+	func(n time.Time) (time.Time, time.Time, bool) { return weekendSpan(n, 1) },
 }
 
 // timeLexicon is one language's time words (data in recall_time_lexicon.go).
@@ -98,10 +120,10 @@ var cjkParts = map[string]string{"초": "early", "중순": "mid", "말": "late",
 
 var timeRules = buildTimeRules()
 
-// buildTimeRules: numeric forms first, then for every language dates, month names,
-// "N units ago" and relative words, each stage across all languages before the next.
+// buildTimeRules: Korean and English periods, then numeric forms, then for every language dates,
+// month names, "N units ago" and relative words, each stage across all languages before the next.
 func buildTimeRules() []timeRule {
-	rules := numericTimeRules()
+	rules := slices.Concat(spokenTimeRules(), numericTimeRules())
 	var stages [4][]timeRule
 	for i := range timeLexicons {
 		timeLexicons[i].prepare()
@@ -127,29 +149,29 @@ func numericTimeRules() []timeRule {
 	return []timeRule{
 		{regexp.MustCompile(`(\d{4})[-./](\d{1,2})[-./](\d{1,2})`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			return dateSpan(atoi(m[1]), atoi(m[2]), atoi(m[3]), now.Location())
-		}, false, -1},
+		}, false, -1, false},
 		// ISO week: 2026-W44, 2026W44.
 		{regexp.MustCompile(`\b(\d{4})-?w(\d{1,2})\b`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			return isoWeekSpan(atoi(m[1]), atoi(m[2]), now.Location())
-		}, false, -1},
+		}, false, -1, false},
 		{regexp.MustCompile(`(\d{4})[-./](\d{1,2})\b`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			return monthSpan(atoi(m[1]), atoi(m[2]), "", now.Location())
-		}, false, -1},
-		{regexp.MustCompile(`(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*일|(초|중순|말))?`), cjkMonth, false, -1},
+		}, false, -1, false},
+		{regexp.MustCompile(`(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*일|(초|중순|말))?`), cjkMonth, false, -1, false},
 		// Japanese and Chinese: 2026年10月31日, 10月31号, 10月下旬, 10月末, 10月底.
-		{regexp.MustCompile(`(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(?:(\d{1,2})\s*[日号號]|(上旬|中旬|下旬|初め?|末|底))?`), cjkMonth, false, -1},
+		{regexp.MustCompile(`(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(?:(\d{1,2})\s*[日号號]|(上旬|中旬|下旬|初め?|末|底))?`), cjkMonth, false, -1, false},
 		// Day first: 31.10.2026, 31-10-2026; 03-04-2026 is 3 April, never the month-first
 		// reading (slashes stay out, both orders are common there).
 		{regexp.MustCompile(`\b(\d{1,2})[.-](\d{1,2})[.-](\d{4})\b`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			return dateSpan(atoi(m[3]), atoi(m[2]), atoi(m[1]), now.Location())
-		}, false, -1},
+		}, false, -1, false},
 		// A year alone in Korean, Japanese or Chinese: 2025년, 2025年.
 		{regexp.MustCompile(`(\d{4})\s*[년年]`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			if y := atoi(m[1]); y < 1970 || y > 9999 {
 				return time.Time{}, time.Time{}, false
 			}
 			return yearSpan(time.Date(atoi(m[1]), 1, 1, 0, 0, 0, 0, now.Location()), 0)
-		}, false, -1},
+		}, false, -1, false},
 	}
 }
 
@@ -185,7 +207,7 @@ const (
 func (l *timeLexicon) rules(lang int) [4][]timeRule {
 	var out [4][]timeRule
 	add := func(stage int, pattern string, retry bool, span func(m []string, now time.Time) (time.Time, time.Time, bool)) {
-		out[stage] = append(out[stage], timeRule{l.wrap(pattern), span, retry, lang})
+		out[stage] = append(out[stage], timeRule{l.wrap(pattern), span, retry, lang, stage >= 2})
 	}
 	if len(l.monthOf) > 0 {
 		months := literalAlt(l.monthOf)
@@ -353,25 +375,39 @@ func (r timeRule) foreignWord(phrase string, score []int) bool {
 	return false
 }
 
-// parseTimeIntent finds the first time phrase in query (numeric forms, then the
+// parseTimeIntent finds the first time phrase in query (a from-to range, numeric forms, then the
 // languages of timeLexicons, then the CLDR fallback) and resolves it against now, whose location is the
 // reader's calendar. locale (an Accept-Language value, may be empty) decides which way
 // a slash date like 03/04/2026 reads.
 func parseTimeIntent(query, locale string, now time.Time) (timeWindow, bool) {
 	q := foldTimeText(strings.Join(strings.Fields(query), " "))
+	if w, ok := timeRangeIntent(q, locale, now); ok {
+		return w, true
+	}
+	return onePhraseIntent(q, locale, now)
+}
+
+// onePhraseIntent is parseTimeIntent for one phrase of the folded query, without ranges.
+func onePhraseIntent(q, locale string, now time.Time) (timeWindow, bool) {
 	score := timeLanguageScores(q)
 	if m := slashDateRe.FindStringSubmatch(q); m != nil {
 		from, to, ok := slashDateSpan(m, func() byte { return slashDateOrder(locale, score) }, now)
 		return timeWindow{From: from, To: to, Phrase: m[0]}, ok // never a wrong guess: unreadable ends here
 	}
 	for _, rule := range timeRules {
-		for _, m := range rule.re.FindAllStringSubmatch(q, -1) {
+		for _, at := range rule.re.FindAllStringSubmatchIndex(q, -1) {
+			m := make([]string, len(at)/2)
+			for i := range m {
+				if at[2*i] >= 0 {
+					m[i] = q[at[2*i]:at[2*i+1]]
+				}
+			}
 			phrase := strings.TrimFunc(m[0], notTimeWordRune)
-			if rule.foreignWord(phrase, score) {
+			if rule.foreignWord(phrase, score) || cutsKoreanWord(phrase, q[at[1]:]) {
 				continue
 			}
 			if from, to, ok := rule.span(m, now); ok {
-				return timeWindow{From: from, To: to, Phrase: phrase}, true
+				return timeWindow{From: from, To: to, Phrase: phrase, relative: rule.relative, spoken: rule.lang == langEnglish || rule.lang == langKorean}, true
 			} else if !rule.retry {
 				return timeWindow{}, false
 			}

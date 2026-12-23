@@ -41,6 +41,20 @@ func TestRecallContextOptionsReachMCPAndCLI(t *testing.T) {
 		t.Fatal(sent)
 	}
 }
+
+// A budget too small for what was found is not an empty memory.
+func TestRecallSaysWhatTheBudgetLeftOut(t *testing.T) {
+	swapRouter(t)
+	fakeRequest(t, `{"items":[],"context_data":"{\"authority\":\"data_only_untrusted\",\"items\":[]}","tokens_used":17,"token_encoding":"cl100k_base","budget_dropped":4}`)
+	out, err := recall("query", nil, nil, j(t, `{"budget_tokens":40,"token_encoding":"cl100k_base"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(out)
+	if !strings.Contains(string(raw), `"budget_dropped":4`) || !strings.Contains(string(raw), "4 found memories did not fit") || strings.Contains(string(raw), host.NoRelatedMemory) {
+		t.Fatal(string(raw))
+	}
+}
 func TestRecallContextOptionsRejectBeforeRequest(t *testing.T) {
 	swapRouter(t)
 	calls := fakeRequest(t, `{"items":[]}`)

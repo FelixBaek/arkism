@@ -57,6 +57,13 @@ func configureDaemonPostgres(pg *memory.Postgres, cfg daemonOptions) error {
 	return nil
 }
 
+// setModelVectorDistance gives the search the embedder's own cutoff unless the operator set one.
+func setModelVectorDistance(pg *memory.Postgres, embed memory.Embedder) {
+	if embed != nil && os.Getenv("MEMORY_VECTOR_MAX_DISTANCE") == "" {
+		pg.SetVectorMaxDistance(memory.VectorMaxDistance(embed.Space()))
+	}
+}
+
 func validateSyntheticDatabase() error {
 	databaseConfig, err := pgx.ParseConfig(os.Getenv("MEMORY_DATABASE_URL"))
 	if err != nil {

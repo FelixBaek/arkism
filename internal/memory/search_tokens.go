@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,16 +101,17 @@ func writtenReplyModifier(words []string) (string, bool) {
 	return "", false
 }
 
+// agreedVerb is the light verb of "쓰기로 했지", "하기로 정했나": what was agreed is the noun
+// before it, and "쓰기" on its own also means writing.
+var agreedVerb = regexp.MustCompile(`(?:^|\s)(?:쓰|하|가|두|주|보|되|넣|놓|사|잡)기로\s+(?:하|한|할|했|정하|정한|정할|정했|결정)\p{Hangul}*`)
+
 // searchQueryTerms are the distinct normalized topic tokens of a query, capped
 // at searchQueryMaxTokens concepts so alias spellings do not consume the budget.
 func searchQueryTerms(query string) []string {
-	query = koreanAnswerTopic(query)
+	query = agreedVerb.ReplaceAllString(koreanAnswerTopic(query), " ")
 	terms := []string{}
 	for _, t := range SearchTokens(query) {
-		if recalltext.QueryScaffolding(t) {
-			continue
-		}
-		if !slices.Contains(terms, t) {
+		if t = recalltext.QueryTopic(t); t != "" && !slices.Contains(terms, t) {
 			terms = append(terms, t)
 			if len(searchQueryConcepts(terms)) == searchQueryMaxTokens {
 				break

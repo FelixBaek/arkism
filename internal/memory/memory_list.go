@@ -164,11 +164,21 @@ func parseMemoryListOptions(in MemoryListInput, q url.Values) (MemoryListInput, 
 	in, _, e = normalizeMemoryList(in)
 	return in, e
 }
-func memoryListTextMatches(r Record, in MemoryListInput) bool {
-	if in.FoldQuery {
-		return strings.Contains(strings.ToLower(r.Text+" "+r.Summary), strings.ToLower(in.Query))
+
+// memoryListWords are what a memory must all hold to match a list search: every word of the
+// query in any order, or one phrase as written when the query is in quotes.
+func memoryListWords(query string) []string {
+	if phrase := quotedLookup(query); phrase != "" {
+		return []string{phrase}
 	}
-	return strings.Contains(r.Text, in.Query)
+	return strings.Fields(query)
+}
+func memoryListTextMatches(r Record, in MemoryListInput) bool {
+	text, query := r.Text, in.Query
+	if in.FoldQuery {
+		text, query = strings.ToLower(r.Text+" "+r.Summary), strings.ToLower(in.Query)
+	}
+	return !slices.ContainsFunc(memoryListWords(query), func(word string) bool { return !strings.Contains(text, word) })
 }
 func memoryListMatches(r Record, in MemoryListInput) bool {
 	return r.Scope == in.Scope && !r.ContentErased && !r.PrivacyQuarantined && (in.IncludeInactive || live(r)) && (in.Status == "" || r.Status == in.Status) && (in.Kind == "" || r.Kind == in.Kind) && memoryListTextMatches(r, in) &&

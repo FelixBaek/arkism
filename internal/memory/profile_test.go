@@ -1,8 +1,10 @@
 package memory
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -64,7 +66,7 @@ func TestProfileGroupsMemoriesBySection(t *testing.T) {
 	lesson := f.profileMemory(t, CreateInput{Kind: "lesson", Text: "Flaky tests hide real failures"})
 	general := f.profileMemory(t, CreateInput{Kind: "semantic", Text: "Go maps are not ordered"})
 
-	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA})
+	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +103,7 @@ func TestProfileBudgetAndRevision(t *testing.T) {
 		f.profileMemory(t, CreateInput{Kind: "user", Text: "Fact number " + strings.Repeat("x", 40) + string(rune('a'+i))})
 	}
 	rule := f.profileMemory(t, CreateInput{Kind: "procedural", Text: "Never push to main", Tags: []string{"rule:never"}})
-	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 80})
+	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true, MaxTokens: 80})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,31 +114,53 @@ func TestProfileBudgetAndRevision(t *testing.T) {
 	if ids := profileIDs(profileSectionOf(p, "rules")); len(ids) != 1 || ids[0] != rule.ID {
 		t.Fatalf("rule starved: %v", ids)
 	}
-	again, _ := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 80})
+	again, _ := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true, MaxTokens: 80})
 	if again.Revision != p.Revision || again.Text != p.Text {
 		t.Fatal("the same memories gave another profile")
 	}
 	// A change to an included memory changes the revision.
 	f.transition(f.human, colMemories, rule.ID, ChangeInput{Scope: scopeA, ExpectedRevision: rule.Revision, Status: "rejected", ReasonCode: "wrong"})
-	if after, _ := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 80}); after.Revision == p.Revision || profileSectionOf(after, "rules") != nil {
+	if after, _ := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true, MaxTokens: 80}); after.Revision == p.Revision || profileSectionOf(after, "rules") != nil {
 		t.Fatal("a forgotten memory stays in the profile")
 	}
 }
 
-// One long memory at the top does not empty its section.
-func TestProfileSkipsAnItemThatDoesNotFit(t *testing.T) {
+// The caller sets a budget to save context, so the reply must not repeat every entry next to the text.
+func TestProfileReplyStaysNearTheBudget(t *testing.T) {
 	f := newFixture(t)
-	for i := range 5 {
-		f.profileMemory(t, CreateInput{Kind: "decision", Text: fmt.Sprintf("short decision %d", i), Tags: []string{"repo:arkism"}})
+	for i := range 12 {
+		f.profileMemory(t, CreateInput{Kind: "user", Text: fmt.Sprintf("사용자는 %d번째 보고서를 한국어로 짧게 받기를 좋아한다", i), Tags: []string{"preference"}})
 	}
-	long := f.profileMemory(t, CreateInput{Kind: "decision", Text: strings.Repeat("긴 설명 문장입니다 ", 40), Tags: []string{"repo:arkism"}})
-	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 100})
-	if err != nil {
-		t.Fatal(err)
+	rule := f.profileMemory(t, CreateInput{Kind: "procedural", Text: "Never push to main", Tags: []string{"rule:never"}})
+	h := Handler(f.svc)
+	base := "/v1/profile?workspace_id=" + scopeA.WorkspaceID + "&project_id=" + scopeA.ProjectID + "&max_tokens=400"
+	read := func(query string) (Profile, *httptest.ResponseRecorder) {
+		t.Helper()
+		req := httptest.NewRequest("GET", base+query, nil)
+		req.Header.Set("Authorization", "Bearer "+f.agent)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		var p Profile
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &p) != nil {
+			t.Fatal(query, w.Code, w.Body)
+		}
+		return p, w
 	}
-	sec := profileSectionOf(p, "projects")
-	if sec == nil || len(sec.Items) != 5 || slices.Contains(profileIDs(sec), long.ID) || p.Omitted != 1 || p.Tokens > 100 {
-		t.Fatalf("the long memory took the section with it: %d tokens, %d omitted, %+v", p.Tokens, p.Omitted, sec)
+	p, w := read("")
+	// Each line costs its text and one id; everything else in the reply is a few fixed fields.
+	if limit := len(p.Text) + 48*len(p.MemoryIDs) + 600; w.Body.Len() > limit || strings.Contains(w.Body.String(), `"sections"`) {
+		t.Fatalf("reply of %d bytes for %d bytes of text (limit %d): %s", w.Body.Len(), len(p.Text), limit, w.Body)
+	}
+	if lines := strings.Count(p.Text, "\n- "); lines != len(p.MemoryIDs) || lines < 2 || p.MemoryIDs[0] != rule.ID {
+		t.Fatalf("%d lines, ids %v:\n%s", lines, p.MemoryIDs, p.Text)
+	}
+	full, _ := read("&include_sections=true")
+	ids := []string{}
+	for i := range full.Sections {
+		ids = append(ids, profileIDs(&full.Sections[i])...)
+	}
+	if full.Text != p.Text || full.Revision != p.Revision || !slices.Equal(ids, p.MemoryIDs) {
+		t.Fatalf("sections %v do not match the ids %v", ids, p.MemoryIDs)
 	}
 }
 
@@ -147,7 +171,7 @@ func TestProfileRespectsPrivacyReachAndScope(t *testing.T) {
 	project := f.profileMemory(t, CreateInput{Kind: "decision", Text: "Billing uses Postgres", Tags: []string{"repo:billing"}}, ReachProject, "billing")
 	open := f.profileMemory(t, CreateInput{Kind: "user", Text: "Likes tea"})
 
-	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludePrivate: true})
+	p, err := f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true, IncludePrivate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,16 +180,16 @@ func TestProfileRespectsPrivacyReachAndScope(t *testing.T) {
 		t.Fatalf("agent profile: %s", text)
 	}
 	// A person asking for private items gets them; restricted ones never appear.
-	if p, err = f.svc.GetProfile(testCtx, f.human, ProfileInput{Scope: scopeA, IncludePrivate: true}); err != nil || !strings.Contains(structuredText(p.Sections), private.ID) || strings.Contains(structuredText(p.Sections), restricted.ID) {
+	if p, err = f.svc.GetProfile(testCtx, f.human, ProfileInput{Scope: scopeA, IncludeSections: true, IncludePrivate: true}); err != nil || !strings.Contains(structuredText(p.Sections), private.ID) || strings.Contains(structuredText(p.Sections), restricted.ID) {
 		t.Fatalf("human private profile: %v %v", structuredText(p.Sections), err)
 	}
 	// A project-reach memory shows for its own project key only.
-	if p, err = f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, ProjectKey: "billing"}); err != nil || !strings.Contains(structuredText(p.Sections), project.ID) {
+	if p, err = f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, IncludeSections: true, ProjectKey: "billing"}); err != nil || !strings.Contains(structuredText(p.Sections), project.ID) {
 		t.Fatalf("project profile: %v", err)
 	}
 	// An agent scope also reads the user's own scope, where the user's statements land.
 	agentScope := Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: scopeA.ProjectID, AgentID: "agent-x"}
-	if p, err = f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: agentScope}); err != nil || !strings.Contains(structuredText(p.Sections), open.ID) {
+	if p, err = f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: agentScope, IncludeSections: true}); err != nil || !strings.Contains(structuredText(p.Sections), open.ID) {
 		t.Fatalf("agent-scope profile: %v", err)
 	}
 	if _, err = f.svc.GetProfile(testCtx, f.agent, ProfileInput{Scope: scopeA, MaxTokens: 10}); !errors.Is(err, ErrInvalid) {
@@ -177,11 +201,11 @@ func TestProfileRespectsPrivacyReachAndScope(t *testing.T) {
 }
 
 func TestParseProfileQuery(t *testing.T) {
-	in, err := parseProfileQuery("workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true")
-	if err != nil || in.MaxTokens != 300 || in.ProjectKey != "billing" || !in.IncludePrivate || in.Scope.WorkspaceID != "w" {
+	in, err := parseProfileQuery("workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=true")
+	if err != nil || in.MaxTokens != 300 || in.ProjectKey != "billing" || !in.IncludePrivate || !in.IncludeSections || in.Scope.WorkspaceID != "w" {
 		t.Fatal(in, err)
 	}
-	for _, raw := range []string{"workspace_id=w&project_id=p&max_tokens=x", "workspace_id=w&project_id=p&include_private=yes", "workspace_id=w&project_id=p&other=1", "workspace_id=w&workspace_id=v&project_id=p"} {
+	for _, raw := range []string{"workspace_id=w&project_id=p&max_tokens=x", "workspace_id=w&project_id=p&include_private=yes", "workspace_id=w&project_id=p&include_sections=1", "workspace_id=w&project_id=p&other=1", "workspace_id=w&workspace_id=v&project_id=p"} {
 		if _, err := parseProfileQuery(raw); !errors.Is(err, ErrInvalid) {
 			t.Error("accepted", raw)
 		}

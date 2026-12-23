@@ -1,9 +1,10 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -21,12 +22,12 @@ func packContext(ctx context.Context, out *ContextBundle, budget int, encoding s
 		return ErrInvalid
 	}
 	data := struct {
-		Conversation      []Hit  `json:"conversation,omitempty"`
-		Authority         string `json:"authority"`
-		Items             []Hit  `json:"items"`
-		Provisional       []Hit  `json:"provisional,omitempty"`
-		ProvisionalNotice string `json:"provisional_notice,omitempty"`
-	}{Authority: AuthorityDataOnly, Items: []Hit{}}
+		Conversation      []packedHit `json:"conversation,omitempty"`
+		Authority         string      `json:"authority"`
+		Items             []packedHit `json:"items"`
+		Provisional       []packedHit `json:"provisional,omitempty"`
+		ProvisionalNotice string      `json:"provisional_notice,omitempty"`
+	}{Authority: AuthorityDataOnly, Items: []packedHit{}}
 	workBytes := 0
 	measure := func() (string, int, error) {
 		if ctx.Err() != nil {
@@ -57,26 +58,29 @@ func packContext(ctx context.Context, out *ContextBundle, budget int, encoding s
 		return ErrInvalid
 	}
 	p := contextPacker{measure: measure, budget: budget, text: text, count: count}
-	if err := p.add(out, out.Items, &data.Items, "token_budget"); err != nil {
+	items, err := p.add(out, out.Items, &data.Items, "token_budget")
+	if err != nil {
 		return err
 	}
 	// Provisional candidates come after approved items, only within what is left.
 	if len(out.Provisional) > 0 {
 		data.ProvisionalNotice = out.ProvisionalNotice
 	}
-	if err := p.add(out, out.Provisional, &data.Provisional, "provisional_token_budget"); err != nil {
+	provisional, err := p.add(out, out.Provisional, &data.Provisional, "provisional_token_budget")
+	if err != nil {
 		return err
 	}
 	if len(data.Provisional) == 0 {
 		data.ProvisionalNotice = ""
 	}
 	if len(conversation) > 0 && conversation[0] {
-		if err := p.add(out, out.Conversation, &data.Conversation, "conversation_token_budget"); err != nil {
+		turns, err := p.add(out, out.Conversation, &data.Conversation, "conversation_token_budget")
+		if err != nil {
 			return err
 		}
-		out.Conversation = data.Conversation
+		out.Conversation = turns
 	}
-	out.Items, out.Provisional, out.ProvisionalNotice = data.Items, data.Provisional, data.ProvisionalNotice
+	out.Items, out.Provisional, out.ProvisionalNotice = append([]Hit{}, items...), provisional, data.ProvisionalNotice
 	out.ContextData, out.TokensUsed, out.TokenEncoding = p.text, p.count, encoding
 	return nil
 }
@@ -89,11 +93,12 @@ type contextPacker struct {
 	count   int
 }
 
-// add appends hits to lane one at a time, keeping each only while the whole context fits.
-// A hit that cannot be measured (one long unbroken text) is left out; it never fails the others.
-func (p *contextPacker) add(out *ContextBundle, hits []Hit, lane *[]Hit, reason string) error {
+// add appends hits to lane one at a time, keeping each only while the whole context fits, and
+// returns the ones it kept.
+func (p *contextPacker) add(out *ContextBundle, hits []Hit, lane *[]packedHit, reason string) ([]Hit, error) {
+	var kept []Hit
 	for _, h := range hits {
-		*lane = append(*lane, h)
+		*lane = append(*lane, packHit(h))
 		candidate, n, err := p.measure()
 		if errors.Is(err, errContextUnmeasurable) {
 			*lane = (*lane)[:len(*lane)-1]
@@ -101,19 +106,86 @@ func (p *contextPacker) add(out *ContextBundle, hits []Hit, lane *[]Hit, reason 
 			continue
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if n > p.budget {
 			*lane = (*lane)[:len(*lane)-1]
 			noteContextDrop(out, reason)
 			if reason == "token_budget" {
-				out.budgetDropped++
+				out.BudgetDropped++
 			}
 			continue
 		}
-		p.text, p.count = candidate, n
+		p.text, p.count, kept = candidate, n, append(kept, h)
 	}
-	return nil
+	return kept, nil
+}
+
+// packedHit is a hit as a model reads it: its words, when it is from, how far to trust it, and the
+// ref to open the rest with. The other fields of Hit are only in the response's items.
+type packedHit struct {
+	Collection string `json:"collection"`
+	ID         string `json:"id"`
+	Revision   int64  `json:"revision"`
+	Kind       string `json:"kind,omitempty"`
+	Text       string `json:"text"`
+	Summary    string `json:"summary,omitempty"`
+	// Happened is the day, or the first and last day, the content says it happened; Saved the day it
+	// was recorded; EffectiveAt the day it holds from when that is another one.
+	Happened    string `json:"happened,omitempty"`
+	Saved       string `json:"saved,omitempty"`
+	EffectiveAt string `json:"effective_at,omitempty"`
+	// The conditions the memory was approved with.
+	ValidFrom     string `json:"valid_from,omitempty"`
+	Applicability string `json:"applicability,omitempty"`
+	Uncertainty   string `json:"uncertainty,omitempty"`
+
+	ConflictPending   bool               `json:"conflict_pending,omitempty"`
+	PendingCorrection *PendingCorrection `json:"pending_correction,omitempty"`
+	ValidToProposal   *ValidToProposal   `json:"valid_to_proposal,omitempty"`
+	Supersedes        []Ref              `json:"supersedes,omitempty"`
+	Derived           bool               `json:"derived,omitempty"`
+	Tags              []string           `json:"tags,omitempty"`
+	SourceURL         string             `json:"source_url,omitempty"`
+	// Parts the search asked for with include.
+	SourceTraces []SourceTrace   `json:"source_traces,omitempty"`
+	Entities     []HitEntity     `json:"entities,omitempty"`
+	Attachments  []HitAttachment `json:"attachments,omitempty"`
+	SourceFacts  []IncludedFact  `json:"source_facts,omitempty"`
+	TrustLevel   string          `json:"trust_level,omitempty"`
+	Authority    string          `json:"authority"`
+}
+
+func packHit(h Hit) packedHit {
+	out := packedHit{
+		Collection: h.Collection, ID: h.ID, Revision: h.Revision, Kind: h.Kind, Text: h.Text, Summary: h.Summary,
+		ConflictPending: h.ConflictPending, PendingCorrection: h.PendingCorrection, ValidToProposal: h.ValidToProposal, Supersedes: h.Supersedes,
+		Derived: h.Derived, SourceURL: h.SourceURL, SourceTraces: h.SourceTraces, Entities: h.Entities, Attachments: h.Attachments, SourceFacts: h.SourceFacts,
+		TrustLevel: h.TrustLevel, Authority: h.Authority,
+	}
+	// Event days are cut in the server's zone, whatever zone the reader is in.
+	day := func(t time.Time) string { return t.In(recallLocation("")).Format(time.DateOnly) }
+	if o := h.Occurred; o != nil && !o.From.IsZero() {
+		out.Happened = day(o.From)
+		if last := day(o.To.Add(-time.Nanosecond)); last > out.Happened {
+			out.Happened += "/" + last
+		}
+	}
+	if at := cmp.Or(h.CollectedAt, h.CreatedAt); at != nil {
+		out.Saved = day(*at)
+	}
+	if at := h.EffectiveAt; at != nil && day(*at) != out.Saved {
+		out.EffectiveAt = day(*at)
+	}
+	if c := h.MemoryContext; c != nil {
+		out.ValidFrom, out.Applicability, out.Uncertainty = c.ValidFrom, c.Applicability, c.Uncertainty
+	}
+	for _, tag := range h.Tags {
+		if IsRecallLabel(tag) {
+			out.Tags = append(out.Tags, tag)
+		}
+	}
+	return out
 }
 
 // Both whitespace and non-whitespace runs can form a single BPE piece.

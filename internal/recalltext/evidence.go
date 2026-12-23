@@ -53,7 +53,7 @@ func TiedPartialRecallWords(query string, texts []string) bool {
 	if len(texts) < 2 {
 		return false
 	}
-	terms := slices.DeleteFunc(SearchTokens(query), func(s string) bool { return searchQueryScaffolding[s] })
+	terms := slices.DeleteFunc(SearchTokens(query), QueryScaffolding)
 	if len(terms) < 2 {
 		return false
 	}

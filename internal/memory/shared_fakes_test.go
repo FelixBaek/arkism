@@ -30,7 +30,15 @@ func (f *fakeRepo) SearchMemoriesInWindow(_ context.Context, in SearchInput, fro
 			rows = append(rows, r)
 		}
 	}
-	return windowHits(rows, c, time.Now().UTC(), timeWindow{From: from, To: to}, from.Location(), in.Limit), nil
+	hits := windowHits(rows, c, time.Now().UTC(), timeWindow{From: from, To: to}, from.Location(), len(rows))
+	groups := [windowOffTopic + 1][]Hit{}
+	for _, h := range hits {
+		i := slices.IndexFunc(rows, func(r Record) bool { return r.ID == h.ID })
+		group := in.windowTopicGroup(rows[i], h, DefaultVectorMaxDistance)
+		groups[group] = append(groups[group], h)
+	}
+	hits = slices.Concat(groups[:windowOffTopic]...)
+	return hits[:min(in.Limit, len(hits))], nil
 }
 
 // MemoryNeighbors mirrors memoryNeighborsSQL over f.relations (scope is ignored: one scope per test).

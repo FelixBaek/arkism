@@ -244,6 +244,7 @@ func (s *Service) temporalLane(ctx context.Context, in SearchInput, windows []ti
 	combined := []Hit{}
 	seen := map[string]bool{}
 	for _, w := range windows {
+		in.windowTopic = in.topicIn(w)
 		start := time.Now()
 		hits, err := s.Repo.SearchMemoriesInWindow(ctx, in, w.From, w.To)
 		trace.clock.since("temporal", start)

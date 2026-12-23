@@ -1119,7 +1119,7 @@ func recallTarget(hasIDs, hasQuery bool, relatedTo any) error {
 // recallTail is the no-memory result of an empty search and the related_to note.
 func recallTail(none bool, relatedTo any, search, res map[string]any) host.Obj {
 	var out host.Obj
-	if none && relatedTo == nil && !(search["conversation_context"] == true && len(asList(res["conversation"])) > 0) {
+	if none && relatedTo == nil && !truthy(res["budget_dropped"]) && !(search["conversation_context"] == true && len(asList(res["conversation"])) > 0) {
 		out = append(out, host.KV{Key: "result", Value: host.NoRelatedMemory})
 		suggestExactBrowse(&out, search)
 	}

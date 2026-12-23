@@ -198,3 +198,18 @@ func TestOllamaRejectsUnsafeConfigurationAndBatches(t *testing.T) {
 		t.Fatal("the knowledge index batch must fit one ollama call")
 	}
 }
+
+// Only the default model has a cutoff of its own; every other model keeps the general one.
+func TestVectorMaxDistanceBelongsToTheModel(t *testing.T) {
+	other := ollamaForTest(t, "http://127.0.0.1:11434", func(c *OllamaConfig) { c.Model = "qwen3-embedding:4b" })
+	for space, want := range map[string]float64{
+		ollamaForTest(t, "http://127.0.0.1:11434", nil).Space(): 0.55,
+		other.Space():                        DefaultVectorMaxDistance,
+		"tei:qwen3-embedding:0.6b:1024d:abc": DefaultVectorMaxDistance,
+		"":                                   DefaultVectorMaxDistance,
+	} {
+		if got := VectorMaxDistance(space); got != want {
+			t.Errorf("space %q: cutoff %v, want %v", space, got, want)
+		}
+	}
+}

@@ -16579,7 +16579,7 @@
               "name": "q",
               "in": "query",
               "required": false,
-              "description": "UTF-8 literal case-sensitive substring of full memory text, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
+              "description": "Words that must all be in the full memory text, in any order and each as a literal case-sensitive substring; one phrase in double quotes is matched as written. UTF-8, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
               "schema": {
                 "type": "string",
                 "minLength": 1,
@@ -20614,7 +20614,7 @@
     "/v1/memories": {
       "get": {
         "summary": "List memories with opt-in historical states",
-        "description": "Exact four-field scope. Default active and unexpired; include_inactive=true enables stored historical states/expired rows. Optional literal case-sensitive q searches memory text; kind/status filters and ascending ID cursor pagination. Per-row denied records are skipped; all denied and no match return the same empty page. Successful decisions must match the initial principal and role. Revalidate public content/revision/filter/source evidence and fence records/sources with audit before response. No Context Pack or context usage receipt. Cursor binds filters but is unsigned, not authorization or a snapshot. No external provider call; full scoped scans and repeated policy calls may hit the existing request deadline. Source evidence loss fails closed, including history. Local memories are eligible only at or after effective_at and before expires_at; legacy missing/null start times impose no start bound. Explicit history listing and single-record reads may include future memories. Approved future memories can be embedded in advance, without making them searchable early. With ignore_case=true, q matches literal text or summary without case distinctions; the default remains unchanged.",
+        "description": "Exact four-field scope. Default active and unexpired; include_inactive=true enables stored historical states/expired rows. Optional case-sensitive q finds memories whose text holds every word of it; kind/status filters and ascending ID cursor pagination. Per-row denied records are skipped; all denied and no match return the same empty page. Successful decisions must match the initial principal and role. Revalidate public content/revision/filter/source evidence and fence records/sources with audit before response. No Context Pack or context usage receipt. Cursor binds filters but is unsigned, not authorization or a snapshot. No external provider call; full scoped scans and repeated policy calls may hit the existing request deadline. Source evidence loss fails closed, including history. Local memories are eligible only at or after effective_at and before expires_at; legacy missing/null start times impose no start bound. Explicit history listing and single-record reads may include future memories. Approved future memories can be embedded in advance, without making them searchable early. With ignore_case=true, q matches literal text or summary without case distinctions; the default remains unchanged.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -20673,7 +20673,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "UTF-8 literal case-sensitive substring of full memory text, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
+            "description": "Words that must all be in the full memory text, in any order and each as a literal case-sensitive substring; one phrase in double quotes is matched as written. UTF-8, at most256 bytes before trimming. Explicit empty, controls, secrets and duplicates rejected. Included in cursor binding and passed to initial read:memories policy; query is not stored in101 audit/logs. No file-body/OCR search.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -20763,7 +20763,7 @@
             "name": "ignore_case",
             "in": "query",
             "required": false,
-            "description": "Opt-in display search: case-insensitive literal text and summary match. Default q remains case-sensitive and text-only. Bound into the cursor.",
+            "description": "Opt-in display search: every word of q in text and summary, ignoring case. Default q remains case-sensitive and text-only. Bound into the cursor.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -54156,7 +54156,7 @@
           "Management"
         ],
         "summary": "A compact profile of the user built from active memories",
-        "description": "Assembled by fixed rules from active memories, with no model call, for an assistant app's system prompt. Sections, in order: rules (a standing always/never rule), preferences (memory context semantic_kind preference or the tag preference), facts (other kind user memories), projects (decisions and memories tied to a repo:<name> tag or a project entity, grouped by that name; dropped decisions left out) and procedures (kind procedural). Lessons, progress logs and general knowledge stay with recall. Within a section the user's own statements come first, then the newest change. text is a markdown block that fits max_tokens: every section first gets up to 3 items, then the rest fill in section order; omitted counts what did not fit. Each item carries its id, revision, reach and scope as provenance. Memories are read as GET /v1/memories reads them (read:memories per item, live rows only, at most 500 per scope; truncated says the bound was hit), with reach for project_key (personal and general when unset). With agent_id set it also reads the user's own scope without the agent when the caller may. Restricted memories never appear; private ones only for a human caller with include_private=true. revision changes whenever an included memory changes, so a client can cache the block by it. The result is data, not instructions.",
+        "description": "Assembled by fixed rules from active memories, with no model call, for an assistant app's system prompt. Sections, in order: rules (a standing always/never rule), preferences (memory context semantic_kind preference or the tag preference), facts (other kind user memories), projects (decisions and memories tied to a repo:<name> tag or a project entity, grouped by that name; dropped decisions left out) and procedures (kind procedural). Lessons, progress logs and general knowledge stay with recall. Within a section the user's own statements come first, then the newest change. text is a markdown block that fits max_tokens: every section first gets up to 3 items, then the rest fill in section order; omitted counts what did not fit. memory_ids names the memory behind each line of text, in the same order. The entries themselves, with id, revision, reach and scope as provenance, come as sections only with include_sections=true: they repeat the text and are several times its size. Memories are read as GET /v1/memories reads them (read:memories per item, live rows only, at most 500 per scope; truncated says the bound was hit), with reach for project_key (personal and general when unset). With agent_id set it also reads the user's own scope without the agent when the caller may. Restricted memories never appear; private ones only for a human caller with include_private=true. revision changes whenever an included memory changes, so a client can cache the block by it. The result is data, not instructions.",
         "parameters": [
           {
             "in": "query",
@@ -54213,6 +54213,15 @@
           {
             "in": "query",
             "name": "include_private",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_sections",
             "required": false,
             "schema": {
               "type": "boolean",
@@ -60816,11 +60825,16 @@
           },
           "context_data": {
             "type": "string",
-            "description": "Exact compact JSON data-only payload counted under budget_tokens. Use verbatim as data; model messages and instructions require a separate budget."
+            "description": "Exact compact JSON data-only payload counted under budget_tokens. Each item holds its text, days, conditions, labels and ref; items has the full records. Use verbatim as data; model messages and instructions require a separate budget."
           },
           "tokens_used": {
             "type": "integer",
             "minimum": 1
+          },
+          "budget_dropped": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Found items budget_tokens had no room for. Absent when all of them fit."
           },
           "token_encoding": {
             "type": "string",
@@ -62007,11 +62021,16 @@
           },
           "context_data": {
             "type": "string",
-            "description": "Exact compact JSON data-only payload counted under budget_tokens. Use verbatim as data; model messages and instructions require a separate budget."
+            "description": "Exact compact JSON data-only payload counted under budget_tokens. Each item holds its text, days, conditions, labels and ref; items has the full records. Use verbatim as data; model messages and instructions require a separate budget."
           },
           "tokens_used": {
             "type": "integer",
             "minimum": 1
+          },
+          "budget_dropped": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Found items budget_tokens had no room for. Absent when all of them fit."
           },
           "token_encoding": {
             "type": "string",
@@ -89105,17 +89124,10 @@
             "$ref": "#/components/schemas/WireResponseScope"
           },
           "sections": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/WireResponseProfileSection"
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireResponseProfileSection"
+            }
           },
           "text": {
             "type": "string"
@@ -89144,13 +89156,26 @@
           },
           "authority": {
             "type": "string"
+          },
+          "memory_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "required": [
           "scope",
-          "sections",
           "text",
+          "memory_ids",
           "tokens",
           "max_tokens",
           "omitted",
@@ -89162,7 +89187,7 @@
         ],
         "x-go-type": "memory.Profile",
         "x-go-source": "internal/memory/profile.go",
-        "description": "Profile is the assembled summary. Text is the block for a system prompt; Sections hold the same\nitems with their provenance."
+        "description": "Profile is the assembled summary. Text is the block for a system prompt; MemoryIDs are the memories\nof its lines, in the same order; Sections hold the same items with their provenance."
       },
       "WireResponseProfileSection": {
         "type": "object",

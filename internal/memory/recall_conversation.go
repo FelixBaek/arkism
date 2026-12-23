@@ -56,7 +56,7 @@ func (s *Service) collectConversationCandidates(ctx context.Context, token strin
 		out.Degraded = append(out.Degraded, "conversation")
 		return nil
 	}
-	terms := searchQueryTerms(in.Query)
+	terms := in.topicTerms(in.Query)
 	localSelection := localExpandOn(in, collection)
 	pool := &conversationCandidatePool{records: map[string]Record{}}
 	for _, row := range rows {
@@ -82,7 +82,7 @@ func (s *Service) collectConversationCandidates(ctx context.Context, token strin
 		if localSelection {
 			lexicalHit = Hit{Text: text} // omitted batch metadata is not returned evidence
 		}
-		if slices.Contains(row.Hit.Reasons, reasonVector) || lexicallyRelevant(terms, lexicalHit) {
+		if slices.Contains(row.Hit.Reasons, reasonVector) || lexicallyRelevant(in.relevanceTerms(terms, h), lexicalHit) {
 			pool.rows = append(pool.rows, ScoredHit{Hit: h, Score: row.Score})
 			pool.records[r.ID] = r
 		}
