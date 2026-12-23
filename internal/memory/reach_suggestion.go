@@ -30,7 +30,7 @@ var (
 func repoTag(tags []string) string {
 	for _, t := range tags {
 		if v, ok := strings.CutPrefix(t, "repo:"); ok {
-			if v = strings.ToLower(strings.TrimSpace(v)); v != "" && validProjectKey(v) {
+			if v = projectKey(v); v != "" && validProjectKey(v) {
 				return v
 			}
 		}
@@ -187,7 +187,7 @@ type ReachSuggestionDismissInput struct {
 // DismissReachSuggestion hides one suggestion on one memory. Only a human may (ADR-0022). Like the
 // reach migration it keeps the revision: the memory's content and reach do not change.
 func (s *Service) DismissReachSuggestion(ctx context.Context, token, id string, in ReachSuggestionDismissInput) (Record, error) {
-	in.ReachProject = strings.ToLower(strings.TrimSpace(in.ReachProject))
+	in.ReachProject = projectKey(in.ReachProject)
 	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.ExpectedRevision < 1 || !validRunLabel(id, 256) || containsSecret(id) ||
 		!slices.Contains([]string{ReachPersonal, ReachGeneral, ReachProject}, in.Reach) || in.Reach != ReachProject && in.ReachProject != "" || !validProjectKey(in.ReachProject) {
 		return Record{}, ErrInvalid

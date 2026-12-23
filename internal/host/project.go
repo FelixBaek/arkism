@@ -30,7 +30,12 @@ func RemoteKey(config string) string {
 	if m == nil {
 		return ""
 	}
-	url := strings.TrimSuffix(strings.TrimRight(m[1], "/"), ".git")
+	return ownerName(m[1])
+}
+
+// ownerName is the end of a repository address as lower-case owner/name, or "".
+func ownerName(url string) string {
+	url = strings.TrimSuffix(strings.TrimRight(url, "/"), ".git")
 	url = strings.ReplaceAll(url, ":", "/") // git@github.com:owner/name
 	parts := strings.Split(url, "/")
 	if len(parts) < 2 {
@@ -41,6 +46,32 @@ func RemoteKey(config string) string {
 		return ""
 	}
 	return key
+}
+
+// typedAddress matches a repository address without its scheme or user: a host, then the path. A bare
+// owner/name has no host, and neither has a "path:" key.
+var typedAddress = regexp.MustCompile(`^(?:[a-z][a-z+.-]*://[^/]+/|[^\s/:@]+@[^\s/:]+[:/]|[^\s/:@]*\.[^\s/:@]*(?::[0-9]+/|[:/]))([^?#]*/[^?#]+)`)
+
+// addressPage is where the address of a page inside a repository leaves the repository.
+var addressPage = regexp.MustCompile(`^([^/]+/.*?[^/]+)/(?:-|tree|blob|issues|pull|pulls|commit|commits|releases|wiki|actions)(?:/.*)?$`)
+
+// NormalProjectKey gives a typed project key the form ProjectKey sends: trimmed and lower case, and a
+// repository address (also of a page inside it) as owner/name. Any other text stays a key of its own;
+// an address that names no repository is "".
+func NormalProjectKey(key string) string {
+	key = strings.ToLower(strings.TrimSpace(key))
+	m := typedAddress.FindStringSubmatch(key)
+	if m == nil {
+		if strings.Contains(key, "://") {
+			return ""
+		}
+		return key
+	}
+	path := strings.Trim(m[1], "/")
+	if page := addressPage.FindStringSubmatch(path); page != nil {
+		path = page[1]
+	}
+	return ownerName(path)
 }
 
 // ProjectKey (ST-824) is the project a session in cwd recalls project-reach memories for:

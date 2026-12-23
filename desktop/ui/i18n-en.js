@@ -7964,7 +7964,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "파일에서 읽은 부분과 그 부분에서 나온 기억 후보예요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "The parts read from the file and the memory candidates they made. The server saves low-risk ones by itself; the rest wait for your check.",
   "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "What the AI pulls out becomes candidates. The server saves low-risk ones by itself; the rest wait for your check.",
   "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Whether facts the agent confirmed, tool results and what other people said also become candidates.",
-  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Read and write (risky memories wait for your check)" });
+  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Read and write (risky memories wait for your check)",
+  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Write it as owner/repo, or paste the repository address." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

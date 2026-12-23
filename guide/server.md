@@ -878,7 +878,7 @@ Memories are read the way `GET /v1/memories` reads them:
 
 - `read:memories` is checked per item.
 - Only live rows are read, at most 500 per scope. `truncated` says the limit was reached.
-- Reach follows `project_key`. Without it, only personal and general memories are read.
+- Reach follows `project_key` (`owner/name`; a repository address is read as its `owner/name`). Without it, only personal and general memories are read.
 - With `agent_id` set, the user's own scope without the agent is also read, where the caller may read it. That is where the user's statements land.
 
 Restricted memories never appear. Private ones appear only for a person who asks with `include_private=true`. The result has `authority` `data_only_untrusted`: it is data, not instructions.

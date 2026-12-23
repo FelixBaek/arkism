@@ -6648,7 +6648,8 @@
  "파일에서 읽은 부분과 그 부분에서 나온 기억 후보예요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Son las partes leídas del archivo y los candidatos de recuerdo que salieron de ellas. El servidor guarda por su cuenta lo de bajo riesgo; el resto espera tu revisión.",
  "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Lo que extrae la IA queda como candidato. El servidor guarda por su cuenta lo de bajo riesgo; el resto espera tu revisión.",
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Indica si los hechos que el agente confirmó, los resultados de las herramientas y lo que dijeron otras personas también se convierten en candidatos.",
- "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lectura y escritura (los recuerdos de riesgo esperan tu revisión)"
+ "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lectura y escritura (los recuerdos de riesgo esperan tu revisión)",
+ "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Escríbela como owner/repo o pega la dirección del repositorio."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

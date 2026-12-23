@@ -1,5 +1,7 @@
 // Approved memories can acquire a new reach suggestion after use in other projects.
 // The cursor pages memories (even an empty page can have a successor).
+import { knownProjects, offerProjects, projectKeyProblem } from "./memoryEdits.mjs";
+
 export function createReachSuggestions(deps) {
   const { state, el, button, request, query } = deps;
   const labels = { personal: "개인", general: "범용", project: "이 프로젝트만" };
@@ -55,16 +57,18 @@ export function createReachSuggestions(deps) {
       if (!writable() || busy) return;
       const ticket = ++epoch, block = describeItem(item), proposed = item.suggestion;
       const chooseProject = !dismiss && proposed.reach === "project" && !proposed.reach_project;
-      const project = el("input"); project.maxLength = 256;
+      const project = el("input"), known = knownProjects(state.data?.memories); project.maxLength = 256; project.placeholder = "owner/repo";
+      project.addEventListener("input", () => project.setCustomValidity(""));
       rows.replaceChildren(block); nav.replaceChildren();
       if (chooseProject) {
-        const label = el("label", "", "적용할 프로젝트 식별자"); label.append(project); block.append(label);
+        const label = el("label", "", "적용할 프로젝트 식별자"); label.append(project, offerProjects(deps, project, known)); block.append(label);
       }
       block.append(el("p", "", dismiss ? "이 제안을 기각하고 현재 범위를 유지할까요?" : "이 기억의 회상 범위를 변경할까요?"));
       block.append(button("취소", "small", null, () => read(cursor)), button("확인", "small", null, async () => {
         if (busy || !writable() || epoch !== ticket) return;
         const key = chooseProject ? project.value.trim() : proposed.reach_project;
-        if (chooseProject && !key) { project.focus(); return; }
+        const problem = chooseProject && projectKeyProblem(key, known);
+        if (problem) { project.setCustomValidity(tr(problem)); project.reportValidity(); return; }
         busy = true; rows.replaceChildren(); notice.textContent = tr("불러오는 중…");
         let result;
         try {

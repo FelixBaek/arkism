@@ -123,7 +123,7 @@ func defaultMemoryGraphQuery(in MemoryGraphQuery, all bool) (MemoryGraphQuery, i
 	}
 	in.Reaches = slices.Clone(in.Reaches)
 	slices.Sort(in.Reaches)
-	in.ProjectKey = strings.ToLower(strings.TrimSpace(in.ProjectKey))
+	in.ProjectKey = projectKey(in.ProjectKey)
 	return in, maxNodes
 }
 
