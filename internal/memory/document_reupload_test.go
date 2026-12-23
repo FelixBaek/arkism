@@ -160,3 +160,32 @@ func TestReuploadOffersWhatTheDailyLimitHeldBack(t *testing.T) {
 		t.Fatalf("again %+v, waiting %q", again, candidateTexts(f, "candidate"))
 	}
 }
+
+// A finished document is found by a word of its current text, and only by its text: not by the
+// chunk numbers stored beside it, a text it no longer has, or one the reader may not see.
+func TestFinishedDocumentIsFoundByItsText(t *testing.T) {
+	f, _ := wikiFixture(t, factsAnswer("semantic", docFactTest, docFactOld), factsAnswer("semantic", docFactTest, docFactNew))
+	f.svc.Repo = opsFakeRepo{f.repo}
+	find := func(q string) int {
+		t.Helper()
+		page, err := f.svc.ListExtractDocuments(testCtx, f.human, scopeA, DocumentPage{Limit: 10, Q: q})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Items)
+	}
+	extractUpload(t, f, docFactTest, docFactOld)
+	if find("화요일") != 1 || find("실행한다. 정기 회의") != 1 || find("chunk:1") != 0 || find("목요일") != 0 {
+		t.Fatalf("화요일 %d, across lines %d, chunk:1 %d, 목요일 %d", find("화요일"), find("실행한다. 정기 회의"), find("chunk:1"), find("목요일"))
+	}
+	up := extractUpload(t, f, docFactTest, docFactNew)
+	if find("화요일") != 0 || find("목요일") != 1 {
+		t.Fatalf("after the edit: 화요일 %d, 목요일 %d", find("화요일"), find("목요일"))
+	}
+	src, _ := f.repo.Get(testCtx, "sources", scopeA, up.SourceID)
+	src.Sensitivity, src.CreatedBy = "private", "someone-else"
+	f.repo.store["sources"][recKey(scopeA, src.ID)] = src
+	if find("목요일") != 0 || find("rules.txt") != 1 {
+		t.Fatalf("another person's private text was searched")
+	}
+}

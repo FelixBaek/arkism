@@ -167,8 +167,9 @@ func checkExtractDocumentGone(t *testing.T, f *fixture, up FileMemoriesResult) {
 func TestListDocumentsTextFilter(t *testing.T) {
 	f := newOpsFixture(t)
 	base := time.Now().UTC().Truncate(time.Millisecond)
+	f.put("sources", Record{ID: "src-b", Kind: "document", Status: "active", Text: "[page:1]\nNever use an Orange accent bar"})
 	f.put(colJobs, Record{ID: "job-b", Kind: "file_memory_extract", CreatedAt: base.Add(-time.Hour),
-		FileExtract: &FileExtractJob{Label: "plan.pdf", Chunks: []FileExtractChunk{{Locator: "page:1", Text: "Never use an Orange accent bar"}}}})
+		FileExtract: &FileExtractJob{Label: "plan.pdf", Chunks: []FileExtractChunk{{Locator: "page:1", Hash: ContentHash("Never use an Orange accent bar"), Source: Ref{Collection: "sources", ID: "src-b"}}}}})
 	f.put(colJobs, Record{ID: "doc-a", Kind: fileExtractDocKind, Tags: []string{"orange-team"}, CreatedAt: base.Add(-4 * time.Second)})
 	f.put(colJobs, Record{ID: "doc-b", Kind: fileExtractDocKind, Target: &Ref{ID: "job-b"}, CreatedAt: base.Add(-3 * time.Second)})
 	for i, id := range []string{"doc-x", "doc-y"} {
