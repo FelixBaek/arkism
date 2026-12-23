@@ -211,7 +211,7 @@ func mergeHooks(path string, add host.Obj, write bool) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return false, err
 	}
-	return true, writeAtomic(path, out+"\n")
+	return true, host.ReplaceFile(path, []byte(out+"\n"))
 }
 
 func slicesContainsJSON(list []any, v any) bool {

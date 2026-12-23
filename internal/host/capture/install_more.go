@@ -25,7 +25,7 @@ func instOpenCodeDir(userRoot string) string {
 // instMoreTarget is one more agent's MCP file and how our entry goes in and comes out.
 type instMoreTarget struct {
 	id, home, file string
-	set            func(data *host.Obj, client string)
+	set            func(data host.Obj, client string) host.Obj
 	drop           func(data host.Obj) host.Obj
 }
 
@@ -33,12 +33,12 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 	oc := instOpenCodeDir(userRoot)
 	return []instMoreTarget{
 		{id: "opencode", home: oc, file: filepath.Join(oc, "opencode.json"),
-			set: func(data *host.Obj, client string) {
-				servers := instChild(*data, "mcp")
-				prior, _ := servers.Get("arkism")
-				servers.Set("arkism", instKeep(prior, instOursOpenCode, host.Obj{{Key: "type", Value: "local"},
-					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}}))
+			set: func(data host.Obj, client string) host.Obj {
+				servers := instChild(data, "mcp")
+				servers.Set("arkism", host.Obj{{Key: "type", Value: "local"},
+					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}})
 				data.Set("mcp", servers)
+				return data
 			},
 			drop: func(data host.Obj) host.Obj {
 				if _, has := data.Get("mcp"); !has {
@@ -52,12 +52,12 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 				return data
 			}},
 		{id: "cursor", home: filepath.Join(userRoot, ".cursor"), file: filepath.Join(userRoot, ".cursor", "mcp.json"),
-			set: func(data *host.Obj, client string) {
-				servers := instChild(*data, "mcpServers")
-				prior, _ := servers.Get("arkism")
-				servers.Set("arkism", instKeep(prior, instOursCommand, host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
-					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}}))
+			set: func(data host.Obj, client string) host.Obj {
+				servers := instChild(data, "mcpServers")
+				servers.Set("arkism", host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
+					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}})
 				data.Set("mcpServers", servers)
+				return data
 			},
 			drop: func(data host.Obj) host.Obj {
 				if _, has := data.Get("mcpServers"); !has {
@@ -84,46 +84,29 @@ func instOursOpenCode(entry any) bool {
 	return len(list) > 0 && instClientIn(str(list[0]))
 }
 
-// instInstallMore writes the Arkism MCP entry for OpenCode and Cursor where their folder exists,
-// plus OpenCode's global AGENTS.md guidance. A file it cannot read as plain JSON (OpenCode allows
-// comments) is left alone and named in skipped instead of stopping the whole install.
-func instInstallMore(s *instSaver, userRoot, client string) (skipped []any, err error) {
+// instMoreAgents connects OpenCode and Cursor where their folder exists; OpenCode also gets its global
+// AGENTS.md guidance. OpenCode allows comments in its file: such a file is skipped, not rewritten.
+func instMoreAgents(userRoot, client string) []instAgent {
+	var agents []instAgent
 	for _, t := range instMoreTargets(userRoot) {
-		if !isDir(t.home) {
-			continue
-		}
-		data, ok := func() (data host.Obj, ok bool) {
-			defer func() {
-				if recover() != nil {
-					ok = false
-				}
-			}()
+		agents = append(agents, instAgent{t.id, isDir(t.home), func(s *instSaver) (err error) {
+			defer instNamed(t.file, &err)
 			data, err := instJSON(t.file)
 			if err != nil {
-				return nil, false
+				return err
 			}
-			t.set(&data, client)
-			return data, true
-		}()
-		if !ok {
-			skipped = append(skipped, t.file)
-			continue
-		}
-		if err := s.json(t.file, data); err != nil {
-			return nil, err
-		}
-		if t.id == "opencode" {
+			if err := s.json(t.file, t.set(data, client)); err != nil || t.id != "opencode" {
+				return err
+			}
 			guide := filepath.Join(t.home, "AGENTS.md")
 			before, err := instReadOr(guide, instGuideHeader+"\n")
 			if err != nil {
-				return nil, err
+				return &instFileError{guide, err}
 			}
-			if err := s.text(guide, instNoHookGuidance(before)); err != nil {
-				return nil, err
-			}
-		}
+			return s.text(guide, instNoHookGuidance(before))
+		}})
 	}
-	return skipped, nil
+	return agents
 }
 
 // instNoHookGuidance is the guidance for an agent without session hooks: it looks memories up itself.
@@ -136,26 +119,20 @@ func instHermesConfig(userRoot string) string {
 	return filepath.Join(host.HermesHome(userRoot), "config.yaml")
 }
 
-// instReadHermes returns Hermes Agent's config.yaml with the Arkism entry set, and whether Hermes is
-// installed. A layout the YAML editor cannot keep intact stops the install before anything is written.
-func instReadHermes(userRoot, client string) (string, bool, error) {
+// instHermes sets the Arkism entry in Hermes Agent's config.yaml. A layout the YAML editor cannot
+// keep intact is refused.
+func instHermes(s *instSaver, userRoot, client string) (err error) {
 	path := instHermesConfig(userRoot)
-	if !isDir(filepath.Dir(path)) {
-		return "", false, nil
-	}
+	defer instNamed(path, &err)
 	text, err := instReadOr(path, "")
 	if err != nil {
-		return "", false, err
+		return err
 	}
 	// A working, explicitly selected Arkism executable can serve Hermes independently.
 	// Keep it only for its declared transport. A transport change needs the new installer's client.
 	servers, err := host.YAMLMCPServers(text)
 	if err != nil {
-		return "", false, &instFileError{path, err}
-	}
-	def := map[string]any{"type": "stdio", "command": client, "args": []any{"windows", "mcp", "hermes"}}
-	if existing, ok := servers["arkism"]; ok && instClientIn(str(existing.Def["command"])) {
-		def["env"], def["cwd"] = existing.Def["env"], existing.Def["cwd"] // the user's own settings on our entry
+		return err
 	}
 	if existing, ok := servers["arkism"]; ok && eq(existing.Def["args"], []any{"windows", "mcp", "hermes"}) {
 		prior, _ := existing.Def["command"].(string)
@@ -166,12 +143,13 @@ func instReadHermes(userRoot, client string) (string, bool, error) {
 		}
 	}
 	if text, err = host.YAMLMCPRemove(text, "arkism"); err != nil {
-		return "", false, &instFileError{path, err}
+		return err
 	}
-	if text, err = host.YAMLMCPAdd(text, "arkism", host.YAMLMCPEntry("arkism", def)); err != nil {
-		return "", false, &instFileError{path, err}
+	entry := host.YAMLMCPEntry("arkism", map[string]any{"type": "stdio", "command": client, "args": []any{"windows", "mcp", "hermes"}})
+	if text, err = host.YAMLMCPAdd(text, "arkism", entry); err != nil {
+		return err
 	}
-	return text, true, nil
+	return s.editedText(path, text)
 }
 
 // instHermesRemove drops the Arkism entry from config.yaml when it starts the installed client.
@@ -191,13 +169,7 @@ func instUninstallMore(userRoot string, editJSON func(string, func(host.Obj) hos
 	editText func(string, func(string) (string, error)) error) []func() error {
 	var steps []func() error
 	for _, t := range instMoreTargets(userRoot) {
-		t := t
-		steps = append(steps, func() error {
-			if _, err := instJSON(t.file); err != nil && exists(t.file) {
-				return nil // not plain JSON: the installer skipped it too
-			}
-			return editJSON(t.file, t.drop)
-		})
+		steps = append(steps, func() error { return editJSON(t.file, t.drop) })
 	}
 	steps = append(steps, func() error { return editText(instHermesConfig(userRoot), instHermesRemove) })
 	guide := filepath.Join(instOpenCodeDir(userRoot), "AGENTS.md")

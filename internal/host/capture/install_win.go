@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,17 +57,7 @@ func instReadOr(path, fallback string) (string, error) {
 	return instRead(path)
 }
 
-// instFileError is a problem with one agent's config file; it names the file.
-type instFileError struct {
-	path string
-	err  error
-}
-
-func (e *instFileError) Error() string { return e.path + ": " + e.err.Error() }
-func (e *instFileError) Unwrap() error { return e.err }
-
 // instJSON is json_load: the file's object in key order, or {} when it is missing or blank.
-// Text it cannot edit as plain JSON is an *instFileError.
 func instJSON(path string) (host.Obj, error) {
 	text, err := instReadOr(path, "{}")
 	if err != nil {
@@ -75,56 +67,46 @@ func instJSON(path string) (host.Obj, error) {
 		return host.Obj{}, nil
 	}
 	v, err := loadsOrdered([]byte(text))
+	if errors.Is(err, io.EOF) {
+		err = errors.New("the file ends too early")
+	}
 	if err != nil {
-		return nil, &instFileError{path, err}
+		return nil, fmt.Errorf("not valid JSON: %w", err)
 	}
 	o, ok := pyNorm(v).(host.Obj)
 	if !ok {
-		return nil, &instFileError{path, fmt.Errorf("%w: not a JSON object", errType)}
+		return nil, errors.New("not a JSON object")
 	}
 	return o, nil
 }
 
-// step edits one agent's config at path. A file the installer cannot edit is left alone and named in
-// skipped, so the other agents are still connected.
-func (s *instSaver) step(path string, fn func() error) error {
-	err := func() (err error) {
-		defer func() {
-			switch e := recover().(type) {
-			case nil:
-			case error:
-				if !errors.Is(e, errType) {
-					panic(e)
-				}
-				err = &instFileError{path, e} // instChild and instList: a value of an unexpected type
-			default:
-				panic(e)
-			}
-		}()
-		return fn()
-	}()
-	var file *instFileError
-	if !errors.As(err, &file) {
-		return err
-	}
-	s.skipped = append(s.skipped, file.path)
-	return nil
+// instFileError says which settings file could not be read or changed.
+type instFileError struct {
+	path string
+	err  error
 }
 
-// instKeep updates an existing entry of ours with the keys in entry and keeps the user's other keys;
-// enabled keeps the user's choice. Any other entry is replaced.
-func instKeep(prior any, ours func(any) bool, entry host.Obj) host.Obj {
-	old, ok := prior.(host.Obj)
-	if !ok || !ours(prior) {
-		return entry
-	}
-	out := append(host.Obj{}, old...)
-	for _, kv := range entry {
-		if _, has := out.Get(kv.Key); !has || kv.Key != "enabled" {
-			out.Set(kv.Key, kv.Value)
+func (e *instFileError) Error() string { return e.path + ": " + e.err.Error() }
+func (e *instFileError) Unwrap() error { return e.err }
+
+// instNamed, deferred by a function that edits path, puts the file's name on its error or panic.
+func instNamed(path string, err *error) {
+	if r := recover(); r != nil {
+		e, ok := r.(error)
+		if !ok {
+			panic(r)
 		}
+		*err = e
 	}
-	return out
+	var named *instFileError
+	if *err == nil || errors.As(*err, &named) {
+		return
+	}
+	var system *os.PathError
+	if errors.As(*err, &system) { // its text names the path again
+		*err = system.Err
+	}
+	*err = &instFileError{path, *err}
 }
 
 // instIndent is json.dumps(v, ensure_ascii=False, indent=2).
@@ -178,7 +160,7 @@ func instChild(parent host.Obj, key string) host.Obj {
 	}
 	o, isObj := v.(host.Obj)
 	if !isObj {
-		panic(fmt.Errorf("%w: %s is not an object", errType, key))
+		panic(valueErr(key + " is not an object"))
 	}
 	return o
 }
@@ -186,7 +168,7 @@ func instChild(parent host.Obj, key string) host.Obj {
 func instList(v any, what string) []any {
 	list, ok := v.([]any)
 	if !ok {
-		panic(fmt.Errorf("%w: %s is not a list", errType, what))
+		panic(valueErr(what + " is not a list"))
 	}
 	return list
 }
@@ -194,7 +176,7 @@ func instList(v any, what string) []any {
 func instHandler(v any) host.Obj {
 	h, ok := v.(host.Obj)
 	if !ok {
-		panic(fmt.Errorf("%w: hook is not an object", errType))
+		panic(valueErr("a hook is not an object"))
 	}
 	return h
 }
@@ -206,7 +188,7 @@ func instCommand(h host.Obj) string {
 	}
 	s, isStr := v.(string)
 	if !isStr {
-		panic(fmt.Errorf("%w: hook command is not a string", errType))
+		panic(valueErr("a hook command is not a string"))
 	}
 	return strings.ToLower(s)
 }
@@ -357,34 +339,29 @@ func instGuidance(text, server string) string {
 	return text
 }
 
-// instInstallGuidance points every client's guide at the central hub.
-func instInstallGuidance(save func(string, []byte) error, userRoot string) error {
+// instGuide points one agent's guide file at the central hub.
+func instGuide(s *instSaver, path, server string) (err error) {
+	defer instNamed(path, &err)
+	before, err := instReadOr(path, instGuideHeader+"\n")
+	if err != nil {
+		return err
+	}
+	return s.text(path, instGuidance(before, server))
+}
+
+// instCodexGuide is the guide file Codex reads: AGENTS.override.md when it has text, else AGENTS.md.
+func instCodexGuide(userRoot string) (string, error) {
 	override := filepath.Join(userRoot, instCodex, "AGENTS.override.md")
-	codexGuide := filepath.Join(userRoot, instCodex, "AGENTS.md")
 	if exists(override) {
 		text, err := instRead(override)
 		if err != nil {
-			return err
+			return "", &instFileError{override, err}
 		}
 		if pyStrip(text) != "" {
-			codexGuide = override
+			return override, nil
 		}
 	}
-	guides := [][2]string{{codexGuide, "skill-router"}, {filepath.Join(userRoot, ".claude", "CLAUDE.md"), "skill-router"},
-		{filepath.Join(userRoot, ".zcode", "AGENTS.md"), "arkism"}}
-	if fi, err := os.Stat(filepath.Join(userRoot, instGemini)); err == nil && fi.IsDir() {
-		guides = append(guides, [2]string{filepath.Join(userRoot, instGemini, "GEMINI.md"), "skill-router"})
-	}
-	for _, g := range guides {
-		before, err := instReadOr(g[0], "# Arkism 중앙 연결\n")
-		if err != nil {
-			return err
-		}
-		if err := save(g[0], []byte(instGuidance(before, g[1]))); err != nil {
-			return err
-		}
-	}
-	return nil
+	return filepath.Join(userRoot, instCodex, "AGENTS.md"), nil
 }
 
 // instTOMLItem is one top-level TOML statement: a [table] header or a key line.
@@ -803,7 +780,7 @@ func instInstallDeepseek(save func(string, []byte) error, userRoot, client strin
 		}
 		content, err := instDeepseekPatch(before, client)
 		if err != nil {
-			return err
+			return &instFileError{path, err}
 		}
 		changes = append(changes, change{path, content})
 	}
@@ -850,9 +827,77 @@ func instCopy(src, dst string) error {
 
 // instSaver backs up every file it replaces and records it in the backup manifest.
 type instSaver struct {
-	skipped  []any
-	backup   string
+	backup   string // made when the first file is replaced
 	manifest host.Obj
+	agents   []any // the agents connected, by id
+	skipped  []any // settings files left as they were
+	notes    []string
+	// While one agent is prepared, its files wait here until all of them are ready.
+	preparing bool
+	prepared  []instWrite
+}
+
+// instWrite is one settings file with its new content ready beside it.
+type instWrite struct {
+	path string
+	file *host.StagedFile
+}
+
+// newInstSaver names this run's backup folder.
+func newInstSaver(folder, suffix string) *instSaver {
+	now := time.Now().UTC()
+	name := now.Format("20060102T150405") + fmt.Sprintf("%06dZ", now.Nanosecond()/1000) + suffix
+	return &instSaver{backup: filepath.Join(folder, "backups", name), manifest: host.Obj{}, agents: []any{}}
+}
+
+// skip leaves a settings file alone; the reason is for the person at the terminal.
+func (s *instSaver) skip(path, reason string) {
+	s.skipped = append(s.skipped, path)
+	s.notes = append(s.notes, path+": "+reason)
+}
+
+// connect puts all files of one agent in place, or none: a file that cannot be edited or replaced
+// leaves that agent as it was, and the other agents still get connected.
+func (s *instSaver) connect(a instAgent) {
+	s.preparing, s.prepared = true, nil
+	err := func() (err error) { defer recovered(&err); return a.edit(s) }()
+	s.preparing = false
+	if err == nil {
+		err = s.commit(s.prepared)
+	}
+	for _, w := range s.prepared {
+		w.file.Discard()
+	}
+	var file *instFileError
+	switch {
+	case errors.As(err, &file):
+		s.skip(file.path, file.err.Error())
+	case err != nil:
+		s.skip(a.id, err.Error())
+	case len(s.prepared) > 0:
+		s.agents = append(s.agents, a.id)
+	}
+}
+
+// commit replaces the prepared files. When one fails, those before it get their old content back.
+func (s *instSaver) commit(files []instWrite) error {
+	backedUp := len(s.manifest)
+	for i, w := range files {
+		err := s.put(w)
+		if err == nil {
+			continue
+		}
+		for _, done := range files[:i] {
+			if saved, _ := s.manifest.Get(done.path); saved == nil {
+				os.Remove(done.file.Path)
+			} else if raw, readErr := os.ReadFile(saved.(string)); readErr != nil || host.ReplaceFile(done.path, raw) != nil {
+				s.notes = append(s.notes, done.path+": changed; its old content is in "+saved.(string))
+			}
+		}
+		s.manifest = s.manifest[:backedUp]
+		return err
+	}
+	return nil
 }
 
 // instRemoveAside deletes the renamed-away copies of path that are no longer running.
@@ -864,37 +909,73 @@ func instRemoveAside(path string) {
 }
 
 func (s *instSaver) save(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+	if !s.preparing {
+		return s.write(path, data)
+	}
+	w, err := instStage(path, data)
+	if err == nil {
+		s.prepared = append(s.prepared, w)
+	}
+	return err
+}
+
+func instStage(path string, data []byte) (w instWrite, err error) {
+	defer instNamed(path, &err)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return w, err
+	}
+	file, err := host.StageFile(path, data)
+	return instWrite{path, file}, err
+}
+
+func (s *instSaver) write(path string, data []byte) error {
+	w, err := instStage(path, data)
+	if err != nil {
 		return err
 	}
-	if exists(path) {
-		saved := filepath.Join(s.backup, strconv.Itoa(len(s.manifest)))
-		if err := instCopy(path, saved); err != nil {
-			return err
-		}
-		s.manifest.Set(path, saved)
-	} else {
-		s.manifest.Set(path, nil)
-	}
-	if err := os.WriteFile(filepath.Join(s.backup, "manifest.json"), instText(instDumps(s.manifest)), 0o666); err != nil {
+	defer w.file.Discard()
+	return s.put(w)
+}
+
+// put backs a file up and puts its new content in place.
+func (s *instSaver) put(w instWrite) (err error) {
+	defer instNamed(w.path, &err)
+	if err := s.keep(w.path); err != nil {
 		return err
 	}
-	temporary := path + ".arkism-new"
-	if err := os.WriteFile(temporary, data, 0o666); err != nil {
-		return err
-	}
-	if err := os.Rename(temporary, path); err != nil {
+	err = w.file.Commit()
+	var rename *os.LinkError
+	if errors.As(err, &rename) {
 		// Windows cannot replace a running arkism.exe (an open hook or MCP server),
 		// but it can rename it away. Each copy gets its own name, since an older one may
 		// still run too; later installs remove the copies nothing runs any more.
-		instRemoveAside(path)
-		aside := fmt.Sprintf("%s.old-%d", path, time.Now().UnixNano())
-		if os.Rename(path, aside) != nil {
+		instRemoveAside(w.path)
+		aside := fmt.Sprintf("%s.old-%d", w.path, time.Now().UnixNano())
+		if os.Rename(w.path, aside) != nil {
 			return err
 		}
-		return os.Rename(temporary, path)
+		if err = w.file.Commit(); err != nil {
+			os.Rename(aside, w.path)
+		}
 	}
-	return nil
+	return err
+}
+
+// keep backs path up, when it exists, and records it in the manifest.
+func (s *instSaver) keep(path string) error {
+	if err := os.MkdirAll(s.backup, 0o700); err != nil {
+		return err
+	}
+	var saved any
+	if exists(path) {
+		copied := filepath.Join(s.backup, strconv.Itoa(len(s.manifest)))
+		if err := instCopy(path, copied); err != nil {
+			return err
+		}
+		saved = copied
+	}
+	s.manifest.Set(path, saved)
+	return os.WriteFile(filepath.Join(s.backup, "manifest.json"), instText(instDumps(s.manifest)), 0o600)
 }
 
 func (s *instSaver) text(path, text string) error { return s.save(path, instText(text)) }
@@ -940,8 +1021,10 @@ func instFiles(s *instSaver, folder, client string) error {
 		if err != nil {
 			return err
 		}
-		if err := s.save(client, raw); err != nil {
-			return err
+		if have, err := os.ReadFile(client); err != nil || !bytes.Equal(have, raw) {
+			if err := s.save(client, raw); err != nil {
+				return err
+			}
 		}
 		if runtime.GOOS != "windows" {
 			if err := os.Chmod(client, 0o755); err != nil {
@@ -955,86 +1038,124 @@ func instFiles(s *instSaver, folder, client string) error {
 	return nil
 }
 
-// instInstall writes the clients' hook and MCP settings; it returns the printed summary.
-func instInstall(userRoot, roaming, local string, deepseekOnly bool) (summary host.Obj, err error) {
+// instAgent is one agent the installer connects. present says whether it is on this computer; edit
+// prepares all of its files.
+type instAgent struct {
+	id      string
+	present bool
+	edit    func(s *instSaver) error
+}
+
+// instHasCLI reports whether this user can run the agent's CLI; it may not have made its folder yet.
+func instHasCLI(userRoot, env, name string) bool {
+	return userRoot == host.Home && isFile(host.Bin(env, name))
+}
+
+// instAgents lists the agents the installer knows. An agent that is not there gets no files: a made-up
+// settings folder would show it as installed everywhere else.
+func instAgents(userRoot, roaming, local, client string) []instAgent {
+	at := func(parts ...string) string { return filepath.Join(append([]string{userRoot}, parts...)...) }
+	agents := []instAgent{
+		{"codex", isDir(at(instCodex)) || instHasCLI(userRoot, "ARKISM_CODEX_BIN", "codex"), func(s *instSaver) error {
+			if err := instCodexHooks(s, userRoot, client); err != nil {
+				return err
+			}
+			if err := instTOMLServer(s.text, at(instCodex, "config.toml"), client, "codex"); err != nil {
+				return err
+			}
+			guide, err := instCodexGuide(userRoot)
+			if err != nil {
+				return err
+			}
+			return instGuide(s, guide, "skill-router")
+		}},
+		{"claude_code", isDir(at(".claude")) || isFile(at(".claude.json")) || instHasCLI(userRoot, "ARKISM_CLAUDE_BIN", "claude"), func(s *instSaver) error {
+			if err := instClaudeHooks(s, userRoot, client); err != nil {
+				return err
+			}
+			if err := instSetServer(s, at(".claude.json"), "skill-router", instMCP(client, "claude_code")); err != nil {
+				return err
+			}
+			return instGuide(s, at(".claude", "CLAUDE.md"), "skill-router")
+		}},
+		{"claude_desktop", instHasClaudeDesktop(roaming, local), func(s *instSaver) error {
+			paths, err := instClaudeDesktopConfigs(roaming, local)
+			if err != nil {
+				return err
+			}
+			for _, path := range paths { // each profile on its own: one broken file must not hold back the rest
+				var file *instFileError
+				if errors.As(instSetServer(s, path, "arkism", instMCP(client, "claude_code")), &file) {
+					s.skip(file.path, file.err.Error())
+				}
+			}
+			return nil
+		}},
+		{"zcode", isDir(at(".zcode")), func(s *instSaver) error {
+			if err := instZcode(s, userRoot, client); err != nil {
+				return err
+			}
+			return instGuide(s, at(".zcode", "AGENTS.md"), "arkism")
+		}},
+		{"gemini", isDir(at(instGemini)), func(s *instSaver) error {
+			if err := instGeminiServer(s, at(instGemini, "settings.json"), client); err != nil {
+				return err
+			}
+			return instGuide(s, at(instGemini, "GEMINI.md"), "skill-router")
+		}},
+		// Grok's own entry wins over the Claude entry it would otherwise borrow (as claude_code).
+		{"grok", isDir(at(".grok")), func(s *instSaver) error {
+			return instTOMLServer(s.editedText, at(".grok", "config.toml"), client, "grok")
+		}},
+		{"hermes", isDir(host.HermesHome(userRoot)), func(s *instSaver) error { return instHermes(s, userRoot, client) }},
+	}
+	agents = append(agents, instMoreAgents(userRoot, client)...)
+	return append(agents, instAgent{"deepseek", isDir(at(".dsh", "profiles")), func(s *instSaver) error {
+		return instInstallDeepseek(func(path string, data []byte) error { return s.text(path, string(data)) }, userRoot, client)
+	}})
+}
+
+// instInstall connects the agents on this computer, or only the named ones; it returns the printed
+// summary and, for a person, why each skipped file was left alone.
+func instInstall(userRoot, roaming, local string, only ...string) (summary host.Obj, notes []string, err error) {
 	defer recovered(&err)
 	if userRoot, roaming, local, err = instRoots(userRoot, roaming, local); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	folder := filepath.Join(userRoot, ".config", "arkism")
-	backup, err := instBackupDir(folder)
-	if err != nil {
-		return nil, err
-	}
-	s := &instSaver{backup: backup, manifest: host.Obj{}}
+	s := newInstSaver(folder, "")
 	client := filepath.Join(folder, instClient)
-	config := filepath.Join(userRoot, instCodex, "config.toml")
-	configText, err := instTOMLConfig(config, client, "codex")
-	if err != nil {
-		return nil, err
-	}
-	// Gemini CLI, Grok and Hermes Agent get the skill hub only where they are installed; each is read before anything is written.
-	gemini, grok := filepath.Join(userRoot, instGemini, "settings.json"), filepath.Join(userRoot, ".grok", "config.toml")
-	var geminiData host.Obj
-	if err := s.step(gemini, func() (err error) { geminiData, err = instReadGemini(gemini); return err }); err != nil {
-		return nil, err
-	}
-	tomlYAML, err := instReadAgentConfigs(grok, userRoot, client)
-	if err != nil {
-		return nil, err
-	}
-	done := func() host.Obj {
-		files := make([]any, len(s.manifest))
-		for i, kv := range s.manifest {
-			files[i] = kv.Key
-		}
-		return host.Obj{{Key: "installed", Value: true}, {Key: "backup", Value: backup}, {Key: "files", Value: files}}
-	}
-	text := func(path string, data []byte) error { return s.text(path, string(data)) }
 	if err := instFiles(s, folder, client); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if deepseekOnly {
-		if err := instInstallDeepseek(text, userRoot, client); err != nil {
-			return nil, err
+	for _, a := range instAgents(userRoot, roaming, local, client) {
+		if a.present && (len(only) == 0 || slices.Contains(only, a.id)) {
+			s.connect(a)
 		}
-		return done(), nil
 	}
+	if len(only) == 0 {
+		if err := atomicWrite(instRecord(userRoot), dumps(s.agents)); err != nil {
+			return nil, nil, err
+		}
+	}
+	return s.summary(), s.notes, nil
+}
 
-	for _, agent := range []struct {
-		path string
-		set  func() error
-	}{
-		{filepath.Join(userRoot, instCodex, "hooks.json"), func() error { return instCodexHooks(s, userRoot, folder, client, config, configText) }},
-		{filepath.Join(userRoot, ".claude", "settings.json"), func() error { return instClaudeHooks(s, userRoot, client) }},
-		{filepath.Join(userRoot, ".claude.json"), func() error { return instClaudeServers(s, userRoot, roaming, local, client) }},
-		{filepath.Join(userRoot, ".zcode", "cli", "config.json"), func() error { return instZcode(s, userRoot, client) }},
-		{gemini, func() error { return instGeminiServer(s, gemini, geminiData, client) }},
-	} {
-		if err := s.step(agent.path, agent.set); err != nil {
-			return nil, err
-		}
+// summary is what the installer prints; backup is empty when no file changed.
+func (s *instSaver) summary() host.Obj {
+	files := make([]any, len(s.manifest))
+	for i, kv := range s.manifest {
+		files[i] = kv.Key
 	}
-	for _, w := range tomlYAML {
-		if err := s.editedText(w[0], w[1]); err != nil {
-			return nil, err
-		}
+	backup := s.backup
+	if len(files) == 0 {
+		backup = ""
 	}
-	skipped, err := instInstallMore(s, userRoot, client) // OpenCode and Cursor, where installed
-	if err != nil {
-		return nil, err
+	out := host.Obj{{Key: "installed", Value: true}, {Key: "backup", Value: backup}, {Key: "files", Value: files}, {Key: "agents", Value: s.agents}}
+	if len(s.skipped) > 0 {
+		out.Set("skipped", s.skipped)
 	}
-	if err := instInstallGuidance(text, userRoot); err != nil {
-		return nil, err
-	}
-	if err := instInstallDeepseek(text, userRoot, client); err != nil {
-		return nil, err
-	}
-	skipped = append(s.skipped, skipped...)
-	if summary = done(); len(skipped) > 0 {
-		summary.Set("skipped", skipped)
-	}
-	return summary, nil
+	return out
 }
 
 // instRoots fills in the default home, roaming and local folders.
@@ -1055,90 +1176,37 @@ func instRoots(userRoot, roaming, local string) (string, string, string, error) 
 	return userRoot, roaming, local, nil
 }
 
-// instBackupDir creates this run's timestamped backup folder.
-func instBackupDir(folder string) (string, error) {
-	now := time.Now().UTC()
-	backup := filepath.Join(folder, "backups", now.Format("20060102T150405")+fmt.Sprintf("%06dZ", now.Nanosecond()/1000))
-	if err := os.MkdirAll(filepath.Dir(backup), 0o777); err != nil {
-		return "", err
-	}
-	if err := os.Mkdir(backup, 0o777); err != nil {
-		return "", err
-	}
-	return backup, nil
-}
-
-// instTOMLConfig reads a TOML config (empty when missing) and returns it with the skill-router stanza set.
-func instTOMLConfig(path, client, origin string) (string, error) {
+// instTOMLServer sets the skill-router stanza in a TOML config (empty when missing).
+func instTOMLServer(save func(path, text string) error, path, client, origin string) (err error) {
+	defer instNamed(path, &err)
 	text, err := instReadOr(path, "")
-	if err != nil {
-		return "", err
-	}
-	if text, err = instCodexConfig(text, client, origin); err != nil {
-		return "", &instFileError{path, err}
-	}
-	return text, nil
-}
-
-// instReadGemini reads Gemini CLI's settings; it returns nil when Gemini CLI is not installed.
-func instReadGemini(gemini string) (host.Obj, error) {
-	var geminiData host.Obj
-	if fi, err := os.Stat(filepath.Dir(gemini)); err == nil && fi.IsDir() {
-		if geminiData, err = instJSON(gemini); err != nil {
-			return nil, err
-		}
-	}
-	return geminiData, nil
-}
-
-// instReadAgentConfigs returns the edited config files (path, text) of Grok's config.toml and Hermes
-// Agent's config.yaml, for the ones installed. Grok's wins over the Claude entry Grok would otherwise
-// borrow (as claude_code).
-func instReadAgentConfigs(grok, userRoot, client string) ([][2]string, error) {
-	var out [][2]string
-	grokText, hasGrok, err := instReadGrok(grok, client)
-	if err != nil {
-		return nil, err
-	}
-	if hasGrok {
-		out = append(out, [2]string{grok, grokText})
-	}
-	hermesText, hasHermes, err := instReadHermes(userRoot, client)
-	if hasHermes {
-		out = append(out, [2]string{instHermesConfig(userRoot), hermesText})
-	}
-	return out, err
-}
-
-// instReadGrok returns Grok's edited config.toml and whether Grok is installed.
-func instReadGrok(grok, client string) (string, bool, error) {
-	if fi, err := os.Stat(filepath.Dir(grok)); err == nil && fi.IsDir() {
-		grokText, err := instTOMLConfig(grok, client, "grok")
-		if err != nil {
-			return "", false, err
-		}
-		return grokText, true, nil
-	}
-	return "", false, nil
-}
-
-// instCodexHooks writes Codex's hooks.json, then its config.toml.
-func instCodexHooks(s *instSaver, userRoot, folder, client, config, configText string) error {
-	hooksPath := filepath.Join(userRoot, instCodex, "hooks.json")
-	data, err := instJSON(hooksPath)
 	if err != nil {
 		return err
 	}
-	hooks := instChild(data, "hooks")
+	if text, err = instCodexConfig(text, client, origin); err != nil {
+		return err
+	}
+	return save(path, text)
+}
+
+// instCodexHooks writes Codex's hooks.json.
+func instCodexHooks(s *instSaver, userRoot, client string) (err error) {
+	hooksPath := filepath.Join(userRoot, instCodex, "hooks.json")
+	defer instNamed(hooksPath, &err)
 	codexHook := `"` + client + `" windows hook codex`
 	if runtime.GOOS == "windows" {
 		// Codex runs hooks through cmd.exe, which mangles a quoted program followed by arguments.
-		cmd := filepath.Join(folder, "hook-codex.cmd")
+		cmd := filepath.Join(filepath.Dir(client), "hook-codex.cmd")
 		if err := s.text(cmd, "@echo off\n"+codexHook+"\n"); err != nil {
 			return err
 		}
 		codexHook = `cmd.exe /d /c "` + cmd + `"`
 	}
+	data, err := instJSON(hooksPath)
+	if err != nil {
+		return err
+	}
+	hooks := instChild(data, "hooks")
 	// Honcho's old Stop writer must also stop sending to the retired service.
 	instRemoveHoncho(hooks)
 	for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"} {
@@ -1146,15 +1214,13 @@ func instCodexHooks(s *instSaver, userRoot, folder, client, config, configText s
 			{Key: "timeout", Value: 45}, {Key: "statusMessage", Value: "Arkism"}})
 	}
 	data.Set("hooks", hooks)
-	if err := s.json(hooksPath, data); err != nil {
-		return err
-	}
-	return s.text(config, configText)
+	return s.json(hooksPath, data)
 }
 
 // instClaudeHooks writes Claude Code's hooks into ~/.claude/settings.json.
-func instClaudeHooks(s *instSaver, userRoot, client string) error {
+func instClaudeHooks(s *instSaver, userRoot, client string) (err error) {
 	settings := filepath.Join(userRoot, ".claude", "settings.json")
+	defer instNamed(settings, &err)
 	data, err := instJSON(settings)
 	if err != nil {
 		return err
@@ -1177,8 +1243,10 @@ func instMCP(client, origin string) host.Obj {
 	return host.Obj{{Key: "command", Value: client}, {Key: "args", Value: []any{"windows", "mcp", origin}}}
 }
 
-// instSetServer sets one MCP server entry under key in a JSON config.
-func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
+// instSetServer sets one MCP server entry in a JSON config.
+func instSetServer(s *instSaver, path, name string, entry host.Obj) (err error) {
+	defer instNamed(path, &err)
+	const key = "mcpServers"
 	data, err := instJSON(path)
 	if err != nil {
 		return err
@@ -1186,8 +1254,7 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 	servers := instChild(data, key)
 	if prior, ok := servers.Get(name); ok {
 		if !instOursCommand(prior) {
-			s.skipped = append(s.skipped, path)
-			return nil
+			return errors.New("it has its own MCP server named " + name)
 		}
 		args, _ := prior.(host.Obj).Get("args")
 		desired, _ := entry.Get("args")
@@ -1201,29 +1268,17 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 	return s.json(path, data)
 }
 
-// instClaudeServers sets the MCP server for Claude Code and every Claude desktop config.
-func instClaudeServers(s *instSaver, userRoot, roaming, local, client string) error {
-	claude := filepath.Join(userRoot, ".claude.json")
-	if err := s.step(claude, func() error {
-		return instSetServer(s, claude, "mcpServers", "skill-router", instMCP(client, "claude_code"))
-	}); err != nil {
-		return err
+// instHasClaudeDesktop reports whether a Claude desktop app left its folder here. The Windows Store
+// package reads the roaming file while its own folder has none, so that folder counts too.
+func instHasClaudeDesktop(roaming, local string) bool {
+	if isDir(filepath.Join(roaming, "Claude")) {
+		return true
 	}
-	desktops, err := instClaudeDesktopConfigs(roaming, local)
-	if err != nil {
-		return err
+	if local == "" {
+		return false
 	}
-	for _, path := range desktops {
-		if runtime.GOOS != "windows" && !isDir(filepath.Dir(path)) {
-			continue // Claude desktop is not installed here
-		}
-		if err := s.step(path, func() error {
-			return instSetServer(s, path, "mcpServers", "arkism", instMCP(client, "claude_code"))
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	packages, _ := filepath.Glob(filepath.Join(globEscape(filepath.Join(local, "Packages")), "Claude*"))
+	return len(packages) > 0 || isDir(filepath.Join(local, "Claude-Data"))
 }
 
 // The desktop app can store its configuration under its package-family profile.
@@ -1271,8 +1326,9 @@ func instClaudeDesktopConfigs(roaming, local string) ([]string, error) {
 }
 
 // instZcode writes Z Code's MCP server and hooks.
-func instZcode(s *instSaver, userRoot, client string) error {
+func instZcode(s *instSaver, userRoot, client string) (err error) {
 	zcode := filepath.Join(userRoot, ".zcode", "cli", "config.json")
+	defer instNamed(zcode, &err)
 	data, err := instJSON(zcode)
 	if err != nil {
 		return err
@@ -1296,17 +1352,18 @@ func instZcode(s *instSaver, userRoot, client string) error {
 	return s.json(zcode, data)
 }
 
-// instGeminiServer sets Gemini CLI's MCP server when its settings were read.
-func instGeminiServer(s *instSaver, gemini string, geminiData host.Obj, client string) error {
-	if geminiData == nil {
-		return nil
+// instGeminiServer sets Gemini CLI's MCP server.
+func instGeminiServer(s *instSaver, path, client string) (err error) {
+	defer instNamed(path, &err)
+	data, err := instJSON(path)
+	if err != nil {
+		return err
 	}
 	// Replaces a retired local skill-router entry of the same name.
-	servers := instChild(geminiData, "mcpServers")
-	prior, _ := servers.Get("skill-router")
-	servers.Set("skill-router", instKeep(prior, instOursCommand, instMCP(client, "gemini")))
-	geminiData.Set("mcpServers", servers)
-	return s.json(gemini, geminiData)
+	servers := instChild(data, "mcpServers")
+	servers.Set("skill-router", instMCP(client, "gemini"))
+	data.Set("mcpServers", servers)
+	return s.json(path, data)
 }
 
 // instRoaming is where Claude desktop keeps its settings folder: %APPDATA% on Windows,
@@ -1324,26 +1381,47 @@ func instRoaming(userRoot string) string {
 	return filepath.Join(userRoot, ".config")
 }
 
+const instUsage = `usage: arkism install-arkism [--new | --deepseek-only]
+  --new            connect only the agents installed or skipped since the last run and print
+                   nothing when there is none (the desktop app runs this every minute)
+  --deepseek-only  connect only DeepSeek`
+
 func instMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	deepseekOnly := false
-	for _, a := range args {
-		if a != "--deepseek-only" { // --help used to install: anything unknown stops before a file changes
-			fmt.Fprintln(stderr, "usage: arkism install-arkism [--deepseek-only]")
-			return 2
-		}
-		deepseekOnly = true
+	onlyNew := slices.Equal(args, []string{"--new"})
+	var summary host.Obj
+	var notes []string
+	var err error
+	switch {
+	case onlyNew:
+		summary, notes, err = connectNewAgents("", "", "")
+	case len(args) == 0:
+		summary, notes, err = instInstall("", "", "")
+	case slices.Equal(args, []string{"--deepseek-only"}):
+		summary, notes, err = instInstall("", "", "", "deepseek")
+	default: // --help used to install: anything unknown stops before a file changes
+		fmt.Fprintln(stderr, instUsage)
+		return 2
 	}
-	summary, err := instInstall("", "", "", deepseekOnly)
 	if err != nil {
 		fmt.Fprintln(stderr, "arkism install-arkism:", err)
 		return 1
 	}
-	if skipped, ok := summary.Get("skipped"); ok {
-		for _, path := range skipped.([]any) {
-			fmt.Fprintf(stderr, "arkism install-arkism: skipped %s: the file could not be edited safely\n", path)
-		}
+	if summary == nil {
+		return 0
 	}
 	fmt.Fprintln(stdout, host.MustDumps(summary, host.DumpOpts{NoASCII: true}))
+	for _, note := range notes {
+		fmt.Fprintln(stderr, "arkism install-arkism: skipped", note)
+	}
+	agents, _ := summary.Get("agents")
+	switch {
+	case len(agents.([]any)) > 0 || onlyNew:
+	case len(notes) > 0:
+		fmt.Fprintln(stderr, "arkism install-arkism: no agent was connected. Fix the files above and run it again.")
+		return 1
+	default:
+		fmt.Fprintln(stderr, "arkism install-arkism: no coding agent found here. Install one, start it once and run this again.")
+	}
 	return 0
 }
 

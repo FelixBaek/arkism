@@ -5,6 +5,7 @@ package capture
 // same backups/<time>/manifest.json layout the installer uses.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,9 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
@@ -22,17 +21,17 @@ import (
 // instGuideHeader is the first line the installer writes into a guide file it creates.
 const instGuideHeader = "# Arkism 중앙 연결"
 
-// remove backs a file up and deletes it.
-func (s *instSaver) remove(path string) error {
+// remove backs a file up and deletes it. A linked file is emptied instead: deleting the link would
+// leave our text in the file it points to.
+func (s *instSaver) remove(path string) (err error) {
 	if !exists(path) {
 		return nil
 	}
-	saved := filepath.Join(s.backup, strconv.Itoa(len(s.manifest)))
-	if err := instCopy(path, saved); err != nil {
-		return err
+	if isSymlink(path) {
+		return s.write(path, nil)
 	}
-	s.manifest.Set(path, saved)
-	if err := os.WriteFile(filepath.Join(s.backup, "manifest.json"), instText(instDumps(s.manifest)), 0o666); err != nil {
+	defer instNamed(path, &err)
+	if err := s.keep(path); err != nil {
 		return err
 	}
 	return os.Remove(path)
@@ -122,7 +121,7 @@ func instDropOurHooks(hooks *host.Obj) {
 	}
 }
 
-func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error) {
+func instUninstall(userRoot, roaming, local string) (summary host.Obj, notes []string, err error) {
 	defer recovered(&err)
 	if userRoot == "" {
 		userRoot = host.Home
@@ -134,15 +133,11 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 		local = os.Getenv("LOCALAPPDATA")
 	}
 	folder := filepath.Join(userRoot, ".config", "arkism")
-	now := time.Now().UTC()
-	backup := filepath.Join(folder, "backups", now.Format("20060102T150405")+fmt.Sprintf("%06dZ", now.Nanosecond()/1000)+"-remove")
-	if err := os.MkdirAll(backup, 0o777); err != nil {
-		return nil, err
-	}
-	s := &instSaver{backup: backup, manifest: host.Obj{}}
+	s := newInstSaver(folder, "-remove")
 
 	// JSON files: only write the ones that change.
-	editJSON := func(path string, edit func(data host.Obj) host.Obj) error {
+	editJSON := func(path string, edit func(data host.Obj) host.Obj) (err error) {
+		defer instNamed(path, &err)
 		if !exists(path) {
 			return nil
 		}
@@ -157,7 +152,8 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 		}
 		return s.json(path, data)
 	}
-	editText := func(path string, edit func(string) (string, error)) error {
+	editText := func(path string, edit func(string) (string, error)) (err error) {
+		defer instNamed(path, &err)
 		if !exists(path) {
 			return nil
 		}
@@ -242,7 +238,7 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 	steps = append(steps, instUninstallMore(userRoot, editJSON, editText)...)
 	desktops, err := instClaudeDesktopConfigs(roaming, local)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, path := range desktops {
 		path := path
@@ -271,7 +267,13 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 			})
 		})
 	}
-	steps = append(steps, func() error { return s.remove(filepath.Join(folder, "hook-codex.cmd")) })
+	steps = append(steps, func() error { return s.remove(filepath.Join(folder, "hook-codex.cmd")) },
+		func() error {
+			if err := os.Remove(instRecord(userRoot)); !os.IsNotExist(err) {
+				return err
+			}
+			return nil
+		})
 	for _, name := range instSupport {
 		steps = append(steps, func() error { return s.remove(filepath.Join(folder, name)) })
 	}
@@ -279,19 +281,26 @@ func instUninstall(userRoot, roaming, local string) (summary host.Obj, err error
 	var tasks []string
 	steps = append(steps, func() error { tasks = instRemoveTasks(); return nil })
 	for _, step := range steps {
-		if err := step(); err != nil {
-			return nil, err
+		// A file that cannot be edited stays as it is; the rest is still taken out.
+		var file *instFileError
+		if err := step(); errors.As(err, &file) {
+			if raw, err := os.ReadFile(file.path); err != nil || instClientIn(string(raw)) { // else nothing of ours is in it
+				s.skip(file.path, file.err.Error())
+			}
+		} else if err != nil {
+			return nil, nil, err
 		}
 	}
 	files := make([]any, len(s.manifest))
 	for i, kv := range s.manifest {
 		files[i] = kv.Key
 	}
-	if len(files) == 0 {
-		os.Remove(backup)
+	summary = host.Obj{{Key: "removed", Value: true}, {Key: "backup", Value: s.backup}, {Key: "files", Value: files},
+		{Key: "scheduled_tasks", Value: stringsAnyCapture(tasks)}}
+	if len(s.skipped) > 0 {
+		summary.Set("skipped", s.skipped)
 	}
-	return host.Obj{{Key: "removed", Value: true}, {Key: "backup", Value: backup}, {Key: "files", Value: files},
-		{Key: "scheduled_tasks", Value: stringsAnyCapture(tasks)}}, nil
+	return summary, s.notes, nil
 }
 
 // instTaskNames are the scheduled tasks the PC scripts register.
@@ -326,12 +335,19 @@ func uninstMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: arkism uninstall-arkism")
 		return 2
 	}
-	summary, err := instUninstall("", "", "")
+	summary, notes, err := instUninstall("", "", "")
 	if err != nil {
 		fmt.Fprintln(stderr, "arkism uninstall-arkism:", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, host.MustDumps(summary, host.DumpOpts{NoASCII: true}))
+	for _, note := range notes {
+		fmt.Fprintln(stderr, "arkism uninstall-arkism: skipped", note)
+	}
+	if len(notes) > 0 {
+		fmt.Fprintln(stderr, "arkism uninstall-arkism: the files above may still name Arkism. Fix them and run it again.")
+		return 1
+	}
 	return 0
 }
 
