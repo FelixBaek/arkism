@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -200,12 +201,32 @@ func TestAgentFileUploadNeedsTheSpaceToListTheTool(t *testing.T) {
 	f, _ := wikiFixture(t, extractAnswer(extractRuleClaim))
 	f.auth.actors[f.agent].verbs["generate"] = true
 	in := FileMemoriesInput{Scope: scopeA, Filename: "rules.md", ContentBase64: base64.StdEncoding.EncodeToString([]byte(extractKoreanSource))}
-	if _, err := f.svc.ExtractFileMemories(testCtx, f.agent, in); !errors.Is(err, ErrDenied) {
+	// The refusal names the setting: no token permission would change it.
+	if _, err := f.svc.ExtractFileMemories(testCtx, f.agent, in); !errors.Is(err, ErrDenied) || !strings.Contains(fmt.Sprint(err), "mcp_tools") {
 		t.Fatal("agent upload without the space opting in", err)
 	}
-	tools := []string{agentUploadTool, "recall"}
+	f.svc.SyntheticHandoff = false // knowledge files off, as on most servers
+	offered := func(token string) SpaceEffectiveView {
+		t.Helper()
+		view, err := f.svc.EffectiveSpaceConfig(testCtx, token, scopeA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	if v := offered(f.agent); !slices.Equal(v.UnavailableMCPTools, []string{"search_knowledge", agentUploadTool}) {
+		t.Fatal("an agent is offered tools that only refuse it", v.UnavailableMCPTools)
+	}
+	if v := offered(f.human); !slices.Equal(v.UnavailableMCPTools, []string{"search_knowledge"}) {
+		t.Fatal("a person may upload without the list", v.UnavailableMCPTools)
+	}
+	tools := []string{agentUploadTool, "recall", "not_a_tool", "ext_house_lookup"}
 	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{MCPTools: &tools}, false); err != nil {
 		t.Fatal(err)
+	}
+	f.svc.SyntheticHandoff = true
+	if v := offered(f.agent); v.UnavailableMCPTools != nil || !slices.Equal(v.UnknownMCPTools, []string{"not_a_tool"}) {
+		t.Fatal(v.UnavailableMCPTools, v.UnknownMCPTools)
 	}
 	out, err := f.svc.ExtractFileMemories(testCtx, f.agent, in)
 	if err != nil || out.CandidatesCreated != 1 {

@@ -47,7 +47,7 @@ Arkism MCP가 연결된 활성 대화에서 `@리서치 조사할 주제`처럼 
 | `get_workflow` | 시작 때 받은 `run_id`, `run_kind`로 저장된 상태와 결과를 조회합니다. 재접속해도 새 실행을 만들 필요가 없습니다. |
 | `list_workflow_runs` | 재접속 후 실행 ID를 잃었을 때 현재 범위의 실행 목록을 읽습니다. `limit` 기본 50/최대 200, 선택적인 `status` 필터를 사용합니다. |
 | `wait_workflow` | 같은 실행을 기본 30초, 최대 60초씩 관찰합니다. `terminal=false`이고 `requires_decision=false`이면 반복합니다. |
-| `decide_workflow` | 필요한 사람의 결정을 받은 뒤 워크플로우 승인을 전달합니다. 팀 예산 승인은 Arkism 앱에서 처리합니다. |
+| `decide_workflow` | 필요한 사람의 결정을 받은 뒤 워크플로우 승인을 전달합니다. 사람 토큰으로 연결했을 때만 되고 에이전트 토큰은 거절되므로, 그때는 사용자가 Arkism 앱에서 정합니다. 팀 예산 승인도 Arkism 앱에서 처리합니다. |
 | `cancel_workflow` | 사용자가 요청한 새 `@워크플로우` FLOW 실행의 중단을 요청합니다. 이후 같은 실행을 조회해 실제 종료를 확인합니다. |
 
 대기 시간이 끝났다는 것은 실행 완료나 취소가 아닙니다. 에이전트는 `terminal=true`가 될 때까지 같은 실행을 따라가고, 최종 `status`와 `result`를 사용자에게 전달해야 합니다. `requires_decision=true`이면 필요한 결정을 알리고 기다립니다. 재실행으로 대기를 대신하지 않습니다.

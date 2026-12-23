@@ -121,6 +121,13 @@ func TestWorkflowReadCancelAndReconnectKeepRunKind(t *testing.T) {
 	if field(structured(t, out), "terminal") != true || field(out, "isError") != true {
 		t.Fatal(out)
 	}
+	// A run that stopped at once is what the cancel call asked for.
+	host.CancelWorkflow = func(id, kind string) (map[string]any, error) {
+		return map[string]any{"run_id": id, "run_kind": kind, "status": "stopped", "terminal": true}, nil
+	}
+	if out = call(t, "cancel_workflow", `{"run_id":"assist-1","run_kind":"assist"}`); field(structured(t, out), "terminal") != true || field(out, "isError") != false {
+		t.Fatal(out)
+	}
 }
 
 func TestWorkflowWaitingDistinguishesTimerAndHumanDecision(t *testing.T) {

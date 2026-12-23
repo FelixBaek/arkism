@@ -193,7 +193,7 @@ func validCaptureClaimClassification(c CaptureClaim) bool {
 }
 
 func validCaptureClaimFields(c CaptureClaim) bool {
-	return strings.TrimSpace(c.Text) != "" && len(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Keywords) <= 20 && validTagInput(c.Keywords) && len(c.Reason) <= 500 &&
+	return strings.TrimSpace(c.Text) != "" && runes(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Keywords) <= 20 && validTagInput(c.Keywords) && len(c.Reason) <= 500 &&
 		len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64 &&
 		(c.Repo == "" || validRunLabel(c.Repo, 128)) && validEntityInputs(c.Entities) && validClaimLabels(c.Tags, c.Metadata, nil) &&
 		slices.Contains(captureKinds, c.Kind) && slices.Contains(captureBases, c.Basis) &&

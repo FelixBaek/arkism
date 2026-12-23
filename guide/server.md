@@ -642,6 +642,18 @@ wiki. What a person approves and how is described in
     offered every tool; now it offers none until it can (it asks again after
     10 seconds). `ARKISM_MCP_TOOLS_ON_ERROR=open` in the router's environment
     keeps the old behaviour. The settings are read with `search:memories`, which the router already holds.
+    A name in `mcp_tools` that no tool has is saved but allows nothing: the
+    settings screen points it out, and `config/effective` returns it in
+    `unknown_mcp_tools`. A tool that would refuse every call of a connection is
+    left out of its list: `add_document` for an agent until the space names it,
+    and `search_knowledge` for a connection without an agent name
+    (`ARKISM_AGENT`) or on a server without knowledge files. Knowledge files
+    need `MEMORY_SYNTHETIC_HANDOFF=1`, which `memoryd` accepts only with a
+    loopback listen address, a loopback PostgreSQL, no remote embedder and none of
+    the `SKILL_LLM_*` model settings, so most servers run without them. When the
+    lists change, a local router tells its client with
+    `notifications/tools/list_changed` after the next tool call; a remote
+    client (`--http`) sees the change the next time it lists the tools.
 17. **More agent read and proposal tools.** `browse_memory` now lists
     `memories` (active, paged, with `query`), `documents` (extraction documents,
     `GET /v1/files/memories/documents`, `read:memory_candidates`; an agent

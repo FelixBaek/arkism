@@ -51,7 +51,7 @@ test("an agent token sees the server's values with their origin, no editor, no r
   const request = async (path) => {
     calls.push(path);
     if (path.endsWith("/config")) throw new Error("access_denied");
-    return { revision: 1, config: { extraction_mode: "verbatim", mcp_tools: ["recall"] }, sources: { extraction_mode: "template", mcp_tools: "space", defense_rules: "template" } };
+    return { revision: 1, config: { extraction_mode: "verbatim", mcp_tools: ["recall", "not_a_tool"] }, unknown_mcp_tools: ["not_a_tool"], sources: { extraction_mode: "template", mcp_tools: "space", defense_rules: "template" } };
   };
   const group = (title, hint) => { const g = h.el("section", "", title); if (hint) g.append(h.el("p", "", hint)); return g; };
   const line = (title, hint, ctl) => { const r = h.el("div", "", title); r.append(h.el("small", "", hint), ctl); return r; };
@@ -65,6 +65,7 @@ test("an agent token sees the server's values with their origin, no editor, no r
   assert.match(t, /보기만 할 수 있어요/);
   assert.match(t, /원문 그대로/); assert.match(t, /템플릿에서 옴/);
   assert.match(t, /규칙은 사람 계정에게만 보여요/);
+  assert.match(t, /이런 도구는 없어요\. 이름을 확인해 주세요\. not_a_tool/, "a name no tool has is pointed out");
   assert.equal(box.querySelectorAll("textarea").length, 0);
   assert.equal(box.querySelectorAll("select").length, 0);
   assert.ok(!box.querySelectorAll("button").some((b) => /기본값으로|저장|규칙 추가/.test(b.textContent)));

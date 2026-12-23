@@ -73,6 +73,12 @@ func TestFlowSourceIdempotentReplayChecksOldPinsAfterLiveGraphChanges(t *testing
 	item := f.crew(flowChildGraph("source-replay-parent", leaf.Crew.Handle))
 	in := CrewRunInput{Scope: scopeA, RequestID: "source-replay", Run: CrewRun{CrewID: item.ID, CrewRevision: item.Revision, Trigger: "manual", Status: "running", InvocationMode: "flow", Input: "Fixture task", Nodes: map[string]CrewRunNode{}}}
 	h.call("POST", "/v1/crew/runs", tokEngine, in, 200, nil)
+	other := in
+	other.Run.Input = "Another task"
+	var refused struct{ Detail string }
+	if h.call("POST", "/v1/crew/runs", tokEngine, other, 409, &refused); !strings.HasPrefix(refused.Detail, "request_id: ") {
+		t.Fatal("a reused request_id is not named", refused)
+	}
 	edited := cloneFlowCrew(*item.Crew)
 	edited.Graph = &CrewGraph{Nodes: []CrewNode{{ID: "start", Type: "start"}, {ID: "end", Type: "end"}}, Edges: []CrewEdge{{From: "start", To: "end"}}}
 	if _, err := f.svc.UpdateCrew(testCtx, f.human, item.ID, CrewUpdate{Scope: scopeA, ExpectedRevision: item.Revision, Crew: &edited}); err != nil {

@@ -1127,7 +1127,7 @@ export class ArkismClient {
     return this.request("GET", `/.well-known/oauth-authorization-server`, undefined, undefined);
   }
   /** POST /oauth/register — Register a public OAuth client (RFC 7591) */
-  postOauthRegister(body: { "redirect_uris": Array<string>; "client_name"?: string; "token_endpoint_auth_method"?: "none"; "grant_types"?: Array<"authorization_code" | "refresh_token">; "response_types"?: Array<"code"> }): Promise<{ "client_id": string; "client_id_issued_at"?: number; "client_name"?: string; "redirect_uris": Array<string>; "token_endpoint_auth_method"?: string; "grant_types"?: Array<string>; "response_types"?: Array<string> }> {
+  postOauthRegister(body: { "redirect_uris": Array<string>; "client_name"?: string; "token_endpoint_auth_method"?: "none" | "client_secret_post" | "client_secret_basic"; "grant_types"?: Array<"authorization_code" | "refresh_token">; "response_types"?: Array<"code"> }): Promise<{ "client_id": string; "client_id_issued_at"?: number; "client_name"?: string; "redirect_uris": Array<string>; "token_endpoint_auth_method"?: string; "grant_types"?: Array<string>; "response_types"?: Array<string> }> {
     return this.request("POST", `/oauth/register`, undefined, body);
   }
   /** GET /oauth/authorize — Owner consent page for an OAuth client (authorization code with PKCE S256) */

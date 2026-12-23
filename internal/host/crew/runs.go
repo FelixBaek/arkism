@@ -4,7 +4,10 @@ package crew
 // picks it up within ten seconds, and a person's decision on an approval goes through the same API.
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -131,6 +134,15 @@ func apiErr(err error) error {
 	return crewErr("Arkism에 연결하지 못했어요")
 }
 
+// refusalDetail is the reason the server gave with a refusal, "" without one.
+func refusalDetail(err error) string {
+	var answer struct{ Detail string }
+	if failed := (*host.HTTPError)(nil); errors.As(err, &failed) {
+		_ = json.Unmarshal(failed.Body, &answer) // no JSON body, no reason
+	}
+	return answer.Detail
+}
+
 // runView is {run_id, status, summary, waiting}: waiting is {node_id, question} while an approval waits for a person.
 func runView(rec map[string]any) map[string]any {
 	st := obj(rec["crew_run"])
@@ -231,6 +243,9 @@ func startWorkflowAsRequest(trigger, handle, task string, wait float64, cwd, req
 		body = append(body, host.KV{Key: "request_id", Value: requestID})
 	}
 	rec, err := apiPost("/v1/crew/runs", body, 15*time.Second)
+	if host.HTTPCode(err) == http.StatusConflict && strings.HasPrefix(refusalDetail(err), "request_id: ") {
+		return nil, crewErr("이 request_id는 다른 실행에 이미 썼어요. 새 실행이면 새 request_id를 보내 주세요")
+	}
 	if err != nil {
 		return nil, apiErr(err)
 	}
@@ -258,6 +273,9 @@ func decideRun(runID string, approve bool, note string, wait float64) (map[strin
 		body = append(body, host.KV{Key: "note", Value: note})
 	}
 	rec, err = apiPost("/v1/crew/runs/"+pyQuote(runID, "/")+"/decision", body, 15*time.Second)
+	if host.HTTPCode(err) == http.StatusForbidden {
+		return nil, crewErr("승인과 거절은 사람만 할 수 있어요. 에이전트 연결로는 정할 수 없으니, 사용자에게 Arkism 앱에서 정해 달라고 알려 주세요")
+	}
 	if err != nil {
 		return nil, apiErr(err)
 	}

@@ -221,6 +221,10 @@ type SpaceEffectiveView struct {
 	Sources     map[string]string `json:"sources"`
 	// ServerMCPTools is the server-wide allowlist; a tool runs only when both lists allow it.
 	ServerMCPTools []string `json:"server_mcp_tools,omitempty"`
+	// UnavailableMCPTools are tools the caller cannot use here whatever the lists say (unavailableMCPTools).
+	UnavailableMCPTools []string `json:"unavailable_mcp_tools,omitempty"`
+	// UnknownMCPTools are names in config.mcp_tools that no tool has.
+	UnknownMCPTools []string `json:"unknown_mcp_tools,omitempty"`
 }
 
 // SpaceTemplate is the server's default template bundle (config, directives and mental model definitions).
@@ -686,7 +690,8 @@ func (s *Service) EffectiveSpaceConfig(ctx context.Context, token string, scope 
 		config.Notes = ""
 	}
 	config = shownSpaceConfig(config, d.Role)
-	return SpaceEffectiveView{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID, Revision: view.Revision, Config: config, Sources: src, ServerMCPTools: s.MCPTools}, nil
+	return SpaceEffectiveView{WorkspaceID: scope.WorkspaceID, ProjectID: scope.ProjectID, Revision: view.Revision, Config: config, Sources: src, ServerMCPTools: s.MCPTools,
+		UnavailableMCPTools: s.unavailableMCPTools(d.Role, config), UnknownMCPTools: unknownMCPTools(config.MCPTools)}, nil
 }
 
 // shownSpaceConfig is c as role may see it. Defense rules, names and patterns alike,

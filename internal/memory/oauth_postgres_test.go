@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -275,5 +276,127 @@ func expireOAuthAccess(t *testing.T, p *Postgres, access string) {
 	}
 	if _, err := p.OAuthTokenSession(boundContext(access)); !errors.Is(err, ErrDenied) {
 		t.Fatalf("expired session = %v", err)
+	}
+}
+
+// A connected assistant may load a skill whose approval rests on an evaluation, and one that may
+// write may record its use: both tools are offered to it.
+func TestPostgresOAuthLoadsAndRecordsSkills(t *testing.T) {
+	pg, f := newOAuthPGFixture(t), newFixture(t)
+	f.svc.Repo = pg.p
+	in, _ := generationFixture(t, f)
+	got, err := f.svc.GenerateSkill(testCtx, f.agent, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, _ := applyGeneratedForBasis(t, f, got)
+	if version.SkillID == "" || got.ComparisonPlanSHA256 == "" {
+		t.Fatal("the skill has no evaluation behind it")
+	}
+	if f.svc.Auth, err = NewPostgresAuthorizer(pg.p); err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []string{"read", "write"} {
+		token := testPrincipalToken("oauth-skill-" + access)
+		pg.code(t, "code-"+access, oauthPGVerifier, access)
+		if _, err := pg.redeem("code-"+access, oauthPGVerifier, token, "refresh-"+access); err != nil {
+			t.Fatal(err)
+		}
+		ctx := boundContext(token)
+		out, err := f.svc.ResolveSkills(ctx, token, SkillResolveInput{Scope: scopeA, Refs: []string{version.SkillID + "@latest-approved"}})
+		if err != nil || len(out.Items) != 1 || out.Items[0].Instructions == "" {
+			t.Fatalf("a %s grant cannot load the skill: %+v %v", access, out, err)
+		}
+		for _, evidence := range []string{"read:evaluations", "read:reflections", "read:agent_runs"} {
+			if pgAllowed(t, pg.p, token, evidence) {
+				t.Fatalf("a %s grant may %s", access, evidence)
+			}
+		}
+		now := time.Now().UTC().Truncate(time.Millisecond)
+		usage, _ := json.Marshal(SkillUsage{SkillID: version.SkillID, Version: out.Items[0].Version, VersionID: version.ID, ContentHash: out.Items[0].ContentHash,
+			Runtime: "claude_code", Status: "success", StartedAt: now, CompletedAt: now})
+		_, err = f.svc.IngestCompletedTrace(ctx, token, TraceIngestInput{Scope: scopeA, TraceID: "trace-" + access, ThreadID: "thread",
+			AgentRun: CompletedAgentRunInput{ID: "run-" + access, AgentID: "claude_code", TaskType: "skill_run", Outcome: "success", StartedAt: now, FinishedAt: now, Text: "skill usage"},
+			Events:   []TraceEventInput{{ID: "event-" + access, Kind: skillUsageEventKind, OccurredAt: now, Payload: usage}}})
+		if access == "write" && err != nil || access == "read" && !errors.Is(err, ErrDenied) {
+			t.Fatalf("recording skill use with a %s grant: %v", access, err)
+		}
+	}
+}
+
+// Connections approved before the action sets grew get the two actions with the upgrade, and so do the
+// people whose permissions are listed one by one and who could approve such a connection: otherwise the
+// upgrade would stop them. Nobody gets an action beyond the access they could approve, or against a no.
+func TestPostgresOAuthUpgradeKeepsConnections(t *testing.T) {
+	p := isolatedPostgresSchema(t, false)
+	historicalSchema(t, p, 22)
+	f := &oauthPGFixture{p: p, owner: testPrincipalToken("oauth-owner"), clientID: "client_abcdefghijklmnopqrstuv",
+		redirect: "https://claude.ai/api/mcp/auth_callback", resource: "https://arkism.example.com/mcp"}
+	var reads, all []string // every action a grant had to hand out before the upgrade, and the right to do so
+	if err := p.pool.QueryRow(testCtx, `SELECT array_append(arkism.oauth_actions('read'),'manage:oauth_grants'),
+		array_append(arkism.oauth_actions('write'),'manage:oauth_grants')`).Scan(&reads, &all); err != nil {
+		t.Fatal(err)
+	}
+	people := map[string]string{"management:owner": f.owner, "human:listed": testPrincipalToken("oauth-listed"),
+		"human:reads": testPrincipalToken("oauth-reads"), "human:refused": testPrincipalToken("oauth-refused")}
+	for id, token := range people {
+		actions := all
+		if id == "management:owner" {
+			actions = []string{"*"}
+		}
+		if err := p.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: id, Role: roleHuman, Token: token,
+			OrganizationID: scopeA.WorkspaceID, ProjectID: scopeA.ProjectID, Actions: actions}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.RegisterOAuthClient(testCtx, OAuthClient{ID: f.clientID, Name: "Claude", RedirectURIs: []string{f.redirect}}, 10); err != nil {
+		t.Fatal(err)
+	}
+	connect := func(name, by, access string) string {
+		t.Helper()
+		token := testPrincipalToken("connection-" + name)
+		f.owner = people[by]
+		f.code(t, "code-"+name, oauthPGVerifier, access)
+		if _, err := f.redeem("code-"+name, oauthPGVerifier, token, "refresh-"+name); err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	read, write, gone := connect("read", "management:owner", "read"), connect("write", "management:owner", "write"), connect("gone", "management:owner", "write")
+	listed, lost, refused := connect("listed", "human:listed", "write"), connect("lost", "human:reads", "write"), connect("refused", "human:refused", "write")
+	if _, ok, err := p.RevokeOAuthToken(testCtx, oauthDigest(gone), f.clientID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if pgAllowed(t, p, read, "read:skill_evidence") || pgAllowed(t, p, write, "write:agent_runs") {
+		t.Fatal("the old schema already granted the actions")
+	}
+	// human:reads may approve only reading by now, and human:refused was told no for both.
+	if _, err := p.pool.Exec(testCtx, `DELETE FROM arkism.principal_permissions WHERE principal_id='human:reads' AND action<>ALL($1)`, reads); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pool.Exec(testCtx, `INSERT INTO arkism.principal_permissions(principal_id,organization_id,project_id,action,allowed)
+		SELECT 'human:refused',$1,$2,a,false FROM unnest(ARRAY['read:skill_evidence','write:agent_runs']) a`, scopeA.WorkspaceID, scopeA.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.migrateSchema(testCtx, schemaMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		token               string
+		evidence, agentRuns bool
+	}{{read, true, false}, {write, true, true}, {gone, false, false}, {listed, true, true}, {lost, true, false}, {refused, false, false},
+		{people["human:listed"], true, true}, {people["human:reads"], true, false}, {people["human:refused"], false, false}} {
+		if pgAllowed(t, p, want.token, "read:skill_evidence") != want.evidence || pgAllowed(t, p, want.token, "write:agent_runs") != want.agentRuns {
+			t.Fatalf("after the upgrade: %+v", want)
+		}
+	}
+	// Approving goes on as before.
+	for _, c := range []struct{ by, access string }{{"human:listed", "read"}, {"human:listed", "write"}, {"human:reads", "read"}} {
+		if token := connect("new-"+c.by+c.access, c.by, c.access); !pgAllowed(t, p, token, "read:skill_evidence") {
+			t.Fatal(c)
+		}
+	}
+	if err := p.migrateSchema(testCtx, schemaMigrations()); err != nil {
+		t.Fatal(err)
 	}
 }

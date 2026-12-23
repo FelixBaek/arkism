@@ -135,8 +135,8 @@ func arkRemember(arg, sid, cwd string) (string, error) {
 	if text == "" {
 		return "남길 내용이 없습니다. 예: ark:remember 배포 전에는 스테이징에서 먼저 확인한다", nil
 	}
-	if len(text) > 4000 {
-		return "너무 깁니다 (4000바이트까지). 짧게 나눠 남겨 주세요.", nil
+	if host.Len(text) > 4000 {
+		return "너무 깁니다 (4000자까지). 짧게 나눠 남겨 주세요.", nil
 	}
 	origin := capOrigin
 	res, err := capPost("/v1/capture", host.Obj{
