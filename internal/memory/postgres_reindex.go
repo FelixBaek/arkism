@@ -9,16 +9,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CountOutsideEmbeddingSpace counts the active records in an embeddable
-// collection whose stored vector is not in space: about what EnqueueReindex
-// would queue (it also skips records whose own rules keep them unembedded).
+// neverEmbedded is the SQL form of the rows embeddingEligible always refuses: sources outside the
+// conversation lane, reflections nobody verified and wiki pages nobody reviewed.
+const neverEmbedded = `(collection = 'sources' AND kind <> '` + conversationSourceKind + `'
+OR collection = 'reflections' AND (doc->'reflection'->>'verified') IS DISTINCT FROM 'true'
+OR collection = 'wiki_pages' AND (doc->'wiki'->'page'->'reviewed') IS NULL)`
+
+// CountOutsideEmbeddingSpace counts the active records whose stored vector is not
+// in space though they should have one: about what EnqueueReindex would queue.
+// Records that never get a vector are left out, or the count would never reach 0.
 func (p *Postgres) CountOutsideEmbeddingSpace(ctx context.Context, space string) (int, error) {
 	if space == "" {
 		return 0, ErrInvalid
 	}
 	var count int
 	err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records
-WHERE collection = ANY($1) AND status = 'active' AND embedding_space IS DISTINCT FROM $2`, embeddableCollections, space).Scan(&count)
+WHERE collection = ANY($1) AND status = 'active' AND embedding_space IS DISTINCT FROM $2 AND NOT `+neverEmbedded, embeddableCollections, space).Scan(&count)
 	if err != nil {
 		return 0, pgErr(err)
 	}
@@ -47,7 +53,7 @@ func (p *Postgres) EnqueueReindex(ctx context.Context, space string) (int, error
 		revision int64
 	}
 	rows, err := p.q().Query(ctx, `SELECT collection, workspace_id, project_id, user_id, agent_id, id FROM memory_records
-WHERE collection = ANY($1) AND embedding_space IS DISTINCT FROM $2 ORDER BY collection, id`, embeddableCollections, space)
+WHERE collection = ANY($1) AND embedding_space IS DISTINCT FROM $2 AND NOT `+neverEmbedded+` ORDER BY collection, id`, embeddableCollections, space)
 	if err != nil {
 		return 0, pgErr(err)
 	}
