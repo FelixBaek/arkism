@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,6 +72,25 @@ func checkAgentsReachEachOther(t *testing.T, f *fixture) {
 	got, err := claim(named("user-1", "b"), "")
 	if err != nil || got.HandoffID != forB || got.Package.Handoff.FromAgent != "a" || got.Package.Handoff.ClaimedBy != taskLeaseHolder("agent-1", "b", "sess-b") {
 		t.Fatalf("b claimed %+v, %v", got, err)
+	}
+	// Who claimed it can read it again, under any session; nobody else, and not a packet not claimed yet.
+	read := func(token string, as Scope, id string) (WorkCheckpointView, error) {
+		return f.svc.GetWorkCheckpoint(testCtx, token, WorkCheckpointGetInput{Scope: as, ID: id})
+	}
+	if view, err := read(f.agent, named("user-1", "b"), forB); err != nil || view.Package.Goal != got.Package.Goal || view.Package.Handoff.State != HandoffStateClaimed {
+		t.Fatalf("b lost the packet it claimed: %+v, %v", view, err)
+	}
+	if _, err := claim(named("user-1", "b"), forB); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "resume_work") {
+		t.Fatal(err)
+	}
+	for name, try := range map[string]struct {
+		token string
+		as    Scope
+		id    string
+	}{"another user": {f.agent, named("user-2", "b"), forB}, "another principal": {f.human, named("user-1", "b"), forB}, "a packet nobody claimed": {f.agent, named("user-1", "b"), forC}} {
+		if _, err := read(try.token, try.as, try.id); !errors.Is(err, ErrNotFound) {
+			t.Fatal(name, err)
+		}
 	}
 	if _, err := claim(named("user-1", "b"), ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal("b took a packet for c", err)

@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -380,7 +381,7 @@ func claimedHandoffRecord(current Record, agent, claimant string, now time.Time)
 	}
 	switch handoffStateAt(h, now) {
 	case HandoffStateClaimed:
-		return Record{}, reasonError{ErrConflict, fmt.Sprintf("handoff already claimed by %s at %s", h.ClaimedBy, h.ClaimedAt.UTC().Format(time.RFC3339))}
+		return Record{}, reasonError{ErrConflict, fmt.Sprintf("handoff already claimed by %s at %s; who claimed it reads it again with resume_work", h.ClaimedBy, h.ClaimedAt.UTC().Format(time.RFC3339))}
 	case HandoffStateExpired:
 		return Record{}, reasonError{ErrConflict, "handoff expired at " + h.ExpiresAt.UTC().Format(time.RFC3339)}
 	}
@@ -455,6 +456,33 @@ func (s *Service) newestOpenHandoff(ctx context.Context, scope Scope, agent stri
 		}
 	}
 	return "", reasonError{ErrNotFound, "no open handoff for this agent"}
+}
+
+// claimedHandoff reads the packet in.ID that this principal claimed from an agent with another name: it stays
+// where that agent left it. The decision is the one for that scope.
+func (s *Service) claimedHandoff(ctx context.Context, token string, in WorkCheckpointGetInput, d Decision) (Record, Decision, error) {
+	scopes, err := s.agentScopes(ctx, token, "read:"+colWorkCheckpoints, colWorkCheckpoints, in.Scope)
+	if err != nil {
+		return Record{}, d, err
+	}
+	for _, at := range scopes[1:] {
+		r, err := s.Repo.Get(ctx, colWorkCheckpoints, at, in.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return Record{}, d, err
+		}
+		if !isWorkCheckpoint(r) || r.WorkCheckpoint.Package.Handoff == nil {
+			continue
+		}
+		// Only the principal of the holder counts: its session label is another one after a restart.
+		if by, _, _ := strings.Cut(r.WorkCheckpoint.Package.Handoff.ClaimedBy, "|"); by == url.QueryEscape(d.PrincipalID) {
+			d, err = s.authorize(ctx, token, "read:"+colWorkCheckpoints, at, in.ID, "")
+			return r, d, err
+		}
+	}
+	return Record{}, d, ErrNotFound
 }
 
 var _ HandoffStore = (*Postgres)(nil)

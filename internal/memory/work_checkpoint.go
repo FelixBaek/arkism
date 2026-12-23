@@ -534,6 +534,10 @@ func (s *Service) GetWorkCheckpoint(ctx context.Context, token string, in WorkCh
 		return WorkCheckpointView{}, e
 	}
 	r, e := s.Repo.Get(ctx, colWorkCheckpoints, in.Scope, in.ID)
+	if errors.Is(e, ErrNotFound) && isHandoffID(in.ID) {
+		r, d, e = s.claimedHandoff(ctx, token, in, d)
+		in.Scope = r.Scope
+	}
 	if e != nil {
 		return WorkCheckpointView{}, e
 	}

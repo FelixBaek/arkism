@@ -69,6 +69,10 @@ func TestWorkOfAnotherAgentNameIsExplained(t *testing.T) {
 	if _, err := callTool("resume_work", j(t, `{"id":"w1"}`)); host.HTTPCode(err) != 404 || !strings.Contains(err.Error(), `"reviewer"`) {
 		t.Fatal(err)
 	}
+	// Leaving a packet is not the advice for a packet: it is claimed first, then read.
+	if _, err := callTool("resume_work", j(t, `{"id":"handoff-1"}`)); host.HTTPCode(err) != 404 || !strings.Contains(err.Error(), "once resume_handoff has claimed it") || strings.Contains(err.Error(), "create_handoff") {
+		t.Fatal(err)
+	}
 	routerRequest = func(string, any) (map[string]any, error) { return nil, routerRefusal(503) }
 	if _, err := callTool("resume_work", j(t, `{"id":"w1"}`)); err == nil || strings.Contains(err.Error(), "reviewer") {
 		t.Fatal(err)

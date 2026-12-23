@@ -195,8 +195,12 @@ type serverRefusal struct {
 
 func (e serverRefusal) Error() string {
 	hint := routerRefusalHints[int(e.routerRefusal)]
-	if e.routerRefusal == http.StatusForbidden && strings.Contains(e.reason, ": ") {
+	_, detail, explained := strings.Cut(e.reason, ": ")
+	switch {
+	case explained && e.routerRefusal == http.StatusForbidden:
 		hint = ": do not retry, tell the user this reason" // the server says why, and it is often not a permission to ask for
+	case explained && e.routerRefusal == http.StatusConflict && !strings.HasPrefix(detail, "revision: "):
+		hint = "" // the reason says what to do, and it is not to retry with another revision
 	}
 	return fmt.Sprintf("Arkism request failed (HTTP %d; %s)", int(e.routerRefusal), e.reason) + hint
 }
@@ -1777,12 +1781,12 @@ func callWorkTool(n string, args map[string]any) (map[string]any, error) {
 		return host.HandoffCall(n, args, request, host.Scope())
 	}
 	out, err := host.WorkCall(n, args, request, host.Scope())
-	return explainOwnWork(n, out, err)
+	return explainOwnWork(n, argStr(args, "id", ""), out, err)
 }
 
 // explainOwnWork says why work that exists may be missing: a connection with an agent name reads only the work
 // saved under it, because the memories and conversations a checkpoint cites are kept by name too.
-func explainOwnWork(n string, out map[string]any, err error) (map[string]any, error) {
+func explainOwnWork(n, id string, out map[string]any, err error) (map[string]any, error) {
 	agent := str(host.Scope()["agent_id"])
 	empty := n == "list_work" && err == nil && len(asList(out["items"])) == 0
 	unknown := n == "resume_work" && host.HTTPCode(err) == http.StatusNotFound
@@ -1790,6 +1794,9 @@ func explainOwnWork(n string, out map[string]any, err error) (map[string]any, er
 		return out, err
 	}
 	why := fmt.Sprintf("this connection works under the agent name %q (ARKISM_AGENT) and reads only work saved under it; an agent with another name can pass its work on with create_handoff, and resume_handoff claims it here", agent)
+	if strings.HasPrefix(id, "handoff-") {
+		why = "a handoff packet of an agent with another name is read here once resume_handoff has claimed it on this connection"
+	}
 	if unknown {
 		return nil, fmt.Errorf("%w; %s", err, why)
 	}

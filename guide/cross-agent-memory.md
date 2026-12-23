@@ -105,7 +105,9 @@ Most have none and share everything below. With names:
 | Memories | What the agent found out stays under its name; what the user said is shared |
 | Skills | Shared |
 
-To pass work to another name, leave it with `create_handoff`.
+To pass work to another name, leave it with `create_handoff`. Once `resume_handoff` has claimed a packet,
+`resume_work` reads it again by its ID, also after a restart; it still belongs to the name that left it, so
+`list_work` does not show it.
 
 ### Handoff and recovery
 
