@@ -100,6 +100,18 @@ services:
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
+  retention:
+    # Deletes access records (audit events) and model call and search traces older than these days, once a
+    # day; 0 keeps them all. Memories and their sources are never touched.
+    image: arkism-server
+    command: retention
+    environment:
+      MEMORY_AUDIT_RETENTION_DAYS: ${MEMORY_AUDIT_RETENTION_DAYS:-30}
+      ARKISM_LLM_TRACE_RETENTION_DAYS: ${ARKISM_LLM_TRACE_RETENTION_DAYS:-30}
+      ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS: ${ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS:-30}
+    volumes: [secrets:/var/lib/arkism/secrets]
+    depends_on: {api: {condition: service_healthy}}
+    restart: unless-stopped
   mcp:
     image: arkism-server
     command: mcp
