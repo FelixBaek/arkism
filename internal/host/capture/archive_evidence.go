@@ -156,11 +156,12 @@ func (c evidenceClient) post(endpoint string, payload map[string]any) (map[strin
 // server will not serve the message because it holds a credential.
 var errEvidencePrivate = errors.New("archive_private")
 
-// evidenceRefused reports a 403 for one message of an archive whose header the same token just
-// read: the server withholds a message with a credential in it, and will on every retry.
+// evidenceRefused reports that the server withholds one message because it holds a credential, and
+// will on every retry. An older server says so with a 403, for a message of an archive whose header
+// the same token just read.
 func evidenceRefused(err error) bool {
 	var api *APIError
-	return errors.As(err, &api) && api.Status == 403
+	return errors.As(err, &api) && (api.Status == 403 || api.Code == "secret_detected")
 }
 
 func evidenceWithoutArchiveLinks(users []any) []any {
@@ -838,6 +839,9 @@ func evidenceZcodeRefs(client evidenceClient, hints []any, sha string, refs []an
 		ref := append(host.Obj{}, hint.(host.Obj)...)
 		ref.Set("sha256", sha)
 		message, err := client.post("message", map[string]any{"ref": ref})
+		if evidenceRefused(err) {
+			return refs, errEvidencePrivate
+		}
 		if err != nil {
 			return refs, err
 		}

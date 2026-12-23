@@ -140,7 +140,8 @@ func TestSessionArchiveSQLiteLargeRejectsUnsafe(t *testing.T) {
 				payload = append(payload, sqliteProtoBytes(20, nested)...)
 			}
 			id := ContentHash("sqlite-large-unsafe-" + mode)
-			uploadSQLiteArchive(t, f, *now, id, sqliteArchiveFixture(t, []sqliteFixtureRow{{0, kind, 3, 0, payload}}), SessionArchiveChunkSize)
+			raw := sqliteArchiveFixture(t, []sqliteFixtureRow{{0, kind, 3, 0, payload}})
+			uploadSQLiteArchive(t, f, *now, id, raw, SessionArchiveChunkSize)
 			out, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, ArchiveID: id, Query: "검사단서"})
 			if err != nil || out.Oversized != 0 {
 				t.Fatalf("large safety query: %+v %v", out, err)
@@ -157,6 +158,7 @@ func TestSessionArchiveSQLiteLargeRejectsUnsafe(t *testing.T) {
 					if out.Secrets != 1 {
 						t.Fatal("secret not counted")
 					}
+					archiveSecretWithheld(t, f, ArchiveMessageRef{ArchiveID: id, SHA256: ContentHash(string(raw)), SQLiteStep: "0"})
 				} else if out.Invalid != 1 {
 					t.Fatal("invalid not counted")
 				}
