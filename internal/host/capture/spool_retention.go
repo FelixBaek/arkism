@@ -65,10 +65,13 @@ func cleanupSpool(root, key string, now float64) (int, error) {
 			continue
 		}
 		at := mtime(info)
-		prepared := false
+		prepared, lastError := false, ""
 		if raw, err := os.ReadFile(path); err == nil {
 			if body, err := loadObjBytes(raw); err == nil {
 				prepared = body["prepared_capture"] != nil || body["session_prepared"] != nil
+				if code := sstr(body["last_error"]); errorCodeRE.MatchString(code) {
+					lastError = code
+				}
 				if v, has := body[key]; has {
 					if q, err := queuedAt(v, now); err == nil {
 						at = q
@@ -79,13 +82,13 @@ func cleanupSpool(root, key string, now float64) (int, error) {
 			return removed, err
 		}
 		if at+spoolTTL <= now {
-			if err := saveCaptureExpiryReceipt(root, path, at, now, prepared, false); err != nil {
+			if err := saveCaptureExpiryReceipt(root, path, at, now, prepared, false, lastError); err != nil {
 				metric(kv("event", "capture_expiry_receipt_failed"))
 			}
 			if err := os.Remove(path); err != nil {
 				return removed, err
 			}
-			if err := saveCaptureExpiryReceipt(root, path, at, now, prepared, true); err != nil {
+			if err := saveCaptureExpiryReceipt(root, path, at, now, prepared, true, lastError); err != nil {
 				metric(kv("event", "capture_expiry_receipt_failed"))
 			}
 			removed++

@@ -1,7 +1,8 @@
 // Package doctor is `arkism doctor`: a read-only health check of this computer's Arkism
 // client (app or server connection, agent hooks and MCP entries, model CLIs, capture queues, what
-// was not delivered, capture settings, disk), with `--fix` for the two safe repairs: re-running the agent installer and
-// moving failed capture jobs back into the spool. It never prints tokens or message text.
+// was not delivered, capture settings, disk), with `--fix` for the safe repairs: re-running the
+// agent installer, moving failed capture jobs back into the spool and sending the waiting ones
+// without further delay. It never prints tokens or message text.
 package doctor
 
 import (
@@ -23,7 +24,7 @@ import (
 
 const usage = `usage: arkism doctor [--json] [--fix]
   --json  print the report as JSON
-  --fix   re-run the agent installer and requeue failed capture jobs, then check again
+  --fix   re-run the agent installer, retry failed and waiting capture jobs now, then check again
 exit code: 0 when nothing failed, 1 when a check failed, 2 on bad arguments`
 
 // Status values of a check.
@@ -243,6 +244,11 @@ func (e *env) fix(checks []Check) []Action {
 		actions = append(actions, e.reinstall(broken)...)
 	}
 	for _, q := range e.queues() {
+		if n, err := resend(q.dir); err != nil {
+			actions = append(actions, Action{"fix.resend." + q.origin, Fail, "기다리는 건을 다시 보내지 못했습니다: " + errCode(err)})
+		} else if n > 0 {
+			actions = append(actions, Action{"fix.resend." + q.origin, OK, fmt.Sprintf("기다리던 %d건을 바로 다시 보내게 했습니다", n)})
+		}
 		moved, skipped, err := requeue(q.dir)
 		if moved == 0 && skipped == 0 && err == nil {
 			continue

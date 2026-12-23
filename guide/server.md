@@ -954,7 +954,9 @@ cause: an unusable answer, a refusal, no answer in time, a CLI that ends without
 memory was edited meanwhile. While the Arkism server, the model, its key or its login is away (no connection, 401, 429,
 5xx, a CLI that is missing or says it is signed out or out of its limit), the job waits: it is tried again after a
 minute, then at growing gaps of up to an hour. After two conversations in a row without an answer the rest wait for the
-next pass. A queued or failed job is deleted after seven days.
+next pass. A queued or failed job is deleted after seven days. `arkism doctor` warns about jobs that failed or do not get
+through, with the last error and the age of the oldest one, and about jobs deleted unsent in the last seven days;
+`--fix` also ends the wait of the ones still queued.
 
 `arkism capture reflect` reads the sessions that changed since its last run, seven days back at most, also when the
 computer was off in between. A session that could not be read is tried again at the next runs, after the others, for up

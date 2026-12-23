@@ -15,6 +15,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/host/capture"
+	"github.com/FelixBaek/arkism/internal/processlock"
 )
 
 type fixture struct {
@@ -239,8 +240,15 @@ func TestStaleQueueIsReported(t *testing.T) {
 		t.Fatalf("an hour is normal: %+v", find(t, r, "queue.claude_code"))
 	}
 	write(t, job, `{"queued_at": "`+timeAgo(2*86400).UTC().Format(time.RFC3339)+`", "last_error": "login_needed"}`, 0o600)
-	if _, r, _ := f.run(); !strings.Contains(find(t, r, "queue.claude_code").Message, "대기 2일 전, 최근 오류 login_needed") {
+	if _, r, _ := f.run(); !strings.Contains(find(t, r, "queue.claude_code").Message, "최근 오류 login_needed, 가장 오래된 대기 건은 2일 전") {
 		t.Fatalf("stale: %+v", find(t, r, "queue.claude_code"))
+	}
+	write(t, job, `{}`, 0o600)
+	if err := os.Chtimes(job, timeAgo(2*86400), timeAgo(2*86400)); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ := f.run(); !strings.Contains(find(t, r, "queue.claude_code").Message, "대기 건은 2일 전") {
+		t.Fatalf("never tried: %+v", find(t, r, "queue.claude_code"))
 	}
 }
 
@@ -307,6 +315,58 @@ func TestFailedSpoolAndRequeue(t *testing.T) {
 	}
 	if job["attempts"] != float64(0) || job["last_error"] != nil || job["session_id"] != "s1" || job["queued_at"] != "2026-10-13T00:00:00Z" {
 		t.Fatalf("requeued job: %v", job)
+	}
+}
+
+// A queue that only waits for the server or the model is a warning too: its conversations are deleted after a week.
+func TestQueueThatOnlyWaits(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	q := filepath.Join(f.env.folder(), "local-capture-claude_code")
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format("2006-01-02T15:04:05.000Z") }
+	retry := time.Now().Add(50 * time.Minute).Unix()
+	job := func(name string, v map[string]any) {
+		write(t, filepath.Join(q, "spool", name), jsonText(t, v), 0o600)
+	}
+	job("new.json", map[string]any{"queued_at": ago(time.Minute)})
+	job("turn.json", map[string]any{"queued_at": ago(time.Minute), "last_error": "archive_prompt_pending", "archive_retry_after": retry})
+	if _, r, _ := f.run(); find(t, r, "queue.claude_code").Status != OK {
+		t.Fatalf("a queue at work: %+v", find(t, r, "queue.claude_code"))
+	}
+	job("old.json", map[string]any{"queued_at": ago(76 * time.Hour), "last_error": "extractor_exit_1", "outage_waits": 80, "archive_retry_after": retry, "text": "SECRET", "captured": true})
+	_, r, _ := f.run()
+	c := find(t, r, "queue.claude_code")
+	if c.Status != Warn || c.Details["last_error"] != "extractor_exit_1" || c.Details["stuck"] != float64(1) || !strings.Contains(c.Message, "extractor_exit_1") || !strings.Contains(c.Message, "3일 전") || c.Fix == "" {
+		t.Fatalf("waiting queue: %+v", c)
+	}
+	// A running drain owns the jobs; --fix leaves them to it.
+	old := func() map[string]any {
+		t.Helper()
+		data, err := readJSON(filepath.Join(q, "spool", "old.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	unlock, err := processlock.Acquire(filepath.Join(q, "drain.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.run("--fix"); old()["archive_retry_after"] == nil {
+		t.Fatal("changed a job under a running drain")
+	}
+	unlock()
+	_, r, _ = f.run("--fix")
+	if r.Fixes[0].ID != "fix.resend.claude_code" || !strings.Contains(r.Fixes[0].Message, "1건") || find(t, r, "queue.claude_code").Status != OK {
+		t.Fatalf("fix: %+v", r)
+	}
+	if got := old(); got["archive_retry_after"] != nil || got["outage_waits"] != nil || got["captured"] != true || got["text"] != "SECRET" {
+		t.Fatalf("job after fix: %v", got)
+	}
+	// What a queue deleted unsent is not silently gone.
+	write(t, filepath.Join(q, "spool", ".expiry-receipts", strings.Repeat("a", 64)+".json"), `{"removal_verified": true, "last_error": "extractor_exit_1"}`, 0o600)
+	_, r, _ = f.run()
+	if c := find(t, r, "queue.claude_code"); c.Status != Warn || c.Details["expired"] != float64(1) || c.Details["last_error"] != "extractor_exit_1" {
+		t.Fatalf("expired copies: %+v", c)
 	}
 }
 
