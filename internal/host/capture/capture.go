@@ -1365,6 +1365,13 @@ func hookPromptPart(data map[string]any, sid string) (part host.Part, revs *prom
 	return part, revs, err
 }
 
+// hookMayDrain: a drain started here runs under the hook's credential. The agent credential of the app's
+// built-in Arkism may not store the conversation a claim cites, so there the queue is left to the drain the
+// app itself runs every minute, unless the connection names a capture credential (captureIdentity).
+func hookMayDrain() bool {
+	return os.Getenv("ARKISM_PC_LOCAL") != "1" || os.Getenv("ARKISM_CAPTURE_TOKEN_FILE") != ""
+}
+
 // hookFinish queues work at a turn's end, wakes the drain, and gives remote relays their receipt.
 func hookFinish(data map[string]any, name any, stdout io.Writer, accepted bool) {
 	if name == "Stop" || name == "SessionEnd" {
@@ -1372,7 +1379,7 @@ func hookFinish(data map[string]any, name any, stdout io.Writer, accepted bool) 
 			metric(kv("event", "hook_error"), kv("hook", "work_queue"), kv("error", pyType(err)))
 		}
 	}
-	if name == "SessionStart" || name == "Stop" || name == "SessionEnd" || capOnPrompt && name == "UserPromptSubmit" {
+	if hookMayDrain() && (name == "SessionStart" || name == "Stop" || name == "SessionEnd" || capOnPrompt && name == "UserPromptSubmit") {
 		spawnDrain()
 	}
 	// Exit 0 alone does not prove the enqueue succeeded (hooks swallow storage errors);
