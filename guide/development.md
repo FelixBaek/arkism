@@ -409,15 +409,18 @@ One-time setup, done by the repository owner:
    anyone can still create the project until the first upload creates it, so
    publish soon after adding them. Then set the repository variable
    `SDK_PUBLISH_PYPI` to `true`.
-3. **npm.** npm attaches a trusted publisher to a package that already exists,
-   so the first publish needs a token: create a granular access token with
-   read and write access and a 7-day expiry, store it as the secret `NPM_TOKEN`, set
-   the repository variable `SDK_PUBLISH_NPM` to `true` and publish the first
-   version (steps below). Then, for both `arkism-client` and `arkism-ai-sdk`,
-   open *Settings › Trusted publishing* on npmjs.com, choose GitHub Actions and
-   enter `FelixBaek`, `arkism`, `sdk-publish.yml` (no environment), set
-   *Publishing access* to require two-factor authentication and disallow
-   tokens, and delete the `NPM_TOKEN` secret and the token itself.
+3. **npm.** Both packages exist since 0.2.1, so no token is needed. A new trusted
+   publisher expires unless its first publish succeeds within 2 days, so do this
+   just before pushing a release tag. With two-factor authentication on for the
+   npm account, open *Settings › Trusted Publisher* of both `arkism-client` and
+   `arkism-ai-sdk` on npmjs.com, choose GitHub Actions, enter `FelixBaek`,
+   `arkism` and `sdk-publish.yml` (no environment), and allow `npm publish`: by
+   default npm allows only `npm stage publish`, which this workflow does not use.
+   Set the repository variable `SDK_PUBLISH_NPM` to `true` if it is not already.
+   After that release succeeds, set *Settings › Publishing access* of both
+   packages to require two-factor authentication and disallow tokens, and delete
+   the `NPM_TOKEN` repository secret left from the first publish. An expired
+   trusted publisher cannot be edited: delete it and add a new one.
 4. **Check.** After the first release, the PyPI project pages show
    "Trusted publisher" uploads and `npm view arkism-client dist.attestations`
    lists a provenance attestation.
