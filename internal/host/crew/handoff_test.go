@@ -250,6 +250,58 @@ func TestHandoffResolvesSkillsWithCallerAndRechecksBeforeDispatch(t *testing.T) 
 	}
 }
 
+// The server approves only instructions that carry every skill byte for byte, and a normal
+// SKILL.md ends with a newline.
+func TestHandoffKeepsTheLastSkillUnchanged(t *testing.T) {
+	const body = "# Review\n1. Check evidence first.\n"
+	store := newHandoffStore()
+	var input map[string]any
+	json.Unmarshal([]byte(handoffInput(t)), &input)
+	input["skills"] = []string{"review"}
+	raw, _ := json.Marshal(input)
+	request := func(path string, p map[string]any) (map[string]any, error) {
+		if path == "/v1/skills/resolve" {
+			return map[string]any{"items": []any{map[string]any{"ref": "review@latest-approved", "skill_id": "review", "version_id": "version-one", "instructions": body, "content_hash": digest([]byte(body)), "latest_approved": true}}}, nil
+		}
+		return store.request(path, p)
+	}
+	out, err := runHandoff(strings.NewReader(string(raw)), request, func(spec map[string]any) (map[string]any, error) {
+		if text := sOr(spec["instructions"]); !strings.Contains(text, body) || text != strings.TrimSpace(text) {
+			t.Fatalf("instructions: %q", text)
+		}
+		return map[string]any{"ok": true, "output": "review result"}, nil
+	})
+	if err != nil || out["ok"] != true {
+		t.Fatal(out, err)
+	}
+}
+
+func TestHandoffNamesTheServersReason(t *testing.T) {
+	refuse := func(code int, body string) error {
+		return withServerReason(&host.HTTPError{Code: code, Body: []byte(body)})
+	}
+	for _, tc := range []struct {
+		err  error
+		want string
+		not  string
+	}{
+		{refuse(409, `{"code":"revision_conflict","detail":"skills: review changed or lost its approval"}`), "review changed or lost its approval", "권한이 없어요"},
+		{refuse(503, `{"code":"unavailable"}`), "unavailable", "권한이 없어요"},
+		{refuse(403, `{"code":"forbidden"}`), "권한이 없어요", ""},
+	} {
+		request := func(path string, p map[string]any) (map[string]any, error) {
+			if path == "/v1/work-checkpoints/authorize-handoff" {
+				return nil, tc.err
+			}
+			return newHandoffStore().request(path, p)
+		}
+		_, err := runHandoff(strings.NewReader(handoffInput(t)), request, nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || tc.not != "" && strings.Contains(err.Error(), tc.not) {
+			t.Fatal(tc.want, err)
+		}
+	}
+}
+
 func TestHandoffChildCannotDelegateAgain(t *testing.T) {
 	t.Setenv("ARKISM_CAPTURE_CHILD", "1")
 	if _, err := runHandoff(strings.NewReader(handoffInput(t)), nil, nil); err == nil {
