@@ -87,13 +87,19 @@ func importFake(t *testing.T) (string, *fakeImportServer) {
 	t.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(t.TempDir(), "capture.json"))
 	srv := &fakeImportServer{imported: map[string]bool{}}
 	capPost = srv.post(t)
+	capGet = func(string, time.Duration) (map[string]any, error) { return map[string]any{}, nil } // no model picked in the app
 	return projects, srv
 }
 
 func runImport(t *testing.T, args ...string) map[string]any {
 	t.Helper()
+	return runImportExit(t, 0, args...)
+}
+
+func runImportExit(t *testing.T, want int, args ...string) map[string]any {
+	t.Helper()
 	var out, errb bytes.Buffer
-	if code := importSessionsMain(args, nil, &out, &errb); code != 0 {
+	if code := importSessionsMain(args, nil, &out, &errb); code != want || (code != 0) != (errb.Len() > 0) {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	var v map[string]any
@@ -197,23 +203,91 @@ func TestImportSessionsRunIsResumableAndIdempotent(t *testing.T) {
 
 func TestImportSessionsFailureIsRetried(t *testing.T) {
 	projects, _ := importFake(t)
-	writeClaudeSession(t, projects, "-p1", "s1", t.TempDir(), "하나", "둘", "셋", "넷")
+	for _, sid := range []string{"s1", "s2", "s3"} {
+		writeClaudeSession(t, projects, "-p1", sid, t.TempDir(), "하나", "둘", "셋", "넷")
+	}
+	calls, code := 0, "extractor_exit_1"
 	llm = func(string, string, string, time.Duration, string, string) (any, error) {
-		return nil, runtimeErr("extractor_exit_1")
+		calls++
+		if code == "" {
+			return []any{}, nil
+		}
+		return nil, runtimeErr(code)
 	}
-	v := runImport(t, "--run")
-	if counts(v)["failed"] != 1.0 {
-		t.Fatal(counts(v))
+	entry := func() siEntry {
+		t.Helper()
+		l, err := siLoadLedger()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Sessions[siSessionID("claude_code", "s1")]
 	}
-	l, _ := siLoadLedger()
-	if e := l.Sessions[siSessionID("claude_code", "s1")]; e.Status != "failed" || e.Attempts != 1 {
+	// The model is away: the run says so, tries two sessions, and no session comes nearer to being given up.
+	for range siMaxAttempts + 1 {
+		calls = 0
+		v := runImportExit(t, 1, "--run")
+		f := v["failures"].([]any)
+		if c := counts(v); c["failed"] != 2.0 || c["left_for_next_run"] != 1.0 || calls != 2 || len(f) != 2 || f[0].(map[string]any)["error"] != code {
+			t.Fatal(v, calls)
+		}
+	}
+	if e := entry(); e.Status != "failed" || e.Attempts != 0 {
 		t.Fatal(e)
 	}
-	llm = func(string, string, string, time.Duration, string, string) (any, error) { return []any{}, nil }
-	runImport(t, "--run")
-	l, _ = siLoadLedger()
-	if e := l.Sessions[siSessionID("claude_code", "s1")]; e.Status != "done" || e.Attempts != 2 {
-		t.Fatal("not retried", e)
+	// An answer the session itself spoils is given up after five tries, by name and not as imported.
+	code = "extractor_no_json"
+	for range siMaxAttempts {
+		runImportExit(t, 1, "--run")
+	}
+	calls = 0
+	v := runImport(t, "--run")
+	f := v["failures"].([]any)
+	if c := counts(v); c["gave_up"] != 3.0 || c["already_imported"] != nil || calls != 0 || len(f) != 3 || f[0].(map[string]any)["error"] != code {
+		t.Fatal(v, calls)
+	}
+	// A run that gave up on an outage, as older versions did, reads the session again; --retry reads all.
+	l, _ := siLoadLedger()
+	for id, e := range l.Sessions {
+		if id == siSessionID("claude_code", "s1") {
+			e.Error = "503"
+			l.Sessions[id] = e
+		}
+	}
+	if err := l.save(); err != nil {
+		t.Fatal(err)
+	}
+	code = ""
+	if v = runImport(t, "--run"); calls != 1 || counts(v)["gave_up"] != 2.0 || entry().Status != "done" {
+		t.Fatal(v, calls)
+	}
+	if v = runImport(t, "--run", "--retry"); calls != 3 || counts(v)["gave_up"] != nil || len(v["failures"].([]any)) != 0 {
+		t.Fatal(v, calls)
+	}
+}
+
+// An import looks for lessons, so it uses the model that writes them unless its own is named.
+func TestImportSessionsUsesTheLessonsModel(t *testing.T) {
+	projects, srv := importFake(t)
+	keep := reflectModel
+	t.Cleanup(func() { reflectModel = keep })
+	reflectModel = "openai-compatible:one"
+	var used []string
+	llm = func(_, _, model string, _ time.Duration, _, _ string) (any, error) {
+		used = append(used, model)
+		return []any{map[string]any{"kind": "lesson", "subject": "d", "text": "운영 전 스테이징.", "message": 0, "quote": "운영에 바로"}}, nil
+	}
+	for i, want := range []string{"openai-compatible:one", "haiku"} {
+		writeClaudeSession(t, projects, "-p1", "s"+want[:1], t.TempDir(), "운영에 바로 올리지 마", "네", "알겠지?", "네")
+		runImport(t, "--run")
+		if len(used) != i+1 || used[i] != want {
+			t.Fatal(used)
+		}
+		t.Setenv("ARKISM_IMPORT_MODEL", "haiku")
+	}
+	for i, want := range []string{"openai-compatible:one", "claude-haiku"} {
+		if got := field(field(srv.posts[i], "generator").(host.Obj), "model"); got != want {
+			t.Fatal(got)
+		}
 	}
 }
 

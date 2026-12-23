@@ -958,6 +958,11 @@ gaps of up to an hour. A queued or failed job is deleted after seven days.
 computer was off in between. A session that could not be read, because the model or the server was away or the answer was
 unusable, is tried again at the next runs for up to seven days.
 
+`arkism import-sessions --run` reads the older sessions of this computer once and puts what it finds in the review
+queue. It uses the model that writes lessons (`ARKISM_REFLECT_MODEL`, or the pick in the app); `ARKISM_IMPORT_MODEL`
+names another. While the server or the model is away, it stops, says so and exits with 1, and the next run reads those
+sessions. A session whose own answer failed five times is counted under `gave_up` with its reason; `--retry` reads it again.
+
 ### Server model presets
 
 `SKILL_LLM_PRESET` names a kind of server, so only the model (and a key where
