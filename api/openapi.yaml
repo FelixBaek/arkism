@@ -85025,7 +85025,8 @@
           "to"
         ],
         "x-go-type": "memory.RecallTimeWindow",
-        "x-go-source": "internal/memory/recall_lanes.go"
+        "x-go-source": "internal/memory/recall_lanes.go",
+        "description": "RecallTimeWindow is a span of days [From, To) cut at the midnights of one zone. Both times keep that zone's offset."
       },
       "WireResponseMentalModelRefresh": {
         "type": "object",

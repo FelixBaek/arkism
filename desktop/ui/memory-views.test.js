@@ -413,6 +413,9 @@ test("an occurred span reads as one day or a range (to is exclusive), and occurr
   assert.equal(span({ from: "2026-03-04T00:00:00+09:00", to: "2026-03-07T00:00:00+09:00" }), "2026년 3월 4일 ~ 2026년 3월 6일");
   assert.equal(span({ from: "2026-02-28T00:00:00-05:00", to: "2026-03-02T00:00:00-05:00" }), "2026년 2월 28일 ~ 2026년 3월 1일");
   assert.equal(span({ from: "2026-03-04T00:00:00Z", to: "2026-03-04T00:00:00Z" }), "2026년 3월 4일", "an empty span is its first day");
+  // a span an older server saved without its offset: the viewer's own midnights, never a day early
+  const local = (y, m, d) => new Date(y, m, d).toISOString();
+  if (new Date(2026, 2, 4).getTimezoneOffset() % 1440) assert.equal(span({ from: local(2026, 2, 4), to: local(2026, 2, 6) }), "2026년 3월 4일 ~ 2026년 3월 5일");
   assert.equal(window.ArkismMemoryTime.boundDay("nope"), "");
   // a picked day goes out at the viewer's own midnight with its offset and reads back as the same day
   const { dayStart } = window.ArkismMemoryTime;

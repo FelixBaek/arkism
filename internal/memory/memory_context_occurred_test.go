@@ -128,6 +128,38 @@ func TestRecallWindowSQLReadsTheStoredEventSpan(t *testing.T) {
 	}
 }
 
+// The days are cut in the space's zone, so a reader sees them only with that zone's offset.
+func TestPostgresEventSpanKeepsTheZoneItWasCutIn(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Repo = isolatedPostgres(t)
+	seen := func(want string) {
+		t.Helper()
+		in := captureInput(scopeA, "evt-"+want, explicit("Demo 2.4.0 "+want+"을 배포했다."))
+		in.Claims[0].OccurredFrom, in.Claims[0].OccurredTo = "2026-01-10", "2026-01-11"
+		c := f.get(f.human, "memory_candidates", scopeA, f.capture(f.human, in)[0].CandidateID)
+		m, err := f.svc.ReviewCandidate(testCtx, f.human, c.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: c.Revision, Action: "approve"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(f.get(f.human, colMemories, scopeA, m.ID).Occurred)
+		if err != nil || string(got) != `{"phrase":"","from":"2026-01-10T00:00:00`+want+`","to":"2026-01-12T00:00:00`+want+`"}` {
+			t.Fatalf("read back %s %v", got, err)
+		}
+		if line := occurredLine(f.get(f.human, colMemories, scopeA, m.ID).Occurred); line != "\n  happened: 2026-01-10 .. 2026-01-11" {
+			t.Fatalf("%s in a prompt: %q", want, line)
+		}
+	}
+	seen("+09:00")
+	putSettings(t, f, scopeA, SpaceConfigInput{ExpectedRevision: -1, DefaultTimezone: ptr("America/New_York")})
+	seen("-05:00")
+
+	// stored before offsets were kept
+	var old RecallTimeWindow
+	if err := storeUnmarshal([]byte(`{"phrase":"","from":{"$date":"2026-01-09T15:00:00Z"},"to":{"$date":"2026-01-10T15:00:00Z"}}`), &old); err != nil || occurredLine(&old) != "\n  happened: 2026-01-10 .. 2026-01-10" {
+		t.Fatalf("an older span: %q %v", occurredLine(&old), err)
+	}
+}
+
 func TestFileClaimsTakeOnlyTheExtractorsDates(t *testing.T) {
 	at := time.Date(2026, 11, 2, 1, 0, 0, 0, time.UTC)
 	in := CaptureInput{Event: CaptureEvent{OccurredAt: &at}}

@@ -231,12 +231,14 @@ window.ArkismMemoryTime.eventAt = (h) => {
   return { t: 0, what: "" };
 };
 // The calendar day of a server time in the offset it was written with ("…+09:00"): an occurred span is cut at the
-// midnights of the zone that read it, so the viewer's own zone must not move its days. iso: "YYYY-MM-DD" (a date input's
+// midnights of the zone that read it, so the viewer's own zone must not move its days. A UTC time that is no UTC midnight
+// lost that zone (spans saved by older servers) and is read on the viewer's calendar. iso: "YYYY-MM-DD" (a date input's
 // value), else the day in words (opts: toLocaleDateString's). shift: ms added first (−1 reads an exclusive end).
 window.ArkismMemoryTime.boundDay = (s, opts = { year: "numeric", month: "long", day: "numeric" }, shift = 0, iso = false) => {
   const t = Date.parse(s || ""), m = /([+-])(\d\d):(\d\d)$/.exec(s || "");
   if (!Number.isFinite(t)) return "";
-  const at = new Date(t + shift + (m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 6e4 : 0));
+  const off = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : t % 864e5 ? -new Date(t).getTimezoneOffset() : 0;
+  const at = new Date(t + shift + off * 6e4);
   return iso ? at.toISOString().slice(0, 10) : at.toLocaleDateString(globalThis.ArkismI18n?.locale() || "ko-KR", { ...opts, timeZone: "UTC" });
 };
 // The viewer's midnight starting a "YYYY-MM-DD" day (plus days), written with the viewer's offset so boundDay reads it back
