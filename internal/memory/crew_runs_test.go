@@ -193,8 +193,11 @@ func TestCrewRunHTTPRoutesAndAudit(t *testing.T) {
 	if w = call("GET", "/v1/crew/runs/"+rec.ID+"?workspace_id=ws-a&project_id=proj-a", f.agent, nil); w.Code != 200 {
 		t.Fatal("get over http", w.Code)
 	}
-	if w = call("POST", "/v1/crew/runs/"+rec.ID+"/decision", f.agent, CrewRunDecisionInput{Scope: scopeA, ExpectedRevision: 1, NodeID: "ok", Approve: true}); w.Code != 403 {
-		t.Fatal("agent decision over http", w.Code)
+	if w = call("POST", "/v1/crew/runs/"+rec.ID+"/decision", f.agent, CrewRunDecisionInput{Scope: scopeA, ExpectedRevision: 1, NodeID: "ok", Approve: true}); w.Code != 403 || !strings.Contains(w.Body.String(), `"detail":"role: `) {
+		t.Fatal("agent decision over http", w.Code, w.Body.String())
+	}
+	if w = call("POST", "/v1/crew/runs/"+rec.ID+"/decision", "tok-nothing", CrewRunDecisionInput{Scope: scopeA, ExpectedRevision: 1, NodeID: "ok", Approve: true}); w.Code != 403 || strings.Contains(w.Body.String(), "role: ") {
+		t.Fatal("decision without the permission over http", w.Code, w.Body.String())
 	}
 	run := *rec.CrewRun
 	run.Nodes["start"] = CrewRunNode{Status: "done", Output: `"hello"`}

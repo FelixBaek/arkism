@@ -92,6 +92,26 @@ bounded batches (up to 30 seconds a run; a very large store finishes on the next
 the capture event's product names the agent. Anything else stays unlabelled (`[]`), and no memory
 text changes.
 
+### Agents with a name of their own
+
+A connection may carry an agent name (`ARKISM_AGENT`, or `X-Arkism-Agent` on the remote endpoint).
+Most have none and share everything below. With names:
+
+| What | Who sees it |
+| --- | --- |
+| Session messages, handoff packets | Every agent of the same user in the project. `to_agent` still limits who may claim a packet |
+| Leases | Every agent in the project, so two names cannot hold one lease |
+| Saved work, recent sessions, conversation copies | Only the name that saved them. An empty `list_work` and an unknown `resume_work` ID say so |
+| Memories | What the agent found out stays under its name; what the user said is shared |
+| Skills | Shared |
+
+To pass work to another name, leave it with `create_handoff`. Once `resume_handoff` has claimed a packet,
+`resume_work` reads it again by its ID, also after a restart; it still belongs to the name that left it, so
+`list_work` does not show it.
+
+A work ID is one of its kind in the whole store. `save_work` refuses an ID that another name already uses and
+says that a new ID is needed.
+
 ### Handoff and recovery
 
 `handoff_work` requires `id`, `parent_work_id`, `sender`, `recipient`,

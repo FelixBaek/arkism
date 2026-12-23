@@ -207,6 +207,23 @@ func (d *offlineDB) countPending() (int, error) {
 	return n, err
 }
 
+// offlineState is what this cache holds; syncedAt is "" before the first pull.
+type offlineState struct {
+	memories, skills, queued, rejected int
+	syncedAt                           string
+}
+
+func (d *offlineDB) state() (offlineState, error) {
+	var out offlineState
+	err := d.each(`SELECT (SELECT count(*) FROM memories), (SELECT count(*) FROM skills),
+ (SELECT count(*) FROM pending_mutations WHERE state='pending'), (SELECT count(*) FROM pending_mutations WHERE state='rejected'),
+ (SELECT updated_at FROM sync_cursor WHERE name=?)`, []any{offlineCursorName}, func(s *sqlite.Stmt) error {
+		out = offlineState{memories: s.ColumnInt(0), skills: s.ColumnInt(1), queued: s.ColumnInt(2), rejected: s.ColumnInt(3), syncedAt: s.ColumnText(4)}
+		return nil
+	})
+	return out, err
+}
+
 // settle removes a write the server answered for good; a rejection is kept
 // apart (state rejected) so the person can see what was refused.
 func (d *offlineDB) settle(mutationID, status, reason string) error {

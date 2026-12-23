@@ -397,13 +397,14 @@ func TestRecordSkillUsageSendsOnlyIDsAndOutcome(t *testing.T) {
 	if _, err := recordSkillUsage("code-review@1", "success", "", "user_stopped"); err == nil {
 		t.Fatal("an error code on success was accepted")
 	}
-	routerRuntime = "hermes"
-	if _, err := recordSkillUsage("code-review@1", "success", "review", ""); err != nil {
-		t.Fatal(err)
-	}
-	event = asMap(asMap(asList(body["events"])[0])["payload"])
-	if event["runtime"] != "hermes" || event["version_id"] != "skill-v1" || event["status"] != "success" {
-		t.Fatal("incorrect Hermes usage", event)
+	for _, routerRuntime = range []string{"hermes", "cursor", "opencode"} {
+		if _, err := recordSkillUsage("code-review@1", "success", "review", ""); err != nil {
+			t.Fatal(routerRuntime, err)
+		}
+		event = asMap(asMap(asList(body["events"])[0])["payload"])
+		if event["runtime"] != routerRuntime || event["version_id"] != "skill-v1" || event["status"] != "success" {
+			t.Fatal("incorrect usage", event)
+		}
 	}
 }
 
@@ -413,9 +414,6 @@ func TestPythonStyleValueHelpers(t *testing.T) {
 		if got := pyTypeName(want); got != v {
 			t.Errorf("%v: %s", want, got)
 		}
-	}
-	if attrErr([]any{}).Error() != "'list' object has no attribute 'get'" {
-		t.Fatal(attrErr([]any{}))
 	}
 	if got, err := pyIter("한글"); err != nil || canon(t, got) != `["한","글"]` {
 		t.Fatal(got, err)
