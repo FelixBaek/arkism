@@ -31,7 +31,7 @@ test("rows show the name, access, status and the key's first characters, never m
   const revoked = [];
   const rows = K.rows(KEYS, { el: node, button }, (k) => revoked.push(k.id));
   assert.equal(rows.length, 2);
-  assert.match(text(rows[0]), /휴대폰 비서.*읽고 쓰기.*사용 중.*ark_AbCdEf….*마지막 사용/);
+  assert.match(text(rows[0]), /휴대폰 비서.*읽고 쓰기.*사용 중.*ark_AbCdEf….*사용자 없이 저장한 기억만.*마지막 사용/);
   assert.match(text(rows[1]), /old.*읽기만.*폐기됨.*사용자 alice.*아직 안 씀/);
   assert.equal(rows[1].className, "ak-row off");
   const btns = rows.map((r) => all(r, (x) => x.tag === "button"));
@@ -92,6 +92,22 @@ test("the group lists the space's keys, revokes after asking, and says when only
   const denied = K.section({ el: node, button, group, request: async () => { throw Object.assign(new Error("x"), { status: 403 }); }, query: () => "", notice() {}, scope: () => ({}) });
   await new Promise((r) => setImmediate(r));
   assert.match(text(denied), /주인만 관리할 수 있어요/);
+});
+
+test("a new key gets the screen's own user, so it finds the memories the owner sees", async () => {
+  const dom = require("./testdata/fake-dom.cjs"), { document } = dom.install();
+  const K = load({ document }), sent = [];
+  const request = async (url, opts = {}) => { if (opts.method === "POST") { sent.push(JSON.parse(opts.body)); return { key: "ark_x" }; } return { items: [] }; };
+  const g = K.section({ el: node, button, group: () => node("section"), request, query: () => "", notice() {}, scope: () => ({ workspace_id: "w", project_id: "p", user_id: "management:owner" }) });
+  const make = async (fill) => {
+    const done = all(g, (x) => x.tag === "button" && x.textContent === "키 만들기")[0].on();
+    const [name, user] = document.querySelectorAll("dialog input"); fill(name, user);
+    document.querySelector("dialog form").requestSubmit(); document.querySelector("dialog").close();
+    await dom.flush(); document.querySelector("dialog").close(); await done; // the key, shown once
+  };
+  await make((name, user) => { name.value = "비서"; assert.equal(user.value, "management:owner"); });
+  await make((name, user) => { name.value = "공용"; user.value = ""; assert.match(user.placeholder, /사용자 없이 저장한 기억만/); });
+  assert.deepEqual(sent.map((b) => b.scope), [{ workspace_id: "w", project_id: "p", user_id: "management:owner" }, { workspace_id: "w", project_id: "p" }]);
 });
 
 test("no left accent bar on the key rows", () => {

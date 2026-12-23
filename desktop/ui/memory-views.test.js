@@ -195,10 +195,8 @@ test("the past tab asks for a time first and rejects future or unreadable input"
   submit("nonsense");
   assert.equal(time.validity, "현재보다 이전 시각을 입력하세요.");
   dom.fire(time, "input"); assert.equal(time.validity, "");
-  submit(past, "가".repeat(90)); // 270 bytes
-  assert.equal(q.validity, "검색어를 조금 짧게 입력하세요.");
-  dom.fire(q, "input"); assert.equal(q.validity, "");
   assert.equal(calls.length, 0);
+  assert.equal(q.maxLength, 256); // characters, as the server counts them
   view.detail();
   assert.match(h.$("#detail").textContent, /날짜를 골라 확인하세요/);
 });
@@ -366,6 +364,15 @@ test("시간순 says when no time was found, retries a failure and drops stale a
   }
   reply = hits([], week); dom.buttons(h.$("#table"), "다시 찾기")[0].click(); await dom.flush();
   assert.match(h.$("#table").textContent, /‘지난주’/);
+  // a finished search leaves the form ready for the next one
+  const go = h.$("#chips button[type=submit]"), q = h.$("#chips form input");
+  assert.equal(go.disabled, false);
+  reply = hits([{ id: "b", collection: "memories", text: "새 답" }], { ...week, phrase: "어제" });
+  dom.input(q, "어제"); h.$("#chips form").requestSubmit();
+  assert.equal(go.disabled, true);
+  await dom.flush();
+  assert.match(h.$("#table").textContent, /‘어제’.*새 답/s);
+  assert.equal(go.disabled, false);
   let release; reply = new Promise((r) => { release = r; });
   const { view: v2, state: s2 } = lineView(async () => reply);
   v2.draw(); dom.input(h.$("#chips form input"), "어제"); h.$("#chips form").requestSubmit();
@@ -404,6 +411,9 @@ test("an occurred span reads as one day or a range (to is exclusive), and occurr
   assert.equal(span({ from: "2026-03-04T00:00:00+09:00", to: "2026-03-07T00:00:00+09:00" }), "2026년 3월 4일 ~ 2026년 3월 6일");
   assert.equal(span({ from: "2026-02-28T00:00:00-05:00", to: "2026-03-02T00:00:00-05:00" }), "2026년 2월 28일 ~ 2026년 3월 1일");
   assert.equal(span({ from: "2026-03-04T00:00:00Z", to: "2026-03-04T00:00:00Z" }), "2026년 3월 4일", "an empty span is its first day");
+  // a span an older server saved without its offset: the viewer's own midnights, never a day early
+  const local = (y, m, d) => new Date(y, m, d).toISOString();
+  if (new Date(2026, 2, 4).getTimezoneOffset() % 1440) assert.equal(span({ from: local(2026, 2, 4), to: local(2026, 2, 6) }), "2026년 3월 4일 ~ 2026년 3월 5일");
   assert.equal(window.ArkismMemoryTime.boundDay("nope"), "");
   // a picked day goes out at the viewer's own midnight with its offset and reads back as the same day
   const { dayStart } = window.ArkismMemoryTime;

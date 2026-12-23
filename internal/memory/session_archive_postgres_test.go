@@ -209,15 +209,21 @@ func archiveLifecycle(t *testing.T, p Repository) {
 
 type archiveFake struct{ *fakeRepo }
 
-func (f archiveFake) SessionArchiveRows(ctx context.Context, scope Scope, after string, limit int, q string) ([]Record, error) {
+func (f archiveFake) SessionArchiveRows(ctx context.Context, scope Scope, after *keysetCursor, limit int, q string) ([]Record, error) {
 	rows, _ := f.ListRecords(ctx, scope, colSessionArchives, 1<<30)
+	newer := func(at time.Time, id string, r Record) bool {
+		if c := at.Compare(r.SessionArchive.ObservedAt); c != 0 {
+			return c > 0
+		}
+		return id > r.ID
+	}
 	out := []Record{}
 	for _, r := range rows {
-		if r.ID > after && live(r) && strings.Contains(r.Text, q) {
+		if (after == nil || newer(after.At, after.ID, r)) && live(r) && strings.Contains(strings.ToLower(r.Text), strings.ToLower(q)) {
 			out = append(out, r)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	sort.Slice(out, func(i, j int) bool { return newer(out[i].SessionArchive.ObservedAt, out[i].ID, out[j]) })
 	if len(out) > limit {
 		out = out[:limit]
 	}

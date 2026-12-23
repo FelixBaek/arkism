@@ -27,7 +27,8 @@ window.ArkismApiKeys = (() => {
         el("span", `ak-chip${k.status === "active" ? "" : " off"}`, STATUS[k.status] || k.status));
       const meta = el("div", "ak-meta");
       if (k.hint) { const hint = el("code", "ak-hint", `${k.hint}…`); hint.setAttribute("data-no-i18n", ""); meta.append(hint); }
-      if (k.user_id) { const u = el("span", "ak-when", `사용자 ${k.user_id}`); u.setAttribute("data-no-i18n", ""); meta.append(u); }
+      if (k.user_id) meta.append(el("span", "ak-when", `사용자 ${k.user_id}`));
+      else if (k.kind !== "oauth") meta.append(el("span", "ak-when", "사용자 없이 저장한 기억만"));
       if (k.status === "active" && k.expires_at) meta.append(el("span", "ak-when", `만료 ${day(k.expires_at)}`));
       meta.append(el("span", "ak-when", k.last_used_at ? `마지막 사용 ${day(k.last_used_at)}` : "아직 안 씀"));
       row.append(head, meta);
@@ -76,8 +77,9 @@ window.ArkismApiKeys = (() => {
     return s;
   }
 
-  // 키 만들기: name, access, expiry and an optional user scope. Resolves with the form values or null.
-  function askCreate() {
+  // 키 만들기: name, access, expiry and the user scope, by default the screen's own (a key without one finds only
+  // memories saved without a user). Resolves with the form values or null.
+  function askCreate(scope) {
     return new Promise((resolve) => {
       const { dlg, form } = dialog("API 키 만들기");
       const name = document.createElement("input");
@@ -87,7 +89,8 @@ window.ArkismApiKeys = (() => {
       const days = select([["7", "7일"], ["30", "30일"], ["90", "90일"]], "90");
       const user = document.createElement("input");
       user.maxLength = 128;
-      user.placeholder = "비우면 공간 전체";
+      user.value = scope.user_id || "";
+      user.placeholder = "비우면 사용자 없이 저장한 기억만";
       form.append(field("이름", name), field("권한", access), field("만료", days), field("사용자 범위", user));
       const row = document.createElement("div");
       row.className = "cn-confirm-btns";
@@ -170,7 +173,7 @@ window.ArkismApiKeys = (() => {
       await load();
     }
     async function create() {
-      const form = await askCreate();
+      const form = await askCreate(ctx.scope());
       if (!form) return;
       const made = body(form, ctx.scope());
       if (made.error) { out.textContent = made.error; return; }

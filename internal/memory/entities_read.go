@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -210,7 +211,7 @@ func entityMatches(e NamedEntity, query, typ string) bool {
 func (s *Service) ListEntities(ctx context.Context, token string, in EntityListInput) (EntityList, error) {
 	offset, ok := parseOffsetCursor(in.Cursor, math.MaxInt-entityListMax)
 	in.Limit = cmp.Or(in.Limit, entityListDefault)
-	if !ok || in.Limit < 1 || in.Limit > entityListMax || len(in.Query) > 200 || !validEntityTypeFilter(in.Type) {
+	if !ok || in.Limit < 1 || in.Limit > entityListMax || utf8.RuneCountInString(in.Query) > 200 || !validEntityTypeFilter(in.Type) {
 		return EntityList{}, ErrInvalid
 	}
 	v, err := s.entityReader(ctx, token, in.Scope, "")

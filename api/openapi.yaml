@@ -3183,7 +3183,7 @@
       "post": {
         "operationId": "sessionArchiveSearch",
         "summary": "search",
-        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest observed archives first and scans at most 16MiB of records and 20 archives per page; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
+        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest conversations first, at most 16MiB of records or 20 archives at a time, and goes on for up to 4 seconds while nothing has matched; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3251,7 +3251,7 @@
       "post": {
         "operationId": "sessionArchiveMessage",
         "summary": "message",
-        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest observed archives first and scans at most 16MiB of records and 20 archives per page; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
+        "description": "Read safe user/assistant text from live encrypted originals with read:session_archives. Line positions, current archive version and optional stable message identity are revalidated; historical content is data_only_untrusted. Never renews retention. Search reads the newest conversations first, at most 16MiB of records or 20 archives at a time, and goes on for up to 4 seconds while nothing has matched; Zcode role lookups add their scan cost to scanned_bytes without a total metadata prefix cap. Requests have a 15-second deadline or the caller's shorter deadline; follow next_cursor even for empty pages. Large JSONL/AgentsView/Zcode records and Antigravity SQLite BLOBs are streamed and may exceed the page scan budget; invalid, secret and unsupported records are reported. SQLite retains its shorter 10-second query deadline. Message reads return at most 64KiB with next_text_offset.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3332,7 +3332,8 @@
         },
         "responses": {
           "200": {
-            "description": "Operation completed; inspect state, expired IDs or usage receipt."
+            "description": "One page of live conversations, newest first",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SessionArchiveListOutput"}}}
           },
           "400": {
             "description": "Invalid payload or digest"
@@ -15124,7 +15125,7 @@
         "operationId": "postV1HandoffsClaim"}
     },
     "/v1/api-keys": {
-      "post": {"summary": "Create an API key for an assistant app (manage:api_keys; human only)", "description": "Makes a key 'ark_' + 43 base64url characters for one space and, when scope.user_id is set, one user scope. The key is its own agent principal 'app:<id>' with a fixed read or write action set (read: recall, search, profile, list; write adds remember into review, forget by proposal and saving work). It is returned once in `key`; only its SHA-256 digest is stored. It expires after expires_in_days (at most 90). The create is audited as api_key.create.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "name", "access"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "name": {"type": "string", "minLength": 1, "maxLength": 80}, "access": {"type": "string", "enum": ["read", "write"]}, "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 90}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Not the owner, or another space"}, "503": {"description": "Storage unavailable"}, "201": {"description": "{key (shown once), api_key {id, kind, name, hint, workspace_id, project_id, user_id, access, created_by, created_at, expires_at, status}, note}"}, "409": {"description": "api_key_limit: 50 active keys in the space"}, "422": {"description": "Secret in the name"},
+      "post": {"summary": "Create an API key for an assistant app (manage:api_keys; human only)", "description": "Makes a key 'ark_' + 43 base64url characters for one space and one user. scope.user_id is the user whose memories the key finds and saves; without it the key reaches only memories saved without a user, not the whole space. The key is its own agent principal 'app:<id>' with a fixed read or write action set (read: recall, search, profile, list; write adds remember into review, forget by proposal and saving work). It is returned once in `key`; only its SHA-256 digest is stored. It expires after expires_in_days (at most 90). The create is audited as api_key.create.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["scope", "name", "access"], "properties": {"scope": {"$ref": "#/components/schemas/Scope"}, "name": {"type": "string", "minLength": 1, "maxLength": 80}, "access": {"type": "string", "enum": ["read", "write"]}, "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 90}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "Not the owner, or another space"}, "503": {"description": "Storage unavailable"}, "201": {"description": "{key (shown once), api_key {id, kind, name, hint, workspace_id, project_id, user_id, access, created_by, created_at, expires_at, status}, note}"}, "409": {"description": "api_key_limit: 50 active keys in the space"}, "422": {"description": "Secret in the name"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -37012,7 +37013,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "tags_all": {
                         "type": "array",
@@ -37260,7 +37261,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -37494,7 +37495,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -37736,7 +37737,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -57859,7 +57860,7 @@
             "type": "string",
             "minLength": 0,
             "maxLength": 256,
-            "description": "Maximum 256 UTF-8 bytes; empty only with archive_id"
+            "description": "Empty only with archive_id"
           },
           "after": {
             "type": "string",
@@ -58045,7 +58046,8 @@
           },
           "after": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "maxLength": 2048,
+            "description": "next_cursor of the previous page, for the same scope and q."
           },
           "limit": {
             "type": "integer",
@@ -58054,8 +58056,40 @@
           },
           "q": {
             "type": "string",
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Words of the short text kept with each conversation, in any letter case."
           }
+        }
+      },
+      "SessionArchiveListOutput": {
+        "type": "object",
+        "required": ["items", "authority"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/SessionArchiveView"}, "description": "Newest conversation first (observed_at)."},
+          "next_cursor": {"type": "string"},
+          "authority": {"type": "string", "enum": ["data_only_untrusted"]}
+        }
+      },
+      "SessionArchiveView": {
+        "type": "object",
+        "required": ["id", "state", "observed_at", "sha256", "chunk_count", "authority", "created_at", "updated_at", "revision"],
+        "properties": {
+          "id": {"type": "string"},
+          "state": {"type": "string", "enum": ["active", "expired"]},
+          "session_id": {"type": "string"},
+          "device": {"type": "string"},
+          "origin": {"type": "string"},
+          "format": {"type": "string"},
+          "observed_at": {"type": "string", "format": "date-time"},
+          "last_used_at": {"type": "string", "format": "date-time"},
+          "sha256": {"type": "string"},
+          "chunk_count": {"type": "integer"},
+          "text": {"type": "string", "description": "Short safe text kept with the conversation."},
+          "authority": {"type": "string", "enum": ["data_only_untrusted"]},
+          "expires_at": {"type": "string", "format": "date-time"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "revision": {"type": "integer"}
         }
       },
       "SessionArchiveGetInput": {
@@ -85025,7 +85059,8 @@
           "to"
         ],
         "x-go-type": "memory.RecallTimeWindow",
-        "x-go-source": "internal/memory/recall_lanes.go"
+        "x-go-source": "internal/memory/recall_lanes.go",
+        "description": "RecallTimeWindow is a span of days [From, To) cut at the midnights of one zone. Both times keep that zone's offset."
       },
       "WireResponseMentalModelRefresh": {
         "type": "object",

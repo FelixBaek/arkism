@@ -6,7 +6,8 @@ package memory
 // driver. Field names come from `bson` struct tags (the storage names; json
 // tags are the API names and hide internal fields). Times are
 // {"$date": RFC3339 millis} (or {"$numberLong"} outside 1970-9999), the
-// driver's relaxed form; non-finite floats use {"$numberDouble"}.
+// driver's relaxed form, in UTC unless the tag says "zoned" (the offset is part
+// of the value); non-finite floats use {"$numberDouble"}.
 
 import (
 	"bytes"
@@ -23,6 +24,7 @@ type storeField struct {
 	index     int
 	name      string
 	omitEmpty bool
+	zoned     bool
 }
 
 var (
@@ -46,7 +48,7 @@ func storeFields(t reflect.Type) []storeField {
 		if name == "" {
 			name = strings.ToLower(f.Name)
 		}
-		out = append(out, storeField{index: i, name: name, omitEmpty: strings.Contains(","+opts+",", ",omitempty,")})
+		out = append(out, storeField{index: i, name: name, omitEmpty: strings.Contains(","+opts+",", ",omitempty,"), zoned: strings.Contains(","+opts+",", ",zoned,")})
 	}
 	return out
 }
@@ -102,12 +104,7 @@ func storeWrite(b *bytes.Buffer, v reflect.Value) error {
 		return storeWriteRaw(b, v.Bytes())
 	}
 	if v.Type() == timeType {
-		ms := v.Interface().(time.Time).UnixMilli()
-		if ms >= 0 && ms < storeMaxDateMillis {
-			fmt.Fprintf(b, `{"$date":%q}`, time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.999Z07:00"))
-		} else {
-			fmt.Fprintf(b, `{"$date":{"$numberLong":"%d"}}`, ms)
-		}
+		storeWriteTime(b, v.Interface().(time.Time).UTC())
 		return nil
 	}
 	switch v.Kind() {
@@ -148,6 +145,15 @@ func storeWrite(b *bytes.Buffer, v reflect.Value) error {
 		return fmt.Errorf("store codec: unsupported kind %s: %w", v.Kind(), ErrInvalid)
 	}
 	return nil
+}
+
+// storeWriteTime writes t in the offset it carries.
+func storeWriteTime(b *bytes.Buffer, t time.Time) {
+	if ms := t.UnixMilli(); storableTime(t) {
+		fmt.Fprintf(b, `{"$date":%q}`, time.UnixMilli(ms).In(t.Location()).Format("2006-01-02T15:04:05.999Z07:00"))
+	} else {
+		fmt.Fprintf(b, `{"$date":{"$numberLong":"%d"}}`, ms)
+	}
 }
 
 // storeUnmarshal decodes a stored document into dest (a pointer). Unknown
@@ -198,7 +204,7 @@ func storeAssign(v reflect.Value, raw any) error {
 		if err != nil {
 			return err
 		}
-		v.Set(reflect.ValueOf(t))
+		v.Set(reflect.ValueOf(t.UTC()))
 		return nil
 	}
 	switch v.Kind() {
@@ -260,6 +266,10 @@ func storeWriteStruct(b *bytes.Buffer, v reflect.Value) error {
 		name, _ := json.Marshal(f.name)
 		b.Write(name)
 		b.WriteByte(':')
+		if f.zoned {
+			storeWriteTime(b, fv.Interface().(time.Time))
+			continue
+		}
 		if err := storeWrite(b, fv); err != nil {
 			return err
 		}
@@ -344,6 +354,14 @@ func storeAssignStruct(v reflect.Value, raw any) error {
 	for _, f := range storeFields(v.Type()) {
 		value, present := m[f.name]
 		if !present {
+			continue
+		}
+		if f.zoned && value != nil {
+			t, err := storeTime(value)
+			if err != nil {
+				return err
+			}
+			v.Field(f.index).Set(reflect.ValueOf(t))
 			continue
 		}
 		if err := storeAssign(v.Field(f.index), value); err != nil {
@@ -439,6 +457,7 @@ func storeNumber(raw any) (json.Number, error) {
 	return "", ErrUnavailable
 }
 
+// storeTime reads a stored time in the offset it was written with.
 func storeTime(raw any) (time.Time, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
@@ -450,7 +469,7 @@ func storeTime(raw any) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, ErrUnavailable
 		}
-		return t.UTC(), nil
+		return t, nil
 	case map[string]any, json.Number:
 		n, err := storeNumber(d)
 		if err != nil {

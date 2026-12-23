@@ -80,6 +80,7 @@ window.ArkismMemoryTime = (ctx) => {
   function paintLine() {
     shownRows = [];
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
+    $("#chips button[type=submit]")?.toggleAttribute("disabled", busy);
     const status = el("p", "meta original-notice"); status.setAttribute("role", "status");
     status.textContent = busy ? "시간순 기억을 찾는 중…" : error || (!searched ? "언제 있었던 일인지 적어 보세요. 예: 지난주, 10월 말, 어제 배포" : win ? `‘${win.phrase}’ · ${day(Date.parse(win.from))} ~ ${day(Date.parse(win.to) - 1)}` : "시간 표현을 찾지 못해 내용으로만 찾았어요. 날짜를 같이 적으면 그때 일을 먼저 보여 줘요.");
     table.append(status);
@@ -89,7 +90,7 @@ window.ArkismMemoryTime = (ctx) => {
       table.append(tries);
     }
     if (error) { const again = button("다시 찾기", "small", null, () => void load()); again.disabled = busy; table.append(again); }
-    if (!searched || busy || error) { $("#chips button[type=submit]")?.toggleAttribute("disabled", busy); return; }
+    if (!searched || busy || error) return;
     const counts = { all: rows.length, facts: 0, events: 0, observations: 0 }; for (const h of rows) counts[laneOf(h)]++;
     const chips = el("div", "chips mem-time-lanes"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "기억 종류");
     for (const [k, label] of Object.entries(LANES)) {
@@ -208,11 +209,10 @@ window.ArkismMemoryTime = (ctx) => {
     const runAt = () => {
       const parsed = new Date(time.value);
       if (!Number.isFinite(parsed.getTime()) || parsed > new Date()) { time.setCustomValidity("현재보다 이전 시각을 입력하세요."); time.reportValidity(); return; }
-      if (new TextEncoder().encode(query.value.trim()).length > 256) { query.setCustomValidity("검색어를 조금 짧게 입력하세요."); query.reportValidity(); return; }
       when = time.value; term = query.value.trim(); asOf = parsed.toISOString(); void load();
     };
     form.addEventListener("submit", (event) => { event.preventDefault(); if (!busy) runAt(); });
-    time.addEventListener("input", () => time.setCustomValidity("")); query.addEventListener("input", () => query.setCustomValidity(""));
+    time.addEventListener("input", () => time.setCustomValidity(""));
     $("#chips").append(form);
     const TM = window.ArkismTimeMachine; // 타임머신: a day slider over the space's range runs the same as-of read
     if (TM) $("#chips").append(TM.slider(TM.rangeOf(state.data?.memories), when, { el, day: (t) => day(t) }, (v) => { if (busy) return; time.value = v; runAt(); }));
@@ -230,12 +230,14 @@ window.ArkismMemoryTime.eventAt = (h) => {
   return { t: 0, what: "" };
 };
 // The calendar day of a server time in the offset it was written with ("…+09:00"): an occurred span is cut at the
-// midnights of the zone that read it, so the viewer's own zone must not move its days. iso: "YYYY-MM-DD" (a date input's
+// midnights of the zone that read it, so the viewer's own zone must not move its days. A UTC time that is no UTC midnight
+// lost that zone (spans saved by older servers) and is read on the viewer's calendar. iso: "YYYY-MM-DD" (a date input's
 // value), else the day in words (opts: toLocaleDateString's). shift: ms added first (−1 reads an exclusive end).
 window.ArkismMemoryTime.boundDay = (s, opts = { year: "numeric", month: "long", day: "numeric" }, shift = 0, iso = false) => {
   const t = Date.parse(s || ""), m = /([+-])(\d\d):(\d\d)$/.exec(s || "");
   if (!Number.isFinite(t)) return "";
-  const at = new Date(t + shift + (m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 6e4 : 0));
+  const off = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : t % 864e5 ? -new Date(t).getTimezoneOffset() : 0;
+  const at = new Date(t + shift + off * 6e4);
   return iso ? at.toISOString().slice(0, 10) : at.toLocaleDateString(globalThis.ArkismI18n?.locale() || "ko-KR", { ...opts, timeZone: "UTC" });
 };
 // The viewer's midnight starting a "YYYY-MM-DD" day (plus days), written with the viewer's offset so boundDay reads it back

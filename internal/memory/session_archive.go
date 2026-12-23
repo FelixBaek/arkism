@@ -87,12 +87,9 @@ type SessionArchiveData struct {
 // reach these collections, only these two scope-fenced queries may.
 type SessionArchiveStore interface {
 	// SessionArchiveRows returns one page of live headers (status active and
-	// expiry in the future) in ascending ID order, optionally after a cursor ID
-	// and filtered by a literal substring of the safe projection.
-	SessionArchiveRows(ctx context.Context, scope Scope, after string, limit int, q string) ([]Record, error)
-	// SessionArchiveNewestRows returns live headers newest observed first (then by ID), after the
-	// header with beforeID observed at before; a nil time starts at the newest.
-	SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error)
+	// expiry in the future), newest conversation first, optionally after a cursor
+	// and filtered by words of the safe projection in any letter case.
+	SessionArchiveRows(ctx context.Context, scope Scope, after *keysetCursor, limit int, q string) ([]Record, error)
 	// SessionArchiveExpiredRows returns up to limit active headers whose expiry has passed.
 	SessionArchiveExpiredRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error)
 	SessionArchiveOrphanRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error)
@@ -145,8 +142,9 @@ type SessionArchiveListInput struct {
 }
 
 type SessionArchiveListOutput struct {
-	Items []SessionArchiveView `json:"items"`
-	Next  string               `json:"next_cursor,omitempty"`
+	Items     []SessionArchiveView `json:"items"`
+	Next      string               `json:"next_cursor,omitempty"`
+	Authority string               `json:"authority"`
 }
 
 type SessionArchiveReadInput struct {
@@ -633,17 +631,22 @@ func sessionArchiveCommitOutput(r Record, state string) SessionArchiveCommitOutp
 }
 
 // ListSessionArchives returns live headers as metadata plus the safe
-// projection. Scope fencing happens in the repository; each row is
-// re-authorized for the bound request actor.
+// projection, newest conversation first. Scope fencing happens in the
+// repository; each row is re-authorized for the bound request actor.
 func (s *Service) ListSessionArchives(ctx context.Context, token string, in SessionArchiveListInput) (SessionArchiveListOutput, error) {
 	if s.Repo == nil {
 		return SessionArchiveListOutput{}, ErrUnavailable
 	}
-	if !validScope(in.Scope) || in.Limit < 1 || in.Limit > sessionArchiveMaxLimit || len(in.Query) > 256 {
+	if !validScope(in.Scope) || in.Limit < 1 || in.Limit > sessionArchiveMaxLimit || !validSearchQuery(in.Query) {
 		return SessionArchiveListOutput{}, ErrInvalid
 	}
-	if in.After != "" && !sourceHashPattern.MatchString(in.After) {
-		return SessionArchiveListOutput{}, ErrInvalid
+	binding := in.binding()
+	var after *keysetCursor
+	if in.After != "" {
+		var e error
+		if after, e = decodeKeysetCursor(in.After, binding); e != nil {
+			return SessionArchiveListOutput{}, e
+		}
 	}
 	d, e := s.authorize(ctx, token, "read:"+colSessionArchives, in.Scope, "", "")
 	if e != nil {
@@ -654,13 +657,15 @@ func (s *Service) ListSessionArchives(ctx context.Context, token string, in Sess
 		return SessionArchiveListOutput{}, ErrUnavailable
 	}
 	ctx = bindRequestActor(ctx, d)
-	rows, e := store.SessionArchiveRows(ctx, in.Scope, in.After, in.Limit+1, in.Query)
+	rows, e := store.SessionArchiveRows(ctx, in.Scope, after, in.Limit+1, in.Query)
 	if e != nil {
 		return SessionArchiveListOutput{}, e
 	}
 	now := s.sessionArchiveNow()
-	out := SessionArchiveListOutput{Items: []SessionArchiveView{}}
+	out := SessionArchiveListOutput{Items: []SessionArchiveView{}, Authority: AuthorityDataOnly}
+	var last Record
 	for _, r := range rows {
+		last = r
 		if !isSessionArchiveHeader(r) || !sameScope(r.Scope, in.Scope) {
 			return SessionArchiveListOutput{}, ErrUnavailable
 		}
@@ -681,17 +686,16 @@ func (s *Service) ListSessionArchives(ctx context.Context, token string, in Sess
 			break
 		}
 	}
-	out.Next = sessionArchiveListNext(rows, out.Items, in.Limit)
-	return out, nil
+	if len(rows) > in.Limit {
+		out.Next, e = encodeKeysetCursor(last.SessionArchive.ObservedAt, last.ID, binding)
+	}
+	return out, e
 }
-func sessionArchiveListNext(rows []Record, items []SessionArchiveView, limit int) string {
-	if len(rows) <= limit {
-		return ""
-	}
-	if n := len(items); n > 0 {
-		return items[n-1].ID
-	}
-	return rows[len(rows)-1].ID
+
+// binding ties a cursor to the space and words that produced it.
+func (in SessionArchiveListInput) binding() string {
+	in.After, in.Limit = "", 0
+	return ContentHash(colSessionArchives + "\x00" + structuredText(in))
 }
 
 // ReadSessionArchiveChunk decrypts one manifest chunk for a human or service
@@ -1084,21 +1088,22 @@ func (p *Postgres) SessionArchiveOrphanRows(ctx context.Context, scope Scope, no
 
 var _ SessionArchiveStore = (*Postgres)(nil)
 
-func (p *Postgres) SessionArchiveRows(ctx context.Context, scope Scope, after string, limit int, q string) ([]Record, error) {
-	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || len(q) > 256 || after != "" && !sourceHashPattern.MatchString(after) {
+func (p *Postgres) SessionArchiveRows(ctx context.Context, scope Scope, after *keysetCursor, limit int, q string) ([]Record, error) {
+	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || !validSearchQuery(q) {
 		return nil, ErrInvalid
 	}
+	const observed = `(doc->'session_archive'->'observed_at'->>'$date')::timestamptz`
 	w := `status='active' AND (doc->'expires_at'->>'$date')::timestamptz > now()`
 	args := []any{}
 	if q != "" {
-		w += ` AND strpos(COALESCE(doc->>'text',''),$6)>0`
+		w += ` AND strpos(lower(COALESCE(doc->>'text','')),lower($6))>0`
 		args = append(args, q)
 	}
-	if after != "" {
-		w += fmt.Sprintf(` AND id>$%d`, len(args)+6)
-		args = append(args, after)
+	if after != nil {
+		w += fmt.Sprintf(` AND (%s,id)<($%d,$%d)`, observed, len(args)+6, len(args)+7)
+		args = append(args, after.At, after.ID)
 	}
-	return p.selectRecords(ctx, colSessionArchives, scope, w, args, "id ASC", limit)
+	return p.selectRecords(ctx, colSessionArchives, scope, w, args, observed+" DESC, id DESC", limit)
 }
 
 func (p *Postgres) SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error) {

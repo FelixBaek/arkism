@@ -1460,7 +1460,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "과거 기억 검색 (선택)": "Search past memories (optional)",
   "과거 조회": "Look up past",
   "현재보다 이전 시각을 입력하세요.": "Enter a time earlier than now.",
-  "검색어를 조금 짧게 입력하세요.": "Please enter a shorter search.",
   "주간 한도": "Weekly limit",
   "일일 한도": "Daily limit",
   "이 계정은 모델·키 설정을 바꿀 수 없어요.": "This account can't change model and key settings.",
@@ -3297,8 +3296,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "작업 · {0} / 결과 · {1}": "Task · {0} / Outcome · {1}",
   "연결 출처 · {0}": "Linked source · {0}",
   "{0}과 근거": "{0} and evidence",
-  "{0}을 선택하세요": "Select a {0}",
-  "{0}을 불러오는 중…": "Loading {0}…",
   "{0}개 {1}": "{0} {1}",
   "{0} 조회": "Query {0}",
   "{0}개 항목 · {1} 기준": "{0} items · as of {1}",
@@ -4349,7 +4346,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 });
 Object.assign(window.ArkismI18nEN.patterns, {"{0} / {1} 단계": "Stage {0} / {1}"});
 Object.assign(window.ArkismI18nEN.strings, {
- "사건": "Event",
  "에이전트 대화를 세션 단위로 모아 저장해요": "Collects agent conversations and saves them per session",
  "Claude Code · Codex · BULTUK 등": "Claude Code, Codex, BULTUK, etc.",
  "대화가 끝날 때마다": "Every time a conversation ends",
@@ -7598,7 +7594,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "예: 휴대폰 비서": "e.g. Phone assistant",
   "읽기만 (기억 찾기·프로필)": "Read only (recall and profile)",
   "읽고 쓰기 (기억 남기기는 검토를 거쳐요)": "Read and write (new memories go to review)",
-  "비우면 공간 전체": "Leave empty for the whole space",
   "만료": "Expires",
   "사용자 범위": "User scope",
   "키를 지금 복사해 두세요": "Copy the key now",
@@ -7962,7 +7957,14 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기억 문서 보기": "View memory docs",
   "붙여넣은 글": "Pasted text",
   "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Still reading the text or file you sent before. You can send this when it is done.",
-  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Texts and files turned into memory candidates. See what came out of each, and edit or delete them." });
+  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Texts and files turned into memory candidates. See what came out of each, and edit or delete them.",
+  "비우면 사용자 없이 저장한 기억만": "Empty: only memories saved without a user",
+  "사용자 없이 저장한 기억만": "Only memories saved without a user",
+  "관계를 선택하세요": "Select a relationship",
+  "특성을 선택하세요": "Select a trait",
+  "교훈을 선택하세요": "Select a lesson",
+  "특성을 불러오는 중…": "Loading traits…",
+  "교훈을 불러오는 중…": "Loading lessons…" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
