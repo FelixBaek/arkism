@@ -480,20 +480,26 @@ export function createMemoryList(deps) {
   }
 
   // why ({code, note}, from the 지우기 picker) is stored on the rejected candidate and, for drop, on the removed memory.
+  // against: the only memory this choice may touch. Returns the memory's ref before the review.
+  async function reviewConflict(c, choice, { why, against } = {}) {
+    const rel = await deps.request(`/v1/memory_relations/${encodeURIComponent(c.conflict_id)}?${deps.query()}`);
+    const memory = rel.relations?.find((r) => r.collection === "memories");
+    if (!memory || against && memory.id !== against) throw new Error("revision_conflict");
+    const payload = { scope: deps.state.scope, expected_revision: c.revision,
+      action: choice === "keep_old" || choice === "drop" ? "reject" : "approve",
+      ...(choice === "keep_old" || choice === "drop" ? { reason: why?.note || CONFLICT_REASON, ...(why ? { reason_code: why.code } : {}) } : {}),
+      conflict: { id: rel.id, expected_revision: rel.revision, memory,
+        resolution: { keep_old: "keep_old", drop: "keep_old", both: "keep_both", new: "replace_old" }[choice], reason: CONFLICT_REASON } };
+    const send = () => deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
+      method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(c.id, payload)) });
+    // no answer at all (status unset): send the same choice once more; the same operation_id makes it safe
+    await send().catch((e) => { if (e.status !== undefined) throw e; return send(); });
+    return memory;
+  }
+
   function resolveConflict(c, choice, why) {
     return reviewOnce(c.id, async () => {
-      const rel = await deps.request(`/v1/memory_relations/${encodeURIComponent(c.conflict_id)}?${deps.query()}`);
-      const memory = rel.relations?.find((r) => r.collection === "memories");
-      if (!memory) throw new Error("revision_conflict");
-      const payload = { scope: deps.state.scope, expected_revision: c.revision,
-        action: choice === "keep_old" || choice === "drop" ? "reject" : "approve",
-        ...(choice === "keep_old" || choice === "drop" ? { reason: why?.note || CONFLICT_REASON, ...(why ? { reason_code: why.code } : {}) } : {}),
-        conflict: { id: rel.id, expected_revision: rel.revision, memory,
-          resolution: { keep_old: "keep_old", drop: "keep_old", both: "keep_both", new: "replace_old" }[choice], reason: CONFLICT_REASON } };
-      const send = () => deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
-        method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(c.id, payload)) });
-      // no answer at all (status unset): send the same choice once more; the same operation_id makes it safe
-      await send().catch((e) => { if (e.status !== undefined) throw e; return send(); });
+      const memory = await reviewConflict(c, choice, { why });
       if (choice === "drop") {
         // Resolving the conflict moved the old memory exactly one revision; anyone else's edit after that makes the delete refuse.
         // The review already committed, so a failed delete must say the old memory is still there.
@@ -536,8 +542,7 @@ export function createMemoryList(deps) {
     get reloadMemories() { return reloadMemories; },
     get renderMemories() { return renderMemories; },
     get resolveConflict() { return resolveConflict; },
-    get reviewOnce() { return reviewOnce; },
-    get reviewing() { return reviewing; },
-    get openReview() { return review.open; }
+    get reviewConflict() { return reviewConflict; },
+    get reviewOnce() { return reviewOnce; }
   };
 }

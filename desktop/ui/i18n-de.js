@@ -509,7 +509,6 @@
  "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "Die Korrektur wird sofort zur neuen Erinnerung. Die alte bleibt im Verlauf.",
  "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Wird sofort gespeichert. Alle Agenten nutzen es als Grundlage.",
  "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "Das wurde bereits erfasst. Den Status findest du in der Erinnerungsliste.",
- "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Wurde zur Prüfung hinzugefügt. Wenn du unter Memory › Ausstehende Prüfung freigibst, wird es gespeichert.",
  "사람 결정": "Deine Entscheidung",
  "에이전트 연결": "Agent-Verbindungen",
  "끊기": "Trennen",
@@ -6560,7 +6559,9 @@
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Die Analyse ist fehlgeschlagen. Wenn es weiter passiert, starte die Prüfung unter Einstellungen › Info › Fehlerbehebung",
  "아직 연결된 에이전트가 없어요.": "Noch ist kein Agent verbunden.",
  "이런 도구는 없어요. 이름을 확인해 주세요.": "Dieses Tool gibt es nicht. Prüfe den Namen.",
- "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Die Zeichenkodierung dieses Textes ist unbekannt, deshalb wurde er nicht gelesen. Speichere eine Datei als UTF-8 und lade sie erneut hoch."
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Die Zeichenkodierung dieses Textes ist unbekannt, deshalb wurde er nicht gelesen. Speichere eine Datei als UTF-8 und lade sie erneut hoch.",
+ "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Wurde zur Prüfung hinzugefügt. Gib es unter Memory › Bitte prüfen frei, um es zu speichern.",
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Bei dieser Erinnerung steht noch eine Entscheidung aus. Wähle, was stimmt, dann kannst du sie ändern."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -6771,7 +6772,6 @@
  "{0} 저장 · {1} · {2}": "Gespeichert {0} · {1} · {2}",
  "에이전트 {0}": "Agent {0}",
  "마지막 {0}": "Zuletzt {0}",
- "검토 대기에 들어갔어요{0}. 기억 › 검토 대기에서 승인하면 저장돼요.": "Zur Prüfung vorgemerkt{0}. Sobald du unter Memory › Prüfung zustimmst, wird es gespeichert.",
  "{0}점": "{0} Punkte",
  "위험 {0}": "Risiko {0}",
  "{0}를 되돌렸어요.": "{0} wiederhergestellt.",
@@ -7805,7 +7805,8 @@
  "기억 {0}개를 묶었어요": "Combined from {0} memories",
  "고칠 내용 {0}": "Corrected text {0}",
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Nicht verbunden: Die Einstellungsdatei konnte nicht bearbeitet werden. Prüfe Format, Schreibrecht und einen Eintrag mit demselben Namen und versuche es erneut: {0}",
- "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} Einträge, die schon aus einem anderen Dokument stammen, wurden nicht noch einmal erstellt."
+ "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} Einträge, die schon aus einem anderen Dokument stammen, wurden nicht noch einmal erstellt.",
+ "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Sofortiges Speichern fehlgeschlagen ({0}). Dein Text liegt unter Memory › Bitte prüfen. Speichere ihn dort."
  },
  "fallback": [
  "현재 순위 기준 보기",

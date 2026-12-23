@@ -511,7 +511,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "The correction becomes the new memory at once. The old one stays in its history.",
   "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Saved at once. Every agent uses it as reference.",
   "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "This was already captured. Check its status in the memory list.",
-  "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Pending review to save it.",
   "사람 결정": "Your decision",
   "에이전트 연결": "Agent connections",
   "끊기": "Disconnect",
@@ -3230,7 +3229,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0} 저장 · {1} · {2}": "Saved {0} · {1} · {2}",
   "에이전트 {0}": "Agent {0}",
   "마지막 {0}": "Last {0}",
-  "검토 대기에 들어갔어요{0}. 기억 › 검토 대기에서 승인하면 저장돼요.": "Added to the review queue{0}. It's saved once you approve it in Memory › Review queue.",
   "{0}점": "{0} pts",
   "위험 {0}": "Risk {0}",
   "{0}를 되돌렸어요.": "Restored {0}.",
@@ -7884,7 +7882,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "The analysis failed. If this keeps happening, run the check under Settings › About › Troubleshooting",
   "아직 연결된 에이전트가 없어요.": "No agent is connected yet.",
   "이런 도구는 없어요. 이름을 확인해 주세요.": "There is no such tool. Check the name.",
-  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Couldn't tell this text's character encoding, so it wasn't read. If it's a file, save it as UTF-8 and upload it again." });
+  "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Couldn't tell this text's character encoding, so it wasn't read. If it's a file, save it as UTF-8 and upload it again.",
+  "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Please check to save it.",
+  "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "This memory has a choice waiting. Pick which one is right, then you can edit it." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7894,4 +7894,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "기억 {0}개를 묶었어요": "Combined from {0} memories",
   "고칠 내용 {0}": "Corrected text {0}",
   "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Not connected: the settings file could not be edited. Check its format, write permission and any entry with the same name, then press again: {0}",
-  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} items already given by another document were not made again." });
+  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} items already given by another document were not made again.",
+  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Couldn't save it right away ({0}). Your text is in Memory › Please check. Save it there." });

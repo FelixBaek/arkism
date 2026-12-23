@@ -509,7 +509,6 @@
  "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "Perbaikan langsung menjadi ingatan baru. Yang lama tetap ada di riwayat.",
  "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Langsung disimpan. Semua agen memakainya sebagai bahan.",
  "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "Ini sudah pernah dikumpulkan. Periksa statusnya di daftar memori.",
- "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Masuk ke antrean tinjauan. Setujui di Memori › Menunggu tinjauan agar tersimpan.",
  "사람 결정": "Keputusan Anda",
  "에이전트 연결": "Koneksi agen",
  "끊기": "Putuskan",
@@ -6560,7 +6559,9 @@
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Analisis gagal. Jika terus begini, jalankan pemeriksaan di Pengaturan › Info › Pemecahan masalah",
  "아직 연결된 에이전트가 없어요.": "Belum ada agen yang tersambung.",
  "이런 도구는 없어요. 이름을 확인해 주세요.": "Tool ini tidak ada. Periksa namanya.",
- "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Pengodean karakter teks ini tidak dikenali, jadi tidak dibaca. Jika ini file, simpan sebagai UTF-8 lalu unggah lagi."
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Pengodean karakter teks ini tidak dikenali, jadi tidak dibaca. Jika ini file, simpan sebagai UTF-8 lalu unggah lagi.",
+ "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Masuk ke antrean tinjauan. Setujui di Memory › Mohon dicek agar tersimpan.",
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Memori ini masih menunggu pilihan. Pilih mana yang benar, lalu Anda bisa memperbaikinya."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -6771,7 +6772,6 @@
  "{0} 저장 · {1} · {2}": "Disimpan {0} · {1} · {2}",
  "에이전트 {0}": "Agen {0}",
  "마지막 {0}": "Terakhir {0}",
- "검토 대기에 들어갔어요{0}. 기억 › 검토 대기에서 승인하면 저장돼요.": "Masuk ke antrean tinjauan{0}. Akan tersimpan setelah kamu menyetujuinya di Memory › Antrean tinjauan.",
  "{0}점": "{0} poin",
  "위험 {0}": "Risiko {0}",
  "{0}를 되돌렸어요.": "{0} dikembalikan.",
@@ -7805,7 +7805,8 @@
  "기억 {0}개를 묶었어요": "Combined from {0} memories",
  "고칠 내용 {0}": "Corrected text {0}",
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Tidak terhubung: berkas pengaturan tidak dapat diubah. Periksa format, izin tulis, dan entri bernama sama, lalu tekan lagi: {0}",
- "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} isi yang sudah ada dari dokumen lain tidak dibuat lagi."
+ "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} isi yang sudah ada dari dokumen lain tidak dibuat lagi.",
+ "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Tidak bisa langsung disimpan ({0}). Teks Anda ada di Memory › Mohon dicek. Simpan dari sana."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -509,7 +509,6 @@
  "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "Câu đã sửa trở thành ký ức mới ngay. Ký ức cũ vẫn nằm trong lịch sử.",
  "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Được lưu ngay. Mọi tác nhân dùng nó làm tài liệu.",
  "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "Nội dung này đã được thu thập rồi. Hãy kiểm tra trạng thái trong danh sách ký ức.",
- "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Đã vào hàng chờ xem xét. Phê duyệt tại Memory › Chờ xem xét thì sẽ được lưu.",
  "사람 결정": "Quyết định của bạn",
  "에이전트 연결": "Kết nối tác nhân",
  "끊기": "Ngắt kết nối",
@@ -6560,7 +6559,9 @@
  "분석하지 못했어요. 계속되면 설정 › 정보 › 문제 해결에서 점검해 주세요": "Phân tích không thành công. Nếu vẫn lặp lại, hãy kiểm tra trong Cài đặt › Thông tin › Khắc phục sự cố",
  "아직 연결된 에이전트가 없어요.": "Chưa có tác nhân nào được kết nối.",
  "이런 도구는 없어요. 이름을 확인해 주세요.": "Không có công cụ này. Hãy kiểm tra tên.",
- "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Không xác định được bảng mã ký tự của văn bản này nên không đọc được. Nếu là tệp, hãy lưu dưới dạng UTF-8 rồi tải lên lại."
+ "이 글의 문자 인코딩을 알 수 없어서 읽지 못했어요. 파일이면 UTF-8로 저장해서 다시 올려 주세요.": "Không xác định được bảng mã ký tự của văn bản này nên không đọc được. Nếu là tệp, hãy lưu dưới dạng UTF-8 rồi tải lên lại.",
+ "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 승인하면 저장돼요.": "Đã vào hàng chờ xem xét. Phê duyệt tại Memory › Nhờ bạn kiểm tra thì sẽ được lưu.",
+ "이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.": "Ký ức này đang chờ bạn chọn. Hãy chọn bên nào đúng, rồi bạn có thể sửa."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6771,7 +6772,6 @@
  "{0} 저장 · {1} · {2}": "Đã lưu {0} · {1} · {2}",
  "에이전트 {0}": "Tác tử {0}",
  "마지막 {0}": "Lần cuối {0}",
- "검토 대기에 들어갔어요{0}. 기억 › 검토 대기에서 승인하면 저장돼요.": "Đã vào hàng chờ duyệt{0}. Duyệt ở Ký ức › Chờ duyệt thì sẽ được lưu.",
  "{0}점": "{0} điểm",
  "위험 {0}": "Rủi ro {0}",
  "{0}를 되돌렸어요.": "Đã khôi phục {0}.",
@@ -7805,7 +7805,8 @@
  "기억 {0}개를 묶었어요": "Combined from {0} memories",
  "고칠 내용 {0}": "Corrected text {0}",
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Chưa kết nối được vì không sửa được tệp cài đặt. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn lại: {0}",
- "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "Không tạo lại {0} nội dung đã có từ tài liệu khác."
+ "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "Không tạo lại {0} nội dung đã có từ tài liệu khác.",
+ "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Chưa lưu được ngay ({0}). Nội dung bạn viết nằm ở Memory › Nhờ bạn kiểm tra. Hãy lưu tại đó."
  },
  "fallback": [
  "현재 순위 기준 보기",
