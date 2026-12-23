@@ -102,6 +102,17 @@ func (r *kgTestRepo) KnowledgeRelations(_ context.Context, s Scope, n GraphEntit
 	}
 	return out, nil
 }
+func (r *kgTestRepo) StoredGraphNames(_ context.Context, s Scope) ([]string, error) {
+	out := []string{}
+	for _, e := range r.edges {
+		for _, end := range []GraphEntity{e.Source, e.Target} {
+			if _, known := r.ents[end.ID]; e.Scope == s && end.Kind == namedEntityKind && !known && !slices.Contains(out, end.ID) {
+				out = append(out, end.ID)
+			}
+		}
+	}
+	return out, nil
+}
 func (r *kgTestRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
 	ents, mentions, edges := maps.Clone(r.ents), slices.Clone(r.mentions), slices.Clone(r.edges)
 	err := r.Repository.Transaction(ctx, func(ctx context.Context, tx Tx) error { return fn(ctx, kgTestTx{tx, r}) })

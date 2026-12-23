@@ -846,16 +846,17 @@
     }
 
     // 템플릿: the server's default template (ARKISM_SPACE_DEFAULT_TEMPLATE) sets up a space that has no saved settings yet;
-    // its rules and outlines arrive as candidates to review, never active.
+    // its rules arrive switched off.
     function templateGroup(kit, spaceJob) {
       const g = kit.group("기본 템플릿");
       const has = Object.values(S.src).some((s) => String(s).includes("template"));
       const b = button("기본 템플릿 가져오기", "", null, async () => {
-        if (!(await ask("서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.", "가져오기"))) return;
+        if (!(await ask("서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.", "가져오기"))) return;
         S.job = "가져오는 중…"; redraw();
         try {
           const job = await spaceJob("imports", await request(`${path()}/import`, { method: "POST", body: JSON.stringify({ default_template: true, import_as: "candidate" }) }));
-          S.job = `후보 ${job.report?.imported || 0}개를 가져왔어요. '확인해 주세요'에서 승인해 주세요.`; S.loaded = false; void load();
+          const rules = job.report?.directives || 0;
+          S.job = ["템플릿을 넣었어요.", ...(rules ? [`새 규칙 ${rules}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.`] : [])].join("\n"); S.loaded = false; void load();
         } catch (e) { S.job = { not_found: "서버에 기본 템플릿이 없어요.", revision_conflict: "이미 설정을 저장한 공간이라 템플릿을 가져올 수 없어요.", access_denied: "템플릿은 사람 계정만 가져올 수 있어요." }[e?.message] || errText(e); }
         redraw();
       });

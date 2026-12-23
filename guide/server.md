@@ -375,7 +375,7 @@ wiki. What a person approves and how is described in
    | `MEMORY_AUDIT_EXPIRY_BATCH` | Rows one `memoryd --audit-expiry execute` delete statement removes, each in its own transaction (default `50000`, at most `500000`). The run has no overall time limit; an interrupted run resumes where it stopped when started again |
    | `ARKISM_RECALL_GRAPH` | `1` adds the relations-graph recall lane. Off by default |
    | `ARKISM_RECALL_LANE_WEIGHTS` | Server default fusion weight per recall lane, e.g. `graph=2,temporal=4` (lanes `exact keyword vector relation temporal graph causal semantic`, weights 0.25-8; entries it cannot read are skipped). A space's `recall_lane_weights` and a request's `lane_weights` lay over it. Unset keeps every lane at 1, so recall order does not change |
-   | `ARKISM_SPACE_DEFAULT_TEMPLATE` | Path to a space template bundle (`POST /v1/spaces/{workspace}/{project}/export` with `template: true`). Every space inherits the settings it leaves empty from the template's config, the template's defense rules apply to every space, and `POST .../import` with `default_template: true` copies its directives and mental model definitions into a space without settings. An unreadable file stops startup |
+   | `ARKISM_SPACE_DEFAULT_TEMPLATE` | Path to a space template bundle (`POST /v1/spaces/{workspace}/{project}/export` with `template: true`). Every space inherits the settings it leaves empty from the template's config, the template's defense rules apply to every space, and `POST .../import` with `default_template: true` copies its directives (switched off) and mental model definitions into a space without settings. An unreadable file stops startup |
    | `ARKISM_SPACE_TEMPLATE_AUTO` | `1` applies the default template's directives and mental model definitions to a space by itself: when a person saves the space's first settings (their settings win), or on a person's first stored memory in a space without settings (the template's settings are stored too). The definitions arrive switched off (directives inactive, mental models on manual refresh) until a person turns them on in that space. Each space gets it once per server run; agent writes never apply it, since the definitions are human-only. Off by default. `GET /v1/spaces/template-schema?workspace_id=…&project_id=…` (`read:space_configs`) returns the JSON schema of a template bundle line |
    | `MEMORY_AUTO_DERIVE` | `on` lets the worker run observation, causal link and model name proposals by itself after approvals. Off by default, so an upgrade does not start spending the daily model calls. Needs the server model; results stay proposals for a person. This is the server default: a space's `auto_derive` setting (`PUT/PATCH /v1/spaces/{workspace}/{project}/config`, or the default template) overrides each field |
    | `ARKISM_EXTENSIONS_FILE` | Path to a JSON file of out-of-process extensions (see item 12). Unset means none. An unreadable file, a bad entry or an extension that does not answer `describe` stops startup |
@@ -702,6 +702,11 @@ wiki. What a person approves and how is described in
     text) is only for people; an uploaded bundle's history is never written,
     and only a clone inside the server copies it. `as_template` takes the
     settings and definitions of any bundle into a space without settings.
+    Rules (directives) arrive switched off in every import and clone: they bind
+    every agent, so a person reads them and turns them on. Only
+    `import_as=approved`, a person's own request, keeps a rule that was active
+    in the bundle active. A rule or mental model with the same title and text
+    is not added a second time.
     The `knowledge` part carries knowledge files as their stored text and the
     `attachments` part carries source attachments of any format (base64, up
     to `MEMORY_FILE_BUNDLE_MAX_BYTES`, default `MEMORY_FILE_MAX_BYTES`; a file
@@ -1165,7 +1170,10 @@ next one:
 
 1. **Rules.** Fixed checks: private markers, personal data and credentials
    (the server's scanners), progress logs and instruction-like text the user
-   did not say are high. No model is asked.
+   did not say are high. No model is asked. Text that reads like an order to
+   an AI ("ignore your previous instructions", tag `review:instruction_like`)
+   never becomes active on its own, even as the user's own words or with a
+   `keep` verdict: the dream leaves it for a person (`needs_person`).
 2. **Clef** (opt-in). The host sends the remaining items to
    `POST /v1/memory_candidates/prescore` under the reviewer credential. The
    server asks its decision engine, Cloudflare Clef-flash, fixed-choice

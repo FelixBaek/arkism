@@ -5,7 +5,8 @@
   "use strict";
   function box(message, okLabel, field, match, okClass = "btn danger") {
     return new Promise((resolve) => {
-      const [title, ...rest] = String(message).split("\n");
+      // whole, before it is split: the dictionaries (i18n-*.js) hold a question with its explanation as one text
+      const [title, ...rest] = (window.ArkismI18n?.translate(String(message)) ?? String(message)).split("\n");
       const dlg = document.createElement("dialog");
       dlg.className = "cn-confirm";
       const form = document.createElement("form");

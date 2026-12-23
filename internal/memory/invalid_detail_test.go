@@ -68,7 +68,7 @@ func TestConflictAndRelationInputsNameTheField(t *testing.T) {
 	}
 }
 
-// A time that is not RFC 3339 is named as such (it read "not valid JSON" before), and no 400 leaves without a detail.
+// A time that is not RFC 3339 is named as such, without the value that was sent, and no 400 leaves without a detail.
 func TestInvalidRequestBodiesCarryADetail(t *testing.T) {
 	var v struct {
 		Event CaptureEvent `json:"event"`
@@ -79,7 +79,7 @@ func TestInvalidRequestBodiesCarryADetail(t *testing.T) {
 		t.Fatal("decoded")
 	}
 	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 400 || !strings.Contains(body["detail"], `RFC 3339`) || !strings.Contains(body["detail"], `"yesterday"`) {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 400 || !strings.Contains(body["detail"], `RFC 3339`) || strings.Contains(body["detail"], "yesterday") {
 		t.Fatal(rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()

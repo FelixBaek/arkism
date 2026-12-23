@@ -305,14 +305,16 @@ type spaceBundleLine struct {
 
 // SpaceReport is what an import or clone did, per section.
 type SpaceReport struct {
-	Imported int         `json:"imported" bson:"imported"`
-	Approved int         `json:"approved" bson:"approved"`
-	Merged   int         `json:"merged" bson:"merged"`
-	Rejected int         `json:"rejected" bson:"rejected"`
-	Config   string      `json:"config,omitempty" bson:"config,omitempty"`
-	Skipped  []SpaceSkip `json:"skipped" bson:"skipped"`
-	// RejectedReasons says why the Rejected memories were not taken (candidate_daily_limit, invalid_claim, ...).
-	RejectedReasons []SpaceSkip `json:"rejected_reasons,omitempty" bson:"rejected_reasons,omitempty"`
+	Imported int `json:"imported" bson:"imported"`
+	// Parts of Imported: candidates (Approved of them went on to memories), directives and mental models.
+	Candidates   int         `json:"candidates" bson:"candidates"`
+	Directives   int         `json:"directives" bson:"directives"`
+	MentalModels int         `json:"mental_models" bson:"mental_models"`
+	Approved     int         `json:"approved" bson:"approved"`
+	Merged       int         `json:"merged" bson:"merged"`
+	Rejected     int         `json:"rejected" bson:"rejected"`
+	Config       string      `json:"config,omitempty" bson:"config,omitempty"`
+	Skipped      []SpaceSkip `json:"skipped" bson:"skipped"`
 }
 
 type SpaceJob struct {
@@ -1079,6 +1081,7 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 		switch item.Status {
 		case "candidate":
 			report.Imported++
+			report.Candidates++
 			if approved && origin[i] && item.Reason == "review_required" && s.approveImported(ctx, token, scope, item.CandidateID) == nil {
 				report.Approved++
 			}
@@ -1117,39 +1120,58 @@ func (s *Service) importSpaceConfig(ctx context.Context, d Decision, scope Scope
 	return "applied"
 }
 
-// importSpaceDefinition hands a definition to its own collection's create path and rules.
-func (s *Service) importSpaceDefinition(ctx context.Context, token, role string, scope Scope, line spaceBundleLine, report *SpaceReport) {
-	r := line.Record
-	if role == roleHuman {
-		known, err := s.knownSpaceDefinition(ctx, scope, line.Section, *r)
-		if err != nil {
-			report.skip(line.Section, captureErrorCode(err), 1)
-			return
-		}
-		if known {
-			report.Merged++
-			return
-		}
-	}
+// addDefinition hands a definition to its own collection's create path and rules. One the space
+// already has is left as it is. A directive binds every agent, so it arrives switched off until a
+// person turns it on here; only import_as=approved, a person's own request, keeps an active one active.
+func (imp *spaceImporter) addDefinition(ctx context.Context, line spaceBundleLine) {
+	s, r, report := imp.s, line.Record, &imp.report
 	// Both are human-written: an agent importer would only turn them into its own proposals.
-	err := ErrInvalid
+	err, added := ErrInvalid, &report.Directives
 	switch {
-	case role != roleHuman:
+	case imp.d.Role != roleHuman:
 		err = ErrDenied
 	case line.Section == colDirectives && r.Directive != nil:
-		active := r.Status == statusActive
-		_, err = s.CreateDirective(ctx, token, DirectiveInput{Scope: scope, Title: r.Directive.Title, Rule: r.Text,
+		if err = imp.newDefinition(ctx, line.Section, r.Directive.Title, r.Text); err != nil {
+			break
+		}
+		active := imp.approved && r.Status == statusActive
+		_, err = s.CreateDirective(ctx, imp.token, DirectiveInput{Scope: imp.scope, Title: r.Directive.Title, Rule: r.Text,
 			Priority: r.Directive.Priority, AppliesTo: r.Directive.AppliesTo, Active: &active, Tags: r.Tags})
 	case line.Section == colMentalModels && r.MentalModel != nil:
+		added = &report.MentalModels
+		if err = imp.newDefinition(ctx, line.Section, r.MentalModel.Title, r.MentalModel.Query); err != nil {
+			break
+		}
 		in := *r.MentalModel
-		in.Scope, in.ExpectedRevision = scope, 0
-		_, err = s.CreateMentalModel(ctx, token, in)
+		in.Scope, in.ExpectedRevision = imp.scope, 0
+		_, err = s.CreateMentalModel(ctx, imp.token, in)
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, errSpaceDefinitionExists):
+		report.Merged++
+	case err != nil:
 		report.skip(line.Section, captureErrorCode(err), 1)
-		return
+	default:
+		report.Imported++
+		*added++
 	}
-	report.Imported++
+}
+
+var errSpaceDefinitionExists = errors.New("the space already has this definition")
+
+// newDefinition answers errSpaceDefinitionExists when the space holds a definition of this title and
+// text, whatever its state, priority or refresh is now: those are the person's choices since.
+func (imp *spaceImporter) newDefinition(ctx context.Context, collection, title, text string) error {
+	title, text = strings.TrimSpace(title), strings.TrimSpace(text)
+	return eachCatalogRecord(ctx, imp.s.Repo, imp.scope, collection, func(r Record) error {
+		if d := r.Directive; d != nil && d.Title == title && r.Text == text {
+			return errSpaceDefinitionExists
+		}
+		if m := r.MentalModel; m != nil && m.Title == title && m.Query == text {
+			return errSpaceDefinitionExists
+		}
+		return nil
+	})
 }
 
 // knownSpaceDefinition: the space already holds this rule (title and text) or mental model (title and

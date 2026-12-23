@@ -213,6 +213,9 @@ test("check lists draw provenance, idle and conflicted rows with their reasons",
   env.snap("memories").items = [{ id: "p1", text: "p", created_at: old }];
   api.renderMemories();
   assert.match(h.$("#table").textContent, /확인 기록 없음/);
+  env.snap("memories").items = [{ id: "p2", text: "p", created_at: old, status: "active", approved_by: "w", review: { receipt_id: "r", actor_role: "service", channel: "dream", by: "w", action: "approve", at: now } }];
+  api.renderMemories();
+  assert.deepEqual(h.$("#table").querySelectorAll(".mem-badge").map((b) => b.textContent), ["자동 저장"], "the server's own approval is not a missing record");
   assert.equal(h.$("#chips").children.length, 0);
   deps.memory.memTab = "idle"; deps.memUse = () => ({ days: 7 }); deps.memStat = () => ({ injected: 4, used: 0 });
   env.snap("memories").items = [{ id: "i1", text: "a", overdue: true }, { id: "i2", text: "b", often: true }, { id: "i3", text: "c" }];

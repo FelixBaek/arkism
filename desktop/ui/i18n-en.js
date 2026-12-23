@@ -311,7 +311,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "The file is too large. Up to 8 MB.",
   "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Couldn't do it. Check the connection and try again.",
   "내보낼 파일을 만드는 중…": "Making the export file…",
-  "이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.": "Import the memories in this file? Nothing is saved directly; everything arrives as candidates in 'Please check'.",
   "가져오는 중…": "Importing…",
   "기억 공간 옮기기": "Move a memory space",
   "기억 내보내기": "Export memories",
@@ -3044,7 +3043,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "'{0}' 태그 이름을 '{1}'(으)로 바꿀까요?": "Rename tag '{0}' to '{1}'?",
   "기억 {0}개가 '{1}' 태그로 바뀌어요.": "{0} memories get the tag '{1}'.",
   "기억 {0}개가 바뀌어요.": "{0} memories change.",
-  "후보 {0}개를 가져왔어요. 이미 있는 기억 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Imported {0} candidates. Skipped {1} already present; {2} not accepted.",
   "{0}. 서버 주소와 네트워크를 확인하세요.": "{0}. Check the server address and the network.",
   "{0}를 찾지 못해 대화에서 기억 후보를 뽑지 못해요. Claude Code나 Codex를 설치하고 로그인하거나, 다른 모델을 고르세요.": "{0} was not found, so no memory candidates can be extracted. Install and sign in to Claude Code or Codex, or choose another model.",
   "{0}에 로그인하면 대화에서 기억 후보를 뽑기 시작해요.": "Sign in to {0} and memory candidates start coming from your conversations.",
@@ -5712,7 +5710,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "합치기 제안 · AI 제안": "Merge suggestion · AI suggestion",
   "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "This memory was removed. Agents don't use it. Restore it and they use it again, as before.",
   "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Removed. You can restore it any time from Removed memories.",
-  "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "These were saved the old way, so no record of a person approving them remains. Nothing to do, and their text stays as is.",
   "지운 기억": "Removed memories",
   "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Agents don't use removed memories. Restore one and they use it again.",
   "지운 기억이 없어요.": "No removed memories.",
@@ -6281,7 +6278,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "쌓인 게 적어도 이 간격이 지나면 정리해요": "Upkeep also runs after this interval, even if fewer have piled up",
   "기본 템플릿": "Default template",
   "기본 템플릿 가져오기": "Import default template",
-  "서버의 기본 템플릿을 이 공간에 가져올까요? 바로 쓰이지 않고 '확인해 주세요'에 후보로 들어가요.": "Import the server's default template into this space? Nothing is used right away; it arrives as candidates in 'Please review'.",
   "서버에 기본 템플릿이 없어요.": "The server has no default template.",
   "이미 설정을 저장한 공간이라 템플릿을 가져올 수 없어요.": "This space already has saved settings, so the template can't be imported.",
   "템플릿은 사람 계정만 가져올 수 있어요.": "Only person accounts can import the template.",
@@ -6302,8 +6298,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "물려받기 · {0}": "Inherit · {0}",
   "{0} · 템플릿 규칙이라 여기서 못 바꿔요": "{0} · a template rule, so it can't be changed here",
   "막혀요 · ‘{0}’ 규칙에 걸려 저장하지 않아요.": "Blocked · the ‘{0}’ rule matches, so it won't be saved.",
-  "가려서 저장해요 · {0}곳": "Saved with parts hidden · {0}",
-  "후보 {0}개를 가져왔어요. '확인해 주세요'에서 승인해 주세요.": "Imported {0} candidates. Approve them in 'Please review'." });
+  "가려서 저장해요 · {0}곳": "Saved with parts hidden · {0}" });
 Object.assign(window.ArkismI18nEN.strings, {
   "자세하게": "Detailed" });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7017,10 +7012,8 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "{0}% 비슷해요": "{0}% similar",
   "이 이름을 '{0}'에 합칠까요?\n이 이름이 나온 기억은 모두 그 이름으로 옮겨지고, 이 이름은 다른 이름으로 남아요.": "Merge this name into '{0}'?\nAll memories with this name move to that name, and this name stays as an alternative name.",
-  "템플릿을 넣었어요. 규칙·정리 틀 {0}개는 '확인해 주세요'에서 승인해야 쓰여요.": "Template applied. {0} rules/organizing templates need your approval in 'Please check' before they're used.",
   "별칭 ‘{0}’를 뺄까요?\n@{1}로 부르던 곳은 이 공간을 찾지 못해요.": "Remove the alias ‘{0}’?\nPlaces that call this space @{1} won't be able to find it.",
   "{0} 대표로": "Make {0} primary",
-  "이 공간을 ‘{0}’에 복제할까요?\n복제한 기억은 그 공간의 '확인해 주세요'에 후보로 들어가요.": "Copy this space to ‘{0}’?\nCopied memories go into that space's 'Please check' as candidates.",
   "‘{0}’에 후보 {1}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.": "Added {1} candidates to ‘{0}’. Switch to that space and approve them in 'Please check'.",
   "· 기억 {0}개": "· {0} memories" });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7964,7 +7957,16 @@ Object.assign(window.ArkismI18nEN.strings, {
   "특성을 선택하세요": "Select a trait",
   "교훈을 선택하세요": "Select a lesson",
   "특성을 불러오는 중…": "Loading traits…",
-  "교훈을 불러오는 중…": "Loading lessons…" });
+  "교훈을 불러오는 중…": "Loading lessons…",
+  "규칙 보러 가기": "Read the rules",
+  "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Import the memories in this file?\nMemories arrive as candidates in 'Please check', and rules arrive switched off.",
+  "템플릿을 넣었어요.": "Template applied.",
+  "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Brings the rules and outlines of the server's default template into this space. Works only in a space whose settings were never saved. Rules arrive switched off.",
+  "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Import the server's default template into this space?\nRules arrive switched off.",
+  "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "It was saved before a person saw it. If it is wrong, correct or delete it.",
+  "서버가 스스로 저장했어요": "The server saved it on its own",
+  "자동 저장": "Saved automatically",
+  "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "No record shows that a person checked these. The server saved them on its own, or they were saved long ago. Nothing to do here." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7985,4 +7987,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}번 중 {1}번 실패했어요.": "Failed {1} of {0} times.",
   "이 밖에 {0}개를 더 건너뛰었어요.": "Skipped {0} more.",
   "되돌릴 변경 {0}개": "Changes to undo: {0}",
-  "파일 {0}개 중 {1}개를 다 읽었어요.": "Finished reading {1} of {0} files." });
+  "파일 {0}개 중 {1}개를 다 읽었어요.": "Finished reading {1} of {0} files.",
+  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Imported {0} candidates. Skipped {1} already present; {2} not accepted.",
+  "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} new rules are switched off. Read them under Memory › Show more › Rules, then turn them on.",
+  "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Copy this space to ‘{0}’?\nMemories go into that space's 'Please check' as candidates, and rules arrive switched off.",
+  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "{0} marked ‘Risk Caution’ need your own choice. Without one they stay in the list." });

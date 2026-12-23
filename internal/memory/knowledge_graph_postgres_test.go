@@ -2,7 +2,9 @@ package memory
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
@@ -31,6 +33,11 @@ func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
 			t.Fatal("read fence removed graph", out, err)
 		}
 	}
+	leaf := query
+	leaf.Start = in.Target
+	if out, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, leaf); err != nil || len(out.Items) != 0 {
+		t.Fatal("a node nothing starts from", out, err)
+	}
 	assertEmpty := func() {
 		t.Helper()
 		var count int
@@ -39,6 +46,9 @@ func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
 		}
 		if err := p.q().QueryRow(testCtx, `SELECT count(*) FROM entities WHERE starts_with(kind,'asserted_')`).Scan(&count); err != nil || count != 0 {
 			t.Fatal("identifiers retained", count, err)
+		}
+		if _, err := f.svc.ExpandKnowledgeGraph(testCtx, f.agent, query); !errors.Is(err, ErrInvalid) || !strings.HasPrefix(err.Error(), "invalid_request: start.kind: ") {
+			t.Fatal("a kind without relations was not refused", err)
 		}
 	}
 	// Delete a raw source directly: trigger must remove derived graph identifiers,
@@ -63,4 +73,22 @@ func TestPostgresKnowledgeGraphEvidenceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEmpty()
+}
+
+func TestPostgresExpandKnowledgeGraphJoinsStoredNames(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	f.svc.Repo = p
+	now := time.Now().UTC()
+	for id, name := range storedNameEntities {
+		e := NamedEntity{ID: id, Name: name, Type: entityTypeConcept, Aliases: []string{}, CreatedAt: now, UpdatedAt: now}
+		if id == "ent-pg" {
+			e.Aliases = []string{"PG"}
+		}
+		e.Keys = entityKeys(e)
+		if err := p.PutNamedEntity(testCtx, scopeA, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	joinsStoredNames(t, f, p, graphMemory(t, f, p, "basis"))
 }

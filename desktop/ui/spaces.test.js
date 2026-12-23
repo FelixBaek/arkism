@@ -32,9 +32,9 @@ test("primaryMoves takes out and re-adds only the aliases in front of the pick",
 });
 
 let typed; // what the person types into a typed confirm: undefined = the exact match, null = 취소
-function setup({ role = "human", revision = 2, aliases = ["front", "web"] } = {}) {
+function setup({ role = "human", revision = 2, aliases = ["front", "web"], report = { imported: 2, candidates: 2 } } = {}) {
   const state = { view: "settings", settingsTab: "space", server: "s", scope: { workspace_id: "w", project_id: "p" }, caps: { actions: role === "human" ? {} : { review_decide: false } } };
-  const sent = [], asks = [];
+  const sent = [], asks = [], went = [];
   globalThis.ask = async (m) => { asks.push(m); return true; };
   globalThis.askText = async () => "새 이름";
   globalThis.askTyped = async (m, match) => { asks.push(m); return typed === null ? false : typed ?? match; };
@@ -59,10 +59,10 @@ function setup({ role = "human", revision = 2, aliases = ["front", "web"] } = {}
   let box = h.el("div");
   const draw = () => { box = h.el("div"); box.append(...ui.groups(kit)); };
   const files = [];
-  const ui = S({ state, ...h, request, query: (o = {}) => new URLSearchParams({ workspace_id: "w", project_id: "p", ...o }).toString(), notice() {}, render: draw, go() {},
-    pickFile: async () => files.shift() || null, saveFile() {}, spaceJob: async (kind, job) => ({ ...job, state: "done", report: { imported: 2 } }) });
+  const ui = S({ state, ...h, request, query: (o = {}) => new URLSearchParams({ workspace_id: "w", project_id: "p", ...o }).toString(), notice() {}, render: draw, go: (...to) => went.push(to),
+    pickFile: async () => files.shift() || null, saveFile() {}, spaceJob: async (kind, job) => ({ ...job, state: "done", report }) });
   draw();
-  return { state, sent, asks, files, get box() { return box; }, press: async (label) => { const b = dom.buttons(box, label)[0]; assert.ok(b, label); assert.ok(!b.disabled, `${label} enabled`); b.click(); await dom.flush(); await dom.flush(); await dom.flush(); } };
+  return { state, sent, asks, files, went, get box() { return box; }, press: async (label) => { const b = dom.buttons(box, label)[0]; assert.ok(b, label); assert.ok(!b.disabled, `${label} enabled`); b.click(); await dom.flush(); await dom.flush(); await dom.flush(); } };
 }
 
 test("the list shows every space with its count, the current one as accent text; the name and 대표 별칭 change with a person's writes", async () => {
@@ -91,6 +91,22 @@ test("clone sends the target and the picked parts after asking; a template impor
   await t.press("이 공간에 템플릿으로 넣기");
   assert.deepEqual(t.sent.at(-1).slice(0, 2), ["POST", "/v1/spaces/w/p/import"]);
   assert.equal(t.sent.at(-1)[2].as_template, true); assert.equal(t.sent.at(-1)[2].import_as, "candidate");
+});
+
+test("an import says which rules arrived switched off and leads to them, apart from the candidates", async () => {
+  const t = setup({ revision: 0, report: { imported: 5, candidates: 2, directives: 3, mental_models: 0, merged: 1, rejected: 0, skipped: [] } }); await dom.flush(); await dom.flush();
+  t.files.push(manifest({ sections: [{ name: "directives", count: 3 }] }));
+  await t.press("기억 가져오기");
+  assert.match(t.asks[0], /후보로, 규칙은 꺼진 채로/);
+  assert.match(t.box.textContent, /후보 2개를 가져왔어요\. 이미 있는 것 1개는/); assert.match(t.box.textContent, /새 규칙 3개는 꺼 두었어요/);
+  await t.press("후보 확인하러 가기"); await t.press("규칙 보러 가기");
+  assert.deepEqual(t.went, [["memories", "candidate"], ["memories", "rules"]]);
+  const only = setup({ revision: 0, report: { imported: 1, candidates: 0, directives: 1 } }); await dom.flush(); await dom.flush();
+  only.files.push([manifest({ template: true, sections: [{ name: "directives", count: 1 }] }), JSON.stringify({ record: { directive: { title: "리뷰는 파일별로" } } })].join("\n"));
+  await only.press("템플릿 가져오기"); await only.press("이 공간에 템플릿으로 넣기");
+  assert.match(only.box.textContent, /템플릿을 넣었어요\.\s새 규칙 1개는 꺼 두었어요/);
+  assert.equal(dom.buttons(only.box, "후보 확인하러 가기").length, 0, "no way to an empty list");
+  assert.equal(dom.buttons(only.box, "규칙 보러 가기").length, 1);
 });
 
 test("an agent token sees the list and names but no write buttons", async () => {
