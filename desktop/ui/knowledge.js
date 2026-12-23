@@ -43,9 +43,11 @@ window.ArkismKnowledge = (ctx) => {
   let typing = 0;
   const loads = globalThis.ArkismKeep.latest(); // "sources" and "wiki": a newer read or reset() drops the older answer
   const live = () => state.view === "knowledge";
+  const inDocs = () => state.view === "memories" && state.memTab === "documents"; // 기억 › 모아보기 › 기억 문서
   // Last heading of "A › B / C": split, then trim beside each separator — the same pieces as /\s*[›>/]\s*/ without its backtracking.
   const leafOf = (path) => { const p = path.split(/[›>/]/); return p.map((x, i) => (i ? x.trimStart() : x)).map((x, i) => (i < p.length - 1 ? x.trimEnd() : x)).filter(Boolean).pop() || "(제목 없음)"; };
-  const paint = () => { if (live()) render(false); };
+  let syncAdd = () => {}; // the open add window's button: it waits while an earlier text or file is still read
+  const paint = () => { syncAdd(); if (live() || inDocs()) render(false); else drawImport(); };
   const get = (path, extra) => request(`${path}?${query(extra)}`);
   const post = (path, body = {}) => request(path, { method: "POST", body: JSON.stringify({ scope: state.scope, ...body }) });
   const off = (e) => /HTTP 404|access_denied|HTTP 403/.test(e?.message || "");
@@ -114,7 +116,7 @@ window.ArkismKnowledge = (ctx) => {
     try { const r = await work(); K.notice = typeof done === "function" ? done(r) : done || ""; }
     catch (e) { K.notice = err(e); }
     K.busy = false;
-    await load();
+    if (live()) await load(); else paint(); // 기억 문서 in the Memory view has no sources to read again
   }
 
   // ---------------------------------------------------------------- states
@@ -190,6 +192,8 @@ window.ArkismKnowledge = (ctx) => {
     for (const b of c.querySelectorAll("button")) b.disabled = K.busy;
     return c;
   }
+  // Each part of a head line is its own node: "끝남 · 방금 올림" as one text would translate as "uploaded Ended · just now".
+  const lead = (...parts) => { const p = el("p", "v4s-lead"); p.append(...parts.flatMap((x, i) => [...(i ? [" · "] : []), el("span", "", x)])); return p; };
   const noticeLine = () => K.notice ? el("p", "ss-note v4k-notice", K.notice) : null;
   // [[링크]] in wiki text: accent spans, a page that doesn't exist yet stays dim.
   function wikiText(str) {
@@ -294,12 +298,24 @@ window.ArkismKnowledge = (ctx) => {
   // A big file runs as a job polled here (GET /v1/files/memories/jobs/{id}); 멈추기 asks /v1/operations/{id}/cancel (people only).
   // A failed job is resumed by its uploader through …/jobs/{id}/run (the operations retry route refuses this kind).
   const extractErr = (e) => ({ model_not_configured: "서버에 기억을 뽑을 모델이 없어요. 서버 설정에서 모델을 연결해 주세요.",
+    extraction_disabled: "이 공간은 '자동으로 기억 뽑기'가 꺼져 있어요. 설정에서 켠 뒤 다시 해 주세요.",
     model_budget_exceeded: "오늘 쓸 수 있는 모델 호출을 다 썼어요. 내일 다시 해 주세요.", candidate_daily_limit: "오늘 만들 수 있는 후보 수를 넘었어요. 내일 다시 해 주세요." }[e?.message] || errText(e));
+  const textErr = (e) => (e?.message === "invalid_request" ? "글을 읽지 못했어요. 너무 긴 글은 파일로 올려 주세요." : e?.message === "payload_too_large" ? "글이 너무 길어요. 파일로 올려 주세요." : extractErr(e));
+  // The server refuses an empty file and text that is not UTF-8 with one code; the file itself tells which it was.
+  async function fileErr(e, f) {
+    if (e?.message !== "invalid_request") return extractErr(e);
+    if (!f.size) return "빈 파일이에요. 내용이 있는 파일을 올려 주세요.";
+    if ([...TEXT, ".csv", ".tsv"].includes(extOf(f))) {
+      try { new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()); } catch (_) { return "글자가 UTF-8로 저장되지 않은 파일이에요. UTF-8로 저장해서 다시 올려 주세요."; }
+    }
+    return extractErr(e);
+  }
+  const scopeKey = () => JSON.stringify(state.scope || {});
   let extractTimer = 0;
   function showExtract(r, label) {
     const prev = K.extract?.id === (r?.id || r?.job_id) ? K.extract : null;
     const next = window.ArkismKnowledge.extractState(r);
-    K.extract = { ...next, label: label || prev?.label || "", error: prev?.phase === next.phase ? prev.error || "" : "" }; // a refused cancel stays readable while the job runs
+    K.extract = { ...next, label: label || prev?.label || "", scope: scopeKey(), batch: prev?.batch, again: prev?.again, error: prev?.phase === next.phase ? prev.error || "" : "" }; // a refused cancel stays readable while the job runs
     clearTimeout(extractTimer);
     if (K.extract.active && K.extract.id) extractTimer = setTimeout(pollExtract, 1500);
     paint();
@@ -307,14 +323,21 @@ window.ArkismKnowledge = (ctx) => {
   async function pollExtract() {
     const x = K.extract;
     if (!x?.id || !x.active) return;
-    try { showExtract(await get(`/v1/files/memories/jobs/${encodeURIComponent(x.id)}`)); }
-    catch (e) { if (K.extract === x) { x.error = extractErr(e); x.active = false; paint(); } }
+    try {
+      const r = await get(`/v1/files/memories/jobs/${encodeURIComponent(x.id)}`);
+      if (K.extract?.id === x.id) showExtract(r); // the card was closed, or the connection changed, meanwhile
+    } catch (e) { if (K.extract === x) { x.error = extractErr(e); x.active = false; x.lost = true; paint(); } }
   }
-  async function startExtract(work, label, phase = "queued") {
+  // again: what the add window held, so a refused text or file can be corrected instead of entered twice
+  async function startExtract(work, label, { phase = "queued", err = extractErr, again = null } = {}) {
     if (K.busy) return;
-    K.busy = true; K.notice = ""; K.extract = { label, phase, active: true, total: 0, next: 0, created: 0, skipped: 0 }; paint();
-    try { showExtract(await work(), label); } catch (e) { K.extract = { label, phase: "failed", active: false, error: extractErr(e) }; }
-    K.busy = false; K.fd.state = "idle"; paint(); // 기억 문서 reads again
+    const job = { label, scope: scopeKey(), phase, active: true, total: 0, next: 0, created: 0, skipped: 0 };
+    K.busy = true; K.notice = ""; K.extract = job; paint();
+    let r = null, error = "";
+    try { r = await work(); } catch (e) { error = await err(e); }
+    K.busy = false; K.fd.state = "idle"; // 기억 문서 reads again
+    if (K.extract !== job) return; // signed out or another space meanwhile
+    if (r) showExtract(r, label); else { K.extract = { ...job, phase: "failed", active: false, error, again }; paint(); }
   }
   const human = () => state.caps?.actions?.review_decide !== false;
   async function cancelExtract() {
@@ -327,7 +350,7 @@ window.ArkismKnowledge = (ctx) => {
   function resumeExtract() {
     const x = K.extract;
     if (!x?.id) return;
-    Object.assign(x, { phase: "running", active: true, error: "", jobError: "" }); paint();
+    Object.assign(x, { phase: "running", active: true, error: "", jobError: "", scope: scopeKey() }); paint();
     post(`/v1/files/memories/jobs/${encodeURIComponent(x.id)}/run`).then((r) => { if (K.extract?.id === x.id) showExtract(r); },
       (e) => { if (K.extract?.id === x.id) { K.extract.error = extractErr(e); K.extract.active = false; clearTimeout(extractTimer); paint(); } });
     clearTimeout(extractTimer); extractTimer = setTimeout(pollExtract, 1500);
@@ -343,20 +366,40 @@ window.ArkismKnowledge = (ctx) => {
     if (x.label) c.append(noI18n(el("p", "v4k-card-note mono", x.label)));
     if (x.active && x.total) { const bar = el("progress", "v4k-progress"); bar.max = x.total; bar.value = x.next; bar.setAttribute("aria-label", "진행"); c.append(bar, el("p", "v4k-card-note", `${num(x.total)}부분 중 ${num(x.next)}부분 읽음`)); }
     if (x.active && !x.total) c.append(el("p", "v4k-card-note", x.phase === "sending" ? "파일을 서버로 보내고 있어요…" : "파일을 읽고 있어요…"));
-    if (!x.active && !x.error) c.append(el("p", "", x.created ? `기억 후보 ${num(x.created)}개를 만들었어요. 저장할지는 내가 골라요.` : "새로 만든 후보가 없어요."));
+    const made = x.created + (x.batch?.created || 0);
+    if (!x.active && !x.error && (made || !x.batch)) c.append(el("p", "", made ? `기억 후보 ${num(made)}개를 만들었어요. 저장할지는 내가 골라요.` : "새로 만든 후보가 없어요."));
+    if (x.batch) c.append(el("p", "", x.batch.note));
+    if (x.batch?.failed.length) { // its own scroll box: the buttons under a long list stay in sight
+      const list = el("div", "v4k-failed"); list.setAttribute("role", "alert");
+      for (const f of x.batch.failed) { const p = el("p", "v4k-warn"); p.append(noI18n(el("span", "mono", f.name)), " · ", el("span", "", f.error)); list.append(p); }
+      c.append(list);
+    }
     if (x.same) c.append(el("p", "v4k-card-note", `다른 문서에 이미 있는 내용 ${num(x.same)}개는 다시 만들지 않았어요.`));
     if (x.delta) c.append(el("p", "v4k-card-note", deltaLine(x.delta)));
     if (x.delta?.left) c.append(el("p", "v4k-card-note", `빠진 부분에서 나온 기억 후보 ${num(x.delta.left)}개는 그대로 남아 있어요. 필요 없으면 '확인해 주세요'에서 버려 주세요.`));
-    if (x.error || x.jobError) c.append(el("p", "v4k-warn", x.error || extractErr({ message: x.jobError })));
+    if (x.error || x.jobError) { const p = el("p", "v4k-warn", x.error || extractErr({ message: x.jobError })); p.setAttribute("role", "alert"); c.append(p); }
     const a = el("div", "v4s-actions");
-    if ((x.created || x.delta?.left) && !x.active) a.append(button("후보 확인하러 가기", "primary", null, () => ctx.go?.("memories", "candidate")));
+    if ((made || x.delta?.left) && !x.active) a.append(button("후보 확인하러 가기", "primary", null, () => ctx.go?.("memories", "candidate")));
     if (x.active && x.id && human()) a.append(button("멈추기", "ghost", null, cancelExtract));
     if (!x.active && x.id && x.phase === "failed") a.append(button("이어서 하기", "primary", null, resumeExtract));
-    if (!x.active && x.doc) a.append(button("부분·이력 보기", "", null, () => openParts({ title: x.label, doc: x.doc })));
+    if (!x.active && x.lost) a.append(button("다시 확인", "", null, () => { Object.assign(x, { active: true, lost: false, error: "" }); paint(); void pollExtract(); }));
+    if (!x.active && x.again) a.append(button("고쳐서 다시 하기", made ? "" : "primary", null, () => openAdd(x.again.files.length ? "files" : "text", x.again)));
+    if (x.batch && !inDocs()) a.append(docsButton());
+    if (!x.active && x.doc && !x.batch) a.append(button("부분·이력 보기", "", null, () => openParts({ title: x.label, doc: x.doc })));
     if (!x.active) a.append(link("닫기", () => { K.extract = null; paint(); }));
     c.append(a);
     if (x.skipped) { const more = el("details", "v4k-more"); more.append(el("summary", "", "자세히"), el("p", "meta", `건너뛴 부분 ${num(x.skipped)}곳 (비공개·비밀값이거나 읽을 수 없는 부분)`)); c.append(more); }
     return c;
+  }
+
+  const docsButton = () => button("기억 문서 보기", "", null, () => ctx.go?.("memories", "documents"));
+  // The card above the memory list: one box kept across redraws, so a poll redraws the card and not the list.
+  const importBox = el("div", "v4k-import");
+  function drawImport() {
+    const card = extractCard(), pressed = importBox.contains(document.activeElement) ? document.activeElement.textContent : "", restore = globalThis.ArkismKeep.view(importBox);
+    importBox.hidden = !card; importBox.replaceChildren(...(card ? [card] : [])); restore();
+    if (pressed) [...importBox.querySelectorAll("button")].find((b) => b.textContent === pressed)?.focus({ preventScroll: true });
+    return importBox;
   }
 
   // ---------------------------------------------------------------- 부분·이력 창 (GET …/chunks, …/history)
@@ -468,7 +511,6 @@ window.ArkismKnowledge = (ctx) => {
   // ---------------------------------------------------------------- 자료 (384:30031)
   function renderSources(table) {
     const parts = [];
-    const ex = extractCard(); if (ex) parts.push(ex);
     const pending = K.sources.filter((s) => s.lifecycle_status === "draft" || (s.lifecycle_status !== "failed" && s.trust_level !== "reviewed")).length;
     const failed = K.sources.filter((s) => s.lifecycle_status === "failed").length;
     if (pending + failed) parts.push(attn(pending + failed, [pending && `확인 전 ${pending}`, failed && `읽기 실패 ${failed}`].filter(Boolean).join(" · "), "하나씩 확인하기",
@@ -528,7 +570,7 @@ window.ArkismKnowledge = (ctx) => {
     const d = current(s.id);
     const box = detailShell(`문서 · ${s.format || "파일"}`);
     const head = el("div", "v4s-head");
-    head.append(noI18n(el("h2", "mono v4k-h2", s.display_name)), el("p", "v4s-lead", [`버전 ${s.document_count}`, `${ago(s.updated_at)} 올림`].join(" · ")));
+    head.append(noI18n(el("h2", "mono v4k-h2", s.display_name)), lead(`버전 ${s.document_count}`, `${ago(s.updated_at)} 올림`));
     box.append(head);
     const use = (reviewed) => act(() => useEverywhere(s.id, s.revision, reviewed, s.bindings), "이제 내 모든 AI가 이 자료를 찾아 써요.");
     // action card first
@@ -946,11 +988,12 @@ window.ArkismKnowledge = (ctx) => {
     catch (_) { return []; } // no strategies to offer; the server default applies
   }
   const field = (label, input) => { const f = el("label", "v4k-field"); f.append(el("span", "", label), input); return f; };
-  function openAdd(initial = "text") {
-    const A = { text: "", files: [], tags: "", context: "", when: "", meta: "", strategy: "", parser: "", doc: "", append: false, entities: "", blocks: [], more: false };
+  function openAdd(initial = "text", kept = null) {
+    const A = kept || { text: "", files: [], tags: "", context: "", when: "", meta: "", strategy: "", parser: "", doc: "", append: false, entities: "", blocks: [], more: false };
     let pop = null;
     const redraw = (key) => { if (pop?.dialog.isConnected) pop.select(key); };
-    if (!strategies) void (async () => { const list = await loadStrategies(); strategies = list; if (list.length) redraw(A.files.length ? "files" : initial); })();
+    strategies = null;
+    void (async () => { const list = await loadStrategies(); strategies = list; if (list.length) redraw(A.files.length ? "files" : initial); })();
     function options(files) {
       const more = el("details", "v4k-more v4k-opts"); more.append(el("summary", "", "자세히"));
       more.open = A.more; more.addEventListener("toggle", () => { A.more = more.open; });
@@ -994,16 +1037,18 @@ window.ArkismKnowledge = (ctx) => {
     }
     const actions = (label, ok, go) => {
       const a = el("div", "v4s-actions"), b = button(label, "primary", null, () => { pop.dialog.close(); go(); });
-      b.disabled = !ok || K.busy || !!K.extract?.active;
+      const wait = el("p", "meta", "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.");
       a.append(b, link("취소", () => pop.dialog.close()));
-      return a;
+      syncAdd = () => { const busy = K.busy || !!K.extract?.active; b.disabled = !ok() || busy; wait.hidden = !busy; };
+      syncAdd();
+      return [wait, a];
     };
     const textTab = (body) => {
       const t = el("textarea", "v4s-input v4k-paste"); t.rows = 10; t.value = A.text; t.placeholder = "회의 메모, 대화, 글을 붙여넣어 주세요."; t.setAttribute("aria-label", "넣을 글");
       const filled = () => !!(A.text.trim() || A.blocks.some((b) => b.type === "image" || b.text.trim()));
-      const acts = actions("기억 후보 만들기", filled(), () => extractText(A));
-      t.addEventListener("input", () => { A.text = t.value; acts.firstChild.disabled = !filled() || K.busy; });
-      body.append(t, options(false), el("p", "meta", "글에서 기억할 만한 내용을 뽑아 후보로 만들어요. 저장할지는 '확인해 주세요'에서 내가 골라요."), acts);
+      const acts = actions("기억 후보 만들기", filled, () => extractText(A));
+      t.addEventListener("input", () => { A.text = t.value; syncAdd(); });
+      body.append(t, options(false), el("p", "meta", "글에서 기억할 만한 내용을 뽑아 후보로 만들어요. 저장할지는 '확인해 주세요'에서 내가 골라요."), ...acts);
     };
     const filesTab = (body) => {
       const list = el("div", "v4k-chunks");
@@ -1012,7 +1057,7 @@ window.ArkismKnowledge = (ctx) => {
       const pick = el("div", "v4s-actions");
       pick.append(button(A.files.length ? "다른 파일 고르기" : "파일 고르기", "", null, () => chooseFile((fs) => { A.files = fs; redraw("files"); }, true)));
       body.append(pick, list, el("p", "meta", `${KINDS} 파일을 한 번에 여러 개 고를 수 있어요.`), options(true),
-        actions(A.files.length > 1 ? `파일 ${A.files.length}개로 기억 후보 만들기` : "기억 후보 만들기", A.files.length, () => extractFiles(A)));
+        ...actions(A.files.length > 1 ? `파일 ${A.files.length}개로 기억 후보 만들기` : "기억 후보 만들기", () => A.files.length > 0, () => extractFiles(A)));
     };
     pop = window.ArkismCrewPopup({ el, button }).open({ title: "기억 후보 만들기", sub: "AI가 뽑은 내용은 후보로만 남아요. 내가 승인해야 기억이 돼요.", cls: "v4k-add", initial, tabs: [
       { key: "text", label: "글 붙여넣기", render: textTab }, { key: "files", label: "파일", render: filesTab }] });
@@ -1035,28 +1080,34 @@ window.ArkismKnowledge = (ctx) => {
       if (!it) throw new Error("invalid_response");
       if (it.status === "failed" && !it.job_id) throw new Error(it.error || "invalid_request");
       return it;
-    }, label);
+    }, label, { err: textErr, again: A });
   }
   // One file as a one-file batch: the batch answers per file, so its error code is this file's.
-  async function sendFile(f, extra) {
+  async function sendFile(f, extra, scope) {
     const mime = MIME[extOf(f)], form = new FormData();
-    form.append("metadata", JSON.stringify({ scope: state.scope, ...extra, files: [mime ? { mime } : {}] }));
+    form.append("metadata", JSON.stringify({ scope, ...extra, files: [mime ? { mime } : {}] }));
     form.append("file", f, f.name);
     const r = (await request("/v1/files/memories/batch", { method: "POST", form }))?.files?.[0];
     if (!r?.result && !r?.error) throw new Error("invalid_response");
     if (r.error) throw new Error(r.error);
     return r.result;
   }
-  // One file after another; a file that fails does not stop the rest, and the end says how many went.
+  // One file after another; a file that fails does not stop the rest, and the card's end says which ones did not go.
   async function extractFiles(A) {
-    const n = A.files.length, extra = window.ArkismKnowledge.ingestExtras(A, false);
-    let failed = 0, reason = "";
+    const n = A.files.length, extra = window.ArkismKnowledge.ingestExtras(A, false), scope = state.scope, failed = [];
+    let created = 0;
     for (const [i, f] of A.files.entries()) {
-      await startExtract(() => sendFile(f, extra), n > 1 ? `${f.name} (${i + 1}/${n})` : f.name, "sending");
-      if (K.extract?.error) { failed++; reason ||= K.extract.error; }
+      await startExtract(() => sendFile(f, extra, scope), n > 1 ? `${f.name} (${i + 1}/${n})` : f.name, { phase: "sending", err: (e) => fileErr(e, f), again: { ...A, files: [f] } });
+      const x = K.extract;
+      if (!x) return; // signed out or another space: the rest stays unsent
+      if (x.error) failed.push({ name: f.name, error: x.error, file: f });
+      else if (i < n - 1) created += x.created;
     }
-    if (n > 1) { K.notice = failed ? `${n}개 중 ${n - failed}개를 보냈어요. 못 보낸 파일이 ${failed}개 있어요.` : `${n}개 파일을 보냈어요. '기억 문서'에서 파일마다 결과를 볼 수 있어요.`; if (reason) K.notice += ` ${reason}`; paint(); }
-    else if (failed && !K.extract?.error) { K.notice = reason; paint(); }
+    if (n < 2) return;
+    const last = K.extract.error ? { scope: K.extract.scope, label: "", phase: failed.length < n ? "done" : "failed", active: false, created: 0 } : K.extract;
+    K.extract = { ...last, again: failed.length ? { ...A, files: failed.map((f) => f.file) } : null, batch: { created, failed,
+      note: failed.length ? `${n}개 중 ${n - failed.length}개를 보냈어요. 못 보낸 파일이 ${failed.length}개 있어요.` : `${n}개 파일을 보냈어요. '기억 문서'에서 파일마다 결과를 볼 수 있어요.` } };
+    paint();
   }
 
   // ---------------------------------------------------------------- 기억 문서 (GET /v1/files/memories/documents, PATCH · DELETE …/{id}, …/reprocess)
@@ -1064,6 +1115,7 @@ window.ArkismKnowledge = (ctx) => {
   // approved memories; reprocessing reads the stored text again and only makes new candidates; deleting first counts
   // what it touches (waiting candidates are rejected, approved memories stay).
   const DOC = { pending: ["기다리는 중", "amber"], retry: ["기다리는 중", "amber"], running: ["읽는 중", "amber"], done: ["끝남", ""], failed: ["멈춤", "amber"], cancelled: ["멈춤", ""] };
+  const docName = (d) => (d.label === "ingest" ? globalThis.ArkismI18n?.translate("붙여넣은 글") ?? "붙여넣은 글" : d.label || d.id); // the server names every pasted text "ingest"
   const docErr = (e) => (/conflict/.test(e?.message || "") ? "아직 읽고 있거나 그새 바뀐 문서예요. 잠시 뒤 다시 해 주세요." : extractErr(e));
   async function loadDocs(more = false) {
     const F = K.fd, ticket = loads.begin("docs");
@@ -1078,7 +1130,6 @@ window.ArkismKnowledge = (ctx) => {
   }
   function renderDocs(table) {
     const F = K.fd, parts = [];
-    const ex = extractCard(); if (ex) parts.push(ex);
     if (F.state === "idle") { F.state = "loading"; queueMicrotask(() => loadDocs()); }
     const bar = el("div", "v4s-bar");
     const date = (key, label) => { const i = el("input", "v4s-input v4k-date"); i.type = "date"; i.value = F[key]; i.setAttribute("aria-label", label); i.title = label; i.addEventListener("change", () => { F[key] = i.value; F.state = "loading"; void loadDocs(); }); return i; };
@@ -1094,7 +1145,7 @@ window.ArkismKnowledge = (ctx) => {
     const list = el("div", "v4s-list");
     for (const d of items) {
       const meta = `부분 ${num(d.chunks)}개 · 후보 ${num(d.candidates_created)}개 · ${ago(d.updated_at)} 올림`; // one sentence, so it translates as a whole
-      list.append(row("v4k-row", F.sel === d.id, [text(d.label || d.id, meta, true), badge(DOC[d.status] || [d.status || "—", ""])], () => { F.sel = d.id; F.del = null; K.notice = ""; paint(); }));
+      list.append(row("v4k-row", F.sel === d.id, [text(docName(d), meta, true), badge(DOC[d.status] || [d.status || "—", ""])], () => { F.sel = d.id; F.del = null; K.notice = ""; paint(); if (inDocs()) ctx.openDetail?.(); }));
     }
     if (!items.length) {
       const box = el("div", "empty");
@@ -1118,7 +1169,7 @@ window.ArkismKnowledge = (ctx) => {
     const F = K.fd, id = encodeURIComponent(d.id);
     const box = detailShell("기억 문서");
     const head = el("div", "v4s-head");
-    head.append(noI18n(el("h2", "mono v4k-h2", d.label || d.id)), el("p", "v4s-lead", [(DOC[d.status] || [d.status])[0], `${ago(d.updated_at)} 올림`].join(" · ")));
+    head.append(noI18n(el("h2", "mono v4k-h2", docName(d))), lead((DOC[d.status] || [d.status])[0], `${ago(d.updated_at)} 올림`));
     box.append(head);
     const docAct = (work, done) => act(work, done, docErr).then(() => loadDocs());
     if (d.status === "failed") box.append(card("읽다가 멈췄어요. 이어서 읽으면 남은 부분만 읽어요.", [button("이어서 하기", "primary", null, () => { K.extract = { id: d.job_id, label: d.label, phase: "failed" }; resumeExtract(); })]));
@@ -1140,18 +1191,18 @@ window.ArkismKnowledge = (ctx) => {
     box.append(sec("태그", null, tagBox, add, el("p", "meta", "고친 태그는 이 문서의 기억 후보와 승인된 기억에도 같이 바뀌어요.")));
     // 기억 후보
     const cands = el("div", "v4s-actions");
-    cands.append(button("부분·이력 보기", "", null, () => openParts({ title: d.label || d.id, doc: d.id })), button("후보 확인하러 가기", "", null, () => ctx.go?.("memories", "candidate")));
+    cands.append(button("부분·이력 보기", "", null, () => openParts({ title: docName(d), doc: d.id })), button("후보 확인하러 가기", "", null, () => ctx.go?.("memories", "candidate")));
     box.append(sec("기억 후보", null, el("p", "meta", `이 문서에서 만든 후보 ${num(d.candidates_created)}개 · 부분을 누르면 그 부분에서 나온 후보와 기억, 바뀐 이력을 볼 수 있어요.`), cands));
     // 관리
     const tools = el("div", "v4s-actions");
     const again = button("다시 처리", "", null, async () => {
       if (!(await confirmPop("이 문서를 다시 읽을까요?", "저장해 둔 글을 처음부터 다시 읽어 새 기억 후보를 만들어요. 모델 호출을 써요. 이미 있는 후보와 기억은 그대로예요.", "다시 처리"))) return;
-      void startExtract(() => post(`/v1/files/memories/documents/${id}/reprocess`), d.label || d.id);
+      void startExtract(() => post(`/v1/files/memories/documents/${id}/reprocess`), docName(d));
     });
     again.disabled = K.busy || !!K.extract?.active || !["done"].includes(d.status);
     const del = button("지우기", "ghost danger", null, () => previewDelete(d)); del.disabled = K.busy || !human();
     const fix = button("글 고치기", "", null, () => openEdit(d)); fix.disabled = K.busy || !!K.extract?.active || !human() || d.status !== "done";
-    tools.append(button("원본 파일", "", null, () => openParts({ title: d.label || d.id, doc: d.id, initial: "files" })), fix, again, del);
+    tools.append(button("원본 파일", "", null, () => openParts({ title: docName(d), doc: d.id, initial: "files" })), fix, again, del);
     box.append(sec("관리", null, tools, noticeLine()));
     const more = el("details", "v4k-more");
     more.append(el("summary", "", "자세히"), facts([["문서 ID", d.id, true], ["작업 ID", d.job_id, true], ["올린 사람", d.requested_by, true], ["처음 올린 때", ago(d.created_at)], ["부분", num(d.chunks)]]));
@@ -1178,7 +1229,8 @@ window.ArkismKnowledge = (ctx) => {
     const save = button("저장하고 다시 읽기", "primary", null, () => {
       if (!E.text.trim()) return;
       K.fd.edit = null;
-      void startExtract(() => request(`/v1/files/memories/documents/${encodeURIComponent(d.id)}/text`, { method: "PUT", body: JSON.stringify({ scope: state.scope, text: E.text }) }), d.label || d.id);
+      void startExtract(() => request(`/v1/files/memories/documents/${encodeURIComponent(d.id)}/text`, { method: "PUT", body: JSON.stringify({ scope: state.scope, text: E.text }) }), docName(d))
+        .then(() => { if (K.extract?.error && !K.fd.edit) { K.fd.edit = E; paint(); } }); // a refused save keeps what was typed
     });
     const c = card("바뀐 부분만 다시 읽어 새 기억 후보를 만들어요. 모델 호출을 써요. 그대로인 부분의 후보와 기억은 남아요.", [save, close]);
     c.insertBefore(area, c.lastChild);
@@ -1312,10 +1364,11 @@ window.ArkismKnowledge = (ctx) => {
       const e = el("div", "empty");
       e.append(el("p", "", K.state === "off" ? "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요." : "지식을 불러오지 못했어요."));
       if (K.state === "error") e.append(button("다시 시도", "", null, () => { K.state = "loading"; void load(); }));
-      table.replaceChildren(e);
+      e.append(docsButton()); // texts and files turned into memories work without the knowledge feature
+      table.replaceChildren(...[extractCard(), noticeLine(), e].filter(Boolean));
       $("#detail").replaceChildren(); return;
     }
-    if (doc) return renderDoc(table);
+    if (doc) { renderDoc(table); const card = extractCard(); if (card) table.prepend(card); return; }
     const seg = el("div", "v4s-seg v4k-seg");
     const docsN = K.fd.state === "ready" ? `${K.fd.items.length}${K.fd.next ? "+" : ""}` : "";
     for (const [k, label, n] of [["sources", "자료", K.total], ["wiki", "위키", K.pages.filter((p) => p.review_state !== "deleted").length], ["docs", "기억 문서", docsN]]) {
@@ -1326,19 +1379,38 @@ window.ArkismKnowledge = (ctx) => {
     }
     const holder = el("div", "v4k-body");
     if (K.tab === "wiki") renderWiki(holder); else if (K.tab === "docs") renderDocs(holder); else renderSources(holder);
-    table.replaceChildren(seg, ...holder.childNodes);
+    table.replaceChildren(...[seg, extractCard(), ...holder.childNodes].filter(Boolean));
+  }
+  // 기억 › 모아보기 › 기억 문서: the same list without the knowledge feature. The panel shape of the other 모아보기 screens.
+  const documents = {
+    draw() {
+      const table = $("#table"), holder = el("div");
+      table.className = "v4s-wrap v4k-wrap";
+      $("#stats").replaceChildren(); $("#chips").replaceChildren();
+      renderDocs(holder);
+      table.replaceChildren(...[extractCard(), ...holder.childNodes].filter(Boolean));
+    },
+    detail: () => docDetail(K.fd.items.find((d) => d.id === K.fd.sel)),
+    close: () => { K.fd.del = null; paint(); }
+  };
+  // Leaving the screen drops its lists, not a running extraction: its card waits in the Memory view.
+  function leave() {
+    if (inDocs()) return;
+    if (K.extract && K.extract.scope !== scopeKey()) { clearTimeout(extractTimer); K.extract = null; }
+    sourcePages.reset(); loads.cancel(); sourceBusy = false; sourceError = ""; K.sources = []; K.total = 0;
+    Object.assign(K.fd, { state: "idle", items: [], next: "", busy: false, sel: "", del: null }); Object.assign(K, { state: "idle", doc: "", notice: "", remove: null, edit: null, docs: {} });
   }
 
   return {
-    reset: () => { clearTimeout(extractTimer); K.extract = null; sourcePages.reset(); loads.cancel(); sourceBusy = false; sourceError = ""; K.sources = []; K.total = 0; strategies = null;
-      Object.assign(K.fd, { state: "idle", items: [], next: "", busy: false, sel: "", del: null }); Object.assign(K, { state: "idle", doc: "", notice: "", remove: null, edit: null, docs: {} }); },
+    leave, openAdd: () => openAdd(), importCard: drawImport, documents,
+    reset: () => { clearTimeout(extractTimer); K.extract = null; leave(); },
     views: { knowledge: {
       title: () => (K.doc ? K.sources.find((x) => x.id === K.doc)?.display_name || "지식" : "지식"),
       sub: () => (K.doc ? "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요." : "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요."),
       render: renderView, keepDetail: true,
       head: () => K.doc
         ? [button("새 버전 올리기", "", null, () => { const s = K.sources.find((x) => x.id === K.doc); if (s) pickFile(s); })]
-        : [button("기억 후보 만들기", "", null, () => openAdd()), button("+ 파일 올리기", "primary", null, () => pickFile(null))]
+        : [button("기억 후보 만들기", "", null, () => openAdd()), ...(K.state === "off" ? [] : [button("+ 파일 올리기", "primary", null, () => pickFile(null))])]
     } }
   };
 };

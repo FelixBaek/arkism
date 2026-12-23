@@ -6628,7 +6628,18 @@
  "여러 기억을 함께 보고 썼어요.": "Ditulis dari beberapa memori yang dibaca bersama.",
  "정해 둔 기한이 지났어요.": "Tenggat yang ditetapkan sudah lewat.",
  "바꿨어요": "Diubah",
- "보관됨": "Diarsipkan"
+ "보관됨": "Diarsipkan",
+ "글·파일 가져오기": "Impor teks atau file",
+ "이 공간은 '자동으로 기억 뽑기'가 꺼져 있어요. 설정에서 켠 뒤 다시 해 주세요.": "“Ambil memori otomatis” mati untuk ruang ini. Nyalakan di Pengaturan, lalu coba lagi.",
+ "글을 읽지 못했어요. 너무 긴 글은 파일로 올려 주세요.": "Teks tidak bisa dibaca. Jika terlalu panjang, unggah sebagai file.",
+ "글이 너무 길어요. 파일로 올려 주세요.": "Teks terlalu panjang. Unggah sebagai file.",
+ "빈 파일이에요. 내용이 있는 파일을 올려 주세요.": "File ini kosong. Unggah file yang ada isinya.",
+ "글자가 UTF-8로 저장되지 않은 파일이에요. UTF-8로 저장해서 다시 올려 주세요.": "Teks file ini tidak disimpan sebagai UTF-8. Simpan sebagai UTF-8, lalu unggah lagi.",
+ "고쳐서 다시 하기": "Perbaiki dan coba lagi",
+ "기억 문서 보기": "Lihat dokumen memori",
+ "붙여넣은 글": "Teks yang ditempel",
+ "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Masih membaca teks atau file sebelumnya. Anda bisa mengirim ini setelah selesai.",
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Teks dan file yang dijadikan calon memori. Lihat hasilnya, lalu ubah atau hapus."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

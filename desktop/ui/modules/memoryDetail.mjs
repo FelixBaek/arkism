@@ -262,6 +262,7 @@ export function createMemoryDetail(deps) {
     const ok = deps.button("저장", "primary");
     ok.type = "submit";
     ok.value = "ok";
+    if (!m && deps.openImport) body.append(deps.button("글·파일 가져오기", "ghost small", null, () => { dlg.close(); deps.openImport(); })); // a long text or a file makes candidates instead
     foot.append(cancel, ok);
     form.append(head, body, foot);
     form.addEventListener("submit", async (e) => {

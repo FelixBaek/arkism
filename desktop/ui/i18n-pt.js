@@ -6628,7 +6628,18 @@
  "여러 기억을 함께 보고 썼어요.": "Escrita a partir de várias memórias lidas juntas.",
  "정해 둔 기한이 지났어요.": "O prazo definido passou.",
  "바꿨어요": "Alterado",
- "보관됨": "Arquivada"
+ "보관됨": "Arquivada",
+ "글·파일 가져오기": "Importar texto ou arquivos",
+ "이 공간은 '자동으로 기억 뽑기'가 꺼져 있어요. 설정에서 켠 뒤 다시 해 주세요.": "“Extrair memórias automaticamente” está desligado neste espaço. Ligue em Configurações e tente de novo.",
+ "글을 읽지 못했어요. 너무 긴 글은 파일로 올려 주세요.": "Não foi possível ler o texto. Se for muito longo, envie como arquivo.",
+ "글이 너무 길어요. 파일로 올려 주세요.": "O texto é longo demais. Envie como arquivo.",
+ "빈 파일이에요. 내용이 있는 파일을 올려 주세요.": "O arquivo está vazio. Envie um arquivo com conteúdo.",
+ "글자가 UTF-8로 저장되지 않은 파일이에요. UTF-8로 저장해서 다시 올려 주세요.": "O texto deste arquivo não está salvo em UTF-8. Salve em UTF-8 e envie de novo.",
+ "고쳐서 다시 하기": "Corrigir e tentar de novo",
+ "기억 문서 보기": "Ver documentos de memória",
+ "붙여넣은 글": "Texto colado",
+ "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Ainda lendo o texto ou arquivo anterior. Você poderá enviar este quando terminar.",
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Textos e arquivos que viraram candidatas a memória. Veja o que saiu de cada um e edite ou apague."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

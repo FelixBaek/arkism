@@ -136,3 +136,15 @@ test("a 더 보기 page keeps ← 기억 and is titled by its open tab", async (
   assert.ok(!app.$("#title").classList.contains("sr-only"), "every page shows its title");
   assert.equal(app.$("#mem-back").hidden, false);
 });
+
+test("Memory has the way in for texts and files, and the documents made from them", async () => {
+  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
+  const imp = app.$$("#controls .mem-tools button").find((b) => app.dom.text(b) === "글·파일 가져오기");
+  assert.ok(imp, "글·파일 가져오기 sits in the list toolbar");
+  await app.click(imp, 50);
+  const dlg = app.$("dialog.v4k-add"); assert.ok(dlg, "the add window opens over the list"); dlg.close();
+  await app.click(app.$$("#chips .mem-look button.cat-menu-item").find((c) => app.dom.text(c) === "기억 문서"), 100);
+  assert.equal(app.dom.text(app.$("#controls .mem-seg .tab.active")), "기억 문서");
+  assert.ok(app.$("#table .v4s-search"), "the documents draw in the Memory view");
+  assert.ok(app.$$("#head-actions button").some((b) => app.dom.text(b) === "글·파일 가져오기"));
+});

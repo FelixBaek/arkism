@@ -6628,7 +6628,18 @@
  "여러 기억을 함께 보고 썼어요.": "Rédigé à partir de plusieurs souvenirs lus ensemble.",
  "정해 둔 기한이 지났어요.": "La date fixée est dépassée.",
  "바꿨어요": "Modifié",
- "보관됨": "Archivé"
+ "보관됨": "Archivé",
+ "글·파일 가져오기": "Importer du texte ou des fichiers",
+ "이 공간은 '자동으로 기억 뽑기'가 꺼져 있어요. 설정에서 켠 뒤 다시 해 주세요.": "« Extraire les souvenirs automatiquement » est désactivé pour cet espace. Activez-le dans les réglages, puis réessayez.",
+ "글을 읽지 못했어요. 너무 긴 글은 파일로 올려 주세요.": "Impossible de lire le texte. S'il est très long, envoyez-le sous forme de fichier.",
+ "글이 너무 길어요. 파일로 올려 주세요.": "Le texte est trop long. Envoyez-le sous forme de fichier.",
+ "빈 파일이에요. 내용이 있는 파일을 올려 주세요.": "Ce fichier est vide. Envoyez un fichier avec du contenu.",
+ "글자가 UTF-8로 저장되지 않은 파일이에요. UTF-8로 저장해서 다시 올려 주세요.": "Le texte de ce fichier n'est pas enregistré en UTF-8. Enregistrez-le en UTF-8, puis envoyez-le à nouveau.",
+ "고쳐서 다시 하기": "Corriger et réessayer",
+ "기억 문서 보기": "Voir les documents mémoire",
+ "붙여넣은 글": "Texte collé",
+ "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Le texte ou fichier précédent est encore en cours de lecture. Vous pourrez envoyer celui-ci ensuite.",
+ "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Textes et fichiers transformés en souvenirs proposés. Voyez ce qui en est sorti, modifiez-les ou supprimez-les."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

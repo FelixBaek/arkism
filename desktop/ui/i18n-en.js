@@ -7951,7 +7951,18 @@ Object.assign(window.ArkismI18nEN.strings, {
   "여러 기억을 함께 보고 썼어요.": "Written from several memories read together.",
   "정해 둔 기한이 지났어요.": "Its set date has passed.",
   "바꿨어요": "Changed",
-  "보관됨": "Archived" });
+  "보관됨": "Archived",
+  "글·파일 가져오기": "Import text or files",
+  "이 공간은 '자동으로 기억 뽑기'가 꺼져 있어요. 설정에서 켠 뒤 다시 해 주세요.": "'Draw memories automatically' is off for this space. Turn it on in Settings and try again.",
+  "글을 읽지 못했어요. 너무 긴 글은 파일로 올려 주세요.": "Couldn't read the text. If it is very long, upload it as a file.",
+  "글이 너무 길어요. 파일로 올려 주세요.": "The text is too long. Upload it as a file.",
+  "빈 파일이에요. 내용이 있는 파일을 올려 주세요.": "This file is empty. Upload a file with content.",
+  "글자가 UTF-8로 저장되지 않은 파일이에요. UTF-8로 저장해서 다시 올려 주세요.": "This file's text is not saved as UTF-8. Save it as UTF-8 and upload it again.",
+  "고쳐서 다시 하기": "Fix and try again",
+  "기억 문서 보기": "View memory docs",
+  "붙여넣은 글": "Pasted text",
+  "앞서 보낸 글이나 파일을 읽고 있어요. 끝나면 보낼 수 있어요.": "Still reading the text or file you sent before. You can send this when it is done.",
+  "기억 후보를 만든 글과 파일이에요. 무엇이 나왔는지 보고, 고치거나 지울 수 있어요.": "Texts and files turned into memory candidates. See what came out of each, and edit or delete them." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
