@@ -207,6 +207,7 @@ type PCCaptureAnalysis struct {
 
 // Extractor is what the host runs for 기억 추출 when nothing is picked: the model, its agent CLI and
 // whether that CLI is installed and signed in, with each known CLI's state (ready, login_needed, missing).
+// CLI "api" is a model on an API endpoint: ready, or not_configured without a valid address or a key.
 type Extractor struct {
 	Model     string            `json:"model"`
 	CLI       string            `json:"cli"`
@@ -569,7 +570,7 @@ func validExtractorStatus(e *Extractor) bool {
 	if e.Transport != "" && e.Transport != "native" && e.Transport != "wsl" {
 		return false
 	}
-	if slices.Contains(extractorStates, e.State) {
+	if slices.Contains(extractorStates, e.State) || e.CLI == "api" && e.State == "not_configured" {
 		return true
 	}
 	return e.PC != nil && *e.PC && slices.Contains([]string{"configured", "wsl_extractor_unavailable", "extractor_no_key"}, e.State)

@@ -14,25 +14,31 @@ test("each extractor state and failure code turns into a plain sentence with the
     [{ extractor: { cli: "codex", state: "ready" }, analysis_run: { reason: "extractor_missing" } }, /프로그램이 없어요/, "login", /Codex/],
     [{ analysis_run: { error: "extractor_no_json" } }, /답을 읽지 못했어요/, "model", /다른 모델/],
     [{ analysis_run: { error: "extractor_no_key" } }, /API 키가 없어요/, "model", /구독으로 고르세요/],
-    [{ analysis_run: { reason: "TimeoutExpired" } }, /너무 오래 걸렸어요/, "retry", /더 빠른 모델/]
+    [{ analysis_run: { reason: "TimeoutExpired" } }, /너무 오래 걸렸어요/, "retry", /더 빠른 모델/],
+    // an API model's address comes from the server's client.env, its key from 설정 › 에이전트 or the key file
+    [{ extractor: { cli: "api", state: "not_configured" } }, /API 설정이 맞지 않아요/, "server", /ARKISM_REVIEW_BASE_URL.*설정 › 에이전트에 같은 주소로 저장.*ARKISM_REVIEW_API_KEY_FILE/],
+    [{ analysis_run: { reason: "review_api_http_401" } }, /API 키를 거부했어요/, "server", /ARKISM_REVIEW_API_KEY_FILE.*설정 › 에이전트에 그 주소로 저장한 키/],
+    [{ analysis_run: { reason: "review_api_http_429" } }, /사용 한도에 걸렸어요/, "server", /저절로 다시 해요/],
+    [{ analysis_run: { reason: "review_api_http_503" } }, /연결하지 못했어요/, "server", /저절로 다시 해요/],
+    [{ analysis_run: { reason: "review_api_http_404" } }, /받아들이지 않았어요/, "server", /모델 이름/]
   ];
   for (const [tools, title, action, text] of cases) {
     const r = extractorIssue(tools);
     assert.match(r.title, title); assert.equal(r.action, action); assert.match(r.text, text);
-    assert.doesNotMatch(r.title + r.text, /extractor_|TimeoutExpired/, "no raw code in the words");
+    assert.doesNotMatch(r.title + r.text, /extractor_|review_api_|TimeoutExpired/, "no raw code in the words");
   }
   assert.equal(extractorIssue({ analysis_run: { reason: "session_batch_wait" } }), null, "an ordinary wait is not an extractor problem");
 });
 
-test("every extractor failure code has a short sentence and exactly one of the three fixes", () => {
-  assert.equal(EXTRACTOR_CODES.length, 6);
+test("every extractor failure code has a short sentence and exactly one of the four fixes", () => {
+  assert.equal(EXTRACTOR_CODES.length, 12);
   for (const code of EXTRACTOR_CODES) {
     const tools = code === "login_needed" ? { extractor: { cli: "gemini", state: code } } : { extractor: { cli: "gemini", state: "ready" }, analysis_run: { error: code.endsWith("_") ? code + "137" : code } };
     const r = extractorIssue(tools);
     assert.ok(r, code);
     assert.ok(r.title && r.text && r.short, code);
-    assert.ok(["login", "model", "retry"].includes(r.action), code);
-    assert.doesNotMatch(r.title + r.text + r.short, /extractor_|TimeoutExpired|login_needed/, code);
+    assert.ok(["login", "model", "retry", "server"].includes(r.action), code);
+    assert.doesNotMatch(r.title + r.text + r.short, /extractor_|review_api_|TimeoutExpired|login_needed/, code);
   }
 });
 

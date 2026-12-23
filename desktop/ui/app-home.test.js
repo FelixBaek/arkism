@@ -974,6 +974,16 @@ test("home: agents that are not installed stay grey, and a broken memory extract
   else { assert.equal(text(badge), "답을 못 읽음"); assert.ok(badge.classList.contains("a"), "a warning tone"); }
   assert.match(text(d.querySelector(".ov-stage-what")), /AI \(Codex\)/); assert.doesNotMatch(text(d), /서버 Claude/);
   await closeAll();
+  // an API model's key was refused: only the server's settings fix that, so the card leads to the run instead of a sign-in or a model list
+  off(); off = tools({ model: "openai-compatible:m", cli: "api", state: "ready" }, { at: ago(0.1), jobs: 1, done: 0, failed: 1, reason: "review_api_http_401", error: "" });
+  app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(150);
+  await home(); await app.settle(100);
+  const refused = [...app.$$("#table .todo-item")].find((r) => /API 키를 거부했어요/.test(text(r)));
+  assert.ok(refused, "the card"); assert.doesNotMatch(text(refused), /로그인하기|다른 모델 고르기|review_api_/);
+  await press("자세히", refused, 100);
+  d = app.$("dialog.ov-win-extract[open]");
+  assert.ok(d, "the 분석 window opens"); assert.match(text(d.querySelector(".ov-sum-why")), /설정 › 에이전트에 그 주소로 저장한 키/);
+  await closeAll();
   // ready and nothing failed: no card, no status row
   off(); off = tools({ model: "codex", cli: "codex", state: "ready" });
   app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(150);

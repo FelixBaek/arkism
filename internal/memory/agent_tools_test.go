@@ -364,11 +364,12 @@ func TestHostMemoryUseReportDecodesAndIsKept(t *testing.T) {
 
 func TestValidExtractor(t *testing.T) {
 	ok := &Extractor{Model: "codex", CLI: "codex", State: "ready", CLIs: map[string]string{"claude": "missing", "codex": "ready"}}
-	if !validExtractor(nil) || !validExtractor(ok) {
+	api := &Extractor{Model: "openai-compatible:m", CLI: "api", State: "not_configured", CLIs: map[string]string{"claude": "missing"}} // no key: the app must hear of it
+	if !validExtractor(nil) || !validExtractor(ok) || !validExtractor(api) {
 		t.Fatal("valid report refused")
 	}
 	for _, bad := range []*Extractor{{Model: "", CLI: "claude", State: "ready"}, {Model: "haiku", CLI: "Claude", State: "ready"},
-		{Model: "haiku", CLI: "claude", State: "broken"}, {Model: "haiku", CLI: "claude", State: "ready", CLIs: map[string]string{"codex": "?"}}} {
+		{Model: "haiku", CLI: "claude", State: "broken"}, {Model: "haiku", CLI: "claude", State: "not_configured"}, {Model: "haiku", CLI: "claude", State: "ready", CLIs: map[string]string{"codex": "?"}}} {
 		if validExtractor(bad) {
 			t.Fatalf("accepted %+v", bad)
 		}
