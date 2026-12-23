@@ -1948,7 +1948,7 @@ func callWorkflow(name string, args map[string]any) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	return workflowToolResult(value, kind)
+	return workflowToolResult(name, value, kind)
 }
 
 func workflowWait(args map[string]any) (time.Duration, error) {
@@ -2025,7 +2025,7 @@ func dispatchWorkflow(name string, args map[string]any, runID, kind string, wait
 	return value, err
 }
 
-func workflowToolResult(value map[string]any, kind string) (host.Obj, error) {
+func workflowToolResult(name string, value map[string]any, kind string) (host.Obj, error) {
 	if value == nil {
 		value = map[string]any{}
 	}
@@ -2056,7 +2056,8 @@ func workflowToolResult(value map[string]any, kind string) (host.Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(out, host.KV{Key: "isError", Value: status == "failed" || status == "stopped" || status == "cancelled" || status == "partial"}), nil
+	stopped := status == "stopped" || status == "cancelled"
+	return append(out, host.KV{Key: "isError", Value: status == "failed" || status == "partial" || stopped && name != "cancel_workflow"}), nil // a stopped run is what cancelling asks for
 }
 
 func workflowNeedsDecision(value map[string]any) bool {

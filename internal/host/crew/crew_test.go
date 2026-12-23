@@ -380,6 +380,31 @@ func TestDecideAnswersTheWaitingApprovalThenWaitsPastIt(t *testing.T) {
 	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) { return runRec("running", nil, nil, "", 1), nil })
 	_, err = decideRun("run-1", false, "", 0)
 	mustCrewErr(t, err, "not waiting")
+	// An agent's token is refused by rule: the answer names who decides and where, not a permission.
+	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) { return asking, nil })
+	patch(t, &apiPost, func(string, any, time.Duration) (map[string]any, error) { return nil, &host.HTTPError{Code: 403} })
+	_, err = decideRun("run-1", true, "", 0)
+	if mustCrewErr(t, err, 403); !strings.Contains(err.Error(), "사람만") || !strings.Contains(err.Error(), "Arkism 앱") {
+		t.Fatal(err)
+	}
+}
+
+// A request_id sent again with another task is the caller's to change; retrying it would never work.
+func TestReusedRequestIDIsNamed(t *testing.T) {
+	refusal := &host.HTTPError{Code: 409, Body: []byte(`{"code":"revision_conflict","detail":"request_id: already used for another run"}`)}
+	patch(t, &apiPost, func(string, any, time.Duration) (map[string]any, error) { return nil, refusal })
+	resolver := func(string) (map[string]any, error) {
+		return map[string]any{"item": map[string]any{"id": "c", "revision": 1, "crew": map[string]any{"type": "workflow", "enabled": true,
+			"graph": map[string]any{"nodes": []any{map[string]any{"id": "s", "type": "start"}}, "edges": []any{}}}}}, nil
+	}
+	_, err := startWorkflowRequest("$a", "다른 일", 0, "", "r-1", resolver)
+	if mustCrewErr(t, err, 409); !strings.Contains(err.Error(), "request_id") || strings.Contains(err.Error(), "다시 해") {
+		t.Fatal(err)
+	}
+	refusal.Body = []byte(`{"code":"revision_conflict"}`)
+	if _, err = startWorkflowRequest("$a", "다른 일", 0, "", "r-1", resolver); !strings.Contains(err.Error(), "다시 해") {
+		t.Fatal(err)
+	}
 }
 
 func TestRefusalsBecomeKoreanErrors(t *testing.T) {

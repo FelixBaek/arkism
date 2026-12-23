@@ -331,7 +331,7 @@ func (s *Service) CreateCrewRun(ctx context.Context, token string, in CrewRunInp
 		if in.RequestID != "" {
 			if old, e := tx.Get(ctx, colCrewRuns, in.Scope, r.ID); e == nil {
 				if !readableCrewRun(old) || old.RequestHash != r.RequestHash {
-					return ErrConflict
+					return errRunRequestUsed
 				}
 				if e := s.authorizeFlowSourcesFrom(ctx, token, old, tx); e != nil {
 					return e
@@ -380,6 +380,10 @@ func (s *Service) CreateCrewRun(ctx context.Context, token string, in CrewRunInp
 	}
 	return r, err
 }
+
+// errRunRequestUsed: a retry repeats its run word for word, so another run under the same request_id is a
+// caller's mistake that reading again does not solve.
+var errRunRequestUsed = reasonError{ErrConflict, "request_id: already used for another run (another task, folder or workflow version); send a new one for a new run"}
 
 // checkCrewRunTarget checks that the crew item may start this run.
 func checkCrewRunTarget(crew Record, run *CrewRun, owners map[string]string, role string) error {
