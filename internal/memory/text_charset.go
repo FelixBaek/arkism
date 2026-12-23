@@ -17,10 +17,13 @@ import (
 // errUnsupportedEncoding: the bytes are not text in a character set that is declared or can be told.
 var errUnsupportedEncoding = fmt.Errorf("%w: unsupported_encoding", ErrInvalid)
 
+const utf8BOM = "\uFEFF"
+
 // charsetDecl is a page's own charset, from its <meta> or XML declaration.
 var charsetDecl = regexp.MustCompile(`(?i)<(?:meta\s[^>]*charset|\?xml\s[^>]*encoding)\s*=\s*["']?\s*([a-z0-9_:.-]+)`)
 
-// decodeText reads a text file or page as UTF-8. Bytes that are UTF-8 are taken as such whatever is declared; else the declared charset counts (the caller's, then the
+// decodeText reads a text file or page as UTF-8 without its byte order mark. Bytes that are UTF-8
+// are taken as such whatever is declared; else the declared charset counts (the caller's, then the
 // page's own), and last a guess. Text that stays unreadable is refused, never stored garbled.
 func decodeText(raw []byte, declared string) (string, error) {
 	if bytes.HasPrefix(raw, []byte("\xff\xfe")) || bytes.HasPrefix(raw, []byte("\xfe\xff")) {
@@ -29,6 +32,7 @@ func decodeText(raw []byte, declared string) (string, error) {
 		}
 		return "", errUnsupportedEncoding
 	}
+	raw = bytes.TrimPrefix(raw, []byte(utf8BOM))
 	if m := charsetDecl.FindSubmatch(raw[:min(len(raw), 1024)]); declared == "" && m != nil {
 		declared = string(m[1])
 	}

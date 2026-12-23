@@ -36,6 +36,7 @@ func TestDecodeText(t *testing.T) {
 		want     string // "" when it must be refused
 	}{
 		"utf-8":                       {[]byte(ko), "", ko},
+		"utf-8 mark":                  {[]byte(utf8BOM + ko), "", ko},
 		"utf-16 mark":                 {encoded(t, utf16, ko), "", ko},
 		"undeclared cp949":            {encoded(t, korean.EUCKR, ko), "", ko},
 		"declared euc-kr":             {encoded(t, korean.EUCKR, ko), "EUC-KR", ko},
@@ -88,12 +89,15 @@ func TestURLImportReadsTheDeclaredCharset(t *testing.T) {
 	}
 }
 
-// Files saved by Korean Windows programs are read.
+// Files saved by Korean Windows programs are read; the mark Notepad puts before UTF-8 text is not part of it.
 func TestFilesInOtherCharsets(t *testing.T) {
 	for name, want := range map[string]string{"notes.txt": docFactTest, "sheet.csv": "| 규칙 |", "page.html": docFactTest, "data.json": docFactTest} {
 		text := map[string]string{"notes.txt": docFactTest, "sheet.csv": "규칙,메모\n하나,둘\n", "page.html": "<p>" + docFactTest + "</p>", "data.json": `{"rule":"` + docFactTest + `"}`}[name]
-		if pages, _, err := documentPages(name, encoded(t, korean.EUCKR, text)); err != nil || !strings.Contains(pages[0], want) {
-			t.Errorf("%s: %q %v", name, pages, err)
+		for charset, raw := range map[string][]byte{"cp949": encoded(t, korean.EUCKR, text), "utf-8 mark": []byte(utf8BOM + text)} {
+			pages, _, err := documentPages(name, raw)
+			if err != nil || !strings.Contains(strings.ReplaceAll(pages[0], "| 규칙 | 메모 |", "| 규칙 |"), want) || strings.Contains(pages[0], utf8BOM) {
+				t.Errorf("%s in %s: %q %v", name, charset, pages, err)
+			}
 		}
 	}
 	mail := "Subject: =?euc-kr?B?" + base64.StdEncoding.EncodeToString(encoded(t, korean.EUCKR, "배포 안내")) + "?=\r\nContent-Type: text/plain; charset=\"ks_c_5601-1987\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
@@ -103,5 +107,14 @@ func TestFilesInOtherCharsets(t *testing.T) {
 	}
 	if _, _, err := documentPages("notes.txt", encoded(t, japanese.ShiftJIS, "リリースは火曜日だけに行います。")); !errors.Is(err, errUnsupportedEncoding) {
 		t.Fatalf("unreadable file: %v", err)
+	}
+}
+
+// The same text saved with and without the mark is the same document.
+func TestAMarkBeforeTheTextIsNotAChange(t *testing.T) {
+	f, llm := wikiFixture(t, factsAnswer("semantic", docFactTest))
+	uploadNamed(t, f, "rules.txt", utf8BOM+docFactTest)
+	if again := uploadNamed(t, f, "rules.txt", docFactTest); again.Delta.ChunksChanged != 0 || len(llm.prompts) != 1 || strings.Contains(llm.prompts[0], utf8BOM) {
+		t.Fatalf("again %+v, %d calls", again.Delta, len(llm.prompts))
 	}
 }
