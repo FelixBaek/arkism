@@ -8,6 +8,8 @@ A server is the same Arkism API (`memoryd`) and worker, backed by Postgres with 
 
 The app connects with one SSH address and nothing else. It runs `arkism connect-info` on the server over SSH, reads the API address, owner token and scope, and forwards the API port to the PC through the same SSH login. The forward restarts on its own if it drops.
 
+Agents on the PC reach the server's Arkism tools over the same SSH login. When that connection ends because the PC slept, changed network or the server restarted, the client connects again by itself, so the agent need not be restarted. A tool called meanwhile waits about 20 seconds and then answers that Arkism is not connected. A call that was already on its way when the connection broke is not repeated: the answer says that it may have run.
+
 On the server:
 
 1. Build and install the `arkism` tool:

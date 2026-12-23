@@ -715,27 +715,6 @@ func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return winHookMain(origin, stdin, stdout, stderr)
 }
 
-// winMCPMain relays the MCP stdio session over SSH and returns its exit code.
-func winMCPMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
-	argv, err := winSSHCommand(origin, "mcp")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	err = cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode()
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	return 0
-}
-
 // winHookMain relays the hook event on stdin; it never fails the app's hook.
 func winHookMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if origin == "hermes" {
