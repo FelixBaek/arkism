@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,6 +132,51 @@ func TestDrainWaitsForTheSpaceSettings(t *testing.T) {
 	drainHours(t, 1)
 	if exists(path) || read != 1 {
 		t.Fatal("the waiting turn was not read", read)
+	}
+}
+
+// With automatic extraction off only a turn that asks to be remembered reaches the model, and what was said is
+// not read once extraction is back on.
+func TestExtractionOffSendsNoConversationToTheModel(t *testing.T) {
+	for _, processor := range []string{"", "1"} {
+		t.Run("processor="+processor, func(t *testing.T) {
+			capFake(t)
+			t.Setenv("ARKISM_SESSION_PROCESSOR", processor)
+			loadSpaceConfig = func() (map[string]any, error) {
+				return map[string]any{"extraction_enabled": false, "capture_density": densityConversation, "capture_mode": assistantResultsMode}, nil
+			}
+			job := func(name string, texts ...string) string {
+				users := []any{}
+				for _, text := range texts {
+					users = append(users, map[string]any{"at": "2026-07-21T00:00:00Z", "text": text})
+				}
+				return put(t, filepath.Join(spoolDir(), name+".json"), dumps(map[string]any{"queued_at": archiveISO(timeNow()), "session_id": name, "event_id": "claude-code:" + name + ":turn_completed:1",
+					"type": "turn_completed", "assistant": "비밀 답", "users": users}))
+			}
+			automatic, asked := job("a", "앞으로 비밀 계획은 항상 영어로 써"), job("b", "비밀 이야기는 아니야", "회의는 월요일이라고 기억해 줘")
+			search = func(string, string, int, float64) ([]any, bool, error) { return nil, false, nil }
+			var prompts, posts []string
+			llm = func(_, user, _ string, _ time.Duration, _, _ string) (any, error) {
+				prompts = append(prompts, user)
+				return []any{map[string]any{"subject": "회의", "text": "회의는 월요일이다.", "kind": "decision", "quote": "회의는 월요일"}}, nil
+			}
+			capPost = func(path string, body any, _ time.Duration) (map[string]any, error) {
+				posts = append(posts, path+" "+str(field(field(body, "event"), "type")))
+				return map[string]any{"items": []any{map[string]any{"status": "candidate"}}}, nil
+			}
+			if err := drain(false); err != nil {
+				t.Fatal(err)
+			}
+			if exists(automatic) || exists(asked) || len(spoolJobs(t, failedDir())) != 0 {
+				t.Fatal("a job was kept for later")
+			}
+			if len(prompts) != 1 || !strings.Contains(prompts[0], "월요일") || strings.Contains(prompts[0], "비밀") {
+				t.Fatal(prompts)
+			}
+			if len(posts) != 1 || posts[0] != "/v1/capture explicit_remember" {
+				t.Fatal(posts)
+			}
+		})
 	}
 }
 

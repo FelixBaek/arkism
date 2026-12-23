@@ -142,6 +142,7 @@ func testArchiveSQLiteSearch(t *testing.T, repo Repository) {
 	if len(items) != 2 || invalid != 2 || secrets != 1 || unsupported != 1 {
 		t.Fatalf("counts: items=%d invalid=%d secret=%d unsupported=%d", len(items), invalid, secrets, unsupported)
 	}
+	archiveSecretWithheld(t, f, ArchiveMessageRef{ArchiveID: id, SHA256: items[0].Ref.SHA256, SQLiteStep: "7"})
 	for i, item := range items {
 		if item.Ref.SQLiteStep != strconv.Itoa(i) || item.Ref.MessageSHA256 == "" || item.Role != []string{"user", "assistant"}[i] {
 			t.Fatal("bad reference", item.Ref)

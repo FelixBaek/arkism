@@ -293,7 +293,7 @@ func (s *Service) readArchiveSQLiteLarge(ctx context.Context, token string, h Re
 	}
 	switch state {
 	case "secret":
-		return empty, ErrDenied
+		return empty, errArchiveSecret
 	case "unmatched":
 		return empty, ErrInvalid
 	case "found":
@@ -313,7 +313,7 @@ func (s *Service) readArchiveSQLitePayload(ctx context.Context, token string, h 
 		return empty, ErrNotFound
 	}
 	if containsSecret(text) {
-		return empty, ErrDenied
+		return empty, errArchiveSecret
 	}
 	hash := archiveSQLiteMessageHash(idx, kind, status, format, role, payload)
 	if in.Ref.MessageSHA256 != "" && in.Ref.MessageSHA256 != hash {

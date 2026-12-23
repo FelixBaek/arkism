@@ -350,6 +350,10 @@ func siPlan(all []chat, ledger siLedger, opt siOptions, counts map[string]int) [
 			counts["already_imported"]++
 			continue
 		}
+		if capAgentOff(c.origin) {
+			counts["ignored"]++
+			continue
+		}
 		if c.mtime > timeNow()-siActiveWindow {
 			counts["still_active"]++
 			continue

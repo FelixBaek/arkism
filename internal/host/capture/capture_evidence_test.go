@@ -65,16 +65,14 @@ func TestPromptEvidenceExactPromptUnderDeviceRootWithByteOffset(t *testing.T) {
 	}
 }
 
-func TestPromptEvidenceMissingAmbiguousAndFilenameOnlyNeverGuess(t *testing.T) {
-	for _, mode := range []string{"missing", "filename", "duplicate", "files", "substring"} {
+func TestPromptEvidenceMissingTwoFilesAndFilenameOnlyNeverGuess(t *testing.T) {
+	for _, mode := range []string{"missing", "filename", "files", "substring"} {
 		root, _ := evidenceHome(t)
 		raw := promptRows(evidencePrompt)
 		path := filepath.Join(root, "s.jsonl")
 		switch mode {
 		case "filename":
 			os.WriteFile(path, raw[1], 0o600)
-		case "duplicate":
-			os.WriteFile(path, bytes.Join(append(raw, raw[1]), nil), 0o600)
 		case "files":
 			os.WriteFile(path, bytes.Join(raw, nil), 0o600)
 			os.WriteFile(filepath.Join(root, "copy.jsonl"), bytes.Join(raw, nil), 0o600)
@@ -82,12 +80,90 @@ func TestPromptEvidenceMissingAmbiguousAndFilenameOnlyNeverGuess(t *testing.T) {
 			os.WriteFile(path, bytes.Join(promptRows("추가로 "+evidencePrompt), nil), 0o600)
 		}
 		want := "archive_prompt_pending"
-		if mode == "duplicate" || mode == "files" {
+		if mode == "files" {
 			want = "archive_prompt_ambiguous"
 		}
 		_, _, _, err := evidenceLocatePrompt(evidencePromptLocator("codex", "server", "s", evidencePrompt))
 		if err == nil || err.Error() != want {
 			t.Fatal(mode, err)
+		}
+	}
+}
+
+func TestPromptEvidenceTypedTwiceCitesTheLastOne(t *testing.T) {
+	root, _ := evidenceHome(t)
+	raw := promptRows(evidencePrompt)
+	os.WriteFile(filepath.Join(root, "s.jsonl"), bytes.Join(append(raw, raw[1]), nil), 0o600)
+	_, hint, _, err := evidenceLocatePrompt(evidencePromptLocator("codex", "server", "s", evidencePrompt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offset, _ := hint.Get("chunk_offset"); !eq(offset, len(bytes.Join(raw, nil))) {
+		t.Fatal(hint)
+	}
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	zcodeDB(t, path, false)
+	db, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Exec("INSERT INTO message SELECT 'again', session_id, data FROM message WHERE id='sreal_user'; " +
+		"INSERT INTO part SELECT 'again' || sequence, 'again', sequence, data FROM part WHERE message_id='sreal_user'")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = zcodeSnapshot(path, "s", func(snapshot string, _ float64, _ any) error {
+		hints, err := evidenceZcodeHints(snapshot, evidencePromptLocator("zcode", "server", "s", zcodePrompt))
+		if err != nil || len(hints) != 2 {
+			t.Fatal(hints, err)
+		}
+		for i, hint := range hints {
+			if key, _ := hint.(host.Obj).Get("record_key"); key != sha256Hex([]byte("arkism-zcode-part-v1\nagain"+strconv.Itoa(i))) {
+				t.Fatal(hints)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPromptEvidenceInAPrivateTranscriptIsProvedButNotCited(t *testing.T) {
+	root, _ := evidenceHome(t)
+	capFake(t)
+	os.WriteFile(filepath.Join(root, "s.jsonl"), bytes.Join(append(promptRows(evidencePrompt), promptRows("<private>x</private> hi")[1]), nil), 0o600)
+	database := filepath.Join(t.TempDir(), "db.sqlite")
+	zcodeDB(t, database, false)
+	db, err := sqlite.Open(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Exec(`UPDATE part SET data=replace(data, 'text": "', 'text": "<private>x</private>') WHERE message_id='sagent_runtime'`)
+	db.Close()
+	keep := capZcodeDB
+	t.Cleanup(func() { capZcodeDB = keep })
+	capZcodeDB = database
+	if err != nil {
+		t.Fatal(err)
+	}
+	for origin, prompt := range map[string]string{"codex": evidencePrompt, "zcode": zcodePrompt} {
+		job := func(text string) map[string]any {
+			return map[string]any{"session_id": "s", "users": []any{map[string]any{"text": text}},
+				"archive_locator": map[string]any{"origin": origin, "device": "server", "session_id": "s", "prompt_sha256": sha256Hex([]byte(text))}}
+		}
+		// capFake fails the test on any request: nothing of the transcript is uploaded.
+		found, forged := job(prompt), job("쓴 적 없는 말")
+		users, err := linkedUsers(found, found["users"].([]any), "s", origin)
+		if err != nil || len(users) != 1 || field(users[0], "archive_refs") != nil || field(users[0], "archive_ref") != nil {
+			t.Fatal(origin, users, err)
+		}
+		if _, err := linkedUsers(forged, forged["users"].([]any), "s", origin); err == nil || err.Error() != "archive_prompt_pending" {
+			t.Fatal(origin, err)
+		}
+		if _, _, err := sessionLinkedUsers(found, origin); errorCode(err) != "session_archive_private_skipped" {
+			t.Fatal(origin, err)
 		}
 	}
 }

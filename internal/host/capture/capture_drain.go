@@ -145,16 +145,32 @@ func claimEvidenceSpan(quote string) string { return head(pyStrip(quote), 2000) 
 var claimKinds = map[any]string{"user": "user", "decision": "decision", "procedural": "procedural", "lesson": "lesson", "person": "semantic", "episodic": "episodic"}
 
 // messageDay is the TODAY the extraction resolves "yesterday" and "next week" against: the date of
-// the last queued message, not the drain's own run (a queued job can be drained hours or days later).
-func messageDay(cued []any) string {
+// the last queued message, not the drain's own run (a queued job can be drained hours or days later),
+// on the calendar of the person who wrote it.
+func messageDay(job map[string]any, cued []any) string {
+	at := time.Now()
 	if len(cued) > 0 {
 		if m, ok := cued[len(cued)-1].(map[string]any); ok {
 			if t, err := time.Parse(time.RFC3339Nano, str(m["at"])); err == nil {
-				return t.Format("2006-01-02")
+				at = t
 			}
 		}
 	}
-	return host.NowISO()[:10]
+	return at.In(messageZone(job)).Format("2006-01-02")
+}
+
+// messageZone is the time zone a job was written in: the PC's own when it sent it, this computer's in
+// the app's built-in Arkism, else the space's default_timezone (the server's zone when unset).
+func messageZone(job map[string]any) *time.Location {
+	if offset, ok := host.Int(job["utc_offset"]); ok {
+		return time.FixedZone("", int(offset))
+	}
+	if name := strField(spaceConfig()["default_timezone"]); name != "" && os.Getenv("ARKISM_PC_LOCAL") != "1" {
+		if zone, err := time.LoadLocation(name); err == nil {
+			return zone
+		}
+	}
+	return time.Local
 }
 
 // norm is re.sub(r"\s+", " ", s).strip().lower().
@@ -365,7 +381,7 @@ func postCapture(eventType, eventID, sid string, occurredAt any, claims []any, o
 	return asList(raw)
 }
 
-var captureOrigins = map[string]bool{"claude_code": true, "codex": true, "zcode": true, "gemini": true, "grok": true, "deepseek": true, "langgraph": true}
+var captureOrigins = map[string]bool{"claude_code": true, "codex": true, "zcode": true, "gemini": true, "grok": true, "deepseek": true, "langgraph": true, "hermes": true}
 
 // queuedOrigin: a shared spool must retain the producer, independent of its next drainer.
 func queuedOrigin(job map[string]any) (string, error) {
@@ -459,7 +475,7 @@ func process(job map[string]any, persist func() error) (err error) {
 	if _, err := loadSpaceConfig(); err != nil { // without the settings a turn could be dropped or sent against them
 		return err
 	}
-	if sessionProcessorOn() {
+	if sessionProcessing() {
 		return sessionProcess(job, persist, origin)
 	}
 	if users, err = sanitizeLegacyUsers(job, users, persist); err != nil {
@@ -558,9 +574,13 @@ func sanitizeLegacyUsers(job map[string]any, users []any, persist func() error) 
 
 // cuedUsers is the turns whose text carries a memory cue; a malformed turn panics into recovered.
 func cuedUsers(users []any) []any {
+	cue := cueRE
+	if !extractionOn() { // only what the user asked to remember, as the server takes it
+		cue = rememberRE
+	}
 	var cued []any
 	for _, u := range users {
-		if cueRE.MatchString(u.(map[string]any)["text"].(string)) {
+		if cue.MatchString(u.(map[string]any)["text"].(string)) {
 			cued = append(cued, u)
 		}
 	}
@@ -661,7 +681,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	mode, density := captureMode(), captureDensity()
 	system := redactPrivate(withGuidance(capturePrompt(mode, density)))
 	raw, err := extractWindows(density, texts, func(text string) (any, error) {
-		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(cued), memoryLanguage(), promptRepository(job), existing, text, secretscan.Redact(assistantSection(mode, job), secretMask)),
+		return privateModel(system, fmt.Sprintf("TODAY: %s\nMEMORY_LANGUAGE: %s\nREPOSITORY: %s\n\nEXISTING MEMORIES:\n%s\n\nUSER MESSAGES:\n%s%s", messageDay(job, cued), memoryLanguage(), promptRepository(job), existing, text, secretscan.Redact(assistantSection(mode, job), secretMask)),
 			capModel, 120*time.Second, captureSchema(mode), "claims", str(or(job["cwd"], "")))
 	})
 	if err != nil {
@@ -708,12 +728,16 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 			if locator["device"] == "pc" {
 				source = filepath.Join(archivePC, "zcode-sessions")
 			}
-			if sourceUsers, err = evPrepareZcode(locator, cued, source); err != nil {
+			if sourceUsers, err = evPrepareZcode(locator, cued, source); promptPrivate(locator, err) {
+				return evidenceWithoutArchiveLinks(cued), nil
+			} else if err != nil {
 				return nil, err
 			}
 		} else {
 			var hint any
-			if context, hint, root, err = evLocatePrompt(locator); err != nil {
+			if context, hint, root, err = evLocatePrompt(locator); promptPrivate(locator, err) {
+				return evidenceWithoutArchiveLinks(cued), nil
+			} else if err != nil {
 				return nil, err
 			}
 			if hint == nil { // a queued prompt: present in the transcript, but no user record to cite
@@ -723,6 +747,13 @@ func linkedUsers(job map[string]any, cued []any, sid, origin string) ([]any, err
 		}
 	}
 	return evPrepareUsers(context, sourceUsers, root)
+}
+
+// promptPrivate reports that a queued prompt belongs to a session marked private: found in the
+// transcript here, or reported by the PC that keeps the transcript to itself.
+func promptPrivate(locator map[string]any, err error) bool {
+	return errors.Is(err, errEvidencePrivate) || errorCode(err) == "archive_prompt_pending" && locator["device"] == "pc" &&
+		relayPrivate(sstr(locator["session_id"]))
 }
 
 // captureEventType names the capture event the user's own words call for.

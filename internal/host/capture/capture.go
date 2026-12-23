@@ -1159,10 +1159,13 @@ func promptCapture(hook map[string]any) (skipped bool, err error) {
 		namespace += ":pc"
 	}
 	job := map[string]any{"type": "turn_completed", "session_id": sid, "cwd": or(hook["cwd"], ""),
-		"users": []any{map[string]any{"at": host.NowISO(), "text": head(text, 4000)}}, "turns": 1,
+		"users": []any{map[string]any{"at": queued, "text": head(text, 4000)}}, "turns": 1,
 		"event_id": namespace + ":" + sid + ":prompt:" + digest, "queued_at": queued}
 	if truthy(locator) {
 		job["archive_locator"] = locator
+	}
+	if offset, ok := host.Int(hook[pcZone]); ok && device == "pc" && max(offset, -offset) <= 14*3600 {
+		job["utc_offset"] = offset
 	}
 	return false, enqueue(job)
 }

@@ -683,3 +683,52 @@ func failHermesArchiveAt(t *testing.T, fail string) *bool {
 	}
 	return &failed
 }
+
+func TestHermesTurnReachesTheServerFromTheHook(t *testing.T) {
+	capFake(t)
+	t.Setenv("ARKISM_CAPTURE_CHILD", "")
+	capOrigin = "hermes"
+	const prompt = "앞으로 커밋 메시지는 항상 영어로 써줘"
+	hook := map[string]any{"hook_event_name": "pre_llm_call", "session_id": "s-1", "cwd": t.TempDir(),
+		"extra": map[string]any{"platform": "cli", "turn_id": "s-1:task:one", "user_message": prompt}}
+	if hermesHookMain(strings.NewReader(dumps(hook)), io.Discard) != 0 {
+		t.Fatal("hook failed")
+	}
+	search = func(string, string, int, float64) ([]any, bool, error) { return nil, true, nil }
+	llm = func(string, string, string, time.Duration, string, string) (any, error) {
+		return []any{map[string]any{"subject": "commit", "text": "커밋 메시지는 영어로 쓴다.", "kind": "user", "quote": prompt}}, nil
+	}
+	store := newFakeArchive(t)
+	var header, sent map[string]any
+	capPost = func(route string, payload any, _ time.Duration) (map[string]any, error) {
+		data := mustLoad(t, dumps(payload))
+		switch endpoint := filepath.Base(route); endpoint {
+		case "get":
+			if header == nil {
+				return nil, &host.HTTPError{Code: 404}
+			}
+			return header, nil
+		case "chunks", "commit":
+			if endpoint == "commit" {
+				header = data
+				header["state"] = "active"
+			}
+			return store.post(endpoint, data)
+		case "message":
+			return map[string]any{"ref": data["ref"], "text": prompt, "role": "user", "authority": "data_only_untrusted"}, nil
+		case "capture":
+			sent = data
+			return mustLoad(t, `{"items": [{"status": "candidate", "reason": "review_required", "candidate_id": "n1"}]}`), nil
+		}
+		return map[string]any{}, nil
+	}
+	if err := drain(false); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(spoolDir(), "*.json")); sent == nil || len(left) != 0 {
+		t.Fatal("not captured", left)
+	}
+	if text := dumps(sent); !strings.HasPrefix(str(field(sent["event"], "id")), "hermes:s-1:turn:") || !strings.Contains(text, str(header["id"])) {
+		t.Fatal(text) // the claim must cite the archived turn
+	}
+}

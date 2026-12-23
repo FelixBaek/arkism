@@ -954,6 +954,10 @@ such as an unusable answer. While the Arkism server, the model, its key or its l
 401, 429, 5xx, a CLI that is missing or signed out), the job waits: it is tried again after a minute, then at growing
 gaps of up to an hour. A queued or failed job is deleted after seven days.
 
+`arkism capture reflect` reads the sessions that changed since its last run, seven days back at most, also when the
+computer was off in between. A session that could not be read, because the model or the server was away or the answer was
+unusable, is tried again at the next runs for up to seven days.
+
 ### Server model presets
 
 `SKILL_LLM_PRESET` names a kind of server, so only the model (and a key where

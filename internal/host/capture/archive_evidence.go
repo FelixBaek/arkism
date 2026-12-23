@@ -156,11 +156,12 @@ func (c evidenceClient) post(endpoint string, payload map[string]any) (map[strin
 // server will not serve the message because it holds a credential.
 var errEvidencePrivate = errors.New("archive_private")
 
-// evidenceRefused reports a 403 for one message of an archive whose header the same token just
-// read: the server withholds a message with a credential in it, and will on every retry.
+// evidenceRefused reports that the server withholds one message because it holds a credential, and
+// will on every retry. An older server says so with a 403, for a message of an archive whose header
+// the same token just read.
 func evidenceRefused(err error) bool {
 	var api *APIError
-	return errors.As(err, &api) && api.Status == 403
+	return errors.As(err, &api) && (api.Status == 403 || api.Code == "secret_detected")
 }
 
 func evidenceWithoutArchiveLinks(users []any) []any {
@@ -492,8 +493,10 @@ func evidenceValidateLocator(locator any) (host.Obj, error) {
 	return l, nil
 }
 
-// evidenceLocatePrompt finds the one transcript record whose user text hashes to the
-// locator's prompt_sha256 and returns its file context, row hint and root.
+// evidenceLocatePrompt finds the transcript record whose user text hashes to the locator's
+// prompt_sha256 and returns its file context, row hint and root. Words typed more than once in the
+// session are cited where they stand last: every match is the same text of the same person. A
+// transcript marked private is never archived: a prompt found in it gives errEvidencePrivate.
 func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err error) {
 	l, err := evidenceValidateLocator(locator)
 	if err != nil {
@@ -513,9 +516,6 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	marked, err := privateMarked(path)
 	if err != nil {
 		return nil, nil, "", sessionWait("archive_inspection_unavailable")
-	}
-	if marked {
-		return nil, nil, "", sessionWait("session_archive_private_skipped")
 	}
 	before, err := archiveSignature(path)
 	if err != nil {
@@ -537,8 +537,8 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if !eq(after, before) {
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
-	if len(matches) > 1 {
-		return nil, nil, "", runtimeErr("archive_prompt_ambiguous")
+	if marked && len(matches)+queued > 0 {
+		return nil, nil, "", errEvidencePrivate
 	}
 	if len(matches) == 0 && queued > 0 {
 		// A prompt typed while a turn was running stays a queued_command attachment in the
@@ -549,7 +549,7 @@ func evidenceLocatePrompt(locator any) (context, hint host.Obj, root string, err
 	if len(matches) == 0 {
 		return nil, nil, "", runtimeErr("archive_prompt_pending")
 	}
-	return context, matches[0], root, nil
+	return context, matches[len(matches)-1], root, nil
 }
 
 // evidencePromptScan reads the transcript's complete lines: the user records whose text hashes
@@ -730,10 +730,12 @@ type evidenceZcodePart struct {
 	hint     host.Obj
 }
 
-// evidenceZcodeHints selects real-user parts from exactly the snapshot that will be uploaded.
+// evidenceZcodeHints selects real-user parts from exactly the snapshot that will be uploaded;
+// errEvidencePrivate when they are in a snapshot marked private, which never is.
 func evidenceZcodeHints(path string, locator host.Obj) (out []any, err error) {
 	defer recovered(&err)
-	if err := evidenceZcodeReadable(path); err != nil {
+	marked, err := evidenceZcodeReadable(path)
+	if err != nil {
 		return nil, err
 	}
 	device, _ := locator.Get("device")
@@ -791,7 +793,10 @@ func evidenceZcodeHints(path string, locator host.Obj) (out []any, err error) {
 			parts[mid] = append(parts[mid], p)
 		}
 	}
-	return evidenceZcodeSelect(order, messages, parts, want)
+	if out, err = evidenceZcodeSelect(order, messages, parts, want); err == nil && marked {
+		return nil, errEvidencePrivate
+	}
+	return out, err
 }
 
 // evidenceSnapshotSHA hashes a snapshot of at most archiveMaxBytes.
@@ -834,6 +839,9 @@ func evidenceZcodeRefs(client evidenceClient, hints []any, sha string, refs []an
 		ref := append(host.Obj{}, hint.(host.Obj)...)
 		ref.Set("sha256", sha)
 		message, err := client.post("message", map[string]any{"ref": ref})
+		if evidenceRefused(err) {
+			return refs, errEvidencePrivate
+		}
 		if err != nil {
 			return refs, err
 		}
@@ -848,23 +856,20 @@ func evidenceZcodeRefs(client evidenceClient, hints []any, sha string, refs []an
 	return refs, nil
 }
 
-// evidenceZcodeReadable fails unless path is a regular, size-bounded, non-private snapshot.
-func evidenceZcodeReadable(path string) error {
+// evidenceZcodeReadable fails unless path is a regular, size-bounded snapshot, and reports
+// whether it is marked private.
+func evidenceZcodeReadable(path string) (marked bool, err error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > archiveMaxBytes {
-		return runtimeErr("archive_snapshot_too_large")
+		return false, runtimeErr("archive_snapshot_too_large")
 	}
-	marked, err := privateMarked(path)
-	if err != nil {
-		return sessionWait("archive_inspection_unavailable")
+	if marked, err = privateMarked(path); err != nil {
+		return false, sessionWait("archive_inspection_unavailable")
 	}
-	if marked {
-		return sessionWait("session_archive_private_skipped")
-	}
-	return nil
+	return marked, nil
 }
 
 // evidenceZcodeVisible reports that a Zcode row, record or data dict is final, non-meta output.
@@ -929,7 +934,7 @@ func evidenceZcodeTextPart(v, record any, raw []byte, start int64, aid string) (
 	return canon(autosaveItem(record, "message_id")), evidenceZcodePart{n, text, hint}, true, nil
 }
 
-// evidenceZcodeSelect returns the hints of the one real-user message whose joined parts
+// evidenceZcodeSelect returns the hints of the last real-user message whose joined parts
 // hash to want.
 func evidenceZcodeSelect(order []string, messages map[string]bool, parts map[string][]evidenceZcodePart, want any) ([]any, error) {
 	var matches [][]any
@@ -951,15 +956,14 @@ func evidenceZcodeSelect(order []string, messages map[string]bool, parts map[str
 			matches = append(matches, hints)
 		}
 	}
-	switch {
-	case len(matches) > 1:
-		return nil, runtimeErr("archive_prompt_ambiguous")
-	case len(matches) == 0:
+	if len(matches) == 0 {
 		return nil, runtimeErr("archive_prompt_pending")
-	case len(matches[0]) > 8:
+	}
+	last := matches[len(matches)-1]
+	if len(last) > 8 {
 		return nil, runtimeErr("archive_prompt_too_many_parts")
 	}
-	return matches[0], nil
+	return last, nil
 }
 
 // evidencePrepareZcode uploads the exact Zcode snapshot the prompt came from (when the
