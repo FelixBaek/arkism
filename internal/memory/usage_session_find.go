@@ -78,7 +78,7 @@ func (s *Service) SearchUsageSessions(ctx context.Context, token string, in Usag
 }
 
 func validUsageSessionSearch(in UsageSessionSearchInput, q string) bool {
-	return validScope(in.Scope) && q != "" && q == in.Query && len(q) <= 256 && utf8.ValidString(q) && (in.Agent == "" || usageNameRe.MatchString(in.Agent)) &&
+	return validScope(in.Scope) && q != "" && q == in.Query && validSearchQuery(q) && (in.Agent == "" || usageNameRe.MatchString(in.Agent)) &&
 		len(in.Project) <= 200 && in.Limit >= 1 && in.Limit <= 50
 }
 

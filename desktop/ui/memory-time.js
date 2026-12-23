@@ -209,11 +209,10 @@ window.ArkismMemoryTime = (ctx) => {
     const runAt = () => {
       const parsed = new Date(time.value);
       if (!Number.isFinite(parsed.getTime()) || parsed > new Date()) { time.setCustomValidity("현재보다 이전 시각을 입력하세요."); time.reportValidity(); return; }
-      if (new TextEncoder().encode(query.value.trim()).length > 256) { query.setCustomValidity("검색어를 조금 짧게 입력하세요."); query.reportValidity(); return; }
       when = time.value; term = query.value.trim(); asOf = parsed.toISOString(); void load();
     };
     form.addEventListener("submit", (event) => { event.preventDefault(); if (!busy) runAt(); });
-    time.addEventListener("input", () => time.setCustomValidity("")); query.addEventListener("input", () => query.setCustomValidity(""));
+    time.addEventListener("input", () => time.setCustomValidity(""));
     $("#chips").append(form);
     const TM = window.ArkismTimeMachine; // 타임머신: a day slider over the space's range runs the same as-of read
     if (TM) $("#chips").append(TM.slider(TM.rangeOf(state.data?.memories), when, { el, day: (t) => day(t) }, (v) => { if (busy) return; time.value = v; runAt(); }));

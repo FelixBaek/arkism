@@ -195,10 +195,8 @@ test("the past tab asks for a time first and rejects future or unreadable input"
   submit("nonsense");
   assert.equal(time.validity, "현재보다 이전 시각을 입력하세요.");
   dom.fire(time, "input"); assert.equal(time.validity, "");
-  submit(past, "가".repeat(90)); // 270 bytes
-  assert.equal(q.validity, "검색어를 조금 짧게 입력하세요.");
-  dom.fire(q, "input"); assert.equal(q.validity, "");
   assert.equal(calls.length, 0);
+  assert.equal(q.maxLength, 256); // characters, as the server counts them
   view.detail();
   assert.match(h.$("#detail").textContent, /날짜를 골라 확인하세요/);
 });

@@ -637,7 +637,7 @@ func (s *Service) ListSessionArchives(ctx context.Context, token string, in Sess
 	if s.Repo == nil {
 		return SessionArchiveListOutput{}, ErrUnavailable
 	}
-	if !validScope(in.Scope) || in.Limit < 1 || in.Limit > sessionArchiveMaxLimit || len(in.Query) > 256 {
+	if !validScope(in.Scope) || in.Limit < 1 || in.Limit > sessionArchiveMaxLimit || !validSearchQuery(in.Query) {
 		return SessionArchiveListOutput{}, ErrInvalid
 	}
 	binding := in.binding()
@@ -1089,7 +1089,7 @@ func (p *Postgres) SessionArchiveOrphanRows(ctx context.Context, scope Scope, no
 var _ SessionArchiveStore = (*Postgres)(nil)
 
 func (p *Postgres) SessionArchiveRows(ctx context.Context, scope Scope, after *keysetCursor, limit int, q string) ([]Record, error) {
-	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || len(q) > 256 {
+	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || !validSearchQuery(q) {
 		return nil, ErrInvalid
 	}
 	const observed = `(doc->'session_archive'->'observed_at'->>'$date')::timestamptz`

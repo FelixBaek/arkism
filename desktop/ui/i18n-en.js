@@ -1460,7 +1460,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "과거 기억 검색 (선택)": "Search past memories (optional)",
   "과거 조회": "Look up past",
   "현재보다 이전 시각을 입력하세요.": "Enter a time earlier than now.",
-  "검색어를 조금 짧게 입력하세요.": "Please enter a shorter search.",
   "주간 한도": "Weekly limit",
   "일일 한도": "Daily limit",
   "이 계정은 모델·키 설정을 바꿀 수 없어요.": "This account can't change model and key settings.",

@@ -55,7 +55,7 @@ func (s *Service) attachSessionLane(ctx context.Context, token string, in Search
 func sessionLaneQueryTerms(q string) []string {
 	var words []string
 	for _, w := range strings.Fields(q) {
-		if n := utf8.RuneCountInString(w); n >= 2 && len(w) <= 256 && !slices.Contains(words, w) {
+		if utf8.RuneCountInString(w) >= 2 && validSearchQuery(w) && !slices.Contains(words, w) {
 			words = append(words, w)
 		}
 	}

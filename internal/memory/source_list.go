@@ -55,8 +55,14 @@ func sourceListBinding(in SourceListInput) string {
 	in.Cursor, in.Limit = "", 0
 	return ContentHash(structuredText(in))
 }
+
+// validSearchQuery bounds the words of a list or conversation search in characters, as the API
+// description counts them: a byte bound left Korean a third of the room.
+func validSearchQuery(q string) bool {
+	return utf8.ValidString(q) && utf8.RuneCountInString(q) <= 256
+}
 func normalizeSourceList(in SourceListInput) (SourceListInput, *keysetCursor, error) {
-	if len(in.Query) > 256 || !utf8.ValidString(in.Query) || strings.IndexFunc(in.Query, unicode.IsControl) >= 0 || containsSecret(in.Query) {
+	if !validSearchQuery(in.Query) || strings.IndexFunc(in.Query, unicode.IsControl) >= 0 || containsSecret(in.Query) {
 		return in, nil, ErrInvalid
 	}
 	if in.Query != "" && strings.TrimSpace(in.Query) == "" {

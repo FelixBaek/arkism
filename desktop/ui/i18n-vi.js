@@ -1460,7 +1460,6 @@
  "과거 기억 검색 (선택)": "Tìm ký ức trong quá khứ (không bắt buộc)",
  "과거 조회": "Xem quá khứ",
  "현재보다 이전 시각을 입력하세요.": "Hãy nhập thời điểm sớm hơn hiện tại.",
- "검색어를 조금 짧게 입력하세요.": "Hãy nhập từ khóa ngắn hơn một chút.",
  "주간 한도": "Giới hạn theo tuần",
  "일일 한도": "Giới hạn theo ngày",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Tài khoản này không thể thay đổi cài đặt mô hình và khóa.",

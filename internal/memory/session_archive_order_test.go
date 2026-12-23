@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,5 +86,29 @@ func testArchivesNewestFirst(t *testing.T, repo Repository) {
 	putSettings(t, f, scopeA, SpaceConfigInput{ExpectedRevision: -1, RecallSessionArchives: &on})
 	if lane := f.search(f.human, SearchInput{Scope: scopeA, Query: "환율", Modes: []string{"fts"}}); len(lane.Sessions) != 2 {
 		t.Fatalf("an answer search missed an older conversation: %+v", lane.Sessions)
+	}
+}
+
+func TestSessionArchiveQueryCountsCharacters(t *testing.T) {
+	f, now := archiveSearchFixture(t, nil)
+	long := strings.Repeat("가", 256)
+	id := keepArchive(t, f, *now, 0, long, long)
+	list, err := f.svc.ListSessionArchives(testCtx, f.human, SessionArchiveListInput{Scope: scopeA, Limit: 10, Query: long})
+	if err != nil || len(list.Items) != 1 || list.Items[0].ID != id {
+		t.Fatal("256 Korean characters refused by the list", err)
+	}
+	page, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, Query: long})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatal("256 Korean characters refused by the search", err)
+	}
+	long += "가"
+	if _, err = f.svc.ListSessionArchives(testCtx, f.human, SessionArchiveListInput{Scope: scopeA, Limit: 10, Query: long}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("257 characters listed", err)
+	}
+	if _, err = f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, Query: long}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("257 characters searched", err)
+	}
+	if !validMemoryListQuery(strings.Repeat("가", 256)) || validMemoryListQuery(long) {
+		t.Fatal("the memory list counts something else")
 	}
 }

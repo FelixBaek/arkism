@@ -161,10 +161,8 @@ window.ArkismOriginals = (ctx) => {
     form.append(label, button("검색", "primary small")); form.lastChild.type = "submit";
     form.addEventListener("submit", (event) => {
       event.preventDefault(); if (busy) return;
-      if (new TextEncoder().encode(input.value.trim()).length > 256) { input.setCustomValidity("검색어를 조금 짧게 입력하세요."); input.reportValidity(); return; }
-      input.setCustomValidity(""); term = input.value.trim(); void load();
+      term = input.value.trim(); void load();
     });
-    input.addEventListener("input", () => input.setCustomValidity(""));
     $("#chips").append(form); paint(); if (rows === null) void load();
   }
   function close() {

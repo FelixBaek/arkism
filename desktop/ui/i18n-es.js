@@ -1460,7 +1460,6 @@
  "과거 기억 검색 (선택)": "Buscar en recuerdos del pasado (opcional)",
  "과거 조회": "Consultar el pasado",
  "현재보다 이전 시각을 입력하세요.": "Escribe una hora anterior a la actual.",
- "검색어를 조금 짧게 입력하세요.": "Escribe una búsqueda un poco más corta.",
  "주간 한도": "Límite semanal",
  "일일 한도": "Límite diario",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Esta cuenta no puede cambiar la configuración de modelos y claves.",

@@ -37013,7 +37013,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "tags_all": {
                         "type": "array",
@@ -37261,7 +37261,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -37495,7 +37495,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -37737,7 +37737,7 @@
                       "q": {
                         "type": "string",
                         "maxLength": 256,
-                        "description": "At most 256 UTF-8 bytes; leading/trailing whitespace is trimmed."
+                        "description": "Leading/trailing whitespace is trimmed."
                       },
                       "cursor": {
                         "type": "string",
@@ -57860,7 +57860,7 @@
             "type": "string",
             "minLength": 0,
             "maxLength": 256,
-            "description": "Maximum 256 UTF-8 bytes; empty only with archive_id"
+            "description": "Empty only with archive_id"
           },
           "after": {
             "type": "string",

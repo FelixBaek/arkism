@@ -591,7 +591,7 @@ func (s *Service) searchArchiveSlice(ctx context.Context, token string, in Archi
 	if in.Limit == 0 {
 		in.Limit = 20
 	}
-	if !validScope(in.Scope) || (in.Query == "" && in.ArchiveID == "") || (in.ArchiveID != "" && !sourceHashPattern.MatchString(in.ArchiveID)) || len(in.Query) > 256 || !utf8.ValidString(in.Query) || in.Limit < 1 || in.Limit > 50 {
+	if !validScope(in.Scope) || (in.Query == "" && in.ArchiveID == "") || (in.ArchiveID != "" && !sourceHashPattern.MatchString(in.ArchiveID)) || !validSearchQuery(in.Query) || in.Limit < 1 || in.Limit > 50 {
 		return empty, ErrInvalid
 	}
 	cursor, err := decodeArchiveCursor(in)

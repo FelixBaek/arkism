@@ -1460,7 +1460,6 @@
  "과거 기억 검색 (선택)": "Cari memori lama (opsional)",
  "과거 조회": "Lihat masa lalu",
  "현재보다 이전 시각을 입력하세요.": "Masukkan waktu sebelum sekarang.",
- "검색어를 조금 짧게 입력하세요.": "Masukkan kata pencarian yang lebih pendek.",
  "주간 한도": "Batas mingguan",
  "일일 한도": "Batas harian",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Akun ini tidak bisa mengubah pengaturan model dan kunci.",
