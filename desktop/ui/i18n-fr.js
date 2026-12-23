@@ -4664,7 +4664,6 @@
  "합치기 제안 · AI 제안": "Suggestion de fusion · suggestion de l'IA",
  "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "Ce souvenir a été supprimé. Les agents ne l'utilisent pas. Si vous le restaurez, ils l'utiliseront de nouveau comme avant.",
  "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Supprimé. Vous pouvez le restaurer à tout moment depuis « Souvenirs supprimés ».",
- "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "Ces souvenirs ont été enregistrés à l'ancienne méthode, donc aucune trace d'approbation par une personne n'existe. Il n'y a rien à faire et leur contenu ne change pas.",
  "지운 기억": "Souvenirs supprimés",
  "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Les agents n'utilisent pas les souvenirs supprimés. Si vous en restaurez un, ils l'utiliseront de nouveau.",
  "지운 기억이 없어요.": "Aucun souvenir supprimé.",
@@ -6646,7 +6645,11 @@
  "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Importer les souvenirs de ce fichier ?\nLes souvenirs arrivent comme candidats dans « À vérifier » et les règles arrivent désactivées.",
  "템플릿을 넣었어요.": "Modèle appliqué.",
  "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Importe dans cet espace les règles et les plans de rangement du modèle par défaut du serveur. Possible uniquement dans un espace dont les réglages n'ont jamais été enregistrés. Les règles arrivent désactivées.",
- "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Importer le modèle par défaut du serveur dans cet espace ?\nLes règles arrivent désactivées."
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Importer le modèle par défaut du serveur dans cet espace ?\nLes règles arrivent désactivées.",
+ "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "Enregistré avant qu'une personne ne le voie. Si c'est faux, corrigez-le ou supprimez-le.",
+ "서버가 스스로 저장했어요": "Le serveur l'a enregistré de lui-même",
+ "자동 저장": "Enregistré automatiquement",
+ "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "Aucune trace d'une vérification par une personne. Le serveur les a enregistrés de lui-même, ou ils sont anciens. Rien à faire ici."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

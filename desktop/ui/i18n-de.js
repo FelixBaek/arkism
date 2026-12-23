@@ -4664,7 +4664,6 @@
  "합치기 제안 · AI 제안": "Zusammenführungsvorschlag · KI-Vorschlag",
  "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "Diese Erinnerung wurde gelöscht. Agenten nutzen sie nicht. Wenn du sie wiederherstellst, wird sie wieder genutzt wie vor dem Löschen.",
  "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Gelöscht. Du kannst sie jederzeit unter „Gelöschte Erinnerungen“ wiederherstellen.",
- "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "Diese Erinnerungen wurden auf die alte Weise gespeichert, daher gibt es keinen Nachweis einer Freigabe durch einen Menschen. Du musst nichts tun, und der Inhalt wird nicht geändert.",
  "지운 기억": "Gelöschte Erinnerungen",
  "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Agenten nutzen gelöschte Erinnerungen nicht. Wenn du eine wiederherstellst, wird sie wieder genutzt.",
  "지운 기억이 없어요.": "Keine gelöschten Erinnerungen.",
@@ -6646,7 +6645,11 @@
  "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Die Erinnerungen in dieser Datei importieren?\nErinnerungen landen als Kandidaten unter „Bitte prüfen“, Regeln kommen ausgeschaltet an.",
  "템플릿을 넣었어요.": "Die Vorlage wurde eingefügt.",
  "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Holt die Regeln und Gliederungen der Standardvorlage vom Server in diesen Bereich. Das geht nur in einem Bereich, dessen Einstellungen noch nie gespeichert wurden. Regeln kommen ausgeschaltet an.",
- "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Die Standardvorlage vom Server in diesen Bereich importieren?\nRegeln kommen ausgeschaltet an."
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Die Standardvorlage vom Server in diesen Bereich importieren?\nRegeln kommen ausgeschaltet an.",
+ "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "Gespeichert, bevor ein Mensch es gesehen hat. Falls es falsch ist, korrigiere oder lösche es.",
+ "서버가 스스로 저장했어요": "Der Server hat es selbst gespeichert",
+ "자동 저장": "Automatisch gespeichert",
+ "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "Für diese ist keine Prüfung durch einen Menschen vermerkt. Der Server hat sie selbst gespeichert, oder sie sind älter. Hier ist nichts zu tun."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

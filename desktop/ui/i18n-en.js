@@ -5710,7 +5710,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "합치기 제안 · AI 제안": "Merge suggestion · AI suggestion",
   "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "This memory was removed. Agents don't use it. Restore it and they use it again, as before.",
   "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Removed. You can restore it any time from Removed memories.",
-  "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "These were saved the old way, so no record of a person approving them remains. Nothing to do, and their text stays as is.",
   "지운 기억": "Removed memories",
   "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Agents don't use removed memories. Restore one and they use it again.",
   "지운 기억이 없어요.": "No removed memories.",
@@ -7963,7 +7962,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Import the memories in this file?\nMemories arrive as candidates in 'Please check', and rules arrive switched off.",
   "템플릿을 넣었어요.": "Template applied.",
   "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Brings the rules and outlines of the server's default template into this space. Works only in a space whose settings were never saved. Rules arrive switched off.",
-  "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Import the server's default template into this space?\nRules arrive switched off." });
+  "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Import the server's default template into this space?\nRules arrive switched off.",
+  "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "It was saved before a person saw it. If it is wrong, correct or delete it.",
+  "서버가 스스로 저장했어요": "The server saved it on its own",
+  "자동 저장": "Saved automatically",
+  "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "No record shows that a person checked these. The server saved them on its own, or they were saved long ago. Nothing to do here." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

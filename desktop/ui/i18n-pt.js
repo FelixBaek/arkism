@@ -4664,7 +4664,6 @@
  "합치기 제안 · AI 제안": "Sugestão de união · sugestão da IA",
  "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "Esta memória foi apagada. Os agentes não a usam. Se você restaurar, eles voltam a usá-la como antes.",
  "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Apagada. Você pode restaurá-la quando quiser em「Memórias apagadas」.",
- "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "Estas foram salvas do jeito antigo, então não há registro de aprovação por uma pessoa. Não há nada a fazer, e o conteúdo não muda.",
  "지운 기억": "Memórias apagadas",
  "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Os agentes não usam memórias apagadas. Se você restaurar uma, eles voltam a usá-la.",
  "지운 기억이 없어요.": "Não há memórias apagadas.",
@@ -6646,7 +6645,11 @@
  "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "Importar as memórias deste arquivo?\nAs memórias chegam como candidatas em 'Confira, por favor' e as regras chegam desativadas.",
  "템플릿을 넣었어요.": "Template aplicado.",
  "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Traz para este espaço as regras e a estrutura de organização do modelo padrão do servidor. Só funciona em um espaço cujas configurações nunca foram salvas. As regras chegam desativadas.",
- "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Importar o modelo padrão do servidor para este espaço?\nAs regras chegam desativadas."
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Importar o modelo padrão do servidor para este espaço?\nAs regras chegam desativadas.",
+ "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "Foi salvo antes de uma pessoa ver. Se estiver errado, corrija ou apague.",
+ "서버가 스스로 저장했어요": "O servidor salvou por conta própria",
+ "자동 저장": "Salvo automaticamente",
+ "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "Não há registro de que uma pessoa os verificou. O servidor salvou por conta própria ou são antigos. Não há nada a fazer aqui."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

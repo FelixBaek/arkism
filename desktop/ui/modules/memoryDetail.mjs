@@ -58,7 +58,7 @@ export function createMemoryDetail(deps) {
     const removed = window.ArkismDeleteReason.describe(m);
     if (removed) management.append(deps.el("p", "warn-text", `${removed} · ${deps.shortDate(m.removal.at)}`));
     const more = management;
-    more.append(deps.facts([["확인 기록", approval.label]]), deps.el("p", "meta", approval.detail));
+    more.append(deps.facts([["확인 기록", [approval.label, approval.at && deps.shortDate(approval.at)].filter(Boolean).join(" · ")]]), deps.el("p", "meta", approval.detail));
     more.append(deps.facts([["다음 재검토", m.review_due_at ? deps.shortDate(m.review_due_at) : "예정일 없음"], ["사용 종료", m.expires_at ? deps.shortDate(m.expires_at) : "만료일 없음"]]));
     more.append(deps.el("p", "meta", "재검토 예정일은 삭제·자동 승인·보관 연장과 별개예요."));
     const originalStatus = deps.el("p", "meta", "원본 보관 상태는 별도로 확인할 수 있어요.");

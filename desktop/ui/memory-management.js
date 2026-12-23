@@ -4,8 +4,9 @@
   "use strict";
   function approval(record) {
     const review = record?.review;
-    if (review?.receipt_id && review.actor_role === "human" && review.channel === "explicit_review_api" && review.by === record.approved_by && ["approve", "edit_approve"].includes(review.action)) {
-      return { state: "review_recorded", label: "사람이 확인하고 저장했어요", detail: "누가 언제 확인했는지 기록이 남아 있어요." };
+    if (review?.receipt_id && review.actor_role && review.by === record.approved_by && ["approve", "edit_approve"].includes(review.action)) {
+      if (review.actor_role === "human" && review.channel === "explicit_review_api") return { state: "review_recorded", at: review.at, label: "사람이 확인하고 저장했어요", detail: "누가 언제 확인했는지 기록이 남아 있어요." };
+      if (review.actor_role !== "human") return { state: "automatic", at: review.at, label: "서버가 스스로 저장했어요", detail: "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요." };
     }
     if (["candidate", "conflicted"].includes(record?.status)) return { state: "pending", label: "검토 대기", detail: "사람이 저장 여부를 결정해 주세요." };
     if (record?.approved_by || review?.by || record?.trust_level === "user_verified") {

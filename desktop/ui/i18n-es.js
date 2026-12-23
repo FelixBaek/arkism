@@ -4664,7 +4664,6 @@
  "합치기 제안 · AI 제안": "Sugerencia de fusión · Sugerencia de la IA",
  "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.": "Este recuerdo se eliminó. Los agentes no lo usan. Si lo restauras, volverán a usarlo como antes de eliminarlo.",
  "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.": "Eliminado. Puedes restaurarlo cuando quieras desde «Recuerdos eliminados».",
- "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "Se guardaron con el método anterior, así que no queda registro de que una persona los aprobara. No tienes que hacer nada y su contenido no cambia.",
  "지운 기억": "Recuerdos eliminados",
  "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Los agentes no usan los recuerdos eliminados. Si los restauras, vuelven a usarlos.",
  "지운 기억이 없어요.": "No hay recuerdos eliminados.",
@@ -6646,7 +6645,11 @@
  "이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.": "¿Quieres importar los recuerdos de este archivo?\nLos recuerdos entran como candidatos en «Revisa esto» y las reglas, desactivadas.",
  "템플릿을 넣었어요.": "Se aplicó la plantilla.",
  "서버에 준비된 기본 템플릿의 규칙과 정리 틀을 이 공간에 가져와요. 설정을 한 번도 저장하지 않은 공간에서만 돼요. 규칙은 꺼진 채로 들어와요.": "Trae a este espacio las reglas y los esquemas de la plantilla predeterminada del servidor. Solo funciona en un espacio donde nunca se han guardado ajustes. Las reglas llegan desactivadas.",
- "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "¿Quieres importar la plantilla predeterminada del servidor a este espacio?\nLas reglas llegan desactivadas."
+ "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "¿Quieres importar la plantilla predeterminada del servidor a este espacio?\nLas reglas llegan desactivadas.",
+ "사람이 보기 전에 저장했어요. 틀렸으면 고치거나 지워 주세요.": "Se guardó antes de que una persona lo viera. Si está mal, corrígelo o bórralo.",
+ "서버가 스스로 저장했어요": "El servidor lo guardó por su cuenta",
+ "자동 저장": "Guardado automático",
+ "사람이 확인한 기록이 없는 기억이에요. 서버가 스스로 저장했거나 예전에 저장된 것이에요. 여기서는 할 일이 없어요.": "No consta que una persona los haya revisado. Los guardó el servidor por su cuenta o se guardaron hace tiempo. Aquí no hay nada que hacer."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
