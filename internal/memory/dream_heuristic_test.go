@@ -92,30 +92,26 @@ func TestDreamClassifiesUnclassifiedClaimsWithoutModel(t *testing.T) {
 	}
 }
 
-// With a dream model configured nothing changes: an unclassified candidate waits as not_classified.
-// Once the server runs without a model, the candidate an earlier run left stuck is picked up.
-func TestDreamPicksUpStuckCandidateOnceModelIsGone(t *testing.T) {
+// The dream's model merges and derives; it does not classify. So with a model and no AI reviewer the
+// server's rules still judge an unclassified claim.
+func TestDreamClassifiesUnclassifiedClaimsWithAModel(t *testing.T) {
 	t.Setenv("MEMORY_DREAM_MODEL_CALLS", "0") // configured but never called
 	s := newDreamSeed(t, nil)
 	f := s.f
 	f.svc.DreamModel = LLMConfig{Endpoint: "https://model.invalid/v1", APIKey: "test", Model: "dream-model"}
-	stuck := captureOne(t, f, "evt-heur-stuck", explicit("always answer in Korean"))
+	stated := captureOne(t, f, "evt-heur-model", explicit("always answer in Korean"))
+	inferred := captureOne(t, f, "evt-heur-model-inferred", CaptureClaim{Subject: "demo-ui", Text: "the team ships on Thursdays", Kind: "semantic", Basis: "inferred", Reason: "seen in chat"})
 
 	run := s.runAgain(t)
-	if got := dreamSkipReasons(run)["memory_candidates/"+stuck]; got != "not_classified" {
-		t.Fatalf("with a model: %q, want not_classified", got)
+	changes, skips := dreamChangeReasons(run), dreamSkipReasons(run)
+	if got := changes["approve memory_candidates/"+stated]; got != "auto_promoted low risk (heuristic)" {
+		t.Fatalf("stated claim: %q; skips %v", got, skips)
 	}
-	if st := s.status(t, "memory_candidates", stuck); st != "candidate" {
-		t.Fatal("with a model the candidate moved", st)
+	if got := f.get(f.human, colMemories, scopeA, stated); got.Status != "active" {
+		t.Fatal("stated claim not active", got.Status)
 	}
-
-	f.svc.DreamModel = LLMConfig{}
-	run = s.runAgain(t)
-	if got := dreamChangeReasons(run)["approve memory_candidates/"+stuck]; !strings.HasSuffix(got, "(heuristic)") {
-		t.Fatalf("stuck candidate not picked up: %q; skips %v", got, dreamSkipReasons(run))
-	}
-	if got := f.get(f.human, colMemories, scopeA, stuck); got.Status != "active" {
-		t.Fatal("stuck stated claim not active", got.Status)
+	if got := skips["memory_candidates/"+inferred]; got != "awaiting_review" {
+		t.Fatalf("inferred claim: %q, want awaiting_review", got)
 	}
 }
 
@@ -150,7 +146,9 @@ func TestHeuristicClassification(t *testing.T) {
 // Without a model, personal data and credentials are high even in the person's own words; an ordinary
 // stated preference stays low.
 func TestHeuristicRatesStatedPersonalDataAndCredentialsHigh(t *testing.T) {
-	stated := func(text string) Record { return Record{Kind: "user", Text: text, Tags: []string{"basis:explicit_user"}} }
+	stated := func(text string) Record {
+		return Record{Kind: "user", Text: text, Tags: []string{"basis:explicit_user"}}
+	}
 	for _, text := range []string{"제 은행 PIN은 4821이에요", "내 비밀번호는 hunter2야", "저는 고혈압 약을 복용 중이에요", "제 번호는 010-1234-5678",
 		"My PIN is 4821", "my password is hunter2!", "My home address is 12 Elm Street", "I was diagnosed with type 2 diabetes"} {
 		if got := heuristicClassification(stated(text)); got.Risk != "high" {

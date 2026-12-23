@@ -530,10 +530,39 @@ func changed(err error) bool {
 	return errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) || errors.Is(err, errMemoryChanged) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrDenied)
 }
 
-// userStated: the user said it in their own words. The dream never retires one for a memory that is
+// userStated: the evidence is the user's own message. The dream never retires one for a memory that is
 // only an inference. (Approved-by-a-person is not enough: until now every memory was.)
 func userStated(r Record) bool {
 	return r.MemoryContext != nil && r.MemoryContext.EvidenceKind == "user_statement"
+}
+
+// saidByUser: the user's own words, by the evidence or by the basis the capture gave (hooks and the
+// remember tool send only the basis).
+func saidByUser(r Record) bool { return userStated(r) || statedByUser(r) }
+
+// mayRetire: automation may retire old for next. What a person wrote or stated, or a standing rule,
+// gives way only to the user's own words. An agent can call a claim the user's words without showing
+// it (basis explicit_user), so on an agent's credential that is not enough against what the person
+// wrote themselves, a shown statement or a rule.
+func mayRetire(next, old Record) bool {
+	switch {
+	case !humanPinned(old) || userStated(next):
+		return true
+	case !statedByUser(next):
+		return false
+	}
+	return next.CreatedByType == roleHuman || old.CreatedByType != roleHuman && !userStated(old) && ruleOf(old) == ""
+}
+
+// retireRefused is why next may not retire old, for the report ("" when it may).
+func retireRefused(next, old Record) string {
+	switch {
+	case mayRetire(next, old):
+		return ""
+	case userStated(old):
+		return "would_retire_user_statement"
+	}
+	return "needs_person"
 }
 
 // maintenanceConfidence is how sure a nightly pair proposal is, by its reason code.
@@ -578,12 +607,8 @@ func (d *dreamer) acceptPair(ctx context.Context, r Record, p MaintenanceProposa
 		d.skip(target, r.Revision, "memory_missing", confidence)
 		return nil
 	}
-	if userStated(*recs[0]) && !userStated(*recs[1]) {
-		d.skip(target, r.Revision, "would_retire_user_statement", confidence)
-		return nil
-	}
-	if humanPinned(*recs[0]) && !userStated(*recs[1]) {
-		d.skip(target, r.Revision, "needs_person", confidence) // the proposal stays open for a person
+	if reason := retireRefused(*recs[1], *recs[0]); reason != "" {
+		d.skip(target, r.Revision, reason, confidence) // the proposal stays open for a person
 		return nil
 	}
 	mark := supersedeInput(d.scope, r, "accept")
@@ -610,8 +635,9 @@ type candidateJudgement struct {
 	content    string
 	reason     string // a code and ids only: reports keep no memory text
 	confidence float64
-	op         string   // the logged op when it differs from action (merge, insight)
-	replaces   []string // memories the approved one supersedes
+	op         string                   // the logged op when it differs from action (merge, insight)
+	replaces   []string                 // memories the approved one supersedes
+	conflict   *CandidateReviewConflict // the open conflict the review settles, for a held correction
 }
 
 var riskConfidence = map[string]float64{"low": 0.9, "medium": 0.7, "high": 0.3}
@@ -702,8 +728,8 @@ func (d *dreamer) candidates(ctx context.Context) error {
 		if slices.Contains(c.Tags, dreamUndoneTag) || c.Kind == "lesson" || c.ConflictID != "" {
 			continue
 		}
-		// Without a model, an unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
-		c = d.classifyWithoutModel(c)
+		// An unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
+		c = classifyByRule(c)
 		key := target
 		if heuristicJudged(c) {
 			key = heuristicSkipKey(target)
@@ -777,7 +803,7 @@ var errReplaceRefused = errors.New("dream: replaced memory changed")
 
 // review decides c and, in the same transaction, supersedes olds with the approved memory and logs the change.
 func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, olds []*Record, rows []dreamRow) error {
-	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
+	in := CandidateReviewInput{Automated: d.role != roleHuman, reconcile: d.reconcile, Conflict: j.conflict, Scope: d.scope, ExpectedRevision: c.Revision, Action: j.action, Content: j.content, OperationID: d.runID + "." + strconv.Itoa(len(d.run.Changes)+len(d.run.Skipped)+d.run.SkippedMore)}
 	switch j.action {
 	case "reject":
 		in.Reason = "dream: " + j.reason
@@ -799,9 +825,8 @@ func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, ol
 }
 
 // retireRefusal: why the memories an approval would replace must stay ("" when none). The dream
-// never retires a memory the user stated for one that is not. Like a write-time reconcile
-// (capture_reconcile.go refusal), it never retires what a person wrote or stated, or a standing rule,
-// unless the replacing claim is the user's own statement: a classifier's newer_version or a
+// never retires what a person wrote or stated, or a standing rule, unless the replacing claim is the
+// user's own statement (mayRetire): a classifier's newer_version or a
 // contradiction settled by time leaves it for a person, and a merge or an insight (text the dream's
 // model wrote) never replaces it at all (consolidate leaves such memories out of its groups). A
 // write-time reconcile (op supersede) is left to its own refusal, which knows whether a person asked.
@@ -811,10 +836,11 @@ func retireRefusal(c Record, j candidateJudgement, olds []*Record) string {
 		if old == nil || old.Status != statusActive || old.ConflictID != "" {
 			return "replaced_memory_gone"
 		}
-		if userStated(*old) && !userStated(c) {
-			return "would_retire_user_statement"
+		reason := retireRefused(c, *old)
+		if reason == "would_retire_user_statement" || reason != "" && j.op == "" {
+			return reason
 		}
-		if humanPinned(*old) && (modelText || j.op == "" && !userStated(c)) {
+		if humanPinned(*old) && modelText {
 			return "needs_person"
 		}
 	}

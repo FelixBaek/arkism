@@ -203,6 +203,8 @@ type CreateInput struct {
 	derivedFrom []string
 	// savedFrom: server-owned, the saved-from label a capture or dream run claims (savedFromFor decides).
 	savedFrom []SavedFrom
+	// anySourceRef reuses a live source with the same text whatever document it was stored for.
+	anySourceRef bool
 
 	TrustLevel     string      `json:"trust_level,omitempty"`
 	Confidence     *float64    `json:"confidence,omitempty"`
@@ -671,6 +673,7 @@ func (s *Service) create(ctx context.Context, token, col string, in CreateInput,
 	clean.entityRelations = in.entityRelations // names were defended with the claim; a redacted end stops matching its entity
 	clean.derivedFrom = in.derivedFrom
 	clean.savedFrom = in.savedFrom
+	clean.anySourceRef = in.anySourceRef
 	in = clean
 	d, e := s.authorizeCreate(ctx, token, col, in, file)
 	if e != nil {
@@ -1091,7 +1094,7 @@ func (s *Service) checkCreateTx(ctx context.Context, tx Tx, col string, in Creat
 			return e
 		}
 	}
-	if col == "memory_candidates" && (requiresGenerator(d.Role, col) || in.Generated || in.Generator != nil) {
+	if col == "memory_candidates" && aiWritten(d.Role, in) {
 		if e := reserveCandidate(ctx, tx, r.Scope, now, s.CandidateDailyLimit); e != nil {
 			return e
 		}
