@@ -592,6 +592,7 @@ window.ArkismDigests = (ctx) => {
     else if (data.notes === false) table.append(el("div", "empty", "AI 정리를 불러오지 못했어요. 새로고침하면 다시 불러와요."));
     else if (data.notes === null) table.append(el("div", "empty", "이 서버는 AI 정리를 지원하지 않아요."));
     else if (!items.length) table.append(el("div", "empty", state.query ? "검색과 맞는 정리가 없어요." : "확인할 AI 정리가 없어요. 승인된 기억이 쌓이면 AI가 정리해서 여기에 올려요."));
+    if (Array.isArray(data.notes) && state.selected?.startsWith("note:") && !data.notes.some((n) => `note:${n.id}` === state.selected)) state.selected = null; // decided: the next one can take its place
     markSelected();
   }
   function notesDetail(soft) {

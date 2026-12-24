@@ -18,6 +18,8 @@
 /* 전체 항목 보기 stays out of sight: 검토 already lists everything */
 .app.home-mode:not(.home-sub) .title-line { align-items: center; }
 
+/* an item opened in a narrow window: its choices come first on the screen, not under the whole list */
+@media (max-width: 1180px) { .app.home-mode.home-item:not(.home-plain) .panel-main { display: none; } }
 /* nothing picked: no frame and no side column, just the lists — side by side when the window is wide */
 .app.home-mode.home-plain .panel { border: 0; border-radius: 0; }
 .app.home-mode.home-plain .panel-main { padding: 0; }

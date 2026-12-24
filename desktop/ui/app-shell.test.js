@@ -51,6 +51,19 @@ test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인
   assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
 });
 
+test("검토 opens each list with its first item picked, so its choices are in sight at once", async () => {
+  for (const [name, choice] of [["서로 다른 기억", "지금 기억 유지"], ["합치기 제안", "무시"], ["AI 정리", "버리기"]]) {
+    await app.click(app.$('.nav-item[data-menu="home"]'), 50);
+    const item = app.$$(".home-first .todo-item").find((x) => app.dom.text(x).includes(name));
+    assert.ok(item, `${name} waits on 검토`);
+    await app.click(item.querySelector("button"), 120);
+    assert.equal(app.$$("#table .row.selected").length, 1, `${name}: one row is picked`);
+    assert.ok(app.$$("#detail button").some((b) => app.dom.text(b) === choice), `${name}: ${choice} is in sight`);
+  }
+  await app.click(app.$("#detail .detail-close"), 50);
+  assert.equal(app.$$("#table .row.selected").length, 0, "closing the detail leaves the list alone");
+});
+
 test("사용량 is off the menu but still opens and lights Skills", async () => {
   await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
   // 지식·관리·사용량 left the menu but keep their screens. 관리 opens from 설정 › 역할별 모델, which this preview server does not draw.

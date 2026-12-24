@@ -132,7 +132,7 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   // 정리 제안 (cleanup and agent change proposals) join the total and 확인할 것; with nothing else waiting, 하나씩 확인하기 opens them
   const before = api.checkTotal().sum; const { overview } = deps; deps.overview = { proposals: () => 3 };
   assert.deepEqual(api.checkLines().at(-1), ["정리 제안", "3"]); assert.equal(api.checkTotal().sum, before + 3);
-  api.openCheck(); assert.deepEqual(env.gone.at(-1), ["memories", "candidate"]);
+  api.openCheck(); assert.equal(opened, 0, "a memory list waits first"); assert.deepEqual(env.gone.at(-1), ["memories", "candidate", true]);
   state.data.candidates = []; deps.digests.mergeCount = () => 0;
   api.openCheck(); assert.deepEqual(env.gone.at(-1), ["memories", "proposals"], "only proposals wait: the same page on 정리 제안");
   deps.overview = overview; state.data.candidates = [{ id: "c1" }]; deps.digests.mergeCount = () => 2;

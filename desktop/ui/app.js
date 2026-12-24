@@ -1191,8 +1191,55 @@ export function startApp() {
     body.append(head, cards, why, plan, el("p", "meta", (merge ? "어느 쪽을 골라도 지우지 않아요. 넘긴 기억은 기억 이력에 남아요." : "아주 지우지는 않아요. 넘기거나 지운 기억은 기억 이력에 남아요.") + left), foot);
   }
 
-  const RISK = { high: "주의", medium: "보통", low: "낮음" }; // the AI's risk call (ADR-0022): a label and an order, never a decision
-  const riskLabel = (c) => RISK[c.classification?.risk] ? `위험도 ${RISK[c.classification.risk]}` : "";
+  // 기억 검토: up to 5 candidates in one view, each set to keep or drop, sent as one review_batch.
+  // A sentence that reads like an instruction, or a rule that would become a directive, starts as "버리기"; everything else starts as "저장".
+  // The AI's risk call (ADR-0022) only orders the list: high risk first and shown in full, the rest in one line.
+  const BATCH = 5;
+  const RISK = { high: [0, "주의"], medium: [1, "보통"], low: [2, "낮음"] };
+  const riskOf = (c) => RISK[c.classification?.risk]?.[0] ?? 3;
+  const byRisk = (a, b) => riskOf(a) - riskOf(b) || new Date(b.created_at) - new Date(a.created_at);
+  const riskLabel = (c) => RISK[c.classification?.risk] ? `위험도 ${RISK[c.classification.risk][1]}` : "";
+  function reviewBatchDetail(body) {
+    const list = [...state.data.candidates].sort(byRisk).slice(0, BATCH);
+    const keep = new Map(list.map((c) => [c.id, !(c.tags || []).includes("review:instruction_like") && !isRule(c)]));
+    const cards = el("div", "tidy-cards");
+    const paint = () => cards.replaceChildren(...list.map((c) => {
+      const on = keep.get(c.id);
+      const card = el("div", `sim-card${on ? " on" : " off"}`);
+      const suspect = (c.tags || []).includes("review:instruction_like");
+      const open = riskOf(c) === 0;
+      const text = el("p", open ? "" : "one-line", c.text);
+      if (!open) text.title = c.text;
+      // two plain buttons per card: what each card does is on the card, not in a toggle the reader has to guess
+      const pick = el("div", "sim-pick");
+      for (const [v, label] of [[true, "저장"], [false, "버리기"]]) { const b = button(label, `small${on === v ? " primary" : " ghost"}`, null, () => { keep.set(c.id, v); paintAll(); }); b.setAttribute("aria-pressed", String(on === v)); pick.append(b); }
+      card.append(raw(text), el("small", "dim", [kindLabel(c.kind), shortDate(c.created_at), riskLabel(c), suspect ? "지시처럼 보이는 문장" : "", isRule(c) ? "규칙 — 승인하면 매 세션 맨 앞 지시가 됨" : ""].filter(Boolean).join(" · ")));
+      const labels = labelLine(memoryLabels(c, { maintenance: state.data.maintenance }), { el }); // 정정 검토 중 · 이번만 · 결정 · 관계: what saving it means
+      if (labels) card.append(labels);
+      if (open && c.classification.risk_reasons?.length) card.append(el("small", "dim", c.classification.risk_reasons.join(" · ")));
+      card.append(pick);
+      return card;
+    }));
+    const applyBtn = button("", "primary", "check", () => apply());
+    const label = () => { const n = list.filter((c) => keep.get(c.id)).length; applyBtn.lastChild.textContent = `${n}개 저장 · ${list.length - n}개 버리기 반영`; };
+    const paintAll = () => { paint(); label(); };
+    const apply = () => memoryList.reviewOnce("batch", async () => {
+      const items = list.map((c) => keep.get(c.id) ? { id: c.id, expected_revision: c.revision, action: "approve" }
+        : { id: c.id, expected_revision: c.revision, action: "reject", reason: "Arkism 앱 묶음 검토에서 버림" });
+      const r = await appApi.request("/v1/memory_candidates/review_batch", { method: "POST", body: JSON.stringify({ scope: state.scope, items }) });
+      const failed = (r.items || []).filter((x) => x.status >= 300).length;
+      await memoryList.reloadMemories();
+      notice(failed ? `${items.length - failed}개 반영, ${failed}개는 다른 곳에서 바뀌어 건너뛰었어요.` : `${items.length}개를 반영했어요.`);
+    });
+    // the apply button sits on top and stays there while the list scrolls
+    const head = el("div", "batch-head");
+    head.append(el("h2", "", `새 기억 확인 ${list.length}개`), el("p", "lead", "카드마다 저장할지 버릴지 골라 한 번에 반영해요. 버리면 기억하지 않아요."), applyBtn);
+    body.append(head);
+    const rest = state.data.candidates.length - list.length;
+    body.append(cards, el("p", "meta", rest > 0 ? `반영하면 다음 ${Math.min(rest, BATCH)}개가 이어서 나와요 · 불러온 남은 후보 ${rest}개` : collectionPaging.snapshot("candidates").cursor ? "다음 목록에도 후보가 있어요." : "이게 전부예요."),
+      button("하나씩 보기", "ghost", null, () => go("memories", "candidate", true)));
+    paintAll();
+  }
 
   // 업데이트 가능: 서버 pulls each skill repository forward (git pull --ff-only), never merging.
   async function updateSkills(updates) {
@@ -1409,6 +1456,7 @@ export function startApp() {
     }
     keepView();
     if (resetDetail || !state.selected) renderDetail();
+    pickRow();
   }
   function appendLoadedNote(table) {
     if (similarity.busy) table.append(el("p", "meta memory-page-note", "비슷한 스킬을 확인하고 있어요."));
@@ -1483,7 +1531,16 @@ export function startApp() {
     }
     pop.body.replaceChildren(list);
   }
-  function go(view, tab) {
+  // Lists a person decides on open with their first row picked, so save · discard · edit are in sight at once, and the
+  // next one follows a decision. Closing the detail stops it. A narrow window does this only when asked: there the detail covers the list.
+  const DECIDE_TABS = ["candidate", "conflicted", "merge", "notes"];
+  let pickNext = false, lastPick = null;
+  function pickRow() {
+    if (!pickNext || state.view !== "memories" || !DECIDE_TABS.includes(state.memTab) || state.selected || state.loading) return;
+    const next = [...$("#table").querySelectorAll(".row[data-id]")].find((r) => r.dataset.id !== lastPick); // the one just decided may still be drawn
+    if (next) next.click(); else $("#app").classList.remove("detail-open");
+  }
+  function go(view, tab, pick = state.view === "todo") {
     // Old links keep their destination available inside FLOW instead of opening separate catalogues.
     if (view === "routing") view = "todo";
     if (view === "workers" || view === "teams") view = "crew";
@@ -1505,7 +1562,8 @@ export function startApp() {
     state.repo = "";
     state.savedFrom = "";
     state.tagsAll = [];
-    state.selected = null;
+    state.selected = lastPick = null;
+    pickNext = view === "memories" && DECIDE_TABS.includes(state.memTab) && (pick || window.innerWidth > 1180);
     $("#app").classList.remove("detail-open"); // nothing is picked on the new screen: a narrow window's drawer would cover its list
     notice("");
     $("#table").scrollTop = 0;
@@ -1546,6 +1604,7 @@ export function startApp() {
   }
   function markSelected() {
     document.querySelectorAll(".row[data-id], .cn-row[data-id], .todo-item[data-id], .prompt-card[data-id], .ds-card[data-id], .crew-card[data-id], .mem-brief-row[data-id]").forEach((r) => r.classList.toggle("selected", r.dataset.id === state.selected));
+    if (state.selected) lastPick = state.selected;
   }
 
   // ---------------------------------------------------------------- 할 일 (Figma v4 · 01 홈: 198:200, 198:2178, 198:2264, 198:3812, 210:17783)
@@ -1608,6 +1667,7 @@ export function startApp() {
       head.append(all);
     }
     $("#app").classList.toggle("home-sub", page.kind !== "home");
+    $("#app").classList.toggle("home-item", page.kind === "item"); // narrow windows: the picked item alone, its list is behind ← 검토
     $("#app").classList.toggle("home-start", page.kind === "start");
     // nothing picked: the lists take the whole width and the side column is gone (it stays for the reasons of a lost connection)
     $("#app").classList.toggle("home-plain", page.kind !== "start" && !state.selected && !(state.loadError && !state.loadError.reached));
@@ -2254,7 +2314,7 @@ export function startApp() {
     .sort((x, y) => y.repo.length - x.repo.length)[0] || null;
   function openDetail() { if (!popupDetail()) $("#app").classList.add("detail-open"); } // a popup item needs no drawer
   function closeDetail() {
-    itemPop?.dialog.close();
+    itemPop?.dialog.close(); pickNext = false;
     $("#app").classList.remove("detail-open"); state.selected = null;
     if (state.view === "todo") { render(); return; } // home's title and body change with the selection too
     const panel = state.view === "memories" && { traits, reflections, relations, past: memoryTime, originals, digests, merge: digests, notes: digests, ...insight }[state.memTab];
@@ -2387,7 +2447,7 @@ export function startApp() {
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });
-  const digests = window.ArkismDigests({ canRefresh: () => !syncVisible.blocked(), state, $, el, raw, tr, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice, ago, render, row, markSelected,
+  const digests = window.ArkismDigests({ canRefresh: () => !syncVisible.blocked(), state, $, el, raw, tr, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice, ago, render, row, markSelected: () => { markSelected(); pickRow(); },
     kindLabel, originOf, memSelect: memoryList.memSelect, section, facts, segment, go, openRecord: (r) => openIntelligenceRecord(r), reloadMemories: memoryList.reloadMemories });
   // 물어보기 · 검색 살펴보기 · 규칙 · 자주 나온 이름 (memory-insight.js)
   const insight = Object.fromEntries(["ask", "search", "rules", "entities"].map((tab) => [tab, window.ArkismMemoryInsight({ state, $, el, raw, icon, button, request: appApi.request, query: appApi.query,

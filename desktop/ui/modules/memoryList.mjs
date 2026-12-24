@@ -84,9 +84,9 @@ export function createMemoryList(deps) {
   // 확인해 주세요 tab: the first list with something waiting, and the total next to the open tab.
   const firstCheck = () => { const n = checkCounts(); return MEM_CHECK.find(([k]) => n[k].min)?.[0] || "candidate"; };
   // 확인할 것 (side panel): [label, count] of each list with something waiting; what a person decides first, then what tidies up
-  const checkLines = () => { const n = checkCounts(), label = Object.fromEntries(MEM_CHECK); return ["candidate", "conflicted", "idle", "merge", "notes", "proposals"].filter((k) => n[k].min).map((k) => [label[k], n[k].text]); };
-  // 하나씩 확인하기: the first list with something waiting
-  const openCheck = () => deps.go("memories", firstCheck());
+  const checkLines = () => { const n = checkCounts(), label = { ...Object.fromEntries(MEM_CHECK), proposals: "정리 제안" }; return ["candidate", "conflicted", "idle", "merge", "notes", "proposals"].filter((k) => n[k].min).map((k) => [label[k], n[k].text]); };
+  // 하나씩 확인하기: the first memory list with something waiting; with only proposals left, the review window on 정리 제안
+  const openCheck = () => { const n = checkCounts(); if (!MEM_CHECK.some(([k]) => n[k].min) && n.proposals.min && deps.openProposals) deps.openProposals(); else deps.go("memories", firstCheck(), true); };
 
   // 확인해 주세요 on top of the list, as on Skills: a phone has no side panel, so approval had no way in there.
   function checkCard() {
