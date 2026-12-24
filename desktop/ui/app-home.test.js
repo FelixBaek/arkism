@@ -725,15 +725,11 @@ test("home search: the popover finds memories, skills, crew, tools and settings 
   app.dom.type(s, "설정"); await app.settle(300);
   const setting = [...gs().querySelectorAll(".gs-row")].find((r) => /설정/.test(text(r.querySelector("small"))));
   setting.click(); await app.settle(50);
-  // the first settings tab (화면) opens: Settings and 화면 are the picked menu and tab, and its 수집 group is on screen
+  // the first settings tab (화면) opens: 설정 and 화면 are the picked menu and tab, and its 수집 group is on screen
   const picked = [...app.$$("[aria-selected=true], [aria-current]")].map(text);
-  assert.ok(picked.includes("Settings") && picked.includes("화면"), picked.join(" | "));
+  assert.ok(picked.includes("설정") && picked.includes("화면"), picked.join(" | "));
   assert.match(text(app.$("#table")), /수집 켜기/);
-  // 기억 목록에서 걸러 보기 › moves the query to the memory list
-  await home();
-  app.dom.type(s, "orbit"); await app.settle(300);
-  await press("기억 목록에서 걸러 보기 ›", gs(), 50);
-  assert.equal(s.value, "orbit");
+  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
   // off the home the box filters the list instead
   app.dom.type(s, "orbit"); await app.settle();
   assert.ok(gs().hidden);
@@ -1145,9 +1141,8 @@ test("cold palette finds and opens a skill beyond every loaded page", async () =
     const found=palRows().filter(r=>text(r).includes("humanize-example"));
     assert.equal(found.length,2);
     found.find(r => text(r).includes(skill.id)).click(); await app.settle(100);
-    assert.match(text(app.$("dialog.item-pop[open]")), /Synthetic cold detail/);
-    assert.match(text(app.$("dialog.item-pop[open]")), /보안 주의/);
-    app.$("dialog.item-pop[open]").close();
+    assert.match(text(app.$("#detail")), /Synthetic cold detail/);
+    assert.match(text(app.$("#detail")), /보안 주의/);
     app.$("#search-toggle").click(); await app.settle();
     await palType("humanize-example");
     assert.ok(palRows().some(r => text(r).includes(skill.id) && text(r).includes("보안 주의")));

@@ -46,7 +46,7 @@ test("검토 shows each memory with its choices on the page: no window, no side 
   await app.click(app.$('.nav-item[data-menu="home"]'), 80);
   const chip = (name) => app.$$(".rv-chip").find((x) => app.dom.text(x).startsWith(name));
   const labels = () => [...app.$(".rv-card").querySelectorAll(".rv-act button")].map((b) => app.dom.text(b));
-  for (const [name, want] of [["새 기억", ["저장", "고치기", "버리기"]], ["서로 다른 기억", ["새 내용이 맞아요", "지금 기억이 맞아요", "둘 다 맞아요"]],
+  for (const [name, want] of [["새 기억", ["버리기", "고치기", "저장"]], ["서로 다른 기억", ["새 내용이 맞아요", "지금 기억이 맞아요", "둘 다 맞아요"]],
     ["정리 제안", ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]], ["AI 정리", ["저장", "버리기"]]]) {
     assert.ok(chip(name), name);
     await app.click(chip(name), 120);
@@ -73,9 +73,8 @@ test("every menu and area tab draws", async () => {
     for (let i = 0; i < tabs.length; i++) {
       const t = app.$$("#area-tabs .area-tab")[i];
       if (t) await app.click(t, 50);
-      // the tab names the screen: no repeated title or "15개" line under it, and a count only on the open tab
+      // the tab names the screen: no repeated title or "15개" line under it, and no zero count
       const name = app.$("#area-tabs").dataset.active;
-      assert.ok(!app.$$("#area-tabs .area-tab:not(.active) output").length, `${name}: a closed tab shows a count`);
       const n = app.$("#area-tabs .area-tab.active output")?.textContent;
       assert.notEqual(n, "0", `${name}: a zero count on the tab`);
       if (n) shown.push(name);
@@ -119,21 +118,21 @@ test("the rail folds to icons, says where you are, and stays folded after a relo
   assert.ok(root.classList.contains("rail-collapsed"));
   assert.equal(fold.getAttribute("aria-expanded"), "false");
   assert.equal(fold.getAttribute("aria-label"), "메뉴 펼치기");
-  assert.equal(app.$("#location-bar").textContent, "Skills", "a one-page menu names only the menu");
+  assert.equal(app.$("#location-bar").textContent, "스킬", "a one-page menu names only the menu");
   await app.click(app.$('.nav-item[data-menu="plugin"]'), 50);
-  assert.equal(app.$("#location-bar").textContent, "Plugins›플러그인");
+  assert.equal(app.$("#location-bar").textContent, "플러그인", "the first tab has the menu's own name");
   assert.equal(app.$("#app").ownerDocument.defaultView.localStorage.getItem("arkism.rail.folded"), "1");
   await app.click(fold, 20);
   assert.equal(root.classList.contains("rail-collapsed"), false);
 });
 
-test("a 더 보기 page keeps ← 기억 but no title repeating its open tab", async () => {
+test("a 더 보기 page keeps ← 기억 and is titled by its open tab", async () => {
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  const past = app.$$("#controls .mem-more-pop button.cat-menu-item").find((c) => app.dom.text(c) === "대화");
+  const past = app.$$("#head-actions .mem-more-pop button.cat-menu-item").find((c) => app.dom.text(c) === "대화");
   assert.ok(past, "the 대화 item in 더 보기");
   await app.click(past, 50);
   assert.equal(app.dom.text(app.$("#controls .mem-seg .tab.active")), "대화");
-  assert.equal(app.$("#title").textContent, "대화", "screen readers keep the heading");
-  assert.ok(app.$("#title").classList.contains("sr-only"), "the title does not repeat the open tab");
+  assert.equal(app.$("#title").textContent, "대화");
+  assert.ok(!app.$("#title").classList.contains("sr-only"), "every page shows its title");
   assert.equal(app.$("#mem-back").hidden, false);
 });

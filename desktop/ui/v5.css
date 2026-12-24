@@ -1,0 +1,208 @@
+/* v5 — the clean redesign (Figma "Arkism 리디자인"): one reading column without boxes, larger text, hairlines between rows,
+   yellow only on the main action and the picked item. Loaded last, over the v4 sheets; colours are --nc-* in tokens.css. */
+.app { --col: 800px; --gut: 20px; }
+
+/* ---------------------------------------------------------------- rail: △ arkism 🔍, then the menus by name */
+.sidebar { padding: 28px 16px 20px; gap: 0; border-right: 0; }
+.sidebar .rail-line { display: none; }
+.sidebar .brand { grid-template-columns: auto 1fr; gap: 10px; height: 32px; margin-bottom: 26px; padding: 0 12px; }
+.sidebar .brand > .brand-mark, .rail-toggle { grid-column: 1; }
+.brand-word { grid-column: 2; font-size: 25px; }
+.rail-tri { width: 20px; stroke: none; }
+.sidebar .nav { gap: 2px; }
+.sidebar :is(.nav-item, .rail-settings) { height: 48px; padding: 0 12px; border-radius: 10px; color: var(--nc-muted); font: 400 calc(15.5px * var(--fs, 1))/1.4 var(--sans); }
+.sidebar :is(.nav-item, .rail-settings) > .nav-ic { width: 22px; height: 22px; flex: none; }
+.sidebar :is(.nav-item, .rail-settings).active { background: var(--nc-canvas); color: var(--nc-text); font-weight: 500; }
+.sidebar .nav-count { color: var(--nc-text); font-size: calc(14px * var(--fs, 1)); }
+:root:not(.rail-collapsed) .rail-search { position: absolute; top: 24px; right: 16px; width: 40px; height: 40px; padding: 0; justify-content: center; border: 0; background: none; color: var(--nc-text); }
+:root:not(.rail-collapsed) .rail-search:hover { background: var(--nc-subtle); }
+:root:not(.rail-collapsed) .rail-search :is(span, kbd) { display: none; }
+.rail-search .icon { width: 22px; height: 22px; }
+
+/* ---------------------------------------------------------------- page: title with its buttons, tabs under it, then the list */
+.main { gap: 0; padding: 40px 32px 0; }
+.main > * { width: 100%; max-width: calc(var(--col) + var(--gut) * 2); margin-inline: auto; }
+.main > :is(.page-head, .area-bar, .server-banner) { padding-inline: var(--gut); }
+.main > .page-head { order: -1; margin-bottom: 14px; position: relative; }
+.title-line { align-items: center; min-height: 48px; }
+.main > .page-head h1 { font: 600 calc(27px * var(--fs, 1))/1.3 var(--sans); letter-spacing: -.01em; }
+.page-head .head-actions { flex-wrap: nowrap; }
+.page-head .head-actions .btn, .v4s-bar > .btn, .page-head .v4s-filter-btn, .mem-pops > .mem-pop > summary { height: 46px; padding: 0 18px; border-radius: 10px; font: 500 calc(14.5px * var(--fs, 1))/1.4 var(--sans); }
+:is(.page-head .v4s-filter-btn, .mem-pops > .mem-pop > summary) { border: 1px solid var(--nc-edge); background: var(--nc-canvas); color: var(--nc-text); }
+.page-head .v4s-filter-btn > .icon { display: none; }
+.page-head .v4s-bar { flex-wrap: nowrap; }
+.mem-pops > .mem-pop > summary { display: inline-flex; align-items: center; gap: 6px; }
+.mem-pops > .mem-pop > summary::after { display: none; }
+.mem-pops > .mem-more-pop > summary { border-color: transparent; color: var(--nc-muted); padding: 0 10px; }
+.area-bar { margin-bottom: 8px; }
+.area-bar > .search { display: none; } /* 통합 검색 in the rail finds everything */
+/* one look for every row of tabs: 영역 탭, 기억 종류, 검토할 것 */
+.area-tabs, .memory-mode .panel-main > .chips:has(> .mem-filter), .rv-chips, .segment.mem-seg { gap: 26px; padding: 0; border-bottom: 1px solid var(--nc-line); }
+.mem-filter-line:has(> .mem-kind) { gap: 26px; }
+.segment.mem-seg { align-self: stretch; border-width: 0 0 1px; border-radius: 0; background: none; }
+.area-tab, .mem-filter-line > .chip.mem-kind, .rv-chip, .segment.mem-seg .tab { min-height: 48px; height: 48px; padding: 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--nc-muted); font: 400 calc(14.5px * var(--fs, 1))/1.4 var(--sans); }
+.area-tab.active, .mem-filter-line > .chip.mem-kind.active, .rv-chip.on, .segment.mem-seg .tab.active { background: none; border-bottom-color: var(--nc-action); color: var(--nc-text); font-weight: 600; }
+:is(.area-tab, .chip.mem-kind, .rv-chip) output { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+
+.panel, .app.home-mode .panel { border: 0; border-radius: 0; overflow: visible; }
+.panel-main, .app.home-mode.home-plain .panel-main { padding: 0; gap: 0; }
+.panel-main > :is(.controls, .chips, .stats):empty { display: none; }
+.panel-main > :is(.controls, .chips, .stats) { margin-inline: var(--gut); }
+.panel-main > :is(.controls, .stats, .chips:not(:has(> .mem-filter))):not(:empty) { margin-bottom: 14px; }
+.panel-main > .notice { margin: 0 var(--gut) 14px; }
+
+/* ---------------------------------------------------------------- lists: no frame, a hairline between rows, the picked one in yellow */
+.app:is(.memory-mode, .skills-mode, .v4-connect) :is(.table, .v4s-list, .cn-list) { border: 0; border-radius: 0; background: none; }
+.app:is(.memory-mode, .skills-mode, .v4-connect) .panel-main > .table-wrap { padding-bottom: 0; }
+.app.memory-mode .table .row[data-id], .row.v4s-row, .row.v4s-row:last-child, .cn-row { position: relative; min-height: 0; padding: 17px var(--gut); border: 0; border-radius: 0; background: none; }
+.app.memory-mode .table .row[data-id]::after, .row.v4s-row::after, .cn-row::after { content: ""; position: absolute; inset: auto var(--gut) 0; height: 1px; background: var(--nc-line); }
+.app.memory-mode .table .row[data-id]:hover, .row.v4s-row:hover, .cn-row:hover { background: var(--nc-raised); border-radius: 12px; }
+.app.memory-mode .table .row[data-id].selected, .row.v4s-row.selected, .cn-row.selected { background: var(--nc-pick); border-radius: 12px; }
+.app.memory-mode .table .row[data-id].selected::after, .row.v4s-row.selected::after { visibility: hidden; }
+.app.memory-mode .mem-cell .text, .row.v4s-row .v4s-title, .cn-row-body .cn-row-title { font: 500 calc(16px * var(--fs, 1))/1.55 var(--sans); color: var(--nc-text); }
+.app.memory-mode .mem-cell .mem-meta, .row.v4s-row .v4s-meta, .row.v4s-row .v4s-uses, .cn-row-body .cn-row-meta { font: 400 calc(13.5px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); }
+.v4s-meta .v4s-name, .cn-row-meta .cn-name { font: inherit; color: inherit; }
+.mem-period > h2 { margin: 0; padding: 24px var(--gut) 2px; font: 500 calc(13.5px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); }
+.cn-row-icon { display: none; }
+.cn-row { gap: 16px; }
+.cn-row .cn-mini { height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--nc-action); color: var(--nc-on-accent); font: 500 calc(14px * var(--fs, 1))/1.4 var(--sans); }
+
+/* on/off switches */
+.switch, .v4-set .switch { width: 50px; height: 30px; border: 0; background: var(--nc-edge); }
+.switch i { top: 3px; left: 3px; width: 24px; height: 24px; background: #fff; }
+.switch[aria-checked="true"] { background: var(--nc-action); }
+.switch[aria-checked="true"] i { transform: translateX(20px); background: var(--nc-on-accent); }
+.switch:disabled { opacity: .5; }
+
+/* ---------------------------------------------------------------- 검토: the first card is what to look at now, the rest are rows */
+.rv, .rv-later, .app.home-mode .todo-list { width: auto; max-width: none; margin-inline: var(--gut); }
+.app.home-mode .todo-wrap { gap: 0; }
+.rv { gap: 0; }
+.rv-card { gap: 6px; padding: 20px 0; border: 0; border-bottom: 1px solid var(--nc-line); border-radius: 0; background: none; }
+.rv-text, .rv-ask { font-size: calc(16px * var(--fs, 1)); line-height: 1.6; }
+.rv-chips + .rv-card { margin: 16px 0 6px; padding: 26px 28px; border: 0; border-radius: 16px; background: var(--nc-pick); }
+.rv-chips + .rv-card :is(.rv-text, .rv-ask) { font-weight: 600; font-size: calc(20.5px * var(--fs, 1)); line-height: 1.55; }
+.rv-chips + .rv-card .rv-quote { background: var(--nc-canvas); }
+.rv-meta { color: var(--nc-muted); }
+.rv-meta strong { display: none; } /* the open tab names it */
+.rv-act { gap: 8px; }
+.rv-act .btn { min-height: 46px; border-color: var(--nc-edge); border-radius: 10px; background: var(--nc-canvas); }
+.rv-act .btn.ghost { padding: 0 14px; border-color: transparent; background: none; }
+.rv-chips + .rv-card .btn.primary, .rv-card:has(.rv-edit) .btn.primary { border-color: var(--nc-action); background: var(--nc-action); color: var(--nc-on-accent); }
+.rv-card ~ .rv-card .btn.primary { color: var(--nc-text); }
+.rv-card ~ .rv-card:has(.rv-edit) .btn.primary { color: var(--nc-on-accent); }
+@media (min-width: 761px) {
+  .rv-chips + .rv-card.rv-card:not(:has(.rv-edit)) { display: flex; }
+  .rv-chips + .rv-card.rv-card:not(:has(.rv-edit)) > .rv-act { flex-direction: row; align-self: flex-end; margin-top: 18px; }
+  .rv-card:not(:has(.rv-edit)) > :not(.rv-act, :first-child) { margin-top: 4px; }
+}
+.app.home-mode .todo-list { border: 0; border-radius: 0; background: none; }
+.app.home-mode .todo-list .todo-item { padding: 18px 0; background: none; }
+.home-first .todo-num { display: none; }
+.home-first .text { font-size: calc(15px * var(--fs, 1)); }
+.rv-later { margin-top: 8px; }
+
+/* ---------------------------------------------------------------- 설정: rows, no cards */
+.v4-set > .pg-group { padding: 20px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--nc-line); background: none; }
+.pg-content.v4-set { gap: 0; padding-inline: var(--gut); }
+.v4-set > .pg-group.v4-rows { padding: 0; border-bottom: 0; }
+.v4-set .v4-rows > .setting { padding: 22px 0; border-top: 0; border-bottom: 1px solid var(--nc-line); }
+.v4-set .setting strong { font: 500 calc(16px * var(--fs, 1))/1.5 var(--sans); }
+.v4-set .segment { padding: 4px; border-radius: 10px; background: var(--nc-raised); }
+.v4-set .segment .tab { height: 40px; padding: 0 16px; border: 0; border-radius: 7px; font-size: calc(14.5px * var(--fs, 1)); }
+.v4-set .segment .tab.active { padding: 0 16px; border: 0; background: var(--nc-canvas); color: var(--nc-text); font-weight: 500; }
+.v4-set .ag-select { height: 46px; border-color: var(--nc-edge); border-radius: 10px; font-size: calc(14.5px * var(--fs, 1)); }
+.ag-list { border: 0; border-radius: 0; background: none; overflow: visible; }
+.ag-row { padding: 18px 0; }
+.ag-row.on { background: none; }
+.ag-row-top strong { font-size: calc(16px * var(--fs, 1)); }
+.ag-row-main > small { font-size: calc(13.5px * var(--fs, 1)); color: var(--nc-muted); }
+
+/* ---------------------------------------------------------------- one memory or skill, beside the list */
+.app:is(.memory-mode, .skills-mode) .panel > .detail { background: var(--nc-canvas); }
+.app:is(.memory-mode, .skills-mode) .detail .detail-bar { justify-content: flex-end; padding: 16px 16px 0; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-bar > span { visibility: hidden; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-close { width: 44px; height: 44px; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-close .icon { width: 22px; height: 22px; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-body { padding: 0 36px 32px; gap: 28px; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-body h2 { font: 600 calc(21px * var(--fs, 1))/1.5 var(--sans); }
+.app:is(.memory-mode, .skills-mode) .detail .detail-body h3 { font: 600 calc(14.5px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
+.app:is(.memory-mode, .skills-mode) .detail .detail-body :is(.lead, .facts, .v4s-lead, .v4s-facts, .quote) { font-size: calc(14.5px * var(--fs, 1)); line-height: 1.65; }
+.app:is(.memory-mode, .skills-mode) .detail .detail-body :is(.meta, .quote footer) { font-size: calc(13px * var(--fs, 1)); }
+.memory-mode .detail .detail-body .quote { padding: 18px 20px; border: 0; border-radius: 12px; background: var(--nc-raised); }
+.app:is(.memory-mode, .skills-mode) .detail .btn { min-height: 42px; padding: 0 16px; border-color: var(--nc-edge); border-radius: 10px; font-size: calc(14px * var(--fs, 1)); }
+.app:is(.memory-mode, .skills-mode) .detail .btn.ghost { border-color: transparent; }
+.app:is(.memory-mode, .skills-mode) .panel > .detail .detail-close { display: inline-grid; }
+.v4s-head { gap: 4px; }
+.v4s-namebar { width: 100%; }
+.v4s-say-item { padding: 16px 18px; border: 0; border-radius: 12px; background: var(--nc-pick); font: 500 calc(16px * var(--fs, 1))/1.5 var(--sans); }
+.v4s-switch { justify-content: space-between; }
+.v4s-switch > div { flex: 1; min-width: 0; }
+.v4s-switch > .switch { flex: none; }
+
+@media (min-width: 1181px) {
+  /* the detail stands beside the whole page, top to bottom, not under the title */
+  .app:is(.memory-mode, .skills-mode):not(.wide) .main { position: relative; padding-right: calc(var(--nc-detail-w) + 28px); }
+  .app:is(.memory-mode, .skills-mode):not(.wide) .panel > .detail { position: absolute; inset: 0 0 0 auto; width: var(--nc-detail-w); }
+  /* a page with its own side column (설정 › 에이전트 …) takes the room for both */
+  .app.keep-detail:not(.wide) .panel:has(> .detail > .v4-side:not(:empty)) { max-width: 1280px; }
+}
+@media (max-width: 1180px) { .panel > .detail { width: min(480px, 100vw); } }
+
+@media (max-width: 760px) {
+  .app { --gut: 4px; }
+  :root.rail-collapsed .app { grid-template-rows: 60px minmax(0, 1fr) auto; }
+  .main { padding: 6px 16px 0; }
+  .main > .page-head { margin-bottom: 6px; }
+  .main > .page-head h1 { font-size: calc(25px * var(--fs, 1)); }
+  .title-line { flex-wrap: wrap; row-gap: 6px; } /* longer languages: the buttons take a second line */
+  .page-head .head-actions { gap: 6px; }
+  .page-head .head-actions .btn, .mem-pops > .mem-pop > summary, .page-head .v4s-filter-btn { padding: 0 14px; white-space: nowrap; }
+  .mem-pops > .mem-more-pop > summary { padding: 0 6px; }
+  .app .page-head .v4s-bar > .btn:has(> .icon) { width: auto; padding: 0 16px; gap: 6px; font-size: calc(14.5px * var(--fs, 1)); }
+  .page-head .v4s-bar { position: static; }
+  .area-tabs, .rv-chips { gap: 20px; margin: 0; }
+  .area-tab { height: 48px; }
+  .mem-filter-line:has(> .mem-kind) { gap: 20px; }
+  :root.rail-collapsed .sidebar .brand { margin: 0; height: auto; padding-left: 20px; }
+  :root.rail-collapsed .sidebar .brand > .brand-mark { width: 20px; height: 18px; }
+  :root.rail-collapsed .rail-search .icon { width: 24px; height: 24px; }
+  :root.rail-collapsed .sidebar :is(.nav, .rail-settings) { background: var(--nc-canvas); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) { min-height: calc(68px + env(safe-area-inset-bottom)); color: var(--nc-muted); font: 400 calc(12px * var(--fs, 1))/16px var(--sans); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings).active { background: var(--nc-canvas); color: var(--nc-text); font-weight: 600; }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > .nav-ic { width: 24px; height: 24px; }
+  .app:is(.memory-mode, .skills-mode) .panel > .detail { width: 100vw; border-left: 0; }
+  .app:is(.memory-mode, .skills-mode) .detail .detail-body { padding: 0 20px 32px; }
+  .rv-chips + .rv-card { margin: 14px 0 4px; padding: 20px; }
+  .rv-act .btn { flex: 1 1 0; padding: 0 8px; min-height: 50px; }
+  .row.v4s-row .v4s-title { white-space: normal; }
+  .v4-set .setting:has(> .segment) { flex-direction: column; align-items: stretch; gap: 12px; }
+  .v4-set .segment .tab, .v4-set .segment .tab.active { flex: 1 1 auto; padding: 0 10px; justify-content: center; }
+}
+
+/* ---------------------------------------------------------------- every page keeps to the same column */
+.app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > *, .pg-content, .pg-content.v4-set:not(.v4-set-agents, .v4-set-categories), .app.home-plain .home-first { max-width: none; }
+.app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > :is(.controls, .chips, .stats) { width: auto; }
+.main:has(.v4-set-agents, .v4-set-categories) { --col: 1180px; }
+.set-more { border: 0; border-radius: 0; background: none; }
+.set-more-row, .set-more-row + .set-more-row { padding: 18px 0; border: 0; border-bottom: 1px solid var(--nc-line); }
+.set-more-row strong { font-size: calc(16px * var(--fs, 1)); }
+.set-more-row small { color: var(--nc-muted); }
+#app .main > .page-head, #app .main:has(.v4-set-categories) > .page-head { min-height: 48px; margin-bottom: 14px; }
+@media (max-width: 760px) {
+  /* a tool that waits for a login: what it is and its switch, then the reason and the button under it */
+  .cn-row:has(> .cn-mini) { display: flex; flex-wrap: wrap; }
+  .cn-row:has(> .cn-mini) > .cn-row-body { flex: 1 1 60%; }
+  .cn-row:has(> .cn-mini) .cn-row-meta { display: block; }
+  .cn-row:has(> .cn-mini) > .switch { order: 1; }
+  .cn-row:has(> .cn-mini) > .cn-badge { order: 2; margin-right: auto; }
+  .cn-row:has(> .cn-mini) > .cn-mini { order: 3; }
+}
+
+/* the page title says where you are, so the folded rail needs no second line for it */
+:root.rail-collapsed .main #location-bar { display: none; }
+@media (max-width: 760px) {
+  .palette .pal-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .palette .pal-tabs > * { flex: none; white-space: nowrap; }
+  .palette .pal-foot { display: none; } /* key hints */
+}

@@ -69,7 +69,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.locator(".virtual-list").waitFor();
     assert.ok(await page.locator("#table [data-id]").count() < 80);
     // The virtual list may swap its rows while it settles; a detached row reports an empty style.
-    await page.waitForFunction(() => { const row = document.querySelector(".virtual-item .row"); return row?.isConnected && getComputedStyle(row).borderBottomWidth === "1px"; });
+    await page.waitForFunction(() => { const row = document.querySelector(".virtual-item .row"); return row?.isConnected && getComputedStyle(row, "::after").height === "1px"; });
     assert.equal(await page.evaluate(() => window.listCalls.filter(c => c.name === "memories" && c.start).length), 7);
     await page.evaluate(() => { const table = document.querySelector("#table"); table.scrollTop = 0; });
     await page.locator('[data-id="memories-00000"]').focus();
@@ -102,7 +102,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     assert.equal(await page.locator(".rv-card").count(), 50);
     assert.ok((await page.locator(".rv").innerText()).includes("정하면 다음 것이 이어서 나와요."));
     await page.screenshot({ path: path.join(output, "candidates.png") });
-    // Skills: failure preserves rows, retry advances once; search never hides the remote cursor.
+    // Skills: failure preserves rows, retry advances once; the remote cursor stays.
     await page.locator('[data-menu="skills"]').click(); // Skills is one page: no tab to pick
     await page.locator(".v4s-row").first().waitFor();
     await page.evaluate(() => window.failCollection = "skills");
@@ -115,9 +115,6 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     for (let i = 0; i < 4; i++) await next("skills");
     assert.ok(await page.locator(".v4s-row").count() < 80);
     await page.screenshot({ path: path.join(output, "skills.png") });
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("not-loaded");
-    await next("skills");
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("");
     // 상태 lives in the 필터 bubble now: open it, pick the chip, close it again.
     async function pickState(label) {
       await page.locator(".v4s-filter-btn").first().click();
@@ -140,17 +137,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
       }
       throw new Error("Local display limit did not advance");
     }
-    // A late page may redraw controls, but cannot take focus/caret from typing.
-    await revealAll(); await page.evaluate(() => { window.holdCollection = "skills"; window.releaseCollection = null; });
-    await page.locator('[data-collection="skills"] button').click();
-    await page.waitForFunction(() => !!window.releaseCollection);
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("skills");
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).evaluate(node => node.setSelectionRange(2, 2));
-    await page.evaluate(() => { window.holdCollection = ""; window.releaseCollection(); });
-    await page.waitForFunction(() => document.querySelector("#controls input[aria-label='스킬 검색']")?.value === "skills");
-    assert.deepEqual(await page.evaluate(() => [document.activeElement.getAttribute("aria-label"), document.activeElement.selectionStart]), ["스킬 검색", 2]);
     // Pending next page must not repaint another screen or steal its focus.
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("");
     await revealAll(); await page.evaluate(() => { window.holdCollection = "skills"; window.releaseCollection = null; });
     await page.locator('[data-collection="skills"] button').click();
     await page.waitForFunction(() => !!window.releaseCollection);
@@ -161,7 +148,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     assert.deepEqual(errors, []);
     const report = { loadedMemories: 400, calls: await page.evaluate(() => window.listCalls) };
     fs.writeFileSync(path.join(output, "report.json"), JSON.stringify(report, null, 2));
-    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate cards and one decision per double click, new skill version checks, typing caret and late navigation.");
+    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate group pages, new skill version checks, late navigation.");
   } catch (error) { console.error(errors); console.error((await page.locator("body").innerText()).slice(-3500)); throw error; }
   finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

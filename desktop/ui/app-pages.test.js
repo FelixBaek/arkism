@@ -200,7 +200,7 @@ test("일반: keep running, the open shortcut, language and the alerts", async (
   back.value = "ko"; app.dom.fire(back, "change"); await app.settle();
   assert.equal(app.window.ArkismLook.get().lang, "ko");
   await settings("appearance"); // an older link still lands on the page
-  assert.match(text(app.$("#table")), /화면 언어.*테마.*글자 크기/);
+  assert.match(text(app.$("#table")), /글자 크기.*밝기.*화면 언어/);
   await settings("space"); await press("답에 안 드러난 기억 모으기");
   await press("더 보기");
   assert.deepEqual(app.$$(".set-more-row strong").map(text), ["역할별 모델", "기억 설정", "스킬 카테고리", "데이터와 개인정보", "정보"]);

@@ -43,7 +43,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
   const chats = [];
   globalThis.window = { matchMedia: () => ({ matches: wide }), ArkismAIChat: { button: (o) => { chats.push(o); return doc.createElement("button"); } } };
   const h = house(doc);
-  for (const id of ["controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
+  for (const id of ["head-actions", "controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
   doc.body.append(Object.assign(h.el("input"), { id: "search" }));
   doc.body.append(Object.assign(h.el("div"), { id: "change-bar" }));
   for (const id of ["change-apply", "change-revert"]) doc.body.append(Object.assign(h.el("button"), { id }));
@@ -157,9 +157,9 @@ test("list: filters, sort, copies, categories and the footer", async () => {
   assert.equal(s.doc.querySelector("#title-count").textContent, "120개");
   assert.equal(s.doc.querySelector("#controls .v4s-attn"), null, "a row carries its own badge; 필터 › 상태 lists them");
   // 필터 ⌄: one button opens grouped chips; counts stay, 0 is hidden; the picked chip is marked active.
-  assert.equal(s.doc.querySelectorAll("#controls select").length, 0);
+  assert.equal(s.doc.querySelectorAll("#head-actions select").length, 0);
   assert.equal(s.doc.querySelectorAll("#chips .chip").length, 0);
-  const bar = s.doc.querySelector("#controls .v4s-bar");
+  const bar = s.doc.querySelector("#head-actions .v4s-bar");
   assert.deepEqual(bar.querySelectorAll(".btn").map((b) => b.textContent), ["설치"]);
   const open = () => { const b = s.doc.querySelector(".v4s-filter-btn"); if (b.getAttribute("aria-expanded") !== "true") b.click(); return s.doc.querySelector(".v4s-pop"); };
   let pop = open();
@@ -204,7 +204,7 @@ test("list: filters, sort, copies, categories and the footer", async () => {
   assert.equal(s.state.skillDir, -1);
   const rows = s.doc.querySelectorAll("#table .v4s-row");
   assert.equal(rows.length, 4);
-  assert.match(rows[0].textContent, /개발첫 문장이다\./);
+  assert.match(rows[0].textContent, /^첫 문장이다\.alpha/);
   assert.match(rows[0].textContent, /보안 주의/);
   assert.match(rows[0].textContent, /5번/);
   assert.match(rows[3].textContent, /업데이트 있음/);
@@ -224,15 +224,6 @@ test("list: filters, sort, copies, categories and the footer", async () => {
   assert.ok(foot);
   await foot.querySelector("button").click();
   assert.ok(s.log.some((x) => x[0] === "more"));
-  // The search inside the panel keeps focus and caret across redraws.
-  const input = s.doc.querySelector("#controls .v4s-search input");
-  input.value = "Be"; input.selectionStart = 1; input.selectionEnd = 2; input.focus();
-  await input.fire("input");
-  assert.equal(s.state.query, "be");
-  s.v.renderSkills();
-  const again = s.doc.querySelector("#controls .v4s-search input");
-  assert.equal(s.doc.activeElement, again);
-  assert.equal(again.selectionEnd, 2);
   // Each sort key orders without error.
   for (const k of ["recent", "updated", "quality", "security", "agents", "unknown"]) { s.state.skillSort = k; s.state.skillDir = 0; s.v.renderSkills(); }
   s.state.openCopies.add("beta");
@@ -312,16 +303,16 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   await s.v.skillDetailV4(skills[0]);
   const d2 = s.doc.querySelectorAll(".detail")[1];
   assert.equal(d2.querySelector(".v4s-confirm"), null); // one apply bar: the change bar
-  assert.match(d2.textContent, /아래 바에서 적용을 눌러야 바뀌어요/);
+  assert.match(d2.textContent, /적용을 눌러야 바뀌어요/);
   assert.match(d2.querySelectorAll(".v4s-agent")[0].title, /예정을 취소해요/);
   assert.match(d2.textContent, /claude_code|Claude Code:3번/);
-  // 이 스킬 끄기 stages every shown agent off; 켜기 then stages them all back on (pending for a empties).
-  btn(d2.querySelector(".v4s-switch"), "이 스킬 끄기").click();
+  // the switch stages every shown agent off, and then stages them all back on (pending for a empties).
+  d2.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending].filter(([k]) => k.startsWith("a|")).map(([, w]) => w).every((w) => w === "block"), true);
   await s.v.skillDetailV4(skills[0]);
   const d3 = s.doc.querySelectorAll(".detail").at(-1);
   assert.match(d3.textContent, /지금은 어느 에이전트도 받지 않아요/);
-  btn(d3.querySelector(".v4s-switch"), "이 스킬 켜기").click();
+  d3.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending.keys()].filter((k) => k.startsWith("a|")), ["a|codex"]);
   s.state.pending.delete("a|codex");
   assert.equal(s.state.pending.size, 1);
@@ -372,7 +363,7 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   assert.equal(s.v.allowed(sk, "claude_code"), false);
   assert.equal(s.v.allowed({ ...sk, skill_compatibility: { claude_code: "supported" } }, "claude_code"), true);
   assert.equal(s.v.allowed({ ...sk, skill_compatibility: { claude_code: "supported" } }, "codex"), false);
-  assert.ok(btn(d.querySelector(".v4s-switch"), "이 스킬 켜기"));
+  assert.equal(d.querySelector(".v4s-switch .switch").getAttribute("aria-checked"), "false");
   assert.match(d.textContent, /폴더 검사 — · 95/);
   assert.match(d.textContent, /최근 60일 안 씀/);
   assert.match(d.textContent, /v1\.0 → v2\.0 있음/);
@@ -479,7 +470,7 @@ test("detail offers the quoted phrases of the description as things to say", asy
   await s.v.skillDetailV4(sk);
   const said = s.doc.querySelector(".detail");
   assert.deepEqual([...said.querySelectorAll(".v4s-say-item")].map((x) => x.querySelector("span").textContent), ["내 얼굴로 바꿔줘", "나로 만들어줘"]);
-  assert.equal(said.querySelector(".v4s-lead").textContent, "사진을 만들 때 쓴다.");
+  assert.equal(said.querySelector("h2").textContent, "사진을 만들 때 쓴다.");
 });
 
 test("detail lists the skills a version needs and warns about the missing ones", async () => {

@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="flow.css">
   <link rel="stylesheet" href="v4-gateway.css">
   <link rel="stylesheet" href="v4-overview.css">
+  <link rel="stylesheet" href="v5.css">
   <script src="look.js"></script>
   <script type="module" src="entry.mjs"></script>
 </head>
@@ -140,17 +141,17 @@
       <div class="rail-line"></div>
       <button id="search-toggle" class="rail-search" type="button" aria-label="검색" title="검색 (Ctrl K)"><svg class="icon" aria-hidden="true"><use href="#i-magnifying-glass"/></svg><span>검색</span><kbd>Ctrl K</kbd></button>
       <nav class="nav">
-        <button class="nav-item" data-menu="home" type="button"><svg class="ln nav-ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.25 6V2.25H6M12 2.25H15.75V6M15.75 12V15.75H12M6 15.75H2.25V12"/><circle cx="9" cy="9" r=".8625" fill="currentColor"/></svg><span>검토</span></button>
-        <button class="nav-item" data-menu="memory" type="button"><svg class="ln nav-ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 15.75L15.75 9L9 2.25L2.25 9L9 15.75ZM9 2.25V6M15.75 9H12M9 15.75V12M2.25 9H6M9 6L12 9M9 6L6 9M12 9L9 12M9 12L6 9"/></svg><span>Memory</span></button>
-        <button class="nav-item" data-menu="skills" type="button"><svg class="ln nav-ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M10.125 1.5L3.75 10.125H9L7.875 16.5L14.25 7.875H9L10.125 1.5Z"/></svg><span>Skills</span></button>
-        <button class="nav-item" data-menu="plugin" type="button"><svg class="ln nav-ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M6.75 1.5V5.25M11.25 1.5V5.25M4.5 5.25H13.5V9C13.5 11.4853 11.4853 13.5 9 13.5C6.51472 13.5 4.5 11.4853 4.5 9V5.25ZM9 13.5V16.5"/></svg><span>Plugins</span></button>
+        <button class="nav-item" data-menu="home" type="button"><svg class="icon nav-ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span>검토</span></button>
+        <button class="nav-item" data-menu="memory" type="button"><svg class="icon nav-ic" aria-hidden="true"><use href="#i-brain"/></svg><span>기억</span></button>
+        <button class="nav-item" data-menu="skills" type="button"><svg class="icon nav-ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span>스킬</span></button>
+        <button class="nav-item" data-menu="plugin" type="button"><svg class="icon nav-ic" aria-hidden="true"><use href="#i-puzzle-piece"/></svg><span>플러그인</span></button>
         <button class="nav-item" data-menu="agent" type="button" hidden><!-- FLOW 보류(2026-12-16): 워크플로우는 n8n으로 옮김. 화면 코드는 남겨 두고 메뉴에서만 숨김 --><svg class="ln nav-ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M5.625 2.625H12.375L9 7.875L5.625 2.625ZM1.5 9.75H7.125L4.3125 15L1.5 9.75ZM10.875 9.75H16.5L13.6875 15L10.875 9.75Z"/></svg><span>Flow</span></button>
         <button class="nav-item" data-menu="gallery" type="button" hidden><!-- GALLERY 보류(2026-10-20): 메뉴에서 숨김 --><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 11.994 2z"/></svg><span>GALLERY</span></button>
       </nav>
       <div class="rail-counts" hidden><output id="count-todo"></output> <output id="count-memories"></output> <output id="count-skills"></output> <output id="count-tools"></output> <output id="count-crew"></output> <output id="count-design"></output> <output id="count-image"></output> <output id="count-slide"></output></div>
       <div class="rail-space"></div>
       <div class="rail-foot">
-      <button id="settings-button" class="nav-item rail-settings" data-menu="settings" type="button"><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></button>
+      <button id="settings-button" class="nav-item rail-settings" data-menu="settings" type="button"><svg class="icon nav-ic" aria-hidden="true"><use href="#i-gear-six"/></svg><span>설정</span></button>
       <div class="rail-tools">
         <button id="status-toggle" class="rail-tool" type="button" aria-expanded="false" aria-controls="status-card" aria-label="Connection" title="Connection"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><i id="status-dot" class="dot" hidden></i><span id="status-badge" class="sr-only">자세히</span></button>
       </div>

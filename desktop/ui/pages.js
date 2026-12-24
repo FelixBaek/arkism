@@ -882,14 +882,15 @@ window.ArkismPages = (ctx) => {
       button("", "", "plus", () => pick({ zoom: cur.zoom + look.ZOOM_STEP })),
       button("기본값", "", null, () => pick({ zoom: 1 })));
     zoom.querySelectorAll("button").forEach((b, i) => { if (i < 2) b.setAttribute("aria-label", i ? "화면 크게" : "화면 작게"); });
-    const THEMES = [["system", "시스템"], ["dark", "어둡게"], ["light", "밝게"]], FONTS = [["sm", "작게"], ["md", "보통"], ["lg", "크게"], ["xl", "아주 크게"]];
+    const THEMES = [["system", "기기 설정대로"], ["light", "밝게"], ["dark", "어둡게"]], FONTS = [["sm", "작게"], ["md", "보통"], ["lg", "크게"], ["xl", "아주 크게"]];
     const langs = el("select", "ag-select");
     langs.setAttribute("aria-label", "화면 언어");
     langs.setAttribute("data-no-i18n", ""); // 언어 이름은 늘 그 언어로 보여 준다 (aria-label은 화면 문구라 번역된다)
     for (const [k, name] of look.languages) { const o = el("option", "", name); o.value = k; o.selected = k === cur.lang; langs.append(o); }
     langs.addEventListener("change", () => pick({ lang: langs.value }));
-    card.append(line("화면 언어", "", langs), line("테마", "", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
-      line("글자 크기", "", segment(FONTS, cur.font, (k) => pick({ font: k }))),
+    card.append(line("글자 크기", "", segment(FONTS, cur.font, (k) => pick({ font: k }))),
+      line("밝기", "", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
+      line("화면 언어", "", langs),
       line("화면 배율", "Ctrl + 와 Ctrl − 로도 바꿔요", zoom));
     return card;
   }
@@ -1834,7 +1835,7 @@ window.ArkismPages = (ctx) => {
   return {
     prefs, savePrefs, shownAgents, categoryOf, checkUpdate, logoOf, agentWanted, agentPaths: AGENT_PATHS,
     views: {
-      settings: { title: () => SETTINGS_TABS[state.settingsTab]?.[0] || "설정", sub: () => SETTINGS_TABS[state.settingsTab]?.[1] || "", head: () => [], render: renderSettings, keepDetail: true },
+      settings: { title: "설정", sub: () => SETTINGS_TABS[state.settingsTab]?.[1] || "", head: () => [], render: renderSettings, keepDetail: true },
       tokens: { title: "Arkism 토큰", sub: () => "이 앱 화면에 쓰는 색·글자·간격 값이에요. 부품 견본으로 실제 모양을 미리 볼 수 있어요.", head: () => [themeButton(), button("라이브러리로", "", null, () => go("design"))], render: renderDesign, keepDetail: true }
     }
   };

@@ -47,7 +47,7 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
   globalThis.document = doc;
   globalThis.window = { ArkismCatalog: { PRESETS: [{ id: "gh", name: "GitHub", how: "stdio" }, { id: "cf", name: "Cloudflare", how: "http" }] } };
   const h = house(doc);
-  for (const id of ["controls", "chips", "stats", "table"]) doc.body.append(Object.assign(h.el("div"), { id }));
+  for (const id of ["head-actions", "controls", "chips", "stats", "table"]) doc.body.append(Object.assign(h.el("div"), { id }));
   const calls = [], notices = [], log = [], watched = [];
   const state = { token: "t", toolTab: "mcp", toolAgent: "", toolCat: "all", toolStatus: "all", selected: null, scope: { project_id: "p" }, server: "local", data: { tools: data, skills: [], crew: [] } };
   const deps = {
@@ -61,7 +61,6 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
     headExtras: (x) => log.push(["head", x]),
     keepFocus: () => { log.push(["keep"]); return () => log.push("restored"); },
     shownAgents: () => AGENTS.slice(0, 3), agentsOff: [],
-    panelSearch: (ph) => { const w = h.el("div", "v4s-search"), i = h.el("input"); i.placeholder = ph; w.append(i); return w; },
     filterMenu: (key, groups) => Object.assign(h.el("div", "v4s-filter"), { key, groups }),
     barActions: () => [h.button("설치")],
     matches: () => true,
@@ -144,7 +143,7 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   assert.equal(s.state.selected, null); // nothing opens until a row is clicked (the detail is a popup)
   const rows = s.doc.querySelectorAll("#table .cn-row");
   assert.equal(rows.length, 6);
-  assert.match(rows[0].textContent, /깃허브 · 도구 7개/);
+  assert.match(rows[0].textContent, /깃허브github · 도구 7개/);
   assert.match(rows[0].textContent, /적용 대기/);
   assert.match(rows[1].textContent, /Codex 로그인 필요/);
   assert.match(rows[3].textContent, /다시 연결/);
@@ -170,17 +169,17 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   assert.match(dialogs(s).at(-1).textContent, /Codex · remote-broken/);
   dialogs(s).at(-1).close();
   // Agent filter: an agent the host does not read gets a note; an unknown one resets.
-  const menu = s.doc.querySelector("#controls .v4s-filter");
+  const menu = s.doc.querySelector("#head-actions .v4s-filter");
   assert.equal(menu.key, "mcp");
   assert.deepEqual(menu.groups.map((g) => g.title), ["카테고리", "상태", "에이전트"]);
   assert.deepEqual(menu.groups[2].chips.map((c) => `${c[0]} ${c[1]}`.trim()), ["모든 에이전트", "Claude Code 3", "Codex 2", "Gemini 0"]);
   assert.equal(menu.groups[1].chips.find((c) => c[2])[0], "전체");
   assert.equal(menu.groups[2].zero, true); // one chip per agent, Gemini 0 included
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#head-actions .btn").map((b) => b.textContent), ["설치"]);
   menu.groups[2].chips[3][3]();
   assert.equal(s.state.toolAgent, "gemini");
   s.v.renderTools();
-  assert.equal(s.doc.querySelector("#controls .v4s-filter").groups[2].set, true);
+  assert.equal(s.doc.querySelector("#head-actions .v4s-filter").groups[2].set, true);
   assert.match(s.doc.querySelector("#chips").textContent, /Gemini의 MCP 설정은 아직 읽지 않아요/);
   assert.match(s.doc.querySelector("#table").textContent, /조건에 맞는 항목이 없어요/);
   s.state.toolAgent = "kiro"; s.v.renderTools();
@@ -198,15 +197,14 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   s.state.toolTab = "plugin"; s.state.selected = null; s.v.renderTools();
   const prow = s.doc.querySelectorAll("#table .cn-row");
   assert.equal(prow.length, 2);
-  assert.equal(s.doc.querySelector("#controls .v4s-filter").key, "plugin");
-  assert.match(prow[0].textContent, /v1\.2/);
+  assert.equal(s.doc.querySelector("#head-actions .v4s-filter").key, "plugin");
   assert.match(prow[0].textContent, /스킬 1 · MCP 1 · hook 1/);
   assert.equal(s.state.selected, null);
   assert.equal(s.doc.querySelector("#stats").children.length, 0);
   // No report from the host.
   s.state.data.tools = null; s.v.renderTools();
   assert.match(s.doc.querySelector("#table").textContent, /MCP 목록을 불러오지 못했어요/);
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["arrows-clockwise다시 불러오기", "설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#head-actions .btn").map((b) => b.textContent), ["arrows-clockwise다시 불러오기", "설치"]);
   s.state.data.tools = tools();
   // Never collected: treated as stale.
   s.state.data.tools.collected_at = ""; s.state.toolTab = "mcp"; s.v.renderTools();

@@ -66,9 +66,6 @@ export function createMemoryList(deps) {
     return ["기억", `AI가 답할 때 참고하는 내용이에요.${rate === null ? "" : ` 전달한 기억 중 ${rate}%에서 기억이 답에 보였어요. 실제 활용 여부는 측정하지 않았어요.`}`, ""];
   }
 
-  // A 모아보기 panel draws its tabs (mem-seg) under the head, so the title would only repeat the open tab: app.js hides it.
-  const titleIsTab = () => Object.hasOwn(memPanels(), deps.memory.memTab);
-
   const catalogName = () => ({ candidate: "candidates", conflicted: "conflicted" }[deps.memory.memTab] || "memories");
   function memorySource() { deps.catalogQuery.ensure(catalogName()); return deps.catalogQuery.snapshot(catalogName()).items; }
 
@@ -163,11 +160,10 @@ export function createMemoryList(deps) {
     if (deps.memory.memTab === "removed" || deps.memory.memTab === "archived") { renderRemoved(); return; }
 
     const source = memorySource();
-    // toolbar: search, 필터, 더 보기, 기억 추가; a picked past day stays in sight so the list never looks like today's
-    const tools = deps.el("div", "mem-tools"), past = !!deps.memory.validAt;
+    // title row: 더 보기, 필터, 추가 (찾기 is the 통합 검색 above); a picked past day stays in sight so the list never looks like today's
+    const past = !!deps.memory.validAt;
+    deps.memory.query = ""; // typed on another list, and no box here shows it
     const view = VIEWS.some(([k]) => k === deps.memory.memView) ? deps.memory.memView : "list";
-    tools.append(memSearch());
-    if (past) tools.append(whenPick());
     // 필터: 태그 · 저장소 · 출처 · 정렬 · 시점
     const filters = [], facets = deps.catalogQuery.snapshot("memories").facets;
     const [tagEdit, ...tagPicked] = tagControls();
@@ -196,18 +192,18 @@ export function createMemoryList(deps) {
       ...LOOK_MENU.map((k) => menuItem(MEM_LOOK.find(([id]) => id === k)[1], () => deps.go("memories", k))),
       ...(deps.state.caps?.actions?.review_decide ? [menuItem("지운 기억", () => deps.go("memories", "removed")), menuItem("보관된 기억", () => deps.go("memories", "archived"))] : [])];
     const pops = deps.el("span", "mem-pops"); // the two menus wrap as one
+    pops.append(popMenu("더 보기", "mem-more-pop", ...pages));
     if (filters.length) {
       const pop = popMenu("필터", "mem-filter-pop", ...filters), on = [deps.memory.repo, deps.memory.savedFrom].filter(Boolean).length;
       if (on) pop.querySelector("summary").append(deps.el("output", "", String(on))); // a choice hidden in the menu still says it is on
       pops.append(pop);
     }
-    pops.append(popMenu("더 보기", "mem-more-pop", ...pages));
-    tools.append(pops, deps.button("기억 추가", "primary small", null, deps.openMemoryAdd));
+    deps.$("#head-actions").replaceChildren(pops, deps.button("추가", "primary", "plus", deps.openMemoryAdd));
 
     // An older server sends no kind facets: 전체 shows the total, the kinds no number rather than 0. Only the open tab shows its count.
     const snap = deps.catalogQuery.snapshot("memories"), counts = snap.facets.kinds;
     const chips = [["all", "전체", counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : snap.total ?? ""], ...Object.keys(deps.KINDS).map((k) => [k, deps.kindLabel(k), counts ? counts[k] || 0 : ""])];
-    deps.$("#controls").replaceChildren(tools);
+    deps.$("#controls").replaceChildren(...(past ? [whenPick()] : []));
     // the kinds are one line; picked tags show under them, each with its own ×
     const kinds = filterGroup("카테고리", ...chips.map(([k, label, num]) => {
       const on = deps.memory.kind === k, c = deps.el("button", `chip mem-kind${on ? " active" : ""}`); c.type = "button";
@@ -221,13 +217,34 @@ export function createMemoryList(deps) {
     const items = source; // Already filtered and ordered across the server catalog.
     if (view === "timeline" && items.length) { drawTimeline(items, snap, past); return; }
     const tpl = "minmax(0,1fr) auto";
-    const shown = memPage(items);
-    drawRows(shown, (m) => past
-      ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
-      : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.ago(m.created_at)]), memBadge(m)], deps.renderDetail));
+    const shown = memPage(items), heads = !past && deps.memory.sort !== "used" ? periodHeads(shown) : new Map();
+    drawRows(shown, (m) => {
+      const r = past
+        ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
+        : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.ago(m.created_at)]), memBadge(m)], deps.renderDetail);
+      if (!heads.has(m.id)) return r;
+      const group = deps.el("div", "mem-period");
+      group.append(deps.el("h2", "", heads.get(m.id)), r);
+      return group;
+    });
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
     if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || deps.memory.savedFrom || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
     memMore(items.length, shown.length);
+  }
+
+  // 이번 주 · 12월 · 2025년 12월: a small heading over the first row of each stretch of time.
+  function periodHeads(items) {
+    const heads = new Map(), now = new Date(), week = now.getTime() - 7 * 86400000;
+    const times = items.map((m) => Date.parse(m.created_at || "")).filter(Number.isFinite);
+    if (times.some((t, i) => i && t > times[i - 1])) return heads; // not newest first (a search, pinned rows): no stretches to name
+    let last = "";
+    for (const m of items) {
+      const at = new Date(m.created_at || "");
+      if (Number.isNaN(at.getTime())) continue;
+      const name = at.getTime() >= week ? "이번 주" : new Intl.DateTimeFormat(globalThis.ArkismI18n?.locale() || "ko-KR", at.getFullYear() === now.getFullYear() ? { month: "long" } : { year: "numeric", month: "long" }).format(at);
+      if (name !== last) heads.set(m.id, last = name);
+    }
+    return heads;
   }
 
   // 타임라인 draws every loaded memory (no 50-row reveal) and loads older pages at its bottom end. A stored view it no
@@ -516,7 +533,6 @@ export function createMemoryList(deps) {
     get restore() { return restore; },
     get memSelect() { return memSelect; },
     get memTitle() { return memTitle; },
-    get titleIsTab() { return titleIsTab; },
     get reloadMemories() { return reloadMemories; },
     get renderMemories() { return renderMemories; },
     get resolveConflict() { return resolveConflict; },

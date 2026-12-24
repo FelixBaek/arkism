@@ -62,17 +62,14 @@ fs.mkdirSync(output,{recursive:true});
     },{data});
     await page.goto("https://arkism.fixture/", {waitUntil:"commit",timeout:30000});
     await page.waitForFunction(()=>document.querySelector("#app")?.inert===false&&document.querySelector("#count-memories")?.textContent,undefined,{timeout:30000});
-    const memorySearch = page.getByRole("searchbox", {name:"기억 검색", exact:true});
-    const skillSearch = page.getByRole("searchbox", {name:"스킬 검색", exact:true});
-    await page.locator('[data-menu="memory"]').click();
-    await memorySearch.fill("memory-only");
-    await page.locator('[data-menu="skills"]').click();
-    await skillSearch.waitFor();
-    assert.equal(await skillSearch.inputValue(), "", "memory search leaked into skills");
-    await skillSearch.fill("skill-only");
-    await page.locator('[data-menu="memory"]').click();
-    await memorySearch.waitFor();
-    assert.equal(await memorySearch.inputValue(), "", "skill search leaked into memories");
+    // no list draws a search box of its own: the magnifier opens the one search over everything
+    for (const menu of ["memory","skills","plugin"]) {
+      await page.locator(`[data-menu="${menu}"]`).click();
+      assert.equal(await page.locator("#controls, #head-actions").getByRole("searchbox").count(),0,`${menu} has its own search box`);
+    }
+    await page.locator("#search-toggle").click();
+    await page.locator(".pal-input").waitFor();
+    await page.keyboard.press("Escape");
     // 지식 left the menu (its code stays, covered by desktop/ui/knowledge.test.js), so this walk no longer pages its sources.
     await page.locator('[data-menu="memory"]').click();
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent("arkism:open-overview-window",{detail:{wide:"active"}})));

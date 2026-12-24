@@ -23,7 +23,7 @@ function setup() {
   const h = dom.helpers(document);
   const main = h.el("div", "main"), head = h.el("div", "page-head");
   main.append(head);
-  for (const id of ["controls", "chips", "stats", "table"]) { const n = h.el("div"); n.id = id; main.append(n); }
+  for (const id of ["head-actions", "controls", "chips", "stats", "table"]) { const n = h.el("div"); n.id = id; main.append(n); }
   const search = h.el("input"); search.id = "search"; search.value = "";
   document.body.append(main, search);
   const log = [], stored = {}, snaps = {}, calls = [];
@@ -59,20 +59,19 @@ async function page(env) {
   return { api, draw: () => api.renderMemories() };
 }
 
-test("더 보기 switches between the list and the days, is remembered, and keeps search, kind tabs and 필터", async () => {
+test("더 보기 switches between the list and the days, is remembered, and keeps kind tabs and 필터", async () => {
   const env = setup(), { draw } = await page(env);
-  const item = (label) => env.document.querySelectorAll("#controls .mem-more-pop button").find((b) => b.textContent === label);
+  const item = (label) => env.document.querySelectorAll("#head-actions .mem-more-pop button").find((b) => b.textContent === label);
   draw();
   assert.equal(env.document.querySelectorAll("#table .row").length, MEMS.length, "목록 is the plain list");
-  env.deps.memory.query = "같은"; env.deps.memory.kind = "lesson";
+  env.deps.memory.kind = "lesson";
   item("날짜별로 보기").click();
   assert.equal(env.deps.memory.memView, "timeline");
   assert.equal(env.stored["arkism.memView"], "timeline", "the choice is stored");
-  assert.deepEqual([env.deps.memory.query, env.deps.memory.kind], ["같은", "lesson"], "switching keeps the filters");
+  assert.equal(env.deps.memory.kind, "lesson", "switching keeps the filters");
   draw();
-  assert.ok(env.document.querySelector("#controls .panel-search"), "search stays");
   assert.ok(env.document.querySelector("#chips .mem-kind.active"), "kind tabs stay");
-  const filter = env.document.querySelector("#controls .mem-filter-pop");
+  const filter = env.document.querySelector("#head-actions .mem-filter-pop");
   assert.ok(filter, "필터 stays");
   assert.equal(filter.querySelector('select[aria-label="정렬"]'), null, "sorting means nothing on a timeline");
   assert.ok(env.document.querySelector("#table .mem-page-tl"));

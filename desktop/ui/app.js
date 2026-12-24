@@ -765,7 +765,7 @@ export function startApp() {
   let shell = null; // shell.js: left menus and area tabs, set up once the screens exist
   const views = {
     todo: { title: () => todoTitle(), sub: () => todoSub(), count: () => todoCount() },
-    memories: { title: () => memoryList.memTitle()[0], sub: () => memoryList.memTitle()[1], count: () => memoryList.memTitle()[2], titleIsTab: () => memoryList.titleIsTab() },
+    memories: { title: () => memoryList.memTitle()[0], sub: () => memoryList.memTitle()[1], count: () => memoryList.memTitle()[2] },
     skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id))?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || "스킬"),
       sub: () => ({ improve: "개선안 만들기 → 기존 버전과 비교 → 검토·승인 → 실제 작업에 시험 적용 순서로 진행해요.",
         install: "저장소 주소를 넣으면 안에 있는 스킬을 보여 줘요. 받은 파일은 실행하지 않아요." }[state.skillPage?.kind] || "에이전트가 일할 때 꺼내 쓰는 작업 방법이에요.") },
@@ -774,7 +774,7 @@ export function startApp() {
       title: () => (state.promptRun ? `프롬프트 실행${(state.data.prompts.find((x) => x.id === state.promptRun)?.image_prompt.engine || "").startsWith("comfyui") ? " · ComfyUI" : ""}` : state.imageTab === "slide" ? "슬라이드 프롬프트" : "이미지 프롬프트"),
       sub: () => (state.promptRun ? "변수 값을 채우고 바로 만들거나, ComfyUI 워크플로우로 보내요." : state.imageTab === "slide" ? "발표·보고용 슬라이드 프롬프트와 만드는 스크립트를 모아 둬요. 카드를 고르면 오른쪽에서 고치고 바로 만들 수 있어요." : "자주 쓰는 이미지 프롬프트를 예시 이미지와 함께 모아 둬요. 모델과 카테고리로 골라 보세요.")
     },
-    tools: { title: () => (state.toolTab === "plugin" ? "플러그인" : "도구 서버(MCP)"), sub: () => (state.toolTab === "plugin" ? "플러그인은 스킬 + MCP + 명령을 한 번에 설치하는 묶음이에요." : "에이전트가 쓰는 외부 도구 서버예요. 플러그인은 스킬·MCP를 묶어서 한 번에 설치해요.") }
+    tools: { title: "플러그인", sub: () => (state.toolTab === "plugin" ? "플러그인은 스킬 + MCP + 명령을 한 번에 설치하는 묶음이에요." : "에이전트가 쓰는 외부 도구 서버예요. 플러그인은 스킬·MCP를 묶어서 한 번에 설치해요.") }
   };
   // Everything worth a look, most urgent first; the first three become "지금 할 일".
   // ---------------------------------------------------------------- 할 일: 새 스킬 제안 · 비슷한 스킬 · 안 쓰는 스킬
@@ -1385,7 +1385,7 @@ export function startApp() {
     renderStatusCard();
     const v = views[state.view];
     $("#title").textContent = typeof v.title === "function" ? v.title() : v.title;
-    $("#title").classList.toggle("sr-only", $("#title").textContent === $("#area-tabs").dataset.active || !!v.titleIsTab?.()); // the tab already names it; screen readers keep the heading
+    $("#title").classList.toggle("sr-only", !["tools", "settings"].includes(state.view) && $("#title").textContent === $("#area-tabs").dataset.active); // the tab already names it; screen readers keep the heading
     $("#title-count").textContent = typeof v.count === "function" && !state.loading && !$("#title").classList.contains("sr-only") ? v.count() : ""; // a hidden title takes its count along; the tab badge shows it
     const bare = !state.loading && (typeof v.bare === "function" ? v.bare() : !!v.bare); // the rail and tabs already name the screen
     $(".main > .page-head").classList.toggle("bare", bare);
@@ -1670,10 +1670,10 @@ export function startApp() {
     const start = page.kind === "home" && !lost ? homeStart.checklist() : null;
     const parts = [...(lost ? [lost] : []), ...(start ? [start] : [])];
     if (!state.selected) {
-      // one column: what is broken, the cards to decide, then a closed line with what can wait
+      // one column: the cards to decide, what else is waiting, then a closed line with what can wait
       const rows = now.filter((t) => !INBOX.has(t.id)), cards = inbox.draw(), menus = menuRows();
       const waiting = !cards && now.some((t) => INBOX.has(t.id)); // counted, still loading
-      parts.push(...(rows.length ? [firstList(rows)] : []), cards || el("p", "rv-none", waiting ? "불러오는 중…" : "지금 정할 것은 없어요."));
+      parts.push(cards || el("p", "rv-none", waiting ? "불러오는 중…" : "지금 정할 것은 없어요."), ...(rows.length ? [firstList(rows)] : []));
       if (rest.length || menus) {
         const later = el("details", "rv-later");
         later.append(el("summary", "", "천천히 봐도 되는 것"), ...(rest.length ? [restList(rest)] : []), ...(menus ? [menus] : []));
@@ -1915,6 +1915,7 @@ export function startApp() {
   });
 
   const skillViews = createSkillViews({
+    get switchButton() { return switchButton; },
     get $() { return $; },
     get barActions() { return barActions; },
     get compareCatalog() { return compareCatalog; },
@@ -2035,6 +2036,7 @@ export function startApp() {
   });
 
   const toolViews = createToolViews({
+    get switchButton() { return switchButton; },
     get $() { return $; },
     get AGENT_SYNC() { return skillViews.AGENT_SYNC; },
     get agentLogo() { return agentLogo; },
@@ -2066,18 +2068,16 @@ export function startApp() {
     get filterMenu() { return skillViews.filterMenu; },
     get barActions() { return barActions; },
     get compareCatalog() { return compareCatalog; },
-    get panelSearch() { return skillViews.panelSearch; },
     get keepFocus() { return skillViews.keepFocus; },
     get state() { return state; },
     get tauri() { return tauri; }
   });
 
   // ---------------------------------------------------------------- detail
-  // TOOLS › 스킬·플러그인·MCP open an item in the crew popup frame (crew-popup.js) instead of the right panel.
-  // The skill pages (설치, 개선 단계) keep the right panel: it explains the page, not an item.
-  // 기억: the list takes the whole width until one is picked; the panel then opens beside it.
-  const plainList = () => state.view === "memories" && ["active", "removed", "archived"].includes(state.memTab) && !state.selected;
-  const popupDetail = () => state.view === "tools" || (state.view === "skills" && !state.skillPage);
+  // 플러그인·MCP open an item in the crew popup frame (crew-popup.js) instead of the right panel.
+  // 기억 · 스킬: the list takes the whole width until one is picked; the panel then opens beside it.
+  const plainList = () => !state.selected && (state.view === "memories" ? ["active", "removed", "archived"].includes(state.memTab) : state.view === "skills" && !state.skillPage);
+  const popupDetail = () => state.view === "tools";
   let itemPop = null;
   function detailShell(label) {
     if (popupDetail()) {
@@ -2096,6 +2096,12 @@ export function startApp() {
     const body = el("div", "detail-body");
     d.replaceChildren(bar, body);
     return body;
+  }
+  function switchButton(on, label, onClick) {
+    const b = el("button", "switch"); b.type = "button";
+    b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", label);
+    b.append(el("i")); b.addEventListener("click", onClick);
+    return b;
   }
   function section(title, aside) {
     const s = el("section", "section");
@@ -2128,7 +2134,7 @@ export function startApp() {
     const id = state.selected;
     // Nothing is picked (a filter or a chip cleared it): in a narrow window the drawer would cover the list with the overview.
     if (!id && state.view !== "todo") $("#app").classList.remove("detail-open");
-    if (state.view === "memories") $("#app").classList.toggle("wide", plainList());
+    if (["memories", "skills"].includes(state.view)) $("#app").classList.toggle("wide", plainList());
     if (state.view === "todo") {
       if (state.start) return home.startDetail();
       const t = id && todoItems().find((x) => x.id === todoKey(id));
@@ -2153,7 +2159,8 @@ export function startApp() {
     if (state.view === "skills") {
       if (state.skillPage) return skillViews.skillPageDetail();
       const s = catalogQuery.record(id) || [...trashed(), ...state.data.skills].find((x) => `skill:${x.id}` === id);
-      return s ? skillViews.skillDetailV4(s) : itemPop?.dialog.close();
+      if (s) return skillViews.skillDetailV4(s);
+      $("#detail").replaceChildren(); return;
     }
     if (state.view === "memories" && id) {
       const all = [...state.data.memories, ...memoryPaging.memoryResults.snapshot().items, ...state.data.candidates, ...state.data.conflicted];

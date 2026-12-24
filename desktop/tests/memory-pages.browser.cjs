@@ -52,11 +52,6 @@ const ui=path.resolve(process.env.ARKISM_UI_DIRECTORY||path.resolve(__dirname,'.
   await page.evaluate(()=>window.failNextPage=true);await page.getByRole('button',{name:'더 보기',exact:true}).click();
   await page.getByRole('button',{name:'다시 불러오기',exact:true}).waitFor();assert.equal(await page.locator('#table [data-id]').count(),100);
   await page.getByRole('button',{name:'다시 불러오기',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('#table [data-id]').length===150);
-  await page.getByRole('searchbox',{name:'기억 검색',exact:true}).fill('rare');
-  await page.locator('#table').getByText('RARE outside first page',{exact:true}).waitFor();assert.equal(await page.locator('#table [data-id]').count(),1);
-  await page.locator('#table').getByText('RARE outside first page',{exact:true}).click();
-  assert.match(await page.locator('#detail h2').innerText(),/RARE outside first page/);
-  await page.getByRole('searchbox',{name:'기억 검색',exact:true}).fill('');
   await page.locator('.mem-kind').filter({hasText:'결정'}).click();
   await page.waitForFunction(()=>window.memoryCalls.some(c=>c.kind==='decision')&&document.querySelectorAll('#table [data-id]').length===50);
   await page.locator('#table [data-id]').first().click();await page.locator('#detail h2').waitFor();

@@ -503,28 +503,28 @@ test("helpers: stat, ago, originOf and opening an intelligence record", async ()
   await home();
 });
 
-test("a skill's detail opens in a popup with the PC links, checks and repository, and asks the server to check again", async () => {
+test("a skill's detail opens beside the list with the PC links, checks and repository, and asks the server to check again", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
   assert.ok(app.$("#app").classList.contains("wide")); // the list takes the full width
-  assert.equal(app.$("dialog.item-pop[open]"), null); // nothing opens until a row is clicked
+  assert.equal(app.$("#detail").textContent, ""); // nothing opens until a row is clicked
   for (const name of [/code-review/, /writing-style/, /commit-and-push/]) {
     const r = byText(".v4s-row", name);
     if (!r) continue;
     await app.click(r, 500);
-    assert.ok(app.$("dialog.item-pop[open] .v4s-name"), "the skill opens in the popup");
-    const check = byText("dialog.item-pop button", /업데이트 확인/);
+    assert.ok(app.$("#detail .v4s-name"), "the skill opens beside the list");
+    const check = byText("#detail button", /업데이트 확인/);
     if (check) {
       await app.click(check, 500);
-      assert.match(t(app.$("dialog.item-pop .dlg-notice")), /확인을 요청했어요/); // an open popup shows the notice inside
+      assert.match(t(app.$("#notice")), /확인을 요청했어요/);
       hook = (a) => (a.path === "/v1/agent_tools/requests" ? json(500, { error: "x" }) : null);
-      const again = byText("dialog.item-pop button", /업데이트 확인/);
-      if (again && !again.disabled) { await app.click(again, 500); assert.match(t(app.$("dialog.item-pop .dlg-notice")), /요청하지 못했어요/); }
+      const again = byText("#detail button", /업데이트 확인/);
+      if (again && !again.disabled) { await app.click(again, 500); assert.match(t(app.$("#notice")), /요청하지 못했어요/); }
       hook = () => null;
     }
   }
-  assert.ok(app.$("dialog.item-pop .pc-link"));
-  assert.equal(app.$$("dialog.item-pop").length, 1); // later rows reuse the one popup
-  app.$("dialog.item-pop").close(); await app.settle(100);
+  assert.ok(app.$("#detail .pc-link"));
+  assert.equal(app.$("dialog.item-pop"), null);
+  await app.click("#detail .detail-close", 100);
   assert.equal(app.$(".v4s-row.selected"), null); // closing it drops the selection
   await home();
 });
@@ -544,7 +544,7 @@ test("TOOLS › MCP lists full width and opens a server in the popup; leaving th
 
 test("스킬 필터 bubble stays open across a pick and closes on Esc or an outside click", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
-  const open = () => app.click(app.$("#controls .v4s-filter-btn"), 100);
+  const open = () => app.click(app.$("#head-actions .v4s-filter-btn"), 100);
   await open();
   assert.ok(app.$(".v4s-pop"));
   await app.click([...app.document.querySelectorAll(".v4s-pop .chip")].find((c) => /이름 순/.test(c.textContent)), 300);
@@ -560,8 +560,7 @@ test("스킬 필터 bubble stays open across a pick and closes on Esc or an outs
 
 test("설치 in the TOOLS toolbar lists every install flow, the tab's kind first, and runs the picked one", async () => {
   deps.ArkismHome.go("tools"); await app.settle(1000);
-  assert.equal(app.$("#head-actions").children.length, 0); // 새로고침 · 설치 moved into the list toolbar
-  await app.click(byText("#controls .v4s-bar .btn", /설치/), 200);
+  await app.click(byText("#head-actions .v4s-bar .btn", /설치/), 200);
   const pop = app.$("dialog.install-pop[open]");
   assert.deepEqual([...pop.querySelectorAll(".install-group h3")].map((h) => h.textContent), ["MCP 서버", "스킬", "플러그인"]);
   assert.equal(pop.querySelectorAll("button.install-way").length, 3); // the plugin way is a note: it installs in Claude Code
@@ -614,7 +613,7 @@ test("the legacy team route opens FLOW with no separate meetings tab", async () 
 });
 
 // 비슷한 스킬 비교 sits at the end of 필터
-const compare = async (ms) => { await app.click(".v4s-filter-btn", 50); await app.click(byText("#controls .v4s-pop-foot button", /비슷한 스킬 비교/), ms); };
+const compare = async (ms) => { await app.click(".v4s-filter-btn", 50); await app.click(byText("#head-actions .v4s-pop-foot button", /비슷한 스킬 비교/), ms); };
 test("Tools compares across catalog pages on demand and retries the failed page before showing a pair", async tc => {
   async function waitForComparison(condition) {
     const deadline = Date.now() + 5000;

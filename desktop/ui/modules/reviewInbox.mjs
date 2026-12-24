@@ -63,9 +63,9 @@ export function createReviewInbox(deps) {
     if (merge?.target && merge.action !== "store") card.append(quote(merge.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", merge.target.text));
     if (!canDecide()) return card;
     const drop = like || merge?.action === "skip";
-    card.append(act(together && button("하나로 합치기", "primary", null, () => run(c.id, card, () => merge.accept())),
+    card.append(act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, card, () => deps.decide(c, "reject", DROPPED))), edit(c.id, c.text),
       button(together ? "따로 저장" : "저장", together || drop ? "" : "primary", null, () => run(c.id, card, () => deps.decide(c, "approve", ""))),
-      edit(c.id, c.text), button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, card, () => deps.decide(c, "reject", DROPPED)))));
+      together && button("하나로 합치기", "primary", null, () => run(c.id, card, () => merge.accept()))));
     return card;
   }
 

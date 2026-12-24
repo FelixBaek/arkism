@@ -81,7 +81,7 @@ window.ArkismShell = (ctx) => {
     // 현재 위치 (shown while the rail is folded): the menu, then the open tab when the menu has more than one
     const where = [el("span", "", $(`.nav-item[data-menu="${key}"] span`)?.textContent || MENUS[key].label)];
     const tab = MENUS[key].tabs.length > 1 && MENUS[key].tabs.find((t) => t[3]());
-    if (tab) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
+    if (tab && tab[1] !== where[0].textContent) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
     $("#location-bar").replaceChildren(...where);
     const left = box.scrollLeft;
     box.replaceChildren(...tabs.map(([id, , open, active, n]) => {
@@ -91,7 +91,7 @@ window.ArkismShell = (ctx) => {
       t.setAttribute("role", "tab");
       t.setAttribute("aria-selected", String(active()));
       t.append(window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + id));
-      const num = active() && n?.(); // the count sits only on the open tab, never as a line under the tabs
+      const num = (active() || key === "plugin") && n?.(); // the count sits on the open tab; 플러그인 · 도구 서버 are two lists, so both say how many
       if (num) t.append(el("output", "", num));
       t.addEventListener("click", () => { state.menu = key; open(); });
       return t;
