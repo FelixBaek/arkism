@@ -6506,7 +6506,9 @@
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Le nouveau serveur n'a pas démarré correctement. La base de données avait déjà changé : la nouvelle version a été conservée au lieu de revenir en arrière. Consultez le journal du serveur.",
  "접속 토큰으로 로그인": "Se connecter avec un jeton d’accès",
  "이 탭을 닫으면 다시 로그인해야 해요.": "Si vous fermez cet onglet, vous devrez vous reconnecter.",
- "태그 고르기": "Choisir des étiquettes"
+ "태그 고르기": "Choisir des étiquettes",
+ "이렇게 말해 보세요": "Essayez de dire",
+ "내보내기와 삭제": "Exporter et supprimer"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7746,7 +7748,8 @@
  "{0}개는 저장하지 못했어요.": "{0} n'ont pas pu être enregistrés.",
  "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "Les fichiers installés diffèrent du serveur en cours d'exécution. Rien n'a été changé. Redémarrez {0} sur le serveur, puis relancez la mise à jour.",
  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Le nouveau serveur n'a pas démarré et le retour en arrière a aussi échoué. Consultez d'abord le journal du serveur. Si la structure de la base n'a pas changé, vous pouvez restaurer les anciens fichiers depuis {0}. Si elle a changé, ils ne démarreront pas : relancez la mise à jour vers la nouvelle version.",
- "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Cette page web est connectée à ce serveur ({0})."
+ "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Cette page web est connectée à ce serveur ({0}).",
+ "{0} 스킬로 도와줘": "Aide-moi avec la compétence {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

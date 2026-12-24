@@ -359,7 +359,7 @@ export function createSkillViews(deps) {
     const meta = deps.el("div", "v4s-meta");
     const cat = deps.pages.categoryOf(sk)?.name;
     if (cat) meta.append(deps.el("span", "v4s-cat", cat));
-    if (sk.description) meta.append(deps.raw(deps.el("span", "v4s-desc", firstSentence(sk.description))));
+    if (sk.description) meta.append(deps.raw(deps.el("span", "v4s-desc", shortLine(sk))));
     if (!i && copies.length > 1) {
       const c = deps.el("button", `copy-chip${open ? " open" : ""}`, `같은 이름 ${copies.length}개`); c.type = "button";
       c.title = open ? "접기" : "경로가 다른 같은 이름 스킬을 펼쳐요";
@@ -370,7 +370,7 @@ export function createSkillViews(deps) {
     cell.append(meta);
     const u = useOf(sk);
     const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : u ? `${u.count}번 씀` : "안 씀");
-    const side = [skillBadge(sk), agentDots(sk), uses].filter(Boolean);
+    const side = [skillBadge(sk), blockedAny(sk) ? agentDots(sk) : null, uses].filter(Boolean); // every agent can use it: no need to list them
     const r = deps.row(`skill:${sk.id}`, "", [cell, ...side], deps.renderDetail);
     r.classList.add("v4s-row");
     if (i) r.classList.add("copy");
@@ -497,11 +497,42 @@ export function createSkillViews(deps) {
     return s;
   }
 
+  // A section that starts folded: only its name shows until the owner opens it.
+  function skFold(title) {
+    const s = deps.el("details", "v4s-sec v4s-fold");
+    const h = deps.el("summary", "v4s-sec-head"); h.append(deps.el("h3", "", title));
+    s.append(h);
+    return s;
+  }
+
+  // 이렇게 말해 보세요: what to say to an agent. The phrases are the ones quoted in the skill's own description,
+  // so nothing is made up; a description without any gets the plain "use this skill" line.
+  function skillPhrases(sk) {
+    const quoted = [...(sk.description || "").matchAll(/["“]([^"“”\n]{2,60})["”]/g)].map((m) => m[1].trim()).filter((t) => /[가-힣]/.test(t));
+    return [...new Set(quoted)].slice(0, 4);
+  }
+  function skillSaySection(sk) {
+    const sec = skSection("이렇게 말해 보세요");
+    const list = deps.el("div", "v4s-say");
+    const phrases = skillPhrases(sk);
+    for (const text of phrases.length ? phrases : [`${sk.name} 스킬로 도와줘`]) {
+      const b = deps.el("button", "v4s-say-item"); b.type = "button"; b.title = "복사";
+      const words = deps.el("span", "", text);
+      b.append(phrases.length ? deps.raw(words) : words, deps.icon("copy"));
+      b.addEventListener("click", () => { Promise.resolve().then(() => b.ownerDocument.defaultView.navigator.clipboard.writeText(words.textContent)).then(() => deps.notice("복사했어요."), () => deps.notice("복사하지 못했어요.")); });
+      list.append(b);
+    }
+    sec.append(list);
+    return sec;
+  }
+  // The lead is the plain part of the description: the quoted phrases already have their own section.
+  const skillLead = (sk) => (skillPhrases(sk).length ? shortLine(sk) : sk.description);
+
   // 필요한 스킬: the skills this version declares in its front matter (requires, recommends). A skill with
   // no active version in this space is flagged: load_skill cannot bring it along until it is added.
   function skillDependencySection(sk) {
     const missing = new Set(sk.missing_dependencies || []);
-    const sec = skSection("필요한 스킬");
+    const sec = missing.size ? skSection("필요한 스킬") : skFold("필요한 스킬"); // a missing one must be seen
     sec.append(skFacts(sk.dependencies.map((d) => {
       const v = deps.el("span", "");
       v.append(deps.el("span", "", d.relation === "requires" ? "먼저 필요" : "함께 쓰면 좋음"));
@@ -589,7 +620,7 @@ export function createSkillViews(deps) {
     const titleRow = deps.el("div", "v4s-namebar");
     titleRow.append(deps.raw(deps.el("h2", "v4s-name", sk.name)));
     top.append(titleRow);
-    if (sk.description) top.append(deps.raw(deps.el("p", "v4s-lead", sk.description)));
+    if (sk.description) top.append(deps.raw(deps.el("p", "v4s-lead", skillLead(sk))));
     // One AI button (ai-chat.js, Figma 1385:5245): it explains in the bubble, and its footer opens 개선하기 for a live skill.
     const aiBtn = window.ArkismAIChat.button({ state: skillTalk.get(sk.id) || skillTalk.set(sk.id, {}).get(sk.id), label: "AI 설명", title: "AI 설명", sub: sk.name,
       greeting: "무엇이 궁금하세요?\n쉽게 설명하거나, 바로 고쳐 볼 수 있어요.",
@@ -611,7 +642,7 @@ export function createSkillViews(deps) {
       chips.append(quality, security);
     }
     if (deps.state.data.skillUse) chips.append(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
-    top.append(chips, deps.skillImprove.status(sk, openBetter));
+    top.append(deps.skillImprove.status(sk, openBetter));
     const parts = [top];
     if (c && ["warn", "bad"].includes(c.security.cls)) parts.push(securityCard(c));
     if (sk.status === "deprecated") {
@@ -620,7 +651,8 @@ export function createSkillViews(deps) {
       card.append(t, deps.button("되돌리기", "primary", null, () => restoreSkill(sk)));
       parts.push(card);
     }
-    // Section order follows the user's layout (Figma 1281:76816): 언제 쓰나요, then 쓰는 에이전트.
+    // How to use it comes first (이렇게 말해 보세요, 언제 쓰나요, 쓰는 에이전트); where it came from and its records stay folded.
+    if (sk.status !== "deprecated") parts.push(skillSaySection(sk));
     const when = skSection("언제 쓰나요");
     const whenRows = deps.el("div", ""); when.append(whenRows, deps.el("p", "meta", "불러오는 중…"));
     parts.push(when);
@@ -631,8 +663,9 @@ export function createSkillViews(deps) {
     // 버전과 기록: source, version (+ its update action), place, history, and the folded checks/usage.
     const r = deps.repoOf(sk), ups = updatesOf(sk);
     const ver = (v) => (/^\d/.test(v || "") ? `v${v}` : v || "");
-    const rec = skSection("버전과 기록");
+    const rec = skFold("버전과 기록");
     rec.classList.add("v4s-rec");
+    if (chips.childNodes.length) rec.append(chips);
     const upstreamStatus = ups.length ? `→ ${ver(ups[0].to)} 있음` : r?.behind > 0 ? `새 커밋 ${r.behind}개` : r?.behind === 0 && r.checked_at ? "마지막 확인 시 최신" : "";
     const verCell = deps.el("span", "v4s-ver");
     const versionText = deps.el("span", "mono");
@@ -654,10 +687,11 @@ export function createSkillViews(deps) {
       });
     }
     if (r?.checked_at) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
-    const originBox = skSection("원본 저장소와 버전");
+    const originBox = skFold("원본 저장소와 버전");
+    originBox.open = ups.length > 0; // a waiting update must be seen
     const originRows = deps.el("div", "");
     originBox.append(originRows);
-    parts.splice(1, 0, originBox);
+    parts.push(originBox);
     function showOrigin(origin, fromInstallation = false, number = null, analysis = {}) {
       const value = analysis.version || sk.version || "";
       const hash = analysis.content_hash || sk.content_hash || "";
@@ -706,7 +740,7 @@ export function createSkillViews(deps) {
     const foot = deps.el("div", "v4s-trash");
     if (sk.version_id) foot.append(deps.button("zip으로 내보내기", "ghost", null, () => exportSkillZip(sk)));
     if (sk.status !== "deprecated") foot.append(deps.button("휴지통으로", "ghost danger", null, () => deps.confirmBatch([sk], () => deps.trashSkills([sk]))));
-    if (foot.childNodes.length) parts.push(foot);
+    if (foot.childNodes.length) { const manage = skFold("내보내기와 삭제"); manage.append(foot); parts.push(manage); }
     body.append(...parts);
     const g = deps.generation;
     async function loadVersion() {
@@ -1039,6 +1073,8 @@ export function createSkillViews(deps) {
   }
 
   const firstSentence = (t) => (t || "").split(/(?<=[.다요])\s/)[0];
+  // One line for the list and the detail head, without a bracket of quoted phrases.
+  const shortLine = (sk) => firstSentence((sk.description || "").replace(/\s*\(["“][^)]*\)/g, ""));
 
   function renderChangeBar() {
     const bar = deps.$("#change-bar");

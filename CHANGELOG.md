@@ -21,6 +21,8 @@ source changes only; they do not claim that a signed installer is available.
 - Memory shows Category and Tags as two separate filters, and each picked tag is a chip you can take out on its own.
 - MCP servers moved under Plugins, so the main menu is Home, Memory, Skills and Plugins. The messenger and persona pages left Settings. Memories show the logo of the agent or app they were saved from, and more agents have a logo.
 - Skills no longer shows the five-step processing card above the list; the models it named are under Settings › Role models.
+- Opening a skill now starts with what to say to an agent (tap a phrase to copy it), when to use it and one on/off switch.
+  Source, versions, checks, export and delete are folded, and the list names agents only when some cannot use the skill.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
   privacy and permanent deletion stay.
 - On a phone, toolbars, tabs and filter chips no longer break onto a second line in any menu: they scroll sideways, and

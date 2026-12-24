@@ -6506,7 +6506,9 @@
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Der neue Server startete nicht richtig. Die Datenbank war schon geändert, daher blieb die neue Version statt der alten installiert. Prüfe das Server-Protokoll.",
  "접속 토큰으로 로그인": "Mit Zugriffstoken anmelden",
  "이 탭을 닫으면 다시 로그인해야 해요.": "Nach dem Schließen dieses Tabs müssen Sie sich erneut anmelden.",
- "태그 고르기": "Tags auswählen"
+ "태그 고르기": "Tags auswählen",
+ "이렇게 말해 보세요": "So kannst du fragen",
+ "내보내기와 삭제": "Exportieren und löschen"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7746,7 +7748,8 @@
  "{0}개는 저장하지 못했어요.": "{0} konnten nicht gespeichert werden.",
  "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "Die installierten Dateien passen nicht zum laufenden Server. Es wurde nichts geändert. Starte {0} auf dem Server neu und aktualisiere dann erneut.",
  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Der neue Server startete nicht und das Zurücksetzen schlug auch fehl. Prüfe zuerst das Server-Protokoll. Wurde die Datenbankstruktur nicht geändert, kannst du die alten Dateien aus {0} wiederherstellen. Wurde sie geändert, starten die alten Dateien nicht: Aktualisiere erneut auf die neue Version.",
- "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Diese Webansicht ist mit diesem Server ({0}) verbunden."
+ "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Diese Webansicht ist mit diesem Server ({0}) verbunden.",
+ "{0} 스킬로 도와줘": "Hilf mir mit dem Skill {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7829,6 +7829,9 @@ Object.assign(window.ArkismI18nEN.patterns, {
 Object.assign(window.ArkismI18nEN.strings, {
   "접속 토큰으로 로그인": "Sign in with an access token",
   "이 탭을 닫으면 다시 로그인해야 해요.": "You will need to sign in again after closing this tab.",
-  "태그 고르기": "Choose tags" });
+  "태그 고르기": "Choose tags",
+  "이렇게 말해 보세요": "Try saying",
+  "내보내기와 삭제": "Export and delete" });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0})." });
+  "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
+  "{0} 스킬로 도와줘": "Help me with the {0} skill" });

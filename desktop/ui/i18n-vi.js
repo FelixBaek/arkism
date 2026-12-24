@@ -6506,7 +6506,9 @@
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Máy chủ mới không khởi động đúng. CSDL đã thay đổi nên phiên bản mới được giữ lại thay vì quay về bản cũ. Hãy kiểm tra nhật ký máy chủ.",
  "접속 토큰으로 로그인": "Đăng nhập bằng mã truy cập",
  "이 탭을 닫으면 다시 로그인해야 해요.": "Sau khi đóng thẻ này, bạn sẽ phải đăng nhập lại.",
- "태그 고르기": "Chọn thẻ"
+ "태그 고르기": "Chọn thẻ",
+ "이렇게 말해 보세요": "Hãy thử nói",
+ "내보내기와 삭제": "Xuất và xóa"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7746,7 +7748,8 @@
  "{0}개는 저장하지 못했어요.": "Không lưu được {0} mục.",
  "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "Tệp đã cài khác với máy chủ đang chạy. Chưa có gì bị thay đổi. Hãy khởi động lại {0} trên máy chủ rồi cập nhật lại.",
  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Máy chủ mới không chạy và việc quay lại cũng thất bại. Trước hết hãy kiểm tra nhật ký máy chủ. Nếu chưa đổi cấu trúc CSDL, bạn có thể khôi phục tệp cũ từ {0}. Nếu đã đổi, tệp cũ sẽ không chạy, hãy cập nhật lại lên phiên bản mới.",
- "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Trang web này đang kết nối với máy chủ ({0})."
+ "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Trang web này đang kết nối với máy chủ ({0}).",
+ "{0} 스킬로 도와줘": "Giúp tôi bằng kỹ năng {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

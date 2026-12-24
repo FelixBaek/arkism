@@ -6506,7 +6506,9 @@
  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Server baru tidak berjalan dengan benar. Database sudah berubah, jadi versi baru dipertahankan dan tidak dikembalikan ke versi lama. Periksa log server.",
  "접속 토큰으로 로그인": "Masuk dengan token akses",
  "이 탭을 닫으면 다시 로그인해야 해요.": "Setelah tab ini ditutup, Anda perlu masuk lagi.",
- "태그 고르기": "Pilih tag"
+ "태그 고르기": "Pilih tag",
+ "이렇게 말해 보세요": "Coba katakan",
+ "내보내기와 삭제": "Ekspor dan hapus"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7746,7 +7748,8 @@
  "{0}개는 저장하지 못했어요.": "{0} tidak dapat disimpan.",
  "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "File terpasang berbeda dari server yang sedang berjalan. Tidak ada yang diubah. Mulai ulang {0} di server, lalu perbarui lagi.",
  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Server baru tidak berjalan dan pengembalian juga gagal. Periksa log server dulu. Jika struktur database tidak diubah, Anda bisa memulihkan file lama dari {0}. Jika sudah diubah, file lama tidak akan berjalan, jadi perbarui lagi ke versi baru.",
- "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Halaman web ini terhubung ke server ini ({0})."
+ "웹 화면으로 이 서버({0})에 연결돼 있어요.": "Halaman web ini terhubung ke server ini ({0}).",
+ "{0} 스킬로 도와줘": "Bantu aku dengan skill {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",
