@@ -97,8 +97,7 @@
     function tab(kit) {
       if (S.key && S.key !== scopeKey()) Object.assign(S, { loaded: false, items: [], err: "" });
       if (!S.loaded) void load();
-      kit.side(kit.sideNote("연결한 서비스의 문서는 업로드처럼 개인정보 필터와 비밀 검사를 거쳐 '확인해 주세요'에 후보로 들어가요. 토큰은 서버에 암호화해 두고 여기에는 보이지 않아요."));
-      const g = kit.group("서비스 연결", "이 공간에 Google Drive·Notion·Gmail 문서를 이어요. 공간의 주인만 바꿀 수 있어요.");
+      const g = kit.group("서비스 연결");
       if (!S.loaded) { g.append(el("p", "pg-hint", "불러오는 중…")); return [g]; }
       if (S.err === "unsupported") { g.append(el("p", "pg-hint", "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.")); return [g]; }
       if (S.err) { g.append(el("p", "pg-hint warn", errText(S.err))); return [g]; }

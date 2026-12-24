@@ -48,3 +48,14 @@
 .mg-field select { height: 2.5rem; padding: 0 0.75rem; } .mg-field textarea { resize: vertical; min-height: 3.5rem; line-height: 1.5; }
 .mg-field textarea:focus, .mg-field select:focus { border-color: var(--nc-accent); outline: none; }
 .mg-more-body > .btn, .mg-more-body > .mg-check { align-self: flex-start; }
+
+/* 휴대폰: 이름·상태·단추가 한 줄 */
+@media (max-width: 760px) {
+  .mg-card { padding: 16px; }
+  .mg-head { gap: 6px; }
+  .mg-head .mg-title { gap: 6px; }
+  .mg-head :is(strong, .mg-state), .mg-actions > .btn { flex: none; white-space: nowrap; }
+  .mg-head .mg-actions { gap: 4px; }
+  .mg-actions > .btn { padding-inline: 8px; }
+  .mg-hook .mg-actions { flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+}

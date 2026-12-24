@@ -582,7 +582,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   }
   function searchDetail(body) {
     const h = selected;
-    if (!h) { body.append(el("h2", "", "찾은 기억을 골라 확인하세요"), el("p", "lead", "검색어를 넣으면 에이전트가 받는 결과와 같은 순서로 보여 줘요. 기억을 고르면 어떤 방법으로 찾았고 점수가 몇인지 볼 수 있어요.")); return; }
+    if (!h) { body.append(el("h2", "", "찾은 기억을 골라 확인하세요")); return; }
     const rank = (answer?.items || []).indexOf(h) + 1, x = h.explain || {};
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", lanesText(h.lanes) || "—"), el("h2", "", rank ? `${rank}위로 찾은 기억` : "찾은 기억"));
@@ -704,7 +704,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   prev ? (needsRuleReview(prev) ? "원본과 독립된 수동 규칙으로 승인했어요." : prev.proposed ? (fields.active ? "규칙을 승인했어요. 지금부터 지켜요." : "규칙을 승인했어요. 꺼 둔 채로 두었어요.") : fields.active === prev.active ? "규칙을 바꿨어요." : fields.active ? "규칙을 켰어요. 지금부터 지켜요." : "규칙을 껐어요.") : "규칙을 만들었어요. 지금부터 지켜요.");
   function ruleDetail(body) {
     const r = selected;
-    if (!r) { body.append(el("h2", "", "규칙을 고르세요"), el("p", "lead", "AI가 답하거나 에이전트에게 기억을 줄 때 꼭 지키는 문장이에요. 사람이 적은 규칙만 쓰여요.")); return; }
+    if (!r) { body.append(el("h2", "", "규칙을 고르세요")); return; }
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", `규칙 · ${ruleState(r)}`), raw(el("h2", "", r.title)));
     if (needsRuleReview(r)) head.append(el("p", "dg-warn", RULE_SOURCE[r.source_state][1]), el("p", "meta", independentRuleNote));
@@ -813,7 +813,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   }
   function entityDetail(body) {
     const item = selected;
-    if (!item) { body.append(el("h2", "", "이름을 고르세요"), el("p", "lead", "승인된 기억에 나온 사람·도구·프로젝트 이름이에요. 고르면 그 이름이 나온 기억을 볼 수 있어요.")); return; }
+    if (!item) { body.append(el("h2", "", "이름을 고르세요")); return; }
     const owner = identity();
     if (!views.has(item.id)) {
       views.set(item.id, null);
@@ -888,7 +888,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   function detail() {
     const body = detailShell(TITLE[tab]);
     if (tab === "ask" && editing) { ruleForm(body); return; }
-    if (tab === "ask") { body.append(el("h2", "", "근거 기억을 눌러 확인하세요"), el("p", "lead", "승인된 기억만 보고 답해요. 근거 기억을 누르면 그 기억을 열어요. 답은 저장하지 않아요.")); return; }
+    if (tab === "ask") { body.append(el("h2", "", "근거 기억을 눌러 확인하세요")); return; }
     if (tab === "rules") { if (editing) ruleForm(body); else ruleDetail(body); return; }
     if (tab === "search") { searchDetail(body); return; }
     entityDetail(body);

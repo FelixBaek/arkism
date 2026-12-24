@@ -399,6 +399,13 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   assert.ok(d.querySelector(".v4s-head .better-status"));
   // 버전과 기록: 언제 쓰나요 comes before it, history opens the read-only version selector, 검사·사용 reveals the folded checks and usage.
   assert.ok(d.textContent.indexOf("언제 쓰나요") < d.textContent.indexOf("버전과 기록"));
+  // What to say comes first; the records start folded, but a waiting update opens its section.
+  assert.ok(d.textContent.indexOf("이렇게 말해 보세요") < d.textContent.indexOf("언제 쓰나요"));
+  assert.equal(d.querySelector(".v4s-say-item span").textContent, "a 스킬로 도와줘");
+  const folds = [...d.querySelectorAll(".v4s-fold")];
+  assert.ok(folds.length >= 3);
+  assert.ok(!d.querySelector(".v4s-rec").open);
+  assert.equal(folds.find((x) => /원본 저장소와 버전/.test(x.textContent)).open, true);
   s.state.skillPage = null;
   btn(d, "지난 버전 2개 ›").click(); // three in the history, one of them in use
   assert.equal(s.state.skillPage, null);
@@ -469,6 +476,15 @@ test("deprecated detail restores the skill, and restore failures are reported", 
   btn(d, "되돌리기").click();
   await flush();
   assert.match(s.notices.at(-1), /되돌리지 못했어요\. .*\(locked\)/);
+});
+
+test("detail offers the quoted phrases of the description as things to say", async () => {
+  const sk = SK("a", { description: '사진을 만들 때 쓴다("내 얼굴로 바꿔줘", "나로 만들어줘").' });
+  const s = await views({ skills: [sk] });
+  await s.v.skillDetailV4(sk);
+  const said = s.doc.querySelector(".detail");
+  assert.deepEqual([...said.querySelectorAll(".v4s-say-item")].map((x) => x.querySelector("span").textContent), ["내 얼굴로 바꿔줘", "나로 만들어줘"]);
+  assert.equal(said.querySelector(".v4s-lead").textContent, "사진을 만들 때 쓴다.");
 });
 
 test("detail lists the skills a version needs and warns about the missing ones", async () => {

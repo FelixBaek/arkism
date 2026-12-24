@@ -132,7 +132,7 @@ test("#465 gallery: failed prompt and design system lists read —, not 0", with
   await reload(); await until(has("#count-image", /—/));
   for (const id of ["count-image", "count-slide", "count-design"]) assert.equal(text(app.$(`#${id}`)), "—", id);
   await home();
-  assert.match(text(app.$("#table")), /프롬프트 목록을 불러오지 못했어요|목록 \d+개를 불러오지 못했어요/);
+  assert.doesNotMatch(text(app.$("#table")), /불러오지 못했어요/, "GALLERY is off the menu, so its lists are no to-do");
 }));
 
 test("#465 workflows: an approval older than the latest runs still counts on Home", withRoutes(async (add) => {
@@ -140,8 +140,13 @@ test("#465 workflows: an approval older than the latest runs still counts on Hom
     ? page([{ id: "r1", crew_run: { status: "waiting", waiting: { kind: "approval" } }, created_at: ago(400) }])
     : page([]))); // the latest runs and the failed ones hold no approval
   const flow = () => [...app.$$(".home-menus .todo-item")].find((r) => text(r.querySelector(".label")) === "워크플로우");
-  await reload(); await home(); await until(() => !!flow());
+  const menu = app.$('.nav-item[data-menu="agent"]'); // hidden for now: its rows come back with the menu
+  await reload(); await home(); await app.settle(200); assert.equal(flow(), undefined);
+  menu.hidden = false;
+  try {
+  await reload(); await home(); await until(() => /확인 대기/.test(text(flow()?.querySelector(".sub"))));
   assert.equal(text(flow()?.querySelector(".sub")), "확인 대기 1");
+  } finally { menu.hidden = true; }
 }));
 
 const go = async (menu, tab) => {

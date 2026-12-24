@@ -2,9 +2,11 @@ Brand marks in this folder
 
 - slack-logo.svg: Phosphor Icons 2.1.1 (@phosphor-icons/core), MIT, Copyright (c) 2023 Phosphor Icons.
 - slack-mark.svg: Simple Icons (simpleicons.org) Slack path, CC0 1.0.
+- pickle.png: the maker's own app icon (Pickle, Inc.), unchanged; not covered by the MIT licence below.
+- amp-color.svg, cline.svg, codebuddy-color.svg, copilot-color.svg, cursor.svg, devin-color.svg, doubao-color.svg, goose.svg, grokbot.svg, junie-color.svg, kilocode.svg, kiro-color.svg, lobehub-color.svg, lovable-color.svg, manus.svg, metaai-color.svg, muse-color.svg, n8n-color.svg, openclaw-color.svg, openhands-color.svg, openhuman.svg, perplexity-color.svg, pi.svg, qoder-color.svg, replit-color.svg, roocode.svg, trae-color.svg, v0.svg, windsurf.svg, workbuddy-color.svg, zencoder-color.svg: LobeHub Icons 1.107.0, MIT.
 - Every other file: LobeHub Icons 1.95.1 (@lobehub/icons-static-svg, https://github.com/lobehub/lobe-icons), MIT, Copyright (c) 2023 LobeHub.
 
-The marks are trademarks of their owners and are shown only to name the model, provider or messenger.
+The marks are trademarks of their owners and are shown only to name the model, provider, agent or messenger.
 
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

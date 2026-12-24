@@ -63,7 +63,10 @@
 .v4s-filter::after { content: ""; position: absolute; top: calc(100% + 5px); right: 28px; z-index: 31; width: 10px; height: 10px; background: var(--nc-surface); border-left: 1px solid var(--nc-line); border-top: 1px solid var(--nc-line); transform: rotate(45deg); display: none; }
 .v4s-filter:has(.v4s-pop)::after { display: block; }
 @media (max-width: 760px) { /* narrow: the bubble spans the toolbar instead of hanging off the button */
-  .v4s-bar { position: relative; }
+  .v4s-bar { position: relative; flex-wrap: nowrap; }
+  .v4s-bar > :is(.v4s-search, .panel-search) { flex: 1 1 0; min-width: 0; }
+  .app .panel-main .v4s-bar > .btn:has(> .icon) { width: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; } /* icon only, the name stays for screen readers */
+  .v4s-bar > .btn > .icon { width: 18px; height: 18px; }
   .v4s-filter { position: static; }
   .v4s-pop { left: 0; right: 0; width: auto; }
   .v4s-filter:has(.v4s-pop)::after { display: none; }
@@ -115,6 +118,21 @@ div.install-way { border-style: dashed; }
 .v4s-sec-head { display: flex; justify-content: space-between; align-items: baseline; }
 .v4s-sec h3, .v4s-sec-head h3 { margin: 0; font: 500 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); }
 .v4s-sec-head .mono { font: 400 12px/1.5 var(--mono); color: var(--nc-quiet); }
+/* 접어 둔 칸: 이름만 보이고, 누르면 열린다 */
+.v4s-fold { display: block; border-top: 1px solid var(--nc-line); padding-top: 12px; }
+.v4s-fold + .v4s-fold { margin-top: -10px; }
+.v4s-fold > summary { cursor: pointer; list-style: none; align-items: center; min-height: 32px; }
+.v4s-fold > summary::-webkit-details-marker { display: none; }
+.v4s-fold > summary::after { content: ""; width: 7px; height: 7px; margin-right: 4px; border: solid var(--nc-quiet); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.v4s-fold[open] > summary::after { transform: rotate(-135deg); }
+.v4s-fold[open] > summary { margin-bottom: 10px; }
+.v4s-fold > * + * { margin-top: 10px; }
+.v4s-fold > .v4s-trash { border-top: 0; padding-top: 0; justify-content: flex-start; }
+/* 이렇게 말해 보세요: 누르면 복사된다 */
+.v4s-say { display: flex; flex-direction: column; gap: 6px; }
+.v4s-say-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-quote); background: none; color: var(--nc-text); font: 500 calc(14px * var(--fs, 1))/1.5 var(--sans); text-align: left; cursor: pointer; }
+.v4s-say-item:hover { background: var(--nc-subtle); }
+.v4s-say-item .icon { flex: none; width: 16px; height: 16px; color: var(--nc-quiet); }
 .v4s-agent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .v4s-agent { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid transparent; border-radius: var(--nc-radius-quote); background: var(--nc-raised); color: var(--nc-text); font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); cursor: pointer; }
 .v4s-agent:hover { background: var(--nc-subtle); }
@@ -503,16 +521,6 @@ button.v4s-tr:hover, .v4s-tr.on { background: var(--nc-raised); }
 .v4u-rt-note { margin: 12px 0 0; font: 400 13px/1.5 var(--sans); color: var(--nc-text); }
 .v4u-rt-note:empty { display: none; }
 .v4u-rt-note + .v4u-hint { margin-top: 4px; }
-
-/* 스킬 처리 흐름: five steps in one row, numbered by the list itself */
-.v4s-flow { flex: 1 1 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--nc-line); border-radius: 10px; background: var(--nc-raised); }
-.v4s-flow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 calc(13px * var(--fs, 1))/1.5 var(--sans); }
-.v4s-flow-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: flow; }
-.v4s-flow-steps li { counter-increment: flow; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--nc-surface); }
-.v4s-flow-steps strong { font: 500 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
-.v4s-flow-steps strong::before { content: counter(flow) ". "; color: var(--nc-quiet); font-family: var(--mono); }
-.v4s-flow-steps span { font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); overflow-wrap: anywhere; }
-@media (max-width: 900px) { .v4s-flow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* TOOLS › 관리 */
 .mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; gap: 16px; }

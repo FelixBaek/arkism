@@ -138,9 +138,10 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   deps.overview = overview; state.data.candidates = [{ id: "c1" }]; deps.digests.mergeCount = () => 2;
   // the toolbar keeps search, add, view selection and overview together
   const tools = controls.querySelector(".mem-tools");
-  assert.deepEqual(tools.children.map((n) => n.tagName === "BUTTON" ? n.textContent : n.className), ["panel-search", "새 기억 1개 확인", "기억 추가", "segment mem-seg mem-view-seg", "한눈에"]);
-  assert.equal(controls.querySelectorAll("select").length, 0);
-  const more = h.$("#chips .mem-more-pop");
+  assert.deepEqual(tools.children.map((n) => n.tagName === "BUTTON" ? n.textContent : n.className), ["panel-search", "기억 추가", "segment mem-seg mem-view-seg", "한눈에", "mem-pops"]);
+  // 카테고리 and 태그 are two named groups, not one run of chips
+  assert.deepEqual(h.$("#chips").querySelectorAll(".mem-filter-name").map((n) => n.textContent), ["카테고리", "태그"]);
+  const more = h.$("#controls .mem-more-pop");
   assert.equal(more.querySelector("summary").textContent, "자세히");
   assert.ok(more.querySelector(".mem-when-pick"), "시점 is under 자세히");
   assert.deepEqual(more.querySelectorAll("button").map((b) => b.textContent), ["주입", "기억 범위 제안", "지운 기억", "보관된 기억"]);
@@ -148,7 +149,7 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   assert.deepEqual(repo.options.map((o) => o.textContent), ["저장소: 모두", "저장소: 공용 2", "저장소: r 4", "저장소: y 0"]);
   dom.input(repo, "o/r"); assert.equal(deps.memory.repo, "o/r");
   // 모아보기 is one menu: one tap opens that view
-  const look = h.$("#chips .mem-look");
+  const look = h.$("#controls .mem-look");
   assert.equal(look.querySelector("summary").textContent, "모아보기");
   assert.deepEqual(look.querySelectorAll("button").map((c) => c.textContent), ["승인 기록", "주제 요약", "작업 관계", "사용자 특성", "반성 교훈", "과거 시점", "대화", "물어보기", "검색 살펴보기", "규칙", "자주 나온 이름"]);
   dom.buttons(look, "사용자 특성")[0].click(); assert.deepEqual(env.gone.at(-1), ["memories", "traits"]);
@@ -156,10 +157,10 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   dom.input(sort, "used"); assert.equal(deps.memory.sort, "used");
   // an open 자세히 stays open across the redraw a choice makes
   more.open = true; dom.fire(more, "toggle"); api.renderMemories();
-  assert.equal(h.$("#chips .mem-more-pop").open, true);
+  assert.equal(h.$("#controls .mem-more-pop").open, true);
   // a picked past day stays in the toolbar, so the list never looks like today's
   deps.memory.validAt = "2026-09-15"; api.renderMemories();
-  assert.ok(h.$("#controls .mem-tools .mem-when-pick")); assert.equal(h.$("#chips .mem-more-pop .mem-when-pick"), null);
+  assert.ok(h.$("#controls .mem-tools .mem-when-pick")); assert.equal(h.$("#controls .mem-more-pop .mem-when-pick"), null);
   deps.memory.validAt = ""; api.renderMemories();
   // search box mirrors into #search and the memory query
   const q = controls.querySelector(".panel-search input");
@@ -457,6 +458,10 @@ test("exact memory tags apply as distinct full lines, respect UTF-8 limits and c
   env.state.scope = { workspace_id: "other" }; form.field.value = "foreign"; form.submit();
   assert.deepEqual(env.deps.memory.tagsAll, ["Shift A", "lab,west"]);
   api.renderMemories();
+  const on = () => env.h.$("#chips").querySelectorAll(".mem-tag-on");
+  assert.deepEqual(on().map((c) => c.getAttribute("aria-label")), ["Shift A 빼기", "lab,west 빼기"], "each picked tag is its own chip");
+  on()[0].click(); assert.deepEqual(env.deps.memory.tagsAll, ["lab,west"]);
+  api.renderMemories();
   const clear = [...env.h.$("#chips").querySelectorAll("button")].find(b => b.textContent === "태그 조건 해제");
   clear.click(); assert.deepEqual(env.deps.memory.tagsAll, []); assert.equal(env.deps.memory.query, "roster");
 });
@@ -522,10 +527,10 @@ test("출처 lists the agents and apps memories were saved from and picks one; a
   const { deps, h } = env;
   Object.assign(env.snap("memories"), { items: [{ id: "m1", text: "a", created_at: now }], total: 1, facets: { kinds: {} } });
   api.renderMemories();
-  assert.ok(!h.$("#chips .mem-more-pop").querySelectorAll("select").some((s) => s.getAttribute("aria-label") === "출처"));
+  assert.ok(!h.$("#controls .mem-more-pop").querySelectorAll("select").some((s) => s.getAttribute("aria-label") === "출처"));
   Object.assign(env.snap("memories"), { facets: { kinds: {}, saved_from: { codex: 3, Pickle: 1 } } });
   api.renderMemories();
-  const from = h.$("#chips .mem-more-pop").querySelectorAll("select").find((s) => s.getAttribute("aria-label") === "출처");
+  const from = h.$("#controls .mem-more-pop").querySelectorAll("select").find((s) => s.getAttribute("aria-label") === "출처");
   assert.deepEqual(from.options.map((o) => o.textContent), ["출처: 모두", "출처: Codex 3", "출처: Pickle 1"]);
   dom.input(from, "Pickle"); assert.equal(deps.memory.savedFrom, "Pickle");
 });

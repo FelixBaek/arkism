@@ -101,8 +101,6 @@ window.ArkismDigests = (ctx) => {
   function menuRows(rows) {
     ensure();
     const at = rows.findIndex((r) => r[1] === "기억");
-    const n = data.merge?.length || 0;
-    if (at >= 0 && n) rows[at] = [rows[at][0], rows[at][1], [...rows[at][2], { label: `합치기 제안 ${n}`, n }], rows[at][3]];
     const { topic, user } = { topic: data.topicCand.length, user: data.userCand.length };
     const parts = [{ label: `주제 요약 바뀜 ${topic}`, n: topic }, { label: `나에 대한 요약 바뀜 ${user}`, n: user }].filter((p) => p.n);
     rows.splice(at >= 0 ? at + 1 : rows.length, 0, ["MEMORY", "모아보기", parts, ["memories", "digests"]]);

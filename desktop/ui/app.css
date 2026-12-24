@@ -21,7 +21,7 @@ button:disabled { cursor: default; opacity: .5; }
 [hidden] { display: none !important; }
 
 /* Shell */
-.app { display: grid; grid-template-columns: 220px minmax(0, 1fr) 440px; height: 100vh; }
+.app { display: grid; grid-template-columns: 220px minmax(0, 1fr) 440px; height: 100vh; height: 100dvh; }
 .sidebar { background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 12px; gap: 14px; min-height: 0; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
 .logo-tile { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--logo-tile); overflow: hidden; }

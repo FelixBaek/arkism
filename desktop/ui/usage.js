@@ -27,7 +27,7 @@ window.ArkismUsage = (ctx) => {
   const dur = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h >= 10 ? `${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`; };
   const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : "—");
   const agentName = (id) => AGENTS.find(([k]) => k === id)?.[1] || id;
-  const logo = (id) => { const a = AGENTS.find(([k]) => k === id); if (a) return agentLogo(a[2], a[1]); const t = el("span", "agent-tile mono-logo", (id || "?").slice(0, 1).toUpperCase()); t.title = id; return t; };
+  const logo = (id) => { const a = AGENTS.find(([k]) => k === id); if (a) return agentLogo(a[2], a[1]); const known = id && window.ArkismBrand?.tile(id); if (known) return known; const t = el("span", "agent-tile mono-logo", (id || "?").slice(0, 1).toUpperCase()); t.title = id; return t; };
   const unsupported = (e) => /HTTP 404|not_found|HTTP 501|not_implemented/.test(e?.message || "");
   const raw = (n) => { n.dataset.noI18n = ""; return n; };
   // 화면 문구가 데이터와 한 줄에 섞여 raw()로 감쌀 때: 만들 때 번역한다 (한국어 화면이면 그대로).

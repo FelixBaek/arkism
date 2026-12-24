@@ -63,13 +63,14 @@ window.ArkismHome = function (ctx) {
     }
     return preferred.concat(others).slice(0, each).map((m) => ({ kind: "memory", id: m.id, title: m.text, where: "MEMORY › 기억", badge: "기억", item: m }));
   }
+  const menuOff = (key) => !!document.querySelector(`.nav-item[data-menu="${key}"]`)?.hidden;
   function collect(q, each = MAX_EACH) {
     const d = state.data;
     const out = memoryHits(q, each);
     out.push(...skillHits(q, each));
     // 크루: 전문가 · 팀 · 자동화 (personas and templates are not things you open from search).
     const CREW_WHERE = { agent: "전문가", team: "팀", workflow: "자동화" };
-    (d.crew || []).filter((r) => CREW_WHERE[r.crew?.type] && (has(r.crew.name, q) || has(r.crew.handle, q) || has(r.crew.role, q))).slice(0, each)
+    if (!menuOff("agent")) (d.crew || []).filter((r) => CREW_WHERE[r.crew?.type] && (has(r.crew.name, q) || has(r.crew.handle, q) || has(r.crew.role, q))).slice(0, each)
       .forEach((r) => out.push({ kind: "crew", type: r.crew.type, id: r.id, title: r.crew.type === "workflow" ? `$${r.crew.handle || r.crew.name}` : r.crew.name || r.crew.handle, where: `FLOW › ${CREW_WHERE[r.crew.type]}`, badge: CREW_WHERE[r.crew.type] }));
     const tools = d.tools || {};
     (tools.servers || []).filter((x) => has(x.name, q) || has(x.desc, q)).slice(0, each)
@@ -79,7 +80,7 @@ window.ArkismHome = function (ctx) {
     ctx.settingsTabs().filter(([, name]) => has(name, q) || has("설정", q)).slice(0, each)
       .forEach(([key, name]) => out.push({ kind: "setting", id: key, title: name, where: "설정", badge: "설정" }));
     // GALLERY 보류 중: 숨긴 메뉴로 가는 검색 결과는 내지 않는다.
-    if (!document.querySelector('.nav-item[data-menu="gallery"]')?.hidden) (d.prompts || []).filter((p) => has(p.title, q) || has(p.prompt, q)).slice(0, each)
+    if (!menuOff("gallery")) (d.prompts || []).filter((p) => has(p.title, q) || has(p.prompt, q)).slice(0, each)
       .forEach((p) => out.push({ kind: "prompt", id: p.id, title: p.title || "프롬프트", where: `GALLERY › ${p.kind === "slide" ? "슬라이드" : "프롬프트"}`, badge: "프롬프트", item: p }));
     return out;
   }
@@ -198,7 +199,7 @@ window.ArkismHome = function (ctx) {
 
   // ------------------------------------------------------------ 통합 검색 창 (설정 줄의 검색 아이콘 · Ctrl K)
   // One dialog over every screen: type tabs, results grouped by kind, recent memories and quick actions while empty.
-  const TABS = [["all", "전체"], ["memory", "기억"], ["skill", "스킬"], ["crew", "FLOW"], ["mcp", "도구 서버(MCP)"], ["plugin", "플러그인"], ["setting", "설정"]];
+  const palTabs = () => [["all", "전체"], ["memory", "기억"], ["skill", "스킬"], ["crew", "FLOW"], ["mcp", "도구 서버(MCP)"], ["plugin", "플러그인"], ["setting", "설정"]].filter(([k]) => k !== "crew" || !menuOff("agent"));
   const KIND_ICON = { memory: "brain", skill: "puzzle-piece", crew: "users-three", prompt: "image", mcp: "plug", plugin: "stack", setting: "gear-six", action: "arrow-right" };
   let pal = null, palTab = "all", palHits = [], palActive = 0;
   const palQ = () => pal.querySelector(".pal-input").value.trim().toLowerCase();
@@ -241,7 +242,7 @@ window.ArkismHome = function (ctx) {
         { kind: "action", title: "설정 열기", run: () => ctx.openSettings() }]]);
     } else {
       const hits = (alternate ? memoryHits(q, 20) : collect(q, palTab === "all" ? MAX_EACH : 20)).filter((h) => palTab === "all" || h.kind === palTab);
-      for (const [key, name] of TABS.slice(1)) { const g = hits.filter((h) => h.kind === key); if (g.length) groups.push([name, g]); }
+      for (const [key, name] of palTabs().slice(1)) { const g = hits.filter((h) => h.kind === key); if (g.length) groups.push([name, g]); }
     }
     palHits = groups.flatMap(([, g]) => g);
     palActive = Math.min(palActive, Math.max(0, palHits.length - 1));
@@ -279,7 +280,7 @@ window.ArkismHome = function (ctx) {
       x.addEventListener("click", () => pal.close());
       head.append(input, x);
       const tabs = el("div", "pal-tabs"); tabs.setAttribute("role", "tablist");
-      for (const [key, name] of TABS) {
+      for (const [key, name] of palTabs()) {
         const t = el("button", "pal-tab", name); t.type = "button"; t.dataset.tab = key; t.setAttribute("role", "tab");
         t.addEventListener("click", () => { setPalTab(key); input.focus(); });
         tabs.append(t);
@@ -297,11 +298,11 @@ window.ArkismHome = function (ctx) {
       input.addEventListener("keydown", (e) => {
         if (e.isComposing) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (palHits.length) { palActive = (palActive + (e.key === "ArrowDown" ? 1 : palHits.length - 1)) % palHits.length; palMark(); } }
-        else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !input.value) { e.preventDefault(); const i = TABS.findIndex(([k]) => k === palTab); setPalTab(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0]); }
+        else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !input.value) { e.preventDefault(); const i = palTabs().findIndex(([k]) => k === palTab); setPalTab(palTabs()[(i + (e.key === "ArrowRight" ? 1 : palTabs().length - 1)) % palTabs().length][0]); }
         else if (e.key === "Tab") {
           e.preventDefault();
           if (!e.shiftKey && !alt.hidden) alt.focus();
-          else { const i = TABS.findIndex(([k]) => k === palTab); setPalTab(TABS[(i + (e.shiftKey ? TABS.length - 1 : 1)) % TABS.length][0]); }
+          else { const i = palTabs().findIndex(([k]) => k === palTab); setPalTab(palTabs()[(i + (e.shiftKey ? palTabs().length - 1 : 1)) % palTabs().length][0]); }
         }
         else if (e.key === "Enter") { e.preventDefault(); if (palHits[palActive]) palOpen(palHits[palActive]); }
       });

@@ -121,7 +121,7 @@ window.ArkismIntelligence = (ctx, tab) => {
     const body = detailShell(title);
     detailHost = body; detailItem = selected; detailOwner = identity();
     const lead = edges ? "같은 작업에서 이어서 사용한 스킬의 관측이에요. 인과관계나 실행 허가를 뜻하지 않아요." : twin ? "사용자에 대한 관측과 추정이에요. 현재 지시나 실행 승인을 뜻하지 않아요." : "작업에서 얻은 해석이에요. 사실이나 실행 승인을 뜻하지 않아요.";
-    if (!selected) { body.append(el("h2", "", `${noun}을 선택하세요`), el("p", "lead", lead)); return; }
+    if (!selected) { body.append(el("h2", "", `${noun}을 선택하세요`)); return; }
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", `${edges ? "작업 관계" : twin ? types[selected.type] : `교훈 · ${selected.subject}`} · ${labels[selected.status]}`), el("h2", "", text(selected)), el("p", "lead", lead));
     body.append(head);

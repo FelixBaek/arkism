@@ -43,7 +43,6 @@ import "./graph-viewer.js";
 import "./canary-queue.js";
 import "./overview-windows.js";
 import "./overview.js";
-import "./arkism-triangle.js";
 import "./originals.js";
 import "./time-machine.js";
 import "./memory-time.js";

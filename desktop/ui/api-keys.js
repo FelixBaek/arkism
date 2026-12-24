@@ -144,7 +144,7 @@ window.ArkismApiKeys = (() => {
   // The settings group. ctx: { el, button, group, request, query, scope(), notice }.
   function section(ctx) {
     const { el, button, group, request, query, notice } = ctx;
-    const g = group("연결된 앱 · API 키", "AI 비서 앱이 Bearer 토큰으로 이 공간의 기억을 찾고 남길 때 쓰는 키예요. 키마다 공간 하나와 권한, 만료일이 있어요.");
+    const g = group("연결된 앱 · API 키");
     const list = el("div", "ak-list");
     const out = el("p", "pg-hint");
     out.setAttribute("role", "status");

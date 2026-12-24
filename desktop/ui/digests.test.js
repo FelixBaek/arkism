@@ -284,7 +284,7 @@ test("counts for the memory screen and HOME menu rows", async () => {
   assert.deepEqual(t.view.digestCounts(), { topic: 3, user: 1 });
   const menu = [["MEMORY", "기억", [{ label: "x", n: 1 }], ["memories", "active"]], ["TOOLS", "스킬", [], ["skills"]]];
   t.view.menuRows(menu);
-  assert.deepEqual(menu[0][2].at(-1), { label: "합치기 제안 3", n: 3 });
+  assert.equal(menu[0][2].length, 1, "합치기 제안 has its own row on 검토");
   assert.deepEqual(menu[1], ["MEMORY", "모아보기", [{ label: "주제 요약 바뀜 3", n: 3 }, { label: "나에 대한 요약 바뀜 1", n: 1 }], ["memories", "digests"]]);
   const noMemory = [];
   t.view.menuRows(noMemory);

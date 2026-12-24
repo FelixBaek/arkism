@@ -177,7 +177,7 @@
       return [el("p", "pg-hint", "고른 문서는 기억·설정과 함께 한 파일로 나가요."), list, go, f];
     }
     function moveGroup(kit) {
-      const g = kit.group("기억 공간 옮기기", "이 공간의 기억을 파일로 내보내거나, 받은 파일을 가져와요. 가져온 기억은 내가 확인해야 저장돼요.");
+      const g = kit.group("기억 공간 옮기기");
       const row = el("div", "v4s-actions");
       row.append(button("기억 내보내기", "", null, () => exportSpace(false)));
       if (human()) row.append(button("기억 가져오기", "", null, importSpace)); // the import route takes people only; an agent token never sees it
@@ -218,7 +218,7 @@
     const makePrimary = (aliases, a) => aliasRun(async () => { for (const x of primaryMoves(aliases, a)) { await aliasCall(x, false); await aliasCall(x, true); } }, "대표 별칭을 바꿨어요.");
     const dropAlias = async (a) => { if (await ask(`별칭 ‘${a}’를 뺄까요?\n@${a}로 부르던 곳은 이 공간을 찾지 못해요.`, "빼기")) void aliasRun(() => aliasCall(a, false), "별칭을 뺐어요."); };
     function nameGroup(kit) {
-      const g = kit.group("이름과 별칭", "목록과 화면에 보이는 이름, 그리고 이 공간을 부르는 다른 이름(@별칭)이에요.");
+      const g = kit.group("이름과 별칭");
       if (S.view === false) { g.append(el("p", "pg-hint", "이 계정으로는 공간 설정을 볼 수 없어요.")); return g; }
       const c = S.view?.config || {}, can = human() && !!S.view;
       const nb = button("이름 바꾸기", "small", null, rename), right = el("span", "v4s-actions"); nb.disabled = !can || S.busy;
@@ -290,12 +290,12 @@
       void reload();
     });
     function cloneGroup(kit) {
-      const g = kit.group("공간 복제", "이 공간을 다른 프로젝트 이름으로 복사해요. 고른 것만 가고, 기억은 그 공간에서 내가 확인해야 저장돼요.");
+      const g = kit.group("공간 복제");
       const input = el("input"); input.value = S.target; input.maxLength = 128; input.placeholder = "새 프로젝트 이름"; input.setAttribute("aria-label", "새 프로젝트 이름");
       input.addEventListener("input", () => { S.target = input.value; });
       const box = (list) => { const row = el("div", "v4s-actions"); for (const [k, l] of list) { const lab = el("label", "sp-check"), c = el("input"); c.type = "checkbox"; c.checked = S.parts.has(k); c.addEventListener("change", () => { if (c.checked) S.parts.add(k); else S.parts.delete(k); }); lab.append(c, el("span", "", l)); row.append(lab); } return row; };
       const run = button("복제하기", "", null, cloneSpace), act = el("div", "v4s-actions"); run.disabled = S.busy || !human(); act.append(run);
-      g.append(kit.line("새 공간", "같은 작업 공간 안에 만들어요.", input), box(PARTS), kit.more("자세히 · 더 고르기", box(MORE_PARTS), el("p", "pg-hint", "이력은 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.")), act);
+      g.append(kit.line("새 공간", "", input), box(PARTS), kit.more("자세히 · 더 고르기", box(MORE_PARTS), el("p", "pg-hint", "이력은 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.")), act);
       return g;
     }
 
@@ -348,7 +348,7 @@
       return r;
     }
     function listGroup(kit) {
-      const g = kit.group("이 작업 공간의 공간", "기억이 있거나 설정을 저장한 공간이에요. 쓰는 공간은 설정 › 연결에서 바꿔요.");
+      const g = kit.group("이 작업 공간의 공간");
       if (S.listErr) g.append(el("p", "pg-hint warn", S.listErr));
       if (!S.list) { g.append(el("p", "pg-hint", "불러오는 중…")); return g; }
       if (!S.list.length && !S.listErr) { g.append(el("p", "pg-hint", "아직 공간이 없어요.")); return g; }

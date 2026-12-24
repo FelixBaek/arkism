@@ -6,10 +6,16 @@ export function tagFilterControls(deps) {
     deps.render(false);
     deps.$(".mem-tags-open")?.focus();
   };
-  const edit = deps.button("모든 태그 포함", "ghost small mem-tags-open", null, () => openTagFilter(deps, selected, set));
+  const edit = deps.button("태그 고르기", "ghost small mem-tags-open", null, () => openTagFilter(deps, selected, set));
   if (!selected.length) return [edit];
-  edit.append(deps.el("output", "", String(selected.length)));
-  return [edit, deps.button("태그 조건 해제", "ghost small", null, () => set([]))];
+  // each picked tag is a chip of its own; pressing it takes that tag out
+  const picked = selected.map((tag) => {
+    const chip = deps.button("", "small mem-tag-on", null, () => set(selected.filter((t) => t !== tag)));
+    chip.append(deps.raw(deps.el("span", "", tag)), deps.el("span", "mem-tag-x", "×"));
+    chip.setAttribute("aria-label", `${tag} ${globalThis.ArkismI18n?.translate("빼기") ?? "빼기"}`);
+    return chip;
+  });
+  return [...picked, edit, deps.button("태그 조건 해제", "ghost small", null, () => set([]))];
 }
 
 // Only offer labels from the current authorized catalog and rows visible inside its scroll area.

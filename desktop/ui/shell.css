@@ -8,12 +8,12 @@
 
 /* ---------------------------------------------------------------- rail */
 .sidebar { position: relative; background: var(--nc-rail); border-right: 1px solid var(--nc-line); padding: 20px 20px 20px; gap: 24px; }
-/* Figma 1492:366: the triangle at the right end of the logo row is the fold button; the word sits below it */
-.sidebar .brand { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 53px; padding: 0; font-weight: 400; }
+/* one logo row: the word, and the triangle at its right end folds the rail */
+.sidebar .brand { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 0; font-weight: 400; }
 .sidebar .brand > .brand-mark { grid-row: 1; grid-column: 2; width: 22px; height: 19px; flex: none; }
 .sidebar .brand:has(> .rail-toggle:not([hidden])) > .brand-mark { display: none; } /* narrow windows hide the button; the plain mark stays */
-.brand-word { grid-row: 2; grid-column: 1 / -1; font: 400 40px/42px "Aleo", "Cormorant Garamond", "Noto Serif KR", Georgia, serif; color: var(--nc-text); letter-spacing: 0; }
-/* Figma 198:110: the status icon sits at the right end of the 설정 row, the drawing under it. */
+.brand-word { grid-row: 1; grid-column: 1; font: 400 28px/32px "Aleo", "Cormorant Garamond", "Noto Serif KR", Georgia, serif; color: var(--nc-text); letter-spacing: 0; }
+/* the status icon sits at the right end of the 설정 row */
 .rail-foot { display: flex; align-items: center; gap: 8px; flex: none; }
 .rail-foot .rail-settings { flex: 1; }
 .rail-tools { display: flex; gap: 2px; }
@@ -40,21 +40,11 @@
 .sidebar .nav-ic { stroke-width: 1.125; }
 .ln { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rail-space { flex: 1; min-height: 0; }
-.rail-art { width: 178px; height: 118px; opacity: .65; flex: none; }
-.rail-art .ark-triangle { display: block; overflow: visible; }
-.rail-art .ark-line { stroke: rgb(236,235,230); }
-.rail-art .ark-accent { stroke: rgb(242,209,75); }
-:root[data-theme="light"] .rail-art .ark-line { stroke: rgb(117,117,112); }
-:root[data-theme="light"] .rail-art .ark-accent { stroke: rgb(125,98,0); }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .rail-art .ark-line { stroke: rgb(117,117,112); }
-  :root:not([data-theme="dark"]) .rail-art .ark-accent { stroke: rgb(125,98,0); }
-}
 .sidebar .rail-settings { height: 40px; padding-left: 12px; color: var(--nc-text); font: 500 calc(16px * var(--fs, 1))/20px "Aleo", "Noto Serif KR", Georgia, serif; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* connection details: a small card under the logo */
-.sidebar .status-card { position: absolute; bottom: 210px; left: 20px; right: -120px; z-index: 20; margin: 0; background: var(--nc-surface); border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); box-shadow: var(--shadow-popover); }
+.sidebar .status-card { position: absolute; bottom: 72px; left: 20px; right: -120px; z-index: 20; margin: 0; background: var(--nc-surface); border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); box-shadow: var(--shadow-popover); }
 
 /* ---------------------------------------------------------------- content */
 .main { padding: var(--nc-page-pad); gap: 24px; background: var(--nc-canvas); }
@@ -175,7 +165,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
 :root.rail-collapsed .sidebar .brand { grid-template-columns: auto; justify-items: center; }
 :root.rail-collapsed :is(.rail-toggle, .sidebar .brand > .brand-mark) { grid-row: 1; grid-column: 1; justify-self: center; }
 :root.rail-collapsed .rail-tri { width: 21px; }
-:root.rail-collapsed :is(.sidebar .brand-word, .rail-art) { display: none; }
+:root.rail-collapsed .sidebar .brand-word { display: none; }
 :root.rail-collapsed .rail-line { align-self: stretch; }
 :root.rail-collapsed .rail-search { width: 44px; padding: 0; justify-content: center; }
 :root.rail-collapsed .rail-search :is(span, kbd) { display: none; }
@@ -192,9 +182,46 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
   .sidebar { flex-direction: column; flex-wrap: nowrap; border-bottom: 0; }
 }
 @media (max-width: 760px) {
-  :root { --nc-page-pad: 16px; } /* everything that reaches the window's edge follows it */
-  .main { padding-bottom: 12px; gap: 16px; }
-  .panel-main { padding: 12px; }
+  .main { padding: 8px 16px 16px; gap: 16px; }
+  .panel { border: 0; border-radius: 0; }
+  .panel-main { padding: 0; }
+}
+
+/* Phone: the rail becomes a slim top line (logo · search · connection) and a tab bar at the bottom, so the page gets
+   the whole width. The rail's own boxes step aside (display: contents) and its parts sit on the app's grid. */
+@media (max-width: 760px) {
+  :root.rail-collapsed .app { grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: 56px minmax(0, 1fr) auto; }
+  :root.rail-collapsed :is(.sidebar, .rail-foot) { display: contents; }
+  :root.rail-collapsed :is(.rail-line, .rail-space, .location-bar) { display: none; }
+  :root.rail-collapsed .main { grid-area: 2 / 1 / 3 / -1; }
+  :root.rail-collapsed .sidebar .brand { grid-area: 1 / 1 / 2 / 7; grid-template-columns: auto 1fr; justify-items: start; gap: 10px; padding-left: 16px; }
+  :root.rail-collapsed .sidebar .brand > .brand-mark { grid-column: 1; }
+  :root.rail-collapsed .sidebar .brand-word { display: block; grid-column: 2; font-size: 22px; line-height: 28px; }
+  :root.rail-collapsed .rail-search { grid-area: 1 / 7 / 2 / 9; place-self: center end; width: 44px; height: 44px; border: 0; background: none; color: var(--nc-text); }
+  :root.rail-collapsed .rail-search .icon { width: 20px; height: 20px; }
+  :root.rail-collapsed .rail-tools { grid-area: 1 / 9 / 2 / 11; place-self: center; }
+  :root.rail-collapsed .rail-tool { width: 44px; height: 44px; }
+  :root.rail-collapsed .rail-tool .icon { width: 20px; height: 20px; }
+
+  :root.rail-collapsed .sidebar .nav { grid-area: 3 / 1 / 4 / 9; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: visible; }
+  :root.rail-collapsed .sidebar .nav-item[hidden] { display: none; }
+  :root.rail-collapsed .sidebar .rail-settings { grid-area: 3 / 9 / 4 / 11; }
+  :root.rail-collapsed .sidebar :is(.nav, .rail-settings) { align-self: stretch; border-top: 1px solid var(--nc-line); background: var(--nc-surface); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) { position: relative; flex-direction: column; justify-content: center; gap: 4px; width: auto; height: auto; min-height: calc(60px + env(safe-area-inset-bottom)); padding: 0 0 env(safe-area-inset-bottom); border-radius: 0; color: var(--nc-quiet); font: 500 calc(11px * var(--fs, 1))/16px var(--sans); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings).active { color: var(--nc-accent); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > span { display: block; flex: none; position: static; width: auto; height: auto; clip: auto; }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > .ln { width: 22px; height: 22px; }
+  :root.rail-collapsed .sidebar .nav-count { top: 5px; right: auto; left: calc(50% + 7px); min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--nc-action); color: var(--nc-on-accent); font-size: 10px; line-height: 16px; text-align: center; }
+  :root.rail-collapsed .sidebar .status-card { position: fixed; inset: 60px 12px auto; width: auto; max-height: calc(100dvh - 140px); }
+  :root.rail-collapsed .sidebar .status-card[hidden] { display: none; }
+  :root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { top: 8px; }
+
+  .app.keep-detail .panel > .detail { margin-top: 16px; }
+  .app.home-mode .panel > .detail { margin-top: 0; }
+
+  /* tabs: one line that scrolls sideways, running to the edge so a cut tab shows there is more */
+  .area-tabs { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; }
+  .area-tab { flex: none; height: 44px; }
 }
 
 /* diff (GitHub 방식): 뺀 것은 빨강 바탕, 넣은 것은 초록 바탕. 줄 단위·글자 단위·상자 단위 어디서나 이 두 클래스(또는 같은 토큰)를 쓴다. */
@@ -214,7 +241,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
 .win-close:hover, .win-close:active { background: #c42b1c; color: #fff; } /* Windows' own close red, both themes */
 .win-btn .win-restore, .win-btn.on .win-max { display: none; }
 .win-btn.on .win-restore { display: block; }
-@media (max-width: 760px) { body:has(> .window-bar:not([hidden])) :is(.main, .sidebar, .unlock) { padding-top: 32px; } }
+@media (max-width: 760px) { body:has(> .window-bar:not([hidden])) :is(.app, .unlock) { padding-top: 32px; } }
 /* With the 창 버튼 strip shown, popups sit below it so its — □ ✕ never cover a popup's own head. */
 body:has(> .window-bar:not([hidden])) dialog:not(.popout-root, .page-dialog) { inset-block-start: 32px; max-height: calc(100vh - 48px); }
 body:has(> .window-bar:not([hidden])) .ov-wide-win:not(.popout-root) { height: min(900px, calc(100vh - 48px)); }
