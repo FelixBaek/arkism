@@ -110,8 +110,8 @@
         const retry = button("다시 연결", "small primary", null, async (e) => {
           const b = e.currentTarget;
           b.disabled = true;
-          try { G.setup = await tauri.invoke("agents_setup_retry"); notice(retryText(G.setup)); }
-          catch (_) { notice(retryText(null)); }
+          try { G.setup = await tauri.invoke("agents_setup_retry"); notice("에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요."); }
+          catch (_) { notice("다시 연결하지 못했어요. 설정 › 정보에서 점검해 보세요."); }
           render(false);
         });
         row(list, "에이전트 연결", "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요.", ["warn", "연결 안 됨"], [retry]);

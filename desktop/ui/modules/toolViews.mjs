@@ -268,16 +268,6 @@ export function createToolViews(deps) {
     return box;
   }
 
-  // v4 · 연결 (Figma 05): small builders shared by 도구·에이전트 screens.
-  function cnTile(label, value, unit, warn, onClick) {
-    const t = deps.el(onClick ? "button" : "div", `cn-tile${onClick ? " link" : ""}`);
-    if (onClick) { t.type = "button"; t.addEventListener("click", onClick); }
-    const v = deps.el("div", "cn-tile-value");
-    v.append(deps.el("strong", warn ? "warn" : "", value));
-    if (unit) v.append(deps.el("span", "", unit));
-    t.append(deps.el("p", "", label), v);
-    return t;
-  }
 
   function cnBadge(text, cls = "") { return deps.el("span", `cn-badge ${cls}`.trim(), text); }
 
@@ -337,26 +327,19 @@ export function createToolViews(deps) {
     if (!t) {
       deps.headExtras();
       deps.$("#stats").replaceChildren();
-      const box = deps.el("div", "empty", "MCP 목록을 불러오지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.");
+      const box = deps.el("div", "empty", "MCP 목록을 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요.");
       const why = deps.el("details", "meta"); why.append(deps.el("summary", "", "자세히"), deps.el("p", "", "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요."));
       box.append(why);
       table.replaceChildren(box);
-      const bar = deps.el("div", "v4s-bar"); bar.append(...deps.barActions(refreshTools)); // 새로고침 · 설치 stay so the list can be retried
+      const bar = deps.el("div", "v4s-bar"); bar.append(deps.button("다시 불러오기", "", "arrows-clockwise", refreshTools), ...deps.barActions());
       deps.$("#controls").replaceChildren(bar);
       return;
     }
     deps.headExtras({ count: `${(plugin ? t.plugins : t.servers).length}개` }); // 플러그인 · MCP are area tabs already
     const age = t.collected_at ? Date.now() - new Date(t.collected_at).getTime() : Infinity;
     const stopped = !!t.collected_at && age > 60 * 60000; // over an hour: the sync that makes this list and applies the switches is not running
-    if (age > 5 * 60000 && !stopped) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 잠시 뒤 새로고침을 눌러 주세요.");
-    if (plugin) deps.$("#stats").replaceChildren();
-    else {
-      const n = (g) => t.servers.filter((e) => toolGroup(e) === g).length;
-      const tiles = deps.el("div", "cn-tiles");
-      // Only the states some server is in: a fresh install shows no row of 0개.
-      for (const [g, label, warn] of [["ok", "정상"], ["login", "로그인 필요", true], ["broken", "끊김", true], ["off", "꺼짐"]]) if (n(g)) tiles.append(cnTile(label, String(n(g)), "개", warn));
-      deps.$("#stats").replaceChildren(...(tiles.childNodes.length ? [tiles] : []));
-    }
+    if (age > 5 * 60000 && !stopped) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 곧 다시 확인할게요.");
+    deps.$("#stats").replaceChildren(); // each row says its own state; 필터 counts them
     if (stopped) {
       const note = deps.el("p", "cn-stale", `${deps.ago(t.collected_at)}에 받은 목록이에요. 서버에서 목록을 맞추는 작업이 멈춰 있어서, 지금 켜거나 꺼도 적용되지 않아요.`);
       note.setAttribute("role", "status");
@@ -366,7 +349,7 @@ export function createToolViews(deps) {
     const keys = deps.shownAgents().map(([k]) => k);
     if (!keys.includes(deps.state.toolAgent)) deps.state.toolAgent = "";
     const who = deps.state.toolAgent;
-    // 검색 · 필터 (분류 · 상태 · 에이전트) · 새로고침 · 설치 in one row, the same parts as the 스킬 list.
+    // 검색 · 필터 (분류 · 상태 · 에이전트) · 설치 in one row, the same parts as the 스킬 list.
     const all = plugin ? t.plugins : t.servers;
     const cats = (plugin ? TOOL_CATS.plugin : TOOL_CATS.mcp).map(([id, label, test]) => [id, label, test, all.filter(test).length]).filter(([, , , c]) => c);
     if (!cats.some(([id]) => id === deps.state.toolCat)) deps.state.toolCat = "all";
@@ -376,7 +359,7 @@ export function createToolViews(deps) {
       { title: "카테고리", set: deps.state.toolCat !== "all", chips: cats.length ? [["전체", all.length, deps.state.toolCat === "all", pick("toolCat", "all")], ...cats.map(([id, label, , c]) => [label, c, deps.state.toolCat === id, pick("toolCat", id)])] : [] },
       { title: "상태", set: deps.state.toolStatus !== "all", chips: TOOL_STATES.map(([k, l]) => [l, k === "all" ? "" : all.filter((e) => toolGroup(e) === k).length, deps.state.toolStatus === k, pick("toolStatus", k)]) },
       { title: "에이전트", set: !!who, zero: true, chips: [["모든 에이전트", "", !who, pick("toolAgent", "")], ...keys.map((k) => [deps.agentName(k), all.filter((e) => e.agents?.[k] === "on").length, who === k, pick("toolAgent", k)])] }]),
-    ...deps.barActions(refreshTools));
+    ...deps.barActions());
     deps.$("#controls").replaceChildren(bar);
     if (who && !deps.AGENT_SYNC[who]) deps.$("#chips").append(deps.el("p", "cn-note", `${deps.agentName(who)}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.`));
     const inCat = cats.find(([id]) => id === deps.state.toolCat)?.[2] || (() => true);

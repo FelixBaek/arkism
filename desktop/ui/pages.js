@@ -121,17 +121,18 @@ window.ArkismPages = (ctx) => {
   const connectors = window.ArkismConnectors(ctx);
   // 설정 pages (Figma 07 · 설정, 03 · 모델): [title, one-line description]. The tabs themselves are the area tabs in shell.js.
   const SETTINGS_TABS = {
-    general: ["일반", "대화 수집과 앱 시작을 정해요."],
-    connect: ["연결", "이 PC의 Arkism을 쓸지, 서버의 Arkism에 이을지 정해요."],
-    appearance: ["모양", "바꾸면 바로 적용돼요."],
+    general: ["화면", "바꾸면 바로 적용돼요."],
     agents: ["에이전트", "스킬과 대화를 읽어 올 에이전트를 정해요."],
-    roles: ["역할별 모델", "일마다 쓸 모델과, 스킬을 요약·찾기·판정·검사하는 방법을 정해요."],
-    categories: ["카테고리", "스킬을 규칙에 따라 묶어요. 위에 있는 카테고리가 먼저 맞춰져요."],
-    space: ["기억 공간", "이 공간에서 기억을 뽑고 막고 답하는 방식을 정해요."],
-    services: ["서비스 연결", "Google Drive·Notion·Gmail 문서를 이 공간에 이어요."],
-    advanced: ["고급", "백업·진단·데이터 지우기처럼 자주 바꾸지 않는 설정이에요."],
-    info: ["정보", "앱 버전과 Arkism이 기억을 다루는 규칙이에요."]
+    connect: ["연결", "이 PC의 Arkism을 쓸지, 서버의 Arkism에 이을지 정해요."],
+    more: ["더 보기", ""],
+    roles: ["역할별 모델", "일마다 쓸 모델을 정해요."],
+    space: ["기억 설정", "기억을 뽑고 막고 답하는 방식을 정해요."],
+    categories: ["스킬 카테고리", "스킬을 규칙에 따라 묶어요."],
+    advanced: ["데이터와 개인정보", "백업, 설정 옮기기, 개인정보 지우기예요."],
+    info: ["정보", "앱 버전과 기억을 다루는 규칙이에요."]
   };
+  const SETTINGS_MORE = ["roles", "space", "categories", "advanced", "info"]; // the pages listed on 더 보기 (shell.js)
+  const SETTINGS_WAS = { appearance: "general", services: "connect" }; // pages that became part of another
   // The right column and the area-bar buttons of the settings page being drawn (renderSettings fills them in).
   let sideParts = [], headParts = [];
   const toSide = (...nodes) => { sideParts.push(...nodes); };
@@ -148,7 +149,6 @@ window.ArkismPages = (ctx) => {
     return r;
   }
   const sideNote = (text) => el("p", "v4-side-note", text);
-  const actionsRow = (...buttons) => { const r = el("div", "v4-side-actions"); r.append(...buttons); return r; };
   // A settings group moved to the right column: its title becomes the section title.
   const asSide = (grp) => sideSec(grp.querySelector("h2")?.textContent || "", ...[...grp.childNodes].filter((n) => n.tagName !== "H2"));
   const AGENT_PATHS = {
@@ -179,12 +179,8 @@ window.ArkismPages = (ctx) => {
   }
   // 설정 › 일반 (Figma 198:5962): 수집, 정리, 시작과 종료, 언어와 단축키, 알림.
   function tabGeneral() {
-    toSide(sideSec("새 세션이 받는 기억", actionsRow(button("미리보기 열기", "", null, openInjectPreview))));
-    const d = group("정리");
-    d.append(more("자세히 · 안 쓰이는 기억 모으기", line("답에 안 드러난 기억 모으기", "7일 동안 3번 넘게 넣었는데 답과 겹치지 않으면 검토 목록에 모아요",
-      sw(prefs.collectUnused !== false, "답에 안 드러난 기억 모으기", (on) => { prefs.collectUnused = on; savePrefs(); render(false); }))));
-    const langs = langGroup();
-    if (!tauri) return [d, langs];
+    const langs = tabAppearance();
+    if (!tauri) return [langs];
     const capture = captureGroup();
     // general.rs: 창을 닫아도 계속 실행 and the shortcut, saved together.
     let gen = null;
@@ -211,7 +207,7 @@ window.ArkismPages = (ctx) => {
       keySlot.replaceChildren(shown, change, ...(gen.shortcut_error ? [el("small", "warn", "다른 앱이 이 키를 쓰고 있어 지금은 동작하지 않아요.")] : []));
     }
     tauri.invoke("general_get").then((g) => { gen = g; drawGeneral(); }, () => { keepSlot.replaceChildren(el("output", "", "확인 못 함")); keySlot.replaceChildren(el("output", "", "확인 못 함")); });
-    return [...capture, d, start, langs, alertGroup()];
+    return [langs, ...capture, start, alertGroup()];
   }
   // "Ctrl+Shift+KeyA" → "Ctrl + Shift + A"
   const keyLabel = (k) => k.split("+").map((p) => p.replace(/^Key(?=[A-Z]$)|^Digit(?=\d$)/, "")).join(" + ");
@@ -233,13 +229,12 @@ window.ArkismPages = (ctx) => {
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", cancel, true); // a click elsewhere cancels, so keys are not swallowed app-wide
   }
-  // 언어와 단축키: 화면 언어 moved here from 설정 › 모양 (look.js saves it).
-  function langGroup() {
-    const look = window.ArkismLook;
-    const g = group("언어와 단축키");
-    const langs = pick(look.languages, look.get().lang, "화면 언어", (k) => { look.set({ lang: k }); render(false); });
-    langs.setAttribute("data-no-i18n", ""); // 언어 이름은 늘 그 언어로 보여 준다 (aria-label은 화면 문구라 번역된다)
-    g.append(line("화면 언어", "", langs));
+  // 기억 설정 › the owner's own two: what a new session receives, and which memories come back to be looked at
+  function memoryPrefs() {
+    const g = group("받는 기억");
+    g.append(line("새 대화가 받는 기억", "", button("미리보기", "", null, openInjectPreview)),
+      line("답에 안 드러난 기억 모으기", "7일 동안 3번 넘게 넣었는데 답과 겹치지 않으면 검토 목록에 모아요",
+        sw(prefs.collectUnused !== false, "답에 안 드러난 기억 모으기", (on) => { prefs.collectUnused = on; savePrefs(); render(false); })));
     return g;
   }
   // 알림 (alerts.js): sent only while the window is hidden or in the back.
@@ -888,14 +883,15 @@ window.ArkismPages = (ctx) => {
       button("기본값", "", null, () => pick({ zoom: 1 })));
     zoom.querySelectorAll("button").forEach((b, i) => { if (i < 2) b.setAttribute("aria-label", i ? "화면 크게" : "화면 작게"); });
     const THEMES = [["system", "시스템"], ["dark", "어둡게"], ["light", "밝게"]], FONTS = [["sm", "작게"], ["md", "보통"], ["lg", "크게"], ["xl", "아주 크게"]];
-    card.append(line("테마", "", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
+    const langs = el("select", "ag-select");
+    langs.setAttribute("aria-label", "화면 언어");
+    langs.setAttribute("data-no-i18n", ""); // 언어 이름은 늘 그 언어로 보여 준다 (aria-label은 화면 문구라 번역된다)
+    for (const [k, name] of look.languages) { const o = el("option", "", name); o.value = k; o.selected = k === cur.lang; langs.append(o); }
+    langs.addEventListener("change", () => pick({ lang: langs.value }));
+    card.append(line("화면 언어", "", langs), line("테마", "", segment(THEMES, cur.theme, (k) => pick({ theme: k }))),
       line("글자 크기", "", segment(FONTS, cur.font, (k) => pick({ font: k }))),
-      line("화면 배율", "", zoom));
-    const keys = el("div", "v4-table");
-    const th = el("div", "v4-tr th two"); th.append(el("span", "", "단축키"), el("span", "", "동작")); keys.append(th);
-    for (const [k, v] of [["Ctrl +", "확대"], ["Ctrl −", "축소"], ["Ctrl 0", "기본값으로"]]) { const r = el("div", "v4-tr two"); r.append(el("span", "mono", k), el("span", "", v)); keys.append(r); }
-    toSide(sideSec("화면 배율 단축키", keys));
-    return [card];
+      line("화면 배율", "Ctrl + 와 Ctrl − 로도 바꿔요", zoom));
+    return card;
   }
   // Edit models.json through set_model_roles (설정 › 역할별 모델: 역할별 모델 and 스킬·MCP·플러그인).
   const roleField = (value, label, placeholder, secret) => {
@@ -1296,13 +1292,13 @@ window.ArkismPages = (ctx) => {
       if (owner !== JSON.stringify([state.server, state.token, state.scope])) throw new Error("changed_identity");
       return { ...caps, scope: { ...state.scope } };
     };
-    const importError = (e) => ({ other_account: "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.", other_scope: "다른 작업 범위에서 내보낸 파일이에요. 설정 › 고급 › 연결의 범위를 맞춰 주세요." })[e?.message] || "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.";
+    const importError = (e) => ({ other_account: "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.", other_scope: "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요." })[e?.message] || "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.";
     const transfer = group("PC 설정 옮기기", "화면·정렬·분류 설정을 파일로 옮겨요.");
     transfer.append(button("PC 설정 내보내기", "", null, () => {
       try {
         const text = window.ArkismPreferenceTransfer.export((key) => localStorage.getItem(key));
         saveFile("arkism-preferences.json", text, "application/json");
-        notice("설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 고급에서 가져오세요."); // a link click cannot tell whether the save went through
+        notice("설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요."); // a link click cannot tell whether the save went through
       } catch (_) { notice("설정 파일을 만들지 못했어요. 기존 설정은 그대로예요."); }
     }), button("PC 설정 가져오기", "", null, async () => {
       const text = await pickFile();
@@ -1321,7 +1317,7 @@ window.ArkismPages = (ctx) => {
         if (owner !== JSON.stringify([state.server, state.token, state.scope]) || ["workspace_id", "project_id", "user_id", "agent_id"].some(k => (caps.scope?.[k] || "") !== (state.scope[k] || ""))) throw new Error("changed_identity");
         const text = window.ArkismPreferenceTransfer.exportMemory(k => localStorage.getItem(k), { ...caps, server: state.server });
         saveFile("arkism-memory-preferences.json", text, "application/json");
-        notice("기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.");
+        notice("기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.");
       } catch (_) { notice("기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요."); }
     }), button("기억 정리 설정 가져오기", "", null, async () => {
       const text = await pickFile();
@@ -1344,7 +1340,7 @@ window.ArkismPages = (ctx) => {
         const identity = await verifiedSkillOwner(owner);
         const text = window.ArkismPreferenceTransfer.exportSkills(legacy ? k => localStorage.getItem(k) : owner.read, identity, legacy ? "legacy-unscoped" : "account-scoped");
         saveFile("arkism-skill-preferences.json", text, "application/json");
-        notice("스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.");
+        notice("스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.");
       } catch (_) { notice("스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요."); }
     };
     skillTransfer.append(button("스킬 제안 내보내기", "", null, () => exportSkills(false)), button("스킬 제안 가져오기", "", null, async () => {
@@ -1548,23 +1544,44 @@ window.ArkismPages = (ctx) => {
     return [g, danger];
   }
 
+  const openTab = (tab) => { state.settingsTab = tab; go("settings"); };
+  // 더 보기: the pages a person rarely needs, one line each
+  function tabMore() {
+    const list = el("div", "set-more");
+    for (const key of SETTINGS_MORE) {
+      const b = el("button", "set-more-row"); b.type = "button";
+      const t = el("span", ""); t.append(el("strong", "", SETTINGS_TABS[key][0]), el("small", "", SETTINGS_TABS[key][1]));
+      b.append(t, icon("caret-right"));
+      b.addEventListener("click", () => openTab(key));
+      list.append(b);
+    }
+    return [list];
+  }
   // Figma 07 · 설정 / 03 · 모델: the area tabs pick the page; each page fills the main column, the right column and the area-bar buttons.
   let shownTab = null;
   function renderSettings() {
+    state.settingsTab = SETTINGS_WAS[state.settingsTab] || state.settingsTab;
     if (!SETTINGS_TABS[state.settingsTab]) state.settingsTab = "general";
     const tab = state.settingsTab;
     if (shownTab !== tab) { draft = null; open = null; kitCard = null; shownTab = tab; }
     $("#controls").replaceChildren();
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
-    const body = { general: tabGeneral, connect: tabConnect, appearance: tabAppearance, agents: tabAgents, roles: agentRoleCards,
-      categories: tabCategories, space: () => spaceSettings.tab(kit, spaces.groups(kit)), services: () => connectors.tab(kit), advanced: tabAdvanced, info: tabInfo }[tab]();
+    const body = { general: tabGeneral, agents: tabAgents, connect: () => [...tabConnect(), ...connectors.tab(kit)], more: tabMore, roles: agentRoleCards,
+      space: () => [memoryPrefs(), ...spaceSettings.tab(kit, spaces.groups(kit))], categories: tabCategories, advanced: tabAdvanced, info: tabInfo }[tab]();
     const content = el("div", `pg-content v4-set v4-set-${tab}`);
+    if (SETTINGS_MORE.includes(tab)) {
+      const back = button("더 보기", "mem-back", "arrow-left", () => openTab("more"));
+      content.append(back);
+    }
     content.append(...body);
-    $("#table").replaceChildren(content);
+    // One column: only the lists that open an item (에이전트 · 카테고리) keep the right side.
+    const twoColumns = tab === "agents" || tab === "categories";
     const side = el("div", "detail-body v4-side");
     side.append(...sideParts);
-    $("#detail").replaceChildren(side);
+    if (!twoColumns && sideParts.length) { side.className = "v4-side v4-side-in"; content.append(side); }
+    $("#table").replaceChildren(content);
+    $("#detail").replaceChildren(twoColumns ? side : el("div", "detail-body v4-side"));
     $("#head-actions").replaceChildren(...headParts);
     if (tab === "agents") agentsResizer();
   }

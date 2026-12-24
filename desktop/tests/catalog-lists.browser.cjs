@@ -75,8 +75,7 @@ fs.mkdirSync(output,{recursive:true});
     assert.equal(await memorySearch.inputValue(), "", "skill search leaked into memories");
     // 지식 left the menu (its code stays, covered by desktop/ui/knowledge.test.js), so this walk no longer pages its sources.
     await page.locator('[data-menu="memory"]').click();
-    await page.locator("#controls").getByRole("button", {name:"한눈에", exact:true}).click();
-    await page.locator(".ov-chip").filter({hasText:"쓰는 중인 기억"}).click();
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent("arkism:open-overview-window",{detail:{wide:"active"}})));
     await page.locator("dialog[open] .ov-wide-row").first().waitFor();
     assert.equal(await page.locator("dialog[open] .ov-wide-row").count(),50);
     await page.locator("dialog[open]").getByRole("button",{name:"더 보기",exact:true}).click();

@@ -57,9 +57,9 @@ test("overview: stage windows step through every stage and their lists", async (
   // no ‹ n / N 단계 › walker: the overview cards already open each step
   d = await openWindow({ key: "dream" }); assert.doesNotMatch(text(d), /\d \/ \d 단계/);
   assert.equal(btn("다음 단계", d), undefined);
-  // 승인 is its own group after 정리, in the top bar and the 기억 처리 grid
-  assert.deepEqual([...app.document.querySelectorAll(".ov-group-head span")].map(text), ["저장", "사용", "정리", "승인"]);
-  assert.deepEqual([...app.document.querySelectorAll(".ov-grid-sec")].map(text), ["저장", "사용", "정리", "승인"]);
+  assert.equal(app.$(".ov-host"), null, "a window opens over the page; the old graph screen is gone");
+  d = await openWindow({ key: "review" });
+  assert.equal(d.querySelector(".ov-win-next"), null);
   // every stage opens wide with its own list on the right; 분석 links to the session list
   for (const key of ["extract", "classify", "judge", "dream"]) {
     d = await openWindow({ key });
@@ -680,33 +680,6 @@ test("overview: 기억 지도 draws names seen together, filters names by tag an
   await closeAll(); offs.forEach((o) => o());
 });
 
-test("overview: the screen's chips, steps and cards open windows; motion follows the settings", async () => {
-  await openWindow({ key: "collect" }); await closeAll();
-  const table = app.$("#table");
-  // 확인해 주세요 leaves for the review list (MEMORY has no tab line); the others open windows
-  for (const c of [...table.querySelectorAll(".ov-chip")].filter((c) => !/확인해 주세요|자주 나온 이름/.test(text(c)))) { c.click(); await app.settle(30); assert.ok(win(), text(c)); await closeAll(); }
-  table.querySelector(".ov-step").click(); await app.settle(); assert.ok(win()); await closeAll();
-  table.querySelector(".ov-card").click(); await app.settle(); assert.ok(win()); await closeAll();
-  // the nerve firing runs on its interval while shown, stops when hidden or on reduced motion
-  await app.settle(1100);
-  app.document.hidden = true; app.document.dispatchEvent(new app.window.Event("visibilitychange")); await app.settle(600);
-  const firing = () => table.querySelectorAll(".ov-n-fire.on").length;
-  assert.equal(firing(), 0, "hidden: no path fires");
-  app.document.hidden = false; app.document.dispatchEvent(new app.window.Event("visibilitychange")); await app.settle(600);
-  assert.ok(firing() > 0, "shown again: the paths fire");
-  app.media.change("(prefers-reduced-motion: reduce)", true); await app.settle(600);
-  assert.equal(firing(), 0, "reduced motion: the firing stops and stays off");
-  app.media.change("(prefers-reduced-motion: reduce)", false); await app.settle(600);
-  assert.ok(firing() > 0, "motion back: the firing resumes");
-  // the head's 새로고침 reads the sessions again
-  const refresh = btn("새로고침"); if (refresh) { refresh.click(); await app.settle(50); }
-  assert.match(text(table), /기억 처리/);
-  // 자주 나온 이름 is a way into its list (memory-insight.js), not a window
-  [...table.querySelectorAll(".ov-chip")].find((c) => /자주 나온 이름/.test(text(c))).click(); await app.settle(50);
-  assert.equal(win(), null);
-  assert.match(text(app.$("#detail")), /이름을 고르세요/);
-});
-
 // ------------------------------------------------------------ home
 const home = async () => { await closeAll(); app.$('.nav-item[data-menu="home"]').click(); await app.settle(50); };
 const search = () => app.$("#search");
@@ -752,9 +725,9 @@ test("home search: the popover finds memories, skills, crew, tools and settings 
   app.dom.type(s, "설정"); await app.settle(300);
   const setting = [...gs().querySelectorAll(".gs-row")].find((r) => /설정/.test(text(r.querySelector("small"))));
   setting.click(); await app.settle(50);
-  // the first settings tab (일반) opens: Settings and 일반 are the picked menu and tab, and its 수집 group is on screen
+  // the first settings tab (화면) opens: Settings and 화면 are the picked menu and tab, and its 수집 group is on screen
   const picked = [...app.$$("[aria-selected=true], [aria-current]")].map(text);
-  assert.ok(picked.includes("Settings") && picked.includes("일반"), picked.join(" | "));
+  assert.ok(picked.includes("Settings") && picked.includes("화면"), picked.join(" | "));
   assert.match(text(app.$("#table")), /수집 켜기/);
   // 기억 목록에서 걸러 보기 › moves the query to the memory list
   await home();
@@ -908,16 +881,11 @@ test("home: ? opens the shortcuts once", async () => {
   app.$("#keys-dialog").close();
 });
 
-test("검토: a skill version waiting for approval has its own row that opens the queue", async () => {
+test("검토: old skill versions that nobody can approve alone stay off the page", async () => {
   const off = route("GET", "/v1/skill-drafts", () => ok({ items: [{ id: "v2", skill_id: "code-review", created_at: ago(1) }] }));
   await home();
-  app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(100);
-  await home(); await app.settle(100);
-  const row = app.$$(".home-first .todo-item").find((r) => /승인할 스킬 새 버전 1개/.test(text(r)));
-  assert.ok(row);
-  row.querySelector("button").click(); await app.settle(100);
-  assert.ok(app.$$("dialog[open]").some((d) => /code-review/.test(text(d))), "the queue shows the skill");
-  off(); await closeAll();
+  assert.doesNotMatch(text(app.$("#table")), /스킬 새 버전/);
+  off();
 });
 
 test("검토: rows count knowledge, not the runs of the hidden FLOW menu; a stalled pipeline warns", async () => {
@@ -935,7 +903,7 @@ test("검토: rows count knowledge, not the runs of the hidden FLOW menu; a stal
   assert.match(body, /위키 초안 1/);
   assert.match(body, /출처 바뀜 1/);
   assert.match(body, /검토 대기 자료 1/);
-  assert.match(body, /처리 흐름 보기/);
+  assert.match(body, /자세히 보기/);
   assert.match(body, /기억 추출이 \d+일째 멈췄어요/);
   // the minute timer reads the sessions again while the home is shown
   const before = app.apiCalls.filter(([, p]) => p.startsWith("/v1/usage/sessions")).length;
@@ -1145,10 +1113,9 @@ test("overview and skills: counts are the server totals while more pages wait", 
     route("POST", "/v1/skills/query", () => page(137))
   ];
   await reload();
-  await openWindow({ key: "collect" }); await closeAll(); await app.settle(50);
-  const steps = text(app.$(".ov-steps"));
+  const steps = text(await openWindow({ key: "classify" })); await closeAll();
   assert.match(steps, /대기 77/, steps);
-  assert.match(steps, /120건/, steps);
+  assert.match(steps, /77건 중 1건/, steps);
   assert.equal(text(app.$("#count-skills")), "137");
   offs.forEach((off) => off());
   await reload();

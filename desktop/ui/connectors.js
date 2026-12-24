@@ -33,7 +33,7 @@
     const scope = () => ({ workspace_id: state.scope?.workspace_id || "", project_id: state.scope?.project_id || "" });
     const scopeKey = () => JSON.stringify([state.server, scope()]);
     const raw = (n) => { n.setAttribute("data-no-i18n", ""); return n; };
-    const redraw = () => { if (state.view === "settings" && state.settingsTab === "services") render(false); };
+    const redraw = () => { if (state.view === "settings" && state.settingsTab === "connect") render(false); };
     const path = (p, act = "") => `/v1/connectors/${encodeURIComponent(p)}${act ? `/${act}` : ""}`;
     const post = (p, act, extra = {}) => request(path(p, act), { method: "POST", body: JSON.stringify({ scope: scope(), ...extra }) });
 
@@ -98,8 +98,7 @@
       if (S.key && S.key !== scopeKey()) Object.assign(S, { loaded: false, items: [], err: "" });
       if (!S.loaded) void load();
       const g = kit.group("서비스 연결");
-      if (!S.loaded) { g.append(el("p", "pg-hint", "불러오는 중…")); return [g]; }
-      if (S.err === "unsupported") { g.append(el("p", "pg-hint", "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.")); return [g]; }
+      if (!S.loaded || S.err === "unsupported" || (!S.err && !S.items.length)) return []; // part of 설정 › 연결: nothing to connect, nothing to show
       if (S.err) { g.append(el("p", "pg-hint warn", errText(S.err))); return [g]; }
       if (!S.scheduled) g.append(el("p", "pg-hint", "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요."));
       g.append(...S.items.map((v) => card(kit, v)));

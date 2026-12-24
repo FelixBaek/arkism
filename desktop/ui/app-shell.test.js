@@ -22,57 +22,46 @@ test("the rail holds only Home, Memory, Skills and Plugins (plus Settings)", () 
   assert.equal(app.$('.nav-item[data-menu="connect"]'), null, "Tools split into Skills and Plugins");
 });
 
-test("MEMORY and one-page menus draw no tab line; 한눈에 chips lead to 확인해 주세요", async () => {
+test("MEMORY and one-page menus draw no tab line, and the memory list has no way to the old overview", async () => {
   for (const menu of ["home", "memory", "skills"]) {
     await app.click(app.$(`.nav-item[data-menu="${menu}"]`), 50);
     assert.equal(app.$$("#area-tabs .area-tab").length, 0, `${menu}: no tab line`);
     assert.equal(app.$("#area-tabs").parentElement.hidden, true, `${menu}: the empty tab line is hidden`);
   }
-  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  assert.equal(app.dom.text(app.$("#controls .mem-view-seg .tab.active")), "목록");
-  await app.click(app.$$("#controls button").find((b) => app.dom.text(b) === "한눈에"), 50);
-  assert.ok(app.$("#table .ov-chips"));
   const waiting = app.$('.nav-item[data-menu="home"] .nav-count');
   assert.ok(waiting && !waiting.hidden && /^[1-9]\d*\+?$/.test(app.dom.text(waiting)), "the rail shows what waits beside 검토");
-  // the memory list opens with 확인해 주세요 on top, on phones too; the side panel does not repeat it
-  await app.click(app.$$("#table .ov-chip").find((c) => /확인해 주세요/.test(app.dom.text(c))), 50);
-  await app.click(app.$("#mem-back"), 50); // ← 기억: the main list, nothing selected
-  const todo = app.$("#controls .v4s-attn");
-  assert.ok(todo && /새 기억 확인/.test(app.dom.text(todo)), "확인해 주세요 lists what waits");
-  assert.equal(app.$$("section.section").some((x) => app.dom.text(x.querySelector("h3")) === "확인할 것"), false);
-  await app.click([...todo.querySelectorAll("button")].find((b) => app.dom.text(b) === "하나씩 확인하기"), 50);
-  assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  await app.click(app.$$("#controls button").find((b) => app.dom.text(b) === "한눈에"), 50);
-  const chip = app.$$("#table .ov-chip").find((c) => /확인해 주세요/.test(app.dom.text(c)));
-  assert.ok(chip, "the 확인해 주세요 chip");
-  await app.click(chip, 50);
-  assert.ok(!app.$("#table .ov-chips"), "the chip left 한눈에 for the review list");
-  assert.equal(app.$(".nav-item.active").dataset.menu, "memory");
+  assert.equal(app.$("#controls .v4s-attn"), null, "one place to decide: 검토");
+  assert.ok(!app.$$("#controls button").some((b) => app.dom.text(b) === "한눈에"));
+  // the list has the whole width until a memory is picked
+  assert.ok(app.$("#app").classList.contains("wide"));
+  await app.click("#table .row", 80);
+  assert.ok(!app.$("#app").classList.contains("wide"));
+  assert.equal(app.$("#detail .d-fold").open, false, "everything besides the memory and its source starts folded");
+  await app.click("#detail .detail-close", 50);
+  assert.ok(app.$("#app").classList.contains("wide"), "닫기 gives the width back");
 });
 
-test("검토 opens each list with its first item picked, so its choices are in sight at once", async () => {
-  for (const [name, choice] of [["서로 다른 기억", "지금 기억 유지"], ["합치기 제안", "무시"], ["AI 정리", "버리기"]]) {
-    await app.click(app.$('.nav-item[data-menu="home"]'), 50);
-    const item = app.$$(".home-first .todo-item").find((x) => app.dom.text(x).includes(name));
-    assert.ok(item, `${name} waits on 검토`);
-    await app.click(item.querySelector("button"), 120);
-    assert.equal(app.$$("#table .row.selected").length, 1, `${name}: one row is picked`);
-    assert.ok(app.$$("#detail button").some((b) => app.dom.text(b) === choice), `${name}: ${choice} is in sight`);
+test("검토 shows each memory with its choices on the page: no window, no side panel", async () => {
+  await app.click(app.$('.nav-item[data-menu="home"]'), 80);
+  const chip = (name) => app.$$(".rv-chip").find((x) => app.dom.text(x).startsWith(name));
+  const labels = () => [...app.$(".rv-card").querySelectorAll(".rv-act button")].map((b) => app.dom.text(b));
+  for (const [name, want] of [["새 기억", ["저장", "고치기", "버리기"]], ["서로 다른 기억", ["새 내용이 맞아요", "지금 기억이 맞아요", "둘 다 맞아요"]],
+    ["정리 제안", ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]], ["AI 정리", ["저장", "버리기"]]]) {
+    assert.ok(chip(name), name);
+    await app.click(chip(name), 120);
+    assert.deepEqual(labels(), want, name);
+    assert.equal(app.$$("dialog[open]").length, 0);
+    assert.ok(app.$("#app").classList.contains("home-plain"), "no side panel");
   }
-  await app.click(app.$("#detail .detail-close"), 50);
-  assert.equal(app.$$("#table .row.selected").length, 0, "closing the detail leaves the list alone");
-});
-
-test("사용량 is off the menu but still opens and lights Skills", async () => {
-  await app.click(app.$('.nav-item[data-menu="skills"]'), 50);
-  // 지식·관리·사용량 left the menu but keep their screens. 관리 opens from 설정 › 역할별 모델, which this preview server does not draw.
-  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  await app.click(app.$$("#controls button").find((b) => app.dom.text(b) === "한눈에"), 50);
-  await app.click(app.$$("#table .ov-chip").find((c) => /사용량/.test(app.dom.text(c))), 50);
-  await app.click(app.$$("dialog[open] button").find((b) => app.dom.text(b) === "사용량 화면으로"), 60);
-  assert.equal(app.$(".nav-item.active").dataset.menu, "skills", "사용량 lights Skills, its menu before the split");
-  assert.equal(app.$$("#area-tabs .area-tab").length, 0, "no tab line on 사용량");
+  await app.click(chip("새 기억"), 80);
+  const first = app.$(".rv-card").dataset.id;
+  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "고치기"), 50);
+  assert.ok(app.$(".rv-card .rv-edit").value, "the memory itself becomes the box");
+  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "취소"), 50);
+  assert.equal(app.$(".rv-card .rv-edit"), null);
+  await app.click([...app.$(".rv-card").querySelectorAll("button")].find((b) => app.dom.text(b) === "버리기"), 300);
+  assert.notEqual(app.$(".rv-card")?.dataset.id, first, "the next memory takes its place");
 });
 
 test("every menu and area tab draws", async () => {
@@ -117,7 +106,7 @@ test("Plugins opens the plugin list and holds the MCP servers as its second tab"
 test("Settings has no messenger or persona page", async () => {
   await app.click('.nav-item[data-menu="settings"]', 60);
   const tabs = app.$$("#area-tabs .area-tab").map((b) => b.dataset.tab);
-  assert.ok(tabs.includes("agents") && tabs.includes("roles"));
+  assert.deepEqual(tabs, ["general", "agents", "connect", "more"]);
   for (const gone of ["messenger", "workflow"]) assert.ok(!tabs.includes(gone), gone);
 });
 
@@ -138,13 +127,13 @@ test("the rail folds to icons, says where you are, and stays folded after a relo
   assert.equal(root.classList.contains("rail-collapsed"), false);
 });
 
-test("a 모아보기 page keeps ← 기억 but no title repeating its open tab", async () => {
+test("a 더 보기 page keeps ← 기억 but no title repeating its open tab", async () => {
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
-  const past = app.$$("#controls .mem-look button.cat-menu-item").find((c) => app.dom.text(c) === "과거 시점");
-  assert.ok(past, "the 과거 시점 item in 모아보기");
+  const past = app.$$("#controls .mem-more-pop button.cat-menu-item").find((c) => app.dom.text(c) === "대화");
+  assert.ok(past, "the 대화 item in 더 보기");
   await app.click(past, 50);
-  assert.equal(app.dom.text(app.$("#controls .mem-seg .tab.active")), "과거 시점");
-  assert.equal(app.$("#title").textContent, "과거 시점", "screen readers keep the heading");
+  assert.equal(app.dom.text(app.$("#controls .mem-seg .tab.active")), "대화");
+  assert.equal(app.$("#title").textContent, "대화", "screen readers keep the heading");
   assert.ok(app.$("#title").classList.contains("sr-only"), "the title does not repeat the open tab");
   assert.equal(app.$("#mem-back").hidden, false);
 });

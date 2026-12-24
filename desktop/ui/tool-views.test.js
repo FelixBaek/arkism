@@ -63,7 +63,7 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
     shownAgents: () => AGENTS.slice(0, 3),
     panelSearch: (ph) => { const w = h.el("div", "v4s-search"), i = h.el("input"); i.placeholder = ph; w.append(i); return w; },
     filterMenu: (key, groups) => Object.assign(h.el("div", "v4s-filter"), { key, groups }),
-    barActions: (reload) => [h.button("새로고침", "", null, reload), h.button("설치")],
+    barActions: () => [h.button("설치")],
     matches: () => true,
     detailShell: (t) => { const b = h.el("div", "detail"); b.heading = t; doc.body.append(b); return b; },
     ago: () => "방금", copyButton: (t, label) => { const b = h.el("button", "copy", label || "복사"); b.copyText = t; return b; },
@@ -132,7 +132,7 @@ test("loadTools fills defaults, reports a missing host as null, and the minute t
   assert.equal(s.state.data.tools, current);
 });
 
-test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and the plugin tab", async () => {
+test("renderTools: stale warning, agent filter, rows, mini buttons and the plugin tab", async () => {
   const s = await views();
   s.state.data.tools.collected_at = "2020-01-01T00:00:00Z";
   s.v.renderTools();
@@ -141,8 +141,6 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   s.v.renderTools();
   assert.equal(s.doc.querySelector("#stats .cn-stale"), null);
   assert.match(s.notices[0], /5분 넘게 새로 오지 않았어요/);
-  const tiles = s.doc.querySelectorAll("#stats .cn-tile strong").map((x) => x.textContent);
-  assert.deepEqual(tiles, ["1", "1", "2", "2"]);
   assert.equal(s.state.selected, null); // nothing opens until a row is clicked (the detail is a popup)
   const rows = s.doc.querySelectorAll("#table .cn-row");
   assert.equal(rows.length, 6);
@@ -178,7 +176,7 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   assert.deepEqual(menu.groups[2].chips.map((c) => `${c[0]} ${c[1]}`.trim()), ["모든 에이전트", "Claude Code 3", "Codex 2", "Gemini 0"]);
   assert.equal(menu.groups[1].chips.find((c) => c[2])[0], "전체");
   assert.equal(menu.groups[2].zero, true); // one chip per agent, Gemini 0 included
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["새로고침", "설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["설치"]);
   menu.groups[2].chips[3][3]();
   assert.equal(s.state.toolAgent, "gemini");
   s.v.renderTools();
@@ -208,7 +206,7 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   // No report from the host.
   s.state.data.tools = null; s.v.renderTools();
   assert.match(s.doc.querySelector("#table").textContent, /MCP 목록을 불러오지 못했어요/);
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["새로고침", "설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["arrows-clockwise다시 불러오기", "설치"]);
   s.state.data.tools = tools();
   // Never collected: treated as stale.
   s.state.data.tools.collected_at = ""; s.state.toolTab = "mcp"; s.v.renderTools();

@@ -56,7 +56,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     ...h, state, generation: 1, TRASH_KEY: "trash",
     shownAgents: () => AGENTS,
     segment: (tabs, cur, pick) => { const w = h.el("div", "segment"); for (const [k, l, n] of tabs) { const b = h.el("button", `tab${k === cur ? " active" : ""}`, n === undefined ? l : `${l}${n}`); b.addEventListener("click", () => pick(k)); w.append(b); } return w; },
-    loadAll: () => log.push("loadAll"), barActions: (reload) => [h.button("새로고침", "", null, reload), h.button("설치")],
+    loadAll: () => log.push("loadAll"), compareCatalog: () => log.push("compare"), barActions: () => [h.button("설치")],
     store: (k, v) => log.push(["store", k, v]), render: (x) => log.push(["render", x]), renderDetail: () => log.push("detail"),
     catalogQuery: { deferSkillSearch: () => {}, record: (id) => records().find((x) => `skill:${x.id}` === id) || null, ensure: (c) => log.push(["ensure", c]), snapshot: () => snap, more: async (c) => { log.push(["more", c]); if (snap.moreFails) throw new Error("x"); }, refreshVisible: async () => log.push("refresh") },
     trashed: () => state.trash || [],
@@ -138,7 +138,7 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 
-test("list: attention card, filters, sort, copies, categories and the footer", async () => {
+test("list: filters, sort, copies, categories and the footer", async () => {
   const skills = [
     SK("alpha", { category: "개발", description: "첫 문장이다. 둘째 문장.", skill_compatibility: { codex: "unsupported" }, updated_at: "2026-10-01" }),
     SK("beta", { source_path: "C:\\x\\plugins\\beta\\SKILL.md", updated_at: "2026-10-03" }),
@@ -155,17 +155,12 @@ test("list: attention card, filters, sort, copies, categories and the footer", a
   s.v.renderSkills();
   assert.equal(s.state.skillModel, "");
   assert.equal(s.doc.querySelector("#title-count").textContent, "120개");
-  const attn = s.doc.querySelector("#controls .v4s-attn");
-  assert.match(attn.textContent, /보안 주의 1 · 업데이트 1/);
-  btn(attn, "하나씩 확인하기").click();
-  assert.deepEqual(s.log.at(-1), ["go", "skills", "caution"]);
+  assert.equal(s.doc.querySelector("#controls .v4s-attn"), null, "a row carries its own badge; 필터 › 상태 lists them");
   // 필터 ⌄: one button opens grouped chips; counts stay, 0 is hidden; the picked chip is marked active.
   assert.equal(s.doc.querySelectorAll("#controls select").length, 0);
   assert.equal(s.doc.querySelectorAll("#chips .chip").length, 0);
   const bar = s.doc.querySelector("#controls .v4s-bar");
-  assert.deepEqual(bar.querySelectorAll(".btn").map((b) => b.textContent), ["새로고침", "설치"]);
-  btn(bar, "새로고침").click();
-  assert.equal(s.log.at(-1), "loadAll");
+  assert.deepEqual(bar.querySelectorAll(".btn").map((b) => b.textContent), ["설치"]);
   const open = () => { const b = s.doc.querySelector(".v4s-filter-btn"); if (b.getAttribute("aria-expanded") !== "true") b.click(); return s.doc.querySelector(".v4s-pop"); };
   let pop = open();
   const group = (title) => pop.querySelectorAll(".v4s-pop-group").find((g) => g.querySelector("h4").textContent === title);
@@ -392,9 +387,9 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   assert.equal(chat.footer.label, "이 스킬 개선하기");
   chat.footer.onClick();
   assert.deepEqual(s.state.skillPage, { kind: "better", id: "a" });
-  // 개선하기 beside AI opens the same one-click page; the watch or the lesson hint sits under the chips.
+  // 개선하기 in the last fold opens the same one-click page; the watch or the lesson hint sits under the chips.
   s.state.skillPage = null;
-  btn(d.querySelector(".v4s-namebar"), "개선하기").click();
+  btn(d.querySelector(".v4s-trash"), "개선하기").click();
   assert.deepEqual(s.state.skillPage, { kind: "better", id: "a" });
   assert.ok(d.querySelector(".v4s-head .better-status"));
   // 버전과 기록: 언제 쓰나요 comes before it, history opens the read-only version selector, 검사·사용 reveals the folded checks and usage.

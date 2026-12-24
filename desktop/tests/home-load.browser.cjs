@@ -1,4 +1,4 @@
-// Home and the memory overview when one list fails or the whole load fails (#186-#190). Real product DOM, fake API.
+// Review and the status card when one list fails or the whole load fails (#186-#190). Real product DOM, fake API.
 const fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__dirname, "../frontend/node_modules/playwright-core"));
 const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirname, "../ui"));
@@ -44,13 +44,6 @@ async function open(browser, fail) {
 const text = (page) => page.evaluate(() => document.body.innerText);
 const times = (s, part) => s.split(part).length - 1;
 const shot = (page, name) => process.env.ARKISM_HOME_EVIDENCE && page.screenshot({ path: path.join(process.env.ARKISM_HOME_EVIDENCE, `${name}.png`) });
-async function overview(page) {
-  await page.locator('.nav-item[data-menu="memory"]').click();
-  await page.locator("#controls").getByRole("button", {name:"한눈에", exact:true}).click();
-  await page.locator(".ov-host").waitFor();
-  return page.locator("#table").innerText();
-}
-
 (async () => {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   try {
@@ -61,7 +54,7 @@ async function overview(page) {
     assert.ok(!home.includes("서버에 문제가 생겼어요"), "a failed skill list is not a whole load error");
     assert.ok(home.includes("스킬 목록을 불러오지 못했어요"), "the failed list says so");
     // #188: the server total of candidates, not the first page of 50
-    assert.ok(home.includes("새 기억 120개 확인"), "review count is the server total");
+    assert.match(home, /새 기억\s*120/, "review count is the server total");
     // #190: 360 hours read as days
     await page.waitForFunction(() => document.body.innerText.includes("째 멈췄어요"));
     home = await text(page);
@@ -70,11 +63,6 @@ async function overview(page) {
     await shot(page, "partial-home");
     // Home names no agents at all: the connection card is their one place
     assert.ok(!home.includes("OpenCode"), "OpenCode is not listed as working");
-    const stalled = await overview(page);
-    await shot(page, "partial-overview");
-    assert.ok(stalled.includes("15일째 멈춤") && !stalled.includes("360시간"), "overview stall in days");
-    // the use counts did not load: 불러오기 is unknown, not "0회"
-    assert.ok(!stalled.includes("0회") && (await page.locator(".ov-chip", { hasText: "사용량" }).innerText()).includes("—"), "recall unknown without usage");
     // the status card lists the failed list instead of a healthy 0-skill hub
     await page.locator("#status-toggle").click();
     const card = await page.locator("#status-list").innerText();
@@ -106,10 +94,6 @@ async function overview(page) {
     assert.ok(!/내가 정할 것\s*0/.test(home), "no zero to-do count after a failed load");
     assert.equal(await page.getByRole("button", { name: "전체 항목 보기" }).count(), 0, "검토 lists everything itself");
     assert.ok(!/확인할 일이 없어요|정할 것은 없어요/.test(await page.locator("#table").innerText()), "검토 keeps the error, no all-clear");
-    const unknown = await overview(page);
-    await shot(page, "failed-overview");
-    assert.ok(!unknown.includes("멈춤") && !unknown.includes("모두 분류됨") && !unknown.includes("모두 움직임"), "overview does not look healthy or stalled");
-    assert.ok(unknown.includes("알 수 없음"), "overview says unknown");
     assert.deepEqual(errors, []);
     await page.close();
 
@@ -117,16 +101,14 @@ async function overview(page) {
     ({ page, errors } = await open(browser, ["/v1/memory_candidates/query", "/v1/usage/sessions"]));
     await page.waitForFunction(() => document.body.innerText.includes("새 기억"));
     await page.waitForTimeout(500);
-    assert.ok((await text(page)).includes("새 기억 50개 이상 확인"), "unknown total reads as at least the loaded page");
+    assert.match(await text(page), /새 기억\s*50\+/, "unknown total reads as at least the loaded page");
     assert.notEqual(await page.locator("#count-todo").innerText(), "0", "a row with an unknown count still counts in the sidebar");
-    await overview(page);
-    assert.ok((await page.locator(".ov-chip", { hasText: "세션 기록" }).innerText()).includes("—"), "session chip unknown");
     assert.deepEqual(errors, []);
     await page.close();
 
     // the memory totals fail but the candidate total loads: the review count still uses it
     ({ page, errors } = await open(browser, ["/v1/memories/query"]));
-    await page.waitForFunction(() => document.body.innerText.includes("새 기억 120개 확인"));
+    await page.waitForFunction(() => /새 기억\s*120/.test(document.body.innerText));
     assert.deepEqual(errors, []);
     console.log("Home load passed: one failed list, server candidate total, unreported agents, stall in days, failed load shows unknown.");
   } finally { await browser.close(); }

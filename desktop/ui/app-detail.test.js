@@ -66,20 +66,8 @@ const press = async (re, ms = 300, root = "#detail") => { const b = byText(`${ro
 
 test("검토 lists every decision, every row opens its page and ← 검토 goes back", async () => {
   await home();
-  assert.match(t(app.$("#table")), /내가 정할 것/);
-  const n = app.$$(".home-first .todo-item").length;
-  assert.ok(n >= 3);
-  for (let i = 0; i < n; i++) {
-    await home();
-    const row = app.$$(".home-first .todo-item")[i];
-    if (!row) continue;
-    await app.click(row, 100);
-    assert.ok(app.$("#detail"));
-    if (app.$("#home-back")) await app.click("#home-back", 100);
-  }
-  await home();
-  const fold = app.$(".home-fold");
-  if (fold) { await app.click(fold, 50); if (app.$(".home-fold")) await app.click(".home-fold", 50); }
+  assert.ok(app.$$(".rv-card").length > 0, "the cards are on the page itself");
+  assert.equal(app.$$("dialog[open]").length, 0);
   for (let i = 0; i < app.$$(".todo-rest .todo-item").length; i++) { await home(); const r = app.$$(".todo-rest .todo-item")[i]; if (r) await app.click(r, 100); }
   for (let i = 0; i < app.$$(".home-menus .todo-item").length; i++) { await home(); const r = app.$$(".home-menus .todo-item")[i]; if (r) await app.click(r, 100); }
   await home();
@@ -208,9 +196,11 @@ test("Home shows only its to-do lists: no picture, no week cards, no side column
   assert.equal(app.$("#head-actions").children.length, 0);
   assert.equal(app.$("#detail").children.length, 0);
   assert.equal(app.$(".home-week"), null);
-  assert.equal(app.$$(".home-col").length, 2);
+  assert.ok(app.$(".rv") && app.$(".rv-later"), "the cards, then one closed line for what can wait");
   assert.ok(app.$("#app").classList.contains("home-plain"));
-  await app.click(app.$(".home-first .todo-item"), 200);
+  await openAll(/비슷한 스킬/);
+  await app.click(app.$("#home-back"), 100);
+  await app.click(app.$(".todo-rest .todo-item"), 200);
   assert.ok(!app.$("#app").classList.contains("home-plain"), "a picked row brings its detail back");
   await home();
 });
@@ -379,16 +369,29 @@ test("기억 정리 제안: an older server's invalid_request on 둘 다 지우�
   await home();
 });
 
-test("the status card draws the stages; a stage opens MEMORY › 개요 and 설정 opens settings", async () => {
+test("기억 검토 한 번에: apply sends the batch and counts what was skipped", async () => {
+  await home();
+  const r = byText(".todo-item", /새 기억/);
+  if (!r) return;
+  await app.click(r, 200);
+  const apply = byText("#detail button", /한 번에 반영/);
+  if (apply) {
+    hook = (a) => (a.path === "/v1/memory_candidates/review_batch" ? json(200, { items: [{ status: 200 }, { status: 409 }] }) : null);
+    await app.click(apply, 1000);
+    hook = () => null;
+    assert.match(t(app.$("#notice")), /반영|건너뛰었어요/);
+  }
+  if (byText("#detail button", /하나씩 보기/)) await press(/하나씩 보기/, 200);
+  await home();
+});
+
+test("the status card shows the connection, and 설정 opens settings", async () => {
   await home();
   await app.click("#status-toggle", 500);
   const card = app.$("#status-card");
   if (card.hidden) await app.click("#status-toggle", 500);
   assert.equal(card.hidden, false);
-  assert.match(t(app.$("#status-stages-badge")), /멈춤|움직임|알 수 없음/);
-  const stage = app.$("#status-stages .st-stage");
-  if (stage) { await app.click(stage, 500); assert.equal(card.hidden, true); }
-  card.hidden = false;
+  assert.match(t(app.$("#status-meta")), /기억 \d+개/);
   const set = byText("#status-card button", /^설정$/);
   if (set) { await app.click(set, 300); assert.equal(card.hidden, true); }
   await home();
@@ -610,6 +613,8 @@ test("the legacy team route opens FLOW with no separate meetings tab", async () 
   assert.equal(head.classList.contains("bare"), false);
 });
 
+// 비슷한 스킬 비교 sits at the end of 필터
+const compare = async (ms) => { await app.click(".v4s-filter-btn", 50); await app.click(byText("#controls .v4s-pop-foot button", /비슷한 스킬 비교/), ms); };
 test("Tools compares across catalog pages on demand and retries the failed page before showing a pair", async tc => {
   async function waitForComparison(condition) {
     const deadline = Date.now() + 5000;
@@ -639,7 +644,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
       ...(cursor ? {} : {next_cursor:"next"})});
   };
   try {
-    await app.click(byText("#controls button", /비슷한 스킬 비교/), 300);
+    await compare(300);
     const pop = app.$("dialog.crew-popup[open]");
     await waitForComparison(() => t(pop).includes("전체 목록을 불러오지 못했어요"));
     assert.equal(pop.querySelector("button.install-way"), null);
@@ -673,7 +678,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
         assert.equal(pop.open, false);
         assert.equal(skillPrefs.current().read(key), null);
         deps.ArkismHome.go("skills"); await app.settle(500);
-        await app.click(byText("#controls button", /비슷한 스킬 비교/), 1000);
+        await compare(1000);
         const next = app.$("dialog.crew-popup[open]");
         await waitForComparison(() => next.querySelector("button.install-way"));
         assert.match(t(next.querySelector("button.install-way")), /first-page ↔ second-page/);

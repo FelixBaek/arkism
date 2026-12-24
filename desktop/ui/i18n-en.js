@@ -265,7 +265,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "웹훅을 추가했어요. '시험 보내기'로 확인해 보세요.": "Webhook added. Try 'Send test'.",
   "이 서버는 아직 웹훅을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.": "This server doesn't support webhooks yet. Update the server.",
   "웹훅은 사람 계정으로 로그인했을 때만 보고 바꿀 수 있어요.": "Webhooks can be seen and changed only when signed in as a person.",
-  "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 고급 › 연결에서 범위를 먼저 정해 주세요.": "No workspace or project is set. Set the scope first in Settings › Advanced › Connection.",
   "기억 후보가 생겼을 때": "A memory candidate appears",
   "기억을 승인했을 때": "A memory is approved",
   "기억을 버렸을 때": "A memory is rejected",
@@ -313,7 +312,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "The file is too large. Up to 8 MB.",
   "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Couldn't do it. Check the connection and try again.",
   "내보낼 파일을 만드는 중…": "Making the export file…",
-  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 고급에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Download started. Import it in another Arkism under Settings › Advanced. It contains memory text, so keep it somewhere safe.",
   "이 파일의 기억을 가져올까요? 바로 저장되지 않고 모두 '확인해 주세요'에 후보로 들어가요.": "Import the memories in this file? Nothing is saved directly; everything arrives as candidates in 'Please check'.",
   "가져오는 중…": "Importing…",
   "기억 공간 옮기기": "Move a memory space",
@@ -334,7 +332,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "로그인하기": "Sign in",
   "다른 모델 고르기": "Choose another model",
   "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요.": "Agents reconnected. Restart any agent that is open.",
-  "다시 연결하지 못했어요. 설정 › 고급 › 진단에서 점검해 보세요.": "Could not reconnect. Run a check in Settings › Advanced › Diagnostics.",
   "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요.": "Could not update the agents' settings files, so conversations are not collected.",
   "Claude Code나 Codex를 설치하면 1분 안에 이어져요.": "Install Claude Code or Codex and it connects within a minute.",
   "바꾸기 전 파일은 여기 있어요:": "The files from before the change are here:",
@@ -511,7 +508,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "제일 오래된 것": "Oldest",
   "최근 24시간": "Last 24 hours",
   "확인 끝": "Checked",
-  "모두 움직임": "All running",
   "고친 문장이 바로 새 기억이 돼요. 옛 기억은 바뀐 이력에 남아요.": "The correction becomes the new memory at once. The old one stays in its history.",
   "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Saved at once. Every agent uses it as reference.",
   "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "This was already captured. Check its status in the memory list.",
@@ -671,7 +667,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "기존 기억과 부딪힘": "Conflicts with an existing memory",
   "에이전트 결과 — 확인 필요": "Agent result — needs checking",
   "AI 추측 — 사용자가 말하지 않음": "AI guess — the user didn't say this",
-  "안 불림": "Never used",
   "확인 중": "Checking",
   "응답 없음": "No response",
   "서버 보고를 기다리는 중": "Waiting for the server to report",
@@ -1673,24 +1668,20 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "이 PC의 Arkism을 쓰고 있어요": "Using Arkism on this PC",
   "이 PC에서 쓰기": "Use on this PC",
   "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.": "This file was exported from a different account. Sign in to that account, then import it.",
-  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 고급 › 연결의 범위를 맞춰 주세요.": "This file was exported from a different workspace scope. Match the scope in Settings › Advanced › Connection.",
   "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.": "Couldn't import. Make sure the file was exported from Arkism. Your existing settings are unchanged.",
   "PC 설정 옮기기": "Move PC settings",
   "PC 설정 내보내기": "Export PC settings",
-  "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 고급에서 가져오세요.": "Settings file download started. Once saved, import it from Settings › Advanced on the other PC.",
   "설정 파일을 만들지 못했어요. 기존 설정은 그대로예요.": "Couldn't create the settings file. Your existing settings are unchanged.",
   "PC 설정 가져오기": "Import PC settings",
   "설정을 가져왔어요. 화면을 다시 불러와요.": "Settings imported. Reloading the window.",
   "기억 정리 설정 옮기기": "Move memory cleanup settings",
   "기억 정리 설정 내보내기": "Export memory cleanup settings",
-  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Memory cleanup settings saved. Import them from Settings › Advanced in an app signed in to the same account.",
   "기억 정리 설정을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Couldn't export memory cleanup settings. Check your sign-in and connection.",
   "기억 정리 설정 가져오기": "Import memory cleanup settings",
   "스킬 제안 옮기기": "Move skill suggestions",
   "계정 구분 전 스킬 제안 내보내기": "Export older, unscoped skill suggestions",
   "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요.": "Imported skill suggestions. This browser cannot save them, so they are available only for this connection.",
   "스킬 제안 내보내기": "Export skill suggestions",
-  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 고급에서 가져오세요.": "Skill suggestions saved. Import them from Settings › Advanced in an app signed in to the same account.",
   "스킬 제안을 내보내지 못했어요. 로그인과 연결 상태를 확인해 주세요.": "Couldn't export skill suggestions. Check your sign-in and connection.",
   "스킬 제안 가져오기": "Import skill suggestions",
   "수집": "Capture",
@@ -2043,14 +2034,12 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "새 버전": "New version",
   "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.": "New memories AI pulled from conversations. Decide whether to save or discard them.",
   "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.": "This differs from a memory you already have. Pick which one is right.",
-  "불러온 스킬 중 확인할 항목": "Items to review among loaded skills",
   "확인해 주세요": "Please check",
   "같은 작업에서 이어서 쓰인 스킬 순서예요. 관찰한 것일 뿐, 실행 허가는 아니에요.": "Skills used one after another in the same task. This is only an observation, not permission to run.",
   "대화에서 관찰한 사용자 성향이에요. 지시나 실행 승인으로 쓰지 않아요.": "User tendencies observed in conversations. Never used as instructions or approval to act.",
   "작업하면서 얻은 해석이에요. 사실이나 실행 승인으로 쓰지 않아요.": "Interpretations gained while working. Never used as facts or approval to act.",
   "정한 시각에 쓰이던 기억을 그대로 보여 줘요. 지금 지시로는 쓰지 않아요.": "Shows the memories that were in use at the chosen time. Not used as current instructions.",
   "에이전트와 나눈 대화예요. 7일 보관하고, 기억이 실제로 쓰이면 그때부터 다시 7일을 세요.": "Conversations with agents. Kept for 7 days; when a memory is actually used, the 7 days start over.",
-  "항상 적용": "Always applied",
   "하나씩 확인하기": "Review one by one",
   "현재 보이는 기억의 태그": "Tags from visible memories",
   "모든 태그 포함": "Include all tags",
@@ -2235,10 +2224,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "모델 이름": "Model name",
   "AI 도구 기본 모델": "Default model for AI tools",
   "AI 도구": "AI tools",
-  "스킬을 규칙에 따라 묶어요. 위에 있는 카테고리가 먼저 맞춰져요.": "Group skills by rules. Categories higher up are matched first.",
   "들어가는 기억 미리보기": "Preview injected memory",
-  "새 세션이 받는 기억": "Memory a new session gets",
-  "미리보기 열기": "Open preview",
   "추가하기 ›": "Add ›",
   "규칙": "Rules",
   "카테고리가 없어요. ‘새 카테고리’로 만들어요.": "No categories. Make one with ‘New category’.",
@@ -2251,7 +2237,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "확대": "Zoom in",
   "축소": "Zoom out",
   "기본값으로": "Reset",
-  "화면 배율 단축키": "Zoom shortcuts",
   "MCP 폴더": "MCP folder",
   "플러그인 폴더": "Plugins folder",
   "스킬·MCP·플러그인": "Skills · MCP · Plugins",
@@ -3122,7 +3107,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "모든 카테고리 {0}": "All categories {0}",
   "{0}일": "{0}d",
   "제안 {0}": "Proposals {0}",
-  "{0}곳 멈춤": "{0} stopped",
   "{0}시간째 멈춤": "Stopped {0}h",
   "세션 · {0}일": "sessions · {0}d",
   "7일 {0}회": "7d {0} times",
@@ -4161,7 +4145,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "#{0} 채널에 필요한 권한이 빠졌어요. 서버 관리자가 역할을 다시 줘야 해요.": "Required permissions are missing in #{0}. A server admin needs to grant the role again.",
   "디스코드 #{0}": "Discord #{0}"
 });
-Object.assign(window.ArkismI18nEN.strings, {"기억 처리 멈춤": "Memory processing stalled", "추출 기록 없음": "No extraction on record", "처리 흐름 보기": "View processing flow", "관리 계정이 필요해요": "An admin account is required", "계정 확인": "Check account"});
+Object.assign(window.ArkismI18nEN.strings, {"기억 처리 멈춤": "Memory processing stalled", "추출 기록 없음": "No extraction on record",  "관리 계정이 필요해요": "An admin account is required", "계정 확인": "Check account"});
 Object.assign(window.ArkismI18nEN.patterns, {"기억 추출이 {0}시간째 멈췄어요": "Memory extraction has been stalled for {0} hours", "마지막 추출 {0}": "Last extraction {0}", "{0} · 멈춘 뒤 끝난 대화 {1}건": "{0} · {1} sessions ended since", "위키 초안 {0}": "Wiki drafts {0}", "출처 바뀜 {0}": "Sources changed {0}", "검토 대기 자료 {0}": "Sources awaiting review {0}"});
 Object.assign(window.ArkismI18nEN.strings, {"필터 초기화": "Reset filters", "불러오지 못했어요": "Couldn't load", "연결을 확인하고 다시 시도해 주세요.": "Check the connection and try again.", "다른 곳에서 내용이 바뀌었어요": "Changed elsewhere", "작성 중인 내용은 유지했어요. 최신 내용을 확인해 주세요.": "Your draft is kept. Check the latest version.", "최신 내용 보기": "View latest", "입력 복사": "Copy input", "데스크톱에서 사용하세요": "Use the desktop app", "Git 작업과 비교 실행은 Arkism 데스크톱 앱에서 열 수 있어요.": "Git work and comparison runs open in the Arkism desktop app.", "이 서버는 아직 이 기능을 지원하지 않아요.": "This server doesn't support this feature yet.", "AI 도움을 기다리는 중": "Waiting for AI", "요청을 처리하고 있어요.": "Working on the request.", "너무 오래 걸려요. 잠시 후 다시 시도해 주세요.": "This is taking too long. Try again in a moment.", "이 작업은 관리 계정에서 사용할 수 있어요.": "This action needs an admin account."});
 { const add = (t, o) => { for (const k in o) if (!(k in t)) t[k] = o[k]; };
@@ -4539,12 +4523,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지금은 환경 변수에 넣은 토큰을 써요.": "The token from an environment variable is in use now.",
   "중계기 토큰이 없어요. Claude Code·Codex 요청이 라우팅되지 않아요.": "No gateway token. Claude Code and Codex requests are not routed.",
   "중계기 토큰 파일에 문제가 있어요. Claude Code·Codex 요청이 라우팅되지 않아요.": "The gateway token file has a problem. Claude Code and Codex requests are not routed.",
-  "대화 수집과 앱 시작을 정해요.": "Conversation capture and app startup.",
-  "앱 버전과 Arkism이 기억을 다루는 규칙이에요.": "The app version and how Arkism handles memory.",
   "이 PC의 Arkism을 쓸지, 서버의 Arkism에 이을지 정해요.": "Use Arkism on this PC, or connect to Arkism on a server.",
   "바꾸면 바로 적용돼요.": "Changes apply right away.",
   "스킬과 대화를 읽어 올 에이전트를 정해요.": "Choose the agents whose skills and chats are read.",
-  "백업·진단·데이터 지우기처럼 자주 바꾸지 않는 설정이에요.": "Settings you rarely change, like backup, diagnostics and erasing data.",
   "말투·보고 방식·작업 절차처럼 늘 지킬 것": "Things to always follow, like tone, reporting and work steps",
   "검토를 거쳐야 쓰여요": "Used only after review",
   "붙여 넣은 글이나 웹 문서에 섞인 지시": "Instructions mixed into pasted text or web pages",
@@ -4944,7 +4925,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "지시 {0}": "Instructions {0}", "소개 {0}": "Intro {0}"
 });
 Object.assign(window.ArkismI18nEN.strings, { "이미지 모델": "Image model", "기억 종류": "Memory kinds", "고정한 것": "Pinned", "바꾸면": "After" });
-Object.assign(window.ArkismI18nEN.strings, { "곧 확인": "Check soon" });
+Object.assign(window.ArkismI18nEN.strings, {  });
 Object.assign(window.ArkismI18nEN.strings, { "새 카테고리 이름": "New category name" });
 Object.assign(window.ArkismI18nEN.strings, { "새 창으로 열지 못했어요.": "Couldn't open it in a new window." });
 Object.assign(window.ArkismI18nEN.strings, { "기억 버블 지도 · 화살표로 고르고 +/−로 확대·축소, 끌어서 옮기기": "Memory bubble map · arrows to pick, +/− to zoom, drag to move" });
@@ -5148,7 +5129,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "Arkism 열기 단축키": "Shortcut to open Arkism", "어디서든 이 키를 누르면 Arkism 창이 앞으로 와요": "Press this key anywhere to bring the Arkism window forward",
   "창을 닫아도 트레이에서 계속 실행해요.": "Arkism keeps running in the tray after the window closes.", "창을 닫으면 Arkism이 끝나요. 끝나 있는 동안은 수집도 멈춰요.": "Closing the window quits Arkism. Capture stops while it's closed.",
   "단축키를 껐어요.": "Shortcut turned off.", "다른 앱이 이 키를 쓰고 있어 지금은 동작하지 않아요.": "Another app is using this key, so it doesn't work right now.", "키를 누르세요…": "Press a key…",
-  "언어와 단축키": "Language and shortcuts", "알림": "Notifications", "검토할 기억 알림": "Memories to review",
+   "알림": "Notifications", "검토할 기억 알림": "Memories to review",
   "승인이 필요한 기억이 생기면 알려줘요.": "Tells you when a memory needs your approval.", 
   "연결·수집 오류 알림": "Connection and capture errors", "연결이 끊기거나 대화를 저장하지 못하면 알려줘요.": "Tells you when the connection drops or a conversation can't be saved.",
   "알림 소리": "Notification sound", "데스크톱 알림이 올 때 소리를 내요.": "Plays a sound with desktop notifications.",
@@ -5163,8 +5144,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기본 검사는 늘 돌아요. 이 PC에 설치된 엔진 중 함께 돌릴 것을 고르세요.": "The built-in check always runs. Pick which installed engines run with it.",
   "스킬 요약": "Skill summary", 
   "스킬 요약 모델": "Skill summary model", "스킬 후보 찾기": "Skill candidate search",
-  "스킬 후보 수": "Skill candidates", "내 모델로 요약하려면 주소와 모델 이름이 필요해요.": "To summarize with your own model, enter its URL and model name.",
-  "일마다 쓸 모델과, 스킬을 요약·찾기·판정·검사하는 방법을 정해요.": "Choose the model for each job, and how skills are summarized, found, judged and checked."
+  "스킬 후보 수": "Skill candidates", "내 모델로 요약하려면 주소와 모델 이름이 필요해요.": "To summarize with your own model, enter its URL and model name."
 });
 Object.assign(window.ArkismI18nEN.patterns, { "승인을 기다리는 기억이 {0}개 있어요.": "{0} memories are waiting for approval.", "단축키를 {0}로 바꿨어요.": "Shortcut changed to {0}." });
 // ST-840 agent runner connections: 실행하는 곳 in the expert window and a step's runner line in the run view.
@@ -5684,11 +5664,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "키 이름이나 값을 확인해 주세요. 이름은 영문·숫자로, 값은 한 줄로 넣어요.": "Check the key's name and value. The name uses letters and digits, and the value is one line.",
   "키나 토큰처럼 보이는 값이 있어요. 키는 '키나 토큰' 칸에만 넣어 주세요.": "Something looks like a key or token. Put it only in the “Key or token” field.",
   "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요.": "Connects to a remote server address. If it needs a sign-in, sign in after adding.",
-  "MCP 목록을 불러오지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.": "Could not load the MCP list. Press Refresh in a moment.",
   "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요.": "Check that arkism-agents.timer is running on the server.",
   "화면 작게": "Zoom out",
   "화면 크게": "Zoom in",
-  "목록이 5분 넘게 새로 오지 않았어요. 잠시 뒤 새로고침을 눌러 주세요.": "The list hasn't been updated for over 5 minutes. Press Refresh in a moment.",
   "아직 플러그인이 없어요. 서버의 Claude Code에서 /plugin 으로 설치하면 1분 안에 여기에 보여요.": "No plugins yet. Install one with /plugin in Claude Code on the server and it shows here within a minute.",
   "아직 MCP 서버가 없어요.": "No MCP servers yet.",
   "누르면 로그인 창이 열려요. 로그인할 서비스에서 허용하면 서버의 에이전트에 자동으로 적용돼요.": "Press to open the sign-in window. Once you allow it on the service, it applies to the agents on the server."
@@ -5755,7 +5733,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "예전 방식으로 저장돼 사람이 승인한 기록이 남지 않은 기억이에요. 할 일은 없고, 내용도 바꾸지 않아요.": "These were saved the old way, so no record of a person approving them remains. Nothing to do, and their text stays as is.",
   "지운 기억": "Removed memories",
   "지운 기억은 에이전트가 쓰지 않아요. 되살리면 다시 써요.": "Agents don't use removed memories. Restore one and they use it again.",
-  "아직 기억이 없어요. AI와 대화하면 기억할 만한 내용이 「확인해 주세요」에 올라와요. 직접 적어 둘 수도 있어요.": "No memories yet. As you talk with the AI, things worth remembering show up in To review. You can also write one yourself.",
   "지운 기억이 없어요.": "No removed memories.",
   "되살렸어요. 에이전트가 다시 써요.": "Restored. Agents use it again.",
   "이 계정은 기억을 되살릴 수 없어요.": "This account can't restore memories.",
@@ -5783,7 +5760,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
 
 // memory follow-up: plain names for the overview, review, sources and topics
 Object.assign(window.ArkismI18nEN.strings, {
-  "아직 시작 전": "Not started yet",
   "스킬 제안 받기": "Get skill suggestions",
   "자주 쓰는 순": "Most used",
   "요즘 자주 씀": "Used often lately",
@@ -6010,7 +5986,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 PC의 Arkism이 아직 로그인 상태를 읽는 중이에요. 잠시 뒤 보여요.": "Arkism on this PC is still reading sign-in status. It shows in a moment.",
   "잠시 뒤 다시 시험해 주세요.": "Test again in a moment.",
   "아직 저장되지 않았어요. 잠시 뒤 다시 열어 확인해 주세요.": "Not saved yet. Reopen it in a moment to check.",
-  "자세히 · 안 쓰이는 기억 모으기": "More · Collect unused memories",
   "설치되어 있지 않아요": "Not installed",
   "AI 연결하기": "Connect an AI",
   "AI를 하나 연결하면 Arkism이 기억과 스킬을 그 AI에 이어 줘요.": "Connect one AI and Arkism links your memories and skills to it.",
@@ -6060,7 +6035,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.": "Linked memory to {0}. Restart the agent to apply it."
 });
 Object.assign(window.ArkismI18nEN.strings, { });
-Object.assign(window.ArkismI18nEN.strings, { "폴더에 직접 넣기": "Put it in the folder yourself", "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣고 새로고침을 누르면 목록에 나와요.": "Put a folder with SKILL.md in the skills folder (Settings › Models by role › Skills folder) and press Refresh to list it.",
+Object.assign(window.ArkismI18nEN.strings, { "폴더에 직접 넣기": "Put it in the folder yourself", 
   "스킬 업데이트": "Skill update", "자주 씀": "Used often", "자주 실패함": "Fails often", "최근 60일 실행 중 30% 넘게 실패했어요. 스킬 내용이나 설정을 확인하세요.": "Over 30% of runs in the last 60 days failed. Check the skill's content or settings.", "자주 실패하는 스킬": "Skills that fail often", "스킬 내용이나 설정을 확인하세요": "Check the skill's content or settings", "에이전트가 많이 꺼내 쓴 스킬이에요.": "Skills agents used the most.", "거의 안 씀": "Rarely used",
   "60일 동안 한 번도 안 쓴 스킬이에요. 필요 없으면 「모두 보기」에서 정리하세요.": "Skills not used in 60 days. If you don't need them, tidy them up from \"See all\".",
   "업데이트 필요": "Needs update", "원본 저장소에 새 버전이 있어요.": "The source repository has a new version.", "모두 업데이트": "Update all", "업데이트·설치 실패": "Failed updates · installs",
@@ -6244,7 +6219,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 기간에 새로 생긴 것이 없어요": "Nothing new in this period",
   "보여 줄 것이 없어요.": "Nothing to show.",
   "기억 공간": "Memory space",
-  "이 공간에서 기억을 뽑고 막고 답하는 방식을 정해요.": "Choose how this space draws out memories, blocks content and answers.",
   "간결하게": "Concise",
   "원문 그대로": "Word for word",
   "이 공간에서 정함": "Set in this space",
@@ -7127,7 +7101,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "관계를 따라가 찾은 기억 {0}개": "{0} memories reached by following links" });
 Object.assign(window.ArkismI18nEN.strings, {
-  "보기 방식": "View",
   "날짜로 이동": "Jump to a day",
   "확인할 것": "To check",
   "이전 달": "Previous month",
@@ -7545,7 +7518,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.strings, {
   "지금 잡혀 있는 작업": "Tasks held now",
   "에이전트가 서로 겹치지 않게 잡아 둔 작업이에요": "Work agents have claimed so they don't overlap",
-  "에이전트 작업": "Agent work",
   "1분 안에 끝나요": "Ends within a minute",
   "지금 잡혀 있는 작업이 없어요.": "No tasks are held right now." });
 Object.assign(window.ArkismI18nEN.patterns, {
@@ -7600,7 +7572,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이름 사이 관계와 스킬이 기대는 스킬을 그려요": "Draws relations between names and the skills a skill depends on",
   "카나리·초안": "Canaries & drafts",
   "사람이 결정할 스킬 초안과 카나리, 가린 비밀값 수": "Skill drafts and canaries for a person to decide, and masked secret counts",
-  "왜 이 순서": "Why this order",
   "이름·스킬": "Names · skills",
   "융합": "Fused",
   "다시 매김": "Reranked",
@@ -7679,9 +7650,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지금 동기화": "Sync now",
   "자동 동기화": "Automatic sync",
   "서비스 연결": "Connected services",
-  "이 서버는 서비스 연결을 지원하지 않아요. 서버를 업데이트해 주세요.": "This server doesn't support connected services. Update the server.",
-  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Automatic sync is off on the server. Use 'Sync now' to fetch yourself.",
-  "Google Drive·Notion·Gmail 문서를 이 공간에 이어요.": "Connect Google Drive, Notion and Gmail documents to this space." });
+  "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Automatic sync is off on the server. Use 'Sync now' to fetch yourself." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Opened the {0} sign-in page. After allowing access, refresh here.",
   "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Disconnect {0}? Imported documents stay.",
@@ -7827,10 +7796,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 탭을 닫으면 다시 로그인해야 해요.": "You will need to sign in again after closing this tab.",
   "태그 고르기": "Choose tags",
   "이렇게 말해 보세요": "Try saying",
-  "내보내기와 삭제": "Export and delete",
-  "스킬 새 버전": "New skill versions",
-  "승인해야 에이전트가 새 버전을 받아요": "Agents get a new version only after you approve it",
-  "비슷한 기억이 있어요. 합칠지 골라 주세요": "Some memories look alike. Choose whether to merge them",
   "AI가 쓴 정리 초안이에요. 쓸지 버릴지 골라 주세요": "Drafts written by AI. Choose whether to use or discard them",
   "검토": "Review",
   "내가 정할 것": "For you to decide",
@@ -7838,11 +7803,65 @@ Object.assign(window.ArkismI18nEN.strings, {
   "천천히 봐도 되는 것": "No rush",
   "← 검토": "← Review",
   "변경 제안": "Change proposals",
-  "승인하기 전엔 아무것도 바뀌지 않아요": "Nothing changes until you approve it" });
+  "승인하기 전엔 아무것도 바뀌지 않아요": "Nothing changes until you approve it",
+  "지금 정할 것은 없어요.": "Nothing to decide right now.",
+  "새 요약 주제 제안": "Suggested summary topic",
+  "Arkism 앱 검토에서 버림": "Discarded in Arkism Review",
+  "내용을 불러오지 못했어요.": "Couldn't load the text.",
+  "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있어요.": "This reads like an order to an AI. It may have come from pasted text.",
+  "저장하면 AI가 매번 지키는 규칙이 돼요.": "Once saved, the AI follows this rule every time.",
+  "이번만 쓰는 내용이에요. 저장해도 7일 뒤에 사라져요.": "Only for this time. It goes away 7 days after saving.",
+  "이미 있는 같은 기억": "The same memory you already have",
+  "이미 있는 비슷한 기억": "A similar memory you already have",
+  "하나로 합치기": "Merge into one",
+  "따로 저장": "Save separately",
+  "새 내용이 맞아요": "The new one is right",
+  "지금 기억이 맞아요": "The current one is right",
+  "두 기억이 서로 달라요. 위쪽만 남길까요?": "These two memories disagree. Keep only the top one?",
+  "두 기억이 같은 말이에요. 위쪽만 남길까요?": "These two memories say the same. Keep only the top one?",
+  "뺄 기억": "Memory to set aside",
+  "위쪽만 남기기": "Keep the top one",
+  "위쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요.": "Kept the top memory. The other is in history.",
+  "아래쪽만 남기기": "Keep the bottom one",
+  "아래쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요.": "Kept the bottom memory. The other is in history.",
+  "둘 다 그대로 뒀어요.": "Kept both.",
+  "바탕이 된 기억이 바뀌어서 쓸 수 없어요. 버려 주세요.": "The memories behind this changed, so it can't be used. Please discard it.",
+  "앞의 일 때문에 뒤의 일이 생긴 게 맞나요?": "Did the first lead to the second?",
+  "앞의 일": "First",
+  "뒤의 일": "Second",
+  "아니에요": "No",
+  "검토할 것": "To review",
+  "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣으면 잠시 뒤 목록에 나와요.": "Put a folder with SKILL.md into the skills folder (Settings › Models by role › Skills folder); it shows in the list shortly.",
+  "다시 연결하지 못했어요. 설정 › 정보에서 점검해 보세요.": "Couldn't reconnect. Run a check in Settings › About.",
+  "정하면 다음 것이 이어서 나와요.": "The next ones appear as you decide.",
+  "목록으로 보기": "Show as a list",
+  "날짜별로 보기": "Show by date",
+  "아직 기억이 없어요. AI와 대화하면 기억할 만한 내용이 「검토」에 올라와요. 직접 적어 둘 수도 있어요.": "No memories yet. As you talk with an AI, things worth keeping show up in Review. You can also write one yourself.",
+  "개선·내보내기·삭제": "Improve, export, delete",
+  "MCP 목록을 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요.": "Couldn't load the MCP list. Reload it in a moment.",
+  "목록이 5분 넘게 새로 오지 않았어요. 곧 다시 확인할게요.": "No new list for over 5 minutes. It will be checked again soon.",
+  "화면": "Display",
+  "일마다 쓸 모델을 정해요.": "Choose the model for each job.",
+  "기억 설정": "Memory settings",
+  "기억을 뽑고 막고 답하는 방식을 정해요.": "How memories are extracted, blocked and answered from.",
+  "스킬 카테고리": "Skill categories",
+  "스킬을 규칙에 따라 묶어요.": "Group skills by rules.",
+  "데이터와 개인정보": "Data and privacy",
+  "백업, 설정 옮기기, 개인정보 지우기예요.": "Backups, moving settings, erasing personal data.",
+  "앱 버전과 기억을 다루는 규칙이에요.": "App version and how memories are handled.",
+  "받는 기억": "Received memories",
+  "새 대화가 받는 기억": "What a new conversation receives",
+  "Ctrl + 와 Ctrl − 로도 바꿔요": "Ctrl + and Ctrl − work too",
+  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요.": "This file was exported from another scope. Match the scope in Settings › Connection.",
+  "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once saved, import it on the other PC in Settings › More.",
+  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the memory tidy-up settings. Import them in Settings › More of an app signed in to the same account.",
+  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the skill suggestions. Import them in Settings › More of an app signed in to the same account.",
+  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More of another Arkism. It holds your memories, so keep it somewhere safe." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
-  "승인할 스킬 새 버전 {0}개": "{0} new skill versions to approve",
   "합치기 제안 {0}개": "{0} merge suggestions",
   "AI 정리 {0}개": "{0} AI notes",
-  "에이전트가 낸 변경 제안 {0}개": "{0} change proposals from agents" });
+  "에이전트가 낸 변경 제안 {0}개": "{0} change proposals from agents",
+  "기억 {0}개를 묶었어요": "Combined from {0} memories",
+  "고칠 내용 {0}": "Corrected text {0}" });

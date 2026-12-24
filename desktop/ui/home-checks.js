@@ -83,8 +83,8 @@ window.ArkismHomeChecks = (ctx) => {
     if (!r.stalled) return null;
     const words = window.ArkismState.stallFor(r.hours);
     return { id: "stalled", n: 1, icon: "warning-circle", label: "기억 처리 멈춤", title: words.sentence, warn: true,
-      sub: `${r.lastExtract ? `마지막 추출 ${ago(r.lastExtract)}` : "추출 기록 없음"} · 멈춘 뒤 끝난 대화 ${r.pending}건`, action: "처리 흐름 보기",
-      go: ["overview"], preview: [words.stopped] };
+      sub: `${r.lastExtract ? `마지막 추출 ${ago(r.lastExtract)}` : "추출 기록 없음"} · 멈춘 뒤 끝난 대화 ${r.pending}건`, action: "자세히 보기",
+      run: () => window.dispatchEvent(new CustomEvent("arkism:open-overview-window", { detail: { key: "extract" } })), preview: [words.stopped] };
   }
 
   // ---- 지식 (위키 · 자료)
@@ -106,18 +106,5 @@ window.ArkismHomeChecks = (ctx) => {
     const parts = [{ label: `위키 초안 ${drafts}`, n: drafts }, { label: `출처 바뀜 ${stale}`, n: stale }, { label: `검토 대기 자료 ${wait.text}`, n: wait.min }].filter((p) => p.n);
     return ["TOOLS", "지식", parts, ["knowledge"]];
   }
-  // ---- 스킬 새 버전: candidate versions a person has to approve (GET /v1/skill-drafts; an older server or a non-owner sends none)
-  let V = { g: -1, n: 0 };
-  function skillDrafts(generation) {
-    if (V.g !== generation) {
-      V = { g: generation, n: 0 };
-      const g = generation;
-      request(`/v1/skill-drafts?${query()}`).then((r) => {
-        if (V.g !== g || !r?.items?.length) return;
-        V.n = r.items.length; if (live()) render(false);
-      }, () => {});
-    }
-    return V.n;
-  }
-  return { stalledItem, knowledgeRow, skillDrafts };
+  return { stalledItem, knowledgeRow };
 };
