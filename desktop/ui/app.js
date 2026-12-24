@@ -135,6 +135,21 @@ export function startApp() {
     return tile;
   }
   const shownAgents = () => pages.shownAgents();
+  // Agents that reach Arkism over the web only (no program on this server to report): the skill filter lists each one once it
+  // has saved a memory. The saved_from counts are read once per connection.
+  const WEB_AGENTS = [["muse", "Muse", "img:brand/muse-color.svg"], ["pickle", "Pickle", "img:brand/pickle.png"], ["deepseek", "DeepSeek", "img:brand/deepseek-color.svg"]];
+  let webSeen = { generation: null, keys: new Set() };
+  function readWebAgents() {
+    const generation = state.connection.generation;
+    if (!state.token || webSeen.generation === generation) return;
+    const mine = webSeen = { generation, keys: new Set() };
+    void appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "active", sort: "recent", limit: 1 }) }).then((r) => {
+      if (webSeen !== mine) return;
+      mine.keys = new Set(Object.keys(r?.facets?.saved_from || {}));
+      if (state.view === "skills" && WEB_AGENTS.some(([k]) => mine.keys.has(k))) render(false);
+    }, () => { /* an older server: the filter keeps the agents it knows */ });
+  }
+  const skillAgents = () => [...shownAgents(), ...WEB_AGENTS.filter(([k]) => webSeen.keys.has(k))];
   // An agent the minute report says is not installed: nothing to fix, so 홈 and the status card leave it out.
   const missingAgent = (key) => (state.data.tools?.agents || []).some((a) => a.id === key && a.found === false);
   const presentAgents = () => shownAgents().filter(([k]) => !missingAgent(k));
@@ -337,7 +352,7 @@ export function startApp() {
   const collectionPaging = createCollectionPaging({ state, request: appApi.request, createPager: window.ArkismMemoryPages.create });
   const virtualList = createVirtualList();
   const catalogQuery = createCatalogQuery({ state, request: appApi.request, createPager: window.ArkismMemoryPages.create,
-    preferences: () => ({ categories: pages.prefs.categories, agents: shownAgents().map(([id]) => id), kept: keptMemories(), collectUnused: pages.prefs.collectUnused !== false }), render: renderSearchResults });
+    preferences: () => ({ categories: pages.prefs.categories, agents: skillAgents().map(([id]) => id), kept: keptMemories(), collectUnused: pages.prefs.collectUnused !== false }), render: renderSearchResults });
 
   function ago(value) {
     if (!value) return "—";
@@ -1944,6 +1959,7 @@ export function startApp() {
     get row() { return row; },
     get section() { return section; },
     get setSkillStatus() { return setSkillStatus; },
+    get skillAgents() { readWebAgents(); return skillAgents; },
     get shownAgents() { return shownAgents; },
     get skillGenerate() { return skillGenerate; },
     get skillImprove() { return skillImprove; },
@@ -2023,6 +2039,7 @@ export function startApp() {
     get AGENT_SYNC() { return skillViews.AGENT_SYNC; },
     get agentLogo() { return agentLogo; },
     get agentName() { return agentName; },
+    get agentsOff() { return pages.prefs.agentsOff; },
     get AGENTS() { return AGENTS; },
     get ago() { return ago; },
     get button() { return button; },

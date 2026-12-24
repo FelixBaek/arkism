@@ -30,6 +30,8 @@ source changes only; they do not claim that a signed installer is available.
 - Every screen is shorter. Review shows the whole text of each item on one page, with its buttons at the right, without opening windows.
   The old drawn overview is gone, so no button leads back to it. Memory keeps search, one filter and one "more" menu;
   Settings has four tabs, and the rarely used pages are under More.
+- Plugins and MCP servers that only an unused agent holds (not installed, or switched off in Settings) are no longer listed.
+  The skill filter also lists agents that connect over the web, such as Muse, once they have saved a memory.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
   privacy and permanent deletion stay.
 - On a phone, toolbars, tabs and filter chips no longer break onto a second line in any menu: they scroll sideways, and

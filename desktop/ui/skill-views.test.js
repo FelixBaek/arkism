@@ -54,7 +54,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
   const records = () => state.data.skills;
   const deps = {
     ...h, state, generation: 1, TRASH_KEY: "trash",
-    shownAgents: () => AGENTS,
+    shownAgents: () => AGENTS, skillAgents: () => AGENTS,
     segment: (tabs, cur, pick) => { const w = h.el("div", "segment"); for (const [k, l, n] of tabs) { const b = h.el("button", `tab${k === cur ? " active" : ""}`, n === undefined ? l : `${l}${n}`); b.addEventListener("click", () => pick(k)); w.append(b); } return w; },
     loadAll: () => log.push("loadAll"), compareCatalog: () => log.push("compare"), barActions: () => [h.button("설치")],
     store: (k, v) => log.push(["store", k, v]), render: (x) => log.push(["render", x]), renderDetail: () => log.push("detail"),

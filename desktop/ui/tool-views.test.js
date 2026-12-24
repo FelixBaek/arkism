@@ -60,7 +60,7 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
     notice: (t) => notices.push(t),
     headExtras: (x) => log.push(["head", x]),
     keepFocus: () => { log.push(["keep"]); return () => log.push("restored"); },
-    shownAgents: () => AGENTS.slice(0, 3),
+    shownAgents: () => AGENTS.slice(0, 3), agentsOff: [],
     panelSearch: (ph) => { const w = h.el("div", "v4s-search"), i = h.el("input"); i.placeholder = ph; w.append(i); return w; },
     filterMenu: (key, groups) => Object.assign(h.el("div", "v4s-filter"), { key, groups }),
     barActions: () => [h.button("설치")],
@@ -238,8 +238,7 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   assert.match(d.textContent, /stdio · npx gh/);
   assert.match(d.textContent, /~\/\.claude\.json · ~\/\.codex\/config\.toml/);
   const chips = d.querySelectorAll(".cn-chip");
-  assert.deepEqual(chips.map((c) => c.textContent), ["Claude Code · 켜는 중", "Codex", "Gemini", "Kiro · 지원 안 함"]);
-  assert.equal(chips[3].title, "이 에이전트는 아직 켜고 끌 수 없어요");
+  assert.deepEqual(chips.map((c) => c.textContent), ["Claude Code · 켜는 중", "Codex", "Gemini"]);
   assert.match(d.textContent, /‘확인’ 표시는 바꾸거나 보내는 도구예요 · 1개/);
   assert.equal(d.querySelectorAll(".cn-sec")[2].querySelectorAll(".cn-subrow").length, 5);
   btn(d, "2개 더 보기").click();
@@ -312,7 +311,7 @@ test("login and broken callouts in the detail, and a plugin's contents, remove a
   assert.equal(p.heading, "플러그인");
   assert.match(p.textContent, /들어 있는 것3개/);
   assert.match(p.textContent, /확인/);
-  assert.match(p.textContent, /켜 둔 에이전트1 \/ 4/);
+  assert.match(p.textContent, /켜 둔 에이전트1 \/ 3/);
   assert.equal(btn(p, "Codex").disabled, true);
   btn(p, "제거").click();
   btn(dialogs(s).at(-1), "취소").click(); await flush();
@@ -601,4 +600,16 @@ test("confirmPop resolves from the dialog's answer", async () => {
   const no = s.v.confirmPop("제목", "본문", "확인");
   dialogs(s).at(-1).close();
   assert.equal(await no, false);
+});
+
+test("what only an unused agent holds is left out, and its note leaves a shared entry", async () => {
+  const s = await views();
+  s.deps.agentsOff = ["gemini"];
+  s.deps.request = async () => ({ agent_tools: { agents: [{ id: "claude_code", found: true }, { id: "codex", found: false }],
+    plugins: [{ name: "only-codex", transport: "plugin", agents: { codex: "on" }, note: "Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요." }, { name: "only-gemini", transport: "plugin", agents: { gemini: "off" } }, { name: "no-agent", transport: "plugin" }],
+    servers: [{ name: "shared", agents: { claude_code: "on", codex: "on" }, login: { codex: "needed" }, note: "Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요." }, { name: "broken", agents: { claude_code: "on" }, note: "연결 실패" }] } });
+  const t = await s.v.loadTools();
+  assert.deepEqual(t.plugins.map((p) => p.name), ["no-agent"]);
+  assert.deepEqual(t.servers.map((e) => [e.name, e.agents, e.note]), [["shared", { claude_code: "on" }, ""], ["broken", { claude_code: "on" }, "연결 실패"]]);
+  assert.deepEqual(t.servers[0].login, {});
 });

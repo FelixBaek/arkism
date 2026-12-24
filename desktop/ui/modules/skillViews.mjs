@@ -393,12 +393,12 @@ export function createSkillViews(deps) {
     const failed = !!catalogState.error && !skills.length;
     deps.$("#title-count").textContent = deps.$("#title")?.classList.contains("sr-only") || failed || catalogState.total === null && !catalogState.ready ? "" : `${catalogState.total ?? live.length}개`; // no 0개 before the first page
     const restore = keepFocus();
-    const modelKeys = deps.shownAgents().map(([k]) => k);
+    const agentRows = deps.skillAgents(), modelKeys = agentRows.map(([k]) => k);
     if (deps.state.skillModel && !modelKeys.includes(deps.state.skillModel.replace("!", ""))) deps.state.skillModel = "";
     // 에이전트: one chip per agent (logo + name, count = skills it can use); a picked agent gets a 쓰는/못 쓰는 toggle.
     const pickModel = (k) => () => { deps.state.skillModel = k; deps.render(false); };
     const agentOf = deps.state.skillModel.replace("!", "");
-    const agentLabel = (k) => { const [, name, logo] = deps.shownAgents().find(([a]) => a === k); const l = deps.el("span", "v4s-pop-agent"); l.append(deps.agentLogo(logo, name), name); return l; };
+    const agentLabel = (k) => { const [, name, logo] = agentRows.find(([a]) => a === k); const l = deps.el("span", "v4s-pop-agent"); l.append(deps.agentLogo(logo, name), name); return l; };
     const models = [["모든 에이전트", "", !agentOf, pickModel("")], ...modelKeys.map((k) => [agentLabel(k), catalogState.facets.agents?.[k] ?? (completePage && !agentOf ? live.filter((sk) => allowed(sk, k)).length : ""), agentOf === k, pickModel(k)])];
     let modelToggle = null;
     if (agentOf) {

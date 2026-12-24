@@ -6,11 +6,21 @@ export function createToolViews(deps) {
   // The host tool (arkism-agents.timer) applies a switch within a minute and reports back.
   const SWITCHABLE = { mcp: ["claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes"], plugin: ["claude_code"] };
 
+  // What only an unused agent holds (not installed here, or switched off in 설정 › 에이전트) is left out: nobody can act on it.
+  function inUse(entries, agents) {
+    const unused = new Set([...deps.agentsOff, ...(agents || []).filter((a) => a.found === false).map((a) => a.id)]);
+    const keep = (map) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => !unused.has(k)));
+    return entries.filter((e) => !Object.keys(e.agents || {}).length || Object.keys(keep(e.agents)).length).map((e) => {
+      const about = [...unused].some((k) => e.note && e.note.startsWith(`${deps.agentName(k)} `));
+      return { ...e, ...(e.agents ? { agents: keep(e.agents) } : {}), ...(e.login ? { login: keep(e.login) } : {}), ...(about ? { note: "" } : {}) };
+    });
+  }
+
   async function loadTools() {
     try {
       const r = await deps.request(`/v1/agent_tools?${deps.query()}`);
       const t = r.agent_tools || {};
-      return { servers: t.servers || [], plugins: t.plugins || [], requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
+      return { servers: inUse(t.servers || [], t.agents), plugins: inUse(t.plugins || [], t.agents), requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
         agents: t.agents || null, shared_dirs: t.shared_dirs || null, memory_use: t.memory_use || null, skill_updates: t.skill_updates || [], pc_links: t.pc_links || [], skill_repos: t.skill_repos || [], skill_install_receipts: t.skill_install_receipts || [], analysis_run: t.analysis_run || null, extractor: t.extractor || null };
     } catch {
       // null tells renderTools to explain that the host sync has not reported (older server or stopped timer).
@@ -431,9 +441,9 @@ export function createToolViews(deps) {
 
   function toolSwitches(entry, kind) {
     const pendingFor = (agent) => requestsFor(entry).find((q) => q.status === "pending" && q.agent === agent);
-    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${deps.AGENTS.filter(([k]) => entry.agents[k] === "on").length} / ${deps.AGENTS.length}`);
+    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${deps.shownAgents().filter(([k]) => entry.agents[k] === "on").length} / ${deps.shownAgents().length}`);
     const grid = deps.el("div", "cn-chips");
-    for (const [k, n, logo] of deps.AGENTS) {
+    for (const [k, n, logo] of deps.shownAgents()) {
       const can = SWITCHABLE[kind].includes(k);
       const on = entry.agents[k] === "on";
       const waiting = pendingFor(k);
