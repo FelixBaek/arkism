@@ -88,6 +88,17 @@ export function createMemoryList(deps) {
   // 하나씩 확인하기: the first list with something waiting
   const openCheck = () => deps.go("memories", firstCheck());
 
+  // 확인해 주세요 on top of the list, as on Skills: a phone has no side panel, so approval had no way in there.
+  function checkCard() {
+    const lines = checkLines();
+    if (!lines.length) return [];
+    const card = deps.el("div", "v4s-attn"), text = deps.el("div", "v4s-attn-text"), line = deps.el("div", "v4s-attn-line");
+    line.append(deps.el("strong", "", "확인해 주세요"), deps.el("output", "", checkTotal().text));
+    text.append(line, deps.el("p", "", lines.map(([k, n]) => `${k} ${n}`).join(" · ")));
+    card.append(text, deps.button("하나씩 확인하기", "primary", null, openCheck));
+    return [card];
+  }
+
   // One badge per row: how often it is used, or why it needs a look.
   function memBadge(m) {
     const badge = (text, cls = "") => deps.el("span", `mem-badge${cls ? ` ${cls}` : ""}`, text);
@@ -108,6 +119,8 @@ export function createMemoryList(deps) {
     const cell = deps.el("div", "cell mem-cell"), line = deps.el("div", "mem-meta");
     const labels = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.state.data.maintenance })), deps);
     if (labels) line.append(labels);
+    const logo = deps.agentMark?.(m);
+    if (logo) line.append(logo);
     line.append(meta.filter(Boolean).join(" · "));
     cell.append(deps.raw(deps.el("div", "text", m.text)), line);
     return cell;
@@ -139,6 +152,14 @@ export function createMemoryList(deps) {
   }
   const menuItem = (label, onClick) => { const b = deps.el("button", "cat-menu-item", label); b.type = "button"; b.addEventListener("click", () => { openPop = ""; onClick(); }); return b; };
 
+  // One named filter: its label stays put while its choices scroll sideways on a phone.
+  function filterGroup(label, ...choices) {
+    const group = deps.el("div", "mem-filter"), line = deps.el("div", "mem-filter-line");
+    group.setAttribute("role", "group"); group.setAttribute("aria-label", globalThis.ArkismI18n?.translate(label) ?? label);
+    line.append(...choices); group.append(deps.el("span", "mem-filter-name", label), line);
+    return group;
+  }
+
   function renderMemories() {
     memBack();
     if (deps.memory.memTab === "reach") { openPop = ""; reachSuggestions.draw(); return; }
@@ -167,7 +188,6 @@ export function createMemoryList(deps) {
     const seg = deps.segment(VIEWS, view, (k) => { deps.memory.memView = k; deps.store?.("arkism.memView", k); deps.render(false); });
     seg.classList.add("mem-seg", "mem-view-seg"); seg.setAttribute("aria-label", "보기 방식");
     tools.append(seg, deps.button("한눈에", "ghost small", null, () => deps.go("overview")));
-    deps.$("#controls").replaceChildren(tools); // what waits for a person is told in the rail (Memory 59) and the side panel (확인할 것)
     // 자세히: 시점 · 저장소 · 정렬 · 에이전트가 받는 기억 · 지운 기억
     const more = [];
     if (!past) more.push(whenPick());
@@ -196,13 +216,16 @@ export function createMemoryList(deps) {
     // An older server sends no kind facets: 전체 shows the total, the kinds no number rather than 0. Only the open tab shows its count.
     const snap = deps.catalogQuery.snapshot("memories"), counts = snap.facets.kinds;
     const chips = [["all", "전체", counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : snap.total ?? ""], ...Object.keys(deps.KINDS).map((k) => [k, deps.kindLabel(k), counts ? counts[k] || 0 : ""])];
-    const pops = deps.el("span", "mem-pops"); pops.append(...(past ? [] : tagFilterControls(deps)), look, popMenu("자세히", "mem-more-pop", ...more)); // the two menus wrap as one
-    deps.$("#chips").replaceChildren(...chips.map(([k, label, num]) => {
+    const pops = deps.el("span", "mem-pops"); pops.append(look, popMenu("자세히", "mem-more-pop", ...more)); // the two menus wrap as one
+    tools.append(pops);
+    deps.$("#controls").replaceChildren(...checkCard(), tools);
+    // 카테고리 and 태그 are two filters, so each has its own named group
+    deps.$("#chips").replaceChildren(filterGroup("카테고리", ...chips.map(([k, label, num]) => {
       const on = deps.memory.kind === k, c = deps.el("button", `chip mem-kind${on ? " active" : ""}`); c.type = "button";
       c.append(deps.el("span", "", label)); if (on && num !== 0 && num !== "") c.append(deps.el("output", "", String(num))); // no 0 next to an empty kind
       c.addEventListener("click", () => { deps.memory.kind = k; deps.render(false); });
       return c;
-    }), pops);
+    })), ...(past ? [] : [filterGroup("태그", ...tagFilterControls(deps))]));
     deps.$("#stats").replaceChildren(catalogNote());
 
     const items = source; // Already filtered and ordered across the server catalog.

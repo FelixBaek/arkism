@@ -11,8 +11,8 @@ window.ArkismShell = (ctx) => {
 
   // [key, label, open(), isActive(), count?]
   const MENUS = {
-    home: { label: "HOME", tabs: [
-      ["home", "홈", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
+    home: { label: "검토", tabs: [ // 검토: everything that waits for a person, on one page
+      ["home", "검토", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
     ] },
     // MEMORY opens the active list. Its controls also open the overview.
     memory: { label: "MEMORY", tabs: [
@@ -20,7 +20,7 @@ window.ArkismShell = (ctx) => {
       ["overview", "한눈에", () => go("overview"), () => state.view === "overview"],
       ["check", "확인해 주세요", () => check().openCheck(), () => state.view === "memories" && check().isCheck(state.memTab), () => { const t = check().checkTotal(); return t.sum ? t.text : ""; }] // nothing known to wait: no 0 / 0+
     ] },
-    // 스킬 · 플러그인 · MCP: one menu each, one page each, so no tab line is drawn.
+    // 스킬 · 플러그인: one menu each. 플러그인 holds the MCP servers as its second tab.
     skills: { label: "SKILLS", tabs: [
       ["skills", "스킬", () => go("skills"), () => state.view === "skills", count("skills")]
     ], // Off the menu but kept for later: still reached from other screens (설정 › 스킬 판정, 한눈에 › 사용량), and lit as 스킬 there.
@@ -30,9 +30,7 @@ window.ArkismShell = (ctx) => {
       ["usage", "사용량", () => go("usage"), () => state.view === "usage"]
     ] },
     plugin: { label: "PLUGINS", tabs: [
-      ["plugin", "플러그인", () => { state.toolTab = "plugin"; go("tools"); }, () => state.view === "tools" && state.toolTab === "plugin", () => String(state.data.tools?.plugins.length ?? "")]
-    ] },
-    mcp: { label: "MCP", tabs: [
+      ["plugin", "플러그인", () => { state.toolTab = "plugin"; go("tools"); }, () => state.view === "tools" && state.toolTab === "plugin", () => String(state.data.tools?.plugins.length ?? "")],
       ["mcp", "도구 서버(MCP)", () => { state.toolTab = "mcp"; go("tools"); }, () => state.view === "tools" && state.toolTab !== "plugin", () => String(state.data.tools?.servers.length ?? "")]
     ] },
     // FLOW is off the menu (workflows move to n8n): its rail button is hidden like GALLERY's, and the screens stay for now.
@@ -44,10 +42,11 @@ window.ArkismShell = (ctx) => {
       ["image", "이미지", () => go("images", "image"), () => state.view === "images" && state.imageTab !== "slide", count("image")],
       ["slide", "슬라이드", () => go("images", "slide"), () => state.view === "images" && state.imageTab === "slide", count("slide")]
     ] },
+    // 메신저 and 페르소나 served FLOW, so they left the tabs with it; their code stays like the FLOW screens.
     // 설정 tabs (Figma 07 · 설정): one area tab per settings page.
     settings: { label: "Settings", tabs: [
-      ["general", "일반"], ["connect", "연결"], ["messenger", "메신저"], ["appearance", "모양"], ["agents", "에이전트"], ["roles", "역할별 모델"],
-      ["workflow", "페르소나"], ["categories", "카테고리"], ["space", "기억 공간"], ["services", "서비스 연결"], ["advanced", "고급"], ["info", "정보"]
+      ["general", "일반"], ["connect", "연결"], ["appearance", "모양"], ["agents", "에이전트"], ["roles", "역할별 모델"],
+      ["categories", "카테고리"], ["space", "기억 공간"], ["services", "서비스 연결"], ["advanced", "고급"], ["info", "정보"]
     ].map(([k, label]) => [k, label, () => settings(k), () => state.view === "settings" && state.settingsTab === k]) }
   };
   for (const [key, menu] of Object.entries(MENUS)) {
@@ -70,13 +69,13 @@ window.ArkismShell = (ctx) => {
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
-    // Memory 59: what waits for a person, as a quiet number beside the menu, only when something waits
-    const mem = $('.nav-item[data-menu="memory"]'), wait = check()?.checkTotal().sum ? check().checkTotal().text : "";
-    let out = mem?.querySelector(".nav-count");
-    if (mem && wait && !out) { out = el("output", "nav-count"); out.setAttribute("data-no-i18n", ""); mem.append(out); }
+    // 검토 59: what waits for a person, as a quiet number beside the menu, only when something waits
+    const item = $('.nav-item[data-menu="home"]'), wait = ctx.reviewTotal?.() || "";
+    let out = item?.querySelector(".nav-count");
+    if (item && wait && !out) { out = el("output", "nav-count"); out.setAttribute("data-no-i18n", ""); item.append(out); }
     if (out) { out.textContent = wait; out.hidden = !wait; }
     const box = $("#area-tabs");
-    // No tab line for a menu of one page (HOME, SKILLS, PLUGINS, MCP) nor for MEMORY, which has its own navigation controls
+    // No tab line for a menu of one page (HOME, SKILLS) nor for MEMORY, which has its own navigation controls
     const tabs = key === "memory" || MENUS[key].tabs.length < 2 ? [] : MENUS[key].tabs;
     box.parentElement.hidden = !tabs.length;
     box.dataset.active = tabs.find((t) => t[3]())?.[1] || ""; // app.js hides a page title that only repeats this tab
@@ -85,6 +84,7 @@ window.ArkismShell = (ctx) => {
     const tab = MENUS[key].tabs.length > 1 && MENUS[key].tabs.find((t) => t[3]());
     if (tab) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
     $("#location-bar").replaceChildren(...where);
+    const left = box.scrollLeft;
     box.replaceChildren(...tabs.map(([id, , open, active, n]) => {
       const t = el("button", `area-tab${active() ? " active" : ""}`);
       t.type = "button";
@@ -97,6 +97,22 @@ window.ArkismShell = (ctx) => {
       t.addEventListener("click", () => { state.menu = key; open(); });
       return t;
     }));
+    // on a phone the tabs are one line that scrolls sideways: keep its place, and keep the open tab in sight
+    box.scrollLeft = left;
+    const on = box.querySelector(".active");
+    if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - 24;
+  }
+
+  // On a phone the tabs and chips of a page scroll sideways on one line: after a redraw, bring the open one back in sight.
+  if (window.MutationObserver) {
+    const reveal = () => document.querySelectorAll("#controls .mem-seg, #chips, #chips .mem-filter-line").forEach((line) => {
+      const on = line.scrollWidth > line.clientWidth && line.querySelector(".active");
+      if (!on) return;
+      const a = on.getBoundingClientRect(), b = line.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) line.scrollLeft += a.left - b.left - 24;
+    });
+    const watch = new MutationObserver(reveal);
+    ["#controls", "#chips"].forEach((id) => watch.observe($(id), { childList: true }));
   }
 
   // Left rail: a menu opens its first tab.

@@ -73,10 +73,10 @@ test("the view switch (목록 · 타임라인) sits in the toolbar, is remembere
   draw();
   assert.ok(env.document.querySelector("#controls .panel-search"), "search stays");
   assert.ok(env.document.querySelector("#chips .mem-kind.active"), "kind tabs stay");
-  assert.ok(env.document.querySelector("#chips .mem-more-pop"), "자세히 stays");
+  assert.ok(env.document.querySelector("#controls .mem-more-pop"), "자세히 stays");
   assert.ok(env.document.querySelector("#table .mem-page-tl"));
   assert.equal(env.document.querySelectorAll("#table .row").length, 0);
-  const more = env.document.querySelector("#chips .mem-more-pop");
+  const more = env.document.querySelector("#controls .mem-more-pop");
   assert.equal(more.querySelector('select[aria-label="간격"]'), null, "no 간격 choice: the day strip and day groups are the one way");
   assert.equal(more.querySelector('select[aria-label="정렬"]'), null, "sorting means nothing on a timeline");
   assert.deepEqual(env.document.querySelectorAll("#controls .mem-view-seg .tab").map((b) => b.dataset.key), ["list", "timeline"], "no 그래프");

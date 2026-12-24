@@ -592,7 +592,7 @@ window.ArkismKnowledge = (ctx) => {
     idx.append(button("벡터 색인", "ghost", null, () => act(() => post("/v1/knowledge/index", { knowledge_source_id: s.id }),
       (r) => `색인했어요 (새로 ${r?.embedded ?? 0} · 그대로 ${r?.reused ?? 0} · 실패 ${r?.failed ?? 0}).`)));
     idx.lastChild.disabled = K.busy;
-    more.append(sec("전문가 연결", null, binds), facts([["검색에 쓰는 부분", `${num(s.chunk_count)}개`], ["색인", d ? `${num(d.indexed_chunks)} / ${num(d.chunk_count)}` : ""], ["나누는 법", d ? `제목 기준 · ${d.chunker_version}` : ""],
+    more.append(...(document.querySelector('.nav-item[data-menu="agent"]')?.hidden ? [] : [sec("전문가 연결", null, binds)]), facts([["검색에 쓰는 부분", `${num(s.chunk_count)}개`], ["색인", d ? `${num(d.indexed_chunks)} / ${num(d.chunk_count)}` : ""], ["나누는 법", d ? `제목 기준 · ${d.chunker_version}` : ""],
       ["읽은 오류", d?.error_code || "", true]]), idx);
     box.append(more);
   }

@@ -13,7 +13,7 @@ window.ArkismAlerts = (() => {
   let readAt = 0;
   let busy = false;
 
-  async function check({ state, request, query, tauri, away = () => document.hidden || !document.hasFocus() }) {
+  async function check({ state, request, query, tauri, runsOff = false, away = () => document.hidden || !document.hasFocus() }) {
     if (!tauri || busy || !state.token || Date.now() - readAt < 30000) return;
     busy = true;
     readAt = Date.now();
@@ -26,9 +26,9 @@ window.ArkismAlerts = (() => {
         state.caps?.actions?.review_list ? request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "candidate", limit: 1 }) })
           .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null) : null,
         request("/readyz").then(() => false, (e) => (e?.code === "api_context_changed" ? null : true)),
-        prefs.done ? request(`/v1/crew/runs?${query({ limit: 20 })}`).then((r) => r.items || [], () => null) : null,
+        prefs.done && !runsOff ? request(`/v1/crew/runs?${query({ limit: 20 })}`).then((r) => r.items || [], () => null) : null,
         // A run stopped at 승인 or 알림 waits for a person: it is news like a finished run (the approval itself stays in the app).
-        prefs.done ? request(`/v1/crew/runs?${query({ status: "waiting", limit: 50 })}`).then((r) => r.items || [], () => null) : null
+        prefs.done && !runsOff ? request(`/v1/crew/runs?${query({ status: "waiting", limit: 50 })}`).then((r) => r.items || [], () => null) : null
       ]);
       // An older server has no count query; a failed count read stays null so seen.review is kept.
       const review = state.caps?.actions?.review_list ? counted : (state.candidateTotal ?? state.data?.candidates?.length ?? null);

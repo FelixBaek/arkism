@@ -106,5 +106,18 @@ window.ArkismHomeChecks = (ctx) => {
     const parts = [{ label: `위키 초안 ${drafts}`, n: drafts }, { label: `출처 바뀜 ${stale}`, n: stale }, { label: `검토 대기 자료 ${wait.text}`, n: wait.min }].filter((p) => p.n);
     return ["TOOLS", "지식", parts, ["knowledge"]];
   }
-  return { stalledItem, knowledgeRow };
+  // ---- 스킬 새 버전: candidate versions a person has to approve (GET /v1/skill-drafts; an older server or a non-owner sends none)
+  let V = { g: -1, n: 0 };
+  function skillDrafts(generation) {
+    if (V.g !== generation) {
+      V = { g: generation, n: 0 };
+      const g = generation;
+      request(`/v1/skill-drafts?${query()}`).then((r) => {
+        if (V.g !== g || !r?.items?.length) return;
+        V.n = r.items.length; if (live()) render(false);
+      }, () => {});
+    }
+    return V.n;
+  }
+  return { stalledItem, knowledgeRow, skillDrafts };
 };

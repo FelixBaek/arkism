@@ -396,3 +396,16 @@ button.v4-tr:hover { background: var(--nc-raised); }
 .v4-set-space .setting > input.ag-select { width: min(160px, 40%); }
 @media (max-width: 720px) { .v4-set-space .sp-rule { grid-template-columns: minmax(0, 1fr) 28px; } }
 .v4-kv.sp-kv > span:first-child { width: auto; min-width: 72px; max-width: 50%; }
+/* ---------------------------------------------------------------- 휴대폰: 이름과 단추는 한 줄, 설명은 아래로 */
+@media (max-width: 760px) {
+  .v4-role > .setting:has(> .v4-role-pick) { flex-direction: column; align-items: stretch; gap: 8px; }
+  .v4-role > .setting > .v4-role-pick { flex-wrap: nowrap; justify-content: flex-start; max-width: 100%; }
+  .v4-role > .setting > .v4-role-pick > select { flex: 1; width: auto; }
+  .v4-set-space .setting:has(> select) { flex-direction: column; align-items: stretch; gap: 8px; }
+  .v4-set-space .setting > select { width: 100%; max-width: none; }
+  .setting:has(> :is(.segment, .zoom-control)) { flex-wrap: wrap; }
+  .setting:has(> :is(.segment, .zoom-control)) > div:first-child { flex: 1 0 auto; }
+  .ag-row-top { gap: 6px; }
+  .ag-row-top:has(> .ag-update) > .ag-cli { display: none; } /* the new version says enough; the detail shows both */
+  .v4-bar .ex-ai-btn { flex: none; white-space: nowrap; }
+}

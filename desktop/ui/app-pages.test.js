@@ -203,10 +203,10 @@ test("일반: keep running, the open shortcut, language and the alerts", async (
   await settings("appearance");
   assert.doesNotMatch(text(app.$("#table")), /화면 언어/);
   await settings("general");
-  const before = app.window.ArkismAlerts.get().done;
-  await press("작업 완료 알림");
-  assert.equal(app.window.ArkismAlerts.get().done, !before);
-  await press("작업 완료 알림");
+  const before = app.window.ArkismAlerts.get().sound;
+  await press("알림 소리");
+  assert.equal(app.window.ArkismAlerts.get().sound, !before);
+  await press("알림 소리");
 });
 
 test("에이전트: switches, removal, shared folders and the add dialog", async () => {
