@@ -19,6 +19,9 @@ export function createMemoryList(deps) {
   const MEM_CHECK = [["candidate", "새 기억 확인"], ["conflicted", "서로 다른 기억"], ["proposals", "정리 제안"], ["merge", "합치기 제안"], ["notes", "AI 정리"], ["idle", "다시 볼 기억"]];
  // merge, notes: digests.js
   const MEM_LOOK = [["digests", "주제 요약"], ["relations", "작업 관계"], ["traits", "사용자 특성"], ["reflections", "반성 교훈"], ["past", "과거 시점"], ["originals", "대화"], ["ask", "물어보기"], ["search", "검색 살펴보기"], ["rules", "규칙"], ["entities", "자주 나온 이름"]];
+  // 더 보기 lists what a person uses; the other views keep their code and open only from a link that names them.
+  const LOOK_MENU = ["ask", "digests", "originals", "rules"];
+  const lookTabs = () => MEM_LOOK.filter(([k]) => LOOK_MENU.includes(k) || k === deps.memory.memTab);
 
   const memPanels = () => ({ relations: deps.relations, traits: deps.traits, reflections: deps.reflections, past: deps.memoryTime, originals: deps.originals, ask: deps.insight.ask, search: deps.insight.search, rules: deps.insight.rules, entities: deps.insight.entities }); // insight: memory-insight.js
 
@@ -63,9 +66,6 @@ export function createMemoryList(deps) {
     return ["기억", `AI가 답할 때 참고하는 내용이에요.${rate === null ? "" : ` 전달한 기억 중 ${rate}%에서 기억이 답에 보였어요. 실제 활용 여부는 측정하지 않았어요.`}`, ""];
   }
 
-  // A 모아보기 panel draws its tabs (mem-seg) under the head, so the title would only repeat the open tab: app.js hides it.
-  const titleIsTab = () => Object.hasOwn(memPanels(), deps.memory.memTab);
-
   const catalogName = () => ({ candidate: "candidates", conflicted: "conflicted" }[deps.memory.memTab] || "memories");
   function memorySource() { deps.catalogQuery.ensure(catalogName()); return deps.catalogQuery.snapshot(catalogName()).items; }
 
@@ -78,40 +78,21 @@ export function createMemoryList(deps) {
       b.addEventListener("click", () => deps.go("memories", "active"));
       deps.$(".main > .page-head").prepend(b);
     }
-    b.hidden = deps.memory.memTab === "active" || isCheck(deps.memory.memTab); // 확인해 주세요 has its own area tab
+    b.hidden = deps.memory.memTab === "active" || (isCheck(deps.memory.memTab) && deps.memory.memTab !== "idle"); // 다시 볼 기억 opens from 검토, a page of its own
   }
   const isCheck = (tab) => MEM_CHECK.some(([k]) => k === tab);
   // 확인해 주세요 tab: the first list with something waiting, and the total next to the open tab.
   const firstCheck = () => { const n = checkCounts(); return MEM_CHECK.find(([k]) => n[k].min)?.[0] || "candidate"; };
-  // 확인할 것 (side panel): [label, count] of each list with something waiting; what a person decides first, then what tidies up
-  const checkLines = () => { const n = checkCounts(), label = Object.fromEntries(MEM_CHECK); return ["candidate", "conflicted", "idle", "merge", "notes", "proposals"].filter((k) => n[k].min).map((k) => [label[k], n[k].text]); };
-  // 하나씩 확인하기: the first list with something waiting
-  const openCheck = () => deps.go("memories", firstCheck());
+  // 하나씩 확인하기: 검토 holds every card to decide
+  const openCheck = () => deps.go("todo");
 
-  // 확인해 주세요 on top of the list, as on Skills: a phone has no side panel, so approval had no way in there.
-  function checkCard() {
-    const lines = checkLines();
-    if (!lines.length) return [];
-    const card = deps.el("div", "v4s-attn"), text = deps.el("div", "v4s-attn-text"), line = deps.el("div", "v4s-attn-line");
-    line.append(deps.el("strong", "", "확인해 주세요"), deps.el("output", "", checkTotal().text));
-    text.append(line, deps.el("p", "", lines.map(([k, n]) => `${k} ${n}`).join(" · ")));
-    card.append(text, deps.button("하나씩 확인하기", "primary", null, openCheck));
-    return [card];
-  }
 
-  // One badge per row: how often it is used, or why it needs a look.
+  // A row stays quiet: a badge only when the date to look again has passed, or the count the list is sorted by.
   function memBadge(m) {
-    const badge = (text, cls = "") => deps.el("span", `mem-badge${cls ? ` ${cls}` : ""}`, text);
-    if (deps.reviewOverdue(m)) return badge("재검토 예정일 지남", "warn");
-    if (deps.standing(m)) return badge("항상 적용");
-    if (deps.state.usageDone && deps.idle(m)) return badge("안 쓰임", "warn");
-    const fresh = Date.now() - new Date(m.created_at).getTime() < deps.DAY;
-    const s = deps.memStat(m.id);
-    if (s) return s.injected ? badge(`답에 보임 ${s.used}번`) : badge(fresh ? "새 기억" : "—", fresh ? "new" : "");
-    const u = deps.usageOf(m.id);
-    if (!u) return badge("…");
-    if (!u.d30) return badge(fresh ? "새 기억" : "안 불림", fresh ? "new" : "");
-    return badge(`${u.d30}번 참고`);
+    if (deps.reviewOverdue(m)) return deps.el("span", "mem-badge warn", "재검토 예정일 지남");
+    if (deps.memory.sort !== "used") return deps.el("span");
+    const s = deps.memStat(m.id), u = s ? null : deps.usageOf(m.id);
+    return deps.el("span", "mem-badge", s ? `답에 보임 ${s.used}번` : u ? `${u.d30}번 참고` : "…");
   }
 
   // one label (memoryLabels.mjs rowLabels) leads the meta line in accent text; 규칙 · 결정 · 관계 are in the detail only
@@ -119,8 +100,6 @@ export function createMemoryList(deps) {
     const cell = deps.el("div", "cell mem-cell"), line = deps.el("div", "mem-meta");
     const labels = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.state.data.maintenance })), deps);
     if (labels) line.append(labels);
-    const logo = deps.agentMark?.(m);
-    if (logo) line.append(logo);
     line.append(meta.filter(Boolean).join(" · "));
     cell.append(deps.raw(deps.el("div", "text", m.text)), line);
     return cell;
@@ -152,12 +131,18 @@ export function createMemoryList(deps) {
   }
   const menuItem = (label, onClick) => { const b = deps.el("button", "cat-menu-item", label); b.type = "button"; b.addEventListener("click", () => { openPop = ""; onClick(); }); return b; };
 
-  // One named filter: its label stays put while its choices scroll sideways on a phone.
+  // One named filter (the name is for screen readers): its choices scroll sideways on a phone.
   function filterGroup(label, ...choices) {
     const group = deps.el("div", "mem-filter"), line = deps.el("div", "mem-filter-line");
     group.setAttribute("role", "group"); group.setAttribute("aria-label", globalThis.ArkismI18n?.translate(label) ?? label);
-    line.append(...choices); group.append(deps.el("span", "mem-filter-name", label), line);
+    line.append(...choices); group.append(line);
     return group;
+  }
+
+  // tagFilterControls gives the picked tags, the edit button and the reset; the button goes in 필터, the rest stays in sight.
+  function tagControls() {
+    const all = tagFilterControls(deps), edit = all.find((b) => /mem-tags-open/.test(b.className));
+    return [edit, ...all.filter((b) => b !== edit)];
   }
 
   function renderMemories() {
@@ -167,7 +152,7 @@ export function createMemoryList(deps) {
     if (deps.memory.memTab === "digests") { deps.digests.draw(); return; }
     const panel = memPanels()[deps.memory.memTab];
     if (panel) {
-      const seg = deps.segment(MEM_LOOK, deps.memory.memTab, (k) => deps.go("memories", k)); seg.classList.add("mem-seg");
+      const seg = deps.segment(lookTabs(), deps.memory.memTab, (k) => deps.go("memories", k)); seg.classList.add("mem-seg");
       deps.$("#controls").replaceChildren(seg);
       panel.draw(); return;
     }
@@ -175,69 +160,91 @@ export function createMemoryList(deps) {
     if (deps.memory.memTab === "removed" || deps.memory.memTab === "archived") { renderRemoved(); return; }
 
     const source = memorySource();
-    // toolbar: search and 기억 추가 only; a picked past day stays in sight so the list never looks like today's
-    const tools = deps.el("div", "mem-tools"), past = !!deps.memory.validAt;
-    tools.append(memSearch());
-    if (past) tools.append(whenPick());
-    // the way in to the review at every width (the side panel with 확인할 것 is hidden in a narrow window)
-    const waiting = checkCounts().candidate;
-    if (waiting.min) tools.append(deps.button(waiting.state === "partial" ? `새 기억 ${waiting.min}개 이상 확인` : `새 기억 ${waiting.text}개 확인`, "small mem-new", null, () => deps.go("memories", "candidate")));
-    tools.append(deps.button("기억 추가", "primary small", null, deps.openMemoryAdd));
-    // 목록 · 타임라인: one page, two ways to see the same filtered memories; the choice is remembered
+    // title row: 더 보기, 필터, 추가 (찾기 is the 통합 검색 above); a picked past day stays in sight so the list never looks like today's
+    const past = !!deps.memory.validAt;
+    deps.memory.query = ""; // typed on another list, and no box here shows it
     const view = VIEWS.some(([k]) => k === deps.memory.memView) ? deps.memory.memView : "list";
-    const seg = deps.segment(VIEWS, view, (k) => { deps.memory.memView = k; deps.store?.("arkism.memView", k); deps.render(false); });
-    seg.classList.add("mem-seg", "mem-view-seg"); seg.setAttribute("aria-label", "보기 방식");
-    tools.append(seg, deps.button("한눈에", "ghost small", null, () => deps.go("overview")));
-    // 자세히: 시점 · 저장소 · 정렬 · 에이전트가 받는 기억 · 지운 기억
-    const more = [];
-    if (!past) more.push(whenPick());
-    const facetRepos = deps.catalogQuery.snapshot("memories").facets.repositories || {};
-    const repos = [...new Set([...Object.keys(facetRepos).filter(Boolean), ...(deps.memory.repo && deps.memory.repo !== "shared" ? [deps.memory.repo] : [])])].sort((a, b) => a.localeCompare(b));
-    // Keep a chosen repository while the next server page is loading.
-    if (repos.length && !past) { // a past day is read from the record history, which has no repository or order choice
-      const shared = facetRepos[""] || 0;
-      more.push(memSelect("저장소", [["", "저장소: 모두"], ["shared", `저장소: 공용 ${shared}`], ...repos.map((r) => [r, `저장소: ${r.split("/").pop()} ${facetRepos[r] || 0}`])],
-        deps.memory.repo || "", (v) => { deps.memory.repo = v; deps.render(false); }));
+    // 필터: 태그 · 저장소 · 출처 · 정렬 · 시점
+    const filters = [], facets = deps.catalogQuery.snapshot("memories").facets;
+    const [tagEdit, ...tagPicked] = tagControls();
+    if (!past) { // a past day is read from the record history, which has no tag, repository or order choice
+      if (view === "list") filters.push(memSelect("정렬", [["recent", "최근 순"], ["used", "많이 불린 순"], ["old", "오래된 순"]], deps.memory.sort, (v) => { deps.memory.sort = v; deps.render(false); }));
+      const facetRepos = facets.repositories || {};
+      // Keep a chosen repository while the next server page is loading.
+      const repos = [...new Set([...Object.keys(facetRepos).filter(Boolean), ...(deps.memory.repo && deps.memory.repo !== "shared" ? [deps.memory.repo] : [])])].sort((a, b) => a.localeCompare(b));
+      if (repos.length) {
+        const shared = facetRepos[""] || 0;
+        filters.push(memSelect("저장소", [["", "저장소: 모두"], ["shared", `저장소: 공용 ${shared}`], ...repos.map((r) => [r, `저장소: ${r.split("/").pop()} ${facetRepos[r] || 0}`])],
+          deps.memory.repo || "", (v) => { deps.memory.repo = v; deps.render(false); }));
+      }
+      // 출처: the agent or app each memory was saved from (server saved_from facet); an older server sends none, so no choice shows.
+      const facetFrom = facets.saved_from || {};
+      const froms = [...new Set([...Object.keys(facetFrom), ...(deps.memory.savedFrom ? [deps.memory.savedFrom] : [])])].sort((a, b) => a.localeCompare(b));
+      if (froms.length) {
+        filters.push(memSelect("출처", [["", "출처: 모두"], ...froms.map((k) => [k, `출처: ${deps.savedFromName(k)} ${facetFrom[k] || 0}`])],
+          deps.memory.savedFrom || "", (v) => { deps.memory.savedFrom = v; deps.render(false); }));
+      }
+      filters.push(tagEdit, whenPick());
     }
-    // 출처: the agent or app each memory was saved from (server saved_from facet); an older server sends none, so no choice shows.
-    const facetFrom = deps.catalogQuery.snapshot("memories").facets.saved_from || {};
-    const froms = [...new Set([...Object.keys(facetFrom), ...(deps.memory.savedFrom ? [deps.memory.savedFrom] : [])])].sort((a, b) => a.localeCompare(b));
-    if (froms.length && !past) {
-      more.push(memSelect("출처", [["", "출처: 모두"], ...froms.map((k) => [k, `출처: ${deps.savedFromName(k)} ${facetFrom[k] || 0}`])],
-        deps.memory.savedFrom || "", (v) => { deps.memory.savedFrom = v; deps.render(false); }));
+    // 더 보기: the other way to see the list, the pages about memories, and what was deleted or set aside
+    const setView = (k) => { deps.memory.memView = k; deps.store?.("arkism.memView", k); deps.render(false); };
+    const pages = [view === "timeline" ? menuItem("목록으로 보기", () => setView("list")) : menuItem("날짜별로 보기", () => setView("timeline")),
+      ...LOOK_MENU.map((k) => menuItem(MEM_LOOK.find(([id]) => id === k)[1], () => deps.go("memories", k))),
+      ...(deps.state.caps?.actions?.review_decide ? [menuItem("지운 기억", () => deps.go("memories", "removed")), menuItem("보관된 기억", () => deps.go("memories", "archived"))] : [])];
+    const pops = deps.el("span", "mem-pops"); // the two menus wrap as one
+    pops.append(popMenu("더 보기", "mem-more-pop", ...pages));
+    if (filters.length) {
+      const pop = popMenu("필터", "mem-filter-pop", ...filters), on = [deps.memory.repo, deps.memory.savedFrom].filter(Boolean).length;
+      if (on) pop.querySelector("summary").append(deps.el("output", "", String(on))); // a choice hidden in the menu still says it is on
+      pops.append(pop);
     }
-    if (!past && view === "list") more.push(memSelect("정렬", [["recent", "최근 순"], ["used", "많이 불린 순"], ["old", "오래된 순"]], deps.memory.sort, (v) => { deps.memory.sort = v; deps.render(false); }));
-    more.push(deps.inject.button());
-    if (!past) more.push(deps.button("기억 범위 제안", "ghost small", null, () => deps.go("memories", "reach")));
-    if (deps.state.caps?.actions?.review_decide) more.push(deps.button("지운 기억", "ghost small", "trash", () => deps.go("memories", "removed")), deps.button("보관된 기억", "ghost small", null, () => deps.go("memories", "archived")));
-    // 모아보기: one menu with every view; one tap opens it
-    const look = popMenu("모아보기", "mem-look", ...[["provenance", "승인 기록"], ...MEM_LOOK].map(([k, l]) => menuItem(l, () => deps.go("memories", k))));
+    deps.$("#head-actions").replaceChildren(pops, deps.button("추가", "primary", "plus", deps.openMemoryAdd));
 
     // An older server sends no kind facets: 전체 shows the total, the kinds no number rather than 0. Only the open tab shows its count.
     const snap = deps.catalogQuery.snapshot("memories"), counts = snap.facets.kinds;
     const chips = [["all", "전체", counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : snap.total ?? ""], ...Object.keys(deps.KINDS).map((k) => [k, deps.kindLabel(k), counts ? counts[k] || 0 : ""])];
-    const pops = deps.el("span", "mem-pops"); pops.append(look, popMenu("자세히", "mem-more-pop", ...more)); // the two menus wrap as one
-    tools.append(pops);
-    deps.$("#controls").replaceChildren(...checkCard(), tools);
-    // 카테고리 and 태그 are two filters, so each has its own named group
-    deps.$("#chips").replaceChildren(filterGroup("카테고리", ...chips.map(([k, label, num]) => {
+    deps.$("#controls").replaceChildren(...(past ? [whenPick()] : []));
+    // the kinds are one line; picked tags show under them, each with its own ×
+    const kinds = filterGroup("카테고리", ...chips.map(([k, label, num]) => {
       const on = deps.memory.kind === k, c = deps.el("button", `chip mem-kind${on ? " active" : ""}`); c.type = "button";
       c.append(deps.el("span", "", label)); if (on && num !== 0 && num !== "") c.append(deps.el("output", "", String(num))); // no 0 next to an empty kind
       c.addEventListener("click", () => { deps.memory.kind = k; deps.render(false); });
       return c;
-    })), ...(past ? [] : [filterGroup("태그", ...tagFilterControls(deps))]));
+    }));
+    deps.$("#chips").replaceChildren(kinds, ...(!past && tagPicked.length ? [filterGroup("태그", ...tagPicked)] : []));
     deps.$("#stats").replaceChildren(catalogNote());
 
     const items = source; // Already filtered and ordered across the server catalog.
     if (view === "timeline" && items.length) { drawTimeline(items, snap, past); return; }
     const tpl = "minmax(0,1fr) auto";
-    const shown = memPage(items);
-    drawRows(shown, (m) => past
-      ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
-      : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.withAgent(m), deps.ago(m.created_at), deps.memRepo(m).split("/").pop()]), memBadge(m)], deps.renderDetail));
+    const shown = memPage(items), heads = !past && deps.memory.sort !== "used" ? periodHeads(shown) : new Map();
+    drawRows(shown, (m) => {
+      const r = past
+        ? deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.shortDate(m.created_at)]), deps.el("span")], () => openCurrent(m.id))
+        : deps.row(m.id, tpl, [memCell(m, [deps.kindLabel(m.kind), deps.ago(m.created_at)]), memBadge(m)], deps.renderDetail);
+      if (!heads.has(m.id)) return r;
+      const group = deps.el("div", "mem-period");
+      group.append(deps.el("h2", "", heads.get(m.id)), r);
+      return group;
+    });
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
     if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || deps.memory.savedFrom || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
     memMore(items.length, shown.length);
+  }
+
+  // 이번 주 · 12월 · 2025년 12월: a small heading over the first row of each stretch of time.
+  function periodHeads(items) {
+    const heads = new Map(), now = new Date(), week = now.getTime() - 7 * 86400000;
+    const times = items.map((m) => Date.parse(m.created_at || "")).filter(Number.isFinite);
+    if (times.some((t, i) => i && t > times[i - 1])) return heads; // not newest first (a search, pinned rows): no stretches to name
+    let last = "";
+    for (const m of items) {
+      const at = new Date(m.created_at || "");
+      if (Number.isNaN(at.getTime())) continue;
+      const name = at.getTime() >= week ? "이번 주" : new Intl.DateTimeFormat(globalThis.ArkismI18n?.locale() || "ko-KR", at.getFullYear() === now.getFullYear() ? { month: "long" } : { year: "numeric", month: "long" }).format(at);
+      if (name !== last) heads.set(m.id, last = name);
+    }
+    return heads;
   }
 
   // 타임라인 draws every loaded memory (no 50-row reveal) and loads older pages at its bottom end. A stored view it no
@@ -274,7 +281,7 @@ export function createMemoryList(deps) {
   // A fresh install: say where memories come from and offer the one thing to do now.
   function emptyMemories() {
     const box = deps.el("div", "empty");
-    box.append(deps.el("p", "", "아직 기억이 없어요. AI와 대화하면 기억할 만한 내용이 「확인해 주세요」에 올라와요. 직접 적어 둘 수도 있어요."));
+    box.append(deps.el("p", "", "아직 기억이 없어요. AI와 대화하면 기억할 만한 내용이 「검토」에 올라와요. 직접 적어 둘 수도 있어요."));
     if (deps.state.caps?.actions?.propose) box.append(deps.button("기억 직접 추가", "primary small", null, () => deps.openMemoryAdd()));
     return box;
   }
@@ -381,7 +388,7 @@ export function createMemoryList(deps) {
     const n = checkCounts();
     // a known 0 shows no number: an empty list is not news; … (loading) and — (failed) stay
     const seg = deps.segment(MEM_CHECK.map(([k, l]) => [k, l, n[k].state === "loaded" && n[k].n === 0 ? undefined : n[k], true]), deps.memory.memTab, (k) => deps.go("memories", k)); seg.classList.add("mem-seg");
-    deps.$("#controls").replaceChildren(...(deps.memory.memTab === "provenance" ? [] : [seg]));
+    deps.$("#controls").replaceChildren(...(["provenance", "idle"].includes(deps.memory.memTab) ? [] : [seg]));
     const tools = deps.el("div", "mem-tools"); tools.append(memSearch());
     deps.$("#controls").append(tools); // 합치기 제안 too: paintMerge filters by the same query (Figma 383:29822)
     if (deps.memory.memTab === "merge") { deps.digests.drawMerge(); return; }
@@ -505,16 +512,27 @@ export function createMemoryList(deps) {
     });
   }
 
+  // reason: a note, or {reason_code, reason} from the 지우기 picker
+  function decide(item, action, reason) {
+    const extra = typeof reason === "object" ? reason : reason ? { reason } : {};
+    return reviewOnce(item.id, async () => {
+      await deps.request(`/v1/memory_candidates/${encodeURIComponent(item.id)}/review`, {
+        method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope: deps.state.scope, expected_revision: item.revision, action, ...extra }))
+      });
+      deps.notice(action === "reject" ? "버렸어요." : action === "edit_approve" ? "고쳐서 저장했어요." : "기억으로 저장했어요.");
+      deps.state.selected = null;
+      await reloadMemories();
+    });
+  }
+
   return {
     get checkTotal() { return checkTotal; },
     get firstCheck() { return firstCheck; },
-    get checkLines() { return checkLines; },
     get openCheck() { return openCheck; },
     get isCheck() { return isCheck; },
     get restore() { return restore; },
     get memSelect() { return memSelect; },
     get memTitle() { return memTitle; },
-    get titleIsTab() { return titleIsTab; },
     get reloadMemories() { return reloadMemories; },
     get renderMemories() { return renderMemories; },
     get resolveConflict() { return resolveConflict; },

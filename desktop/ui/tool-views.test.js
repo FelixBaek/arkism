@@ -47,7 +47,7 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
   globalThis.document = doc;
   globalThis.window = { ArkismCatalog: { PRESETS: [{ id: "gh", name: "GitHub", how: "stdio" }, { id: "cf", name: "Cloudflare", how: "http" }] } };
   const h = house(doc);
-  for (const id of ["controls", "chips", "stats", "table"]) doc.body.append(Object.assign(h.el("div"), { id }));
+  for (const id of ["head-actions", "controls", "chips", "stats", "table"]) doc.body.append(Object.assign(h.el("div"), { id }));
   const calls = [], notices = [], log = [], watched = [];
   const state = { token: "t", toolTab: "mcp", toolAgent: "", toolCat: "all", toolStatus: "all", selected: null, scope: { project_id: "p" }, server: "local", data: { tools: data, skills: [], crew: [] } };
   const deps = {
@@ -60,10 +60,9 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
     notice: (t) => notices.push(t),
     headExtras: (x) => log.push(["head", x]),
     keepFocus: () => { log.push(["keep"]); return () => log.push("restored"); },
-    shownAgents: () => AGENTS.slice(0, 3),
-    panelSearch: (ph) => { const w = h.el("div", "v4s-search"), i = h.el("input"); i.placeholder = ph; w.append(i); return w; },
+    shownAgents: () => AGENTS.slice(0, 3), agentsOff: [],
     filterMenu: (key, groups) => Object.assign(h.el("div", "v4s-filter"), { key, groups }),
-    barActions: (reload) => [h.button("새로고침", "", null, reload), h.button("설치")],
+    barActions: () => [h.button("설치")],
     matches: () => true,
     detailShell: (t) => { const b = h.el("div", "detail"); b.heading = t; doc.body.append(b); return b; },
     ago: () => "방금", copyButton: (t, label) => { const b = h.el("button", "copy", label || "복사"); b.copyText = t; return b; },
@@ -132,7 +131,7 @@ test("loadTools fills defaults, reports a missing host as null, and the minute t
   assert.equal(s.state.data.tools, current);
 });
 
-test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and the plugin tab", async () => {
+test("renderTools: stale warning, agent filter, rows, mini buttons and the plugin tab", async () => {
   const s = await views();
   s.state.data.tools.collected_at = "2020-01-01T00:00:00Z";
   s.v.renderTools();
@@ -141,12 +140,10 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   s.v.renderTools();
   assert.equal(s.doc.querySelector("#stats .cn-stale"), null);
   assert.match(s.notices[0], /5분 넘게 새로 오지 않았어요/);
-  const tiles = s.doc.querySelectorAll("#stats .cn-tile strong").map((x) => x.textContent);
-  assert.deepEqual(tiles, ["1", "1", "2", "2"]);
   assert.equal(s.state.selected, null); // nothing opens until a row is clicked (the detail is a popup)
   const rows = s.doc.querySelectorAll("#table .cn-row");
   assert.equal(rows.length, 6);
-  assert.match(rows[0].textContent, /깃허브 · 도구 7개/);
+  assert.match(rows[0].textContent, /깃허브github · 도구 7개/);
   assert.match(rows[0].textContent, /적용 대기/);
   assert.match(rows[1].textContent, /Codex 로그인 필요/);
   assert.match(rows[3].textContent, /다시 연결/);
@@ -172,17 +169,17 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   assert.match(dialogs(s).at(-1).textContent, /Codex · remote-broken/);
   dialogs(s).at(-1).close();
   // Agent filter: an agent the host does not read gets a note; an unknown one resets.
-  const menu = s.doc.querySelector("#controls .v4s-filter");
+  const menu = s.doc.querySelector("#head-actions .v4s-filter");
   assert.equal(menu.key, "mcp");
   assert.deepEqual(menu.groups.map((g) => g.title), ["카테고리", "상태", "에이전트"]);
   assert.deepEqual(menu.groups[2].chips.map((c) => `${c[0]} ${c[1]}`.trim()), ["모든 에이전트", "Claude Code 3", "Codex 2", "Gemini 0"]);
   assert.equal(menu.groups[1].chips.find((c) => c[2])[0], "전체");
   assert.equal(menu.groups[2].zero, true); // one chip per agent, Gemini 0 included
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["새로고침", "설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#head-actions .btn").map((b) => b.textContent), ["설치"]);
   menu.groups[2].chips[3][3]();
   assert.equal(s.state.toolAgent, "gemini");
   s.v.renderTools();
-  assert.equal(s.doc.querySelector("#controls .v4s-filter").groups[2].set, true);
+  assert.equal(s.doc.querySelector("#head-actions .v4s-filter").groups[2].set, true);
   assert.match(s.doc.querySelector("#chips").textContent, /Gemini의 MCP 설정은 아직 읽지 않아요/);
   assert.match(s.doc.querySelector("#table").textContent, /조건에 맞는 항목이 없어요/);
   s.state.toolAgent = "kiro"; s.v.renderTools();
@@ -200,15 +197,14 @@ test("renderTools: tiles, stale warning, agent filter, rows, mini buttons and th
   s.state.toolTab = "plugin"; s.state.selected = null; s.v.renderTools();
   const prow = s.doc.querySelectorAll("#table .cn-row");
   assert.equal(prow.length, 2);
-  assert.equal(s.doc.querySelector("#controls .v4s-filter").key, "plugin");
-  assert.match(prow[0].textContent, /v1\.2/);
+  assert.equal(s.doc.querySelector("#head-actions .v4s-filter").key, "plugin");
   assert.match(prow[0].textContent, /스킬 1 · MCP 1 · hook 1/);
   assert.equal(s.state.selected, null);
   assert.equal(s.doc.querySelector("#stats").children.length, 0);
   // No report from the host.
   s.state.data.tools = null; s.v.renderTools();
   assert.match(s.doc.querySelector("#table").textContent, /MCP 목록을 불러오지 못했어요/);
-  assert.deepEqual(s.doc.querySelectorAll("#controls .btn").map((b) => b.textContent), ["새로고침", "설치"]);
+  assert.deepEqual(s.doc.querySelectorAll("#head-actions .btn").map((b) => b.textContent), ["arrows-clockwise다시 불러오기", "설치"]);
   s.state.data.tools = tools();
   // Never collected: treated as stale.
   s.state.data.tools.collected_at = ""; s.state.toolTab = "mcp"; s.v.renderTools();
@@ -240,8 +236,7 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   assert.match(d.textContent, /stdio · npx gh/);
   assert.match(d.textContent, /~\/\.claude\.json · ~\/\.codex\/config\.toml/);
   const chips = d.querySelectorAll(".cn-chip");
-  assert.deepEqual(chips.map((c) => c.textContent), ["Claude Code · 켜는 중", "Codex", "Gemini", "Kiro · 지원 안 함"]);
-  assert.equal(chips[3].title, "이 에이전트는 아직 켜고 끌 수 없어요");
+  assert.deepEqual(chips.map((c) => c.textContent), ["Claude Code · 켜는 중", "Codex", "Gemini"]);
   assert.match(d.textContent, /‘확인’ 표시는 바꾸거나 보내는 도구예요 · 1개/);
   assert.equal(d.querySelectorAll(".cn-sec")[2].querySelectorAll(".cn-subrow").length, 5);
   btn(d, "2개 더 보기").click();
@@ -314,7 +309,7 @@ test("login and broken callouts in the detail, and a plugin's contents, remove a
   assert.equal(p.heading, "플러그인");
   assert.match(p.textContent, /들어 있는 것3개/);
   assert.match(p.textContent, /확인/);
-  assert.match(p.textContent, /켜 둔 에이전트1 \/ 4/);
+  assert.match(p.textContent, /켜 둔 에이전트1 \/ 3/);
   assert.equal(btn(p, "Codex").disabled, true);
   btn(p, "제거").click();
   btn(dialogs(s).at(-1), "취소").click(); await flush();
@@ -603,4 +598,16 @@ test("confirmPop resolves from the dialog's answer", async () => {
   const no = s.v.confirmPop("제목", "본문", "확인");
   dialogs(s).at(-1).close();
   assert.equal(await no, false);
+});
+
+test("what only an unused agent holds is left out, and its note leaves a shared entry", async () => {
+  const s = await views();
+  s.deps.agentsOff = ["gemini"];
+  s.deps.request = async () => ({ agent_tools: { agents: [{ id: "claude_code", found: true }, { id: "codex", found: false }],
+    plugins: [{ name: "only-codex", transport: "plugin", agents: { codex: "on" }, note: "Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요." }, { name: "only-gemini", transport: "plugin", agents: { gemini: "off" } }, { name: "no-agent", transport: "plugin" }],
+    servers: [{ name: "shared", agents: { claude_code: "on", codex: "on" }, login: { codex: "needed" }, note: "Codex 목록을 갱신하지 못해 마지막 확인 상태를 표시해요." }, { name: "broken", agents: { claude_code: "on" }, note: "연결 실패" }] } });
+  const t = await s.v.loadTools();
+  assert.deepEqual(t.plugins.map((p) => p.name), ["no-agent"]);
+  assert.deepEqual(t.servers.map((e) => [e.name, e.agents, e.note]), [["shared", { claude_code: "on" }, ""], ["broken", { claude_code: "on" }, "연결 실패"]]);
+  assert.deepEqual(t.servers[0].login, {});
 });

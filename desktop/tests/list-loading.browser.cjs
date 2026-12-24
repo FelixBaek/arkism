@@ -69,7 +69,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.locator(".virtual-list").waitFor();
     assert.ok(await page.locator("#table [data-id]").count() < 80);
     // The virtual list may swap its rows while it settles; a detached row reports an empty style.
-    await page.waitForFunction(() => { const row = document.querySelector(".virtual-item .row"); return row?.isConnected && getComputedStyle(row).borderBottomWidth === "1px"; });
+    await page.waitForFunction(() => { const row = document.querySelector(".virtual-item .row"); return row?.isConnected && getComputedStyle(row, "::after").height === "1px"; });
     assert.equal(await page.evaluate(() => window.listCalls.filter(c => c.name === "memories" && c.start).length), 7);
     await page.evaluate(() => { const table = document.querySelector("#table"); table.scrollTop = 0; });
     await page.locator('[data-id="memories-00000"]').focus();
@@ -94,52 +94,15 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.evaluate(() => document.documentElement.style.removeProperty("--fs"));
     await page.screenshot({ path: path.join(output, "memory.png") });
-    // Candidates and conflicts retain a next-page control when local search hides all rows.
-    // MEMORY has no tab line and a selected memory takes the side panel: 한눈에's 확인해 주세요 chip opens the check lists
-    await page.locator('[data-menu="memory"]').click();
-    await page.locator("#controls").getByRole("button", {name:"한눈에", exact:true}).click();
-    await page.locator("button.ov-chip", { hasText: "확인해 주세요" }).click();
-    await page.getByRole("tab", { name: /^새 기억 확인/ }).click();
-    await page.getByRole("searchbox", { name: "기억 검색", exact: true }).fill("outside-loaded");
-    await next("candidates");
-    assert.equal(await page.evaluate(() => window.listCalls.filter(c => c.name === "candidates" && c.start).length), 1);
-    await page.getByRole("searchbox", { name: "기억 검색", exact: true }).fill("");
-    // the review: every candidate in full, one column; the next page adds cards without moving the ones on screen
-    await page.waitForFunction(() => document.querySelectorAll(".mr-card").length === 50);
-    await page.locator(".mr-card").nth(2).locator("input[type=checkbox]").check();
-    await page.locator(".mr-card").nth(40).scrollIntoViewIfNeeded();
-    const top = () => page.evaluate(() => [document.querySelector("#table").scrollTop, Math.round(document.querySelectorAll(".mr-card")[40].getBoundingClientRect().top)]);
-    const at = await top(); assert.ok(at[0] > 0);
-    await page.evaluate(() => { const b = document.querySelector('[data-collection="candidates"] button'); b.focus({ preventScroll: true }); b.click(); });
-    await page.waitForFunction(() => document.querySelectorAll(".mr-card").length === 100);
-    assert.deepEqual(await top(), at, "the list does not jump while more loads");
-    assert.equal(await page.getByRole("button", { name: "선택한 1개 저장", exact: true }).count(), 1);
-    // a double click on 버리기's place decides one memory, never the unread next one
-    await page.evaluate(() => { window.reviews = []; const invoke = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = (c, a) => { if (c === "api" && /\/review$/.test(a.path)) window.reviews.push(a.path); return invoke(c, a); }; });
-    await page.locator(".mr-card").nth(0).scrollIntoViewIfNeeded();
-    const box = await page.locator(".mr-card").nth(0).getByRole("button", { name: "저장", exact: true }).boundingBox();
-    const first = await page.locator(".mr-card").nth(0).getAttribute("data-id");
-    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 40 });
-    await page.waitForFunction((id) => !document.querySelector(`.mr-card[data-id="${id}"]`), first);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForTimeout(300);
-    assert.equal((await page.evaluate(() => window.reviews)).length, 1);
-    // Enter held on 버리기 (a second down is a key repeat) opens the reasons and picks none
-    await page.waitForTimeout(800);
-    await page.locator(".mr-card").nth(0).getByRole("button", { name: "버리기", exact: true }).focus();
-    await page.keyboard.down("Enter"); await page.waitForTimeout(800);
-    for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
-    await page.keyboard.press("Tab"); // onto the first reason, with the key still down
-    for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
-    await page.keyboard.up("Enter");
-    assert.equal(await page.locator(".mr-why").count(), 1);
-    assert.equal((await page.evaluate(() => window.reviews)).length, 1);
-    await page.keyboard.press("Escape");
-    assert.equal(await page.locator("dialog[open]").count(), 0);
+    // 검토 shows the first page of what waits as cards, 20 at a time, and says that more follow.
+    await page.locator('[data-menu="home"]').click();
+    await page.locator(".rv-card").first().waitFor();
+    assert.equal(await page.locator(".rv-card").count(), 20);
+    while (await page.locator(".rv-more").count()) await page.locator(".rv-more").click();
+    assert.equal(await page.locator(".rv-card").count(), 50);
+    assert.ok((await page.locator(".rv").innerText()).includes("정하면 다음 것이 이어서 나와요."));
     await page.screenshot({ path: path.join(output, "candidates.png") });
-    await page.getByRole("tab", { name: /^서로 다른 기억/ }).click();
-    await next("conflicted");
-    // Skills: failure preserves rows, retry advances once; search never hides the remote cursor.
+    // Skills: failure preserves rows, retry advances once; the remote cursor stays.
     await page.locator('[data-menu="skills"]').click(); // Skills is one page: no tab to pick
     await page.locator(".v4s-row").first().waitFor();
     await page.evaluate(() => window.failCollection = "skills");
@@ -152,9 +115,6 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     for (let i = 0; i < 4; i++) await next("skills");
     assert.ok(await page.locator(".v4s-row").count() < 80);
     await page.screenshot({ path: path.join(output, "skills.png") });
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("not-loaded");
-    await next("skills");
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("");
     // 상태 lives in the 필터 bubble now: open it, pick the chip, close it again.
     async function pickState(label) {
       await page.locator(".v4s-filter-btn").first().click();
@@ -177,17 +137,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
       }
       throw new Error("Local display limit did not advance");
     }
-    // A late page may redraw controls, but cannot take focus/caret from typing.
-    await revealAll(); await page.evaluate(() => { window.holdCollection = "skills"; window.releaseCollection = null; });
-    await page.locator('[data-collection="skills"] button').click();
-    await page.waitForFunction(() => !!window.releaseCollection);
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("skills");
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).evaluate(node => node.setSelectionRange(2, 2));
-    await page.evaluate(() => { window.holdCollection = ""; window.releaseCollection(); });
-    await page.waitForFunction(() => document.querySelector("#controls input[aria-label='스킬 검색']")?.value === "skills");
-    assert.deepEqual(await page.evaluate(() => [document.activeElement.getAttribute("aria-label"), document.activeElement.selectionStart]), ["스킬 검색", 2]);
     // Pending next page must not repaint another screen or steal its focus.
-    await page.getByRole("searchbox", { name: "스킬 검색", exact: true }).fill("");
     await revealAll(); await page.evaluate(() => { window.holdCollection = "skills"; window.releaseCollection = null; });
     await page.locator('[data-collection="skills"] button').click();
     await page.waitForFunction(() => !!window.releaseCollection);
@@ -198,7 +148,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     assert.deepEqual(errors, []);
     const report = { loadedMemories: 400, calls: await page.evaluate(() => window.listCalls) };
     fs.writeFileSync(path.join(output, "report.json"), JSON.stringify(report, null, 2));
-    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate cards and one decision per double click, new skill version checks, typing caret and late navigation.");
+    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate group pages, new skill version checks, late navigation.");
   } catch (error) { console.error(errors); console.error((await page.locator("body").innerText()).slice(-3500)); throw error; }
   finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

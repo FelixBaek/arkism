@@ -9,15 +9,14 @@ window.ArkismShell = (ctx) => {
   const check = () => ctx.memoryCheck;
   const noZero = (n) => () => (n() === "0" ? "" : n()); // 홈 · 기억: an empty count shows no number
 
+  const SETTINGS_MORE = [["roles", "역할별 모델"], ["space", "기억 설정"], ["categories", "스킬 카테고리"], ["advanced", "데이터와 개인정보"], ["info", "정보"]];
   // [key, label, open(), isActive(), count?]
   const MENUS = {
     home: { label: "검토", tabs: [ // 검토: everything that waits for a person, on one page
       ["home", "검토", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
     ] },
-    // MEMORY opens the active list. Its controls also open the overview.
     memory: { label: "MEMORY", tabs: [
       ["memories", "기억", () => { state.memView = "list"; go("memories", "active"); }, () => state.view === "memories" && !check().isCheck(state.memTab), noZero(count("memories"))],
-      ["overview", "한눈에", () => go("overview"), () => state.view === "overview"],
       ["check", "확인해 주세요", () => check().openCheck(), () => state.view === "memories" && check().isCheck(state.memTab), () => { const t = check().checkTotal(); return t.sum ? t.text : ""; }] // nothing known to wait: no 0 / 0+
     ] },
     // 스킬 · 플러그인: one menu each. 플러그인 holds the MCP servers as its second tab.
@@ -43,11 +42,11 @@ window.ArkismShell = (ctx) => {
       ["slide", "슬라이드", () => go("images", "slide"), () => state.view === "images" && state.imageTab === "slide", count("slide")]
     ] },
     // 메신저 and 페르소나 served FLOW, so they left the tabs with it; their code stays like the FLOW screens.
-    // 설정 tabs (Figma 07 · 설정): one area tab per settings page.
+    // 설정: four pages. What is rarely changed is a list behind 더 보기, and each of those pages keeps its own key.
     settings: { label: "Settings", tabs: [
-      ["general", "일반"], ["connect", "연결"], ["appearance", "모양"], ["agents", "에이전트"], ["roles", "역할별 모델"],
-      ["categories", "카테고리"], ["space", "기억 공간"], ["services", "서비스 연결"], ["advanced", "고급"], ["info", "정보"]
-    ].map(([k, label]) => [k, label, () => settings(k), () => state.view === "settings" && state.settingsTab === k]) }
+      ["general", "화면"], ["agents", "에이전트"], ["connect", "연결"], ["more", "더 보기"]
+    ].map(([k, label]) => [k, label, () => settings(k), () => state.view === "settings" && (state.settingsTab === k || (k === "more" && SETTINGS_MORE.some(([id]) => id === state.settingsTab)))]),
+    more: SETTINGS_MORE.map(([k, label]) => [k, label, () => settings(k), () => state.view === "settings" && state.settingsTab === k]) }
   };
   for (const [key, menu] of Object.entries(MENUS)) {
     for (const [id, label] of [...menu.tabs, ...(menu.more || [])]) window.ArkismI18n.registerMessages({["navigation." + key + "." + id]: label});
@@ -82,7 +81,7 @@ window.ArkismShell = (ctx) => {
     // 현재 위치 (shown while the rail is folded): the menu, then the open tab when the menu has more than one
     const where = [el("span", "", $(`.nav-item[data-menu="${key}"] span`)?.textContent || MENUS[key].label)];
     const tab = MENUS[key].tabs.length > 1 && MENUS[key].tabs.find((t) => t[3]());
-    if (tab) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
+    if (tab && tab[1] !== where[0].textContent) where.push(el("span", "sep", "›"), window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + tab[0]));
     $("#location-bar").replaceChildren(...where);
     const left = box.scrollLeft;
     box.replaceChildren(...tabs.map(([id, , open, active, n]) => {
@@ -92,7 +91,7 @@ window.ArkismShell = (ctx) => {
       t.setAttribute("role", "tab");
       t.setAttribute("aria-selected", String(active()));
       t.append(window.ArkismI18n.bindMessage(el("span"), "navigation." + key + "." + id));
-      const num = active() && n?.(); // the count sits only on the open tab, never as a line under the tabs
+      const num = (active() || key === "plugin") && n?.(); // the count sits on the open tab; 플러그인 · 도구 서버 are two lists, so both say how many
       if (num) t.append(el("output", "", num));
       t.addEventListener("click", () => { state.menu = key; open(); });
       return t;

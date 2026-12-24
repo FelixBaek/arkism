@@ -183,10 +183,7 @@ window.ArkismHome = function (ctx) {
       parts.push(list);
     }
     const foot = el("div", "gs-foot");
-    const more = el("button", "link-btn", "기억 목록에서 걸러 보기 ›");
-    more.type = "button";
-    more.addEventListener("click", () => { const v = $("#search").value; hide(); state.query = v.trim().toLowerCase(); go("memories", "active"); $("#search").value = v; state.query = v.trim().toLowerCase(); render(false); });
-    foot.append(el("span", "", "↑↓로 고르고 Enter로 열어요. Esc로 닫아요. ? 단축키"), more);
+    foot.append(el("span", "", "↑↓로 고르고 Enter로 열어요. Esc로 닫아요. ? 단축키"));
     parts.push(foot);
     b.replaceChildren(...parts);
     b.hidden = false;

@@ -47,7 +47,7 @@
   --size-stroke-hairline: 1px; --size-stroke-strong: 1.5px; --size-stroke-focus: 2px;
 
   /* Typography */
-  --font-family-sans: "Pretendard", "Pretendard Variable", "Plex KR", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-family-sans: "Plex KR", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   --font-family-mono: "D2Coding", "Geist Mono", "Pretendard", "Plex KR", ui-monospace, "SF Mono", Menlo, monospace; /* Geist Mono has no Korean glyphs: Korean in mono text falls through to Pretendard (Plex KR offline) instead of the system font */
   --font-family-latin: "Geist", system-ui, sans-serif;
   --font-weight-regular: 400; --font-weight-medium: 500; --font-weight-semibold: 600; --font-weight-bold: 700;
@@ -125,28 +125,29 @@
    =================================================================================== */
 /* stylelint-disable-next-line no-duplicate-selectors -- the v4 layer stays apart from the exported block above */
 :root {
-  --nc-canvas: #111111; --nc-rail: #0b0b0b; --nc-surface: #181818; --nc-raised: #202020; --nc-subtle: #292929;
-  --nc-line: #363636; --nc-text: #f0efeb; --nc-muted: #b8b7b2; --nc-quiet: #92918c; --nc-art: #8b8b86;
-  --nc-accent: #f2d14b; --nc-action: #f2d14b; --nc-on-accent: #171717;
-  --nc-amber: #e3b279; --nc-amber-bg: #3a2e20;
+  --nc-canvas: #17191c; --nc-rail: #101215; --nc-surface: #1b1e22; --nc-raised: #22252a; --nc-subtle: #2b2f35;
+  --nc-line: #2f343a; --nc-text: #ecedef; --nc-muted: #a6abb3; --nc-quiet: #979ca5; --nc-art: #868b94;
+  --nc-accent: #ecedef; --nc-action: #f2d14b; --nc-on-accent: #1c1e21; /* yellow marks the main action and the picked item only */
+  --nc-pick: #2e2916; --nc-edge: #454a52;
+  --nc-amber: #f0b872; --nc-amber-bg: #38291a;
   --nc-ai: #b7a4ff; --nc-ai-bg: #211d2e; /* AI가 낸 것(제안·말풍선)만 표시하는 보라 */
   --nc-diff-del-bg: #3d2020; --nc-diff-del-fg: #ffb3ab; --nc-diff-add-bg: #1c3523; --nc-diff-add-fg: #9be0a8; /* diff: 뺀 줄 빨강·넣은 줄 초록(GitHub 방식) */
   --nc-radius-panel: 12px; --nc-radius-control: 8px; --nc-radius-quote: 6px;
-  --nc-detail-w: 366px; --nc-rail-w: 218px; --nc-page-pad: 32px;
+  --nc-detail-w: 440px; --nc-rail-w: 232px; --nc-page-pad: 32px;
 }
 /* stylelint-disable-next-line no-duplicate-selectors -- same: v4 layer */
 :root[data-theme="light"] {
-  --nc-canvas: #f5f5f3; --nc-rail: #eaeae8; --nc-surface: #fbfbfa; --nc-raised: #ffffff; --nc-subtle: #e6e6e4;
-  --nc-line: #d3d3d0; --nc-text: #232323; --nc-muted: #5c5c59; --nc-quiet: #656562; --nc-art: #757570;
-  --nc-accent: #7d6200; --nc-amber: #835c2c; --nc-amber-bg: #f1e7d5; --status-danger: #a8392a;
+  --nc-canvas: #ffffff; --nc-rail: #f3f4f6; --nc-surface: #ffffff; --nc-raised: #f3f4f6; --nc-subtle: #e9ebee;
+  --nc-line: #e4e6ea; --nc-text: #1c1e21; --nc-muted: #5b6068; --nc-quiet: #656a73; --nc-art: #7a7f87;
+  --nc-accent: #1c1e21; --nc-pick: #fff6d1; --nc-edge: #cfd3d9; --nc-amber: #8a4b00; --nc-amber-bg: #fdf0dc;
   --nc-ai: #5b47d6; --nc-ai-bg: #f0edfc;
   --nc-diff-del-bg: #ffebe9; --nc-diff-del-fg: #a40e26; --nc-diff-add-bg: #dafbe1; --nc-diff-add-fg: #116329;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --nc-canvas: #f5f5f3; --nc-rail: #eaeae8; --nc-surface: #fbfbfa; --nc-raised: #ffffff; --nc-subtle: #e6e6e4;
-    --nc-line: #d3d3d0; --nc-text: #232323; --nc-muted: #5c5c59; --nc-quiet: #656562; --nc-art: #757570;
-    --nc-accent: #7d6200; --nc-amber: #835c2c; --nc-amber-bg: #f1e7d5; --status-danger: #a8392a;
+    --nc-canvas: #ffffff; --nc-rail: #f3f4f6; --nc-surface: #ffffff; --nc-raised: #f3f4f6; --nc-subtle: #e9ebee;
+    --nc-line: #e4e6ea; --nc-text: #1c1e21; --nc-muted: #5b6068; --nc-quiet: #656a73; --nc-art: #7a7f87;
+    --nc-accent: #1c1e21; --nc-pick: #fff6d1; --nc-edge: #cfd3d9; --nc-amber: #8a4b00; --nc-amber-bg: #fdf0dc;
     --nc-ai: #5b47d6; --nc-ai-bg: #f0edfc;
     --nc-diff-del-bg: #ffebe9; --nc-diff-del-fg: #a40e26; --nc-diff-add-bg: #dafbe1; --nc-diff-add-fg: #116329;
   }

@@ -140,7 +140,7 @@ textarea.auto-inline-edit.multiline { display: block; width: 100%; resize: none;
 .auto-test, .auto-history { padding-top: 0; }
 .v4-auto .crew-popup-body.auto-test { display: flex; flex-direction: column; height: calc(100vh - 260px); overflow: hidden; } /* 998:59605: the chat takes what is left, so the ask row stays on screen */
 .auto-chat { min-height: 300px; margin: 12px 0; padding: 18px; border-radius: 10px; background: var(--nc-surface); }
-.auto-bubble { align-self: flex-end; margin-left: auto; width: fit-content; max-width: 80%; padding: 10px 14px; border-radius: 10px; background: var(--nc-accent); color: var(--nc-on-accent); }
+.auto-bubble { align-self: flex-end; margin-left: auto; width: fit-content; max-width: 80%; padding: 10px 14px; border-radius: 10px; background: var(--nc-action); color: var(--nc-on-accent); }
 .auto-run { display: flex; flex-direction: column; gap: 12px; }
 .auto-run-who { display: flex; align-items: center; gap: 8px; }
 .auto-run-who small { color: var(--nc-quiet); }
