@@ -318,7 +318,7 @@ dialog.ex-skill-dlg { margin-top: 18vh; }
 .ex-test-note { margin: 0; color: var(--nc-muted); font-size: calc(12.5px * var(--fs, 1)); }
 .ex-test-log { display: flex; flex-direction: column; gap: 18px; min-height: 420px; max-height: calc(100vh - 420px); margin: 0; padding: 20px; overflow: auto; list-style: none; border-radius: 10px; background: var(--nc-raised); }
 .ex-test-empty { margin: auto; color: var(--nc-quiet); font-size: calc(13px * var(--fs, 1)); }
-.ex-test-me { align-self: flex-end; max-width: 75%; padding: 8px 14px; border-radius: 10px; background: var(--nc-accent); color: #1d1b18; font-size: calc(13px * var(--fs, 1)); line-height: 1.6; white-space: pre-wrap; }
+.ex-test-me { align-self: flex-end; max-width: 75%; padding: 8px 14px; border-radius: 10px; background: var(--nc-action); color: #1d1b18; font-size: calc(13px * var(--fs, 1)); line-height: 1.6; white-space: pre-wrap; }
 .ex-test-ai { display: flex; flex-direction: column; gap: 6px; padding-left: 42px; position: relative; }
 .ex-test-who { display: flex; align-items: center; gap: 8px; margin-left: -42px; }
 .ex-test-who .ex-art, .ex-test-who .ex-mark { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--face-bg, #f7efe7); }

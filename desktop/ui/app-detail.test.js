@@ -66,20 +66,8 @@ const press = async (re, ms = 300, root = "#detail") => { const b = byText(`${ro
 
 test("검토 lists every decision, every row opens its page and ← 검토 goes back", async () => {
   await home();
-  assert.match(t(app.$("#table")), /내가 정할 것/);
-  const n = app.$$(".home-first .todo-item").length;
-  assert.ok(n >= 3);
-  for (let i = 0; i < n; i++) {
-    await home();
-    const row = app.$$(".home-first .todo-item")[i];
-    if (!row) continue;
-    await app.click(row, 100);
-    assert.ok(app.$("#detail"));
-    if (app.$("#home-back")) await app.click("#home-back", 100);
-  }
-  await home();
-  const fold = app.$(".home-fold");
-  if (fold) { await app.click(fold, 50); if (app.$(".home-fold")) await app.click(".home-fold", 50); }
+  assert.ok(app.$$(".rv-card").length > 0, "the cards are on the page itself");
+  assert.equal(app.$$("dialog[open]").length, 0);
   for (let i = 0; i < app.$$(".todo-rest .todo-item").length; i++) { await home(); const r = app.$$(".todo-rest .todo-item")[i]; if (r) await app.click(r, 100); }
   for (let i = 0; i < app.$$(".home-menus .todo-item").length; i++) { await home(); const r = app.$$(".home-menus .todo-item")[i]; if (r) await app.click(r, 100); }
   await home();
@@ -208,9 +196,11 @@ test("Home shows only its to-do lists: no picture, no week cards, no side column
   assert.equal(app.$("#head-actions").children.length, 0);
   assert.equal(app.$("#detail").children.length, 0);
   assert.equal(app.$(".home-week"), null);
-  assert.equal(app.$$(".home-col").length, 2);
+  assert.ok(app.$(".rv") && app.$(".rv-later"), "the cards, then one closed line for what can wait");
   assert.ok(app.$("#app").classList.contains("home-plain"));
-  await app.click(app.$(".home-first .todo-item"), 200);
+  await openAll(/비슷한 스킬/);
+  await app.click(app.$("#home-back"), 100);
+  await app.click(app.$(".todo-rest .todo-item"), 200);
   assert.ok(!app.$("#app").classList.contains("home-plain"), "a picked row brings its detail back");
   await home();
 });
@@ -379,16 +369,29 @@ test("기억 정리 제안: an older server's invalid_request on 둘 다 지우�
   await home();
 });
 
-test("the status card draws the stages; a stage opens MEMORY › 개요 and 설정 opens settings", async () => {
+test("기억 검토 한 번에: apply sends the batch and counts what was skipped", async () => {
+  await home();
+  const r = byText(".todo-item", /새 기억/);
+  if (!r) return;
+  await app.click(r, 200);
+  const apply = byText("#detail button", /한 번에 반영/);
+  if (apply) {
+    hook = (a) => (a.path === "/v1/memory_candidates/review_batch" ? json(200, { items: [{ status: 200 }, { status: 409 }] }) : null);
+    await app.click(apply, 1000);
+    hook = () => null;
+    assert.match(t(app.$("#notice")), /반영|건너뛰었어요/);
+  }
+  if (byText("#detail button", /하나씩 보기/)) await press(/하나씩 보기/, 200);
+  await home();
+});
+
+test("the status card shows the connection, and 설정 opens settings", async () => {
   await home();
   await app.click("#status-toggle", 500);
   const card = app.$("#status-card");
   if (card.hidden) await app.click("#status-toggle", 500);
   assert.equal(card.hidden, false);
-  assert.match(t(app.$("#status-stages-badge")), /멈춤|움직임|알 수 없음/);
-  const stage = app.$("#status-stages .st-stage");
-  if (stage) { await app.click(stage, 500); assert.equal(card.hidden, true); }
-  card.hidden = false;
+  assert.match(t(app.$("#status-meta")), /기억 \d+개/);
   const set = byText("#status-card button", /^설정$/);
   if (set) { await app.click(set, 300); assert.equal(card.hidden, true); }
   await home();
@@ -500,28 +503,28 @@ test("helpers: stat, ago, originOf and opening an intelligence record", async ()
   await home();
 });
 
-test("a skill's detail opens in a popup with the PC links, checks and repository, and asks the server to check again", async () => {
+test("a skill's detail opens beside the list with the PC links, checks and repository, and asks the server to check again", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
   assert.ok(app.$("#app").classList.contains("wide")); // the list takes the full width
-  assert.equal(app.$("dialog.item-pop[open]"), null); // nothing opens until a row is clicked
+  assert.equal(app.$("#detail").textContent, ""); // nothing opens until a row is clicked
   for (const name of [/code-review/, /writing-style/, /commit-and-push/]) {
     const r = byText(".v4s-row", name);
     if (!r) continue;
     await app.click(r, 500);
-    assert.ok(app.$("dialog.item-pop[open] .v4s-name"), "the skill opens in the popup");
-    const check = byText("dialog.item-pop button", /업데이트 확인/);
+    assert.ok(app.$("#detail .v4s-name"), "the skill opens beside the list");
+    const check = byText("#detail button", /업데이트 확인/);
     if (check) {
       await app.click(check, 500);
-      assert.match(t(app.$("dialog.item-pop .dlg-notice")), /확인을 요청했어요/); // an open popup shows the notice inside
+      assert.match(t(app.$("#notice")), /확인을 요청했어요/);
       hook = (a) => (a.path === "/v1/agent_tools/requests" ? json(500, { error: "x" }) : null);
-      const again = byText("dialog.item-pop button", /업데이트 확인/);
-      if (again && !again.disabled) { await app.click(again, 500); assert.match(t(app.$("dialog.item-pop .dlg-notice")), /요청하지 못했어요/); }
+      const again = byText("#detail button", /업데이트 확인/);
+      if (again && !again.disabled) { await app.click(again, 500); assert.match(t(app.$("#notice")), /요청하지 못했어요/); }
       hook = () => null;
     }
   }
-  assert.ok(app.$("dialog.item-pop .pc-link"));
-  assert.equal(app.$$("dialog.item-pop").length, 1); // later rows reuse the one popup
-  app.$("dialog.item-pop").close(); await app.settle(100);
+  assert.ok(app.$("#detail .pc-link"));
+  assert.equal(app.$("dialog.item-pop"), null);
+  await app.click("#detail .detail-close", 100);
   assert.equal(app.$(".v4s-row.selected"), null); // closing it drops the selection
   await home();
 });
@@ -541,7 +544,7 @@ test("TOOLS › MCP lists full width and opens a server in the popup; leaving th
 
 test("스킬 필터 bubble stays open across a pick and closes on Esc or an outside click", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
-  const open = () => app.click(app.$("#controls .v4s-filter-btn"), 100);
+  const open = () => app.click(app.$("#head-actions .v4s-filter-btn"), 100);
   await open();
   assert.ok(app.$(".v4s-pop"));
   await app.click([...app.document.querySelectorAll(".v4s-pop .chip")].find((c) => /이름 순/.test(c.textContent)), 300);
@@ -557,8 +560,7 @@ test("스킬 필터 bubble stays open across a pick and closes on Esc or an outs
 
 test("설치 in the TOOLS toolbar lists every install flow, the tab's kind first, and runs the picked one", async () => {
   deps.ArkismHome.go("tools"); await app.settle(1000);
-  assert.equal(app.$("#head-actions").children.length, 0); // 새로고침 · 설치 moved into the list toolbar
-  await app.click(byText("#controls .v4s-bar .btn", /설치/), 200);
+  await app.click(byText("#head-actions .v4s-bar .btn", /설치/), 200);
   const pop = app.$("dialog.install-pop[open]");
   assert.deepEqual([...pop.querySelectorAll(".install-group h3")].map((h) => h.textContent), ["MCP 서버", "스킬", "플러그인"]);
   assert.equal(pop.querySelectorAll("button.install-way").length, 3); // the plugin way is a note: it installs in Claude Code
@@ -610,6 +612,8 @@ test("the legacy team route opens FLOW with no separate meetings tab", async () 
   assert.equal(head.classList.contains("bare"), false);
 });
 
+// 비슷한 스킬 비교 sits at the end of 필터
+const compare = async (ms) => { await app.click(".v4s-filter-btn", 50); await app.click(byText("#head-actions .v4s-pop-foot button", /비슷한 스킬 비교/), ms); };
 test("Tools compares across catalog pages on demand and retries the failed page before showing a pair", async tc => {
   async function waitForComparison(condition) {
     const deadline = Date.now() + 5000;
@@ -639,7 +643,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
       ...(cursor ? {} : {next_cursor:"next"})});
   };
   try {
-    await app.click(byText("#controls button", /비슷한 스킬 비교/), 300);
+    await compare(300);
     const pop = app.$("dialog.crew-popup[open]");
     await waitForComparison(() => t(pop).includes("전체 목록을 불러오지 못했어요"));
     assert.equal(pop.querySelector("button.install-way"), null);
@@ -673,7 +677,7 @@ test("Tools compares across catalog pages on demand and retries the failed page 
         assert.equal(pop.open, false);
         assert.equal(skillPrefs.current().read(key), null);
         deps.ArkismHome.go("skills"); await app.settle(500);
-        await app.click(byText("#controls button", /비슷한 스킬 비교/), 1000);
+        await compare(1000);
         const next = app.$("dialog.crew-popup[open]");
         await waitForComparison(() => next.querySelector("button.install-way"));
         assert.match(t(next.querySelector("button.install-way")), /first-page ↔ second-page/);

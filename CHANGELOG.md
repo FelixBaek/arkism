@@ -26,6 +26,15 @@ source changes only; they do not claim that a signed installer is available.
 - The memory list opens with what waits for you and one button to go through it, on phones too.
 - Home is now Review: every decision that waits for you is on one page, with new skill versions, merge suggestions and AI notes, and the number sits beside the menu.
   Search, plugins, knowledge, notifications and Review no longer show workflows, experts or galleries while those menus are hidden.
+- Review opens each list with its first item picked, so save, discard and edit are in sight at once and the next item follows a decision. On a phone the choices fill the screen.
+- Every screen is shorter. Review shows the whole text of each item on one page, with its buttons at the right, without opening windows.
+  The old drawn overview is gone, so no button leads back to it. Memory keeps search, one filter and one "more" menu;
+  Settings has four tabs, and the rarely used pages are under More.
+- Plugins and MCP servers that only an unused agent holds (not installed, or switched off in Settings) are no longer listed.
+  The skill filter also lists agents that connect over the web, such as Muse, once they have saved a memory.
+- The screens have a new, plainer look: one wide reading column at the left without boxes, larger text, and yellow only on the main button and the picked item.
+  The magnifier searches everything, so Memory, Skills and Plugins lost their own search boxes. Skills and plugins are listed by what they do,
+  a skill opens beside the list, and each plugin has its own on/off switch.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
   privacy and permanent deletion stay.
 - On a phone, toolbars, tabs and filter chips no longer break onto a second line in any menu: they scroll sideways, and

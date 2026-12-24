@@ -87,7 +87,7 @@ window.ArkismDigests = (ctx) => {
     const local = collection === "memories" ? state.data.memories.find((m) => m.id === id) : collection === "memory_candidates" ? state.data.candidates.find((m) => m.id === id) : null;
     if (local) { texts.set(k, local); return local; }
     texts.set(k, undefined);
-    const got = (v) => { texts.set(k, v); if (state.view === "memories" && ["digests", "merge", "notes"].includes(state.memTab) && !document.querySelector("#detail [data-sync-dirty]")) { paintList(); detail(true); } };
+    const got = (v) => { texts.set(k, v); if (state.view === "todo") repaint(); else if (state.view === "memories" && ["digests", "merge", "notes"].includes(state.memTab) && !document.querySelector("#detail [data-sync-dirty]")) { paintList(); detail(true); } };
     request(`/v1/${collection}/${encodeURIComponent(id)}?${query()}`).then((r) => got(r?.id === id ? r : null), () => got(null));
     return undefined;
   }
@@ -95,7 +95,7 @@ window.ArkismDigests = (ctx) => {
   // ------------------------------------------------------------ counts (memory screen, HOME)
   // serverCount() input: null while loading, false when the read failed, else the number (0 also when the server has no proposals)
   function mergeCount() { ensure(); return data.key !== identity() ? null : data.merge === false ? false : data.merge ? data.merge.length : 0; }
-  function notesCount() { ensure(); return data.key !== identity() ? null : data.notes === false ? false : data.notes ? data.notes.length : 0; }
+  function notesCount() { ensure(); return data.key !== identity() ? null : data.notes === false ? false : data.notes ? noteItems().length : 0; }
   function digestCounts() { ensure(); return { topic: data.topicCand.length, user: data.userCand.length }; }
   // 메뉴별 확인할 것: "병합 제안 n" joins the 기억 row, 모아보기 gets its own row right under it (Figma 385:30743).
   function menuRows(rows) {
@@ -402,14 +402,16 @@ window.ArkismDigests = (ctx) => {
   }
   const busy = new Set();
   // One decision at a time per item; the list reloads afterwards whatever happened. say: { ok, conflict, denied }
-  async function decideOnce(id, send, say, btns) {
-    if (busy.has(id)) return;
-    busy.add(id); btns.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    try { await send(); notice(say.ok); }
-    catch (e) { notice(say.codes?.[e.message] || (e.message === "revision_conflict" ? say.conflict : e.message === "access_denied" ? say.denied : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`)); }
+  async function decideOnce(id, send, say, btns) { // true once it went through
+    if (busy.has(id)) return false;
+    let done = false;
+    busy.add(id); btns?.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try { await send(); done = true; notice(say.ok); }
+    catch (e) { notice(say.codes?.[e.message] || (e.message === "revision_conflict" ? say.conflict : e.message === "access_denied" ? say.denied : `처리하지 못했어요: ${e.message}`)); }
     finally { busy.delete(id); }
     await reload();
-    render(false); detail();
+    render(false); if (state.view === "memories") detail();
+    return done;
   }
   function decideDigest(c, kind, decision, reason, btns) {
     return decideOnce(c.id, () => request(`/v1/digests/${encodeURIComponent(c.id)}/decide`, { method: "POST",
@@ -542,19 +544,48 @@ window.ArkismDigests = (ctx) => {
     return q;
   }
   async function decideMerge(r, decision, content, btns) {
-    if (busy.has(r.id)) return;
-    busy.add(r.id); btns.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    if (busy.has(r.id)) return false;
+    let done = false;
+    busy.add(r.id); btns?.querySelectorAll("button").forEach((b) => { b.disabled = true; });
     try {
       await request(`/v1/merge_proposals/${encodeURIComponent(r.id)}/decide`, { method: "POST",
         body: JSON.stringify({ scope: state.scope, expected_revision: r.revision, decision, ...(content ? { content } : {}) }) });
       const a = proposal(r).action;
       notice(decision === "dismiss" ? "제안을 닫았어요. 후보는 새로 저장 목록에 남아요." : { merge: "합쳤어요. 옛 기억은 이력에 남아요.", store: "기억으로 저장했어요.", skip: "후보를 건너뛰었어요." }[a] || "처리했어요.");
-      state.selected = null;
+      state.selected = null; done = true;
     } catch (e) {
       notice(e.message === "revision_conflict" ? "후보나 대상 기억이 바뀌어 이 제안은 낡았어요. 새로 불러왔어요." : e.message === "access_denied" ? "이 계정은 제안을 처리할 수 없어요." : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
     } finally { busy.delete(r.id); }
     await Promise.all([reload(), ctx.reloadMemories?.().catch(() => {})]);
     render();
+    return done;
+  }
+
+  // ------------------------------------------------------------ 검토 (modules/reviewInbox.mjs): the same decisions, for its cards
+  // The AI's comparison of one new candidate with the memories: null until read, or when it no longer holds.
+  function mergeFor(candidateId) {
+    ensure();
+    const r = (data.merge || []).find((x) => proposal(x).candidate?.id === candidateId);
+    if (!r) return null;
+    if (!views.has(r.id)) {
+      views.set(r.id, null);
+      const got = (x) => { views.set(r.id, x); repaint(); };
+      request(`/v1/merge_proposals/${encodeURIComponent(r.id)}?${query()}`).then((x) => got(x?.proposal?.id === r.id ? x : false), () => got(false));
+    }
+    const v = views.get(r.id);
+    if (!v || v.current !== true) return null;
+    return { action: proposal(r).action, target: v.targets?.[0] || null, ready: v.targets?.length === 1, accept: () => decideMerge(r, "accept", "", null) };
+  }
+  // AI 정리 as cards: {id, label, title, body, effect, usable, send}. A summary that only waits to be remade is not a decision.
+  function noteItems() {
+    ensure();
+    return (Array.isArray(data.notes) ? data.notes : []).filter((n) => n.obs || n.link || proposedModel(n) || n.model?.draft).map((n) => {
+      const human = state.caps?.role === "human", send = human ? noteSend(n) : null;
+      if (n.link) return { id: n.id, label: "원인과 결과", title: memText(n.link.cause.id), effect: memText(n.link.effect.id), usable: true, send };
+      if (proposedModel(n)) return { id: n.id, label: "새 요약 주제 제안", title: n.model.title, body: n.model.query, usable: true, send };
+      if (n.obs) return { id: n.id, label: `기억 ${noteRefs(n).length}개를 묶었어요`, title: n.obs.content, usable: !!n.obs.fresh, send };
+      return { id: n.id, label: "주제 요약", title: n.model.title, body: noteText(n), usable: !n.model.draft.withheld, send };
+    });
   }
 
   // ------------------------------------------------------------ 확인해 주세요 · AI 정리 (observations and mental-model drafts)
@@ -592,7 +623,19 @@ window.ArkismDigests = (ctx) => {
     else if (data.notes === false) table.append(el("div", "empty", "AI 정리를 불러오지 못했어요. 새로고침하면 다시 불러와요."));
     else if (data.notes === null) table.append(el("div", "empty", "이 서버는 AI 정리를 지원하지 않아요."));
     else if (!items.length) table.append(el("div", "empty", state.query ? "검색과 맞는 정리가 없어요." : "확인할 AI 정리가 없어요. 승인된 기억이 쌓이면 AI가 정리해서 여기에 올려요."));
+    if (Array.isArray(data.notes) && state.selected?.startsWith("note:") && !data.notes.some((n) => `note:${n.id}` === state.selected)) state.selected = null; // decided: the next one can take its place
     markSelected();
+  }
+  function noteSend(n) {
+    const o = n.obs, m = n.model, l = n.link, post = (path, revision, action, reason) => request(path, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: revision, action, ...(reason ? { reason } : {}) }) });
+    if (l) return (action, _reason, btns) => decideOnce(n.id, () => post(`/v1/causal-links/${encodeURIComponent(l.id)}/review`, l.revision, action),
+      { ok: action === "approve" ? "이어진 기억으로 저장했어요." : "제안을 버렸어요.", conflict: "그사이 기억이 바뀌었거나 지워졌어요. 새로 불러왔어요.", denied: "이 계정은 원인과 결과를 승인할 수 없어요." }, btns);
+    if (proposedModel(n)) return (action, _reason, btns) => decideOnce(n.id, () => request(`/v1/mental-models/${encodeURIComponent(m.id)}`, action === "approve"
+      ? { method: "PATCH", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision, title: m.title, query: m.query, refresh: m.refresh }) }
+      : { method: "DELETE", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision }) }),
+    { ok: action === "approve" ? "주제를 승인했어요. 다시 만드는 때가 되면 요약을 써요." : "제안을 버렸어요.", conflict: "그사이 제안이 바뀌었어요. 새로 불러왔어요.", denied: "이 계정은 주제를 승인할 수 없어요." }, btns);
+    return (action, reason, btns) => decideOnce(n.id, () => post(o ? `/v1/observations/${encodeURIComponent(o.id)}/review` : `/v1/mental-models/${encodeURIComponent(m.id)}/review`, (o || m).revision, action, reason),
+      { ok: action === "approve" ? "승인했어요. 이제 기억과 함께 쓰여요." : "정리를 버렸어요.", conflict: "그사이 정리나 근거 기억이 바뀌었어요. 새로 불러왔어요.", denied: "이 계정은 AI 정리를 승인할 수 없어요." }, btns);
   }
   function notesDetail(soft) {
     const id = (state.selected || "").replace(/^note:/, "");
@@ -613,9 +656,7 @@ window.ArkismDigests = (ctx) => {
     const human = state.caps?.role === "human";
     const lines = o ? o.diff : m.draft_diff;
     const c = { id: n.id, fresh: o ? o.fresh : !d.withheld, body: noteText(n), tags: o?.tags, diff: lines?.length ? { lines } : null };
-    const send = (action, reason, btns) => decideOnce(n.id, () => request(o ? `/v1/observations/${encodeURIComponent(o.id)}/review` : `/v1/mental-models/${encodeURIComponent(m.id)}/review`,
-      { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: (o || m).revision, action, ...(reason ? { reason } : {}) }) }),
-    { ok: action === "approve" ? "승인했어요. 이제 기억과 함께 쓰여요." : "정리를 버렸어요.", conflict: "그사이 정리나 근거 기억이 바뀌었어요. 새로 불러왔어요.", denied: "이 계정은 AI 정리를 승인할 수 없어요." }, btns);
+    const send = noteSend(n);
     const card = candidateCard(c, "note", o ? "AI가 승인된 기억 여러 개에서 이 정리를 뽑았어요. 쓸까요?" : "AI가 주제 요약 초안을 썼어요. 이 초안으로 바꿀까요?", human ? send : null);
     if (d?.withheld) card.querySelector(".dg-warn").textContent = ctx.tr("근거 기억이 지워져서 내용을 가렸어요. 버리고 새 초안을 기다려 주세요.");
     body.append(card);
@@ -661,10 +702,7 @@ window.ArkismDigests = (ctx) => {
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", "AI 정리 · 에이전트가 제안한 주제"), raw(el("h2", "", m.title)));
     body.append(head);
-    const send = (action, _reason, btns) => decideOnce(n.id, () => request(`/v1/mental-models/${encodeURIComponent(m.id)}`, action === "approve"
-      ? { method: "PATCH", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision, title: m.title, query: m.query, refresh: m.refresh }) }
-      : { method: "DELETE", body: JSON.stringify({ scope: state.scope, expected_revision: m.revision }) }),
-    { ok: action === "approve" ? "주제를 승인했어요. 다시 만드는 때가 되면 요약을 써요." : "제안을 버렸어요.", conflict: "그사이 제안이 바뀌었어요. 새로 불러왔어요.", denied: "이 계정은 주제를 승인할 수 없어요." }, btns);
+    const send = noteSend(n);
     body.append(candidateCard({ id: n.id, fresh: true, body: m.query }, "proposal",
       "에이전트가 이 주제로 요약을 만들자고 제안했어요. 승인하기 전에는 요약을 쓰지 않아요.", state.caps?.role === "human" ? send : null));
     const info = [["다시 만드는 때", modeText(m)], ["만든 날", day(m.created_at)]];
@@ -678,9 +716,7 @@ window.ArkismDigests = (ctx) => {
     const head = el("div", "d-head");
     head.append(el("p", "d-kind", "AI 정리 · 원인과 결과"), raw(el("h2", "", noteTitle(n))));
     body.append(head);
-    const send = (action, _reason, btns) => decideOnce(n.id, () => request(`/v1/causal-links/${encodeURIComponent(l.id)}/review`,
-      { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: l.revision, action }) }),
-    { ok: action === "approve" ? "이어진 기억으로 저장했어요." : "제안을 버렸어요.", conflict: "그사이 기억이 바뀌었거나 지워졌어요. 새로 불러왔어요.", denied: "이 계정은 원인과 결과를 승인할 수 없어요." }, btns);
+    const send = noteSend(n);
     body.append(candidateCard({ id: n.id, fresh: true, body: l.reason || "AI가 이유를 적지 않았어요." }, "causal",
       "AI가 위 기억 때문에 아래 기억이 생겼다고 봤어요. 맞나요?", state.caps?.role === "human" ? send : null));
     body.append(members([l.cause], [], "원인 기억"), members([l.effect], [], "결과 기억"));
@@ -1117,7 +1153,7 @@ window.ArkismDigests = (ctx) => {
     detail();
   }
   const title = () => (!data.key ? "" : filter.view === "models" ? `주제 ${data.models.length}개` : filter.view === "observations" ? (Array.isArray(side.obs[filter.obsStatus]) ? `정리 ${side.obs[filter.obsStatus].length}개` : "") : `주제 ${data.topic.length}개`);
-  return { title, draw, drawMerge, drawNotes, detail, close, reset, mergeCount, notesCount, digestCounts, menuRows, refresh: () => { data.at = 0; ensure(); } };
+  return { title, draw, drawMerge, drawNotes, detail, close, reset, mergeCount, notesCount, mergeFor, noteItems, digestCounts, menuRows, refresh: () => { data.at = 0; ensure(); } };
 };
 // One memory row for 모아보기 and 물어보기 · 자주 나온 이름 (memory-insight.js): its text and an optional meta line.
 // memoryText: m is the record, null when it can't be read, undefined while it loads.

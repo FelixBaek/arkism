@@ -70,7 +70,7 @@
     const show = (line, warn = false, review = false) => { if (!S.busy) S.at = "move"; Object.assign(S, { line, warn, review }); redraw(); };
     const ERR = { access_denied: "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.",
       invalid_request: "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.", payload_too_large: "파일이 너무 커요. 8MB까지 가져올 수 있어요.",
-      no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 고급 › 연결에서 범위를 먼저 정해 주세요.",
+      no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 연결에서 범위를 먼저 정해 주세요.",
       conflict: "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.", handle_taken: "이미 다른 공간이 쓰는 별칭이에요.",
       revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", not_found: "찾을 수 없는 공간이에요.",
       space_busy: "작업이 돌고 있거나 법적 보존 중인 공간이에요. 작업이 끝난 뒤 다시 지워 주세요.", id_taken: "이미 있는 프로젝트 ID예요. 다른 이름을 적어 주세요.",
@@ -105,7 +105,7 @@
       const text = await request(`/v1/spaces/exports/${enc(job.id)}/download?${query()}`, { raw: true });
       saveFile(`arkism-${template ? "template" : "space"}-${state.scope.project_id}.jsonl`, text, "application/x-ndjson");
       show(template ? "템플릿 파일 다운로드를 시작했어요. 기억은 빠지고 설정과 규칙·정리 틀만 들어 있어요."
-        : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 고급에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
+        : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
     });
     const importSpace = async () => {
       const bundle = await pickFile(".jsonl,application/x-ndjson", 8 << 20, () => show(ERR.payload_too_large, true));

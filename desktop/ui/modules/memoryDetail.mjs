@@ -1,7 +1,6 @@
 import { timelineEntries, timelineView } from "./memoryTimeline.mjs";
 import { memoryLabels, labelLine } from "./memoryLabels.mjs";
 import { memoryEditSections } from "./memoryEdits.mjs";
-import { memorySkill } from "./memorySkill.mjs";
 // Owns memory details and capture. Dependencies are explicit live ports, never a global scope.
 export function createMemoryDetail(deps) {
 
@@ -9,12 +8,6 @@ export function createMemoryDetail(deps) {
     const body = deps.detailShell("기억");
     const u = deps.usageOf(m.id), s = deps.memStat(m.id);
     deps.detailHead(body, deps.kindLabel(m.kind), m.text, `${deps.originOf(m)} · ${deps.shortDate(m.created_at)} 저장 · ${deps.memRepo(m) ? `${deps.memRepo(m).split("/").pop()} 저장소에서만` : "모든 에이전트"}`);
-    const labels = labelLine(memoryLabels(m, { maintenance: deps.state.data?.maintenance }), deps);
-    if (labels) body.append(labels);
-    const contextPanel = deps.renderMemoryContext(m);
-    if (contextPanel) body.append(contextPanel);
-    const modelPanel = deps.renderModelGeneration(m);
-    if (modelPanel) body.append(modelPanel);
     const fix = () => deps.button("고치기", "small", null, () => openMemoryFix(m));
     if (m.status === "rejected" || m.status === "archived") {
       body.append(deps.actionCard(m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
@@ -30,19 +23,24 @@ export function createMemoryDetail(deps) {
     } else if (deps.reviewOverdue(m)) body.append(deps.actionCard("재검토 예정일이 지났어요. 내용이 아직 맞는지 직접 확인해 주세요."));
     else if (deps.idle(m)) body.append(deps.actionCard("최근 30일 동안 검색으로 전달된 기록이 없어요. 실제 활용 여부와 내용의 필요성은 따로 확인해 주세요.", ...(deps.state.caps?.actions?.propose ? [fix()] : []), deps.button("잊기", "ghost small", null, (e) => forgetMemory(m, e?.currentTarget?.parentElement || body, { title: "왜 잊나요?", confirmLabel: "잊기", reason: "unused" }))));
     else if (m.status === "active" && (deps.state.caps?.actions?.propose || deps.state.caps?.actions?.review_decide)) {
-      // 고치기 · 지우기 sit at the top; dates, checks and scores are under 기억 관리 › 자세히.
+      // 고치기 · 지우기 sit at the top; dates, checks and scores are under 자세히.
       const top = deps.el("div", ""), acts = deps.el("div", "d-buttons");
       if (deps.state.caps?.actions?.propose) acts.append(deps.button("고치기", "small", "pencil-simple", () => openMemoryFix(m)));
       if (deps.state.caps?.actions?.review_decide && !m.conflict_id) acts.append(deps.button("지우기", "ghost small danger", null, () => forgetMemory(m, top)));
       top.append(acts); body.append(top);
     }
-    const skill = memorySkill(m, deps);
-    if (skill) { const acts = deps.el("div", "d-buttons"); acts.append(skill.open); body.append(acts, skill.box); }
+    if (m.conflict_id) body.append(deps.el("p", "warn-text", "정정 또는 충돌 검토가 대기 중이에요. 기존 기억이 계속 전달될 수 있으니 먼저 확인해 주세요."));
     const why = deps.section("어디서 왔나요");
     const quoteBox = deps.el("div", "quote");
     quoteBox.append(deps.el("div", "", "근거를 불러오는 중…"));
     why.append(quoteBox);
     body.append(why);
+    // 자세히: when it is used, where it applies, its dates, scores and past versions. Folded, so the memory itself reads first.
+    const rest = deps.el("details", "d-fold");
+    rest.append(deps.el("summary", "", "자세히"));
+    body.append(rest);
+    const labels = labelLine(memoryLabels(m, { maintenance: deps.state.data?.maintenance }), deps);
+    if (labels) rest.append(labels);
     const use = deps.section("언제 쓰이나요", u?.last ? `마지막 ${deps.ago(u.last)}` : "");
     const uses = deps.standing(m) ? "대화를 시작할 때마다 들어가서 따로 세지 않아요"
       : s && deps.memUse() ? `${s.injected}번 전달 · 답에 보임 ${s.used}번` : u ? `${u.label7}번 참고 · 30일 ${u.d30}번` : "불러오는 중…";
@@ -54,15 +52,12 @@ export function createMemoryDetail(deps) {
       ...(deps.savedFromDetail?.(m) ? [["저장한 곳", deps.savedFromDetail(m)]] : []) // the agent or app it came from (server saved_from)
     ]));
     if (!deps.standing(m) && u) use.append(deps.el("p", "meta", "질문에 자료로 들어간 횟수예요. 최근 30일만 세요."));
-    body.append(use);
-    body.append(...memoryEditSections(m, deps)); // 쓰는 범위 · 태그: a person's own edits, next to where it is used
+    rest.append(use, ...memoryEditSections(m, deps)); // 쓰는 범위 · 태그: a person's own edits, next to where it is used
     const management = deps.section("기억 관리");
     const approval = window.ArkismMemoryManagement.approval(m);
-    if (m.conflict_id) management.append(deps.el("p", "warn-text", "정정 또는 충돌 검토가 대기 중이에요. 기존 기억이 계속 전달될 수 있으니 먼저 확인해 주세요."));
     const removed = window.ArkismDeleteReason.describe(m);
     if (removed) management.append(deps.el("p", "warn-text", `${removed} · ${deps.shortDate(m.removal.at)}`));
-    const more = deps.el("details", "d-rules"); more.append(deps.el("summary", "", "자세히"));
-    management.append(more);
+    const more = management;
     more.append(deps.facts([["확인 기록", approval.label]]), deps.el("p", "meta", approval.detail));
     more.append(deps.facts([["다음 재검토", m.review_due_at ? deps.shortDate(m.review_due_at) : "예정일 없음"], ["사용 종료", m.expires_at ? deps.shortDate(m.expires_at) : "만료일 없음"]]));
     more.append(deps.el("p", "meta", "재검토 예정일은 삭제·자동 승인·보관 연장과 별개예요."));
@@ -85,7 +80,7 @@ export function createMemoryDetail(deps) {
         try {
           await deps.request(`/v1/memories/${encodeURIComponent(m.id)}/review-due`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: m.revision, review_due_at: value }) });
           deps.notice("재검토 예정일을 변경했어요."); await deps.reloadMemories();
-        } catch (error) { deps.notice(`변경하지 못했어요. ${globalThis.ArkismKeep.errorText(error)}`); }
+        } catch (error) { deps.notice(`변경하지 못했어요 (${error.message}).`); }
       });
       more.append(deps.button("예정일 저장", "small", null, () => {
         const when = new Date(`${date.value}T23:59:59`);
@@ -94,9 +89,9 @@ export function createMemoryDetail(deps) {
       }));
       if (m.review_due_at) more.append(deps.button("예정일 해제", "ghost small", null, () => saveDue(null)));
     }
-    more.append(...deps.privacy.memorySections(m)); // 만료일 · 개인정보 지우기 wait under 자세히 too
-    body.append(management);
-    window.ArkismMemoryEvaluation.mount({ container: body, record: m, scope: { ...deps.state.scope },
+    more.append(...deps.privacy.memorySections(m)); // 만료일 · 개인정보 지우기
+    rest.append(management);
+    window.ArkismMemoryEvaluation.mount({ container: rest, record: m, scope: { ...deps.state.scope },
       onFix: m.status === "active" && deps.state.caps?.actions?.propose ? () => openMemoryFix(m) : undefined,
       request: deps.request, el: deps.el, section: deps.section, facts: deps.facts });
     // 변경 이력 (design 198:630): a vertical date briefing (memoryTimeline.mjs) the lineage walk fills once it answers;
@@ -110,7 +105,7 @@ export function createMemoryDetail(deps) {
       histRow.replaceChildren(...(rows.filter((r) => r.kind !== "conflict").length > 1 ? [deps.section("변경 이력"), timelineView(rows, deps, { revert })] : []));
     };
     drawHistory(null);
-    body.append(histRow);
+    rest.append(histRow, ...[deps.renderMemoryContext(m), deps.renderModelGeneration(m)].filter(Boolean));
     const g = deps.generation;
     const [sources, lineage] = await Promise.all([
       deps.request(`/v1/memories/${encodeURIComponent(m.id)}/sources?${deps.query()}`).catch(() => null),
@@ -124,7 +119,7 @@ export function createMemoryDetail(deps) {
     if (causal.length) {
       const sec = deps.section("원인과 결과", `${causal.length}개`), ul = deps.el("ul", "plain history");
       for (const l of causal) { const li = deps.el("li"); li.append(deps.el("strong", "", CAUSE[l.relation]), " ", deps.raw(deps.el("span", "", `“${l.record.text}”`))); ul.append(li); }
-      sec.append(ul); body.insertBefore(sec, histRow);
+      sec.append(ul); rest.insertBefore(sec, histRow);
     }
     drawHistory(lineage);
   }
@@ -160,7 +155,7 @@ export function createMemoryDetail(deps) {
     try {
       const item = await captureMemory(text, m.kind, m, "Arkism 앱에서 사용자가 이전 내용으로 되돌림");
       await finishMemoryCapture(item, "이전 내용으로 되돌렸어요.", "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 저장하면 되돌려져요.");
-    } catch (e) { deps.notice(`되돌리지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); trigger.disabled = false; }
+    } catch (e) { deps.notice(`되돌리지 못했어요 (${e.message}).`); trigger.disabled = false; }
   }
 
   // 잊기 / 지우기: the reason picker opens inside host; the memory leaves recall and stays in history with the reason.
@@ -173,7 +168,7 @@ export function createMemoryDetail(deps) {
         deps.notice("지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.", ["되돌리기", () => deps.restore({ ...m, revision: gone?.revision ?? m.revision + 1 })]);
         deps.state.selected = null;
         await deps.reloadMemories();
-      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); return { error: `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}` }; }
+      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요 (${e.message}).`); return { error: `지우지 못했어요: ${e.message}` }; }
     } }));
   }
 
@@ -191,6 +186,22 @@ export function createMemoryDetail(deps) {
   }
 
   function openMemoryAdd() { openMemoryFix(null); }
+
+  // 고쳐서 저장: the corrected sentence is saved as the user's own, and the candidate is set aside with that reason.
+  async function openCandidateFix(c, typed) {
+    const text = typed ?? await askText("고친 문장을 쓰세요. 내가 직접 말한 기억으로 저장돼요.", c.text);
+    if (!text?.trim() || text.trim() === c.text) return;
+    void (async () => {
+      try {  // edit_approve keeps the candidate's sources and kind
+        await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
+          method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: c.revision, action: "edit_approve", content: text.trim() })
+        });
+        deps.notice("고쳐서 저장했어요.");
+        deps.state.selected = null;
+        await deps.reloadMemories();
+      } catch (e) { deps.notice(`저장하지 못했어요 (${e.message}).`); }
+    })();
+  }
 
   // 고치기 (m) or 직접 추가 (no m).
   function openMemoryFix(m) {
@@ -233,7 +244,7 @@ export function createMemoryDetail(deps) {
         dlg.close();
         await finishMemoryCapture(item, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
           "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.");
-      } catch (error_) { deps.notice(`저장하지 못했어요. ${globalThis.ArkismKeep.errorText(error_)}`); ok.disabled = false; }
+      } catch (error_) { deps.notice(`저장하지 못했어요 (${error_.message}).`); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -241,8 +252,112 @@ export function createMemoryDetail(deps) {
     dlg.showModal();
   }
 
+  // Figma 198:716 (새 후보) · 198:1748 (헷갈림): kind · title · meta → action card → 어디서 왔나요 → 자동 저장 규칙.
+  async function candidateDetail(c) {
+    const body = deps.detailShell("새 기억 확인");
+    const contextPanel = deps.renderMemoryContext(c);
+    if (contextPanel) body.append(contextPanel);
+    const modelPanel = deps.renderModelGeneration(c);
+    if (modelPanel) body.append(modelPanel);
+    const [why] = deps.waitReason(c);
+    const originalEvidence = deps.section("원문 확인");
+    originalEvidence.append(deps.el("p", "meta", "AI가 쓴 이유와 실제 대화는 다를 수 있어요. 저장하기 전에 원문을 확인해 보세요."));
+    const sourceBox = deps.el("div", ""); originalEvidence.append(sourceBox);
+    const readSources = deps.button("원문 보기", "small d-wide", null, async event => {
+      const trigger = event.currentTarget; trigger.disabled = true;
+      try {
+        const response = await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/sources?${deps.query()}`);
+        if (sourceBox.isConnected && deps.state.selected === c.id) deps.originals.sourceDetails(sourceBox, c, response);
+      } catch (_) { sourceBox.replaceChildren(deps.el("p", "meta", "원문 근거를 확인하지 못했어요. 확인된 내용으로 간주하지 않아요.")); }
+      finally { trigger.disabled = false; }
+    });
+    originalEvidence.append(readSources); // placed under the decision, never above the title
+    const rules = deps.el("details", "d-rules");
+    rules.append(deps.el("summary", "", "기억 검토 규칙 보기"), deps.facts([["검토 대기", "새로 수집한 모든 기억"], ["AI 역할", "위험도 분류와 근거 정리"], ["사람 결정", "승인·고쳐서 승인·거절"]]));
+    const reasonSection = () => {
+      if (!c.summary) return null;
+      const s = deps.section("AI가 제안한 이유");
+      const q = deps.el("div", "quote");
+      q.append(deps.raw(deps.el("div", "", c.summary)), deps.el("footer", "", deps.withAgent(c)));
+      s.append(q);
+      return s;
+    };
+    const keywords = (c.keywords || []).filter((term, index) => !(index === 0 && term === "memory" && c.tags?.includes("capture")));
+    const searchTerms = keywords.length ? deps.el("p", "meta", `검색어 · ${keywords.join(" · ")}`) : null;
+    const instructionLike = (c.tags || []).includes("review:instruction_like");
+    const canDecide = !!deps.state.caps?.actions?.review_decide;
+    if (c.conflict_id) {
+      // 헷갈림: 지금 기억 → 새로 들어온 내용 → 이유 → 고르기.
+      const correction = deps.isCorrection(c);
+      if (correction) deps.detailHead(body, `${deps.kindLabel(c.kind)} · 정정 대기`, "기존 기억을 고친 내용이 들어왔어요", "고를 때까지 에이전트는 지금 기억을 그대로 써요.");
+      else deps.detailHead(body, `${deps.kindLabel(c.kind)} · 내용이 달라요`, "기존 기억과 내용이 달라요", "어느 쪽이 맞나요?");
+      if (instructionLike) body.append(deps.actionCard("AI에게 명령하는 문장처럼 보여요. 붙여 넣은 글이나 웹 문서에서 섞여 들어온 문장일 수 있어요."));
+      const cmp = deps.section("지금 기억");
+      const oldBox = deps.el("div", correction ? "quote diff-del" : "quote");
+      oldBox.append(deps.el("div", "meta", "불러오는 중…"));
+      cmp.append(oldBox);
+      const fresh = deps.section(correction ? "고친 내용" : "새로 들어온 내용");
+      const newBox = deps.el("div", correction ? "quote diff-add" : "quote");
+      const foot = deps.el("footer", "");
+      foot.append(`${deps.ago(c.created_at)} · ${deps.withAgent(c)}`);
+      newBox.append(deps.raw(deps.el("div", "", `“${c.text}”`)), foot);
+      fresh.append(newBox);
+      const parts = [cmp, fresh];
+      if (searchTerms) parts.push(searchTerms);
+      if (c.summary) parts.push(deps.raw(deps.el("p", "meta", c.summary)));
+      if (canDecide) {
+        const act = deps.el("div", "d-choices");
+        // each choice says what happens to the two memories, right under it
+        const choice = (btn, result) => { const w = deps.el("div", "d-choice"); w.append(btn, deps.el("small", "meta", result)); return w; };
+        act.append(choice(deps.button("새 내용으로 바꾸기", "primary small", null, () => deps.resolveConflict(c, "new")), "지금 기억은 이력으로 가요"),
+          choice(deps.button("지금 기억 유지", "small", null, () => deps.resolveConflict(c, "keep_old")), "새로 들어온 내용은 버려요"),
+          correction ? choice(deps.button("둘 다 지우기", "ghost small", null, () => { if (!act.querySelector?.(".del-reason")) act.append(window.ArkismDeleteReason.picker({ title: "고친 내용과 지금 기억을 왜 지우나요?",
+            onConfirm: async (why) => (await deps.resolveConflict(c, "drop", why) ? undefined : { error: "지우지 못했어요." }) })); }), "둘 다 기억하지 않아요")
+            : choice(deps.button("둘 다 맞아요", "ghost small", null, () => deps.resolveConflict(c, "both")), "둘 다 기억으로 써요"));
+        parts.push(act);
+      }
+      body.append(...parts, originalEvidence, rules);
+      deps.request(`/v1/memory_relations/${encodeURIComponent(c.conflict_id)}?${deps.query()}`)
+        .then((rel) => deps.request(`/v1/memories/${encodeURIComponent(rel.relations.find((r) => r.collection === "memories").id)}?${deps.query()}`))
+        .then((old) => { const f = deps.el("footer", "", `${deps.shortDate(old.created_at)} 저장 · ${deps.withAgent(old)}`); oldBox.replaceChildren(deps.raw(deps.el("div", "", `“${old.text}”`)), f); })
+        .catch(() => oldBox.replaceChildren(deps.el("div", "meta", "기존 기억을 불러오지 못했어요.")));
+      return;
+    }
+    deps.detailHead(body, `${deps.kindLabel(c.kind)} · 새 기억`, c.text, `${deps.withAgent(c)}에서 뽑음 · ${deps.ago(c.created_at)}`);
+    const labels = labelLine(memoryLabels(c), deps);
+    if (labels) body.append(labels);
+    if (searchTerms) body.append(searchTerms);
+    const text = instructionLike ? "AI에게 명령하는 문장처럼 보여요. 저장하면 다른 에이전트가 이 말을 따를 수 있어요."
+      : `${why ? why + ". " : ""}저장하면 이 기억을 읽을 권한이 있는 에이전트가 참고할 수 있어요.`;
+    if (canDecide) {
+      const ok = deps.button("그대로 저장", instructionLike ? "ghost small" : "primary small", null, () => { ok.disabled = no.disabled = true; void deps.decide(c, "approve", ""); });
+      // one box (10-18): 고쳐서 저장 saves what is typed here, 버리기 keeps it as the note
+      const box = deps.el("textarea", "d-review-box"); box.rows = 3; box.placeholder = "고칠 내용이나 버리는 이유를 쓰세요"; box.setAttribute("aria-label", "고쳐서 저장할 내용 또는 버리는 이유");
+      const typed = () => box.value.trim();
+      const fix = deps.button("고쳐서 저장", "small", null, () => { if (typed()) void openCandidateFix(c, typed()); else box.focus?.(); });
+      const DR = window.ArkismDeleteReason;
+      const no = deps.button("버리기", instructionLike ? "primary small" : "ghost small", null, async () => {
+        if (typed()) { ok.disabled = no.disabled = true; if (!await deps.decide(c, "reject", { reason: typed() })) ok.disabled = no.disabled = false; return; }
+        if (card.querySelector?.(".del-reason")) return;
+        card.append(DR.picker({ title: "왜 버리나요?", confirmLabel: "버리기", onConfirm: async (why) => {
+          ok.disabled = no.disabled = true;
+          if (!await deps.decide(c, "reject", DR.rejectFields(why))) { ok.disabled = no.disabled = false; return { error: "버리지 못했어요." }; }
+        } }));
+      });
+      const card = deps.actionCard(text, ...(instructionLike ? [no, fix, ok] : [ok, fix, no]));
+      card.insertBefore(box, card.lastChild); // the box sits between the note and the buttons
+      if (DR.maybeStale(c, [deps.state.data?.memories?.find((m) => m.id === c.classification?.dup_hint)])) card.append(DR.staleHint());
+      if (instructionLike) card.setAttribute("role", "note");
+      body.append(card);
+    } else body.append(deps.actionCard(text));
+    const r = reasonSection();
+    if (r) body.append(r);
+    body.append(originalEvidence, rules);
+  }
+
   return {
     openMemoryFix, revertMemory,
+    get candidateDetail() { return candidateDetail; },
     get memoryDetail() { return memoryDetail; },
     get openMemoryAdd() { return openMemoryAdd; }
   };

@@ -1,7 +1,6 @@
 import { referenceContext } from "./skillReferenceContext.mjs";
 import { skillZipRepair } from "./skillZipRepair.mjs";
 import { sharedSkillReference } from "./sharedSkillReference.mjs";
-import { onSearchInput } from "./searchComposition.mjs";
 import { historyFileSearch } from "./skillFileHistory.mjs";
 import { matchesScope, approvedCompanionFiles, readReferenceBody, companionPreview, omissionReason, skillSelectionView } from "./skillSelectionView.mjs";
 import { skillPairView } from "./skillPairView.mjs";
@@ -267,26 +266,6 @@ export function createSkillViews(deps) {
     return null;
   }
 
-  function agentDots(sk) {
-    const box = deps.el("span", "v4s-agents");
-    for (const [k, n, logo] of deps.shownAgents()) if (allowed(sk, k)) box.append(deps.agentLogo(logo, n));
-    return box;
-  }
-
-  function panelSearch(placeholder) {
-    const box = deps.el("label", "v4s-search");
-    const input = deps.el("input"); input.type = "search"; input.placeholder = placeholder; input.value = deps.$("#search").value; input.setAttribute("aria-label", placeholder);
-    onSearchInput(input, () => {
-      deps.$("#search").value = input.value;
-      deps.state.query = input.value.trim().toLowerCase();
-      deps.state.skillLimit = 0;
-      if (deps.state.view === "skills") deps.catalogQuery.deferSkillSearch();
-      deps.render(false);
-    });
-    box.append(deps.icon("magnifying-glass"), input);
-    return box;
-  }
-
   // 분류 chip (전체 · a category) with its count; 도구 › 플러그인·MCP use the same one.
   function filterChip(label, count, active, onPick) {
     const c = deps.el("button", `chip${active ? " active" : ""}`); c.type = "button";
@@ -305,7 +284,7 @@ export function createSkillViews(deps) {
     document.querySelectorAll(".v4s-filter").forEach((w) => { w.querySelector(".v4s-pop")?.remove(); w.querySelector(".v4s-filter-btn").setAttribute("aria-expanded", "false"); });
   }
   let filterWired = false;
-  function filterMenu(key, groups) {
+  function filterMenu(key, groups, extra = []) {
     if (!filterWired) {
       filterWired = true;
       document.addEventListener("pointerdown", (e) => { if (filterOpen && !e.target.closest?.(".v4s-filter")) closeFilter(); }, true);
@@ -329,6 +308,7 @@ export function createSkillViews(deps) {
         if (g.extra) sec.append(g.extra);
         box.append(sec);
       }
+      if (extra.length) { const foot = deps.el("div", "v4s-pop-foot"); foot.append(...extra.map(([label, run]) => deps.button(label, "small", null, () => { closeFilter(); run(); }))); box.append(foot); }
       return box;
     };
     const open = filterOpen === key;
@@ -350,16 +330,14 @@ export function createSkillViews(deps) {
   }
 
   // The list's search box sits in #controls, which the list redraw rebuilds: take the snapshot before clearing it.
-  const keepFocus = () => globalThis.ArkismKeep.view(deps.$("#controls"));
+  const keepFocus = () => globalThis.ArkismKeep.view(deps.$("#head-actions"));
 
   function skillRow({ sk, copies, open, copyIndex: i }) {
     const cell = deps.el("div", "v4s-text");
-    // 이름이 제목, 설명은 그 아래 작은 줄 (분류는 앞에 그대로).
-    cell.append(deps.raw(deps.el("div", "v4s-title v4s-name", sk.name)));
+    // 무엇을 해 주는지가 제목, 이름은 그 아래 작은 줄.
+    cell.append(deps.raw(deps.el("div", "v4s-title", shortLine(sk) || sk.name)));
     const meta = deps.el("div", "v4s-meta");
-    const cat = deps.pages.categoryOf(sk)?.name;
-    if (cat) meta.append(deps.el("span", "v4s-cat", cat));
-    if (sk.description) meta.append(deps.raw(deps.el("span", "v4s-desc", shortLine(sk))));
+    meta.append(deps.raw(deps.el("span", "v4s-name", sk.name)));
     if (!i && copies.length > 1) {
       const c = deps.el("button", `copy-chip${open ? " open" : ""}`, `같은 이름 ${copies.length}개`); c.type = "button";
       c.title = open ? "접기" : "경로가 다른 같은 이름 스킬을 펼쳐요";
@@ -369,8 +347,8 @@ export function createSkillViews(deps) {
     if (i) meta.append(deps.el("span", "mono copy-path", sk.source_path || ""));
     cell.append(meta);
     const u = useOf(sk);
-    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : u ? `${u.count}번 씀` : "안 씀");
-    const side = [skillBadge(sk), blockedAny(sk) ? agentDots(sk) : null, uses].filter(Boolean); // every agent can use it: no need to list them
+    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : u ? `${u.count}번` : "안 씀");
+    const side = [skillBadge(sk), uses].filter(Boolean); // which agents get it is in the skill itself
     const r = deps.row(`skill:${sk.id}`, "", [cell, ...side], deps.renderDetail);
     r.classList.add("v4s-row");
     if (i) r.classList.add("copy");
@@ -381,7 +359,11 @@ export function createSkillViews(deps) {
     if (deps.state.skillPage) return renderSkillPage();
     const collection = deps.state.skillTab === "trash" ? "skillTrash" : "skills";
     deps.catalogQuery.ensure(collection);
-    const catalogState = deps.catalogQuery.snapshot(collection), skills = catalogState.items;
+    const catalogState = deps.catalogQuery.snapshot(collection);
+    // The first server list can take many seconds: until it lands, show the skills the app already loaded.
+    const q = (deps.state.query || "").toLowerCase(), plain = deps.state.skillTab === "all" && deps.state.skillCat === "all" && !deps.state.skillModel;
+    const skills = !catalogState.ready && !catalogState.error && !catalogState.items.length && plain
+      ? deps.state.data.skills.filter((sk) => sk.status !== "deprecated" && (!q || `${sk.name} ${sk.description || ""}`.toLowerCase().includes(q))) : catalogState.items;
     const live = skills.filter((sk) => sk.status !== "deprecated");
     const completePage = catalogState.total === skills.length && !catalogState.stale;
     const versionsKnown = deps.state.versionsDone;
@@ -394,23 +376,12 @@ export function createSkillViews(deps) {
     const failed = !!catalogState.error && !skills.length;
     deps.$("#title-count").textContent = deps.$("#title")?.classList.contains("sr-only") || failed || catalogState.total === null && !catalogState.ready ? "" : `${catalogState.total ?? live.length}개`; // no 0개 before the first page
     const restore = keepFocus();
-    // 확인해 주세요: what needs a look, the first kind with any opens with 하나씩 확인하기.
-    const parts = [];
-    const todo = [["caution", "보안 주의"], ["update", "업데이트"], ["adapter", "어댑터 필요"]].filter(([k]) => n[k]);
-    if (deps.state.skillTab === "all" && todo.length) {
-      const card = deps.el("div", "v4s-attn");
-      const text = deps.el("div", "v4s-attn-text");
-      const line = deps.el("div", "v4s-attn-line"); line.append(deps.el("strong", "", completePage ? "확인해 주세요" : "불러온 스킬 중 확인할 항목"), deps.el("output", "", String(todo.reduce((a, [k]) => a + n[k], 0))));
-      text.append(line, deps.el("p", "", todo.map(([k, l]) => `${l} ${n[k]}`).join(" · ")));
-      card.append(text, deps.button("하나씩 확인하기", "primary", null, () => deps.go("skills", todo[0][0])));
-      parts.push(card);
-    }
-    const modelKeys = deps.shownAgents().map(([k]) => k);
+    const agentRows = deps.skillAgents(), modelKeys = agentRows.map(([k]) => k);
     if (deps.state.skillModel && !modelKeys.includes(deps.state.skillModel.replace("!", ""))) deps.state.skillModel = "";
     // 에이전트: one chip per agent (logo + name, count = skills it can use); a picked agent gets a 쓰는/못 쓰는 toggle.
     const pickModel = (k) => () => { deps.state.skillModel = k; deps.render(false); };
     const agentOf = deps.state.skillModel.replace("!", "");
-    const agentLabel = (k) => { const [, name, logo] = deps.shownAgents().find(([a]) => a === k); const l = deps.el("span", "v4s-pop-agent"); l.append(deps.agentLogo(logo, name), name); return l; };
+    const agentLabel = (k) => { const [, name, logo] = agentRows.find(([a]) => a === k); const l = deps.el("span", "v4s-pop-agent"); l.append(deps.agentLogo(logo, name), name); return l; };
     const models = [["모든 에이전트", "", !agentOf, pickModel("")], ...modelKeys.map((k) => [agentLabel(k), catalogState.facets.agents?.[k] ?? (completePage && !agentOf ? live.filter((sk) => allowed(sk, k)).length : ""), agentOf === k, pickModel(k)])];
     let modelToggle = null;
     if (agentOf) {
@@ -427,12 +398,13 @@ export function createSkillViews(deps) {
     const sorts = SKILL_SORTS.map(([k, l]) => [k === deps.state.skillSort ? `${l} ${skillDir() > 0 ? "↑" : "↓"}` : l, "", k === deps.state.skillSort, () => pickSkillSort(k)]);
     const bar = deps.el("div", "v4s-bar");
     // 휴지통 is its own list (skillTrash), so 0 here only means none loaded yet: keep the chip, without a number.
-    bar.append(panelSearch("스킬 검색"), filterMenu("skills", [
+    bar.append(filterMenu("skills", [
       { title: "카테고리", set: deps.state.skillCat !== "all", chips: catChips },
       { title: "상태", set: deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" || k === "trash" && !n.trash ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
       { title: "에이전트", set: !!deps.state.skillModel, zero: true, chips: models, extra: modelToggle },
-      { title: "정렬", chips: sorts }]), ...deps.barActions(deps.loadAll));
-    deps.$("#controls").replaceChildren(...parts, bar);
+      { title: "정렬", chips: sorts }], [["비슷한 스킬 비교", deps.compareCatalog]]), ...deps.barActions());
+    deps.$("#head-actions").replaceChildren(bar);
+    deps.$("#controls").replaceChildren();
     deps.$("#chips").replaceChildren();
     const statNote = failed ? "" : catalogState.error ? "전체 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요." : catalogState.loading || catalogState.stale ? "전체 목록에서 찾는 중…" : "";
     deps.$("#stats").replaceChildren(...(statNote ? [deps.el("p", "meta memory-page-note", statNote)] : [])); // empty: no gap under the toolbar
@@ -549,14 +521,17 @@ export function createSkillViews(deps) {
     const shown = deps.shownAgents();
     const now = (k) => { const w = deps.state.pending.get(`${sk.id}|${k}`); return w ? w === "allow" : allowed(sk, k); };
     const on = shown.filter(([k]) => now(k)).length;
-    const sec = skSection("쓰는 에이전트", `${on} / ${shown.length}`);
-    const row = deps.el("div", "v4s-switch");
-    row.append(deps.button(on ? "이 스킬 끄기" : "이 스킬 켜기", on ? "" : "primary", null, () => stageAll(sk, on ? "block" : "allow")),
-      deps.el("p", "meta", on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요."));
+    const sec = deps.el("section", "v4s-sec v4s-agents-sec"), row = deps.el("div", "v4s-switch"), text = deps.el("div", "");
+    text.append(deps.el("h3", "", "이 스킬 쓰기"), deps.el("p", "meta", on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요."));
+    row.append(text, deps.switchButton(!!on, "이 스킬 쓰기", () => stageAll(sk, on ? "block" : "allow")));
     sec.append(row);
-    if ([...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`))) sec.append(deps.el("p", "meta", "아래 바에서 적용을 눌러야 바뀌어요."));
+    if ([...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`))) {
+      const wait = deps.el("div", "v4s-switch");
+      wait.append(deps.el("p", "meta", "적용을 눌러야 바뀌어요."), deps.button("적용", "primary small", null, () => deps.$("#change-apply").click())); // on a phone the detail covers the bar
+      sec.append(wait);
+    }
     const more = deps.el("details", "v4s-pick");
-    more.append(deps.el("summary", "", "자세히 · 에이전트마다 고르기"));
+    more.append(deps.el("summary", "", "에이전트마다 고르기"));
     const grid = deps.el("div", "v4s-agent-chips");
     for (const [k, n, logo] of shown) {
       const staged = deps.state.pending.get(`${sk.id}|${k}`);
@@ -618,9 +593,11 @@ export function createSkillViews(deps) {
     const body = deps.detailShell(cat);
     const top = deps.el("div", "v4s-head");
     const titleRow = deps.el("div", "v4s-namebar");
-    titleRow.append(deps.raw(deps.el("h2", "v4s-name", sk.name)));
+    const what = shortLine(sk);
+    titleRow.append(deps.raw(deps.el("h2", what ? "" : "v4s-name", what || sk.name)));
     top.append(titleRow);
-    if (sk.description) top.append(deps.raw(deps.el("p", "v4s-lead", skillLead(sk))));
+    if (what) top.append(deps.raw(deps.el("p", "v4s-lead v4s-name", sk.name)));
+    if (skillLead(sk) && skillLead(sk) !== what) top.append(deps.raw(deps.el("p", "v4s-lead v4s-more-lead", skillLead(sk))));
     // One AI button (ai-chat.js, Figma 1385:5245): it explains in the bubble, and its footer opens 개선하기 for a live skill.
     const aiBtn = window.ArkismAIChat.button({ state: skillTalk.get(sk.id) || skillTalk.set(sk.id, {}).get(sk.id), label: "AI 설명", title: "AI 설명", sub: sk.name,
       greeting: "무엇이 궁금하세요?\n쉽게 설명하거나, 바로 고쳐 볼 수 있어요.",
@@ -628,8 +605,6 @@ export function createSkillViews(deps) {
       footer: sk.status === "deprecated" ? null : { label: "이 스킬 개선하기", hint: "교훈을 모아 새 버전을 만들고, 기존 버전과 비교해요", onClick: openBetter },
       ask: async (q, history) => ({ say: await deps.crew.explain(`Skill name: ${sk.name}\nDescription: ${sk.description || ""}\n${history.length ? `Conversation so far:\n${history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n")}\n` : ""}\nQuestion: ${q}\n\nAnswer in two or three plain Korean sentences about what this skill does and when to use it.`) }) });
     titleRow.append(aiBtn);
-    // 개선하기 sits beside AI so a first-time owner sees where to start (Figma 「제안 · 스킬 개선 쉬운 흐름 · 10-30」).
-    if (sk.status !== "deprecated") titleRow.append(deps.button("개선하기", "small", null, openBetter));
     const c = skillChecks(sk), u = useOf(sk);
     const chips = deps.el("div", "v4s-chips");
     if (c) {
@@ -738,9 +713,10 @@ export function createSkillViews(deps) {
     if (versions) rec.append(versions, skillPairView(deps, sk));
     parts.push(rec);
     const foot = deps.el("div", "v4s-trash");
+    if (sk.status !== "deprecated") foot.append(deps.button("개선하기", "", null, openBetter));
     if (sk.version_id) foot.append(deps.button("zip으로 내보내기", "ghost", null, () => exportSkillZip(sk)));
     if (sk.status !== "deprecated") foot.append(deps.button("휴지통으로", "ghost danger", null, () => deps.confirmBatch([sk], () => deps.trashSkills([sk]))));
-    if (foot.childNodes.length) { const manage = skFold("내보내기와 삭제"); manage.append(foot); parts.push(manage); }
+    if (foot.childNodes.length) { const manage = skFold("개선·내보내기·삭제"); manage.append(foot); parts.push(manage); }
     body.append(...parts);
     const g = deps.generation;
     async function loadVersion() {
@@ -1158,7 +1134,6 @@ export function createSkillViews(deps) {
     get skillPageDetail() { return skillPageDetail; },
     get filterChip() { return filterChip; },
     get filterMenu() { return filterMenu; },
-    get panelSearch() { return panelSearch; },
     get keepFocus() { return keepFocus; },
     get stage() { return stage; }
   };

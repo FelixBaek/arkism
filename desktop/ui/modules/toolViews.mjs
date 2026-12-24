@@ -6,11 +6,21 @@ export function createToolViews(deps) {
   // The host tool (arkism-agents.timer) applies a switch within a minute and reports back.
   const SWITCHABLE = { mcp: ["claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes"], plugin: ["claude_code"] };
 
+  // What only an unused agent holds (not installed here, or switched off in 설정 › 에이전트) is left out: nobody can act on it.
+  function inUse(entries, agents) {
+    const unused = new Set([...deps.agentsOff, ...(agents || []).filter((a) => a.found === false).map((a) => a.id)]);
+    const keep = (map) => Object.fromEntries(Object.entries(map || {}).filter(([k]) => !unused.has(k)));
+    return entries.filter((e) => !Object.keys(e.agents || {}).length || Object.keys(keep(e.agents)).length).map((e) => {
+      const about = [...unused].some((k) => e.note && e.note.startsWith(`${deps.agentName(k)} `));
+      return { ...e, ...(e.agents ? { agents: keep(e.agents) } : {}), ...(e.login ? { login: keep(e.login) } : {}), ...(about ? { note: "" } : {}) };
+    });
+  }
+
   async function loadTools() {
     try {
       const r = await deps.request(`/v1/agent_tools?${deps.query()}`);
       const t = r.agent_tools || {};
-      return { servers: t.servers || [], plugins: t.plugins || [], requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
+      return { servers: inUse(t.servers || [], t.agents), plugins: inUse(t.plugins || [], t.agents), requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
         agents: t.agents || null, shared_dirs: t.shared_dirs || null, memory_use: t.memory_use || null, skill_updates: t.skill_updates || [], pc_links: t.pc_links || [], skill_repos: t.skill_repos || [], skill_install_receipts: t.skill_install_receipts || [], analysis_run: t.analysis_run || null, extractor: t.extractor || null };
     } catch {
       // null tells renderTools to explain that the host sync has not reported (older server or stopped timer).
@@ -268,16 +278,6 @@ export function createToolViews(deps) {
     return box;
   }
 
-  // v4 · 연결 (Figma 05): small builders shared by 도구·에이전트 screens.
-  function cnTile(label, value, unit, warn, onClick) {
-    const t = deps.el(onClick ? "button" : "div", `cn-tile${onClick ? " link" : ""}`);
-    if (onClick) { t.type = "button"; t.addEventListener("click", onClick); }
-    const v = deps.el("div", "cn-tile-value");
-    v.append(deps.el("strong", warn ? "warn" : "", value));
-    if (unit) v.append(deps.el("span", "", unit));
-    t.append(deps.el("p", "", label), v);
-    return t;
-  }
 
   function cnBadge(text, cls = "") { return deps.el("span", `cn-badge ${cls}`.trim(), text); }
 
@@ -289,7 +289,7 @@ export function createToolViews(deps) {
     r.dataset.id = id;
     r.append(...parts);
     const open = () => { deps.state.selected = id; document.querySelectorAll(".cn-row[data-id]").forEach((x) => x.classList.toggle("selected", x.dataset.id === id)); onOpen(); deps.openDetail(); };
-    r.addEventListener("click", (e) => { if (!e.target.closest(".cn-mini")) open(); });
+    r.addEventListener("click", (e) => { if (!e.target.closest(".cn-mini, .switch")) open(); });
     r.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === r) { e.preventDefault(); open(); } });
     return r;
   }
@@ -303,6 +303,28 @@ export function createToolViews(deps) {
     if (extra) b.append(line("cn-row-desc", extra));
     if (meta) b.append(line("cn-row-meta", meta));
     return b;
+  }
+
+  // What it does is the row's title and its name the small line under it; without a description the name is the title.
+  function whatRow(e, facts) {
+    const name = deps.raw(deps.el("span", "cn-name", e.name)), line = deps.el("span", "");
+    const rest = facts.filter(Boolean).join(" · ");
+    if (!e.desc) return cnRowBody(name, rest);
+    line.append(name, ...(rest ? [" · ", deps.el("span", "", rest)] : []));
+    return cnRowBody(deps.raw(deps.el("span", "", e.desc)), line);
+  }
+  // The row's own switch: off for every agent that has it on, on for every agent in use that can take it. Arkism itself
+  // has none, since turning it off would cut the agents from their memory; its detail still can.
+  function rowSwitch(e, kind) {
+    const can = deps.shownAgents().map(([k]) => k).filter((k) => SWITCHABLE[kind].includes(k));
+    const on = can.filter((k) => e.agents?.[k] === "on");
+    if (e.name === "arkism" || !can.length || !on.length && Object.values(e.agents || {}).includes("on")) return null;
+    const sw = deps.switchButton(!!on.length, e.name, async () => {
+      sw.disabled = true;
+      for (const k of on.length ? on : can) await switchTool(e, k, !on.length);
+    });
+    sw.disabled = requestsFor(e).some((q) => q.status === "pending");
+    return sw;
   }
 
   function cnMini(label, onClick) {
@@ -337,26 +359,19 @@ export function createToolViews(deps) {
     if (!t) {
       deps.headExtras();
       deps.$("#stats").replaceChildren();
-      const box = deps.el("div", "empty", "MCP 목록을 불러오지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.");
+      const box = deps.el("div", "empty", "MCP 목록을 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요.");
       const why = deps.el("details", "meta"); why.append(deps.el("summary", "", "자세히"), deps.el("p", "", "서버의 arkism-agents.timer가 돌고 있는지 확인해 주세요."));
       box.append(why);
       table.replaceChildren(box);
-      const bar = deps.el("div", "v4s-bar"); bar.append(...deps.barActions(refreshTools)); // 새로고침 · 설치 stay so the list can be retried
-      deps.$("#controls").replaceChildren(bar);
+      const bar = deps.el("div", "v4s-bar"); bar.append(deps.button("다시 불러오기", "", "arrows-clockwise", refreshTools), ...deps.barActions());
+      deps.$("#head-actions").replaceChildren(bar);
       return;
     }
-    deps.headExtras({ count: `${(plugin ? t.plugins : t.servers).length}개` }); // 플러그인 · MCP are area tabs already
+    deps.headExtras(); // each tab carries its own count
     const age = t.collected_at ? Date.now() - new Date(t.collected_at).getTime() : Infinity;
     const stopped = !!t.collected_at && age > 60 * 60000; // over an hour: the sync that makes this list and applies the switches is not running
-    if (age > 5 * 60000 && !stopped) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 잠시 뒤 새로고침을 눌러 주세요.");
-    if (plugin) deps.$("#stats").replaceChildren();
-    else {
-      const n = (g) => t.servers.filter((e) => toolGroup(e) === g).length;
-      const tiles = deps.el("div", "cn-tiles");
-      // Only the states some server is in: a fresh install shows no row of 0개.
-      for (const [g, label, warn] of [["ok", "정상"], ["login", "로그인 필요", true], ["broken", "끊김", true], ["off", "꺼짐"]]) if (n(g)) tiles.append(cnTile(label, String(n(g)), "개", warn));
-      deps.$("#stats").replaceChildren(...(tiles.childNodes.length ? [tiles] : []));
-    }
+    if (age > 5 * 60000 && !stopped) deps.notice("목록이 5분 넘게 새로 오지 않았어요. 곧 다시 확인할게요.");
+    deps.$("#stats").replaceChildren(); // each row says its own state; 필터 counts them
     if (stopped) {
       const note = deps.el("p", "cn-stale", `${deps.ago(t.collected_at)}에 받은 목록이에요. 서버에서 목록을 맞추는 작업이 멈춰 있어서, 지금 켜거나 꺼도 적용되지 않아요.`);
       note.setAttribute("role", "status");
@@ -366,18 +381,18 @@ export function createToolViews(deps) {
     const keys = deps.shownAgents().map(([k]) => k);
     if (!keys.includes(deps.state.toolAgent)) deps.state.toolAgent = "";
     const who = deps.state.toolAgent;
-    // 검색 · 필터 (분류 · 상태 · 에이전트) · 새로고침 · 설치 in one row, the same parts as the 스킬 list.
+    // 검색 · 필터 (분류 · 상태 · 에이전트) · 설치 in one row, the same parts as the 스킬 list.
     const all = plugin ? t.plugins : t.servers;
     const cats = (plugin ? TOOL_CATS.plugin : TOOL_CATS.mcp).map(([id, label, test]) => [id, label, test, all.filter(test).length]).filter(([, , , c]) => c);
     if (!cats.some(([id]) => id === deps.state.toolCat)) deps.state.toolCat = "all";
     const pick = (field, v) => () => { deps.state[field] = v; deps.state.selected = null; deps.render(); };
     const bar = deps.el("div", "v4s-bar");
-    bar.append(deps.panelSearch(plugin ? "플러그인 검색" : "MCP 검색"), deps.filterMenu(plugin ? "plugin" : "mcp", [
+    bar.append(deps.filterMenu(plugin ? "plugin" : "mcp", [
       { title: "카테고리", set: deps.state.toolCat !== "all", chips: cats.length ? [["전체", all.length, deps.state.toolCat === "all", pick("toolCat", "all")], ...cats.map(([id, label, , c]) => [label, c, deps.state.toolCat === id, pick("toolCat", id)])] : [] },
       { title: "상태", set: deps.state.toolStatus !== "all", chips: TOOL_STATES.map(([k, l]) => [l, k === "all" ? "" : all.filter((e) => toolGroup(e) === k).length, deps.state.toolStatus === k, pick("toolStatus", k)]) },
       { title: "에이전트", set: !!who, zero: true, chips: [["모든 에이전트", "", !who, pick("toolAgent", "")], ...keys.map((k) => [deps.agentName(k), all.filter((e) => e.agents?.[k] === "on").length, who === k, pick("toolAgent", k)])] }]),
-    ...deps.barActions(refreshTools));
-    deps.$("#controls").replaceChildren(bar);
+    ...deps.barActions());
+    deps.$("#head-actions").replaceChildren(bar);
     if (who && !deps.AGENT_SYNC[who]) deps.$("#chips").append(deps.el("p", "cn-note", `${deps.agentName(who)}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.`));
     const inCat = cats.find(([id]) => id === deps.state.toolCat)?.[2] || (() => true);
     const list = all.filter((e) => (!who || e.agents?.[who] === "on") && (deps.state.toolStatus === "all" || toolGroup(e) === deps.state.toolStatus) && inCat(e) && deps.matches(`${e.name} ${e.target || ""} ${e.desc || ""}`));
@@ -391,17 +406,17 @@ export function createToolViews(deps) {
       if (plugin) {
         const counts = {};
         (e.contents || []).forEach((it) => { const k = ITEM_KIND[it.kind] || it.kind; counts[k] = (counts[k] || 0) + 1; });
-        const title = [deps.raw(deps.el("span", "", e.name))];
-        if (e.version) title.push(deps.el("span", "cn-ver", `v${e.version}`));
-        parts.push(cnRowBody(title, Object.entries(counts).map(([k, c]) => `${k} ${c}`).join(" · ") || "", e.desc ? deps.raw(deps.el("span", "", e.desc)) : null));
+        parts.push(whatRow(e, Object.entries(counts).map(([k, c]) => `${k} ${c}`)));
       } else {
-        parts.push(cnRowBody(deps.raw(deps.el("span", "mono", e.name)), [e.desc, tools ? `도구 ${tools}개` : "", users && !flowOff() ? `워크플로우 ${users}개` : ""].filter(Boolean).join(" · ")));
+        parts.push(whatRow(e, [tools ? `도구 ${tools}개` : "", users && !flowOff() ? `워크플로우 ${users}개` : ""]));
       }
       parts.push(toolLogos(e));
       const loginFor = deps.AGENTS.map(([k]) => k).find((k) => needsLogin(e, k));
       if (loginFor) parts.push(cnMini("로그인", () => toolAgentPopup(e, toolKind(e), loginFor, true)));
       else if (!plugin && e.note && reconnectAgents(e).length) parts.push(cnMini("다시 연결", () => reconnectTool(e)));
-      parts.push(cnBadge(label, BADGE[cls]));
+      const sw = rowSwitch(e, toolKind(e));
+      if (!sw || cls === "warn") parts.push(cnBadge(label, BADGE[cls]));
+      if (sw) parts.push(sw);
       return cnRow(`tool:${e.name}`, parts, deps.renderDetail);
     }));
     if (!list.length && all.length) table.append(deps.el("div", "empty", "조건에 맞는 항목이 없어요."));
@@ -448,9 +463,9 @@ export function createToolViews(deps) {
 
   function toolSwitches(entry, kind) {
     const pendingFor = (agent) => requestsFor(entry).find((q) => q.status === "pending" && q.agent === agent);
-    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${deps.AGENTS.filter(([k]) => entry.agents[k] === "on").length} / ${deps.AGENTS.length}`);
+    const ag = cnSection(kind === "plugin" ? "켜 둔 에이전트" : "에이전트", `${deps.shownAgents().filter(([k]) => entry.agents[k] === "on").length} / ${deps.shownAgents().length}`);
     const grid = deps.el("div", "cn-chips");
-    for (const [k, n, logo] of deps.AGENTS) {
+    for (const [k, n, logo] of deps.shownAgents()) {
       const can = SWITCHABLE[kind].includes(k);
       const on = entry.agents[k] === "on";
       const waiting = pendingFor(k);

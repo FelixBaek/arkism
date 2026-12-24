@@ -136,7 +136,6 @@ test("일반: start at login, capture switch, excluded folders and the memo", as
   delete app.fake.autostart_set;
   await press("로그인할 때 Arkism 시작");
   assert.match(notice(), /시작 설정을 바꾸지 못했어요/);
-  await press("답에 안 드러난 기억 모으기");
   app.fake.set_capture_settings = null;
   await press("수집");
   assert.match(notice(), /수집을 멈췄어요/);
@@ -190,7 +189,7 @@ test("일반: keep running, the open shortcut, language and the alerts", async (
   await press("바꾸기");
   app.dom.key(app.document, "Escape"); await app.settle();
   assert.match(text(app.$(".pg-shortcut")), /Ctrl \+ Alt \+ K/);
-  // 화면 언어 lives in 일반 now, not in 모양
+  // 화면 언어, theme and size are one page: 화면
   const langs = app.$('select[aria-label="화면 언어"]');
   assert.ok(langs.hasAttribute("data-no-i18n"), "each language keeps its own name");
   assert.deepEqual(langs.querySelectorAll("option").map((o) => o.value), ["ko", "en", "ja", "zh-CN", "zh-TW", "es", "de", "fr", "pt", "vi", "id"]);
@@ -200,8 +199,11 @@ test("일반: keep running, the open shortcut, language and the alerts", async (
   const back = app.$('select[aria-label="화면 언어"]') || app.$("select[data-no-i18n]");
   back.value = "ko"; app.dom.fire(back, "change"); await app.settle();
   assert.equal(app.window.ArkismLook.get().lang, "ko");
-  await settings("appearance");
-  assert.doesNotMatch(text(app.$("#table")), /화면 언어/);
+  await settings("appearance"); // an older link still lands on the page
+  assert.match(text(app.$("#table")), /글자 크기.*밝기.*화면 언어/);
+  await settings("space"); await press("답에 안 드러난 기억 모으기");
+  await press("더 보기");
+  assert.deepEqual(app.$$(".set-more-row strong").map(text), ["역할별 모델", "기억 설정", "스킬 카테고리", "데이터와 개인정보", "정보"]);
   await settings("general");
   const before = app.window.ArkismAlerts.get().sound;
   await press("알림 소리");
@@ -216,7 +218,7 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   const adds = app.$$("button").filter((b) => ["에이전트 추가"].includes(text(b)));
   assert.deepEqual(adds.map((b) => [text(b), b.className]), [["에이전트 추가", "ag-add-agent"]]);
   assert.equal(app.$(".ag-roles"), null);
-  assert.ok(app.$$("#area-tabs button").some((b) => text(b) === "역할별 모델"));
+  assert.deepEqual(app.$$("#area-tabs button").map(text), ["화면", "에이전트", "연결", "더 보기"]);
   await settings("roles");
   // one card per kind of work, no page title under the tab that already names it (asked three times)
   assert.deepEqual(app.$$(".ag-roles").map((g) => text(g.querySelector("h2"))), ["기억", "스킬", "요청 처리"]);
@@ -504,7 +506,7 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
     open_backups: new Error("x")
   });
   await settings("advanced");
-  const table = () => text(app.$("#table")), side = () => app.$("#detail");
+  const table = () => text(app.$("#table")), side = () => app.$("#table .v4-side-in");
   assert.match(table(), /키워드 검색/);
   assert.match(table(), /오래된 백업 2개/);
   const comfy = side().querySelector('input[type="url"]');
@@ -513,7 +515,7 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
 
   // 문제 해결 sits at the top of 정보.
   await settings("info");
-  assert.match(table(), /^문제 해결/);
+  assert.match(table(), /^더 보기문제 해결/);
   await press("점검", app.$("#table"));
   assert.match(table(), /정상 1 · 확인 필요 1 · 문제 1/);
   assert.match(table(), /디스크 부족/);

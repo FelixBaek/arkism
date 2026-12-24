@@ -1,4 +1,4 @@
-// 설정 › 서비스 연결: connector cards driven through their buttons against a fake API.
+// 설정 › 연결 › 서비스 연결: connector cards driven through their buttons against a fake API.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
@@ -23,7 +23,7 @@ function setup(routes) {
   window.open = (url) => { opened.push(url); };
   window.ask = async () => true;
   const ctx = {
-    state: { scope: { workspace_id: "w", project_id: "p" }, view: "settings", settingsTab: "services" },
+    state: { scope: { workspace_id: "w", project_id: "p" }, view: "settings", settingsTab: "connect" },
     ...house(doc),
     notice: (t) => notices.push(t),
     render: () => {},
@@ -62,7 +62,7 @@ test("cards: status, connect opens the provider page, sync, schedule and disconn
     "/v1/connectors/gdrive/disconnect": { provider: "gdrive", state: "not_connected" },
     "/v1/connectors/gdrive": { provider: "gdrive", enabled: false },
   });
-  assert.ok(has(s.view(), "불러오는 중"));
+  assert.equal(s.view().children.length, 0, "part of 설정 › 연결: nothing until there is something to connect");
   await flush();
   let v = s.view();
   assert.equal(s.calls[0][1], "/v1/connectors?workspace_id=w&project_id=p");
@@ -85,7 +85,7 @@ test("cards: status, connect opens the provider page, sync, schedule and disconn
 test("errors: an old server and a refused owner", async () => {
   const old = setup({ "/v1/connectors?": () => { throw new Error("HTTP 404"); } });
   old.view(); await flush();
-  assert.ok(has(old.view(), "지원하지 않아요"));
+  assert.equal(old.view().children.length, 0);
   const denied = setup({ "/v1/connectors?": () => { throw new Error("access_denied"); } });
   denied.view(); await flush();
   assert.ok(has(denied.view(), "공간의 주인만"));

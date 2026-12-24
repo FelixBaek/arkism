@@ -151,7 +151,7 @@ textarea.tm-plain-sub { display: block; resize: none; field-sizing: content; } /
 .tm-step2.done { color: var(--nc-text); }
 .tm-step2.done i { border-color: transparent; color: var(--nc-text); }
 .tm-step2.now { color: var(--nc-text); }
-.tm-step2.now i { border-color: var(--nc-accent); background: var(--nc-accent); }
+.tm-step2.now i { border-color: var(--nc-accent); background: var(--nc-action); }
 .tm-step2.now small { color: var(--nc-accent); }
 .tm-reply-text { margin: 0; white-space: pre-wrap; color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.7 var(--sans); }
 .tm-meta { color: var(--nc-quiet); font: 400 11px/1.5 var(--mono); }
@@ -211,7 +211,7 @@ textarea.tm-plain-sub { display: block; resize: none; field-sizing: content; } /
 .tp-cover-ph img { width: 100%; height: 100%; object-fit: cover; }
 .tp-cover-ph span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 4px; background: linear-gradient(transparent, rgb(0 0 0 / .7)); color: #fff; font: 400 10px/1.4 var(--sans); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp-cover-ph:hover, .tp-cover-ph:focus-visible, .tp-cover-ph.on { border-color: var(--nc-accent); }
-.tp-cover-ph.on::after { content: "✓"; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--nc-accent); color: var(--nc-on-accent); font: 600 12px/1 var(--sans); }
+.tp-cover-ph.on::after { content: "✓"; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--nc-action); color: var(--nc-on-accent); font: 600 12px/1 var(--sans); }
 .tp-cover-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tp-cover-foot small { color: var(--nc-quiet); font: 400 calc(11px * var(--fs, 1))/1.5 var(--sans); }
 
