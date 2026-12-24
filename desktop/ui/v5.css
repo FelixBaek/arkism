@@ -21,7 +21,7 @@
 
 /* ---------------------------------------------------------------- page: title with its buttons, tabs under it, then the list */
 .main { gap: 0; padding: 40px 32px 0; }
-.main > * { width: 100%; max-width: calc(var(--col) + var(--gut) * 2); margin-inline: auto; }
+.main > * { width: 100%; max-width: calc(var(--col) + var(--gut) * 2); margin-inline: 0 auto; } /* at the left, beside the menu */
 .main > :is(.page-head, .area-bar, .server-banner) { padding-inline: var(--gut); }
 .main > .page-head { order: -1; margin-bottom: 14px; position: relative; }
 .title-line { align-items: center; min-height: 48px; }

@@ -32,7 +32,7 @@ source changes only; they do not claim that a signed installer is available.
   Settings has four tabs, and the rarely used pages are under More.
 - Plugins and MCP servers that only an unused agent holds (not installed, or switched off in Settings) are no longer listed.
   The skill filter also lists agents that connect over the web, such as Muse, once they have saved a memory.
-- The screens have a new, plainer look: one reading column without boxes, larger text, and yellow only on the main button and the picked item.
+- The screens have a new, plainer look: one reading column at the left without boxes, larger text, and yellow only on the main button and the picked item.
   The magnifier searches everything, so Memory, Skills and Plugins lost their own search boxes. Skills and plugins are listed by what they do,
   a skill opens beside the list, and each plugin has its own on/off switch.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
