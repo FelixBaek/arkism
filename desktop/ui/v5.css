@@ -1,6 +1,6 @@
 /* v5 — the clean redesign (Figma "Arkism 리디자인"): one reading column without boxes, larger text, hairlines between rows,
    yellow only on the main action and the picked item. Loaded last, over the v4 sheets; colours are --nc-* in tokens.css. */
-.app { --col: 800px; --gut: 20px; }
+.app { --col: 1200px; --gut: 20px; }
 
 /* ---------------------------------------------------------------- rail: △ arkism 🔍, then the menus by name */
 .sidebar { padding: 28px 16px 20px; gap: 0; border-right: 0; }
@@ -142,6 +142,7 @@
 
 @media (min-width: 1181px) {
   /* the detail stands beside the whole page, top to bottom, not under the title */
+  .app:is(.memory-mode, .skills-mode) { --nc-detail-w: clamp(440px, 32vw, 600px); }
   .app:is(.memory-mode, .skills-mode):not(.wide) .main { position: relative; padding-right: calc(var(--nc-detail-w) + 28px); }
   .app:is(.memory-mode, .skills-mode):not(.wide) .panel > .detail { position: absolute; inset: 0 0 0 auto; width: var(--nc-detail-w); }
   /* a page with its own side column (설정 › 에이전트 …) takes the room for both */
@@ -183,7 +184,6 @@
 /* ---------------------------------------------------------------- every page keeps to the same column */
 .app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > *, .pg-content, .pg-content.v4-set:not(.v4-set-agents, .v4-set-categories), .app.home-plain .home-first { max-width: none; }
 .app:is(.memory-mode, .skills-mode, .v4-connect).wide .panel-main > :is(.controls, .chips, .stats) { width: auto; }
-.main:has(.v4-set-agents, .v4-set-categories) { --col: 1180px; }
 .set-more { border: 0; border-radius: 0; background: none; }
 .set-more-row, .set-more-row + .set-more-row { padding: 18px 0; border: 0; border-bottom: 1px solid var(--nc-line); }
 .set-more-row strong { font-size: calc(16px * var(--fs, 1)); }
