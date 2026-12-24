@@ -87,13 +87,14 @@ for (const code of codes.filter((c) => c !== "en")) {
   });
 }
 
-test("menu names stay English in every language", () => {
+test("menu names stay English in every language, except the review menu", () => {
   // The rail and the folded-rail location are written in English, so no dictionary can reach them.
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"), shell = fs.readFileSync(path.join(__dirname, "shell.js"), "utf8");
-  for (const menu of ["home", "memory", "skills", "plugin"]) {
+  assert.match(html, /data-menu="home"[^>]*>.*?<span>검토<\/span>/); // 검토 is named in the reader's language: it is the way to every decision
+  for (const menu of ["memory", "skills", "plugin"]) {
     const rail = new RegExp(`data-menu="${menu}"[^>]*>.*?<span>([^<]*)</span>`).exec(html)?.[1];
-    assert.match(rail || "", /^(Home|Memory|Skills|Plugins)$/, `rail ${menu}`);
-    assert.match(new RegExp(`${menu}: \\{ label: "([^"]+)"`).exec(shell)?.[1] || "", /^(HOME|MEMORY|SKILLS|PLUGINS)$/, `shell ${menu}`);
+    assert.match(rail || "", /^(Memory|Skills|Plugins)$/, `rail ${menu}`);
+    assert.match(new RegExp(`${menu}: \\{ label: "([^"]+)"`).exec(shell)?.[1] || "", /^(MEMORY|SKILLS|PLUGINS)$/, `shell ${menu}`);
   }
   // FLOW left the rail (workflows move to n8n): its button stays, hidden, like GALLERY. TOOLS split into Skills and Plugins.
   assert.match(html, /data-menu="agent" type="button" hidden>/);

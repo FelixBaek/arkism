@@ -840,7 +840,7 @@ test("home palette: Ctrl K, tabs, keys, results by kind and the empty actions", 
   pal().querySelector('.pal-tab[data-tab="all"]').click(); await app.settle();
   // every kind turns up for its own word
   await palType("리");
-  assert.match(text(pal()), /FLOW/);
+  assert.doesNotMatch(text(pal()), /FLOW/, "a menu off the rail gives no search results");
   for (const [q, group] of [["github", "MCP"], ["orbit mail", "플러그인"], ["review", "스킬"], ["설정", "설정"]]) { await palType(q); assert.match(text(pal()), new RegExp(group), q); }
   pal().querySelector('.pal-tab[data-tab="skill"]').click(); await app.settle();
   await palType("review");
@@ -867,10 +867,12 @@ test("home palette: Ctrl K, tabs, keys, results by kind and the empty actions", 
   await openBy("review", /code-review/);
   let ev = null; const seen = (e) => { ev = e.type; };
   app.window.addEventListener("arkism:open-expert", seen); app.window.addEventListener("arkism:open-team", seen);
+  const flow = app.$('.nav-item[data-menu="agent"]'); flow.hidden = false; // experts, teams and workflows are found only while FLOW is on the rail
   await openBy("디자이너", /^.*디자이너/); assert.equal(ev, "arkism:open-expert");
   await openBy("디자인 리뷰", /디자인 리뷰 팀/); assert.equal(ev, "arkism:open-team");
   app.window.removeEventListener("arkism:open-expert", seen); app.window.removeEventListener("arkism:open-team", seen);
   await openBy("릴리스", /\$릴리스점검/);
+  flow.hidden = true;
   // the empty actions: 기억 후보 검토, 연결 상태 보기, 설정 열기; a backdrop click and ✕ close it
   for (const label of ["새 기억 확인", "연결 상태 보기", "설정 열기"]) {
     app.$("#search-toggle").click(); await app.settle();
@@ -906,7 +908,19 @@ test("home: ? opens the shortcuts once", async () => {
   app.$("#keys-dialog").close();
 });
 
-test("home: menu rows count crew runs and knowledge; a stalled pipeline warns", async () => {
+test("검토: a skill version waiting for approval has its own row that opens the queue", async () => {
+  const off = route("GET", "/v1/skill-drafts", () => ok({ items: [{ id: "v2", skill_id: "code-review", created_at: ago(1) }] }));
+  await home();
+  app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(100);
+  await home(); await app.settle(100);
+  const row = app.$$(".home-first .todo-item").find((r) => /승인할 스킬 새 버전 1개/.test(text(r)));
+  assert.ok(row);
+  row.querySelector("button").click(); await app.settle(100);
+  assert.ok(app.$$("dialog[open]").some((d) => /code-review/.test(text(d))), "the queue shows the skill");
+  off(); await closeAll();
+});
+
+test("검토: rows count knowledge, not the runs of the hidden FLOW menu; a stalled pipeline warns", async () => {
   const offs = [
     route("GET", "/v1/crew/runs", () => ok({ items: [{ crew_run: { status: "waiting", waiting: { kind: "approval" } }, created_at: ago(1) }, { crew_run: { status: "failed" }, created_at: ago(5) }, { crew_run: { status: "failed" }, created_at: ago(500) }] })),
     route("GET", "/v1/wiki/pages", () => ok({ items: [{ review_state: "draft" }, { review_state: "approved", stale_sources: ["a"] }, { review_state: "deleted" }] })),
@@ -917,8 +931,7 @@ test("home: menu rows count crew runs and knowledge; a stalled pipeline warns", 
   app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(100); // a new load reads every row again
   await home(); await app.settle(100);
   const body = text(app.$("#table"));
-  assert.match(body, /확인 대기 1/);
-  assert.match(body, /실패 1/);
+  assert.doesNotMatch(body, /워크플로우|확인 대기 1|실패 1/);
   assert.match(body, /위키 초안 1/);
   assert.match(body, /출처 바뀜 1/);
   assert.match(body, /검토 대기 자료 1/);

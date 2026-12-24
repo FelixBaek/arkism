@@ -395,7 +395,7 @@ export function createToolViews(deps) {
         if (e.version) title.push(deps.el("span", "cn-ver", `v${e.version}`));
         parts.push(cnRowBody(title, Object.entries(counts).map(([k, c]) => `${k} ${c}`).join(" · ") || "", e.desc ? deps.raw(deps.el("span", "", e.desc)) : null));
       } else {
-        parts.push(cnRowBody(deps.raw(deps.el("span", "mono", e.name)), [e.desc, tools ? `도구 ${tools}개` : "", users ? `워크플로우 ${users}개` : ""].filter(Boolean).join(" · ")));
+        parts.push(cnRowBody(deps.raw(deps.el("span", "mono", e.name)), [e.desc, tools ? `도구 ${tools}개` : "", users && !flowOff() ? `워크플로우 ${users}개` : ""].filter(Boolean).join(" · ")));
       }
       parts.push(toolLogos(e));
       const loginFor = deps.AGENTS.map(([k]) => k).find((k) => needsLogin(e, k));
@@ -678,7 +678,7 @@ export function createToolViews(deps) {
     if (kind === "plugin") parts.push(pluginContents(entry), toolSwitches(entry, kind));
     else parts.push(conn, toolSwitches(entry, kind), serverTools(entry), serverCalls(entry));
     if (kind === "plugin") parts.push(conn);
-    parts.push(...toolSkillSections(entry), toolExperts(entry));
+    parts.push(...toolSkillSections(entry), ...(flowOff() ? [] : [toolExperts(entry)]));
     const hist = toolHistory(entry);
     if (hist) parts.push(hist);
     const on = Object.entries(entry.agents || {}).filter(([, v]) => v === "on").map(([k]) => k);
@@ -849,6 +849,7 @@ export function createToolViews(deps) {
     return [s, sc];
   }
   // 쓰는 워크플로우: workflows with an AI step whose 울타리 or tools name this server or plugin.
+  const flowOff = () => !!document.querySelector('.nav-item[data-menu="agent"]')?.hidden; // FLOW is off the menu: no links to it here
   function toolUsers(entry) {
     const uses = (n) => ["ai", "ai_once"].includes(n.type) && `${n.config?.tools || ""} ${n.config?.fence || ""}`.includes(entry.name);
     return (deps.state.data.crew || []).filter((r) => r.crew?.type === "workflow" && (r.crew.graph?.nodes || []).some(uses));

@@ -64,9 +64,9 @@ const openAll = async (re) => { await home(); await app.click("#home-all", 100);
 const dlgButton = (v) => rows("dialog.crew-dialog[open] button").find((b) => b.value === v);
 const press = async (re, ms = 300, root = "#detail") => { const b = byText(`${root} button`, re); assert.ok(b, `no button ${re}`); await app.click(b, ms); return b; };
 
-test("home lists the first checks, every row opens its page and ← 홈 goes back", async () => {
+test("검토 lists every decision, every row opens its page and ← 검토 goes back", async () => {
   await home();
-  assert.match(t(app.$("#table")), /먼저 확인/);
+  assert.match(t(app.$("#table")), /내가 정할 것/);
   const n = app.$$(".home-first .todo-item").length;
   assert.ok(n >= 3);
   for (let i = 0; i < n; i++) {

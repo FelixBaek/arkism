@@ -767,7 +767,7 @@ export function startApp() {
     if (event.target.closest("#detail") && event.target.matches("input, textarea, select, [contenteditable=true]")) event.target.dataset.syncDirty = "true";
   });
   setInterval(syncVisible, 10000);
-  setInterval(() => void window.ArkismAlerts?.check({ state, request: appApi.request, query: appApi.query, tauri }), 10000); // 설정 › 일반 › 알림 (alerts.js)
+  setInterval(() => void window.ArkismAlerts?.check({ state, request: appApi.request, query: appApi.query, tauri, runsOff: menuOff("agent") }), 10000); // 설정 › 일반 › 알림 (alerts.js)
   window.addEventListener("focus", syncVisible);
   // 언어를 바꾸면 미리 번역한 글자(tr)와 날짜 형식도 새로 그린다.
   let drawnLang = window.ArkismI18n?.lang();
@@ -1208,7 +1208,6 @@ export function startApp() {
     } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
   }
   // 먼저 확인 holds three rows; 기억 처리 멈춤 is a fourth row on top while it lasts (Figma 523:35767).
-  const firstCount = (items) => (items[0]?.id === "stalled" ? 4 : 3);
   // The Home row for lists that failed while the memories loaded; each failed list is named once (#186).
   const LIST_FAILED = { candidates: "새 기억 확인 목록을 불러오지 못했어요", conflicted: "서로 다른 기억 목록을 불러오지 못했어요", skills: "스킬 목록을 불러오지 못했어요",
     crew: "FLOW 목록을 불러오지 못했어요", prompts: "프롬프트 목록을 불러오지 못했어요", designSystems: "디자인 시스템 목록을 불러오지 못했어요" };
@@ -1221,11 +1220,21 @@ export function startApp() {
   const idleCount = () => serverCount(state.usageFailed || state.loadError ? null : state.usageDone ? state.data.memories.filter(idle) : undefined,
     { more: memoryPaging.partialMemories(), total: state.memoryTotals?.idle });
   function failedListsItem() {
-    const failed = Object.keys(state.listErrors);
+    const failed = Object.keys(state.listErrors).filter((name) => !({ crew: menuOff("agent"), prompts: menuOff("gallery"), designSystems: menuOff("gallery") })[name]); // a list of a hidden menu is not a to-do
     if (!failed.length) return null;
     return { id: "lists", n: failed.length, icon: "warning-circle", label: "불러오지 못한 목록", warn: true,
       title: failed.length === 1 ? LIST_FAILED[failed[0]] : `목록 ${failed.length}개를 불러오지 못했어요`, sub: state.listErrors[failed[0]].text || "연결을 확인하고 다시 시도해 주세요.",
       action: "다시 불러오기", run: () => loadAll(), preview: failed.map((name) => LIST_FAILED[name]) };
+  }
+  // A menu taken off the rail (FLOW, GALLERY) leaves no rows, counts or links on the other pages.
+  const menuOff = (key) => !!document.querySelector(`.nav-item[data-menu="${key}"]`)?.hidden;
+  // What a person has to decide comes first; the rest can wait and sits under 천천히 봐도 되는 것.
+  const LATER = new Set(["similar", "unused", "idle", "fresh"]);
+  const reviewNow = (items) => items.filter((t) => !LATER.has(t.id) && t.id !== "blocked"); // blocked: see todoItems
+  function reviewTotal() {
+    if (state.loading || state.loadError) return "";
+    const now = reviewNow(todoItems()), sum = todoTotal(now);
+    return sum ? `${sum}${now.some((t) => t.n === null) ? "+" : ""}` : "";
   }
   function todoItems() {
     const d = state.data;
@@ -1271,6 +1280,14 @@ export function startApp() {
       { id: "conflicted", ...conflicted, icon: "warning-circle", label: "서로 다른 기억", title: conflicted.state === "partial" ? `서로 다른 기억 ${conflicted.min}개 이상` : `서로 다른 기억 ${conflicted.text}개`,
         sub: "기존 기억과 내용이 달라 어느 쪽이 맞는지 골라야 해요", warn: true, action: "고르기", go: ["memories", "conflicted"],
         preview: d.conflicted.slice(0, 5).map((c) => c.text) },
+      { id: "drafts", n: homeChecks.skillDrafts(state.connection.generation), icon: "puzzle-piece", label: "스킬 새 버전", title: `승인할 스킬 새 버전 ${homeChecks.skillDrafts(state.connection.generation)}개`,
+        sub: "승인해야 에이전트가 새 버전을 받아요", action: "살펴보기", run: () => window.dispatchEvent(new CustomEvent("arkism:open-overview-window", { detail: { wide: "queue" } })), preview: [] },
+      { id: "changes", n: Math.max(0, (overview.proposals() || 0) - tidy.length), icon: "git-merge", label: "변경 제안", title: `에이전트가 낸 변경 제안 ${Math.max(0, (overview.proposals() || 0) - tidy.length)}개`,
+        sub: "승인하기 전엔 아무것도 바뀌지 않아요", action: "살펴보기", run: () => window.dispatchEvent(new CustomEvent("arkism:open-overview-window", { detail: { wide: "review", args: [null, "dream"] } })), preview: [] },
+      { id: "merge", n: digests.mergeCount() || 0, icon: "git-merge", label: "합치기 제안", title: `합치기 제안 ${digests.mergeCount() || 0}개`,
+        sub: "비슷한 기억이 있어요. 합칠지 골라 주세요", action: "고르기", go: ["memories", "merge"], preview: [] },
+      { id: "notes", n: digests.notesCount() || 0, icon: "sparkle", label: "AI 정리", title: `AI 정리 ${digests.notesCount() || 0}개`,
+        sub: "AI가 쓴 정리 초안이에요. 쓸지 버릴지 골라 주세요", action: "고르기", go: ["memories", "notes"], preview: [] },
       { id: "blocked", n: blocked.length, icon: "plug", label: "빠진 에이전트", title: blocked.length ? `${blocked[0][0].name}를 ${agentName(blocked[0][1])}에서 못 써요` : "",
         sub: "", action: blocked.length ? `${agentName(blocked[0][1])}에 추가` : "",
         run: () => { skillViews.stage(blocked[0][0].id, blocked[0][1], "allow"); go("skills", "missing"); }, go: ["skills", "missing"],
@@ -1282,7 +1299,7 @@ export function startApp() {
         action: "훑어보기", go: ["memories", "active"], preview: fresh.slice(0, 5).map((m) => m.text) }
     ];
     // "blocked" stays off Home: a skill left out of an agent may be on purpose, and Tools › 일부 에이전트에서 꺼짐 lists it (owner request)
-    const ORDER = ["lists", "extractor", "stalled", "suggest", "review", "updates", "conflicted", "maintenance", "similar", "unused", "idle", "fresh"];
+    const ORDER = ["lists", "extractor", "stalled", "flaky", "review", "conflicted", "merge", "maintenance", "changes", "notes", "drafts", "suggest", "updates", "similar", "unused", "idle", "fresh", "blocked"];
     // a broken extractor is the reason processing stalled: its card says how to fix it, so the stall row waits.
     // On a fresh install the 시작하기 checklist carries the same card.
     const extractor = homeStart.issueItem();
@@ -1535,8 +1552,6 @@ export function startApp() {
   // 홈 = 맨 위 그림 + 먼저 확인 3가지 + 메뉴별 확인할 것 + 이번 주. 줄을 고르면 그 일의 화면(← 홈)으로, 전체 항목 보기는 표 하나로.
   const TODO_SHORT = { review: "새 기억 확인", conflicted: "서로 다른 기억", maintenance: "정리 제안", idle: "다시 볼 기억", fresh: "새로 저장",
     suggest: "새 스킬", similar: "비슷함", unused: "안 씀", updates: "업데이트", blocked: "빠진 에이전트" };
-  const TODO_MENUS = [["MEMORY", "기억", ["fresh", "review", "conflicted", "maintenance", "idle"], ["memories", "active"]],
-    ["TOOLS", "스킬", ["suggest", "similar", "unused", "updates", "blocked"], ["skills"]]];
   const todoKey = (id) => (id || "").replace(/^todo:/, "").split("#")[0];
   const todoIndex = (id) => Number((id || "").split("#")[1] || 0);
   const todoTotal = (items) => items.reduce((s, t) => s + (t.n ?? t.min ?? 0), 0); // a partial count adds what is known to be there
@@ -1554,7 +1569,7 @@ export function startApp() {
     if (state.loadError && p.kind === "home") return state.loadError.title;
     if (p.kind === "all") return "전체 항목";
     if (p.kind === "item") return { similar: "비슷한 스킬 비교" }[p.t.id] || p.t.label;
-    return "오늘 할 일";
+    return "검토";
   }
   function todoSub() {
     const p = homePage(), items = todoItems();
@@ -1568,7 +1583,7 @@ export function startApp() {
     }
     if (p.kind === "item") return p.t.sub;
     if (!items.length) return "지금은 확인할 일이 없어요.";
-    return `먼저 확인할 ${Math.min(3, items.length)}가지와 메뉴별로 쌓인 일을 모았어요.`;
+    return "";
   }
   function todoCount() {
     const p = homePage(), items = todoItems();
@@ -1583,7 +1598,7 @@ export function startApp() {
   function homeFrame(page) {
     const head = $(".main > .page-head");
     if (!$("#home-back")) {
-      const back = el("button", "home-back", "← 홈");
+      const back = el("button", "home-back", "← 검토");
       back.type = "button"; back.id = "home-back";
       back.addEventListener("click", homeBack);
       head.prepend(back);
@@ -1609,17 +1624,17 @@ export function startApp() {
     if (lost && !items.length) { wrap.replaceChildren(lost); return; }
     if (!items.length) { wrap.replaceChildren(homeEmpty()); return; }
     if (page.kind === "all") { wrap.replaceChildren(todoTable(items)); return; }
-    const now = items.slice(0, firstCount(items)), rest = items.slice(firstCount(items));
+    const now = reviewNow(items), rest = items.filter((t) => LATER.has(t.id));
     // nothing saved yet: 시작하기 comes first, above whatever else the new install already found
     const start = page.kind === "home" && !lost ? homeStart.checklist() : null;
     const parts = [...(lost ? [lost] : []), ...(start ? [start] : [])];
-    const first = [homeHead("먼저 확인", el("output", "", String(now.length))), firstList(now)];
+    const first = now.length ? [homeHead("내가 정할 것"), firstList(now)] : [homeHead("지금 정할 것은 없어요")];
     if (!state.selected) {
       // two lists side by side in a wide window, one under the other on a phone
       const cols = el("div", "home-cols"), col = (...nodes) => { const c = el("section", "home-col"); c.append(...nodes); cols.append(c); };
       col(...first);
-      const menus = menuRows(rest);
-      if (menus) col(homeHead("메뉴별 확인할 것"), menus);
+      const menus = menuRows();
+      if (rest.length || menus) col(homeHead("천천히 봐도 되는 것"), ...(rest.length ? [restList(rest)] : []), ...(menus ? [menus] : []));
       wrap.replaceChildren(...parts, cols);
       return;
     }
@@ -1696,13 +1711,12 @@ export function startApp() {
     }
     return list;
   }
-  // 메뉴별 확인할 것: what is left after 먼저 확인, one row per menu; the row opens that menu.
-  function menuRows(rest) {
+  // Rows of the menus that keep their own counts: 모아보기 · 지식 · 플러그인. The row opens that menu.
+  function menuRows() {
     const list = el("div", "todo-list home-menus");
-    const of = (m) => TODO_MENUS.filter(([menu]) => menu === m).map(([menu, name, ids, target]) => [menu, name, rest.filter((t) => ids.includes(t.id) && t.n !== 0), target]);
-    const rows = of("MEMORY");
-    digests.menuRows(rows); // 병합 제안 · 모아보기 (digests.js)
-    rows.push(homeChecks.knowledgeRow(state.connection.generation), ...of("TOOLS"), ...home.menuExtras(state.connection.generation)); // 지식 · 스킬 (TOOLS) · 워크플로우
+    const rows = [];
+    digests.menuRows(rows); // 모아보기 (digests.js)
+    rows.push(homeChecks.knowledgeRow(state.connection.generation), ...(menuOff("agent") ? [] : home.menuExtras(state.connection.generation))); // 지식 · 워크플로우
     const tools = state.data.tools;
     if (tools) {
       const login = tools.servers.filter((s) => Object.values(s.login || {}).includes("needed"));
@@ -2101,12 +2115,6 @@ export function startApp() {
     const body = detailShell("요약");
     const d = state.data;
     body.append(el("h2", "", "Arkism"));
-    // 확인할 것: what waits for a person, first, with the one way in (the rail shows the same total next to Memory)
-    const waiting = memoryList.checkLines();
-    if (waiting.length) {
-      const c = section("확인할 것"); c.append(facts(waiting), button("하나씩 확인하기", "primary small", null, () => memoryList.openCheck()));
-      body.append(c);
-    }
     // Kinds across every memory on the server; without its totals, the loaded rows say so in the title.
     const kinds = state.memoryTotals?.kinds, unread = state.loadError && !kinds; // a failed load is not an empty memory
     const byKind = Object.keys(KINDS).map((k) => [kindLabel(k), `${kinds ? kinds[k] || 0 : d.memories.filter((m) => m.kind === k).length}개`]).filter(([, v]) => v !== "0개");
@@ -2451,7 +2459,7 @@ export function startApp() {
   const homeChecks = window.ArkismHomeChecks({ count: serverCount, state, request: appApi.request, query: appApi.query, go, ago, render }); // 홈 › 기억 처리 멈춤 · 지식 줄 (home-checks.js)
   const homeStart = window.ArkismHomeStart.create({ state, el, button, render, notice, tauri, ask: (...a) => window.ask(...a), openSettings: (tab) => { state.settingsTab = tab; go("settings"); } }); // 홈 › 시작하기 · 기억 뽑을 모델 (home-start.js)
   home.wireSearch();
-  shell = window.ArkismShell({ state, $, el, go, render, memoryCheck: memoryList });
+  shell = window.ArkismShell({ state, $, el, go, render, memoryCheck: memoryList, reviewTotal });
   $("#status-toggle").addEventListener("click", () => renderStatusCard()); // after shell.js opened it: fill the 기억 처리 stages
   Object.assign(views, pages.views);
   Object.assign(crew.pages, window.ArkismTeams({ state, $, el, icon, catIcon, catMenu, catChipBody, button, go, render, request: appApi.request, query: appApi.query, notice, ago, headExtras, hasView: (v) => !!views[v], flowRuns: (...a) => crew.flowRuns(...a) }).pages); // CREW › 팀·회의·디스코드·사용량 (team.js)

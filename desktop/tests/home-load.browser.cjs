@@ -103,10 +103,9 @@ async function overview(page) {
     assert.ok(!home.includes("멈췄어요") && !home.includes("검토할 기억 0개") && !home.includes("지금은 확인할 일이 없어요"), "no stall, zero count or all-clear after a failed load");
     await shot(page, "failed-home");
     assert.equal(times(home, "서버가 요청을 처리하지 못했어요"), 1, "the error sentence shows once");
-    assert.ok(!/먼저 확인\s*0/.test(home), "no zero to-do count after a failed load");
-    await page.getByRole("button", { name: "전체 항목 보기" }).click();
-    await page.waitForTimeout(200);
-    assert.ok(!(await page.locator("#table").innerText()).includes("확인할 일이 없어요"), "전체 항목 keeps the error");
+    assert.ok(!/내가 정할 것\s*0/.test(home), "no zero to-do count after a failed load");
+    assert.equal(await page.getByRole("button", { name: "전체 항목 보기" }).count(), 0, "검토 lists everything itself");
+    assert.ok(!/확인할 일이 없어요|정할 것은 없어요/.test(await page.locator("#table").innerText()), "검토 keeps the error, no all-clear");
     const unknown = await overview(page);
     await shot(page, "failed-overview");
     assert.ok(!unknown.includes("멈춤") && !unknown.includes("모두 분류됨") && !unknown.includes("모두 움직임"), "overview does not look healthy or stalled");

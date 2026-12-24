@@ -15,7 +15,7 @@
 .app.home-mode .main > .page-head > :not(.home-all) { grid-column: 1; }
 .app.home-mode.home-sub .home-back { display: block; justify-self: start; border: 0; background: none; padding: 0; font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-quiet); }
 .home-back:hover { color: var(--nc-text); }
-.app.home-mode:not(.home-sub) .home-all { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; height: 36px; padding: 0 14px; line-height: 1.5; }
+/* 전체 항목 보기 stays out of sight: 검토 already lists everything */
 .app.home-mode:not(.home-sub) .title-line { align-items: center; }
 
 /* nothing picked: no frame and no side column, just the lists — side by side when the window is wide */
@@ -421,7 +421,8 @@
 /* ---------------------------------------------------------------- 휴대폰: 할 일 한 줄은 글이 위, 단추가 아래 */
 @media (max-width: 760px) {
   .home-cols { gap: 28px; }
-  .home-first .todo-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; }
+  .home-first .todo-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px; }
+  .home-group > span { display: none; }
   .home-first .todo-num { display: none; }
   .home-first .text { font-size: calc(16px * var(--fs, 1)); }
   .home-first .sub { font-size: calc(13px * var(--fs, 1)); }

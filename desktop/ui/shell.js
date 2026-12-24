@@ -11,8 +11,8 @@ window.ArkismShell = (ctx) => {
 
   // [key, label, open(), isActive(), count?]
   const MENUS = {
-    home: { label: "HOME", tabs: [
-      ["home", "홈", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
+    home: { label: "검토", tabs: [ // 검토: everything that waits for a person, on one page
+      ["home", "검토", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
     ] },
     // MEMORY opens the active list. Its controls also open the overview.
     memory: { label: "MEMORY", tabs: [
@@ -69,10 +69,10 @@ window.ArkismShell = (ctx) => {
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
-    // Memory 59: what waits for a person, as a quiet number beside the menu, only when something waits
-    const mem = $('.nav-item[data-menu="memory"]'), wait = check()?.checkTotal().sum ? check().checkTotal().text : "";
-    let out = mem?.querySelector(".nav-count");
-    if (mem && wait && !out) { out = el("output", "nav-count"); out.setAttribute("data-no-i18n", ""); mem.append(out); }
+    // 검토 59: what waits for a person, as a quiet number beside the menu, only when something waits
+    const item = $('.nav-item[data-menu="home"]'), wait = ctx.reviewTotal?.() || "";
+    let out = item?.querySelector(".nav-count");
+    if (item && wait && !out) { out = el("output", "nav-count"); out.setAttribute("data-no-i18n", ""); item.append(out); }
     if (out) { out.textContent = wait; out.hidden = !wait; }
     const box = $("#area-tabs");
     // No tab line for a menu of one page (HOME, SKILLS) nor for MEMORY, which has its own navigation controls
