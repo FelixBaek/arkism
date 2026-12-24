@@ -469,3 +469,12 @@
 .rv-later > summary { padding: 12px 0; cursor: pointer; font: 400 calc(14px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-quiet); }
 .rv-later[open] { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 760px) { .rv-card { padding: 16px; } .rv-act .btn { flex: 1 1 auto; } }
+/* Wide windows: the choices sit at the right inside the card; cards that compare two texts stack them there */
+@media (min-width: 761px) {
+  .rv-card:not(:has(.rv-edit)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; align-content: start; }
+  .rv-card:not(:has(.rv-edit)) > :not(.rv-act, :first-child) { margin-top: 12px; }
+  .rv-card:not(:has(.rv-edit)) > :not(.rv-act) { grid-column: 1; }
+  .rv-card:not(:has(.rv-edit)) > .rv-act { grid-column: 2; grid-row: 1 / span 12; align-self: center; flex-wrap: nowrap; }
+  .rv-card:has(.rv-quote) > .rv-act { flex-direction: column; }
+  .rv-card:has(.rv-edit) > .rv-act { flex-direction: row; justify-content: flex-end; }
+}

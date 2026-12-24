@@ -27,7 +27,7 @@ source changes only; they do not claim that a signed installer is available.
 - Home is now Review: every decision that waits for you is on one page, with new skill versions, merge suggestions and AI notes, and the number sits beside the menu.
   Search, plugins, knowledge, notifications and Review no longer show workflows, experts or galleries while those menus are hidden.
 - Review opens each list with its first item picked, so save, discard and edit are in sight at once and the next item follows a decision. On a phone the choices fill the screen.
-- Every screen is shorter. Review shows the whole text of each item with its buttons on one page, without opening windows.
+- Every screen is shorter. Review shows the whole text of each item on one page, with its buttons at the right, without opening windows.
   The old drawn overview is gone, so no button leads back to it. Memory keeps search, one filter and one "more" menu;
   Settings has four tabs, and the rarely used pages are under More.
 - Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
