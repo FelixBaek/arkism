@@ -124,6 +124,17 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
     assert.equal((await page.evaluate(() => window.reviews)).length, 1);
+    // Enter held on 버리기 (a second down is a key repeat) opens the reasons and picks none
+    await page.waitForTimeout(800);
+    await page.locator(".mr-card").nth(0).getByRole("button", { name: "버리기", exact: true }).focus();
+    await page.keyboard.down("Enter"); await page.waitForTimeout(800);
+    for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+    await page.keyboard.press("Tab"); // onto the first reason, with the key still down
+    for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.equal(await page.locator(".mr-why").count(), 1);
+    assert.equal((await page.evaluate(() => window.reviews)).length, 1);
+    await page.keyboard.press("Escape");
     assert.equal(await page.locator("dialog[open]").count(), 0);
     await page.screenshot({ path: path.join(output, "candidates.png") });
     await page.getByRole("tab", { name: /^서로 다른 기억/ }).click();

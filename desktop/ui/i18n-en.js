@@ -7895,3 +7895,5 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버에 flock(util-linux)이 필요해요.": "The server needs flock (util-linux)." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "The database structure must be changed first. Nothing has been changed yet. Back up the database, run {0} --init-db on the server, then update again." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0}개는 저장하지 못했어요.": "{0} could not be saved." });

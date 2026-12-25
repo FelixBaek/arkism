@@ -33,7 +33,7 @@ async function setup({ items = [], tab = "candidate", can = true, reply, parts =
   env.start = () => { controls.replaceChildren(env.review.controls()); env.review.draw(); };
   env.cards = () => table.querySelectorAll(".mr-card");
   env.press = async (label, root) => { const b = dom.buttons(root, label)[0]; assert.ok(b, `button ${label}`); b.click(); await dom.flush(); return b; };
-  env.later = () => { const real = Date.now; Date.now = () => real() + 5000; env.after = () => { Date.now = real; }; }; // past the click hold
+  env.later = (ms = 5000) => { const real = Date.now; Date.now = () => real() + ms; env.after = () => { Date.now = real; }; }; // past the click hold
   return env;
 }
 const cand = (id, extra = {}) => ({ id, revision: 1, kind: "user", status: "candidate", text: `기억 ${id}`, tags: [], ...extra });
@@ -95,11 +95,46 @@ test("저장 취소 takes the saved memory back; 버리기 offers no undo becaus
     await env.press("버리기", env.cards()[0]);
     assert.match(text(env.cards()[0]), /되돌릴 수 없어요/);
     assert.equal(reviews(env).length, 1, "asking sends nothing");
+    env.after(); env.later(6000);
     await env.press("중복", env.cards()[0]);
   } finally { env.after(); }
   assert.deepEqual([reviews(env)[1][1].action, reviews(env)[1][1].reason_code], ["reject", "duplicate"]);
   assert.deepEqual(env.notices.at(-1), ["버렸어요.", undefined]);
   assert.match(text(env.table), /확인할 새 기억이 없어요/);
+});
+
+test("a held Enter or a double click on 버리기 never picks a reason", async () => {
+  const env = await setup({ items: [cand("a"), cand("b")] });
+  env.start();
+  const card = env.cards()[0], drop = dom.buttons(card, "버리기")[0], held = (at) => !at.dispatchEvent(new dom.Event("keydown", { bubbles: true, key: "Enter", repeat: true }));
+  dom.fire(drop, "keydown", { key: "Enter" }); drop.click();
+  const reasons = card.querySelector(".mr-why"), first = reasons.querySelector("button");
+  assert.equal(env.document.activeElement, reasons, "the group has the focus, not a reason");
+  first.click(); await dom.flush();
+  assert.equal(reviews(env).length, 0, "the second click of a double click is dropped");
+  assert.ok(held(first), "a repeat presses nothing");
+  for (const label of ["저장", "고치기"]) assert.ok(held(dom.buttons(env.cards()[1], label)[0]), `held Enter on ${label}, also on the next card`);
+  env.later(); try { await env.press("고치기", env.cards()[1]); } finally { env.after(); }
+  const box = env.cards()[1].querySelector("textarea");
+  assert.ok(held(box), "the Enter that opened the box adds no lines to it");
+  assert.ok(held(dom.buttons(env.cards()[1], "고쳐서 저장")[0]));
+  dom.fire(box, "keydown", { key: "Enter" }); assert.ok(!held(box), "an Enter begun in the box repeats there");
+});
+
+test("고쳐서 저장 after a change elsewhere shows the new text beside the typed one and says so", async () => {
+  const env = await setup({ items: [cand("a")], reply: () => { throw new Error("revision_conflict"); } });
+  env.onReload = () => { env.items = [cand("a", { revision: 2, text: "남이 바꾼 글" })]; env.review.draw(); };
+  env.start();
+  await env.press("고치기", env.cards()[0]); dom.input(env.cards()[0].querySelector("textarea"), "내가 고친 글");
+  assert.equal(env.cards()[0].querySelector(".mr-text").hidden, true);
+  await env.press("고쳐서 저장", env.cards()[0]); await dom.flush();
+  const card = env.cards()[0];
+  assert.equal(text(card.querySelector(".mr-text")), "남이 바꾼 글"); assert.equal(card.querySelector(".mr-text").hidden, false);
+  assert.equal(card.querySelector("textarea").value, "내가 고친 글");
+  assert.match(text(card.querySelector(".mr-err")), /다른 곳에서 바뀌었어요/);
+  env.reply = () => ({ id: "a", revision: 3 });
+  await env.press("고쳐서 저장", card);
+  assert.deepEqual([reviews(env)[1][1].expected_revision, reviews(env)[1][1].content], [2, "내가 고친 글"]);
 });
 
 test("고치기 edits in the card, keeps the typed text through a refresh and saves the new wording", async () => {
@@ -157,6 +192,29 @@ test("a ticked memory with a suggested reach is sent on its own, so the reach is
   assert.equal(reviews(env)[0][1].reach, "general");
   assert.deepEqual(env.sent.find(([p]) => /review_batch$/.test(p))[1].items.map((x) => x.id), ["b"]);
   assert.equal(env.notices.at(-1)[0], "2개를 저장했어요.");
+});
+
+test("선택 저장 sends the text typed in an open card, and leaves out an emptied one", async () => {
+  const env = await setup({ items: [cand("a"), cand("b"), cand("c")], reply: (p, b) => /review_batch$/.test(p) ? { items: b.items.map((x, index) => ({ index, status: 200, record: { id: x.id, revision: 2 } })) } : { id: "a", revision: 2 } });
+  env.start();
+  const all = env.controls.querySelector("input"); all.checked = true; dom.fire(all, "change");
+  await env.press("고치기", env.cards()[0]); dom.input(env.cards()[0].querySelector("textarea"), "내가 고친 글");
+  await env.press("고치기", env.cards()[1]); dom.input(env.cards()[1].querySelector("textarea"), "  ");
+  await env.press("선택한 2개 저장", env.controls); await dom.flush(20);
+  assert.deepEqual([reviews(env).length, reviews(env)[0][1].action, reviews(env)[0][1].content], [1, "edit_approve", "내가 고친 글"]);
+  assert.deepEqual(env.sent.find(([p]) => /review_batch$/.test(p))[1].items.map((x) => x.id), ["c"]);
+  assert.equal(env.notices.at(-1)[0], "2개를 저장했어요.");
+  assert.deepEqual(env.cards().map((n) => n.dataset.id), ["b"]);
+});
+
+test("a batch tells a change elsewhere from a failure, and a failure keeps its tick", async () => {
+  const codes = { a: [409, "revision_conflict"], b: [403, "access_denied"] };
+  const env = await setup({ items: [cand("a"), cand("b"), cand("c")], reply: (p, b) => ({ items: b.items.map((x, index) => codes[x.id] ? { index, status: codes[x.id][0], code: codes[x.id][1] } : { index, status: 200, record: { id: x.id, revision: 2 } }) }) });
+  env.start();
+  const all = env.controls.querySelector("input"); all.checked = true; dom.fire(all, "change");
+  await env.press("선택한 3개 저장", env.controls); await dom.flush(20);
+  assert.equal(env.notices.at(-1)[0], "1개를 저장했어요. 1개는 다른 곳에서 바뀌어 저장하지 않았어요. 1개는 저장하지 못했어요. 이 계정은 이 작업을 할 수 없어요.");
+  assert.deepEqual(env.cards().map((n) => [n.dataset.id, n.querySelector("input").checked]), [["a", false], ["b", true]]);
 });
 
 test("a failed save stays on the card in plain words, never as a server code", async () => {
@@ -220,6 +278,10 @@ test("another entrance opens the list with that memory first, even past the load
   assert.deepEqual(env.gone.at(-1), ["memories", "candidate"]);
   assert.deepEqual(env.cards().map((n) => n.dataset.id), ["far", "a"]);
   assert.equal(env.document.activeElement, env.cards()[0]);
+  const search = Object.assign(env.h.el("input"), { id: "search", value: "기억 a" }); env.document.body.append(search);
+  env.memory.query = "기억 a";
+  env.review.open(cand("other"));
+  assert.deepEqual([env.memory.query, search.value, env.cards()[0].dataset.id], ["", "", "other"], "an old search does not hide it");
   env.items = []; env.deps.overview = { review: () => ({ conflictPanel: (c, into) => into.append(env.h.el("p", "", `두 기억 ${c.id}`)) }) };
   env.review.open(cand("x", { conflict_id: "k", status: "conflicted" }));
   assert.deepEqual(env.gone.at(-1), ["memories", "conflicted"]);

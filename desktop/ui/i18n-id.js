@@ -7824,7 +7824,8 @@
  "결정 수를 불러오지 못했어요. {0}": "Jumlah keputusan tidak bisa dimuat. {0}",
  "기억은 {0}개까지 넣을 수 있어요.": "Anda bisa menambahkan hingga {0} memori.",
  "{0} 관련 일을 할 때": "Untuk pekerjaan tentang {0}",
- "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Struktur database harus diubah dulu. Belum ada yang diubah. Cadangkan database, jalankan {0} --init-db di server, lalu perbarui lagi."
+ "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Struktur database harus diubah dulu. Belum ada yang diubah. Cadangkan database, jalankan {0} --init-db di server, lalu perbarui lagi.",
+ "{0}개는 저장하지 못했어요.": "{0} tidak dapat disimpan."
  },
  "fallback": [
  "현재 순위 기준 보기",
