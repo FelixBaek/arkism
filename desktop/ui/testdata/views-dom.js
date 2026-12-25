@@ -145,7 +145,7 @@ function improveSide(h, go = () => {}) {
   const facts = rows => { const dl = h.el("dl"); rows.forEach(([k, v]) => dl.append(h.el("dt", "", k), h.el("dd", "", v))); return dl; };
   const section = t => { const s = h.el("section"); s.append(h.el("h3", "", t)); return s; };
   const table = (head, rows) => { const t = h.el("div", "table"); t.append(h.el("div", "", head.join(" · ")));
-    rows.forEach(([cells, pick, on]) => { const line = cells.map(c => Array.isArray(c) ? c[0] : c).join(" · "), cls = cells.map(c => Array.isArray(c) ? c[1] : "").join(" ").trim(), r = pick ? h.button(line, on ? "on" : "", null, pick) : h.el("div", cls, line); t.append(r); }); return t; };
+    rows.forEach(([cells, pick, on]) => { const line = cells.map(c => Array.isArray(c) ? c[0] : c?.nodeType ? c.textContent : c).join(" · "), cls = cells.map(c => Array.isArray(c) ? c[1] : "").join(" ").trim(), r = pick ? h.button(line, on ? "on" : "", null, pick) : h.el("div", cls, line); t.append(r); }); return t; };
   return { box: h.el("div", "side"), extra: h.el("div", "extra"), go, section, facts, table };
 }
 

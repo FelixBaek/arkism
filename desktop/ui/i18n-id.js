@@ -6346,7 +6346,14 @@
  "서버에 부탁하는 중…": "Sedang meminta ke server…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Server sedang memasangnya lagi. Perlu sekitar 1 menit…",
  "다시 넣었지만 아직 연결되지 않아요.": "Sudah dipasang lagi, tetapi masih belum tersambung.",
- "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Versi skill ini yang sekarang tidak bisa dibaca. Muat ulang daftar, lalu tanyakan lagi."
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Versi skill ini yang sekarang tidak bisa dibaca. Muat ulang daftar, lalu tanyakan lagi.",
+ "SKILL.md는 바뀌지 않았어요.": "SKILL.md tidak berubah.",
+ "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Tidak bisa memeriksa apakah file pendamping berubah.",
+ "새 파일": "File baru",
+ "파일 전체 보기": "Lihat seluruh file",
+ "빈 줄이나 줄 순서만 바뀌었어요.": "Hanya baris kosong atau urutan baris yang berubah.",
+ "빈 파일이에요.": "File ini kosong.",
+ "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism tidak bisa melihat isi file ini."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7581,7 +7588,10 @@
  "사용 기록 없음 · {0}곳에서 읽음": "Tidak ada riwayat pemakaian · dibaca di {0} tempat",
  "{0}곳에서 읽음": "Dibaca di {0} tempat",
  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Program ‘{0}’ tidak ditemukan. Jika sudah terpasang, tulis jalur lengkapnya di pengaturan MCP.",
- "{0} 다시 연결": "Hubungkan ulang {0}"
+ "{0} 다시 연결": "Hubungkan ulang {0}",
+ "함께 오는 파일 {0}개가 바뀌었어요.": "File pendamping yang berubah: {0}",
+ "함께 오는 파일 {0}개": "File pendamping: {0}",
+ "나머지 {0}줄 보기": "Lihat baris selebihnya ({0})"
  },
  "fallback": [
  "현재 순위 기준 보기",

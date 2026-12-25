@@ -6346,7 +6346,14 @@
  "서버에 부탁하는 중…": "Đang gửi yêu cầu tới máy chủ…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Máy chủ đang thêm lại. Mất khoảng 1 phút…",
  "다시 넣었지만 아직 연결되지 않아요.": "Đã thêm lại nhưng vẫn chưa kết nối được.",
- "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Không đọc được phiên bản hiện tại của skill này. Hãy làm mới danh sách rồi hỏi lại."
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Không đọc được phiên bản hiện tại của skill này. Hãy làm mới danh sách rồi hỏi lại.",
+ "SKILL.md는 바뀌지 않았어요.": "SKILL.md không thay đổi.",
+ "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Không kiểm tra được tệp đi kèm có thay đổi hay không.",
+ "새 파일": "Tệp mới",
+ "파일 전체 보기": "Xem toàn bộ tệp",
+ "빈 줄이나 줄 순서만 바뀌었어요.": "Chỉ có dòng trống hoặc thứ tự dòng thay đổi.",
+ "빈 파일이에요.": "Tệp này trống.",
+ "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism không xem được nội dung tệp này."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7581,7 +7588,10 @@
  "사용 기록 없음 · {0}곳에서 읽음": "Không có lịch sử sử dụng · được đọc ở {0} nơi",
  "{0}곳에서 읽음": "Được đọc ở {0} nơi",
  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Không tìm thấy chương trình ‘{0}’. Nếu đã cài, hãy ghi đường dẫn đầy đủ trong cài đặt MCP.",
- "{0} 다시 연결": "Kết nối lại {0}"
+ "{0} 다시 연결": "Kết nối lại {0}",
+ "함께 오는 파일 {0}개가 바뀌었어요.": "Tệp đi kèm đã thay đổi: {0}",
+ "함께 오는 파일 {0}개": "Tệp đi kèm: {0}",
+ "나머지 {0}줄 보기": "Xem các dòng còn lại ({0})"
  },
  "fallback": [
  "현재 순위 기준 보기",

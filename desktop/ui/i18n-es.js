@@ -6346,7 +6346,14 @@
  "서버에 부탁하는 중…": "Pidiéndoselo al servidor…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "El servidor lo está volviendo a añadir. Tarda cerca de un minuto…",
  "다시 넣었지만 아직 연결되지 않아요.": "Ya está de nuevo en la configuración, pero todavía no se conecta.",
- "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "No se pudo leer la versión actual de este skill. Actualiza la lista y vuelve a preguntar."
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "No se pudo leer la versión actual de este skill. Actualiza la lista y vuelve a preguntar.",
+ "SKILL.md는 바뀌지 않았어요.": "SKILL.md no ha cambiado.",
+ "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "No se pudo comprobar si los archivos complementarios cambiaron.",
+ "새 파일": "Archivo nuevo",
+ "파일 전체 보기": "Ver el archivo completo",
+ "빈 줄이나 줄 순서만 바뀌었어요.": "Solo cambiaron las líneas en blanco o el orden de las líneas.",
+ "빈 파일이에요.": "Este archivo está vacío.",
+ "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism no puede ver el contenido de este archivo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7581,7 +7588,10 @@
  "사용 기록 없음 · {0}곳에서 읽음": "Sin registro de uso · leída en {0} lugares",
  "{0}곳에서 읽음": "Leída en {0} lugares",
  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "No se encontró el programa ‘{0}’. Si está instalado, escribe su ruta completa en la configuración de MCP.",
- "{0} 다시 연결": "Volver a conectar {0}"
+ "{0} 다시 연결": "Volver a conectar {0}",
+ "함께 오는 파일 {0}개가 바뀌었어요.": "Archivos complementarios con cambios: {0}",
+ "함께 오는 파일 {0}개": "Archivos complementarios: {0}",
+ "나머지 {0}줄 보기": "Ver las líneas restantes ({0})"
  },
  "fallback": [
  "현재 순위 기준 보기",

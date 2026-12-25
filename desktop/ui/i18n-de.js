@@ -6346,7 +6346,14 @@
  "서버에 부탁하는 중…": "Der Server wird beauftragt…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Der Server fügt ihn wieder ein. Das dauert etwa eine Minute…",
  "다시 넣었지만 아직 연결되지 않아요.": "Er steht wieder in den Einstellungen, verbindet sich aber noch nicht.",
- "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Die aktuelle Version dieses Skills konnte nicht gelesen werden. Aktualisiere die Liste und frag dann noch einmal."
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Die aktuelle Version dieses Skills konnte nicht gelesen werden. Aktualisiere die Liste und frag dann noch einmal.",
+ "SKILL.md는 바뀌지 않았어요.": "SKILL.md ist unverändert.",
+ "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Es ließ sich nicht prüfen, ob sich die Begleitdateien geändert haben.",
+ "새 파일": "Neue Datei",
+ "파일 전체 보기": "Ganze Datei anzeigen",
+ "빈 줄이나 줄 순서만 바뀌었어요.": "Nur Leerzeilen oder die Reihenfolge der Zeilen haben sich geändert.",
+ "빈 파일이에요.": "Diese Datei ist leer.",
+ "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism kann den Inhalt dieser Datei nicht sehen."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7581,7 +7588,10 @@
  "사용 기록 없음 · {0}곳에서 읽음": "Keine Nutzungsdaten · an {0} Stellen gelesen",
  "{0}곳에서 읽음": "An {0} Stellen gelesen",
  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Das Programm ‚{0}‘ wurde nicht gefunden. Falls es installiert ist, trage in den MCP-Einstellungen den vollständigen Pfad ein.",
- "{0} 다시 연결": "{0} neu verbinden"
+ "{0} 다시 연결": "{0} neu verbinden",
+ "함께 오는 파일 {0}개가 바뀌었어요.": "Geänderte Begleitdateien: {0}",
+ "함께 오는 파일 {0}개": "Begleitdateien: {0}",
+ "나머지 {0}줄 보기": "Restliche Zeilen anzeigen ({0})"
  },
  "fallback": [
  "현재 순위 기준 보기",

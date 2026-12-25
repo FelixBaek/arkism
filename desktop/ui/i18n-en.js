@@ -7637,7 +7637,14 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버에 부탁하는 중…": "Asking the server…",
   "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "The server is putting it back. This takes about a minute…",
   "다시 넣었지만 아직 연결되지 않아요.": "It is back in the settings, but it still does not connect.",
-  "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Could not read the current version of this skill. Refresh the list, then ask again." });
+  "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Could not read the current version of this skill. Refresh the list, then ask again.",
+  "SKILL.md는 바뀌지 않았어요.": "SKILL.md has not changed.",
+  "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Could not check whether the companion files changed.",
+  "새 파일": "New file",
+  "파일 전체 보기": "Show the whole file",
+  "빈 줄이나 줄 순서만 바뀌었어요.": "Only blank lines or the order of lines changed.",
+  "빈 파일이에요.": "This file is empty.",
+  "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism cannot see what is in this file." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7728,7 +7735,10 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "사용 기록 없음 · {0}곳에서 읽음": "No usage record · read in {0} places",
   "{0}곳에서 읽음": "Read in {0} places",
   "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "The program ‘{0}’ was not found. If it is installed, write its full path in the MCP settings.",
-  "{0} 다시 연결": "Reconnect {0}" });
+  "{0} 다시 연결": "Reconnect {0}",
+  "함께 오는 파일 {0}개가 바뀌었어요.": "Companion files changed: {0}",
+  "함께 오는 파일 {0}개": "Companion files: {0}",
+  "나머지 {0}줄 보기": "Show the remaining lines ({0})" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

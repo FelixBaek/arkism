@@ -1124,7 +1124,7 @@ export function createSkillViews(deps) {
     return wrap;
   }
 
-  // The step cards' read-only grid (실행 기록 · 평가 결과 · 시험 기록): rows are [cells, onPick?, on?]; a cell is text or [text, cls].
+  // The step cards' read-only grid (실행 기록 · 평가 결과 · 시험 기록): rows are [cells, onPick?, on?]; a cell is text, [text, cls] or a node.
   // A row with onPick is a button; the picked one gets a light background, not an accent bar.
   function improveTable(head, rows) {
     const t = deps.el("div", "v4s-table"), top = deps.el("div", "v4s-tr head");
@@ -1133,7 +1133,7 @@ export function createSkillViews(deps) {
     for (const [cells, onPick, on] of rows) {
       const row = deps.el(onPick ? "button" : "div", `v4s-tr${on ? " on" : ""}`);
       if (onPick) { row.type = "button"; row.setAttribute("aria-pressed", on ? "true" : "false"); row.addEventListener("click", onPick); }
-      cells.forEach((c) => { const [text, cls] = Array.isArray(c) ? c : [c, ""]; row.append(deps.el("span", cls, text)); });
+      cells.forEach((c) => { const [text, cls] = Array.isArray(c) ? c : [c, ""]; row.append(text?.nodeType ? text : deps.el("span", cls, text)); });
       t.append(row);
     }
     return t;

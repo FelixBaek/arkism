@@ -231,6 +231,11 @@ button.v4s-tr:hover, .v4s-tr.on { background: var(--nc-raised); }
 .v4s-tr > span { overflow-wrap: anywhere; }
 .v4s-tr .mono { font: 400 calc(12px * var(--fs, 1))/1.6 var(--mono); }
 .v4s-tr .warn, .v4s-tr .up { color: var(--nc-amber); }
+.v4s-tr .code { white-space: pre-wrap; } /* the spaces in front of a line are part of it */
+.v4s-file { margin: 6px 0 12px; }
+.v4s-file > :not(summary) { margin-top: 8px; }
+.v4s-tr > .risk { align-self: stretch; margin: -10px -12px; padding: 10px 12px; background: var(--nc-amber-bg); }
+.v4s-tr > .risk small { display: block; margin-top: 4px; font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-amber); }
 .v4s-side-more > summary { cursor: pointer; font: 400 12px/1.5 var(--sans); color: var(--nc-muted); }
 .v4s-side-more .skill-trial-status { margin-top: 8px; }
 .v4s-side-more .skill-trial-status > h4 { display: none; }

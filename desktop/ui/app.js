@@ -1,6 +1,7 @@
 import { createSkillPreferenceStore } from "./modules/skillPreferenceStore.mjs";
 import { searchIsComposing } from "./modules/searchComposition.mjs";
 import { skillSelectionView } from "./modules/skillSelectionView.mjs";
+import { skillChanges, versionFiles } from "./modules/skillChanges.mjs";
 import { createRemoteCollection } from "./modules/remoteCollection.mjs";
 import { createCatalogQuery } from "./modules/catalogQuery.mjs";
 import { openCatalogComparison } from "./modules/catalogComparison.mjs";
@@ -2261,7 +2262,7 @@ export function startApp() {
   const catalog = window.ArkismCatalog({ state, el, button, request: appApi.request, notice, agentLogo, reload: loadAll, pollTools: toolViews.pollTools, shownAgents, findingText: skillViews.findingText });
   const skillExecution = window.ArkismSkillExecution({ state, el, button, tauri });
   const skillTrial = window.ArkismSkillTrial({ state, el, button, request: appApi.request, query: appApi.query });
-  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, findingText: skillViews.findingText });
+  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, versionFiles, changes: skillChanges({ el, raw, findingText: skillViews.findingText }), findingText: skillViews.findingText });
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });
