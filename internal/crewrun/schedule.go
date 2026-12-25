@@ -23,13 +23,9 @@ type firing struct {
 // runner was off (or Arkism did not answer) runs late; only the latest one of the last day does, so coming
 // back never starts a burst of old runs. It returns the runs it started.
 func (e *Engine) FireSchedules(ctx context.Context, now time.Time) []string {
-	loc := e.Loc
-	if loc == nil {
-		loc = time.Local
-	}
-	minute := now.In(loc).Truncate(time.Minute)
+	minute := now.Truncate(time.Minute)
 	if e.fired == nil {
-		e.fired, e.crons = map[string]*firing{}, map[string]*Cron{}
+		e.fired, e.plans = map[string]*firing{}, map[Trigger]plan{}
 	}
 	var started []string
 	for _, it := range e.scheduled() {
@@ -104,30 +100,51 @@ func (e *Engine) fire(ctx context.Context, it CrewItem, f *firing, minute time.T
 
 // dueTime is the latest time of the schedule after settled, up to the given minute.
 func (e *Engine) dueTime(it CrewItem, settled, minute time.Time) (time.Time, bool) {
-	c := e.cron(it)
-	if c == nil {
+	p := e.plan(it)
+	if p.cron == nil {
 		return time.Time{}, false
 	}
 	if oldest := minute.Add(-scheduleWindow); settled.Before(oldest) {
 		settled = oldest
 	}
-	due, ok := c.Last(settled, minute)
+	due, ok := p.cron.Last(settled, minute.In(p.zone))
 	// A late run is for the schedule as it was then: one set, changed or turned on since waits for its next time.
 	return due, ok && (due.Equal(minute) || !due.Before(it.UpdatedAt.Truncate(time.Minute)))
 }
 
-// cron is the parsed schedule of a workflow, nil for one that cannot be read (logged once).
-func (e *Engine) cron(it CrewItem) *Cron {
-	spec := it.Crew.Trigger.Cron
-	c, ok := e.crons[spec]
+// plan is a schedule that was read: its times and the clock they are on.
+type plan struct {
+	cron *Cron
+	zone *time.Location
+}
+
+// plan is the schedule of a workflow, empty for one that cannot be read (logged once).
+func (e *Engine) plan(it CrewItem) plan {
+	t := *it.Crew.Trigger
+	p, ok := e.plans[t]
 	if !ok {
 		var err error
-		if c, err = ParseCron(spec); err != nil {
+		if p.cron, err = ParseCron(t.Cron); err == nil {
+			p.zone, err = e.zone(t.Zone)
+		}
+		if err != nil {
+			p = plan{}
 			e.log().Warn("crew schedule", "workflow_id", it.ID, "error", err.Error())
 		}
-		e.crons[spec] = c
+		e.plans[t] = p
 	}
-	return c
+	return p
+}
+
+// zone is the clock a schedule runs on: the one it was set on or, for one saved without a zone, the runner's.
+func (e *Engine) zone(name string) (*time.Location, error) {
+	switch {
+	case name != "":
+		return time.LoadLocation(name)
+	case e.Loc != nil:
+		return e.Loc, nil
+	}
+	return time.Local, nil
 }
 
 // alreadyRan looks for the due time in the stored runs. The first look at a workflow after a start needs

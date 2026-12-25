@@ -349,7 +349,7 @@ export const createCrew = (ctx) => {
   const getAuto = () => (autoKit ||= window.ArkismAutomation({
     state, el, icon, button, notice, request, query, byId, kit, catMenu: ctx.catMenu, catChipBody: ctx.catChipBody, NODES: crewVocabulary.NODES, IS_AI: crewVocabulary.IS_AI, WORK: crewModel.WORK, UNTITLED, RUN_LABEL: crewExecution.RUN_LABEL,
     levels: crewModel.levels, nodeTitle: crewModel.nodeTitle, stepCount: crewModel.stepCount, isBack: crewModel.isBack, modelOf: crewModel.modelOf, modelMark, avatarMark, personas, agents: crewWorkers.agents, workflows, ownerOf, categories, ruleChecks: crewModel.ruleChecks, waitingRuns,
-    plainRunError, cronText: crewSchedule.cronText, nextRun: crewSchedule.nextRun, parseCron: crewSchedule.parseCron, when: crewSchedule.when, schedulePicker: crewSchedule.picker, DEFAULT_CRON: crewSchedule.DEFAULT_CRON, hookPanel, switchEl, copyButton, coverCredit, coverPicker, input, select, modelInput, modelSelect, freeHandle, layoutGraph, defaultGraph: crewModel.defaultGraph,
+    plainRunError, cronText: crewSchedule.cronText, parseCron: crewSchedule.parseCron, scheduleAt: crewSchedule.scheduleAt, triggerText: crewSchedule.triggerText, when: crewSchedule.when, schedulePicker: crewSchedule.picker, DEFAULT_CRON: crewSchedule.DEFAULT_CRON, hookPanel, switchEl, copyButton, coverCredit, coverPicker, input, select, modelInput, modelSelect, freeHandle, layoutGraph, defaultGraph: crewModel.defaultGraph,
     save, reload, archive, remove, errorText, openRunResult: flowHistory.openResult, startRun: crewExecution.startRun, decide: crewExecution.decide, stopRun: crewExecution.stopRun, askTask: crewRunView.askTask, openGraph: crewEditor.openGraph, runRequest, readable, nodeDur: crewRunView.nodeDur, spanText, runMs, runTookText: runTook, ago,
     flowUsage: createFlowUsage({ el, request, query, ask: (text) => ask(text), notice, startRun: crewExecution.startRun, runRequest }),
     duplicate: (r) => dupButton(r).click(),
@@ -539,7 +539,7 @@ export const createCrew = (ctx) => {
     }
     // 노드 짜기 also sets when it starts ("매일 아침 9시에 …"); a trigger the request did not give stays as it was.
     const t = j.trigger;
-    const trigger = t?.kind === "schedule" && crewSchedule.parseCron(String(t.cron || "")) ? { kind: "schedule", cron: String(t.cron).trim() }
+    const trigger = t?.kind === "schedule" && crewSchedule.parseCron(String(t.cron || "")) ? crewSchedule.scheduleAt(String(t.cron).trim())
       : t?.kind === "webhook" ? { kind: "webhook", label: String(t.label || "").slice(0, 60) } : t?.kind === "manual" ? { kind: "" } : undefined;
     return { graph: next, trigger };
   }
@@ -704,7 +704,7 @@ export const createCrew = (ctx) => {
     const backs = (x.graph?.edges || []).filter(crewModel.isBack);
     const chips2 = [x.limits?.max_minutes ? `${x.limits.max_minutes}분` : "", x.limits?.max_steps ? `단계 ${x.limits.max_steps}번` : "", backs.length ? `되돌아가기 ${Math.max(...backs.map((e) => e.max))}번` : ""].filter(Boolean);
     (chips2.length ? chips2 : ["정하지 않음"]).forEach((t) => stops.append(el("span", "wf-chip", t)));
-    const next = x.trigger?.kind === "schedule" && x.enabled ? crewSchedule.nextRun(x.trigger.cron) : null;
+    const next = x.trigger?.kind === "schedule" && x.enabled ? crewSchedule.nextOf(x.trigger) : null;
     const model = el("span", "wf-model");
     model.append(modelMark(x.model), el("span", "mono", x.model || "노드마다 정해요"));
     const trig = el("span", "", x.trigger ? crewSchedule.triggerText(x) : "없어요");
@@ -988,7 +988,7 @@ export const createCrew = (ctx) => {
     }
     const model = modelInput(c.model);
     const kind = select([["", "직접 — @이름·실행 버튼으로만"], ["schedule", "정한 요일·시간마다"], ["webhook", "웹훅 — 주소로 요청이 오면"]], c.trigger?.kind || "");
-    const cron = { value: c.trigger?.kind === "schedule" && c.trigger.cron ? c.trigger.cron : crewSchedule.DEFAULT_CRON };
+    let sched = c.trigger?.kind === "schedule" && c.trigger.cron ? c.trigger : crewSchedule.scheduleAt(crewSchedule.DEFAULT_CRON);
     const label = input(c.trigger?.label, { maxLength: 60, placeholder: "GitHub PR 열림" });
     const on = el("input");
     on.type = "checkbox";
@@ -997,7 +997,7 @@ export const createCrew = (ctx) => {
     const onLabel = el("label", "check-line");
     onLabel.append(on, "켜기");
     const cronField2 = el("div", "field", "언제");
-    cronField2.append(crewSchedule.picker(cron.value, (v) => { cron.value = v; cover.refresh(); }));
+    cronField2.append(crewSchedule.picker(sched, (t) => { sched = t; cover.refresh(); }));
     const labelField = field("웹훅 이름", label);
     if (c.trigger?.kind === "webhook") labelField.append(hookPanel(rec));
     const sync = () => { cronField2.hidden = kind.value !== "schedule"; labelField.hidden = kind.value !== "webhook"; onLabel.hidden = !kind.value; };
@@ -1018,7 +1018,7 @@ export const createCrew = (ctx) => {
     adv.append(el("summary", "", "자세히 · 모델과 멈추는 조건"), field("기본 모델", model, "AI 노드에 모델을 안 정하면 이 모델로 돌아요. 비워 두면 자동으로 골라요"), el("small", "dim", "멈추는 조건 — 비워 두면 제한 없이 끝날 때까지 돌아요."), row5);
     const cover = coverPicker(c.cover, c.category || "", () => {
       const n = rec ? crewModel.stepCount(c.graph) : start === "blank" ? 0 : start === "copy" ? crewModel.stepCount(c.graph) : 1; // simple and a template: one AI step
-      const when3 = kind.value === "schedule" ? crewSchedule.cronText(cron.value) : kind.value === "webhook" ? "웹훅" : "수동 실행";
+      const when3 = kind.value === "schedule" ? crewSchedule.cronText(sched.cron) : kind.value === "webhook" ? "웹훅" : "수동 실행";
       return { name: name.value.trim(), role: role.value.trim(), category: category.value.trim(), meta: [flowAlias({ crew: { ...c, handle: handle.value.trim() || "이름" } }, items()), n ? (n === 1 ? "단계 1개" : `${n}단계`) : "단계 없음", when3].join(" · ") };
     });
     if (startWith) { fromTemplate(startWith); cover.refresh(); } // 에이전트 › 워크플로우로 만들기
@@ -1054,7 +1054,7 @@ export const createCrew = (ctx) => {
       e.preventDefault();
       const out = { ...c, type: "workflow", name: name.value.trim(), handle: handle.value.trim(), role: role.value.trim(), category: category.value.trim(), model: model.value.trim() };
       if (kind.value) {
-        out.trigger = kind.value === "schedule" ? { kind: "schedule", cron: cron.value.trim() } : { kind: "webhook", label: label.value.trim() };
+        out.trigger = kind.value === "schedule" ? { kind: "schedule", cron: sched.cron.trim(), zone: sched.zone } : { kind: "webhook", label: label.value.trim() };
         out.enabled = on.checked;
       } else { delete out.trigger; out.enabled = false; }
       const limits = {};
@@ -1116,6 +1116,8 @@ export const createCrew = (ctx) => {
     get button() { return button; },
     get byId() { return byId; },
     get cronText() { return crewSchedule.cronText; },
+    get scheduleAt() { return crewSchedule.scheduleAt; },
+    get scheduleText() { return crewSchedule.scheduleText; },
     get defaultGraph() { return crewModel.defaultGraph; },
     get el() { return el; },
     get errorText() { return errorText; },
@@ -1196,6 +1198,7 @@ export const createCrew = (ctx) => {
     get closeX() { return crewEditor.closeX; },
     get confirmBox() { return crewEditor.confirmBox; },
     get cronText() { return crewSchedule.cronText; },
+    get scheduleAt() { return crewSchedule.scheduleAt; },
     get deselect() { return crewEditor.deselect; },
     get ed() { return crewEditor.ed; },
     get EFFORTS() { return crewVocabulary.EFFORTS; },

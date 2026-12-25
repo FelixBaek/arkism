@@ -14,10 +14,8 @@ func checkCrewSettings(c Crew, prev *Crew) error {
 	if prev == nil {
 		prev = &Crew{}
 	}
-	if t := c.Trigger; t != nil && t.Kind == "schedule" && (prev.Trigger == nil || prev.Trigger.Cron != t.Cron || c.Enabled && !prev.Enabled) {
-		if why := crewrun.CronProblem(t.Cron); why != "" {
-			return invalidf("trigger.cron: %s", why)
-		}
+	if err := checkCrewSchedule(c, prev); err != nil {
+		return err
 	}
 	if c.Graph == nil {
 		return nil
@@ -38,6 +36,23 @@ func checkCrewSettings(c Crew, prev *Crew) error {
 				return invalidf("graph.nodes[%s].config.%s: %s", n.ID, key, why)
 			}
 		}
+	}
+	return nil
+}
+
+func checkCrewSchedule(c Crew, prev *Crew) error {
+	t, was := c.Trigger, prev.Trigger
+	if t == nil || t.Kind != "schedule" {
+		return nil
+	}
+	if was == nil {
+		was = &CrewTrigger{}
+	}
+	if why := crewrun.CronProblem(t.Cron); why != "" && (was.Cron != t.Cron || c.Enabled && !prev.Enabled) {
+		return invalidf("trigger.cron: %s", why)
+	}
+	if why := crewrun.ZoneProblem(t.Zone); why != "" && was.Zone != t.Zone {
+		return invalidf("trigger.zone: %s", why)
 	}
 	return nil
 }

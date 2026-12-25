@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // a schedule names its time zone; the server image and Windows have no zone database
 )
 
 // What a schedule and a step setting must look like to ever work, for the server to check on save. An answer
@@ -45,6 +46,14 @@ func (c *Cron) comes() bool {
 		}
 	}
 	return false
+}
+
+// ZoneProblem says why the time zone of a schedule is none, or "". Without one the runner's clock counts.
+func ZoneProblem(name string) string {
+	if _, err := time.LoadLocation(name); err != nil || name == "Local" { // Local is a different clock on each computer
+		return "must be a time zone name such as Asia/Seoul"
+	}
+	return ""
 }
 
 const aiSteps = "ai ai_once expert"

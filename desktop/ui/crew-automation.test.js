@@ -234,6 +234,26 @@ test("when it runs: the start menu, plain words and the raw cron", async () => {
   assert.deepEqual(clean(), []);
 });
 
+test("a schedule saved without a time zone keeps the runner's until its time is set again", async () => {
+  const h = await boot();
+  const saved = () => h.calls.filter((c) => c.method === "POST" && c.url === "/v1/crew/wf1").at(-1).body.crew.trigger;
+  const save = async (d) => { exact(d, "저장").click(); await h.settle(); };
+  let d = await openAuto(h, "wf1");
+  assert.match(d.querySelector(".sched-next").textContent, /^평일 09:00 · 실행기 시간대$/);
+  const role = d.querySelector(".auto-namerow > h2");
+  role.click(); await h.settle();
+  const field = d.querySelector(".auto-inline-edit");
+  dom.type(field, "새 이름"); dom.key(field, "Enter"); await h.settle();
+  await save(d);
+  assert.deepEqual(saved(), { kind: "schedule", cron: "0 9 * * 1-5", label: "평일 9시" });
+  d = await openAuto(h, "wf1");
+  dom.type(d.querySelector(".sched-time"), "20:26"); await h.settle();
+  assert.match(d.querySelector(".sched-next").textContent, /^평일 20:26 · 다음 실행 /);
+  await save(d);
+  assert.deepEqual(saved(), { kind: "schedule", cron: "26 20 * * 1-5", label: "평일 9시", zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  assert.deepEqual(clean(), []);
+});
+
 test("automation settings, step goals, channels, the test run and version restore", async () => {
   const bots = [{ id: "b1", revision: 1, discord_bot: { name: "봇", state: "token_invalid", channels: [{ channel_id: "c1", name: "general", action: { kind: "workflow", id: "wf1" }, auto_start: false }, { channel_id: "c4", action: { kind: "workflow", id: "wf1" }, auto_start: true }] } }];
   const h = await boot({ discord: { bots, settings: {} } });

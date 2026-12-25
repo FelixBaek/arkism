@@ -71,6 +71,7 @@ type CrewAvatar struct {
 type CrewTrigger struct {
 	Kind  string `json:"kind"`
 	Cron  string `json:"cron,omitempty"`
+	Zone  string `json:"zone,omitempty"` // IANA time zone of the schedule; empty is the runner's
 	Label string `json:"label,omitempty"`
 }
 
@@ -413,9 +414,9 @@ func validCrewTrigger(t *CrewTrigger) bool {
 		return false
 	}
 	if t.Kind == "schedule" {
-		return strings.TrimSpace(t.Cron) != "" && len(t.Cron) <= 64 // checkCrewSettings reads it
+		return strings.TrimSpace(t.Cron) != "" && len(t.Cron) <= 64 && len(t.Zone) <= 64 // checkCrewSettings reads them
 	}
-	return t.Cron == ""
+	return t.Cron == "" && t.Zone == ""
 }
 
 // A photo the person uploaded: the desktop shrinks it to a small JPEG and sends it as a data URL (id "mine").

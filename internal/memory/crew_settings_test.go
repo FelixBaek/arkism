@@ -13,6 +13,13 @@ func waitWorkflow(cron, pause string) Crew {
 			Edges: []CrewEdge{{From: "start", To: "rest"}, {From: "rest", To: "end"}}}}
 }
 
+// zoned is a workflow that runs at 09:00 on the clock of a time zone.
+func zoned(zone string) Crew {
+	c := waitWorkflow("0 9 * * *", "30m")
+	c.Trigger.Zone = zone
+	return c
+}
+
 func TestSettingsThatCanNeverWorkAreRefusedByName(t *testing.T) {
 	f := newFixture(t)
 	for name, c := range map[string]struct {
@@ -24,6 +31,8 @@ func TestSettingsThatCanNeverWorkAreRefusedByName(t *testing.T) {
 		"out of range":    {waitWorkflow("99 99 * * *", "30m"), "trigger.cron: the minute"},
 		"words":           {waitWorkflow("every morning", "30m"), "trigger.cron: use five fields"},
 		"length of a nap": {waitWorkflow("0 9 * * *", "3일"), "graph.nodes[rest].config.duration: "},
+		"unknown place":   {zoned("Nowhere/X"), "trigger.zone: must be a time zone name"},
+		"own clock":       {zoned("Local"), "trigger.zone: must be a time zone name"},
 	} {
 		_, err := f.svc.CreateCrew(testCtx, f.human, CrewInput{Scope: scopeA, Crew: c.crew})
 		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), c.field) {
@@ -82,5 +91,23 @@ func TestStoredBadSettingsStayEditable(t *testing.T) {
 	}
 	if err := save(func(c *Crew) { c.Enabled, c.Trigger.Cron = true, "0 9 * * 1" }); err != nil {
 		t.Fatal("repaired schedule", err)
+	}
+}
+
+// The time zone of a schedule is stored and given back; a webhook has none.
+func TestScheduleKeepsItsTimeZone(t *testing.T) {
+	f := newFixture(t)
+	r := f.crew(zoned("Asia/Seoul"))
+	if r.Crew.Trigger.Zone != "Asia/Seoul" {
+		t.Fatalf("trigger = %+v", r.Crew.Trigger)
+	}
+	none := zoned("")
+	if up, err := f.svc.UpdateCrew(testCtx, f.human, r.ID, CrewUpdate{Scope: scopeA, ExpectedRevision: r.Revision, Crew: &none}); err != nil || up.Crew.Trigger.Zone != "" {
+		t.Fatal("back to the runner's clock", err)
+	}
+	hook := zoned("Asia/Seoul")
+	hook.Handle, hook.Trigger.Kind, hook.Trigger.Cron = "웹훅", "webhook", ""
+	if _, err := f.svc.CreateCrew(testCtx, f.human, CrewInput{Scope: scopeA, Crew: hook}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a webhook with a time zone", err)
 	}
 }

@@ -73,7 +73,7 @@ export function createCrewEditor(deps) {
       if (tr?.kind === "schedule" && !deps.parseCron(tr.cron)) { deps.notice("시작 노드의 언제 칸 형식을 확인해 주세요."); return false; }
       if (tr) {
         // A newly set schedule or webhook starts on; one that was already there keeps its on/off.
-        if (tr.kind) { crew.trigger = tr.kind === "schedule" ? { kind: "schedule", cron: tr.cron.trim() } : { kind: "webhook", label: tr.label.trim() }; crew.enabled = ed.rec.crew.trigger?.kind === tr.kind ? !!ed.rec.crew.enabled : true; } else { delete crew.trigger; crew.enabled = false; }
+        if (tr.kind) { crew.trigger = tr.kind === "schedule" ? { kind: "schedule", cron: tr.cron.trim(), zone: tr.zone } : { kind: "webhook", label: tr.label.trim() }; crew.enabled = ed.rec.crew.trigger?.kind === tr.kind ? !!ed.rec.crew.enabled : true; } else { delete crew.trigger; crew.enabled = false; }
       }
       // 이름은 저장할 때 정해요: the first save of a new workflow asks for its name and $이름 in the settings window, which creates it.
       if (!ed.rec.id) { deps.openSettings(null, crew, true); return false; }
@@ -284,7 +284,7 @@ export function createCrewEditor(deps) {
     if (n.type === "start") {
       // The card follows the trigger being edited (its draft) before the saved one.
       const t = ed.trigger || x?.trigger;
-      if (t?.kind === "schedule") return [["언제", deps.cronText(t.cron)]];
+      if (t?.kind === "schedule") return [["언제", deps.scheduleText(t)]];
       if (t?.kind === "webhook") return [["시작", "주소로 요청이 오면"]];
       return [["부르는 법", `${x?.handle ? deps.alias(x) : "@이름"} · 실행 버튼`]];
     }
@@ -328,16 +328,14 @@ export function createCrewEditor(deps) {
   // The workflow's trigger draft that 저장 keeps (shared by the start node popup and the canvas schedule editor).
   const trigDraft = (n) => {
     const now = ed.rec.crew.trigger;
-    return (ed.trigger ||= { kind: now?.kind || "", cron: now?.cron || n.config.cron || deps.DEFAULT_CRON, label: now?.label || n.config.note || "" });
+    return (ed.trigger ||= { ...(now?.cron ? now : deps.scheduleAt(n.config.cron || deps.DEFAULT_CRON)), kind: now?.kind || "", label: now?.label || n.config.note || "" });
   };
 
   function setCron(n, v) {
     const was = n.config.cron;
     n.config.cron = v;
     if (n.title === deps.cronText(was)) n.title = deps.cronText(v);
-    const tr = trigDraft(n);
-    tr.kind = "schedule";
-    tr.cron = v;
+    Object.assign(trigDraft(n), deps.scheduleAt(v));
   }
 
   function cardEdit(s, n, { key, kind, area }) {

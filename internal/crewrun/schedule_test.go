@@ -2,6 +2,7 @@ package crewrun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -64,6 +65,34 @@ func TestScheduleRunsOncePerDueTimeAcrossRestarts(t *testing.T) {
 	}
 	if got := scheduledTimes(t, fs, engines...); !slices.Equal(got, []string{"10-02T10:04", "10-02T10:05", "10-02T10:06"}) {
 		t.Fatalf("runs = %v", got)
+	}
+}
+
+// The time a person sets is on their clock, wherever the runner is; one saved before zones is on the runner's.
+func TestScheduleRunsOnTheClockItWasSetOn(t *testing.T) {
+	ctx, day := context.Background(), time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	for trigger, want := range map[string][]string{
+		`{"kind":"schedule","cron":"26 20 * * *","zone":"Asia/Seoul"}`: {"10-02T11:26"},
+		`{"kind":"schedule","cron":"26 20 * * 5","zone":"Asia/Seoul"}`: {"10-02T11:26"},
+		`{"kind":"schedule","cron":"26 5 * * 6","zone":"Asia/Seoul"}`:  {"10-02T20:26"}, // Saturday there, Friday here
+		`{"kind":"schedule","cron":"26 20 * * *"}`:                     {"10-02T20:26"},
+		`{"kind":"schedule","cron":"26 20 * * *","zone":"Nowhere/X"}`:  {},
+	} {
+		t.Run(trigger, func(t *testing.T) {
+			it := scheduleWF("", day.Add(-time.Hour))
+			if err := json.Unmarshal([]byte(trigger), it.Crew.Trigger); err != nil {
+				t.Fatal(err)
+			}
+			fs := newFakeStore(it)
+			e := restart(t, fs)
+			e.Loc = time.UTC
+			for m := range 24 * 60 {
+				e.FireSchedules(ctx, day.Add(time.Duration(m)*time.Minute+5*time.Second))
+			}
+			if got := scheduledTimes(t, fs, e); !slices.Equal(got, want) {
+				t.Fatalf("runs = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

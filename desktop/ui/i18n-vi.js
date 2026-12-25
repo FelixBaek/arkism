@@ -6195,7 +6195,8 @@
  "대화가 끝나면 AI가 읽고 기억할 내용을 뽑아요.": "Khi cuộc trò chuyện kết thúc, AI đọc và rút ra điều cần nhớ.",
  "쓰는 AI": "AI đang dùng",
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Đã bắt đầu tải tệp. Hãy nhập ở một Arkism khác tại Cài đặt › Xem thêm › Cài đặt ký ức. Tệp chứa nội dung ký ức nên hãy cất ở nơi an toàn.",
- "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Nhập các ký ức trong tệp này nhé?\nKý ức vào Xem xét, còn quy tắc được nhập ở trạng thái tắt."
+ "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Nhập các ký ức trong tệp này nhé?\nKý ức vào Xem xét, còn quy tắc được nhập ở trạng thái tắt.",
+ "실행기 시간대": "múi giờ của trình chạy"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

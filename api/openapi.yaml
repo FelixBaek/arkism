@@ -73851,6 +73851,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "zone": {
+            "type": "string",
+            "description": "IANA time zone of the schedule; empty is the runner's"
           }
         },
         "additionalProperties": false,
@@ -91586,6 +91590,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "zone": {
+            "type": "string",
+            "description": "IANA time zone of the schedule; empty is the runner's"
           }
         },
         "additionalProperties": false,

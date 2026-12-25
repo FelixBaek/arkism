@@ -54,11 +54,18 @@ export function createCrewSchedule(_deps) {
     return expr;
   }
 
+  // A schedule runs on the clock of the time zone it was set in, saved with it. One without a zone is older and
+  // runs on the clock of the computer with the runner, which the app does not know.
+  const here = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return z && z !== "Etc/Unknown" ? z : "UTC"; };
+  const scheduleAt = (cron) => ({ kind: "schedule", cron, zone: here() });
+  const scheduleText = (t) => (t.zone === here() ? cronText(t.cron) : `${cronText(t.cron)} · ${t.zone || "실행기 시간대"}`);
+  const nextOf = (t) => (t.zone === here() ? nextRun(t.cron) : null);
+
   const when = (d) => (d ? new Intl.DateTimeFormat(globalThis.ArkismI18n?.locale() || "ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(d) : "—");
 
   function triggerText(c) {
     const t = c.trigger || {};
-    if (t.kind === "schedule") return `일정 · ${cronText(t.cron)}`;
+    if (t.kind === "schedule") return `일정 · ${scheduleText(t)}`;
     if (t.kind === "webhook") return `웹훅${t.label ? ` · ${t.label}` : ""}`;
     return "";
   }
@@ -81,16 +88,16 @@ export function createCrewSchedule(_deps) {
   };
 
   // The one 요일·시간 picker (popup, settings window, start node): day buttons and a time box;
-  // the raw cron line sits under 자세히. onChange gets only valid cron lines.
-  function picker(cron, onChange) {
+  // the raw cron line sits under 자세히. onChange gets a schedule trigger, only with a valid cron line.
+  function picker(trigger, onChange) {
     const doc = globalThis.document;
     const mk = (tag, cls, text) => { const x = doc.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     const box = mk("div", "sched-pick");
-    let cur = parseCron(cron) ? String(cron).trim() : DEFAULT_CRON;
-    const set = (v) => { cur = v; onChange(v); draw(); };
+    let cur = parseCron(trigger?.cron) ? { ...trigger, cron: trigger.cron.trim() } : scheduleAt(DEFAULT_CRON);
+    const set = (v) => { cur = { ...cur, ...scheduleAt(v) }; onChange(cur); draw(); };
     function draw() {
       box.replaceChildren();
-      const sc = simpleCron(cur);
+      const sc = simpleCron(cur.cron);
       if (sc) {
         const days = mk("div", "sched-days");
         days.setAttribute("role", "group");
@@ -110,12 +117,12 @@ export function createCrewSchedule(_deps) {
         time.addEventListener("change", () => { const [hh, mm] = time.value.split(":").map(Number); if (Number.isInteger(hh) && Number.isInteger(mm)) set(cronOf({ ...sc, hour: hh, min: mm })); });
         box.append(days, time);
       }
-      const n = nextRun(cur);
-      box.append(mk("small", "dim sched-next", `${cronText(cur)}${n ? ` · 다음 실행 ${when(n)}` : ""}`));
+      const n = nextOf(cur);
+      box.append(mk("small", "dim sched-next", `${scheduleText(cur)}${n ? ` · 다음 실행 ${when(n)}` : ""}`));
       const more = mk("details", "sched-more");
       more.open = !sc;
       const raw = mk("input", "mono");
-      raw.value = cur;
+      raw.value = cur.cron;
       raw.maxLength = 64;
       raw.setAttribute("aria-label", "cron (분 시 일 월 요일)");
       const bad = mk("small", "dim", "분 시 일 월 요일 순서예요 · 예: 0 9 * * 1-5 는 평일 09:00");
@@ -134,7 +141,10 @@ export function createCrewSchedule(_deps) {
     get cronOf() { return cronOf; },
     get picker() { return picker; },
     get nextRun() { return nextRun; },
+    get nextOf() { return nextOf; },
     get parseCron() { return parseCron; },
+    get scheduleAt() { return scheduleAt; },
+    get scheduleText() { return scheduleText; },
     get triggered() { return triggered; },
     get triggerText() { return triggerText; },
     get when() { return when; }

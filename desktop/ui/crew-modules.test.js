@@ -141,7 +141,7 @@ test("cron parsing, next run and plain words", async () => {
   const words = { "0 9 * * *": "매일 09:00", "30 18 * * 1-5": "평일 18:30", "0 7 * * 0,6": "일·토 07:00", "0 7 * * 7": "일 07:00", "0 8 1 * *": "매달 1일 08:00",
     "*/5 * * * *": "*/5 * * * *", "0 9 * 1 *": "0 9 * 1 *", "0 9 1 * 1": "0 9 1 * 1", nonsense: "nonsense", "": "—" };
   for (const [cron, text] of Object.entries(words)) assert.equal(s.cronText(cron), text, cron);
-  assert.equal(s.triggerText({ trigger: { kind: "schedule", cron: "0 9 * * *" } }), "일정 · 매일 09:00");
+  assert.equal(s.triggerText({ trigger: s.scheduleAt("0 9 * * *") }), "일정 · 매일 09:00");
   assert.equal(s.triggerText({ trigger: { kind: "webhook", label: "깃허브" } }), "웹훅 · 깃허브");
   assert.equal(s.triggerText({ trigger: { kind: "webhook" } }), "웹훅");
   assert.equal(s.triggerText({}), "");
@@ -203,6 +203,21 @@ test("run commands: start, resume from a past run, stop at a step, approve and s
   assert.match(notes.pop(), /멈췄어요/);
   assert.equal(ex.RUN_LABEL.waiting, "확인 대기");
   assert.equal(ex.NODE_LABEL.skipped, "건너뜀");
+});
+
+test("a schedule runs on the clock it was set on; another clock is named instead of a next run", async () => {
+  const { createCrewSchedule } = await load();
+  const s = createCrewSchedule({});
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const mine = s.scheduleAt("26 20 * * *");
+  assert.deepEqual(mine, { kind: "schedule", cron: "26 20 * * *", zone: here });
+  assert.deepEqual([s.nextOf(mine).getHours(), s.nextOf(mine).getMinutes()], [20, 26]);
+  const far = { ...mine, zone: here === "Pacific/Auckland" ? "Asia/Seoul" : "Pacific/Auckland" };
+  assert.equal(s.nextOf(far), null);
+  assert.equal(s.scheduleText(far), `매일 20:26 · ${far.zone}`);
+  const old = { kind: "schedule", cron: "26 20 * * *" }; // saved before schedules had a zone
+  assert.equal(s.nextOf(old), null);
+  assert.equal(s.triggerText({ trigger: old }), "일정 · 매일 20:26 · 실행기 시간대");
 });
 
 test("the one 요일·시간 picker reads simple crons and starts every day at 09:00", async () => {

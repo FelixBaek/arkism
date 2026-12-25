@@ -69,8 +69,8 @@ type Engine struct {
 	mu     sync.Mutex
 	crew   map[string]CrewItem
 	active map[string]bool
-	fired  map[string]*firing // schedules, by workflow ID; only FireSchedules touches it and crons
-	crons  map[string]*Cron
+	fired  map[string]*firing // schedules, by workflow ID; only FireSchedules touches it and plans
+	plans  map[Trigger]plan
 	wg     sync.WaitGroup
 	// Tests may shorten these intervals; production uses 3 s polls and 20 s renewals.
 	flowPollInterval  time.Duration

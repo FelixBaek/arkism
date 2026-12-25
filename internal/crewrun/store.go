@@ -49,6 +49,7 @@ type Limits struct {
 type Trigger struct {
 	Kind string `json:"kind"`
 	Cron string `json:"cron,omitempty"`
+	Zone string `json:"zone,omitempty"`
 }
 
 // Crew is the part of a crew item the engine needs: a workflow, or a persona

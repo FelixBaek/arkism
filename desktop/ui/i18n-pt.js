@@ -6195,7 +6195,8 @@
  "대화가 끝나면 AI가 읽고 기억할 내용을 뽑아요.": "Quando uma conversa termina, a IA a lê e separa o que deve ser lembrado.",
  "쓰는 AI": "IA em uso",
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "O download começou. Importe em outro Arkism, em Configurações › Ver mais › Configurações de memória. O arquivo contém suas memórias, então guarde em um lugar seguro.",
- "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Importar as memórias deste arquivo?\nAs memórias vão para Revisão e as regras chegam desativadas."
+ "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Importar as memórias deste arquivo?\nAs memórias vão para Revisão e as regras chegam desativadas.",
+ "실행기 시간대": "fuso horário do executor"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
