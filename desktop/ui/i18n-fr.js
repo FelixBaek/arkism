@@ -6446,7 +6446,6 @@
  "모델 목록을 새로 받지 못했어요: {0}": "Impossible d'actualiser les listes de modèles : {0}",
  "새 스킬 제안 {0}개를 찾았어요.": "{0} nouvelles suggestions de compétences trouvées.",
  "스킬 {0}개를 휴지통으로 옮길까요?": "Déplacer {0} compétences vers la corbeille ?",
- "60일 동안 0번 · {0}곳에서 읽음": "0 utilisation en 60 jours · lue à {0} endroits",
  "{0}개 옮기기": "Déplacer {0}",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Créé : {0}. Les agents le liront dès leur prochaine conversation.",
  "이름만 비교 · {0}%": "Noms uniquement · {0}%",
@@ -7563,7 +7562,10 @@
  "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Après application, {0} agent(s) recevront ce skill.",
  "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} compétences déplacées vers la corbeille · {1}",
  "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} compétences déplacées vers la corbeille. Vous les retrouvez aussi dans Compétences › Filtre › Corbeille.",
- "스킬 {0}개를 되돌렸어요.": "{0} compétences restaurées."
+ "스킬 {0}개를 되돌렸어요.": "{0} compétences restaurées.",
+ "60일 동안 {0}번 · {1}곳에서 읽음": "{0} utilisations en 60 jours · lue à {1} endroits",
+ "사용 기록 없음 · {0}곳에서 읽음": "Aucune utilisation enregistrée · lue à {0} endroits",
+ "{0}곳에서 읽음": "Lue à {0} endroits"
  },
  "fallback": [
  "현재 순위 기준 보기",

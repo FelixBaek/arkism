@@ -2963,7 +2963,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "모델 목록을 새로 받지 못했어요: {0}": "Couldn't refresh the model lists: {0}",
   "새 스킬 제안 {0}개를 찾았어요.": "Found {0} new skill suggestions.",
   "스킬 {0}개를 휴지통으로 옮길까요?": "Move {0} skills to Trash?",
-  "60일 동안 0번 · {0}곳에서 읽음": "0 uses in 60 days · read in {0} places",
   "{0}개 옮기기": "Move {0}",
   "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Created {0}. Agents will read it from their next conversation.",
   "이름만 비교 · {0}%": "Names only · {0}%",
@@ -7710,7 +7709,10 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "After you apply this, {0} agents get this skill.",
   "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "Moved {0} skills to Trash · {1}",
   "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "Moved {0} skills to Trash. You can also find them in Skills › Filter › Trash.",
-  "스킬 {0}개를 되돌렸어요.": "Restored {0} skills." });
+  "스킬 {0}개를 되돌렸어요.": "Restored {0} skills.",
+  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} uses in 60 days · read in {1} places",
+  "사용 기록 없음 · {0}곳에서 읽음": "No usage record · read in {0} places",
+  "{0}곳에서 읽음": "Read in {0} places" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

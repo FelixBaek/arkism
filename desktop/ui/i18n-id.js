@@ -6446,7 +6446,6 @@
  "모델 목록을 새로 받지 못했어요: {0}": "Daftar model tidak berhasil diperbarui: {0}",
  "새 스킬 제안 {0}개를 찾았어요.": "Ditemukan {0} saran skill baru.",
  "스킬 {0}개를 휴지통으로 옮길까요?": "Pindahkan {0} skill ke Sampah?",
- "60일 동안 0번 · {0}곳에서 읽음": "0 kali dipakai dalam 60 hari · dibaca di {0} tempat",
  "{0}개 옮기기": "Pindahkan {0}",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Sudah dibuat: {0}. Agen akan membacanya mulai percakapan berikutnya.",
  "이름만 비교 · {0}%": "Nama saja · {0}%",
@@ -7563,7 +7562,10 @@
  "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Setelah diterapkan, {0} agen menerima skill ini.",
  "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} skill dipindahkan ke Tempat Sampah · {1}",
  "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} skill dipindahkan ke Tempat Sampah. Anda juga bisa menemukannya di Skill › Filter › Tempat Sampah.",
- "스킬 {0}개를 되돌렸어요.": "{0} skill dikembalikan."
+ "스킬 {0}개를 되돌렸어요.": "{0} skill dikembalikan.",
+ "60일 동안 {0}번 · {1}곳에서 읽음": "{0} kali dipakai dalam 60 hari · dibaca di {1} tempat",
+ "사용 기록 없음 · {0}곳에서 읽음": "Tidak ada riwayat pemakaian · dibaca di {0} tempat",
+ "{0}곳에서 읽음": "Dibaca di {0} tempat"
  },
  "fallback": [
  "현재 순위 기준 보기",

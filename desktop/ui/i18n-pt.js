@@ -6446,7 +6446,6 @@
  "모델 목록을 새로 받지 못했어요: {0}": "Não foi possível atualizar as listas de modelos: {0}",
  "새 스킬 제안 {0}개를 찾았어요.": "Encontramos {0} novas sugestões de skills.",
  "스킬 {0}개를 휴지통으로 옮길까요?": "Mover {0} skills para a lixeira?",
- "60일 동안 0번 · {0}곳에서 읽음": "0 usos em 60 dias · lida em {0} lugares",
  "{0}개 옮기기": "Mover {0}",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Criado: {0}. Os agentes vão ler a partir da próxima conversa.",
  "이름만 비교 · {0}%": "Apenas nomes · {0}%",
@@ -7563,7 +7562,10 @@
  "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Ao aplicar, {0} agentes receberão esta skill.",
  "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} skills foram movidas para a lixeira · {1}",
  "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} skills foram movidas para a lixeira. Elas também estão em Skills › Filtro › Lixeira.",
- "스킬 {0}개를 되돌렸어요.": "{0} skills restauradas."
+ "스킬 {0}개를 되돌렸어요.": "{0} skills restauradas.",
+ "60일 동안 {0}번 · {1}곳에서 읽음": "{0} usos em 60 dias · lida em {1} lugares",
+ "사용 기록 없음 · {0}곳에서 읽음": "Sem registro de uso · lida em {0} lugares",
+ "{0}곳에서 읽음": "Lida em {0} lugares"
  },
  "fallback": [
  "현재 순위 기준 보기",

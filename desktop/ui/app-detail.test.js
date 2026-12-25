@@ -301,6 +301,7 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
   await act();
   assert.match(t(app.$("dialog.crew-dialog[open]")), /휴지통으로 옮길까요/);
   assert.deepEqual(rows("dialog.crew-dialog[open] .batch-list code").map(t), ["sql-migration", "stripe-webhooks"], "never a skill without a record, or one the agents' logs show");
+  assert.match(t(app.$("dialog.crew-dialog[open] .batch-list small")), /^60일 동안 0번 · \d곳에서 읽음$/);
   dlgButton("cancel").click(); await app.settle(100);
   // one skill fails to move: its name is in the notice, the rest still go
   let first = true;
@@ -465,6 +466,21 @@ test("a skill's detail opens beside the list with the PC links, checks and repos
   assert.equal(app.$("dialog.item-pop"), null);
   await app.click("#detail .detail-close", 100);
   assert.equal(app.$(".v4s-row.selected"), null); // closing it drops the selection
+  await home();
+});
+
+test("before a skill goes to the trash, the dialog says how often it really ran", async () => {
+  deps.ArkismHome.go("skills", "all"); await app.settle(1000);
+  const asked = async (name) => {
+    await app.click(byText(".v4s-row", name), 800);
+    await press(/^휴지통으로$/, 200);
+    const line = t(app.$("dialog.crew-dialog[open] .batch-list small"));
+    dlgButton("cancel").click(); await app.settle(100);
+    return line;
+  };
+  assert.match(await asked(/k8s-rollout/), /^60일 동안 4번 · \d곳에서 읽음$/);
+  assert.match(await asked(/test-first/), /^사용 기록 없음 · \d곳에서 읽음$/);
+  await app.click("#detail .detail-close", 100);
   await home();
 });
 

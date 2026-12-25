@@ -879,9 +879,13 @@ export function startApp() {
     head.append(t);
     const body = el("div", "dialog-body");
     const ul = el("ul", "batch-list");
+    const used = (sk) => {
+      const u = state.data.skillUse?.get(sk.id), n = shownAgents().filter(([k]) => skillViews.allowed(sk, k)).length;
+      return u ? `60일 동안 ${u.count}번 · ${n}곳에서 읽음` : state.data.skillUse ? `사용 기록 없음 · ${n}곳에서 읽음` : `${n}곳에서 읽음`;
+    };
     for (const sk of list) {
       const li = el("li", "");
-      li.append(el("code", "", sk.name), el("small", "dim", `60일 동안 0번 · ${shownAgents().filter(([k]) => skillViews.allowed(sk, k)).length}곳에서 읽음`));
+      li.append(el("code", "", sk.name), el("small", "dim", used(sk)));
       ul.append(li);
     }
     body.append(ul);
