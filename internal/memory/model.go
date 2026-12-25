@@ -406,7 +406,7 @@ type Repository interface {
 	// one plain value (the index has no entry for an empty object).
 	ListMatching(ctx context.Context, scope Scope, collection string, match map[string]any, limit int) ([]Record, error)
 	// EachUsageRow calls each, in no order, with what the usage pages count (pgUsageDoc) of the rows of
-	// one collection that changed since from or are waiting.
+	// one collection that changed since from or are waiting. Calls that are not crew work (callKind) may be left out.
 	EachUsageRow(ctx context.Context, scope Scope, collection string, from time.Time, each func(Record)) error
 	// CountProviderCalls counts a scope's provider calls made since a time whose operation starts with a prefix.
 	CountProviderCalls(ctx context.Context, scope Scope, prefix string, since time.Time) (int, error)

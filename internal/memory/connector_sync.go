@@ -285,12 +285,14 @@ func removeString(list []string, v string) []string {
 	return out
 }
 
-// deleteConnectorDocument rejects the document's waiting candidates, deletes its evidence sources
-// through the normal source deletion, which erases their text and what was derived from them, and
-// then deletes the document. It goes last, so a try that failed half way finds the rest again.
+// deleteConnectorDocument rejects the document's waiting candidates, deletes the evidence sources of
+// all its versions through the normal source deletion, which erases their text and what was derived
+// from them, and then deletes the document. It goes last, so a try that failed half way finds the
+// rest again. Evidence that another document holds too stays, with what was derived from it.
 // The service took the text away, not a person, so the same text may be stored again.
 func (s *Service) deleteConnectorDocument(ctx context.Context, token string, scope Scope, docID string) error {
-	if _, err := s.opsAuthorize(ctx, token, "delete:jobs", scope, docID, roleHuman); err != nil {
+	d, err := s.opsAuthorize(ctx, token, "delete:jobs", scope, docID, roleHuman)
+	if err != nil {
 		return err // a worker run touches nothing: the owner's next run deletes all of it
 	}
 	doc, err := s.extractDocument(ctx, token, scope, docID)
@@ -311,16 +313,35 @@ func (s *Service) deleteConnectorDocument(ctx context.Context, token string, sco
 	if err != nil {
 		return err
 	}
-	if err = s.rejectDocumentCandidates(ctx, token, scope, documentCandidateIDs(jobs), &DocumentDeleteResult{}); err != nil {
+	chunks, err := s.ownChunks(ctx, scope, docID, jobs)
+	if err != nil {
 		return err
 	}
-	for _, id := range job.FileExtract.Sources {
+	if err = s.rejectDocumentCandidates(ctx, token, scope, chunkCandidateIDs(chunks), &DocumentDeleteResult{}); err != nil {
+		return err
+	}
+	for _, id := range extractSourceIDs(chunks) {
 		if err = s.deleteConnectorSource(ctx, token, scope, id); err != nil {
 			return err
 		}
 	}
-	_, err = s.DeleteExtractDocument(ctx, token, docID, WikiScopeInput{Scope: scope})
+	_, err = s.dropExtractDocument(ctx, d, scope, docID, job.ID)
 	return err
+}
+
+// ownChunks lists the chunks of a document's upload jobs whose evidence no other document of the
+// scope was read from: a text is stored once, whoever brings it.
+func (s *Service) ownChunks(ctx context.Context, scope Scope, docID string, jobs []Record) ([]FileExtractChunk, error) {
+	chunks, shared := documentChunks(jobs), map[string]bool{}
+	for _, id := range extractSourceIDs(chunks) {
+		// One row more than the document has jobs: if there is another document's, it is among them.
+		rows, err := s.Repo.ListMatching(ctx, scope, "jobs", map[string]any{"file_extract": map[string]any{"sources": []string{id}}}, min(len(jobs)+1, documentJobChainMax))
+		if err != nil {
+			return nil, err
+		}
+		shared[id] = slices.ContainsFunc(rows, func(r Record) bool { return r.FileExtract.Document != docID })
+	}
+	return slices.DeleteFunc(chunks, func(ch FileExtractChunk) bool { return shared[ch.Source.ID] }), nil
 }
 
 // stopConnectorJob ends a document's extraction that still waits, so the document can be deleted.

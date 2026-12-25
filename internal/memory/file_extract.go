@@ -926,16 +926,16 @@ func (s *Service) ingestItem(ctx context.Context, token string, d Decision, scop
 
 // storeExtractSources stores the filtered text as source evidence, in parts
 // small enough for a source record, and points every chunk at its part. With dropText
-// (store_document_text off) a part keeps only its document's name and its chunks' locators.
+// (store_document_text off) a part keeps only its document's name and mark and its chunks' locators.
 // Text another document already stored is reused as the same evidence; its chunks get a new
 // round, or Capture would take them for a repeat of that document's events.
-func (s *Service) storeExtractSources(ctx context.Context, token string, scope Scope, sourceRef string, chunks []FileExtractChunk, dropText bool) error {
+func (s *Service) storeExtractSources(ctx context.Context, token string, scope Scope, docID, sourceRef string, chunks []FileExtractChunk, dropText bool) error {
 	now := time.Now().UTC()
 	for start := 0; start < len(chunks); {
 		end, size := start, 0
 		var text strings.Builder
-		if dropText { // locators alone are the same for every document
-			text.WriteString("(" + sourceRef + ")\n\n")
+		if dropText { // locators alone are the same for every document, and a name for some
+			text.WriteString("(" + sourceRef + " " + docID[len(docID)-12:] + ")\n\n")
 		}
 		for end < len(chunks) && (end == start || size+len(chunks[end].Text)+64 <= fileExtractSourceBytes) {
 			part := "[" + chunks[end].Locator + "]\n" + chunks[end].Text + "\n\n"
@@ -1000,7 +1000,7 @@ func (s *Service) extractStored(ctx context.Context, token string, d Decision, s
 	}
 	fresh, kept, delta := diffExtractChunks(prev, chunks)
 	if len(fresh) > 0 && fresh[0].Source.ID == "" {
-		if err = s.storeExtractSources(ctx, token, scope, cmp.Or(plan.sourceRef, "file:"+plan.Label), fresh, plan.DropText); err != nil {
+		if err = s.storeExtractSources(ctx, token, scope, docID, cmp.Or(plan.sourceRef, "file:"+plan.Label), fresh, plan.DropText); err != nil {
 			return FileMemoriesResult{}, err
 		}
 	}

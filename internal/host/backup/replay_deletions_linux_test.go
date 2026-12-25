@@ -13,11 +13,11 @@ import (
 
 // fakeRecovery is memoryd --recovery on a restored database, as far as replay-deletions uses it.
 type fakeRecovery struct {
-	status, identity string            // /healthz status; identity "" = no review is pending
-	present          map[string]bool   // records of the backup, as "collection/id"
-	known            map[string]string // privacy deletions of the backup, with their legal hold
-	refuse           map[string]int    // "METHOD path" -> status code
-	changes          []string          // everything that was not a GET, in order
+	status, identity string               // /healthz status; identity "" = the server cannot say which database it holds
+	present          map[string]bool      // records of the backup, as "collection/id"; false: locked by a deletion, so nobody can read it
+	known            map[string][2]string // privacy deletions of the backup: state and legal hold
+	refuse           map[string]int       // "METHOD path" -> status code
+	changes          []string             // everything that was not a GET, in order
 	reads            int
 	tokens           map[string]bool
 }
@@ -50,8 +50,8 @@ func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/recovery-identity":
 		code = http.StatusServiceUnavailable
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/privacy/deletions/"):
-		if hold, ok := f.known[strings.TrimPrefix(path, "/v1/privacy/deletions/")]; ok {
-			code, answer = http.StatusOK, map[string]any{"privacy_deletion": map[string]any{"legal_hold_status": hold}}
+		if known, ok := f.known[strings.TrimPrefix(path, "/v1/privacy/deletions/")]; ok {
+			code, answer = http.StatusOK, map[string]any{"privacy_deletion": map[string]any{"state": known[0], "legal_hold_status": known[1]}}
 		}
 	case r.Method == http.MethodGet && f.present[record]:
 		code, answer = http.StatusOK, map[string]any{"revision": 7}
@@ -59,6 +59,7 @@ func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.changes = append(f.changes, "delete "+project+" "+record)
 		delete(f.present, record)
 		code, answer = http.StatusAccepted, map[string]any{}
+	case path == "/v1/privacy/deletions" && body.TargetType == "source_event" && !f.holds("sources/"+body.TargetIDs[0]):
 	case path == "/v1/privacy/deletions" && body.Reason == "restore_replay" && restoreKey(body.IdempotencyKey):
 		f.changes = append(f.changes, "ask "+project+" "+body.TargetType+" "+strings.Join(body.TargetIDs, ","))
 		code, answer = http.StatusAccepted, map[string]any{}
@@ -69,6 +70,11 @@ func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(answer)
+}
+
+func (f *fakeRecovery) holds(record string) bool {
+	_, ok := f.present[record]
+	return ok
 }
 
 // restoreKey is the form in which memoryd --inspect-restored-recovery finds a repeated deletion.
@@ -122,7 +128,7 @@ func backupRecords() map[string]bool {
 // Each kind goes to the route that deletes it, memories before the sources that would lock them; what the
 // backup does not hold, what was asked for before it and what was cancelled is left alone.
 func TestReplayDeletionsDeletesEachKindOnItsOwnRoute(t *testing.T) {
-	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string]string{"asked-before": "none"}}
+	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string][2]string{"asked-before": {"quarantined", "none"}}}
 	code, answer, messages := replayDeletions(t, f, deletionLists, "--execute")
 	want := []string{"delete p memories/m1", "delete p memory_candidates/c1", "ask p source_event s1", "ask p source_event s2", "ask p work_checkpoint w2", "ask p trace t1",
 		"ask p work_checkpoint w1", "expire p", "delete other memories/m2", "expire other"}
@@ -146,12 +152,43 @@ func TestReplayDeletionsPreviewChangesNothing(t *testing.T) {
 	}
 }
 
+// A suggestion keeps its id when it is approved. Approved after the backup and then deleted, it is a memory
+// in the list and still an open suggestion, with the same text, in the backup. The other way round a deleted
+// suggestion says nothing about the memory approved from it.
+func TestReplayDeletionsFindsAMemoryThatWasStillASuggestion(t *testing.T) {
+	list := `{"version":3,"source_identity":"db-1","ledgers":[{"version":2,"scope":{"workspace_id":"w","project_id":"p","user_id":"","agent_id":""},
+	 "targets":[{"collection":"memory_candidates","id":"both"},{"collection":"memory_candidates","id":"kept"},{"collection":"memories","id":"approved-later"},
+	            {"collection":"memories","id":"both"}],"privacy_requests":[]}]}`
+	for _, args := range [][]string{nil, {"--execute"}} {
+		f := &fakeRecovery{identity: "db-1", present: map[string]bool{"memory_candidates/approved-later": true, "memory_candidates/both": true,
+			"memory_candidates/kept": true, "memories/kept": true}}
+		code, answer, messages := replayDeletions(t, f, list, args...)
+		counted, want := "to_delete", []string(nil)
+		if args != nil {
+			counted, want = "deleted", []string{"delete p memory_candidates/both", "delete p memory_candidates/kept", "delete p memory_candidates/approved-later", "expire p"}
+		}
+		if code != 0 || messages != "" || !reflect.DeepEqual(f.changes, want) || !f.present["memories/kept"] {
+			t.Errorf("%v: exit %d, %q, changes %v, left %v", args, code, messages, f.changes, f.present)
+		}
+		if found, _ := answer[counted].(map[string]any); found["memory_candidates"] != 3.0 || found["memories"] != 0.0 || answer["already_gone"] != 0.0 {
+			t.Errorf("%v: answer %v", args, answer)
+		}
+	}
+}
+
 // The answer of POST /v1/deletions/export names no database, and older ones have no requests.
-func TestReplayDeletionsTakesTheListOfOneScope(t *testing.T) {
-	f := &fakeRecovery{present: backupRecords()}
-	code, _, messages := replayDeletions(t, f, `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`, "--execute")
-	if want := []string{"delete p memories/m1", "ask p source_event s1", "expire p"}; code != 0 || !reflect.DeepEqual(f.changes, want) {
-		t.Errorf("exit %d, %q, changes %v", code, messages, f.changes)
+const deletionListOfOneScope = `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`
+
+// Whoever knows that the list and the database belong together says so where nothing else can tell.
+func TestReplayDeletionsWithoutTheIdentityCheck(t *testing.T) {
+	for name, c := range map[string]struct{ identity, list string }{
+		"a list that names no database": {"db-1", deletionListOfOneScope}, "a server that names none": {"", deletionListOfOneScope},
+	} {
+		f := &fakeRecovery{identity: c.identity, present: backupRecords()}
+		code, _, messages := replayDeletions(t, f, c.list, "--execute", "--no-identity-check")
+		if want := []string{"delete p memories/m1", "ask p source_event s1", "expire p"}; code != 0 || !reflect.DeepEqual(f.changes, want) {
+			t.Errorf("%s: exit %d, %q, changes %v", name, code, messages, f.changes)
+		}
 	}
 }
 
@@ -166,6 +203,9 @@ func TestReplayDeletionsRefusesTheWrongServerOrList(t *testing.T) {
 		"a server open to everyone": {fakeRecovery{status: "ok"}, deletionLists, nil, "is not memoryd --recovery; nothing was deleted", true},
 		"another computer":          {fakeRecovery{}, deletionLists, []string{"--url", "http://192.0.2.1:8092"}, "listens on this computer only", true},
 		"another database":          {fakeRecovery{identity: "db-2"}, deletionLists, nil, "another Arkism database", false},
+		"another one all the same":  {fakeRecovery{identity: "db-2"}, deletionLists, []string{"--no-identity-check"}, "another Arkism database", false},
+		"a server that names none":  {fakeRecovery{}, deletionLists, nil, "cannot say which database it holds; nothing was deleted", false},
+		"a list that names none":    {fakeRecovery{identity: "db-1"}, deletionListOfOneScope, nil, "does not say which database it comes from; nothing was deleted", true},
 		"the restored list":         {fakeRecovery{}, `{"version":4,"restored_identity":"db-1","ledgers":[]}`, nil, "the list of a restored database", true},
 		"not a list":                {fakeRecovery{}, `{"memories":[]}`, nil, "is not a deletion list", true},
 		"not JSON":                  {fakeRecovery{}, `deleted`, nil, "is not a deletion list", true},
@@ -189,7 +229,7 @@ func TestReplayDeletionsReportsWhatIsLeft(t *testing.T) {
 	 "privacy_requests":[
 	  {"id":"held","target_type":"source_event","target_ids":["s1"],"state":"quarantined","legal_hold_status":"held"},
 	  {"id":"held-since","target_type":"source_event","target_ids":["s2"],"state":"quarantined","legal_hold_status":"held"}]}]}`
-	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string]string{"held-since": "none"},
+	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string][2]string{"held-since": {"quarantined", "none"}},
 		refuse: map[string]int{"GET /v1/memories/m1": http.StatusForbidden, "DELETE /v1/memories/m2": http.StatusConflict}}
 	code, answer, messages := replayDeletions(t, f, list, "--execute")
 	if want := []string{"delete p memory_candidates/c1", "expire p"}; code != 1 || answer["not_done"] != 5.0 || !reflect.DeepEqual(f.changes, want) {
@@ -200,6 +240,30 @@ func TestReplayDeletionsReportsWhatIsLeft(t *testing.T) {
 		if !strings.Contains(messages, part) {
 			t.Errorf("no %q in\n%s", part, messages)
 		}
+	}
+}
+
+// The server finishes what was asked for before the backup, but not a deletion that failed or is on legal
+// hold: when the old server went on with one since, it is asked for again or left to the owner in words.
+func TestReplayDeletionsFollowsDeletionsTheBackupKnows(t *testing.T) {
+	list := `{"version":3,"source_identity":"db-1","ledgers":[{"version":2,"scope":{"workspace_id":"w","project_id":"p","user_id":"","agent_id":""},
+	 "targets":[{"collection":"sources","id":"released"},{"collection":"sources","id":"failed"},{"collection":"sources","id":"running"}],
+	 "privacy_requests":[
+	  {"id":"a-later","target_type":"source_event","target_ids":["running"],"state":"completed","legal_hold_status":"none"},
+	  {"id":"b-later","target_type":"source_event","target_ids":["failed"],"state":"completed","legal_hold_status":"none"},
+	  {"id":"p-failed","target_type":"source_event","target_ids":["failed"],"state":"failed","legal_hold_status":"none"},
+	  {"id":"p-failed-there-too","target_type":"source_event","target_ids":["stuck"],"state":"failed","legal_hold_status":"none"},
+	  {"id":"p-held","target_type":"source_event","target_ids":["held"],"state":"held","legal_hold_status":"held"},
+	  {"id":"p-released","target_type":"source_event","target_ids":["released"],"state":"completed","legal_hold_status":"released"},
+	  {"id":"p-running","target_type":"source_event","target_ids":["running"],"state":"completed","legal_hold_status":"none"}]}]}`
+	f := &fakeRecovery{identity: "db-1", present: map[string]bool{"sources/running": false, "sources/failed": false, "sources/stuck": false, "sources/held": false, "sources/released": false},
+		known: map[string][2]string{"p-failed": {"failed", "none"}, "p-failed-there-too": {"failed", "none"}, "p-held": {"held", "held"}, "p-released": {"held", "held"}, "p-running": {"purging_runtime", "none"}}}
+	code, answer, messages := replayDeletions(t, f, list, "--execute")
+	if want := []string{"ask p source_event failed", "expire p"}; code != 1 || answer["not_done"] != 1.0 || answer["already_gone"] != 0.0 || !reflect.DeepEqual(f.changes, want) {
+		t.Errorf("exit %d, answer %v, changes %v", code, answer, f.changes)
+	}
+	if want := "p-released in w/p// is still on legal hold here"; !strings.Contains(messages, want) || !strings.Contains(messages, "release the hold when the API runs") || strings.Count(messages, "\n") != 1 {
+		t.Errorf("no %q in\n%s", want, messages)
 	}
 }
 

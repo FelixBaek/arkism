@@ -7,7 +7,7 @@ import (
 
 type RestoredRecoveryIdentity struct {
 	RestoredIdentity string `json:"restored_identity"`
-	RestoreManifest  string `json:"restore_manifest"`
+	RestoreManifest  string `json:"restore_manifest"` // empty: no restore review is pending, as in a copy of the whole server
 }
 
 // Read both values in one statement. This identifies the inspected metadata;
@@ -15,9 +15,9 @@ type RestoredRecoveryIdentity struct {
 func (p *Postgres) RecoveryIdentity(ctx context.Context) (RestoredRecoveryIdentity, error) {
 	var identity, manifest []byte
 	err := p.q().QueryRow(ctx, `SELECT i.value,m.value FROM memory_storage_metadata i
-CROSS JOIN memory_storage_metadata m WHERE i.key='storage_identity'
-AND m.key='restore_review_pending'`).Scan(&identity, &manifest)
-	if err != nil || len(identity) != 32 || !sourceHashPattern.Match(manifest) {
+LEFT JOIN memory_storage_metadata m ON m.key='restore_review_pending'
+WHERE i.key='storage_identity'`).Scan(&identity, &manifest)
+	if err != nil || len(identity) != 32 || manifest != nil && !sourceHashPattern.Match(manifest) {
 		return RestoredRecoveryIdentity{}, ErrUnavailable
 	}
 	return RestoredRecoveryIdentity{hex.EncodeToString(identity), string(manifest)}, nil
