@@ -163,49 +163,57 @@ func TestRestoreKeepsARuleThePersonTurnedOff(t *testing.T) {
 // A rule a person deleted stays deleted when its memory is removed and brought back, and the note
 // that keeps it so carries none of its text.
 func TestRestoreKeepsARuleThePersonDeleted(t *testing.T) {
-	for name, pg := range map[string]bool{"fake": false, "postgres": true} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			if pg {
-				f.svc.Repo = isolatedPostgres(t)
-			}
-			first := approvedRule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
-			list, err := f.svc.ListDirectives(testCtx, f.human, scopeA, 50, "")
-			if err != nil || len(list.Items) != 1 {
-				t.Fatal(list, err)
-			}
-			if err = f.svc.DeleteDirective(testCtx, f.human, list.Items[0].ID, DirectiveDeleteInput{Scope: scopeA, ExpectedRevision: list.Items[0].Revision}); err != nil {
-				t.Fatal(err)
-			}
-			for range 2 {
-				first = f.transition(f.human, colMemories, first.ID, ChangeInput{Scope: scopeA, ExpectedRevision: first.Revision, Status: "rejected"})
-				if first, err = f.svc.RestoreMemory(testCtx, f.human, first.ID, MemoryRestoreInput{Scope: scopeA, ExpectedRevision: first.Revision}); err != nil {
-					t.Fatal(err)
-				}
-				if got := enforcedRules(t, f); len(got) != 0 {
-					t.Fatalf("enforced rules = %v", got)
-				}
-			}
-			jobs, err := f.svc.Repo.ListRecords(testCtx, scopeA, colJobs, 1000)
-			if err != nil {
-				t.Fatal(err)
-			}
-			notes := 0
-			for _, j := range jobs {
-				if strings.HasPrefix(j.ID, "deleted-rule-") {
-					notes++
-					if strings.Contains(structuredText(j), "린트") || strings.Contains(structuredText(j), first.ID) {
-						t.Fatalf("the note names the rule: %+v", j)
-					}
-				}
-			}
-			if notes != 1 {
-				t.Fatalf("%d notes", notes)
-			}
-			approvedRule(t, f, "ev-2", "항상 테스트를 먼저 쓴다")
-			if got := enforcedRules(t, f); len(got) != 1 {
-				t.Fatalf("another rule is not enforced: %v", got)
-			}
-		})
+	t.Run("fake", func(t *testing.T) { checkRestoreKeepsDeletedRule(t, newFixture(t)) })
+	t.Run("postgres", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Repo = isolatedPostgres(t)
+		checkRestoreKeepsDeletedRule(t, f)
+	})
+}
+
+func checkRestoreKeepsDeletedRule(t *testing.T, f *fixture) {
+	first := approvedRule(t, f, "ev-1", "항상 커밋 전에 린트를 돌린다")
+	list, err := f.svc.ListDirectives(testCtx, f.human, scopeA, 50, "")
+	if err != nil || len(list.Items) != 1 {
+		t.Fatal(list, err)
+	}
+	if err = f.svc.DeleteDirective(testCtx, f.human, list.Items[0].ID, DirectiveDeleteInput{Scope: scopeA, ExpectedRevision: list.Items[0].Revision}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		first = f.transition(f.human, colMemories, first.ID, ChangeInput{Scope: scopeA, ExpectedRevision: first.Revision, Status: "rejected"})
+		if first, err = f.svc.RestoreMemory(testCtx, f.human, first.ID, MemoryRestoreInput{Scope: scopeA, ExpectedRevision: first.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		if got := enforcedRules(t, f); len(got) != 0 {
+			t.Fatalf("enforced rules = %v", got)
+		}
+	}
+	checkDeletedRuleNote(t, f, first.ID)
+	approvedRule(t, f, "ev-2", "항상 테스트를 먼저 쓴다")
+	if got := enforcedRules(t, f); len(got) != 1 {
+		t.Fatalf("another rule is not enforced: %v", got)
+	}
+}
+
+// checkDeletedRuleNote expects one note of the deletion that names neither the rule nor its memory.
+func checkDeletedRuleNote(t *testing.T, f *fixture, memoryID string) {
+	t.Helper()
+	jobs, err := f.svc.Repo.ListRecords(testCtx, scopeA, colJobs, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := 0
+	for _, j := range jobs {
+		if !strings.HasPrefix(j.ID, "deleted-rule-") {
+			continue
+		}
+		notes++
+		if text := structuredText(j); strings.Contains(text, "린트") || strings.Contains(text, memoryID) {
+			t.Fatalf("the note names the rule: %+v", j)
+		}
+	}
+	if notes != 1 {
+		t.Fatalf("%d notes", notes)
 	}
 }

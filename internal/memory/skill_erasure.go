@@ -148,28 +148,9 @@ func eraseSkillTextCopies(ctx context.Context, tx Tx, job *Record, text string) 
 	if key == "" {
 		return nil
 	}
-	named, skills := map[string]bool{}, []string{}
-	for _, col := range []string{colSkillVersions, colSkills} {
-		refs, e := tx.DeletionReferences(ctx, col, job.Scope, *job.Target, deletionPreviewLimit+1)
-		if e != nil {
-			return e
-		}
-		if len(refs) > deletionPreviewLimit {
-			return ErrUnavailable
-		}
-		for _, ref := range refs {
-			skillID := ref.ID
-			if col == colSkillVersions {
-				v, e := tx.Get(ctx, col, job.Scope, ref.ID)
-				if e != nil {
-					return e
-				}
-				named[ref.ID], skillID = true, v.SkillID
-			}
-			if !slices.Contains(skills, skillID) {
-				skills = append(skills, skillID)
-			}
-		}
+	named, skills, e := skillsNamingTarget(ctx, tx, job)
+	if e != nil {
+		return e
 	}
 	for _, skillID := range skills {
 		e := walkSkillVersions(ctx, tx, job.Scope, skillID, func(v Record) error {
@@ -183,6 +164,35 @@ func eraseSkillTextCopies(ctx context.Context, tx Tx, job *Record, text string) 
 		}
 	}
 	return nil
+}
+
+// skillsNamingTarget returns the versions that name the job's target, and the skills where a version
+// or the skill itself does.
+func skillsNamingTarget(ctx context.Context, tx Tx, job *Record) (map[string]bool, []string, error) {
+	named, skills := map[string]bool{}, []string{}
+	for _, col := range []string{colSkillVersions, colSkills} {
+		refs, e := tx.DeletionReferences(ctx, col, job.Scope, *job.Target, deletionPreviewLimit+1)
+		if e != nil {
+			return nil, nil, e
+		}
+		if len(refs) > deletionPreviewLimit {
+			return nil, nil, ErrUnavailable
+		}
+		for _, ref := range refs {
+			skillID := ref.ID
+			if col == colSkillVersions {
+				v, e := tx.Get(ctx, col, job.Scope, ref.ID)
+				if e != nil {
+					return nil, nil, e
+				}
+				named[ref.ID], skillID = true, v.SkillID
+			}
+			if !slices.Contains(skills, skillID) {
+				skills = append(skills, skillID)
+			}
+		}
+	}
+	return named, skills, nil
 }
 
 func eraseSkillTextCopy(ctx context.Context, tx Tx, job *Record, versionID, key string) error {

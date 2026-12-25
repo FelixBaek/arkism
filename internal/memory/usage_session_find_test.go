@@ -118,6 +118,27 @@ func TestPostgresUsageSearchHidesWhatOnlyAPrivateSpanFurtherOnMatches(t *testing
 	testUsageSearchPrivateFurtherOn(t, func(t *testing.T) Repository { return isolatedPostgres(t) })
 }
 
+// allUsageSearchHits reads every page of a session search: its hits and how many it hid.
+func allUsageSearchHits(t *testing.T, f *fixture, query string) ([]UsageSessionSearchHit, int) {
+	t.Helper()
+	var hits []UsageSessionSearchHit
+	hidden, after := 0, ""
+	for range 20 {
+		out, err := f.svc.SearchUsageSessions(testCtx, f.human, UsageSessionSearchInput{Scope: scopeA, Query: query, After: after})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hidden += out.Hidden
+		for _, g := range out.Items {
+			hits = append(hits, g.Hits...)
+		}
+		if after = out.Next; after == "" {
+			break
+		}
+	}
+	return hits, hidden
+}
+
 // Whether a word is inside <private> is judged on the whole message, not on the window of a hit.
 func testUsageSearchPrivateFurtherOn(t *testing.T, repo func(*testing.T) Repository) {
 	filler, huge := strings.Repeat("다른 말 ", 1000), strings.Repeat("filler text ", archiveRecordLimit/12+1000)
@@ -137,27 +158,17 @@ func testUsageSearchPrivateFurtherOn(t *testing.T, repo func(*testing.T) Reposit
 			id := ContentHash("private-" + name)
 			archiveSearchUpload(t, f, *now, id, jsonLine(map[string]string{"role": "user", "content": c.text}), "jsonl")
 			sessionManageUsage(t, f, *now, "search-session")
-			var hits []UsageSessionSearchHit
-			hidden, after := 0, ""
-			for range 20 {
-				out, err := f.svc.SearchUsageSessions(testCtx, f.human, UsageSessionSearchInput{Scope: scopeA, Query: c.query, After: after})
-				if err != nil {
-					t.Fatal(err)
-				}
-				hidden += out.Hidden
-				for _, g := range out.Items {
-					hits = append(hits, g.Hits...)
-				}
-				if after = out.Next; after == "" {
-					break
-				}
-			}
+			hits, hidden := allUsageSearchHits(t, f, c.query)
 			for _, h := range hits {
 				if strings.Contains(h.Snippet, "암구호") {
 					t.Errorf("private text shown: %q", h.Snippet)
 				}
 			}
-			if c.shown == "" && (len(hits) != 0 || hidden != 1) || c.shown != "" && (len(hits) != 1 || hidden != 0 || !strings.Contains(hits[0].Snippet, c.shown)) {
+			ok := len(hits) == 0 && hidden == 1
+			if c.shown != "" {
+				ok = len(hits) == 1 && hidden == 0 && strings.Contains(hits[0].Snippet, c.shown)
+			}
+			if !ok {
 				t.Errorf("%d hits, %d hidden: %+v", len(hits), hidden, hits)
 			}
 		})

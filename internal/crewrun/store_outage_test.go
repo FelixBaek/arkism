@@ -226,8 +226,11 @@ func TestMailHeaders(t *testing.T) {
 	if err != nil || m.Header.Get("Bcc") != "" || strings.IndexFunc(encoded, func(r rune) bool { return r > 126 || r == '\r' }) >= 0 {
 		t.Fatal(encoded, err)
 	}
-	if id := m.Header.Get("Message-ID"); !strings.HasSuffix(id, "@example.com>") || mailID("x") == mailID("x") {
+	if id := m.Header.Get("Message-ID"); !strings.HasSuffix(id, "@example.com>") {
 		t.Fatal(id)
+	}
+	if first, second := mailID("x"), mailID("x"); first == second {
+		t.Fatal("two mails share the id", first)
 	}
 }
 

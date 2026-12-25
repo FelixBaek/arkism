@@ -117,6 +117,23 @@ func TestSpaceRepairErasesRulesOfDeletedMemories(t *testing.T) {
 	}
 }
 
+// insertBehindNewer stores r behind 1001 copies of newer.
+func insertBehindNewer(t *testing.T, p *Postgres, col string, r, newer Record) {
+	t.Helper()
+	err := p.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		for i := range 1001 {
+			newer.ID = fmt.Sprintf("newer-%04d", i)
+			if err := tx.Insert(ctx, col, newer); err != nil {
+				return err
+			}
+		}
+		return tx.Insert(ctx, col, r)
+	})
+	if err != nil {
+		t.Fatal(col, err)
+	}
+}
+
 // Derived text behind a thousand newer rows is erased as well.
 func TestPostgresErasureReachesPastTheNewestThousandRows(t *testing.T) {
 	p := isolatedPostgres(t)
@@ -134,27 +151,17 @@ func TestPostgresErasureReachesPastTheNewestThousandRows(t *testing.T) {
 	model.Text, model.MentalModel = "", &MentalModelData{Title: "창고", Query: "창고", Active: &DerivedRevision{Status: statusActive, Text: "고래상어", Citations: []Ref{{Collection: colMemories, ID: "old", Revision: 1}}}}
 	rows := map[string]Record{colMemories: derived, colTopicDigests: digest, colObservations: obs, colMentalModels: model}
 	for col, r := range rows {
-		err := p.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
-			for i := range 1001 {
-				newer := row(fmt.Sprintf("newer-%04d", i), old.Add(time.Hour))
-				newer.Text = "다른 내용"
-				switch col {
-				case colTopicDigests:
-					newer.Digest = &DigestData{}
-				case colObservations:
-					newer.Observation = &ObservationData{}
-				case colMentalModels:
-					newer.MentalModel = &MentalModelData{}
-				}
-				if err := tx.Insert(ctx, col, newer); err != nil {
-					return err
-				}
-			}
-			return tx.Insert(ctx, col, r)
-		})
-		if err != nil {
-			t.Fatal(col, err)
+		newer := row("newer", old.Add(time.Hour))
+		newer.Text = "다른 내용"
+		switch col {
+		case colTopicDigests:
+			newer.Digest = &DigestData{}
+		case colObservations:
+			newer.Observation = &ObservationData{}
+		case colMentalModels:
+			newer.MentalModel = &MentalModelData{}
 		}
+		insertBehindNewer(t, p, col, r, newer)
 	}
 	if err := f.svc.Delete(testCtx, f.human, colMemories, m.ID, ChangeInput{Scope: scopeA, ExpectedRevision: m.Revision}); err != nil {
 		t.Fatal(err)
