@@ -60,29 +60,92 @@ func TestPostgresLargeBodyNeedsAKnownToken(t *testing.T) {
 	}
 }
 
+func largeRequest(token string, length int64, body io.Reader) *http.Request {
+	r := httptest.NewRequest("POST", "/v1/files/memories", body)
+	r.ContentLength = length
+	r.Header.Set("Authorization", "Bearer "+token)
+	return r
+}
+
 func TestLargeBodiesAreHeldInBoundedNumber(t *testing.T) {
 	m := newAuthorizationMux(newFixture(t).svc)
-	req := httptest.NewRequest("POST", "/v1/files", nil)
-	req.ContentLength = largeBodyBytes + 1
-	var releases []func()
-	for range largeBodySlots {
-		release, err := m.admitLargeBody(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		releases = append(releases, release)
+	m.large.wait = 20 * time.Millisecond
+	admit := func(token string) (*largeBodyHold, error) {
+		return m.admitLargeBody(largeRequest(token, largeBodyBytes+1, nil))
 	}
-	ctx, cancel := context.WithTimeout(testCtx, 20*time.Millisecond)
-	defer cancel()
-	if _, err := m.admitLargeBody(req.WithContext(ctx)); !errors.Is(err, ErrUnavailable) {
+	var holds []*largeBodyHold
+	for _, token := range []string{"slow", "owner"} {
+		for range largeBodyTokenSlots {
+			hold, err := admit(token)
+			if err != nil {
+				t.Fatal(token, err)
+			}
+			holds = append(holds, hold)
+		}
+		if _, err := admit(token); !errors.Is(err, errLargeBodiesBusy) {
+			t.Fatalf("%s got more than its share: %v", token, err)
+		}
+	}
+	if _, err := admit("third"); !errors.Is(err, errLargeBodiesBusy) {
 		t.Fatalf("one more large body was admitted: %v", err)
 	}
-	small := httptest.NewRequest("GET", "/v1/memories", nil)
-	if _, err := m.admitLargeBody(small); err != nil {
+	if _, err := m.admitLargeBody(httptest.NewRequest("GET", "/v1/memories", nil)); err != nil {
 		t.Fatal("a small request waited behind large ones", err)
 	}
-	releases[0]()
-	if _, err := m.admitLargeBody(req); err != nil {
+	holds[0].done()
+	if _, err := admit("third"); err != nil {
 		t.Fatal(err)
+	}
+	for _, hold := range holds[1:] {
+		hold.done()
+	}
+	if m.large.total != 1 || len(m.large.held) != 1 {
+		t.Fatal("slots leaked", m.large.total, m.large.held)
+	}
+}
+
+// Slow uploads of one token, whatever it may do, do not stop another caller, and are told to retry.
+func TestSlowUploadsOfOneTokenLeaveRoomForOthers(t *testing.T) {
+	f := newFixture(t)
+	f.auth.actors["weak"] = actor("weak-1", "agent", false)
+	srv := httptest.NewServer(Handler(f.svc))
+	defer srv.Close()
+	send := func(ctx context.Context, token string, length int64, body io.Reader) (*http.Response, error) {
+		r, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/v1/files/memories", body)
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.ContentLength = length
+		res, err := http.DefaultClient.Do(r)
+		if err == nil {
+			res.Body.Close()
+		}
+		return res, err
+	}
+	hold, stop := context.WithCancel(testCtx)
+	defer stop()
+	big := strings.Repeat(" ", largeBodyBytes+2)
+	for i := range 2 * largeBodySlots {
+		pr, pw := io.Pipe()
+		defer pw.Close()
+		first := "{"
+		if i%2 == 0 {
+			first = big // past the limit, so it wants a slot
+		}
+		go send(hold, "weak", -1, pr)
+		go io.WriteString(pw, first)
+	}
+	time.Sleep(300 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(testCtx, 10*time.Second)
+	defer cancel()
+	for name, body := range map[string]string{"small": "{}", "large": big + "{}"} {
+		for _, length := range []int64{-1, int64(len(body))} {
+			if res, err := send(ctx, f.human, length, strings.NewReader(body)); err != nil || res.StatusCode == http.StatusServiceUnavailable {
+				t.Fatalf("%s body, length %d: %+v %v", name, length, res, err)
+			}
+		}
+	}
+	for _, length := range []int64{-1, int64(len(big))} {
+		if res, err := send(ctx, "weak", length, strings.NewReader(big)); err != nil || res.StatusCode != http.StatusServiceUnavailable || res.Header.Get("Retry-After") == "" {
+			t.Fatalf("one more slow upload, length %d: %+v %v", length, res, err)
+		}
 	}
 }
