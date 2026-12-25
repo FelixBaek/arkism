@@ -22,6 +22,10 @@
    quality gate; the coverage workflow also enforces package floors and Codecov
    enforces changed Go/UI coverage. The actual required-check configuration is
    described in [quality and maintenance](guide/quality-and-maintenance.md).
+   SonarCloud does not run for a pull request from a fork, because forks get no secrets, so
+   that pull request cannot be merged itself. After the review the maintainer
+   [takes your commits into a branch of this repository](guide/quality-and-maintenance.md#taking-in-a-pull-request-from-a-fork)
+   and merges that branch. You stay the author of the commits.
 5. Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 
 Contributions are licensed under the [MIT License](LICENSE).
@@ -45,6 +49,9 @@ Contributions are licensed under the [MIT License](LICENSE).
 4. PR은 한 가지 목적만 담아 주세요. 병합 조건은 **Checks** 워크플로와 SonarCloud 품질 게이트이고,
    커버리지 워크플로는 패키지 하한을, Codecov는 바뀐 Go/UI 코드의 커버리지를 검사합니다.
    실제 필수 검사 설정은 [유지보수 안내](guide/quality-and-maintenance.md)를 보세요.
+   포크에는 비밀값을 주지 않아서 포크에서 보낸 PR에는 SonarCloud 검사가 돌지 않고, 그 PR은 그대로 병합할 수 없습니다.
+   검토가 끝나면 관리자가 커밋을 [이 저장소의 브랜치로 옮겨](guide/quality-and-maintenance.md#taking-in-a-pull-request-from-a-fork)
+   병합합니다. 커밋의 작성자는 그대로 남습니다.
 5. 보안 문제는 공개 이슈 대신 [SECURITY.md](SECURITY.md)의 방법으로 알려 주세요.
 
 기여한 코드는 [MIT 라이선스](LICENSE)를 따릅니다.

@@ -67,6 +67,30 @@ The verifier resolves its active workflow ID, checks the complete bounded API
 inventory and rejects missing/disabled/ambiguous evidence. It does not change
 repository rules or guarantee that an independent person reviewed the code.
 
+## Taking in a pull request from a fork
+
+The ruleset requires `SonarCloud Code Analysis`, but
+[`sonarcloud.yml`](../.github/workflows/sonarcloud.yml) skips pull requests from
+forks: they get no `SONAR_TOKEN`. The check never reports, so such a pull request
+cannot be merged itself, however green the others are. Take its commits into a
+branch of this repository:
+
+1. Read the whole change first, above all workflows, scripts, tests and build
+   files. On a branch of this repository they run with the repository's secrets
+   and on the self-hosted runner, which the checks of a fork never do.
+   `ARKISM_USE_HOSTED_RUNNERS=true` keeps them off that machine for the time.
+2. Push the commits as they are, so the contributor stays their author:
+
+   ```bash
+   git fetch origin pull/123/head:fork-123
+   git push origin fork-123
+   ```
+
+3. Open a pull request from `fork-123` that names the original one, and merge it
+   when every required check has passed. `tools/merge_pr.sh` works only for such
+   a branch; it refuses the pull request of the fork.
+4. Close the original with a link to the merged one.
+
 ## CI setup and runner recovery
 
 Own trusted branches use the self-hosted `arkism-self` label. Fork and Dependabot
