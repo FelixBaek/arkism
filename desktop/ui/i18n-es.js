@@ -6252,7 +6252,8 @@
  "실행할 프로그램이 설치돼 있지 않아요": "El programa que lo ejecuta no está instalado",
  "쓸 수 있는 한도를 다 썼어요": "Se agotó el límite de uso",
  "npm이나 Homebrew를 찾지 못했어요": "No se encontró npm ni Homebrew",
- "설치 명령이 실패했어요": "Falló el comando de instalación"
+ "설치 명령이 실패했어요": "Falló el comando de instalación",
+ "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "Cuando un agente busca un skill, aquí queda el que eligió."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7448,7 +7449,8 @@
  "남은 문서 {0}개": "quedan {0} documentos",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Los {0} documentos restantes llegarán en la próxima ejecución.",
  "키를 만들지 못했어요 ({0}).": "No se pudo crear la clave ({0}).",
- "계정·모델 정보를 불러오지 못했어요 ({0}).": "No se pudo cargar la información de cuentas y modelos ({0})."
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "No se pudo cargar la información de cuentas y modelos ({0}).",
+ "최근 판정을 불러오지 못했어요 ({0}).": "No se pudieron cargar las decisiones recientes ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

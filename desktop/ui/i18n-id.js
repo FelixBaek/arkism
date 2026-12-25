@@ -6252,7 +6252,8 @@
  "실행할 프로그램이 설치돼 있지 않아요": "Program yang menjalankannya belum terpasang",
  "쓸 수 있는 한도를 다 썼어요": "Batas pemakaian sudah habis",
  "npm이나 Homebrew를 찾지 못했어요": "npm atau Homebrew tidak ditemukan",
- "설치 명령이 실패했어요": "Perintah pemasangan gagal"
+ "설치 명령이 실패했어요": "Perintah pemasangan gagal",
+ "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "Saat agen mencari skill, skill yang dipilih muncul di sini."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7448,7 +7449,8 @@
  "남은 문서 {0}개": "sisa {0} dokumen",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya.",
  "키를 만들지 못했어요 ({0}).": "Kunci tidak bisa dibuat ({0}).",
- "계정·모델 정보를 불러오지 못했어요 ({0}).": "Info akun dan model tidak bisa dimuat ({0})."
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "Info akun dan model tidak bisa dimuat ({0}).",
+ "최근 판정을 불러오지 못했어요 ({0}).": "Keputusan terbaru tidak bisa dimuat ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

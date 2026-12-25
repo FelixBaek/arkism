@@ -7554,7 +7554,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "실행할 프로그램이 설치돼 있지 않아요": "The program that runs it isn't installed",
   "쓸 수 있는 한도를 다 썼어요": "The usage limit is used up",
   "npm이나 Homebrew를 찾지 못했어요": "npm or Homebrew wasn't found",
-  "설치 명령이 실패했어요": "The install command failed" });
+  "설치 명령이 실패했어요": "The install command failed",
+  "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "When an agent looks for a skill, the one it picked shows up here." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7595,4 +7596,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "남은 문서 {0}개": "{0} documents left",
   "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "The remaining {0} documents come in the next run.",
   "키를 만들지 못했어요 ({0}).": "Couldn't create the key ({0}).",
-  "계정·모델 정보를 불러오지 못했어요 ({0}).": "Couldn't load the account and model info ({0})." });
+  "계정·모델 정보를 불러오지 못했어요 ({0}).": "Couldn't load the account and model info ({0}).",
+  "최근 판정을 불러오지 못했어요 ({0}).": "Couldn't load recent decisions ({0})." });
