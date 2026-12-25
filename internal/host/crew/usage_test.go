@@ -180,6 +180,22 @@ func TestAgentWorkflowWaitingOnAnApprovalSaysSo(t *testing.T) {
 	}
 }
 
+func TestAgentWorkflowTellsWhyItFailed(t *testing.T) {
+	patch(t, &apiGet, func(path string, _ time.Duration) (map[string]any, error) {
+		if strings.Contains(path, "/v1/crew/resolve") {
+			return workflowFixture(t, "리서치", ""), nil
+		}
+		return runRec("stopped", nil, nil, "검수: 반려했어요", 2), nil
+	})
+	patch(t, &apiPost, func(string, any, time.Duration) (map[string]any, error) {
+		return runRec("running", nil, nil, "", 1), nil
+	})
+	patch(t, &runSleep, func(float64) {})
+	if res := agentWorkflow("리서치", "AI 뉴스"); res["error"] != "$리서치 워크플로우가 멈췄어요: 검수: 반려했어요" {
+		t.Fatal(res)
+	}
+}
+
 func usageString(value string) *string { return &value }
 func TestUsageObservationUnknownIsNotZero(t *testing.T) {
 	result, err := NormalizeUsageObservation(nil, nil, nil, nil, nil)

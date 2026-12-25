@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 
 	"github.com/FelixBaek/arkism/internal/prices"
 )
@@ -67,6 +68,42 @@ func settleFlowAttempt(ctx context.Context, tx Tx, root Record, runID, id string
 		return FlowAttemptReservation{}, e
 	}
 	return flowAttemptView(r, false), audit(ctx, tx, root.Scope, actor.PrincipalID, "settle:flow_attempt", id)
+}
+
+// dropLostFlowAttempts closes the calls that the run's last executor left open or could not tell the outcome of. A new
+// executor takes over, so no answer can come any more: they hold no slot and do not block the step from asking again.
+func dropLostFlowAttempts(ctx context.Context, tx Tx, run *Record) error {
+	root := run
+	if run.CrewRun.ParentID != "" { // the budget is the root run's
+		r, e := tx.Get(ctx, colCrewRuns, run.Scope, run.CrewRun.RootID)
+		if errors.Is(e, ErrNotFound) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		root = &r
+	}
+	b, lost := cloneFlowBudget(root.FlowBudget), 0
+	for id, pending := range b.Pending {
+		if pending.RunID != run.ID {
+			continue
+		}
+		delete(b.Pending, id)
+		lost++
+		if !pending.Unknown { // an unknown outcome was counted when it was reported
+			b.UnknownUsage++
+			b.UnknownCost++
+		}
+	}
+	if lost == 0 {
+		return nil
+	}
+	root.FlowBudget = b
+	if root == run {
+		return nil // the caller stores the run
+	}
+	return replaceFlowAccounting(ctx, tx, colCrewRuns, root)
 }
 
 func accountFlowSettlement(b *FlowBudget, a FlowAttempt, u FlowAttemptUsage) {

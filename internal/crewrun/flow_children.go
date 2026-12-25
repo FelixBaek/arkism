@@ -259,7 +259,7 @@ func (x *runExec) childCallContext(ctx context.Context, ref FlowChild) context.C
 	// calls without that scope hold x.mu while reading these same fields.
 	scope, ok := ctx.Value(flowCallScopeKey{}).(flowCallScope)
 	if !AttemptObserverEnabled(ctx) || !ok {
-		scope = flowCallScope{run: Run{ID: x.run.ID, LeaseToken: x.run.LeaseToken}, definitions: x.run.State.Definitions}
+		scope = x.flowScope(ref.NodeID, ref.Attempt)
 	}
 	scope.nodeID, scope.attempt = ref.NodeID, ref.Attempt
 	return context.WithValue(ctx, flowCallScopeKey{}, scope)
@@ -425,7 +425,7 @@ func (x *runExec) resumeChildLocked(ctx context.Context, nodeID string) (bool, e
 	}
 	if AttemptObserverEnabled(ctx) {
 		ctx = x.observationCallContextLocked(ctx, nodeID)
-		ctx = context.WithValue(ctx, flowCallScopeKey{}, flowCallScope{run: Run{ID: x.run.ID, LeaseToken: x.run.LeaseToken}, nodeID: ref.NodeID, attempt: ref.Attempt, definitions: x.run.State.Definitions})
+		ctx = context.WithValue(ctx, flowCallScopeKey{}, x.flowScope(ref.NodeID, ref.Attempt))
 	}
 	res, err := x.driveChild(ctx, ref)
 	if x.expireFlowLocked() {

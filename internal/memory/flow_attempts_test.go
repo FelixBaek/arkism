@@ -147,6 +147,35 @@ func TestFlowAttemptUnknownBlocksRetryAndFreshAttempt(t *testing.T) {
 	}
 }
 
+func TestFlowAttemptNextExecutorClosesLostCalls(t *testing.T) {
+	f, run, in := flowAttemptFixture(t)
+	attemptReserve(t, f, run.ID, in)
+	root, _ := f.repo.Get(testCtx, colCrewRuns, scopeA, run.ID)
+	root.FlowBudget.Pending["other"] = FlowAttemptPending{RunID: "another-run", NodeID: in.NodeID, Attempt: 1}
+	if e := f.repo.Replace(testCtx, colCrewRuns, root, root.Revision); e != nil {
+		t.Fatal(e)
+	}
+	lease := func(action, token string) *FlowBudget {
+		t.Helper()
+		if _, e := f.svc.FlowLease(testCtx, tokEngine, run.ID, FlowLeaseInput{Scope: scopeA, Action: action, LeaseToken: token}); e != nil {
+			t.Fatal(e)
+		}
+		r, _ := f.repo.Get(testCtx, colCrewRuns, scopeA, run.ID)
+		return r.FlowBudget
+	}
+	if b := lease("acquire", in.LeaseToken); len(b.Pending) != 2 {
+		t.Fatal("the executor lost its own running call", b)
+	}
+	lease("release", in.LeaseToken)
+	in.LeaseToken, in.CallKey = "the-next-executor-0123456789", "main/retry0/again1"
+	if b := lease("acquire", in.LeaseToken); len(b.Pending) != 1 || b.Pending["other"].RunID != "another-run" || b.UnknownUsage != 1 || b.UnknownCost != 1 || b.Attempts != 1 {
+		t.Fatal("lost calls were kept, or another run's were dropped", b)
+	}
+	if again := attemptReserve(t, f, run.ID, in); !again.DispatchAllowed {
+		t.Fatal("the step cannot ask again", again)
+	}
+}
+
 func TestFlowAttemptStrictBudgetsRefuseUnsupportedBoundsAndUnpricedModels(t *testing.T) {
 	f, run, in := flowAttemptFixture(t)
 	policy := FlowPolicy{MaxDepth: 3, MaxChildren: 32, MaxConcurrent: 4, MaxTokens: 100}

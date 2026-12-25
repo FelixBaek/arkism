@@ -60,6 +60,11 @@ func (s *Service) FlowLease(ctx context.Context, token, id string, in FlowLeaseI
 			if in.Action == "acquire" && r.LeaseUntil.After(now) && r.LeaseToken != in.LeaseToken {
 				return ErrConflict
 			}
+			if r.LeaseToken != in.LeaseToken {
+				if e = dropLostFlowAttempts(ctx, tx, &r); e != nil {
+					return e
+				}
+			}
 			r.LeaseToken = in.LeaseToken
 			r.LeaseUntil = now.Add(90 * time.Second)
 		}

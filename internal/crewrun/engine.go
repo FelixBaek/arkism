@@ -365,6 +365,7 @@ type runExec struct {
 	// spent is the run's estimated cost so far; budgetOK: a person let it go over a money limit (run_budget.go)
 	spent    float64
 	budgetOK bool
+	asked    sync.Map // the model calls of this drive (reserveCall)
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent
@@ -417,7 +418,8 @@ func (x *runExec) state(id string) *NodeState { return x.run.State.Nodes[id] }
 func (x *runExec) settleInterrupted(ctx context.Context) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	changed, failed := false, false
+	const reason = "interrupted: 이 단계를 하는 동안 실행기가 멈췄어요. 이미 바꾼 것이 있을 수 있어 다시 하지 않았어요. 확인한 뒤 다시 실행해 주세요"
+	changed, cut := false, []string{}
 	for id, st := range x.run.State.Nodes {
 		if st.Status != "running" {
 			continue
@@ -431,12 +433,13 @@ func (x *runExec) settleInterrupted(ctx context.Context) error {
 			}
 			continue
 		}
-		st.Status, st.Error = "failed", "interrupted: the engine stopped while this step ran; not repeated"
+		st.Status, st.Error = "failed", reason
 		x.stamp(st)
-		failed = true
+		cut = append(cut, x.title(id))
 	}
-	if failed {
-		x.closeRun("failed", "")
+	if len(cut) > 0 {
+		slices.Sort(cut)
+		x.closeRun("failed", strings.Join(cut, ", ")+" "+reason)
 	}
 	if !changed {
 		return nil
@@ -919,14 +922,15 @@ func (x *runExec) deadEnd() string {
 }
 
 // noLine says why no line was followed after a finished step. "" when one was, and when the missing line says that
-// nothing is left to do: the other answer of a condition, an approval or a check that ended well.
+// nothing is left to do: the other answer of a condition, an approval or a check that ended well, a research report with
+// all it needs, a refusal in a run that has its result already (the quick report before a deeper search).
 func (x *runExec) noLine(id string) string {
 	n, port, lines := x.nodes[id], x.state(id).Port, x.out[id]
 	if len(lines) == 0 || n.Type == "loop" || slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" || e.Port == port }) {
 		return ""
 	}
 	switch {
-	case n.Type == "approval" && port == "reject":
+	case n.Type == "approval" && port == "reject" && x.run.State.Summary == "":
 		why := fmt.Sprintf("'%s' 단계를 거절해서 여기서 멈췄어요", x.title(id))
 		if note := strings.TrimSpace(x.run.State.Decisions[id].Note); note != "" {
 			why += ": " + note
@@ -934,7 +938,7 @@ func (x *runExec) noLine(id string) string {
 		return why
 	case n.Type == "code" && port == "fail":
 		return fmt.Sprintf("'%s' 단계가 실패로 끝났는데 '실패 시' 선이 없어서 여기서 멈췄어요", x.title(id))
-	case port == "" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
+	case port == "" && n.Config["validator"] != "research-report-v1" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
 		return fmt.Sprintf("'%s' 단계 뒤의 선(%s)을 고를 수 없어서 여기서 멈췄어요", x.title(id), strings.Join(x.ports(id), ", "))
 	}
 	return ""

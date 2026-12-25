@@ -2,6 +2,8 @@ package crewrun
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -72,6 +74,41 @@ func TestOneStepRunNeedsNoLine(t *testing.T) {
 	}
 	if r, _ = fs.GetRun(context.Background(), r.ID); r.State.Status != "succeeded" || r.State.Nodes["check"].Port != "fail" {
 		t.Fatal(r.State.Status, r.State.Summary)
+	}
+}
+
+// A research report with all it needs has nothing left to do when the only line behind it is the one for missing evidence.
+func TestCompleteResearchNeedsNoLine(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("answer", "ai", "access", "read", "goal", "조사", "validator", "research-report-v1", "research_need_port", "deep"),
+		node("plan", "wait", "duration", "0s"), node("end", "end")}, Edges: []Edge{edge("start", "answer"), edge("answer", "plan", "deep"), edge("plan", "end")}}
+	for plan, gaps := range map[string][]string{"skipped": {}, "done": {"공개 근거가 없다"}} {
+		reply, _ := json.Marshal(map[string]any{"ok": true, "output": reportJSON(gaps, nil, true)})
+		t.Setenv("CREWRUN_RESEARCH_REPLY", string(reply))
+		e := testEngine(t, newFakeStore(wf("a", g)))
+		e.Runner = []string{os.Args[0], "-test.run=^TestResearchRunnerProcess$", "--"}
+		r := runOnce(t, e, "a", nil)
+		if r.State.Status != "succeeded" || r.State.Nodes["plan"].Status != plan || !strings.Contains(r.State.Summary, "Evidence-based answer") {
+			t.Errorf("gaps %q: run %s %q, plan %s; want %s", gaps, r.State.Status, r.State.Summary, r.State.Nodes["plan"].Status, plan)
+		}
+	}
+}
+
+// A refusal does not take away the result a run has already: the quick report, when its deeper search is refused.
+func TestRefusalKeepsTheResultOfTheRun(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("ok", "approval"), node("deep", "wait", "duration", "0s")}, Edges: []Edge{edge("start", "ok"), edge("ok", "deep", "approve")}}
+	fs := newFakeStore(wf("a", g))
+	e := testEngine(t, fs)
+	if err := e.LoadCrew(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := fs.CreateRun(context.Background(), RunState{CrewID: "a", CrewRevision: 1, Trigger: "manual", Status: "running", Summary: "빠른 보고서",
+		Nodes: map[string]*NodeState{"start": {Status: "pending"}, "ok": {Status: "pending"}, "deep": {Status: "pending"}}})
+	if err := e.Drive(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = fs.GetRun(context.Background(), r.ID)
+	if r = decideAndDrive(t, e, fs, r, false); r.State.Status != "succeeded" || r.State.Summary != "빠른 보고서" || r.State.Nodes["deep"].Status != "skipped" {
+		t.Fatal(r.State.Status, r.State.Summary, statuses(r))
 	}
 }
 

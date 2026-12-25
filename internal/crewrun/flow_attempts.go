@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sync"
 	"time"
 )
 
@@ -64,6 +65,7 @@ type flowCallScope struct {
 	nodeID      string
 	attempt     int
 	definitions map[string]CrewItem
+	asked       *sync.Map // the calls of this drive; any other call in the ledger is one whose runner stopped
 }
 
 type flowCallScopeKey struct{}
@@ -76,10 +78,13 @@ func (x *runExec) callContext(ctx context.Context, nodeID string) context.Contex
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.flow != nil {
-		scope := flowCallScope{run: Run{ID: x.run.ID, LeaseToken: x.run.LeaseToken}, nodeID: nodeID, attempt: x.state(nodeID).Runs, definitions: x.run.State.Definitions}
-		ctx = context.WithValue(ctx, flowCallScopeKey{}, scope)
+		ctx = context.WithValue(ctx, flowCallScopeKey{}, x.flowScope(nodeID, x.state(nodeID).Runs))
 	}
 	return x.observationCallContextLocked(ctx, nodeID)
+}
+
+func (x *runExec) flowScope(nodeID string, attempt int) flowCallScope {
+	return flowCallScope{run: Run{ID: x.run.ID, LeaseToken: x.run.LeaseToken}, nodeID: nodeID, attempt: attempt, definitions: x.run.State.Definitions, asked: &x.asked}
 }
 
 func (e *Engine) roleItem(ctx context.Context, id string) (CrewItem, bool) {
@@ -122,7 +127,7 @@ func (e *Engine) budgetedAIContext(ctx context.Context, s aiSpec, retry int, dis
 	in := FlowAttemptRequest{NodeID: scope.nodeID, Attempt: scope.attempt, CallKey: fmt.Sprintf("%s/retry%d", label, retry), Model: s.Model}
 	// Host CLIs can perform internal tool loops and do not enforce token
 	// ceilings. Zero advertises that limitation instead of inventing a bound.
-	reservation, err := store.ReserveFlowAttempt(ctx, scope.run, in)
+	reservation, err := reserveCall(ctx, store, scope, in)
 	if err != nil {
 		e.observationRefused(ctx, s, retry, nil, false, err)
 		return aiAnswer{}, flowAttemptError(err)
@@ -133,7 +138,7 @@ func (e *Engine) budgetedAIContext(ctx context.Context, s aiSpec, retry int, dis
 	}
 	if !reservation.DispatchAllowed {
 		e.observationRefused(ctx, s, retry, &reservation.ID, true, nil)
-		return aiAnswer{}, failf("attempt_replay_blocked", "the earlier call has no reusable result; automatic redispatch is blocked")
+		return aiAnswer{}, errCallLost
 	}
 	answer, callErr := e.observationDispatch(ctx, s, retry, &reservation.ID, dispatch)
 	bounded, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -145,13 +150,35 @@ func (e *Engine) budgetedAIContext(ctx context.Context, s aiSpec, retry int, dis
 	return answer, callErr
 }
 
+var errCallLost = failf("attempt_replay_blocked", "이 단계를 하는 동안 실행기가 멈춰 답을 받지 못했어요. 실행을 다시 시작해 주세요")
+
+// callRepeats is how often one call is made again because its runner stopped.
+const callRepeats = 3
+
+// reserveCall enters a model call in the ledger, which allows each call once. A call that an earlier drive of the run
+// entered lost its answer with that runner. An @ run's AI only reads, so it is made again, as a call of its own.
+func reserveCall(ctx context.Context, store FlowAttemptStore, scope flowCallScope, in FlowAttemptRequest) (FlowAttemptReservation, error) {
+	key, repeats := in.CallKey, 0
+	if scope.asked != nil {
+		if _, twice := scope.asked.LoadOrStore(fmt.Sprintf("%s/%d/%s", in.NodeID, in.Attempt, key), true); !twice {
+			repeats = callRepeats
+		}
+	}
+	out, err := store.ReserveFlowAttempt(ctx, scope.run, in)
+	// A conflict: the lost call asked another model, because the default one has changed since.
+	for n := 1; n <= repeats && (err == nil && !out.DispatchAllowed || apiCode(err) == "revision_conflict"); n++ {
+		in.CallKey = fmt.Sprintf("%s/again%d", key, n)
+		out, err = store.ReserveFlowAttempt(ctx, scope.run, in)
+	}
+	return out, err
+}
+
 func flowSettlement(answer aiAnswer, err error) FlowAttemptSettlement {
 	out := FlowAttemptSettlement{Status: "succeeded"}
-	if err != nil {
-		out.Status = "failed"
-		if answer.Usage == nil {
-			out.Status = "unknown"
-		}
+	if errors.Is(err, context.Canceled) {
+		out.Status = "unknown" // cut off in the middle: the server lets nothing follow it
+	} else if err != nil {
+		out.Status = "failed" // over: its retry or fallback model may follow, whether or not it said what it used
 	}
 	if u := answer.Usage; u != nil {
 		out.InputTokens, out.OutputTokens, out.UsageKnown, out.CostUSD = u.InputTokens, u.OutputTokens, true, u.CostUSD
@@ -162,7 +189,9 @@ func flowSettlement(answer aiAnswer, err error) FlowAttemptSettlement {
 
 func flowAttemptError(err error) error {
 	switch apiCode(err) {
-	case "flow_budget_limit", "flow_budget_unsupported", "flow_concurrency_limit", "flow_time_limit", "flow_legacy_run", "attempt_replay_blocked", "invalid_request":
+	case "attempt_replay_blocked":
+		return errCallLost
+	case "flow_budget_limit", "flow_budget_unsupported", "flow_concurrency_limit", "flow_time_limit", "flow_legacy_run", "invalid_request":
 		return failf(apiCode(err), "the execution policy refused this model call")
 	}
 	return errors.Join(errFlowAttemptUnavailable, err)
