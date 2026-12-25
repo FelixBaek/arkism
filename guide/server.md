@@ -290,14 +290,18 @@ Rules and limits of v1:
   same `MEMORY_SESSION_ARCHIVE_KEY` when it is derived). The desktop app's
   backups carry the archive key, so they restore on their own.
 - To rotate the key-encryption key:
-  1. Set the new key as `MEMORY_KEK` and the old one as `MEMORY_KEK_PREVIOUS`
-     for the API and the worker, and restart both. If `MEMORY_KEK` was unset
-     until now, the old key is the derived one: keep
-     `MEMORY_SESSION_ARCHIVE_KEY` and leave `MEMORY_KEK_PREVIOUS` out.
+  1. Set the new key (`openssl rand -base64 32`) as `MEMORY_KEK` and the old
+     one as `MEMORY_KEK_PREVIOUS` for the API and the worker, and restart both.
+     If `MEMORY_KEK` was unset until now, the old key is the derived one: keep
+     `MEMORY_SESSION_ARCHIVE_KEY` and leave `MEMORY_KEK_PREVIOUS` out. In Docker
+     both keys go into `deploy/docker/.env`, and
+     `docker compose -f deploy/docker/compose.yaml up -d` restarts the two.
   2. Run `memoryd --rewrap-keys` with the same keys and `MEMORY_DATABASE_URL` on
-     the `arkism_init` connection. The server's own role, `arkism_app`, cannot
-     see the keys and is refused. Every encrypted space must be counted under
-     `rewrapped` or `current`, and `failed` must be 0.
+     the `arkism_init` connection. In Docker that is
+     `docker compose -f deploy/docker/compose.yaml run --rm --no-deps api memoryd --rewrap-keys`.
+     The server's own role, `arkism_app`, cannot see the keys and is refused.
+     Every encrypted space must be counted under `rewrapped` or `current`, and
+     `failed` must be 0.
   3. Remove `MEMORY_KEK_PREVIOUS`, restart the API and the worker, and open an
      encrypted space. Destroy the old key only after that, and keep it as long
      as you keep a backup made before the rotation: that backup opens only with

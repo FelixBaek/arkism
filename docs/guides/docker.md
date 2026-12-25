@@ -33,7 +33,7 @@ A server is three volumes and one file, and a restore needs all of them from the
 - `db`: the database,
 - `blobs`: the attached files. The API does not start without the folder its database was used with,
 - `secrets`: the passwords, the tokens and the archive key. Without that key nobody can open the saved session originals and the encrypted spaces again,
-- `deploy/docker/.env`: the password of the database.
+- `deploy/docker/.env`: the password of the database, and your `MEMORY_KEK` if you set one.
 
 For a backup every night, use the encrypted archive of [Backup and restore](../../guide/backup-restore.md#back-up-a-server-in-docker): it stops the server only for a few seconds, and [Restore into Docker](../../guide/backup-restore.md#restore-into-docker) brings it back. The way below copies the volumes as they are and stops the server while it copies. It is good before an upgrade, or to move the server to another computer with the same kind of processor. Run it in the repository folder; the copy goes next to that folder, not into it, because an image build reads everything in it:
 

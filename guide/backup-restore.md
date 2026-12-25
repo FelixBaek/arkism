@@ -40,7 +40,7 @@ docker cp arkism-api-1:/usr/local/bin/arkism /srv/arkism/bin/arkism
 (umask 077; docker cp arkism-api-1:/var/lib/arkism/secrets - > secrets.tar)   # the keys and tokens
 ```
 
-Move `secrets.tar` and `backup-recipient.key` away from the server. Every backup:
+Move `secrets.tar` and `backup-recipient.key` away from the server, and a copy of the line `MEMORY_KEK=` of `deploy/docker/.env` if you set one there. Every backup:
 
 ```bash
 set -eu
@@ -233,7 +233,7 @@ unadopted manifest, `--recovery-write-gate resume` for paused writes, and
 
 ### Restore into Docker
 
-This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env`, and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
+This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env` (and in it the `MEMORY_KEK` of the old server, if it had one), and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
 
 ```bash
 umask 077
