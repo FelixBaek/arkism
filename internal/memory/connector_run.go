@@ -4,7 +4,7 @@ package memory
 // items wait in the connector's queue and are read and stored one after another. A run saves its
 // progress every few seconds and stops when its time is up, and the next one goes on from there,
 // so a large first sync, a restart or a limit never starts it over. A dry run takes the same
-// steps on a copy that is never stored.
+// steps on a copy that is never stored; only a grant it renewed on the way is.
 //
 // Only one run works on a connector at a time (the lease on its record): the server and the
 // worker are two processes, and a provider may take a refresh token only once.
@@ -24,6 +24,8 @@ const (
 	connectorLease     = 3 * time.Minute
 	connectorStepMax   = 150 * time.Second
 	connectorSaveEvery = 3 * time.Second
+	// connectorRenewMax is how long renewing a grant may take, over and above its step.
+	connectorRenewMax  = 20 * time.Second
 	connectorLeasePoll = 250 * time.Millisecond
 	// connectorReadMax is how long a run reads on in one long text before it saves.
 	connectorReadMax = time.Minute
@@ -45,7 +47,7 @@ func (t connectorTimes) orDefault() connectorTimes {
 	return connectorTimes{answer: cmp.Or(t.answer, 10*time.Second), run: cmp.Or(t.run, time.Hour), turn: cmp.Or(t.turn, 5*time.Second)}
 }
 
-// ConnectorSyncInput runs a connector now; DryRun stores nothing.
+// ConnectorSyncInput runs a connector now; DryRun stores nothing it read.
 type ConnectorSyncInput struct {
 	Scope  Scope `json:"scope"`
 	DryRun bool  `json:"dry_run,omitempty"`
@@ -609,7 +611,12 @@ func (s *Service) callProvider(ctx context.Context, run *connectorRun, request f
 	return err
 }
 
+// renewConnectorGrant refreshes the run's grant when it must and stores it at once, on a dry run
+// too and whether or not the request is over: a provider may take a refresh token only once, so a
+// renewed grant that gets lost ends the connection.
 func (s *Service) renewConnectorGrant(ctx context.Context, run *connectorRun, force bool) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectorRenewMax)
+	defer cancel()
 	grant, changed, err := s.freshGrant(ctx, run.p, run.grant, force)
 	if err != nil || !changed {
 		return err
@@ -619,7 +626,22 @@ func (s *Service) renewConnectorGrant(ctx context.Context, run *connectorRun, fo
 		return err
 	}
 	run.grant, run.call.token, run.c.SealedToken, run.renewed = grant, grant.Access, sealed, time.Now()
-	return nil
+	stored := run.rec.Connector
+	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		stored = run.rec.Connector
+		r, err := tx.Get(ctx, colConnectors, run.scope, run.rec.ID)
+		if err != nil || r.Connector == nil || r.Connector.SealedToken != stored.SealedToken {
+			return err // no error: a person signed in again meanwhile, and that grant counts
+		}
+		c := r.Connector.clone()
+		c.SealedToken, r.Connector, stored = sealed, &c, &c
+		_, err = keepConnector(ctx, tx, r)
+		return err
+	})
+	if err == nil {
+		run.rec.Connector = stored
+	}
+	return err
 }
 
 // saveConnectorRun stores the run's progress and renews its lease; with end it closes the run and

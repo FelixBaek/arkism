@@ -25,9 +25,11 @@ type fakeDocs struct {
 	page     int // changes per answer; 0 gives all of them at once
 	limited  bool
 	expire   string         // an access token the API refuses as expired
+	once     string         // set: the one good refresh token ref-N, used up by its use; only acc-N is good with it
 	stale    string         // a feed cursor it no longer knows
 	fail     map[string]int // documents it answers with an error status
 	onRead   func(id string)
+	onToken  func() // before a renewed grant is handed out
 	grants   []url.Values
 	revoked  []string
 	accesses []string
@@ -76,7 +78,7 @@ func (f *fakeDocs) serve(w http.ResponseWriter, r *http.Request) {
 		case f.limited:
 			w.Header().Set("Retry-After", "120")
 			w.WriteHeader(http.StatusTooManyRequests)
-		case access == f.expire || !strings.HasPrefix(access, "acc-"):
+		case access == f.expire || !strings.HasPrefix(access, "acc-") || f.once != "" && access[4:] != f.once[4:]:
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/api/doc":
 			f.doc(w, r.URL.Query().Get("id"))
@@ -130,6 +132,20 @@ func (f *fakeDocs) token(w http.ResponseWriter, form url.Values) {
 	switch {
 	case form.Get("grant_type") == "authorization_code" && form.Get("code") == "good" && form.Get("code_verifier") != "":
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "acc-1", "refresh_token": "ref-1", "expires_in": 3600})
+	case form.Get("grant_type") == "refresh_token" && f.once != "":
+		if form.Get("refresh_token") != f.once {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		n := len(f.grants)
+		f.once = fmt.Sprintf("ref-%d", n)
+		if ready := f.onToken; ready != nil {
+			f.onToken = nil
+			f.mu.Unlock()
+			ready()
+			f.mu.Lock()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": fmt.Sprintf("acc-%d", n), "refresh_token": fmt.Sprintf("ref-%d", n), "expires_in": 3600})
 	case form.Get("grant_type") == "refresh_token" && form.Get("refresh_token") == "ref-1":
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "acc-2", "expires_in": 3600})
 	default:

@@ -557,6 +557,56 @@ func TestConnectorDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// A service may take a refresh token only once. So a renewed grant is stored as soon as it is
+// there: on a dry run, and also when the request ends while the service still answers.
+func TestConnectorKeepsARenewedGrant(t *testing.T) {
+	f, docs := scheduledConnector(t)
+	f.svc.connectorTimes = connectorTimes{}
+	putDocs(docs, "a")
+	docs.set(func() { docs.once, docs.expire = "ref-1", "acc-1" })
+	preview := func(ctx context.Context) error {
+		_, err := f.svc.SyncConnector(ctx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA, DryRun: true})
+		return err
+	}
+	before := storedConnector(t, f)
+	if err := preview(testCtx); err != nil {
+		t.Fatal(err)
+	}
+	after := storedConnector(t, f)
+	if after.SealedToken == before.SealedToken || after.Cursor != "" || len(after.Items) != 0 || after.LastSyncAt != nil {
+		t.Fatalf("after the dry run %+v", after)
+	}
+	docs.set(func() { docs.expire = "acc-2" })
+	if got := syncDocs(t, f); got.Stats != (ConnectorStats{Imported: 1}) {
+		t.Fatalf("the sync after it %+v", got)
+	}
+
+	ctx, cancel := context.WithCancel(testCtx)
+	docs.set(func() { docs.expire, docs.onToken = "acc-3", cancel })
+	if _ = preview(ctx); ctx.Err() == nil {
+		t.Fatal("the grant was not renewed")
+	}
+	docs.set(func() { docs.expire = "acc-4" })
+	if got := syncDocs(t, f); got.Stats != (ConnectorStats{}) {
+		t.Fatalf("after a request that ended %+v", got)
+	}
+
+	// A person who signs in again meanwhile has the newer grant.
+	var signedIn Connector
+	docs.set(func() {
+		docs.expire, docs.onToken = "acc-5", func() {
+			connectTestDocs(t, f)
+			signedIn = storedConnector(t, f)
+		}
+	})
+	if err := preview(testCtx); err != nil {
+		t.Fatal(err)
+	}
+	if now := storedConnector(t, f); now.SealedToken != signedIn.SealedToken || now.State != connectorConnected {
+		t.Fatalf("the new sign-in was overwritten: %+v", now)
+	}
+}
+
 // A model answer nobody can read is asked for again, but not for ever; a text that is dearer than
 // one text may be goes on with a new budget.
 func TestConnectorReadsLostAndDearTextsAgain(t *testing.T) {

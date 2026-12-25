@@ -90,7 +90,8 @@ and a scheduled connector goes on by itself (after a daily limit at 00:00 UTC).
 **Dry run.** `POST /v1/connectors/{provider}/sync` with `dry_run: true` takes
 the same steps for about ten seconds and lists what a run would import, update
 or remove (titles, links, sizes); `more` says that there is more. It stores
-nothing and keeps the cursor. It still calls the provider.
+nothing it read and keeps the cursor. It still calls the provider, and a grant
+the provider renewed on the way is kept.
 
 ## API
 
