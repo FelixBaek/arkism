@@ -55,11 +55,16 @@ func inFolder(task, cwd string) string {
 	return task + "\n\n작업 폴더: " + cwd
 }
 
+const askRunes = 20000 // the longest question the server takes (crewAssistPrompt)
+
 // askExpert posts a try assist and waits for its answer; an expert that works by a workflow runs it (tryAgent).
 // The same requestID asks once: a caller that lost the first answer gets the same question back.
 func askExpert(handle, task string, wait float64, requestID string) (map[string]any, error) {
+	if n := len([]rune(task)); n > askRunes { // the expert would answer a cut question as if it were the whole one
+		return nil, crewErr(fmt.Sprintf("할 일이 너무 길어요. 지금 %d자인데 %d자까지 보낼 수 있어요", n, askRunes))
+	}
 	body := host.Obj{{Key: "scope", Value: scope()},
-		{Key: "assist", Value: host.Obj{{Key: "kind", Value: "try"}, {Key: "expert", Value: handle}, {Key: "prompt", Value: clipRunes(task, 20000)}}}}
+		{Key: "assist", Value: host.Obj{{Key: "kind", Value: "try"}, {Key: "expert", Value: handle}, {Key: "prompt", Value: task}}}}
 	if requestID != "" {
 		sum := sha256.Sum256([]byte(requestID))
 		body = append(body, host.KV{Key: "request_id", Value: hex.EncodeToString(sum[:16])}) // the form this route takes

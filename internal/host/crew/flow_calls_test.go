@@ -253,6 +253,29 @@ func TestAtCallOfAnExpertOnAConnectionAsksTheExpert(t *testing.T) {
 	}
 }
 
+// A question longer than the server takes is refused: an answer to the first part of it would look like a whole one.
+func TestAnOverlongQuestionToAnExpertIsNotCut(t *testing.T) {
+	var asked []string
+	patch(t, &apiPost, func(_ string, body any, _ time.Duration) (map[string]any, error) {
+		asked = append(asked, pyStr(obj(obj(plain(t, body))["assist"])["prompt"]))
+		return map[string]any{"id": "assist-1", "crew_assist": map[string]any{"status": "pending"}}, nil
+	})
+	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) {
+		return map[string]any{"supported": false, "unsupported": []any{"id-검토:backend"}}, nil
+	})
+	ask := func(task string) error {
+		_, err := startWorkflowRequest("@검토", task, 0, "", "event-5", func(string) (map[string]any, error) { return atFixture("agent", "검토", nil), nil })
+		return err
+	}
+	long := strings.Repeat("가", 20000)
+	if err := ask(long); err != nil || len(asked) != 1 || asked[0] != long {
+		t.Fatal("the longest question the server takes", err)
+	}
+	if err := ask(long + "나"); err == nil || !strings.Contains(err.Error(), "20001자") || len(asked) != 1 {
+		t.Fatal("a longer one was cut and asked", err)
+	}
+}
+
 func TestFlowChildApprovalRetainsParentDecisionIdentity(t *testing.T) {
 	waiting := map[string]any{"node_id": "delegate", "kind": "child", "child_run_id": "child-1", "child_kind": "workflow", "child_revision": 3, "decision_kind": "approval", "question": "진행할까요?"}
 	rec := runRec("waiting", waiting, nil, "", 7)
