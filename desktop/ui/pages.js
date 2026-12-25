@@ -1616,8 +1616,8 @@ window.ArkismPages = (ctx) => {
     try { saved = localStorage.getItem(AG_KEY); } catch (_) { /* storage off: the default */ }
     set(saved ?? AG_DEFAULT, false);
     let start = null;
-    h.addEventListener("pointerdown", (e) => { start = { x: e.clientX, w: detail.getBoundingClientRect().width || w }; h.setPointerCapture(e.pointerId); h.classList.add("on"); e.preventDefault(); });
-    h.addEventListener("pointermove", (e) => { if (start) set(start.w + start.x - e.clientX, false); }); // dragging left widens the column
+    h.addEventListener("pointerdown", (e) => { const px = detail.getBoundingClientRect().width; start = { x: e.clientX, w: detail.offsetWidth || w, zoom: px / detail.offsetWidth || 1 }; h.setPointerCapture(e.pointerId); h.classList.add("on"); e.preventDefault(); });
+    h.addEventListener("pointermove", (e) => { if (start) set(start.w + (start.x - e.clientX) / start.zoom, false); }); // dragging left widens the column
     const end = () => { if (!start) return; start = null; h.classList.remove("on"); set(w, true); };
     h.addEventListener("pointerup", end);
     h.addEventListener("pointercancel", end);

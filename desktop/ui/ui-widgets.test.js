@@ -659,6 +659,58 @@ test("Ctrl +, Ctrl − and Ctrl 0 zoom any screen; other keys pass", () => {
   assert.equal(key(document.body, "=", { ctrlKey: true, altKey: true }).defaultPrevented, false);
 });
 
+test("a zoomed page counts the room it has left: rules for narrow windows and sizes in vw/vh follow the zoom", () => {
+  const look = window.ArkismLook, rule = (css) => ({ style: { cssText: css } }), when = (text, ...rules) => ({ media: { mediaText: text }, cssRules: rules });
+  const drawer = rule("width: min(480px, 100vw);"), frame = rule("height: 100dvh; max-height: calc(100vh - 32px);");
+  const narrow = when("(max-width: 1180px)", drawer), wide = when("(min-width: 1181px) and (max-width: 1560px)"), dark = when("(prefers-color-scheme: dark)");
+  const texts = () => [narrow, wide, dark].map((r) => r.media.mediaText).concat([drawer, frame].map((r) => r.style.cssText));
+  document.styleSheets = [{ get cssRules() { throw new Error("not loaded"); } }, { cssRules: [frame, narrow, wide, dark] }];
+  try {
+    const written = texts();
+    look.set({ zoom: 1.6 });
+    assert.deepEqual(texts(), ["(max-width: 1888px)", "(min-width: 1889px) and (max-width: 2496px)", "(prefers-color-scheme: dark)",
+      "width: min(480px, 62.5vw);", "height: 62.5dvh; max-height: calc(62.5vh - 32px);"]);
+    for (const zoom of [1.3, 0.7, 1.1]) look.set({ zoom });
+    look.set({ theme: "dark" });
+    assert.equal(narrow.media.mediaText, "(max-width: 1298px)", "only a new zoom writes them again");
+    look.set({ theme: "light", zoom: 1 });
+    assert.deepEqual(texts(), written, "back at 100% they are as the sheet has them");
+  } finally { look.set({ theme: "light", zoom: 1 }); delete document.styleSheets; }
+});
+
+test("in a zoomed page a list opens at its field, the right-click menu at the pointer, and a popup follows the drag", () => {
+  add(`<select id="z"><option>가</option><option>나</option></select><input id="zf"><dialog id="zd"><div class="dialog-head"><span id="zh">제목</span></div></dialog>`);
+  // 160%: a box is drawn 1.6 times as large as its own pixels, 1.6 times as far from the corner
+  const proto = window.Element.prototype, rect = Object.getOwnPropertyDescriptor(proto, "getBoundingClientRect"), width = Object.getOwnPropertyDescriptor(proto, "offsetWidth");
+  const own = (n) => n._rect || { left: parseFloat(n.style.left) || 0, top: parseFloat(n.style.top) || 0, width: 200, height: 100 };
+  proto.getBoundingClientRect = function () { const r = own(this), [left, top, w, h] = [r.left, r.top, r.width, r.height].map((v) => v * 1.6); return { left, top, width: w, height: h, right: left + w, bottom: top + h }; };
+  Object.defineProperty(proto, "offsetWidth", { configurable: true, get() { return own(this).width; } });
+  try {
+    window.innerWidth = 1280; window.innerHeight = 800; // 800 by 500 of the page's own pixels
+    const z = $("#z");
+    z._rect = { left: 300, top: 100, width: 240, height: 30 };
+    fire(z, "pointerdown", { button: 0 });
+    const pop = $(".combo-pop");
+    assert.deepEqual([pop.style.left, pop.style.top, pop.style.minWidth], ["300px", "134px", "240px"], "under the field, as wide as it");
+    fire(z, "pointerdown", { button: 0 });
+    z._rect = { left: 700, top: 450, width: 90, height: 30 };
+    fire(z, "pointerdown", { button: 0 });
+    assert.equal(pop.style.left, "592px", "kept inside the window");
+    assert.equal(pop.style.maxHeight, "320px", "above the field, where there is room");
+    fire(z, "pointerdown", { button: 0 });
+    fire($("#zf"), "contextmenu", { clientX: 640, clientY: 320 });
+    const menu = $(".ctx-menu");
+    assert.deepEqual([parseFloat(menu.style.left) * 1.6, parseFloat(menu.style.top) * 1.6].map(Math.round), [640, 320]);
+    key(menu, "Escape");
+    const zd = $("#zd"); zd._rect = { left: 100, top: 100, width: 400, height: 200 }; zd.showModal();
+    fire($("#zh"), "pointerdown", { button: 0, clientX: 200, clientY: 180, pointerId: 1 });
+    fire(zd.querySelector(".dialog-head"), "pointermove", { clientX: 240, clientY: 212 });
+    assert.equal(zd.style.translate, "25px 20px", "40 and 32 pixels of the window");
+    fire(zd.querySelector(".dialog-head"), "pointerup", { clientX: 240, clientY: 212 });
+    zd.close();
+  } finally { Object.defineProperty(proto, "getBoundingClientRect", rect); Object.defineProperty(proto, "offsetWidth", width); }
+});
+
 test("with no saved language the first supported system language wins, else Korean", () => {
   const look = window.ArkismLook, nav = window.navigator, was = [nav.languages, nav.language];
   const sys = (languages, language = languages[0]) => { nav.languages = languages; nav.language = language; return look.get().lang; };

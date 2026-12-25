@@ -106,7 +106,7 @@ window.ArkismShell = (ctx) => {
       const on = line.scrollWidth > line.clientWidth && line.querySelector(".active");
       if (!on) return;
       const a = on.getBoundingClientRect(), b = line.getBoundingClientRect();
-      if (a.left < b.left || a.right > b.right) line.scrollLeft += a.left - b.left - 24;
+      if (a.left < b.left || a.right > b.right) line.scrollLeft += (a.left - b.left) / (b.width / line.offsetWidth || 1) - 24; // (look.js zooms the page)
     });
     const watch = new MutationObserver(reveal);
     ["#controls", "#chips"].forEach((id) => watch.observe($(id), { childList: true }));
@@ -121,12 +121,12 @@ window.ArkismShell = (ctx) => {
   }));
   // 메뉴 접기: the rail folds to icons (remembered on this PC). Narrow windows always get the folded rail, without the button.
   const FOLD = "arkism.rail.folded";
-  const narrow = window.matchMedia?.("(max-width: 1000px)");
+  const narrow = () => !!window.matchMedia?.(`(max-width: ${1000 * (window.ArkismLook?.get().zoom || 1)}px)`).matches; // as look.js fits the sheets
   const toggle = $("#rail-toggle");
   let folded = false;
   try { folded = localStorage.getItem(FOLD) === "1"; } catch (_) { /* storage off: start open */ }
   const fold = () => {
-    const small = !!narrow?.matches;
+    const small = narrow();
     document.documentElement.classList.toggle("rail-collapsed", folded || small);
     toggle.hidden = small;
     const label = folded ? "메뉴 펼치기" : "메뉴 접기";
@@ -139,7 +139,8 @@ window.ArkismShell = (ctx) => {
     try { localStorage.setItem(FOLD, folded ? "1" : "0"); } catch (_) { /* this window only */ }
     fold();
   });
-  narrow?.addEventListener?.("change", fold);
+  window.addEventListener("resize", fold);
+  window.addEventListener("arkism-look", fold);
   fold();
   // The dot next to the logo is the server connection; clicking it shows the details.
   const card = $("#status-card");

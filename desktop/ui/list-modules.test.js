@@ -315,6 +315,26 @@ test("long lists draw a window of rows with spacers, measure heights and clear t
   list.clear();
 });
 
+test("in a zoomed page a long list still draws the rows in sight", async () => {
+  const { createVirtualList } = await import("./modules/virtualList.mjs");
+  const list = createVirtualList(), rect = dom.Element.prototype.getBoundingClientRect;
+  const scrollport = document.createElement("main"); Object.assign(scrollport, { clientHeight: 760, clientWidth: 400, clientTop: 0, offsetWidth: 400 });
+  const container = document.createElement("section"); scrollport.append(container); document.body.replaceChildren(scrollport);
+  try {
+    for (const zoom of [1.6, 0.8]) {
+      // the rows start 40 pixels down the page, which is drawn zoom times as large
+      dom.Element.prototype.getBoundingClientRect = function () { return { top: this === scrollport ? 0 : (40 - scrollport.scrollTop) * zoom, height: 0, width: 400 * zoom }; };
+      observers.length = 0;
+      list.mount({ container, scrollport, items: rows(400), row, key: `zoom ${zoom}`, threshold: 10 });
+      scrollport.scrollTop = 40 + 76 * 200;
+      scrollport.dispatchEvent(new dom.Event("scroll"));
+      await dom.flush();
+      const drawn = container.querySelectorAll(".virtual-item").map((n) => Number(n.dataset.virtualIndex));
+      assert.deepEqual([drawn[0], drawn.at(-1)], [194, 217], `at ${zoom * 100}%`);
+    }
+  } finally { dom.Element.prototype.getBoundingClientRect = rect; list.clear(); }
+});
+
 test("catalog ensure opens the current page once and redraws after a failure", async () => {
   const { createCatalogQuery } = await import("./modules/catalogQuery.mjs");
   const state = { server: "s", scope: {}, connection: { generation: 1 }, view: "memories", memTab: "active", kind: "all", sort: "recent" };

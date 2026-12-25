@@ -257,6 +257,14 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   grip.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
   assert.equal(grip.getAttribute("aria-valuenow"), "496");
   assert.equal(window.localStorage.getItem("arkism.agentsDetailWidth"), "496");
+  // dragged in a page zoomed to 160%: the border stays under the pointer
+  const side = app.$("#detail"); side._rect = { left: 0, top: 0, width: 768, height: 100 };
+  Object.defineProperty(side, "offsetWidth", { value: 480, configurable: true });
+  app.dom.fire(grip, "pointerdown", { clientX: 700, pointerId: 1 });
+  app.dom.fire(grip, "pointermove", { clientX: 620 });
+  app.dom.fire(grip, "pointerup", { clientX: 620 });
+  assert.equal(grip.getAttribute("aria-valuenow"), "530", "80 of the window's pixels are 50 of the page's");
+  delete side._rect; delete side.offsetWidth;
   grip.dispatchEvent(new window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
   assert.equal(grip.getAttribute("aria-valuenow"), "360");
   assert.match(rowSub("DeepSeek"), /^키 1 · 모델 \d+개 켜짐$/);

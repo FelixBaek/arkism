@@ -173,7 +173,7 @@
     if (!dlg || dlg.classList.contains("popout-root") || ev.target.closest(SKIP)) return;
     // "-80px 0px" reads back as "-80px": a missing y is 0 (NaN here froze the popup after a sideways or top-clamped drag)
     const [x0 = 0, y0 = 0] = (dlg.style.translate || "0px").split(" ").map((v) => parseFloat(v) || 0);
-    const sx = ev.clientX, sy = ev.clientY, r = dlg.getBoundingClientRect();
+    const sx = ev.clientX, sy = ev.clientY, r = dlg.getBoundingClientRect(), zoom = r.width / dlg.offsetWidth || 1; // (look.js)
     const barH = () => document.getElementById("window-bar")?.hidden === false ? 32 : 0;
     const out = (e) => e.clientX < 0 || e.clientY < 0 || e.clientX > innerWidth || e.clientY > innerHeight;
     try { head.setPointerCapture(ev.pointerId); } catch { /* the pointer is already gone */ }
@@ -182,7 +182,7 @@
       // keep at least 48px of the head on screen so it can always be grabbed again
       const dx = Math.min(innerWidth - 48 - r.left, Math.max(48 - r.right, e.clientX - sx));
       const dy = Math.min(innerHeight - 48 - r.top, Math.max(barH() - r.top, e.clientY - sy)); // never under the 창 버튼 strip
-      dlg.style.translate = `${x0 + dx}px ${y0 + dy}px`;
+      dlg.style.translate = `${x0 + dx / zoom}px ${y0 + dy / zoom}px`;
     };
     const up = (e) => {
       head.removeEventListener("pointermove", move); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up);
