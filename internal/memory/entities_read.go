@@ -284,7 +284,7 @@ func (s *Service) entityMemoryRef(ctx context.Context, token string, scope Scope
 	}
 	ref := EntityMemoryRef{ID: r.ID, Kind: r.Kind, Relation: m.Relation, EventAt: m.EventAt}
 	for _, name := range append([]string{e.Name}, e.Aliases...) {
-		if hit, ok := usageSearchSnippet("", r.Text, name); ok {
+		if hit, ok := usageSearchSnippet("", r.Text, name, false); ok {
 			ref.Snippet = hit.Snippet
 			break
 		}

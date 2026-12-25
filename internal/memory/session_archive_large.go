@@ -231,11 +231,13 @@ type archiveTextObserver struct {
 	prefixTail             []byte
 	candidate              bool
 	candidateOffset        int
+	privateAt              int                // where the first <private> tag starts, -1 while none was seen
+	markerTail             []byte             // the end of the last block, for a tag that crosses into the next
 	entropy                secretscan.Scanner // the unnamed half of containsSecret, fed once per block
 }
 
 func newArchiveTextObserver(r io.Reader, query string, offset, limit int, direct bool) *archiveTextObserver {
-	o := &archiveTextObserver{source: r, query: []byte(query), start: offset, limit: limit, direct: direct, output: make([]byte, 0, limit)}
+	o := &archiveTextObserver{source: r, query: []byte(query), start: offset, limit: limit, direct: direct, output: make([]byte, 0, limit), privateAt: -1}
 	o.input = bufio.NewReaderSize(o, 32<<10)
 	if !direct && query == "" {
 		o.found = true
@@ -260,6 +262,7 @@ func (o *archiveTextObserver) Read(dst []byte) (int, error) {
 		o.prefixTail = append(o.prefixTail[:0], edge[max(0, len(edge)-archiveSecretOverlap):]...)
 	}
 	base := o.total
+	o.findPrivate(data, base)
 	if !o.found && o.direct && o.start >= base && o.start < base+n {
 		o.found = true
 		o.invalid = !utf8.RuneStart(data[o.start-base])
@@ -290,6 +293,16 @@ func (o *archiveTextObserver) Read(dst []byte) (int, error) {
 		}
 	}
 	return n, err
+}
+func (o *archiveTextObserver) findPrivate(data []byte, base int) {
+	if o.direct || o.privateAt >= 0 {
+		return
+	}
+	edge := append(append([]byte(nil), o.markerTail...), data...)
+	if at := bytes.Index(bytes.ToLower(edge), []byte(privateMarker)); at >= 0 {
+		o.privateAt = base - len(o.markerTail) + at
+	}
+	o.markerTail = append(o.markerTail[:0], edge[max(0, len(edge)-len(privateMarker)+1):]...)
 }
 func (o *archiveTextObserver) findQuery(data []byte, base int) {
 	// Include enough of the old block to recognize a match crossing the edge.
@@ -359,6 +372,8 @@ func (s *Service) archiveLargeMessage(ctx context.Context, h Record, ref Archive
 	ref.SHA256 = h.SessionArchive.SHA256
 	ref.MessageSHA256 = digest
 	view := ArchiveMessageView{Ref: ref, Role: role, Text: string(observe.output), TextOffset: observe.start, RawBytes: rec.rawBytes, Authority: AuthorityDataOnly}
+	// A tag before the window may still be open in it, which the window does not tell.
+	view.private = observe.privateAt >= 0 && observe.privateAt < observe.start
 	end := observe.start + len(observe.output)
 	if end < observe.total {
 		view.NextOffset = &end
