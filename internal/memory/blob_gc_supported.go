@@ -11,20 +11,18 @@ import (
 	"strings"
 )
 
-// CollectBlobGarbage never detaches artifacts: live references always win.
-// CollectBlobGarbage is internal, global storage housekeeping only. Never
-// exposed by scoped CRUD.
-func (s *Service) CollectBlobGarbage(ctx context.Context, token string) (BlobGCResult, error) {
-	var result BlobGCResult
+// blobPermit checks that token may clean up the file store. The returned check runs before every
+// removal: it asks again and writes the audit row.
+func (s *Service) blobPermit(ctx context.Context, token string) (func() error, error) {
 	actor, err := s.authorize(ctx, token, "maintain:blobs", blobScope(), "storage", "")
 	if err != nil {
-		return result, err
+		return nil, err
 	}
 	if actor.Role != "service" {
-		return result, ErrDenied
+		return nil, ErrDenied
 	}
 	runID := "blob-gc-" + ID()
-	permit := func() error {
+	return func() error {
 		d, e := s.authorize(ctx, token, "maintain:blobs", blobScope(), "storage", "")
 		if e != nil {
 			return e
@@ -35,6 +33,49 @@ func (s *Service) CollectBlobGarbage(ctx context.Context, token string) (BlobGCR
 		return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 			return audit(ctx, tx, blobScope(), actor.PrincipalID, "maintain:blobs", runID)
 		})
+	}, nil
+}
+
+// CollectReleasedBlobs removes one page of the files that no attachment uses any more, as a deleted space
+// leaves them, and returns where the next page starts ("" after the last). The worker runs it. It asks the
+// database and not the folder, and locks the folder for one file at a time, so an upload never waits long.
+// A file on legal hold stays, and one that fails does not keep the others.
+func (s *Service) CollectReleasedBlobs(ctx context.Context, token, after string) (string, error) {
+	if s.BlobDirectory == "" { // this server keeps no files
+		return "", nil
+	}
+	digests, err := s.Repo.BlobGCBatch(ctx, after)
+	if err != nil || len(digests) == 0 {
+		return "", err
+	}
+	permit, err := s.blobPermit(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	var failed error
+	for _, digest := range digests {
+		if err = permit(); err == nil {
+			err = s.withBlobs(ctx, func(b *lockedBlobs) error { return b.collect(s.Repo, digest) })
+		}
+		if ctx.Err() != nil {
+			return after, ctx.Err()
+		}
+		if err != nil && !errors.Is(err, ErrConflict) && failed == nil {
+			failed = err
+		}
+		after = digest
+	}
+	return after, failed
+}
+
+// CollectBlobGarbage never detaches artifacts: live references always win.
+// CollectBlobGarbage is internal, global storage housekeeping only. Never
+// exposed by scoped CRUD.
+func (s *Service) CollectBlobGarbage(ctx context.Context, token string) (BlobGCResult, error) {
+	var result BlobGCResult
+	permit, err := s.blobPermit(ctx, token)
+	if err != nil {
+		return result, err
 	}
 	err = s.withBlobs(ctx, func(b *lockedBlobs) error {
 		// shortcut: one streaming pass under the shared flock; schedule off-peak.
@@ -64,9 +105,13 @@ func (s *Service) CollectBlobGarbage(ctx context.Context, token string) (BlobGCR
 			if e != nil {
 				return e
 			}
-			if count > 0 {
-				blob, e := s.Repo.Get(ctx, colBlobs, blobScope(), digest)
-				if e != nil || blob.Kind != "blob" || blob.Status != statusActive || blob.Blob == nil || blob.Blob.References != count {
+			blob, e := s.Repo.Get(ctx, colBlobs, blobScope(), digest)
+			if e != nil && !errors.Is(e, ErrNotFound) {
+				return e
+			}
+			// The count kept with the file includes spaces that this worker has no right to see.
+			if count > 0 || blob.Blob != nil && blob.Blob.References > 0 {
+				if blob.Kind != "blob" || blob.Status != statusActive || blob.Blob == nil || blob.Blob.References < count {
 					return ErrUnavailable
 				}
 				result.ReferencedFiles++
@@ -75,7 +120,9 @@ func (s *Service) CollectBlobGarbage(ctx context.Context, token string) (BlobGCR
 			if e = permit(); e != nil {
 				return e
 			}
-			if e = b.collect(s.Repo, digest); e != nil {
+			if e = b.collect(s.Repo, digest); errors.Is(e, ErrConflict) {
+				return nil // on legal hold: the file stays
+			} else if e != nil {
 				return e
 			}
 			result.CollectedBlobs++

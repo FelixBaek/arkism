@@ -23,6 +23,9 @@ func (s *Service) CheckBlobStorage(context.Context) error {
 	return ErrUnavailable
 }
 
+func (s *Service) CollectReleasedBlobs(context.Context, string, string) (string, error) {
+	return "", nil
+}
 func (s *Service) CollectBlobGarbage(context.Context, string) (BlobGCResult, error) {
 	return BlobGCResult{}, ErrUnavailable
 }

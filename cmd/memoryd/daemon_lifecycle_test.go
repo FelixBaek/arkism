@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/memory"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,56 @@ func TestDaemonBlobMaintenance(t *testing.T) {
 	weak, _ := memory.NewPrincipalToken()
 	if _, code := runDaemon(t, db.env("MEMORY_BLOB_DIRECTORY", blobs, "MEMORY_WORKER_TOKEN", weak), "-collect-blobs"); code != 1 {
 		t.Fatal("collect without permission", code)
+	}
+}
+
+// A deleted space leaves its files without any use; the worker removes them by itself, but not while a
+// restore is under review.
+func TestDaemonWorkerRemovesTheFilesOfADeletedSpace(t *testing.T) {
+	db := newTestDB(t, true)
+	blobs := filepath.Join(t.TempDir(), "blobs")
+	if err := os.Mkdir(blobs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pg, err := memory.NewPostgres(ctx, db.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
+	auth, err := memory.NewPostgresAuthorizer(pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &memory.Service{Repo: pg, Auth: auth, BlobDirectory: blobs}
+	owner, _ := memory.NewPrincipalToken()
+	if err = pg.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: "owner", Role: "human", Token: owner,
+		OrganizationID: "default", ProjectID: "trash", Actions: []string{"*", "as_user:*"}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx = memory.ContextWithPostgresToken(ctx, owner)
+	space, now := memory.Scope{WorkspaceID: "default", ProjectID: "trash"}, time.Now().UTC()
+	body := []byte("attachment of a deleted space")
+	if _, err = svc.IngestFile(ctx, owner, memory.FileIngestInput{
+		Source:   memory.CreateInput{Scope: space, Kind: "document", OriginProduct: "brain", SourceRef: "fixture/source", CollectedAt: &now},
+		Artifact: memory.FileArtifactSpec{Kind: "code", MIME: "text/plain"},
+	}, body); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.DeleteSpace(ctx, owner, space, "trash"); err != nil {
+		t.Fatal(err)
+	}
+	gone := func(string) bool {
+		_, err := os.Lstat(filepath.Join(blobs, memory.ContentHash(string(body))))
+		return os.IsNotExist(err)
+	}
+	env := db.env("MEMORY_BLOB_DIRECTORY", blobs, "MEMORY_EMBEDDER", "none")
+	iterated := func(stderr string) bool { return strings.Contains(stderr, "memory worker iteration") }
+	if code := serveUntilSIGTERM(t, env, iterated, "-worker", "-recovery", "-log-level", "debug"); code != 0 || gone("") {
+		t.Fatal("worker of a server under review", code, gone(""))
+	}
+	if code := serveUntilSIGTERM(t, env, gone, "-worker"); code != 0 {
+		t.Fatal("worker", code)
 	}
 }
 
