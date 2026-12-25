@@ -1,9 +1,11 @@
-"""deploy/docker/entrypoint.sh against fake programs: no Docker, no database.
+"""deploy/docker/entrypoint.sh, the embed service of compose.yaml and tools/audit_retention.sh against fake programs: no Docker, no database.
 
 Fake memoryd, memory-principal, psql and pg_isready come first on PATH; the fake memory-principal
 keeps each principal's current token in a file, with the same refusals as the real one.
 """
+import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -198,6 +200,46 @@ class DockerEntrypoint(unittest.TestCase):
         before = (self.fake / "grants").read_text()
         self.setup_stack()
         self.assertEqual((self.fake / "grants").read_text(), before)
+
+    def test_retention_runs_as_the_schema_owner_and_only_previews_by_default(self):
+        self.setup_stack()
+        for args, mode in ((["retention"], "preview"), (["retention", "execute"], "execute")):
+            self.assertEqual(self.run_role(*args).returncode, 0)
+            self.assertIn(f"-audit-expiry {mode} token= url=postgres//arkism_init", (self.fake / "memoryd").read_text())
+
+    def test_the_retention_script_works_with_this_image_and_passes_every_setting(self):
+        config, bin_ = self.root / "srv/config", self.root / "bin"
+        config.mkdir(parents=True)
+        (config / "init.url").write_text("postgres://arkism_init:x@db/arkism\n", newline="\n")
+        (config / "image").write_text("arkism-server\n", newline="\n")
+        # `docker run --rm --network host --env-file FILE IMAGE ARGS...` runs the image's entrypoint.
+        (bin_ / "docker").write_text('#!/bin/sh\ncp "$6" "$FAKE/env"; shift 7; exec "$FAKE_SH" "$ENTRY" "$@"\n', newline="\n")
+        (bin_ / "docker").chmod(0o755)
+        env = {**self.env, "ARKISM_ROOT": (self.root / "srv").as_posix(), "FAKE_SH": Path(SH).stem, "ENTRY": SCRIPT.as_posix(),
+               "ARKISM_LLM_TRACE_RETENTION_DAYS": "0", "ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS": "7"}
+        r = subprocess.run([SH, str(ROOT / "tools/audit_retention.sh"), "execute"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        passed = (self.fake / "env").read_text().splitlines()
+        self.assertIn("ARKISM_LLM_TRACE_RETENTION_DAYS=0", passed)
+        self.assertIn("ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS=7", passed)
+        self.assertIn("MEMORY_AUDIT_RETENTION_DAYS=30", passed)
+        self.assertIn("-audit-expiry execute", (self.fake / "memoryd").read_text())
+        self.assertEqual(list(config.glob(".audit-env.*")), [])
+
+    def test_the_embed_service_downloads_no_model_when_search_by_meaning_is_off(self):
+        compose = (ROOT / "deploy/docker/compose.yaml").read_text(encoding="utf-8")
+        embed = compose[compose.index("  embed:\n"):compose.index("  setup:\n")].replace("$$", "$")
+        start = json.loads(re.search(r"entrypoint: (\[.*\])", embed)[1])[2]
+        check = json.loads(re.search(r"test: (\[.*\])", embed)[1])[1]
+        ollama = self.root / "bin/ollama"
+        ollama.write_text('#!/bin/sh\necho "$1" >> "$FAKE/ollama"\n[ "$1" != show ]\n', newline="\n")
+        ollama.chmod(0o755)
+        for embedder, called, healthy in (("none", {"serve"}, True), ("ollama", {"serve", "list", "pull"}, False)):
+            (self.fake / "ollama").unlink(missing_ok=True)
+            env = {**self.env, "ARKISM_EMBEDDER": embedder}
+            subprocess.run([SH, "-c", start], env=env, timeout=60)
+            self.assertEqual(set((self.fake / "ollama").read_text().split()), called)
+            self.assertEqual(subprocess.run([SH, "-c", check], env=env, timeout=60).returncode == 0, healthy)
 
 
 if __name__ == "__main__":
