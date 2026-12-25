@@ -775,7 +775,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			// one step is one external task: workers or retries would start more of them under one key
 			return result{}, failf("bad_config", "외부 연결(%s)로 도는 단계는 함께 일하기·다시 시도를 쓸 수 없어요", b)
 		}
-		s.Backend = b
+		s.Backend, s.Model = b, cmp.Or(c["model"], x.item.Crew.Model) // the default is a model of the local tools: a connection runs its own
 		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d", x.run.ID, n.ID, x.state(n.ID).Runs),
 			"workflow_id": x.item.ID, "step_id": n.ID, "expert_id": c["expert"]}
 	}

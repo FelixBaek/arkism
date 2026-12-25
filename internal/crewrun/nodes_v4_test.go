@@ -149,6 +149,36 @@ func TestExpertNodeOnBackendCarriesStepKey(t *testing.T) {
 	}
 }
 
+// The engine's default model belongs to the tools of this computer: a connection runs its own model unless the step, its
+// expert or the workflow names one. Without a model choice it would refuse the default as a model somebody picked.
+func TestBackendStepSendsOnlyANamedModel(t *testing.T) {
+	for _, c := range []struct {
+		name, step, expert, workflow, want string
+		kv                                 []string
+	}{
+		{name: "ai step, no model", step: "ai", kv: []string{"backend", "mine"}},
+		{name: "expert, no model", step: "expert"},
+		{name: "the step's model", step: "ai", kv: []string{"backend", "mine", "model", "glm-5"}, workflow: "sonnet 5", want: "glm-5"},
+		{name: "the expert's model", step: "expert", expert: "haiku 4.5", workflow: "sonnet 5", want: "haiku 4.5"},
+		{name: "the workflow's model", step: "expert", workflow: "sonnet 5", want: "sonnet 5"},
+		{name: "a local step", step: "expert", kv: []string{"backend", "local"}, want: "opus 5.5"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ex := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Backend: "mine", Model: c.expert}}
+			w := wf("w", &Graph{Nodes: []Node{node("start", "start"),
+				node("a", c.step, append([]string{"expert", "ex1", "access", "read", "goal", "조사"}, c.kv...)...), node("end", "end")},
+				Edges: []Edge{edge("start", "a"), edge("a", "end")}})
+			w.Crew.Model = c.workflow
+			e := testEngine(t, newFakeStore(ex, w))
+			log := fakeAI(t, e)
+			r := runOnce(t, e, "w", nil)
+			if got := specs(t, log); r.State.Status != "succeeded" || len(got) != 1 || got[0].Model != c.want {
+				t.Fatalf("%s: model wanted %q, sent %+v", r.State.Status, c.want, got)
+			}
+		})
+	}
+}
+
 // The run record keeps each backend step's trace (names and ids only), done or failed, and a step's start marks it so
 // Discord can tell a long external step from a stuck run.
 func TestBackendStepTraceOnRunRecord(t *testing.T) {
