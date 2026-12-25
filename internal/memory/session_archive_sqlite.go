@@ -212,13 +212,9 @@ func archiveSQLiteSearchRow(ctx context.Context, db *sqlite.Conn, reader *archiv
 			if containsSecret(text) {
 				out.Secrets++
 			} else if at := archiveQueryAt(text, query); at >= 0 {
-				begin := max(0, at-256)
-				for begin > 0 && !utf8.RuneStart(text[begin]) {
-					begin--
-				}
 				ref := cursor.Ref
 				ref.MessageSHA256 = archiveSQLiteMessageHash(idx, kind, status, format, role, payload)
-				out.Items = append(out.Items, archiveTextView(ref, role, text, begin, 4096, len(payload)))
+				out.Items = append(out.Items, archiveSearchView(ref, role, text, query, at, len(payload)))
 			}
 		}
 	}

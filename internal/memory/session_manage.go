@@ -34,6 +34,7 @@ const (
 	// sessionTranscriptMaxPages bounds how many reader pages one archive export walks.
 	sessionTranscriptMaxPages = 400
 	sessionPrivateMark        = "[비공개]"
+	privateMarker             = "<private" // in lower case
 )
 
 var (
@@ -42,7 +43,9 @@ var (
 )
 
 // hasPrivateMarker: text holds a <private> span; such text is never stored.
-func hasPrivateMarker(text string) bool { return strings.Contains(strings.ToLower(text), "<private") }
+func hasPrivateMarker(text string) bool {
+	return strings.Contains(strings.ToLower(text), privateMarker)
+}
 
 // redactSessionPrivate masks every <private> span; an unclosed tag hides the rest.
 // Same rule as the host capture (internal/host/capture/capture_private.go).

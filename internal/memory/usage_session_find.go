@@ -94,8 +94,12 @@ func (s *Service) groupUsageSearchHits(ctx context.Context, in UsageSessionSearc
 		if row == nil || in.Agent != "" && row.UsageSession.Agent != in.Agent || in.Project != "" && row.UsageSession.Project != in.Project {
 			continue
 		}
-		hit, ok := usageSearchSnippet(it.Role, it.Text, q)
-		if !ok {
+		text := it.Text
+		if it.shown != "" {
+			text = it.shown
+		}
+		hit, ok := usageSearchSnippet(it.Role, text, q, true)
+		if !ok || it.private {
 			out.Hidden++
 			continue
 		}
@@ -125,13 +129,14 @@ func (s *Service) usageRowForArchive(ctx context.Context, scope Scope, archiveID
 }
 
 // usageSearchSnippet cuts a short line around the words after <private> spans are masked;
-// false when the words were only inside one.
-func usageSearchSnippet(role, text, q string) (UsageSessionSearchHit, bool) {
+// false when the words were only inside one. A window is part of a message the search matched as a
+// whole: words it lacks stand further on, and the snippet is its start.
+func usageSearchSnippet(role, text, q string, window bool) (UsageSessionSearchHit, bool) {
 	whole := text
 	text = redactSessionPrivate(text)
 	at, words := archiveQueryAt(text, q), len(q)
-	if at < 0 && archiveQueryAt(whole, q) < 0 {
-		at, words = 0, 0 // the message goes on past this window and so do some of the words
+	if window && at < 0 && archiveQueryAt(whole, q) < 0 {
+		at, words = 0, 0
 	}
 	if at < 0 || containsSecret(text) {
 		return UsageSessionSearchHit{}, false

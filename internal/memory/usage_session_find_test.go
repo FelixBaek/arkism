@@ -99,12 +99,68 @@ func testUsageSessionFind(t *testing.T, repo Repository) {
 // A long message is found by a word near its start and one far behind the window the scan returns.
 func TestUsageSearchSnippetOfALongMessage(t *testing.T) {
 	window := "배포 순서를 정했다 " + strings.Repeat("가", 200)
-	hit, ok := usageSearchSnippet("user", window, "배포 롤백")
+	hit, ok := usageSearchSnippet("user", window, "배포 롤백", true)
 	if !ok || hit.Match != 0 || !strings.HasPrefix(hit.Snippet, "배포") {
 		t.Fatalf("%+v %v", hit, ok)
 	}
-	if _, ok = usageSearchSnippet("user", "<private>배포 롤백</private> 다른 말", "롤백 배포"); ok {
+	if _, ok = usageSearchSnippet("user", "<private>배포 롤백</private> 다른 말", "롤백 배포", true); ok {
 		t.Fatal("words inside a private span were shown")
+	}
+	if _, ok = usageSearchSnippet("", "다른 말만 있는 기억", "배포", false); ok {
+		t.Fatal("a whole text without the word got a snippet")
+	}
+}
+
+func TestUsageSearchHidesWhatOnlyAPrivateSpanFurtherOnMatches(t *testing.T) {
+	testUsageSearchPrivateFurtherOn(t, func(*testing.T) Repository { return nil })
+}
+func TestPostgresUsageSearchHidesWhatOnlyAPrivateSpanFurtherOnMatches(t *testing.T) {
+	testUsageSearchPrivateFurtherOn(t, func(t *testing.T) Repository { return isolatedPostgres(t) })
+}
+
+// Whether a word is inside <private> is judged on the whole message, not on the window of a hit.
+func testUsageSearchPrivateFurtherOn(t *testing.T, repo func(*testing.T) Repository) {
+	filler, huge := strings.Repeat("다른 말 ", 1000), strings.Repeat("filler text ", archiveRecordLimit/12+1000)
+	for name, c := range map[string]struct {
+		text, query string
+		shown       string // empty: hidden
+	}{
+		"missing word only in private":     {"배포 순서 " + filler + "<private>롤백 암구호</private>", "배포 롤백", ""},
+		"missing word in the open":         {"배포 순서 " + filler + "롤백 " + filler + "<private>암구호</private>", "배포 롤백", "배포 순서"},
+		"window starts inside private":     {"<private>" + filler + "배포 롤백 암구호" + filler + "</private>", "배포 롤백", ""},
+		"private match, open one later":    {"<private>" + filler + "배포 롤백 암구호" + filler + "</private> 공개 배포 롤백", "배포 롤백", "공개 배포 롤백"},
+		"oversized, window inside private": {huge + "<PRIVATE>" + filler + "배포 롤백 암구호", "배포 롤백", ""},
+		"oversized, in the open":           {huge + filler + "공개 배포 롤백", "배포 롤백", "공개 배포 롤백"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, now := archiveSearchFixture(t, repo(t))
+			id := ContentHash("private-" + name)
+			archiveSearchUpload(t, f, *now, id, jsonLine(map[string]string{"role": "user", "content": c.text}), "jsonl")
+			sessionManageUsage(t, f, *now, "search-session")
+			var hits []UsageSessionSearchHit
+			hidden, after := 0, ""
+			for range 20 {
+				out, err := f.svc.SearchUsageSessions(testCtx, f.human, UsageSessionSearchInput{Scope: scopeA, Query: c.query, After: after})
+				if err != nil {
+					t.Fatal(err)
+				}
+				hidden += out.Hidden
+				for _, g := range out.Items {
+					hits = append(hits, g.Hits...)
+				}
+				if after = out.Next; after == "" {
+					break
+				}
+			}
+			for _, h := range hits {
+				if strings.Contains(h.Snippet, "암구호") {
+					t.Errorf("private text shown: %q", h.Snippet)
+				}
+			}
+			if c.shown == "" && (len(hits) != 0 || hidden != 1) || c.shown != "" && (len(hits) != 1 || hidden != 0 || !strings.Contains(hits[0].Snippet, c.shown)) {
+				t.Errorf("%d hits, %d hidden: %+v", len(hits), hidden, hits)
+			}
+		})
 	}
 }
 

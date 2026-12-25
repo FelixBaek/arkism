@@ -19,6 +19,7 @@ import (
 
 const archiveSearchBudget = 16 << 20
 const archiveRecordLimit = 8 << 20
+const archiveSearchWindow = 4096 // bytes of a message a search hit shows
 const archiveMessagePage = 64 << 10
 
 type ArchiveMessageRef struct {
@@ -40,6 +41,10 @@ type ArchiveMessageView struct {
 	At         *time.Time        `json:"at,omitempty"` // the record's own timestamp, when the log line carries one
 	RawBytes   int               `json:"raw_bytes"`
 	Authority  string            `json:"authority"`
+
+	// Set by a search from the whole message, which the window in Text may not show.
+	private bool   // the query matches only with what stands inside <private>
+	shown   string // for a message with a <private> span: the window around the match outside of it
 }
 type ArchiveSearchInput struct {
 	ArchiveID string `json:"archive_id,omitempty"`
@@ -431,6 +436,29 @@ func archiveTextView(ref ArchiveMessageRef, role, text string, offset, limit, ra
 	}
 	return out
 }
+
+// archiveSearchView is the window around the match at a byte offset of a message.
+func archiveSearchView(ref ArchiveMessageRef, role, text, query string, at, rawBytes int) ArchiveMessageView {
+	view := archiveTextView(ref, role, text, archiveWindowStart(text, at), archiveSearchWindow, rawBytes)
+	if hasPrivateMarker(text) {
+		masked := redactSessionPrivate(text)
+		if at = archiveQueryAt(masked, query); at < 0 {
+			view.private = true
+		} else {
+			view.shown = archiveTextView(ref, role, masked, archiveWindowStart(masked, at), archiveSearchWindow, 0).Text
+		}
+	}
+	return view
+}
+
+func archiveWindowStart(text string, at int) int {
+	begin := max(0, at-256)
+	for begin > 0 && !utf8.RuneStart(text[begin]) {
+		begin--
+	}
+	return begin
+}
+
 func (s *Service) archiveSearchHeader(ctx context.Context, token string, scope Scope, ref ArchiveMessageRef, actor Decision) (Record, error) {
 	who, err := s.authorize(ctx, token, "read:"+colSessionArchives, scope, ref.ArchiveID, "")
 	if err != nil {
@@ -640,13 +668,9 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 						out.Secrets++
 						out.SecretRefs = append(out.SecretRefs, start)
 					} else if at := archiveQueryAt(text, in.Query); at >= 0 {
-						begin := max(0, at-256)
-						for begin > 0 && !utf8.RuneStart(text[begin]) {
-							begin--
-						}
 						start.MessageSHA256 = archiveMessageHash(h.SessionArchive.Format, role, raw)
 						start.RecordKey = archiveRecordKey(h.SessionArchive.Format, raw)
-						view := archiveTextView(start, role, text, begin, 4096, len(raw))
+						view := archiveSearchView(start, role, text, in.Query, at, len(raw))
 						view.At = archiveMessageTime(raw)
 						out.Items = append(out.Items, view)
 					}
