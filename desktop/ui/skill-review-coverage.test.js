@@ -107,7 +107,8 @@ test("review shows evaluations, approves, rejects and rolls back", async () => {
   await pick(panel, "v1"); // in use: nothing to decide
   assert.match(text(root), /에이전트가 지금 쓰는 버전이에요/);
   assert.ok(!btn(root, "이 버전"));
-  await pick(panel, "v3");
+  await pick(panel, "v3"); // going back is compared with the version in use, not with what it was made from
+  assert.match(text(root), /기존 버전 1 · 버전 3옛 · /);
   assert.match(text(root), /판정 없음/);
   await btn(root, "이 버전으로 되돌리기").click(); await flush(); // it keeps the evaluation it was approved with
   assert.deepEqual(posts.splice(0), [["/v1/skills/sk1/rollback", { scope, expected_revision: 2, version_id: "v3", validation_id: "e4" }]]);

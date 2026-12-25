@@ -6348,7 +6348,7 @@
  "다시 넣었지만 아직 연결되지 않아요.": "Está de volta nas configurações, mas ainda não conecta.",
  "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Não foi possível ler a versão atual desta skill. Atualize a lista e pergunte de novo.",
  "SKILL.md는 바뀌지 않았어요.": "O SKILL.md não mudou.",
- "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Não foi possível verificar se os arquivos complementares mudaram.",
+ "함께 오는 파일이 바뀌었는지 확인하지 못했어요.": "Não foi possível verificar se os arquivos auxiliares mudaram.",
  "새 파일": "Arquivo novo",
  "파일 전체 보기": "Ver o arquivo inteiro",
  "빈 줄이나 줄 순서만 바뀌었어요.": "Só mudaram linhas em branco ou a ordem das linhas.",
@@ -7589,8 +7589,8 @@
  "{0}곳에서 읽음": "Lida em {0} lugares",
  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "O programa ‘{0}’ não foi encontrado. Se ele estiver instalado, escreva o caminho completo nas configurações do MCP.",
  "{0} 다시 연결": "Reconectar {0}",
- "함께 오는 파일 {0}개가 바뀌었어요.": "Arquivos complementares alterados: {0}",
- "함께 오는 파일 {0}개": "Arquivos complementares: {0}",
+ "함께 오는 파일 {0}개가 바뀌었어요.": "Arquivos auxiliares alterados: {0}",
+ "함께 오는 파일 {0}개": "Arquivos auxiliares: {0}",
  "나머지 {0}줄 보기": "Ver as linhas restantes ({0})"
  },
  "fallback": [

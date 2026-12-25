@@ -119,7 +119,8 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
             if (option && skill.version_history.includes(version.base_version)) option.textContent = `기존 버전 ${number(version.base_version)} ↔ 후보 버전 ${number(id)}`;
             detail.replaceChildren(opened(execution(version, () => load(id), side, label))); return;
           }
-          const baseline = version.base_version ? await read("skill_versions", version.base_version) : null;
+          const back = version.status === "superseded", from = back ? skill.active_version : version.base_version; // going back replaces the version in use
+          const baseline = from ? await read("skill_versions", from) : null;
           if (!live(versionTicket)) return;
           if (baseline && (baseline.skill_id !== skill.id || typeof baseline.text !== "string")) throw new Error("invalid_baseline");
           const { texts, files } = await sourceTexts(skill, baseline ? [version, baseline] : [version]);
@@ -152,7 +153,7 @@ window.ArkismSkillReview = ({ state, el, button, request, query, reload, executi
           detail.replaceChildren(el(mode === "review" ? "p" : "h4", mode === "review" ? "meta" : "", `버전 ${n} · ${status[version.status]}`));
           const stored = v => ({ text: texts.get(v.id), files: files.get(v.id) });
           if (texts.has(id) && (!baseline || texts.has(baseline.id))) detail.append(...changes({ table: side.table, findings: check?.findings || [],
-            heads: [`기존 버전 ${baseline && number(baseline.id) || "?"}`, `후보 버전 ${n}`], before: baseline && stored(baseline), after: stored(version) }));
+            heads: [`기존 버전 ${baseline && number(baseline.id) || "?"}`, back ? `버전 ${n}` : `후보 버전 ${n}`], before: baseline && stored(baseline), after: stored(version) }));
           if (selection) detail.append(selection(skill.id, version.id));
           detail.append(passage("버전 원문", texts.get(id) ?? "이 버전의 지침 원문을 확인할 수 없어요."));
           if (baseline) detail.append(passage("기존 버전 원문", texts.get(baseline.id) ?? "기존 버전의 지침 원문을 확인할 수 없어요."));

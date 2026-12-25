@@ -89,6 +89,28 @@ async function views(o) { const s = setup(o); const { createSkillViews } = await
 const btn = (root, label) => root.querySelectorAll("button").find((b) => b.textContent.includes(label));
 const SK = (id, x = {}) => ({ id, name: id, version_id: `v-${id}`, revision: 1, status: "active", description: "", source_path: `/home/u/.claude/skills/${id}/SKILL.md`, ...x });
 
+test("an earlier version opens the page that brings it back; the version in use does not", async () => {
+  const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest("hex"), ids = ["skill-" + sha("1"), "skill-" + sha("2")];
+  const scope = { project_id: "p" }, text = JSON.stringify({ content_hash: sha("same") }), sk = SK("a", { active_version: ids[1], version_history: ids });
+  const s = await views({ skills: [sk], handler: (path, body) => {
+    if (path.startsWith("/v1/skills/a?")) return { id: "a", scope, active_version: ids[1], version_history: ids };
+    if (path === "/v1/skills/resolve") return { items: body.refs.map((ref) => { const i = ref.endsWith("@1") ? 0 : 1; return { ref, skill_id: "a", resolved_version: i + 1, version_id: ids[i], content_hash: sha("same"), instructions: "same" }; }) };
+    const i = ids.findIndex((id) => path.startsWith(`/v1/skill_versions/${id}?`));
+    return i < 0 ? {} : { id: ids[i], skill_id: "a", scope, status: i ? "active" : "superseded", text, content_hash: sha(text) };
+  } });
+  s.state.selected = "skill:a";
+  await s.v.skillDetailV4(sk);
+  const versions = s.doc.querySelector(".skill-selection-compare");
+  versions.open = true; await versions.fire("toggle");
+  const pick = versions.querySelector("select");
+  assert.equal(pick.value, "0"); // the one before the version in use
+  const back = btn(versions, "이 버전으로 되돌리기");
+  pick.value = "1"; await pick.fire("change");
+  assert.ok(!btn(versions, "이 버전으로 되돌리기"));
+  back.click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: ids[0] });
+});
+
 test("a finding names its line, or only the file when no line is known", async () => {
   const { v } = await views();
   assert.equal(v.findingText("remote_exec · curl_pipe_shell · CRITICAL · scripts/run.sh:4"), "인터넷에서 받은 코드를 바로 실행해요 · scripts/run.sh 4번째 줄 · 심각도 아주 높음");

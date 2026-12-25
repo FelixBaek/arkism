@@ -735,7 +735,7 @@ export function createSkillViews(deps) {
     const versionText = deps.el("span", "mono");
     verCell.append(versionText);
     const link = (label, onClick) => { const b = deps.el("button", "v4s-link", label); b.type = "button"; b.addEventListener("click", onClick); return b; };
-    const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id);
+    const versions = sk.status === "deprecated" ? null : skillSelectionView(deps, sk.id, "", (version) => openSkillPage(improvePage(sk.id, 2, version)));
     let history = null;
     if (versions) {
       if (ups.length) verCell.append(deps.button("업데이트 받기", "small", null, () => deps.updateSkills(ups)));
