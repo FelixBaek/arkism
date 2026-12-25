@@ -4,6 +4,7 @@ package skills
 //
 //	toolCalls()       today's MCP tool calls per server, from Claude Code transcripts (tool name, ok, time)
 //	serverTools()     the tools an MCP server lists (stdio: one short-lived tools/list), cached a day
+//	serverChecks()    whether each of those servers answered, when, and why not
 //	pluginContents()  a Claude Code plugin's version, description and bundled skills, MCP servers and commands
 //	skillUpdates()    skills whose git repository has newer commits upstream; updateRepo() pulls one forward
 //
@@ -15,10 +16,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,7 +40,19 @@ var (
 
 const (
 	toolsTTL   = 24 * 3600
+	toolsRetry = 3600 // a server that failed is asked again after an hour
 	updatesTTL = 6 * 3600
+)
+
+// Why an MCP server did not answer. The app puts these codes into words; the server's own
+// output is never sent, because it can hold a key.
+const (
+	whyNotFound    = "not_found"   // the program is not on this host, or not on the PATH of the sync
+	whyNotAllowed  = "not_allowed" // the file may not be run
+	whyStopped     = "stopped"     // it ended before it answered
+	whyRefused     = "refused"     // it answered with an error
+	whyTimeout     = "timeout"     // no answer in 20 seconds
+	whyUnreachable = "unreachable" // Claude Code got no connection to the address
 )
 
 var writeVerbs = []string{"create", "update", "delete", "remove", "merge", "send", "write", "post", "put", "push", "publish", "close", "transfer",
@@ -213,20 +228,32 @@ func rpcWait(lines <-chan []byte, want int, deadline time.Time) map[string]any {
 	}
 }
 
-func listTools(stdin interface{ Write([]byte) (int, error) }, lines <-chan []byte, deadline time.Time) ([]any, error) {
+// listTools is a server's tools, or why it did not answer. A server that answers but lists
+// nothing (it may offer only prompts or resources) is an empty list, not a failure.
+func listTools(stdin interface{ Write([]byte) (int, error) }, lines <-chan []byte, deadline time.Time) ([]any, string) {
+	silent := func() string {
+		if time.Now().Before(deadline) {
+			return whyStopped
+		}
+		return whyTimeout
+	}
 	send := func(msg host.Obj) error {
 		_, err := stdin.Write([]byte(host.MustDumps(msg, host.DumpOpts{}) + "\n"))
 		return err
 	}
 	if err := send(host.Obj{{Key: "jsonrpc", Value: "2.0"}, {Key: "id", Value: 1}, {Key: "method", Value: "initialize"}, {Key: "params", Value: host.Obj{
 		{Key: "protocolVersion", Value: "2025-06-18"}, {Key: "capabilities", Value: host.Obj{}}, {Key: "clientInfo", Value: host.Obj{{Key: "name", Value: "arkism"}, {Key: "version", Value: "1"}}}}}}); err != nil {
-		return nil, err
+		return nil, whyStopped
 	}
-	if rpcWait(lines, 1, deadline) == nil {
-		return nil, nil
+	hello := rpcWait(lines, 1, deadline)
+	if hello == nil {
+		return nil, silent()
+	}
+	if _, ok := hello["result"]; !ok {
+		return nil, whyRefused
 	}
 	if err := send(host.Obj{{Key: "jsonrpc", Value: "2.0"}, {Key: "method", Value: "notifications/initialized"}}); err != nil {
-		return nil, err
+		return nil, whyStopped
 	}
 	tools, cursor := []any{}, any(nil)
 	for page := 0; page < 10; page++ {
@@ -235,14 +262,14 @@ func listTools(stdin interface{ Write([]byte) (int, error) }, lines <-chan []byt
 			params = host.Obj{{Key: "cursor", Value: cursor}}
 		}
 		if err := send(host.Obj{{Key: "jsonrpc", Value: "2.0"}, {Key: "id", Value: 2 + page}, {Key: "method", Value: "tools/list"}, {Key: "params", Value: params}}); err != nil {
-			return nil, err
+			return nil, whyStopped
 		}
 		msg := rpcWait(lines, 2+page, deadline)
+		if msg == nil && len(tools) == 0 {
+			return nil, silent()
+		}
 		if _, ok := msg["result"]; !ok {
-			if len(tools) == 0 {
-				return nil, nil
-			}
-			return tools, nil
+			return tools, ""
 		}
 		result := orMap(msg["result"])
 		tools = append(tools, asList(result["tools"])...)
@@ -250,11 +277,21 @@ func listTools(stdin interface{ Write([]byte) (int, error) }, lines <-chan []byt
 			break
 		}
 	}
-	return tools, nil
+	return tools, ""
 }
 
-// stdioTools is tools/list from a stdio server definition (Claude's shape); nil when it does not answer.
-func stdioTools(d map[string]any) []any {
+func startFailure(err error) string {
+	switch {
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
+		return whyNotFound
+	case errors.Is(err, fs.ErrPermission):
+		return whyNotAllowed
+	}
+	return whyStopped
+}
+
+// stdioTools is tools/list from a stdio server definition (Claude's shape), or why it did not answer.
+func stdioTools(d map[string]any) ([]any, string) {
 	argv := []string{pyStr(d["command"])}
 	for _, a := range asList(d["args"]) {
 		argv = append(argv, pyStr(a))
@@ -268,14 +305,14 @@ func stdioTools(d map[string]any) []any {
 	newSession(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil
+		return nil, whyStopped
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil
+		return nil, whyStopped
 	}
 	if err := cmd.Start(); err != nil {
-		return nil
+		return nil, startFailure(err)
 	}
 	defer func() {
 		killGroup(cmd)
@@ -293,11 +330,7 @@ func stdioTools(d map[string]any) []any {
 			lines <- line
 		}
 	}()
-	tools, err := listTools(stdin, lines, time.Now().Add(20*time.Second))
-	if err != nil {
-		return nil
-	}
-	return tools
+	return listTools(stdin, lines, time.Now().Add(20*time.Second))
 }
 
 func defDigest(d map[string]any) string {
@@ -310,9 +343,32 @@ func defDigest(d map[string]any) string {
 	return digest([]byte(host.MustDumps(kept, host.DumpOpts{SortKeys: true})))[:16]
 }
 
+// askAgain reports whether a server's cached answer is too old to use, or belongs to another definition.
+// A failure is worth another try after an hour. A timeout is not: such a server may open a sign-in page
+// each time it starts, so it waits a day like an answer does, or until somebody reconnects it.
+func askAgain(hit host.Obj, key string, now float64) bool {
+	ttl := float64(toolsTTL)
+	if ok, _ := objGet(hit, "ok").(bool); !ok && objGet(hit, "why") != whyTimeout {
+		ttl = toolsRetry
+	}
+	return objGet(hit, "key") != key || now-numFloat(getAt(hit)) >= ttl
+}
+
+// forgetServer drops the last answer of a server, so the sync that switched it on asks it first.
+func forgetServer(name string) {
+	cache := readOrdered(toolsCache)
+	if _, known := cache.Get(name); known {
+		_ = writeState(toolsCache, slices.DeleteFunc(cache, func(kv host.KV) bool { return kv.Key == name })) // a cache
+	}
+	if answers, _ := readJSONMap(claudeAuthPath()); answers[name] != nil {
+		delete(answers, name)
+		_ = os.WriteFile(claudeAuthPath(), []byte(host.MustDumps(answers, host.DumpOpts{})), 0o666)
+	}
+}
+
 // serverTools is {server: [{name, desc, risky}]} from the day-old cache; it probes at most budget stale
-// stdio servers per call, so one slow server never holds up the minute sync.
-func serverTools(defs map[string]any, budget int, prober func(map[string]any) []any) (host.Obj, error) {
+// stdio servers per call, the longest waiting first, so one slow server never holds up the minute sync.
+func serverTools(defs map[string]any, budget int, prober func(map[string]any) ([]any, string)) (host.Obj, error) {
 	if prober == nil {
 		prober = stdioTools
 	}
@@ -321,21 +377,24 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) []
 		cache = host.Obj{}
 	}
 	now := nowFloat()
-	for _, name := range sortedKeys(defs) {
+	names := sortedKeys(defs)
+	sort.SliceStable(names, func(i, j int) bool {
+		return numFloat(getAt(asObj(objGet(cache, names[i])))) < numFloat(getAt(asObj(objGet(cache, names[j]))))
+	})
+	for _, name := range names {
 		if budget <= 0 {
 			break
 		}
 		d := asMap(defs[name])
 		key := defDigest(d)
-		hit := asObj(objGet(cache, name))
-		if objGet(hit, "key") == key && now-numFloat(getAt(hit)) < toolsTTL {
+		if !askAgain(asObj(objGet(cache, name)), key, now) {
 			continue
 		}
 		if !truthy(d["command"]) || truthy(d["url"]) {
 			continue // http servers need their own login; only stdio servers are asked
 		}
 		budget--
-		raw := prober(d)
+		raw, why := prober(d)
 		tools := []any{}
 		for _, t := range raw {
 			tm := asMap(t)
@@ -345,7 +404,7 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) []
 			tools = append(tools, host.Obj{{Key: "name", Value: pyStrip(runeCut(pyStr(tm["name"]), 128))},
 				{Key: "desc", Value: runeCut(strings.Join(strings.Fields(pyStr(orStr(tm["description"]))), " "), 300)}, {Key: "risky", Value: risky(tm)}})
 		}
-		cache.Set(name, host.Obj{{Key: "key", Value: key}, {Key: "at", Value: now}, {Key: "tools", Value: tools[:min(len(tools), 300)]}, {Key: "ok", Value: raw != nil}})
+		cache.Set(name, host.Obj{{Key: "key", Value: key}, {Key: "at", Value: now}, {Key: "tools", Value: tools[:min(len(tools), 300)]}, {Key: "ok", Value: why == ""}, {Key: "why", Value: why}})
 	}
 	if err := writeState(toolsCache, cache); err != nil {
 		return nil, err
@@ -357,6 +416,61 @@ func serverTools(defs map[string]any, budget int, prober func(map[string]any) []
 		}
 	}
 	return out, nil
+}
+
+// serverChecks is one row for each server in defs that was asked: the stdio servers this host started,
+// and the addresses Claude Code connects to. A server without a row was not checked.
+func serverChecks(defs map[string]any, calls host.Obj) []any {
+	cache := readOrdered(toolsCache)
+	reached, _ := readJSONMap(claudeAuthPath())
+	rows := []any{}
+	for _, name := range sortedKeys(defs) {
+		at, why, asked := lastCheck(asMap(defs[name]), asObj(objGet(cache, name)), asList(reached[name]))
+		if !asked {
+			continue
+		}
+		if later := lastAnswer(asObj(objGet(calls, normServer(name)))); why != "" && later > at {
+			at, why = later, "" // an agent's own call was answered since, so the server does run there
+		}
+		row := host.Obj{{Key: "name", Value: name}, {Key: "ok", Value: why == ""}, {Key: "at", Value: time.Unix(int64(at), 0).UTC().Format(time.RFC3339)}}
+		if why != "" {
+			row.Set("reason", why)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// lastCheck reads when a server was asked and why it did not answer: hit is this host's own try,
+// claude is Claude Code's answer about an address.
+func lastCheck(d map[string]any, hit host.Obj, claude []any) (at float64, why string, asked bool) {
+	if objGet(hit, "key") == defDigest(d) {
+		if ok, _ := objGet(hit, "ok").(bool); !ok {
+			why = pyStr(firstOr(objGet(hit, "why"), whyStopped)) // an entry from before the reasons were kept
+		}
+		return numFloat(getAt(hit)), why, true
+	}
+	if isStdio(d) || len(claude) != 3 || nowFloat()-numFloat(claude[0]) > claudeAnswerAge {
+		return 0, "", false
+	}
+	switch claude[2] {
+	case claudeConnected:
+		return numFloat(claude[0]), "", true
+	case claudeFailed:
+		return numFloat(claude[0]), whyUnreachable, true
+	}
+	return 0, "", false // it said nothing about the connection
+}
+
+// lastAnswer is when a tool call of this server last worked today, in seconds; 0 without one.
+func lastAnswer(calls host.Obj) float64 {
+	for _, c := range asList(objGet(calls, "recent")) { // newest first
+		call := asObj(c)
+		if at, ok := parseAware(pyStr(objGet(call, "at"))); ok && objGet(call, "ok") == true {
+			return float64(at.Unix())
+		}
+	}
+	return 0
 }
 
 func getAt(o host.Obj) any {

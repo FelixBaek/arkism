@@ -16,11 +16,31 @@ export function createToolViews(deps) {
     });
   }
 
+  // The host's last try (server_checks): it starts the programs itself and asks Claude Code about addresses.
+  // A server it could not reach carries that as its note, like a missing sign-in, so every list shows it.
+  function withChecks(servers, checks) {
+    const last = new Map((checks || []).map((c) => [c.name, c]));
+    return servers.map((e) => { const check = last.get(e.name); return check ? { ...e, check, note: e.note || (check.ok ? "" : "연결 안 됨") } : e; });
+  }
+
+  // Why a server did not answer (the codes are in internal/host/skills/toolinfo.go).
+  function checkWhy({ check, target }) {
+    const program = (target || "").split(" ")[0];
+    return {
+      not_found: program ? `‘${program}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.` : "",
+      not_allowed: "서버 프로그램을 실행할 권한이 없어요.",
+      stopped: "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.",
+      refused: "서버가 연결 요청에 오류로 답했어요.",
+      timeout: "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.",
+      unreachable: "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요."
+    }[check.reason] || "서버가 답하지 않았어요.";
+  }
+
   async function loadTools() {
     try {
       const r = await deps.request(`/v1/agent_tools?${deps.query()}`);
       const t = r.agent_tools || {};
-      return { servers: inUse(t.servers || [], t.agents), plugins: inUse(t.plugins || [], t.agents), requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
+      return { servers: withChecks(inUse(t.servers || [], t.agents), t.server_checks), plugins: inUse(t.plugins || [], t.agents), requests: t.requests || [], collected_at: t.collected_at || "", skill_checks: t.skill_checks || [], skill_check_tools: t.skill_check_tools || "",
         agents: t.agents || null, shared_dirs: t.shared_dirs || null, memory_use: t.memory_use || null, skill_updates: t.skill_updates || [], pc_links: t.pc_links || [], skill_repos: t.skill_repos || [], skill_install_receipts: t.skill_install_receipts || [], analysis_run: t.analysis_run || null, extractor: t.extractor || null };
     } catch {
       // null tells renderTools to explain that the host sync has not reported (older server or stopped timer).
@@ -50,8 +70,12 @@ export function createToolViews(deps) {
     const login = Object.keys(entry.login || {}).filter((k) => needsLogin(entry, k));
     if (login.length) return [`${login.map(value => deps.agentName(value)).join("·")} 로그인 필요`, "warn"];
     if (entry.note) return [entry.note, "warn"];
-    return Object.values(entry.agents).includes("on") ? ["정상", "ok"] : ["꺼짐", "off"];
+    if (!Object.values(entry.agents).includes("on")) return ["꺼짐", "off"];
+    return [answered(entry) ? "정상" : "켜짐", "ok"]; // on, and nobody checked it
   }
+
+  // A tool list is an answer too (a host that does not send its checks yet).
+  const answered = (entry) => entry.check?.ok || !!entry.tools?.length;
 
   async function refreshTools() {
     const generation = deps.generation;
@@ -336,14 +360,15 @@ export function createToolViews(deps) {
 
   const BADGE = { ok: "", warn: "warn", off: "off" };
 
-  // Which summary tile a server counts under (Figma: 정상 · 로그인 필요 · 끊김 · 꺼짐).
+  // Which summary tile a server counts under.
   function toolGroup(entry) {
     if (deps.AGENTS.some(([k]) => needsLogin(entry, k))) return "login";
     if (entry.note) return "broken";
-    return Object.values(entry.agents || {}).includes("on") ? "ok" : "off";
+    if (!Object.values(entry.agents || {}).includes("on")) return "off";
+    return answered(entry) ? "ok" : "on";
   }
 
-  const TOOL_STATES = [["all", "전체"], ["ok", "정상"], ["login", "로그인 필요"], ["broken", "끊김"], ["off", "꺼짐"]];
+  const TOOL_STATES = [["all", "전체"], ["ok", "정상"], ["on", "켜짐"], ["login", "로그인 필요"], ["broken", "연결 안 됨"], ["off", "꺼짐"]];
   // 분류: the agent tool sync sends no category, so plugins group by what they hold and MCP servers by how they connect.
   const holds = (kind) => (e) => (e.contents || []).some((it) => it.kind === kind);
   const TOOL_CATS = {
@@ -634,11 +659,12 @@ export function createToolViews(deps) {
     return dl;
   }
 
+  // text is a sentence, or a list of them (each is translated on its own).
   function cnCallout(title, text, buttons = []) {
     const c = deps.el("div", "cn-callout");
     const p = deps.el("p", "");
     if (title) p.append(deps.el("strong", "", title), " ");
-    if (text) p.append(text);
+    [].concat(text || []).forEach((line, i) => p.append(i ? " " : "", line));
     c.append(p);
     if (buttons.length) { const b = deps.el("div", "cn-btns"); b.append(...buttons); c.append(b); }
     return c;
@@ -677,7 +703,10 @@ export function createToolViews(deps) {
       parts.push(cnCallout(`${loginFor.map(value => deps.agentName(value)).join("·")} 로그인 필요`, "누르면 로그인 창이 열려요. 로그인할 서비스에서 허용하면 서버의 에이전트에 자동으로 적용돼요.",
         loginFor.map((k) => deps.button(`${deps.agentName(k)} 로그인`, "primary", null, () => toolAgentPopup(entry, kind, k, true)))));
     } else if (entry.note) {
-      parts.push(cnCallout(entry.note, kind === "plugin" ? "Claude Code에서 /plugin 으로 다시 확인해 주세요." : "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.",
+      const fix = kind === "plugin" ? "Claude Code에서 /plugin 으로 다시 확인해 주세요."
+        : entry.check?.ok === false ? [checkWhy(entry), ...(entry.transport === "stdio" ? ["고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요."] : [])]
+        : "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.";
+      parts.push(cnCallout(entry.note, fix,
         kind === "mcp" && reconnectAgents(entry).length ? [deps.button("다시 연결", "primary", null, () => reconnectTool(entry))] : []));
     }
     const btns = deps.el("div", "cn-btns");
@@ -687,10 +716,10 @@ export function createToolViews(deps) {
     if (files) { const cp = deps.copyButton(files, "설정 파일 경로 복사", ""); cp.title = files; btns.append(cp); }
     if (btns.childElementCount) parts.push(btns);
     const conn = cnSection("연결");
-    const seen = deps.state.data.tools?.collected_at;
+    const seen = entry.check?.at || (kind === "plugin" || answered(entry) ? deps.state.data.tools?.collected_at : "");
     conn.append(cnFacts([["방식", kind === "plugin" ? "Claude Code 플러그인" : [entry.transport, entry.target].filter(Boolean).join(" · "), "mono"],
       ["설정 파일", kind === "plugin" ? "~/.claude/plugins" : Object.keys(entry.agents || {}).map((k) => CONFIG_FILES[k]).filter(Boolean).join(" · "), "mono"],
-      ["마지막 확인", seen ? deps.ago(seen) : "—"]]));
+      ["마지막 확인", seen ? deps.ago(seen) : "확인 안 함"]]));
     if (kind === "plugin") parts.push(pluginContents(entry), toolSwitches(entry, kind));
     else parts.push(conn, toolSwitches(entry, kind), serverTools(entry), serverCalls(entry));
     if (kind === "plugin") parts.push(conn);
@@ -798,7 +827,9 @@ export function createToolViews(deps) {
     const risky = tools.filter((t) => t.risky).length;
     const s = cnSection("제공 도구", tools.length ? `${tools.length}개` : "");
     if (!tools.length) {
-      const why = entry.transport === "stdio" ? "서버가 하루에 한 번 도구 목록을 물어봐요. 아직 답을 받지 못했어요." : "주소로 연결하는 서버는 로그인이 필요해 도구 목록을 읽지 않아요.";
+      const why = entry.transport !== "stdio" ? "주소로 연결하는 서버는 로그인이 필요해 도구 목록을 읽지 않아요."
+        : entry.check?.ok === false ? "연결되지 않아 도구 목록을 읽지 못했어요."
+        : entry.check && !entry.calls ? "이 서버는 도구를 제공하지 않아요." : "서버가 하루에 한 번 도구 목록을 물어봐요. 아직 답을 받지 못했어요.";
       s.append(deps.el("p", "cn-note", why));
       return s;
     }

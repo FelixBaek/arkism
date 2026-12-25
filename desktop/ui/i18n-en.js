@@ -7623,7 +7623,17 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agents that used these skills will no longer be able to read them. You can restore them anytime from Skills › Filter › Trash.",
   "휴지통이 비었어요.": "The trash is empty.",
   "60일 동안 안 썼어요.": "Not used in the last 60 days.",
-  "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "No usage record. Either it was not used, or the agent did not leave a record." });
+  "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "No usage record. Either it was not used, or the agent did not leave a record.",
+  "확인 안 함": "Not checked",
+  "서버 프로그램을 실행할 권한이 없어요.": "There is no permission to run the server's program.",
+  "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "It stopped right after it started. Check whether a key or a setting is missing.",
+  "서버가 연결 요청에 오류로 답했어요.": "The server answered the connection request with an error.",
+  "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "It did not answer within 20 seconds. The first start can take longer while it downloads.",
+  "서버가 답하지 않았어요.": "The server did not answer.",
+  "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "After you fix it, press ‘Reconnect’ to check again right away.",
+  "연결되지 않아 도구 목록을 읽지 못했어요.": "It is not connected, so its tool list could not be read.",
+  "이 서버는 도구를 제공하지 않아요.": "This server offers no tools.",
+  "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code could not connect to this address. Check the address, or press ‘Reconnect’ to sign in again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7712,7 +7722,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "스킬 {0}개를 되돌렸어요.": "Restored {0} skills.",
   "60일 동안 {0}번 · {1}곳에서 읽음": "{0} uses in 60 days · read in {1} places",
   "사용 기록 없음 · {0}곳에서 읽음": "No usage record · read in {0} places",
-  "{0}곳에서 읽음": "Read in {0} places" });
+  "{0}곳에서 읽음": "Read in {0} places",
+  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "The program ‘{0}’ was not found. If it is installed, write its full path in the MCP settings." });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

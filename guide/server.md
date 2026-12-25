@@ -1503,6 +1503,8 @@ sudo loginctl enable-linger "$USER"                            # keeps them runn
 
 A model picked in the app under **Settings › Show more › Models by role** runs `drain` (memory extraction) and `reflect`, `review` and `maintain` (reflection and review) instead. It can come from Codex, Gemini CLI or Antigravity too. That user must be signed in to the program on the server, not on the PC, because the conversations of a connected PC are analysed here as well. For Antigravity run `agy login --no-browser`: it prints an address to open anywhere and takes the code you get there. Personal Google accounts work in Antigravity, no longer in Gemini CLI. Google does not offer Gemini everywhere: where it refuses the server, the app says so and the default model does the work.
 
+`agents sync` also starts each MCP server that is a program, asks for its tools and stops it again: once a day, and every hour while it does not start. The app calls a server **정상** only after such an answer, says why one did not start, and shows **켜짐** for one nobody asked (servers with an address, unless Claude Code reports on them). Programs are looked up on the `PATH` of the unit. One that is installed elsewhere, such as below `~/.nvm` or `~/.cargo/bin`, needs its full path in the agent's MCP settings or a longer `PATH` in the unit.
+
 Schedule these too when you use the feature:
 
 | Command | Interval | For |

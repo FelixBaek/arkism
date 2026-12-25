@@ -21,6 +21,7 @@ import (
 // agentsArkism is a fake Arkism for `agents sync`: it hands out requests and keeps the reports.
 type agentsArkism struct {
 	receiptsSupported bool
+	checksSupported   bool
 	mu                sync.Mutex
 	requests          []any
 	reports           []map[string]any
@@ -40,6 +41,9 @@ func (a *agentsArkism) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		doc := map[string]any{"requests": a.requests}
 		if a.receiptsSupported {
 			doc["skill_install_receipts"] = nil
+		}
+		if a.checksSupported {
+			doc["server_checks"] = nil
 		}
 		json.NewEncoder(w).Encode(map[string]any{"agent_tools": doc})
 	case r.URL.Path == "/v1/agent_tools":
@@ -194,6 +198,36 @@ func checkReceiptReport(t *testing.T, supported bool) {
 		rows := asList(reported)
 		if len(rows) != 1 || orMap(rows[0])["content_hash"] != digest(raw) {
 			t.Fatalf("unexpected receipt %v", reported)
+		}
+	}
+}
+
+// A server that cannot start is reported with its reason, but only to an Arkism that keeps the field:
+// an older one refuses a report with an unknown field.
+func TestSyncReportsServerChecksOnlyToSupportingEngine(t *testing.T) {
+	for _, supported := range []bool{true, false} {
+		a, _, _ := isolateAgents(t)
+		a.checksSupported = supported
+		forgetServer("local") // its program is /nonexistent/npx: the sync asks it and learns that
+		if err := syncAgents(); err != nil {
+			t.Fatal(err)
+		}
+		reported, present := a.reports[len(a.reports)-1]["server_checks"]
+		if present != supported {
+			t.Fatalf("engine support %v, checks present %v", supported, present)
+		}
+		if !supported {
+			continue
+		}
+		rows := map[string]map[string]any{}
+		for _, r := range asList(reported) {
+			rows[str(asMap(r)["name"])] = asMap(r)
+		}
+		if local := rows["local"]; local["ok"] != false || local["reason"] != whyNotFound || str(local["at"]) == "" {
+			t.Errorf("local = %v", rows["local"])
+		}
+		if rows["cx"]["ok"] != true || rows["docs"] != nil {
+			t.Errorf("a server that answered, and one nobody asked: %v", rows)
 		}
 	}
 }

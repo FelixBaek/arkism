@@ -72041,11 +72041,26 @@
                 "type": "null"
               }
             ]
+          },
+          "server_checks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseAgentServerCheck"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "always present: a host reports the checks only to a server that keeps them"
           }
         },
         "additionalProperties": false,
         "required": [
           "skill_install_receipts",
+          "server_checks",
           "servers",
           "plugins",
           "requests"
@@ -89691,6 +89706,13 @@
                 "type": "null"
               }
             ]
+          },
+          "server_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireRequestAgentServerCheck"
+            },
+            "description": "of the servers in this report"
           }
         },
         "additionalProperties": false,
@@ -95000,6 +95022,55 @@
         "x-go-type": "memory.ConfirmSkillCheckInput",
         "x-go-source": "internal/memory/skill_version_check.go",
         "description": "ConfirmSkillCheckInput is a person's answer to the check of one version."
+      },
+      "WireResponseAgentServerCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "ok",
+          "at"
+        ],
+        "x-go-type": "memory.AgentServerCheck",
+        "x-go-source": "internal/memory/agent_tools.go",
+        "description": "AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not\nchecked: the host starts the programs itself and asks Claude Code about addresses, nothing else."
+      },
+      "WireRequestAgentServerCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.AgentServerCheck",
+        "x-go-source": "internal/memory/agent_tools.go",
+        "description": "AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not\nchecked: the host starts the programs itself and asks Claude Code about addresses, nothing else."
       }
     },
     "headers": {

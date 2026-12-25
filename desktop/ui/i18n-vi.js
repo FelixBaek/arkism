@@ -6330,7 +6330,17 @@
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Các agent từng dùng kỹ năng này sẽ không đọc được nữa. Bạn có thể khôi phục bất cứ lúc nào trong Kỹ năng › Bộ lọc › Thùng rác.",
  "휴지통이 비었어요.": "Thùng rác trống.",
  "60일 동안 안 썼어요.": "Không được dùng trong 60 ngày qua.",
- "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Không có lịch sử sử dụng. Có thể kỹ năng chưa được dùng, hoặc agent không ghi lại."
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Không có lịch sử sử dụng. Có thể kỹ năng chưa được dùng, hoặc agent không ghi lại.",
+ "확인 안 함": "Chưa kiểm tra",
+ "서버 프로그램을 실행할 권한이 없어요.": "Không có quyền chạy chương trình của máy chủ này.",
+ "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "Máy chủ dừng ngay sau khi khởi động. Hãy kiểm tra xem có thiếu khóa hoặc cài đặt nào không.",
+ "서버가 연결 요청에 오류로 답했어요.": "Máy chủ trả về lỗi khi được yêu cầu kết nối.",
+ "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "Không trả lời trong 20 giây. Lần khởi động đầu có thể lâu hơn vì phải tải xuống.",
+ "서버가 답하지 않았어요.": "Máy chủ không trả lời.",
+ "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Sau khi sửa, bấm ‘Kết nối lại’ để kiểm tra lại ngay.",
+ "연결되지 않아 도구 목록을 읽지 못했어요.": "Chưa kết nối nên không đọc được danh sách công cụ.",
+ "이 서버는 도구를 제공하지 않아요.": "Máy chủ này không cung cấp công cụ nào.",
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code không kết nối được tới địa chỉ này. Hãy kiểm tra địa chỉ, hoặc bấm ‘Kết nối lại’ để đăng nhập lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7565,7 +7575,8 @@
  "스킬 {0}개를 되돌렸어요.": "Đã khôi phục {0} kỹ năng.",
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} lần trong 60 ngày · được đọc ở {1} nơi",
  "사용 기록 없음 · {0}곳에서 읽음": "Không có lịch sử sử dụng · được đọc ở {0} nơi",
- "{0}곳에서 읽음": "Được đọc ở {0} nơi"
+ "{0}곳에서 읽음": "Được đọc ở {0} nơi",
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Không tìm thấy chương trình ‘{0}’. Nếu đã cài, hãy ghi đường dẫn đầy đủ trong cài đặt MCP."
  },
  "fallback": [
  "현재 순위 기준 보기",

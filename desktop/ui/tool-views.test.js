@@ -215,6 +215,46 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   assert.match(s.notices.at(-1), /5분 넘게/);
 });
 
+test("a server is 정상 only after it answered; one that failed says 연결 안 됨 and why", async () => {
+  const s = await views();
+  const on = { claude_code: "on" }, at = "2026-01-02T03:04:05Z";
+  s.deps.request = async () => ({ agent_tools: { collected_at: NOW, servers: [
+    { name: "ci", transport: "stdio", target: "ci-mcp", agents: on },
+    { name: "works", transport: "stdio", agents: on },
+    { name: "older-host", transport: "stdio", agents: on, tools: [{ name: "t" }] },
+    { name: "web", transport: "http", target: "https://x.example", agents: { codex: "on" } },
+    { name: "asleep", transport: "stdio", agents: { codex: "off" } },
+    { name: "sign", transport: "http", agents: on, login: { claude_code: "needed" }, note: "로그인 필요" }],
+    server_checks: [{ name: "ci", ok: false, at, reason: "not_found" }, { name: "works", ok: true, at }] } });
+  s.state.data.tools = await s.v.loadTools();
+  s.v.renderTools();
+  const chips = Object.fromEntries(s.doc.querySelector("#head-actions .v4s-filter").groups[1].chips.map((c) => [c[0], c[1]]));
+  assert.deepEqual(chips, { "전체": "", "정상": 2, "켜짐": 1, "로그인 필요": 1, "연결 안 됨": 1, "꺼짐": 1 });
+  const row = s.doc.querySelectorAll("#table .cn-row")[0];
+  assert.match(row.textContent, /연결 안 됨/);
+  assert.ok(btn(row, "다시 연결"));
+  s.state.toolStatus = "broken"; s.v.renderTools();
+  assert.equal(s.doc.querySelectorAll("#table .cn-row").length, 1);
+  const detail = (name) => { s.v.toolDetail(s.state.data.tools.servers.find((e) => e.name === name)); return s.doc.querySelectorAll(".detail").at(-1).textContent; };
+  const seen = []; s.deps.ago = (t) => { seen.push(t); return "그때"; };
+  assert.match(detail("ci"), /MCP 서버 · 연결 안 됨/);
+  assert.match(detail("ci"), /‘ci-mcp’ 프로그램을 찾지 못했어요\..*고친 뒤 ‘다시 연결’을 누르면/);
+  assert.match(detail("ci"), /마지막 확인그때.*연결되지 않아 도구 목록을 읽지 못했어요/);
+  assert.ok(seen.includes(at), "the time of the check, not of the list");
+  assert.match(detail("works"), /MCP 서버 · 정상.*이 서버는 도구를 제공하지 않아요/);
+  assert.match(detail("older-host"), /MCP 서버 · 정상/);
+  assert.match(detail("web"), /MCP 서버 · 켜짐.*마지막 확인확인 안 함/);
+  assert.match(detail("asleep"), /MCP 서버 · 꺼짐/);
+  assert.match(detail("sign"), /Claude Code 로그인 필요/);
+  // every reason has its own sentence, and one this app does not know still says something
+  const words = ["not_allowed", "stopped", "refused", "timeout", "unreachable", "newer_reason"].map((reason) => {
+    s.v.toolDetail({ name: "x", transport: "stdio", agents: on, note: "연결 안 됨", check: { ok: false, at, reason } });
+    return s.doc.querySelectorAll(".detail .cn-callout").at(-1).textContent;
+  });
+  assert.equal(new Set(words).size, words.length);
+  assert.match(words.at(-1), /서버가 답하지 않았어요/);
+});
+
 test("server detail: facts, switches, tools with more, calls, history, skills, workflows and disconnect", async () => {
   const s = await views();
   s.state.data.skills = [

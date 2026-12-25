@@ -6330,7 +6330,17 @@
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agenten, die diesen Skill genutzt haben, können ihn nicht mehr lesen. Du kannst ihn jederzeit unter Skills › Filter › Papierkorb wiederherstellen.",
  "휴지통이 비었어요.": "Der Papierkorb ist leer.",
  "60일 동안 안 썼어요.": "In den letzten 60 Tagen nicht genutzt.",
- "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Keine Nutzungsdaten. Entweder wurde der Skill nicht genutzt oder der Agent hat nichts aufgezeichnet."
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Keine Nutzungsdaten. Entweder wurde der Skill nicht genutzt oder der Agent hat nichts aufgezeichnet.",
+ "확인 안 함": "Nicht geprüft",
+ "서버 프로그램을 실행할 권한이 없어요.": "Das Programm des Servers darf nicht ausgeführt werden.",
+ "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "Der Server hat sich direkt nach dem Start beendet. Prüfe, ob ein Schlüssel oder eine Einstellung fehlt.",
+ "서버가 연결 요청에 오류로 답했어요.": "Der Server hat die Verbindungsanfrage mit einem Fehler beantwortet.",
+ "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "Keine Antwort innerhalb von 20 Sekunden. Beim ersten Start kann es wegen des Downloads länger dauern.",
+ "서버가 답하지 않았어요.": "Der Server hat nicht geantwortet.",
+ "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Klicke nach dem Beheben auf ‚Neu verbinden‘, dann wird sofort erneut geprüft.",
+ "연결되지 않아 도구 목록을 읽지 못했어요.": "Keine Verbindung, daher konnte die Tool-Liste nicht gelesen werden.",
+ "이 서버는 도구를 제공하지 않아요.": "Dieser Server bietet keine Tools an.",
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code konnte keine Verbindung zu dieser Adresse herstellen. Prüfe die Adresse oder klicke auf ‚Neu verbinden‘, um dich erneut anzumelden."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7565,7 +7575,8 @@
  "스킬 {0}개를 되돌렸어요.": "{0} Skills wiederhergestellt.",
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} Nutzungen in 60 Tagen · an {1} Stellen gelesen",
  "사용 기록 없음 · {0}곳에서 읽음": "Keine Nutzungsdaten · an {0} Stellen gelesen",
- "{0}곳에서 읽음": "An {0} Stellen gelesen"
+ "{0}곳에서 읽음": "An {0} Stellen gelesen",
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Das Programm ‚{0}‘ wurde nicht gefunden. Falls es installiert ist, trage in den MCP-Einstellungen den vollständigen Pfad ein."
  },
  "fallback": [
  "현재 순위 기준 보기",

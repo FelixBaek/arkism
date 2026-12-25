@@ -6330,7 +6330,17 @@
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agen yang memakai skill ini tidak akan bisa membacanya lagi. Anda bisa memulihkannya kapan saja dari Skill › Filter › Tempat Sampah.",
  "휴지통이 비었어요.": "Tempat sampah kosong.",
  "60일 동안 안 썼어요.": "Tidak dipakai dalam 60 hari terakhir.",
- "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Tidak ada riwayat pemakaian. Mungkin belum dipakai, atau agennya tidak mencatatnya."
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Tidak ada riwayat pemakaian. Mungkin belum dipakai, atau agennya tidak mencatatnya.",
+ "확인 안 함": "Belum dicek",
+ "서버 프로그램을 실행할 권한이 없어요.": "Tidak ada izin untuk menjalankan program server ini.",
+ "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "Server langsung berhenti setelah dinyalakan. Periksa apakah ada kunci atau pengaturan yang kurang.",
+ "서버가 연결 요청에 오류로 답했어요.": "Server menjawab permintaan koneksi dengan kesalahan.",
+ "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "Tidak menjawab dalam 20 detik. Saat pertama dinyalakan bisa lebih lama karena mengunduh berkas.",
+ "서버가 답하지 않았어요.": "Server tidak menjawab.",
+ "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Setelah diperbaiki, tekan ‘Hubungkan ulang’ untuk langsung mengecek lagi.",
+ "연결되지 않아 도구 목록을 읽지 못했어요.": "Tidak terhubung, jadi daftar alatnya tidak bisa dibaca.",
+ "이 서버는 도구를 제공하지 않아요.": "Server ini tidak menyediakan alat.",
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code tidak dapat terhubung ke alamat ini. Periksa alamatnya, atau tekan ‘Hubungkan ulang’ untuk login lagi."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7565,7 +7575,8 @@
  "스킬 {0}개를 되돌렸어요.": "{0} skill dikembalikan.",
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} kali dipakai dalam 60 hari · dibaca di {1} tempat",
  "사용 기록 없음 · {0}곳에서 읽음": "Tidak ada riwayat pemakaian · dibaca di {0} tempat",
- "{0}곳에서 읽음": "Dibaca di {0} tempat"
+ "{0}곳에서 읽음": "Dibaca di {0} tempat",
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Program ‘{0}’ tidak ditemukan. Jika sudah terpasang, tulis jalur lengkapnya di pengaturan MCP."
  },
  "fallback": [
  "현재 순위 기준 보기",

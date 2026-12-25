@@ -6330,7 +6330,17 @@
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Os agentes que usavam estas skills não vão mais conseguir lê-las. Você pode restaurá-las quando quiser em Skills › Filtro › Lixeira.",
  "휴지통이 비었어요.": "A lixeira está vazia.",
  "60일 동안 안 썼어요.": "Não foi usada nos últimos 60 dias.",
- "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Sem registro de uso. Ou ela não foi usada, ou o agente não deixou registro."
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Sem registro de uso. Ou ela não foi usada, ou o agente não deixou registro.",
+ "확인 안 함": "Não verificado",
+ "서버 프로그램을 실행할 권한이 없어요.": "Não há permissão para executar o programa do servidor.",
+ "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "Ele parou logo depois de iniciar. Veja se falta alguma chave ou configuração.",
+ "서버가 연결 요청에 오류로 답했어요.": "O servidor respondeu ao pedido de conexão com um erro.",
+ "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "Não respondeu em 20 segundos. O primeiro início pode demorar mais por causa do download.",
+ "서버가 답하지 않았어요.": "O servidor não respondeu.",
+ "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Depois de corrigir, clique em ‘Reconectar’ para verificar de novo na hora.",
+ "연결되지 않아 도구 목록을 읽지 못했어요.": "Sem conexão, por isso não foi possível ler a lista de ferramentas.",
+ "이 서버는 도구를 제공하지 않아요.": "Este servidor não oferece ferramentas.",
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "O Claude Code não conseguiu se conectar a este endereço. Confira o endereço ou clique em ‘Reconectar’ para fazer login de novo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7565,7 +7575,8 @@
  "스킬 {0}개를 되돌렸어요.": "{0} skills restauradas.",
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} usos em 60 dias · lida em {1} lugares",
  "사용 기록 없음 · {0}곳에서 읽음": "Sem registro de uso · lida em {0} lugares",
- "{0}곳에서 읽음": "Lida em {0} lugares"
+ "{0}곳에서 읽음": "Lida em {0} lugares",
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "O programa ‘{0}’ não foi encontrado. Se ele estiver instalado, escreva o caminho completo nas configurações do MCP."
  },
  "fallback": [
  "현재 순위 기준 보기",

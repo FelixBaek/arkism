@@ -284,6 +284,33 @@ func TestInstallReceiptReport(t *testing.T) {
 	}
 }
 
+func TestServerChecksBelongToTheServersOfTheirReport(t *testing.T) {
+	f := newFixture(t)
+	empty, err := f.svc.AgentTools(testCtx, f.human, scopeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(empty)
+	if !strings.Contains(string(raw), `"server_checks"`) {
+		t.Fatal("a host cannot see that this server keeps the checks: " + string(raw))
+	}
+	at := time.Now().UTC().Truncate(time.Second)
+	checks := []AgentServerCheck{{Name: "ci", At: at, Reason: "not_found"}, {Name: "docs", OK: true, At: at}}
+	servers := []AgentToolEntry{{Name: "ci", Transport: "stdio", Target: "ci-mcp", Agents: map[string]string{"claude_code": "on"}}}
+	got, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: servers, ServerChecks: checks})
+	if err != nil || len(got.AgentTools.ServerChecks) != 2 || got.AgentTools.ServerChecks[0] != checks[0] {
+		t.Fatal(got.AgentTools, err)
+	}
+	if got, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: servers}); err != nil || len(got.AgentTools.ServerChecks) != 0 {
+		t.Fatal("an older check stayed with a newer list", got.AgentTools.ServerChecks, err)
+	}
+	for _, bad := range []AgentServerCheck{{Name: "", At: at}, {Name: "ci"}, {Name: "ci", OK: true, At: at, Reason: "stopped"}, {Name: "ci", At: at, Reason: "Error: key=abc"}} {
+		if _, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, ServerChecks: []AgentServerCheck{bad}}); !errors.Is(err, ErrInvalid) {
+			t.Fatal("invalid check accepted", bad, err)
+		}
+	}
+}
+
 func TestSkillReposAreStoredKeptAndValidated(t *testing.T) {
 	f := newFixture(t)
 	repos := []SkillRepo{{Repo: "~/skills/example-skill", Remote: "github.com/example/example-skill", Head: "2f3d943", Behind: 0, CheckedAt: time.Now().UTC()}}

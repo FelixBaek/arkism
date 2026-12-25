@@ -45,6 +45,17 @@ type AgentToolEntry struct {
 	Contents []PluginItem    `json:"contents,omitempty"`
 }
 
+// AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not
+// checked: the host starts the programs itself and asks Claude Code about addresses, nothing else.
+type AgentServerCheck struct {
+	Name string    `json:"name"`
+	OK   bool      `json:"ok"`
+	At   time.Time `json:"at"`
+	// Reason is why it did not answer: not_found, not_allowed, stopped, refused, timeout or unreachable.
+	// The app puts the code into words and has a plain sentence for one it does not know.
+	Reason string `json:"reason,omitempty"`
+}
+
 // AgentTool is one tool an MCP server lists; Risky when it changes or sends something
 // (the server's destructive hint, or a write-like name when it gives none).
 type AgentTool struct {
@@ -172,6 +183,7 @@ type SkillInstallReceipt struct {
 
 type AgentTools struct {
 	SkillInstallReceipts []SkillInstallReceipt `json:"skill_install_receipts"`
+	ServerChecks         []AgentServerCheck    `json:"server_checks"` // always present: a host reports the checks only to a server that keeps them
 	CollectedAt          *time.Time            `json:"collected_at,omitempty"`
 	Servers              []AgentToolEntry      `json:"servers"`
 	Plugins              []AgentToolEntry      `json:"plugins"`
@@ -290,6 +302,7 @@ type AgentToolResult struct {
 
 type AgentToolsReport struct {
 	SkillInstallReceipts *[]SkillInstallReceipt `json:"skill_install_receipts,omitempty"`
+	ServerChecks         []AgentServerCheck     `json:"server_checks,omitempty"` // of the servers in this report
 	Scope                Scope                  `json:"scope"`
 	Servers              []AgentToolEntry       `json:"servers"`
 	Plugins              []AgentToolEntry       `json:"plugins"`
@@ -449,6 +462,18 @@ func validToolCalls(c *AgentToolCalls) bool {
 	}
 	for _, call := range c.Recent {
 		if !validRunLabel(call.Tool, 128) {
+			return false
+		}
+	}
+	return true
+}
+
+func validServerChecks(list []AgentServerCheck) bool {
+	if len(list) > 200 {
+		return false
+	}
+	for _, c := range list {
+		if !validRunLabel(c.Name, 128) || c.At.IsZero() || c.Reason != "" && (c.OK || !agentIDRe.MatchString(c.Reason)) {
 			return false
 		}
 	}
@@ -880,7 +905,7 @@ func validAgentToolsReport(in AgentToolsReport) bool {
 	if !validScope(in.Scope) || !validAgentToolEntries(in.Servers, false) || !validAgentToolEntries(in.Plugins, true) || len(in.Results) > agentToolRequestsKept || len(in.SkillCheckTools) > 120 {
 		return false
 	}
-	if !validAgentToolsSections(in) {
+	if !validAgentToolsSections(in) || !validServerChecks(in.ServerChecks) {
 		return false
 	}
 	if !validMemoryUse(in.MemoryUse) || !validMemoryUse(in.MemoryUse30) || !validAnalysisRun(in.AnalysisRun) || !validExtractor(in.Extractor) {
@@ -945,7 +970,7 @@ func (s *Service) ReportAgentTools(ctx context.Context, token string, in AgentTo
 		return Record{}, err
 	}
 	return s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {
-		t.Servers, t.Plugins, t.CollectedAt = in.Servers, in.Plugins, &now
+		t.Servers, t.ServerChecks, t.Plugins, t.CollectedAt = in.Servers, in.ServerChecks, in.Plugins, &now
 		if in.SkillChecks != nil {
 			t.SkillChecks, t.SkillCheckTools = *in.SkillChecks, in.SkillCheckTools
 		}

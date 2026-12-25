@@ -6330,7 +6330,17 @@
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Los agentes que usaban este skill ya no podrán leerlo. Puedes restaurarlo cuando quieras desde Skills › Filtro › Papelera.",
  "휴지통이 비었어요.": "La papelera está vacía.",
  "60일 동안 안 썼어요.": "No se ha usado en los últimos 60 días.",
- "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Sin registro de uso. O no se ha usado, o el agente no dejó registro."
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Sin registro de uso. O no se ha usado, o el agente no dejó registro.",
+ "확인 안 함": "Sin comprobar",
+ "서버 프로그램을 실행할 권한이 없어요.": "No hay permiso para ejecutar el programa del servidor.",
+ "켜자마자 꺼졌어요. 필요한 키나 설정이 빠졌는지 확인해 주세요.": "Se cerró justo después de arrancar. Comprueba si falta una clave o un ajuste.",
+ "서버가 연결 요청에 오류로 답했어요.": "El servidor respondió a la conexión con un error.",
+ "20초 안에 답하지 않았어요. 처음 켤 때는 내려받느라 오래 걸릴 수 있어요.": "No respondió en 20 segundos. El primer arranque puede tardar más porque descarga archivos.",
+ "서버가 답하지 않았어요.": "El servidor no respondió.",
+ "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Cuando lo arregles, pulsa ‘Volver a conectar’ y se comprueba de nuevo al momento.",
+ "연결되지 않아 도구 목록을 읽지 못했어요.": "No hay conexión, así que no se pudo leer su lista de herramientas.",
+ "이 서버는 도구를 제공하지 않아요.": "Este servidor no ofrece herramientas.",
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code no pudo conectarse a esta dirección. Comprueba la dirección o pulsa ‘Volver a conectar’ para iniciar sesión de nuevo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7565,7 +7575,8 @@
  "스킬 {0}개를 되돌렸어요.": "Se recuperaron {0} skills.",
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} usos en 60 días · leída en {1} lugares",
  "사용 기록 없음 · {0}곳에서 읽음": "Sin registro de uso · leída en {0} lugares",
- "{0}곳에서 읽음": "Leída en {0} lugares"
+ "{0}곳에서 읽음": "Leída en {0} lugares",
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "No se encontró el programa ‘{0}’. Si está instalado, escribe su ruta completa en la configuración de MCP."
  },
  "fallback": [
  "현재 순위 기준 보기",
