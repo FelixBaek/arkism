@@ -138,7 +138,15 @@ var (
 	errConnectorNotConfigured = errors.New("connector_not_configured")
 )
 
+// connectorID names a provider in a permission check. A space's own record adds the scope
+// to it (scopedSingletonID); one stored before that keeps this id in its space.
 func connectorID(provider string) string { return "connector-" + provider }
+
+func connectorDoc(ctx context.Context, repo interface {
+	Get(context.Context, string, Scope, string) (Record, error)
+}, scope Scope, provider string) (Record, error) {
+	return scopedSingletonDoc(ctx, repo, colConnectors, connectorID(provider), scope)
+}
 
 func (c *Connector) interval() time.Duration {
 	if c.Interval < connectorIntervalMin {
@@ -183,10 +191,10 @@ func (s *Service) connectorOwner(ctx context.Context, token string, scope Scope,
 
 // connectorRecord reads the space's connector, or a fresh one when there is none yet.
 func (s *Service) connectorRecord(ctx context.Context, tx Tx, scope Scope, provider string) (Record, bool, error) {
-	r, err := tx.Get(ctx, colConnectors, scope, connectorID(provider))
+	r, err := connectorDoc(ctx, tx, scope, provider)
 	if errors.Is(err, ErrNotFound) {
 		now := time.Now().UTC()
-		return Record{ID: connectorID(provider), Scope: scope, Kind: connectorKind, Status: statusActive, CreatedAt: now, UpdatedAt: now,
+		return Record{ID: scopedSingletonID(connectorID(provider), scope), Scope: scope, Kind: connectorKind, Status: statusActive, CreatedAt: now, UpdatedAt: now,
 			Connector: &Connector{Provider: provider, Interval: connectorIntervalDefault, State: connectorNotConnected}}, false, nil
 	}
 	if err != nil {
@@ -244,7 +252,7 @@ func (s *Service) ListConnectors(ctx context.Context, token string, scope Scope)
 		if _, _, err := s.connectorOwner(ctx, token, scope, name); err != nil {
 			return ConnectorList{}, err
 		}
-		r, err := s.Repo.Get(ctx, colConnectors, scope, connectorID(name))
+		r, err := connectorDoc(ctx, s.Repo, scope, name)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return ConnectorList{}, err
 		}
@@ -259,7 +267,7 @@ func (s *Service) GetConnector(ctx context.Context, token string, scope Scope, p
 	if err != nil {
 		return ConnectorView{}, err
 	}
-	r, err := s.Repo.Get(ctx, colConnectors, scope, connectorID(provider))
+	r, err := connectorDoc(ctx, s.Repo, scope, provider)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return ConnectorView{}, err
 	}

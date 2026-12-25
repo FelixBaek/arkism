@@ -251,7 +251,7 @@ func (s *Service) startConnectorRun(ctx context.Context, scope Scope, p *connect
 	if !s.connectorReady(p) {
 		return nil, errConnectorNotConfigured
 	}
-	rec, err := s.Repo.Get(ctx, colConnectors, scope, connectorID(p.name))
+	rec, err := connectorDoc(ctx, s.Repo, scope, p.name)
 	if errors.Is(err, ErrNotFound) || err == nil && (rec.Connector == nil || rec.Connector.SealedToken == "") {
 		return nil, errConnectorNotConnected
 	}
@@ -596,7 +596,7 @@ func (s *Service) DisconnectConnector(ctx context.Context, token, provider strin
 	if err != nil {
 		return ConnectorView{}, err
 	}
-	prev, err := s.Repo.Get(ctx, colConnectors, in.Scope, connectorID(provider))
+	prev, err := connectorDoc(ctx, s.Repo, in.Scope, provider)
 	if errors.Is(err, ErrNotFound) {
 		return s.connectorView(p, Record{}), nil
 	}

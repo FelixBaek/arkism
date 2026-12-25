@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // connectorDB is the connector server on PostgreSQL with row-level security, so
@@ -109,5 +110,54 @@ func TestPostgresConnectorSignInComesBackWithoutABearerToken(t *testing.T) {
 	}
 	if v := c.view("owner", scope); v.State != connectorConnected {
 		t.Fatalf("not connected after the sign-in: %+v", v)
+	}
+}
+
+func TestPostgresConnectorIsPerSpace(t *testing.T) {
+	c := newConnectorDB(t)
+	first, second, own := connectorDBScope("proj-a"), connectorDBScope("proj-b"), connectorDBScope("proj-a")
+	own.UserID = "second"
+	// A connection stored before each space had its own keeps the shared id it was stored under.
+	ctx := ContextWithPostgresToken(context.Background(), c.token["owner"])
+	sealed, err := c.svc.sealGrant(first, "testdocs", connectorGrant{Access: "acc-1", Refresh: "ref-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err = c.svc.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		return tx.Insert(ctx, colConnectors, Record{ID: connectorID("testdocs"), Scope: first, Kind: connectorKind, Status: statusActive, Revision: 1, CreatedAt: now, UpdatedAt: now,
+			Connector: &Connector{Provider: "testdocs", State: connectorConnected, Owner: "owner", SealedToken: sealed, Cursor: "7"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.view("owner", first); v.State != connectorConnected || v.Revision != 1 {
+		t.Fatalf("the earlier connection is gone: %+v", v)
+	}
+	for _, in := range []struct {
+		principal string
+		scope     Scope
+	}{{"owner", second}, {"second", own}} {
+		if v := c.view(in.principal, in.scope); v.State != connectorNotConnected {
+			t.Fatalf("another space's connection shows in %+v: %+v", in.scope, v)
+		}
+		if code, page := c.connect(in.principal, in.scope); code != http.StatusOK {
+			t.Fatalf("connect in %+v: %d %s", in.scope, code, page)
+		}
+		if v := c.view(in.principal, in.scope); v.State != connectorConnected {
+			t.Fatalf("not connected in %+v: %+v", in.scope, v)
+		}
+	}
+	// Reconnecting and disconnecting touch only their own space, the earlier record included.
+	if code, _ := c.connect("owner", first); code != http.StatusOK {
+		t.Fatal("reconnect", code)
+	}
+	if v := c.view("owner", first); v.Revision != 2 {
+		t.Fatalf("reconnecting left the earlier record: %+v", v)
+	}
+	if code := c.call("owner", "POST", "/v1/connectors/testdocs/disconnect", ConnectorDisconnect{Scope: first}, nil); code != http.StatusOK {
+		t.Fatal("disconnect", code)
+	}
+	if a, b, o := c.view("owner", first), c.view("owner", second), c.view("second", own); a.State != connectorNotConnected || b.State != connectorConnected || o.State != connectorConnected {
+		t.Fatalf("after disconnecting one: %s %s %s", a.State, b.State, o.State)
 	}
 }

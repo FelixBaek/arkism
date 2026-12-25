@@ -115,7 +115,6 @@ func (f *fakeDocs) changes(w http.ResponseWriter, r *http.Request, access string
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-
 // The test provider reads the fake change feed.
 func init() {
 	registerConnector(&connectorProvider{name: "testdocs", description: "test documents", api: "https://docs.invalid",
@@ -216,7 +215,7 @@ func TestConnectorOwnerOnlyAndOffByDefault(t *testing.T) {
 func TestConnectorGrantIsSealedAndNeverShown(t *testing.T) {
 	f, docs := connectorFixture(t)
 	connectTestDocs(t, f)
-	r, err := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, err := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if err != nil || r.Connector == nil || r.Connector.State != connectorConnected || r.Connector.Owner != "human-1" {
 		t.Fatalf("record %+v %v", r, err)
 	}
@@ -245,7 +244,7 @@ func TestConnectorGrantIsSealedAndNeverShown(t *testing.T) {
 	if err != nil || out.State != connectorNotConnected || len(docs.revoked) != 1 || docs.revoked[0] != "ref-1" {
 		t.Fatalf("disconnect %+v %v %v", out, err, docs.revoked)
 	}
-	if r, _ = f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs")); r.Connector.SealedToken != "" {
+	if r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs"); r.Connector.SealedToken != "" {
 		t.Fatal("grant kept after disconnect")
 	}
 }
@@ -260,7 +259,7 @@ func TestConnectorSyncImportsUpdatesAndDeletes(t *testing.T) {
 	if err != nil || !dry.DryRun || dry.Stats.Imported != 2 || len(dry.Preview) != 2 || len(f.repo.rows("memory_candidates")) != 0 {
 		t.Fatalf("dry run %+v %v", dry, err)
 	}
-	if r, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs")); r.Connector.Cursor != "" || len(r.Connector.Items) != 0 {
+	if r, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs"); r.Connector.Cursor != "" || len(r.Connector.Items) != 0 {
 		t.Fatalf("dry run stored %+v", r.Connector)
 	}
 
@@ -289,7 +288,7 @@ func TestConnectorSyncImportsUpdatesAndDeletes(t *testing.T) {
 	if err != nil || next.Stats.Updated != 1 || next.Stats.Removed != 1 {
 		t.Fatalf("update/remove %+v %v", next, err)
 	}
-	r, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if _, ok := r.Connector.Items["b"]; ok || len(r.Connector.Items) != 1 || len(r.Connector.Pending) != 0 {
 		t.Fatalf("items %+v pending %v", r.Connector.Items, r.Connector.Pending)
 	}
@@ -329,12 +328,12 @@ func TestConnectorSyncGatesSecretsAndWaitsOnRateLimit(t *testing.T) {
 	docs.mu.Lock()
 	docs.limited = true
 	docs.mu.Unlock()
-	before, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	before, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	limited, err := f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA})
 	if err != nil || limited.Error != "connector_rate_limited" {
 		t.Fatalf("rate limited %+v %v", limited, err)
 	}
-	after, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	after, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if after.Connector.Cursor != before.Connector.Cursor || after.Connector.LastError != "connector_rate_limited" {
 		t.Fatalf("cursor moved on a rate limit %+v", after.Connector)
 	}
@@ -351,7 +350,7 @@ func TestConnectorRefreshesAnExpiredGrant(t *testing.T) {
 	if err != nil || got.Stats.Imported != 1 {
 		t.Fatalf("sync %+v %v", got, err)
 	}
-	r, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	g, err := f.svc.openGrant(scopeA, "testdocs", r.Connector.SealedToken)
 	if err != nil || g.Access != "acc-2" || g.Refresh != "ref-1" {
 		t.Fatalf("refreshed grant %+v %v", g, err)
@@ -362,7 +361,7 @@ func TestConnectorRefreshesAnExpiredGrant(t *testing.T) {
 	docs.mu.Unlock()
 	f.svc.ConnectorApps["testapp"] = ConnectorApp{ClientID: "client-1", ClientSecret: "rotated"}
 	_, err = f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA})
-	r, _ = f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if !errors.Is(err, errConnectorAuth) || r.Connector.State != connectorNeedsAuth {
 		t.Fatalf("needs reauth %v %+v", err, r.Connector)
 	}
@@ -423,7 +422,7 @@ func TestConnectorWorkerRunLeavesDeletesForTheOwner(t *testing.T) {
 	if n, err := f.svc.RunConnectorSyncs(testCtx, f.work); n != 1 || err != nil {
 		t.Fatalf("worker run %d %v", n, err)
 	}
-	r, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if len(r.Connector.Items) != 2 || r.Connector.NextSyncAt == nil || time.Until(*r.Connector.NextSyncAt) < 30*time.Minute {
 		t.Fatalf("after worker run %+v", r.Connector)
 	}
@@ -439,12 +438,12 @@ func TestConnectorWorkerRunLeavesDeletesForTheOwner(t *testing.T) {
 	if n, err := f.svc.RunConnectorSyncs(testCtx, f.work); n != 1 || err != nil {
 		t.Fatalf("second worker run %d %v", n, err)
 	}
-	r, _ = f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if len(r.Connector.Pending) != 1 || len(r.Connector.Items) != 2 {
 		t.Fatalf("worker deleted or forgot the item: %+v", r.Connector)
 	}
 	got, err := f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA})
-	r, _ = f.repo.Get(testCtx, colConnectors, scopeA, connectorID("testdocs"))
+	r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if err != nil || got.Stats.Removed != 1 || len(r.Connector.Pending) != 0 || len(r.Connector.Items) != 1 {
 		t.Fatalf("owner run %+v %v %+v", got, err, r.Connector)
 	}
