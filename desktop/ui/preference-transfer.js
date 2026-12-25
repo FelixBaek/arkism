@@ -56,8 +56,9 @@ window.ArkismPreferenceTransfer = {
     const v = data.values, out = {}, short = (x, max = 256) => typeof x === "string" && x.length <= max && !/\p{Cc}/u.test(x);
     if (v.look !== undefined) {
       const fonts = ["sm", "md", "lg", "xl"], zoom = Number(v.look?.zoom);
-      if (!["system", "dark", "light"].includes(v.look?.theme) || !fonts.includes(v.look?.font) || !(zoom >= 0.7 && zoom <= 1.6)) throw new Error("invalid_look");
-      out["arkism.look"] = JSON.stringify({ theme: v.look.theme, font: v.look.font, zoom });
+      const lang = v.look?.lang ?? JSON.parse(read("arkism.look") || "{}").lang; // a file that names no language leaves the one picked here
+      if (!["system", "dark", "light"].includes(v.look?.theme) || !fonts.includes(v.look?.font) || !(zoom >= 0.7 && zoom <= 1.6) || (lang !== undefined && !/^[a-z]{2}(-[A-Z]{2})?$/.test(lang))) throw new Error("invalid_look");
+      out["arkism.look"] = JSON.stringify({ theme: v.look.theme, font: v.look.font, zoom, lang });
     }
     if (v.designGroup !== undefined) { if (!["product", "purpose"].includes(v.designGroup)) throw new Error("invalid_design_group"); out["arkism.designGroup"] = v.designGroup; }
     for (const key of ["skillSort", "skillDir", "gitHost", "gitRepo"]) {

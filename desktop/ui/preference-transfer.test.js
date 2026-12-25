@@ -78,6 +78,16 @@ test('preference import restores an export and rejects a bad file without writin
   assert.deepEqual(untouched, {});
 });
 
+test('the language travels with the display settings, and a file without one leaves the language picked here', () => {
+  const T = window.ArkismPreferenceTransfer, look = (o) => JSON.stringify({theme: 'dark', font: 'md', zoom: 1, ...o});
+  const lang = (from, here) => { const to = {'arkism.look': look(here)}; T.import(T.export(k => (k === 'arkism.look' ? look(from) : null)), k => to[k] ?? null, (k, v) => { to[k] = v; }); return JSON.parse(to['arkism.look']).lang; };
+  assert.equal(lang({lang: 'de'}, {}), 'de');
+  assert.equal(lang({lang: 'zh-TW'}, {lang: 'en'}), 'zh-TW');
+  assert.equal(lang({}, {lang: 'en'}), 'en');
+  assert.equal(lang({}, {}), undefined);
+  assert.throws(() => lang({lang: '<b>'}, {}), /invalid_look/);
+});
+
 test('memory and skill imports apply only to the account that exported them', () => {
   const T = window.ArkismPreferenceTransfer;
   const identity = {role: 'human', principal_id: 'management:owner', server: 'http://127.0.0.1:8091',
