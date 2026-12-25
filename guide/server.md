@@ -120,8 +120,10 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
      --principal worker --role service --organization default --project default --actions '*'
    ```
 
-   Tokens expire within 90 days. Existing grants do not extend that lifetime.
-   See [token generation, rotation and upgrade](principal-tokens.md) for the
+   Tokens expire within 90 days, and then the API and the worker do not start.
+   Existing grants do not extend that lifetime: `memory-principal
+   --renew-token-file FILE` once a day replaces a token in time. See
+   [token generation, rotation and upgrade](principal-tokens.md) for this, the
    Windows commands, a lost token and the legacy-token transition period. When a
    command fails it says what to change.
 

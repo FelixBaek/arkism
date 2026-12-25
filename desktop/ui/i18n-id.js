@@ -3738,7 +3738,6 @@
  "서버 답을 읽지 못했어요": "Jawaban server tidak bisa dibaca",
  "서버가 이 앱이 읽을 수 없는 형식으로 답했어요. 앱과 서버의 Arkism 버전을 맞춰 주세요.": "Server menjawab dengan format yang tidak bisa dibaca aplikasi ini. Samakan versi Arkism di aplikasi dan server.",
  "서버가 접속을 거절했어요": "Server menolak koneksi",
- "접속 토큰이나 이 계정의 권한을 확인해 주세요.": "Periksa token akses atau izin akun ini.",
  "서버에 문제가 생겼어요": "Server mengalami masalah",
  "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Server tidak bisa memproses permintaan. Coba lagi sebentar lagi.",
  "서버가 요청을 받지 않았어요": "Server tidak menerima permintaan",
@@ -6261,7 +6260,8 @@
  "로그인 상태": "Login",
  "자주 씀 = 최근 30일에 자주 참고된 주제": "sering dipakai = topik yang sering dirujuk dalam 30 hari terakhir",
  "고른 날에는 맞던 기억이 없어요.": "Tidak ada memori yang berlaku pada hari yang dipilih.",
- "지금 기억 보기": "Lihat memori saat ini"
+ "지금 기억 보기": "Lihat memori saat ini",
+ "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Periksa token akses atau izin akun ini. Token berakhir setelah 90 hari, lalu Anda memerlukan token baru."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

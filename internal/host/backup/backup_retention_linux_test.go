@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -350,6 +352,16 @@ func TestOldestRetainedIsToldToThePrivacyWorker(t *testing.T) {
 // says when a password stands on its command line, where every user of the computer can see it.
 func shippedEntrypoint(t *testing.T, args ...string) string {
 	t.Helper()
+	out, err := entrypointWith(t, nil, args...)
+	if err != nil {
+		t.Errorf("%q: %v", args, err)
+	}
+	return out
+}
+
+// entrypointWith is shippedEntrypoint with other stand-ins for some of the programs.
+func entrypointWith(t *testing.T, programs map[string]string, args ...string) (string, error) {
+	t.Helper()
 	const entrypoint = "../../../deploy/docker/entrypoint.sh"
 	if _, err := os.Stat(entrypoint); errors.Is(err, fs.ErrNotExist) {
 		t.Skip("deploy files are not in this checkout")
@@ -359,24 +371,27 @@ func shippedEntrypoint(t *testing.T, args ...string) string {
 	for name, value := range map[string]string{"init.pass": "init-pass", "app.pass": "app-pass", "archive.key": "archive-key", "worker.token": "worker-token\n"} {
 		write(t, filepath.Join(secrets, name), value)
 	}
-	for name, script := range map[string]string{
-		"pg_isready": "exit 0",
-		"memoryd":    `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`,
+	scripts := map[string]string{
+		"pg_isready":       "exit 0",
+		"sleep":            "exec /bin/sleep 0.05",
+		"memoryd":          `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`,
+		"memory-principal": `echo "${MEMORY_DATABASE_URL%%@*} [$*]" | sed "s#$ARKISM_SECRETS/##"`,
 		"psql": `case "$*" in *-pass*) echo "a password is on the command line" ;; esac
 for last in "$@"; do :; done
 case "$last" in "CREATE DATABASE "*) echo "$last" ;; */roles.sql) echo "roles with $INIT_PASSWORD $APP_PASSWORD" ;; esac`,
-	} {
+	}
+	maps.Copy(scripts, programs)
+	for name, script := range scripts {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("/bin/sh", append([]string{entrypoint}, args...)...)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{entrypoint}, args...)...)
 	cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "ARKISM_SECRETS=" + secrets, "POSTGRES_PASSWORD=unused"}
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Errorf("%q: %v", args, err)
-	}
-	return string(out)
+	return string(out), err
 }
 
 // A maintenance command gets the settings of the server, as the role that may run it.
@@ -421,6 +436,52 @@ func TestShippedComposeTakesEverySettingOfTheExample(t *testing.T) {
 	for _, name := range names {
 		if !strings.Contains(compose, "${"+name[1]+":") {
 			t.Error("compose.yaml does not use", name[1])
+		}
+	}
+}
+
+// Every start and every day the tokens are looked after: the server's own is replaced long before it ends, the
+// two that others hold not before their last day. A failure there stops nothing.
+func TestShippedEntrypointLooksAfterTheTokens(t *testing.T) {
+	const renewed = "postgres://arkism_init:init-pass [--principal %s --renew-token-file %s.token%s]\n"
+	want := fmt.Sprintf(renewed, "management:owner", "owner", " --renew-within 25h") + fmt.Sprintf(renewed, "worker", "worker", "") + fmt.Sprintf(renewed, "agent", "agent", " --renew-within 25h")
+	registered := map[string]string{"pg_isready": `for name in owner worker agent; do : > "$ARKISM_SECRETS/$name.registered"; done`}
+	for _, action := range []string{"setup", "api", "retention"} {
+		programs := maps.Clone(registered)
+		if action == "retention" { // it goes on until it is stopped
+			programs["sleep"] = "kill $PPID; exec /bin/sleep 0.05"
+		}
+		out, err := entrypointWith(t, programs, action)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("%s: %v\n%s", action, err, out)
+		}
+		programs["memory-principal"] = "exit 1"
+		if out, err = entrypointWith(t, programs, action); err != nil || strings.Count(out, "WARNING: ") != 3 {
+			t.Errorf("%s does not go on: %v\n%s", action, err, out)
+		}
+	}
+	if out := shippedEntrypoint(t, "new-token", "owner"); out != fmt.Sprintf(renewed, "management:owner", "owner", " --reset-token") {
+		t.Error(out)
+	}
+	// The database does not know these tokens: only the one nobody outside holds is replaced by itself.
+	stale := maps.Clone(registered)
+	stale["memory-principal"] = `case "$*" in *--reset-token*) echo "new token for $2" ;; *) exit 1 ;; esac`
+	if out, err := entrypointWith(t, stale, "setup"); err != nil || strings.Count(out, "new token for") != 1 || !strings.Contains(out, "new token for worker\n") || strings.Count(out, "WARNING: ") != 2 {
+		t.Error(err, out)
+	}
+	if out, err := entrypointWith(t, nil, "new-token", "mcp"); err == nil {
+		t.Error("a token that never ends was replaced", out)
+	}
+}
+
+// memoryd reads the worker token once. When it is replaced, the server ends so that compose starts it again.
+func TestShippedEntrypointStartsAgainWithANewWorkerToken(t *testing.T) {
+	programs := map[string]string{"memoryd": `case " $* " in *" -listen "* | *" -worker "*) echo next > "$ARKISM_SECRETS/worker.token"; exec /bin/sleep 30 ;; esac`}
+	for _, action := range []string{"api", "worker"} {
+		started := time.Now()
+		out, err := entrypointWith(t, programs, action)
+		if err == nil || !strings.Contains(out, "the worker token is new") || time.Since(started) > 20*time.Second {
+			t.Errorf("%s ran on with the old token: %v %s", action, err, out)
 		}
 	}
 }

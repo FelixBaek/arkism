@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -187,12 +188,27 @@ func configureDaemonStorage(ctx context.Context, svc *memory.Service, cfg daemon
 			svc.SkillScope = memory.Scope{WorkspaceID: parts[0], ProjectID: parts[1], UserID: parts[2]}
 		}
 	}
-	e := svc.CheckBlobStorage(blobReady)
+	e := checkWorkerToken(blobReady, svc, svc.CheckBlobStorage(blobReady))
 	cancelBlobReady()
-	if e != nil {
-		return e
+	return e
+}
+
+// checkWorkerToken names the server's own token when nobody holds it any more. The file folder is opened with
+// it, so that is why the folder stays shut; without a folder the server starts and only its background work fails.
+func checkWorkerToken(ctx context.Context, svc *memory.Service, failed error) error {
+	pg, ok := svc.Repo.(*memory.Postgres)
+	if !ok || svc.ReadinessToken == "" {
+		return failed
 	}
-	return nil
+	var problem *memory.StoreProblem
+	if !errors.As(pg.CheckWorkerToken(ctx, svc.ReadinessToken), &problem) || !errors.Is(problem, memory.ErrDenied) {
+		return failed
+	}
+	if failed == nil {
+		slog.Warn(problem.Problem)
+		return nil
+	}
+	return problem
 }
 func configureDaemonProviders(svc *memory.Service, cfg daemonOptions) error {
 	key := os.Getenv("MEMORY_UNSPLASH_ACCESS_KEY")

@@ -15,7 +15,7 @@ docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token   
 
 The first start downloads the embedding model, so `up` can take several minutes. After that the stack starts in seconds and comes back after a reboot (`restart: unless-stopped`).
 
-- `setup` runs first on every start: roles, schema and the owner, worker and agent principals. It only adds what is missing.
+- `setup` runs first on every start: roles, schema and the owner, worker and agent principals. It adds what is missing and replaces a token that has ended.
 - The API listens on `127.0.0.1:8091`, the remote MCP on `127.0.0.1:8787`. Bind to `0.0.0.0` (`ARKISM_API_BIND`, `ARKISM_MCP_BIND`) only behind a TLS proxy. For internet access use the `public` (Caddy) or `tunnel` profile with `ARKISM_PUBLIC=on`; see [public mode](../../guide/public-mode.md). With a reverse proxy on the host, `memoryd` sees it at the compose network's gateway, not `127.0.0.1`: pin the network's subnet and set `ARKISM_TRUSTED_PROXIES` to it (see [the trusted proxy in Docker](../../guide/public-mode.md#the-trusted-proxy-in-docker)).
 - `MEMORY_CANDIDATE_DAILY_LIMIT` (default 50, as in the desktop app) caps AI-written memory candidates a day, assistant API `remember` calls included. `0` refuses them all. What you write or fix yourself in the app is not counted.
 - Uploaded files, connected services, answers and the wiki need a model you choose: set `SKILL_LLM_BASE_URL`, `SKILL_LLM_MODEL` and `SKILL_LLM_API_KEY` in `.env`, and `ARKISM_WIKI=on` for answers, topic summaries and the wiki ([all settings](../../guide/server.md#upgrade-to-the-memory-review-features), [providers](../../guide/server.md#model-providers)). What these features read is then sent to that model. The `embed` service can run one too, so the text stays on this host: `docker compose -f deploy/docker/compose.yaml exec embed ollama pull MODEL`, then `SKILL_LLM_PRESET=runner` and `SKILL_LLM_MODEL=MODEL` instead of the address and the key. Unless that container can use a graphics card, even a small model often needs longer than the 45 seconds a request may take.
@@ -23,10 +23,27 @@ The first start downloads the embedding model, so `up` can take several minutes.
 - [Connectors](../../guide/connectors.md) (Google Drive, Notion, Gmail) need the OAuth app you made: set `ARKISM_CONNECTOR_REDIRECT_URL` (`http://localhost:8091/v1/connectors/oauth/callback` on this computer, `https://<your domain>/v1/connectors/oauth/callback` in public mode) and the client ID and secret in `.env`, and `MEMORY_CONNECTOR_SYNC=on` for scheduled runs.
 - Semantic search works from the first start: the `embed` service runs `qwen3-embedding:0.6b` in Ollama, the model the desktop app uses (about 640 MB, downloaded once into the `models` volume). Memory text never leaves the host. `ARKISM_EMBEDDER=none` turns it off. `ARKISM_EMBEDDER=auto` uses the `embed` model when it answers and falls back to keyword search with a warning when it does not (see [Automatic embedder](../../guide/server.md#automatic-embedder)). The default stays `ollama`: the API already waits for the `embed` service to be healthy, so `auto` would pick the same model, but the one-time `memoryd -reindex` the API runs after an embedder change needs an embedder, so with `auto` and the model down the API container would stop and restart until the model answers.
 - `api` applies new schema on start (`ARKISM_AUTO_MIGRATE=0` turns it off).
-- Tokens are created once in the `secrets` volume and never printed. To read one for a client:
-  `docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token` (the app), `agent.token` (agents), `mcp.token` (remote MCP callers).
+- Tokens are created in the `secrets` volume and never printed. To read one for a client:
+  `docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token` (the app), `agent.token` (agents), `mcp.token` (remote MCP callers). The first two end after 90 days: see [Tokens end after 90 days](#tokens-end-after-90-days).
 - `retention` deletes access records (audit events) and model call and search traces older than 30 days, once a day. Set `MEMORY_AUDIT_RETENTION_DAYS`, `ARKISM_LLM_TRACE_RETENTION_DAYS` or `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` in `.env` for another number of days; `0` keeps them all. Memories and their sources are never touched. An install made before this service existed starts it with the next `up -d`; to see first what it would delete:
   `docker compose -f deploy/docker/compose.yaml run --rm --entrypoint sh retention -c 'MEMORY_DATABASE_URL="postgres://arkism_init:$(cat secrets/init.pass)@db:5432/arkism?sslmode=disable" memoryd -audit-expiry preview'`.
+
+## Tokens end after 90 days
+
+A token cannot be extended, only replaced, and the old one stops working at that moment. The server looks at its tokens on every start and once a day:
+
+- `worker.token` is used inside the server only. It is replaced 30 days before it ends, and the API and the worker start again with the new one within half a minute.
+- `owner.token` and `agent.token` are used on your devices, so you choose the moment. For the last 30 days `docker compose -f deploy/docker/compose.yaml logs retention` has a warning with the date once a day. Make a new token (`owner` or `agent`), read it and enter it wherever the old one was:
+
+  ```sh
+  docker compose -f deploy/docker/compose.yaml run --rm setup new-token owner
+  docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token
+  ```
+
+  If you do nothing, the server replaces the token on its last day, so the file always holds one that works. Whoever still has the old one is refused with 403 and a `detail` that says so; read the new token as above. The remote MCP takes a new `agent.token` by itself.
+- `mcp.token` does not end.
+
+The same command replaces a token that leaked, and one that the database does not know because the `secrets` volume is from another moment. A principal that you revoked with `memory-principal --revoke` stays out until you run it.
 
 ## Back up and restore
 

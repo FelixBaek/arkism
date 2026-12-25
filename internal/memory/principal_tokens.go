@@ -62,9 +62,10 @@ var (
 	errNoPrincipal     = &StoreProblem{"no principal has this ID", ErrNotFound}
 	errPrincipalToken  = &StoreProblem{"this principal has another token; give its current one, or replace it with --rotate-token (--reset-token when it is lost)", ErrConflict}
 	errPreviousToken   = &StoreProblem{"the previous token is not the current token of this principal; use --reset-token if that one is lost", ErrConflict}
-	errTokenNotCurrent = &StoreProblem{"this is not the current token of a principal with this ID", ErrDenied}
+	errTokenNotCurrent = &StoreProblem{"this is not the current token of a principal with this ID: it was replaced or belongs to another; --reset-token makes a new one", ErrDenied}
 	errTokenUsed       = &StoreProblem{"this token has been used before; generate a new one", ErrConflict}
 	errRevoked         = &StoreProblem{"this principal is revoked and a rotation does not bring it back; --reset-token does", ErrDenied}
+	errWorkerToken     = &StoreProblem{"MEMORY_WORKER_TOKEN is not accepted: the token expired (it lasts at most 90 days), was replaced or revoked, or was not copied whole; set the current one, or make a new one (guide/principal-tokens.md)", ErrDenied}
 	errTokenElsewhere  = &StoreProblem{"this principal belongs to a connected assistant or an API key; make a new connection or key in the app instead", ErrDenied}
 )
 
@@ -80,6 +81,18 @@ func (p *Postgres) CheckPrincipalAdmin(ctx context.Context) error {
 	}
 	if !ready {
 		return schemaFailure("is missing or too old; run memoryd --init-db with this connection first")
+	}
+	return nil
+}
+
+// CheckWorkerToken is ErrDenied when no active principal has the server's own token now.
+func (p *Postgres) CheckWorkerToken(ctx context.Context, token string) error {
+	var known bool
+	if err := p.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT EXISTS(SELECT 1 FROM current_principal())`).Scan(&known); err != nil {
+		return pgErr(err)
+	}
+	if !known {
+		return errWorkerToken
 	}
 	return nil
 }

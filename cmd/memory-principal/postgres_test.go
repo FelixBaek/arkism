@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -333,4 +334,94 @@ func TestALostTokenIsReplacedAndRefusalsSayWhy(t *testing.T) {
 	refused("run memoryd --init-db", runArgs([]string{"--revoke", "--principal", "person"}, func(key string) string {
 		return map[string]string{"MEMORY_DATABASE_URL": empty.String()}[key]
 	}))
+}
+
+// A token file that is looked after always holds a token the server accepts, wherever a run was interrupted.
+func TestATokenFileIsReplacedBeforeTheTokenEnds(t *testing.T) {
+	dsn := testDatabase(t)
+	conn, err := pgx.Connect(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	file := filepath.Join(t.TempDir(), "worker.token")
+	pending := file + ".next"
+	read := func(path string) string {
+		t.Helper()
+		token, err := readTokenFile(path)
+		if err != nil {
+			t.Fatal(path, err)
+		}
+		return token
+	}
+	run := func(env map[string]string, args ...string) error {
+		return runArgs(append([]string{"--principal", "worker"}, args...), func(key string) string {
+			if key == "MEMORY_DATABASE_URL" {
+				return dsn
+			}
+			return env[key]
+		})
+	}
+	renew := func(args ...string) error { return run(nil, append([]string{"--renew-token-file", file}, args...)...) }
+	works := func(token string) bool { return scopesFor(t, conn, token, "read:memories") == 1 }
+	if err := writeTokenFile(file); err != nil {
+		t.Fatal(err)
+	}
+	first := read(file)
+	if err := run(map[string]string{"MEMORY_PRINCIPAL_TOKEN": first}, "--role", "service", "--organization", "w", "--project", "p", "--actions", "*", "--expires-in", "48h"); err != nil {
+		t.Fatal(err)
+	}
+	// Two days are left: a holder outside keeps the token until the last one, the server's own is replaced.
+	if err := renew("--renew-within", "25h"); err != nil || read(file) != first {
+		t.Fatal("replaced too early", err)
+	}
+	if err := renew(); err != nil {
+		t.Fatal(err)
+	}
+	second := read(file)
+	if second == first || works(first) || !works(second) {
+		t.Fatal("the file does not hold the one token that works")
+	}
+	if err := renew(); err != nil || read(file) != second {
+		t.Fatal("a new token was replaced again", err)
+	}
+
+	// Interrupted before the database took the next token: it is dropped, and nothing else changes.
+	if err := writeTokenFile(pending); err != nil {
+		t.Fatal(err)
+	}
+	if err := renew(); err != nil || read(file) != second || !works(second) {
+		t.Fatal("an unused next token was taken", err)
+	}
+	// Interrupted after it: the next run puts the token in its place.
+	third := read(pending)
+	if err := run(map[string]string{"MEMORY_PRINCIPAL_TOKEN": third, "MEMORY_PREVIOUS_PRINCIPAL_TOKEN": second}, "--rotate-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := renew(); err != nil || read(file) != third || !works(third) {
+		t.Fatal("the interrupted replacement was not finished", err)
+	}
+
+	// Replaced somewhere else: the file is left as it is until somebody asks for a new token.
+	elsewhere, _ := memory.NewPrincipalToken()
+	if err := run(map[string]string{"MEMORY_PRINCIPAL_TOKEN": elsewhere}, "--reset-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := renew("--renew-within", "2160h"); err == nil || !strings.Contains(failureMessage(err), "--reset-token") || read(file) != third {
+		t.Fatal("a token of somebody else was replaced", err)
+	}
+	if err := renew("--reset-token"); err != nil || works(elsewhere) || !works(read(file)) {
+		t.Fatal("no new token", err)
+	}
+	// Revoked is revoked: only the explicit command lets the principal in again.
+	last := read(file)
+	if err := run(nil, "--revoke"); err != nil {
+		t.Fatal(err)
+	}
+	if err := renew("--renew-within", "2160h"); err != nil || read(file) != last || works(last) {
+		t.Fatal("a revoked principal got a token", err)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(file)); err != nil || len(entries) != 1 {
+		t.Fatal("files left behind", entries, err)
+	}
 }

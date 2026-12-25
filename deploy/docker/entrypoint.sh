@@ -1,10 +1,12 @@
 #!/bin/sh
-# arkism-entrypoint setup|roles|api|worker|retention|memoryd|mcp|health
+# arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|mcp|health
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
 #   roles   only the first part of setup: a restore loads the schema next (guide/backup-restore.md)
 #   api     the HTTP API on 0.0.0.0:8091
 #   worker  embeddings, dreams and maintenance
-#   retention  once a day, delete access records and traces past their days (guide/server.md)
+#   retention  once a day, delete access records and traces past their days (guide/server.md) and replace
+#           tokens before they end
+#   new-token owner|agent|worker  replace a token now (docs/guides/docker.md)
 #   memoryd FLAGS  one memoryd command with this server's settings, such as --collect-blobs
 #   mcp     the remote MCP on 0.0.0.0:8787 (docs/guides/remote-mcp.md)
 #   rotate  [owner|agent|worker]: a new token in place of the current one (default owner)
@@ -89,11 +91,31 @@ serve() {
 	done
 }
 url() { printf 'postgres://%s:%s@%s:%s/%s?sslmode=disable' "$1" "$2" "$DB_HOST" "$DB_PORT" "$DB_NAME"; }
-app_env() { # the application role's settings for memoryd
-	export MEMORY_STORE=postgres MEMORY_BLOB_DIRECTORY="${ARKISM_BLOBS:-/var/lib/arkism/blobs}"
-	MEMORY_DATABASE_URL=$(url arkism_app "$(cat "$SECRETS/app.pass")")
-	MEMORY_SESSION_ARCHIVE_KEY=$(cat "$SECRETS/archive.key")
-	export MEMORY_DATABASE_URL MEMORY_SESSION_ARCHIVE_KEY
+PRINCIPALS="owner:management:owner:human worker:worker:service agent:agent:agent" # token file:ID:role
+renew() { # renew FILE ID OPTIONS...: replace the token in a file when it is time (--reset-token: now)
+	renewed=$SECRETS/$1.token; id=$2; shift 2
+	MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" memory-principal --principal "$id" --renew-token-file "$renewed" "$@"
+}
+tokens() { # A token lasts at most 90 days. One caller at a time: setup, api and retention look at them.
+	(
+		flock 9
+		for p in $PRINCIPALS; do
+			file=${p%%:*}; rest=${p#*:}
+			[ -e "$SECRETS/$file.registered" ] || continue
+			case $file in
+			# Used in here only: replaced in good time, and when the database does not know it (a restore with older secrets).
+			worker) renew worker worker || renew worker worker --reset-token ;;
+			# These have holders outside, whom a new token locks out: 30 days of warnings, then replaced on the last day.
+			*) renew "$file" "${rest%:*}" --renew-within 25h ;;
+			esac || echo "WARNING: $file.token was not looked after (see above); docs/guides/docker.md has the command for a new one" >&2
+		done
+	) 9> "$SECRETS/tokens.lock" || echo "WARNING: the tokens were not looked after" >&2
+}
+stop_on_new_token() { # memoryd reads the worker token once, so a new one needs a new start: compose restarts the container
+	used=$(cat "$SECRETS/worker.token")
+	while sleep 20 && kill -0 $$ 2> /dev/null; do
+		[ "$(cat "$SECRETS/worker.token")" = "$used" ] || { echo "the worker token is new: starting again with it" >&2; kill $$; break; }
+	done &
 }
 wait_db() {
 	i=0
@@ -123,7 +145,7 @@ setup | roles)
 	INIT=$(url arkism_init "$(secret init.pass)")
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -init-db
 	secret archive.key > /dev/null
-	for p in owner:management:owner:human worker:worker:service agent:agent:agent; do
+	for p in $PRINCIPALS; do
 		file=${p%%:*}; rest=${p#*:}; role=${rest##*:}; id=${rest%:*}
 		# The marker names the space the grant is for: another ARKISM_WORKSPACE or ARKISM_PROJECT adds a grant.
 		if [ -e "$SECRETS/$file.registered" ]; then
@@ -141,7 +163,7 @@ setup | roles)
 			memory-principal --principal "$id" --role "$role" --organization "$WORKSPACE" --project "$PROJECT" --actions '*' --users "$users"
 		echo "$WORKSPACE/$PROJECT" > "$SECRETS/$file.registered"
 	done
-	check_tokens
+	tokens
 	echo "setup done: tokens are in the secrets volume (owner.token, agent.token)"
 	;;
 api)
@@ -156,14 +178,19 @@ api)
 		[ "${MEMORY_EMBEDDER:-none}" = none ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -reindex
 		echo "$want" > "$SECRETS/embedder"
 	fi
-	app_env
-	export MEMORY_PRIVACY_NO_AGENT_RUNTIME=true
-	serve -listen "${ARKISM_LISTEN:-0.0.0.0:8091}"
+	tokens
+	stop_on_new_token
+	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
+		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
+		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" MEMORY_PRIVACY_NO_AGENT_RUNTIME=true \
+		exec memoryd -listen "${ARKISM_LISTEN:-0.0.0.0:8091}"
 	;;
 worker)
 	wait_db
-	app_env
-	serve -worker
+	stop_on_new_token
+	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
+		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
+		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd -worker
 	;;
 retention)
 	# Only the schema owner may delete audit rows, so this is not the worker's job. Without it they grow forever.
@@ -172,9 +199,15 @@ retention)
 		wait_db
 		MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_init "$(cat "$SECRETS/init.pass")")" memoryd -audit-expiry execute ||
 			echo "retention did not finish; it runs again in a day" >&2
+		tokens
 		sleep 86400 &
 		wait $!
 	done
+	;;
+new-token)
+	case "${2:-}" in owner) id=management:owner ;; worker | agent) id=$2 ;; *) echo "usage: arkism-entrypoint new-token owner|agent|worker" >&2; exit 2 ;; esac
+	wait_db
+	( flock 9; renew "$2" "$id" --reset-token ) 9> "$SECRETS/tokens.lock"
 	;;
 memoryd)
 	# A server and the worker's own jobs run as arkism_app, under row security. The rest is maintenance, which
@@ -214,7 +247,7 @@ health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|roles|api|worker|retention|memoryd|mcp" >&2
+	echo "usage: arkism-entrypoint setup|roles|api|worker|retention|new-token|memoryd|mcp" >&2
 	exit 2
 	;;
 esac

@@ -4629,7 +4629,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버 답을 읽지 못했어요": "Couldn't read the server's answer",
   "서버가 이 앱이 읽을 수 없는 형식으로 답했어요. 앱과 서버의 Arkism 버전을 맞춰 주세요.": "The server answered in a format this app can't read. Make the app and server Arkism versions match.",
   "서버가 접속을 거절했어요": "The server refused the connection",
-  "접속 토큰이나 이 계정의 권한을 확인해 주세요.": "Check the access token or this account's permissions.",
   "서버에 문제가 생겼어요": "The server ran into a problem",
   "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The server couldn't handle the request. Try again in a moment.",
   "서버가 요청을 받지 않았어요": "The server didn't accept the request",
@@ -7558,7 +7557,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "로그인 상태": "Sign-in",
   "자주 씀 = 최근 30일에 자주 참고된 주제": "used often = topics referenced often in the last 30 days",
   "고른 날에는 맞던 기억이 없어요.": "No memories were valid on the day you picked.",
-  "지금 기억 보기": "Show current memories" });
+  "지금 기억 보기": "Show current memories",
+  "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Check the access token or this account's permissions. A token ends after 90 days, and then you need a new one." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

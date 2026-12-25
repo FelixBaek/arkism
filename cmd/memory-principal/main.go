@@ -81,21 +81,32 @@ func optionProblem(flags *flag.FlagSet, err error) error {
 	return usageError("the options cannot be read; --help lists them")
 }
 
+// command is what the options ask for.
+type command struct {
+	principal, role, organization, project, actions, users string
+	generate, renew                                        string
+	revoke, rotate, reset, status                          bool
+	ttl, within                                            time.Duration
+}
+
 func runArgs(args []string, getenv func(string) string) error {
+	var c command
 	flags := flag.NewFlagSet("memory-principal", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // Parse errors must not echo a mistyped secret.
-	principal := flags.String("principal", "", "stable principal ID")
-	role := flags.String("role", "", "human, agent, service, pipeline, or classifier")
-	organization := flags.String("organization", "", "organization/workspace ID")
-	project := flags.String("project", "", "project ID")
-	actions := flags.String("actions", "", "comma-separated explicit permissions, or * for every one; replaces project grant. A list also gets db:read and db:write, without which the database shows and stores nothing")
-	users := flags.String("users", "", "comma-separated user ids whose user scopes this principal may act in, or * for every user (project administrator); part of the project grant")
-	revoke := flags.Bool("revoke", false, "disable this principal across all projects")
-	rotate := flags.Bool("rotate-token", false, "replace current token; requires MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
-	reset := flags.Bool("reset-token", false, "replace a lost token without the old one; keeps the grants and lets a revoked principal in again")
-	status := flags.Bool("token-status", false, "inspect current token lifecycle; no raw secret or digest output")
-	ttl := flags.Duration("expires-in", memory.MaxPrincipalTokenTTL, "new token lifetime (1m..2160h); does not refresh existing tokens")
-	generate := flags.String("generate-token-file", "", "generate a 256-bit token into a new private file; no DB connection")
+	flags.StringVar(&c.principal, "principal", "", "stable principal ID")
+	flags.StringVar(&c.role, "role", "", "human, agent, service, pipeline, or classifier")
+	flags.StringVar(&c.organization, "organization", "", "organization/workspace ID")
+	flags.StringVar(&c.project, "project", "", "project ID")
+	flags.StringVar(&c.actions, "actions", "", "comma-separated explicit permissions, or * for every one; replaces project grant. A list also gets db:read and db:write, without which the database shows and stores nothing")
+	flags.StringVar(&c.users, "users", "", "comma-separated user ids whose user scopes this principal may act in, or * for every user (project administrator); part of the project grant")
+	flags.BoolVar(&c.revoke, "revoke", false, "disable this principal across all projects")
+	flags.BoolVar(&c.rotate, "rotate-token", false, "replace current token; requires MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
+	flags.BoolVar(&c.reset, "reset-token", false, "replace a lost token without the old one; keeps the grants and lets a revoked principal in again")
+	flags.BoolVar(&c.status, "token-status", false, "inspect current token lifecycle; no raw secret or digest output")
+	flags.DurationVar(&c.ttl, "expires-in", memory.MaxPrincipalTokenTTL, "new token lifetime (1m..2160h); does not refresh existing tokens")
+	flags.StringVar(&c.generate, "generate-token-file", "", "generate a 256-bit token into a new private file; no DB connection")
+	flags.StringVar(&c.renew, "renew-token-file", "", "replace the token in this file before it ends (see --renew-within) and write the new one there; with --reset-token at once, whatever the file holds")
+	flags.DurationVar(&c.within, "renew-within", 30*24*time.Hour, "with --renew-token-file: replace a token that ends within this time")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			flags.SetOutput(os.Stdout)
@@ -104,23 +115,19 @@ func runArgs(args []string, getenv func(string) string) error {
 		}
 		return optionProblem(flags, err)
 	}
-	switch {
-	case flags.NArg() != 0:
+	if flags.NArg() != 0 {
 		return usageError("there is a word that belongs to no option; put a * in quotes and separate a list with commas, without spaces")
-	case !exclusivePrincipalMode(*revoke, *rotate, *reset, *status):
-		return usageError("--revoke, --rotate-token, --reset-token and --token-status cannot be combined")
-	case *ttl < time.Minute || *ttl > memory.MaxPrincipalTokenTTL:
-		return usageError("--expires-in must be from 1m to 2160h")
-	case (*rotate || *reset) && hasGrantOptions(*role, *organization, *project, *actions+*users):
-		return usageError("--rotate-token and --reset-token keep the role and the grants; change those with a command of its own")
 	}
-	if *generate != "" {
+	if err := c.check(); err != nil {
+		return err
+	}
+	if c.generate != "" {
 		if flags.NFlag() != 1 {
 			return usageError("--generate-token-file takes no other option")
 		}
-		return writeTokenFile(*generate)
+		return writeTokenFile(c.generate)
 	}
-	if err := checkEnvironment(getenv, *revoke, *status, *rotate); err != nil {
+	if err := checkEnvironment(getenv, c); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -133,41 +140,59 @@ func runArgs(args []string, getenv func(string) string) error {
 	if err = p.CheckPrincipalAdmin(ctx); err != nil {
 		return err
 	}
-	token := getenv("MEMORY_PRINCIPAL_TOKEN")
+	return c.execute(ctx, p, getenv("MEMORY_PRINCIPAL_TOKEN"), getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN"))
+}
+
+// check refuses options that do not belong together.
+func (c command) check() error {
 	switch {
-	case *revoke:
-		return p.SetPrincipalActive(ctx, *principal, false)
-	case *status:
-		out, err := p.PrincipalTokenStatus(ctx, *principal, token)
+	case !exclusivePrincipalMode(c.revoke, c.rotate, c.reset, c.status), c.renew != "" && (c.revoke || c.rotate || c.status):
+		return usageError("--revoke, --rotate-token, --reset-token and --token-status cannot be combined, and --renew-token-file only with --reset-token")
+	case c.ttl < time.Minute || c.ttl > memory.MaxPrincipalTokenTTL:
+		return usageError("--expires-in must be from 1m to 2160h")
+	case (c.rotate || c.reset || c.renew != "") && c.role+c.organization+c.project+c.actions+c.users != "":
+		return usageError("a new token keeps the role and the grants; change those with a command of its own")
+	}
+	return nil
+}
+
+func (c command) execute(ctx context.Context, p *memory.Postgres, token, previous string) error {
+	switch {
+	case c.revoke:
+		return p.SetPrincipalActive(ctx, c.principal, false)
+	case c.status:
+		out, err := p.PrincipalTokenStatus(ctx, c.principal, token)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(out)
-	case *rotate:
-		return p.RotatePrincipalToken(ctx, memory.PrincipalTokenRotation{PrincipalID: *principal, PreviousToken: getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN"), Token: token, TTL: *ttl})
-	case *reset:
-		return p.ResetPrincipalToken(ctx, *principal, token, *ttl)
+	case c.renew != "":
+		return tokenRenewal{principal: c.principal, file: c.renew, within: c.within, ttl: c.ttl, now: c.reset}.run(ctx, p)
+	case c.rotate:
+		return p.RotatePrincipalToken(ctx, memory.PrincipalTokenRotation{PrincipalID: c.principal, PreviousToken: previous, Token: token, TTL: c.ttl})
+	case c.reset:
+		return p.ResetPrincipalToken(ctx, c.principal, token, c.ttl)
 	}
-	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: *principal, Role: *role, Token: token, OrganizationID: *organization, ProjectID: *project, Actions: grantActions(*actions, *users), TokenTTL: *ttl})
+	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: c.principal, Role: c.role, Token: token, OrganizationID: c.organization, ProjectID: c.project, Actions: grantActions(c.actions, c.users), TokenTTL: c.ttl})
 }
 
 // checkEnvironment finds a missing or unusable value before the database is asked.
-func checkEnvironment(getenv func(string) string, revoke, status, rotate bool) error {
+func checkEnvironment(getenv func(string) string, c command) error {
 	if strings.TrimSpace(getenv("MEMORY_DATABASE_URL")) == "" {
 		return usageError("MEMORY_DATABASE_URL is not set; it needs the connection of the arkism_init role")
 	}
-	if revoke {
+	if c.revoke || c.renew != "" { // no token in the environment
 		return nil
 	}
 	token, previous := getenv("MEMORY_PRINCIPAL_TOKEN"), getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
 	switch {
 	case token == "":
 		return usageError("MEMORY_PRINCIPAL_TOKEN is not set")
-	case !status && !memory.ValidPrincipalToken(token): // the status of an older token may still be read
+	case !c.status && !memory.ValidPrincipalToken(token): // the status of an older token may still be read
 		return usageError("MEMORY_PRINCIPAL_TOKEN does not hold a generated token; make one with --generate-token-file FILE and use the content of that file, without a line break")
-	case rotate && previous == "":
+	case c.rotate && previous == "":
 		return usageError("--rotate-token needs the token it replaces in MEMORY_PREVIOUS_PRINCIPAL_TOKEN; use --reset-token if that one is lost")
-	case rotate && previous == token:
+	case c.rotate && previous == token:
 		return usageError("MEMORY_PRINCIPAL_TOKEN and MEMORY_PREVIOUS_PRINCIPAL_TOKEN hold the same token")
 	}
 	return nil
@@ -200,10 +225,6 @@ func exclusivePrincipalMode(enabled ...bool) bool {
 		}
 	}
 	return count <= 1
-}
-
-func hasGrantOptions(role, organization, project, actions string) bool {
-	return role != "" || organization != "" || project != "" || actions != ""
 }
 
 func writeTokenFile(path string) error {
