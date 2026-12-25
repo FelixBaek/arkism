@@ -169,8 +169,8 @@ window.ArkismPages = (ctx) => {
     a.append(line("선호·작업 규칙", "말투·보고 방식·작업 절차처럼 늘 지킬 것", fixed("대화 시작마다")),
       line("결정·교훈", "", fixed("질문할 때")));
     const c = group("자동으로 저장하는 방식");
-    c.append(line("내가 직접 말한 것", "“앞으로 ~해”처럼 말한 선호·결정·규칙", fixed("바로 저장")),
-      line("AI가 추론한 교훈·결정", "검토를 거쳐야 쓰여요", fixed("검토 후 저장")),
+    c.append(line("내가 직접 말한 것", "“앞으로 ~해”처럼 말한 선호·결정·규칙", fixed("자동 저장")),
+      line("AI가 추론한 교훈·결정", "위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요", fixed("일부는 자동 저장")),
       line("명령처럼 보이는 문장", "붙여 넣은 글이나 웹 문서에 섞인 지시", fixed("항상 내가 확인")));
     if (tauri) return [...doctorGroup(), updateGroup(), a, c];
     const server = group("업데이트"); // the browser cannot update, but still shows what the server runs

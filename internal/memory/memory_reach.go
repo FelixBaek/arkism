@@ -3,8 +3,9 @@ package memory
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 // Memory reach (ST-824 / FR-012): where an active memory is recalled inside its one Scope.
@@ -39,6 +40,9 @@ func reachVisible(reach, reachProject, projectKey string) bool {
 
 var errProjectKey = invalidf("project_key: at most 256 bytes with no space around it")
 
+// projectKey is the one form a project key is stored and matched in, whoever typed it.
+func projectKey(key string) string { return host.NormalProjectKey(key) }
+
 func validProjectKey(key string) bool {
 	return key == "" || validRunLabel(key, 256) && !containsSecret(key)
 }
@@ -56,7 +60,7 @@ func (s *Service) SetMemoryReach(ctx context.Context, token, id string, in Memor
 	if !validScope(in.Scope) || containsSecret(structuredText(in.Scope)) || in.ExpectedRevision < 1 || in.ExpectedSuggestionHash != "" && !sourceHashPattern.MatchString(in.ExpectedSuggestionHash) || !validRunLabel(id, 256) || containsSecret(id) {
 		return Record{}, ErrInvalid
 	}
-	in.ReachProject = strings.ToLower(strings.TrimSpace(in.ReachProject)) // same form host.RemoteKey sends
+	in.ReachProject = projectKey(in.ReachProject)
 	switch in.Reach {
 	case ReachPersonal, ReachGeneral:
 		if in.ReachProject != "" {

@@ -46,10 +46,11 @@ func deriveScheduleJobID(scope Scope) string {
 	return "derive-schedule-" + ContentHash(structuredText(scope))
 }
 
-// consolidationDue is when the scope's consolidation_schedule next runs (space scope only).
+// consolidationDue is when the scope's consolidation_schedule next runs. The space's setting covers its
+// shared memories and each person's own; what an agent keeps for itself is not consolidated.
 func consolidationDue(c SpaceConfig, scope Scope, state DeriveScheduleJob, now time.Time) (time.Time, bool) {
 	every, ok := consolidationEvery[c.ConsolidationSchedule]
-	if !ok || scope != spaceScope(scope) {
+	if !ok || scope.AgentID != "" {
 		return time.Time{}, false
 	}
 	if state.LastConsolidation == nil {
@@ -254,8 +255,8 @@ type deriveScopeLister interface {
 	DeriveScheduleScopes(ctx context.Context, limit int) ([]Scope, error)
 }
 
-// SeedDeriveSchedules queues the scheduler for every scope that has an active mental
-// model or a space config, so records written before the scheduler existed are covered.
+// SeedDeriveSchedules queues the scheduler for every scope that has an active mental model, a space
+// config or active memories, so records written before the scheduler or the schedule existed are covered.
 // It returns how many scopes it looked at; without the scheduler or a cross-scope store it does nothing.
 func (s *Service) SeedDeriveSchedules(ctx context.Context) (int, error) {
 	lister, ok := s.Repo.(deriveScopeLister)
@@ -272,9 +273,9 @@ func (s *Service) SeedDeriveSchedules(ctx context.Context) (int, error) {
 	return len(scopes), nil
 }
 
-// DeriveScheduleScopes lists the scopes holding an active mental model or a space config.
+// DeriveScheduleScopes lists the scopes holding an active mental model, a space config or active memories.
 func (p *Postgres) DeriveScheduleScopes(ctx context.Context, limit int) ([]Scope, error) {
-	rows, e := p.q().Query(ctx, `SELECT DISTINCT workspace_id,project_id,user_id,agent_id FROM memory_records WHERE (collection=$1 AND status='active') OR collection=$2 LIMIT $3`, colMentalModels, colSpaceConfigs, limit)
+	rows, e := p.q().Query(ctx, `SELECT DISTINCT workspace_id,project_id,user_id,agent_id FROM memory_records WHERE (collection=ANY($1) AND status='active') OR collection=$2 LIMIT $3`, []string{colMentalModels, colMemories}, colSpaceConfigs, limit)
 	if e != nil {
 		return nil, pgErr(e)
 	}

@@ -51,6 +51,28 @@ func TestProjectKey(t *testing.T) {
 	}
 }
 
+func TestNormalProjectKey(t *testing.T) {
+	for typed, want := range map[string]string{
+		"": "", " Acme/Orbit-App ": "acme/orbit-app", "acme.io/orbit": "acme.io/orbit", "billing app": "billing app", "org/area/app": "org/area/app",
+		"path:0123456789abcdef":                                   "path:0123456789abcdef",
+		"https://github.com/acme/orbit-app":                       "acme/orbit-app",
+		"https://github.com/Acme/Orbit-App.git/":                  "acme/orbit-app",
+		"github.com/acme/orbit-app":                               "acme/orbit-app",
+		"git@github.com:acme/orbit-app.git":                       "acme/orbit-app",
+		"ssh://git@git.example.com:2222/acme/orbit-app.git":       "acme/orbit-app",
+		"https://git.example.com:8443/acme/team/orbit-app":        "team/orbit-app", // as RemoteKey reads a subgroup
+		"https://github.com/acme/orbit-app/tree/main/docs":        "acme/orbit-app",
+		"https://github.com/acme/orbit-app/issues?q=is%3Aopen":    "acme/orbit-app",
+		"https://git.example.com/acme/team/orbit-app/-/tree/main": "team/orbit-app",
+		"https://github.com/acme/issues":                          "acme/issues", // a repository may have that name
+		"https://github.com":                                      "", "https://github.com/acme": "",
+	} {
+		if got := NormalProjectKey(typed); got != want {
+			t.Errorf("NormalProjectKey(%q)=%q want %q", typed, got, want)
+		}
+	}
+}
+
 func TestProjectKeyIgnoresIncompleteGitDirectory(t *testing.T) {
 	t.Setenv("ARKISM_REPO", "")
 	if err := os.Unsetenv("ARKISM_REPO"); err != nil {

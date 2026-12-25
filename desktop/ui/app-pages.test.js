@@ -633,6 +633,15 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   answers.push(false); await press("가져오기");
 });
 
+test("정보: says what the server saves by itself, and no screen promises that a person approves every memory", async () => {
+  await settings("info");
+  const page = text(app.$("#table"));
+  assert.match(page, /AI가 추론한 교훈·결정 ?위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요 ?일부는 자동 저장/);
+  const { statics, templates } = require("./i18n-extract.js").extract(__dirname);
+  const promises = [...statics.keys(), ...templates.keys()].filter((s) => /검토를 거쳐|승인한 것만 저장|승인해야 기억이|승인한 기억만|후보는 .*승인해야/.test(s));
+  assert.deepEqual(promises, []);
+});
+
 test("모양: theme, font size and zoom apply at once", async () => {
   await settings("appearance");
   await press("어둡게"); await press("크게");
@@ -805,6 +814,9 @@ test("기억 공간: finding settings save as a PATCH; a revision conflict says 
   const field = (label) => app.$$("#table input").find((n) => n.getAttribute("aria-label") === label);
   assert.match(t(), /켜면 찾을 때마다 모델 사용량\(예산\)을 써요/, "rerank names its budget");
   sw("뜻으로 찾기").click(); await app.settle();
+  sw("낱말로 찾기").click(); await app.settle();
+  assert.match(notice(), /중 하나는 켜 두세요/, "the last way to find stays on");
+  assert.equal(sw("낱말로 찾기").getAttribute("aria-checked"), "true");
   const budget = field("에이전트에 줄 기억 양"); budget.value = "3000"; budget.dispatchEvent(new app.window.Event("change")); await app.settle();
   const tok = field("답 길이 상한"); tok.value = "20"; tok.dispatchEvent(new app.window.Event("change")); await app.settle();
   await press("저장"); await app.settle(200);

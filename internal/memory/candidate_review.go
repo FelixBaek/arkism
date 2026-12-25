@@ -50,7 +50,7 @@ func (s *Service) ReviewCandidate(ctx context.Context, token, id string, in Cand
 	if in.ExpectedRevision < 1 || id == "" || len(id) > 256 || in.OperationID != "" && !idempotencyPattern.MatchString(in.OperationID) {
 		return Record{}, ErrInvalid
 	}
-	in.ReachProject = strings.ToLower(strings.TrimSpace(in.ReachProject)) // same form SetMemoryReach stores
+	in.ReachProject = projectKey(in.ReachProject)
 	status, e := candidateReviewStatus(in)
 	if e != nil {
 		return Record{}, e

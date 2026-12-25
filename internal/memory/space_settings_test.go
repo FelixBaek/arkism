@@ -149,6 +149,46 @@ func TestSpaceLanesShapeRecall(t *testing.T) {
 	}
 }
 
+func TestSpaceKeepsALaneThatFinds(t *testing.T) {
+	f := newFixture(t)
+	on, off := true, false
+	set := func(l *SpaceLanes, budget *int) error {
+		_, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, Lanes: l, RecallBudgetTokens: budget}, false)
+		return err
+	}
+	if err := set(&SpaceLanes{FTS: &off, Vector: &off, Temporal: &on, Graph: &on, Semantic: &on}, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatal("both finding lanes switched off:", err)
+	}
+	if err := set(&SpaceLanes{FTS: &off, Temporal: &off, Graph: &off}, nil); err != nil {
+		t.Fatal("vector alone still finds:", err)
+	}
+	if err := set(&SpaceLanes{Vector: &off}, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatal("the second one switched off later:", err)
+	}
+	if err := set(&SpaceLanes{Vector: &off, FTS: &on}, nil); err != nil {
+		t.Fatal("swapping them:", err)
+	}
+	// a template's switch counts too, and a space stored with both off before stays editable
+	f.svc.SpaceTemplate = &SpaceTemplate{Config: SpaceConfig{Lanes: &SpaceLanes{FTS: &off}}}
+	if err := set(&SpaceLanes{Vector: &off, FTS: &on}, nil); err != nil {
+		t.Fatal("own switch over the template:", err)
+	}
+	f.svc.SpaceTemplate.Config.Lanes = &SpaceLanes{FTS: &off, Vector: &off}
+	if err := set(&SpaceLanes{Vector: &off}, nil); err != nil {
+		t.Fatal("own word search is still on:", err)
+	}
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, resets: spaceResets{lanes: true}}, false); err != nil {
+		t.Fatal("back to the template:", err)
+	}
+	budget := 900
+	if err := set(nil, &budget); err != nil {
+		t.Fatal("another setting with both off:", err)
+	}
+	if err := set(&SpaceLanes{Graph: &on}, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatal("both still off after a change of the lanes:", err)
+	}
+}
+
 func TestSpaceTemplateRoundTripAndDefault(t *testing.T) {
 	f := newFixture(t)
 	in := directiveInput("Units", "Always use metric units.", "both", 7)

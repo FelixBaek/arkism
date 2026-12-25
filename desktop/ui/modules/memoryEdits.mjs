@@ -31,16 +31,40 @@ export function tagToAdd(m, typed) {
 /** The body of POST …/tags. */
 export const tagsBody = (scope, m, { add = [], remove = [] }) => ({ scope, expected_revision: m.revision, ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) });
 
-/** The body of POST …/reach, or null when the pick cannot be sent (a project needs its key). */
-export function reachBody(scope, m, reach, project = "") {
+// A project key only works when sessions send the same one (host.ProjectKey): owner/repo, or path:<hash> without a
+// remote. A repository address is fine too: the server keeps its owner/repo (host.NormalProjectKey).
+const PROJECT_KEY = /^(?:[^\s/:]+\/[^\s/]+|path:[0-9a-f]{16}|(?:[a-z][a-z+.-]*:\/\/[^\s/]+\/|[^\s/:@]+@[^\s/:]+[:/]|[^\s/:@]*\.[^\s/:@]*(?::\d+\/|[:/]))[^\s/]+\/\S+)$/i;
+
+/** Why a typed project key cannot be used, or "". known: keys already in use may have any shape. */
+export function projectKeyProblem(typed, known = []) {
+  const key = String(typed ?? "").trim();
+  if (!key) return "프로젝트 키를 적어 주세요.";
+  return bytes(key) <= PROJECT_BYTES && !/\p{Cc}/u.test(key) && (PROJECT_KEY.test(key) || known.includes(key.toLowerCase())) ? "" : "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.";
+}
+
+/** Project keys the loaded memories already use: their own reach and the repository they came from. */
+export const knownProjects = (memories) => [...new Set((memories || []).flatMap((m) => [m.reach_project, (m.tags || []).find((t) => t.startsWith("repo:"))?.slice(5)])
+  .filter((k) => k && !k.includes("://")).map((k) => k.toLowerCase()))].sort((a, b) => a.localeCompare(b));
+
+/** The body of POST …/reach, or null when the pick cannot be sent (a project needs a key that sessions can send). */
+export function reachBody(scope, m, reach, project = "", known = []) {
   const key = String(project ?? "").trim().toLowerCase();
   if (!REACH.some(([r]) => r === reach)) return null;
-  if (reach === "project" && (!key || bytes(key) > PROJECT_BYTES || /\p{Cc}/u.test(key))) return null;
+  if (reach === "project" && projectKeyProblem(key, known)) return null;
   return { scope, expected_revision: m.revision, reach, ...(reach === "project" ? { reach_project: key } : {}) };
 }
 
-const failure = (e, denied) => e?.message === "revision_conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요."
-  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+let lists = 0;
+/** The known project keys as choices under a text field; the returned list goes next to it. */
+export function offerProjects(deps, field, known) {
+  const list = deps.el("datalist"); list.id = `mem-projects-${++lists}`;
+  for (const k of known) { const o = deps.el("option"); o.value = k; list.append(o); }
+  field.setAttribute("list", list.id);
+  return list;
+}
+
+const failure = (e, denied) => e?.message === "conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요."
+  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요 (${e?.message}).`;
 
 /**
  * The two sections, or [] when this person cannot edit this memory.
@@ -65,6 +89,7 @@ export function memoryEditSections(m, deps) {
   };
 
   // 쓰는 범위: three picks; the current one is marked. 이 프로젝트만 asks for the project key first.
+  const known = knownProjects(deps.state.data?.memories);
   const now = currentReach(m), label = (r) => REACH.find(([k]) => k === r)?.[1] || r;
   const reach = deps.section("쓰는 범위", label(now));
   const picks = deps.el("div", "d-buttons d-picks");
@@ -75,13 +100,15 @@ export function memoryEditSections(m, deps) {
   key.addEventListener("input", () => key.setCustomValidity(""));
   const onEnter = (field, button) => field.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); button.click(); } });
   const saveProject = deps.button("이 프로젝트로 정하기", "small", null, () => {
-    const body = reachBody(deps.state.scope, m, "project", key.value);
-    if (!body) { key.setCustomValidity("프로젝트 키를 적어 주세요."); key.reportValidity(); return; }
-    if (now === "project" && body.reach_project === m.reach_project) return;
+    const body = reachBody(deps.state.scope, m, "project", key.value, known);
+    if (!body) { key.setCustomValidity(projectKeyProblem(key.value, known)); key.reportValidity(); return; }
+    // an address an older server stored as typed goes out again, so it becomes owner/repo
+    if (now === "project" && body.reach_project === m.reach_project && !m.reach_project.includes("://")) return;
     void send(reach, "reach", body, "쓰는 범위를 바꿨어요.");
   });
   onEnter(key, saveProject);
   project.append(key, saveProject);
+  project.append(offerProjects(deps, key, known));
   project.hidden = now !== "project";
   for (const [value, text] of REACH) {
     const b = deps.button(text, value === now ? "small d-pick on" : "small d-pick", null, () => {

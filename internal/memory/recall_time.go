@@ -19,6 +19,8 @@ type timeWindow struct {
 	relative bool
 	// spoken: the phrase is Korean or English, whose question words searchQueryTerms knows.
 	spoken bool
+	// yearless: the phrase named a month or a day but no year, which inYear chose.
+	yearless bool
 }
 
 // The first two timeLexicons entries.
@@ -157,9 +159,9 @@ func numericTimeRules() []timeRule {
 		{regexp.MustCompile(`(\d{4})[-./](\d{1,2})\b`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
 			return monthSpan(atoi(m[1]), atoi(m[2]), "", now.Location())
 		}, false, -1, false},
-		{regexp.MustCompile(`(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*일|(초|중순|말))?`), cjkMonth, false, -1, false},
+		{regexp.MustCompile(`(?:(?P<year>\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(?:(\d{1,2})\s*일|(초|중순|말))?`), cjkMonth, false, -1, false},
 		// Japanese and Chinese: 2026年10月31日, 10月31号, 10月下旬, 10月末, 10月底.
-		{regexp.MustCompile(`(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(?:(\d{1,2})\s*[日号號]|(上旬|中旬|下旬|初め?|末|底))?`), cjkMonth, false, -1, false},
+		{regexp.MustCompile(`(?:(?P<year>\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(?:(\d{1,2})\s*[日号號]|(上旬|中旬|下旬|初め?|末|底))?`), cjkMonth, false, -1, false},
 		// Day first: 31.10.2026, 31-10-2026; 03-04-2026 is 3 April, never the month-first
 		// reading (slashes stay out, both orders are common there).
 		{regexp.MustCompile(`\b(\d{1,2})[.-](\d{1,2})[.-](\d{4})\b`), func(m []string, now time.Time) (time.Time, time.Time, bool) {
@@ -200,7 +202,7 @@ func (l *timeLexicon) prepare() {
 
 const (
 	timeEdge     = `[^\p{L}\p{M}\p{N}]`
-	timeYearTail = `(?:[\s,]*(?:(?:de|del|of|năm)\s+)?(\d{4}))?`
+	timeYearTail = `(?:[\s,]*(?:(?:de|del|of|năm)\s+)?(?P<year>\d{4}))?`
 )
 
 // rules builds the language's rules for the four stages of buildTimeRules.
@@ -217,7 +219,7 @@ func (l *timeLexicon) rules(lang int) [4][]timeRule {
 			})
 		})
 		if l.monthFirst {
-			add(0, `(`+months+`)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?`, false, func(m []string, now time.Time) (time.Time, time.Time, bool) {
+			add(0, `(`+months+`)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(?P<year>\d{4}))?`, false, func(m []string, now time.Time) (time.Time, time.Time, bool) {
 				return inYear(m[3], now, func(y int) (time.Time, time.Time, bool) {
 					return dateSpan(y, l.monthOf[m[1]], atoi(m[2]), now.Location())
 				})
@@ -407,7 +409,8 @@ func onePhraseIntent(q, locale string, now time.Time) (timeWindow, bool) {
 				continue
 			}
 			if from, to, ok := rule.span(m, now); ok {
-				return timeWindow{From: from, To: to, Phrase: phrase, relative: rule.relative, spoken: rule.lang == langEnglish || rule.lang == langKorean}, true
+				year := rule.re.SubexpIndex("year")
+				return timeWindow{From: from, To: to, Phrase: phrase, relative: rule.relative, spoken: rule.lang == langEnglish || rule.lang == langKorean, yearless: year > 0 && m[year] == ""}, true
 			} else if !rule.retry {
 				return timeWindow{}, false
 			}

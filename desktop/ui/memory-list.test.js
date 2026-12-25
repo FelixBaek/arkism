@@ -523,7 +523,10 @@ test("approved reach proposals follow an empty cursor page, confirm choices, and
   env.state.caps = { role: "human", actions: { supersede: true } }; env.deps.memory.memTab = "reach";
   const api = await list(env); api.renderMemories(); await dom.flush();
   const root = env.h.$("#table"), btn = label => root.querySelectorAll("button").find(b => b.textContent === label);
-  btn("다음 페이지").click(); await dom.flush(); btn("제안 적용").click(); btn("확인").click();
+  btn("다음 페이지").click(); await dom.flush(); btn("제안 적용").click();
+  const said = [], field = root.querySelector("input"); field.setCustomValidity = (s) => said.push(s); field.reportValidity = () => {};
+  btn("확인").click(); field.value = "team repo"; btn("확인").click();
+  assert.deepEqual(said, ["프로젝트 키를 적어 주세요.", "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요."]);
   assert.equal(posts.length, 0, "project-only reach needs an explicit project key");
   root.querySelector("input").value = "team/repo"; version = 5; btn("확인").click(); await dom.flush();
   assert.equal(posts.length, 0); assert.match(root.textContent, /제안이 바뀌었어요/);

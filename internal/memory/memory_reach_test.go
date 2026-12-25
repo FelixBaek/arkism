@@ -76,6 +76,28 @@ func TestMemoryReachRecallAndHumanOnlyChange(t *testing.T) {
 	}
 }
 
+// A person may paste the repository's address: it is stored as the owner/name that sessions send, and a
+// caller whose own key is an address finds the same memories.
+func TestMemoryReachTakesARepositoryAddress(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Embedder = nil
+	m := f.activeMemory("addressneedle 결정", "addressneedle")
+	if _, e := f.svc.SetMemoryReach(testCtx, f.human, m.ID, MemoryReachInput{Scope: scopeA, ExpectedRevision: m.Revision, Reach: ReachProject, ReachProject: "https://github.com"}); !errors.Is(e, ErrInvalid) {
+		t.Fatal("an address without a repository was accepted", e)
+	}
+	m, e := f.svc.SetMemoryReach(testCtx, f.human, m.ID, MemoryReachInput{Scope: scopeA, ExpectedRevision: m.Revision, Reach: ReachProject, ReachProject: "https://github.com/Acme/Orbit-App.git"})
+	if e != nil || m.ReachProject != "acme/orbit-app" {
+		t.Fatal("address not stored as owner/name", m.ReachProject, e)
+	}
+	for _, key := range []string{"acme/orbit-app", "Acme/Orbit-App", "git@github.com:acme/orbit-app.git"} {
+		in := SearchInput{Scope: scopeA, Query: "addressneedle", BudgetTokens: 4000, TokenEncoding: "cl100k_base"}
+		in.ProjectKey = key
+		if got := f.search(f.human, in).Items; len(got) != 1 || got[0].ID != m.ID {
+			t.Fatal("not found with key", key, got)
+		}
+	}
+}
+
 // ST-824 / TC-SEC-011: the store's SQL drops other projects' memories before LIMIT, the
 // migration keeps revisions and is idempotent and reversible.
 func TestPostgresMemoryReachFilterAndMigration(t *testing.T) {
