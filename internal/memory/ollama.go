@@ -32,6 +32,12 @@ const (
 	ollamaEmbedPath      = "/api/embed"
 )
 
+// defaultModelSpace reports whether an embedding space belongs to OllamaDefaultModel, the model the
+// similarity limits of this package were measured on. Another model has its own scale.
+func defaultModelSpace(space string) bool {
+	return strings.HasPrefix(space, ollamaProviderName+":"+OllamaDefaultModel+":")
+}
+
 // OllamaConfig configures a local Ollama server's /api/embed endpoint. The
 // adapter does not pull models; the model must already be present.
 type OllamaConfig struct {
