@@ -547,8 +547,11 @@
       const g = kit.group("기억 찾기");
       const d = S.draft, edit = human() && d;
       const lane = (k) => { const v = d?.lanes?.[k] ?? S.eff.lanes?.[k]; return k === "semantic" ? v === true : v !== false; };
-      const rows = LANES.map(([k, title, hint]) => [kit.line(title, hint, edit ? kit.sw(lane(k), title, (next) => { d.lanes = { ...(d.lanes || {}), [k]: next }; redraw(); }) : readOnly(lane(k) ? "켜짐" : "꺼짐")),
+      const NEED = "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.";
+      const lastFinder = (k) => (k === "fts" && !lane("vector")) || (k === "vector" && !lane("fts")); // the server refuses it too (checkSpaceLanes)
+      const rows = LANES.map(([k, title, hint]) => [kit.line(title, hint, edit ? kit.sw(lane(k), title, (next) => { if (!next && lastFinder(k)) { notice(NEED); redraw(); return; } d.lanes = { ...(d.lanes || {}), [k]: next }; redraw(); }) : readOnly(lane(k) ? "켜짐" : "꺼짐")),
         origin(`lanes.${k}`, () => { d.lanes = { ...d.lanes, [k]: null }; redraw(); })]).flat();
+      if (!lane("fts") && !lane("vector")) rows.unshift(el("p", "pg-hint warn", NEED));
       const rr = d?.rerank ?? S.eff.rerank;
       g.append(kit.line("검색 결과 다시 고르기", "찾은 기억의 순서를 한 번 더 고쳐요. 서버에 다시 고르는 기능이 준비돼 있을 때만 쓰여요.",
         edit ? kit.sw(!!rr, "검색 결과 다시 고르기", (next) => { d.rerank = next; redraw(); }) : readOnly(rr ? "켜짐" : "꺼짐")), origin("rerank", () => { d.rerank = null; redraw(); }));

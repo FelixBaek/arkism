@@ -814,6 +814,9 @@ test("기억 공간: finding settings save as a PATCH; a revision conflict says 
   const field = (label) => app.$$("#table input").find((n) => n.getAttribute("aria-label") === label);
   assert.match(t(), /켜면 찾을 때마다 모델 사용량\(예산\)을 써요/, "rerank names its budget");
   sw("뜻으로 찾기").click(); await app.settle();
+  sw("낱말로 찾기").click(); await app.settle();
+  assert.match(notice(), /중 하나는 켜 두세요/, "the last way to find stays on");
+  assert.equal(sw("낱말로 찾기").getAttribute("aria-checked"), "true");
   const budget = field("에이전트에 줄 기억 양"); budget.value = "3000"; budget.dispatchEvent(new app.window.Event("change")); await app.settle();
   const tok = field("답 길이 상한"); tok.value = "20"; tok.dispatchEvent(new app.window.Event("change")); await app.settle();
   await press("저장"); await app.settle(200);

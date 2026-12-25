@@ -6649,7 +6649,8 @@
  "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Ce que l'IA extrait devient un candidat. Le serveur enregistre lui-même ce qui présente peu de risque ; le reste attend votre vérification.",
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Indique si les faits confirmés par l'agent, les résultats d'outils et les propos d'autres personnes deviennent aussi des candidats.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lecture et écriture (les souvenirs à risque attendent votre vérification)",
- "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Écrivez-la sous la forme owner/repo ou collez l'adresse du dépôt."
+ "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Écrivez-la sous la forme owner/repo ou collez l'adresse du dépôt.",
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Laissez activée la recherche par mots ou par sens. Sans les deux, presque aucun souvenir n'est trouvé."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

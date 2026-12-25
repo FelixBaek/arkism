@@ -6649,7 +6649,8 @@
  "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Was die KI herauszieht, wird zum Kandidaten. Unbedenkliches speichert der Server selbst; der Rest wartet auf deine Prüfung.",
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Legt fest, ob auch Fakten, die der Agent bestätigt hat, Tool-Ergebnisse und Aussagen anderer Personen zu Kandidaten werden.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lesen und schreiben (heikle Erinnerungen warten auf deine Prüfung)",
- "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Schreib ihn als owner/repo oder füge die Adresse des Repositorys ein."
+ "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Schreib ihn als owner/repo oder füge die Adresse des Repositorys ein.",
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Lass „Nach Wörtern suchen“ oder „Nach Bedeutung suchen“ eingeschaltet. Ohne beide werden fast keine Erinnerungen gefunden."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

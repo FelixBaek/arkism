@@ -509,7 +509,12 @@ func (s *Service) PutSpaceConfig(ctx context.Context, token string, scope Scope,
 	if err != nil {
 		return SpaceView{}, err
 	}
-	out, err := s.changeSpaceConfig(ctx, scope, d, in.ExpectedRevision, func(c *SpaceConfig) error { return applySpaceConfig(c, in, replace) })
+	out, err := s.changeSpaceConfig(ctx, scope, d, in.ExpectedRevision, func(c *SpaceConfig) error {
+		if err := applySpaceConfig(c, in, replace); err != nil {
+			return err
+		}
+		return s.checkSpaceLanes(*c, in)
+	})
 	if err == nil && out.Revision == 1 {
 		s.autoApplySpaceTemplate(ctx, token, d, scope, true)
 	}

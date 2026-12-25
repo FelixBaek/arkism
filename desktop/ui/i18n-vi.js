@@ -6649,7 +6649,8 @@
  "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Nội dung AI rút ra sẽ thành ứng viên. Máy chủ tự lưu những mục ít rủi ro; phần còn lại chờ bạn xác nhận.",
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Chọn xem những điều agent đã xác nhận, kết quả từ công cụ và lời của người khác có được tạo thành ứng viên hay không.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Đọc và ghi (ký ức có rủi ro chờ bạn xác nhận)",
- "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Hãy viết theo dạng owner/repo hoặc dán địa chỉ kho mã."
+ "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Hãy viết theo dạng owner/repo hoặc dán địa chỉ kho mã.",
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Hãy để bật Tìm theo từ hoặc Tìm theo ý nghĩa. Nếu tắt cả hai, gần như không tìm được ký ức nào."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
