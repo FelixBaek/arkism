@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -114,5 +116,28 @@ func TestExpiryCLISuppressesFailureAfterPriorCommit(t *testing.T) {
 	if code != 2 || len(*observed) != 2 || out != "" || !strings.Contains(errOut, "earlier batches may have committed") ||
 		strings.Contains(errOut, "PRIVATE_BODY") || strings.Contains(errOut, "PRIVATE_TOKEN") {
 		t.Fatal(code, out, errOut)
+	}
+}
+
+// Without --url and MEMORY_API_TOKEN the scheduled commands use the client's own server and token file.
+func TestScheduledCommandsUseTheClientSettings(t *testing.T) {
+	url, file := host.BaseURL, host.TokenFile
+	t.Cleanup(func() { host.BaseURL, host.TokenFile = url, file })
+	host.TokenFile = filepath.Join(t.TempDir(), "owner.token")
+	if err := os.WriteFile(host.TokenFile, []byte("FILE_TOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MEMORY_API_TOKEN", "")
+	srv, observed := serveExpiry(t, expiryReply{200, expiredIDs()}, expiryReply{200, `{"computed":0,"changed":0,"next_cursor":""}`})
+	host.BaseURL = srv
+	scope := []string{"--workspace-id", "test", "--project-id", "expiry", "--execute"}
+	if code, _, errOut := runCLI(t, expireMain, append(scope, "--retention-days", "30")...); code != 0 {
+		t.Fatal(code, errOut)
+	}
+	if code, _, errOut := runCLI(t, memorySignalsMain, scope...); code != 0 {
+		t.Fatal(code, errOut)
+	}
+	if len(*observed) != 2 || !strings.HasPrefix((*observed)[0], "/v1/memory_candidates/expire Bearer FILE_TOKEN ") || !strings.HasPrefix((*observed)[1], "/v1/memory-signals/recompute Bearer FILE_TOKEN ") {
+		t.Fatal(*observed)
 	}
 }

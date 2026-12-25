@@ -11,12 +11,8 @@ package crew
 // maintain, this spends the user's own Claude, so near a usage limit it waits for another run.
 
 import (
-	"bytes"
-	"context"
-	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"time"
 	"unicode"
@@ -149,35 +145,13 @@ func mergeVerdicts(p mergePool, raw []any) (verdicts []any, dropped int) {
 
 // mergeJudge is one model call for the whole pool: [{candidate, action, targets, reason_code, reason}].
 func mergeJudge(input string) ([]any, host.Obj, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
-	defer cancel()
 	model, via := mergePick()
 	env, err := host.RoleEnviron(model, via)
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.CommandContext(ctx, host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", mergePrompt,
-		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", mergeSchema)
-	cmd.Env, cmd.Dir, cmd.Stdin = env, host.CaptureState, strings.NewReader(input)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && ctx.Err() == nil {
-			return nil, nil, fmt.Errorf("judge_exit_%d", exitCode(exit.ProcessState))
-		}
-		return nil, nil, err
-	}
-	v, err := host.Loads(out.String())
-	if err != nil {
-		return nil, nil, err
-	}
-	res := obj(v)
-	so, ok := res["structured_output"].(map[string]any)
-	if truthy(res["is_error"]) || !ok {
-		return nil, nil, errors.New("judge_no_json")
-	}
-	return list(so["verdicts"]), cliUsage(res, model), nil
+	answer, usage, err := modelAnswer("judge", env, model, mergePrompt, mergeSchema, input)
+	return list(answer["verdicts"]), usage, err
 }
 
 // mergeRun is one pass: pool, judge, post. It returns the verdicts kept and the proposals Arkism stored.

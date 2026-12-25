@@ -347,7 +347,7 @@ func outcomesMain(argv []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, prog, outcomesUsage, err)
 	}
-	apiURL := host.DefaultURL
+	apiURL := host.BaseURL
 	if a.has("url") {
 		apiURL = a.vals["url"]
 	}

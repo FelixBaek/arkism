@@ -795,7 +795,7 @@ func evaluateMain(argv []string, stdin io.Reader, stdout, stderr io.Writer) (cod
 	}
 	apiURL := a.vals["url"]
 	if !a.has("url") {
-		apiURL = host.DefaultURL
+		apiURL = host.BaseURL
 	}
 	defer func() {
 		if recover() != nil {

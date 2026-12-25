@@ -11,12 +11,9 @@ package crew
 // The local log keeps counts only, never memory or digest text.
 
 import (
-	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -78,32 +75,9 @@ func digestSchema(fields ...string) string {
 var digestModelFn = digestModel
 
 func digestModel(model, system, schema, input string) (map[string]any, host.Obj, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", system,
-		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", schema)
 	env := osEnv()
 	env["ARKISM_CAPTURE_CHILD"] = "1"
-	cmd.Env, cmd.Dir, cmd.Stdin = envList(env), host.CaptureState, strings.NewReader(input)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && ctx.Err() == nil {
-			return nil, nil, fmt.Errorf("digest_exit_%d", exitCode(exit.ProcessState))
-		}
-		return nil, nil, err
-	}
-	v, err := host.Loads(out.String())
-	if err != nil {
-		return nil, nil, err
-	}
-	res := obj(v)
-	so, ok := res["structured_output"].(map[string]any)
-	if truthy(res["is_error"]) || !ok {
-		return nil, nil, errors.New("digest_no_json")
-	}
-	return so, cliUsage(res, model), nil
+	return modelAnswer("digest", envList(env), model, system, schema, input)
 }
 
 func digestMemoriesText(members []any) string {
