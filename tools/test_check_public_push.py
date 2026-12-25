@@ -83,11 +83,11 @@ class PublicPushTests(unittest.TestCase):
 
     def test_forbidden_names_at_any_depth(self):
         """Verify forbidden names at any depth."""
-        for name in (".gitignore", ".dockerignore", ".env.example", "held-out/task.json"):
+        for name in (".gitignore", ".dockerignore", ".env.example", "server.env", "held-out/task.json"):
             self.write("nested/" + name, "public")
         self.write("notes/held-out", "public")  # only a held-out directory is private, not a file by that name
         self.git("add", "-f", "nested", "notes")
-        self.assertEqual(sum("forbidden path" in x for x in self.check()), 4)
+        self.assertEqual(sum("forbidden path" in x for x in self.check()), 5)
 
     def test_unrelated_public_base_rejected(self):
         """Verify unrelated public base rejected."""

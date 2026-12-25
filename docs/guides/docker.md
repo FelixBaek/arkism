@@ -38,7 +38,7 @@ SKILL_LLM_API_KEY=...
 SKILL_LLM_MODEL=...
 ```
 
-The names `compose.yaml` sets itself (for example `MEMORY_EMBEDDER` or `MEMORY_CANDIDATE_DAILY_LIMIT`) win over this file; change those in `.env`. Keep both files out of Git.
+The names `compose.yaml` sets itself (for example `MEMORY_EMBEDDER` or `MEMORY_CANDIDATE_DAILY_LIMIT`) win over this file; change those in `.env`. Keep both files out of Git: in a clone, add `deploy/docker/.env` and `deploy/docker/server.env` to `.git/info/exclude`.
 
 ## Delete old logs
 
