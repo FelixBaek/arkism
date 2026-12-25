@@ -195,7 +195,7 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
    kill $!
    ```
 
-   `memoryd --recovery` listens on this computer only and serves just the deletion and expiry endpoints. It needs the keys of the old server: without them it cannot open an encrypted space. `arkism replay-deletions` waits for it, skips what the backup does not hold, and also removes session originals whose time has run out. It may run again; without `--execute` it only counts. When it ends with an error it says what is left for you to do, such as a deletion on legal hold.
+   `memoryd --recovery` listens on this computer only and serves just the deletion and expiry endpoints. It needs the keys of the old server: without them it cannot open an encrypted space. `arkism replay-deletions` waits for it, skips what the backup does not hold, and also removes session originals whose time has run out. It may run again; without `--execute` it only counts. When it ends with an error it says what is left for you to do. A deletion on legal hold is such a case: only you can set or release a hold, and only when the API runs (`POST /v1/privacy/deletions/{id}/hold` and `.../hold/release`), so start the API before the worker then.
 
    The list names the memories, candidates, sources and work records of every space that were deleted for good, by id only. **Everything else deleted since the backup is back as well**: memories that you only moved to 지운 기억 (Removed memories), spaces you deleted or emptied, sessions, documents, skills and wiki pages, and also tokens, API keys and members you removed. Delete or revoke those again after step 6. That is also all you can do when the old database is gone; then skip this step.
 

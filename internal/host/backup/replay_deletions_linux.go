@@ -31,6 +31,7 @@ type replay struct {
 	expired     int            // session originals past their date
 	open        int            // what this run could not do
 	asked       map[string]bool
+	failed      map[string]bool // scopes where a deletion failed before the backup: what it locked looks gone
 	stderr      io.Writer
 }
 
@@ -58,7 +59,7 @@ func replayMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if code := parse(fs, args, "input"); code >= 0 {
 		return code
 	}
-	r := &replay{base: strings.TrimRight(*base, "/"), execute: *execute, deleted: map[string]int{}, asked: map[string]bool{}, stderr: stderr}
+	r := &replay{base: strings.TrimRight(*base, "/"), execute: *execute, deleted: map[string]int{}, asked: map[string]bool{}, failed: map[string]bool{}, stderr: stderr}
 	if err := r.run(*input, *tokenFile); err != nil {
 		fmt.Fprintln(stderr, "replay-deletions:", err)
 		return 1
@@ -183,10 +184,8 @@ func (r *replay) replayList(list memory.DeletionLedger) error {
 		}
 	}
 	if list.PrivacyRequests != nil {
-		for _, request := range *list.PrivacyRequests {
-			if err := r.repeatRequest(list.Scope, request); err != nil {
-				return err
-			}
+		if err := r.repeatRequests(list.Scope, *list.PrivacyRequests); err != nil {
+			return err
 		}
 	}
 	for _, target := range list.Targets {
@@ -223,35 +222,60 @@ func (r *replay) deleteRecord(scope map[string]string, collection, id string) er
 	return r.count(collection, id, scope, err)
 }
 
-// repeatRequest repeats one privacy deletion. One that the restored database knows was asked for before
-// the backup, and the server finishes it by itself. One on legal hold stays with the owner: the recovery
-// API cannot put a deletion on hold, and the worker would erase what has to be kept.
-func (r *replay) repeatRequest(scope map[string]string, request memory.RecoveryPrivacyRequest) error {
-	known, err := r.call(http.MethodGet, "/v1/privacy/deletions/"+url.PathEscape(request.ID)+scopeQuery(scope), nil)
-	held := request.LegalHoldStatus == "held"
-	switch {
-	case err == nil:
-		for _, id := range request.TargetIDs {
-			r.asked[askKey(scope, request.TargetType, id)] = true
-		}
-		if state, _ := known["privacy_deletion"].(map[string]any); held && state["legal_hold_status"] != "held" {
-			r.notDone("%s in %s was put on legal hold after the backup: put it on hold again when the API runs, before you start the worker", request.ID, scopeName(scope))
-		}
-		return nil
-	case host.HTTPCode(err) != http.StatusNotFound:
-		return r.count(request.TargetType, request.ID, scope, err)
-	case request.State == "cancelled":
-		return nil
-	case held:
-		r.notDone("%s in %s is on legal hold and was not repeated: ask for it again and put it on hold when the API runs, before you start the worker", request.ID, scopeName(scope))
-		return nil
-	}
-	for _, id := range request.TargetIDs {
-		if err := r.ask(scope, request.TargetType, id); err != nil {
+// repeatRequests repeats the privacy deletions of one scope. Those that the restored database knows are
+// looked at first: a later request for the same record adds nothing to one that the server finishes.
+func (r *replay) repeatRequests(scope map[string]string, requests []memory.RecoveryPrivacyRequest) error {
+	var again []memory.RecoveryPrivacyRequest
+	for _, request := range requests {
+		known, err := r.knownRequest(scope, request)
+		if err != nil {
 			return err
+		}
+		if !known && request.State != "cancelled" {
+			again = append(again, request)
+		}
+	}
+	for _, request := range again {
+		if request.LegalHoldStatus == "held" {
+			r.notDone("%s in %s is on legal hold and was not repeated: ask for it again and put it on hold when the API runs, before you start the worker", request.ID, scopeName(scope))
+			continue
+		}
+		for _, id := range request.TargetIDs {
+			if err := r.ask(scope, request.TargetType, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// knownRequest tells whether the restored database holds a privacy deletion, because it was asked for
+// before the backup. The server finishes such a one by itself, but not one that failed: a later request for
+// the same record has to be repeated then. A legal hold is the owner's to set and to release: the recovery
+// API can do neither.
+func (r *replay) knownRequest(scope map[string]string, request memory.RecoveryPrivacyRequest) (bool, error) {
+	answer, err := r.call(http.MethodGet, "/v1/privacy/deletions/"+url.PathEscape(request.ID)+scopeQuery(scope), nil)
+	if host.HTTPCode(err) == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return true, r.count(request.TargetType, request.ID, scope, err)
+	}
+	restored, _ := answer["privacy_deletion"].(map[string]any)
+	if restored["state"] == "failed" {
+		r.failed[scopeName(scope)] = true
+		return request.State == "failed", nil
+	}
+	for _, id := range request.TargetIDs {
+		r.asked[askKey(scope, request.TargetType, id)] = true
+	}
+	switch held, there := restored["legal_hold_status"] == "held", request.LegalHoldStatus == "held"; {
+	case held && !there:
+		r.notDone("%s in %s is still on legal hold here, and the old server has released it since the backup: release the hold when the API runs, and the worker finishes the deletion", request.ID, scopeName(scope))
+	case there && !held:
+		r.notDone("%s in %s was put on legal hold after the backup: put it on hold again when the API runs, before you start the worker", request.ID, scopeName(scope))
+	}
+	return true, nil
 }
 
 // ask requests one privacy deletion under a stable key, so a second run does not ask twice.
@@ -262,7 +286,7 @@ func (r *replay) ask(scope map[string]string, targetType, id string) error {
 	}
 	r.asked[key] = true
 	target := privacyTargets[targetType]
-	if targetType == "source_event" { // the only kind the recovery API can look up
+	if targetType == "source_event" && !(r.execute && r.failed[scopeName(scope)]) { // the only kind the recovery API can look up
 		if _, err := r.call(http.MethodGet, "/v1/sources/"+url.PathEscape(id)+scopeQuery(scope), nil); err != nil {
 			return r.count(target.collection, id, scope, err)
 		}

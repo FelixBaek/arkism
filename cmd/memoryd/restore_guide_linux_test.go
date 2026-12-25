@@ -496,14 +496,20 @@ func (s guideServer) erase(t *testing.T) (deletionID string) {
 		deletionID = s.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": "source_event", "target_ids": []string{source},
 			"reason": "owner_request", "idempotency_key": "restore-guide-before"}, http.StatusAccepted)["id"].(string)
 	})
+	s.finish(t, deletionID)
+	time.Sleep(time.Second) // the name of an archive counts whole seconds
+	return deletionID
+}
+
+// finish runs the worker until a deletion only waits for the backups that may still hold the data.
+func (s guideServer) finish(t *testing.T, deletionID string) {
+	t.Helper()
 	env := map[string]string{"MEMORY_DATABASE_URL": s.url(t, "arkism_app"), "MEMORY_WORKER_TOKEN": s.owner.read(t, "worker-token"),
 		"MEMORY_SESSION_ARCHIVE_KEY": s.owner.read(t, "archive-key"), "MEMORY_EMBEDDER": "none"}
 	waits := func(string) bool { return s.deletionState(t, deletionID) == "waiting_for_retention_or_backup" }
 	if code := serveUntilSIGTERM(t, env, waits, "-worker"); code != 0 {
 		t.Fatal("the worker stopped with", code)
 	}
-	time.Sleep(time.Second) // the name of an archive counts whole seconds
-	return deletionID
 }
 
 func (s guideServer) deletionState(t *testing.T, id string) string {
