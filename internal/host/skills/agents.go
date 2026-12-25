@@ -1007,7 +1007,7 @@ func addServerDef(agent, name string, d host.Obj) error {
 		for _, kv := range d {
 			m[kv.Key] = kv.Value
 		}
-		if truthy(m["headers"]) {
+		if hasKeys(m) { // its CLI has no option for headers and would show a variable in the process list
 			return codexFile.addNew(name, m)
 		}
 		args, err := toCodexArgs(name, m)

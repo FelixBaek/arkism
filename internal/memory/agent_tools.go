@@ -716,7 +716,9 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 	}
 	id := ID()
 	s.holdAgentToolSecrets(id, in) // before the request shows: a host that reads it at once must find them
-	return s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {
+	var before []AgentToolRequest
+	r, err := s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {
+		before = t.Requests
 		// A newer switch for the same thing replaces one still waiting.
 		kept := make([]AgentToolRequest, 0, len(t.Requests)+1)
 		for _, q := range t.Requests {
@@ -735,6 +737,12 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 		kind := map[bool]string{true: "agent_tool_on", false: "agent_tool_off"}[in.Enabled]
 		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
 	})
+	if err != nil {
+		s.agentToolSecrets.takeHeld(id, in.Scope, time.Now())
+		return r, err
+	}
+	s.dropAgentToolSecrets(in.Scope, before, r.AgentTools.Requests)
+	return r, nil
 }
 
 // knownMCPServer refuses an MCP on/off switch for a server the host never

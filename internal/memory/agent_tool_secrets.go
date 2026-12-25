@@ -82,6 +82,15 @@ func (s *Service) holdAgentToolSecrets(id string, in AgentToolSwitch) {
 	s.agentToolSecrets.putHeld(id, in.Scope, "", values, time.Now())
 }
 
+// dropAgentToolSecrets forgets the values of requests that are no longer in the record: nobody will collect them.
+func (s *Service) dropAgentToolSecrets(scope Scope, before, after []AgentToolRequest) {
+	for _, q := range before {
+		if len(q.SecretNames) > 0 && !slices.ContainsFunc(after, func(k AgentToolRequest) bool { return k.ID == q.ID }) {
+			s.agentToolSecrets.takeHeld(q.ID, scope, time.Now())
+		}
+	}
+}
+
 // AgentToolHandoff gives the host the values of the waiting mcp_add requests, each once.
 func (s *Service) AgentToolHandoff(ctx context.Context, token string, scope Scope) (AgentToolHandoffPage, error) {
 	if !validScope(scope) {

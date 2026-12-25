@@ -87,8 +87,12 @@ func TestAgentKitPlanAndApply(t *testing.T) {
 	}
 	joined := strings.Join(calls, "\n")
 	if !strings.Contains(joined, "mcp add-json demo-pdf") || !strings.Contains(joined, filepath.ToSlash(filepath.Join(plugin, "bin", "pdf"))) ||
-		!strings.Contains(joined, "mcp add files --env ROOT=/data -- npx files-mcp") {
+		!strings.Contains(joined, "mcp add demo-pdf -- ") || strings.Contains(joined, "mcp add files") {
 		t.Fatal(joined)
+	}
+	// Variables can hold keys, so Codex gets them in its config file and not on a command line.
+	if files := asMap(codexFile.servers()["files"]); files["command"] != "npx" || orMap(files["env"])["ROOT"] != "/data" {
+		t.Fatal(files)
 	}
 	gemini, _ := os.ReadFile(filepath.Join(home, ".gemini", "settings.json"))
 	if !strings.Contains(string(gemini), `"demo-pdf"`) || !strings.Contains(string(gemini), `"files"`) {

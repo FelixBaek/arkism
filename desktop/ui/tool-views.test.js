@@ -573,6 +573,9 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   s.state.data.tools.agents = [{ id: "codex", found: true }, { id: "gemini", found: false }];
   s.v.openAddServer();
   assert.deepEqual(dialogs(s).at(-1).querySelectorAll(".mcp-agent .switch").map((x) => x.getAttribute("aria-checked")), ["false", "true", "false"]);
+  s.state.data.tools.agents = [{ id: "codex", found: false }]; // reported, none found: none picked
+  s.v.openAddServer();
+  assert.deepEqual(dialogs(s).at(-1).querySelectorAll(".mcp-agent .switch").map((x) => x.getAttribute("aria-checked")), ["false", "false", "false"]);
   delete s.state.data.tools.agents;
   for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요\. .*\(boom\)/]]) {
     fail = f;
