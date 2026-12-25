@@ -88,9 +88,11 @@ func (p *Postgres) checkRestorePublicationMarker(ctx context.Context) error {
 // ReleaseRestoreReview removes the restore review marker once the operator has
 // replayed the deletions made after the backup. Only a globally visible
 // maintenance role (superuser, RLS bypass or arkism_init) may run it, the same
-// role the marker could be removed with by hand. It reports ErrNotFound when no
-// review is pending and leaves the native recovery marker and the write gate
-// as they are.
+// role the marker could be removed with by hand. A native recovery marker goes
+// with it only when the database holds no native dynamics records: then nothing
+// is left to reconcile, the marker came from a role that could not see that.
+// It reports ErrNotFound when no review is pending, and leaves the marker of a
+// database with such records and the write gate as they are.
 func (p *Postgres) ReleaseRestoreReview(ctx context.Context) error {
 	if p == nil || p.pool == nil || p.tx != nil {
 		return ErrInvalid
@@ -98,19 +100,29 @@ func (p *Postgres) ReleaseRestoreReview(ctx context.Context) error {
 	if _, bound := p.effectiveTokenHash(ctx); bound {
 		return ErrDenied
 	}
-	owner, err := retentionOwner(ctx, p.pool)
-	if err != nil {
-		return ErrUnavailable
+	if err := requireOwnerConnection(ctx, p.pool); err != nil {
+		return err
 	}
-	if !owner {
-		return ErrDenied
-	}
-	tag, err := p.q().Exec(ctx, `DELETE FROM memory_storage_metadata WHERE key='restore_review_pending'`)
-	if err != nil {
-		return pgErr(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return p.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		view, ok := tx.(*Postgres)
+		if !ok {
+			return ErrUnavailable
+		}
+		done := []string{"restore_review_pending"}
+		native, err := view.nativeRestoreReviewRequiredTx(ctx)
+		if err != nil {
+			return err
+		}
+		if !native {
+			done = append(done, nativeRecoveryPendingKey)
+		}
+		tag, err := view.q().Exec(ctx, `DELETE FROM memory_storage_metadata WHERE key=ANY($1)`, done)
+		if err != nil {
+			return pgErr(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return &StoreProblem{"no restore review is pending in the database at MEMORY_DATABASE_URL, so there is nothing to release", ErrNotFound}
+		}
+		return nil
+	})
 }

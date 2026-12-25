@@ -13,7 +13,7 @@ import (
 // memoryd may print: it never holds an address, SQL, stored data or a driver's own message.
 type StoreProblem struct {
 	Problem string
-	cause   error // ErrUnavailable or ErrInvalid: what callers that only test the class see
+	cause   error // the class (ErrUnavailable, ErrInvalid, ErrDenied or ErrNotFound) that callers test for
 }
 
 func (e *StoreProblem) Error() string { return e.Problem + ": " + e.cause.Error() }

@@ -31,9 +31,19 @@ Before an upgrade, `tools/pre_upgrade_backup.sh` starts your backup unit (`arkis
 
 ### Restore
 
+A restore makes a **new** database and a new file folder; the old ones stay as they are. Keep every writer (API, worker, timers) stopped until step 6. You need the Arkism version that made the backup or a newer one, `psql` and `pg_restore` of PostgreSQL 17 or newer, and a copy of this repository: run the commands in its folder. An automated test runs them as they stand here.
+
 If the old server still runs, save its deletion list first: `POST /v1/deletions/export` with `{"scope": ...}` returns every deletion for that scope.
 
-Keep every writer (API, worker, timers) stopped, and restore into a **new, empty** database. Prepare it with the same roles, `extensions` schema and `vector` extension as in [server.md](server.md#install-by-hand) step 1, but do not run `--init-db`.
+Set these values first, with your own passwords. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
+
+```bash
+export ADMIN_DATABASE_URL='postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable'
+export NEW_DATABASE=arkism_restored INIT_PASSWORD='...' APP_PASSWORD='...'
+export INIT_DATABASE_URL="postgres://arkism_init:$INIT_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
+export APP_DATABASE_URL="postgres://arkism_app:$APP_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
+export MEMORY_WORKER_TOKEN="$(cat worker-token)"   # the worker's token of the old server
+```
 
 1. Decrypt and unpack the archive:
 
@@ -44,23 +54,29 @@ Keep every writer (API, worker, timers) stopped, and restore into a **new, empty
 
    This gives `restore/database.archive` and `restore/files`.
 
-2. Load the database:
+2. Create the new database with its roles, then load the backup into it. Do not run `memoryd --init-db` before the load.
 
    ```bash
-   pg_restore --exit-on-error -d "$NEW_DATABASE_URL" < restore/database.archive
+   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -v init_pw="$INIT_PASSWORD" -v app_pw="$APP_PASSWORD" \
+     -c "CREATE DATABASE $NEW_DATABASE" -c "\connect $NEW_DATABASE" -f tools/roles.sql
+   psql "$INIT_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON TABLES FROM arkism_app" \
+     -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON SEQUENCES FROM arkism_app"
+   pg_restore --exit-on-error --single-transaction --no-owner -n arkism -d "$INIT_DATABASE_URL" restore/database.archive
    ```
 
-3. After the dump has loaded, use the matching or newer binary and the migration
-   owner connection to run `memoryd --init-db`. This preserves the restored
-   identity and recovery pause, checks versioned history, and adopts an older
-   unversioned dump. See [database-migrations.md](database-migrations.md). Then bind
-   the restored files to the restored database. File storage stays locked until this runs.
+   Only the first command needs the PostgreSQL administrator. The second one keeps the load from giving `arkism_app` more rights than it had; the backup brings the rights of every table with it. The load is one transaction: when it fails, the database is still empty and you can run it again.
+
+3. Bring the schema up to date and bind the restored files to the restored database, still as `arkism_init`. `--init-db` keeps the restored identity and recovery pause, checks versioned history, and adopts an older unversioned dump (see [database-migrations.md](database-migrations.md)). File storage stays locked until the files are adopted.
 
    ```bash
-   export MEMORY_DATABASE_URL="$NEW_DATABASE_URL" MEMORY_BLOB_DIRECTORY="$PWD/restore/files" MEMORY_WORKER_TOKEN=...
+   export MEMORY_DATABASE_URL="$INIT_DATABASE_URL" MEMORY_BLOB_DIRECTORY="$PWD/restore/files"
+   memoryd --init-db
    memoryd --adopt-restored-blobs
    memoryd --check-indexes
    ```
+
+   The restored database accepts the tokens of the time of the backup. When a command says the token is not accepted, it has expired (after 90 days at most) or was replaced since: [rotate it](principal-tokens.md#inspect-and-rotate) in the new database, from the token of that time to a new one.
 
    With object storage on, set the same `MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`
    settings here. Adoption then refuses unless the storage holds every object the
@@ -70,8 +86,9 @@ Keep every writer (API, worker, timers) stopped, and restore into a **new, empty
    **Without a bundle** (a plain `pg_dump` loaded into a new database, and the old
    server's file directory copied as it is): the new database has a different
    identity, so the copied directory is still bound to the old one and the API
-   refuses to start. Point `MEMORY_BLOB_DIRECTORY` at the copy and pass the dump
-   file the database was loaded from:
+   refuses to start. Point `MEMORY_BLOB_DIRECTORY` at the copy and run this in
+   place of the adoption command above, with the dump file the database was
+   loaded from:
 
    ```bash
    memoryd --adopt-restored-blobs --restored-dump old.dump
@@ -87,15 +104,21 @@ Keep every writer (API, worker, timers) stopped, and restore into a **new, empty
    on, the manifest lists the objects the storage holds now. Remove leftover
    `.upload-*` files from the copy first; they are unfinished uploads.
 
-4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. `memoryd --inspect-restored-recovery` shows what is still pending.
-5. The normal API refuses to start until the restore is reviewed. After the replay, remove the review marker with the `arkism_init` connection (or another superuser or RLS-bypassing role), then start the API and worker as usual:
+4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. To see which deletions the restored database knows, write them to a file, as `arkism_init` too:
 
    ```bash
-   MEMORY_DATABASE_URL="$NEW_DATABASE_URL_AS_ARKISM_INIT" memoryd --release-restore-review
+   memoryd --inspect-restored-recovery > restored-deletions.json
    ```
 
-   It removes only the review marker. The same SQL works by hand:
-   `DELETE FROM arkism.memory_storage_metadata WHERE key = 'restore_review_pending';`
+5. The normal API refuses to start until the restore is reviewed. After the replay, remove the review marker with the `arkism_init` connection:
+
+   ```bash
+   memoryd --release-restore-review
+   ```
+
+   It says whether the server can start now. It leaves the server closed in one case: the database holds native dynamics records, which exist only where the server ran with the experimental `--dynamics-runtime-config`. There is no command yet that reconciles those with the old database.
+
+6. Start the API and the worker as usual: `MEMORY_DATABASE_URL` is now `$APP_DATABASE_URL`, `MEMORY_BLOB_DIRECTORY` is the restored folder, and `MEMORY_SESSION_ARCHIVE_KEY` and `MEMORY_KEK` are the ones of the old server. The folder may move to another place first; it must belong to the user that runs `memoryd` and be closed to everyone else (`chmod 700`).
 
 While any of these steps is unfinished, `memoryd` stops with a message that
 names the next command: `--adopt-restored-blobs --restored-dump` for a file

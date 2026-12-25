@@ -95154,7 +95154,7 @@
         "resource_id": "storage",
         "role": "service",
         "timeout_seconds": 300,
-        "notes": "Explicit operator maintenance, no HTTP route or automatic schedule. Rechecks authorization and commits a body-free intent audit before each cleanup. Shared flock and bidirectional database/root binding; preserves actual artifact references; confirmed pending fence precedes unlink. Streams 64 directory entries at a time and pages 64 zero-reference blob IDs, including markers left after unlink. Only strict private upload/binding temporary files are removed. Unknown names, links, permissions, inconsistent counts and ambiguous commits fail closed. Partial progress is not rolled back. Counts emitted only on success; not full erasure or file backup verification."
+        "notes": "Explicit operator maintenance, no HTTP route or automatic schedule. Allowed to a service principal with the action in this scope or with storage:internal in any space, as a worker has. Rechecks authorization and commits a body-free intent audit before each cleanup. Shared flock and bidirectional database/root binding; preserves actual artifact references; confirmed pending fence precedes unlink. Streams 64 directory entries at a time and pages 64 zero-reference blob IDs, including markers left after unlink. Only strict private upload/binding temporary files are removed. Unknown names, links, permissions, inconsistent counts and ambiguous commits fail closed. Partial progress is not rolled back. Counts emitted only on success; not full erasure or file backup verification."
       },
       "offline_backup_restore": {
         "create": "arkism backup-bundle create --writers-stopped --database-archive FILE --blob-root DIRECTORY",
@@ -95173,7 +95173,7 @@
         "max_files": 100000,
         "max_file_bytes": 209715200,
         "max_manifest_bytes": 8388608,
-        "notes": "Operator must stop all writers throughout dump, bundle, restore and deletion replay. The flag does not prove quiescence. Encrypt/authenticate with `arkism backup-archive` before off-host storage or extraction. Quarantine blocks blob readiness until all files, restored reference counts, source binding and new DB/root binding are verified. Never adopts into the original identity or overwrites another registered root. Metadata reads stream in batches; no automatic deployment, retention choice, off-host destination, online snapshot or full erasure claim."
+        "notes": "Operator must stop all writers throughout dump, bundle, restore and deletion replay. The flag does not prove quiescence. Encrypt/authenticate with `arkism backup-archive` before off-host storage or extraction. Adoption is allowed to a service principal with the action in this scope or with storage:internal in any space, as a worker has, and works on the schema owner's connection. Quarantine blocks blob readiness until all files, restored reference counts, source binding and new DB/root binding are verified. Never adopts into the original identity or overwrites another registered root. Metadata reads stream in batches; no automatic deployment, retention choice, off-host destination, online snapshot or full erasure claim."
       }
     }
   }

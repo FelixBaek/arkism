@@ -335,9 +335,8 @@ func TestSchemaMigrationsCancelledLockCanRetry(t *testing.T) {
 func TestSchemaMigrationsApplicationCannotChangeHistory(t *testing.T) {
 	p := isolatedPostgresSchema(t, false)
 	ctx := context.Background()
-	schemaExec(t, p, `DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='arkism_app') THEN CREATE ROLE arkism_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$;
-	DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='arkism_init') THEN CREATE ROLE arkism_init NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$;
-	CREATE SCHEMA extensions; CREATE EXTENSION vector WITH SCHEMA extensions;
+	shippedRoles(t, p)
+	schemaExec(t, p, `CREATE SCHEMA extensions; CREATE EXTENSION vector WITH SCHEMA extensions;
 	CREATE SCHEMA arkism AUTHORIZATION arkism_init;
 	GRANT USAGE ON SCHEMA extensions TO arkism_init;
 	GRANT USAGE ON SCHEMA arkism,extensions TO arkism_app;

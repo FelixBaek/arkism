@@ -156,20 +156,22 @@ func (p *Postgres) maintenanceSnapshot(ctx context.Context) (view *Postgres, rol
 	return &Postgres{pool: p.pool, tx: tx}, rollback, nil
 }
 
-// disableSnapshotRowSecurity lets a privileged role read every scope inside
-// the snapshot transaction.
+// disableSnapshotRowSecurity lets the snapshot transaction read every scope, and refuses a role
+// that would get a partial copy. The row policies admit every row for arkism_init, which may not
+// switch them off; a superuser or bypassing role skips them.
 func disableSnapshotRowSecurity(ctx context.Context, tx pgx.Tx) error {
-	var privileged bool
-	if err := tx.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user`).Scan(&privileged); err != nil {
+	if err := requireOwnerConnection(ctx, tx); err != nil {
+		return err
+	}
+	var bypasses bool
+	if err := tx.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user`).Scan(&bypasses); err != nil {
 		return pgErr(err)
 	}
-	if !privileged {
-		return ErrDenied
+	if !bypasses {
+		return nil
 	}
-	if _, err := tx.Exec(ctx, `SET LOCAL row_security=off`); err != nil {
-		return pgErr(err)
-	}
-	return nil
+	_, err := tx.Exec(ctx, `SET LOCAL row_security=off`)
+	return pgErr(err)
 }
 
 func restoredRecoverySnapshot(out RecoverySnapshot, causes bool, manifest []byte, replayKeys map[string]string) RestoredRecoverySnapshot {

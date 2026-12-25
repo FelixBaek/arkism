@@ -52,12 +52,24 @@ FROM authorize_principal($1,$2,$3)`, request.Scope.WorkspaceID, request.Scope.Pr
 		}
 		return Decision{}, ErrUnavailable
 	}
+	if !allowed && role == "service" && fileMaintenance(request) {
+		if err := a.store.q().QueryRow(ctx, `SELECT has_any_permission('storage:internal')`).Scan(&allowed); err != nil {
+			return Decision{}, ErrUnavailable
+		}
+	}
 	decisionID := ContentHash(strings.Join([]string{principal, request.Action, request.Scope.WorkspaceID, request.Scope.ProjectID}, "\x00"))
 	return Decision{
 		Context: request.Context, DecisionID: decisionID, Allowed: allowed,
 		PrincipalID: principal, Role: role, Scope: request.Scope,
 		ExternalTransfer: allowed && transferAllowed, ContentSafe: allowed && !containsSecret(request.Content),
 	}, nil
+}
+
+// fileMaintenance names the two commands that work on the server's own file store. No space covers
+// that store, so whoever may already use it by the row policies (storage:internal in any space, which
+// '*' includes) may run them: a shipped worker needs no grant of its own for it.
+func fileMaintenance(request Authorization) bool {
+	return request.Scope == blobScope() && (request.Action == "maintain:blobs" || request.Action == "restore:blobs")
 }
 
 var _ Authorizer = (*PostgresAuthorizer)(nil)
