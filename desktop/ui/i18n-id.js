@@ -432,7 +432,6 @@
  "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.": "Memulai ulang layanan memerlukan sudo. Izinkan sudo tanpa kata sandi (sudo -n) untuk pengguna SSH ini, atau perbarui langsung di server.",
  "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.": "Layanan systemd yang menjalankan server Arkism tidak ditemukan. Jalankan server sebagai layanan lalu coba lagi, atau perbarui secara manual.",
  "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.": "File di dalam paket server tidak sesuai harapan, jadi tidak dipasang.",
- "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요.": "Server baru tidak berjalan dan pengembalian juga gagal. Silakan kembalikan secara manual dari .backup-* di folder instalasi server.",
  "서버 묶음 내려받는 중": "Mengunduh paket server",
  "서명 확인 중": "Memeriksa tanda tangan",
  "서버에 설치하는 중 (백업 → 교체 → 재시작 → 확인)": "Memasang di server (cadangkan → ganti → mulai ulang → periksa)",
@@ -6584,7 +6583,9 @@
  "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요.": "Server baru tidak berjalan dengan benar, jadi versi sebelumnya dipulihkan.",
  "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.": "Database server lebih baru dari versi ini. Perbarui ke versi yang lebih baru.",
  "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.": "Pembaruan lain sedang berjalan. Periksa lagi sebentar lagi.",
- "서버에 flock(util-linux)이 필요해요.": "Server memerlukan flock (util-linux)."
+ "서버에 flock(util-linux)이 필요해요.": "Server memerlukan flock (util-linux).",
+ "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "Ruang disk server habis. Kosongkan ruang, lalu perbarui lagi.",
+ "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Server baru tidak berjalan dengan benar. Database sudah berubah, jadi versi baru dipertahankan dan tidak dikembalikan ke versi lama. Periksa log server."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7825,7 +7826,9 @@
  "기억은 {0}개까지 넣을 수 있어요.": "Anda bisa menambahkan hingga {0} memori.",
  "{0} 관련 일을 할 때": "Untuk pekerjaan tentang {0}",
  "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Struktur database harus diubah dulu. Belum ada yang diubah. Cadangkan database, jalankan {0} --init-db di server, lalu perbarui lagi.",
- "{0}개는 저장하지 못했어요.": "{0} tidak dapat disimpan."
+ "{0}개는 저장하지 못했어요.": "{0} tidak dapat disimpan.",
+ "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "File terpasang berbeda dari server yang sedang berjalan. Tidak ada yang diubah. Mulai ulang {0} di server, lalu perbarui lagi.",
+ "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Server baru tidak berjalan dan pengembalian juga gagal. Periksa log server dulu. Jika struktur database tidak diubah, Anda bisa memulihkan file lama dari {0}. Jika sudah diubah, file lama tidak akan berjalan, jadi perbarui lagi ke versi baru."
  },
  "fallback": [
  "현재 순위 기준 보기",

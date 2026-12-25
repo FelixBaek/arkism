@@ -432,7 +432,6 @@
  "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.": "Khởi động lại dịch vụ cần có sudo. Hãy cho phép sudo không cần mật khẩu (sudo -n) cho người dùng SSH này, hoặc tự cập nhật trên máy chủ.",
  "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.": "Không tìm thấy dịch vụ systemd đang chạy máy chủ Arkism. Hãy chạy máy chủ dưới dạng dịch vụ rồi thử lại, hoặc tự cập nhật.",
  "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.": "Các tệp trong gói máy chủ không như mong đợi nên chưa cài đặt.",
- "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요.": "Máy chủ mới không chạy được và việc khôi phục cũng thất bại. Hãy tự khôi phục từ .backup-* trong thư mục cài đặt của máy chủ.",
  "서버 묶음 내려받는 중": "Đang tải gói máy chủ",
  "서명 확인 중": "Đang kiểm tra chữ ký",
  "서버에 설치하는 중 (백업 → 교체 → 재시작 → 확인)": "Đang cài đặt lên máy chủ (sao lưu → thay thế → khởi động lại → kiểm tra)",
@@ -6584,7 +6583,9 @@
  "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요.": "Máy chủ mới không khởi động đúng nên đã khôi phục phiên bản trước.",
  "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.": "CSDL máy chủ mới hơn phiên bản này. Hãy cập nhật lên phiên bản mới hơn.",
  "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.": "Một bản cập nhật khác đang chạy. Hãy kiểm tra lại sau.",
- "서버에 flock(util-linux)이 필요해요.": "Máy chủ cần flock (util-linux)."
+ "서버에 flock(util-linux)이 필요해요.": "Máy chủ cần flock (util-linux).",
+ "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "Máy chủ hết dung lượng đĩa. Hãy giải phóng dung lượng rồi cập nhật lại.",
+ "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "Máy chủ mới không khởi động đúng. CSDL đã thay đổi nên phiên bản mới được giữ lại thay vì quay về bản cũ. Hãy kiểm tra nhật ký máy chủ."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7825,7 +7826,9 @@
  "기억은 {0}개까지 넣을 수 있어요.": "Có thể thêm tối đa {0} ký ức.",
  "{0} 관련 일을 할 때": "Khi làm việc về {0}",
  "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Cần đổi cấu trúc CSDL trước. Chưa có gì bị thay đổi. Hãy sao lưu CSDL, chạy {0} --init-db trên máy chủ rồi cập nhật lại.",
- "{0}개는 저장하지 못했어요.": "Không lưu được {0} mục."
+ "{0}개는 저장하지 못했어요.": "Không lưu được {0} mục.",
+ "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "Tệp đã cài khác với máy chủ đang chạy. Chưa có gì bị thay đổi. Hãy khởi động lại {0} trên máy chủ rồi cập nhật lại.",
+ "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "Máy chủ mới không chạy và việc quay lại cũng thất bại. Trước hết hãy kiểm tra nhật ký máy chủ. Nếu chưa đổi cấu trúc CSDL, bạn có thể khôi phục tệp cũ từ {0}. Nếu đã đổi, tệp cũ sẽ không chạy, hãy cập nhật lại lên phiên bản mới."
  },
  "fallback": [
  "현재 순위 기준 보기",

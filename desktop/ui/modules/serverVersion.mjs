@@ -69,20 +69,27 @@ const UPDATE_ERRORS = {
   schema_incompatible: "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.",
   update_running: "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.",
   needs_flock: "서버에 flock(util-linux)이 필요해요.",
-  rollback_failed: "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요."
+  disk_full: "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.",
+  health_failed_kept: "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요."
 };
 
-// The program path after a code, ready to paste into the server's shell: no control characters, quoted when it needs it.
-function shellPath(path) {
-  const clean = path.replace(/\p{Cc}/gu, "").trim();
-  if (!clean.startsWith("/")) return "memoryd";
+// A path after a code, ready to paste into the server's shell: quoted when it needs it.
+function shellPath(clean, none) {
+  if (!clean.startsWith("/")) return none;
   return /^[\w./@+-]+$/.test(clean) ? clean : `'${clean.replaceAll("'", "'\\''")}'`;
 }
 
 export function updateErrorText(code) {
-  const text = String(code || ""), key = text.split(/[ :]/)[0];
+  const text = String(code || ""), key = text.split(/[ :]/)[0], about = text.slice(key.length).replace(/\p{Cc}/gu, "").trim();
   if (key === "needs_migration") {
-    return `DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 ${shellPath(text.slice(key.length))} --init-db를 실행한 뒤 다시 업데이트해 주세요.`;
+    return `DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 ${shellPath(about, "memoryd")} --init-db를 실행한 뒤 다시 업데이트해 주세요.`;
+  }
+  if (key === "restart_needed") {
+    return `설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 ${about || "memoryd"}를 다시 시작한 뒤 다시 업데이트해 주세요.`;
+  }
+  // an old program does not start on a migrated database, so its files help only when the database was left alone
+  if (key === "rollback_failed") {
+    return `새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 ${shellPath(about, ".backup-*")}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.`;
   }
   return UPDATE_ERRORS[key] || `서버를 업데이트하지 못했어요 (${code}).`;
 }
