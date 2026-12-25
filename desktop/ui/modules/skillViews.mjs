@@ -246,7 +246,7 @@ export function createSkillViews(deps) {
 
   // v4 · 스킬 (Figma 198:802): 확인할 것 카드 → 검색·상태·정렬 → 분류 → 목록, 오른쪽은 고른 스킬.
   // state.skillPage opens a page inside the same view: 개선하기 (4 steps), 설치.
-  const SKILL_STATES = [["all", "전체"], ["missing", "일부 에이전트에서 꺼짐"], ["unused", "안 씀"], ["caution", "보안 주의"], ["update", "업데이트 있음"], ["plugin", "플러그인에 든 스킬"]]; // no 휴지통 chip: 안 씀 already lists those (owner request)
+  const SKILL_STATES = [["all", "전체"], ["missing", "일부 에이전트에서 꺼짐"], ["unused", "안 씀"], ["caution", "보안 주의"], ["update", "업데이트 있음"], ["plugin", "플러그인에 든 스킬"]]; // no 휴지통 chip (owner request): the foot of 필터 opens that list
 
   const IMPROVE_STEPS = [["개선안", "무엇을 고칠까요?", "관련 교훈을 찾아 고를 관측을 선택하고, 평가 과제 파일을 넣어 주세요."],
     ["비교 평가", "기존 버전과 비교해요", "같은 평가 과제로 두 버전을 돌려 점수·비용·시간을 비교해요."],
@@ -421,7 +421,7 @@ export function createSkillViews(deps) {
     const n = {
       missing: skills.filter(blockedAny).length, unused: deps.state.data.skillUse ? skills.filter(unused).length : null,
       caution: versionsKnown ? live.filter((sk) => ["warn", "bad"].includes(skillChecks(sk)?.security.cls)).length : null,
-      update: live.filter((sk) => updatesOf(sk).length).length, plugin: skills.filter(fromPlugin).length, trash: skills.length - live.length
+      update: live.filter((sk) => updatesOf(sk).length).length, plugin: skills.filter(fromPlugin).length
     };
     // The first page failed: one message in the list, no 0개 and no empty-filter text beside it.
     const failed = !!catalogState.error && !skills.length;
@@ -448,12 +448,13 @@ export function createSkillViews(deps) {
     // 정렬: the picked one shows its direction; picking it again flips it.
     const sorts = SKILL_SORTS.map(([k, l]) => [k === deps.state.skillSort ? `${l} ${skillDir() > 0 ? "↑" : "↓"}` : l, "", k === deps.state.skillSort, () => pickSkillSort(k)]);
     const bar = deps.el("div", "v4s-bar");
-    // 휴지통 is its own list (skillTrash), so 0 here only means none loaded yet: keep the chip, without a number.
+    const trash = deps.state.skillTab === "trash"; // its own list and heading, not a filter of this one
+    if (trash) deps.pageBack("스킬", () => deps.go("skills", "all"));
     bar.append(filterMenu("skills", [
       { title: "카테고리", set: deps.state.skillCat !== "all", chips: catChips },
-      { title: "상태", set: deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" || k === "trash" && !n.trash ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
+      { title: "상태", set: !trash && deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
       { title: "에이전트", set: !!deps.state.skillModel, zero: true, chips: models, extra: modelToggle },
-      { title: "정렬", chips: sorts }], [["비슷한 스킬 비교", deps.compareCatalog]]), ...deps.barActions());
+      { title: "정렬", chips: sorts }], [["비슷한 스킬 비교", deps.compareCatalog], ...(!trash && deps.trashed().length ? [["휴지통", () => deps.go("skills", "trash")]] : [])]), ...deps.barActions());
     deps.$("#head-actions").replaceChildren(bar);
     deps.$("#controls").replaceChildren();
     deps.$("#chips").replaceChildren();
@@ -479,8 +480,9 @@ export function createSkillViews(deps) {
       restore();
       return;
     }
-    const filtered = deps.state.skillTab !== "all" || deps.state.skillCat !== "all" || deps.state.skillModel;
-    if (!items.length && catalogState.ready && !filtered && !deps.state.query) {
+    const filtered = !trash && deps.state.skillTab !== "all" || deps.state.skillCat !== "all" || deps.state.skillModel;
+    if (!items.length && catalogState.ready && trash && !filtered && !deps.state.query) list.append(deps.el("div", "empty", "휴지통이 비었어요."));
+    else if (!items.length && catalogState.ready && !filtered && !deps.state.query) {
       // No skill at all yet: say so, with the one way to get the first.
       const box = deps.el("div", "empty", "아직 스킬이 없어요. GitHub 주소나 zip 파일로 첫 스킬을 설치해 보세요. ");
       box.append(deps.button("스킬 설치", "small", null, () => openSkillPage({ kind: "install" })));
@@ -488,8 +490,8 @@ export function createSkillViews(deps) {
     } else if (!items.length && catalogState.ready) {
       const box = deps.el("div", "empty");
       box.append(deps.el("div", "", filtered ? "조건에 맞는 스킬이 없어요." : "검색과 맞는 스킬이 없어요."));
-      if (filtered && deps.state.skillTab !== "trash") box.append(deps.button("필터 초기화", "small", null, () => {
-        Object.assign(deps.state, { skillTab: "all", skillCat: "all", skillModel: "", skillLimit: 0 });
+      if (filtered) box.append(deps.button("필터 초기화", "small", null, () => {
+        Object.assign(deps.state, { skillTab: trash ? "trash" : "all", skillCat: "all", skillModel: "", skillLimit: 0 });
         deps.render(false);
       }));
       list.append(box);
@@ -609,18 +611,22 @@ export function createSkillViews(deps) {
     return sec;
   }
 
-  async function restoreSkill(sk) {
-    try {
-      await deps.setSkillStatus(sk, "active");
-      deps.writeKey(deps.TRASH_KEY, deps.readKey(deps.TRASH_KEY, []).filter((x) => x.id !== sk.id));
-      deps.state.data.skills = await deps.collectionPaging.read("skills", true);
+  // Out of the trash again: from the detail, or right after a move (the notice's 되돌리기).
+  async function restoreSkills(list) {
+    const back = [];
+    let failed;
+    for (const sk of list) await deps.setSkillStatus(sk, "active").then(() => back.push(sk), (e) => { failed = e; });
+    if (back.length) {
+      const ids = new Set(back.map((sk) => sk.id));
+      deps.writeKey(deps.TRASH_KEY, deps.readKey(deps.TRASH_KEY, []).filter((x) => !ids.has(x.id)));
+      deps.state.data.skills = await deps.collectionPaging.read("skills", true).catch(() => deps.state.data.skills);
       deps.state.data.skillTrash = await deps.loadTrash();
       await deps.catalogQuery.refreshVisible();
-      deps.state.selected = null;
-      deps.notice(`${sk.name}를 되돌렸어요.`);
+      if (ids.has(String(deps.state.selected).replace(/^skill:/, ""))) deps.state.selected = null;
       deps.render(false);
       deps.renderDetail();
-    } catch (e) { deps.notice(`되돌리지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    }
+    deps.notice(failed ? `되돌리지 못했어요 (${failed.message}).` : back.length > 1 ? `스킬 ${back.length}개를 되돌렸어요.` : `${back[0].name}를 되돌렸어요.`);
   }
 
   const FINDING_KO = { secret: "키나 토큰 같은 비밀값이 그대로 적혀 있어요", remote_exec: "인터넷에서 받은 코드를 바로 실행해요",
@@ -705,7 +711,7 @@ export function createSkillViews(deps) {
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
-      card.append(t, deps.button("되돌리기", "primary", null, () => restoreSkill(sk)));
+      card.append(t, deps.button("되돌리기", "primary", null, () => restoreSkills([sk])));
       parts.push(card);
     }
     // How to use it comes first (이렇게 말해 보세요, 언제 쓰나요, 쓰는 에이전트); where it came from and its records stay folded.
@@ -1231,6 +1237,7 @@ export function createSkillViews(deps) {
     get compatOf() { return compatOf; },
     get openSkillPage() { return openSkillPage; },
     get renderChangeBar() { return renderChangeBar; },
+    get restoreSkills() { return restoreSkills; },
     get renderSkills() { return renderSkills; },
     get skillChecks() { return skillChecks; },
     get skillDetailV4() { return skillDetailV4; },

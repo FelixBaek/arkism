@@ -611,7 +611,6 @@
  "(없음)": "(không có)",
  "지금은 새 스킬로 만들 만한 반복 요청이 없어요.": "Hiện chưa có yêu cầu lặp lại nào đáng tạo thành kỹ năng mới.",
  "AI 답을 읽지 못했어요. 다시 해 주세요.": "Không đọc được câu trả lời của AI. Vui lòng thử lại.",
- "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요.": "Các agent từng dùng kỹ năng này sẽ không đọc được nữa. Bạn có thể khôi phục bất cứ lúc nào trong Kỹ năng › Thùng rác.",
  "취소": "Hủy",
  "스킬 이름": "Tên kỹ năng",
  "영문 소문자·숫자·하이픈만 써요": "Chỉ dùng chữ thường tiếng Anh, số và dấu gạch ngang",
@@ -6327,7 +6326,9 @@
  "새 버전이 기다려요": "Có phiên bản mới đang chờ",
  "끌 예정": "Sẽ tắt",
  "켤 예정": "Sẽ bật",
- "적용하면 어느 에이전트도 받지 않아요.": "Sau khi áp dụng, không tác nhân nào nhận skill này."
+ "적용하면 어느 에이전트도 받지 않아요.": "Sau khi áp dụng, không tác nhân nào nhận skill này.",
+ "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Các agent từng dùng kỹ năng này sẽ không đọc được nữa. Bạn có thể khôi phục bất cứ lúc nào trong Kỹ năng › Bộ lọc › Thùng rác.",
+ "휴지통이 비었어요.": "Thùng rác trống."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6445,7 +6446,6 @@
  "스킬 {0}개를 휴지통으로 옮길까요?": "Chuyển {0} kỹ năng vào thùng rác nhé?",
  "60일 동안 0번 · {0}곳에서 읽음": "0 lần trong 60 ngày · được đọc ở {0} nơi",
  "{0}개 옮기기": "Chuyển {0}",
- "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.": "Đã chuyển {0} kỹ năng vào thùng rác. Bạn có thể khôi phục ở Kỹ năng › Thùng rác.",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Đã tạo: {0}. Tác tử sẽ đọc từ cuộc trò chuyện tiếp theo.",
  "이름만 비교 · {0}%": "Chỉ so sánh tên · {0}%",
  "이름·설명 유사도 {0}%": "Độ tương đồng về tên và mô tả: {0}%",
@@ -7558,7 +7558,10 @@
  "버전 {0} · 사용 중": "Phiên bản {0} · đang dùng",
  "스킬 새 버전 {0}개 확인": "Xem {0} phiên bản kỹ năng mới",
  "스킬 새 버전 확인: {0}": "Xem phiên bản mới của {0}",
- "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Sau khi áp dụng, {0} tác nhân nhận skill này."
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Sau khi áp dụng, {0} tác nhân nhận skill này.",
+ "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "Đã chuyển {0} kỹ năng vào thùng rác · {1}",
+ "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "Đã chuyển {0} kỹ năng vào thùng rác. Bạn cũng tìm thấy chúng ở Kỹ năng › Bộ lọc › Thùng rác.",
+ "스킬 {0}개를 되돌렸어요.": "Đã khôi phục {0} kỹ năng."
  },
  "fallback": [
  "현재 순위 기준 보기",

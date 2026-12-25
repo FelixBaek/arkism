@@ -68,7 +68,7 @@
   .app .panel-main .v4s-bar > .btn:has(> .icon) { width: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; } /* icon only, the name stays for screen readers */
   .v4s-bar > .btn > .icon { width: 18px; height: 18px; }
   .v4s-filter { position: static; }
-  .v4s-pop { left: 0; right: 0; width: auto; }
+  .v4s-pop { left: 0; right: 0; width: auto; max-height: max(240px, calc(100vh - 220px)); }
   .v4s-filter:has(.v4s-pop)::after { display: none; }
 }
 .v4s-pop-group h4 { margin: 0 0 8px; font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-quiet); }
@@ -173,7 +173,7 @@ div.install-way { border-style: dashed; }
 .v4s-trash .btn.ghost:not(.danger) { min-height: 0; border: 0; background: none; padding: 7px 0; }
 .v4s-trash .btn.danger, dialog.item-pop .v4s-trash .btn.ghost.danger { min-height: 0; border: 0; background: none; padding: 7px 0; color: var(--status-danger); }
 .v4s-trash .btn:hover { background: none; text-decoration: underline; }
-.v4s-attn.small { padding: 10px 10px 10px 14px; }
+.v4s-attn.small { flex: none; padding: 10px 10px 10px 14px; } /* in the detail column a card is as tall as its text */
 
 /* ---------------------------------------------------------------- 개선하기: stepper and step card */
 .v4s-improve { display: flex; flex-direction: column; gap: 20px; }
@@ -547,4 +547,4 @@ button.mg-row:hover, button.mg-row:focus-visible { background: var(--nc-subtle);
 .compare-search input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-canvas); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1)) var(--sans); }
 .compare-search .btn { flex: none; height: 36px; }
 button.install-way { height: auto; align-items: flex-start; white-space: normal; } /* .btn has one line and a fixed height */
-.v4s-pop-foot { display: flex; padding-top: 12px; border-top: 1px solid var(--nc-line); }
+.v4s-pop-foot { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--nc-line); }

@@ -611,7 +611,6 @@
  "(없음)": "(aucun)",
  "지금은 새 스킬로 만들 만한 반복 요청이 없어요.": "Pour l’instant, aucune demande répétée ne mérite de devenir une compétence.",
  "AI 답을 읽지 못했어요. 다시 해 주세요.": "Impossible de lire la réponse de l’IA. Veuillez réessayer.",
- "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요.": "Les agents qui utilisaient cette compétence ne pourront plus la lire. Vous pouvez la restaurer à tout moment depuis Compétences › Corbeille.",
  "취소": "Annuler",
  "스킬 이름": "Nom de la compétence",
  "영문 소문자·숫자·하이픈만 써요": "Lettres minuscules, chiffres et tirets uniquement",
@@ -6327,7 +6326,9 @@
  "새 버전이 기다려요": "Une nouvelle version attend",
  "끌 예정": "Sera désactivé",
  "켤 예정": "Sera activé",
- "적용하면 어느 에이전트도 받지 않아요.": "Après application, aucun agent ne recevra ce skill."
+ "적용하면 어느 에이전트도 받지 않아요.": "Après application, aucun agent ne recevra ce skill.",
+ "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Les agents qui utilisaient cette compétence ne pourront plus la lire. Vous pouvez la restaurer à tout moment depuis Compétences › Filtre › Corbeille.",
+ "휴지통이 비었어요.": "La corbeille est vide."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -6445,7 +6446,6 @@
  "스킬 {0}개를 휴지통으로 옮길까요?": "Déplacer {0} compétences vers la corbeille ?",
  "60일 동안 0번 · {0}곳에서 읽음": "0 utilisation en 60 jours · lue à {0} endroits",
  "{0}개 옮기기": "Déplacer {0}",
- "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.": "{0} compétences déplacées vers la corbeille. Vous pouvez les restaurer dans Compétences › Corbeille.",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Créé : {0}. Les agents le liront dès leur prochaine conversation.",
  "이름만 비교 · {0}%": "Noms uniquement · {0}%",
  "이름·설명 유사도 {0}%": "Similarité des noms et des descriptions : {0}%",
@@ -7558,7 +7558,10 @@
  "버전 {0} · 사용 중": "Version {0} · utilisée",
  "스킬 새 버전 {0}개 확인": "Vérifier {0} nouvelles versions de compétences",
  "스킬 새 버전 확인: {0}": "Vérifier la nouvelle version de {0}",
- "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Après application, {0} agent(s) recevront ce skill."
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Après application, {0} agent(s) recevront ce skill.",
+ "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} compétences déplacées vers la corbeille · {1}",
+ "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} compétences déplacées vers la corbeille. Vous les retrouvez aussi dans Compétences › Filtre › Corbeille.",
+ "스킬 {0}개를 되돌렸어요.": "{0} compétences restaurées."
  },
  "fallback": [
  "현재 순위 기준 보기",

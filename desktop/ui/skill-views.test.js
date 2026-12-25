@@ -405,6 +405,24 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(s.doc.querySelector("#change-bar").hidden, true);
 });
 
+test("the foot of 필터 leads to the trash, and that list leads back to the skills", async () => {
+  const s = await views({ skills: [SK("a")], snapshot: { ready: true } });
+  const foot = () => { s.v.renderSkills(); if (!s.doc.querySelector(".v4s-pop-foot")) s.doc.querySelector(".v4s-filter-btn").click(); return s.doc.querySelector(".v4s-pop-foot"); };
+  assert.ok(!btn(foot(), "휴지통"), "nothing in the trash, nothing to open");
+  s.state.trash = [SK("old", { status: "deprecated" })];
+  btn(foot(), "휴지통").click();
+  assert.deepEqual(s.log.at(-1), ["go", "skills", "trash"]);
+  assert.ok(!s.doc.querySelector(".page-back"));
+  s.state.skillTab = "trash"; s.snap.items = s.state.trash;
+  assert.ok(!btn(foot(), "휴지통"));
+  assert.ok(!s.doc.querySelector(".v4s-filter-btn output"), "the trash is a list of its own, not a filter that is on");
+  assert.equal(s.doc.querySelectorAll(".v4s-row").length, 1);
+  s.doc.querySelector(".page-back").click();
+  assert.deepEqual(s.log.at(-1), ["go", "skills", "all"]);
+  s.snap.items = []; s.v.renderSkills();
+  assert.match(s.doc.querySelector("#table").textContent, /휴지통이 비었어요/);
+});
+
 test("a planned switch is applied or taken back in the detail, for that skill alone, and an opened section stays open", async () => {
   const skills = [SK("a"), SK("b")];
   const s = await views({ skills, handler: (path) => (path.startsWith("/v1/skills/a?") ? { revision: 4, status: "active", skill_compatibility: {} } : {}) });

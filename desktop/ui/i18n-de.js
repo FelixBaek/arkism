@@ -611,7 +611,6 @@
  "(없음)": "(keine)",
  "지금은 새 스킬로 만들 만한 반복 요청이 없어요.": "Im Moment gibt es keine wiederkehrenden Anfragen, die einen neuen Skill lohnen.",
  "AI 답을 읽지 못했어요. 다시 해 주세요.": "Die Antwort der KI konnte nicht gelesen werden. Bitte versuch es noch einmal.",
- "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agenten, die diesen Skill genutzt haben, können ihn nicht mehr lesen. Du kannst ihn jederzeit unter Skills › Papierkorb wiederherstellen.",
  "취소": "Abbrechen",
  "스킬 이름": "Skill-Name",
  "영문 소문자·숫자·하이픈만 써요": "Nur Kleinbuchstaben, Ziffern und Bindestriche",
@@ -6327,7 +6326,9 @@
  "새 버전이 기다려요": "Eine neue Version wartet",
  "끌 예정": "Wird ausgeschaltet",
  "켤 예정": "Wird eingeschaltet",
- "적용하면 어느 에이전트도 받지 않아요.": "Nach dem Anwenden erhält kein Agent mehr diesen Skill."
+ "적용하면 어느 에이전트도 받지 않아요.": "Nach dem Anwenden erhält kein Agent mehr diesen Skill.",
+ "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agenten, die diesen Skill genutzt haben, können ihn nicht mehr lesen. Du kannst ihn jederzeit unter Skills › Filter › Papierkorb wiederherstellen.",
+ "휴지통이 비었어요.": "Der Papierkorb ist leer."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -6445,7 +6446,6 @@
  "스킬 {0}개를 휴지통으로 옮길까요?": "{0} Skills in den Papierkorb verschieben?",
  "60일 동안 0번 · {0}곳에서 읽음": "0 Nutzungen in 60 Tagen · an {0} Stellen gelesen",
  "{0}개 옮기기": "{0} verschieben",
- "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.": "{0} Skills in den Papierkorb verschoben. Du kannst sie unter Skills › Papierkorb wiederherstellen.",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Erstellt: {0}. Agents lesen es ab dem nächsten Gespräch.",
  "이름만 비교 · {0}%": "Nur Namen · {0}%",
  "이름·설명 유사도 {0}%": "Ähnlichkeit von Namen und Beschreibungen: {0}%",
@@ -7558,7 +7558,10 @@
  "버전 {0} · 사용 중": "Version {0} · in Verwendung",
  "스킬 새 버전 {0}개 확인": "{0} neue Skill-Versionen prüfen",
  "스킬 새 버전 확인: {0}": "Neue Version von {0} prüfen",
- "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Nach dem Anwenden erhalten {0} Agenten diesen Skill."
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Nach dem Anwenden erhalten {0} Agenten diesen Skill.",
+ "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} Skills in den Papierkorb verschoben · {1}",
+ "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} Skills in den Papierkorb verschoben. Du findest sie auch unter Skills › Filter › Papierkorb.",
+ "스킬 {0}개를 되돌렸어요.": "{0} Skills wiederhergestellt."
  },
  "fallback": [
  "현재 순위 기준 보기",

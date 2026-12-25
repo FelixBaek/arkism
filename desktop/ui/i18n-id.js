@@ -611,7 +611,6 @@
  "(없음)": "(tidak ada)",
  "지금은 새 스킬로 만들 만한 반복 요청이 없어요.": "Saat ini tidak ada permintaan berulang yang layak dijadikan skill baru.",
  "AI 답을 읽지 못했어요. 다시 해 주세요.": "Jawaban AI tidak bisa dibaca. Silakan coba lagi.",
- "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agen yang memakai skill ini tidak akan bisa membacanya lagi. Anda bisa memulihkannya kapan saja dari Skill › Sampah.",
  "취소": "Batal",
  "스킬 이름": "Nama skill",
  "영문 소문자·숫자·하이픈만 써요": "Hanya huruf kecil, angka, dan tanda hubung",
@@ -6327,7 +6326,9 @@
  "새 버전이 기다려요": "Ada versi baru yang menunggu",
  "끌 예정": "Akan dimatikan",
  "켤 예정": "Akan dinyalakan",
- "적용하면 어느 에이전트도 받지 않아요.": "Setelah diterapkan, tidak ada agen yang menerima skill ini."
+ "적용하면 어느 에이전트도 받지 않아요.": "Setelah diterapkan, tidak ada agen yang menerima skill ini.",
+ "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agen yang memakai skill ini tidak akan bisa membacanya lagi. Anda bisa memulihkannya kapan saja dari Skill › Filter › Tempat Sampah.",
+ "휴지통이 비었어요.": "Tempat sampah kosong."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -6445,7 +6446,6 @@
  "스킬 {0}개를 휴지통으로 옮길까요?": "Pindahkan {0} skill ke Sampah?",
  "60일 동안 0번 · {0}곳에서 읽음": "0 kali dipakai dalam 60 hari · dibaca di {0} tempat",
  "{0}개 옮기기": "Pindahkan {0}",
- "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.": "{0} skill dipindahkan ke Sampah. Kamu bisa mengembalikannya di Skill › Sampah.",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Sudah dibuat: {0}. Agen akan membacanya mulai percakapan berikutnya.",
  "이름만 비교 · {0}%": "Nama saja · {0}%",
  "이름·설명 유사도 {0}%": "Kemiripan nama dan deskripsi: {0}%",
@@ -7558,7 +7558,10 @@
  "버전 {0} · 사용 중": "Versi {0} · dipakai",
  "스킬 새 버전 {0}개 확인": "Tinjau {0} versi baru skill",
  "스킬 새 버전 확인: {0}": "Tinjau versi baru {0}",
- "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Setelah diterapkan, {0} agen menerima skill ini."
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Setelah diterapkan, {0} agen menerima skill ini.",
+ "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} skill dipindahkan ke Tempat Sampah · {1}",
+ "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} skill dipindahkan ke Tempat Sampah. Anda juga bisa menemukannya di Skill › Filter › Tempat Sampah.",
+ "스킬 {0}개를 되돌렸어요.": "{0} skill dikembalikan."
  },
  "fallback": [
  "현재 순위 기준 보기",

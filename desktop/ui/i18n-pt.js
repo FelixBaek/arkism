@@ -611,7 +611,6 @@
  "(없음)": "(nenhum)",
  "지금은 새 스킬로 만들 만한 반복 요청이 없어요.": "No momento não há pedidos repetidos que valham virar uma nova skill.",
  "AI 답을 읽지 못했어요. 다시 해 주세요.": "Não foi possível ler a resposta da IA. Tente de novo.",
- "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요.": "Os agentes que usavam estas skills não vão mais conseguir lê-las. Você pode restaurá-las quando quiser em Skills › Lixeira.",
  "취소": "Cancelar",
  "스킬 이름": "Nome da skill",
  "영문 소문자·숫자·하이픈만 써요": "Use só letras minúsculas, números e hifens",
@@ -6327,7 +6326,9 @@
  "새 버전이 기다려요": "Há uma nova versão esperando",
  "끌 예정": "Será desligado",
  "켤 예정": "Será ligado",
- "적용하면 어느 에이전트도 받지 않아요.": "Ao aplicar, nenhum agente receberá esta skill."
+ "적용하면 어느 에이전트도 받지 않아요.": "Ao aplicar, nenhum agente receberá esta skill.",
+ "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Os agentes que usavam estas skills não vão mais conseguir lê-las. Você pode restaurá-las quando quiser em Skills › Filtro › Lixeira.",
+ "휴지통이 비었어요.": "A lixeira está vazia."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -6445,7 +6446,6 @@
  "스킬 {0}개를 휴지통으로 옮길까요?": "Mover {0} skills para a lixeira?",
  "60일 동안 0번 · {0}곳에서 읽음": "0 usos em 60 dias · lida em {0} lugares",
  "{0}개 옮기기": "Mover {0}",
- "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.": "{0} skills foram movidas para a lixeira. Você pode restaurá-las em Skills › Lixeira.",
  "만들었어요: {0}. 에이전트는 다음 대화부터 읽어요.": "Criado: {0}. Os agentes vão ler a partir da próxima conversa.",
  "이름만 비교 · {0}%": "Apenas nomes · {0}%",
  "이름·설명 유사도 {0}%": "Semelhança de nomes e descrições: {0}%",
@@ -7558,7 +7558,10 @@
  "버전 {0} · 사용 중": "Versão {0} · em uso",
  "스킬 새 버전 {0}개 확인": "Revisar {0} novas versões de skills",
  "스킬 새 버전 확인: {0}": "Revisar a nova versão de {0}",
- "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Ao aplicar, {0} agentes receberão esta skill."
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Ao aplicar, {0} agentes receberão esta skill.",
+ "스킬 {0}개를 휴지통으로 옮겼어요 · {1}": "{0} skills foram movidas para a lixeira · {1}",
+ "스킬 {0}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.": "{0} skills foram movidas para a lixeira. Elas também estão em Skills › Filtro › Lixeira.",
+ "스킬 {0}개를 되돌렸어요.": "{0} skills restauradas."
  },
  "fallback": [
  "현재 순위 기준 보기",

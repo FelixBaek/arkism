@@ -770,7 +770,7 @@ export function startApp() {
   const views = {
     todo: { title: () => todoTitle(), count: () => todoCount() },
     memories: { title: () => memoryList.memTitle()[0], sub: () => memoryList.memTitle()[1], count: () => memoryList.memTitle()[2] },
-    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id) || state.skillPage.skill)?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || "스킬"),
+    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id) || state.skillPage.skill)?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || (state.skillTab === "trash" ? "휴지통" : "스킬")),
       sub: () => ({ improve: "개선안 만들기 → 기존 버전과 비교 → 검토·승인 → 실제 작업에 시험 적용 순서로 진행해요.",
         install: "저장소 주소를 넣으면 안에 있는 스킬을 보여 줘요. 받은 파일은 실행하지 않아요." }[state.skillPage?.kind] || "에이전트가 일할 때 꺼내 쓰는 작업 방법이에요.") },
     design: { title: "디자인 시스템", sub: () => "앱·메일·웹·문서에 쓰는 색·글꼴·규칙 모음이에요. 하나를 고르면 오른쪽에서 자세히 볼 수 있어요." },
@@ -873,7 +873,7 @@ export function startApp() {
     form.method = "dialog";
     const head = el("div", "dialog-head");
     const t = el("div", "");
-    t.append(el("h2", "", `스킬 ${list.length}개를 휴지통으로 옮길까요?`), el("p", "", "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요."));
+    t.append(el("h2", "", `스킬 ${list.length}개를 휴지통으로 옮길까요?`), el("p", "", "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요."));
     head.append(t);
     const body = el("div", "dialog-body");
     const ul = el("ul", "batch-list");
@@ -911,19 +911,22 @@ export function startApp() {
   // records only stand in for a server without the list.
   function trashed() { return state.data.skillTrash ?? readKey(TRASH_KEY, []); }
   async function trashSkills(list) {
-    let done = 0;
+    const moved = [];
+    let failed = "";
     for (const sk of list) {
       try {
         await setSkillStatus(sk, "deprecated");
         writeKey(TRASH_KEY, [...readKey(TRASH_KEY, []).filter((x) => x.id !== sk.id), { id: sk.id, name: sk.name, description: sk.description || "", status: "deprecated", skill_compatibility: sk.skill_compatibility || {}, updated_at: new Date().toISOString() }]);
-        done++;
-      } catch (e) { notice(`${sk.name}를 옮기지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+        moved.push(sk);
+      } catch (e) { failed = `${sk.name}를 옮기지 못했어요 (${e.message}).`; }
     }
     state.data.skills = await collectionPaging.read("skills", true).catch(() => state.data.skills);
     state.data.skillTrash = await loadTrash();
     await catalogQuery.refreshVisible();
-    notice(`스킬 ${done}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.`);
+    if (!moved.length) notice(failed);
+    else notice(failed ? `스킬 ${moved.length}개를 휴지통으로 옮겼어요 · ${failed}` : `스킬 ${moved.length}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.`, ["되돌리기", () => void skillViews.restoreSkills(moved)]);
     render(false);
+    if (moved.some((sk) => state.selected === `skill:${sk.id}`)) closeDetail(); // its detail still said that agents get it
   }
   const AGENT_TARGETS = [["claude_code", "Claude Code", "img:claude.svg"], ["codex", "Codex", "sym:a-codex"], ["gemini", "Gemini CLI", "sym:a-gemini"], ["zcode", "ZCode", "sym:a-zcode"]];
   // 새 스킬 제안 (Figma 210:17783): 이런 요청 · 스킬 이름 · 초안 · 어디에 넣을까요.
@@ -1439,7 +1442,7 @@ export function startApp() {
     state.skillPage = null;
     if (view === "usage") usage.leave();
     if (view === "memories" && tab) state.memTab = tab;
-    if (view === "skills" && tab) state.skillTab = tab;
+    if (view === "skills" && (tab || state.skillTab === "trash")) state.skillTab = tab || "all"; // the menu leads to the skills, not back into the trash
     if (view === "images" && tab) state.imageTab = tab;
     if (view === "images") state.promptRun = null;
     gallery.reset();
