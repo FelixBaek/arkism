@@ -253,7 +253,7 @@ func fitProfile(out *Profile, entries []profileEntry) {
 	for _, e := range entries {
 		bySection[e.section] = append(bySection[e.section], e)
 	}
-	b := profileBudget{left: out.MaxTokens, taken: map[string]int{}, kept: map[string][]ProfileItem{}}
+	b := profileBudget{left: out.MaxTokens, next: map[string]int{}, kept: map[string][]ProfileItem{}}
 	for _, limit := range []int{profileFirstPass, len(entries)} {
 		for _, sec := range profileSections {
 			b.fill(sec.name, sec.title, bySection[sec.name], limit)
@@ -282,26 +282,27 @@ func fitProfile(out *Profile, entries []profileEntry) {
 	out.Revision = ContentHash(strings.Join(hash, "\n"))
 }
 
-// profileBudget tracks the tokens left and what each section took.
+// profileBudget tracks the tokens left, the next entry of each section and what each section kept.
 type profileBudget struct {
-	left  int
-	taken map[string]int
-	kept  map[string][]ProfileItem
+	left int
+	next map[string]int
+	kept map[string][]ProfileItem
 }
 
-// fill takes the section's next entries, up to limit in total, while they fit.
+// fill takes the section's next entries that fit, up to limit in total. One that does not fit is
+// passed for good: the budget only shrinks.
 func (b *profileBudget) fill(name, title string, entries []profileEntry, limit int) {
-	for b.taken[name] < min(limit, len(entries)) {
-		e := entries[b.taken[name]]
+	for len(b.kept[name]) < limit && b.next[name] < len(entries) {
+		e := entries[b.next[name]]
+		b.next[name]++
 		cost := estimateTokens(profileLine(e.item))
-		if b.taken[name] == 0 {
+		if len(b.kept[name]) == 0 {
 			cost += estimateTokens("## " + title + "\n")
 		}
 		if cost > b.left {
-			return
+			continue
 		}
 		b.left -= cost
-		b.taken[name]++
 		b.kept[name] = append(b.kept[name], e.item)
 	}
 }

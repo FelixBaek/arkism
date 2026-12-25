@@ -122,9 +122,10 @@ func TestContextTokenizerGolden(t *testing.T) {
 
 func TestContextBudgetWorkBounds(t *testing.T) {
 	for _, text := range []string{strings.Repeat("가", 64000), strings.Repeat("a", 64000), strings.Repeat(" ", 64000)} {
-		out := ContextBundle{Items: []Hit{{Text: text}}}
-		if e := packContext(testCtx, &out, 64000, "o200k_base"); !errors.Is(e, ErrUnavailable) || out.ContextData != "" {
-			t.Fatal("unbounded tokenization", e)
+		out := ContextBundle{Items: []Hit{{Text: text}, {ID: "short", Text: "short fact"}}, Explain: &RecallExplain{}}
+		e := packContext(testCtx, &out, 64000, "o200k_base")
+		if e != nil || len(out.Items) != 1 || out.Items[0].ID != "short" || out.Explain.Dropped["unmeasurable_text"] != 1 || out.budgetDropped != 0 {
+			t.Fatal("one unbroken text must cost only itself", len(out.Items), out.Explain.Dropped, e)
 		}
 	}
 	if !boundedTokenRuns(strings.Repeat("a", 4096)) || boundedTokenRuns(strings.Repeat("a", 4097)) {
@@ -173,15 +174,16 @@ func TestContextProvisionalAndConversationLanes(t *testing.T) {
 	}
 }
 
-// An unmeasurable side-lane hit fails the whole pack instead of being silently dropped.
-func TestContextSideLaneMeasureFailure(t *testing.T) {
+// An unmeasurable side-lane hit is dropped and named, and the pack goes on without it.
+func TestContextSideLaneDropsUnmeasurableText(t *testing.T) {
 	unbounded := Hit{Text: strings.Repeat("a", 5000)}
 	for name, out := range map[string]ContextBundle{
 		"provisional":  {Provisional: []Hit{unbounded}},
 		"conversation": {Conversation: []Hit{unbounded}},
 	} {
-		if err := packContext(testCtx, &out, 64000, "cl100k_base", true); !errors.Is(err, ErrUnavailable) || out.ContextData != "" {
-			t.Fatalf("%s: error = %v, data = %q", name, err, out.ContextData)
+		out.Explain = &RecallExplain{}
+		if err := packContext(testCtx, &out, 64000, "cl100k_base", true); err != nil || len(out.Provisional)+len(out.Conversation) != 0 || out.Explain.Dropped["unmeasurable_text"] != 1 {
+			t.Fatalf("%s: error = %v, dropped = %v", name, err, out.Explain.Dropped)
 		}
 	}
 }

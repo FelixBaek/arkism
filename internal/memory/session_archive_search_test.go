@@ -6,9 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func archiveSearchFixture(t *testing.T, repo Repository) (*fixture, *time.Time) {
@@ -68,8 +71,12 @@ func testArchiveFullSafeSearch(t *testing.T, repo Repository) {
 	}
 	search.After = page.Next
 	page, err = f.svc.SearchSessionArchiveMessages(testCtx, f.agent, search)
-	if err != nil || len(page.Items) != 1 || page.Items[0].Text != "마지막 한국어단서 답변" || page.Secrets != 1 || len(page.SecretRefs) != 1 {
+	if err != nil || len(page.Items) != 1 || page.Items[0].Text != "마지막 한국어단서 답변" || page.Secrets != 1 || len(page.SecretRefs) != 0 {
 		t.Fatalf("unsafe or missing result: %+v %v", page, err)
+	}
+	// Reading one whole archive also tells where the withheld records sit.
+	if page, err = f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, ArchiveID: id}); err != nil || page.Secrets != 1 || len(page.SecretRefs) != 1 {
+		t.Fatalf("a reader of the archive lost the withheld positions: %+v %v", page, err)
 	}
 	stored, err := f.svc.Repo.Get(testCtx, colSessionArchives, scopeA, id)
 	if err != nil || !stored.ExpiresAt.Equal(*header.ExpiresAt) {
@@ -318,5 +325,50 @@ func TestArchiveQueryAt(t *testing.T) {
 		if at := archiveQueryAt(text, query); (at >= 0) != found || at >= len(text) {
 			t.Fatalf("%q: at %d, want found=%v", query, at, found)
 		}
+	}
+	// macOS writes Hangul decomposed; the offset is the one in the text as stored.
+	stored := norm.NFD.String("지난 회의록 정리")
+	for _, query := range []string{"회의록", "정리 회의록", norm.NFD.String("회의록")} {
+		if at := archiveQueryAt(stored, query); at < 0 || !strings.HasPrefix(norm.NFC.String(stored[at:]), "회의록") && query != "정리 회의록" {
+			t.Fatalf("%q in decomposed text: at %d", query, at)
+		}
+	}
+}
+
+func TestSessionArchiveSearchReadsTheNewestFirst(t *testing.T) { testArchiveNewestFirst(t, nil) }
+func TestPostgresSessionArchiveSearchReadsTheNewestFirst(t *testing.T) {
+	testArchiveNewestFirst(t, isolatedPostgres(t))
+}
+
+func testArchiveNewestFirst(t *testing.T, repo Repository) {
+	f, now := archiveSearchFixture(t, repo)
+	start, want := now.Add(-time.Hour), []string{}
+	for i := range 24 { // more than one page of 20 archives, two of them observed at the same time
+		*now = start.Add(time.Duration(i/2) * time.Minute)
+		text := fmt.Sprintf("회의록 %02d", i)
+		archiveSearchUpload(t, f, *now, ContentHash(text), jsonLine(map[string]string{"role": "user", "content": text}), "jsonl")
+		want = append(want, text)
+	}
+	got, in := []string{}, ArchiveSearchInput{Scope: scopeA, Query: "회의록", Limit: 7}
+	for page := 0; page == 0 || in.After != ""; page++ {
+		out, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, in)
+		if err != nil || page > 10 {
+			t.Fatal(page, err)
+		}
+		for _, it := range out.Items {
+			got = append(got, it.Text)
+		}
+		in.After = out.Next
+	}
+	if len(got) != len(want) {
+		t.Fatalf("read %d of %d archives: %v", len(got), len(want), got)
+	}
+	seen := map[string]bool{}
+	for i, text := range got {
+		pair := (len(want) - 1 - i) / 2
+		if seen[text] || text != want[2*pair] && text != want[2*pair+1] {
+			t.Fatalf("not newest first: %v", got)
+		}
+		seen[text] = true
 	}
 }

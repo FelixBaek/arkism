@@ -41,6 +41,12 @@ func testUsageSessionFind(t *testing.T, repo Repository) {
 	if joined, _ := json.Marshal(out); strings.Contains(string(joined), "비밀") || strings.Contains(string(joined), "hunter2") {
 		t.Fatalf("leak: %s", joined)
 	}
+	// Words the archive scan finds in another order, case or with a particle are not called private.
+	for _, q := range []string{"스크립트 배포", "스크립트가"} {
+		if loose, err := f.svc.SearchUsageSessions(testCtx, f.human, UsageSessionSearchInput{Scope: scopeA, Query: q}); err != nil || len(loose.Items) != 1 || len(loose.Items[0].Hits) != 2 || loose.Hidden != 1 {
+			t.Fatalf("%s: %+v %v", q, loose, err)
+		}
+	}
 	if other, err := f.svc.SearchUsageSessions(testCtx, f.human, UsageSessionSearchInput{Scope: scopeA, Query: "배포 스크립트", Agent: "claude_code"}); err != nil || len(other.Items) != 0 {
 		t.Fatalf("agent filter: %+v %v", other, err)
 	}
@@ -87,6 +93,18 @@ func testUsageSessionFind(t *testing.T, repo Repository) {
 	}
 	if _, err := f.svc.UsageSessionHandoff(testCtx, f.human, UsageSessionHandoffInput{Scope: scopeA, ID: "x"}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad id", err)
+	}
+}
+
+// A long message is found by a word near its start and one far behind the window the scan returns.
+func TestUsageSearchSnippetOfALongMessage(t *testing.T) {
+	window := "배포 순서를 정했다 " + strings.Repeat("가", 200)
+	hit, ok := usageSearchSnippet("user", window, "배포 롤백")
+	if !ok || hit.Match != 0 || !strings.HasPrefix(hit.Snippet, "배포") {
+		t.Fatalf("%+v %v", hit, ok)
+	}
+	if _, ok = usageSearchSnippet("user", "<private>배포 롤백</private> 다른 말", "롤백 배포"); ok {
+		t.Fatal("words inside a private span were shown")
 	}
 }
 

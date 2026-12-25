@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
@@ -53,7 +55,7 @@ type ArchiveSearchOutput struct {
 	Oversized          int                  `json:"oversized_records"`
 	Invalid            int                  `json:"invalid_records"`
 	Secrets            int                  `json:"secret_records"`
-	SecretRefs         []ArchiveMessageRef  `json:"secret_refs,omitempty"` // where the withheld JSONL records sit (no text), so a window reader can skip only its own
+	SecretRefs         []ArchiveMessageRef  `json:"secret_refs,omitempty"` // without q only: where the withheld JSONL records sit (no text), so a window reader can skip only its own
 	UnsupportedRecords int                  `json:"unsupported_records"`
 	Unsupported        int                  `json:"unsupported_archives"`
 	Authority          string               `json:"authority"`
@@ -66,9 +68,27 @@ type ArchiveMessageInput struct {
 type archiveSearchCursor struct {
 	ArchiveID string            `json:"archive_id,omitempty"`
 	Ref       ArchiveMessageRef `json:"ref"`
-	After     string            `json:"after"`
+	After     string            `json:"after"`              // the last archive read to its end
+	AfterAt   *time.Time        `json:"after_at,omitempty"` // and when it was observed: newer archives come first
 	Skip      bool              `json:"skip"`
 	QueryHash string            `json:"q_hash"`
+}
+
+// finish moves the cursor past an archive that was read to its end or cannot be read.
+func (c *archiveSearchCursor) finish(h Record) {
+	at := h.SessionArchive.ObservedAt
+	c.After, c.AfterAt, c.Ref, c.Skip = h.ID, &at, ArchiveMessageRef{}, false
+}
+
+// closePage sets where the next page starts and keeps the positions of withheld records for a
+// reader of one whole archive only: to a word search they are noise that can outweigh the hits.
+func (out *ArchiveSearchOutput) closePage(in ArchiveSearchInput, c archiveSearchCursor, finished bool) {
+	if !finished {
+		out.Next = encodeArchiveCursor(c)
+	}
+	if in.Query != "" {
+		out.SecretRefs = nil
+	}
 }
 
 func encodeArchiveCursor(c archiveSearchCursor) string {
@@ -97,6 +117,9 @@ func decodeArchiveCursor(in ArchiveSearchInput) (archiveSearchCursor, error) {
 }
 func validArchiveCursor(c archiveSearchCursor, in ArchiveSearchInput) bool {
 	if c.QueryHash != ContentHash(in.Query) || c.ArchiveID != in.ArchiveID || c.After != "" && !sourceHashPattern.MatchString(c.After) {
+		return false
+	}
+	if (c.After == "") != (c.AfterAt == nil) {
 		return false
 	}
 	if c.Skip && c.Ref.Chunk == 0 && c.Ref.Offset == 0 {
@@ -354,10 +377,30 @@ func archiveSafeContent(content json.RawMessage, role string) (string, string, b
 }
 
 // archiveQueryAt finds query in a message: the exact phrase first, otherwise every word of
-// it in any order, ignoring letter case and a trailing Korean particle. It returns a byte
-// offset near the first word, or -1.
+// it in any order, ignoring letter case and a trailing Korean particle. Hangul stored decomposed
+// (macOS) matches as well. It returns a byte offset near the first word, or -1.
 // shortcut: oversized messages still match the exact phrase only (session_archive_large.go); widen there if such sessions matter.
 func archiveQueryAt(text, query string) int {
+	if norm.NFC.IsNormalString(text) {
+		return archiveWordsAt(text, norm.NFC.String(query))
+	}
+	at := archiveWordsAt(norm.NFC.String(text), norm.NFC.String(query))
+	if at < 0 {
+		return -1
+	}
+	// Walk the text piece by piece to the one that holds the composed offset.
+	var it norm.Iter
+	it.InitString(norm.NFC, text)
+	for composed := 0; !it.Done(); {
+		start := it.Pos()
+		if composed += len(it.Next()); composed > at {
+			return start
+		}
+	}
+	return 0
+}
+
+func archiveWordsAt(text, query string) int {
 	if at := strings.Index(text, query); at >= 0 {
 		return at
 	}
@@ -476,7 +519,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 				}
 				ref = ArchiveMessageRef{ArchiveID: in.ArchiveID}
 			} else {
-				rows, err := store.SessionArchiveRows(ctx, in.Scope, cursor.After, 1, "")
+				rows, err := store.SessionArchiveNewestRows(ctx, in.Scope, cursor.AfterAt, cursor.After, 1)
 				if err != nil {
 					return empty, err
 				}
@@ -502,16 +545,14 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 		headers = append(headers, h)
 		if !archiveSupported(h.SessionArchive.Format) {
 			out.Unsupported++
-			cursor.After = h.ID
-			cursor.Ref = ArchiveMessageRef{}
-			cursor.Skip = false
+			cursor.finish(h)
 			continue
 		}
 		if h.SessionArchive.Format == "sqlite_snapshot" {
 			err = s.searchArchiveSQLite(ctx, h, in, &cursor, &out, &budget)
 			if errors.Is(err, errArchiveSQLiteUnsupported) {
 				out.Unsupported++
-				cursor.After, cursor.Ref, cursor.Skip = h.ID, ArchiveMessageRef{}, false
+				cursor.finish(h)
 			} else if err != nil {
 				return empty, sqliteArchiveSearchError(err)
 			}
@@ -546,7 +587,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 				cursor.Ref, cursor.Skip = record.next, false
 				if errors.Is(largeErr, errArchiveZcodeMetadata) {
 					out.Unsupported++
-					cursor.After, cursor.Ref, cursor.Skip = h.ID, ArchiveMessageRef{}, false
+					cursor.finish(h)
 					break
 				}
 				if largeErr != nil {
@@ -562,7 +603,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 					out.Items = append(out.Items, view)
 				}
 				if record.next.Chunk >= len(h.SessionArchive.Chunks) {
-					cursor.After, cursor.Ref = h.ID, ArchiveMessageRef{}
+					cursor.finish(h)
 					break
 				}
 				continue
@@ -586,7 +627,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 				metadataScanned += used
 				if errors.Is(messageErr, errArchiveZcodeMetadata) {
 					out.Unsupported++
-					cursor.After, cursor.Ref, cursor.Skip = h.ID, ArchiveMessageRef{}, false
+					cursor.finish(h)
 					break
 				}
 				if messageErr != nil {
@@ -612,8 +653,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 				}
 			}
 			if eof {
-				cursor.After = h.ID
-				cursor.Ref = ArchiveMessageRef{}
+				cursor.finish(h)
 				break
 			}
 		}
@@ -622,9 +662,7 @@ func (s *Service) SearchSessionArchiveMessages(ctx context.Context, token string
 		}
 	}
 	out.ScannedBytes = archiveSearchBudget - budget + metadataScanned
-	if !finished {
-		out.Next = encodeArchiveCursor(cursor)
-	}
+	out.closePage(in, cursor, finished)
 	if err := s.fenceArchiveSearch(ctx, token, headers, actor); err != nil {
 		return empty, err
 	}

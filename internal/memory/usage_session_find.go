@@ -127,12 +127,16 @@ func (s *Service) usageRowForArchive(ctx context.Context, scope Scope, archiveID
 // usageSearchSnippet cuts a short line around the words after <private> spans are masked;
 // false when the words were only inside one.
 func usageSearchSnippet(role, text, q string) (UsageSessionSearchHit, bool) {
+	whole := text
 	text = redactSessionPrivate(text)
-	at := strings.Index(text, q)
+	at, words := archiveQueryAt(text, q), len(q)
+	if at < 0 && archiveQueryAt(whole, q) < 0 {
+		at, words = 0, 0 // the message goes on past this window and so do some of the words
+	}
 	if at < 0 || containsSecret(text) {
 		return UsageSessionSearchHit{}, false
 	}
-	begin, end := max(0, at-usageSearchSnippetBefore), min(len(text), at+len(q)+usageSearchSnippetAfter)
+	begin, end := max(0, at-usageSearchSnippetBefore), min(len(text), at+words+usageSearchSnippetAfter)
 	for begin > 0 && !utf8.RuneStart(text[begin]) {
 		begin--
 	}

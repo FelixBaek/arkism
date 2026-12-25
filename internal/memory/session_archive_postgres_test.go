@@ -223,6 +223,24 @@ func (f archiveFake) SessionArchiveRows(ctx context.Context, scope Scope, after 
 	}
 	return out, nil
 }
+func (f archiveFake) SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error) {
+	rows, _ := f.ListRecords(ctx, scope, colSessionArchives, 1<<30)
+	out := []Record{}
+	for _, r := range rows {
+		at := r.SessionArchive.ObservedAt
+		if live(r) && (before == nil || at.Before(*before) || at.Equal(*before) && r.ID > beforeID) {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if c := b.SessionArchive.ObservedAt.Compare(a.SessionArchive.ObservedAt); c != 0 {
+			return c < 0
+		}
+		return a.ID < b.ID
+	})
+	return out[:min(limit, len(out))], nil
+}
 func (f archiveFake) SessionArchiveExpiredRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error) {
 	rows, _ := f.ListRecords(ctx, scope, colSessionArchives, 1<<30)
 	out := []Record{}

@@ -90,6 +90,9 @@ type SessionArchiveStore interface {
 	// expiry in the future) in ascending ID order, optionally after a cursor ID
 	// and filtered by a literal substring of the safe projection.
 	SessionArchiveRows(ctx context.Context, scope Scope, after string, limit int, q string) ([]Record, error)
+	// SessionArchiveNewestRows returns live headers newest observed first (then by ID), after the
+	// header with beforeID observed at before; a nil time starts at the newest.
+	SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error)
 	// SessionArchiveExpiredRows returns up to limit active headers whose expiry has passed.
 	SessionArchiveExpiredRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error)
 	SessionArchiveOrphanRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error)
@@ -1096,6 +1099,20 @@ func (p *Postgres) SessionArchiveRows(ctx context.Context, scope Scope, after st
 		args = append(args, after)
 	}
 	return p.selectRecords(ctx, colSessionArchives, scope, w, args, "id ASC", limit)
+}
+
+func (p *Postgres) SessionArchiveNewestRows(ctx context.Context, scope Scope, before *time.Time, beforeID string, limit int) ([]Record, error) {
+	if checkScope(scope) != nil || limit < 1 || limit > sessionArchiveMaxLimit+1 || before != nil && !sourceHashPattern.MatchString(beforeID) {
+		return nil, ErrInvalid
+	}
+	const observed = `(doc->'session_archive'->'observed_at'->>'$date')::timestamptz`
+	w := `status='active' AND (doc->'expires_at'->>'$date')::timestamptz > now()`
+	args := []any{}
+	if before != nil {
+		w += ` AND (` + observed + `<$6 OR ` + observed + `=$6 AND id>$7)`
+		args = append(args, *before, beforeID)
+	}
+	return p.selectRecords(ctx, colSessionArchives, scope, w, args, observed+" DESC, id ASC", limit)
 }
 
 func (p *Postgres) SessionArchiveExpiredRows(ctx context.Context, scope Scope, now time.Time, limit int) ([]Record, error) {

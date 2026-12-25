@@ -3,11 +3,15 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/tiktoken-go/tokenizer"
 )
+
+// errContextUnmeasurable: this text is too long or too unbroken to count within the work limits.
+var errContextUnmeasurable = errors.New("context text cannot be measured")
 
 // packContext counts the exact data string, including provenance and authority.
 // Greedy whole-item packing over the bounded memory and side lanes; no optimal knapsack.
@@ -37,7 +41,7 @@ func packContext(ctx context.Context, out *ContextBundle, budget int, encoding s
 		// if legitimate documents exceed these explicit service limits.
 		workBytes += len(raw)
 		if len(raw) > 1<<20 || workBytes > 8<<20 || !boundedTokenRuns(string(raw)) {
-			return "", 0, ErrUnavailable
+			return "", 0, errContextUnmeasurable
 		}
 		n, err := codec.Count(string(raw))
 		if err != nil {
@@ -86,10 +90,16 @@ type contextPacker struct {
 }
 
 // add appends hits to lane one at a time, keeping each only while the whole context fits.
+// A hit that cannot be measured (one long unbroken text) is left out; it never fails the others.
 func (p *contextPacker) add(out *ContextBundle, hits []Hit, lane *[]Hit, reason string) error {
 	for _, h := range hits {
 		*lane = append(*lane, h)
 		candidate, n, err := p.measure()
+		if errors.Is(err, errContextUnmeasurable) {
+			*lane = (*lane)[:len(*lane)-1]
+			noteContextDrop(out, "unmeasurable_text")
+			continue
+		}
 		if err != nil {
 			return err
 		}
