@@ -165,7 +165,7 @@ remain supported.
 | `--space-repair preview\|execute --space workspace/project` | Repair one space's derived state, then print a JSON report: observations whose cited memories are gone or retired (execute marks them stale, as a live delete would), rules copied from a memory that was permanently deleted (execute deletes them), and bundle text older exports left on job rows (execute clears it). Run `preview` first; it changes nothing |
 | `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. The target must be empty and no job of the space may hold a lease. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, source receipts and consultations keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat |
 | `--collect-blobs` | Remove files nothing points to |
-| `--rewrap-keys` | Schema owner: re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero |
+| `--rewrap-keys` | Schema owner (the `arkism_init` connection; any other role is refused): re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero. See [Encrypted spaces](#encrypted-spaces) for a rotation |
 | `--adopt-restored-blobs` (`--restored-dump` for a copied file directory), `--recovery`, `--release-restore-review` | Restore steps, see [backup-restore.md](backup-restore.md) |
 
 ## Configuration
@@ -284,10 +284,21 @@ Rules and limits of v1:
   ciphertext and the wrapped keys; restore it with the same `MEMORY_KEK` (or the
   same `MEMORY_SESSION_ARCHIVE_KEY` when it is derived). The desktop app's
   backups carry the archive key, so they restore on their own.
-- To rotate, set the new key as `MEMORY_KEK` and the old one as
-  `MEMORY_KEK_PREVIOUS`, run `memoryd --rewrap-keys`, then drop
-  `MEMORY_KEK_PREVIOUS`. Only the wrapped data keys change; the records are not
-  rewritten.
+- To rotate the key-encryption key:
+  1. Set the new key as `MEMORY_KEK` and the old one as `MEMORY_KEK_PREVIOUS`
+     for the API and the worker, and restart both. If `MEMORY_KEK` was unset
+     until now, the old key is the derived one: keep
+     `MEMORY_SESSION_ARCHIVE_KEY` and leave `MEMORY_KEK_PREVIOUS` out.
+  2. Run `memoryd --rewrap-keys` with the same keys and `MEMORY_DATABASE_URL` on
+     the `arkism_init` connection. The server's own role, `arkism_app`, cannot
+     see the keys and is refused. Every encrypted space must be counted under
+     `rewrapped` or `current`, and `failed` must be 0.
+  3. Remove `MEMORY_KEK_PREVIOUS`, restart the API and the worker, and open an
+     encrypted space. Destroy the old key only after that, and keep it as long
+     as you keep a backup made before the rotation: that backup opens only with
+     the old key.
+
+  Only the wrapped data keys change; the records are not rewritten.
 - A write that races with turning encryption on cannot leave a plaintext row:
   both run in serializable transactions that read what the other writes, so one
   of them is retried. The write is then sealed (or refused, see below), or

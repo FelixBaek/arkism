@@ -149,6 +149,29 @@ func TestPostgresSpaceKeysRewrapAndEraseWithSpace(t *testing.T) {
 	}
 }
 
+// Row security hides the keys from the role the server runs as. A rotation on that role must not look
+// done: the owner drops the old key next, and the content of every encrypted space goes with it.
+func TestPostgresSpaceKeysRewrapWithTheShippedRoles(t *testing.T) {
+	admin, owner, app := shippedRolesPostgres(t)
+	admin.SetSpaceKeys(testSpaceKeys(t, 1))
+	if err := admin.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		return tx.(*Postgres).EnableSpaceEncryption(ctx, scopeA)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*Postgres{owner, app} {
+		p.SetSpaceKeys(testSpaceKeys(t, 3, bytes.Repeat([]byte{1}, 32)))
+	}
+	report, err := app.RewrapSpaceKeys(testCtx)
+	var problem *StoreProblem
+	if !errors.Is(err, ErrDenied) || !errors.As(err, &problem) || !strings.Contains(problem.Problem, "arkism_init") {
+		t.Fatal("the server's role rotated nothing and did not say so", report, err)
+	}
+	if report, err = owner.RewrapSpaceKeys(testCtx); err != nil || report.Rewrapped != 1 || report.Failed != 0 {
+		t.Fatal("the schema owner's rotation", report, err)
+	}
+}
+
 // storedMarkerRows counts rows of a scope whose stored document still holds marker in plaintext.
 func storedMarkerRows(t *testing.T, p *Postgres, s Scope, marker string) int {
 	t.Helper()

@@ -266,17 +266,25 @@ type SpaceKeyRewrap struct {
 }
 
 // RewrapSpaceKeys moves every namespace key to the current KEK in one transaction. It runs on
-// the schema owner's connection. A row no held KEK opens is counted as failed and left as it is.
+// the schema owner's connection only: row security hides the keys from any other role, and a
+// count of none would say the old KEK can go. A row no held KEK opens is counted as failed and
+// left as it is.
 func (p *Postgres) RewrapSpaceKeys(ctx context.Context) (SpaceKeyRewrap, error) {
 	out := SpaceKeyRewrap{}
-	if p == nil || p.pool == nil || p.tx != nil || p.spaceKeys == nil {
+	if p == nil || p.pool == nil || p.tx != nil {
 		return out, ErrInvalid
+	}
+	if p.spaceKeys == nil {
+		return out, &StoreProblem{"no key-encryption key is set; set MEMORY_KEK to the new key", ErrInvalid}
 	}
 	out.KEKID = p.spaceKeys.current
 	err := p.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		db, ok := tx.(*Postgres)
 		if !ok {
 			return ErrUnavailable
+		}
+		if err := requireOwnerConnection(ctx, db.q()); err != nil {
+			return err
 		}
 		rows, err := db.spaceKeyRows(ctx)
 		if err != nil {
