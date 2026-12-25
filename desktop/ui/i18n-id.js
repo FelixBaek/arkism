@@ -6279,7 +6279,8 @@
  "아직 위키가 없어요.": "Belum ada wiki.",
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Wiki sedang dibuat. Setelah selesai, drafnya muncul di tab Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Belum berhasil dibuat. Server akan mencoba lagi sebentar lagi.",
- "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Server ini tidak punya model untuk menulis, jadi tidak bisa membuat wiki."
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Server ini tidak punya model untuk menulis, jadi tidak bisa membuat wiki.",
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Koneksi lambat atau terputus, jadi file tidak diterima sampai selesai. Periksa koneksi lalu unggah lagi."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

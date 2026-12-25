@@ -7575,7 +7575,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "아직 위키가 없어요.": "No wiki yet.",
   "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Building the wiki. The draft appears in the Wiki tab when it is done.",
   "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Not built yet. The server tries again shortly.",
-  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "This server has no model to write with, so it cannot build a wiki." });
+  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "This server has no model to write with, so it cannot build a wiki.",
+  "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "The connection was slow or dropped, so the file didn't arrive in full. Check the connection and upload it again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

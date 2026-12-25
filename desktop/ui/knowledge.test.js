@@ -730,10 +730,11 @@ test("upload: text over 64KB goes up in parts with one progress line and a plain
 
 test("file → memory candidates: upload, poll to done with delta counts, open the candidate review; stop asks first", async () => {
   let reads = 0;
+  const refused = { "notes.exe": "unsupported_media_type", "slow.pdf": "upload_timeout" };
   const k = await setup({
     "/v1/files/memories/jobs/": () => (++reads < 2 ? { id: "fx", status: "running", revision: 1, job: { total: 4, next: 1 } }
       : { id: "fx", status: "done", revision: 2, job: { total: 4, next: 4, candidates_created: 3, skipped: [{}], delta: { chunks_total: 4, chunks_unchanged: 1, chunks_changed: 2, chunks_removed: 1, removed_sources: [{ locator: "chunk:4", candidate_ids: ["c9"] }] } } }),
-    "/v1/files/memories/batch": (_, body) => ({ files: [body.file.name === "notes.exe" ? { filename: "notes.exe", error: "unsupported_media_type" } : { filename: body.file.name, result: { job_id: "fx", status: "pending" } }] }),
+    "/v1/files/memories/batch": (_, body) => ({ files: [Object.hasOwn(refused, body.file.name) ? { filename: body.file.name, error: refused[body.file.name] } : { filename: body.file.name, result: { job_id: "fx", status: "pending" } }] }),
     "/v1/operations/": () => ({ id: "fx", status: "cancelled" })
   });
   await k.start();
@@ -742,10 +743,12 @@ test("file → memory candidates: upload, poll to done with delta counts, open t
   await sendFiles(k, [new File(["MZ!"], "notes.exe")]);
   assert.match(k.table().textContent, /이 형식은 읽지 못해요/, "the file's own error in plain words");
   assert.deepEqual(k.posted("/v1/files/memories/batch")[0].body.files, [{}], "an unknown type is left to the server");
+  await sendFiles(k, [new File(["%PDF"], "slow.pdf")]);
+  assert.match(k.table().textContent, /연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요/, "a file that did not arrive in time");
   // no size check here: a file bigger than the old 4MB goes up as bytes, and the server's limit decides
   const big = new File([new Uint8Array(5 << 20)], "plan.pdf");
   await sendFiles(k, [big]);
-  assert.deepEqual(k.posted("/v1/files/memories/batch")[1].body, { scope: { workspace_id: "w" }, files: [{ mime: "application/pdf" }], file: { name: "plan.pdf", size: 5 << 20 } });
+  assert.deepEqual(k.posted("/v1/files/memories/batch")[2].body, { scope: { workspace_id: "w" }, files: [{ mime: "application/pdf" }], file: { name: "plan.pdf", size: 5 << 20 } });
   assert.doesNotMatch(k.table().textContent, /이 형식은 읽지 못해요/, "a fresh start clears the old notice");
   await wait(1600); await dom.flush();
   assert.match(k.table().textContent, /4부분 중 1부분 읽음/);

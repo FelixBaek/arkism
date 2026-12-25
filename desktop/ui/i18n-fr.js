@@ -6279,7 +6279,8 @@
  "아직 위키가 없어요.": "Pas encore de wiki.",
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Création du wiki en cours. Une fois terminé, le brouillon apparaît dans l'onglet Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Pas encore créé. Le serveur réessaiera dans quelques instants.",
- "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Ce serveur n'a aucun modèle pour rédiger ; il ne peut donc pas créer de wiki."
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Ce serveur n'a aucun modèle pour rédiger ; il ne peut donc pas créer de wiki.",
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "La connexion était lente ou a été coupée, le fichier n'est donc pas arrivé en entier. Vérifie la connexion et envoie-le à nouveau."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

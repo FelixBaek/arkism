@@ -192,7 +192,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 		})
 	}
 	work := requestWork(mux)
-	timed := http.TimeoutHandler(work, timeout, `{"code":"request_timeout"}`)
+	timed := http.TimeoutHandler(work, timeout, requestTimeoutBody)
 	return s.publicGuard(mux, httpguard.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == "POST /v1/sources/ingest" {
@@ -260,8 +260,8 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 			}
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(min(timeout+5*time.Second, 50*time.Second)))
 		}
-		if longSpaceTransfer(pattern, r) {
-			serveSpaceTransfer(work, w, r)
+		if s.slowUpload(r, timeout) {
+			serveUpload(w, r, work, timeout)
 			return
 		}
 		timed.ServeHTTP(w, r)
@@ -400,6 +400,9 @@ func featureErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, errExtBusy) {
 		return errExtBusy.Error(), http.StatusTooManyRequests
+	}
+	if errors.Is(e, errUploadTimeout) {
+		return "upload_timeout", http.StatusRequestTimeout
 	}
 	return connectorErrorResponse(e)
 }

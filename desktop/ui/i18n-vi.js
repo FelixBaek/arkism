@@ -6279,7 +6279,8 @@
  "아직 위키가 없어요.": "Chưa có wiki.",
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Đang tạo wiki. Khi xong, bản nháp sẽ xuất hiện trong thẻ Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Chưa tạo được. Lát nữa máy chủ sẽ thử lại.",
- "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Máy chủ này không có mô hình để viết nên không thể tạo wiki."
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Máy chủ này không có mô hình để viết nên không thể tạo wiki.",
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Kết nối chậm hoặc bị ngắt nên tệp chưa được nhận đầy đủ. Hãy kiểm tra kết nối rồi tải lên lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
