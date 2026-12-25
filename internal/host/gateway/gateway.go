@@ -319,7 +319,10 @@ func resolve(model string) (*where, error) {
 		return &where{kind: "anthropic"}, nil
 	}
 	if provider == "google" {
-		return &where{kind: "google", model: strings.ToLower(strings.Join(strings.Fields(name), "-"))}, nil
+		if name = strings.ToLower(strings.Join(strings.Fields(name), "-")); strings.HasPrefix(name, "antigravity-") {
+			return nil, nil // these run only in Antigravity's own program; its terms allow no proxy in front of them
+		}
+		return &where{kind: "google", model: name}, nil
 	}
 	if w, err, ok := hostTarget(provider, name); ok {
 		return w, err

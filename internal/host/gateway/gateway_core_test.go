@@ -232,6 +232,18 @@ func TestCoreUnknownOrSubscriptionModelsAreRefusedAndListedModelsAreServable(t *
 	if w, err := resolve("xai/grok-4.7-build-fast"); err != nil || w != nil {
 		t.Fatal(w, err)
 	}
+	if w, err := resolve("google/gemini-3.6-flash"); err != nil || w == nil || w.kind != "google" {
+		t.Fatal(w, err)
+	}
+	for _, model := range []string{"google/antigravity-gemini-3.6-flash", "google/Antigravity-gemini 3.6 flash"} {
+		if w, err := resolve(model); err != nil || w != nil {
+			t.Fatal(model, w, err)
+		}
+		reply := c.messages(`{"model":"` + model + `","messages":[]}`)
+		if reply.status != 400 || len(c.seenList()) != 0 {
+			t.Fatalf("%s: %d %s", model, reply.status, reply.body)
+		}
+	}
 }
 
 // coreCodexRun fakes codex.iter_messages: run sees the request and folder and yields the result.
