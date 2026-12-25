@@ -80,10 +80,14 @@ func (p *Postgres) EachUsageRow(ctx context.Context, scope Scope, collection str
 	if !ok || checkScope(scope) != nil {
 		return ErrInvalid
 	}
+	counted := ""
+	if collection == colRoutingCalls { // as callKind says; a call without an origin goes too, NULL is in no list
+		counted = ` AND doc->'routing_call'->'origin'->>'kind' NOT IN ('system','gateway','side')`
+	}
 	// A row's updated_at starts at its created_at and only grows, so memory_records_scope_state finds the range.
 	rows, err := p.q().Query(ctx, `SELECT jsonb_build_object('_id',d->'_id','scope',d->'scope','created_at',d->'created_at','updated_at',d->'updated_at',`+part+`)::text
 FROM (SELECT doc #> '{}' AS d FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5 AND status='active'
- AND (updated_at >= $6 OR doc @> $7::jsonb) OFFSET 0) r`, collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, from,
+ AND (updated_at >= $6 OR doc @> $7::jsonb)`+counted+` OFFSET 0) r`, collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, from,
 		`{"`+strings.TrimSuffix(collection, "s")+`":{"status":"waiting"}}`)
 	if err != nil {
 		return pgErr(err)
