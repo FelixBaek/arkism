@@ -103,7 +103,7 @@ Copies you make another way, such as disk snapshots, are not known to the comman
 
 ### Object storage and upgrades
 
-Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy) and restore it to the same time as the database.
+Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy), and restore it to the same time as the database, into a bucket of its own (step 3 of [Restore](#restore)).
 
 A bundle made with object storage on carries an extra `objects` list in its manifest. Only `arkism` and `memoryd` binaries that include this change can read it; an older binary refuses the bundle as an unsupported manifest, so restore it with the same or a newer version. Bundles made without object storage have no `objects` list and still restore with older binaries, and the new binaries restore every older bundle.
 
@@ -160,10 +160,17 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
 
    The restored database accepts the tokens of the time of the backup. When a command says the token is not accepted, it has expired (after 90 days at most) or was replaced since: [rotate it](principal-tokens.md#inspect-and-rotate) in the new database, from the token of that time to a new one.
 
-   With object storage on, set the same `MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`
-   settings here. Adoption then refuses unless the storage holds every object the
-   bundle lists at its recorded size, uploads the files the bundle carried, and
-   removes their local copies.
+   With object storage on, give the restored server a bucket of its own: copy
+   the objects of the old one, as they were at the time of the backup, into a new
+   bucket, and set `MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or
+   `MEMORY_BLOB_SERVICE_ACCOUNT_*` for that one here. **Never let two servers use
+   one bucket.** Each deletes the objects that its own database no longer needs,
+   and `memoryd --collect-blobs` all that it does not know, also those the other
+   server needs. A new prefix in the same bucket is enough only when the old
+   server has a prefix too and neither one begins with the other. You may go on
+   with the old bucket only when the old server never runs again. Adoption then
+   refuses unless the storage holds every object the bundle lists at its recorded
+   size, uploads the files the bundle carried, and removes their local copies.
 
    **Without a bundle** (a plain `pg_dump` loaded into a new database, and the old
    server's file directory copied as it is): the new database has a different
