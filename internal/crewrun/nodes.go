@@ -76,7 +76,8 @@ import (
 //
 // Shared state: any template (not code, expr or control keys) may also read {{trigger}} / {{trigger.a.b}} (the run's
 // input) and {{nodes.<id>}} / {{nodes.<id>.a.b}} (a finished node's output), not
-// only what the incoming edges hand over. A node not done yet reads as empty.
+// only what the incoming edges hand over. A node not done yet reads as empty. In an AI or expert step only goal,
+// prompt and cwd are templates: text from outside never picks a model, a skill or the instructions.
 func (e *Engine) execute(ctx context.Context, x *runExec, n Node, input any) (res result, err error) {
 	defer func() {
 		if err == nil && x.item.Crew.Research != nil {
@@ -226,20 +227,7 @@ func (x *runExec) shared(c map[string]string) map[string]string {
 			out = maps.Clone(c)
 		}
 		out[k] = sharedRe.ReplaceAllStringFunc(v, func(m string) string {
-			path := splitPath(sharedRe.FindStringSubmatch(m)[1])
-			x.mu.Lock()
-			defer x.mu.Unlock()
-			if path[0] == "trigger" {
-				return textOf(walkPath(decodeStored(x.run.State.Input), path[1:]))
-			}
-			if len(path) < 2 {
-				return ""
-			}
-			st := x.state(path[1])
-			if st == nil || st.Status != "done" {
-				return ""
-			}
-			return textOf(walkPath(decodeStored(st.Output), path[2:]))
+			return x.sharedText(sharedRe.FindStringSubmatch(m)[1])
 		})
 	}
 	if out == nil {
@@ -248,7 +236,37 @@ func (x *runExec) shared(c map[string]string) map[string]string {
 	return out
 }
 
+// sharedText is one shared value as text: trigger… is the run's input, nodes.<id>… a finished node's output.
+func (x *runExec) sharedText(name string) string {
+	path := splitPath(name)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if path[0] == "trigger" {
+		return textOf(walkPath(decodeStored(x.run.State.Input), path[1:]))
+	}
+	if len(path) < 2 {
+		return ""
+	}
+	st := x.state(path[1])
+	if st == nil || st.Status != "done" {
+		return ""
+	}
+	return textOf(walkPath(decodeStored(st.Output), path[2:]))
+}
+
+// fill is shared and render in one pass over a template, so a value from outside that looks like a placeholder
+// itself stays text.
+func (x *runExec) fill(tpl string, input any) string {
+	return fillRe.ReplaceAllStringFunc(tpl, func(m string) string {
+		if sharedRe.MatchString(m) {
+			return x.sharedText(sharedRe.FindStringSubmatch(m)[1])
+		}
+		return render(m, input)
+	})
+}
+
 var tmplRe = regexp.MustCompile(`\{\{\s*(input|in(?:\.[^}\s]+)?)\s*\}\}`)
+var fillRe = regexp.MustCompile(sharedRe.String() + "|" + tmplRe.String())
 
 func render(tpl string, input any) string {
 	return tmplRe.ReplaceAllStringFunc(tpl, func(m string) string {
@@ -262,17 +280,15 @@ func render(tpl string, input any) string {
 
 // taskText fills a step's goal: written in plain words with no {{input}}, the previous step's result is added after it,
 // so nobody has to place variables by hand.
-func taskText(tpl string, input any) string {
+func (x *runExec) taskText(tpl string, input any) string {
 	if strings.TrimSpace(tpl) == "" {
-		return render("{{input}}", input)
+		return textOf(input)
 	}
-	if tmplRe.MatchString(tpl) {
-		return render(tpl, input)
+	task := x.fill(tpl, input)
+	if prev := strings.TrimSpace(textOf(input)); prev != "" && !tmplRe.MatchString(tpl) {
+		task += "\n\nInput from the previous step:\n" + prev
 	}
-	if prev := strings.TrimSpace(textOf(input)); prev != "" {
-		return tpl + "\n\nInput from the previous step:\n" + prev
-	}
-	return tpl
+	return task
 }
 
 func durationOr(s string, def time.Duration) time.Duration {
@@ -619,14 +635,14 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		return result{}, err
 	}
 	s := aiSpec{Model: cmp.Or(c["model"], x.item.Crew.Model, e.DefaultModel), Effort: cmp.Or(c["effort"], "medium"), Instructions: instr,
-		CWD: expandHome(render(c["cwd"], input)), Access: c["access"], Once: n.Type == "ai_once", Research: c["validator"] == "research-v1", Skills: skillList(c["skills"])}
+		CWD: expandHome(x.fill(c["cwd"], input)), Access: c["access"], Once: n.Type == "ai_once", Research: c["validator"] == "research-v1", Skills: skillList(c["skills"])}
 	if err := checkFlowAI(ctx, s, c["backend"]); err != nil {
 		return result{}, err
 	}
 	limit := durationOr(c["timeout"], 20*time.Minute)
-	s.Task = taskText(c["goal"], input)
+	s.Task = x.taskText(c["goal"], input)
 	if s.Once {
-		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), taskText(c["prompt"], input)
+		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), x.taskText(c["prompt"], input)
 	}
 	retries := intIn(c["retries"], 0, 3, 0)
 	ports, def := x.ports(n.ID), ""

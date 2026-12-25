@@ -1322,6 +1322,37 @@ func TestSharedStateReadsAnyFinishedNode(t *testing.T) {
 	}
 }
 
+// AI and expert steps read the run's shared state like every other step, once: text from outside that looks like
+// a placeholder stays text, and it never picks the model.
+func TestSharedStateReachesAIAndExpertSteps(t *testing.T) {
+	const ask = "A question={{trigger.request}} value={{nodes.c.v}}"
+	expert := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Model: "deepseek-v4", Instructions: "출처를 확인한다."}}
+	g := &Graph{
+		Nodes: []Node{node("start", "start"), node("c", "code", "lang", "sh", "code", `echo '{"v":"42"}'`),
+			node("ai", "ai", "goal", ask, "cwd", "{{trigger.dir}}"), node("once", "ai_once", "prompt", ask, "model", "{{trigger.request}}"),
+			node("who", "expert", "expert", "ex1", "goal", ask+" {{in.model}}"), node("end", "end")},
+		Edges: []Edge{edge("start", "c"), edge("c", "ai"), edge("ai", "once"), edge("once", "who"), edge("who", "end")},
+	}
+	e := testEngine(t, newFakeStore(expert, wf("auto", g)))
+	log, dir := fakeAI(t, e), t.TempDir()
+	r := runOnce(t, e, "auto", map[string]any{"request": "환율? {{in}} {{nodes.c.v}} {{input}}", "dir": dir})
+	got := specs(t, log)
+	if r.State.Status != "succeeded" || len(got) != 3 {
+		t.Fatalf("run %s %v, %d calls", r.State.Status, statuses(r), len(got))
+	}
+	const want = "A question=환율? {{in}} {{nodes.c.v}} {{input}} value=42"
+	// A goal without {{input}} gets the step before it added, whatever the text from outside says.
+	if got[0].Task != want+"\n\nInput from the previous step:\n"+`{"v":"42"}` || got[0].CWD != dir {
+		t.Fatalf("ai step: %q in %q", got[0].Task, got[0].CWD)
+	}
+	if !strings.HasPrefix(got[1].Task, want+"\n\nInput from the previous step:\n") || got[1].Model != "{{trigger.request}}" {
+		t.Fatalf("ai_once step: %q on %q", got[1].Task, got[1].Model)
+	}
+	if got[2].Task != want+" {{trigger.request}}" {
+		t.Fatalf("expert step: %q", got[2].Task)
+	}
+}
+
 func TestTestRunFakesOutsideSteps(t *testing.T) {
 	g := &Graph{
 		Nodes: []Node{node("start", "start"), node("ask", "ai_once", "prompt", "hi"), node("w", "code", "lang", "sh", "code", "exit 9"),
@@ -1347,6 +1378,7 @@ func TestTestRunFakesOutsideSteps(t *testing.T) {
 }
 
 func TestTaskTextAddsPreviousResult(t *testing.T) {
+	taskText := (&runExec{}).taskText
 	if got := taskText("요약해 줘", "본문"); got != "요약해 줘\n\nInput from the previous step:\n본문" {
 		t.Fatalf("plain goal: %q", got)
 	}
