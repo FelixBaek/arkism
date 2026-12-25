@@ -26,15 +26,28 @@ if [ -n "${FAKE_KILL_AT:-}" ]; then
   n=$(($(cat "$FAKE_STATE/sudos" 2>/dev/null || echo 0) + 1)); echo $n > "$FAKE_STATE/sudos"
   [ $n -lt "$FAKE_KILL_AT" ] || { kill -9 "$(cat "$FAKE_STATE/script")"; exit 1; }
 fi
+# The program a service runs is a plain file here, FAKE_STATE/exe, when a test makes one.
+case "$1 $2 $3" in "cmp -s /proc/"*) set -- cmp -s "$FAKE_STATE/exe" "$4"; [ -e "$FAKE_STATE/exe" ] || exit 2;; esac
+exec "$@"
+''',
+    "setpriv": r'''echo "$*" | sed 's/ sh -c.*//;q' >> "$FAKE_STATE/setpriv"
+while [ "$1" != sh ]; do shift; done
 exec "$@"
 ''',
     "id": 'echo "${FAKE_UID:-1000}"\n',
     "flock": '[ ! -e "$FAKE_STATE/locked" ]\n',
     "sleep": "exit 0\n",
-    # A unit in FAKE_CRASHING has another process every time it is asked for.
+    # FAKE_CRASHING has another process every time it is asked for once a new build runs, FAKE_LOOPING always.
+    # FAKE_ONESHOT is of that type, FAKE_TIMER is started by a timer, FAKE_GONE has no unit file any more.
     "systemctl": r'''case "$1" in
 list-units) for u in ${FAKE_UNIT:-}; do [ -e "$FAKE_STATE/down" ] || echo "$u loaded active running Arkism"; done;;
 show) case "$3 $5" in
+  "ExecStart ${FAKE_GONE:-none}") ;;
+  ExecStart*worker*) echo "{ path=$FAKE_DIR/memoryd ; argv[]=$FAKE_DIR/memoryd -worker ; }";;
+  "Type ${FAKE_ONESHOT:-none}") echo oneshot;;
+  Type*) echo simple;;
+  "TriggeredBy ${FAKE_TIMER:-none}") echo arkism-job.timer;;
+  "MainPID ${FAKE_LOOPING:-none}") echo x >> "$FAKE_STATE/crashes"; wc -l < "$FAKE_STATE/crashes";;
   ExecStart*) echo "{ path=$FAKE_DIR/memoryd ; argv[]=$FAKE_DIR/memoryd --serve ; }";;
   "MainPID ${FAKE_CRASHING:-none}") if [ "$(cat "$FAKE_STATE/health")" = 0.1.5 ]; then echo 1000000001; else echo x >> "$FAKE_STATE/crashes"; wc -l < "$FAKE_STATE/crashes"; fi;;
   MainPID*) echo "${FAKE_PID:-1000000001}";;
@@ -52,6 +65,7 @@ esac
 '''
 # The bundled memoryd: --check-indexes sees the schema only with the service's own database login.
 MEMORYD = r'''if [ "${{1:-}}" = --check-indexes ]; then
+  env > "$FAKE_STATE/asked"
   [ "$MEMORY_DATABASE_URL" = "$FAKE_DSN" ] && [ -n "{schema}" ] || exit 0
   echo '{{"level":"ERROR","msg":"memoryd stopped: {schema}"}}'; exit 1
 fi
@@ -181,16 +195,103 @@ class ServerUpdateScript(unittest.TestCase):
         r = self.run_update(bundle("0.1.7"), **units)
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def service(self, dsn):
+    def test_a_worker_that_already_crashed_does_not_block_the_fix_or_the_rollback(self):
+        units = {"FAKE_UNIT": "arkism-api.service arkism-worker.service", "FAKE_LOOPING": "arkism-worker.service"}
+        r = self.run_update(bundle("0.1.8", health="broken"), "0.1.8", **units)
+        self.assertEqual(r.stderr.strip(), b"health_failed_rolled_back")
+        self.assertEqual(self.versions(self.dir), {"0.1.5"})
+        r = self.run_update(bundle("0.1.7"), **units)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("arkism-worker.service", (self.state / "restarts").read_text())
+
+    def test_the_api_must_run_steadily_even_when_it_did_not_before(self):
+        r = self.run_update(bundle("0.1.7"), FAKE_LOOPING="arkism-api.service")
+        self.assertTrue(r.stderr.startswith(b"rollback_failed"), r.stderr)
+
+    def test_short_jobs_and_removed_services_are_left_alone(self):
+        self.run_update(bundle("0.1.6"), "0.1.6")
+        (backup,) = self.backups()
+        name = self.env["FAKE_DIR"] + "/" + backup.name
+        (self.dir / ".update-pending").write_text(f"{name}\n arkism-api.service arkism-gone.service arkism-job.service\n", newline="\n")
+        r = self.run_update(bundle("0.1.7"), FAKE_UNIT="arkism-api.service arkism-job.service arkism-timed.service",
+                            FAKE_GONE="arkism-gone.service", FAKE_ONESHOT="arkism-job.service", FAKE_TIMER="arkism-timed.service")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(set((self.state / "restarts").read_text().split()), {"arkism-api.service"})
+        self.assertFalse((self.dir / ".update-pending").exists())
+
+    def test_after_a_migration_the_new_build_stays_when_the_old_one_cannot_start(self):
+        (self.dir / "memoryd").write_text(program('[ "$1" != --check-indexes ] || exit 1\necho broken # 0.1.5\n'), newline="\n")
+        r = self.run_update(bundle("0.1.7"), FAKE_PID=self.service("dsn"), FAKE_DSN="dsn", FAKE_CRASHING="arkism-worker.service",
+                            FAKE_UNIT="arkism-api.service arkism-worker.service")
+        self.assertEqual(r.stderr.strip(), b"health_failed_kept 0.1.7")
+        self.assertEqual(self.versions(self.dir), {"0.1.7"})
+        self.assertEqual((self.state / "health").read_text().strip(), "0.1.7")
+        self.assertFalse((self.dir / ".update-pending").exists())
+
+    def test_the_schema_question_runs_as_the_service_with_its_database_settings_only(self):
+        evil = self.root / "evil"
+        evil.mkdir()
+        (evil / "timeout").write_text(program('echo x > "$FAKE_STATE/evil"\n'), newline="\n")
+        (evil / "timeout").chmod(0o755)
+        pid = self.service("dsn", PATH=os.pathsep.join([str(evil), os.environ["PATH"]]), LD_LIBRARY_PATH="/evil", OTHER_SECRET="x")
+        r = self.run_update(bundle("0.1.7"), FAKE_PID=pid, FAKE_DSN="dsn")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.state / "evil").exists())
+        asked = (self.state / "asked").read_text()
+        self.assertIn("MEMORY_DATABASE_URL=dsn", asked)
+        self.assertNotIn("OTHER_SECRET", asked)
+        self.assertNotIn("LD_LIBRARY_PATH=/evil", asked)
+        self.assertRegex((self.state / "setpriv").read_text(), r"^--reuid \d+ --regid \d+ --clear-groups\n")
+
+    def half_updated_by_the_previous_script(self):
+        """The files are those of a build that cannot start; the services still run the one from before."""
+        shutil.copy(self.dir / "memoryd", self.state / "exe")
+        good = self.dir / ".backup-20261201-000000"
+        shutil.copytree(self.dir, good, ignore=shutil.ignore_patterns(".*"))
+        for name in FILES:
+            (self.dir / name).write_text(program(ARKISM.format(v="0.1.6") if name == "arkism" else "echo broken\n"), newline="\n")
+        return good
+
+    def test_files_the_previous_script_left_behind_never_become_the_good_backup(self):
+        good = self.half_updated_by_the_previous_script()
+        r = self.run_update(bundle("0.1.7", health="broken"))
+        self.assertEqual(r.stderr.strip(), b"health_failed_rolled_back")
+        self.assertEqual(self.versions(self.dir), {"0.1.5"})
+        self.assertEqual(self.backups(), [good])
+
+    def test_replaced_files_without_a_backup_of_the_running_program_stop_the_update(self):
+        shutil.rmtree(self.half_updated_by_the_previous_script())
+        before = self.installed()
+        r = self.run_update(bundle("0.1.7"))
+        self.assertEqual(r.stderr.strip(), b"restart_needed arkism-api.service")
+        self.assertEqual((self.installed(), self.backups(), (self.state / "restarts").exists()), (before, [], False))
+
+    def test_a_full_disk_is_named(self):
+        before = self.installed()
+        for tool, when in (("tar", ""), ("cp", 'case "$*" in *.backup-*) ;; *) exec /usr/bin/cp "$@";; esac; ')):
+            (self.bin / tool).write_text(program(when + 'echo "$0: No space left on device" >&2; exit 2\n'), newline="\n")
+            (self.bin / tool).chmod(0o755)
+            r = self.run_update(bundle("0.1.7"))
+            (self.bin / tool).unlink()
+            self.assertEqual(r.stderr.decode().strip(), "disk_full " + self.env["FAKE_DIR"], tool)
+            self.assertEqual((self.installed(), self.backups()), (before, []))
+
+    def service(self, dsn, **env):
         """A process with a service's environment, as systemd would have started it."""
         pid = self.state / "service.pid"
         p = subprocess.Popen([SH, "-c", 'echo $$ > "$1"; read -r _', "sh", pid.as_posix()], stdin=subprocess.PIPE,
-                             env={**os.environ, "MEMORY_DATABASE_URL": dsn, "MEMORY_ODD": "a b='c' $(x)"})
+                             env={**os.environ, "MEMORY_DATABASE_URL": dsn, "MEMORY_ODD": "a b='c' $(x)", **env})
         self.addCleanup(p.wait)
         self.addCleanup(p.stdin.close)
         while not (pid.exists() and pid.read_text().strip()):
             pass
         return pid.read_text().strip()
+
+    def test_a_missing_schema_history_needs_a_migration_too(self):
+        r = self.run_update(bundle("0.1.7", schema="database schema history unavailable; run --init-db with the migration owner"),
+                            FAKE_PID=self.service("dsn"), FAKE_DSN="dsn")
+        self.assertTrue(r.stderr.startswith(b"needs_migration "), r.stderr)
+        self.assertEqual(self.backups(), [])
 
     def test_a_needed_migration_stops_before_any_change_and_leaves_the_new_program(self):
         dsn = "postgres://arkism_app:p w'\"$@127.0.0.1/arkism"
