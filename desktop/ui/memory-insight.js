@@ -43,7 +43,12 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   const pageKey = () => JSON.stringify({ id: identity(), find: tab === "entities" ? q : "", near: tab === "entities" && similar });
   const page = () => { const s = pager.snapshot(); return s.key === pageKey() ? s : { items: [], cursor: "", ready: false, loading: false, error: "" }; };
   const rows = () => page().items;
-  function reset() { loads.cancel(); pager.reset(); key = ""; selected = null; editing = null; busy = false; answer = null; sent = null; failure = null; mission = undefined; topics = []; memo = new Map(); views = new Map(); }
+  function clear() {
+    loads.cancel(); pager.reset(); key = ""; selected = null; editing = null; busy = false; answer = null; sent = null; failure = null; mission = undefined; topics = []; memo = new Map(); views = new Map();
+    if (tab === "ask") { question = ""; shape.length = 0; for (const k of Object.keys(opts)) delete opts[k]; opts.match = "any_strict"; } // the next person who signs in does not see what was asked
+  }
+  // Every redraw of another page calls this. The answer in 물어보기 stays for the same person, also one that is still on its way.
+  function reset() { if (tab === "ask" && key === identity()) { editing = null; memo = new Map(); } else clear(); }
   const live = (ticket, owner) => () => ticket.live() && active() && identity() === owner;
   const formHere = () => $("#chips .insight-form")?.dataset.tab === tab;
 
@@ -51,13 +56,16 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   function memoryLink(id, snippet, meta = "") {
     const D = window.ArkismDigests, item = D.memoryItem(ctx, snippet || D.memoryText(undefined), meta), text = item.querySelector("p");
     const read = () => {
-      if (!memo.has(id)) memo.set(id, request(`/v1/memories/${encodeURIComponent(id)}?${query()}`).then((r) => (r?.id === id ? r : null), () => null));
+      if (!memo.has(id)) memo.set(id, request(`/v1/memories/${encodeURIComponent(id)}?${query()}`).then((r) => (r?.id === id ? r : null), () => null)
+        .then((r) => { if (r?.status !== "active") memo.delete(id); return r; })); // deleted now, but a person can bring it back
       return memo.get(id);
     };
     const show = (r) => { if (!snippet) text.textContent = D.memoryText(r); item.disabled = !(r?.status === "active"); return r; };
     if (!snippet) void read().then(show);
     item.addEventListener("click", async () => {
+      memo.delete(id); // read again, so the version that opens is the one a person can change
       const r = show(await read());
+      memo.delete(id); // and once more by the next redraw, after that change
       if (r?.status === "active") ctx.openRecord(r); else notice("이 기억은 지금 열 수 없어요. 지워졌거나 아직 승인되지 않았어요.");
     });
     return item;
@@ -269,7 +277,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   }
   async function ask() {
     if (busy) return;
-    const now = live(loads.begin(), identity());
+    const ticket = loads.begin(), owner = identity(), now = () => ticket.live() && identity() === owner; // another page may be open when the answer comes
     busy = true; failure = null; answer = null; evidence = "all"; paintAsk();
     try {
       const body = askBody(), own = body.mission;
@@ -278,7 +286,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       if (typeof out?.answer !== "string" || !Array.isArray(out.cited_memory_ids) || out.cited_memory_ids.some((id) => typeof id !== "string" || !id)) throw new Error("invalid_response");
       answer = { ...out, mission_used: own ? "own" : mission ? "space" : "" };
     } catch (e) { if (now()) failure = e; }
-    finally { if (now()) { busy = false; paintAsk(); } }
+    finally { if (now()) { busy = false; if (active()) paintAsk(); } }
   }
   function askError(e) {
     const code = e?.message;
@@ -389,7 +397,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     // An answer can become a rule only through the rule form: a person reads, edits and saves it.
     if (human() && answer.answer) {
       const row = el("div", "d-buttons");
-      row.append(button("규칙으로 만들기", "small", null, () => { editing = { title: question.slice(0, 200), rule: citedText(words, known, () => null).join("").trim().slice(0, 4000) }; openDetail(); detail(); }));
+      row.append(button("규칙으로 만들기", "small", null, () => { state.selected = null; editing = { title: question.slice(0, 200), rule: citedText(words, known, () => null).join("").trim().slice(0, 4000) }; openDetail(); detail(); }));
       card.append(row);
     }
     card.append(...evidenceTabs());
@@ -918,14 +926,14 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   // ------------------------------------------------------------ panel
   const paint = () => (tab === "search" ? paintSearch() : paintList());
   function draw() {
-    if (key !== identity()) { reset(); key = identity(); }
+    if (key !== identity()) { clear(); key = identity(); }
     $("#stats").replaceChildren();
     if (tab === "ask") drawAsk(); else if (tab === "search") drawSearch(); else drawList();
   }
   function detail() {
     const body = detailShell(TITLE[tab]);
     if (tab === "ask" && editing) { ruleForm(body); return; }
-    if (tab === "ask") { body.append(el("h2", "", "근거 기억을 눌러 확인하세요")); return; }
+    if (tab === "ask") { body.append(el("h2", "", "근거 기억을 눌러 확인하세요")); $("#app").classList.remove("detail-open"); return; } // nothing is open: a narrow window's drawer would cover the answer
     if (tab === "rules") { if (editing) ruleForm(body); else ruleDetail(body); return; }
     if (tab === "search") { searchDetail(body); return; }
     entityDetail(body);

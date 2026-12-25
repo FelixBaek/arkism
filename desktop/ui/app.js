@@ -1926,8 +1926,7 @@ export function startApp() {
     if (state.view === "memories" && state.memTab === "originals") return originals.detail();
     if (state.view === "memories" && state.memTab === "documents") return knowledge.documents.detail();
     if (state.view === "memories" && state.memTab === "digests") return digests.detail();
-    if (state.view === "memories" && insight[state.memTab]) return insight[state.memTab].detail();
-    if (memoryList.reviewing()) { $("#app").classList.remove("detail-open"); $("#detail").replaceChildren(); return; } // its cards show everything
+    if (state.view === "memories" && insight[state.memTab] && !(state.memTab === "ask" && state.selected)) return insight[state.memTab].detail(); // picked in 물어보기: a memory the answer names
     const id = state.selected;
     // Nothing is picked (a filter or a chip cleared it): in a narrow window the drawer would cover the list with the overview.
     if (!id && state.view !== "todo") $("#app").classList.remove("detail-open");
@@ -2117,6 +2116,7 @@ export function startApp() {
   function forgetAccount() {
     Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, away: false, usage: new Map(), versions: new Map(), pending: new Map(),
       memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
+    for (const panel of Object.values(insight)) panel.reset(); // the last answer of 물어보기
     for (const id of ["#table", "#detail", "#chips", "#stats", "#controls"]) $(id).replaceChildren();
     document.querySelectorAll(".rail-counts output").forEach((n) => { n.textContent = ""; });
     shell?.sync();
@@ -2235,8 +2235,11 @@ export function startApp() {
     if (["candidate", "conflicted"].includes(record.status)) { go("todo", record.conflict_id ? "conflict" : "new", (record.approved_by && record.conflict_id) || record); return; }
     // The record may be beyond the first list page. Keep the freshly checked revision.
     state.data.memories = [record, ...state.data.memories.filter(item => item.id !== record.id)];
-    state.query = ""; $("#search").value = "";
-    go("memories", "active");
+    // A memory that an answer in 물어보기 names opens next to it: going to the list would cost the answer.
+    if (state.view !== "memories" || state.memTab !== "ask") {
+      state.query = ""; $("#search").value = "";
+      go("memories", "active");
+    }
     state.selected = record.id; catalogQuery.pin(record.id, record); markSelected(); renderDetail(); openDetail();
     const heading = $("#detail h2");
     if (heading) { heading.tabIndex = -1; heading.focus(); }

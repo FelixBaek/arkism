@@ -60,6 +60,42 @@ test("ask sends the question, shows the answer and opens a cited memory", async 
   assert.equal(t.opened[0].id, "m4");
 });
 
+test("an answer stays while another page is open, also one that was still on its way, and only for the same person", async () => {
+  let reply = null, text = "기억 m4";
+  const t = setup("ask", [["/v1/reflect", () => new Promise((done) => { reply = done; })], ["/v1/memories/m4?", () => memory("m4", { text, revision: 2 })]]);
+  const page = () => t.h.$("#table").textContent, input = () => t.h.$("#chips input");
+  const leave = () => { t.state.memTab = "active"; t.view.reset(); t.h.$("#chips").replaceChildren(); t.h.$("#table").replaceChildren(); };
+  const back = async () => { t.state.memTab = "ask"; t.view.draw(); await dom.flush(); };
+  t.view.draw();
+  input().value = "배포 전에 뭐 해?"; dom.fire(t.h.$("#chips form"), "submit"); await dom.flush();
+  leave();
+  reply({ answer: "스테이징에서 먼저 확인해요.", cited_memory_ids: ["m4"], directives_applied: [], retrieved: [] }); await dom.flush();
+  assert.equal(page(), "", "the answer does not draw into the page that is open now");
+  await back();
+  assert.match(page(), /스테이징에서 먼저 확인해요/); assert.match(page(), /기억 m4/);
+  assert.equal(input().value, "배포 전에 뭐 해?");
+  leave(); t.view.reset(); text = "고친 기억"; await back();
+  assert.match(page(), /스테이징에서 먼저 확인해요/); assert.match(page(), /고친 기억/, "the memories below are read again");
+  assert.equal(sentTo(t, "/v1/reflect").length, 1, "nothing is asked twice");
+  leave(); t.state.token = ""; t.view.reset(); t.state.token = "someone else"; await back();
+  assert.doesNotMatch(page(), /스테이징/); assert.equal(input().value, "", "the next person sees neither the question nor the answer");
+});
+
+test("a cited memory is read again when it is opened, so a change to it is not refused as outdated", async () => {
+  let revision = 1, status = "active";
+  const t = setup("ask", [["/v1/reflect", () => ({ answer: "네", cited_memory_ids: ["m4"], directives_applied: [], retrieved: [] })], ["/v1/memories/m4?", () => memory("m4", { revision: revision++, status })]]);
+  t.view.draw();
+  t.h.$("#chips input").value = "배포?"; dom.fire(t.h.$("#chips form"), "submit"); await dom.flush();
+  for (const now of [2, 3]) { t.h.$("#table .dg-item").click(); await dom.flush(); assert.equal(t.opened.at(-1).revision, now); }
+  // deleted and brought back from the column next to the answer: the row follows
+  const row = () => t.h.$("#table .dg-item");
+  status = "rejected"; row().click(); await dom.flush(); assert.equal(row().disabled, true);
+  status = "active"; t.view.draw(); await dom.flush(); assert.equal(row().disabled, false);
+  // nothing open in the side column: a narrow window shows the answer, not an empty drawer over it
+  t.h.$("#app").classList.add("detail-open"); t.view.detail();
+  assert.equal(t.h.$("#app").classList.contains("detail-open"), false);
+});
+
 test("ask shows each cited id as the number of its row, and a rule draft carries no ids", async () => {
   const [a, b, src, stray] = ["a", "b", "c", "d"].map((c) => c.repeat(32));
   const t = setup("ask", [["/v1/reflect", () => ({ answer: `수요일에 배포해요 [${b}]. 먼저 태그를 달아요 [${a}, ${b}] (기준 [2024년]).\n원문도 같아요 [${src}] [${stray}].`, cited_memory_ids: [a, b], cited_source_ids: [src], directives_applied: [], retrieved: [{ id: a }] })],
