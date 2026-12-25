@@ -619,7 +619,7 @@
  "스킬 만들기": "Créer la compétence",
  "스킬 이름은 영문 소문자·숫자·하이픈만 써요.": "Le nom d’une compétence ne peut contenir que des lettres minuscules, des chiffres et des tirets.",
  "스킬이 아니에요": "Ce n’est pas une compétence",
- "사용 기록 없음": "Aucune utilisation",
+ "사용 기록 없음": "Aucune utilisation enregistrée",
  "남길 이름": "Nom à conserver",
  "합쳐서 미리 보기": "Fusionner et prévisualiser",
  "AI가 두 SKILL.md를 하나로 쓰는 중이에요…": "L’IA fusionne les deux fichiers SKILL.md en un seul…",
@@ -6328,7 +6328,9 @@
  "켤 예정": "Sera activé",
  "적용하면 어느 에이전트도 받지 않아요.": "Après application, aucun agent ne recevra ce skill.",
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Les agents qui utilisaient cette compétence ne pourront plus la lire. Vous pouvez la restaurer à tout moment depuis Compétences › Filtre › Corbeille.",
- "휴지통이 비었어요.": "La corbeille est vide."
+ "휴지통이 비었어요.": "La corbeille est vide.",
+ "60일 동안 안 썼어요.": "Non utilisée au cours des 60 derniers jours.",
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Aucune utilisation enregistrée. Soit la compétence n'a pas été utilisée, soit l'agent n'a rien enregistré."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

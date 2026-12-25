@@ -619,7 +619,7 @@
  "스킬 만들기": "Tạo kỹ năng",
  "스킬 이름은 영문 소문자·숫자·하이픈만 써요.": "Tên kỹ năng chỉ dùng chữ thường tiếng Anh, số và dấu gạch ngang.",
  "스킬이 아니에요": "Đây không phải kỹ năng",
- "사용 기록 없음": "Chưa có lịch sử sử dụng",
+ "사용 기록 없음": "Không có lịch sử sử dụng",
  "남길 이름": "Tên sẽ giữ lại",
  "합쳐서 미리 보기": "Gộp và xem trước",
  "AI가 두 SKILL.md를 하나로 쓰는 중이에요…": "AI đang viết hai tệp SKILL.md thành một…",
@@ -6328,7 +6328,9 @@
  "켤 예정": "Sẽ bật",
  "적용하면 어느 에이전트도 받지 않아요.": "Sau khi áp dụng, không tác nhân nào nhận skill này.",
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Các agent từng dùng kỹ năng này sẽ không đọc được nữa. Bạn có thể khôi phục bất cứ lúc nào trong Kỹ năng › Bộ lọc › Thùng rác.",
- "휴지통이 비었어요.": "Thùng rác trống."
+ "휴지통이 비었어요.": "Thùng rác trống.",
+ "60일 동안 안 썼어요.": "Không được dùng trong 60 ngày qua.",
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Không có lịch sử sử dụng. Có thể kỹ năng chưa được dùng, hoặc agent không ghi lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

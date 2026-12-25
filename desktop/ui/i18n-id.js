@@ -619,7 +619,7 @@
  "스킬 만들기": "Buat skill",
  "스킬 이름은 영문 소문자·숫자·하이픈만 써요.": "Nama skill hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
  "스킬이 아니에요": "Bukan skill",
- "사용 기록 없음": "Belum ada riwayat pemakaian",
+ "사용 기록 없음": "Tidak ada riwayat pemakaian",
  "남길 이름": "Nama yang dipertahankan",
  "합쳐서 미리 보기": "Gabungkan dan pratinjau",
  "AI가 두 SKILL.md를 하나로 쓰는 중이에요…": "AI sedang menyatukan dua file SKILL.md menjadi satu…",
@@ -6328,7 +6328,9 @@
  "켤 예정": "Akan dinyalakan",
  "적용하면 어느 에이전트도 받지 않아요.": "Setelah diterapkan, tidak ada agen yang menerima skill ini.",
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agen yang memakai skill ini tidak akan bisa membacanya lagi. Anda bisa memulihkannya kapan saja dari Skill › Filter › Tempat Sampah.",
- "휴지통이 비었어요.": "Tempat sampah kosong."
+ "휴지통이 비었어요.": "Tempat sampah kosong.",
+ "60일 동안 안 썼어요.": "Tidak dipakai dalam 60 hari terakhir.",
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Tidak ada riwayat pemakaian. Mungkin belum dipakai, atau agennya tidak mencatatnya."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

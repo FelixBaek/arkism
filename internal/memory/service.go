@@ -159,6 +159,8 @@ type Service struct {
 	Reranker *TEIReranker
 	// RecallGraph adds the relations-graph lane to memory recall.
 	RecallGraph bool
+	// skillHistories keeps the slow half of the skill use list for a few minutes (skill_usage.go).
+	skillHistories skillHistoryHold
 	// SpaceTemplate is the default template every space inherits settings from (space_settings.go); nil means none.
 	SpaceTemplate *SpaceTemplate
 	// RecallNow replaces the clock recall resolves "yesterday" against. Nil means time.Now.

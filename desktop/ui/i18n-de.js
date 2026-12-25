@@ -619,7 +619,7 @@
  "스킬 만들기": "Skill erstellen",
  "스킬 이름은 영문 소문자·숫자·하이픈만 써요.": "Skill-Namen dürfen nur Kleinbuchstaben, Ziffern und Bindestriche enthalten.",
  "스킬이 아니에요": "Kein Skill",
- "사용 기록 없음": "Noch nicht genutzt",
+ "사용 기록 없음": "Keine Nutzungsdaten",
  "남길 이름": "Name, der bleibt",
  "합쳐서 미리 보기": "Zusammenführen und Vorschau",
  "AI가 두 SKILL.md를 하나로 쓰는 중이에요…": "Die KI fasst die beiden SKILL.md zu einer zusammen…",
@@ -6328,7 +6328,9 @@
  "켤 예정": "Wird eingeschaltet",
  "적용하면 어느 에이전트도 받지 않아요.": "Nach dem Anwenden erhält kein Agent mehr diesen Skill.",
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agenten, die diesen Skill genutzt haben, können ihn nicht mehr lesen. Du kannst ihn jederzeit unter Skills › Filter › Papierkorb wiederherstellen.",
- "휴지통이 비었어요.": "Der Papierkorb ist leer."
+ "휴지통이 비었어요.": "Der Papierkorb ist leer.",
+ "60일 동안 안 썼어요.": "In den letzten 60 Tagen nicht genutzt.",
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Keine Nutzungsdaten. Entweder wurde der Skill nicht genutzt oder der Agent hat nichts aufgezeichnet."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

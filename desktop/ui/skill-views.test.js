@@ -301,7 +301,10 @@ test("list: no usage yet, no categories, empty, search empty, failed first page 
   s.deps.pages.prefs.categories = [{ id: "dev", name: "개발" }];
   s.snap.total = undefined;
   s.v.renderSkills();
-  assert.match(s.doc.querySelector("#table").textContent, /안 씀/);
+  assert.match(s.doc.querySelector("#table .v4s-uses").textContent, /^기록 없음$/, "nothing was recorded: that is not 안 씀");
+  s.state.data.skillUse = new Map([["a", { count: 0, last_used_at: "2026-01-02" }]]);
+  s.v.renderSkills();
+  assert.match(s.doc.querySelector("#table .v4s-uses").textContent, /^안 씀$/);
   assert.deepEqual(s.doc.querySelectorAll(".v4s-pop .v4s-pop-group")[0].querySelectorAll(".chip").map((c) => c.textContent), ["전체", "개발"]); // older server: no number rather than 0
   // The empty text waits for a loaded page, so a filter change does not flash it.
   s.snap.items = []; s.v.renderSkills();
@@ -467,7 +470,8 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   assert.equal(s.v.allowed({ ...sk, skill_compatibility: { claude_code: "supported" } }, "codex"), false);
   assert.equal(d.querySelector(".v4s-switch .switch").getAttribute("aria-checked"), "false");
   assert.match(d.textContent, /폴더 검사 — · 95/);
-  assert.match(d.textContent, /최근 60일 안 씀/);
+  assert.match(d.textContent, /사용 기록 없음/);
+  assert.match(d.querySelector(".v4s-more").textContent, /사용 기록이 없어요\. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요\./);
   assert.match(d.textContent, /v1\.0 → v2\.0 있음/);
   assert.match(d.textContent, /이럴 때PR 리뷰/);
   assert.ok(d.querySelector(".experts"));

@@ -88,10 +88,11 @@ export function createSkillViews(deps) {
   const blockedAny = (sk) => deps.shownAgents().some(([k]) => !allowed(sk, k));
 
 
-  // 최근 60일 사용 (skill.usage traces); null while the server has no usage API.
+  // 최근 60일 사용: runs agents reported and the ones in their session logs. A row with count 0 ran before that; no
+  // row means nothing was ever recorded, which is not the same as unused. skillUse is null while the server has no usage API.
   const useOf = (sk) => deps.state.data.skillUse?.get(sk.id) || null;
 
-  const unused = (sk) => !!deps.state.data.skillUse && sk.status !== "deprecated" && !useOf(sk);
+  const unused = (sk) => sk.status !== "deprecated" && useOf(sk)?.count === 0;
 
   const fromPlugin = (sk) => /[\\/]plugins?[\\/]/.test(sk.source_path || "");
 
@@ -398,7 +399,7 @@ export function createSkillViews(deps) {
     if (i) meta.append(deps.el("span", "mono copy-path", sk.source_path || ""));
     cell.append(meta);
     const u = useOf(sk);
-    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : u ? `${u.count}번` : "안 씀");
+    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : !u ? "기록 없음" : u.count ? `${u.count}번` : "안 씀");
     const side = [skillBadge(sk), uses].filter(Boolean); // which agents get it is in the skill itself
     const r = deps.row(`skill:${sk.id}`, "", [cell, ...side], deps.renderDetail);
     r.classList.add("v4s-row");
@@ -695,7 +696,7 @@ export function createSkillViews(deps) {
         if (c.securityScanPath && !c.file) security.title = c.securityScanPath;
         pills.push(quality, security);
       }
-      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", !u ? "사용 기록 없음" : u.count ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
       chips.replaceChildren(...pills);
       checksBox.replaceChildren(deps.checksSection(sk));
       warning?.remove();
@@ -789,7 +790,12 @@ export function createSkillViews(deps) {
     const more = deps.el("div", "v4s-more");
     more.hidden = true;
     more.append(checksBox);
-    if (u) { const s = deps.section("최근 60일 사용", `마지막 ${deps.ago(u.last_used_at)}`); s.append(deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))); more.append(s); }
+    if (deps.state.data.skillUse) {
+      const s = deps.section("최근 60일 사용", u ? `마지막 ${deps.ago(u.last_used_at)}` : "");
+      s.append(u?.count ? deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))
+        : deps.el("p", "meta", u ? "60일 동안 안 썼어요." : "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요."));
+      more.append(s);
+    }
     const pcs = skSection("에이전트 PC 연결");
     const pcRow = deps.el("div", "v4s-chips");
     for (const [k, n] of deps.shownAgents()) { const t = deps.el("span", "v4s-pc"); t.append(deps.pcLink(k), n); pcRow.append(t); }

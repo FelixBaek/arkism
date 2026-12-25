@@ -31110,7 +31110,7 @@
           "Management"
         ],
         "summary": "List recent skill usage",
-        "description": "Counts by runtime across agents for the workspace/project/user. Repositories without persisted trace events return an empty list.",
+        "description": "Uses by runtime across agents for the workspace/project/user: the runs agents reported plus the ones in the agents' own session logs (`logged`, matched by the skill's name or folder name; a log does not say how a run ended, so it adds nothing to `failures`). A skill last used before the window has count 0; a skill without any record is not listed. Logged and older uses can be five minutes old. Repositories without persisted trace events return an empty list.",
         "parameters": [
           {
             "in": "query",
@@ -78635,19 +78635,24 @@
           "failures": {
             "type": "integer",
             "description": "status failure or validation_failed"
+          },
+          "logged": {
+            "type": "integer",
+            "description": "part of Count from session logs, which do not say how a run ended"
           }
         },
         "additionalProperties": false,
         "required": [
           "skill_id",
           "count",
+          "logged",
           "failures",
           "last_used_at",
           "by_runtime"
         ],
         "x-go-type": "memory.SkillUse",
         "x-go-source": "internal/memory/skill_usage.go",
-        "description": "SkillUse is how often one skill ran lately (skill.usage trace events), per runtime."
+        "description": "SkillUse is how often one skill ran lately, per runtime: the runs agents reported (skill.usage trace\nevents) and the ones in the agents' own session logs. Count 0 means it last ran before the window; a\nskill nothing was ever recorded for has no row, so a caller can tell the two apart."
       },
       "WireResponseTokenCount": {
         "type": "object",

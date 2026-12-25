@@ -153,8 +153,8 @@ func skillStateAndCategoryMatch(entry catalogSkill, in CatalogQueryInput) bool {
 	}
 
 	switch in.State {
-	case "unused":
-		return entry.Count == 0
+	case "unused": // it ran once, but not lately; a skill without any record is not "unused"
+		return entry.Count == 0 && !entry.Last.IsZero()
 	case "plugin":
 		return catalogPluginPath.MatchString(item.SourcePath)
 	case "update":

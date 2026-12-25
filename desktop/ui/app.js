@@ -101,11 +101,13 @@ export function startApp() {
   const skillPrefs = createSkillPreferenceStore(state, { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
   let skillDataOwner = null;
   const $ = (s) => document.querySelector(s);
-  // Skills that ran at least 5 times in the usage window and failed in 30% or more of those runs.
+  // Skills that ran at least 5 times in the usage window and failed in 30% or more of those runs. Only runs an
+  // agent reported count here: a session log does not say how a run ended.
+  const ranKnown = (u) => (u ? u.count - (u.logged || 0) : 0);
   function flakySkills(d) {
     if (!d.skillUse) return [];
-    const bad = (sk) => { const u = d.skillUse.get(sk.id); return u && u.count >= 5 && u.failures / u.count >= 0.3; };
-    const rate = (sk) => { const u = d.skillUse.get(sk.id); return u.failures / u.count; };
+    const rate = (sk) => { const u = d.skillUse.get(sk.id); return ranKnown(u) >= 5 ? u.failures / ranKnown(u) : 0; };
+    const bad = (sk) => rate(sk) >= 0.3;
     return (d.skills || []).filter((sk) => sk.status !== "deprecated" && bad(sk)).sort((a, b) => rate(b) - rate(a));
   }
   function trimSlash(s) {
@@ -1020,7 +1022,7 @@ export function startApp() {
     const most = Math.max(1, useOfSkill(p.a), useOfSkill(p.b));
     let keep = useOfSkill(p.b) > useOfSkill(p.a) ? p.b : p.a;
     const where = (sk) => shownAgents().filter(([k]) => skillViews.allowed(sk, k)).length;
-    const useText = (sk) => (state.data.skillUse?.get(sk.id) ? `${useOfSkill(sk)}번 사용` : "사용 기록 없음");
+    const useText = (sk) => (!state.data.skillUse?.get(sk.id) ? "사용 기록 없음" : useOfSkill(sk) ? `${useOfSkill(sk)}번 사용` : "최근 60일 안 씀");
     const cards = el("div", "home-compare");
     for (const sk of [p.a, p.b]) {
       const c = el("div", "");
@@ -1208,7 +1210,7 @@ export function startApp() {
     const fresh = d.memories.filter((m) => Date.now() - new Date(m.created_at).getTime() < 3 * DAY);
     const sug = suggestions();
     const pairs = similarPairs();
-    const unusedSkills = d.skillUse ? d.skills.filter((sk) => sk.status !== "deprecated" && !d.skillUse.get(sk.id)) : [];
+    const unusedSkills = d.skills.filter((sk) => sk.status !== "deprecated" && d.skillUse?.get(sk.id)?.count === 0); // it ran before; without any record we cannot say
     const flaky = flakySkills(d), fk = flaky[0], fkUse = fk && d.skillUse.get(fk.id);
     const first = sug.items[0], pair = pairs[0];
     const updates = d.tools?.skill_updates || [];
@@ -1227,7 +1229,7 @@ export function startApp() {
         sub: pair ? similarEvidence(pair) : "", action: "비교하기", detail: (body, i) => similarDetail(body, pairs[i] || pair), preview: pairs.map((x) => `${x.a.name} ↔ ${x.b.name}`) },
       { id: "unused", n: unusedSkills.length, icon: "clock-counter-clockwise", label: "안 쓰는 스킬", title: `60일 동안 안 쓴 스킬 ${unusedSkills.length}개`,
         sub: "휴지통으로 옮기면 에이전트가 더 읽지 않아요", action: "휴지통으로", run: () => confirmBatch(unusedSkills, () => trashSkills(unusedSkills)), preview: unusedSkills.slice(0, 5).map((sk) => sk.name) },
-      { id: "flaky", n: flaky.length, icon: "warning-circle", label: "자주 실패하는 스킬", title: fk ? `${fk.name} · ${fkUse.count}번 중 ${fkUse.failures}번 실패` : "",
+      { id: "flaky", n: flaky.length, icon: "warning-circle", label: "자주 실패하는 스킬", title: fk ? `${fk.name} · ${ranKnown(fkUse)}번 중 ${fkUse.failures}번 실패` : "",
         sub: "스킬 내용이나 설정을 확인하세요", warn: true, action: "보기", go: ["skills", "all"], preview: flaky.slice(0, 5).map((sk) => sk.name) },
       { id: "review", ...review, label: "새 기억 확인", warn: d.candidates.some((c) => (c.tags || []).includes("review:instruction_like")) },
       { id: "conflicted", ...conflicted, label: "서로 다른 기억", warn: true },
@@ -2307,7 +2309,7 @@ export function startApp() {
       loadDecisions();
       const d = state.data, live = (d.skills || []).filter((sk) => sk.status !== "deprecated");
       const often = live.filter(uses).sort((a, b) => uses(b) - uses(a));
-      const rare = d.skillUse ? live.filter((sk) => !uses(sk)) : [];
+      const rare = live.filter((sk) => d.skillUse?.get(sk.id)?.count === 0);
       const updates = d.tools?.skill_updates || [];
       const failed = (d.tools?.requests || []).filter((q) => q.status === "failed");
       const recent = live.filter((sk) => Date.now() - new Date(sk.created_at).getTime() < 14 * DAY).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -2321,7 +2323,7 @@ export function startApp() {
       grid.append(
         box("자주 씀", "에이전트가 많이 꺼내 쓴 스킬이에요.", often.map((sk) => [sk.name, `${uses(sk)}번`, openSkill(sk)])),
         box("거의 안 씀", "60일 동안 한 번도 안 쓴 스킬이에요. 필요 없으면 「모두 보기」에서 정리하세요.", rare.map((sk) => [sk.name, "안 씀", openSkill(sk)]), ["모두 보기", () => go("skills", "unused")]),
-        box("자주 실패함", "최근 60일 실행 중 30% 넘게 실패했어요. 스킬 내용이나 설정을 확인하세요.", flakySkills(d).map((sk) => { const u = d.skillUse.get(sk.id); return [sk.name, `${u.count}번 중 ${u.failures}번 실패`, openSkill(sk)]; })),
+        box("자주 실패함", "최근 60일 실행 중 30% 넘게 실패했어요. 스킬 내용이나 설정을 확인하세요.", flakySkills(d).map((sk) => { const u = d.skillUse.get(sk.id); return [sk.name, `${ranKnown(u)}번 중 ${u.failures}번 실패`, openSkill(sk)]; })),
         box("업데이트 필요", "원본 저장소에 새 버전이 있어요.", updates.map((u) => [u.name, `${ver(u.from)} → ${ver(u.to)}`, null]), ["모두 업데이트", () => updateSkills(updates)]),
         box("업데이트·설치 실패", "마지막 요청이 실패했어요. 이유를 보고 다시 시도하세요.", failed.map((q) => [q.name, `${KIND[q.kind] || q.kind} · ${q.error || "이유 모름"}`, null])),
         box("최근 추가", "최근 2주 사이에 들어온 스킬이에요.", recent.map((sk) => [sk.name, ago(sk.created_at), openSkill(sk)])));

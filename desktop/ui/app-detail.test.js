@@ -31,6 +31,14 @@ async function tools(a) {
   return json(200, d);
 }
 
+// Two skills ran before the last 60 days, one only shows in the agents' own logs, one fails often, and the others
+// have no record at all.
+const usage = () => {
+  const before = (days) => new Date(Date.now() - days * 86400e3).toISOString();
+  const use = (name, count, logged, failures, days) => ({ skill_id: `skill-${name}`, count, logged, failures, last_used_at: before(days), by_runtime: count ? { claude_code: count } : {} });
+  return json(200, { days: 60, items: [use("sql-migration", 0, 0, 0, 90), use("stripe-webhooks", 0, 0, 0, 200), use("k8s-rollout", 4, 4, 0, 1), use("csv-report", 20, 14, 3, 2)] });
+};
+
 let app, t;
 test.before(async () => {
   app = await boot({
@@ -39,7 +47,7 @@ test.before(async () => {
       // ask.js sets window.ask; a browser reads it as a bare global, this fake window does not
       globalThis.ask = (...a) => env.window.ask(...a);
       for (const n of ["ArkismTeams", "ArkismHome", "ArkismPages", "ArkismReviews", "ArkismDigests", "ArkismOverview"]) capture(env.window, n);
-      env.window.apiOverride = async (a) => (await hook(a)) || (a.method === "GET" && a.path.split("?")[0] === "/v1/agent_tools" ? tools(a) : null);
+      env.window.apiOverride = async (a) => (await hook(a)) || (a.method !== "GET" ? null : a.path.split("?")[0] === "/v1/agent_tools" ? tools(a) : a.path.startsWith("/v1/skills/usage?") ? usage() : null);
     }
   });
   // Seed the connected fixture after authentication. The unscoped fixture above
@@ -292,6 +300,7 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
   const act = async () => { await openTodo(/안 쓰는 스킬/); await press(/휴지통으로/, 100); };
   await act();
   assert.match(t(app.$("dialog.crew-dialog[open]")), /휴지통으로 옮길까요/);
+  assert.deepEqual(rows("dialog.crew-dialog[open] .batch-list code").map(t), ["sql-migration", "stripe-webhooks"], "never a skill without a record, or one the agents' logs show");
   dlgButton("cancel").click(); await app.settle(100);
   // one skill fails to move: its name is in the notice, the rest still go
   let first = true;
@@ -308,6 +317,11 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
   assert.deepEqual([sent.length, [...new Set(sent.map(([, status]) => status))]], [moved, ["active"]]);
   assert.match(t(app.$("#notice")), /되돌렸어요/);
   await home();
+});
+
+test("자주 실패하는 스킬 counts only runs whose end is known", async () => {
+  await home(); // 14 of csv-report's 20 runs are only in session logs
+  assert.ok(byText(".todo-item", /csv-report · 6번 중 3번 실패/), rows(".todo-item").map(t).join(" | "));
 });
 
 test("the status card shows the connection, and 설정 opens settings", async () => {

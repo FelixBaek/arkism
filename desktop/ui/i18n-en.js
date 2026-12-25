@@ -620,7 +620,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "스킬 만들기": "Create skill",
   "스킬 이름은 영문 소문자·숫자·하이픈만 써요.": "Skill names can only use lowercase letters, numbers and hyphens.",
   "스킬이 아니에요": "Not a skill",
-  "사용 기록 없음": "No usage yet",
+  "사용 기록 없음": "No usage record",
   "남길 이름": "Name to keep",
   "합쳐서 미리 보기": "Merge and preview",
   "AI가 두 SKILL.md를 하나로 쓰는 중이에요…": "AI is combining the two SKILL.md files into one…",
@@ -7622,7 +7622,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "켤 예정": "Will turn on",
   "적용하면 어느 에이전트도 받지 않아요.": "After you apply this, no agent gets this skill.",
   "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Agents that used these skills will no longer be able to read them. You can restore them anytime from Skills › Filter › Trash.",
-  "휴지통이 비었어요.": "The trash is empty." });
+  "휴지통이 비었어요.": "The trash is empty.",
+  "60일 동안 안 썼어요.": "Not used in the last 60 days.",
+  "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "No usage record. Either it was not used, or the agent did not leave a record." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

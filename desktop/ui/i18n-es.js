@@ -6328,7 +6328,9 @@
  "켤 예정": "Se encenderá",
  "적용하면 어느 에이전트도 받지 않아요.": "Al aplicarlo, ningún agente recibirá este skill.",
  "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요.": "Los agentes que usaban este skill ya no podrán leerlo. Puedes restaurarlo cuando quieras desde Skills › Filtro › Papelera.",
- "휴지통이 비었어요.": "La papelera está vacía."
+ "휴지통이 비었어요.": "La papelera está vacía.",
+ "60일 동안 안 썼어요.": "No se ha usado en los últimos 60 días.",
+ "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요.": "Sin registro de uso. O no se ha usado, o el agente no dejó registro."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
