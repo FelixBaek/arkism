@@ -152,8 +152,37 @@ func TestServeCommandStopsWithItsContext(t *testing.T) {
 	}
 }
 
+// The address is for a workflow that a webhook starts; nothing else gets one, nor a token.
+func TestHookURLKnowsTheWorkflow(t *testing.T) {
+	timed, off := workflow("timed"), workflow("off")
+	timed.Crew.Trigger = &crewrun.Trigger{Kind: "schedule"}
+	off.Crew.Enabled = false
+	expert := crewrun.CrewItem{ID: "expert", Crew: crewrun.Crew{Type: "agent", Enabled: true}}
+	store := &memStore{crew: []crewrun.CrewItem{workflow("auto-1"), timed, off, expert}}
+	cfg := testConfig(t, store)
+	for _, id := range []string{"missing", "timed", "expert"} {
+		var out bytes.Buffer
+		if code := run(context.Background(), []string{"hook-url", id}, &out, cfg); code != 1 || out.Len() != 0 {
+			t.Fatal(id, code, out.String())
+		}
+	}
+	if _, err := os.Stat(cfg.Engine.HooksFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a token was saved for a workflow without a webhook", err)
+	}
+	for _, id := range []string{"auto-1", "off"} { // one that is off is set up before it is switched on
+		var out bytes.Buffer
+		if code := run(context.Background(), []string{"hook-url", id}, &out, cfg); code != 0 || !strings.HasPrefix(out.String(), "POST http://127.0.0.1:1/hooks/"+id+"\n") {
+			t.Fatal(id, code, out.String())
+		}
+	}
+	store.listErr = errors.New("store down")
+	if code := run(context.Background(), []string{"hook-url", "auto-1"}, io.Discard, cfg); code != 1 {
+		t.Fatal("crew load failure", code)
+	}
+}
+
 func TestHookURLReportsAnUnwritableHooksFile(t *testing.T) {
-	cfg := testConfig(t, &memStore{})
+	cfg := testConfig(t, &memStore{crew: []crewrun.CrewItem{workflow("auto-1")}})
 	cfg.Engine.HooksFile = t.TempDir() // a directory, not a file
 	if code := run(context.Background(), []string{"hook-url", "auto-1"}, io.Discard, cfg); code != 1 {
 		t.Fatal("hook token from a directory", code)

@@ -111,7 +111,7 @@ separate from a running Windows product or its native WebView.
 Screen code writes Korean only. `desktop/ui/i18n.js` swaps the text on screen through one dictionary per language,
 `desktop/ui/i18n-<code>.js` (`en`, `ja`, `zh-CN`, `zh-TW`, `es`, `de`, `fr`, `pt`, `vi`, `id`). The picker list lives in
 `look.js` (`ArkismLook.languages`) and the loader list in `i18n.js` (`DICTIONARIES`); `i18n.test.js` keeps the two and the
-files equal. The menu names Home, Memory, Flow and Tools stay English in every language.
+files equal. The menu name Home stays English in every language.
 
 `i18n.test.js` fails when a Korean UI string has no entry in a dictionary. After changing Korean text:
 
@@ -136,10 +136,12 @@ Fallback rule:
 ## Building the desktop app
 
 - Windows: `desktop/installer/build-windows.ps1 -Version X.Y.Z`
+- Linux (x86_64): `desktop/build-unix.sh --version X.Y.Z`
 
-The release workflow builds only the Windows app. Both Windows packaging entry
-points install the locked tools in `desktop/frontend`, build `desktop/ui-dist`,
-validate its source hashes/assets, and pass that folder as Tauri's frontendDist.
+A release holds both apps and the server programs ([Releases](#releases)). Both
+Windows packaging entry points install the locked tools in `desktop/frontend`,
+build `desktop/ui-dist`, validate its source hashes/assets, and pass that folder
+as Tauri's frontendDist. The Linux script packs the source UI in `desktop/ui`.
 Direct `cargo` tests retain the source UI configuration; they do not prove the
 production bundle was built.
 
@@ -197,9 +199,17 @@ variable (and unpublish under Settings → Pages if wanted).
 
 ## Releases
 
-Pushing a `vX.Y.Z` tag runs [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds only the Windows installer, checks that it starts its built-in Arkism and can back it up and restore it, and uploads it with `latest.json` as a **draft release**. A maintainer publishes it. Minisign update authentication, provenance and the signed checksum inventory are mandatory for public releases. Authenticode remains optional. See [Windows update security](security-operations.md).
+Pushing a `vX.Y.Z` tag runs [`.github/workflows/release.yml`](../.github/workflows/release.yml). After the quality checks of that exact commit, three jobs build:
 
-The Windows app checks the update feed and installs new versions in the app.
+| Job | Files | Checked by the job |
+|---|---|---|
+| `windows` | `Arkism-X.Y.Z-setup.exe`, `Arkism-X.Y.Z-windows.sbom.spdx.json` and `provenance.intoto.jsonl` | the installed app starts its built-in Arkism and can back it up and restore it |
+| `linux-desktop` | `Arkism_X.Y.Z_amd64.AppImage` and `Arkism_X.Y.Z_amd64.deb` | the built app starts its built-in Arkism and can back it up, erase it and restore it |
+| `server` | `arkism-server-X.Y.Z-linux-amd64.tar.gz` and `arkism-server-X.Y.Z-linux-arm64.tar.gz`, which the app installs on a server over SSH | the amd64 `arkism` reports the version |
+
+The last job signs these files, adds `latest.json` and `SHA256SUMS`, and uploads everything as a **draft release**. It does not start when one of the three jobs failed, and it stops when a file is missing. A maintainer publishes the draft. Minisign update authentication, provenance and the signed checksum inventory are mandatory for public releases. Authenticode remains optional. See [update security](security-operations.md).
+
+The Windows app checks the update feed and installs new versions in the app. The Linux app only says that a newer version exists: download the new file. `latest.json` names the Windows installer alone.
 
 ## API contract checks
 

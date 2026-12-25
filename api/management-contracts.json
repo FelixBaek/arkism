@@ -1520,7 +1520,7 @@
       "response": "FlowImprovementView",
       "summary": "FLOW: advance one explicit improvement action",
       "query": {},
-      "description": "Reserves action ID, request hash, actor and revision before calling the existing generation/comparison/approval/trial/apply/monitor service. Independent comparison and current permissions remain required. Agent/pipeline approval is forbidden. Observe/monitor require an existing authorized service policy; no policy is installed here. recover=true reconciles the same uncertain action with canonical receipts and never repeats generation or effects.",
+      "description": "Reserves action ID, request hash, actor and revision before calling the existing generation/comparison/approval/trial/apply/monitor service. Independent comparison and current permissions remain required. Agent/pipeline approval is forbidden. Observe/monitor require an existing authorized service policy; no policy is installed here. recover=true reconciles the same uncertain action with canonical receipts and never repeats generation or effects. A model answer that was cut short or lacks the requested shape is 502 invalid_model_output: it is stored as a failed receipt, and a new action_id can generate again.",
       "required_body": [
         "scope",
         "expected_revision",

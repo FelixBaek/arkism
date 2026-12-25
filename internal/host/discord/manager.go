@@ -916,9 +916,9 @@ func (m *Manager) startRun(b *bot, ps pendingStart) error {
 	if !ps.flow {
 		m.st.Jobs = append(m.st.Jobs, job{Kind: "run", ID: str(out["id"]), BotID: b.cfg.ID, ChannelID: ps.threadID, Who: name, Since: m.now()})
 	}
-	message := fmt.Sprintf("FLOW **%s** 를 시작했어요. 끝나면 이 대화에 결과를 올릴게요.", name)
+	message := fmt.Sprintf("**%s** 실행을 시작했어요. 끝나면 이 대화에 결과를 올릴게요.", name)
 	if ps.flow {
-		message += "\n실행 ID: `" + str(out["id"]) + "`\n승인이 필요한 단계에서는 기다립니다. Arkism 앱의 FLOW에서 진행 상태와 승인 요청을 확인할 수 있어요."
+		message += "\n실행 ID: `" + str(out["id"]) + "`\n승인이 필요한 단계에서는 멈추고 여기에서 알려 드릴게요."
 	}
 	m.send(b, ps.threadID, Out{Content: message})
 	return nil
@@ -977,7 +977,7 @@ func (m *Manager) decideRun(id, node string, revision int64, approve bool) error
 		return errors.New("요청이 바뀌었어요. 새 안내를 확인해 주세요")
 	}
 	if str(run["status"]) != "waiting" || flowWaitKind(waiting) != "budget" || str(waiting["node_id"]) != node {
-		return errors.New("일반 작업 승인은 Arkism 앱에서 확인해 주세요")
+		return errors.New("이 버튼으로는 예산만 승인할 수 있어요")
 	}
 	_, err = m.api.Post("/v1/crew/runs/"+id+"/decision", map[string]any{"scope": host.Scope(),
 		"expected_revision": revision, "node_id": node, "approve": approve})

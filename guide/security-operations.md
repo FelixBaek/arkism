@@ -1,7 +1,9 @@
 # Windows update and release security
 
-Only the Windows desktop installer is distributed by this workflow. Linux is
-used as a verification/signing host; it is not an additional app release target.
+The release workflow distributes the Windows installer, the Linux desktop app
+(AppImage and deb, x86_64) and the Linux server bundles. Only the Windows app
+installs an update by itself, as described here. The Linux app says that a newer
+version exists and is replaced by downloading the new file.
 These source changes do not retroactively sign existing public releases.
 
 ## Trust roots and verification order

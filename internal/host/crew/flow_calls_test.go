@@ -123,6 +123,20 @@ func TestDollarWorkflowCancelSavesTheRunAsStopped(t *testing.T) {
 	}
 }
 
+// What this tool cannot do is said with what can: the app has no page for these while its workflow screens are hidden.
+func TestMeetingsAndQuestionsSayHowTheyAreStoppedAndDecided(t *testing.T) {
+	for kind, want := range map[string]string{"meeting": "POST /v1/crew/meetings/m1/stop", "assist": "멈출 수 없어요"} {
+		_, err := cancelWorkflow("m1", kind)
+		if mustCrewErr(t, err, kind); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "FLOW") {
+			t.Error(kind, err)
+		}
+	}
+	view := meetingView("m1", map[string]any{"status": "waiting", "waiting": map[string]any{"kind": "budget", "reason": "월 예산에 닿았어요"}})
+	if s := pyStr(view["summary"]); !strings.Contains(s, "POST /v1/crew/meetings/m1/decision") || !strings.Contains(s, "월 예산에 닿았어요") || strings.Contains(s, "앱") {
+		t.Error(s)
+	}
+}
+
 func TestLegacyMeetingWithoutConclusionIsPartial(t *testing.T) {
 	view := meetingView("meeting-1", map[string]any{"status": "no_conclusion", "conclusion": map[string]any{"open_questions": []any{"미해결 사항"}}})
 	if view["status"] != "partial" || view["terminal"] != true || view["result"] != "남은 질문: 미해결 사항" {

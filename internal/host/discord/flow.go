@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 // requireFlowCapability refuses a call the FLOW path cannot run. direct is true for an expert whose own agent-runner
@@ -33,9 +35,9 @@ func (m *Manager) requireFlowCapability(rec map[string]any) (direct bool, e erro
 		return true, nil
 	}
 	if len(fields) > 0 {
-		return false, errors.New("이 FLOW 실행 경로에서 지원하지 않는 설정: " + strings.Join(fields, ", "))
+		return false, errors.New("@이름 호출이 지원하지 않는 설정: " + strings.Join(fields, ", "))
 	}
-	return false, errors.New("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요")
+	return false, errors.New("이 작업은 아직 @이름으로 부를 수 없어요")
 }
 
 func flowWaitKind(waiting map[string]any) string {
@@ -99,6 +101,11 @@ func (m *Manager) pressBudget(botID, channelID, key, rawRevision string, approve
 	return errors.New("이 대화의 승인 요청이 아니거나 이미 처리했어요")
 }
 
+// howToDecide ends the notice of an approval step, which only a person may answer: the bot shows no button for it.
+func howToDecide(runID string) string {
+	return "\nArkism 서버의 터미널에서 정해 주세요. 정하면 이 대화에 결과를 올릴게요.\n승인: `" + host.DecideCommand(runID, true) + "`\n거절: `" + host.DecideCommand(runID, false) + "`"
+}
+
 func (m *Manager) followRunWait(b *bot, j *job, rec map[string]any) {
 	run := body(rec, "crew_run")
 	w := obj(run["waiting"])
@@ -120,7 +127,7 @@ func (m *Manager) followRunWait(b *bot, j *job, rec map[string]any) {
 	if kind == "budget" {
 		out.Buttons = budgetButtons(&pending, node, revision)
 	} else {
-		out.Content += "\nArkism 앱의 FLOW에서 해당 실행을 열어 승인해 주세요."
+		out.Content += howToDecide(j.ID)
 	}
 	if m.send(b, j.ChannelID, out) {
 		pending.Asked = marker

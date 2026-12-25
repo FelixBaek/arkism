@@ -41,6 +41,7 @@ func skillDraftSystemPrompt(in SkillDraftInput) string {
 	return prompt + "Return only JSON with every key of this schema; use empty arrays for unused lists and empty strings for unknown identity fields. " + structuredText(skillDraftShape(in))
 }
 
+// decodeSkillDraft reads the model's answer. errModelAnswer: the model answered, but not in the shape it was asked for.
 func decodeSkillDraft(in SkillDraftInput, raw string) (SkillDraft, error) {
 	var out SkillDraft
 	if !safeTransfer(raw) {
@@ -48,12 +49,12 @@ func decodeSkillDraft(in SkillDraftInput, raw string) (SkillDraft, error) {
 	}
 	if in.BaselineContent == "" {
 		if !completeDraftJSON(raw) || json.Unmarshal([]byte(raw), &out) != nil {
-			return SkillDraft{}, ErrUnavailable
+			return SkillDraft{}, errModelAnswer
 		}
 	} else {
 		var patch skillDraftPatch
 		if !completeDraftResponseJSON(raw, "edits") || json.Unmarshal([]byte(raw), &patch) != nil {
-			return SkillDraft{}, ErrUnavailable
+			return SkillDraft{}, errModelAnswer
 		}
 		content, err := applySkillDraftEdits(in, patch.Edits)
 		if err != nil {

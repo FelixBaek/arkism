@@ -1387,7 +1387,7 @@ If the space settings cannot be read, the event is recorded.
 
 ## Host tools and systemd
 
-Run `arkism` with no arguments to list its subcommands (capture hooks, skill sync, gateway, crew runner, Discord, backups and more). `arkism-crew` runs workflows (`serve`, `run CREW_ID`, `hook-url WORKFLOW_ID`).
+Run `arkism` with no arguments to list its subcommands (capture hooks, skill sync, gateway, crew runner, Discord, backups and more). `arkism-crew` runs workflows (`serve`, `run CREW_ID`, `hook-url WORKFLOW_ID`). `hook-url` prints the address and token of a workflow that a webhook starts; like `run`, it looks the workflow up in Arkism, so give it the same settings as `serve`.
 
 ```bash
 sudo install -d /srv/arkism/bin

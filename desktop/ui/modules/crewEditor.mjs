@@ -28,7 +28,7 @@ export function createCrewEditor(deps) {
     // A record with no id is 새 워크플로우 (1511:4650): not saved yet, it opens on the canvas with 직접 부르기 → AI 작업 → 결과.
     ed.graph = structuredClone(rec.crew.graph || deps.defaultGraph(rec.id ? "blank" : "new", rec.crew));
     ed.graph.nodes.forEach((n) => { n.config ||= {}; });
-    Object.assign(ed, { sel: null, selEdge: null, zoom: 1, panX: 0, panY: 0, dirty: false, filter: "", menu: false, drafting: false, drafted: null, draftText: "",
+    Object.assign(ed, { sel: null, selEdge: null, zoom: 1, panX: 0, panY: 0, fit: false, dirty: false, filter: "", menu: false, drafting: false, drafted: null, draftText: "",
       graphMode: !!opts.graphMode || !rec.id, review: !!opts.review, linking: null, fromPopup: !!opts.fromPopup, suggestions: null, reviewBusy: false, reviewAI: null, run: opts.run || null, test: null, trigger: undefined, runList: false, runAfterSave: false });
     if (opts.select && ed.graph.nodes.some((n) => n.id === opts.select)) ed.sel = opts.select;
     // A run opens on the step that needs a person (확인 필요) or broke (오류), centred once it is drawn.
@@ -110,7 +110,7 @@ export function createCrewEditor(deps) {
     const win = deps.graphBody()?.closest("dialog");
     const save = win?.querySelector(".page-head .g-save"), run = win?.querySelector(".page-head .g-trial");
     if (save) save.disabled = false;
-    if (run) { run.disabled = true; run.title = "저장한 뒤에 실행할 수 있어요"; }
+    if (run) run.title = "저장하고 바로 한 번 돌려요"; // it saves first (crew.js graphHead)
     historyButtons();
   };
   const historyButtons = () => {
@@ -342,16 +342,22 @@ export function createCrewEditor(deps) {
     if (s.querySelector("input, textarea, select")) return;
     const c = n.config;
     let over = false;
-    const finish = (v) => {
+    // left: the focus went to another field or button. A redraw would take that one away while it is pressed, so a text
+    // edit then changes only its own row and its field in the panel.
+    const finish = (v, left = false) => {
       if (over) return;
       over = true;
-      if (v !== undefined && v !== (c[key] ?? "")) {
+      const changed = v !== undefined && v !== (c[key] ?? "");
+      if (changed) {
         if (kind === "cron") setCron(n, v);
         else if (kind === "model" && !v) delete c.model;
         else c[key] = v;
         touch();
       }
-      deps.render(false);
+      const twin = changed && deps.graphBody()?.querySelector(`.g-right [data-key="${key}"]`);
+      if (!left || kind || (changed && !twin)) { deps.render(false); return; }
+      i.replaceWith(span);
+      if (changed) { twin.value = v; syncCard(n); }
     };
     const span = s.querySelector("span");
     if (kind === "cron") {
@@ -394,7 +400,7 @@ export function createCrewEditor(deps) {
       if (e.key === "Escape") { e.preventDefault(); finish(); }
       if (e.key === "Enter" && (!area || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(i.value); }
     });
-    i.addEventListener("blur", () => finish(kind === "model" ? undefined : i.value));
+    i.addEventListener("blur", () => finish(kind === "model" ? undefined : i.value, true));
     span.replaceWith(i);
     i.focus();
     if (i.select && kind !== "model") i.select();
@@ -407,8 +413,8 @@ export function createCrewEditor(deps) {
       box.querySelector(".g-node-head strong").textContent = deps.nodeTitle(n);
       box.querySelector(".g-node-head small").textContent = nodeSub(n);
       box.classList.toggle("needs-task", needsTask(n));
-      const rows = box.querySelectorAll(".g-node-field > span");
-      nodeSummary(n).forEach(([, v], i) => { if (rows[i]) rows[i].textContent = v; });
+      const rows = box.querySelectorAll(".g-node-field > span"), names = box.querySelectorAll(".g-node-field > small");
+      nodeSummary(n).forEach(([k, v], i) => { if (rows[i]) { names[i].textContent = k; rows[i].textContent = v; } });
     }
     const t = deps.graphBody()?.querySelector(".g-right .g-node-name");
     if (t) t.textContent = deps.nodeTitle(n);
@@ -474,6 +480,7 @@ export function createCrewEditor(deps) {
   function basicTask(box, n) {
     const c = n.config;
     const task = deps.input(c.goal, { maxLength: 8000, placeholder: "무엇을 할지 한 줄 적기" });
+    task.dataset.key = "goal";
     task.addEventListener("input", () => { c.goal = task.value; touch(); syncCard(n); });
     box.append(deps.field("할 일", aiField(task, n, "goal", "할 일"), "비우면 앞 단계 결과로 일해요"));
     const model = deps.modelSelect(c.model, ed.rec.crew.model ? `기본 · ${ed.rec.crew.model}` : "기본");
@@ -500,7 +507,7 @@ export function createCrewEditor(deps) {
   // AI·전문가·팀 노드의 기본: 이름 · 모델 · 무엇을 할지. 실행 범위·협업·스킬은 자세히에서.
   function basicAI(box, n) {
     const c = n.config;
-    const bind = (i, key) => { i.addEventListener("input", () => { c[key] = i.value; touch(); syncCard(n); }); return i; };
+    const bind = (i, key) => { i.dataset.key = key; i.addEventListener("input", () => { c[key] = i.value; touch(); syncCard(n); }); return i; };
     const title = deps.input(n.title, { maxLength: 80 });
     title.addEventListener("input", () => { n.title = title.value; touch(); syncCard(n); });
     box.append(deps.field("노드 이름", title));
@@ -685,13 +692,14 @@ export function createCrewEditor(deps) {
     const tools = deps.el("div", "g-tools");
     const zoomOut = deps.el("output", "", `${Math.round(ed.zoom * 100)}%`);
     const z = (d) => { ed.zoom = Math.min(2, Math.max(0.4, ed.zoom + d)); deps.render(false); };
-    const fit = () => {
+    const fit = (most) => {
       const xs = g.nodes.map((n) => n.x), ys = g.nodes.map((n) => n.y);
-      const r = stage.getBoundingClientRect();
+      const r = stage.getBoundingClientRect(), bar = stage.querySelector(".g-draft"); // the AI bar covers the top
+      const top = bar ? bar.offsetTop + bar.offsetHeight + 16 : 40;
       const w = Math.max(...xs) - Math.min(...xs) + W + 80, h = Math.max(...ys) - Math.min(...ys) + 240;
-      ed.zoom = Math.min(1.2, Math.max(0.4, Math.min(r.width / w, r.height / h)));
+      ed.zoom = Math.min(most, Math.max(0.4, Math.min(r.width / w, (r.height - top + 40) / h)));
       ed.panX = -Math.min(...xs) * ed.zoom + 40;
-      ed.panY = -Math.min(...ys) * ed.zoom + 40;
+      ed.panY = -Math.min(...ys) * ed.zoom + top;
       deps.render(false);
     };
     if (!ed.run) tools.append(deps.button("노드 추가", "ghost", "plus", (ev) => { ev.stopPropagation(); ed.menu = !ed.menu; deps.render(false); }));
@@ -699,7 +707,7 @@ export function createCrewEditor(deps) {
       const hb = (cls, ic, label, fn, off) => { const b = deps.button("", `ghost small ${cls}`, ic, fn); b.setAttribute("aria-label", label); b.title = label; b.disabled = off; return b; };
       tools.append(deps.el("i", "g-sep"), hb("g-undo", "caret-left", "되돌리기 (Ctrl+Z)", undo, !hist.past.length), hb("g-redo", "caret-right", "다시 하기 (Ctrl+Shift+Z)", redo, !hist.future.length), deps.el("i", "g-sep"));
     }
-    tools.append(deps.button("−", "ghost small", null, () => z(-0.1)), zoomOut, deps.button("+", "ghost small", null, () => z(0.1)), deps.el("i", "g-sep"), deps.button("맞추기", "ghost small", null, fit));
+    tools.append(deps.button("−", "ghost small", null, () => z(-0.1)), zoomOut, deps.button("+", "ghost small", null, () => z(0.1)), deps.el("i", "g-sep"), deps.button("맞추기", "ghost small", null, () => fit(1.2)));
     stage.append(tools);
     if (!ed.run && !ed.menu && (!rec.id || ed.drafted)) stage.append(draftBar());
     // No colour legend: every node already says what it is in words.
@@ -724,6 +732,7 @@ export function createCrewEditor(deps) {
     page.append(ed.run && ed.runList ? deps.runList() : stage, side());
     deps.graphBody().replaceChildren(page);
     requestAnimationFrame(() => {
+      if (ed.fit && stage.isConnected) { ed.fit = false; fit(1); return; } // a graph just drafted by the AI shows whole
       drawEdges(svg, labels, nodeEls);
       const focus = ed.center && nodeEls.get(ed.center);
       if (focus && stage.isConnected) {
@@ -776,7 +785,7 @@ export function createCrewEditor(deps) {
       }
       const same = (a, b) => JSON.stringify([a.type, a.title, a.config || {}]) === JSON.stringify([b.type, b.title, b.config || {}]);
       const changed = next.nodes.filter((n) => { const o = before.nodes.find((x) => x.id === n.id); return !o || !same(o, n); }).map((n) => n.id);
-      Object.assign(ed, { graph: next, drafted: { before, changed }, sel: null, selEdge: null });
+      Object.assign(ed, { graph: next, drafted: { before, changed }, sel: null, selEdge: null, fit: true });
       touch();
     } catch (e) {
       if (at === session) deps.notice(e.message || "AI 답을 읽지 못했어요. 다시 눌러 주세요.");

@@ -91,12 +91,13 @@ func (a *ChatSkillDrafter) Draft(ctx context.Context, in SkillDraftInput) (Skill
 	if err != nil {
 		return zero, ProviderUsage{}, err
 	}
+	// From here on the model has answered: what is refused is its answer, and asking again is safe.
 	usage := reply.usage
 	if usage.TotalTokens == 0 || usage.InputTokens > usage.TotalTokens || usage.OutputTokens > usage.TotalTokens-usage.InputTokens {
-		return zero, ProviderUsage{}, ErrUnavailable
+		return zero, ProviderUsage{}, errModelAnswer
 	}
 	if !reply.complete {
-		return zero, usage, ErrUnavailable
+		return zero, usage, errModelAnswer
 	}
 	raw := reply.text
 	out, err := decodeSkillDraft(in, raw)

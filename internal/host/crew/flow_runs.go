@@ -118,8 +118,12 @@ func waitWorkflow(id, kind string, wait float64) (map[string]any, error) {
 }
 
 func cancelWorkflow(id, kind string) (map[string]any, error) {
-	if kind != "" && kind != "workflow" {
-		return nil, crewErr("이 실행 종류는 아직 도구 취소를 지원하지 않아요. FLOW에서 중지해 주세요")
+	switch kind {
+	case "", "workflow":
+	default:
+		return nil, crewErr("전문가에게 한 질문은 멈출 수 없어요. 답이 와도 쓰지 않으면 돼요")
+	case "meeting":
+		return nil, crewErr("팀 회의는 이 도구로 멈출 수 없어요. 디스코드에서 연 회의는 `/회의 멈춤`으로, 다른 회의는 API로 멈춰 주세요: POST /v1/crew/meetings/" + id + "/stop")
 	}
 	r, err := getRun(id)
 	if err != nil {

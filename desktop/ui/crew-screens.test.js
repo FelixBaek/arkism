@@ -300,6 +300,31 @@ test("inline card edits change cron, model and text values", async () => {
   assert.deepEqual(clean(), []);
 });
 
+test("leaving a card's inline text for a panel field keeps that field and gives it the text", async () => {
+  const h = await openGraph();
+  const rowOf = (id, at = 0) => node(id).querySelectorAll(".g-node-field.editable")[at];
+  const panelField = (value) => [...document.querySelectorAll(".g-right input, .g-right textarea")].find((i) => i.value === value);
+  const edit = async (id, at, text, before) => {
+    rowOf(id, at).click(); await h.settle();
+    const box = node(id).querySelector(".g-inline"), field = panelField(before);
+    if (text !== undefined) box.value = text;
+    field.focus(); await h.settle(); // a click there: the inline box loses the focus first
+    assert.ok(field.isConnected && document.activeElement === field, `${id}: the pressed field still has the focus`);
+    assert.ok(!node(id).querySelector(".g-inline"), `${id}: the card shows its text again`);
+    return field;
+  };
+  const field = await edit("ai1", 1, "카드에서 적은 글", "{{input}} 조사해서 {요약}");
+  assert.equal(field.value, "카드에서 적은 글", "or the next letter typed there would bring the old text back");
+  assert.match(rowOf("ai1", 1).textContent, /할 일카드에서 적은 글/);
+  dom.type(field, "패널에서 더 적은 글");
+  assert.match(rowOf("ai1", 1).textContent, /할 일패널에서 더 적은 글/);
+  await edit("ai1", 1, undefined, "패널에서 더 적은 글"); // left as it was
+  assert.match(rowOf("ai1", 1).textContent, /할 일패널에서 더 적은 글/);
+  await edit("end", 0, "", "요약 + 링크"); // 형식 goes, 돌려줄 것 comes
+  assert.match(rowOf("end").textContent, /돌려줄 것앞 노드 결과/);
+  assert.deepEqual(clean(), []);
+});
+
 test("add, remove, delete keys, leave and save in the editor", async () => {
   const h = await openGraph();
   await h.click(document.querySelector(".g-tools"), "노드 추가");

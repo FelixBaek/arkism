@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -31,9 +32,21 @@ var (
 	nameRe    = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 	tgTokenRe = regexp.MustCompile(`^\d{5,}:[A-Za-z0-9_-]{20,}$`)
 	tgChatRe  = regexp.MustCompile(`^(-?\d{3,20}|@[A-Za-z0-9_]{4,})$`)
-	slackRe   = regexp.MustCompile(`^https://hooks\.slack\.com/(services|workflows)/[A-Za-z0-9/_-]{20,}$`)
+	slackRe   = regexp.MustCompile(`^https://hooks\.slack\.com/(services|workflows)/([A-Za-z0-9/_-]{20,})$`)
 	mu        sync.Mutex
 )
+
+// SlackWebhook tells whether u is an address Slack hands out for a message from outside: an incoming webhook
+// (/services/ and three parts) or one that starts a Slack workflow (/workflows/…). Saving a destination and
+// sending an approved notice both ask here.
+func SlackWebhook(u string) bool {
+	m := slackRe.FindStringSubmatch(u)
+	if m == nil {
+		return false
+	}
+	parts := strings.Split(m[2], "/")
+	return !slices.Contains(parts, "") && (m[1] == "workflows" || len(parts) == 3)
+}
 
 // Dest is one saved destination as the screen sees it.
 type Dest struct {
@@ -175,7 +188,7 @@ func Save(path, scope, channel, name string, f map[string]string) error {
 		dest["bot_token"], dest["chat_id"] = tok, chat
 	case "slack":
 		u := strings.TrimSpace(f["webhook_url"])
-		if !slackRe.MatchString(u) {
+		if !SlackWebhook(u) {
 			return ErrInvalid
 		}
 		dest["webhook_url"] = u

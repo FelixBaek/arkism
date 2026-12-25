@@ -119,7 +119,7 @@ func TestFlowEffectHTTPChangedPrivateDestinationCannotUsePriorApproval(t *testin
 		t.Fatal(e)
 	}
 	effectHTTPApprove(t, f, h, run)
-	if e := os.WriteFile(config, []byte(`{"slack":{"ops":{"webhook_url":"https://hooks.slack.com/services/TTEST/BTEST/changed"}}}`), 0600); e != nil {
+	if e := os.WriteFile(config, []byte(`{"slack":{"ops":{"webhook_url":"https://hooks.slack.com/services/TTEST/BTEST/changed-later"}}}`), 0600); e != nil {
 		t.Fatal(e)
 	}
 	if e := engine.Drive(testCtx, run.ID); e != nil {

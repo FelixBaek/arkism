@@ -3,6 +3,7 @@ package memory
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -241,4 +242,60 @@ func TestFlowImprovementRecoveryMissingReceiptPreservesClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("unknown", func(t *testing.T) { assertPreserved(t, row, "unknown") })
+}
+
+// The model answered and the answer cannot be used: nothing was made, so the action failed and generate runs again.
+// An answer that never came (TestFlowImprovementRecoveryMissingReceiptPreservesClaim) stays unknown.
+func TestFlowImprovementGeneratesAgainAfterARefusedAnswer(t *testing.T) {
+	_, whole := draftFixture()
+	for name, spoil := range map[string]func(map[string]any){
+		"analysis keys missing": func(a map[string]any) {
+			setDraftAnswer(a, structuredText(map[string]any{"content": whole.Content, "analysis": map[string]any{"description": "half"}}))
+		},
+		"not JSON":  func(a map[string]any) { setDraftAnswer(a, "Here is the skill you asked for.") },
+		"cut short": func(a map[string]any) { a["choices"].([]any)[0].(map[string]any)["finish_reason"] = "length" },
+		"no usage":  func(a map[string]any) { delete(a, "usage") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h, start, _ := improvementFixture(t, false)
+			var calls atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				answer := draftResponse(structuredText(whole))
+				if calls.Add(1) == 1 {
+					spoil(answer)
+				}
+				_ = json.NewEncoder(w).Encode(answer)
+			}))
+			t.Cleanup(server.Close)
+			f.svc.Drafter = &ChatSkillDrafter{Config: LLMConfig{Endpoint: server.URL, APIKey: "test", Model: "draft-model"}}
+			view, err := f.svc.StartFlowImprovement(testCtx, f.agent, start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := FlowImprovementAdvance{Scope: scopeA, ExpectedRevision: view.Revision, ActionID: "first", Action: "generate"}
+			body := h.call("POST", "/v1/flow/improvements/"+view.ID+"/advance", f.agent, in, http.StatusBadGateway, nil)
+			if !bytes.Contains(body, []byte("invalid_model_output")) {
+				t.Fatal(string(body))
+			}
+			if view, err = f.svc.GetFlowImprovement(testCtx, f.agent, view.ID, scopeA); err != nil {
+				t.Fatal(err)
+			}
+			if r := view.Improvement.Receipts; view.Improvement.Pending != nil || view.Improvement.Stage != "evidence_ready" || len(r) != 1 || r[0].State != "failed" || r[0].ErrorCode != "invalid_model_output" {
+				t.Fatal("refused answer not recorded as a failure", view.Improvement)
+			}
+			// The same request again is answered from the receipt: no second paid call.
+			if again, e := f.svc.AdvanceFlowImprovement(testCtx, f.agent, view.ID, in); e != nil || again.Revision != view.Revision || calls.Load() != 1 {
+				t.Fatal("repeated request", again, e, calls.Load())
+			}
+			in.ExpectedRevision, in.ActionID = view.Revision, "second"
+			out, err := f.svc.AdvanceFlowImprovement(testCtx, f.agent, view.ID, in)
+			if err != nil || out.Improvement.Stage != "comparison_required" || calls.Load() != 2 {
+				t.Fatal("generate stayed locked", out.Improvement.Stage, err, calls.Load())
+			}
+		})
+	}
+}
+
+func setDraftAnswer(answer map[string]any, text string) {
+	answer["choices"].([]any)[0].(map[string]any)["message"].(map[string]any)["content"] = text
 }

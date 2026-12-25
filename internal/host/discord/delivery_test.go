@@ -201,6 +201,11 @@ func TestWorkflowMentionHasDurableIdentityAndNoLocalJob(t *testing.T) {
 	if len(h.m.st.Jobs) != 0 {
 		t.Fatal("durable workflow was duplicated in local jobs")
 	}
+	if got := h.sess.sentTo("t1"); len(got) == 0 || !strings.HasPrefix(got[0], "**요약** 실행을 시작했어요.") || !strings.Contains(got[0], "`run1`") {
+		t.Fatalf("start notice: %q", got)
+	} else {
+		namesNoHiddenPage(t, got[0])
+	}
 	// Recreating the manager does not change the same Discord event's identity.
 	h.m = NewManager(a, func(string) (Session, error) { return h.sess, nil }, io.Discard)
 	h.m.Tick()
@@ -454,9 +459,10 @@ func TestDiscordGeneralApprovalCannotUseServiceCallback(t *testing.T) {
 	h.m.st.Jobs = []job{{Kind: "run", ID: "r1", BotID: "bot1", ChannelID: "t1", Since: h.now}}
 	h.f.runs["r1"] = map[string]any{"id": "r1", "revision": 1, "crew_run": map[string]any{"status": "waiting", "waiting": map[string]any{"kind": "approval", "node_id": "n1", "question": "승인?"}}}
 	h.m.followJobs()
-	if len(h.sess.lastButtons()) != 0 || !strings.Contains(strings.Join(h.sess.sentTo("t1"), ""), "Arkism 앱") {
+	if len(h.sess.lastButtons()) != 0 {
 		t.Fatal("general approval exposed service-token button")
 	}
+	saysHowToDecide(t, strings.Join(h.sess.sentTo("t1"), ""))
 	h.sess.h.Button(Press{InteractionID: "i1", CustomID: "ark:r:r1:n1:y", ChannelID: "t1", GuildID: "g1", UserID: "u1"})
 	if len(h.f.find("POST", "/v1/crew/runs/r1/decision")) != 0 {
 		t.Fatal("forged general approval reached API")
@@ -479,6 +485,24 @@ func TestLegacyJobDoesNotExpireWhileRunIsPending(t *testing.T) {
 	}
 }
 
+// An approval step is answered with a command: a bot's token may not decide, and the app shows no page for runs.
+func saysHowToDecide(t *testing.T, text string) {
+	t.Helper()
+	for _, want := range []string{"`arkism crew decide r1 --approve`", "`arkism crew decide r1 --reject`"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q is missing in %q", want, text)
+		}
+	}
+	namesNoHiddenPage(t, text)
+}
+
+func namesNoHiddenPage(t *testing.T, text string) {
+	t.Helper()
+	if strings.Contains(text, "앱") || strings.Contains(text, "FLOW") {
+		t.Errorf("sends people to a page the app does not show: %q", text)
+	}
+}
+
 func waitingFlow(t *testing.T, kind string) (*harness, *deliveryAPI, *deliverySession) {
 	t.Helper()
 	h, a, s := readyDelivery(t, "")
@@ -494,9 +518,10 @@ func TestFlowApprovalNoticeRecoversAndFinalUsesOnlyOutbox(t *testing.T) {
 	// is enough to recover the approval notice in the original conversation.
 	h.m = NewManager(a, func(string) (Session, error) { return s, nil }, io.Discard)
 	h.m.Tick()
-	if len(s.sent) != 1 || s.sent[0].Channel != "t-result" || !strings.Contains(s.sent[0].Out.Content, "FLOW") || !strings.Contains(s.sent[0].Out.Content, "r1") || len(s.sent[0].Out.Buttons) != 0 {
+	if len(s.sent) != 1 || s.sent[0].Channel != "t-result" || !strings.Contains(s.sent[0].Out.Content, "추가 조사를 진행할까요?") || len(s.sent[0].Out.Buttons) != 0 {
 		t.Fatalf("missing approval recovery notice %+v", s.sent)
 	}
+	saysHowToDecide(t, s.sent[0].Out.Content)
 	if len(a.actions) != 0 {
 		t.Fatal("waiting notice claimed terminal delivery")
 	}

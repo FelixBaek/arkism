@@ -125,8 +125,9 @@ func meetingView(id string, m map[string]any) map[string]any {
 		lines = append(lines, "회의가 결론 없이 끝났어요")
 	}
 	if status == "waiting" {
-		// a budget hold: only a person may let it go on, in the app
-		lines = append(lines, "팀 회의가 예산 승인을 기다려요: Arkism 앱에서 확인해 주세요 ("+pyStr(getOr(obj(m["waiting"]), "reason", ""))+")")
+		// a budget hold: only a person may let it go on
+		lines = append(lines, "팀 회의가 예산 승인을 기다려요 ("+pyStr(getOr(obj(m["waiting"]), "reason", ""))+
+			"). 디스코드에서 연 회의는 그 대화의 버튼으로, 다른 회의는 API로 정해요: POST /v1/crew/meetings/"+id+"/decision")
 	}
 	if status == "failed" || status == "stopped" {
 		lines = append(lines, "끝난 이유: "+pyStr(getOr(m, "ended_reason", "")))
