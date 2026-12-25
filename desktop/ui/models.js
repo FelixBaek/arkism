@@ -90,6 +90,8 @@ window.ArkismModels = (ctx) => {
     secret_detected: "이름이나 주소에 키처럼 보이는 값이 있어요."
   };
   const errText = (e) => ERR[e.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
+  // Why the runner could not do it: its own sentence, or the words for a code (a program update, a model's run).
+  const why = (q) => !q.error ? "알 수 없음" : /^[a-z][a-z_]*$/.test(q.error) ? globalThis.ArkismFailure.words(q.error) : q.error;
   // An endpoint saved without a key has no last four characters; its extra headers show by name only.
   const masked = (k) => [k.last4 ? `••••${k.last4}` : "키 없음", k.header_names?.length ? `헤더 ${k.header_names.join(", ")}` : ""].filter(Boolean).join(" · ");
 
@@ -110,7 +112,7 @@ window.ArkismModels = (ctx) => {
       notice(`${model}에 시험 문장을 보냈어요. 길면 1분쯤 걸려요.`);
       const q = await waitFor(last(rec).id, 120000);
       if (!q) notice(state.mode === "local" ? "아직 답이 없어요. 잠시 뒤 다시 확인해 주세요." : "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.");
-      else notice(q.status === "done" ? `${model} 연결 정상 · ${q.note || "응답 받음"}` : `${model} 시험 실패: ${q.error || "알 수 없음"}`);
+      else notice(q.status === "done" ? `${model} 연결 정상 · ${q.note || "응답 받음"}` : `${model} 시험 실패: ${why(q)}`);
     } catch (e) { notice(errText(e)); } finally { if (btn) btn.disabled = false; }
   }
   function testTag(pid, model) {
@@ -225,7 +227,7 @@ window.ArkismModels = (ctx) => {
       notice("지우기를 요청했어요. 서버에서 지우면 목록에서 빠져요.");
       render(false);
       const done = await waitFor(last(r).id);
-      if (done?.status === "failed") notice(`지우지 못했어요: ${done.error || "알 수 없음"}`);
+      if (done?.status === "failed") notice(`지우지 못했어요: ${why(done)}`);
     } catch (e) { notice(errText(e)); }
   }
   const last = (rec) => rec.providers.requests[rec.providers.requests.length - 1];
@@ -298,7 +300,7 @@ window.ArkismModels = (ctx) => {
         const id = rec?.providers ? last(rec).id : (await load())?.requests?.findLast((x) => x.kind === "models_refresh" && x.status === "pending")?.id;
         if (!id) notice("서버가 새로고침 요청을 받지 않았어요. 잠시 뒤 다시 눌러 주세요.");
         const q = id ? await waitFor(id, 60000) : null;
-        if (q?.status === "failed" || q?.status === "expired") notice(`모델 목록을 새로 받지 못했어요: ${q.error || "알 수 없음"}`);
+        if (q?.status === "failed" || q?.status === "expired") notice(`모델 목록을 새로 받지 못했어요: ${why(q)}`);
         else if (id && !q) notice("서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 눌러 주세요."); // server mode only (this PC refreshes directly)
       }
       await load();
@@ -323,25 +325,47 @@ window.ArkismModels = (ctx) => {
   const UPDATABLE = { anthropic: "claude", openai: "codex" };
   const VIA = { npm: "npm", brew: "Homebrew", self: "자체 업데이트" };
   const requestId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const UPDATE_WAIT = 120000; // an update nobody answers for this long no longer counts as running: the button comes back
+  const waits = new Map(); // update request → its wait is still on
+  const queued = (cli) => (doc().requests || []).findLast((q) => q.kind === "cli_update" && q.cli === cli && q.status === "pending");
+  function updating(cli) {
+    const q = queued(cli);
+    if (!q || !(waits.get(q.id) ?? Date.now() - new Date(q.requested_at).getTime() < UPDATE_WAIT)) return false;
+    void followUpdate(q); // also after a reload, or when it was asked for in another window
+    return true;
+  }
+  async function followUpdate(q) {
+    if (waits.get(q.id)) return;
+    waits.set(q.id, true);
+    const done = await waitFor(q.id, UPDATE_WAIT);
+    waits.set(q.id, false);
+    if (done?.status === "done") notice(`${CLI_NAMES[q.cli] || q.cli}를 업데이트했어요.`);
+    else if (done?.status === "failed") notice(`업데이트하지 못했어요: ${why(done)}`);
+    else notice(state.mode === "local" ? "아직 답이 없어요. 잠시 뒤 다시 확인해 주세요." : "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 눌러 주세요.");
+    render(false);
+  }
   async function updateCLI(p, a, btn) {
     btn.disabled = true;
     try {
       const r = await request("/v1/providers/cli_update", { method: "POST", body: JSON.stringify({ scope: state.scope, provider: p.id, cli: a.cli,
-        request_id: requestId(), expected_version: a.cli_info.version, expected_via: a.cli_info.via }) });
+        request_id: requestId(), expected_version: a.cli_info.version, expected_via: a.cli_info.via }) }).catch(async (e) => {
+        if (e.message !== "revision_conflict") throw e;
+        await load();
+        if (!queued(a.cli)) { render(false); throw e; } // else the earlier request still waits for the runner: go on with that one
+      });
       if (r?.providers) publish(r.providers);
       notice(`${CLI_NAMES[a.cli] || a.cli} 업데이트를 요청했어요. ${state.mode === "local" ? "이 PC" : "서버"}에서 설치하면 버전이 바뀌어요.`);
+      const q = queued(a.cli);
+      const wait = q && followUpdate(q);
       render(false);
-      const id = r?.providers ? last(r).id : "";
-      const done = id ? await waitFor(id, 120000) : null;
-      if (done?.status === "done") notice(`${CLI_NAMES[a.cli] || a.cli}를 업데이트했어요.`);
-      else if (done?.status === "failed") notice(`업데이트하지 못했어요: ${done.error || "알 수 없음"}`);
+      await wait;
     } catch (e) { notice(e.message === "revision_conflict" ? "버전이 바뀌었거나 이미 업데이트 중이에요. 새로고침해 주세요." : errText(e)); btn.disabled = false; }
   }
   function cliLine(p, a) {
     const info = a.cli_info;
     if (!info?.version) return null;
     const row = el("div", "mp-cli");
-    const pending = (doc().requests || []).find((q) => q.kind === "cli_update" && q.cli === a.cli && q.status === "pending");
+    const pending = updating(a.cli);
     const failed = [...(doc().requests || [])].reverse().find((q) => q.kind === "cli_update" && q.cli === a.cli);
     const text = el("span", "", `${CLI_NAMES[a.cli] || a.cli} ${info.version}${info.via ? ` · ${VIA[info.via] || info.via}` : ""}`);
     row.append(text);
@@ -351,7 +375,7 @@ window.ArkismModels = (ctx) => {
       const b = button("CLI 업데이트", "", null, () => updateCLI(p, a, b));
       row.append(b);
     }
-    if (!pending && failed?.status === "failed" && info.update) row.append(el("small", "mp-cli-err", `지난 업데이트 실패: ${failed.error || "알 수 없음"}`));
+    if (!pending && failed?.status === "failed" && info.update) row.append(el("small", "mp-cli-err", `지난 업데이트 실패: ${why(failed)}`));
     return row;
   }
   function accountBlock(p, a, first) {
@@ -416,7 +440,7 @@ window.ArkismModels = (ctx) => {
   function pendingKeyRows(p) {
     const out = [];
     for (const q of (doc().requests || []).filter((x) => x.provider === p.id && x.kind === "key_add" && x.status !== "done").slice(-3)) {
-      const msg = { pending: "서버에 저장하는 중", failed: `저장 실패: ${q.error || "알 수 없음"}`, expired: "실행기가 받지 못해 버렸어요. 다시 넣어 주세요." }[q.status];
+      const msg = { pending: "서버에 저장하는 중", failed: `저장 실패: ${why(q)}`, expired: "실행기가 받지 못해 버렸어요. 다시 넣어 주세요." }[q.status];
       const r = el("div", "mp-key");
       r.append(el("span", "mp-key-name", `${q.name} ${masked(q)}`), el("span", `tag ${q.status === "pending" ? "" : "warn"}`, q.status === "pending" ? "대기" : "실패"));
       out.push(r, el("small", "mp-key-meta", msg));
@@ -541,8 +565,7 @@ window.ArkismModels = (ctx) => {
     if (!a) return [];
     const info = a.cli_info;
     const out = [el("span", "ag-cli", `CLI ${info.version}`)];
-    const pending = (doc().requests || []).some((q) => q.kind === "cli_update" && q.cli === a.cli && q.status === "pending");
-    if (pending) out.push(el("span", "ag-update busy", "업데이트 중…"));
+    if (updating(a.cli)) out.push(el("span", "ag-update busy", "업데이트 중…"));
     else if (info.update && info.latest) {
       const can = UPDATABLE[src.p.id] === a.cli && info.via;
       const b = el("button", "ag-update", `↓ ${info.latest}`);
@@ -954,7 +977,7 @@ window.ArkismModels = (ctx) => {
         notice("서버에 저장하도록 보냈어요.");
         render(false);
         const q = await waitFor(last(r).id);
-        notice(!q ? (state.mode === "local" ? "아직 저장되지 않았어요. 잠시 뒤 다시 열어 확인해 주세요." : "아직 저장되지 않았어요. 서버 실행기를 확인해 주세요.") : q.status === "done" ? "키를 저장했어요." : `저장하지 못했어요: ${q.error || "알 수 없음"}`);
+        notice(!q ? (state.mode === "local" ? "아직 저장되지 않았어요. 잠시 뒤 다시 열어 확인해 주세요." : "아직 저장되지 않았어요. 서버 실행기를 확인해 주세요.") : q.status === "done" ? "키를 저장했어요." : `저장하지 못했어요: ${why(q)}`);
       } catch (x) { err.textContent = errText(x); } finally { ok.disabled = false; }
     });
     dialog.append(form);

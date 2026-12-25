@@ -7548,7 +7548,13 @@ Object.assign(window.ArkismI18nEN.strings, {
   "화면 설정 옮기기": "Move display settings",
   "화면 설정 내보내기": "Export display settings",
   "화면 설정 가져오기": "Import display settings",
-  "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once it is saved, import it on the other device under Settings › More." });
+  "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once it is saved, import it on the other device under Settings › More.",
+  "제시간에 끝나지 않았어요": "It didn't finish in time",
+  "다른 작업이 아직 끝나지 않았어요": "Another task is still running",
+  "실행할 프로그램이 설치돼 있지 않아요": "The program that runs it isn't installed",
+  "쓸 수 있는 한도를 다 썼어요": "The usage limit is used up",
+  "npm이나 Homebrew를 찾지 못했어요": "npm or Homebrew wasn't found",
+  "설치 명령이 실패했어요": "The install command failed" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

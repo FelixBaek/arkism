@@ -6246,7 +6246,13 @@
  "화면 설정 옮기기": "Transferir as configurações de tela",
  "화면 설정 내보내기": "Exportar as configurações de tela",
  "화면 설정 가져오기": "Importar as configurações de tela",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "O arquivo de configurações está sendo baixado. Depois de salvo, importe no outro dispositivo em Configurações › Ver mais."
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "O arquivo de configurações está sendo baixado. Depois de salvo, importe no outro dispositivo em Configurações › Ver mais.",
+ "제시간에 끝나지 않았어요": "Não terminou a tempo",
+ "다른 작업이 아직 끝나지 않았어요": "Outra tarefa ainda está em andamento",
+ "실행할 프로그램이 설치돼 있지 않아요": "O programa que o executa não está instalado",
+ "쓸 수 있는 한도를 다 썼어요": "O limite de uso acabou",
+ "npm이나 Homebrew를 찾지 못했어요": "npm ou Homebrew não foi encontrado",
+ "설치 명령이 실패했어요": "O comando de instalação falhou"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
