@@ -418,7 +418,8 @@ func (x *runExec) state(id string) *NodeState { return x.run.State.Nodes[id] }
 func (x *runExec) settleInterrupted(ctx context.Context) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	changed, failed := false, false
+	const reason = "interrupted: 이 단계를 하는 동안 실행기가 멈췄어요. 이미 바꾼 것이 있을 수 있어 다시 하지 않았어요. 확인한 뒤 다시 실행해 주세요"
+	changed, cut := false, []string{}
 	for id, st := range x.run.State.Nodes {
 		if st.Status != "running" {
 			continue
@@ -432,12 +433,13 @@ func (x *runExec) settleInterrupted(ctx context.Context) error {
 			}
 			continue
 		}
-		st.Status, st.Error = "failed", "interrupted: the engine stopped while this step ran; not repeated"
+		st.Status, st.Error = "failed", reason
 		x.stamp(st)
-		failed = true
+		cut = append(cut, x.title(id))
 	}
-	if failed {
-		x.closeRun("failed", "")
+	if len(cut) > 0 {
+		slices.Sort(cut)
+		x.closeRun("failed", strings.Join(cut, ", ")+" "+reason)
 	}
 	if !changed {
 		return nil
