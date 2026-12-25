@@ -7,7 +7,7 @@ import (
 
 // Asked on Wednesday 2026-12-23 in Seoul.
 func TestParseTimeIntentSpokenPeriods(t *testing.T) {
-	seoul := recallLocation("")
+	seoul := usageZone()
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, seoul)
 	for query, want := range map[string][2]string{
 		// approximate past days

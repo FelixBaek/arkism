@@ -6652,7 +6652,8 @@
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Écrivez-la sous la forme owner/repo ou collez l'adresse du dépôt.",
  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Laissez activée la recherche par mots ou par sens. Sans les deux, presque aucun souvenir n'est trouvé.",
  "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Sa date de fin est passée. Les agents ne l'utilisent pas. Restaurez-le pour l'utiliser à nouveau, sans date de fin.",
- "<private> 표시가 들어 있어요": "Contient une marque <private>"
+ "<private> 표시가 들어 있어요": "Contient une marque <private>",
+ "이 컴퓨터의 시간대": "Fuseau horaire de cet ordinateur"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

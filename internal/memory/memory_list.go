@@ -192,7 +192,6 @@ func memoryListMatches(r Record, in MemoryListInput) bool {
 		(in.SavedFrom == "" || savedFromMatches(r.SavedFrom, []string{in.SavedFrom}))
 }
 
-
 // memoryListStatusMatches compares a memory with the status filter. The filter expired also finds a
 // memory whose end date passed before the dream marked it so: it is out of use from that moment.
 func memoryListStatusMatches(r Record, status string) bool {

@@ -60221,7 +60221,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "IANA zone that time words in the task resolve in. Empty means Asia/Seoul. Unknown names are rejected."
+            "description": "IANA zone that time words in the task resolve in. Empty means the space's default_timezone. Unknown names are rejected."
           },
           "scope": {
             "$ref": "#/components/schemas/Scope"
@@ -60768,7 +60768,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "IANA zone that time words in the query (yesterday, last week, 10월 말, 2026-W44) resolve in. Numeric dates with dots or dashes are day first (03-04-2026 is 3 April); slashed dates need `locale`. Empty means Asia/Seoul. Unknown names are rejected."
+            "description": "IANA zone that time words in the query (yesterday, last week, 10월 말, 2026-W44) resolve in. Numeric dates with dots or dashes are day first (03-04-2026 is 3 April); slashed dates need `locale`. Empty means the space's default_timezone. Unknown names are rejected."
           },
           "locale": {
             "type": "string",

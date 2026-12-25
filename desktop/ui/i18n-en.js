@@ -7968,7 +7968,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Write it as owner/repo, or paste the repository address.",
   "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Keep Find by words or Find by meaning on. With both off, almost no memory is found.",
   "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Its end date has passed. Agents don't use it. Restore it to use it again with no end date.",
-  "<private> 표시가 들어 있어요": "Contains a <private> mark" });
+  "<private> 표시가 들어 있어요": "Contains a <private> mark",
+  "이 컴퓨터의 시간대": "This computer's time zone" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

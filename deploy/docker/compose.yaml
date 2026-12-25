@@ -21,14 +21,8 @@ x-embedding: &embedding
   # AI-written memory candidates per day, assistant API remembers included (the desktop app uses 50).
   # 0 refuses them all.
   MEMORY_CANDIDATE_DAILY_LIMIT: ${MEMORY_CANDIDATE_DAILY_LIMIT:-50}
-# Any other setting of guide/server.md (server model, webhooks, retention, ...) goes in server.env, a
-# file of its own so that the database and tunnel secrets in .env do not reach the server. A name set
-# under `environment` below wins over the file.
-x-server-env: &server-env
-  - {path: server.env, required: false}
-x-oauth: &oauth # both processes need the same two (docs/guides/remote-mcp.md)
-  ARKISM_MCP_OAUTH: ${ARKISM_MCP_OAUTH:-off}
-  ARKISM_PUBLIC_URL: ${ARKISM_PUBLIC_URL:-}
+  # The calendar of a space that sets no time zone ("yesterday", daily limits). Empty means Asia/Seoul.
+  TZ: ${TZ:-}
 services:
   db:
     image: pgvector/pgvector:pg17

@@ -175,7 +175,7 @@ func (s *Service) CrewUsage(ctx context.Context, token string, scope Scope, rang
 	var from time.Time
 	switch {
 	case span == 0:
-		from = startOfDay(now.In(usageZone()))
+		from = startOfDay(now.In(serverZone()))
 	case span > 0:
 		from = now.Add(-span)
 	}
@@ -218,7 +218,7 @@ func (t *crewUsageTally) in(at time.Time) bool { return !at.Before(t.from) }
 func (t *crewUsageTally) want(k string) bool { return t.kind == "all" || t.kind == k }
 
 func (t *crewUsageTally) day(at time.Time) *UsageDay {
-	k := at.In(usageZone()).Format("2006-01-02")
+	k := at.In(serverZone()).Format("2006-01-02")
 	if t.days[k] == nil {
 		t.days[k] = &UsageDay{Date: k}
 	}

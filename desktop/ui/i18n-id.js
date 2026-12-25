@@ -6652,7 +6652,8 @@
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Tulis sebagai owner/repo atau tempel alamat repositori.",
  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Biarkan Cari dengan kata atau Cari dengan makna menyala. Jika keduanya mati, hampir tidak ada memori yang ditemukan.",
  "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Tanggal akhirnya sudah lewat. Agen tidak memakainya. Pulihkan untuk memakainya lagi tanpa tanggal akhir.",
- "<private> 표시가 들어 있어요": "Berisi tanda <private>"
+ "<private> 표시가 들어 있어요": "Berisi tanda <private>",
+ "이 컴퓨터의 시간대": "Zona waktu komputer ini"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

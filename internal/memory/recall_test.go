@@ -14,7 +14,7 @@ import (
 )
 
 func TestParseTimeIntent(t *testing.T) {
-	seoul := recallLocation("")
+	seoul := usageZone()
 	nov5 := time.Date(2026, 11, 5, 10, 0, 0, 0, seoul)  // Thursday
 	jan10 := time.Date(2027, 1, 10, 10, 0, 0, 0, seoul) // Sunday
 	day := func(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, seoul) }
@@ -164,7 +164,7 @@ func TestRecallRerankBlendAndTimeoutFallback(t *testing.T) {
 func recallFixture(t *testing.T) (*fixture, time.Time) {
 	f := newFixture(t)
 	src := f.source()
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	f.svc.RecallNow = func() time.Time { return now }
 	old := now.AddDate(0, -2, 0).UTC()
 	observed := now.AddDate(0, 0, -1).UTC()

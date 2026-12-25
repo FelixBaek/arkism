@@ -178,7 +178,7 @@ test("recall defaults, capture mode and density and the consolidation decision m
   const request = async (path, o) => {
     if (o?.method) { sent.push([path, JSON.parse(o.body)]); return {}; }
     if (path.endsWith("/config")) return { revision: 2, config: structuredClone(stored) };
-    return { revision: 2, config: { ...stored, capture_density: "durable", recall_quality: { conflict_pending: "attach" } }, sources: { capture_mode: "space", decision_models: "space" } };
+    return { revision: 2, config: { ...stored, capture_density: "durable", default_timezone: "Local", recall_quality: { conflict_pending: "attach" } }, sources: { capture_mode: "space", decision_models: "space" } };
   };
   const line = (title, hint, ctl) => { const r = h.el("div", "", title); r.append(h.el("small", "", hint), ctl); return r; };
   const sws = {};
@@ -203,6 +203,9 @@ test("recall defaults, capture mode and density and the consolidation decision m
   sws["다시 고를 때 겹치는 것 합치기"](true);
   sws["관찰을 먼저 보여 주기"](true);
   const sel = (label) => box.querySelectorAll("select").find((n) => n.getAttribute("aria-label") === label);
+  const zones = sel("기준 시간대").querySelectorAll("option").map((o) => o.textContent);
+  assert.equal(zones[0], "물려받기 · 이 컴퓨터의 시간대", "the built-in server's own zone has a name");
+  assert.ok(!zones.includes("Local"), "and is no zone a person can pick: the server refuses it");
   const density = sel("얼마나 촘촘히 뽑을지");
   density.value = "conversation"; dom.fire(density, "change");
   assert.match(box.textContent, /대화 원문도 찾아볼 수 있게/);

@@ -148,7 +148,7 @@ func validExtractionSettings(c SpaceConfig) error {
 		return ErrInvalid
 	}
 	if c.DefaultTimezone != "" {
-		if _, err := time.LoadLocation(c.DefaultTimezone); err != nil || c.DefaultTimezone == "Local" {
+		if namedZone(c.DefaultTimezone) == nil {
 			return ErrInvalid
 		}
 	}
@@ -200,10 +200,10 @@ func (c SpaceConfig) keepsDocumentText() bool {
 
 // zone is the space's time zone for reading dates; the server's when unset.
 func (c SpaceConfig) zone() *time.Location {
-	if z, err := time.LoadLocation(c.DefaultTimezone); c.DefaultTimezone != "" && err == nil {
+	if z := namedZone(c.DefaultTimezone); z != nil {
 		return z
 	}
-	return usageZone()
+	return serverZone()
 }
 
 type SpaceDefenseRule struct {
@@ -551,7 +551,7 @@ func (s *Service) serverSpaceDefaults() SpaceConfig {
 	return SpaceConfig{ExtractionMode: spaceExtractConcise, Lanes: &SpaceLanes{FTS: &on, Vector: &on, Temporal: &on, Graph: &graph, Semantic: &off},
 		Rerank: &rerank, RerankModel: &model, RecallBudgetTokens: 2000, ReflectMaxTokens: reflectDefaultMaxTokens, AutoDerive: serverAutoDerive(),
 		RecallLaneWeights: serverLaneWeights(), EntityResolution: entityResolvePropose, EntitiesAllowFreeForm: &on, EntityFreeTypes: &off,
-		ExtractionChunkSize: fileExtractChunkRunes, ExtractCausal: &model, DefaultTimezone: usageZone().String(),
+		ExtractionChunkSize: fileExtractChunkRunes, ExtractCausal: &model, DefaultTimezone: serverZone().String(),
 		MemoryLanguage: memoryLanguageAuto, WorkStateCandidates: &off, StoreDocumentText: &on, RecallSessionArchives: &off,
 		CaptureMode: captureModeUser, CaptureDensity: captureDensityDefault, Activation: serverActivation(), DecisionModels: map[string]string{decisionTaskConsolidation: decisionModelOff, decisionTaskRefresh: decisionModelOff, decisionTaskDelta: decisionModelOff, decisionTaskReflect: decisionModelOff, decisionTaskRecall: decisionModelOff}}
 }

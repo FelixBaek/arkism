@@ -161,7 +161,7 @@ func messageDay(job map[string]any, cued []any) string {
 }
 
 // messageZone is the time zone a job was written in: the PC's own when it sent it, this computer's in
-// the app's built-in Arkism, else the space's default_timezone (the server's zone when unset).
+// the app's built-in Arkism, else the space's default_timezone (the server fills in its own when the space sets none).
 func messageZone(job map[string]any) *time.Location {
 	if offset, ok := host.Int(job["utc_offset"]); ok {
 		return time.FixedZone("", int(offset))

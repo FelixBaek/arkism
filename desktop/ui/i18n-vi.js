@@ -6652,7 +6652,8 @@
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Hãy viết theo dạng owner/repo hoặc dán địa chỉ kho mã.",
  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Hãy để bật Tìm theo từ hoặc Tìm theo ý nghĩa. Nếu tắt cả hai, gần như không tìm được ký ức nào.",
  "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Đã quá ngày kết thúc. Tác nhân không dùng nó. Khôi phục để dùng lại mà không có ngày kết thúc.",
- "<private> 표시가 들어 있어요": "Có chứa dấu <private>"
+ "<private> 표시가 들어 있어요": "Có chứa dấu <private>",
+ "이 컴퓨터의 시간대": "Múi giờ của máy tính này"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

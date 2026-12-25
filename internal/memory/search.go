@@ -43,7 +43,7 @@ type SearchInput struct {
 	ExpandCausal bool `json:"expand_causal,omitempty"`
 	// Explain returns each hit's lane ranks and rerank score (recall_lanes.go).
 	Explain bool `json:"explain,omitempty"`
-	// Timezone (IANA) is the calendar time words like "yesterday" resolve in; empty is Asia/Seoul.
+	// Timezone (IANA) is the calendar time words like "yesterday" resolve in; empty is the space's default_timezone.
 	Timezone string `json:"timezone,omitempty"`
 	// Locale (a BCP 47 tag such as en-GB) is the reader's locale for callers that cannot send
 	// Accept-Language; it outranks the header. An unusable value is dropped, not refused.

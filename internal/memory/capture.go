@@ -591,7 +591,7 @@ func captureClaimKeys(in CaptureInput, c CaptureClaim, scope Scope) (CaptureClai
 	if c.locator != "" { // a file's claim was read later than the file was written: "어제" there is not the day before the read
 		text = ""
 	}
-	c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, usageZone())))
+	c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, serverZone())))
 	if c.MemoryContext != nil {
 		at := in.Event.OccurredAt.UTC().Truncate(time.Millisecond)
 		c.MemoryContext.ObservedAt = &at

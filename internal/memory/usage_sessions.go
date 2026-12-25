@@ -695,6 +695,7 @@ func usageTZ(v string) (*time.Location, bool) {
 	return time.FixedZone("", m*60), true
 }
 
+// usageZone cuts the usage days: the collector on every computer counts them in Korean time (usage_index.go).
 func usageZone() *time.Location {
 	if z, err := time.LoadLocation("Asia/Seoul"); err == nil {
 		return z

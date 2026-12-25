@@ -10,7 +10,7 @@ import (
 )
 
 func TestWithoutTimePhrase(t *testing.T) {
-	now := time.Date(2026, 12, 23, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, usageZone())
 	for query, want := range map[string]string{
 		"이번 주 배포": "배포", "지난주에 난 장애": "난 장애", "작년 말에는 배포를": "말에는 배포를", "Last week's Release notes": "s Release notes",
 		"지난 3개월 동안 출시한 버전": "출시한 버전", "10월부터 11월까지 있었던 장애": "있었던 장애", "11월에 무슨 장애": "무슨 장애", "어제": "",
@@ -24,7 +24,7 @@ func TestWithoutTimePhrase(t *testing.T) {
 
 // A question about a whole period has no topic; one about something in it does.
 func TestPeriodQuestionTopic(t *testing.T) {
-	now := time.Date(2026, 12, 23, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, usageZone())
 	topic := func(query string) []string {
 		w, ok := parseTimeIntent(query, "", now)
 		if !ok {
@@ -65,7 +65,7 @@ func TestPeriodQuestionAnswersItsTopic(t *testing.T) {
 			f := newFixture(t)
 			use(t, f)
 			src := f.source()
-			noon := time.Date(2026, 12, 23, 12, 0, 0, 0, recallLocation(""))
+			noon := time.Date(2026, 12, 23, 12, 0, 0, 0, usageZone())
 			f.svc.RecallNow = func() time.Time { return noon }
 			save := func(id, text string, at time.Time) {
 				r := Record{ID: id, Scope: scopeA, Kind: "fact", Text: text, Status: "active", ApprovedBy: "human", Revision: 1, Sources: refs(src), CreatedAt: at.UTC(), UpdatedAt: at.UTC()}

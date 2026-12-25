@@ -291,7 +291,7 @@ func (j *FileExtractJob) zone() *time.Location {
 	if z, err := time.LoadLocation(j.Zone); j.Zone != "" && err == nil {
 		return z
 	}
-	return usageZone()
+	return serverZone()
 }
 
 // refTime is when the item's text was written: its timestamp, else now.

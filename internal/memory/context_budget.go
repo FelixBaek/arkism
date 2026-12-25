@@ -163,14 +163,15 @@ func packHit(h Hit) packedHit {
 		Derived: h.Derived, SourceURL: h.SourceURL, SourceTraces: h.SourceTraces, Entities: h.Entities, Attachments: h.Attachments, SourceFacts: h.SourceFacts,
 		TrustLevel: h.TrustLevel, Authority: h.Authority,
 	}
-	// Event days are cut in the server's zone, whatever zone the reader is in.
-	day := func(t time.Time) string { return t.In(recallLocation("")).Format(time.DateOnly) }
 	if o := h.Occurred; o != nil && !o.From.IsZero() {
-		out.Happened = day(o.From)
-		if last := day(o.To.Add(-time.Nanosecond)); last > out.Happened {
+		first, last := occurredDays(o)
+		out.Happened = first
+		if last > first {
 			out.Happened += "/" + last
 		}
 	}
+	zone := serverZone()
+	day := func(t time.Time) string { return t.In(zone).Format(time.DateOnly) }
 	if at := cmp.Or(h.CollectedAt, h.CreatedAt); at != nil {
 		out.Saved = day(*at)
 	}

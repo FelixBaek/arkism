@@ -586,8 +586,8 @@ wiki. What a person approves and how is described in
     call), `extraction_mission` (sent apart from `extraction_instructions`),
     `extraction_chunk_size` (500-12000, default 6000), named
     `extraction_strategies` with `extraction_default_strategy`, and
-    `default_timezone` (relative dates of extracted text are now read in it,
-    the server's zone when unset). `extract_causal: true` is opt-in because
+    `default_timezone` (relative dates of extracted text and time words in a
+    search are read in it; when unset, in the server's `TZ`, else Asia/Seoul). `extract_causal: true` is opt-in because
     the model returns more: causes between claims of one chunk become causal
     link candidates, reviewable after a person approved both claims. Extracted
     claims now show `fact_type` (`experience` for kind `episodic`, else

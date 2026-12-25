@@ -8,7 +8,7 @@ import (
 // Ordinary queries with no time meaning, in many languages, must not get a time window
 // from the CLDR fallback (nor from the hand-tuned rules).
 func TestParseTimeIntentNoFalsePositivesAcrossLanguages(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	corpus := []string{
 		// English
 		"how do we configure the database pool size", "top 10 errors in the payment service", "chapter 3 summary of the design doc",

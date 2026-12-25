@@ -128,12 +128,12 @@ func (t *recallTrace) drop(stage string) {
 }
 
 // timeWindow is the temporal lane's window: the request's temporal_window, else the
-// query's time words read at the search clock in the request's timezone.
+// query's time words read at the search clock in the reader's zone.
 func (in SearchInput) timeWindow(now time.Time) (timeWindow, bool) {
 	if w := in.TemporalWindow; w != nil {
 		return timeWindow{From: w.From, To: w.To, Phrase: "temporal_window"}, true
 	}
-	return parseTimeIntent(in.Query, in.locale, now.In(recallLocation(in.Timezone)))
+	return parseTimeIntent(in.Query, in.locale, now.In(in.zone()))
 }
 
 // Explicit windows are a bounded additive recall lane, not a filter or a guess
