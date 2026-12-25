@@ -17,7 +17,14 @@ const change = (id, action, o = {}) => ({ id, revision: 1, created_at: ago(1), m
 const doubt = (id, maintenance) => ({ id, revision: 1, created_at: ago(1), maintenance });
 const pair = (id, type, keep, retire) => doubt(id, { type, reason: type === "contradiction" ? "newer_replaces_older" : "same_meaning", keep: { id: keep, revision: 1 }, retire: { id: retire, revision: 1 } });
 
-const none = () => ({ candidates: [], conflicted: [], maintenance: [], merges: [], notes: false });
+// two saved memories a person marked as contradicting: the relation, and its two members (null: deleted since)
+const marked = (id, first, second, hold = "both") => {
+  const at = [`${id}-1`, `${id}-2`], held = [hold !== "second", hold !== "first"];
+  return { hold, relation: { id, revision: 4, status: "active", text: `이유 ${id}`, created_at: ago(1), conflict: { hold }, relations: at.map((m) => ({ collection: "memories", id: m, revision: 3 })) },
+    members: [first, second].map((m, i) => m && { id: at[i], revision: 3, kind: "decision", status: held[i] ? "conflicted" : "active", conflict_id: id, approved_by: "management:owner", tags: [], text: `기억 ${at[i]}`, ...m }) };
+};
+
+const none = () => ({ candidates: [], conflicted: [], pairs: [], maintenance: [], merges: [], notes: false });
 let waits = none();
 // [method, path prefix or RegExp, answer(args)], asked before `waits` and the preview server
 const routes = [];
@@ -29,6 +36,9 @@ function serve(a) {
   if (a.method !== "GET") return null;
   if (/^\/v1\/memory_candidates\?.*status=candidate/.test(a.path)) return page(waits.candidates);
   if (/^\/v1\/memory_candidates\?.*status=conflicted/.test(a.path)) return page(waits.conflicted);
+  if (/^\/v1\/memories\?.*status=conflicted/.test(a.path)) return page(waits.pairs.flatMap((p) => p.members).filter((m) => m?.status === "conflicted"));
+  const named = a.path.match(/^\/v1\/(memories|memory_relations)\/([^/?]+)\?/), pair = named && waits.pairs.find((p) => named[2].startsWith(p.relation.id));
+  if (pair) { const found = named[1] === "memories" ? pair.members.find((m) => m?.id === named[2]) : pair.relation; return found ? ok(found) : fail(404, "not_found"); }
   if (a.path.startsWith("/v1/maintenance_proposals?")) return page(waits.maintenance);
   if (a.path.startsWith("/v1/merge_proposals?")) return page(waits.merges);
   if (!waits.notes && /^\/v1\/(digests|observations|mental-models|causal-links)\?.*status=(candidate|proposed)/.test(a.path)) return page([]);
@@ -286,6 +296,77 @@ test("서로 다른 기억: both texts side by side and three answers; 둘 다 �
   assert.deepEqual([last(review("g4")).action, last(review("g4")).reason_code], ["reject", "wrong"]);
   assert.deepEqual([last("/v1/memories/m6/transition").status, last("/v1/memories/m6/transition").reason_code, last("/v1/memories/m6/transition").expected_revision], ["rejected", "wrong", 2]);
   for (const o of [...off, ...took]) o();
+});
+
+test("서로 다른 기억: two saved memories a person marked wait as one card, and the answer names their relation", async () => {
+  const older = { created_at: ago(9) }, newer = { created_at: ago(2) }, path = "/v1/memories/conflicts";
+  const settles = (id) => route("POST", path, (a) => { assert.equal(JSON.parse(a.body).conflict_id, id); waits.pairs = waits.pairs.filter((p) => p.relation.id !== id); return ok({ status: "resolved" }); });
+  const pairs = [marked("ra", newer, older), marked("rb", older, newer), marked("rc", older, newer), marked("rd", older, newer), marked("re", older, newer, "second"),
+    marked("rf", { created_at: ago(9), effective_at: ago(1) }, newer)];
+  // one side is a waiting correction (its card is on the list of those), and one relation is settled already
+  const other = marked("rg", older, newer); other.relation.relations[1].collection = "memory_candidates";
+  const past = marked("rh", older, newer); past.relation.status = "resolved";
+  await show({ conflicted: [clash("rz-c", "rz")], pairs: [...pairs, other, past] });
+  assert.equal(chips()[0], "서로 다른 기억7", "corrections and marked pairs are counted together");
+  assert.deepEqual(ids(), ["rz-c", "ra", "rb", "rc", "rd", "re", "rf"]);
+  assert.deepEqual(labels("ra"), ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]);
+  const texts = (id) => [...card(id).querySelectorAll(".rv-quote p")].map(text);
+  assert.deepEqual(texts("ra"), ["기억 ra-1", "기억 ra-2"], "the newer one is above");
+  assert.deepEqual(texts("rb"), ["기억 rb-2", "기억 rb-1"]);
+  assert.deepEqual(texts("rf"), ["기억 rf-1", "기억 rf-2"], "by the day it holds from");
+  assert.match(text(card("ra")), /서로 다른 기억.*서로 달라요.*두 기억을 모두 쓰지 않아요/s); assert.match(text(card("re")), /한쪽만 써요/);
+  assert.match(text(await unfold("ra")), /이유이유 ra/);
+  // refused first: the card is back, with a plain sentence
+  let off = route("POST", path, () => fail(409, "revision_conflict"));
+  await press(card("ra"), "위쪽만 남기기", 120); off();
+  assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/); assert.ok(card("ra"));
+  for (const [id, label, resolution] of [["ra", "위쪽만 남기기", "first_supersedes_second"], ["rb", "위쪽만 남기기", "second_supersedes_first"], ["rc", "아래쪽만 남기기", "first_supersedes_second"], ["re", "둘 다 두기", "keep_both"]]) {
+    off = settles(id);
+    await press(card(id), label, 120); off();
+    const { scope, ...sent } = last(path);
+    assert.deepEqual(sent, { memories: marked(id).relation.relations, action: "resolve", conflict_id: id, expected_revision: 4, resolution, reason: "Arkism 앱에서 사용자가 선택" });
+    assert.deepEqual(scope, home.state.scope);
+    assert.ok(!card(id));
+  }
+  await unfold("rd");
+  await press(card("rd"), "둘 다 지우기");
+  const why = () => card("rd").querySelector(".del-reason");
+  await press(why(), "사실과 다름"); app.dom.type(why().querySelector("textarea"), "둘 다 예전 요금");
+  off = settles("rd");
+  await press(why(), "지우기", 120); off();
+  assert.deepEqual([last(path).resolution, last(path).reason], ["reject_both", "사실과 다름: 둘 다 예전 요금"]);
+  assert.match(notice(), /둘 다 지웠어요/);
+});
+
+test("서로 다른 기억: when one of a marked pair was deleted, the other is still asked about", async () => {
+  const path = "/v1/memories/conflicts";
+  await show({ pairs: [marked("la", { created_at: ago(9) }, null), marked("lb", null, { created_at: ago(2) }), marked("lc", { created_at: ago(9) }, null)] });
+  assert.deepEqual(ids(), ["la", "lb", "lc"]);
+  for (const id of ids()) { assert.deepEqual(labels(id), ["지우기", "계속 쓰기"]); assert.match(text(card(id)), /다른 한쪽은 지워졌어요/); }
+  for (const [id, resolution] of [["la", "keep_first"], ["lb", "keep_second"]]) {
+    const off = route("POST", path, () => { waits.pairs = waits.pairs.filter((p) => p.relation.id !== id); return ok({}); });
+    await press(card(id), "계속 쓰기", 120); off();
+    assert.equal(last(path).resolution, resolution); assert.equal(notice(), "이 기억을 계속 써요."); assert.ok(!card(id));
+  }
+  const before = posted(path).length;
+  await press(card("lc"), "지우기");
+  assert.equal(posted(path).length, before, "asks why first");
+  const box = () => card("lc").querySelector(".del-reason");
+  await press(box(), "오래된 기억"); await press(box(), "지우기", 120);
+  assert.deepEqual([last(path).resolution, last(path).reason], ["reject_both", "오래된 기억"]);
+});
+
+test("a saved memory that waits for a choice opens the card of its pair", async () => {
+  const pairs = [marked("oa", { created_at: ago(9) }, { created_at: ago(2) }), marked("ob", { created_at: ago(9) }, { created_at: ago(2) }, "second")];
+  await show({ candidates: [cand("oc")], pairs });
+  assert.deepEqual(ids(), ["oc"]);
+  home.openRecord(pairs[1].members[1]); await app.settle(80); // held back: named by a search answer or a relation
+  assert.deepEqual(ids(), ["ob", "oa"], "its pair comes first");
+  await show({ candidates: [cand("oc")], pairs });
+  home.openRecord(pairs[1].members[0]); await app.settle(200); // the one still in use opens in 기억, and 고치기 asks for the choice first
+  await press(app.$("#detail"), "고치기", 120);
+  assert.deepEqual(ids().slice(0, 1), ["ob"]);
+  assert.match(notice(), /먼저 정할 내용이 있어요/);
 });
 
 test("정리 제안: keep either one or both; 둘 다 지우기 needs a reason, and an older server is told apart", async () => {

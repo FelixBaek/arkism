@@ -6195,7 +6195,12 @@
  "실행기 시간대": "múi giờ của trình chạy",
  "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Trình chạy mô hình trên máy chủ đang tắt. Vui lòng chạy arkism crew providers watch trên máy chủ.",
  "결과 글": "Văn bản kết quả",
- "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Để trống thì kết quả của bước trước được trả về nguyên văn. Nếu bạn viết nội dung, kết quả sẽ được thêm vào sau đó."
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Để trống thì kết quả của bước trước được trả về nguyên văn. Nếu bạn viết nội dung, kết quả sẽ được thêm vào sau đó.",
+ "정할 때까지 AI는 두 기억을 모두 쓰지 않아요.": "AI không dùng cả hai ký ức cho đến khi bạn quyết định.",
+ "정할 때까지 AI는 한쪽만 써요.": "AI chỉ dùng một trong hai cho đến khi bạn quyết định.",
+ "다른 한쪽은 지워졌어요. 남은 기억을 계속 쓸까요?": "Ký ức kia đã bị xóa. Tiếp tục dùng ký ức còn lại?",
+ "계속 쓰기": "Tiếp tục dùng",
+ "이 기억을 계속 써요.": "Ký ức này vẫn được dùng."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

@@ -7501,7 +7501,12 @@ Object.assign(window.ArkismI18nEN.strings, {
   "실행기 시간대": "runner's time zone",
   "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "The server's model runner is off. Start arkism crew providers watch on the server.",
   "결과 글": "Result text",
-  "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Leave empty to return the previous step's result as is. If you write a text, the result is added after it." });
+  "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Leave empty to return the previous step's result as is. If you write a text, the result is added after it.",
+  "정할 때까지 AI는 두 기억을 모두 쓰지 않아요.": "The AI uses neither memory until you decide.",
+  "정할 때까지 AI는 한쪽만 써요.": "The AI uses only one of them until you decide.",
+  "다른 한쪽은 지워졌어요. 남은 기억을 계속 쓸까요?": "The other one was deleted. Keep using this memory?",
+  "계속 쓰기": "Keep using it",
+  "이 기억을 계속 써요.": "This memory stays in use." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

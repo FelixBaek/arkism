@@ -6195,7 +6195,12 @@
  "실행기 시간대": "Zeitzone des Runners",
  "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Der Modell-Runner auf dem Server ist aus. Bitte starte arkism crew providers watch auf dem Server.",
  "결과 글": "Ergebnistext",
- "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Leer lassen, um das Ergebnis des vorherigen Schritts unverändert zurückzugeben. Wenn du einen Text schreibst, wird das Ergebnis dahinter angefügt."
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Leer lassen, um das Ergebnis des vorherigen Schritts unverändert zurückzugeben. Wenn du einen Text schreibst, wird das Ergebnis dahinter angefügt.",
+ "정할 때까지 AI는 두 기억을 모두 쓰지 않아요.": "Die KI nutzt keine der beiden Erinnerungen, bis du dich entscheidest.",
+ "정할 때까지 AI는 한쪽만 써요.": "Die KI nutzt nur eine davon, bis du dich entscheidest.",
+ "다른 한쪽은 지워졌어요. 남은 기억을 계속 쓸까요?": "Die andere wurde gelöscht. Diese Erinnerung weiter nutzen?",
+ "계속 쓰기": "Weiter nutzen",
+ "이 기억을 계속 써요.": "Diese Erinnerung wird weiter genutzt."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

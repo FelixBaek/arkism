@@ -15,6 +15,7 @@ import { readSSH } from "./modules/storage.mjs";
 import { createAppApi, loadFailure } from "./modules/appApi.mjs";
 import { createMemoryPaging } from "./modules/memoryPaging.mjs";
 import { createMemoryList } from "./modules/memoryList.mjs";
+import { readPairs, pairChoice, CONFLICT_REASON } from "./modules/memoryPairs.mjs";
 import { createSkillViews, skillInRepo } from "./modules/skillViews.mjs";
 import { createImageViews } from "./modules/imageViews.mjs";
 import { createDesignViews } from "./modules/designViews.mjs";
@@ -37,7 +38,7 @@ export function startApp() {
   const web = isWebMode(location, tauri); // served by memoryd under /app/: the API is this origin
   const store = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (_) { /* storage off: ask again next time */ } };
   const stored = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };
-  const emptyData = () => ({ memories: [], candidates: [], conflicted: [], maintenance: [], skills: [], prompts: [], designSystems: [], tools: null, crew: [] });
+  const emptyData = () => ({ memories: [], candidates: [], conflicted: [], pairs: [], maintenance: [], skills: [], prompts: [], designSystems: [], tools: null, crew: [] });
   const state = createAppState({
     // Build-time defaults come from the desktop shell (app_defaults); a plain browser keeps these.
     defaults: { server: "http://127.0.0.1:8091", ssh_host: "localhost", updates: false, local: false, web },
@@ -632,10 +633,11 @@ export function startApp() {
       const usageReq = appApi.request(`/v1/skills/usage?${appApi.query({ days: 60 })}`).then((r) => new Map((r.items || []).map((u) => [u.skill_id, u])), () => null);
       // Each list fails on its own and keeps its empty rows; only the memory list fails the whole load.
       const listErrors = {}, settle = (name, req, empty) => req.catch((e) => { listErrors[name] = loadFailure(e); return empty; });
-      const [memories, candidates, conflicted, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash] = await Promise.all([
+      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash] = await Promise.all([
         memoryPaging.memoryPages.load(memoryPaging.memoryKey()),
         canReview ? settle("candidates", collectionPaging.read("candidates"), []) : [],
         canReview ? settle("conflicted", collectionPaging.read("conflicted"), []) : [],
+        canReview ? settle("conflicted", loadPairs(), []) : [],
         canReview ? loadMaintenance() : [],
         settle("skills", collectionPaging.read("skills", true), []),
         settle("prompts", appApi.request(`/v1/prompts?${appApi.query()}`).then((r) => r.items || []), []),
@@ -647,7 +649,7 @@ export function startApp() {
       ]);
       if (g !== state.connection.generation) return;
       skillDataOwner = loadingSkillsFor;
-      state.data = { memories, candidates, conflicted, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash };
+      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash };
       window.ArkismPerf?.note("load.all", performance.now() - t0, memories.length);
       void memoryPaging.hydrateMaintenance(g);
       state.loading = false;
@@ -730,7 +732,7 @@ export function startApp() {
 
   const syncVisible = createVisibleSync({
     state, memoryPaging, collectionPaging, catalogQuery, request: appApi.request, query: appApi.query,
-    loadTools: () => toolViews.loadTools(), loadUsage, render,
+    loadTools: () => toolViews.loadTools(), loadUsage, loadPairs: () => loadPairs(), render,
     get digests() { return digests; },
     panels: () => ({ relations, traits, reflections }),
     invalidateVersions: () => { versionsLoading = -1; }
@@ -1079,6 +1081,7 @@ export function startApp() {
   function loadMaintenance() {
     return appApi.request(`/v1/maintenance_proposals?${appApi.query({ status: "open" })}`).then((r) => r.items || [], () => []);
   }
+  const loadPairs = () => readPairs(appApi.request, appApi.query);
   const TIDY_REASON = {
     same_meaning: "두 기억이 같은 말을 해요. 하나만 있어도 에이전트가 똑같이 알아요.",
     more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.",
@@ -1109,7 +1112,9 @@ export function startApp() {
     let refused = false;
     const ran = await memoryList.reviewOnce(t.p.id, async () => {
       try {
-        await appApi.request(`/v1/maintenance_proposals/${encodeURIComponent(t.p.id)}/decide`, { method: "POST",
+        const why = [fields.reason_code && window.ArkismDeleteReason.label(fields.reason_code), fields.reason].filter(Boolean).join(": ");
+        if (t.p.relations) await appApi.request("/v1/memories/conflicts", { method: "POST", body: JSON.stringify({ scope: state.scope, ...pairChoice(t, decision), reason: why || CONFLICT_REASON }) });
+        else await appApi.request(`/v1/maintenance_proposals/${encodeURIComponent(t.p.id)}/decide`, { method: "POST",
           body: JSON.stringify({ scope: state.scope, expected_revision: t.p.revision, decision, ...fields }) });
       } catch (e) { // invalid_request: an older server without this decision (forget_both)
         if (e.message !== "invalid_request") throw e;
@@ -1146,8 +1151,8 @@ export function startApp() {
     crew: "FLOW 목록을 불러오지 못했어요", prompts: "프롬프트 목록을 불러오지 못했어요", designSystems: "디자인 시스템 목록을 불러오지 못했어요" };
   // A paged server list as a count (#465): its server total while more pages wait, "N+" without one, "—" when the list failed.
   function listCount(name, total) {
-    const more = !!collectionPaging.snapshot(name).cursor;
-    return serverCount(state.listErrors[name] || state.loadError ? null : state.data[name], { more, total: more ? total : null });
+    const more = !!collectionPaging.snapshot(name).cursor, rows = name === "conflicted" ? [...state.data.conflicted, ...state.data.pairs] : state.data[name];
+    return serverCount(state.listErrors[name] || state.loadError ? null : rows, { more, total: more ? total : null });
   }
   // Memories to look at again: the server's idle total, else the loaded rows ("N+" while more pages wait); "…" until use counts load, "—" when they failed.
   const idleCount = () => serverCount(state.usageFailed || state.loadError ? null : state.usageDone ? state.data.memories.filter(idle) : undefined,
@@ -1658,6 +1663,7 @@ export function startApp() {
     get catalogQuery() { return catalogQuery; },
     get virtualList() { return virtualList; },
     get loadMaintenance() { return loadMaintenance; },
+    get loadPairs() { return loadPairs; },
     get markSelected() { return markSelected; },
     get matches() { return matches; },
     get memoryKey() { return memoryPaging.memoryKey; },
@@ -2198,8 +2204,9 @@ export function startApp() {
   const pages = window.ArkismPages({ state, skillPrefs, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
     request: appApi.request, reloadTools: async () => { await toolViews.refreshTools(); toolViews.pollTools(); }, assist: (...a) => crew.assist(...a), privacyGroup: () => privacy.settingsGroup() });
   // A record another screen names: one that still waits for a decision opens as the first card of 검토, a saved one in 기억.
+  // A saved memory that is held back (approved_by) is asked about together with the other one, by the id of their relation.
   function openIntelligenceRecord(record) {
-    if (["candidate", "conflicted"].includes(record.status)) { go("todo", record.conflict_id ? "conflict" : "new", record); return; }
+    if (["candidate", "conflicted"].includes(record.status)) { go("todo", record.conflict_id ? "conflict" : "new", (record.approved_by && record.conflict_id) || record); return; }
     // The record may be beyond the first list page. Keep the freshly checked revision.
     state.data.memories = [record, ...state.data.memories.filter(item => item.id !== record.id)];
     state.query = ""; $("#search").value = "";

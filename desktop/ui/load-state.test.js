@@ -96,7 +96,7 @@ test("#465 conflicted: a failed conflict list is named on Home, a partial one re
   assert.ok(!/(부딪힘|서로 다른 기억) 0/.test(text(app.$("#table"))));
   answer = () => page([{ id: "k9", text: "two sides", status: "conflicted", kind: "user", created_at: ago(2) }], "more");
   await reload(); await home();
-  assert.match(text(app.$("#table")), /서로 다른 기억1\+/);
+  assert.match(text(app.$("#table")), /서로 다른 기억2\+/, "the one of this page and the marked pair of the preview");
 }));
 
 test("#187: a failed conflict list cannot prove an extraction stall", withRoutes(async (add) => {

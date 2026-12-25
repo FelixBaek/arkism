@@ -49,7 +49,7 @@ function setup(overrides = {}) {
     notice: (m) => notices.push(m), failNotice: (e, a, b) => notices.push(b), stateNotice: (k, _, o) => notices.push(o.text),
     collectionPaging: { read: async (n) => state.data[n] },
     memoryPages: { refresh: async () => state.data.memories }, memoryKey: () => "k",
-    loadMaintenance: async () => "maint", memoryResults: { reset: () => log.push("resetResults") },
+    loadMaintenance: async () => "maint", loadPairs: async () => ["pair"], memoryResults: { reset: () => log.push("resetResults") },
     hydrateMaintenance: () => log.push("hydrate"), loadMemoryTotals: () => log.push("totals"),
     // app.js idleCount: every row is loaded here, so a count is the rows' length
     idleCount: () => { const n = state.data.memories.filter(deps.idle).length; return { state: "loaded", n, min: n, text: String(n) }; },
@@ -232,11 +232,11 @@ test("reloadMemories never fails: a list that does not load keeps its rows and t
   deps.catalogQuery.refreshVisible = async () => { throw new Error("offline"); };
   state.data.conflicted = ["kept"]; state.data.memories = ["kept too"];
   await api.reloadMemories();
-  assert.deepEqual([state.data.candidates, state.data.conflicted, state.data.memories, state.data.maintenance], [["fresh"], ["kept"], ["kept too"], "maint"]);
+  assert.deepEqual([state.data.candidates, state.data.conflicted, state.data.pairs, state.data.memories, state.data.maintenance], [["fresh"], ["kept"], ["pair"], ["kept too"], "maint"]);
   assert.ok(env.log.includes("render:undefined"), "the screen is drawn again all the same");
-  deps.loadMaintenance = async () => { throw new Error("offline"); };
+  deps.loadMaintenance = deps.loadPairs = async () => { throw new Error("offline"); };
   await api.reloadMemories();
-  assert.equal(state.data.maintenance, "maint");
+  assert.deepEqual([state.data.maintenance, state.data.pairs], ["maint", ["pair"]]);
   // an answer that arrives after the server was changed is dropped
   deps.loadMaintenance = async () => { deps.generation++; return "late"; };
   await api.reloadMemories();

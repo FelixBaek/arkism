@@ -6195,7 +6195,12 @@
  "실행기 시간대": "fuso horário do executor",
  "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "O executor de modelos do servidor está desligado. Inicie arkism crew providers watch no servidor.",
  "결과 글": "Texto do resultado",
- "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Deixe em branco para devolver o resultado da etapa anterior como está. Se você escrever um texto, o resultado é acrescentado depois dele."
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Deixe em branco para devolver o resultado da etapa anterior como está. Se você escrever um texto, o resultado é acrescentado depois dele.",
+ "정할 때까지 AI는 두 기억을 모두 쓰지 않아요.": "A IA não usa nenhuma das duas memórias até você decidir.",
+ "정할 때까지 AI는 한쪽만 써요.": "A IA usa só uma delas até você decidir.",
+ "다른 한쪽은 지워졌어요. 남은 기억을 계속 쓸까요?": "A outra foi apagada. Continuar usando esta memória?",
+ "계속 쓰기": "Continuar usando",
+ "이 기억을 계속 써요.": "Esta memória continua em uso."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

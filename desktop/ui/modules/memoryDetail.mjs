@@ -166,7 +166,8 @@ export function createMemoryDetail(deps) {
   function waitingFirst(m) {
     if (!m?.conflict_id) return false;
     document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // 기억 지도 opens 고치기 over itself
-    deps.go("todo", "conflict", [...deps.state.data.conflicted, ...deps.state.data.candidates].find((c) => c.conflict_id === m.conflict_id));
+    const { conflicted, candidates, pairs } = deps.state.data;
+    deps.go("todo", "conflict", [...conflicted, ...candidates].find((c) => c.conflict_id === m.conflict_id) || pairs.find((t) => t.p.id === m.conflict_id)?.p.id);
     deps.notice("이 기억에는 먼저 정할 내용이 있어요. 어느 쪽이 맞는지 고른 뒤에 고칠 수 있어요.");
     return true;
   }
