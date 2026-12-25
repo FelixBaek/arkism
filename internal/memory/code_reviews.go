@@ -219,7 +219,7 @@ func (s *Service) ReportCodeReviews(ctx context.Context, token string, in CodeRe
 	if err := noSecrets(in); err != nil {
 		return Record{}, err
 	}
-	if _, err := s.authorize(ctx, token, "write:"+colAgentTools, in.Scope, codeReviewsID(in.Scope), ""); err != nil {
+	if _, err := s.authorizeHost(ctx, token, "write:"+colAgentTools, in.Scope, codeReviewsID(in.Scope)); err != nil {
 		return Record{}, err
 	}
 	return s.updateCodeReviews(ctx, in.Scope, func(doc *CodeReviews, now time.Time) error {

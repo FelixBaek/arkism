@@ -102,7 +102,7 @@ func (s *Service) AgentToolLoginStep(ctx context.Context, token, id string, in A
 	if err := noSecrets(in.Error); err != nil {
 		return Record{}, err
 	}
-	d, err := s.authorize(ctx, token, "write:"+colAgentTools, in.Scope, agentToolsID, "")
+	d, err := s.authorizeHost(ctx, token, "write:"+colAgentTools, in.Scope, agentToolsID)
 	if err != nil {
 		return Record{}, err
 	}

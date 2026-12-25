@@ -1506,11 +1506,11 @@ export class ArkismClient {
   postV1AuthOidcStart(body: { "redirect_uri": string; "code_challenge": string }): Promise<{ "authorization_url": string; "state": string }> {
     return this.request("POST", `/v1/auth/oidc/start`, undefined, body);
   }
-  /** GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches */
+  /** GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches (agents do not see auth_url and callback) */
   getV1AgentTools(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/agent_tools`, query, undefined);
   }
-  /** POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied */
+  /** POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied (human or service principals only) */
   postV1AgentTools(body: (WireRequestAgentToolsReport)): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools`, undefined, body);
   }
@@ -1814,11 +1814,11 @@ export class ArkismClient {
   postV1DiscordSettings(body: (WireRequestDiscordSettingsInput)): Promise<unknown> {
     return this.request("POST", `/v1/discord/settings`, undefined, body);
   }
-  /** GET /v1/discord/handoff — Host only (handoff:discord): every live bot, each token once, and settings */
-  getV1DiscordHandoff(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<unknown> {
-    return this.request("GET", `/v1/discord/handoff`, query, undefined);
+  /** GET /v1/discord/handoff — Host only (handoff:discord, human or service principals): every live bot, each token once, and settings */
+  getV1DiscordHandoff(): Promise<unknown> {
+    return this.request("GET", `/v1/discord/handoff`, undefined, undefined);
   }
-  /** POST /v1/discord/report — Host only (handoff:discord): a bot's state, guilds, channels, missing permissions and posted meeting seqs */
+  /** POST /v1/discord/report — Host only (handoff:discord, human or service principals): a bot's state, guilds, channels, missing permissions and posted meeting seqs */
   postV1DiscordReport(body: (WireRequestDiscordReport)): Promise<unknown> {
     return this.request("POST", `/v1/discord/report`, undefined, body);
   }
@@ -1826,11 +1826,11 @@ export class ArkismClient {
   getV1Providers(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/providers`, query, undefined);
   }
-  /** POST /v1/providers — Host runner report (handoff:providers) */
+  /** POST /v1/providers — Host runner report (handoff:providers, human or service principals) */
   postV1Providers(body: (WireRequestProvidersReport)): Promise<unknown> {
     return this.request("POST", `/v1/providers`, undefined, body);
   }
-  /** GET /v1/providers/handoff — Pending requests for the host runner (handoff:providers); each typed key is handed out once and never stored */
+  /** GET /v1/providers/handoff — Pending requests for the host runner (handoff:providers, human or service principals); each typed key is handed out once and never stored */
   getV1ProvidersHandoff(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
     return this.request("GET", `/v1/providers/handoff`, query, undefined);
   }

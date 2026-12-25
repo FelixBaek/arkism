@@ -616,11 +616,11 @@ class ArkismClient(BaseClient):
         return self.request("POST", "/v1/auth/oidc/start", None, body)
 
     def get_v1_agent_tools(self, query=None):
-        """GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches"""
+        """GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches (agents do not see auth_url and callback)"""
         return self.request("GET", "/v1/agent_tools", query, None)
 
     def post_v1_agent_tools(self, body=None):
-        """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied"""
+        """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied (human or service principals only)"""
         return self.request("POST", "/v1/agent_tools", None, body)
 
     def post_v1_agent_tools_requests(self, body=None):
@@ -923,12 +923,12 @@ class ArkismClient(BaseClient):
         """POST /v1/discord/settings — Discord settings (human)"""
         return self.request("POST", "/v1/discord/settings", None, body)
 
-    def get_v1_discord_handoff(self, query=None):
-        """GET /v1/discord/handoff — Host only (handoff:discord): every live bot, each token once, and settings"""
-        return self.request("GET", "/v1/discord/handoff", query, None)
+    def get_v1_discord_handoff(self):
+        """GET /v1/discord/handoff — Host only (handoff:discord, human or service principals): every live bot, each token once, and settings"""
+        return self.request("GET", "/v1/discord/handoff", None, None)
 
     def post_v1_discord_report(self, body=None):
-        """POST /v1/discord/report — Host only (handoff:discord): a bot's state, guilds, channels, missing permissions and posted meeting seqs"""
+        """POST /v1/discord/report — Host only (handoff:discord, human or service principals): a bot's state, guilds, channels, missing permissions and posted meeting seqs"""
         return self.request("POST", "/v1/discord/report", None, body)
 
     def get_v1_providers(self, query=None):
@@ -936,11 +936,11 @@ class ArkismClient(BaseClient):
         return self.request("GET", "/v1/providers", query, None)
 
     def post_v1_providers(self, body=None):
-        """POST /v1/providers — Host runner report (handoff:providers)"""
+        """POST /v1/providers — Host runner report (handoff:providers, human or service principals)"""
         return self.request("POST", "/v1/providers", None, body)
 
     def get_v1_providers_handoff(self, query=None):
-        """GET /v1/providers/handoff — Pending requests for the host runner (handoff:providers); each typed key is handed out once and never stored"""
+        """GET /v1/providers/handoff — Pending requests for the host runner (handoff:providers, human or service principals); each typed key is handed out once and never stored"""
         return self.request("GET", "/v1/providers/handoff", query, None)
 
     def post_v1_providers_cli_update(self, body=None):
