@@ -179,6 +179,25 @@ func TestBackendStepSendsOnlyANamedModel(t *testing.T) {
 	}
 }
 
+// Every item of a loop is an external task of its own, also when the loop runs again: under one key the host runner
+// would answer them all with the first item's task.
+func TestLoopOverABackendStepUsesAKeyPerItem(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("list", "code", "lang", "sh", "code", `echo '{"items":["가","나"]}'`),
+		node("each", "loop", "path", "items", "concurrency", "2"), node("a", "ai", "backend", "mine", "access", "read", "goal", "{{in}}"),
+		node("again", "code", "lang", "sh", "code", `echo '{"ok":false}'`), node("end", "end")},
+		Edges: []Edge{edge("start", "list"), edge("list", "each"), edge("each", "a"), edge("a", "again"), edge("again", "end", "pass"), back("again", "list", "fail", 1)}}
+	e := testEngine(t, newFakeStore(wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", nil)
+	keys := map[string]string{}
+	for _, s := range specs(t, log) {
+		keys[s.Run["key"]] = s.Task
+	}
+	if r.State.Nodes["each"].Runs != 2 || len(keys) != 4 {
+		t.Fatalf("two items in two rounds are four tasks: %v %v", statuses(r), keys)
+	}
+}
+
 // The run record keeps each backend step's trace (names and ids only), done or failed, and a step's start marks it so
 // Discord can tell a long external step from a stuck run.
 func TestBackendStepTraceOnRunRecord(t *testing.T) {
