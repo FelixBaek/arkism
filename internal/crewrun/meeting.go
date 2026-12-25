@@ -235,6 +235,9 @@ func (e *Engine) PollMeetings(ctx context.Context) error {
 		if m.Status == "waiting" || terminalMeeting(m.Status) {
 			continue
 		}
+		if e.heldByStep(ctx, r.ID) {
+			continue
+		}
 		// A live lease is another engine's (or this one's, already driving).
 		if m.Status != "pending" && m.LeaseUntil != nil && m.LeaseUntil.After(now) && !e.driving("m:"+r.ID) {
 			continue
@@ -277,6 +280,8 @@ type meetingExec struct {
 	observationTeamRevision int64
 	observationSnapshotRead bool
 	contextReceipts         *meetingContextReceiptState
+	// unsure: a write may have been stored although its answer was lost.
+	unsure bool
 	// lastSave: the save that ends the drive is tried once.
 	lastSave bool
 }
@@ -304,7 +309,9 @@ func (e *Engine) DriveMeeting(ctx context.Context, id string) error {
 		return e.driveFlowMeeting(ctx, rec)
 	}
 	x := &meetingExec{e: e, base: rec, m: cloneMeeting(rec.Meeting), lease: e.meetingLease()}
-	return x.drive(ctx)
+	err = x.drive(ctx)
+	e.changeStepMeeting(id, func(s *stepMeeting) { s.lease = x.base.Meeting.LeaseUntil })
+	return err
 }
 
 func (x *meetingExec) drive(ctx context.Context) error {
@@ -351,21 +358,21 @@ func noteKey(n MeetingNote) string { b, _ := json.Marshal(n); return string(b) }
 // base (new notes, a stop) and tries again; a meeting finished elsewhere ends the drive. While the
 // server is away it waits: the turns not saved yet are paid for.
 func (x *meetingExec) save(ctx context.Context) error {
-	wait, unsure := meetingSaveWait, false
+	wait := meetingSaveWait
 	for try := 0; try < 4; try++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		out, err := x.e.Meetings.UpdateMeeting(ctx, MeetingRecord{ID: x.base.ID, Revision: x.base.Revision, Meeting: x.m}, x.lease)
 		if err == nil {
-			x.base, x.m = out, cloneMeeting(out.Meeting)
+			x.base, x.m, x.unsure = out, cloneMeeting(out.Meeting), false
 			return nil
 		}
 		if transient(err) {
+			x.unsure = true // the write may have arrived without its answer
 			if wait, err = x.awaitServer(ctx, wait, err); err != nil {
 				return err
 			}
-			unsure = true // the write may have arrived without its answer
 			try--
 			continue
 		}
@@ -384,11 +391,18 @@ func (x *meetingExec) save(ctx context.Context) error {
 			return err
 		}
 		fresh, gerr := x.e.Meetings.GetMeeting(ctx, x.base.ID)
+		if transient(gerr) {
+			if wait, err = x.awaitServer(ctx, wait, gerr); err != nil {
+				return err
+			}
+			try-- // the write is refused again, and the record read again
+			continue
+		}
 		if gerr != nil {
 			return gerr
 		}
-		if unsure && x.landed(fresh) {
-			x.base, x.m = fresh, cloneMeeting(fresh.Meeting)
+		if x.unsure && x.landed(fresh) {
+			x.base, x.m, x.unsure = fresh, cloneMeeting(fresh.Meeting), false
 			return nil
 		}
 		if terminalMeeting(fresh.Meeting.Status) || fresh.Meeting.Status == "waiting" && x.m.Status != "waiting" {
@@ -421,6 +435,16 @@ func (x *meetingExec) landed(fresh MeetingRecord) bool {
 		slices.EqualFunc(a.Turns, b.Turns, func(p, q MeetingTurn) bool { return p.Speaker == q.Speaker && p.Text == q.Text })
 }
 
+// turnsLanded reports whether fresh already has the turns this drive added to base: they were stored, the
+// answer was lost, and somebody wrote after them. A write is stored whole or not at all.
+func (x *meetingExec) turnsLanded(fresh Meeting, added []MeetingTurn) bool {
+	from := len(x.base.Meeting.Turns)
+	return x.unsure && len(added) > 0 && len(fresh.Turns) >= from+len(added) &&
+		slices.EqualFunc(fresh.Turns[from:from+len(added)], added, func(p, q MeetingTurn) bool {
+			return p.Kind == q.Kind && p.Round == q.Round && p.AgentID == q.AgentID && p.Speaker == q.Speaker && p.Text == q.Text
+		})
+}
+
 // merge lays this drive's changes over a fresher record: its new turns, the notes it consumed, its counters.
 func (x *meetingExec) merge(fresh MeetingRecord) {
 	ours := x.m
@@ -436,6 +460,9 @@ func (x *meetingExec) merge(fresh MeetingRecord) {
 		} else {
 			consumed[k]++
 		}
+	}
+	if x.turnsLanded(fresh.Meeting, added) {
+		added, consumed = nil, nil // the notes went with the turns
 	}
 	m := cloneMeeting(fresh.Meeting)
 	notes := []MeetingNote{}

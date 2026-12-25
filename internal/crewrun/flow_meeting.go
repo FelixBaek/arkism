@@ -53,6 +53,9 @@ func (e *Engine) watchFlowMeeting(ctx context.Context, id string, stop <-chan st
 			bounded, finish := context.WithTimeout(ctx, flowRequestTimeout)
 			rec, err := e.Meetings.GetMeeting(bounded, id)
 			finish()
+			if transient(err) {
+				continue // the parent's lease monitor ends ctx when the server stays away too long
+			}
 			if err != nil {
 				cancel(err)
 				return
