@@ -6,6 +6,7 @@ import { collectionFooter } from "./collectionPaging.mjs";
 import { memoryLabels, labelLine, rowLabels } from "./memoryLabels.mjs";
 import { whenPick as pickDay } from "./memoryTimeline.mjs";
 import { pageTimeline, dayStart } from "./memoryViews.mjs";
+import { CONFLICT_REASON } from "./memoryPairs.mjs";
 // Owns memory lists, filters and actions. Dependencies are explicit live ports, never a global scope.
 export function createMemoryList(deps) {
   const reachSuggestions = createReachSuggestions(deps);
@@ -401,27 +402,18 @@ export function createMemoryList(deps) {
   async function reloadMemories() {
     const g = deps.generation;
     const kept = (name, read) => read.catch(() => deps.state.data[name]);
-    const [candidates, conflicted, memories, maintenance] = await Promise.all([
-      kept("candidates", deps.collectionPaging.read("candidates", true)), kept("conflicted", deps.collectionPaging.read("conflicted", true)),
+    const [candidates, conflicted, pairs, memories, maintenance] = await Promise.all([
+      kept("candidates", deps.collectionPaging.read("candidates", true)), kept("conflicted", deps.collectionPaging.read("conflicted", true)), kept("pairs", deps.loadPairs()),
       kept("memories", deps.memoryPages.refresh(deps.memoryKey())), kept("maintenance", deps.loadMaintenance())
     ]);
     if (g !== deps.generation) return;
-    Object.assign(deps.state.data, { candidates, conflicted, memories, maintenance });
+    Object.assign(deps.state.data, { candidates, conflicted, pairs, memories, maintenance });
     deps.memoryResults.reset();
     await deps.catalogQuery.refreshVisible().catch(() => {});
     void deps.hydrateMaintenance(deps.generation);
     void deps.loadMemoryTotals?.(g); // a change moves the server totals too
     deps.render();
   }
-
-  // Conflict resolution and candidate review commit together on the server.
-  const CONFLICT_REASON = "Arkism 앱에서 사용자가 선택";
-
-  const review = createMemoryReview(deps, { source: memorySource, page: memPage, select: memSelect, more: memMore, complete: () => deps.memory.memTab === "proposals" || catalogComplete(), reload: () => reloadMemories(),
-    kinds: () => deps.catalogQuery.snapshot(catalogName()).facets.kinds || {},
-    staleButton: () => { const n = staleCandidates().length; return n ? [deps.button(`30일 지난 것 정리 ${n}`, "ghost small", null, (e) => expireStale(n, e.currentTarget))] : []; } });
-  // 새 기억 확인 · 서로 다른 기억 · 정리 제안 take the full width: every card shows all of it, so there is no side panel
-  const reviewing = () => deps.state.view === "memories" && REVIEW_TABS.includes(deps.memory.memTab);
 
   // One review action per item at a time: a second click on the same item would only meet the first one's new revision.
   const running = new Set();

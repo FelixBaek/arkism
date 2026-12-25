@@ -725,6 +725,68 @@ func queuedEvents(f *fixture) []string {
 	return out
 }
 
+// A server that holds only the session-archive key seals webhooks under a key derived from it. Once it gets a
+// webhook key of its own, that one seals and the derived one still opens.
+func TestWebhookKeyDerivedFromTheArchiveKey(t *testing.T) {
+	archive := []byte(strings.Repeat("a", 32))
+	derived, err := DeriveWebhookKey(archive)
+	space, _ := DeriveSpaceKEK(archive)
+	if err != nil || len(derived) != 32 || string(derived) == string(archive) || string(derived) == string(space) {
+		t.Fatal("derived key", err, len(derived))
+	}
+	if _, err = DeriveWebhookKey([]byte("short")); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a short archive key was taken", err)
+	}
+	f := webhookFixture(t)
+	var got *http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Clone(context.Background()) }))
+	t.Cleanup(srv.Close)
+	in := WebhookInput{Scope: scopeA, URL: srv.URL + "/in", Events: []string{EventMemoryDeleted}, Secret: testWebhookSecret, Headers: map[string]string{"X-Key": "header-value"}}
+	f.svc.WebhookKey = nil
+	if _, err = f.svc.CreateWebhook(testCtx, f.human, in); !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "MEMORY_SESSION_ARCHIVE_KEY") || !strings.Contains(err.Error(), "MEMORY_WEBHOOK_KEY") {
+		t.Fatal("no key", err)
+	}
+	f.svc.WebhookKey = derived
+	v, err := f.svc.CreateWebhook(testCtx, f.human, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func() WebhookDeliveryView {
+		t.Helper()
+		got = nil
+		queued, err := f.svc.TestWebhook(testCtx, f.human, scopeA, v.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = f.svc.WorkOnce(testCtx, f.work)
+		for _, d := range f.deliveries(v.ID) {
+			if d.ID == queued.ID {
+				return d
+			}
+		}
+		t.Fatal("the test delivery is gone")
+		return WebhookDeliveryView{}
+	}
+	own := []byte(strings.Repeat("o", 32))
+	f.svc.WebhookKey, f.svc.WebhookKeyBefore = own, derived
+	if d := send(); got == nil || got.Header.Get("X-Key") != "header-value" || got.Header.Get(WebhookSignatureHeader) == "" {
+		t.Fatalf("not sent under the earlier key: %+v", d.Delivery)
+	}
+	// What is written from now on needs the new key alone.
+	secret := testWebhookSecret + "-2"
+	if _, err = f.svc.UpdateWebhook(testCtx, f.human, v.ID, WebhookUpdate{Scope: scopeA, ExpectedRevision: v.Revision, Secret: &secret, Headers: map[string]string{"X-Key": "new-value"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.WebhookKeyBefore = nil
+	if d := send(); got == nil || got.Header.Get("X-Key") != "new-value" {
+		t.Fatalf("not sent under the new key alone: %+v", d.Delivery)
+	}
+	f.svc.WebhookKey = derived
+	if d := send(); got != nil || d.Delivery.Error != "secret_unavailable" {
+		t.Fatalf("sent without the key that sealed it: %+v", d.Delivery)
+	}
+}
+
 // A chat app's webhook address carries its key in the path: the hook is accepted,
 // reads and the stored row show the address masked, and delivery uses the real one.
 func TestWebhookURLWithKeyIsSealedAndSent(t *testing.T) {

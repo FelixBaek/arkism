@@ -148,6 +148,9 @@ var nounQuestionEndings = longestFirst([]string{
 	"인가", "인가요", "인지", "이야", "이냐", "이더라", "예요", "이에요",
 })
 
+// questionLikeNouns end like a question and are none: cognition and authorization.
+var questionLikeNouns = map[string]bool{"인지": true, "오인지": true, "메타인지": true, "인가": true, "미인가": true, "비인가": true, "재인가": true}
+
 // verbQuestionEndings end no noun, so what they follow is a verb ("쓰는지", "열리나요", "좋더라").
 var verbQuestionEndings = []string{"는지", "나요", "더라", "더라고"}
 
@@ -158,7 +161,7 @@ func QueryTopic(term string) string {
 	if len(runes) == 0 || searchQueryScaffolding[term] || lightVerbs[term] || slices.Contains(koreanSuffixes, term) || questionWord.MatchString(term) || runes[0] == '있' {
 		return ""
 	}
-	if !isHangul(runes[0]) || runes[0] == '없' {
+	if !isHangul(runes[0]) || runes[0] == '없' || questionLikeNouns[term] {
 		return term
 	}
 	if past := slices.IndexFunc(runes, func(r rune) bool { return finalConsonant(r) == finalSS }); past >= 0 {

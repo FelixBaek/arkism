@@ -366,7 +366,7 @@ wiki. What a person approves and how is described in
 
    | Name | Meaning |
    |---|---|
-   | `MEMORY_WEBHOOK_KEY` | 32-byte hex key that seals webhook signing secrets. Required to create webhooks; an invalid value stops startup |
+   | `MEMORY_WEBHOOK_KEY` | 32-byte hex key that seals webhook signing secrets and extra headers. Unset: a key derived (HKDF-SHA256, label `arkism/webhook-key/v1`) from `MEMORY_SESSION_ARCHIVE_KEY` is used, which the desktop app and the Docker image already set; with neither, webhooks cannot be created. Set later, it seals what is saved from then on and the derived key still opens the rest. The API and the worker need the same value; an invalid one stops startup |
    | `ARKISM_WEBHOOK_ALLOW_PRIVATE` | `1` lets webhooks reach loopback and private addresses (development only). Link-local and metadata addresses stay refused |
    | `ARKISM_URL_ALLOW_PRIVATE` | `1` lets URL import (`POST /v1/files/memories/url`) fetch loopback and private addresses (development only). Link-local and metadata addresses stay refused |
    | `MEMORY_CONNECTOR_KEY` | 32-byte hex key that seals connector OAuth grants. Required to connect a connector; an invalid value stops startup (see [Connectors](connectors.md)) |

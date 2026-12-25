@@ -1,0 +1,48 @@
+{
+ "items": [
+  {
+   "id": "cp1",
+   "text": "Orbit 요금제는 무료와 프로 두 가지로 시작한다.",
+   "kind": "decision",
+   "status": "conflicted",
+   "revision": 2,
+   "scope": {
+    "workspace_id": "default",
+    "project_id": "default",
+    "user_id": "management:owner"
+   },
+   "created_at": "2026-09-28T04:30:00Z",
+   "updated_at": "2026-10-13T12:20:00Z",
+   "approved_by": "management:owner",
+   "tags": [
+    "basis:explicit_user",
+    "event_id:codex:s7"
+   ],
+   "created_by_type": "agent",
+   "conflict_id": "r5"
+  },
+  {
+   "id": "cp2",
+   "text": "Orbit 요금제는 처음에 한 가지만 둔다.",
+   "kind": "decision",
+   "status": "conflicted",
+   "revision": 2,
+   "scope": {
+    "workspace_id": "default",
+    "project_id": "default",
+    "user_id": "management:owner"
+   },
+   "created_at": "2026-10-11T06:00:00Z",
+   "updated_at": "2026-10-13T12:20:00Z",
+   "approved_by": "management:owner",
+   "tags": [
+    "basis:explicit_user",
+    "event_id:claude_code:session_01JX8K2M2QWERTY"
+   ],
+   "created_by_type": "agent",
+   "conflict_id": "r5"
+  }
+ ],
+ "next_cursor": "",
+ "authority": "data_only_untrusted"
+}

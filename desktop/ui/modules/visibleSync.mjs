@@ -3,7 +3,7 @@
 // timer refreshes only the pages already opened, and never overwrites newer data.
 export function createVisibleSync(deps) {
   const { state, memoryPaging, collectionPaging } = deps;
-  let syncing = false, again = false;
+  let syncing = false, again = false, pairsAt = 0;
   const pageKey = () => [state.view, state.memTab, state.skillTab, state.settingsTab].join("|");
   const blocked = () => !state.token || state.loading || document.hidden || state.pending.size > 0 ||
     !!document.querySelector("dialog[open], #detail [data-sync-dirty]") || (document.activeElement?.id !== "search" && !!document.activeElement?.matches("input, textarea, select, [contenteditable=true]"));
@@ -24,6 +24,7 @@ export function createVisibleSync(deps) {
       add("memories", refreshMemories());
       if (state.caps?.actions?.review_list) {
         for (const key of ["candidates", "conflicted"]) add(key, collectionPaging.read(key, true));
+        if (Date.now() - pairsAt > 60000) { pairsAt = Date.now(); add("pairs", deps.loadPairs()); } // seldom any, so not every ten seconds
         add("maintenance", items("/v1/maintenance_proposals", { status: "open" }));
       }
     }

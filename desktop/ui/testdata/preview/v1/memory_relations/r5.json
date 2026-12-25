@@ -1,0 +1,23 @@
+{
+ "id": "r5",
+ "revision": 1,
+ "kind": "conflicts_with",
+ "status": "active",
+ "text": "요금제 수가 서로 달라요.",
+ "conflict": {
+  "hold": "both"
+ },
+ "created_at": "2026-10-13T12:20:00Z",
+ "relations": [
+  {
+   "collection": "memories",
+   "id": "cp1",
+   "revision": 2
+  },
+  {
+   "collection": "memories",
+   "id": "cp2",
+   "revision": 2
+  }
+ ]
+}

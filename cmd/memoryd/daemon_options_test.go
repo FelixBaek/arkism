@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -159,6 +161,37 @@ func TestDaemonStartupFailuresNameTheSetting(t *testing.T) {
 	}
 	if during("anything", nil) != nil {
 		t.Error("a nil error became a failure")
+	}
+}
+
+// Without MEMORY_WEBHOOK_KEY a server that has the session-archive key can still send webhooks, and one that
+// gets the variable later opens what it sealed before.
+func TestWebhookKeyComesFromItsVariableOrTheArchiveKey(t *testing.T) {
+	archive := []byte(strings.Repeat("a", 32))
+	derived, err := memory.DeriveWebhookKey(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := []byte(strings.Repeat("o", 32))
+	for name, c := range map[string]struct {
+		archive            []byte
+		variable           string
+		wantKey, wantOlder []byte
+	}{
+		"neither":         {},
+		"the archive key": {archive: archive, wantKey: derived},
+		"the variable":    {variable: hex.EncodeToString(own), wantKey: own},
+		"both":            {archive: archive, variable: hex.EncodeToString(own), wantKey: own, wantOlder: derived},
+	} {
+		t.Setenv("MEMORY_WEBHOOK_KEY", c.variable)
+		svc := &memory.Service{SessionArchiveKey: c.archive}
+		if err := configureWebhookKey(svc); err != nil || !bytes.Equal(svc.WebhookKey, c.wantKey) || !bytes.Equal(svc.WebhookKeyBefore, c.wantOlder) {
+			t.Errorf("%s: %v %x %x", name, err, svc.WebhookKey, svc.WebhookKeyBefore)
+		}
+	}
+	t.Setenv("MEMORY_WEBHOOK_KEY", "short")
+	if err := configureWebhookKey(&memory.Service{SessionArchiveKey: archive}); !errors.Is(err, memory.ErrInvalid) {
+		t.Error("a bad key was replaced by the derived one", err)
 	}
 }
 

@@ -213,10 +213,11 @@ test("a memory whose end date passed says so and can be brought back, marked exp
   assert.ok(find(running.shell, "지우기"), "a later end date changes nothing yet");
 });
 
-test("a memory every session starts with says so, and one with a waiting correction is decided there first", async () => {
+test("a preference says when it goes in, and one with a waiting correction is decided there first", async () => {
   const h = await setup({caps: person, standing: () => true, idle: () => true});
   await h.ctx.memoryDetail({...memory, conflict_id: "x", scope: {agent_id: "codex"}});
-  assert.match(texts(h.shell), /대화를 시작할 때마다/);
+  assert.match(texts(h.shell), /대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때/);
+  assert.match(texts(h.shell), /대화를 시작할 때 들어간 것은 세지 않아요/);
   assert.match(texts(h.shell), /정정 또는 충돌 검토가 대기 중/);
   for (const name of ["지우기", "맞아요", "예정일 저장"]) assert.equal(find(h.shell, name), undefined, name);
 });
