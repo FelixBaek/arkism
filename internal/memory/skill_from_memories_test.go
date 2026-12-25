@@ -80,15 +80,21 @@ func checkSkillFromMemories(t *testing.T, f *fixture) {
 	if routed() {
 		t.Fatal("skill still offered after its memory was deleted")
 	}
+	checkSkillCopyErased(t, f, v.ID, source.ID)
+}
+
+// checkSkillCopyErased runs the erasure queue and expects the version and its source to be gone.
+func checkSkillCopyErased(t *testing.T, f *fixture, versionID, sourceID string) {
+	t.Helper()
 	worker := erasureWorker(f)
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		// A conflict is an index job of a record that changed since; only the erasure matters here.
-		if e = f.svc.WorkOnce(testCtx, worker); e != nil && !errors.Is(e, ErrNotFound) && !errors.Is(e, ErrConflict) {
+		if e := f.svc.WorkOnce(testCtx, worker); e != nil && !errors.Is(e, ErrNotFound) && !errors.Is(e, ErrConflict) {
 			t.Fatal("work", i, e)
 		}
 	}
-	for col, id := range map[string]string{colSkillVersions: v.ID, "sources": source.ID} {
-		if _, e = f.svc.Repo.Get(testCtx, col, scopeA, id); !errors.Is(e, ErrNotFound) {
+	for col, id := range map[string]string{colSkillVersions: versionID, "sources": sourceID} {
+		if _, e := f.svc.Repo.Get(testCtx, col, scopeA, id); !errors.Is(e, ErrNotFound) {
 			t.Fatalf("%s kept the copied text: %v", col, e)
 		}
 	}
