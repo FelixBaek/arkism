@@ -132,6 +132,43 @@ func TestOpenCodeReadsItsJSONCFile(t *testing.T) {
 	}
 }
 
+// The key is gone after one handoff, so an add whose report was lost is reported again and not run again.
+func TestMCPAddResultSurvivesALostReport(t *testing.T) {
+	home, oldState := secretHome(t), agentsState
+	agentsState = filepath.Join(home, "state")
+	t.Cleanup(func() { agentsState = oldState })
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]any{"command": []any{"npx", "server"}, "secret_names": []any{"TOKEN"}}
+	round := func(keys any) host.Obj {
+		t.Helper()
+		req := keyRequest("gemini", fields)
+		if keys != nil {
+			req["_secrets"] = keys
+		}
+		results, _, _, err := syncAgentsApply(map[string]any{"requests": []any{req}})
+		if err != nil || len(results) != 1 {
+			t.Fatal(results, err)
+		}
+		return results[0].(host.Obj)
+	}
+	first := round(map[string]any{"TOKEN": "k-secret"})
+	if str(objGet(first, "status")) != "done" {
+		t.Fatal(first)
+	}
+	raw, err := os.ReadFile(addResultsPath())
+	if err != nil || strings.Contains(string(raw), "k-secret") {
+		t.Fatal("the result file is missing or holds the key", err)
+	}
+	if again := round(nil); str(objGet(again, "status")) != "done" || str(objGet(again, "id")) != "1" {
+		t.Fatal("a finished add was reported as failed", again)
+	}
+	if kept := loadAddResults(map[string]any{"requests": []any{map[string]any{"id": "1", "kind": "mcp_add", "status": "done"}}}); len(kept) != 0 {
+		t.Fatal("kept after the server recorded it", kept)
+	}
+}
+
 // A handoff that fails holds back only the requests that wait for a key, and not past the key's own limit.
 func TestFailedKeyHandoffLeavesOtherSwitchesAlone(t *testing.T) {
 	status, body := 503, `{"code":"unavailable"}`

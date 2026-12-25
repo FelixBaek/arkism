@@ -1,6 +1,9 @@
 package skills
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -18,9 +21,9 @@ const secretsKept = 10 * time.Minute
 // none (the server restarted, or ten minutes passed) is left without, and addServer refuses it. When the server
 // does not answer, only the requests that need a key sit this round out: every other switch still applies.
 func collectSecrets(doc map[string]any, now time.Time) {
-	waiting := map[string]map[string]any{}
+	waiting, added := map[string]map[string]any{}, loadAddResults(doc)
 	for _, r := range asList(doc["requests"]) {
-		if req := asMap(r); req["status"] == "pending" && len(asList(req["secret_names"])) > 0 {
+		if req := asMap(r); req["status"] == "pending" && len(asList(req["secret_names"])) > 0 && added[str(req["id"])] == nil {
 			waiting[str(req["id"])] = req
 		}
 	}
@@ -44,6 +47,65 @@ func collectSecrets(doc map[string]any, now time.Time) {
 			req["_secrets"] = item["secrets"]
 		}
 	}
+}
+
+// addResults are the results of mcp_add requests the server still shows as pending, by request id. A key is handed
+// out once, so an add cannot run again when only its report was lost: its first result is reported again instead.
+type addResults map[string]map[string]any
+
+func addResultsPath() string { return filepath.Join(agentsState, "agent-adds.json") }
+
+func loadAddResults(doc map[string]any) addResults {
+	kept := addResults{}
+	saved, _ := readJSONMap(addResultsPath())
+	if len(saved) == 0 {
+		return kept
+	}
+	for _, r := range asList(doc["requests"]) {
+		req := asMap(r)
+		id := str(req["id"])
+		if res := asMap(saved[id]); req["status"] == "pending" && req["kind"] == "mcp_add" && len(res) > 0 {
+			kept[id] = res
+		}
+	}
+	return kept
+}
+
+// apply is applyCatalogRequest with an mcp_add's result written down before anything after it can fail.
+func (a addResults) apply(req, stash map[string]any) (host.Obj, bool) {
+	id := str(req["id"])
+	if saved := a[id]; saved != nil && req["kind"] == "mcp_add" {
+		res := host.Obj{}
+		for _, k := range []string{"id", "status", "error", "detail"} {
+			if v, ok := saved[k]; ok {
+				res.Set(k, v)
+			}
+		}
+		return res, true
+	}
+	res, ok := applyCatalogRequest(req, stash)
+	if !ok || req["kind"] != "mcp_add" {
+		return res, ok
+	}
+	a[id] = map[string]any{}
+	for _, kv := range res {
+		a[id][kv.Key] = kv.Value
+	}
+	if err := a.save(); err != nil { // the add itself stands
+		_ = host.Metric(map[string]any{"event": "mcp_add_result_not_kept", "error": pyErrName(err)})
+	}
+	return res, true
+}
+
+func (a addResults) save() error {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(agentsState, 0o700); err != nil {
+		return err
+	}
+	return writeAtomicMode(addResultsPath(), string(raw), 0o600)
 }
 
 // withSecrets adds the request's keys to d: headers for an address, environment variables for a program.
