@@ -134,6 +134,10 @@ func exerciseMemoryList(t *testing.T, repo Repository) {
 	if p = query(in); len(p.Items) != 1 || p.Items[0].Status != "superseded" {
 		t.Fatal("status", p)
 	}
+	in.Status = "expired" // the marked one and the one whose date passed since
+	if p = query(in); len(p.Items) != 2 || !slices.ContainsFunc(p.Items, func(r Record) bool { return r.ID == rows[5].ID }) {
+		t.Fatal("expired filter", p)
+	}
 	in.Status = ""
 	in.Query = "[a.*]"
 	if len(query(in).Items) != 5 {

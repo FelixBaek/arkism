@@ -11,10 +11,11 @@ type MemoryRestoreInput struct {
 	ExpectedRevision int64 `json:"expected_revision"`
 }
 
-// RestoreMemory brings back a memory a person deleted (only a human can move a memory to rejected) or
-// one the dream archived (dream_archive.go).
+// RestoreMemory brings back a memory a person deleted (only a human can move a memory to rejected),
+// one the dream archived (dream_archive.go) or one whose end date passed. An end date that has passed
+// is cleared: kept, it would hide the memory again at once.
 // Only a human can do it, the same permission as the delete; it never revives an erased,
-// quarantined, expired or superseded memory, or one nobody approved.
+// quarantined or superseded memory, or one nobody approved.
 func (s *Service) RestoreMemory(ctx context.Context, token, id string, in MemoryRestoreInput) (Record, error) {
 	if !validScope(in.Scope) || !validRunLabel(id, 256) || in.ExpectedRevision < 1 || containsSecret(structuredText(in.Scope)) {
 		return Record{}, ErrInvalid
@@ -47,6 +48,9 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 		}
 		r.Status = statusActive
 		r.Removal = nil
+		if memoryEndPassed(r) {
+			r.ExpiresAt, r.ValidToProposal = nil, nil
+		}
 		r.Revision++
 		r.UpdatedAt = time.Now().UTC()
 		if _, err = writeTransition(ctx, tx, colMemories, r, in.ExpectedRevision, nil, nil, actor); err != nil {
@@ -69,7 +73,7 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 }
 
 // memoryRestorable rejects an erased or quarantined memory, a stale or conflicted
-// revision, and one that is not a deleted or archived, approved and unexpired memory.
+// revision, and one that is not a deleted, archived or expired memory a person approved.
 func memoryRestorable(r Record, expectedRevision int64) error {
 	if r.ContentErased || r.PrivacyQuarantined {
 		return ErrNotFound
@@ -77,7 +81,7 @@ func memoryRestorable(r Record, expectedRevision int64) error {
 	if r.Revision != expectedRevision || r.ConflictID != "" {
 		return ErrConflict
 	}
-	if r.Status != "rejected" && r.Status != memoryArchived || r.ApprovedBy == "" || r.ExpiresAt != nil && !r.ExpiresAt.After(time.Now()) {
+	if r.Status != "rejected" && r.Status != memoryArchived && !memoryExpired(r) || r.ApprovedBy == "" {
 		return ErrInvalid
 	}
 	return nil

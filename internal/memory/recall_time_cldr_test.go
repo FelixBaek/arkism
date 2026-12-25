@@ -7,7 +7,7 @@ import (
 
 // The CLDR fallback reads languages the hand-tuned lexicons do not cover.
 func TestParseTimeIntentCLDRFallback(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation("")) // a Thursday
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone()) // a Thursday
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, now.Location()) }
 	for q, want := range map[string][2]time.Time{
 		"tulad ng sinabi ko kahapon":         {day(2026, 11, 4), day(2026, 11, 5)},   // Tagalog yesterday
@@ -33,7 +33,7 @@ func TestParseTimeIntentCLDRFallback(t *testing.T) {
 
 // Short or ambiguous CLDR words are not time words on their own.
 func TestParseTimeIntentCLDRFalsePositives(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	for _, q := range []string{
 		"jana wrote the report", // Swahili "yesterday", also a name
 		"leo fixed it",          // Swahili "today"
@@ -53,7 +53,7 @@ func TestParseTimeIntentCLDRFalsePositives(t *testing.T) {
 
 // Slash dates read by side size, then by the reader's locale; never guessed.
 func TestParseTimeIntentSlashDates(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, now.Location()) }
 	for _, c := range []struct {
 		q, locale string
@@ -109,7 +109,7 @@ func TestLocaleDateOrder(t *testing.T) {
 
 // Month names with case endings and numbers with suffixes, in CLDR-only languages.
 func TestParseTimeIntentCLDRInflected(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, now.Location()) }
 	for q, want := range map[string]time.Time{
 		"2026ko urtarrilaren 15a":   day(2026, 1, 15), // Basque

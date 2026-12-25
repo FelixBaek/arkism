@@ -474,18 +474,7 @@ func isoWeekSpan(y, w int, loc *time.Location) (time.Time, time.Time, bool) {
 	return from, from.AddDate(0, 0, 7), true
 }
 
-// recallLocation is the reader's calendar: the request's IANA zone, else Asia/Seoul.
-// boundSearchInput already rejected names this host cannot load.
-func recallLocation(name string) *time.Location {
-	if name != "" {
-		if loc, err := time.LoadLocation(name); err == nil {
-			return loc
-		}
-	}
-	return usageZone()
-}
-
-// validTimezone accepts empty (Asia/Seoul) or an IANA name this host can load.
+// validTimezone accepts empty (the space's zone) or an IANA name.
 func validTimezone(name string) bool {
 	if name == "" {
 		return true

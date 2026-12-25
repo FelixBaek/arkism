@@ -6650,7 +6650,10 @@
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Define se fatos confirmados pelo agente, resultados de ferramentas e falas de outras pessoas também viram candidatos.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Leitura e escrita (memórias de risco esperam sua confirmação)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Escreva como owner/repo ou cole o endereço do repositório.",
- "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Deixe ligado Buscar por palavras ou Buscar por significado. Com os dois desligados, quase nenhuma memória é encontrada."
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Deixe ligado Buscar por palavras ou Buscar por significado. Com os dois desligados, quase nenhuma memória é encontrada.",
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "A data de término já passou. Os agentes não a usam. Restaure-a para usá-la de novo, sem data de término.",
+ "<private> 표시가 들어 있어요": "Contém uma marca <private>",
+ "이 컴퓨터의 시간대": "Fuso horário deste computador"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7889,7 +7892,6 @@
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Não conectado: não foi possível editar o arquivo de configuração. Verifique o formato, a permissão de escrita e se já há uma entrada com o mesmo nome e tente de novo: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} itens que já vieram de outro documento não foram criados de novo.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Não foi possível salvar na hora ({0}). Seu texto está em Memory › Confira, por favor. Salve por lá.",
- "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "O texto é longo demais: tem {0} bytes, e dá para salvar até {1}. Uma letra com acento ocupa 2 bytes.",
  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "O limite de memórias novas de hoje acabou. Você poderá salvar de novo a partir das {0}.",
  "{0}시간 대기": "Aguardando {0} h",
  "{0}분 대기": "Aguardando {0} min",
@@ -7905,7 +7907,9 @@
  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Escolha você mesmo em {0} com risco “Atenção”. Sem escolha, continuam na lista.",
  "원문 {0}": "Fonte {0}",
  "근거 기억 {0} 열기": "Abrir a memória de origem {0}",
- "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Encontrei {0} memórias nos arquivos de instruções dos seus agentes. Ao importar, elas vão para a revisão. O servidor salva sozinho o que tem baixo risco; o resto espera sua confirmação."
+ "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Encontrei {0} memórias nos arquivos de instruções dos seus agentes. Ao importar, elas vão para a revisão. O servidor salva sozinho o que tem baixo risco; o resto espera sua confirmação.",
+ "{0} 기한 지남": "Expirou {0}",
+ "글이 너무 길어요. 지금 {0}자인데 {1}자까지 저장할 수 있어요.": "O texto é longo demais: tem {0} caracteres, e dá para salvar até {1}."
  },
  "fallback": [
  "현재 순위 기준 보기",

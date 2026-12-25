@@ -103,7 +103,7 @@ const defaultModelMaxDistance = 0.55
 // VectorMaxDistance is the cutoff for an embedding space when MEMORY_VECTOR_MAX_DISTANCE is unset.
 // shortcut: only the default model is measured; set the variable for another embedder.
 func VectorMaxDistance(space string) float64 {
-	if strings.HasPrefix(space, "ollama:"+OllamaDefaultModel+":") {
+	if defaultModelSpace(space) {
 		return defaultModelMaxDistance
 	}
 	return DefaultVectorMaxDistance

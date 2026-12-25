@@ -44,7 +44,11 @@ const (
 	// defaultReconcileSimilarity is the cosine similarity a memory needs to be compared at all
 	// (MEMORY_RECONCILE_SIMILARITY); a memory found only by words needs reconcileWordOverlap of the claim's words.
 	defaultReconcileSimilarity = 0.75
-	reconcileWordOverlap       = 0.3
+	// defaultModelReconcileSimilarity is that limit for OllamaDefaultModel. Measured on 22 mixed Korean/English
+	// claims that repeat or change one of 84 memories, stored with and without a summary and a context: 0.50 keeps
+	// the right memory for all 22 with two others per claim, 0.55 for 20, 0.65 for 16.
+	defaultModelReconcileSimilarity = 0.50
+	reconcileWordOverlap            = 0.3
 	// reconcileNearDuplicate is the share of distinct words two texts must have in common to count as
 	// the same statement without a model.
 	reconcileNearDuplicate = 0.9
@@ -86,9 +90,12 @@ func reconcileTimeout() time.Duration {
 	return defaultReconcileTimeout
 }
 
-func reconcileSimilarity() float64 {
+func reconcileSimilarity(space string) float64 {
 	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_RECONCILE_SIMILARITY"), 64); err == nil && f >= 0.5 && f <= 1 {
 		return f
+	}
+	if defaultModelSpace(space) {
+		return defaultModelReconcileSimilarity
 	}
 	return defaultReconcileSimilarity
 }
@@ -168,17 +175,33 @@ func (r *reconciler) decide(ctx context.Context) (ReconcileResult, float64) {
 	if err != nil {
 		return reconcileAdded(timeoutOr(ctx, "search_unavailable")), 0
 	}
-	near := reconcileNeighbours(r.cand, similar, vec, space, reconcileSimilarity())
+	similar = slices.DeleteFunc(similar, func(m Record) bool { return m.ID == r.cand.ID || m.Status != statusActive || m.ConflictID != "" })
+	if id, confidence := duplicateOf(r.cand, similar); id != "" {
+		return ReconcileResult{Action: reconcileNoop, TargetIDs: []string{id}, Reason: "duplicate"}, confidence
+	}
+	if r.d.modelReady() && slices.ContainsFunc(similar, func(m Record) bool { return comparableVector(m, vec, space) }) {
+		if vec, err = r.claimVector(ctx); err != nil {
+			return reconcileAdded(timeoutOr(ctx, "search_unavailable")), 0
+		}
+	}
+	near := reconcileNeighbours(r.cand, similar, vec, space, reconcileSimilarity(space))
 	if len(near) == 0 {
 		return reconcileAdded("no_similar_memory"), 0
-	}
-	if id, confidence := duplicateOf(r.cand, near); id != "" {
-		return ReconcileResult{Action: reconcileNoop, TargetIDs: []string{id}, Reason: "duplicate"}, confidence
 	}
 	if !r.d.modelReady() {
 		return reconcileAdded("no_duplicate"), 0
 	}
 	return r.ask(ctx, near)
+}
+
+// claimVector embeds the claim as a document, as the memories it is compared with were. The search vector is a
+// question: a claim that repeats or changes a memory in other words stayed below the limit against it.
+func (r *reconciler) claimVector(ctx context.Context) ([]float64, error) {
+	batch, callErr, err := r.d.s.meteredEmbed(ctx, r.d.scope, "embedding_document", []string{mergeQueryText(r.cand)}, embedInputDocument)
+	if err = errors.Join(callErr, err); err != nil {
+		return nil, err
+	}
+	return batch.Items[0].Vector, nil
 }
 
 // timeoutOr is "timeout" when ctx ran out, else reason.
@@ -189,16 +212,18 @@ func timeoutOr(ctx context.Context, reason string) string {
 	return reason
 }
 
+// comparableVector reports whether vec, of the embedding space, can be compared with the memory's stored vector.
+func comparableVector(m Record, vec []float64, space string) bool {
+	return m.Embedding != nil && m.Embedding.Space == space && len(vec) > 0
+}
+
 // reconcileNeighbours keeps the similar memories close enough to compare: by stored vector when the
 // memory and the query share an embedding space, else by the share of the claim's words it repeats.
 func reconcileNeighbours(cand Record, similar []Record, vec []float64, space string, threshold float64) []Record {
 	words := reconcileWords(cand.Text)
 	out := []Record{}
 	for _, m := range similar {
-		if m.ID == cand.ID || m.Status != statusActive || m.ConflictID != "" {
-			continue
-		}
-		if m.Embedding != nil && m.Embedding.Space == space && len(vec) > 0 {
+		if comparableVector(m, vec, space) {
 			if cosine(vec, m.Embedding.Vector) >= threshold {
 				out = append(out, m)
 			}
@@ -212,10 +237,10 @@ func reconcileNeighbours(cand Record, similar []Record, vec []float64, space str
 }
 
 // duplicateOf is the memory cand repeats word for word (confidence 1) or nearly (0.9), "" when none.
-func duplicateOf(cand Record, near []Record) (string, float64) {
+func duplicateOf(cand Record, similar []Record) (string, float64) {
 	words := reconcileWords(cand.Text)
 	best, score := "", 0.0
-	for _, m := range near {
+	for _, m := range similar {
 		other := reconcileWords(m.Text)
 		if j := jaccard(words, other); j > score && j >= reconcileNearDuplicate {
 			best, score = m.ID, j

@@ -297,6 +297,10 @@ func undoSupersessionLinks(next *Record, cur Record, replaced []string) {
 	}
 }
 
+// undoneCandidateID is the candidate that waits for a person after the approval of candidate id was
+// undone. Being derived, it is found again when the claim is said once more (captureStanding).
+func undoneCandidateID(id string) string { return ContentHash("undone approval\n" + id)[:32] }
+
 // requeueUndoneApproval puts the claim back in front of a person once the dream's approval is
 // withdrawn. It waits as a new candidate: the withdrawn memory keeps the old candidate's id, so a
 // second approval of that one could not store a memory.
@@ -308,7 +312,7 @@ func requeueUndoneApproval(ctx context.Context, tx Tx, scope Scope, id string, n
 	if err != nil {
 		return err
 	}
-	c.ID, c.Status, c.Review, c.ConflictID, c.Revision, c.UpdatedAt = ID(), "candidate", nil, "", 1, now
+	c.ID, c.Status, c.Review, c.ConflictID, c.Revision, c.UpdatedAt = undoneCandidateID(id), "candidate", nil, "", 1, now
 	c.Tags = append(slices.Clone(c.Tags), dreamUndoneTag) // the next dream leaves it to the person
 	if err = insertSourceRecord(ctx, tx, "memory_candidates", c); err != nil {
 		return err
@@ -335,6 +339,9 @@ func undoneRow(cur Record, row dreamRow, principal string, now time.Time) Record
 		// The dream changed only the status (and the conflict it resolved or one it cleared again);
 		// a candidate also got the dream's review, which goes with it.
 		next.Status, next.ConflictID = row.BeforeStatus, row.BeforeConflict
+		if row.Collection == colMemories && cur.Status == "expired" {
+			next.ExpiresAt = nil // the date has passed: kept, the memory would stay out of use
+		}
 		if row.Collection == "memory_candidates" {
 			next.Review = nil
 		}

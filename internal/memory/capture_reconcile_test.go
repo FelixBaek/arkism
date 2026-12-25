@@ -1,6 +1,8 @@
 package memory
 
 import (
+	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -366,5 +368,90 @@ func TestReconcileStopsAtTheRequestBudget(t *testing.T) {
 	item := f.reconcileCapture("budget", "The deploy window is 9am", reconcileSync)
 	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "timeout" {
 		t.Fatalf("request budget ignored: %+v %+v", item, item.Reconcile)
+	}
+}
+
+// promptedEmbedder places each text at an angle and turns a question by one radian, like a model that
+// reads questions with a prompt of their own.
+type promptedEmbedder struct {
+	*fakeEmbedder
+	angle map[string]float64
+}
+
+func (e *promptedEmbedder) Embed(ctx context.Context, texts []string, inputType string) ([]Embedding, error) {
+	out, err := e.fakeEmbedder.Embed(ctx, texts, inputType)
+	for i := range out {
+		at := e.angle[strings.TrimSpace(texts[i])]
+		if inputType == embedInputQuery {
+			at--
+		}
+		out[i].Vector = make([]float64, e.dim)
+		out[i].Vector[0], out[i].Vector[1] = math.Cos(at), math.Sin(at)
+	}
+	return out, err
+}
+
+// A claim that changes a memory reaches the model: both are compared as documents, at the limit of the model
+// that embedded them.
+func TestReconcileComparesClaimAndMemoryAsDocuments(t *testing.T) {
+	const claim = "The deploy window moved to 2pm"
+	for _, tc := range []struct{ name, space, similarity, action, reason string }{
+		{"default model", "ollama:" + OllamaDefaultModel + ":1024d:test", "", reconcileUpdate, ""},
+		{"another model", "other:model:1024d", "", reconcileAdd, "no_similar_memory"},
+		{"the setting wins", "ollama:" + OllamaDefaultModel + ":1024d:test", "0.72", reconcileAdd, "no_similar_memory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MEMORY_RECONCILE_SIMILARITY", tc.similarity)
+			f := newFixture(t)
+			f.emb.space = tc.space
+			old, other := f.agentMemory(t, "The deploy window is 9am"), f.agentMemory(t, "The deploy window has a checklist")
+			// 0.8 radians are a similarity of 0.70 and 1.1 of 0.45; as a question the claim is at -0.23 or less from both.
+			f.svc.Embedder = &promptedEmbedder{f.emb, map[string]float64{claim: 0, old.Text: 0.8, other.Text: 1.1}}
+			f.embedAll()
+			f.auth.actors[f.agent] = actor("agent-1", roleAgent, true, append(slices.Clone(allVerbs), "generate")...)
+			offered := ""
+			dreamModelServer(t, f, func(system, user string) string {
+				if !strings.Contains(system, "long-term memory consistent") {
+					return ""
+				}
+				offered = user
+				return structuredText(map[string]any{"action": reconcileUpdate, "target_ids": idsOf(user, old.Text), "confidence": 0.95})
+			})
+			item := f.reconcileCapture("change", claim, reconcileSync)
+			if item.Reconcile.Action != tc.action || tc.reason != "" && item.Reconcile.Reason != tc.reason {
+				t.Fatalf("got %+v", item.Reconcile)
+			}
+			if tc.action == reconcileAdd {
+				return
+			}
+			f.expectSuperseded(t, old.ID, item.MemoryID)
+			if strings.Contains(offered, other.Text) {
+				t.Fatal("a memory below the limit was offered to the model")
+			}
+		})
+	}
+}
+
+// Without a document vector of the claim the model is not asked: it is added like after any search failure. The
+// same words need no vector to count as a duplicate.
+func TestReconcileAddsWhenTheClaimCannotBeEmbedded(t *testing.T) {
+	f := newFixture(t)
+	old := f.agentMemory(t, "The deploy window is 9am")
+	f.embedAll()
+	reconcileModel(t, f, reconcileUpdate, 0.95, old.Text)
+	f.emb.onEmbed = func() {
+		f.emb.mu.Lock()
+		defer f.emb.mu.Unlock()
+		if last := f.emb.calls[len(f.emb.calls)-1]; strings.HasPrefix(last, embedInputQuery+":") {
+			f.emb.err = ErrUnavailable // the search went through, the next call does not
+		}
+	}
+	item := f.reconcileCapture("change", "The deploy window moved to 2pm", reconcileSync)
+	if item.Status != "candidate" || item.Reconcile.Action != reconcileAdd || item.Reconcile.Reason != "search_unavailable" {
+		t.Fatalf("got %+v %+v", item, item.Reconcile)
+	}
+	f.emb.err = nil
+	if item = f.reconcileCapture("same", old.Text, reconcileSync); item.Reconcile.Action != reconcileNoop || item.MemoryID != old.ID {
+		t.Fatalf("the same words: %+v %+v", item, item.Reconcile)
 	}
 }

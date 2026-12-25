@@ -1476,7 +1476,7 @@ class ArkismClient(BaseClient):
         return self.request("GET", "/app/", None, None)
 
     def post_v1_memories_by_id_restore(self, id, body=None):
-        """POST /v1/memories/{id}/restore — Restore a memory a person deleted"""
+        """POST /v1/memories/{id}/restore — Restore a deleted, archived or expired memory"""
         return self.request("POST", f"/v1/memories/{urllib.parse.quote(id, safe='')}/restore", None, body)
 
     def post_v1_memories_by_id_confirm(self, id, body=None):

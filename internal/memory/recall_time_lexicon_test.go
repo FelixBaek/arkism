@@ -9,7 +9,7 @@ import (
 // TestParseTimeIntentLexicons is one table per language of timeLexicons, asked on
 // Thursday 2026-11-05 in Seoul.
 func TestParseTimeIntentLexicons(t *testing.T) {
-	seoul := recallLocation("")
+	seoul := usageZone()
 	nov5 := time.Date(2026, 11, 5, 10, 0, 0, 0, seoul)
 	day := func(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, seoul) }
 	span := func(a, b time.Time) [2]time.Time { return [2]time.Time{a, b} }
@@ -64,7 +64,7 @@ func TestParseTimeIntentLexicons(t *testing.T) {
 
 // Ordinary words that look like time words in another language name no span.
 func TestParseTimeIntentLanguageSafety(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	for _, q := range []string{"wat hebben we hier besloten", "die Notizen von hier", "ask ma about it", "에 대한 일 전부", "ekim planı", "in mars rover", "trong 3 tháng tới", "2026-W54", "1234년", "version 2.0.1"} {
 		if w, ok := parseTimeIntent(q, "", now); ok {
 			t.Errorf("%q: unexpected window %v (%q)", q, w, w.Phrase)
@@ -80,7 +80,7 @@ func TestParseTimeIntentLanguageSafety(t *testing.T) {
 
 // Ordinary words and phrases of each language that must not read as a time.
 func TestParseTimeIntentOrdinaryWords(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	cases := map[string][]string{
 		"en":     {"how do we rotate the api keys", "may we merge this branch", "march the tests forward", "a dec of cards", "fine tuning the model", "5 to 10", "version 1.2.3"},
 		"ko":     {"세일 전 가격", "한일전 결과 정리", "열일 전에 쉬자", "네 일 전부", "배포 전 체크리스트", "지난 번 회의록", "세 번 전에"},
@@ -116,7 +116,7 @@ func TestParseTimeIntentOrdinaryWords(t *testing.T) {
 
 // Numeric dates: dots and dashes are day first, slashes are not read at all.
 func TestParseTimeIntentNumericOrder(t *testing.T) {
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	for q, want := range map[string]string{"03-04-2026": "2026-04-03", "03.04.2026": "2026-04-03", "2026-04-03": "2026-04-03", "31-10-2026": "2026-10-31"} {
 		if w, ok := parseTimeIntent(q, "", now); !ok || w.From.Format(time.DateOnly) != want {
 			t.Errorf("%q: %v %v, want %s", q, w.From, ok, want)
@@ -147,7 +147,7 @@ func FuzzParseTimeIntent(f *testing.F) {
 	for _, q := range []string{"어제", "3 months ago", "2026-W44", "31-10-2026", "fin octobre 2026", "세일 전", "ปีที่แล้ว"} {
 		f.Add(q)
 	}
-	now := time.Date(2026, 11, 5, 10, 0, 0, 0, recallLocation(""))
+	now := time.Date(2026, 11, 5, 10, 0, 0, 0, usageZone())
 	f.Fuzz(func(t *testing.T, q string) {
 		if w, ok := parseTimeIntent(q, "", now); ok && !w.From.Before(w.To) {
 			t.Fatalf("%q: empty window %v..%v", q, w.From, w.To)
@@ -165,7 +165,7 @@ func BenchmarkParseTimeIntentMiss(b *testing.B) {
 
 // Weekend words read Saturday and Sunday of the Monday-first week, even when they hold a week word.
 func TestParseTimeIntentWeekends(t *testing.T) {
-	seoul := recallLocation("")
+	seoul := usageZone()
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, seoul) }
 	last, this := [2]time.Time{day(1).AddDate(0, 0, -1), day(2)}, [2]time.Time{day(7), day(9)} // Oct 31..Nov 2, Nov 7..9
 	queries := map[string][2]time.Time{
