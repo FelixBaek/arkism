@@ -87,10 +87,10 @@ def measure(rounds):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', help='result name; default `git describe --tags`')
+    parser.add_argument('--version', help='result name; default: the last app release tag and the distance from it')
     parser.add_argument('--rounds', type=int, default=40, help='hook calls per task')
     args = parser.parse_args(argv)
-    version = args.version or git('describe', '--tags')
+    version = args.version or git('describe', '--tags', '--match', 'v[0-9]*')  # not an sdk-v* tag
     raw = measure(args.rounds)
     result = {
         'version': version,
