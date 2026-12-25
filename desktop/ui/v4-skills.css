@@ -68,7 +68,7 @@
   .app .panel-main .v4s-bar > .btn:has(> .icon) { width: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; } /* icon only, the name stays for screen readers */
   .v4s-bar > .btn > .icon { width: 18px; height: 18px; }
   .v4s-filter { position: static; }
-  .v4s-pop { left: 0; right: 0; width: auto; }
+  .v4s-pop { left: 0; right: 0; width: auto; max-height: max(240px, calc(100vh - 220px)); }
   .v4s-filter:has(.v4s-pop)::after { display: none; }
 }
 .v4s-pop-group h4 { margin: 0 0 8px; font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-quiet); }
@@ -173,7 +173,7 @@ div.install-way { border-style: dashed; }
 .v4s-trash .btn.ghost:not(.danger) { min-height: 0; border: 0; background: none; padding: 7px 0; }
 .v4s-trash .btn.danger, dialog.item-pop .v4s-trash .btn.ghost.danger { min-height: 0; border: 0; background: none; padding: 7px 0; color: var(--status-danger); }
 .v4s-trash .btn:hover { background: none; text-decoration: underline; }
-.v4s-attn.small { padding: 10px 10px 10px 14px; }
+.v4s-attn.small { flex: none; padding: 10px 10px 10px 14px; } /* in the detail column a card is as tall as its text */
 
 /* ---------------------------------------------------------------- 개선하기: stepper and step card */
 .v4s-improve { display: flex; flex-direction: column; gap: 20px; }
@@ -187,6 +187,11 @@ div.install-way { border-style: dashed; }
 .v4s-steps li.done i { color: var(--nc-text); }
 .v4s-steps li.current button { color: var(--nc-text); font-weight: 500; }
 .v4s-steps li.current i { background: var(--nc-action); border-color: var(--nc-action); color: var(--nc-on-accent); }
+@media (max-width: 760px) { /* the four names do not fit on one line: they wrap, without the lines between them */
+  .v4s-steps { flex-wrap: wrap; gap: 10px 18px; }
+  .v4s-steps li { flex: none; }
+  .v4s-steps li::after { display: none; }
+}
 .v4s-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--nc-surface); border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); }
 .v4s-card > h3 { margin: 0; font: 500 calc(15px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
 .v4s-card-lead { margin: -6px 0 0; font: 400 calc(13px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); }
@@ -542,4 +547,4 @@ button.mg-row:hover, button.mg-row:focus-visible { background: var(--nc-subtle);
 .compare-search input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-canvas); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1)) var(--sans); }
 .compare-search .btn { flex: none; height: 36px; }
 button.install-way { height: auto; align-items: flex-start; white-space: normal; } /* .btn has one line and a fixed height */
-.v4s-pop-foot { display: flex; padding-top: 12px; border-top: 1px solid var(--nc-line); }
+.v4s-pop-foot { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--nc-line); }

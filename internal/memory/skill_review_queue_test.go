@@ -57,3 +57,36 @@ func TestSkillReviewQueueListsDraftsAndLiveCanaries(t *testing.T) {
 		}
 	}
 }
+
+// A draft names its skill, and says when the skill has moved on without it: nobody can apply that one any more.
+func TestSkillDraftsSayWhichCanNoLongerBeApplied(t *testing.T) {
+	f := newFixture(t)
+	_, second := skillWithCandidate(t, f, "echo two\n")
+	third := importChecked(t, f, "helper", checkedSkillText+"Then stop.\n", "echo three\n", nil).Record
+	stale := func(want map[string]bool) {
+		t.Helper()
+		drafts, err := f.svc.ListSkillDrafts(testCtx, f.human, scopeA)
+		if err != nil || len(drafts.Items) != len(want) {
+			t.Fatalf("drafts = %+v, %v", drafts, err)
+		}
+		for _, item := range drafts.Items {
+			if expected, known := want[item.ID]; !known || item.Stale != expected || item.Name == "" || item.SourcePath == "" {
+				t.Errorf("draft %+v, want stale %v", item, expected)
+			}
+		}
+	}
+	stale(map[string]bool{second.ID: false, third.ID: false})
+	evaluation, err := confirmCheck(t, f, f.human, third.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.transition(f.human, colSkillVersions, third.ID, ChangeInput{Scope: scopeA, ExpectedRevision: third.Revision, Status: "approved", ValidationID: evaluation.ID})
+	f.apply(f.human, "helper", ChangeInput{Scope: scopeA, ExpectedRevision: f.get(f.human, colSkills, scopeA, "helper").Revision, VersionID: third.ID}, false)
+	stale(map[string]bool{second.ID: true})
+	fourth := importChecked(t, f, "helper", checkedSkillText+"Then go on.\n", "echo four\n", nil).Record
+	stale(map[string]bool{second.ID: true, fourth.ID: false})
+	if _, err = f.svc.SetSkillAvailability(testCtx, f.human, "helper", SkillAvailabilityInput{Scope: scopeA, ExpectedRevision: f.get(f.human, colSkills, scopeA, "helper").Revision, Status: skillStatusDeprecated}); err != nil {
+		t.Fatal(err)
+	}
+	stale(map[string]bool{second.ID: true, fourth.ID: true})
+}

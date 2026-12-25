@@ -240,22 +240,18 @@ func catalogSkillChecks(version Record, tools *AgentTools, name string) (float64
 	}
 	return catalogHostSkillChecks(tools, name, quality, security)
 }
+
+// catalogVersionSecurity is what the import noticed about a version: 0 dangerous, 1 to be careful with, -1 nothing.
+// Only a check of the skill's files makes it 2 (passed): noticing nothing is not the same as having looked.
 func catalogVersionSecurity(version Record) int {
-	a := version.Analysis
-	security := 2
-	if a.ExternalTransfer || len(a.SecretNames) > 0 || len(a.IrreversibleActions) > 0 {
-		security = 1
-	}
-	if version.Inspection == nil {
-		return security
-	}
-	if version.Inspection.PersonalData {
-		security = min(security, 1)
-	}
-	if version.Inspection.Redacted {
+	a, i := version.Analysis, version.Inspection
+	switch {
+	case i != nil && i.Redacted:
 		return 0
+	case i != nil && i.PersonalData, a.ExternalTransfer, len(a.SecretNames) > 0, len(a.IrreversibleActions) > 0:
+		return 1
 	}
-	return security
+	return -1
 }
 func catalogHostSkillChecks(tools *AgentTools, name string, quality float64, security int) (float64, int) {
 	if tools == nil {

@@ -1,7 +1,9 @@
 package memory
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"time"
@@ -40,6 +42,10 @@ type SkillDraftItem struct {
 	CreatedAt     time.Time `json:"created_at"`
 	CreatedBy     string    `json:"created_by"`
 	CreatedByType string    `json:"created_by_type,omitempty"`
+	Name          string    `json:"name"`
+	SourcePath    string    `json:"source_path,omitempty"`
+	// Stale: the skill has moved to another version since (or is in the trash), so this one can no longer be applied.
+	Stale bool `json:"stale,omitempty"`
 }
 
 type SkillDraftList struct {
@@ -106,8 +112,21 @@ func (s *Service) ListSkillDrafts(ctx context.Context, token string, scope Scope
 		return out, err
 	}
 	out.Truncated = len(rows) >= skillQueueScanMax
+	skills := map[string]Record{} // one read per skill, however many versions of it wait
 	for _, r := range rows {
-		out.Items = append(out.Items, SkillDraftItem{ID: r.ID, SkillID: r.SkillID, Revision: r.Revision, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, CreatedByType: r.CreatedByType})
+		skill, read := skills[r.SkillID]
+		if !read {
+			if skill, err = s.Repo.Get(ctx, colSkills, scope, r.SkillID); err != nil && !errors.Is(err, ErrNotFound) {
+				return out, err
+			}
+			skills[r.SkillID] = skill
+		}
+		item := SkillDraftItem{ID: r.ID, SkillID: r.SkillID, Revision: r.Revision, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, CreatedByType: r.CreatedByType,
+			Name: r.SkillID, Stale: !live(skill) || skill.ActiveVersion != r.BaseVersion}
+		if r.Analysis != nil {
+			item.Name, item.SourcePath = cmp.Or(r.Analysis.Name, r.SkillID), r.Analysis.SourcePath
+		}
+		out.Items = append(out.Items, item)
 	}
 	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].CreatedAt.After(out.Items[j].CreatedAt) })
 	return out, nil
