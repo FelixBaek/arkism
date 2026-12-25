@@ -936,6 +936,7 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 	x.stamp(st)
 	x.run.State.Status, x.run.State.Waiting = "running", nil
 	x.followBack(w.NodeID)
+	x.researchDeclined(w.NodeID)
 	return !terminal(x.run.State.Status), x.saveLocked(ctx, w.NodeID)
 }
 

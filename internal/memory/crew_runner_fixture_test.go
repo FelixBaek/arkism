@@ -40,6 +40,8 @@ func TestFixtureCrewRunnerProcess(t *testing.T) {
 		answer = `{"summary":"Fixture conclusion","decisions":["Fixture decision"],"todos":[],"open_questions":[]}`
 	} else if bytes.Contains(input, []byte("STANCE")) {
 		answer = "Fixture review\nSTANCE: approve"
+	} else if bytes.Contains(input, []byte("[Arkism 연구 검증 v1]")) {
+		answer = `{"title":"Fixture report","summary":["Fixture finding"],"gaps":["Fixture gap"],"sources":[{"title":"Read","url":"https://example.org/read"}]}`
 	}
 	usage := map[string]any{"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.001, "estimated": log == ""}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": true, "output": answer, "model": "opus 5.5", "effort": "medium", "cli": "fake", "duration_ms": 1, "usage": usage}); err != nil {
