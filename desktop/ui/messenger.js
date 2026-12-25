@@ -150,7 +150,8 @@ window.ArkismMessenger = (ctx) => {
   const EVENTS = window.ArkismMessenger.WEBHOOK_EVENTS;
   const hookPath = (h, tail = "") => `/v1/webhooks/${encodeURIComponent(h.id)}${tail}`;
   const newSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const HOOK_ERR = { invalid_request: "주소나 고른 알림을 확인해 주세요. 주소는 https://로 시작해야 해요.", access_denied: "웹훅은 사람 계정만 바꿀 수 있어요." };
+  const HOOK_ERR = { invalid_request: "주소나 고른 알림을 확인해 주세요. 주소는 https://로 시작해야 해요.", access_denied: "웹훅은 사람 계정만 바꿀 수 있어요.",
+    dependency_unavailable: "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요." };
   const hookAct = (fn, ok) => act(fn, ok, HOOK_ERR);
   async function openLog(h) {
     if (S.logs[h.id] && !S.logs[h.id].loading) { delete S.logs[h.id]; render(false); return; }

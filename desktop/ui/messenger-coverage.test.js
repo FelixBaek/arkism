@@ -209,3 +209,13 @@ test("a webhook is changed in place: 고치기 opens its form, 저장 PATCHes on
   assert.equal(s.notices.at(-1), "웹훅을 고쳤어요.");
   assert.equal(s.view().querySelector(".mg-hook-form .mg-actions")?.textContent.includes("취소") || false, false, "the form closed after saving");
 });
+
+test("a webhook the server cannot store says which server setting to check", async () => {
+  const s = setup({ "/v1/discord": { bots: [] }, "/v1/messengers": { destinations: [] },
+    "/v1/webhooks": (_, opts) => { if (opts) throw new Error("dependency_unavailable"); return { items: [] }; } });
+  s.view(); await flush();
+  const v = s.view(), url = all(v, "input").find((n) => n.getAttribute("aria-label") === "받을 주소");
+  url.value = "https://hooks.example.com/a"; await url.fire("input");
+  btn(v, "웹훅 추가").click(); await flush();
+  assert.match(s.notices.at(-1), /MEMORY_SESSION_ARCHIVE_KEY/);
+});

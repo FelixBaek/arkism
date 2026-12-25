@@ -72,7 +72,7 @@ test("collection footer hides when everything is shown and reveals, fetches and 
 function syncFixture(over = {}) {
   const calls = [];
   const state = { token: "t", loading: false, pending: new Map(), view: "memories", memTab: "active", connection: { generation: 1 }, caps: { actions: { review_list: true } },
-    data: { memories: [{ id: "m" }], candidates: [], conflicted: [], maintenance: [], skills: [], skillTrash: [], skillUse: new Map(), tools: {}, crew: [], providers: [] }, versions: new Map(), ...over.state };
+    data: { memories: [{ id: "m" }], candidates: [], conflicted: [], pairs: [], maintenance: [], skills: [], skillTrash: [], skillUse: new Map(), tools: {}, crew: [], providers: [] }, versions: new Map(), ...over.state };
   const memoryPaging = {
     lastMemoryUsage: 0, memoryKey: (filtered) => (filtered ? "filtered" : "all"), filteredMemories: () => true,
     memoryPages: { snapshot: () => ({ loading: false }), refresh: async (key) => { calls.push(["memories", key]); return [{ id: "m" }, { id: "n" }]; } },
@@ -84,7 +84,7 @@ function syncFixture(over = {}) {
     collectionPaging: { read: async (key, refresh) => { calls.push(["read", key, refresh]); return [{ id: key }]; } },
     request: async (path) => { calls.push(["request", path]); return path.startsWith("/v1/providers") ? { providers: [{ id: "p" }] } : { items: [{ id: path, skill_id: "s" }] }; },
     query: (o) => new URLSearchParams(o || {}).toString(),
-    loadTools: async () => ({ fresh: true }), loadUsage: (g) => calls.push(["usage", g]),
+    loadTools: async () => ({ fresh: true }), loadUsage: (g) => calls.push(["usage", g]), loadPairs: async () => { calls.push(["pairs"]); return [{ p: { id: "r" } }]; },
     render: (reset) => calls.push(["render", reset]), invalidateVersions: () => calls.push(["invalidate"]),
     panels: () => ({}), digests: { refresh: () => calls.push(["digests"]) },
     ...over.deps
@@ -105,6 +105,21 @@ test("visible sync refreshes opened memory pages, review lists and filtered resu
   assert.ok(calls.some(([k, v]) => k === "hydrate" && v === 1));
   assert.ok(calls.some(([k, v]) => k === "results" && v === "filtered"));
   assert.deepEqual(calls.filter(([k]) => k === "render"), [["render", undefined], ["render", false]]);
+});
+
+test("visible sync reads the marked pairs with the review lists, but only once a minute", async (t) => {
+  const { createVisibleSync } = await import("./modules/visibleSync.mjs");
+  document.body.replaceChildren(); document.activeElement = document.body;
+  const { state, deps, calls } = syncFixture({ state: { view: "todo" } });
+  const reads = () => calls.filter(([k]) => k === "pairs").length, sync = createVisibleSync(deps), clock = Date.now;
+  t.after(() => { Date.now = clock; });
+  await sync();
+  assert.deepEqual([reads(), state.data.pairs], [1, [{ p: { id: "r" } }]]);
+  await sync();
+  assert.equal(reads(), 1);
+  Date.now = () => clock() + 61000;
+  await sync();
+  assert.equal(reads(), 2);
 });
 
 test("visible sync keeps an in-flight memory page and hands visible catalog pages to catalogQuery", async () => {

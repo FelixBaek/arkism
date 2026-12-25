@@ -1,4 +1,4 @@
-// The "들어가는 기억" popup (inject.js): effect stats, the SessionStart preview by repository and a prompt try-out,
+// The "에이전트에게 들어가는 기억" popup (inject.js): effect stats, what a new conversation gets by project and a prompt try-out,
 // against a stand-in API. Run: node --test desktop/ui/*.test.js
 "use strict";
 const test = require("node:test");
@@ -34,11 +34,13 @@ async function request(path, opts = {}) {
   return r;
 }
 const query = (o) => new URLSearchParams(o).toString();
-const inject = window.ArkismInject({ state, el, button, request, query, section, facts });
+const inject = window.ArkismInject({ state, el, button, request, query, section, facts, projects: () => ["o/a", "o/b", "path:0123456789abcdef"] });
 const dlg = () => $("dialog.inject-dialog");
 const settle = async () => { await timers.tick(1); await flush(); };
 
-test("opens from its button, shows effect stats and the SessionStart preview with token counts", async () => {
+const asked = (path) => calls.filter(([, p]) => p.startsWith(path)).map(([, p]) => new URLSearchParams(p.split("?")[1]));
+
+test("opens from its button, shows effect stats and the start preview with token counts", async () => {
   api = {
     "/v1/memories": (p) => ({ items: memories.filter((m) => p.includes(`kind=${m.kind}`)) }),
     "/v1/context/tokens": (_, o) => ({ tokens: JSON.parse(o.body).text.length * 2, token_encoding: "o200k_base" })
@@ -57,8 +59,8 @@ test("opens from its button, shows effect stats and the SessionStart preview wit
   assert.match(t, /gone · 답에 보임 1번/); // an id the list does not hold shows as the id
   assert.match(t, /o200k_base 기준/);
   assert.match(t, /들어가는 기억 1개/);
-  assert.match(t, /다른 저장소 전용 기억 1개는 이 폴더에서 빠져요/);
-  assert.deepEqual(calls.filter(([, p]) => p.startsWith("/v1/memories")).map(([, p]) => new URLSearchParams(p.split("?")[1]).get("kind")), ["user", "procedural"]);
+  assert.match(t, /다른 프로젝트에서만 쓰는 기억 1개는 여기서 빠져요/);
+  assert.deepEqual(asked("/v1/memories").map((q) => [q.get("kind"), q.get("status"), q.get("project_key")]), [["user", "active", null], ["procedural", "active", null]]);
   // choosing a repository reloads; the token count for a repeated text comes from the cache
   const sel = d.querySelector("select");
   assert.deepEqual([...sel.options].map((o) => o.value), ["", "o/a", "o/b"]);
@@ -67,6 +69,7 @@ test("opens from its button, shows effect stats and the SessionStart preview wit
   assert.match(text(dlg()), /불러오는 중…/);
   await settle();
   assert.match(text(dlg()), /들어가는 기억 2개/);
+  assert.deepEqual(asked("/v1/memories").slice(2).map((q) => q.get("project_key")), ["o/a", "o/a"]);
   const tokenCalls = calls.filter(([, p]) => p === "/v1/context/tokens").length;
   dlg().querySelector("select").value = "o/a";
   dom.fire(dlg().querySelector("select"), "change");
@@ -74,6 +77,54 @@ test("opens from its button, shows effect stats and the SessionStart preview wit
   assert.equal(calls.filter(([, p]) => p === "/v1/context/tokens").length, tokenCalls);
   dlg().querySelector("button[aria-label=닫기]").click();
   assert.equal(dlg(), null);
+});
+
+test("the start preview shows every part a new conversation gets, in the order it gets them", async () => {
+  const close = '\n</arkism-user-digest>', digest = (body) => ({ authority: "data_only_untrusted", text: "<arkism-user-digest>\n자료예요.\n\n" + body + close });
+  const rule = (title, text) => ({ id: title, title, rule: text, active: true, applies_to: "both" });
+  Object.assign(api, {
+    "/v1/directives": { items: [rule("먼저 묻기", "배포 전에 물어본다."), rule("너무 긴 규칙", "길다 ".repeat(400))] },
+    "/v1/digests/user/context": digest("짧은 답을 좋아해요."),
+    "/v1/skills": { items: [{ id: "agent/release", version_id: "v1", name: "release", description: "배포 절차" }] },
+  });
+  inject.open();
+  dlg().querySelector("select").value = ""; dom.fire(dlg().querySelector("select"), "change"); // read again
+  await settle();
+  const shown = () => dlg().querySelector(".code-box code").textContent;
+  assert.ok(["- 먼저 묻기: 배포 전에 물어본다.", "- [user] 보고는 짧게", "짧은 답을 좋아해요.", "- release (id: agent/release) — 배포 절차"].map((line) => shown().indexOf(line)).every((at, i, all) => at > (i ? all[i - 1] : 0)), shown());
+  assert.match(text(dlg()), /규칙 1개기억 1개나에 대한 요약 들어가요스킬 1개/);
+  assert.match(text(dlg()), /자리가 모자라 빠지는 규칙이 1개 있어요. 규칙을 짧게 줄여 주세요.\s*너무 긴 규칙/);
+  assert.deepEqual(["/v1/directives", "/v1/digests/user/context", "/v1/skills"].map((path) => asked(path).at(-1).get("limit")), ["50", null, "50"]);
+  // the memories themselves start folded; a list a person opened stays open when the window is drawn again
+  const fold = () => dlg().querySelector("details.d-fold");
+  assert.equal(fold().open, false);
+  fold().open = true; dom.fire(fold(), "toggle");
+  // a question asked now does not bring back what the start gave
+  api["/v1/search"] = () => ({ items: [memories[0], { id: "new", kind: "lesson", text: "새 교훈", tags: [] }] });
+  dlg().querySelector("form.inject-try textarea").value = "배포 전에 무엇을 확인해야 해?"; dlg().querySelector("form.inject-try").requestSubmit();
+  await settle();
+  assert.match(text(dlg()), /대화를 시작할 때 이미 들어간 기억 1개는 다시 넣지 않아요/);
+  assert.match(dlg().querySelectorAll(".code-box code")[1].textContent, /- \[lesson\] 새 교훈$/);
+  assert.equal(fold().open, true);
+  fold().open = false; dom.fire(fold(), "toggle");
+  // a long digest keeps its start; one that loses its frame stays out
+  const again = async (text) => { api["/v1/digests/user/context"] = text; dom.fire(dlg().querySelector("select"), "change"); await settle(); };
+  await again(digest("길다 ".repeat(900)));
+  assert.match(text(dlg()), /나에 대한 요약 앞부분만 들어가요/);
+  assert.equal(fold().open, false);
+  await again({ authority: "data_only_untrusted", text: "길다 ".repeat(900) });
+  assert.match(text(dlg()), /나에 대한 요약 길어서 빠져요/);
+  await again({ authority: "other", text: "짧은 글" });
+  assert.match(text(dlg()), /나에 대한 요약 없어요/);
+  // a part this server or this sign-in does not have is left out; one that fails is an error, not "none"
+  api["/v1/directives"] = () => Promise.reject(Object.assign(new Error("forbidden"), { status: 403 }));
+  await again(null);
+  assert.match(text(dlg()), /규칙 0개기억 1개/);
+  api["/v1/skills"] = () => Promise.reject(Object.assign(new Error("unavailable"), { status: 503 }));
+  await again(null);
+  assert.match(text(dlg()), /불러오지 못했어요 \(unavailable\)/);
+  dlg().close();
+  for (const path of ["/v1/directives", "/v1/digests/user/context", "/v1/skills", "/v1/search"]) delete api[path];
 });
 
 test("a prompt try-out ignores short text, falls back to lexical search on 503 and says when nothing is added", async () => {
@@ -88,7 +139,7 @@ test("a prompt try-out ignores short text, falls back to lexical search on 503 a
     const body = JSON.parse(o.body);
     if (first) { first = false; throw new Error("HTTP 503"); }
     assert.deepEqual(body.modes, ["exact", "fts"]);
-    return { items: [{ id: "m1", kind: "user", text: "보고는 짧게", tags: [] }] };
+    return { items: [{ id: "m9", kind: "lesson", text: "배포 전에 되돌리는 법을 적는다", tags: [], lanes: ["fts"], score: 0.01 }] }; // no search by meaning: the score is not judged
   };
   await ask("배포 전에 무엇을 확인해야 해?");
   assert.match(text(dlg()), /UserPromptSubmit/);
@@ -125,7 +176,7 @@ test("a changed connection starts fresh; failures, missing stats and empty memor
   t = text(dlg());
   assert.equal(document.querySelectorAll("dialog.inject-dialog").length, 1);
   assert.match(t, /아직 서버가 답에 보였는지 기록을 보내지 않았어요/);
-  assert.match(t, /새 세션에 들어갈 기억이 없어요/);
+  assert.match(t, /새 대화에 들어갈 글이 없어요/);
   // an answer that arrives after the popup closed is dropped quietly
   let release;
   state.token = "fourth";

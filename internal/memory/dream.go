@@ -571,12 +571,15 @@ var maintenanceConfidence = map[string]float64{"same_meaning": 0.9, "newer_repla
 // maintenance accepts open pair proposals: the kept memory supersedes the retired one, as a person's accept does.
 func (d *dreamer) maintenance(ctx context.Context) error {
 	rows, err := d.s.Repo.ListRecordsByStatus(ctx, d.scope, colMaintenance, maintenanceOpen, maintenanceListLimit)
+	if err == nil {
+		rows, err = d.closeOutdated(ctx, rows)
+	}
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
 		target := colMaintenance + "/" + r.ID
-		if r.Maintenance == nil || slices.Contains(r.Tags, dreamUndoneTag) || d.skipped(target, r.Revision) {
+		if slices.Contains(r.Tags, dreamUndoneTag) || d.skipped(target, r.Revision) {
 			continue
 		}
 		if d.stop() {
@@ -591,6 +594,33 @@ func (d *dreamer) maintenance(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// closeOutdated ends the open proposals whose memories changed since, and returns the others. Nobody can answer
+// one any more: a decision on it is refused and the app does not show it, yet it would stay open for good.
+func (d *dreamer) closeOutdated(ctx context.Context, rows []Record) ([]Record, error) {
+	open := []Record{}
+	for _, r := range rows {
+		if r.Maintenance == nil {
+			continue
+		}
+		stands := false
+		err := d.s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+			err := checkProposalMemories(ctx, tx, MaintenanceInput{Scope: d.scope, Proposal: *r.Maintenance})
+			if stands = !errors.Is(err, ErrConflict) && !errors.Is(err, ErrNotFound); stands {
+				return err
+			}
+			_, err = closeMaintenanceTx(ctx, tx, d.scope, r, maintenanceStale, "", d.principal)
+			return err
+		})
+		if err != nil && !changed(err) { // decided meanwhile
+			return nil, err
+		}
+		if stands {
+			open = append(open, r)
+		}
+	}
+	return open, nil
 }
 
 func (d *dreamer) acceptPair(ctx context.Context, r Record, p MaintenanceProposal) error {

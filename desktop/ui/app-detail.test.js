@@ -60,6 +60,15 @@ const key = (k, init = {}, target = app.document) => target.dispatchEvent(new ap
 const waitNotice = async (re, sel = "#notice") => { for (let i = 0; i < 60 && !re.test(t(app.$(sel))); i++) await app.settle(1000); };
 const openTodo = async (re) => { await home(); const r = byText(".todo-item", re); assert.ok(r, `no to-do ${re}`); await app.click(r, 200); return r; };
 const dlgButton = (v) => rows("dialog.crew-dialog[open] button").find((b) => b.value === v);
+// the lists changed on the server and the window gets the focus back: 검토 reads them again and redraws, unless something is being written
+async function listsChange() {
+  const reads = () => app.apiCalls.filter(([m, p]) => m === "GET" && p.startsWith("/v1/skills/usage")).length, before = reads(), last = hook;
+  hook = (a) => (a.method === "GET" && a.path.startsWith("/v1/skills/usage") ? json(200, { items: [{ skill_id: "elsewhere", count: before + 1 }] }) : last(a));
+  app.dom.fire(app.window, "focus");
+  await app.settle(1000);
+  hook = last;
+  return reads() > before;
+}
 const press = async (re, ms = 300, root = "#detail") => { const b = byText(`${root} button`, re); assert.ok(b, `no button ${re}`); await app.click(b, ms); return b; };
 
 test("검토 lists every decision, every row opens its page and ← 검토 goes back", async () => {
@@ -101,6 +110,13 @@ test("업데이트 가능 lists the versions and asks before pulling the reposit
 test("새 스킬 제안: a bad name is refused, 스킬 만들기 installs it and 스킬이 아니에요 hides it", async () => {
   await openTodo(/주간 보고/);
   assert.match(t(app.$("#detail")), /주간 보고/);
+  assert.ok(await listsChange(), "an untouched page follows the lists");
+  const chosen = () => [...app.$$("#detail .home-target")].map((b) => b.getAttribute("aria-pressed")).join();
+  const all = chosen();
+  await app.click(app.$("#detail .home-target"), 50);
+  assert.notEqual(chosen(), all);
+  assert.ok(!await listsChange() && chosen() !== all, "a chosen agent stays chosen");
+  await app.click(app.$("#detail .home-target"), 50);
   const name = app.$("#detail input");
   if (name) {
     name.value = "Bad Name";
@@ -257,6 +273,7 @@ test("비슷한 스킬: 합쳐서 미리 보기 drafts one SKILL.md, both origin
   const draft = app.$("#detail textarea");
   assert.ok(draft);
   draft.value = "# 직접 수정한 스킬\n최종 지침";
+  assert.ok(!await listsChange() && app.$("#detail textarea") === draft, "the refresh leaves the draft alone");
   await app.click(byText("#detail button", /^복사$/), 100);
   assert.equal(app.clipboard.text, draft.value);
   assert.ok(!byText("#detail button", /휴지통으로/));

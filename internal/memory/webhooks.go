@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -53,6 +54,37 @@ const (
 	EventDefenseTriggered = "defense.triggered"
 	eventWebhookTest      = "webhook.test"
 )
+
+// webhookKeyInfo labels the derived webhook key, apart from every other use of the archive key.
+const webhookKeyInfo = "arkism/webhook-key/v1"
+
+// DeriveWebhookKey makes the key that seals webhook secrets from the session-archive key, which the
+// desktop app and the Docker image already hold, so a server needs no new secret to send webhooks.
+func DeriveWebhookKey(archiveKey []byte) ([]byte, error) {
+	if len(archiveKey) != 32 {
+		return nil, ErrInvalid
+	}
+	return hkdf.Key(sha256.New, archiveKey, nil, webhookKeyInfo, 32)
+}
+
+var errWebhookKeyMissing = reasonError{ErrUnavailable, "webhooks: this server holds no key to seal signing secrets; start memoryd with MEMORY_SESSION_ARCHIVE_KEY or MEMORY_WEBHOOK_KEY"}
+
+// sealWebhook seals one webhook value under the current key.
+func (s *Service) sealWebhook(plain, aad []byte) (string, error) {
+	if len(s.WebhookKey) == 0 {
+		return "", errWebhookKeyMissing
+	}
+	return sealAEAD(s.WebhookKey, plain, aad)
+}
+
+// openWebhook opens a value sealed under the current key or the one before it.
+func (s *Service) openWebhook(sealed string, aad []byte) ([]byte, error) {
+	plain, err := openAEAD(s.WebhookKey, sealed, aad, errWebhookSecret)
+	if err != nil && len(s.WebhookKeyBefore) > 0 {
+		return openAEAD(s.WebhookKeyBefore, sealed, aad, errWebhookSecret)
+	}
+	return plain, err
+}
 
 var webhookEvents = []string{EventCandidateCreated, EventMemoryApproved, EventMemoryRejected, EventMemoryUpdated, EventMemoryDeleted,
 	EventConsolidationCompleted, EventIngestCompleted, EventDefenseTriggered}
@@ -252,7 +284,7 @@ func webhookHTTPAAD(scope Scope, id string) []byte {
 }
 
 // sealWebhookHTTP stores headers and query values sealed and only their sorted names in the clear.
-func sealWebhookHTTP(key []byte, w *Webhook, h webhookHTTP, scope Scope, id string) error {
+func (s *Service) sealWebhookHTTP(w *Webhook, h webhookHTTP, scope Scope, id string) error {
 	w.SealedHTTP, w.HeaderNames, w.QueryNames = "", webhookNames(h.Headers), webhookNames(h.Query)
 	if len(h.Headers) == 0 && len(h.Query) == 0 && h.URL == "" {
 		return nil
@@ -261,7 +293,7 @@ func sealWebhookHTTP(key []byte, w *Webhook, h webhookHTTP, scope Scope, id stri
 	if err != nil {
 		return err
 	}
-	w.SealedHTTP, err = sealAEAD(key, raw, webhookHTTPAAD(scope, id))
+	w.SealedHTTP, err = s.sealWebhook(raw, webhookHTTPAAD(scope, id))
 	return err
 }
 
@@ -277,7 +309,7 @@ func (s *Service) openWebhookHTTP(w *Webhook, scope Scope, id string) (webhookHT
 	if w.SealedHTTP == "" {
 		return h, nil
 	}
-	raw, err := openAEAD(s.WebhookKey, w.SealedHTTP, webhookHTTPAAD(scope, id), errWebhookSecret)
+	raw, err := s.openWebhook(w.SealedHTTP, webhookHTTPAAD(scope, id))
 	if err != nil {
 		return h, err
 	}
@@ -398,7 +430,7 @@ func (s *Service) CreateWebhook(ctx context.Context, token string, in WebhookInp
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	id := timeOrderedID(now.UnixMilli())
-	sealed, err := sealAEAD(s.WebhookKey, []byte(in.Secret), webhookSecretAAD(in.Scope, id))
+	sealed, err := s.sealWebhook([]byte(in.Secret), webhookSecretAAD(in.Scope, id))
 	if err != nil {
 		return WebhookView{}, err
 	}
@@ -406,7 +438,7 @@ func (s *Service) CreateWebhook(ctx context.Context, token string, in WebhookInp
 		Method: in.Method, TimeoutSeconds: in.TimeoutSeconds}
 	h := webhookHTTP{Headers: in.Headers, Query: in.QueryParams}
 	w.URL, h.URL = webhookShownURL(in.URL)
-	if err = sealWebhookHTTP(s.WebhookKey, &w, h, in.Scope, id); err != nil {
+	if err = s.sealWebhookHTTP(&w, h, in.Scope, id); err != nil {
 		return WebhookView{}, err
 	}
 	r := Record{ID: id, Scope: in.Scope, Kind: webhookKind, Status: statusActive, Revision: 1, Webhook: &w,
@@ -535,7 +567,7 @@ func (s *Service) applyWebhookUpdate(w *Webhook, in WebhookUpdate, id string) er
 		w.Active = *in.Active
 	}
 	if in.Secret != nil {
-		sealed, err := sealAEAD(s.WebhookKey, []byte(*in.Secret), webhookSecretAAD(in.Scope, id))
+		sealed, err := s.sealWebhook([]byte(*in.Secret), webhookSecretAAD(in.Scope, id))
 		if err != nil {
 			return err
 		}
@@ -562,7 +594,7 @@ func (s *Service) applyWebhookHTTPUpdate(w *Webhook, in WebhookUpdate, id string
 	if in.URL != nil {
 		w.URL, h.URL = webhookShownURL(*in.URL)
 	}
-	return sealWebhookHTTP(s.WebhookKey, w, h, in.Scope, id)
+	return s.sealWebhookHTTP(w, h, in.Scope, id)
 }
 
 // DeleteWebhook removes the webhook; its queued deliveries end as failed "webhook_gone".
@@ -798,7 +830,7 @@ func (s *Service) deliverWebhook(ctx context.Context, job *Record) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	secret, err := openAEAD(s.WebhookKey, h.Webhook.SealedKey, webhookSecretAAD(h.Scope, h.ID), errWebhookSecret)
+	secret, err := s.openWebhook(h.Webhook.SealedKey, webhookSecretAAD(h.Scope, h.ID))
 	extra, httpErr := s.openWebhookHTTP(h.Webhook, h.Scope, h.ID)
 	target, urlErr := webhookRequestURL(cmp.Or(extra.URL, h.Webhook.URL), extra.Query)
 	if err != nil || httpErr != nil || urlErr != nil {

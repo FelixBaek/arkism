@@ -1,8 +1,12 @@
 package capture
 
 import (
+	"bytes"
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,32 +49,132 @@ func TestInjectedChars(t *testing.T) {
 	}
 }
 
-// The desktop's injection preview (desktop/ui/inject.js) rebuilds the SessionStart text from the
-// same /v1/memories pages; both sides check one golden file so they cannot drift apart.
-func TestSessionContextMatchesDesktopPreview(t *testing.T) {
-	capFake(t)
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "desktop", "ui", "testdata", "inject-session.json"))
+// The desktop's preview (desktop/ui/inject.js) rebuilds what a new conversation and a question are given from the same
+// server answers. Both sides check the same golden files, so they cannot drift apart.
+// ARKISM_UPDATE_GOLDEN=1 go test ./internal/host/capture -run DesktopPreview writes this side's text into them.
+type previewCase struct {
+	Name       string           `json:"name"`
+	Repo       string           `json:"repo"`
+	Rules      []map[string]any `json:"rules,omitempty"`
+	Digest     string           `json:"digest,omitempty"`
+	Skills     []map[string]any `json:"skills,omitempty"`
+	User       []map[string]any `json:"user,omitempty"`
+	Procedural []map[string]any `json:"procedural,omitempty"`
+	Prompt     string           `json:"prompt,omitempty"`
+	Degraded   []any            `json:"degraded,omitempty"`
+	Items      []map[string]any `json:"items,omitempty"`
+	Included   []string         `json:"included"`
+	Want       string           `json:"want"`
+}
+
+func desktopPreview(t *testing.T, file string, build func(t *testing.T, c previewCase, dir string) (string, []string)) {
+	t.Helper()
+	path := filepath.Join("..", "..", "..", "desktop", "ui", "testdata", file)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden, err := loadObj(raw)
-	if err != nil {
-		t.Fatal(err)
+	var golden struct {
+		Cases []previewCase `json:"cases"`
 	}
-	capGet = func(path string, _ time.Duration) (map[string]any, error) {
-		for _, kind := range []string{"user", "procedural"} {
-			if strings.Contains(path, "kind="+kind+"&") || strings.HasSuffix(path, "kind="+kind) {
-				return map[string]any{"items": golden[kind]}, nil
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	d.DisallowUnknownFields()
+	if err := d.Decode(&golden); err != nil || len(golden.Cases) == 0 {
+		t.Fatal(len(golden.Cases), err)
+	}
+	update := os.Getenv("ARKISM_UPDATE_GOLDEN") == "1"
+	for i, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir) // no task contract of this repository
+			standing := stableFake(t)
+			t.Setenv("ARKISM_REPO", c.Repo)
+			if c.Repo != "" {
+				git := filepath.Join(dir, ".git")
+				if err := os.Mkdir(git, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				writeAt(t, filepath.Join(git, "HEAD"), "ref: refs/heads/main\n", time.Now())
+				writeAt(t, filepath.Join(git, "config"), "[remote \"origin\"]\n\turl = https://github.com/"+c.Repo+".git\n", time.Now())
 			}
+			*standing = nil
+			list := func(items []map[string]any) []any {
+				out := []any{}
+				for _, it := range items {
+					out = append(out, maps.Clone(it)) // the fake adds a revision and a hash; the golden file keeps what the preview needs
+				}
+				return out
+			}
+			user, procedural := list(c.User), list(c.Procedural)
+			for _, it := range append(append([]any{}, user...), procedural...) {
+				normalizeStableFakeRow(it.(map[string]any))
+				*standing = append(*standing, it)
+			}
+			capGet = func(path string, _ time.Duration) (map[string]any, error) {
+				switch {
+				case strings.HasPrefix(path, "/v1/memories?") && strings.Contains(path, "kind=user"):
+					return map[string]any{"items": user}, nil
+				case strings.HasPrefix(path, "/v1/memories?") && strings.Contains(path, "kind=procedural"):
+					return map[string]any{"items": procedural}, nil
+				case strings.HasPrefix(path, "/v1/directives?"):
+					return map[string]any{"items": list(c.Rules)}, nil
+				case strings.HasPrefix(path, "/v1/digests/user/context?"):
+					return map[string]any{"text": c.Digest, "authority": "data_only_untrusted"}, nil
+				case strings.HasPrefix(path, "/v1/skills?"):
+					return map[string]any{"items": list(c.Skills)}, nil
+				}
+				t.Fatalf("unexpected get %s", path)
+				return nil, nil
+			}
+			got, ids := build(t, c, dir)
+			if update {
+				golden.Cases[i].Want, golden.Cases[i].Included = got, ids
+				return
+			}
+			if got != c.Want || !slices.Equal(ids, c.Included) {
+				t.Fatalf("the text differs from the desktop preview\n got: %q %v\nwant: %q %v", got, ids, c.Want, c.Included)
+			}
+		})
+	}
+	if update {
+		var out bytes.Buffer
+		e := json.NewEncoder(&out)
+		e.SetEscapeHTML(false)
+		e.SetIndent("", " ")
+		if err := e.Encode(golden); err != nil {
+			t.Fatal(err)
 		}
-		t.Fatalf("unexpected get %s", path)
-		return nil, nil
+		if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	got, err := sessionContext("s", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := str(golden["want"]); got != want {
-		t.Fatalf("SessionStart text differs from the desktop preview\n got: %q\nwant: %q", got, want)
-	}
+}
+
+func TestStartMatchesDesktopPreview(t *testing.T) {
+	desktopPreview(t, "inject-start.json", func(t *testing.T, _ previewCase, dir string) (string, []string) {
+		part, delivery, err := stableBlock("", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return part.Full, itemIDs(delivery.Items)
+	})
+}
+
+// The one-sentence notes promptRecallHeader adds for a doubtful match are not part of the preview.
+func TestPromptMatchesDesktopPreview(t *testing.T) {
+	desktopPreview(t, "inject-prompt.json", func(t *testing.T, c previewCase, dir string) (string, []string) {
+		search = func(string, string, int, float64) ([]any, bool, error) {
+			items := []any{}
+			for _, it := range c.Items {
+				items = append(items, it)
+			}
+			return items, host.VectorRan(nil, map[string]any{"degraded": c.Degraded}), nil
+		}
+		part, delivery, err := promptPartsUsing(c.Prompt, "", dir, recallSearch, false)
+		if err != nil || delivery == nil {
+			t.Fatal(delivery, err)
+		}
+		return part.Full, itemIDs(delivery.Items)
+	})
 }

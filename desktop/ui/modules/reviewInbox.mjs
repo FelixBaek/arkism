@@ -10,7 +10,7 @@ const UNSURE = { same_meaning: "뜻이 원문과 달라요", missing_content: "�
 const SUSPECT = "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있어요.";
 const REACH = { personal: "나만 (개인)", general: "모든 프로젝트 (범용)", project: "이 프로젝트만" };
 const reachOf = (c) => c.reach || (c.kind === "user" ? "personal" : "general"); // where it is used when nobody picks (memoryReach)
-const kindOf = (c) => (c.conflict_id || c.status === "conflicted" ? "conflict" : "new");
+const kindOf = (c) => (c.p || c.conflict_id || c.status === "conflicted" ? "conflict" : "new"); // p: two saved memories (app.js loadPairs)
 const idOf = (x) => x.p?.id || x.id;
 
 export function createReviewInbox(deps) {
@@ -45,7 +45,7 @@ export function createReviewInbox(deps) {
     const id = item?.id || item || "", d = deps.state.data;
     picked = kind; lead = id; shown = PAGE;
     if (item?.id) extra.set(id, item);
-    const here = [...d.candidates, ...d.conflicted, ...extra.values()].find((c) => c.id === id);
+    const here = [...d.candidates, ...d.conflicted, ...d.pairs, ...extra.values()].find((c) => idOf(c) === id);
     if (here) picked = kindOf(here); else if (id && ["", "new", "conflict"].includes(kind)) void readOne(id);
   }
   async function readOne(id) {
@@ -242,17 +242,29 @@ export function createReviewInbox(deps) {
       fold(c.id, c.revision, () => [...aboutCandidate(c), both], (box) => source(c, box)));
   }
 
+  // Two memories side by side: a proposal of the nightly clean-up, or two a person marked as contradicting (held back until this is
+  // decided). When one of those was deleted meanwhile, the other still waits.
   function tidyCard(t) {
-    const change = t.type === "contradiction", id = t.p.id, card = shell(id, "정리 제안", [day(t.p.created_at)]);
+    const change = t.type === "contradiction", id = t.p.id, marked = t.p.relations, card = shell(id, marked ? "서로 다른 기억" : "정리 제안", [day(t.p.created_at)]);
+    if (!t.retire) return leftCard(t, card);
     card.append(el("p", "rv-ask", change ? "두 기억이 서로 달라요. 위쪽만 남길까요?" : "두 기억이 같은 말이에요. 위쪽만 남길까요?"), quote("남길 기억", t.keep.text, true), quote("뺄 기억", t.retire.text));
+    if (marked) card.append(el("p", "rv-why", t.p.conflict?.hold === "both" ? "정할 때까지 AI는 두 기억을 모두 쓰지 않아요." : "정할 때까지 AI는 한쪽만 써요."));
     const send = (decision, done, fields) => run(id, () => deps.decideTidy(t, decision, done, fields)), pick = (label, cls, decision, done) => button(label, cls, null, () => send(decision, done));
     const from = (m) => [day(m.effective_at || m.created_at), deps.agentOf(m)].filter(Boolean).join(" · ");
-    const both = canDecide() && !deps.state.serverLacks?.has("forget_both") && askWhy(id, "둘 다 지우기", { title: "두 기억을 왜 지우나요?",
+    const both = canDecide() && (marked || !deps.state.serverLacks?.has("forget_both")) && askWhy(id, "둘 다 지우기", { title: "두 기억을 왜 지우나요?",
       onConfirm: (why) => send("forget_both", "둘 다 지웠어요. 「지운 기억」에서 되살릴 수 있어요.", DR().rejectFields(why)) });
-    const details = fold(id, t.p.revision, () => [facts([["제안한 이유", deps.tidyReason[t.reason]], ["남길 기억", from(t.keep)], ["뺄 기억", from(t.retire)]]), both]);
+    const details = fold(id, t.p.revision, () => [facts([marked ? ["이유", ["", t.p.text]] : ["제안한 이유", deps.tidyReason[t.reason]], ["남길 기억", from(t.keep)], ["뺄 기억", from(t.retire)]]), both]);
     if (!canDecide()) return close(card, details);
     return close(card, act(pick("위쪽만 남기기", "primary", "accept", "위쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."), pick("아래쪽만 남기기", "", "swap", "아래쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."),
       pick("둘 다 두기", "ghost", "dismiss", "둘 다 그대로 뒀어요.")), details);
+  }
+
+  function leftCard(t, card) {
+    const id = t.p.id, send = (decision, done, fields) => run(id, () => deps.decideTidy(t, decision, done, fields));
+    card.append(el("p", "rv-ask", "다른 한쪽은 지워졌어요. 남은 기억을 계속 쓸까요?"), quote("지금 기억", t.keep.text, true));
+    if (!canDecide()) return card;
+    return close(card, act(askWhy(id, "지우기", { onConfirm: (why) => send("forget_both", "지웠어요. 「지운 기억」에서 되살릴 수 있어요.", DR().rejectFields(why)) }),
+      button("계속 쓰기", "primary", null, () => send("accept", "이 기억을 계속 써요."))));
   }
 
   // One memory that may no longer hold, or a rule that is often broken: keep it, fix it or delete it.
@@ -318,7 +330,7 @@ export function createReviewInbox(deps) {
   function lists() {
     const d = deps.state.data, from = (kind, loaded) => [...[...extra.values()].filter((c) => kindOf(c) === kind), ...loaded];
     for (const c of [...d.candidates, ...d.conflicted]) extra.delete(c.id); // the loaded list knows it now, and knows when it is gone
-    const all = { new: from("new", d.candidates), conflict: from("conflict", d.conflicted), tidy: deps.tidy(), change: deps.changes(), note: deps.digests.noteItems() };
+    const all = { new: from("new", d.candidates), conflict: from("conflict", [...d.conflicted, ...d.pairs]), tidy: deps.tidy(), change: deps.changes(), note: deps.digests.noteItems() };
     // what is still in the loaded lists stays hidden after a decision; once the server dropped it, nothing of it is kept
     const live = new Set(Object.values(all).flat().map(idOf));
     for (const kept of [gone, folds, asking, picks, named]) for (const id of [...kept.keys()]) if (!live.has(id)) kept.delete(id);
@@ -343,7 +355,7 @@ export function createReviewInbox(deps) {
       b.addEventListener("click", () => { picked = k; shown = PAGE; redraw(); });
       chips.append(b);
     }
-    const draws = { new: newCard, conflict: conflictCard, tidy: tidyCard, change: changeCard, note: noteCard };
+    const draws = { new: newCard, conflict: (c) => (c.p ? tidyCard(c) : conflictCard(c)), tidy: tidyCard, change: changeCard, note: noteCard };
     box.append(chips, ...all[now].slice(0, shown).map((x) => draws[now](x)));
     if (all[now].length > shown) box.append(button("더 보기", "rv-more", null, () => { shown += PAGE; redraw(); }));
     else if (parseInt(count[now], 10) > all[now].length + gone.size) box.append(el("p", "meta", "정하면 다음 것이 이어서 나와요.")); // the server holds more than one page
