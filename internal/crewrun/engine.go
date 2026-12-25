@@ -1,6 +1,7 @@
 package crewrun
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -1045,8 +1047,9 @@ func readyToResume(r Run, now time.Time) bool {
 	}
 }
 
-// encodeStored turns a value into the stored output text (≤ 20000 chars).
-// Longer values become {"truncated": true, "text": as many first chars as fit}.
+// encodeStored turns a value into the stored output text (≤ 20000 chars). Of a longer value the longest texts are cut
+// (cutTexts). What is long for another reason becomes {"truncated": true, "text": as many first chars as fit}: a list
+// that lost items without a word would look whole to a loop.
 func encodeStored(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -1055,6 +1058,9 @@ func encodeStored(v any) string {
 	s := string(b)
 	if utf8.RuneCountInString(s) <= maxStored {
 		return s
+	}
+	if cut := cutTexts(b); cut != "" {
+		return cut
 	}
 	// Re-encoding escapes quotes, backslashes and <>& again, so shrink the
 	// kept text until the result fits.
@@ -1066,6 +1072,57 @@ func encodeStored(v any) string {
 			n = n*maxStored/size - 100
 		}
 	}
+}
+
+// cutMark ends a text that was cut to fit, so the next step and the reader see that more was there.
+const cutMark = "\n\n…(저장 한도를 넘어 여기서 잘렸어요)"
+
+// minCutText: a shorter text is a name, a link or an id, which is wrong, not short, when it is cut.
+const minCutText = 500
+
+// cutTexts cuts the longest texts of a JSON value to one length until it fits. The value keeps its shape, so a later
+// step still finds the fields it names, and an object says "truncated": true. "" when that is not enough.
+func cutTexts(raw []byte) string {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	_ = d.Decode(&v)
+	if m, ok := v.(map[string]any); ok {
+		m["truncated"] = true
+	}
+	fit := ""
+	sort.Search(maxStored-minCutText+1, func(less int) bool {
+		b, _ := json.Marshal(cutLonger(v, maxStored-less))
+		if utf8.RuneCount(b) > maxStored {
+			return false
+		}
+		fit = string(b)
+		return true
+	})
+	return fit
+}
+
+// cutLonger is v with every text longer than n cut to n characters, its mark included.
+func cutLonger(v any, n int) any {
+	switch v := v.(type) {
+	case string:
+		if utf8.RuneCountInString(v) > n {
+			return clip(v, n-utf8.RuneCountInString(cutMark)) + cutMark
+		}
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = cutLonger(v[i], n)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k := range v {
+			out[k] = cutLonger(v[k], n)
+		}
+		return out
+	}
+	return v
 }
 
 func decodeStored(s string) any {

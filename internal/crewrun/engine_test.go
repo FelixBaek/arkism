@@ -794,8 +794,8 @@ func TestSecretInAFailureStillEndsTheRun(t *testing.T) {
 func TestStoredValuesAreCapped(t *testing.T) {
 	long := strings.Repeat("가", 30000)
 	s := encodeStored(long)
-	var v map[string]any
-	if json.Unmarshal([]byte(s), &v) != nil || v["truncated"] != true || len([]rune(s)) > maxStored {
+	var v string
+	if json.Unmarshal([]byte(s), &v) != nil || !strings.HasSuffix(v, cutMark) || len([]rune(s)) > maxStored {
 		t.Fatal("cap", len([]rune(s)))
 	}
 	for _, tricky := range []string{strings.Repeat(`"\\`, 15000), strings.Repeat("<&>", 10000)} {

@@ -211,7 +211,7 @@ func extract(raw string) string {
 			Truncated bool   `json:"truncated"`
 			Text      string `json:"text"`
 		}
-		if json.Unmarshal(decoded, &truncated) == nil && truncated.Truncated {
+		if json.Unmarshal(decoded, &truncated) == nil && truncated.Truncated && truncated.Text != "" {
 			return "저장 한도를 넘어 결과가 잘렸습니다. 전체 보고서를 확인할 수 없습니다.\n\n" + truncated.Text
 		}
 		var report Research

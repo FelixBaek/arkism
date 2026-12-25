@@ -156,3 +156,16 @@ func TestLegacyTruncatedReportIsExplicitlyIncomplete(t *testing.T) {
 		t.Fatal("legacy truncation was silently presented as a complete report")
 	}
 }
+
+// A cut value keeps its fields and says in the text where it was cut, so it reads like any other result.
+func TestCutResultKeepsItsFields(t *testing.T) {
+	for output, want := range map[string]string{
+		`{"output":"본문 …(잘렸어요)","truncated":true,"model":"m"}`: "본문 …(잘렸어요)",
+		`{"title":"제목","body":"본문 …(잘렸어요)","truncated":true}`:  `{"title":"제목","body":"본문 …(잘렸어요)","truncated":true}`,
+	} {
+		raw := resultRun(t, "succeeded", []map[string]string{{"id": "end", "type": "end"}}, nil, map[string]any{"end": map[string]any{"status": "done", "output": output}})
+		if got := Text(raw); got != want {
+			t.Fatalf("result %q, want %q", got, want)
+		}
+	}
+}
