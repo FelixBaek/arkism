@@ -40,7 +40,7 @@ authorization endpoint and scopes (never the secret). All three routes answer
 |---|---|
 | `owner` | `--role human --actions '*'` (everything in the project) |
 | `member` | `--role human` with the actions your team uses day to day |
-| `read-only` | `--role human` with read and search actions only, for example `read:memories,search:memories,read:skills,read:sources` (see the permissions notes in [server.md](server.md#configuration)) |
+| `read-only` | `--role human` with read and search actions only, for example `db:read,db:write,read:memories,search:memories,read:skills,read:sources` (`db:write` is for the use and audit records a read leaves; the principal still cannot change a memory without a write action). It sees its own user's memories; add `--users` with the user IDs whose memories it may read (see the permissions notes in [server.md](server.md#configuration)) |
 
 A person's role is the highest role any value of their groups claim maps to
 (`MEMORY_OIDC_GROUP_ROLES`). Someone no group maps is admitted with
@@ -81,7 +81,8 @@ uses at the provider (for a desktop app, a loopback redirect such as
 The screens under `/app/` (`ARKISM_WEB_UI_DIR`, see [server.md](server.md)) show a
 sign-in button above the token field when sign-in is on. The page must be on
 `https` (or `localhost`): without it the browser offers no PKCE digest and the
-button stays hidden. Register `https://<your address>/app/` at the provider and
+button stays hidden. In [public mode](public-mode.md) `/app/` and the sign-in routes
+answer `404` to public addresses, so open the page from your private network. Register `https://<your address>/app/` at the provider and
 list exactly the same address in `MEMORY_OIDC_REDIRECT_URIS`. For Google, use a
 "Web application" client and `MEMORY_OIDC_ISSUER=https://accounts.google.com`;
 the older Google settings below allow loopback redirects only. Set

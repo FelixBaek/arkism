@@ -2,7 +2,17 @@ name: Docker server
 
 on:
   pull_request:
-    paths: ["deploy/docker/**", ".github/workflows/docker.yml"]
+    paths: # everything the image is built from
+      - "deploy/docker/**"
+      - ".github/workflows/docker.yml"
+      - "tools/roles.sql"
+      - "go.mod"
+      - "go.sum"
+      - "cmd/arkism/**"
+      - "cmd/memoryd/**"
+      - "cmd/memory-principal/**"
+      - "config/**"
+      - "internal/**"
   workflow_dispatch:
 
 permissions:

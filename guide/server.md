@@ -98,14 +98,14 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    go run ./cmd/memoryd --check-indexes
    ```
 
-3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `'*'` grants every action in that project; list actions (for example `read:memories`) to narrow it.
+3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `--actions '*'` grants every action in that project; list actions (for example `read:memories`) to narrow it. `--users '*'` lets the owner open every person's and agent's memories there; without it the owner sees only its own and cannot rename, clear or delete the space.
 
    ```bash
    install -d -m 700 "$HOME/.local/share/arkism-admin"
    go run ./cmd/memory-principal --generate-token-file "$HOME/.local/share/arkism-admin/owner-token"
    go run ./cmd/memory-principal --generate-token-file "$HOME/.local/share/arkism-admin/worker-token"
    MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/owner-token")" go run ./cmd/memory-principal \
-     --principal management:owner --role human --organization default --project default --actions '*'
+     --principal management:owner --role human --organization default --project default --actions '*' --users '*'
    MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/worker-token")" go run ./cmd/memory-principal \
      --principal worker --role service --organization default --project default --actions '*'
    ```
@@ -167,17 +167,27 @@ A minimal env file, with fake values:
 ```sh
 MEMORY_STORE=postgres
 MEMORY_DATABASE_URL=postgres://arkism_app:change-me@127.0.0.1:5432/arkism?sslmode=disable
-MEMORY_EMBEDDER=none                  # none | auto | tei | embed_texts | embed_passage | ollama | gemini; the worker needs one
-MEMORY_LOCAL_STANDALONE=true          # API listens on loopback only
+# none, auto, tei, embed_texts, embed_passage, ollama or gemini; the worker needs this line
+MEMORY_EMBEDDER=none
+# the API listens on loopback only
+MEMORY_LOCAL_STANDALONE=true
 MEMORY_WORKER_TOKEN=example-worker-token
+# memories written by AI a day; without this line all of them are refused
+MEMORY_CANDIDATE_DAILY_LIMIT=50
 ```
 
-Keep the file out of Git. All settings:
+Write comments on lines of their own: systemd makes a comment after a value part of the value. Keep the file out of Git. All settings:
 
 | Name | Meaning |
 |---|---|
 | `MEMORY_DATABASE_URL` | Postgres connection (required). API and worker use the `arkism_app` role |
 | `MEMORY_EMBEDDER` | `none`, `auto`, `tei`, `embed_texts`, `embed_passage`, `ollama` or `gemini`. Required for the worker (see [Model providers](#model-providers)). `auto` finds a model at startup (see [Automatic embedder](#automatic-embedder)) |
+| `GEMINI_API_KEY`, `GEMINI_EMBEDDING_REVISION`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_BASE_URL` | For `MEMORY_EMBEDDER=gemini`. The key and the revision are required; the revision is a label you choose (for example `r1`). Change it when the vectors must be made again, then run `memoryd --reindex` |
+| `OLLAMA_QUERY_PREFIX`, `OLLAMA_DOCUMENT_PREFIX` | Text put before a question or a stored text for `MEMORY_EMBEDDER=ollama` (default: the instruction of the Qwen3 embedding model). Set but empty means none; write a line break as `\n` |
+| `TEI_MAX_BATCH` | Texts sent in one embedding request with `tei` (1–4, default 4). It must equal the limit of the embedding server (`TEI_SERVER_MAX_CLIENT_BATCH`); a mismatch stops startup |
+| `MEMORY_VECTOR_MAX_DISTANCE` | Cosine distance (above 0, below 2, default 0.5) beyond which a match by meaning alone is left out of search |
+| `MEMORY_TOPIC_DIGEST_MAX` | Most topic digests one space keeps (1–100, default 15) |
+| `MEMORY_SKILL_SCOPE` | `workspace/project/user` where skill use reported from another space is looked up last. Any other form is ignored |
 | `MEMORY_EMBEDDER_AUTO_TIMEOUT` | How long `auto` waits for each candidate's test embedding (Go duration, default `10s`, at most `2m`) |
 | `ARKISM_MODEL_SIDECAR` | Optional local model server memoryd starts and stops itself, as a JSON argv array (for example `["/opt/models/server","--port","8089"]`). See [Local models](#local-models) |
 | `MEMORY_GOOGLE_CLIENT_ID`, `MEMORY_GOOGLE_CLIENT_SECRET`, `MEMORY_GOOGLE_ALLOWED_EMAILS`, `MEMORY_DESKTOP_TOKEN` | Google sign-in for the desktop app (all four or none). See [Person sign-in (SSO)](sso.md) |
@@ -352,6 +362,12 @@ wiki. What a person approves and how is described in
    | `ARKISM_PROMETHEUS`, `ARKISM_PROMETHEUS_TOKEN` | `GET /metrics/prometheus` (see [Metrics](#metrics)). Off by default |
    | `ARKISM_LLM_TRACE_OPERATIONS`, `ARKISM_LLM_TRACE_EXCLUDE_OPERATIONS` | Which model call operations get a trace row (see [Model call traces](#model-call-traces)). Empty records all |
    | `ARKISM_LLM_TRACE_RETENTION_DAYS` | Days model call traces are kept by `memoryd --audit-expiry execute` (default `30`) |
+   | `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | The same for recall traces, which hold the search questions (default `30`). `0` keeps them, here and in the two other retention settings |
+   | `MEMORY_MODEL_BUDGET_POLICY` | One line of JSON with a spending limit for service principals in one space (see `ModelBudgetPolicy` in `internal/memory/model_budget.go`). Unset means no limit of this kind |
+   | `MEMORY_PRICING_REVISION` | A label for your price list. Required as soon as `SKILL_LLM_INPUT_USD_PER_MILLION_TOKENS`, `SKILL_LLM_OUTPUT_USD_PER_MILLION_TOKENS` or `JEV_USD_PER_REQUEST` is set |
+   | `ARKISM_RANK_SIGNAL` | `off` makes recall ranking ignore which memories were judged useful before |
+   | `ARKISM_SKILL_JUDGE`, `ARKISM_MODEL_JUDGE` | Who picks the skill and the model when a space does not choose: `fixed` (rules, or the fixed model), `clef` or `jev`. Unset takes the first one that is set up |
+   | `ARKISM_ROUTING_PICKER_URL`, `ARKISM_ROUTING_PICKER_MODEL`, `ARKISM_ROUTING_PICKER_KEY` | Your own chat model picks the model for each request instead. URL and model are both needed |
    | `MEMORY_AUDIT_EXPIRY_BATCH` | Rows one `memoryd --audit-expiry execute` delete statement removes, each in its own transaction (default `50000`, at most `500000`). The run has no overall time limit; an interrupted run resumes where it stopped when started again |
    | `ARKISM_RECALL_GRAPH` | `1` adds the relations-graph recall lane. Off by default |
    | `ARKISM_RECALL_LANE_WEIGHTS` | Server default fusion weight per recall lane, e.g. `graph=2,temporal=4` (lanes `exact keyword vector relation temporal graph causal semantic`, weights 0.25-8; entries it cannot read are skipped). A space's `recall_lane_weights` and a request's `lane_weights` lay over it. Unset keeps every lane at 1, so recall order does not change |
@@ -1299,7 +1315,7 @@ go build -o arkism-crew ./cmd/arkism-crew && sudo install -m 0755 arkism-crew /s
 
 The binary must be executable by uid 65532, because the backup job runs part of it as that user.
 
-To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository does not ship unit files.
+To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository ships only the units for deleting old logs ([`deploy/systemd`](../deploy/systemd)), which run [`tools/audit_retention.sh`](../tools/audit_retention.sh) with Docker every day; you write the others.
 
 Backups for a server: [backup-restore.md](backup-restore.md). Discord bots: [discord.md](discord.md).
 
