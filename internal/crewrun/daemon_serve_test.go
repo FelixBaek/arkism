@@ -394,7 +394,7 @@ func TestNotifyEmailOverLoopbackSMTP(t *testing.T) {
 	}
 	select {
 	case body := <-got:
-		if !strings.Contains(body, "Subject: 빌드 끝") || !strings.Contains(body, "To: me@example.com") || !strings.Contains(body, "본문입니다") {
+		if !strings.Contains(body, "Subject: "+mailSubject("빌드 끝")) || !strings.Contains(body, "\r\nDate: ") || !strings.Contains(body, "To: me@example.com") || !strings.Contains(body, "본문입니다") {
 			t.Fatalf("mail = %q", body)
 		}
 	case <-time.After(5 * time.Second):

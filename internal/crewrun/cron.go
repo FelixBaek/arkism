@@ -14,7 +14,7 @@ import (
 // (MON, JAN) and @-macros are not supported.
 type Cron struct {
 	minute, hour, dom, month, dow [64]bool
-	domAny, dowAny                bool
+	domAny, dowAny, hourAny       bool
 }
 
 func ParseCron(spec string) (*Cron, error) {
@@ -35,6 +35,7 @@ func ParseCron(spec string) (*Cron, error) {
 	if c.dow[7] {
 		c.dow[0] = true
 	}
+	c.hourAny = strings.HasPrefix(f[1], "*")
 	c.domAny, c.dowAny = strings.HasPrefix(f[2], "*"), strings.HasPrefix(f[4], "*")
 	return c, nil
 }
@@ -83,6 +84,31 @@ func parseCronField(field string, lo, hi int, set *[64]bool) error {
 // Match reports whether t (in its own location) is a firing minute.
 func (c *Cron) Match(t time.Time) bool {
 	return c.minute[t.Minute()] && c.hour[t.Hour()] && c.month[int(t.Month())] && c.dayMatch(t)
+}
+
+// fires is Match with the clock changes of summer time: a fixed hour that comes twice fires the first
+// time, and one that is skipped fires in the first minute after the gap. "Every hour" follows the clock.
+func (c *Cron) fires(t time.Time) bool {
+	if c.hourAny {
+		return c.Match(t)
+	}
+	_, now := t.Zone()
+	_, before := t.Add(-3 * time.Hour).Zone()
+	change := time.Duration(now-before) * time.Second
+	if change < 0 { // set back: was this wall clock time already here?
+		if _, first := t.Add(change).Zone(); first == before {
+			return false
+		}
+	}
+	if _, last := t.Add(-time.Minute).Zone(); change > 0 && last == before {
+		wall := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, time.UTC)
+		for skipped := wall.Add(-change); skipped.Before(wall); skipped = skipped.Add(time.Minute) {
+			if c.Match(skipped) {
+				return true
+			}
+		}
+	}
+	return c.Match(t)
 }
 
 // dayMatch follows Vixie cron: when either day field starts with "*" both must

@@ -3,6 +3,7 @@ package crewrun
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -81,8 +82,12 @@ func FromEnv() Config {
 	}}
 }
 
+// scheduleGrace is how long a scheduled start waits for a server that is away.
+const scheduleGrace = 10 * time.Minute
+
 // FireSchedules starts enabled schedule workflows whose cron matches the
-// current minute, at most once per workflow per minute.
+// current minute, at most once per workflow per minute. A start the server
+// could not take is tried again on later ticks for scheduleGrace.
 func (e *Engine) FireSchedules(ctx context.Context, now time.Time) []string {
 	loc := e.Loc
 	if loc == nil {
@@ -92,11 +97,12 @@ func (e *Engine) FireSchedules(ctx context.Context, now time.Time) []string {
 	var due []string
 	e.mu.Lock()
 	if e.fired == nil {
-		e.fired, e.crons = map[string]time.Time{}, map[string]*Cron{}
+		e.fired, e.owed, e.crons = map[string]time.Time{}, map[string]time.Time{}, map[string]*Cron{}
 	}
 	for id, it := range e.crew {
 		t := it.Crew.Trigger
-		if it.Crew.Type != "workflow" || !it.Crew.Enabled || t == nil || t.Kind != "schedule" || e.fired[id].Equal(minute) {
+		if it.Crew.Type != "workflow" || !it.Crew.Enabled || t == nil || t.Kind != "schedule" {
+			delete(e.owed, id)
 			continue
 		}
 		c, ok := e.crons[t.Cron]
@@ -109,15 +115,25 @@ func (e *Engine) FireSchedules(ctx context.Context, now time.Time) []string {
 			}
 			e.crons[t.Cron] = c
 		}
-		if c != nil && c.Match(minute) {
-			e.fired[id] = minute
+		if c != nil && !e.fired[id].Equal(minute) && c.fires(minute) {
+			e.fired[id], e.owed[id] = minute, minute
+		}
+		if at, ok := e.owed[id]; ok && minute.Sub(at) <= scheduleGrace {
 			due = append(due, id)
 		}
 	}
+	owed := maps.Clone(e.owed)
 	e.mu.Unlock()
 	var started []string
 	for _, id := range due {
-		run, err := e.StartRun(ctx, id, "schedule", map[string]any{"scheduled_at": minute.Format(time.RFC3339)})
+		// The key names the minute, so a lost answer or a restart cannot start it twice.
+		at := owed[id]
+		run, err := e.startRun(ctx, id, "schedule", map[string]any{"scheduled_at": at.Format(time.RFC3339)}, "schedule:"+id+":"+at.UTC().Format(time.RFC3339))
+		if !transient(err) {
+			e.mu.Lock()
+			delete(e.owed, id)
+			e.mu.Unlock()
+		}
 		if err != nil {
 			e.log().Warn("crew schedule start", "workflow_id", id, "error", err.Error())
 			continue

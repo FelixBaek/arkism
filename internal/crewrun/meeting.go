@@ -277,7 +277,15 @@ type meetingExec struct {
 	observationTeamRevision int64
 	observationSnapshotRead bool
 	contextReceipts         *meetingContextReceiptState
+	// lastSave: the save that ends the drive is tried once.
+	lastSave bool
 }
+
+// errMeetingUnsaved: the record could not be written for about 4 minutes.
+var errMeetingUnsaved = errors.New("meeting could not be saved")
+
+// meetingSaveWait is the first pause before a failed save is tried again; it doubles up to a minute.
+var meetingSaveWait = time.Second
 
 // DriveMeeting runs a meeting until it ends, waits for a person, or the context ends.
 func (e *Engine) DriveMeeting(ctx context.Context, id string) error {
@@ -310,7 +318,11 @@ func (x *meetingExec) drive(ctx context.Context) error {
 	if errors.Is(err, errMeetingGone) {
 		return nil
 	}
+	if transient(err) && !errors.Is(err, errMeetingUnsaved) {
+		return err // the server was away: the next poll goes on from the stored record
+	}
 	if err != nil && ctx.Err() == nil {
+		x.lastSave = true
 		// A failure of the driver itself ends the meeting rather than leaving it running forever.
 		x.m.Status, x.m.EndedReason, x.m.Speaking = "failed", "error", ""
 		if serr := x.save(ctx); serr != nil && !errors.Is(serr, errMeetingGone) {
@@ -336,8 +348,10 @@ func cloneMeeting(m Meeting) Meeting {
 func noteKey(n MeetingNote) string { b, _ := json.Marshal(n); return string(b) }
 
 // save writes m. On a revision conflict it merges what others wrote since
-// base (new notes, a stop) and tries again; a meeting finished elsewhere ends the drive.
+// base (new notes, a stop) and tries again; a meeting finished elsewhere ends the drive. While the
+// server is away it waits: the turns not saved yet are paid for.
 func (x *meetingExec) save(ctx context.Context) error {
+	wait, unsure := meetingSaveWait, false
 	for try := 0; try < 4; try++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -346,6 +360,14 @@ func (x *meetingExec) save(ctx context.Context) error {
 		if err == nil {
 			x.base, x.m = out, cloneMeeting(out.Meeting)
 			return nil
+		}
+		if transient(err) {
+			if wait, err = x.awaitServer(ctx, wait, err); err != nil {
+				return err
+			}
+			unsure = true // the write may have arrived without its answer
+			try--
+			continue
 		}
 		switch apiCode(err) {
 		case "revision_conflict":
@@ -365,12 +387,38 @@ func (x *meetingExec) save(ctx context.Context) error {
 		if gerr != nil {
 			return gerr
 		}
+		if unsure && x.landed(fresh) {
+			x.base, x.m = fresh, cloneMeeting(fresh.Meeting)
+			return nil
+		}
 		if terminalMeeting(fresh.Meeting.Status) || fresh.Meeting.Status == "waiting" && x.m.Status != "waiting" {
 			return errMeetingGone
 		}
 		x.merge(fresh)
 	}
 	return fmt.Errorf("meeting %s: too many conflicting writes", x.base.ID)
+}
+
+// awaitServer pauses before the next try of a save and returns the pause after it, or the error once
+// about 4 minutes have passed.
+func (x *meetingExec) awaitServer(ctx context.Context, wait time.Duration, err error) (time.Duration, error) {
+	if x.lastSave || wait > 256*meetingSaveWait {
+		return 0, errors.Join(errMeetingUnsaved, err)
+	}
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-time.After(min(wait, time.Minute)):
+	}
+	return 2 * wait, nil
+}
+
+// landed reports whether fresh is this drive's own write, whose answer was lost.
+func (x *meetingExec) landed(fresh MeetingRecord) bool {
+	a, b := fresh.Meeting, x.m
+	return fresh.Revision == x.base.Revision+1 && a.Status == b.Status && a.Round == b.Round && a.Speaking == b.Speaking &&
+		a.TokensUsed == b.TokensUsed && len(a.NotesPending) == len(b.NotesPending) &&
+		slices.EqualFunc(a.Turns, b.Turns, func(p, q MeetingTurn) bool { return p.Speaker == q.Speaker && p.Text == q.Text })
 }
 
 // merge lays this drive's changes over a fresher record: its new turns, the notes it consumed, its counters.
