@@ -144,6 +144,17 @@ test("generated methods build paths and queries", async () => {
   assert.equal(calls[0].url, "http://x/v1/memories?workspace_id=w+s&project_id=p&limit=2");
 });
 
+test("routes that need a body or a scope take one", async () => {
+  const { calls, fetchFn } = fake([{ status: 200, body: {} }]);
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn });
+  await client.postV1MentalModels({ scope, title: "Deploys", query: "how do we deploy?" });
+  await client.getV1Prompts(scope);
+  // @ts-expect-error title and query are required
+  await client.postV1MentalModels({ scope });
+  assert.deepEqual(calls[0].body, { scope, title: "Deploys", query: "how do we deploy?" });
+  assert.equal(calls[1].url, "http://x/v1/prompts?workspace_id=w&project_id=p");
+});
+
 test("a deferred call (202) is followed to its operation result", async () => {
   const { calls, fetchFn } = fake([{ status: 202, body: { kind: "deferred_call", location: "/v1/operations/d1?workspace_id=w" } }, { status: 200, body: { status: "running" } }, { status: 200, body: { status: "done", result: { ok: 1 } } }]);
   const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn, retry: { sleep: async () => {} } });

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from update_api_contracts import Schemas
+from update_api_contracts import Schemas, fill_request_bodies
 
 
 class RecallCandidateContractTest(unittest.TestCase):
@@ -54,6 +54,34 @@ class RecallCandidateContractTest(unittest.TestCase):
     def test_same_field_name_in_other_dto_is_not_constrained(self):
         pool = self.schema("Request", "memory.UnrelatedSettings")["properties"]["candidate_pool"]
         self.assertEqual(pool, {"type": "integer"})
+
+
+class RequestBodyTest(unittest.TestCase):
+    def fill(self, op, required):
+        def struct(*names):
+            return {"params": [], "source": "x.go", "comment": "", "type": {"kind": "struct", "fields": [
+                {"name": n, "optional": False, "comment": "", "type": {"kind": "name", "name": "string"}} for n in names]}}
+        types = {"memory.Scope": struct("workspace_id", "project_id", "user_id", "agent_id"), "memory.RoutingGroup": struct("enabled"),
+                 "memory.NoteInput": struct("scope", "text")}
+        doc = {"paths": {"/v1/notes": {"post": op}}}
+        fill_request_bodies(doc, Schemas(types), {"POST /v1/notes": "NoteInput"}, {"POST /v1/notes": "routeJSON"}, required)
+        return op
+
+    def test_a_missing_body_is_filled_from_the_handler_type_and_kept_current(self):
+        op = self.fill({}, {})
+        self.assertEqual(op["x-go-request"], "NoteInput")
+        self.assertEqual(op["requestBody"]["content"]["application/json"]["schema"],
+                         {"allOf": [{"$ref": "#/components/schemas/WireRequestNoteInput"}, {"required": ["scope"]}]})
+        self.fill(op, {"POST /v1/notes": ["text"]})
+        self.assertEqual(op["requestBody"]["content"]["application/json"]["schema"]["allOf"][1], {"required": ["scope", "text"]})
+
+    def test_a_hand_written_body_is_left_alone(self):
+        op = {"requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}}}
+        self.assertEqual(self.fill(dict(op), {}), op)
+
+    def test_an_unknown_required_field_fails(self):
+        with self.assertRaisesRegex(ValueError, "missing from NoteInput"):
+            self.fill({}, {"POST /v1/notes": ["txt"]})
 
 
 if __name__ == "__main__":

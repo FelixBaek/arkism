@@ -240,6 +240,13 @@ python tools/update_api_contracts.py
 python tools/update_api_contracts.py --check
 ```
 
+A write route described without a request body gets one from the DTO its handler
+decodes (`x-go-request` marks it as generated); list the fields the handler
+insists on under `request_required` in the manifest. `tools/check_openapi.py`
+fails when a route that reads a body describes none, or when a route that reads
+its scope from the query does not list `workspace_id` and `project_id`: the
+generated client method could not work.
+
 The generator fails on unknown DTO syntax. It uses only the local Go standard
 library; it does not start the service or download schemas. Runtime checks still
 need the actual handlers: source shapes alone cannot prove field semantics or

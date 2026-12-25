@@ -4,6 +4,8 @@
 The manifest owns operation semantics, queries and required request fields.
 The Go AST owns JSON field names/types/omitempty; no zero-value examples are
 used to infer a schema. Unsupported types fail rather than becoming {}.
+A write route described without a request body gets one from the DTO its handler
+decodes (api_routes.py); x-go-request marks those bodies as generated.
 """
 import argparse
 import copy
@@ -12,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from api_routes import policies, read_sources, request_types
 from ci_inputs import input_roots, read_ci_text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -150,7 +153,46 @@ def wrappers(s):
     }
 
 
-def build(doc, manifest, types):
+def inline_requests(s):
+    """Bodies whose handler decodes an inline struct: (schema, required fields)."""
+    text = {"type": "string"}
+    scope = s.named("Scope", "Request")
+    group = {"allOf": [s.named("RoutingGroup", "Request"), {"required": ["enabled"]}]}
+    return {
+        "POST /v1/spaces/{workspace}/{project}/aliases": envelope({"alias": text}),
+        "POST /v1/unsplash/photos/{id}/use": envelope({"scope": scope}),
+        "POST /v1/routing/groups": envelope({"scope": scope, "expected_revision": {"type": "integer"}, "groups": {"type": "array", "items": group}, "auto_discover": {"type": "boolean"}}),
+    }
+
+
+def fill_request_bodies(doc, s, requests, scopes, required):
+    """Describe the JSON body of every write route that has none, or whose body
+    was filled here before. Hand-written bodies are left alone."""
+    inline = inline_requests(s)
+    for route in {**requests, **inline}:
+        method, path = route.split(" ", 1)
+        op = doc["paths"].get(path, {}).get(method.lower())
+        if op is None or method == "GET" or "requestBody" in op and "x-go-request" not in op:
+            continue
+        name = requests.get(route, "inline")
+        if route in inline:
+            schema = inline[route]
+        else:
+            schema = s.named(name, "Request")
+            fields = s.out[schema["$ref"].rsplit("/", 1)[1]]["properties"]
+            needed = (["scope"] if scopes.get(route) == "routeJSON" else []) + required.get(route, [])
+            if unknown := set(needed) - set(fields):
+                raise ValueError(f"required request fields missing from {name}: {sorted(unknown)}")
+            if needed:
+                schema = {"allOf": [schema, {"required": needed}]}
+        op["x-go-request"] = name
+        op.setdefault("requestBody", {"content": {}})["required"] = True
+        op["requestBody"]["content"][JSON_MEDIA] = {"schema": schema}
+    if stale := set(required) - set(requests):
+        raise ValueError(f"request_required names routes without a request DTO: {sorted(stale)}")
+
+
+def build(doc, manifest, types, sources=()):
     s = Schemas(types)
     extra = wrappers(s)
     for operation in manifest["operations"]:
@@ -173,6 +215,8 @@ def build(doc, manifest, types):
                 request = {"allOf": [request, {"properties": operation["body_properties"]}]}
             op["requestBody"] = {"required": True, "content": {JSON_MEDIA: {"schema": request}}}
         doc["paths"].setdefault(path, {})[method] = op
+    if sources:
+        fill_request_bodies(doc, s, request_types(sources), policies(sources), manifest.get("request_required", {}))
     schemas = doc["components"]["schemas"]
     for name in list(schemas):
         if name.startswith("Wire"):
@@ -254,13 +298,13 @@ def main():
     dest = ROOT / "api/openapi.yaml"
     original = json.loads(dest.read_text(encoding="utf-8"))
     manifest = json.loads((ROOT / "api/management-contracts.json").read_text(encoding="utf-8"))
-    generated = build(copy.deepcopy(original), manifest, types)
+    generated = build(copy.deepcopy(original), manifest, types, read_sources())
     if args.check:
         if original != generated:
             raise SystemExit("Go DTO / OpenAPI drift: run python3 tools/update_api_contracts.py, then review the contract diff")
         print(f"Management contracts: {len(manifest['operations'])} operations and Go DTO fields match")
     else:
-        dest.write_text(patch_json(dest.read_text(encoding="utf-8"), original, generated), encoding="utf-8")
+        dest.write_text(patch_json(dest.read_text(encoding="utf-8"), original, generated), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
