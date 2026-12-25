@@ -41,7 +41,7 @@ func exercise(t *testing.T, fail string) []string {
 	blobs := privateDir(t, filepath.Join(root, "blobs"))
 	write(t, filepath.Join(blobs, "file"), "before")
 	restoreFakes(t)
-	newSnapshot = func(string) (snapshotSession, error) {
+	newSnapshot = func(deployment) (snapshotSession, error) {
 		events = append(events, "session")
 		return fakeSession{&events, fail}, nil
 	}
@@ -67,8 +67,8 @@ func exercise(t *testing.T, fail string) []string {
 		return nil
 	}
 	chown = func(string, int, int) error { return nil }
-	err := capture(context.Background(), "db", blobs, filepath.Join(root, "db.dump"), filepath.Join(root, "snapshot"),
-		[]string{"api", "worker"}, "unused", io.Discard)
+	err := capture(context.Background(), deployment{container: "db", writers: []string{"api", "worker"}}, blobs,
+		filepath.Join(root, "db.dump"), filepath.Join(root, "snapshot"), io.Discard)
 	if (err != nil) != (fail != "") {
 		t.Fatal(fail, err)
 	}
@@ -142,7 +142,7 @@ func TestCancelledCaptureStillRestartsWriters(t *testing.T) {
 		return "true\n", nil
 	}
 	root := t.TempDir()
-	capture(ctx, "db", root, filepath.Join(root, "out"), filepath.Join(root, "snap"), []string{"api"}, "unused", io.Discard)
+	capture(ctx, deployment{container: "db", writers: []string{"api"}}, root, filepath.Join(root, "out"), filepath.Join(root, "snap"), io.Discard)
 	if restartCtx == nil || restartCtx.Err() != nil {
 		t.Fatal("writers not restarted on a live context")
 	}

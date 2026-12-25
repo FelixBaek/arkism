@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -60,5 +61,18 @@ func TestRewrapSpaceKeysReportsAndFailsOnUnopenedKeys(t *testing.T) {
 	}
 	if err := rewrapSpaceKeys(context.Background(), stubRewrapper{memory.SpaceKeyRewrap{Failed: 1}}, &out); err == nil {
 		t.Fatal("unopened keys reported success")
+	}
+}
+
+func TestRewrapSpaceKeysWarnsWhenThereIsNoKey(t *testing.T) {
+	var out, logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	if err := rewrapSpaceKeys(context.Background(), stubRewrapper{memory.SpaceKeyRewrap{Current: 1}}, &out); err != nil || logs.Len() != 0 {
+		t.Fatal("a finished rotation warned", logs.String(), err)
+	}
+	if err := rewrapSpaceKeys(context.Background(), stubRewrapper{}, &out); err != nil || !strings.Contains(logs.String(), "no encrypted space") {
+		t.Fatal("no key and no warning", logs.String(), err)
 	}
 }

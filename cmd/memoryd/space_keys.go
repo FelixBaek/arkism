@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"os"
 	"time"
 
@@ -90,7 +91,10 @@ func rewrapSpaceKeys(ctx context.Context, store spaceKeyRewrapper, out io.Writer
 		return err
 	}
 	if report.Failed > 0 {
-		return daemonUsageError{"some namespace keys open under no held KEK; set MEMORY_KEK_PREVIOUS to the key they were wrapped with"}
+		return daemonUsageError{"some namespace keys open under no held KEK; set MEMORY_KEK_PREVIOUS to the key they were wrapped with, or MEMORY_SESSION_ARCHIVE_KEY when it came from that"}
+	}
+	if report.Rewrapped+report.Current == 0 {
+		slog.Warn("this database has no encrypted space, so no key was re-wrapped; if there should be one, check MEMORY_DATABASE_URL")
 	}
 	return nil
 }

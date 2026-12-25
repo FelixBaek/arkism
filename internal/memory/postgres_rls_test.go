@@ -200,3 +200,40 @@ func grantUserScopeFunctions(t testing.TB, admin *Postgres, role string) {
 		t.Fatal(err)
 	}
 }
+
+// The install guides register the worker once, with every action in its own space. That must be
+// enough to look after the stored files, for a service only and for no other action on them.
+func TestPostgresShippedWorkerLooksAfterTheStoredFiles(t *testing.T) {
+	_, owner, app := shippedRolesPostgres(t)
+	auth, err := NewPostgresAuthorizer(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, role string
+		actions    []string
+		allowed    bool
+	}{
+		{"worker", roleService, []string{"*"}, true},
+		{"storage", roleService, []string{"db:read", "storage:internal"}, true},
+		{"reader", roleService, []string{"db:read", "read:memories"}, false},
+		{"owner", roleHuman, []string{"*"}, false},
+	} {
+		token := testPrincipalToken("files-" + c.name)
+		if err = owner.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: c.name, Role: c.role, Token: token, OrganizationID: "default", ProjectID: "default", Actions: c.actions}); err != nil {
+			t.Fatal(err)
+		}
+		for action, allowed := range map[string]bool{"maintain:blobs": c.allowed, "restore:blobs": c.allowed, "read:artifacts": false} {
+			d, err := auth.Authorize(testCtx, token, Authorization{Action: action, Scope: blobScope()})
+			if err != nil || d.Allowed != allowed || d.PrincipalID != c.name {
+				t.Errorf("%s %s: allowed=%t err=%v", c.name, action, d.Allowed, err)
+			}
+		}
+		if d, err := auth.Authorize(testCtx, token, Authorization{Action: "maintain:blobs", Scope: Scope{WorkspaceID: "default", ProjectID: "other"}}); err != nil || d.Allowed {
+			t.Errorf("%s: the right on the file store reached another space: %v", c.name, err)
+		}
+	}
+	if d, err := auth.Authorize(testCtx, testPrincipalToken("files-unknown"), Authorization{Action: "maintain:blobs", Scope: blobScope()}); err == nil && d.Allowed {
+		t.Error("an unknown token may maintain the stored files")
+	}
+}

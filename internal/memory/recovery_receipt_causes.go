@@ -23,7 +23,7 @@ type RecoveryReceiptScope struct {
 // guessed authorization. Erased bodies and actor details are never exported.
 func recoveryReceiptCauses(ctx context.Context, p *Postgres, scope Scope, ledger DeletionLedger, requests []Record) (RecoveryReceiptScope, error) {
 	out := RecoveryReceiptScope{Scope: ledger.Scope, Items: []RecoveryReceiptCause{}}
-	records, err := p.DeletionRecords(ctx, scope)
+	records, err := p.DeletionRecords(ctx, scope, "")
 	if err != nil {
 		return out, err
 	}

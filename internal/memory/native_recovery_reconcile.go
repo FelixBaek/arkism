@@ -84,10 +84,10 @@ func nativeReconcileRecoveryTx(ctx context.Context, source, restored *Postgres, 
 }
 
 func nativeRecoveryAuthoritativeDeletionsTx(ctx context.Context, source, restored *Postgres, scope Scope) error {
-	if _, err := buildDeletionLedger(ctx, source, scope, 2, func(string, string) error { return nil }); err != nil {
+	if _, err := buildDeletionLedger(ctx, source, scope, 2, false, func(string, string) error { return nil }); err != nil {
 		return err
 	}
-	rows, err := source.DeletionRecords(ctx, scope)
+	rows, err := source.DeletionRecords(ctx, scope, "")
 	if err != nil {
 		return err
 	}

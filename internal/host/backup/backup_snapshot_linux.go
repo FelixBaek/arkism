@@ -27,16 +27,26 @@ import (
 
 func init() { host.Register("backup-snapshot", snapshotMain) }
 
-const (
-	serviceUID = 65532
-	psqlLogin  = `export PGPASSWORD="$(cat /run/secrets/postgres_password)"; `
-)
+// deployment says what is backed up. The defaults of the flags are the first server's, so its backup
+// job keeps working as it is; guide/backup-restore.md has the values for deploy/docker.
+type deployment struct {
+	container                    string   // the database
+	writers                      []string // the containers that write to it and to the files
+	readyURL                     string
+	dbUser, dbName, passwordFile string
+	owner                        int // who bundles the copies afterwards
+}
 
-var (
-	prodWriters = []string{"arkism-prod-api-1", "arkism-prod-worker-1"}
-	prodReady   = host.DefaultURL + "/readyz"
-	snapshotID  = regexp.MustCompile(`^[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9]+$`)
-)
+// inDatabase is a docker call that runs command in the database container with the user's password
+// set: from the secret file, else from the POSTGRES_PASSWORD the container was started with (one
+// that trusts its own connections needs neither). The command reads the user as $2, the database
+// as $3 and extra from $4 on.
+func (d deployment) inDatabase(command string, extra ...string) []string {
+	const login = `if [ -r "$1" ]; then PGPASSWORD="$(cat "$1")"; else PGPASSWORD="${POSTGRES_PASSWORD:-}"; fi; export PGPASSWORD; exec `
+	return append([]string{"exec", "-i", d.container, "sh", "-c", login + command, "sh", d.passwordFile, d.dbUser, d.dbName}, extra...)
+}
+
+var snapshotID = regexp.MustCompile(`^[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9]+$`)
 
 // dockerIO says where a docker call reads and writes; nil stdout is discarded.
 // capture returns stdout as text and also swallows stderr, like capture_output.
@@ -96,7 +106,7 @@ func waitReady(ctx context.Context, url string) error {
 		case <-time.After(time.Second):
 		}
 	}
-	return errors.New("writers did not become ready")
+	return fmt.Errorf("writers did not become ready at %s (name the API's address with --ready-url)", url)
 }
 
 // psqlSnapshot holds a read-only transaction open; its exported snapshot lives
@@ -107,9 +117,8 @@ type psqlSnapshot struct {
 	lines chan string
 }
 
-func openSnapshot(container string) (snapshotSession, error) {
-	cmd := exec.Command("docker", "exec", "-i", container, "sh", "-c",
-		psqlLogin+"exec psql -XqAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U supabase_admin -d arkism")
+func openSnapshot(d deployment) (snapshotSession, error) {
+	cmd := exec.Command("docker", d.inDatabase(`psql -XqAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$2" -d "$3"`)...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -254,11 +263,11 @@ func copyStat(from, to string, follow bool) error {
 // capture stops writers, pins a snapshot and copies blobs, restarts writers, then
 // dumps the pinned snapshot. Writers are restarted on every failure, on a context
 // that the caller's cancellation (a signal) does not reach.
-func capture(ctx context.Context, container, blobRoot, output, snapshotRoot string, writers []string, readyURL string, stdout io.Writer) (err error) {
-	if err := ready(ctx, readyURL); err != nil {
+func capture(ctx context.Context, d deployment, blobRoot, output, snapshotRoot string, stdout io.Writer) (err error) {
+	if err := ready(ctx, d.readyURL); err != nil {
 		return err
 	}
-	if err := requireRunning(ctx, append(append([]string{}, writers...), container)); err != nil {
+	if err := requireRunning(ctx, append(append([]string{}, d.writers...), d.container)); err != nil {
 		return err
 	}
 	var snapshot snapshotSession
@@ -266,9 +275,9 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 	defer func() {
 		if stopped {
 			cleanup := context.Background()
-			if _, rerr := docker(cleanup, time.Minute, dockerIO{}, append([]string{"start"}, writers...)...); rerr != nil {
+			if _, rerr := docker(cleanup, time.Minute, dockerIO{}, append([]string{"start"}, d.writers...)...); rerr != nil {
 				err = rerr
-			} else if rerr := ready(cleanup, readyURL); rerr != nil {
+			} else if rerr := ready(cleanup, d.readyURL); rerr != nil {
 				err = rerr
 			}
 		}
@@ -277,10 +286,10 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 		}
 	}()
 	started := time.Now()
-	if _, err := docker(ctx, 90*time.Second, dockerIO{}, append([]string{"stop", "--time", "30"}, writers...)...); err != nil {
+	if _, err := docker(ctx, 90*time.Second, dockerIO{}, append([]string{"stop", "--time", "30"}, d.writers...)...); err != nil {
 		return err
 	}
-	if snapshot, err = newSnapshot(container); err != nil {
+	if snapshot, err = newSnapshot(d); err != nil {
 		return err
 	}
 	identity, err := snapshot.export(ctx)
@@ -291,7 +300,7 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 	if err := copyTree(ctx, blobRoot, snapshotRoot); err != nil {
 		return err
 	}
-	if err := chown(snapshotRoot, serviceUID, serviceUID); err != nil {
+	if err := chown(snapshotRoot, d.owner, d.owner); err != nil {
 		return err
 	}
 	children, err := os.ReadDir(snapshotRoot)
@@ -299,14 +308,14 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 		return err
 	}
 	for _, child := range children {
-		if err := chown(filepath.Join(snapshotRoot, child.Name()), serviceUID, serviceUID); err != nil {
+		if err := chown(filepath.Join(snapshotRoot, child.Name()), d.owner, d.owner); err != nil {
 			return err
 		}
 	}
-	if _, err := docker(ctx, time.Minute, dockerIO{}, append([]string{"start"}, writers...)...); err != nil {
+	if _, err := docker(ctx, time.Minute, dockerIO{}, append([]string{"start"}, d.writers...)...); err != nil {
 		return err
 	}
-	if err := ready(ctx, readyURL); err != nil {
+	if err := ready(ctx, d.readyURL); err != nil {
 		return err
 	}
 	stopped = false
@@ -317,8 +326,8 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 	}
 	err = os.Chmod(output, 0o600)
 	if err == nil {
-		_, err = docker(ctx, 1080*time.Second, dockerIO{stdout: target}, "exec", container, "sh", "-c",
-			psqlLogin+`exec pg_dump -Fc -h 127.0.0.1 -U supabase_admin -d arkism --snapshot="$1"`, "sh", identity)
+		_, err = docker(ctx, 1080*time.Second, dockerIO{stdout: target},
+			d.inDatabase(`pg_dump -Fc -h 127.0.0.1 -U "$2" -d "$3" --snapshot="$4"`, identity)...)
 	}
 	if cerr := target.Close(); err == nil {
 		err = cerr
@@ -330,22 +339,22 @@ func capture(ctx context.Context, container, blobRoot, output, snapshotRoot stri
 	if err != nil {
 		return err
 	}
-	_, err = docker(ctx, time.Minute, dockerIO{stdin: source}, "exec", "-i", container, "pg_restore", "--list")
+	_, err = docker(ctx, time.Minute, dockerIO{stdin: source}, "exec", "-i", d.container, "pg_restore", "--list")
 	source.Close()
 	if err != nil {
 		return err
 	}
-	return chown(output, serviceUID, serviceUID)
+	return chown(output, d.owner, d.owner)
 }
 
 func requireRunning(ctx context.Context, names []string) error {
 	for _, name := range names {
 		running, err := docker(ctx, time.Minute, dockerIO{capture: true}, "inspect", "-f", "{{.State.Running}}", name)
 		if err != nil {
-			return err
+			return fmt.Errorf("container %s (name yours with --container and --writer): %w", name, err)
 		}
 		if strings.TrimSpace(running) != "true" {
-			return errors.New("backup requires running containers")
+			return fmt.Errorf("backup requires running containers, and %s is not running", name)
 		}
 	}
 	return nil
@@ -353,12 +362,26 @@ func requireRunning(ctx context.Context, names []string) error {
 
 func snapshotMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fs := flags("backup-snapshot", stderr)
-	container := fs.String("container", "", "database container")
+	var d deployment
+	fs.StringVar(&d.container, "container", "", "database container")
 	blobRoot := fs.String("blob-root", "", "live blob directory")
 	output := fs.String("output", "", "new pg_dump file")
 	snapshotRoot := fs.String("snapshot-root", "", "new blob copy directory")
+	writers := []string{"arkism-prod-api-1", "arkism-prod-worker-1"}
+	fs.Func("writer", "API or worker container to pause while the files are copied; repeat it for each one (default "+strings.Join(writers, " and ")+")", func(name string) error {
+		d.writers = append(d.writers, name)
+		return nil
+	})
+	fs.StringVar(&d.readyURL, "ready-url", host.DefaultURL+"/readyz", "answers 200 when the API is ready")
+	fs.StringVar(&d.dbUser, "db-user", "supabase_admin", "database superuser")
+	fs.StringVar(&d.dbName, "db-name", "arkism", "database")
+	fs.StringVar(&d.passwordFile, "db-password-file", "/run/secrets/postgres_password", "file in the database container with that user's password; without it the container's POSTGRES_PASSWORD is used")
+	fs.IntVar(&d.owner, "owner", 65532, "user id that owns the copies and runs backup-bundle create next; 0 for root")
 	if code := parse(fs, args, "container", "blob-root", "output", "snapshot-root"); code >= 0 {
 		return code
+	}
+	if d.writers == nil {
+		d.writers = writers
 	}
 	unix.Umask(0o077)
 	// A signal cancels the step in flight; capture still restarts the writers.
@@ -374,7 +397,7 @@ func snapshotMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			cancel()
 		}
 	}()
-	err := capture(ctx, *container, *blobRoot, *output, *snapshotRoot, prodWriters, prodReady, stdout)
+	err := capture(ctx, d, *blobRoot, *output, *snapshotRoot, stdout)
 	if sig := signum.Load(); sig != 0 {
 		return 128 + int(sig)
 	}

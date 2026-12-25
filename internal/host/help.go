@@ -72,6 +72,7 @@ var commandGroups = []commandGroup{
 		{"backup-bundle", "pack or unpack a snapshot", ""},
 		{"backup-archive", "encrypt or decrypt a bundle", ""},
 		{"backup-retention", "delete old backups", ""},
+		{"replay-deletions", "after a restore, delete again what was deleted since the backup", ""},
 	}},
 	{"Started by Arkism itself", []commandHelp{
 		{"evaluate-skill-candidate", "score one skill proposal", ""},

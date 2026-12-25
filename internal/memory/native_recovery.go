@@ -157,16 +157,19 @@ func (p *Postgres) nativeRecoveryReadbackTx(ctx context.Context, manifest string
 	return proof, nil
 }
 
+// nativeRestoreReviewRequiredTx reports whether the restored database holds native dynamics records.
+// Only a role that sees every row can prove there are none (arkism_init does: its policy on
+// memory_records admits all of them); any other role's empty result may be the row filter's.
 func (p *Postgres) nativeRestoreReviewRequiredTx(ctx context.Context) (bool, error) {
-	var privileged bool
-	if err := p.q().QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user`).Scan(&privileged); err != nil {
+	owner, err := retentionOwner(ctx, p.q())
+	if err != nil {
 		return false, pgErr(err)
 	}
-	if !privileged {
+	if !owner {
 		return true, nil
-	} // An RLS-filtered empty result is not proof of absence.
+	}
 	var present bool
-	err := p.q().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memory_records WHERE collection='jobs' AND left(kind,length($1))=$1)`, nativeDynamicsPrefix).Scan(&present)
+	err = p.q().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memory_records WHERE collection='jobs' AND left(kind,length($1))=$1)`, nativeDynamicsPrefix).Scan(&present)
 	return present, pgErr(err)
 }
 

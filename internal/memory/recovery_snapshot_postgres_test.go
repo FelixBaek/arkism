@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -129,6 +130,86 @@ VALUES('trace-only','canonical-trace','p','u','a','thread','run','completed',now
 		t.Fatal("restore inspection CLI", err)
 	}
 
+}
+
+// The recovery commands run on the connection the guide names: arkism_init, which is no superuser.
+// It must see what a superuser sees, and the server's own role must still be refused.
+func TestPostgresRecoveryCommandsWithTheShippedRoles(t *testing.T) {
+	admin, owner, app := shippedRolesPostgres(t)
+	snapshotReceipt(t, admin, scopeA, "deleted-a")
+	snapshotReceipt(t, admin, scopeB, "deleted-b")
+	ledgers := func(p *Postgres) []DeletionLedger {
+		t.Helper()
+		raw, err := p.ExportRecoverySnapshot(testCtx)
+		return decodeSnapshot(t, raw, err).Ledgers
+	}
+	if got := ledgers(owner); len(got) != 2 || !reflect.DeepEqual(got, ledgers(admin)) {
+		t.Fatal("the schema owner exported a partial snapshot", got)
+	}
+	if err := owner.RequireRestoreReview(testCtx, ContentHash("shipped roles")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := owner.InspectRestoredRecovery(testCtx)
+	var inspected RestoredRecoverySnapshot
+	if err != nil || json.Unmarshal(raw, &inspected) != nil || len(inspected.Ledgers) != 2 {
+		t.Fatal("the schema owner cannot inspect a restore", err)
+	}
+	status := gateStatus(t, owner)
+	paused := gateChange(t, owner, "pause", status)
+	if gateChange(t, owner, "resume", paused).Gate.State != "open" {
+		t.Fatal("the schema owner cannot reopen the write gate")
+	}
+	var problem *StoreProblem
+	if _, err = app.InspectRestoredRecovery(testCtx); !errors.Is(err, ErrDenied) || !errors.As(err, &problem) || !strings.Contains(problem.Problem, "arkism_init") {
+		t.Fatal("the server's role read a restore, or the refusal does not name the connection", err)
+	}
+	if _, err = app.ManageRecoveryWrites(testCtx, "status", status.StorageIdentity, ""); !errors.Is(err, ErrDenied) {
+		t.Fatal("the server's role reached the write gate", err)
+	}
+}
+
+// A space may hold more deletions than the API returns at once. The owner's list, which a restore needs,
+// has them all; the API still refuses instead of leaving some out.
+func TestPostgresRecoverySnapshotHoldsEveryDeletionOfASpace(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := deletionReplayFixture(t, p)
+	const many = 2*deletionLedgerLimit + 1
+	if err := p.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		for i := range many {
+			id := strconv.Itoa(i)
+			receipt := Record{ID: sourceDeletionID(scopeA, id), Scope: scopeA, Kind: "source_deletion", Status: "done", Revision: 1, CreatedAt: time.Now().Add(-time.Second), Target: &Ref{Collection: "sources", ID: id, Revision: 1}}
+			for _, row := range []Record{receipt, recoveryLedgerRequest(scopeA, "restore-source-"+ContentHash(id))} {
+				if err := tx.Insert(ctx, colJobs, row); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	whole := func(ledgers []DeletionLedger) {
+		t.Helper()
+		if len(ledgers) != 1 || len(ledgers[0].Targets) != many || len(*ledgers[0].PrivacyRequests) != many {
+			t.Fatal("deletions are missing from the list")
+		}
+	}
+	raw, err := p.ExportRecoverySnapshot(testCtx)
+	whole(decodeSnapshot(t, raw, err).Ledgers)
+	if out, err := f.svc.ExportRecoveryDeletions(testCtx, f.human, scopeA); !errors.Is(err, ErrUnavailable) || out.Targets != nil {
+		t.Fatal("the API left deletions out", len(out.Targets), err)
+	}
+	if err = p.RequireRestoreReview(testCtx, ContentHash("many")); err != nil {
+		t.Fatal(err)
+	}
+	var restored RestoredRecoverySnapshot
+	if raw, err = p.InspectRestoredRecovery(testCtx); err != nil || json.Unmarshal(raw, &restored) != nil {
+		t.Fatal(err)
+	}
+	whole(restored.Ledgers)
+	if len(restored.ReplayKeys) != many {
+		t.Fatal("repeated deletions are missing", len(restored.ReplayKeys))
+	}
 }
 
 func TestPostgresRecoverySnapshotConcurrentDeletion(t *testing.T) {

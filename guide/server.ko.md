@@ -6,7 +6,7 @@
 
 ## 서버에서 할 일
 
-1. Postgres 17과 pgvector를 준비하고, 역할 두 개를 만들어요. `arkism_init`은 스키마를 만들고, `arkism_app`은 API와 작업자가 써요. SQL은 [`tools/roles.sql`](../tools/roles.sql)에 있어요.
+1. Postgres 17과 pgvector를 준비하고, 역할 두 개를 만들어요. `arkism_init`은 스키마를 만들고, `arkism_app`은 API와 작업자가 써요. 빈 데이터베이스를 만들고 거기에 접속해 [`tools/roles.sql`](../tools/roles.sql)을 한 번 실행하면 돼요. 명령은 [Install by hand](server.md#install-by-hand)에 있어요.
 2. `arkism_init` 연결로 스키마를 만들어요.
 
    ```bash

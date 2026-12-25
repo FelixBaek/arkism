@@ -208,7 +208,7 @@ func (s *Service) restoreTargetIdentity(ctx context.Context, m blobBackupManifes
 		return "", ErrUnavailable
 	}
 	if identity == m.SourceIdentity {
-		return "", ErrDenied
+		return "", &StoreProblem{"the database at MEMORY_DATABASE_URL is the one these files were backed up from; restore into a new database (guide/backup-restore.md, Restore step 2)", ErrDenied}
 	}
 	origin, err := s.Repo.Get(ctx, colBlobs, blobScope(), "storage-binding-"+m.SourceIdentity)
 	if err != nil {
