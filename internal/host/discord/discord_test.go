@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FelixBaek/arkism/internal/flowresult"
 	"github.com/FelixBaek/arkism/internal/host/crew/keystore"
 	"github.com/zalando/go-keyring"
 )
@@ -589,11 +590,14 @@ func TestWorkflowRunBudgetApproval(t *testing.T) {
 		t.Fatalf("decision: %v", ds)
 	}
 	h.f.mu.Lock()
-	h.f.runs["run1"]["crew_run"] = map[string]any{"status": "succeeded", "summary": "끝"}
+	report := strings.Repeat("가", 7400) + "끝" // longer than a run's summary: the thread gets all of it
+	h.f.runs["run1"]["crew_run"] = map[string]any{"status": "succeeded", "summary": report[:3*flowresult.SummaryLimit],
+		"nodes": map[string]any{"end": map[string]any{"status": "done", "output": `"` + report + `"`}}}
 	h.f.mu.Unlock()
+	asked := len(h.sess.sentTo("t1"))
 	h.m.Tick()
-	if got := h.sess.sentTo("t1"); got[len(got)-1] != "**요약** · 완료\n끝" {
-		t.Fatalf("result: %q", got)
+	if got := strings.Join(h.sess.sentTo("t1")[asked:], ""); got != "**요약** · 완료\n"+report {
+		t.Fatalf("result: %d characters", len([]rune(got)))
 	}
 }
 

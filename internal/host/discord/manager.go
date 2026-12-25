@@ -1213,7 +1213,7 @@ func (m *Manager) followJobsRun(b *bot, j *job) bool {
 			j.Accepted = true // the step may run for hours; wait as long as for an @call
 		}
 	case "succeeded":
-		return m.sendRest(b, j, Out{Content: "**" + j.Who + "** · 완료\n" + str(r["summary"])})
+		return m.sendRest(b, j, Out{Content: "**" + j.Who + "** · 완료\n" + runResult(r)})
 	case "failed", "stopped":
 		label := map[string]string{"failed": "실패했어요", "stopped": "멈췄어요"}[st]
 		return m.sendRest(b, j, Out{Content: "**" + j.Who + "** · " + label + "\n" + str(r["summary"])})

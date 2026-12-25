@@ -18,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 // fakeStore keeps runs like the Arkism runs API: revisions, finished runs
@@ -499,7 +501,7 @@ func TestCrewChangedFailsResume(t *testing.T) {
 	fs.crew[0].Revision = 2
 	_ = e.LoadCrew(context.Background())
 	_ = e.Drive(context.Background(), r.ID)
-	if got, _ := fs.GetRun(context.Background(), r.ID); got.State.Status != "failed" || !strings.HasPrefix(got.State.Summary, "crew_changed") {
+	if got, _ := fs.GetRun(context.Background(), r.ID); got.State.Status != "failed" || got.State.Summary != errNoDefinition.Error() {
 		t.Fatal("changed definition", got.State.Status, got.State.Summary)
 	}
 }
@@ -712,7 +714,7 @@ func TestHTTPNodeUsesProviderKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := map[string]string{"url": srv.URL + "/items/{{in.id}}", "method": "POST", "headers": "X-Trace: {{in.trace}}", "body": `{"q":"{{in.id}}"}`, "key": "main"}
-	out, err := e.runHTTP(context.Background(), cfg, map[string]any{"id": "a1", "trace": 7})
+	out, err := e.runHTTP(context.Background(), nil, cfg, map[string]any{"id": "a1", "trace": 7})
 	m, _ := out.(map[string]any)
 	if err != nil || m["path"] != "/items/a1" || m["got"].(map[string]any)["q"] != "a1" {
 		t.Fatal("http", out, err)
@@ -723,12 +725,12 @@ func TestHTTPNodeUsesProviderKey(t *testing.T) {
 		if err := os.Chmod(e.KeysFile, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = e.runHTTP(context.Background(), cfg, map[string]any{"id": "a1", "trace": 7}); err == nil || strings.Contains(err.Error(), "test-key-value") {
+		if _, err = e.runHTTP(context.Background(), nil, cfg, map[string]any{"id": "a1", "trace": 7}); err == nil || strings.Contains(err.Error(), "test-key-value") {
 			t.Fatal("world-readable keys file used", err)
 		}
 	}
 	cfg["key"] = ""
-	if _, err = e.runHTTP(context.Background(), cfg, map[string]any{"id": "a1", "trace": 7}); err == nil || !strings.HasPrefix(err.Error(), "http_status") {
+	if _, err = e.runHTTP(context.Background(), nil, cfg, map[string]any{"id": "a1", "trace": 7}); err == nil || !strings.HasPrefix(err.Error(), "http_status") {
 		t.Fatal("401 not a failure", err)
 	}
 }
@@ -794,8 +796,8 @@ func TestSecretInAFailureStillEndsTheRun(t *testing.T) {
 func TestStoredValuesAreCapped(t *testing.T) {
 	long := strings.Repeat("가", 30000)
 	s := encodeStored(long)
-	var v map[string]any
-	if json.Unmarshal([]byte(s), &v) != nil || v["truncated"] != true || len([]rune(s)) > maxStored {
+	var v string
+	if json.Unmarshal([]byte(s), &v) != nil || !strings.HasSuffix(v, flowresult.CutMark) || len([]rune(s)) > maxStored {
 		t.Fatal("cap", len([]rune(s)))
 	}
 	for _, tricky := range []string{strings.Repeat(`"\\`, 15000), strings.Repeat("<&>", 10000)} {
@@ -1062,11 +1064,11 @@ func TestRoutePick(t *testing.T) {
 		"답\nROUTE: c":               {"답", "a"},
 		"답만":                        {"답만", "a"},
 	} {
-		if text, port := routePick(answer, ports, "a"); text != want[0] || port != want[1] {
+		if text, port, _ := routePick(answer, ports, "a"); text != want[0] || port != want[1] {
 			t.Errorf("%q → %q %q", answer, text, port)
 		}
 	}
-	if text, port := routePick("x\nROUTE: b", []string{"b"}, "b"); text != "x\nROUTE: b" || port != "" {
+	if text, port, note := routePick("x\nROUTE: b", []string{"b"}, ""); text != "x\nROUTE: b" || port != "" || note != "" {
 		t.Error("one port still routed", text, port)
 	}
 	if routeAsk([]string{"a"}) != "" || !strings.Contains(routeAsk(ports), "ROUTE: <이름>` 으로 다음 중 하나를 골라 적어: a, b") {
@@ -1080,7 +1082,7 @@ func TestAINodeRoutesByPort(t *testing.T) {
 	e := testEngine(t, newFakeStore(wf("w", g)))
 	log := fakeAI(t, e)
 	r := runOnce(t, e, "w", "질문")
-	if st := statuses(r); r.State.Status != "succeeded" || st["pick"] != "done/b" || st["na"] != "skipped/" || r.State.Summary != "B" {
+	if st := statuses(r); r.State.Status != "succeeded" || st["pick"] != "done/b" || st["na"] != "skipped/" || r.State.Summary != "B\n\n고른 답" {
 		t.Fatal("route", r.State.Status, st, r.State.Summary)
 	}
 	if out := r.State.Nodes["pick"].Output; !strings.Contains(out, `"output":"고른 답"`) {

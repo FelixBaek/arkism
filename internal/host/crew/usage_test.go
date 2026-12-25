@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FelixBaek/arkism/internal/flowresult"
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
@@ -143,9 +144,22 @@ func TestAgentWithAWorkflowRunsItInsteadOfAnswering(t *testing.T) {
 	})
 	patch(t, &runSleep, func(float64) {})
 	runner := func(map[string]any) (map[string]any, error) { t.Fatal("the agent answered itself"); return nil, nil }
-	res, err := answerAssist(map[string]any{"id": "x", "crew_assist": map[string]any{"kind": "try", "expert": "리서처", "prompt": "AI 뉴스"}}, runner)
+	assist := map[string]any{"id": "x", "crew_assist": map[string]any{"kind": "try", "expert": "리서처", "prompt": "AI 뉴스"}}
+	res, err := answerAssist(assist, runner)
 	if err != nil || res["status"] != "done" || res["output"] != "보고서" {
 		t.Fatal(res, err)
+	}
+	long := strings.Repeat("가", 7400) + "끝" // longer than a run's summary: the answer is the whole report
+	patch(t, &apiGet, func(path string, _ time.Duration) (map[string]any, error) {
+		if strings.Contains(path, "/v1/crew/resolve") {
+			return workflowFixture(t, "리서치", ""), nil
+		}
+		rec := runRec("succeeded", nil, nil, long[:3*flowresult.SummaryLimit], 2)
+		obj(rec["crew_run"])["nodes"] = map[string]any{"end": map[string]any{"status": "done", "output": `"` + long + `"`}}
+		return rec, nil
+	})
+	if res, err = answerAssist(assist, runner); err != nil || res["output"] != long {
+		t.Fatal(len([]rune(pyStr(res["output"]))), err)
 	}
 }
 

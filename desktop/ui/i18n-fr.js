@@ -1052,8 +1052,6 @@
  "슬랙": "Slack",
  "메일": "E-mail",
  "보낼 말": "Message à envoyer",
- "보고 형식": "Format du rapport",
- "요약 + 링크": "Résumé + lien",
  "결과 받기": "Réception du résultat",
  "바로 응답 (짧은 일)": "Réponse immédiate (tâches courtes)",
  "끝나면 알려줌 (오래 걸리는 일)": "Prévenir à la fin (tâches longues)",
@@ -3159,7 +3157,6 @@
  "기다릴 시간": "Durée d'attente",
  "예: 30m, 2h": "Ex. : 30m, 2h",
  "넘길 일": "Tâche à transmettre",
- "부른 대화나 화면에 이 형식으로 돌려줘요.": "Le résultat est renvoyé sous ce format à la conversation ou à l'écran qui l'a appelé.",
  "n8n 웹훅 주소": "URL du webhook n8n",
  "오래 걸리는 일은 n8n이 끝나면 결과를 보내 줘요.": "Pour les tâches longues, n8n envoie le résultat une fois terminé.",
  "모델 자동": "Modèle automatique",
@@ -6196,7 +6193,9 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Le téléchargement a commencé. Importez le fichier dans un autre Arkism, sous Paramètres › Voir plus › Paramètres des souvenirs. Il contient vos souvenirs : gardez-le en lieu sûr.",
  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Importer les souvenirs de ce fichier ?\nLes souvenirs vont dans « À vérifier » et les règles arrivent désactivées.",
  "실행기 시간대": "fuseau horaire de l'exécuteur",
- "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "L'exécuteur de modèles du serveur est arrêté. Veuillez démarrer arkism crew providers watch sur le serveur."
+ "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "L'exécuteur de modèles du serveur est arrêté. Veuillez démarrer arkism crew providers watch sur le serveur.",
+ "결과 글": "Texte du résultat",
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Laissez vide pour renvoyer tel quel le résultat de l'étape précédente. Si vous écrivez un texte, le résultat est ajouté à la suite."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

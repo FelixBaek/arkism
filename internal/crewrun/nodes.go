@@ -54,9 +54,10 @@ import (
 //	           GOTOOLCHAIN=local), input JSON on stdin, stdout as output (JSON if it parses, else text).
 //	           sh runs "sh main.sh"; go runs "go run main.go" (a full package main). ARKISM_CREW_SANDBOX
 //	           (e.g. "bwrap --ro-bind / / --dev /dev --bind {dir} {dir} --unshare-net") is put in front.
-//	           An output object with a bool "ok" takes port "pass" or "fail".
+//	           An output object with a bool "ok" takes port "pass" or "fail"; without an "ok" it takes a "pass" line.
 //	http       method (default GET, POST when body is set), url, headers ("Name: value" lines), body
-//	           (templates), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
+//	           (templates; in a JSON body write a text as "{{in.output}}", its quotes and line breaks are
+//	           escaped), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
@@ -72,9 +73,14 @@ import (
 //	           also across engine restarts; output is the input.
 //	notify     channel (telegram|slack|email), to (destination name in notify.json, default "default"),
 //	           message (template, default the input as text).
-//	end        summary (template, default the input as text). Finishes the run as succeeded.
+//	end        summary or message (template, default the input as text). A text without a placeholder is put before
+//	           the text of the input, but not JSON and not in a run called by a subflow step. Finishes the run as
+//	           succeeded.
 //
 // Every node may set access=read to run alongside other ready read nodes.
+//
+// A run ends as succeeded at an end step or when nothing is left to run. It ends as stopped, with the reason, when a
+// refused approval, a failed check ({"ok": false}) or a step that chooses no port has no line to go on (deadEnd).
 //
 // Shared state: any template (not code, expr or control keys) may also read {{trigger}} / {{trigger.a.b}} (the run's
 // input) and {{nodes.<id>}} / {{nodes.<id>.a.b}} (a finished node's output), not
@@ -90,7 +96,14 @@ func (e *Engine) execute(ctx context.Context, x *runExec, n Node, input any) (re
 		return result{}, err
 	}
 	if out, ok := x.fake(n, input); ok {
-		return result{out: out}, nil
+		res := result{out: out}
+		switch n.Type {
+		case "ai", "ai_once", "expert":
+			res.port = x.firstLine(n.ID)
+		case "code":
+			res.port = x.codePort(n.ID, out)
+		}
+		return res, nil
 	}
 	if x.flow != nil && flowChildNode(n) {
 		return x.runFlowChild(ctx, n, input)
@@ -118,9 +131,9 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		return result{out: out}, err
 	case "code":
 		out, err := e.runCode(ctx, c, input)
-		return result{out: out, port: codePort(out)}, err
+		return result{out: out, port: x.codePort(n.ID, out)}, err
 	case "http":
-		out, err := e.runHTTP(ctx, c, input)
+		out, err := e.runHTTP(ctx, x, c, input)
 		return result{out: out}, err
 	case "github":
 		out, err := e.runGitHub(ctx, c, input)
@@ -143,21 +156,22 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		out, err := e.notify(ctx, c, input)
 		return result{out: out}, err
 	case "end":
-		s := summaryOf(input)
-		if f := cmp.Or(c["summary"], c["message"]); f != "" { // the editor saves "message"
-			s = render(f, input)
-		}
-		return result{out: input, end: true, summary: clip(s, 4000)}, nil
+		return x.end(ctx, n, input), nil
 	}
 	return result{}, failf("unknown_node", "node type %q", n.Type)
 }
 
-// codePort routes a code step's {ok: bool} output to pass or fail.
-func codePort(out any) string {
-	if m, ok := out.(map[string]any); ok {
-		if b, ok := m["ok"].(bool); ok {
-			return map[bool]string{true: "pass", false: "fail"}[b]
-		}
+// codePort routes a code step's {ok: bool} output to pass or fail. A script that says no ok and did not fail takes its
+// pass line.
+func (x *runExec) codePort(id string, out any) string {
+	m, _ := out.(map[string]any)
+	switch ok, said := m["ok"]; {
+	case ok == true:
+		return "pass"
+	case ok == false:
+		return "fail"
+	case !said && slices.Contains(x.ports(id), "pass"):
+		return "pass"
 	}
 	return ""
 }
@@ -213,7 +227,8 @@ var sharedRe = regexp.MustCompile(`\{\{\s*((?:nodes|trigger)(?:\.[^}\s]+)?)\s*\}
 // sharedSkip are the config keys shared state never fills: the condition reads only
 // its input, and code or control keys must not take text from outside (a trigger
 // body pasted into a sh script runs as code; code reads its input on stdin).
-var sharedSkip = map[string]bool{"expr": true, "code": true, "lang": true, "access": true, "key": true, "timeout": true}
+// An HTTP body is filled where its quotes are known (fillBody).
+var sharedSkip = map[string]bool{"expr": true, "code": true, "lang": true, "access": true, "key": true, "timeout": true, "body": true}
 
 // shared fills {{trigger…}} and {{nodes.<id>…}} in every config value but sharedSkip.
 func (x *runExec) shared(c map[string]string) map[string]string {
@@ -267,6 +282,42 @@ func (x *runExec) fill(tpl string, input any) string {
 	})
 }
 
+// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes that would break the quoted text is
+// escaped; every other value goes in as it is.
+func (x *runExec) fillBody(tpl string, input any) string {
+	var body, empty strings.Builder // empty: the template without the values
+	quoted, end := false, 0
+	for _, at := range fillRe.FindAllStringIndex(tpl, -1) {
+		text, value, none := tpl[end:at[0]], x.fill(tpl[at[0]:at[1]], input), "0"
+		for i := 0; i < len(text); i++ {
+			if quoted && text[i] == '\\' {
+				i++
+			} else if text[i] == '"' {
+				quoted = !quoted
+			}
+		}
+		if quoted {
+			value, none = quotable(value), ""
+		}
+		body.WriteString(text + value)
+		empty.WriteString(text + none)
+		end = at[1]
+	}
+	if !json.Valid([]byte(empty.String() + tpl[end:])) {
+		return x.fill(tpl, input)
+	}
+	return body.String() + tpl[end:]
+}
+
+// quotable is a text as it can stand between quotes in JSON. One that already can (escaped by hand) stays as it is.
+func quotable(s string) string {
+	if json.Valid([]byte(`"` + s + `"`)) {
+		return s
+	}
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
+}
+
 var tmplRe = regexp.MustCompile(`\{\{\s*(input|in(?:\.[^}\s]+)?)\s*\}\}`)
 var fillRe = regexp.MustCompile(sharedRe.String() + "|" + tmplRe.String())
 
@@ -291,6 +342,62 @@ func (x *runExec) taskText(tpl string, input any) string {
 		task += "\n\nInput from the previous step:\n" + prev
 	}
 	return task
+}
+
+// end finishes the run. The step's output is the run's whole result, because its summary may be cut; an @ run reads its
+// result from the step's input.
+func (x *runExec) end(ctx context.Context, n Node, input any) result {
+	depth, _ := ctx.Value(depthKey{}).(int)
+	called := depth > 0 || x.run.State.ParentID != "" // by a subflow step: $name, @name
+	out, text := input, x.endText(n, input, called)
+	if x.flow == nil && text != summaryOf(input) {
+		out = text
+	}
+	return result{out: out, end: true, summary: text}
+}
+
+// endText is what the run says at its end: the last result, or the step's text with its values filled in. A text in
+// plain words stands before the last result, so that a report is never lost to the words around it. It stays alone when
+// a program reads it: a JSON value, and the answer to a workflow that called this one, whose condition can only compare
+// the whole text.
+func (x *runExec) endText(n Node, input any, called bool) string {
+	tpl := cmp.Or(n.Config["summary"], n.Config["message"]) // the editor saves "message"
+	switch {
+	case strings.TrimSpace(tpl) == "":
+		return summaryOf(input)
+	case fillRe.MatchString(tpl):
+		return x.fill(tpl, input)
+	case json.Valid([]byte(tpl)), called:
+		return tpl
+	}
+	return joinText(tpl, x.readable(input))
+}
+
+// readable is what a person can read in a step's result: a text, an AI step's output or a meeting's summary, also of
+// a loop's rounds and of several steps by their ids. "" for other data, such as a notice's {"sent": true}.
+func (x *runExec) readable(v any) string {
+	var parts []string
+	switch v := approvedValue(v).(type) {
+	case string:
+		return v
+	case []any:
+		for _, item := range v {
+			parts = append(parts, x.readable(item))
+		}
+	case map[string]any:
+		for _, k := range []string{"output", "summary"} {
+			if s, ok := v[k].(string); ok {
+				return s
+			}
+		}
+		for _, id := range slices.Sorted(maps.Keys(v)) {
+			if _, step := x.nodes[id]; !step {
+				return ""
+			}
+			parts = append(parts, x.readable(v[id]))
+		}
+	}
+	return joinText(parts...)
 }
 
 func durationOr(s string, def time.Duration) time.Duration {
@@ -602,6 +709,16 @@ func (x *runExec) ports(id string) []string {
 	return out
 }
 
+// firstLine is the port an AI step takes when it has no choice to make or its choice cannot be read: that of its first
+// line. One named line beside a plain one is no choice, and only the plain one is followed.
+func (x *runExec) firstLine(id string) string {
+	lines := x.out[id]
+	if len(lines) == 0 || len(x.ports(id)) < 2 && slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" }) {
+		return ""
+	}
+	return lines[0].Port
+}
+
 // routeAsk is what an AI step's task ends with when it must pick a port.
 func routeAsk(ports []string) string {
 	if len(ports) < 2 {
@@ -611,11 +728,12 @@ func routeAsk(ports []string) string {
 }
 
 // routePick takes the answer's last "ROUTE:" line out and returns the rest
-// and the port it names; a missing or unknown name takes def.
-func routePick(answer string, ports []string, def string) (string, string) {
+// and the port it names; a missing or unknown name takes def, and the note says so.
+func routePick(answer string, ports []string, def string) (text, port, note string) {
 	if len(ports) < 2 {
-		return answer, ""
+		return answer, def, ""
 	}
+	note = fmt.Sprintf("고른 갈래를 읽지 못해 첫 갈래(%s)로 갔어요", cmp.Or(def, "항상"))
 	lines := strings.Split(answer, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		name, ok := strings.CutPrefix(strings.Trim(strings.TrimSpace(lines[i]), "*_`"), "ROUTE:")
@@ -624,11 +742,11 @@ func routePick(answer string, ports []string, def string) (string, string) {
 		}
 		rest := strings.TrimSpace(strings.Join(append(lines[:i:i], lines[i+1:]...), "\n"))
 		if name = strings.Trim(strings.TrimSpace(name), "*_`'\"<>"); slices.Contains(ports, name) {
-			return rest, name
+			return rest, name, ""
 		}
-		return rest, def
+		return rest, def, note
 	}
-	return answer, def
+	return answer, def, note
 }
 
 func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (result, error) {
@@ -648,10 +766,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), x.taskText(c["prompt"], input)
 	}
 	retries := intIn(c["retries"], 0, 3, 0)
-	ports, def := x.ports(n.ID), ""
-	if len(x.out[n.ID]) > 0 {
-		def = x.out[n.ID][0].Port
-	}
+	ports, def := x.ports(n.ID), x.firstLine(n.ID)
 	if b := backendName(c["backend"]); b != "" {
 		if c["collab"] == "on" || retries > 0 {
 			// one step is one external task: workers or retries would start more of them under one key
@@ -674,7 +789,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 	if err != nil {
 		return result{trace: res.Backend}, err
 	}
-	text, port := routePick(res.Output, ports, def)
+	text, port, note := routePick(res.Output, ports, def)
 	if c["validator"] == "research-v1" {
 		if _, err := flowresult.ValidateResearch(text); err != nil {
 			return result{}, failf("research_validation", "조사 결과의 본문과 실제 출처가 필요해요. 검색 도구 연결과 결과를 확인해 주세요")
@@ -687,7 +802,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		if err != nil {
 			return result{}, err
 		}
-		out["research_verdict"] = verdict
+		out["research_verdict"], note = verdict, ""
 	}
 	if res.Rules != "" {
 		out["rules"] = res.Rules
@@ -697,7 +812,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			return result{}, err
 		}
 	}
-	return result{out: out, port: port, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
+	return result{out: out, port: port, note: note, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
 }
 
 type collabWorker struct {
@@ -792,7 +907,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	if err != nil {
 		return result{}, err
 	}
-	text, port := routePick(res.Output, ports, def)
+	text, port, note := routePick(res.Output, ports, def)
 	out := map[string]any{"output": text, "workers": results}
 	if res.Rules != "" {
 		out["rules"] = res.Rules
@@ -801,7 +916,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	for _, c := range costs {
 		cost += c
 	}
-	return result{out: out, port: port, tokens: used.Load() + res.tokens(), cost: cost}, nil
+	return result{out: out, port: port, note: note, tokens: used.Load() + res.tokens(), cost: cost}, nil
 }
 
 // skillList reads a node's "skills" config: hub skill ids separated by commas or new lines.
@@ -847,7 +962,7 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 	}
 	switch got.State.Status {
 	case "succeeded":
-		return got.State.Summary, nil
+		return childWorkflowOutput(got), nil
 	case "waiting":
 		cx := &runExec{e: e, run: got}
 		if err := cx.finish(ctx, "failed", "subflow_waiting: 다른 워크플로우가 부른 실행은 기다릴 수 없어요", ""); err != nil {
@@ -930,13 +1045,13 @@ func readLimited(r io.Reader) ([]byte, error) {
 	return b, nil
 }
 
-func (e *Engine) runHTTP(ctx context.Context, c map[string]string, input any) (any, error) {
+func (e *Engine) runHTTP(ctx context.Context, x *runExec, c map[string]string, input any) (any, error) {
 	raw := render(c["url"], input)
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil, failf("bad_config", "url must be http(s)")
 	}
-	body := render(c["body"], input)
+	body := x.fillBody(c["body"], input)
 	method := strings.ToUpper(strings.TrimSpace(c["method"]))
 	if method == "" {
 		method = "GET"
