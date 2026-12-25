@@ -202,11 +202,16 @@ test("source actions: review, connect a specialist, index, wiki job, run now and
   assert.match(d().textContent, /색인했어요 \(새로 3 · 그대로 0 · 실패 0\)/);
   d().querySelector(".v4k-cap").value = "5000";
   k.btn(d(), "위키 만들기").disabled = false;
+  assert.ok(![...d().querySelectorAll("button")].some((b) => b.textContent === "지금 실행")); // running a failed job again changes nothing: 위키 만들기 queues it anew
+  Object.assign(k.srv.db.jobs[0], { status: "pending", job: { knowledge_source_id: "s1", error: "dependency_unavailable" } });
   await k.press(d(), "위키 만들기");
   assert.equal(k.posted("/v1/wiki/jobs")[0].body.max_total_tokens, 5000);
-  assert.match(d().textContent, /위키 작업을 대기열에 넣었어요/);
-  await k.press(d(), "지금 실행");
+  assert.match(d().textContent, /위키를 만들고 있어요\. 다 되면 초안이 위키 탭에 나와요\./);
+  assert.match(d().textContent, /아직 만들지 못했어요\. 잠시 뒤 서버가 다시 만들어요\./);
+  await k.press(d(), "지금 실행"); // the job did not end as done
   assert.equal(k.posted("/v1/wiki/jobs/j1/run").length, 1);
+  assert.match(d().textContent, /만들지 못했어요\. 다시 시도해 주세요\./);
+  assert.doesNotMatch(d().textContent, /실행했어요/);
   // errors from the server become plain notices
   k.srv.db.sources[0].lifecycle_status = "active"; k.srv.db.sources[0].trust_level = "reviewed";
   for (const [msg, line] of [["revision_conflict", /그새 바뀌었어요/], ["nope", /다시 시도해 주세요/]]) {
@@ -1298,4 +1303,14 @@ test("검토: the 지식 row asks for the files under their agent name and count
   assert.deepEqual(await parts(), ["위키 초안 2", "검토 대기 자료 1"], "drawn again without asking again");
   state.knowledgeChanged = 1;
   assert.deepEqual(await parts(), ["위키 초안 1", "검토 대기 자료 1"]);
+});
+
+test("a wiki cannot be built on a server without a model, and the page says so", async () => {
+  const k = await setup({ "/v1/wiki/jobs?": () => ({ items: [{ id: "j1", status: "pending", updated_at: T, job: { knowledge_source_id: "s1" } }] }), "/v1/wiki/jobs": () => { throw new Error("model_not_configured"); } });
+  await k.start();
+  for (const name of ["위키 만들기", "지금 실행"]) {
+    k.btn(k.detail(), name).disabled = false;
+    await k.press(k.detail(), name);
+    assert.match(k.detail().textContent, /이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요\./, name);
+  }
 });

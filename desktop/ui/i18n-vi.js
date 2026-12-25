@@ -2734,7 +2734,6 @@
  "자료가 바뀌어 멈췄어요. 다시 만들어 주세요.": "Đã dừng vì tài liệu thay đổi. Vui lòng tạo lại.",
  "위키 만들기": "Tạo wiki",
  "이 버전으로 만든 작업이 이미 있어요.": "Đã có tác vụ được tạo từ phiên bản này.",
- "위키 작업을 대기열에 넣었어요.": "Đã đưa tác vụ wiki vào hàng chờ.",
  "지금 실행": "Chạy ngay",
  "실행했어요. 초안은 위키 탭에서 검토해요.": "Đã chạy. Hãy duyệt bản nháp ở tab Wiki.",
  "위키에서 빼기": "Gỡ khỏi wiki",
@@ -6277,7 +6276,10 @@
  "가져온 문서 지우기": "Xóa tài liệu đã nhập",
  "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Máy chủ này không nhận tệp tài liệu. Bạn có thể thêm văn bản và tệp dưới dạng tài liệu ký ức.",
  "자료를 불러오지 못했어요.": "Không tải được tài liệu.",
- "아직 위키가 없어요.": "Chưa có wiki."
+ "아직 위키가 없어요.": "Chưa có wiki.",
+ "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Đang tạo wiki. Khi xong, bản nháp sẽ xuất hiện trong thẻ Wiki.",
+ "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Chưa tạo được. Lát nữa máy chủ sẽ thử lại.",
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Máy chủ này không có mô hình để viết nên không thể tạo wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

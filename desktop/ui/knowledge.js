@@ -741,7 +741,8 @@ window.ArkismKnowledge = (ctx) => {
     if (last) {
       const j = last.job || {}, r = j.result;
       kids.push(el("p", "meta", `마지막 작업: ${JOB[last.status] || last.status} · ${ago(last.updated_at)}`));
-      if (j.error) kids.push(el("p", "meta", j.error === "wiki_budget_exceeded" ? "오늘 쓸 수 있는 모델 호출을 다 썼어요. 내일 다시 해 주세요." : j.error === "revision_conflict" ? "자료가 바뀌어 멈췄어요. 다시 만들어 주세요." : "만들지 못했어요. 다시 시도해 주세요."));
+      if (j.error) kids.push(el("p", "meta", j.error === "wiki_budget_exceeded" ? "오늘 쓸 수 있는 모델 호출을 다 썼어요. 내일 다시 해 주세요." : j.error === "revision_conflict" ? "자료가 바뀌어 멈췄어요. 다시 만들어 주세요."
+        : last.status === "pending" ? "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요." : "만들지 못했어요. 다시 시도해 주세요."));
       const line = [`호출 ${j.calls || 0}번`, `토큰 ${num(j.tokens)}`, j.generator?.model, j.error && !["wiki_budget_exceeded", "revision_conflict"].includes(j.error) ? j.error : ""].filter(Boolean).join(" · ");
       const box = el("div", "v4k-job");
       box.append(el("p", "v4k-job-line", line)); // fixed words translate piece by piece; the model id has no Hangul
@@ -758,12 +759,14 @@ window.ArkismKnowledge = (ctx) => {
     }
     const acts = el("div", "v4s-actions");
     const cap = el("input", "v4s-input v4k-cap"); cap.type = "number"; cap.min = "1000"; cap.max = "120000"; cap.step = "1000"; cap.placeholder = "40000"; cap.setAttribute("aria-label", "토큰 상한");
+    const jobErr = (e) => (e?.message === "model_not_configured" ? "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요." : errText(e));
     acts.append(button("위키 만들기", "", null, () => act(() => postFile("/v1/wiki/jobs", { knowledge_source_id: s.id, ...(cap.value ? { max_total_tokens: Number(cap.value) } : {}) }),
-      (r) => r?.duplicate ? "이 버전으로 만든 작업이 이미 있어요." : "위키 작업을 대기열에 넣었어요.")));
+      (r) => r?.duplicate ? "이 버전으로 만든 작업이 이미 있어요." : "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.", jobErr)));
     const capRow = el("label", "v4k-caprow");
     capRow.append(el("span", "meta", "한 번에 쓸 토큰 (비우면 기본값)"), cap);
     more.append(capRow);
-    if (last && ["pending", "failed"].includes(last.status)) acts.append(button("지금 실행", "ghost", null, () => act(() => postFile(`/v1/wiki/jobs/${encodeURIComponent(last.id)}/run`), "실행했어요. 초안은 위키 탭에서 검토해요.")));
+    if (last?.status === "pending") acts.append(button("지금 실행", "ghost", null, () => act(() => postFile(`/v1/wiki/jobs/${encodeURIComponent(last.id)}/run`),
+      (r) => r?.status === "done" ? "실행했어요. 초안은 위키 탭에서 검토해요." : "만들지 못했어요. 다시 시도해 주세요.", jobErr)));
     acts.append(button("위키에서 빼기", "ghost danger", null, () => previewRemove(s)));
     for (const b of acts.querySelectorAll("button")) b.disabled = K.busy || (needs(s) && b.textContent === "위키 만들기");
     if (needs(s)) acts.append(el("small", "meta", "확인한 자료로 만들 수 있어요."));

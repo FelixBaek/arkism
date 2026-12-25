@@ -2734,7 +2734,6 @@
  "자료가 바뀌어 멈췄어요. 다시 만들어 주세요.": "Berhenti karena materi berubah. Silakan buat ulang.",
  "위키 만들기": "Buat wiki",
  "이 버전으로 만든 작업이 이미 있어요.": "Sudah ada tugas yang dibuat dari versi ini.",
- "위키 작업을 대기열에 넣었어요.": "Tugas wiki sudah masuk antrean.",
  "지금 실행": "Jalankan sekarang",
  "실행했어요. 초안은 위키 탭에서 검토해요.": "Sudah dijalankan. Tinjau draf di tab Wiki.",
  "위키에서 빼기": "Keluarkan dari wiki",
@@ -6277,7 +6276,10 @@
  "가져온 문서 지우기": "Hapus dokumen yang diimpor",
  "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Server ini tidak menerima berkas materi. Teks dan berkas bisa ditambahkan sebagai dokumen memori.",
  "자료를 불러오지 못했어요.": "Materi tidak bisa dimuat.",
- "아직 위키가 없어요.": "Belum ada wiki."
+ "아직 위키가 없어요.": "Belum ada wiki.",
+ "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Wiki sedang dibuat. Setelah selesai, drafnya muncul di tab Wiki.",
+ "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Belum berhasil dibuat. Server akan mencoba lagi sebentar lagi.",
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Server ini tidak punya model untuk menulis, jadi tidak bisa membuat wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

@@ -105,11 +105,19 @@ go through the same review as captured conversations.
 ## Wiki pages
 
 `POST /v1/wiki/build_from_memories` lets the model write wiki pages about the
-people, things and ideas in approved memories. Every page it writes or changes
-is a draft. In the app a waiting draft shows on 검토 (Review) under 천천히 봐도
-되는 것 (No rush), in the row 지식 (Knowledge): it opens the first draft, where a
-person marks it as reviewed, edits it or discards it. An edited page counts as
-reviewed and is locked, so the model leaves it alone.
+people, things and ideas in approved memories. The request answers at once with
+a job, and the worker writes the pages by itself, one build at a time. When the
+model does not answer, the build is tried again after two and four more minutes;
+after the third attempt it ends as `failed` with the reason in
+`GET /v1/wiki/jobs/{id}`, and asking for the same pages again starts it anew.
+`POST /v1/wiki/jobs/{id}/run` runs a waiting build at once, within the limits of
+one request.
+
+Every page the model writes or changes is a draft. In the app a waiting draft
+shows on 검토 (Review) under 천천히 봐도 되는 것 (No rush), in the row 지식
+(Knowledge): it opens the first draft, where a person marks it as reviewed, edits
+it or discards it. An edited page counts as reviewed and is locked, so the model
+leaves it alone.
 
 ## Rules and answers
 

@@ -6,9 +6,10 @@ package memory
 // prompt or written, and model calls pass a budget gate before they are made.
 //
 // Jobs are rows in the shared "jobs" collection with kind wiki_build. The
-// embedding/erasure queue never claims that kind; wiki jobs are run through
-// RunWikiJob / WikiWorkOnce (POST /v1/wiki/jobs/{id}/run, /v1/wiki/work) with
-// their own lease.
+// embedding/erasure queue never claims that kind. The worker runs the waiting
+// ones by itself (wiki_worker.go); RunWikiJob / WikiWorkOnce (POST
+// /v1/wiki/jobs/{id}/run, /v1/wiki/work) run one at once. All take the job's
+// own lease.
 
 import (
 	"context"
@@ -35,6 +36,12 @@ const (
 	wikiDailyCallLimit = 40
 	wikiJobLease       = 5 * time.Minute
 	wikiMaxAttempts    = 3
+	// wikiLeaseMargin is what a run leaves of its lease to write its drafts: the model
+	// calls end before the lease does, so a second run never starts beside the first.
+	wikiLeaseMargin = 30 * time.Second
+	// wikiRetryWait times the attempts made is how long a build whose model did not
+	// answer waits before the worker tries again.
+	wikiRetryWait = 2 * time.Minute
 )
 
 // WikiLLM is the configured model for wiki building. Complete gets a system
@@ -114,6 +121,9 @@ func (s *Service) CreateWikiJob(ctx context.Context, token string, in WikiJobInp
 	}
 	if _, err = s.knowledgeAuthorization(ctx, token, "read:"+colKnowledgeSources, in.Scope, in.KnowledgeSourceID); err != nil {
 		return WikiJobView{}, err
+	}
+	if s.Wiki == nil {
+		return WikiJobView{}, ErrModelNotConfigured // nothing on this server could run the job
 	}
 	budget := in.MaxTotalTokens
 	if budget == 0 {
@@ -443,7 +453,10 @@ func (s *Service) RunWikiJob(ctx context.Context, token string, scope Scope, id 
 			claimed = r
 			return nil
 		}
-		r.Status, r.LeaseUntil, r.LeaseToken, r.UpdatedAt = JobStatusRunning, now.Add(wikiJobLease), ID(), now
+		if s.Wiki == nil {
+			return ErrModelNotConfigured // the job waits, its attempts unspent
+		}
+		r.Status, r.RunAt, r.LeaseUntil, r.LeaseToken, r.UpdatedAt = JobStatusRunning, nil, now.Add(wikiJobLease), ID(), now
 		r.Attempts++
 		prev := r.Revision
 		r.Revision++
@@ -460,7 +473,9 @@ func (s *Service) RunWikiJob(ctx context.Context, token string, scope Scope, id 
 		return viewWikiJob(claimed), nil
 	}
 	job := *claimed.Wiki.Job
-	jobCtx, sp := startJobSpan(ctx, "job.wiki", claimed.ID)
+	runCtx, cancel := context.WithDeadline(ctx, claimed.LeaseUntil.Add(-wikiLeaseMargin))
+	defer cancel()
+	jobCtx, sp := startJobSpan(runCtx, "job.wiki", claimed.ID)
 	start := time.Now()
 	result, runErr := s.buildWiki(jobCtx, token, d, claimed, &job)
 	sp.end(runErr)
@@ -472,8 +487,10 @@ var errWikiLeaseLost = errors.New("wiki_lease_lost")
 
 // finishWikiJob writes the drafts and the job outcome in one transaction, so
 // a job is never "done" without its drafts. When the draft write itself fails
-// (a page changed meanwhile), a second transaction records the failure.
+// (a page changed meanwhile), a second transaction records the failure. A run cut
+// short from outside (the worker stops, the caller hangs up) uses up no attempt.
 func (s *Service) finishWikiJob(ctx context.Context, d Decision, claimed Record, job WikiJob, result *wikiWrite, runErr error) (WikiJobView, error) {
+	stopped := errors.Is(ctx.Err(), context.Canceled)
 	ctx = context.WithoutCancel(ctx)
 	var out Record
 	finish := func(write bool, runErr error) error {
@@ -486,6 +503,7 @@ func (s *Service) finishWikiJob(ctx context.Context, d Decision, claimed Record,
 				return errWikiLeaseLost // someone else took the lease; their run decides
 			}
 			done := job
+			done.Error = "" // what an earlier attempt left
 			if write {
 				if err = s.writeWikiDrafts(ctx, tx, d, claimed, &done, result); err != nil {
 					return err
@@ -496,12 +514,18 @@ func (s *Service) finishWikiJob(ctx context.Context, d Decision, claimed Record,
 			if runErr != nil {
 				done.Error = wikiErrorCode(runErr)
 				status = JobStatusFailed
-				if (errors.Is(runErr, ErrUnavailable) || errors.Is(runErr, ErrConflict)) && r.Attempts < wikiMaxAttempts {
+				if (errors.Is(runErr, ErrUnavailable) || errors.Is(runErr, ErrConflict)) && (stopped || r.Attempts < wikiMaxAttempts) {
 					status = JobStatusPending
 				}
 			}
-			if status != JobStatusPending {
+			switch {
+			case status != JobStatusPending:
 				done.FinishedAt = &now
+			case stopped:
+				r.Attempts--
+			default:
+				next := now.Add(time.Duration(r.Attempts) * wikiRetryWait)
+				r.RunAt = &next
 			}
 			r.Wiki = &WikiRecord{Job: &done}
 			r.Status, r.LeaseToken, r.LeaseUntil, r.UpdatedAt = status, "", time.Time{}, now

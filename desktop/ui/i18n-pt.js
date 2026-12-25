@@ -2734,7 +2734,6 @@
  "자료가 바뀌어 멈췄어요. 다시 만들어 주세요.": "Parou porque o material mudou. Crie novamente.",
  "위키 만들기": "Criar wiki",
  "이 버전으로 만든 작업이 이미 있어요.": "Já existe um trabalho feito com esta versão.",
- "위키 작업을 대기열에 넣었어요.": "Coloquei o trabalho de wiki na fila.",
  "지금 실행": "Executar agora",
  "실행했어요. 초안은 위키 탭에서 검토해요.": "Executei. Revise os rascunhos na aba Wiki.",
  "위키에서 빼기": "Remover do wiki",
@@ -6277,7 +6276,10 @@
  "가져온 문서 지우기": "Apagar documentos importados",
  "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Este servidor não aceita arquivos de material. Você pode adicionar textos e arquivos como documentos de memória.",
  "자료를 불러오지 못했어요.": "Não consegui carregar os materiais.",
- "아직 위키가 없어요.": "Ainda não há wiki."
+ "아직 위키가 없어요.": "Ainda não há wiki.",
+ "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Criando a wiki. Quando terminar, o rascunho aparece na aba Wiki.",
+ "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Ainda não foi criada. O servidor tentará de novo em instantes.",
+ "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Este servidor não tem um modelo para escrever, por isso não consegue criar a wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

@@ -693,7 +693,7 @@
       "response": "WikiJobView",
       "summary": "Wiki: jobs",
       "query": {},
-      "description": "Model output produces review drafts. Page review/lock/edit require a human and matching expected_revision. Search/read serve reviewed content only and preserve token budgets. Run/work may invoke the configured model within its budget. Source removal with dry_run in body or query previews cleanup without applying it.",
+      "description": "Queues a wiki build from a knowledge source (people only). The worker runs a queued job by itself, or /v1/wiki/jobs/{id}/run at once; a job whose model did not answer is tried again after some minutes, three attempts in all. Its pages are drafts that wait for a person. Answers model_not_configured (503) and queues nothing when no wiki model is set.",
       "required_body": [
         "scope",
         "knowledge_source_id"
@@ -868,7 +868,7 @@
       "response": "WikiMemoryBuildResult",
       "summary": "Wiki: build_from_memories",
       "query": {},
-      "description": "A person asks for wiki page drafts written from approved memories recalled by exactly one of query, topic or entity_name. Every page must cite recalled memories as [mem:ID]; other citations are rejected. Locked pages are never sent or written. Without dry_run a wiki job is queued (run it with /v1/wiki/jobs/{id}/run or /v1/wiki/work) and its drafts wait for page review; dry_run runs the model now and returns the drafts unsaved. The request remains bounded to 25 seconds and is cancelled when its caller disconnects. A timeout returns 503 request_timeout; no response body is retained in an operation. Changes committed before a timeout may remain, so inspect existing records before retrying. Answers model_not_configured (503) when no wiki model is set. topic and entity_name are search text like query (no cluster or entity lookup). The job runner token recalls the memories with its own permissions: it needs search and context read on memories in the scope and external transfer to external:wiki-llm; each memory is checked on its own (restricted or unclassified memories, memories with restricted sources and secrets are left out, private spans are masked) and a run that may send none fails with not_found.",
+      "description": "A person asks for wiki page drafts written from approved memories recalled by exactly one of query, topic or entity_name. Every page must cite recalled memories as [mem:ID]; other citations are rejected. Locked pages are never sent or written. Without dry_run a wiki job is queued: the worker runs it by itself (/v1/wiki/jobs/{id}/run or /v1/wiki/work runs it at once) and its drafts wait for page review; dry_run runs the model now and returns the drafts unsaved. The request remains bounded to 25 seconds and is cancelled when its caller disconnects. A timeout returns 503 request_timeout; no response body is retained in an operation. Changes committed before a timeout may remain, so inspect existing records before retrying. Answers model_not_configured (503) when no wiki model is set. topic and entity_name are search text like query (no cluster or entity lookup). The job runner token recalls the memories with its own permissions: it needs search and context read on memories in the scope and external transfer to external:wiki-llm; each memory is checked on its own (restricted or unclassified memories, memories with restricted sources and secrets are left out, private spans are masked) and a run that may send none fails with not_found.",
       "required_body": [
         "scope"
       ]

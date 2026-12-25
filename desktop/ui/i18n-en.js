@@ -2728,7 +2728,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "자료가 바뀌어 멈췄어요. 다시 만들어 주세요.": "Stopped because the source changed. Make it again.",
   "위키 만들기": "Make wiki",
   "이 버전으로 만든 작업이 이미 있어요.": "A job for this version already exists.",
-  "위키 작업을 대기열에 넣었어요.": "Wiki job queued.",
   "지금 실행": "Run now",
   "실행했어요. 초안은 위키 탭에서 검토해요.": "Ran it. Review the drafts in the Wiki tab.",
   "위키에서 빼기": "Remove from wiki",
@@ -7573,7 +7572,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "가져온 문서 지우기": "Delete imported documents",
   "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "This server doesn't take knowledge files. You can add texts and files as memory docs.",
   "자료를 불러오지 못했어요.": "Couldn't load the sources.",
-  "아직 위키가 없어요.": "No wiki yet." });
+  "아직 위키가 없어요.": "No wiki yet.",
+  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Building the wiki. The draft appears in the Wiki tab when it is done.",
+  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Not built yet. The server tries again shortly.",
+  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "This server has no model to write with, so it cannot build a wiki." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
