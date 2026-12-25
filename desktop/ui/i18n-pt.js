@@ -7824,7 +7824,8 @@
  "결정 수를 불러오지 못했어요. {0}": "Não foi possível carregar o número de decisões. {0}",
  "기억은 {0}개까지 넣을 수 있어요.": "Você pode adicionar até {0} memórias.",
  "{0} 관련 일을 할 때": "Em trabalhos sobre {0}",
- "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "É preciso mudar a estrutura do banco de dados primeiro. Nada foi alterado ainda. Faça backup do banco, execute {0} --init-db no servidor e atualize de novo."
+ "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "É preciso mudar a estrutura do banco de dados primeiro. Nada foi alterado ainda. Faça backup do banco, execute {0} --init-db no servidor e atualize de novo.",
+ "{0}개는 저장하지 못했어요.": "Não foi possível salvar {0}."
  },
  "fallback": [
  "현재 순위 기준 보기",

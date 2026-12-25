@@ -10,6 +10,7 @@ const BATCH = 20; // POST /v1/memory_candidates/review_batch takes 1-20 items
 const SORTS = [["risk", "위험도 높은 순"], ["old", "오래된 순"], ["recent", "최근 순"]];
 const REACH = [["personal", "개인"], ["general", "범용"], ["project", "이 프로젝트만"]];
 const VERDICT = { keep: "그대로 저장 추천", fix: "고쳐서 저장 추천", merge: "기존 기억에 합치기 추천", discard: "버리기 추천" };
+const CHANGED = "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요.";
 const FAILED_CHECK = { same_meaning: "뜻이 원문과 달라요", missing_content: "빠진 내용이 있어요", no_additions: "원문에 없는 말을 더했어요" };
 
 export const instructionLike = (c) => (c.tags || []).includes("review:instruction_like");
@@ -31,6 +32,12 @@ export function createMemoryReview(deps, lists) {
 
   // a click that lands while the list is still settling is dropped, whichever button is now under the pointer
   root.addEventListener("click", (e) => { if (Date.now() < until) { e.preventDefault(); e.stopPropagation(); } }, true);
+  // a held Enter repeats on whatever gets the focus next: only the text box it began in takes the repeats
+  let pressedOn = null;
+  root.addEventListener("keydown", (e) => {
+    if (!e.repeat) pressedOn = e.target;
+    else if (e.key === "Enter" && (e.target.tagName !== "TEXTAREA" || e.target !== pressedOn)) e.preventDefault();
+  }, true);
   root.addEventListener("focusin", (e) => { const i = [...list.children].findIndex((n) => n.contains(e.target)); if (i >= 0) at = i; });
 
   function forget() {
@@ -95,8 +102,9 @@ export function createMemoryReview(deps, lists) {
     const can = pickable();
     bar.all.disabled = saving || !can.length;
     bar.all.checked = can.length > 0 && can.every((c) => ticks.has(c.id));
-    bar.save.textContent = `선택한 ${ticks.size}개 저장`;
-    bar.save.disabled = saving || !ticks.size;
+    const n = ready().length;
+    bar.save.textContent = `선택한 ${n}개 저장`;
+    bar.save.disabled = saving || !n;
     bar.save.hidden = !ticks.size;
   }
 
@@ -157,6 +165,7 @@ export function createMemoryReview(deps, lists) {
       // what 저장 will also set, said before it is pressed
       paintReach: () => { const set = canDecide() && ui.extras().reach; reach.hidden = !set; reach.textContent = set ? `쓰는 범위: ${REACH.find(([v]) => v === set)[1]}` : ""; } };
     ui.paintReach();
+    if (draft.stale || moved(c, draft)) err.textContent = CHANGED;
     if (canDecide()) { if (draft.text === undefined) idle(ui); else edit(ui); }
     node.append(more(ui));
   }
@@ -169,11 +178,13 @@ export function createMemoryReview(deps, lists) {
     if (DR().maybeStale(c, [deps.state.data.memories?.find((m) => m.id === c.classification?.dup_hint)])) out.push(DR().staleHint());
     return out;
   }
+  // the memory changed after its edit began: its text now has to be seen beside the typed one
+  const moved = (c, draft) => draft.text !== undefined && draft.base !== stamp(c);
   function idle(ui) {
     const { c, host, text, draft } = ui;
     delete draft.text; text.hidden = false;
     const save = button("저장", "small", null, () => void settle(ui, "approve", ui.extras()));
-    const fix = button("고치기", "small", null, () => { draft.text = c.classification?.verdict?.action === "fix" && c.classification.verdict.text || c.text; edit(ui); host.querySelector("textarea")?.focus(); });
+    const fix = button("고치기", "small", null, () => { draft.base = stamp(c); draft.text = c.classification?.verdict?.action === "fix" && c.classification.verdict.text || c.text; edit(ui); host.querySelector("textarea")?.focus(); });
     const drop = button("버리기", "small", null, () => discard(ui));
     const row = el("div", "mr-actions");
     (instructionLike(c) ? drop : save).classList.add("primary");
@@ -184,19 +195,18 @@ export function createMemoryReview(deps, lists) {
   // 고치기: the text itself becomes the box
   function edit(ui) {
     const { c, host, text, draft } = ui, box = el("textarea", "mr-edit"); box.value = draft.text; box.rows = 3; box.setAttribute("aria-label", "고칠 내용");
-    box.addEventListener("input", () => { draft.text = box.value; });
-    const row = el("div", "mr-actions"); text.hidden = true;
+    box.addEventListener("input", () => { draft.text = box.value; paintBar(); });
+    const row = el("div", "mr-actions"); text.hidden = !moved(c, draft);
     row.append(button("고쳐서 저장", "primary small", null, () => {
-      const next = box.value.trim();
-      if (!next) { box.focus(); return; }
-      void settle(ui, next === c.text ? "approve" : "edit_approve", { ...(next === c.text ? {} : { content: next }), ...ui.extras() });
-    }), button("취소", "ghost small", null, () => { idle(ui); host.querySelector("button")?.focus(); }));
+      if (blank(c)) { box.focus(); return; }
+      void settle(ui, ...decision(c));
+    }), button("취소", "ghost small", null, () => { idle(ui); paintBar(); host.querySelector("button")?.focus(); }));
     host.replaceChildren(box, row);
     window.ArkismAIChat?.field(box, { state: draft.talk ||= {}, title: "기억 다듬기", preset: "You polish one memory an AI agent will be given later: one clear Korean statement of the rule, decision or fact, keeping its meaning and its applicability conditions, nothing added that the text does not say. At most 1000 characters.", context: () => JSON.stringify({ kind: c.kind, original: c.text, summary: c.summary || "" }) });
   }
   // 버리기 needs a reason and cannot be taken back, so the reason is the second click; 메모 남기기 takes a note too
   function discard(ui) {
-    const { host } = ui, box = el("div", "mr-why"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "왜 버리나요?");
+    const { host } = ui, box = el("div", "mr-why"); box.tabIndex = -1; box.setAttribute("role", "group"); box.setAttribute("aria-label", "왜 버리나요?");
     const send = (reason) => settle(ui, "reject", DR().rejectFields(reason));
     const back = () => { idle(ui); ui.buttons.drop.focus(); };
     const row = el("div", "mr-actions");
@@ -205,7 +215,8 @@ export function createMemoryReview(deps, lists) {
       onConfirm: async (reason) => (await send(reason) ? undefined : { error: ui.err.textContent }) }))), button("취소", "ghost small", null, back));
     box.append(el("p", "mr-hint", "왜 버리나요? 이유를 고르면 바로 버려요. 버린 기억은 되돌릴 수 없어요."), row);
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); back(); } });
-    host.replaceChildren(box); row.querySelector("button")?.focus({ preventScroll: true }); box.scrollIntoView?.({ block: "nearest" });
+    until = Date.now() + HOLD; // the second click of a double click would land on a reason
+    host.replaceChildren(box); box.focus({ preventScroll: true }); box.scrollIntoView?.({ block: "nearest" });
   }
 
   // ---------------------------------------------------------------- 자세히: built when first opened
@@ -314,7 +325,7 @@ export function createMemoryReview(deps, lists) {
   async function settle(ui, action, extra) {
     const { c, node, err, draft } = ui;
     if (busy.has(c.id)) return false;
-    busy.add(c.id); err.textContent = "";
+    busy.add(c.id); err.textContent = ""; delete draft.stale;
     const controls = [...node.querySelectorAll("button, input, textarea")].filter((b) => !b.disabled); controls.forEach((b) => { b.disabled = true; });
     try {
       const saved = await review(c, action, extra);
@@ -324,8 +335,9 @@ export function createMemoryReview(deps, lists) {
       return true;
     } catch (e) {
       controls.forEach((b) => { b.disabled = false; });
-      err.textContent = e.message === "revision_conflict" ? "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요." : `처리하지 못했어요. ${why(e)}`;
-      if (e.message === "revision_conflict") void refresh();
+      draft.stale = e.message === "revision_conflict"; // said again on the card the reload draws
+      err.textContent = draft.stale ? CHANGED : `처리하지 못했어요. ${why(e)}`;
+      if (draft.stale) void refresh();
       return false;
     } finally { busy.delete(c.id); }
   }
@@ -336,35 +348,49 @@ export function createMemoryReview(deps, lists) {
     if (pick) void deps.request("/v1/decisions", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, kind: pick === action ? "ai_help_accepted" : "ai_help_discarded", target_id: c.id }) }).catch(() => {});
   }
 
-  // Exactly the ticked ones, also those a search hides now. An item whose reach or date is set goes on its own: a batch item has no field for them.
+  // What saving this memory sends: its text as it stands in the card, typed changes included.
+  const blank = (c) => drafts.get(c.id)?.text !== undefined && !drafts.get(c.id).text.trim();
+  function decision(c) {
+    const draft = drafts.get(c.id) || {}, next = draft.text === undefined ? c.text : draft.text.trim(), same = next === c.text;
+    return [same ? "approve" : "edit_approve", { ...(same ? {} : { content: next }), ...extrasOf(c, draft) }];
+  }
+  // the ticked ones that can be saved now: an emptied edit box waits for its text
+  const ready = () => [...ticks.values()].filter((c) => !blank(c));
+
+  // Exactly the ticked ones, also those a search hides now. An item with a changed text, a reach or a date goes on its own: a batch item has no field for the last two.
   async function saveTicked() {
-    const picked = [...ticks.values()].filter((c) => !busy.has(c.id));
+    const picked = ready().filter((c) => !busy.has(c.id));
     if (saving || !picked.length) return;
     saving = true; paintBar(); picked.forEach((c) => busy.add(c.id));
-    const result = { saved: [], done: [], refused: [], failed: null };
-    const alone = picked.filter((c) => Object.keys(extrasOf(c, drafts.get(c.id) || {})).length), together = picked.filter((c) => !alone.includes(c));
+    const result = { saved: [], done: [], refused: [], failed: 0, error: null };
+    const alone = picked.filter((c) => Object.keys(decision(c)[1]).length), together = picked.filter((c) => !alone.includes(c));
     for (const c of alone) await one(c, result);
     for (let i = 0; i < together.length; i += BATCH) await chunk(together.slice(i, i + BATCH), result);
     picked.forEach((c) => busy.delete(c.id)); result.refused.forEach((c) => ticks.delete(c.id));
     saving = false;
     leave(result.done);
+    if (result.refused.length && !result.done.length) void refresh(); // their new text has to be read before another try
     const parts2 = [`${result.done.length}개를 저장했어요.`];
     if (result.refused.length) parts2.push(`${result.refused.length}개는 다른 곳에서 바뀌어 저장하지 않았어요.`);
-    if (result.failed) parts2.push(why(result.failed));
+    if (result.failed) parts2.push(`${result.failed}개는 저장하지 못했어요.`, why(result.error));
     undoable(result.saved, parts2.join(" "));
   }
   async function one(c, result) {
-    try { result.saved.push(await review(c, "approve", extrasOf(c, drafts.get(c.id) || {}))); result.done.push(c); }
-    catch (e) { if (e.message === "revision_conflict") result.refused.push(c); else result.failed = e; }
+    try { result.saved.push(await review(c, ...decision(c))); result.done.push(c); }
+    catch (e) { missed(c, e, result); }
+  }
+  // changed elsewhere: untick it, it has to be read again. Anything else is a failure and keeps its tick for another try.
+  function missed(c, e, result) {
+    if (e.message === "revision_conflict") result.refused.push(c); else { result.failed++; result.error = e; }
   }
   async function chunk(group, result) {
     try {
       const r = await deps.request("/v1/memory_candidates/review_batch", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, items: group.map((c) => ({ id: c.id, expected_revision: c.revision, action: "approve" })) }) });
       group.forEach((c, i) => {
         const x = (r.items || []).find((y) => y.index === i);
-        if (x?.status === 200) { result.done.push(c); result.saved.push(x.record); } else result.refused.push(c);
+        if (x?.status === 200) { result.done.push(c); result.saved.push(x.record); } else missed(c, new Error(x?.code || ""), result);
       });
-    } catch (e) { result.failed = e; } // nothing is known to be saved: the ticks stay for another try
+    } catch (e) { result.failed += group.length; result.error = e; } // nothing is known to be saved: the ticks stay for another try
   }
 
   // 저장 취소: the saved memory goes to 지운 기억, where it can be brought back. A dropped candidate has no way back on the server.
@@ -406,7 +432,8 @@ export function createMemoryReview(deps, lists) {
 
   // Every other entrance (Home, 한눈에, a session, a relation) lands here; a record past the loaded page is put first.
   function open(record) {
-    const tab = record?.dream ? "proposals" : record && conflicting(record) ? "conflicted" : "candidate";
+    const tab = record?.dream ? "proposals" : record && conflicting(record) ? "conflicted" : "candidate", search = deps.$("#search");
+    if (record) { deps.memory.query = ""; if (search) search.value = ""; } // an old search would hide it
     deps.go("memories", tab);
     if (!record) return;
     if (owner !== deps.generation) forget();

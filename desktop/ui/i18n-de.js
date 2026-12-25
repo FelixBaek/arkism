@@ -7824,7 +7824,8 @@
  "결정 수를 불러오지 못했어요. {0}": "Die Anzahl der Entscheidungen konnte nicht geladen werden. {0}",
  "기억은 {0}개까지 넣을 수 있어요.": "Du kannst bis zu {0} Erinnerungen hinzufügen.",
  "{0} 관련 일을 할 때": "Bei Arbeit an {0}",
- "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Zuerst muss die Datenbankstruktur geändert werden. Bisher wurde nichts geändert. Sichere die Datenbank, führe auf dem Server {0} --init-db aus und aktualisiere dann erneut."
+ "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Zuerst muss die Datenbankstruktur geändert werden. Bisher wurde nichts geändert. Sichere die Datenbank, führe auf dem Server {0} --init-db aus und aktualisiere dann erneut.",
+ "{0}개는 저장하지 못했어요.": "{0} konnten nicht gespeichert werden."
  },
  "fallback": [
  "현재 순위 기준 보기",
