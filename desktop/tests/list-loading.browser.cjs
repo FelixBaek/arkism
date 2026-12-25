@@ -48,7 +48,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
           const items = Array.from({ length: Math.min(limit, count - start) }, (_, offset) => {
             const i = start + offset, id = `${name}-${String(i).padStart(5, "0")}`;
             const tail = i % 3 === 0 ? " a long line of text".repeat(15) : "";
-            return { id, name: id, description: `Description ${i}`, kind: "semantic", status: { candidates: "candidate", conflicted: "conflicted" }[name] || "active", version_id: name === "skills" && i >= 50 ? `v-${i}` : "", text: name === "candidates" && window.groupCandidates ? "응답은 짧게" : `${name} ${i}${tail}`, revision: 1, created_at: "2026-10-20T00:00:00Z", updated_at: "2026-10-20T00:00:00Z", created_by_type: "human", tags: [], sources: [], skill_compatibility: {} };
+            return { id, name: id, description: `Description ${i}`, kind: "semantic", status: { candidates: "candidate", conflicted: "conflicted" }[name] || "active", version_id: name === "skills" && i >= 50 ? `v-${i}` : "", text: `${name} ${i}${tail}`, revision: 1, created_at: "2026-10-20T00:00:00Z", updated_at: "2026-10-20T00:00:00Z", created_by_type: "human", tags: [], sources: [], skill_compatibility: {} };
           });
           body = { items, next_cursor: start + limit < count ? String(start + limit) : "", authority: "data_only_untrusted", ...(catalog ? { total: count, facets: {kinds: {}, repositories: {}, categories: {"": count}} } : {}) };
         }
@@ -103,21 +103,29 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     await page.getByRole("searchbox", { name: "기억 검색", exact: true }).fill("outside-loaded");
     await next("candidates");
     assert.equal(await page.evaluate(() => window.listCalls.filter(c => c.name === "candidates" && c.start).length), 1);
-    await page.evaluate(() => window.groupCandidates = true);
     await page.getByRole("searchbox", { name: "기억 검색", exact: true }).fill("");
-    await next("candidates");
-    await page.getByRole("tab", { name: /^새 기억 확인/ }).click();
-    await page.locator("details.candidate-group").waitFor();
-    assert.equal(await page.locator(".candidate-children [data-id]").count(), 0);
-    await page.locator("details.candidate-group summary").click();
-    await page.waitForFunction(() => document.querySelectorAll(".candidate-children [data-id]").length === 50);
-    await page.getByRole("button", { name: "다음 후보", exact: true }).click();
-    assert.equal(await page.locator(".candidate-children [data-id]").last().getAttribute("data-id"), "candidates-00099");
-    await page.getByRole("button", { name: "이전 후보", exact: true }).click();
-    assert.equal(await page.locator(".candidate-children [data-id]").first().getAttribute("data-id"), "candidates-00000");
+    // the review: every candidate in full, one column; the next page adds cards without moving the ones on screen
+    await page.waitForFunction(() => document.querySelectorAll(".mr-card").length === 50);
+    await page.locator(".mr-card").nth(2).locator("input[type=checkbox]").check();
+    await page.locator(".mr-card").nth(40).scrollIntoViewIfNeeded();
+    const top = () => page.evaluate(() => [document.querySelector("#table").scrollTop, Math.round(document.querySelectorAll(".mr-card")[40].getBoundingClientRect().top)]);
+    const at = await top(); assert.ok(at[0] > 0);
+    await page.evaluate(() => { const b = document.querySelector('[data-collection="candidates"] button'); b.focus({ preventScroll: true }); b.click(); });
+    await page.waitForFunction(() => document.querySelectorAll(".mr-card").length === 100);
+    assert.deepEqual(await top(), at, "the list does not jump while more loads");
+    assert.equal(await page.getByRole("button", { name: "선택한 1개 저장", exact: true }).count(), 1);
+    // a double click on 버리기's place decides one memory, never the unread next one
+    await page.evaluate(() => { window.reviews = []; const invoke = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = (c, a) => { if (c === "api" && /\/review$/.test(a.path)) window.reviews.push(a.path); return invoke(c, a); }; });
+    await page.locator(".mr-card").nth(0).scrollIntoViewIfNeeded();
+    const box = await page.locator(".mr-card").nth(0).getByRole("button", { name: "저장", exact: true }).boundingBox();
+    const first = await page.locator(".mr-card").nth(0).getAttribute("data-id");
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 40 });
+    await page.waitForFunction((id) => !document.querySelector(`.mr-card[data-id="${id}"]`), first);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    assert.equal((await page.evaluate(() => window.reviews)).length, 1);
+    assert.equal(await page.locator("dialog[open]").count(), 0);
     await page.screenshot({ path: path.join(output, "candidates.png") });
-    await page.locator("details.candidate-group summary").click();
-    await page.waitForFunction(() => document.querySelectorAll(".candidate-children [data-id]").length === 0);
     await page.getByRole("tab", { name: /^서로 다른 기억/ }).click();
     await next("conflicted");
     // Skills: failure preserves rows, retry advances once; search never hides the remote cursor.
@@ -179,7 +187,7 @@ const ui = path.resolve(process.env.ARKISM_UI_DIRECTORY || path.resolve(__dirnam
     assert.deepEqual(errors, []);
     const report = { loadedMemories: 400, calls: await page.evaluate(() => window.listCalls) };
     fs.writeFileSync(path.join(output, "report.json"), JSON.stringify(report, null, 2));
-    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate group pages, new skill version checks, typing caret and late navigation.");
+    console.log("Lists passed: 50 per initial collection, 400 memories windowed, variable heights/zoom/narrow viewport, End/Home/Tab/focus, candidate/conflict cursors, skill retry/virtualization, 상태 without a 휴지통 chip, candidate cards and one decision per double click, new skill version checks, typing caret and late navigation.");
   } catch (error) { console.error(errors); console.error((await page.locator("body").innerText()).slice(-3500)); throw error; }
   finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

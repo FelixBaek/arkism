@@ -16,7 +16,7 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     const tags = name === "memories" && state.memTab === "active" && state.tagsAll?.length ? { tags_all: state.tagsAll } : {};
     // 출처 goes only when picked: a server without saved_from refuses the field, and offers no choice to pick.
     const from = name === "memories" && state.savedFrom ? { saved_from: state.savedFrom } : {};
-    return { ...base, ...tags, ...from, state: name === "candidates" ? "candidate" : name === "conflicted" ? "conflicted" : ["idle", "provenance", "removed", "archived"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: name === "candidates" ? "risk" : name === "conflicted" ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
+    return { ...base, ...tags, ...from, state: name === "candidates" ? "candidate" : name === "conflicted" ? "conflicted" : ["idle", "provenance", "removed", "archived"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: name === "candidates" ? state.reviewSort || "risk" : name === "conflicted" ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
   }
   const key = name => JSON.stringify({ identity: identity(), body: spec(name) });
   function entry(name) {

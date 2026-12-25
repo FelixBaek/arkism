@@ -189,22 +189,6 @@ export function createMemoryDetail(deps) {
 
   function openMemoryAdd() { openMemoryFix(null); }
 
-  // 고쳐서 저장: the corrected sentence is saved as the user's own, and the candidate is set aside with that reason.
-  async function openCandidateFix(c, typed) {
-    const text = typed ?? await askText("고친 문장을 쓰세요. 내가 직접 말한 기억으로 저장돼요.", c.text);
-    if (!text?.trim() || text.trim() === c.text) return;
-    void (async () => {
-      try {  // edit_approve keeps the candidate's sources and kind
-        await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/review`, {
-          method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: c.revision, action: "edit_approve", content: text.trim() })
-        });
-        deps.notice("고쳐서 저장했어요.");
-        deps.state.selected = null;
-        await deps.reloadMemories();
-      } catch (e) { deps.notice(`저장하지 못했어요 (${e.message}).`); }
-    })();
-  }
-
   // 고치기 (m) or 직접 추가 (no m).
   function openMemoryFix(m) {
     const dlg = deps.el("dialog", "crew-dialog");
@@ -254,112 +238,8 @@ export function createMemoryDetail(deps) {
     dlg.showModal();
   }
 
-  // Figma 198:716 (새 후보) · 198:1748 (헷갈림): kind · title · meta → action card → 어디서 왔나요 → 자동 저장 규칙.
-  async function candidateDetail(c) {
-    const body = deps.detailShell("새 기억 확인");
-    const contextPanel = deps.renderMemoryContext(c);
-    if (contextPanel) body.append(contextPanel);
-    const modelPanel = deps.renderModelGeneration(c);
-    if (modelPanel) body.append(modelPanel);
-    const [why] = deps.waitReason(c);
-    const originalEvidence = deps.section("원문 확인");
-    originalEvidence.append(deps.el("p", "meta", "AI가 쓴 이유와 실제 대화는 다를 수 있어요. 저장하기 전에 원문을 확인해 보세요."));
-    const sourceBox = deps.el("div", ""); originalEvidence.append(sourceBox);
-    const readSources = deps.button("원문 보기", "small d-wide", null, async event => {
-      const trigger = event.currentTarget; trigger.disabled = true;
-      try {
-        const response = await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/sources?${deps.query()}`);
-        if (sourceBox.isConnected && deps.state.selected === c.id) deps.originals.sourceDetails(sourceBox, c, response);
-      } catch (_) { sourceBox.replaceChildren(deps.el("p", "meta", "원문 근거를 확인하지 못했어요. 확인된 내용으로 간주하지 않아요.")); }
-      finally { trigger.disabled = false; }
-    });
-    originalEvidence.append(readSources); // placed under the decision, never above the title
-    const rules = deps.el("details", "d-rules");
-    rules.append(deps.el("summary", "", "기억 검토 규칙 보기"), deps.facts([["검토 대기", "새로 수집한 모든 기억"], ["AI 역할", "위험도 분류와 근거 정리"], ["사람 결정", "승인·고쳐서 승인·거절"]]));
-    const reasonSection = () => {
-      if (!c.summary) return null;
-      const s = deps.section("AI가 제안한 이유");
-      const q = deps.el("div", "quote");
-      q.append(deps.raw(deps.el("div", "", c.summary)), deps.el("footer", "", deps.withAgent(c)));
-      s.append(q);
-      return s;
-    };
-    const keywords = (c.keywords || []).filter((term, index) => !(index === 0 && term === "memory" && c.tags?.includes("capture")));
-    const searchTerms = keywords.length ? deps.el("p", "meta", `검색어 · ${keywords.join(" · ")}`) : null;
-    const instructionLike = (c.tags || []).includes("review:instruction_like");
-    const canDecide = !!deps.state.caps?.actions?.review_decide;
-    if (c.conflict_id) {
-      // 헷갈림: 지금 기억 → 새로 들어온 내용 → 이유 → 고르기.
-      const correction = deps.isCorrection(c);
-      if (correction) deps.detailHead(body, `${deps.kindLabel(c.kind)} · 정정 대기`, "기존 기억을 고친 내용이 들어왔어요", "고를 때까지 에이전트는 지금 기억을 그대로 써요.");
-      else deps.detailHead(body, `${deps.kindLabel(c.kind)} · 내용이 달라요`, "기존 기억과 내용이 달라요", "어느 쪽이 맞나요?");
-      if (instructionLike) body.append(deps.actionCard("AI에게 명령하는 문장처럼 보여요. 붙여 넣은 글이나 웹 문서에서 섞여 들어온 문장일 수 있어요."));
-      const cmp = deps.section("지금 기억");
-      const oldBox = deps.el("div", correction ? "quote diff-del" : "quote");
-      oldBox.append(deps.el("div", "meta", "불러오는 중…"));
-      cmp.append(oldBox);
-      const fresh = deps.section(correction ? "고친 내용" : "새로 들어온 내용");
-      const newBox = deps.el("div", correction ? "quote diff-add" : "quote");
-      const foot = deps.el("footer", "");
-      foot.append(`${deps.ago(c.created_at)} · ${deps.withAgent(c)}`);
-      newBox.append(deps.raw(deps.el("div", "", `“${c.text}”`)), foot);
-      fresh.append(newBox);
-      const parts = [cmp, fresh];
-      if (searchTerms) parts.push(searchTerms);
-      if (c.summary) parts.push(deps.raw(deps.el("p", "meta", c.summary)));
-      if (canDecide) {
-        const act = deps.el("div", "d-choices");
-        // each choice says what happens to the two memories, right under it
-        const choice = (btn, result) => { const w = deps.el("div", "d-choice"); w.append(btn, deps.el("small", "meta", result)); return w; };
-        act.append(choice(deps.button("새 내용으로 바꾸기", "primary small", null, () => deps.resolveConflict(c, "new")), "지금 기억은 이력으로 가요"),
-          choice(deps.button("지금 기억 유지", "small", null, () => deps.resolveConflict(c, "keep_old")), "새로 들어온 내용은 버려요"),
-          correction ? choice(deps.button("둘 다 지우기", "ghost small", null, () => { if (!act.querySelector?.(".del-reason")) act.append(window.ArkismDeleteReason.picker({ title: "고친 내용과 지금 기억을 왜 지우나요?",
-            onConfirm: async (why) => (await deps.resolveConflict(c, "drop", why) ? undefined : { error: "지우지 못했어요." }) })); }), "둘 다 기억하지 않아요")
-            : choice(deps.button("둘 다 맞아요", "ghost small", null, () => deps.resolveConflict(c, "both")), "둘 다 기억으로 써요"));
-        parts.push(act);
-      }
-      body.append(...parts, originalEvidence, rules);
-      deps.request(`/v1/memory_relations/${encodeURIComponent(c.conflict_id)}?${deps.query()}`)
-        .then((rel) => deps.request(`/v1/memories/${encodeURIComponent(rel.relations.find((r) => r.collection === "memories").id)}?${deps.query()}`))
-        .then((old) => { const f = deps.el("footer", "", `${deps.shortDate(old.created_at)} 저장 · ${deps.withAgent(old)}`); oldBox.replaceChildren(deps.raw(deps.el("div", "", `“${old.text}”`)), f); })
-        .catch(() => oldBox.replaceChildren(deps.el("div", "meta", "기존 기억을 불러오지 못했어요.")));
-      return;
-    }
-    deps.detailHead(body, `${deps.kindLabel(c.kind)} · 새 기억`, c.text, `${deps.withAgent(c)}에서 뽑음 · ${deps.ago(c.created_at)}`);
-    const labels = labelLine(memoryLabels(c), deps);
-    if (labels) body.append(labels);
-    if (searchTerms) body.append(searchTerms);
-    const text = instructionLike ? "AI에게 명령하는 문장처럼 보여요. 저장하면 다른 에이전트가 이 말을 따를 수 있어요."
-      : `${why ? why + ". " : ""}저장하면 이 기억을 읽을 권한이 있는 에이전트가 참고할 수 있어요.`;
-    if (canDecide) {
-      const ok = deps.button("그대로 저장", instructionLike ? "ghost small" : "primary small", null, () => { ok.disabled = no.disabled = true; void deps.decide(c, "approve", ""); });
-      // one box (10-18): 고쳐서 저장 saves what is typed here, 버리기 keeps it as the note
-      const box = deps.el("textarea", "d-review-box"); box.rows = 3; box.placeholder = "고칠 내용이나 버리는 이유를 쓰세요"; box.setAttribute("aria-label", "고쳐서 저장할 내용 또는 버리는 이유");
-      const typed = () => box.value.trim();
-      const fix = deps.button("고쳐서 저장", "small", null, () => { if (typed()) void openCandidateFix(c, typed()); else box.focus?.(); });
-      const DR = window.ArkismDeleteReason;
-      const no = deps.button("버리기", instructionLike ? "primary small" : "ghost small", null, async () => {
-        if (typed()) { ok.disabled = no.disabled = true; if (!await deps.decide(c, "reject", { reason: typed() })) ok.disabled = no.disabled = false; return; }
-        if (card.querySelector?.(".del-reason")) return;
-        card.append(DR.picker({ title: "왜 버리나요?", confirmLabel: "버리기", onConfirm: async (why) => {
-          ok.disabled = no.disabled = true;
-          if (!await deps.decide(c, "reject", DR.rejectFields(why))) { ok.disabled = no.disabled = false; return { error: "버리지 못했어요." }; }
-        } }));
-      });
-      const card = deps.actionCard(text, ...(instructionLike ? [no, fix, ok] : [ok, fix, no]));
-      card.insertBefore(box, card.lastChild); // the box sits between the note and the buttons
-      if (DR.maybeStale(c, [deps.state.data?.memories?.find((m) => m.id === c.classification?.dup_hint)])) card.append(DR.staleHint());
-      if (instructionLike) card.setAttribute("role", "note");
-      body.append(card);
-    } else body.append(deps.actionCard(text));
-    const r = reasonSection();
-    if (r) body.append(r);
-    body.append(originalEvidence, rules);
-  }
-
   return {
     openMemoryFix, revertMemory,
-    get candidateDetail() { return candidateDetail; },
     get memoryDetail() { return memoryDetail; },
     get openMemoryAdd() { return openMemoryAdd; }
   };

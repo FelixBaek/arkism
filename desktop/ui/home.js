@@ -319,7 +319,7 @@ window.ArkismHome = function (ctx) {
     if (h.kind === "memory") {
       let m = state.data.memories.find((x) => x.id === h.id);
       if (!m) m = await request(`/v1/memories/${encodeURIComponent(h.id)}?${query()}`).catch(() => null);
-      if (!m) { notice("이 기억을 열지 못했어요. 지워졌거나 권한이 없어요."); return; }
+      if (!m?.id) { notice("이 기억을 열지 못했어요. 지워졌거나 권한이 없어요."); return; }
       ctx.openRecord(m);
       return;
     }

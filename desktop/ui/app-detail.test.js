@@ -376,22 +376,6 @@ test("기억 정리 제안: an older server's invalid_request on 둘 다 지우�
   await home();
 });
 
-test("기억 검토 한 번에: apply sends the batch and counts what was skipped", async () => {
-  await home();
-  const r = byText(".todo-item", /새 기억/);
-  if (!r) return;
-  await app.click(r, 200);
-  const apply = byText("#detail button", /한 번에 반영/);
-  if (apply) {
-    hook = (a) => (a.path === "/v1/memory_candidates/review_batch" ? json(200, { items: [{ status: 200 }, { status: 409 }] }) : null);
-    await app.click(apply, 1000);
-    hook = () => null;
-    assert.match(t(app.$("#notice")), /반영|건너뛰었어요/);
-  }
-  if (byText("#detail button", /하나씩 보기/)) await press(/하나씩 보기/, 200);
-  await home();
-});
-
 test("the status card draws the stages; a stage opens MEMORY › 개요 and 설정 opens settings", async () => {
   await home();
   await app.click("#status-toggle", 500);

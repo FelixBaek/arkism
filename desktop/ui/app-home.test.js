@@ -31,16 +31,18 @@ const btn = (label, root = app.document) => [...root.querySelectorAll("button")]
 const press = async (label, root, ms = 0) => { const b = btn(label, root); assert.ok(b, `button ${label}`); b.click(); await app.settle(ms); return b; };
 const openWindow = async (detail) => { app.window.dispatchEvent(new app.window.CustomEvent("arkism:open-overview-window", { detail })); await app.settle(50); return win(); };
 const closeAll = async () => { for (const d of app.$$("dialog[open]")) d.close(); await app.settle(); };
-// opens 승인 대기 and picks the candidate whose text starts so (a focus id given before the page loads falls to the first item)
-async function reviewOf(start) {
-  await openWindow({ wide: "review" }); await app.settle(50);
-  // the window shows one kind at a time: look through each kind's chip
-  const find = () => [...win().querySelectorAll(".ov-wide-row")].find((r) => text(r.querySelector(".ov-win-item-title")).startsWith(start));
-  for (const chip of [...win().querySelectorAll(".ov-wide-filter > .ov-wide-chips > .ov-wide-chip")]) { if (find()) break; chip.click(); await app.settle(50); }
-  const row = find();
-  assert.ok(row, `row ${start}`); row.click(); await app.settle();
-  return win();
-}
+// 확인해 주세요 › a tab, as the list on the page; no window opens for it
+const review = async (tab = "새 기억 확인") => {
+  await openWindow({ key: "review" }); await app.settle(50);
+  app.$$("#controls .mem-seg button").find((b) => text(b).startsWith(tab)).click(); await app.settle(800);
+  assert.equal(win(), null, "no window");
+  // a conflict reads its other side when the card comes into view
+  for (const io of app.window._intersectionObservers || []) if (io.targets?.some((t) => t.classList?.contains("mr-card"))) io.fn([{ isIntersecting: true }]);
+  await app.settle(50);
+  return app.$("#table .mr-root");
+};
+const cardOf = (part) => { const c = app.$$("#table .mr-card").find((n) => text(n).includes(part)); assert.ok(c, `card ${part}`); return c; };
+const pause = () => new Promise((r) => require("timers").setTimeout(r, 750)); // clicks are ignored for a moment after the cards move
 
 test("overview: stage windows step through every stage and their lists", async () => {
   await openWindow({ key: "collect" });
@@ -58,8 +60,6 @@ test("overview: stage windows step through every stage and their lists", async (
   // 승인 is its own group after 정리, in the top bar and the 기억 처리 grid
   assert.deepEqual([...app.document.querySelectorAll(".ov-group-head span")].map(text), ["저장", "사용", "정리", "승인"]);
   assert.deepEqual([...app.document.querySelectorAll(".ov-grid-sec")].map(text), ["저장", "사용", "정리", "승인"]);
-  d = await openWindow({ key: "review" });
-  assert.equal(d.querySelector(".ov-win-next"), null);
   // every stage opens wide with its own list on the right; 분석 links to the session list
   for (const key of ["extract", "classify", "judge", "dream"]) {
     d = await openWindow({ key });
@@ -84,18 +84,6 @@ test("overview: stage windows step through every stage and their lists", async (
   assert.equal(win(), null);
 });
 
-// 10-31: 자세히 used to open 승인 대기, which looked like the same screen; the detail now opens inside the 분류 row
-test("overview: 자세히 on a 분류 card opens that candidate's detail in the row, not 승인 대기", async () => {
-  const d = await openWindow({ key: "classify" });
-  const card = d.querySelector(".ov-win-list .ov-win-item"), more = card.querySelector(".ov-class-more");
-  assert.ok(more.hidden);
-  await press("자세히", card, 80);
-  assert.ok(!more.hidden, "the detail opens in the row");
-  assert.match(text(more), /위험도와 중복 힌트/);
-  assert.equal(win(), d, "still the 분류 window");
-  await closeAll();
-});
-
 test("overview: 분류 groups its waiting candidates by kind inside the window", async () => {
   const d = await openWindow({ key: "classify" });
   const list = d.querySelector(".ov-win-list"), heads = [...list.querySelectorAll(".ov-win-group")];
@@ -107,31 +95,11 @@ test("overview: 분류 groups its waiting candidates by kind inside the window",
   assert.equal(new Set(heads.map((h) => text(h.querySelector(".ov-win-tag")))).size, heads.length, "one header per kind");
   assert.equal(btn("승인 대기에서 보기", d), undefined, "no jump to the approval window per row");
   assert.ok(![...d.querySelectorAll("button")].some((b) => /모두 보기|승인 대기 열기/.test(text(b))), "every candidate shows, nothing to jump to");
-  // each candidate is approved or discarded right here, with the same review call as 승인 대기
-  const item = list.querySelector(".ov-win-item");
-  await press("승인", item, 50);
-  assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && /\/v1\/memory_candidates\/.+\/review$/.test(p) && /"approve"/.test(String(b))));
-  const next = win().querySelector(".ov-win-list .ov-win-item");
-  await press("버리기", next);
-  assert.ok(next.querySelector(".del-reason"), "버리기 still asks for a reason, in place");
-  await press("취소", next.querySelector(".del-reason"));
-  await closeAll();
-});
-
-test("overview: 정리하는 중 decides each proposal in its own row, with the 승인 대기 choices", async () => {
-  let d = await openWindow({ key: "dream" });
-  assert.equal(d.querySelector(".ov-win-foot button"), null, "no jump to 승인 대기");
-  const wrap = d.querySelector(".ov-win-proposal"); assert.ok(wrap, "a proposal row");
-  const panel = wrap.querySelector(".ov-win-proposal-panel"); assert.ok(panel.hidden);
-  await press("결정하기 ⌄", wrap); assert.ok(!panel.hidden);
-  assert.ok(btn("반대로 남기기", panel) || btn("괜찮아요", panel), "the same choices as 승인 대기");
-  await press("접기 ⌃", wrap); assert.ok(panel.hidden);
-  await press("결정하기 ⌄", wrap);
-  const pick = btn("둘 다 두기", panel) ? "둘 다 두기" : "괜찮아요";
-  await press(pick, panel, 30);
-  if (pick === "둘 다 두기") await press("이대로 적용", panel, 80); // a pair choice previews first
-  assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && /\/v1\/maintenance_proposals\/.+\/decide$/.test(p) && /"dismiss"/.test(String(b))));
-  assert.match(text(win()), /정리하는 중/, "it stays in the 정리하는 중 window");
+  // 확인하기 closes the window and shows that memory on the review list
+  const item = list.querySelector(".ov-win-item"), said = text(item.querySelector(".ov-win-item-title"));
+  await press("확인하기", item, 50);
+  assert.equal(win(), null);
+  assert.ok(text(app.document.activeElement).includes(said), "that memory's card has the focus");
   await closeAll();
 });
 
@@ -144,44 +112,6 @@ test("overview: a stage window lists every row on the right and loads more on sc
   list._rect = { top: 0, left: 0, width: 300, height: 100, right: 300, bottom: 100 }; list.scrollHeight = 120; list.scrollTop = 0;
   app.dom.fire(list, "scroll"); // fewer rows than one page: nothing more to load
   assert.equal(list.querySelectorAll(".ov-win-item").length, before);
-  await closeAll();
-});
-
-test("overview: review rows approve and reject in place, with the reason asked first", async () => {
-  let d = await openWindow({ key: "classify" });
-  const before = d.querySelectorAll(".ov-win-item").length;
-  const row = d.querySelector(".ov-win-item");
-  await press("승인", row, 50);
-  assert.ok(!row.isConnected, "an approved row leaves the list");
-  assert.ok(app.apiCalls.some(([m, p]) => m === "POST" && /\/review$/.test(p)));
-  d = win() || await openWindow({ key: "classify" });
-  // 버리기 opens the reason picker in place; no reason is refused, 취소 keeps the row
-  const row2 = d.querySelector(".ov-win-item");
-  await press("버리기", row2);
-  let ask = row2.querySelector(".del-reason"); assert.ok(ask);
-  assert.deepEqual([...ask.querySelectorAll(".del-reason-chip")].map(text), ["오래된 기억", "이미 바뀜", "사용하지 않음", "사실과 다름", "중복"]);
-  await press("버리기", ask);
-  assert.match(text(ask), /이유를 하나 골라 주세요/);
-  await press("취소", ask); assert.ok(!ask.isConnected && row2.isConnected);
-  await press("버리기", row2); ask = row2.querySelector(".del-reason");
-  await press("중복", ask);
-  ask.querySelector("textarea").value = "겹치는 내용";
-  await press("버리기", ask, 50);
-  assert.ok(!row2.isConnected);
-  const sent = JSON.parse(app.apiCalls.filter(([m, p]) => m === "POST" && /\/review$/.test(p)).at(-1)[2]);
-  assert.deepEqual([sent.action, sent.reason_code, sent.reason], ["reject", "duplicate", "겹치는 내용"]);
-  // a server error keeps the row and says why
-  const off = route("POST", "/v1/memory_candidates/", () => fail(409, "revision_conflict"));
-  d = win() || await openWindow({ key: "classify" });
-  const row3 = d.querySelector(".ov-win-item");
-  if (row3) {
-    await press("승인", row3, 50);
-    assert.match(text(row3), /이미 처리됐거나/);
-    await press("버리기", row3); ask = row3.querySelector(".del-reason"); await press("오래된 기억", ask); await press("버리기", ask, 50);
-    assert.match(text(ask), /이미 처리됐거나/, "the picker stays open with the reason it failed");
-  }
-  off();
-  assert.ok(before > 0);
   await closeAll();
 });
 
@@ -217,390 +147,113 @@ test("overview: 불러오기 shows sessions by provider, an empty history and a 
   await closeAll();
 });
 
-test("overview: 승인 대기 window searches, sorts, filters, batch-approves and decides", async () => {
-  const merge = { id: "mpx", revision: 3, merge: { proposal: { action: "merge", candidate: { id: "c3" }, targets: [{ id: "m1" }] } } };
-  const offMerge = route("GET", "/v1/merge_proposals", () => ok({ items: [merge, { id: "skip", merge: { proposal: { action: "keep" } } }] }));
-  await openWindow({ wide: "review" });
-  await app.settle(50);
-  let d = win();
-  assert.match(text(d), /새 기억 확인/);
-  // sort and search go to the server query
-  const sorter = d.querySelector("select.ov-wide-sort");
-  for (const v of ["new", "risk", "old"]) { sorter.value = v; app.dom.fire(sorter, "change"); await app.settle(20); }
-  const search = d.querySelector(".ov-wide-search");
-  app.dom.type(search, "Orbit"); await app.settle(30);
-  assert.ok(app.apiCalls.some(([, p, b]) => p === "/v1/memory_candidates/query" && /Orbit/.test(String(b))));
-  app.dom.type(search, ""); await app.settle(30);
-  // one kind at a time (no mixed 전체 list): 새 기억 확인, 서로 다른 기억, 정리 제안; a state with nothing in it has no chip
-  assert.ok(![...d.querySelectorAll(".ov-wide-chip")].some((c) => text(c).startsWith("전체")), "no 전체 chip");
-  for (const label of ["서로 다른 기억", "정리 제안", "새 기억 확인"]) {
-    const chip = [...d.querySelectorAll(".ov-wide-chip")].find((c) => text(c).startsWith(label)); assert.ok(chip, label);
-    chip.click(); await app.settle(30);
-  }
-  assert.ok([...d.querySelectorAll(".ov-wide-chip")].every((c) => !/^\D+ 0$/.test(text(c))), "no chip counts 0");
-  // the kind lives in the 필터 bubble beside the sort order, not a second chip row
-  assert.ok(![...d.querySelectorAll(".ov-wide-chip")].some((c) => text(c).startsWith("모든 종류")));
-  const filt = btn("필터 ⌄", d), pop = d.querySelector(".ov-filter-pop");
-  assert.ok(filt && pop.hidden && d.querySelector(".ov-filter").previousSibling === sorter, "the 필터 button sits next to the sort, closed");
-  filt.click(); assert.ok(!pop.hidden); assert.match(text(pop), /종류/);
-  d.click(); assert.ok(pop.hidden, "a click outside closes it");
-  filt.click(); app.dom.fire(d, "keydown", { key: "Escape" }); assert.ok(pop.hidden && d.open, "Esc closes the bubble, not the window");
-  filt.click();
-  const kindChip = pop.querySelector(".ov-wide-chip"); assert.ok(kindChip, "a kind to pick");
-  assert.ok([...pop.querySelectorAll(".ov-wide-chip")].every((c) => !/ 0$/.test(text(c))), "no kind counts 0");
-  const kindName = text(kindChip).replace(/ [\d,]+$/, "");
-  kindChip.click(); await app.settle(30);
-  assert.ok(app.apiCalls.some(([, p, b]) => p === "/v1/memory_candidates/query" && /"kind":"[a-z_]+"/.test(String(b))));
-  assert.ok(btn("필터 1 ⌄", win()), "the button counts the active filter");
-  assert.ok(!win().querySelector(".ov-filter-pop").hidden, "the bubble stays open while picking");
-  [...win().querySelectorAll(".ov-filter-pop .ov-wide-chip")].find((c) => text(c).startsWith(kindName)).click(); await app.settle(30);
-  assert.ok(btn("필터 ⌄", win()), "picking it again clears it");
-  // rows pick the detail; a checkbox counts toward the batch button
-  const rows = [...d.querySelectorAll(".ov-wide-row:not(.ov-wide-row-dream)")];
-  assert.ok(rows.length > 2);
-  rows[1].click(); await app.settle();
-  const cb = win().querySelectorAll(".ov-wide-row input[type=checkbox]");
-  cb[0].click(); cb[0].checked = true; app.dom.fire(cb[0], "change");
-  cb[1].checked = true; app.dom.fire(cb[1], "change");
-  cb[1].checked = false; app.dom.fire(cb[1], "change");
-  const batch = btn("선택 1개 승인", win()); assert.ok(batch && !batch.disabled);
-  batch.click(); await app.settle(80);
-  assert.match(text(win()), /새 기억 확인/);
-  // a batch where the server refuses says how many failed
-  d = win();
-  const cb2 = d.querySelector(".ov-wide-row input[type=checkbox]");
-  cb2.checked = true; app.dom.fire(cb2, "change");
-  const offRev = route("POST", "/v1/memory_candidates/", (a) => a.path.endsWith("/review") ? fail(500, "boom") : null);
-  const calls = app.apiCalls.length;
-  btn("선택 1개 승인", d).click(); await app.settle(80);
-  // the failure count is written to the footer, which the page load that follows redraws
-  assert.ok(app.apiCalls.slice(calls).some(([m, p]) => m === "POST" && p.endsWith("/review")));
-  assert.match(text(win()), /새 기억 확인/);
-  offRev();
-  offMerge();
-  await closeAll();
+test("새 기억 확인: every entrance opens the same list, and one count is shown everywhere", async () => {
+  await review();
+  const tab = () => text(app.$$("#controls .mem-seg button").find((b) => text(b).startsWith("새 기억 확인"))).replace(/\D/g, "");
+  const n = tab(); assert.ok(+n > 0);
+  assert.equal(app.$$("#table .mr-card").length, +n, "the list holds what the count says");
+  assert.ok(app.$("#app").classList.contains("wide"), "no side panel: every card shows all of it");
+  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
+  assert.equal(text(app.$("#controls .mem-new")), `새 기억 ${n}개 확인`);
+  await app.click(app.$("#controls .mem-new"), 50); assert.ok(app.$("#table .mr-card"));
+  await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
+  await press("한눈에", app.$("#controls"), 50);
+  const card = app.$$("#table .ov-card").find((c) => text(c).startsWith("새 기억 확인"));
+  assert.match(text(card), new RegExp(`(^|\\D)${n}건`));
+  card.click(); await app.settle(50);
+  assert.equal(win(), null); assert.ok(app.$("#table .mr-card"));
 });
 
-test("overview: 승인 대기 keeps the edited text across redraws, as the next AI base and in the heading", async () => {
-  const kit = app.window.ArkismAIChat.kit, asked = [];
-  let answer = "코드를 수정한 뒤에는 꼭 관련 테스트를 실행한다";
-  app.window.ArkismAIChat.kit = { assist: async (_k, prompt) => { asked.push(prompt); return { status: "done", output: JSON.stringify({ value: answer }) }; }, assistError: () => "x", parseJSON: JSON.parse };
-  try {
-    let d = await reviewOf("코드 수정 후");
-    const heading = () => text(win().querySelector(".ov-wide-detail h3")), box = () => win().querySelector(".ov-detail-edit");
-    assert.equal(heading(), "코드 수정 후 관련 테스트를 실행한다.");
-    // the AI proposal is a preview: the box keeps the original and the heading does not move
-    const original = box().value;
-    d.querySelector(".ex-ai-spark").click(); await app.settle(30);
-    assert.equal(box().value, original);
-    assert.equal(heading(), "코드 수정 후 관련 테스트를 실행한다.");
-    assert.ok(win().querySelector(".ex-ai-diff ins"), "the proposal shows as a diff beside the box");
-    // 취소 drops only the preview
-    await press("취소", win().querySelector(".ex-ai-note"));
-    assert.equal(box().value, original);
-    assert.equal(win().querySelector(".ex-ai-diff").hidden, true);
-    // 저장 puts it in the box, and the heading now shows what 승인 would save
-    win().querySelector(".ex-ai-spark").click(); await app.settle(30);
-    await press("저장", win().querySelector(".ex-ai-note"));
-    assert.equal(box().value, answer);
-    assert.equal(heading(), answer);
-    // a redraw (another row, then back) keeps the saved text in the box and the heading
-    const rows = () => [...win().querySelectorAll(".ov-wide-row:not(.ov-wide-row-dream)")];
-    rows().find((r) => !text(r).includes("코드 수정 후")).click(); await app.settle();
-    rows().find((r) => text(r).includes("코드 수정 후")).click(); await app.settle();
-    assert.equal(box().value, answer);
-    assert.equal(heading(), answer);
-    // the next AI run starts from that saved text, so its diff is against it
-    const first = answer; answer = "코드를 수정한 뒤에는 반드시 관련 테스트를 실행한다";
-    win().querySelector(".ex-ai-spark").click(); await app.settle(30);
-    assert.match(asked.at(-1), new RegExp(`Current text of the field:\\n${first}\\n`));
-    assert.deepEqual([...win().querySelectorAll(".ex-ai-diff del")].map(text), ["꼭"]);
-    await press("저장", win().querySelector(".ex-ai-note"));
-    assert.equal(heading(), answer);
-    // emptying the box drops the draft: the heading is the candidate's own text again
-    box().value = ""; box().dispatchEvent(new app.window.Event("input"));
-    assert.equal(heading(), "코드 수정 후 관련 테스트를 실행한다.");
-  } finally { app.window.ArkismAIChat.kit = kit; await closeAll(); }
+test("새 기억 확인: 저장, 버리기 and 고치기 work in the card against the server's review route", async () => {
+  await review(); await pause();
+  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/memory_candidates\/[^/]+\/review$/.test(p)).map(([, p, b]) => [p, JSON.parse(String(b))]);
+  const off = route("POST", "/v1/memory_candidates/c5/review", (a) => ok({ id: "c5", revision: 9, status: "active", text: JSON.parse(String(a.body)).content || "x" }));
+  const c5 = cardOf("Alex는 주로"); assert.match(text(c5), /쓰는 범위: 범용/);
+  const before = sent().length, more = c5.querySelector("details"); more.open = true; app.dom.fire(more, "toggle"); await app.settle(50);
+  assert.match(text(more), /나는 보통 오전에 코드 리뷰해/, "the quote it came from");
+  const project = [...more.querySelectorAll(".mr-choice")].find((b) => /이 프로젝트만/.test(text(b))); assert.ok(project.disabled, "no project key, no project pick");
+  await press("개인", more); assert.match(text(c5), /쓰는 범위: 개인/);
+  const day = more.querySelector("input[type=date]"); day.value = "2026-11-01"; more.querySelectorAll("input[type=date]")[1].value = "2026-11-01"; app.dom.fire(day, "change");
+  await press("저장", c5.querySelector(".mr-body"), 50);
+  const [path, body] = sent().at(-1); assert.equal(sent().length, before + 1);
+  assert.deepEqual([path, body.action, body.reach], ["/v1/memory_candidates/c5/review", "approve", "personal"]);
+  assert.match(body.occurred.from, /^2026-11-01T00:00:00/); assert.match(body.occurred.to, /^2026-11-02T00:00:00/);
+  assert.ok(!c5.isConnected, "the decided card leaves");
+  off();
 });
 
-// #524: the AI reach suggestion is a selector; its pick (default the suggestion) goes with 승인
-test("overview: 승인 대기 lets the person pick the reach, defaulting to the AI suggestion", async () => {
-  const sent = () => app.apiCalls.filter(([, p]) => p === "/v1/memory_candidates/c5/review").map(([, , b]) => JSON.parse(String(b)));
-  const off = route("POST", "/v1/memory_candidates/c5/review", () => fail(500, "boom")); // keeps c5 waiting between picks
-  try {
-    let d = await reviewOf("Alex는 주로");
-    const chip = (label) => [...d.querySelectorAll(".ov-wide-chips[role=group] button")].find((b) => text(b).startsWith(label));
-    assert.equal(chip("범용").getAttribute("aria-pressed"), "true", "the suggestion is the default");
-    assert.match(text(chip("범용")), /AI 추천/);
-    assert.ok(chip("이 프로젝트만").disabled, "no project key, no project pick");
-    assert.match(text(d), /모든 프로젝트 \(범용\)/);
-    await press("그대로 승인", d, 30);
-    assert.equal(sent().at(-1).reach, "general");
-    d = win(); chip("개인").click();
-    assert.equal(chip("개인").getAttribute("aria-pressed"), "true");
-    assert.equal(chip("범용").getAttribute("aria-pressed"), "false");
-    assert.match(text(d), /나만 \(개인\)/, "승인하면 follows the pick");
-    await press("그대로 승인", d, 30);
-    assert.equal(sent().at(-1).reach, "personal");
-    assert.equal(sent().at(-1).reach_project, undefined);
-  } finally { off(); await closeAll(); }
-  // a keyless project suggestion: nothing picked, the kind default shown, and an untouched approve sends no reach
-  const sent6 = () => app.apiCalls.filter(([, p]) => p === "/v1/memory_candidates/c6/review").map(([, , b]) => JSON.parse(String(b)));
-  const off6 = route("POST", "/v1/memory_candidates/c6/review", () => fail(500, "boom"));
-  try {
-    const d = await reviewOf("코드 수정 후");
-    const chips = [...d.querySelectorAll(".ov-wide-chips[role=group] button")];
-    assert.equal(chips.length, 3);
-    assert.ok(chips.every((b) => b.getAttribute("aria-pressed") === "false"), "nothing picked");
-    assert.ok(chips.find((b) => text(b).startsWith("이 프로젝트만")).disabled);
-    assert.match(text(d), /모든 프로젝트 \(범용\)/, "the kind default");
-    d.querySelector(".ov-detail-edit").value = "코드를 고친 뒤 테스트를 돌린다";
-    await press("고쳐서 저장", d, 30);
-    assert.equal(sent6().at(-1).reach, undefined, "no reach until a click");
-    chips.find((b) => text(b).startsWith("개인")).click();
-    await press("고쳐서 저장", win(), 30);
-    assert.equal(sent6().at(-1).reach, "personal");
-  } finally { off6(); await closeAll(); }
-});
-
-// #3: the event days go with 승인 only when the person changed them
-test("overview: 승인 대기 sends the event days the person set", async () => {
-  const sent = () => app.apiCalls.filter(([, p]) => p === "/v1/memory_candidates/c5/review").map(([, , b]) => JSON.parse(String(b)));
-  const off = route("POST", "/v1/memory_candidates/c5/review", () => fail(500, "boom"));
-  try {
-    const d = await reviewOf("Alex는 주로");
-    assert.match(text(d), /일어난 때/);
-    await press("그대로 승인", d, 30);
-    assert.equal(sent().at(-1).occurred, undefined, "untouched sends nothing");
-    [...win().querySelectorAll("input")].find((i) => i.getAttribute("aria-label") === "일어난 첫날").value = "2026-11-01";
-    await press("그대로 승인", win(), 30);
-    const o = sent().at(-1).occurred;
-    // one day filled is that day, from the viewer's midnight to the next (25 hours where the clocks go back that night)
-    assert.match(o.from, /^2026-11-01T00:00:00[+-]\d\d:\d\d$/); assert.match(o.to, /^2026-11-02T00:00:00[+-]\d\d:\d\d$/);
-    assert.equal(app.window.ArkismMemoryTime.span(o), "2026년 11월 1일", "and reads back as that one day");
-  } finally { off(); await closeAll(); }
-});
-
-test("overview: 승인 대기 detail shows the AI judgement, merge, edit, reject and conflict paths", async () => {
-  const merge = { id: "mpx", revision: 3, merge: { proposal: { action: "merge", candidate: { id: "c3" }, targets: [{ id: "m1" }] } } };
-  const offMerge = route("GET", "/v1/merge_proposals", () => ok({ items: [merge] }));
-  // c5: keep verdict with semantic checks; reclassify answers a waiting judgement
-  let d = await reviewOf("Alex는 주로");
-  assert.match(text(d), /그대로 저장 추천/);
-  const again = d.querySelector(".ov-verdict-again");
-  let offRe = route("POST", "/v1/memory_candidates/c5/reclassify", () => fail(500, "boom"));
-  again.click(); await app.settle(30);
-  assert.match(again.title, /다시 보게 하지 못했어요/);
-  offRe(); offRe = route("POST", "/v1/memory_candidates/c5/reclassify", () => ok({ classification: { verdict: { action: "keep" }, by: "ai", at: ago(1) } }));
-  again.click(); await app.settle(30);
-  assert.match(text(win()), /다시 보는 중이에요/);
-  offRe();
-  // 세션 보기 opens the source session in the 세션 기록 window
-  await reviewOf("Alex는 주로");
-  await press("세션 보기 ›", win(), 50);
-  assert.match(text(win().querySelector(".ov-win-title")), /세션 기록/);
-  assert.ok(win().querySelector(".ov-wide-search").value, "searched for that session");
-  // c6: one box under the verdict; 고쳐서 저장 saves what it holds, an empty box only asks for it
-  d = await reviewOf("코드 수정 후");
-  assert.match(text(d), /고쳐서 저장 추천/);
-  const edit = d.querySelector(".ov-detail-edit");
-  assert.ok(edit && !edit.closest("[hidden]"), "the box is always there");
-  edit.value = "";
-  await press("고쳐서 저장", d);
-  assert.match(text(d), /위 칸에 고친 내용을 쓰세요/);
-  edit.value = "코드를 고친 뒤 테스트를 돌린다";
-  await press("고쳐서 저장", d, 60);
-  assert.ok(app.apiCalls.some(([, p, b]) => /c6\/review$/.test(p) && /edit_approve/.test(String(b)) && /테스트를 돌린다/.test(String(b))));
-  // c3 has a merge proposal: a stale proposal says so, then the accept goes through
-  d = await reviewOf("외부 API");
-  assert.match(text(d), /비교/);
-  let offDec = route("POST", "/v1/merge_proposals/", () => fail(409, "revision_conflict"));
-  await press("기존 기억에 합치기", d, 30);
-  assert.match(text(d), /이 제안은 낡았어요/);
-  offDec(); offDec = route("POST", "/v1/merge_proposals/", () => fail(500, "boom"));
-  await press("기존 기억에 합치기", d, 30);
-  assert.match(text(d), /합치지 못했어요/);
-  offDec();
-  await press("기존 기억에 합치기", d, 60);
-  assert.ok(app.apiCalls.some(([, p]) => p === "/v1/merge_proposals/mpx/decide"));
-  offMerge();
-  // reject from the detail opens the reason picker; an error from the server stays on the picker
-  d = await reviewOf("Orbit 버그 재현");
-  const offRej = route("POST", "/v1/memory_candidates/c4/review", () => fail(500, "boom"));
-  await press("버리기", d.querySelector(".ov-detail-actions"));
-  let pick = win().querySelector(".del-reason"); assert.ok(pick, "reason picker opens in place");
-  await press("버리기", pick, 30);
-  assert.match(text(pick), /이유를 하나 골라 주세요/, "a reason is required");
-  await press("중복", pick); await press("버리기", pick, 50);
-  assert.match(text(win()), /처리하지 못했어요/);
-  assert.ok(app.apiCalls.some(([, p, b]) => p === "/v1/memory_candidates/c4/review" && /"reason_code":"duplicate"/.test(String(b))), "the reason code goes with the reject");
-  offRej();
-  // a note typed in the box goes with 버리기 as is, no picker
-  win().querySelector(".del-reason")?.remove();
-  win().querySelector(".ov-detail-edit").value = "이미 고친 버그";
-  await press("버리기", win().querySelector(".ov-detail-actions"), 60);
-  assert.ok(app.apiCalls.some(([, p, b]) => p === "/v1/memory_candidates/c4/review" && /"reason":"이미 고친 버그"/.test(String(b)) && /"action":"reject"/.test(String(b))), "the typed note is the reason");
-  // a conflicted candidate is resolved here: the existing memory beside it, where each came from, and the 기억 screen's choices
-  await reviewOf("출시일은"); await app.settle(50); d = win();
-  assert.match(text(d), /충돌하는 두 기억/);
+test("서로 다른 기억: both sides in full, the AI only advises, and a failed choice stays usable", async () => {
+  await review("서로 다른 기억"); await pause();
+  const d = cardOf("10월 15일이 아니다"); await app.settle(50);
   assert.match(text(d), /출시일은 2026년 10월 15일이다/, "the existing memory in full");
-  assert.equal(btn("전체 화면으로", d), undefined, "no jump to the full screen");
-  assert.ok(d.querySelector(".ov-context .ss-msg"), "the source conversation lines");
-  // AI 제안 lights one choice and says why; nothing runs until the person clicks
+  assert.ok(d.querySelector("details .ov-context .ss-msg"), "its source conversation, folded");
   const kit = app.window.ArkismAIChat.kit, reviews = () => app.apiCalls.filter(([, p]) => p === "/v1/memory_candidates/k1/review").length, before = reviews();
   app.window.ArkismAIChat.kit = { assist: async () => ({ status: "done", output: '{"pick":"keep_old","reason":"기존 날짜가 공지와 같아요."}' }), assistError: () => "x", parseJSON: JSON.parse };
-  await press("AI 제안", d.querySelector(".ov-detail-actions"), 30);
-  assert.ok(btn("기존 것 유지", d).classList.contains("primary") && !btn("새 내용으로 바꾸기", d).classList.contains("primary"));
-  assert.match(text(d), /기존 날짜가 공지와 같아요/);
+  await press("AI 제안", d, 30); app.window.ArkismAIChat.kit = kit;
+  assert.ok(btn("기존 것 유지", d).classList.contains("primary")); assert.match(text(d), /기존 날짜가 공지와 같아요/);
   assert.equal(reviews(), before, "advice only");
-  app.window.ArkismAIChat.kit = { assist: async () => ({ status: "done", output: '{"pick":"maybe"}' }), assistError: () => "x", parseJSON: JSON.parse };
-  await press("AI 제안", d.querySelector(".ov-detail-actions"), 30);
-  assert.match(text(d), /AI 제안을 받지 못했어요/);
-  app.window.ArkismAIChat.kit = kit;
-  // a failed choice keeps the panel and its buttons usable
-  const offConflict = route("POST", "/v1/memory_candidates/k1/review", () => fail(500, "boom"));
-  await press("기존 것 유지", d.querySelector(".ov-detail-actions"), 80);
-  offConflict(); d = win();
-  assert.ok(btn("기존 것 유지", d) && !btn("기존 것 유지", d).disabled && !btn("새 내용으로 바꾸기", d).disabled, "the choices are usable again");
-  await press("기존 것 유지", d.querySelector(".ov-detail-actions"), 80);
-  assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && p === "/v1/memory_candidates/k1/review" && /keep_old/.test(String(b))), "the conflict goes through resolveConflict");
-  await closeAll();
+  const off = route("POST", "/v1/memory_candidates/k1/review", () => fail(500, "boom"));
+  await press("기존 것 유지", d, 80); off();
+  assert.ok(!btn("기존 것 유지", d).disabled, "usable again"); await pause();
+  await press("기존 것 유지", d, 80);
+  assert.ok(app.apiCalls.some(([m, p, b]) => m === "POST" && p === "/v1/memory_candidates/k1/review" && /keep_old/.test(String(b))));
 });
 
-test("overview: a candidate's 원문 근거 shows the quote and its source, and 세션 보기 opens that spot", async () => {
-  await reviewOf("Alex는 주로 오전에"); await app.settle(50); let d = win();
-  const box = d.querySelector(".ov-context"); assert.ok(box, "context block");
-  assert.match(text(box), /나는 보통 오전에 코드 리뷰해/);
-  assert.ok(box.querySelector(".ov-detail-from") && !box.querySelector(".ss-msg"), "the source line, no conversation bubbles (Figma)");
-  await press("세션 보기 ›", box, 80);
-  assert.match(text(win()), /세션 기록/);
-  assert.equal(win().querySelector(".ov-wide-search").value, "session_01JX8K2M1QWERTY");
-  await closeAll();
-});
-
-test("overview: 정리 제안 decide accept, swap, dismiss and a stale proposal", async () => {
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  let d = win();
-  assert.match(text(d), /비슷한 기억 2개/);
-  assert.ok(d.querySelectorAll(".ov-wide-row-dream").length >= 2);
+test("정리 제안: each pair choice previews its result; an error keeps the proposal, a decision drops it", async () => {
+  await review("정리 제안"); await pause();
+  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/.+\/decide$/.test(p));
+  const d = cardOf("비슷한 기억 2개"), side = (cls) => [...d.querySelectorAll(`.ov-cmp.${cls} span`)].map(text);
+  const [keep, retire] = [side("diff-add")[0], side("diff-del")[0]], before = sent().length;
+  for (const [label, add, del] of [["제안대로 합치기", [keep], [retire]], ["반대로 남기기", [retire], [keep]], ["둘 다 두기", [keep, retire], []]]) {
+    await press(label, d, 30);
+    assert.deepEqual([side("diff-add"), side("diff-del")], [add, del], label);
+    await press("취소", d, 30);
+    assert.deepEqual([side("diff-add"), side("diff-del")], [[keep], [retire]], `${label} 취소 puts the proposal back`);
+  }
+  assert.equal(sent().length, before, "nothing is sent before 이대로 적용");
   let off = route("POST", "/v1/maintenance_proposals/", () => fail(409, "revision_conflict"));
   await press("제안대로 합치기", d); await press("이대로 적용", d, 30);
   assert.match(text(d), /이 제안은 낡았어요/);
   off(); off = route("POST", "/v1/maintenance_proposals/", () => fail(500, "boom"));
-  await press("취소", d); await press("반대로 남기기", d); await press("이대로 적용", d, 30);
-  assert.match(text(d), /처리하지 못했어요/);
-  off();
-  await press("취소", d); await press("둘 다 두기", d); await press("이대로 적용", d, 60);
-  assert.ok(app.apiCalls.some(([, p]) => /\/v1\/maintenance_proposals\/.+\/decide/.test(p)));
-  // the signal proposal (rule often broken) has its own two choices
-  win() || await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(30); d = win();
-  const sig = [...d.querySelectorAll(".ov-wide-row-dream")].find((r) => /지켜짐/.test(text(r)));
-  assert.ok(sig, "signal proposal row");
-  sig.click(); await app.settle();
-  assert.match(text(win()), /자주 어겨요/);
-  await press("괜찮아요", win(), 60);
-  // the search box filters proposals too
-  win() || await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(30); d = win();
-  app.dom.type(d.querySelector(".ov-wide-search"), "없는말"); await app.settle(30);
-  assert.match(text(win()), /지금 보여 줄 후보가 없어요/);
-  assert.match(text(win()), /새 기억 확인/);
-  await closeAll();
+  await press("이대로 적용", d, 30); assert.match(text(d), /처리하지 못했어요/); off();
+  await press("취소", d); await press("반대로 남기기", d); await press("이대로 적용", d, 60);
+  assert.equal(JSON.parse(sent().at(-1)[2]).decision, "swap");
+  assert.ok(!d.isConnected, "the decided proposal leaves"); await pause();
+  await press("괜찮아요", cardOf("자주 어겨요"), 60);
+  assert.equal(JSON.parse(sent().at(-1)[2]).decision, "dismiss");
 });
 
-test("overview: an agent's 기억 비우기 proposal waits for a person who types the project id", async () => {
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  const row = [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /기억 비우기/.test(text(r)));
-  assert.ok(row, "change proposal row"); row.click(); await app.settle();
-  assert.match(text(win()), /이 공간의 기억을 비우자고 해요/);
-  assert.match(text(win()), /되돌릴 수 없어요/);
-  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/mp-clear\/decide$/.test(p));
-  const real = app.window.askTyped, asks = [];
-  let typed = false;
+test("정리 제안: 기억 비우기 waits for a person who types the project id; another change only records yes or no", async () => {
+  await review("정리 제안"); await pause();
+  const d = cardOf("이 공간의 기억을 비우자고 해요"); assert.match(text(d), /되돌릴 수 없어요/);
+  const sent = (id) => app.apiCalls.filter(([m, p]) => m === "POST" && p === `/v1/maintenance_proposals/${id}/decide`);
+  const real = app.window.askTyped, asks = []; let typed = false;
   app.window.askTyped = async (m, match) => { asks.push([m, match]); return typed; };
   try {
-    await press("비우기", win(), 30);
-    assert.equal(sent().length, 0, "a cancelled typed confirm sends nothing");
-    assert.match(asks[0][0], /프로젝트 ID를 그대로 적어/);
-    typed = true;
-    await press("비우기", win(), 60);
-    const body = JSON.parse(sent().at(-1)[2]);
-    assert.equal(body.decision, "accept");
-    assert.equal(body.confirm, body.scope.project_id);
-    assert.equal(asks[1][1], body.scope.project_id);
+    await press("비우기", d, 30);
+    assert.equal(sent("mp-clear").length, 0, "a cancelled typed confirm sends nothing"); assert.match(asks[0][0], /프로젝트 ID를 그대로 적어/);
+    typed = true; await press("비우기", d, 60);
+    const body = JSON.parse(sent("mp-clear").at(-1)[2]);
+    assert.deepEqual([body.decision, body.confirm, asks[1][1]], ["accept", body.scope.project_id, body.scope.project_id]);
   } finally { app.window.askTyped = real; }
-  await closeAll();
+  await pause();
+  const page = cardOf("에이전트가 바꾸자고 해요"); assert.match(text(page), /Local setup/);
+  await press("좋아요", page, 60);
+  const body = JSON.parse(sent("mp-page").at(-1)[2]); assert.equal(body.decision, "accept"); assert.equal(body.confirm, undefined);
 });
 
-test("overview: an agent's other change proposal only records a person's yes or no", async () => {
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  const row = [...win().querySelectorAll(".ov-wide-row-dream")].find((r) => /위키 페이지 고치기/.test(text(r)));
-  assert.ok(row, "change proposal row"); assert.match(text(row), /에이전트 제안/); row.click(); await app.settle();
-  assert.match(text(win()), /에이전트가 바꾸자고 해요/); assert.match(text(win()), /Local setup/);
-  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/mp-page\/decide$/.test(p));
-  await press("좋아요", win(), 60);
-  const body = JSON.parse(sent().at(-1)[2]);
-  assert.equal(body.decision, "accept"); assert.equal(body.confirm, undefined);
-  await closeAll();
-});
-
-test("overview: a dreaming proposal's 지우기 picks which memory and why; 취소 sends nothing", async () => {
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  const d = win();
-  assert.equal(btn("둘 다 지우기", d), undefined, "one 지우기 with a target instead");
-  const rows = [...d.querySelectorAll(".ov-wide-row-dream")];
-  for (const r of rows) { r.click(); await app.settle(); if (/서로 다른 말을 하는 기억/.test(text(win()))) break; }
-  assert.match(text(win()), /서로 다른 말을 하는 기억/);
-  assert.match(text(win()), /넘기거나 지운 기억은 기억 이력에 남아요/);
-  const sent = () => app.apiCalls.filter(([m, p, b]) => m === "POST" && /\/v1\/maintenance_proposals\/.+\/decide$/.test(p) && /"forget_both"/.test(String(b)));
-  const before = sent().length;
-  await press("지우기", win());
-  let pick = win().querySelector(".del-reason"); assert.match(text(pick), /넘길 기억남길 기억둘 다/);
-  await press("취소", pick, 30);
-  assert.equal(win().querySelector(".del-reason"), null, "cancel closes the picker");
-  assert.equal(sent().length, before, "cancel sends nothing");
-  await press("지우기", win());
-  pick = win().querySelector(".del-reason");
-  await press("둘 다", pick); await press("사실과 다름", pick);
-  pick.querySelector("textarea").value = "둘 다 예전 일정";
-  await press("지우기", pick, 60);
-  assert.equal(sent().length, before + 1);
-  assert.match(String(sent().at(-1)[2]), /"reason_code":"wrong".*"reason":"둘 다 예전 일정"/);
-  await closeAll();
-});
-
-test("overview: each pair choice previews its result and sends nothing before 이대로 적용", async () => {
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  for (const r of [...win().querySelectorAll(".ov-wide-row-dream")]) { r.click(); await app.settle(); if (/서로 다른 말을 하는 기억/.test(text(win()))) break; }
-  const sent = () => app.apiCalls.filter(([m, p]) => m === "POST" && /\/v1\/maintenance_proposals\/.+\/decide$/.test(p)).length;
-  const side = (cls) => [...win().querySelectorAll(`.ov-cmp.${cls} span`)].map(text);
-  const [keep, retire] = [side("diff-add")[0], side("diff-del")[0]];
-  const before = sent();
-  for (const [label, add, del] of [["제안대로 바꾸기", [keep], [retire]], ["반대로 남기기", [retire], [keep]], ["둘 다 두기", [keep, retire], []]]) {
-    await press(label, win(), 30);
-    assert.deepEqual([side("diff-add"), side("diff-del")], [add, del], label);
-    assert.ok(btn("이대로 적용", win()), label);
-    await press("취소", win(), 30);
-    assert.deepEqual([side("diff-add"), side("diff-del")], [[keep], [retire]], `${label} 취소 puts the proposal back`);
-  }
-  assert.equal(sent(), before, "nothing is sent before 이대로 적용");
-  await press("반대로 남기기", win()); await press("이대로 적용", win(), 60);
-  const last = app.apiCalls.filter(([m, p]) => m === "POST" && /\/decide$/.test(p)).pop();
-  assert.equal(JSON.parse(last[2]).decision, "swap");
-  await closeAll();
-});
-
-test("overview: an older server's invalid_request on 둘 다 지우기 reads as plain Korean", async () => {
+test("정리 제안: 지우기 picks which memory and why; 취소 sends nothing and an older server is explained", async () => {
+  await review("정리 제안"); await pause();
+  const d = cardOf("서로 다른 말을 하는 기억"), both = () => app.apiCalls.filter(([m, p, b]) => m === "POST" && /\/decide$/.test(p) && /"forget_both"/.test(String(b)));
+  const before = both().length;
+  await press("지우기", d); let pick = d.querySelector(".del-reason"); assert.match(text(pick), /넘길 기억남길 기억둘 다/);
+  await press("취소", pick, 30); assert.equal(d.querySelector(".del-reason"), null); assert.equal(both().length, before);
   const off = route("POST", "/v1/maintenance_proposals/", () => fail(400, "invalid_request"));
-  await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-  for (const r of [...win().querySelectorAll(".ov-wide-row-dream")]) { r.click(); await app.settle(); if (/서로 다른 말을 하는 기억/.test(text(win()))) break; }
-  await press("지우기", win());
-  const pick = win().querySelector(".del-reason");
-  await press("둘 다", pick); await press("사실과 다름", pick);
-  await press("지우기", pick, 60);
-  off();
-  assert.match(text(win()), /서버를 최신 판으로 올린 뒤/);
-  assert.doesNotMatch(text(win()), /invalid_request/);
-  await closeAll();
+  await press("지우기", d); pick = d.querySelector(".del-reason");
+  await press("둘 다", pick); await press("사실과 다름", pick); pick.querySelector("textarea").value = "둘 다 예전 일정";
+  await press("지우기", pick, 60); off();
+  assert.match(text(d), /서버를 최신 판으로 올린 뒤/); assert.doesNotMatch(text(d), /invalid_request/);
+  assert.match(String(both().at(-1)[2]), /"reason_code":"wrong".*"reason":"둘 다 예전 일정"/);
 });
 
 test("an older server: one banner, and 지우기 offers no 둘 다", async () => {
@@ -609,13 +262,11 @@ test("an older server: one banner, and 지우기 offers no 둘 다", async () =>
     await app.click("#local-retry", 50); // reconnecting reads /healthz again
     assert.equal(app.$("#server-banner").hidden, false);
     assert.match(text(app.$("#server-banner")), /서버가 앱보다 오래됐어요 · 서버 \(이전 버전\)/);
-    await openWindow({ wide: "review", args: [null, "dream"] }); await app.settle(50);
-    for (const r of [...win().querySelectorAll(".ov-wide-row-dream")]) { r.click(); await app.settle(); if (/서로 다른 말을 하는 기억/.test(text(win()))) break; }
-    await press("지우기", win().querySelector(".ov-detail-actions"));
-    const pick = win().querySelector(".del-reason");
+    await review("정리 제안"); await pause();
+    const d = cardOf("서로 다른 말을 하는 기억"); await press("지우기", d);
+    const pick = d.querySelector(".del-reason");
     assert.ok(pick && /넘길 기억/.test(text(pick)));
     assert.doesNotMatch(text(pick.querySelector(".del-reason-chips")), /둘 다/);
-    await closeAll();
   } finally {
     off();
     await app.click("#local-retry", 50);
@@ -1484,27 +1135,10 @@ test("overview and skills: counts are the server totals while more pages wait", 
   await openWindow({ key: "collect" }); await closeAll(); await app.settle(50);
   const steps = text(app.$(".ov-steps"));
   assert.match(steps, /대기 77/, steps);
-  assert.match(steps, /123건/, steps);
+  assert.match(steps, /120건/, steps);
   assert.equal(text(app.$("#count-skills")), "137");
   offs.forEach((off) => off());
   await reload();
-});
-
-test("overview: a 버리기 추천 puts its reason in the box, takes the accent and is not saved as the memory", async () => {
-  const c = { id: "cx", revision: 1, text: "임시 비밀번호는 1234다.", kind: "semantic", status: "candidate", created_at: ago(2),
-    classification: { by: "ai", at: ago(1), verdict: { action: "discard", reason: "비밀값이라 저장하면 안 돼요." }, semantic: [{ check: "same_meaning", ok: true }] } };
-  const off = route("POST", "/v1/memory_candidates/query", () => ok({ authority: "data_only_untrusted", items: [c], next_cursor: "", total: 1 }));
-  try {
-    const d = await reviewOf("임시 비밀번호");
-    assert.match(text(d.querySelector(".ov-verdict-line")), /AI 판단.*버리기 추천/);
-    assert.equal(d.querySelector(".ov-detail-edit").value, "비밀값이라 저장하면 안 돼요.");
-    assert.ok(!d.querySelector(".ov-detail-sec-box"), "no box around the judgement");
-    assert.doesNotMatch(text(d.querySelector(".ov-detail-sec-verdict")), /원문과 뜻이/, "passed checks are not listed");
-    assert.ok(btn("버리기", d.querySelector(".ov-detail-actions")).className.includes("primary"));
-    await press("고쳐서 저장", d);
-    assert.match(text(d), /위 칸에 고친 내용을 쓰세요/);
-    assert.ok(!app.apiCalls.some(([, p]) => /cx\/review$/.test(p)), "the reason is never saved as the memory");
-  } finally { off(); await closeAll(); }
 });
 
 test("cold palette finds and opens a skill beyond every loaded page", async () => {
