@@ -20,14 +20,15 @@ test("approval labels do not turn user speech, trust or old actor names into a h
 
 test("deletion completion is a server report with separately unknown external copies", () => {
   const status = management.deletionStatus({ privacy_deletion: { state: "completed", report: { live_access_removed: true, runtime_purged: true, derived_purged: true, artifacts_purged: true, backup_expiry_pending: false } } });
-  assert.equal(status.label, "서버 처리 완료");
+  assert.equal(status.label, "서버에서 다 지웠어요");
   assert.equal(status.runtimePurged, true);
-  assert.match(status.externalVerification, /별도 확인/);
-  assert.match(status.backup, /확인 기록 없음/);
+  assert.match(status.externalVerification, /내려받은 파일이나 따로 만든 사본은 여기서 지워지지 않아요/);
+  assert.match(status.backup, /아직 확인하지 않았어요/);
   const missing = management.deletionStatus({ privacy_deletion: { state: "completed" } });
   assert.equal(missing.accessRemoved, false);
   assert.equal(missing.artifactsPurged, false);
-  assert.match(management.deletionStatus({ privacy_deletion: { state: "requested" } }).label, /요청 접수/);
+  assert.match(management.deletionStatus({ privacy_deletion: { state: "requested" } }).label, /요청을 받았어요/);
+  assert.match(management.deletionStatus({ privacy_deletion: { state: "a_newer_state" } }).label, /알 수 없어요/);
 });
 
 test("audit lines, model-call names and the two stats folds read in plain words, unknown codes kept", () => {

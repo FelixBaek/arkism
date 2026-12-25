@@ -16,11 +16,11 @@
   }
   function deletionStatus(job) {
     const d = job?.privacy_deletion || {}, r = d.report || {};
-    const labels = { requested: "삭제 요청 접수", authorized: "처리 허용됨", quarantined: "접근 차단 단계", discovering_impact: "영향 범위 확인 중", purging_runtime: "실행 데이터 정리 중", purging_derived: "파생 데이터 정리 중", waiting_for_retention_or_backup: "백업 보관 기한 대기", verifying: "서버 검증 중", completed: "서버 처리 완료", partial: "일부 처리됨", failed: "처리 실패", held: "보류 중", cancelled: "취소됨" };
-    return { label: labels[d.state] || "처리 상태 미확인", accessRemoved: r.live_access_removed === true,
+    const labels = { requested: "지우기 요청을 받았어요", authorized: "곧 지우기 시작해요", quarantined: "아무도 볼 수 없게 막았고 곧 지워요", discovering_impact: "함께 지울 것을 찾고 있어요", purging_runtime: "실행 기록을 지우고 있어요", purging_derived: "원본과 여기서 나온 기억을 지우고 있어요", waiting_for_retention_or_backup: "서버에서 지웠고 예전 백업이 사라지기를 기다려요", verifying: "다 지워졌는지 확인하고 있어요", completed: "서버에서 다 지웠어요", partial: "아직 남은 것이 있어 다시 지우고 있어요", failed: "끝까지 지우지 못했어요", held: "보관해야 하는 자료라 지우기를 멈췄어요", cancelled: "지우기를 취소했어요" };
+    return { label: labels[d.state] || "상태를 알 수 없어요", accessRemoved: r.live_access_removed === true,
       runtimePurged: r.runtime_purged === true, derivedPurged: r.derived_purged === true, artifactsPurged: r.artifacts_purged === true,
-      backup: r.backup_expiry_pending ? "보관 기한 대기" : r.backup_oldest_retained_at ? "보관 시점 확인 기록 있음" : "확인 기록 없음",
-      externalVerification: "외부 사본 직접 검증은 별도 확인" };
+      backup: r.backup_expiry_pending ? "지우기 전에 만든 백업에 아직 남아 있을 수 있어요" : r.backup_oldest_retained_at ? "지우기 전에 만든 백업은 이제 없어요" : "아직 확인하지 않았어요",
+      externalVerification: "내려받은 파일이나 따로 만든 사본은 여기서 지워지지 않아요." };
   }
   // 기억 관리 › 태그 (GET /v1/tags): "session:" tags record where a memory came from; the server refuses edits to them.
   const SYSTEM_TAG = "session:";

@@ -109,7 +109,7 @@
   }
   // a renamed strategy keeps its place
   const renameKey = (map, from, to) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k === from ? to : k, v]));
-  const lib = { MODES, sourceLabel, configPatch, resetBody, compile, testRules, TOOL, extractOverrides, labelValues, rulesText, parseRules, renameKey, moveAt, strategyIssue };
+  const lib = { MODES, EDIT, sourceLabel, configPatch, resetBody, compile, testRules, TOOL, extractOverrides, labelValues, rulesText, parseRules, renameKey, moveAt, strategyIssue };
 
   // ------------------------------------------------------------ the tab
   function create(ctx) {
@@ -364,7 +364,7 @@
     function paintTrial(box, r) {
       const p = r.prompt;
       if (p) {
-        if (p.skipped_reason) box.append(el("small", "warn", `뽑지 않아요 · ${p.skipped_reason}`));
+        if (p.skipped_reason) box.append(el("small", "warn", p.skipped_reason === "chunks_mode_calls_no_model" ? "조각 그대로 방식은 모델을 쓰지 않아요. 글을 나눈 조각이 그대로 후보가 돼요." : "지금 설정으로는 뽑지 않아요."));
         box.append(el("small", "", [p.strategy ? `방식 ${p.strategy}` : "", p.timezone ? `시간대 ${p.timezone}` : ""].filter(Boolean).join(" · ") || "기본 방식"));
         if (p.system) box.append(el("strong", "", "시스템 안내"), pre(p.system));
         if (p.user) box.append(el("strong", "", "보낼 글"), pre(p.user));
@@ -373,7 +373,7 @@
       if (!p) box.append(el("strong", "", claims.length ? `후보 ${claims.length}개가 나와요` : "뽑힌 후보가 없어요"));
       for (const c of claims) {
         const row = el("div", "sp-claim");
-        row.append(pre(c.content || ""), el("small", "", [c.kind, c.fact_type, c.occurred_from ? `${c.occurred_from.slice(0, 10)}${c.occurred_to ? ` ~ ${c.occurred_to.slice(0, 10)}` : ""}` : ""].filter(Boolean).join(" · ")));
+        row.append(pre(c.content || ""), el("small", "", [c.kind && ctx.kindLabel(c.kind), c.occurred_from ? `${c.occurred_from.slice(0, 10)}${c.occurred_to ? ` ~ ${c.occurred_to.slice(0, 10)}` : ""}` : ""].filter(Boolean).join(" · ")));
         box.append(row);
       }
       if (r.causes?.length) box.append(el("small", "", `원인과 결과 연결 ${r.causes.length}개`));

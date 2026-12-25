@@ -641,8 +641,11 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   await settings("advanced");
   assert.match(table(), /검색 방식을 확인하지 못했어요/);
   assert.doesNotMatch(table(), /확인하는 중…/);
-  const clear = find("기록 지우기");
-  if (clear) { clear.click(); await app.settle(); assert.match(notice(), /속도 기록을 지웠어요/); }
+  app.window.ArkismPerf.note("load.all", 12); app.window.ArkismPerf.note("render.memories", 8, 40); app.window.ArkismPerf.note("sync.settings", 5); app.window.ArkismPerf.note("render.crew", 3); app.window.ArkismPerf.note("longtask", 60);
+  await settings("advanced");
+  assert.match(table(), /목록 모두 불러오기/); assert.match(table(), /기억 · 화면 그리기/); assert.match(table(), /설정 · 새로고침/); assert.match(table(), /다른 화면 · 화면 그리기/); assert.match(table(), /화면이 멈칫한 시간/);
+  assert.doesNotMatch(table(), /load\.|render\.|sync\.|longtask/, "no names of the program");
+  await press("기록 지우기"); assert.match(notice(), /속도 기록을 지웠어요/);
   answers.push(false); await press("가져오기");
 });
 

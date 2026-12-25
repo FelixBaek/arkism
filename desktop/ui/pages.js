@@ -1373,12 +1373,15 @@ window.ArkismPages = (ctx) => {
     return [...dataGroup(), ctx.privacyGroup(), more("자세히 · 속도 기록", speedGroup())];
   }
   // 속도 기록 (perf.js): the slowest kinds first; 100ms or more is what a person notices as a stall.
+  const SPEED = { "load.all": "목록 모두 불러오기", "load.usage": "사용 기록 불러오기", longtask: "화면이 멈칫한 시간" };
+  const SPEED_SCREEN = { todo: "검토", memories: "기억", skills: "스킬", tools: "플러그인", settings: "설정" };
+  const speedName = (kind) => SPEED[kind] || `${SPEED_SCREEN[kind.split(".")[1]] || "다른 화면"} · ${kind.startsWith("sync.") ? "새로고침" : "화면 그리기"}`;
   function speedGroup() {
     const g = group("속도 기록", "화면을 불러오고 그린 시간이에요. 100ms를 넘으면 느리게 느껴져요.");
     const rows = Object.entries(window.ArkismPerf?.summary() || {}).sort((a, b) => b[1].p95 - a[1].p95).slice(0, 15);
     if (!rows.length) g.append(el("p", "pg-hint", "아직 기록이 없어요."));
     for (const [kind, x] of rows) {
-      g.append(line(kind, `보통 ${x.p50}ms · 느릴 때 ${x.p95}ms · 가장 느림 ${x.max}ms · ${x.n}번${x.size ? ` · 최대 ${x.size}개` : ""}`, el("span", x.p95 >= 100 ? "badge warn" : "badge", `${x.p95}ms`)));
+      g.append(line(speedName(kind), `보통 ${x.p50}ms · 느릴 때 ${x.p95}ms · 가장 느림 ${x.max}ms · ${x.n}번${x.size ? ` · 최대 ${x.size}개` : ""}`, el("span", x.p95 >= 100 ? "badge warn" : "badge", `${x.p95}ms`)));
     }
     if (rows.length) g.append(button("기록 지우기", "", null, () => { window.ArkismPerf.clear(); notice("속도 기록을 지웠어요."); render(false); }));
     return g;

@@ -13,6 +13,12 @@
   // what an imported document does when the space already has one of that name (space_documents.go docConflict*)
   const DOC_CONFLICT = [["replace", "새 내용으로 바꾸기"], ["skip", "건너뛰기"], ["new_id", "둘 다 두기"]];
   const SECTION = { config: "설정", directives: "규칙", mental_models: "정리 틀", memories: "기억", observations: "정리된 관찰" };
+  // The settings of a file by the heading they stand under in 설정 › 기억 설정, in that order; a key without one is 그 밖의 설정.
+  /** @type {[string, RegExp][]} */
+  const AREAS = [["이름과 별칭", /^(display_name|aliases)$/], ["기억 뽑기", /^(extract|capture_|default_timezone$|memory_language$|work_state_|store_document_)/], ["막을 내용", /^defense_rules$/],
+    ["에이전트가 쓸 도구", /^mcp_tools$/], ["활동 기록", /^audit$/], ["이름 정리", /^(entity|entities)_/], ["질문에 답하는 방식", /^(reflect_|recall_budget$)/],
+    ["기억 찾기", /^(lanes|rerank|recall_)/], ["자동 정리 제안", /^(auto_derive|consolidation|decision_models|mental_model)/], ["그 밖의 설정", /./]];
+  const settingAreas = (keys) => { const has = new Set(keys.map((k) => AREAS.findIndex(([, re]) => re.test(k)))); return AREAS.filter((_, i) => has.has(i)).map(([name]) => name); };
   // The first alias is the one shown first (대표). The server appends an added alias, so making one the first takes
   // the ones in front of it out and back in, after it.
   function primaryMoves(aliases, pick) {
@@ -50,7 +56,7 @@
     for (const r of batch?.results || []) (r.error ? failed : done).push(r.error ? [r.project_id, r.error] : r.project_id);
     return { done, failed };
   }
-  const lib = { ALIAS, PARTS, MORE_PARTS, DOC_CONFLICT, primaryMoves, bundlePreview, matchSpace, deleteOutcome };
+  const lib = { ALIAS, PARTS, MORE_PARTS, DOC_CONFLICT, primaryMoves, bundlePreview, settingAreas, matchSpace, deleteOutcome };
 
   function create(ctx) {
     const { state, el, button, request, query, notice, render, go, pickFile, saveFile, spaceJob } = ctx;
@@ -148,7 +154,7 @@
       card.append(el("strong", "", p.template ? "템플릿 파일이에요" : "기억 공간 파일이에요. 기억은 빼고 설정과 규칙·정리 틀만 가져와요."));
       const counts = p.sections.filter((s) => s.name in SECTION && (p.template || s.name !== "memories"));
       if (counts.length) card.append(el("p", "meta", counts.map((s) => `${SECTION[s.name]} ${s.count}`).join(" · ")));
-      if (p.settings.length) card.append(el("small", "", "들어 있는 설정"), data(el("p", "meta mono", p.settings.join(", "))));
+      if (p.settings.length) card.append(el("small", "", "들어 있는 설정"), el("p", "meta", settingAreas(p.settings).join(" · ")));
       if (p.names.length) card.append(el("small", "", "규칙·정리 틀"), data(el("p", "meta", p.names.join(", "))));
       const row = el("div", "v4s-actions"), ok = button("이 공간에 템플릿으로 넣기", "primary", null, importTemplate);
       ok.disabled = S.busy || (S.view?.revision || 0) > 0;
