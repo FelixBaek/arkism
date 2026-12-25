@@ -45,7 +45,7 @@ jobs:
       - name: Keep local-only files out of the public repository
         run: |
           set -euo pipefail
-          found=$(git ls-files | grep -E '(^|/)(\.gitignore|\.dockerignore|\.env|\.env\..*)$' || true)
+          found=$(git ls-files | grep -E '(^|/)(\.gitignore|\.dockerignore|\.env|\.env\..*|server\.env)$' || true)
           if [ -n "$found" ]; then
             echo "::error::These files must stay local and never be committed:"
             echo "$found"
