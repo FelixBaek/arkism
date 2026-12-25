@@ -39,12 +39,13 @@ window.ArkismOriginals = (ctx) => {
     }
     void load();
   }
-  function sourceDetails(host, memory, response) {
+  // true once the sources are shown; failed: what to say when they could not be read
+  function sourceDetails(host, memory, response, failed = "어디서 왔는지 불러오지 못했어요. 다시 선택해 주세요.") {
     const owner = identity();
-    const live = () => host.isConnected && owner === identity() && state.view === "memories" && state.selected === memory.id;
+    const live = () => host.isConnected && owner === identity(); // the detail or card that shows it leaves the page with the next choice
     host.replaceChildren();
     if (!valid(response) || response.memory?.id !== memory.id || response.memory?.revision !== memory.revision || !Array.isArray(response.sources)) {
-      host.append(el("p", "meta", "어디서 왔는지 불러오지 못했어요. 다시 선택해 주세요.")); return;
+      host.append(el("p", "meta", failed)); return false;
     }
     if (!response.sources.length) host.append(el("p", "meta", "남아 있는 대화가 없어요."));
     for (const source of response.sources) {
@@ -69,6 +70,7 @@ window.ArkismOriginals = (ctx) => {
       row.append(more);
       host.append(row);
     }
+    return true;
   }
   const hasSkipped = (page) => ["oversized_records", "invalid_records", "secret_records", "unsupported_records", "unsupported_archives"].some((name) => page[name] > 0);
   function skipped(page, host) {

@@ -1,6 +1,6 @@
 // @ts-check
 // 홈 확인 줄 · 공통 상태 화면 (Figma 385:30743 · 523:35767 · 198:3554).
-// - stalledItem: 기억 처리 멈춤 경고. 판정은 overview.js stages()의 stalled 와 같은 식(대화는 계속 끝나는데 6시간 넘게 새 후보가 없음).
+// - stalledItem: 기억 처리 멈춤 경고. 판정은 overview.js analysis()의 stalled 와 같은 식(대화는 계속 끝나는데 6시간 넘게 새 후보가 없음).
 // - knowledgeRow: 메뉴별 확인할 것의 "지식" 줄 (위키 초안 · 출처 바뀜 · 검토 대기 자료).
 // - ArkismState: 빈 화면 · 오류 · 권한 공통 부품 (panel · of).
 window.ArkismState = (() => {
@@ -49,9 +49,9 @@ window.ArkismHomeChecks = (ctx) => {
   const { state, request, query, ago, render } = ctx;
   const HOUR = 3600000;
   const time = (v) => { const t = new Date(v || 0).getTime(); return Number.isNaN(t) ? 0 : t; };
-  const live = () => state.view === "todo" && !state.selected && !state.todoAll;
+  const live = () => state.view === "todo" && !state.selected;
 
-  // ---- 기억 처리 멈춤 (same rule as overview.js stages())
+  // ---- 기억 처리 멈춤 (same rule as overview.js analysis())
   // Refetched at most once a minute: the home only re-renders on data changes, so a timer keeps the warning current.
   let S = { g: -1, sessions: null, at: 0 }, timer = 0;
   function load(generation, force = false) {

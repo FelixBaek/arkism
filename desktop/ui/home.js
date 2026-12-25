@@ -234,7 +234,7 @@ window.ArkismHome = function (ctx) {
         .map((m) => ({ kind: "memory", id: m.id, title: m.text, where: "기억", item: m }));
       if (palTab === "all" || palTab === "memory") groups.push(["최근 기억", recent]);
       if (palTab === "all") groups.push(["작업", [
-        { kind: "action", title: "새 기억 확인", run: () => { state.menu = "memory"; go("memories", "candidate"); } },
+        { kind: "action", title: "새 기억 확인", run: () => go("todo", "new") },
         { kind: "action", title: "연결 상태 보기", run: () => { const t = $("#status-toggle"); if ($("#status-card").hidden) t.click(); } },
         { kind: "action", title: "설정 열기", run: () => ctx.openSettings() }]]);
     } else {
@@ -317,7 +317,7 @@ window.ArkismHome = function (ctx) {
     if (h.kind === "memory") {
       let m = state.data.memories.find((x) => x.id === h.id);
       if (!m) m = await request(`/v1/memories/${encodeURIComponent(h.id)}?${query()}`).catch(() => null);
-      if (!m?.id) { notice("이 기억을 열지 못했어요. 지워졌거나 권한이 없어요."); return; }
+      if (m?.id !== h.id) { notice("이 기억을 열지 못했어요. 지워졌거나 권한이 없어요."); return; }
       ctx.openRecord(m);
       return;
     }
@@ -592,7 +592,7 @@ window.ArkismHome = function (ctx) {
     if (extra.g !== generation) {
       extra = { g: generation, runs: undefined };
       const g = generation;
-      const again = () => { if (extra.g === g && state.view === "todo" && !state.selected && !state.todoAll) render(false); };
+      const again = () => { if (extra.g === g && state.view === "todo" && !state.selected) render(false); };
       // by status, not the latest 30 runs: an approval or failure older than those still counts (#465)
       const runs = (v) => { if (extra.g === g) { extra.runs = v; again(); } };
       const byStatus = (status) => request(`/v1/crew/runs?${query({ status, limit: RUN_LIMIT })}`).then((r) => r.items || []);

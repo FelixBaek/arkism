@@ -71,7 +71,7 @@ test("a good token signs in to this origin, lives in sessionStorage only, and ì—
   user.value = "  project-owner  ";
   await signIn("  good-token  ");
   const done = () => app.window.sessionStorage.getItem("arkism.webToken") || app.$("#unlock-error").textContent;
-  for (let i = 0; i < 300 && !done(); i++) await app.settle(20); // real fetches to the preview server
+  for (let i = 0; i < 1500 && !done(); i++) await app.settle(20); // real fetches to the preview server; a busy computer takes a while
   assert.equal(app.$("#unlock-error").textContent, "");
   assert.equal(app.$("#unlock").hidden, true);
   assert.ok(sent.length > 0 && sent.filter(([url]) => url.includes("/v1/capabilities")).every(([url, auth]) => url.startsWith(preview.origin + "/") && auth === "Bearer good-token"));

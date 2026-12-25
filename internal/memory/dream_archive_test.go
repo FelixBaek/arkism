@@ -123,6 +123,24 @@ func TestArchiveCandidatesThresholdsAndExclusions(t *testing.T) {
 	}
 }
 
+// "맞아요" on a memory sets the day to ask again: until then the dream leaves it, however little it is used.
+func TestArchiveWaitsForTheReviewDate(t *testing.T) {
+	f := newFixture(t)
+	now := time.Now().Add(80 * 24 * time.Hour)
+	s := newArchiveSeed(t, f, now)
+	set := archiveSettings{score: 0.05, age: 60 * 24 * time.Hour, recent: 30 * 24 * time.Hour, max: 50}
+	for _, c := range []struct {
+		name string
+		due  time.Time
+		want int
+	}{{"still to come", now.Add(24 * time.Hour), 0}, {"passed", now.Add(-24 * time.Hour), 1}} {
+		dreamPatch(t, f, colMemories, s.plain.ID, func(r *Record) { r.ReviewDueAt = &c.due })
+		if got, err := f.svc.archiveCandidates(testCtx, scopeA, set, now); err != nil || len(got) != c.want {
+			t.Fatal(c.name, archivedIDs(got), err)
+		}
+	}
+}
+
 func TestArchiveConfigReadsEnvironment(t *testing.T) {
 	t.Setenv("MEMORY_DREAM_ARCHIVE_SCORE", "0.1")
 	t.Setenv("MEMORY_DREAM_ARCHIVE_AGE", "2160h")

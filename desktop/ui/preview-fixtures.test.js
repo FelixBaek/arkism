@@ -16,8 +16,7 @@ const state=()=>({server:'preview',scope:{workspace_id:'default',project_id:'def
 test('every catalog query list loads from the preview',async()=>{
  const {createCatalogQuery}=await import('./modules/catalogQuery.mjs');
  const catalog=createCatalogQuery({state:state(),request,createPager:create,preferences:()=>({kept:[],collectUnused:true,categories:[],agents:[]}),render(){}});
- for(const name of ['memories','candidates','conflicted','skills','skillTrash']){await catalog.more(name);const snap=catalog.snapshot(name);assert.ok(snap.items.length>0,name);assert.equal(snap.total,snap.items.length,name);}
- assert.ok(catalog.snapshot('conflicted').items.every(row=>row.status==='conflicted'));
+ for(const name of ['memories','skills','skillTrash']){await catalog.more(name);const snap=catalog.snapshot(name);assert.ok(snap.items.length>0,name);assert.equal(snap.total,snap.items.length,name);}
 });
 test('the idle memory query keeps the server rule, not the whole active list',async()=>{
  const body=state=>({method:'POST',body:JSON.stringify({scope:{},state,limit:50})});
