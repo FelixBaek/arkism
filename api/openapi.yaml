@@ -79050,6 +79050,9 @@
           },
           "reconcile": {
             "$ref": "#/components/schemas/WireResponseReconcileResult"
+          },
+          "detail": {
+            "type": "string"
           }
         },
         "additionalProperties": false,

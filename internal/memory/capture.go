@@ -141,8 +141,10 @@ type CaptureInput struct {
 }
 
 type CaptureItem struct {
-	Status      string `json:"status"` // accepted | candidate | merged | rejected
-	Reason      string `json:"reason"`
+	Status string `json:"status"` // accepted | candidate | merged | rejected
+	Reason string `json:"reason"`
+	// Detail says which field of a claim refused as invalid_claim is wrong, never what it holds.
+	Detail      string `json:"detail,omitempty"`
 	DedupeKey   string `json:"dedupe_key,omitempty"`
 	CandidateID string `json:"candidate_id,omitempty"`
 	MemoryID    string `json:"memory_id,omitempty"`
@@ -185,8 +187,40 @@ func captureInputError(in CaptureInput, now time.Time) error {
 // maxCaptureClaims is how many claims one capture request may carry.
 const maxCaptureClaims = 32
 
-func validCaptureClaim(c CaptureClaim) bool {
-	return validCaptureClaimEvidence(c) && validCaptureClaimClassification(c) && validCaptureClaimFields(c) && validClaimExtras(c)
+// maxClaimText is how many characters one claim's text may have.
+const maxClaimText = 4000
+
+func validCaptureClaim(c CaptureClaim) bool { return captureClaimProblem(c) == "" }
+
+// captureClaimProblem names the first field of a claim that is wrong and what it takes, or "" for a
+// valid claim. It never repeats what the claim says.
+func captureClaimProblem(c CaptureClaim) string {
+	checks := []struct {
+		ok     bool
+		detail string
+	}{
+		{strings.TrimSpace(c.Text) != "", "text: empty"},
+		{runes(c.Text) <= maxClaimText, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
+		{validRunLabel(c.Subject, 128), "subject: required, one line of at most 128 bytes"},
+		{slices.Contains(captureKinds, c.Kind), "kind: must be one of " + strings.Join(captureKinds, ", ")},
+		{slices.Contains(captureBases, c.Basis), "basis: must be one of " + strings.Join(captureBases, ", ")},
+		{len(c.Reason) <= 500, "reason: at most 500 bytes"},
+		{len(c.Keywords) <= 20 && validTagInput(c.Keywords), "keywords: at most 20 different ones of at most 128 bytes, none a secret or a system tag"},
+		{validClaimLabels(c.Tags, c.Metadata, nil), "tags, metadata: too many, too long, a tag with ':' or a secret"},
+		{validEntityInputs(c.Entities), "entities: too many, or a name or type that is not allowed"},
+		{validClaimExtras(c), "rule, decision_status, relations: not allowed here, or a relation names no stated entity"},
+		{c.Repo == "" || validRunLabel(c.Repo, 128), "repo: one line of at most 128 bytes"},
+		{len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64, "occurred_from, occurred_to: at most 64 bytes"},
+		{c.Supersedes == nil || c.Supersedes.Collection == "memories" && c.Supersedes.ID != "" && c.Supersedes.Revision > 0, "supersedes: must name a memory, its id and its revision"},
+		{validCaptureClaimClassification(c), "risk, risk_reasons, evidence_span, dup_hint: not a valid risk call"},
+		{validCaptureClaimEvidence(c), "source_refs, memory_context: not valid, or they do not fit the basis"},
+	}
+	for _, check := range checks {
+		if !check.ok {
+			return check.detail
+		}
+	}
+	return ""
 }
 
 func validCaptureClaimEvidence(c CaptureClaim) bool {
@@ -207,14 +241,6 @@ func validCaptureClaimEvidence(c CaptureClaim) bool {
 func validCaptureClaimClassification(c CaptureClaim) bool {
 	k := c.classification()
 	return !(k == nil && (len(c.RiskReasons) > 0 || c.EvidenceSpan != "" || c.DupHint != "") || k != nil && !validClassification(*k))
-}
-
-func validCaptureClaimFields(c CaptureClaim) bool {
-	return strings.TrimSpace(c.Text) != "" && runes(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Keywords) <= 20 && validTagInput(c.Keywords) && len(c.Reason) <= 500 &&
-		len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64 &&
-		(c.Repo == "" || validRunLabel(c.Repo, 128)) && validEntityInputs(c.Entities) && validClaimLabels(c.Tags, c.Metadata, nil) &&
-		slices.Contains(captureKinds, c.Kind) && slices.Contains(captureBases, c.Basis) &&
-		(c.Supersedes == nil || c.Supersedes.Collection == "memories" && c.Supersedes.ID != "" && c.Supersedes.Revision > 0)
 }
 
 var claimMetaKey = regexp.MustCompile(`^[a-z0-9_.-]{1,32}$`)
@@ -368,7 +394,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 		out.Items[i] = item
 		// Identifiers and codes only: claim text never reaches the log.
 		slog.Info("memory capture", "event_type", in.Event.Type, "origin", in.Event.OriginProduct, "workspace", in.Scope.WorkspaceID,
-			"project", in.Scope.ProjectID, "status", item.Status, "reason", item.Reason, "candidate_id", item.CandidateID,
+			"project", in.Scope.ProjectID, "status", item.Status, "reason", item.Reason, "detail", item.Detail, "candidate_id", item.CandidateID,
 			"duration_ms", time.Since(started).Milliseconds())
 	}
 	if !transient { // a transient failure leaves no receipt, so the client's retry runs again
@@ -390,6 +416,7 @@ func (s *Service) defendedClaim(ctx context.Context, token string, in CaptureInp
 	if !settings.ExtractionEnabled && slices.Contains(captureAutomaticEvents, in.Event.Type) {
 		return CaptureItem{}, ErrExtractionDisabled
 	}
+	c.Subject = strings.TrimSpace(c.Subject)
 	texts, labelsBack := claimLabelTexts(&c)
 	if err := s.defendWith(ctx, "", defenseGuard{action: "capture"}, in.Scope, settings.DefenseRules, append([]*string{&c.Subject, &c.Text, &c.Reason, &c.EvidenceSpan, &c.importQuote}, texts...)...); err != nil {
 		return CaptureItem{}, err
@@ -518,8 +545,8 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 }
 
 func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c CaptureClaim) (CaptureItem, bool) {
-	if !validCaptureClaim(c) {
-		return CaptureItem{Status: "rejected", Reason: "invalid_claim"}, true
+	if problem := captureClaimProblem(c); problem != "" {
+		return CaptureItem{Status: "rejected", Reason: "invalid_claim", Detail: problem}, true
 	}
 	if containsSecret(structuredText(c)) || containsSecret(c.importQuote) {
 		// the block itself is audited; nothing of the claim is copied.

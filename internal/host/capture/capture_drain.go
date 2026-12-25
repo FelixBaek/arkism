@@ -230,7 +230,7 @@ func buildClaims(raw []any, userText string, related []map[string]any, users []a
 	return claims, err
 }
 
-// The server's limits (validCaptureClaimFields): it counts a claim's text in characters, but its reason
+// The server's limits (captureClaimProblem): it counts a claim's text in characters, but its reason
 // and subject in bytes. A claim over one of them is refused as invalid_claim and lost.
 const (
 	claimTextRunes    = 4000

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -149,8 +148,12 @@ func (s *Service) ImportSessions(ctx context.Context, token string, in SessionIm
 		var slots []int
 		for i, c := range sess.Candidates {
 			claim, ok := importClaim(c)
-			if !ok || !validCaptureClaim(claim) {
-				res.Items[i] = CaptureItem{Status: "rejected", Reason: "invalid_claim"}
+			problem := "kind, message, text, quote: an unknown kind, or no text or quote"
+			if ok {
+				problem = captureClaimProblem(claim)
+			}
+			if problem != "" {
+				res.Items[i] = CaptureItem{Status: "rejected", Reason: "invalid_claim", Detail: problem}
 				continue
 			}
 			claims, slots = append(claims, claim), append(slots, i)
@@ -242,9 +245,6 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 	}
 	if claimLikeInstruction(c) {
 		item.Reason = "review_required:instruction_like"
-	}
-	if !slices.Contains(captureKinds, c.Kind) {
-		item.Status, item.Reason = "rejected", "invalid_claim"
 	}
 	return item, nil
 }

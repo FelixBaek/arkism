@@ -6651,7 +6651,8 @@
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Đọc và ghi (ký ức có rủi ro chờ bạn xác nhận)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Hãy viết theo dạng owner/repo hoặc dán địa chỉ kho mã.",
  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Hãy để bật Tìm theo từ hoặc Tìm theo ý nghĩa. Nếu tắt cả hai, gần như không tìm được ký ức nào.",
- "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Đã quá ngày kết thúc. Tác nhân không dùng nó. Khôi phục để dùng lại mà không có ngày kết thúc."
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Đã quá ngày kết thúc. Tác nhân không dùng nó. Khôi phục để dùng lại mà không có ngày kết thúc.",
+ "<private> 표시가 들어 있어요": "Có chứa dấu <private>"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7890,7 +7891,6 @@
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Chưa kết nối được vì không sửa được tệp cài đặt. Hãy kiểm tra định dạng, quyền ghi và mục trùng tên rồi nhấn lại: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "Không tạo lại {0} nội dung đã có từ tài liệu khác.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Chưa lưu được ngay ({0}). Nội dung bạn viết nằm ở Memory › Nhờ bạn kiểm tra. Hãy lưu tại đó.",
- "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Nội dung quá dài: hiện có {0} byte, chỉ lưu được tối đa {1} byte. Một chữ có dấu chiếm 2–3 byte.",
  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Đã hết số ký ức mới có thể nhận hôm nay. Bạn có thể lưu lại từ {0}.",
  "{0}시간 대기": "Chờ {0} giờ",
  "{0}분 대기": "Chờ {0} phút",
@@ -7907,7 +7907,8 @@
  "원문 {0}": "Nguồn {0}",
  "근거 기억 {0} 열기": "Mở bộ nhớ làm căn cứ {0}",
  "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Đã tìm thấy {0} ký ức trong các tệp chỉ dẫn của tác tử. Khi nhập vào, chúng sẽ chờ duyệt. Máy chủ tự lưu những mục ít rủi ro; phần còn lại chờ bạn xác nhận.",
- "{0} 기한 지남": "Hết hạn {0}"
+ "{0} 기한 지남": "Hết hạn {0}",
+ "글이 너무 길어요. 지금 {0}자인데 {1}자까지 저장할 수 있어요.": "Nội dung quá dài: hiện có {0} ký tự, chỉ lưu được tối đa {1}."
  },
  "fallback": [
  "현재 순위 기준 보기",

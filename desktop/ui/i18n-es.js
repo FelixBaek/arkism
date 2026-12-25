@@ -6651,7 +6651,8 @@
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lectura y escritura (los recuerdos de riesgo esperan tu revisión)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Escríbela como owner/repo o pega la dirección del repositorio.",
  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Deja activado Buscar por palabras o Buscar por significado. Con los dos apagados casi no se encuentra ningún recuerdo.",
- "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Su fecha de fin ya pasó. Los agentes no lo usan. Restáuralo para volver a usarlo sin fecha de fin."
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Su fecha de fin ya pasó. Los agentes no lo usan. Restáuralo para volver a usarlo sin fecha de fin.",
+ "<private> 표시가 들어 있어요": "Contiene una marca <private>"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7890,7 +7891,6 @@
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "No se pudo conectar: el archivo de configuración no se pudo editar. Revisa el formato, el permiso de escritura y si ya hay una entrada con el mismo nombre, y pulsa de nuevo: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "No se volvieron a crear {0} elementos que ya venían de otro documento.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "No se pudo guardar enseguida ({0}). Tu texto está en Memory › Por favor, revisa. Guárdalo ahí.",
- "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "El texto es demasiado largo: tiene {0} bytes y se pueden guardar hasta {1}. Una letra con tilde ocupa 2 bytes.",
  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Se agotó el límite de recuerdos nuevos de hoy. Podrás volver a guardar a partir de las {0}.",
  "{0}시간 대기": "Esperando {0} h",
  "{0}분 대기": "Esperando {0} min",
@@ -7907,7 +7907,8 @@
  "원문 {0}": "Fuente {0}",
  "근거 기억 {0} 열기": "Abrir el recuerdo de origen {0}",
  "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Se encontraron {0} recuerdos en los archivos de instrucciones de tus agentes. Al importarlos pasan a revisión pendiente. El servidor guarda por su cuenta lo de bajo riesgo; el resto espera tu revisión.",
- "{0} 기한 지남": "Caducado {0}"
+ "{0} 기한 지남": "Caducado {0}",
+ "글이 너무 길어요. 지금 {0}자인데 {1}자까지 저장할 수 있어요.": "El texto es demasiado largo: tiene {0} caracteres y se pueden guardar hasta {1}."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -192,10 +192,12 @@ export function createMemoryDetail(deps) {
     } }));
   }
 
-  const TEXT_BYTES = 4000; // one captured memory (capture.go validCaptureClaimFields)
+  const TEXT_MAX = 4000; // characters of one captured memory (capture.go maxClaimText)
+  // Why the server did not take a memory, for the reasons a person can act on.
+  const REFUSED = { secret_detected: "비밀값이 들어 있어요", private_content: "<private> 표시가 들어 있어요" };
   // Two refusals a person can do something about get their own sentence.
   function captureFailure(e, other) {
-    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.bytes.toLocaleString()}바이트인데 ${TEXT_BYTES.toLocaleString()}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.`;
+    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.length.toLocaleString()}자인데 ${TEXT_MAX.toLocaleString()}자까지 저장할 수 있어요.`;
     if (e.message !== "candidate_daily_limit") return other;
     const reset = new Date(Math.ceil(Date.now() / 864e5) * 864e5); // the count starts again at 00:00 UTC
     return `오늘 받을 수 있는 새 기억 수를 다 썼어요. ${reset.toLocaleTimeString(globalThis.ArkismI18n?.locale() || "ko-KR", { hour: "numeric", minute: "2-digit" })}부터 다시 저장할 수 있어요.`;
@@ -204,15 +206,15 @@ export function createMemoryDetail(deps) {
   // 직접 추가·고치기 go through the same path as a sentence the user said in a chat (explicit_remember):
   // the server applies its own rules, and a fix names the memory it replaces.
   async function captureMemory(text, kind, replaces, why) {
-    const bytes = new TextEncoder().encode(text).length;
-    if (bytes > TEXT_BYTES) throw Object.assign(new Error("text_too_long"), { bytes });
+    const length = [...text].length;
+    if (length > TEXT_MAX) throw Object.assign(new Error("text_too_long"), { length });
     const claim = { subject: "general", text, kind, basis: "explicit_user", reason: why || (replaces ? "Arkism 앱에서 사용자가 고침" : "Arkism 앱에서 사용자가 직접 추가") };
     if (replaces) claim.supersedes = { collection: "memories", id: replaces.id, revision: replaces.revision };
     const ev = { id: `desktop:${Date.now().toString(36)}:${crypto.randomUUID().slice(0, 8)}`, type: replaces ? "user_corrected_fact" : "explicit_remember",
       origin_product: "arkism_desktop", occurred_at: new Date().toISOString() };
     const r = await deps.request("/v1/capture", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, generator: { model: "user", prompt_version: "desktop-v1", pipeline_version: "arkism-desktop" }, claims: [claim], event: ev }) });
     const item = (r.items || [])[0] || {};
-    if (item.status === "rejected") throw new Error(item.reason === "secret_detected" ? "비밀값이 들어 있어요" : item.reason || "저장 거절");
+    if (item.status === "rejected") throw new Error(REFUSED[item.reason] || item.detail || item.reason || "저장 거절");
     return item;
   }
 

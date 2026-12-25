@@ -422,6 +422,35 @@ func TestCaptureCorrectedResendOfRejectedEventRuns(t *testing.T) {
 }
 
 // The documented limit is 4,000 characters, so Korean text gets as much room as English.
+// A refused claim says which field is wrong without repeating it, and a subject keeps no outer spaces.
+func TestRefusedClaimNamesTheField(t *testing.T) {
+	f := newFixture(t)
+	for want, change := range map[string]func(*CaptureClaim){
+		"text: ":    func(c *CaptureClaim) { c.Text = " " },
+		"subject: ": func(c *CaptureClaim) { c.Subject = strings.Repeat("s", 129) },
+		"kind: ":    func(c *CaptureClaim) { c.Kind = "wish" },
+		"basis: ":   func(c *CaptureClaim) { c.Basis = "guess" },
+		"reason: ":  func(c *CaptureClaim) { c.Reason = strings.Repeat("r", 501) },
+		"tags, ":    func(c *CaptureClaim) { c.Tags = []string{"repo:mine"} },
+		"risk, ":    func(c *CaptureClaim) { c.RiskReasons = []string{"no risk given"} },
+		"source_refs, ": func(c *CaptureClaim) {
+			c.SourceRefs = []Ref{{Collection: "sources", ID: "s", Revision: 1}}
+		},
+	} {
+		c := explicit("the staging check runs first")
+		change(&c)
+		item := f.capture(f.human, captureInput(scopeA, "evt-"+strings.TrimSpace(want), c))[0]
+		if item.Status != "rejected" || item.Reason != "invalid_claim" || !strings.HasPrefix(item.Detail, want) {
+			t.Errorf("%q: %+v", want, item)
+		}
+	}
+	c := explicit("the staging check runs first")
+	c.Subject = " deploy \n"
+	if item := f.capture(f.human, captureInput(scopeA, "evt-spaces", c))[0]; item.Status == "rejected" {
+		t.Error("a subject with outer spaces was refused", item)
+	}
+}
+
 func TestCaptureTextLimitCountsCharacters(t *testing.T) {
 	f := newFixture(t)
 	long := strings.Repeat("가나다 ", 1000)
@@ -433,7 +462,7 @@ func TestCaptureTextLimitCountsCharacters(t *testing.T) {
 	if active, _ := f.repo.ListRecordsByStatus(testCtx, scopeA, colMemories, statusActive, 10); len(active) != 1 || active[0].Text != long {
 		t.Fatal("not stored whole", len(active))
 	}
-	if items = f.capture(f.human, captureInput(scopeA, "evt-longer", explicit(long+"가"))); items[0].Status != "rejected" {
+	if items = f.capture(f.human, captureInput(scopeA, "evt-longer", explicit(long+"가"))); items[0].Status != "rejected" || items[0].Detail != "text: 4001 characters, at most 4000" {
 		t.Fatal("over the limit", items)
 	}
 	if _, ok := (AssistantRememberInput{Text: long}).claim(); !ok {
