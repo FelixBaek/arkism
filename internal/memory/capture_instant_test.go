@@ -94,6 +94,19 @@ func TestInstantActivationActivatesAndUndoes(t *testing.T) {
 	if n := f.countStatus("memory_candidates", "candidate"); n != 1 {
 		t.Fatal("the claim is not back in review", n)
 	}
+	// Saying it again finds the claim that waits, instead of storing a second one beside it.
+	again := f.capture(f.agent, captureInput(scopeA, "say again", explicit(m.Text)))[0]
+	if again.Status != "merged" || again.Reason != "duplicate_claim" || f.countStatus("memory_candidates", "candidate") != 1 || f.countStatus(colMemories, statusActive) != 0 {
+		t.Fatalf("the same words made a second claim: %+v", again)
+	}
+	waiting := f.get(f.human, "memory_candidates", scopeA, again.CandidateID)
+	if _, err = f.svc.ReviewCandidate(testCtx, f.human, waiting.ID, CandidateReviewInput{Scope: scopeA, ExpectedRevision: waiting.Revision, Action: "approve"}); err != nil {
+		t.Fatal("approve the waiting claim", err)
+	}
+	third := f.capture(f.agent, captureInput(scopeA, "say a third time", explicit(m.Text)))[0]
+	if third.Status != "merged" || third.CandidateID != waiting.ID || f.countStatus(colMemories, statusActive) != 1 {
+		t.Fatalf("one fact, two memories: %+v", third)
+	}
 	// A memory that was not activated instantly has no activation to undo.
 	if _, err = f.svc.UndoActivation(testCtx, f.human, "nope", UndoActivationInput{Scope: scopeA}); !errors.Is(err, ErrNotFound) {
 		t.Fatal("undo of an unknown activation", err)

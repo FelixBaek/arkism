@@ -690,12 +690,12 @@ func (s *Service) captureFromPointer(ctx context.Context, token string, in Captu
 		return out, true, err
 	}
 	if existing.Target != nil {
-		live, e := s.captureTargetLive(ctx, scope, existing.Target.ID)
+		standing, e := s.captureStanding(ctx, scope, existing.Target.ID)
 		if e != nil {
 			return item, true, e
 		}
-		if live {
-			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", existing.Target.ID
+		if standing != "" {
+			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
 			return item, true, nil
 		}
 	}
@@ -803,14 +803,14 @@ func (s *Service) captureConcurrentDone(ctx context.Context, scope Scope, prepar
 	if prepared.Target == nil || prepared.Target.Collection != "memory_candidates" {
 		return item, ErrConflict
 	}
-	stands, err := s.captureTargetLive(ctx, scope, prepared.Target.ID)
+	standing, err := s.captureStanding(ctx, scope, prepared.Target.ID)
 	if err != nil {
 		return item, err
 	}
-	if !stands {
+	if standing == "" {
 		return item, ErrConflict
 	}
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", prepared.Target.ID
+	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
 	return item, nil
 }
 
@@ -854,50 +854,60 @@ func (s *Service) captureCandidateConflict(ctx context.Context, scope Scope, key
 	if winner.Kind != "capture_pointer" || winner.Status != "done" || winner.Target == nil || winner.Target.Collection != "memory_candidates" {
 		return item, err
 	}
-	stands, readErr := s.captureTargetLive(ctx, scope, winner.Target.ID)
+	standing, readErr := s.captureStanding(ctx, scope, winner.Target.ID)
 	if readErr != nil {
 		return item, readErr
 	}
-	if !stands {
+	if standing == "" {
 		return item, err
 	}
 	// The losing candidate transaction rolled back. Return the durable
 	// winner rather than the discarded local candidate ID.
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", winner.Target.ID
+	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
 	return item, nil
 }
 
-// captureTargetLive reports whether a pointer's claim still stands: a pending
-// or conflicted candidate, or an approved one whose memory is still active.
-func (s *Service) captureTargetLive(ctx context.Context, scope Scope, id string) (bool, error) {
-	targetLive := false
+// captureStanding is the candidate a pointer's claim still stands by, "" when none does: the
+// pointer's own, or the one that went back to review when a person undid its approval.
+func (s *Service) captureStanding(ctx context.Context, scope Scope, id string) (string, error) {
+	standing := ""
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		cand, e := tx.Get(ctx, "memory_candidates", scope, id)
-		if errors.Is(e, ErrNotFound) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		if cand.ContentErased || cand.PrivacyQuarantined {
-			return nil
-		}
-		switch cand.Status {
-		case "candidate", "conflicted":
-			targetLive = cand.ExpiresAt == nil || cand.ExpiresAt.After(time.Now())
-		case "approved":
-			m, e := tx.Get(ctx, "memories", scope, id)
-			if errors.Is(e, ErrNotFound) {
-				return nil
-			}
+		standing = ""
+		for _, id := range []string{id, undoneCandidateID(id)} {
+			ok, e := captureTargetLive(ctx, tx, scope, id)
 			if e != nil {
 				return e
 			}
-			targetLive = live(m) && !m.ContentErased
+			if ok {
+				standing = id
+				return nil
+			}
 		}
 		return nil
 	})
-	return targetLive, err
+	return standing, err
+}
+
+// captureTargetLive reports a pending or conflicted candidate, or an approved one whose memory is still active.
+func captureTargetLive(ctx context.Context, tx Tx, scope Scope, id string) (bool, error) {
+	cand, e := tx.Get(ctx, "memory_candidates", scope, id)
+	if errors.Is(e, ErrNotFound) || e == nil && (cand.ContentErased || cand.PrivacyQuarantined) {
+		return false, nil
+	}
+	if e != nil {
+		return false, e
+	}
+	switch cand.Status {
+	case "candidate", "conflicted":
+		return cand.ExpiresAt == nil || cand.ExpiresAt.After(time.Now()), nil
+	case "approved":
+		m, e := tx.Get(ctx, "memories", scope, id)
+		if errors.Is(e, ErrNotFound) {
+			return false, nil
+		}
+		return e == nil && live(m) && !m.ContentErased, e
+	}
+	return false, nil
 }
 
 // staleCaptureSource returns the live source a withdrawn claim cited: the one

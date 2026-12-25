@@ -1142,7 +1142,9 @@ func (s *Service) knownClaims(ctx context.Context, scope Scope, job *FileExtract
 		}
 		stands := !job.Reprocess
 		if err == nil && job.Reprocess {
-			stands, err = s.captureTargetLive(ctx, scope, id)
+			var standing string
+			standing, err = s.captureStanding(ctx, scope, id)
+			stands = standing != ""
 		}
 		if err != nil {
 			return nil, err

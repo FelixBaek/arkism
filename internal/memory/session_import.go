@@ -234,12 +234,12 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 		return item, err
 	}
 	if err == nil && pointer.Kind == "capture_pointer" && pointer.Target != nil {
-		live, e := s.captureTargetLive(ctx, scope, pointer.Target.ID)
+		standing, e := s.captureStanding(ctx, scope, pointer.Target.ID)
 		if e != nil {
 			return item, e
 		}
-		if live {
-			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", pointer.Target.ID
+		if standing != "" {
+			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
 			return item, nil
 		}
 	}
