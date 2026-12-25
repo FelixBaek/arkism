@@ -191,7 +191,8 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 			respond(w, v, e)
 		})
 	}
-	timed := http.TimeoutHandler(requestWork(mux), timeout, `{"code":"request_timeout"}`)
+	work := requestWork(mux)
+	timed := http.TimeoutHandler(work, timeout, `{"code":"request_timeout"}`)
 	return s.publicGuard(mux, httpguard.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		if pattern == "POST /v1/sources/ingest" {
@@ -258,6 +259,10 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 				return
 			}
 			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(min(timeout+5*time.Second, 50*time.Second)))
+		}
+		if longSpaceTransfer(pattern, r) {
+			serveSpaceTransfer(work, w, r)
+			return
 		}
 		timed.ServeHTTP(w, r)
 	})))
@@ -349,6 +354,7 @@ func respond(w http.ResponseWriter, v any, e error) {
 	}
 	writeJSON(w, status, body)
 }
+
 // invalidRequestDetail is the 400 message when the check that failed names no field.
 const invalidRequestDetail = "the request does not match this endpoint's schema (a field is missing, out of range or not allowed here); see api/openapi.yaml"
 

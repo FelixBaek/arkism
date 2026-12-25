@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -164,6 +165,26 @@ func (s *Service) coreHTTPPostV1SpacesImport(w http.ResponseWriter, r *http.Requ
 	}
 	out, err := s.ImportSpace(r.Context(), bearer(r), pathSpace(r), in)
 	respondAccepted(w, out, err)
+}
+
+// longSpaceTransfer names the requests that may outlast the ordinary request limit.
+// http.TimeoutHandler holds a whole answer in memory, cuts it at that limit and hides
+// the connection deadlines, so these run without it.
+func longSpaceTransfer(pattern string, r *http.Request) bool {
+	switch pattern {
+	case "GET /v1/spaces/exports/{job}/download", "POST /v1/spaces/{workspace}/{project}/rename":
+		return true
+	case "POST /v1/spaces/{workspace}/{project}/import":
+		mt, _, _ := mime.ParseMediaType(r.Header.Get(headerContentType))
+		return mt == "application/x-ndjson"
+	}
+	return false
+}
+
+func serveSpaceTransfer(work http.Handler, w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), spaceJobTimeout)
+	defer cancel()
+	work.ServeHTTP(w, r.WithContext(ctx))
 }
 
 // extendSpaceTransfer lifts the server-wide read and write deadlines for one bundle transfer.

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // Every production registration goes through this narrow interface. Tests may
@@ -129,7 +130,7 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 		ctx := context.WithValue(r.Context(), httpActorKey{}, bound)
 		// A service may intentionally filter an ordinary per-record denial. An
 		// identity change is different: discard even a masked success response.
-		response := &routeResponse{headers: make(http.Header)}
+		response := &routeResponse{headers: make(http.Header), conn: w}
 		next(response, r.WithContext(ctx))
 		if bound.changed.Load() {
 			respond(w, nil, ErrDenied)
@@ -155,6 +156,16 @@ type routeResponse struct {
 	headers http.Header
 	body    bytes.Buffer
 	status  int
+	conn    http.ResponseWriter // for the deadlines only; nothing is written to it before flush
+}
+
+// The deadlines reach the connection (http.ResponseController), so an authorized
+// handler can give a long transfer more time.
+func (w *routeResponse) SetReadDeadline(t time.Time) error {
+	return http.NewResponseController(w.conn).SetReadDeadline(t)
+}
+func (w *routeResponse) SetWriteDeadline(t time.Time) error {
+	return http.NewResponseController(w.conn).SetWriteDeadline(t)
 }
 
 func (w *routeResponse) Header() http.Header { return w.headers }
