@@ -187,9 +187,15 @@ func memoryListTextMatches(r Record, in MemoryListInput) bool {
 	return !slices.ContainsFunc(memoryListWords(query), func(word string) bool { return !strings.Contains(text, word) })
 }
 func memoryListMatches(r Record, in MemoryListInput) bool {
-	return r.Scope == in.Scope && !r.ContentErased && !r.PrivacyQuarantined && (in.IncludeInactive || live(r)) && (in.Status == "" || r.Status == in.Status) && (in.Kind == "" || r.Kind == in.Kind) && memoryListTextMatches(r, in) &&
+	return r.Scope == in.Scope && !r.ContentErased && !r.PrivacyQuarantined && (in.IncludeInactive || live(r)) && memoryListStatusMatches(r, in.Status) && (in.Kind == "" || r.Kind == in.Kind) && memoryListTextMatches(r, in) &&
 		(in.ProjectKey == nil || reachVisible(memoryReach(r), r.ReachProject, *in.ProjectKey)) && (in.UpdatedSince == nil || r.UpdatedAt.After(*in.UpdatedSince)) && memoryListTagMatch(r, in) &&
 		(in.SavedFrom == "" || savedFromMatches(r.SavedFrom, []string{in.SavedFrom}))
+}
+
+// memoryListStatusMatches compares a memory with the status filter. The filter expired also finds a
+// memory whose end date passed before the dream marked it so: it is out of use from that moment.
+func memoryListStatusMatches(r Record, status string) bool {
+	return status == "" || r.Status == status || status == "expired" && memoryExpired(r)
 }
 
 func (s *Service) ListMemories(ctx context.Context, token string, in MemoryListInput) (MemoryPage, error) {

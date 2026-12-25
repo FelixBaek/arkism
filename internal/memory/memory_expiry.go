@@ -8,13 +8,23 @@ import (
 // MemoryExpiryInput sets or clears (ExpiresAt == nil) the optional end date of
 // an active memory. Once that time passes every read path that uses live()
 // or the Postgres expires_at filter treats the memory as expired: it is no
-// longer recalled, searched or listed as active. A past time is accepted only as
-// the memory's valid_to_proposal time: accepting it ends the memory then. Any change
-// here, a clear included, settles the proposal.
+// longer recalled, searched or listed as active. A later date, or none, brings an
+// expired memory back. A past time is accepted only as the valid_to_proposal time of
+// a memory still in use: accepting it ends the memory then. Any change here, a clear
+// included, settles the proposal.
 type MemoryExpiryInput struct {
 	Scope            Scope      `json:"scope"`
 	ExpectedRevision int64      `json:"expected_revision"`
 	ExpiresAt        *time.Time `json:"expires_at"`
+}
+
+// memoryEndPassed reports a memory whose end date has passed.
+func memoryEndPassed(r Record) bool { return r.ExpiresAt != nil && !r.ExpiresAt.After(time.Now()) }
+
+// memoryExpired reports a memory out of use because its end date passed. The dream writes the status
+// expired later (dream.go expireOne), so until then such a memory is still stored as active.
+func memoryExpired(r Record) bool {
+	return r.Status == "expired" || r.Status == statusActive && memoryEndPassed(r)
 }
 
 func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in MemoryExpiryInput) (Record, error) {
@@ -40,6 +50,7 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 		return Record{}, ErrUnavailable
 	}
 	var out Record
+	revived := false
 	e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		out = Record{}
 		r, e := tx.Get(ctx, "memories", in.Scope, id)
@@ -49,16 +60,17 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 		if r.PrivacyQuarantined || r.ContentErased {
 			return ErrNotFound
 		}
-		if r.ConflictID != "" || r.Revision != in.ExpectedRevision || !live(r) {
+		revived = memoryExpired(r) && r.ApprovedBy != ""
+		if r.ConflictID != "" || r.Revision != in.ExpectedRevision || !live(r) && !revived {
 			return ErrConflict
 		}
-		if in.ExpiresAt != nil && !in.ExpiresAt.After(now) && (r.ValidToProposal == nil || !r.ValidToProposal.At.Equal(*in.ExpiresAt)) {
+		if in.ExpiresAt != nil && !in.ExpiresAt.After(now) && (revived || r.ValidToProposal == nil || !r.ValidToProposal.At.Equal(*in.ExpiresAt)) {
 			return invalidf("expires_at: must be later than now")
 		}
-		r.ExpiresAt, r.ValidToProposal = in.ExpiresAt, nil
+		r.Status, r.ExpiresAt, r.ValidToProposal = statusActive, in.ExpiresAt, nil
 		r.Revision++
 		r.UpdatedAt = time.Now().UTC()
-		if e = tx.Replace(ctx, "memories", r, in.ExpectedRevision); e != nil {
+		if e = replaceMemoryExpiry(ctx, tx, r, in.ExpectedRevision, revived, actor); e != nil {
 			return e
 		}
 		action := "set_expiry:memories"
@@ -74,5 +86,24 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 	if e != nil {
 		return Record{}, e
 	}
+	if revived {
+		s.afterMemoryApproval(ctx, actor.PrincipalID, &out)
+	}
 	return out, nil
+}
+
+// replaceMemoryExpiry stores the new end date; a memory that had expired is put back in use the way
+// a restore does it (memory_restore.go).
+func replaceMemoryExpiry(ctx context.Context, tx Tx, r Record, prev int64, revived bool, actor Decision) error {
+	if !revived {
+		return tx.Replace(ctx, colMemories, r, prev)
+	}
+	if err := checkSources(ctx, tx, r); err != nil {
+		return err
+	}
+	if err := checkRelations(ctx, tx, r); err != nil {
+		return err
+	}
+	_, err := writeTransition(ctx, tx, colMemories, r, prev, nil, nil, actor)
+	return err
 }

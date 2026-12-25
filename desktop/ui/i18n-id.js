@@ -6650,7 +6650,10 @@
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Apakah fakta yang dipastikan agen, hasil alat, dan ucapan orang lain juga dijadikan kandidat.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Baca dan tulis (memori berisiko menunggu pemeriksaan Anda)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Tulis sebagai owner/repo atau tempel alamat repositori.",
- "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Biarkan Cari dengan kata atau Cari dengan makna menyala. Jika keduanya mati, hampir tidak ada memori yang ditemukan."
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Biarkan Cari dengan kata atau Cari dengan makna menyala. Jika keduanya mati, hampir tidak ada memori yang ditemukan.",
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Tanggal akhirnya sudah lewat. Agen tidak memakainya. Pulihkan untuk memakainya lagi tanpa tanggal akhir.",
+ "<private> 표시가 들어 있어요": "Berisi tanda <private>",
+ "이 컴퓨터의 시간대": "Zona waktu komputer ini"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7889,7 +7892,6 @@
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Tidak terhubung: berkas pengaturan tidak dapat diubah. Periksa format, izin tulis, dan entri bernama sama, lalu tekan lagi: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} isi yang sudah ada dari dokumen lain tidak dibuat lagi.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Tidak bisa langsung disimpan ({0}). Teks Anda ada di Memory › Mohon dicek. Simpan dari sana.",
- "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Teksnya terlalu panjang: sekarang {0} bita, sedangkan yang bisa disimpan paling banyak {1} bita.",
  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Batas memori baru hari ini sudah habis. Anda bisa menyimpan lagi mulai {0}.",
  "{0}시간 대기": "Menunggu {0} jam",
  "{0}분 대기": "Menunggu {0} menit",
@@ -7905,7 +7907,9 @@
  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Pilih sendiri untuk {0} dengan tingkat risiko “Hati-hati”. Jika tidak dipilih, tetap ada di daftar.",
  "원문 {0}": "Sumber {0}",
  "근거 기억 {0} 열기": "Buka memori sumber {0}",
- "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Ditemukan {0} memori di file instruksi agen. Jika diimpor, memori masuk ke antrean tinjauan. Server menyimpan sendiri yang berisiko rendah; sisanya menunggu pemeriksaan Anda."
+ "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Ditemukan {0} memori di file instruksi agen. Jika diimpor, memori masuk ke antrean tinjauan. Server menyimpan sendiri yang berisiko rendah; sisanya menunggu pemeriksaan Anda.",
+ "{0} 기한 지남": "Kedaluwarsa {0}",
+ "글이 너무 길어요. 지금 {0}자인데 {1}자까지 저장할 수 있어요.": "Teksnya terlalu panjang: sekarang {0} karakter, sedangkan yang bisa disimpan paling banyak {1}."
  },
  "fallback": [
  "현재 순위 기준 보기",

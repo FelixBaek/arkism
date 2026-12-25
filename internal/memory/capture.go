@@ -141,8 +141,10 @@ type CaptureInput struct {
 }
 
 type CaptureItem struct {
-	Status      string `json:"status"` // accepted | candidate | merged | rejected
-	Reason      string `json:"reason"`
+	Status string `json:"status"` // accepted | candidate | merged | rejected
+	Reason string `json:"reason"`
+	// Detail says which field of a claim refused as invalid_claim is wrong, never what it holds.
+	Detail      string `json:"detail,omitempty"`
 	DedupeKey   string `json:"dedupe_key,omitempty"`
 	CandidateID string `json:"candidate_id,omitempty"`
 	MemoryID    string `json:"memory_id,omitempty"`
@@ -185,8 +187,40 @@ func captureInputError(in CaptureInput, now time.Time) error {
 // maxCaptureClaims is how many claims one capture request may carry.
 const maxCaptureClaims = 32
 
-func validCaptureClaim(c CaptureClaim) bool {
-	return validCaptureClaimEvidence(c) && validCaptureClaimClassification(c) && validCaptureClaimFields(c) && validClaimExtras(c)
+// maxClaimText is how many characters one claim's text may have.
+const maxClaimText = 4000
+
+func validCaptureClaim(c CaptureClaim) bool { return captureClaimProblem(c) == "" }
+
+// captureClaimProblem names the first field of a claim that is wrong and what it takes, or "" for a
+// valid claim. It never repeats what the claim says.
+func captureClaimProblem(c CaptureClaim) string {
+	checks := []struct {
+		ok     bool
+		detail string
+	}{
+		{strings.TrimSpace(c.Text) != "", "text: empty"},
+		{runes(c.Text) <= maxClaimText, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
+		{validRunLabel(c.Subject, 128), "subject: required, one line of at most 128 bytes"},
+		{slices.Contains(captureKinds, c.Kind), "kind: must be one of " + strings.Join(captureKinds, ", ")},
+		{slices.Contains(captureBases, c.Basis), "basis: must be one of " + strings.Join(captureBases, ", ")},
+		{len(c.Reason) <= 500, "reason: at most 500 bytes"},
+		{len(c.Keywords) <= 20 && validTagInput(c.Keywords), "keywords: at most 20 different ones of at most 128 bytes, none a secret or a system tag"},
+		{validClaimLabels(c.Tags, c.Metadata, nil), "tags, metadata: too many, too long, a tag with ':' or a secret"},
+		{validEntityInputs(c.Entities), "entities: too many, or a name or type that is not allowed"},
+		{validClaimExtras(c), "rule, decision_status, relations: not allowed here, or a relation names no stated entity"},
+		{c.Repo == "" || validRunLabel(c.Repo, 128), "repo: one line of at most 128 bytes"},
+		{len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64, "occurred_from, occurred_to: at most 64 bytes"},
+		{c.Supersedes == nil || c.Supersedes.Collection == "memories" && c.Supersedes.ID != "" && c.Supersedes.Revision > 0, "supersedes: must name a memory, its id and its revision"},
+		{validCaptureClaimClassification(c), "risk, risk_reasons, evidence_span, dup_hint: not a valid risk call"},
+		{validCaptureClaimEvidence(c), "source_refs, memory_context: not valid, or they do not fit the basis"},
+	}
+	for _, check := range checks {
+		if !check.ok {
+			return check.detail
+		}
+	}
+	return ""
 }
 
 func validCaptureClaimEvidence(c CaptureClaim) bool {
@@ -207,14 +241,6 @@ func validCaptureClaimEvidence(c CaptureClaim) bool {
 func validCaptureClaimClassification(c CaptureClaim) bool {
 	k := c.classification()
 	return !(k == nil && (len(c.RiskReasons) > 0 || c.EvidenceSpan != "" || c.DupHint != "") || k != nil && !validClassification(*k))
-}
-
-func validCaptureClaimFields(c CaptureClaim) bool {
-	return strings.TrimSpace(c.Text) != "" && runes(c.Text) <= 4000 && validRunLabel(c.Subject, 128) && len(c.Keywords) <= 20 && validTagInput(c.Keywords) && len(c.Reason) <= 500 &&
-		len(c.OccurredFrom) <= 64 && len(c.OccurredTo) <= 64 &&
-		(c.Repo == "" || validRunLabel(c.Repo, 128)) && validEntityInputs(c.Entities) && validClaimLabels(c.Tags, c.Metadata, nil) &&
-		slices.Contains(captureKinds, c.Kind) && slices.Contains(captureBases, c.Basis) &&
-		(c.Supersedes == nil || c.Supersedes.Collection == "memories" && c.Supersedes.ID != "" && c.Supersedes.Revision > 0)
 }
 
 var claimMetaKey = regexp.MustCompile(`^[a-z0-9_.-]{1,32}$`)
@@ -368,7 +394,7 @@ func (s *Service) capture(ctx context.Context, token string, in CaptureInput) (C
 		out.Items[i] = item
 		// Identifiers and codes only: claim text never reaches the log.
 		slog.Info("memory capture", "event_type", in.Event.Type, "origin", in.Event.OriginProduct, "workspace", in.Scope.WorkspaceID,
-			"project", in.Scope.ProjectID, "status", item.Status, "reason", item.Reason, "candidate_id", item.CandidateID,
+			"project", in.Scope.ProjectID, "status", item.Status, "reason", item.Reason, "detail", item.Detail, "candidate_id", item.CandidateID,
 			"duration_ms", time.Since(started).Milliseconds())
 	}
 	if !transient { // a transient failure leaves no receipt, so the client's retry runs again
@@ -390,6 +416,7 @@ func (s *Service) defendedClaim(ctx context.Context, token string, in CaptureInp
 	if !settings.ExtractionEnabled && slices.Contains(captureAutomaticEvents, in.Event.Type) {
 		return CaptureItem{}, ErrExtractionDisabled
 	}
+	c.Subject = strings.TrimSpace(c.Subject)
 	texts, labelsBack := claimLabelTexts(&c)
 	if err := s.defendWith(ctx, "", defenseGuard{action: "capture"}, in.Scope, settings.DefenseRules, append([]*string{&c.Subject, &c.Text, &c.Reason, &c.EvidenceSpan, &c.importQuote}, texts...)...); err != nil {
 		return CaptureItem{}, err
@@ -518,8 +545,8 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 }
 
 func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c CaptureClaim) (CaptureItem, bool) {
-	if !validCaptureClaim(c) {
-		return CaptureItem{Status: "rejected", Reason: "invalid_claim"}, true
+	if problem := captureClaimProblem(c); problem != "" {
+		return CaptureItem{Status: "rejected", Reason: "invalid_claim", Detail: problem}, true
 	}
 	if containsSecret(structuredText(c)) || containsSecret(c.importQuote) {
 		// the block itself is audited; nothing of the claim is copied.
@@ -564,7 +591,7 @@ func captureClaimKeys(in CaptureInput, c CaptureClaim, scope Scope) (CaptureClai
 	if c.locator != "" { // a file's claim was read later than the file was written: "어제" there is not the day before the read
 		text = ""
 	}
-	c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, usageZone())))
+	c.occurred = resolveOccurred(c.OccurredFrom, c.OccurredTo, text, in.Event.OccurredAt.In(cmp.Or(in.zone, serverZone())))
 	if c.MemoryContext != nil {
 		at := in.Event.OccurredAt.UTC().Truncate(time.Millisecond)
 		c.MemoryContext.ObservedAt = &at
@@ -663,12 +690,12 @@ func (s *Service) captureFromPointer(ctx context.Context, token string, in Captu
 		return out, true, err
 	}
 	if existing.Target != nil {
-		live, e := s.captureTargetLive(ctx, scope, existing.Target.ID)
+		standing, e := s.captureStanding(ctx, scope, existing.Target.ID)
 		if e != nil {
 			return item, true, e
 		}
-		if live {
-			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", existing.Target.ID
+		if standing != "" {
+			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
 			return item, true, nil
 		}
 	}
@@ -776,14 +803,14 @@ func (s *Service) captureConcurrentDone(ctx context.Context, scope Scope, prepar
 	if prepared.Target == nil || prepared.Target.Collection != "memory_candidates" {
 		return item, ErrConflict
 	}
-	stands, err := s.captureTargetLive(ctx, scope, prepared.Target.ID)
+	standing, err := s.captureStanding(ctx, scope, prepared.Target.ID)
 	if err != nil {
 		return item, err
 	}
-	if !stands {
+	if standing == "" {
 		return item, ErrConflict
 	}
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", prepared.Target.ID
+	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
 	return item, nil
 }
 
@@ -827,50 +854,60 @@ func (s *Service) captureCandidateConflict(ctx context.Context, scope Scope, key
 	if winner.Kind != "capture_pointer" || winner.Status != "done" || winner.Target == nil || winner.Target.Collection != "memory_candidates" {
 		return item, err
 	}
-	stands, readErr := s.captureTargetLive(ctx, scope, winner.Target.ID)
+	standing, readErr := s.captureStanding(ctx, scope, winner.Target.ID)
 	if readErr != nil {
 		return item, readErr
 	}
-	if !stands {
+	if standing == "" {
 		return item, err
 	}
 	// The losing candidate transaction rolled back. Return the durable
 	// winner rather than the discarded local candidate ID.
-	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", winner.Target.ID
+	item.Status, item.Reason, item.CandidateID = "merged", "concurrent_duplicate", standing
 	return item, nil
 }
 
-// captureTargetLive reports whether a pointer's claim still stands: a pending
-// or conflicted candidate, or an approved one whose memory is still active.
-func (s *Service) captureTargetLive(ctx context.Context, scope Scope, id string) (bool, error) {
-	targetLive := false
+// captureStanding is the candidate a pointer's claim still stands by, "" when none does: the
+// pointer's own, or the one that went back to review when a person undid its approval.
+func (s *Service) captureStanding(ctx context.Context, scope Scope, id string) (string, error) {
+	standing := ""
 	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		cand, e := tx.Get(ctx, "memory_candidates", scope, id)
-		if errors.Is(e, ErrNotFound) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		if cand.ContentErased || cand.PrivacyQuarantined {
-			return nil
-		}
-		switch cand.Status {
-		case "candidate", "conflicted":
-			targetLive = cand.ExpiresAt == nil || cand.ExpiresAt.After(time.Now())
-		case "approved":
-			m, e := tx.Get(ctx, "memories", scope, id)
-			if errors.Is(e, ErrNotFound) {
-				return nil
-			}
+		standing = ""
+		for _, id := range []string{id, undoneCandidateID(id)} {
+			ok, e := captureTargetLive(ctx, tx, scope, id)
 			if e != nil {
 				return e
 			}
-			targetLive = live(m) && !m.ContentErased
+			if ok {
+				standing = id
+				return nil
+			}
 		}
 		return nil
 	})
-	return targetLive, err
+	return standing, err
+}
+
+// captureTargetLive reports a pending or conflicted candidate, or an approved one whose memory is still active.
+func captureTargetLive(ctx context.Context, tx Tx, scope Scope, id string) (bool, error) {
+	cand, e := tx.Get(ctx, "memory_candidates", scope, id)
+	if errors.Is(e, ErrNotFound) || e == nil && (cand.ContentErased || cand.PrivacyQuarantined) {
+		return false, nil
+	}
+	if e != nil {
+		return false, e
+	}
+	switch cand.Status {
+	case "candidate", "conflicted":
+		return cand.ExpiresAt == nil || cand.ExpiresAt.After(time.Now()), nil
+	case "approved":
+		m, e := tx.Get(ctx, "memories", scope, id)
+		if errors.Is(e, ErrNotFound) {
+			return false, nil
+		}
+		return e == nil && live(m) && !m.ContentErased, e
+	}
+	return false, nil
 }
 
 // staleCaptureSource returns the live source a withdrawn claim cited: the one

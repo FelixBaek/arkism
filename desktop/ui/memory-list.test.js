@@ -413,6 +413,19 @@ test("지운 기억 lists deleted memories and 되살리기 brings one back with
   assert.match(env.h.$("#table").textContent, /지운 기억이 없어요/);
 });
 
+test("보관된 기억 also lists memories whose end date passed, by that date", async () => {
+  const env = setup({ ago: (v) => `<${v}>` }); const api = await list(env);
+  env.deps.memory.memTab = "archived";
+  env.snap("memories").items = [{ id: "a1", text: "오래된 내용", status: "archived", revision: 4, updated_at: "2026-12-02", created_at: old },
+    { id: "e1", text: "연말 할인", status: "expired", expires_at: "2026-12-20", updated_at: "2026-12-21", revision: 2, created_at: old },
+    { id: "e2", text: "이번 주 당번", status: "active", expires_at: "2026-12-22", updated_at: old, revision: 1, created_at: old }];
+  api.renderMemories();
+  const lines = [...env.h.$("#table").querySelectorAll(".mem-removed-line")].map((n) => n.textContent);
+  assert.match(lines[0], /<2026-12-02> 보관/);
+  assert.match(lines[1], /<2026-12-20> 기한 지남.*되살리기/);
+  assert.match(lines[2], /<2026-12-22> 기한 지남.*되살리기/);
+});
+
 test("보관된 기억 lists what the dream archived and 되살리기 brings one back", async () => {
   const env = setup(); const api = await list(env);
   delete require.cache[require.resolve("./delete-reason.js")]; require("./delete-reason.js");

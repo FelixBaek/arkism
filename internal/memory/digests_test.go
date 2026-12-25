@@ -3,6 +3,7 @@ package memory
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -424,6 +425,46 @@ func TestClusterMemoriesByEmbeddingThenLetters(t *testing.T) {
 	}
 	if strings.Join(got, "|") != "a,b|d,e" {
 		t.Fatal(got)
+	}
+}
+
+// Related facts score lower with the default embedding model than with others, so its topics start lower: at 0.62,
+// or at 0.50 when the two also share words.
+func TestTopicLimitFollowsTheEmbeddingModel(t *testing.T) {
+	group := func(space string, similarity float64, first, second string) int {
+		at := func(text string, x, y float64) Record {
+			return Record{ID: text, Text: text, Embedding: &Embedding{Space: space, Vector: []float64{x, y}}}
+		}
+		return len(clusterMemories([]Record{at(first, 1, 0), at(second, similarity, math.Sqrt(1-similarity*similarity))}))
+	}
+	measured := "ollama:" + OllamaDefaultModel + ":1024d:test"
+	shared, other := [2]string{"결제 서버 배포는 화요일에 한다", "결제 서버 배포 담당은 민지다"}, [2]string{"결제 서버 배포는 화요일에 한다", "커밋 메시지는 영어로 쓴다"}
+	for _, tc := range []struct {
+		space      string
+		similarity float64
+		texts      [2]string
+		groups     int
+	}{
+		{measured, 0.63, other, 1}, {measured, 0.61, other, 0}, {measured, 0.51, shared, 1}, {measured, 0.49, shared, 0},
+		{"other:model:1024d", 0.74, shared, 0}, {"other:model:1024d", 0.76, other, 1},
+	} {
+		if got := group(tc.space, tc.similarity, tc.texts[0], tc.texts[1]); got != tc.groups {
+			t.Errorf("%s at %.2f: %d groups, want %d", tc.space, tc.similarity, got, tc.groups)
+		}
+	}
+}
+
+// Letter pairs count in every script the app speaks; only Korean and plain Latin letters used to.
+func TestLetterOverlapReadsEveryScript(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"支付服务器每周二上午部署", "支付服务器每周四上午部署", "会议室在日历里预订"},
+		{"決済サーバーは毎週火曜の午前に配備する", "決済サーバーは毎週木曜の午前に配備する", "会議室はカレンダーで予約する"},
+		{"Máy chủ thanh toán được triển khai vào sáng thứ ba", "Máy chủ thanh toán được triển khai vào sáng thứ năm", "Phòng họp được đặt trong lịch"},
+	} {
+		same, apart := digestDice(digestGrams(tc[0]), digestGrams(tc[1])), digestDice(digestGrams(tc[0]), digestGrams(tc[2]))
+		if same < digestLetterLink || apart >= digestLetterLink {
+			t.Errorf("%s: alike %.2f, unrelated %.2f", tc[0], same, apart)
+		}
 	}
 }
 

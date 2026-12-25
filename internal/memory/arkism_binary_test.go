@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 	if helper := os.Getenv("ARKISM_TEST_HELPER"); helper != "" {
 		os.Exit(fakeHelper(helper))
 	}
+	os.Unsetenv("TZ") // dates are read in the default calendar (serverZone)
 	code := m.Run()
 	if arkismBuild.dir != "" {
 		os.RemoveAll(arkismBuild.dir)

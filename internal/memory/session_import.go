@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -149,8 +148,12 @@ func (s *Service) ImportSessions(ctx context.Context, token string, in SessionIm
 		var slots []int
 		for i, c := range sess.Candidates {
 			claim, ok := importClaim(c)
-			if !ok || !validCaptureClaim(claim) {
-				res.Items[i] = CaptureItem{Status: "rejected", Reason: "invalid_claim"}
+			problem := "kind, message, text, quote: an unknown kind, or no text or quote"
+			if ok {
+				problem = captureClaimProblem(claim)
+			}
+			if problem != "" {
+				res.Items[i] = CaptureItem{Status: "rejected", Reason: "invalid_claim", Detail: problem}
 				continue
 			}
 			claims, slots = append(claims, claim), append(slots, i)
@@ -231,20 +234,17 @@ func (s *Service) previewImportClaim(ctx context.Context, scope Scope, c Capture
 		return item, err
 	}
 	if err == nil && pointer.Kind == "capture_pointer" && pointer.Target != nil {
-		live, e := s.captureTargetLive(ctx, scope, pointer.Target.ID)
+		standing, e := s.captureStanding(ctx, scope, pointer.Target.ID)
 		if e != nil {
 			return item, e
 		}
-		if live {
-			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", pointer.Target.ID
+		if standing != "" {
+			item.Status, item.Reason, item.CandidateID = "merged", "duplicate_claim", standing
 			return item, nil
 		}
 	}
 	if claimLikeInstruction(c) {
 		item.Reason = "review_required:instruction_like"
-	}
-	if !slices.Contains(captureKinds, c.Kind) {
-		item.Status, item.Reason = "rejected", "invalid_claim"
 	}
 	return item, nil
 }

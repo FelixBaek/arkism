@@ -594,7 +594,7 @@
       "request": "MemoryExpiryInput",
       "response": "Record",
       "summary": "Set or clear a memory expiration",
-      "description": "Human only, active live memory and matching expected_revision required. expires_at=null clears the expiration. Otherwise a future UTC date is required. Expired memories cease to appear in live recall/search/list results.",
+      "description": "Human only, active or expired memory and matching expected_revision required. expires_at=null clears the expiration. Otherwise a future UTC date is required. Expired memories cease to appear in live recall/search/list results; a future date or null brings one back.",
       "required_body": [
         "scope",
         "expected_revision"
@@ -1054,7 +1054,8 @@
             "removed",
             "archived"
           ],
-          "default": "active"
+          "default": "active",
+          "description": "removed: deleted by a person. archived: set aside by the dream, or out of use since its end date. Both can be restored."
         },
         "categories": {
           "type": "array",

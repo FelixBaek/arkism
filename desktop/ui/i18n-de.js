@@ -6650,7 +6650,10 @@
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Legt fest, ob auch Fakten, die der Agent bestätigt hat, Tool-Ergebnisse und Aussagen anderer Personen zu Kandidaten werden.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lesen und schreiben (heikle Erinnerungen warten auf deine Prüfung)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Schreib ihn als owner/repo oder füge die Adresse des Repositorys ein.",
- "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Lass „Nach Wörtern suchen“ oder „Nach Bedeutung suchen“ eingeschaltet. Ohne beide werden fast keine Erinnerungen gefunden."
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Lass „Nach Wörtern suchen“ oder „Nach Bedeutung suchen“ eingeschaltet. Ohne beide werden fast keine Erinnerungen gefunden.",
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Das Enddatum ist vorbei. Agenten verwenden sie nicht. Stelle sie wieder her, um sie ohne Enddatum erneut zu nutzen.",
+ "<private> 표시가 들어 있어요": "Enthält eine <private>-Markierung",
+ "이 컴퓨터의 시간대": "Zeitzone dieses Computers"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7889,7 +7892,6 @@
  "설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: {0}": "Nicht verbunden: Die Einstellungsdatei konnte nicht bearbeitet werden. Prüfe Format, Schreibrecht und einen Eintrag mit demselben Namen und versuche es erneut: {0}",
  "다른 문서에 이미 있는 내용 {0}개는 다시 만들지 않았어요.": "{0} Einträge, die schon aus einem anderen Dokument stammen, wurden nicht noch einmal erstellt.",
  "바로 저장하지 못했어요 ({0}). 쓴 글은 기억 › 확인해 주세요에 있어요. 거기서 저장해 주세요.": "Sofortiges Speichern fehlgeschlagen ({0}). Dein Text liegt unter Memory › Bitte prüfen. Speichere ihn dort.",
- "글이 너무 길어요. 지금 {0}바이트인데 {1}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.": "Der Text ist zu lang: {0} Byte, gespeichert werden können bis zu {1} Byte. Ein Umlaut belegt 2 Byte.",
  "오늘 받을 수 있는 새 기억 수를 다 썼어요. {0}부터 다시 저장할 수 있어요.": "Das heutige Limit für neue Erinnerungen ist erreicht. Ab {0} kannst du wieder speichern.",
  "{0}시간 대기": "{0} Std. Wartezeit",
  "{0}분 대기": "{0} Min. Wartezeit",
@@ -7905,7 +7907,9 @@
  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Bei {0} mit Risiko „Achtung“ wählst du selbst. Ohne Wahl bleiben sie in der Liste.",
  "원문 {0}": "Quelle {0}",
  "근거 기억 {0} 열기": "Quell-Memory {0} öffnen",
- "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "In den Anweisungsdateien deiner Agenten wurden {0} Erinnerungen gefunden. Beim Import landen sie in der Prüf-Warteschlange. Unbedenkliches speichert der Server selbst; der Rest wartet auf deine Prüfung."
+ "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "In den Anweisungsdateien deiner Agenten wurden {0} Erinnerungen gefunden. Beim Import landen sie in der Prüf-Warteschlange. Unbedenkliches speichert der Server selbst; der Rest wartet auf deine Prüfung.",
+ "{0} 기한 지남": "{0} abgelaufen",
+ "글이 너무 길어요. 지금 {0}자인데 {1}자까지 저장할 수 있어요.": "Der Text ist zu lang: {0} Zeichen, gespeichert werden können bis zu {1}."
  },
  "fallback": [
  "현재 순위 기준 보기",

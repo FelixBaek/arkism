@@ -11,7 +11,7 @@ import (
 )
 
 func TestParseTimeIntentLanguages(t *testing.T) {
-	seoul := recallLocation("")
+	seoul := usageZone()
 	nov5 := time.Date(2026, 11, 5, 10, 0, 0, 0, seoul) // Thursday
 	day := func(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, seoul) }
 	today, yesterday, before := [2]time.Time{day(2026, 11, 5), day(2026, 11, 6)}, [2]time.Time{day(2026, 11, 4), day(2026, 11, 5)}, [2]time.Time{day(2026, 11, 3), day(2026, 11, 4)}
@@ -55,7 +55,7 @@ func TestRecallQueryTimeAnchorsTimeWordsAndRecency(t *testing.T) {
 	}
 	later := now.AddDate(0, 0, 2)
 	out, err = f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "어제 뭐 바꿨지", Explain: true, QueryTime: &later})
-	if err != nil || slices.Contains(ids(out.Items), "yday") || out.Explain.TimeWindow == nil || !out.Explain.TimeWindow.From.Equal(time.Date(2026, 11, 6, 0, 0, 0, 0, recallLocation(""))) {
+	if err != nil || slices.Contains(ids(out.Items), "yday") || out.Explain.TimeWindow == nil || !out.Explain.TimeWindow.From.Equal(time.Date(2026, 11, 6, 0, 0, 0, 0, usageZone())) {
 		t.Fatal(ids(out.Items), out.Explain, err)
 	}
 	if f.svc.recallClock(SearchInput{QueryTime: &later}) != later || !f.svc.recallClock(SearchInput{}).Equal(now) {
@@ -66,7 +66,7 @@ func TestRecallQueryTimeAnchorsTimeWordsAndRecency(t *testing.T) {
 		t.Fatal(err)
 	}
 	pack, err := f.svc.BuildContext(testCtx, f.human, ContextBuildInput{Scope: scopeA, Task: "어제 뭐 바꿨지", TokenEncoding: "cl100k_base", Explain: true, QueryTime: &later})
-	if err != nil || pack.Explain == nil || pack.Explain.TimeWindow == nil || !pack.Explain.TimeWindow.From.Equal(time.Date(2026, 11, 6, 0, 0, 0, 0, recallLocation(""))) {
+	if err != nil || pack.Explain == nil || pack.Explain.TimeWindow == nil || !pack.Explain.TimeWindow.From.Equal(time.Date(2026, 11, 6, 0, 0, 0, 0, usageZone())) {
 		t.Fatalf("%+v %v", pack.Explain, err)
 	}
 }
@@ -74,7 +74,7 @@ func TestRecallQueryTimeAnchorsTimeWordsAndRecency(t *testing.T) {
 // A body locale reads an ambiguous slashed date for callers that send no Accept-Language.
 func TestRecallBodyLocaleReadsSlashDates(t *testing.T) {
 	f, _ := recallFixture(t)
-	seoul := recallLocation("")
+	seoul := usageZone()
 	for locale, want := range map[string]*time.Time{"en-GB": new(time.Date(2026, 4, 3, 0, 0, 0, 0, seoul)), "en-US": new(time.Date(2026, 3, 4, 0, 0, 0, 0, seoul)), "": nil} {
 		out, err := f.svc.Search(testCtx, f.human, SearchInput{Scope: scopeA, Query: "meeting 03/04/2026", Explain: true, Locale: locale})
 		if err != nil || out.Explain == nil || (want == nil) != (out.Explain.TimeWindow == nil) || (want != nil && !out.Explain.TimeWindow.From.Equal(*want)) {

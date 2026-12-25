@@ -284,8 +284,9 @@ func (s *Service) temporalLane(ctx context.Context, in SearchInput, windows []ti
 		trace.window = &trace.windows[0]
 		return combined, nil
 	}
+	zone := in.zone()
 	sort.SliceStable(combined, func(i, j int) bool {
-		a, b := hitEventTime(combined[i], recallLocation(in.Timezone)), hitEventTime(combined[j], recallLocation(in.Timezone))
+		a, b := hitEventTime(combined[i], zone), hitEventTime(combined[j], zone)
 		if a.Equal(b) {
 			return combined[i].ID < combined[j].ID
 		}

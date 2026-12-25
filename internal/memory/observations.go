@@ -506,17 +506,13 @@ func validObservationDraft(d observationDraft, group map[string]Ref) ([]Ref, str
 	return refs, ""
 }
 
-// occurredLine is the event span a note states, in the calendar it was cut in (To is exclusive). A span stored
-// before offsets were kept reads as UTC; the server's calendar cut it, unless it starts at a UTC midnight.
+// occurredLine is the event span a note states.
 func occurredLine(o *RecallTimeWindow) string {
 	if o == nil || o.From.IsZero() {
 		return ""
 	}
-	from, last := o.From, o.To.Add(-time.Nanosecond)
-	if _, offset := from.Zone(); offset == 0 && !from.Equal(from.Truncate(24*time.Hour)) {
-		from, last = from.In(usageZone()), last.In(usageZone())
-	}
-	return "\n  happened: " + from.Format(time.DateOnly) + " .. " + last.Format(time.DateOnly)
+	first, last := occurredDays(o)
+	return "\n  happened: " + first + " .. " + last
 }
 
 func memoryDate(m Record) string {

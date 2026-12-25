@@ -263,6 +263,9 @@ func TestDreamUndoOneChangeThenTheRun(t *testing.T) {
 		colMemories:         {s.retire.ID: "active", s.keep.ID: "active", s.stale.ID: "active", s.old.ID: "active", s.newer.ID: "rejected"},
 		"memory_candidates": {s.dup.ID: "rejected"},
 	})
+	if r, err := s.f.svc.Repo.Get(testCtx, colMemories, scopeA, s.stale.ID); err != nil || !live(r) {
+		t.Fatal("undoing the expiry left the memory out of use", r.ExpiresAt, err)
+	}
 	// The next dream leaves what a person undid alone.
 	next, err := s.f.svc.dream(testCtx, s.worker, scopeA, dreamConfig(), &DreamRun{StartedAt: time.Now().UTC()})
 	if err != nil {

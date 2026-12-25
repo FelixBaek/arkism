@@ -204,10 +204,12 @@
     const modeName = (m) => MODES.find(([k]) => k === m)?.[1] || "간결하게";
     const onOff = (on) => readOnly(on ? "켜짐" : "꺼짐");
     // 물려받기 first in a choice list, naming what is inherited when this space sets nothing
-    const inheritList = (key, list, eff = S.eff[key]) => [["", S.src[key] !== "space" && eff ? `물려받기 · ${list.find(([k]) => k === eff)?.[1] || eff}` : "물려받기"], ...list];
+    // the app's built-in server reads dates in the computer's own time and calls that zone "Local"
+    const nameOf = (list, v) => list.find(([k]) => k === v)?.[1] || (v === "Local" ? "이 컴퓨터의 시간대" : v);
+    const inheritList = (key, list, eff = S.eff[key]) => [["", S.src[key] !== "space" && eff ? `물려받기 · ${nameOf(list, eff)}` : "물려받기"], ...list];
     const choice = (kit, key, list, title, hint) => {
       const d = S.draft, edit = human() && d;
-      const ctl = edit ? select(inheritList(key, list), d[key] || "", title, (v) => { setDraft(key, v); redraw(); }) : readOnly(list.find(([k]) => k === S.eff[key])?.[1] || S.eff[key] || "기본값");
+      const ctl = edit ? select(inheritList(key, list), d[key] || "", title, (v) => { setDraft(key, v); redraw(); }) : readOnly(nameOf(list, S.eff[key]) || "기본값");
       return [kit.line(title, hint, ctl), origin(key, () => { setDraft(key, ""); redraw(); })];
     };
     // an on/off the server keeps as "unset or a value": 기본값으로 sends null; warn says what turning it on costs
@@ -273,7 +275,7 @@
     // a stored value outside the list still shows as itself
     const withValue = (list, ...vals) => [...list, ...vals.filter((v) => v && !list.some(([k]) => k === v)).map((v) => [v, v])];
     const LANGS = () => withValue(LANG_LIST, S.draft?.memory_language, S.eff.memory_language);
-    const ZONES = () => withValue((typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["UTC"]).map((z) => [z, z]), S.draft?.default_timezone, S.eff.default_timezone);
+    const ZONES = () => withValue((typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["UTC"]).map((z) => [z, z]), S.draft?.default_timezone, S.eff.default_timezone === "Local" ? "" : S.eff.default_timezone);
 
     // 이름 붙은 뽑기 방식: an upload or a capture may pick one by name; the default one applies when nothing is picked
     const STRATEGY_NAME = /^[a-z0-9_-]{1,32}$/;

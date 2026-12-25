@@ -120,7 +120,7 @@ func (s *Service) fuseRecallHits(ctx context.Context, token string, lists [][]Hi
 		if in.space.recallQuality().diversityOn() {
 			kept = selectDiverse(rows, aggregateItemLimit(in))
 		}
-		return keepPeriodHits(kept, rows, lists, trace, recallLocation(in.Timezone)), nil
+		return keepPeriodHits(kept, rows, lists, trace, in.zone()), nil
 	}
 	return rows[:min(in.Limit, len(rows))], nil
 }

@@ -17,13 +17,23 @@ import (
 )
 
 const (
-	digestVectorLink   = 0.75 // cosine similarity that puts two memories in one topic
+	digestVectorLink   = 0.75 // cosine similarity that puts two memories in one topic, for a model nobody measured
 	digestLetterLink   = 0.35 // letter-pair overlap used without embeddings
 	digestMinMembers   = 2    // a topic is at least two memories
 	digestClusterMax   = 40   // members of one proposed topic
 	digestPlanClusters = 5    // proposals one worker run writes
 	digestPlanMemories = 1000 // approved memories one plan reads
 	digestRecallMax    = 5
+)
+
+// The topic limits for OllamaDefaultModel, whose related facts score lower than digestVectorLink. Measured on 84
+// mixed Korean/English memories (twelve topics of five facts, 24 facts of no topic) embedded with and without a
+// summary and a context: a similarity of 0.62, or 0.50 with a fifth of the letter pairs in common, finds nine to
+// twelve groups and 99 % of them hold one topic; 0.62 alone finds half as many related pairs, 0.75 one or two groups.
+const (
+	defaultModelTopicLink     = 0.62
+	defaultModelLetteredLink  = 0.50
+	defaultModelLetterOverlap = 0.20
 )
 
 // DigestMemory is one approved memory handed to the writer: data only.
@@ -129,7 +139,8 @@ func diffLines(before, after string) []DigestDiffLine {
 	return out
 }
 
-var digestNotWordish = regexp.MustCompile(`[^0-9a-z가-힣]`)
+// digestNotWordish is all but letters, their marks and digits, of any script.
+var digestNotWordish = regexp.MustCompile(`[^\p{L}\p{M}\p{N}]`)
 
 func digestGrams(text string) map[string]int {
 	s := []rune(digestNotWordish.ReplaceAllString(strings.ToLower(text), ""))
@@ -176,11 +187,14 @@ type digestPoint struct {
 	grams map[string]int
 }
 
-// linked: same-space embeddings decide; otherwise letter-pair overlap.
+// linked: same-space embeddings decide, at the limits of the model that made them; otherwise letter-pair overlap.
 func linked(a, b digestPoint) (float64, bool) {
 	if a.rec.Embedding != nil && b.rec.Embedding != nil && len(a.rec.Embedding.Vector) > 0 && a.rec.Embedding.Space == b.rec.Embedding.Space {
 		v := cosine(a.rec.Embedding.Vector, b.rec.Embedding.Vector)
-		return v, v >= digestVectorLink
+		if !defaultModelSpace(a.rec.Embedding.Space) {
+			return v, v >= digestVectorLink
+		}
+		return v, v >= defaultModelTopicLink || v >= defaultModelLetteredLink && digestDice(a.grams, b.grams) >= defaultModelLetterOverlap
 	}
 	v := digestDice(a.grams, b.grams)
 	return v, v >= digestLetterLink

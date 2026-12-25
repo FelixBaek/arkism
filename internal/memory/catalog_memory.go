@@ -52,21 +52,36 @@ func (s *Service) memoryCatalogRows(ctx context.Context, token string, in Catalo
 		second, err := s.memoryCatalogRows(ctx, token, active, true)
 		return append(first, second...), err
 	}
-	return collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
-		if candidates {
+	if candidates {
+		return collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
 			page, err := s.ListCandidates(ctx, token, ReviewInput{omitAdvice: true, Scope: in.Scope, Status: in.State, Limit: 100, Cursor: cursor})
 			return page.Items, page.NextCursor, err
+		})
+	}
+	rows := []Record{}
+	for _, status := range memoryCatalogStatuses(in.State) {
+		more, err := collectCatalogPages(ctx, func(cursor string) ([]Record, string, error) {
+			page, err := s.ListMemories(ctx, token, MemoryListInput{Scope: in.Scope, Status: status, IncludeInactive: status != statusActive,
+				Query: in.Query, TagsAll: in.TagsAll, FoldQuery: true, Limit: 100, Cursor: cursor})
+			return page.Items, page.NextCursor, err
+		})
+		if err != nil {
+			return nil, err
 		}
-		list := MemoryListInput{Scope: in.Scope, Status: statusActive, Query: in.Query, TagsAll: in.TagsAll, FoldQuery: true, Limit: 100, Cursor: cursor}
-		if in.State == "removed" { // 지운 기억: deleted by a person and still restorable
-			list.Status, list.IncludeInactive = "rejected", true
-		}
-		if in.State == memoryArchived { // 보관된 기억: archived by the dream and still restorable
-			list.Status, list.IncludeInactive = memoryArchived, true
-		}
-		page, err := s.ListMemories(ctx, token, list)
-		return page.Items, page.NextCursor, err
-	})
+		rows = append(rows, more...)
+	}
+	return rows, nil
+}
+
+// memoryCatalogStatuses are the memories a list shows; those of the last two lists can be restored.
+func memoryCatalogStatuses(state string) []string {
+	switch state {
+	case "removed": // 지운 기억: deleted by a person
+		return []string{"rejected"}
+	case memoryArchived: // 보관된 기억: set aside by the dream, or out of use since its end date
+		return []string{memoryArchived, "expired"}
+	}
+	return []string{statusActive}
 }
 
 func catalogRepository(row Record) string {
@@ -96,13 +111,16 @@ func memoryCatalogState(row Record, in CatalogQueryInput, usage map[string]int, 
 }
 
 // catalogTime is what "recent" and "old" order by: when a memory was saved or, in the lists of deleted
-// and archived memories, when it left.
+// and archived memories, when it left (for an expired one, its end date).
 func catalogTime(row Record, state string) time.Time {
 	if state != "removed" && state != memoryArchived {
 		return row.CreatedAt
 	}
 	if row.Removal != nil && !row.Removal.At.IsZero() {
 		return row.Removal.At
+	}
+	if memoryExpired(row) && row.ExpiresAt != nil {
+		return *row.ExpiresAt
 	}
 	return row.UpdatedAt
 }

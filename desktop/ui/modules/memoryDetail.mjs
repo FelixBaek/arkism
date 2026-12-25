@@ -9,8 +9,10 @@ export function createMemoryDetail(deps) {
     const u = deps.usageOf(m.id), s = deps.memStat(m.id);
     deps.detailHead(body, deps.kindLabel(m.kind), m.text, `${deps.originOf(m)} · ${deps.shortDate(m.created_at)} 저장 · ${deps.memRepo(m) ? `${deps.memRepo(m).split("/").pop()} 저장소에서만` : "모든 에이전트"}`);
     const fix = () => deps.button("고치기", "small", null, () => openMemoryFix(m));
-    if (m.status === "rejected" || m.status === "archived") {
-      body.append(deps.actionCard(m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
+    const ended = m.status === "expired" || m.status === "active" && Date.parse(m.expires_at || "") <= Date.now();
+    if (m.status === "rejected" || m.status === "archived" || ended) {
+      body.append(deps.actionCard(ended ? "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요."
+        : m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
         ...(deps.state.caps?.actions?.review_decide ? [deps.button("되살리기", "primary small", null, (e) => deps.restore(m, e.currentTarget))] : [])));
     } else if (deps.overlapReview(m)) {
       body.append(deps.actionCard(`최근 ${deps.memUse().days}일 동안 에이전트에게 ${s.injected}번 건넸는데 답변에 이 문구가 보인 적이 없어요. 말없이 따른 경우는 셀 수 없어서 실제로 쓰였는지는 몰라요. 아직 맞는 내용인가요?`,
@@ -190,10 +192,12 @@ export function createMemoryDetail(deps) {
     } }));
   }
 
-  const TEXT_BYTES = 4000; // one captured memory (capture.go validCaptureClaimFields)
+  const TEXT_MAX = 4000; // characters of one captured memory (capture.go maxClaimText)
+  // Why the server did not take a memory, for the reasons a person can act on.
+  const REFUSED = { secret_detected: "비밀값이 들어 있어요", private_content: "<private> 표시가 들어 있어요" };
   // Two refusals a person can do something about get their own sentence.
   function captureFailure(e, other) {
-    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.bytes.toLocaleString()}바이트인데 ${TEXT_BYTES.toLocaleString()}바이트까지 저장할 수 있어요. 한글은 한 글자가 3바이트예요.`;
+    if (e.message === "text_too_long") return `글이 너무 길어요. 지금 ${e.length.toLocaleString()}자인데 ${TEXT_MAX.toLocaleString()}자까지 저장할 수 있어요.`;
     if (e.message !== "candidate_daily_limit") return other;
     const reset = new Date(Math.ceil(Date.now() / 864e5) * 864e5); // the count starts again at 00:00 UTC
     return `오늘 받을 수 있는 새 기억 수를 다 썼어요. ${reset.toLocaleTimeString(globalThis.ArkismI18n?.locale() || "ko-KR", { hour: "numeric", minute: "2-digit" })}부터 다시 저장할 수 있어요.`;
@@ -202,15 +206,15 @@ export function createMemoryDetail(deps) {
   // 직접 추가·고치기 go through the same path as a sentence the user said in a chat (explicit_remember):
   // the server applies its own rules, and a fix names the memory it replaces.
   async function captureMemory(text, kind, replaces, why) {
-    const bytes = new TextEncoder().encode(text).length;
-    if (bytes > TEXT_BYTES) throw Object.assign(new Error("text_too_long"), { bytes });
+    const length = [...text].length;
+    if (length > TEXT_MAX) throw Object.assign(new Error("text_too_long"), { length });
     const claim = { subject: "general", text, kind, basis: "explicit_user", reason: why || (replaces ? "Arkism 앱에서 사용자가 고침" : "Arkism 앱에서 사용자가 직접 추가") };
     if (replaces) claim.supersedes = { collection: "memories", id: replaces.id, revision: replaces.revision };
     const ev = { id: `desktop:${Date.now().toString(36)}:${crypto.randomUUID().slice(0, 8)}`, type: replaces ? "user_corrected_fact" : "explicit_remember",
       origin_product: "arkism_desktop", occurred_at: new Date().toISOString() };
     const r = await deps.request("/v1/capture", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, generator: { model: "user", prompt_version: "desktop-v1", pipeline_version: "arkism-desktop" }, claims: [claim], event: ev }) });
     const item = (r.items || [])[0] || {};
-    if (item.status === "rejected") throw new Error(item.reason === "secret_detected" ? "비밀값이 들어 있어요" : item.reason || "저장 거절");
+    if (item.status === "rejected") throw new Error(REFUSED[item.reason] || item.detail || item.reason || "저장 거절");
     return item;
   }
 

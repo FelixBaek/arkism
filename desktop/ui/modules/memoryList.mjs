@@ -288,7 +288,7 @@ export function createMemoryList(deps) {
   }
 
   // 지운 기억: memories a person deleted. They stay on the server (status rejected) until someone restores them here.
-  // 보관된 기억 (status archived): old memories nobody used, set aside by the dream; they come back the same way.
+  // 보관된 기억 (status archived): old memories nobody used, set aside by the dream, and those whose end date passed; they come back the same way.
   function renderRemoved() {
     const archived = deps.memory.memTab === "archived";
     const tools = deps.el("div", "mem-tools"); tools.append(memSearch());
@@ -299,8 +299,9 @@ export function createMemoryList(deps) {
     drawRows(shown, (m) => {
       const line = deps.el("div", "mem-removed-line");
       const why = window.ArkismDeleteReason.describe(m);
-      const at = archived ? m.updated_at : m.removal?.at || m.updated_at;
-      const when = !at ? "" : archived ? `${deps.ago(at)} 보관` : `${deps.ago(at)} 지움`;
+      const ended = archived && m.status !== "archived"; // out of use since its end date
+      const at = ended ? m.expires_at : archived ? m.updated_at : m.removal?.at || m.updated_at;
+      const when = !at ? "" : ended ? `${deps.ago(at)} 기한 지남` : archived ? `${deps.ago(at)} 보관` : `${deps.ago(at)} 지움`;
       line.append(deps.row(m.id, "minmax(0,1fr)", [memCell(m, [deps.kindLabel(m.kind), when, archived ? "" : why])], deps.renderDetail));
       if (canRestore) line.append(deps.button("되살리기", "small", null, (e) => restore(m, e.currentTarget)));
       return line;
