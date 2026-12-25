@@ -172,6 +172,7 @@ func TestSayingNoToDeepResearchKeepsTheQuickReport(t *testing.T) {
 		"no, report without a source": {graph(true), report(false), false, "failed", "research_sources_missing", 0, "", "done"},
 		"no, asked for directly":      {graph(false), report(true), false, "stopped", "승인하지 않아", 0, "", "end1"},
 		"no, the graph's own way":     {graph(true, edge("approve", "end1", "reject")), report(true), false, "succeeded", "approved", 0, "end1", "done"},
+		"no, sent back too often":     {graph(true, back("approve", "plan", "reject", 1)), report(true), false, "failed", "loop_limit", 0, "", "done"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reply, _ := json.Marshal(map[string]any{"ok": true, "output": c.report})
@@ -190,11 +191,13 @@ func TestSayingNoToDeepResearchKeepsTheQuickReport(t *testing.T) {
 			if run.State.Status != "waiting" || searches != 0 {
 				t.Fatal(run.State, searches)
 			}
-			fs.decide(t, run.ID, "approve", c.approve)
-			if err := e.Drive(context.Background(), run.ID); err != nil {
-				t.Fatal(err)
+			for asked := 0; run.State.Status == "waiting" && asked < 2; asked++ { // a line back asks a second time
+				fs.decide(t, run.ID, "approve", c.approve)
+				if err := e.Drive(context.Background(), run.ID); err != nil {
+					t.Fatal(err)
+				}
+				run, _ = fs.GetRun(context.Background(), run.ID)
 			}
-			run, _ = fs.GetRun(context.Background(), run.ID)
 			if run.State.Status != c.status || !strings.Contains(run.State.Summary, c.says) || searches != c.searches {
 				t.Fatalf("%s %q after %d searches", run.State.Status, run.State.Summary, searches)
 			}

@@ -165,8 +165,6 @@ type Run struct {
 	// CreatedByType tells a run a person started from the desktop (시험 실행·지금 실행) apart from the engine's own.
 	CreatedByType string    `json:"created_by_type,omitempty"`
 	CreatedAt     time.Time `json:"created_at,omitzero"`
-	// Duplicate marks the answer to a repeated start: the run was there already.
-	Duplicate bool `json:"duplicate,omitempty"`
 }
 
 // Store is the Arkism side the engine needs. Client implements it over HTTP.

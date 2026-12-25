@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -106,6 +107,41 @@ func TestCrewRunStartRepeatedUnderOneRequestID(t *testing.T) {
 	}
 	if page, _ := f.svc.ListCrewRuns(testCtx, tokEngine, scopeA, auto.ID, "", 0); len(page.Items) != 1 {
 		t.Fatal("runs", len(page.Items))
+	}
+}
+
+// lateRunRepo plays two starts at once: the second looks before the first has stored its run, and meets it only when
+// it stores its own.
+type lateRunRepo struct{ *fakeRepo }
+
+type lateRunTx struct{ Tx }
+
+func (r lateRunRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
+	return r.fakeRepo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return fn(ctx, lateRunTx{tx}) })
+}
+
+func (tx lateRunTx) Get(ctx context.Context, col string, scope Scope, id string) (Record, error) {
+	if col == colCrewRuns {
+		return Record{}, ErrNotFound
+	}
+	return tx.Tx.Get(ctx, col, scope, id)
+}
+
+func TestCrewRunStartsAtOnceUnderOneRequestID(t *testing.T) {
+	f, auto := crewRunFixture(t)
+	in := CrewRunInput{Scope: scopeA, RequestID: "schedule " + auto.ID + " 2026-10-02T09:00:00Z", Run: newCrewRun(auto.ID)}
+	first, err := f.svc.CreateCrewRun(testCtx, tokEngine, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Repo = lateRunRepo{f.repo}
+	again, err := f.svc.CreateCrewRun(testCtx, tokEngine, in)
+	if err != nil || again.ID != first.ID || !again.Duplicate {
+		t.Fatal("repeat", again.ID, again.Duplicate, err)
+	}
+	in.Run.Input = "other"
+	if _, err := f.svc.CreateCrewRun(testCtx, tokEngine, in); !errors.Is(err, ErrConflict) {
+		t.Fatal("another run under the same request ID", err)
 	}
 }
 

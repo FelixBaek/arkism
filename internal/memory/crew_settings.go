@@ -1,6 +1,8 @@
 package memory
 
 import (
+	"context"
+	"errors"
 	"maps"
 	"slices"
 
@@ -38,6 +40,28 @@ func checkCrewSettings(c Crew, prev *Crew) error {
 		}
 	}
 	return nil
+}
+
+// keepCrewZone is the definition c to store in place of r's. An app from before time zones sends a schedule without
+// one, so the stored zone stays; an earlier version put back as it was goes back to the clock it ran on.
+func keepCrewZone(ctx context.Context, tx Tx, r Record, c Crew) (Crew, error) {
+	t, was := c.Trigger, r.Crew.Trigger
+	if t == nil || was == nil || t.Kind != "schedule" || was.Kind != "schedule" || t.Zone != "" || was.Zone == "" {
+		return c, nil
+	}
+	for rev := r.Revision - 1; rev >= 1 && rev > r.Revision-crewVersionsMax; rev-- {
+		v, err := tx.Get(ctx, colCrewVersions, r.Scope, crewVersionID(r.ID, rev))
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return c, err
+		}
+		if err == nil && v.Crew != nil && structuredText(*v.Crew) == structuredText(c) {
+			return c, nil
+		}
+	}
+	kept := *t
+	kept.Zone = was.Zone
+	c.Trigger = &kept
+	return c, nil
 }
 
 func checkCrewSchedule(c Crew, prev *Crew) error {

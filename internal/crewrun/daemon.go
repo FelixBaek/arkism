@@ -100,7 +100,8 @@ func (e *Engine) PollWaiting(ctx context.Context) error {
 // StartRequested drives runs a person or a harness created (the desktop, $handle
 // calls from Claude Code, Codex and the DeepSeek harness on an agent token)
 // that nothing has touched yet: every node pending, or done/skipped when the
-// run restarts from where a failed one stopped. Runs another engine process
+// run restarts from where a failed one stopped. Of the schedule runs only this
+// process's own are taken (leftUndriven). Runs another engine process
 // created are never taken; an expert's workflow run (trigger "agent") and a
 // Discord channel's ("discord") are, although the assist runner and the bot
 // create them on a service token. Flow runs can already be touched: their
@@ -113,7 +114,7 @@ func (e *Engine) StartRequested(ctx context.Context) error {
 	var todo []string
 	for _, r := range runs {
 		requested := r.CreatedByType == "human" || r.CreatedByType == "agent" || r.State.Trigger == "agent" || r.State.Trigger == "discord" || r.State.InvocationMode == "flow"
-		if requested && (r.State.InvocationMode == "flow" || untouched(r)) {
+		if requested && (r.State.InvocationMode == "flow" || untouched(r)) || e.leftUndriven(ctx, r) {
 			todo = append(todo, r.ID)
 		}
 	}
