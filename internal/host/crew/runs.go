@@ -47,7 +47,8 @@ func resolve(handle string, timeout time.Duration) (map[string]any, error) {
 func resolveDefault(handle string) (map[string]any, error) { return resolve(handle, 8*time.Second) }
 
 // listCrew is the workflows that can be called by $handle (handle bare) and the experts and teams called by
-// @handle (handle with the "@").
+// @handle (handle with the "@"). A workflow is one row: aliases holds the @handle that starts it in FLOW, and
+// deep_alias the @handle that starts its deep research. A name an expert, a team or a workflow owns is not an alias.
 func listCrew(timeout time.Duration) ([]map[string]any, error) {
 	page, err := apiGet("/v1/crew?"+scopeQuery(), timeout)
 	if err != nil {
@@ -59,26 +60,16 @@ func listCrew(timeout time.Duration) ([]map[string]any, error) {
 	for _, r := range items {
 		c := obj(obj(r)["crew"])
 		if c["type"] == "workflow" && truthy(c["handle"]) && !owned[pyStr(c["handle"])] {
-			out = append(out, map[string]any{"handle": c["handle"], "type": "workflow", "name": getOr(c, "name", ""),
+			row := map[string]any{"handle": c["handle"], "type": "workflow", "name": getOr(c, "name", ""),
 				"role": getOr(c, "role", ""), "category": getOr(c, "category", ""), "trigger": getOr(obj(c["trigger"]), "kind", ""),
-				"enabled": truthy(c["enabled"]), "steps": len(list(obj(c["graph"])["nodes"]))})
+				"enabled": truthy(c["enabled"]), "steps": len(list(obj(c["graph"])["nodes"]))}
 			if !atNames[pyStr(c["handle"])] {
-				alias := map[string]any{}
-				for k, v := range out[len(out)-1] {
-					alias[k] = v
-				}
-				alias["handle"] = "@" + pyStr(c["handle"])
-				out = append(out, alias)
+				row["aliases"] = []any{"@" + pyStr(c["handle"])}
 			}
 			if deep := pyStr(getOr(obj(c["research"]), "deep_alias", "")); deep != "" && !atNames[deep] && !atNames["workflow:"+deep] {
-				alias := map[string]any{}
-				for k, v := range out[len(out)-1] {
-					alias[k] = v
-				}
-				alias["handle"] = "@" + deep
-				alias["mode"] = "deep"
-				out = append(out, alias)
+				row["deep_alias"] = "@" + deep
 			}
+			out = append(out, row)
 		}
 	}
 	for _, r := range items {
@@ -110,7 +101,19 @@ func crewCallNames(items []any) (map[string]bool, map[string]bool) {
 	return owned, atNames
 }
 
-var crewOrder = []string{"handle", "type", "name", "role", "category", "trigger", "enabled", "steps"}
+// crewHandles is every handle a listed row can be called by.
+func crewHandles(row map[string]any) []string {
+	out := []string{pyStr(row["handle"])}
+	for _, alias := range list(row["aliases"]) {
+		out = append(out, pyStr(alias))
+	}
+	if deep := pyStr(getOr(row, "deep_alias", "")); deep != "" {
+		out = append(out, deep)
+	}
+	return out
+}
+
+var crewOrder = []string{"handle", "aliases", "deep_alias", "type", "name", "role", "category", "trigger", "enabled", "steps"}
 
 var apiRefused = map[int]string{400: "요청이 올바르지 않아요", 403: "권한이 없어요", 404: "찾지 못했어요", 409: "그사이 실행이 바뀌었어요. 다시 해 주세요"}
 
