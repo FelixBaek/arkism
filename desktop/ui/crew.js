@@ -1440,8 +1440,18 @@ export const createCrew = (ctx) => {
   graphKeys(document);
   (window.ArkismPopoutSetup ||= {}).graphKeys = graphKeys; // its popout window too (popup-drag.js)
 
-  async function explain(prompt) {
-    const a = await kit.assist("explain", prompt, { purpose: "skill" });
+  // AI 설명 answers from the SKILL.md: the request names the version that agents use now, and the server reads its text.
+  // A skill in the trash has no such version, so the AI is told to say that it only knows the name and the description.
+  const SKILL_GUIDE = { crew: { instructions: "You explain agent skills to the person who owns them, in plain words." } };
+  async function explainSkill(sk, question, history) {
+    const talk = history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n").slice(-4000), q = question.slice(0, 4000);
+    const ask = sk.status === "deprecated" || !sk.version_id || !sk.content_hash
+      ? kit.assist("explain", `Skill name: ${sk.name}\nDescription: ${sk.description || "(none)"}\nIts SKILL.md cannot be read now. Say so in your answer and do not guess what else is in it.\n${talk ? `\nConversation so far:\n${talk}\n` : ""}\nQuestion: ${q}`, { persona: SKILL_GUIDE })
+      : kit.assist("explain_skill", JSON.stringify({ skill: { skill_id: sk.id, version_id: sk.version_id, content_hash: sk.content_hash }, question: q, talk }), { persona: SKILL_GUIDE });
+    const a = await ask.catch((e) => {
+      throw e.status === 400 ? new Error("이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.")
+        : e.status === 409 ? new Error("이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.") : e;
+    });
     if (a.status !== "done") throw new Error(kit.assistError(a));
     return a.output.trim();
   }
@@ -1518,7 +1528,7 @@ export const createCrew = (ctx) => {
       closeGraph();
       Object.assign(crewWorkers.wk, { id: null, draft: null, dirty: false, ai: null, instrAI: null, test: null, status: {}, usage: null, statusAt: 0, teamsPick: new Set() });
     },
-    explain, assist: (...a) => kit.assist(...a), assistError: (a) => kit.assistError(a), parseJSON: (t) => kit.parseJSON(t),
+    explainSkill, assist: (...a) => kit.assist(...a), assistError: (a) => kit.assistError(a), parseJSON: (t) => kit.parseJSON(t),
     runWorkflow: (rec, text) => crewExecution.startRun(rec, text),
     flowRuns: flowHistory.runs,
     skillExperts: () => null,

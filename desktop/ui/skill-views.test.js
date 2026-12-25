@@ -71,7 +71,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     loadTrash: async () => [],
     notice: (t) => notices.push(t),
     detailShell: (t) => { const panel = h.el("aside", "panel"), b = h.el("div", "detail"); b.heading = t; panel.append(h.el("button", "detail-close"), b); doc.body.append(panel); return b; },
-    crew: { explain: async (q) => `설명: ${q.length}`, skillExperts: (sk) => (sk.experts ? h.el("section", "experts") : null) },
+    crew: { explainSkill: async (sk, q, talk) => `${sk.version_id} ${q} ${talk.length}`, skillExperts: (sk) => (sk.experts ? h.el("section", "experts") : null) },
     ago: () => "방금", repoOf: (sk) => sk.repo || null,
     updateSkills: (u) => log.push(["update", u.length]), checkSkillRepo: (r) => log.push(["check", r.repo]),
     confirmBatch: (list, fn) => { log.push(["confirm", list.length]); fn(); }, trashSkills: (list) => log.push(["trash", list.map((x) => x.id)]),
@@ -516,8 +516,9 @@ test("detail: security card, updates, repo check, experts, AI chat, version fact
   btn(d.querySelector(".v4s-trash"), "휴지통으로").click();
   assert.deepEqual(s.log.at(-1), ["trash", ["a"]]);
   assert.equal(chat.state, s.chats[0].state);
-  assert.match((await chat.ask("뭐야?", [])).say, /설명: /);
-  assert.match((await chat.ask("또?", [{ who: "me", text: "a" }, { who: "ai", text: "b" }])).say, /설명: /);
+  assert.equal((await chat.ask("뭐야?", [])).say, "v-a 뭐야? 0");
+  s.state.data.skills = [{ ...sk, version_id: "v-next" }]; // the list moved on while the detail is open: ask about the version agents use now
+  assert.equal((await chat.ask("또?", [{ who: "me", text: "a" }, { who: "ai", text: "b" }])).say, "v-next 또? 2");
   // A repo to check (pending check shows 확인 중), a caution card, no analysis text.
   const r = SK("r", { repo: { repo: "/repo", remote: "git@x", behind: 2, checked_at: "x" }, version: "main" });
   s.state.data.tools.skill_checks = [{ name: "r", verdict: "CAUTION" }];

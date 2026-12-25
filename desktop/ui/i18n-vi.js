@@ -6345,7 +6345,8 @@
  "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Mất khoảng 1 phút. Máy chủ vẫn làm xong dù bạn đóng cửa sổ này. Xong rồi hãy mở lại agent để kết nối lại.",
  "서버에 부탁하는 중…": "Đang gửi yêu cầu tới máy chủ…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Máy chủ đang thêm lại. Mất khoảng 1 phút…",
- "다시 넣었지만 아직 연결되지 않아요.": "Đã thêm lại nhưng vẫn chưa kết nối được."
+ "다시 넣었지만 아직 연결되지 않아요.": "Đã thêm lại nhưng vẫn chưa kết nối được.",
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Không đọc được phiên bản hiện tại của skill này. Hãy làm mới danh sách rồi hỏi lại."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

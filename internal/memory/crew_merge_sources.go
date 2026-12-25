@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-// The queue holds only the two selected version references. Check the human's
+// namesSkills: the prompt names approved skill versions, whose text the runner reads when it starts.
+func (a CrewAssist) namesSkills() bool { return a.Kind == "merge_skills" || a.Kind == "explain_skill" }
+
+// The queue holds only the selected version references. Check the human's
 // access before allowing a runner to resolve them with its own credentials.
 func (s *Service) resolveMergeSources(ctx context.Context, token string, in CrewAssistInput) ([]ResolvedSkill, error) {
 	items, err := s.readMergeSources(ctx, token, in, true)
@@ -32,7 +35,11 @@ func (s *Service) resolveMergeSources(ctx context.Context, token string, in Crew
 // Viewing a saved draft requires current read access to the pinned sources.
 // Viewing alone does not transfer either source to a model.
 func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAssistInput, requireLatest bool) ([]ResolvedSkill, error) {
-	selected, refs, err := mergeReferences(in.Assist.Prompt)
+	selected, err := skillAssistPins(in.Assist)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := latestSkillRefs(selected)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +55,7 @@ func (s *Service) readMergeSources(ctx context.Context, token string, in CrewAss
 	if err != nil {
 		return nil, err
 	}
-	if len(page.Items) != 2 {
+	if len(page.Items) != len(selected) {
 		return nil, ErrConflict
 	}
 	for i, item := range page.Items {
@@ -72,24 +79,41 @@ func (s *Service) pinnedMergeRef(ctx context.Context, token string, scope Scope,
 	return pin.SkillID + "@" + strconv.Itoa(index+1), nil
 }
 
-func mergeReferences(prompt string) ([]HandoffTransferSkill, []string, error) {
-	var selected []HandoffTransferSkill
-	dec := json.NewDecoder(strings.NewReader(prompt))
+// skillAssistPins reads the versions a request names: two different skills to merge, or the one to explain
+// together with the question about it.
+func skillAssistPins(a CrewAssist) ([]HandoffTransferSkill, error) {
+	dec := json.NewDecoder(strings.NewReader(a.Prompt))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&selected) != nil || dec.Decode(new(any)) != io.EOF || len(selected) != 2 || selected[0].SkillID == selected[1].SkillID {
-		return nil, nil, ErrInvalid
+	if a.Kind == "explain_skill" {
+		var in struct {
+			Skill    HandoffTransferSkill `json:"skill"`
+			Question string               `json:"question"`
+			Talk     string               `json:"talk"` // the conversation before the question
+		}
+		if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || strings.TrimSpace(in.Question) == "" {
+			return nil, ErrInvalid
+		}
+		return []HandoffTransferSkill{in.Skill}, nil
 	}
-	refs := make([]string, 2)
+	var pair []HandoffTransferSkill
+	if dec.Decode(&pair) != nil || dec.Decode(new(any)) != io.EOF || len(pair) != 2 || pair[0].SkillID == pair[1].SkillID {
+		return nil, ErrInvalid
+	}
+	return pair, nil
+}
+
+func latestSkillRefs(selected []HandoffTransferSkill) ([]string, error) {
+	refs := make([]string, len(selected))
 	for i, sel := range selected {
 		if !validRunLabel(sel.SkillID, 256) || strings.Contains(sel.SkillID, "@") || !validRunLabel(sel.VersionID, 256) || !sourceHashPattern.MatchString(sel.ContentHash) {
-			return nil, nil, ErrInvalid
+			return nil, ErrInvalid
 		}
 		refs[i] = sel.SkillID + "@latest-approved"
 	}
-	return selected, refs, nil
+	return refs, nil
 }
 
-// Open only the pinned inputs of a live human-requested preview, under the
+// Open only the pinned inputs of a live human request, under the
 // runner's current read and external-transfer permissions.
 func (s *Service) pendingMergeSources(ctx context.Context, token, id string, scope Scope) (map[string]any, error) {
 	d, err := s.authorize(ctx, token, "write:"+colCrewRuns, scope, id, "")
@@ -103,7 +127,7 @@ func (s *Service) pendingMergeSources(ctx context.Context, token, id string, sco
 	if err != nil {
 		return nil, err
 	}
-	if r.CreatedByType != roleHuman || r.CrewAssist == nil || r.CrewAssist.LocalPreview || r.CrewAssist.Kind != "merge_skills" || expireAssist(r, time.Now()).CrewAssist.Status != "pending" {
+	if r.CreatedByType != roleHuman || r.CrewAssist == nil || r.CrewAssist.LocalPreview || !r.CrewAssist.namesSkills() || expireAssist(r, time.Now()).CrewAssist.Status != "pending" {
 		return nil, ErrConflict
 	}
 	items, err := s.resolveMergeSources(ctx, token, CrewAssistInput{Scope: scope, Assist: *r.CrewAssist})

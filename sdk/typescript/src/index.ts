@@ -1716,7 +1716,7 @@ export class ArkismClient {
   getV1CrewAssistsById(id: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/crew/assists/${encodeURIComponent(id)}`, query, undefined);
   }
-  /** POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview */
+  /** POST /v1/crew/assists/{id}/merge-inputs — Read the approved skill documents that a pending request names (a merge preview or a question about one skill) */
   postV1CrewAssistsByIdMergeInputs(id: string, body: { "scope": Scope }): Promise<unknown> {
     return this.request("POST", `/v1/crew/assists/${encodeURIComponent(id)}/merge-inputs`, undefined, body);
   }

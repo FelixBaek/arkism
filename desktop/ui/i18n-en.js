@@ -7636,7 +7636,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "It takes about a minute. The server finishes it even if you close this window. Reopen the agent afterwards to reconnect.",
   "서버에 부탁하는 중…": "Asking the server…",
   "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "The server is putting it back. This takes about a minute…",
-  "다시 넣었지만 아직 연결되지 않아요.": "It is back in the settings, but it still does not connect." });
+  "다시 넣었지만 아직 연결되지 않아요.": "It is back in the settings, but it still does not connect.",
+  "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "Could not read the current version of this skill. Refresh the list, then ask again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

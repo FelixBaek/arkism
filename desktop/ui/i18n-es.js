@@ -6345,7 +6345,8 @@
  "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Tarda cerca de un minuto. El servidor lo termina aunque cierres esta ventana. Después, vuelve a abrir el agente para que se reconecte.",
  "서버에 부탁하는 중…": "Pidiéndoselo al servidor…",
  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "El servidor lo está volviendo a añadir. Tarda cerca de un minuto…",
- "다시 넣었지만 아직 연결되지 않아요.": "Ya está de nuevo en la configuración, pero todavía no se conecta."
+ "다시 넣었지만 아직 연결되지 않아요.": "Ya está de nuevo en la configuración, pero todavía no se conecta.",
+ "이 스킬의 지금 버전을 읽지 못했어요. 목록을 새로 고친 뒤 다시 물어봐 주세요.": "No se pudo leer la versión actual de este skill. Actualiza la lista y vuelve a preguntar."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

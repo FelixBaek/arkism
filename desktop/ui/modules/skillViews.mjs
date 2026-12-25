@@ -676,7 +676,7 @@ export function createSkillViews(deps) {
       greeting: "무엇이 궁금하세요?\n쉽게 설명하거나, 바로 고쳐 볼 수 있어요.",
       placeholder: "궁금한 것을 물어보세요", quick: ["쉽게 설명해 줘", "언제 쓰면 좋아?", "예시를 들어 줘"],
       footer: sk.status === "deprecated" ? null : { label: "이 스킬 개선하기", hint: "교훈을 모아 새 버전을 만들고, 기존 버전과 비교해요", onClick: openBetter },
-      ask: async (q, history) => ({ say: await deps.crew.explain(`Skill name: ${sk.name}\nDescription: ${sk.description || ""}\n${history.length ? `Conversation so far:\n${history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n")}\n` : ""}\nQuestion: ${q}\n\nAnswer in two or three plain Korean sentences about what this skill does and when to use it.`) }) });
+      ask: async (q, history) => ({ say: await deps.crew.explainSkill((deps.state.data.skills || []).find((x) => x.id === sk.id) || sk, q, history) }) });
     titleRow.append(aiBtn);
     const u = useOf(sk);
     // What the checks say: the card under the name, the pills and 품질·보안 검사. The version record and the check of

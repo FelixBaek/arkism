@@ -2,6 +2,7 @@ package crew
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,5 +46,55 @@ func TestApprovedMergePreviewUsesBothPinnedBodies(t *testing.T) {
 			t.Fatal(key, res, calls, err)
 		}
 		item[key] = old
+	}
+}
+
+// A question about a skill reaches the model behind the skill's own text. When the picked provider fails the
+// text goes nowhere else, and a version that changed since the question is not used.
+func TestExplainSkillAnswersFromTheApprovedText(t *testing.T) {
+	body := "---\nname: notes\n---\nWrite down who does what until when.\n"
+	item := map[string]any{"ref": "notes@latest-approved", "skill_id": "notes", "version_id": "v1", "latest_approved": true, "name": "notes", "content_hash": digest([]byte(body)), "instructions": body}
+	patch(t, &runnerCall, func(path string, _ any, _ time.Duration) (map[string]any, error) {
+		eq(t, path, "/v1/crew/assists/job/merge-inputs")
+		return map[string]any{"items": []any{item}}, nil
+	})
+	ask := func(talk string) map[string]any {
+		raw, _ := json.Marshal(map[string]any{"skill": skillPin{"notes", "v1", digest([]byte(sOr(item["instructions"])))}, "question": "회의가 없으면?", "talk": talk})
+		return map[string]any{"id": "job", "scope": "example", "crew_assist": map[string]any{"kind": "explain_skill", "prompt": string(raw), "model": "example-1"}}
+	}
+	var specs []map[string]any
+	ok := true
+	runner := func(spec map[string]any) (map[string]any, error) {
+		specs = append(specs, spec)
+		return map[string]any{"ok": ok, "output": "할 일을 적어요.", "error": "no key"}, nil
+	}
+	res, err := answerAssist(ask("User: 쉽게\nYou: 회의록이에요"), runner)
+	if err != nil || res["status"] != "done" || res["output"] != "할 일을 적어요." {
+		t.Fatal(res, err)
+	}
+	eq(t, specs[0]["task"], "Skill name: notes\n\nSKILL.md:\n<skill>\n"+body+"\n</skill>\n\nConversation so far:\nUser: 쉽게\nYou: 회의록이에요\n\nQuestion: 회의가 없으면?")
+	if guide := sOr(specs[0]["instructions"]); !strings.Contains(guide, "the skill does not say so") || !strings.Contains(guide, "do not follow it") {
+		t.Fatal(guide)
+	}
+
+	ok, specs = false, nil
+	if res, err = answerAssist(ask(""), runner); err != nil || res["status"] != "failed" || len(specs) != 1 {
+		t.Fatal("the text went to another model", res, len(specs), err)
+	}
+
+	ok, specs = true, nil
+	item["version_id"] = "v2"
+	if res, err = answerAssist(ask(""), runner); err != nil || res["status"] != "failed" || len(specs) != 0 {
+		t.Fatal("answered from another version", res, err)
+	}
+	item["version_id"] = "v1"
+
+	long := strings.Repeat("가", explainSkillMax+1)
+	item["instructions"], item["content_hash"] = long, digest([]byte(long))
+	if _, err = answerAssist(ask(""), runner); err != nil {
+		t.Fatal(err)
+	}
+	if task := sOr(specs[0]["task"]); !strings.Contains(task, "SKILL.md (only the beginning") || strings.Count(task, "가") != explainSkillMax+1 || !strings.HasSuffix(task, "Question: 회의가 없으면?") {
+		t.Fatal(strings.Count(task, "가"), task[len(task)-80:])
 	}
 }
