@@ -160,3 +160,18 @@ func TestWebUICSPMatchesTheDesktopImageAndFontSources(t *testing.T) {
 		}
 	}
 }
+
+func TestWebUIServesWebpArt(t *testing.T) {
+	f, dir := newFixture(t), t.TempDir()
+	for name, body := range map[string]string{webUIBuildMarker: "arkism-frontend-v1", "art.webp": "RIFF"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.svc.SetWebUIDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if w := webUIGet(Handler(f.svc), "/app/art.webp"); w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/webp" {
+		t.Fatalf("webp art: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+}
