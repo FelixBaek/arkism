@@ -13,13 +13,70 @@ The backup folder sits outside the app's data folder, so erasing data or uninsta
 
 ## Server
 
-For the Docker stack, see [Back up and restore](../docs/guides/docker.md#back-up-and-restore) there.
+A server backup has three parts, and a restore needs all of them:
 
-A server backup is a nightly job you schedule yourself (a systemd timer or cron). The repository ships the `arkism` subcommands it is built from, not the job script or its units. Each run:
+- the **database**,
+- the **folder with the attached files** (`MEMORY_BLOB_DIRECTORY`),
+- the **keys and tokens**: `MEMORY_SESSION_ARCHIVE_KEY`, `MEMORY_KEK` if you set one, and the tokens of the owner and the worker. Without the archive key nobody can open the saved session originals or the encrypted spaces again.
 
-1. pauses writers only while it pins a database snapshot and copies the file store (`arkism backup-snapshot`),
-2. bundles the `pg_dump -Fc` archive and the files (`arkism backup-bundle create`),
-3. encrypts the bundle with CMS into `/srv/arkism/backups/arkism-prod-pg-<time>.cms` (`arkism backup-archive encrypt --cert <recipient certificate>`).
+The commands below put the first two into one encrypted archive. Save the keys and tokens yourself, once and again after every change, and not next to the archives. An archive opens only with the private key you make here. Keep that key away from the server too; the server needs just the certificate, which can only encrypt:
+
+```bash
+openssl req -x509 -newkey rsa:3072 -nodes -subj /CN=arkism-backup -days 3650 \
+  -keyout backup-recipient.key -out backup-recipient.pem
+```
+
+The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`), because `arkism backup-retention` looks for them.
+
+### Back up a server in Docker
+
+This is for the stack of [Headless server with Docker](../docs/guides/docker.md). Run it as root on the host. Once, in the folder with the two files you just made:
+
+```bash
+install -d /srv/arkism/bin
+install -d -m 700 /srv/arkism/backups
+install -m 644 backup-recipient.pem /srv/arkism/
+docker cp arkism-api-1:/usr/local/bin/arkism /srv/arkism/bin/arkism
+(umask 077; docker cp arkism-api-1:/var/lib/arkism/secrets - > secrets.tar)   # the keys and tokens
+```
+
+Move `secrets.tar` and `backup-recipient.key` away from the server. Every backup:
+
+```bash
+set -eu
+umask 077
+cd /srv/arkism
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/arkism-backup.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+bin/arkism backup-snapshot --container arkism-db-1 --db-user postgres \
+  --writer arkism-api-1 --writer arkism-worker-1 --owner 0 \
+  --blob-root "$(docker volume inspect -f '{{.Mountpoint}}' arkism_blobs)" \
+  --output "$work/database.pgdump" --snapshot-root "$work/files"
+bin/arkism backup-archive encrypt --cert backup-recipient.pem \
+  --output "backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms" -- \
+  bin/arkism backup-bundle create --writers-stopped --database-archive "$work/database.pgdump" --blob-root "$work/files"
+```
+
+`arkism backup-snapshot` stops the API and the worker, pins the database at that moment, copies the files, and starts both again after a few seconds. The dump then runs from the pinned moment while the server works. Add `--ready-url http://127.0.0.1:PORT/readyz` if the API does not answer on port 8091. `arkism backup-snapshot -h` lists the flags for other container names or another database user.
+
+### Back up a server without containers
+
+Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem`, with `arkism` in `PATH`. `ADMIN_DATABASE_URL` is the server's database on the connection of the PostgreSQL administrator: a dump as `arkism_init` or `arkism_app` fails, because row security would keep rows from it. The API and the worker are stopped while it runs; put the names of your two services in.
+
+```bash
+set -eu
+umask 077
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/arkism-backup.XXXXXX")
+trap 'sudo systemctl start arkism-api arkism-worker; rm -rf "$work"' EXIT   # also when a step fails
+sudo systemctl stop arkism-worker arkism-api
+pg_dump -Fc -f "$work/database.pgdump" "$ADMIN_DATABASE_URL"
+mkdir -p backups
+arkism backup-archive encrypt --cert backup-recipient.pem \
+  --output "backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms" -- \
+  arkism backup-bundle create --writers-stopped --database-archive "$work/database.pgdump" --blob-root "$MEMORY_BLOB_DIRECTORY"
+```
+
+### Object storage, old archives and upgrades
 
 Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy) and restore it to the same time as the database.
 

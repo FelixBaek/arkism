@@ -22,15 +22,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The restore section of guide/backup-restore.md, run as an owner runs it: a server with the roles of
-// tools/roles.sql is backed up, bash runs the printed commands, and a server started as arkism_app must
-// then hold everything. A command that stops working fails here and not at somebody's restore.
+const restoreGuide = "../../guide/backup-restore.md"
+
+// guide/backup-restore.md, run as an owner runs it: a server with the roles of tools/roles.sql is backed
+// up and restored by the commands printed there, and a server started as arkism_app must then hold
+// everything. A command that stops working fails here and not at somebody's restore.
 func TestRestoreGuideEndsInAServerWithAllData(t *testing.T) {
 	o := newGuideOwner(t)
 	source := o.newServer(t, "source")
 	memoryID, file := source.fill(t)
 	o.pack(t, source)
-	blocks := guideBlocks(t, "../../guide/backup-restore.md", "### Restore")
+	blocks := guideBlocks(t, "### Restore")
 	o.setValues(t, blocks[0])
 	for i, block := range blocks {
 		if strings.Contains(block, "--restored-dump") { // the way without a bundle has its own test
@@ -52,7 +54,7 @@ func TestRestoreGuideWithoutABundle(t *testing.T) {
 	o.run(t, "pg_dump", "-Fc", "-f", filepath.Join(o.work, "old.dump"), source.url(t, ""))
 	o.run(t, "cp", filepath.Join(o.work, "old.dump"), filepath.Join(restore, "database.archive"))
 	o.run(t, "cp", "-r", source.blobs, filepath.Join(restore, "files"))
-	blocks := guideBlocks(t, "../../guide/backup-restore.md", "### Restore")
+	blocks := guideBlocks(t, "### Restore")
 	o.setValues(t, blocks[0])
 	var steps []string
 	adopt := ""
@@ -74,16 +76,16 @@ func TestRestoreGuideWithoutABundle(t *testing.T) {
 	restored.check(t, source, memoryID, file)
 }
 
-// guideBlocks returns the bash blocks of one guide section in order, up to the next heading of its level.
-func guideBlocks(t *testing.T, path, heading string) []string {
+// guideBlocks returns the bash blocks of one section of the guide in order, up to the next heading of its level.
+func guideBlocks(t *testing.T, heading string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(restoreGuide)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, section, ok := strings.Cut(string(raw), "\n"+heading+"\n")
 	if !ok {
-		t.Fatalf("%s has no section %q", path, heading)
+		t.Fatalf("%s has no section %q", restoreGuide, heading)
 	}
 	level, _, _ := strings.Cut(heading, " ")
 	if end := regexp.MustCompile(fmt.Sprintf(`(?m)^#{1,%d} `, len(level))).FindStringIndex(section); end != nil {
@@ -93,8 +95,8 @@ func guideBlocks(t *testing.T, path, heading string) []string {
 	for _, match := range regexp.MustCompile("(?ms)^ *```bash\n(.*?)^ *```$").FindAllStringSubmatch(section, -1) {
 		blocks = append(blocks, match[1])
 	}
-	if len(blocks) < 2 {
-		t.Fatalf("%s, %q: %d bash blocks", path, heading, len(blocks))
+	if len(blocks) == 0 {
+		t.Fatalf("%s, %q: no bash block", restoreGuide, heading)
 	}
 	return blocks
 }
@@ -392,13 +394,25 @@ func (s guideServer) attach(t *testing.T, base string) string {
 	return "/v1/sources/" + out.Source.ID + "/artifacts/" + out.Artifact.ID + guideQuery
 }
 
-// pack makes the archive the guide starts from, with the shipped commands.
+// pack backs the server up with the guide's own commands for a server without containers.
 func (o *guideOwner) pack(t *testing.T, s guideServer) {
 	t.Helper()
-	o.run(t, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=restore-guide", "-days", "1", "-keyout", "backup-recipient.key", "-out", "backup-recipient.pem")
-	o.runWith(t, nil, "bash", "-euc", `umask 077; pg_dump -Fc -f database.pgdump "$0"`, s.url(t, ""))
-	o.run(t, "arkism", "backup-archive", "encrypt", "--cert", "backup-recipient.pem", "--output", "X.cms", "--",
-		filepath.Join(o.work, "bin", "arkism"), "backup-bundle", "create", "--writers-stopped", "--database-archive", filepath.Join(o.work, "database.pgdump"), "--blob-root", s.blobs)
+	services := filepath.Join(o.work, "services")
+	if err := os.WriteFile(filepath.Join(o.work, "bin", "sudo"), []byte("#!/bin/sh\necho \"$*\" >>'"+services+"'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o.values["ADMIN_DATABASE_URL"], o.values["MEMORY_BLOB_DIRECTORY"], o.values["TMPDIR"] = s.url(t, ""), s.blobs, o.work
+	o.bash(t, guideBlocks(t, "## Server")[0]) // the key pair
+	o.bash(t, guideBlocks(t, "### Back up a server without containers")[0])
+	delete(o.values, "MEMORY_BLOB_DIRECTORY")
+	if calls := o.read(t, "services"); calls != "systemctl stop arkism-worker arkism-api\nsystemctl start arkism-api arkism-worker" {
+		t.Error("the server is not stopped and started again:", calls)
+	}
+	archives, err := filepath.Glob(filepath.Join(o.work, "backups", "arkism-prod-pg-*.cms"))
+	if err != nil || len(archives) != 1 {
+		t.Fatal("archives", archives, err)
+	}
+	o.run(t, "mv", archives[0], "X.cms")
 }
 
 // check starts the restored server and reads everything back; its schema, row policies and rights must be the source's.
