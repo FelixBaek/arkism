@@ -36,6 +36,7 @@ export function createAppConnection(deps) {
     deps.generation++;
     deps.state.token = "";
     deps.state.caps = null;
+    deps.forgetAccount?.();
     serverBanner.reset();
     serverBanner.draw();
     deps.store("arkism.token", null);
@@ -519,6 +520,8 @@ export function createAppConnection(deps) {
     // "choose", not cleared: no choice at all reads as an older install that used this PC.
     deps.store("arkism.mode", deps.state.defaults.local ? "choose" : null);
     if (deps.state.defaults.local) { location.reload(); return; }
+    // A new form without the token or password: one click on 연결하기 must not sign the same person in again.
+    unlockForm = null; sshPassword = "";
     lock();
   }
 

@@ -2097,8 +2097,18 @@ export function startApp() {
     if (panel) { panel.close(); return; }
     markSelected(); renderDetail();
   }
+  // 연결 끊기: nothing of the account stays behind the sign-in screen, neither its records nor the numbers in the menu.
+  // Cleared by hand: render() asks the server for some counts, and there is no sign-in left to ask with.
+  function forgetAccount() {
+    Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, usage: new Map(), versions: new Map(), pending: new Map(),
+      memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
+    for (const id of ["#table", "#detail", "#chips", "#stats", "#controls"]) $(id).replaceChildren();
+    document.querySelectorAll(".rail-counts output").forEach((n) => { n.textContent = ""; });
+    shell?.sync();
+    renderStatusCard();
+  }
   const appConnection = createAppConnection({
-    skillPrefs,
+    skillPrefs, forgetAccount,
     get overview() { return overview; },
     get knowledge() { return knowledge; },
     get collectionPaging() { return collectionPaging; },
