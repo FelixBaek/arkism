@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -41,11 +43,11 @@ func TestBlobBindingReadiness(t *testing.T) {
 	probe(503)
 	repo.identity = ContentHash("first database")
 	probe(200)
-	if err := os.Chmod(marker, 0644); err != nil {
+	if err := blobChmod(t, marker, 0644); err != nil {
 		t.Fatal(err)
 	}
 	probe(503)
-	if err := os.Chmod(marker, 0600); err != nil {
+	if err := blobChmod(t, marker, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(marker, []byte("broken"), 0600); err != nil {
@@ -71,7 +73,7 @@ func TestBlobBindingRefusesUnownedContents(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "symlink":
-				if err := os.Symlink(external, marker); err != nil {
+				if err := blobSymlink(t, external, marker); err != nil {
 					t.Fatal(err)
 				}
 			case "hardlink":
@@ -200,7 +202,7 @@ func TestBlobBindingPreservesUnsafeTemporaryFiles(t *testing.T) {
 			var err error
 			switch mode {
 			case "symlink":
-				err = os.Symlink(external, target)
+				err = blobSymlink(t, external, target)
 			case "hardlink":
 				err = os.Link(external, target)
 			default:
@@ -210,7 +212,7 @@ func TestBlobBindingPreservesUnsafeTemporaryFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			if mode == "permissions" {
-				if err := os.Chmod(target, 0644); err != nil {
+				if err := blobChmod(t, target, 0644); err != nil {
 					t.Fatal(err)
 				}
 			}

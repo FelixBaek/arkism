@@ -1,4 +1,4 @@
-//go:build integration && linux
+//go:build integration && (linux || windows)
 
 package memory
 
@@ -25,7 +25,7 @@ func TestIntegrationBlobGCCLI(t *testing.T) {
 	if e := repo.ProvisionPrincipal(testCtx, grant); e != nil {
 		t.Fatal(e)
 	}
-	bin := filepath.Join(t.TempDir(), "memoryd")
+	bin := filepath.Join(t.TempDir(), "memoryd.exe")
 	build := exec.Command("go", "build", "-o", bin, "../../cmd/memoryd")
 	if out, e := build.CombinedOutput(); e != nil {
 		t.Fatal("build", e, string(out))

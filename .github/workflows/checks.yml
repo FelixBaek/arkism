@@ -180,6 +180,8 @@ jobs:
         run: python -m unittest discover -s evaluation -p test_recall_quality_v2.py
       - name: Watch windows and expired erasure leases on Windows
         run: go test -race -count=3 -run '^Test(SkillWatch|SourceMemoryErasureFailureAndLease)' ./internal/memory
+      - name: Attachment store, recall, reflection, spaces and wiki on Windows
+        run: go test -count=1 -run '^Test(Blob|Artifact|File|Document|Recall|Reflect|Space|Wiki)' ./internal/memory
       - name: Windows catalog, authorization and runtime regressions
         run: >-
           go test -race -count=1

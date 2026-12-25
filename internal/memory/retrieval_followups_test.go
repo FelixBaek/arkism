@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || windows
 
 package memory
 
@@ -167,7 +167,7 @@ func TestRetrievalNFCQueryDocumentAndResumableBackfill(t *testing.T) {
 	if _, err = p.pool.Exec(testCtx, `UPDATE memory_records SET search_tokens=to_tsvector('simple',doc->>'text'),search_tokens_version=1 WHERE workspace_id=$1`, scope.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	if n, more, err := p.BackfillSearchTokens(testCtx, time.Nanosecond); err != nil || n != 0 || !more {
+	if n, more, err := p.BackfillSearchTokens(testCtx, -time.Nanosecond); err != nil || n != 0 || !more {
 		t.Fatal("budget cannot resume", n, more, err)
 	}
 	if n, more, err := p.BackfillSearchTokens(testCtx, time.Minute); err != nil || n != 511 || more {

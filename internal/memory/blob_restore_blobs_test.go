@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -104,7 +106,7 @@ func TestBlobRestoreRefuses(t *testing.T) {
 				if e := os.Rename(path, filepath.Join(f.svc.BlobDirectory, "alias")); e != nil {
 					t.Fatal(e)
 				}
-				if e := os.Symlink("alias", path); e != nil {
+				if e := blobSymlink(t, "alias", path); e != nil {
 					t.Fatal(e)
 				}
 			case "count":

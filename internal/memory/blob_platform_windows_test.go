@@ -63,6 +63,29 @@ func blobTestDir(t *testing.T) string {
 	return dir
 }
 
+// blobChmod gives a blob path the ACL that stands for mode: the owner alone for 0600 and 0700,
+// readable by everyone for any other mode.
+func blobChmod(t *testing.T, path string, mode os.FileMode) error {
+	t.Helper()
+	extra := ""
+	if mode != 0600 && mode != 0700 {
+		extra = "(A;OICI;FR;;;WD)"
+	}
+	setWindowsBlobTestDACL(t, path, extra)
+	return nil
+}
+
+// blobSymlink skips the case when this account may not create symbolic links
+// (Windows allows it to administrators and in Developer Mode).
+func blobSymlink(t *testing.T, target, link string) error {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+		t.Skip("this account may not create symbolic links")
+	}
+	return err
+}
+
 func setWindowsBlobTestDACL(t *testing.T, dir, extra string) {
 	t.Helper()
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
