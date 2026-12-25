@@ -216,7 +216,7 @@ async function boot(opts = {}) {
   globalThis.ArkismAssist = () => kit;
   globalThis.ArkismAIChat = {
     button: (o) => { const b = document.createElement("button"); b.className = "ai-chat-btn"; b.type = "button"; b.textContent = o.label || "AI"; b.dock = document.createElement("span"); b.dock.className = "ai-dock"; h.chats.push(o); return b; },
-    field: (input, o) => { const s = document.createElement("span"); s.className = "ai-field"; h.fields.push({ input, o }); return s; }
+    field: (input, o) => { const s = document.createElement("span"); s.className = "ai-field"; s.append(input); h.fields.push({ input, o }); return s; }
   };
   globalThis.ArkismBrand = { mark: (m) => { if (!m || m === "plain") return null; const s = document.createElement("span"); s.className = "brand"; return s; }, kindLabel: (m) => (m === "vision-x" ? "이미지" : m ? "텍스트" : ""), kind: (m) => (m === "vision-x" ? "vision" : "text") };
   globalThis.ArkismPerf = { note() {} };

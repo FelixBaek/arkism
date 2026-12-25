@@ -145,6 +145,7 @@ test("a new workflow is drafted by 노드 짜기 only on the button, can be undo
   assert.equal(h.assists.length, 1);
   assert.deepEqual([...win().querySelectorAll(".g-node.drafted")].map((n) => n.dataset.id).sort(), ["ai1", "sum"]);
   assert.ok(win().querySelector('.g-node[data-id="sum"]').classList.contains("ai"), "AI steps come in as AI 작업 nodes");
+  assert.deepEqual(places(win()), { start: [40, 160], ai1: [310, 160], sum: [565, 160], end: [820, 160] }, "the new step gets its own place, the ones after it make room");
   assert.doesNotMatch(win().textContent, /처음이라면/, "the guide leaves once the graph changed");
   assert.equal(h.btn(win().querySelector(".g-draft"), "되돌리기"), undefined, "no second 되돌리기 menu under the AI line");
   win().querySelector(".g-undo").click(); await h.settle(); // the toolbar's ← takes the draft back
@@ -170,16 +171,42 @@ test("a new workflow is drafted by 노드 짜기 only on the button, can be undo
   h.closeAll();
 });
 
+const places = (win) => Object.fromEntries([...win.querySelectorAll(".g-node")].map((n) => [n.dataset.id, [parseInt(n.style.left, 10), parseInt(n.style.top, 10)]]));
+
+test("노드 짜기 leaves the steps before a new one where they were dragged and puts no step on another", async () => {
+  const h = await boot({ view: "crew" });
+  h.render(); await h.settle();
+  h.btn(document.querySelector("#controls"), "+ 새 워크플로우").click(); await h.settle();
+  const win = () => document.querySelector("dialog.graph-win[open]");
+  const fire = (n, type, x, y) => dom.fire(n, type, { clientX: x, clientY: y, pointerId: 1, button: 0 });
+  fire(win().querySelector('.g-node[data-id="ai1"] .g-node-head'), "pointerdown", 0, 0);
+  fire(window, "pointermove", 20, 300); fire(window, "pointerup", 20, 300);
+  assert.deepEqual(places(win()).ai1, [330, 460]);
+  const step = (id) => ({ id, type: "ai", title: id, config: { goal: id } });
+  h.assistReply = () => ({ status: "done", output: JSON.stringify({ graph: { nodes: [{ id: "start", type: "start" }, step("ai1"), step("a"), step("b"), step("c"), { id: "end", type: "end" }],
+    edges: [["start", "ai1"], ["ai1", "a"], ["ai1", "b"], ["ai1", "c"], ["a", "end"], ["b", "end"], ["c", "end"]].map(([from, to]) => ({ from, to })) } }) });
+  dom.type(win().querySelector("input[aria-label='AI에게 맡길 일']"), "세 갈래로 나눠 줘");
+  h.btn(win(), "노드 짜기").click(); await h.settle();
+  const at = places(win());
+  assert.deepEqual([at.start, at.ai1], [[40, 160], [330, 460]]);
+  assert.deepEqual([at.a, at.b, at.c, at.end], [[585, 460], [585, 650], [585, 840], [840, 460]]);
+  h.closeAll();
+});
+
 test("실행 on a new workflow names it with 저장하고 실행, and a long line makes a short @이름", async () => {
   const h = await boot({ view: "crew" });
   h.render(); await h.settle();
   h.btn(document.querySelector("#controls"), "+ 새 워크플로우").click(); await h.settle();
   const win = () => document.querySelector("dialog.graph-win[open]");
   dom.type(win().querySelector("input[aria-label='AI에게 맡길 일']"), "매일 아침 열린 PR을 모아 요약해서 텔레그램으로 보내 줘");
+  // as the 처음이라면 help says: write the task of the AI step, then press 실행
+  win().querySelector('.g-node[data-id="ai1"]').click(); await h.settle();
+  dom.type(win().querySelector(".g-right input"), "열린 PR을 모아 요약해 줘");
   h.btn(win(), /^실행$/).click(); await h.settle();
   assert.deepEqual(h.askOpts, { okLabel: "저장하고 실행", primary: true });
   const made = h.calls.find((x) => x.method === "POST" && x.url === "/v1/crew" && x.body.crew.type === "workflow");
   assert.equal(made.body.crew.name, "매일 아침 열린 PR을 모아 요약해서 텔레그램으로 보내 줘");
   assert.equal(made.body.crew.handle, "매일아침열린PR을모아", "whole words, about 12 Korean letters");
+  assert.equal(made.body.crew.graph.nodes.find((n) => n.id === "ai1").config.goal, "열린 PR을 모아 요약해 줘");
   h.closeAll();
 });

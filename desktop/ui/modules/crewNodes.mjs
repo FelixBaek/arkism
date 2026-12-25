@@ -36,6 +36,7 @@ export function createCrewNodes(deps) {
       else if (kind === "workflow") i = deps.select([["", "고르세요"], ...deps.workflows().filter((w) => w.id !== deps.ed.rec.id).map((w) => [w.crew.handle, `${deps.alias(w.crew)} · ${w.crew.name}`])], (n.config[key] || "").replace(/^\$/, ""));
       else if (kind === "code" || (kind === "area" && n.type !== "subflow")) i = deps.input(n.config[key], { tag: "textarea", rows: kind === "code" ? 12 : 4, cls: kind === "code" ? "code" : "" });
       else i = deps.input(n.config[key], { placeholder: typeof opt === "string" ? opt : "" });
+      i.dataset.key = key; // the canvas writes a value edited on the card into it (crewEditor cardEdit)
       i.addEventListener("input", () => { n.config[key] = i.value; deps.touch(); });
       i.addEventListener("change", () => {
         n.config[key] = i.value;
