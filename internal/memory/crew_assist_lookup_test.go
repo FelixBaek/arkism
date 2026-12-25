@@ -96,6 +96,32 @@ func TestCrewAssistRequestLookup(t *testing.T) {
 	}
 }
 
+// An @ call whose answer got lost is sent again word for word: it gets the question it asked, in whatever state it
+// is by now, and the question is not asked twice.
+func TestExpertQuestionSentAgainGetsItsRecord(t *testing.T) {
+	f, _ := crewRunFixture(t)
+	in := CrewAssistInput{Scope: scopeA, RequestID: strings.Repeat("c", 32), Assist: CrewAssist{Kind: "try", Expert: "@리뷰어", Prompt: "봐 줘"}}
+	first, err := f.svc.CreateCrewAssist(testCtx, tokEngine, in)
+	if err != nil || first.Duplicate {
+		t.Fatal(first.Duplicate, err)
+	}
+	if _, err := f.svc.FinishCrewAssist(testCtx, tokEngine, first.ID, CrewAssistResult{Scope: scopeA, Status: "done", Output: "봤어요"}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.svc.CreateCrewAssist(testCtx, tokEngine, in)
+	if err != nil || again.ID != first.ID || !again.Duplicate || again.CrewAssist.Output != "봤어요" {
+		t.Fatal("not the record it made", again.ID, again.Duplicate, again.CrewAssist, err)
+	}
+	other := in
+	other.Assist.Prompt = "다른 것도 봐 줘"
+	if _, err := f.svc.CreateCrewAssist(testCtx, tokEngine, other); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "request_id: ") {
+		t.Fatal("another question under the same request_id", err)
+	}
+	if n := len(f.repo.rows(colCrewAssists)); n != 1 {
+		t.Fatal("asked more than once", n)
+	}
+}
+
 func TestPostgresCrewAssistRequestConcurrent(t *testing.T) {
 	p := isolatedPostgres(t)
 	f, _ := crewRunFixture(t)

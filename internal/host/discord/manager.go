@@ -805,6 +805,15 @@ func discordRequestID(botID, guildID, channelID, eventID string) string {
 	return "discord-" + hex.EncodeToString(sum[:])
 }
 
+// assistRequestID is discordRequestID in the form the assist route takes, so that one message asks once.
+func assistRequestID(requestID string) string {
+	sum := strings.TrimPrefix(requestID, "discord-")
+	if len(sum) < 32 {
+		return randHex(16)
+	}
+	return sum[:32]
+}
+
 // start holds a start back when the daily Discord budget is reached and asks in the thread first.
 func (m *Manager) start(b *bot, ps pendingStart) {
 	if limit := m.settings.DailyUSD; limit > 0 {
@@ -878,8 +887,12 @@ func (m *Manager) startRun(b *bot, ps pendingStart) error {
 	run := map[string]any{"crew_id": ps.targetID, "crew_revision": int64(num(rec["revision"])), "trigger": "discord", "status": "running",
 		"input": ps.topic, "nodes": map[string]any{}, "origin": map[string]any{"bot_id": b.cfg.ID, "thread_id": ps.threadID}}
 	if ps.flow {
-		if err := m.requireFlowCapability(ps.targetID); err != nil {
+		direct, err := m.requireFlowCapability(rec)
+		if err != nil {
 			return err
+		}
+		if direct {
+			return m.startAssist(b, ps)
 		}
 		if ps.requestID == "" || ps.userID == "" || ps.eventID == "" {
 			return errors.New("workflow event identity missing")
@@ -918,10 +931,13 @@ func (m *Manager) startAssist(b *bot, ps pendingStart) error {
 		return errors.New("agent not found")
 	}
 	c := body(rec, "crew")
-	out, err := m.api.Post("/v1/crew/assists", map[string]any{"scope": host.Scope(), "request_id": randHex(16),
+	out, err := m.api.Post("/v1/crew/assists", map[string]any{"scope": host.Scope(), "request_id": assistRequestID(ps.requestID),
 		"assist": map[string]any{"kind": "try", "expert": str(c["handle"]), "prompt": ps.topic}})
 	if err != nil {
 		return err
+	}
+	if out["duplicate"] == true {
+		return nil // this message came twice; its question is followed already
 	}
 	m.st.Jobs = append(m.st.Jobs, job{Kind: "assist", ID: str(out["id"]), BotID: b.cfg.ID, ChannelID: ps.threadID, Who: str(c["name"]), Since: m.now()})
 	return nil

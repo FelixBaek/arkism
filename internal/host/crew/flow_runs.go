@@ -3,6 +3,7 @@ package crew
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,22 +32,28 @@ func startRunNodes(c map[string]any, handle string, flow bool) (map[string]any, 
 
 // Capabilities describe the current server/compiler boundary. A failed or old
 // capability endpoint must not silently start through a less constrained path.
-func requireFlowCapabilities(id string) error {
+// direct is true for an expert whose own agent-runner connection is all that
+// keeps it off the FLOW path: a direct question runs on that connection, and
+// nowhere else (guide/agent-backends.md).
+func requireFlowCapabilities(id string, part map[string]any) (direct bool, err error) {
 	if !runIDRe.MatchString(id) {
-		return crewErr("FLOW 작업 id가 올바르지 않아요")
+		return false, crewErr("FLOW 작업 id가 올바르지 않아요")
 	}
 	capability, err := apiGet("/v1/flow/capabilities/"+pyQuote(id, "")+"?"+scopeQuery(), 15*time.Second)
 	if err != nil {
-		return apiErr(err)
+		return false, apiErr(err)
 	}
 	if capability["supported"] == true {
-		return nil
+		return false, nil
 	}
 	unsupported := stringList(capability["unsupported"])
-	if len(unsupported) > 0 {
-		return crewErr(fmt.Sprintf("이 FLOW 실행 경로에서 지원하지 않는 설정: %s. 기존 설정은 보존했어요", strings.Join(unsupported, ", ")))
+	if c := obj(part["crew"]); c["type"] == "agent" && !truthy(c["workflow"]) && slices.Equal(unsupported, []string{pyStr(part["id"]) + ":backend"}) {
+		return true, nil
 	}
-	return crewErr("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요. 기존 설정은 보존했어요")
+	if len(unsupported) > 0 {
+		return false, crewErr(fmt.Sprintf("이 FLOW 실행 경로에서 지원하지 않는 설정: %s. 기존 설정은 보존했어요", strings.Join(unsupported, ", ")))
+	}
+	return false, crewErr("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요. 기존 설정은 보존했어요")
 }
 
 // Child waits carry the durable child link and observed decision revision.
@@ -106,16 +113,7 @@ func waitWorkflow(id, kind string, wait float64) (map[string]any, error) {
 			v["terminal"] = in([]string{"succeeded", "failed", "stopped", "partial"}, pyStr(v["status"]))
 			return v
 		}
-		a := obj(rec["crew_assist"])
-		status := map[string]string{"done": "succeeded", "failed": "failed"}[pyStr(a["status"])]
-		if status == "" {
-			status = "running"
-		}
-		summary := pyStr(getOr(a, "output", ""))
-		if status == "failed" {
-			summary = pyStr(getOr(a, "error", ""))
-		}
-		return map[string]any{"run_id": id, "run_kind": kind, "status": status, "terminal": status != "running", "summary": summary, "result": summary, "waiting": nil}
+		return assistView(id, rec)
 	})
 }
 

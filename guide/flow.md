@@ -56,6 +56,8 @@ Arkism MCP가 연결된 활성 대화에서 `@리서치 조사할 주제`처럼 
 
 `run_kind`는 `workflow`, `assist`, `meeting`을 구별합니다. 기존 전문가·팀 실행은 시작 중복 방지를 지원하지 않는 경로가 있으므로 `idempotency_supported`를 확인하고 응답 불명 상태에서 무조건 다시 시작하지 않습니다. `cancel_workflow`는 기존 assist·meeting·`$워크플로우` 실행을 지원하지 않습니다. `cancel_requested=true`만으로 중단됐다고 표시하지 않으며 실제 종료 결과를 확인합니다.
 
+외부 실행기 연결에서 일하는 전문가([agent-backends.md](agent-backends.md))를 `@이름`으로 부르면 그 실행기에 바로 묻습니다. 이때 `run_kind`는 `assist`이고, 같은 `request_id`로 다시 부르면 새로 묻지 않고 처음 질문을 돌려줍니다.
+
 ### 앱과 채널의 지원 범위
 
 | 경로 | 현재 범위 |

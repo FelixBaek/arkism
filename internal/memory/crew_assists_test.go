@@ -194,6 +194,24 @@ func TestCrewAgentBackendField(t *testing.T) {
 	}
 }
 
+// The host and the Discord bot send an @ call as a direct question when the expert's own connection is the one thing
+// the FLOW path cannot do, so they read this answer word for word.
+func TestFlowCapabilitiesNameAnExpertsConnection(t *testing.T) {
+	f, _ := crewRunFixture(t)
+	for backend, want := range map[string]string{"lab-runner": "backend", "local": "", "": ""} {
+		a := crewAgent("리서치"+backend, "리서치"+backend)
+		a.Backend = backend
+		r := f.crew(a)
+		got, err := f.svc.FlowCapabilities(testCtx, f.human, scopeA, r.ID)
+		if want != "" {
+			want = r.ID + ":" + want
+		}
+		if err != nil || strings.Join(got.Unsupported, ",") != want || got.Supported != (want == "") {
+			t.Fatalf("%q: %+v %v", backend, got, err)
+		}
+	}
+}
+
 // A workflow step's node keeps the external runner's trace under the same rules as an @call's: names and ids only.
 func TestCrewRunNodeBackendTrace(t *testing.T) {
 	n := CrewRunNode{Status: "done", Backend: &CrewAssistTrace{Backend: "lab-runner", TaskID: "t-1", State: "succeeded", NotApplied: []string{"cwd"}, Usage: "unknown"}}
