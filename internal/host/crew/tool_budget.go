@@ -1,7 +1,7 @@
 package crew
 
 import (
-	"bufio"
+	"cmp"
 	"encoding/json"
 	"strings"
 
@@ -10,18 +10,23 @@ import (
 
 const toolCallCap = crewrun.ToolCallLimit
 
+// cliEventError is the failure the event stream shows and the exit code does not. A CLI that failed keeps its own
+// reason: a crash or a time-out cuts the stream, and "the count is unknown" would hide that. A line of an unknown kind
+// only makes the count incomplete: the answer of a CLI that finished is used.
 func cliEventError(counted bool, calls toolUsage, failed bool, code int) string {
-	if !counted {
+	switch {
+	case !counted:
 		return ""
-	}
-	if calls.Exceeded {
+	case calls.Exceeded:
 		return "tool_call_limit_exceeded"
-	}
-	if !calls.Complete {
-		return "tool_call_count_unknown"
-	}
-	if failed && code == 0 {
+	case code != 0:
+		return ""
+	case failed && calls.problem != "":
+		return "cli_run_failed: " + calls.problem
+	case failed:
 		return "cli_run_failed"
+	case !calls.finished:
+		return "tool_call_count_unknown"
 	}
 	return ""
 }
@@ -30,13 +35,14 @@ func cliEventError(counted bool, calls toolUsage, failed bool, code int) string 
 // The owner allows post-run enforcement when a CLI cannot cap individual calls.
 // Raw events and tool arguments never become run metadata.
 type toolUsage struct {
-	Protocol        string `json:"protocol"`
-	Limit           int    `json:"limit"`
-	ObservedCalls   int    `json:"observed_calls"`
-	Complete        bool   `json:"complete"`
-	Exceeded        bool   `json:"exceeded"`
-	Enforcement     string `json:"enforcement"`
-	responseStarted bool
+	Protocol      string `json:"protocol"`
+	Limit         int    `json:"limit"`
+	ObservedCalls int    `json:"observed_calls"`
+	Complete      bool   `json:"complete"`
+	Exceeded      bool   `json:"exceeded"`
+	Enforcement   string `json:"enforcement"`
+	finished      bool   // the CLI's closing event was read, so it is the whole answer
+	problem       string // the last line the CLI itself gave as the reason it failed
 }
 
 func supportsToolEvents(cli string) bool {
@@ -57,24 +63,21 @@ func toolEventCommand(argv []string, cli string) ([]string, bool) {
 }
 
 type toolEventReader struct {
-	usage    toolUsage
-	seen     map[string]bool
-	terminal bool
-	invalid  bool
-	answer   string
-	failure  bool
+	usage   toolUsage
+	seen    map[string]bool
+	invalid bool
+	answer  string
+	failure bool
 }
 
 func readToolEvents(raw, cli string) (string, toolUsage, bool) {
 	r := toolEventReader{usage: toolUsage{Protocol: "crew-tool-calls-v1", Limit: toolCallCap, Enforcement: "post_run"}, seen: map[string]bool{}}
-	s := bufio.NewScanner(strings.NewReader(raw))
-	s.Buffer(make([]byte, 4096), 8<<20)
-	for s.Scan() {
-		if strings.TrimSpace(s.Text()) == "" {
+	for line := range strings.Lines(raw) { // of any length: a line can hold the files a tool read
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		var event map[string]any
-		if json.Unmarshal(s.Bytes(), &event) != nil {
+		if json.Unmarshal([]byte(line), &event) != nil {
 			r.invalid = true
 			continue
 		}
@@ -84,7 +87,7 @@ func readToolEvents(raw, cli string) (string, toolUsage, bool) {
 			r.claude(event)
 		}
 	}
-	r.usage.Complete = r.terminal && !r.invalid && s.Err() == nil
+	r.usage.Complete = r.usage.finished && !r.invalid
 	r.usage.Exceeded = r.usage.ObservedCalls > r.usage.Limit
 	return r.answer, r.usage, r.failure
 }
@@ -118,8 +121,7 @@ func (r *toolEventReader) claude(event map[string]any) {
 				}
 				r.call(sOr(event["parent_tool_use_id"]) + "/" + id)
 			case "text", "thinking", "redacted_thinking":
-				if block["type"] == "text" && sOr(block["text"]) != "" {
-					r.usage.responseStarted = true
+				if block["type"] == "text" {
 					r.answer += sOr(block["text"])
 				}
 			default:
@@ -127,16 +129,33 @@ func (r *toolEventReader) claude(event map[string]any) {
 			}
 		}
 	case "result":
-		r.terminal = true
+		r.usage.finished = true
 		r.answer = sOr(event["result"])
-		r.usage.responseStarted = r.usage.responseStarted || r.answer != ""
-		r.failure = event["is_error"] == true || event["subtype"] != "success"
+		if r.failure = event["is_error"] == true || event["subtype"] != "success"; r.failure {
+			r.usage.problem = lastLine(cmp.Or(r.answer, strings.Join(stringList(event["errors"]), "\n"), namedFailure(sOr(event["subtype"]))))
+		}
 	case "system", "user", "rate_limit_event":
 		// Usage/permission diagnostics do not contain assistant invocations.
 	default:
 		// A new event format needs review before claiming a complete count.
 		r.invalid = true
 	}
+}
+
+// namedFailure is a result subtype that says why the run ended (error_max_turns); the general ones say nothing.
+func namedFailure(subtype string) string {
+	if in([]string{"success", "error_during_execution"}, subtype) {
+		return ""
+	}
+	return subtype
+}
+
+func lastLine(text string) string {
+	lines := pySplitlines(strings.TrimSpace(text))
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 type toolChainBudget struct {
@@ -171,7 +190,6 @@ func (r *toolEventReader) codex(event map[string]any) {
 		case "command_execution", "file_change", "mcp_tool_call", "web_search":
 			r.call(sOr(item["id"]))
 		case "agent_message":
-			r.usage.responseStarted = r.usage.responseStarted || sOr(item["text"]) != ""
 			if event["type"] == "item.completed" {
 				r.answer = sOr(item["text"])
 			}
@@ -180,8 +198,10 @@ func (r *toolEventReader) codex(event map[string]any) {
 			r.invalid = true
 		}
 	case "turn.completed", "turn.failed":
-		r.terminal = true
-		r.failure = event["type"] == "turn.failed"
+		r.usage.finished = true
+		if r.failure = event["type"] == "turn.failed"; r.failure {
+			r.usage.problem = lastLine(sOr(obj(event["error"])["message"]))
+		}
 	case "thread.started", "turn.started", "error":
 	default:
 		r.invalid = true
@@ -206,18 +226,15 @@ func (b *toolChainBudget) exhausted(res map[string]any) bool {
 	return true
 }
 
+// runnerTerminal says why a failed attempt must not be followed by another one: the calls are used up or cannot be
+// counted, or the step may already have changed something. A step that only reads goes on to its next model after any
+// other failure, also with half an answer or a cut event stream; the calls it was seen to make count (toolChainBudget).
 func runnerTerminal(spec, res map[string]any, free bool) string {
 	if res["ok"] == true {
 		return ""
 	}
 	if stop := toolBudgetStop(res); stop != "" {
 		return stop
-	}
-	if usage, ok := res["tool_usage"].(toolUsage); ok && usage.responseStarted {
-		return "response_started"
-	}
-	if usage, ok := res["tool_usage"].(toolUsage); ok && usage.Enforcement == "post_run" && !usage.Complete && res["error"] != "cli_not_found" {
-		return "tool_call_count_unknown"
 	}
 	if !free && mayHaveChanged(spec, res) {
 		return "effect_unknown"

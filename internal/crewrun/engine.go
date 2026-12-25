@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,8 +25,9 @@ import (
 // branch the source took ("yes"/"no" for condition, "approve"/"reject" for
 // approval). A decided node runs if at least one incoming edge is followed,
 // otherwise it is skipped; nodes without incoming edges are roots and get the
-// trigger input. A node with one followed edge gets that source's output; with
-// several (and always for merge) it gets an object keyed by source node id.
+// trigger input. A node with one followed edge gets that source's output (after
+// an approval: what was approved, see handed); with several (and always for
+// merge) it gets an object keyed by source node id.
 // Nodes whose config "access" is "read" run together with other ready read
 // nodes; every other node runs alone.
 //
@@ -253,6 +255,7 @@ func (e *Engine) Drive(ctx context.Context, id string) (err error) {
 	if terminal(run.State.Status) {
 		return nil
 	}
+	ctx = e.originContext(ctx, run)
 	var flow *flowExecution
 	if run.State.InvocationMode == "flow" {
 		run, flow, err = e.beginFlow(ctx, run)
@@ -293,6 +296,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	}
 	x.item = it
 	x.index(g)
+	x.loadBudget()
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
 		t := e.now().UTC().Add(time.Duration(l.MaxMinutes) * time.Minute).Truncate(time.Millisecond)
@@ -327,6 +331,9 @@ type runExec struct {
 	back  map[string][]Edge // back edges (max > 0) by source
 	// traced: this run's end was already handed to recordFinished
 	traced bool
+	// spent is the run's estimated cost so far; budgetOK: a person let it go over a money limit (run_budget.go)
+	spent    float64
+	budgetOK bool
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent
@@ -595,13 +602,79 @@ func (x *runExec) inputFor(id string) any {
 		return decodeStored(x.run.State.Input)
 	}
 	if len(sources) == 1 && x.nodes[id].Type != "merge" {
-		return decodeStored(x.state(sources[0]).Output)
+		return x.handed(sources[0])
 	}
 	m := map[string]any{}
 	for _, s := range sources {
-		m[s] = decodeStored(x.state(s).Output)
+		m[s] = x.handed(s)
+		if a, ok := m[s].(approvedInput); ok && x.beside(s, sources) {
+			m[s] = a.said // the approved value is in this join already
+		}
 	}
 	return m
+}
+
+// handed is what a finished node gives the nodes after it: its output, but an approval gives what the person
+// approved. That is the approval's own input, unchanged since: a source that runs again makes it ask again
+// (followBack). A condition and a wait pass it on.
+func (x *runExec) handed(id string) any {
+	st := x.state(id)
+	out := decodeStored(st.Output)
+	switch x.nodes[id].Type {
+	case "approval":
+		said, _ := out.(map[string]any)
+		v := approvedValue(x.inputFor(id))
+		if text := textOf(v); st.Port == "approve" && text != "" && text != "{}" { // else there was nothing to approve
+			return approvedInput{v, said}
+		}
+	case "condition", "wait":
+		if in, ok := x.inputFor(id).(approvedInput); ok {
+			return in
+		}
+	}
+	return out
+}
+
+// beside tells whether every source the node followed is one of these.
+func (x *runExec) beside(id string, sources []string) bool {
+	_, _, from := x.decided(id)
+	return len(from) > 0 && !slices.ContainsFunc(from, func(s string) bool { return !slices.Contains(sources, s) })
+}
+
+// approvedInput is an approved value with the person's {approved, note}. As text it is the value; by path both can
+// be read; as JSON (a script's stdin, a stored output) it is one object, with a value that is no object as "output".
+type approvedInput struct {
+	value any
+	said  map[string]any
+}
+
+func (a approvedInput) at(key string) any {
+	if v, ok := a.said[key]; ok {
+		return v
+	}
+	if _, object := a.value.(map[string]any); !object && key == "output" {
+		return a.value
+	}
+	return walkPath(a.value, []string{key})
+}
+
+func (a approvedInput) MarshalJSON() ([]byte, error) {
+	m := map[string]any{}
+	if v, ok := a.value.(map[string]any); ok {
+		maps.Copy(m, v)
+	} else {
+		m["output"] = a.value
+	}
+	maps.Copy(m, a.said)
+	return json.Marshal(m)
+}
+
+// approvedValue is the value itself, without the person's words when it carries them.
+func approvedValue(v any) any {
+	if a, ok := v.(approvedInput); ok {
+		return a.value
+	}
+	return v
 }
 
 // startLocked marks a batch running and returns each node's input.
@@ -782,7 +855,7 @@ func (x *runExec) lastSummary() string {
 	}
 	for i := len(x.order) - 1; i >= 0; i-- {
 		if st := x.state(x.order[i]); st.Status == "done" && st.Output != "" {
-			return summaryOf(decodeStored(st.Output))
+			return summaryOf(x.handed(x.order[i]))
 		}
 	}
 	return ""
@@ -797,6 +870,7 @@ type result struct {
 	summary string
 	also    map[string]any // other nodes finished by this one (loop body)
 	tokens  int64          // AI tokens the node used
+	cost    float64        // their estimated price
 	trace   map[string]any // agent-runner trace of a step on a connection
 }
 
@@ -828,6 +902,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 	if res.trace != nil {
 		st.Backend = res.trace
 	}
+	x.spent += res.cost
 	switch {
 	case err != nil:
 		st.Status, st.Error = "failed", clip(errText(err), 500)
@@ -836,12 +911,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			x.closeRun("failed", strings.TrimSpace(n.Title+" "+st.Error))
 		}
 	case res.wait != nil && open:
-		st.Status = "waiting"
-		res.wait.NodeID = id
-		x.run.State.Status, x.run.State.Waiting = "waiting", res.wait
-		if res.wait.Kind == "approval" {
-			x.progress("approval", "확인이 필요해요: "+cmp.Or(res.wait.Question, x.title(id)))
-		}
+		x.waitLocked(id, res.wait)
 	case res.wait != nil:
 		st.Status = "skipped"
 	default:
@@ -864,6 +934,21 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 		}
 	}
 	return x.saveLocked(ctx, id)
+}
+
+// waitLocked parks the run on a step. When another step of this turn is asking already, this one starts again after
+// the answer.
+func (x *runExec) waitLocked(id string, w *Waiting) {
+	st := x.state(id)
+	if x.run.State.Status == "waiting" {
+		st.Status, st.StartedAt, st.Runs = "pending", nil, max(0, st.Runs-1)
+		return
+	}
+	st.Status, w.NodeID = "waiting", id
+	x.run.State.Status, x.run.State.Waiting = "waiting", w
+	if w.Kind == "approval" || w.Kind == "budget" {
+		x.progress("approval", "확인이 필요해요: "+cmp.Or(w.Question, x.title(id)))
+	}
 }
 
 func errText(err error) string {
@@ -917,8 +1002,11 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 			x.closeRun("stopped", "예산을 넘어 사람이 멈췄어요")
 			return false, x.saveLocked(ctx, w.NodeID)
 		}
-		st.Status, x.run.State.Status = "pending", "running"
-		return true, x.saveLocked(ctx, w.NodeID)
+		// The step starts again under the same number. Only that start is stored: the server drops the decision of a
+		// step stored as pending.
+		x.budgetOK = true
+		st.Status, st.StartedAt, st.Runs, x.run.State.Status = "pending", nil, max(0, st.Runs-1), "running"
+		return true, nil
 	case "wait":
 		if w.ResumeAt != nil && now.Before(*w.ResumeAt) {
 			return false, nil
@@ -1000,6 +1088,7 @@ func clip(s string, n int) string {
 
 // summaryOf is a value as summary text: an AI node's answer, else textOf.
 func summaryOf(v any) string {
+	v = approvedValue(v)
 	if m, ok := v.(map[string]any); ok {
 		if s, ok := m["output"].(string); ok {
 			return s
@@ -1010,6 +1099,7 @@ func summaryOf(v any) string {
 
 // textOf is a value as text: a string as is, anything else as JSON.
 func textOf(v any) string {
+	v = approvedValue(v)
 	if s, ok := v.(string); ok {
 		return s
 	}

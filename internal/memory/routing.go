@@ -191,7 +191,7 @@ func validRoutingOrigin(o *RoutingOrigin) bool {
 		return false
 	}
 	return slices.Contains(routingOriginKinds, o.Kind) && (o.NodeID == "" || validRunLabel(o.NodeID, 40)) &&
-		(o.Trigger == "" || slices.Contains(crewRunTriggers, o.Trigger))
+		(o.Trigger == "" || slices.Contains(crewRunTriggers, o.Trigger) || slices.Contains(crewMeetingTriggers, o.Trigger))
 }
 
 func defaultRouting() Routing {

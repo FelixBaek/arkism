@@ -30,12 +30,12 @@ func TestToolBudgetRunnerProcess(t *testing.T) {
 		os.Exit(93)
 	}
 	answer := map[string]any{"ok": false, "model": s.Model, "error": "failed"}
-	if strings.HasPrefix(s.Task, "count:") {
-		n, err := strconv.Atoi(strings.TrimPrefix(s.Task, "count:"))
+	if kind, calls, ok := strings.Cut(s.Task, ":"); ok { // "count": it failed; "cut": it crashed, so the count is a lower bound
+		n, err := strconv.Atoi(calls)
 		if err != nil {
 			os.Exit(95)
 		}
-		answer["tool_usage"] = aiToolUsage{Protocol: "crew-tool-calls-v1", Limit: ToolCallLimit, ObservedCalls: n, Complete: true, Enforcement: "post_run"}
+		answer["tool_usage"] = aiToolUsage{Protocol: "crew-tool-calls-v1", Limit: ToolCallLimit, ObservedCalls: n, Complete: kind == "count", Enforcement: "post_run"}
 	} else if s.Task == "slow" {
 		time.Sleep(5 * time.Second)
 	} else if s.Access == "read" {
@@ -72,13 +72,15 @@ func TestToolBudgetWorkflowRetryAndFallbackShareCalls(t *testing.T) {
 		{"fallback exhausted", 50, 0, 1, "tool_call_limit_reached"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			log := filepath.Join(t.TempDir(), "calls")
-			t.Setenv("ARKISM_TEST_TOOL_CALL_LOG", log)
-			e := &Engine{Runner: []string{os.Args[0], "-test.run=^TestToolBudgetRunnerProcess$", "--"}}
-			answer, err := e.callWithFallback(context.Background(), aiSpec{Model: "original", Task: "count:" + strconv.Itoa(tc.calls), Access: "read"}, "replacement", 5*time.Second, tc.retries)
-			calls, readErr := os.ReadFile(log)
-			if err == nil || readErr != nil || len(strings.Fields(string(calls))) != tc.dispatches || answer.Stopped != tc.stop || answer.ToolUsage == nil || answer.ToolUsage.ObservedCalls != tc.calls*tc.dispatches {
-				t.Fatalf("shared budget bypassed: calls=%q answer=%+v err=%v read=%v", calls, answer, err, readErr)
+			for _, kind := range []string{"count", "cut"} {
+				log := filepath.Join(t.TempDir(), "calls")
+				t.Setenv("ARKISM_TEST_TOOL_CALL_LOG", log)
+				e := &Engine{Runner: []string{os.Args[0], "-test.run=^TestToolBudgetRunnerProcess$", "--"}}
+				answer, err := e.callWithFallback(context.Background(), aiSpec{Model: "original", Task: kind + ":" + strconv.Itoa(tc.calls), Access: "read"}, "replacement", 5*time.Second, tc.retries)
+				calls, readErr := os.ReadFile(log)
+				if err == nil || readErr != nil || len(strings.Fields(string(calls))) != tc.dispatches || answer.Stopped != tc.stop || answer.ToolUsage == nil || answer.ToolUsage.ObservedCalls != tc.calls*tc.dispatches || answer.ToolUsage.Complete != (kind == "count") {
+					t.Fatalf("%s: shared budget bypassed: calls=%q answer=%+v err=%v read=%v", kind, calls, answer, err, readErr)
+				}
 			}
 		})
 	}

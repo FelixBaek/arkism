@@ -969,6 +969,10 @@ func fakeRunner() {
 	case strings.Contains(s.Task, "FAIL"):
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "모델 CLI가 없어요"})
 		return
+	case strings.Contains(s.Task, "BUSY") && s.Model == "opus": // a read-only step whose CLI stopped halfway
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "exit_1: You've hit your limit",
+			"tool_usage": map[string]any{"protocol": "crew-tool-calls-v1", "limit": 50, "observed_calls": 10, "complete": false, "enforcement": "post_run"}})
+		return
 	case strings.Contains(s.Task, "하위 작업으로 나눠"):
 		out = `계획: [{"worker":"조사원","task":"A 조사"},{"worker":"작성자","task":"B 쓰기"},{"worker":"없는이","task":"C"}]`
 	case strings.Contains(s.Task, "하위 작업 결과"):
@@ -1110,6 +1114,53 @@ func TestCollabPlansRunsWorkersAndSumsUp(t *testing.T) {
 	if len(s) != 4 || !s[0].Once || !strings.Contains(s[0].Task, "최대 2개") || s[1].Instructions != "조사한다\n\n울타리: 읽기만" && s[2].Instructions != "조사한다\n\n울타리: 읽기만" ||
 		!strings.Contains(s[3].Task, "하위 작업 결과") || !strings.HasSuffix(s[3].Task, "골라 적어: done, more") {
 		t.Fatalf("collab specs %+v", s)
+	}
+}
+
+// The fallback model of the step, its expert or the workflow does the step when the first model cannot; without one
+// the step says why it failed.
+func TestFallbackModelDoesTheStep(t *testing.T) {
+	line := func(n Node) *Graph {
+		return &Graph{Nodes: []Node{node("start", "start"), n, node("end", "end")}, Edges: []Edge{edge("start", n.ID), edge(n.ID, "end")}}
+	}
+	busy := func(typ string, kv ...string) Node {
+		return node("a", typ, append([]string{"goal", "BUSY", "prompt", "BUSY", "access", "read"}, kv...)...)
+	}
+	expert := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "opus", FallbackModel: "sonnet"}}
+	own := wf("own", line(busy("ai", "model", "opus", "fallback_model", "sonnet")))
+	once := wf("once", line(busy("ai_once", "model", "opus", "fallback_model", "sonnet")))
+	who := wf("who", line(busy("expert", "expert", "ex")))
+	whole := wf("whole", line(busy("ai")))
+	whole.Crew.Model, whole.Crew.FallbackModel = "opus", "sonnet"
+	none := wf("none", line(busy("ai", "model", "opus")))
+	e := testEngine(t, newFakeStore(expert, own, once, who, whole, none))
+	for _, id := range []string{"own", "once", "who", "whole"} {
+		log := fakeAI(t, e)
+		r := runOnce(t, e, id, "주제")
+		got := specs(t, log)
+		if r.State.Status != "succeeded" || len(got) != 2 || got[0].Model != "opus" || got[1].Model != "sonnet" || got[0].Task != got[1].Task {
+			t.Errorf("%s: %s %q, %d calls", id, r.State.Status, r.State.Nodes["a"].Error, len(got))
+		}
+	}
+	if r := runOnce(t, e, "none", "주제"); r.State.Status != "failed" || r.State.Nodes["a"].Error != "ai_failed: exit_1: You've hit your limit" {
+		t.Errorf("no fallback: %s %q", r.State.Status, r.State.Nodes["a"].Error)
+	}
+}
+
+// Working together, every part of the step (the plan, a worker, the sum) may go to the fallback model.
+func TestFallbackModelInACollaboration(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("team", "ai", "collab", "on", "workers", `[{"name":"조사원"}]`, "max_workers", "1",
+		"access", "read", "model", "opus", "fallback_model", "sonnet", "goal", "BUSY")}, Edges: []Edge{edge("start", "team")}}
+	e := testEngine(t, newFakeStore(wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", "주제")
+	models := []string{}
+	for _, s := range specs(t, log) {
+		models = append(models, s.Model)
+	}
+	// The fake's plan gives the worker a task that does not say BUSY.
+	if r.State.Status != "succeeded" || strings.Join(models, " ") != "opus sonnet opus opus sonnet" {
+		t.Fatal(r.State.Status, r.State.Nodes["team"].Error, models)
 	}
 }
 
@@ -1322,6 +1373,114 @@ func TestSharedStateReadsAnyFinishedNode(t *testing.T) {
 	}
 }
 
+// decideAndDrive answers the approval "ok" and runs on.
+func decideAndDrive(t *testing.T, e *Engine, fs *fakeStore, r Run, approve bool) Run {
+	t.Helper()
+	fs.decide(t, r.ID, "ok", approve)
+	if err := e.Drive(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := fs.GetRun(context.Background(), r.ID)
+	return got
+}
+
+// What a person approved is what the step after the approval works with; {approved, note} stays readable.
+func TestApprovedDraftReachesTheNextStep(t *testing.T) {
+	var posted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		posted = append(posted, string(b))
+	}))
+	defer srv.Close()
+	draft := func(out string) Node { return node("draft", "code", "lang", "sh", "code", "cat <<'E'\n"+out+"\nE") }
+	post := node("post", "http", "url", srv.URL, "headers", "Content-Type: text/plain", "body", "[{{in}}] {{in.output}} / {{in.note}} / {{in.approved}}")
+	line := func(steps ...Node) *Graph {
+		g := &Graph{Nodes: append([]Node{node("start", "start")}, steps...)}
+		for i := 1; i < len(g.Nodes); i++ {
+			g.Edges = append(g.Edges, edge(g.Nodes[i-1].ID, g.Nodes[i].ID))
+		}
+		return g
+	}
+	ok := node("ok", "approval", "question", "{{in}}")
+	for name, c := range map[string]struct {
+		g    *Graph
+		want string
+	}{
+		"object":      {line(draft(`{"output":"초안","v":1}`), ok, post), `[{"output":"초안","v":1}] 초안 / ok / true`},
+		"text":        {line(draft("초안"), ok, post), `[초안] 초안 / ok / true`},
+		"list":        {line(draft(`[1,2]`), ok, post), `[[1,2]] [1,2] / ok / true`},
+		"passed on":   {line(draft("초안"), ok, node("late", "wait", "duration", "0s"), node("yes", "condition", "expr", "in.approved and in.output == '초안'"), post), `[초안] 초안 / ok / true`},
+		"script":      {line(draft("초안"), ok, node("cat", "code", "lang", "sh", "code", "cat"), post), `[{"approved":true,"note":"ok","output":"초안"}] 초안 / ok / true`},
+		"nothing":     {line(ok, post), `[{"approved":true,"note":"ok"}]  / ok / true`},
+		"asked twice": {line(draft("초안"), node("first", "approval"), ok, post), `[초안] 초안 / ok / true`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			posted = nil
+			fs := newFakeStore(wf("auto", c.g))
+			e := testEngine(t, fs)
+			r := runOnce(t, e, "auto", nil)
+			if name == "asked twice" {
+				fs.decide(t, r.ID, "first", true)
+				if err := e.Drive(context.Background(), r.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r = decideAndDrive(t, e, fs, r, true)
+			if r.State.Status != "succeeded" || len(posted) != 1 || posted[0] != c.want {
+				t.Fatalf("%s %v posted %q, want %q", r.State.Status, statuses(r), posted, c.want)
+			}
+			if got := r.State.Nodes["ok"].Output; got != `{"approved":true,"note":"ok"}` {
+				t.Fatalf("the approval's own output changed: %s", got)
+			}
+		})
+	}
+}
+
+// A refused draft must not look like a result, and a join that already holds the draft keeps its shape.
+func TestApprovalRefusedOrJoined(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("draft", "code", "lang", "sh", "code", "echo 초안"), node("ok", "approval"), node("end", "end", "summary", "{{in}}")},
+		Edges: []Edge{edge("start", "draft"), edge("draft", "ok"), edge("ok", "end", "reject")}}
+	fs := newFakeStore(wf("no", g), wf("both", &Graph{Nodes: g.Nodes, Edges: []Edge{edge("start", "draft"), edge("draft", "ok"), edge("ok", "end", "approve"), edge("draft", "end")}}))
+	e := testEngine(t, fs)
+	if r := decideAndDrive(t, e, fs, runOnce(t, e, "no", nil), false); r.State.Summary != `{"approved":false,"note":"ok"}` {
+		t.Fatalf("refused: %q", r.State.Summary)
+	}
+	if r := decideAndDrive(t, e, fs, runOnce(t, e, "both", nil), true); r.State.Summary != `{"draft":"초안","ok":{"approved":true,"note":"ok"}}` {
+		t.Fatalf("joined: %q", r.State.Summary)
+	}
+}
+
+// AI and expert steps read the run's shared state like every other step, once: text from outside that looks like
+// a placeholder stays text, and it never picks the model.
+func TestSharedStateReachesAIAndExpertSteps(t *testing.T) {
+	const ask = "A question={{trigger.request}} value={{nodes.c.v}}"
+	expert := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Model: "deepseek-v4", Instructions: "출처를 확인한다."}}
+	g := &Graph{
+		Nodes: []Node{node("start", "start"), node("c", "code", "lang", "sh", "code", `echo '{"v":"42"}'`),
+			node("ai", "ai", "goal", ask, "cwd", "{{trigger.dir}}"), node("once", "ai_once", "prompt", ask, "model", "{{trigger.request}}"),
+			node("who", "expert", "expert", "ex1", "goal", ask+" {{in.model}}"), node("end", "end")},
+		Edges: []Edge{edge("start", "c"), edge("c", "ai"), edge("ai", "once"), edge("once", "who"), edge("who", "end")},
+	}
+	e := testEngine(t, newFakeStore(expert, wf("auto", g)))
+	log, dir := fakeAI(t, e), t.TempDir()
+	r := runOnce(t, e, "auto", map[string]any{"request": "환율? {{in}} {{nodes.c.v}} {{input}}", "dir": dir})
+	got := specs(t, log)
+	if r.State.Status != "succeeded" || len(got) != 3 {
+		t.Fatalf("run %s %v, %d calls", r.State.Status, statuses(r), len(got))
+	}
+	const want = "A question=환율? {{in}} {{nodes.c.v}} {{input}} value=42"
+	// A goal without {{input}} gets the step before it added, whatever the text from outside says.
+	if got[0].Task != want+"\n\nInput from the previous step:\n"+`{"v":"42"}` || got[0].CWD != dir {
+		t.Fatalf("ai step: %q in %q", got[0].Task, got[0].CWD)
+	}
+	if !strings.HasPrefix(got[1].Task, want+"\n\nInput from the previous step:\n") || got[1].Model != "{{trigger.request}}" {
+		t.Fatalf("ai_once step: %q on %q", got[1].Task, got[1].Model)
+	}
+	if got[2].Task != want+" {{trigger.request}}" {
+		t.Fatalf("expert step: %q", got[2].Task)
+	}
+}
+
 func TestTestRunFakesOutsideSteps(t *testing.T) {
 	g := &Graph{
 		Nodes: []Node{node("start", "start"), node("ask", "ai_once", "prompt", "hi"), node("w", "code", "lang", "sh", "code", "exit 9"),
@@ -1347,6 +1506,7 @@ func TestTestRunFakesOutsideSteps(t *testing.T) {
 }
 
 func TestTaskTextAddsPreviousResult(t *testing.T) {
+	taskText := (&runExec{}).taskText
 	if got := taskText("요약해 줘", "본문"); got != "요약해 줘\n\nInput from the previous step:\n본문" {
 		t.Fatalf("plain goal: %q", got)
 	}
