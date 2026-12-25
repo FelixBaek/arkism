@@ -5,6 +5,12 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
+- Tools › MCP can add a server that needs a key or token: a header for an address (Authorization: Bearer unless
+  another name is given), an environment variable for a program. The server keeps the key in memory for up to ten
+  minutes and hands it to the host once; it is written only into the agents' own config files. The request shows
+  the name of the header or variable, never the value. New servers start on the agents found on the host.
+- OpenCode's MCP servers are read from `opencode.jsonc` when there is no `opencode.json`, so a connected server no
+  longer shows as off.
 - The browser screens (`/app/`) show "Sign in with Google", or a work account for another OpenID Connect provider,
   when person sign-in is on and the page is on https. Pasting an access token still works. `POST /v1/auth/oidc` also
   returns the workspace and project to open.
