@@ -30,6 +30,7 @@
 
 6. `/srv/arkism/bin/arkism connect-info`가 접속 정보를 JSON으로 보여 주면 접속 준비가 끝났어요.
 7. 대화에서 기억을 뽑고 앱에 상태를 알려 주는 [예약 작업](#예약-작업-켜기)을 켜요.
+8. 앱의 AI 도움과 전문가의 답을 맡는 [모델 실행기](#모델-실행기-켜기)를 켜요.
 
 API가 `http://127.0.0.1:8091`이 아닌 곳에 열려 있으면(예: Docker 설치에서 다른 포트로 연 경우) `/srv/arkism/config/client.env`에 한 번 적어 두세요. 앱은 SSH로 `arkism`을 실행할 때 셸 설정 파일을 읽지 않으므로, 이 파일이 없으면 "서버를 읽을 수 없음"으로 실패해요. 환경 변수가 있으면 그 값이 먼저예요.
 
@@ -65,6 +66,27 @@ sudo loginctl enable-linger "$USER"                            # 로그아웃해
 ```
 
 `arkism capture review`는 전용 토큰이 있어야 해요. 토큰 만들기와 그 밖의 예약 작업(백업, 오래된 접근 기록 지우기 등), 서버에서 직접 쓰는 에이전트 연결은 [Scheduled jobs](server.md#scheduled-jobs)에 있어요.
+
+### 모델 실행기 켜기
+
+`arkism crew providers watch`는 워크플로우 단계가 아닌 모델 요청을 모두 맡아요. 앱의 AI 도움, 전문가 한 명에게 하는 질문(앱, 디스코드 채널, [외부 실행기](agent-backends.md)에서 일하는 전문가의 `@이름`), 모델 시험, **설정 › 에이전트**의 계정·한도·키가 여기에 들어가요. 꺼져 있으면 요청이 10분을 기다린 뒤 실패하고, 앱은 서버의 모델 실행기가 꺼져 있다고 알려 줘요. **이 PC에서 쓰기**에서는 앱이 직접 켜니 할 일이 없어요.
+
+앱이 접속하는 SSH 사용자로 켜요. 그 사용자가 로그인해 둔 에이전트 CLI를 쓰기 때문이에요. 서버는 서비스 토큰으로 보낸 답만 받고 주인 토큰의 답은 받지 않으니, 전용 토큰을 하나 만들어요. `MEMORY_DATABASE_URL`은 `arkism_init` 연결이어야 해요.
+
+```bash
+install -d -m 700 ~/.config/arkism
+go run ./cmd/memory-principal --generate-token-file ~/.config/arkism/crew-runner.token
+MEMORY_PRINCIPAL_TOKEN="$(cat ~/.config/arkism/crew-runner.token)" go run ./cmd/memory-principal \
+  --principal crew-runner --role service --organization default --project default --actions '*'
+
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/user/arkism-providers.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now arkism-providers.service
+sudo loginctl enable-linger "$USER"                            # 로그아웃해도 계속 돌아요
+```
+
+`arkism-providers.service`는 토큰 파일을 `ARKISM_CREW_TOKEN_FILE`로 정해요. 하지 못한 일은 `journalctl --user -u arkism-providers`에서 볼 수 있어요. 워크플로우와 팀 회의를 돌리는 `arkism-crew serve`, 디스코드 봇 `arkism discord run`은 따로 켜요([Host tools and systemd](server.md#host-tools-and-systemd)).
 
 ### OpenCode Go 모델로 서버 작업 돌리기
 

@@ -990,7 +990,6 @@
  "프롬프트 작가": "Rédacteur de prompts",
  "카테고리 분류가": "Classificateur de catégories",
  "내용이 너무 길어요 (2만 자까지)": "Le contenu est trop long (20 000 caractères maximum)",
- "서버의 모델 실행기가 꺼져 있어요. arkism-providers 서비스를 켜 주세요.": "L'exécuteur de modèles du serveur est arrêté. Veuillez démarrer le service arkism-providers.",
  "직접 부름": "Appel direct",
  "일정·웹훅": "Planning · webhook",
  "낮음": "Faible",
@@ -6196,7 +6195,8 @@
  "쓰는 AI": "IA utilisée",
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Le téléchargement a commencé. Importez le fichier dans un autre Arkism, sous Paramètres › Voir plus › Paramètres des souvenirs. Il contient vos souvenirs : gardez-le en lieu sûr.",
  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Importer les souvenirs de ce fichier ?\nLes souvenirs vont dans « À vérifier » et les règles arrivent désactivées.",
- "실행기 시간대": "fuseau horaire de l'exécuteur"
+ "실행기 시간대": "fuseau horaire de l'exécuteur",
+ "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "L'exécuteur de modèles du serveur est arrêté. Veuillez démarrer arkism crew providers watch sur le serveur."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

@@ -141,7 +141,7 @@ func TestExpertOnAConnectionAnswersInDiscord(t *testing.T) {
 	h.m.Tick()
 	h.m.Tick()
 	told := strings.Join(h.sess.sentTo("t1"), "\n")
-	if strings.Count(told, "외부 실행기가 받았어요") != 1 || strings.Count(told, "요약: 셋이에요") != 1 || len(h.m.st.Jobs) != 0 {
+	if strings.Count(told, "질문을 전했어요") != 1 || strings.Count(told, "외부 실행기가 받았어요") != 1 || strings.Count(told, "요약: 셋이에요") != 1 || len(h.m.st.Jobs) != 0 {
 		t.Fatal(told, h.m.st.Jobs)
 	}
 }

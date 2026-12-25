@@ -940,6 +940,7 @@ func (m *Manager) startAssist(b *bot, ps pendingStart) error {
 		return nil // this message came twice; its question is followed already
 	}
 	m.st.Jobs = append(m.st.Jobs, job{Kind: "assist", ID: str(out["id"]), BotID: b.cfg.ID, ChannelID: ps.threadID, Who: str(c["name"]), Since: m.now()})
+	m.send(b, ps.threadID, Out{Content: "**" + str(c["name"]) + "** · 질문을 전했어요. 답이 오면 여기에 올릴게요."})
 	return nil
 }
 
@@ -1182,7 +1183,7 @@ func (m *Manager) followJobs() {
 			case "done":
 				done = m.sendRest(b, &j, Out{Content: "**" + j.Who + "** · 답변 (읽기 전용)\n" + str(a["output"])})
 			case "failed":
-				done = m.sendRest(b, &j, Out{Content: "**" + j.Who + "** 이(가) 답하지 못했어요: " + clip(str(a["error"]), 300)})
+				done = m.sendRest(b, &j, Out{Content: "**" + j.Who + "** 이(가) 답하지 못했어요: " + clip(strings.TrimPrefix(str(a["error"]), "expired: "), 300)})
 			}
 		case "run":
 			done = m.followJobsRun(b, &j)

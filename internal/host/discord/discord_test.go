@@ -529,15 +529,16 @@ func TestLegacyAssistOnceAndCommonTeamCommand(t *testing.T) {
 		t.Fatal("request_id")
 	}
 	h.m.Tick()
-	if len(h.sess.sentTo("t1")) != 0 {
-		t.Fatal("posted before the answer")
+	// The answer can take minutes, and up to ten when no runner is there to answer: the thread is not empty until then.
+	if got := h.sess.sentTo("t1"); len(got) != 1 || got[0] != "**리서처** · 질문을 전했어요. 답이 오면 여기에 올릴게요." {
+		t.Fatalf("asked: %q", got)
 	}
 	h.f.mu.Lock()
 	h.f.assists["as1"]["crew_assist"] = map[string]any{"status": "done", "output": "요약입니다"}
 	h.f.mu.Unlock()
 	h.m.Tick()
 	h.m.Tick()
-	if got := h.sess.sentTo("t1"); len(got) != 1 || got[0] != "**리서처** · 답변 (읽기 전용)\n요약입니다" {
+	if got := h.sess.sentTo("t1"); len(got) != 2 || got[1] != "**리서처** · 답변 (읽기 전용)\n요약입니다" {
 		t.Fatalf("answer: %q", got)
 	}
 
@@ -732,7 +733,7 @@ func TestLegacyAssistOnExternalRunnerAcceptedThenAnswered(t *testing.T) {
 	h.f.mu.Unlock()
 	h.m.Tick()
 	h.m.Tick()
-	if got := h.sess.sentTo("t1"); len(got) != 1 || !strings.Contains(got[0], "외부 실행기가 받았어요") {
+	if got := h.sess.sentTo("t1"); len(got) != 2 || !strings.Contains(got[1], "외부 실행기가 받았어요") {
 		t.Fatalf("accepted once: %q", got)
 	}
 	h.now = h.now.Add(5 * time.Hour) // past the 2h a plain job waits; an accepted one keeps waiting
@@ -746,12 +747,27 @@ func TestLegacyAssistOnExternalRunnerAcceptedThenAnswered(t *testing.T) {
 	h.m.Tick()
 	h.m.Tick()
 	got := h.sess.sentTo("t1")
-	if len(got) != 3 || got[1]+got[2] != "**리서처** · 답변 (읽기 전용)\n"+long {
+	if len(got) != 4 || got[2]+got[3] != "**리서처** · 답변 (읽기 전용)\n"+long {
 		t.Fatalf("answer parts, each once: %d", len(got))
 	}
 	h.m.Tick()
-	if len(h.sess.sentTo("t1")) != 3 {
+	if len(h.sess.sentTo("t1")) != 4 {
 		t.Fatal("answer sent again")
+	}
+}
+
+// Without a runner the server gives the question up, and the thread gets its reason without the code in front.
+func TestQuestionNobodyAnsweredSaysWhy(t *testing.T) {
+	h := setup(t)
+	h.m.Tick()
+	startLegacyAssist(t, h, "이 논문 요약해 줘")
+	h.f.mu.Lock()
+	h.f.assists["as1"]["crew_assist"] = map[string]any{"status": "failed", "error": "expired: 모델 실행기가 받지 않았어요"}
+	h.f.mu.Unlock()
+	h.m.Tick()
+	h.m.Tick()
+	if got := h.sess.sentTo("t1"); len(got) != 2 || got[1] != "**리서처** 이(가) 답하지 못했어요: 모델 실행기가 받지 않았어요" {
+		t.Fatalf("no answer: %q", got)
 	}
 }
 

@@ -201,6 +201,10 @@ test("run commands: start, resume from a past run, stop at a step, approve and s
   await ex.stopRun(run);
   assert.equal(calls.at(-1).body.run.status, "stopped");
   assert.match(notes.pop(), /멈췄어요/);
+  // an @ run belongs to its runner: only a request stops it
+  await ex.stopRun({ id: "r 1", revision: 7, crew_run: { status: "waiting", invocation_mode: "flow", waiting: { node_id: "a" } } });
+  assert.deepEqual(calls.at(-1), { url: "/v1/crew/runs/r%201/stop", body: { scope: { p: 1 }, expected_revision: 7 } });
+  assert.match(notes.pop(), /중단을 요청했어요/);
   assert.equal(ex.RUN_LABEL.waiting, "확인 대기");
   assert.equal(ex.NODE_LABEL.skipped, "건너뜀");
 });

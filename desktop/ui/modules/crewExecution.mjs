@@ -43,9 +43,11 @@ export function createCrewExecution(deps) {
   }
 
   async function stopRun(run) {
+    const flow = run.crew_run.invocation_mode === "flow"; // an @ run is written by its runner alone, which stops on request
+    const body = { scope: deps.state.scope, expected_revision: run.revision, ...(flow ? {} : { run: { ...run.crew_run, status: "stopped", waiting: undefined } }) };
     try {
-      await deps.request(`/v1/crew/runs/${encodeURIComponent(run.id)}/progress`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: run.revision, run: { ...run.crew_run, status: "stopped", waiting: undefined } }) });
-      deps.notice("멈췄어요. 돌던 단계는 끝까지 가고 다음 단계는 시작하지 않아요.");
+      await deps.request(`/v1/crew/runs/${encodeURIComponent(run.id)}/${flow ? "stop" : "progress"}`, { method: "POST", body: JSON.stringify(body) });
+      deps.notice(flow ? "중단을 요청했어요. 실제 종료 상태를 확인해 주세요." : "멈췄어요. 돌던 단계는 끝까지 가고 다음 단계는 시작하지 않아요.");
     } catch (e) {
       deps.notice(`멈추지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
     }

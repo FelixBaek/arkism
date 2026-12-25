@@ -1,0 +1,16 @@
+# The model runner: AI help in the app, questions to one expert, model checks and provider keys. It keeps
+# running, so it has no timer.
+[Unit]
+Description=Arkism model runner
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The service token it answers with: the server takes no answers from the owner's.
+Environment=ARKISM_CREW_TOKEN_FILE=%h/.config/arkism/crew-runner.token
+ExecStart=/srv/arkism/bin/arkism crew providers watch
+Restart=always
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=default.target
