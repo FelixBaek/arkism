@@ -866,6 +866,59 @@ test("add window: pasted text goes to ingest with its 자세히 extras; several 
   assert.deepEqual(dlg().querySelectorAll(".v4k-chunk span").map((n) => n.textContent), ["b.txt"], "only the file that did not go is offered again");
 });
 
+// A file of several parts is read as a job after it was sent; a small or refused file sent later must not hide it.
+test("several files: the card follows every job to its end, tells which file stopped, and stops or resumes them", async (t) => {
+  const jobs = { big: { status: "running", revision: 4, job: { total: 6, next: 1, candidates_created: 0 } }, mid: { status: "pending", revision: 1, job: {} } };
+  let runs = 0, docs = 0;
+  const k = await setup({ ...knowledgeOff,
+    "/v1/files/memories/batch": (_, body) => { const id = body.file.name.split(".")[0]; return { files: [id === "bad" ? { error: "unsupported_media_type" } : { result: jobs[id] ? { job_id: id, status: "pending" } : { job_id: id, status: "done", candidates_created: 1 } }] }; },
+    "/v1/files/memories/jobs/big/run": () => { runs++; jobs.big = { status: "done", revision: 8, job: { total: 6, next: 6, candidates_created: 5 } }; return { id: "big", ...jobs.big }; },
+    "/v1/files/memories/jobs/": (path) => { const id = path.split("/").pop().split("?")[0]; return { id, ...jobs[id] }; },
+    "/v1/files/memories/documents": () => { docs++; return { items: [], next_cursor: "" }; },
+    "/v1/operations/mid/cancel": () => { jobs.mid = { status: "cancelled", revision: 3, job: {} }; return {}; },
+    "/v1/operations/big/cancel": () => { throw new Error("revision_conflict"); } });
+  t.after(() => k.view.reset()); // a failed check must not leave the poll running
+  await k.start();
+  const text = () => k.table().querySelector(".v4k-extract").textContent, next = async () => { await wait(1600); await dom.flush(); };
+  await sendFiles(k, ["big.txt", "mid.txt", "good.txt", "bad.exe"].map((n) => new File(["abc"], n)), "파일 4개로 기억 후보 만들기");
+  assert.match(text(), /big\.txt파일을 읽고 있어요….*파일 4개 중 1개를 다 읽었어요\.bad\.exe · 이 형식은 읽지 못해요/, "still reading, although the last files are through");
+  assert.doesNotMatch(text(), /끝났어요|고쳐서 다시 하기|닫기/);
+  assert.equal(k.table().querySelectorAll(".v4k-extract [role=alert]").length, 0, "a list drawn again by each poll is not read out each time");
+  k.view.views.knowledge.head()[0].click(); await dom.flush();
+  assert.match(k.document.body.querySelector("dialog.v4k-add").textContent, /끝나면 보낼 수 있어요/); k.document.body.querySelector("dialog.v4k-add").close();
+  await next();
+  assert.match(text(), /읽는 중.*6부분 중 1부분 읽음/);
+  // stop asks every running job, each at the revision it has now; one that moved on says so and goes on
+  jobs.big.revision = 5; k.confirms.answer = true; await k.press(k.table(), "멈추기"); await dom.flush();
+  assert.equal(k.posted("/v1/operations/big/cancel")[0].body.expected_revision, 5);
+  assert.match(text(), /mid\.txt · 멈췄어요.*그사이 작업이 바뀌었어요/);
+  assert.match(text(), /멈추기/);
+  // the first file fails after the last one was done
+  Object.assign(k.state, { view: "memories", memTab: "documents" }); k.view.documents.draw(); await dom.flush(); const before = docs;
+  jobs.big = { status: "failed", revision: 6, job: { total: 6, next: 1, candidates_created: 0, error: "model_budget_exceeded" } };
+  await next();
+  assert.match(text(), /끝났어요.*기억 후보 1개를 만들었어요.*4개 중 3개를 보냈어요.*big\.txt · 오늘 쓸 수 있는 모델 호출을 다 썼어요/);
+  assert.ok(k.table().querySelector(".v4k-failed[role=alert]"), "a screen reader hears the end");
+  assert.ok(docs > before, "기억 문서 is read again when a job ends");
+  await k.press(k.table(), "이어서 하기"); await dom.flush();
+  assert.equal(runs, 1); assert.match(text(), /기억 후보 6개를 만들었어요/);
+  assert.doesNotMatch(text(), /big\.txt|이어서 하기/);
+});
+
+test("several files: a poll without an answer can be tried again, and a new space drops the card", async () => {
+  let fail = true;
+  const k = await setup({ ...knowledgeOff, "/v1/files/memories/batch": (_, body) => ({ files: [{ result: { job_id: body.file.name, status: "pending" } }] }),
+    "/v1/files/memories/jobs/": (path) => { if (fail) throw new Error("dependency_unavailable"); return { id: path, status: "done", job: { candidates_created: 2 } }; } });
+  await k.start();
+  await sendFiles(k, [new File(["abc"], "a.txt"), new File(["abc"], "b.txt")], "파일 2개로 기억 후보 만들기");
+  await wait(1600); await dom.flush();
+  assert.match(k.table().textContent, /잠시 문제가 생겼어요/); assert.doesNotMatch(k.table().textContent, /기억 후보 \d개를 만들었어요/);
+  fail = false; await k.press(k.table(), "다시 확인"); await dom.flush();
+  assert.match(k.table().textContent, /끝났어요.*기억 후보 4개를 만들었어요.*2개 파일을 보냈어요/);
+  k.state.scope = { workspace_id: "other" }; k.view.leave();
+  assert.equal(k.view.importCard().hidden, true);
+});
+
 // The knowledge feature is off on a normal install; making memories from texts and files works without it.
 const knowledgeOff = { "/v1/knowledge/": () => { throw new Error("access_denied"); }, "/v1/wiki/": () => { throw new Error("access_denied"); } };
 

@@ -7982,4 +7982,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "같은 교훈이 작업 {0}번에서 나왔어요.": "The same lesson came up in {0} runs.",
   "{0}번 중 {1}번 실패했어요.": "Failed {1} of {0} times.",
   "이 밖에 {0}개를 더 건너뛰었어요.": "Skipped {0} more.",
-  "되돌릴 변경 {0}개": "Changes to undo: {0}" });
+  "되돌릴 변경 {0}개": "Changes to undo: {0}",
+  "파일 {0}개 중 {1}개를 다 읽었어요.": "Finished reading {1} of {0} files." });

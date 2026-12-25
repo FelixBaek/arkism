@@ -7893,7 +7893,8 @@
  "같은 교훈이 작업 {0}번에서 나왔어요.": "La même leçon est revenue dans {0} tâches.",
  "{0}번 중 {1}번 실패했어요.": "A échoué {1} fois sur {0}.",
  "이 밖에 {0}개를 더 건너뛰었어요.": "{0} de plus ont été ignorés.",
- "되돌릴 변경 {0}개": "Modifications à annuler : {0}"
+ "되돌릴 변경 {0}개": "Modifications à annuler : {0}",
+ "파일 {0}개 중 {1}개를 다 읽었어요.": "{1} fichiers sur {0} entièrement lus."
  },
  "fallback": [
  "현재 순위 기준 보기",

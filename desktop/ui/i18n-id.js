@@ -7893,7 +7893,8 @@
  "같은 교훈이 작업 {0}번에서 나왔어요.": "Pelajaran yang sama muncul di {0} pekerjaan.",
  "{0}번 중 {1}번 실패했어요.": "Gagal {1} dari {0} kali.",
  "이 밖에 {0}개를 더 건너뛰었어요.": "{0} lainnya juga dilewati.",
- "되돌릴 변경 {0}개": "Perubahan yang akan dibatalkan: {0}"
+ "되돌릴 변경 {0}개": "Perubahan yang akan dibatalkan: {0}",
+ "파일 {0}개 중 {1}개를 다 읽었어요.": "{1} dari {0} file selesai dibaca."
  },
  "fallback": [
  "현재 순위 기준 보기",

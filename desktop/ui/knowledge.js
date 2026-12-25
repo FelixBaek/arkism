@@ -315,13 +315,15 @@ window.ArkismKnowledge = (ctx) => {
   function showExtract(r, label) {
     const prev = K.extract?.id === (r?.id || r?.job_id) ? K.extract : null;
     const next = window.ArkismKnowledge.extractState(r);
-    K.extract = { ...next, label: label || prev?.label || "", scope: scopeKey(), batch: prev?.batch, again: prev?.again, error: prev?.phase === next.phase ? prev.error || "" : "" }; // a refused cancel stays readable while the job runs
+    K.extract = { ...next, label: label || prev?.label || "", scope: scopeKey(), again: prev?.again, error: prev?.phase === next.phase ? prev.error || "" : "" }; // a refused cancel stays readable while the job runs
     clearTimeout(extractTimer);
-    if (K.extract.active && K.extract.id) extractTimer = setTimeout(pollExtract, 1500);
+    if (!K.extract.active) K.fd.state = "idle"; // 기억 문서 reads the end again
+    else if (K.extract.id) extractTimer = setTimeout(pollExtract, 1500);
     paint();
   }
   async function pollExtract() {
     const x = K.extract;
+    if (x?.files) return pollFiles();
     if (!x?.id || !x.active) return;
     try {
       const r = await get(`/v1/files/memories/jobs/${encodeURIComponent(x.id)}`);
@@ -341,19 +343,71 @@ window.ArkismKnowledge = (ctx) => {
   }
   const human = () => state.caps?.actions?.review_decide !== false;
   async function cancelExtract() {
-    const x = K.extract;
-    if (!x?.id || !(await confirmPop("기억 후보 만들기를 멈출까요?", "이미 만든 후보는 그대로 남아요.", "멈추기"))) return;
+    const x = K.extract, files = x?.files;
+    if (!(x?.id || files) || !(await confirmPop("기억 후보 만들기를 멈출까요?", "이미 만든 후보는 그대로 남아요.", "멈추기"))) return;
+    if (files) return cancelFiles();
     try { await post(`/v1/operations/${encodeURIComponent(x.id)}/cancel`, x.revision ? { expected_revision: x.revision } : {}); await pollExtract(); }
     catch (e) { x.error = e?.message === "revision_conflict" ? "그사이 작업이 바뀌었어요. 다시 눌러 주세요." : extractErr(e); paint(); }
   }
   // The run route works through the rest of the job before it answers, so the card polls meanwhile.
   function resumeExtract() {
     const x = K.extract;
+    if (x?.files) return resumeFiles();
     if (!x?.id) return;
     Object.assign(x, { phase: "running", active: true, error: "", jobError: "", scope: scopeKey() }); paint();
     post(`/v1/files/memories/jobs/${encodeURIComponent(x.id)}/run`).then((r) => { if (K.extract?.id === x.id) showExtract(r); },
       (e) => { if (K.extract?.id === x.id) { K.extract.error = extractErr(e); K.extract.active = false; clearTimeout(extractTimer); paint(); } });
     clearTimeout(extractTimer); extractTimer = setTimeout(pollExtract, 1500);
+  }
+  // Several files: the card is the sum of x.files, one entry per file: { name, file, …its job's state }, or the reason
+  // it did not go (error). It ends when no file is being read any more.
+  function tally(x) {
+    const sum = (key) => x.files.reduce((n, f) => n + (f[key] || 0), 0), live = x.files.filter((f) => f.active), deltas = x.files.map((f) => f.delta).filter(Boolean);
+    Object.assign(x, { total: sum("total"), next: sum("next"), created: sum("created"), skipped: sum("skipped"), label: live[0]?.name || "", active: live.length > 0,
+      phase: live.length ? (live.some((f) => f.phase === "running") ? "running" : "queued") : x.files.some((f) => f.phase === "done") ? "done" : "failed",
+      delta: deltas.length ? Object.fromEntries(Object.keys(deltas[0]).map((key) => [key, deltas.reduce((n, d) => n + d[key], 0)])) : null });
+    clearTimeout(extractTimer);
+    if (x.active) extractTimer = setTimeout(pollExtract, 1500);
+    else x.error = ""; // a refused cancel is readable only while there is something to stop
+    paint();
+  }
+  // reads each file still at work once; false: the card is gone, or the server did not answer
+  async function readFiles(x) {
+    try {
+      for (const f of x.files.filter((o) => o.active)) {
+        const r = await get(`/v1/files/memories/jobs/${encodeURIComponent(f.id)}`);
+        if (K.extract !== x) return false;
+        Object.assign(f, window.ArkismKnowledge.extractState(r));
+        if (!f.active) K.fd.state = "idle";
+      }
+      return true;
+    } catch (e) { if (K.extract === x) { clearTimeout(extractTimer); Object.assign(x, { error: extractErr(e), active: false, lost: true }); paint(); } return false; }
+  }
+  async function pollFiles() {
+    const x = K.extract;
+    if (x.active && await readFiles(x)) tally(x);
+  }
+  async function cancelFiles() {
+    const x = K.extract;
+    let error = "";
+    if (!(await readFiles(x))) return;
+    for (const f of x.files.filter((o) => o.active)) {
+      try { await post(`/v1/operations/${encodeURIComponent(f.id)}/cancel`, f.revision ? { expected_revision: f.revision } : {}); }
+      catch (e) { error = e?.message === "revision_conflict" ? "그사이 작업이 바뀌었어요. 다시 눌러 주세요." : extractErr(e); }
+    }
+    if (!(await readFiles(x))) return;
+    x.error = error; tally(x);
+  }
+  function resumeFiles() {
+    const x = K.extract;
+    for (const f of x.files.filter((o) => o.id && o.phase === "failed")) void resumeFile(x, f);
+    x.error = ""; tally(x);
+  }
+  async function resumeFile(x, f) {
+    Object.assign(f, { phase: "running", active: true, jobError: "" });
+    try { Object.assign(f, window.ArkismKnowledge.extractState(await post(`/v1/files/memories/jobs/${encodeURIComponent(f.id)}/run`))); }
+    catch (e) { Object.assign(f, { phase: "failed", active: false, jobError: e?.message || "failed" }); }
+    if (K.extract === x) { K.fd.state = "idle"; tally(x); }
   }
   const extractFromSource = (s) => startExtract(() => post(`/v1/knowledge/sources/${encodeURIComponent(s.id)}/extract_memories`, {}), s.display_name);
   const EXTRACT_WORD = { sending: "보내는 중", queued: "기다리는 중", running: "읽는 중", done: "끝났어요", cancelled: "멈췄어요", failed: "멈췄어요" };
@@ -366,12 +420,14 @@ window.ArkismKnowledge = (ctx) => {
     if (x.label) c.append(noI18n(el("p", "v4k-card-note mono", x.label)));
     if (x.active && x.total) { const bar = el("progress", "v4k-progress"); bar.max = x.total; bar.value = x.next; bar.setAttribute("aria-label", "진행"); c.append(bar, el("p", "v4k-card-note", `${num(x.total)}부분 중 ${num(x.next)}부분 읽음`)); }
     if (x.active && !x.total) c.append(el("p", "v4k-card-note", x.phase === "sending" ? "파일을 서버로 보내고 있어요…" : "파일을 읽고 있어요…"));
-    const made = x.created + (x.batch?.created || 0);
-    if (!x.active && !x.error && (made || !x.batch)) c.append(el("p", "", made ? `기억 후보 ${num(made)}개를 만들었어요. 저장할지는 내가 골라요.` : "새로 만든 후보가 없어요."));
-    if (x.batch) c.append(el("p", "", x.batch.note));
-    if (x.batch?.failed.length) { // its own scroll box: the buttons under a long list stay in sight
-      const list = el("div", "v4k-failed"); list.setAttribute("role", "alert");
-      for (const f of x.batch.failed) { const p = el("p", "v4k-warn"); p.append(noI18n(el("span", "mono", f.name)), " · ", el("span", "", f.error)); list.append(p); }
+    const made = x.created, files = x.phase === "sending" ? null : x.files, unsent = files?.filter((f) => f.error) || [];
+    if (!x.active && !x.error && (made || !unsent.length)) c.append(el("p", "", made ? `기억 후보 ${num(made)}개를 만들었어요. 저장할지는 내가 골라요.` : "새로 만든 후보가 없어요."));
+    if (files) c.append(el("p", x.active ? "v4k-card-note" : "", x.active ? `파일 ${files.length}개 중 ${files.filter((f) => f.phase === "done").length}개를 다 읽었어요.`
+      : unsent.length ? `${files.length}개 중 ${files.length - unsent.length}개를 보냈어요. 못 보낸 파일이 ${unsent.length}개 있어요.` : `${files.length}개 파일을 보냈어요. '기억 문서'에서 파일마다 결과를 볼 수 있어요.`));
+    const bad = files?.filter((f) => f.error || f.jobError || f.phase === "cancelled") || [];
+    if (bad.length) { // its own scroll box: the buttons under a long list stay in sight
+      const list = el("div", "v4k-failed"); if (!x.active) list.setAttribute("role", "alert"); // each poll draws it again: read it out once, at the end
+      for (const f of bad) { const p = el("p", "v4k-warn"); p.append(noI18n(el("span", "mono", f.name)), " · ", el("span", "", f.error || (f.jobError ? extractErr({ message: f.jobError }) : EXTRACT_WORD.cancelled))); list.append(p); }
       c.append(list);
     }
     if (x.same) c.append(el("p", "v4k-card-note", `다른 문서에 이미 있는 내용 ${num(x.same)}개는 다시 만들지 않았어요.`));
@@ -380,12 +436,13 @@ window.ArkismKnowledge = (ctx) => {
     if (x.error || x.jobError) { const p = el("p", "v4k-warn", x.error || extractErr({ message: x.jobError })); p.setAttribute("role", "alert"); c.append(p); }
     const a = el("div", "v4s-actions");
     if ((made || x.delta?.left) && !x.active) a.append(button("후보 확인하러 가기", "primary", null, () => ctx.go?.("memories", "candidate")));
-    if (x.active && x.id && human()) a.append(button("멈추기", "ghost", null, cancelExtract));
-    if (!x.active && x.id && x.phase === "failed") a.append(button("이어서 하기", "primary", null, resumeExtract));
+    if (x.active && (x.id || files) && human()) a.append(button("멈추기", "ghost", null, cancelExtract));
+    if (!x.active && !x.lost && (files ? files.some((f) => f.id && f.phase === "failed") : x.id && x.phase === "failed")) a.append(button("이어서 하기", files && made ? "" : "primary", null, resumeExtract));
     if (!x.active && x.lost) a.append(button("다시 확인", "", null, () => { Object.assign(x, { active: true, lost: false, error: "" }); paint(); void pollExtract(); }));
-    if (!x.active && x.again) a.append(button("고쳐서 다시 하기", made ? "" : "primary", null, () => openAdd(x.again.files.length ? "files" : "text", x.again)));
-    if (x.batch && !inDocs()) a.append(docsButton());
-    if (!x.active && x.doc && !x.batch) a.append(button("부분·이력 보기", "", null, () => openParts({ title: x.label, doc: x.doc })));
+    const again = unsent.length ? { ...x.again, files: unsent.map((f) => f.file) } : files ? null : x.again;
+    if (!x.active && again) a.append(button("고쳐서 다시 하기", made ? "" : "primary", null, () => openAdd(again.files.length ? "files" : "text", again)));
+    if (files && !inDocs()) a.append(docsButton());
+    if (!x.active && x.doc) a.append(button("부분·이력 보기", "", null, () => openParts({ title: x.label, doc: x.doc })));
     if (!x.active) a.append(link("닫기", () => { K.extract = null; paint(); }));
     c.append(a);
     if (x.skipped) { const more = el("details", "v4k-more"); more.append(el("summary", "", "자세히"), el("p", "meta", `건너뛴 부분 ${num(x.skipped)}곳 (비공개·비밀값이거나 읽을 수 없는 부분)`)); c.append(more); }
@@ -1092,22 +1149,24 @@ window.ArkismKnowledge = (ctx) => {
     if (r.error) throw new Error(r.error);
     return r.result;
   }
-  // One file after another; a file that fails does not stop the rest, and the card's end says which ones did not go.
+  // One file after another; a file that fails does not stop the rest. A big file is read on after it was sent, so the
+  // card follows every file's job to its end and says then which ones did not go or stopped.
   async function extractFiles(A) {
-    const n = A.files.length, extra = window.ArkismKnowledge.ingestExtras(A, false), scope = state.scope, failed = [];
-    let created = 0;
+    const n = A.files.length, extra = window.ArkismKnowledge.ingestExtras(A, false), scope = state.scope;
+    if (n < 2) return startExtract(() => sendFile(A.files[0], extra, scope), A.files[0].name, { phase: "sending", err: (e) => fileErr(e, A.files[0]), again: A });
+    if (K.busy) return;
+    const x = { files: [], again: A, scope: scopeKey(), phase: "sending", active: true, total: 0, next: 0, created: 0, skipped: 0 };
+    clearTimeout(extractTimer);
+    K.busy = true; K.notice = ""; K.extract = x;
     for (const [i, f] of A.files.entries()) {
-      await startExtract(() => sendFile(f, extra, scope), n > 1 ? `${f.name} (${i + 1}/${n})` : f.name, { phase: "sending", err: (e) => fileErr(e, f), again: { ...A, files: [f] } });
-      const x = K.extract;
-      if (!x) return; // signed out or another space: the rest stays unsent
-      if (x.error) failed.push({ name: f.name, error: x.error, file: f });
-      else if (i < n - 1) created += x.created;
+      x.label = `${f.name} (${i + 1}/${n})`; paint();
+      const one = { name: f.name, file: f };
+      try { Object.assign(one, window.ArkismKnowledge.extractState(await sendFile(f, extra, scope))); } catch (e) { one.error = await fileErr(e, f); }
+      if (K.extract !== x) break; // signed out or another space: the rest stays unsent
+      x.files.push(one);
     }
-    if (n < 2) return;
-    const last = K.extract.error ? { scope: K.extract.scope, label: "", phase: failed.length < n ? "done" : "failed", active: false, created: 0 } : K.extract;
-    K.extract = { ...last, again: failed.length ? { ...A, files: failed.map((f) => f.file) } : null, batch: { created, failed,
-      note: failed.length ? `${n}개 중 ${n - failed.length}개를 보냈어요. 못 보낸 파일이 ${failed.length}개 있어요.` : `${n}개 파일을 보냈어요. '기억 문서'에서 파일마다 결과를 볼 수 있어요.` } };
-    paint();
+    K.busy = false; K.fd.state = "idle";
+    if (K.extract === x) tally(x);
   }
 
   // ---------------------------------------------------------------- 기억 문서 (GET /v1/files/memories/documents, PATCH · DELETE …/{id}, …/reprocess)
