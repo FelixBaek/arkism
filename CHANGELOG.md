@@ -8,6 +8,42 @@ source changes only; they do not claim that a signed installer is available.
 - The browser screens (`/app/`) show "Sign in with Google", or a work account for another OpenID Connect provider,
   when person sign-in is on and the page is on https. Pasting an access token still works. `POST /v1/auth/oidc` also
   returns the workspace and project to open.
+- New memories are reviewed in one list on the Memory page: the full text, where it came from, and save, fix or
+  discard beside it. The next one moves up by itself, a save can be undone, and no extra window opens. Text that
+  reads like an instruction to an AI shows a warning, and saving several saves exactly the number shown.
+- An approved memory, alone or with others, can be turned into a skill that is ready to use at once. Deleting one of
+  those memories for good also removes its text from the skill and keeps the versions you wrote yourself.
+- Deleting a memory for good also erases the rule made from it and all text derived from it, however many records
+  there are. A rule a person rewrote stays, without its link, and a rule you deleted does not come back.
+- Recall no longer fails because of one very long piece of text or a brief database conflict, and questions with a
+  time word answer faster. Profiles and session search leave out fewer matches, and session search no longer
+  shows or confirms words inside `<private>`.
+- Undoing a night's cleanup and restoring a rule now put everything back. Importing a space again adds no second
+  copy of a rule, and the report says why a memory was not taken.
+- Prompts are no longer lost when agent hooks overlap, and queued work no longer uses up its attempts while the
+  server is off. A server that does not answer holds up an agent for about 5 seconds at most.
+- OpenCode and Cursor are connected on a first install. One broken agent config no longer stops the others, and
+  reinstalling keeps your own settings.
+- Remote MCP sessions no longer share skill choices, tool lists or project state. Memory lists sent to agents are
+  smaller, and each workflow is listed once with its other names as aliases.
+- Workflows, meetings and schedules survive short server failures without losing or repeating paid work. Code steps
+  run on Windows when `sh` is available, and email notifications show Korean subjects.
+- The gateway accepts tool calls without arguments and answers that count reasoning tokens separately. Cost
+  estimates use the current published Claude prices.
+- The app opens for accounts with limited permissions, browser sign-in uses the account that signed in, and one
+  client can no longer block the connections of others.
+- Failures are explained in plain words, a failed load is no longer shown as an empty memory, and the overview works
+  on phones, in the light theme and with the keyboard.
+- The Docker server renews its own worker token and warns before the owner and agent tokens expire;
+  `arkism-entrypoint rotate` replaces them. It accepts every server setting through `server.env` and can delete old
+  audit events.
+- A server update finishes or rolls back by itself when the connection drops, and stops before changing anything
+  when the database must change first. memoryd names the setting that stops it from starting.
+- Renaming, uploading or downloading a large space is no longer cut after 45 seconds.
+- Agent adapters say when Arkism refused a memory and why, and keep the agent running when Arkism is down; strict
+  mode raises the error. The clients can now send everything the write calls need, wait up to 60 seconds, and never
+  repeat a token in an error.
+- `arkism --help` says what each command does.
 
 ## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
 
