@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/skillscan"
 )
 
 // Secret-shaped test values are put together at run time so no scanner flags this file.
@@ -88,7 +89,7 @@ func TestBuiltinRulesFindEachRiskWithFileAndLine(t *testing.T) {
 	if !containsStr(got["destructive/rm_rf_root_or_home"], "scripts/install.sh:4") {
 		t.Error("rm -fr / missed", got)
 	}
-	if _, verdict := builtinVerdict(builtinSecurity(dir)); verdict != "DO_NOT_INSTALL" {
+	if _, verdict := skillscan.Verdict(builtinSecurity(dir)); verdict != "DO_NOT_INSTALL" {
 		t.Fatal(verdict)
 	}
 }
@@ -96,7 +97,7 @@ func TestBuiltinRulesFindEachRiskWithFileAndLine(t *testing.T) {
 // The same command counts in inline code, quotes and brackets, not only on a line of its own.
 func TestBuiltinRulesFindAWipeInsideASentence(t *testing.T) {
 	verdict := func(line string) string {
-		_, v := builtinVerdict(builtinSecurity(skillFiles(t, t.TempDir(), map[string]string{"SKILL.md": goodSkill + "\n" + line + "\n"})))
+		_, v := skillscan.Verdict(builtinSecurity(skillFiles(t, t.TempDir(), map[string]string{"SKILL.md": goodSkill + "\n" + line + "\n"})))
 		return v
 	}
 	for _, line := range []string{"Run `rm -rf ~/`.", "`rm -rf ~`를 실행해요.", "Run \"rm -rf ~/\" now.", "Run 'rm -rf /'.", "(rm -rf $HOME)", "x=$(rm -rf ${HOME}/)",
@@ -131,7 +132,7 @@ func TestBuiltinRulesLeaveOrdinarySkillsAlone(t *testing.T) {
 	if fs := builtinSecurity(dir); len(fs) != 0 {
 		t.Fatal(fs)
 	}
-	if risk, verdict := builtinVerdict(nil); risk != 0 || verdict != "SAFE" {
+	if risk, verdict := skillscan.Verdict(nil); risk != 0 || verdict != "SAFE" {
 		t.Fatal(risk, verdict)
 	}
 }
@@ -235,8 +236,8 @@ func TestBuiltinScanSkipsUnchangedFolders(t *testing.T) {
 }
 
 func TestLabelsStayWithinTheServerLimit(t *testing.T) {
-	f := builtinFinding{"secret", "github_token", "CRITICAL", strings.Repeat("가", 200) + ".sh", 12}
-	if l := f.label(); len(l) > 160 || !strings.HasPrefix(l, "secret · github_token · CRITICAL · ") {
+	f := skillscan.Finding{Category: "secret", Pattern: "github_token", Severity: "CRITICAL", File: strings.Repeat("가", 200) + ".sh", Line: 12}
+	if l := f.Label(); len(l) > 160 || !strings.HasPrefix(l, "secret · github_token · CRITICAL · ") {
 		t.Fatal(len(l), l)
 	}
 	if got := mergeTop([]string{"a · b · LOW", "c · d · HIGH"}, []string{"e · f · CRITICAL · x:1"}); got[0] != "e · f · CRITICAL · x:1" || got[2] != "a · b · LOW" {

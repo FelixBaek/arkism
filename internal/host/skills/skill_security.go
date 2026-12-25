@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/skillscan"
 )
 
 // What a skill rated DO_NOT_INSTALL looks like to the server and to an agent. A new one waits for a person
 // (internal/memory/skill_hold.go); one already in use keeps working and says what the check found.
 
-const doNotInstall = "DO_NOT_INSTALL"
+const doNotInstall = skillscan.DoNotInstall
 
 var errSkillHeld = errors.New("skill_held_for_review: the security check found something dangerous in this skill; it stays off for this agent until a person reads it and turns it on in the Arkism app")
 
@@ -26,23 +27,12 @@ func refusesSecurityCheck(err error) bool {
 	return errors.As(err, &refused) && json.Unmarshal(refused.Body, &answer) == nil && strings.Contains(answer.Detail, `unknown field "security_check"`)
 }
 
-// topFindings are the first three distinct labels, worst first.
-func topFindings(list []builtinFinding) []string {
-	var top []string
-	for _, f := range list {
-		if l := f.label(); !containsStr(top, l) && len(top) < 3 {
-			top = append(top, l)
-		}
-	}
-	return top
-}
-
 // riskyFindings are the top findings of a skill rated DO_NOT_INSTALL, nil for any other.
-func riskyFindings(list []builtinFinding) []string {
-	if _, verdict := builtinVerdict(list); verdict != doNotInstall {
+func riskyFindings(list []skillscan.Finding) []string {
+	if _, verdict := skillscan.Verdict(list); verdict != doNotInstall {
 		return nil
 	}
-	return topFindings(list)
+	return skillscan.Top(list)
 }
 
 // importedSecurity is the security_check of an import, or nil when the folder is not rated DO_NOT_INSTALL.
@@ -63,7 +53,7 @@ func servedSecurity(item map[string]any) host.Obj {
 			rels, files[path] = append(rels, path), text
 		}
 	}
-	top := riskyFindings(builtinScan(rels, func(rel string) []byte { return builtinText([]byte(files[rel])) }))
+	top := riskyFindings(skillscan.Scan(rels, func(rel string) []byte { return skillscan.Text([]byte(files[rel])) }))
 	if top == nil {
 		return nil
 	}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/skillscan"
 )
 
 const checksUsage = `Score and security-scan this host's agent skill folders for Arkism.
@@ -65,7 +66,7 @@ var (
 	checkRoots = []agentRoot{{"claude_code", filepath.Join(host.Home, ".claude/skills")}, {"codex", filepath.Join(host.Home, ".codex/skills")},
 		{"codex", filepath.Join(host.Home, ".agents/skills")}, {"zcode", filepath.Join(host.Home, ".zcode/skills")}}
 	checkName    = regexp.MustCompile(`^[A-Za-z0-9@._-]{1,128}$`)
-	severityRank = map[string]int{"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
+	severityRank = skillscan.SeverityRank
 	semver       = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
 )
 
@@ -467,8 +468,8 @@ func check(agent, folder, digest string) host.Obj {
 	// The built-in check always runs; the NVIDIA scanners add to it where they are installed.
 	bScore, bIssues := builtinQuality(folder)
 	bFindings := builtinSecurity(folder)
-	bRisk, bVerdict := builtinVerdict(bFindings)
-	bTop := topFindings(bFindings)
+	bRisk, bVerdict := skillscan.Verdict(bFindings)
+	bTop := skillscan.Top(bFindings)
 	qScore, qGrade := bScore, builtinGrade(bScore)
 	// SkillSpector refuses a symlinked input; ~/.agents/skills links into the skills repo.
 	resolved := folder

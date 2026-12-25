@@ -394,10 +394,21 @@ test("home: ? opens the shortcuts once", async () => {
   app.$("#keys-dialog").close();
 });
 
-test("검토: old skill versions that nobody can approve alone stay off the page", async () => {
-  const off = route("GET", "/v1/skill-drafts", () => ok({ items: [{ id: "v2", skill_id: "code-review", created_at: ago(1) }] }));
-  await home();
-  assert.doesNotMatch(text(app.$("#table")), /스킬 새 버전/);
+test("검토: a skill version that waits for a person is a row that opens the page where it is approved", async () => {
+  const draft = (id, more = {}) => ({ id, skill_id: "code-review", name: "code-review", created_at: ago(1), ...more });
+  let items = [draft("v3"), draft("v2"), { ...draft("old", { stale: true }), skill_id: "gone" }];
+  const off = route("GET", "/v1/skill-drafts", () => ok({ items }));
+  const reload = async () => { await home(); app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(100); await home(); };
+  await reload();
+  const row = () => app.$$("#table .home-first .todo-item").find((r) => r.dataset.id === "todo:drafts");
+  assert.match(text(row()), /스킬 새 버전 확인: code-review/); // the newest one of the skill; a stale one is nothing to decide
+  btn("검토하기", row()).click(); await app.settle(50);
+  assert.match(text(app.$("#title")), /code-review 개선하기/);
+  assert.equal(app.$("#table .v4s-steps [aria-current]").textContent.includes("검토·승인"), true);
+  app.$(".page-back").click(); await app.settle(50); // ← 검토
+  assert.ok(row());
+  items = []; await reload();
+  assert.ok(!row());
   off();
 });
 

@@ -13,16 +13,17 @@ const scope = { workspace_id: "w" };
 const baseState = () => ({ server: "s/", token: "t", scope: { ...scope }, view: "skills", selected: "skill:sk1", caps: { role: "human" }, defaults: { ssh_host: "eval" } });
 const btn = (root, label) => root.querySelectorAll("button").find(b => b.textContent.includes(label));
 const text = (n) => n.textContent;
+const CLEAN = { authority: "data_only_untrusted", verdict: "SAFE", problems: [], findings: [], findings_total: 0, unread_files: [], sha256: "c".repeat(64) };
 
 function records() {
   const ev = (id, target, extra = {}) => ({ id, revision: 1, scope, target: { collection: "skill_versions", id: target }, status: "active", text: "평가", ...extra });
   return {
     "skills/sk1": { id: "sk1", revision: 2, scope, version_history: ["v1", "v2", "v3", "v4", "v5", "bad", "nob"], active_version: "v1" },
-    "skill_versions/v1": { id: "v1", revision: 1, scope, skill_id: "sk1", text: "옛", status: "superseded" },
+    "skill_versions/v1": { id: "v1", revision: 1, scope, skill_id: "sk1", text: "옛", status: "active" },
     "skill_versions/v2": { id: "v2", revision: 3, scope, skill_id: "sk1", text: "새", status: "candidate", base_version: "v1", validation_id: "e2", created_by: "alice",
       comparison_plan: { min_score_gain: 0.1, max_cost: 1, max_duration_ms: 9 } },
     "skill_versions/v3": { id: "v3", revision: 1, scope, skill_id: "sk1", text: "", status: "superseded", validation_id: "e4" },
-    "skill_versions/v4": { id: "v4", revision: 1, scope, skill_id: "sk1", text: "x", status: "approved" },
+    "skill_versions/v4": { id: "v4", revision: 1, scope, skill_id: "sk1", text: "x", status: "approved", base_version: "v1", validation_id: "e5" },
     "skill_versions/v5": { id: "v5", revision: 1, scope, skill_id: "sk1", text: "x", status: "candidate", base_version: "bad" },
     "skill_versions/bad": { id: "bad", revision: 1, scope, skill_id: "other", text: "x", status: "candidate" },
     "skill_versions/nob": { id: "nob", revision: 1, scope, skill_id: "sk1", text: "x", status: "candidate", base_version: "gone" },
@@ -30,13 +31,15 @@ function records() {
     "evaluations/e2": ev("e2", "v2", { evaluation: { eval_type: "model_self", passed: false, comparison_report: { regression_passed: false, safety_passed: true } } }),
     "evaluations/e3": ev("e3", "v1", { created_by:"independent", evaluation: { passed: true } }),
     "evaluations/e4": ev("e4", "v3", { evaluation: {} }),
+    "evaluations/e5": ev("e5", "v4", { kind: "skill_version_check", created_by: "memoryd", evaluation: { eval_type: "automated_check", passed: true } }),
   };
 }
 
-function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resolve } = {}) {
+// check: what the automatic check says per version, on top of a clean one.
+function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resolve, check = {}, version } = {}) {
   const doc = createDocument(); globalThis.document = doc;
-  const h = house(doc), state = baseState(), db = records(), calls = [];
-  let reloads = 0;
+  const h = house(doc), state = baseState(), db = records(), calls = [], posts = [];
+  let reloads = 0, went = -1;
   const request = async (path, opt) => {
     calls.push(path);
     if (fail.has(path.split("?")[0])) throw new Error("boom");
@@ -47,21 +50,26 @@ function setup({ mode = "", sk = { id: "sk1" }, fail = new Set(), summary, resol
       return { authority: "data_only_untrusted", target, evaluation_refs: refs };
     }
     if (resolve && path === "/v1/skills/resolve") return resolve(JSON.parse(opt.body));
-    if (opt?.method === "POST") return {};
+    if (opt?.method === "POST") {
+      posts.push([path, JSON.parse(opt.body)]);
+      return path.endsWith("/check") ? { collection: "evaluations", id: "checked", revision: 1 } : {};
+    }
+    const asked = /^\/v1\/skill_versions\/([^/]+)\/check\?/.exec(path);
+    if (asked) { const v = db[`skill_versions/${asked[1]}`]; return { ...CLEAN, skill_id: v.skill_id, version_id: v.id, revision: v.revision, status: v.status, ...check[v.id] }; }
     const key = path.slice(4).split("?")[0].split("/").map(decodeURIComponent).join("/");
     const r = db[key]; if (!r) throw new Error("not_found"); return r;
   };
   const execution = (v) => h.el("div", "exec", `exec:${v.id}`), trial = (s, v) => h.el("details", "trial", `trial:${v}`);
   // The step card, the 평가 결과 card and the page's right panel sit under one root so a lookup sees all three.
-  const side = improveSide(h), panel = window.ArkismSkillReview({ state, el: h.el, button: h.button, request, query: () => "q=1", reload: async () => { reloads++; }, execution, trial })(sk, mode, side), root = h.el("div");
+  const side = Object.assign(improveSide(h, (i) => { went = i; }), { version }), panel = window.ArkismSkillReview({ state, el: h.el, button: h.button, request, query: () => "q=1", reload: async () => { reloads++; }, execution, trial })(sk, mode, side), root = h.el("div");
   root.append(panel, side.extra, side.box); doc.body.append(root);
-  return { doc, panel, root, state, calls, db, reloads: () => reloads };
+  return { doc, panel, root, state, calls, posts, db, reloads: () => reloads, went: () => went };
 }
 const open = async (panel) => { panel.open = true; await panel.fire("toggle"); await flush(); };
 const pick = async (panel, id) => { const s = panel.querySelector("select"); s.value = id; await s.fire("change"); await flush(); };
 
 test("review shows evaluations, approves, rejects and rolls back", async () => {
-  const { panel, root, calls, reloads } = setup();
+  const { panel, root, posts, reloads, went } = setup();
   await open(panel);
   assert.match(text(root), /버전 7 · 기존|버전 1 · 사용 중/);
   await pick(panel, "v2");
@@ -75,33 +83,115 @@ test("review shows evaluations, approves, rejects and rolls back", async () => {
   assert.match(text(root), /exec:v2/);
   // another evaluation can be picked; the self-evaluation cannot approve
   const choose = root.querySelector(".extra select"); choose.value = "1"; await choose.fire("change");
-  assert.equal(btn(root, "이 평가로 승인").disabled, true);
+  assert.ok(!btn(root, "이 평가로 승인"));
+  assert.equal(btn(root, "승인하고 적용").disabled, true);
+  assert.match(text(root), /비교 평가를 통과해야 승인할 수 있어요/);
+  await btn(root, "비교 평가로 가기").click(); assert.equal(went(), 1);
   choose.value = "0"; await choose.fire("change");
-  await btn(root, "이 평가로 승인").click(); await flush();
-  assert.ok(calls.includes("/v1/skill_versions/v2/transition"));
+  await btn(root, "이 평가로 승인").click(); await flush(); // for 시험 적용: approved, not in use yet
+  assert.deepEqual(posts.splice(0), [["/v1/skill_versions/v2/transition", { scope, expected_revision: 3, status: "approved", validation_id: "e1" }]]);
+  assert.equal(reloads(), 1);
   // a failed transition offers a fresh read
   const ctx = setup({ fail: new Set(["/v1/skill_versions/v2/transition"]) });
   Object.assign(ctx.db["evaluations/e1"].evaluation.comparison_report, { baseline_cost: 0.24, baseline_duration_ms: 32000 });
   await open(ctx.panel); await pick(ctx.panel, "v2");
   assert.match(text(ctx.root), /비용 \/ 시간 · \$0\.24 \/ 32초 · \$0\.50 \/ 0초/);
   await btn(ctx.root, "후보 제외").click(); await flush();
-  assert.match(text(ctx.root), /반영 결과를 확인하지 못했어요/);
+  assert.match(text(ctx.root), /끝내지 못했어요/);
+  assert.equal(ctx.reloads(), 0);
   await btn(ctx.root, "다시 조회").click(); await flush();
 
-  await pick(panel, "v1");
-  await btn(root, "과거 판으로 복귀").click(); await flush();
-  assert.equal(reloads(), 1);
+  await pick(panel, "v1"); // in use: nothing to decide
+  assert.match(text(root), /에이전트가 지금 쓰는 버전이에요/);
+  assert.ok(!btn(root, "이 버전"));
   await pick(panel, "v3");
-  assert.equal(btn(root, "이 버전으로 복귀").disabled, false);
   assert.match(text(root), /판정 없음/);
+  await btn(root, "이 버전으로 되돌리기").click(); await flush(); // it keeps the evaluation it was approved with
+  assert.deepEqual(posts.splice(0), [["/v1/skills/sk1/rollback", { scope, expected_revision: 2, version_id: "v3", validation_id: "e4" }]]);
+  assert.equal(reloads(), 2);
   await pick(panel, "v4");
   assert.match(text(root), /승인된 버전 4, 지금 적용할까요\?/);
+  assert.ok(!root.querySelector(".extra h3")); // the automatic check is not shown as an evaluation
   await btn(root, "이 버전 적용").click(); await flush();
-  assert.equal(reloads(), 2);
+  assert.deepEqual(posts.splice(0).map(([p]) => p), ["/v1/skills/sk1/apply", "/v1/skills/sk1/watch"]);
+  assert.equal(reloads(), 3);
   // act after the version view went stale does nothing
   const apply = btn(root, "이 버전 적용");
   await pick(panel, "v1"); await apply.click();
-  assert.equal(reloads(), 2);
+  assert.equal(reloads(), 3);
+});
+
+// A version that came from a sync: no comparison plan, so the automatic check is what an approval rests on.
+const synced = (r, extra = {}) => {
+  r.db["skill_versions/v6"] = { id: "v6", revision: 4, scope, skill_id: "sk1", text: "새", status: "candidate", base_version: "v1", created_by: "worker", ...extra };
+  r.db["skills/sk1"].version_history = ["v1", "v6"];
+  return r;
+};
+
+test("a person approves a synced version after reading the automatic check", async () => {
+  const r = synced(setup({ mode: "review" }));
+  await open(r.panel);
+  assert.match(text(r.root), /버전 2 후보를 승인할까요\?/);
+  assert.match(text(r.root), /위험한 명령이나 비밀값을 찾지 못했어요/);
+  assert.ok(!r.root.querySelector("input"), "a clean check asks for no tick");
+  await btn(r.root, "승인하고 적용").click(); await flush();
+  assert.deepEqual(r.posts, [
+    ["/v1/skill_versions/v6/check", { scope, expected_revision: 4, sha256: CLEAN.sha256 }],
+    ["/v1/skill_versions/v6/transition", { scope, expected_revision: 4, status: "approved", validation_id: "checked" }],
+    ["/v1/skills/sk1/apply", { scope, expected_revision: 2, version_id: "v6" }],
+    ["/v1/skills/sk1/watch", { scope, version_id: "v6" }]]);
+  assert.equal(r.reloads(), 1);
+});
+
+test("a version with dangerous commands names them and needs a word before it can be approved", async () => {
+  const findings = Array.from({ length: 12 }, (_, i) => ({ category: "remote_exec", pattern: "curl_pipe_shell", severity: "CRITICAL", file: "scripts/run.sh", line: i + 1 }));
+  const r = synced(setup({ mode: "review", check: { v6: { verdict: "DO_NOT_INSTALL", findings, findings_total: 60, unread_files: [{ path: "tool.bin", reason: "binary" }] } } }));
+  await open(r.panel);
+  assert.match(text(r.root), /보안 위험 · 쓰지 않는 걸 권해요/);
+  assert.match(text(r.root), /remote_exec · curl_pipe_shell · CRITICAL · scripts\/run\.sh:10/);
+  assert.doesNotMatch(text(r.root), /run\.sh:11/);
+  assert.match(text(r.root), /그 밖에 50개가 더 있어요/);
+  assert.match(text(r.root), /내용을 볼 수 없는 파일이 있어요: tool\.bin/);
+  const go = btn(r.root, "승인하고 적용"), box = r.root.querySelector("input");
+  assert.equal(go.disabled, true);
+  assert.equal(btn(r.root, "후보 제외").disabled, false);
+  box.checked = true; await box.fire("change"); assert.equal(go.disabled, false);
+  box.checked = false; await box.fire("change"); assert.equal(go.disabled, true);
+  box.checked = true; await box.fire("change");
+  await go.click(); await flush();
+  assert.equal(r.posts[0][1].accept_findings, true);
+  assert.equal(r.posts[1][1].validation_id, "checked");
+});
+
+test("a version nobody can use now says why and offers no approval", async () => {
+  const cases = [
+    [{ check: { v6: { problems: ["front_matter_missing"] } } }, {}, "human", /이름\(name\)이나 설명\(description\)이 없어요.*이대로는 쓸 수 없어요/],
+    [{}, { base_version: "v0" }, "human", /이 버전을 만든 뒤에 스킬이 다른 버전으로 바뀌었어요/],
+    [{ check: { v6: { revision: 9 } } }, {}, "human", /자동 검사를 하지 못했어요/],
+    [{}, {}, "agent", /관리 계정에서만/],
+  ];
+  for (const [opt, version, role, why] of cases) {
+    const r = synced(setup({ mode: "review", ...opt }), version);
+    r.state.caps = { role };
+    if (version.base_version) r.db["skill_versions/v0"] = { id: "v0", revision: 1, scope, skill_id: "sk1", text: "더 옛", status: "superseded" };
+    await open(r.panel);
+    assert.match(text(r.root), why);
+    assert.equal(btn(r.root, "승인하고 적용").disabled, true, String(why));
+    assert.equal(btn(r.root, "후보 제외").disabled, role !== "human");
+    assert.equal(r.posts.length, 0);
+  }
+});
+
+test("going back to an imported version rests on the automatic check, and the page can open at that version", async () => {
+  const r = synced(setup({ mode: "review", version: "v0" }));
+  r.db["skill_versions/v0"] = { id: "v0", revision: 7, scope, skill_id: "sk1", text: "더 옛", status: "superseded" };
+  r.db["skills/sk1"].version_history = ["v0", "v1", "v6"];
+  await open(r.panel);
+  assert.match(text(r.root), /예전 버전 1, 다시 쓸까요\?/);
+  assert.ok(!btn(r.root, "후보 제외"));
+  await btn(r.root, "이 버전으로 되돌리기").click(); await flush();
+  assert.deepEqual(r.posts.map(([p, b]) => [p, b.validation_id || b.sha256]), [
+    ["/v1/skill_versions/v0/check", CLEAN.sha256], ["/v1/skills/sk1/rollback", "checked"]]);
 });
 
 test("broken versions, baselines, summaries and evaluations show a retry", async () => {
@@ -124,7 +214,7 @@ test("broken versions, baselines, summaries and evaluations show a retry", async
   const none = setup({ summary: (target) => ({ authority: "data_only_untrusted", target, evaluation_refs: [] }) });
   none.db["skills/sk1"].version_history = ["v4"];
   none.state.caps = null;
-  await open(none.panel); assert.match(text(none.root), /연결된 평가가 없어요/);
+  await open(none.panel); assert.match(text(none.root), /관리 계정에서만 쓸 수 있어요/);
 });
 
 test("bad skill references, histories and collapsing", async () => {
@@ -246,7 +336,8 @@ test("a passing score outside the engine's eligible evidence stays visible witho
   await open(panel);
   await pick(panel,"v2");
   assert.match(text(root),/평가 결과/);
-  assert.equal(btn(root,"이 평가로 승인").disabled,true);
+  assert.ok(!btn(root,"이 평가로 승인"));
+  assert.equal(btn(root,"승인하고 적용").disabled,true);
 });
 
 test("review compares the pinned candidate and its baseline instructions and hides mismatched source", async () => {

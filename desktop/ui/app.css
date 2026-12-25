@@ -641,7 +641,7 @@ textarea.code { font: 12px/1.5 var(--mono); }
 
 .memory-tabs { flex-wrap:wrap; max-width:100%; }
 
-@media (max-width:1180px) { :is(.memory-mode, .skills-mode):not(.detail-open) .detail { display:none; } }
+@media (max-width:1180px) { :is(.memory-mode, .skills-mode):not(.detail-open, .keep-detail) .detail { display:none; } }
 @media (max-width:760px) {
   :is(.memory-mode, .skills-mode) .nav { flex-basis:100%; max-width:100%; overflow-x:auto; flex-shrink:1; }
   :is(.memory-mode, .skills-mode) .nav-item, :is(.memory-mode, .skills-mode) .nav-children { flex-shrink:0; }

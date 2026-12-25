@@ -148,7 +148,7 @@ export function createSkillViews(deps) {
  // 표시 이름이 아니라 SKILL.md가 든 폴더 이름
   const updatesOf = (sk) => (deps.state.data.tools?.skill_updates || []).filter((u) => u.name === skillFolder(sk) && skillInRepo(sk.source_path, u.repo));
 
-  // stageAll: the 이 스킬 켜기/끄기 switch stages every shown agent at once; the change bar applies it.
+  // stageAll: the 이 스킬 켜기/끄기 switch stages every shown agent at once; 적용 applies it.
   function stageAll(sk, want) {
     for (const [k] of deps.shownAgents()) {
       const key = `${sk.id}|${k}`;
@@ -176,7 +176,7 @@ export function createSkillViews(deps) {
   // which arkism skill-checks scan runs on the host's
   // skill folders and arkism agents sync reports with the agent tools. A skill no scan covers yet
   // falls back to what Arkism records for the active version: how complete the analysis is, and
-  // what the import inspection found.
+  // what the import inspection found. An open skill asks the server to check the stored files (fileChecks).
   const QUALITY_PARTS = [["problem", "풀려는 문제"], ["use_when", "이럴 때 써요"], ["avoid_when", "이럴 땐 쓰지 마세요"], ["output_format", "결과 형식"], ["success_criteria", "성공 기준"], ["verification", "확인 방법"]];
 
   const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim()));
@@ -184,6 +184,11 @@ export function createSkillViews(deps) {
   const VERDICTS = { SAFE: 0, CAUTION: 1, DO_NOT_INSTALL: 2 };
 
   const SECURITY = [{ label: "통과", cls: "ok" }, { label: "주의", cls: "warn" }, { label: "위험", cls: "bad" }];
+
+  const UNCHECKED = { label: "아직 검사 안 함", cls: "off" }; // the import noticing nothing is not a passed check
+
+  const fileChecks = new Map(); // version id → GET /v1/skill_versions/{id}/check
+  const checkLabels = (check) => check.findings.map((f) => `${f.category} · ${f.pattern} · ${f.severity} · ${f.file}:${f.line}`);
 
   const gradeCls = (score) => (score >= 75 ? "ok" : score >= 40 ? "warn" : "bad");
 
@@ -206,7 +211,7 @@ export function createSkillViews(deps) {
     if (a.irreversible_actions?.length) { reasons.push(`되돌릴 수 없는 동작: ${a.irreversible_actions.join(", ")}`); level = Math.max(level, 1); }
     if (a.external_transfer) { reasons.push("밖으로 자료를 보내요"); level = Math.max(level, 1); }
     if (a.secret_names?.length) { reasons.push(`비밀값이 필요해요: ${a.secret_names.join(", ")}`); level = Math.max(level, 1); }
-    return { quality: { label: "설명 충실도", score, grade, cls: gradeCls(score), missing }, security: { ...SECURITY[level], reasons } };
+    return { quality: { label: "설명 충실도", score, grade, cls: gradeCls(score), missing }, security: { ...(level ? SECURITY[level] : UNCHECKED), reasons } };
   }
 
   function skillChecks(sk) { // null while nothing is known yet
@@ -227,6 +232,13 @@ export function createSkillViews(deps) {
     if (q || s) out.source = "host";
     const imported = heldByServer(sk) && !s ? v?.skill_security_check : null;
     if (imported) out.security = { ...SECURITY[VERDICTS[imported.verdict]], reasons: imported.top_findings || [] };
+    // The scan of this skill's own folder speaks for it; otherwise the check of its stored files does, unless something worse is known.
+    const file = s && sameScanFolder(sk, s) ? null : fileChecks.get(sk.version_id);
+    if (file && VERDICTS[file.verdict] >= SECURITY.findIndex((x) => x.cls === out.security.cls)) {
+      out.security = { ...SECURITY[VERDICTS[file.verdict]], reasons: [...checkLabels(file), ...(s || imported ? [] : out.security.reasons)], risk: file.risk_score };
+      out.securitySourceLabel = "보안";
+      out.file = file;
+    }
     out.qualityScanPath = q?.path || "";
     out.securityScanPath = s?.path || "";
     return out;
@@ -234,7 +246,7 @@ export function createSkillViews(deps) {
 
   // v4 · 스킬 (Figma 198:802): 확인할 것 카드 → 검색·상태·정렬 → 분류 → 목록, 오른쪽은 고른 스킬.
   // state.skillPage opens a page inside the same view: 개선하기 (4 steps), 설치.
-  const SKILL_STATES = [["all", "전체"], ["missing", "일부 에이전트에서 꺼짐"], ["unused", "안 씀"], ["caution", "보안 주의"], ["update", "업데이트 있음"], ["plugin", "플러그인에 든 스킬"]]; // no 휴지통 chip: 안 씀 already lists those (owner request)
+  const SKILL_STATES = [["all", "전체"], ["missing", "일부 에이전트에서 꺼짐"], ["unused", "안 씀"], ["caution", "보안 주의"], ["update", "업데이트 있음"], ["plugin", "플러그인에 든 스킬"]]; // no 휴지통 chip (owner request): the foot of 필터 opens that list
 
   const IMPROVE_STEPS = [["개선안", "무엇을 고칠까요?", "관련 교훈을 찾아 고를 관측을 선택하고, 평가 과제 파일을 넣어 주세요."],
     ["비교 평가", "기존 버전과 비교해요", "같은 평가 과제로 두 버전을 돌려 점수·비용·시간을 비교해요."],
@@ -249,8 +261,43 @@ export function createSkillViews(deps) {
     deps.state.skillPage = page;
     if (page.id) deps.state.selected = `skill:${page.id}`; else deps.state.selected = null;
     skillPageCache = null;
+    deps.$("#app").classList.remove("detail-open"); // the page has its own right column, there is no drawer to close
     deps.$("#table").scrollTop = 0;
     deps.render();
+  }
+
+  // ---- 스킬 새 버전: versions that came from a sync or from lessons and wait for a person. Agents keep the version in use.
+  // The newest one of each skill; the server says which can no longer be applied. null: not known (keep what is on screen).
+  async function loadDrafts() {
+    if (deps.state.caps?.role !== "human") return [];
+    const rows = await deps.request(`/v1/skill-drafts?${deps.query()}`).then((r) => r.items || [], () => null);
+    const seen = new Set();
+    return rows && rows.filter((d) => !d.stale && !seen.has(d.skill_id) && seen.add(d.skill_id));
+  }
+  const drafts = () => deps.state.data.skillDrafts || [];
+  // Where the change is shown and decided. from: the view its ← goes back to; skill: what is known of one the list has not loaded.
+  function openDraft(d, from) {
+    const known = deps.catalogQuery.record(`skill:${d.skill_id}`) || deps.state.data.skills.some((x) => x.id === d.skill_id);
+    if (deps.state.view !== "skills") deps.go("skills");
+    openSkillPage({ ...improvePage(d.skill_id, 2, d.id), ...(from && { from }), ...(!known && { skill: { id: d.skill_id, name: d.name, source_path: d.source_path, status: "active" } }) });
+  }
+  // The row in 검토; null when nothing waits.
+  function draftsTodo() {
+    const list = drafts(), open = (d) => openDraft(d, "todo");
+    if (!list.length) return null;
+    const title = list.length > 1 ? `스킬 새 버전 ${list.length}개 확인` : `스킬 새 버전 확인: ${list[0].name}`, sub = "승인하기 전에는 에이전트가 지금 버전을 계속 써요";
+    return { id: "drafts", n: list.length, icon: "puzzle-piece", label: "스킬 새 버전", title, sub, action: "검토하기", ...(list.length === 1 && { run: () => open(list[0]) }), preview: list.map((d) => d.name),
+      detail: (body) => {
+        const head = deps.el("div", "home-sum-head");
+        head.append(deps.raw(deps.el("h2", "", title)), deps.el("p", "meta", sub));
+        body.append(head, ...list.map((d) => draftCard(d.name, deps.ago(d.created_at), () => open(d))));
+      } };
+  }
+  function draftCard(title, text, onOpen) {
+    const card = deps.el("div", "v4s-attn small"), t = deps.el("div", "v4s-attn-text");
+    t.append(deps.raw(deps.el("strong", "", title)), deps.el("p", "", text));
+    card.append(t, deps.button("검토하기", "primary", null, onOpen));
+    return card;
   }
 
   // After a keyboard jump into a skill page, focus its heading so the reader stays in the new screen.
@@ -374,7 +421,7 @@ export function createSkillViews(deps) {
     const n = {
       missing: skills.filter(blockedAny).length, unused: deps.state.data.skillUse ? skills.filter(unused).length : null,
       caution: versionsKnown ? live.filter((sk) => ["warn", "bad"].includes(skillChecks(sk)?.security.cls)).length : null,
-      update: live.filter((sk) => updatesOf(sk).length).length, plugin: skills.filter(fromPlugin).length, trash: skills.length - live.length
+      update: live.filter((sk) => updatesOf(sk).length).length, plugin: skills.filter(fromPlugin).length
     };
     // The first page failed: one message in the list, no 0개 and no empty-filter text beside it.
     const failed = !!catalogState.error && !skills.length;
@@ -401,12 +448,13 @@ export function createSkillViews(deps) {
     // 정렬: the picked one shows its direction; picking it again flips it.
     const sorts = SKILL_SORTS.map(([k, l]) => [k === deps.state.skillSort ? `${l} ${skillDir() > 0 ? "↑" : "↓"}` : l, "", k === deps.state.skillSort, () => pickSkillSort(k)]);
     const bar = deps.el("div", "v4s-bar");
-    // 휴지통 is its own list (skillTrash), so 0 here only means none loaded yet: keep the chip, without a number.
+    const trash = deps.state.skillTab === "trash"; // its own list and heading, not a filter of this one
+    if (trash) deps.pageBack("스킬", () => deps.go("skills", "all"));
     bar.append(filterMenu("skills", [
       { title: "카테고리", set: deps.state.skillCat !== "all", chips: catChips },
-      { title: "상태", set: deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" || k === "trash" && !n.trash ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
+      { title: "상태", set: !trash && deps.state.skillTab !== "all", chips: SKILL_STATES.map(([k, l]) => [l, k === "all" || !completePage || deps.state.skillTab !== "all" ? "" : n[k] ?? "…", deps.state.skillTab === k, () => deps.go("skills", k)]) },
       { title: "에이전트", set: !!deps.state.skillModel, zero: true, chips: models, extra: modelToggle },
-      { title: "정렬", chips: sorts }], [["비슷한 스킬 비교", deps.compareCatalog]]), ...deps.barActions());
+      { title: "정렬", chips: sorts }], [["비슷한 스킬 비교", deps.compareCatalog], ...(!trash && deps.trashed().length ? [["휴지통", () => deps.go("skills", "trash")]] : [])]), ...deps.barActions());
     deps.$("#head-actions").replaceChildren(bar);
     deps.$("#controls").replaceChildren();
     deps.$("#chips").replaceChildren();
@@ -432,8 +480,9 @@ export function createSkillViews(deps) {
       restore();
       return;
     }
-    const filtered = deps.state.skillTab !== "all" || deps.state.skillCat !== "all" || deps.state.skillModel;
-    if (!items.length && catalogState.ready && !filtered && !deps.state.query) {
+    const filtered = !trash && deps.state.skillTab !== "all" || deps.state.skillCat !== "all" || deps.state.skillModel;
+    if (!items.length && catalogState.ready && trash && !filtered && !deps.state.query) list.append(deps.el("div", "empty", "휴지통이 비었어요."));
+    else if (!items.length && catalogState.ready && !filtered && !deps.state.query) {
       // No skill at all yet: say so, with the one way to get the first.
       const box = deps.el("div", "empty", "아직 스킬이 없어요. GitHub 주소나 zip 파일로 첫 스킬을 설치해 보세요. ");
       box.append(deps.button("스킬 설치", "small", null, () => openSkillPage({ kind: "install" })));
@@ -441,8 +490,8 @@ export function createSkillViews(deps) {
     } else if (!items.length && catalogState.ready) {
       const box = deps.el("div", "empty");
       box.append(deps.el("div", "", filtered ? "조건에 맞는 스킬이 없어요." : "검색과 맞는 스킬이 없어요."));
-      if (filtered && deps.state.skillTab !== "trash") box.append(deps.button("필터 초기화", "small", null, () => {
-        Object.assign(deps.state, { skillTab: "all", skillCat: "all", skillModel: "", skillLimit: 0 });
+      if (filtered) box.append(deps.button("필터 초기화", "small", null, () => {
+        Object.assign(deps.state, { skillTab: trash ? "trash" : "all", skillCat: "all", skillModel: "", skillLimit: 0 });
         deps.render(false);
       }));
       list.append(box);
@@ -473,9 +522,17 @@ export function createSkillViews(deps) {
     return s;
   }
 
+  // The detail is drawn again after every change and refresh: what the person opened in this skill stays open.
+  let folds = { of: "", open: new Set() };
+  function keepOpen(box, name) {
+    const { open } = folds;
+    box.open = open.has(name);
+    box.addEventListener("toggle", () => open[box.open ? "add" : "delete"](name));
+    return box;
+  }
   // A section that starts folded: only its name shows until the owner opens it.
   function skFold(title) {
-    const s = deps.el("details", "v4s-sec v4s-fold");
+    const s = keepOpen(deps.el("details", "v4s-sec v4s-fold"), title);
     const h = deps.el("summary", "v4s-sec-head"); h.append(deps.el("h3", "", title));
     s.append(h);
     return s;
@@ -519,29 +576,33 @@ export function createSkillViews(deps) {
     return sec;
   }
 
-  // 쓰는 에이전트: one 이 스킬 켜기/끄기 switch; the per-agent chips sit under 자세히. Both only stage changes:
-  // the change bar at the bottom (renderChangeBar) is the one place that applies them.
+  // 쓰는 에이전트: one 이 스킬 켜기/끄기 switch; the per-agent chips sit under 에이전트마다 고르기. Both only stage changes: until
+  // 적용 (here for this skill, or in the change bar for all of them) every sentence says what will change, not what is.
   function skillAgentsSection(sk) {
     const shown = deps.shownAgents();
-    const now = (k) => { const w = deps.state.pending.get(`${sk.id}|${k}`); return w ? w === "allow" : allowed(sk, k); };
-    const on = shown.filter(([k]) => now(k)).length;
+    const planned = (k) => deps.state.pending.get(`${sk.id}|${k}`);
+    const on = shown.filter(([k]) => (planned(k) ? planned(k) === "allow" : allowed(sk, k))).length;
+    const waiting = [...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`));
     const sec = deps.el("section", "v4s-sec v4s-agents-sec"), row = deps.el("div", "v4s-switch"), text = deps.el("div", "");
-    text.append(deps.el("h3", "", "이 스킬 쓰기"), deps.el("p", "meta", on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요."));
+    const now = on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요.";
+    const then = on ? `적용하면 ${on}개 에이전트가 이 스킬을 받아요.` : "적용하면 어느 에이전트도 받지 않아요.";
+    text.append(deps.el("h3", "", "이 스킬 쓰기"), deps.el("p", "meta", waiting ? then : now));
     row.append(text, deps.switchButton(!!on, "이 스킬 쓰기", () => stageAll(sk, on ? "block" : "allow")));
     sec.append(row);
-    if ([...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`))) {
+    if (waiting) { // on a phone the detail covers the change bar
       const wait = deps.el("div", "v4s-switch");
-      wait.append(deps.el("p", "meta", "적용을 눌러야 바뀌어요."), deps.button("적용", "primary small", null, () => deps.$("#change-apply").click())); // on a phone the detail covers the bar
+      wait.append(deps.el("p", "meta", "적용을 눌러야 바뀌어요."), deps.button("되돌리기", "small", null, () => dropChanges(sk.id)), deps.button("적용", "primary small", null, () => applyChanges(sk.id)));
       sec.append(wait);
     }
-    const more = deps.el("details", "v4s-pick");
+    const more = keepOpen(deps.el("details", "v4s-pick"), "agents");
     more.append(deps.el("summary", "", "에이전트마다 고르기"));
     const grid = deps.el("div", "v4s-agent-chips");
     for (const [k, n, logo] of shown) {
-      const staged = deps.state.pending.get(`${sk.id}|${k}`);
-      const a = deps.el("button", `v4s-agent${allowed(sk, k) ? " on" : " off"}${staged ? " staged" : ""}`); a.type = "button";
+      const plan = planned(k);
+      const a = deps.el("button", `v4s-agent${allowed(sk, k) ? " on" : " off"}${plan ? " staged" : ""}`); a.type = "button";
       a.append(deps.agentLogo(logo, n), deps.el("span", "", n));
-      a.title = `${staged ? "누르면 예정을 취소해요" : allowed(sk, k) ? `${n}에서 써요 · 누르면 뺄 예정` : `${n}에서 못 써요 · 누르면 추가 예정`} · ${deps.pcLink(k).title}`;
+      if (plan) a.append(deps.el("span", "", plan === "allow" ? "켤 예정" : "끌 예정"));
+      a.title = `${plan ? "누르면 예정을 취소해요" : allowed(sk, k) ? `${n}에서 써요 · 누르면 뺄 예정` : `${n}에서 못 써요 · 누르면 추가 예정`} · ${deps.pcLink(k).title}`;
       a.addEventListener("click", () => toggleCell(sk, k));
       grid.append(a);
     }
@@ -550,18 +611,22 @@ export function createSkillViews(deps) {
     return sec;
   }
 
-  async function restoreSkill(sk) {
-    try {
-      await deps.setSkillStatus(sk, "active");
-      deps.writeKey(deps.TRASH_KEY, deps.readKey(deps.TRASH_KEY, []).filter((x) => x.id !== sk.id));
-      deps.state.data.skills = await deps.collectionPaging.read("skills", true);
+  // Out of the trash again: from the detail, or right after a move (the notice's 되돌리기).
+  async function restoreSkills(list) {
+    const back = [];
+    let failed;
+    for (const sk of list) await deps.setSkillStatus(sk, "active").then(() => back.push(sk), (e) => { failed = e; });
+    if (back.length) {
+      const ids = new Set(back.map((sk) => sk.id));
+      deps.writeKey(deps.TRASH_KEY, deps.readKey(deps.TRASH_KEY, []).filter((x) => !ids.has(x.id)));
+      deps.state.data.skills = await deps.collectionPaging.read("skills", true).catch(() => deps.state.data.skills);
       deps.state.data.skillTrash = await deps.loadTrash();
       await deps.catalogQuery.refreshVisible();
-      deps.state.selected = null;
-      deps.notice(`${sk.name}를 되돌렸어요.`);
+      if (ids.has(String(deps.state.selected).replace(/^skill:/, ""))) deps.state.selected = null;
       deps.render(false);
       deps.renderDetail();
-    } catch (e) { deps.notice(`되돌리지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+    }
+    deps.notice(failed ? `되돌리지 못했어요 (${failed.message}).` : back.length > 1 ? `스킬 ${back.length}개를 되돌렸어요.` : `${back[0].name}를 되돌렸어요.`);
   }
 
   const FINDING_KO = { secret: "키나 토큰 같은 비밀값이 그대로 적혀 있어요", remote_exec: "인터넷에서 받은 코드를 바로 실행해요",
@@ -575,17 +640,19 @@ export function createSkillViews(deps) {
     if (at) parts.pop();
     const sev = parts.find((x) => SEVERITY_KO[x.toUpperCase()]);
     const what = FINDING_KO[parts[0]] || parts.filter((x) => x !== sev).join(" · ");
-    return [what, at ? `${at[1]} ${at[2]}번째 줄` : "", sev ? SEVERITY_KO[sev.toUpperCase()] : ""].filter(Boolean).join(" · ");
+    return [what, at ? (at[2] === "0" ? at[1] : `${at[1]} ${at[2]}번째 줄`) : "", sev ? SEVERITY_KO[sev.toUpperCase()] : ""].filter(Boolean).join(" · ");
   }
-  // 보안 주의·위험 says why right under the name; the verdict is advice, nothing blocks the skill.
-  function securityCard(c) {
+  // 보안 주의·위험 says why right under the name; the verdict is advice, only a paused skill is held back.
+  function securityCard(sk, c) {
     const bad = c.security.cls === "bad";
     const card = deps.el("div", "v4s-attn small v4s-why");
     const t = deps.el("div", "v4s-attn-text");
     const list = deps.el("ul", "");
     for (const r of c.security.reasons.length ? c.security.reasons : ["검사 도구가 구체적인 이유를 보내지 않았어요"]) list.append(deps.el("li", "", findingText(r)));
     t.append(deps.el("strong", "", bad ? "보안 위험 · 쓰지 않는 걸 권해요" : "보안 주의 · 아래 내용을 확인해 주세요"),
-      deps.el("p", "", bad ? "검사에서 위험한 내용을 찾았어요. 아래에서 직접 켜기 전까지 Arkism이 에이전트에게 추천하지 않아요. 파일은 에이전트 폴더에 남아 있으니, 믿을 수 없으면 휴지통으로 옮기세요." : "검사에서 조심할 내용을 찾았어요. 막지는 않아서 그대로 쓸 수 있어요."),
+      deps.el("p", "", !bad ? "검사에서 조심할 내용을 찾았어요. 막지는 않아서 그대로 쓸 수 있어요."
+        : paused(sk) ? "검사에서 위험한 내용을 찾았어요. 아래에서 직접 켜기 전까지 Arkism이 에이전트에게 추천하지 않아요. 파일은 에이전트 폴더에 남아 있으니, 믿을 수 없으면 휴지통으로 옮기세요."
+          : "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요."),
       list);
     card.append(t);
     return card;
@@ -593,6 +660,7 @@ export function createSkillViews(deps) {
   const skillTalk = new Map(); // AI talks per skill, kept while the app is open
   async function skillDetailV4(sk) {
     const openBetter = () => { openSkillPage({ kind: "better", id: sk.id }); focusPage(); };
+    if (folds.of !== sk.id) folds = { of: sk.id, open: new Set() }; // another skill starts folded
     const cat = deps.pages.categoryOf(sk)?.name || "분류 안 됨";
     const body = deps.detailShell(cat);
     const top = deps.el("div", "v4s-head");
@@ -609,25 +677,41 @@ export function createSkillViews(deps) {
       footer: sk.status === "deprecated" ? null : { label: "이 스킬 개선하기", hint: "교훈을 모아 새 버전을 만들고, 기존 버전과 비교해요", onClick: openBetter },
       ask: async (q, history) => ({ say: await deps.crew.explain(`Skill name: ${sk.name}\nDescription: ${sk.description || ""}\n${history.length ? `Conversation so far:\n${history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n")}\n` : ""}\nQuestion: ${q}\n\nAnswer in two or three plain Korean sentences about what this skill does and when to use it.`) }) });
     titleRow.append(aiBtn);
-    const c = skillChecks(sk), u = useOf(sk);
-    const chips = deps.el("div", "v4s-chips");
-    if (c) {
-      const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
-      quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
-      const security = deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`);
-      security.append(deps.el("span", "", c.securitySourceLabel || "보안"), " ", deps.el("span", "", c.security.label));
-      if (c.qualityScanPath) quality.title = c.qualityScanPath;
-      if (c.securityScanPath) security.title = c.securityScanPath;
-      chips.append(quality, security);
+    const u = useOf(sk);
+    // What the checks say: the card under the name, the pills and 품질·보안 검사. The version record and the check of
+    // its files arrive after the first paint, so this runs again for each.
+    const chips = deps.el("div", "v4s-chips"), checksBox = deps.el("div", "");
+    let warning = null;
+    function paintChecks() {
+      const c = skillChecks(sk);
+      const pills = [];
+      if (c) {
+        const cls = { ok: "", off: " muted" };
+        const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
+        quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
+        const security = deps.el("span", `v4s-pill${cls[c.security.cls] ?? " amber"}`);
+        security.append(deps.el("span", "", c.securitySourceLabel || "보안"), " ", deps.el("span", "", c.security.label));
+        if (c.qualityScanPath) quality.title = c.qualityScanPath;
+        if (c.securityScanPath && !c.file) security.title = c.securityScanPath;
+        pills.push(quality, security);
+      }
+      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+      chips.replaceChildren(...pills);
+      checksBox.replaceChildren(deps.checksSection(sk));
+      warning?.remove();
+      warning = c && ["warn", "bad"].includes(c.security.cls) ? securityCard(sk, c) : null;
+      if (warning && top.parentNode) top.after(warning);
     }
-    if (deps.state.data.skillUse) chips.append(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+    paintChecks();
     top.append(deps.skillImprove.status(sk, openBetter));
     const parts = [top];
-    if (c && ["warn", "bad"].includes(c.security.cls)) parts.push(securityCard(c));
+    if (warning) parts.push(warning);
+    const draft = sk.status !== "deprecated" && drafts().find((d) => d.skill_id === sk.id);
+    if (draft) parts.push(draftCard("새 버전이 기다려요", "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
-      card.append(t, deps.button("되돌리기", "primary", null, () => restoreSkill(sk)));
+      card.append(t, deps.button("되돌리기", "primary", null, () => restoreSkills([sk])));
       parts.push(card);
     }
     // How to use it comes first (이렇게 말해 보세요, 언제 쓰나요, 쓰는 에이전트); where it came from and its records stay folded.
@@ -667,7 +751,7 @@ export function createSkillViews(deps) {
     }
     if (r?.checked_at) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
     const originBox = skFold("원본 저장소와 버전");
-    originBox.open = ups.length > 0; // a waiting update must be seen
+    if (ups.length) originBox.open = true; // a waiting update must be seen
     const originRows = deps.el("div", "");
     originBox.append(originRows);
     parts.push(originBox);
@@ -704,7 +788,7 @@ export function createSkillViews(deps) {
     // 품질·보안 검사와 에이전트별 사용 기록은 접어 두고, 검사·사용 줄을 누르면 연다.
     const more = deps.el("div", "v4s-more");
     more.hidden = true;
-    more.append(deps.checksSection(sk));
+    more.append(checksBox);
     if (u) { const s = deps.section("최근 60일 사용", `마지막 ${deps.ago(u.last_used_at)}`); s.append(deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))); more.append(s); }
     const pcs = skSection("에이전트 PC 연결");
     const pcRow = deps.el("div", "v4s-chips");
@@ -739,14 +823,21 @@ export function createSkillViews(deps) {
       }
       // A palette hit may not be in any page whose versions were prefetched.
       // The selected detail's version read must still surface security findings.
-      if ((!c || c.security.cls === "off") && v.id === sk.version_id && v.skill_id === sk.id) {
+      if (!deps.state.versions.get(v.id) && v.id === sk.version_id && v.skill_id === sk.id) {
         deps.state.versions.set(v.id, v);
-        const loaded = skillChecks(sk);
-        if (["warn", "bad"].includes(loaded.security.cls)) top.append(securityCard(loaded));
+        paintChecks();
       }
       renderVersion(v, parent);
     }
-    await loadVersion();
+    // No scan has read this skill's folder: let the server check the files it keeps. Without an answer it stays 아직 검사 안 함.
+    async function loadFileCheck() {
+      if (!sk.version_id || fileChecks.has(sk.version_id) || hostChecks(sk).some((x) => x.verdict in VERDICTS && sameScanFolder(sk, x))) return;
+      const check = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}/check?${deps.query()}`).catch(() => null);
+      if (!(check?.verdict in VERDICTS) || check.version_id !== sk.version_id) return;
+      fileChecks.set(sk.version_id, check);
+      if (g === deps.generation && when.isConnected) paintChecks();
+    }
+    await Promise.all([loadVersion(), loadFileCheck()]);
     function renderVersion(v, parent) {
       const a = v?.analysis || {};
       const digest = v?.analysis?.content_hash || sk.content_hash;
@@ -980,16 +1071,16 @@ export function createSkillViews(deps) {
     deps.$("#chips").classList.remove("v4s-cats");
     const table = deps.$("#table");
     table.className = "v4s-wrap v4s-page";
-    deps.pageBack("스킬", () => deps.go("skills"));
+    deps.pageBack(p.from === "todo" ? "검토" : "스킬", () => deps.go(p.from || "skills"));
     const key = skillPageKey();
     const fresh = !skillPageCache || skillPageCache.key !== key;
     if (p.kind === "improve" || p.kind === "better") {
-      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id) || (p.name ? { id: p.id, name: p.name } : null); // named: made a moment ago
+      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id) || p.skill;
       if (!sk) { deps.state.skillPage = null; return renderSkills(); }
       if (fresh) {
         const side = deps.el("div", "v4s-side");
-        const main = p.kind === "improve" ? improveMain(sk, p.step, side)
-          : deps.skillImprove.page(sk, { box: side, section: skSection, facts: skFacts, table: improveTable }, (step) => openSkillPage({ kind: "improve", id: sk.id, step }));
+        const main = p.kind === "improve" ? improveMain(sk, p, side)
+          : deps.skillImprove.page(sk, { box: side, section: skSection, facts: skFacts, table: improveTable }, (step, version) => openSkillPage(improvePage(sk.id, step, version)));
         skillPageCache = { key, side, main };
       }
     } else if (p.kind === "install") {
@@ -999,7 +1090,10 @@ export function createSkillViews(deps) {
   }
 
   // The step's module fills the right panel (side.box) with its live status and actions, and may add a second card (side.extra).
-  function improveMain(sk, step, box) {
+  // version: the version the page is about; without it the steps take the newest one.
+  const improvePage = (id, step, version) => ({ kind: "improve", id, step, ...(version && { version }) });
+  function improveMain(sk, page, box) {
+    const { step, version } = page, open = (i) => openSkillPage({ ...page, step: i });
     const wrap = deps.el("div", "v4s-improve");
     const steps = deps.el("ol", "v4s-steps");
     IMPROVE_STEPS.forEach(([label], i) => {
@@ -1007,7 +1101,7 @@ export function createSkillViews(deps) {
       const b = deps.el("button", "", ""); b.type = "button";
       b.append(deps.el("i", "", i < step ? "✓" : String(i + 1)), deps.el("span", "", label));
       if (i === step) b.setAttribute("aria-current", "step");
-      b.addEventListener("click", () => { if (i !== step) openSkillPage({ kind: "improve", id: sk.id, step: i }); });
+      b.addEventListener("click", () => { if (i !== step) open(i); });
       li.append(b);
       steps.append(li);
     });
@@ -1016,7 +1110,7 @@ export function createSkillViews(deps) {
     card.append(deps.el("h3", "", title), ...(step === 2 ? [] : [deps.el("p", "v4s-card-lead", lead)])); // 검토·승인 has no lead (Figma 198:4070)
     const [, sideTitle, sideLead] = IMPROVE_SIDE[step];
     box.replaceChildren(deps.el("h2", "", sideTitle), deps.el("p", "v4s-lead", sideLead));
-    const side = { box, extra: deps.el("div", "v4s-improve-extra"), go: (i) => openSkillPage({ kind: "improve", id: sk.id, step: i }), section: skSection, facts: skFacts, table: improveTable };
+    const side = { box, version, extra: deps.el("div", "v4s-improve-extra"), go: open, section: skSection, facts: skFacts, table: improveTable };
     const part = step === 0 ? deps.skillGenerate(sk, side) : deps.skillReview(sk, ["compare", "review", "trial"][step - 1], side);
     part.open = true;
     card.append(part);
@@ -1043,12 +1137,13 @@ export function createSkillViews(deps) {
   const IMPROVE_SIDE = [
     ["개선 목표", "이만큼 좋아지면 통과예요", "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요."],
     ["지금 상태", "평가 서버에서 비교해요", "앱의 API 연결과 같은 평가 서버에서, 등록된 고정 과제와 실행 조건만 써요. 실행만으로 승인·적용되지는 않아요."],
-    ["결정", "후보 버전을 승인할까요?", "다른 사람이 만든 통과 평가가 있어야 승인할 수 있어요."],
+    ["결정", "후보 버전을 승인할까요?", "바뀐 내용과 자동 검사 결과를 보고 결정해요."],
     ["시험 상태", "정한 기간만 시험해요", "기본 버전은 그대로 두고, 고른 프로그램에서만 승인된 후보를 써요. 끝나는 시각이 지나면 기본 버전으로 돌아가요."]];
 
   function skillPageDetail() {
     const p = deps.state.skillPage;
     const body = deps.detailShell(p.kind === "install" ? "설치" : p.kind === "better" ? "개선하기" : IMPROVE_SIDE[p.step][0]);
+    body.parentNode?.querySelector(".detail-close")?.remove(); // part of the page, not a drawer: ← 스킬 leaves it
     body.append(skillPageCache?.side || "");
   }
 
@@ -1071,13 +1166,15 @@ export function createSkillViews(deps) {
 
   // One availability call per skill: the owner's labels are replaced as a whole, so
   // read the current ones first and change only the staged agents.
-  async function applyChanges() {
+  // only: the one skill to apply (its detail); without it, all of them (the change bar).
+  async function applyChanges(only = "") {
     const generation = deps.generation;
     const scope = deps.state.scope;
     const current = () => generation === deps.generation && scope === deps.state.scope;
     const bySkill = new Map();
     for (const [k, want] of deps.state.pending) {
       const [id, agent] = k.split("|");
+      if (only && id !== only) continue;
       if (!bySkill.has(id)) bySkill.set(id, []);
       bySkill.get(id).push([agent, want]);
     }
@@ -1116,9 +1213,15 @@ export function createSkillViews(deps) {
     }
   }
 
-  deps.$("#change-apply").addEventListener("click", applyChanges);
+  function dropChanges(only = "") {
+    for (const k of [...deps.state.pending.keys()]) if (!only || k.split("|")[0] === only) deps.state.pending.delete(k);
+    deps.render(false);
+    deps.renderDetail();
+  }
 
-  deps.$("#change-revert").addEventListener("click", () => { deps.state.pending.clear(); deps.render(false); deps.renderDetail(); });
+  deps.$("#change-apply").addEventListener("click", () => applyChanges());
+
+  deps.$("#change-revert").addEventListener("click", () => dropChanges());
 
 
   // ---------------------------------------------------------------- MCP·플러그인 (TOOLS)
@@ -1126,12 +1229,15 @@ export function createSkillViews(deps) {
   const AGENT_SYNC = { claude_code: "서버의 ~/.claude.json을 1분마다 읽어요", codex: "서버의 codex mcp list를 1분마다 읽어요" };
 
   return {
+    get draftsTodo() { return draftsTodo; },
     get findingText() { return findingText; },
+    get loadDrafts() { return loadDrafts; },
     get AGENT_SYNC() { return AGENT_SYNC; },
     get allowed() { return allowed; },
     get compatOf() { return compatOf; },
     get openSkillPage() { return openSkillPage; },
     get renderChangeBar() { return renderChangeBar; },
+    get restoreSkills() { return restoreSkills; },
     get renderSkills() { return renderSkills; },
     get skillChecks() { return skillChecks; },
     get skillDetailV4() { return skillDetailV4; },

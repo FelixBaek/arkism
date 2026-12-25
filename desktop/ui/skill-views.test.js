@@ -43,7 +43,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
   const chats = [];
   globalThis.window = { matchMedia: () => ({ matches: wide }), ArkismAIChat: { button: (o) => { chats.push(o); return doc.createElement("button"); } } };
   const h = house(doc);
-  for (const id of ["head-actions", "controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
+  for (const id of ["app", "head-actions", "controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
   doc.body.append(Object.assign(h.el("input"), { id: "search" }));
   doc.body.append(Object.assign(h.el("div"), { id: "change-bar" }));
   for (const id of ["change-apply", "change-revert"]) doc.body.append(Object.assign(h.el("button"), { id }));
@@ -70,7 +70,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     collectionPaging: { read: async () => { if (state.readFails) throw new Error("r"); return state.data.skills; } },
     loadTrash: async () => [],
     notice: (t) => notices.push(t),
-    detailShell: (t) => { const b = h.el("div", "detail"); b.heading = t; doc.body.append(b); return b; },
+    detailShell: (t) => { const panel = h.el("aside", "panel"), b = h.el("div", "detail"); b.heading = t; panel.append(h.el("button", "detail-close"), b); doc.body.append(panel); return b; },
     crew: { explain: async (q) => `설명: ${q.length}`, skillExperts: (sk) => (sk.experts ? h.el("section", "experts") : null) },
     ago: () => "방금", repoOf: (sk) => sk.repo || null,
     updateSkills: (u) => log.push(["update", u.length]), checkSkillRepo: (r) => log.push(["check", r.repo]),
@@ -80,7 +80,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     query: () => "q=1",
     pageBack: (label, fn) => { const b = h.el("button", "page-back", label); b.addEventListener("click", fn); doc.body.prepend(b); },
     catalog: { installPage: (side, alive) => { side.append("설치 안내"); const m = h.el("div", "install"); m.alive = alive; return m; } },
-    skillGenerate: () => h.el("details", "generate"), skillImprove: { status: () => h.el("div", "better-status"), page: () => h.el("div", "better-page") }, skillReview: (sk, part) => h.el("details", `review-${part}`),
+    skillGenerate: () => h.el("details", "generate"), skillImprove: { status: () => h.el("div", "better-status"), page: () => h.el("div", "better-page") }, skillReview: (sk, part, side) => Object.assign(h.el("details", `review-${part}`), { version: side.version }),
     request: async (path, opt) => { const body = opt?.body && JSON.parse(opt.body); calls.push([path, body]); return handler ? handler(path, body) : {}; },
   };
   return { doc, h, deps, state, snap, calls, notices, log, keys, chats };
@@ -88,6 +88,12 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
 async function views(o) { const s = setup(o); const { createSkillViews } = await mod; s.v = createSkillViews(s.deps); return s; }
 const btn = (root, label) => root.querySelectorAll("button").find((b) => b.textContent.includes(label));
 const SK = (id, x = {}) => ({ id, name: id, version_id: `v-${id}`, revision: 1, status: "active", description: "", source_path: `/home/u/.claude/skills/${id}/SKILL.md`, ...x });
+
+test("a finding names its line, or only the file when no line is known", async () => {
+  const { v } = await views();
+  assert.equal(v.findingText("remote_exec · curl_pipe_shell · CRITICAL · scripts/run.sh:4"), "인터넷에서 받은 코드를 바로 실행해요 · scripts/run.sh 4번째 줄 · 심각도 아주 높음");
+  assert.equal(v.findingText("secret · withheld_file · HIGH · .env:0"), "키나 토큰 같은 비밀값이 그대로 적혀 있어요 · .env · 심각도 높음");
+});
 
 test("checks: derived analysis, host scans, verdict order and finding text", async () => {
   const s = await views();
@@ -140,6 +146,53 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.deepEqual(s.v.skillChecks(SK("held", { enabled_after_scan: [] })).security, { label: "위험", cls: "bad", reasons: ["destructive · CRITICAL · SKILL.md:7"] });
   assert.notEqual(s.v.skillChecks(SK("held")).security.cls, "bad");
   assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
+});
+
+// Nothing noticed at import is not a passed check: the skill says it was not checked until its files were.
+test("checks: a skill no scan has read says so, and its open detail asks the server to check the files", async () => {
+  const check = (verdict, findings = []) => ({ version_id: "v-a", verdict, findings, unread_files: [], risk_score: findings.length * 25 });
+  const script = { category: "remote_exec", pattern: "curl_pipe_shell", severity: "HIGH", file: "scripts/get.sh", line: 2 };
+  const open = async (answer, extra = {}) => {
+    const sk = SK("a", extra);
+    const s = await views({ skills: [sk], handler: (path) => (path.includes("/check?") ? (answer instanceof Error ? Promise.reject(answer) : answer) : path.startsWith("/v1/skill_versions/") ? { id: "v-a", skill_id: "a", analysis: { problem: "p" } } : {}) });
+    s.state.versions.set("v-a", { id: "v-a", analysis: { problem: "p" } });
+    s.state.selected = "skill:a";
+    assert.deepEqual(s.v.skillChecks(sk).security, { label: "아직 검사 안 함", cls: "off", reasons: [] });
+    await s.v.skillDetailV4(sk);
+    s.sk = sk; s.detail = s.doc.querySelector(".detail");
+    s.pill = s.detail.querySelectorAll(".v4s-pill").find((x) => x.textContent.startsWith("보안"));
+    return s;
+  };
+  const old = await open(new Error("404"));
+  assert.equal(old.pill.textContent, "보안 아직 검사 안 함");
+  assert.equal(old.pill.className, "v4s-pill muted");
+  assert.doesNotMatch(old.detail.textContent, /통과/);
+  const safe = await open(check("SAFE"));
+  assert.equal(safe.pill.textContent, "보안 통과");
+  assert.equal(safe.detail.querySelectorAll(".v4s-why").length, 0);
+  assert.equal(safe.v.skillChecks(safe.sk).security.cls, "ok");
+  const careful = await open(check("CAUTION", [script]));
+  assert.equal(careful.pill.textContent, "보안 주의");
+  assert.match(careful.detail.querySelector(".v4s-why").textContent, /인터넷에서 받은 코드를 바로 실행해요 · scripts\/get\.sh 2번째 줄/);
+  // Dangerous but in use from before: agents still get it, so the card must not claim it is held back.
+  const bad = await open(check("DO_NOT_INSTALL", [{ ...script, category: "destructive", severity: "CRITICAL" }]));
+  assert.match(bad.detail.querySelector(".v4s-why").textContent, /보안 위험.*지금도 쓸 수 있어요/);
+  assert.doesNotMatch(bad.detail.textContent, /추천하지 않아요/);
+  assert.equal(bad.detail.querySelectorAll(".v4s-why").length, 1);
+  // The scan of its own folder already spoke: no second check.
+  const sk = SK("a");
+  const scanned = await views({ skills: [sk], handler: () => ({}) });
+  scanned.state.data.tools.skill_checks = [{ name: "a", verdict: "SAFE", path: "~/.claude/skills/a" }];
+  scanned.state.selected = "skill:a";
+  await scanned.v.skillDetailV4(sk);
+  assert.equal(scanned.calls.filter(([path]) => path.includes("/check?")).length, 0);
+  // Only a folder of the same name was scanned: the worse of that and the stored files counts.
+  const twin = await views({ skills: [sk], handler: (path) => (path.includes("/check?") ? check("SAFE") : {}) });
+  twin.state.data.tools.skill_checks = [{ name: "a", verdict: "CAUTION", path: "~/other/a" }];
+  twin.state.selected = "skill:a";
+  await twin.v.skillDetailV4(sk);
+  assert.equal(twin.v.skillChecks(sk).security.label, "주의");
+  assert.equal(twin.v.skillChecks(sk).securitySourceLabel, "동명 폴더 보안");
 });
 
 test("list: filters, sort, copies, categories and the footer", async () => {
@@ -309,13 +362,17 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(d2.querySelector(".v4s-confirm"), null); // one apply bar: the change bar
   assert.match(d2.textContent, /적용을 눌러야 바뀌어요/);
   assert.match(d2.querySelectorAll(".v4s-agent")[0].title, /예정을 취소해요/);
+  // until it is applied the detail says what is planned, not that it already is so
+  assert.match(d2.textContent, /적용하면 \d개 에이전트가 이 스킬을 받아요/);
+  assert.deepEqual([...d2.querySelectorAll(".v4s-agent")].slice(0, 2).map((x) => x.textContent), ["Claude Code끌 예정", "Codex켤 예정"]);
   assert.match(d2.textContent, /claude_code|Claude Code:3번/);
   // the switch stages every shown agent off, and then stages them all back on (pending for a empties).
   d2.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending].filter(([k]) => k.startsWith("a|")).map(([, w]) => w).every((w) => w === "block"), true);
   await s.v.skillDetailV4(skills[0]);
   const d3 = s.doc.querySelectorAll(".detail").at(-1);
-  assert.match(d3.textContent, /지금은 어느 에이전트도 받지 않아요/);
+  assert.match(d3.textContent, /적용하면 어느 에이전트도 받지 않아요/);
+  assert.doesNotMatch(d3.textContent, /지금은 어느 에이전트도/);
   d3.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending.keys()].filter((k) => k.startsWith("a|")), ["a|codex"]);
   s.state.pending.delete("a|codex");
@@ -346,6 +403,47 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(s.state.pending.size, 0);
   s.state.view = "home"; s.v.stage("a", "codex", "allow"); s.v.renderChangeBar();
   assert.equal(s.doc.querySelector("#change-bar").hidden, true);
+});
+
+test("the foot of 필터 leads to the trash, and that list leads back to the skills", async () => {
+  const s = await views({ skills: [SK("a")], snapshot: { ready: true } });
+  const foot = () => { s.v.renderSkills(); if (!s.doc.querySelector(".v4s-pop-foot")) s.doc.querySelector(".v4s-filter-btn").click(); return s.doc.querySelector(".v4s-pop-foot"); };
+  assert.ok(!btn(foot(), "휴지통"), "nothing in the trash, nothing to open");
+  s.state.trash = [SK("old", { status: "deprecated" })];
+  btn(foot(), "휴지통").click();
+  assert.deepEqual(s.log.at(-1), ["go", "skills", "trash"]);
+  assert.ok(!s.doc.querySelector(".page-back"));
+  s.state.skillTab = "trash"; s.snap.items = s.state.trash;
+  assert.ok(!btn(foot(), "휴지통"));
+  assert.ok(!s.doc.querySelector(".v4s-filter-btn output"), "the trash is a list of its own, not a filter that is on");
+  assert.equal(s.doc.querySelectorAll(".v4s-row").length, 1);
+  s.doc.querySelector(".page-back").click();
+  assert.deepEqual(s.log.at(-1), ["go", "skills", "all"]);
+  s.snap.items = []; s.v.renderSkills();
+  assert.match(s.doc.querySelector("#table").textContent, /휴지통이 비었어요/);
+});
+
+test("a planned switch is applied or taken back in the detail, for that skill alone, and an opened section stays open", async () => {
+  const skills = [SK("a"), SK("b")];
+  const s = await views({ skills, handler: (path) => (path.startsWith("/v1/skills/a?") ? { revision: 4, status: "active", skill_compatibility: {} } : {}) });
+  const open = async (sk) => { s.state.selected = `skill:${sk.id}`; await s.v.skillDetailV4(sk); return s.doc.querySelectorAll(".detail").at(-1); };
+  s.v.stage("b", "codex", "block");
+  let d = await open(skills[0]);
+  assert.ok(!btn(d, "되돌리기") && !btn(d, "적용"), "nothing is planned for this one");
+  for (const sel of [".v4s-pick", ".v4s-rec"]) { d.querySelector(sel).open = true; d.querySelector(sel).fire("toggle"); }
+  d.querySelectorAll(".v4s-agent")[1].click();
+  d = await open(skills[0]);
+  assert.deepEqual([d.querySelector(".v4s-pick").open, d.querySelector(".v4s-rec").open], [true, true]);
+  btn(d, "되돌리기").click();
+  assert.deepEqual([...s.state.pending.keys()], ["b|codex"]);
+  d.querySelectorAll(".v4s-agent")[1].click();
+  d = await open(skills[0]);
+  await btn(d, "적용").click();
+  await flush();
+  assert.deepEqual(s.calls.filter(([path]) => path.endsWith("/availability")).map(([path, body]) => [path, body.compatibility]), [["/v1/skills/a/availability", { codex: "unsupported" }]]);
+  assert.deepEqual([...s.state.pending.keys()], ["b|codex"]);
+  d = await open(skills[1]);
+  assert.ok(!d.querySelector(".v4s-pick").open && !d.querySelector(".v4s-rec").open, "another skill starts folded");
 });
 
 test("detail: security card, updates, repo check, experts, AI chat, version facts and the late analysis", async () => {
@@ -563,9 +661,60 @@ test("improve pages walk the four steps and their side text", async () => {
   assert.equal(typeof opened.side.facts, "function");
   opened.openStep(1);
   assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 1 });
+  opened.openStep(2, "v-2");
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "v-2" });
   s.state.skillPage = { kind: "better", id: "a" };
   s.v.skillPageDetail();
   assert.equal(s.doc.querySelectorAll(".detail").at(-1).heading, "개선하기");
+});
+
+test("waiting versions: the newest usable one per skill, a row for 검토 and a card in the skill's detail, all opening the review", async () => {
+  const at = (id, skill_id, more = {}) => ({ id, skill_id, name: skill_id, source_path: `${skill_id}/SKILL.md`, ...more });
+  const s = await views({ skills: [SK("a")], handler: (path) => path.startsWith("/v1/skill-drafts") ? { items: [at("a3", "a"), at("a2", "a"), at("b2", "b", { stale: true }), at("c2", "c")] } : {} });
+  s.state.caps = { role: "agent" };
+  assert.deepEqual(await s.v.loadDrafts(), []);
+  assert.equal(s.calls.length, 0, "only a person is asked");
+  assert.equal(s.v.draftsTodo(), null);
+  s.state.caps = { role: "human" };
+  s.state.data.skillDrafts = await s.v.loadDrafts();
+  assert.deepEqual(s.state.data.skillDrafts.map((d) => d.id), ["a3", "c2"]);
+  const two = s.v.draftsTodo(), list = s.h.el("div");
+  assert.equal(two.n, 2);
+  assert.equal(two.run, undefined, "with several the person picks one");
+  two.detail(list);
+  list.querySelectorAll("button")[1].click(); // c is past the loaded page of the skill list
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "c", step: 2, version: "c2", from: "todo", skill: { id: "c", name: "c", source_path: "c/SKILL.md", status: "active" } });
+  s.v.renderSkills();
+  assert.equal(s.doc.querySelector("#table .review-review").version, "c2");
+  assert.equal(s.doc.querySelector(".page-back").textContent, "검토");
+  s.doc.querySelector(".page-back").click();
+  assert.deepEqual(s.log.at(-1), ["go", "todo"]);
+  s.state.data.skillDrafts.pop();
+  s.v.draftsTodo().run();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3", from: "todo" });
+  // the skill's own detail
+  await s.v.skillDetailV4(SK("a"));
+  const detail = s.doc.querySelectorAll(".detail").at(-1);
+  assert.match(detail.textContent, /새 버전이 기다려요/);
+  btn(detail, "검토하기").click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3" });
+  await s.v.skillDetailV4(SK("b"));
+  assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, /새 버전이 기다려요/);
+  s.deps.request = async () => { throw new Error("offline"); };
+  assert.equal(await s.v.loadDrafts(), null, "a failed read is not an empty list");
+});
+
+test("a skill page keeps the version it was opened with, and its right column cannot be closed", async () => {
+  const s = await views({ skills: [SK("a")] });
+  const app = s.doc.querySelector("#app"); app.classList.add("detail-open");
+  s.v.openSkillPage({ kind: "improve", id: "a", step: 2, version: "v-1" });
+  assert.equal(app.classList.contains("detail-open"), false); // no drawer over the page, and Esc has nothing to close
+  s.v.renderSkills();
+  assert.equal(s.doc.querySelector("#table .review-review").version, "v-1");
+  s.v.skillPageDetail();
+  assert.ok(!s.doc.querySelector(".detail-close"));
+  s.doc.querySelectorAll("#table .v4s-steps button")[1].click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 1, version: "v-1" });
 });
 
 test("install page: the catalog install form in the list, its guide in the side", async () => {
@@ -597,7 +746,7 @@ test("failed version details retry within the same popup", async () => {
   const sk = SK("a");
   let attempts = 0;
   const s = await views({ skills: [sk], handler: async (path) => {
-    if (!path.startsWith("/v1/skill_versions/")) return {};
+    if (!path.startsWith("/v1/skill_versions/") || path.includes("/check?")) return {};
     if (++attempts === 1) throw Error("offline");
     return { analysis: { use_when: ["원고 검토"] } };
   } });

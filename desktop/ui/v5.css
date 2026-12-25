@@ -196,7 +196,7 @@
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) { min-height: calc(68px + env(safe-area-inset-bottom)); color: var(--nc-muted); font: 400 calc(12px * var(--fs, 1))/16px var(--sans); }
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings).active { background: var(--nc-canvas); color: var(--nc-text); font-weight: 600; }
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > .nav-ic { width: 24px; height: 24px; }
-  .app:is(.memory-mode, .skills-mode) .panel > .detail { width: 100vw; border-left: 0; }
+  .app:is(.memory-mode, .skills-mode):not(.keep-detail) .panel > .detail { width: 100vw; border-left: 0; }
   .app:is(.memory-mode, .skills-mode) .detail .detail-body { padding: 0 20px 32px; }
   .rv-chips + .rv-card { margin: 14px 0 4px; padding: 20px; }
   .rv-act { margin-top: 8px; }

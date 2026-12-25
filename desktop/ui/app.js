@@ -642,11 +642,11 @@ export function startApp() {
       const canReview = !!state.caps?.actions?.review_list;
       void serverWatch.look(true);
       const reviewsReq = reviews.load();
-      const trashReq = loadTrash();
+      const trashReq = loadTrash(), draftsReq = skillViews.loadDrafts();
       const usageReq = appApi.request(`/v1/skills/usage?${appApi.query({ days: 60 })}`).then((r) => new Map((r.items || []).map((u) => [u.skill_id, u])), () => null);
       // Each list fails on its own and keeps its empty rows; only the memory list fails the whole load.
       const listErrors = {}, settle = (name, req, empty) => req.catch((e) => { listErrors[name] = loadFailure(e); return empty; });
-      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash] = await Promise.all([
+      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash, skillDrafts] = await Promise.all([
         memoryPaging.memoryPages.load(memoryPaging.memoryKey()),
         canReview ? settle("candidates", collectionPaging.read("candidates"), []) : [],
         canReview ? settle("conflicted", collectionPaging.read("conflicted"), []) : [],
@@ -658,11 +658,11 @@ export function startApp() {
         settle("designSystems", appApi.request(`/v1/design_systems?${appApi.query()}`).then((r) => r.items || [], (e) => (e?.status === 404 ? null : Promise.reject(e))), []),
         toolViews.loadTools(),
         settle("crew", crew.load(), []),
-        models.load(), usageReq, reviewsReq, trashReq
+        models.load(), usageReq, reviewsReq, trashReq, draftsReq
       ]);
       if (g !== state.connection.generation) return;
       skillDataOwner = loadingSkillsFor;
-      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash };
+      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash, skillDrafts };
       window.ArkismPerf?.note("load.all", performance.now() - t0, memories.length);
       void memoryPaging.hydrateMaintenance(g);
       state.loading = false;
@@ -746,7 +746,7 @@ export function startApp() {
 
   const syncVisible = createVisibleSync({
     state, memoryPaging, collectionPaging, catalogQuery, request: appApi.request, query: appApi.query,
-    loadTools: () => toolViews.loadTools(), loadUsage, loadPairs: () => loadPairs(), render,
+    loadTools: () => toolViews.loadTools(), loadDrafts: () => skillViews.loadDrafts(), loadUsage, loadPairs: () => loadPairs(), render,
     get digests() { return digests; },
     panels: () => ({ relations, traits, reflections }),
     invalidateVersions: () => { versionsLoading = -1; }
@@ -770,7 +770,7 @@ export function startApp() {
   const views = {
     todo: { title: () => todoTitle(), count: () => todoCount() },
     memories: { title: () => memoryList.memTitle()[0], sub: () => memoryList.memTitle()[1], count: () => memoryList.memTitle()[2] },
-    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id))?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || "스킬"),
+    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id) || state.skillPage.skill)?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || (state.skillTab === "trash" ? "휴지통" : "스킬")),
       sub: () => ({ improve: "개선안 만들기 → 기존 버전과 비교 → 검토·승인 → 실제 작업에 시험 적용 순서로 진행해요.",
         install: "저장소 주소를 넣으면 안에 있는 스킬을 보여 줘요. 받은 파일은 실행하지 않아요." }[state.skillPage?.kind] || "에이전트가 일할 때 꺼내 쓰는 작업 방법이에요.") },
     design: { title: "디자인 시스템", sub: () => "앱·메일·웹·문서에 쓰는 색·글꼴·규칙 모음이에요. 하나를 고르면 오른쪽에서 자세히 볼 수 있어요." },
@@ -873,7 +873,7 @@ export function startApp() {
     form.method = "dialog";
     const head = el("div", "dialog-head");
     const t = el("div", "");
-    t.append(el("h2", "", `스킬 ${list.length}개를 휴지통으로 옮길까요?`), el("p", "", "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 휴지통에서 언제든 되돌릴 수 있어요."));
+    t.append(el("h2", "", `스킬 ${list.length}개를 휴지통으로 옮길까요?`), el("p", "", "이 스킬을 쓰던 에이전트는 더 이상 읽지 못해요. 스킬 › 필터 › 휴지통에서 언제든 되돌릴 수 있어요."));
     head.append(t);
     const body = el("div", "dialog-body");
     const ul = el("ul", "batch-list");
@@ -911,19 +911,22 @@ export function startApp() {
   // records only stand in for a server without the list.
   function trashed() { return state.data.skillTrash ?? readKey(TRASH_KEY, []); }
   async function trashSkills(list) {
-    let done = 0;
+    const moved = [];
+    let failed = "";
     for (const sk of list) {
       try {
         await setSkillStatus(sk, "deprecated");
         writeKey(TRASH_KEY, [...readKey(TRASH_KEY, []).filter((x) => x.id !== sk.id), { id: sk.id, name: sk.name, description: sk.description || "", status: "deprecated", skill_compatibility: sk.skill_compatibility || {}, updated_at: new Date().toISOString() }]);
-        done++;
-      } catch (e) { notice(`${sk.name}를 옮기지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
+        moved.push(sk);
+      } catch (e) { failed = `${sk.name}를 옮기지 못했어요 (${e.message}).`; }
     }
     state.data.skills = await collectionPaging.read("skills", true).catch(() => state.data.skills);
     state.data.skillTrash = await loadTrash();
     await catalogQuery.refreshVisible();
-    notice(`스킬 ${done}개를 휴지통으로 옮겼어요. 스킬 › 휴지통에서 되돌릴 수 있어요.`);
+    if (!moved.length) notice(failed);
+    else notice(failed ? `스킬 ${moved.length}개를 휴지통으로 옮겼어요 · ${failed}` : `스킬 ${moved.length}개를 휴지통으로 옮겼어요. 스킬 › 필터 › 휴지통에도 있어요.`, ["되돌리기", () => void skillViews.restoreSkills(moved)]);
     render(false);
+    if (moved.some((sk) => state.selected === `skill:${sk.id}`)) closeDetail(); // its detail still said that agents get it
   }
   const AGENT_TARGETS = [["claude_code", "Claude Code", "img:claude.svg"], ["codex", "Codex", "sym:a-codex"], ["gemini", "Gemini CLI", "sym:a-gemini"], ["zcode", "ZCode", "sym:a-zcode"]];
   // 새 스킬 제안 (Figma 210:17783): 이런 요청 · 스킬 이름 · 초안 · 어디에 넣을까요.
@@ -1250,6 +1253,8 @@ export function startApp() {
     if (extractor && !homeStart.fresh()) items.push(extractor);
     const lists = failedListsItem();
     if (lists) items.push(lists);
+    const drafts = skillViews.draftsTodo();
+    if (drafts) items.push(drafts);
     // a count still loading or partial keeps its row; a failed one is not a to-do (불러오지 못한 목록 names a failed list, #186)
     return items.filter((t) => t.state !== "failed" && (t.n === null || t.n > 0)).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
   }
@@ -1315,7 +1320,7 @@ export function startApp() {
     const page = pages.views[state.view] || crew.pages[state.view];
     $("#app").classList.toggle("wide", (!!page && !page.keepDetail) || popupDetail() || plainList()); // TOOLS lists take the full width; an item opens in a popup
     if (!popupDetail()) itemPop?.dialog.close();
-    $("#app").classList.toggle("keep-detail", state.view === "todo" || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
+    $("#app").classList.toggle("keep-detail", state.view === "todo" || !!state.skillPage || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
     $("#app").classList.toggle("memory-mode", state.view === "memories");
     $("#app").classList.toggle("knowledge-mode", state.view === "knowledge" || (state.view === "memories" && state.memTab === "documents"));
     $("#app").classList.toggle("skills-mode", state.view === "skills");
@@ -1437,7 +1442,7 @@ export function startApp() {
     state.skillPage = null;
     if (view === "usage") usage.leave();
     if (view === "memories" && tab) state.memTab = tab;
-    if (view === "skills" && tab) state.skillTab = tab;
+    if (view === "skills" && (tab || state.skillTab === "trash")) state.skillTab = tab || "all"; // the menu leads to the skills, not back into the trash
     if (view === "images" && tab) state.imageTab = tab;
     if (view === "images") state.promptRun = null;
     gallery.reset();
@@ -2077,14 +2082,15 @@ export function startApp() {
     const q = el("span", "check-cell"); q.append(el("span", `grade ${c.quality.cls}`, c.quality.grade), c.quality.score === null ? "" : `${c.quality.score}점`);
     const s2 = el("span", "check-cell"); s2.append(el("span", `sec ${c.security.cls}`, c.security.label), typeof c.security.risk === "number" ? `위험 ${c.security.risk}` : "");
     const scans = c.scans.map((x) => `${agentName(x.agent)} ${x.path}${x.error ? ` (${x.error})` : ""}`);
-    const dl = facts([["빠진 설명", c.quality.missing.join(", ")], ["걸린 것", c.security.reasons.map(skillViews.findingText).join(" / ")], ["검사한 폴더", scans.join(", ")], ["검사 시각", c.scans[0] ? shortDate(c.scans[0].scanned_at) : ""], ["독립 검증", c.validated ? "평가 기록 있음" : ""]]);
+    const dl = facts([["빠진 설명", c.quality.missing.join(", ")], ["걸린 것", c.security.reasons.map(skillViews.findingText).join(" / ")], ["검사한 폴더", scans.join(", ")], ["내용을 볼 수 없던 파일", (c.file?.unread_files || []).map((f) => f.path).join(", ")], ["검사 시각", c.scans[0] ? shortDate(c.scans[0].scanned_at) : ""], ["독립 검증", c.validated ? "평가 기록 있음" : ""]]);
     const add = (k, node) => { const dd = el("dd", ""); dd.append(node); return [el("dt", "", k), dd]; };
     dl.prepend(...add(c.quality.label, q), ...add(c.securitySourceLabel || "보안", s2));
     const tools = state.data.tools?.skill_check_tools;
     // skill_check_tools names the scanners: "arkism-builtin 1" always, NVIDIA's only where installed.
     const nvidia = /skill(evaluator|spector) \d/.test(tools || "");
-    let note = "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.";
-    if (c.source === "host" && nvidia) note = `Arkism 내장 검사와 NVIDIA SkillEvaluator(품질)·SkillSpector(보안)가 서버의 스킬 폴더를 검사한 결과예요. ${tools}`;
+    let note = c.security.cls === "off" ? "아직 이 스킬의 파일을 검사하지 않았어요." : "스킬을 가져올 때 알게 된 내용이에요.";
+    if (c.file) note = "Arkism이 보관한 스킬 파일을 검사한 결과예요.";
+    else if (c.source === "host" && nvidia) note = `Arkism 내장 검사와 NVIDIA SkillEvaluator(품질)·SkillSpector(보안)가 서버의 스킬 폴더를 검사한 결과예요. ${tools}`;
     else if (c.source === "host") note = `Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.${tools ? ` ${tools}` : ""}`;
     sec.append(dl, el("p", "meta", note));
     return sec;
@@ -2249,7 +2255,7 @@ export function startApp() {
   const catalog = window.ArkismCatalog({ state, el, button, request: appApi.request, notice, agentLogo, reload: loadAll, pollTools: toolViews.pollTools, shownAgents, findingText: skillViews.findingText });
   const skillExecution = window.ArkismSkillExecution({ state, el, button, tauri });
   const skillTrial = window.ArkismSkillTrial({ state, el, button, request: appApi.request, query: appApi.query });
-  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial });
+  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, findingText: skillViews.findingText });
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });

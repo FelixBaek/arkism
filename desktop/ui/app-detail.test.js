@@ -298,8 +298,15 @@ test("안 쓰는 스킬 shows the targets first and moves them to the trash", as
   hook = (a) => (a.method === "POST" && /\/availability$/.test(a.path) && first ? (first = false, json(409, { error: "revision_conflict" })) : null);
   await act();
   dlgButton("ok").click(); await app.settle(3000);
+  assert.match(t(app.$("#notice")), /휴지통으로 옮겼어요 · .+를 옮기지 못했어요 \(HTTP 409\)/);
+  // and one button takes the move back: only the skills that went
+  const sent = [];
+  hook = (a) => { if (a.method === "POST" && /\/availability$/.test(a.path)) sent.push([a.path, JSON.parse(a.body).status]); return null; };
+  const moved = Number(/스킬 (\d+)개를 휴지통으로/.exec(t(app.$("#notice")))[1]);
+  await press(/^되돌리기$/, 2000, "#notice");
   hook = () => null;
-  assert.match(t(app.$("#notice")), /휴지통으로 옮겼어요/);
+  assert.deepEqual([sent.length, [...new Set(sent.map(([, status]) => status))]], [moved, ["active"]]);
+  assert.match(t(app.$("#notice")), /되돌렸어요/);
   await home();
 });
 
@@ -444,6 +451,25 @@ test("a skill's detail opens beside the list with the PC links, checks and repos
   assert.equal(app.$("dialog.item-pop"), null);
   await app.click("#detail .detail-close", 100);
   assert.equal(app.$(".v4s-row.selected"), null); // closing it drops the selection
+  await home();
+});
+
+test("moving the open skill to the trash closes its detail, and the trash list leads back to the skills", async () => {
+  deps.ArkismHome.go("skills", "all"); await app.settle(1000);
+  await app.click(app.$(".v4s-row"), 800);
+  assert.equal(app.$("#app").classList.contains("detail-open"), true);
+  await press(/^휴지통으로$/, 200);
+  dlgButton("ok").click(); await app.settle(2000);
+  assert.equal(app.$("#app").classList.contains("detail-open"), false);
+  assert.equal(t(app.$("#detail")), "", "its detail still said that agents get it");
+  assert.ok(byText("#notice button", /^되돌리기$/));
+  deps.ArkismHome.go("skills", "trash"); await app.settle(600);
+  assert.equal(t(app.$("#title")), "휴지통");
+  await app.click(".page-back", 600);
+  assert.equal(t(app.$("#title")), "스킬");
+  deps.ArkismHome.go("skills", "trash"); await app.settle(300);
+  deps.ArkismHome.go("skills"); await app.settle(300); // the menu leads to the skills, not back into the trash
+  assert.equal(t(app.$("#title")), "스킬");
   await home();
 });
 

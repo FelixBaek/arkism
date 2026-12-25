@@ -65,6 +65,7 @@ class Element {
   prepend(...cs) { this.childNodes.unshift(...cs.map(c => this._adopt(c))); }
   insertBefore(c, ref) { c = this._adopt(c); const i = this.childNodes.indexOf(ref); this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, c); return c; }
   replaceChildren(...cs) { this.childNodes.forEach(n => { n.parentNode = null; }); this.childNodes = []; this.append(...cs); }
+  after(...cs) { const p = this.parentNode; if (!p) return; const next = p.childNodes[p.childNodes.indexOf(this) + 1]; for (const c of cs) p.insertBefore(c, next); }
   replaceWith(n) { const p = this.parentNode; if (!p) return; n = p._adopt(n); const i = p.childNodes.indexOf(this); p.childNodes.splice(i, 1, n); this.parentNode = null; }
   remove() { this.parentNode?._drop(this); }
   setAttribute(k, v) { this.attributes[k] = String(v); if (k === "class") this.className = v; }

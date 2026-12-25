@@ -178,12 +178,15 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
       const diff = lines.length ? [el("h4", "", "바뀐 줄"), side.table(["지금", "새 버전"], lines.map((cells) => [cells]))] : [];
       const needsApproval = kind === "better" && ctx.candidate.status === "candidate";
       const canApply = kind === "better" && (!needsApproval || await passingEvaluation(ctx.candidate, job_evaluation(job)));
+      const clean = canApply && await foundNothing(ctx.candidate);
       if (!live(t)) return;
       const drop = button("버리기", kind === "better" ? "ghost" : "primary", null, () => void discard(t));
       card.className = `v4s-card v4s-better ${kind}`;
-      const action = canApply ? button("적용", "primary", null, () => void apply(t)) : button("다시 확인", "small", null, () => void follow(t));
+      const action = clean ? button("적용", "primary", null, () => void apply(t))
+        : canApply ? button("검토하고 적용", "primary", null, () => openStep(2, ctx.candidate.id)) : button("다시 확인", "small", null, () => void follow(t));
       const actions = kind === "better" ? row(action, drop) : row(drop);
-      if (needsApproval && !canApply) diff.push(el("p", "meta", "다른 사람이 만든 통과 평가가 있어야 승인할 수 있어요."));
+      if (needsApproval && !canApply) diff.push(el("p", "meta", "서버가 이 비교를 통과로 인정하지 않아서 아직 적용할 수 없어요."));
+      if (canApply && !clean) diff.push(el("p", "meta", "적용하기 전에 자동 검사 결과를 확인해 주세요."));
       paint(title, lead, sum, ...diff, actions);
     }
     // 적용 is the owner's decision: approve with the independent comparison, apply, then start the watch.
@@ -205,6 +208,11 @@ window.ArkismSkillImprove = ({ state, el, button, request, query, tauri, reload,
         paint("새 버전을 적용했어요", "7일 동안 실제 사용을 지켜보고, 나빠지면 예전 버전으로 되돌려요.");
         await reload();
       } catch (_) { if (live(t)) paint("적용하지 못했어요", "서버가 승인이나 적용을 거절했어요. 다시 시도하거나 자세히에서 확인해 주세요.", row(button("다시 시도", "small", null, () => void apply(t)))); }
+    }
+    // Arkism's own check of the new version. Anything it found is read in 검토·승인 first, never applied from here with one click.
+    async function foundNothing(v) {
+      const check = await request(`/v1/skill_versions/${encodeURIComponent(v.id)}/check?${query()}`).catch(() => null);
+      return check?.version_id === v.id && check.verdict === "SAFE" && check.problems?.length === 0;
     }
     const job_evaluation = (job) => (typeof job?.evaluation?.id === "string" ? job.evaluation.id : "");
     async function passingEvaluation(v, preferred) {
