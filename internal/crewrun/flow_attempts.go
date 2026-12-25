@@ -147,11 +147,10 @@ func (e *Engine) budgetedAIContext(ctx context.Context, s aiSpec, retry int, dis
 
 func flowSettlement(answer aiAnswer, err error) FlowAttemptSettlement {
 	out := FlowAttemptSettlement{Status: "succeeded"}
-	if err != nil {
-		out.Status = "failed"
-		if answer.Usage == nil {
-			out.Status = "unknown"
-		}
+	if errors.Is(err, context.Canceled) {
+		out.Status = "unknown" // cut off in the middle: the server lets nothing follow it
+	} else if err != nil {
+		out.Status = "failed" // over: its retry or fallback model may follow, whether or not it said what it used
 	}
 	if u := answer.Usage; u != nil {
 		out.InputTokens, out.OutputTokens, out.UsageKnown, out.CostUSD = u.InputTokens, u.OutputTokens, true, u.CostUSD

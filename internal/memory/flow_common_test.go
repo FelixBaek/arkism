@@ -117,3 +117,43 @@ func TestFlowCommonReportsUnsupportedReferencedOptions(t *testing.T) {
 		h.call("POST", "/v1/crew/runs", tokEngine, in, 400, nil)
 	}
 }
+
+// The ledger of an @ run lets a retry, a fallback model and the rest of a meeting follow a call that failed.
+func TestFlowGoesOnAfterAFailedModelCallThroughActualHandler(t *testing.T) {
+	for name, item := range map[string]func(f *fixture) Record{
+		"fallback model": func(f *fixture) Record {
+			return f.crew(oneStepWorkflow(map[string]string{"model": "model that is down", "fallback_model": "opus 5.5"}))
+		},
+		"retry": func(f *fixture) Record {
+			return f.crew(oneStepWorkflow(map[string]string{"model": "model that is down once", "retries": "1"}))
+		},
+		"meeting": func(f *fixture) Record {
+			down := crewAgent("Fixture down", "fixture-down")
+			down.Model = "model that is down"
+			a, b := f.crew(crewAgent("Fixture author", "fixture-author")), f.crew(down)
+			return f.crew(crewTeam("fixture-team", CrewMember{AgentID: a.ID, Order: 1, Role: "moderator"}, CrewMember{AgentID: b.ID, Order: 2, Role: "worker"}))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h, _ := flowHTTPFixture(t)
+			run := commonFlowStart(t, h, item(f), "outage")
+			engine, _ := commonFlowEngine(t, h)
+			if e := engine.Drive(testCtx, run.ID); e != nil {
+				t.Fatal(e)
+			}
+			var result FlowResultView
+			h.call("GET", "/v1/crew/runs/"+run.ID+"/result"+flowHTTPQuery, f.human, nil, 200, &result)
+			if result.Status != "succeeded" || !strings.Contains(result.Result, "Fixture co") || result.Budget.UnknownUsage < 1 || len(result.Budget.Pending) != 0 {
+				t.Fatal(result.Status, result.Result, result.Budget)
+			}
+		})
+	}
+}
+
+func oneStepWorkflow(config map[string]string) Crew {
+	config["access"], config["goal"] = "read", "{{input}}"
+	w := crewWorkflow("Fixture step", "fixture-step")
+	w.Graph = &CrewGraph{Nodes: []CrewNode{{ID: "start", Type: "start"}, {ID: "work", Type: "ai", Config: config}, {ID: "end", Type: "end"}},
+		Edges: []CrewEdge{{From: "start", To: "work"}, {From: "work", To: "end"}}}
+	return w
+}

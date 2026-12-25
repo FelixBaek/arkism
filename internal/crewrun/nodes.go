@@ -456,8 +456,11 @@ func runCmd(ctx context.Context, s cmdSpec) ([]byte, error) {
 	cmd.Stdout, cmd.Stderr = out, errb
 	cmd.WaitDelay = 2 * time.Second
 	err := cmd.Run()
-	if ctx.Err() == context.DeadlineExceeded {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
 		return out.buf.Bytes(), failf("timeout", "stopped after %s", s.timeout)
+	case context.Canceled:
+		return out.buf.Bytes(), context.Canceled
 	}
 	if err != nil {
 		var ee *exec.ExitError

@@ -43,6 +43,11 @@ func TestFixtureCrewRunnerProcess(t *testing.T) {
 	} else if bytes.Contains(input, []byte("[Arkism 연구 검증 v1]")) {
 		answer = `{"title":"Fixture report","summary":["Fixture finding"],"gaps":["Fixture gap"],"sources":[{"title":"Read","url":"https://example.org/read"}]}`
 	}
+	all, _ := os.ReadFile(log)
+	if bytes.Contains(input, []byte(`"model":"model that is down"`)) || bytes.Contains(input, []byte(`"model":"model that is down once"`)) && bytes.Count(all, []byte("\n")) == 1 {
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "output": "", "error": "exit_1: fixture outage"}) // run-node says no usage then
+		os.Exit(0)
+	}
 	usage := map[string]any{"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.001, "estimated": log == ""}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": true, "output": answer, "model": "opus 5.5", "effort": "medium", "cli": "fake", "duration_ms": 1, "usage": usage}); err != nil {
 		t.Fatal(err)
