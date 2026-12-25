@@ -73830,7 +73830,7 @@
           },
           "zone": {
             "type": "string",
-            "description": "IANA time zone of the schedule; empty is the runner's"
+            "description": "IANA time zone of the schedule; empty is the runner's. A save without one keeps the stored zone"
           }
         },
         "additionalProperties": false,
@@ -91595,7 +91595,7 @@
           },
           "zone": {
             "type": "string",
-            "description": "IANA time zone of the schedule; empty is the runner's"
+            "description": "IANA time zone of the schedule; empty is the runner's. A save without one keeps the stored zone"
           }
         },
         "additionalProperties": false,

@@ -101,13 +101,52 @@ func TestScheduleKeepsItsTimeZone(t *testing.T) {
 	if r.Crew.Trigger.Zone != "Asia/Seoul" {
 		t.Fatalf("trigger = %+v", r.Crew.Trigger)
 	}
-	none := zoned("")
-	if up, err := f.svc.UpdateCrew(testCtx, f.human, r.ID, CrewUpdate{Scope: scopeA, ExpectedRevision: r.Revision, Crew: &none}); err != nil || up.Crew.Trigger.Zone != "" {
-		t.Fatal("back to the runner's clock", err)
-	}
 	hook := zoned("Asia/Seoul")
 	hook.Handle, hook.Trigger.Kind, hook.Trigger.Cron = "웹훅", "webhook", ""
 	if _, err := f.svc.CreateCrew(testCtx, f.human, CrewInput{Scope: scopeA, Crew: hook}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a webhook with a time zone", err)
+	}
+}
+
+// An app from before time zones sends a schedule without one, whatever the person changed in it.
+func TestScheduleKeepsItsTimeZoneWhenAnOlderAppSaves(t *testing.T) {
+	f := newFixture(t)
+	r := f.crew(zoned(""))
+	save := func(c Crew) *Crew {
+		t.Helper()
+		up, err := f.svc.UpdateCrew(testCtx, f.human, r.ID, CrewUpdate{Scope: scopeA, ExpectedRevision: r.Revision, Crew: &c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = up
+		return up.Crew
+	}
+	if c := save(zoned("Asia/Seoul")); c.Trigger.Zone != "Asia/Seoul" {
+		t.Fatalf("set = %+v", c.Trigger)
+	}
+	renamed := zoned("")
+	renamed.Role = "새 설명"
+	if c := save(renamed); c.Role != "새 설명" || c.Trigger.Zone != "Asia/Seoul" {
+		t.Fatalf("another field = %+v", c.Trigger)
+	}
+	if renamed.Trigger.Zone != "" {
+		t.Fatal("the caller's definition was changed")
+	}
+	later := renamed
+	later.Trigger = &CrewTrigger{Kind: "schedule", Cron: "0 21 * * *"}
+	if c := save(later); c.Trigger.Cron != "0 21 * * *" || c.Trigger.Zone != "Asia/Seoul" {
+		t.Fatalf("another time = %+v", c.Trigger)
+	}
+	// The version from before the zone, put back as it was, runs on the clock it ran on.
+	if c := save(zoned("")); c.Trigger.Zone != "" {
+		t.Fatalf("an earlier version = %+v", c.Trigger)
+	}
+	if c := save(zoned("Europe/Berlin")); c.Trigger.Zone != "Europe/Berlin" {
+		t.Fatalf("another zone = %+v", c.Trigger)
+	}
+	hook := zoned("")
+	hook.Trigger = &CrewTrigger{Kind: "webhook"}
+	if c := save(hook); c.Trigger.Zone != "" {
+		t.Fatalf("no schedule any more = %+v", c.Trigger)
 	}
 }
