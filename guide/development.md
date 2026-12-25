@@ -222,15 +222,14 @@ python tools/check_openapi.py --cases $env:ARKISM_OPENAPI_CASES
 ```
 
 Actual response-schema coverage includes the memory-list pagination/search cases
-and all 60 management operations mapped in `api/management-contracts.json`.
+and every management operation mapped in `api/management-contracts.json`.
 The corpus contains successful requests/responses, anonymous access denial and
-unknown-body-field rejection for every management POST (170 HTTP responses in
-the current fixture). Query values and successful request bodies are validated,
+unknown-body-field rejection for every management POST. Query values and successful request bodies are validated,
 not just response examples. In-memory storage, a local notification fixture and
 a deterministic model stand in for dependencies; this is not a live provider or
 PostgreSQL integration test.
 
-All 271 production registrations must match the spec in both directions. There
+All production registrations must match the spec in both directions. There
 is no undocumented-route allowlist. The reviewed manifest owns summaries, query
 semantics and required request fields. Go AST extraction owns DTO JSON names,
 types, nullability and omitempty, including the record envelope. Regenerate,
@@ -407,8 +406,7 @@ No long-lived registry token is stored.
 
 The workflow does nothing until the owner opts in: each registry has a
 repository variable (`SDK_PUBLISH_PYPI`, `SDK_PUBLISH_NPM`), and while it is not
-`true` the jobs are skipped. All four names were free on 2026-12-18 (PyPI and npm
-lookups answered 404).
+`true` the jobs are skipped.
 
 The OpenAI Agents SDK, LangGraph, LlamaIndex and CrewAI adapters are not in
 this workflow yet; install them from a checkout (each README shows how).
@@ -493,7 +491,7 @@ and compiled hooks need nothing loaded at run time.
 Full-scope management search uses the four documented `POST .../query` routes;
 see [list-performance.md](list-performance.md) for filters, cursors and cost limits.
 `GET /v1/usage/sessions` now supports global ordering and cursor continuation.
-The DTO manifest covers 65 management operations; OpenAPI covers 275 routes.
+`python tools/update_api_contracts.py --check` prints how many management operations the DTO manifest covers.
 `tools/update_api_contracts.py --types <exported-AST.json>` regenerates/checks
 contracts using existing parser metadata without compiling an application.
 The default invocation still runs the Go AST exporter.
