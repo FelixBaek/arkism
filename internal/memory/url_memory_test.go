@@ -79,8 +79,12 @@ func TestURLImportKeepsMainTextAndRefetches(t *testing.T) {
 
 func TestURLImportGuardsAndSecrets(t *testing.T) {
 	f, srv, hits := urlFixture(t)
-	for _, bad := range []string{"ftp://example.com/x", "https://user:pw@example.com/", "/relative", "https://example.com/?token=ghp_" + strings.Repeat("a", 36)} {
-		if _, err := f.svc.ExtractURLMemories(testCtx, f.human, URLMemoriesInput{Scope: scopeA, URL: bad}); !errors.Is(err, ErrInvalid) {
+	for bad, want := range map[string]error{
+		"ftp://example.com/x": invalidf("url: must be a full http or https address"), "/relative": invalidf("url: must be a full http or https address"),
+		"https://user:pw@example.com/":                              invalidf("url: must not carry a user name or password"),
+		"https://example.com/?token=ghp_" + strings.Repeat("a", 36): reasonError{ErrSecretDetected, "url: it carries a key or token; send the address without it"},
+	} {
+		if _, err := f.svc.ExtractURLMemories(testCtx, f.human, URLMemoriesInput{Scope: scopeA, URL: bad}); err != want {
 			t.Fatalf("%s: %v", bad, err)
 		}
 	}

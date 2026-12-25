@@ -30,11 +30,12 @@ type FileBatchItem struct {
 	Parsers []string `json:"parsers,omitempty"`
 }
 
-// FileBatchResult is one file's outcome; a file that failed names its error code.
+// FileBatchResult is one file's outcome; a file that failed names its error code and, when known, what is wrong with it.
 type FileBatchResult struct {
 	Filename string              `json:"filename"`
 	Result   *FileMemoriesResult `json:"result,omitempty"`
 	Error    string              `json:"error,omitempty"`
+	Detail   string              `json:"detail,omitempty"`
 }
 
 type FileBatchOutput struct {
@@ -232,8 +233,11 @@ func (s *Service) extractBatchFile(ctx context.Context, token string, d Decision
 	if *total += int64(len(raw)); *total > s.Files.batchBytes() {
 		return out, true, errBlobTooLarge
 	}
-	if !validUploadName(file.Name) || len(raw) == 0 {
-		return out, false, ErrInvalid
+	if err = checkFields(uploadNameRule(file.Name)); err != nil {
+		return out, false, err
+	}
+	if len(raw) == 0 {
+		return out, false, errEmptyFile
 	}
 	item := in.item(i)
 	mime, err := s.uploadMIME(file.Name, item.MIME)
@@ -247,7 +251,9 @@ func (s *Service) extractBatchFile(ctx context.Context, token string, d Decision
 func batchResult(name string, result FileMemoriesResult, err error) FileBatchResult {
 	if err != nil {
 		code, _ := errorResponse(err)
-		return FileBatchResult{Filename: name, Error: code}
+		var why reasonError
+		errors.As(err, &why)
+		return FileBatchResult{Filename: name, Error: code, Detail: why.detail}
 	}
 	return FileBatchResult{Filename: name, Result: &result}
 }

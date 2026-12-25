@@ -264,7 +264,7 @@ func givenMIME(given string) (string, error) {
 // its own. Text formats come back normalized.
 func documentPages(filename string, raw []byte) ([]string, bool, error) {
 	if len(raw) == 0 {
-		return nil, false, ErrInvalid
+		return nil, false, errEmptyFile
 	}
 	if len(raw) > fileMaxBytesCap {
 		return nil, false, errBlobTooLarge

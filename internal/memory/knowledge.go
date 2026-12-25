@@ -280,7 +280,7 @@ func (s *Service) knowledgeFileText(ctx context.Context, token string, d Decisio
 	raw := []byte(in.Content)
 	if in.ContentBase64 != "" {
 		if in.Content != "" {
-			return "", ErrInvalid
+			return "", invalidf("content, content_base64: send one of them")
 		}
 		var err error
 		if raw, err = decodeUpload(in.ContentBase64, s.Files.maxBytes()); err != nil {
@@ -288,7 +288,7 @@ func (s *Service) knowledgeFileText(ctx context.Context, token string, d Decisio
 		}
 	}
 	if len(raw) == 0 {
-		return "", ErrInvalid
+		return "", errEmptyFile
 	}
 	pages, _, _, err := s.readFilePages(ctx, token, d, uploadedFile{Scope: in.Scope, Name: in.Filename, MIME: mime, Raw: raw, Parsers: in.Parsers})
 	if err != nil {

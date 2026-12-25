@@ -78,11 +78,14 @@ func memoryRestorable(r Record, expectedRevision int64) error {
 	if r.ContentErased || r.PrivacyQuarantined {
 		return ErrNotFound
 	}
-	if r.Revision != expectedRevision || r.ConflictID != "" {
-		return ErrConflict
+	if err := unchangedMemory(r, expectedRevision); err != nil {
+		return err
 	}
-	if r.Status != "rejected" && r.Status != memoryArchived && !memoryExpired(r) || r.ApprovedBy == "" {
-		return ErrInvalid
+	if r.Status != "rejected" && r.Status != memoryArchived && !memoryExpired(r) {
+		return invalidf("status: the memory is %s; only a deleted, archived or expired one can be restored", r.Status)
+	}
+	if r.ApprovedBy == "" {
+		return invalidf("approved_by: nobody approved this memory, so there is nothing to restore")
 	}
 	return nil
 }
