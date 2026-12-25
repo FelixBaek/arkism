@@ -193,6 +193,23 @@ func TestPublicModeClientIPHeaderNeverMakesALocalClient(t *testing.T) {
 	}
 }
 
+// The MCP router on this machine forwards the OAuth routes; loopback vouches for nothing else.
+func TestPublicModeReadsTheRoutersClientOnlyOnOAuthRoutes(t *testing.T) {
+	ph := newPublicHarness(t, &PublicMode{})
+	for path, want := range map[string]publicClient{
+		"/oauth/token": {addr: netip.MustParseAddr("203.0.113.7"), public: true, secure: true},
+		"/v1/memories": {addr: netip.MustParseAddr("127.0.0.1"), public: true},
+	} {
+		req := httptest.NewRequest("POST", path, nil)
+		req.RemoteAddr = "127.0.0.1:5000"
+		req.Header.Set("X-Forwarded-For", "198.51.100.1, 203.0.113.7, 127.0.0.1")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		if c := ph.p.classify(req); *c != want {
+			t.Fatalf("%s: %+v", path, *c)
+		}
+	}
+}
+
 func TestPublicModeTokenFreeRoutes(t *testing.T) {
 	ph := newPublicHarness(t, &PublicMode{})
 	if w := ph.do("GET", "/healthz", "10.0.0.2", "203.0.113.7", "", ""); w.Code != http.StatusOK {

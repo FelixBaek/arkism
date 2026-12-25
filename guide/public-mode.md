@@ -55,7 +55,8 @@ connection comes from an address in `ARKISM_TRUSTED_PROXIES` (a comma-separated 
 and CIDR ranges). It then takes the right-most address that is not itself a trusted proxy, so
 anything a client writes to the left is ignored. A connection from anyone else is judged by its own
 address and counts as HTTPS only if `memoryd` terminated TLS itself, so a proxy you forgot to trust
-gets `403 tls_required`, never owner access.
+gets `403 tls_required`, never owner access. One exception: the OAuth routes also accept these headers
+from loopback, because the [remote MCP router](../docs/guides/remote-mcp.md) forwards them there.
 
 Behind Cloudflare, set `ARKISM_CLIENT_IP_HEADER=CF-Connecting-IP`. The header is read only from a
 trusted proxy and only picks the address for rate limits. A trusted proxy forwards it from anyone

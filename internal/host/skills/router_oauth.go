@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -74,9 +75,34 @@ func newMCPOAuth(mode, publicURL, server string) (*mcpOAuth, error) {
 	proxy := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
 		pr.SetURL(target) // Host becomes the server's own, as its loopback guard requires
 		pr.Out.Header.Del("Authorization")
+		forwardClient(pr)
 	}}
 	return &mcpOAuth{issuer: issuer, resource: issuer + "/mcp", server: target.String(), proxy: proxy,
 		client: &http.Client{Timeout: 10 * time.Second}}, nil
+}
+
+// clientHeaders name the client on the word of a reverse proxy.
+var clientHeaders = []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP"}
+
+// forwardClient tells the server who asked: this router's own peer goes to the right of the addresses
+// it was given, and only that end counts there, so a client cannot choose its address. The scheme, the
+// host and the single-address headers are kept from a proxy on this machine or its private network;
+// a client straight from the internet could write them itself.
+func forwardClient(pr *httputil.ProxyRequest) {
+	pr.Out.Header["X-Forwarded-For"] = pr.In.Header["X-Forwarded-For"]
+	pr.SetXForwarded()
+	peer, _ := netip.ParseAddrPort(pr.In.RemoteAddr)
+	if a := peer.Addr().Unmap(); a.IsLoopback() || a.IsPrivate() {
+		for _, name := range []string{"X-Forwarded-Proto", "X-Forwarded-Host"} {
+			if v := pr.In.Header.Get(name); v != "" {
+				pr.Out.Header.Set(name, v)
+			}
+		}
+		return
+	}
+	for _, name := range clientHeaders {
+		pr.Out.Header.Del(name)
+	}
 }
 
 // metadataURL is where a 401 sends a client to discover the authorization server.
