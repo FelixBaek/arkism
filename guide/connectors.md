@@ -184,7 +184,9 @@ next run picks them up.
 
 **How it syncs:** Notion has no change feed, so each run searches pages,
 newest edit first, and stops at the newest edit the previous complete scan
-saw. Each page is read with `GET /v1/pages/{id}/markdown`; when that is
+saw. Notion gives edit times in whole minutes and its search shows an edit
+with some delay, so pages edited in the ten minutes before that scan are read
+once more; an unchanged text is not stored again. Each page is read with `GET /v1/pages/{id}/markdown`; when that is
 refused, from its blocks (three levels deep, at most 2000 blocks). A page
 moved to the trash, or no longer shared, has its document deleted when the
 search shows it in the trash or the page can no longer be read. A page that

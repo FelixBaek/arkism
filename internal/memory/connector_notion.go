@@ -2,7 +2,7 @@ package memory
 
 // The Notion connector reads the pages a Notion workspace shared with the
 // integration. Notion has no change feed, so a run searches pages newest edit
-// first and stops at the last edit time the previous complete scan saw. Each
+// first and stops where the previous complete scan had seen everything. Each
 // page is then read as Markdown (GET /v1/pages/{id}/markdown), or from its blocks
 // when that is refused. A page in the trash, or one that is gone, is removed.
 
@@ -20,6 +20,10 @@ const (
 	notionPageSize   = 100
 	notionBlockDepth = 3
 	notionBlocksMax  = 2000
+	// notionRecent: pages edited this shortly before a scan are read again by the next one. Edit
+	// times are whole minutes, so a page may change again without a newer time, and the search
+	// shows an edit with some delay.
+	notionRecent = 10 * time.Minute
 )
 
 func init() {
@@ -34,12 +38,23 @@ func notionAccount(_ context.Context, _ *connectorCall, g connectorGrant) string
 	return g.Extra["workspace_name"]
 }
 
-// notionCursor: Since is the newest edit the last complete scan saw; Top the
-// newest edit of the scan in progress, Next its search cursor.
+// notionCursor: a scan reads the pages edited after Since. Top is the newest edit
+// of the scan in progress, At when it began and Next its search cursor.
 type notionCursor struct {
 	Since string `json:"since,omitempty"`
 	Top   string `json:"top,omitempty"`
+	At    string `json:"at,omitempty"`
 	Next  string `json:"next,omitempty"`
+}
+
+// after is the Since of the next scan: the newest edit this one saw, or notionRecent before it began
+// when pages were edited later than that.
+func (c notionCursor) after() string {
+	at, _ := time.Parse(time.RFC3339, c.At)
+	if recent := at.Add(-notionRecent).Format(time.RFC3339); notionTime(c.Top) > notionTime(recent) {
+		return recent
+	}
+	return cmpOr(c.Top, c.Since)
 }
 
 type notionPage struct {
@@ -61,6 +76,8 @@ func notionList(ctx context.Context, c *connectorCall, _ ConnectorConfig, raw st
 		"sort": map[string]string{"timestamp": "last_edited_time", "direction": "descending"}}
 	if cur.Next != "" {
 		body["start_cursor"] = cur.Next
+	} else {
+		cur.At = time.Now().UTC().Format(time.RFC3339)
 	}
 	var res struct {
 		Results    []notionPage `json:"results"`
@@ -71,9 +88,9 @@ func notionList(ctx context.Context, c *connectorCall, _ ConnectorConfig, raw st
 		return connectorPage{}, err
 	}
 	page, done := notionRefs(&cur, res.Results)
-	next := notionCursor{Since: cur.Since, Top: cur.Top, Next: res.NextCursor}
+	next := notionCursor{Since: cur.Since, Top: cur.Top, At: cur.At, Next: res.NextCursor}
 	if done || !res.HasMore || res.NextCursor == "" {
-		next = notionCursor{Since: cmpOr(cur.Top, cur.Since)}
+		next = notionCursor{Since: cur.after()}
 	}
 	b, _ := json.Marshal(next)
 	page.Cursor, page.More = string(b), next.Next != ""
