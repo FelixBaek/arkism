@@ -94,7 +94,7 @@ func TestProgressNoticesDropRefusedText(t *testing.T) {
 	e.Wait()
 	mu.Lock()
 	defer mu.Unlock()
-	if r.State.Status != "failed" || len(sent) == 0 {
+	if r.State.Status != "failed" || len(sent) == 0 || !strings.Contains(sent[len(sent)-1], "실패: secret_detected") {
 		t.Fatal("run", r.State.Status, sent)
 	}
 	for _, s := range sent {

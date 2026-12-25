@@ -301,6 +301,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	}
 	x.item = it
 	x.index(g)
+	x.keepStored()
 	x.loadBudget()
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
@@ -367,6 +368,8 @@ type runExec struct {
 	spent    float64
 	budgetOK bool
 	asked    sync.Map // the model calls of this drive (reserveCall)
+	// stored is each node as the server has it: what a refused save may keep (dropOutputs)
+	stored map[string]NodeState
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent
@@ -495,12 +498,21 @@ func (x *runExec) finish(ctx context.Context, status, errMsg, summary string) er
 	return x.saveLocked(ctx, "")
 }
 
+// keepStored remembers the nodes as the server has them now.
+func (x *runExec) keepStored() {
+	x.stored = make(map[string]NodeState, len(x.run.State.Nodes))
+	for id, st := range x.run.State.Nodes {
+		x.stored[id] = *st
+	}
+}
+
 // saveLocked persists the run. On a revision conflict it re-reads: a run
 // finished elsewhere (a person stopped it) ends the drive; otherwise the
 // engine's progress wins on the fresh revision. A refused output (looks like
-// a credential) is withheld and the node fails.
+// a credential, does not fit) is withheld and the node fails; the results the
+// server took before stay.
 func (x *runExec) saveLocked(ctx context.Context, node string) error {
-	wait := time.Second
+	wait, refused := time.Second, 0
 	for attempt := 0; attempt < 8; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -509,6 +521,7 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 		if err == nil {
 			x.run.Revision, x.run.State.Decisions = r.Revision, r.State.Decisions
 			x.run.State.CancelRequested = r.State.CancelRequested
+			x.keepStored()
 			if terminal(x.run.State.Status) && !x.traced {
 				x.traced = true
 				x.e.recordFinished(ctx, x.run, x.nodes)
@@ -532,16 +545,23 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 			x.run.Revision, x.run.State.Decisions = fresh.Revision, fresh.State.Decisions
 			x.run.State.CancelRequested = fresh.State.CancelRequested
 		case "secret_detected":
-			// The credential may sit in any node's output or error, or in the
-			// summary copied from one, so none of them is kept.
-			x.dropOutputs(node, true, "secret_detected: the output looked like a credential and was not stored",
-				"secret_detected: an output looked like a credential, so outputs were not stored")
+			// The credential may sit in the output or error of any node the
+			// server has not taken yet, or in the summary copied from one.
+			x.dropOutputs(node, true, refused > 0, "secret_detected: the output looked like a credential and was not stored",
+				"secret_detected: an output looked like a credential and was not stored")
+			refused++
 		case "invalid_request":
-			// The server refused the progress (outputs too large for the run,
-			// say). End the run rather than leave it "running" with nothing
-			// driving it.
-			x.dropOutputs(node, false, "store_refused: the result could not be stored",
-				"store_refused: the run's progress could not be stored, so outputs were dropped")
+			// The server refused the progress. End the run rather than leave it
+			// "running" with nothing driving it, and keep what people paid for:
+			// every result when the state was at fault, else (outputs too large
+			// for the run, say) those the server took before.
+			if refused == 0 {
+				x.closeRefused("store_refused: the run's progress could not be stored; the results so far are kept")
+			} else {
+				x.dropOutputs(node, false, refused > 1, "store_refused: the result could not be stored",
+					"store_refused: the run's progress could not be stored, so outputs were dropped")
+			}
+			refused++
 		default:
 			// A network error or a 5xx: wait and try again, so a short server
 			// outage does not leave the run "running" with nothing driving it.
@@ -561,13 +581,17 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 	return fmt.Errorf("save run %s: gave up", x.run.ID)
 }
 
-// dropOutputs clears stored outputs (and errors too, when they may hold what
-// was refused), fails the node being saved and ends the run.
-func (x *runExec) dropOutputs(node string, errorsToo bool, nodeErr, summary string) {
+// dropOutputs clears the outputs the server has not taken yet, or all of them
+// (and errors too, when they may hold what was refused), fails the node being
+// saved and ends the run.
+func (x *runExec) dropOutputs(node string, errorsToo, all bool, nodeErr, summary string) {
 	for id, st := range x.run.State.Nodes {
 		// A decided approval's output is the person's {approved, note}, never a
 		// credential; the server refuses a done approval without it.
 		if n, ok := x.nodes[id]; ok && n.Type == "approval" && st.Status == "done" {
+			continue
+		}
+		if was := x.stored[id]; !all && st.Output == was.Output && st.Error == was.Error {
 			continue
 		}
 		st.Output = ""
@@ -578,7 +602,12 @@ func (x *runExec) dropOutputs(node string, errorsToo bool, nodeErr, summary stri
 	if st := x.state(node); st != nil {
 		st.Status, st.Error = "failed", nodeErr
 	}
-	x.run.State.Summary = ""
+	x.closeRefused(summary)
+}
+
+// closeRefused fails a run whose progress was refused, also one that was about to end another way.
+func (x *runExec) closeRefused(summary string) {
+	x.run.State.Status, x.run.State.Summary = "running", ""
 	x.events = nil // queued notices may quote the refused text
 	x.closeRun("failed", summary)
 }
