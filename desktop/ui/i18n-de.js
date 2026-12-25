@@ -6557,7 +6557,26 @@
  "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.": "Speichern rückgängig gemacht. Unter gelöschte Erinnerungen wiederherstellbar.",
  "확인하기를 누르면 그 기억으로 가요": "Mit Prüfen gelangst du zu dieser Erinnerung",
  "글을 다 읽고 저장하거나 버려요. 고르는 건 사람이에요.": "Lies sie ganz und speichere oder verwirf sie. Du entscheidest.",
- "기억을 불러오지 못했어요.": "Erinnerungen konnten nicht geladen werden."
+ "기억을 불러오지 못했어요.": "Erinnerungen konnten nicht geladen werden.",
+ "쓰지 않을 때": "Wann nicht verwenden",
+ "사용자의 요청": "Die Anfrage des Nutzers",
+ "할 일을 마친 결과": "Das Ergebnis der Schritte",
+ "할 일을 모두 지켰어요": "Alle Schritte wurden befolgt",
+ "결과를 할 일과 하나씩 비교해요": "Das Ergebnis mit jedem Schritt vergleichen",
+ "스킬로 만들기": "Skill daraus machen",
+ "아래 할 일이 필요할 때": "Wenn die Schritte unten nötig sind",
+ "관련 없는 일을 할 때": "Bei Arbeit ohne Bezug dazu",
+ "할 일 (한 줄에 하나)": "Schritte (einer pro Zeile)",
+ "SKILL.md 미리 보기": "Vorschau von SKILL.md",
+ "다른 기억도 넣기": "Weitere Erinnerungen hinzufügen",
+ "넣을 기억 찾기": "Erinnerungen zum Hinzufügen suchen",
+ "넣기": "Hinzufügen",
+ "후보로 저장": "Als Entwurf speichern",
+ "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Bitte Name, Verwendung und Schritte ausfüllen.",
+ "저장하는 중…": "Wird gespeichert…",
+ "검토하러 가기": "Zur Prüfung",
+ "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Der Skill-Entwurf ist fertig. Agenten nutzen ihn erst nach deiner Freigabe.",
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Nur genutzte Erinnerungen lassen sich hinzufügen. Entferne die geänderte."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7765,7 +7784,7 @@
  "{0}를 옮기지 못했어요. {1}": "{0} konnte nicht verschoben werden. {1}",
  "요청하지 못했어요. {0}": "Die Anfrage ist fehlgeschlagen. {0}",
  "저장하지 못했어요. {0}": "Speichern fehlgeschlagen. {0}",
- "찾지 못했어요. {0}": "Nichts gefunden. {0}",
+ "찾지 못했어요. {0}": "Suche fehlgeschlagen. {0}",
  "지우지 못했어요. {0}": "Löschen fehlgeschlagen. {0}",
  "미리 보지 못했어요. {0}": "Vorschau nicht möglich. {0}",
  "삭제하지 못했어요. {0}": "Löschen hat nicht geklappt. {0}",
@@ -7794,7 +7813,8 @@
  "만료일을 바꾸지 못했어요. {0}": "Das Ablaufdatum konnte nicht geändert werden. {0}",
  "고치지 못했어요. {0}": "Beheben nicht möglich. {0}",
  "회의를 불러오지 못했어요. {0}": "Das Meeting konnte nicht geladen werden. {0}",
- "결정 수를 불러오지 못했어요. {0}": "Die Anzahl der Entscheidungen konnte nicht geladen werden. {0}"
+ "결정 수를 불러오지 못했어요. {0}": "Die Anzahl der Entscheidungen konnte nicht geladen werden. {0}",
+ "기억은 {0}개까지 넣을 수 있어요.": "Du kannst bis zu {0} Erinnerungen hinzufügen."
  },
  "fallback": [
  "현재 순위 기준 보기",

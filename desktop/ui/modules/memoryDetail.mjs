@@ -1,6 +1,7 @@
 import { timelineEntries, timelineView } from "./memoryTimeline.mjs";
 import { memoryLabels, labelLine } from "./memoryLabels.mjs";
 import { memoryEditSections } from "./memoryEdits.mjs";
+import { memorySkill } from "./memorySkill.mjs";
 // Owns memory details and capture. Dependencies are explicit live ports, never a global scope.
 export function createMemoryDetail(deps) {
 
@@ -35,6 +36,8 @@ export function createMemoryDetail(deps) {
       if (deps.state.caps?.actions?.review_decide && !m.conflict_id) acts.append(deps.button("지우기", "ghost small danger", null, () => forgetMemory(m, top)));
       top.append(acts); body.append(top);
     }
+    const skill = memorySkill(m, deps);
+    if (skill) { const acts = deps.el("div", "d-buttons"); acts.append(skill.open); body.append(acts, skill.box); }
     const why = deps.section("어디서 왔나요");
     const quoteBox = deps.el("div", "quote");
     quoteBox.append(deps.el("div", "", "근거를 불러오는 중…"));

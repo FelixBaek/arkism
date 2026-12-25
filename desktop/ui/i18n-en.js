@@ -7858,3 +7858,25 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "고치지 못했어요. {0}": "Couldn't fix. {0}",
   "회의를 불러오지 못했어요. {0}": "Couldn't load the meeting. {0}",
   "결정 수를 불러오지 못했어요. {0}": "Couldn't load decision counts. {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "쓰지 않을 때": "When not to use it",
+  "사용자의 요청": "The user's request",
+  "할 일을 마친 결과": "The result of doing the steps",
+  "할 일을 모두 지켰어요": "Every step was followed",
+  "결과를 할 일과 하나씩 비교해요": "Compare the result with each step",
+  "스킬로 만들기": "Make a skill",
+  "아래 할 일이 필요할 때": "When the steps below are needed",
+  "관련 없는 일을 할 때": "For unrelated work",
+  "할 일 (한 줄에 하나)": "Steps (one per line)",
+  "SKILL.md 미리 보기": "Preview SKILL.md",
+  "다른 기억도 넣기": "Add other memories",
+  "넣을 기억 찾기": "Find memories to add",
+  "넣기": "Add",
+  "후보로 저장": "Save as a draft",
+  "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Fill in the name, when to use it, and the steps.",
+  "저장하는 중…": "Saving…",
+  "검토하러 가기": "Go to review",
+  "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "The skill draft is ready. Agents do not use it until you approve it.",
+  "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Only memories in use can be added. Take out the one that changed." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "기억은 {0}개까지 넣을 수 있어요.": "You can add up to {0} memories." });

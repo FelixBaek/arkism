@@ -6557,7 +6557,26 @@
  "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.": "Enregistrement annulé. Récupérable dans les souvenirs supprimés.",
  "확인하기를 누르면 그 기억으로 가요": "Appuyez sur Vérifier pour aller à ce souvenir",
  "글을 다 읽고 저장하거나 버려요. 고르는 건 사람이에요.": "Lisez-le en entier, puis enregistrez ou écartez. C’est vous qui choisissez.",
- "기억을 불러오지 못했어요.": "Impossible de charger les souvenirs."
+ "기억을 불러오지 못했어요.": "Impossible de charger les souvenirs.",
+ "쓰지 않을 때": "Quand ne pas l'utiliser",
+ "사용자의 요청": "La demande de l'utilisateur",
+ "할 일을 마친 결과": "Le résultat une fois les étapes faites",
+ "할 일을 모두 지켰어요": "Toutes les étapes ont été suivies",
+ "결과를 할 일과 하나씩 비교해요": "Comparer le résultat à chaque étape",
+ "스킬로 만들기": "Créer un skill",
+ "아래 할 일이 필요할 때": "Quand les étapes ci-dessous sont nécessaires",
+ "관련 없는 일을 할 때": "Pour un travail sans rapport",
+ "할 일 (한 줄에 하나)": "Étapes (une par ligne)",
+ "SKILL.md 미리 보기": "Aperçu de SKILL.md",
+ "다른 기억도 넣기": "Ajouter d'autres souvenirs",
+ "넣을 기억 찾기": "Chercher des souvenirs à ajouter",
+ "넣기": "Ajouter",
+ "후보로 저장": "Enregistrer comme brouillon",
+ "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Indiquez le nom, quand l'utiliser et les étapes.",
+ "저장하는 중…": "Enregistrement…",
+ "검토하러 가기": "Aller à la revue",
+ "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Le brouillon du skill est prêt. Les agents ne l'utilisent pas avant votre approbation.",
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Seuls les souvenirs utilisés peuvent être ajoutés. Retirez celui qui a changé."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7765,7 +7784,7 @@
  "{0}를 옮기지 못했어요. {1}": "Impossible de déplacer {0}. {1}",
  "요청하지 못했어요. {0}": "Impossible d'envoyer la demande. {0}",
  "저장하지 못했어요. {0}": "Impossible d'enregistrer. {0}",
- "찾지 못했어요. {0}": "Recherche sans résultat. {0}",
+ "찾지 못했어요. {0}": "Recherche impossible. {0}",
  "지우지 못했어요. {0}": "Impossible de supprimer. {0}",
  "미리 보지 못했어요. {0}": "Aperçu impossible. {0}",
  "삭제하지 못했어요. {0}": "Impossible de supprimer. {0}",
@@ -7794,7 +7813,8 @@
  "만료일을 바꾸지 못했어요. {0}": "Impossible de modifier la date d'expiration. {0}",
  "고치지 못했어요. {0}": "Correction impossible. {0}",
  "회의를 불러오지 못했어요. {0}": "Impossible de charger la réunion. {0}",
- "결정 수를 불러오지 못했어요. {0}": "Impossible de charger le nombre de décisions. {0}"
+ "결정 수를 불러오지 못했어요. {0}": "Impossible de charger le nombre de décisions. {0}",
+ "기억은 {0}개까지 넣을 수 있어요.": "Vous pouvez ajouter jusqu'à {0} souvenirs."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -2226,6 +2226,7 @@ export function startApp() {
     get memStat() { return memStat; },
     get memUse() { return memUse; },
     get notice() { return notice; },
+    get openSkillDraft() { return openSkillDraft; },
     get originals() { return originals; },
     get originOf() { return originOf; },
     get overlapReview() { return overlapReview; },
@@ -2398,6 +2399,15 @@ export function startApp() {
   }
   const isPicked = (n) => n.matches(".selected, .active, .on, [aria-selected=true], [aria-current], [aria-pressed=true], [aria-expanded=true]");
   const models = window.ArkismModels({ state, el, icon, button, go, render, request: appApi.request, query: appApi.query, notice, agentLogo, ago });
+  // a skill draft just made from memories: 검토·승인 opens at once, the skill list catches up behind it
+  const openSkillDraft = async (draft) => {
+    const generation = state.connection.generation;
+    go("skills"); skillViews.openSkillPage({ kind: "improve", step: 2, ...draft });
+    try {
+      const rows = await collectionPaging.read("skills", true);
+      if (generation === state.connection.generation) { state.data.skills = rows; await catalogQuery.refreshVisible(); }
+    } catch (_) { /* the next refresh reads the list again */ }
+  };
   const openMemory = (id) => { state.menu = "memory"; go("memories", "active"); state.selected = id; renderDetail(); }; // one memory's detail (its 바뀐 이력 too)
   const usage = window.ArkismUsage({ state, $, el, button, segment, render, request: appApi.request, query: appApi.query, agentLogo, AGENTS, ago, go, detailShell,
     openSession: (sid) => window.dispatchEvent(new CustomEvent("arkism:open-overview-window", { detail: { wide: "sessions", args: sid ? [sid] : [] } })), openSettings: (tab) => { state.settingsTab = tab; go("settings"); },
