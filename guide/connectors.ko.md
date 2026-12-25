@@ -72,9 +72,10 @@
 주인이 다시 연결합니다.
 
 글을 읽을 때는 서버의 한도도 지킵니다. 하루에 만들 수 있는 AI 후보
-(`MEMORY_CANDIDATE_DAILY_LIMIT`)나 모델 호출을 다 썼거나, 공간의 추출이 꺼져 있거나
-모델이 없으면 잃는 것 없이 실행을 멈춥니다. 이유는 `last_error`에 나오고 나머지는
-`waiting`에 남습니다. 일정이 켜진 커넥터는 스스로 이어 갑니다(하루 한도라면 00:00 UTC에).
+(`MEMORY_CANDIDATE_DAILY_LIMIT`)나 모델 호출(`MEMORY_MODEL_DAILY_LIMIT`, 정하지 않으면
+공간마다 하루 40번)을 다 썼거나, 공간의 추출이 꺼져 있거나 모델이 없으면 잃는 것 없이
+실행을 멈춥니다. 이유는 `last_error`에 나오고 나머지는 `waiting`에 남습니다. 일정이 켜진
+커넥터는 스스로 이어 갑니다(하루 한도라면 00:00 UTC에).
 
 **미리 보기(dry run).** `POST /v1/connectors/{provider}/sync`에 `dry_run: true`를 주면
 10초쯤 같은 일을 하며 무엇을 가져오고·고치고·지울지(제목, 링크, 크기)만 보여 줍니다.

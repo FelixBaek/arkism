@@ -398,6 +398,14 @@ func TestExtractBatchesReserveTheDailyCapAtomically(t *testing.T) {
 	if pending != 1 || budget != 1 || llm.batches != 1 || len(f.repo.rows(colProviderUsage)) != n {
 		t.Fatalf("pending %d budget %d batches %d ledger %d views %+v", pending, budget, llm.batches, len(f.repo.rows(colProviderUsage)), views)
 	}
+	f.svc.ModelDailyLimit = 2 * n
+	for i, v := range views {
+		if v.Status == JobStatusFailed {
+			if views[i], _ = f.svc.RunFileExtractJob(testCtx, f.human, scopeA, ids[i]); !extractBatchWaiting(views[i]) {
+				t.Fatalf("under a raised limit %+v", views[i])
+			}
+		}
+	}
 	checkCancelledBatchClosesLedger(t, f, ids, views)
 }
 

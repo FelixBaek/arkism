@@ -325,6 +325,39 @@ func TestConnectorStopsAtTheDaysCandidateLimit(t *testing.T) {
 	}
 }
 
+// modelConnector is a scheduledConnector in a space whose texts the server model reads.
+func modelConnector(t *testing.T, answers ...string) (*fixture, *fakeDocs, *fakeWikiLLM) {
+	t.Helper()
+	f, docs := scheduledConnector(t)
+	f.svc.connectorTimes = connectorTimes{}
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, ExtractionMode: ptr("concise")}, false); err != nil {
+		t.Fatal(err)
+	}
+	f.auth.actors[f.human].verbs["generate"] = true
+	llm := &fakeWikiLLM{answers: answers}
+	f.svc.Wiki = llm
+	return f, docs, llm
+}
+
+// The day's calls to the server model end a sync the same way, and the limit is a setting.
+func TestConnectorStopsAtTheDaysModelLimit(t *testing.T) {
+	f, docs, llm := modelConnector(t, slices.Repeat([]string{extractAnswer()}, 4)...)
+	f.svc.ModelDailyLimit = 2
+	putDocs(docs, "a", "b", "c", "d")
+	got, v := syncDocs(t, f), connectorNow(t, f)
+	midnight := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+	if got.Stats != (ConnectorStats{Imported: 2}) || got.Error != "model_budget_exceeded" || got.State != connectorConnected || v.LastError != got.Error || v.Waiting != 2 || !v.NextSyncAt.Equal(midnight) {
+		t.Fatalf("over the limit %+v, card %+v", got, v)
+	}
+	if got = syncDocs(t, f); got.Error != "model_budget_exceeded" || len(llm.prompts) != 2 {
+		t.Fatalf("again on the same day %+v, model calls %d", got, len(llm.prompts))
+	}
+	f.svc.ModelDailyLimit = 4
+	if got = syncDocs(t, f); got.Stats != (ConnectorStats{Imported: 4}) || got.Error != "" || got.More || len(llm.prompts) != 4 {
+		t.Fatalf("with the limit raised %+v, model calls %d", got, len(llm.prompts))
+	}
+}
+
 // Signing in again during a run gives the next one everything to look at with the new grant.
 func TestConnectorKeepsASignInDuringARun(t *testing.T) {
 	f, docs := scheduledConnector(t)
@@ -610,18 +643,7 @@ func TestConnectorKeepsARenewedGrant(t *testing.T) {
 // A model answer nobody can read is asked for again, but not for ever; a text that is dearer than
 // one text may be goes on with a new budget.
 func TestConnectorReadsLostAndDearTextsAgain(t *testing.T) {
-	model := func(t *testing.T, answers ...string) (*fixture, *fakeDocs, *fakeWikiLLM) {
-		f, docs := scheduledConnector(t)
-		f.svc.connectorTimes = connectorTimes{}
-		if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, ExtractionMode: ptr("concise")}, false); err != nil {
-			t.Fatal(err)
-		}
-		f.auth.actors[f.human].verbs["generate"] = true
-		llm := &fakeWikiLLM{answers: answers}
-		f.svc.Wiki = llm
-		return f, docs, llm
-	}
-	f, docs, llm := model(t, "no json", "no json", "no json", "no json")
+	f, docs, llm := modelConnector(t, "no json", "no json", "no json", "no json")
 	putDocs(docs, "a")
 	for try := 1; try <= 3; try++ {
 		got := syncDocs(t, f)
@@ -637,7 +659,7 @@ func TestConnectorReadsLostAndDearTextsAgain(t *testing.T) {
 		t.Fatalf("asked %d times", len(llm.prompts))
 	}
 
-	f, docs, llm = model(t, slices.Repeat([]string{extractAnswer()}, 9)...)
+	f, docs, llm = modelConnector(t, slices.Repeat([]string{extractAnswer()}, 9)...)
 	f.svc.Wiki = &costlyExtractLLM{fakeWikiLLM: llm, tokens: fileExtractJobTokens / 2}
 	docs.put("long", "Handbook", longText(5, 200))
 	if got := syncDocs(t, f); got.Stats != (ConnectorStats{Skipped: 1}) || got.Skipped[0].Reason != "model_budget_exceeded" || got.Error != "" || len(llm.prompts) != 2 {

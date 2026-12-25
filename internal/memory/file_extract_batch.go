@@ -157,7 +157,7 @@ func (s *Service) submitExtractBatch(ctx context.Context, token string, d Decisi
 		}
 		prompts, ids = append(prompts, BatchPrompt{ID: extractBatchID(i), System: system, User: user}), append(ids, extractBatchID(i))
 	}
-	rows, err := s.reserveProviderCalls(ctx, scope, fileExtractOperation, wikiProvider, s.Wiki.Generator().Model, len(ids), operationCap(fileExtractOperation))
+	rows, err := s.reserveProviderCalls(ctx, scope, fileExtractOperation, wikiProvider, s.Wiki.Generator().Model, len(ids), s.modelCallCap(fileExtractOperation))
 	if err != nil {
 		return err
 	}

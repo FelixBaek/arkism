@@ -206,7 +206,8 @@ func TestDaemonSettingsErrorsNameTheVariable(t *testing.T) {
 		"MEMORY_WEBHOOK_KEY":                {"short", func() error { _, err := hexKeyFromEnv("MEMORY_WEBHOOK_KEY"); return err }},
 		"MEMORY_CAPTURE_GATE_BUDGET":        {"1h", func() error { _, _, err := captureGateFromEnv(); return err }},
 		"ARKISM_REFLECT_PASSAGES":           {"many", func() error { _, err := reflectPassagesFromEnv(); return err }},
-		"ARKISM_REFLECT_REREAD_DAILY_LIMIT": {"none", func() error { _, err := rereadLimitFromEnv(); return err }},
+		"ARKISM_REFLECT_REREAD_DAILY_LIMIT": {"none", func() error { _, _, err := dailyLimitsFromEnv(); return err }},
+		"MEMORY_MODEL_DAILY_LIMIT":          {"none", func() error { _, _, err := dailyLimitsFromEnv(); return err }},
 		"JEV_USD_PER_REQUEST":               {"free", func() error { _, err := costRatesFromEnv(); return err }},
 	} {
 		t.Run(name, func(t *testing.T) {

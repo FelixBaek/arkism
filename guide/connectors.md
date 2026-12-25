@@ -82,9 +82,10 @@ The calls keep the provider's rate limit. A `429` (or a Google rate-limit
 grant sets the state `needs_reauth`; the owner connects again.
 
 Reading a text also takes the server's own limits into account. When the day's
-AI candidates (`MEMORY_CANDIDATE_DAILY_LIMIT`) or model calls are used up, the
-space's extraction is off or its model is missing, the run stops before it
-loses anything. `last_error` names the reason, the rest stays in `waiting`,
+AI candidates (`MEMORY_CANDIDATE_DAILY_LIMIT`) or model calls
+(`MEMORY_MODEL_DAILY_LIMIT`, 40 a day for each space unless you set it) are used
+up, the space's extraction is off or its model is missing, the run stops before
+it loses anything. `last_error` names the reason, the rest stays in `waiting`,
 and a scheduled connector goes on by itself (after a daily limit at 00:00 UTC).
 
 **Dry run.** `POST /v1/connectors/{provider}/sync` with `dry_run: true` takes

@@ -190,7 +190,7 @@ func (s *Service) derivePass(ctx context.Context, token string, scope Scope, sta
 	}
 	if calls, err := s.wikiDailyCalls(ctx, scope, now); err != nil {
 		return "", err
-	} else if calls >= wikiDailyCallLimit {
+	} else if calls >= s.modelCallCap(fileExtractOperation).limit {
 		return "model_budget_exceeded", nil
 	}
 	c, err := s.spaceSettings(ctx, scope)

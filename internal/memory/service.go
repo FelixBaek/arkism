@@ -162,6 +162,8 @@ type Service struct {
 	CostRates CostRates
 	// Wiki, when set, is the model the optional LLM-Wiki jobs call.
 	Wiki WikiLLM
+	// ModelDailyLimit caps its wiki_ calls (operationCap) per scope and UTC day; 0 keeps the default of 40.
+	ModelDailyLimit int
 	// ExtractModel is the configured model for file extraction alone, set where Wiki is off.
 	ExtractModel WikiLLM
 	// DreamModel, when configured, is the model the dream's generative stages call (dream_model.go).
