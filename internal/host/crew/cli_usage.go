@@ -12,16 +12,26 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/host/capture"
 )
 
-// modelAnswer is one structured answer of the model CLI and what it used. who starts the error names (judge_exit_1).
+// modelAnswer is one structured answer of the model CLI, billed as via, and what it used (nil when the call was recorded
+// by itself). who starts the error names (judge_exit_1).
 // The call runs in the capture state folder, made on the first run, so the CLI reads no project's rules.
-func modelAnswer(who string, env []string, model, system, schema, input string) (map[string]any, host.Obj, error) {
+func modelAnswer(who, model, via, system, schema, input string) (map[string]any, host.Obj, error) {
 	if err := os.MkdirAll(host.CaptureState, 0o700); err != nil {
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
 	defer cancel()
+	if host.ExtractorCLI(model) != "claude" {
+		out, err := capture.RoleAnswer(ctx, system, input, model, via, schema)
+		return out, nil, err
+	}
+	env, err := host.RoleEnviron(model, via)
+	if err != nil {
+		return nil, nil, err
+	}
 	cmd := exec.CommandContext(ctx, host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", system,
 		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", schema)
 	cmd.Env, cmd.Dir, cmd.Stdin = env, host.CaptureState, strings.NewReader(input)

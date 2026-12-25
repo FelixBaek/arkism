@@ -13,13 +13,18 @@ import (
 )
 
 func TestExtractorCLIByModel(t *testing.T) {
-	for model, want := range map[string]string{"haiku": "claude", "claude-sonnet-4-5": "claude", "codex": "codex", "gpt-5.6-luna": "codex", "gemini": "gemini", "gemini-3-flash": "gemini", "grok-4": "claude"} {
+	const agyModel = "antigravity-gemini-3.8-flash-low"
+	for model, want := range map[string]string{"haiku": "claude", "claude-sonnet-4-5": "claude", "codex": "codex", "gpt-5.6-luna": "codex", "gemini": "gemini", "gemini-3-flash": "gemini", "grok-4": "claude",
+		agyModel: "agy", "antigravity-claude-sonnet-5-5": "agy"} {
 		if got := extractorCLI(model); got != want {
 			t.Errorf("extractorCLI(%q) = %q, want %q", model, got, want)
 		}
 	}
 	if host.CLIRoleModel("gpt-5.6-luna", "haiku") != "gpt-5.6-luna" || host.CLIRoleModel("gemini-3-flash", "haiku") != "gemini-3-flash" || host.CLIRoleModel("opus 5.5", "haiku") != "claude-opus-5-5" {
 		t.Fatal("a picked Codex or Gemini model must reach its CLI as named")
+	}
+	if host.CLIRoleModel(agyModel, "haiku") != agyModel || claudeName(agyModel) != agyModel || LLMBudgetReason(agyModel) != "" {
+		t.Fatal("an Antigravity model keeps its name and does not wait for Claude's limits")
 	}
 	if claudeName("codex") != "codex" || claudeName("haiku") != "claude-haiku" {
 		t.Fatal("generator name")
@@ -207,6 +212,23 @@ func TestExtractorStateAsksAntigravity(t *testing.T) {
 	}
 	host.ForgetAgySignIn()
 	if got := extractorState("agy"); got != "ready" {
+		t.Fatal(got)
+	}
+	// Signed in or not, it never runs by itself: only a person gives it their conversations.
+	oldClaude := host.ClaudeBin
+	t.Cleanup(func() { host.ClaudeBin = oldClaude })
+	host.ClaudeBin = filepath.Join(home, "no-claude")
+	for _, k := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("ARKISM_CODEX_BIN", filepath.Join(home, "no-codex"))
+	gemini := filepath.Join(fakeCLI(t, "gemini", "exit 0\n"), "gemini")
+	t.Setenv("ARKISM_GEMINI_BIN", gemini)
+	if got := extractorDefault(); got != "haiku" {
+		t.Fatal(got)
+	}
+	t.Setenv("GEMINI_API_KEY", "synthetic")
+	if got := extractorDefault(); got != "gemini" {
 		t.Fatal(got)
 	}
 }

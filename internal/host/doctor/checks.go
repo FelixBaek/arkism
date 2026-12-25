@@ -421,7 +421,26 @@ func (e *env) checkCLIs() []Check {
 		}
 		out = append(out, c)
 	}
-	return out
+	return append(out, e.checkAgy()...)
+}
+
+// checkAgy looks at Antigravity's CLI only where it is installed: Arkism works without it.
+func (e *env) checkAgy() []Check {
+	if e.agy == nil {
+		return nil
+	}
+	c := Check{ID: "cli.agy", Status: OK, Message: "agy CLI 로그인됨"}
+	switch installed, signedIn, refused := e.agy(); {
+	case !installed:
+		return nil
+	case refused:
+		c.Status, c.Message = Warn, "agy CLI: "+host.GeminiRefused
+		c.Fix = "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요"
+	case !signedIn:
+		c.Status, c.Message = Warn, "agy CLI에 로그인되어 있지 않음"
+		c.Fix = "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)"
+	}
+	return []Check{c}
 }
 
 // ---- 4. capture queues ----

@@ -281,10 +281,17 @@ func agyModels() []string {
 	if !exists(exe) {
 		return nil
 	}
+	if !host.AgySignedIn(exe, host.Home) {
+		return cached
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "models")
-	cmd.Env = envList(host.ProxyEnv(osEnv()))
+	env := host.AgyEnv(osEnv())
+	if host.PCProxy != "" {
+		env["HTTPS_PROXY"], env["HTTP_PROXY"], env["ALL_PROXY"] = host.PCProxy, host.PCProxy, host.PCProxy
+	}
+	cmd.Env = envList(env)
 	raw, err := cmd.Output()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) || ctx.Err() != nil {
@@ -332,7 +339,9 @@ func modelsFor(provider string) []string {
 		case "zai":
 			found = zaiModels()
 		case "google":
-			found = agyModels()
+			if found = agyModels(); len(found) > 0 && exists(host.Bin("ARKISM_GEMINI_BIN", "gemini")) {
+				found = append(found, defaultModels[provider]...) // Gemini CLI's own, which it runs on a key too
+			}
 		}
 	}
 	if len(found) == 0 {
@@ -579,6 +588,9 @@ func cliLogin(row host.CLI, home string, isDefault bool) host.Obj {
 	}
 	account := host.Obj{{Key: "id", Value: row.Name}, {Key: "label", Value: row.Name + " CLI 로그인"},
 		{Key: "cli", Value: row.Name}, {Key: "status", Value: status}, {Key: "default", Value: isDefault}}
+	if refused, _ := host.AgyRefused(); refused && row.Name == "agy" {
+		account = append(account, host.KV{Key: "blocked", Value: "region"})
+	}
 	if row.Name == "gemini" && status == "connected" {
 		q := readGeminiQuota(home, host.AgentsState, time.Now())
 		quotas := make([]any, len(q.Quotas))
@@ -660,6 +672,9 @@ func testModel(model string, runner runFn, provider string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(work)
+	if row.Name == "agy" {
+		host.AskAgyAgain()
+	}
 	named := ""
 	if custom {
 		named = provider

@@ -40269,7 +40269,7 @@
           "Management"
         ],
         "summary": "Providers: role model",
-        "description": "Human only. Returns the providers record envelope. Sets or clears (model and off empty) the owner's pick for one role, stored as providers.roles[role]. route_judge takes fixed|clef|jev|chat and skill_judge fixed|clef|jev (memoryd applies them per request; an engine this server lacks keeps the default); skill_candidates takes 1-8; extract, reflect and skill_summary take an anthropic model (skill_summary also basic) that the host runs through the Claude CLI, falling back to its default when the pick cannot run; with a model, via (subscription|api, optional) says how those three are billed: subscription runs the CLI on its own login with every key taken out, api puts the provider's stored key in its environment and fails (no fallback) when none is stored; skill_scan takes off, a subset of spector|evaluator|cisco not to run. GET /v1/providers adds role_defaults (memoryd's own roles plus what the runner reported) and role_options (engines this server can run); the embedder is one per server and is shown, not picked.",
+        "description": "Human only. Returns the providers record envelope. Sets or clears (model and off empty) the owner's pick for one role, stored as providers.roles[role]. route_judge takes fixed|clef|jev|chat and skill_judge fixed|clef|jev (memoryd applies them per request; an engine this server lacks keeps the default); skill_candidates takes 1-8; extract and reflect take a model of a provider listed in role_options.extract and role_options.reflect that one of the host's agent CLIs runs (an antigravity-<model> of google runs on Antigravity's) and skill_summary an anthropic model or basic, falling back to the default when the pick cannot run; with a model, via (subscription|api, optional) says how those three are billed: subscription runs the CLI on its own login with every key taken out, api puts the provider's stored key in its environment and fails (no fallback) when none is stored (antigravity-<model> takes subscription only); skill_scan takes off, a subset of spector|evaluator|cisco not to run. GET /v1/providers adds role_defaults (memoryd's own roles plus what the runner reported) and role_options (engines this server can run); the embedder is one per server and is shown, not picked.",
         "parameters": [],
         "responses": {
           "200": {
@@ -72436,6 +72436,9 @@
           },
           "cli_info": {
             "$ref": "#/components/schemas/WireResponseProviderCLIInfo"
+          },
+          "blocked": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -92925,6 +92928,9 @@
                 "type": "null"
               }
             ]
+          },
+          "blocked": {
+            "type": "string"
           }
         },
         "additionalProperties": false,

@@ -781,6 +781,11 @@ func (c *collector) file(path, device, origin, logical, sid string, observed flo
 		if err != nil {
 			return err
 		}
+		if origin == "antigravity-cli" && agyOwnRun(path, db) {
+			db.Close()
+			c.counts.inc("own_run_skipped")
+			return nil
+		}
 		err = archiveSQLiteBackup(db, snapshot)
 		db.Close()
 		if err != nil {

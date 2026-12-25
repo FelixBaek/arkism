@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/host/capture"
 )
 
 // helperModes lets the test binary stand in for child programs (adapters, CLIs). Each takes the
@@ -47,6 +48,7 @@ func isolated(m *testing.M) int {
 	host.RunnerTokenFile = filepath.Join(root, "crew-runner.token")
 	host.TokenFile = filepath.Join(root, "owner.token")
 	host.CaptureState = filepath.Join(root, "capture")
+	capture.SetBenchState(host.CaptureState)
 	host.DataDir = filepath.Join(root, "data")
 	host.APIMode = map[string]bool{}
 	for _, k := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "ARKISM_CREW_ROUTES", "ARKISM_CLAUDE_BIN", "ARKISM_CODEX_BIN",

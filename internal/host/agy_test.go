@@ -16,15 +16,21 @@ func agyStandIn(t *testing.T, version string) (exe string, starts func() string)
 		t.Skip("shell script")
 	}
 	dir := t.TempDir()
-	oldHome, oldState, oldProxy := Home, AgentsState, PCProxy
-	Home, AgentsState, PCProxy = filepath.Join(dir, "home"), filepath.Join(dir, "state"), ""
-	t.Cleanup(func() { Home, AgentsState, PCProxy = oldHome, oldState, oldProxy })
+	oldHome, oldState := Home, AgentsState
+	Home, AgentsState = filepath.Join(dir, "home"), filepath.Join(dir, "state")
+	t.Cleanup(func() { Home, AgentsState = oldHome, oldState })
+	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
 	exe = filepath.Join(dir, "agy")
 	script := `#!/bin/sh
-echo "$* captured=$ARKISM_CAPTURE_CHILD proxy=$HTTPS_PROXY" >> "` + dir + `/starts"
+ssh="$SSH_CONNECTION$SSH_CLIENT$SSH_TTY"
+echo "$* captured=$ARKISM_CAPTURE_CHILD${ssh:+ ssh}" >> "` + dir + `/starts"
 if [ "$1" = --version ]; then echo "` + version + `"; exit 0; fi
 if [ -e "` + dir + `/slow" ]; then exec sleep 30; fi
-if [ -e "` + dir + `/in" ]; then echo "Signed in"; exit 0; fi
+if [ -z "$ssh" ] && [ -e "` + dir + `/in" ]; then echo "Signed in"; exit 0; fi
+if [ -n "$ssh" ] && [ -e "` + dir + `/in-ssh" ]; then echo "Signed in"; exit 0; fi
 echo "Error: not signed in; run 'agy login' to sign in" >&2; exit 1
 `
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
@@ -78,7 +84,7 @@ func TestAgySignedInIsWhatTheProgramSays(t *testing.T) {
 	if AgySignedIn(exe, Home) {
 		t.Fatal("the leftover file counted as a sign-in")
 	}
-	if got := starts(); got != "--version captured=1 proxy=\nlogin --status captured=1 proxy=\n" {
+	if got := starts(); got != "--version captured=1\nlogin --status captured=1\nlogin --status captured=1 ssh\n" {
 		t.Fatalf("starts: %q", got)
 	}
 	// Asked again within the minute, it is not started again.
@@ -91,7 +97,7 @@ func TestAgySignedInIsWhatTheProgramSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, token, "another", 0o000)
-	if !AgySignedIn(exe, Home) || starts() != "login --status captured=1 proxy=\n" {
+	if !AgySignedIn(exe, Home) || starts() != "login --status captured=1\n" {
 		t.Fatal("the new sign-in was not seen")
 	}
 	if !AgySignedIn(exe, Home) || starts() != "" {
@@ -181,11 +187,68 @@ func TestAnOldAgyIsJudgedByItsFile(t *testing.T) {
 	}
 }
 
-func TestAgyRunsThroughThePCProxy(t *testing.T) {
+// A sign-in made in an SSH session is found only in one: a service says it is one, and only then.
+func TestAgySignInOfAnSSHSession(t *testing.T) {
 	exe, starts := agyStandIn(t, "1.6.4")
-	PCProxy = "socks5://127.0.0.1:18080"
-	AgySignedIn(exe, Home)
-	if got := starts(); !strings.Contains(got, "login --status captured=1 proxy=socks5://127.0.0.1:18080") {
-		t.Fatal(got)
+	inSSH := func() bool { return AgyEnv(map[string]string{"SSH_TTY": "/dev/pts/1"})["SSH_CONNECTION"] != "" }
+	put(t, filepath.Join(filepath.Dir(exe), "in-ssh"), "", 0o600)
+	if !AgySignedIn(exe, Home) || !inSSH() {
+		t.Fatal("the sign-in of an SSH session was not found")
+	}
+	starts()
+	var out []byte
+	if err := RunAgy(exe, Home, &out, "models"); err != nil || starts() != "models captured=1 ssh\n" {
+		t.Fatal("a command must run the way the sign-in was found", err)
+	}
+	age(t, agySignedInFor) // that way is asked first from now on: one start
+	if !AgySignedIn(exe, Home) || starts() != "login --status captured=1 ssh\n" {
+		t.Fatal("asked the wrong way first")
+	}
+	// A sign-in made at the computer itself is found just the same, also by a program that a terminal session started.
+	if err := os.Rename(filepath.Join(filepath.Dir(exe), "in-ssh"), filepath.Join(filepath.Dir(exe), "in")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")
+	age(t, agySignedInFor)
+	if !AgySignedIn(exe, Home) || inSSH() || starts() != "login --status captured=1 ssh\nlogin --status captured=1\n" {
+		t.Fatal("the sign-in at the computer was not found")
+	}
+	if env := AgyEnv(map[string]string{"SSH_CLIENT": "x", "HOME": "/h"}); len(env) != 1 {
+		t.Fatal("this session is not the sign-in's", env)
+	}
+}
+
+func TestAgyRefusedHere(t *testing.T) {
+	agyStandIn(t, "1.6.4")
+	// The answer of the real program (January 2027), word for word.
+	const said = "FAILED_PRECONDITION (code 400): User location is not supported for the API use."
+	if !IsGeminiRefused(said) || IsGeminiRefused("FAILED_PRECONDITION (code 400): Billing is off") {
+		t.Fatal("the refusal is known by its words")
+	}
+	get := func(string, time.Duration) (map[string]any, error) {
+		return map[string]any{"providers": map[string]any{"roles": map[string]any{"extract": map[string]any{"model": "antigravity-gemini-x", "via": "subscription"},
+			"reflect": map[string]any{"model": "sonnet 5.5", "via": "subscription"}}}}, nil
+	}
+	pick := func(role string) string {
+		model, via := RoleModel(get, map[string]any{"workspace_id": "w"}, role, "haiku")
+		return model + "|" + via
+	}
+	if refused, today := AgyRefused(); refused || today || pick("extract") != "antigravity-gemini-x|subscription" {
+		t.Fatal("nothing refused it", pick("extract"))
+	}
+	NoteAgyRefused(true)
+	if refused, today := AgyRefused(); !refused || !today || pick("extract") != "haiku|" || pick("reflect") != "claude-sonnet-5-5|subscription" {
+		t.Fatal("the model that ran before goes on, and only for Antigravity's", pick("extract"), pick("reflect"))
+	}
+	yesterday := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(agyRefusedFile(), yesterday, yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if refused, today := AgyRefused(); !refused || today || pick("extract") != "antigravity-gemini-x|subscription" {
+		t.Fatal("one run a day asks again, and until then a person is still told")
+	}
+	NoteAgyRefused(false)
+	if refused, _ := AgyRefused(); refused {
+		t.Fatal("a run got through")
 	}
 }

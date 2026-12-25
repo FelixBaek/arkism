@@ -31,7 +31,8 @@ func CLIUsage(res map[string]any, requested string) Obj {
 			}
 		}
 	} else if u, isMap := res["usage"].(map[string]any); isMap {
-		in = cliTokens(u, "input_tokens") + cliTokens(u, "cache_read_input_tokens") + cliTokens(u, "cache_creation_input_tokens")
+		in = cliTokens(u, "input_tokens") + cliTokens(u, "cache_read_input_tokens") + cliTokens(u, "cache_creation_input_tokens") +
+			cliTokens(u, "cache_read_tokens") // agy's name for it
 		out = cliTokens(u, "output_tokens")
 	}
 	if in+out == 0 || model == "" {
