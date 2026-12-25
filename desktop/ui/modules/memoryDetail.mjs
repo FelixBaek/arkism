@@ -55,16 +55,16 @@ export function createMemoryDetail(deps) {
     const labels = labelLine(memoryLabels(m, { maintenance: deps.state.data?.maintenance }), deps);
     if (labels) rest.append(labels);
     const use = deps.section("언제 쓰이나요", u?.last ? `마지막 ${deps.ago(u.last)}` : "");
-    const uses = deps.standing(m) ? "대화를 시작할 때마다 들어가서 따로 세지 않아요"
-      : s && deps.memUse() ? `${s.injected}번 전달 · 답에 보임 ${s.used}번` : u ? `${u.label7}번 참고 · 30일 ${u.d30}번` : "불러오는 중…";
+    const uses = s && deps.memUse() ? `${s.injected}번 전달 · 답에 보임 ${s.used}번` : u ? `${u.label7}번 참고 · 30일 ${u.d30}번` : "불러오는 중…";
     use.append(deps.facts([
-      ["들어가는 때", deps.standing(m) ? "대화를 시작할 때마다" : "질문과 관련 있을 때만"],
+      // Preferences and work rules open a conversation, but only as many as there is room for (inject.js shows which).
+      ["들어가는 때", deps.standing(m) ? "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때" : "질문과 관련 있을 때만"],
       ["쓰는 곳", m.scope?.agent_id ? `에이전트 ${m.scope.agent_id}` : "모든 에이전트 · 내 기억"],
-      [deps.standing(m) ? "횟수" : `최근 ${deps.memUse()?.days || 7}일`, uses],
+      [`최근 ${deps.memUse()?.days || 7}일`, uses],
       ["저장 방식", deps.savedHow(m)],
       ...(deps.savedFromDetail?.(m) ? [["저장한 곳", deps.savedFromDetail(m)]] : []) // the agent or app it came from (server saved_from)
     ]));
-    if (!deps.standing(m) && u) use.append(deps.el("p", "meta", "질문에 자료로 들어간 횟수예요. 최근 30일만 세요."));
+    if (u) use.append(deps.el("p", "meta", deps.standing(m) ? "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요." : "질문에 자료로 들어간 횟수예요. 최근 30일만 세요."));
     rest.append(use, ...memoryEditSections(m, deps)); // 쓰는 범위 · 태그: a person's own edits, next to where it is used
     const management = deps.section("기억 관리");
     const approval = window.ArkismMemoryManagement.approval(m);

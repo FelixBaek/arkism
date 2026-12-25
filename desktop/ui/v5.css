@@ -75,7 +75,7 @@
 .switch:disabled { opacity: .5; }
 
 /* ---------------------------------------------------------------- 검토: the first card is what to look at now, the rest are rows */
-.rv, .rv-later, .app.home-mode .todo-list { width: auto; max-width: none; margin-inline: var(--gut); }
+.rv, .rv-later, .rv-none, .app.home-mode .todo-list { width: auto; max-width: none; margin-inline: var(--gut); }
 .app.home-mode .rv-later .todo-list { margin-inline: 0; }
 .app.home-mode .rv-later > .todo-list:not(:last-child) > .todo-item:last-child { border-bottom: 1px solid var(--nc-line); } /* the two lists read as one */
 .app.home-mode .todo-wrap { gap: 0; }

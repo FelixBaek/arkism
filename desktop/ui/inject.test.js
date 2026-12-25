@@ -1,4 +1,4 @@
-// The injection preview must build the same text as internal/host/capture/capture.go.
+// The preview must build the same text as the hooks in internal/host/capture.
 // Run: node --test desktop/ui/*.test.js
 "use strict";
 const test = require("node:test");
@@ -21,36 +21,49 @@ test("forRepo keeps shared memories and the chosen repository's", () => {
   assert.deepEqual(core.forRepo(items, "").map((i) => i.id), ["s"]);
 });
 
-test("sessionPreview keeps this repository's rules first, at most 10 lines, and counts what is cut", () => {
-  const items = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, kind: i % 2 ? "procedural" : "user", text: `${i} ${"규칙".repeat(40)}`, tags: [] }));
-  items.push({ id: "empty", kind: "user", text: "", tags: [] }, { id: "other", kind: "user", text: "다른 저장소", tags: ["repo:o/b"] },
-    { id: "mine", kind: "procedural", text: "이 저장소 규칙", tags: ["repo:o/a"] }, { id: "proj", kind: "procedural", text: "프로젝트 규칙", reach: "project" });
-  const p = core.sessionPreview(items, "o/a");
-  assert.ok(p.text.startsWith(core.INDEX_HEADER + "\n- [procedural] 이 저장소 규칙\n- [procedural] 프로젝트 규칙\n- [user] 0 "));
-  assert.ok([...p.text].length <= core.SESSION_INDEX_CHARS);
-  assert.equal(p.included.length, core.SESSION_INDEX_LINES);
-  assert.equal(p.included.length + p.cut.length, 62);
-  assert.ok(p.text.endsWith(`\n- 나머지 ${p.cut.length}개는 arkism MCP의 recall 도구로 보세요.`));
-  // No created_at here: repo-bound, then user before procedural, then id.
-  const order = items.filter((i) => i.text && !i.id.startsWith("other")).sort((a, b) =>
-    (a.reach === "project" || (a.tags || []).includes("repo:o/a") ? 0 : a.kind === "user" ? 1 : 2) - (b.reach === "project" || (b.tags || []).includes("repo:o/a") ? 0 : b.kind === "user" ? 1 : 2) || (a.id < b.id ? -1 : 1));
-  assert.deepEqual([...p.included, ...p.cut].map((i) => i.id), order.map((i) => i.id));
-  assert.equal(p.outOfRepo, 1);
-  assert.equal(p.chars, [...p.text].length);
+const golden = (file) => JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "testdata", file), "utf8")).cases;
+const user = (id, more = {}) => ({ id, kind: "user", text: `${id}의 내용`, ...more });
+const ids = (list) => list.map((i) => i.id);
+
+// internal/host/capture/inject_stats_test.go checks the same files against the real hook.
+test("a new conversation's text is the one the hook builds", () => {
+  for (const c of golden("inject-start.json")) {
+    const p = core.startPreview({ standing: [...(c.user || []), ...(c.procedural || [])], repo: c.repo, rules: c.rules, digest: c.digest, skills: c.skills });
+    assert.equal(p.text, c.want, c.name);
+    assert.deepEqual(ids(p.included), c.included || [], c.name);
+    assert.equal(p.chars, [...p.text].length);
+  }
 });
 
-test("contract-related memories go after the index and take their share of the budget", () => {
-  const items = [{ id: "a", kind: "user", text: "선호" }, { id: "r", kind: "procedural", text: "계약 규칙" }];
-  const p = core.sessionPreview(items, "", [{ id: "r", kind: "procedural", text: "계약 규칙" }]);
-  assert.equal(p.text, `${core.INDEX_HEADER}\n- [user] 선호\n\n${core.CONTRACT_HEADER}\n- [procedural] 계약 규칙`);
-  assert.deepEqual(p.included.map((i) => i.id), ["a"]);
-  assert.equal(core.sessionPreview([], "").text, "");
+test("a question's text is the one the hook builds", () => {
+  for (const c of golden("inject-prompt.json")) {
+    const p = core.promptPreview({ items: c.items, degraded: c.degraded }, c.repo);
+    assert.equal(p.text, c.want, c.name);
+    assert.deepEqual(ids(p.included), c.included || [], c.name);
+  }
 });
 
-test("promptPreview is the prompt header plus recalled lines for this repository", () => {
-  const hits = [{ id: "a", kind: "decision", text: "배포 전 테스트", tags: [] }, { id: "b", kind: "lesson", text: "x", tags: ["repo:o/b"] }, { id: "c", kind: "lesson", text: "" }];
-  assert.equal(core.promptPreview(hits, "o/a").text, `${core.PROMPT_HEADER}\n- [decision] 배포 전 테스트`);
-  assert.equal(core.promptPreview([], "").text, "");
+test("the preview counts what goes in and names what has no room", () => {
+  const [full, , , project, outside] = golden("inject-start.json"), of = (c) => core.startPreview({ standing: [...c.user, ...c.procedural], ...c });
+  const p = of(full);
+  assert.deepEqual([p.rules, ids(p.rulesCut), p.digest, p.digestCut, p.included.length, p.cut.length], [2, ["d3"], true, true, core.INDEX_LINES, 23]);
+  assert.ok(p.skills > 0 && p.skills < 22, "the skill list has its own share of the room");
+  assert.equal(of(project).elsewhere, 1); // another repository's
+  assert.equal(of(outside).elsewhere, 3); // outside a project the ones for a single project stay out too
+  assert.deepEqual([of(project).digest, of(project).digestCut], [true, false]);
+  const long = core.startPreview({ digest: "틀이 없는 글 ".repeat(400) });
+  assert.deepEqual([long.digest, long.digestCut, long.text], [false, true, ""]);
+});
+
+test("a memory the start already gave does not come again with a question", () => {
+  const page = { items: [user("a"), user("b")] };
+  const p = core.promptPreview(page, "", new Set(["a"]));
+  assert.deepEqual([ids(p.included), p.again], [["b"], 1]);
+  assert.equal(core.promptPreview({}, "").text, "");
+});
+
+test("tokens are guessed like the hook does: a letter outside ASCII is one, four inside it are one", () => {
+  assert.deepEqual(["", "\n", "abc", "abcd", "abcde", "가나", "가 나", "a\tb\n가"].map(core.tokens), [0, 2, 1, 1, 2, 2, 3, 3]);
 });
 
 test("effect hides what cannot be computed", () => {
@@ -71,23 +84,15 @@ test("effect hides what cannot be computed", () => {
   assert.deepEqual(f.topUnused.map((x) => x.id), ["d", "b"]);
 });
 
-test("golden: the same SessionStart text the Go hook builds (internal/host/capture inject_stats_test.go)", () => {
-  const g = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "testdata", "inject-session.json"), "utf8"));
-  const p = core.sessionPreview([...g.user, ...g.procedural], g.repo);
-  assert.equal(p.text, g.want);
-  assert.deepEqual(p.included.map((i) => i.id), g.included);
-  assert.ok(p.cut.length > 0, "the fixture must exercise the budget");
-});
-
-test("sessionPreview orders the newest touch first, below a millisecond like Go", () => {
+test("the index orders the newest touch first, below a millisecond like Go", () => {
   const items = [
     { id: "a", kind: "user", text: "늦은 규칙", created_at: "2026-10-01T00:00:00.000200Z", tags: [] },
     { id: "z", kind: "user", text: "이른 규칙", created_at: "2026-10-01T00:00:00.0001Z", tags: [] },
   ];
-  assert.deepEqual(core.sessionPreview(items, "").included.map((i) => i.id), ["a", "z"]);
+  assert.deepEqual(ids(core.startPreview({ standing: items }).included), ["a", "z"]);
 });
 
-test("sessionPreview keeps an edited or confirmed rule ahead of an old one, then proof_count, then id", () => {
+test("the index keeps an edited or confirmed rule ahead of an old one, then proof_count, then id", () => {
   const items = [
     { id: "old", kind: "user", text: "옛 선호", created_at: "2026-09-01T00:00:00Z" },
     { id: "edited", kind: "user", text: "고친 선호", created_at: "2026-08-01T00:00:00Z", updated_at: "2026-10-16T00:00:00Z" },
@@ -95,5 +100,5 @@ test("sessionPreview keeps an edited or confirmed rule ahead of an old one, then
     { id: "p2", kind: "user", text: "더 확인", created_at: "2026-09-01T00:00:00Z", proof_count: 2 },
     { id: "none", kind: "user", text: "시각 없음" },
   ];
-  assert.deepEqual(core.sessionPreview(items, "").included.map((i) => i.id), ["edited", "conf", "p2", "old", "none"]);
+  assert.deepEqual(ids(core.startPreview({ standing: items }).included), ["edited", "conf", "p2", "old", "none"]);
 });
