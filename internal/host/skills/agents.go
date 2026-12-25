@@ -1145,6 +1145,7 @@ func syncAgents() error {
 // syncAgentsApply applies the pending requests in doc; a malformed one stops the sync.
 func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 	stash, results := loadStash(), []any{}
+	added := loadAddResults(doc)
 	done, failed := 0, 0
 	for _, r := range asList(doc["requests"]) {
 		req := asMap(r)
@@ -1161,7 +1162,7 @@ func syncAgentsApply(doc map[string]any) ([]any, int, int, error) {
 			}
 		}
 		id := req["id"]
-		if res, ok := applyCatalogRequest(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
+		if res, ok := added.apply(req, stash); ok { // skill_install, mcp_add: results with a detail (skillinstall.go)
 			results = append(results, res)
 			if objGet(res, "status") == "done" {
 				done++
