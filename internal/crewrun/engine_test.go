@@ -3,6 +3,7 @@ package crewrun
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -558,6 +559,72 @@ func TestWebhookTokenCheck(t *testing.T) {
 	_ = os.Chmod(e.HooksFile, 0o644)
 	if code, _ := post("auto", tok); code != 403 {
 		t.Fatal("hooks file readable by others still used", code)
+	}
+}
+
+// countingStore counts how often the definitions are read and can fail to answer.
+type countingStore struct {
+	*fakeStore
+	reads int
+	down  error
+}
+
+func (s *countingStore) ListCrew(ctx context.Context) ([]CrewItem, error) {
+	s.reads++
+	if s.down != nil {
+		return nil, s.down
+	}
+	return s.fakeStore.ListCrew(ctx)
+}
+
+func TestWebhookUsesTheWorkflowAsItIsNow(t *testing.T) {
+	steps := func(summary string) *Graph {
+		return &Graph{Nodes: []Node{node("hook", "webhook"), node("end", "end", "summary", summary)}, Edges: []Edge{edge("hook", "end")}}
+	}
+	fs := &countingStore{fakeStore: newFakeStore()}
+	e := testEngine(t, nil)
+	e.Store = fs
+	ctx := context.Background()
+	if err := e.LoadCrew(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := HookToken(e.HooksFile, "auto", true)
+	srv := httptest.NewServer(e.Handler(ctx))
+	defer srv.Close()
+	post := func(token string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", srv.URL+"/hooks/auto", nil)
+		req.Header.Set("X-Arkism-Hook-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]string
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		e.Wait()
+		run, _ := fs.GetRun(ctx, out["run_id"])
+		return resp.StatusCode, run.State.Summary
+	}
+	fs.crew = []CrewItem{wf("auto", steps("first"))} // saved after the last read
+	if code, got := post(tok); code != 202 || got != "first" {
+		t.Fatalf("just created: %d %q", code, got)
+	}
+	fs.crew[0].Crew.Graph, fs.crew[0].Revision = steps("second"), 2
+	if code, got := post(tok); code != 202 || got != "second" {
+		t.Fatalf("just changed: %d %q", code, got)
+	}
+	reads := fs.reads
+	if code, _ := post("guess"); code != 403 || fs.reads != reads {
+		t.Fatalf("a wrong token: %d, %d reads", code, fs.reads-reads)
+	}
+	fs.down = errors.New("connection refused")
+	if code, _ := post(tok); code != 503 {
+		t.Fatalf("Arkism away: %d", code)
+	}
+	fs.down, fs.crew[0].Crew.Enabled, fs.crew[0].Revision = nil, false, 3
+	if code, _ := post(tok); code != 404 || len(fs.runs) != 2 {
+		t.Fatalf("just switched off: %d, %d runs", code, len(fs.runs))
 	}
 }
 

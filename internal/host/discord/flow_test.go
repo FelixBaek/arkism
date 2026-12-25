@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -52,6 +53,30 @@ func TestExpertAndTeamMentionsUseDurableFlowUntilFinalDelivery(t *testing.T) {
 				t.Fatal("restart lost final result or reran invocation", len(posted))
 			}
 		})
+	}
+}
+
+// The definitions the bot has in memory are up to a minute old when a call comes.
+func TestCallsUseTheWorkflowsAsTheyAreNow(t *testing.T) {
+	h := setup(t)
+	obj(h.f.bots[0]["bot"].(map[string]any)["discord_bot"])["channels"] = []any{
+		map[string]any{"channel_id": "c1", "auto_start": true, "action": map[string]any{"kind": "workflow", "id": "wf1"}},
+		map[string]any{"channel_id": "c2", "action": map[string]any{"kind": "workflow", "id": "wf1"}}}
+	h.m.Tick()
+	h.m.crewItems()
+	h.f.mu.Lock()
+	h.f.crew[2].(map[string]any)["revision"] = 8 // edited
+	h.f.crew = append(h.f.crew, map[string]any{"id": "wf2", "revision": 1, "crew": map[string]any{"type": "workflow", "name": "주간", "handle": "주간"}})
+	h.f.mu.Unlock()
+	h.post("u1", "c1", "정리해 주세요") // the channel starts wf1
+	h.post("u1", "c2", "@주간 이번 주")
+	var got []string
+	for _, c := range h.f.find("POST", "/v1/crew/runs") {
+		run := obj(c.Body["run"])
+		got = append(got, fmt.Sprint(run["crew_id"], " ", run["crew_revision"]))
+	}
+	if strings.Join(got, ", ") != "wf1 8, wf2 1" {
+		t.Fatalf("started %q, told %q", got, h.sess.sentTo("t2"))
 	}
 }
 

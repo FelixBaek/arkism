@@ -60,11 +60,17 @@ func (e *Engine) scheduled() []CrewItem {
 	defer e.mu.Unlock()
 	var out []CrewItem
 	for _, it := range e.crew {
-		if t := it.Crew.Trigger; it.Crew.Type == "workflow" && it.Crew.Enabled && t != nil && t.Kind == "schedule" {
+		if it.startsBy("schedule") {
 			out = append(out, it)
 		}
 	}
 	return out
+}
+
+// startsBy tells whether the item is a workflow that is on and starts by this kind of trigger.
+func (it CrewItem) startsBy(kind string) bool {
+	t := it.Crew.Trigger
+	return it.Crew.Type == "workflow" && it.Crew.Enabled && t != nil && t.Kind == kind
 }
 
 // fire starts the run of the workflow's latest due time that has none yet. The run ID is empty when there
@@ -72,6 +78,14 @@ func (e *Engine) scheduled() []CrewItem {
 func (e *Engine) fire(ctx context.Context, it CrewItem, f *firing, minute time.Time) (time.Time, string, error) {
 	due, ok := e.dueTime(it, f.settled, minute)
 	if !ok {
+		return due, "", nil
+	}
+	// One switched off or changed since the definitions were read must not start as it was.
+	it, ok, err := e.current(ctx, it.ID)
+	if err != nil || !ok || !it.startsBy("schedule") {
+		return due, "", err
+	}
+	if due, ok = e.dueTime(it, f.settled, minute); !ok {
 		return due, "", nil
 	}
 	asked := f.asked.Equal(due)

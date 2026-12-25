@@ -170,3 +170,33 @@ func TestScheduleLeavesAnotherRunnersRunAlone(t *testing.T) {
 		t.Fatalf("another runner's run was driven: %s", r.State.Status)
 	}
 }
+
+// The definitions in memory are up to a minute old when a schedule comes due.
+func TestDueScheduleRunsAsItIsNow(t *testing.T) {
+	ctx, at := context.Background(), time.Date(2026, 10, 2, 9, 0, 5, 0, time.UTC)
+	for name, c := range map[string]struct {
+		change func(*CrewItem)
+		want   []string
+	}{
+		"switched off":  {func(it *CrewItem) { it.Crew.Enabled = false }, []string{}},
+		"other trigger": {func(it *CrewItem) { it.Crew.Trigger = &Trigger{Kind: "webhook"} }, []string{}},
+		"moved":         {func(it *CrewItem) { it.Crew.Trigger = &Trigger{Kind: "schedule", Cron: "0 10 * * *"} }, []string{}},
+		"other steps":   {func(it *CrewItem) { it.Crew.Graph = &Graph{Nodes: []Node{node("new", "schedule")}} }, []string{"10-02T09:00"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fs := newFakeStore(scheduleWF("0 9 * * *", at.Add(-time.Hour)))
+			e := restart(t, fs)
+			c.change(&fs.crew[0])
+			fs.crew[0].Revision, fs.crew[0].UpdatedAt = 2, at.Add(-20*time.Second)
+			e.FireSchedules(ctx, at)
+			if got := scheduledTimes(t, fs, e); !slices.Equal(got, c.want) {
+				t.Fatalf("runs = %v, want %v", got, c.want)
+			}
+			for _, r := range fs.runs {
+				if r.State.CrewRevision != 2 || r.State.Nodes["new"] == nil {
+					t.Fatalf("the run has the old steps: %+v", r.State)
+				}
+			}
+		})
+	}
+}

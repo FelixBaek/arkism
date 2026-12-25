@@ -138,6 +138,15 @@ func (e *Engine) item(id string) (CrewItem, bool) {
 	return it, ok
 }
 
+// current is the item as Arkism has it now; the definitions in memory are up to a minute old.
+func (e *Engine) current(ctx context.Context, id string) (CrewItem, bool, error) {
+	if err := e.LoadCrew(ctx); err != nil {
+		return CrewItem{}, false, err
+	}
+	it, ok := e.item(id)
+	return it, ok, nil
+}
+
 func crewKey(h string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(strings.TrimSpace(h), "$"), " ", ""))
 }

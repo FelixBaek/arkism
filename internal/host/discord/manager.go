@@ -674,20 +674,24 @@ func (m *Manager) pressStart(b *bot, p Press, key string, approve bool, answer s
 // ---- starting work ----
 
 func (m *Manager) crewItems() []map[string]any {
-	if m.crew != nil && m.now().Sub(m.crewAt) < crewTTL {
-		return m.crew
+	if m.crew == nil || m.now().Sub(m.crewAt) >= crewTTL {
+		m.loadCrew()
 	}
+	return m.crew
+}
+
+// loadCrew reads the definitions anew; a call and a start need the ones of now. Without an answer the last ones stay.
+func (m *Manager) loadCrew() {
 	page, err := m.api.Get("/v1/crew?" + scopeQuery())
 	if err != nil {
 		m.logf("crew: %s", errText(err))
-		return m.crew
+		return
 	}
 	m.crew = []map[string]any{}
 	for _, x := range list(page["items"]) {
 		m.crew = append(m.crew, obj(x))
 	}
 	m.crewAt = m.now()
-	return m.crew
 }
 
 func handleKey(h string) string { return strings.ToLower(strings.TrimLeft(strings.TrimSpace(h), "@$")) }
@@ -771,6 +775,7 @@ func (m *Manager) ask(b *bot, guildID string, ch Channel, target, handle, topic,
 	if target == "" {
 		return
 	}
+	m.loadCrew()
 	rec := m.findCrew(handle)
 	if rec == nil {
 		m.send(b, target, Out{Content: fmt.Sprintf("@%s 라는 호출 가능한 워크플로·전문가·팀을 찾지 못했어요.", handle)})
@@ -825,6 +830,7 @@ func (m *Manager) spentToday() float64 {
 }
 
 func (m *Manager) doStart(b *bot, ps pendingStart) {
+	m.loadCrew()
 	var err error
 	switch ps.kind {
 	case "meeting":
