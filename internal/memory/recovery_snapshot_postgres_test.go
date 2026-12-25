@@ -146,6 +146,10 @@ func TestPostgresRecoveryCommandsWithTheShippedRoles(t *testing.T) {
 	if got := ledgers(owner); len(got) != 2 || !reflect.DeepEqual(got, ledgers(admin)) {
 		t.Fatal("the schema owner exported a partial snapshot", got)
 	}
+	var problem *StoreProblem
+	if raw, err := owner.InspectRestoredRecovery(testCtx); raw != nil || !errors.As(err, &problem) || !strings.Contains(problem.Problem, "no restore review is pending") {
+		t.Fatal("a server without a pending review looks like a broken one", err)
+	}
 	if err := owner.RequireRestoreReview(testCtx, ContentHash("shipped roles")); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +163,6 @@ func TestPostgresRecoveryCommandsWithTheShippedRoles(t *testing.T) {
 	if gateChange(t, owner, "resume", paused).Gate.State != "open" {
 		t.Fatal("the schema owner cannot reopen the write gate")
 	}
-	var problem *StoreProblem
 	if _, err = app.InspectRestoredRecovery(testCtx); !errors.Is(err, ErrDenied) || !errors.As(err, &problem) || !strings.Contains(problem.Problem, "arkism_init") {
 		t.Fatal("the server's role read a restore, or the refusal does not name the connection", err)
 	}
