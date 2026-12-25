@@ -91,7 +91,7 @@
 |---|---|
 | `GET /v1/connectors` | 모든 서비스의 상태, 일정, 범위, 마지막 결과. `running`과 `waiting`은 지금 도는 실행과 남은 항목 수, `skipped`는 건너뛰었거나 다시 읽으려고 기다리는 항목 중 처음 20개의 이름과 이유 |
 | `GET /v1/connectors/{provider}` | 서비스 하나 |
-| `PATCH /v1/connectors/{provider}` | 일정(`enabled`, `interval_minutes` 15–10080)과 범위(`config`) |
+| `PATCH /v1/connectors/{provider}` | 일정(`enabled`, 마지막 실행부터 세는 `interval_minutes` 15–10080)과 범위(`config`) |
 | `POST /v1/connectors/{provider}/authorize` | 주인의 브라우저가 열 승인 주소 |
 | `GET /v1/connectors/oauth/callback` | 공개. 서비스가 돌려보내는 주소, 권한을 봉인 |
 | `POST /v1/connectors/{provider}/sync` | 지금 실행(`running`이면 답한 뒤에도 이어 감), 또는 `dry_run` 미리 보기(실행 중이면 `409 connector_running`) |

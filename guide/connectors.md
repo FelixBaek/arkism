@@ -103,7 +103,7 @@ and when the scope names a user, that user.
 |---|---|
 | `GET /v1/connectors` | Every provider with its state, schedule, filters and last counts; `running` and `waiting` show a run at work; `skipped` names the first 20 items that were left out or wait for another try, with the reason |
 | `GET /v1/connectors/{provider}` | One provider |
-| `PATCH /v1/connectors/{provider}` | Schedule (`enabled`, `interval_minutes` 15–10080) and filters (`config`) |
+| `PATCH /v1/connectors/{provider}` | Schedule (`enabled`, `interval_minutes` 15–10080, counted from the last run) and filters (`config`) |
 | `POST /v1/connectors/{provider}/authorize` | The provider's authorization URL for the owner's browser |
 | `GET /v1/connectors/oauth/callback` | Public. The provider's redirect; seals the grant |
 | `POST /v1/connectors/{provider}/sync` | Run now (`running` says that it goes on after the answer), or preview with `dry_run` (`409 connector_running` while a run is at work) |

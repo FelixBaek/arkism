@@ -453,7 +453,13 @@ func applyConnectorInput(c *Connector, in ConnectorInput) {
 		}
 	}
 	if in.Interval != nil {
+		old := c.interval()
 		c.Interval = *in.Interval
+		// The run the old interval had set moves; one that is due or waits for a limit to pass stays.
+		if c.NextSyncAt != nil && c.LastSyncAt != nil && c.NextSyncAt.Equal(c.LastSyncAt.Add(old)) {
+			next := c.LastSyncAt.Add(c.interval())
+			c.NextSyncAt = &next
+		}
 	}
 	if in.Config != nil {
 		if !c.Config.same(*in.Config) {

@@ -339,6 +339,35 @@ func modelConnector(t *testing.T, answers ...string) (*fixture, *fakeDocs, *fake
 	return f, docs, llm
 }
 
+// The next run follows a changed interval at once, but one that waits for a limit to pass stays.
+func TestConnectorIntervalMovesTheNextRun(t *testing.T) {
+	f, docs := scheduledConnector(t)
+	f.svc.connectorTimes = connectorTimes{}
+	f.svc.CandidateDailyLimit = 1
+	putDocs(docs, "a")
+	set := func(minutes int) ConnectorView {
+		t.Helper()
+		v, err := f.svc.UpdateConnector(testCtx, f.human, "testdocs", ConnectorInput{Scope: scopeA, Interval: &minutes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if due := connectorNow(t, f); !set(connectorIntervalMax).NextSyncAt.Equal(*due.NextSyncAt) {
+		t.Fatal("the first run moved away")
+	}
+	syncDocs(t, f)
+	for _, minutes := range []int{connectorIntervalMax, connectorIntervalMin, 600} {
+		if v := set(minutes); !v.NextSyncAt.Equal(v.LastSyncAt.Add(time.Duration(minutes) * time.Minute)) {
+			t.Fatalf("every %d minutes: last %v, next %v", minutes, v.LastSyncAt, v.NextSyncAt)
+		}
+	}
+	docs.put("b", "Doc b", "Another document over the limit.")
+	if got, waits := syncDocs(t, f), connectorNow(t, f); got.Error != "candidate_daily_limit" || !set(connectorIntervalMin).NextSyncAt.Equal(*waits.NextSyncAt) {
+		t.Fatalf("over the limit %+v, waits until %v", got, waits.NextSyncAt)
+	}
+}
+
 // The day's calls to the server model end a sync the same way, and the limit is a setting.
 func TestConnectorStopsAtTheDaysModelLimit(t *testing.T) {
 	f, docs, llm := modelConnector(t, slices.Repeat([]string{extractAnswer()}, 4)...)

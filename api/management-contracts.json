@@ -1894,7 +1894,7 @@
       "response": "ConnectorView",
       "summary": "Change a connector's schedule and filters",
       "required_body": ["scope"],
-      "description": "Owner only. enabled turns the scheduled sync on or off (409 connector_not_connected before the connector is connected); interval_minutes is 15..10080 (default 60). config.query and config.labels choose the mail a mail connector reads (it reads nothing without one); config.folders limits a document connector to some folders. Changing a filter reads from the start again; unchanged items cost nothing. Audited."
+      "description": "Owner only. enabled turns the scheduled sync on or off (409 connector_not_connected before the connector is connected); interval_minutes is 15..10080 (default 60); a change also moves the next run, counted from the last one. config.query and config.labels choose the mail a mail connector reads (it reads nothing without one); config.folders limits a document connector to some folders. Changing a filter reads from the start again; unchanged items cost nothing. Audited."
     },
     {
       "method": "post",
