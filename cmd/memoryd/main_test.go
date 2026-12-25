@@ -1,8 +1,14 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
 	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/memory"
 )
 
 func TestCostRatesFromEnv(t *testing.T) {
@@ -51,5 +57,46 @@ func TestGoogleLoginIsAllOrNothing(t *testing.T) {
 	}
 	if len(g.AllowedEmails) != 2 || !g.AllowedEmails["a@example.com"] || !g.AllowedEmails["b@example.com"] {
 		t.Fatalf("allowed emails are matched lowercase and trimmed, blanks dropped: %v", g.AllowedEmails)
+	}
+}
+
+// A start-up failure names the setting or the step, never a value or a connection string.
+func TestDaemonFailureNamesTheCauseWithoutValues(t *testing.T) {
+	const dsn = "postgres://user:hunter2@db/arkism"
+	for want, err := range map[string]error{
+		"check this setting: MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)":                             errors.New("MEMORY_VECTOR_MAX_DISTANCE must be a cosine distance in (0,2)"),
+		"check this setting: TEI_MAX_BATCH":                                                                             fmt.Errorf("TEI_MAX_BATCH: %w", memory.ErrInvalid),
+		"check this setting: MEMORY_OIDC_REDIRECT_URIS":                                                                 fmt.Errorf("MEMORY_OIDC_REDIRECT_URIS: %q is not https", dsn),
+		"check this setting: ARKISM_WEB_UI_DIR":                                                                         fmt.Errorf("ARKISM_WEB_UI_DIR %q is not a built UI", dsn),
+		"check this setting: MEMORY_DATABASE_URL":                                                                       errors.New("env MEMORY_DATABASE_URL=" + dsn),
+		"database schema history incomplete; run --init-db with the migration owner":                                    fmt.Errorf("%s: database schema history incomplete; run --init-db with the migration owner: %w", dsn, memory.ErrUnavailable),
+		"database schema migration 22 failed (SQLSTATE 42501)":                                                          fmt.Errorf("database schema migration 22 failed (SQLSTATE 42501): %w", memory.ErrUnavailable),
+		"the database in MEMORY_DATABASE_URL does not answer or refuses the login (raw errors suppressed)":              daemonStepError{"the database in MEMORY_DATABASE_URL does not answer or refuses the login", errors.New(dsn)},
+		"the token in MEMORY_WORKER_TOKEN is missing, wrong, revoked or expired":                                        startupError(memory.ErrUnavailable),
+		"a file or folder named in the settings":                                                                        startupError(&fs.PathError{Op: "open", Path: dsn, Err: fs.ErrNotExist}),
+		"a setting is not valid, or the folder in MEMORY_BLOB_DIRECTORY is open to other users (raw errors suppressed)": startupError(memory.ErrInvalid),
+		"configuration or dependency failure (raw errors suppressed)":                                                   errors.New(dsn),
+	} {
+		got := daemonFailureMessage(err)
+		if !strings.HasPrefix(got, "memoryd stopped: "+want) || strings.Contains(got, "hunter2") || strings.Contains(got, "://") {
+			t.Errorf("%v:\n got %q\nwant %q", err, got, want)
+		}
+	}
+	if !errors.Is(startupError(memory.ErrDenied), memory.ErrDenied) {
+		t.Error("the step hides the cause")
+	}
+	_, err := net.Listen("tcp", "127.0.0.1:99999")
+	if got := daemonFailureMessage(err); !strings.Contains(got, "--listen") {
+		t.Errorf("listen: %q", got)
+	}
+}
+
+func TestEmbedderFailuresNameTheirSettings(t *testing.T) {
+	for provider, want := range map[string]string{"gemini": "GEMINI_EMBEDDING_REVISION", "tei": "TEI_QUERY_PREFIX", "ollama": "OLLAMA_MODEL", "openai": "MEMORY_EMBEDDER", "": "MEMORY_EMBEDDER"} {
+		t.Setenv("MEMORY_EMBEDDER", provider)
+		_, err := explicitEmbedder(true)
+		if !errors.Is(err, memory.ErrInvalid) || !strings.Contains(daemonFailureMessage(err), want) {
+			t.Errorf("%q: %v", provider, err)
+		}
 	}
 }

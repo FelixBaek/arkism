@@ -51,8 +51,11 @@ func syntheticEmbedderAllowed() error {
 
 // Postgres is the only store. MEMORY_STORE may be omitted or "postgres".
 func configuredStore() (string, error) {
-	if store := os.Getenv("MEMORY_STORE"); store != "" && store != "postgres" || os.Getenv("MEMORY_DATABASE_URL") == "" {
-		return "", memory.ErrInvalid
+	if store := os.Getenv("MEMORY_STORE"); store != "" && store != "postgres" {
+		return "", fmt.Errorf("MEMORY_STORE must be postgres or unset: %w", memory.ErrInvalid)
+	}
+	if os.Getenv("MEMORY_DATABASE_URL") == "" {
+		return "", fmt.Errorf("MEMORY_DATABASE_URL is not set: %w", memory.ErrInvalid)
 	}
 	return "postgres", nil
 }
@@ -70,7 +73,7 @@ func explicitEmbedder(worker bool) (memory.Embedder, error) {
 	if provider == "" {
 		// The worker exists to embed; it needs an explicit provider.
 		if worker {
-			return nil, memory.ErrInvalid
+			return nil, fmt.Errorf("MEMORY_EMBEDDER is required for --worker (none turns embedding off): %w", memory.ErrInvalid)
 		}
 		return nil, nil
 	}
@@ -78,14 +81,28 @@ func explicitEmbedder(worker bool) (memory.Embedder, error) {
 	case "none":
 		return nil, nil
 	case "tei", memory.EmbedTextsProtocol, memory.EmbedPassageProtocol:
-		return configuredTEIEmbedder(provider)
+		embed, err := configuredTEIEmbedder(provider)
+		return namedEmbedder(embed, err, "TEI_ENDPOINT_URL, TEI_MODEL, TEI_REVISION, TEI_QUERY_PREFIX, TEI_DOCUMENT_PREFIX or TEI_API_KEY is missing or not valid")
 	case "ollama":
-		return ollamaEmbedder(os.Getenv("OLLAMA_ENDPOINT_URL"))
+		embed, err := ollamaEmbedder(os.Getenv("OLLAMA_ENDPOINT_URL"))
+		return namedEmbedder(embed, err, "OLLAMA_ENDPOINT_URL (loopback only) or OLLAMA_MODEL is missing or not valid")
 	case "gemini":
-		return geminiEmbedder()
+		embed, err := geminiEmbedder()
+		return namedEmbedder(embed, err, "GEMINI_API_KEY, GEMINI_EMBEDDING_REVISION or another GEMINI setting is missing or not valid")
 	default:
-		return nil, memory.ErrInvalid
+		return nil, fmt.Errorf("MEMORY_EMBEDDER names no known embedder: %w", memory.ErrInvalid)
 	}
+}
+
+// namedEmbedder adds the variables to check to a refusal that does not name one itself.
+func namedEmbedder(embed memory.Embedder, err error, settings string) (memory.Embedder, error) {
+	if err == nil {
+		return embed, nil
+	}
+	if safeFailureText(err) != "" {
+		return nil, err
+	}
+	return nil, fmt.Errorf("%s: %w", settings, err)
 }
 
 // ollamaEmbedder is loopback only, like TEI: text never leaves the host. The
