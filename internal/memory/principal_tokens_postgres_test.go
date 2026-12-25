@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,6 +45,12 @@ func TestPostgresPrincipalTokenRotationAndExpiry(t *testing.T) {
 	rotation := PrincipalTokenRotation{PrincipalID: grant.PrincipalID, PreviousToken: old, Token: next, TTL: time.Hour}
 	if err := app.RotatePrincipalToken(ctx, rotation); err == nil {
 		t.Fatal("runtime role rotated a credential")
+	}
+	if err := app.ResetPrincipalToken(ctx, grant.PrincipalID, next, time.Hour); err == nil {
+		t.Fatal("runtime role reset a credential")
+	}
+	if err := app.CheckPrincipalAdmin(ctx); !errors.Is(err, ErrDenied) {
+		t.Fatal("runtime role passed for the schema owner", err)
 	}
 	if err := p.RotatePrincipalToken(ctx, rotation); err != nil {
 		t.Fatal(err)
@@ -128,8 +135,8 @@ func TestPostgresPrincipalTokenRotationAndExpiry(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+next)
 	response := httptest.NewRecorder()
 	Handler(&Service{Repo: app, Auth: auth}).ServeHTTP(response, req)
-	if response.Code != 403 {
-		t.Fatal("expired token HTTP response", response.Code)
+	if response.Code != 403 || !strings.Contains(response.Body.String(), "it expired") {
+		t.Fatal("expired token HTTP response", response.Code, response.Body.String())
 	}
 	row.ID = "expired-write"
 	if err = app.Insert(ContextWithPostgresToken(ctx, next), colMemories, row); err == nil {

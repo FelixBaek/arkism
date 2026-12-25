@@ -17,6 +17,10 @@ func NewPostgresAuthorizer(store *Postgres) (*PostgresAuthorizer, error) {
 	return &PostgresAuthorizer{store: store}, nil
 }
 
+// errTokenUnknown is the answer to a token no active principal has now. The database does not tell the
+// runtime role which of the reasons applies.
+var errTokenUnknown = reasonError{ErrDenied, "the server does not accept this access token: it expired (a token lasts at most 90 days), was replaced or revoked, or was not copied whole; use the current one, or have the server's administrator make a new one (guide/principal-tokens.md)"}
+
 // ScopeOnly: the decision reads only the token, scope and action, never the resource id.
 func (a *PostgresAuthorizer) ScopeOnly() bool { return true }
 
@@ -48,7 +52,7 @@ func (a *PostgresAuthorizer) Authorize(ctx context.Context, token string, reques
 CASE WHEN $4 LIKE 'external:%' THEN has_permission($1,$2,'external:transfer') ELSE true END
 FROM authorize_principal($1,$2,$3)`, request.Scope.WorkspaceID, request.Scope.ProjectID, request.Action, request.Context.Destination, request.Scope.UserID).Scan(&principal, &role, &allowed, &transferAllowed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Decision{}, ErrDenied
+			return Decision{}, errTokenUnknown
 		}
 		return Decision{}, ErrUnavailable
 	}

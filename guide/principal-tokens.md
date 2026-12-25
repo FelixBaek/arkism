@@ -32,6 +32,14 @@ memory-principal.exe --principal management:owner --role human `
 Remove-Item Env:MEMORY_PRINCIPAL_TOKEN
 ```
 
+`--actions` takes `'*'` or a comma-separated list, and replaces the principal's
+permissions in that project. A list also gets `db:read` and `db:write`: without
+them the database shows a token nothing and refuses its calls, because even a
+read leaves an audit row. They allow nothing by themselves; the service checks
+the listed action of every call. A principal that an older version registered
+with a list answers every read with 403 `access_denied`: register it again with
+the same token and the same list.
+
 The default and maximum lifetime is 2160 hours (90 × 24 hours); the minimum is
 one minute. An existing principal must use its current token when updating
 project permissions. This does not rotate or extend its credential, even when
@@ -108,15 +116,58 @@ extending expiry. Retired digests still in history cannot be reused, including
 under another principal. History stores SHA-256 digests and metadata, not tokens.
 
 An expired predecessor can be rotated by the administrator. A revoked principal
-cannot be rotated or automatically reactivated. Revocation remains:
+cannot be rotated. Revocation remains:
 
 ```powershell
 memory-principal.exe --principal management:owner --revoke
 ```
 
+A client that still sends a replaced, expired or revoked token gets 403
+`access_denied` with a `detail` that says so.
+
+### One command for a token file
+
+`--renew-token-file` does the steps above for a file that holds a token: it makes
+the new token, tells the database and puts the token in the file. It leaves a token
+alone that does not end within `--renew-within` (30 days unless you set it), and
+warns when that is less than 30 days away. A run that was interrupted is finished by
+the next one, which is what the `.next` file next to it is for. Run it as the user
+who owns the file, with the `arkism_init` connection in `MEMORY_DATABASE_URL`:
+
+```bash
+memory-principal --principal worker --renew-token-file ~/.local/share/arkism-admin/worker-token
+```
+
+Once a day is right for the worker token, which only the server uses: start the API
+and the worker again when the file has changed, because `memoryd` reads its token at
+the start. With `--reset-token` the file gets a new token at once, whatever it holds.
+The Docker server does all this by itself: see
+[Tokens end after 90 days](../docs/guides/docker.md#tokens-end-after-90-days).
+
 Keep both files until a failed/uncertain cutover is resolved. If a command reports
 failure after a possible commit, retry the exact pair or inspect the new token;
 do not generate a succession of replacements and discard the pending secret.
+
+## Replace a lost token
+
+Rotation needs the old token. When that one is lost, or the principal was
+revoked because its token leaked, give the principal a new token without it:
+
+```powershell
+$nextFile = Join-Path $adminDir 'owner-token.next'
+memory-principal.exe --generate-token-file $nextFile
+$env:MEMORY_PRINCIPAL_TOKEN = (Get-Content -Raw -LiteralPath $nextFile).Trim()
+memory-principal.exe --principal management:owner --reset-token
+Remove-Item Env:MEMORY_PRINCIPAL_TOKEN
+```
+
+or `memory-principal --principal management:owner --reset-token --renew-token-file FILE`,
+which also writes it to the file.
+
+The principal keeps its role and its grants, the old token stops working at once,
+and a revoked principal is active again. Repeating the command with the same new
+token changes nothing. Connected assistants and API keys are refused here: make a
+new connection or key in the app.
 
 ## Upgrade and managed desktop tokens
 
@@ -134,10 +185,9 @@ For the built-in desktop database, startup inspects the managed owner and worker
 tokens. When rotation is due it first saves a pending secret privately, stops
 the local consumers, commits the database change, and records completion. A
 restart can replay either side of a crash. Agent connection files are refreshed
-before consumers resume. External/self-hosted principals require operator
-rotation; the desktop does not possess their administrative connection. The
-[Docker server](../docs/guides/docker.md#renew-tokens) renews its worker token by
-itself and has a `rotate` command for the owner and agent tokens.
+before consumers resume. The Docker server looks after its own tokens too. Other
+self-hosted principals require operator rotation; the desktop does not possess
+their administrative connection.
 
 Backups now use format 2 and preserve pending token state as well as current
 tokens. Format 1 backups remain readable. Older apps reject format 2 rather

@@ -97,6 +97,11 @@ func connectorGrantAAD(scope Scope, provider string) []byte {
 
 var errConnectorGrant = errors.New("connector_grant_unreadable")
 
+// DeriveConnectorKey makes the key that seals connector grants from the session-archive key.
+func DeriveConnectorKey(archiveKey []byte) ([]byte, error) {
+	return deriveSealingKey(archiveKey, "arkism/connector-key/v1")
+}
+
 func (s *Service) sealGrant(scope Scope, provider string, g connectorGrant) (string, error) {
 	raw, err := json.Marshal(g)
 	if err != nil {
@@ -105,8 +110,9 @@ func (s *Service) sealGrant(scope Scope, provider string, g connectorGrant) (str
 	return sealAEAD(s.ConnectorKey, raw, connectorGrantAAD(scope, provider))
 }
 
+// openGrant opens a grant sealed under the current key or the one before it.
 func (s *Service) openGrant(scope Scope, provider, sealed string) (connectorGrant, error) {
-	raw, err := openAEAD(s.ConnectorKey, sealed, connectorGrantAAD(scope, provider), errConnectorGrant)
+	raw, err := openAEADEither(s.ConnectorKey, s.ConnectorKeyBefore, sealed, connectorGrantAAD(scope, provider), errConnectorGrant)
 	if err != nil {
 		return connectorGrant{}, err
 	}

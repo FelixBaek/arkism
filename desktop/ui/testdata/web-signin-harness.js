@@ -5,8 +5,9 @@ const { boot, startPreview } = require("./app-harness.js");
 const realFetch = globalThis.fetch;
 const json = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-/** @param {number} finish the status of POST /v1/auth/oidc @param {object} answer more fields of its answer */
-module.exports = async function bootSignIn(finish, answer = {}) {
+/** @param {number} finish the status of POST /v1/auth/oidc
+ *  @param {string} [refusedUser] a user scope the account may not open */
+module.exports = async function bootSignIn(finish, refusedUser) {
   const out = { posted: [], went: [], startStatus: 200, app: null, pages: null, preview: await startPreview() };
   const origin = out.preview.origin;
   out.app = await boot({
@@ -18,7 +19,8 @@ module.exports = async function bootSignIn(finish, answer = {}) {
       Object.assign(env.window.location, { href: u.href, origin: u.origin, host: u.host, hostname: u.hostname, pathname: u.pathname, search: u.search, assign: (to) => out.went.push(to) });
       env.window.sessionStorage.setItem("arkism.webSignIn", JSON.stringify({ state: "st", verifier: "v".repeat(43), redirect: origin + "/app/" }));
       env.window.fetch = (url, init) => {
-        const path = new URL(url, origin).pathname;
+        const { pathname: path, searchParams } = new URL(url, origin);
+        if (refusedUser && searchParams.get("user_id") === refusedUser) return json({ code: "access_denied" }, 403);
         if (!path.startsWith("/v1/auth/oidc")) return realFetch(url, init);
         if (!init?.method) return json({ client_id: "c", issuer: "https://accounts.google.com" });
         out.posted.push([path, JSON.parse(init.body)]);

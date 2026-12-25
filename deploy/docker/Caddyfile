@@ -3,11 +3,10 @@
 # Point an A/AAAA record for ARKISM_DOMAIN at this host first; Caddy needs port 80 reachable
 # for the first certificate.
 {
-	email {$ARKISM_ACME_EMAIL:}
+	email "{$ARKISM_ACME_EMAIL}" # optional: without the quotes an empty one is an error
 }
 
-# Compose cannot require a variable for one profile only, so an unset ARKISM_DOMAIN shows up here by name.
-{$ARKISM_DOMAIN:set-ARKISM_DOMAIN-in-env.invalid} {
+{$ARKISM_DOMAIN} {
 	# memoryd refuses larger bodies from the internet too (ARKISM_PUBLIC_MAX_BODY).
 	request_body {
 		max_size 1MB

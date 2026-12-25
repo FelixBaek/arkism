@@ -164,34 +164,44 @@ func TestDaemonStartupFailuresNameTheSetting(t *testing.T) {
 	}
 }
 
-// Without MEMORY_WEBHOOK_KEY a server that has the session-archive key can still send webhooks, and one that
-// gets the variable later opens what it sealed before.
-func TestWebhookKeyComesFromItsVariableOrTheArchiveKey(t *testing.T) {
-	archive := []byte(strings.Repeat("a", 32))
-	derived, err := memory.DeriveWebhookKey(archive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	own := []byte(strings.Repeat("o", 32))
-	for name, c := range map[string]struct {
-		archive            []byte
-		variable           string
-		wantKey, wantOlder []byte
+// Without a variable of its own, what seals webhook secrets or connector grants is derived from the
+// session-archive key, and a server that gets the variable later opens what it sealed before.
+func TestSealingKeysComeFromTheirVariableOrTheArchiveKey(t *testing.T) {
+	archive, own := []byte(strings.Repeat("a", 32)), []byte(strings.Repeat("o", 32))
+	names := []string{"MEMORY_SESSION_ARCHIVE_KEY", "MEMORY_WEBHOOK_KEY", "MEMORY_CONNECTOR_KEY"}
+	for i, k := range []struct {
+		name   string
+		derive func([]byte) ([]byte, error)
+		keys   func(*memory.Service) (key, before []byte)
 	}{
-		"neither":         {},
-		"the archive key": {archive: archive, wantKey: derived},
-		"the variable":    {variable: hex.EncodeToString(own), wantKey: own},
-		"both":            {archive: archive, variable: hex.EncodeToString(own), wantKey: own, wantOlder: derived},
+		{names[1], memory.DeriveWebhookKey, func(s *memory.Service) ([]byte, []byte) { return s.WebhookKey, s.WebhookKeyBefore }},
+		{names[2], memory.DeriveConnectorKey, func(s *memory.Service) ([]byte, []byte) { return s.ConnectorKey, s.ConnectorKeyBefore }},
 	} {
-		t.Setenv("MEMORY_WEBHOOK_KEY", c.variable)
-		svc := &memory.Service{SessionArchiveKey: c.archive}
-		if err := configureWebhookKey(svc); err != nil || !bytes.Equal(svc.WebhookKey, c.wantKey) || !bytes.Equal(svc.WebhookKeyBefore, c.wantOlder) {
-			t.Errorf("%s: %v %x %x", name, err, svc.WebhookKey, svc.WebhookKeyBefore)
+		derived, err := k.derive(archive)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	t.Setenv("MEMORY_WEBHOOK_KEY", "short")
-	if err := configureWebhookKey(&memory.Service{SessionArchiveKey: archive}); !errors.Is(err, memory.ErrInvalid) {
-		t.Error("a bad key was replaced by the derived one", err)
+		for name, c := range map[string]struct{ archive, variable, wantKey, wantBefore []byte }{
+			"neither":         {},
+			"the archive key": {archive: archive, wantKey: derived},
+			"the variable":    {variable: own, wantKey: own},
+			"both":            {archive: archive, variable: own, wantKey: own, wantBefore: derived},
+		} {
+			t.Setenv(names[0], hex.EncodeToString(c.archive))
+			t.Setenv(names[2-i], "") // the other key has nothing to do with it
+			t.Setenv(k.name, hex.EncodeToString(c.variable))
+			svc := &memory.Service{}
+			err := configureSealingKeys(svc)
+			if key, before := k.keys(svc); err != nil || !bytes.Equal(svc.SessionArchiveKey, c.archive) || !bytes.Equal(key, c.wantKey) || !bytes.Equal(before, c.wantBefore) {
+				t.Errorf("%s, %s: %v %x %x", k.name, name, err, key, before)
+			}
+		}
+		t.Setenv(names[0], hex.EncodeToString(archive))
+		t.Setenv(k.name, "short")
+		if err := configureSealingKeys(&memory.Service{}); !errors.Is(err, memory.ErrInvalid) || !strings.Contains(err.Error(), k.name) {
+			t.Error("a bad key was replaced by the derived one", k.name, err)
+		}
+		t.Setenv(k.name, "")
 	}
 }
 

@@ -505,6 +505,57 @@ func TestConnectorRefreshesAnExpiredGrant(t *testing.T) {
 	}
 }
 
+// A server that holds only the session-archive key seals grants under a key derived from it. Once it gets a
+// connector key of its own, that one seals and the derived one still opens. A grant neither opens asks the owner
+// to connect again, and the provider hears nothing of it.
+func TestConnectorKeyDerivedFromTheArchiveKey(t *testing.T) {
+	archive := []byte(strings.Repeat("a", 32))
+	derived, err := DeriveConnectorKey(archive)
+	webhook, _ := DeriveWebhookKey(archive)
+	space, _ := DeriveSpaceKEK(archive)
+	if err != nil || len(derived) != 32 || string(derived) == string(archive) || string(derived) == string(webhook) || string(derived) == string(space) {
+		t.Fatal("derived key", err, len(derived))
+	}
+	if _, err = DeriveConnectorKey([]byte("short")); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a short archive key was taken", err)
+	}
+	f, docs := connectorFixture(t)
+	f.svc.ConnectorKey = nil
+	if _, err = f.svc.AuthorizeConnector(testCtx, f.human, "testdocs", WikiScopeInput{Scope: scopeA}); !errors.Is(err, errConnectorNotConfigured) {
+		t.Fatal("connecting began without a key", err)
+	}
+	f.svc.ConnectorKey = derived
+	connectTestDocs(t, f)
+	sync := func(id, text string) (ConnectorSyncResult, error) {
+		t.Helper()
+		docs.put(id, "Plan "+id, text)
+		return f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA})
+	}
+	own := []byte(strings.Repeat("o", 32))
+	f.svc.ConnectorKey, f.svc.ConnectorKeyBefore = own, derived
+	docs.set(func() { docs.expire = "acc-1" })
+	if got, err := sync("a", "Falcon ships on Fridays."); err != nil || got.Stats.Imported != 1 {
+		t.Fatalf("not read under the earlier key %+v %v", got, err)
+	}
+	// The grant renewed on the way needs the new key alone.
+	f.svc.ConnectorKeyBefore = nil
+	if got, err := sync("b", "Indent with tabs."); err != nil || got.Stats.Imported != 1 {
+		t.Fatalf("not read under the new key alone %+v %v", got, err)
+	}
+	f.svc.ConnectorKey = derived
+	calls := len(docs.accesses)
+	_, err = sync("c", "Lunch is at noon.")
+	v, _ := f.svc.GetConnector(testCtx, f.human, scopeA, "testdocs")
+	if !errors.Is(err, errConnectorAuth) || v.State != connectorNeedsAuth || v.LastError != errConnectorAuth.Error() || v.Running || v.Items != 2 || len(docs.accesses) != calls {
+		t.Fatalf("a grant nobody can open: %v %+v, %d calls", err, v, len(docs.accesses)-calls)
+	}
+	connectTestDocs(t, f)
+	docs.set(func() { docs.expire = "" })
+	if got, err := sync("d", "The office has a cat."); err != nil || got.Stats.Imported != 2 {
+		t.Fatalf("connected again it did not go on %+v %v", got, err)
+	}
+}
+
 func TestConnectorScheduleRunsOnlyWhenOn(t *testing.T) {
 	f, _ := connectorFixture(t)
 	connectTestDocs(t, f)

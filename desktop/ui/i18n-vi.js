@@ -3738,7 +3738,6 @@
  "서버 답을 읽지 못했어요": "Không đọc được phản hồi của máy chủ",
  "서버가 이 앱이 읽을 수 없는 형식으로 답했어요. 앱과 서버의 Arkism 버전을 맞춰 주세요.": "Máy chủ trả lời theo định dạng mà ứng dụng này không đọc được. Hãy dùng cùng một phiên bản Arkism cho ứng dụng và máy chủ.",
  "서버가 접속을 거절했어요": "Máy chủ đã từ chối kết nối",
- "접속 토큰이나 이 계정의 권한을 확인해 주세요.": "Hãy kiểm tra token truy cập hoặc quyền của tài khoản này.",
  "서버에 문제가 생겼어요": "Máy chủ gặp sự cố",
  "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Máy chủ chưa xử lý được yêu cầu. Bạn hãy thử lại sau một lát nhé.",
  "서버가 요청을 받지 않았어요": "Máy chủ không nhận yêu cầu",
@@ -6261,7 +6260,8 @@
  "로그인 상태": "Đăng nhập",
  "자주 씀 = 최근 30일에 자주 참고된 주제": "dùng nhiều = chủ đề được tham khảo nhiều trong 30 ngày qua",
  "고른 날에는 맞던 기억이 없어요.": "Không có ký ức nào đúng vào ngày đã chọn.",
- "지금 기억 보기": "Xem ký ức hiện tại"
+ "지금 기억 보기": "Xem ký ức hiện tại",
+ "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Hãy kiểm tra token truy cập hoặc quyền của tài khoản này. Token hết hạn sau 90 ngày, khi đó bạn cần token mới."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

@@ -224,29 +224,64 @@ type PrincipalGrant struct {
 	TokenTTL       time.Duration
 }
 
-// ProvisionPrincipal replaces one principal's permissions in one project.
-// The caller must use the arkism_init connection; runtime roles have no
-// privileges on these tables.
-func (p *Postgres) ProvisionPrincipal(ctx context.Context, grant PrincipalGrant) error {
+// grantProblem is a refused grant in fixed words: it names what is wrong, never the value that was given.
+func grantProblem(what string) error { return &StoreProblem{what, ErrInvalid} }
+
+// checkPrincipalID refuses an ID no principal can have.
+func checkPrincipalID(id string) error {
+	if !validRunLabel(id, 256) {
+		return grantProblem("the principal ID is missing, too long or holds a character that is not allowed")
+	}
+	return nil
+}
+
+const badGrantAction = "an action or a user ID is missing or not allowed; an action is * or a name such as read:memories"
+
+// checkGrant cleans a grant up and refuses one that cannot be stored.
+func checkGrant(grant *PrincipalGrant) error {
 	grant.PrincipalID = strings.TrimSpace(grant.PrincipalID)
 	grant.Role = strings.ToLower(strings.TrimSpace(grant.Role))
 	grant.OrganizationID = strings.TrimSpace(grant.OrganizationID)
 	grant.ProjectID = strings.TrimSpace(grant.ProjectID)
-	ttl, err := principalTokenTTL(grant.TokenTTL)
-	if err != nil || !validRunLabel(grant.PrincipalID, 256) || !decisionRoles[grant.Role] || !ValidPrincipalToken(grant.Token) || !validScope(Scope{WorkspaceID: grant.OrganizationID, ProjectID: grant.ProjectID}) || len(grant.Actions) == 0 {
-		return ErrInvalid
+	if err := checkPrincipalID(grant.PrincipalID); err != nil {
+		return err
+	}
+	switch {
+	case !decisionRoles[grant.Role]:
+		return grantProblem("the role must be human, agent, service, pipeline or classifier")
+	case !ValidPrincipalToken(grant.Token):
+		return grantProblem("the token is not a generated token of 32 random bytes")
+	case !validScope(Scope{WorkspaceID: grant.OrganizationID, ProjectID: grant.ProjectID}):
+		return grantProblem("the organization or the project is missing or is not a name a space can have")
+	case len(grant.Actions) == 0:
+		return grantProblem(badGrantAction)
 	}
 	actions := make([]string, 0, len(grant.Actions))
 	seen := map[string]bool{}
 	for _, action := range grant.Actions {
 		action, ok := grantAction(action)
 		if !ok {
-			return ErrInvalid
+			return grantProblem(badGrantAction)
 		}
 		if !seen[action] {
 			seen[action] = true
 			actions = append(actions, action)
 		}
+	}
+	grant.Actions = actions
+	return nil
+}
+
+// ProvisionPrincipal replaces one principal's permissions in one project.
+// The caller must use the arkism_init connection; runtime roles have no
+// privileges on these tables.
+func (p *Postgres) ProvisionPrincipal(ctx context.Context, grant PrincipalGrant) error {
+	ttl, err := principalTokenTTL(grant.TokenTTL)
+	if err != nil {
+		return err
+	}
+	if err = checkGrant(&grant); err != nil {
+		return err
 	}
 	digest := sha256.Sum256([]byte(grant.Token))
 	return p.Transaction(ctx, func(ctx context.Context, tx Tx) error {
@@ -265,7 +300,7 @@ ON CONFLICT(organization_id,project_id,principal_id) DO UPDATE SET active=true`,
 		if _, err := q.Exec(ctx, `DELETE FROM principal_permissions WHERE principal_id=$1 AND organization_id=$2 AND project_id=$3`, grant.PrincipalID, grant.OrganizationID, grant.ProjectID); err != nil {
 			return pgErr(err)
 		}
-		for _, action := range actions {
+		for _, action := range grant.Actions {
 			if _, err := q.Exec(ctx, `INSERT INTO principal_permissions(principal_id,organization_id,project_id,action,allowed) VALUES($1,$2,$3,$4,true)`, grant.PrincipalID, grant.OrganizationID, grant.ProjectID, action); err != nil {
 				return pgErr(err)
 			}
@@ -275,15 +310,15 @@ ON CONFLICT(organization_id,project_id,principal_id) DO UPDATE SET active=true`,
 }
 
 func (p *Postgres) SetPrincipalActive(ctx context.Context, principalID string, active bool) error {
-	if !validRunLabel(principalID, 256) {
-		return ErrInvalid
+	if err := checkPrincipalID(principalID); err != nil {
+		return err
 	}
 	tag, err := p.q().Exec(ctx, `UPDATE principals SET active=$2 WHERE id=$1`, principalID, active)
 	if err != nil {
 		return pgErr(err)
 	}
 	if tag.RowsAffected() != 1 {
-		return ErrNotFound
+		return errNoPrincipal
 	}
 	return nil
 }
