@@ -66,6 +66,8 @@ type daemonWorkerStep struct {
 	nextLeaseSweep           time.Time
 	nextEvaluationSettle     time.Time
 	nextConnectorSync        time.Time
+	nextFileCleanup          time.Time
+	cleanedFiles             string // where the file cleanup goes on
 }
 
 func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptions, control *desktopcontrol.Controller) error {
@@ -128,6 +130,7 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 		w.nextBatchResume = time.Now().Add(time.Hour)
 	}
 	w.connectorPass(op)
+	w.fileCleanup(op)
 	slog.Debug("memory worker iteration")
 	drainWorkerJobs(op, workerDrainBudget, func(ctx context.Context) error { return w.service.WorkOnce(ctx, w.token) })
 }
@@ -182,6 +185,21 @@ func (w *daemonWorkerStep) evaluationSettle(op context.Context) {
 		slog.Warn("memory evaluation settling deferred; retried next hour")
 	}
 	w.nextEvaluationSettle = time.Now().Add(time.Hour)
+}
+
+// fileCleanup removes, at start and hourly, the stored files that nothing uses any more: a deleted space
+// leaves its attachments. One page a round, so a large space does not hold up the other jobs.
+func (w *daemonWorkerStep) fileCleanup(op context.Context) {
+	if w.recovery || time.Now().Before(w.nextFileCleanup) {
+		return
+	}
+	next, err := w.service.CollectReleasedBlobs(op, w.token, w.cleanedFiles)
+	if err != nil {
+		slog.Warn("some stored files of deleted records are still there; retried next hour")
+	}
+	if w.cleanedFiles = next; next == "" {
+		w.nextFileCleanup = time.Now().Add(time.Hour)
+	}
 }
 
 // connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.
