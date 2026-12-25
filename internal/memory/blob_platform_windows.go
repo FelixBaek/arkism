@@ -49,8 +49,13 @@ func privateWindowsBlob(file *os.File, directory bool) error {
 	if err != nil {
 		return err
 	}
+	// The files of an elevated administrator belong to the Administrators group, which the access
+	// list may name anyway.
+	trusted := func(sid *windows.SID) bool {
+		return sid.Equals(user.User.Sid) || sid.IsWellKnown(windows.WinBuiltinAdministratorsSid)
+	}
 	owner, _, err := sd.Owner()
-	if err != nil || owner == nil || !owner.Equals(user.User.Sid) {
+	if err != nil || owner == nil || !trusted(owner) {
 		return ErrInvalid
 	}
 	dacl, _, err := sd.DACL()
@@ -67,7 +72,7 @@ func privateWindowsBlob(file *os.File, directory bool) error {
 			continue
 		case windows.ACCESS_ALLOWED_ACE_TYPE:
 			sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-			if sid.Equals(owner) || sid.IsWellKnown(windows.WinLocalSystemSid) || sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+			if trusted(sid) || sid.IsWellKnown(windows.WinLocalSystemSid) {
 				continue
 			}
 		}
