@@ -23,6 +23,26 @@ WHERE i.key='storage_identity'`).Scan(&identity, &manifest)
 	return RestoredRecoveryIdentity{hex.EncodeToString(identity), string(manifest)}, nil
 }
 
+// RecoverySpaces names the spaces that the bound token may read and that hold a row, whoever wrote it. A name
+// that only has grants is not among them.
+func (p *Postgres) RecoverySpaces(ctx context.Context) ([]Scope, error) {
+	rows, err := p.q().Query(ctx, `SELECT s.org,s.project FROM arkism.permitted_scopes('db:read') s
+WHERE EXISTS (SELECT 1 FROM memory_records r WHERE r.collection=ANY($1) AND r.workspace_id=s.org AND r.project_id=s.project) ORDER BY 1,2`, Collections)
+	if err != nil {
+		return nil, pgErr(err)
+	}
+	defer rows.Close()
+	out := []Scope{}
+	for rows.Next() {
+		var space Scope
+		if err = rows.Scan(&space.WorkspaceID, &space.ProjectID); err != nil {
+			return nil, ErrUnavailable
+		}
+		out = append(out, space)
+	}
+	return out, pgErr(rows.Err())
+}
+
 // A verified blob inventory is not evidence that later deletions were replayed.
 // The canonical Postgres store persists this gate independently of file config.
 type restoreReviewStore interface {

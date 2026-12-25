@@ -33,7 +33,7 @@ A server is three volumes and one file, and a restore needs all of them from the
 - `db`: the database,
 - `blobs`: the attached files. The API does not start without the folder its database was used with,
 - `secrets`: the passwords, the tokens and the archive key. Without that key nobody can open the saved session originals and the encrypted spaces again,
-- `deploy/docker/.env`: the password of the database.
+- `deploy/docker/.env`: the password of the database, and your `MEMORY_KEK` if you set one.
 
 For a backup every night, use the encrypted archive of [Backup and restore](../../guide/backup-restore.md#back-up-a-server-in-docker): it stops the server only for a few seconds, and [Restore into Docker](../../guide/backup-restore.md#restore-into-docker) brings it back. The way below copies the volumes as they are and stops the server while it copies. It is good before an upgrade, or to move the server to another computer with the same kind of processor. Run it in the repository folder; the copy goes next to that folder, not into it, because an image build reads everything in it:
 
@@ -44,7 +44,7 @@ docker compose -f deploy/docker/compose.yaml stop
 docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker retention mcp
 ```
 
-Move `arkism-volumes.tar` and a copy of `.env` to another computer, and keep them private: they open everything on the server.
+Move `arkism-volumes.tar` and a copy of `.env` to another computer, and keep them private: they open everything on the server. The copy also keeps what you delete later, and the server does not know of it. Delete it when you no longer need it, and [after seven days at most](../../guide/backup-restore.md#old-archives-and-finished-deletions).
 
 To restore, you need the repository in the same version or a newer one, the copied `.env` in `deploy/docker`, and `arkism-volumes.tar` next to the repository folder. The volumes must be new: `docker run` refuses when one of them already holds something. Where the stack has already run, make a copy of what it holds now under another name, then remove it with `docker compose -f deploy/docker/compose.yaml down --volumes`, which deletes its data. Then:
 

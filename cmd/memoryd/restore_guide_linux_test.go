@@ -184,13 +184,21 @@ func (o *guideOwner) roleURL(t *testing.T, database, role string) string {
 	return u.String()
 }
 
-// setValues fills in what the guide's first block asks for, and fails when that block asks for more.
+// setValues fills in what the guide's first block asks for, and fails when that block asks for more. The
+// two addresses that go on a command line hold no password, as in the guide.
 func (o *guideOwner) setValues(t *testing.T, block string, old guideServer) {
 	t.Helper()
 	database := fmt.Sprintf("arkism_restored_%d", time.Now().UnixNano())
 	t.Cleanup(func() { o.sql(t, o.dsn, "DROP DATABASE IF EXISTS "+database+" WITH (FORCE)") })
-	mine := map[string]string{"ADMIN_DATABASE_URL": o.dsn, "NEW_DATABASE": database, "INIT_PASSWORD": "unused", "APP_PASSWORD": "unused",
-		"INIT_DATABASE_URL": o.roleURL(t, database, "arkism_init"), "APP_DATABASE_URL": o.roleURL(t, database, "arkism_app"), "OLD_DATABASE_URL": old.url(t, "arkism_init"),
+	admin, err := url.Parse(o.dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, _ := admin.User.Password()
+	open := strings.NewReplacer(admin.User.String()+"@", url.User(admin.User.Username()).String()+"@")
+	mine := map[string]string{"NEW_DATABASE": database, "INIT_PASSWORD": "unused", "APP_PASSWORD": "unused", "ADMIN_PASSWORD": password, "PGPASSWORD": password,
+		"ADMIN_DATABASE_URL": open.Replace(admin.String()), "INIT_DATABASE_URL": open.Replace(o.roleURL(t, database, "arkism_init")),
+		"APP_DATABASE_URL": o.roleURL(t, database, "arkism_app"), "OLD_DATABASE_URL": old.url(t, "arkism_init"),
 		"MEMORY_WORKER_TOKEN": o.read(t, "worker-token"), "MEMORY_SESSION_ARCHIVE_KEY": o.read(t, "archive-key")}
 	for _, name := range regexp.MustCompile(`\b([A-Z][A-Z_]+)=`).FindAllStringSubmatch(block, -1) {
 		if _, known := mine[name[1]]; !known {
@@ -414,11 +422,7 @@ func (s guideServer) forget(t *testing.T, d guideData) {
 	s.serve(t, func(base string) {
 		s.approve(t, base, d.doomed.open)
 		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/memories/" + d.doomed.open, "/v1/memory_candidates/" + d.memory} {
-			body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": s.revision(t, base+path)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.request(t, http.MethodDelete, base+path, "application/json", body, http.StatusAccepted)
+			s.delete(t, base+path)
 		}
 		for kind, id := range map[string]string{"source_event": d.doomed.source, "work_checkpoint": d.doomed.work} {
 			s.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": kind, "target_ids": []string{id},
@@ -455,6 +459,16 @@ func (s guideServer) revision(t *testing.T, address string) int64 {
 		t.Fatal(err)
 	}
 	return record.Revision
+}
+
+// delete removes a memory or a suggestion as a person does.
+func (s guideServer) delete(t *testing.T, address string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": s.revision(t, address)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.request(t, http.MethodDelete, address, "application/json", body, http.StatusAccepted)
 }
 
 func (s guideServer) attach(t *testing.T, base string) string {

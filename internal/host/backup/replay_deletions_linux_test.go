@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,8 @@ type fakeRecovery struct {
 	status, identity string               // /healthz status; identity "" = the server cannot say which database it holds
 	present          map[string]bool      // records of the backup, as "collection/id"; false: locked by a deletion, so nobody can read it
 	known            map[string][2]string // privacy deletions of the backup: state and legal hold
+	spaces           []string             // projects of workspace w that the token opens there; nil: p and other
+	elsewhere        int                  // the answer for any other project
 	refuse           map[string]int       // "METHOD path" -> status code
 	changes          []string             // everything that was not a GET, in order
 	reads            int
@@ -35,7 +38,7 @@ func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(raw, &body)
 	record := strings.TrimPrefix(r.URL.Path, "/v1/")
-	project := body.Scope["project_id"]
+	project := body.Scope["project_id"] + r.URL.Query().Get("project_id")
 	if r.Method == http.MethodGet {
 		f.reads++
 	}
@@ -43,6 +46,15 @@ func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch path := r.URL.Path; {
 	case f.refuse[r.Method+" "+path] != 0:
 		code, answer = f.refuse[r.Method+" "+path], map[string]any{"code": "refused_here"}
+	case project != "" && !slices.Contains(f.spaces, project):
+		f.changes = append(f.changes, "asked in "+project)
+		code = f.elsewhere
+	case path == "/recovery-spaces":
+		spaces := []map[string]string{}
+		for _, project := range f.spaces {
+			spaces = append(spaces, map[string]string{"workspace_id": "w", "project_id": project})
+		}
+		code, answer = http.StatusOK, map[string]any{"spaces": spaces}
 	case path == "/healthz":
 		code, answer = http.StatusOK, map[string]any{"status": f.status}
 	case path == "/recovery-identity" && f.identity != "":
@@ -105,6 +117,9 @@ func replayDeletions(t *testing.T, f *fakeRecovery, list string, args ...string)
 	f.tokens = map[string]bool{}
 	if f.status == "" {
 		f.status = "recovery"
+	}
+	if f.spaces == nil {
+		f.spaces = []string{"p", "other"}
 	}
 	server := httptest.NewServer(f)
 	defer server.Close()
@@ -176,6 +191,29 @@ func TestReplayDeletionsFindsAMemoryThatWasStillASuggestion(t *testing.T) {
 	}
 }
 
+// The backup knows a space that was renamed since under its old name only. Its deletions are not done, whether
+// the token could act under the new name or not. That is said once for the space, before anything is asked
+// there: a rename needs a name that nobody uses. A space without deletions is not worth a word.
+func TestReplayDeletionsNamesASpaceThatTheBackupDoesNotHold(t *testing.T) {
+	list := `{"version":3,"source_identity":"db-1","ledgers":[
+	 {"version":2,"scope":{"workspace_id":"w","project_id":"new-name","user_id":"","agent_id":""},"targets":[{"collection":"memories","id":"m1"}],"privacy_requests":[]},
+	 {"version":2,"scope":{"workspace_id":"w","project_id":"new-name","user_id":"u","agent_id":""},"targets":[],
+	  "privacy_requests":[{"id":"p1","target_type":"work_checkpoint","target_ids":["w1"],"state":"completed","legal_hold_status":"none"}]},
+	 {"version":2,"scope":{"workspace_id":"w","project_id":"nothing-deleted","user_id":"","agent_id":""},"targets":[],
+	  "privacy_requests":[{"id":"p2","target_type":"work_checkpoint","target_ids":["w2"],"state":"cancelled","legal_hold_status":"none"}]},
+	 {"version":2,"scope":{"workspace_id":"w","project_id":"other","user_id":"","agent_id":""},"targets":[{"collection":"memories","id":"m2"}],"privacy_requests":[]}]}`
+	for _, elsewhere := range []int{http.StatusForbidden, http.StatusNotFound} {
+		f := &fakeRecovery{identity: "db-1", present: backupRecords(), spaces: []string{"old-name", "other"}, elsewhere: elsewhere}
+		code, answer, messages := replayDeletions(t, f, list, "--execute")
+		if want := []string{"delete other memories/m2", "expire other"}; code != 1 || answer["not_done"] != 1.0 || !reflect.DeepEqual(f.changes, want) {
+			t.Errorf("%d: exit %d, answer %v, changes %v", elsewhere, code, answer, f.changes)
+		}
+		if strings.Count(messages, "\n") != 1 || !strings.Contains(messages, "no space w/new-name that this token opens") || !strings.Contains(messages, "repeat the rename") {
+			t.Errorf("%d: messages\n%s", elsewhere, messages)
+		}
+	}
+}
+
 // The answer of POST /v1/deletions/export names no database, and older ones have no requests.
 const deletionListOfOneScope = `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`
 
@@ -209,7 +247,9 @@ func TestReplayDeletionsRefusesTheWrongServerOrList(t *testing.T) {
 		"the restored list":         {fakeRecovery{}, `{"version":4,"restored_identity":"db-1","ledgers":[]}`, nil, "the list of a restored database", true},
 		"not a list":                {fakeRecovery{}, `{"memories":[]}`, nil, "is not a deletion list", true},
 		"not JSON":                  {fakeRecovery{}, `deleted`, nil, "is not a deletion list", true},
-		"a refused token":           {fakeRecovery{identity: "db-1", refuse: map[string]int{"GET /v1/memories/m1": http.StatusUnauthorized}}, deletionLists, nil, "the token is not accepted", false},
+		"a token of later":          {fakeRecovery{identity: "db-1", spaces: []string{}}, deletionLists, nil, "the token is not accepted", false},
+		"no token":                  {fakeRecovery{identity: "db-1", refuse: map[string]int{"GET /recovery-spaces": http.StatusUnauthorized}}, deletionLists, nil, "the token is not accepted", false},
+		"an older server":           {fakeRecovery{identity: "db-1", refuse: map[string]int{"GET /recovery-spaces": http.StatusNotFound}}, deletionLists, nil, "use the memoryd that came with this arkism", false},
 	} {
 		c.server.present = backupRecords()
 		code, answer, messages := replayDeletions(t, &c.server, c.list, append(c.args, "--execute")...)

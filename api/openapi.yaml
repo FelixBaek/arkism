@@ -3660,6 +3660,74 @@
         "operationId": "getRecoveryIdentity"
       }
     },
+    "/recovery-spaces": {
+      "get": {
+        "summary": "Recovery-only list of the spaces that the restored database holds",
+        "description": "Loopback-only; absent in normal mode. Names the spaces that the token may read and that hold anything, so a space of the old server that was renamed or made after the backup is missing here. A token that the restored database does not know opens none. Names only, no content.",
+        "responses": {
+          "200": {
+            "description": "The spaces, ordered by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "spaces"
+                  ],
+                  "properties": {
+                    "spaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "workspace_id",
+                          "project_id"
+                        ],
+                        "properties": {
+                          "workspace_id": {
+                            "type": "string"
+                          },
+                          "project_id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "operationId": "getRecoverySpaces"
+      }
+    },
     "/.well-known/oauth-authorization-server": {"get": {"summary": "OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint", "security": [], "description": "Served only while ARKISM_MCP_OAUTH=on. The issuer is ARKISM_PUBLIC_URL; the skill router forwards this path from the public origin.", "responses": {"200": {"description": "Metadata", "content": {"application/json": {"schema": {"type": "object", "properties": {"issuer": {"type": "string"}, "authorization_endpoint": {"type": "string"}, "token_endpoint": {"type": "string"}, "registration_endpoint": {"type": "string"}, "revocation_endpoint": {"type": "string"}, "code_challenge_methods_supported": {"type": "array", "items": {"type": "string"}}, "scopes_supported": {"type": "array", "items": {"type": "string"}}}, "required": ["issuer", "authorization_endpoint", "token_endpoint", "code_challenge_methods_supported"]}}}}, "404": {"description": "OAuth for the remote MCP endpoint is off (ARKISM_MCP_OAUTH is not on)"}}, "operationId": "getWellKnownOauthAuthorizationServer"}},
     "/oauth/register": {"post": {"summary": "Register a public OAuth client (RFC 7591)", "security": [], "description": "Redirect URIs must be https, or http on a loopback host. Every client is public: one that asks for client_secret_post or client_secret_basic is registered, and answered, as token_endpoint_auth_method none, with no secret. A refusal names the field at fault. Registration is rate limited and capped; a client nobody approved within a day is removed.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"redirect_uris": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8}, "client_name": {"type": "string", "maxLength": 120}, "token_endpoint_auth_method": {"type": "string", "enum": ["none", "client_secret_post", "client_secret_basic"]}, "grant_types": {"type": "array", "items": {"type": "string", "enum": ["authorization_code", "refresh_token"]}}, "response_types": {"type": "array", "items": {"type": "string", "enum": ["code"]}}}, "required": ["redirect_uris"]}}}}, "responses": {"201": {"description": "Registered", "content": {"application/json": {"schema": {"type": "object", "properties": {"client_id": {"type": "string"}, "client_id_issued_at": {"type": "integer"}, "client_name": {"type": "string"}, "redirect_uris": {"type": "array", "items": {"type": "string"}}, "token_endpoint_auth_method": {"type": "string"}, "grant_types": {"type": "array", "items": {"type": "string"}}, "response_types": {"type": "array", "items": {"type": "string"}}}, "required": ["client_id", "redirect_uris"]}}}}, "400": {"description": "invalid_redirect_uri or invalid_client_metadata", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "error_description": {"type": "string"}}, "required": ["error"]}}}}, "404": {"description": "OAuth for the remote MCP endpoint is off (ARKISM_MCP_OAUTH is not on)"}, "429": {"description": "Too many registrations", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "error_description": {"type": "string"}}, "required": ["error"]}}}}, "503": {"description": "Storage unavailable", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "error_description": {"type": "string"}}, "required": ["error"]}}}}}, "operationId": "postOauthRegister"}},
     "/oauth/authorize": {"get": {"summary": "Owner consent page for an OAuth client (authorization code with PKCE S256)", "security": [], "description": "An unknown client or unregistered redirect URI is shown as an error page and never redirected. Other errors return to the redirect URI with error, state and iss. The page is never framed and sets a SameSite=Strict anti-CSRF cookie.", "parameters": [{"name": "response_type", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "client_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "redirect_uri", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "code_challenge", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "code_challenge_method", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "state", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "scope", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "resource", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": false, "schema": {"type": "string"}}], "responses": {"200": {"description": "Consent page", "content": {"text/html": {"schema": {"type": "string"}}}}, "302": {"description": "Error returned to the client's redirect URI"}, "400": {"description": "Unknown client or redirect URI", "content": {"text/html": {"schema": {"type": "string"}}}}, "404": {"description": "OAuth for the remote MCP endpoint is off (ARKISM_MCP_OAUTH is not on)"}}, "operationId": "getOauthAuthorize"}, "post": {"summary": "Approve or deny on the consent page with the owner token", "security": [], "description": "The owner pastes the owner token once, picks the space and read-only or read-write. The token must be a human principal with manage:oauth_grants and every delegated action in that space. Approval issues a five-minute code. A 400 for a missing token or bad space name, 403, 429 or 503 shows the form again with the reason; an expired page or a missing CSRF cookie does not. The page is in Korean or English by Accept-Language.", "requestBody": {"required": true, "content": {"application/x-www-form-urlencoded": {"schema": {"type": "object", "properties": {"request": {"type": "string"}, "owner_token": {"type": "string"}, "workspace_id": {"type": "string"}, "project_id": {"type": "string"}, "access": {"type": "string", "enum": ["read", "write"]}, "decision": {"type": "string", "enum": ["approve", "deny"]}}, "required": ["request", "decision"]}}}}, "responses": {"303": {"description": "Approved: redirect with code, state and iss"}, "302": {"description": "Denied: redirect with error=access_denied"}, "400": {"description": "Expired page, missing CSRF cookie or bad space", "content": {"text/html": {"schema": {"type": "string"}}}}, "403": {"description": "The owner token was refused", "content": {"text/html": {"schema": {"type": "string"}}}}, "404": {"description": "OAuth for the remote MCP endpoint is off (ARKISM_MCP_OAUTH is not on)"}, "429": {"description": "Too many attempts", "content": {"text/html": {"schema": {"type": "string"}}}}, "503": {"description": "Storage unavailable", "content": {"text/html": {"schema": {"type": "string"}}}}}, "operationId": "postOauthAuthorize"}},
@@ -7566,7 +7634,7 @@
             }
           }
         },
-        "description": " For a content_erased memory_relations conflict, authorized reads return only validated control metadata without original sources or payload. All other records retain normal source validation.",
+        "description": " For a content_erased memory_relations conflict, authorized reads return only validated control metadata without original sources or payload. All other records retain normal source validation. In recovery mode only sources, memories and memory_candidates are served, and the answer is just collection, id and revision, without content; their sources are not validated there, so a deletion can be repeated after the source has expired.",
         "operationId": "getV1ByCollectionById"
       },
       "delete": {

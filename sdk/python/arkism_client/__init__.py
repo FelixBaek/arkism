@@ -387,6 +387,10 @@ class ArkismClient(BaseClient):
         """GET /recovery-identity — Recovery-only live restored database identity"""
         return self.request("GET", "/recovery-identity", None, None)
 
+    def get_recovery_spaces(self):
+        """GET /recovery-spaces — Recovery-only list of the spaces that the restored database holds"""
+        return self.request("GET", "/recovery-spaces", None, None)
+
     def get_well_known_oauth_authorization_server(self):
         """GET /.well-known/oauth-authorization-server — OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint"""
         return self.request("GET", "/.well-known/oauth-authorization-server", None, None)

@@ -26,7 +26,7 @@ openssl req -x509 -newkey rsa:3072 -nodes -subj /CN=arkism-backup -days 3650 \
   -keyout backup-recipient.key -out backup-recipient.pem
 ```
 
-The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`): `arkism backup-retention` looks for them and reads from the name when the backup began.
+The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`): `arkism backup-retention` looks for them and reads from the name when the backup began. So take that time first, as both scripts do. With a later one, a text erased in between passes for gone although the archive still holds it.
 
 ### Back up a server in Docker
 
@@ -40,7 +40,7 @@ docker cp arkism-api-1:/usr/local/bin/arkism /srv/arkism/bin/arkism
 (umask 077; docker cp arkism-api-1:/var/lib/arkism/secrets - > secrets.tar)   # the keys and tokens
 ```
 
-Move `secrets.tar` and `backup-recipient.key` away from the server. Every backup:
+Move `secrets.tar` and `backup-recipient.key` away from the server, and a copy of the line `MEMORY_KEK=` of `deploy/docker/.env` if you set one there. Every backup:
 
 ```bash
 set -eu
@@ -67,7 +67,7 @@ bin/arkism backup-retention --directory backups --execute --privacy-worker arkis
 
 ### Back up a server without containers
 
-Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem`, with `arkism` in `PATH`. `ADMIN_DATABASE_URL` is the server's database on the connection of the PostgreSQL administrator: a dump as `arkism_init` or `arkism_app` fails, because row security would keep rows from it. The API and the worker are stopped while it runs; put the names of your two services in.
+Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem`, with `arkism` in `PATH`. `ADMIN_DATABASE_URL` is the server's database on the connection of the PostgreSQL administrator: a dump as `arkism_init` or `arkism_app` fails, because row security would keep rows from it. Leave the password out of it, because every user of the computer can see the command line of `pg_dump`: put the line `127.0.0.1:5432:*:postgres:PASSWORD` into `~/.pgpass` of the user that runs this (`chmod 600`). The API and the worker are stopped while it runs; put the names of your two services in.
 
 ```bash
 set -eu
@@ -99,11 +99,11 @@ It also completes deletions. What you erase is gone from the server at once, but
 - **Other files in the folder.** One of them may be an older copy, so the command names no time while they are there. Keep only the archives in it.
 - **No backups at all.** Nobody tells the worker anything then. If you keep no copy of the server, not even of its disk or volumes, set `MEMORY_PRIVACY_NO_BACKUPS=true` for the worker (in Docker: in `deploy/docker/.env`), and it completes the waiting deletions within an hour.
 
-Copies you make another way, such as disk snapshots, are not known to the command. Delete them after seven days too, or an erased text lives on in them.
+Copies you make another way are not known to the command: disk snapshots, a copy of the Docker volumes, and the old database, files or volumes after a restore. Delete them after seven days too, or an erased text lives on in them.
 
 ### Object storage and upgrades
 
-Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy) and restore it to the same time as the database.
+Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy), and restore it to the same time as the database, into a bucket of its own (step 3 of [Restore](#restore)).
 
 A bundle made with object storage on carries an extra `objects` list in its manifest. Only `arkism` and `memoryd` binaries that include this change can read it; an older binary refuses the bundle as an unsupported manifest, so restore it with the same or a newer version. Bundles made without object storage have no `objects` list and still restore with older binaries, and the new binaries restore every older bundle.
 
@@ -115,12 +115,12 @@ A restore makes a **new** database and a new file folder; the old ones stay as t
 
 A backup brings back everything that was deleted after it was taken. If the old database still exists, keep it at least until step 4, which reads from it what to delete again.
 
-Set these values first, with your own passwords. `NEW_DATABASE` must be a name that the old server did not use for its database. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
+Set these values first, with your own passwords. `NEW_DATABASE` must be a name that the old server did not use for its database. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in. `ADMIN_DATABASE_URL` and `INIT_DATABASE_URL` hold no password, because every user of the computer can see the command lines of `psql` and `pg_restore`: they take it from `PGPASSWORD`, and so does `memoryd`.
 
 ```bash
-export ADMIN_DATABASE_URL='postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable'
+export ADMIN_DATABASE_URL='postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable' ADMIN_PASSWORD='...'
 export NEW_DATABASE=arkism_restored INIT_PASSWORD='...' APP_PASSWORD='...'
-export INIT_DATABASE_URL="postgres://arkism_init:$INIT_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
+export INIT_DATABASE_URL="postgres://arkism_init@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable" PGPASSWORD="$INIT_PASSWORD"
 export APP_DATABASE_URL="postgres://arkism_app:$APP_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
 export OLD_DATABASE_URL='postgres://arkism_init:PASSWORD@127.0.0.1:5432/arkism?sslmode=disable'   # the old database, for step 4
 export MEMORY_WORKER_TOKEN="$(cat worker-token)"           # the worker's token of the old server
@@ -139,7 +139,8 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
 2. Create the new database with its roles, then load the backup into it. Do not run `memoryd --init-db` before the load.
 
    ```bash
-   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -v init_pw="$INIT_PASSWORD" -v app_pw="$APP_PASSWORD" \
+   PGPASSWORD="$ADMIN_PASSWORD" psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -c '\getenv init_pw INIT_PASSWORD' -c '\getenv app_pw APP_PASSWORD' \
      -c "CREATE DATABASE $NEW_DATABASE" -c "\connect $NEW_DATABASE" -f tools/roles.sql
    psql "$INIT_DATABASE_URL" -v ON_ERROR_STOP=1 \
      -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON TABLES FROM arkism_app" \
@@ -160,10 +161,17 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
 
    The restored database accepts the tokens of the time of the backup. When a command says the token is not accepted, it has expired (after 90 days at most) or was replaced since: [rotate it](principal-tokens.md#inspect-and-rotate) in the new database, from the token of that time to a new one.
 
-   With object storage on, set the same `MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`
-   settings here. Adoption then refuses unless the storage holds every object the
-   bundle lists at its recorded size, uploads the files the bundle carried, and
-   removes their local copies.
+   With object storage on, give the restored server a bucket of its own: copy
+   the objects of the old one, as they were at the time of the backup, into a new
+   bucket, and set `MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or
+   `MEMORY_BLOB_SERVICE_ACCOUNT_*` for that one here. **Never let two servers use
+   one bucket.** Each deletes the objects that its own database no longer needs,
+   and `memoryd --collect-blobs` all that it does not know, also those the other
+   server needs. A new prefix in the same bucket is enough only when the old
+   server has a prefix too and neither one begins with the other. You may go on
+   with the old bucket only when the old server never runs again. Adoption then
+   refuses unless the storage holds every object the bundle lists at its recorded
+   size, uploads the files the bundle carried, and removes their local copies.
 
    **Without a bundle** (a plain `pg_dump` loaded into a new database, and the old
    server's file directory copied as it is): the new database has a different
@@ -186,7 +194,7 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
    on, the manifest lists the objects the storage holds now. Remove leftover
    `.upload-*` files from the copy first; they are unfinished uploads.
 
-4. Delete again what was deleted after the backup was taken. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup:
+4. Delete again what was deleted after the backup was taken. Stop the old API and worker for good first: what is deleted there after the list was written is missing from it. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup. If you renamed a space after the backup, repeat that before them, because the restored database still knows the space by its old name: `memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
 
    ```bash
    MEMORY_DATABASE_URL="$OLD_DATABASE_URL" memoryd --export-recovery-snapshot > deleted.json
@@ -225,7 +233,7 @@ unadopted manifest, `--recovery-write-gate resume` for paused writes, and
 
 ### Restore into Docker
 
-This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env`, and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
+This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env` (and in it the `MEMORY_KEK` of the old server, if it had one), and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
 
 ```bash
 umask 077
@@ -233,9 +241,10 @@ export COMPOSE_FILE="$HOME/arkism/deploy/docker/compose.yaml"
 docker compose build
 ```
 
-1. Only where the old stack still exists: save the list of what was deleted since the backup, stop the stack, and give the new one a name of its own. The old data stays as it is. If the old stack is on another computer, run the block above and the first two commands there, and copy `deleted.json`. If the old database no longer starts, there is no list: run only the last two commands.
+1. Only where the old stack still exists: stop it, save the list of what was deleted since the backup, and give the new one a name of its own. The old data stays as it is. If the old stack is on another computer, run the block above and all commands but the last one there, and copy `deleted.json`. If the old database no longer starts, there is no list: run only the last two commands.
 
    ```bash
+   docker compose stop &&
    docker compose up -d --wait --wait-timeout 1200 db embed &&
    docker compose run --rm -T --no-deps api memoryd --export-recovery-snapshot > deleted.json &&
    docker compose stop &&
@@ -266,7 +275,7 @@ docker compose build
    docker compose run --rm --no-deps api memoryd --check-indexes
    ```
 
-4. Delete again what was deleted after the backup. Skip this without `deleted.json`. Step 4 of [Restore](#restore) says what the list does not hold, and what an error means.
+4. Delete again what was deleted after the backup. Skip this without `deleted.json`. Step 4 of [Restore](#restore) says what the list does not hold, and what an error means. If you renamed a space after the backup, repeat that first: `docker compose run --rm --no-deps api memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
 
    ```bash
    docker compose run --rm -T --no-deps --entrypoint sh api -c '
@@ -281,4 +290,4 @@ docker compose build
    docker compose up -d --wait --wait-timeout 1200 api worker retention mcp
    ```
 
-The server answers at the same address with the same tokens. After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good.
+The server answers at the same address with the same tokens. After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good. Do that within seven days: until then the old volumes still hold what you delete on the new server.
