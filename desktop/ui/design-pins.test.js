@@ -67,6 +67,11 @@ test("on a phone a menu column is never narrower than its name (Einstellungen an
   assert.match(rule(phone, ":root.rail-collapsed .sidebar .nav"), /repeat\(4, 1fr\)/);
 });
 
+test("in a narrow window 설정 scrolls as one column, and still the save bar of 스킬 카테고리 and every message stay in sight", () => {
+  assert.match(css("v4-settings.css"), /@media \(max-width: 1180px\) \{\s+\.v4-set-categories \.pg-save \{ position: fixed; z-index: 6/, "above the detail, which has 5");
+  assert.match(css("app.css"), /@media \(max-width: 1180px\) \{\s+[^{}]*\.app\.keep-detail:not\(\.home-mode\) \.panel-main > \.notice \{ position: fixed/);
+});
+
 test("the way back to 기억 stays on every 모아보기 tab, and no button is left without the app's style", () => {
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);
