@@ -32,6 +32,14 @@ memory-principal.exe --principal management:owner --role human `
 Remove-Item Env:MEMORY_PRINCIPAL_TOKEN
 ```
 
+`--actions` takes `'*'` or a comma-separated list, and replaces the principal's
+permissions in that project. A list also gets `db:read` and `db:write`: without
+them the database shows a token nothing and refuses its calls, because even a
+read leaves an audit row. They allow nothing by themselves; the service checks
+the listed action of every call. A principal that an older version registered
+with a list answers every read with 403 `access_denied`: register it again with
+the same token and the same list.
+
 The default and maximum lifetime is 2160 hours (90 × 24 hours); the minimum is
 one minute. An existing principal must use its current token when updating
 project permissions. This does not rotate or extend its credential, even when
@@ -108,15 +116,36 @@ extending expiry. Retired digests still in history cannot be reused, including
 under another principal. History stores SHA-256 digests and metadata, not tokens.
 
 An expired predecessor can be rotated by the administrator. A revoked principal
-cannot be rotated or automatically reactivated. Revocation remains:
+cannot be rotated. Revocation remains:
 
 ```powershell
 memory-principal.exe --principal management:owner --revoke
 ```
 
+A client that still sends a replaced, expired or revoked token gets 403
+`access_denied` with a `detail` that says so.
+
 Keep both files until a failed/uncertain cutover is resolved. If a command reports
 failure after a possible commit, retry the exact pair or inspect the new token;
 do not generate a succession of replacements and discard the pending secret.
+
+## Replace a lost token
+
+Rotation needs the old token. When that one is lost, or the principal was
+revoked because its token leaked, give the principal a new token without it:
+
+```powershell
+$nextFile = Join-Path $adminDir 'owner-token.next'
+memory-principal.exe --generate-token-file $nextFile
+$env:MEMORY_PRINCIPAL_TOKEN = (Get-Content -Raw -LiteralPath $nextFile).Trim()
+memory-principal.exe --principal management:owner --reset-token
+Remove-Item Env:MEMORY_PRINCIPAL_TOKEN
+```
+
+The principal keeps its role and its grants, the old token stops working at once,
+and a revoked principal is active again. Repeating the command with the same new
+token changes nothing. Connected assistants and API keys are refused here: make a
+new connection or key in the app.
 
 ## Upgrade and managed desktop tokens
 

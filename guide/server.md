@@ -108,7 +108,7 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    go run ./cmd/memoryd --check-indexes
    ```
 
-3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `--actions '*'` grants every action in that project; list actions (for example `read:memories`) to narrow it. `--users '*'` lets the owner open every person's and agent's memories there; without it the owner sees only its own and cannot rename, clear or delete the space.
+3. Register an owner token and a worker token, still with the `arkism_init` connection. The token is read only from `MEMORY_PRINCIPAL_TOKEN` and is never printed. `'*'` grants every action in that project; list actions (for example `read:memories,search:memories,context:read`) to narrow it. [sso.md](sso.md#roles) has the list for a person who may only read.
 
    ```bash
    install -d -m 700 "$HOME/.local/share/arkism-admin"
@@ -122,7 +122,8 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
 
    Tokens expire within 90 days. Existing grants do not extend that lifetime.
    See [token generation, rotation and upgrade](principal-tokens.md) for the
-   Windows commands and the legacy-token transition period.
+   Windows commands, a lost token and the legacy-token transition period. When a
+   command fails it says what to change.
 
 4. Put the settings in an env file of your own, with `MEMORY_DATABASE_URL` set to the `arkism_app` connection, and start the API and the worker. `memoryd` does not read the file by itself.
 
@@ -413,7 +414,8 @@ wiki. What a person approves and how is described in
    | `MEMORY_DERIVE_SCHEDULE` | `on` lets the worker run mental-model triggers (`daily`, `cron`, `full_refresh_cron`, `on_change`, `after_consolidation`) and a space's `consolidation_schedule` without anyone calling consolidate. The schedule covers the space's shared memories and each person's own, not what an agent keeps for itself. One job per scope waits for the earliest due time; a model's `min_interval` (or the space's `mental_model_defaults.min_interval`) folds a burst of triggers into one refresh, and an attempt that wrote nothing waits an hour. Off by default, so an upgrade does not start spending the daily model calls. Results stay drafts and proposals for a person |
 
 4. **Permissions.** Principals registered with `--actions '*'` (the examples
-   above and the desktop app) need nothing. If you list actions, add these:
+   above and the desktop app) need nothing. If you list actions, add these to the
+   list you have; registering again replaces the whole list:
 
    | Principal | Actions to add |
    |---|---|
@@ -851,7 +853,7 @@ Three extraction settings (plain fields, inherited one by one; the first two als
 - `extraction_images_per_chunk` (0-64, 0 = no cap): a chunk holding that many image readings ends there and the next image starts a new chunk.
 - `store_document_text` (default `true`, `null` inherits): `false` keeps only each chunk's locator as evidence and does not keep the uploaded original. Candidates are still extracted, but the document's text can no longer be shown, reprocessed or exported (409 or skipped `not_live`); editing the text with new text still works.
 
-The server cannot grant its own worker these actions (principals are registered with the schema owner's connection). A worker registered with `--actions '*'` needs nothing; a narrowed one is registered again with the scheduler's actions, for example:
+The server cannot grant its own worker these actions (principals are registered with the schema owner's connection). A worker registered with `--actions '*'` needs nothing; a narrowed one is registered again with the scheduler's actions added to the ones it has (the list replaces the old one). These are the scheduler's:
 
 ```sh
 MEMORY_PRINCIPAL_TOKEN="$(cat "$HOME/.local/share/arkism-admin/worker-token")" go run ./cmd/memory-principal \

@@ -36,7 +36,7 @@ func TestErrorResponsesCarryAReason(t *testing.T) {
 		t.Fatalf("bare: %d %v", code, body)
 	}
 	// A write the database's row rules refuse is a permission answer, not an outage.
-	if code, body = errorBody(t, rlsRefusal{}); code != 403 || body["code"] != "access_denied" || body["detail"] == "" {
+	if code, body = errorBody(t, rlsRefusal{}); code != 403 || body["code"] != "access_denied" || !strings.Contains(body["detail"], "db:read or db:write") {
 		t.Fatalf("refusal: %d %v", code, body)
 	}
 }

@@ -3,13 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,22 +38,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func runBinary(t *testing.T, env []string, args ...string) (string, int) {
+func runBinary(t *testing.T, env []string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	raw, _ := json.Marshal(args)
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	cmd.Env = append(append(os.Environ(), "MEMORY_PRINCIPAL_TEST_ARGS="+string(raw)), env...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
+	var out, problem bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &problem
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return out.String(), exit.ExitCode()
+		return out.String(), problem.String(), exit.ExitCode()
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.String(), 0
+	return out.String(), problem.String(), 0
 }
 
 // testDatabase creates an initialized database next to POSTGRES_TEST_DSN and returns its URL.
@@ -118,11 +123,11 @@ func TestHelpAndParseErrors(t *testing.T) {
 }
 
 func TestBinaryExitCodes(t *testing.T) {
-	if _, code := runBinary(t, nil, "-h"); code != 0 {
+	if _, _, code := runBinary(t, nil, "-h"); code != 0 {
 		t.Fatal("help exit", code)
 	}
-	if _, code := runBinary(t, []string{"MEMORY_DATABASE_URL="}, "--revoke", "--principal", "p"); code != 1 {
-		t.Fatal("failure exit", code)
+	if _, reason, code := runBinary(t, []string{"MEMORY_DATABASE_URL="}, "--revoke", "--principal", "p"); code != 1 || !strings.Contains(reason, "MEMORY_DATABASE_URL is not set") {
+		t.Fatal("failure exit", code, reason)
 	}
 }
 
@@ -136,7 +141,7 @@ func TestProvisionStatusRotateAndRevoke(t *testing.T) {
 	if err := runArgs(grant, getenv); err != nil {
 		t.Fatal("provision", err)
 	}
-	out, code := runBinary(t, []string{"MEMORY_DATABASE_URL=" + dsn, "MEMORY_PRINCIPAL_TOKEN=" + first}, "--token-status", "--principal", "svc-1")
+	out, _, code := runBinary(t, []string{"MEMORY_DATABASE_URL=" + dsn, "MEMORY_PRINCIPAL_TOKEN=" + first}, "--token-status", "--principal", "svc-1")
 	if code != 0 || strings.Contains(out, first) || !json.Valid([]byte(out)) {
 		t.Fatal("status", code, out)
 	}
@@ -156,4 +161,176 @@ func TestProvisionStatusRotateAndRevoke(t *testing.T) {
 	if err := runArgs([]string{"--revoke", "--principal", "svc-1"}, getenv); err != nil {
 		t.Fatal("revoke", err)
 	}
+}
+
+// scopesFor counts the spaces where the row policies let a token do action.
+func scopesFor(t *testing.T, conn *pgx.Conn, token, action string) (count int) {
+	t.Helper()
+	digest := sha256.Sum256([]byte(token))
+	if _, err := conn.Exec(context.Background(), `SELECT set_config('arkism.token_hash',$1,false)`, hex.EncodeToString(digest[:])); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(context.Background(), `SELECT count(*) FROM arkism.permitted_scopes($1)`, action).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+// A principal registered with a list of permissions, as the guides show, must get past the row policies:
+// they ask for db:read and db:write whatever the call is.
+func TestAListOfPermissionsReachesTheDatabase(t *testing.T) {
+	dsn := testDatabase(t)
+	conn, err := pgx.Connect(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	token, _ := memory.NewPrincipalToken()
+	env := map[string]string{"MEMORY_DATABASE_URL": dsn, "MEMORY_PRINCIPAL_TOKEN": token}
+	if err := runArgs([]string{"--principal", "reader", "--role", "human", "--organization", "w", "--project", "p", "--actions", "read:memories,search:memories"}, func(key string) string { return env[key] }); err != nil {
+		t.Fatal(err)
+	}
+	for action, want := range map[string]int{"db:read": 1, "db:write": 1, "read:memories": 1, "write:memories": 0} {
+		if got := scopesFor(t, conn, token, action); got != want {
+			t.Errorf("%s in %d spaces, want %d", action, got, want)
+		}
+	}
+}
+
+// The guide's read-only role opens the app: every list it loads after signing in answers, and nothing in the
+// role can change anything.
+func TestTheGuidesReadOnlyRoleOpensTheApp(t *testing.T) {
+	guide, err := os.ReadFile("../../guide/sso.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := regexp.MustCompile(`memory-principal (--principal team:reader [^\\]+)\\\n +--actions '([^']+)'`).FindSubmatch(guide)
+	if command == nil {
+		t.Fatal("guide/sso.md does not show how to register the read-only role")
+	}
+	for action := range strings.SplitSeq(string(command[2]), ",") {
+		if verb, _, _ := strings.Cut(action, ":"); !slices.Contains([]string{"context", "search", "retrieve", "read", "external"}, verb) {
+			t.Errorf("%s does more than read", action)
+		}
+	}
+	dsn := testDatabase(t)
+	token, _ := memory.NewPrincipalToken()
+	env := map[string]string{"MEMORY_DATABASE_URL": dsn, "MEMORY_PRINCIPAL_TOKEN": token}
+	if err := runArgs(append(strings.Fields(string(command[1])), "--actions", string(command[2])), func(key string) string { return env[key] }); err != nil {
+		t.Fatal(err)
+	}
+	store, err := memory.NewPostgres(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	auth, err := memory.NewPostgresAuthorizer(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := memory.Handler(&memory.Service{Repo: store, Auth: auth})
+	const scope = "workspace_id=default&project_id=default"
+	status := func(method, target, body string) int {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, r)
+		return w.Code
+	}
+	const inScope = `{"scope":{"workspace_id":"default","project_id":"default"}`
+	for _, list := range []string{
+		"capabilities?", "memories?", "sources?", "entities?", "observations?", "mental-models?", "digests?kind=topic&", "digests?kind=user&",
+		"wiki/pages?", "memory_usage?", "causal-links?", "code_reviews?", "agent_tools?", "skills?", "skills/usage?", "skills/trash?",
+	} {
+		if code := status("GET", "/v1/"+list+scope, ""); code != 200 {
+			t.Errorf("GET /v1/%s answers %d", list, code)
+		}
+	}
+	for _, list := range []string{"memories/query", "skills/query"} {
+		if code := status("POST", "/v1/"+list, inScope+`,"limit":1}`); code != 200 {
+			t.Errorf("POST /v1/%s answers %d", list, code)
+		}
+	}
+	if code := status("POST", "/v1/sources", inScope+`,"kind":"note","text":"x"}`); code != 403 {
+		t.Errorf("a read-only role added a source: %d", code)
+	}
+}
+
+func TestALostTokenIsReplacedAndRefusalsSayWhy(t *testing.T) {
+	dsn := testDatabase(t)
+	conn, err := pgx.Connect(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	lost, _ := memory.NewPrincipalToken()
+	next, _ := memory.NewPrincipalToken()
+	last, _ := memory.NewPrincipalToken()
+	run := func(token, previous string, args ...string) error {
+		env := map[string]string{"MEMORY_DATABASE_URL": dsn, "MEMORY_PRINCIPAL_TOKEN": token, "MEMORY_PREVIOUS_PRINCIPAL_TOKEN": previous}
+		return runArgs(args, func(key string) string { return env[key] })
+	}
+	refused := func(want string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("accepted; want:", want)
+		}
+		if got := failureMessage(err); !strings.Contains(got, want) {
+			t.Fatalf("%q does not say %q", got, want)
+		}
+	}
+	grant := []string{"--principal", "person", "--role", "human", "--organization", "w", "--project", "p", "--actions", "read:memories"}
+	refused("role must be", run(lost, "", "--principal", "person", "--role", "boss", "--organization", "w", "--project", "p", "--actions", "*"))
+	refused("principal ID is missing", run(lost, "", "--role", "human", "--organization", "w", "--project", "p", "--actions", "*"))
+	refused("organization or the project", run(lost, "", "--principal", "person", "--role", "human", "--organization", "w", "--actions", "*"))
+	refused("an action or a user ID", run(lost, "", "--principal", "person", "--role", "human", "--organization", "w", "--project", "p"))
+	refused("no principal has this ID", run(lost, "", "--reset-token", "--principal", "person"))
+	refused("no principal has this ID", run("", "", "--revoke", "--principal", "person"))
+	if err := run(lost, "", grant...); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("", "", "--revoke", "--principal", "person"); err != nil {
+		t.Fatal(err)
+	}
+	refused("--reset-token", run(next, "", grant...))
+	refused("is revoked", run(next, lost, "--rotate-token", "--principal", "person"))
+	refused("not the current token", run(next, "", "--token-status", "--principal", "person"))
+	if scopesFor(t, conn, lost, "read:memories") != 0 || scopesFor(t, conn, next, "read:memories") != 0 {
+		t.Fatal("a revoked principal still has access")
+	}
+	// The reset needs no old token, keeps the grants and ends the revocation. Once is enough: a second run
+	// changes nothing.
+	if err := run(next, "", "--reset-token", "--principal", "person", "--expires-in", "1h"); err != nil {
+		t.Fatal(err)
+	}
+	expiry := func() (at time.Time) {
+		if err := conn.QueryRow(context.Background(), `SELECT t.expires_at FROM arkism.principals p JOIN arkism.principal_token_history t ON t.token_sha256=p.token_sha256 WHERE p.id='person' AND p.active`).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := expiry()
+	if err := run(next, "", "--reset-token", "--principal", "person"); err != nil || !expiry().Equal(before) {
+		t.Fatal("a repeated reset changed the token", err)
+	}
+	if scopesFor(t, conn, lost, "read:memories") != 0 || scopesFor(t, conn, next, "read:memories") != 1 {
+		t.Fatal("the new token does not have the grants, or the lost one still works")
+	}
+	refused("used before", run(lost, "", "--reset-token", "--principal", "person"))
+	refused("previous token is not", run(last, lost, "--rotate-token", "--principal", "person"))
+	if err := run(last, next, "--rotate-token", "--principal", "person"); err != nil {
+		t.Fatal("rotation after a reset", err)
+	}
+	// Connected assistants and API keys keep their tokens in records of their own.
+	refused("connected assistant or an API key", run(next, "", "--reset-token", "--principal", "app:key"))
+
+	empty, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty.Path = "/postgres"
+	refused("run memoryd --init-db", runArgs([]string{"--revoke", "--principal", "person"}, func(key string) string {
+		return map[string]string{"MEMORY_DATABASE_URL": empty.String()}[key]
+	}))
 }

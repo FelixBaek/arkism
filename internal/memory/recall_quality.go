@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -447,11 +448,24 @@ func keywordTermShare(in SearchInput, terms []string, localQuality bool, h Hit) 
 	return 0, false
 }
 
-// probeAllowed asks whether the caller holds action without a denial audit row: optional
-// lanes probe on every recall.
-func (s *Service) probeAllowed(ctx context.Context, token, action string, scope Scope) bool {
+// probe asks whether the caller holds action without a denial audit row: nothing was attempted.
+// The error is a token the server does not know, or a policy that does not answer.
+func (s *Service) probe(ctx context.Context, token, action string, scope Scope) (Decision, error) {
 	d, err := s.Auth.Authorize(ctx, token, Authorization{Action: action, Scope: scope, Context: NewContextScope(scope, action, "internal")})
-	return err == nil && d.Allowed && d.PrincipalID != "" && d.Scope == scope
+	if errors.Is(err, ErrDenied) {
+		return Decision{}, err
+	}
+	if err != nil {
+		return Decision{}, ErrUnavailable
+	}
+	d.Allowed = d.Allowed && d.PrincipalID != "" && d.Scope == scope && sameRequestActor(ctx, d) && s.Extensions.checkTenant(ctx, d, action) == nil
+	return d, nil
+}
+
+// probeAllowed is probe for optional lanes, which ask on every recall.
+func (s *Service) probeAllowed(ctx context.Context, token, action string, scope Scope) bool {
+	d, err := s.probe(ctx, token, action, scope)
+	return err == nil && d.Allowed
 }
 
 // pendingRecall applies the space's conflict_pending mode to the recalled memories and

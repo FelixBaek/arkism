@@ -358,7 +358,7 @@ func (s *Service) authorizeAt(ctx context.Context, token, action string, scope S
 		// An unknown or revoked token has no principal, so FORCE RLS may refuse
 		// its audit row; the denial stays a denial and the write is best effort.
 		s.auditDeniedInput(ctx, action, scope, id)
-		return Decision{}, ErrDenied
+		return Decision{}, e
 	}
 	if e != nil {
 		// A provider failure is recorded without trusting any answer field.

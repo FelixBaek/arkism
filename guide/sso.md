@@ -42,7 +42,26 @@ authorization endpoint and scopes (never the secret). All three routes answer
 |---|---|
 | `owner` | `--role human --actions '*'` (everything in the project) |
 | `member` | `--role human` with the actions your team uses day to day |
-| `read-only` | `--role human` with read and search actions only, for example `db:read,db:write,read:memories,search:memories,read:skills,read:sources` (`db:write` is for the use and audit records a read leaves; the principal still cannot change a memory without a write action). It sees its own user's memories; add `--users` with the user IDs whose memories it may read (see the permissions notes in [server.md](server.md#configuration)) |
+| `read-only` | `--role human` with read and search actions only, see the list below |
+
+A role that lists its actions needs every one its screens ask for. This list opens
+the app for reading and searching; with it nobody can add, change, approve or
+delete anything:
+
+```bash
+memory-principal --principal team:reader --role human --organization default --project default \
+  --actions 'context:read,search:memories,search:skill_versions,retrieve:knowledge,read:memories,read:memory_at,read:memory_list,read:memory_relations,read:sources,read:artifacts,read:entities,read:observations,read:mental_models,read:directives,read:topic_digests,read:user_digests,read:usage,read:skills,read:skill_versions,read:skill_evidence,read:agent_tools,read:wiki_pages,read:wiki_links,read:knowledge_sources,read:knowledge_documents,read:work_checkpoints,external:embedding,external:transfer'
+```
+
+`external:embedding` and `external:transfer` are for searching by meaning, which
+hands the question to the embedding model. The review queue, session records,
+workflows and server operations stay closed. To open more, register the principal
+again with the same token and a longer list: the list replaces the old one. A
+refused call is in the audit log as `policy:deny:<action>`, the action to add.
+
+People who share a role share one principal, and see the memories the project
+shares. With `--users management:owner` the app opens the owner's own memories to
+them instead (see [User scopes](principal-tokens.md#user-scopes)).
 
 A person's role is the highest role any value of their groups claim maps to
 (`MEMORY_OIDC_GROUP_ROLES`). Someone no group maps is admitted with

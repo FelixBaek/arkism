@@ -5,10 +5,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,13 +21,64 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("principal update failed; check administrative connection and grant fields")
+		slog.Error("principal update failed: " + failureMessage(err))
 		os.Exit(1)
 	}
 }
 
 func run() error {
 	return runArgs(os.Args[1:], os.Getenv)
+}
+
+// commandError is a mistake in the options, the environment or the token file, in words that never repeat
+// what was given: a token is easily typed in the wrong place.
+type commandError struct {
+	message string
+	class   error
+}
+
+func (e commandError) Error() string { return e.message + ": " + e.class.Error() }
+func (e commandError) Unwrap() error { return e.class }
+
+func usageError(message string) error { return commandError{message, memory.ErrInvalid} }
+
+// failureMessage says what to change, in fixed words only. The database's own message is left out,
+// because it may hold what was sent to it.
+func failureMessage(err error) string {
+	var command commandError
+	if errors.As(err, &command) {
+		return command.message
+	}
+	var problem *memory.StoreProblem
+	if errors.As(err, &problem) {
+		return problem.Problem
+	}
+	if errors.Is(err, memory.ErrInvalid) {
+		return "an option or a token is missing or not allowed; --help lists the options"
+	}
+	return "the database did not answer or refused the change; if it happens again, look at the PostgreSQL log"
+}
+
+var (
+	optionName  = regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
+	namedOption = regexp.MustCompile(`(?:argument: |for flag |for )-([a-z-]+)(?::|$)`)
+)
+
+// optionProblem explains options that cannot be read. It names an option but no value, and an unknown
+// option only when it reads like one.
+func optionProblem(flags *flag.FlagSet, err error) error {
+	if name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); unknown {
+		if len(name) <= 30 && optionName.MatchString(name) {
+			return usageError("there is no option --" + name + "; --help lists the options")
+		}
+		return usageError("an option is not known; --help lists the options")
+	}
+	for _, found := range namedOption.FindAllStringSubmatch(err.Error(), -1) {
+		if flags.Lookup(found[1]) != nil {
+			return usageError("the value of --" + found[1] + " is missing or not allowed; --help lists the options")
+		}
+	}
+	return usageError("the options cannot be read; --help lists them")
 }
 
 func runArgs(args []string, getenv func(string) string) error {
@@ -33,34 +88,40 @@ func runArgs(args []string, getenv func(string) string) error {
 	role := flags.String("role", "", "human, agent, service, pipeline, or classifier")
 	organization := flags.String("organization", "", "organization/workspace ID")
 	project := flags.String("project", "", "project ID")
-	actions := flags.String("actions", "", "comma-separated explicit permissions; replaces project grant")
+	actions := flags.String("actions", "", "comma-separated explicit permissions, or * for every one; replaces project grant. A list also gets db:read and db:write, without which the database shows and stores nothing")
 	users := flags.String("users", "", "comma-separated user ids whose user scopes this principal may act in, or * for every user (project administrator); part of the project grant")
 	revoke := flags.Bool("revoke", false, "disable this principal across all projects")
 	rotate := flags.Bool("rotate-token", false, "replace current token; requires MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
+	reset := flags.Bool("reset-token", false, "replace a lost token without the old one; keeps the grants and lets a revoked principal in again")
 	status := flags.Bool("token-status", false, "inspect current token lifecycle; no raw secret or digest output")
 	ttl := flags.Duration("expires-in", memory.MaxPrincipalTokenTTL, "new token lifetime (1m..2160h); does not refresh existing tokens")
 	generate := flags.String("generate-token-file", "", "generate a 256-bit token into a new private file; no DB connection")
 	if err := flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			flags.SetOutput(os.Stdout)
 			flags.PrintDefaults()
 			return nil
 		}
-		return err
+		return optionProblem(flags, err)
 	}
-	if flags.NArg() != 0 || !exclusivePrincipalMode(*revoke, *rotate, *status) || *ttl < time.Minute || *ttl > memory.MaxPrincipalTokenTTL {
-		return memory.ErrInvalid
+	switch {
+	case flags.NArg() != 0:
+		return usageError("there is a word that belongs to no option; put a * in quotes and separate a list with commas, without spaces")
+	case !exclusivePrincipalMode(*revoke, *rotate, *reset, *status):
+		return usageError("--revoke, --rotate-token, --reset-token and --token-status cannot be combined")
+	case *ttl < time.Minute || *ttl > memory.MaxPrincipalTokenTTL:
+		return usageError("--expires-in must be from 1m to 2160h")
+	case (*rotate || *reset) && hasGrantOptions(*role, *organization, *project, *actions+*users):
+		return usageError("--rotate-token and --reset-token keep the role and the grants; change those with a command of its own")
 	}
 	if *generate != "" {
-		count := 0
-		flags.Visit(func(*flag.Flag) { count++ })
-		if count != 1 {
-			return memory.ErrInvalid
+		if flags.NFlag() != 1 {
+			return usageError("--generate-token-file takes no other option")
 		}
 		return writeTokenFile(*generate)
 	}
-	if !*revoke && !*status && !memory.ValidPrincipalToken(getenv("MEMORY_PRINCIPAL_TOKEN")) {
-		return memory.ErrInvalid
+	if err := checkEnvironment(getenv, *revoke, *status, *rotate); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -69,29 +130,59 @@ func runArgs(args []string, getenv func(string) string) error {
 		return err
 	}
 	defer p.Close()
-	if *revoke {
-		return p.SetPrincipalActive(ctx, *principal, false)
+	if err = p.CheckPrincipalAdmin(ctx); err != nil {
+		return err
 	}
-	if *status {
-		out, err := p.PrincipalTokenStatus(ctx, *principal, getenv("MEMORY_PRINCIPAL_TOKEN"))
+	token := getenv("MEMORY_PRINCIPAL_TOKEN")
+	switch {
+	case *revoke:
+		return p.SetPrincipalActive(ctx, *principal, false)
+	case *status:
+		out, err := p.PrincipalTokenStatus(ctx, *principal, token)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(out)
+	case *rotate:
+		return p.RotatePrincipalToken(ctx, memory.PrincipalTokenRotation{PrincipalID: *principal, PreviousToken: getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN"), Token: token, TTL: *ttl})
+	case *reset:
+		return p.ResetPrincipalToken(ctx, *principal, token, *ttl)
 	}
-	if *rotate {
-		if hasGrantOptions(*role, *organization, *project, *actions+*users) {
-			return memory.ErrInvalid
-		}
-		return p.RotatePrincipalToken(ctx, memory.PrincipalTokenRotation{PrincipalID: *principal, PreviousToken: getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN"), Token: getenv("MEMORY_PRINCIPAL_TOKEN"), TTL: *ttl})
+	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: *principal, Role: *role, Token: token, OrganizationID: *organization, ProjectID: *project, Actions: grantActions(*actions, *users), TokenTTL: *ttl})
+}
+
+// checkEnvironment finds a missing or unusable value before the database is asked.
+func checkEnvironment(getenv func(string) string, revoke, status, rotate bool) error {
+	if strings.TrimSpace(getenv("MEMORY_DATABASE_URL")) == "" {
+		return usageError("MEMORY_DATABASE_URL is not set; it needs the connection of the arkism_init role")
 	}
-	return p.ProvisionPrincipal(ctx, memory.PrincipalGrant{PrincipalID: *principal, Role: *role, Token: getenv("MEMORY_PRINCIPAL_TOKEN"), OrganizationID: *organization, ProjectID: *project, Actions: grantActions(*actions, *users), TokenTTL: *ttl})
+	if revoke {
+		return nil
+	}
+	token, previous := getenv("MEMORY_PRINCIPAL_TOKEN"), getenv("MEMORY_PREVIOUS_PRINCIPAL_TOKEN")
+	switch {
+	case token == "":
+		return usageError("MEMORY_PRINCIPAL_TOKEN is not set")
+	case !status && !memory.ValidPrincipalToken(token): // the status of an older token may still be read
+		return usageError("MEMORY_PRINCIPAL_TOKEN does not hold a generated token; make one with --generate-token-file FILE and use the content of that file, without a line break")
+	case rotate && previous == "":
+		return usageError("--rotate-token needs the token it replaces in MEMORY_PREVIOUS_PRINCIPAL_TOKEN; use --reset-token if that one is lost")
+	case rotate && previous == token:
+		return usageError("MEMORY_PRINCIPAL_TOKEN and MEMORY_PREVIOUS_PRINCIPAL_TOKEN hold the same token")
+	}
+	return nil
 }
 
 // grantActions joins the explicit permissions with one as_user:<id> action per --users entry.
 // A principal reaches the project-level scope and its own user scope with its permissions alone.
+// A list that names its permissions also gets the two the row policies ask for: without db:read no row is
+// visible, and without db:write even a read fails, because it leaves an audit row. They open nothing by
+// themselves: the service checks the named permission of every call.
 func grantActions(actions, users string) []string {
 	out := strings.Split(actions, ",")
+	if !slices.ContainsFunc(out, func(action string) bool { return strings.TrimSpace(action) == "*" }) {
+		out = append(out, "db:read", "db:write")
+	}
 	if strings.TrimSpace(users) == "" {
 		return out
 	}
@@ -122,7 +213,7 @@ func writeTokenFile(path string) error {
 	}
 	f, err := openTokenFile(path)
 	if err != nil {
-		return memory.ErrUnavailable
+		return commandError{tokenFileProblem(err), memory.ErrUnavailable}
 	}
 	_, err = f.WriteString(token + "\n")
 	if err == nil {
@@ -131,7 +222,19 @@ func writeTokenFile(path string) error {
 	closeErr := f.Close()
 	if err != nil || closeErr != nil {
 		_ = os.Remove(path)
-		return memory.ErrUnavailable
+		return commandError{"the token file could not be written; is the disk full?", memory.ErrUnavailable}
 	}
 	return nil
+}
+
+func tokenFileProblem(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return "the token file exists already and is never overwritten; give a new name"
+	case errors.Is(err, fs.ErrNotExist):
+		return "the folder of the token file does not exist"
+	case errors.Is(err, fs.ErrPermission):
+		return "this user may not create the token file there"
+	}
+	return "the token file cannot be created"
 }
