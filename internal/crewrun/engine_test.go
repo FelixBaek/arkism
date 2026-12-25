@@ -473,6 +473,7 @@ func TestInterruptedWriteNodeIsNotRepeated(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	g := &Graph{Nodes: []Node{node("start", "start"), node("deploy", "code", "lang", "sh", "code", "touch "+marker), node("look", "code", "lang", "sh", "access", "read", "code", `echo '"seen"'`)},
 		Edges: []Edge{edge("start", "deploy"), edge("start", "look")}}
+	g.Nodes[1].Title = "배포"
 	fs := newFakeStore(wf("a", g))
 	ctx := context.Background()
 	r, _ := fs.CreateRun(ctx, RunState{CrewID: "a", CrewRevision: 1, Trigger: "manual", Status: "running",
@@ -486,6 +487,9 @@ func TestInterruptedWriteNodeIsNotRepeated(t *testing.T) {
 	got, _ := fs.GetRun(ctx, r.ID)
 	if got.State.Status != "failed" || !strings.HasPrefix(got.State.Nodes["deploy"].Error, "interrupted") {
 		t.Fatal("interrupted", got.State.Status, statuses(got))
+	}
+	if want := "배포 interrupted: 이 단계를 하는 동안 실행기가 멈췄어요."; !strings.HasPrefix(got.State.Summary, want) {
+		t.Fatal("the run does not say why it ended", got.State.Summary)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("an interrupted write step ran again")

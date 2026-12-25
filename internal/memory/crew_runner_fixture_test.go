@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 )
 
 func fixtureCrewRunner(log string) []string {
@@ -42,6 +43,17 @@ func TestFixtureCrewRunnerProcess(t *testing.T) {
 		answer = "Fixture review\nSTANCE: approve"
 	} else if bytes.Contains(input, []byte("[Arkism 연구 검증 v1]")) {
 		answer = `{"title":"Fixture report","summary":["Fixture finding"],"gaps":["Fixture gap"],"sources":[{"title":"Read","url":"https://example.org/read"}]}`
+	}
+	var spec struct{ Model string }
+	_ = json.Unmarshal(input, &spec)
+	all, _ := os.ReadFile(log)
+	first := bytes.Count(all, []byte(`"model":"`+spec.Model+`"`)) == 1
+	switch {
+	case spec.Model == "model that is down", spec.Model == "model that is down once" && first:
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "output": "", "error": "exit_1: fixture outage"}) // run-node says no usage then
+		os.Exit(0)
+	case spec.Model == "model that hangs", spec.Model == "model that hangs once" && first:
+		time.Sleep(time.Minute) // until the engine stops it
 	}
 	usage := map[string]any{"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.001, "estimated": log == ""}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": true, "output": answer, "model": "opus 5.5", "effort": "medium", "cli": "fake", "duration_ms": 1, "usage": usage}); err != nil {

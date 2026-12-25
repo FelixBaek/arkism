@@ -456,8 +456,11 @@ func runCmd(ctx context.Context, s cmdSpec) ([]byte, error) {
 	cmd.Stdout, cmd.Stderr = out, errb
 	cmd.WaitDelay = 2 * time.Second
 	err := cmd.Run()
-	if ctx.Err() == context.DeadlineExceeded {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
 		return out.buf.Bytes(), failf("timeout", "stopped after %s", s.timeout)
+	case context.Canceled:
+		return out.buf.Bytes(), context.Canceled
 	}
 	if err != nil {
 		var ee *exec.ExitError
@@ -772,8 +775,9 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			// one step is one external task: workers or retries would start more of them under one key
 			return result{}, failf("bad_config", "외부 연결(%s)로 도는 단계는 함께 일하기·다시 시도를 쓸 수 없어요", b)
 		}
-		s.Backend = b
-		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d", x.run.ID, n.ID, x.state(n.ID).Runs),
+		s.Backend, s.Model = b, cmp.Or(c["model"], x.item.Crew.Model) // the default is a model of the local tools: a connection runs its own
+		item, _ := ctx.Value(loopItemKey{}).(string)
+		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d%s", x.run.ID, n.ID, x.state(n.ID).Runs, item),
 			"workflow_id": x.item.ID, "step_id": n.ID, "expert_id": c["expert"]}
 	}
 	s.Origin = x.origin(ctx, n)
@@ -1125,7 +1129,10 @@ func (e *Engine) runGitHub(ctx context.Context, c map[string]string, input any) 
 	return parseOutput(out), nil
 }
 
-var loopBodies = map[string]bool{"ai": true, "ai_once": true, "code": true, "http": true, "github": true, "notify": true}
+var loopBodies = map[string]bool{"ai": true, "ai_once": true, "expert": true, "code": true, "http": true, "github": true, "notify": true}
+
+// loopItemKey holds the round and item of a loop: under one key a connection would answer every item with the first's task.
+type loopItemKey struct{}
 
 func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (result, error) {
 	next := x.out[n.ID]
@@ -1149,6 +1156,7 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 		return result{wait: wait}, nil
 	}
 	ctx = context.WithValue(ctx, budgetAskedKey{}, true)
+	round := x.state(n.ID).Runs
 	done := make([]result, len(items))
 	errs := make([]error, len(items))
 	sem := make(chan struct{}, conc)
@@ -1159,6 +1167,7 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			ctx := context.WithValue(ctx, loopItemKey{}, fmt.Sprintf("/%d/item%d", round, i))
 			done[i], errs[i] = e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
 		}()
 	}

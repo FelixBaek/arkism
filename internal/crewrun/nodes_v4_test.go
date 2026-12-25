@@ -149,6 +149,70 @@ func TestExpertNodeOnBackendCarriesStepKey(t *testing.T) {
 	}
 }
 
+// The engine's default model belongs to the tools of this computer: a connection runs its own model unless the step, its
+// expert or the workflow names one. Without a model choice it would refuse the default as a model somebody picked.
+func TestBackendStepSendsOnlyANamedModel(t *testing.T) {
+	for _, c := range []struct {
+		name, step, expert, workflow, want string
+		kv                                 []string
+	}{
+		{name: "ai step, no model", step: "ai", kv: []string{"backend", "mine"}},
+		{name: "expert, no model", step: "expert"},
+		{name: "the step's model", step: "ai", kv: []string{"backend", "mine", "model", "glm-5"}, workflow: "sonnet 5", want: "glm-5"},
+		{name: "the expert's model", step: "expert", expert: "haiku 4.5", workflow: "sonnet 5", want: "haiku 4.5"},
+		{name: "the workflow's model", step: "expert", workflow: "sonnet 5", want: "sonnet 5"},
+		{name: "a local step", step: "expert", kv: []string{"backend", "local"}, want: "opus 5.5"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ex := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Backend: "mine", Model: c.expert}}
+			w := wf("w", &Graph{Nodes: []Node{node("start", "start"),
+				node("a", c.step, append([]string{"expert", "ex1", "access", "read", "goal", "조사"}, c.kv...)...), node("end", "end")},
+				Edges: []Edge{edge("start", "a"), edge("a", "end")}})
+			w.Crew.Model = c.workflow
+			e := testEngine(t, newFakeStore(ex, w))
+			log := fakeAI(t, e)
+			r := runOnce(t, e, "w", nil)
+			if got := specs(t, log); r.State.Status != "succeeded" || len(got) != 1 || got[0].Model != c.want {
+				t.Fatalf("%s: model wanted %q, sent %+v", r.State.Status, c.want, got)
+			}
+		})
+	}
+}
+
+// The server lets an @ workflow loop over an expert step, so the runner has to repeat one.
+func TestLoopRepeatsAnExpertStep(t *testing.T) {
+	ex := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Instructions: "짧게 쓴다."}}
+	g := &Graph{Nodes: []Node{node("start", "start"), node("each", "loop", "path", "in.items"),
+		node("a", "expert", "expert", "ex1", "access", "read", "goal", "{{in}} 조사"), node("end", "end")},
+		Edges: []Edge{edge("start", "each"), edge("each", "a"), edge("a", "end")}}
+	e := testEngine(t, newFakeStore(ex, wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", map[string]any{"items": []string{"가", "나"}})
+	got := specs(t, log)
+	if r.State.Status != "succeeded" || len(got) != 2 || got[0].Task != "가 조사" || got[1].Task != "나 조사" || got[1].Instructions != "짧게 쓴다." || got[1].Origin["agent_id"] != "ex1" {
+		t.Fatalf("%s %s %+v", r.State.Status, r.State.Summary, got)
+	}
+}
+
+// Every item of a loop is an external task of its own, also when the loop runs again: under one key the host runner
+// would answer them all with the first item's task.
+func TestLoopOverABackendStepUsesAKeyPerItem(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("list", "code", "lang", "sh", "code", `echo '{"items":["가","나"]}'`),
+		node("each", "loop", "path", "items", "concurrency", "2"), node("a", "ai", "backend", "mine", "access", "read", "goal", "{{in}}"),
+		node("again", "code", "lang", "sh", "code", `echo '{"ok":false}'`), node("end", "end")},
+		Edges: []Edge{edge("start", "list"), edge("list", "each"), edge("each", "a"), edge("a", "again"), edge("again", "end", "pass"), back("again", "list", "fail", 1)}}
+	e := testEngine(t, newFakeStore(wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", nil)
+	keys := map[string]string{}
+	for _, s := range specs(t, log) {
+		keys[s.Run["key"]] = s.Task
+	}
+	if r.State.Nodes["each"].Runs != 2 || len(keys) != 4 {
+		t.Fatalf("two items in two rounds are four tasks: %v %v", statuses(r), keys)
+	}
+}
+
 // The run record keeps each backend step's trace (names and ids only), done or failed, and a step's start marks it so
 // Discord can tell a long external step from a stuck run.
 func TestBackendStepTraceOnRunRecord(t *testing.T) {

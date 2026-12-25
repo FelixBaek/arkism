@@ -711,7 +711,11 @@ func agentWorkflow(handle, prompt string) map[string]any {
 	case "succeeded":
 		return map[string]any{"status": "done", "output": clipRunes(pyStr(view["result"]), 20000)}
 	case "failed", "stopped":
-		return failedResult("$" + handle + " 워크플로우가 " + map[string]string{"failed": "실패했어요", "stopped": "멈췄어요"}[status])
+		text := "$" + handle + " 워크플로우가 " + map[string]string{"failed": "실패했어요", "stopped": "멈췄어요"}[status]
+		if why := pyStr(view["summary"]); why != "" {
+			text += ": " + why
+		}
+		return failedResult(text)
 	}
 	if w, ok := view["waiting"].(host.Obj); ok {
 		q, _ := w.Get("question")
