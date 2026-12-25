@@ -179,6 +179,21 @@ func TestBackendStepSendsOnlyANamedModel(t *testing.T) {
 	}
 }
 
+// The server lets an @ workflow loop over an expert step, so the runner has to repeat one.
+func TestLoopRepeatsAnExpertStep(t *testing.T) {
+	ex := CrewItem{ID: "ex1", Revision: 1, Crew: Crew{Type: "agent", Name: "리서처", Instructions: "짧게 쓴다."}}
+	g := &Graph{Nodes: []Node{node("start", "start"), node("each", "loop", "path", "in.items"),
+		node("a", "expert", "expert", "ex1", "access", "read", "goal", "{{in}} 조사"), node("end", "end")},
+		Edges: []Edge{edge("start", "each"), edge("each", "a"), edge("a", "end")}}
+	e := testEngine(t, newFakeStore(ex, wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", map[string]any{"items": []string{"가", "나"}})
+	got := specs(t, log)
+	if r.State.Status != "succeeded" || len(got) != 2 || got[0].Task != "가 조사" || got[1].Task != "나 조사" || got[1].Instructions != "짧게 쓴다." || got[1].Origin["agent_id"] != "ex1" {
+		t.Fatalf("%s %s %+v", r.State.Status, r.State.Summary, got)
+	}
+}
+
 // Every item of a loop is an external task of its own, also when the loop runs again: under one key the host runner
 // would answer them all with the first item's task.
 func TestLoopOverABackendStepUsesAKeyPerItem(t *testing.T) {

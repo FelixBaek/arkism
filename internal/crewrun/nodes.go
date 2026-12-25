@@ -1129,7 +1129,7 @@ func (e *Engine) runGitHub(ctx context.Context, c map[string]string, input any) 
 	return parseOutput(out), nil
 }
 
-var loopBodies = map[string]bool{"ai": true, "ai_once": true, "code": true, "http": true, "github": true, "notify": true}
+var loopBodies = map[string]bool{"ai": true, "ai_once": true, "expert": true, "code": true, "http": true, "github": true, "notify": true}
 
 // loopItemKey holds the round and item of a loop: under one key a connection would answer every item with the first's task.
 type loopItemKey struct{}
