@@ -86,6 +86,9 @@ test("a good token signs in to this origin, lives in sessionStorage only, and �
   assert.equal(app.window.sessionStorage.getItem("arkism.webToken"), "good-token");
   assert.ok(!localValues().some((v) => String(v).includes("good-token")), "the token never reaches localStorage");
   assert.equal(pages.state.scope.user_id, "project-owner");
+  const card = () => app.dom.text(app.$("#status-list"));
+  assert.match(card(), /로그인\s*로그인됨/);
+  assert.doesNotMatch(card(), /SSH/, "a browser has no SSH connection");
   const scope = JSON.parse(app.window.localStorage.getItem("arkism.scope"));
   assert.equal(scope.user_id, "project-owner");
   assert.ok(sent.some(([url]) => new URL(url).searchParams.get("user_id") === "project-owner"));

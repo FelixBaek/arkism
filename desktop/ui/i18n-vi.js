@@ -1549,10 +1549,7 @@
  "이 PC에서 쓰기": "Dùng trên máy tính này",
  "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.": "Đây là tệp xuất từ một tài khoản khác. Hãy đăng nhập vào tài khoản đó rồi nhập lại.",
  "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.": "Không nhập được. Hãy kiểm tra xem đây có phải tệp xuất từ Arkism không. Cài đặt hiện tại vẫn giữ nguyên.",
- "PC 설정 옮기기": "Chuyển cài đặt máy tính",
- "PC 설정 내보내기": "Xuất cài đặt máy tính",
  "설정 파일을 만들지 못했어요. 기존 설정은 그대로예요.": "Không tạo được tệp cài đặt. Cài đặt hiện tại vẫn giữ nguyên.",
- "PC 설정 가져오기": "Nhập cài đặt máy tính",
  "설정을 가져왔어요. 화면을 다시 불러와요.": "Đã nhập cài đặt. Đang tải lại màn hình.",
  "기억 정리 설정 옮기기": "Chuyển cài đặt dọn dẹp ký ức",
  "기억 정리 설정 내보내기": "Xuất cài đặt dọn dẹp ký ức",
@@ -5997,7 +5994,6 @@
  "새 대화가 받는 기억": "What a new conversation receives",
  "Ctrl + 와 Ctrl − 로도 바꿔요": "Ctrl + and Ctrl − work too",
  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요.": "This file was exported from another scope. Match the scope in Settings › Connection.",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once saved, import it on the other PC in Settings › More.",
  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the memory tidy-up settings. Import them in Settings › More of an app signed in to the same account.",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the skill suggestions. Import them in Settings › More of an app signed in to the same account.",
  "아직 연결하지 못한 에이전트가 있어요.": "Vẫn còn agent chưa được kết nối.",
@@ -6245,7 +6241,12 @@
  "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Hãy kiểm tra lại khóa. Khóa dài từ 8 đến 512 ký tự và không có khoảng trắng.",
  "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "Tên quá dài. Tối đa khoảng 60 chữ cái không dấu.",
  "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "Ngân sách hàng tháng có thể từ 0 đến 1 triệu đô la.",
- "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "Tự động rút trí nhớ đang tắt nên không thử được. Hãy bật, lưu rồi thử lại."
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "Tự động rút trí nhớ đang tắt nên không thử được. Hãy bật, lưu rồi thử lại.",
+ "서버에서 찾은 새 에이전트": "Tác nhân mới tìm thấy trên máy chủ",
+ "화면 설정 옮기기": "Chuyển cài đặt hiển thị",
+ "화면 설정 내보내기": "Xuất cài đặt hiển thị",
+ "화면 설정 가져오기": "Nhập cài đặt hiển thị",
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Tệp cài đặt đang được tải xuống. Khi lưu xong, hãy nhập trên thiết bị kia trong Cài đặt › Xem thêm."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7580,7 +7581,6 @@
  "새 대화가 받는 기억",
  "Ctrl + 와 Ctrl − 로도 바꿔요",
  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요.",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.",
  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.",
  "정하면 다음 것이 이어서 나와요."

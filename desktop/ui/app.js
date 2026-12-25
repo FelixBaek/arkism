@@ -483,13 +483,13 @@ export function startApp() {
     const items = [
       ["brain", "메모리 DB", tr(dbLabel()), state.ready !== false && !state.away],
       ["database", "서버", state.away ? tr("응답 없음") : host, !state.away],
-      ["git-merge", "스킬 허브", skillsUnknown ? "—" : `${skills.text}개`, !skillsUnknown],
-      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || "SSH 연결", true]])
+      ["git-merge", "스킬 허브", skillsUnknown ? "—" : tr(`${skills.text}개`), !skillsUnknown],
+      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
     ];
     const ex = extractorIssue();
-    if (ex) items.push(["warning-circle", "기억 뽑을 모델", ex.short, false]);
+    if (ex) items.push(["warning-circle", "기억 뽑을 모델", tr(ex.short), false]);
     const failedLists = Object.keys(state.listErrors).length;
-    if (failedLists) items.push(["database", "불러오지 못한 목록", `${failedLists}개`, false]); // #186
+    if (failedLists) items.push(["database", "불러오지 못한 목록", tr(`${failedLists}개`), false]); // #186
     // 설정 › 에이전트에서 끈 에이전트는 타일과 목록에서 뺀다.
     syncExtraAgents();
     const tiles = [...document.querySelectorAll("#status-agents [data-agent]")];

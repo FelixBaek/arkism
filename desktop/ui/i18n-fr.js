@@ -1549,10 +1549,7 @@
  "이 PC에서 쓰기": "Utiliser sur ce PC",
  "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.": "Ce fichier a été exporté depuis un autre compte. Connectez-vous à ce compte, puis importez-le.",
  "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.": "Importation impossible. Vérifiez que le fichier a bien été exporté depuis Arkism. Vos paramètres actuels sont inchangés.",
- "PC 설정 옮기기": "Transférer les paramètres du PC",
- "PC 설정 내보내기": "Exporter les paramètres du PC",
  "설정 파일을 만들지 못했어요. 기존 설정은 그대로예요.": "Impossible de créer le fichier de paramètres. Vos paramètres actuels sont inchangés.",
- "PC 설정 가져오기": "Importer les paramètres du PC",
  "설정을 가져왔어요. 화면을 다시 불러와요.": "Paramètres importés. Rechargement de la fenêtre.",
  "기억 정리 설정 옮기기": "Transférer les paramètres de nettoyage de la mémoire",
  "기억 정리 설정 내보내기": "Exporter les paramètres de nettoyage de la mémoire",
@@ -5997,7 +5994,6 @@
  "새 대화가 받는 기억": "What a new conversation receives",
  "Ctrl + 와 Ctrl − 로도 바꿔요": "Ctrl + and Ctrl − work too",
  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요.": "This file was exported from another scope. Match the scope in Settings › Connection.",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.": "The settings file is downloading. Once saved, import it on the other PC in Settings › More.",
  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the memory tidy-up settings. Import them in Settings › More of an app signed in to the same account.",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.": "Saved the skill suggestions. Import them in Settings › More of an app signed in to the same account.",
  "아직 연결하지 못한 에이전트가 있어요.": "Certains agents ne sont pas encore connectés.",
@@ -6245,7 +6241,12 @@
  "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Vérifie la clé. Elle compte de 8 à 512 caractères, sans espace.",
  "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "Le nom est trop long. Il peut compter jusqu’à 60 lettres.",
  "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "Le budget mensuel peut aller de 0 à 1 million de dollars.",
- "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "L’extraction automatique est désactivée, le test est impossible. Active-la, enregistre, puis réessaie."
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "L’extraction automatique est désactivée, le test est impossible. Active-la, enregistre, puis réessaie.",
+ "서버에서 찾은 새 에이전트": "Nouveaux agents trouvés sur le serveur",
+ "화면 설정 옮기기": "Transférer les paramètres d'affichage",
+ "화면 설정 내보내기": "Exporter les paramètres d'affichage",
+ "화면 설정 가져오기": "Importer les paramètres d'affichage",
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Le fichier de paramètres est en cours de téléchargement. Une fois enregistré, importez-le sur l'autre appareil dans Paramètres › Voir plus."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7580,7 +7581,6 @@
  "새 대화가 받는 기억",
  "Ctrl + 와 Ctrl − 로도 바꿔요",
  "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요.",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요.",
  "기억 정리 설정을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.",
  "스킬 제안을 저장했어요. 같은 계정으로 로그인한 앱의 설정 › 더 보기에서 가져오세요.",
  "정하면 다음 것이 이어서 나와요."

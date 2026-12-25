@@ -7,6 +7,7 @@ export const REQUIRED_API_LEVEL = 1;
 export const APP_FEATURES = ["role_model_picks", "forget_both"];
 export const NEEDS_UPDATE = "서버 업데이트가 필요해요";
 
+const hostOf = (url) => { try { return new URL(url).host; } catch (_) { return "서버 주소"; } };
 const numeric = (v) => /^\d+\.\d+\.\d+$/.test(v || "") ? v.split(".").map(Number) : null;
 
 // A server from before this check answers {"status":"ok"} only: level 0, version unknown, none of the features.
@@ -166,7 +167,7 @@ export function createServerBanner(deps) {
     const { el, state } = deps, info = state.serverInfo, app = deps.appVersion();
     const managed = state.mode === "managed";
     const status = serverStatus(info, managed ? "" : app);
-    const where = state.mode === "local" ? "이 PC" : state.mode === "remote" && state.ssh ? state.ssh.host : "서버 주소";
+    const where = state.mode === "local" ? "이 PC" : state.mode === "remote" && state.ssh ? state.ssh.host : hostOf(state.server);
     const r = el("div", "v4-version server-version");
     const left = el("div", "v4-version-text");
     const top = el("div", "v4-version-top");

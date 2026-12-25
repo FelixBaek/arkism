@@ -402,7 +402,7 @@ window.ArkismPages = (ctx) => {
       foundBar.type = "button";
       const logos = el("span", "crew-logos");
       found.forEach((a) => logos.append(logoOf(a)));
-      foundBar.append(el("span", "", "이 PC에서 찾은 새 에이전트"), logos, el("strong", "", "추가하기 ›"));
+      foundBar.append(el("span", "", state.mode === "local" ? "이 PC에서 찾은 새 에이전트" : "서버에서 찾은 새 에이전트"), logos, el("strong", "", "추가하기 ›"));
       foundBar.addEventListener("click", () => openAddAgent(found[0].id));
     }
     if (foundBar) shared.append(foundBar);
@@ -1299,14 +1299,14 @@ window.ArkismPages = (ctx) => {
       return { ...caps, scope: { ...state.scope } };
     };
     const importError = (e) => ({ other_account: "다른 계정에서 내보낸 파일이에요. 그 계정으로 로그인한 뒤 가져와 주세요.", other_scope: "다른 작업 범위에서 내보낸 파일이에요. 설정 › 연결의 범위를 맞춰 주세요." })[e?.message] || "가져오지 못했어요. Arkism에서 내보낸 파일인지 확인해 주세요. 기존 설정은 그대로예요.";
-    const transfer = group("PC 설정 옮기기", "화면·정렬·분류 설정을 파일로 옮겨요.");
-    transfer.append(button("PC 설정 내보내기", "", null, () => {
+    const transfer = group("화면 설정 옮기기", "화면·정렬·분류 설정을 파일로 옮겨요.");
+    transfer.append(button("화면 설정 내보내기", "", null, () => {
       try {
         const text = window.ArkismPreferenceTransfer.export((key) => localStorage.getItem(key));
         saveFile("arkism-preferences.json", text, "application/json");
-        notice("설정 파일 다운로드를 시작했어요. 저장되면 다른 PC의 설정 › 더 보기에서 가져오세요."); // a link click cannot tell whether the save went through
+        notice("설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요."); // a link click cannot tell whether the save went through
       } catch (_) { notice("설정 파일을 만들지 못했어요. 기존 설정은 그대로예요."); }
-    }), button("PC 설정 가져오기", "", null, async () => {
+    }), button("화면 설정 가져오기", "", null, async () => {
       const text = await pickFile();
       if (!text) return;
       try {
