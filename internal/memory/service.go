@@ -310,6 +310,20 @@ func (s *Service) authorize(ctx context.Context, token, action string, scope Sco
 	return s.authorizeAt(ctx, token, action, scope, id, content, destination)
 }
 
+// authorizeHost is authorize for what only the person's own host tools do: collect a secret the
+// person typed, or report what the host saw and did. Installs register agent tokens with every
+// action, so the role decides, not the grant.
+func (s *Service) authorizeHost(ctx context.Context, token, action string, scope Scope, id string) (Decision, error) {
+	d, err := s.authorize(ctx, token, action, scope, id, "")
+	if err != nil {
+		return d, err
+	}
+	if !humanOrService(d.Role) {
+		return Decision{}, ErrDenied
+	}
+	return d, nil
+}
+
 // An immutable, request-local constraint; each nested action still needs its
 // own authorization. Only callers with an already validated decision bind it.
 type requestActorKey struct{}

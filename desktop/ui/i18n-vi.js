@@ -879,7 +879,6 @@
  "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Đã nhờ máy chủ chuẩn bị đăng nhập. Cửa sổ đăng nhập sẽ mở trong vòng 1 phút…",
  "요청을 찾지 못했어요": "Không tìm thấy yêu cầu",
  "로그인 창을 열지 못했어요": "Không mở được cửa sổ đăng nhập",
- "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Hãy đăng nhập trong trình duyệt rồi bấm Cho phép. Xong thì quay lại cửa sổ này.",
  "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "Cổng nhận địa chỉ đăng nhập trên máy tính này đang được dùng",
  "10분 안에 로그인하지 않았어요": "Bạn chưa đăng nhập trong vòng 10 phút",
  "로그인을 마무리하는 중이에요…": "Đang hoàn tất đăng nhập…",
@@ -889,7 +888,6 @@
  "확인": "Xác nhận",
  "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Hãy dán địa chỉ bắt đầu bằng http://localhost:",
  "창을 닫았어요": "Đã đóng cửa sổ",
- "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập, cho phép truy cập, rồi dán địa chỉ vào bên dưới.",
  "최근 요청": "Yêu cầu gần đây",
  "적용됨": "Đã áp dụng",
  "Claude Code 플러그인": "Plugin của Claude Code",
@@ -7399,7 +7397,9 @@
  "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} quy tắc bị bỏ vì hết chỗ. Hãy viết quy tắc ngắn hơn.",
  "자리가 모자라 빠지는 기억 {0}개": "{0} ký ức bị bỏ vì hết chỗ",
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} ký ức chỉ dùng ở dự án khác không được thêm ở đây.",
- "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ký ức đã được thêm lúc bắt đầu trò chuyện sẽ không thêm lại."
+ "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ký ức đã được thêm lúc bắt đầu trò chuyện sẽ không thêm lại.",
+ "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Đã mở trang đăng nhập của {0} trong trình duyệt. Hãy kiểm tra địa chỉ có đúng không rồi bấm Cho phép. Xong thì quay lại cửa sổ này.",
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập của {0}, cho phép truy cập, rồi dán địa chỉ vào bên dưới."
  },
  "fallback": [
  "현재 순위 기준 보기",

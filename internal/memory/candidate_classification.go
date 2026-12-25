@@ -13,6 +13,10 @@ import (
 
 const roleClassifier = "classifier"
 
+// reviewerRole: the automatic review carries out a stored verdict without a person, so an agent,
+// whose own proposals wait there, may not file one whatever its token was granted.
+func reviewerRole(role string) bool { return humanOrService(role) || role == roleClassifier }
+
 var candidateRisks = map[string]int{"high": 0, "medium": 1, "low": 2}
 
 type CandidateClassification struct {
@@ -100,7 +104,7 @@ func (s *Service) ClassifyCandidate(ctx context.Context, token, id string, in Ca
 	if e != nil {
 		return Record{}, e
 	}
-	if !d.ContentSafe {
+	if !d.ContentSafe || !reviewerRole(d.Role) {
 		return Record{}, ErrDenied
 	}
 	ctx = bindRequestActor(ctx, d)

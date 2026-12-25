@@ -880,7 +880,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Asked the server to prepare sign-in. The sign-in window opens within a minute…",
   "요청을 찾지 못했어요": "Request not found",
   "로그인 창을 열지 못했어요": "Couldn't open the sign-in window",
-  "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Sign in in your browser and click Allow. Come back to this window when you're done.",
   "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "The port for receiving the sign-in URL is already in use on this PC",
   "10분 안에 로그인하지 않았어요": "Sign-in wasn't completed within 10 minutes",
   "로그인을 마무리하는 중이에요…": "Finishing sign-in…",
@@ -890,7 +889,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "확인": "Confirm",
   "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Paste a URL that starts with http://localhost:",
   "창을 닫았어요": "Window closed",
-  "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window, allow access, then paste the URL below.",
   "최근 요청": "Recent requests",
   "적용됨": "Applied",
   "Claude Code 플러그인": "Claude Code plugins",
@@ -7546,4 +7544,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} rules are left out because there is no room. Please make your rules shorter.",
   "자리가 모자라 빠지는 기억 {0}개": "{0} memories left out for lack of room",
   "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} memories used only in other projects are left out here.",
-  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memories that already went in at the start of the conversation aren't added again." });
+  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memories that already went in at the start of the conversation aren't added again.",
+  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Opened the sign-in page of {0} in your browser. Check that the address is right, then click Allow. Come back to this window when you're done.",
+  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window of {0}, allow access, then paste the URL below." });

@@ -879,7 +879,6 @@
  "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Pedi ao servidor para preparar o login. A janela de login abre em até 1 minuto…",
  "요청을 찾지 못했어요": "Não foi possível encontrar a solicitação",
  "로그인 창을 열지 못했어요": "Não foi possível abrir a janela de login",
- "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Faça login no navegador e clique em Permitir. Quando terminar, volte para esta janela.",
  "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "A porta para receber o endereço de login já está em uso neste PC",
  "10분 안에 로그인하지 않았어요": "O login não foi concluído em 10 minutos",
  "로그인을 마무리하는 중이에요…": "Finalizando o login…",
@@ -889,7 +888,6 @@
  "확인": "Confirmar",
  "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Cole um endereço que comece com http://localhost:",
  "창을 닫았어요": "Você fechou a janela",
- "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abra a janela de login, permita o acesso e cole o endereço abaixo.",
  "최근 요청": "Solicitações recentes",
  "적용됨": "Aplicado",
  "Claude Code 플러그인": "Plugins do Claude Code",
@@ -7399,7 +7397,9 @@
  "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} regras ficam de fora por falta de espaço. Encurte suas regras.",
  "자리가 모자라 빠지는 기억 {0}개": "{0} memórias ficam de fora por falta de espaço",
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} memórias usadas só em outros projetos ficam de fora aqui.",
- "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memórias que já entraram no começo da conversa não entram de novo."
+ "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memórias que já entraram no começo da conversa não entram de novo.",
+ "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "A página de login de {0} foi aberta no navegador. Confira se o endereço está certo e clique em Permitir. Quando terminar, volte para esta janela.",
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abra a janela de login de {0}, permita o acesso e cole o endereço abaixo."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -879,7 +879,6 @@
  "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Der Server wurde gebeten, die Anmeldung vorzubereiten. Das Anmeldefenster öffnet sich innerhalb einer Minute …",
  "요청을 찾지 못했어요": "Anfrage nicht gefunden",
  "로그인 창을 열지 못했어요": "Das Anmeldefenster konnte nicht geöffnet werden",
- "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Melde dich im Browser an und klicke auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
  "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "Der Port zum Empfangen der Anmeldeadresse wird auf diesem PC bereits verwendet",
  "10분 안에 로그인하지 않았어요": "Die Anmeldung wurde nicht innerhalb von 10 Minuten abgeschlossen",
  "로그인을 마무리하는 중이에요…": "Anmeldung wird abgeschlossen…",
@@ -889,7 +888,6 @@
  "확인": "OK",
  "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Füge bitte eine Adresse ein, die mit http://localhost: beginnt.",
  "창을 닫았어요": "Fenster wurde geschlossen",
- "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster, erlaube den Zugriff und füge dann die Adresse unten ein.",
  "최근 요청": "Letzte Anfragen",
  "적용됨": "Angewendet",
  "Claude Code 플러그인": "Claude Code-Plugins",
@@ -7399,7 +7397,9 @@
  "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} Regeln fehlen, weil kein Platz ist. Bitte kürze deine Regeln.",
  "자리가 모자라 빠지는 기억 {0}개": "{0} Erinnerungen fehlen aus Platzmangel",
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} Erinnerungen, die nur in anderen Projekten gelten, fehlen hier.",
- "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} Erinnerungen, die schon beim Start hineinkamen, kommen nicht noch einmal."
+ "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} Erinnerungen, die schon beim Start hineinkamen, kommen nicht noch einmal.",
+ "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Die Anmeldeseite von {0} wurde im Browser geöffnet. Prüfe, ob die Adresse stimmt, und klicke dann auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein."
  },
  "fallback": [
  "현재 순위 기준 보기",

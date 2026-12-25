@@ -386,7 +386,8 @@ function loginHandler(s, { ready = "waiting", end = "done", mine = true, error }
 
 test("sign-in through the desktop app: waits for the server, opens the page, replays the callback", async () => {
   const invoked = [];
-  const s = await views({ tauri: { invoke: async (cmd, a) => { invoked.push([cmd, a]); if (s.tauriError) throw s.tauriError; return "/cb?code=1"; } } });
+  let shown = "";
+  const s = await views({ tauri: { invoke: async (cmd, a) => { invoked.push([cmd, a]); shown = dialogs(s).at(-1).textContent; if (s.tauriError) throw s.tauriError; return "/cb?code=1"; } } });
   const cf = s.state.data.tools.servers[1];
   s.deps.request = loginHandler(s);
   s.v.toolDetail(cf);
@@ -394,6 +395,7 @@ test("sign-in through the desktop app: waits for the server, opens the page, rep
   btn(d, "Codex 로그인").click();
   const pop = dialogs(s).at(-1);
   await until(() => /Codex에 로그인했어요/.test(pop.textContent));
+  assert.match(shown, /브라우저에 auth 로그인 창을 열었어요/); // names the site while the browser is open
   assert.deepEqual(invoked, [["mcp_login", { authUrl: "https://auth" }]]);
   assert.deepEqual(s.calls.find((c) => c[0].endsWith("/login"))[1], { scope: { project_id: "p" }, callback: "/cb?code=1" });
   await until(() => !pop.open);
@@ -429,6 +431,7 @@ test("sign-in in a plain browser takes the pasted address; closing the popup or 
   const pop = dialogs(s).at(-1);
   const box = await until(() => pop.querySelector(".apply-paste"));
   assert.equal(box.querySelector("a").href, "https://auth");
+  assert.match(pop.textContent, /auth 로그인 창을 열고 허용한 뒤/);
   const input = box.querySelector("input");
   input.value = "https://evil.test/cb";
   btn(box, "확인").click();

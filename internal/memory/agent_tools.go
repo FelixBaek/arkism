@@ -601,17 +601,27 @@ func noSecrets(v any) error {
 	return nil
 }
 
-// AgentTools returns the scope's document; an empty one before the first report.
+// AgentTools returns the scope's document; an empty one before the first report. Only the person and
+// the host tools see where a sign-in goes and the one-time code it came back with.
 func (s *Service) AgentTools(ctx context.Context, token string, scope Scope) (Record, error) {
 	if !validScope(scope) {
 		return Record{}, ErrInvalid
 	}
-	if _, err := s.authorize(ctx, token, "read:"+colAgentTools, scope, agentToolsID, ""); err != nil {
+	d, err := s.authorize(ctx, token, "read:"+colAgentTools, scope, agentToolsID, "")
+	if err != nil {
 		return Record{}, err
 	}
 	r, err := agentToolsDoc(ctx, s.Repo, scope)
 	if errors.Is(err, ErrNotFound) {
 		return Record{ID: scopedSingletonID(agentToolsID, scope), Scope: scope, AgentTools: &AgentTools{Servers: []AgentToolEntry{}, Plugins: []AgentToolEntry{}, Requests: []AgentToolRequest{}}}, nil
+	}
+	if err == nil && r.AgentTools != nil && !humanOrService(d.Role) {
+		tools := *r.AgentTools
+		tools.Requests = append([]AgentToolRequest(nil), tools.Requests...)
+		for i := range tools.Requests {
+			tools.Requests[i].AuthURL, tools.Requests[i].Callback = "", ""
+		}
+		r.AgentTools = &tools
 	}
 	return r, err
 }
@@ -931,7 +941,7 @@ func (s *Service) ReportAgentTools(ctx context.Context, token string, in AgentTo
 	if err := noSecrets(in); err != nil {
 		return Record{}, err
 	}
-	if _, err := s.authorize(ctx, token, "write:"+colAgentTools, in.Scope, agentToolsID, ""); err != nil {
+	if _, err := s.authorizeHost(ctx, token, "write:"+colAgentTools, in.Scope, agentToolsID); err != nil {
 		return Record{}, err
 	}
 	return s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {

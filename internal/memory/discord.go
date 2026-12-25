@@ -642,7 +642,7 @@ func (s *Service) DiscordHandoff(ctx context.Context, token string, scope Scope)
 	if !validScope(scope) {
 		return DiscordHandoffPage{}, ErrInvalid
 	}
-	if _, err := s.authorize(ctx, token, actionDiscordHandoff, scope, "", ""); err != nil {
+	if _, err := s.authorizeHost(ctx, token, actionDiscordHandoff, scope, ""); err != nil {
 		return DiscordHandoffPage{}, err
 	}
 	bots, settings, err := s.liveDiscordBots(ctx, scope)
@@ -669,7 +669,7 @@ func (s *Service) ReportDiscord(ctx context.Context, token string, in DiscordRep
 	if err := noSecrets(in); err != nil {
 		return Record{}, err
 	}
-	d, err := s.authorize(ctx, token, actionDiscordHandoff, in.Scope, in.BotID, "")
+	d, err := s.authorizeHost(ctx, token, actionDiscordHandoff, in.Scope, in.BotID)
 	if err != nil {
 		return Record{}, err
 	}
