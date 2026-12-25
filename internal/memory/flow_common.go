@@ -52,7 +52,7 @@ func flowUnsupported(c Crew) []string {
 	out := []string{}
 	// These fields remain editable in compatibility mode. Refuse a new unified
 	// run rather than silently discarding a requested execution constraint.
-	fields := map[string]bool{"tools": len(c.Tools) > 0, "skill_rules": len(c.SkillRules) > 0, "memory": len(c.Memory) > 0, "scripts": len(c.Scripts) > 0, "temperature": c.Temperature != nil, "image_model": c.ImageModel != "", "max_output_tokens": c.MaxOutputTokens > 0, "file_edits": c.FileEdits == "ask" || c.FileEdits == "auto", "backend": c.Backend != "", "run_mode": c.RunMode == "caller", "automatic_notifications": flowAutomaticNotifications(c.Notify)}
+	fields := map[string]bool{"tools": len(c.Tools) > 0, "skill_rules": len(c.SkillRules) > 0, "memory": len(c.Memory) > 0, "scripts": len(c.Scripts) > 0, "temperature": c.Temperature != nil, "image_model": c.ImageModel != "", "max_output_tokens": c.MaxOutputTokens > 0, "file_edits": c.FileEdits == "ask" || c.FileEdits == "auto", "backend": c.Backend != "" && c.Backend != "local", "run_mode": c.RunMode == "caller", "automatic_notifications": flowAutomaticNotifications(c.Notify)}
 	for k, v := range fields {
 		if v {
 			out = append(out, k)

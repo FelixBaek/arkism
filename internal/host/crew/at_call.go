@@ -1,9 +1,12 @@
 package crew
 
 // Legacy direct expert/meeting helpers remain available to their existing callers.
-// New @ calls use the common server FLOW lifecycle in runs.go.
+// New @ calls use the common server FLOW lifecycle in runs.go, but for an expert on an
+// agent-runner connection: that one is asked directly (requireFlowCapabilities).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"time"
@@ -34,39 +37,57 @@ func callAt(handle, task string, wait float64, cwd string, resolver func(string)
 	}
 	item := atPart(res)
 	c := obj(item["crew"])
-	if cwd != "" {
-		task += "\n\n작업 폴더: " + cwd
-	}
+	task = inFolder(task, cwd)
 	switch c["type"] {
 	case "agent":
-		return askExpert(h, task, wait)
+		return askExpert(h, task, wait, "")
 	case "team":
 		return holdMeeting(pyStr(item["id"]), task, wait)
 	}
 	return nil, crewErr(fmt.Sprintf("%s(이)라는 전문가나 팀을 찾지 못했어요", h))
 }
 
+// inFolder is the task with the caller's working folder, if it gave one.
+func inFolder(task, cwd string) string {
+	if cwd == "" {
+		return task
+	}
+	return task + "\n\n작업 폴더: " + cwd
+}
+
 // askExpert posts a try assist and waits for its answer; an expert that works by a workflow runs it (tryAgent).
-func askExpert(handle, task string, wait float64) (map[string]any, error) {
-	rec, err := apiPost("/v1/crew/assists", host.Obj{{Key: "scope", Value: scope()},
-		{Key: "assist", Value: host.Obj{{Key: "kind", Value: "try"}, {Key: "expert", Value: handle}, {Key: "prompt", Value: clipRunes(task, 20000)}}}}, 15*time.Second)
+// The same requestID asks once: a caller that lost the first answer gets the same question back.
+func askExpert(handle, task string, wait float64, requestID string) (map[string]any, error) {
+	body := host.Obj{{Key: "scope", Value: scope()},
+		{Key: "assist", Value: host.Obj{{Key: "kind", Value: "try"}, {Key: "expert", Value: handle}, {Key: "prompt", Value: clipRunes(task, 20000)}}}}
+	if requestID != "" {
+		sum := sha256.Sum256([]byte(requestID))
+		body = append(body, host.KV{Key: "request_id", Value: hex.EncodeToString(sum[:16])}) // the form this route takes
+	}
+	rec, err := apiPost("/v1/crew/assists", body, 15*time.Second)
 	if err != nil {
-		return nil, apiErr(err)
+		return nil, startErr(err)
 	}
 	id := pyStr(rec["id"])
-	return pollView(wait, rec, func() (map[string]any, error) {
+	view, err := pollView(wait, rec, func() (map[string]any, error) {
 		return apiGet("/v1/crew/assists/"+pyQuote(id, "")+"?"+scopeQuery(), 15*time.Second)
-	}, func(r map[string]any) map[string]any {
-		a := obj(r["crew_assist"])
-		status := map[string]string{"done": "succeeded", "failed": "failed"}[pyStr(a["status"])]
-		summary := pyStr(getOr(a, "output", ""))
-		if status == "failed" {
-			summary = pyStr(getOr(a, "error", ""))
-		} else if status == "" {
-			status = "running"
-		}
-		return map[string]any{"run_id": id, "run_kind": "assist", "terminal": status != "running", "status": status, "summary": summary, "waiting": nil}
-	})
+	}, func(r map[string]any) map[string]any { return assistView(id, r) })
+	if err == nil {
+		view["idempotency_supported"] = requestID != ""
+	}
+	return view, err
+}
+
+func assistView(id string, rec map[string]any) map[string]any {
+	a := obj(rec["crew_assist"])
+	status := map[string]string{"done": "succeeded", "failed": "failed"}[pyStr(a["status"])]
+	summary := pyStr(getOr(a, "output", ""))
+	if status == "failed" {
+		summary = pyStr(getOr(a, "error", ""))
+	} else if status == "" {
+		status = "running"
+	}
+	return map[string]any{"run_id": id, "run_kind": "assist", "terminal": status != "running", "status": status, "summary": summary, "result": summary, "waiting": nil}
 }
 
 // holdMeeting asks for a meeting of the team on the task and waits for its conclusion.

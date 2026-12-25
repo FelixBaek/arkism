@@ -39,8 +39,11 @@ This saves `backend: myrunner` on the expert (the owner's change, so it is refus
 
 What runs on a connection:
 
-- `@name` calls (써보기, Discord) and workflow `ai` / `expert` steps with `access: read`.
+- `@name` calls of the expert (써보기, Discord, MCP `run_workflow`), and `ai` / `expert` steps with `access: read` of a workflow started as `$name`, by its schedule, its webhook or a Discord channel.
 - Not: steps with `write` or `full` access, `collab` or `retries` on the step, team meetings (the member's turn fails with a reason). Arkism never falls back to another model or to its own CLIs for such a step.
+- Not: a workflow or a team called as `@name` that has an expert on a connection, or an expert on a connection that works by a workflow or has another setting an `@name` call does not take (`tools`, `temperature` and the like). Such a call is refused before anything starts, and the answer names the settings.
+
+An `@name` call of an expert on a connection is one direct question. Over MCP it returns `run_kind: assist`: follow it with `wait_workflow` and the same `run_id` and `run_kind`. `cancel_workflow` cannot stop it. The same `request_id` asks only once.
 
 ## 3. HTTP contract `arkism.backend.v1`
 

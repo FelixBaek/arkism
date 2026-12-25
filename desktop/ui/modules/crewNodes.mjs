@@ -96,10 +96,10 @@ export function createCrewNodes(deps) {
     // The start card's title follows the way it starts while it still has an automatic one.
     const autoTitle = (t) => (t.kind === "schedule" ? deps.cronText(t.cron) : t.kind === "webhook" ? "웹훅으로 시작" : "직접 부르기");
     const retitle = (was) => { if (n.type === "start" && (!n.title || n.title === autoTitle(was) || n.title === "시작")) { n.title = autoTitle(tr); deps.syncCard(n); } };
-    box.append(group("시작", deps.segment([["", "직접 부름"], ["schedule", "정한 요일·시간"], ["webhook", "웹훅"]], tr.kind, (v) => { const was = { ...tr }; tr.kind = v; if (v === "schedule" && !deps.parseCron(tr.cron)) tr.cron = deps.DEFAULT_CRON; retitle(was); deps.touch(); deps.redraw(); })));
+    box.append(group("시작", deps.segment([["", "직접 부름"], ["schedule", "정한 요일·시간"], ["webhook", "웹훅"]], tr.kind, (v) => { const was = { ...tr }; tr.kind = v; if (v === "schedule" && !deps.parseCron(tr.cron)) Object.assign(tr, deps.scheduleAt(deps.DEFAULT_CRON)); retitle(was); deps.touch(); deps.redraw(); })));
     if (tr.kind === "schedule") {
       const f = deps.el("div", "field", "언제");
-      f.append(deps.schedulePicker(tr.cron, (v) => { const was = { ...tr }; tr.cron = v; if (n.type === "schedule") n.config.cron = v; retitle(was); deps.touch(); }));
+      f.append(deps.schedulePicker(tr, (t) => { const was = { ...tr }; Object.assign(tr, t); if (n.type === "schedule") n.config.cron = t.cron; retitle(was); deps.touch(); }));
       box.append(f);
     }
     if (tr.kind === "webhook") {

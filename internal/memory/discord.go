@@ -566,12 +566,14 @@ func (s *Service) discordStats(ctx context.Context, scope Scope) (DiscordStats, 
 		return out, err
 	}
 	out.OpenThreads += openDiscordMeetingThreads(meetings)
-	runs, err := s.Repo.ListRecords(ctx, scope, colCrewRuns, 1000)
-	if err != nil {
-		return out, err
+	for _, status := range []string{"running", "waiting"} {
+		runs, err := s.Repo.ListMatching(ctx, scope, colCrewRuns, map[string]any{"crew_run": map[string]any{"trigger": "discord", "status": status}}, 1000)
+		if err != nil {
+			return out, err
+		}
+		out.OpenThreads += len(runs)
 	}
-	out.OpenThreads += openDiscordRunThreads(runs)
-	calls, err := s.Repo.ListRecords(ctx, scope, colRoutingCalls, routingCallsRead)
+	calls, err := s.Repo.ListMatching(ctx, scope, colRoutingCalls, map[string]any{"routing_call": map[string]any{"origin": map[string]any{"trigger": "discord"}}}, 1000)
 	if err != nil {
 		return out, err
 	}
@@ -607,15 +609,6 @@ func openDiscordMeetingThreads(meetings []Record) int {
 	n := 0
 	for _, r := range meetings {
 		if m := r.CrewMeeting; m != nil && m.Discord != nil && m.Discord.ThreadID != "" && !terminalMeeting(m.Status) {
-			n++
-		}
-	}
-	return n
-}
-func openDiscordRunThreads(runs []Record) int {
-	n := 0
-	for _, r := range runs {
-		if run := r.CrewRun; run != nil && run.Trigger == "discord" && !terminalCrewRun(run.Status) {
 			n++
 		}
 	}

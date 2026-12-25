@@ -69,12 +69,9 @@ type Engine struct {
 	mu     sync.Mutex
 	crew   map[string]CrewItem
 	active map[string]bool
-	// stepMeetings: meetings a workflow step holds, or left open when it ended.
-	stepMeetings map[string]stepMeeting
-	fired        map[string]time.Time
-	owed         map[string]time.Time // scheduled minutes whose start the server has not answered yet
-	crons        map[string]*Cron
-	wg           sync.WaitGroup
+	fired  map[string]*firing // schedules, by workflow ID; only FireSchedules touches it and plans
+	plans  map[Trigger]plan
+	wg     sync.WaitGroup
 	// Tests may shorten these intervals; production uses 3 s polls and 20 s renewals.
 	flowPollInterval  time.Duration
 	flowRenewInterval time.Duration
@@ -141,6 +138,15 @@ func (e *Engine) item(id string) (CrewItem, bool) {
 	return it, ok
 }
 
+// current is the item as Arkism has it now; the definitions in memory are up to a minute old.
+func (e *Engine) current(ctx context.Context, id string) (CrewItem, bool, error) {
+	if err := e.LoadCrew(ctx); err != nil {
+		return CrewItem{}, false, err
+	}
+	it, ok := e.item(id)
+	return it, ok, nil
+}
+
 func crewKey(h string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(strings.TrimSpace(h), "$"), " ", ""))
 }
@@ -170,15 +176,10 @@ func graphFor(it CrewItem) (*Graph, error) {
 
 // StartRun creates a run of a workflow; Drive executes it.
 func (e *Engine) StartRun(ctx context.Context, crewID, trigger string, input any) (Run, error) {
-	return e.startRun(ctx, crewID, trigger, input, "")
+	return e.startRun(ctx, "", crewID, trigger, input)
 }
 
-// runOnceStore is optional: it creates at most one run for a key.
-type runOnceStore interface {
-	CreateRunOnce(ctx context.Context, key string, st RunState) (Run, error)
-}
-
-func (e *Engine) startRun(ctx context.Context, crewID, trigger string, input any, key string) (Run, error) {
+func (e *Engine) startRun(ctx context.Context, requestID, crewID, trigger string, input any) (Run, error) {
 	it, ok := e.item(crewID)
 	if !ok {
 		return Run{}, fmt.Errorf("no live crew item %s", crewID)
@@ -194,11 +195,8 @@ func (e *Engine) startRun(ctx context.Context, crewID, trigger string, input any
 	if input == nil {
 		input = map[string]any{}
 	}
-	st := RunState{CrewID: it.ID, CrewRevision: it.Revision, Trigger: trigger, Status: "running", Input: encodeStored(input), Nodes: nodes}
-	if once, ok := e.Store.(runOnceStore); ok && key != "" {
-		return once.CreateRunOnce(ctx, key, st)
-	}
-	return e.Store.CreateRun(ctx, st)
+	return e.Store.CreateRun(ctx, RunState{CrewID: it.ID, CrewRevision: it.Revision, Trigger: trigger, Status: "running",
+		Input: encodeStored(input), Nodes: nodes, RequestID: requestID})
 }
 
 func (e *Engine) claim(id string) bool {
@@ -938,6 +936,7 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 	x.stamp(st)
 	x.run.State.Status, x.run.State.Waiting = "running", nil
 	x.followBack(w.NodeID)
+	x.researchDeclined(w.NodeID)
 	return !terminal(x.run.State.Status), x.saveLocked(ctx, w.NodeID)
 }
 

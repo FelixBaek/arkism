@@ -121,10 +121,17 @@ func (f *fakeMemoryd) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		out = f.meetings[id]
 	case p == "/v1/crew/assists":
-		f.seq++
-		id := "as" + strconv.Itoa(f.seq)
-		f.assists[id] = map[string]any{"id": id, "crew_assist": map[string]any{"status": "pending"}}
-		out = f.assists[id]
+		for _, a := range f.assists {
+			if a["request_id"] == c.Body["request_id"] {
+				out = map[string]any{"id": a["id"], "crew_assist": a["crew_assist"], "duplicate": true}
+			}
+		}
+		if out["id"] == nil {
+			f.seq++
+			id := "as" + strconv.Itoa(f.seq)
+			f.assists[id] = map[string]any{"id": id, "crew_assist": map[string]any{"status": "pending"}, "request_id": c.Body["request_id"]}
+			out = f.assists[id]
+		}
 	case strings.HasPrefix(p, "/v1/crew/assists/"):
 		out = f.assists[strings.TrimPrefix(p, "/v1/crew/assists/")]
 	case p == "/v1/crew/runs":

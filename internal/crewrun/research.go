@@ -27,6 +27,8 @@ type researchVerdict struct {
 	Assessment        string `json:"assessment"`
 }
 
+var errNoSources = failf("research_sources_missing", "실제로 읽은 출처가 없어 조사 완료로 처리할 수 없어요")
+
 // researchRoute checks reported evidence structure. The model remains
 // responsible for its claims and for classifying remaining gaps as nonpublic;
 // this gate does not verify factual truth or use elapsed time as evidence.
@@ -48,7 +50,7 @@ func researchRoute(raw string, c map[string]string, ports []string) (string, res
 			return port, verdict, nil
 		}
 		if len(report.Sources) == 0 {
-			return "", verdict, failf("research_sources_missing", "실제로 읽은 출처가 없어 조사 완료로 처리할 수 없어요")
+			return "", verdict, errNoSources
 		}
 		return "", verdict, failf("research_incomplete", "정해 둔 보완 횟수 후에도 확인할 공개 근거가 부족해요")
 	}
@@ -118,4 +120,53 @@ func (x *runExec) researchApproval(n Node) error {
 		return failf("research_approval_required", "딥리서치 검색은 저장된 승인 결정이 있어야 실행할 수 있어요")
 	}
 	return nil
+}
+
+// researchDeclined applies a person's no to the deeper search. The searches behind the approval are left out and the
+// quick report is the result: the run goes on where the quick step leads when its report is enough. A deep search
+// asked for directly has no quick report, so the run stops. A graph with its own way for a no keeps it.
+func (x *runExec) researchDeclined(gate string) {
+	if x.item.Crew.Research == nil || x.state(gate).Port != "reject" {
+		return
+	}
+	gated := false
+	for id, n := range x.nodes {
+		if n.Config["research_approval"] == gate {
+			gated, x.state(id).Status = true, "skipped"
+		}
+	}
+	if !gated || slices.ContainsFunc(x.out[gate], func(ed Edge) bool { return ed.Port == "reject" }) {
+		return
+	}
+	quick := x.state(x.item.Crew.Research.QuickNode)
+	if quick == nil || quick.Status != "done" {
+		x.closeRun("stopped", "딥리서치를 승인하지 않아 여기서 마쳤어요")
+		return
+	}
+	text := summaryOf(decodeStored(quick.Output))
+	if report, err := decodeResearchReport(text); err != nil || len(report.Sources) == 0 {
+		x.closeRun("failed", errNoSources.Error())
+		return
+	}
+	quick.Port, x.run.State.Summary = "done", clip(text, 4000)
+	x.reopenFrom(x.item.Crew.Research.QuickNode, "done")
+}
+
+// reopenFrom makes the steps that were left out behind a port pending again. None of them has run.
+func (x *runExec) reopenFrom(id, port string) {
+	todo := []string{}
+	for _, ed := range x.out[id] {
+		if ed.Port == port {
+			todo = append(todo, ed.To)
+		}
+	}
+	for len(todo) > 0 {
+		id, todo = todo[0], todo[1:]
+		if st := x.state(id); st.Status == "skipped" && x.nodes[id].Config["research_approval"] == "" {
+			st.Status = "pending"
+			for _, ed := range x.out[id] {
+				todo = append(todo, ed.To)
+			}
+		}
+	}
 }

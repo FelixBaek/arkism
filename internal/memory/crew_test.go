@@ -87,7 +87,7 @@ func TestCrewWorkflowShapes(t *testing.T) {
 		func(c *Crew) { c.Graph = nil },
 		func(c *Crew) { c.Graph = &CrewGraph{} },
 		func(c *Crew) { c.Model = "gpt;rm -rf /" },
-		func(c *Crew) { c.Trigger = &CrewTrigger{Kind: "schedule", Cron: "every morning"} },
+		func(c *Crew) { c.Trigger = &CrewTrigger{Kind: "schedule"} },
 		func(c *Crew) { c.Trigger = &CrewTrigger{Kind: "webhook", Cron: "0 8 * * *"} },
 		func(c *Crew) { c.Limits = &CrewLimits{MaxSteps: 501} },
 		func(c *Crew) { c.Limits = &CrewLimits{MaxMinutes: 1441} },

@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 func reportJSON(gaps []string, needs *bool, sources bool) string {
@@ -136,6 +138,77 @@ func TestResearchApprovalCannotBeBypassedByPlanEdge(t *testing.T) {
 		if approve && (calls != 1 || run.State.Status != "succeeded") || !approve && (calls != 0 || run.State.Status != "failed" || !strings.Contains(run.State.Summary, "research_approval_required")) {
 			t.Fatal(approve, calls, run.State)
 		}
+	}
+}
+
+// A person's no to the deeper search ends the run with the quick report it already has. The upgraded graph keeps the
+// plan's own edge to the search, for the plan it carries.
+func TestSayingNoToDeepResearchKeepsTheQuickReport(t *testing.T) {
+	report := func(sources bool) string { return reportJSON([]string{"missing public source"}, nil, sources) }
+	graph := func(quick bool, more ...Edge) *Graph {
+		g := &Graph{Nodes: []Node{node("in", "start"), node("plan", "merge"), node("approve", "approval"),
+			node("deep", "http", "research_approval", "approve", "url", "https://local.test/deep"), node("again", "http", "research_approval", "approve", "url", "https://local.test/deep-gap"),
+			node("final", "merge"), node("end1", "end")},
+			Edges: append([]Edge{edge("plan", "approve"), edge("plan", "deep"), edge("approve", "deep", "approve"), edge("deep", "again"), edge("again", "final"), edge("final", "end1")}, more...)}
+		if !quick { // asked for directly: no quick step
+			g.Edges = append(g.Edges, edge("in", "plan"))
+			return g
+		}
+		g.Nodes = append(g.Nodes, node("answer", "ai", "access", "read", "validator", "research-report-v1", "research_stage", "quick", "research_need_port", "deep"),
+			node("tidy", "start"), node("done", "end"))
+		g.Edges = append(g.Edges, edge("in", "answer"), edge("answer", "tidy", "done"), edge("tidy", "done"), edge("answer", "plan", "deep"))
+		return g
+	}
+	for name, c := range map[string]struct {
+		graph            *Graph
+		report           string
+		approve          bool
+		status, says     string
+		searches         int
+		done, notReached string
+	}{
+		"no":                          {graph(true), report(true), false, "succeeded", "Evidence-based answer", 0, "done", "end1"},
+		"yes":                         {graph(true), report(true), true, "succeeded", "evidence", 2, "end1", "done"},
+		"no, report without a source": {graph(true), report(false), false, "failed", "research_sources_missing", 0, "", "done"},
+		"no, asked for directly":      {graph(false), report(true), false, "stopped", "승인하지 않아", 0, "", "end1"},
+		"no, the graph's own way":     {graph(true, edge("approve", "end1", "reject")), report(true), false, "succeeded", "approved", 0, "end1", "done"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reply, _ := json.Marshal(map[string]any{"ok": true, "output": c.report})
+			t.Setenv("CREWRUN_RESEARCH_REPLY", string(reply))
+			it := wf("r", c.graph)
+			it.Crew.Research = &CrewResearch{QuickNode: "answer", DeepNode: "plan", DeepAlias: "deep", HelperOrigin: "https://local.test"}
+			fs := newFakeStore(it)
+			e := testEngine(t, fs)
+			e.Runner = []string{os.Args[0], "-test.run=^TestResearchRunnerProcess$", "--"}
+			searches := 0
+			e.HTTP = &http.Client{Transport: flowTransport(func(*http.Request) (*http.Response, error) {
+				searches++
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("evidence"))}, nil
+			})}
+			run := runOnce(t, e, "r", map[string]any{"request": "question"})
+			if run.State.Status != "waiting" || searches != 0 {
+				t.Fatal(run.State, searches)
+			}
+			fs.decide(t, run.ID, "approve", c.approve)
+			if err := e.Drive(context.Background(), run.ID); err != nil {
+				t.Fatal(err)
+			}
+			run, _ = fs.GetRun(context.Background(), run.ID)
+			if run.State.Status != c.status || !strings.Contains(run.State.Summary, c.says) || searches != c.searches {
+				t.Fatalf("%s %q after %d searches", run.State.Status, run.State.Summary, searches)
+			}
+			for id, want := range map[string]string{c.done: "done", c.notReached: "skipped"} {
+				if st := run.State.Nodes[id]; id != "" && (st == nil || st.Status != want) {
+					t.Fatalf("%s: %+v, want %s", id, st, want)
+				}
+			}
+			// The result a caller gets is the report, readable.
+			raw, _ := json.Marshal(map[string]any{"status": run.State.Status, "summary": run.State.Summary, "nodes": run.State.Nodes, "definition": map[string]any{"graph": c.graph}})
+			if text := flowresult.Text(raw); name == "no" && (!strings.Contains(text, "# Report") || !strings.Contains(text, "missing public source")) {
+				t.Fatal(text)
+			}
+		})
 	}
 }
 

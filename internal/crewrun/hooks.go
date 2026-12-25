@@ -102,13 +102,21 @@ func (e *Engine) Handler(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /hooks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
+		want, err := HookToken(e.HooksFile, id, false)
+		allowed := err == nil && sameSecret(r.Header.Get("X-Arkism-Hook-Token"), want)
 		it, ok := e.item(id)
-		if !ok || it.Crew.Type != "workflow" || !it.Crew.Enabled || it.Crew.Trigger == nil || it.Crew.Trigger.Kind != "webhook" {
+		if allowed { // only a call with the token makes the runner ask Arkism
+			if it, ok, err = e.current(r.Context(), id); err != nil {
+				e.log().Warn("crew webhook", "workflow_id", id, "error", err.Error())
+				writeJSON(w, 503, map[string]string{"code": "dependency_unavailable"})
+				return
+			}
+		}
+		if !ok || !it.startsBy("webhook") {
 			writeJSON(w, 404, map[string]string{"code": "not_found"})
 			return
 		}
-		want, err := HookToken(e.HooksFile, id, false)
-		if err != nil || !sameSecret(r.Header.Get("X-Arkism-Hook-Token"), want) {
+		if !allowed {
 			writeJSON(w, 403, map[string]string{"code": "access_denied"})
 			return
 		}

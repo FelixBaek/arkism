@@ -401,12 +401,12 @@ window.ArkismAutomation = (h) => {
         return { label: GOAL_LABEL[k], from, to, apply: () => set(to), undo: () => set(from) };
       }).filter(Boolean);
     }
-    const trigText = (t, on) => (!on || !t ? "직접 부르기만" : t.kind === "schedule" ? `일정 · ${h.cronText(t.cron)}` : `웹훅${t.label ? ` · ${t.label}` : ""}`);
+    const trigText = (t, on) => (!on || !t ? "직접 부르기만" : h.triggerText({ trigger: t }));
     function triggerProp(t, redraw) {
       if (!t || typeof t !== "object") return null;
-      const next = t.kind === "schedule" && typeof t.cron === "string" && h.parseCron(t.cron.trim()) ? { kind: "schedule", cron: t.cron.trim() }
+      const next = t.kind === "schedule" && typeof t.cron === "string" && h.parseCron(t.cron.trim()) ? h.scheduleAt(t.cron.trim())
         : t.kind === "webhook" ? { kind: "webhook", label: String(t.label || "").slice(0, 60) } : null;
-      if (!next || (d.enabled && same(next, d.trigger))) return null;
+      if (!next || (d.enabled && same({ ...next, zone: d.trigger?.zone }, d.trigger))) return null;
       const was = { trigger: d.trigger, enabled: d.enabled };
       return { label: "언제 실행", from: trigText(d.trigger, d.enabled), to: trigText(next, true),
         apply: () => { d.trigger = structuredClone(next); d.enabled = true; redraw(); },
@@ -484,7 +484,7 @@ window.ArkismAutomation = (h) => {
       const trig = () => d.trigger?.kind;
       const on = (k) => trig() === k && !!d.enabled;
       function setTrigger(kind, v) {
-        if (v) { d.trigger = kind === "schedule" ? { kind, cron: d.trigger?.kind === "schedule" ? d.trigger.cron : h.DEFAULT_CRON } : { kind, label: d.trigger?.kind === "webhook" ? d.trigger.label || "" : "" }; d.enabled = true; } else d.enabled = false;
+        if (v) { d.trigger = kind === "schedule" ? (d.trigger?.kind === "schedule" ? d.trigger : h.scheduleAt(h.DEFAULT_CRON)) : { kind, label: d.trigger?.kind === "webhook" ? d.trigger.label || "" : "" }; d.enabled = true; } else d.enabled = false;
         touch();
       }
       function draw() {
@@ -494,7 +494,7 @@ window.ArkismAutomation = (h) => {
         const paintCron = () => {
           cronWrap.replaceChildren();
           if (trig() !== "schedule") { cronWrap.append(creating ? "요일·시간 고르기 · 예: 월·수·금 09:00" : "정해 둔 시간에 시작해요"); return; }
-          const put = (cron) => { d.trigger.cron = cron; touch(); draw(); };
+          const put = (cron) => { Object.assign(d.trigger, h.scheduleAt(cron)); touch(); draw(); };
           // 평소 말로: simple shapes are read here, the rest goes to the AI once.
           const say = h.input("", { maxLength: 80, placeholder: "평소 말로 적어요 · 예: 평일 아침 9시, 매주 월·목 오후 3시 반", cls: "auto-sched-say" });
           say.addEventListener("keydown", async (e) => {
@@ -510,7 +510,7 @@ window.ArkismAutomation = (h) => {
             } catch (err) { notice(`AI가 답하지 못했어요 (${err?.message || err}).`); } finally { say.disabled = false; }
           });
           // The same 요일·시간 picker as the settings window and the start node; cron sits under 자세히.
-          const pick = h.schedulePicker(d.trigger.cron, (v) => { d.trigger.cron = v; touch(); });
+          const pick = h.schedulePicker(d.trigger, (t) => { d.trigger = t; touch(); });
           cronWrap.append(say, pick);
         };
         paintCron();

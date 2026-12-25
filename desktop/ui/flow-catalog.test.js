@@ -166,7 +166,7 @@ test("a new workflow is drafted by 노드 짜기 only on the button, can be undo
   assert.deepEqual([made.body.crew.name, made.body.crew.handle], ["매일 PR 요약", "매일PR요약"]);
   assert.deepEqual(made.body.crew.graph.nodes.map((n) => [n.id, n.type]), [["start", "start"], ["ai1", "ai"], ["sum", "ai"], ["end", "end"]]);
   assert.equal(made.body.crew.graph.nodes[1].config.model, "auto");
-  assert.deepEqual([made.body.crew.trigger, made.body.crew.enabled], [{ kind: "schedule", cron: "0 9 * * *" }, true]);
+  assert.deepEqual([made.body.crew.trigger, made.body.crew.enabled], [{ kind: "schedule", cron: "0 9 * * *", zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, true]);
   h.closeAll();
 });
 

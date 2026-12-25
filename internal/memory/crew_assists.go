@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -168,7 +169,25 @@ func (s *Service) CreateCrewAssist(ctx context.Context, token string, in CrewAss
 		}
 		return audit(ctx, tx, in.Scope, d.PrincipalID, "create:"+colCrewAssists, r.ID)
 	})
+	if errors.Is(err, ErrConflict) && in.RequestID != "" {
+		return s.repeatedAssist(ctx, r)
+	}
 	return r, err
+}
+
+// repeatedAssist answers a request_id that already made a record. A question to an expert sent again word for word,
+// by a caller that lost the answer, gets that record; everything else is refused. Neither asks a second time.
+func (s *Service) repeatedAssist(ctx context.Context, r Record) (Record, error) {
+	old, err := s.Repo.Get(ctx, colCrewAssists, r.Scope, r.ID)
+	if err != nil {
+		return Record{}, err
+	}
+	a, was := r.CrewAssist, old.CrewAssist
+	if was == nil || was.Kind != "try" || was.Expert != a.Expert || was.Prompt != a.Prompt || was.Persona != a.Persona || was.Lang != a.Lang {
+		return Record{}, reasonError{ErrConflict, "request_id: already used for another request; send a new one for a new request"}
+	}
+	old.Duplicate = true
+	return expireAssist(old, time.Now()), nil
 }
 
 func (s *Service) GetCrewAssist(ctx context.Context, token string, scope Scope, id string) (Record, error) {
