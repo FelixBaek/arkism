@@ -65,12 +65,25 @@ const UPDATE_ERRORS = {
   needs_sudo_restart: "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.",
   no_service: "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.",
   bad_archive: "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.",
-  health_failed_rolled_back: "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요. DB 구조 변경이 필요하면 서버에서 memoryd --init-db를 먼저 실행하세요.",
+  health_failed_rolled_back: "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요.",
+  schema_incompatible: "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.",
+  update_running: "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.",
+  needs_flock: "서버에 flock(util-linux)이 필요해요.",
   rollback_failed: "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요."
 };
 
+// The program path after a code, ready to paste into the server's shell: no control characters, quoted when it needs it.
+function shellPath(path) {
+  const clean = path.replace(/\p{Cc}/gu, "").trim();
+  if (!clean.startsWith("/")) return "memoryd";
+  return /^[\w./@+-]+$/.test(clean) ? clean : `'${clean.replaceAll("'", "'\\''")}'`;
+}
+
 export function updateErrorText(code) {
-  const key = String(code || "").split(/[ :]/)[0];
+  const text = String(code || ""), key = text.split(/[ :]/)[0];
+  if (key === "needs_migration") {
+    return `DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 ${shellPath(text.slice(key.length))} --init-db를 실행한 뒤 다시 업데이트해 주세요.`;
+  }
   return UPDATE_ERRORS[key] || `서버를 업데이트하지 못했어요 (${code}).`;
 }
 

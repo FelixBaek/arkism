@@ -432,7 +432,6 @@
  "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.": "Le redémarrage du service nécessite sudo. Autorisez sudo sans mot de passe (sudo -n) pour cet utilisateur SSH, ou mettez à jour directement sur le serveur.",
  "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.": "Le service systemd qui exécute le serveur Arkism est introuvable. Lancez le serveur comme service puis réessayez, ou mettez-le à jour vous-même.",
  "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.": "Les fichiers du paquet serveur ne correspondent pas à ce qui était attendu, donc rien n'a été installé.",
- "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요. DB 구조 변경이 필요하면 서버에서 memoryd --init-db를 먼저 실행하세요.": "Le nouveau serveur n'a pas démarré correctement, l'ancienne version a donc été rétablie. Si la structure de la base de données doit changer, exécutez d'abord memoryd --init-db sur le serveur.",
  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요.": "Le nouveau serveur n'a pas démarré et la restauration a aussi échoué. Restaurez manuellement depuis .backup-* dans le dossier d'installation du serveur.",
  "서버 묶음 내려받는 중": "Téléchargement du paquet serveur",
  "서명 확인 중": "Vérification de la signature",
@@ -6581,7 +6580,11 @@
  "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요.": "Enregistré comme skill. Les agents peuvent déjà l'utiliser.",
  "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Enregistré comme brouillon d'une nouvelle version d'un skill existant. Les agents ne l'utilisent pas avant votre approbation.",
  "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.": "Un autre espace a déjà un skill de ce nom. Choisissez un autre nom.",
- "이 스킬 보기": "Voir le skill"
+ "이 스킬 보기": "Voir le skill",
+ "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요.": "Le nouveau serveur n'a pas démarré correctement ; la version précédente a été rétablie.",
+ "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.": "La base de données du serveur est plus récente que cette version. Installez une version plus récente.",
+ "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.": "Une autre mise à jour est en cours. Revérifiez dans un instant.",
+ "서버에 flock(util-linux)이 필요해요.": "Le serveur a besoin de flock (util-linux)."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7820,7 +7823,8 @@
  "회의를 불러오지 못했어요. {0}": "Impossible de charger la réunion. {0}",
  "결정 수를 불러오지 못했어요. {0}": "Impossible de charger le nombre de décisions. {0}",
  "기억은 {0}개까지 넣을 수 있어요.": "Vous pouvez ajouter jusqu'à {0} souvenirs.",
- "{0} 관련 일을 할 때": "Pour un travail sur {0}"
+ "{0} 관련 일을 할 때": "Pour un travail sur {0}",
+ "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "La structure de la base de données doit d'abord être modifiée. Rien n'a encore été changé. Sauvegardez la base, exécutez {0} --init-db sur le serveur, puis relancez la mise à jour."
  },
  "fallback": [
  "현재 순위 기준 보기",
