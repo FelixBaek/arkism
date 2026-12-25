@@ -4,7 +4,7 @@ One result per release, measured the same way each time, so the numbers form a
 series. Run from the repository root at the release commit:
 
 ```sh
-python3 evaluation/release_metrics.py            # name = git describe --tags
+python3 evaluation/release_metrics.py            # name = git describe --tags --match 'v[0-9]*'
 python3 evaluation/release_metrics.py --version v0.1.4
 ```
 

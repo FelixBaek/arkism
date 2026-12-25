@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -60,6 +61,20 @@ func HookToken(path, workflowID string, create bool) (string, error) {
 		return "", err
 	}
 	return tok, os.Rename(tmp, path)
+}
+
+// WebhookWorkflow is the workflow as Arkism has it now, if a webhook starts it. It may be switched off.
+func (e *Engine) WebhookWorkflow(ctx context.Context, id string) (CrewItem, error) {
+	it, ok, err := e.current(ctx, id)
+	switch {
+	case err != nil:
+		return CrewItem{}, fmt.Errorf("load crew: %w", err)
+	case !ok:
+		return CrewItem{}, fmt.Errorf("no live crew item %s", id)
+	case !it.hasTrigger("webhook"):
+		return CrewItem{}, fmt.Errorf("%s is not a workflow that a webhook starts", id)
+	}
+	return it, nil
 }
 
 // sameSecret compares in constant time over fixed-length digests.

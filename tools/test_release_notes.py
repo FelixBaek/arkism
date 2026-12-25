@@ -1,7 +1,11 @@
 import contextlib
 import io
+import os
+import re
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 import release_notes as r
 
@@ -38,6 +42,22 @@ class ReleaseNotesTest(unittest.TestCase):
             r.main(["--range", "HEAD"])
         subject = subprocess.run(["git", "log", "-1", "--no-merges", "--format=%s"], capture_output=True, text=True, check=True).stdout.strip()
         self.assertIn(subject, out.getvalue())
+
+    def test_the_previous_release_is_never_an_sdk_tag(self):
+        # sdk-v* tags are in the same history; the notes of an app release start at the app release before it
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GITHUB_REF_NAME": "v0.1.40"}
+        for who in ("AUTHOR", "COMMITTER"):
+            env.update({f"GIT_{who}_NAME": "t", f"GIT_{who}_EMAIL": "t@example.com"})
+        with tempfile.TemporaryDirectory() as repo:
+            env["DIR"] = repo
+            for tag in ("v0.1.39", "sdk-v0.2.1", "v0.1.40"):
+                subprocess.run(["bash", "-c", 'git init -q; git commit -q --allow-empty -m "$0"; git tag "$0"', tag],
+                               cwd=repo, env=env, check=True)
+            for path in (".github/workflows/release.yml", "desktop/build-windows.sh"):
+                text = (Path(r.__file__).resolve().parents[1] / path).read_text(encoding="utf-8")
+                command = re.search(r'prev="\$\((git .*?)\)"', text).group(1)
+                found = subprocess.run(["bash", "-c", command], cwd=repo, env=env, check=True, capture_output=True, text=True)
+                self.assertEqual(found.stdout.strip(), "v0.1.39", path)
 
 
 if __name__ == "__main__":

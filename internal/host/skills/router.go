@@ -2013,7 +2013,7 @@ func dispatchWorkflow(name string, args map[string]any, runID, kind string, wait
 		value, err = host.CancelWorkflow(runID, kind)
 	case "decide_workflow":
 		if kind != "workflow" {
-			return nil, errors.New("decide_workflow supports workflow approvals only; use the Arkism app for team approvals")
+			return nil, errors.New("decide_workflow answers workflow runs only; " + meetingDecision(runID))
 		}
 		approve, ok := args["approve"].(bool)
 		if !ok {
@@ -2050,7 +2050,7 @@ func workflowToolResult(name string, value map[string]any, kind string) (host.Ob
 	value["requires_decision"] = requiresDecision
 	if value["terminal"] != true {
 		if requiresDecision {
-			value["next_action"] = map[string]any{"type": "approval_required", "instruction": "Read waiting and obtain the required human decision before resuming. For a FLOW child wait, decide_workflow uses this parent run_id; the server checks the actual child. Legacy team approvals use the Arkism app."}
+			value["next_action"] = map[string]any{"type": "approval_required", "instruction": decisionInstruction(pyStr(value["run_id"]), pyStr(value["run_kind"]))}
 		} else {
 			value["next_action"] = map[string]any{"tool": "wait_workflow", "arguments": map[string]any{"run_id": value["run_id"], "run_kind": value["run_kind"], "wait_seconds": 30}, "instruction": "Continue waiting on this same run until terminal is true or a human decision is required. A timed out wait is not completion. No push to a closed conversation is supported."}
 		}
@@ -2061,6 +2061,21 @@ func workflowToolResult(name string, value map[string]any, kind string) (host.Ob
 	}
 	stopped := status == "stopped" || status == "cancelled"
 	return append(out, host.KV{Key: "isError", Value: status == "failed" || status == "partial" || stopped && name != "cancel_workflow"}), nil // a stopped run is what cancelling asks for
+}
+
+// decisionInstruction says how the decision a run waits on is given. The app has no page for runs while its workflow
+// screens are hidden, so a person whose agent may not decide gets a command.
+func decisionInstruction(runID, kind string) string {
+	const first = "Read waiting and obtain the required human decision before resuming. "
+	if kind == "meeting" {
+		return first + "decide_workflow does not answer a standalone meeting; " + meetingDecision(runID)
+	}
+	return first + "Pass it on with decide_workflow; for a FLOW child wait use this parent run_id, the server checks the actual child. If this connection may not decide, ask the user to run `" +
+		host.DecideCommand(runID, true) + "` (or --reject) in a terminal on the Arkism server, and keep waiting on this run."
+}
+
+func meetingDecision(id string) string {
+	return "a person decides it with the buttons in its Discord thread, or with POST /v1/crew/meetings/" + id + "/decision"
 }
 
 func workflowNeedsDecision(value map[string]any) bool {

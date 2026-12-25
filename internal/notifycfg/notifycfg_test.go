@@ -70,6 +70,31 @@ func TestSaveRejectsBadInput(t *testing.T) {
 	}
 }
 
+// The settings and the runs ask the same question about a Slack address.
+func TestSlackWebhookIsOneOfSlacksOwnAddresses(t *testing.T) {
+	for _, u := range []string{hook, "https://hooks.slack.com/workflows/T000/A000/100200300/abcdefghijkl"} {
+		if !SlackWebhook(u) {
+			t.Error("refused", u)
+		}
+	}
+	for _, u := range []string{
+		"http" + strings.TrimPrefix(hook, "https"),
+		strings.Replace(hook, "hooks.slack.com", "example.com", 1),
+		strings.Replace(hook, "hooks.slack.com", "hooks.slack.com:443", 1),
+		strings.Replace(hook, "hooks.slack.com", "hooks.slack.com@example.com", 1),
+		strings.Replace(hook, "/services/", "/other/", 1),
+		strings.Replace(hook, "T000/B000", "T000%2fB000", 1),
+		hook + "?next=x", hook + "#x", hook + "/more", hook + "\n",
+		"https://hooks.slack.com/services/T000/B000/abc", // cut off while copying
+		"https://hooks.slack.com/services/T0000000000/B00000000000",
+		"https://hooks.slack.com/workflows/" + strings.Repeat("/", 30),
+	} {
+		if SlackWebhook(u) {
+			t.Error("accepted", u)
+		}
+	}
+}
+
 func TestTestSendsAndHidesSecrets(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

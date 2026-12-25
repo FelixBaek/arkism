@@ -47,6 +47,7 @@ func TestSessionSinkSpoolsTheReceipt(t *testing.T) {
 
 func TestCommandLine(t *testing.T) {
 	cfg := crewrun.FromEnv()
+	cfg.Engine.Store = &memStore{crew: []crewrun.CrewItem{workflow("auto-1")}}
 	cfg.Engine.HooksFile = filepath.Join(t.TempDir(), "crew-hooks.json")
 	cfg.Engine.PublicURL = "http://127.0.0.1:8095"
 	var out bytes.Buffer

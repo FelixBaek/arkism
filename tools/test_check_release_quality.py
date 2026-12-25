@@ -3,6 +3,7 @@ import json
 import io
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import check_release_quality as gate
+import release_artifacts as artifacts
 
 
 REPOSITORY = "example/arkism"
@@ -354,6 +356,15 @@ class ReleaseQualityTests(unittest.TestCase):
         self.assertLess(recheck, release.index("- name: Publish the verified initial release"))
         self.assertIn('actions: read', release)
         self.assertIn('RELEASE_SHA: ${{ github.sha }}', release)
+
+    def test_development_guide_lists_every_build_job_and_file_of_a_release(self):
+        root = Path(gate.__file__).resolve().parents[1]
+        guide = (root / "guide/development.md").read_text(encoding="utf-8").split("\n## Releases\n")[1].split("\n## ")[0]
+        workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        jobs = re.search(r"needs: \[(.+)\]", workflow).group(1).split(", ")
+        files = [*artifacts.names("X.Y.Z", "stable"), *artifacts.server_bundles("X.Y.Z"),
+                 *(f"Arkism_X.Y.Z_{suffix}" for suffix in artifacts.DESKTOP_LINUX), artifacts.SUMS]
+        self.assertEqual([name for name in [*jobs, *files] if f"`{name}`" not in guide], [])
 
     def test_initial_publication_is_manual_and_inherits_read_permission(self):
         root = Path(gate.__file__).resolve().parents[1]

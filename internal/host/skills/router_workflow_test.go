@@ -156,6 +156,11 @@ func TestWorkflowWaitingDistinguishesTimerAndHumanDecision(t *testing.T) {
 		if !c.decision && field(field(v, "next_action"), "tool") != "wait_workflow" {
 			t.Fatal(c, v)
 		}
+		// The user of an agent that may not decide needs a way that exists: the app shows no page for runs.
+		how := map[string]string{"workflow": "`arkism crew decide r --approve`", "meeting": "POST /v1/crew/meetings/r/decision"}[c.kind]
+		if say := pyStr(field(field(v, "next_action"), "instruction")); c.decision && (!strings.Contains(say, how) || strings.Contains(say, "Arkism app")) {
+			t.Fatal(c, say)
+		}
 	}
 }
 

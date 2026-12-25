@@ -531,12 +531,8 @@ export const createCrew = (ctx) => {
         else Object.assign(n, { type: "ai", config: { goal: String(n.config?.task || n.title || "") } });
       }
     }
-    const next = layoutGraph(g);
-    for (const n of next.nodes) {
-      const old = cur.nodes.find((o) => o.id === n.id);
-      if (old) Object.assign(n, { x: old.x, y: old.y }); // kept nodes stay where they were
-      if (n.type === "ai") { n.config.model ||= "auto"; n.config.access ||= "read"; }
-    }
+    const next = placeDraft(layoutGraph(g), cur);
+    for (const n of next.nodes) if (n.type === "ai") { n.config.model ||= "auto"; n.config.access ||= "read"; }
     // 노드 짜기 also sets when it starts ("매일 아침 9시에 …"); a trigger the request did not give stays as it was.
     const t = j.trigger;
     const trigger = t?.kind === "schedule" && crewSchedule.parseCron(String(t.cron || "")) ? crewSchedule.scheduleAt(String(t.cron).trim())
@@ -561,6 +557,24 @@ export const createCrew = (ctx) => {
     while (taken.has(`제목없음${i}`)) i++;
     return `제목없음${i}`;
   }
+  // A card with the gap after it, and a row of cards. The first row leaves room for the AI bar on top of the canvas.
+  const CARD_W = 188, STEP_X = CARD_W + 67, ROW_Y = 190, TOP_Y = 160;
+  // Steps before the first new one stay where they were. A new step and all after it go to the right of the step before
+  // them, a row lower while that place is taken.
+  function placeDraft(next, cur) {
+    const old = new Map(cur.nodes.map((n) => [n.id, n]));
+    const moved = new Set(next.nodes.filter((n) => !old.has(n.id)).map((n) => n.id));
+    for (let size = -1; size !== moved.size;) { size = moved.size; for (const e of next.edges) if (!e.max && moved.has(e.from)) moved.add(e.to); }
+    const placed = next.nodes.filter((n) => !moved.has(n.id));
+    for (const n of placed) Object.assign(n, { x: old.get(n.id).x, y: old.get(n.id).y });
+    for (const n of next.nodes.filter((x) => moved.has(x.id)).sort((a, b) => a.x - b.x)) {
+      const before = placed.filter((p) => next.edges.some((e) => e.from === p.id && e.to === n.id));
+      if (before.length) Object.assign(n, { x: Math.max(...before.map((p) => p.x)) + STEP_X, y: before[0].y });
+      while (placed.some((p) => Math.abs(p.x - n.x) < CARD_W && Math.abs(p.y - n.y) < ROW_Y)) n.y += ROW_Y;
+      placed.push(n);
+    }
+    return next;
+  }
   // Nodes from the AI carry no place on the canvas: lay them out left to right by distance from the start.
   function layoutGraph(g) {
     // The server keeps node settings as text: numbers and lists from the AI become strings, unknown edge ends are dropped.
@@ -581,7 +595,7 @@ export const createCrew = (ctx) => {
     for (const n of g.nodes) {
       const d = depth[n.id] ?? 0;
       rows[d] = (rows[d] || 0) + 1;
-      Object.assign(n, { x: 40 + d * (188 + 67), y: 40 + (rows[d] - 1) * 140, config: n.config || {} });
+      Object.assign(n, { x: 40 + d * STEP_X, y: TOP_Y + (rows[d] - 1) * ROW_Y, config: n.config || {} });
     }
     return g;
   }
