@@ -6259,7 +6259,9 @@
  "규칙·주제 요약": "Aturan dan ringkasan topik",
  "기억은 빼고 설정·규칙·주제 요약만 담아요. 다른 공간을 같은 방식으로 시작할 때 써요.": "Hanya berisi pengaturan, aturan, dan ringkasan topik, tanpa memori. Pakai ini untuk memulai ruang lain dengan cara yang sama.",
  "로그인 상태": "Login",
- "자주 씀 = 최근 30일에 자주 참고된 주제": "sering dipakai = topik yang sering dirujuk dalam 30 hari terakhir"
+ "자주 씀 = 최근 30일에 자주 참고된 주제": "sering dipakai = topik yang sering dirujuk dalam 30 hari terakhir",
+ "고른 날에는 맞던 기억이 없어요.": "Tidak ada memori yang berlaku pada hari yang dipilih.",
+ "지금 기억 보기": "Lihat memori saat ini"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

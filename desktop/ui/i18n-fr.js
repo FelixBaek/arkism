@@ -6259,7 +6259,9 @@
  "규칙·주제 요약": "Règles et résumés par sujet",
  "기억은 빼고 설정·규칙·주제 요약만 담아요. 다른 공간을 같은 방식으로 시작할 때 써요.": "Ne contient que les réglages, les règles et les résumés par sujet, sans les souvenirs. Utile pour démarrer un autre espace de la même façon.",
  "로그인 상태": "Connexion",
- "자주 씀 = 최근 30일에 자주 참고된 주제": "utilisé souvent = sujets souvent consultés ces 30 derniers jours"
+ "자주 씀 = 최근 30일에 자주 참고된 주제": "utilisé souvent = sujets souvent consultés ces 30 derniers jours",
+ "고른 날에는 맞던 기억이 없어요.": "Aucun souvenir n’était valable le jour choisi.",
+ "지금 기억 보기": "Voir les souvenirs actuels"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

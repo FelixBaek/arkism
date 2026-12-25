@@ -7556,7 +7556,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "규칙·주제 요약": "Rules and topic summaries",
   "기억은 빼고 설정·규칙·주제 요약만 담아요. 다른 공간을 같은 방식으로 시작할 때 써요.": "Holds the settings, rules and topic summaries, but no memories. Use it to start another space the same way.",
   "로그인 상태": "Sign-in",
-  "자주 씀 = 최근 30일에 자주 참고된 주제": "used often = topics referenced often in the last 30 days" });
+  "자주 씀 = 최근 30일에 자주 참고된 주제": "used often = topics referenced often in the last 30 days",
+  "고른 날에는 맞던 기억이 없어요.": "No memories were valid on the day you picked.",
+  "지금 기억 보기": "Show current memories" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

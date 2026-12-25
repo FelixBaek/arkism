@@ -6259,7 +6259,9 @@
  "규칙·주제 요약": "Quy tắc và tóm tắt chủ đề",
  "기억은 빼고 설정·규칙·주제 요약만 담아요. 다른 공간을 같은 방식으로 시작할 때 써요.": "Chỉ gồm cài đặt, quy tắc và tóm tắt chủ đề, không có ký ức. Dùng khi muốn bắt đầu một không gian khác theo cách tương tự.",
  "로그인 상태": "Đăng nhập",
- "자주 씀 = 최근 30일에 자주 참고된 주제": "dùng nhiều = chủ đề được tham khảo nhiều trong 30 ngày qua"
+ "자주 씀 = 최근 30일에 자주 참고된 주제": "dùng nhiều = chủ đề được tham khảo nhiều trong 30 ngày qua",
+ "고른 날에는 맞던 기억이 없어요.": "Không có ký ức nào đúng vào ngày đã chọn.",
+ "지금 기억 보기": "Xem ký ức hiện tại"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
