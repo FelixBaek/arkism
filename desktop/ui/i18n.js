@@ -1,6 +1,6 @@
 // 화면 언어: 한국어 원문 그대로 두거나 다른 언어로 바꿔 보여 준다.
 // 화면 코드는 한국어 문구를 그대로 쓰고, 다른 언어일 때만 이 파일이 DOM에 들어간 글자를 그 언어 사전(i18n-<code>.js, 언어마다 한 파일)으로 바꾼다.
-// 사전은 모두 같은 모양 { strings, patterns }이고 window.ArkismI18nDicts[code]에 들어간다. 언어 목록은 look.js가 가진다.
+// 사전은 모두 같은 모양 { strings, patterns }(복수형이 있는 언어는 숫자 1 뒤에 쓸 말 one도)이고 window.ArkismI18nDicts[code]에 들어간다. 언어 목록은 look.js가 가진다.
 //   - 정확한 문장 사전 + `{0}` 자리 표시가 있는 패턴(템플릿 문자열에서 뽑음)
 //   - MutationObserver가 새로 그려진 글자·title·placeholder·aria-label을 한 번씩 바꾸고 원문을 기억해 한국어로 되돌릴 수 있다
 //   - data-no-i18n이 붙은 요소 아래(기억 본문·스킬 설명 같은 사용자 데이터)와 code·textarea·편집 칸은 건드리지 않는다
@@ -82,6 +82,17 @@
   function makeTranslator(dict) {
     const { exact, loose, patterns } = compile(dict);
     const cache = new Map();
+    // "Referenced 1 times": after a lone 1 the words take the form listed in the dictionary's `one`, up to the first word
+    // the list does not know ("1 of these skills" stays).
+    const forms = dict.one || {};
+    const agree = (words) => {
+      let known = true;
+      return words.replace(/[^\s]+/g, (w) => { known = known && Object.hasOwn(forms, w); return known ? forms[w] : w; });
+    };
+    const fill = (text, caps) => text.replace(/\{(\d+)\}((?: [\p{L}-]+)*)/gu, (_, i, words) => {
+      const value = caps[Number(i)] ?? "";
+      return value + (value === "1" ? agree(words) : words);
+    });
     // A label pattern that takes several " · " pieces into one place ("작업 {0}" for "작업 규칙 · 5시간 전") only counts
     // when neither another pattern nor the pieces on their own say it. A sentence may hold a name with " · " in it.
     const swallows = (p, m) => !p.sentence && !p.seps.includes(" · ") && m.slice(1).some((c) => c.includes(" · "));
@@ -96,7 +107,7 @@
         p.order.forEach((idx, n) => { caps[idx] = depth < 3 ? whole(m[n + 1], depth + 1) : m[n + 1]; });
         // 번역 못 한 한국어 자리 표시가 남으면: 한 글자짜리 패턴("{0}건")이거나 자리 표시가 " · "로 이어진 여러 말이면 버린다.
         if (caps.some((c) => HANGUL.test(c) && (p.hl < 2 || /\s[·—/]\s|: /.test(c)))) continue;
-        const r = p.en.replace(/\{(\d+)\}/g, (_, i) => caps[Number(i)] ?? "");
+        const r = fill(p.en, caps);
         // 한글이 남으면 다음 패턴도 본다: "{0} · {1}명"보다 조각마다 맞는 패턴이 나을 수 있다.
         if (!HANGUL.test(r)) {
           if (!swallows(p, m)) return r;

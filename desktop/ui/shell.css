@@ -189,7 +189,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
 /* Phone: the rail becomes a slim top line (logo · search · connection) and a tab bar at the bottom, so the page gets
    the whole width. The rail's own boxes step aside (display: contents) and its parts sit on the app's grid. */
 @media (max-width: 760px) {
-  :root.rail-collapsed .app { grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: 56px minmax(0, 1fr) auto; }
+  :root.rail-collapsed .app { grid-template-columns: repeat(8, minmax(0, 1fr)) repeat(2, 1fr); grid-template-rows: 56px minmax(0, 1fr) auto; } /* the last two grow with a long name of 설정 */
   :root.rail-collapsed :is(.sidebar, .rail-foot) { display: contents; }
   :root.rail-collapsed :is(.rail-line, .rail-space, .location-bar) { display: none; }
   :root.rail-collapsed .main { grid-area: 2 / 1 / 3 / -1; }
@@ -202,11 +202,11 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
   :root.rail-collapsed .rail-tool { width: 44px; height: 44px; }
   :root.rail-collapsed .rail-tool .icon { width: 20px; height: 20px; }
 
-  :root.rail-collapsed .sidebar .nav { grid-area: 3 / 1 / 4 / 9; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: visible; }
+  :root.rail-collapsed .sidebar .nav { grid-area: 3 / 1 / 4 / 9; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; overflow: visible; }
   :root.rail-collapsed .sidebar .nav-item[hidden] { display: none; }
-  :root.rail-collapsed .sidebar .rail-settings { grid-area: 3 / 9 / 4 / 11; }
+  :root.rail-collapsed .sidebar .rail-settings { grid-area: 3 / 9 / 4 / 11; min-width: max-content; }
   :root.rail-collapsed .sidebar :is(.nav, .rail-settings) { align-self: stretch; border-top: 1px solid var(--nc-line); background: var(--nc-surface); }
-  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) { position: relative; flex-direction: column; justify-content: center; gap: 4px; width: auto; height: auto; min-height: calc(60px + env(safe-area-inset-bottom)); padding: 0 0 env(safe-area-inset-bottom); border-radius: 0; color: var(--nc-quiet); font: 500 calc(11px * var(--fs, 1))/16px var(--sans); }
+  :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) { position: relative; flex-direction: column; justify-content: center; gap: 4px; width: auto; height: auto; min-height: calc(60px + env(safe-area-inset-bottom)); padding: 0 1px env(safe-area-inset-bottom); border-radius: 0; color: var(--nc-quiet); font: 500 calc(11px * var(--fs, 1))/16px var(--sans); }
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings).active { color: var(--nc-accent); }
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > span { display: block; flex: none; position: static; width: auto; height: auto; clip: auto; }
   :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) > .ln { width: 22px; height: 22px; }

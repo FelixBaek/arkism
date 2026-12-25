@@ -111,7 +111,7 @@ separate from a running Windows product or its native WebView.
 Screen code writes Korean only. `desktop/ui/i18n.js` swaps the text on screen through one dictionary per language,
 `desktop/ui/i18n-<code>.js` (`en`, `ja`, `zh-CN`, `zh-TW`, `es`, `de`, `fr`, `pt`, `vi`, `id`). The picker list lives in
 `look.js` (`ArkismLook.languages`) and the loader list in `i18n.js` (`DICTIONARIES`); `i18n.test.js` keeps the two and the
-files equal. The menu name Home stays English in every language.
+files equal.
 
 `i18n.test.js` fails when a Korean UI string has no entry in a dictionary. After changing Korean text:
 
@@ -132,6 +132,11 @@ Fallback rule:
 - A translation passed with `--apply` replaces the fallback and removes the key from the list. A translation is refused
   when it is empty, still has Korean, or changes the `{0}` placeholders.
 - Keys that English no longer has are removed from the other languages on the next write.
+
+A text counts with one form ("{0} memories"). The languages with plurals (`en`, `de`, `es`, `fr`, `pt`) therefore have a
+hand-written list `one`, the form a word takes after a lone 1 (`"memories": "memory"`). When a new text counts something
+new, add its word there. The words after the number change as far as the list knows them, so an adjective in between needs
+an entry too (`"new": "new"`).
 
 ## Building the desktop app
 
