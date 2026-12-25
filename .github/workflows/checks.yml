@@ -89,7 +89,7 @@ jobs:
       - name: Postgres for tests
         run: tools/ci_postgres.sh
       - name: Vet (Linux, Windows, macOS) and unit + Postgres integration tests (race)
-        # Vet runs alongside the tests; the two slow packages run as parallel test groups (tools/ci_go_test.py).
+        # Vet runs alongside the tests; the slow packages run as parallel test groups (tools/ci_go_test.py).
         run: |
           { go vet ./... && GOOS=windows go vet ./... && GOOS=darwin go vet ./...; } > "$RUNNER_TEMP/vet.log" 2>&1 &
           vet=$!
