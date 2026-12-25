@@ -166,8 +166,11 @@ func modelBudgetRates(model, role string) (int64, int64, bool) {
 	}
 	return 0, 0, false
 }
+
+const budgetCounterPrefix = "mbc_"
+
 func budgetCounterID(scope Scope, period string) string {
-	return "mbc_" + ContentHash(structuredText(scope)+"\n"+period)
+	return budgetCounterPrefix + ContentHash(structuredText(scope)+"\n"+period)
 }
 func budgetCounter(ctx context.Context, tx Tx, scope Scope, period string) (Record, error) {
 	r, e := tx.Get(ctx, "jobs", scope, budgetCounterID(scope, period))

@@ -10,16 +10,16 @@ import (
 var candidateQuotaScope = Scope{WorkspaceID: "101-internal", ProjectID: "candidate-quota"}
 
 // personGenerators name a person instead of a model as the author of a captured text: the app's own
-// add and fix form, the ark:remember command, and a space bundle the person imports or clones, whose
-// records are that person's kept memories and not new writing.
-var personGenerators = []string{"user", "user-command", spaceGenerator.Model}
+// add and fix form, and the ark:remember command.
+var personGenerators = []string{"user", "user-command"}
 
 // aiWritten reports whether the daily limit counts a new candidate. The credential's role decides
 // first: what an agent, a service or a pipeline writes counts whatever its request says. Only a
 // person's credential, which may add candidates without a generator anyway, can name the person as
 // the author; hooks that run on that credential name their model and are counted.
+// A space bundle that a person imports or clones holds memories that person kept, not new writing.
 func aiWritten(role string, in CreateInput) bool {
-	return requiresGenerator(role, "memory_candidates") || in.Generator != nil && !slices.Contains(personGenerators, in.Generator.Model)
+	return requiresGenerator(role, "memory_candidates") || in.Generator != nil && !slices.Contains(personGenerators, in.Generator.Model) && *in.Generator != spaceGenerator
 }
 
 // candidateLimit is the day's limit that applies to a new candidate. What the user ordered to be

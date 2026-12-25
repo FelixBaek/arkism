@@ -337,14 +337,16 @@ type SpaceJob struct {
 	Parts    []string `json:"parts,omitempty" bson:"parts,omitempty"`
 	Template bool     `json:"template" bson:"template"`
 	// DocumentIDs narrows the documents part to these documents.
-	DocumentIDs []string       `json:"document_ids,omitempty" bson:"document_ids,omitempty"`
-	ImportAs    string         `json:"import_as,omitempty" bson:"import_as,omitempty"`
-	Target      *Scope         `json:"target,omitempty" bson:"target,omitempty"`
-	BundleID    string         `json:"bundle_id,omitempty" bson:"bundle_id,omitempty"`
-	Manifest    *SpaceManifest `json:"manifest,omitempty" bson:"manifest,omitempty"`
-	Report      *SpaceReport   `json:"report,omitempty" bson:"report,omitempty"`
-	Error       string         `json:"error,omitempty" bson:"error,omitempty"`
-	FinishedAt  *time.Time     `json:"finished_at,omitempty" bson:"finished_at,omitempty"`
+	DocumentIDs []string `json:"document_ids,omitempty" bson:"document_ids,omitempty"`
+	ImportAs    string   `json:"import_as,omitempty" bson:"import_as,omitempty"`
+	Target      *Scope   `json:"target,omitempty" bson:"target,omitempty"`
+	// NewTarget says that a clone started its target, which then only the caller and the server's own workers may use.
+	NewTarget  bool           `json:"new_target,omitempty" bson:"new_target,omitempty"`
+	BundleID   string         `json:"bundle_id,omitempty" bson:"bundle_id,omitempty"`
+	Manifest   *SpaceManifest `json:"manifest,omitempty" bson:"manifest,omitempty"`
+	Report     *SpaceReport   `json:"report,omitempty" bson:"report,omitempty"`
+	Error      string         `json:"error,omitempty" bson:"error,omitempty"`
+	FinishedAt *time.Time     `json:"finished_at,omitempty" bson:"finished_at,omitempty"`
 	// Bundle is the text older exports kept on the row; a download clears it.
 	Bundle string `json:"-" bson:"bundle,omitempty"`
 }
@@ -886,6 +888,7 @@ func (s *Service) checkSpaceImport(ctx context.Context, scope Scope, in SpaceImp
 
 // CloneSpace copies one space into another (export then import, inside the server).
 // Copies arrive as candidates; approved stays approved only for a human caller who asks.
+// The administrator of the space may also copy it to a project name nobody uses.
 func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in SpaceCloneInput) (SpaceJobView, error) {
 	scope, err := s.resolveSpace(ctx, scope)
 	if err != nil {
@@ -907,6 +910,10 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 		return SpaceJobView{}, err
 	}
 	td, err := s.authorize(ctx, token, "write:memory_candidates", target, "", "")
+	fresh := errors.Is(err, ErrDenied)
+	if fresh {
+		td, err = d, s.freeSpaceName(ctx, scope, target)
+	}
 	if err != nil {
 		return SpaceJobView{}, err
 	}
@@ -915,7 +922,7 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 	if (approved || history) && (d.Role != roleHuman || td.Role != roleHuman) {
 		return SpaceJobView{}, ErrDenied
 	}
-	job := SpaceJob{Kind: spaceJobClone, Include: in.Include, Parts: in.Parts, ImportAs: in.ImportAs, Target: &target, BundleID: "sb_" + ID()}
+	job := SpaceJob{Kind: spaceJobClone, Include: in.Include, Parts: in.Parts, ImportAs: in.ImportAs, Target: &target, NewTarget: fresh, BundleID: "sb_" + ID()}
 	// Lines go straight from the source pages into the target: no bundle is built or held.
 	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
 		now := time.Now().UTC().Truncate(time.Millisecond)
@@ -924,6 +931,12 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 		check.dry = true
 		if _, _, err := check.lines(ctx, spaceSections(export), func(spaceBundleLine) error { return nil }); err != nil {
 			return err
+		}
+		if fresh {
+			var err error
+			if td, err = s.openSpace(ctx, token, d, scope, target); err != nil {
+				return err
+			}
 		}
 		r := s.newSpaceReader(token, d, scope, nil, now)
 		manifest := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: job.BundleID, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx), CreatedAt: now}
@@ -936,6 +949,43 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 		job.Manifest, job.Report = &manifest, &report
 		return err
 	})
+}
+
+// spaceNameStore is the store that can start a space under a project name nobody has a grant for (space_rename_postgres.go).
+type spaceNameStore interface {
+	SpaceNameFree(ctx context.Context, source, target Scope) (bool, error)
+	OpenSpace(ctx context.Context, source, target Scope) error
+}
+
+// freeSpaceName is nil when the caller administers source and nobody uses or used the name of target.
+func (s *Service) freeSpaceName(ctx context.Context, source, target Scope) error {
+	store, ok := s.Repo.(spaceNameStore)
+	if !ok {
+		return ErrDenied
+	}
+	free, err := store.SpaceNameFree(ctx, source, target)
+	if err == nil && !free {
+		err = ErrHandleTaken
+	}
+	return err
+}
+
+// openSpace starts target for a copy of source and returns the caller's grant there.
+func (s *Service) openSpace(ctx context.Context, token string, d Decision, source, target Scope) (Decision, error) {
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		store, ok := tx.(spaceNameStore)
+		if !ok {
+			return ErrUnavailable
+		}
+		if err := store.OpenSpace(ctx, source, target); err != nil {
+			return err
+		}
+		return audit(ctx, tx, target, d.PrincipalID, "open:space", source.ProjectID)
+	})
+	if err != nil {
+		return Decision{}, err
+	}
+	return s.authorize(ctx, token, "write:memory_candidates", target, "", "")
 }
 
 // startSpaceJob stores a queued job and runs it in the background with the caller's request values.

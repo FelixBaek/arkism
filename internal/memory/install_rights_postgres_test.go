@@ -26,7 +26,7 @@ func installedPostgres(t *testing.T) (admin, app *Postgres) {
 		}
 	}
 	database := pgx.Identifier{admin.pool.Config().ConnConfig.Database}.Sanitize()
-	schemaExec(t, admin, strings.ReplaceAll(strings.Join(sql, "\n"), "DATABASE arkism", "DATABASE "+database))
+	schemaExec(t, admin, strings.ReplaceAll(strings.Join(sql, "\n"), `:"DBNAME"`, database))
 	if err = schemaRolePostgres(t, admin, "arkism_init").Init(testCtx); err != nil {
 		t.Fatal(err)
 	}

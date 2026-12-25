@@ -4,230 +4,229 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var errSpaceRenamePreview = errors.New("space rename preview")
+// Pages of a rename: rows and stored bytes read, rewritten and written at a time.
+const (
+	spaceRenamePage      = 500
+	spaceRenamePageBytes = 8 << 20
+)
 
-const spaceRenamePage = 500
+// spaceGrantErr names the refusals of the grant functions (migration 0026).
+func spaceGrantErr(err error) error {
+	var e *pgconn.PgError
+	if errors.As(err, &e) {
+		switch e.Code {
+		case "AKS01":
+			return ErrDenied
+		case "AKS02":
+			return ErrHandleTaken
+		}
+	}
+	return pgErr(err)
+}
 
-// RenameSpace moves one project to a new project id of the same workspace in
+// SpaceNameFree says whether the administrator of source may copy that space to the project name of target.
+func (p *Postgres) SpaceNameFree(ctx context.Context, source, target Scope) (bool, error) {
+	return p.spaceNameFree(ctx, source, target, false)
+}
+
+func (p *Postgres) spaceNameFree(ctx context.Context, source, target Scope, moving bool) (bool, error) {
+	if source.WorkspaceID != target.WorkspaceID {
+		return false, ErrDenied
+	}
+	var free bool
+	err := p.q().QueryRow(ctx, `SELECT arkism.space_name_free($1,$2,$3,$4)`, source.WorkspaceID, source.ProjectID, target.ProjectID, moving).Scan(&free)
+	return free, spaceGrantErr(err)
+}
+
+// OpenSpace gives a free project name the grants a copy of source starts with: the administrator's own and those of the server's workers.
+func (p *Postgres) OpenSpace(ctx context.Context, source, target Scope) error {
+	return p.openSpace(ctx, source, target, false)
+}
+
+func (p *Postgres) openSpace(ctx context.Context, source, target Scope, moving bool) error {
+	if source.WorkspaceID != target.WorkspaceID {
+		return ErrDenied
+	}
+	_, err := p.q().Exec(ctx, `SELECT arkism.open_space($1,$2,$3,$4)`, source.WorkspaceID, source.ProjectID, target.ProjectID, moving)
+	return spaceGrantErr(err)
+}
+
+// spaceRenameLock holds back every write to the tables a rename moves until it commits. A writer then finds no grant for
+// the old name, or, with a snapshot from before, fails and starts again: nothing lands under a name nobody may read.
+const spaceRenameLock = `LOCK TABLE arkism.memory_records, arkism.entities, arkism.relations, arkism.execution_traces, arkism.source_events,
+ arkism.code_repos, arkism.code_symbols, arkism.code_edges, arkism.retrieval_traces, arkism.task_leases, arkism.namespace_keys,
+ arkism.sync_tombstones, arkism.sync_mutations IN SHARE ROW EXCLUSIVE MODE`
+
+// renameSpace moves one project to a new project id of the same workspace in
 // one serializable transaction: memory records (scope columns, payload and doc,
-// remapped ids), the graph, traces and source events, code index, memberships,
-// permissions and decision counts. A preview runs the same transaction and
-// rolls it back, so its counts are exact. The target must be empty and no job
-// of the source may hold a lease. memory_records is locked against writes until
-// the commit, so a running server (POST /v1/spaces/{workspace}/{project}/rename)
-// waits rather than writing to the old name halfway; a write already waiting
-// for the old name lands there after the commit. Tables the connecting role
-// may not update (grants, decision counts) stay with the old name and are
-// listed in Skipped.
-func (p *Postgres) RenameSpace(ctx context.Context, from, to Scope, execute bool) (SpaceRenameReport, error) {
-	from, to = spaceScope(from), spaceScope(to)
-	if !validScope(from) || !validScope(to) || from.WorkspaceID != to.WorkspaceID || from == to {
+// remapped ids), the graph, traces and source events, code index, grants and
+// decision counts. The new name must be free and no job of the source may hold
+// a lease. A running server keeps its writes waiting meanwhile, so a person's
+// rename is refused when it would take long. A preview locks and writes
+// nothing: it counts the same rows.
+func (p *Postgres) renameSpace(ctx context.Context, mv spaceMove, execute bool) (SpaceRenameReport, error) {
+	mv.from, mv.to = spaceScope(mv.from), spaceScope(mv.to)
+	if !validScope(mv.from) || !validScope(mv.to) || mv.from.WorkspaceID != mv.to.WorkspaceID || mv.from == mv.to {
 		return SpaceRenameReport{}, ErrInvalid
 	}
+	if !execute {
+		_, report, err := p.planSpaceRename(ctx, mv)
+		return report, err
+	}
 	var report SpaceRenameReport
-	err := p.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+	err := p.runTransaction(ctx, pgx.Serializable, nil, spaceRenameLock, func(ctx context.Context, tx Tx) error {
 		pg, ok := tx.(*Postgres)
 		if !ok {
 			return ErrUnavailable
 		}
-		report = SpaceRenameReport{From: from, To: to, Executed: execute, Records: map[string]int64{}, Tables: map[string]int64{}}
-		if err := pg.renameSpaceRows(ctx, from, to, &report); err != nil {
+		m, planned, err := pg.planSpaceRename(ctx, mv)
+		if err != nil {
 			return err
 		}
-		if !execute {
-			return errSpaceRenamePreview
+		report = planned
+		if err = pg.moveSpace(ctx, m, slices.Sorted(maps.Keys(report.Records))); err != nil || mv.actor == "" {
+			return err
 		}
-		return nil
+		return audit(ctx, pg, mv.to, mv.actor, "rename:space", mv.from.ProjectID)
 	})
-	if errors.Is(err, errSpaceRenamePreview) {
-		err = nil
+	if err != nil {
+		return SpaceRenameReport{}, err
 	}
-	return report, err
+	report.Executed = true
+	return report, nil
 }
 
-func (p *Postgres) renameSpaceRows(ctx context.Context, from, to Scope, report *SpaceRenameReport) error {
-	// A running server (the HTTP route) waits its writes until the move commits, so none lands under the old name halfway.
-	if _, err := p.q().Exec(ctx, `LOCK TABLE memory_records IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+// planSpaceRename checks that the space can move and works out what moves: the report's counts and the ids that change.
+func (p *Postgres) planSpaceRename(ctx context.Context, mv spaceMove) (*spaceRenamer, SpaceRenameReport, error) {
+	report, err := p.spaceInventory(ctx, mv.from)
+	if err != nil {
+		return nil, SpaceRenameReport{}, err
+	}
+	report.From, report.To = mv.from, mv.to
+	if mv.actor != "" {
+		err = p.checkOnlineRename(ctx, mv.from, report.Records)
+	}
+	if err == nil {
+		err = p.checkSpaceRename(ctx, mv.from, mv.to)
+	}
+	if err != nil {
+		return nil, SpaceRenameReport{}, err
+	}
+	collections := renameOrder(slices.Collect(maps.Keys(report.Records)))
+	subs, err := p.SpaceSubScopes(ctx, mv.from, collections, spaceSubScopeMax+1)
+	if err == nil && len(subs) > spaceSubScopeMax {
+		err = ErrUnavailable
+	}
+	if err != nil {
+		return nil, SpaceRenameReport{}, err
+	}
+	m := newSpaceRenamer(mv, subs)
+	for _, col := range collections {
+		if err = p.eachSpacePage(ctx, mv.from, col, renamePayloads[col], func(page []spaceRow) error { return m.planPage(col, page) }); err != nil {
+			return nil, SpaceRenameReport{}, err
+		}
+	}
+	report.SubScopes, report.IDsRemapped = len(subs), len(m.ids)
+	return m, report, nil
+}
+
+// spaceInventory counts what is kept under a project name; a name with nothing at all is no space.
+func (p *Postgres) spaceInventory(ctx context.Context, space Scope) (SpaceRenameReport, error) {
+	report := SpaceRenameReport{Records: map[string]int64{}, Tables: map[string]int64{}}
+	rows, err := p.q().Query(ctx, `SELECT part, name, n FROM arkism.space_inventory($1,$2)`, space.WorkspaceID, space.ProjectID)
+	if err != nil {
+		return report, spaceGrantErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var part, name string
+		var n int64
+		if err = rows.Scan(&part, &name, &n); err != nil {
+			return report, ErrUnavailable
+		}
+		if part == "record" {
+			report.Records[name] = n
+		} else {
+			report.Tables[name] = n
+		}
+	}
+	if err = rows.Err(); err == nil && len(report.Records)+len(report.Tables) == 0 {
+		return report, ErrNotFound
+	}
+	return report, spaceGrantErr(err)
+}
+
+// checkOnlineRename refuses a space whose move would hold back a running server's writes for long.
+func (p *Postgres) checkOnlineRename(ctx context.Context, space Scope, records map[string]int64) error {
+	n, size := records[colMemories]*(spaceRenameMemoryRecords-1), int64(0)
+	for _, count := range records {
+		n += count
+	}
+	if n > spaceRenameOnlineRecords {
+		return errSpaceTooLarge
+	}
+	err := p.q().QueryRow(ctx, `SELECT COALESCE(sum(octet_length(payload)),0) FROM memory_records WHERE collection=ANY($1) AND workspace_id=$2 AND project_id=$3`,
+		slices.Collect(maps.Keys(records)), space.WorkspaceID, space.ProjectID).Scan(&size)
+	if err != nil {
 		return pgErr(err)
 	}
-	if err := p.checkSpaceRename(ctx, from, to); err != nil {
-		return err
+	if size > spaceRenameOnlineBytes {
+		return errSpaceTooLarge
 	}
-	subs, err := p.SpaceSubScopes(ctx, from, nil, spaceSubScopeMax+1)
+	return nil
+}
+
+// checkSpaceRename refuses a name in use and a source with a leased job.
+func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
+	free, err := p.spaceNameFree(ctx, from, to, true)
 	if err != nil {
 		return err
 	}
-	if len(subs) > spaceSubScopeMax {
-		return ErrUnavailable
+	if !free {
+		return ErrHandleTaken
 	}
-	report.SubScopes = len(subs)
-	m := newSpaceRenamer(from, to, subs)
-	if err = p.planSpaceRename(ctx, from, m); err != nil {
-		return err
-	}
-	report.IDsRemapped = len(m.ids)
-	if err = p.moveSpaceTables(ctx, from, to, m, report); err != nil {
-		return err
-	}
-	return p.moveSpaceRecords(ctx, from, m, report)
-}
-
-// checkSpaceRename refuses a target with any row and a source with a leased job.
-func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
-	var used, leased bool
-	err := p.q().QueryRow(ctx, `SELECT
- EXISTS (SELECT 1 FROM memory_records WHERE workspace_id=$1 AND project_id=$2)
- OR EXISTS (SELECT 1 FROM entities WHERE organization_id=$1 AND project_id=$2)
- OR EXISTS (SELECT 1 FROM execution_traces WHERE organization_id=$1 AND project_id=$2)
- OR EXISTS (SELECT 1 FROM code_repos WHERE organization_id=$1 AND project_id=$2)
- OR EXISTS (SELECT 1 FROM project_memberships WHERE organization_id=$1 AND project_id=$2)
- OR EXISTS (SELECT 1 FROM decision_daily_counts WHERE workspace_id=$1 AND project_id=$2),
- EXISTS (SELECT 1 FROM memory_records WHERE collection=$4 AND workspace_id=$1 AND project_id=$3 AND lease_until > now())`,
-		to.WorkspaceID, to.ProjectID, from.ProjectID, colJobs).Scan(&used, &leased)
-	switch {
-	case err != nil:
+	var leased bool
+	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND lease_until > now())`,
+		colJobs, from.WorkspaceID, from.ProjectID).Scan(&leased)
+	if err != nil {
 		return pgErr(err)
-	case used || leased:
+	}
+	if leased {
 		return ErrConflict
 	}
 	return nil
 }
 
-// planSpaceRename reads every record of the space once and maps the ids whose formula it knows.
-func (p *Postgres) planSpaceRename(ctx context.Context, from Scope, m *spaceRenamer) error {
-	links := []Record{}
-	for col, id := "", ""; ; {
-		rows, err := p.q().Query(ctx, `SELECT collection, id, payload FROM memory_records WHERE workspace_id=$1 AND project_id=$2 AND (collection,id) > ($3,$4) ORDER BY collection, id LIMIT $5`,
-			from.WorkspaceID, from.ProjectID, col, id, spaceRenamePage)
-		if err != nil {
-			return pgErr(err)
-		}
-		n := 0
-		for rows.Next() {
-			var payload []byte
-			if err = rows.Scan(&col, &id, &payload); err != nil {
-				rows.Close()
-				return ErrUnavailable
-			}
-			n++
-			r, err := pgDecode(payload)
-			if err != nil {
-				rows.Close()
-				return err
-			}
-			if col == colWikiLinks && r.Wiki != nil && r.Wiki.Link != nil {
-				links = append(links, Record{ID: r.ID, Scope: r.Scope, Wiki: &WikiRecord{Link: r.Wiki.Link}})
-				continue
-			}
-			m.plan(col, r)
-		}
-		rows.Close()
-		if err = rows.Err(); err != nil {
-			return pgErr(err)
-		}
-		if n < spaceRenamePage {
-			break
-		}
-	}
-	for _, l := range links {
-		m.planLink(l)
-	}
-	return nil
+// spaceRow is one stored record of the space being renamed.
+type spaceRow struct {
+	scope   Scope
+	id      string
+	payload []byte
 }
 
-// moveSpaceTables moves the rows outside memory_records. Parent and child of
-// each foreign key move in one statement, so the keys hold at its end.
-func (p *Postgres) moveSpaceTables(ctx context.Context, from, to Scope, m *spaceRenamer, report *SpaceRenameReport) error {
-	// An OAuth grant names its space; a renamed space ends the grants instead of moving them (migration 0018).
-	if n, err := p.revokeOAuthSpace(ctx, from); err != nil {
-		return err
-	} else if n > 0 {
-		report.Tables["oauth_grants"] = n
-	}
-	// An API key names its space; a renamed space ends its keys instead of moving them (migration 0019).
-	if n, err := p.revokeAPIKeySpace(ctx, from); err != nil {
-		return err
-	} else if n > 0 {
-		report.Tables["api_keys"] = n
-	}
-	olds, news := make([]string, 0, len(m.ids)), make([]string, 0, len(m.ids))
-	for o, n := range m.ids {
-		olds, news = append(olds, o), append(news, n)
-	}
-	if _, err := p.q().Exec(ctx, `CREATE TEMP TABLE space_rename_ids (old text PRIMARY KEY, new text NOT NULL) ON COMMIT DROP`); err != nil {
-		return pgErr(err)
-	}
-	if _, err := p.q().Exec(ctx, `INSERT INTO space_rename_ids SELECT * FROM unnest($1::text[], $2::text[])`, olds, news); err != nil {
-		return pgErr(err)
-	}
-	statements := []struct {
-		names []string
-		sql   string
-	}{
-		{[]string{"entities", "relations"}, `WITH e AS (UPDATE entities SET project_id=$3, external_id=COALESCE((SELECT new FROM space_rename_ids WHERE old=external_id), external_id) WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- r AS (UPDATE relations SET project_id=$3, source_id=COALESCE((SELECT new FROM space_rename_ids WHERE old=source_id), source_id), target_id=COALESCE((SELECT new FROM space_rename_ids WHERE old=target_id), target_id),
- metadata=COALESCE((SELECT jsonb_set(metadata,'{evidence,id}',to_jsonb(new)) FROM space_rename_ids WHERE old=metadata->'evidence'->>'id'), metadata) WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM e), (SELECT count(*) FROM r)`},
-		{[]string{"execution_traces", "source_events"}, `WITH t AS (UPDATE execution_traces SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- s AS (UPDATE source_events SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM t), (SELECT count(*) FROM s)`},
-		{[]string{"code_repos", "code_symbols", "code_edges"}, `WITH r AS (UPDATE code_repos SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- s AS (UPDATE code_symbols SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- e AS (UPDATE code_edges SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM r), (SELECT count(*) FROM s), (SELECT count(*) FROM e)`},
-		{[]string{"project_memberships", "principal_permissions"}, `WITH m AS (UPDATE project_memberships SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1),
- x AS (UPDATE principal_permissions SET project_id=$3 WHERE organization_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM m), (SELECT count(*) FROM x)`},
-		{[]string{"decision_daily_counts"}, `WITH d AS (UPDATE decision_daily_counts SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM d`},
-		{[]string{"retrieval_traces"}, `WITH t AS (UPDATE retrieval_traces SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
-		{[]string{"task_leases"}, `WITH t AS (UPDATE task_leases SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM t`},
-		{[]string{"namespace_keys"}, `WITH k AS (UPDATE namespace_keys SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1) SELECT count(*) FROM k`},
-		{[]string{"sync_tombstones", "sync_mutations"}, `WITH t AS (UPDATE sync_tombstones SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1),
- m AS (UPDATE sync_mutations SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2 RETURNING 1)
- SELECT (SELECT count(*) FROM t), (SELECT count(*) FROM m)`},
-	}
-	for _, st := range statements {
-		// The server's own role may not write grants or decision counts; those stay with the old name and are reported.
-		var writable bool
-		if err := p.q().QueryRow(ctx, `SELECT bool_and(has_table_privilege(t,'UPDATE')) FROM unnest($1::text[]) t`, st.names).Scan(&writable); err != nil {
-			return pgErr(err)
-		}
-		if !writable {
-			report.Skipped = append(report.Skipped, st.names...)
-			continue
-		}
-		counts := make([]int64, len(st.names))
-		dest := make([]any, len(counts))
-		for i := range counts {
-			dest[i] = &counts[i]
-		}
-		if err := p.q().QueryRow(ctx, st.sql, from.WorkspaceID, from.ProjectID, to.ProjectID).Scan(dest...); err != nil {
-			return pgErr(err)
-		}
-		for i, name := range st.names {
-			report.Tables[name] = counts[i]
-		}
-	}
-	return nil
-}
-
-// moveSpaceRecords rewrites the records page by page; a moved row leaves the source, so each page starts over.
-func (p *Postgres) moveSpaceRecords(ctx context.Context, from Scope, m *spaceRenamer, report *SpaceRenameReport) error {
-	type row struct {
-		col, id string
-		payload []byte
-	}
+// eachSpacePage visits a collection of the space in index order, page after page. A visit may move its rows out of the space.
+func (p *Postgres) eachSpacePage(ctx context.Context, space Scope, col string, payload bool, visit func([]spaceRow) error) error {
+	after := spaceRow{}
 	for {
-		rows, err := p.q().Query(ctx, `SELECT collection, id, payload FROM memory_records WHERE workspace_id=$1 AND project_id=$2 ORDER BY collection, id LIMIT $3`, from.WorkspaceID, from.ProjectID, spaceRenamePage)
+		rows, err := p.q().Query(ctx, `SELECT user_id, agent_id, id, payload FROM (
+ SELECT user_id, agent_id, id, payload, sum(octet_length(payload)) OVER (ORDER BY user_id, agent_id, id ROWS UNBOUNDED PRECEDING)-octet_length(payload) AS before
+ FROM (SELECT user_id, agent_id, id, CASE WHEN $4 THEN payload ELSE ''::bytea END AS payload FROM memory_records
+  WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND (user_id,agent_id,id) > ($5,$6,$7) ORDER BY user_id, agent_id, id LIMIT $8) r) s
+WHERE before < $9 ORDER BY user_id, agent_id, id`, col, space.WorkspaceID, space.ProjectID, payload, after.scope.UserID, after.scope.AgentID, after.id, spaceRenamePage, spaceRenamePageBytes)
 		if err != nil {
 			return pgErr(err)
 		}
-		page := []row{}
+		page := []spaceRow{}
 		for rows.Next() {
-			var r row
-			if err = rows.Scan(&r.col, &r.id, &r.payload); err != nil {
+			r := spaceRow{scope: space}
+			if err = rows.Scan(&r.scope.UserID, &r.scope.AgentID, &r.id, &r.payload); err != nil {
 				rows.Close()
 				return ErrUnavailable
 			}
@@ -237,36 +236,83 @@ func (p *Postgres) moveSpaceRecords(ctx context.Context, from Scope, m *spaceRen
 		if err = rows.Err(); err != nil {
 			return pgErr(err)
 		}
-		for _, r := range page {
-			if err = p.moveSpaceRecord(ctx, m, r.col, r.id, r.payload); err != nil {
-				return err
-			}
-			report.Records[r.col]++
-		}
-		if len(page) < spaceRenamePage {
+		if len(page) == 0 {
 			return nil
 		}
+		if err = visit(page); err != nil {
+			return err
+		}
+		after = page[len(page)-1]
 	}
 }
 
-func (p *Postgres) moveSpaceRecord(ctx context.Context, m *spaceRenamer, col, id string, payload []byte) error {
-	b, err := m.rewrite(payload)
-	if err != nil {
+// moveSpace gives the new name the old one's grants, moves every row, and closes the old name, which refuses a rename that left one behind.
+func (p *Postgres) moveSpace(ctx context.Context, m *spaceRenamer, collections []string) error {
+	if err := p.openSpace(ctx, m.from, m.to, true); err != nil {
 		return err
 	}
-	rec, err := pgDecode(b)
-	newID := m.id(id)
-	if err != nil || rec.ID != newID || rec.Scope.ProjectID != m.to {
-		return ErrUnavailable // a document whose own scope or id did not follow: stop before half a space moves
-	}
-	if b, err = p.resealRenamed(ctx, id, rec, b); err != nil {
+	if err := p.moveSpaceTables(ctx, m); err != nil {
 		return err
 	}
-	tag, err := p.q().Exec(ctx, `UPDATE memory_records SET id=$3, project_id=$4, payload=$5, doc=$6 WHERE collection=$1 AND id=$2`, col, id, newID, m.to, b, storageDoc(b))
+	for _, col := range collections {
+		if err := p.eachSpacePage(ctx, m.from, col, true, func(page []spaceRow) error { return p.moveSpaceRecords(ctx, m, col, page) }); err != nil {
+			return err
+		}
+	}
+	_, err := p.q().Exec(ctx, `SELECT arkism.close_space($1,$2,$3)`, m.from.WorkspaceID, m.from.ProjectID, m.to.ProjectID)
+	return spaceGrantErr(err)
+}
+
+// moveSpaceTables moves the rows outside memory_records. Parent and child of
+// each foreign key move in one statement, so the keys hold at its end.
+func (p *Postgres) moveSpaceTables(ctx context.Context, m *spaceRenamer) error {
+	if _, err := p.q().Exec(ctx, `WITH e AS (UPDATE entities SET project_id=$3, external_id=COALESCE($4::jsonb->>external_id, external_id) WHERE organization_id=$1 AND project_id=$2)
+UPDATE relations SET project_id=$3, source_id=COALESCE($4::jsonb->>source_id, source_id), target_id=COALESCE($4::jsonb->>target_id, target_id),
+ metadata=CASE WHEN $4::jsonb ? (metadata->'evidence'->>'id') THEN jsonb_set(metadata, '{evidence,id}', $4::jsonb->(metadata->'evidence'->>'id')) ELSE metadata END
+WHERE organization_id=$1 AND project_id=$2`, m.from.WorkspaceID, m.from.ProjectID, m.to.ProjectID, m.ids); err != nil {
+		return pgErr(err)
+	}
+	for _, sql := range []string{
+		`WITH t AS (UPDATE execution_traces SET project_id=$3 WHERE organization_id=$1 AND project_id=$2)
+UPDATE source_events SET project_id=$3 WHERE organization_id=$1 AND project_id=$2`,
+		`WITH r AS (UPDATE code_repos SET project_id=$3 WHERE organization_id=$1 AND project_id=$2), s AS (UPDATE code_symbols SET project_id=$3 WHERE organization_id=$1 AND project_id=$2)
+UPDATE code_edges SET project_id=$3 WHERE organization_id=$1 AND project_id=$2`,
+		`UPDATE retrieval_traces SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2`,
+		`UPDATE task_leases SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2`,
+		`UPDATE namespace_keys SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2`,
+		`UPDATE sync_tombstones SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2`,
+		`UPDATE sync_mutations SET project_id=$3 WHERE workspace_id=$1 AND project_id=$2`,
+	} {
+		if _, err := p.q().Exec(ctx, sql, m.from.WorkspaceID, m.from.ProjectID, m.to.ProjectID); err != nil {
+			return pgErr(err)
+		}
+	}
+	return nil
+}
+
+// moveSpaceRecords rewrites one page of records under the new name.
+func (p *Postgres) moveSpaceRecords(ctx context.Context, m *spaceRenamer, col string, page []spaceRow) error {
+	olds, news, payloads, docs := make([]string, len(page)), make([]string, len(page)), make([][]byte, len(page)), make([]string, len(page))
+	for i, r := range page {
+		b, err := m.move(col, r.payload)
+		if err != nil {
+			return err
+		}
+		rec, err := pgDecode(b)
+		if err != nil || rec.ID != m.id(r.id) || spaceScope(rec.Scope) != m.to {
+			return ErrUnavailable // a document whose own scope or id did not follow: stop before half a space moves
+		}
+		if b, err = p.resealRenamed(ctx, r.id, rec, b); err != nil {
+			return err
+		}
+		olds[i], news[i], payloads[i], docs[i] = r.id, rec.ID, b, string(storageDoc(b))
+	}
+	tag, err := p.q().Exec(ctx, `UPDATE memory_records r SET id=x.new, project_id=$2, payload=x.payload, doc=x.doc::jsonb
+FROM unnest($3::text[],$4::text[],$5::bytea[],$6::text[]) AS x(old,new,payload,doc) WHERE r.collection=$1 AND r.id=x.old`, col, m.to.ProjectID, olds, news, payloads, docs)
 	if err != nil {
 		return pgErr(err)
 	}
-	if tag.RowsAffected() != 1 {
+	if tag.RowsAffected() != int64(len(page)) {
 		return ErrConflict
 	}
 	return nil

@@ -192,7 +192,7 @@ remain supported.
 | `--semantic-index create\|drop` | Create or drop the optional pgvector index (`MEMORY_SEMANTIC_RETRIEVAL=1`) |
 | `--reindex` | Queue embedding jobs for records the current embedder has not indexed, then exit |
 | `--space-repair preview\|execute --space workspace/project` | Repair one space's derived state, then print a JSON report: observations whose cited memories are gone or retired (execute marks them stale, as a live delete would), rules copied from a memory that was permanently deleted (execute deletes them), and bundle text older exports left on job rows (execute clears it). Run `preview` first; it changes nothing |
-| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. The target must be empty and no job of the space may hold a lease. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, source receipts and consultations keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat |
+| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. If anything stops it, nothing has changed and it exits non-zero without a report. The new name must be free (no rows, nobody else's grant) and no job of the space may be running. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Kept conversations, webhook secrets and connector grants are encrypted for the name of their space and are sealed again, so run it with the server's `MEMORY_SESSION_ARCHIVE_KEY` and, where the server has them, `MEMORY_WEBHOOK_KEY` and `MEMORY_CONNECTOR_KEY`; a missing or wrong key refuses the rename. OAuth grants and API keys of the old name end. A big space takes long (roughly five minutes per million small records, more with many memories) and needs free disk space of about twice its size. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, the receipts of sources, captures and consultations, and skill versions keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat. Messenger destinations stay under the old name |
 | `--collect-blobs` | Check the whole file folder with the worker's settings, remove files nothing points to and the leftovers of broken uploads, then print the counts as JSON. The worker already removes, within an hour, the files of what was deleted, so this is only needed after a crash or a restore. With object storage it removes every object of the bucket (or prefix) that this database does not know, so [never let two servers use one](backup-restore.md#restore) |
 | `--privacy-backup-expiry TIME` | Tell the server the time (RFC 3339) of the oldest backup you still keep: deletions that finished before it are completed. Prints how many as JSON and exits; uses `MEMORY_WORKER_TOKEN`. See [Old archives and finished deletions](backup-restore.md#old-archives-and-finished-deletions) |
 | `--rewrap-keys` | Schema owner (the `arkism_init` connection; any other role is refused): re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero. See [Encrypted spaces](#encrypted-spaces) for a rotation |
@@ -787,7 +787,11 @@ wiki. What a person approves and how is described in
     traces without their text) is only for people; an uploaded bundle's history
     is never written, and only a clone inside the server copies it. A clone
     reads the whole space once before it writes, so one that cannot read it
-    leaves nothing behind. An import or a clone that stops later keeps what it
+    leaves nothing behind. An administrator of the space can copy it to a
+    project name that nobody uses: the copy starts that space with their own
+    grants and those of the server's workers (`new_target` in the job), and
+    other people and agents get theirs from
+    [`memory-principal`](principal-tokens.md). An import or a clone that stops later keeps what it
     stored, says how much in the job's `report`, and the same one again adds
     only the rest. `as_template` takes the
     settings and definitions of any bundle into a space without settings.
@@ -842,11 +846,14 @@ wiki. What a person approves and how is described in
 22. **Space rename.** `memoryd --space-rename preview|execute --from
     workspace/project --to workspace/project2` moves a space to a new project
     id offline (see the command table). Nothing changes until an administrator
-    runs it. A person can also rename from the Spaces screen
-    (`POST /v1/spaces/{workspace}/{project}/rename`, preview first); that runs
-    the same move under the person's own database permissions, so memberships,
-    permissions and decision counts, which the app role may not update, stay
-    under the old name and are listed in `skipped`. Use the command for those.
+    runs it. An administrator of the space (`--users '*'`) can also rename it in
+    the app (`POST /v1/spaces/{workspace}/{project}/rename`, preview first):
+    the same move, with everyone's grants. The new name needs no grant, and a
+    name that is in use, or that a deleted space still has its record under, is
+    refused. Every write of the server waits for the move, so the app moves up
+    to 30,000 records (a memory counts ten) and 64 MiB; use the command for
+    more. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
+    id.
 24. **Space delete.** A person (never an agent) can delete a space with
     everything in it (`DELETE /v1/spaces/{workspace}/{project}?confirm=<project>`,
     or several at once with `POST /v1/spaces/delete`), or clear only its

@@ -721,7 +721,7 @@ class ArkismClient(BaseClient):
         return self.request("DELETE", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/memories", query, None)
 
     def post_v1_spaces_by_workspace_by_project_rename(self, workspace, project, body=None):
-        """POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (human principals only, write:space_configs on both names)"""
+        """POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (its administrator only: a human principal with write:space_configs and as_user:*)"""
         return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/rename", None, body)
 
     def get_v1_spaces_by_workspace_by_project_config(self, workspace, project):

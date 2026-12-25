@@ -26,7 +26,7 @@ func (s *Service) searchPublicationTransaction(ctx context.Context, scope Scope,
 		return s.Repo.Transaction(ctx, fn)
 	}
 	gate := publicationGate{scope: scope, configured: s.DynamicsLoad.configured(scope)}
-	return p.runTransaction(ctx, pgx.Serializable, &gate, fn)
+	return p.runTransaction(ctx, pgx.Serializable, &gate, "", fn)
 }
 
 func searchPublicationKey(scope Scope) (int64, error) {

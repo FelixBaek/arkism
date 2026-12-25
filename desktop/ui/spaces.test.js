@@ -56,9 +56,9 @@ test("exportLines tells what a file holds and what it lacks; leftOut names a los
 });
 
 let typed; // what the person types into a typed confirm: undefined = the exact match, null = 취소
-function setup({ role = "human", revision = 2, aliases = ["front", "web"], report = { imported: 2, candidates: 2 }, job: extra = {}, failed = null, tauri = null, refuse = null } = {}) {
-  const state = { view: "settings", settingsTab: "space", server: "s", scope: { workspace_id: "w", project_id: "p" }, caps: { actions: role === "human" ? {} : { review_decide: false } } };
-  const sent = [], asks = [], went = [], saved = [], options = [];
+function setup({ role = "human", mode = "remote", project = "p", revision = 2, aliases = ["front", "web"], report = { imported: 2, candidates: 2 }, job: extra = {}, tables = {}, failed = null, tauri = null, refuse = null } = {}) {
+  const state = { view: "settings", settingsTab: "space", mode, server: "s", scope: { workspace_id: "w", project_id: project }, caps: { actions: role === "human" ? {} : { review_decide: false } } };
+  const sent = [], asks = [], went = [], saved = [], options = [], opened = [], notices = [];
   globalThis.ask = async (m) => { asks.push(m); return true; };
   globalThis.askText = async () => "새 이름";
   globalThis.askTyped = async (m, match) => { asks.push(m); return typed === null ? false : typed ?? match; };
@@ -70,10 +70,10 @@ function setup({ role = "human", revision = 2, aliases = ["front", "web"], repor
       sent.push([o.method, path, body]);
       if (path.startsWith("/v1/spaces/delete?")) return { results: body.spaces.map((x) => x.project_id === "busy" ? { project_id: x.project_id, error: "revision_conflict" } : { project_id: x.project_id, report: { deleted: { memories: 3 } } }) };
       if (path.includes("/memories?confirm=")) return { workspace_id: "w", project_id: path.split("/")[4], deleted: { memories: 3, memory_candidates: 1 } };
-      if (path.endsWith("/rename")) return { records: { memories: 12, wiki_pages: 2 }, skipped: body.execute ? ["project_memberships"] : [], executed: body.execute };
+      if (path.endsWith("/rename")) return { records: { memories: 12, wiki_pages: 2 }, tables, executed: body.execute };
       return path.endsWith("/clone") || path.endsWith("/export") || path.includes("/import") ? { id: "j1", state: "queued" } : {};
     }
-    if (path === "/v1/spaces/w/p/config") return { revision, config: { display_name: "기본", aliases } };
+    if (/^\/v1\/spaces\/w\/[^/]+\/config$/.test(path)) return { revision, config: { display_name: "기본", aliases } };
     if (path.startsWith("/v1/files/memories/documents?")) return { items: [{ id: "fd1", label: "plan.pdf" }, { id: "fd2", label: "memo.md" }] };
     if (path.startsWith("/v1/spaces/exports/j1/download?")) return new Uint8Array([123, 125]);
     if (path.startsWith("/v1/spaces/template-schema")) return { "x-format": "arkism.space", "x-format-version": 1 };
@@ -86,11 +86,12 @@ function setup({ role = "human", revision = 2, aliases = ["front", "web"], repor
   let box = h.el("div");
   const draw = () => { box = h.el("div"); box.append(...ui.groups(kit)); };
   const files = [], limits = [];
-  const ui = S({ state, ...h, request, query: (o = {}) => new URLSearchParams({ workspace_id: "w", project_id: "p", ...o }).toString(), notice() {}, render: draw, go: (...to) => went.push(to),
+  const ui = S({ state, ...h, request, query: (o = {}) => new URLSearchParams({ workspace_id: "w", project_id: "p", ...o }).toString(), notice: (line) => notices.push(line), render: draw,
+    openSpace: async (id, renamed) => { opened.push([id, !!renamed]); if (refuse?.[0] === "open") throw refuse[1]; state.scope = { ...state.scope, project_id: id }; draw(); }, go: (...to) => went.push(to),
     pickFile: async (accept, max, tooBig, read) => { limits.push(max); const f = files.shift(); if (f === "too big") { tooBig(); return null; } return f ? read({ size: f.length, text: async () => f }) : null; },
     saveFile: (...file) => saved.push(file), tauri, spaceJob: async (kind, job) => { if (failed) throw Object.assign(new Error(failed.error), { job: failed }); return { ...job, state: "done", report, ...extra }; } });
   draw();
-  return { state, sent, asks, files, went, saved, options, limits, get box() { return box; }, press: async (label) => { const b = dom.buttons(box, label)[0]; assert.ok(b, label); assert.ok(!b.disabled, `${label} enabled`); b.click(); await dom.flush(); await dom.flush(); await dom.flush(); } };
+  return { state, sent, asks, files, went, saved, options, opened, notices, limits, get box() { return box; }, press: async (label) => { const b = dom.buttons(box, label)[0]; assert.ok(b, label); assert.ok(!b.disabled, `${label} enabled`); b.click(); await dom.flush(); await dom.flush(); await dom.flush(); } };
 }
 
 test("the list shows every space with its count, the current one as accent text; the name and 대표 별칭 change with a person's writes", async () => {
@@ -191,10 +192,51 @@ test("the project id changes after a preview and a confirm, through the rename r
   await t.press("미리 보기");
   assert.deepEqual(t.sent.at(-1), ["POST", "/v1/spaces/w/p/rename", { project_id: "p2", execute: false }]);
   assert.match(t.box.textContent, /기록 14개가 ‘p2’로 옮겨져요/);
+  assert.doesNotMatch(t.box.textContent, /새로 만들어야/);
   await t.press("ID 바꾸기");
-  assert.match(t.asks.at(-1), /‘p’에서 ‘p2’로/);
+  assert.match(t.asks.at(-1), /‘p’에서 ‘p2’로/); assert.match(t.asks.at(-1), /서버 설정\(ARKISM_PROJECT\)도/);
   assert.deepEqual(t.sent.at(-1), ["POST", "/v1/spaces/w/p/rename", { project_id: "p2", execute: true }]);
-  assert.match(t.box.textContent, /프로젝트 ID를 ‘p2’로 바꿨어요/); assert.match(t.box.textContent, /서버 관리자가 옮겨야/);
+  assert.deepEqual(t.opened, [["p2", true]], "the app goes on under the new id");
+  assert.match(t.notices.at(-1), /프로젝트 ID를 ‘p2’로 바꿨어요.*서버 설정\(ARKISM_PROJECT\)도 ‘p2’로 바꿔 주세요/);
+  assert.doesNotMatch(t.box.textContent, /기록 14개가/, "the preview is gone");
+});
+
+const typeID = (t, id) => { const input = t.box.querySelectorAll("input").find((n) => n.getAttribute("aria-label") === "새 프로젝트 ID"); input.value = id; input.dispatchEvent(new dom.Event("input")); };
+
+test("a rename says which connections end, and why the server refused it", async () => {
+  const t = setup({ tables: { api_keys: 1, oauth_grants: 2, project_memberships: 3 } }); await dom.flush(); await dom.flush();
+  typeID(t, "p2"); await t.press("미리 보기");
+  assert.match(t.box.textContent, /API 키 1개는 새로 만들어야 해요/); assert.match(t.box.textContent, /연결한 앱 2개는 다시 연결해야 해요/);
+  for (const [code, said] of [["access_denied", /'as_user:\*' 권한을/], ["handle_taken", /쓰고 있거나 전에 쓴 ID예요/], ["revision_conflict", /작업이 돌고 있어요/], ["space_too_large", /memoryd --space-rename/], ["space_sealed", /암호화 키 설정을/], ["invalid_request", /쓸 수 없는 ID예요/]]) {
+    const no = setup({ refuse: ["/rename", new Error(code)] }); await dom.flush(); await dom.flush();
+    typeID(no, "p2"); await no.press("미리 보기");
+    assert.match(no.box.querySelectorAll(".sp-answer.warn")[0]?.textContent || "", said, code);
+    assert.equal(dom.buttons(no.box, "ID 바꾸기").length, 0, code);
+  }
+  const home = setup({ mode: "local", project: "default" }), copy = setup({ mode: "local", project: "orbit" }); await dom.flush(); await dom.flush();
+  assert.equal(dom.buttons(home.box, "미리 보기").length, 0, "the server on this PC is always opened as this project");
+  assert.equal(dom.buttons(copy.box, "미리 보기").length, 1);
+});
+
+test("another space opens from the list, and a copy from its answer, which says who can use a new space", async () => {
+  const t = setup({ job: { new_target: true } }); await dom.flush(); await dom.flush();
+  assert.equal(dom.buttons(t.box, "열기").length, 2, "every space but the one in use");
+  await t.press("열기");
+  assert.deepEqual(t.opened, [["orbit", false]]); assert.match(t.notices.at(-1), /‘orbit’ 공간을 열었어요/);
+  const input = t.box.querySelectorAll("input").find((n) => n.getAttribute("aria-label") === "새 프로젝트 이름");
+  input.value = "orbit-copy"; input.dispatchEvent(new dom.Event("input"));
+  await t.press("복제하기");
+  assert.match(t.box.textContent, /새 공간은 지금 이 계정만 쓸 수 있어요/);
+  await t.press("복제한 공간 열기");
+  assert.deepEqual(t.opened.at(-1), ["orbit-copy", false]);
+  const taken = setup({ refuse: ["/clone", new Error("handle_taken")] }); await dom.flush(); await dom.flush();
+  const name = taken.box.querySelectorAll("input").find((n) => n.getAttribute("aria-label") === "새 프로젝트 이름");
+  name.value = "orbit"; name.dispatchEvent(new dom.Event("input"));
+  await taken.press("복제하기");
+  assert.match(taken.box.textContent, /이미 있는 공간인데 이 계정으로는 쓸 수 없어요/);
+  const closed = setup({ refuse: ["open", new Error("access_denied")] }); await dom.flush(); await dom.flush();
+  await closed.press("열기");
+  assert.match(closed.box.textContent, /이 일을 할 권한이 없어요/); assert.equal(closed.notices.length, 0);
 });
 
 test("자세히 · 문서: export the memories with only the picked documents; an import carries the document conflict choice", async () => {

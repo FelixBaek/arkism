@@ -1617,7 +1617,7 @@ export class ArkismClient {
   deleteV1SpacesByWorkspaceByProjectMemories(workspace: string, project: string, query: { "confirm": string; "kind"?: string }): Promise<unknown> {
     return this.request("DELETE", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/memories`, query, undefined);
   }
-  /** POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (human principals only, write:space_configs on both names) */
+  /** POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (its administrator only: a human principal with write:space_configs and as_user:*) */
   postV1SpacesByWorkspaceByProjectRename(workspace: string, project: string, body: (WireRequestSpaceRenameInput)): Promise<unknown> {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/rename`, undefined, body);
   }
