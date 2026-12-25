@@ -85,7 +85,7 @@ func browseMemory(args map[string]any) (any, error) {
 	for _, raw := range items {
 		reviewedOnly(kind, asMap(raw))
 	}
-	out := host.Obj{{Key: "kind", Value: kind}, {Key: "items", Value: items}, {Key: "next_cursor", Value: getOr(res, nextKey, "")}}
+	out := browseList(kind, items, getOr(res, nextKey, ""))
 	if truncated, ok := res["truncated"].(bool); ok {
 		out = append(out, host.KV{Key: "truncated", Value: truncated}) // knowledge sources stop at a bounded scan
 	}
@@ -355,3 +355,15 @@ func browseLabels(args map[string]any, kind string) (string, error) {
 
 // browseCursorMax holds the server's cursors: some encode a full record id and the filters they belong to.
 const browseCursorMax = 2048
+
+// browseList is one page of rows; the scope they share is named once.
+func browseList(kind string, items []any, next any) host.Obj {
+	out := host.Obj{{Key: "kind", Value: kind}, {Key: "items", Value: items}, {Key: "next_cursor", Value: next}}
+	if kind == "spaces" { // there the scope is the row
+		return out
+	}
+	if scope := compactRows(items); scope != nil {
+		out = append(out, host.KV{Key: "scope", Value: scope})
+	}
+	return out
+}

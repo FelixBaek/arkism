@@ -1364,6 +1364,7 @@ func recallSearch(q string, isStr bool, relatedTo any, project string, opts map[
 func recallShape(found []any) ([]any, error) {
 	memories := []any{}
 	cwd, _ := os.Getwd()
+	compactRows(found)
 	for _, raw := range found {
 		m, ok := raw.(map[string]any)
 		if !ok {
