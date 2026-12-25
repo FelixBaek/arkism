@@ -739,6 +739,35 @@ func TestConfirmedCLIFailureRecordsLimitWithoutRawError(t *testing.T) {
 	}
 }
 
+// The reason a CLI reports in its event stream counts, not what it happens to write on stderr beside it.
+func TestLimitReportedAsAnEventIsRecorded(t *testing.T) {
+	const limit = "You've hit your usage limit. Try again at 3pm."
+	for model, stream := range map[string]string{
+		"opus": budgetEvent(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": limit}),
+		"gpt-6.1-sol": budgetEvent(map[string]any{"type": "error", "message": limit}) +
+			budgetEvent(map[string]any{"type": "turn.failed", "error": map[string]any{"message": limit}}),
+	} {
+		recorded := 0
+		patch(t, &host.AccountsRecordLimit, func(map[string]any, string, string, float64) error { recorded++; return nil })
+		patch(t, &spawnCLI, func([]string, string, string, map[string]string, time.Duration, string) (string, string, int, error) {
+			return stream, "Reading prompt from stdin...", 1, nil
+		})
+		for profile, want := range map[string]string{"": "exit_1: " + limit, "backup": "quota_exhausted"} {
+			var login map[string]any
+			if profile != "" {
+				login = map[string]any{"id": profile}
+			}
+			res, err := spawnNode(nil, row(t, model), model, "low", "synthetic", "", "", "read", t.TempDir(), nil, login, time.Second, time.Now())
+			if err != nil || res["ok"] != false || res["error"] != want {
+				t.Fatal(model, profile, res, err)
+			}
+		}
+		if recorded != 1 {
+			t.Fatal(model, "limit recorded", recorded)
+		}
+	}
+}
+
 func TestSuccessfulLimitWordsAndUnrelatedFailureDoNotRecord(t *testing.T) {
 	profile := map[string]any{"cli": "claude", "config_dir": "/synthetic/other", "id": "backup"}
 	patch(t, &host.AccountsChoose, func(string, string, string, string, string, []string) (map[string]any, string) { return profile, "" })
@@ -748,7 +777,7 @@ func TestSuccessfulLimitWordsAndUnrelatedFailureDoNotRecord(t *testing.T) {
 		code     int
 	}{{"HTTP 429: Session limit reached; You've hit your limit", "HTTP 429", 0},
 		{"quota and session limit diagnostics", "ordinary error 1429", 1},
-		{"HTTP 429", "task: HTTP 429\ncommand output: usage limit reached\nERROR: invalid working directory", 1},
+		{"the log says HTTP 429", "task: HTTP 429\ncommand output: usage limit reached\nERROR: invalid working directory", 1},
 		{"", "explain HTTP 429 failure", 1}} {
 		res, _, _ := runWith(t, map[string]any{"model": "opus", "task": "synthetic", "access": "read"}, p.out, p.err, p.code)
 		if res["ok"] != (p.code == 0) || res["output"] != p.out {

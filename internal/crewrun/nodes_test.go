@@ -134,7 +134,7 @@ func TestObservationActualCollaborationDeterministicSchedule(t *testing.T) {
 		ctx, o := runtimeTestContext()
 		e := observationProcessEngine()
 		config := map[string]string{"workers": `[{"name":"a"},{"name":"b"}]`, "concurrency": "2"}
-		result, err := e.runCollab(ctx, config, aiSpec{Model: "good", Task: "synthetic cooperation"}, 5*time.Second, 0, nil, "")
+		result, err := e.runCollab(ctx, config, aiSpec{Model: "good", Task: "synthetic cooperation"}, "", 5*time.Second, 0, nil, "")
 		if err != nil || result.out.(map[string]any)["output"] != "local-fake" {
 			t.Fatal("collaboration result changed", err)
 		}

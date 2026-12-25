@@ -34,7 +34,8 @@ import (
 // of the input by path).
 //
 //	start, schedule, webhook  pass the trigger input through.
-//	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), effort
+//	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), fallback_model
+//	           (default the workflow's; does the step when the model fails, if the step only reads), effort
 //	           (default medium), persona (persona record id), instructions, goal (template, default "{{input}}"),
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
@@ -59,7 +60,8 @@ import (
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
-//	           port "approve" or "reject"; output {approved, note}.
+//	           port "approve" or "reject"; output {approved, note}. After an approval the next step gets what
+//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}}; after a refusal only those two.
 //	condition  expr (see EvalCondition). Port "yes" or "no"; output is the input.
 //	merge      output is an object keyed by source node id.
 //	loop       path (to a list in the input; empty means the input itself), concurrency (1-16, default 1).
@@ -76,7 +78,8 @@ import (
 //
 // Shared state: any template (not code, expr or control keys) may also read {{trigger}} / {{trigger.a.b}} (the run's
 // input) and {{nodes.<id>}} / {{nodes.<id>.a.b}} (a finished node's output), not
-// only what the incoming edges hand over. A node not done yet reads as empty.
+// only what the incoming edges hand over. A node not done yet reads as empty. In an AI or expert step only goal,
+// prompt and cwd are templates: text from outside never picks a model, a skill or the instructions.
 func (e *Engine) execute(ctx context.Context, x *runExec, n Node, input any) (res result, err error) {
 	defer func() {
 		if err == nil && x.item.Crew.Research != nil {
@@ -226,20 +229,7 @@ func (x *runExec) shared(c map[string]string) map[string]string {
 			out = maps.Clone(c)
 		}
 		out[k] = sharedRe.ReplaceAllStringFunc(v, func(m string) string {
-			path := splitPath(sharedRe.FindStringSubmatch(m)[1])
-			x.mu.Lock()
-			defer x.mu.Unlock()
-			if path[0] == "trigger" {
-				return textOf(walkPath(decodeStored(x.run.State.Input), path[1:]))
-			}
-			if len(path) < 2 {
-				return ""
-			}
-			st := x.state(path[1])
-			if st == nil || st.Status != "done" {
-				return ""
-			}
-			return textOf(walkPath(decodeStored(st.Output), path[2:]))
+			return x.sharedText(sharedRe.FindStringSubmatch(m)[1])
 		})
 	}
 	if out == nil {
@@ -248,7 +238,37 @@ func (x *runExec) shared(c map[string]string) map[string]string {
 	return out
 }
 
+// sharedText is one shared value as text: trigger… is the run's input, nodes.<id>… a finished node's output.
+func (x *runExec) sharedText(name string) string {
+	path := splitPath(name)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if path[0] == "trigger" {
+		return textOf(walkPath(decodeStored(x.run.State.Input), path[1:]))
+	}
+	if len(path) < 2 {
+		return ""
+	}
+	st := x.state(path[1])
+	if st == nil || st.Status != "done" {
+		return ""
+	}
+	return textOf(walkPath(decodeStored(st.Output), path[2:]))
+}
+
+// fill is shared and render in one pass over a template, so a value from outside that looks like a placeholder
+// itself stays text.
+func (x *runExec) fill(tpl string, input any) string {
+	return fillRe.ReplaceAllStringFunc(tpl, func(m string) string {
+		if sharedRe.MatchString(m) {
+			return x.sharedText(sharedRe.FindStringSubmatch(m)[1])
+		}
+		return render(m, input)
+	})
+}
+
 var tmplRe = regexp.MustCompile(`\{\{\s*(input|in(?:\.[^}\s]+)?)\s*\}\}`)
+var fillRe = regexp.MustCompile(sharedRe.String() + "|" + tmplRe.String())
 
 func render(tpl string, input any) string {
 	return tmplRe.ReplaceAllStringFunc(tpl, func(m string) string {
@@ -262,17 +282,15 @@ func render(tpl string, input any) string {
 
 // taskText fills a step's goal: written in plain words with no {{input}}, the previous step's result is added after it,
 // so nobody has to place variables by hand.
-func taskText(tpl string, input any) string {
+func (x *runExec) taskText(tpl string, input any) string {
 	if strings.TrimSpace(tpl) == "" {
-		return render("{{input}}", input)
+		return textOf(input)
 	}
-	if tmplRe.MatchString(tpl) {
-		return render(tpl, input)
+	task := x.fill(tpl, input)
+	if prev := strings.TrimSpace(textOf(input)); prev != "" && !tmplRe.MatchString(tpl) {
+		task += "\n\nInput from the previous step:\n" + prev
 	}
-	if prev := strings.TrimSpace(textOf(input)); prev != "" {
-		return tpl + "\n\nInput from the previous step:\n" + prev
-	}
-	return tpl
+	return task
 }
 
 func durationOr(s string, def time.Duration) time.Duration {
@@ -357,7 +375,8 @@ type aiSpec struct {
 	Once         bool                           `json:"once"`
 	Research     bool                           `json:"research,omitempty"` // compact fallback only; saved multi-model research keeps its own calls
 	Skills       []string                       `json:"skills,omitempty"`   // hub skill ids the runner puts into the instructions
-	// Origin tags the runner's routing call (meetings: kind, meeting_id, team_id, agent_id, trigger).
+	// Origin says what the call works for, so usage and money limits count it: kind, workflow_id, run_id, node_id,
+	// agent_id and trigger for a run's step; kind, meeting_id, team_id, agent_id and trigger for a meeting's turn.
 	Origin map[string]string `json:"origin,omitempty"`
 	// Backend sends the step to that agent-runner connection instead of a local CLI; Run then names the step
 	// (kind, id, key, workflow_id, step_id, expert_id). key stays the same when an interrupted step is resumed.
@@ -619,14 +638,14 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		return result{}, err
 	}
 	s := aiSpec{Model: cmp.Or(c["model"], x.item.Crew.Model, e.DefaultModel), Effort: cmp.Or(c["effort"], "medium"), Instructions: instr,
-		CWD: expandHome(render(c["cwd"], input)), Access: c["access"], Once: n.Type == "ai_once", Research: c["validator"] == "research-v1", Skills: skillList(c["skills"])}
+		CWD: expandHome(x.fill(c["cwd"], input)), Access: c["access"], Once: n.Type == "ai_once", Research: c["validator"] == "research-v1", Skills: skillList(c["skills"])}
 	if err := checkFlowAI(ctx, s, c["backend"]); err != nil {
 		return result{}, err
 	}
 	limit := durationOr(c["timeout"], 20*time.Minute)
-	s.Task = taskText(c["goal"], input)
+	s.Task = x.taskText(c["goal"], input)
 	if s.Once {
-		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), taskText(c["prompt"], input)
+		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), x.taskText(c["prompt"], input)
 	}
 	retries := intIn(c["retries"], 0, 3, 0)
 	ports, def := x.ports(n.ID), ""
@@ -642,11 +661,16 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d", x.run.ID, n.ID, x.state(n.ID).Runs),
 			"workflow_id": x.item.ID, "step_id": n.ID, "expert_id": c["expert"]}
 	}
+	s.Origin = x.origin(ctx, n)
+	if wait := x.askBudget(ctx, n, s); wait != nil {
+		return result{wait: wait}, nil
+	}
+	fallback := cmp.Or(c["fallback_model"], x.item.Crew.FallbackModel)
 	if !s.Once && c["collab"] == "on" {
-		return e.runCollab(ctx, c, s, limit, retries, ports, def)
+		return e.runCollab(ctx, c, s, fallback, limit, retries, ports, def)
 	}
 	s.Task += routeAsk(ports)
-	res, err := e.callWithFallback(ctx, s, c["fallback_model"], limit, retries)
+	res, err := e.callWithFallback(ctx, s, fallback, limit, retries)
 	if err != nil {
 		return result{trace: res.Backend}, err
 	}
@@ -673,7 +697,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			return result{}, err
 		}
 	}
-	return result{out: out, port: port, tokens: res.tokens(), trace: res.Backend}, nil
+	return result{out: out, port: port, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
 }
 
 type collabWorker struct {
@@ -692,7 +716,7 @@ type collabResult struct {
 }
 
 // runCollab plans with one short call, runs the workers, and sums up.
-func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, limit time.Duration, retries int, ports []string, def string) (result, error) {
+func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, fallback string, limit time.Duration, retries int, ports []string, def string) (result, error) {
 	var workers []collabWorker
 	if json.Unmarshal([]byte(c["workers"]), &workers) != nil || len(workers) == 0 {
 		return result{}, failf("bad_config", "협업에는 workers(JSON 배열)가 필요해요")
@@ -706,7 +730,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	plan.Once, plan.Skills = true, nil // splitting the work needs no skill bodies
 	plan.Task = fmt.Sprintf("다음 일을 최대 %d개 하위 작업으로 나눠 JSON 배열로만 답해: [{\"worker\":\"<워커 이름>\",\"task\":\"…\"}]\n워커: %s\n\n%s",
 		most, strings.Join(names, ", "), s.Task)
-	planned, err := e.callAI(withCallLabel(ctx, "plan"), plan, limit, retries)
+	planned, err := e.callWithFallback(withCallLabel(ctx, "plan"), plan, fallback, limit, retries)
 	if err != nil {
 		return result{}, err
 	}
@@ -725,6 +749,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	subs = subs[:min(len(subs), most)]
 	results := make([]collabResult, len(subs))
 	callErrors := make([]error, len(subs))
+	costs := make([]float64, len(subs))
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
 	for k, sub := range subs {
@@ -736,7 +761,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 		}
 		ws := s
 		ws.Model, ws.Instructions, ws.Task = cmp.Or(w.Model, s.Model), joinText(w.Instructions, fenceOf(c)), sub.Task
-		ws.Skills = mergeSkills(s.Skills, w.skills)
+		ws.Skills, ws.Origin = mergeSkills(s.Skills, w.skills), originFor(s.Origin, w.Expert)
 		if flowContext(ctx) {
 			ws.Instructions = joinText(s.Instructions, ws.Instructions)
 		}
@@ -745,9 +770,10 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res, err := e.callAI(withCallLabel(ctx, fmt.Sprintf("worker%d", k)), ws, limit, retries)
+			res, err := e.callWithFallback(withCallLabel(ctx, fmt.Sprintf("worker%d", k)), ws, fallback, limit, retries)
 			callErrors[k] = err
 			used.Add(res.tokens())
+			costs[k] = res.cost()
 			out := res.Output
 			if err != nil {
 				out = errText(err)
@@ -762,7 +788,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	done, _ := json.Marshal(results)
 	synth := s
 	synth.Task = s.Task + "\n\n하위 작업 결과(자료):\n" + string(done) + routeAsk(ports)
-	res, err := e.callAI(withCallLabel(ctx, "synthesis"), synth, limit, retries)
+	res, err := e.callWithFallback(withCallLabel(ctx, "synthesis"), synth, fallback, limit, retries)
 	if err != nil {
 		return result{}, err
 	}
@@ -771,7 +797,11 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	if res.Rules != "" {
 		out["rules"] = res.Rules
 	}
-	return result{out: out, port: port, tokens: used.Load() + res.tokens()}, nil
+	cost := planned.cost() + res.cost()
+	for _, c := range costs {
+		cost += c
+	}
+	return result{out: out, port: port, tokens: used.Load() + res.tokens(), cost: cost}, nil
 }
 
 // skillList reads a node's "skills" config: hub skill ids separated by commas or new lines.
@@ -822,6 +852,9 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 		cx := &runExec{e: e, run: got}
 		if err := cx.finish(ctx, "failed", "subflow_waiting: 다른 워크플로우가 부른 실행은 기다릴 수 없어요", ""); err != nil {
 			return nil, err
+		}
+		if w := got.State.Waiting; w != nil && w.Kind == "budget" {
+			return nil, failf("subflow_waiting", "%s이(가) 예산 확인을 기다리다 멈췄어요: %s", it.Crew.Name, w.Question)
 		}
 		return nil, failf("subflow_waiting", "%s이(가) 기다리는 단계(승인·기다리기·콜백)에서 멈췄어요", it.Crew.Name)
 	}
@@ -997,7 +1030,11 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 	}
 	conc, _ := strconv.Atoi(n.Config["concurrency"])
 	conc = max(1, min(conc, 16))
-	results := make([]any, len(items))
+	if wait := x.askBudget(ctx, body, aiSpec{}); wait != nil {
+		return result{wait: wait}, nil
+	}
+	ctx = context.WithValue(ctx, budgetAskedKey{}, true)
+	done := make([]result, len(items))
 	errs := make([]error, len(items))
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
@@ -1007,12 +1044,14 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			r, err := e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
-			results[i], errs[i] = r.out, err
+			done[i], errs[i] = e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
 		}()
 	}
 	wg.Wait()
+	results := make([]any, len(items))
+	res := result{out: results, also: map[string]any{body.ID: results}}
 	for i, err := range errs {
+		results[i], res.tokens, res.cost = done[i].out, res.tokens+done[i].tokens, res.cost+done[i].cost
 		if err != nil {
 			if flowCallControl(err) {
 				return result{}, err
@@ -1020,7 +1059,7 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 			return result{}, failf("loop_item", "item %d: %s", i, errText(err))
 		}
 	}
-	return result{out: results, also: map[string]any{body.ID: results}}, nil
+	return res, nil
 }
 
 func expandHome(p string) string {

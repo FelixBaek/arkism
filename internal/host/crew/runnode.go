@@ -4,6 +4,7 @@ package crew
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -261,12 +262,7 @@ var limitLine = regexp.MustCompile(`(?i)^(?:error[: ]+)?(?:HTTP(?:/\d(?:\.\d)?)?
 
 // subscriptionLimit: CLI stderr includes task and tool transcripts; only its final diagnostic is inspected.
 func subscriptionLimit(text string) bool {
-	lines := pySplitlines(strings.TrimSpace(text))
-	line := ""
-	if len(lines) > 0 {
-		line = strings.TrimSpace(lines[len(lines)-1])
-	}
-	return limitLine.MatchString(line)
+	return limitLine.MatchString(lastLine(text))
 }
 
 func stringList(v any) []string {
@@ -622,13 +618,11 @@ func spawnNode(spec map[string]any, row host.CLI, model, effort, task, own, skil
 		}
 		return result(false, "", model, effort, row.Name, started, "timeout"), nil
 	}
-	var answered bool
-	out, answered = readCLIAnswerFile(outFile, out)
+	out = readCLIAnswerFile(outFile, out)
 	observeSpawnEstimate(observation, instructions, task, out, model)
-	calls.responseStarted = calls.responseStarted || answered
-	errText := cliExitError(code, out, errOut, model, profile, env)
+	errText := cliExitError(code, out, cmp.Or(calls.problem, errOut), model, profile, env)
 	if eventErr := cliEventError(counted, calls, failedStream, code); eventErr != "" && errText != "quota_exhausted" {
-		errText = eventErr
+		errText = clipRunes(redact(eventErr, env), 200)
 	}
 	if errText == "quota_exhausted" {
 		out = ""
@@ -636,15 +630,15 @@ func spawnNode(spec map[string]any, row host.CLI, model, effort, task, own, skil
 	return result(errText == "", redact(strings.TrimSpace(out), env), model, effort, row.Name, started, errText), nil
 }
 
-func readCLIAnswerFile(path, fallback string) (string, bool) {
+func readCLIAnswerFile(path, fallback string) string {
 	if path == "" {
-		return fallback, false
+		return fallback
 	}
 	defer unlink(path)
 	if raw, err := os.ReadFile(path); err == nil && len(raw) > 0 {
-		return newlines(string(raw)), true
+		return newlines(string(raw))
 	}
-	return fallback, false
+	return fallback
 }
 
 func cliExitError(code int, out, errOut, model string, profile map[string]any, env map[string]string) string {
@@ -659,12 +653,7 @@ func cliExitError(code int, out, errOut, model string, profile map[string]any, e
 		_ = host.AccountsRecordLimit(profile, host.AgentsState, model, -1)
 		return "quota_exhausted"
 	}
-	lines := pySplitlines(strings.TrimSpace(text))
-	last := ""
-	if len(lines) > 0 {
-		last = lines[len(lines)-1]
-	}
-	return fmt.Sprintf("exit_%d: ", code) + clipRunes(redact(last, env), 200)
+	return fmt.Sprintf("exit_%d: ", code) + clipRunes(redact(lastLine(text), env), 200)
 }
 
 // runNodeFn is runNode (a fake in tests).
