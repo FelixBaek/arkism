@@ -2,6 +2,7 @@
 // Explicit module dependency entry. The browser source entry and esbuild use the same graph.
 import "./ask.js";
 import "./keep.js";
+import "./failure.js";
 import "./model-pick.js";
 import "./ssh-trust.js";
 import "./text-diff.js";

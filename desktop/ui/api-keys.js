@@ -77,9 +77,20 @@ window.ArkismApiKeys = (() => {
     return s;
   }
 
+  // A refused key in the words of the field that is wrong. detail names it (apiKeyInputError); it is never shown.
+  function refusal(e, user, own) {
+    const code = e?.code, field = String(e?.detail || "").split(":")[0];
+    if (code === "api_key_limit") return { text: "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요." };
+    if (code === "invalid_request" && field === "name") return { field, text: "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요." };
+    if (code === "invalid_request" && field === "scope.user_id") return { field: "user", text: "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요." };
+    if (code === "access_denied") return user && user !== own ? { field: "user", text: "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요." } : { text: "API 키는 이 공간의 주인만 만들 수 있어요." };
+    return { text: `키를 만들지 못했어요 (${globalThis.ArkismFailure.words(e)}).` };
+  }
+
   // 키 만들기: name, access, expiry and the user scope, by default the screen's own (a key without one finds only
-  // memories saved without a user). Resolves with the form values or null.
-  function askCreate(scope) {
+  // memories saved without a user). send() makes the key while the form is still open, so a refusal keeps what was typed.
+  // Resolves with the key or "".
+  function askCreate(scope, send) {
     return new Promise((resolve) => {
       const { dlg, form } = dialog("API 키 만들기");
       const name = document.createElement("input");
@@ -91,15 +102,31 @@ window.ArkismApiKeys = (() => {
       user.maxLength = 128;
       user.value = scope.user_id || "";
       user.placeholder = "비우면 사용자 없이 저장한 기억만";
-      form.append(field("이름", name), field("권한", access), field("만료", days), field("사용자 범위", user));
+      const err = document.createElement("p");
+      err.className = "form-error";
+      err.setAttribute("role", "alert");
+      form.append(field("이름", name), field("권한", access), field("만료", days), field("사용자 범위", user), err);
       const row = document.createElement("div");
       row.className = "cn-confirm-btns";
       const mk = (label, value, cls) => { const b = document.createElement("button"); b.type = "submit"; b.value = value; b.className = cls; b.textContent = label; return b; };
-      row.append(mk("취소", "cancel", "btn"), mk("만들기", "ok", "btn primary"));
+      const ok = mk("만들기", "ok", "btn primary");
+      row.append(mk("취소", "cancel", "btn"), ok);
       form.append(row);
-      let answer = "cancel";
-      form.addEventListener("submit", (e) => { answer = /** @type {HTMLButtonElement | null} */ (e.submitter)?.value || "ok"; });
-      dlg.addEventListener("close", () => resolve(answer === "ok" ? { name: name.value, access: access.value, days: days.value, user: user.value } : null));
+      let key = "", sending = null;
+      const wrong = (w) => { err.textContent = w.text; (w.field === "name" ? name : w.field === "user" ? user : ok).focus(); };
+      form.addEventListener("submit", (e) => {
+        if (/** @type {HTMLButtonElement | null} */ (e.submitter)?.value === "cancel") return;
+        e.preventDefault();
+        if (ok.disabled) return;
+        err.textContent = "";
+        const made = body({ name: name.value, access: access.value, days: days.value, user: user.value }, scope);
+        if (made.error) { wrong({ field: "name", text: made.error }); return; }
+        ok.disabled = true;
+        sending = send(made.body).then((r) => { key = r.key; }, (x) => refusal(x, user.value.trim(), scope.user_id))
+          .then((refused) => { ok.disabled = false; if (refused) wrong(refused); else dlg.close(); });
+      });
+      // Closed while the server still makes the key: it exists then, so it is shown all the same.
+      dlg.addEventListener("close", () => { void Promise.resolve(sending).then(() => resolve(key)); });
       document.body.append(dlg);
       dlg.showModal();
       name.focus();
@@ -149,8 +176,6 @@ window.ArkismApiKeys = (() => {
     const { el, button, group, request, query, notice } = ctx;
     const g = group("연결된 앱 · API 키");
     const list = el("div", "ak-list");
-    const out = el("p", "pg-hint");
-    out.setAttribute("role", "status");
     const deps = { el, button };
     async function load() {
       try {
@@ -173,22 +198,14 @@ window.ArkismApiKeys = (() => {
       await load();
     }
     async function create() {
-      const form = await askCreate(ctx.scope());
-      if (!form) return;
-      const made = body(form, ctx.scope());
-      if (made.error) { out.textContent = made.error; return; }
-      try {
-        const r = await request("/v1/api-keys", { method: "POST", body: JSON.stringify(made.body) });
-        out.textContent = "";
-        await showOnce(r.key, copyText);
-      } catch (e) {
-        out.textContent = e?.code === "api_key_limit" ? "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요." : "키를 만들지 못했어요.";
-      }
+      const key = await askCreate(ctx.scope(), (made) => request("/v1/api-keys", { method: "POST", body: JSON.stringify(made) }));
+      if (!key) return;
+      await showOnce(key, copyText);
       await load();
     }
     const acts = el("div", "pg-actions");
     acts.append(button("키 만들기", "primary", null, create));
-    g.append(list, out, acts);
+    g.append(list, acts);
     void load();
     return g;
   }

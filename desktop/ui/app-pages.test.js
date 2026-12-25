@@ -535,17 +535,17 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   await settings("advanced");
 
   blobs = [];
-  await press("PC 설정 내보내기", side());
+  await press("화면 설정 내보내기", side());
   assert.match(notice(), /설정 파일 다운로드를 시작했어요/);
   nextFile = file(await blobs[0].text());
   const reloads = app.window._reloaded || 0;
-  await press("PC 설정 가져오기", side()); await app.settle(700);
+  await press("화면 설정 가져오기", side()); await app.settle(700);
   assert.ok(app.window._reloaded > reloads);
   nextFile = file("{}");
-  await press("PC 설정 가져오기", side());
+  await press("화면 설정 가져오기", side());
   assert.match(notice(), /가져오지 못했어요/);
   nextFile = file("{}", 2 * 1048576); // too big: nothing happens
-  await press("PC 설정 가져오기", side());
+  await press("화면 설정 가져오기", side());
   for (const [out, inn, said] of [["기억 정리 설정 내보내기", "기억 정리 설정 가져오기", /기억 정리 설정을 가져왔어요/], ["스킬 제안 내보내기", "스킬 제안 가져오기", /스킬 제안 초안 \d+개를 가져왔어요/]]) {
     blobs = [];
     await press(out, side());

@@ -14,6 +14,7 @@ globalThis.localStorage = {
   setItem: (k, v) => { if (storageBroken) throw new Error("quota"); store.set(k, String(v)); },
   removeItem: (k) => store.delete(k)
 };
+require("./failure.js");
 require("./memory-management.js");
 require("./privacy.js");
 
@@ -56,7 +57,7 @@ test("expiry picks post the chosen time and report each failure without locking 
   assert.equal(t.calls.at(-1).body.expires_at, null);
   assert.equal(t.notices.at(-1), "만료일을 지웠어요. 계속 써요.");
   const again = fresh();
-  for (const [code, want] of [["revision_conflict", /그새 바뀐/], ["access_denied", /바꿀 수 없어요/], ["boom", /\(boom\)/]]) {
+  for (const [code, want] of [["revision_conflict", /그새 바뀐/], ["access_denied", /바꿀 수 없어요/], ["boom", /만료일을 바꾸지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; btn(again, "1주").click(); await dom.flush();
     assert.match(t.notices.at(-1), want);
     assert.ok(again.querySelectorAll("button, input").every((b) => !b.disabled));
@@ -118,7 +119,7 @@ test("a memory without sources is deleted directly and errors are explained", as
   btn(danger, "영구 삭제").click(); await dom.flush();
   assert.equal(t.calls[0].opts.method, "DELETE");
   assert.equal(t.calls[0].path, "/v1/memories/m2");
-  for (const [code, want] of [["access_denied", /지울 수 없어요/], ["revision_conflict", /진행 중/], ["not_found", /이미 지워졌/], ["odd", /\(odd\)/]]) {
+  for (const [code, want] of [["access_denied", /지울 수 없어요/], ["revision_conflict", /진행 중/], ["not_found", /이미 지워졌/], ["odd", /지우지 못했어요 \(알 수 없는 문제가 생겼어요\)/]]) {
     fail = code; answers = [true, true];
     btn(danger, "영구 삭제").click(); await dom.flush();
     assert.match(t.notices.at(-1), want);

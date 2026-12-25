@@ -16,7 +16,7 @@ const all = (n, pred, out = []) => { if (n && typeof n !== "string") { if (pred(
 const button = (label, cls, icon, on) => ({ ...node("button", cls, label), on });
 
 function load(over = {}) {
-  const sandbox = { window: { ask: async () => true, ...over.window }, document: over.document, navigator: {}, Intl, globalThis: {} };
+  const sandbox = { window: { ask: async () => true, ...over.window }, document: over.document, navigator: {}, Intl, globalThis: { ArkismFailure: require("./failure.js") } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "api-keys.js"), "utf8"), sandbox);
   return sandbox.window.ArkismApiKeys;
 }
@@ -102,12 +102,52 @@ test("a new key gets the screen's own user, so it finds the memories the owner s
   const make = async (fill) => {
     const done = all(g, (x) => x.tag === "button" && x.textContent === "키 만들기")[0].on();
     const [name, user] = document.querySelectorAll("dialog input"); fill(name, user);
-    document.querySelector("dialog form").requestSubmit(); document.querySelector("dialog").close();
+    document.querySelector("dialog form").requestSubmit();
     await dom.flush(); document.querySelector("dialog").close(); await done; // the key, shown once
   };
   await make((name, user) => { name.value = "비서"; assert.equal(user.value, "management:owner"); });
   await make((name, user) => { name.value = "공용"; user.value = ""; assert.match(user.placeholder, /사용자 없이 저장한 기억만/); });
   assert.deepEqual(sent.map((b) => b.scope), [{ workspace_id: "w", project_id: "p", user_id: "management:owner" }, { workspace_id: "w", project_id: "p" }]);
+});
+
+test("a refused key keeps the form open with everything typed, and says which field is wrong", async () => {
+  const dom = require("./testdata/fake-dom.cjs"), { document } = dom.install();
+  const K = load({ document }), own = "management:owner";
+  let refuse = null, sent = 0;
+  const request = async (url, opts = {}) => {
+    if (opts.method !== "POST") return { items: [] };
+    sent++;
+    if (refuse) throw Object.assign(new Error(refuse.code), refuse);
+    return { key: "ark_x" };
+  };
+  const g = K.section({ el: node, button, group: () => node("section"), request, query: () => "", notice() {}, scope: () => ({ workspace_id: "w", project_id: "p", user_id: own }) });
+  const done = all(g, (x) => x.tag === "button" && x.textContent === "키 만들기")[0].on();
+  const dlg = document.querySelector("dialog"), [name, user] = dlg.querySelectorAll("input"), err = dlg.querySelector(".form-error");
+  const submit = async () => { dlg.querySelector("form").requestSubmit(); await dom.flush(); assert.ok(dlg.isConnected, "the form stays open"); return err.textContent; };
+  assert.equal(await submit(), "이름을 넣어 주세요.");
+  assert.equal(sent, 0);
+  assert.equal(document.activeElement, name);
+  name.value = "비서"; user.value = "alice bob";
+  refuse = { code: "access_denied", status: 403 };
+  assert.match(await submit(), /이 계정이 맡은 사용자가 아니에요/);
+  assert.equal(document.activeElement, user);
+  user.value = own;
+  assert.equal(await submit(), "API 키는 이 공간의 주인만 만들 수 있어요.");
+  refuse = { code: "invalid_request", status: 400, detail: "name: 1 to 80 plain characters, not a key or password" };
+  assert.match(await submit(), /^이름은 80자 안의 보통 글자로/);
+  assert.equal(document.activeElement, name);
+  refuse = { code: "invalid_request", status: 400, detail: "scope.user_id: at most 128 bytes with no space around it" };
+  assert.match(await submit(), /^사용자 범위가 너무 길거나/);
+  refuse = { code: "api_key_limit", status: 409 };
+  assert.match(await submit(), /키가 너무 많아요/);
+  refuse = { code: "server_unreachable", status: 0 };
+  assert.equal(await submit(), "키를 만들지 못했어요 (서버에 닿지 못했어요).");
+  assert.deepEqual([name.value, user.value], ["비서", own], "nothing typed is lost");
+  refuse = null;
+  dlg.querySelector("form").requestSubmit(); await dom.flush();
+  assert.ok(!dlg.isConnected);
+  assert.match(document.querySelector("dialog").textContent, /키를 지금 복사해 두세요/);
+  document.querySelector("dialog").close(); await done;
 });
 
 test("no left accent bar on the key rows", () => {

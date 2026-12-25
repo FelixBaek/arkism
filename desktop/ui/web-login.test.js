@@ -8,7 +8,7 @@ const { boot, startPreview } = require("./testdata/app-harness.js");
 
 const realFetch = globalThis.fetch;
 const sent = [];
-let app, pages, preview;
+let app, pages, preview, away = false;
 test.before(async () => {
   preview = await startPreview();
   app = await boot({
@@ -21,6 +21,7 @@ test.before(async () => {
       env.window.fetch = (url, init) => {
         const auth = init?.headers?.Authorization || "";
         sent.push([url, auth]);
+        if (away) return Promise.reject(new TypeError("Failed to fetch"));
         if (auth === "Bearer wrong") return Promise.resolve(new Response("{\"error\":\"unauthorized\"}", { status: 401 }));
         return realFetch(url, init);
       };
@@ -65,6 +66,13 @@ test("a token the server rejects is not kept anywhere", async () => {
   assert.equal(pages.state.token, "");
 });
 
+test("a server that does not answer is said in words, with no raw browser text", async () => {
+  away = true;
+  await signIn("good-token");
+  away = false;
+  assert.match(app.$("#unlock-error").textContent, /^서버 연결이 끊겼어요\. 서버 주소와 네트워크를 확인하세요\.$/);
+});
+
 test("a good token signs in to this origin, lives in sessionStorage only, and 연결 끊기 forgets it", async () => {
   const user = app.$("#ssh-form").querySelectorAll("details input").at(-1);
   assert.equal(user.placeholder, "management:owner");
@@ -78,11 +86,33 @@ test("a good token signs in to this origin, lives in sessionStorage only, and �
   assert.equal(app.window.sessionStorage.getItem("arkism.webToken"), "good-token");
   assert.ok(!localValues().some((v) => String(v).includes("good-token")), "the token never reaches localStorage");
   assert.equal(pages.state.scope.user_id, "project-owner");
+  const card = () => app.dom.text(app.$("#status-list"));
+  assert.match(card(), /로그인\s*로그인됨/);
+  assert.doesNotMatch(card(), /SSH/, "a browser has no SSH connection");
   const scope = JSON.parse(app.window.localStorage.getItem("arkism.scope"));
   assert.equal(scope.user_id, "project-owner");
   assert.ok(sent.some(([url]) => new URL(url).searchParams.get("user_id") === "project-owner"));
+  const counts = () => [...app.$$(".rail-counts output"), ...app.$$(".nav-count")].map((n) => n.textContent).filter(Boolean);
+  assert.ok(pages.state.data.memories.length > 0 && counts().length > 0, "the signed-in screens hold records and counts");
+  assert.equal(tokenInput().value.trim(), "good-token");
+  // the server stops: the banner comes by itself, and its 지금 다시 연결 answers although nothing could be loaded
+  away = true;
+  for (let i = 0; i < 20 && app.$("#server-banner").hidden; i++) await app.settle(5000);
+  assert.match(app.dom.text(app.$("#server-banner")), /서버 연결이 끊겼어요/);
+  await app.click("#server-banner button", 50);
+  assert.match(app.dom.text(app.$("#notice")), /아직 서버에 닿지 못했어요\./);
+  away = false;
+  sent.length = 0;
   pages.disconnect();
   await app.settle(50);
   assert.equal(app.window.sessionStorage.getItem("arkism.webToken"), null);
   assert.equal(app.$("#unlock").hidden, false);
+  assert.equal(tokenInput().value, "", "one click on 연결하기 must not sign the same person in again");
+  assert.equal(app.$("#ssh-form").querySelectorAll("details input").at(-1).value, "project-owner", "the workspace fields are no secret and stay filled in");
+  assert.deepEqual(counts(), [], "the menu keeps no number of the account that left");
+  assert.equal(pages.state.data.memories.length, 0);
+  assert.equal(app.$("#table").childElementCount, 0);
+  assert.deepEqual(sent, [], "nothing is asked of the server without a sign-in");
+  await app.click("#ssh-button", 300);
+  assert.match(app.$("#unlock-error").textContent, /접속 토큰을 넣어 주세요/);
 });

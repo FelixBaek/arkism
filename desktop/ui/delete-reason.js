@@ -43,7 +43,7 @@
       try {
         const res = await onConfirm?.({ code: pickCode(), note: note.value.trim(), target: pickTarget() });
         if (res?.error) { err.textContent = res.error; ok.disabled = cancel.disabled = false; } else box.remove();
-      } catch (e) { err.textContent = `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; ok.disabled = cancel.disabled = false; }
+      } catch (e) { err.textContent = `지우지 못했어요: ${globalThis.ArkismFailure.words(e)}`; ok.disabled = cancel.disabled = false; }
     });
     const foot = node("div", "del-reason-foot"); foot.append(cancel, ok);
     box.append(codes, note, err, foot);

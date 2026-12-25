@@ -1187,6 +1187,7 @@ window.ArkismKnowledge = (ctx) => {
     } catch (e) { if (!ticket.live()) return; F.error = errText(e); F.state = F.items.length ? "ready" : off(e) ? "off" : "error"; }
     F.busy = false; paint();
   }
+  window.addEventListener?.("arkism:server-back", () => { if (inDocs() && K.fd.error) void loadDocs(); });
   function renderDocs(table) {
     const F = K.fd, parts = [];
     if (F.state === "idle") { F.state = "loading"; queueMicrotask(() => loadDocs()); }

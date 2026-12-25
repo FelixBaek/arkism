@@ -49,7 +49,7 @@ window.ArkismUsage = (ctx) => {
       S.doc = doc; S.state = "ready";
     } catch (e) {
       if (!ticket.live() || quiet) return;
-      S.doc = null; S.state = unsupported(e) ? "unsupported" : "error"; S.error = e.message;
+      S.doc = null; S.state = unsupported(e) ? "unsupported" : "error"; S.error = globalThis.ArkismFailure.words(e);
     }
     paint();
   }
@@ -440,7 +440,7 @@ window.ArkismUsage = (ctx) => {
       Object.assign(DEC, { rows: doc.rows, state: "ready" });
     } catch (e) {
       if (DEC.key !== key) return;
-      Object.assign(DEC, { state: unsupported(e) ? "unsupported" : "error", error: e.message });
+      Object.assign(DEC, { state: unsupported(e) ? "unsupported" : "error", error: globalThis.ArkismFailure.words(e) });
     }
     paint();
   }
