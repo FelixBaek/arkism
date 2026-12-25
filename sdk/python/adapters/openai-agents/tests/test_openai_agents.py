@@ -11,8 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SDK = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [os.path.join(HERE, ".."), SDK, os.path.join(SDK, "tests")]
 
-from arkism_client import RECALL_HEADER, ArkismClient  # noqa: E402
-from test_client import SCOPE, FakeServer  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError  # noqa: E402
+from test_client import SCOPE, FakeServer, dead_url  # noqa: E402
 
 try:
     from agents import Agent, RunConfig, Runner, SQLiteSession  # noqa: E402
@@ -123,6 +123,22 @@ class OpenAIAgentsAdapterTest(unittest.TestCase):
         with self.assertLogs("arkism_openai_agents", "WARNING"):
             asyncio.run(session.add_items([{"role": "user", "content": "hello"}]))
         self.assertEqual(len(asyncio.run(session.get_items())), 1)
+
+    def test_a_run_goes_on_without_the_server(self):
+        client = ArkismClient(dead_url())
+        model = ScriptedModel("Noted.")
+        agent = Agent(name="helper", instructions="Be brief.", model=model)
+
+        def run(strict):
+            config = RunConfig(call_model_input_filter=arkism_openai_agents.recall_filter(client, SCOPE, strict=strict), tracing_disabled=True)
+            session = arkism_openai_agents.ArkismSession(SQLiteSession("s"), client, SCOPE)
+            return Runner.run_sync(agent, "hi", session=session, run_config=config)
+
+        with self.assertLogs("arkism_openai_agents", "WARNING"):
+            self.assertEqual(run(False).final_output, "Noted.")
+            with self.assertRaises(ArkismError):
+                run(True)
+        self.assertEqual([c[0] for c in model.calls], ["Be brief."])
 
     def test_tools(self):
         server, client = self.serve([HITS, {"items": []}, SAVED, REFUSED])

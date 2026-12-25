@@ -4,14 +4,16 @@ import datetime
 import email.utils
 import http.server
 import json
+import logging
 import os
 import sys
+import socket
 import threading
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from arkism_client import RECALL_HEADER, ArkismClient, ArkismError, remember_message, retry_after_seconds  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError, best_effort, remember_message, retry_after_seconds  # noqa: E402
 
 SCOPE = {"workspace_id": "w", "project_id": "p"}
 
@@ -49,6 +51,12 @@ class FakeServer:
     def close(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+def dead_url():
+    """The address of a server that is not running."""
+    with socket.create_server(("127.0.0.1", 0)) as sock:
+        return "http://127.0.0.1:%d" % sock.getsockname()[1]
 
 
 class ClientTest(unittest.TestCase):
@@ -96,6 +104,41 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(ArkismClient(server.url, retry_unsafe=True, sleep=lambda s: None).request("POST", "/v1/search", None, {}), {"ok": True})
         self.assertEqual(len(server.calls), 2)
 
+    def test_a_read_sent_as_post_is_retried(self):
+        server = self.serve([(503, {"code": "dependency_unavailable"}, None), (200, {"items": []}, None)])
+        self.assertEqual(ArkismClient(server.url, sleep=lambda s: None).recall(SCOPE, "q"), {"items": []})
+        self.assertEqual(len(server.calls), 2)
+
+    def test_an_error_names_the_reason(self):
+        server = self.serve([(400, {"code": "invalid_request", "detail": "limit: use 1 to 100"}, None), (502, None, None)])
+        client = ArkismClient(server.url)
+        for text in ("arkism api 400: invalid_request: limit: use 1 to 100", "arkism api 502"):
+            with self.assertRaises(ArkismError) as caught:
+                client.request("GET", "/v1/ping")
+            self.assertEqual(str(caught.exception), text)
+
+    def test_no_answer_is_an_arkism_error(self):
+        with self.assertRaises(ArkismError) as caught:
+            ArkismClient(dead_url(), token="secret").request("GET", "/v1/ping")
+        self.assertEqual((caught.exception.status, caught.exception.body["code"]), (0, "network_error"))
+        self.assertTrue(str(caught.exception).startswith("arkism api did not answer: network_error: ConnectionRefusedError"))
+        self.assertNotIn("secret", str(caught.exception))
+        with socket.create_server(("127.0.0.1", 0)) as silent:  # accepts and never answers
+            with self.assertRaises(ArkismError) as caught:
+                ArkismClient("http://127.0.0.1:%d" % silent.getsockname()[1], timeout=0.2).request("GET", "/v1/ping")
+        self.assertEqual(str(caught.exception), "arkism api did not answer: timeout: no answer within 0.2 s")
+
+    def test_best_effort_logs_or_raises(self):
+        client = ArkismClient(dead_url())
+        log = logging.getLogger("best-effort-test")
+        with self.assertLogs(log, "WARNING") as logs:
+            self.assertEqual(best_effort(lambda: client.recall_text(SCOPE, "q"), "", log, "recall"), "")
+        self.assertIn("recall failed, going on without it: arkism api did not answer", logs.output[0])
+        with self.assertRaises(ArkismError):
+            best_effort(lambda: client.recall_text(SCOPE, "q"), "", log, "recall", strict=True)
+        with self.assertRaises(ZeroDivisionError):  # a programming error is never hidden
+            best_effort(lambda: 1 // 0, "", log, "recall")
+
     def test_retry_after_reads_seconds_and_dates(self):
         now = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
         later = email.utils.format_datetime(now + datetime.timedelta(seconds=4), usegmt=True)
@@ -128,6 +171,14 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 ArkismClient(server.url, token=bad)
             self.assertNotIn("secret", str(caught.exception))
+        later = ArkismClient(server.url, headers={"X-Key": "secret\nkey"})
+        with self.assertRaisesRegex(ValueError, "the X-Key header") as caught:
+            later.request("GET", "/v1/ping")
+        self.assertNotIn("secret", str(caught.exception))
+        later = ArkismClient(server.url)
+        later.token = "new-token\n"
+        later.request("GET", "/v1/ping")
+        self.assertEqual(server.calls[1][2]["Authorization"], "Bearer new-token")
 
     def test_remember_text_reports_the_outcome(self):
         server = self.serve([(200, {"items": [{"status": "rejected", "reason": "secret_detected"}]}, None)])

@@ -15,7 +15,7 @@ import datetime
 import json
 import logging
 
-from arkism_client import ArkismError, remember_message
+from arkism_client import ArkismError, best_effort, remember_message
 from langgraph.store.base import BaseStore, GetOp, Item, ListNamespacesOp, PutOp, SearchItem, SearchOp
 
 __all__ = ["ArkismStore"]
@@ -23,6 +23,7 @@ __all__ = ["ArkismStore"]
 log = logging.getLogger("arkism_langgraph")
 _USABLE = ("approved", "active")
 _KEPT = ("accepted", "candidate", "merged")
+_FAILED = object()
 
 
 def _when(value):
@@ -48,8 +49,10 @@ def _claim_text(value):
 
 class ArkismStore(BaseStore):
     """A BaseStore over one Arkism scope. Namespaces are labels the graph chooses; Arkism keeps every memory
-    in the scope given here, and results carry the namespace that was asked for. A value Arkism refuses is
-    logged; strict=True raises ValueError instead."""
+    in the scope given here, and results carry the namespace that was asked for. A search or put that fails
+    (server down, permission missing) is logged and the graph goes on; strict=True raises the ArkismError
+    instead. A value Arkism refuses is logged too, or raises ValueError with strict. get always raises, because
+    None means that there is no such memory."""
 
     supports_ttl = False
 
@@ -76,7 +79,8 @@ class ArkismStore(BaseStore):
     def _search(self, op):
         if not op.query:
             return []
-        items = (self.client.recall(self.scope, op.query, limit=op.limit + op.offset) or {}).get("items") or []
+        got = best_effort(lambda: self.client.recall(self.scope, op.query, limit=op.limit + op.offset), None, log, "search", self.strict)
+        items = (got or {}).get("items") or []
         found = [SearchItem(namespace=op.namespace_prefix, key=h.get("id") or "", value=_value(h),
                             created_at=_when(h.get("created_at")), updated_at=_when(h.get("created_at")), score=h.get("score"))
                  for h in items if h.get("text")]
@@ -98,7 +102,10 @@ class ArkismStore(BaseStore):
     def _put(self, op):
         if op.value is None:
             raise NotImplementedError("Arkism memories are not deleted by agents; a person retires them in Arkism.")
-        result = self.client.remember(self.scope, _claim_text(op.value), subject=op.key or "memory", origin=self.origin)
+        result = best_effort(lambda: self.client.remember(self.scope, _claim_text(op.value), subject=op.key or "memory", origin=self.origin),
+                             _FAILED, log, "put", self.strict)
+        if result is _FAILED:
+            return None
         if [i for i in (result or {}).get("items") or [] if i.get("status") in _KEPT]:
             return None
         if self.strict:

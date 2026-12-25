@@ -1,6 +1,7 @@
 // Offline tests of the generated client: a fake fetch stands in for the server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer, type AddressInfo } from "node:net";
 import { ArkismClient, ArkismError, RECALL_HEADER, rememberMessage, retryAfterMs } from "../src/index.ts";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
@@ -58,6 +59,33 @@ test("POST is retried only when turned away (Retry-After) or with retryUnsafe", 
   assert.equal(optIn.calls.length, 2);
 });
 
+test("a read sent as POST is retried", async () => {
+  const { calls, fetchFn } = fake([{ status: 503 }, { status: 200, body: { items: [] } }]);
+  await new ArkismClient({ baseUrl: "http://x", fetch: fetchFn, retry: { sleep: async () => {} } }).recall(scope, "q");
+  assert.equal(calls.length, 2);
+});
+
+test("an error names the server's code and detail", async () => {
+  const { fetchFn } = fake([{ status: 400, body: { code: "invalid_request", detail: "limit: use 1 to 100" } }, { status: 502 }]);
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn });
+  await assert.rejects(client.request("GET", "/v1/ping"), { message: "arkism api 400: invalid_request: limit: use 1 to 100" });
+  await assert.rejects(client.request("GET", "/v1/ping"), { message: "arkism api 502" });
+});
+
+test("no answer is an ArkismError with status 0", async () => {
+  const server = createServer(() => {}); // accepts and never answers
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const sockets: Array<{ destroy(): void }> = [];
+  server.on("connection", (socket) => sockets.push(socket));
+  await assert.rejects(new ArkismClient({ baseUrl, timeoutMs: 200 }).request("GET", "/v1/ping"),
+    (e: unknown) => e instanceof ArkismError && e.status === 0 && e.message === "arkism api did not answer: timeout: no answer within 200 ms");
+  sockets.forEach((s) => s.destroy());
+  await new Promise((done) => server.close(done));
+  await assert.rejects(new ArkismClient({ baseUrl, token: "secret" }).request("GET", "/v1/ping"),
+    (e: unknown) => e instanceof ArkismError && e.status === 0 && e.message === "arkism api did not answer: network_error: ECONNREFUSED");
+});
+
 test("retryAfterMs reads seconds and HTTP dates", () => {
   assert.equal(retryAfterMs("3"), 3000);
   assert.equal(retryAfterMs(new Date(1_000_000 + 4000).toUTCString(), 1_000_000), 4000);
@@ -89,6 +117,8 @@ test("a token is trimmed, and a bad one is refused without being repeated", asyn
   for (const token of ["secret\ntoken", "secret token", "secret\u00e9"]) {
     assert.throws(() => new ArkismClient({ baseUrl: "http://x", token }), (e: Error) => e instanceof TypeError && !e.message.includes("secret"));
   }
+  await assert.rejects(new ArkismClient({ baseUrl: "http://x", headers: { "X-Key": "secret\nkey" }, fetch: fetchFn }).request("GET", "/v1/ping"),
+    (e: Error) => e instanceof TypeError && e.message.includes("X-Key") && !e.message.includes("secret"));
 });
 
 test("rememberText reports whether the claim was saved", async () => {

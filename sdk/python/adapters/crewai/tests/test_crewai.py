@@ -14,8 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SDK = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [os.path.join(HERE, ".."), SDK, os.path.join(SDK, "tests")]
 
-from arkism_client import RECALL_HEADER, ArkismClient  # noqa: E402
-from test_client import SCOPE, FakeServer  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError  # noqa: E402
+from test_client import SCOPE, FakeServer, dead_url  # noqa: E402
 
 try:
     from crewai import Agent, Crew, Task  # noqa: E402
@@ -105,6 +105,25 @@ class CrewAIAdapterTest(unittest.TestCase):
         self.assertEqual(server.calls[2][3]["items"][0]["content"], item["content"])
         self.assertIsNone(arkism_crewai.capture_crew_output(client, SCOPE, object()))
         self.assertEqual(len(server.calls), 3)
+
+    def test_an_outage_is_logged_or_raised(self):
+        client = ArkismClient(dead_url())
+        output = type("Output", (), {"description": "d", "agent": "a", "raw": "r"})()
+
+        def uses(strict):
+            return [(lambda: arkism_crewai.recall_context(client, SCOPE, "q", strict=strict), ""),
+                    (lambda: arkism_crewai.capture_task_output(client, SCOPE, strict=strict)(output), None)]
+
+        for call, want in uses(False):
+            with self.assertLogs("arkism_crewai", "WARNING"):
+                self.assertEqual(call(), want)
+        for call, _ in uses(True):
+            with self.assertRaises(ArkismError):
+                call()
+        recall, remember = arkism_crewai.memory_tools(client, SCOPE)
+        with self.assertLogs("arkism_crewai", "WARNING"):
+            self.assertIn("failed", recall.run(query="q"))
+            self.assertIn("did not confirm", remember.run(text="x"))
 
 
 if __name__ == "__main__":
