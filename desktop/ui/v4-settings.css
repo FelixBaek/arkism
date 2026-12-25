@@ -47,6 +47,8 @@ button.v4-tr:hover { background: var(--nc-raised); }
 .v4-set > .pg-group.v4-plain { padding: 0; border: 0; background: none; gap: 10px; }
 .v4-set > .pg-group.v4-plain > h2 { font-size: calc(14px * var(--fs, 1)); }
 .v4-set > .pg-group.v4-plain > .pg-hint { font-size: calc(12px * var(--fs, 1)); color: var(--nc-quiet); margin-top: -8px; }
+/* a warning keeps its colour inside a group and the folded sections too */
+.v4-set .pg-group .pg-hint.warn, .v4-side .pg-hint.warn { color: var(--nc-amber); }
 .v4-set .setting { gap: 16px; padding: 6px 0; border-top: 0; }
 .v4-set .setting strong { font: 400 calc(14px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
 .v4-set .setting small { display: block; margin-top: 2px; font: 400 calc(12px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-quiet); }

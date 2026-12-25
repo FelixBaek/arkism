@@ -531,6 +531,16 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   const comfy = side().querySelector('input[type="url"]');
   comfy.value = "http://127.0.0.1:8188//"; app.dom.fire(comfy, "change"); await app.settle();
   assert.match(notice(), /ComfyUI 주소를 저장/);
+  const kept = () => JSON.parse(app.window.localStorage.getItem("arkism.prefs")).comfyUrl;
+  assert.equal(kept(), "http://127.0.0.1:8188");
+  for (const typed of ["javascript:alert(1)", "127.0.0.1:8188", "http://a b", "http://"]) {
+    comfy.value = typed; app.dom.fire(comfy, "change"); await app.settle();
+    assert.equal(kept(), "http://127.0.0.1:8188", typed);
+    assert.equal(comfy.getAttribute("aria-invalid"), "true"); assert.match(text(side()), /주소는 http:\/\/나 https:\/\/로 시작하고/);
+    assert.equal(comfy.value, typed, "what was typed stays, to be corrected");
+  }
+  comfy.value = "https://comfy.example/ui/"; app.dom.fire(comfy, "change"); await app.settle();
+  assert.equal(kept(), "https://comfy.example/ui"); assert.equal(comfy.getAttribute("aria-invalid"), "false"); assert.doesNotMatch(text(side()), /주소는 http/);
 
   // 문제 해결 sits at the top of 정보.
   await settings("info");

@@ -2,6 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+globalThis.window ??= {};
+require("./preference-transfer.js"); // the shared check of the ComfyUI address
+const { comfyAddress } = window.ArkismPreferenceTransfer;
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 const mod = import("./modules/imageViews.mjs");
 
@@ -49,7 +52,7 @@ function setup({ prompts = [], requests = {}, stored = {}, crew = [], clipboard 
       parseJSON: (t) => { try { return JSON.parse(t); } catch { return null; } }, assistError: (a) => `오류 ${a.error}`,
     },
     pages: { prefs: { comfyUrl }, savePrefs: () => log.push(["prefs"]) },
-    trimSlash: (u) => u.replace(/\/+$/, ""), shortDate: (d) => `D(${d})`, fillList: (id, v) => log.push(["fill", id, v.length]),
+    comfyAddress, shortDate: (d) => `D(${d})`, fillList: (id, v) => log.push(["fill", id, v.length]),
     request: async (path, opt) => { calls.push([path, opt && JSON.parse(opt.body)]); const r = requests[path]; if (r instanceof Error) throw r; return typeof r === "function" ? r(opt) : r ?? {}; },
   };
   return { doc, h, deps, state, calls, notices, log, opened, copied, runs, assists, dialog, form, file, downloads, setAnswer: (v) => { answer = v; }, setText: (v) => { text = v; } };
@@ -214,6 +217,12 @@ test("ComfyUI prompts ask for the address once, send the escaped prompt and open
   await btn("ComfyUI에서 열기").click(); await flush();
   assert.deepEqual(s.opened, ["http://comfy:8188"]);
   assert.equal(s.copied.at(-1), '{"text":"say \\"hi\\""}');
+  // An address that is no web address is refused in words, before it is kept or opened.
+  const bad = await views({ prompts: [p] });
+  bad.setText("javascript:alert(1)"); bad.v.promptDetail(p);
+  await bad.doc.querySelector(".detail").querySelectorAll(".btn").find((b) => b.textContent.includes("ComfyUI에서 열기")).click(); await flush();
+  assert.deepEqual([bad.opened, bad.deps.pages.prefs.comfyUrl], [[], ""]);
+  assert.match(bad.notices.at(-1), /http:\/\/나 https:\/\/로 시작/);
   // No address given: nothing happens.
   const n = await views({ prompts: [p], clipboard: false });
   n.setText("");

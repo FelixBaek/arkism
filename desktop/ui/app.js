@@ -1800,7 +1800,7 @@ export function startApp() {
     get store() { return store; },
     get stored() { return stored; },
     get tr() { return tr; },
-    get trimSlash() { return trimSlash; }
+    get comfyAddress() { return window.ArkismPreferenceTransfer.comfyAddress; }
   });
 
   const designViews = createDesignViews({

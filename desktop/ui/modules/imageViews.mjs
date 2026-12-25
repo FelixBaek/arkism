@@ -13,6 +13,13 @@ export function createImageViews(deps) {
 
   const SCRIPT_CHIP = "\u0000script";
 
+  // ComfyUI's address from what a person typed: "" for none, null when it is not one (and the app says so).
+  function comfyAddress(text) {
+    const url = deps.comfyAddress(text);
+    if (url === null) deps.notice("주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.");
+    return url;
+  }
+
   const variablesOf = (text) => [...new Set((text.match(/\{[^{}\s]{1,30}\}/g) || []))];
 
   function engineLogo(k) {
@@ -191,7 +198,7 @@ export function createImageViews(deps) {
     async function comfyUrl(ask) {
       let url = deps.pages.prefs.comfyUrl;
       if (!url) {
-        url = deps.trimSlash(await askText(ask, "http://127.0.0.1:8188") || "");
+        url = comfyAddress(await askText(ask, "http://127.0.0.1:8188"));
         if (!url) return "";
         deps.pages.prefs.comfyUrl = url;
         deps.pages.savePrefs();
@@ -365,8 +372,8 @@ export function createImageViews(deps) {
       const head = deps.el("div", "v4g-card-head");
       const url = deps.pages.prefs.comfyUrl;
       head.append(deps.el("strong", "", "ComfyUI"), deps.el("span", `v4g-badge${url ? " on" : ""}`, url ? "주소 저장됨" : "주소 없음"), deps.button("연결 설정", "small", null, async () => {
-        const next = deps.trimSlash(await askText("ComfyUI 주소를 넣어 주세요. 서버에서 열 수 있는 주소여야 해요.", url || "http://127.0.0.1:8188") ?? url ?? "");
-        if (next === (url || "")) return;
+        const next = comfyAddress(await askText("ComfyUI 주소를 넣어 주세요. 서버에서 열 수 있는 주소여야 해요.", url || "http://127.0.0.1:8188") ?? url);
+        if (next === null || next === (url || "")) return;
         deps.pages.prefs.comfyUrl = next;
         deps.pages.savePrefs();
         deps.render(false);

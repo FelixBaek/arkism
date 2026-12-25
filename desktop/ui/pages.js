@@ -16,7 +16,7 @@ window.ArkismPages = (ctx) => {
   function loadPrefs() {
     let saved = null;
     try { saved = JSON.parse(stored(PREFS_KEY) || "null"); } catch (_) { /* start fresh */ }
-    return { agentsOff: saved?.agentsOff || [], categories: saved?.categories || structuredClone(DEFAULT_CATEGORIES), collectUnused: saved?.collectUnused !== false, comfyUrl: saved?.comfyUrl || "" };
+    return { agentsOff: saved?.agentsOff || [], categories: saved?.categories || structuredClone(DEFAULT_CATEGORIES), collectUnused: saved?.collectUnused !== false, comfyUrl: window.ArkismPreferenceTransfer.comfyAddress(saved?.comfyUrl) || "" };
   }
   const prefs = loadPrefs();
   const savePrefs = () => store(PREFS_KEY, JSON.stringify(prefs));
@@ -1281,16 +1281,21 @@ window.ArkismPages = (ctx) => {
     cu.type = "url";
     cu.placeholder = "http://127.0.0.1:8188";
     cu.value = prefs.comfyUrl || "";
+    cu.maxLength = 512;
+    const bad = el("p", "pg-hint warn"); bad.setAttribute("role", "alert"); bad.hidden = true;
     cu.addEventListener("change", () => {
-      let url = cu.value.trim();
-      while (url.endsWith("/")) url = url.slice(0, -1); // strips trailing slashes without a backtracking regex
+      const url = window.ArkismPreferenceTransfer.comfyAddress(cu.value);
+      bad.textContent = url === null ? "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요." : "";
+      bad.hidden = url !== null;
+      cu.setAttribute("aria-invalid", String(url === null));
+      if (url === null) return; // the address saved before stays
       prefs.comfyUrl = url;
       savePrefs();
       notice("ComfyUI 주소를 저장했어요.");
     });
     const cf = el("label", "field wide", "주소");
     cf.append(cu);
-    comfy.append(cf);
+    comfy.append(cf, bad);
     // 가져오기: 파일을 고르면 내용을 검사하고, 하나라도 틀리면 아무것도 바꾸지 않는다.
     const currentAccount = async () => {
       const owner = JSON.stringify([state.server, state.token, state.scope]);
