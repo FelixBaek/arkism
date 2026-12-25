@@ -636,11 +636,12 @@ func routeAsk(ports []string) string {
 }
 
 // routePick takes the answer's last "ROUTE:" line out and returns the rest
-// and the port it names; a missing or unknown name takes def.
-func routePick(answer string, ports []string, def string) (string, string) {
+// and the port it names; a missing or unknown name takes def, and the note says so.
+func routePick(answer string, ports []string, def string) (text, port, note string) {
 	if len(ports) < 2 {
-		return answer, def
+		return answer, def, ""
 	}
+	note = fmt.Sprintf("고른 갈래를 읽지 못해 첫 갈래(%s)로 갔어요", cmp.Or(def, "항상"))
 	lines := strings.Split(answer, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		name, ok := strings.CutPrefix(strings.Trim(strings.TrimSpace(lines[i]), "*_`"), "ROUTE:")
@@ -649,11 +650,11 @@ func routePick(answer string, ports []string, def string) (string, string) {
 		}
 		rest := strings.TrimSpace(strings.Join(append(lines[:i:i], lines[i+1:]...), "\n"))
 		if name = strings.Trim(strings.TrimSpace(name), "*_`'\"<>"); slices.Contains(ports, name) {
-			return rest, name
+			return rest, name, ""
 		}
-		return rest, def
+		return rest, def, note
 	}
-	return answer, def
+	return answer, def, note
 }
 
 func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (result, error) {
@@ -696,7 +697,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 	if err != nil {
 		return result{trace: res.Backend}, err
 	}
-	text, port := routePick(res.Output, ports, def)
+	text, port, note := routePick(res.Output, ports, def)
 	if c["validator"] == "research-v1" {
 		if _, err := flowresult.ValidateResearch(text); err != nil {
 			return result{}, failf("research_validation", "조사 결과의 본문과 실제 출처가 필요해요. 검색 도구 연결과 결과를 확인해 주세요")
@@ -709,7 +710,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		if err != nil {
 			return result{}, err
 		}
-		out["research_verdict"] = verdict
+		out["research_verdict"], note = verdict, ""
 	}
 	if res.Rules != "" {
 		out["rules"] = res.Rules
@@ -719,7 +720,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			return result{}, err
 		}
 	}
-	return result{out: out, port: port, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
+	return result{out: out, port: port, note: note, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
 }
 
 type collabWorker struct {
@@ -814,7 +815,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	if err != nil {
 		return result{}, err
 	}
-	text, port := routePick(res.Output, ports, def)
+	text, port, note := routePick(res.Output, ports, def)
 	out := map[string]any{"output": text, "workers": results}
 	if res.Rules != "" {
 		out["rules"] = res.Rules
@@ -823,7 +824,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	for _, c := range costs {
 		cost += c
 	}
-	return result{out: out, port: port, tokens: used.Load() + res.tokens(), cost: cost}, nil
+	return result{out: out, port: port, note: note, tokens: used.Load() + res.tokens(), cost: cost}, nil
 }
 
 // skillList reads a node's "skills" config: hub skill ids separated by commas or new lines.

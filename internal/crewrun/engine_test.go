@@ -1062,11 +1062,11 @@ func TestRoutePick(t *testing.T) {
 		"답\nROUTE: c":               {"답", "a"},
 		"답만":                        {"답만", "a"},
 	} {
-		if text, port := routePick(answer, ports, "a"); text != want[0] || port != want[1] {
+		if text, port, _ := routePick(answer, ports, "a"); text != want[0] || port != want[1] {
 			t.Errorf("%q → %q %q", answer, text, port)
 		}
 	}
-	if text, port := routePick("x\nROUTE: b", []string{"b"}, ""); text != "x\nROUTE: b" || port != "" {
+	if text, port, note := routePick("x\nROUTE: b", []string{"b"}, ""); text != "x\nROUTE: b" || port != "" || note != "" {
 		t.Error("one port still routed", text, port)
 	}
 	if routeAsk([]string{"a"}) != "" || !strings.Contains(routeAsk(ports), "ROUTE: <이름>` 으로 다음 중 하나를 골라 적어: a, b") {

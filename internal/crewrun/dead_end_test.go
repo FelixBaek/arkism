@@ -90,6 +90,29 @@ func TestAIStepWithOneNamedLineGoesOn(t *testing.T) {
 	}
 }
 
+// The first line taken for an answer without a readable choice is a guess, and the step says so.
+func TestUnreadChoiceIsShown(t *testing.T) {
+	for prompt, want := range map[string]NodeState{
+		"하위 작업으로 나눠": {Port: "a", Error: "고른 갈래를 읽지 못해 첫 갈래(a)로 갔어요"}, // the fake answers without a ROUTE line
+		"검토해 줘":      {Port: "b"},
+	} {
+		g := &Graph{Nodes: []Node{node("start", "start"), node("ask", "ai_once", "prompt", prompt), node("yes", "end"), node("no", "end")},
+			Edges: []Edge{edge("start", "ask"), edge("ask", "yes", "a"), edge("ask", "no", "b")}}
+		for _, collab := range []string{"", "on"} {
+			if collab == "on" { // the fake sums up a team's work with "ROUTE: done"
+				g.Nodes[1] = node("ask", "ai", "goal", prompt, "collab", collab, "workers", `[{"name":"조사원"}]`)
+				want = NodeState{Port: "a", Error: "고른 갈래를 읽지 못해 첫 갈래(a)로 갔어요"}
+			}
+			e := testEngine(t, newFakeStore(wf("a", g)))
+			fakeAI(t, e)
+			r := runOnce(t, e, "a", nil)
+			if st := r.State.Nodes["ask"]; r.State.Status != "succeeded" || st.Status != "done" || st.Port != want.Port || st.Error != want.Error {
+				t.Errorf("%s %q: run %s, step %s/%s %q", prompt, collab, r.State.Status, st.Status, st.Port, st.Error)
+			}
+		}
+	}
+}
+
 // A test run asks no AI and runs no code that may write, so it takes the line such a step takes by default.
 func TestTestRunFollowsTheFirstLine(t *testing.T) {
 	g := &Graph{Nodes: []Node{node("start", "start"), node("ask", "ai_once", "prompt", "hi"), node("w", "code", "lang", "sh", "code", "exit 9"), node("other", "wait", "duration", "0s"), node("end", "end")},

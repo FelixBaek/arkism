@@ -914,6 +914,7 @@ func (x *runExec) noLine(id string) string {
 type result struct {
 	out     any
 	port    string
+	note    string // what a person should know about a step that went well; shown where a failed one says why
 	wait    *Waiting
 	end     bool
 	summary string
@@ -964,7 +965,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 	case res.wait != nil:
 		st.Status = "skipped"
 	default:
-		st.Status, st.Port, st.Output, st.Tokens = "done", res.port, encodeStored(res.out), res.tokens
+		st.Status, st.Port, st.Output, st.Error, st.Tokens = "done", res.port, encodeStored(res.out), clip(res.note, 500), res.tokens
 		x.stamp(st)
 		for other, out := range res.also {
 			o := x.state(other)
@@ -972,7 +973,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			x.stamp(o)
 		}
 		if open && stepNode(n.Type) {
-			x.progress("step", "단계 끝: "+x.title(id))
+			x.progress("step", strings.TrimSpace("단계 끝: "+x.title(id)+" "+res.note))
 		}
 		if res.end && open {
 			if err := x.completeState(ctx, res.summary); err != nil {
