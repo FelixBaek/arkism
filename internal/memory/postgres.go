@@ -219,6 +219,8 @@ func pgErr(err error) error {
 		if e.Code == "40001" || e.Code == "40P01" {
 			return transientTransactionError{}
 		}
+		// The caller only answers 503, so the cause is named here; the message may quote data and stays out.
+		slog.Warn("PostgreSQL statement failed", "code", e.Code, "routine", e.Routine, "table", e.TableName, "constraint", e.ConstraintName)
 	}
 	return ErrUnavailable
 }

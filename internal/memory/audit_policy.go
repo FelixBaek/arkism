@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"mime"
@@ -91,16 +92,20 @@ func (a *SpaceAudit) wants(action string) bool {
 }
 
 // auditRecorded decides one audit() write: mandatory always; optional per the
-// space block, read in the caller's transaction. A read failure records.
-func auditRecorded(ctx context.Context, tx Tx, scope Scope, action string) bool {
+// space block, read in the caller's transaction. A read failure records, except a
+// serialization failure, which has aborted the transaction and must be retried.
+func auditRecorded(ctx context.Context, tx Tx, scope Scope, action string) (bool, error) {
 	if auditMandatory(action) {
-		return true
+		return true, nil
 	}
 	r, err := spaceConfigDoc(ctx, tx, spaceScope(scope))
-	if err != nil || r.SpaceConfig == nil {
-		return true
+	if errors.As(err, new(transientTransactionError)) {
+		return false, err
 	}
-	return r.SpaceConfig.Audit.wants(action)
+	if err != nil || r.SpaceConfig == nil {
+		return true, nil
+	}
+	return r.SpaceConfig.Audit.wants(action), nil
 }
 
 type auditRequestInfoKey struct{}

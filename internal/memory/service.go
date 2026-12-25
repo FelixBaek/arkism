@@ -385,7 +385,11 @@ func audit(ctx context.Context, tx Tx, scope Scope, actor, action, id string) er
 	if containsSecret(structuredText(scope)) || containsSecret(actor) || containsSecret(action) || containsSecret(id) {
 		return ErrSecretDetected
 	}
-	if !auditRecorded(ctx, tx, scope, action) {
+	recorded, err := auditRecorded(ctx, tx, scope, action)
+	if err != nil {
+		return err
+	}
+	if !recorded {
 		return nil // an optional event this space switched off
 	}
 	now, eventID := time.Now().UTC(), ID()
