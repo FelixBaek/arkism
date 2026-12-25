@@ -186,7 +186,7 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
    on, the manifest lists the objects the storage holds now. Remove leftover
    `.upload-*` files from the copy first; they are unfinished uploads.
 
-4. Delete again what was deleted after the backup was taken. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup:
+4. Delete again what was deleted after the backup was taken. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup. If you renamed a space after the backup, repeat that before them, because the restored database still knows the space by its old name: `memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
 
    ```bash
    MEMORY_DATABASE_URL="$OLD_DATABASE_URL" memoryd --export-recovery-snapshot > deleted.json
@@ -266,7 +266,7 @@ docker compose build
    docker compose run --rm --no-deps api memoryd --check-indexes
    ```
 
-4. Delete again what was deleted after the backup. Skip this without `deleted.json`. Step 4 of [Restore](#restore) says what the list does not hold, and what an error means.
+4. Delete again what was deleted after the backup. Skip this without `deleted.json`. Step 4 of [Restore](#restore) says what the list does not hold, and what an error means. If you renamed a space after the backup, repeat that first: `docker compose run --rm --no-deps api memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
 
    ```bash
    docker compose run --rm -T --no-deps --entrypoint sh api -c '

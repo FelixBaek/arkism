@@ -4,7 +4,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http/httptest"
+	"reflect"
 	"testing"
+	"time"
 )
 
 func TestPostgresRecoveryIdentity(t *testing.T) {
@@ -57,4 +59,32 @@ func TestPostgresRecoveryIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// The recovery listener names the spaces that a token opens and that hold something, whoever wrote it. A
+// name that only has grants is no space of the backup, and a token of later opens none.
+func TestPostgresRecoverySpaces(t *testing.T) {
+	_, owner, app := shippedRolesPostgres(t)
+	now := time.Now().UTC()
+	for _, scope := range []Scope{{WorkspaceID: "home", ProjectID: "shared"}, {WorkspaceID: "home", ProjectID: "personal", UserID: "somebody"}, {WorkspaceID: "home", ProjectID: "closed"}} {
+		if err := owner.Insert(testCtx, colJobs, Record{ID: "row-" + scope.ProjectID, Scope: scope, Revision: 1, Status: "active", Kind: "fact", CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token := testPrincipalToken("recovery-owner")
+	for _, project := range []string{"shared", "personal", "only-grants"} {
+		if err := owner.ProvisionPrincipal(testCtx, PrincipalGrant{PrincipalID: "owner", Role: roleHuman, Token: token, OrganizationID: "home", ProjectID: project, Actions: []string{"*", AsUserAction + "*"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := httptest.NewServer(RecoveryHandler(&Service{Repo: app}))
+	defer server.Close()
+	for given, want := range map[string][]Scope{token: {{WorkspaceID: "home", ProjectID: "personal"}, {WorkspaceID: "home", ProjectID: "shared"}}, testPrincipalToken("of later"): {}} {
+		var got struct{ Spaces []Scope }
+		recoveryHTTP(t, server.URL, given, "GET", "/recovery-spaces", nil, &got, 200)
+		if !reflect.DeepEqual(got.Spaces, want) {
+			t.Errorf("spaces %+v, want %+v", got.Spaces, want)
+		}
+	}
+	recoveryHTTP(t, server.URL, "", "GET", "/recovery-spaces", nil, nil, 401)
 }

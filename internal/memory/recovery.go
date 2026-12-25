@@ -50,6 +50,24 @@ func RecoveryHandler(s *Service) http.Handler {
 		identity, err := store.RecoveryIdentity(ctx)
 		respond(w, identity, err)
 	})
+	mux.HandleFunc("GET /recovery-spaces", func(w http.ResponseWriter, r *http.Request) {
+		if bearer(r) == "" {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="arkism"`)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "authentication_required"})
+			return
+		}
+		store, ok := s.Repo.(interface {
+			RecoverySpaces(context.Context) ([]Scope, error)
+		})
+		if !ok {
+			respond(w, nil, ErrUnavailable)
+			return
+		}
+		ctx, cancel := context.WithTimeout(ContextWithPostgresToken(r.Context(), bearer(r)), 45*time.Second)
+		defer cancel()
+		spaces, err := store.RecoverySpaces(ctx) // row security decides which ones this token opens
+		respond(w, map[string]any{"spaces": spaces}, err)
+	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) { respond(w, nil, ErrUnavailable) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Request-ID", ID())

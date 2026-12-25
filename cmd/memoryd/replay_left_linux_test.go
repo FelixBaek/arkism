@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -91,4 +93,57 @@ func (s guideServer) failDeletion(t *testing.T, id string) {
 	if err = store.Replace(context.Background(), "jobs", job, job.Revision-1); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A space that was renamed after the backup has its old name in the backup. The replay says so and leaves the
+// new name alone, which must be free for the rename; once that is repeated as the guide says, it deletes.
+func TestReplayAsksForTheRenameOfASpace(t *testing.T) {
+	o := newGuideOwner(t)
+	source := o.newServer(t, "source")
+	var doomed string
+	source.serve(t, func(base string) { doomed, _ = source.remember(t, base, guideDoomedMemory) })
+	copied := source.copied(t)
+	source.rename(t)
+	source.serve(t, func(base string) {
+		address := base + "/v1/memories/" + doomed
+		var record struct{ Revision int64 }
+		if err := json.Unmarshal(source.request(t, http.MethodGet, address+"?workspace_id=default&project_id=home", "", nil, http.StatusOK), &record); err != nil {
+			t.Fatal(err)
+		}
+		body, err := json.Marshal(map[string]any{"scope": map[string]any{"workspace_id": "default", "project_id": "home"}, "expected_revision": record.Revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.request(t, http.MethodDelete, address, "application/json", body, http.StatusAccepted)
+	})
+	answer, messages := o.replayWithRest(t)
+	if !strings.Contains(answer, `"not_done": 1`) || !strings.Contains(messages, "no space default/home that this token opens") || strings.Contains(messages, "\n") {
+		t.Error("answer", answer, "messages", messages)
+	}
+	copied.rename(t)
+	for _, block := range guideBlocks(t, "### Restore") {
+		if strings.Contains(block, "arkism replay-deletions") {
+			o.bash(t, atFreeAddress(t, block))
+		}
+	}
+	if left := copied.value(t, "SELECT count(*)::text FROM arkism.memory_records WHERE collection='memories' AND id=$1", doomed); left != "0" {
+		t.Error("the memory deleted after the rename is still there")
+	}
+}
+
+// rename runs the guide's command for a space on this stopped server.
+func (s guideServer) rename(t *testing.T) {
+	t.Helper()
+	raw, err := os.ReadFile(restoreGuide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := regexp.MustCompile("memoryd --space-rename execute --from [^`]*").FindString(string(raw))
+	for placeholder, name := range map[string]string{"WORKSPACE/OLD_NAME": "default/default", "WORKSPACE/NEW_NAME": "default/home"} {
+		if !strings.Contains(command, placeholder) {
+			t.Fatalf("the guide's command for a rename has no %s: %q", placeholder, command)
+		}
+		command = strings.Replace(command, placeholder, name, 1)
+	}
+	s.owner.runWith(t, map[string]string{"MEMORY_DATABASE_URL": s.url(t, "")}, "bash", "-euc", command)
 }

@@ -46,7 +46,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"GET /metrics":                                         {action: "ops:metrics", scope: routeQuery},
 	"GET /readyz":                                          {},
 	"GET /recovery-identity":                               {},
-	"GET /v1/agent_tools/handoff":                          {action: "handoff:agent_tools", scope: routeQuery},
+	"GET /recovery-spaces":                                 {},
 	"GET /v1/agent_tools":                                  {action: "read:agent_tools", scope: routeQuery},
 	"GET /v1/auth/google":                                  {},
 	"POST /v1/api-keys":                                    {action: "manage:api_keys", scope: routeJSON, limit: 4 << 10, roles: []string{roleHuman}},

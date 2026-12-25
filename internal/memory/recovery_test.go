@@ -12,7 +12,7 @@ func TestRecoveryRoutes(t *testing.T) {
 		code         int
 	}{
 		{"GET", "/healthz", 200}, {"GET", "/readyz", 503},
-		{"GET", "/recovery-identity", 503},
+		{"GET", "/recovery-identity", 503}, {"GET", "/recovery-spaces", 401},
 		{"POST", "/v1/search", 404}, {"POST", "/v1/context", 404},
 		{"POST", "/v1/sources", 404}, {"POST", "/v1/deletions/export", 404},
 		{"GET", "/v1/skills/example", 404},
@@ -27,10 +27,12 @@ func TestRecoveryRoutes(t *testing.T) {
 
 func TestRecoveryIdentityNotExposedByNormalAPI(t *testing.T) {
 	f := newFixture(t)
-	w := httptest.NewRecorder()
-	Handler(f.svc).ServeHTTP(w, httptest.NewRequest("GET", "/recovery-identity", nil))
-	if w.Code != 404 {
-		t.Fatalf("normal API exposed recovery identity: %d", w.Code)
+	for _, path := range []string{"/recovery-identity", "/recovery-spaces"} {
+		w := httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Fatalf("normal API exposed %s: %d", path, w.Code)
+		}
 	}
 }
 
