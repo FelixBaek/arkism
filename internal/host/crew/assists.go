@@ -709,7 +709,7 @@ func agentWorkflow(handle, prompt string) map[string]any {
 	}
 	switch status := pyStr(view["status"]); status {
 	case "succeeded":
-		return map[string]any{"status": "done", "output": clipRunes(pyStr(view["summary"]), 20000)}
+		return map[string]any{"status": "done", "output": clipRunes(pyStr(view["result"]), 20000)}
 	case "failed", "stopped":
 		return failedResult("$" + handle + " 워크플로우가 " + map[string]string{"failed": "실패했어요", "stopped": "멈췄어요"}[status])
 	}

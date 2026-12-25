@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -166,6 +167,38 @@ func TestCutResultKeepsItsFields(t *testing.T) {
 		raw := resultRun(t, "succeeded", []map[string]string{{"id": "end", "type": "end"}}, nil, map[string]any{"end": map[string]any{"status": "done", "output": output}})
 		if got := Text(raw); got != want {
 			t.Fatalf("result %q, want %q", got, want)
+		}
+	}
+}
+
+// A $name run has no definition, so its result is its summary. A longer result is read from the step it came from.
+func TestLongSummaryIsReadInFull(t *testing.T) {
+	report := strings.Repeat("가", 7400) + "끝"
+	old, marked := string([]rune(report)[:SummaryLimit]), string([]rune(report)[:SummaryLimit-60])+CutMark
+	step := func(output any, second int) map[string]any {
+		raw, _ := json.Marshal(output)
+		return map[string]any{"status": "done", "output": string(raw), "finished_at": time.Date(2026, 1, 2, 3, 4, second, 0, time.UTC)}
+	}
+	draft := strings.TrimSuffix(report, "끝") + "초안"
+	for _, c := range []struct {
+		name, status, summary string
+		nodes                 map[string]any
+		want                  string
+	}{
+		{"an AI step's report", "succeeded", marked, map[string]any{"end": step(map[string]any{"output": report, "model": "m"}, 2)}, report},
+		{"a run from before the mark", "succeeded", old, map[string]any{"end": step(report, 2)}, report},
+		{"data", "succeeded", string([]rune(`{"a":"` + report)[:SummaryLimit]), map[string]any{"end": step(map[string]any{"a": report}, 2)}, `{"a":"` + report + `"}`},
+		{"the last of two steps that begin alike", "succeeded", marked, map[string]any{"a": step(draft, 1), "b": step(report, 2), "c": step(draft, 1)}, report},
+		{"no step has it", "succeeded", marked, map[string]any{"end": step("다른 글", 2)}, marked},
+		{"no step has it, from before the mark", "succeeded", old, nil, old + CutMark},
+		{"a step that did not finish", "succeeded", marked, map[string]any{"a": map[string]any{"status": "failed", "output": `"` + report + `"`}}, marked},
+		{"a short result", "succeeded", "짧은 답", map[string]any{"end": step("짧은 답과 그 뒤", 2)}, "짧은 답"},
+		{"a result as long as a summary", "succeeded", old, map[string]any{"end": step(old, 2)}, old},
+		{"a failure", "failed", marked, map[string]any{"a": step(report, 1)}, marked},
+	} {
+		raw, _ := json.Marshal(map[string]any{"status": c.status, "summary": c.summary, "nodes": c.nodes})
+		if got := Text(raw); got != c.want {
+			t.Errorf("%s: %d characters ending in %q, want %d", c.name, utf8.RuneCountInString(got), string([]rune(got)[max(0, utf8.RuneCountInString(got)-30):]), utf8.RuneCountInString(c.want))
 		}
 	}
 }

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 // Engine runs graphs. Progress lives in the runs API after every node change,
@@ -430,6 +432,7 @@ func (x *runExec) stamp(st *NodeState) {
 
 // closeRun ends the run and skips whatever never ran.
 func (x *runExec) closeRun(status, summary string) {
+	summary = cutText(summary, flowresult.SummaryLimit)
 	if !terminal(x.run.State.Status) {
 		switch status {
 		case "failed":
@@ -442,7 +445,7 @@ func (x *runExec) closeRun(status, summary string) {
 	}
 	x.run.State.Status, x.run.State.Waiting = status, nil
 	if summary != "" {
-		x.run.State.Summary = clip(summary, 4000)
+		x.run.State.Summary = summary
 	}
 	for _, st := range x.run.State.Nodes {
 		if st.Status == "pending" || st.Status == "waiting" {
@@ -1122,9 +1125,6 @@ func encodeStored(v any) string {
 	}
 }
 
-// cutMark ends a text that was cut to fit, so the next step and the reader see that more was there.
-const cutMark = "\n\n…(저장 한도를 넘어 여기서 잘렸어요)"
-
 // minCutText: a shorter text is a name, a link or an id, which is wrong, not short, when it is cut.
 const minCutText = 500
 
@@ -1150,13 +1150,19 @@ func cutTexts(raw []byte) string {
 	return fit
 }
 
-// cutLonger is v with every text longer than n cut to n characters, its mark included.
+// cutText is s within n characters; a longer one ends with the mark that it was cut.
+func cutText(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return clip(s, n-utf8.RuneCountInString(flowresult.CutMark)) + flowresult.CutMark
+}
+
+// cutLonger is v with every text longer than n cut to n characters.
 func cutLonger(v any, n int) any {
 	switch v := v.(type) {
 	case string:
-		if utf8.RuneCountInString(v) > n {
-			return clip(v, n-utf8.RuneCountInString(cutMark)) + cutMark
-		}
+		return cutText(v, n)
 	case []any:
 		out := make([]any, len(v))
 		for i := range v {

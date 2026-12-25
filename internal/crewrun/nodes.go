@@ -155,9 +155,7 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		out, err := e.notify(ctx, c, input)
 		return result{out: out}, err
 	case "end":
-		depth, _ := ctx.Value(depthKey{}).(int)
-		called := depth > 0 || x.run.State.ParentID != "" // by a subflow step: $name, @name
-		return result{out: input, end: true, summary: clip(x.endText(n, input, called), 4000)}, nil
+		return x.end(ctx, n, input), nil
 	}
 	return result{}, failf("unknown_node", "node type %q", n.Type)
 }
@@ -306,6 +304,18 @@ func (x *runExec) taskText(tpl string, input any) string {
 		task += "\n\nInput from the previous step:\n" + prev
 	}
 	return task
+}
+
+// end finishes the run. The step's output is the run's whole result, because its summary may be cut; an @ run reads its
+// result from the step's input.
+func (x *runExec) end(ctx context.Context, n Node, input any) result {
+	depth, _ := ctx.Value(depthKey{}).(int)
+	called := depth > 0 || x.run.State.ParentID != "" // by a subflow step: $name, @name
+	out, text := input, x.endText(n, input, called)
+	if x.flow == nil && text != summaryOf(input) {
+		out = text
+	}
+	return result{out: out, end: true, summary: text}
 }
 
 // endText is what the run says at its end: the last result, or the step's text with its values filled in. A text in
@@ -914,7 +924,7 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 	}
 	switch got.State.Status {
 	case "succeeded":
-		return got.State.Summary, nil
+		return childWorkflowOutput(got), nil
 	case "waiting":
 		cx := &runExec{e: e, run: got}
 		if err := cx.finish(ctx, "failed", "subflow_waiting: 다른 워크플로우가 부른 실행은 기다릴 수 없어요", ""); err != nil {

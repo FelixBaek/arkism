@@ -5,14 +5,23 @@ package flowresult
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 const storedNodeLimit = 20000
+
+// SummaryLimit is how many characters of its result a run keeps as its summary.
+const SummaryLimit = 4000
+
+// CutMark ends a text that was cut to fit, so the next step and the reader see that more was there.
+const CutMark = "\n\n…(너무 길어 여기서 잘렸어요)"
 
 // Research accepts the compact report and the structured research report.
 // Formatting these fields does not establish that their claims were verified.
@@ -91,8 +100,15 @@ func (r Research) hasBody() bool {
 	return false
 }
 
-// Text uses only the pinned graph and persisted execution output. Failed or
-// stopped runs retain their failure summary, never a completed sibling report.
+type step struct {
+	Status     string    `json:"status"`
+	Output     string    `json:"output"`
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+// Text uses only the pinned graph and persisted execution output. A run without
+// a pinned graph ($name) is told by its summary. Failed or stopped runs retain
+// their failure summary, never a completed sibling report.
 func Text(raw json.RawMessage) string {
 	var run struct {
 		Status     string `json:"status"`
@@ -108,10 +124,7 @@ func Text(raw json.RawMessage) string {
 				} `json:"edges"`
 			} `json:"graph"`
 		} `json:"definition"`
-		Nodes map[string]struct {
-			Status string `json:"status"`
-			Output string `json:"output"`
-		} `json:"nodes"`
+		Nodes map[string]step `json:"nodes"`
 	}
 	if json.Unmarshal(raw, &run) != nil {
 		return ""
@@ -147,7 +160,40 @@ func Text(raw json.RawMessage) string {
 	if len(results) > 0 {
 		return strings.Join(results, "\n\n")
 	}
-	return run.Summary
+	return uncut(run.Summary, run.Nodes)
+}
+
+// uncut is the whole text of a summary that was cut to fit: of the finished steps that begin like it, the last one's.
+// Without such a step the summary says that it was cut.
+func uncut(summary string, nodes map[string]step) string {
+	head, marked := strings.CutSuffix(summary, CutMark)
+	if !marked && utf8.RuneCountInString(summary) < SummaryLimit { // older runs were cut without a mark
+		return summary
+	}
+	text, at := head+CutMark, time.Time{}
+	for _, id := range slices.Sorted(maps.Keys(nodes)) {
+		if n := nodes[id]; n.Status == "done" && !n.FinishedAt.Before(at) {
+			if whole := stepText(n.Output); strings.HasPrefix(whole, head) {
+				text, at = whole, n.FinishedAt
+			}
+		}
+	}
+	return text
+}
+
+// stepText is a stored output as the runner puts it into a summary: a text, an AI step's answer, or the JSON itself.
+func stepText(output string) string {
+	var text string
+	if json.Unmarshal([]byte(output), &text) == nil {
+		return text
+	}
+	var answer struct {
+		Output *string `json:"output"`
+	}
+	if json.Unmarshal([]byte(output), &answer) == nil && answer.Output != nil {
+		return *answer.Output
+	}
+	return output
 }
 
 // ParseResearchJSON shares the report decoder with workflow verdicts. It checks

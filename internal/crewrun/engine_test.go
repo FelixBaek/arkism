@@ -18,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 // fakeStore keeps runs like the Arkism runs API: revisions, finished runs
@@ -795,7 +797,7 @@ func TestStoredValuesAreCapped(t *testing.T) {
 	long := strings.Repeat("가", 30000)
 	s := encodeStored(long)
 	var v string
-	if json.Unmarshal([]byte(s), &v) != nil || !strings.HasSuffix(v, cutMark) || len([]rune(s)) > maxStored {
+	if json.Unmarshal([]byte(s), &v) != nil || !strings.HasSuffix(v, flowresult.CutMark) || len([]rune(s)) > maxStored {
 		t.Fatal("cap", len([]rune(s)))
 	}
 	for _, tricky := range []string{strings.Repeat(`"\\`, 15000), strings.Repeat("<&>", 10000)} {

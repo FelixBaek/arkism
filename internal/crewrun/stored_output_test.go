@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 // An answer over the storage limit is cut, but the next step still finds it by its name and sees where it was cut.
@@ -20,7 +22,7 @@ func TestLongAnswerReachesTheNextStep(t *testing.T) {
 		t.Fatal(r.State.Status, r.State.Summary, len(got))
 	}
 	ask := got[1].Task
-	if !strings.Contains(ask, "보고서 "+strings.Repeat("가", 15000)) || !strings.HasSuffix(ask, cutMark) {
+	if !strings.Contains(ask, "보고서 "+strings.Repeat("가", 15000)) || !strings.HasSuffix(ask, flowresult.CutMark) {
 		t.Fatalf("the next step was asked %d chars: %s", utf8.RuneCountInString(ask), clip(ask, 60))
 	}
 	var out map[string]any
@@ -40,7 +42,7 @@ func TestStoredValuesKeepTheirShape(t *testing.T) {
 		}
 		return decodeStored(s)
 	}
-	if s, ok := decode(long(30000)).(string); !ok || !strings.HasPrefix(s, long(19000)) || !strings.HasSuffix(s, cutMark) {
+	if s, ok := decode(long(30000)).(string); !ok || !strings.HasPrefix(s, long(19000)) || !strings.HasSuffix(s, flowresult.CutMark) {
 		t.Fatal("a plain text did not stay a text")
 	}
 	// The longest texts are cut first; short ones, numbers and nesting stay as they are.
@@ -57,7 +59,7 @@ func TestStoredValuesKeepTheirShape(t *testing.T) {
 	}
 	for i, p := range parts {
 		body, _ := p.(map[string]any)["body"].(string)
-		if n := utf8.RuneCountInString(body); n < 6000 || n > 6500 || !strings.HasSuffix(body, cutMark) {
+		if n := utf8.RuneCountInString(body); n < 6000 || n > 6500 || !strings.HasSuffix(body, flowresult.CutMark) {
 			t.Fatal("part", i, n)
 		}
 	}
