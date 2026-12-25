@@ -6,6 +6,7 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -345,15 +346,45 @@ func (f *fakeRepo) ListRecordsByStatus(ctx context.Context, scope Scope, col, st
 	return out, nil
 }
 
-func (f *fakeRepo) ListCrewRunsByStatus(ctx context.Context, scope Scope, status string, limit int) ([]Record, error) {
-	rows, _ := f.ListRecords(ctx, scope, colCrewRuns, 1<<30)
-	out := []Record{}
+func (f *fakeRepo) ListMatching(ctx context.Context, scope Scope, col string, match map[string]any, limit int) ([]Record, error) {
+	rows, _ := f.ListRecords(ctx, scope, col, 1<<30)
+	want, out := asDoc(match), []Record{}
 	for _, r := range rows {
-		if r.CrewRun != nil && r.CrewRun.Status == status && len(out) < limit {
+		if raw, _ := storeMarshal(r); docContains(asDoc(json.RawMessage(raw)), want) && len(out) < limit {
 			out = append(out, r)
 		}
 	}
 	return out, nil
+}
+
+func asDoc(v any) (doc any) {
+	raw, _ := json.Marshal(v)
+	_ = json.Unmarshal(raw, &doc)
+	return doc
+}
+
+// docContains is jsonb @> for objects of plain values.
+func docContains(doc, want any) bool {
+	fields, ok := want.(map[string]any)
+	if !ok {
+		return reflect.DeepEqual(doc, want)
+	}
+	have, ok := doc.(map[string]any)
+	for k, v := range fields {
+		ok = ok && docContains(have[k], v)
+	}
+	return ok
+}
+
+func (f *fakeRepo) EachUsageRow(ctx context.Context, scope Scope, col string, from time.Time, each func(Record)) error {
+	rows, _ := f.ListRecords(ctx, scope, col, 1<<30)
+	for _, r := range rows {
+		waiting := r.CrewRun != nil && r.CrewRun.Status == "waiting" || r.CrewMeeting != nil && r.CrewMeeting.Status == "waiting"
+		if r.Status == statusActive && (waiting || !r.UpdatedAt.Before(from)) {
+			each(r)
+		}
+	}
+	return nil
 }
 
 func (f *fakeRepo) rows(col string) []Record {

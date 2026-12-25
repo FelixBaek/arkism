@@ -14,7 +14,7 @@ import (
 
 // 사용량 for workflows, agents and teams. Costs are estimates at public list
 // prices (internal/prices), also for subscription CLIs: the screens mark them 추정.
-// shortcut: every figure reads the newest 1000 runs, meetings and calls; aggregate in SQL past that.
+// They count every run, meeting and call of the range (Repository.EachUsageRow).
 
 var crewUsageRanges = map[string]time.Duration{"today": 0, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "90d": 90 * 24 * time.Hour, "all": -1}
 var crewUsageKinds = []string{"all", "workflow", "agent", "team"}
@@ -117,29 +117,6 @@ func rate(ok, total int) *float64 {
 	return &v
 }
 
-type crewUsageData struct {
-	crew     map[string]Record
-	runs     []Record
-	meetings []Record
-	calls    []Record
-}
-
-func (s *Service) crewUsageRows(ctx context.Context, scope Scope) (crewUsageData, error) {
-	var u crewUsageData
-	var err error
-	if u.crew, err = s.liveCrew(ctx, scope); err != nil {
-		return u, err
-	}
-	if u.runs, err = s.Repo.ListRecords(ctx, scope, colCrewRuns, 1000); err != nil {
-		return u, err
-	}
-	if u.meetings, err = s.Repo.ListRecords(ctx, scope, colCrewMeetings, 1000); err != nil {
-		return u, err
-	}
-	u.calls, err = s.Repo.ListRecords(ctx, scope, colRoutingCalls, routingCallsRead)
-	return u, err
-}
-
 func callKind(o *RoutingOrigin) string {
 	switch {
 	case o == nil || o.Kind == "system" || o.Kind == "gateway" || o.Kind == "side": // not crew work
@@ -167,7 +144,7 @@ func (s *Service) CrewUsage(ctx context.Context, token string, scope Scope, rang
 	if _, err := s.authorize(ctx, token, "read:"+colCrew, scope, "", ""); err != nil {
 		return CrewUsage{}, err
 	}
-	u, err := s.crewUsageRows(ctx, scope)
+	crew, err := s.liveCrew(ctx, scope)
 	if err != nil {
 		return CrewUsage{}, err
 	}
@@ -180,21 +157,45 @@ func (s *Service) CrewUsage(ctx context.Context, token string, scope Scope, rang
 		from = now.Add(-span)
 	}
 	t := &crewUsageTally{
-		from: from, kind: kind, agentID: agentID, teamID: teamID, workflowID: workflowID,
+		crew: crew, from: from, kind: kind, agentID: agentID, teamID: teamID, workflowID: workflowID,
 		out:  CrewUsage{ByDay: []UsageDay{}, Workflows: []UsageWorkflow{}, FailingNodes: []UsageFailingNode{}, Agents: []UsageAgent{}, Teams: []UsageTeam{}},
 		days: map[string]*UsageDay{},
 		wf:   map[string]*UsageWorkflow{}, wfOK: map[string]int{}, wfDone: map[string]int{}, wfMS: map[string]int64{}, failing: map[[2]string]int{},
 		tm: map[string]*UsageTeam{}, tmRounds: map[string]int{}, tmCost: map[string]float64{}, tmConcluded: map[string]int{}, tmEnded: map[string]int{},
 		ag: map[string]*UsageAgent{},
 	}
-	t.addRuns(u)
-	t.addMeetings(u)
-	t.addCalls(u)
+	t.addAgents()
+	if err := s.countUsage(ctx, scope, t); err != nil {
+		return CrewUsage{}, err
+	}
 	return t.finish(), nil
+}
+
+// countUsage adds up what the asked-for kind and item did. The runs come first: a call adds its cost to the workflow
+// of a run already counted.
+func (s *Service) countUsage(ctx context.Context, scope Scope, t *crewUsageTally) error {
+	for _, part := range []struct {
+		collection string
+		wanted     bool
+		add        func(Record)
+	}{
+		{colCrewRuns, t.want("workflow") && t.agentID == "" && t.teamID == "", t.addRun},
+		{colCrewMeetings, t.want("team") && t.agentID == "" && t.workflowID == "", t.addMeeting},
+		{colRoutingCalls, true, t.addCall},
+	} {
+		if !part.wanted {
+			continue
+		}
+		if err := s.Repo.EachUsageRow(ctx, scope, part.collection, t.from, part.add); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // crewUsageTally accumulates CrewUsage over the runs, meetings and calls of one request.
 type crewUsageTally struct {
+	crew                  map[string]Record
 	from                  time.Time
 	kind, agentID, teamID string
 	workflowID            string
@@ -233,102 +234,94 @@ func (t *crewUsageTally) waiting(at time.Time) {
 	}
 }
 
-// addRuns counts workflow runs.
-func (t *crewUsageTally) addRuns(u crewUsageData) {
-	if !t.want("workflow") || t.agentID != "" || t.teamID != "" {
+// name is what the item is called now; one that is gone keeps its ID.
+func (t *crewUsageTally) name(id string) string {
+	if it, ok := t.crew[id]; ok {
+		return it.Crew.Name
+	}
+	return id
+}
+
+// addRun counts a workflow run.
+func (t *crewUsageTally) addRun(r Record) {
+	run := r.CrewRun
+	if run == nil || run.Trigger == "test" || t.workflowID != "" && run.CrewID != t.workflowID { // 시험 실행 fakes AI steps: it would skew runs, rates and tokens per run
 		return
 	}
-	for _, r := range u.runs {
-		run := r.CrewRun
-		if run == nil || run.Trigger == "test" || t.workflowID != "" && run.CrewID != t.workflowID { // 시험 실행 fakes AI steps: it would skew runs, rates and tokens per run
-			continue
-		}
-		if run.Status == "waiting" {
-			t.waiting(r.UpdatedAt)
-		}
-		if !t.in(r.CreatedAt) {
-			continue
-		}
-		t.out.KPI.Runs++
-		w := t.wf[run.CrewID]
-		if w == nil {
-			w = &UsageWorkflow{ID: run.CrewID, Name: run.CrewID}
-			if it, ok := u.crew[run.CrewID]; ok {
-				w.Name = it.Crew.Name
+	if run.Status == "waiting" {
+		t.waiting(r.UpdatedAt)
+	}
+	if !t.in(r.CreatedAt) {
+		return
+	}
+	t.out.KPI.Runs++
+	w := t.wf[run.CrewID]
+	if w == nil {
+		w = &UsageWorkflow{ID: run.CrewID, Name: t.name(run.CrewID)}
+		t.wf[run.CrewID] = w
+	}
+	w.Runs++
+	switch run.Status {
+	case "succeeded":
+		t.okN, t.doneN = t.okN+1, t.doneN+1
+		t.wfOK[run.CrewID]++
+		t.wfDone[run.CrewID]++
+		ms := r.UpdatedAt.Sub(r.CreatedAt).Milliseconds()
+		t.wfMS[run.CrewID] += ms
+		w.MaxMS = max(w.MaxMS, ms)
+		t.day(r.UpdatedAt).OK++
+		t.day(r.UpdatedAt).Workflow++
+	case "failed":
+		t.doneN++
+		t.wfDone[run.CrewID]++
+		t.day(r.UpdatedAt).Failed++
+		for id, n := range run.Nodes {
+			if n.Status == "failed" {
+				t.failing[[2]string{run.CrewID, id}]++
 			}
-			t.wf[run.CrewID] = w
 		}
-		w.Runs++
-		switch run.Status {
-		case "succeeded":
-			t.okN, t.doneN = t.okN+1, t.doneN+1
-			t.wfOK[run.CrewID]++
-			t.wfDone[run.CrewID]++
-			ms := r.UpdatedAt.Sub(r.CreatedAt).Milliseconds()
-			t.wfMS[run.CrewID] += ms
-			w.MaxMS = max(w.MaxMS, ms)
+	}
+}
+
+// addMeeting counts a team meeting.
+func (t *crewUsageTally) addMeeting(r Record) {
+	m := r.CrewMeeting
+	if m == nil || t.teamID != "" && m.TeamID != t.teamID {
+		return
+	}
+	if m.Status == "waiting" && m.Waiting != nil {
+		t.waiting(m.Waiting.At)
+	}
+	if !t.in(r.CreatedAt) {
+		return
+	}
+	t.out.KPI.Runs++
+	team := t.tm[m.TeamID]
+	if team == nil {
+		team = &UsageTeam{ID: m.TeamID, Name: t.name(m.TeamID)}
+		t.tm[m.TeamID] = team
+	}
+	team.Meetings++
+	t.tmRounds[m.TeamID] += m.Round
+	t.tmCost[m.TeamID] += m.CostUSD
+	if terminalMeeting(m.Status) {
+		t.tmEnded[m.TeamID]++
+		t.doneN++
+		if m.Status == "concluded" {
+			t.okN++
+			t.tmConcluded[m.TeamID]++
 			t.day(r.UpdatedAt).OK++
-			t.day(r.UpdatedAt).Workflow++
-		case "failed":
-			t.doneN++
-			t.wfDone[run.CrewID]++
+			t.day(r.UpdatedAt).Team++
+		} else if m.Status == "failed" || m.Status == "no_conclusion" {
 			t.day(r.UpdatedAt).Failed++
-			for id, n := range run.Nodes {
-				if n.Status == "failed" {
-					t.failing[[2]string{run.CrewID, id}]++
-				}
-			}
+			t.day(r.UpdatedAt).TeamFailed++
 		}
 	}
 }
 
-// addMeetings counts team meetings.
-func (t *crewUsageTally) addMeetings(u crewUsageData) {
-	if !t.want("team") || t.agentID != "" || t.workflowID != "" {
-		return
-	}
-	for _, r := range u.meetings {
-		m := r.CrewMeeting
-		if m == nil || t.teamID != "" && m.TeamID != t.teamID {
-			continue
-		}
-		if m.Status == "waiting" && m.Waiting != nil {
-			t.waiting(m.Waiting.At)
-		}
-		if !t.in(r.CreatedAt) {
-			continue
-		}
-		t.out.KPI.Runs++
-		team := t.tm[m.TeamID]
-		if team == nil {
-			team = &UsageTeam{ID: m.TeamID, Name: m.TeamID}
-			if it, ok := u.crew[m.TeamID]; ok {
-				team.Name = it.Crew.Name
-			}
-			t.tm[m.TeamID] = team
-		}
-		team.Meetings++
-		t.tmRounds[m.TeamID] += m.Round
-		t.tmCost[m.TeamID] += m.CostUSD
-		if terminalMeeting(m.Status) {
-			t.tmEnded[m.TeamID]++
-			t.doneN++
-			if m.Status == "concluded" {
-				t.okN++
-				t.tmConcluded[m.TeamID]++
-				t.day(r.UpdatedAt).OK++
-				t.day(r.UpdatedAt).Team++
-			} else if m.Status == "failed" || m.Status == "no_conclusion" {
-				t.day(r.UpdatedAt).Failed++
-				t.day(r.UpdatedAt).TeamFailed++
-			}
-		}
-	}
-}
-
-// addCalls adds cost for every kind, and fills the agents table.
-func (t *crewUsageTally) addCalls(u crewUsageData) {
-	for id, it := range u.crew {
+// addAgents fills the agents table with the agents in the filter.
+func (t *crewUsageTally) addAgents() {
+	for id, it := range t.crew {
 		if isAgent(it.Crew) && t.workflowID == "" && (t.agentID == "" || id == t.agentID) {
 			a := &UsageAgent{ID: id, Name: it.Crew.Name}
 			if b := it.Crew.Budget; b != nil && b.MonthlyUSD > 0 {
@@ -337,18 +330,6 @@ func (t *crewUsageTally) addCalls(u crewUsageData) {
 			}
 			t.ag[id] = a
 		}
-	}
-	for _, r := range u.calls {
-		c := r.RoutingCall
-		if c == nil || !t.in(r.CreatedAt) {
-			continue
-		}
-		o := c.Origin
-		k := callKind(o)
-		if !t.wantCall(o, k) {
-			continue
-		}
-		t.addCall(r, c, o, k)
 	}
 }
 
@@ -360,7 +341,17 @@ func (t *crewUsageTally) wantCall(o *RoutingOrigin, k string) bool {
 	return (t.agentID == "" || o.AgentID == t.agentID) && (t.teamID == "" || o.TeamID == t.teamID) && (t.workflowID == "" || o.WorkflowID == t.workflowID)
 }
 
-func (t *crewUsageTally) addCall(r Record, c *RoutingCall, o *RoutingOrigin, k string) {
+// addCall adds the cost of a call to every table it belongs to.
+func (t *crewUsageTally) addCall(r Record) {
+	c := r.RoutingCall
+	if c == nil || !t.in(r.CreatedAt) {
+		return
+	}
+	o := c.Origin
+	k := callKind(o)
+	if !t.wantCall(o, k) {
+		return
+	}
 	cost, est := callCost(*c)
 	t.out.KPI.CostUSD += cost
 	t.out.KPI.CostEstimated = t.out.KPI.CostEstimated || est
@@ -503,7 +494,7 @@ func (s *Service) TeamStats(ctx context.Context, token string, scope Scope, id s
 	if _, err := s.authorize(ctx, token, "read:"+colCrew, scope, id, ""); err != nil {
 		return TeamStats{}, err
 	}
-	rows, err := s.Repo.ListRecords(ctx, scope, colCrewMeetings, 1000)
+	rows, err := s.crewMeetings(ctx, scope, id)
 	if err != nil {
 		return TeamStats{}, err
 	}

@@ -402,8 +402,12 @@ type Repository interface {
 	ListRecords(context.Context, Scope, string, int) ([]Record, error)
 	// ListRecordsByStatus is ListRecords for one status.
 	ListRecordsByStatus(context.Context, Scope, string, string, int) ([]Record, error)
-	// ListCrewRunsByStatus returns up to limit crew runs of one status in a scope, newest first.
-	ListCrewRunsByStatus(context.Context, Scope, string, int) ([]Record, error)
+	// ListMatching is ListRecords for the rows whose stored document contains match, which holds at least
+	// one plain value (the index has no entry for an empty object).
+	ListMatching(ctx context.Context, scope Scope, collection string, match map[string]any, limit int) ([]Record, error)
+	// EachUsageRow calls each, in no order, with what the usage pages count (pgUsageDoc) of the rows of
+	// one collection that changed since from or are waiting.
+	EachUsageRow(ctx context.Context, scope Scope, collection string, from time.Time, each func(Record)) error
 	SearchRelatedMemories(context.Context, SearchInput, Record) ([]Hit, error)
 	// SearchMemoriesInWindow returns up to in.Limit approved memories whose event time
 	// (hitEventTime) falls in [from, to), newest event first.

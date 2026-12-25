@@ -219,12 +219,19 @@ func (s *Service) ListCrewRuns(ctx context.Context, token string, scope Scope, c
 	if _, err := s.authorize(ctx, token, "read:"+colCrew, scope, "", ""); err != nil {
 		return CrewRunPage{}, err
 	}
-	// A status filter is a query, so the engine always sees every waiting or
-	// running run. shortcut: without one, filter over the newest 1000.
+	// The filters are part of the query: the engine sees every waiting or running
+	// run, and a busy workflow does not hide the runs of the others.
+	want := map[string]string{}
+	if crewID != "" {
+		want["crew_id"] = crewID
+	}
+	if status != "" {
+		want["status"] = status
+	}
 	var rows []Record
 	var err error
-	if status != "" {
-		rows, err = s.Repo.ListCrewRunsByStatus(ctx, scope, status, 1000)
+	if len(want) > 0 {
+		rows, err = s.Repo.ListMatching(ctx, scope, colCrewRuns, map[string]any{"crew_run": want}, 1000)
 	} else {
 		rows, err = s.Repo.ListRecords(ctx, scope, colCrewRuns, 1000)
 	}
@@ -233,7 +240,7 @@ func (s *Service) ListCrewRuns(ctx context.Context, token string, scope Scope, c
 	}
 	out := CrewRunPage{Items: []Record{}}
 	for _, r := range rows {
-		if !readableCrewRun(r) || crewID != "" && r.CrewRun.CrewID != crewID || status != "" && r.CrewRun.Status != status {
+		if !readableCrewRun(r) {
 			continue
 		}
 		if err := s.authorizeFlowSources(ctx, token, r); err != nil {

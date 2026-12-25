@@ -35,9 +35,13 @@ func (s *Service) CrewAgentCalls(ctx context.Context, token string, scope Scope,
 	if _, err := s.authorize(ctx, token, "read:"+colCrew, scope, "", ""); err != nil {
 		return AgentCalls{}, err
 	}
-	rows, err := s.Repo.ListRecords(ctx, scope, colRoutingCalls, routingCallsRead)
-	if err != nil {
-		return AgentCalls{}, err
+	var rows []Record
+	for _, kind := range []string{"agent", "assist"} { // callKind's agent calls; the calls of its workflow runs are not listed
+		some, err := s.Repo.ListMatching(ctx, scope, colRoutingCalls, map[string]any{"routing_call": map[string]any{"origin": map[string]any{"kind": kind, "agent_id": agentID}}}, 1000)
+		if err != nil {
+			return AgentCalls{}, err
+		}
+		rows = append(rows, some...)
 	}
 	out := AgentCalls{Items: []AgentCall{}}
 	for _, r := range rows {
