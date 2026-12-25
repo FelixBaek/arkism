@@ -922,14 +922,15 @@ func (x *runExec) deadEnd() string {
 }
 
 // noLine says why no line was followed after a finished step. "" when one was, and when the missing line says that
-// nothing is left to do: the other answer of a condition, an approval or a check that ended well.
+// nothing is left to do: the other answer of a condition, an approval or a check that ended well, a research report with
+// all it needs, a refusal in a run that has its result already (the quick report before a deeper search).
 func (x *runExec) noLine(id string) string {
 	n, port, lines := x.nodes[id], x.state(id).Port, x.out[id]
 	if len(lines) == 0 || n.Type == "loop" || slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" || e.Port == port }) {
 		return ""
 	}
 	switch {
-	case n.Type == "approval" && port == "reject":
+	case n.Type == "approval" && port == "reject" && x.run.State.Summary == "":
 		why := fmt.Sprintf("'%s' 단계를 거절해서 여기서 멈췄어요", x.title(id))
 		if note := strings.TrimSpace(x.run.State.Decisions[id].Note); note != "" {
 			why += ": " + note
@@ -937,7 +938,7 @@ func (x *runExec) noLine(id string) string {
 		return why
 	case n.Type == "code" && port == "fail":
 		return fmt.Sprintf("'%s' 단계가 실패로 끝났는데 '실패 시' 선이 없어서 여기서 멈췄어요", x.title(id))
-	case port == "" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
+	case port == "" && n.Config["validator"] != "research-report-v1" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
 		return fmt.Sprintf("'%s' 단계 뒤의 선(%s)을 고를 수 없어서 여기서 멈췄어요", x.title(id), strings.Join(x.ports(id), ", "))
 	}
 	return ""
