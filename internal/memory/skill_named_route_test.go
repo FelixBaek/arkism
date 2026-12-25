@@ -18,6 +18,9 @@ func TestPrioritizeNamedSkill(t *testing.T) {
 		{"find brand-guidelines", []SkillCandidate{generic, target}, ""},
 		{"brand-guidelines", []SkillCandidate{generic, target, duplicate}, ""},
 		{"codex/brand-guidelines", []SkillCandidate{generic, duplicate, target}, "pinned"},
+		{"/brand-guidelines", []SkillCandidate{generic, target}, "pinned"},
+		{"@brand-guidelines", []SkillCandidate{generic, target}, "pinned"},
+		{"$codex/brand-guidelines check this page", []SkillCandidate{generic, duplicate, target}, "pinned"},
 		{"brand-guidelines", []SkillCandidate{generic, {ID: "extra", Kind: "plugin", Name: target.Name}}, ""},
 	} {
 		before := slices.Clone(tc.candidates)

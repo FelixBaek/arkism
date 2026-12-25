@@ -29,6 +29,7 @@ type opsRecordQuery struct {
 	Collection string
 	Kind       string // exact
 	KindPrefix string
+	Kinds      []string // any of these
 	Statuses   []string
 	Actor      string
 	TargetID   string
@@ -93,8 +94,9 @@ func (s *Service) opsAuthorize(ctx context.Context, token, action string, scope 
 // OpsListInput is the shared filter of the audit and operation lists.
 type OpsListInput struct {
 	Scope    Scope
-	Action   string // audit: kind prefix
-	Kind     string // operations: exact kind
+	Action   string   // audit: kind prefix
+	Kind     string   // operations: exact kind
+	kinds    []string // operations: what an agent's list holds
 	Status   string
 	Actor    string
 	RecordID string
@@ -172,7 +174,7 @@ func (in OpsListInput) recordQuery(collection, binding string) (opsRecordQuery, 
 			return opsRecordQuery{}, ErrInvalid
 		}
 	}
-	q := opsRecordQuery{Scope: in.Scope, Collection: collection, Kind: in.Kind, KindPrefix: in.Action, Actor: in.Actor, TargetID: in.RecordID, Tag: in.Tag, Transport: in.Transport, From: in.From, To: in.To, Limit: in.Limit + 1}
+	q := opsRecordQuery{Scope: in.Scope, Collection: collection, Kind: in.Kind, Kinds: in.kinds, KindPrefix: in.Action, Actor: in.Actor, TargetID: in.RecordID, Tag: in.Tag, Transport: in.Transport, From: in.From, To: in.To, Limit: in.Limit + 1}
 	if in.Status != "" {
 		q.Statuses = []string{in.Status}
 	}

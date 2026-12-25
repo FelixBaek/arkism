@@ -4679,7 +4679,7 @@
     "/v1/operations": {
       "get": {
         "summary": "List background jobs (read:jobs; an agent sees only the jobs it created)",
-        "description": "Every jobs row of the scope, newest first, as metadata (no payloads). Only embedding, wiki_build and file_memory_extract jobs are operable.",
+        "description": "Every jobs row of the scope, newest first, as metadata (no payloads); an agent gets only the jobs it can follow or cancel, not internal receipts. Only embedding, wiki_build and file_memory_extract jobs are operable.",
         "parameters": [
           {
             "in": "query",
@@ -62043,6 +62043,7 @@
               "model_not_configured",
               "invalid_model_output",
               "handle_taken",
+              "skill_id_taken",
               "model_budget_exceeded",
               "rate_limited"
             ]

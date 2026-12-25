@@ -744,7 +744,9 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 		if draft {
 			parent.ActiveVersion = ""
 		}
-		if e = insertSourceRecord(ctx, tx, colSkills, parent); e != nil {
+		if e = insertSourceRecord(ctx, tx, colSkills, parent); errors.Is(e, errDuplicateID) {
+			return parent, ErrSkillIDTaken // not in this scope, so another space has it
+		} else if e != nil {
 			return parent, e
 		}
 	} else if e != nil {

@@ -3,6 +3,8 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -93,6 +95,8 @@ func (s *Service) ListOperations(ctx context.Context, token string, in OpsListIn
 	}
 	if d.Role == roleAgent {
 		in.Actor = d.PrincipalID
+		// Its receipts and other internal rows are no jobs it can follow or stop.
+		in.kinds = append(slices.Sorted(maps.Keys(operableJobKinds)), deferredCallKind)
 	}
 	rows, next, err := s.opsPage(ctx, in, colJobs)
 	if err != nil {
