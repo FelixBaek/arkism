@@ -60,6 +60,13 @@ test("on a phone the space rows of 기억 설정 and the category names keep a r
   assert.match(rule(phone("v5.css"), ".mem-pops > .mem-pop"), /position: static/);
 });
 
+test("on a phone a menu column is never narrower than its name (Einstellungen and Configurações were cut off at the edge)", () => {
+  const phone = css("shell.css").split("@media (max-width: 760px) {").slice(1).join("\n");
+  assert.match(rule(phone, ":root.rail-collapsed .app"), /repeat\(2, 1fr\)/);
+  assert.match(rule(phone, ":root.rail-collapsed .sidebar .rail-settings"), /min-width: max-content/);
+  assert.match(rule(phone, ":root.rail-collapsed .sidebar .nav"), /repeat\(4, 1fr\)/);
+});
+
 test("the way back to 기억 stays on every 모아보기 tab, and no button is left without the app's style", () => {
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);
