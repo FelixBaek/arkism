@@ -309,7 +309,7 @@ export type WireResponseAgentTool = { "name": string; "desc"?: string; "risky"?:
 export type WireResponseAgentToolCalls = { "today": number; "recent"?: Array<WireResponseAgentToolCall> };
 export type WireResponseAgentToolCall = { "tool": string; "ok": boolean; "at": string };
 export type WireResponsePluginItem = { "kind": string; "name": string; "desc"?: string };
-export type WireResponseAgentToolRequest = { "id": string; "agent": string; "kind": string; "skills_dir"?: string; "chats_dir"?: string; "command"?: Array<string>; "url"?: string; "targets"?: Array<string>; "update"?: boolean; "name": string; "enabled": boolean; "status": string; "error"?: string; "detail"?: string; "auth_url"?: string; "callback"?: string; "requested_by": string; "requested_at": string; "done_at"?: string; "zip"?: string };
+export type WireResponseAgentToolRequest = { "id": string; "agent": string; "kind": string; "skills_dir"?: string; "chats_dir"?: string; "command"?: Array<string>; "url"?: string; "targets"?: Array<string>; "update"?: boolean; "name": string; "enabled": boolean; "status": string; "error"?: string; "detail"?: string; "auth_url"?: string; "callback"?: string; "requested_by": string; "requested_at": string; "done_at"?: string; "zip"?: string; "secret_names"?: Array<string> };
 export type WireResponseSkillCheck = { "agent": string; "name": string; "path": string; "quality_score"?: number; "quality_grade"?: string; "risk_score"?: number; "verdict"?: string; "findings": number; "top_findings"?: Array<string>; "scanned_at": string; "error"?: string };
 export type WireResponseAgentInfo = { "id": string; "name": string; "skills_dirs": ((Array<string> | null)); "chats_dir"?: string; "found": boolean; "enabled": boolean; "custom"?: boolean; "skills": number; "version"?: string };
 export type WireResponseMemoryUseStats = { "days": number; "sessions": number; "injections": number; "used": number; "items": ((Array<WireResponseMemoryUseStat> | null)); "inject_sessions"?: number; "inject_chars"?: number; "estimated"?: number; "unused_after"?: number };
@@ -773,7 +773,7 @@ export type WireRequestSkillRepo = { "repo"?: string; "remote"?: string; "head"?
 export type WireRequestAnalysisRun = { "at"?: string; "jobs"?: number; "done"?: number; "candidates"?: number; "waiting"?: number; "dropped"?: number; "parked"?: number; "failed"?: number; "reason"?: string; "error"?: string; "last_done_at"?: ((string | null)); "last_done_candidates"?: ((number | null)) };
 export type WireRequestExtractor = { "model"?: string; "cli"?: string; "state"?: string; "clis"?: { [key: string]: string }; "pc"?: ((boolean | null)); "transport"?: string };
 export type WireRequestPCCaptureAnalysis = { "agent"?: string; "at"?: ((string | null)); "unknown"?: boolean; "jobs"?: number; "done"?: number; "candidates"?: number; "waiting"?: number; "failed"?: number; "parked"?: number; "dropped"?: number; "failure"?: string };
-export type WireRequestAgentToolSwitch = { "scope"?: WireRequestScope; "agent"?: string; "kind"?: string; "name"?: string; "enabled"?: boolean; "skills_dir"?: string; "chats_dir"?: string; "command"?: Array<string>; "url"?: string; "targets"?: Array<string>; "update"?: boolean; "zip"?: string };
+export type WireRequestAgentToolSwitch = { "scope"?: WireRequestScope; "agent"?: string; "kind"?: string; "name"?: string; "enabled"?: boolean; "skills_dir"?: string; "chats_dir"?: string; "command"?: Array<string>; "url"?: string; "targets"?: Array<string>; "update"?: boolean; "zip"?: string; "secrets"?: Array<WireRequestAgentToolSecret> };
 export type WireRequestPromptInput = { "scope"?: WireRequestScope; "prompt"?: WireRequestImagePrompt };
 export type WireRequestImagePrompt = { "title"?: string; "kind"?: string; "engine"?: string; "prompt"?: string; "negative"?: string; "size"?: string; "count"?: number; "seed"?: string; "script_name"?: string; "script"?: string; "tags"?: Array<string>; "experts"?: Array<string>; "images"?: Array<string> };
 export type WireRequestPromptUpdate = { "scope"?: WireRequestScope; "expected_revision"?: number; "prompt"?: ((WireRequestImagePrompt | null)); "archive"?: boolean };
@@ -910,6 +910,7 @@ export type WireRequestUsageSessionsInput = { "scope"?: WireRequestScope; "items
 export type WireRequestUsageSession = { "agent"?: string; "device"?: string; "session_id"?: string; "title"?: string; "project"?: string; "folder"?: string; "file"?: string; "started_at"?: string; "ended_at"?: string; "messages"?: number; "active_seconds"?: number; "days"?: (({ [key: string]: (({ [key: string]: WireRequestUsageTokens } | null)) } | null)); "hours"?: Array<number>; "tools"?: { [key: string]: number }; "skills"?: { [key: string]: number }; "calls"?: Array<WireRequestUsageCall> };
 export type WireRequestUsageTokens = { "input"?: number; "output"?: number; "cache_read"?: number; "cache_write"?: number; "requests"?: number; "cost_usd"?: ((number | null)) };
 export type WireRequestUsageCall = { "tool"?: string; "at"?: string; "ms"?: number; "err"?: string };
+export type WireRequestAgentToolSecret = { "name"?: string; "value"?: string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8091 */
@@ -1511,6 +1512,10 @@ export class ArkismClient {
   /** POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied */
   postV1AgentTools(body: (WireRequestAgentToolsReport)): Promise<unknown> {
     return this.request("POST", `/v1/agent_tools`, undefined, body);
+  }
+  /** GET /v1/agent_tools/handoff — Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools) */
+  getV1AgentToolsHandoff(query: { "workspace_id": string; "project_id": string; "user_id"?: string }): Promise<unknown> {
+    return this.request("GET", `/v1/agent_tools/handoff`, query, undefined);
   }
   /** POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only) */
   postV1AgentToolsRequests(body: (WireRequestAgentToolSwitch)): Promise<unknown> {
