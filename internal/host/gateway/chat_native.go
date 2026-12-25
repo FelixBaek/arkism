@@ -14,7 +14,9 @@ import (
 // indices are refused.
 var MaxToolCalls = 1024
 
-func nativeUsage(value any) {
+// nativeUsage checks the counts and returns them with reasoning inside completion_tokens. Some
+// services count it beside them, so that only the total includes it.
+func nativeUsage(value any) host.Obj {
 	o, ok := value.(host.Obj)
 	if !ok {
 		fail("invalid_usage")
@@ -23,9 +25,17 @@ func nativeUsage(value any) {
 	for i, key := range []string{"prompt_tokens", "completion_tokens", "total_tokens"} {
 		n[i] = integer(get(o, key), "invalid_usage", 0)
 	}
-	if n[2] != n[0]+n[1] {
+	extra := n[2] - n[0] - n[1]
+	if extra == 0 {
+		return o
+	}
+	details, _ := get(o, "completion_tokens_details").(host.Obj)
+	if extra != integer(getd(details, "reasoning_tokens", 0), "invalid_usage", 0) {
 		fail("invalid_usage")
 	}
+	o = slices.Clone(o)
+	o.Set("completion_tokens", n[1]+extra)
+	return o
 }
 
 func envelope(body any, streaming bool) host.Obj {
@@ -47,7 +57,7 @@ func envelope(body any, streaming bool) host.Obj {
 		fail("invalid_response")
 	}
 	if usage := get(o, "usage"); usage != nil {
-		nativeUsage(usage)
+		o.Set("usage", nativeUsage(usage))
 	}
 	return o
 }
@@ -108,7 +118,9 @@ func NativeResponse(body any, model string) (out host.Obj, err error) {
 		}
 		seen[identity] = true
 		name(get(function, "name"), "invalid_response")
-		arguments(get(function, "arguments"))
+		if args := get(function, "arguments"); args != "" { // a tool without parameters
+			arguments(args)
+		}
 	}
 	if get(choice, "finish_reason") == "tool_calls" && len(calls) == 0 {
 		fail("invalid_response")
@@ -121,10 +133,22 @@ func NativeResponse(body any, model string) (out host.Obj, err error) {
 			kept.Set(key, clone(v))
 		}
 	}
+	emptyArguments(kept, len(calls))
 	first := get(result, "choices").([]any)[0].(host.Obj)
 	first.Set("message", kept)
 	get(result, "choices").([]any)[0] = first
 	return result, nil
+}
+
+// emptyArguments writes "{}" for the message's calls that came without arguments: clients parse the text.
+func emptyArguments(message host.Obj, calls int) {
+	for i := range calls {
+		call := get(message, "tool_calls").([]any)[i].(host.Obj)
+		if function := get(call, "function").(host.Obj); get(function, "arguments") == "" {
+			function.Set("arguments", "{}")
+			call.Set("function", function)
+		}
+	}
 }
 
 type nativeCall struct {
@@ -190,7 +214,13 @@ func nativeStream(chunks iter.Seq2[[]byte, error], model string, includeUsage bo
 			body.Del("usage")
 		}
 		if reason := get(choice, "finish_reason"); reason != nil {
-			nativeFinish(reason, calls)
+			if added := nativeFinish(reason, calls); len(added) > 0 {
+				delta := get(choice, "delta").(host.Obj)
+				tools, _ := get(delta, "tool_calls").([]any)
+				delta.Set("tool_calls", append(slices.Clone(tools), added...))
+				choice.Set("delta", delta)
+				choices[0] = choice
+			}
 			terminal = body
 		} else {
 			yield(emit(body))
@@ -258,9 +288,9 @@ func nativeToolCalls(tools []any, calls map[int64]*nativeCall, ids map[string]bo
 			calls[index] = &nativeCall{id: callID, name: name(get(function, "name"), "invalid_stream")}
 		}
 		state := calls[index]
-		if id := get(call, "id"); id != nil && id != state.id ||
+		if id := get(call, "id"); id != nil && id != "" && id != state.id ||
 			get(call, "type") != nil && get(call, "type") != "function" ||
-			get(function, "name") != nil && get(function, "name") != state.name {
+			get(function, "name") != nil && get(function, "name") != "" && get(function, "name") != state.name {
 			fail("invalid_stream")
 		}
 		part := str(getd(function, "arguments", ""), "invalid_stream", false)
@@ -272,18 +302,25 @@ func nativeToolCalls(tools []any, calls map[int64]*nativeCall, ids map[string]bo
 	}
 }
 
-// nativeFinish validates the tool calls when the finish_reason arrives.
-func nativeFinish(reason any, calls map[int64]*nativeCall) {
+// nativeFinish validates the tool calls when the finish_reason arrives. It returns the deltas that
+// complete calls without any arguments: clients parse the text, so it must be "{}".
+func nativeFinish(reason any, calls map[int64]*nativeCall) []any {
 	nativeReason(reason)
+	var added []any
 	for i := range int64(len(calls)) {
 		if calls[i] == nil {
 			fail("invalid_stream")
 		}
 	}
 	for i := range int64(len(calls)) {
+		if calls[i].size == 0 {
+			added = append(added, host.Obj{{Key: "index", Value: i}, {Key: "function", Value: host.Obj{{Key: "arguments", Value: "{}"}}}})
+			continue
+		}
 		arguments(strings.Join(calls[i].parts, ""))
 	}
 	if reason == "tool_calls" && len(calls) == 0 {
 		fail("invalid_stream")
 	}
+	return added
 }
