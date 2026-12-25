@@ -226,11 +226,16 @@ func (p *PublicMode) classify(r *http.Request) *publicClient {
 		return c
 	}
 	c.public = true
-	if peer.IsValid() && p.trusted(peer) {
+	// The MCP router on this machine forwards the OAuth routes and names their client itself.
+	if peer.IsValid() && (p.trusted(peer) || peer.IsLoopback() && oauthForwardedRoute(r.URL.Path)) {
 		c.addr = p.forwardedClient(r, peer)
 		c.secure = c.secure || lastHeaderValue(r.Header.Values("X-Forwarded-Proto")) == "https"
 	}
 	return c
+}
+
+func oauthForwardedRoute(path string) bool {
+	return path == "/.well-known/oauth-authorization-server" || strings.HasPrefix(path, "/oauth/")
 }
 
 func (p *PublicMode) forwardedClient(r *http.Request, peer netip.Addr) netip.Addr {
@@ -251,7 +256,7 @@ func (p *PublicMode) forwardedClient(r *http.Request, peer netip.Addr) netip.Add
 			return netip.Addr{} // an unreadable hop is treated as public
 		}
 		client = a.Unmap()
-		if !p.trusted(client) {
+		if !p.trusted(client) && !(client.IsLoopback() && peer.IsLoopback()) {
 			return client
 		}
 	}

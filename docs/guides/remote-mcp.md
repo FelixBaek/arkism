@@ -31,6 +31,9 @@ The assistant's servers call Arkism from the internet, so the router needs an `h
 can reach, such as a reverse proxy (Caddy, nginx) with a certificate or a tunnel (Cloudflare Tunnel,
 Tailscale Funnel, ngrok). Forward the whole origin to the router, not only `/mcp`: the assistant also
 reads `/.well-known/...` and `/oauth/...` there. Keep the memory server itself on loopback.
+The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` (nginx does not by default): the server
+limits sign-up requests per client address, and with [public mode](../../guide/public-mode.md) on it
+refuses `/oauth/...` requests that did not come over https.
 
 ### 2. Turn OAuth on in both processes
 
