@@ -140,6 +140,9 @@ func TestProvisionStatusRotateAndRevoke(t *testing.T) {
 	if code != 0 || strings.Contains(out, first) || !json.Valid([]byte(out)) {
 		t.Fatal("status", code, out)
 	}
+	if !strings.Contains(out, `"days_left":89`) { // 90 days less the moment since it was issued
+		t.Fatal("days left", out)
+	}
 	if err := runArgs([]string{"--rotate-token", "--principal", "svc-1", "--role", "agent"}, getenv); !errors.Is(err, memory.ErrInvalid) {
 		t.Fatal("rotation changed the grant", err)
 	}

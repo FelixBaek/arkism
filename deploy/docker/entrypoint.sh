@@ -1,9 +1,12 @@
 #!/bin/sh
-# arkism-entrypoint setup|api|worker|mcp|health
+# arkism-entrypoint setup|api|worker|mcp|health|rotate
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
 #   api     the HTTP API on 0.0.0.0:8091
 #   worker  embeddings, dreams and maintenance
 #   mcp     the remote MCP on 0.0.0.0:8787 (docs/guides/remote-mcp.md)
+#   rotate  [owner|agent|worker]: a new token in place of the current one (default owner)
+# Tokens live 90 days. setup and api renew the worker's own token when 30 days are left and say how
+# many days the owner and agent tokens have; those two are copied to clients, so rotate is manual.
 # Secrets live in $ARKISM_SECRETS (a volume): generated once, never printed.
 set -eu
 SECRETS=${ARKISM_SECRETS:-/var/lib/arkism/secrets}
@@ -22,7 +25,71 @@ token() { # token NAME: a principal token file, created once
 	[ -s "$SECRETS/$1.token" ] || memory-principal --generate-token-file "$SECRETS/$1.token"
 	tr -d '\n' < "$SECRETS/$1.token"
 }
+principal() { case $1 in owner) echo management:owner ;; *) echo "$1" ;; esac; }
+read_token() { tr -d '\n' < "$SECRETS/$1.token"; }
+token_status() { # token_status NAME: its lifecycle as JSON, without the token
+	MEMORY_DATABASE_URL="$INIT" MEMORY_PRINCIPAL_TOKEN="$(read_token "$1")" \
+		memory-principal --principal "$(principal "$1")" --token-status
+}
+# rotate_token NAME: the new token waits in NAME.token.next until the database has it, so a run that was
+# cut off is finished by the next one with the same pair (memory-principal accepts the replay).
+rotate_token() {
+	next="$SECRETS/$1.token.next"
+	[ ! -e "$next" ] || [ "$(wc -c < "$next")" -eq 44 ] || rm -f "$next"
+	[ -e "$next" ] || memory-principal --generate-token-file "$next" || return 1
+	MEMORY_DATABASE_URL="$INIT" MEMORY_PREVIOUS_PRINCIPAL_TOKEN="$(read_token "$1")" MEMORY_PRINCIPAL_TOKEN="$(tr -d '\n' < "$next")" \
+		memory-principal --principal "$(principal "$1")" --rotate-token || return 1
+	mv -f "$next" "$SECRETS/$1.token"
+}
+check_tokens() { # renew the worker token when due, warn about the others; never fails the caller
+	for name in worker owner agent; do
+		[ -s "$SECRETS/$name.token" ] || continue
+		[ ! -e "$SECRETS/$name.token.next" ] || rotate_token "$name" || true
+		status=$(token_status "$name") || { echo "warning: the $name token could not be checked" >&2; continue; }
+		case $status in *'"needs_rotation":true'*) ;; *) continue ;; esac
+		days=$(printf '%s' "$status" | sed -n 's/.*"days_left":\(-\{0,1\}[0-9]*\).*/\1/p')
+		if [ "$name" = worker ]; then
+			if rotate_token worker; then echo "the worker token was renewed"; else
+				echo "warning: the worker token could not be renewed; days left: $days" >&2
+			fi
+			continue
+		fi
+		echo "warning: the $name token expires; days left: $days. Renew it with: docker compose -f deploy/docker/compose.yaml exec api arkism-entrypoint rotate $name" >&2
+	done
+}
+# serve ARGS...: memoryd with the worker token, started again when that token is replaced. The api role
+# also looks at the tokens once a day, so a server that never restarts does not outlive them.
+serve() {
+	while :; do
+		used=$(read_token worker)
+		MEMORY_WORKER_TOKEN="$used" memoryd "$@" &
+		pid=$!
+		(
+			n=0
+			while sleep "${ARKISM_TOKEN_WATCH_SECONDS:-10}"; do
+				n=$((n + 1))
+				[ "$ROLE" != api ] || [ $((n % 8640)) -ne 0 ] || check_tokens
+				[ "$(read_token worker)" = "$used" ] || { kill -TERM "$pid"; exit; }
+			done
+		) &
+		watch=$!
+		stop=
+		trap 'stop=1; kill -TERM "$pid" 2>/dev/null || true' TERM INT
+		code=0
+		wait "$pid" || code=$?
+		while kill -0 "$pid" 2>/dev/null; do code=0; wait "$pid" || code=$?; done # a signal ends wait early
+		kill "$watch" 2>/dev/null || true
+		[ -z "$stop" ] && [ "$(read_token worker)" != "$used" ] || exit "$code"
+		echo "the worker token changed: starting memoryd again"
+	done
+}
 url() { printf 'postgres://%s:%s@%s:%s/%s?sslmode=disable' "$1" "$2" "$DB_HOST" "$DB_PORT" "$DB_NAME"; }
+app_env() { # the application role's settings for memoryd
+	export MEMORY_STORE=postgres MEMORY_BLOB_DIRECTORY="${ARKISM_BLOBS:-/var/lib/arkism/blobs}"
+	MEMORY_DATABASE_URL=$(url arkism_app "$(cat "$SECRETS/app.pass")")
+	MEMORY_SESSION_ARCHIVE_KEY=$(cat "$SECRETS/archive.key")
+	export MEMORY_DATABASE_URL MEMORY_SESSION_ARCHIVE_KEY
+}
 wait_db() {
 	i=0
 	until pg_isready -q -h "$DB_HOST" -p "$DB_PORT"; do
@@ -31,7 +98,8 @@ wait_db() {
 	done
 }
 
-case "${1:-api}" in
+ROLE=${1:-api}
+case "$ROLE" in
 setup)
 	: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required for setup}"
 	wait_db
@@ -46,35 +114,44 @@ setup)
 	secret archive.key > /dev/null
 	for p in owner:management:owner:human worker:worker:service agent:agent:agent; do
 		file=${p%%:*}; rest=${p#*:}; role=${rest##*:}; id=${rest%:*}
-		[ -e "$SECRETS/$file.registered" ] && continue
+		# The marker names the space the grant is for: another ARKISM_WORKSPACE or ARKISM_PROJECT adds a grant.
+		if [ -e "$SECRETS/$file.registered" ]; then
+			at=$(cat "$SECRETS/$file.registered")
+			[ "${at:-default/default}" != "$WORKSPACE/$PROJECT" ] || continue
+			# Granting would turn a revoked principal on again.
+			case $(token_status "$file") in *'"active":true'*) ;; *)
+				echo "warning: $file is revoked or its token is not the current one; no grant for $WORKSPACE/$PROJECT" >&2
+				continue ;;
+			esac
+		fi
 		# User scopes besides its own: the owner administers all of them, the agent works for the owner.
 		case $file in owner) users='*' ;; agent) users='management:owner' ;; *) users='' ;; esac
 		MEMORY_DATABASE_URL="$INIT" MEMORY_PRINCIPAL_TOKEN="$(token "$file")" \
 			memory-principal --principal "$id" --role "$role" --organization "$WORKSPACE" --project "$PROJECT" --actions '*' --users "$users"
-		: > "$SECRETS/$file.registered"
+		echo "$WORKSPACE/$PROJECT" > "$SECRETS/$file.registered"
 	done
+	check_tokens
 	echo "setup done: tokens are in the secrets volume (owner.token, agent.token)"
 	;;
 api)
 	wait_db
 	INIT=$(url arkism_init "$(cat "$SECRETS/init.pass")")
 	[ "${ARKISM_AUTO_MIGRATE:-1}" != 1 ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -init-db
+	check_tokens
 	# A new embedding model re-queues every record once; only the owner role may (as the desktop app does).
 	want="${MEMORY_EMBEDDER:-none}:${OLLAMA_MODEL:-}"
 	if [ "$(cat "$SECRETS/embedder" 2>/dev/null)" != "$want" ] && { [ "${MEMORY_EMBEDDER:-none}" != none ] || [ -e "$SECRETS/embedder" ]; }; then
 		MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -reindex
 		echo "$want" > "$SECRETS/embedder"
 	fi
-	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
-		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
-		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" MEMORY_PRIVACY_NO_AGENT_RUNTIME=true \
-		exec memoryd -listen "${ARKISM_LISTEN:-0.0.0.0:8091}"
+	app_env
+	export MEMORY_PRIVACY_NO_AGENT_RUNTIME=true
+	serve -listen "${ARKISM_LISTEN:-0.0.0.0:8091}"
 	;;
 worker)
 	wait_db
-	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
-		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
-		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd -worker
+	app_env
+	serve -worker
 	;;
 mcp)
 	[ -s "$SECRETS/mcp.token" ] || secret mcp.token > /dev/null
@@ -82,11 +159,19 @@ mcp)
 		ARKISM_WORKSPACE="$WORKSPACE" ARKISM_PROJECT="$PROJECT" ARKISM_USER=${ARKISM_USER:-management:owner} \
 		exec arkism skill-router --http "${ARKISM_MCP_LISTEN:-0.0.0.0:8787}"
 	;;
+rotate)
+	name=${2:-owner}
+	case $name in owner | agent | worker) ;; *) echo "usage: arkism-entrypoint rotate [owner|agent|worker]" >&2; exit 2 ;; esac
+	wait_db
+	INIT=$(url arkism_init "$(cat "$SECRETS/init.pass")")
+	rotate_token "$name" || { echo "the $name token was not rotated; run the same command again" >&2; exit 1; }
+	echo "the $name token was replaced and the old one no longer works; the new one is in $SECRETS/$name.token"
+	;;
 health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|api|worker|mcp" >&2
+	echo "usage: arkism-entrypoint setup|api|worker|mcp|rotate" >&2
 	exit 2
 	;;
 esac
