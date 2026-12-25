@@ -168,6 +168,14 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(server.calls[0][1], "/v1/memories?workspace_id=w+s&project_id=p&limit=2")
 
 
+    def test_routes_that_need_a_body_or_scope_take_one(self):
+        server = self.serve([(200, {}, None)])
+        client = ArkismClient(server.url)
+        client.post_v1_prompts({"scope": SCOPE, "prompt": {"title": "t"}})
+        client.get_v1_prompts(SCOPE)
+        self.assertEqual(server.calls[0][3], {"scope": SCOPE, "prompt": {"title": "t"}})
+        self.assertEqual(server.calls[1][1], "/v1/prompts?workspace_id=w&project_id=p")
+
     def test_get_profile_builds_query(self):
         server = self.serve([(200, {"sections": [], "text": ""}, None), (200, {"sections": [], "text": ""}, None)])
         client = ArkismClient(server.url)

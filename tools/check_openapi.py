@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from urllib.parse import unquote
+from api_routes import policies, read_sources, request_types
 from ci_inputs import input_roots, read_ci_text
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -80,6 +81,31 @@ def check_document(doc, meta):
     return operations
 
 
+def check_requests(doc, scopes, types):
+    """A route that reads a JSON or multipart body must describe one, and a route
+    that reads its scope from the query must list it: otherwise the generated SDK
+    method cannot send what the handler requires."""
+    def canonical(route):
+        return re.sub(r"\{[^}]*\}", "{}", route)
+    operations = {canonical(method.upper() + " " + path): (operation, item.get("parameters", []))
+                  for path, item in doc["paths"].items() for method, operation in item.items() if method in METHODS}
+    bodies = {r for r, scope in scopes.items() if scope in ("routeJSON", "routeMultipart")} | {r for r in types if not r.startswith("GET ")}
+    problems = []
+    for route in sorted(bodies | set(scopes)):
+        operation, shared = operations.get(canonical(route), (None, []))
+        if operation is None:
+            continue  # TestOpenAPIRouteCoverage reports undocumented routes
+        if route in bodies and not operation.get("requestBody", {}).get("content"):
+            problems.append(f"{route}: no requestBody (run python3 tools/update_api_contracts.py, or describe it by hand)")
+        if scopes.get(route) == "routeQuery":
+            resolved = [pointer(doc, p["$ref"]) if "$ref" in p else p for p in shared + operation.get("parameters", [])]
+            listed = {p["name"] for p in resolved if p["in"] == "query" and p.get("required")}
+            if missing := {"workspace_id", "project_id"} - listed:
+                problems.append(f"{route}: required query parameters not listed: {sorted(missing)}")
+    if problems:
+        raise ValueError("requests the SDK cannot send:\n  " + "\n  ".join(problems))
+
+
 def validate_value(doc, schema, value):
     bound = {**doc, **schema}
     Draft202012Validator(bound, format_checker=FormatChecker()).validate(value)
@@ -138,6 +164,8 @@ def main():
         raise ValueError("pinned official OpenAPI schema changed")
     doc = read_json(args.spec)
     count = check_document(doc, read_json(meta_path))
+    sources = read_sources()
+    check_requests(doc, policies(sources), request_types(sources))
     cases = check_cases(doc, read_json(args.cases), require_management=True) if args.cases else 0
     print(f"OpenAPI: {count} operations, references and schemas valid; {cases} real HTTP responses and successful request bodies validated")
 

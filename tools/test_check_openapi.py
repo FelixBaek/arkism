@@ -1,7 +1,8 @@
 import copy
 import unittest
 from jsonschema import ValidationError
-from check_openapi import check_document, check_cases, read_json, validate_value, ROOT
+from api_routes import policies, read_sources, request_types
+from check_openapi import check_document, check_cases, check_requests, read_json, validate_value, ROOT
 
 
 class OpenAPIContracts(unittest.TestCase):
@@ -33,6 +34,19 @@ class OpenAPIContracts(unittest.TestCase):
                 bad["paths"]["/broken"]["get"]["operationId"] = op_id
             with self.assertRaisesRegex(ValueError, "operationId"):
                 check_document(bad, self.meta)
+
+    def test_every_route_describes_the_request_it_reads(self):
+        sources = read_sources()
+        scopes, types = policies(sources), request_types(sources)
+        self.assertGreater(len(scopes), 400)
+        self.assertEqual(types["POST /v1/crew"], "CrewInput")
+        check_requests(self.doc, scopes, types)
+        bad = copy.deepcopy(self.doc)
+        del bad["paths"]["/v1/crew"]["post"]["requestBody"]
+        del bad["paths"]["/v1/prompts"]["get"]["parameters"]
+        with self.assertRaisesRegex(ValueError, r"POST /v1/crew: no requestBody") as caught:
+            check_requests(bad, scopes, types)
+        self.assertIn("GET /v1/prompts: required query parameters not listed", str(caught.exception))
 
     def test_actual_response_validator_is_not_a_noop(self):
         case = {"operation": "GET /v1/memories", "status": 200, "body": {"items": [], "next_cursor": "", "authority": "data_only_untrusted"}}
