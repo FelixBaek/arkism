@@ -15,6 +15,10 @@ var (
 	ErrConflict           = errors.New("revision_conflict")
 	// ErrHandleTaken is a conflict (errors.Is ErrConflict holds) that the API names apart, so a client can say "name taken".
 	ErrHandleTaken = fmt.Errorf("handle_taken: %w", ErrConflict)
+	// ErrSkillIDTaken: another space of this server holds the skill id; ids are unique in the whole database.
+	ErrSkillIDTaken = fmt.Errorf("skill_id_taken: %w", ErrConflict)
+	// errDuplicateID is the store's own word for a row whose id exists already.
+	errDuplicateID = fmt.Errorf("duplicate id: %w", ErrConflict)
 	ErrInvalid     = errors.New("invalid_request")
 	ErrDenied      = errors.New("access_denied")
 	ErrUnavailable = errors.New("dependency_unavailable")

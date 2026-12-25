@@ -451,6 +451,9 @@ func literalSkillRank(query string, c SkillCandidate) int {
 	if c.Kind != "skill" {
 		return 0
 	}
+	if command := skillCommand(query); command != "" { // "/name", "@name" and "$name" name it too
+		query = command
+	}
 	if strings.EqualFold(c.SkillID, query) || strings.EqualFold(c.ID, query) {
 		return 2
 	}

@@ -126,11 +126,12 @@ func TestAgentSeesAndCancelsOnlyItsOwnJobs(t *testing.T) {
 	f := newOpsFixture(t)
 	f.put(colJobs, Record{ID: "mine", Kind: wikiJobKind, Status: JobStatusPending, CreatedBy: "agent-1"})
 	f.put(colJobs, Record{ID: "theirs", Kind: wikiJobKind, Status: JobStatusPending, CreatedBy: "human-1"})
+	f.put(colJobs, Record{ID: "receipt", Kind: "source_receipt", Status: JobStatusDone, CreatedBy: "agent-1"})
 	page, err := f.svc.ListOperations(testCtx, f.agent, OpsListInput{Scope: scopeA, Actor: "human-1"})
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "mine" {
 		t.Fatalf("agent list = %+v, %v", page, err)
 	}
-	if all, _ := f.svc.ListOperations(testCtx, f.human, OpsListInput{Scope: scopeA}); len(all.Items) != 2 {
+	if all, _ := f.svc.ListOperations(testCtx, f.human, OpsListInput{Scope: scopeA}); len(all.Items) != 3 {
 		t.Fatal("a person sees every job", all)
 	}
 	if _, err = f.svc.GetOperation(testCtx, f.agent, scopeA, "theirs"); !errors.Is(err, ErrNotFound) {

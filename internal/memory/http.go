@@ -374,6 +374,9 @@ func featureErrorResponse(e error) (string, int) {
 	if errors.Is(e, errURLFetch) {
 		return "url_fetch_failed", 502
 	}
+	if errors.Is(e, ErrSkillIDTaken) {
+		return "skill_id_taken", http.StatusConflict
+	}
 	return connectorErrorResponse(e)
 }
 

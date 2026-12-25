@@ -47,6 +47,9 @@ func opsRecordWhere(q opsRecordQuery) *pgOpsWhere {
 	if q.Kind != "" {
 		w.add(`kind=$?`, q.Kind)
 	}
+	if len(q.Kinds) > 0 {
+		w.add(`kind=ANY($?)`, q.Kinds)
+	}
 	if q.KindPrefix != "" {
 		w.add(`left(kind, length($?))=$?`, q.KindPrefix, q.KindPrefix)
 	}

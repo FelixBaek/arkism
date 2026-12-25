@@ -207,7 +207,7 @@ func pgErr(err error) error {
 	var e *pgconn.PgError
 	if errors.As(err, &e) {
 		if e.Code == "23505" {
-			return ErrConflict
+			return errDuplicateID
 		}
 		if e.Code == "AK403" { // classifier_write_guard
 			return classifierWriteRefusal{}
