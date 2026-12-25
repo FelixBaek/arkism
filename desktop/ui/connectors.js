@@ -29,7 +29,7 @@
 
   function create(ctx) {
     const { state, el, button, notice, request, render } = ctx;
-    const S = { key: "", loaded: false, loading: false, err: "", items: [], scheduled: false, busy: "" };
+    const S = { key: "", loaded: false, loading: false, err: "", items: [], scheduled: false, busy: "", signIn: "" };
     const scope = () => ({ workspace_id: state.scope?.workspace_id || "", project_id: state.scope?.project_id || "" });
     const scopeKey = () => JSON.stringify([state.server, scope()]);
     const raw = (n) => { n.setAttribute("data-no-i18n", ""); return n; };
@@ -43,7 +43,10 @@
       try { const r = await request(`/v1/connectors?${new URLSearchParams(scope())}`); S.items = r.items || []; S.scheduled = !!r.scheduled; S.err = ""; }
       catch (e) { S.err = /HTTP 404|not_found/.test(e.message) ? "unsupported" : e.message; S.items = []; }
       finally { S.loading = false; S.loaded = true; redraw(); }
+      if (S.items.some((v) => v.provider === S.signIn && v.state === "connected")) { S.signIn = ""; notice(""); }
     }
+    // The sign-in ends in another window: show its result when the person comes back.
+    window.addEventListener?.("focus", () => { if (S.signIn) void load(); });
     async function act(p, label, fn) {
       if (S.busy) return;
       S.busy = p; redraw();
@@ -53,7 +56,8 @@
     const connect = (v) => act(v.provider, "connect", async () => {
       const r = await post(v.provider, "authorize");
       window.open(r.authorization_url, "_blank", "noreferrer");
-      return `${NAMES[v.provider] || v.provider} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.`;
+      S.signIn = v.provider;
+      return `${NAMES[v.provider] || v.provider} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.`;
     });
     const sync = (v) => act(v.provider, "sync", async () => {
       const r = await post(v.provider, "sync");

@@ -254,8 +254,10 @@ func (s *Service) CompleteConnector(ctx context.Context, state, code, providerEr
 	return st.provider, s.storeConnectorGrant(ctx, st, grant, account)
 }
 
-// storeConnectorGrant seals the new grant into the connector, under the owner's own request.
+// storeConnectorGrant seals the new grant into the connector, under the owner's own request:
+// the provider's redirect carries no token, so the database gets the one that started the sign-in.
 func (s *Service) storeConnectorGrant(ctx context.Context, st connectorState, grant connectorGrant, account string) error {
+	ctx = ContextWithPostgresToken(ctx, st.token)
 	d, _, err := s.connectorOwner(ctx, st.token, st.scope, st.provider)
 	if err != nil {
 		return err

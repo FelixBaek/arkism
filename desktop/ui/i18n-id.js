@@ -7312,7 +7312,6 @@
  "사용자 {0}": "Pengguna {0}",
  "만료 {0}": "Kedaluwarsa {0}",
  "마지막 사용 {0}": "Terakhir dipakai {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Halaman masuk {0} sudah dibuka. Setelah mengizinkan, segarkan di sini.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Putuskan {0}? Dokumen yang sudah diimpor tetap ada.",
  "마지막 동기화 {0} · {1}": "Sinkronisasi terakhir {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya.",
@@ -7399,7 +7398,8 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} ingatan yang hanya dipakai di proyek lain tidak masuk di sini.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ingatan yang sudah masuk saat percakapan dimulai tidak ditambahkan lagi.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Halaman masuk {0} sudah dibuka di browser. Periksa apakah alamatnya benar, lalu klik Izinkan. Setelah selesai, kembali ke jendela ini.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Halaman masuk {0} sudah dibuka. Izinkan aksesnya, lalu kembali ke sini."
  },
  "fallback": [
  "현재 순위 기준 보기",

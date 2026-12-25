@@ -82,6 +82,33 @@ test("cards: status, connect opens the provider page, sync, schedule and disconn
   assert.deepEqual(s.calls.find(([, p]) => p.endsWith("/disconnect"))[2], { scope: { workspace_id: "w", project_id: "p" }, remove_documents: false });
 });
 
+test("coming back from the sign-in page shows the connection", async () => {
+  const onFocus = [];
+  window.addEventListener = (type, fn) => { if (type === "focus") onFocus.push(fn); };
+  let state = "not_connected";
+  const s = setup({
+    "/v1/connectors?": () => ({ items: [{ provider: "notion", available: true, state, stats: {} }], scheduled: true }),
+    "/v1/connectors/notion/authorize": { authorization_url: "https://api.notion.com/v1/oauth/authorize?state=x" },
+  });
+  delete window.addEventListener;
+  const back = async () => { for (const fn of onFocus) fn(); await flush(); };
+  const lists = () => s.calls.filter(([, p]) => p.startsWith("/v1/connectors?")).length;
+  s.view(); await flush();
+  await back();
+  assert.equal(lists(), 1, "nothing to look for before a sign-in");
+  btn(s.view(), "연결").click(); await flush();
+  assert.ok(s.notices.some((n) => n.includes("여기로 돌아와")));
+  await back();
+  assert.ok(has(s.view(), "연결 안 됨"), "came back without allowing");
+  state = "connected";
+  await back();
+  assert.ok(has(s.view(), "연결됨") && btn(s.view(), "지금 동기화"));
+  assert.equal(s.notices.at(-1), "", "the notice about the sign-in page is gone");
+  const seen = lists();
+  await back();
+  assert.equal(lists(), seen, "connected: no more looking");
+});
+
 test("errors: an old server and a refused owner", async () => {
   const old = setup({ "/v1/connectors?": () => { throw new Error("HTTP 404"); } });
   old.view(); await flush();

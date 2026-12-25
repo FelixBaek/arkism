@@ -7312,7 +7312,6 @@
  "사용자 {0}": "Benutzer {0}",
  "만료 {0}": "Läuft ab {0}",
  "마지막 사용 {0}": "Zuletzt benutzt {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Nach dem Erlauben hier aktualisieren.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "{0} trennen? Importierte Dokumente bleiben.",
  "마지막 동기화 {0} · {1}": "Letzte Synchronisierung {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} zu löschende Dokumente werden im nächsten Lauf entfernt.",
@@ -7399,7 +7398,8 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} Erinnerungen, die nur in anderen Projekten gelten, fehlen hier.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} Erinnerungen, die schon beim Start hineinkamen, kommen nicht noch einmal.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Die Anmeldeseite von {0} wurde im Browser geöffnet. Prüfe, ob die Adresse stimmt, und klicke dann auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Erlaube dort den Zugriff und komm dann hierher zurück."
  },
  "fallback": [
  "현재 순위 기준 보기",

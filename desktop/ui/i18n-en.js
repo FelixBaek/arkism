@@ -7101,7 +7101,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서비스 연결": "Connected services",
   "서버의 자동 동기화가 꺼져 있어요. '지금 동기화'로 직접 가져올 수 있어요.": "Automatic sync is off on the server. Use 'Sync now' to fetch yourself." });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Opened the {0} sign-in page. After allowing access, refresh here.",
   "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Disconnect {0}? Imported documents stay.",
   "마지막 동기화 {0} · {1}": "Last sync {0} · {1}",
   "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents to delete will be removed in the next run." });
@@ -7546,4 +7545,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} memories used only in other projects are left out here.",
   "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memories that already went in at the start of the conversation aren't added again.",
   "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Opened the sign-in page of {0} in your browser. Check that the address is right, then click Allow. Come back to this window when you're done.",
-  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window of {0}, allow access, then paste the URL below." });
+  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window of {0}, allow access, then paste the URL below.",
+  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Opened the {0} sign-in page. Allow access there, then come back here." });

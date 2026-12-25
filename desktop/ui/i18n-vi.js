@@ -7312,7 +7312,6 @@
  "사용자 {0}": "Người dùng {0}",
  "만료 {0}": "Hết hạn {0}",
  "마지막 사용 {0}": "Dùng lần cuối {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Đã mở trang đăng nhập {0}. Sau khi cho phép, hãy làm mới ở đây.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Ngắt kết nối {0}? Tài liệu đã nhập vẫn được giữ.",
  "마지막 동기화 {0} · {1}": "Lần đồng bộ cuối {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} tài liệu cần xóa sẽ bị xóa ở lần chạy sau.",
@@ -7399,7 +7398,8 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} ký ức chỉ dùng ở dự án khác không được thêm ở đây.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ký ức đã được thêm lúc bắt đầu trò chuyện sẽ không thêm lại.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Đã mở trang đăng nhập của {0} trong trình duyệt. Hãy kiểm tra địa chỉ có đúng không rồi bấm Cho phép. Xong thì quay lại cửa sổ này.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập của {0}, cho phép truy cập, rồi dán địa chỉ vào bên dưới."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập của {0}, cho phép truy cập, rồi dán địa chỉ vào bên dưới.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Đã mở trang đăng nhập {0}. Hãy cho phép truy cập rồi quay lại đây."
  },
  "fallback": [
  "현재 순위 기준 보기",

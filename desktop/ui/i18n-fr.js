@@ -7312,7 +7312,6 @@
  "사용자 {0}": "Utilisateur {0}",
  "만료 {0}": "Expire {0}",
  "마지막 사용 {0}": "Dernière utilisation {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Page de connexion de {0} ouverte. Après avoir autorisé l'accès, actualisez ici.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Déconnecter {0} ? Les documents importés restent.",
  "마지막 동기화 {0} · {1}": "Dernière synchronisation {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documents à supprimer seront retirés au prochain passage.",
@@ -7399,7 +7398,8 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} souvenirs réservés à d'autres projets sont laissés de côté ici.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} souvenirs déjà entrés au début de la conversation ne sont pas ajoutés de nouveau.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "La page de connexion de {0} est ouverte dans votre navigateur. Vérifiez que l'adresse est la bonne, puis cliquez sur Autoriser. Revenez ensuite à cette fenêtre.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Ouvrez la fenêtre de connexion de {0}, autorisez l'accès, puis collez l'adresse ci-dessous."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Ouvrez la fenêtre de connexion de {0}, autorisez l'accès, puis collez l'adresse ci-dessous.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Page de connexion de {0} ouverte. Autorisez l'accès, puis revenez ici."
  },
  "fallback": [
  "현재 순위 기준 보기",

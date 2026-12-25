@@ -7312,7 +7312,6 @@
  "사용자 {0}": "Usuario {0}",
  "만료 {0}": "Caduca {0}",
  "마지막 사용 {0}": "Último uso {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Se abrió la página de inicio de sesión de {0}. Tras permitir el acceso, actualiza aquí.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "¿Desconectar {0}? Los documentos importados se conservan.",
  "마지막 동기화 {0} · {1}": "Última sincronización {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} documentos por borrar se eliminarán en la próxima ejecución.",
@@ -7399,7 +7398,8 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} recuerdos que solo se usan en otros proyectos quedan fuera aquí.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} recuerdos que ya entraron al empezar la conversación no se añaden otra vez.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Se abrió en el navegador la página de inicio de sesión de {0}. Comprueba que la dirección es la correcta y pulsa Permitir. Cuando termines, vuelve a esta ventana.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abre la ventana de inicio de sesión de {0}, permite el acceso y pega la dirección aquí abajo."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abre la ventana de inicio de sesión de {0}, permite el acceso y pega la dirección aquí abajo.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Se abrió la página de inicio de sesión de {0}. Permite el acceso y vuelve aquí."
  },
  "fallback": [
  "현재 순위 기준 보기",
