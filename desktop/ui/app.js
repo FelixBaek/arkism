@@ -484,7 +484,7 @@ export function startApp() {
       ["brain", "메모리 DB", tr(dbLabel()), state.ready !== false && !state.away],
       ["database", "서버", state.away ? tr("응답 없음") : host, !state.away],
       ["git-merge", "스킬 허브", skillsUnknown ? "—" : tr(`${skills.text}개`), !skillsUnknown],
-      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
+      ...(state.mode === "local" ? [] : [["lock-simple", "로그인 상태", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
     ];
     const ex = extractorIssue();
     if (ex) items.push(["warning-circle", "기억 뽑을 모델", tr(ex.short), false]);

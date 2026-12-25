@@ -330,16 +330,16 @@ export function skillSelectionView(deps,skillID,preferred) {
         try {
           const {a,b,changes}=await selectionEvidence(deps,skill,Number(pick.value),() => live(current));
           if (!live(current)) return;
-          result.replaceChildren(el("p","meta","선택 "+a.version+"판 · 최신 승인 "+b.version+"판 · 본문 "+(a.hash===b.hash?"같음":"변경")));
+          result.replaceChildren(el("p","meta",`선택 ${a.version}판 · 최신 승인 ${b.version}판 · 본문 ${a.hash===b.hash?"같음":"변경"}`));
           const body=el("details");
           body.append(el("summary","",`선택한 ${a.version}판 지침 보기`),el("pre","skill-instructions",a.instructions));
           result.append(body);
-          const meta=el("details");meta.append(el("summary","","분석·요구사항 "+changes.length+"개"));
+          const meta=el("details");meta.append(el("summary","",`분석·요구사항 ${changes.length}개`));
           for(const c of changes) meta.append(el("p","meta",c.label+" · "+c.status+(c.status==="변경"||c.status==="한쪽 미기재" ? " · "+c.left+" → "+c.right : "")));
           result.append(meta);
           const known=a.files!==null && b.files!==null;
           const paths=[...new Set([...(a.files?.keys() || []),...(b.files?.keys() || [])])].sort(compareUTF8);
-          result.append(el("p","meta",known ? "보조 파일 비교 · "+paths.length+"개 경로" : "파일 차이 확인 불가 · "+(!a.files&&!b.files?"양쪽":!a.files?"선택판":"최신 승인판")+" 명세 미기재"));
+          result.append(el("p","meta",known ? `보조 파일 비교 · ${paths.length}개 경로` : `파일 차이 확인 불가 · ${!a.files&&!b.files?"양쪽":!a.files?"선택판":"최신 승인판"} 명세 미기재`));
           if(!paths.length)return;
           const file=el("select"),fileLabel=el("label","field","검증할 보조 파일"),info=el("div");
           const change=path=>{
@@ -351,7 +351,7 @@ export function skillSelectionView(deps,skillID,preferred) {
           fileLabel.append(file);result.append(fileLabel,info);
           const detail=()=>{info.replaceChildren();for(const [name,v] of [["선택판",a],["최신 승인판",b]]){
             const f=v.files?.get(file.value);
-            info.append(el("p","meta",name+" · "+(f ? (f.omitted?"지문만 제공 ("+omissionReason[f.omitted]+")":"본문 포함")+" · "+f.size+"바이트 · SHA-256 "+f.sha256 : v.files?"목록에 없음":"명세 미기재")));
+            info.append(el("p","meta",name+" · "+(f ? [f.omitted?`지문만 제공 (${omissionReason[f.omitted]})`:"본문 포함",`${f.size}바이트`,"SHA-256 "+f.sha256].join(" · ") : v.files?"목록에 없음":"명세 미기재")));
           }
             const selected = a.files?.get(file.value);
             if (a.bundleVerified && ["binary","too_large","limit"].includes(selected?.omitted)) {
