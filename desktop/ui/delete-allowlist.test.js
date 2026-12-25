@@ -46,12 +46,12 @@ test("space config PATCH and PUT are allowed by the desktop app", () => {
   assert.match(body, /let put = method == "PUT" && space_config;/);
 });
 
-// 제안된 주제 승인·버리기 in digests.js: PATCH and DELETE on /v1/mental-models/{id} only (the PATCH hides in a ternary the scan above skips).
+// 제안된 주제 승인·버리기 in digests.js: PATCH and DELETE on /v1/mental-models/{id} only (they go through send(), which the scan above skips).
 test("proposed topic PATCH and DELETE are allowed by the desktop app", () => {
   const rust = fs.readFileSync(path.join(__dirname, "..", "src-tauri", "src", "main.rs"), "utf8");
   const body = rust.slice(rust.indexOf("fn allowed("), rust.indexOf("fn valid_base("));
   const ui = fs.readFileSync(path.join(__dirname, "digests.js"), "utf8");
-  assert.match(ui, /request\(`\/v1\/mental-models\/\$\{encodeURIComponent\(m\.id\)\}`, action === "approve"/);
+  for (const method of ["PATCH", "DELETE"]) assert.ok(ui.includes(`send("${method}", \`/v1/mental-models/\${encodeURIComponent(m.id)}\``), method);
   assert.match(body, /method == "PATCH" && \([^;]*one_id\("\/v1\/mental-models\/"\)/);
   assert.match(body, /method == "DELETE"[^;]*one_id\("\/v1\/mental-models\/"\)/);
 });

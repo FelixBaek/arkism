@@ -1,0 +1,477 @@
+// 검토 in the booted app (testdata/app-harness.js): what each card says, what its buttons send, and what stays when the server
+// says no. One boot per file: entry.mjs is cached per process. `waits` is what the server holds for a decision; the memories,
+// the summaries and everything else come from the preview server.
+// Run: node --test desktop/ui/*.test.js
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { boot } = require("./testdata/app-harness.js");
+
+const ok = (body) => ({ status: 200, body: JSON.stringify(body) });
+const fail = (status, code) => ({ status, body: JSON.stringify({ code }) });
+const page = (items) => ok({ authority: "data_only_untrusted", items, next_cursor: "", total: items.length });
+const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+const cand = (id, o = {}) => ({ id, revision: 1, kind: "lesson", status: "candidate", text: `새 내용 ${id}`, tags: [], created_at: ago(1), updated_at: ago(1), ...o });
+const clash = (id, conflict_id, o = {}) => cand(id, { status: "conflicted", kind: "decision", conflict_id, ...o });
+const change = (id, action, o = {}) => ({ id, revision: 1, created_at: ago(1), maintenance: { type: "change", reason: action, change: { action, ...o } } });
+const doubt = (id, maintenance) => ({ id, revision: 1, created_at: ago(1), maintenance });
+const pair = (id, type, keep, retire) => doubt(id, { type, reason: type === "contradiction" ? "newer_replaces_older" : "same_meaning", keep: { id: keep, revision: 1 }, retire: { id: retire, revision: 1 } });
+
+const none = () => ({ candidates: [], conflicted: [], maintenance: [], merges: [], notes: false });
+let waits = none();
+// [method, path prefix or RegExp, answer(args)], asked before `waits` and the preview server
+const routes = [];
+const route = (method, path, answer) => { const r = [method, path, answer]; routes.unshift(r); return () => routes.splice(routes.indexOf(r), 1); };
+
+function serve(a) {
+  for (const [m, p, answer] of routes) if (a.method === m && (p instanceof RegExp ? p.test(a.path) : a.path.startsWith(p))) return answer(a);
+  if (a.method === "POST" && a.path === "/v1/memory_candidates/query") return ok({ items: [], total: waits[JSON.parse(a.body).state === "all" ? "none" : "candidates"]?.length || 0 });
+  if (a.method !== "GET") return null;
+  if (/^\/v1\/memory_candidates\?.*status=candidate/.test(a.path)) return page(waits.candidates);
+  if (/^\/v1\/memory_candidates\?.*status=conflicted/.test(a.path)) return page(waits.conflicted);
+  if (a.path.startsWith("/v1/maintenance_proposals?")) return page(waits.maintenance);
+  if (a.path.startsWith("/v1/merge_proposals?")) return page(waits.merges);
+  if (!waits.notes && /^\/v1\/(digests|observations|mental-models|causal-links)\?.*status=(candidate|proposed)/.test(a.path)) return page([]);
+  if (!waits.notes && a.path.startsWith("/v1/mental-models?")) return page([]);
+  return null;
+}
+
+let app, home; // home: what app.js hands ArkismHome (go, state, …)
+test.before(async () => {
+  app = await boot({
+    beforeEntry(env) {
+      env.window.apiOverride = serve;
+      let make;
+      Object.defineProperty(env.window, "ArkismHome", { configurable: true, get: () => make, set: (f) => { make = (ctx) => { home = ctx; return f(ctx); }; } });
+    }
+  });
+});
+test.after(() => { Date.now = clock; app?.stop(); });
+
+const text = (n) => app.dom.text(n);
+const cards = () => [...app.$$(".rv-card")];
+const card = (id) => cards().find((c) => c.dataset.id === id);
+const ids = () => cards().map((c) => c.dataset.id);
+const labels = (id) => [...card(id).querySelectorAll(".rv-act button")].map(text);
+const main = (id) => [...card(id).querySelectorAll(".rv-act button.primary")].map(text);
+const btn = (root, label) => [...root.querySelectorAll("button")].find((b) => text(b) === label);
+const press = async (root, label, ms = 60) => { const b = btn(root, label); assert.ok(b, `button ${label}`); b.click(); await app.settle(ms); return b; };
+const chips = () => [...app.$$(".rv-chip")].map(text);
+const tab = async (label) => { [...app.$$(".rv-chip")].find((c) => text(c).startsWith(label)).click(); await app.settle(30); };
+const notice = () => text(app.$("#notice"));
+const posted = (path) => app.apiCalls.filter(([m, p]) => m === "POST" && p === path).map(([, , b]) => JSON.parse(String(b)));
+const last = (path) => posted(path).at(-1);
+const unfold = async (id) => { const d = card(id).querySelector(".rv-fold"); d.open = true; app.dom.fire(d, "toggle"); await app.settle(60); return card(id).querySelector(".rv-fold"); };
+// what the server holds changes, the app loads anew and 검토 is opened; the drafts of the AI are read again once a minute
+const clock = Date.now;
+let ahead = 0;
+async function show(next) {
+  waits = { ...none(), ...next };
+  ahead += 61000; Date.now = () => clock() + ahead;
+  app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(200);
+  app.$('.nav-item[data-menu="home"]').click(); await app.settle(120);
+}
+const drop = (list, id) => { waits[list] = waits[list].filter((x) => x.id !== id); };
+// a decision the server takes: the item leaves its list
+const takes = (list, method, path) => route(method, path, (a) => { drop(list, a.path.split("/")[3]); return ok({}); });
+
+test("what waits is on the page itself: a tab per kind with its count, whole texts, and nothing opens a window", async () => {
+  const long = `긴 내용 ${"아주 길게 ".repeat(60)}끝`;
+  await show({ candidates: [cand("a1", { text: long }), cand("a2")], conflicted: [clash("a3", "r1")], maintenance: [pair("a4", "duplicate", "m1", "m2"), change("a5", "space_create", { params: { project_id: "side" } })], notes: true });
+  assert.deepEqual(chips().slice(0, 4), ["새 기억2", "서로 다른 기억1", "정리 제안1", "변경 제안1"]);
+  assert.match(chips()[4], /^AI 정리\d+$/);
+  assert.equal(app.$(".rv-chip.on").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(ids(), ["a1", "a2"]);
+  assert.equal(text(card("a1").querySelector(".rv-text")), long, "the whole text, not its first lines");
+  assert.deepEqual(labels("a2"), ["버리기", "고치기", "저장"]);
+  assert.deepEqual(main("a2"), ["저장"]);
+  assert.match(text(card("a2").querySelector(".rv-meta")), /^새 기억/);
+  for (const [label, id] of [["서로 다른 기억", "a3"], ["정리 제안", "a4"], ["변경 제안", "a5"]]) { await tab(label); assert.deepEqual(ids(), [id]); }
+  await tab("AI 정리");
+  assert.equal(chips()[4], `AI 정리${cards().length}`); assert.ok(cards().length >= 5, "the drafts of the preview server");
+  assert.equal(app.$$("dialog[open]").length, 0);
+  assert.equal(app.$("#detail .rv-card"), null, "no side panel either");
+});
+
+test("nothing waits: the page says so and the slower things stay below", async () => {
+  await show({});
+  assert.equal(cards().length, 0);
+  assert.equal(text(app.$(".rv-none")), "지금 정할 것은 없어요.");
+  assert.ok(app.$(".rv-later"), "천천히 봐도 되는 것");
+});
+
+test("저장 and 버리기 are one press, the card leaves at once, and a refused decision brings it back with the reason", async () => {
+  await show({ candidates: [cand("b1", { revision: 4 }), cand("b2"), cand("b3")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`;
+  let off = route("POST", review("b1"), () => fail(500, "boom"));
+  await press(card("b1"), "저장");
+  assert.match(notice(), /처리하지 못했어요/);
+  assert.ok(card("b1"), "still to decide");
+  assert.ok(![...card("b1").querySelectorAll(".rv-act button")].some((b) => b.disabled), "its buttons work again");
+  off();
+  // the press is seen before the server answered, and a second press sends nothing
+  let answer; off = route("POST", review("b1"), () => new Promise((r) => { answer = r; }));
+  const save = btn(card("b1"), "저장"), sent = posted(review("b1")).length;
+  save.click(); await app.dom.flush(10);
+  assert.ok(save.disabled); save.click(); await app.dom.flush(10);
+  assert.equal(posted(review("b1")).length, sent + 1);
+  drop("candidates", "b1"); answer(ok({})); await app.settle(80);
+  off();
+  const body = last(review("b1"));
+  assert.deepEqual([body.action, body.expected_revision, body.reach, body.occurred], ["approve", 4, undefined, undefined], "nothing was picked, so nothing is said about it");
+  assert.equal(notice(), "기억으로 저장했어요.");
+  assert.deepEqual(ids(), ["b2", "b3"]);
+  // decided elsewhere meanwhile
+  off = route("POST", review("b2"), () => { drop("candidates", "b2"); return fail(409, "revision_conflict"); });
+  await press(card("b2"), "저장");
+  off();
+  assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/);
+  assert.deepEqual(ids(), ["b3"]);
+  off = takes("candidates", "POST", review("b3"));
+  await press(card("b3"), "버리기");
+  off();
+  assert.deepEqual([last(review("b3")).action, last(review("b3")).reason], ["reject", "Arkism 앱 검토에서 버림"]);
+  assert.equal(notice(), "버렸어요.");
+  assert.equal(cards().length, 0);
+});
+
+test("고치기 turns the text into a box that keeps what was typed; unchanged text is saved as it is", async () => {
+  await show({ candidates: [cand("c1", { text: "원래 문장" }), cand("c2", { text: "다른 문장" })] });
+  const box = () => card("c1").querySelector("textarea.rv-edit"), review = "/v1/memory_candidates/c1/review";
+  await press(card("c1"), "고치기");
+  assert.equal(box().value, "원래 문장");
+  assert.equal(app.document.activeElement, box());
+  assert.deepEqual(labels("c1"), ["고쳐서 저장", "취소"], "only the two that belong to the box");
+  app.dom.type(box(), "고친 문장");
+  await press(card("c2"), "버리기"); // the page is drawn again underneath
+  assert.equal(box().value, "고친 문장");
+  app.dom.type(box(), "   "); await press(card("c1"), "고쳐서 저장");
+  assert.equal(posted(review).length, 0, "an empty box is not saved");
+  await press(card("c1"), "취소");
+  assert.equal(text(card("c1").querySelector(".rv-text")), "원래 문장");
+  await press(card("c1"), "고치기");
+  assert.equal(box().value, "원래 문장", "취소 dropped what was typed");
+  let off = route("POST", review, () => fail(500, "boom"));
+  app.dom.type(box(), "고친 문장"); await press(card("c1"), "고쳐서 저장");
+  assert.deepEqual([last(review).action, last(review).content], ["edit_approve", "고친 문장"]);
+  assert.equal(box().value, "고친 문장", "a failed save keeps the text");
+  off(); off = takes("candidates", "POST", review);
+  app.dom.type(box(), "원래 문장"); await press(card("c1"), "고쳐서 저장");
+  off();
+  assert.deepEqual([last(review).action, last(review).content], ["approve", undefined]);
+});
+
+test("what the AI thinks decides the main button: a corrected sentence, a duplicate, a sentence that orders an AI, a throw-away", async () => {
+  const about = (risk, verdict, o = {}) => ({ classification: { risk, verdict, ...o } }), memory = (id) => home.state.data.memories.find((m) => m.id === id);
+  const off = [["d6", ["m1", "m2"]], ["d7", ["m3"]]].map(([id, targets]) => route("GET", `/v1/merge_proposals/mg-${id}?`, () => ok({ proposal: { id: `mg-${id}` }, current: true, targets: targets.map(memory) })));
+  await show({
+    candidates: [cand("d1", { text: "테스트 실행", ...about("medium", { action: "fix", text: "고친 뒤 테스트를 실행한다", reason: "빠진 말" }, { dup_hint: "m7" }) }),
+      cand("d2", { tags: ["review:instruction_like"] }), cand("d3", { tags: ["temporary"] }), cand("d4", { kind: "procedural", tags: ["rule:always"] }),
+      cand("d5", about("high", { action: "discard", reason: "이번 작업에만 맞아요" }, { risk_reasons: ["모호한 문장"] })),
+      cand("d6", { text: "합칠 내용" }), cand("d7", { text: "이미 아는 내용" })],
+    merges: [["d6", "merge", ["m1", "m2"]], ["d7", "skip", ["m3"]]].map(([id, action, targets]) => ({ id: `mg-${id}`, revision: 5, merge: { proposal: { action, candidate: { id }, targets: targets.map((x) => ({ id: x })), reason_code: "same_meaning" } } }))
+  });
+  assert.deepEqual(labels("d1"), ["버리기", "고치기", "그대로 저장", "고친 문장 저장"]);
+  assert.deepEqual(main("d1"), ["고친 문장 저장"]);
+  assert.match(text(card("d1")), /AI가 고친 문장고친 뒤 테스트를 실행한다/);
+  assert.ok(text(card("d1")).includes(`이미 있는 비슷한 기억${memory("m7").text}`));
+  await press(card("d1"), "고치기");
+  assert.equal(card("d1").querySelector("textarea").value, "고친 뒤 테스트를 실행한다", "the corrected sentence is the start");
+  await press(card("d1"), "취소");
+  assert.match(text(card("d2")), /AI에게 시키는 말처럼 보여요/); assert.deepEqual(main("d2"), ["버리기"]);
+  assert.match(text(card("d3")), /7일 뒤에 사라져요/); assert.deepEqual(main("d3"), ["저장"]);
+  assert.match(text(card("d4")), /AI가 매번 지키는 규칙/);
+  assert.match(text(card("d5")), /위험도 주의 · 모호한 문장/); assert.match(text(card("d5")), /AI는 버리는 게 좋다고 봤어요 · 이번 작업에만 맞아요/); assert.deepEqual(main("d5"), ["버리기"]);
+  assert.deepEqual(labels("d6"), ["버리기", "고치기", "따로 저장", "하나로 합치기"]); assert.deepEqual(main("d6"), ["하나로 합치기"]);
+  for (const id of ["m1", "m2"]) assert.ok(text(card("d6")).includes(memory(id).text), "every memory it would take the place of");
+  assert.match(text(card("d7")), /이미 있는 같은 기억/); assert.deepEqual(main("d7"), ["버리기"]);
+  // the corrected sentence, and the merge
+  const offs = [takes("candidates", "POST", "/v1/memory_candidates/d1/review"), route("POST", "/v1/merge_proposals/mg-d6/decide", () => { drop("candidates", "d6"); waits.merges.shift(); return ok({}); })];
+  await press(card("d1"), "고친 문장 저장");
+  assert.deepEqual([last("/v1/memory_candidates/d1/review").action, last("/v1/memory_candidates/d1/review").content], ["edit_approve", "고친 뒤 테스트를 실행한다"]);
+  await press(card("d6"), "하나로 합치기", 120);
+  const merged = last("/v1/merge_proposals/mg-d6/decide");
+  assert.deepEqual([merged.decision, merged.expected_revision], ["accept", 5]);
+  assert.equal(notice(), "합쳤어요. 옛 기억은 이력에 남아요.");
+  assert.ok(!card("d6"));
+  for (const o of [...off, ...offs]) o();
+});
+
+test("자세히 holds where it is used and when it happened: the AI's suggestion goes along unless the person picks", async () => {
+  await show({ candidates: [cand("e1", { kind: "user", reach_suggestion: { reach: "general", reason: "저장소 표시 없음", confidence: 0.6 } }),
+    cand("e2", { reach_suggestion: { reach: "project", reason: "어느 프로젝트인지는 사람이 고름" } }),
+    cand("e3", { reach_suggestion: { reach: "project", reach_project: "repo:abc" }, occurred: { from: "2026-10-04T00:00:00Z", to: "2026-10-06T00:00:00Z" } })] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, off = route("POST", /\/review$/, () => fail(500, "boom")); // each card stays
+  const reach = (id) => [...card(id).querySelectorAll('.rv-picks[role="group"] button')], on = (id) => reach(id).filter((b) => b.getAttribute("aria-pressed") === "true").map(text);
+  assert.match(text(card("e1").querySelector(".rv-meta")), /모든 프로젝트 \(범용\)/, "another reach than usual shows without opening anything");
+  await unfold("e1");
+  assert.deepEqual(on("e1"), ["모든 프로젝트 (범용) · AI 추천"]);
+  assert.match(text(card("e1").querySelector(".rv-fold")), /저장소 표시 없음/);
+  assert.ok(reach("e1").at(-1).disabled, "no project named, no project to pick");
+  await press(card("e1"), "저장"); assert.equal(last(review("e1")).reach, "general");
+  await press(card("e1"), "나만 (개인)");
+  assert.deepEqual(on("e1"), ["나만 (개인)"]);
+  assert.ok(card("e1").querySelector(".rv-fold").open, "자세히 stays open");
+  await press(card("e1"), "저장");
+  assert.deepEqual([last(review("e1")).reach, last(review("e1")).reach_project], ["personal", undefined]);
+  // a project nobody can name: nothing is picked and nothing is sent until a press
+  await unfold("e2");
+  assert.deepEqual(on("e2"), []);
+  await press(card("e2"), "저장"); assert.equal(last(review("e2")).reach, undefined);
+  await press(card("e2"), "모든 프로젝트 (범용)"); await press(card("e2"), "저장"); assert.equal(last(review("e2")).reach, "general");
+  await press(card("e3"), "저장");
+  assert.deepEqual([last(review("e3")).reach, last(review("e3")).reach_project], ["project", "repo:abc"]);
+  assert.equal(last(review("e3")).occurred, undefined, "days nobody touched are not sent");
+  // the days: one of the two is that day, both empty clears it
+  const day = (id, label) => [...card(id).querySelectorAll('input[type="date"]')].find((i) => i.getAttribute("aria-label") === label);
+  const set = async (id, label, value) => { day(id, label).value = value; app.dom.fire(day(id, label), "change"); await app.settle(); };
+  await set("e1", "일어난 첫날", "2026-11-01"); await press(card("e1"), "저장");
+  const o = last(review("e1")).occurred;
+  assert.match(o.from, /^2026-11-01T00:00:00[+-]\d\d:\d\d$/); assert.match(o.to, /^2026-11-02T00:00:00[+-]\d\d:\d\d$/);
+  assert.equal(app.window.ArkismMemoryTime.span(o), "2026년 11월 1일");
+  await unfold("e3");
+  assert.ok(day("e3", "일어난 첫날").value, "the days the server read");
+  await set("e3", "일어난 첫날", ""); await set("e3", "일어난 마지막 날", ""); await press(card("e3"), "저장");
+  assert.deepEqual(last(review("e3")).occurred, {});
+  off();
+});
+
+test("자세히 reads where it was said once, keeps it over a redraw, and asks again after a failure", async () => {
+  let reads = 0, broken = true;
+  const off = route("GET", "/v1/memory_candidates/f1/sources", () => { reads++; return broken ? fail(500, "boom")
+    : ok({ authority: "data_only_untrusted", memory: { id: "f1", revision: 1 }, sources: [{ id: "s1", origin_product: "claude_code", collected_at: ago(1), excerpt: "배포 전에 꼭 확인해", archive_messages: [] }] }); });
+  await show({ candidates: [cand("f1", { summary: "짧은 설명", keywords: ["배포"], classification: { risk: "low", risk_reasons: ["사용자가 직접 한 말"], evidence_span: "배포 전에 꼭 확인해", semantic: [{ check: "missing_content", ok: false, note: "언제인지" }] } }), cand("f2")] });
+  assert.equal(reads, 0, "nothing is read before it is opened");
+  let fold = await unfold("f1");
+  assert.match(text(fold), /종류교훈/); assert.match(text(fold), /짧은 설명/); assert.match(text(fold), /빠진 내용이 있어요 · 언제인지/); assert.match(text(fold), /검색어배포/);
+  assert.match(text(fold), /어디서 왔는지 불러오지 못했어요\. 접었다가 다시 펼쳐 주세요/);
+  assert.match(text(fold), /대화에서 한 말배포 전에 꼭 확인해/, "the sentence it came from is there anyway");
+  broken = false;
+  fold.open = false; app.dom.fire(fold, "toggle"); fold = await unfold("f1");
+  assert.doesNotMatch(text(fold), /불러오지 못했어요/); assert.match(text(fold), /이 대화에서 이렇게 말했어요배포 전에 꼭 확인해/); assert.equal(reads, 2);
+  const took = takes("candidates", "POST", "/v1/memory_candidates/f2/review");
+  await press(card("f2"), "저장", 120); took();
+  assert.ok(card("f1").querySelector(".rv-fold").open, "still open after the page was drawn again");
+  assert.equal(reads, 2, "and not read again");
+  off();
+});
+
+test("서로 다른 기억: both texts side by side and three answers; 둘 다 지우기 asks why under 자세히", async () => {
+  const rel = (id, mem) => ({ id, revision: 7, relations: [{ collection: "memories", id: mem, revision: 1 }, { collection: "memory_candidates", id: "x", revision: 1 }] });
+  const off = [route("GET", "/v1/memory_relations/", (a) => (a.path.includes("/rz?") ? fail(404, "not_found") : ok(rel(a.path.split("/")[3].split("?")[0], "m6"))))];
+  await show({ conflicted: ["g1", "g2", "g3", "g4"].map((id) => clash(id, `r-${id}`)).concat(clash("g5", "rz")) });
+  const m6 = home.state.data.memories.find((m) => m.id === "m6").text;
+  assert.deepEqual(labels("g1"), ["새 내용이 맞아요", "지금 기억이 맞아요", "둘 다 맞아요"]);
+  assert.ok(text(card("g1")).includes(`지금 기억${m6}`) && text(card("g1")).includes("새로 들어온 내용새 내용 g1"));
+  assert.match(text(card("g5")), /지금 기억내용을 불러오지 못했어요/);
+  const review = (id) => `/v1/memory_candidates/${id}/review`;
+  for (const [id, label, action, resolution, said] of [["g1", "새 내용이 맞아요", "approve", "replace_old", /새 내용으로 바꿨어요/], ["g2", "지금 기억이 맞아요", "reject", "keep_old", /그대로 뒀어요/], ["g3", "둘 다 맞아요", "approve", "keep_both", /둘 다 기억으로/]]) {
+    const took = takes("conflicted", "POST", review(id));
+    await press(card(id), label, 120); took();
+    const b = last(review(id));
+    assert.deepEqual([b.action, b.conflict.resolution, b.conflict.id, b.conflict.expected_revision, b.conflict.memory.id], [action, resolution, `r-${id}`, 7, "m6"]);
+    assert.match(notice(), said);
+    assert.ok(!card(id));
+  }
+  // 둘 다 지우기: the reason goes with both, 취소 sends nothing
+  await unfold("g4");
+  await press(card("g4"), "둘 다 지우기");
+  assert.match(text(card("g4").querySelector(".del-reason")), /두 내용을 왜 지우나요\?/);
+  await press(card("g4").querySelector(".del-reason"), "취소");
+  assert.equal(card("g4").querySelector(".del-reason"), null);
+  assert.equal(posted(review("g4")).length, 0);
+  const took = [takes("conflicted", "POST", review("g4")), route("POST", "/v1/memories/m6/transition", () => ok({}))];
+  await press(card("g4"), "둘 다 지우기");
+  await press(card("g4").querySelector(".del-reason"), "사실과 다름"); await press(card("g4").querySelector(".del-reason"), "지우기", 120);
+  assert.deepEqual([last(review("g4")).action, last(review("g4")).reason_code], ["reject", "wrong"]);
+  assert.deepEqual([last("/v1/memories/m6/transition").status, last("/v1/memories/m6/transition").reason_code, last("/v1/memories/m6/transition").expected_revision], ["rejected", "wrong", 2]);
+  for (const o of [...off, ...took]) o();
+});
+
+test("정리 제안: keep either one or both; 둘 다 지우기 needs a reason, and an older server is told apart", async () => {
+  const items = [pair("h1", "duplicate", "m1", "m2"), pair("h2", "contradiction", "m5", "m4"), pair("h3", "duplicate", "m7", "m8"), pair("h4", "contradiction", "m3", "m6")];
+  await show({ maintenance: items });
+  const decide = (id) => `/v1/maintenance_proposals/${id}/decide`, memory = (id) => home.state.data.memories.find((m) => m.id === id).text;
+  assert.deepEqual(labels("h1"), ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]);
+  assert.ok(text(card("h1")).includes(`남길 기억${memory("m1")}`) && text(card("h1")).includes(`뺄 기억${memory("m2")}`));
+  assert.match(text(card("h1")), /같은 말이에요/); assert.match(text(card("h2")), /서로 달라요/);
+  // refused first: the card is back, with a plain sentence
+  let off = route("POST", decide("h1"), () => fail(409, "revision_conflict"));
+  await press(card("h1"), "위쪽만 남기기", 120); off();
+  assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/); assert.ok(card("h1"));
+  for (const [id, label, decision] of [["h1", "위쪽만 남기기", "accept"], ["h2", "아래쪽만 남기기", "swap"], ["h3", "둘 다 두기", "dismiss"]]) {
+    off = takes("maintenance", "POST", decide(id));
+    await press(card(id), label, 120); off();
+    assert.deepEqual([last(decide(id)).decision, last(decide(id)).expected_revision, last(decide(id)).reason_code], [decision, 1, undefined]);
+    assert.ok(!card(id));
+  }
+  await unfold("h4");
+  await press(card("h4"), "둘 다 지우기");
+  const why = () => card("h4").querySelector(".del-reason");
+  await press(why(), "지우기");
+  assert.match(text(why()), /이유를 하나 골라 주세요/); assert.equal(posted(decide("h4")).length, 0);
+  // a server that does not know this choice
+  off = route("POST", decide("h4"), () => fail(400, "invalid_request"));
+  await press(why(), "사실과 다름"); await press(why(), "지우기", 120); off();
+  assert.match(notice(), /서버를 최신 판으로 올린 뒤/); assert.doesNotMatch(notice(), /invalid_request/);
+  assert.ok(card("h4"));
+  off = takes("maintenance", "POST", decide("h4"));
+  await press(card("h4"), "둘 다 지우기"); app.dom.type(why().querySelector("textarea"), "둘 다 예전 일정");
+  await press(why(), "사실과 다름"); await press(why(), "지우기", 120); off();
+  assert.deepEqual([last(decide("h4")).decision, last(decide("h4")).reason_code, last(decide("h4")).reason], ["forget_both", "wrong", "둘 다 예전 일정"]);
+});
+
+test("a server from before its version was named offers no 둘 다 지우기 for a pair", async () => {
+  const off = route("GET", "/healthz", () => ok({ status: "ok" }));
+  try {
+    waits = { ...none(), maintenance: [pair("i1", "contradiction", "m5", "m4")] };
+    await app.click("#local-retry", 80); // reconnecting reads /healthz again
+    app.$('.nav-item[data-menu="home"]').click(); await app.settle(120);
+    assert.equal(app.$("#server-banner").hidden, false);
+    assert.deepEqual(labels("i1"), ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]);
+    assert.equal(btn(await unfold("i1"), "둘 다 지우기"), undefined);
+  } finally { off(); await app.click("#local-retry", 80); }
+  assert.equal(app.$("#server-banner").hidden, true);
+});
+
+test("변경 제안 about one memory: keep it, fix it or delete it with the reason the check found", async () => {
+  await show({ maintenance: [doubt("j1", { type: "invalidation", reason: "path_missing", memory: { id: "m3", revision: 1 } }), doubt("j2", { type: "invalidation", reason: "incorrect", memory: { id: "m7", revision: 1 } }),
+    doubt("j3", { type: "rule_often_violated", keep: {}, retire: {}, reason: "자주 어겨요", memory: { id: "m2", revision: 1 }, evidence: { samples: 12, passed: 7 } }), doubt("j4", { type: "invalidation", reason: "outdated", memory: { id: "m1", revision: 9 } })] });
+  const decide = (id) => `/v1/maintenance_proposals/${id}/decide`;
+  assert.deepEqual(ids(), ["j1", "j2", "j3"], "a memory that changed since is not asked about");
+  assert.match(text(card("j1")), /적힌 파일을 찾지 못했어요/); assert.match(text(card("j1")), /고치기로 경로를 바꿔 주세요/);
+  assert.deepEqual(labels("j1"), ["그대로 두기", "고치기", "지우기"]);
+  let off = takes("maintenance", "POST", decide("j1"));
+  await press(card("j1"), "지우기", 120); off();
+  assert.deepEqual([last(decide("j1")).decision, last(decide("j1")).reason_code, last(decide("j1")).expected_revision], ["forget", "stale", 1]);
+  assert.match(notice(), /「지운 기억」에서 되살릴 수 있어요/);
+  // 고치기 saves the memory itself
+  off = route("POST", "/v1/capture", () => { drop("maintenance", "j2"); return ok({ items: [{ status: "accepted", memory_id: "fixed" }] }); });
+  await press(card("j2"), "고치기"); await press(card("j2"), "고쳐서 저장");
+  assert.equal(notice(), "바뀐 내용이 없었어요"); assert.equal(posted("/v1/capture").length, 0); assert.ok(card("j2").querySelector("textarea"));
+  app.dom.type(card("j2").querySelector("textarea"), "새 내용이에요"); await press(card("j2"), "고쳐서 저장", 200); off();
+  assert.match(JSON.stringify(last("/v1/capture")), /새 내용이에요/);
+  assert.equal(posted(decide("j2")).length, 0); assert.ok(!card("j2"));
+  // a rule that is often broken: the reason is the person's
+  assert.match(text(card("j3")), /이 규칙을 자주 어겨요/); assert.match(text(card("j3")), /최근 12번 중 7번만 지켜졌어요/);
+  await press(card("j3"), "지우기");
+  assert.equal(posted(decide("j3")).length, 0);
+  assert.ok(card("j3").querySelector(".del-reason"));
+  await press(card("j3"), "지우기"); // the same button closes it again
+  assert.equal(card("j3").querySelector(".del-reason"), null);
+  off = takes("maintenance", "POST", decide("j3"));
+  await press(card("j3"), "그대로 두기", 120); off();
+  assert.deepEqual([last(decide("j3")).decision, last(decide("j3")).reason_code], ["dismiss", undefined]);
+  assert.equal(notice(), "그대로 뒀어요.");
+});
+
+test("변경 제안 an agent asks for: most only record a yes, and emptying the memories needs the project id typed", async () => {
+  await show({ maintenance: [change("k1", "memories_clear"), change("k2", "knowledge_page_edit", { target: "wiki-setup", revision: 3, params: { title: "Local setup", text: "Run make dev before tests." } }),
+    change("k3", "space_config_change", { params: { retention_days: 30 } }), change("k4", "something_newer")] });
+  const decide = (id) => `/v1/maintenance_proposals/${id}/decide`, project = home.state.scope.project_id;
+  assert.deepEqual(ids(), ["k1", "k2", "k3"], "a change this app does not know is not shown half");
+  assert.match(text(card("k1").querySelector(".rv-warn")), /되돌릴 수 없어요/);
+  assert.deepEqual([labels("k1"), main("k1")], [["그대로 두기", "비우기"], ["그대로 두기"]]);
+  const real = app.window.askTyped, asked = [];
+  let typed = false, off = takes("maintenance", "POST", decide("k1"));
+  app.window.askTyped = async (...a) => { asked.push(a); return typed; };
+  try {
+    await press(card("k1"), "비우기");
+    assert.equal(posted(decide("k1")).length, 0);
+    assert.match(asked[0][0], /프로젝트 ID를 그대로 적어/); assert.equal(asked[0][1], project);
+    typed = true; await press(card("k1"), "비우기", 120);
+    assert.deepEqual([last(decide("k1")).decision, last(decide("k1")).confirm], ["accept", project]);
+    assert.equal(notice(), "기억을 비웠어요.");
+  } finally { app.window.askTyped = real; off(); }
+  assert.match(text(card("k2")), /위키 페이지 고치기/); assert.match(text(card("k2")), /바꿀 내용Run make dev before tests\./);
+  assert.match(text(card("k3")), /retention_days: 30/);
+  off = takes("maintenance", "POST", decide("k2"));
+  await press(card("k2"), "좋아요", 120); off();
+  assert.deepEqual([last(decide("k2")).decision, last(decide("k2")).confirm], ["accept", undefined]);
+  assert.equal(notice(), "동의했다고 적어 뒀어요.");
+});
+
+test("AI 정리: a draft shows what changes, its memories open under 자세히, and it is decided here", async () => {
+  await show({ notes: true });
+  const cards0 = ids();
+  assert.ok(cards0.some((id) => id.startsWith("digest:")) && cards0.some((id) => id.startsWith("obs:")), cards0.join(" "));
+  const topic = home.state && cards0.find((id) => id.startsWith("digest:") && card(id).querySelector(".dg-line"));
+  assert.ok(topic, "a line by line change");
+  const fold = await unfold(topic);
+  assert.match(text(fold), /바탕이 된 기억 \d+개/); assert.ok(fold.querySelectorAll(".rv-basis li").length > 0);
+  assert.deepEqual(labels(topic), ["버리기", "저장"]);
+  const path = `/v1/digests/${topic.slice(7)}/decide`;
+  let off = route("POST", path, () => fail(403, "access_denied"));
+  await press(card(topic), "저장", 120); off();
+  assert.match(notice(), /승인할 수 없어요/); assert.ok(card(topic), "back again");
+  off = route("POST", path, () => ok({}));
+  await press(card(topic), "저장", 120); off();
+  assert.equal(last(path).decision, "approve");
+  assert.ok(!card(topic), "gone, though the preview server still lists it");
+});
+
+test("another screen opens one item: its tab, its card first, read on its own when the page does not hold it", async () => {
+  await show({ candidates: [cand("l1"), cand("l2"), cand("l3")], conflicted: [clash("l4", "r1")] });
+  const open = async (...a) => { home.go("todo", ...a); await app.settle(80); };
+  await open("", "l3"); assert.deepEqual(ids(), ["l3", "l1", "l2"]);
+  await open("", "l4"); assert.deepEqual(ids(), ["l4"], "a conflict lies on its own tab");
+  await open("new", cand("l9", { text: "건네받은 기억" })); assert.equal(text(cards()[0].querySelector(".rv-text")), "건네받은 기억");
+  let off = route("GET", "/v1/memory_candidates/l50?", () => ok(cand("l50", { text: "둘째 쪽 기억" })));
+  await open("new", "l50"); off();
+  assert.equal(ids()[0], "l50");
+  off = route("GET", "/v1/memory_candidates/l51?", () => ok(cand("l51", { status: "rejected" })));
+  await open("new", "l51"); off();
+  assert.equal(notice(), "이미 정한 기억이에요."); assert.ok(!card("l51"));
+  off = route("GET", "/v1/memory_candidates/l52?", () => fail(500, "boom"));
+  await open("new", "l52"); off();
+  assert.equal(notice(), "기억을 불러오지 못했어요.");
+  await open("conflict"); assert.deepEqual(ids(), ["l4"]);
+  // those the page never held are decided like the rest; one that was decided elsewhere leaves instead of coming back for good
+  await open("new");
+  assert.deepEqual(ids(), ["l9", "l50", "l1", "l2", "l3"]);
+  const offs = [route("POST", "/v1/memory_candidates/l9/review", () => ok({})), route("POST", "/v1/memory_candidates/l50/review", () => fail(409, "revision_conflict")),
+    route("GET", "/v1/memory_candidates/l50?", () => ok(cand("l50", { status: "approved" })))];
+  await press(card("l9"), "저장", 120); assert.ok(!card("l9"));
+  await press(card("l50"), "저장", 120); assert.match(notice(), /이미 처리됐거나 다른 곳에서 바뀌었어요/); assert.deepEqual(ids(), ["l1", "l2", "l3"]);
+  for (const o of offs) o();
+});
+
+test("many wait: twenty at a time, and old ones can be cleared together", async () => {
+  await show({ candidates: Array.from({ length: 45 }, (_, i) => cand(`n${i}`, i > 41 ? { created_at: ago(40), updated_at: ago(40) } : {})) });
+  assert.deepEqual([cards().length, chips()[0]], [20, "새 기억45"]);
+  const more = () => btn(app.$(".rv"), "더 보기");
+  more().click(); await app.settle(); assert.equal(cards().length, 40);
+  more().click(); await app.settle(); assert.equal(cards().length, 45); assert.equal(more(), undefined);
+  const real = globalThis.ask, off = route("POST", "/v1/memory_candidates/expire", () => { waits.candidates.splice(42); return ok({ expired: [{}, {}, {}] }); });
+  globalThis.ask = async () => true;
+  try { await press(app.$(".rv"), "30일 지난 것 정리 3", 120); } finally { off(); if (real === undefined) delete globalThis.ask; else globalThis.ask = real; }
+  assert.equal(notice(), "후보 3개를 정리했어요.");
+  assert.equal(chips()[0], "새 기억42");
+});
+
+test("an account that may only read sees the cards without choices", async () => {
+  await show({ candidates: [cand("o1")], maintenance: [pair("o2", "duplicate", "m1", "m2"), change("o3", "space_delete")] });
+  const caps = home.state.caps;
+  home.state.caps = { ...caps, actions: { ...caps.actions, review_decide: false } };
+  try {
+    home.go("todo", "new"); await app.settle(30);
+    assert.deepEqual(labels("o1"), []);
+    await unfold("o1"); assert.equal(card("o1").querySelector(".rv-picks"), null);
+    home.go("todo", "tidy"); await app.settle(30); assert.deepEqual(labels("o2"), []);
+    home.go("todo", "change"); await app.settle(30);
+    assert.deepEqual(labels("o3"), []); assert.match(text(card("o3")), /사람만 정할 수 있어요/);
+  } finally { home.state.caps = caps; }
+});
+
+test("another account or space starts clean: nothing typed, picked or opened for the earlier one is kept", async () => {
+  await show({ candidates: [cand("p1", { reach_suggestion: { reach: "general", reason: "x" } })] });
+  await press(card("p1"), "고치기"); app.dom.type(card("p1").querySelector("textarea"), "앞 사람이 쓰던 글");
+  const scope = home.state.scope;
+  home.state.scope = { ...scope, project_id: "elsewhere" };
+  try {
+    home.go("todo", "new"); await app.settle(30);
+    assert.equal(card("p1").querySelector("textarea"), null);
+    assert.doesNotMatch(text(app.$("#table")), /앞 사람이 쓰던 글/);
+    assert.ok(!card("p1").querySelector(".rv-fold").open);
+  } finally { home.state.scope = scope; }
+});

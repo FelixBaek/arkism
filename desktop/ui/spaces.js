@@ -105,18 +105,18 @@
       const text = await request(`/v1/spaces/exports/${enc(job.id)}/download?${query()}`, { raw: true });
       saveFile(`arkism-${template ? "template" : "space"}-${state.scope.project_id}.jsonl`, text, "application/x-ndjson");
       show(template ? "템플릿 파일 다운로드를 시작했어요. 기억은 빠지고 설정과 규칙·정리 틀만 들어 있어요."
-        : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
+        : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
     });
     // An imported rule stays off until a person turns it on; the screen says so and leads there.
     const rulesOff = (r) => (r.directives ? [`새 규칙 ${r.directives}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.`] : []);
     const candidates = (r) => r.candidates ?? r.imported ?? 0; // a server before this count sends only the total
-    const toReview = (r) => [...(candidates(r) ? [["후보 확인하러 가기", "candidate"]] : []), ...(r.directives ? [["규칙 보러 가기", "rules"]] : [])];
+    const toReview = (r) => [...(candidates(r) ? [["후보 확인하러 가기", ["todo", "new"]]] : []), ...(r.directives ? [["규칙 보러 가기", ["memories", "rules"]]] : [])];
     const importSpace = async () => {
       const bundle = await pickFile(".jsonl,application/x-ndjson", 8 << 20, () => show(ERR.payload_too_large, true));
       if (!bundle) return;
       void run(async () => {
         const path = spacePath();
-        if (!(await ask("이 파일의 기억을 가져올까요?\n기억은 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.", "가져오기"))) return;
+        if (!(await ask("이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.", "가져오기"))) return;
         show("가져오는 중…");
         const job = await spaceJob("imports", await request(`${path}/import`, { method: "POST", body: JSON.stringify({ bundle, import_as: "candidate", document_conflict: S.conflict }) }));
         const r = job.report || {};
@@ -197,7 +197,7 @@
       g.append(kit.more("자세히 · 템플릿", ...tpl));
       if (S.preview) g.lastElementChild.open = true;
       g.append(...answer("move"));
-      if (S.review.length) { const row = el("div", "v4s-actions"); row.append(...S.review.map(([label, tab], i) => button(label, i ? "" : "primary", null, () => go("memories", tab)))); g.append(row); }
+      if (S.review.length) { const row = el("div", "v4s-actions"); row.append(...S.review.map(([label, to], i) => button(label, i ? "" : "primary", null, () => go(...to)))); g.append(row); }
       return g;
     }
 
@@ -287,11 +287,11 @@
       if (!target || target === state.scope?.project_id) { show("복제할 새 공간의 프로젝트 이름을 적어 주세요. 지금 공간과 달라야 해요.", true); return; }
       const parts = [...PARTS, ...MORE_PARTS].map(([k]) => k).filter((k) => S.parts.has(k));
       if (!parts.length) { show("복제할 것을 하나 이상 골라 주세요.", true); return; }
-      if (!(await ask(`이 공간을 ‘${target}’에 복제할까요?\n기억은 그 공간의 '확인해 주세요'에 후보로, 규칙은 꺼진 채로 들어가요.`, "복제"))) return;
+      if (!(await ask(`이 공간을 ‘${target}’에 복제할까요?\n기억은 그 공간의 검토에 올라가고, 규칙은 꺼진 채로 들어가요.`, "복제"))) return;
       show("복제하는 중…");
       const job = await spaceJob("exports", await request(`${spacePath()}/clone`, { method: "POST", body: JSON.stringify({ target: { workspace_id: state.scope.workspace_id, project_id: target }, parts }) }));
       const r = job.report || {};
-      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간으로 바꾼 뒤 '확인해 주세요'에서 승인해 주세요.`, ...rulesOff(r)].join("\n"));
+      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간으로 바꾼 뒤 검토에서 저장해 주세요.`, ...rulesOff(r)].join("\n"));
       void reload();
     });
     function cloneGroup(kit) {

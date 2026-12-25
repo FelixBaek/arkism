@@ -97,10 +97,10 @@ test("an import says which rules arrived switched off and leads to them, apart f
   const t = setup({ revision: 0, report: { imported: 5, candidates: 2, directives: 3, mental_models: 0, merged: 1, rejected: 0, skipped: [] } }); await dom.flush(); await dom.flush();
   t.files.push(manifest({ sections: [{ name: "directives", count: 3 }] }));
   await t.press("기억 가져오기");
-  assert.match(t.asks[0], /후보로, 규칙은 꺼진 채로/);
+  assert.match(t.asks[0], /기억은 검토에 올라가고, 규칙은 꺼진 채로/);
   assert.match(t.box.textContent, /후보 2개를 가져왔어요\. 이미 있는 것 1개는/); assert.match(t.box.textContent, /새 규칙 3개는 꺼 두었어요/);
   await t.press("후보 확인하러 가기"); await t.press("규칙 보러 가기");
-  assert.deepEqual(t.went, [["memories", "candidate"], ["memories", "rules"]]);
+  assert.deepEqual(t.went, [["todo", "new"], ["memories", "rules"]]);
   const only = setup({ revision: 0, report: { imported: 1, candidates: 0, directives: 1 } }); await dom.flush(); await dom.flush();
   only.files.push([manifest({ template: true, sections: [{ name: "directives", count: 1 }] }), JSON.stringify({ record: { directive: { title: "리뷰는 파일별로" } } })].join("\n"));
   await only.press("템플릿 가져오기"); await only.press("이 공간에 템플릿으로 넣기");

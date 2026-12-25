@@ -100,8 +100,8 @@ func memoryCatalogState(row Record, in CatalogQueryInput, usage map[string]int, 
 	if in.State != "idle" {
 		return true
 	}
-	if row.ReviewDueAt != nil && !row.ReviewDueAt.After(time.Now()) {
-		return true
+	if row.ReviewDueAt != nil { // a person set the day to look again; until then how it is used asks nothing
+		return !row.ReviewDueAt.After(time.Now())
 	}
 	if catalogReportedUnused(row.ID, in, tools) {
 		return true

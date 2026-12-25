@@ -744,7 +744,7 @@ test("file → memory candidates: upload, poll to done with delta counts, open t
   assert.match(k.table().textContent, /전체 4 · 그대로 1 · 바뀜 2 · 빠짐 1/);
   assert.match(k.table().textContent, /빠진 부분에서 나온 기억 후보 1개는 그대로 남아 있어요/);
   await k.press(k.table(), "후보 확인하러 가기");
-  assert.deepEqual(k.gone.at(-1), ["memories", "candidate"]);
+  assert.deepEqual(k.gone.at(-1), ["todo", "new"], "검토 opens on the new memories");
   k.view.views.knowledge.render?.(); // leaves no timer behind
 });
 

@@ -29,24 +29,21 @@ function setup(overrides = {}) {
     state, $: h.$, el: h.el, icon: h.icon, button: h.button, raw: h.raw, DAY,
     memory: { memTab: "active", repo: "", sort: "recent", kind: "all", query: "" },
     generation: 1,
-    approvalUnproven: (m) => !!m.unproven, idle: (m) => !!m.idle,
-    digests: { mergeCount: () => 0, notesCount: () => 0, title: () => "주제 3개", draw: () => log.push("digests"), drawMerge: () => log.push("merge"), drawNotes: () => log.push("notes") },
+    idle: (m) => !!m.idle,
+    digests: { title: () => "주제 3개", draw: () => log.push("digests") },
     relations: panel("relations"), traits: panel("traits"), reflections: panel("reflections"), memoryTime: panel("past"), originals: panel("originals"),
     insight: { ask: panel("ask"), search: panel("search"), rules: panel("rules"), entities: panel("entities") },
     catalogQuery: { snapshot: snap, ensure: (n) => log.push(`ensure:${n}`), more: async (n) => log.push(`more:${n}`), refreshVisible: async () => log.push("refreshVisible") },
-    overview: { proposals: () => 0, review: () => ({ conflictPanel() {}, dreamItems: () => [], dreamKey: () => "" }) },
-    memUse: () => null, memoryCount: () => 7,
+    memUse: () => null,
     go: (...a) => gone.push(a),
-    reviewOverdue: (m) => !!m.overdue, standing: (m) => !!m.standing,
+    reviewOverdue: (m) => !!m.overdue,
     memStat: () => null, usageOf: () => null, overlapReview: (m) => !!m.often,
     segment: (opts, value, pick) => { const s = h.el("div", "segment"); for (const [k, l] of opts) s.append(h.button(l, k === value ? "on" : "", null, () => pick(k))); return s; },
-    inject: { button: () => h.button("주입", "") },
     KINDS: { user: 1, project: 1 }, kindLabel: (k) => ({ user: "사용자", project: "프로젝트" }[k] || "기억"),
     row: (id, tpl, cells, onClick) => { const r = h.el("div", "row"); r.dataset.id = id; r.append(...cells); r.addEventListener("click", onClick); return r; },
-    originOf: () => "Codex", ago: () => "방금", shortDate: (v) => String(v).slice(0, 10), memRepo: (m) => m.repo || "", renderDetail: () => log.push("renderDetail"),
+    ago: () => "방금", shortDate: (v) => String(v).slice(0, 10), renderDetail: () => log.push("renderDetail"),
     virtualList: { mount: ({ container, items, row }) => container.replaceChildren(...items.map(row)) },
     render: (reset) => log.push(`render:${reset}`), markSelected: () => log.push("mark"), openDetail: () => log.push("open"),
-    riskLabel: () => "위험 낮음", withAgent: () => "Claude", savedHow: () => "자동", waitReason: (c) => c.warn ? ["이유 — 자세히", true] : ["대기", false],
     request: async (path, opts) => { calls.push([path, opts]); return (deps.reply || (() => ({})))(path, opts); },
     query: () => "w=w",
     notice: (m) => notices.push(m), failNotice: (e, a, b) => notices.push(b), stateNotice: (k, _, o) => notices.push(o.text),
@@ -54,10 +51,8 @@ function setup(overrides = {}) {
     memoryPages: { refresh: async () => state.data.memories }, memoryKey: () => "k",
     loadMaintenance: async () => "maint", memoryResults: { reset: () => log.push("resetResults") },
     hydrateMaintenance: () => log.push("hydrate"), loadMemoryTotals: () => log.push("totals"),
-    // app.js listCount/idleCount: every row is loaded here, so a count is the rows' length
-    listCount: (name) => { const n = state.data[name].length; return { state: "loaded", n, min: n, text: String(n) }; },
-    idleCount: () => { const n = state.usageDone ? state.data.memories.filter(deps.idle).length : null; return { state: n === null ? "loading" : "loaded", n, min: n ?? 0, text: n === null ? "…" : String(n) }; },
-    partialMemories: () => false,
+    // app.js idleCount: every row is loaded here, so a count is the rows' length
+    idleCount: () => { const n = state.data.memories.filter(deps.idle).length; return { state: "loaded", n, min: n, text: String(n) }; },
     ...overrides
   };
   return { document, h, deps, state, snaps, snap, calls, notices, gone, log };
@@ -68,38 +63,25 @@ async function list(env) {
   return createMemoryList(env.deps);
 }
 
-test("memTitle names each tab and counts from the catalog or local data", async () => {
+test("memTitle names each tab; on the main list the open kind tab has the count, not the title", async () => {
   const env = setup(); const api = await list(env);
-  env.state.data.candidates = [{ id: "c" }]; env.state.data.conflicted = [{ id: "x" }, { id: "y" }];
-  env.state.data.memories = [{ id: "a", unproven: true, idle: true }];
-  assert.deepEqual(api.memTitle(), ["기억", "AI가 답할 때 참고하는 내용이에요.", ""]); // no count by the title: the open kind tab has it
+  assert.deepEqual(api.memTitle(), ["기억", "AI가 답할 때 참고하는 내용이에요.", ""]);
   env.deps.memUse = () => ({ injections: 4, used: 1 }); env.snap("memories").total = 12;
   assert.match(api.memTitle()[1], /25%/); assert.equal(api.memTitle()[2], "");
-  env.deps.memory.memTab = "candidate";
-  assert.equal(api.memTitle()[2], "4개", "the check title counts everything waiting (the sub-tabs count their own), not every memory");
-  assert.deepEqual(api.checkTotal(), { sum: 4, text: "4" }); // 1 candidate + 2 conflicted + 1 idle; provenance not counted
-  env.snap("candidates").total = 9; assert.equal(api.memTitle()[2], `${api.checkTotal().text}개`);
-  env.deps.memory.memTab = "conflicted"; assert.equal(api.memTitle()[2], `${api.checkTotal().text}개`);
-  env.deps.memory.memTab = "provenance"; assert.equal(api.memTitle()[0], "승인 기록");
-  env.deps.memory.memTab = "digests"; assert.deepEqual(api.memTitle()[2], "주제 3개");
+  env.state.data.memories = [{ id: "a", idle: true }, { id: "b" }];
+  env.deps.memory.memTab = "idle"; assert.deepEqual([api.memTitle()[0], api.memTitle()[2]], ["다시 볼 기억", "1개"]);
+  env.deps.memory.memTab = "removed"; assert.deepEqual([api.memTitle()[0], api.memTitle()[2]], ["지운 기억", "12개"]);
+  env.deps.memory.memTab = "digests"; assert.equal(api.memTitle()[2], "주제 3개");
   env.deps.memory.memTab = "traits"; assert.equal(api.memTitle()[0], "사용자 특성");
-  // a 모아보기 panel draws its own tab strip, so its title (the tab name) is hidden; pages without that strip keep theirs
-  env.deps.memory.memTab = "traits";
-  env.state.usageDone = false; env.snap("memories").total = undefined; env.snap("candidates").total = undefined;
-  assert.equal(api.checkTotal().text, "3+"); // idle use counts still loading: at least the 3 known, not exactly 3 (#465)
-  env.state.usageDone = true; env.deps.digests.mergeCount = () => false; // the merge proposal read failed (#465)
-  assert.equal(api.checkTotal().text, "4+", "a failed merge count makes the total open-ended, not +0");
 });
 
 test("the main list draws filters, chips, badges, paging and empty state", async () => {
   const env = setup(); const api = await list(env);
-  const { deps, state, h } = env;
-  state.data.candidates = [{ id: "c1" }]; state.data.conflicted = [];
-  deps.digests.mergeCount = () => 2;
+  const { deps, h } = env;
   const fresh = { created_at: now }, stale = { created_at: old };
   const items = [
     { id: "m1", text: "a", kind: "user", overdue: true, ...stale },
-    { id: "m2", text: "b", standing: true, ...stale },
+    { id: "m2", text: "b", ...stale },
     { id: "m3", text: "c", idle: true, ...stale },
     { id: "m4", text: "d", stat: { injected: 3, used: 2 }, ...stale },
     { id: "m5", text: "e", stat: { injected: 0 }, ...fresh },
@@ -116,7 +98,7 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   api.renderMemories();
   assert.deepEqual(env.log.slice(0, 1), ["ensure:memories"]);
   const controls = h.$("#controls");
-  assert.equal(controls.querySelector(".mem-check"), null, "no 확인해 주세요 banner: the rail and the side panel tell it");
+  assert.ok(!controls.querySelector(".mem-check") && !dom.buttons(h.$("#head-actions"), "검토").length, "what waits for a decision is on 검토, not here");
   assert.equal(h.$("#mem-back").hidden, true);
   const badges = h.$("#table").querySelectorAll(".mem-badge").map((b) => b.textContent);
   assert.deepEqual(badges, ["재검토 예정일 지남"], "a quiet row: only what needs a look");
@@ -124,12 +106,6 @@ test("the main list draws filters, chips, badges, paging and empty state", async
   const chips = h.$("#chips").querySelectorAll("button");
   assert.deepEqual(chips.filter((c) => /mem-kind/.test(c.className)).map((c) => c.textContent), ["전체3", "사용자", "프로젝트"], "only the open tab shows its count");
   chips[1].click(); assert.equal(deps.memory.kind, "user");
-  assert.equal(api.firstCheck(), "candidate", "하나씩 확인하기 starts at the first non-empty list");
-  // 정리 제안 (cleanup and agent change proposals in the review window) join the total
-  const before = api.checkTotal().sum; deps.overview = { proposals: () => 3 };
-  assert.equal(api.checkTotal().sum, before + 3);
-  api.openCheck(); assert.deepEqual(env.gone.at(-1), ["todo"], "one place to decide: 검토");
-  delete deps.overview; state.data.candidates = [{ id: "c1" }]; deps.digests.mergeCount = () => 2;
   // beside the title: the two menus, then add; no search box, 통합 검색 finds memories
   assert.deepEqual(h.$("#head-actions").children.map((n) => n.tagName === "BUTTON" ? n.textContent : n.className), ["mem-pops", "추가"]);
   assert.equal(controls.querySelector(".panel-search"), null);
@@ -183,107 +159,99 @@ test("an empty main list explains why and kinds show no numbers on an older serv
   api.renderMemories();
   assert.doesNotMatch(env.h.$("#table").textContent, /아직 기억이 없어요/, "a failed list is not a fresh start");
   assert.match(env.h.$("#stats").textContent, /불러오지 못했어요/);
-  assert.equal(env.h.$("#controls .mem-check"), null);
   assert.deepEqual(env.h.$("#chips").querySelectorAll("output").map((o) => o.textContent), []);
   env.deps.memory.query = "zz"; env.snap("memories").error = null; env.snap("memories").loading = true;
   api.renderMemories();
   assert.doesNotMatch(env.h.$("#table").textContent, /검색과 맞는 기억이 없어요/);
   assert.match(env.h.$("#stats").textContent, /찾는 중/);
   env.deps.memory.memTab = "digests"; api.renderMemories(); assert.ok(env.log.includes("digests"));
-  env.deps.memory.memTab = "merge"; api.renderMemories(); assert.ok(env.log.includes("merge"));
 });
 
 test("memory tabs show an empty search only after the last page succeeds", async () => {
   const env = setup(); const api = await list(env);
-  for (const [tab, collection] of [["active", "memories"], ["removed", "memories"], ["candidate", "candidates"], ["conflicted", "conflicted"], ["provenance", "memories"], ["idle", "memories"]]) {
+  for (const [tab, none] of [["active", "검색과 맞는 기억이 없어요"], ["removed", "검색과 맞는 기억이 없어요"], ["archived", "검색과 맞는 기억이 없어요"], ["idle", "확인할 기억이 없어요"]]) {
     env.deps.memory.memTab = tab; env.deps.memory.query = "absent"; if (tab === "active") env.deps.memory.kind = "user"; else env.deps.memory.kind = "all"; // the main list has filters, no search box
-    const page = env.snap(collection);
+    const page = env.snap("memories");
     for (const state of [{ ready: false }, { loading: true }, { error: "offline" }, { cursor: "next" }, {}]) {
       Object.assign(page, { ready: true, loading: false, cursor: "", error: null }, state);
       api.renderMemories();
-      assert.equal(env.h.$("#table").textContent.includes("검색과 맞는 기억이 없어요"), !Object.keys(state).length, tab + " " + JSON.stringify(state));
+      assert.equal(env.h.$("#table").textContent.includes(none), !Object.keys(state).length, tab + " " + JSON.stringify(state));
     }
   }
 });
 
-test("check lists draw provenance, idle and conflicted rows with their reasons", async () => {
+test("다시 볼 기억 says for each memory why it is asked about", async () => {
   const env = setup(); const api = await list(env);
   const { deps, h } = env;
-  deps.memory.memTab = "provenance";
-  env.snap("memories").items = [{ id: "p1", text: "p", created_at: old }];
-  api.renderMemories();
-  assert.match(h.$("#table").textContent, /확인 기록 없음/);
-  env.snap("memories").items = [{ id: "p2", text: "p", created_at: old, status: "active", approved_by: "w", review: { receipt_id: "r", actor_role: "service", channel: "dream", by: "w", action: "approve", at: now } }];
-  api.renderMemories();
-  assert.deepEqual(h.$("#table").querySelectorAll(".mem-badge").map((b) => b.textContent), ["자동 저장"], "the server's own approval is not a missing record");
-  assert.equal(h.$("#chips").children.length, 0);
   deps.memory.memTab = "idle"; deps.memUse = () => ({ days: 7 }); deps.memStat = () => ({ injected: 4, used: 0 });
   env.snap("memories").items = [{ id: "i1", text: "a", overdue: true }, { id: "i2", text: "b", often: true }, { id: "i3", text: "c" }];
   api.renderMemories();
   assert.deepEqual(h.$("#table").querySelectorAll(".mem-badge").map((b) => b.textContent), ["재검토 예정일 지남", "답에 안 보임", "최근 호출 없음"]);
   assert.match(h.$("#table").textContent, /최근 7일 4번 전달 · 답에 보임 0번/);
-  deps.memory.memTab = "conflicted";
-  env.snap("conflicted").items = []; deps.memory.query = "q";
-  api.renderMemories();
-  assert.match(h.$("#table").textContent, /검색과 맞는 기억이 없어요/);
-  deps.memory.query = ""; api.renderMemories();
-  assert.match(h.$("#table").textContent, /확인할 기억이 없어요/);
-  dom.buttons(h.$("#controls"), "서로 다른 기억")[0].click(); assert.deepEqual(env.gone.at(-1), ["memories", "conflicted"]);
+  assert.equal(h.$("#chips").children.length, 0);
 });
 
-test("새 기억 확인 lists every candidate in full and clears the old ones through the server", async () => {
+test("오래된 후보 정리 asks first, lets the server expire them and says how many went", async () => {
   const env = setup(); const api = await list(env);
   const { deps, state, h } = env;
-  deps.memory.memTab = "candidate";
-  const c = (id, text, extra = {}) => ({ id, status: "candidate", kind: "user", text, created_at: old, scope: { workspace_id: "w" }, ...extra });
-  const items = [c("a", "응답은 짧게"), c("b", "응답은 짧게"), c("d", "다른 것", { conflict_id: "k" })];
-  state.data.candidates = items; env.snap("candidates").items = items;
-  api.renderMemories();
-  assert.deepEqual(h.$("#table").querySelectorAll(".mr-text").map((n) => n.textContent), ["응답은 짧게", "응답은 짧게"]); // the conflict keeps its place and shows its two sides
-  assert.equal(h.$("#table").querySelectorAll(".mr-card").length, 3);
-  const stale = dom.buttons(h.$("#controls"), "30일 지난 것 정리 2")[0];
-  // declined: nothing sent
+  const c = (id, extra = {}) => ({ id, status: "candidate", kind: "user", text: id, created_at: old, ...extra });
+  state.data.candidates = [c("a"), c("b"), c("new", { created_at: now }), c("edited", { updated_at: now }), c("against", { conflict_id: "k" })];
+  assert.deepEqual(api.staleCandidates().map((x) => x.id), ["a", "b"], "only what nobody touched for 30 days, and no conflict");
+  const stale = h.button("정리", "");
+  // declined, or the server was changed while the question was open: nothing is sent
   globalThis.ask = async () => false;
-  await stale.click(); await dom.flush();
-  assert.equal(env.calls.length, 0);
-  // accepted: server expires, notice and reload
+  await api.expireStale(2, stale);
   globalThis.ask = async () => { deps.generation++; return true; };
-  await stale.click(); await dom.flush();
+  await api.expireStale(2, stale);
   assert.equal(env.calls.length, 0);
-  globalThis.ask = async () => true;
+  let asked = "";
+  globalThis.ask = async (text) => { asked = text; return true; };
   deps.reply = () => ({ expired: [1, 2] });
-  stale.click(); await dom.flush();
+  await api.expireStale(2, stale);
+  assert.match(asked, /오래된 후보 2개가 있어요/);
   assert.equal(env.calls[0][0], "/v1/memory_candidates/expire");
   const body = JSON.parse(env.calls[0][1].body);
   assert.equal(body.limit, 100); assert.deepEqual(body.scope, { workspace_id: "w" });
   assert.equal(env.notices.at(-1), "후보 2개를 정리했어요.");
   assert.ok(env.log.includes("refreshVisible") && env.log.includes("hydrate") && env.log.includes("totals"));
-  assert.equal(stale.disabled, true); // stays off until the list redraws
+  assert.equal(stale.disabled, true); // stays off until the list is drawn again
   stale.disabled = false; deps.reply = () => ({});
-  stale.click(); await dom.flush();
+  await api.expireStale(2, stale);
   assert.equal(env.notices.at(-1), "정리할 후보가 없었어요.");
   stale.disabled = false; deps.reply = () => { throw new Error("forbidden"); };
-  stale.click(); await dom.flush();
-  assert.equal(env.notices.at(-1), "정리하지 못했어요. 다시 시도해 주세요. (forbidden)");
+  await api.expireStale(2, stale);
+  assert.equal(env.notices.at(-1), "정리하지 못했어요 (forbidden).");
   assert.equal(stale.disabled, false);
-  // no decide capability: no batch or stale buttons; empty list message
-  state.caps = {}; api.renderMemories();
-  assert.equal(dom.buttons(h.$("#controls"), "30일 지난 것 정리 2").length, 0);
-  env.snap("candidates").items = []; api.renderMemories();
-  assert.match(h.$("#table").textContent, /확인할 새 기억이 없어요/);
-  deps.memory.query = "q"; api.renderMemories();
-  assert.match(h.$("#table").textContent, /검색과 맞는 기억이 없어요/);
 });
 
-test("reloadMemories ignores a result from an older connection and tolerates a failed conflicted read", async () => {
+test("reloadMemories never fails: a list that does not load keeps its rows and the others are new", async () => {
   const env = setup(); const api = await list(env);
-  env.deps.collectionPaging.read = async (n) => { if (n === "conflicted") throw new Error("x"); return ["fresh"]; };
-  env.state.data.conflicted = ["kept"];
+  const { deps, state } = env;
+  deps.collectionPaging.read = async (n) => { if (n === "conflicted") throw Object.assign(new Error("permission_denied"), { status: 403 }); return ["fresh"]; };
+  deps.memoryPages.refresh = async () => { throw new Error("offline"); };
+  deps.catalogQuery.refreshVisible = async () => { throw new Error("offline"); };
+  state.data.conflicted = ["kept"]; state.data.memories = ["kept too"];
   await api.reloadMemories();
-  assert.deepEqual(env.state.data.conflicted, ["kept"]); assert.equal(env.state.data.maintenance, "maint");
-  env.deps.loadMaintenance = async () => { env.deps.generation++; return "late"; };
+  assert.deepEqual([state.data.candidates, state.data.conflicted, state.data.memories, state.data.maintenance], [["fresh"], ["kept"], ["kept too"], "maint"]);
+  assert.ok(env.log.includes("render:undefined"), "the screen is drawn again all the same");
+  deps.loadMaintenance = async () => { throw new Error("offline"); };
   await api.reloadMemories();
-  assert.equal(env.state.data.maintenance, "maint");
+  assert.equal(state.data.maintenance, "maint");
+  // an answer that arrives after the server was changed is dropped
+  deps.loadMaintenance = async () => { deps.generation++; return "late"; };
+  await api.reloadMemories();
+  assert.equal(state.data.maintenance, "maint");
+});
+
+test("a saved decision is not called a failure when a list does not load afterwards", async () => {
+  const env = setup(); const api = await list(env);
+  env.deps.collectionPaging.read = async () => { throw new Error("offline"); };
+  env.deps.memoryPages.refresh = async () => { throw new Error("offline"); };
+  assert.equal(await api.decide({ id: "c1", revision: 1 }, "approve"), true);
+  assert.deepEqual(env.notices, ["기억으로 저장했어요."]);
+  delete require.cache[require.resolve("./delete-reason.js")]; require("./delete-reason.js");
+  await api.restore({ id: "g1", revision: 3 });
+  assert.equal(env.notices.at(-1), "되살렸어요. 에이전트가 다시 써요.");
 });
 
 test("decide reviews once per item with an operation id and reports conflicts", async () => {
@@ -341,10 +309,6 @@ test("resolveConflict sends the chosen resolution and removes the old memory wit
   await api.resolveConflict(c, "new");
   assert.match(env.notices.at(-1), /이미 처리됐거나/);
   assert.equal(typeof api.memSelect, "function");
-  env.deps.collectionPaging.read = async () => { throw new Error("reload failed"); };
-  assert.equal(await api.reviewOnce("z", async () => { throw new Error("access_denied"); }), false, "a failure says so to the caller");
-  assert.equal(env.notices.at(-1), "처리하지 못했어요. 이 계정은 이 작업을 할 수 없어요.");
-  assert.equal(await api.reviewOnce("z", async () => {}), true);
 });
 
 test("retainListFocus restores a row control, a filter input, or nothing", async () => {
@@ -451,27 +415,15 @@ test("the main list says what to do when there are no memories yet", async () =>
   assert.match(env.h.$("#table").textContent, /아직 기억이 없어요/);
   const add = [...env.h.$("#table").querySelectorAll("button")].find((b) => /직접 추가/.test(b.textContent));
   assert.ok(add); add.click(); assert.ok(env.log.includes("add"));
-  assert.ok(api.isCheck("merge") && !api.isCheck("active") && api.firstCheck());
 });
 
-test("a known 0 shows no number on the check sub-tabs and kind chips; other counts stay", async () => {
-  let seen = [];
-  const env = setup({ segment: (opts) => { seen = opts; const s = dom.helpers(globalThis.document).el("div", "segment"); return s; } });
-  const api = await list(env);
-  env.deps.memory.memTab = "candidate"; api.renderMemories();
-  assert.deepEqual(seen.map(([k, , n]) => [k, n?.n]), [["candidate", undefined], ["conflicted", undefined], ["proposals", undefined], ["merge", undefined], ["notes", undefined], ["idle", undefined]]);
-  env.state.data.candidates = [{ id: "c1", text: "a", created_at: now }]; env.state.usageDone = false; api.renderMemories();
-  assert.equal(seen[0][2].text, "1");
-  assert.equal(seen[5][2].text, "…", "a count still loading is not a 0");
-  env.deps.digests.notesCount = () => 2; env.deps.memory.memTab = "notes"; api.renderMemories();
-  assert.equal(seen[4][2].text, "2"); assert.equal(env.log.at(-1), "notes", "AI 정리 is drawn by digests.js");
-  env.deps.digests.notesCount = () => 0;
-  env.deps.memory.memTab = "active"; env.snap("memories").facets = { kinds: { user: 2, project: 0 } }; api.renderMemories();
-  assert.deepEqual(env.h.$("#chips").querySelectorAll(".mem-kind").map((c) => c.textContent), ["전체2", "사용자", "프로젝트"]);
-  env.deps.memory.kind = "user"; api.renderMemories();
-  assert.deepEqual(env.h.$("#chips").querySelectorAll(".mem-kind").map((c) => c.textContent), ["전체", "사용자2", "프로젝트"]);
-  env.deps.memory.kind = "project"; api.renderMemories();
-  assert.deepEqual(env.h.$("#chips").querySelectorAll(".mem-kind").map((c) => c.textContent), ["전체", "사용자", "프로젝트"], "a known 0 stays hidden on the open tab too");
+test("a known 0 shows no number on the open kind tab; other counts stay", async () => {
+  const env = setup(); const api = await list(env);
+  const tabs = () => { api.renderMemories(); return env.h.$("#chips").querySelectorAll(".mem-kind").map((c) => c.textContent); };
+  env.snap("memories").facets = { kinds: { user: 2, project: 0 } };
+  assert.deepEqual(tabs(), ["전체2", "사용자", "프로젝트"]);
+  env.deps.memory.kind = "user"; assert.deepEqual(tabs(), ["전체", "사용자2", "프로젝트"]);
+  env.deps.memory.kind = "project"; assert.deepEqual(tabs(), ["전체", "사용자", "프로젝트"], "a known 0 stays hidden on the open tab too");
 });
 
 test("exact memory tags apply as distinct full lines, respect UTF-8 limits and clear independently", async () => {

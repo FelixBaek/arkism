@@ -1,6 +1,7 @@
 #!/bin/sh
-# arkism-entrypoint setup|api|worker|retention|memoryd|mcp|health
+# arkism-entrypoint setup|roles|api|worker|retention|memoryd|mcp|health
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
+#   roles   only the first part of setup: a restore loads the schema next (guide/backup-restore.md)
 #   api     the HTTP API on 0.0.0.0:8091
 #   worker  embeddings, dreams and maintenance
 #   retention  once a day, delete access records and traces past their days (guide/server.md)
@@ -102,17 +103,20 @@ wait_db() {
 	done
 }
 
-ROLE=${1:-api}
-case "$ROLE" in
-setup)
+case "${1:-api}" in
+setup | roles)
 	: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required for setup}"
 	wait_db
 	export PGPASSWORD="$POSTGRES_PASSWORD"
 	psql -q -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | grep -q 1 ||
-		psql -q -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d postgres -c "CREATE DATABASE $DB_NAME"
+		# The file folder knows its database by name and number, and the first database of every new cluster has the
+		# same number. With a number of its own, a restored database does not pass for the one that was backed up.
+		psql -q -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d postgres \
+			-c "CREATE DATABASE $DB_NAME OID $((16384 + $(od -An -tu4 -N4 /dev/urandom) % 2000000000))"
 	psql -q -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d "$DB_NAME" \
 		-v init_pw="$(secret init.pass)" -v app_pw="$(secret app.pass)" -f /usr/local/share/arkism/roles.sql
 	unset PGPASSWORD
+	[ "$1" = setup ] || exit 0
 	INIT=$(url arkism_init "$(secret init.pass)")
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -init-db
 	secret archive.key > /dev/null
@@ -207,7 +211,7 @@ health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|api|worker|retention|memoryd|mcp" >&2
+	echo "usage: arkism-entrypoint setup|roles|api|worker|retention|memoryd|mcp" >&2
 	exit 2
 	;;
 esac

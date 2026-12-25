@@ -157,7 +157,7 @@
       topics: { waiting: ms.filter((m) => m.stale).length, failed: ms.filter((m) => /^refresh_failed/.test(m.last_outcome?.code || "")).length, last: newest(ms.map((m) => m.last_refresh_at)) },
     };
   }
-  const api = { approval, groups, evidence, deletionStatus, tagRows, tagChange, statTiles, auditLine, opLabel, callKind, callGroups, modelStats, series, syncStatus, dreamReason, dreamTarget, dreamOutcome, DREAM_OP, DREAM_TRIGGER };
+  const api = { approval, deletionStatus, tagRows, tagChange, statTiles, auditLine, opLabel, callKind, callGroups, modelStats, series, syncStatus, dreamReason, dreamTarget, dreamOutcome, DREAM_OP, DREAM_TRIGGER };
   root.ArkismMemoryManagement = api;
   if (typeof window === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

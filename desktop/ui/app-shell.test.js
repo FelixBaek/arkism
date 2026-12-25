@@ -47,7 +47,7 @@ test("검토 shows each memory with its choices on the page: no window, no side 
   const chip = (name) => app.$$(".rv-chip").find((x) => app.dom.text(x).startsWith(name));
   const labels = () => [...app.$(".rv-card").querySelectorAll(".rv-act button")].map((b) => app.dom.text(b));
   for (const [name, want] of [["새 기억", ["버리기", "고치기", "저장"]], ["서로 다른 기억", ["새 내용이 맞아요", "지금 기억이 맞아요", "둘 다 맞아요"]],
-    ["정리 제안", ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]], ["AI 정리", ["저장", "버리기"]]]) {
+    ["정리 제안", ["위쪽만 남기기", "아래쪽만 남기기", "둘 다 두기"]], ["변경 제안", ["그대로 두기", "고치기", "지우기"]], ["AI 정리", ["버리기", "저장"]]]) {
     assert.ok(chip(name), name);
     await app.click(chip(name), 120);
     assert.deepEqual(labels(), want, name);

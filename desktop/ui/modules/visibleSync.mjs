@@ -40,7 +40,7 @@ export function createVisibleSync(deps) {
     if (view !== "memories") return null;
     const panel = deps.panels()[state.memTab];
     if (panel) return panel.refresh();
-    if (["digests", "merge"].includes(state.memTab)) deps.digests.refresh();
+    if (state.memTab === "digests") deps.digests.refresh();
     return null;
   }
   async function refreshResults(ticket) {

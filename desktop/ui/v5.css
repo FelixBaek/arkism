@@ -76,6 +76,8 @@
 
 /* ---------------------------------------------------------------- 검토: the first card is what to look at now, the rest are rows */
 .rv, .rv-later, .app.home-mode .todo-list { width: auto; max-width: none; margin-inline: var(--gut); }
+.app.home-mode .rv-later .todo-list { margin-inline: 0; }
+.app.home-mode .rv-later > .todo-list:not(:last-child) > .todo-item:last-child { border-bottom: 1px solid var(--nc-line); } /* the two lists read as one */
 .app.home-mode .todo-wrap { gap: 0; }
 .rv { gap: 0; }
 .rv-card { gap: 6px; padding: 20px 0; border: 0; border-bottom: 1px solid var(--nc-line); border-radius: 0; background: none; }
@@ -96,9 +98,29 @@
   .rv-chips + .rv-card.rv-card:not(:has(.rv-edit)) > .rv-act { flex-direction: row; align-self: flex-end; margin-top: 18px; }
   .rv-card:not(:has(.rv-edit)) > :not(.rv-act, :first-child) { margin-top: 4px; }
 }
+/* 자세히: what the AI thought, where the text came from and the rarer choices, folded under the card's buttons */
+.rv-card.rv-card > .rv-fold { margin-top: 6px; }
+:is(.rv-fold, .rv-later) > summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; list-style: none; cursor: pointer; font: 400 calc(13.5px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-muted); }
+:is(.rv-fold, .rv-later) > summary::-webkit-details-marker { display: none; }
+:is(.rv-fold, .rv-later) > summary::after { content: ""; width: 7px; height: 7px; margin-top: -3px; border: solid var(--nc-quiet); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+:is(.rv-fold, .rv-later)[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.rv-facts:not(:empty) { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-bottom: 12px; }
+.rv-facts > :is(.facts, .rv-quote, .rv-basis, div, section) { width: 100%; }
+.rv-facts :is(.facts, .meta, .rv-basis) { font: 400 calc(14px * var(--fs, 1))/1.6 var(--sans); }
+.rv-facts .facts dt, .rv-facts .meta { color: var(--nc-muted); }
+.rv-facts .facts dd, .rv-basis { color: var(--nc-text); }
+.rv-basis { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.rv-label, .rv-why { font: 400 calc(13.5px * var(--fs, 1))/1.6 var(--sans); color: var(--nc-muted); }
+.rv-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rv-picks .btn { min-height: 42px; padding: 0 14px; border-color: var(--nc-edge); border-radius: 10px; background: var(--nc-canvas); }
+.rv-picks .btn[aria-pressed="true"] { border-color: var(--nc-text); font-weight: 600; }
+.rv-picks input { min-height: 42px; }
+.rv-card .dg-line { padding: 7px 12px; font-size: calc(14px * var(--fs, 1)); }
+.rv-card .dg-diff { border-radius: 10px; }
+.rv-facts > .btn { min-height: 42px; border-color: var(--nc-edge); border-radius: 10px; background: var(--nc-canvas); }
+.rv-card .del-reason { margin-top: 10px; border-color: var(--nc-edge); border-radius: 12px; background: var(--nc-canvas); }
 .app.home-mode .todo-list { border: 0; border-radius: 0; background: none; }
 .app.home-mode .todo-list .todo-item { padding: 18px 0; background: none; }
-.home-first .todo-num { display: none; }
 .home-first .text { font-size: calc(15px * var(--fs, 1)); }
 .rv-later { margin-top: 8px; }
 
@@ -175,6 +197,7 @@
   .app:is(.memory-mode, .skills-mode) .panel > .detail { width: 100vw; border-left: 0; }
   .app:is(.memory-mode, .skills-mode) .detail .detail-body { padding: 0 20px 32px; }
   .rv-chips + .rv-card { margin: 14px 0 4px; padding: 20px; }
+  .rv-act { margin-top: 8px; }
   .rv-act .btn { flex: 1 1 0; padding: 0 8px; min-height: 50px; }
   .row.v4s-row .v4s-title { white-space: normal; }
   .v4-set .setting:has(> .segment) { flex-direction: column; align-items: stretch; gap: 12px; }

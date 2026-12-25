@@ -66,10 +66,10 @@
 /* a head left with only buttons (the tab already names the screen) puts them at the right end of the tab row, not on an empty row of its own.
    Wide windows only: below 1180 the tabs fill and wrap the whole first line, so the buttons would cover the last tabs. */
 @media (min-width: 1181px) {
-  .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { position: absolute; top: var(--nc-page-pad); right: var(--nc-page-pad); height: 40px; justify-content: center; }
+  .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .mem-back[hidden]))) { position: absolute; top: var(--nc-page-pad); right: var(--nc-page-pad); height: 40px; justify-content: center; }
 }
 /* a head with nothing to show (hidden title, no buttons) leaves the flow, so it never adds a second 24px gap under the tabs */
-.app:not(.home-mode) .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))):not(:has(#head-actions > *)) { position: absolute; }
+.app:not(.home-mode) .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .mem-back[hidden]))):not(:has(#head-actions > *)) { position: absolute; }
 /* a narrow window keeps the title on one line and moves the actions under it, never squeezing the title a letter per line */
 .title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .main > .page-head h1 { flex: 0 1 auto; min-width: min(100%, max-content); font: 500 calc(22px * var(--fs, 1))/1.5 var(--sans); color: var(--nc-text); }
@@ -88,7 +88,6 @@
 .panel > .detail { width: var(--nc-detail-w); flex: none; background: none; border-left: 1px solid var(--nc-line); overflow: auto; }
 .app.wide .panel > .detail { display: none; }
 .panel > .detail:has(> .v4-side:empty) { display: none; } /* a settings tab with nothing on the right gets the full width */
-
 
 /* ---------------------------------------------------------------- shared parts (v3/Button …) */
 .btn { border-radius: var(--nc-radius-control); border-color: var(--nc-line); background: var(--nc-surface); color: var(--nc-text); }
@@ -176,7 +175,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
 :root.rail-collapsed .sidebar .nav-count { position: absolute; top: 0.25rem; right: 0; margin: 0; font-size: calc(0.625rem * var(--fs, 1)); }
 :root.rail-collapsed .sidebar :is(.nav-item, .rail-settings) span { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :root.rail-collapsed .sidebar .status-card { top: auto; bottom: 16px; left: calc(100% + 8px); right: auto; width: 318px; }
-:root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { top: calc(53px + 24px); }
+:root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .mem-back[hidden]))) { top: calc(53px + 24px); }
 @media (max-width: 1000px) {
   .app, .app.wide { grid-template-rows: minmax(0, 1fr); }
   .sidebar { flex-direction: column; flex-wrap: nowrap; border-bottom: 0; }
@@ -214,7 +213,7 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
   :root.rail-collapsed .sidebar .nav-count { top: 5px; right: auto; left: calc(50% + 7px); min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--nc-action); color: var(--nc-on-accent); font-size: 10px; line-height: 16px; text-align: center; }
   :root.rail-collapsed .sidebar .status-card { position: fixed; inset: 60px 12px auto; width: auto; max-height: calc(100dvh - 140px); }
   :root.rail-collapsed .sidebar .status-card[hidden] { display: none; }
-  :root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .home-all, .mem-back[hidden]))) { top: 8px; }
+  :root.rail-collapsed .main > .page-head:is(.bare, :has(#title.sr-only)):not(:has(> :not(.title-line, .home-back, .mem-back[hidden]))) { top: 8px; }
 
   .app.keep-detail .panel > .detail { margin-top: 16px; }
   .app.home-mode .panel > .detail { margin-top: 0; }
@@ -223,10 +222,6 @@ body:has(> .window-bar:not([hidden])) .rail-toggle { position: relative; z-index
   .area-tabs { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; }
   .area-tab { flex: none; height: 44px; }
 }
-
-/* diff (GitHub 방식): 뺀 것은 빨강 바탕, 넣은 것은 초록 바탕. 줄 단위·글자 단위·상자 단위 어디서나 이 두 클래스(또는 같은 토큰)를 쓴다. */
-.diff-del { background: var(--nc-diff-del-bg); color: var(--nc-diff-del-fg); }
-.diff-add { background: var(--nc-diff-add-bg); color: var(--nc-diff-add-fg); }
 
 /* 창 버튼 (window-controls.js): no native title bar; the top strip drags the window and holds — □ ✕ at the right.
    32px = --nc-page-pad, so the strip only lies over page padding and never over a tab or button. */

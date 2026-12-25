@@ -294,7 +294,7 @@ window.ArkismKnowledge = (ctx) => {
   }
 
   // ---------------------------------------------------------------- 파일 → 기억 후보 (POST /v1/files/memories, …/extract_memories)
-  // The server only proposes: every claim lands as a memory candidate a person approves in 확인해 주세요.
+  // The server only proposes: every claim lands as a memory candidate a person approves in 검토.
   // A big file runs as a job polled here (GET /v1/files/memories/jobs/{id}); 멈추기 asks /v1/operations/{id}/cancel (people only).
   // A failed job is resumed by its uploader through …/jobs/{id}/run (the operations retry route refuses this kind).
   const extractErr = (e) => ({ model_not_configured: "서버에 기억을 뽑을 모델이 없어요. 서버 설정에서 모델을 연결해 주세요.",
@@ -432,10 +432,10 @@ window.ArkismKnowledge = (ctx) => {
     }
     if (x.same) c.append(el("p", "v4k-card-note", `다른 문서에 이미 있는 내용 ${num(x.same)}개는 다시 만들지 않았어요.`));
     if (x.delta) c.append(el("p", "v4k-card-note", deltaLine(x.delta)));
-    if (x.delta?.left) c.append(el("p", "v4k-card-note", `빠진 부분에서 나온 기억 후보 ${num(x.delta.left)}개는 그대로 남아 있어요. 필요 없으면 '확인해 주세요'에서 버려 주세요.`));
+    if (x.delta?.left) c.append(el("p", "v4k-card-note", `빠진 부분에서 나온 기억 후보 ${num(x.delta.left)}개는 그대로 남아 있어요. 필요 없으면 검토에서 버려 주세요.`));
     if (x.error || x.jobError) { const p = el("p", "v4k-warn", x.error || extractErr({ message: x.jobError })); p.setAttribute("role", "alert"); c.append(p); }
     const a = el("div", "v4s-actions");
-    if ((made || x.delta?.left) && !x.active) a.append(button("후보 확인하러 가기", "primary", null, () => ctx.go?.("memories", "candidate")));
+    if ((made || x.delta?.left) && !x.active) a.append(button("후보 확인하러 가기", "primary", null, () => ctx.go?.("todo", "new")));
     if (x.active && (x.id || files) && human()) a.append(button("멈추기", "ghost", null, cancelExtract));
     if (!x.active && !x.lost && (files ? files.some((f) => f.id && f.phase === "failed") : x.id && x.phase === "failed")) a.append(button("이어서 하기", files && made ? "" : "primary", null, resumeExtract));
     if (!x.active && x.lost) a.append(button("다시 확인", "", null, () => { Object.assign(x, { active: true, lost: false, error: "" }); paint(); void pollExtract(); }));
@@ -506,7 +506,7 @@ window.ArkismKnowledge = (ctx) => {
       for (const [i, c] of list.entries()) {
         const b = el("button", `v4s-badge v4k-cand${c.status === "candidate" || c.status === "conflicted" ? " amber" : ""}`, `후보 ${i + 1} · ${CAND[c.status] || c.status}`); b.type = "button";
         if (c.memory_id) { b.title = "이 기억과 바뀐 이력 보기"; b.addEventListener("click", () => { pop.dialog.close(); ctx.openMemory?.(c.memory_id); }); }
-        else if (c.status === "candidate" || c.status === "conflicted") { b.title = "확인해 주세요에서 보기"; b.addEventListener("click", () => { pop.dialog.close(); ctx.go?.("memories", "candidate"); }); }
+        else if (c.status === "candidate" || c.status === "conflicted") { b.title = "검토에서 보기"; b.addEventListener("click", () => { pop.dialog.close(); ctx.go?.("todo", "", c.id); }); }
         else b.disabled = true;
         box.append(b);
       }
@@ -1105,7 +1105,7 @@ window.ArkismKnowledge = (ctx) => {
       const filled = () => !!(A.text.trim() || A.blocks.some((b) => b.type === "image" || b.text.trim()));
       const acts = actions("기억 후보 만들기", filled, () => extractText(A));
       t.addEventListener("input", () => { A.text = t.value; syncAdd(); });
-      body.append(t, options(false), el("p", "meta", "글에서 기억할 만한 내용을 뽑아 후보로 만들어요. 저장할지는 '확인해 주세요'에서 내가 골라요."), ...acts);
+      body.append(t, options(false), el("p", "meta", "글에서 기억할 만한 내용을 뽑아 후보로 만들어요. 저장할지는 검토에서 내가 골라요."), ...acts);
     };
     const filesTab = (body) => {
       const list = el("div", "v4k-chunks");
@@ -1250,7 +1250,7 @@ window.ArkismKnowledge = (ctx) => {
     box.append(sec("태그", null, tagBox, add, el("p", "meta", "고친 태그는 이 문서의 기억 후보와 승인된 기억에도 같이 바뀌어요.")));
     // 기억 후보
     const cands = el("div", "v4s-actions");
-    cands.append(button("부분·이력 보기", "", null, () => openParts({ title: docName(d), doc: d.id })), button("후보 확인하러 가기", "", null, () => ctx.go?.("memories", "candidate")));
+    cands.append(button("부분·이력 보기", "", null, () => openParts({ title: docName(d), doc: d.id })), button("후보 확인하러 가기", "", null, () => ctx.go?.("todo", "new")));
     box.append(sec("기억 후보", null, el("p", "meta", `이 문서에서 만든 후보 ${num(d.candidates_created)}개 · 부분을 누르면 그 부분에서 나온 후보와 기억, 바뀐 이력을 볼 수 있어요.`), cands));
     // 관리
     const tools = el("div", "v4s-actions");

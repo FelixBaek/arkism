@@ -97,6 +97,35 @@ func TestCatalogMemoryGlobalQueryPrivacyAndCursor(t *testing.T) {
 	}
 }
 
+// 다시 볼 기억: a memory a person set a date for is asked about on that day, not before it for how it is used.
+func TestCatalogIdleWaitsForTheReviewDate(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Embedder = nil
+	seed, yesterday, tomorrow := f.activeMemory("saved today"), time.Now().Add(-24*time.Hour), time.Now().Add(24*time.Hour)
+	for _, c := range []struct {
+		id, kind string
+		due      *time.Time
+	}{{"unused", "semantic", nil}, {"unused-later", "semantic", &tomorrow}, {"unused-due", "semantic", &yesterday}, {"rule", "procedural", nil}, {"rule-due", "procedural", &yesterday}, {"rule-later", "procedural", &tomorrow}} {
+		r := seed
+		r.ID, r.Text, r.Kind, r.ReviewDueAt, r.CreatedAt = c.id, c.id, c.kind, c.due, time.Now().Add(-30*24*time.Hour)
+		if err := f.repo.Insert(testCtx, colMemories, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := f.svc.QueryMemoryCatalog(testCtx, f.human, CatalogQueryInput{Scope: scopeA, State: "idle", Limit: 10}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range page.Items {
+		got = append(got, r.ID)
+	}
+	slices.Sort(got)
+	if want := []string{"rule-due", "unused", "unused-due"}; !slices.Equal(got, want) {
+		t.Fatal("asked about", got, "want", want)
+	}
+}
+
 // ids names the records to read in one call (불러오기 shows recalled memories by text); denied and unknown ids are just absent.
 func TestCatalogMemoryIDsFilter(t *testing.T) {
 	f := newFixture(t)
