@@ -383,3 +383,11 @@ test("upkeep ignores stale reads and disables revoked authority during confirmat
   assert.equal(pick("이 변경 되돌리기"), undefined);
   win.reset();
 });
+
+test("정리하는 중 leads to 정리 제안, not to 합치기", () => {
+  require("./home-checks.js"); require("./overview.js");
+  const went = [], state = { data: {}, connection: { generation: 1 } };
+  const overview = window.ArkismOverview({ state, ...h, query: () => "", request: async () => ({}), ago: () => "방금", go: (...to) => went.push(to), render() {} });
+  overview.stages().find((s) => s.key === "dream").open();
+  assert.deepEqual(went, [["memories", "proposals"]]);
+});
