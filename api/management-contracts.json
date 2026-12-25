@@ -12,6 +12,14 @@
     },
     {
       "method": "get",
+      "path": "/v1/skill_versions/{id}/check",
+      "request": null,
+      "response": "SkillVersionCheck",
+      "summary": "Check one skill version: what stops an approval and what its files do",
+      "description": "Requires read:skill_versions and read:sources for the same version and its source. Runs Arkism's own offline rules, the same as arkism skill-checks on a host, over the stored SKILL.md and companion files; stores nothing. problems (front_matter_missing, too_large, secret_like_text, content_changed) stop an approval. verdict and findings are what a person should know first: category, pattern, severity, file and line, never the matched text; what the importer found in a file the server keeps no text of is included. sha256 names exactly this result. 409: the stored source no longer matches the version."
+    },
+    {
+      "method": "get",
       "path": "/v1/code_graph/repos",
       "request": null,
       "response": "CodeGraphReposEnvelope",

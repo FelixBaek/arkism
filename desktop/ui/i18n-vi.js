@@ -447,7 +447,6 @@
  "Jev를 쓰려면 API 키가 필요해요.": "Cần có khóa API để dùng Jev.",
  "주소는 https이거나 이 PC(127.0.0.1)여야 해요.": "Địa chỉ phải là https hoặc máy tính này (127.0.0.1).",
  "모델 이름이나 주소를 확인해 주세요.": "Hãy kiểm tra lại tên mô hình hoặc địa chỉ.",
- "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.": "Kỹ năng này chưa được máy chủ kiểm tra, nên kết quả hiển thị dựa trên mức độ đầy đủ của phần mô tả và kết quả kiểm tra lúc nhập vào.",
  "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.": "Đây là kết quả kiểm tra thư mục kỹ năng trên máy chủ bằng công cụ kiểm tra tích hợp của Arkism (giá trị bí mật, chạy từ xa, lệnh xóa, tệp thông tin xác thực, rò rỉ dữ liệu, chèn lệnh vào prompt, cấu trúc SKILL.md).",
  "연결하기": "Kết nối",
  "비우면 ~/.ssh/config 또는 지금 사용자": "Để trống = dùng ~/.ssh/config hoặc người dùng hiện tại",
@@ -6298,7 +6297,13 @@
  "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity không trả lời. Hãy kiểm tra hạn mức sử dụng và kết nối internet.",
  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Việc ghi nhớ vẫn tiếp tục bằng mô hình đã dùng trước đó. Hãy chọn mô hình của công ty khác trong Cài đặt › Mô hình theo vai trò",
  "agy CLI에 로그인되어 있지 않음": "Chưa đăng nhập agy CLI",
- "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Nếu không dùng thì cứ để nguyên. Nếu muốn dùng, hãy chạy agy login trong terminal (trên máy chủ: agy login --no-browser)"
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Nếu không dùng thì cứ để nguyên. Nếu muốn dùng, hãy chạy agy login trong terminal (trên máy chủ: agy login --no-browser)",
+ "아직 검사 안 함": "Chưa kiểm tra",
+ "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요.": "Kiểm tra đã tìm thấy nội dung nguy hiểm. Kỹ năng không bị chặn nên agent vẫn có thể dùng. Nếu bạn không tin tưởng, hãy tắt bên dưới hoặc chuyển vào thùng rác.",
+ "내용을 볼 수 없던 파일": "Tệp không đọc được",
+ "아직 이 스킬의 파일을 검사하지 않았어요.": "Các tệp của kỹ năng này chưa được kiểm tra.",
+ "스킬을 가져올 때 알게 된 내용이에요.": "Đây là những gì nhận thấy khi nhập kỹ năng.",
+ "Arkism이 보관한 스킬 파일을 검사한 결과예요.": "Kết quả kiểm tra các tệp kỹ năng mà Arkism lưu giữ."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

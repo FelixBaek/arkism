@@ -176,7 +176,7 @@ export function createSkillViews(deps) {
   // which arkism skill-checks scan runs on the host's
   // skill folders and arkism agents sync reports with the agent tools. A skill no scan covers yet
   // falls back to what Arkism records for the active version: how complete the analysis is, and
-  // what the import inspection found.
+  // what the import inspection found. An open skill asks the server to check the stored files (fileChecks).
   const QUALITY_PARTS = [["problem", "풀려는 문제"], ["use_when", "이럴 때 써요"], ["avoid_when", "이럴 땐 쓰지 마세요"], ["output_format", "결과 형식"], ["success_criteria", "성공 기준"], ["verification", "확인 방법"]];
 
   const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim()));
@@ -184,6 +184,11 @@ export function createSkillViews(deps) {
   const VERDICTS = { SAFE: 0, CAUTION: 1, DO_NOT_INSTALL: 2 };
 
   const SECURITY = [{ label: "통과", cls: "ok" }, { label: "주의", cls: "warn" }, { label: "위험", cls: "bad" }];
+
+  const UNCHECKED = { label: "아직 검사 안 함", cls: "off" }; // the import noticing nothing is not a passed check
+
+  const fileChecks = new Map(); // version id → GET /v1/skill_versions/{id}/check
+  const checkLabels = (check) => check.findings.map((f) => `${f.category} · ${f.pattern} · ${f.severity} · ${f.file}:${f.line}`);
 
   const gradeCls = (score) => (score >= 75 ? "ok" : score >= 40 ? "warn" : "bad");
 
@@ -206,7 +211,7 @@ export function createSkillViews(deps) {
     if (a.irreversible_actions?.length) { reasons.push(`되돌릴 수 없는 동작: ${a.irreversible_actions.join(", ")}`); level = Math.max(level, 1); }
     if (a.external_transfer) { reasons.push("밖으로 자료를 보내요"); level = Math.max(level, 1); }
     if (a.secret_names?.length) { reasons.push(`비밀값이 필요해요: ${a.secret_names.join(", ")}`); level = Math.max(level, 1); }
-    return { quality: { label: "설명 충실도", score, grade, cls: gradeCls(score), missing }, security: { ...SECURITY[level], reasons } };
+    return { quality: { label: "설명 충실도", score, grade, cls: gradeCls(score), missing }, security: { ...(level ? SECURITY[level] : UNCHECKED), reasons } };
   }
 
   function skillChecks(sk) { // null while nothing is known yet
@@ -227,6 +232,13 @@ export function createSkillViews(deps) {
     if (q || s) out.source = "host";
     const imported = heldByServer(sk) && !s ? v?.skill_security_check : null;
     if (imported) out.security = { ...SECURITY[VERDICTS[imported.verdict]], reasons: imported.top_findings || [] };
+    // The scan of this skill's own folder speaks for it; otherwise the check of its stored files does, unless something worse is known.
+    const file = s && sameScanFolder(sk, s) ? null : fileChecks.get(sk.version_id);
+    if (file && VERDICTS[file.verdict] >= SECURITY.findIndex((x) => x.cls === out.security.cls)) {
+      out.security = { ...SECURITY[VERDICTS[file.verdict]], reasons: [...checkLabels(file), ...(s || imported ? [] : out.security.reasons)], risk: file.risk_score };
+      out.securitySourceLabel = "보안";
+      out.file = file;
+    }
     out.qualityScanPath = q?.path || "";
     out.securityScanPath = s?.path || "";
     return out;
@@ -577,15 +589,17 @@ export function createSkillViews(deps) {
     const what = FINDING_KO[parts[0]] || parts.filter((x) => x !== sev).join(" · ");
     return [what, at ? `${at[1]} ${at[2]}번째 줄` : "", sev ? SEVERITY_KO[sev.toUpperCase()] : ""].filter(Boolean).join(" · ");
   }
-  // 보안 주의·위험 says why right under the name; the verdict is advice, nothing blocks the skill.
-  function securityCard(c) {
+  // 보안 주의·위험 says why right under the name; the verdict is advice, only a paused skill is held back.
+  function securityCard(sk, c) {
     const bad = c.security.cls === "bad";
     const card = deps.el("div", "v4s-attn small v4s-why");
     const t = deps.el("div", "v4s-attn-text");
     const list = deps.el("ul", "");
     for (const r of c.security.reasons.length ? c.security.reasons : ["검사 도구가 구체적인 이유를 보내지 않았어요"]) list.append(deps.el("li", "", findingText(r)));
     t.append(deps.el("strong", "", bad ? "보안 위험 · 쓰지 않는 걸 권해요" : "보안 주의 · 아래 내용을 확인해 주세요"),
-      deps.el("p", "", bad ? "검사에서 위험한 내용을 찾았어요. 아래에서 직접 켜기 전까지 Arkism이 에이전트에게 추천하지 않아요. 파일은 에이전트 폴더에 남아 있으니, 믿을 수 없으면 휴지통으로 옮기세요." : "검사에서 조심할 내용을 찾았어요. 막지는 않아서 그대로 쓸 수 있어요."),
+      deps.el("p", "", !bad ? "검사에서 조심할 내용을 찾았어요. 막지는 않아서 그대로 쓸 수 있어요."
+        : paused(sk) ? "검사에서 위험한 내용을 찾았어요. 아래에서 직접 켜기 전까지 Arkism이 에이전트에게 추천하지 않아요. 파일은 에이전트 폴더에 남아 있으니, 믿을 수 없으면 휴지통으로 옮기세요."
+          : "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요."),
       list);
     card.append(t);
     return card;
@@ -609,21 +623,35 @@ export function createSkillViews(deps) {
       footer: sk.status === "deprecated" ? null : { label: "이 스킬 개선하기", hint: "교훈을 모아 새 버전을 만들고, 기존 버전과 비교해요", onClick: openBetter },
       ask: async (q, history) => ({ say: await deps.crew.explain(`Skill name: ${sk.name}\nDescription: ${sk.description || ""}\n${history.length ? `Conversation so far:\n${history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n")}\n` : ""}\nQuestion: ${q}\n\nAnswer in two or three plain Korean sentences about what this skill does and when to use it.`) }) });
     titleRow.append(aiBtn);
-    const c = skillChecks(sk), u = useOf(sk);
-    const chips = deps.el("div", "v4s-chips");
-    if (c) {
-      const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
-      quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
-      const security = deps.el("span", `v4s-pill${c.security.cls === "ok" ? "" : " amber"}`);
-      security.append(deps.el("span", "", c.securitySourceLabel || "보안"), " ", deps.el("span", "", c.security.label));
-      if (c.qualityScanPath) quality.title = c.qualityScanPath;
-      if (c.securityScanPath) security.title = c.securityScanPath;
-      chips.append(quality, security);
+    const u = useOf(sk);
+    // What the checks say: the card under the name, the pills and 품질·보안 검사. The version record and the check of
+    // its files arrive after the first paint, so this runs again for each.
+    const chips = deps.el("div", "v4s-chips"), checksBox = deps.el("div", "");
+    let warning = null;
+    function paintChecks() {
+      const c = skillChecks(sk);
+      const pills = [];
+      if (c) {
+        const cls = { ok: "", off: " muted" };
+        const quality = deps.el("span", "v4s-pill" + (c.quality.cls === "ok" ? "" : " amber"));
+        quality.append(deps.el("span", "", c.quality.label), " " + c.quality.grade + (c.quality.score === null ? "" : " · " + c.quality.score));
+        const security = deps.el("span", `v4s-pill${cls[c.security.cls] ?? " amber"}`);
+        security.append(deps.el("span", "", c.securitySourceLabel || "보안"), " ", deps.el("span", "", c.security.label));
+        if (c.qualityScanPath) quality.title = c.qualityScanPath;
+        if (c.securityScanPath && !c.file) security.title = c.securityScanPath;
+        pills.push(quality, security);
+      }
+      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+      chips.replaceChildren(...pills);
+      checksBox.replaceChildren(deps.checksSection(sk));
+      warning?.remove();
+      warning = c && ["warn", "bad"].includes(c.security.cls) ? securityCard(sk, c) : null;
+      if (warning && top.parentNode) top.after(warning);
     }
-    if (deps.state.data.skillUse) chips.append(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+    paintChecks();
     top.append(deps.skillImprove.status(sk, openBetter));
     const parts = [top];
-    if (c && ["warn", "bad"].includes(c.security.cls)) parts.push(securityCard(c));
+    if (warning) parts.push(warning);
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
@@ -704,7 +732,7 @@ export function createSkillViews(deps) {
     // 품질·보안 검사와 에이전트별 사용 기록은 접어 두고, 검사·사용 줄을 누르면 연다.
     const more = deps.el("div", "v4s-more");
     more.hidden = true;
-    more.append(deps.checksSection(sk));
+    more.append(checksBox);
     if (u) { const s = deps.section("최근 60일 사용", `마지막 ${deps.ago(u.last_used_at)}`); s.append(deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))); more.append(s); }
     const pcs = skSection("에이전트 PC 연결");
     const pcRow = deps.el("div", "v4s-chips");
@@ -739,14 +767,21 @@ export function createSkillViews(deps) {
       }
       // A palette hit may not be in any page whose versions were prefetched.
       // The selected detail's version read must still surface security findings.
-      if ((!c || c.security.cls === "off") && v.id === sk.version_id && v.skill_id === sk.id) {
+      if (!deps.state.versions.get(v.id) && v.id === sk.version_id && v.skill_id === sk.id) {
         deps.state.versions.set(v.id, v);
-        const loaded = skillChecks(sk);
-        if (["warn", "bad"].includes(loaded.security.cls)) top.append(securityCard(loaded));
+        paintChecks();
       }
       renderVersion(v, parent);
     }
-    await loadVersion();
+    // No scan has read this skill's folder: let the server check the files it keeps. Without an answer it stays 아직 검사 안 함.
+    async function loadFileCheck() {
+      if (!sk.version_id || fileChecks.has(sk.version_id) || hostChecks(sk).some((x) => x.verdict in VERDICTS && sameScanFolder(sk, x))) return;
+      const check = await deps.request(`/v1/skill_versions/${encodeURIComponent(sk.version_id)}/check?${deps.query()}`).catch(() => null);
+      if (!(check?.verdict in VERDICTS) || check.version_id !== sk.version_id) return;
+      fileChecks.set(sk.version_id, check);
+      if (g === deps.generation && when.isConnected) paintChecks();
+    }
+    await Promise.all([loadVersion(), loadFileCheck()]);
     function renderVersion(v, parent) {
       const a = v?.analysis || {};
       const digest = v?.analysis?.content_hash || sk.content_hash;

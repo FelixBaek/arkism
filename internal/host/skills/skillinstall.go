@@ -29,6 +29,7 @@ import (
 
 	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/skilllinks"
+	"github.com/FelixBaek/arkism/internal/skillscan"
 )
 
 const (
@@ -429,13 +430,13 @@ func previewDetail(src skillSource, commit string, skills []foundSkill, files ma
 		}
 		// The same built-in safety scan the skill list runs, on the files before they are written.
 		findings := previewScan(sk, files)
-		risk, verdict := builtinVerdict(findings)
+		risk, verdict := skillscan.Verdict(findings)
 		row.Set("verdict", verdict)
 		row.Set("risk", risk)
 		if len(findings) > 0 {
 			var top []any
 			for _, f := range findings[:min(len(findings), 3)] {
-				top = append(top, f.label())
+				top = append(top, f.Label())
 			}
 			row.Set("findings", top)
 		}
@@ -583,7 +584,7 @@ func previewMissingLinks(sk foundSkill, files map[string]repoFile) []string {
 }
 
 // previewScan scans one found skill's files from memory, paths relative to the skill folder.
-func previewScan(sk foundSkill, files map[string]repoFile) []builtinFinding {
+func previewScan(sk foundSkill, files map[string]repoFile) []skillscan.Finding {
 	inner := map[string]string{}
 	var rels []string
 	for _, rel := range sk.files {
@@ -595,7 +596,7 @@ func previewScan(sk foundSkill, files map[string]repoFile) []builtinFinding {
 		rels = append(rels, in)
 	}
 	sortPaths(rels)
-	return builtinScan(rels[:min(len(rels), builtinMaxFiles)], func(in string) []byte { return builtinText(files[inner[in]].data) })
+	return skillscan.Scan(rels[:min(len(rels), skillscan.MaxFiles)], func(in string) []byte { return skillscan.Text(files[inner[in]].data) })
 }
 
 // applySkillInstall runs one skill_install request: a preview when not enabled, otherwise the install.

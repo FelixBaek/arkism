@@ -447,7 +447,6 @@
  "Jev를 쓰려면 API 키가 필요해요.": "Untuk memakai Jev, API key diperlukan.",
  "주소는 https이거나 이 PC(127.0.0.1)여야 해요.": "Alamat harus https atau PC ini (127.0.0.1).",
  "모델 이름이나 주소를 확인해 주세요.": "Periksa nama model atau alamatnya.",
- "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.": "Skill ini belum diperiksa server, jadi yang ditampilkan adalah seberapa lengkap deskripsinya dan hasil pemeriksaan saat diimpor.",
  "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.": "Hasil pemeriksaan bawaan Arkism terhadap folder skill di server (rahasia, eksekusi jarak jauh, perintah penghapusan, file kredensial, kebocoran data, prompt injection, struktur SKILL.md).",
  "연결하기": "Sambungkan",
  "비우면 ~/.ssh/config 또는 지금 사용자": "Kosong = ~/.ssh/config atau pengguna saat ini",
@@ -6298,7 +6297,13 @@
  "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity tidak menjawab. Periksa batas pemakaian dan koneksi internet Anda.",
  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Pekerjaan memori dilanjutkan oleh model yang dipakai sebelumnya. Pilih model perusahaan lain di Pengaturan › Model per peran",
  "agy CLI에 로그인되어 있지 않음": "Belum masuk ke agy CLI",
- "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Jika tidak dipakai, biarkan saja. Untuk memakainya, jalankan agy login di terminal (di server: agy login --no-browser)"
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Jika tidak dipakai, biarkan saja. Untuk memakainya, jalankan agy login di terminal (di server: agy login --no-browser)",
+ "아직 검사 안 함": "Belum diperiksa",
+ "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요.": "Pemeriksaan menemukan isi yang berbahaya. Skill ini tidak diblokir, jadi agen masih bisa memakainya. Jika Anda tidak percaya, matikan di bawah atau pindahkan ke tempat sampah.",
+ "내용을 볼 수 없던 파일": "File yang tidak bisa dibaca",
+ "아직 이 스킬의 파일을 검사하지 않았어요.": "File skill ini belum diperiksa.",
+ "스킬을 가져올 때 알게 된 내용이에요.": "Ini yang diketahui saat skill diimpor.",
+ "Arkism이 보관한 스킬 파일을 검사한 결과예요.": "Hasil pemeriksaan file skill yang disimpan Arkism."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

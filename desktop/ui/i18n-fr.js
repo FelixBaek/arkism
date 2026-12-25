@@ -447,7 +447,6 @@
  "Jev를 쓰려면 API 키가 필요해요.": "Jev nécessite une clé API.",
  "주소는 https이거나 이 PC(127.0.0.1)여야 해요.": "L'adresse doit être en https ou être celle de ce PC (127.0.0.1).",
  "모델 이름이나 주소를 확인해 주세요.": "Vérifiez le nom ou l'adresse du modèle.",
- "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.": "Cette compétence n'a pas encore été vérifiée par le serveur. Les résultats indiquent donc à quel point sa description est complète et ce qui a été vérifié lors de l'import.",
  "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.": "Résultat de la vérification intégrée d'Arkism sur le dossier de la compétence sur le serveur (secrets, exécution à distance, commandes de suppression, fichiers d'identifiants, fuites de données, injection de prompt, structure de SKILL.md).",
  "연결하기": "Connecter",
  "비우면 ~/.ssh/config 또는 지금 사용자": "Vide = ~/.ssh/config ou l'utilisateur actuel",
@@ -6298,7 +6297,13 @@
  "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity n'a pas répondu. Vérifiez votre limite d'utilisation et votre connexion internet.",
  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Le travail de mémoire continue avec le modèle utilisé auparavant. Choisissez un modèle d'une autre entreprise dans Paramètres › Modèles par rôle",
  "agy CLI에 로그인되어 있지 않음": "Non connecté à agy CLI",
- "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Si vous ne l'utilisez pas, laissez-le ainsi. Pour l'utiliser, exécutez agy login dans un terminal (sur un serveur : agy login --no-browser)"
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Si vous ne l'utilisez pas, laissez-le ainsi. Pour l'utiliser, exécutez agy login dans un terminal (sur un serveur : agy login --no-browser)",
+ "아직 검사 안 함": "Pas encore vérifié",
+ "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요.": "La vérification a trouvé un contenu dangereux. La compétence n'est pas bloquée, les agents peuvent donc encore l'utiliser. Si vous n'avez pas confiance, désactivez-la ci-dessous ou mettez-la à la corbeille.",
+ "내용을 볼 수 없던 파일": "Fichiers illisibles",
+ "아직 이 스킬의 파일을 검사하지 않았어요.": "Les fichiers de cette compétence n'ont pas encore été vérifiés.",
+ "스킬을 가져올 때 알게 된 내용이에요.": "Voici ce qui a été relevé lors de l'import de la compétence.",
+ "Arkism이 보관한 스킬 파일을 검사한 결과예요.": "Résultat de la vérification des fichiers de la compétence conservés par Arkism."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

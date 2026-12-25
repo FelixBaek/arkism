@@ -168,6 +168,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"GET /v1/wiki/pages/{id}":                              {action: "read:wiki_pages", scope: routeQuery},
 	"GET /v1/wiki/tree":                                    {action: "read:wiki_pages", scope: routeQuery},
 	"GET /v1/wiki/export":                                  {action: "read:wiki_pages", scope: routeQuery},
+	"GET /v1/skill_versions/{id}/check":                    {action: "read:skill_versions", scope: routeQuery},
 	"GET /v1/skill_versions/{id}/zip":                      {action: "read:skill_versions", scope: routeQuery},
 	"GET /v1/{collection}/{id}":                            {action: "read:{collection}", scope: routeQuery},
 	"GET /{$}":                                             {},

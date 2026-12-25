@@ -84,7 +84,7 @@ func must(e error) {
 
 func main() {
 	out := map[string]any{}
-	for _, pkg := range []string{"memory", "notifycfg"} {
+	for _, pkg := range []string{"memory", "notifycfg", "skillscan"} {
 		paths, e := filepath.Glob("internal/" + pkg + "/*.go")
 		must(e)
 		for _, path := range paths {

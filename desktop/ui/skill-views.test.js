@@ -142,6 +142,53 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 
+// Nothing noticed at import is not a passed check: the skill says it was not checked until its files were.
+test("checks: a skill no scan has read says so, and its open detail asks the server to check the files", async () => {
+  const check = (verdict, findings = []) => ({ version_id: "v-a", verdict, findings, unread_files: [], risk_score: findings.length * 25 });
+  const script = { category: "remote_exec", pattern: "curl_pipe_shell", severity: "HIGH", file: "scripts/get.sh", line: 2 };
+  const open = async (answer, extra = {}) => {
+    const sk = SK("a", extra);
+    const s = await views({ skills: [sk], handler: (path) => (path.includes("/check?") ? (answer instanceof Error ? Promise.reject(answer) : answer) : path.startsWith("/v1/skill_versions/") ? { id: "v-a", skill_id: "a", analysis: { problem: "p" } } : {}) });
+    s.state.versions.set("v-a", { id: "v-a", analysis: { problem: "p" } });
+    s.state.selected = "skill:a";
+    assert.deepEqual(s.v.skillChecks(sk).security, { label: "아직 검사 안 함", cls: "off", reasons: [] });
+    await s.v.skillDetailV4(sk);
+    s.sk = sk; s.detail = s.doc.querySelector(".detail");
+    s.pill = s.detail.querySelectorAll(".v4s-pill").find((x) => x.textContent.startsWith("보안"));
+    return s;
+  };
+  const old = await open(new Error("404"));
+  assert.equal(old.pill.textContent, "보안 아직 검사 안 함");
+  assert.equal(old.pill.className, "v4s-pill muted");
+  assert.doesNotMatch(old.detail.textContent, /통과/);
+  const safe = await open(check("SAFE"));
+  assert.equal(safe.pill.textContent, "보안 통과");
+  assert.equal(safe.detail.querySelectorAll(".v4s-why").length, 0);
+  assert.equal(safe.v.skillChecks(safe.sk).security.cls, "ok");
+  const careful = await open(check("CAUTION", [script]));
+  assert.equal(careful.pill.textContent, "보안 주의");
+  assert.match(careful.detail.querySelector(".v4s-why").textContent, /인터넷에서 받은 코드를 바로 실행해요 · scripts\/get\.sh 2번째 줄/);
+  // Dangerous but in use from before: agents still get it, so the card must not claim it is held back.
+  const bad = await open(check("DO_NOT_INSTALL", [{ ...script, category: "destructive", severity: "CRITICAL" }]));
+  assert.match(bad.detail.querySelector(".v4s-why").textContent, /보안 위험.*지금도 쓸 수 있어요/);
+  assert.doesNotMatch(bad.detail.textContent, /추천하지 않아요/);
+  assert.equal(bad.detail.querySelectorAll(".v4s-why").length, 1);
+  // The scan of its own folder already spoke: no second check.
+  const sk = SK("a");
+  const scanned = await views({ skills: [sk], handler: () => ({}) });
+  scanned.state.data.tools.skill_checks = [{ name: "a", verdict: "SAFE", path: "~/.claude/skills/a" }];
+  scanned.state.selected = "skill:a";
+  await scanned.v.skillDetailV4(sk);
+  assert.equal(scanned.calls.filter(([path]) => path.includes("/check?")).length, 0);
+  // Only a folder of the same name was scanned: the worse of that and the stored files counts.
+  const twin = await views({ skills: [sk], handler: (path) => (path.includes("/check?") ? check("SAFE") : {}) });
+  twin.state.data.tools.skill_checks = [{ name: "a", verdict: "CAUTION", path: "~/other/a" }];
+  twin.state.selected = "skill:a";
+  await twin.v.skillDetailV4(sk);
+  assert.equal(twin.v.skillChecks(sk).security.label, "주의");
+  assert.equal(twin.v.skillChecks(sk).securitySourceLabel, "동명 폴더 보안");
+});
+
 test("list: filters, sort, copies, categories and the footer", async () => {
   const skills = [
     SK("alpha", { category: "개발", description: "첫 문장이다. 둘째 문장.", skill_compatibility: { codex: "unsupported" }, updated_at: "2026-10-01" }),
@@ -597,7 +644,7 @@ test("failed version details retry within the same popup", async () => {
   const sk = SK("a");
   let attempts = 0;
   const s = await views({ skills: [sk], handler: async (path) => {
-    if (!path.startsWith("/v1/skill_versions/")) return {};
+    if (!path.startsWith("/v1/skill_versions/") || path.includes("/check?")) return {};
     if (++attempts === 1) throw Error("offline");
     return { analysis: { use_when: ["원고 검토"] } };
   } });

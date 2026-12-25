@@ -447,7 +447,6 @@
  "Jev를 쓰려면 API 키가 필요해요.": "Für Jev brauchst du einen API-Schlüssel.",
  "주소는 https이거나 이 PC(127.0.0.1)여야 해요.": "Die Adresse muss https sein oder dieser PC (127.0.0.1).",
  "모델 이름이나 주소를 확인해 주세요.": "Prüfe den Modellnamen oder die Adresse.",
- "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.": "Dieser Skill wurde noch nicht vom Server geprüft. Deshalb zeigt das hier, wie vollständig die Beschreibung ist und was beim Import geprüft wurde.",
  "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.": "Ergebnis der in Arkism eingebauten Prüfung des Skill-Ordners auf dem Server (Geheimnisse, Remote-Ausführung, Löschbefehle, Zugangsdaten-Dateien, Datenabfluss, Prompt-Injection, Aufbau von SKILL.md).",
  "연결하기": "Verbinden",
  "비우면 ~/.ssh/config 또는 지금 사용자": "Leer = ~/.ssh/config oder aktueller Benutzer",
@@ -6298,7 +6297,13 @@
  "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity hat nicht geantwortet. Prüfe dein Nutzungslimit und die Internetverbindung.",
  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Die Erinnerungsarbeit läuft mit dem zuvor genutzten Modell weiter. Wähle unter Einstellungen › Modelle nach Rolle ein Modell einer anderen Firma",
  "agy CLI에 로그인되어 있지 않음": "Nicht bei agy CLI angemeldet",
- "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Wenn du es nicht nutzt, lass es so. Zum Nutzen führe agy login im Terminal aus (auf einem Server: agy login --no-browser)"
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Wenn du es nicht nutzt, lass es so. Zum Nutzen führe agy login im Terminal aus (auf einem Server: agy login --no-browser)",
+ "아직 검사 안 함": "Noch nicht geprüft",
+ "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요.": "Die Prüfung hat etwas Gefährliches gefunden. Der Skill ist nicht gesperrt, Agenten können ihn weiter nutzen. Wenn du ihm nicht traust, schalte ihn unten aus oder verschiebe ihn in den Papierkorb.",
+ "내용을 볼 수 없던 파일": "Dateien, die nicht gelesen werden konnten",
+ "아직 이 스킬의 파일을 검사하지 않았어요.": "Die Dateien dieses Skills wurden noch nicht geprüft.",
+ "스킬을 가져올 때 알게 된 내용이에요.": "Das fiel beim Import des Skills auf.",
+ "Arkism이 보관한 스킬 파일을 검사한 결과예요.": "Das Ergebnis der Prüfung der Skill-Dateien, die Arkism aufbewahrt."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

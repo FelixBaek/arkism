@@ -22,6 +22,7 @@ func registerSkillsCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetric
 	mux.HandleFunc("POST /v1/skills/{id}/comparison_reference", s.coreHTTPSkillFileReference)
 	mux.HandleFunc("POST /v1/skills/{id}/availability", s.coreHTTPPostV1SkillsIdAvailability)
 	mux.HandleFunc("GET /v1/skill_versions/{id}/zip", s.coreHTTPGetV1SkillVersionsIdZip)
+	mux.HandleFunc("GET /v1/skill_versions/{id}/check", s.coreHTTPGetV1SkillVersionsIdCheck)
 }
 
 // coreHTTPGetV1SkillVersionsIdZip serves the zip; format=json wraps it as {filename, content_base64}

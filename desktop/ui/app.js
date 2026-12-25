@@ -2077,14 +2077,15 @@ export function startApp() {
     const q = el("span", "check-cell"); q.append(el("span", `grade ${c.quality.cls}`, c.quality.grade), c.quality.score === null ? "" : `${c.quality.score}점`);
     const s2 = el("span", "check-cell"); s2.append(el("span", `sec ${c.security.cls}`, c.security.label), typeof c.security.risk === "number" ? `위험 ${c.security.risk}` : "");
     const scans = c.scans.map((x) => `${agentName(x.agent)} ${x.path}${x.error ? ` (${x.error})` : ""}`);
-    const dl = facts([["빠진 설명", c.quality.missing.join(", ")], ["걸린 것", c.security.reasons.map(skillViews.findingText).join(" / ")], ["검사한 폴더", scans.join(", ")], ["검사 시각", c.scans[0] ? shortDate(c.scans[0].scanned_at) : ""], ["독립 검증", c.validated ? "평가 기록 있음" : ""]]);
+    const dl = facts([["빠진 설명", c.quality.missing.join(", ")], ["걸린 것", c.security.reasons.map(skillViews.findingText).join(" / ")], ["검사한 폴더", scans.join(", ")], ["내용을 볼 수 없던 파일", (c.file?.unread_files || []).map((f) => f.path).join(", ")], ["검사 시각", c.scans[0] ? shortDate(c.scans[0].scanned_at) : ""], ["독립 검증", c.validated ? "평가 기록 있음" : ""]]);
     const add = (k, node) => { const dd = el("dd", ""); dd.append(node); return [el("dt", "", k), dd]; };
     dl.prepend(...add(c.quality.label, q), ...add(c.securitySourceLabel || "보안", s2));
     const tools = state.data.tools?.skill_check_tools;
     // skill_check_tools names the scanners: "arkism-builtin 1" always, NVIDIA's only where installed.
     const nvidia = /skill(evaluator|spector) \d/.test(tools || "");
-    let note = "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.";
-    if (c.source === "host" && nvidia) note = `Arkism 내장 검사와 NVIDIA SkillEvaluator(품질)·SkillSpector(보안)가 서버의 스킬 폴더를 검사한 결과예요. ${tools}`;
+    let note = c.security.cls === "off" ? "아직 이 스킬의 파일을 검사하지 않았어요." : "스킬을 가져올 때 알게 된 내용이에요.";
+    if (c.file) note = "Arkism이 보관한 스킬 파일을 검사한 결과예요.";
+    else if (c.source === "host" && nvidia) note = `Arkism 내장 검사와 NVIDIA SkillEvaluator(품질)·SkillSpector(보안)가 서버의 스킬 폴더를 검사한 결과예요. ${tools}`;
     else if (c.source === "host") note = `Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.${tools ? ` ${tools}` : ""}`;
     sec.append(dl, el("p", "meta", note));
     return sec;

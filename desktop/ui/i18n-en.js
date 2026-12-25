@@ -449,7 +449,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "Jev를 쓰려면 API 키가 필요해요.": "Jev needs an API key.",
   "주소는 https이거나 이 PC(127.0.0.1)여야 해요.": "The URL must be https or this PC (127.0.0.1).",
   "모델 이름이나 주소를 확인해 주세요.": "Check the model name or URL.",
-  "아직 서버 검사가 안 된 스킬이라, 스킬 설명이 얼마나 갖춰졌는지와 가져올 때 검사한 결과로 보여줘요.": "This skill hasn't been checked yet, so this shows how complete its description is and what was checked when it was imported.",
   "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.": "Result of Arkism's built-in check of the skill folder (secrets, remote execution, destructive commands, credential files, exfiltration, prompt injection, SKILL.md structure).",
   "연결하기": "Connect",
   "비우면 ~/.ssh/config 또는 지금 사용자": "Blank = ~/.ssh/config or your current user.",
@@ -7593,7 +7592,13 @@ Object.assign(window.ArkismI18nEN.strings, {
   "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity did not answer. Check your usage limit and internet connection.",
   "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Memory work goes on with the model used before. Pick another company's model in Settings › Models by role",
   "agy CLI에 로그인되어 있지 않음": "Not signed in to the agy CLI",
-  "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Leave it if you don't use it. To use it, run agy login in a terminal (on a server: agy login --no-browser)" });
+  "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Leave it if you don't use it. To use it, run agy login in a terminal (on a server: agy login --no-browser)",
+  "아직 검사 안 함": "Not checked yet",
+  "검사에서 위험한 내용을 찾았어요. 막지는 않아서 에이전트가 지금도 쓸 수 있어요. 믿을 수 없으면 아래에서 끄거나 휴지통으로 옮기세요.": "The check found something dangerous. Nothing blocks the skill, so agents can still use it. If you don't trust it, turn it off below or move it to the trash.",
+  "내용을 볼 수 없던 파일": "Files that could not be read",
+  "아직 이 스킬의 파일을 검사하지 않았어요.": "This skill's files have not been checked yet.",
+  "스킬을 가져올 때 알게 된 내용이에요.": "This is what was noticed when the skill was imported.",
+  "Arkism이 보관한 스킬 파일을 검사한 결과예요.": "The result of checking the skill files that Arkism keeps." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
