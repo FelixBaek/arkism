@@ -12,6 +12,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__
     await page.evaluate(() => document.querySelector("dialog").showModal());
     const box = () => page.evaluate(() => { const r = document.querySelector("dialog").getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; });
     const drag = async (from, dx, dy) => { await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move(from[0] + dx, from[1] + dy, { steps: 5 }); await page.mouse.up(); };
+    const name = () => page.evaluate(() => document.getElementById(document.querySelector("dialog").getAttribute("aria-labelledby"))?.textContent);
+    assert.equal(await name(), "분석", "a popup is named by its heading");
     const [x0, y0] = await box();
     await drag([x0 + 100, y0 + 20], -80, 0); // leaves translate as "-80px" (no y part)
     assert.deepEqual(await box(), [x0 - 80, y0]);

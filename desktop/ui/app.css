@@ -495,8 +495,8 @@ textarea.code { font: 12px/1.5 var(--mono); }
 .shared-line:first-child { border-top: 0; }
 .shared-line > .icon { width: 14px; height: 14px; color: var(--text-3); }
 .shared-line .icon-btn { margin-left: auto; }
-.shared-add { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
-.shared-add input { flex: 1; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-window); color: var(--text-1); font: 12px var(--mono); }
+.shared-add { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.shared-add input { flex: 1 1 160px; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-window); color: var(--text-1); font: 12px var(--mono); }
 .found-bar { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 10px; border: 0; background: var(--bg-muted); color: var(--text-1); font-size: calc(12.5px * var(--fs, 1)); text-align: left; }
 .found-bar > strong { margin-left: auto; }
 .found-bar > .icon { width: 14px; height: 14px; color: var(--text-3); }

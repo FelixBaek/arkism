@@ -238,11 +238,15 @@ window.ArkismOverview = (ctx) => {
   // Scale the 1157 × 930 stage to the free area of the window (width and height) so the whole overview fits without scrolling.
   // MIN_SCALE only guards against a nonsense size in a tiny window.
   const MIN_SCALE = 0.4, MAX_SCALE = 1.7;
+  const LIST_BELOW = 640; // px of room: narrower than this the map's words are too small to read, so the cards become a list (v4-overview.css .ov-list)
   const MAP_NODES = 5000; // memoryGraphMapNodes (internal/memory/memory_graph.go): the most dots the 기억 지도 draws
   function fit() {
     const host = root?.closest(".main");
     if (!host || !root.isConnected) return;
     const cs = getComputedStyle(host), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padB = parseFloat(cs.paddingBottom);
+    const list = host.clientWidth - padX < LIST_BELOW;
+    root.classList.toggle("ov-list", list);
+    if (list) { for (const n of [root, ui.stage]) n.removeAttribute("style"); return; }
     const box = root.getBoundingClientRect();
     const top = box.top - host.getBoundingClientRect().top + host.scrollTop;
     const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min((host.clientWidth - padX) / W, (host.clientHeight - top - padB) / H)));
