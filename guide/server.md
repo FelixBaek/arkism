@@ -682,9 +682,13 @@ wiki. What a person approves and how is described in
     `model_call` after each call with `{call, result}` (ok, error code, model,
     input, output and cached tokens, latency); it only observes. Both run in
     the caller's request or job, so keep them fast.
-    Each call has `timeout` (default 2s, at most 30s); on failure `fail:"closed"`
-    (the default) refuses and `fail:"open"` lets operations and tenant checks
-    pass. Declared routes are served at
+    Each call has `timeout` (default 2s, at most 30s), counted from when it is
+    sent; on failure `fail:"closed"` (the default) refuses and `fail:"open"`
+    lets operations and tenant checks pass. A `command` answers one call at a
+    time and the others wait in line, checks and hooks first. A route or tool
+    call that is not sent within 10 seconds, or finds 32 others waiting, answers
+    `429 extension_busy` with `Retry-After`; a check that waits longer than
+    `timeout` follows `fail`. A `url` gets parallel calls. Declared routes are served at
     `GET|POST /v1/extensions/{name}/routes/{path}` (POST body `{scope, input}`)
     and tools at `GET /v1/extension-tools` and
     `POST /v1/extension-tools/call`, named `ext_<name>_<tool>` in the MCP

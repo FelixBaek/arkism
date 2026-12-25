@@ -352,6 +352,9 @@ func respond(w http.ResponseWriter, v any, e error) {
 		return
 	}
 	code, status := errorResponse(e)
+	if errors.Is(e, errExtBusy) {
+		w.Header().Set("Retry-After", extRetryAfter)
+	}
 	body := map[string]string{"code": code}
 	var why reasonError
 	if errors.As(e, &why) {
@@ -394,6 +397,9 @@ func featureErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, errUnsupportedEncoding) {
 		return "unsupported_encoding", http.StatusUnsupportedMediaType
+	}
+	if errors.Is(e, errExtBusy) {
+		return errExtBusy.Error(), http.StatusTooManyRequests
 	}
 	return connectorErrorResponse(e)
 }

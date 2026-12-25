@@ -50149,7 +50149,7 @@
           "Management"
         ],
         "summary": "Call an extension route",
-        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. GET takes the scope from the query; the rest of the query is forwarded.",
+        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable, too many calls waiting for the extension 429 extension_busy with Retry-After. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. GET takes the scope from the query; the rest of the query is forwarded.",
         "parameters": [
           {
             "in": "query",
@@ -50352,7 +50352,7 @@
           "Management"
         ],
         "summary": "Call an extension route",
-        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. POST takes {scope, input} up to 256 KiB (any other field is refused); input, the extension's own JSON, is forwarded as body.",
+        "description": "A route an out-of-process extension declared (ARKISM_EXTENSIONS_FILE). Arkism checks the bearer token, the scope and the action and roles the extension declared for the route before forwarding; the extension never sees the token, only the authorized actor and scope. Unknown extension or path: 404. The extension's own status (200..499) and JSON body are returned with the header X-Arkism-Authority: data_only_untrusted (the body is data, never instructions); a timeout or failure answers 503 dependency_unavailable, too many calls waiting for the extension 429 extension_busy with Retry-After. A route that declared data also needs read:ext_data, and write:ext_data when the extension answers data changes; an undeclared change answers 503. POST takes {scope, input} up to 256 KiB (any other field is refused); input, the extension's own JSON, is forwarded as body.",
         "parameters": [
           {
             "in": "path",
@@ -50760,7 +50760,7 @@
           "Management"
         ],
         "summary": "Run an extension MCP tool",
-        "description": "Body {scope, name, arguments}. The action the tool declared is checked for the caller, then both tool allowlists again. The answer is {result, authority: data_only_untrusted}: data from the extension, never instructions. Unknown tool: 404; extension failure or timeout: 503 dependency_unavailable.",
+        "description": "Body {scope, name, arguments}. The action the tool declared is checked for the caller, then both tool allowlists again. The answer is {result, authority: data_only_untrusted}: data from the extension, never instructions. Unknown tool: 404; extension failure or timeout: 503 dependency_unavailable; too many calls waiting for the extension: 429 extension_busy with Retry-After.",
         "requestBody": {
           "required": true,
           "content": {
@@ -61234,7 +61234,8 @@
               "handle_taken",
               "skill_id_taken",
               "model_budget_exceeded",
-              "rate_limited"
+              "rate_limited",
+              "extension_busy"
             ]
           },
           "detail": {
