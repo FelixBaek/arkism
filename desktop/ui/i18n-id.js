@@ -6557,7 +6557,26 @@
  "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.": "Penyimpanan diurungkan. Bisa dipulihkan dari memori terhapus.",
  "확인하기를 누르면 그 기억으로 가요": "Tekan Tinjau untuk membuka memori itu",
  "글을 다 읽고 저장하거나 버려요. 고르는 건 사람이에요.": "Baca sampai selesai, lalu simpan atau buang. Anda yang memutuskan.",
- "기억을 불러오지 못했어요.": "Tidak bisa memuat memori."
+ "기억을 불러오지 못했어요.": "Tidak bisa memuat memori.",
+ "쓰지 않을 때": "Kapan tidak dipakai",
+ "사용자의 요청": "Permintaan pengguna",
+ "할 일을 마친 결과": "Hasil setelah langkah selesai",
+ "할 일을 모두 지켰어요": "Semua langkah diikuti",
+ "결과를 할 일과 하나씩 비교해요": "Bandingkan hasil dengan setiap langkah",
+ "스킬로 만들기": "Jadikan skill",
+ "아래 할 일이 필요할 때": "Saat langkah di bawah diperlukan",
+ "관련 없는 일을 할 때": "Untuk pekerjaan yang tidak terkait",
+ "할 일 (한 줄에 하나)": "Langkah (satu per baris)",
+ "SKILL.md 미리 보기": "Pratinjau SKILL.md",
+ "다른 기억도 넣기": "Tambahkan memori lain",
+ "넣을 기억 찾기": "Cari memori untuk ditambahkan",
+ "넣기": "Tambahkan",
+ "후보로 저장": "Simpan sebagai draf",
+ "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Isi nama, kapan dipakai, dan langkahnya.",
+ "저장하는 중…": "Menyimpan…",
+ "검토하러 가기": "Buka peninjauan",
+ "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Draf skill sudah siap. Agen tidak memakainya sebelum Anda menyetujui.",
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Hanya memori yang dipakai yang bisa ditambahkan. Keluarkan yang berubah."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7765,7 +7784,7 @@
  "{0}를 옮기지 못했어요. {1}": "Tidak bisa memindahkan {0}. {1}",
  "요청하지 못했어요. {0}": "Permintaan tidak berhasil dikirim. {0}",
  "저장하지 못했어요. {0}": "Tidak berhasil disimpan. {0}",
- "찾지 못했어요. {0}": "Tidak ditemukan. {0}",
+ "찾지 못했어요. {0}": "Tidak dapat mencari. {0}",
  "지우지 못했어요. {0}": "Tidak dapat menghapus. {0}",
  "미리 보지 못했어요. {0}": "Tidak bisa dipratinjau. {0}",
  "삭제하지 못했어요. {0}": "Tidak bisa menghapus. {0}",
@@ -7794,7 +7813,8 @@
  "만료일을 바꾸지 못했어요. {0}": "Tidak dapat mengubah tanggal kedaluwarsa. {0}",
  "고치지 못했어요. {0}": "Tidak bisa diperbaiki. {0}",
  "회의를 불러오지 못했어요. {0}": "Tidak bisa memuat rapat. {0}",
- "결정 수를 불러오지 못했어요. {0}": "Jumlah keputusan tidak bisa dimuat. {0}"
+ "결정 수를 불러오지 못했어요. {0}": "Jumlah keputusan tidak bisa dimuat. {0}",
+ "기억은 {0}개까지 넣을 수 있어요.": "Anda bisa menambahkan hingga {0} memori."
  },
  "fallback": [
  "현재 순위 기준 보기",

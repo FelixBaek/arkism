@@ -990,7 +990,7 @@ export function createSkillViews(deps) {
     const key = skillPageKey();
     const fresh = !skillPageCache || skillPageCache.key !== key;
     if (p.kind === "improve" || p.kind === "better") {
-      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id);
+      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id) || (p.name ? { id: p.id, name: p.name } : null); // named: made a moment ago
       if (!sk) { deps.state.skillPage = null; return renderSkills(); }
       if (fresh) {
         const side = deps.el("div", "v4s-side");
