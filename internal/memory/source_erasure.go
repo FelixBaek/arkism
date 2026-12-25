@@ -302,7 +302,7 @@ func (s *Service) eraseSourceMemories(ctx context.Context, token string, job Rec
 			return failed
 		}
 	}
-	// digestCtx lets an erased row clear the mental-model text citing it (eraseCitedFromMentalModels).
+	// digestCtx lets an erased row clear the text copied from it (eraseCopiesOfErasedRow).
 	return s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 		lease, e := erasureLease(ctx, tx, job)
 		if e != nil {
@@ -495,7 +495,7 @@ func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, currentPar
 	} else if e = tx.Delete(ctx, ref.Collection, job.Scope, ref.ID, ref.Revision); e != nil {
 		return e
 	}
-	if e = eraseCitedFromMentalModels(ctx, tx, job.Scope, ref, principalID); e != nil {
+	if e = eraseCopiesOfErasedRow(ctx, tx, job.Scope, ref.Collection, r, principalID); e != nil {
 		return e
 	}
 	if ref.Collection == "memories" {

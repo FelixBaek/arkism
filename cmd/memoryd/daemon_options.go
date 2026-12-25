@@ -75,7 +75,7 @@ func daemonFlags() daemonOptions {
 	flag.BoolVar(&cfg.Recovery, "recovery", false, "isolated deletion recovery only; loopback API or erasure-only worker")
 	flag.BoolVar(&cfg.Worker, "worker", false, "run embedding worker instead of HTTP API")
 	flag.StringVar(&cfg.MemoryReach, "memory-reach", "", "offline administrator: apply|revert the default memory reach (user=personal, rest=general), then exit")
-	flag.StringVar(&cfg.SpaceRepair, "space-repair", "", "offline administrator: preview|execute repairing one space (-space workspace/project): orphan observations, bundle text left on job rows; then exit")
+	flag.StringVar(&cfg.SpaceRepair, "space-repair", "", "offline administrator: preview|execute repairing one space (-space workspace/project): orphan observations, rules of deleted memories, bundle text left on job rows; then exit")
 	flag.StringVar(&cfg.Space, "space", "", "workspace/project for -space-repair")
 	flag.StringVar(&cfg.SpaceRename, "space-rename", "", "offline administrator, server stopped: preview|execute moving one space (-from workspace/project) to a new project id (-to workspace/project) in one transaction; then exit")
 	flag.StringVar(&cfg.SpaceFrom, "from", "", "workspace/project for -space-rename")

@@ -2,7 +2,9 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -10,42 +12,51 @@ import (
 // text from the memories they were written from, so:
 //   - deleting a memory clears, in the same transaction, the text of every digest
 //     and observation (any status) that lists it, marking it stale and erased, and
-//     the mental-model revisions that cite it or such an observation;
+//     the mental-model revisions that cite it or such an observation, and deletes
+//     the directive an approval made from it;
 //   - erasing a source deletes the digests and observations that carry it
 //     (sourceErasureCollections), since they keep their members' sources, and
-//     clears the mental-model revisions citing each memory or observation it deletes.
+//     clears the mental-model revisions citing each memory or observation it deletes
+//     and the directive made from each memory.
+//
+// Every scan here walks all pages: a cap would leave erased text behind without a word.
 var digestErasureStatuses = []string{digestActive, digestCandidate, digestSuperseded, digestRejected, digestStale}
 
-func eraseMemoryFromDerived(ctx context.Context, tx Tx, scope Scope, memoryID, actor string) error {
+func eraseMemoryFromDerived(ctx context.Context, tx Tx, scope Scope, memory Record, actor string) error {
 	lister := listerOf(ctx, tx)
 	if lister == nil {
 		return ErrUnavailable
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	if err := eraseMemoryFromDigests(ctx, tx, lister, scope, memoryID, actor, now); err != nil {
+	if err := eraseMemoryFromDirectives(ctx, tx, lister, memory, actor, now); err != nil {
 		return err
 	}
-	erased, err := eraseMemoryFromObservations(ctx, tx, lister, scope, memoryID, actor, now)
+	memories, err := eraseDreamDerived(ctx, tx, lister, scope, memory.ID, actor, now)
 	if err != nil {
 		return err
 	}
-	if err = eraseDreamDerived(ctx, tx, lister, scope, memoryID, actor, now); err != nil {
-		return err
+	cited := slices.Clone(memories)
+	for _, id := range memories {
+		if err = eraseMemoryFromDigests(ctx, tx, lister, scope, id, actor, now); err != nil {
+			return err
+		}
+		erased, err := eraseMemoryFromObservations(ctx, tx, lister, scope, id, actor, now)
+		if err != nil {
+			return err
+		}
+		cited = append(cited, erased...)
 	}
-	return eraseFromMentalModels(ctx, tx, lister, scope, append(erased, memoryID), actor, now)
+	return eraseFromMentalModels(ctx, tx, lister, scope, cited, actor, now)
 }
 
 func eraseMemoryFromDigests(ctx context.Context, tx Tx, lister statusLister, scope Scope, memoryID, actor string, now time.Time) error {
 	for _, col := range []string{colTopicDigests, colUserDigests} {
 		for _, status := range digestErasureStatuses {
-			rows, err := lister.ListRecordsByStatus(ctx, scope, col, status, 1000)
+			err := walkStaleDependents(ctx, lister, scope, col, status, memoryID, func(row Record) error {
+				return eraseMemoryFromDigest(ctx, tx, col, row, scope, memoryID, actor, now)
+			})
 			if err != nil {
 				return err
-			}
-			for _, row := range rows {
-				if err := eraseMemoryFromDigest(ctx, tx, col, row, scope, memoryID, actor, now); err != nil {
-					return err
-				}
 			}
 		}
 	}
@@ -79,22 +90,19 @@ func eraseMemoryFromDigest(ctx context.Context, tx Tx, col string, row Record, s
 func eraseMemoryFromObservations(ctx context.Context, tx Tx, lister statusLister, scope Scope, memoryID, actor string, now time.Time) ([]string, error) {
 	erased := []string{}
 	for _, status := range obsStatuses {
-		rows, err := lister.ListRecordsByStatus(ctx, scope, colObservations, status, obsListLimit)
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
+		err := walkStaleDependents(ctx, lister, scope, colObservations, status, memoryID, func(row Record) error {
 			if row.Observation == nil || !namesMemory(row.Observation.SourceMemories, memoryID) {
-				continue
+				return nil
 			}
 			cur, err := tx.Get(ctx, colObservations, scope, row.ID)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			erased = append(erased, cur.ID)
-			if err := eraseObservationText(ctx, tx, scope, cur, actor, now); err != nil {
-				return nil, err
-			}
+			return eraseObservationText(ctx, tx, scope, cur, actor, now)
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
 	return erased, nil
@@ -132,37 +140,34 @@ func scrubRevisions(history []DerivedRevision, ids []string) ([]DerivedRevision,
 }
 
 func eraseFromMentalModels(ctx context.Context, tx Tx, lister statusLister, scope Scope, ids []string, actor string, now time.Time) error {
-	rows, err := lister.ListRecordsByStatus(ctx, scope, colMentalModels, statusActive, mmListLimit)
-	if err != nil {
-		return err
-	}
-	for _, row := range rows {
-		cur, err := tx.Get(ctx, colMentalModels, scope, row.ID)
+	for _, status := range []string{statusActive, obsProposed} {
+		err := walkStatusRows(ctx, lister, scope, colMentalModels, status, func(row Record) error {
+			return eraseFromMentalModel(ctx, tx, scope, row.ID, ids, actor, now)
+		})
 		if err != nil {
-			return err
-		}
-		if cur.MentalModel == nil {
-			continue
-		}
-		m := *cur.MentalModel
-		changed := false
-		m.History, changed = scrubRevisions(m.History, ids)
-		if dropCitedRevisions(&m, ids) {
-			changed = true
-		}
-		if !changed {
-			continue
-		}
-		prev := cur.Revision
-		cur.MentalModel, cur.Revision, cur.UpdatedAt = &m, cur.Revision+1, now
-		if err := tx.Replace(ctx, colMentalModels, cur, prev); err != nil {
-			return err
-		}
-		if err := audit(ctx, tx, scope, actor, "erase:"+colMentalModels, cur.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func eraseFromMentalModel(ctx context.Context, tx Tx, scope Scope, id string, ids []string, actor string, now time.Time) error {
+	cur, err := tx.Get(ctx, colMentalModels, scope, id)
+	if err != nil || cur.MentalModel == nil {
+		return err
+	}
+	m := *cur.MentalModel
+	changed := false
+	m.History, changed = scrubRevisions(m.History, ids)
+	if !dropCitedRevisions(&m, ids) && !changed {
+		return nil
+	}
+	prev := cur.Revision
+	cur.MentalModel, cur.Revision, cur.UpdatedAt = &m, cur.Revision+1, now
+	if err := tx.Replace(ctx, colMentalModels, cur, prev); err != nil {
+		return err
+	}
+	return audit(ctx, tx, scope, actor, "erase:"+colMentalModels, cur.ID)
 }
 
 // dropCitedRevisions clears the active and draft revisions citing any of ids and reports whether one was cleared.
@@ -178,18 +183,54 @@ func dropCitedRevisions(m *MentalModelData, ids []string) bool {
 	return changed
 }
 
-// eraseCitedFromMentalModels scrubs mental-model text citing a memory or an
-// observation an erasure job deleted: mental models keep no sources of their
-// own, so the job's source match never reaches them.
-func eraseCitedFromMentalModels(ctx context.Context, tx Tx, scope Scope, ref Ref, actor string) error {
-	if ref.Collection != colMemories && ref.Collection != colObservations {
+// eraseCopiesOfErasedRow scrubs mental-model text citing a memory or an
+// observation an erasure job deleted, and the rule a deleted memory became:
+// neither keeps sources of its own, so the job's source match never reaches them.
+func eraseCopiesOfErasedRow(ctx context.Context, tx Tx, scope Scope, col string, r Record, actor string) error {
+	if col != colMemories && col != colObservations {
 		return nil
 	}
 	lister := listerOf(ctx, tx)
 	if lister == nil {
 		return ErrUnavailable
 	}
-	return eraseFromMentalModels(ctx, tx, lister, scope, []string{ref.ID}, actor, time.Now().UTC().Truncate(time.Millisecond))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	if col == colMemories {
+		if err := eraseMemoryFromDirectives(ctx, tx, lister, r, actor, now); err != nil {
+			return err
+		}
+	}
+	return eraseFromMentalModels(ctx, tx, lister, scope, []string{r.ID}, actor, now)
+}
+
+// eraseMemoryFromDirectives erases the rule an approved memory became. A rule a person
+// rewrote afterwards is their own text: it stays and only loses its link to the memory.
+func eraseMemoryFromDirectives(ctx context.Context, tx Tx, lister statusLister, memory Record, actor string, now time.Time) error {
+	scope := projectScope(memory.Scope)
+	for _, status := range []string{statusActive, "inactive", obsProposed} {
+		err := walkStatusRows(ctx, lister, scope, colDirectives, status, func(row Record) error {
+			if row.Directive == nil || row.Proposal == nil || row.Proposal.Collection != colMemories || row.Proposal.ID != memory.ID {
+				return nil
+			}
+			if err := tx.Delete(ctx, colDirectives, scope, row.ID, row.Revision); err != nil {
+				return err
+			}
+			if row.Directive.Independent && row.Text != strings.TrimSpace(memory.Text) {
+				// Provenance is immutable to Replace, so an erasure writes the row again without it.
+				d := *row.Directive
+				d.Independent, d.SourceScope, d.SourceRule = false, nil, ""
+				row.Directive, row.Proposal, row.Revision, row.UpdatedAt = &d, nil, row.Revision+1, now
+				if err := tx.Insert(ctx, colDirectives, row); err != nil {
+					return err
+				}
+			}
+			return audit(ctx, tx, scope, actor, "erase:"+colDirectives, row.ID)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dreamDerivedStatuses: every status a memory a dream merged or derived, or its review entry, can hold.
@@ -198,51 +239,87 @@ var dreamDerivedStatuses = []struct{ col, status string }{
 	{"memory_candidates", "candidate"}, {"memory_candidates", "approved"}, {"memory_candidates", "rejected"},
 }
 
-// eraseDreamDerived blanks every memory and review entry a dream merged or derived from the erased
-// memory, and in turn what it derived from those, so the erased text survives in none of them.
-func eraseDreamDerived(ctx context.Context, tx Tx, lister statusLister, scope Scope, memoryID, actor string, now time.Time) error {
-	queue, done := []string{memoryID}, map[string]bool{memoryID: true}
-	for len(queue) > 0 {
-		derived, err := dreamDerivedOf(ctx, lister, scope, queue[0])
-		if err != nil {
-			return err
-		}
-		queue = queue[1:]
-		for _, ref := range derived {
-			if err = eraseDerivedText(ctx, tx, scope, ref, actor, now); err != nil {
+// eraseOrphanDirectives finds the rules whose memory was deleted before a deletion erased them too,
+// and deletes them when execute is set. A rule a person saved again is left to them.
+func eraseOrphanDirectives(ctx context.Context, tx Tx, scope Scope, actor string, execute bool) (int, error) {
+	lister, found := listerOf(ctx, tx), 0
+	if lister == nil {
+		return 0, ErrUnavailable
+	}
+	for _, status := range []string{statusActive, "inactive"} {
+		err := walkStatusRows(ctx, lister, scope, colDirectives, status, func(row Record) error {
+			d := row.Directive
+			if d == nil || d.Independent || d.SourceScope == nil || row.Proposal == nil || row.Proposal.Collection != colMemories {
+				return nil
+			}
+			if _, err := tx.Get(ctx, colMemories, *d.SourceScope, row.Proposal.ID); !errors.Is(err, ErrNotFound) {
 				return err
 			}
-			if !done[ref.ID] {
-				done[ref.ID], queue = true, append(queue, ref.ID)
+			found++
+			if !execute {
+				return nil
 			}
+			if err := tx.Delete(ctx, colDirectives, scope, row.ID, row.Revision); err != nil {
+				return err
+			}
+			return audit(ctx, tx, scope, actor, "erase:"+colDirectives, row.ID)
+		})
+		if err != nil {
+			return 0, err
 		}
 	}
-	return nil
+	return found, nil
 }
 
-// dreamDerivedOf lists the rows that name id as one they were derived from.
-// shortcut: reads the newest 1000 rows per status, as digest erasure does; query by the field if a scope outgrows it.
-func dreamDerivedOf(ctx context.Context, lister statusLister, scope Scope, id string) ([]Ref, error) {
-	out := []Ref{}
-	for _, cs := range dreamDerivedStatuses {
-		rows, err := lister.ListRecordsByStatus(ctx, scope, cs.col, cs.status, 1000)
+// eraseDreamDerived blanks every memory and review entry a dream merged or derived from the erased
+// memory, and in turn what it derived from those, so the erased text survives in none of them.
+// It returns the ids of the memory and of every row derived from it.
+func eraseDreamDerived(ctx context.Context, tx Tx, lister statusLister, scope Scope, memoryID, actor string, now time.Time) ([]string, error) {
+	ids := []string{memoryID}
+	for i := 0; i < len(ids); i++ {
+		derived, err := dreamDerivedOf(ctx, lister, scope, ids[i])
 		if err != nil {
 			return nil, err
 		}
-		for _, row := range rows {
+		for _, ref := range derived {
+			if err = eraseDerivedText(ctx, tx, lister, scope, ref, actor, now); err != nil {
+				return nil, err
+			}
+			if !slices.Contains(ids, ref.ID) {
+				ids = append(ids, ref.ID)
+			}
+		}
+	}
+	return ids, nil
+}
+
+// dreamDerivedOf lists the rows that name id as one they were derived from.
+func dreamDerivedOf(ctx context.Context, lister statusLister, scope Scope, id string) ([]Ref, error) {
+	out := []Ref{}
+	for _, cs := range dreamDerivedStatuses {
+		err := walkStaleDependents(ctx, lister, scope, cs.col, cs.status, id, func(row Record) error {
 			if slices.Contains(row.DreamDerivedFrom, id) {
 				out = append(out, Ref{Collection: cs.col, ID: row.ID})
 			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
 }
 
 // eraseDerivedText blanks one derived row and takes it out of use; one already erased is left alone.
-func eraseDerivedText(ctx context.Context, tx Tx, scope Scope, ref Ref, actor string, now time.Time) error {
+func eraseDerivedText(ctx context.Context, tx Tx, lister statusLister, scope Scope, ref Ref, actor string, now time.Time) error {
 	cur, err := tx.Get(ctx, ref.Collection, scope, ref.ID)
 	if err != nil || cur.ContentErased && cur.Text == "" {
 		return err
+	}
+	if ref.Collection == colMemories {
+		if err = eraseMemoryFromDirectives(ctx, tx, lister, cur, actor, now); err != nil {
+			return err
+		}
 	}
 	prev := cur.Revision
 	cur.Text, cur.Summary, cur.Keywords, cur.KeywordsLower, cur.Embedding, cur.Entities, cur.EntityRelations = "", "", nil, nil, nil, nil, nil

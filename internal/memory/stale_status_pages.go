@@ -83,6 +83,8 @@ func (p *Postgres) StaleDependentsAfter(ctx context.Context, scope Scope, col, s
 	}
 	var refs string
 	switch col {
+	case colMemories, "memory_candidates":
+		return p.selectRecords(ctx, col, scope, "status=$6 AND id>$7 AND doc->'dream_derived_from' ? $8", []any{status, after, memoryID}, "id ASC", limit)
 	case colTopicDigests, colUserDigests:
 		refs = "doc->'digest'->'members'"
 	case colSkillVersions:

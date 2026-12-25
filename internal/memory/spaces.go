@@ -1157,11 +1157,14 @@ type SpaceRepairReport struct {
 	StaleObservations int `json:"stale_observations"`
 	// LegacyBundles: export job rows still holding bundle text at rest from before streamed bundles.
 	LegacyBundles int `json:"legacy_bundles"`
+	// ErasedRules: rules copied from a memory that was permanently deleted before the deletion erased them too.
+	ErasedRules int `json:"erased_rules"`
 }
 
 // RepairSpace is the offline administrator repair of one space's derived state
 // (memoryd --space-repair). Preview counts; execute marks orphan observations
-// stale through the ordinary sweep and clears bundle text left on job rows.
+// stale through the ordinary sweep, deletes rules whose memory was permanently
+// deleted and clears bundle text left on job rows.
 // It runs with the server's database credentials, not a principal's token.
 func (s *Service) RepairSpace(ctx context.Context, scope Scope, execute bool) (SpaceRepairReport, error) {
 	scope = spaceScope(scope)
@@ -1171,6 +1174,14 @@ func (s *Service) RepairSpace(ctx context.Context, scope Scope, execute bool) (S
 	}
 	var err error
 	if out.StaleObservations, err = s.sweepObservationsAt(ctx, scope, "space-repair", execute); err != nil {
+		return out, err
+	}
+	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
+		var e error
+		out.ErasedRules, e = eraseOrphanDirectives(ctx, tx, scope, "space-repair", execute)
+		return e
+	})
+	if err != nil {
 		return out, err
 	}
 	err = eachCatalogRecord(ctx, s.Repo, scope, colJobs, func(r Record) error {
