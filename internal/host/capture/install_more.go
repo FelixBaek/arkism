@@ -25,7 +25,7 @@ func instOpenCodeDir(userRoot string) string {
 // instMoreTarget is one more agent's MCP file and how our entry goes in and comes out.
 type instMoreTarget struct {
 	id, home, file string
-	set            func(data host.Obj, client string)
+	set            func(data *host.Obj, client string)
 	drop           func(data host.Obj) host.Obj
 }
 
@@ -33,8 +33,8 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 	oc := instOpenCodeDir(userRoot)
 	return []instMoreTarget{
 		{id: "opencode", home: oc, file: filepath.Join(oc, "opencode.json"),
-			set: func(data host.Obj, client string) {
-				servers := instChild(data, "mcp")
+			set: func(data *host.Obj, client string) {
+				servers := instChild(*data, "mcp")
 				servers.Set("arkism", host.Obj{{Key: "type", Value: "local"},
 					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}})
 				data.Set("mcp", servers)
@@ -51,8 +51,8 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 				return data
 			}},
 		{id: "cursor", home: filepath.Join(userRoot, ".cursor"), file: filepath.Join(userRoot, ".cursor", "mcp.json"),
-			set: func(data host.Obj, client string) {
-				servers := instChild(data, "mcpServers")
+			set: func(data *host.Obj, client string) {
+				servers := instChild(*data, "mcpServers")
 				servers.Set("arkism", host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
 					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}})
 				data.Set("mcpServers", servers)
@@ -100,7 +100,7 @@ func instInstallMore(s *instSaver, userRoot, client string) (skipped []any, err 
 			if err != nil {
 				return nil, false
 			}
-			t.set(data, client)
+			t.set(&data, client)
 			return data, true
 		}()
 		if !ok {

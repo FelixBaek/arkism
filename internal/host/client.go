@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -221,6 +222,18 @@ func HTTPCode(err error) int {
 	return 0
 }
 
+// UnreachableError is a request that never reached the Arkism API: no connection was made.
+type UnreachableError struct{ Err error }
+
+func (e *UnreachableError) Error() string { return e.Err.Error() }
+func (e *UnreachableError) Unwrap() error { return e.Err }
+
+// Unreachable reports whether err is an *UnreachableError.
+func Unreachable(err error) bool {
+	var u *UnreachableError
+	return errors.As(err, &u)
+}
+
 // direct never uses a proxy from the environment (urllib ProxyHandler({})).
 var direct = &http.Client{Transport: &http.Transport{Proxy: nil}}
 
@@ -287,7 +300,12 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return DoJSON(direct, req)
+	out, err := DoJSON(direct, req)
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		err = &UnreachableError{err}
+	}
+	return out, err
 }
 
 // DoJSON runs req and decodes a JSON object answer; a non-2xx status is an *HTTPError.

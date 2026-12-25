@@ -234,3 +234,26 @@ func TestUsageReadsHermesDatabase(t *testing.T) {
 		t.Fatal(glob, got)
 	}
 }
+
+// An agent whose config has no server list yet, or no file at all, still gets the entry.
+func TestInstOpenCodeAndCursorWithoutServerListAreConnected(t *testing.T) {
+	for _, tc := range []struct{ dir, file, before, key string }{
+		{".cursor", "mcp.json", "", "mcpServers"},
+		{".cursor", "mcp.json", `{}`, "mcpServers"},
+		{".config/opencode", "opencode.json", "", "mcp"},
+		{".config/opencode", "opencode.json", `{"model":"x/y"}`, "mcp"},
+	} {
+		root := instInstallFixture(t)
+		path := filepath.Join(root, filepath.FromSlash(tc.dir), tc.file)
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if tc.before != "" {
+			os.WriteFile(path, []byte(tc.before), 0o644)
+		}
+		instRun(t, root)
+		data := instLoad(t, path)
+		servers, _ := data[tc.key].(map[string]any)
+		if servers["arkism"] == nil || strings.Contains(tc.before, "model") && data["model"] != "x/y" {
+			t.Errorf("%s from %q: %v", tc.file, tc.before, data)
+		}
+	}
+}

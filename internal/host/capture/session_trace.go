@@ -136,7 +136,7 @@ func lockFileWithin(path string, d time.Duration) (*os.File, error) {
 		if !errors.Is(err, errBusy) || !time.Now().Before(deadline) {
 			return f, err
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
