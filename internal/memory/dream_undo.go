@@ -335,6 +335,9 @@ func undoneRow(cur Record, row dreamRow, principal string, now time.Time) Record
 		// The dream changed only the status (and the conflict it resolved or one it cleared again);
 		// a candidate also got the dream's review, which goes with it.
 		next.Status, next.ConflictID = row.BeforeStatus, row.BeforeConflict
+		if row.Collection == colMemories && cur.Status == "expired" {
+			next.ExpiresAt = nil // the date has passed: kept, the memory would stay out of use
+		}
 		if row.Collection == "memory_candidates" {
 			next.Review = nil
 		}

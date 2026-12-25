@@ -2366,7 +2366,7 @@ export class ArkismClient {
   getApp(): Promise<unknown> {
     return this.request("GET", `/app/`, undefined, undefined);
   }
-  /** POST /v1/memories/{id}/restore — Restore a memory a person deleted */
+  /** POST /v1/memories/{id}/restore — Restore a deleted, archived or expired memory */
   postV1MemoriesByIdRestore(id: string, body: MemoryRestoreInput): Promise<Record> {
     return this.request("POST", `/v1/memories/${encodeURIComponent(id)}/restore`, undefined, body);
   }

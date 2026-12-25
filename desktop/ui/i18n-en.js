@@ -7966,7 +7966,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Whether facts the agent confirmed, tool results and what other people said also become candidates.",
   "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Read and write (risky memories wait for your check)",
   "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Write it as owner/repo, or paste the repository address.",
-  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Keep Find by words or Find by meaning on. With both off, almost no memory is found." });
+  "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Keep Find by words or Find by meaning on. With both off, almost no memory is found.",
+  "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Its end date has passed. Agents don't use it. Restore it to use it again with no end date." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7994,4 +7995,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "{0} marked ‘Risk Caution’ need your own choice. Without one they stay in the list.",
   "원문 {0}": "Source {0}",
   "근거 기억 {0} 열기": "Open source memory {0}",
-  "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Found {0} memories in your agents' instruction files. Imported ones go to review. The server saves low-risk ones by itself; the rest wait for your check." });
+  "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "Found {0} memories in your agents' instruction files. Imported ones go to review. The server saves low-risk ones by itself; the rest wait for your check.",
+  "{0} 기한 지남": "expired {0}" });

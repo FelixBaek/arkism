@@ -6650,7 +6650,8 @@
  "에이전트가 확인한 사실·도구 결과·다른 사람의 말도 후보로 만들지예요.": "Legt fest, ob auch Fakten, die der Agent bestätigt hat, Tool-Ergebnisse und Aussagen anderer Personen zu Kandidaten werden.",
  "읽고 쓰기 (위험한 기억은 내 확인을 기다려요)": "Lesen und schreiben (heikle Erinnerungen warten auf deine Prüfung)",
  "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.": "Schreib ihn als owner/repo oder füge die Adresse des Repositorys ein.",
- "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Lass „Nach Wörtern suchen“ oder „Nach Bedeutung suchen“ eingeschaltet. Ohne beide werden fast keine Erinnerungen gefunden."
+ "낱말로 찾기와 뜻으로 찾기 중 하나는 켜 두세요. 둘 다 끄면 기억을 거의 찾지 못해요.": "Lass „Nach Wörtern suchen“ oder „Nach Bedeutung suchen“ eingeschaltet. Ohne beide werden fast keine Erinnerungen gefunden.",
+ "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요.": "Das Enddatum ist vorbei. Agenten verwenden sie nicht. Stelle sie wieder her, um sie ohne Enddatum erneut zu nutzen."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7905,7 +7906,8 @@
  "위험도가 ‘주의’인 {0}개는 직접 골라 주세요. 고르지 않으면 그대로 남아요.": "Bei {0} mit Risiko „Achtung“ wählst du selbst. Ohne Wahl bleiben sie in der Liste.",
  "원문 {0}": "Quelle {0}",
  "근거 기억 {0} 열기": "Quell-Memory {0} öffnen",
- "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "In den Anweisungsdateien deiner Agenten wurden {0} Erinnerungen gefunden. Beim Import landen sie in der Prüf-Warteschlange. Unbedenkliches speichert der Server selbst; der Rest wartet auf deine Prüfung."
+ "에이전트 지침 파일에서 기억 {0}개를 찾았어요. 가져오면 검토 대기로 가요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.": "In den Anweisungsdateien deiner Agenten wurden {0} Erinnerungen gefunden. Beim Import landen sie in der Prüf-Warteschlange. Unbedenkliches speichert der Server selbst; der Rest wartet auf deine Prüfung.",
+ "{0} 기한 지남": "{0} abgelaufen"
  },
  "fallback": [
  "현재 순위 기준 보기",

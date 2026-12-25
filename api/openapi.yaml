@@ -20507,7 +20507,7 @@
             "name": "status",
             "in": "query",
             "required": false,
-            "description": "Inactive status requires include_inactive=true",
+            "description": "Inactive status requires include_inactive=true. expired also finds a memory whose end date passed before it was marked so.",
             "schema": {
               "type": "string",
               "enum": [
@@ -24836,7 +24836,8 @@
     },
     "/v1/memories/{id}/restore": {
       "post": {
-        "summary": "Restore a memory a person deleted",
+        "summary": "Restore a deleted, archived or expired memory",
+        "description": "Human only, matching expected_revision required. Brings back a memory a person deleted, one the dream archived, or one whose end date passed; an end date that has passed is cleared.",
         "parameters": [
           {
             "name": "id",
@@ -32596,7 +32597,7 @@
           "Management"
         ],
         "summary": "Set or clear a memory expiration",
-        "description": "Human only, active live memory and matching expected_revision required. expires_at=null clears the expiration. Otherwise a future UTC date is required. Expired memories cease to appear in live recall/search/list results.",
+        "description": "Human only, active or expired memory and matching expected_revision required. expires_at=null clears the expiration. Otherwise a future UTC date is required. Expired memories cease to appear in live recall/search/list results; a future date or null brings one back.",
         "parameters": [
           {
             "in": "path",
@@ -36860,7 +36861,8 @@
                           "removed",
                           "archived"
                         ],
-                        "default": "active"
+                        "default": "active",
+                        "description": "removed: deleted by a person. archived: set aside by the dream, or out of use since its end date. Both can be restored."
                       },
                       "categories": {
                         "type": "array",
@@ -79203,7 +79205,7 @@
         "additionalProperties": false,
         "x-go-type": "memory.MemoryExpiryInput",
         "x-go-source": "internal/memory/memory_expiry.go",
-        "description": "MemoryExpiryInput sets or clears (ExpiresAt == nil) the optional end date of\nan active memory. Once that time passes every read path that uses live()\nor the Postgres expires_at filter treats the memory as expired: it is no\nlonger recalled, searched or listed as active. A past time is accepted only as\nthe memory's valid_to_proposal time: accepting it ends the memory then. Any change\nhere, a clear included, settles the proposal."
+        "description": "MemoryExpiryInput sets or clears (ExpiresAt == nil) the optional end date of\nan active memory. Once that time passes every read path that uses live()\nor the Postgres expires_at filter treats the memory as expired: it is no\nlonger recalled, searched or listed as active. A later date, or none, brings an\nexpired memory back. A past time is accepted only as the valid_to_proposal time of\na memory still in use: accepting it ends the memory then. Any change here, a clear\nincluded, settles the proposal."
       },
       "WireRequestProviderLabel": {
         "type": "object",

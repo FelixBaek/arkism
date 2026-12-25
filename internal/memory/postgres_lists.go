@@ -108,7 +108,9 @@ func (p *Postgres) ListMemories(ctx context.Context, in MemoryListInput) ([]Reco
 		w += fmt.Sprintf(` AND kind=$%d`, len(args)+6)
 		args = append(args, in.Kind)
 	}
-	if in.Status != "" {
+	if in.Status == "expired" { // memoryListStatusMatches: also one whose end date passed since
+		w += ` AND (status='expired' OR status='active' AND (doc->'expires_at'->>'$date')::timestamptz <= now())`
+	} else if in.Status != "" {
 		w += fmt.Sprintf(` AND status=$%d`, len(args)+6)
 		args = append(args, in.Status)
 	}

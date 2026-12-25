@@ -176,6 +176,20 @@ test("memory detail offers 지우기 with a reason and shows why a removed memor
   assert.equal(find(gone.shell, "지우기"), undefined, "a removed memory has nothing left to remove");
 });
 
+test("a memory whose end date passed says so and can be brought back, marked expired or not yet", async () => {
+  for (const status of ["expired", "active"]) {
+    const h = await setup({caps: {review_decide: true}});
+    await h.ctx.memoryDetail({...memory, status, expires_at: "2026-10-20T00:00:00Z"});
+    assert.match(texts(h.shell), /정해 둔 기한이 지난 기억이에요/);
+    assert.equal(find(h.shell, "지우기"), undefined);
+    click(find(h.shell, "되살리기"));
+    assert.deepEqual(h.restored.map(m => m.id), ["m1"]);
+  }
+  const running = await setup({caps: {review_decide: true}});
+  await running.ctx.memoryDetail({...memory, expires_at: "2999-01-01T00:00:00Z"});
+  assert.ok(find(running.shell, "지우기"), "a later end date changes nothing yet");
+});
+
 for (const [name, overrides, expected] of [
   ["overdue", {reviewOverdue: () => true}, /재검토 예정일이 지났어요/],
   ["idle", {idle: () => true, caps: {propose: true}}, /검색으로 전달된 기록이 없어요/],

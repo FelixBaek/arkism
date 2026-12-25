@@ -9,8 +9,10 @@ export function createMemoryDetail(deps) {
     const u = deps.usageOf(m.id), s = deps.memStat(m.id);
     deps.detailHead(body, deps.kindLabel(m.kind), m.text, `${deps.originOf(m)} · ${deps.shortDate(m.created_at)} 저장 · ${deps.memRepo(m) ? `${deps.memRepo(m).split("/").pop()} 저장소에서만` : "모든 에이전트"}`);
     const fix = () => deps.button("고치기", "small", null, () => openMemoryFix(m));
-    if (m.status === "rejected" || m.status === "archived") {
-      body.append(deps.actionCard(m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
+    const ended = m.status === "expired" || m.status === "active" && Date.parse(m.expires_at || "") <= Date.now();
+    if (m.status === "rejected" || m.status === "archived" || ended) {
+      body.append(deps.actionCard(ended ? "정해 둔 기한이 지난 기억이에요. 에이전트는 쓰지 않아요. 되살리면 기한 없이 다시 써요."
+        : m.status === "archived" ? "오래 쓰지 않아 자동으로 보관한 기억이에요. 에이전트는 쓰지 않아요. 되살리면 다시 써요." : "지운 기억이에요. 에이전트는 쓰지 않아요. 되살리면 지우기 전처럼 다시 써요.",
         ...(deps.state.caps?.actions?.review_decide ? [deps.button("되살리기", "primary small", null, (e) => deps.restore(m, e.currentTarget))] : [])));
     } else if (deps.overlapReview(m)) {
       body.append(deps.actionCard(`최근 ${deps.memUse().days}일 동안 에이전트에게 ${s.injected}번 건넸는데 답변에 이 문구가 보인 적이 없어요. 말없이 따른 경우는 셀 수 없어서 실제로 쓰였는지는 몰라요. 아직 맞는 내용인가요?`,
