@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,6 +140,33 @@ func TestServerOffDoesNotUseUpAttempts(t *testing.T) {
 			host.BaseURL = server.URL
 			if err := drain(false); err != nil || exists(path) {
 				t.Fatal("not sent once the server was back", err)
+			}
+		})
+	}
+}
+
+// A server that accepts connections and never answers costs one hook seconds, not a timeout per call.
+func TestHungServerDoesNotHoldTheHookPerCall(t *testing.T) {
+	for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
+		t.Run(event, func(t *testing.T) {
+			post, get := capPost, capGet
+			capFake(t)
+			capPost, capGet = post, get
+			t.Chdir(t.TempDir())
+			var asked atomic.Int32
+			release := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1); <-release }))
+			defer server.Close()
+			defer close(release)
+			base, token := host.BaseURL, host.TokenFile
+			t.Cleanup(func() { host.BaseURL, host.TokenFile = base, token })
+			host.BaseURL, host.TokenFile = server.URL, put(t, filepath.Join(t.TempDir(), "token"), "t")
+			capAgentOff = func(string) bool { return false }
+			start := time.Now()
+			hookMain(strings.NewReader(`{"hook_event_name": "`+event+`", "session_id": "s", "cwd": "", "prompt": "@crew what did we decide about the release?", "arkism_work_id": "w"}`), io.Discard)
+			t.Log(asked.Load(), time.Since(start))
+			if took := time.Since(start); asked.Load() < 2 || took > hookCallTime+time.Second {
+				t.Fatal("requests", asked.Load(), "took", took)
 			}
 		})
 	}

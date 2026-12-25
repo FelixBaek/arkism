@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -307,7 +308,7 @@ func TestInstRefusedTOMLWritesNothing(t *testing.T) {
 	root := instInstallFixture(t)
 	os.Mkdir(filepath.Join(root, ".codex"), 0o755)
 	os.WriteFile(filepath.Join(root, ".codex", "config.toml"), []byte("[mcp_servers]\nskill-router={command=\"old\"}\n"), 0o644)
-	if _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false); err != errInstTOML {
+	if _, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false); !errors.Is(err, errInstTOML) || !strings.Contains(err.Error(), "config.toml") {
 		t.Fatal(err)
 	}
 	if exists(filepath.Join(root, ".claude")) || exists(filepath.Join(root, ".config", "arkism", instClient)) {
@@ -347,5 +348,89 @@ func TestInstCodexConfigIsStableOnReinstall(t *testing.T) {
 	second, err := instCodexConfig(first, "C:/arkism.exe", "codex")
 	if err != nil || second != first {
 		t.Fatalf("%v\nfirst:  %q\nsecond: %q", err, first, second)
+	}
+}
+
+// One agent's broken config is left as it is and named; every other agent is still connected.
+func TestInstBrokenConfigSkipsOnlyThatAgent(t *testing.T) {
+	for _, tc := range []struct{ file, text, connected string }{
+		{".claude/settings.json", `{"theme": "dark",}`, ".zcode/cli/config.json"},
+		{".claude/settings.json", `{"hooks": []}`, ".zcode/cli/config.json"},
+		{".claude.json", `{`, ".zcode/cli/config.json"},
+		{".codex/hooks.json", "{ // mine\n}", ".claude/settings.json"},
+		{".gemini/settings.json", `[]`, ".claude/settings.json"},
+		{".zcode/cli/config.json", `{"mcp": 1}`, ".claude/settings.json"},
+	} {
+		root := instInstallFixture(t)
+		path := filepath.Join(root, filepath.FromSlash(tc.file))
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(tc.text), 0o644)
+		summary, err := instInstall(root, filepath.Join(root, "roaming"), filepath.Join(root, "local"), false)
+		if err != nil {
+			t.Errorf("%s: %v", tc.file, err)
+			continue
+		}
+		skipped, _ := summary.Get("skipped")
+		raw, _ := os.ReadFile(path)
+		if !eq(skipped, []any{path}) || string(raw) != tc.text {
+			t.Errorf("%s: skipped %v, file %q", tc.file, skipped, raw)
+		}
+		if raw, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(tc.connected))); !strings.Contains(string(raw), instClient) {
+			t.Errorf("%s: %s is not connected", tc.file, tc.connected)
+		}
+	}
+	root := instInstallFixture(t) // a blank file holds nothing to protect
+	blank := filepath.Join(root, ".claude", "settings.json")
+	os.MkdirAll(filepath.Dir(blank), 0o755)
+	os.WriteFile(blank, []byte("\n"), 0o644)
+	instRun(t, root)
+	if instLoad(t, blank)["hooks"] == nil {
+		t.Error("blank settings not connected")
+	}
+}
+
+// Installing again changes only the program and its arguments; what the user added to the entry stays.
+func TestInstReinstallKeepsUserSettingsOnTheEntry(t *testing.T) {
+	root := instInstallFixture(t)
+	for _, dir := range []string{".codex", ".grok", ".gemini", ".cursor", ".config/opencode"} {
+		os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755)
+	}
+	instRun(t, root)
+	for file, keys := range map[string][]string{
+		".zcode/cli/config.json":         {"mcp", "servers", "arkism"},
+		".gemini/settings.json":          {"mcpServers", "skill-router"},
+		".cursor/mcp.json":               {"mcpServers", "arkism"},
+		".claude.json":                   {"mcpServers", "skill-router"},
+		".config/opencode/opencode.json": {"mcp", "arkism"},
+	} {
+		path := filepath.Join(root, filepath.FromSlash(file))
+		data := instLoad(t, path)
+		entry := data
+		for _, k := range keys {
+			entry = entry[k].(map[string]any)
+		}
+		entry["enabled"], entry["env"] = false, map[string]any{"ARKISM_PROJECT": "p1"}
+		os.WriteFile(path, []byte(dumps(data)), 0o644)
+		instRun(t, root)
+		entry = instLoad(t, path)
+		for _, k := range keys {
+			entry = entry[k].(map[string]any)
+		}
+		if entry["enabled"] != false || !eq(entry["env"], map[string]any{"ARKISM_PROJECT": "p1"}) || entry["command"] == nil {
+			t.Errorf("%s: %v", file, entry)
+		}
+	}
+	for _, origin := range []string{"codex", "grok"} {
+		before := "[mcp_servers.skill-router]\ncommand = \"C:\\\\old\\\\arkism.exe\"\nenabled = false # off for now\nstartup_timeout_sec = 60\nargs = [\"windows\", \"mcp\", \"codex\"]\n" +
+			"env = { ARKISM_PROJECT = \"p1\" }\n\n[other]\nx = 1\n"
+		after, err := instCodexConfig(before, `C:\new\arkism.exe`, origin)
+		want := "[mcp_servers.skill-router]\ncommand = \"C:\\\\new\\\\arkism.exe\"\nargs = [\"windows\", \"mcp\", \"" + origin + "\"]\n" +
+			"enabled = false # off for now\nstartup_timeout_sec = 60\nenv = { ARKISM_PROJECT = \"p1\" }\n\n[other]\nx = 1\n"
+		if err != nil || after != want {
+			t.Fatalf("%v\n%s", err, after)
+		}
+		if again, err := instCodexConfig(after, `C:\new\arkism.exe`, origin); err != nil || again != after {
+			t.Fatalf("not stable: %v\n%s", err, again)
+		}
 	}
 }

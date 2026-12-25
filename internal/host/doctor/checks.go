@@ -70,8 +70,12 @@ type conn struct {
 func (e *env) checkConnection() []Check {
 	data, err := readSmall(e.connPath)
 	if os.IsNotExist(err) {
-		return []Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
+		out := []Check{{ID: "app.connection", Status: OK, Message: "앱 연결 파일 없음: 서버(SSH) 모드로 동작",
 			Details: map[string]any{"mode": "server"}}}
+		if isFile(e.client()) { // without the installed client no agent here uses SSH (the server itself)
+			out = append(out, e.checkServer(Warn))
+		}
+		return out
 	}
 	var c conn
 	if err == nil {
@@ -83,7 +87,7 @@ func (e *env) checkConnection() []Check {
 	}
 	if c.Mode != "local" {
 		return []Check{{ID: "app.connection", Status: OK, Message: "서버 모드: 에이전트가 SSH로 서버 Arkism에 연결",
-			Details: map[string]any{"mode": "server"}}}
+			Details: map[string]any{"mode": "server"}}, e.checkServer(Fail)}
 	}
 	port := strings.TrimPrefix(c.URL, "http://127.0.0.1:")
 	if !strings.HasPrefix(c.URL, "http://127.0.0.1:") || port == "" || strings.ContainsAny(port, "/?#@") {
@@ -114,6 +118,15 @@ func (e *env) checkConnection() []Check {
 		}
 	}
 	return out
+}
+
+// checkServer asks the server for its version over SSH; unreachable is the status when it does not answer.
+func (e *env) checkServer(unreachable string) Check {
+	if err := e.probeServer(); err != nil {
+		return Check{ID: "server.ssh", Status: unreachable, Message: "서버에 연결되지 않음: 기억을 불러오거나 저장하지 못함",
+			Fix: "서버가 켜져 있는지, 앱 설정의 서버 주소와 인증 키가 맞는지 확인하세요"}
+	}
+	return Check{ID: "server.ssh", Status: OK, Message: "서버에 연결됨"}
 }
 
 // ---- 2. client and agents ----
@@ -407,12 +420,26 @@ func lastError(paths []string) (code string, at time.Time) {
 	return s, at
 }
 
+// checkUnsent counts the prompts each agent's hook saved on this PC because sending them failed.
+func (e *env) checkUnsent() []Check {
+	dirs, _ := filepath.Glob(filepath.Join(e.folder(), "spool", "*"))
+	sort.Strings(dirs)
+	var out []Check
+	for _, d := range dirs {
+		if n := len(jobFiles(d)); n > 0 {
+			origin := filepath.Base(d)
+			out = append(out, Check{ID: "unsent." + origin, Status: Warn, Message: fmt.Sprintf("%s 요청 %d건을 아직 보내지 못함", origin, n),
+				Fix: "Arkism 연결을 확인하세요. 연결되면 다음 요청 때 다시 보내고, 7일이 지나면 지웁니다", Details: map[string]any{"unsent": n}})
+		}
+	}
+	return out
+}
+
 func (e *env) checkQueues() []Check {
-	qs := e.queues()
-	if len(qs) == 0 {
+	qs, out := e.queues(), e.checkUnsent()
+	if len(qs) == 0 && len(out) == 0 {
 		return []Check{{ID: "queue", Status: OK, Message: "수집 대기열 없음"}}
 	}
-	var out []Check
 	for _, q := range qs {
 		spool, failed := jobFiles(filepath.Join(q.dir, "spool")), jobFiles(filepath.Join(q.dir, "failed"))
 		c := Check{ID: "queue." + q.origin, Status: OK,

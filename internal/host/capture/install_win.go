@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -54,21 +55,76 @@ func instReadOr(path, fallback string) (string, error) {
 	return instRead(path)
 }
 
-// instJSON is json_load: the file's object in key order, or {} when it is missing.
+// instFileError is a problem with one agent's config file; it names the file.
+type instFileError struct {
+	path string
+	err  error
+}
+
+func (e *instFileError) Error() string { return e.path + ": " + e.err.Error() }
+func (e *instFileError) Unwrap() error { return e.err }
+
+// instJSON is json_load: the file's object in key order, or {} when it is missing or blank.
+// Text it cannot edit as plain JSON is an *instFileError.
 func instJSON(path string) (host.Obj, error) {
 	text, err := instReadOr(path, "{}")
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(text) == "" {
+		return host.Obj{}, nil
+	}
 	v, err := loadsOrdered([]byte(text))
 	if err != nil {
-		return nil, err
+		return nil, &instFileError{path, err}
 	}
 	o, ok := pyNorm(v).(host.Obj)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s is not a JSON object", errType, path)
+		return nil, &instFileError{path, fmt.Errorf("%w: not a JSON object", errType)}
 	}
 	return o, nil
+}
+
+// step edits one agent's config at path. A file the installer cannot edit is left alone and named in
+// skipped, so the other agents are still connected.
+func (s *instSaver) step(path string, fn func() error) error {
+	err := func() (err error) {
+		defer func() {
+			switch e := recover().(type) {
+			case nil:
+			case error:
+				if !errors.Is(e, errType) {
+					panic(e)
+				}
+				err = &instFileError{path, e} // instChild and instList: a value of an unexpected type
+			default:
+				panic(e)
+			}
+		}()
+		return fn()
+	}()
+	var file *instFileError
+	if !errors.As(err, &file) {
+		return err
+	}
+	s.skipped = append(s.skipped, file.path)
+	return nil
+}
+
+// instKeep updates an existing entry of ours with the keys in entry and keeps the user's other keys;
+// enabled keeps the user's choice. Any other entry is replaced.
+func instKeep(prior any, ours func(any) bool, entry host.Obj) host.Obj {
+	old, ok := prior.(host.Obj)
+	if !ok || !ours(prior) {
+		return entry
+	}
+	out := append(host.Obj{}, old...)
+	for _, kv := range entry {
+		if _, has := out.Get(kv.Key); !has || kv.Key != "enabled" {
+			out.Set(kv.Key, kv.Value)
+		}
+	}
+	return out
 }
 
 // instIndent is json.dumps(v, ensure_ascii=False, indent=2).
@@ -621,7 +677,8 @@ func instCodexConfig(text, client, origin string) (string, error) {
 		return "", err
 	}
 	stanza := "[mcp_servers.skill-router]\ncommand = " + host.MustDumps(client, host.DumpOpts{}) + "\nargs = " +
-		host.MustDumps([]any{"windows", "mcp", origin}, host.DumpOpts{}) + "\nenabled = true\n"
+		host.MustDumps([]any{"windows", "mcp", origin}, host.DumpOpts{}) + "\n"
+	kept := "enabled = true\n"
 	if named["skill-router"] {
 		span, ok := sections["skill-router"]
 		if !ok {
@@ -631,9 +688,12 @@ func instCodexConfig(text, client, origin string) (string, error) {
 		if rest != "" { // the blank line separates sections; at the end of the file it would grow by one each install
 			rest = "\n" + rest
 		}
-		text = text[:span[0]] + stanza + rest
+		if kept, err = instCodexKept(text[span[0]:span[1]]); err != nil {
+			return "", err
+		}
+		text = text[:span[0]] + stanza + kept + rest
 	} else {
-		text = pyRstrip(text) + "\n\n" + stanza
+		text = pyRstrip(text) + "\n\n" + stanza + kept
 	}
 	if named["honcho"] {
 		sections, _, err := instServers(text)
@@ -657,6 +717,41 @@ func instCodexConfig(text, client, origin string) (string, error) {
 		return "", errInstTOML
 	}
 	return text, nil
+}
+
+// instCodexKept is what stays in our own section besides command and args: the user's keys and comments,
+// with enabled = true when they set none. A section that starts another program keeps nothing.
+func instCodexKept(section string) (string, error) {
+	const enabled = "enabled = true\n"
+	items, _, err := instTOMLItems(section)
+	if err != nil {
+		return "", err
+	}
+	ours, hasEnabled := false, false
+	var body strings.Builder
+	at := 0
+	for _, it := range items {
+		body.WriteString(section[at:it.start])
+		at = it.end
+		key := it.path[0]
+		switch {
+		case it.header, key == "args":
+		case key == "command":
+			ours = instClientIn(section[it.start:it.end])
+		default:
+			hasEnabled = hasEnabled || key == "enabled"
+			body.WriteString(section[it.start:it.end])
+		}
+	}
+	body.WriteString(section[at:])
+	kept := strings.Trim(body.String(), "\n")
+	if !ours || kept == "" {
+		return enabled, nil
+	}
+	if kept += "\n"; !hasEnabled {
+		kept = enabled + kept
+	}
+	return kept, nil
 }
 
 var (
@@ -880,8 +975,8 @@ func instInstall(userRoot, roaming, local string, deepseekOnly bool) (summary ho
 	}
 	// Gemini CLI, Grok and Hermes Agent get the skill hub only where they are installed; each is read before anything is written.
 	gemini, grok := filepath.Join(userRoot, instGemini, "settings.json"), filepath.Join(userRoot, ".grok", "config.toml")
-	geminiData, err := instReadGemini(gemini)
-	if err != nil {
+	var geminiData host.Obj
+	if err := s.step(gemini, func() (err error) { geminiData, err = instReadGemini(gemini); return err }); err != nil {
 		return nil, err
 	}
 	tomlYAML, err := instReadAgentConfigs(grok, userRoot, client)
@@ -906,20 +1001,19 @@ func instInstall(userRoot, roaming, local string, deepseekOnly bool) (summary ho
 		return done(), nil
 	}
 
-	if err := instCodexHooks(s, userRoot, folder, client, config, configText); err != nil {
-		return nil, err
-	}
-	if err := instClaudeHooks(s, userRoot, client); err != nil {
-		return nil, err
-	}
-	if err := instClaudeServers(s, userRoot, roaming, local, client); err != nil {
-		return nil, err
-	}
-	if err := instZcode(s, userRoot, client); err != nil {
-		return nil, err
-	}
-	if err := instGeminiServer(s, gemini, geminiData, client); err != nil {
-		return nil, err
+	for _, agent := range []struct {
+		path string
+		set  func() error
+	}{
+		{filepath.Join(userRoot, instCodex, "hooks.json"), func() error { return instCodexHooks(s, userRoot, folder, client, config, configText) }},
+		{filepath.Join(userRoot, ".claude", "settings.json"), func() error { return instClaudeHooks(s, userRoot, client) }},
+		{filepath.Join(userRoot, ".claude.json"), func() error { return instClaudeServers(s, userRoot, roaming, local, client) }},
+		{filepath.Join(userRoot, ".zcode", "cli", "config.json"), func() error { return instZcode(s, userRoot, client) }},
+		{gemini, func() error { return instGeminiServer(s, gemini, geminiData, client) }},
+	} {
+		if err := s.step(agent.path, agent.set); err != nil {
+			return nil, err
+		}
 	}
 	for _, w := range tomlYAML {
 		if err := s.editedText(w[0], w[1]); err != nil {
@@ -980,7 +1074,10 @@ func instTOMLConfig(path, client, origin string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return instCodexConfig(text, client, origin)
+	if text, err = instCodexConfig(text, client, origin); err != nil {
+		return "", &instFileError{path, err}
+	}
+	return text, nil
 }
 
 // instReadGemini reads Gemini CLI's settings; it returns nil when Gemini CLI is not installed.
@@ -1027,6 +1124,12 @@ func instReadGrok(grok, client string) (string, bool, error) {
 
 // instCodexHooks writes Codex's hooks.json, then its config.toml.
 func instCodexHooks(s *instSaver, userRoot, folder, client, config, configText string) error {
+	hooksPath := filepath.Join(userRoot, instCodex, "hooks.json")
+	data, err := instJSON(hooksPath)
+	if err != nil {
+		return err
+	}
+	hooks := instChild(data, "hooks")
 	codexHook := `"` + client + `" windows hook codex`
 	if runtime.GOOS == "windows" {
 		// Codex runs hooks through cmd.exe, which mangles a quoted program followed by arguments.
@@ -1036,12 +1139,6 @@ func instCodexHooks(s *instSaver, userRoot, folder, client, config, configText s
 		}
 		codexHook = `cmd.exe /d /c "` + cmd + `"`
 	}
-	hooksPath := filepath.Join(userRoot, instCodex, "hooks.json")
-	data, err := instJSON(hooksPath)
-	if err != nil {
-		return err
-	}
-	hooks := instChild(data, "hooks")
 	// Honcho's old Stop writer must also stop sending to the retired service.
 	instRemoveHoncho(hooks)
 	for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"} {
@@ -1092,14 +1189,11 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 			s.skipped = append(s.skipped, path)
 			return nil
 		}
-		current := prior.(host.Obj)
-		args, _ := current.Get("args")
+		args, _ := prior.(host.Obj).Get("args")
 		desired, _ := entry.Get("args")
 		if reflect.DeepEqual(args, desired) {
-			// A reconnect changes the executable location but keeps the user's workspace and project.
-			if environment, found := current.Get("env"); found {
-				entry.Set("env", environment)
-			}
+			// A reconnect changes the executable location but keeps the user's own settings on the entry.
+			entry = instKeep(prior, instOursCommand, entry)
 		}
 	}
 	servers.Set(name, entry)
@@ -1110,7 +1204,9 @@ func instSetServer(s *instSaver, path, key, name string, entry host.Obj) error {
 // instClaudeServers sets the MCP server for Claude Code and every Claude desktop config.
 func instClaudeServers(s *instSaver, userRoot, roaming, local, client string) error {
 	claude := filepath.Join(userRoot, ".claude.json")
-	if err := instSetServer(s, claude, "mcpServers", "skill-router", instMCP(client, "claude_code")); err != nil {
+	if err := s.step(claude, func() error {
+		return instSetServer(s, claude, "mcpServers", "skill-router", instMCP(client, "claude_code"))
+	}); err != nil {
 		return err
 	}
 	desktops, err := instClaudeDesktopConfigs(roaming, local)
@@ -1121,7 +1217,9 @@ func instClaudeServers(s *instSaver, userRoot, roaming, local, client string) er
 		if runtime.GOOS != "windows" && !isDir(filepath.Dir(path)) {
 			continue // Claude desktop is not installed here
 		}
-		if err := instSetServer(s, path, "mcpServers", "arkism", instMCP(client, "claude_code")); err != nil {
+		if err := s.step(path, func() error {
+			return instSetServer(s, path, "mcpServers", "arkism", instMCP(client, "claude_code"))
+		}); err != nil {
 			return err
 		}
 	}
@@ -1181,7 +1279,8 @@ func instZcode(s *instSaver, userRoot, client string) error {
 	}
 	mcpObj := instChild(data, "mcp")
 	servers := instChild(mcpObj, "servers")
-	servers.Set("arkism", host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client}, {Key: "args", Value: []any{"windows", "mcp", "zcode"}}})
+	prior, _ := servers.Get("arkism")
+	servers.Set("arkism", instKeep(prior, instOursCommand, host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client}, {Key: "args", Value: []any{"windows", "mcp", "zcode"}}}))
 	mcpObj.Set("servers", servers)
 	data.Set("mcp", mcpObj)
 	hooks := instChild(data, "hooks")
@@ -1204,7 +1303,8 @@ func instGeminiServer(s *instSaver, gemini string, geminiData host.Obj, client s
 	}
 	// Replaces a retired local skill-router entry of the same name.
 	servers := instChild(geminiData, "mcpServers")
-	servers.Set("skill-router", instMCP(client, "gemini"))
+	prior, _ := servers.Get("skill-router")
+	servers.Set("skill-router", instKeep(prior, instOursCommand, instMCP(client, "gemini")))
 	geminiData.Set("mcpServers", servers)
 	return s.json(gemini, geminiData)
 }
@@ -1237,6 +1337,11 @@ func instMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "arkism install-arkism:", err)
 		return 1
+	}
+	if skipped, ok := summary.Get("skipped"); ok {
+		for _, path := range skipped.([]any) {
+			fmt.Fprintf(stderr, "arkism install-arkism: skipped %s: the file could not be edited safely\n", path)
+		}
 	}
 	fmt.Fprintln(stdout, host.MustDumps(summary, host.DumpOpts{NoASCII: true}))
 	return 0

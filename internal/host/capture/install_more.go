@@ -35,8 +35,9 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 		{id: "opencode", home: oc, file: filepath.Join(oc, "opencode.json"),
 			set: func(data *host.Obj, client string) {
 				servers := instChild(*data, "mcp")
-				servers.Set("arkism", host.Obj{{Key: "type", Value: "local"},
-					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}})
+				prior, _ := servers.Get("arkism")
+				servers.Set("arkism", instKeep(prior, instOursOpenCode, host.Obj{{Key: "type", Value: "local"},
+					{Key: "command", Value: []any{client, "windows", "mcp", "opencode"}}, {Key: "enabled", Value: true}}))
 				data.Set("mcp", servers)
 			},
 			drop: func(data host.Obj) host.Obj {
@@ -53,8 +54,9 @@ func instMoreTargets(userRoot string) []instMoreTarget {
 		{id: "cursor", home: filepath.Join(userRoot, ".cursor"), file: filepath.Join(userRoot, ".cursor", "mcp.json"),
 			set: func(data *host.Obj, client string) {
 				servers := instChild(*data, "mcpServers")
-				servers.Set("arkism", host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
-					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}})
+				prior, _ := servers.Get("arkism")
+				servers.Set("arkism", instKeep(prior, instOursCommand, host.Obj{{Key: "type", Value: "stdio"}, {Key: "command", Value: client},
+					{Key: "args", Value: []any{"windows", "mcp", "cursor"}}}))
 				data.Set("mcpServers", servers)
 			},
 			drop: func(data host.Obj) host.Obj {
@@ -149,22 +151,27 @@ func instReadHermes(userRoot, client string) (string, bool, error) {
 	// Keep it only for its declared transport. A transport change needs the new installer's client.
 	servers, err := host.YAMLMCPServers(text)
 	if err != nil {
-		return "", false, err
+		return "", false, &instFileError{path, err}
+	}
+	def := map[string]any{"type": "stdio", "command": client, "args": []any{"windows", "mcp", "hermes"}}
+	if existing, ok := servers["arkism"]; ok && instClientIn(str(existing.Def["command"])) {
+		def["env"], def["cwd"] = existing.Def["env"], existing.Def["cwd"] // the user's own settings on our entry
 	}
 	if existing, ok := servers["arkism"]; ok && eq(existing.Def["args"], []any{"windows", "mcp", "hermes"}) {
 		prior, _ := existing.Def["command"].(string)
 		if filepath.IsAbs(prior) && strings.EqualFold(filepath.Base(prior), instClient) {
 			if info, statErr := os.Stat(prior); statErr == nil && info.Mode().IsRegular() {
-				client = prior
+				def["command"] = prior
 			}
 		}
 	}
 	if text, err = host.YAMLMCPRemove(text, "arkism"); err != nil {
-		return "", false, err
+		return "", false, &instFileError{path, err}
 	}
-	entry := host.YAMLMCPEntry("arkism", map[string]any{"type": "stdio", "command": client, "args": []any{"windows", "mcp", "hermes"}})
-	text, err = host.YAMLMCPAdd(text, "arkism", entry)
-	return text, err == nil, err
+	if text, err = host.YAMLMCPAdd(text, "arkism", host.YAMLMCPEntry("arkism", def)); err != nil {
+		return "", false, &instFileError{path, err}
+	}
+	return text, true, nil
 }
 
 // instHermesRemove drops the Arkism entry from config.yaml when it starts the installed client.

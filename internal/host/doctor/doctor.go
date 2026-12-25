@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/host/capture"
 )
 
 const usage = `usage: arkism doctor [--json] [--fix]
@@ -70,6 +71,7 @@ type env struct {
 	http          *http.Client
 	freeBytes     func(dir string) (uint64, error)
 	runInstall    func() error
+	probeServer   func() error // reaches the server over SSH as the agents do
 }
 
 func defaultEnv() *env {
@@ -82,6 +84,7 @@ func defaultEnv() *env {
 		http:          &http.Client{Timeout: 2 * time.Second},
 		freeBytes:     freeBytes,
 		runInstall:    runInstaller,
+		probeServer:   func() error { return capture.ProbeServer(8 * time.Second) },
 	}
 }
 
