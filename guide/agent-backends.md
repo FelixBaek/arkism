@@ -41,9 +41,9 @@ What runs on a connection:
 
 - `@name` calls of the expert (써보기, Discord, MCP `run_workflow`), and `ai` / `expert` steps with `access: read` of a workflow started as `$name`, by its schedule, its webhook or a Discord channel.
 - Not: steps with `write` or `full` access, `collab` or `retries` on the step, team meetings (the member's turn fails with a reason). Arkism never falls back to another model or to its own CLIs for such a step.
-- Not: a workflow or a team called as `@name` that has an expert on a connection, or an expert on a connection that works by a workflow or has another setting an `@name` call does not take (`tools`, `temperature` and the like). Such a call is refused before anything starts, and the answer names the settings.
+- Not: a workflow or a team called as `@name` that has an expert on a connection, or an expert on a connection that works by a workflow or has another setting an `@name` call does not take (`tools`, `temperature` and the like). Such a call is refused before anything starts, and the answer names the settings. Call the workflow as `$name` instead.
 
-An `@name` call of an expert on a connection is one direct question. The [model runner](server.md#model-runner) of the computer that has the connection asks it. Over MCP it returns `run_kind: assist`: follow it with `wait_workflow` and the same `run_id` and `run_kind`. `cancel_workflow` cannot stop it. The same `request_id` asks only once.
+An `@name` call of an expert on a connection is one direct question. That also holds after `arkism crew convert` made a workflow of the expert, until a step, a line or a limit is changed there: from then on it is a workflow with such an expert, so that no approval or later step is left out. The [model runner](server.md#model-runner) of the computer that has the connection asks it. Over MCP it returns `run_kind: assist`: follow it with `wait_workflow` and the same `run_id` and `run_kind`. `cancel_workflow` cannot stop it. The same `request_id` asks only once.
 
 ## 3. HTTP contract `arkism.backend.v1`
 

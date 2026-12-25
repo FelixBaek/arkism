@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -164,24 +165,46 @@ func TestFlowUnsupportedRoleSettingsRefuseBeforeStarting(t *testing.T) {
 }
 
 // The FLOW path cannot use an agent-runner connection. A direct question to the expert can, and only there: the
-// call takes that way instead of a refusal, unless something else is unsupported too.
+// call takes that way instead of a refusal, unless something else is unsupported too. A workflow made from the expert
+// is the same question only as long as nobody has added to it.
 func TestAtCallOfAnExpertOnAConnectionAsksTheExpert(t *testing.T) {
 	expert := func(extra map[string]any) map[string]any { return atFixture("agent", "검토", extra) }
 	oneStep := map[string]any{"graph": map[string]any{"nodes": []any{map[string]any{"id": "work"}}}}
-	converted := atFixture("workflow", "검토", oneStep)
-	converted["item"].(map[string]any)["id"] = "wrapper"
-	converted["part"] = expert(nil)["item"]
+	// converted is what the server answers for an expert after `arkism crew convert` and the changes a person made.
+	converted := func(change func(flow map[string]any, steps []any)) map[string]any {
+		part := obj(expert(nil)["item"])
+		flow := loads(t, dumpLine(wrapperCrew(pyStr(part["id"]), obj(part["crew"]))))
+		change(flow, list(obj(flow["graph"])["nodes"]))
+		return map[string]any{"item": map[string]any{"id": "wrapper", "revision": json.Number("2"), "crew": flow}, "part": part}
+	}
+	addStep := func(flow map[string]any, step map[string]any, edges ...any) {
+		g := obj(flow["graph"])
+		g["nodes"], g["edges"] = append(list(g["nodes"]), step), edges
+	}
+	line := func(from, to string) any { return map[string]any{"from": from, "to": to} }
 	for name, c := range map[string]struct {
 		resolved    map[string]any
 		unsupported []any
 		asks        bool
 	}{
-		"expert":                     {expert(nil), []any{"id-검토:backend"}, true},
-		"converted expert":           {converted, []any{"id-검토:backend"}, true},
-		"expert with tools":          {expert(nil), []any{"id-검토:backend", "id-검토:tools"}, false},
-		"expert that has a workflow": {expert(map[string]any{"workflow": "$검토흐름"}), []any{"id-검토:backend"}, false},
-		"team with such a member":    {atFixture("team", "검토", nil), []any{"id-다른이:backend"}, false},
-		"workflow with such a step":  {atFixture("workflow", "검토", oneStep), []any{"id-다른이:backend"}, false},
+		"expert":           {expert(nil), []any{"id-검토:backend"}, true},
+		"converted expert": {converted(func(map[string]any, []any) {}), []any{"id-검토:backend"}, true},
+		"converted, only its looks changed": {converted(func(flow map[string]any, steps []any) {
+			flow["name"], flow["category"], obj(steps[1])["title"], obj(steps[1])["x"] = "새 이름", "검토", "읽기", json.Number("90")
+		}), []any{"id-검토:backend"}, true},
+		"converted, then an approval added": {converted(func(flow map[string]any, _ []any) {
+			addStep(flow, map[string]any{"id": "ok", "type": "approval"}, line("start", "work"), line("work", "ok"), line("ok", "end"))
+		}), []any{"id-검토:backend"}, false},
+		"converted, another goal": {converted(func(_ map[string]any, steps []any) { obj(obj(steps[1])["config"])["goal"] = "표로 정리: {{input}}" }), []any{"id-검토:backend"}, false},
+		"converted, a text at the end": {converted(func(_ map[string]any, steps []any) {
+			obj(steps[2])["config"] = map[string]any{"summary": "검토 결과: {{in}}"}
+		}), []any{"id-검토:backend"}, false},
+		"converted, a line taken out": {converted(func(flow map[string]any, _ []any) { obj(flow["graph"])["edges"] = []any{line("start", "work")} }), []any{"id-검토:backend"}, false},
+		"converted, a time limit":     {converted(func(flow map[string]any, _ []any) { flow["limits"] = map[string]any{"max_minutes": json.Number("5")} }), []any{"id-검토:backend"}, false},
+		"expert with tools":           {expert(nil), []any{"id-검토:backend", "id-검토:tools"}, false},
+		"expert that has a workflow":  {expert(map[string]any{"workflow": "$검토흐름"}), []any{"id-검토:backend"}, false},
+		"team with such a member":     {atFixture("team", "검토", nil), []any{"id-다른이:backend"}, false},
+		"workflow with such a step":   {atFixture("workflow", "검토", oneStep), []any{"id-다른이:backend"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var posts []post
@@ -205,6 +228,9 @@ func TestAtCallOfAnExpertOnAConnectionAsksTheExpert(t *testing.T) {
 			if !c.asks {
 				if err == nil || !strings.Contains(err.Error(), "backend") || len(posts) != 0 {
 					t.Fatal("started", posts, view, err)
+				}
+				if flow := obj(obj(c.resolved["item"])["crew"])["type"] == "workflow"; strings.Contains(err.Error(), "$검토처럼") != flow {
+					t.Fatal("the way that works is not named", err)
 				}
 				return
 			}
