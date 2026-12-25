@@ -6209,7 +6209,8 @@
  "에이전트가 켜진 컴퓨터만 아는 글(작업 계약과 관련된 기억, 고정한 자료, 이어서 할 일)은 여기에 안 보여요. 그런 글이 들어가면 기억 자리가 줄 수 있어요.": "Những gì chỉ máy chạy tác nhân biết (ký ức theo hợp đồng công việc, tài liệu đã ghim, việc làm tiếp) không hiện ở đây. Khi những phần đó được thêm, chỗ cho ký ức có thể ít đi.",
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Đây là nội dung Arkism đưa cho tác nhân ở mỗi cuộc trò chuyện mới và mỗi câu hỏi.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Khi bắt đầu trò chuyện; nếu hết chỗ thì khi câu hỏi liên quan",
- "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Số lần được thêm cùng câu hỏi. Lần thêm lúc bắt đầu trò chuyện không được tính."
+ "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Số lần được thêm cùng câu hỏi. Lần thêm lúc bắt đầu trò chuyện không được tính.",
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Máy chủ không lưu được webhook. Hãy kiểm tra xem MEMORY_SESSION_ARCHIVE_KEY đã được đặt trên máy chủ chưa."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

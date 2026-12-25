@@ -71,9 +71,13 @@ type Service struct {
 	// unavailable. Nothing else uses this key directly; secretMasker derives
 	// its per-space mask keys from it by HMAC under a separate label.
 	SessionArchiveKey []byte
-	// WebhookKey is the 32-byte AES-256-GCM key sealing webhook signing secrets
-	// (MEMORY_WEBHOOK_KEY). Unset: webhooks cannot be created or signed.
+	// WebhookKey is the 32-byte AES-256-GCM key sealing webhook signing secrets:
+	// MEMORY_WEBHOOK_KEY, else DeriveWebhookKey of the session-archive key. Unset:
+	// webhooks cannot be created or signed.
 	WebhookKey []byte
+	// WebhookKeyBefore still opens what the derived key sealed before
+	// MEMORY_WEBHOOK_KEY was set. Nothing new is sealed under it.
+	WebhookKeyBefore []byte
 	// WebhookAllowPrivate lets webhooks reach loopback and private addresses
 	// (ARKISM_WEBHOOK_ALLOW_PRIVATE=1, development and tests). Link-local and
 	// metadata addresses stay refused.

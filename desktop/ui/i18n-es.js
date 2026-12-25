@@ -6209,7 +6209,8 @@
  "에이전트가 켜진 컴퓨터만 아는 글(작업 계약과 관련된 기억, 고정한 자료, 이어서 할 일)은 여기에 안 보여요. 그런 글이 들어가면 기억 자리가 줄 수 있어요.": "Lo que solo sabe el equipo del agente (recuerdos de su contrato de tarea, material fijado, trabajo por continuar) no se muestra aquí. Cuando eso entra, puede quedar menos sitio para los recuerdos.",
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Este es el texto que Arkism da a los agentes en cada conversación nueva y en cada pregunta.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Al empezar una conversación; si no hay sitio, cuando una pregunta trata de él",
- "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Cuántas veces entró con una pregunta. No se cuenta lo que entra al empezar una conversación."
+ "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Cuántas veces entró con una pregunta. No se cuenta lo que entra al empezar una conversación.",
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "El servidor no pudo guardar el webhook. Comprueba que MEMORY_SESSION_ARCHIVE_KEY esté configurada en el servidor."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

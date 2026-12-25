@@ -7513,7 +7513,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "에이전트가 켜진 컴퓨터만 아는 글(작업 계약과 관련된 기억, 고정한 자료, 이어서 할 일)은 여기에 안 보여요. 그런 글이 들어가면 기억 자리가 줄 수 있어요.": "What only the agent's computer knows (memories for its task contract, pinned material, work to continue) isn't shown here. When that goes in, there may be less room for memories.",
   "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "This is the text Arkism gives agents at each new conversation and question.",
   "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "When a conversation starts; if there is no room, when a question is about it",
-  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "How often it went in with a question. Going in at the start of a conversation isn't counted." });
+  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "How often it went in with a question. Going in at the start of a conversation isn't counted.",
+  "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "The server could not store the webhook. Check that MEMORY_SESSION_ARCHIVE_KEY is set on the server." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

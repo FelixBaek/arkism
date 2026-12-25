@@ -6209,7 +6209,8 @@
  "에이전트가 켜진 컴퓨터만 아는 글(작업 계약과 관련된 기억, 고정한 자료, 이어서 할 일)은 여기에 안 보여요. 그런 글이 들어가면 기억 자리가 줄 수 있어요.": "Yang hanya diketahui komputer agen (ingatan terkait kontrak tugas, materi yang disematkan, pekerjaan lanjutan) tidak tampil di sini. Jika itu masuk, ruang untuk ingatan bisa berkurang.",
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Ini teks yang Arkism berikan ke agen pada setiap percakapan baru dan pertanyaan.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Saat percakapan dimulai; jika tidak ada ruang, saat pertanyaan terkait",
- "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Berapa kali masuk bersama pertanyaan. Yang masuk saat percakapan dimulai tidak dihitung."
+ "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Berapa kali masuk bersama pertanyaan. Yang masuk saat percakapan dimulai tidak dihitung.",
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Server tidak dapat menyimpan webhook. Pastikan MEMORY_SESSION_ARCHIVE_KEY sudah diatur di server."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

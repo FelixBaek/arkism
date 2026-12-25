@@ -108,12 +108,32 @@ func configureDaemonPolicies(svc *memory.Service) error {
 	if svc.SessionArchiveKey, e = hexKeyFromEnv("MEMORY_SESSION_ARCHIVE_KEY"); e != nil {
 		return e
 	}
-	if svc.WebhookKey, e = hexKeyFromEnv("MEMORY_WEBHOOK_KEY"); e != nil {
+	if e = configureWebhookKey(svc); e != nil {
 		return e
 	}
 	svc.WebhookAllowPrivate = os.Getenv("ARKISM_WEBHOOK_ALLOW_PRIVATE") == "1"
 	svc.URLAllowPrivate = os.Getenv("ARKISM_URL_ALLOW_PRIVATE") == "1"
 	return configureConnectors(svc)
+}
+
+// configureWebhookKey takes MEMORY_WEBHOOK_KEY, or derives a key from the session-archive key, so webhooks
+// work on the desktop app's server and in Docker without a key of their own. A server that gets
+// MEMORY_WEBHOOK_KEY later still opens what the derived key sealed.
+func configureWebhookKey(svc *memory.Service) error {
+	own, err := hexKeyFromEnv("MEMORY_WEBHOOK_KEY")
+	if err != nil {
+		return err
+	}
+	var derived []byte
+	if svc.SessionArchiveKey != nil {
+		if derived, err = memory.DeriveWebhookKey(svc.SessionArchiveKey); err != nil {
+			return err
+		}
+	}
+	if svc.WebhookKey, svc.WebhookKeyBefore = own, derived; own == nil {
+		svc.WebhookKey, svc.WebhookKeyBefore = derived, nil
+	}
+	return nil
 }
 
 // hexKeyFromEnv is the 32-byte key a variable holds as hex, nil when it is unset.
