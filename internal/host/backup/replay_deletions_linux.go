@@ -204,11 +204,21 @@ func (r *replay) replayList(list memory.DeletionLedger) error {
 	return r.expireSessions(list.Scope)
 }
 
+// deleteRecord repeats the deletion of a memory or of a suggestion. A memory approved after the backup is
+// still a suggestion there, under the same id and with the same text.
 func (r *replay) deleteRecord(scope map[string]string, collection, id string) error {
+	key := askKey(scope, collection, id)
+	if r.asked[key] {
+		return nil
+	}
+	r.asked[key] = true
 	path := "/v1/" + collection + "/" + url.PathEscape(id)
 	record, err := r.call(http.MethodGet, path+scopeQuery(scope), nil)
 	if err == nil && r.execute {
 		_, err = r.call(http.MethodDelete, path, map[string]any{"scope": scope, "expected_revision": record["revision"]})
+	}
+	if collection == "memories" && host.HTTPCode(err) == http.StatusNotFound {
+		return r.deleteRecord(scope, "memory_candidates", id)
 	}
 	return r.count(collection, id, scope, err)
 }

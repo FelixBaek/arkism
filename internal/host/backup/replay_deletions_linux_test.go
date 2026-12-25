@@ -146,6 +146,30 @@ func TestReplayDeletionsPreviewChangesNothing(t *testing.T) {
 	}
 }
 
+// A suggestion keeps its id when it is approved. Approved after the backup and then deleted, it is a memory
+// in the list and still an open suggestion, with the same text, in the backup. The other way round a deleted
+// suggestion says nothing about the memory approved from it.
+func TestReplayDeletionsFindsAMemoryThatWasStillASuggestion(t *testing.T) {
+	list := `{"version":3,"source_identity":"db-1","ledgers":[{"version":2,"scope":{"workspace_id":"w","project_id":"p","user_id":"","agent_id":""},
+	 "targets":[{"collection":"memory_candidates","id":"both"},{"collection":"memory_candidates","id":"kept"},{"collection":"memories","id":"approved-later"},
+	            {"collection":"memories","id":"both"}],"privacy_requests":[]}]}`
+	for _, args := range [][]string{nil, {"--execute"}} {
+		f := &fakeRecovery{identity: "db-1", present: map[string]bool{"memory_candidates/approved-later": true, "memory_candidates/both": true,
+			"memory_candidates/kept": true, "memories/kept": true}}
+		code, answer, messages := replayDeletions(t, f, list, args...)
+		counted, want := "to_delete", []string(nil)
+		if args != nil {
+			counted, want = "deleted", []string{"delete p memory_candidates/both", "delete p memory_candidates/kept", "delete p memory_candidates/approved-later", "expire p"}
+		}
+		if code != 0 || messages != "" || !reflect.DeepEqual(f.changes, want) || !f.present["memories/kept"] {
+			t.Errorf("%v: exit %d, %q, changes %v, left %v", args, code, messages, f.changes, f.present)
+		}
+		if found, _ := answer[counted].(map[string]any); found["memory_candidates"] != 3.0 || found["memories"] != 0.0 || answer["already_gone"] != 0.0 {
+			t.Errorf("%v: answer %v", args, answer)
+		}
+	}
+}
+
 // The answer of POST /v1/deletions/export names no database, and older ones have no requests.
 func TestReplayDeletionsTakesTheListOfOneScope(t *testing.T) {
 	f := &fakeRecovery{present: backupRecords()}

@@ -370,14 +370,18 @@ func (s guideServer) post(t *testing.T, address string, body map[string]any, wan
 
 const guideMemory, guideFile = "The deploy window is Tuesday morning.", "attached file bytes\n"
 
+// The texts of three doomed records: a memory, a suggestion, and a suggestion that is approved before it goes.
+const guideDoomedMemory, guideDoomedSuggestion, guideDoomedOpen = "The gate code is on the blue card.", "The fence should be green.", "The spare key is under the third stone."
+
 var guideScope = map[string]any{"workspace_id": "default", "project_id": "default", "user_id": "", "agent_id": ""}
 
 const guideQuery = "?workspace_id=default&project_id=default&user_id=&agent_id="
 
-// guideData is what the server holds when it is backed up. The doomed records are deleted after that.
+// guideData is what the server holds when it is backed up. The doomed records are deleted after that; open is
+// a suggestion that is approved first, so what is deleted is a memory with its id.
 type guideData struct {
 	memory, file string // the memory's id and the file's address
-	doomed       struct{ memory, candidate, source, fromSource, work string }
+	doomed       struct{ memory, candidate, open, source, fromSource, work string }
 }
 
 func (s guideServer) fill(t *testing.T) (d guideData) {
@@ -385,9 +389,16 @@ func (s guideServer) fill(t *testing.T) (d guideData) {
 	s.serve(t, func(base string) {
 		d.memory, _ = s.remember(t, base, guideMemory)
 		d.file = s.attach(t, base)
-		d.doomed.memory, _ = s.remember(t, base, "The gate code is on the blue card.")
-		candidate, _ := s.propose(t, base, "The fence should be green.")
+		d.doomed.memory, _ = s.remember(t, base, guideDoomedMemory)
+		var members []any
+		for _, id := range []string{d.memory, d.doomed.memory} {
+			members = append(members, map[string]any{"collection": "memories", "id": id, "revision": s.revision(t, base+"/v1/memories/"+id)})
+		}
+		s.post(t, base+"/v1/digests/proposals", map[string]any{"scope": guideScope, "kind": "topic", "title": "House", "body": guideMemory + " " + guideDoomedMemory, "members": members}, http.StatusOK)
+		candidate, _ := s.propose(t, base, guideDoomedSuggestion)
 		d.doomed.candidate = candidate["id"].(string)
+		candidate, _ = s.propose(t, base, guideDoomedOpen)
+		d.doomed.open = candidate["id"].(string)
 		d.doomed.fromSource, d.doomed.source = s.remember(t, base, "The appointment is on the ninth.")
 		d.doomed.work = s.post(t, base+"/v1/work-checkpoints/save", map[string]any{"scope": guideScope, "id": "restore-guide", "event_id": "restore-guide-1",
 			"expected_revision": 0, "package": map[string]any{"title": "sample work", "goal": "sample goal", "repository": "https://example.test/repo", "origin": "test"}}, http.StatusOK)["id"].(string)
@@ -395,17 +406,15 @@ func (s guideServer) fill(t *testing.T) (d guideData) {
 	return d
 }
 
-// forget deletes the doomed records as a person does, after the backup. The deletions of the source and
-// the work record stay unfinished: the server is stopped before a worker comes to them.
+// forget deletes the doomed records as a person does, after the backup, and of the memory that stays only
+// the suggestion it came from. The deletions of the source and the work record stay unfinished: the server
+// is stopped before a worker comes to them.
 func (s guideServer) forget(t *testing.T, d guideData) {
 	t.Helper()
 	s.serve(t, func(base string) {
-		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate} {
-			var record struct{ Revision int64 }
-			if err := json.Unmarshal(s.request(t, http.MethodGet, base+path+guideQuery, "", nil, http.StatusOK), &record); err != nil {
-				t.Fatal(err)
-			}
-			body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": record.Revision})
+		s.approve(t, base, d.doomed.open)
+		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/memories/" + d.doomed.open, "/v1/memory_candidates/" + d.memory} {
+			body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": s.revision(t, base+path)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -430,8 +439,22 @@ func (s guideServer) propose(t *testing.T, base, text string) (candidate map[str
 func (s guideServer) remember(t *testing.T, base, text string) (memoryID, sourceID string) {
 	t.Helper()
 	candidate, sourceID := s.propose(t, base, text)
-	memory := s.post(t, base+"/v1/memory_candidates/"+candidate["id"].(string)+"/review", map[string]any{"scope": guideScope, "expected_revision": candidate["revision"], "action": "approve"}, http.StatusOK)
-	return memory["id"].(string), sourceID
+	return s.approve(t, base, candidate["id"].(string)), sourceID
+}
+
+func (s guideServer) approve(t *testing.T, base, candidate string) (memoryID string) {
+	t.Helper()
+	address := base + "/v1/memory_candidates/" + candidate
+	return s.post(t, address+"/review", map[string]any{"scope": guideScope, "expected_revision": s.revision(t, address), "action": "approve"}, http.StatusOK)["id"].(string)
+}
+
+func (s guideServer) revision(t *testing.T, address string) int64 {
+	t.Helper()
+	var record struct{ Revision int64 }
+	if err := json.Unmarshal(s.request(t, http.MethodGet, address+guideQuery, "", nil, http.StatusOK), &record); err != nil {
+		t.Fatal(err)
+	}
+	return record.Revision
 }
 
 func (s guideServer) attach(t *testing.T, base string) string {
@@ -483,17 +506,23 @@ func (s guideServer) erase(t *testing.T) (deletionID string) {
 	return deletionID
 }
 
-func (s guideServer) deletionState(t *testing.T, id string) (state string) {
+func (s guideServer) deletionState(t *testing.T, id string) string {
+	t.Helper()
+	return s.value(t, "SELECT doc->'privacy_deletion'->>'state' FROM arkism.memory_records WHERE collection='jobs' AND id=$1", id)
+}
+
+// value reads one text from the database as its administrator, past row security.
+func (s guideServer) value(t *testing.T, query, argument string) (value string) {
 	t.Helper()
 	conn, err := pgx.Connect(context.Background(), s.url(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.Background())
-	if err = conn.QueryRow(context.Background(), "SELECT doc->'privacy_deletion'->>'state' FROM arkism.memory_records WHERE collection='jobs' AND id=$1", id).Scan(&state); err != nil {
+	if err = conn.QueryRow(context.Background(), query, argument).Scan(&value); err != nil {
 		t.Fatal(err)
 	}
-	return state
+	return value
 }
 
 // pack backs the server up with the guide's own commands for a server without containers.
@@ -534,6 +563,11 @@ func (s guideServer) check(t *testing.T, source guideServer, d guideData) {
 	if got, want := s.schema(t), source.schema(t); got != want {
 		t.Error("the restored schema, policies or rights differ from the source's:\n" + firstDifference(got, want))
 	}
+	for _, text := range []string{guideDoomedMemory, guideDoomedSuggestion, guideDoomedOpen} { // nor may anything written from it keep a copy; the document it was found in stays
+		if kept := s.value(t, "SELECT coalesce(string_agg(collection || '/' || id, ' '), '') FROM arkism.memory_records WHERE collection <> 'sources' AND strpos(doc::text, $1) > 0", text); kept != "" {
+			t.Errorf("%q was deleted after the backup and is still in %s", text, kept)
+		}
+	}
 	s.serve(t, func(base string) {
 		var memory struct{ Text string }
 		if err := json.Unmarshal(s.request(t, http.MethodGet, base+"/v1/memories/"+d.memory+guideQuery, "", nil, http.StatusOK), &memory); err != nil || memory.Text != guideMemory {
@@ -542,7 +576,8 @@ func (s guideServer) check(t *testing.T, source guideServer, d guideData) {
 		if got := s.request(t, http.MethodGet, base+d.file, "", nil, http.StatusOK); string(got) != guideFile {
 			t.Errorf("restored file %q", got)
 		}
-		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/sources/" + d.doomed.source, "/v1/memories/" + d.doomed.fromSource} {
+		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/memories/" + d.doomed.open, "/v1/memory_candidates/" + d.doomed.open,
+			"/v1/memory_candidates/" + d.memory, "/v1/sources/" + d.doomed.source, "/v1/memories/" + d.doomed.fromSource} {
 			s.request(t, http.MethodGet, base+path+guideQuery, "", nil, http.StatusNotFound) // deleted after the backup
 		}
 		s.post(t, base+"/v1/work-checkpoints/get", map[string]any{"scope": guideScope, "id": d.doomed.work}, http.StatusNotFound)
