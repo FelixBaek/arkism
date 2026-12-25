@@ -64,12 +64,12 @@ function mk({ mode = "server", fail = {}, outcome = "done" } = {}) {
       const body = opt?.body && JSON.parse(opt.body); // a read passes only its abort signal
       calls.push([path, body]);
       const f = v.fail[path];
-      if (f) throw new Error(f);
+      if (f) throw f instanceof Error ? f : new Error(f);
       if (path.startsWith("/v1/providers?")) {
         for (const q of server.requests) if (q.id?.startsWith("q") && q.status === "pending" && v.outcome !== "stay") { q.status = v.outcome; q.models = ["m-a", "m-b"]; q.error = v.outcome === "failed" ? "" : undefined; }
         return { providers: server };
       }
-      server.requests.push({ id: `q${++n}`, kind: body.cli ? "cli_update" : path === "/v1/providers/models_refresh" ? "models_refresh" : "x", cli: body.cli, provider: body.provider, model: body.model, status: "pending", key_id: "key_ABCDEF1234567890" });
+      server.requests.push({ id: `q${++n}`, kind: body.cli ? "cli_update" : path === "/v1/providers/models_refresh" ? "models_refresh" : "x", cli: body.cli, provider: body.provider, model: body.model, status: "pending", requested_at: new Date().toISOString(), key_id: "key_ABCDEF1234567890" });
       if (path === "/v1/providers/cli_update" && v.noProviders) return {};
       return { providers: v.server };
     },
@@ -126,10 +126,51 @@ test("the tab lists providers, accounts, quotas, CLI versions, keys and models",
   assert.match(text(v.nodes.main), /Claude Code 3 · 자체 업데이트/);
 });
 
+test("a program update nobody answers says so and gives the button back, which goes on with the same request", async () => {
+  const quiet = "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 눌러 주세요.";
+  const busy = (v) => /업데이트 중…/.test(text(v.nodes.main)), offered = (v) => v.nodes.main.all((x) => x.tagName === "BUTTON" && x.textContent === "CLI 업데이트").length > 0;
+  const v = mk({ outcome: "stay" });
+  await v.m.load(); v.draw();
+  click(v.nodes.main, "CLI 업데이트"); await flush();
+  assert.ok(busy(v) && !offered(v));
+  await settle(400);
+  assert.equal(v.notes.at(-1), quiet);
+  assert.ok(!busy(v) && offered(v), "after the wait the row offers the update again");
+  // the server still holds the first request and refuses a second one: the press waits for the first one
+  v.fail["/v1/providers/cli_update"] = "revision_conflict";
+  click(v.nodes.main, "CLI 업데이트"); await flush(); await flush(); await flush();
+  assert.match(v.notes.at(-1), /Codex 업데이트를 요청했어요/);
+  assert.ok(busy(v));
+  v.outcome = "done"; await settle();
+  assert.equal(v.notes.at(-1), "Codex를 업데이트했어요.");
+  assert.equal(v.server.requests.filter((q) => q.kind === "cli_update" && q.cli === "codex").length, 1);
+  // the page is loaded again: an old request without an answer does not hold the row, a fresh one is waited for
+  for (const [age, fresh] of [[600000, false], [30000, true]]) {
+    const w = mk({ outcome: "stay" });
+    w.server.requests.push({ id: "q1", kind: "cli_update", cli: "codex", status: "pending", requested_at: new Date(Date.now() - age).toISOString() });
+    await w.m.load(); w.draw();
+    assert.equal(busy(w), fresh); assert.equal(offered(w), !fresh);
+    await settle(400);
+    assert.ok(!busy(w) && offered(w));
+    assert.deepEqual(w.notes, fresh ? [quiet] : []);
+  }
+});
+
+test("the runner's codes are said in words", async () => {
+  const v = mk({ outcome: "stay" });
+  Object.assign(v.server.requests.find((q) => q.id === "r5"), { error: "x" });
+  Object.assign(v.server.requests.find((q) => q.id === "r6"), { error: "command_failed" });
+  await v.m.load(); v.draw();
+  assert.match(text(v.nodes.main), /지난 업데이트 실패: 설치 명령이 실패했어요/);
+  click(v.nodes.main, "CLI 업데이트"); await flush();
+  Object.assign(v.server.requests.at(-1), { status: "failed", error: "timeout" });
+  await settle();
+  assert.equal(v.notes.at(-1), "업데이트하지 못했어요: 제시간에 끝나지 않았어요");
+});
+
 test("an old server says the tab is unsupported; a missing report says the runner has not reported", async () => {
-  const v = mk({ fail: { "/v1/providers?": "x" } });
-  v.fail["/v1/providers?"] = "x";
-  v.ctx.request = async () => { throw new Error("HTTP 404"); };
+  const v = mk();
+  v.fail["/v1/providers?"] = Object.assign(new Error("HTTP 404"), { status: 404 });
   assert.equal(await v.m.load(), null);
   v.draw();
   assert.match(text(v.nodes.main), /아직 계정·모델 정보를 보내지 않아요/);
@@ -141,6 +182,24 @@ test("an old server says the tab is unsupported; a missing report says the runne
   const fresh = mk();
   fresh.state.data.providers = undefined;
   assert.deepEqual(fresh.m.enabledModels(), []);
+});
+
+test("a server that is away for a moment is not called old and takes no account off the screen", async () => {
+  const away = new Error("server_unreachable");
+  const v = mk({ fail: { "/v1/providers?": away } });
+  await v.m.load(); v.draw(); // nothing was read yet
+  assert.match(text(v.nodes.main), /계정·모델 정보를 불러오지 못했어요 \(서버에 닿지 못했어요\)\./);
+  assert.doesNotMatch(text(v.nodes.main), /새 버전으로 바꾸면/);
+  delete v.fail["/v1/providers?"];
+  await v.m.load(); v.draw();
+  assert.match(text(v.nodes.main), /Codex 1\.0/);
+  v.fail["/v1/providers?"] = away;
+  await v.m.load(); v.draw();
+  assert.match(text(v.nodes.main), /Codex 1\.0/);
+  assert.doesNotMatch(text(v.nodes.main), /새 버전으로 바꾸면|불러오지 못했어요/);
+  v.state.server = "https://other.example"; // the accounts of one server are never shown for another
+  await v.m.load(); v.draw();
+  assert.doesNotMatch(text(v.nodes.main), /Codex 1\.0/);
 });
 
 test("models: test a connection, switch, add, remove, rename and filter", async () => {
@@ -241,11 +300,11 @@ test("accounts: refresh, CLI update, account help and key removal", async () => 
     assert.match(v.notes.at(-1), re);
   }
   delete v.fail["/v1/providers/cli_update"];
-  v.noProviders = true; click(main(), "CLI 업데이트"); await settle();
+  v.noProviders = true; v.outcome = "stay"; click(main(), "CLI 업데이트"); await flush();
   assert.match(v.notes.at(-1), /이 PC에서 설치하면/);
   v.noProviders = false;
-  v.draw();
-  assert.match(text(main()), /업데이트 중…/); // the queued request stays pending in this fixture
+  assert.match(text(main()), /업데이트 중…/); // the queued request is waited for
+  v.outcome = "done"; await settle();
   // account help: with CLIs, then 키 넣기 opens the key dialog
   click(main(), "계정 추가");
   assert.match(text(dialog()), /Codex CLI/); assert.match(text(dialog()), /zz login/);

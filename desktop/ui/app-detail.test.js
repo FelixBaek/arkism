@@ -460,6 +460,32 @@ test("TOOLS › MCP lists full width and opens a server in the popup; leaving th
   await home();
 });
 
+test("물어보기: a cited memory opens next to the answer, and the answer is still there after visiting another page", async () => {
+  const cited = deps.ArkismPages.state.data.memories.filter((m) => m.status === "active").slice(0, 2);
+  hook = (a) => {
+    if (a.path === "/v1/reflect") return json(200, { answer: `수요일에 배포해요 [${cited[0].id}].`, cited_memory_ids: cited.map((m) => m.id), directives_applied: [], retrieved: [] });
+    const hit = a.method === "GET" && cited.find((m) => a.path.startsWith(`/v1/memories/${m.id}?`));
+    return hit ? json(200, hit) : null;
+  };
+  try {
+    deps.ArkismHome.go("memories", "ask"); await app.settle(300);
+    app.$("#chips .insight-form input").value = "배포는 언제 해?";
+    await app.click("#chips .insight-form button[type=submit]", 500);
+    assert.match(t(app.$("#table")), /수요일에 배포해요/);
+    await app.click(rows("#table .dg-item")[1], 500);
+    assert.match(t(app.$("#table")), /수요일에 배포해요/, "the answer stays in the main column");
+    assert.equal(t(app.$("#detail h2")), cited[1].text);
+    assert.ok(app.$("#app").classList.contains("detail-open"), "on a narrow window it opens as the drawer");
+    await app.click("#detail .detail-close", 200);
+    assert.equal(app.$("#app").classList.contains("detail-open"), false);
+    assert.match(t(app.$("#detail")), /근거 기억을 눌러 확인하세요/);
+    deps.ArkismHome.go("memories", "active"); await app.settle(300);
+    deps.ArkismHome.go("memories", "ask"); await app.settle(500);
+    assert.match(t(app.$("#table")), /수요일에 배포해요/);
+    assert.equal(app.$("#chips .insight-form input").value, "배포는 언제 해?");
+  } finally { hook = () => null; await home(); }
+});
+
 test("스킬 필터 bubble stays open across a pick and closes on Esc or an outside click", async () => {
   deps.ArkismHome.go("skills"); await app.settle(1000);
   const open = () => app.click(app.$("#head-actions .v4s-filter-btn"), 100);

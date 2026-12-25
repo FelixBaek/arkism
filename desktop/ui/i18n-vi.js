@@ -6246,7 +6246,14 @@
  "화면 설정 옮기기": "Chuyển cài đặt hiển thị",
  "화면 설정 내보내기": "Xuất cài đặt hiển thị",
  "화면 설정 가져오기": "Nhập cài đặt hiển thị",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Tệp cài đặt đang được tải xuống. Khi lưu xong, hãy nhập trên thiết bị kia trong Cài đặt › Xem thêm."
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Tệp cài đặt đang được tải xuống. Khi lưu xong, hãy nhập trên thiết bị kia trong Cài đặt › Xem thêm.",
+ "제시간에 끝나지 않았어요": "Không xong kịp thời gian",
+ "다른 작업이 아직 끝나지 않았어요": "Một việc khác vẫn chưa xong",
+ "실행할 프로그램이 설치돼 있지 않아요": "Chưa cài chương trình để chạy",
+ "쓸 수 있는 한도를 다 썼어요": "Đã dùng hết hạn mức",
+ "npm이나 Homebrew를 찾지 못했어요": "Không tìm thấy npm hoặc Homebrew",
+ "설치 명령이 실패했어요": "Lệnh cài đặt thất bại",
+ "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "Khi tác nhân tìm kỹ năng, kỹ năng được chọn sẽ hiện ở đây."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7441,7 +7448,9 @@
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Không đọc được. Sẽ đọc lại sau ({0}).",
  "남은 문서 {0}개": "còn {0} tài liệu",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} tài liệu còn lại sẽ được lấy ở lần chạy sau.",
- "키를 만들지 못했어요 ({0}).": "Không tạo được khóa ({0})."
+ "키를 만들지 못했어요 ({0}).": "Không tạo được khóa ({0}).",
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "Không tải được thông tin tài khoản và mô hình ({0}).",
+ "최근 판정을 불러오지 못했어요 ({0}).": "Không tải được phán định gần đây ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

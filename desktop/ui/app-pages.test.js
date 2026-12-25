@@ -8,7 +8,7 @@ const path = require("path");
 const { boot } = require("./testdata/app-harness.js");
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "testdata/preview/v1", name), "utf8"));
-let app, answers = [], nextFile = null, blobs = [], postFails = false, lastAssist = "", rolePosts = [], providersPatch = null;
+let app, answers = [], nextFile = null, blobs = [], postFails = false, lastAssist = "", rolePosts = [], providersPatch = null, judged = null;
 
 // The server's agent list with an agent found but off, one more off, a pending request and a second shared folder.
 function agentTools() {
@@ -42,6 +42,7 @@ function spaceConfig(a, p) {
 async function api(a) {
   const p = a.path.split("?")[0];
   const sc = spaceConfig(a, p); if (sc) return sc;
+  if (judged && p === "/v1/routing/skills") return judged;
   if (a.method === "GET" && p === "/v1/agent_tools") return { status: 200, body: JSON.stringify(agentTools()) };
   // the capabilities echo the asked scope, so the account checks of the transfer buttons pass
   if (p === "/v1/capabilities") return { status: 200, body: JSON.stringify({ ...fixture("capabilities.json"), scope: Object.fromEntries(new URLSearchParams(a.path.split("?")[1])) }) };
@@ -257,6 +258,14 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   grip.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
   assert.equal(grip.getAttribute("aria-valuenow"), "496");
   assert.equal(window.localStorage.getItem("arkism.agentsDetailWidth"), "496");
+  // dragged in a page zoomed to 160%: the border stays under the pointer
+  const side = app.$("#detail"); side._rect = { left: 0, top: 0, width: 768, height: 100 };
+  Object.defineProperty(side, "offsetWidth", { value: 480, configurable: true });
+  app.dom.fire(grip, "pointerdown", { clientX: 700, pointerId: 1 });
+  app.dom.fire(grip, "pointermove", { clientX: 620 });
+  app.dom.fire(grip, "pointerup", { clientX: 620 });
+  assert.equal(grip.getAttribute("aria-valuenow"), "530", "80 of the window's pixels are 50 of the page's");
+  delete side._rect; delete side.offsetWidth;
   grip.dispatchEvent(new window.KeyboardEvent("keydown", { key: "End", bubbles: true }));
   assert.equal(grip.getAttribute("aria-valuenow"), "360");
   assert.match(rowSub("DeepSeek"), /^키 1 · 모델 \d+개 켜짐$/);
@@ -488,6 +497,10 @@ test("카테고리: draft edits, the save bar, order and delete", async () => {
   kind.value = "path"; app.dom.fire(kind, "change"); await app.settle();
   const val = side().querySelector('[aria-label="규칙 값"]');
   val.value = "release"; app.dom.fire(val, "change"); await app.settle();
+  // another page in between: nothing typed is lost, and the bar still says that it is not saved
+  await settings("general"); await settings("categories");
+  assert.match(text(app.$("#table")), /저장하지 않은 변경/);
+  assert.deepEqual([side().querySelector('[aria-label="카테고리 이름"]').value, side().querySelector('[aria-label="규칙 값"]').value], ["릴리스", "release"]);
   await press("조건 추가");
   await press("조건 지우기");
   await press("위로");
@@ -752,6 +765,20 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   await press("저장하고 다시 연결"); // back to the built-in Arkism: remembers this PC as the choice and reloads
   assert.ok(app.window._reloaded > reloads);
   assert.equal(app.storage.getItem("arkism.mode"), "local");
+});
+
+test("최근 판정 opens on the decisions, also when there are none yet or when they cannot be read", async () => {
+  const first = async (answer) => {
+    judged = answer;
+    const saved = new app.window.Event("storage"); saved.key = "arkism.popout-saved"; app.window.dispatchEvent(saved); await app.settle(1500); // loads everything again
+    await settings("roles"); await press("최근 판정", app.$("#table"));
+    return text(app.$("#table .mg-box"));
+  };
+  assert.match(await first({ status: 200, body: '{"items":[]}' }), /^최근 판정0에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요\.없어요$/);
+  assert.match(await first({ status: 500, body: '{"code":"internal"}' }), /^최근 판정최근 판정을 불러오지 못했어요 \(서버가 지금 처리하지 못해요\)\.$/);
+  const one = { id: "d1", at: new Date().toISOString(), provider: "rules", candidates: 3, selected: "s1", selected_name: "release-notes", confirmed: true };
+  assert.match(await first({ status: 200, body: JSON.stringify({ items: [one] }) }), /^스킬 판정.*release-notes/);
+  judged = null;
 });
 
 test("기억 공간: a space bundle goes out and comes back as candidates, in the app's own scope", async () => {

@@ -126,6 +126,22 @@ test("the rail folds to icons, says where you are, and stays folded after a relo
   assert.equal(root.classList.contains("rail-collapsed"), false);
 });
 
+test("a page zoomed until its room is a narrow window's folds the rail, and opens it again", () => {
+  const { window } = app, root = window.document.documentElement, fold = app.$("#rail-toggle");
+  app.media["(max-width: 1600px)"] = true; // the window is 1440px wide: room for 900px at 160%
+  try {
+    window.ArkismLook.set({ zoom: 1.6 });
+    assert.ok(root.classList.contains("rail-collapsed"));
+    assert.equal(fold.hidden, true, "no button: a narrow window always has the folded rail");
+  } finally { window.ArkismLook.set({ zoom: 1 }); }
+  assert.equal(root.classList.contains("rail-collapsed"), false);
+  assert.equal(fold.hidden, false);
+  app.media["(max-width: 1000px)"] = true; window.dispatchEvent(new window.Event("resize"));
+  assert.ok(root.classList.contains("rail-collapsed"), "a window made narrow");
+  app.media["(max-width: 1000px)"] = false; window.dispatchEvent(new window.Event("resize"));
+  assert.equal(root.classList.contains("rail-collapsed"), false);
+});
+
 test("a 더 보기 page keeps ← 기억 and is titled by its open tab", async () => {
   await app.click(app.$('.nav-item[data-menu="memory"]'), 50);
   const past = app.$$("#head-actions .mem-more-pop button.cat-menu-item").find((c) => app.dom.text(c) === "대화");

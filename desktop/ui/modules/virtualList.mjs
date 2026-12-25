@@ -41,7 +41,12 @@ export function createVirtualList() {
     const sizes = createHeightIndex(items.length), nodes = new Map();
     items.forEach((item, index) => { if (measured.has(id(item))) sizes.measure(index, measured.get(id(item))); });
     let frame = 0, stopped = false, start = -1, end = -1, focused = -1;
-    const top = () => host.getBoundingClientRect().top - scrollport.getBoundingClientRect().top + scrollport.scrollTop - scrollport.clientTop;
+    // Rects are in the window's pixels, scrollTop in the page's own, which a zoomed page (look.js) draws larger or smaller.
+    // Two decimals: offsetWidth is a whole number, and a long list would add up the difference.
+    const top = () => {
+      const port = scrollport.getBoundingClientRect(), zoom = Math.round(port.width / scrollport.offsetWidth * 100) / 100 || 1;
+      return (host.getBoundingClientRect().top - port.top) / zoom + scrollport.scrollTop - scrollport.clientTop;
+    };
     const schedule = () => { if (!frame && !stopped) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
     const observe = new ResizeObserver(entries => {
       const anchor = sizes.at(Math.max(0, scrollport.scrollTop - top()));

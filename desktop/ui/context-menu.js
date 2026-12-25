@@ -25,10 +25,10 @@
     (from.closest?.("dialog[open]") || from.ownerDocument.body).append(m);
     // a moved dialog (translate) shifts position: fixed, so measure and correct; then keep it on screen
     m.style.left = `${x}px`; m.style.top = `${y}px`;
-    let r = m.getBoundingClientRect();
+    const r = m.getBoundingClientRect(), zoom = r.width / m.offsetWidth || 1; // the page's own pixels are this much larger (look.js)
     const { innerWidth, innerHeight } = from.ownerDocument.defaultView; // the window it opened in (a popout's too)
     const tx = Math.max(8, Math.min(x, innerWidth - r.width - 8)), ty = Math.max(8, Math.min(y, innerHeight - r.height - 8));
-    m.style.left = `${x + tx - r.left}px`; m.style.top = `${y + ty - r.top}px`;
+    m.style.left = `${x + (tx - r.left) / zoom}px`; m.style.top = `${y + (ty - r.top) / zoom}px`;
     menu = m;
     m.querySelector("button:not(:disabled)")?.focus();
   }

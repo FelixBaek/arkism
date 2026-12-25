@@ -16,6 +16,7 @@
 
 /* TOOLS › 관리 › 스킬 판정 */
 .rtg-card { gap: 10px; }
+.rtg-card + .mg-grid { margin-top: 16px; }
 .rtg-sides { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .rtg-chip { padding: 1px 8px; border-radius: 999px; background: var(--nc-subtle); color: var(--nc-muted); font-size: calc(11.5px * var(--fs, 1)); }
 .rtg-label { margin: 4px 0 0; color: var(--nc-muted); font: 500 calc(12.5px * var(--fs, 1))/1.4 var(--sans); }
@@ -26,9 +27,15 @@
 .rtg-call.bad .rtg-ok { color: var(--nc-amber); }
 .rtg-num { text-align: right; font-family: var(--mono); }
 .rtg-skills { padding: 4px 12px; border: 1px solid var(--nc-line); border-radius: 8px; }
-.rtg-skill { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 120px) 52px 72px auto; }
+.rtg-skill { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 120px) 52px 88px auto; }
+.rtg-skill:has(> .rtg-model:first-child) { display: flex; } /* two skills that overlap: both names, then the counts at the right */
+.rtg-model + .rtg-num:not(:nth-child(2)) { margin-left: auto; }
 .rtg-chip.warn { background: var(--nc-amber-bg); color: var(--nc-amber); }
 .rtg-skill .rtg-ok { overflow-wrap: anywhere; }
+@media (max-width: 760px) { /* the columns leave no room for the name: it gets a line of its own */
+  .rtg-skill { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .rtg-tag + .rtg-model { order: -1; flex: 1 0 100%; }
+}
 
 /* 설정 › 연결 › 연결된 앱 · API 키 (api-keys.js). No left accent bar: state shows in the chips. */
 .ak-list { display: flex; flex-direction: column; gap: 8px; }

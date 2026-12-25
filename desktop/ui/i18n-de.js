@@ -6246,7 +6246,14 @@
  "화면 설정 옮기기": "Anzeigeeinstellungen übertragen",
  "화면 설정 내보내기": "Anzeigeeinstellungen exportieren",
  "화면 설정 가져오기": "Anzeigeeinstellungen importieren",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Die Einstellungsdatei wird heruntergeladen. Importiere sie danach auf dem anderen Gerät unter Einstellungen › Mehr anzeigen."
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Die Einstellungsdatei wird heruntergeladen. Importiere sie danach auf dem anderen Gerät unter Einstellungen › Mehr anzeigen.",
+ "제시간에 끝나지 않았어요": "Es wurde nicht rechtzeitig fertig",
+ "다른 작업이 아직 끝나지 않았어요": "Eine andere Aufgabe läuft noch",
+ "실행할 프로그램이 설치돼 있지 않아요": "Das Programm dafür ist nicht installiert",
+ "쓸 수 있는 한도를 다 썼어요": "Das Nutzungslimit ist aufgebraucht",
+ "npm이나 Homebrew를 찾지 못했어요": "npm oder Homebrew wurde nicht gefunden",
+ "설치 명령이 실패했어요": "Der Installationsbefehl ist fehlgeschlagen",
+ "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "Wenn ein Agent einen Skill sucht, steht hier, welchen er gewählt hat."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7441,7 +7448,9 @@
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Konnte nicht gelesen werden. Es wird später noch einmal gelesen ({0}).",
  "남은 문서 {0}개": "noch {0} Dokumente",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Die übrigen {0} Dokumente folgen im nächsten Lauf.",
- "키를 만들지 못했어요 ({0}).": "Der Schlüssel konnte nicht erstellt werden ({0})."
+ "키를 만들지 못했어요 ({0}).": "Der Schlüssel konnte nicht erstellt werden ({0}).",
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "Konto- und Modelldaten konnten nicht geladen werden ({0}).",
+ "최근 판정을 불러오지 못했어요 ({0}).": "Die letzten Entscheidungen konnten nicht geladen werden ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

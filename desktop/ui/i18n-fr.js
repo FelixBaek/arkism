@@ -6246,7 +6246,14 @@
  "화면 설정 옮기기": "Transférer les paramètres d'affichage",
  "화면 설정 내보내기": "Exporter les paramètres d'affichage",
  "화면 설정 가져오기": "Importer les paramètres d'affichage",
- "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Le fichier de paramètres est en cours de téléchargement. Une fois enregistré, importez-le sur l'autre appareil dans Paramètres › Voir plus."
+ "설정 파일 다운로드를 시작했어요. 저장되면 다른 기기의 설정 › 더 보기에서 가져오세요.": "Le fichier de paramètres est en cours de téléchargement. Une fois enregistré, importez-le sur l'autre appareil dans Paramètres › Voir plus.",
+ "제시간에 끝나지 않았어요": "Ce n'était pas terminé à temps",
+ "다른 작업이 아직 끝나지 않았어요": "Une autre tâche est encore en cours",
+ "실행할 프로그램이 설치돼 있지 않아요": "Le programme qui l'exécute n'est pas installé",
+ "쓸 수 있는 한도를 다 썼어요": "La limite d'utilisation est atteinte",
+ "npm이나 Homebrew를 찾지 못했어요": "npm ou Homebrew est introuvable",
+ "설치 명령이 실패했어요": "La commande d'installation a échoué",
+ "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.": "Quand un agent cherche une compétence, celle qu'il a choisie apparaît ici."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7441,7 +7448,9 @@
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Lecture impossible. Une nouvelle lecture aura lieu plus tard ({0}).",
  "남은 문서 {0}개": "{0} documents restants",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Les {0} documents restants suivront au prochain passage.",
- "키를 만들지 못했어요 ({0}).": "Impossible de créer la clé ({0})."
+ "키를 만들지 못했어요 ({0}).": "Impossible de créer la clé ({0}).",
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "Impossible de charger les informations de comptes et de modèles ({0}).",
+ "최근 판정을 불러오지 못했어요 ({0}).": "Impossible de charger les décisions récentes ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",
