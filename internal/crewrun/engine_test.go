@@ -135,6 +135,9 @@ func (f *fakeStore) UpdateRun(_ context.Context, r Run) (Run, error) {
 	if (r.State.Status == "waiting") != (r.State.Waiting != nil) {
 		return Run{}, &APIError{400, "invalid_request"}
 	}
+	if w := r.State.Waiting; w != nil && (r.State.Nodes[w.NodeID] == nil || r.State.Nodes[w.NodeID].Status != "waiting") {
+		return Run{}, &APIError{400, "invalid_request"} // like validCrewRunWaiting: the step a run waits on waits too
+	}
 	c := clone(r)
 	c.State.Decisions = nil // kept from the stored run, except for nodes sent back to pending
 	for id, d := range old.State.Decisions {

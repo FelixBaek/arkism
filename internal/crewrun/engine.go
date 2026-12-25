@@ -37,7 +37,7 @@ import (
 //
 // Back edges (max > 0) are left out of that rule: when a node ends on a back
 // edge's port, the edge's target and every node after it go back to pending,
-// at most max times per edge (see followBack).
+// at most max times per edge (see followBacks).
 type Engine struct {
 	Store Store
 	Now   func() time.Time
@@ -663,7 +663,7 @@ func (x *runExec) given() any {
 
 // handed is what a finished node gives the nodes after it: its output, but an approval gives what the person
 // approved. That is the approval's own input, unchanged since: a source that runs again makes it ask again
-// (followBack). A condition and a wait pass it on.
+// (followBacks). A condition and a wait pass it on.
 func (x *runExec) handed(id string) any {
 	st := x.state(id)
 	out := decodeStored(st.Output)
@@ -755,6 +755,16 @@ func (x *runExec) loop(ctx context.Context) error {
 			resumed, err := x.resumeLocked(ctx)
 			x.mu.Unlock()
 			if err != nil || !resumed {
+				return err
+			}
+			continue
+		}
+		if edges := x.openBacks(); len(edges) > 0 {
+			x.followBacks(edges)
+			// Saved before a step starts again: the server drops an approval's old answer when it sees it pending.
+			err := x.saveLocked(ctx, "")
+			x.mu.Unlock()
+			if err != nil {
 				return err
 			}
 			continue
@@ -854,19 +864,62 @@ func (x *runExec) overLimit(n int) string {
 
 func (x *runExec) title(id string) string { return cmp.Or(x.nodes[id].Title, id) }
 
-// followBack takes the node's back edge for the port it ended on (no port: an
-// edge without one). Under its max the edge's target and every node after it
-// (forward edges only) go back to pending; other finished nodes stay. At the
-// max the run fails.
-func (x *runExec) followBack(id string) {
-	if x.run.State.Only != "" {
-		return
+// backEdge is the back edge for the port a node ended on (no port: an edge without one).
+func (x *runExec) backEdge(id string) (Edge, bool) {
+	i := slices.IndexFunc(x.back[id], func(ed Edge) bool { return ed.Port == x.state(id).Port })
+	if i < 0 || x.run.State.Only != "" {
+		return Edge{}, false
 	}
-	port := x.state(id).Port
-	for _, ed := range x.back[id] {
-		if ed.Port != port {
+	return x.back[id][i], true
+}
+
+// openBacks are the back edges that finished steps have still to take. They are taken between turns, when no step is at
+// work or asks a person: a step that is reset under way would keep its result for the old round, and a run cannot wait
+// on a step that was reset. An edge over its own step leaves that step pending, so while the step is done the edge is
+// open, also after a restart; for an edge to another branch the stamps tell. The body of a loop never started itself.
+func (x *runExec) openBacks() []Edge {
+	var open []Edge
+	for _, id := range x.order {
+		st := x.state(id)
+		ed, ok := x.backEdge(id)
+		if !ok || st.Status != "done" || st.Runs == 0 {
 			continue
 		}
+		to := x.state(ed.To)
+		if x.behind(ed.To)[id] || to.StartedAt != nil && st.FinishedAt != nil && to.StartedAt.Before(*st.FinishedAt) {
+			open = append(open, ed)
+		}
+	}
+	return open
+}
+
+// behind is a node with every node after it (forward edges only).
+func (x *runExec) behind(id string) map[string]bool {
+	todo, seen := []string{id}, map[string]bool{}
+	for len(todo) > 0 {
+		id, todo = todo[0], todo[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		for _, next := range x.out[id] {
+			todo = append(todo, next.To)
+		}
+	}
+	return seen
+}
+
+// followBack takes the back edge of a node that ran alone.
+func (x *runExec) followBack(id string) {
+	if ed, ok := x.backEdge(id); ok {
+		x.followBacks([]Edge{ed})
+	}
+}
+
+// followBacks counts the edges; under their max each target and every node after it go back to pending, other finished
+// nodes stay. At a max the run fails.
+func (x *runExec) followBacks(edges []Edge) {
+	for _, ed := range edges {
 		key := ed.From + ">" + ed.To + ":" + ed.Port
 		if x.run.State.Loops[key] >= ed.Max {
 			x.closeRun("failed", fmt.Sprintf("loop_limit: %s → %s 최대 %d번", x.title(ed.From), x.title(ed.To), ed.Max))
@@ -876,22 +929,13 @@ func (x *runExec) followBack(id string) {
 			x.run.State.Loops = map[string]int{}
 		}
 		x.run.State.Loops[key]++
-		todo, seen := []string{ed.To}, map[string]bool{}
-		for len(todo) > 0 {
-			n := todo[0]
-			todo = todo[1:]
-			if seen[n] {
-				continue
-			}
-			seen[n] = true
+	}
+	for _, ed := range edges {
+		for n := range x.behind(ed.To) {
 			st := x.state(n)
 			st.Status, st.Port, st.Output, st.Error, st.StartedAt, st.FinishedAt, st.Tokens = "pending", "", "", "", nil, nil, 0
 			delete(x.run.State.Decisions, n) // an approval asks again; the server drops it too
-			for _, next := range x.out[n] {
-				todo = append(todo, next.To)
-			}
 		}
-		return
 	}
 }
 
@@ -1023,8 +1067,6 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			if err := x.completeState(ctx, res.summary); err != nil {
 				return err
 			}
-		} else if open {
-			x.followBack(id)
 		}
 	}
 	return x.saveLocked(ctx, id)
