@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 )
 
 // Command runs one tool with its arguments (os.Args after the tool name) and
@@ -30,16 +29,15 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if run, ok := commands[args[0]]; ok {
 			return run(args[1:], stdin, stdout, stderr)
 		}
+		switch args[0] {
+		case "-h", "--help", "help":
+			printUsage(stdout)
+			return 0
+		}
+		fmt.Fprintf(stderr, "arkism: unknown command %q\nRun 'arkism --help' for the list of commands.\n", args[0])
+		return 2
 	}
-	names := make([]string, 0, len(commands))
-	for name := range commands {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	fmt.Fprintln(stderr, "usage: arkism COMMAND [ARGS]\ncommands:")
-	for _, name := range names {
-		fmt.Fprintln(stderr, "  "+name)
-	}
+	printUsage(stderr)
 	return 2
 }
 
