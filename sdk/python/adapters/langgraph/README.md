@@ -29,18 +29,29 @@ from langgraph.runtime import Runtime
 from arkism_client import ArkismClient
 from arkism_langgraph import ArkismStore
 
-store = ArkismStore(ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8787"), token=os.environ["ARKISM_TOKEN"]),
-                    {"workspace_id": "my-team", "project_id": "my-app"})
+store = ArkismStore(ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8091"), token=os.environ["ARKISM_TOKEN"]),
+                    {"workspace_id": "default", "project_id": "default"}  # the space of a new install)
 
-def respond(state: MessagesState, runtime: Runtime):
+def respond(state: MessagesState, runtime: Runtime):  # model is your chat model
     memories = runtime.store.search(("memories",), query=state["messages"][-1].content, limit=5)
     return {"messages": [model.invoke([("system", "\n".join(m.value["text"] for m in memories))] + state["messages"])]}
 
 graph = StateGraph(MessagesState).add_node(respond).add_edge(START, "respond").compile(store=store)
 ```
 
-Install from a checkout until the package is published:
+This package is not on PyPI; install it from a checkout:
 `python3 -m pip install ./sdk/python ./sdk/python/adapters/langgraph`.
+
+## When a call fails, and when search is empty
+
+- A `search` or `put` that fails (server down, permission missing) is logged
+  (`arkism_langgraph`) and the graph goes on. `ArkismStore(..., strict=True)` raises
+  the error instead. `get` always raises, because `None` means there is no such memory.
+- A value Arkism refuses to save is logged with the reason; `strict=True` raises `ValueError`.
+- Search stays empty right after `put`: a new memory is only used once Arkism's
+  review has activated it.
+
+## Tests
 
 Tests (offline, against the SDK's local fake server, including a compiled graph;
 they skip when `langgraph` is not installed):

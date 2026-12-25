@@ -18,15 +18,27 @@ from llama_index.core.memory import Memory
 from arkism_client import ArkismClient
 from arkism_llamaindex import ArkismMemoryBlock, memory_tools
 
-client = ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8787"), token=os.environ["ARKISM_TOKEN"])
-scope = {"workspace_id": "my-team", "project_id": "my-app"}
+client = ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8091"), token=os.environ["ARKISM_TOKEN"])
+scope = {"workspace_id": "default", "project_id": "default"}  # the space of a new install
 memory = Memory.from_defaults(session_id="chat-42", memory_blocks=[ArkismMemoryBlock(client=client, scope=scope)])
 agent = FunctionAgent(llm=llm, tools=memory_tools(client, scope), system_prompt="Be brief.")
 print(await agent.run("How do we deploy?", memory=memory))
 ```
 
-Install from a checkout until the package is published:
+This package is not on PyPI; install it from a checkout:
 `python3 -m pip install ./sdk/python ./sdk/python/adapters/llamaindex`.
+
+## When a call fails, and when recall is empty
+
+- A failed request (server down, permission missing) is logged (`arkism_llamaindex`) and the
+  run goes on without the memory. `strict=True` raises the error instead.
+- Capturing a conversation needs more than recall: with an agent's
+  token the server answers 403 until a person lists `add_document` under the
+  space's MCP tools (`mcp_tools`).
+- Recall stays empty right after `remember`: a new memory is only used once
+  Arkism's review has activated it.
+
+## Tests
 
 Tests (offline, against the SDK's local fake server, including a real `Memory`
 that reads and flushes through the block; they skip when `llama-index-core` is
