@@ -72,7 +72,9 @@ import (
 //	           also across engine restarts; output is the input.
 //	notify     channel (telegram|slack|email), to (destination name in notify.json, default "default"),
 //	           message (template, default the input as text).
-//	end        summary (template, default the input as text). Finishes the run as succeeded.
+//	end        summary or message (template, default the input as text). A text without a placeholder is put before
+//	           the text of the input, but not JSON and not in a run called by a subflow step. Finishes the run as
+//	           succeeded.
 //
 // Every node may set access=read to run alongside other ready read nodes.
 //
@@ -153,11 +155,9 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		out, err := e.notify(ctx, c, input)
 		return result{out: out}, err
 	case "end":
-		s := summaryOf(input)
-		if f := cmp.Or(c["summary"], c["message"]); f != "" { // the editor saves "message"
-			s = render(f, input)
-		}
-		return result{out: input, end: true, summary: clip(s, 4000)}, nil
+		depth, _ := ctx.Value(depthKey{}).(int)
+		called := depth > 0 || x.run.State.ParentID != "" // by a subflow step: $name, @name
+		return result{out: input, end: true, summary: clip(x.endText(n, input, called), 4000)}, nil
 	}
 	return result{}, failf("unknown_node", "node type %q", n.Type)
 }
@@ -306,6 +306,50 @@ func (x *runExec) taskText(tpl string, input any) string {
 		task += "\n\nInput from the previous step:\n" + prev
 	}
 	return task
+}
+
+// endText is what the run says at its end: the last result, or the step's text with its values filled in. A text in
+// plain words stands before the last result, so that a report is never lost to the words around it. It stays alone when
+// a program reads it: a JSON value, and the answer to a workflow that called this one, whose condition can only compare
+// the whole text.
+func (x *runExec) endText(n Node, input any, called bool) string {
+	tpl := cmp.Or(n.Config["summary"], n.Config["message"]) // the editor saves "message"
+	switch {
+	case strings.TrimSpace(tpl) == "":
+		return summaryOf(input)
+	case fillRe.MatchString(tpl):
+		return x.fill(tpl, input)
+	case json.Valid([]byte(tpl)), called:
+		return tpl
+	}
+	return joinText(tpl, x.readable(input))
+}
+
+// readable is what a person can read in a step's result: a text, an AI step's output or a meeting's summary, also of
+// a loop's rounds and of several steps by their ids. "" for other data, such as a notice's {"sent": true}.
+func (x *runExec) readable(v any) string {
+	var parts []string
+	switch v := approvedValue(v).(type) {
+	case string:
+		return v
+	case []any:
+		for _, item := range v {
+			parts = append(parts, x.readable(item))
+		}
+	case map[string]any:
+		for _, k := range []string{"output", "summary"} {
+			if s, ok := v[k].(string); ok {
+				return s
+			}
+		}
+		for _, id := range slices.Sorted(maps.Keys(v)) {
+			if _, step := x.nodes[id]; !step {
+				return ""
+			}
+			parts = append(parts, x.readable(v[id]))
+		}
+	}
+	return joinText(parts...)
 }
 
 func durationOr(s string, def time.Duration) time.Duration {

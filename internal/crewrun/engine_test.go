@@ -1080,7 +1080,7 @@ func TestAINodeRoutesByPort(t *testing.T) {
 	e := testEngine(t, newFakeStore(wf("w", g)))
 	log := fakeAI(t, e)
 	r := runOnce(t, e, "w", "질문")
-	if st := statuses(r); r.State.Status != "succeeded" || st["pick"] != "done/b" || st["na"] != "skipped/" || r.State.Summary != "B" {
+	if st := statuses(r); r.State.Status != "succeeded" || st["pick"] != "done/b" || st["na"] != "skipped/" || r.State.Summary != "B\n\n고른 답" {
 		t.Fatal("route", r.State.Status, st, r.State.Summary)
 	}
 	if out := r.State.Nodes["pick"].Output; !strings.Contains(out, `"output":"고른 답"`) {

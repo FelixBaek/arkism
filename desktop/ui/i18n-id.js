@@ -1052,8 +1052,6 @@
  "슬랙": "Slack",
  "메일": "Email",
  "보낼 말": "Pesan yang dikirim",
- "보고 형식": "Format laporan",
- "요약 + 링크": "Ringkasan + tautan",
  "결과 받기": "Menerima hasil",
  "바로 응답 (짧은 일)": "Balas langsung (tugas singkat)",
  "끝나면 알려줌 (오래 걸리는 일)": "Beri tahu saat selesai (tugas lama)",
@@ -3159,7 +3157,6 @@
  "기다릴 시간": "Waktu tunggu",
  "예: 30m, 2h": "Contoh: 30m, 2h",
  "넘길 일": "Tugas yang diserahkan",
- "부른 대화나 화면에 이 형식으로 돌려줘요.": "Hasilnya dikembalikan ke obrolan atau layar yang memanggil dengan format ini.",
  "n8n 웹훅 주소": "URL webhook n8n",
  "오래 걸리는 일은 n8n이 끝나면 결과를 보내 줘요.": "Untuk pekerjaan yang lama, n8n akan mengirim hasilnya setelah selesai.",
  "모델 자동": "Model: otomatis",
@@ -6196,7 +6193,9 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Unduhan dimulai. Impor di Arkism lain lewat Pengaturan › Lihat lebih banyak › Pengaturan memori. Isinya memori Anda, jadi simpan di tempat aman.",
  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Impor memori dari file ini?\nMemori masuk ke Tinjau, dan aturan masuk dalam keadaan nonaktif.",
  "실행기 시간대": "zona waktu runner",
- "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Penjalan model di server sedang mati. Tolong jalankan arkism crew providers watch di server."
+ "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Penjalan model di server sedang mati. Tolong jalankan arkism crew providers watch di server.",
+ "결과 글": "Teks hasil",
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Kosongkan untuk mengembalikan hasil langkah sebelumnya apa adanya. Jika Anda menulis teks, hasilnya ditambahkan setelah teks itu."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",

@@ -71,7 +71,7 @@ export function createCrewVocabulary(_deps) {
     subflow: [["workflow", "부를 워크플로우", "workflow"], ["task", "넘길 일", "area", "", "비워 두면 앞 단계 결과를 그대로 넘겨요"]],
     // 메일 has no place in 설정 › 메신저 yet, so it is offered only to a node that already sends mail.
     notify: [["channel", "메신저", "radio", [["telegram", "텔레그램"], ["slack", "슬랙"]]], ["to", "받는 곳", "dest"], ["message", "보낼 말", "area"]],
-    end: [["message", "보고 형식", "text", "요약 + 링크", "부른 대화나 화면에 이 형식으로 돌려줘요."]],
+    end: [["message", "결과 글", "text", "{{in.output}}", "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요."]],
     n8n: [["url", "n8n 웹훅 주소", "text", "https://automation.example.com/webhook/…"], ["mode", "결과 받기", "radio", [["sync", "바로 응답 (짧은 일)"], ["async", "끝나면 알려줌 (오래 걸리는 일)"]]], ["timeout", "기다릴 최대 시간", "text", "30m", "오래 걸리는 일은 n8n이 끝나면 결과를 보내 줘요."]],
     expert: [], team: []
   };
