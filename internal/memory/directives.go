@@ -259,6 +259,9 @@ func (s *Service) DeleteDirective(ctx context.Context, token, id string, in Dire
 		if err = tx.Delete(ctx, colDirectives, r.Scope, r.ID, r.Revision); err != nil {
 			return err
 		}
+		if err = markRuleDeleted(ctx, tx, r, d.PrincipalID); err != nil {
+			return err
+		}
 		return audit(ctx, tx, r.Scope, d.PrincipalID, "delete:directive", r.ID)
 	})
 }

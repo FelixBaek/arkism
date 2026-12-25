@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"regexp"
 	"slices"
@@ -150,7 +151,8 @@ func ruleDirective(ctx context.Context, tx Tx, memory Record, d Decision) error 
 }
 
 // reinstateRule enforces the rule of a memory a person brought back. The directive that retired with
-// the memory returns; one a person turned off or rewrote is theirs and stays as it is.
+// the memory returns; one a person turned off or rewrote is theirs and stays as it is, and one a
+// person deleted stays deleted.
 func reinstateRule(ctx context.Context, tx Tx, memory Record, d Decision) error {
 	if ruleOf(memory) == "" {
 		return nil
@@ -184,6 +186,9 @@ func reinstateRule(ctx context.Context, tx Tx, memory Record, d Decision) error 
 		return nil
 	}
 	if retired == nil {
+		if _, e := tx.Get(ctx, colJobs, scope, deletedRuleID(scope, memory.ID)); !errors.Is(e, ErrNotFound) {
+			return e
+		}
 		return ruleDirective(ctx, tx, memory, d)
 	}
 	if e := checkDirectiveCapacity(ctx, tx, scope, d.PrincipalID, retired.ID); e != nil {
@@ -195,6 +200,27 @@ func reinstateRule(ctx context.Context, tx Tx, memory Record, d Decision) error 
 		return e
 	}
 	return audit(ctx, tx, scope, d.PrincipalID, "restore:directive:source", retired.ID)
+}
+
+const deletedRuleKind = "deleted_rule"
+
+func deletedRuleID(scope Scope, memoryID string) string {
+	return "deleted-rule-" + ContentHash(structuredText(scope) + "\n" + memoryID)[:40]
+}
+
+// markRuleDeleted notes, without any text, that a person deleted the rule a memory became, so that
+// restoring the memory does not bring it back.
+func markRuleDeleted(ctx context.Context, tx Tx, rule Record, principal string) error {
+	if rule.Proposal == nil || rule.Proposal.Collection != colMemories {
+		return nil
+	}
+	id := deletedRuleID(rule.Scope, rule.Proposal.ID)
+	if _, err := tx.Get(ctx, colJobs, rule.Scope, id); !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	now := time.Now().UTC()
+	return tx.Insert(ctx, colJobs, Record{ID: id, Scope: rule.Scope, Kind: deletedRuleKind, Status: JobStatusDone, Revision: 1,
+		CreatedBy: principal, CreatedByType: roleHuman, CreatedAt: now, UpdatedAt: now})
 }
 
 // applyEntityRelations writes the relations a person approved with a memory as graph
