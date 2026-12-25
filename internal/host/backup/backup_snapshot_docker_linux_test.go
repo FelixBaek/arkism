@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -43,7 +44,7 @@ func TestRunDockerCapturesOrStreams(t *testing.T) {
 func TestPsqlSnapshotExportsAndCloses(t *testing.T) {
 	// The fake psql answers the first statement with a snapshot id, then waits for stdin to close.
 	fakeDocker(t, `read line; echo "00000003-0000001B-1"; cat >/dev/null`)
-	s, err := openSnapshot("db")
+	s, err := openSnapshot(deployment{container: "db"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestPsqlSnapshotExportsAndCloses(t *testing.T) {
 	s.close()
 
 	fakeDocker(t, `read line; echo "ERROR: no"; cat >/dev/null`)
-	s, err = openSnapshot("db")
+	s, err = openSnapshot(deployment{container: "db"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestPsqlSnapshotExportsAndCloses(t *testing.T) {
 	s.close()
 
 	fakeDocker(t, `cat >/dev/null`)
-	s, err = openSnapshot("db")
+	s, err = openSnapshot(deployment{container: "db"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,15 +168,15 @@ func TestCaptureRequiresRunningContainers(t *testing.T) {
 	ready = func(context.Context, string) error { return nil }
 	answer, fail := "false\n", error(nil)
 	docker = func(context.Context, time.Duration, dockerIO, ...string) (string, error) { return answer, fail }
-	if err := capture(context.Background(), "db", "", "", "", []string{"api"}, "", io.Discard); err == nil || !strings.Contains(err.Error(), "running containers") {
+	if err := capture(context.Background(), deployment{container: "db", writers: []string{"api"}}, "", "", "", io.Discard); err == nil || !strings.Contains(err.Error(), "running containers") {
 		t.Fatalf("stopped container = %v", err)
 	}
 	fail = errors.New("no docker")
-	if err := capture(context.Background(), "db", "", "", "", []string{"api"}, "", io.Discard); !errors.Is(err, fail) {
+	if err := capture(context.Background(), deployment{container: "db", writers: []string{"api"}}, "", "", "", io.Discard); !errors.Is(err, fail) {
 		t.Fatalf("inspect error = %v", err)
 	}
 	ready = func(context.Context, string) error { return errors.New("not ready") }
-	if err := capture(context.Background(), "db", "", "", "", nil, "", io.Discard); err == nil || err.Error() != "not ready" {
+	if err := capture(context.Background(), deployment{container: "db"}, "", "", "", io.Discard); err == nil || err.Error() != "not ready" {
 		t.Fatalf("not ready = %v", err)
 	}
 }
@@ -192,6 +193,59 @@ func TestSnapshotMainFlagsAndFailure(t *testing.T) {
 	code, _, errOut := run(t, []string{"backup-snapshot", "--container", "db", "--blob-root", "b", "--output", "o", "--snapshot-root", "s"})
 	if code != 1 || !strings.Contains(errOut, "backup snapshot failed: down") {
 		t.Fatalf("failed capture = %d %q", code, errOut)
+	}
+}
+
+// The command line for a deployment: which containers it pauses, how it reaches the database, and who
+// owns the copies. Without the flags it stays the command of the first server's backup job.
+func TestSnapshotMainDeployment(t *testing.T) {
+	mask := syscall.Umask(0o022)
+	syscall.Umask(mask)
+	t.Cleanup(func() { syscall.Umask(mask) })
+	for _, tc := range []struct {
+		name   string
+		flags  []string
+		stop   string
+		ready  string
+		dump   string
+		owners []int
+	}{
+		{"defaults", nil, "stop --time 30 arkism-prod-api-1 arkism-prod-worker-1", "http://127.0.0.1:8091/readyz",
+			"/run/secrets/postgres_password supabase_admin arkism", []int{65532}},
+		{"deploy/docker", []string{"--writer", "arkism-api-1", "--writer", "arkism-worker-1", "--db-user", "postgres", "--db-name", "other", "--db-password-file", "/pass", "--ready-url", "http://127.0.0.1:1/readyz", "--owner", "0"},
+			"stop --time 30 arkism-api-1 arkism-worker-1", "http://127.0.0.1:1/readyz", "/pass postgres other", []int{0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restoreFakes(t)
+			root := t.TempDir()
+			blobs := privateDir(t, filepath.Join(root, "blobs"))
+			write(t, filepath.Join(blobs, "file"), "x")
+			var calls []string
+			var owners []int
+			ready = func(_ context.Context, url string) error { calls = append(calls, "ready "+url); return nil }
+			docker = func(_ context.Context, _ time.Duration, _ dockerIO, args ...string) (string, error) {
+				calls = append(calls, strings.Join(args, " "))
+				return "true\n", nil
+			}
+			chown = func(_ string, uid, gid int) error { owners = append(owners, uid, gid); return nil }
+			newSnapshot = func(d deployment) (snapshotSession, error) {
+				calls = append(calls, "session "+strings.Join(d.inDatabase("psql"), " "))
+				return fakeSession{&calls, ""}, nil
+			}
+			args := append([]string{"backup-snapshot", "--container", "db", "--blob-root", blobs, "--output", filepath.Join(root, "dump"), "--snapshot-root", filepath.Join(root, "files")}, tc.flags...)
+			if code, _, errOut := run(t, args); code != 0 {
+				t.Fatal(code, errOut)
+			}
+			all := strings.Join(calls, "\n")
+			for _, want := range []string{tc.stop, strings.Replace(tc.stop, "stop --time 30", "start", 1), "ready " + tc.ready, "sh " + tc.dump + " 00000001-00000001-1"} {
+				if !strings.Contains(all, want) {
+					t.Errorf("no %q in:\n%s", want, all)
+				}
+			}
+			if slices.Sort(owners); !slices.Equal(slices.Compact(owners), tc.owners) {
+				t.Error("owners", owners)
+			}
+		})
 	}
 }
 

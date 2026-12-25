@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -60,6 +62,36 @@ func isolatedPostgresSchema(t testing.TB, initialize bool) *Postgres {
 		}
 	}
 	return p
+}
+
+// shippedRolesPostgres is a test database prepared by tools/roles.sql and migrated by the schema
+// owner, as every shipped install is. It returns the administrator (a superuser), the schema owner
+// arkism_init and the server's role arkism_app.
+func shippedRolesPostgres(t *testing.T) (admin, owner, app *Postgres) {
+	t.Helper()
+	admin = isolatedPostgresSchema(t, false)
+	shippedRoles(t, admin)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "tools", "roles.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The roles belong to the whole test cluster: their passwords stay as they are.
+	sql := regexp.MustCompile(`(?m)^ALTER ROLE \w+ PASSWORD .*$`).ReplaceAllString(string(raw), "")
+	schemaExec(t, admin, strings.ReplaceAll(sql, `:"DBNAME"`, pgx.Identifier{admin.pool.Config().ConnConfig.Database}.Sanitize()))
+	owner = schemaRolePostgres(t, admin, "arkism_init")
+	if err = owner.Init(testCtx); err != nil {
+		t.Fatal(err)
+	}
+	return admin, owner, schemaRolePostgres(t, admin, "arkism_app")
+}
+
+// shippedRoles creates the two shipped roles when the test cluster lacks them. Test processes
+// share the cluster, so another one may be creating them at the same moment.
+func shippedRoles(t *testing.T, admin *Postgres) {
+	t.Helper()
+	for _, role := range []string{"arkism_init", "arkism_app"} {
+		schemaExec(t, admin, "DO $$ BEGIN CREATE ROLE "+role+" LOGIN NOSUPERUSER NOBYPASSRLS; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")
+	}
 }
 
 // pgCollection returns every row of one collection, for tests that read back

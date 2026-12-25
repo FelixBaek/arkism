@@ -156,20 +156,22 @@ func (p *Postgres) maintenanceSnapshot(ctx context.Context) (view *Postgres, rol
 	return &Postgres{pool: p.pool, tx: tx}, rollback, nil
 }
 
-// disableSnapshotRowSecurity lets a privileged role read every scope inside
-// the snapshot transaction.
+// disableSnapshotRowSecurity lets the snapshot transaction read every scope, and refuses a role
+// that would get a partial copy. The row policies admit every row for arkism_init, which may not
+// switch them off; a superuser or bypassing role skips them.
 func disableSnapshotRowSecurity(ctx context.Context, tx pgx.Tx) error {
-	var privileged bool
-	if err := tx.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user`).Scan(&privileged); err != nil {
+	if err := requireOwnerConnection(ctx, tx); err != nil {
+		return err
+	}
+	var bypasses bool
+	if err := tx.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user`).Scan(&bypasses); err != nil {
 		return pgErr(err)
 	}
-	if !privileged {
-		return ErrDenied
+	if !bypasses {
+		return nil
 	}
-	if _, err := tx.Exec(ctx, `SET LOCAL row_security=off`); err != nil {
-		return pgErr(err)
-	}
-	return nil
+	_, err := tx.Exec(ctx, `SET LOCAL row_security=off`)
+	return pgErr(err)
 }
 
 func restoredRecoverySnapshot(out RecoverySnapshot, causes bool, manifest []byte, replayKeys map[string]string) RestoredRecoverySnapshot {
@@ -214,7 +216,8 @@ func (p *Postgres) recoverySnapshotManifest(ctx context.Context, restored bool) 
 // snapshotRecoveryScope appends one scope's ledger and privacy evidence to out
 // and returns the byte budget spent so far.
 func (p *Postgres) snapshotRecoveryScope(ctx context.Context, scope Scope, restored, causes bool, out *RecoverySnapshot, replayKeys map[string]string, budget int) (int, error) {
-	ledger, err := buildDeletionLedger(ctx, p, scope, 2, func(string, string) error { return nil })
+	// The review of receipt causes compares single rows and stays with one page.
+	ledger, err := buildDeletionLedger(ctx, p, scope, 2, !causes, func(string, string) error { return nil })
 	if err != nil {
 		return budget, err
 	}
@@ -236,11 +239,12 @@ func (p *Postgres) snapshotRecoveryScope(ctx context.Context, scope Scope, resto
 }
 
 func (p *Postgres) snapshotPrivacyEvidence(ctx context.Context, scope Scope, ledger DeletionLedger, restored, causes bool, out *RecoverySnapshot, replayKeys map[string]string, budget int) (int, error) {
-	rows, err := p.RecoveryPrivacyRecords(ctx, scope)
-	if err != nil {
-		return budget, err
-	}
+	read := func(after string) ([]Record, error) { return p.RecoveryPrivacyRecords(ctx, scope, after) }
 	if causes {
+		rows, err := read("")
+		if err != nil {
+			return budget, err
+		}
 		item, err := recoveryReceiptCauses(ctx, p, scope, ledger, rows)
 		if err != nil {
 			return budget, err
@@ -255,11 +259,16 @@ func (p *Postgres) snapshotPrivacyEvidence(ctx context.Context, scope Scope, led
 		}
 		*out.ReceiptCauses = append(*out.ReceiptCauses, item)
 	}
-	for _, row := range rows {
-		pd := row.PrivacyDeletion
-		if restored && pd != nil && pd.RequesterType == "human" && pd.RetentionPolicyRef == "external_backup_default_v1" && restoreReplayKeyPattern.MatchString(pd.IdempotencyKey) {
-			replayKeys[row.ID] = ContentHash(pd.IdempotencyKey)
-			budget += len(row.ID) + 70
+	if restored {
+		if err := ledgerPages(!causes, read, func(row Record) error {
+			pd := row.PrivacyDeletion
+			if pd != nil && pd.RequesterType == "human" && pd.RetentionPolicyRef == "external_backup_default_v1" && restoreReplayKeyPattern.MatchString(pd.IdempotencyKey) {
+				replayKeys[row.ID] = ContentHash(pd.IdempotencyKey)
+				budget += len(row.ID) + 70
+			}
+			return nil
+		}); err != nil {
+			return budget, err
 		}
 	}
 	if budget > recoverySnapshotByteLimit {

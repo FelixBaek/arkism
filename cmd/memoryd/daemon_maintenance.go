@@ -236,7 +236,7 @@ func runDaemonMaintenance(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 	case "ExportSnapshot", "InspectRestore":
 		return true, runDaemonSnapshot(ctx, pg, cfg, standalone)
 	case "CollectBlobs", "AdoptBlobs":
-		return true, runDaemonBlobs(ctx, pg, cfg, standalone)
+		return true, during("the stored files", runDaemonBlobs(ctx, pg, cfg, standalone), "MEMORY_WORKER_TOKEN", "MEMORY_BLOB_DIRECTORY")
 	case "ReleaseReview":
 		return true, runDaemonReleaseReview(ctx, pg)
 	case "DynamicsRepair":
@@ -283,12 +283,23 @@ func daemonDynamicsRepairRound(ctx context.Context, r daemonDynamicsRepairer, to
 }
 
 // runDaemonReleaseReview removes the restore review marker after the deletion
-// replay (guide/backup-restore.md step 5). It runs on the schema owner's connection.
+// replay (guide/backup-restore.md step 5). It runs on the schema owner's
+// connection and says the server can start only when nothing else holds it back.
 func runDaemonReleaseReview(ctx context.Context, pg *memory.Postgres) error {
-	op, cancel := context.WithTimeout(ctx, time.Minute)
+	op, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := pg.ReleaseRestoreReview(op); err != nil {
+	released := pg.ReleaseRestoreReview(op)
+	if released != nil && !errors.Is(released, memory.ErrNotFound) {
+		return released
+	}
+	if err := pg.CheckRestorePublication(op); err != nil { // its message names the next step
+		if released == nil {
+			fmt.Println("restore review released; the server stays closed for another reason")
+		}
 		return err
+	}
+	if released != nil {
+		return released
 	}
 	fmt.Println("restore review released; the API and worker can start")
 	return nil

@@ -39,9 +39,9 @@ var restoreFailureMessages = []struct {
 }{
 	{memory.ErrBlobStoreOtherDatabase, "MEMORY_BLOB_DIRECTORY is bound to another database, as after loading a dump into a new one; with every writer stopped run memoryd --adopt-restored-blobs --restored-dump <the dump file the database was loaded from> (guide/backup-restore.md, Restore step 3)"},
 	{memory.ErrRestoredBlobsPending, "MEMORY_BLOB_DIRECTORY holds restored files not yet adopted (.restore-pending); with every writer stopped run memoryd --adopt-restored-blobs (guide/backup-restore.md, Restore step 3)"},
-	{memory.ErrRecoveryWritesPaused, "database writes are paused by the recovery write gate; read it with memoryd --recovery-write-gate status --expected-storage-identity <storage identity>, then resume it with memoryd --recovery-write-gate resume --expected-storage-identity <storage identity> --expected-write-generation <generation>"},
+	{memory.ErrRecoveryWritesPaused, "database writes are paused by the recovery write gate; on the arkism_init connection read it with memoryd --recovery-write-gate status --expected-storage-identity <storage identity>, then resume it with memoryd --recovery-write-gate resume --expected-storage-identity <storage identity> --expected-write-generation <generation>"},
 	{memory.ErrRestoreReviewPending, "this restored database waits for the deletion replay review; replay deletions with memoryd --recovery, then run memoryd --release-restore-review on the arkism_init connection (guide/backup-restore.md, Restore steps 4-5)"},
-	{memory.ErrNativeRestoreReviewPending, "this restored database waits for native recovery reconciliation before it can serve (guide/backup-restore.md)"},
+	{memory.ErrNativeRestoreReviewPending, "this restored database waits for native recovery; memoryd --release-restore-review on the arkism_init connection clears that when the database holds no native dynamics records and keeps the server closed when it does (guide/backup-restore.md, Restore step 5)"},
 }
 
 func run() error {

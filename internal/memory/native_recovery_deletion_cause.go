@@ -53,7 +53,7 @@ func nativeRecoveryDeletionEvidenceTx(ctx context.Context, source, restored *Pos
 	if err := nativeRecoveryAuthoritativeDeletionsTx(ctx, source, restored, scope); err != nil {
 		return nil, err
 	}
-	rows, err := source.DeletionRecords(ctx, scope)
+	rows, err := source.DeletionRecords(ctx, scope, "")
 	if err != nil {
 		return nil, err
 	}

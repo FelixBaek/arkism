@@ -158,6 +158,18 @@ func retentionOwner(ctx context.Context, q pgQuery) (bool, error) {
 	return allowed, err
 }
 
+// requireOwnerConnection stops a command that must see every row when the connected role does not.
+func requireOwnerConnection(ctx context.Context, q pgQuery) error {
+	owner, err := retentionOwner(ctx, q)
+	if err != nil {
+		return ErrUnavailable
+	}
+	if !owner {
+		return &StoreProblem{"this command needs the schema owner's connection; set MEMORY_DATABASE_URL to the arkism_init role", ErrDenied}
+	}
+	return nil
+}
+
 // schemaOwner reports whether the connected role may change the schema: a superuser, an RLS-bypassing role, arkism_init, or the owner of the
 // arkism schema or of the database.
 func schemaOwner(ctx context.Context, q pgQuery) (bool, error) {

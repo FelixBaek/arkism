@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-func (x fakeTx) RecoveryPrivacyRecords(_ context.Context, scope Scope) ([]Record, error) {
+func (x fakeTx) RecoveryPrivacyRecords(_ context.Context, scope Scope, after string) ([]Record, error) {
 	rows := []Record{}
 	for _, row := range x.store[colJobs] {
-		if row.Scope == scope && row.Kind == privacyDeletionKind {
+		if row.Scope == scope && row.Kind == privacyDeletionKind && row.ID > after {
 			rows = append(rows, row)
 		}
 	}
@@ -203,16 +203,16 @@ func (r recoveryLedgerInterleavedRepo) Transaction(ctx context.Context, fn func(
 	})
 }
 
-func (tx recoveryLedgerInterleavedTx) DeletionRecords(ctx context.Context, scope Scope) ([]Record, error) {
-	rows, err := tx.Tx.DeletionRecords(ctx, scope)
+func (tx recoveryLedgerInterleavedTx) DeletionRecords(ctx context.Context, scope Scope, after string) ([]Record, error) {
+	rows, err := tx.Tx.DeletionRecords(ctx, scope, after)
 	if err == nil {
 		tx.afterReceipts()
 	}
 	return rows, err
 }
 
-func (tx recoveryLedgerInterleavedTx) RecoveryPrivacyRecords(ctx context.Context, scope Scope) ([]Record, error) {
-	return tx.Tx.(recoveryDeletionReader).RecoveryPrivacyRecords(ctx, scope)
+func (tx recoveryLedgerInterleavedTx) RecoveryPrivacyRecords(ctx context.Context, scope Scope, after string) ([]Record, error) {
+	return tx.Tx.(recoveryDeletionReader).RecoveryPrivacyRecords(ctx, scope, after)
 }
 
 func TestPostgresRecoveryDeletionLedgerSnapshot(t *testing.T) {
