@@ -189,7 +189,10 @@ func newSupersedeMemory(in SupersedeInput, old Record, clean CreateInput, inspec
 	if next.SourceEventID == "" && len(next.Sources) > 0 {
 		next.SourceEventID = next.Sources[0].SourceID
 	}
-	keepReach(old, &next)
+	carryOver(&old, &next)
+	if in.Sensitivity != "" { // named by the person who replaces it
+		next.Sensitivity = clean.Sensitivity
+	}
 	return next, nil
 }
 
@@ -225,6 +228,84 @@ func adoptKeptRule(ctx context.Context, tx Tx, next Record, hadRule bool, d Deci
 		return nil
 	}
 	return ruleDirective(ctx, tx, next, d)
+}
+
+// carryOver: a correction changes what a memory says, not where it is recalled, how it is labelled or when it
+// ends. What the correction does not state itself comes from the memory it corrects, so a corrected
+// project-only memory stays out of other projects. Only for a correction that becomes a memory: an active
+// memory that replaces another one keeps its own settings. Relations stay with the old text, because the new
+// one may state another; they are still in its history.
+func carryOver(old, next *Record) {
+	keepReach(*old, next)
+	next.Sensitivity = strictestSensitivity([]Record{*old, *next})
+	next.Tags = carriedTags(old.Tags, next.Tags)
+	// A date that has passed would end the correction at once, or ask for a review of what was just reviewed.
+	if next.ExpiresAt == nil && old.ExpiresAt != nil && old.ExpiresAt.After(next.UpdatedAt) {
+		next.ExpiresAt = old.ExpiresAt
+	}
+	if next.ReviewDueAt == nil && old.ReviewDueAt != nil && old.ReviewDueAt.After(next.UpdatedAt) {
+		next.ReviewDueAt = old.ReviewDueAt
+	}
+	if next.Occurred == nil || retypedDate(*old, *next) {
+		next.Occurred = old.Occurred
+	}
+	if len(next.Entities) == 0 {
+		next.Entities = slices.DeleteFunc(slices.Clone(old.Entities), func(e EntityInput) bool {
+			return mentionsName(old.Text, e.Name) && !mentionsName(next.Text, e.Name) // the correction took this name out
+		})
+	}
+	if c := copyMemoryContext(old.MemoryContext); c != nil && next.MemoryContext == nil {
+		c.ObservedAt, c.Uncertainty, c.EvidenceKind = nil, "", "agent_statement" // these describe the old statement
+		if statedByUser(*next) || next.CreatedByType == roleHuman {
+			c.EvidenceKind = "user_statement"
+		}
+		next.MemoryContext = c
+	}
+}
+
+func mentionsName(text, name string) bool {
+	return strings.Contains(strings.ToLower(text), strings.ToLower(normalizeEntityName(name)))
+}
+
+// retypedDate: next's date was read from words the old text already had, in a text a person retyped (the app's
+// edit). "어제" there is still the day before the old event, not the day before the edit.
+func retypedDate(old, next Record) bool {
+	if next.Generator == nil || next.Generator.Model != "user" || next.Occurred.Phrase == "" {
+		return false
+	}
+	w, ok := firstTimeIntent(old.Text, next.CreatedAt)
+	return ok && runeCutString(w.Phrase, 64) == next.Occurred.Phrase
+}
+
+// carriedTags adds to next the labels of old: not its capture provenance, its review marks or its rule
+// (keepRule), and not another value for a key or a repository next names itself. Plain labels next names replace
+// the old plain ones.
+func carriedTags(old, own []string) []string {
+	next := slices.Clone(own)
+	relabelled := slices.ContainsFunc(own, func(o string) bool {
+		return IsRecallLabel(o) && tagKey(o) == "" && !tagHasPrefix(o, []string{obsReviewTagPrefix, ruleTagPrefix})
+	})
+	for _, t := range old {
+		stated := slices.ContainsFunc(own, func(o string) bool { return o == t || tagKey(t) != "" && strings.HasPrefix(o, tagKey(t)) }) || relabelled && tagKey(t) == ""
+		if IsRecallLabel(t) && !stated && !tagHasPrefix(t, []string{obsReviewTagPrefix, ruleTagPrefix}) && len(next) < tagsMax {
+			next = append(next, t)
+		}
+	}
+	return next
+}
+
+// tagKey is the part of a system-made label that takes one value ("meta:team=", "repo:"), or "".
+func tagKey(tag string) string {
+	if strings.HasPrefix(tag, "meta:") {
+		key, _, _ := strings.Cut(tag, "=")
+		return key + "="
+	}
+	for _, p := range []string{"repo:", decisionStatusTagPrefix} {
+		if strings.HasPrefix(tag, p) {
+			return p
+		}
+	}
+	return ""
 }
 
 // Both callers set final states/revisions before constructing historical links.

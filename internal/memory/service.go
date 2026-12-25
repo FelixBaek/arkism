@@ -617,8 +617,12 @@ func checkProposedSkillLessons(ctx context.Context, tx Tx, r Record) error {
 	}
 	return nil
 }
+
+// tagsMax is how many tags one record holds.
+const tagsMax = 32
+
 func validTags(tags []string) bool {
-	if len(tags) > 32 {
+	if len(tags) > tagsMax {
 		return false
 	}
 	for i, tag := range tags {
@@ -1638,11 +1642,6 @@ func promoteApprovedCandidate(ctx context.Context, tx Tx, r Record, review *Cand
 			memory.Reach, memory.ReachProject, memory.ReachOrigin = review.Reach, review.ReachProject, reachOriginHuman
 		}
 	}
-	// The candidate's provisional vector serves the memory while it still describes the approved content,
-	// so approving does not pay for the same embedding twice.
-	if v := memory.Embedding; v != nil && v.ContentHash != ContentHash(recordContent(memory)) {
-		memory.Embedding = nil
-	}
 	var e error
 	var replacementRelation Record
 	if replaced != nil {
@@ -1650,6 +1649,11 @@ func promoteApprovedCandidate(ctx context.Context, tx Tx, r Record, review *Cand
 		if e != nil {
 			return Record{}, e
 		}
+	}
+	// The candidate's provisional vector serves the memory while it still describes the approved content,
+	// so approving does not pay for the same embedding twice.
+	if v := memory.Embedding; v != nil && v.ContentHash != ContentHash(recordContent(memory)) {
+		memory.Embedding = nil
 	}
 	if e = insertSourceRecord(ctx, tx, "memories", memory); e != nil {
 		return Record{}, e

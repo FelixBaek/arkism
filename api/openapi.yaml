@@ -16943,7 +16943,7 @@
     "/v1/memories/{id}/supersede": {
       "post": {
         "summary": "Replace a decision with a new or existing approved memory",
-        "description": "Human transition:memories and ContentSafe input required. Existing replacement is individually authorized, active/unexpired/approved, revision pinned and source/relation checked. Old record must be active or conflicted. New content inherits old kind; sources require spans. Same scope only; IDs outside scope are indistinguishable from missing (404). Self/mixed inputs invalid. Old status, new memory/revision, navigation references, relation, embedding job and audit commit together. Plain memories transition to superseded is rejected. No automatic backfill. New source-backed records write an internal fence on each active, unexpired source in the same transaction. Concurrent source deletion aborts stale insertion; source semantic revisions are unchanged. Conflict marking also requires live source IDs. This prevents late copies; erasure coverage is determined by the deletion job kind and reported by the source deletion status endpoint.",
+        "description": "Human transition:memories and ContentSafe input required. Existing replacement is individually authorized, active/unexpired/approved, revision pinned and source/relation checked. Old record must be active or conflicted. New content inherits old kind and keeps the old memory's reach, sensitivity, labels, end and review dates that have not passed, event date, entities and conditions, except where the request or the new text states its own; sources require spans. Same scope only; IDs outside scope are indistinguishable from missing (404). Self/mixed inputs invalid. Old status, new memory/revision, navigation references, relation, embedding job and audit commit together. Plain memories transition to superseded is rejected. No automatic backfill. New source-backed records write an internal fence on each active, unexpired source in the same transaction. Concurrent source deletion aborts stale insertion; source semantic revisions are unchanged. Conflict marking also requires live source IDs. This prevents late copies; erasure coverage is determined by the deletion job kind and reported by the source deletion status endpoint.",
         "parameters": [
           {
             "name": "id",
@@ -68425,7 +68425,7 @@
             "description": "Nonblank, at most 2000 UTF-8 bytes."
           }
         },
-        "description": "Atomic resolution of an existing candidate/memory conflict and review. Requires operation_id. keep_old requires reject; keep_both/replace_old require approve or edit_approve. All endpoints and revisions are rechecked with current per-record transition permissions; scoped service policy also applies to the existing memory kind."
+        "description": "Atomic resolution of an existing candidate/memory conflict and review. Requires operation_id. keep_old requires reject; keep_both/replace_old require approve or edit_approve. All endpoints and revisions are rechecked with current per-record transition permissions; scoped service policy also applies to the existing memory kind. With replace_old the new memory keeps the old memory's reach, sensitivity, labels, end and review dates that have not passed, event date, entities and conditions, except where the correction or this review states its own."
       },
       "CandidateEvidenceSummary": {
         "type": "object",
