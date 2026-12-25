@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from update_api_contracts import Schemas, fill_request_bodies
+from update_api_contracts import Schemas, check_request_fields, fill_request_bodies
 
 
 class RecallCandidateContractTest(unittest.TestCase):
@@ -82,6 +82,36 @@ class RequestBodyTest(unittest.TestCase):
     def test_an_unknown_required_field_fails(self):
         with self.assertRaisesRegex(ValueError, "missing from NoteInput"):
             self.fill({}, {"POST /v1/notes": ["txt"]})
+
+
+class RequestFieldTest(unittest.TestCase):
+    def check(self, note, unsent=None):
+        def struct(**fields):
+            return {"params": [], "source": "x.go", "comment": "", "type": {"kind": "struct", "fields": [
+                {"name": n, "optional": True, "comment": "", "type": t} for n, t in fields.items()]}}
+        text = {"kind": "name", "name": "string"}
+        types = {"memory.NoteInput": struct(text=text, links={"kind": "array", "slice": True, "elem": {"kind": "name", "name": "memory.Link"}}),
+                 "memory.Link": struct(url=text, title=text)}
+        doc = {"paths": {"/v1/notes": {"post": {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Note"}}}}}}},
+               "components": {"schemas": {"Note": {"type": "object", "properties": note}}}}
+        check_request_fields(doc, types, {"POST /v1/notes": "NoteInput"}, {"POST /v1/notes": unsent or {}})
+
+    def links(self, *names):
+        return {"type": "array", "items": {"type": "object", "properties": {n: {"type": "string"} for n in names}}}
+
+    def test_a_complete_body_passes(self):
+        self.check({"text": {"type": "string"}, "links": self.links("url", "title")})
+
+    def test_a_missing_field_fails_at_any_depth(self):
+        with self.assertRaisesRegex(ValueError, "POST /v1/notes: text of NoteInput is missing"):
+            self.check({"links": self.links("url", "title")})
+        with self.assertRaisesRegex(ValueError, r"links\[\]\.title of NoteInput is missing"):
+            self.check({"text": {"type": "string"}, "links": self.links("url")})
+
+    def test_an_omission_needs_a_reason_and_only_while_it_lasts(self):
+        self.check({"text": {"type": "string"}, "links": self.links("url")}, {"links[]": "ignored"})
+        with self.assertRaisesRegex(ValueError, "no longer needs"):
+            self.check({"text": {"type": "string"}, "links": self.links("url", "title")}, {"links[]": "ignored"})
 
 
 if __name__ == "__main__":

@@ -192,6 +192,72 @@ def fill_request_bodies(doc, s, requests, scopes, required):
         raise ValueError(f"request_required names routes without a request DTO: {sorted(stale)}")
 
 
+# Request fields the Go type has and a hand-written body leaves out on purpose:
+# the server refuses, ignores or overwrites them there. A path ending in [] or
+# naming an object covers what the server ignores inside it.
+UNSENT_FIELDS = {
+    "POST /v1/consultations/{id}/events": {"payload.artifacts[]": "the server sets id, source_event_id, status and partial"},
+    "POST /v1/memory-outcomes/summary": {"cursor": "refused: the summary has no pages", "limit": "refused: the summary has no pages"},
+    "POST /v1/memory/role-search": {"category": "skill routing only", "extra_candidates": "skill routing only"},
+    "POST /v1/mental-models/{id}/clear": {"action": "the path is the action"},
+    "POST /v1/search": {"extra_candidates[]": "only id, kind, name and description are read"},
+    "POST /v1/skills/route": {"extra_candidates[]": "only id, kind, name and description are read"},
+    "POST /v1/task-leases/release": {"ttl_seconds": "a release has no lifetime"},
+    "POST /v1/work-checkpoints/save": {"package.handoff": "refused: the handoff routes set it"},
+    "POST /v1/{collection}": {"classification": "the server sets by and at"},
+}
+
+
+def shape(schema, schemas):
+    """(properties, array item schema) of a schema, references and compositions included."""
+    if "$ref" in schema:
+        return shape(schemas[schema["$ref"].rsplit("/", 1)[1]], schemas)
+    fields, item = dict(schema.get("properties", {})), schema.get("items")
+    for part in schema.get("allOf", []) + schema.get("anyOf", []) + schema.get("oneOf", []):
+        more, inner = shape(part, schemas)
+        fields, item = {**more, **fields}, item or inner
+    return fields, item
+
+
+def missing_fields(want, have, wire, schemas, path="", seen=None):
+    """Paths of the Go fields in want that the described body have lacks. An
+    object described without properties takes any field, so nothing is missing."""
+    seen = set() if seen is None else seen
+    key = json.dumps([want, have], sort_keys=True)
+    if key in seen:
+        return []
+    seen.add(key)
+    (fields, item), (known, inner) = shape(want, wire), shape(have, schemas)
+    out = []
+    for name in fields if known else ():
+        at = f"{path}.{name}".lstrip(".")
+        out += missing_fields(fields[name], known[name], wire, schemas, at, seen) if name in known else [at]
+    return out + (missing_fields(item, inner, wire, schemas, path + "[]", seen) if item and inner else [])
+
+
+def check_request_fields(doc, types, requests, unsent=UNSENT_FIELDS):
+    """A hand-written body must list every field its Go type reads: the bodies are
+    closed objects, so a typed client cannot send a field that is left out."""
+    s, problems = Schemas(types), []  # its own Schemas: these must not enter the document
+    for route, name in sorted(requests.items()):
+        method, path = route.split(" ", 1)
+        op = doc["paths"].get(path, {}).get(method.lower(), {})
+        body = op.get("requestBody", {}).get("content", {}).get(JSON_MEDIA)
+        if method == "GET" or not body or "x-go-request" in op or "x-go-contract" in op:
+            continue
+        skip = unsent.get(route, {})
+        missing = missing_fields(s.named(name, "Request"), body["schema"], s.out, doc["components"]["schemas"])
+        unused = [f for f in skip if not any(covers(f, m) for m in missing)]
+        problems += [f"{route}: {m} of {name} is missing" for m in missing if not any(covers(f, m) for f in skip)]
+        problems += [f"{route}: {f} no longer needs its UNSENT_FIELDS entry" for f in unused]
+    if problems:
+        raise ValueError("request fields the SDK cannot send:\n  " + "\n  ".join(problems))
+
+
+def covers(field, path):
+    return path == field or path.startswith(field + ".")
+
+
 def build(doc, manifest, types, sources=()):
     s = Schemas(types)
     extra = wrappers(s)
@@ -217,6 +283,7 @@ def build(doc, manifest, types, sources=()):
         doc["paths"].setdefault(path, {})[method] = op
     if sources:
         fill_request_bodies(doc, s, request_types(sources), policies(sources), manifest.get("request_required", {}))
+        check_request_fields(doc, types, request_types(sources))
     schemas = doc["components"]["schemas"]
     for name in list(schemas):
         if name.startswith("Wire"):

@@ -15226,7 +15226,14 @@
         "operationId": "postV1AssistantRemember"}
     },
     "/v1/assistant/recall": {
-      "post": {"summary": "Recall active memories (search:memories)", "description": "Runs POST /v1/search with purpose answer in the credential's scope and returns {items[{id, text, kind, score, tags, created_at}], authority}.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 1000}, "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[], authority}"},
+      "post": {"summary": "Recall active memories (search:memories)", "description": "Runs POST /v1/search with purpose answer in the credential's scope and returns {items[{id, text, kind, score, tags, created_at}], authority}.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 1000}, "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+                  "saved_from": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Keeps memories saved from these agents or apps, for example [\"codex\"]."
+                  }}}}}}, "responses": {"400": {"description": "invalid_request"}, "403": {"description": "The credential lacks this action, or reaches more than one space"}, "503": {"description": "Storage unavailable"}, "200": {"description": "{items[], authority}"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -42864,7 +42871,19 @@
                   "context": {"type": "string", "maxLength": 2000, "description": "What the text is (a channel, a meeting); sent to the model next to the text, privacy-filtered, never stored as a claim."},
                   "timestamp": {"type": "string", "format": "date-time", "description": "When the text was written; relative dates are read against it in the space's default_timezone (not in the future). Default now."},
                   "strategy": {"type": "string", "pattern": "^[a-z0-9_-]{1,32}$", "description": "A named strategy of the space's extraction_strategies; default extraction_default_strategy."},
-                  "overrides": {"type": "object", "additionalProperties": false, "properties": {"extraction_mode": {"type": "string", "enum": ["", "concise", "verbose", "verbatim", "custom", "chunks"]}, "extraction_instructions": {"type": "string", "maxLength": 2000}, "extraction_mission": {"type": "string", "maxLength": 2000}, "extraction_chunk_size": {"type": "integer", "minimum": 0, "maximum": 12000, "description": "0 inherits; otherwise 500-12000 characters"}, "extract_causal": {"type": ["boolean", "null"]}}, "description": "Settings to try over the space's and the strategy's (a dry run of settings not yet saved)."},
+                  "overrides": {"type": "object", "additionalProperties": false, "properties": {"extraction_mode": {"type": "string", "enum": ["", "concise", "verbose", "verbatim", "custom", "chunks"]}, "extraction_instructions": {"type": "string", "maxLength": 2000}, "extraction_mission": {"type": "string", "maxLength": 2000}, "extraction_chunk_size": {"type": "integer", "minimum": 0, "maximum": 12000, "description": "0 inherits; otherwise 500-12000 characters"}, "extract_causal": {"type": ["boolean", "null"]},
+                      "extraction_batch_size": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000,
+                        "description": "Most chunks one provider batch carries (batch mode only); 0 inherits."
+                      },
+                      "extraction_images_per_chunk": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 64,
+                        "description": "Most image readings one chunk holds; 0 inherits."
+                      }}, "description": "Settings to try over the space's and the strategy's (a dry run of settings not yet saved)."},
                   "prompt_only": {"type": "boolean", "description": "Render the prompt for the first chunk (text optional) and call no model."}
                 }
               }
@@ -46217,6 +46236,14 @@
                   "dismiss_similar": {
                     "type": "boolean",
                     "description": "Closes the entity's merge proposals."
+                  },
+                  "summary_review": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ],
+                    "description": "Decides the entity's summary draft: approve makes it the summary (every citation must still stand), reject drops it. 409 without a draft."
                   }
                 },
                 "required": [
@@ -56599,6 +56626,283 @@
               "implementer",
               "reviewer"
             ]
+          },
+          "explain": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return each hit's 1-based rank per lane, its fused score and rerank score, plus the search-level lanes and detected time window. For debugging."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "IANA zone that time words in the query (yesterday, last week, 10월 말, 2026-W44) resolve in. Numeric dates with dots or dashes are day first (03-04-2026 is 3 April); slashed dates need `locale`. Empty means Asia/Seoul. Unknown names are rejected."
+          },
+          "locale": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The reader's language tag (en-GB, en-US, ko-KR) for callers that cannot send Accept-Language; it outranks that header. It decides the order of an ambiguous slashed date (03/04/2026) and the language of notices. A value that is not a short plain label is ignored."
+          },
+          "project_key": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "caller's project key. Only narrows results inside the Scope; empty or missing returns personal and general memories only, never project-reach ones."
+          },
+          "expand_causal": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add memories active causal links (either direction) from the top hits as the causal lane, up to graph_depth steps, at most 20. Ignored with modes, include_inactive or non-memory collections."
+          },
+          "include_graph": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add the entity_graph lane: memories that name an entity one knowledge graph relation valid now (a person's assertion or an auto relation the dream applied; either direction, evidence memory still active) away from an entity a top hit names, up to graph_depth steps, at most 20. Fused at weight 0.35, halved per further step. Ignored with modes, include_inactive or non-memory collections."
+          },
+          "query_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment time words and recency resolve against, instead of the server clock (\"yesterday\" as of that day). Year 1970-9999."
+          },
+          "graph_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 2,
+            "description": "How many steps the graph and causal lanes walk from the top hits. A step only continues from neighbours the caller can read; each further step halves the lane weight."
+          },
+          "min_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0,
+            "description": "Drop hits whose final score is below this. Fused scores are about 1/61 per lane rank-1 match (exact keyword 2x); reranked scores blend into 0..1. explain reports min_score_dropped."
+          },
+          "rerank": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "model"
+                ]
+              }
+            ],
+            "description": "false skips every reranker for this request. Omitted or true keeps the server default (on when a reranker is configured). \"model\" also lets the server model reorder the top 20 (opt-in; spends model budget, capped at 200 calls per project a day; only memories cleared for outside transfer are sent; any failure keeps the order); a space's rerank_model setting turns this on unless the request sends false. The outbound-text and usage-ledger rules still apply."
+          },
+          "prefer_observations": {
+            "type": "boolean",
+            "description": "Leave out memory hits that an approved observation in the same result was written from, so the summary stands in for its sources."
+          },
+          "expand": {
+            "type": "boolean",
+            "description": "Let the server model write up to 4 short sub-queries for a question that needs several facts; they search the same lanes as the query and join its fusion, and the result still holds at most limit items. Opt-in (omitted takes the space's recall_quality.expand): one model call per recall under operation recall_expand, needs generate:recall_expand, capped at 500 calls per project a day, only the query is sent (never with a private marker), and any failure keeps plain recall. Plain memory recall only."
+          },
+          "include": {
+            "type": "array",
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "sources",
+                "entities",
+                "source_facts",
+                "attachments"
+              ]
+            },
+            "description": "Attach to each memory hit its checked source traces with short excerpts (sources), the named entities it mentions (entities) and, on observation hits, the source memories it was written from (source_facts). See Hit.source_traces, Hit.entities and Hit.source_facts. These extras are not counted against max_chars or budget_tokens; they are bounded instead: at most 3 sources (excerpts cut to 300 characters) and 10 entities per hit, or the include_options token budgets. attachments lists the files kept with each hit's traced sources (Hit.attachments, at most 5 per source; references only, download through GET /v1/sources/{id}/artifacts/{artifact_id}); a restricted memory lists none."
+          },
+          "include_options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sources": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_tokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384
+                  },
+                  "max_tokens_per_observation": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384,
+                    "description": "source_facts only; at most max_tokens."
+                  }
+                }
+              },
+              "entities": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_tokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384
+                  },
+                  "max_tokens_per_observation": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384,
+                    "description": "source_facts only; at most max_tokens."
+                  }
+                }
+              },
+              "source_facts": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_tokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384
+                  },
+                  "max_tokens_per_observation": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16384,
+                    "description": "source_facts only; at most max_tokens."
+                  }
+                }
+              }
+            },
+            "description": "Token budgets (cl100k) per include part, each needing that part in include. sources: excerpts up to 4000 characters fill the budget, ones that do not fit are left out. entities: adds approved summaries and observations. source_facts: default 4096."
+          },
+          "lane_weights": {
+            "type": "object",
+            "maxProperties": 9,
+            "propertyNames": {
+              "enum": [
+                "exact",
+                "keyword",
+                "vector",
+                "relation",
+                "temporal",
+                "graph",
+                "causal",
+                "semantic",
+                "entity_graph"
+              ]
+            },
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 8
+            },
+            "description": "Fusion weight per lane, laid over the space's recall_lane_weights (then ARKISM_RECALL_LANE_WEIGHTS); a hit at rank r in a lane of weight w counts as rank r/w. Default 1."
+          },
+          "recency_weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2,
+            "description": "Scales how much age lowers a memory's score: 0 ignores age, 1 is the default, 2 lets a stale memory fall to nothing instead of half. Kinds that never go stale are unaffected."
+          },
+          "temporal_window": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "[from, to) for the temporal lane instead of time words read from the query: memories that happened inside rank higher; it never filters. from before to, years 1970-9999."
+          },
+          "min_scores": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "semantic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "keyword": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "reranker": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "final": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "description": "Per-stage floors, 0 off. semantic: vector-lane hits need 1 - cosine distance at least this; keyword: keyword-lane hits need this share of the query's terms (both inside their lane, before fusion); reranker: after a rerank, hits it scored lower or did not score are dropped; final: as min_score, the higher applies. explain.dropped counts each."
+          },
+          "rerank_options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "prune": {
+                "type": "boolean"
+              },
+              "dedup": {
+                "type": "boolean"
+              }
+            },
+            "description": "With rerank \"model\", in the same model call: prune drops snippets the model marks off-topic, dedup drops snippets it marks as repeating a higher one; the model's first pick is never dropped. With the space's decision_models.recall set, its decision engine does the same first in its own call (the top result is never a repeat)."
+          },
+          "conversation_context": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to packing unreviewed conversation sources in context_data after memory items and provisional candidates, under the same character and token budgets. Requires conversation capture mode and source read permission. Excluded from frozen views and external destinations. Native dynamic serving falls back to the baseline search for this option."
+          },
+          "whole_items": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to whole memory items under max_chars. Skip any item that cannot fit, including a long top-ranked unique fact, so later short facts can survive. Existing order among retained items is preserved; no quality improvement is guaranteed. Explain.dropped reports character/token budget exclusions. Native dynamic serving falls back to baseline."
+          },
+          "best_effort_lanes": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to partial success only for unavailable optional temporal/graph/causal storage reads. Degraded identifies failed lanes. Authorization, cancellation, final source checks, usage writes and errors in cleaning still fail the request. Explicitly selected base modes retain their existing contracts."
+          },
+          "aggregate_items": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to more memory items for a query that asks for every instance of something (a count, a total, or a plural or perfective which/what/where question, read from the query's shape only): up to twice limit, at most 50. Other queries, and every request without this option, return at most limit items. max_chars still bounds the item text. Native dynamic serving falls back to baseline."
+          },
+          "temporal_windows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "to": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "description": "[from, to) for the temporal lane instead of time words read from the query: memories that happened inside rank higher; it never filters. from before to, years 1970-9999."
+            },
+            "description": "Explicit disjoint or overlapping ranking windows. Union deduplicates evidence; not a filter. Mutually exclusive with temporal_window."
           }
         },
         "required": [
@@ -56738,6 +57042,56 @@
               "properties": {
                 "related_to": {
                   "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "conversation_context"
+              ],
+              "properties": {
+                "conversation_context": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "budget_tokens",
+                "token_encoding"
+              ],
+              "properties": {
+                "budget_tokens": {
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "temporal_window",
+                "temporal_windows"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "temporal_windows"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "related_to"
+                ]
+              },
+              "properties": {
+                "include_inactive": {
+                  "const": false
                 }
               }
             }
@@ -59300,6 +59654,11 @@
               }
             },
             "description": "Entities the caller states for this memory, applied literally (no similar-name matching) when the candidate is approved. type defaults to concept; a type the space does not allow is skipped. A label (type label, name key:value) must be in the space's entity_labels; labels of groups with tag true also become the candidate's tags."
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "The repository the conversation ran in (owner/name or folder name). Memories of every kind but user carry it as a repo:<name> tag, and recall leaves them out in other repositories."
           }
         }
       },
@@ -59591,6 +59950,126 @@
           },
           "conversation_order": {
             "$ref": "#/components/schemas/ConversationOrder"
+          },
+          "classification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "risk"
+            ],
+            "properties": {
+              "risk": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "risk_reasons": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              },
+              "evidence_span": {
+                "type": "string",
+                "maxLength": 8000
+              },
+              "dup_hint": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "duplicate",
+                  "contradiction",
+                  "newer_version"
+                ]
+              },
+              "verdict": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "keep",
+                      "fix",
+                      "merge",
+                      "discard"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              },
+              "semantic": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "check",
+                    "ok"
+                  ],
+                  "properties": {
+                    "check": {
+                      "type": "string",
+                      "enum": [
+                        "same_meaning",
+                        "missing_content",
+                        "no_additions"
+                      ]
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  }
+                }
+              }
+            },
+            "description": "memory_candidates only: the caller's risk judgement for the reviewer; relation needs dup_hint. The server records who made it and when."
+          },
+          "occurred": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "phrase": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "memory_candidates only: when the remembered event happened, [from, to). from must be before to and at most a year ahead."
           }
         },
         "required": [
@@ -59661,6 +60140,22 @@
           },
           "version_id": {
             "type": "string"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "stale",
+              "changed",
+              "unused",
+              "wrong",
+              "duplicate"
+            ],
+            "description": "Why a memory is removed. Only a transition of a memory to rejected accepts it."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Short note beside reason_code, without edge white space; refused without reason_code."
           }
         },
         "required": [
@@ -60091,6 +60586,11 @@
               "description": "[from, to) for the temporal lane instead of time words read from the query: memories that happened inside rank higher; it never filters. from before to, years 1970-9999."
             },
             "description": "Explicit disjoint or overlapping ranking windows. Union deduplicates evidence; not a filter. Mutually exclusive with temporal_window."
+          },
+          "project_key": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "caller's project key. Only narrows results inside the Scope; empty or missing returns personal and general memories only, never project-reach ones."
           }
         },
         "required": [
@@ -60679,6 +61179,41 @@
               "description": "[from, to) for the temporal lane instead of time words read from the query: memories that happened inside rank higher; it never filters. from before to, years 1970-9999."
             },
             "description": "Explicit disjoint or overlapping ranking windows. Union deduplicates evidence; not a filter. Mutually exclusive with temporal_window."
+          },
+          "extra_candidates": {
+            "type": "array",
+            "maxItems": 4,
+            "description": "/v1/skills/route only: the caller's own MCP servers and plugins, judged beside the skills.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(mcp|plugin)-[A-Za-z0-9@._-]{1,128}$",
+                  "description": "Starts with kind and a hyphen."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "mcp",
+                    "plugin"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              }
+            }
           }
         },
         "required": [
@@ -62806,7 +63341,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Required only for reject, nonblank, at most 2000 UTF-8 bytes."
+            "description": "Required for reject unless reason_code is given, at most 2000 UTF-8 bytes."
           },
           "reach": {
             "type": "string",
@@ -62827,6 +63362,17 @@
             "type": "boolean",
             "default": false,
             "description": "Automatic host workflow; requires service role, preventing inherited owner credentials. Existing scoped policy and source checks still apply."
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "stale",
+              "changed",
+              "unused",
+              "wrong",
+              "duplicate"
+            ],
+            "description": "Quick reason for a rejection; reject only. With it, reason may be empty."
           }
         },
         "description": ""
@@ -62928,6 +63474,17 @@
             "type": "boolean",
             "default": false,
             "description": "Automatic host workflow; requires service role, preventing inherited owner credentials. Existing scoped policy and source checks still apply."
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "stale",
+              "changed",
+              "unused",
+              "wrong",
+              "duplicate"
+            ],
+            "description": "Quick reason for a rejection; reject only. With it, reason may be empty."
           }
         }
       },
