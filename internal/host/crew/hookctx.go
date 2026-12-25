@@ -352,7 +352,7 @@ func hookContext(prompt, callerModel string, timeout time.Duration, resolver fun
 	}
 	known := []string{}
 	for _, r := range rows {
-		known = append(known, pyStr(r["handle"]))
+		known = append(known, crewHandles(r)...)
 	}
 	var data, guide []string
 	header := dataHeader
