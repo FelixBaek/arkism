@@ -642,11 +642,11 @@ export function startApp() {
       const canReview = !!state.caps?.actions?.review_list;
       void serverWatch.look(true);
       const reviewsReq = reviews.load();
-      const trashReq = loadTrash();
+      const trashReq = loadTrash(), draftsReq = skillViews.loadDrafts();
       const usageReq = appApi.request(`/v1/skills/usage?${appApi.query({ days: 60 })}`).then((r) => new Map((r.items || []).map((u) => [u.skill_id, u])), () => null);
       // Each list fails on its own and keeps its empty rows; only the memory list fails the whole load.
       const listErrors = {}, settle = (name, req, empty) => req.catch((e) => { listErrors[name] = loadFailure(e); return empty; });
-      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash] = await Promise.all([
+      const [memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crewItems, providers, skillUse, reviewItems, skillTrash, skillDrafts] = await Promise.all([
         memoryPaging.memoryPages.load(memoryPaging.memoryKey()),
         canReview ? settle("candidates", collectionPaging.read("candidates"), []) : [],
         canReview ? settle("conflicted", collectionPaging.read("conflicted"), []) : [],
@@ -658,11 +658,11 @@ export function startApp() {
         settle("designSystems", appApi.request(`/v1/design_systems?${appApi.query()}`).then((r) => r.items || [], (e) => (e?.status === 404 ? null : Promise.reject(e))), []),
         toolViews.loadTools(),
         settle("crew", crew.load(), []),
-        models.load(), usageReq, reviewsReq, trashReq
+        models.load(), usageReq, reviewsReq, trashReq, draftsReq
       ]);
       if (g !== state.connection.generation) return;
       skillDataOwner = loadingSkillsFor;
-      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash };
+      state.data = { memories, candidates, conflicted, pairs, maintenance, skills, prompts, designSystems, tools, crew: crewItems, providers, skillUse, reviews: reviewItems, skillTrash, skillDrafts };
       window.ArkismPerf?.note("load.all", performance.now() - t0, memories.length);
       void memoryPaging.hydrateMaintenance(g);
       state.loading = false;
@@ -746,7 +746,7 @@ export function startApp() {
 
   const syncVisible = createVisibleSync({
     state, memoryPaging, collectionPaging, catalogQuery, request: appApi.request, query: appApi.query,
-    loadTools: () => toolViews.loadTools(), loadUsage, loadPairs: () => loadPairs(), render,
+    loadTools: () => toolViews.loadTools(), loadDrafts: () => skillViews.loadDrafts(), loadUsage, loadPairs: () => loadPairs(), render,
     get digests() { return digests; },
     panels: () => ({ relations, traits, reflections }),
     invalidateVersions: () => { versionsLoading = -1; }
@@ -770,7 +770,7 @@ export function startApp() {
   const views = {
     todo: { title: () => todoTitle(), count: () => todoCount() },
     memories: { title: () => memoryList.memTitle()[0], sub: () => memoryList.memTitle()[1], count: () => memoryList.memTitle()[2] },
-    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id))?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || "스킬"),
+    skills: { title: () => (state.skillPage?.kind === "improve" ? `${(catalogQuery.record(`skill:${state.skillPage.id}`) || state.data.skills.find((x) => x.id === state.skillPage.id) || state.skillPage.skill)?.name || "스킬"} 개선하기` : { install: "GitHub에서 스킬 설치" }[state.skillPage?.kind] || "스킬"),
       sub: () => ({ improve: "개선안 만들기 → 기존 버전과 비교 → 검토·승인 → 실제 작업에 시험 적용 순서로 진행해요.",
         install: "저장소 주소를 넣으면 안에 있는 스킬을 보여 줘요. 받은 파일은 실행하지 않아요." }[state.skillPage?.kind] || "에이전트가 일할 때 꺼내 쓰는 작업 방법이에요.") },
     design: { title: "디자인 시스템", sub: () => "앱·메일·웹·문서에 쓰는 색·글꼴·규칙 모음이에요. 하나를 고르면 오른쪽에서 자세히 볼 수 있어요." },
@@ -1250,6 +1250,8 @@ export function startApp() {
     if (extractor && !homeStart.fresh()) items.push(extractor);
     const lists = failedListsItem();
     if (lists) items.push(lists);
+    const drafts = skillViews.draftsTodo();
+    if (drafts) items.push(drafts);
     // a count still loading or partial keeps its row; a failed one is not a to-do (불러오지 못한 목록 names a failed list, #186)
     return items.filter((t) => t.state !== "failed" && (t.n === null || t.n > 0)).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
   }

@@ -7615,7 +7615,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "에이전트가 지금 쓰는 버전이에요.": "This is the version agents use now.",
   "에이전트가 받지 않는 버전이에요.": "Agents do not get this version.",
   "비교 평가로 가기": "Go to the comparison eval",
-  "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "It could not be finished. The version or the check may have changed in the meantime." });
+  "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "It could not be finished. The version or the check may have changed in the meantime.",
+  "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Agents keep using the current version until you approve it",
+  "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Agents keep using the current version until you approve it.",
+  "스킬 새 버전": "New skill version",
+  "새 버전이 기다려요": "A new version is waiting" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7695,7 +7699,9 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "그 밖에 {0}개가 더 있어요.": "And {0} more.",
   "Arkism이 내용을 볼 수 없는 파일이 있어요: {0}": "Arkism cannot see what is in these files: {0}",
   "예전 버전 {0}, 다시 쓸까요?": "Use the earlier version {0} again?",
-  "버전 {0} · 사용 중": "Version {0} · in use" });
+  "버전 {0} · 사용 중": "Version {0} · in use",
+  "스킬 새 버전 {0}개 확인": "Review {0} new skill versions",
+  "스킬 새 버전 확인: {0}": "Review the new version of {0}" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

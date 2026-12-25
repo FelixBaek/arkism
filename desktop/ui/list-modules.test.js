@@ -84,7 +84,7 @@ function syncFixture(over = {}) {
     collectionPaging: { read: async (key, refresh) => { calls.push(["read", key, refresh]); return [{ id: key }]; } },
     request: async (path) => { calls.push(["request", path]); return path.startsWith("/v1/providers") ? { providers: [{ id: "p" }] } : { items: [{ id: path, skill_id: "s" }] }; },
     query: (o) => new URLSearchParams(o || {}).toString(),
-    loadTools: async () => ({ fresh: true }), loadUsage: (g) => calls.push(["usage", g]), loadPairs: async () => { calls.push(["pairs"]); return [{ p: { id: "r" } }]; },
+    loadTools: async () => ({ fresh: true }), loadDrafts: async () => [{ id: "v2", skill_id: "s" }], loadUsage: (g) => calls.push(["usage", g]), loadPairs: async () => { calls.push(["pairs"]); return [{ p: { id: "r" } }]; },
     render: (reset) => calls.push(["render", reset]), invalidateVersions: () => calls.push(["invalidate"]),
     panels: () => ({}), digests: { refresh: () => calls.push(["digests"]) },
     ...over.deps
@@ -141,6 +141,7 @@ test("visible sync reads skills, tools, settings and simple lists for their own 
   const { createVisibleSync } = await import("./modules/visibleSync.mjs");
   for (const [view, extra, key, want] of [
     ["skills", {}, "skillUse", (v) => v instanceof Map && v.get("s")],
+    ["skills", {}, "skillDrafts", (v) => v[0].id === "v2"],
     ["tools", {}, "tools", (v) => v.fresh],
     ["settings", { settingsTab: "agents" }, "providers", (v) => v[0].id === "p"],
     ["crew", {}, "crew", (v) => v[0].id === "/v1/crew?"],

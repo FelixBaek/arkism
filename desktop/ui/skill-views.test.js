@@ -623,6 +623,42 @@ test("improve pages walk the four steps and their side text", async () => {
   assert.equal(s.doc.querySelectorAll(".detail").at(-1).heading, "개선하기");
 });
 
+test("waiting versions: the newest usable one per skill, a row for 검토 and a card in the skill's detail, all opening the review", async () => {
+  const at = (id, skill_id, more = {}) => ({ id, skill_id, name: skill_id, source_path: `${skill_id}/SKILL.md`, ...more });
+  const s = await views({ skills: [SK("a")], handler: (path) => path.startsWith("/v1/skill-drafts") ? { items: [at("a3", "a"), at("a2", "a"), at("b2", "b", { stale: true }), at("c2", "c")] } : {} });
+  s.state.caps = { role: "agent" };
+  assert.deepEqual(await s.v.loadDrafts(), []);
+  assert.equal(s.calls.length, 0, "only a person is asked");
+  assert.equal(s.v.draftsTodo(), null);
+  s.state.caps = { role: "human" };
+  s.state.data.skillDrafts = await s.v.loadDrafts();
+  assert.deepEqual(s.state.data.skillDrafts.map((d) => d.id), ["a3", "c2"]);
+  const two = s.v.draftsTodo(), list = s.h.el("div");
+  assert.equal(two.n, 2);
+  assert.equal(two.run, undefined, "with several the person picks one");
+  two.detail(list);
+  list.querySelectorAll("button")[1].click(); // c is past the loaded page of the skill list
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "c", step: 2, version: "c2", from: "todo", skill: { id: "c", name: "c", source_path: "c/SKILL.md", status: "active" } });
+  s.v.renderSkills();
+  assert.equal(s.doc.querySelector("#table .review-review").version, "c2");
+  assert.equal(s.doc.querySelector(".page-back").textContent, "검토");
+  s.doc.querySelector(".page-back").click();
+  assert.deepEqual(s.log.at(-1), ["go", "todo"]);
+  s.state.data.skillDrafts.pop();
+  s.v.draftsTodo().run();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3", from: "todo" });
+  // the skill's own detail
+  await s.v.skillDetailV4(SK("a"));
+  const detail = s.doc.querySelectorAll(".detail").at(-1);
+  assert.match(detail.textContent, /새 버전이 기다려요/);
+  btn(detail, "검토하기").click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3" });
+  await s.v.skillDetailV4(SK("b"));
+  assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, /새 버전이 기다려요/);
+  s.deps.request = async () => { throw new Error("offline"); };
+  assert.equal(await s.v.loadDrafts(), null, "a failed read is not an empty list");
+});
+
 test("a skill page keeps the version it was opened with, and its right column cannot be closed", async () => {
   const s = await views({ skills: [SK("a")] });
   const app = s.doc.querySelector("#app"); app.classList.add("detail-open");

@@ -6320,7 +6320,11 @@
  "에이전트가 지금 쓰는 버전이에요.": "Đây là phiên bản agent đang dùng.",
  "에이전트가 받지 않는 버전이에요.": "Agent không nhận phiên bản này.",
  "비교 평가로 가기": "Đến đánh giá so sánh",
- "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Chưa hoàn tất được. Phiên bản hoặc kết quả kiểm tra có thể đã thay đổi trong lúc đó."
+ "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Chưa hoàn tất được. Phiên bản hoặc kết quả kiểm tra có thể đã thay đổi trong lúc đó.",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Trước khi bạn duyệt, agent vẫn dùng phiên bản hiện tại",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Trước khi bạn duyệt, agent vẫn dùng phiên bản hiện tại.",
+ "스킬 새 버전": "Phiên bản kỹ năng mới",
+ "새 버전이 기다려요": "Có phiên bản mới đang chờ"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7548,7 +7552,9 @@
  "그 밖에 {0}개가 더 있어요.": "Và {0} mục nữa.",
  "Arkism이 내용을 볼 수 없는 파일이 있어요: {0}": "Arkism không xem được nội dung các tệp này: {0}",
  "예전 버전 {0}, 다시 쓸까요?": "Dùng lại phiên bản cũ {0}?",
- "버전 {0} · 사용 중": "Phiên bản {0} · đang dùng"
+ "버전 {0} · 사용 중": "Phiên bản {0} · đang dùng",
+ "스킬 새 버전 {0}개 확인": "Xem {0} phiên bản kỹ năng mới",
+ "스킬 새 버전 확인: {0}": "Xem phiên bản mới của {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

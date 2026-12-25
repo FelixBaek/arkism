@@ -6320,7 +6320,11 @@
  "에이전트가 지금 쓰는 버전이에요.": "Esta é a versão que os agentes usam agora.",
  "에이전트가 받지 않는 버전이에요.": "Os agentes não recebem esta versão.",
  "비교 평가로 가기": "Ir para a avaliação comparativa",
- "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Não foi possível concluir. A versão ou a verificação pode ter mudado nesse meio-tempo."
+ "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Não foi possível concluir. A versão ou a verificação pode ter mudado nesse meio-tempo.",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Até você aprovar, os agentes continuam usando a versão atual",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Até você aprovar, os agentes continuam usando a versão atual.",
+ "스킬 새 버전": "Nova versão de skill",
+ "새 버전이 기다려요": "Há uma nova versão esperando"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7548,7 +7552,9 @@
  "그 밖에 {0}개가 더 있어요.": "E mais {0}.",
  "Arkism이 내용을 볼 수 없는 파일이 있어요: {0}": "O Arkism não consegue ver o conteúdo destes arquivos: {0}",
  "예전 버전 {0}, 다시 쓸까요?": "Usar de novo a versão anterior {0}?",
- "버전 {0} · 사용 중": "Versão {0} · em uso"
+ "버전 {0} · 사용 중": "Versão {0} · em uso",
+ "스킬 새 버전 {0}개 확인": "Revisar {0} novas versões de skills",
+ "스킬 새 버전 확인: {0}": "Revisar a nova versão de {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

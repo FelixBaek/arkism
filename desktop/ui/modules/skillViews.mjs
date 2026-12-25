@@ -266,6 +266,40 @@ export function createSkillViews(deps) {
     deps.render();
   }
 
+  // ---- 스킬 새 버전: versions that came from a sync or from lessons and wait for a person. Agents keep the version in use.
+  // The newest one of each skill; the server says which can no longer be applied. null: not known (keep what is on screen).
+  async function loadDrafts() {
+    if (deps.state.caps?.role !== "human") return [];
+    const rows = await deps.request(`/v1/skill-drafts?${deps.query()}`).then((r) => r.items || [], () => null);
+    const seen = new Set();
+    return rows && rows.filter((d) => !d.stale && !seen.has(d.skill_id) && seen.add(d.skill_id));
+  }
+  const drafts = () => deps.state.data.skillDrafts || [];
+  // Where the change is shown and decided. from: the view its ← goes back to; skill: what is known of one the list has not loaded.
+  function openDraft(d, from) {
+    const known = deps.catalogQuery.record(`skill:${d.skill_id}`) || deps.state.data.skills.some((x) => x.id === d.skill_id);
+    if (deps.state.view !== "skills") deps.go("skills");
+    openSkillPage({ ...improvePage(d.skill_id, 2, d.id), ...(from && { from }), ...(!known && { skill: { id: d.skill_id, name: d.name, source_path: d.source_path, status: "active" } }) });
+  }
+  // The row in 검토; null when nothing waits.
+  function draftsTodo() {
+    const list = drafts(), open = (d) => openDraft(d, "todo");
+    if (!list.length) return null;
+    const title = list.length > 1 ? `스킬 새 버전 ${list.length}개 확인` : `스킬 새 버전 확인: ${list[0].name}`, sub = "승인하기 전에는 에이전트가 지금 버전을 계속 써요";
+    return { id: "drafts", n: list.length, icon: "puzzle-piece", label: "스킬 새 버전", title, sub, action: "검토하기", ...(list.length === 1 && { run: () => open(list[0]) }), preview: list.map((d) => d.name),
+      detail: (body) => {
+        const head = deps.el("div", "home-sum-head");
+        head.append(deps.raw(deps.el("h2", "", title)), deps.el("p", "meta", sub));
+        body.append(head, ...list.map((d) => draftCard(d.name, deps.ago(d.created_at), () => open(d))));
+      } };
+  }
+  function draftCard(title, text, onOpen) {
+    const card = deps.el("div", "v4s-attn small"), t = deps.el("div", "v4s-attn-text");
+    t.append(deps.raw(deps.el("strong", "", title)), deps.el("p", "", text));
+    card.append(t, deps.button("검토하기", "primary", null, onOpen));
+    return card;
+  }
+
   // After a keyboard jump into a skill page, focus its heading so the reader stays in the new screen.
   function focusPage() {
     const h = deps.$("#table h2") || deps.$("#table button");
@@ -653,6 +687,8 @@ export function createSkillViews(deps) {
     top.append(deps.skillImprove.status(sk, openBetter));
     const parts = [top];
     if (warning) parts.push(warning);
+    const draft = sk.status !== "deprecated" && drafts().find((d) => d.skill_id === sk.id);
+    if (draft) parts.push(draftCard("새 버전이 기다려요", "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
@@ -1016,11 +1052,11 @@ export function createSkillViews(deps) {
     deps.$("#chips").classList.remove("v4s-cats");
     const table = deps.$("#table");
     table.className = "v4s-wrap v4s-page";
-    deps.pageBack("스킬", () => deps.go("skills"));
+    deps.pageBack(p.from === "todo" ? "검토" : "스킬", () => deps.go(p.from || "skills"));
     const key = skillPageKey();
     const fresh = !skillPageCache || skillPageCache.key !== key;
     if (p.kind === "improve" || p.kind === "better") {
-      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id) || (p.name ? { id: p.id, name: p.name } : null); // named: made a moment ago
+      const sk = deps.catalogQuery.record(`skill:${p.id}`) || deps.state.data.skills.find((x) => x.id === p.id) || p.skill;
       if (!sk) { deps.state.skillPage = null; return renderSkills(); }
       if (fresh) {
         const side = deps.el("div", "v4s-side");
@@ -1037,8 +1073,8 @@ export function createSkillViews(deps) {
   // The step's module fills the right panel (side.box) with its live status and actions, and may add a second card (side.extra).
   // version: the version the page is about; without it the steps take the newest one.
   const improvePage = (id, step, version) => ({ kind: "improve", id, step, ...(version && { version }) });
-  function improveMain(sk, { step, version }, box) {
-    const open = (i) => openSkillPage(improvePage(sk.id, i, version));
+  function improveMain(sk, page, box) {
+    const { step, version } = page, open = (i) => openSkillPage({ ...page, step: i });
     const wrap = deps.el("div", "v4s-improve");
     const steps = deps.el("ol", "v4s-steps");
     IMPROVE_STEPS.forEach(([label], i) => {
@@ -1166,7 +1202,9 @@ export function createSkillViews(deps) {
   const AGENT_SYNC = { claude_code: "서버의 ~/.claude.json을 1분마다 읽어요", codex: "서버의 codex mcp list를 1분마다 읽어요" };
 
   return {
+    get draftsTodo() { return draftsTodo; },
     get findingText() { return findingText; },
+    get loadDrafts() { return loadDrafts; },
     get AGENT_SYNC() { return AGENT_SYNC; },
     get allowed() { return allowed; },
     get compatOf() { return compatOf; },

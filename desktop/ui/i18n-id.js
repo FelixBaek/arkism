@@ -6320,7 +6320,11 @@
  "에이전트가 지금 쓰는 버전이에요.": "Ini versi yang sedang dipakai agen.",
  "에이전트가 받지 않는 버전이에요.": "Agen tidak menerima versi ini.",
  "비교 평가로 가기": "Buka evaluasi perbandingan",
- "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Tidak bisa diselesaikan. Versi atau hasil pemeriksaan mungkin sudah berubah."
+ "끝내지 못했어요. 그사이 버전이나 검사 결과가 바뀌었을 수 있어요.": "Tidak bisa diselesaikan. Versi atau hasil pemeriksaan mungkin sudah berubah.",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Sebelum disetujui, agen tetap memakai versi sekarang",
+ "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Sebelum disetujui, agen tetap memakai versi sekarang.",
+ "스킬 새 버전": "Versi baru skill",
+ "새 버전이 기다려요": "Ada versi baru yang menunggu"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7548,7 +7552,9 @@
  "그 밖에 {0}개가 더 있어요.": "Dan {0} lagi.",
  "Arkism이 내용을 볼 수 없는 파일이 있어요: {0}": "Arkism tidak bisa melihat isi berkas ini: {0}",
  "예전 버전 {0}, 다시 쓸까요?": "Pakai lagi versi lama {0}?",
- "버전 {0} · 사용 중": "Versi {0} · dipakai"
+ "버전 {0} · 사용 중": "Versi {0} · dipakai",
+ "스킬 새 버전 {0}개 확인": "Tinjau {0} versi baru skill",
+ "스킬 새 버전 확인: {0}": "Tinjau versi baru {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

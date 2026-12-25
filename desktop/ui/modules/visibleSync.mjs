@@ -31,6 +31,7 @@ export function createVisibleSync(deps) {
     if (["todo", "skills"].includes(view)) {
       for (const key of ["skills", "skillTrash"]) add(key, collectionPaging.read(key, true));
       add("skillUse", items("/v1/skills/usage", { days: 60 }).then(rows => new Map(rows.map(row => [row.skill_id, row]))));
+      add("skillDrafts", deps.loadDrafts());
     }
     if (["todo", "skills", "tools"].includes(view)) add("tools", deps.loadTools());
     const lists = { crew: ["crew", "/v1/crew"], images: ["prompts", "/v1/prompts"], design: ["designSystems", "/v1/design_systems"] };
