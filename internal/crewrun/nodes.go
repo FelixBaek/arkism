@@ -56,7 +56,8 @@ import (
 //	           (e.g. "bwrap --ro-bind / / --dev /dev --bind {dir} {dir} --unshare-net") is put in front.
 //	           An output object with a bool "ok" takes port "pass" or "fail"; without an "ok" it takes a "pass" line.
 //	http       method (default GET, POST when body is set), url, headers ("Name: value" lines), body
-//	           (templates), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
+//	           (templates; in a JSON body write a text as "{{in.output}}", its quotes and line breaks are
+//	           escaped), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
@@ -132,7 +133,7 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		out, err := e.runCode(ctx, c, input)
 		return result{out: out, port: x.codePort(n.ID, out)}, err
 	case "http":
-		out, err := e.runHTTP(ctx, c, input)
+		out, err := e.runHTTP(ctx, x, c, input)
 		return result{out: out}, err
 	case "github":
 		out, err := e.runGitHub(ctx, c, input)
@@ -226,7 +227,8 @@ var sharedRe = regexp.MustCompile(`\{\{\s*((?:nodes|trigger)(?:\.[^}\s]+)?)\s*\}
 // sharedSkip are the config keys shared state never fills: the condition reads only
 // its input, and code or control keys must not take text from outside (a trigger
 // body pasted into a sh script runs as code; code reads its input on stdin).
-var sharedSkip = map[string]bool{"expr": true, "code": true, "lang": true, "access": true, "key": true, "timeout": true}
+// An HTTP body is filled where its quotes are known (fillBody).
+var sharedSkip = map[string]bool{"expr": true, "code": true, "lang": true, "access": true, "key": true, "timeout": true, "body": true}
 
 // shared fills {{trigger…}} and {{nodes.<id>…}} in every config value but sharedSkip.
 func (x *runExec) shared(c map[string]string) map[string]string {
@@ -278,6 +280,42 @@ func (x *runExec) fill(tpl string, input any) string {
 		}
 		return render(m, input)
 	})
+}
+
+// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes that would break the quoted text is
+// escaped; every other value goes in as it is.
+func (x *runExec) fillBody(tpl string, input any) string {
+	var body, empty strings.Builder // empty: the template without the values
+	quoted, end := false, 0
+	for _, at := range fillRe.FindAllStringIndex(tpl, -1) {
+		text, value, none := tpl[end:at[0]], x.fill(tpl[at[0]:at[1]], input), "0"
+		for i := 0; i < len(text); i++ {
+			if quoted && text[i] == '\\' {
+				i++
+			} else if text[i] == '"' {
+				quoted = !quoted
+			}
+		}
+		if quoted {
+			value, none = quotable(value), ""
+		}
+		body.WriteString(text + value)
+		empty.WriteString(text + none)
+		end = at[1]
+	}
+	if !json.Valid([]byte(empty.String() + tpl[end:])) {
+		return x.fill(tpl, input)
+	}
+	return body.String() + tpl[end:]
+}
+
+// quotable is a text as it can stand between quotes in JSON. One that already can (escaped by hand) stays as it is.
+func quotable(s string) string {
+	if json.Valid([]byte(`"` + s + `"`)) {
+		return s
+	}
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
 }
 
 var tmplRe = regexp.MustCompile(`\{\{\s*(input|in(?:\.[^}\s]+)?)\s*\}\}`)
@@ -1007,13 +1045,13 @@ func readLimited(r io.Reader) ([]byte, error) {
 	return b, nil
 }
 
-func (e *Engine) runHTTP(ctx context.Context, c map[string]string, input any) (any, error) {
+func (e *Engine) runHTTP(ctx context.Context, x *runExec, c map[string]string, input any) (any, error) {
 	raw := render(c["url"], input)
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil, failf("bad_config", "url must be http(s)")
 	}
-	body := render(c["body"], input)
+	body := x.fillBody(c["body"], input)
 	method := strings.ToUpper(strings.TrimSpace(c["method"]))
 	if method == "" {
 		method = "GET"
