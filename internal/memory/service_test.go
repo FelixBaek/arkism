@@ -509,6 +509,21 @@ type fixture struct {
 	human, human2, agent, work string
 }
 
+// editRecord changes one stored record as another writer would.
+func (f *fixture) editRecord(col, id string, change func(*Record)) Record {
+	f.t.Helper()
+	r, err := f.repo.Get(testCtx, col, scopeA, id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	change(&r)
+	r.Revision++
+	if err := f.repo.Replace(testCtx, col, r, r.Revision-1); err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{
