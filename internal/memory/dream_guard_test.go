@@ -429,6 +429,43 @@ func TestDreamPairProposalLeavesPersonsMemory(t *testing.T) {
 	s.expect(t, "pair", map[string]map[string]string{colMemories: {retire.ID: "active", keep.ID: "active"}})
 }
 
+// A proposal about a memory that changed since can be answered by nobody: the next run closes it, whoever it was
+// for, and the same question may be asked again about the memory as it is now.
+func TestDreamClosesOutdatedProposals(t *testing.T) {
+	s := newDreamSeed(t, nil)
+	f := s.f
+	propose := func(p MaintenanceProposal) Record {
+		t.Helper()
+		r, err := f.svc.ProposeMaintenance(testCtx, f.human, MaintenanceInput{Scope: scopeA, Proposal: p})
+		if err != nil || r.Status != maintenanceOpen {
+			t.Fatal(r.Status, err)
+		}
+		return r
+	}
+	ref := func(r Record) Ref { return Ref{Collection: colMemories, ID: r.ID, Revision: r.Revision} }
+	pair := func(keep, retire Record) MaintenanceProposal {
+		return MaintenanceProposal{Type: "duplicate", Reason: "same_meaning", Keep: ref(keep), Retire: ref(retire)}
+	}
+	doubt := func(m Record) MaintenanceProposal {
+		r := ref(m)
+		return MaintenanceProposal{Type: invalidationType, Reason: "outdated", Memory: &r}
+	}
+	a, b, c, d := f.activeMemory("tests run on Linux"), f.activeMemory("the tests run on Linux"), f.activeMemory("builds take two minutes"), f.activeMemory("logs are kept for a week")
+	moved, gone, stands := propose(pair(a, b)), propose(doubt(c)), propose(doubt(d))
+	change := propose(MaintenanceProposal{Type: changeType, Reason: "space_create", Change: &ChangeRequest{Action: "space_create", Params: []byte(`{"project_id":"side"}`)}})
+	b = dreamPatch(t, f, colMemories, b.ID, func(r *Record) { r.Tags = append(r.Tags, "edited") })
+	dreamPatch(t, f, colMemories, c.ID, func(r *Record) { r.Status = "rejected" })
+	run, ctx := s.testDreamer("dream-run-outdated")
+	if err := run.maintenance(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.expect(t, "outdated", map[string]map[string]string{colMaintenance: {moved.ID: maintenanceStale, gone.ID: maintenanceStale, stands.ID: maintenanceOpen, change.ID: maintenanceOpen},
+		colMemories: {a.ID: "active", b.ID: "active", c.ID: "rejected", d.ID: "active"}})
+	if again := propose(pair(a, b)); again.ID != moved.ID || again.Duplicate {
+		t.Fatal("the pair cannot be proposed again", again.ID, again.Duplicate)
+	}
+}
+
 // The paraphrase merge never sees a memory a person wrote, so a model's text never supersedes it.
 func TestDreamMergeLeavesPersonsMemoryOut(t *testing.T) {
 	s := newDreamModelSeed(t, nil)
