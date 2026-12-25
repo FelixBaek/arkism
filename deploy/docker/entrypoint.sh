@@ -179,7 +179,7 @@ memoryd)
 	shift
 	wait_db
 	role=init
-	case " $* " in "  " | *-listen* | *"-recovery "* | *"-worker "* | *-consolidate* | *-privacy-backup-expiry*) role=app ;; esac
+	case " $* " in "  " | *-listen* | *" -recovery "* | *" --recovery "* | *"-worker "* | *-consolidate* | *-privacy-backup-expiry*) role=app ;; esac
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url "arkism_$role" "$(cat "$SECRETS/$role.pass")")" \
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
 		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd "$@"

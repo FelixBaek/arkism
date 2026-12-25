@@ -379,8 +379,8 @@ func shippedEntrypoint(t *testing.T, args ...string) string {
 // A maintenance command gets the settings of the server, as the role that may run it.
 func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
 	for flags, role := range map[string]string{
-		"--privacy-backup-expiry 2026-10-01T00:00:00Z": "app", "--recovery --listen 127.0.0.1:8092": "app", "": "app",
-		"--adopt-restored-blobs": "init", "--recovery-write-gate status": "init",
+		"--privacy-backup-expiry 2026-10-01T00:00:00Z": "app", "--recovery --listen 127.0.0.1:8092": "app", "": "app", "--recovery": "app", "-recovery -worker": "app",
+		"--adopt-restored-blobs": "init", "--recovery-write-gate status": "init", "--inspect-restored-recovery": "init", "--export-recovery-snapshot": "init",
 	} {
 		want := "postgres://arkism_" + role + ":" + role + "-pass@db:5432/arkism?sslmode=disable archive-key worker-token /var/lib/arkism/blobs [" + flags + "]\n"
 		if out := shippedEntrypoint(t, append([]string{"memoryd"}, strings.Fields(flags)...)...); out != want {
