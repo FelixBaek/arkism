@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -936,10 +937,11 @@ func (m *Manager) startAssist(b *bot, ps pendingStart) error {
 	if err != nil {
 		return err
 	}
-	if out["duplicate"] == true {
+	id := str(out["id"])
+	if slices.ContainsFunc(m.st.Jobs, func(j job) bool { return j.ID == id }) {
 		return nil // this message came twice; its question is followed already
 	}
-	m.st.Jobs = append(m.st.Jobs, job{Kind: "assist", ID: str(out["id"]), BotID: b.cfg.ID, ChannelID: ps.threadID, Who: str(c["name"]), Since: m.now()})
+	m.st.Jobs = append(m.st.Jobs, job{Kind: "assist", ID: id, BotID: b.cfg.ID, ChannelID: ps.threadID, Who: str(c["name"]), Since: m.now()})
 	m.send(b, ps.threadID, Out{Content: "**" + str(c["name"]) + "** · 질문을 전했어요. 답이 오면 여기에 올릴게요."})
 	return nil
 }

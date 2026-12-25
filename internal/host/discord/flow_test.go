@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -94,16 +95,19 @@ func (a unsupportedFlowAPI) Get(path string) (map[string]any, error) {
 
 func TestDiscordUnsupportedFlowDoesNotFallBackToLegacyAssist(t *testing.T) {
 	for name, c := range map[string]struct {
-		handle string
-		fields []any
+		handle   string
+		fields   []any
+		workflow string // the way of working of the expert 리서처
 	}{
-		"expert's tools":                  {"리서처", []any{"ag1:tools"}},
-		"expert's connection and tools":   {"리서처", []any{"ag1:backend", "ag1:tools"}},
-		"connection of a team's member":   {"기획팀", []any{"ag2:backend"}},
-		"connection of a workflow's step": {"요약", []any{"ag2:backend"}},
+		"expert's tools":                       {"리서처", []any{"ag1:tools"}, ""},
+		"expert's connection and tools":        {"리서처", []any{"ag1:backend", "ag1:tools"}, ""},
+		"expert's connection and own workflow": {"리서처", []any{"ag1:backend"}, "$요약"},
+		"connection of a team's member":        {"기획팀", []any{"ag2:backend"}, ""},
+		"connection of a workflow's step":      {"요약", []any{"ag2:backend"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := setup(t)
+			body(obj(h.f.crew[0]), "crew")["workflow"] = c.workflow
 			h.m.Tick()
 			h.m.api = unsupportedFlowAPI{h.m.api, c.fields}
 			h.post("u1", "c1", "@"+c.handle+" 질문")
@@ -142,6 +146,37 @@ func TestExpertOnAConnectionAnswersInDiscord(t *testing.T) {
 	h.m.Tick()
 	told := strings.Join(h.sess.sentTo("t1"), "\n")
 	if strings.Count(told, "질문을 전했어요") != 1 || strings.Count(told, "외부 실행기가 받았어요") != 1 || strings.Count(told, "요약: 셋이에요") != 1 || len(h.m.st.Jobs) != 0 {
+		t.Fatal(told, h.m.st.Jobs)
+	}
+}
+
+// unheardAPI loses the answer to the first question it stores.
+type unheardAPI struct {
+	API
+	lost bool
+}
+
+func (a *unheardAPI) Post(path string, payload any) (map[string]any, error) {
+	out, err := a.API.Post(path, payload)
+	if path == "/v1/crew/assists" && !a.lost {
+		a.lost = true
+		return nil, errors.New("timeout")
+	}
+	return out, err
+}
+
+// The bot was told that the question could not be asked, but the server has it. The message comes once more.
+func TestQuestionWhoseStartWentUnheardIsAnsweredInDiscord(t *testing.T) {
+	h := setup(t)
+	h.m.Tick()
+	h.m.api = unsupportedFlowAPI{&unheardAPI{API: h.m.api}, []any{"ag1:backend"}}
+	h.post("u1", "c1", "@리서처 이 논문 요약해 줘")
+	h.f.assists["as1"]["crew_assist"] = map[string]any{"status": "done", "output": "요약: 셋이에요"}
+	h.post("u1", "c1", "@리서처 이 논문 요약해 줘")
+	h.m.Tick()
+	h.m.Tick()
+	told := strings.Join(h.sess.sentTo("t1"), "\n")
+	if len(h.f.assists) != 1 || strings.Count(told, "시작하지 못했어요") != 1 || strings.Count(told, "요약: 셋이에요") != 1 || len(h.m.st.Jobs) != 0 {
 		t.Fatal(told, h.m.st.Jobs)
 	}
 }

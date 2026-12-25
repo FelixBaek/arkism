@@ -25,21 +25,24 @@ func TestPostgresRecoveryIdentity(t *testing.T) {
 			t.Fatalf("liveness changed: %d %s", w.Code, w.Body.String())
 		}
 	}
-	checkUnavailable()
-	manifest := ContentHash("identity test restore")
-	if err := admin.RequireRestoreReview(testCtx, manifest); err != nil {
-		t.Fatal(err)
-	}
 	var seed []byte
 	if err := admin.q().QueryRow(testCtx, `SELECT value FROM memory_storage_metadata WHERE key='storage_identity'`).Scan(&seed); err != nil {
 		t.Fatal(err)
 	}
-	var got RestoredRecoveryIdentity
 	server := httptest.NewServer(handler)
 	defer server.Close()
-	recoveryHTTP(t, server.URL, "", "GET", "/recovery-identity", nil, &got, 200)
-	if got.RestoreManifest != manifest || got.RestoredIdentity != hex.EncodeToString(seed) {
-		t.Fatal("wrong live identity")
+	manifest := ContentHash("identity test restore")
+	for _, want := range []string{"", manifest} { // no review is pending: that is an answer, not a failure
+		if want != "" {
+			if err := admin.RequireRestoreReview(testCtx, manifest); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var got RestoredRecoveryIdentity
+		recoveryHTTP(t, server.URL, "", "GET", "/recovery-identity", nil, &got, 200)
+		if got.RestoreManifest != want || got.RestoredIdentity != hex.EncodeToString(seed) {
+			t.Fatalf("wrong live identity %+v", got)
+		}
 	}
 	for _, key := range []string{"storage_identity", "restore_review_pending"} {
 		original := seed

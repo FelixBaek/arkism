@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -65,6 +66,41 @@ func TestBusyWorkflowLeavesTheOthersTheirHistoryAndUsage(t *testing.T) {
 				t.Errorf("Discord = %+v (%v)", page.Stats, err)
 			}
 		})
+	}
+}
+
+// Most calls of a busy server are gateway traffic, which the usage page does not count: the store must not hand it out.
+func TestUsageReadsOnlyTheCallsItCounts(t *testing.T) {
+	repo := isolatedPostgres(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	want := []string{}
+	if err := repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		for _, kind := range append([]string{"none"}, routingOriginKinds...) {
+			o := &RoutingOrigin{Kind: kind}
+			if kind == "none" {
+				o = nil
+			}
+			if callKind(o) != "" {
+				want = append(want, kind)
+			}
+			r := Record{ID: kind, Scope: scopeA, Kind: colRoutingCalls, Status: statusActive, Revision: 1, CreatedAt: now, UpdatedAt: now,
+				RoutingCall: &RoutingCall{Model: "a/b", Decision: "fixed", OK: true, Origin: o}}
+			if err := tx.Insert(ctx, colRoutingCalls, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	if err := repo.EachUsageRow(testCtx, scopeA, colRoutingCalls, time.Time{}, func(r Record) { got = append(got, r.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if len(want) != 4 || !slices.Equal(got, want) {
+		t.Fatalf("read %v, the usage page counts %v", got, want)
 	}
 }
 

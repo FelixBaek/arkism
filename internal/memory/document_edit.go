@@ -250,15 +250,24 @@ func (s *Service) EditDocumentTags(ctx context.Context, token, id string, in Doc
 	return out, nil
 }
 
-// documentCandidateIDs lists each candidate the upload jobs gave once, in job order.
-func documentCandidateIDs(jobs []Record) []string {
-	ids, seen := []string{}, map[string]bool{}
+// documentChunks lists the chunks of upload jobs, in job order.
+func documentChunks(jobs []Record) []FileExtractChunk {
+	out := []FileExtractChunk{}
 	for _, r := range jobs {
-		for _, ch := range append(slices.Clone(r.FileExtract.Kept), r.FileExtract.Chunks...) {
-			for _, id := range ch.Candidates {
-				if !seen[id] {
-					ids, seen[id] = append(ids, id), true
-				}
+		out = append(append(out, r.FileExtract.Kept...), r.FileExtract.Chunks...)
+	}
+	return out
+}
+
+// documentCandidateIDs lists each candidate the upload jobs gave once, in job order.
+func documentCandidateIDs(jobs []Record) []string { return chunkCandidateIDs(documentChunks(jobs)) }
+
+func chunkCandidateIDs(chunks []FileExtractChunk) []string {
+	ids, seen := []string{}, map[string]bool{}
+	for _, ch := range chunks {
+		for _, id := range ch.Candidates {
+			if !seen[id] {
+				ids, seen[id] = append(ids, id), true
 			}
 		}
 	}
@@ -474,24 +483,30 @@ func (s *Service) DeleteExtractDocument(ctx context.Context, token, id string, i
 	if err = s.rejectDocumentCandidates(ctx, token, in.Scope, documentCandidateIDs(jobs), &out); err != nil {
 		return out, err
 	}
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		out.Jobs = 0
-		cur, e := tx.Get(ctx, "jobs", in.Scope, id)
-		if e != nil {
-			return e
+	out.Jobs, err = s.dropExtractDocument(ctx, d, in.Scope, id, job.ID)
+	return out, err
+}
+
+// dropExtractDocument deletes document id, whose last upload is jobID, with its upload jobs and
+// returns how many there were.
+func (s *Service) dropExtractDocument(ctx context.Context, d Decision, scope Scope, id, jobID string) (jobs int, _ error) {
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		cur, err := tx.Get(ctx, "jobs", scope, id)
+		if err != nil {
+			return err
 		}
-		if cur.Target == nil || cur.Target.ID != job.ID {
+		if cur.Target == nil || cur.Target.ID != jobID {
 			return ErrConflict // a new upload arrived meanwhile
 		}
-		if out.Jobs, e = s.deleteDocumentJobChain(ctx, tx, in.Scope, id, job.ID); e != nil {
-			return e
+		if jobs, err = s.deleteDocumentJobChain(ctx, tx, scope, id, jobID); err != nil {
+			return err
 		}
-		if e = tx.Delete(ctx, "jobs", in.Scope, id, cur.Revision); e != nil {
-			return e
+		if err = tx.Delete(ctx, "jobs", scope, id, cur.Revision); err != nil {
+			return err
 		}
-		return audit(ctx, tx, in.Scope, d.PrincipalID, "delete:file_extract_document", id)
+		return audit(ctx, tx, scope, d.PrincipalID, "delete:file_extract_document", id)
 	})
-	return out, err
+	return jobs, err
 }
 
 // rejectDocumentCandidates rejects the document's waiting candidates and counts

@@ -3628,7 +3628,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Pending restored database",
+            "description": "The database the recovery listener serves",
             "content": {
               "application/json": {
                 "schema": {
@@ -3645,7 +3645,8 @@
                     },
                     "restore_manifest": {
                       "type": "string",
-                      "pattern": "^[0-9a-f]{64}$"
+                      "pattern": "^([0-9a-f]{64})?$",
+                      "description": "Empty when no restore review is pending, as in a copy of the whole server."
                     }
                   }
                 }
@@ -3653,7 +3654,7 @@
             }
           },
           "503": {
-            "description": "Missing, malformed or unavailable restore metadata"
+            "description": "Missing, malformed or unavailable metadata: the database cannot be identified"
           }
         },
         "operationId": "getRecoveryIdentity"
