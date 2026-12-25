@@ -2799,7 +2799,6 @@
  "잠그기": "Khóa",
  "잠금을 풀었어요.": "Đã mở khóa.",
  "잠갔어요.": "Đã khóa.",
- "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Máy chủ này đã tắt hoặc chưa có tính năng tri thức.",
  "다시 색인": "Lập chỉ mục lại",
  "이 에이전트는": "Tác nhân này",
  "이 팀은": "Nhóm này",
@@ -4223,7 +4222,6 @@
  "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "Chưa có tài liệu nào bật cho AI dùng. Hãy bấm 'Cho dùng' trong chi tiết tài liệu.",
  "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "Chưa có tài liệu nào bật cho chuyên gia này. Hãy bật trong phần Chi tiết của tài liệu.",
  "맞는 부분이 없어요.": "Không có phần nào phù hợp.",
- "지식을 불러오지 못했어요.": "Không tải được kiến thức.",
  "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "AI không đọc cả tài liệu mà tìm và dùng theo từng phần này. Phiên bản mới cần kiểm tra lại thì AI mới dùng.",
  "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "AI của bạn tìm và dùng các tài liệu bạn đã tải lên. Nếu bạn kiểm tra nội dung khi tải lên thì sẽ được dùng ngay.",
  "보안 위험": "Rủi ro bảo mật",
@@ -6276,7 +6274,10 @@
  "동기화 설정": "Cài đặt đồng bộ",
  "가져온 문서를 지우는 중": "Đang xóa tài liệu đã nhập",
  "검색어나 라벨을 정해야 메일을 가져와요.": "Hãy đặt từ khóa tìm kiếm hoặc nhãn trước; nếu không sẽ không nhập thư nào.",
- "가져온 문서 지우기": "Xóa tài liệu đã nhập"
+ "가져온 문서 지우기": "Xóa tài liệu đã nhập",
+ "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Máy chủ này không nhận tệp tài liệu. Bạn có thể thêm văn bản và tệp dưới dạng tài liệu ký ức.",
+ "자료를 불러오지 못했어요.": "Không tải được tài liệu.",
+ "아직 위키가 없어요.": "Chưa có wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7492,7 +7493,8 @@
  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Xóa {1} tài liệu đã nhập từ {0}?\nKý ức từ đó cũng bị xóa và không thể hoàn tác.",
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "Chưa xóa được {0} tài liệu. Hãy thử lại sau ít phút.",
  "동기화 설정 · {0}": "Cài đặt đồng bộ · {0}",
- "가져온 문서 {0}개가 남아 있어요.": "Vẫn còn {0} tài liệu đã nhập."
+ "가져온 문서 {0}개가 남아 있어요.": "Vẫn còn {0} tài liệu đã nhập.",
+ "위키 {0}": "{0} wiki"
  },
  "fallback": [
  "현재 순위 기준 보기",

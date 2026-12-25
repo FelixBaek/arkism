@@ -91,10 +91,11 @@ window.ArkismHomeChecks = (ctx) => {
   const SOURCE_LIMIT = 500;
   let K = { g: -1, pages: undefined, sources: undefined };
   function knowledgeRow(generation) {
-    if (K.g !== generation) {
-      K = { g: generation, pages: undefined, sources: undefined };
-      const g = generation, get = (p, extra) => request(`${p}?${query(extra)}`).then((r) => (Array.isArray(r?.items) ? r.items : null), () => null);
-      Promise.all([get("/v1/wiki/pages", { state: "all" }), get("/v1/knowledge/sources", { limit: SOURCE_LIMIT })]).then(([pages, sources]) => {
+    const g = `${generation}:${state.knowledgeChanged || 0}`; // counted again after a decision in the 지식 screen (knowledge.js)
+    if (K.g !== g) {
+      K = { g, pages: undefined, sources: undefined };
+      const get = (p, extra) => request(`${p}?${query(extra)}`).then((r) => (Array.isArray(r?.items) ? r.items : null), () => null);
+      Promise.all([get("/v1/wiki/pages", { state: "all" }), get("/v1/knowledge/sources", { limit: SOURCE_LIMIT, agent_id: state.scope?.agent_id || "default" /* knowledge.js AGENT */ })]).then(([pages, sources]) => {
         if (K.g !== g) return; K.pages = pages; K.sources = sources; if (live()) render(false);
       }, () => {});
     }

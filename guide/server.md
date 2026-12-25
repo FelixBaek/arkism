@@ -726,7 +726,9 @@ wiki. What a person approves and how is described in
     (`ARKISM_AGENT`) or on a server without knowledge files. Knowledge files
     need `MEMORY_SYNTHETIC_HANDOFF=1`, which `memoryd` accepts only with a
     loopback listen address, a loopback PostgreSQL, no remote embedder and none of
-    the `SKILL_LLM_*` model settings, so most servers run without them. When the
+    the `SKILL_LLM_*` model settings, so most servers run without them. A file
+    belongs to one agent name: the app keeps what a person uploads under
+    `default`, so a connection with `ARKISM_AGENT=default` finds it. When the
     lists change, a local router tells its client with
     `notifications/tools/list_changed` after the next tool call; a remote
     client (`--http`) sees the change the next time it lists the tools.

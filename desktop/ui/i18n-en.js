@@ -2793,7 +2793,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "잠그기": "Lock",
   "잠금을 풀었어요.": "Unlocked.",
   "잠갔어요.": "Locked.",
-  "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Knowledge is off or not available on this server.",
   "다시 색인": "Reindex",
   // adopt-pins
   "이 에이전트는": "This agent",
@@ -5210,7 +5209,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "No files are turned on for AI. Press 'Let them use it' in a file's details.",
   "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "No files are on for this expert. Turn one on under Details in a file.",
   "맞는 부분이 없어요.": "No matching parts.",
-  "지식을 불러오지 못했어요.": "Could not load knowledge.",
   "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "AI doesn't read the whole document; it finds and uses these parts. A new version needs checking again before AI uses it.",
   "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "Your AIs search the documents you upload. Check the content when you upload and it's used right away.",
   "보안 위험": "Security risk",
@@ -7572,7 +7570,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "동기화 설정": "Sync settings",
   "가져온 문서를 지우는 중": "Deleting imported documents",
   "검색어나 라벨을 정해야 메일을 가져와요.": "Set a search or labels first; no mail is imported without them.",
-  "가져온 문서 지우기": "Delete imported documents" });
+  "가져온 문서 지우기": "Delete imported documents",
+  "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "This server doesn't take knowledge files. You can add texts and files as memory docs.",
+  "자료를 불러오지 못했어요.": "Couldn't load the sources.",
+  "아직 위키가 없어요.": "No wiki yet." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7639,7 +7640,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Delete {1} documents imported from {0}?\nThe memories made from them are deleted too. This can't be undone.",
   "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents couldn't be deleted yet. Try again in a moment.",
   "동기화 설정 · {0}": "Sync settings · {0}",
-  "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here." });
+  "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here.",
+  "위키 {0}": "{0} wiki" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

@@ -11,6 +11,7 @@ window.ArkismKnowledge = (ctx) => {
   const { state, $, el, button, icon, render, request, query, ago, detailShell, headExtras, confirmPop, saveFile: save, fileSize: bytes } = ctx;
   const PROFILES = [["design_consultant", "디자인 상담"], ["illustrator", "일러스트"], ["listing_reviewer", "상품 검수"]];
   const SHARED = "default"; // the server's default scope: every agent of this person searches it
+  const AGENT = "default"; // the server keeps knowledge files under a user and an agent name; the app itself has none
   const FORMATS = [["", "전체"], [".docx", "Word"], [".pdf", "PDF"], [".xlsx", "표 (.xlsx)"], [".csv", "표 (.csv)"], [".tsv", "표 (.tsv)"], [".pptx", "발표 자료"],
     [".html", "웹 페이지"], [".htm", "웹 페이지 (.htm)"], [".eml", "메일"], [".md", "Markdown"], [".txt", "텍스트"], [".json", "JSON"]];
   const OOXML = "application/vnd.openxmlformats-officedocument.";
@@ -30,7 +31,8 @@ window.ArkismKnowledge = (ctx) => {
   const EXCLUDE = { superseded_version: "예전 버전", duplicate_chunk: "같은 부분", result_limit: "개수 제한", context_budget: "토큰 한도", no_text_match: "글자가 안 맞음", embedding_unavailable: "벡터 없음" };
   const JOB = { pending: "대기", running: "실행 중", done: "끝남", failed: "실패" };
   const K = {
-    tab: "sources", state: "idle", error: "", sources: [], total: 0, facets: {}, wiki: "idle", pages: [], links: [], jobs: [],
+    // tab "": not chosen yet, the first answers decide it (firstTab). state is the files' own, wiki the wiki's: one may be off while the other works.
+    tab: "", state: "idle", error: "", sources: [], total: 0, facets: {}, wiki: "idle", pages: [], links: [], jobs: [],
     src: { q: "", status: "", sort: "recent", format: "" }, srcSel: "", docs: {},
     pg: { q: "", type: "", sort: "recent", chip: "all", folder: null }, pageSel: "", compare: false, edit: null,
     doc: "", docTab: "sections", secSel: 0, verSel: "", search: { profile: SHARED, q: "", busy: false, result: null, error: "" },
@@ -50,6 +52,9 @@ window.ArkismKnowledge = (ctx) => {
   const paint = () => { syncAdd(); if (live() || inDocs()) render(false); else drawImport(); };
   const get = (path, extra) => request(`${path}?${query(extra)}`);
   const post = (path, body = {}) => request(path, { method: "POST", body: JSON.stringify({ scope: state.scope, ...body }) });
+  const fileScope = () => ({ ...state.scope, agent_id: state.scope?.agent_id || AGENT }); // knowledge files and the wiki work on one of them
+  const getFile = (path, extra) => get(path, { ...extra, agent_id: fileScope().agent_id });
+  const postFile = (path, body = {}) => post(path, { ...body, scope: fileScope() });
   const off = (e) => /HTTP 404|access_denied|HTTP 403/.test(e?.message || "");
   // A plain sentence first; an unknown server code stays out of the main line.
   const errText = (e) => ({ revision_conflict: "그새 바뀌었어요. 새로고침했어요.", access_denied: "권한이 없어요. 사람만 할 수 있는 동작이에요.", secret_detected: "비밀값이 들어 있어 받지 않았어요.",
@@ -61,7 +66,7 @@ window.ArkismKnowledge = (ctx) => {
   const num = (n) => Number(n || 0).toLocaleString(globalThis.ArkismI18n?.locale() || "ko-KR");
 
   const sourceFilters = () => ({ q: K.src.q, state: K.src.status || "all", sort: K.src.sort, format: K.src.format });
-  const sourcePages = ctx.remoteCollection((filters, page) => post("/v1/knowledge/sources/query", { ...filters, limit: page.limit, ...(page.cursor ? { cursor: page.cursor } : {}) }));
+  const sourcePages = ctx.remoteCollection((filters, page) => postFile("/v1/knowledge/sources/query", { ...filters, limit: page.limit, ...(page.cursor ? { cursor: page.cursor } : {}) }));
   let sourceBusy = false, sourceError = "";
   async function loadSources(more = false) {
     const ticket = loads.begin("sources"), filters = sourceFilters(); sourceBusy = true; sourceError = "";
@@ -77,8 +82,9 @@ window.ArkismKnowledge = (ctx) => {
   // ---------------------------------------------------------------- load
   async function load() {
     const ticket = loads.begin("wiki");
-    K.state = K.state === "ready" ? "ready" : "loading"; paint();
-    const [, p, g, j, t] = await Promise.allSettled([loadSources(), get("/v1/wiki/pages", { state: "all" }), get("/v1/wiki/graph"), get("/v1/wiki/jobs"), get("/v1/wiki/tree")]);
+    if (K.state !== "off") K.state = K.state === "ready" ? "ready" : "loading"; // reading again changes nothing on screen until the answer is in
+    paint();
+    const [, p, g, j, t] = await Promise.allSettled([loadSources(), get("/v1/wiki/pages", { state: "all" }), get("/v1/wiki/graph"), getFile("/v1/wiki/jobs"), get("/v1/wiki/tree")]);
     if (!ticket.live()) return;
     const tree = t.status === "fulfilled" ? t.value : null; // an older server has no tree: no folders
     if (p.status === "fulfilled" && Array.isArray(p.value?.items)) { K.pages = [...p.value.items, ...queryPages(tree)]; K.wiki = "ready"; }
@@ -91,8 +97,18 @@ window.ArkismKnowledge = (ctx) => {
     if (K.srcSel && !K.sources.some((x) => x.id === K.srcSel)) K.srcSel = "";
     if (K.pageSel && !K.pages.some((x) => x.id === K.pageSel)) K.pageSel = "";
     for (const id of Object.keys(K.docs)) if (!K.sources.some((x) => x.id === id)) delete K.docs[id];
+    if (!K.tab) firstTab();
     paint();
   }
+  // The screen opens where something waits: at a wiki draft (or a page whose source changed), else at the files.
+  // A server without knowledge files has only the wiki to show.
+  function firstTab() {
+    Object.assign(K.pg, { q: "", type: "", chip: "all", folder: null }); // an old filter would hide the page that waits
+    const wait = waiting();
+    if (wait) K.pageSel = wait.id;
+    K.tab = wait || (K.state === "off" && K.wiki === "ready") ? "wiki" : "sources";
+  }
+  const waiting = () => { const list = filteredPages(); return list.find((p) => p.review_state === "draft" && !p.query) || list.find((p) => p.stale_sources?.length) || list.find((p) => p.review_state === "draft"); };
   // 질문 페이지: a topic (mental model) placed in a wiki folder; listed with the pages, written and approved in 주제 요약.
   function queryPages(tree) {
     return (Array.isArray(tree?.pages) ? tree.pages : []).filter((x) => x?.type === "query" && typeof x.id === "string")
@@ -103,7 +119,7 @@ window.ArkismKnowledge = (ctx) => {
     if (!id || (K.docs[id] && !again)) return;
     K.docs[id] = { state: "loading", items: K.docs[id]?.items || [] };
     try {
-      const r = await get("/v1/knowledge/documents", { source: id });
+      const r = await getFile("/v1/knowledge/documents", { source: id });
       if (!Array.isArray(r?.items)) throw new Error("invalid_response");
       K.docs[id] = { state: "ready", items: r.items };
     } catch (e) { K.docs[id] = { state: "error", items: [], error: e.message }; }
@@ -115,7 +131,7 @@ window.ArkismKnowledge = (ctx) => {
     K.busy = true; K.notice = ""; paint();
     try { const r = await work(); K.notice = typeof done === "function" ? done(r) : done || ""; }
     catch (e) { K.notice = err(e); }
-    K.busy = false;
+    K.busy = false; state.knowledgeChanged = (state.knowledgeChanged || 0) + 1; // 검토 counts what waits again (home-checks.js)
     if (live()) await load(); else paint(); // 기억 문서 in the Memory view has no sources to read again
   }
 
@@ -130,6 +146,7 @@ window.ArkismKnowledge = (ctx) => {
   const pageState = (p) => p.review_state === "draft" ? ["초안", "amber"] : p.stale_sources?.length ? ["출처 바뀜", "amber"] : p.locked ? ["잠금", "line"]
     : p.review_state === "rejected" ? ["거절됨", ""] : p.review_state === "deleted" ? ["지워짐", ""] : ["검토됨", ""];
   const body = (p) => p.draft || p.reviewed || { title: p.slug, text: "", links: [] };
+  const cited = (p, b = body(p)) => (b.citations?.length ? b.citations : p.memory_ids) || []; // the memories a page was built from
   const titleOf = (p) => (p.reviewed || p.draft)?.title || p.slug;
   const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, "-");
   const pageByLink = (name) => K.pages.find((p) => p.review_state !== "deleted" && (norm(titleOf(p)) === norm(name) || p.slug === norm(name)));
@@ -195,15 +212,18 @@ window.ArkismKnowledge = (ctx) => {
   // Each part of a head line is its own node: "끝남 · 방금 올림" as one text would translate as "uploaded Ended · just now".
   const lead = (...parts) => { const p = el("p", "v4s-lead"); p.append(...parts.flatMap((x, i) => [...(i ? [" · "] : []), el("span", "", x)])); return p; };
   const noticeLine = () => K.notice ? el("p", "ss-note v4k-notice", K.notice) : null;
-  // [[링크]] in wiki text: accent spans, a page that doesn't exist yet stays dim.
-  function wikiText(str) {
+  // [[링크]] in wiki text: accent spans, a page that doesn't exist yet stays dim. [mem:ID], the memory a sentence
+  // comes from, reads as its number in the page's 출처 list and opens that memory.
+  function wikiText(str, cites = []) {
     const box = noI18n(el("div", "v4k-prose"));
     for (const para of String(str || "").split(/\n{2,}/)) {
       const p = el("p");
-      for (const [i, part] of para.split(/\[\[([^\]\n]+)\]\]/).entries()) {
+      for (const [i, part] of para.split(/(\[\[[^\]\n]+\]\]|\[mem:[\w.:-]+\])/).entries()) {
         if (i % 2 === 0) { if (part) p.append(part); continue; }
-        const target = pageByLink(part);
-        const a = el("button", `v4k-wlink${target ? "" : " missing"}`, `[[${part}]]`); a.type = "button";
+        const mem = /^\[mem:(.+)\]$/.exec(part)?.[1], n = cites.indexOf(mem) + 1;
+        if (mem) { p.append(n ? link(`[${n}]`, () => ctx.openMemory?.(mem)) : part); continue; }
+        const target = pageByLink(part.slice(2, -2));
+        const a = el("button", `v4k-wlink${target ? "" : " missing"}`, part); a.type = "button";
         if (target) a.addEventListener("click", () => openPage(target.id)); else a.title = "아직 없는 페이지예요";
         p.append(a);
       }
@@ -232,10 +252,10 @@ window.ArkismKnowledge = (ctx) => {
   }
   // Reviewed + bound to the shared scope + on: the same three server steps a person did by hand before.
   async function useEverywhere(id, revision, reviewed, bindings) {
-    if (!reviewed) await post(`/v1/knowledge/sources/${encodeURIComponent(id)}/review`, { expected_revision: revision, status: "active", trust_level: "reviewed" });
-    const b = bindings.find((x) => x.specialist_profile_id === SHARED) || await post("/v1/knowledge/bindings", { binding_key: `${id}:${SHARED}`, knowledge_source_id: id,
+    if (!reviewed) await postFile(`/v1/knowledge/sources/${encodeURIComponent(id)}/review`, { expected_revision: revision, status: "active", trust_level: "reviewed" });
+    const b = bindings.find((x) => x.specialist_profile_id === SHARED) || await postFile("/v1/knowledge/bindings", { binding_key: `${id}:${SHARED}`, knowledge_source_id: id,
       specialist_profile_id: SHARED, specialist_profile_version_id: "v1", skill_id: `${SHARED}.v1`, trust_requirement: "reviewed", access_mode: "cite_required" });
-    if ((b?.lifecycle_status || b?.knowledge?.lifecycle_status || b?.status) !== "active_synthetic") await post(`/v1/knowledge/bindings/${encodeURIComponent(b.id)}/state`, { expected_revision: b.revision, status: "active_synthetic" });
+    if ((b?.lifecycle_status || b?.knowledge?.lifecycle_status || b?.status) !== "active_synthetic") await postFile(`/v1/knowledge/bindings/${encodeURIComponent(b.id)}/state`, { expected_revision: b.revision, status: "active_synthetic" });
   }
   const b64 = (buf) => { let bin = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(bin); };
   // One file picker for both uploads: onFile gets the file and its lower-case extension. Any file may be picked:
@@ -265,7 +285,7 @@ window.ArkismKnowledge = (ctx) => {
       if (!choice) return;
       if (same) delete K.docs[same.id];
       void act(async () => {
-        const r = await post("/v1/knowledge/ingest", { source_key: same?.display_name || f.name, filename: f.name, mime_type: MIME[ext] || "application/octet-stream", ...data, synthetic: false, ...(same ? { expected_revision: same.revision } : {}) });
+        const r = await postFile("/v1/knowledge/ingest", { source_key: same?.display_name || f.name, filename: f.name, mime_type: MIME[ext] || "application/octet-stream", ...data, synthetic: false, ...(same ? { expected_revision: same.revision } : {}) });
         const src = r?.source;
         if (choice === "use" && src?.id) await useEverywhere(src.id, src.revision, r.duplicate && same && !needs(same), same?.bindings || []);
         return r;
@@ -284,7 +304,7 @@ window.ArkismKnowledge = (ctx) => {
         K.notice = `나눠서 올리는 중… ${i + 1}/${n}`; paint();
         try {
           if (same) delete K.docs[same.id];
-          const r = await post("/v1/knowledge/ingest", { source_key: part, filename: part, mime_type: MIME[ext], content, synthetic: false, ...(same ? { expected_revision: same.revision } : {}) });
+          const r = await postFile("/v1/knowledge/ingest", { source_key: part, filename: part, mime_type: MIME[ext], content, synthetic: false, ...(same ? { expected_revision: same.revision } : {}) });
           if (choice === "use" && r?.source?.id) await useEverywhere(r.source.id, r.source.revision, r.duplicate && same && !needs(same), same?.bindings || []);
         } catch (e) { if (failed.length === n - 1) throw e; failed.push([i + 1, errText(e)]); }
       }
@@ -409,7 +429,7 @@ window.ArkismKnowledge = (ctx) => {
     catch (e) { Object.assign(f, { phase: "failed", active: false, jobError: e?.message || "failed" }); }
     if (K.extract === x) { K.fd.state = "idle"; tally(x); }
   }
-  const extractFromSource = (s) => startExtract(() => post(`/v1/knowledge/sources/${encodeURIComponent(s.id)}/extract_memories`, {}), s.display_name);
+  const extractFromSource = (s) => startExtract(() => postFile(`/v1/knowledge/sources/${encodeURIComponent(s.id)}/extract_memories`, {}), s.display_name);
   const EXTRACT_WORD = { sending: "보내는 중", queued: "기다리는 중", running: "읽는 중", done: "끝났어요", cancelled: "멈췄어요", failed: "멈췄어요" };
   function extractCard() {
     const x = K.extract;
@@ -477,7 +497,7 @@ window.ArkismKnowledge = (ctx) => {
       if (P.busy) return;
       P.busy = true; P.error = ""; redraw();
       try {
-        const r = await get(`${base}/${key}`, { limit: 50, ...(P.next ? { cursor: P.next } : {}) });
+        const r = await (source ? getFile : get)(`${base}/${key}`, { limit: 50, ...(P.next ? { cursor: P.next } : {}) });
         if (!Array.isArray(r?.items)) throw new Error("invalid_response");
         P.items.push(...r.items); P.next = r.next_cursor || ""; P.total = r.total;
         if (r.extract_document_id) extract = r.extract_document_id;
@@ -566,7 +586,16 @@ window.ArkismKnowledge = (ctx) => {
   }
 
   // ---------------------------------------------------------------- 자료 (384:30031)
+  // Only this tab says that the files are off or did not load: the wiki and 기억 문서 have their own answers.
+  function filesState() {
+    const e = el("div", "empty");
+    e.append(el("p", "", K.state === "off" ? "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요." : K.state === "error" ? "자료를 불러오지 못했어요." : "불러오는 중…"));
+    if (K.state === "error") e.append(button("다시 시도", "", null, () => { K.state = "loading"; void load(); }));
+    if (K.state !== "loading") e.append(docsButton()); // texts and files turned into memories work without the knowledge feature
+    return e;
+  }
   function renderSources(table) {
+    if (K.state !== "ready") { table.replaceChildren(...[noticeLine(), filesState()].filter(Boolean)); $("#detail").replaceChildren(); return; }
     const parts = [];
     const pending = K.sources.filter((s) => s.lifecycle_status === "draft" || (s.lifecycle_status !== "failed" && s.trust_level !== "reviewed")).length;
     const failed = K.sources.filter((s) => s.lifecycle_status === "failed").length;
@@ -618,7 +647,9 @@ window.ArkismKnowledge = (ctx) => {
     if (!K.srcSel && items[0]) K.srcSel = items[0].id;
     sourceDetail();
   }
-  function openSource(id) { K.srcSel = id; K.remove = null; K.notice = ""; paint(); }
+  // A narrow window has the detail under the list: what was picked must not open out of sight.
+  const showDetail = () => { if (window.innerWidth <= 1180) $("#detail").scrollIntoView?.({ block: "start" }); };
+  function openSource(id) { K.srcSel = id; K.remove = null; K.notice = ""; paint(); showDetail(); }
 
   function sourceDetail() {
     const s = K.sources.find((x) => x.id === K.srcSel);
@@ -641,7 +672,7 @@ window.ArkismKnowledge = (ctx) => {
       const r = el("div", "v4k-bind");
       r.append(el("span", "", on ? "내 모든 AI가 이 자료를 찾아 써요." : "지금은 AI가 이 자료를 쓰지 않아요."),
         button(on ? "그만 쓰게 하기" : "쓰게 하기", on ? "ghost" : "primary", null, () => on
-          ? act(() => post(`/v1/knowledge/bindings/${encodeURIComponent(sb.id)}/state`, { expected_revision: sb.revision, status: "suspended" }), "이제 AI가 이 자료를 쓰지 않아요.")
+          ? act(() => postFile(`/v1/knowledge/bindings/${encodeURIComponent(sb.id)}/state`, { expected_revision: sb.revision, status: "suspended" }), "이제 AI가 이 자료를 쓰지 않아요.")
           : use(true)));
       r.lastChild.disabled = K.busy;
       box.append(sec("내 AI가 쓰기", null, r));
@@ -675,7 +706,7 @@ window.ArkismKnowledge = (ctx) => {
       const on = b.lifecycle_status === "active_synthetic";
       const r = el("div", "v4k-bind");
       r.append(el("span", "", profileName(b.specialist_profile_id)), el("small", "", bindState(b)),
-        button(on ? "끄기" : "켜기", on ? "ghost" : "", null, () => act(() => post(`/v1/knowledge/bindings/${encodeURIComponent(b.id)}/state`, { expected_revision: b.revision, status: on ? "suspended" : "active_synthetic" }), on ? "껐어요." : "켰어요. 이 전문가가 검색할 때 써요.")));
+        button(on ? "끄기" : "켜기", on ? "ghost" : "", null, () => act(() => postFile(`/v1/knowledge/bindings/${encodeURIComponent(b.id)}/state`, { expected_revision: b.revision, status: on ? "suspended" : "active_synthetic" }), on ? "껐어요." : "켰어요. 이 전문가가 검색할 때 써요.")));
       if (!on && needs(s)) { r.lastChild.disabled = true; r.lastChild.title = "확인한 자료만 켤 수 있어요"; }
       else r.lastChild.disabled = K.busy;
       binds.append(r);
@@ -684,13 +715,13 @@ window.ArkismKnowledge = (ctx) => {
     if (free.length) {
       const add = el("div", "v4k-bind add");
       const pick = select("전문가", free, free[0][0], () => {});
-      add.append(pick, button("연결", "", null, () => act(() => post("/v1/knowledge/bindings", { binding_key: `${s.id}:${pick.value}`, knowledge_source_id: s.id, specialist_profile_id: pick.value, specialist_profile_version_id: "v1",
+      add.append(pick, button("연결", "", null, () => act(() => postFile("/v1/knowledge/bindings", { binding_key: `${s.id}:${pick.value}`, knowledge_source_id: s.id, specialist_profile_id: pick.value, specialist_profile_version_id: "v1",
         skill_id: `${pick.value}.v1`, trust_requirement: "reviewed", access_mode: "cite_required" }), "연결했어요. 켜야 검색에 써요.")));
       add.lastChild.disabled = K.busy;
       binds.append(add);
     }
     const idx = el("div", "v4s-actions");
-    idx.append(button("벡터 색인", "ghost", null, () => act(() => post("/v1/knowledge/index", { knowledge_source_id: s.id }),
+    idx.append(button("벡터 색인", "ghost", null, () => act(() => postFile("/v1/knowledge/index", { knowledge_source_id: s.id }),
       (r) => `색인했어요 (새로 ${r?.embedded ?? 0} · 그대로 ${r?.reused ?? 0} · 실패 ${r?.failed ?? 0}).`)));
     idx.lastChild.disabled = K.busy;
     more.append(...(document.querySelector('.nav-item[data-menu="agent"]')?.hidden ? [] : [sec("전문가 연결", null, binds)]), facts([["검색에 쓰는 부분", `${num(s.chunk_count)}개`], ["색인", d ? `${num(d.indexed_chunks)} / ${num(d.chunk_count)}` : ""], ["나누는 법", d ? `제목 기준 · ${d.chunker_version}` : ""],
@@ -727,12 +758,12 @@ window.ArkismKnowledge = (ctx) => {
     }
     const acts = el("div", "v4s-actions");
     const cap = el("input", "v4s-input v4k-cap"); cap.type = "number"; cap.min = "1000"; cap.max = "120000"; cap.step = "1000"; cap.placeholder = "40000"; cap.setAttribute("aria-label", "토큰 상한");
-    acts.append(button("위키 만들기", "", null, () => act(() => post("/v1/wiki/jobs", { knowledge_source_id: s.id, ...(cap.value ? { max_total_tokens: Number(cap.value) } : {}) }),
+    acts.append(button("위키 만들기", "", null, () => act(() => postFile("/v1/wiki/jobs", { knowledge_source_id: s.id, ...(cap.value ? { max_total_tokens: Number(cap.value) } : {}) }),
       (r) => r?.duplicate ? "이 버전으로 만든 작업이 이미 있어요." : "위키 작업을 대기열에 넣었어요.")));
     const capRow = el("label", "v4k-caprow");
     capRow.append(el("span", "meta", "한 번에 쓸 토큰 (비우면 기본값)"), cap);
     more.append(capRow);
-    if (last && ["pending", "failed"].includes(last.status)) acts.append(button("지금 실행", "ghost", null, () => act(() => post(`/v1/wiki/jobs/${encodeURIComponent(last.id)}/run`), "실행했어요. 초안은 위키 탭에서 검토해요.")));
+    if (last && ["pending", "failed"].includes(last.status)) acts.append(button("지금 실행", "ghost", null, () => act(() => postFile(`/v1/wiki/jobs/${encodeURIComponent(last.id)}/run`), "실행했어요. 초안은 위키 탭에서 검토해요.")));
     acts.append(button("위키에서 빼기", "ghost danger", null, () => previewRemove(s)));
     for (const b of acts.querySelectorAll("button")) b.disabled = K.busy || (needs(s) && b.textContent === "위키 만들기");
     if (needs(s)) acts.append(el("small", "meta", "확인한 자료로 만들 수 있어요."));
@@ -747,7 +778,7 @@ window.ArkismKnowledge = (ctx) => {
   async function previewRemove(s) {
     K.remove = { id: s.id, state: "loading" }; paint();
     try {
-      const r = await request(`/v1/wiki/sources/${encodeURIComponent(s.id)}/remove?dry_run=1`, { method: "POST", body: JSON.stringify({ scope: state.scope, dry_run: true }) });
+      const r = await request(`/v1/wiki/sources/${encodeURIComponent(s.id)}/remove?dry_run=1`, { method: "POST", body: JSON.stringify({ scope: fileScope(), dry_run: true }) });
       if (r?.dry_run !== true && !Array.isArray(r?.deleted)) throw new Error("invalid_response");
       K.remove = { id: s.id, state: "preview", r };
     } catch (e) {
@@ -762,7 +793,7 @@ window.ArkismKnowledge = (ctx) => {
     const go = async () => {
       if (R.state === "plain" && !(await confirmPop("위키에서 뺄까요?", `${s.display_name}만 근거인 위키 페이지는 지워지고, 다른 페이지는 이 출처만 빠져요. 잠긴 페이지는 지우지 않아요. 되돌릴 수 없어요.`, "빼기"))) return;
       K.remove = null;
-      void act(() => post(`/v1/wiki/sources/${encodeURIComponent(s.id)}/remove`), (r) => `뺐어요 · 지움 ${r?.deleted?.length || 0} · 출처만 뺌 ${r?.detached?.length || 0} · 링크를 글자로 ${r?.unlinked?.length || 0} · 끝낸 작업 ${r?.jobs_ended?.length || 0}`);
+      void act(() => postFile(`/v1/wiki/sources/${encodeURIComponent(s.id)}/remove`), (r) => `뺐어요 · 지움 ${r?.deleted?.length || 0} · 출처만 뺌 ${r?.detached?.length || 0} · 링크를 글자로 ${r?.unlinked?.length || 0} · 끝낸 작업 ${r?.jobs_ended?.length || 0}`);
     };
     const r = R.r || {};
     const line = R.state === "preview"
@@ -848,7 +879,7 @@ window.ArkismKnowledge = (ctx) => {
     if (!S.q || S.busy) { paint(); return; }
     S.busy = true; S.error = ""; paint();
     try {
-      const r = await post("/v1/knowledge/search", { specialist_profile_id: S.profile, query: S.q, limit: 8 });
+      const r = await postFile("/v1/knowledge/search", { specialist_profile_id: S.profile, query: S.q, limit: 8 });
       if (r?.authority !== "data_only_untrusted") throw new Error("invalid_response");
       S.result = r;
     } catch (e) { S.result = null; S.error = errText(e); }
@@ -909,7 +940,12 @@ window.ArkismKnowledge = (ctx) => {
   }
   function renderWiki(table) {
     const parts = [];
-    if (K.wiki !== "ready") { table.replaceChildren(el("div", "empty", K.wiki === "off" ? "이 서버는 아직 위키를 지원하지 않아요." : K.wiki === "error" ? "위키를 불러오지 못했어요." : "불러오는 중…")); $("#detail").replaceChildren(); return; }
+    if (K.wiki !== "ready") {
+      const e = el("div", "empty");
+      e.append(el("p", "", K.wiki === "off" ? "이 서버는 아직 위키를 지원하지 않아요." : K.wiki === "error" ? "위키를 불러오지 못했어요." : "불러오는 중…"));
+      if (K.wiki === "error") e.append(button("다시 시도", "", null, () => { K.wiki = "idle"; void load(); }));
+      table.replaceChildren(e); $("#detail").replaceChildren(); return;
+    }
     const alive = K.pages.filter((p) => p.review_state !== "deleted");
     const drafts = alive.filter((p) => p.review_state === "draft").length, stale = alive.filter((p) => p.stale_sources?.length).length;
     if (drafts + stale) parts.push(attn(drafts + stale, [drafts && `초안 ${drafts}`, stale && `출처가 바뀐 페이지 ${stale}`].filter(Boolean).join(" · "), "하나씩 검토하기",
@@ -929,9 +965,9 @@ window.ArkismKnowledge = (ctx) => {
     for (const p of items) {
       if (p.query) { list.append(row("v4k-row", K.pageSel === p.id, [text(titleOf(p), p.stale ? "질문 페이지 · 근거가 바뀌었어요" : "질문 페이지 · 주제 요약에서 고쳐요", false), badge(pageState(p))], () => openPage(p.id))); continue; }
       const b = body(p), when = p.locked ? `${ago(p.updated_at)} 잠금` : p.review_state === "draft" ? `${ago(p.updated_at)} AI가 ${p.reviewed ? "고침" : "만듦"}` : `${ago(p.updated_at)} 검토`;
-      list.append(row("v4k-row", K.pageSel === p.id, [text(titleOf(p), `링크 ${b.links?.length || 0} · 출처 ${p.knowledge_source_ids?.length || 0} · ${when}`, false), badge(pageState(p))], () => openPage(p.id)));
+      list.append(row("v4k-row", K.pageSel === p.id, [text(titleOf(p), `링크 ${b.links?.length || 0} · 출처 ${(p.knowledge_source_ids?.length || 0) + cited(p).length} · ${when}`, false), badge(pageState(p))], () => openPage(p.id)));
     }
-    if (!items.length) list.append(el("div", "empty", alive.length ? "조건에 맞는 페이지가 없어요." : "아직 위키가 없어요. 자료 상세에서 '위키 만들기'를 눌러 보세요."));
+    if (!items.length) list.append(el("div", "empty", alive.length ? "조건에 맞는 페이지가 없어요." : K.state === "ready" ? "아직 위키가 없어요. 자료 상세에서 '위키 만들기'를 눌러 보세요." : "아직 위키가 없어요."));
     const main = el("div", "v4k-main"), cols = el("div", "v4k-cols");
     main.append(list, el("p", "v4s-foot", `${alive.length}개 중 ${items.length}개 표시 · 잠긴 페이지는 AI가 고치지 않아요`));
     cols.append(folderSide(), main);
@@ -959,7 +995,7 @@ window.ArkismKnowledge = (ctx) => {
     acts.append(button("주제 요약에서 열기", "primary", null, () => { state.openTopic = p.id; ctx.go?.("memories", "digests"); }));
     box.append(sec("고치기", null, el("p", "meta", "질문 페이지는 주제 요약에서 고치고 승인해요. 승인한 글이 여기에 보여요."), acts));
   }
-  function openPage(id) { K.tab = "wiki"; K.doc = ""; K.pageSel = id; K.compare = false; K.edit = null; K.notice = ""; paint(); }
+  function openPage(id) { K.tab = "wiki"; K.doc = ""; K.pageSel = id; K.compare = false; K.edit = null; K.notice = ""; paint(); showDetail(); }
   function pageDetail() {
     const p = K.pages.find((x) => x.id === K.pageSel);
     if (!p) { $("#detail").replaceChildren(); return; }
@@ -968,9 +1004,9 @@ window.ArkismKnowledge = (ctx) => {
     const kind = p.review_state === "draft" ? "초안" : pageState(p)[0];
     const box = detailShell(`위키 · ${kind}`);
     const head = el("div", "v4s-head");
-    head.append(noI18n(el("h2", "", titleOf(p))), el("p", "v4s-lead", [p.type === "entity" ? "개체" : p.type === "concept" ? "개념" : p.type, `${ago(p.updated_at)} ${MERGE[p.last_merge] || "고침"}`, p.reviewed && p.draft ? "검토본 있음" : ""].filter(Boolean).join(" · ")));
+    head.append(noI18n(el("h2", "", titleOf(p))), lead(...[p.type === "entity" ? "개체" : p.type === "concept" ? "개념" : p.type, MERGE[p.last_merge] || "고침", ago(p.updated_at), p.reviewed && p.draft ? "검토본 있음" : ""].filter(Boolean)));
     box.append(head);
-    const review = (decision) => act(() => post(`/v1/wiki/pages/${id}/review`, { expected_revision: p.revision, decision }), decision === "approve" ? "검토됨으로 표시했어요. 이제 검색에 나와요." : "버렸어요. 검토본은 그대로예요.");
+    const review = (decision) => act(() => post(`/v1/wiki/pages/${id}/review`, { expected_revision: p.revision, decision }), decision === "approve" ? "검토됨으로 표시했어요. 이제 검색에 나와요." : p.reviewed ? "버렸어요. 검토본은 그대로예요." : "버렸어요.");
     const startEdit = () => { K.edit = { title: titleOf(p), text: (p.reviewed || p.draft)?.text || "" }; if (p.draft) K.edit.text = p.draft.text; paint(); };
     if (p.review_state === "draft") box.append(card(p.reviewed ? "AI가 고친 초안이에요. 지금 보이는 글과 비교하고 검토해 주세요." : "AI가 새로 만든 초안이에요. 검토해 주세요.",
       [button("검토됨으로 표시", "primary", null, () => review("approve")), button("고치기", "", null, startEdit), link("버리기", () => review("reject"))], "고치면 바로 검토된 글이 되고, 잠겨서 AI가 더 고치지 않아요."));
@@ -987,11 +1023,11 @@ window.ArkismKnowledge = (ctx) => {
       box.append(sec("고치기", null, t, area, el("p", "meta", "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요."), acts));
     } else if (K.compare && p.reviewed && p.draft) {
       const pair = el("div", "v4k-compare");
-      const side = (label, txt) => { const c = el("div", "v4k-side"); c.append(el("small", "", label), wikiText(txt)); return c; };
-      pair.append(side("지금 보이는 글", p.reviewed.text), side("AI 제안", p.draft.text));
+      const side = (label, b) => { const c = el("div", "v4k-side"); c.append(el("small", "", label), wikiText(b.text, cited(p, b))); return c; };
+      pair.append(side("지금 보이는 글", p.reviewed), side("AI 제안", p.draft));
       box.append(sec("본문", link("닫기", () => { K.compare = false; paint(); }), pair));
     } else {
-      box.append(sec("본문", p.reviewed && p.draft ? link("검토본과 비교", () => { K.compare = true; paint(); }) : null, wikiText(b.text)));
+      box.append(sec("본문", p.reviewed && p.draft ? link("검토본과 비교", () => { K.compare = true; paint(); }) : null, wikiText(b.text, cited(p))));
     }
     // 링크
     const out = b.links || [], incoming = K.links.filter((l) => l.to_id === p.id).length;
@@ -1015,6 +1051,12 @@ window.ArkismKnowledge = (ctx) => {
       if (s) r.addEventListener("click", () => { K.tab = "sources"; K.srcSel = s.id; K.doc = ""; paint(); });
       srcs.append(r);
     }
+    cited(p).forEach((mid, i) => {
+      const m = (state.data?.memories || []).find((x) => x.id === mid), r = el("button", "v4k-src"), t = el("span", "v4k-src-text"); r.type = "button";
+      t.append(noI18n(el("b", "", `[${i + 1}] ${m?.text || mid}`)), el("small", "", "기억"));
+      r.append(t); r.addEventListener("click", () => ctx.openMemory?.(mid));
+      srcs.append(r);
+    });
     for (const sid of p.stale_sources || []) {
       const r = el("div", "v4k-src stale"), t = el("span", "v4k-src-text");
       t.append(noI18n(el("b", "", `지워진 자료 · ${sid}`)), el("small", "", "내용이 남아 있을 수 있어요"));
@@ -1022,7 +1064,7 @@ window.ArkismKnowledge = (ctx) => {
       srcs.append(r);
     }
     if (!srcs.childElementCount) srcs.append(el("p", "meta", "출처가 없어요."));
-    box.append(sec("출처", el("span", "v4k-aside", String((p.knowledge_source_ids?.length || 0) + (p.stale_sources?.length || 0))), srcs));
+    box.append(sec("출처", el("span", "v4k-aside", String((p.knowledge_source_ids?.length || 0) + cited(p).length + (p.stale_sources?.length || 0))), srcs));
     // 잠금
     const lock = el("div", "v4k-lock");
     lock.append(el("p", "meta", p.locked ? "잠겨 있어요. AI 작업은 이 페이지를 건너뛰어요." : "검토한 내용을 그대로 두려면 잠가요."),
@@ -1409,6 +1451,7 @@ window.ArkismKnowledge = (ctx) => {
   }
 
   // ---------------------------------------------------------------- view
+  const pageCount = () => K.pages.filter((p) => p.review_state !== "deleted").length;
   function renderView() {
     const table = $("#table");
     table.className = "v4s-wrap v4k-wrap";
@@ -1418,20 +1461,12 @@ window.ArkismKnowledge = (ctx) => {
     if (doc) {
       const d = current(doc.id);
       headExtras({ count: `부분 ${num(d?.chunk_count ?? doc.chunk_count)}개`, back: [`자료 · ${doc.display_name}`, () => { K.doc = ""; K.notice = ""; paint(); }] });
-    } else headExtras({ count: K.state === "ready" ? `자료 ${K.total} · 위키 ${K.pages.filter((p) => p.review_state !== "deleted").length}` : "" });
-    if (K.state === "loading") { table.replaceChildren(el("div", "empty", "불러오는 중…")); $("#detail").replaceChildren(); return; }
-    if (K.state === "off" || K.state === "error") {
-      const e = el("div", "empty");
-      e.append(el("p", "", K.state === "off" ? "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요." : "지식을 불러오지 못했어요."));
-      if (K.state === "error") e.append(button("다시 시도", "", null, () => { K.state = "loading"; void load(); }));
-      e.append(docsButton()); // texts and files turned into memories work without the knowledge feature
-      table.replaceChildren(...[extractCard(), noticeLine(), e].filter(Boolean));
-      $("#detail").replaceChildren(); return;
-    }
+    } else headExtras({ count: K.state === "ready" ? `자료 ${K.total} · 위키 ${pageCount()}` : K.wiki === "ready" ? `위키 ${pageCount()}` : "" });
+    if (!K.tab) { table.replaceChildren(el("div", "empty", "불러오는 중…")); $("#detail").replaceChildren(); return; }
     if (doc) { renderDoc(table); const card = extractCard(); if (card) table.prepend(card); return; }
     const seg = el("div", "v4s-seg v4k-seg");
     const docsN = K.fd.state === "ready" ? `${K.fd.items.length}${K.fd.next ? "+" : ""}` : "";
-    for (const [k, label, n] of [["sources", "자료", K.total], ["wiki", "위키", K.pages.filter((p) => p.review_state !== "deleted").length], ["docs", "기억 문서", docsN]]) {
+    for (const [k, label, n] of [["sources", "자료", K.state === "ready" ? K.total : ""], ["wiki", "위키", K.wiki === "ready" ? pageCount() : ""], ["docs", "기억 문서", docsN]]) {
       const b = el("button", K.tab === k ? "on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(K.tab === k));
       b.append(label); if (K.tab === k && n !== "") b.append(el("output", "", String(n))); // the count sits next to the open tab only
       b.addEventListener("click", () => { K.tab = k; K.notice = ""; K.remove = null; paint(); });
@@ -1458,7 +1493,7 @@ window.ArkismKnowledge = (ctx) => {
     if (inDocs()) return;
     if (K.extract && K.extract.scope !== scopeKey()) { clearTimeout(extractTimer); K.extract = null; }
     sourcePages.reset(); loads.cancel(); sourceBusy = false; sourceError = ""; K.sources = []; K.total = 0;
-    Object.assign(K.fd, { state: "idle", items: [], next: "", busy: false, sel: "", del: null }); Object.assign(K, { state: "idle", doc: "", notice: "", remove: null, edit: null, docs: {} });
+    Object.assign(K.fd, { state: "idle", items: [], next: "", busy: false, sel: "", del: null }); Object.assign(K, { tab: "", state: "idle", doc: "", notice: "", remove: null, edit: null, docs: {} });
   }
 
   return {
@@ -1470,7 +1505,7 @@ window.ArkismKnowledge = (ctx) => {
       render: renderView, keepDetail: true,
       head: () => K.doc
         ? [button("새 버전 올리기", "", null, () => { const s = K.sources.find((x) => x.id === K.doc); if (s) pickFile(s); })]
-        : [button("기억 후보 만들기", "", null, () => openAdd()), ...(K.state === "off" ? [] : [button("+ 파일 올리기", "primary", null, () => pickFile(null))])]
+        : [button("기억 후보 만들기", "", null, () => openAdd()), ...(["ready", "error"].includes(K.state) ? [button("+ 파일 올리기", "primary", null, () => pickFile(null))] : [])]
     } }
   };
 };

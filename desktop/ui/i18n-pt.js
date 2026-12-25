@@ -2799,7 +2799,6 @@
  "잠그기": "Bloquear",
  "잠금을 풀었어요.": "Desbloqueei.",
  "잠갔어요.": "Bloqueei.",
- "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Neste servidor, o recurso de conhecimento está desativado ou ainda não existe.",
  "다시 색인": "Reindexar",
  "이 에이전트는": "Este agente",
  "이 팀은": "Esta equipe",
@@ -4223,7 +4222,6 @@
  "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "Nenhum material está ativado para a IA. Toque em 'Permitir uso' nos detalhes do material.",
  "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "Nenhum material está ativado para este especialista. Ative em Detalhes, na página do material.",
  "맞는 부분이 없어요.": "Nenhuma parte correspondente.",
- "지식을 불러오지 못했어요.": "Não foi possível carregar o conhecimento.",
  "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "A IA não lê o documento inteiro; ela busca e usa por partes. Uma nova versão precisa ser conferida de novo para a IA usar.",
  "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "Suas IAs procuram e usam os documentos que você enviou. Se você conferir o conteúdo ao enviar, ele já passa a ser usado.",
  "보안 위험": "Risco de segurança",
@@ -6276,7 +6274,10 @@
  "동기화 설정": "Ajustes de sincronização",
  "가져온 문서를 지우는 중": "Apagando documentos importados",
  "검색어나 라벨을 정해야 메일을 가져와요.": "Defina antes uma busca ou rótulos; sem isso nenhum e-mail é importado.",
- "가져온 문서 지우기": "Apagar documentos importados"
+ "가져온 문서 지우기": "Apagar documentos importados",
+ "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Este servidor não aceita arquivos de material. Você pode adicionar textos e arquivos como documentos de memória.",
+ "자료를 불러오지 못했어요.": "Não consegui carregar os materiais.",
+ "아직 위키가 없어요.": "Ainda não há wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7492,7 +7493,8 @@
  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Apagar {1} documentos importados de {0}?\nAs memórias feitas a partir deles também são apagadas. Não dá para desfazer.",
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documentos ainda não puderam ser apagados. Tente de novo daqui a pouco.",
  "동기화 설정 · {0}": "Ajustes de sincronização · {0}",
- "가져온 문서 {0}개가 남아 있어요.": "Ainda há {0} documentos importados."
+ "가져온 문서 {0}개가 남아 있어요.": "Ainda há {0} documentos importados.",
+ "위키 {0}": "{0} wiki"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -2799,7 +2799,6 @@
  "잠그기": "Kunci",
  "잠금을 풀었어요.": "Kunci sudah dibuka.",
  "잠갔어요.": "Sudah dikunci.",
- "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Fitur pengetahuan mati atau belum tersedia di server ini.",
  "다시 색인": "Indeks ulang",
  "이 에이전트는": "Agen ini",
  "이 팀은": "Tim ini",
@@ -4223,7 +4222,6 @@
  "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "Belum ada materi yang dinyalakan untuk AI. Tekan 'Izinkan dipakai' di detail materi.",
  "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "Belum ada materi yang menyala untuk ahli ini. Nyalakan di Detail pada materi.",
  "맞는 부분이 없어요.": "Tidak ada bagian yang cocok.",
- "지식을 불러오지 못했어요.": "Pengetahuan tidak bisa dimuat.",
  "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "AI tidak membaca seluruh dokumen, tetapi mencari dan memakai bagian-bagian ini. Versi baru perlu diperiksa lagi agar AI memakainya.",
  "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "AI Anda mencari dan memakai dokumen yang Anda unggah. Kalau isinya diperiksa saat mengunggah, langsung dipakai.",
  "보안 위험": "Risiko keamanan",
@@ -6276,7 +6274,10 @@
  "동기화 설정": "Pengaturan sinkronisasi",
  "가져온 문서를 지우는 중": "Menghapus dokumen yang diimpor",
  "검색어나 라벨을 정해야 메일을 가져와요.": "Tentukan pencarian atau label dulu; tanpanya tidak ada email yang diimpor.",
- "가져온 문서 지우기": "Hapus dokumen yang diimpor"
+ "가져온 문서 지우기": "Hapus dokumen yang diimpor",
+ "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Server ini tidak menerima berkas materi. Teks dan berkas bisa ditambahkan sebagai dokumen memori.",
+ "자료를 불러오지 못했어요.": "Materi tidak bisa dimuat.",
+ "아직 위키가 없어요.": "Belum ada wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7492,7 +7493,8 @@
  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Hapus {1} dokumen yang diimpor dari {0}?\nMemori darinya juga dihapus. Ini tidak bisa dibatalkan.",
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} dokumen belum bisa dihapus. Coba lagi sebentar lagi.",
  "동기화 설정 · {0}": "Pengaturan sinkronisasi · {0}",
- "가져온 문서 {0}개가 남아 있어요.": "Masih ada {0} dokumen yang diimpor."
+ "가져온 문서 {0}개가 남아 있어요.": "Masih ada {0} dokumen yang diimpor.",
+ "위키 {0}": "{0} wiki"
  },
  "fallback": [
  "현재 순위 기준 보기",

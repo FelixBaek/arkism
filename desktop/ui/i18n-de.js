@@ -2799,7 +2799,6 @@
  "잠그기": "Sperren",
  "잠금을 풀었어요.": "Entsperrt.",
  "잠갔어요.": "Gesperrt.",
- "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "Auf diesem Server ist die Wissensfunktion aus oder noch nicht verfügbar.",
  "다시 색인": "Neu indexieren",
  "이 에이전트는": "Dieser Agent",
  "이 팀은": "Dieses Team",
@@ -4223,7 +4222,6 @@
  "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "Es ist kein Dokument für die KI eingeschaltet. Tippe in den Dokumentdetails auf „Nutzen lassen“.",
  "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "Für diesen Experten ist kein Dokument eingeschaltet. Schalte eines unter „Details“ im Dokument ein.",
  "맞는 부분이 없어요.": "Keine passenden Abschnitte.",
- "지식을 불러오지 못했어요.": "Das Wissen konnte nicht geladen werden.",
  "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "Die KI liest Dokumente nicht komplett, sondern sucht und nutzt sie abschnittsweise. Eine neue Version muss erneut geprüft werden, bevor die KI sie nutzt.",
  "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "Deine KIs suchen in den Dokumenten, die du hochgeladen hast. Wenn du den Inhalt beim Hochladen prüfst, werden sie sofort genutzt.",
  "보안 위험": "Sicherheitsrisiko",
@@ -6276,7 +6274,10 @@
  "동기화 설정": "Synchronisierungseinstellungen",
  "가져온 문서를 지우는 중": "Importierte Dokumente werden gelöscht",
  "검색어나 라벨을 정해야 메일을 가져와요.": "Lege zuerst Suchbegriffe oder Labels fest; ohne sie werden keine E-Mails importiert.",
- "가져온 문서 지우기": "Importierte Dokumente löschen"
+ "가져온 문서 지우기": "Importierte Dokumente löschen",
+ "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Dieser Server nimmt keine Quelldateien an. Texte und Dateien kannst du als Erinnerungsdokumente hinzufügen.",
+ "자료를 불러오지 못했어요.": "Die Quellen konnten nicht geladen werden.",
+ "아직 위키가 없어요.": "Noch kein Wiki vorhanden."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7492,7 +7493,8 @@
  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "{1} aus {0} importierte Dokumente löschen?\nDie daraus entstandenen Erinnerungen werden auch gelöscht. Das lässt sich nicht rückgängig machen.",
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} Dokumente konnten noch nicht gelöscht werden. Versuche es gleich noch einmal.",
  "동기화 설정 · {0}": "Synchronisierungseinstellungen · {0}",
- "가져온 문서 {0}개가 남아 있어요.": "{0} importierte Dokumente sind noch da."
+ "가져온 문서 {0}개가 남아 있어요.": "{0} importierte Dokumente sind noch da.",
+ "위키 {0}": "{0} Wiki"
  },
  "fallback": [
  "현재 순위 기준 보기",

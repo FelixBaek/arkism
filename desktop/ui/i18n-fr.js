@@ -2799,7 +2799,6 @@
  "잠그기": "Verrouiller",
  "잠금을 풀었어요.": "Déverrouillée.",
  "잠갔어요.": "Verrouillée.",
- "이 서버에서는 지식 기능이 꺼져 있거나 아직 없어요.": "La fonction Connaissances est désactivée ou pas encore disponible sur ce serveur.",
  "다시 색인": "Réindexer",
  "이 에이전트는": "Cet agent",
  "이 팀은": "Cette équipe",
@@ -4223,7 +4222,6 @@
  "AI가 쓰게 켠 자료가 없어요. 자료 상세에서 '쓰게 하기'를 눌러 주세요.": "Aucun document n'est activé pour l'IA. Dans les détails d'un document, cliquez sur « Laisser l'utiliser ».",
  "이 전문가에 켜진 자료가 없어요. 자료 상세의 자세히에서 켜 주세요.": "Aucun document n'est activé pour cet expert. Activez-en un dans « Détails » d'un document.",
  "맞는 부분이 없어요.": "Aucune partie correspondante.",
- "지식을 불러오지 못했어요.": "Impossible de charger les connaissances.",
  "AI는 문서를 통째로 읽지 않고 이 부분 단위로 찾아 써요. 새 버전은 다시 확인해야 AI가 써요.": "L'IA ne lit pas le document en entier : elle cherche et utilise ces parties. Une nouvelle version doit être vérifiée à nouveau avant que l'IA l'utilise.",
  "올려 둔 문서를 내 AI가 찾아 써요. 올릴 때 내용을 확인하면 바로 쓰여요.": "Vos IA cherchent et utilisent les documents que vous avez envoyés. Si vous vérifiez le contenu à l'envoi, ils sont utilisés tout de suite.",
  "보안 위험": "Risque de sécurité",
@@ -6276,7 +6274,10 @@
  "동기화 설정": "Réglages de synchronisation",
  "가져온 문서를 지우는 중": "Suppression des documents importés",
  "검색어나 라벨을 정해야 메일을 가져와요.": "Définissez d'abord une recherche ou des étiquettes ; sans cela, aucun e-mail n'est importé.",
- "가져온 문서 지우기": "Supprimer les documents importés"
+ "가져온 문서 지우기": "Supprimer les documents importés",
+ "이 서버에서는 자료 파일을 쓸 수 없어요. 글과 파일은 기억 문서로 넣을 수 있어요.": "Ce serveur n'accepte pas les fichiers sources. Vous pouvez ajouter des textes et des fichiers comme documents mémoire.",
+ "자료를 불러오지 못했어요.": "Impossible de charger les sources.",
+ "아직 위키가 없어요.": "Pas encore de wiki."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7492,7 +7493,8 @@
  "{0}에서 가져온 문서 {1}개를 지울까요?\n거기서 나온 기억도 지우고, 되돌릴 수 없어요.": "Supprimer {1} documents importés de {0} ?\nLes souvenirs qui en sont issus sont aussi supprimés. C'est irréversible.",
  "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents n'ont pas encore pu être supprimés. Réessayez dans un instant.",
  "동기화 설정 · {0}": "Réglages de synchronisation · {0}",
- "가져온 문서 {0}개가 남아 있어요.": "Il reste {0} documents importés."
+ "가져온 문서 {0}개가 남아 있어요.": "Il reste {0} documents importés.",
+ "위키 {0}": "{0} wiki"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -103,7 +103,12 @@ async function setup(over, stateOver = {}) {
     table: () => h.$("#table"), detail: () => h.$("#detail"),
     btn(root, label) { const b = dom.buttons(root, label)[0]; assert.ok(b, `button ${label}`); return b; },
     async press(root, label) { k.btn(root, label).click(); await dom.flush(); },
-    async start() { view.views.knowledge.render(); await dom.flush(); },
+    // the screen opens at a waiting wiki draft when there is one (its own tests at the end); the other tests start at the files
+    async start(tab = "자료") {
+      view.views.knowledge.render(); await dom.flush();
+      const b = h.$("#table").querySelectorAll(".v4k-seg button").find((x) => tab && x.textContent.startsWith(tab));
+      if (b && !b.classList.contains("on")) { b.click(); await dom.flush(); }
+    },
     posted: (path) => srv.calls.filter((c) => c.path === path && c.method === "POST")
   };
   return k;
@@ -130,7 +135,11 @@ test("first render loads sources, wiki, graph and jobs, then lists sources with 
   await dom.flush();
   const paths = k.srv.calls.map((c) => c.path.split("?")[0]);
   for (const p of ["/v1/knowledge/sources/query", "/v1/wiki/pages", "/v1/wiki/graph", "/v1/wiki/jobs"]) assert.ok(paths.includes(p), p);
-  assert.deepEqual(k.srv.calls[0].body.scope, { workspace_id: "w" });
+  // the server keeps knowledge files under an agent name; the wiki pages stay in the person's own scope
+  assert.deepEqual(k.srv.calls.find((c) => c.path === "/v1/knowledge/sources/query").body.scope, { workspace_id: "w", agent_id: "default" });
+  assert.match(k.srv.calls.find((c) => c.path.startsWith("/v1/wiki/jobs")).path, /agent_id=default/);
+  assert.doesNotMatch(k.srv.calls.find((c) => c.path.startsWith("/v1/wiki/pages")).path, /agent_id/);
+  k.table().querySelectorAll(".v4k-seg button")[0].click(); await dom.flush();
   const t = k.table().textContent;
   assert.match(t, /확인 전 1 · 읽기 실패 1/);
   assert.match(t, /전체 3개 중 3개 표시/);
@@ -154,7 +163,7 @@ test("first render loads sources, wiki, graph and jobs, then lists sources with 
   rows[1].click(); await dom.flush();
   assert.match(k.detail().textContent, /확인한 사람owner/);
   await k.press(k.detail(), "끄기");
-  assert.deepEqual(k.posted("/v1/knowledge/bindings/b2/state")[0].body, { scope: { workspace_id: "w" }, expected_revision: 3, status: "suspended" });
+  assert.deepEqual(k.posted("/v1/knowledge/bindings/b2/state")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, expected_revision: 3, status: "suspended" });
   assert.match(k.detail().textContent, /껐어요/);
   k.table().querySelectorAll(".v4k-row")[1].dispatchEvent(Object.assign(new dom.Event("keydown"), { key: "Enter" }));
   await dom.flush();
@@ -171,7 +180,7 @@ test("first render loads sources, wiki, graph and jobs, then lists sources with 
   await k.press(k.detail(), "켜기");
   assert.match(k.detail().textContent, /내 모든 AI가 이 자료를 찾아 써요/);
   await k.press(k.detail(), "그만 쓰게 하기");
-  assert.deepEqual(k.posted("/v1/knowledge/bindings/b9/state")[0].body, { scope: { workspace_id: "w" }, expected_revision: 3, status: "suspended" });
+  assert.deepEqual(k.posted("/v1/knowledge/bindings/b9/state")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, expected_revision: 3, status: "suspended" });
 });
 
 test("source actions: review, connect a specialist, index, wiki job, run now and section chips", async () => {
@@ -182,7 +191,7 @@ test("source actions: review, connect a specialist, index, wiki job, run now and
   const on = k.btn(d(), "켜기"); assert.equal(on.disabled, true); assert.equal(on.title, "확인한 자료만 켤 수 있어요");
   assert.equal(k.btn(d(), "위키 만들기").disabled, true);
   await k.press(d(), "확인했어요 · 내 AI가 쓰게 하기");
-  assert.deepEqual(k.posted("/v1/knowledge/sources/s1/review")[0].body, { scope: { workspace_id: "w" }, expected_revision: 1, status: "active", trust_level: "reviewed" });
+  assert.deepEqual(k.posted("/v1/knowledge/sources/s1/review")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, expected_revision: 1, status: "active", trust_level: "reviewed" });
   assert.equal(k.posted("/v1/knowledge/bindings")[0].body.binding_key, "s1:default");
   assert.equal(k.posted("/v1/knowledge/bindings/nb/state")[0].body.status, "active_synthetic");
   assert.match(d().textContent, /이제 내 모든 AI가 이 자료를 찾아 써요/);
@@ -243,7 +252,7 @@ test("document view: sections with neighbours, versions and a test search with i
   // search tab from a section title
   k.table().querySelectorAll(".chip")[0].click(); await dom.flush();
   await k.press(k.detail(), "이 제목으로 시험 검색");
-  assert.deepEqual(k.posted("/v1/knowledge/search")[0].body, { scope: { workspace_id: "w" }, specialist_profile_id: "default", query: "Fourth", limit: 8 });
+  assert.deepEqual(k.posted("/v1/knowledge/search")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, specialist_profile_id: "default", query: "Fourth", limit: 8 });
   assert.match(k.table().textContent, /chunk text/); assert.match(k.table().textContent, /a.md12 토큰/);
   assert.match(k.detail().textContent, /후보5/); assert.match(k.detail().textContent, /같은 부분1건/); assert.match(k.detail().textContent, /mystery/);
   // a typed search with another specialist
@@ -357,10 +366,10 @@ test("upload: a format the server can't read (415), PDF, too large, Word, the up
   await pick(file("a.md", "v2"), "use");
   const second = k.posted("/v1/knowledge/ingest")[before + 1].body;
   assert.equal(second.expected_revision, 1); assert.equal(second.mime_type, "text/markdown");
-  assert.deepEqual(k.posted("/v1/knowledge/sources/s1/review")[0].body, { scope: { workspace_id: "w" }, expected_revision: 4, status: "active", trust_level: "reviewed" });
-  assert.deepEqual(k.posted("/v1/knowledge/bindings")[0].body, { scope: { workspace_id: "w" }, binding_key: "s1:default", knowledge_source_id: "s1", specialist_profile_id: "default",
+  assert.deepEqual(k.posted("/v1/knowledge/sources/s1/review")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, expected_revision: 4, status: "active", trust_level: "reviewed" });
+  assert.deepEqual(k.posted("/v1/knowledge/bindings")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, binding_key: "s1:default", knowledge_source_id: "s1", specialist_profile_id: "default",
     specialist_profile_version_id: "v1", skill_id: "default.v1", trust_requirement: "reviewed", access_mode: "cite_required" });
-  assert.deepEqual(k.posted("/v1/knowledge/bindings/nb/state")[0].body, { scope: { workspace_id: "w" }, expected_revision: 1, status: "active_synthetic" });
+  assert.deepEqual(k.posted("/v1/knowledge/bindings/nb/state")[0].body, { scope: { workspace_id: "w", agent_id: "default" }, expected_revision: 1, status: "active_synthetic" });
   assert.match(k.table().textContent, /이제 내 모든 AI가/);
   // a Word file travels as base64 with its own type
   await pick({ name: "guide.docx", size: 3, arrayBuffer: async () => new Uint8Array([80, 75, 3]).buffer }, "only");
@@ -414,7 +423,7 @@ test("source filters, search typing, format groups and paging with a retry", asy
 });
 
 test("server states: off, error, wiki off and empty lists", async () => {
-  for (const [msg, want] of [["HTTP 404", /지식 기능이 꺼져/], ["boom", /지식을 불러오지 못했어요/]]) {
+  for (const [msg, want] of [["HTTP 404", /이 서버에서는 자료 파일을 쓸 수 없어요/], ["boom", /자료를 불러오지 못했어요/]]) {
     const k = await setup({ "/v1/knowledge/sources/query": () => { throw new Error(msg); }, "/v1/wiki/pages": () => { throw new Error(msg); }, "/v1/wiki/graph": () => ({}), "/v1/wiki/jobs": () => { throw new Error("x"); } });
     await k.start();
     assert.match(k.table().textContent, want);
@@ -925,7 +934,7 @@ const knowledgeOff = { "/v1/knowledge/": () => { throw new Error("access_denied"
 test("knowledge off: the screen still shows what became of a file", async () => {
   const k = await setup({ ...knowledgeOff, "/v1/files/memories/batch": (_, body) => ({ files: [body.file.name === "bad.exe" ? { filename: "bad.exe", error: "unsupported_media_type" } : { filename: body.file.name, result: { job_id: "f1", status: "done", candidates_created: 2 } }] }) });
   await k.start();
-  assert.match(k.table().textContent, /지식 기능이 꺼져/);
+  assert.match(k.table().textContent, /이 서버에서는 자료 파일을 쓸 수 없어요/);
   assert.deepEqual(k.view.views.knowledge.head().map((b) => b.textContent.trim()), ["기억 후보 만들기"], "no upload the server would refuse");
   await sendFiles(k, [new File(["MZ!"], "bad.exe")]);
   assert.match(k.table().textContent, /bad\.exe이 형식은 읽지 못해요/);
@@ -1212,4 +1221,81 @@ test("add window: 자세히 builds text and picture cells in order and sends the
   await k.press(dlg(), "기억 후보 만들기"); await dom.flush();
   assert.deepEqual(k.posted("/v1/memories/ingest")[0].body.items, [{ blocks: [{ type: "text", text: "화이트보드 사진 설명" }, { type: "image", mime: "image/png", content_base64: "YWJj" }, { type: "text", text: "사진 아래 메모" }],
     entities: ["민수"], document_id: "board", update_mode: "append" }]);
+});
+
+// The way in from 검토: a server that builds a wiki from memories has the knowledge files off, and its drafts still need a person.
+const memoryPages = () => [
+  { id: "w1", slug: "orbit", type: "entity", review_state: "reviewed", revision: 3, updated_at: "2026-10-23", knowledge_source_ids: [], memory_ids: ["m1"], reviewed: { title: "Orbit", text: "Orbit.", links: [], citations: ["m1"] } },
+  { id: "w2", slug: "stripe", type: "entity", review_state: "draft", revision: 1, updated_at: "2026-10-22", knowledge_source_ids: [], memory_ids: ["m2", "m1"], last_merge: "create",
+    draft: { title: "Stripe", text: "Stripe takes the payments of [[Orbit]]. [mem:m2] It is new. [mem:m1] [mem:other]", links: ["orbit"], citations: ["m2", "m1"] } }
+];
+const filesOff = { "/v1/knowledge/": () => { throw new Error("access_denied"); }, "/v1/wiki/pages?": () => ({ items: memoryPages() }), "/v1/wiki/graph": () => ({ links: [] }), "/v1/wiki/jobs?": () => { throw new Error("access_denied"); } };
+
+test("a waiting wiki draft opens and is approved while knowledge files are off", async () => {
+  const k = await setup(filesOff, { data: { memories: [{ id: "m1", text: "Orbit은 결제 서비스예요" }] } });
+  await k.start("");
+  assert.equal(k.table().querySelector(".v4k-seg button.on").textContent, "위키2");
+  assert.equal(k.heads.at(-1).count, "위키 2");
+  assert.equal(k.table().querySelector(".v4k-row.selected .v4s-title").textContent, "Stripe", "the draft, not the page changed last");
+  assert.equal(k.detail().firstChild.dataset.label, "위키 · 초안");
+  assert.deepEqual(k.view.views.knowledge.head().map((b) => b.textContent.trim()), ["기억 후보 만들기"], "no upload the server would refuse");
+  // the memories a draft was built from are its sources: numbered in the text, listed and opened below it
+  const d = () => k.detail().textContent;
+  assert.match(d(), /payments of \[\[Orbit\]\]\. \[1\] It is new\. \[2\] \[mem:other\]/);
+  assert.match(d(), /출처2/); assert.match(d(), /\[1\] m2기억\[2\] Orbit은 결제 서비스예요기억/); assert.doesNotMatch(d(), /출처가 없어요/);
+  assert.match(k.table().textContent, /링크 1 · 출처 2/);
+  k.btn(k.detail(), "[2]").click(); assert.deepEqual(k.opened, ["m1"]);
+  await k.press(k.detail(), "검토됨으로 표시");
+  assert.deepEqual(k.posted("/v1/wiki/pages/w2/review")[0].body, { scope: { workspace_id: "w" }, expected_revision: 1, decision: "approve" });
+  assert.match(k.table().textContent, /검토됨으로 표시했어요/);
+  assert.equal(k.state.knowledgeChanged, 1, "검토 counts what waits again");
+  // only the files tab says that files are off, and it leads to what works
+  k.table().querySelectorAll(".v4k-seg button")[0].click(); await dom.flush();
+  assert.match(k.table().textContent, /이 서버에서는 자료 파일을 쓸 수 없어요/); assert.equal(k.detail().childNodes.length, 0);
+  await k.press(k.table(), "기억 문서 보기");
+  assert.deepEqual(k.gone.at(-1), ["memories", "documents"]);
+});
+
+test("the screen opens where something waits, also after an old filter and on the next visit", async () => {
+  // nothing waits: the files, or the wiki where the server has no files
+  const none = () => ({ items: memoryPages().slice(0, 1) });
+  const k = await setup({ "/v1/wiki/pages?": none });
+  await k.start("");
+  assert.match(k.table().querySelector(".v4k-seg button.on").textContent, /^자료/);
+  const k2 = await setup({ ...filesOff, "/v1/wiki/pages?": () => ({ items: [] }) });
+  await k2.start("");
+  assert.match(k2.table().querySelector(".v4k-seg button.on").textContent, /^위키/);
+  assert.match(k2.table().textContent, /아직 위키가 없어요\./); assert.doesNotMatch(k2.table().textContent, /자료 상세에서/, "there are no files to build from");
+  // a filter from the last visit does not hide the draft, and a chosen tab stays until the screen is left
+  const k3 = await setup(filesOff);
+  await k3.start("");
+  dom.buttons(k3.table(), "잠금").find((b) => b.classList.contains("chip")).click(); await dom.flush();
+  assert.match(k3.table().textContent, /조건에 맞는 페이지가 없어요/);
+  k3.table().querySelectorAll(".v4k-seg button")[2].click(); await dom.flush();
+  await k3.start(""); assert.match(k3.table().querySelector(".v4k-seg button.on").textContent, /^기억 문서/);
+  k3.view.leave();
+  await k3.start("");
+  assert.equal(k3.table().querySelector(".v4k-row.selected .v4s-title").textContent, "Stripe");
+  // a wiki that did not load can be asked again without losing the screen
+  let fail = true;
+  const k4 = await setup({ ...filesOff, "/v1/wiki/pages?": () => { if (fail) throw new Error("boom"); return { items: memoryPages() }; } });
+  await k4.start("위키");
+  assert.match(k4.table().textContent, /위키를 불러오지 못했어요/);
+  fail = false; await k4.press(k4.table(), "다시 시도");
+  assert.match(k4.table().textContent, /Stripe/);
+});
+
+test("검토: the 지식 row asks for the files under their agent name and counts again after a decision", async () => {
+  dom.install(); require("./home-checks.js");
+  const asked = [], state = { scope: { workspace_id: "w" }, data: {} };
+  let drafts = 2;
+  const checks = window.ArkismHomeChecks({ state, render: () => {}, count: (list) => ({ text: String(list.length), min: list.length }), query: (o = {}) => new URLSearchParams({ workspace_id: "w", ...o }).toString(),
+    request: async (path) => { asked.push(path); return { items: path.startsWith("/v1/wiki/") ? Array.from({ length: drafts }, () => ({ review_state: "draft" })) : [{ lifecycle_status: "draft" }] }; } });
+  const parts = async () => { checks.knowledgeRow(1); await dom.flush(); return checks.knowledgeRow(1)[2].map((p) => p.label); };
+  assert.deepEqual(await parts(), ["위키 초안 2", "검토 대기 자료 1"]);
+  assert.match(asked.find((p) => p.startsWith("/v1/knowledge/sources")), /agent_id=default/);
+  drafts = 1;
+  assert.deepEqual(await parts(), ["위키 초안 2", "검토 대기 자료 1"], "drawn again without asking again");
+  state.knowledgeChanged = 1;
+  assert.deepEqual(await parts(), ["위키 초안 1", "검토 대기 자료 1"]);
 });

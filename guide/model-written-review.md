@@ -102,6 +102,15 @@ go through the same review as captured conversations.
 - `POST /v1/extract/preview` shows what pasted text would produce and stores
   nothing.
 
+## Wiki pages
+
+`POST /v1/wiki/build_from_memories` lets the model write wiki pages about the
+people, things and ideas in approved memories. Every page it writes or changes
+is a draft. In the app a waiting draft shows on 검토 (Review) under 천천히 봐도
+되는 것 (No rush), in the row 지식 (Knowledge): it opens the first draft, where a
+person marks it as reviewed, edits it or discards it. An edited page counts as
+reviewed and is locked, so the model leaves it alone.
+
 ## Rules and answers
 
 Directives (rules) are written by people only and are active when saved; there
