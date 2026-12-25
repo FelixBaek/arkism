@@ -584,57 +584,57 @@ class ArkismClient(BaseClient):
         """GET /v1/agent_tools — The scope's agent MCP servers and plugins as last reported by the host sync tool, plus pending switches"""
         return self.request("GET", "/v1/agent_tools", query, None)
 
-    def post_v1_agent_tools(self):
+    def post_v1_agent_tools(self, body=None):
         """POST /v1/agent_tools — Host sync tool reports the inventory it saw and the outcome of switches it applied"""
-        return self.request("POST", "/v1/agent_tools", None, None)
+        return self.request("POST", "/v1/agent_tools", None, body)
 
-    def post_v1_agent_tools_requests(self):
+    def post_v1_agent_tools_requests(self, body=None):
         """POST /v1/agent_tools/requests — Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)"""
-        return self.request("POST", "/v1/agent_tools/requests", None, None)
+        return self.request("POST", "/v1/agent_tools/requests", None, body)
 
-    def post_v1_agent_tools_requests_by_id_login(self, id):
+    def post_v1_agent_tools_requests_by_id_login(self, id, body=None):
         """POST /v1/agent_tools/requests/{id}/login — One step of an MCP sign-in (mcp_login)"""
-        return self.request("POST", f"/v1/agent_tools/requests/{urllib.parse.quote(id, safe='')}/login", None, None)
+        return self.request("POST", f"/v1/agent_tools/requests/{urllib.parse.quote(id, safe='')}/login", None, body)
 
-    def get_v1_prompts(self):
+    def get_v1_prompts(self, query=None):
         """GET /v1/prompts — Active image/slide prompts of the scope (newest first, one page of 500)"""
-        return self.request("GET", "/v1/prompts", None, None)
+        return self.request("GET", "/v1/prompts", query, None)
 
-    def post_v1_prompts(self):
+    def post_v1_prompts(self, body=None):
         """POST /v1/prompts — Add a prompt (human principals only)"""
-        return self.request("POST", "/v1/prompts", None, None)
+        return self.request("POST", "/v1/prompts", None, body)
 
-    def post_v1_prompts_by_id(self, id):
+    def post_v1_prompts_by_id(self, id, body=None):
         """POST /v1/prompts/{id} — Replace a prompt's fields, or archive it (expected_revision required)"""
-        return self.request("POST", f"/v1/prompts/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("POST", f"/v1/prompts/{urllib.parse.quote(id, safe='')}", None, body)
 
     def get_v1_maintenance_proposals(self, query=None):
         """GET /v1/maintenance_proposals — Memory cleanup proposals of one status (default open), newest first, up to 500 (read:maintenance_proposals)"""
         return self.request("GET", "/v1/maintenance_proposals", query, None)
 
-    def post_v1_maintenance_proposals(self):
+    def post_v1_maintenance_proposals(self, body=None):
         """POST /v1/maintenance_proposals — Propose keeping one of two active memories (write:maintenance_proposals)"""
-        return self.request("POST", "/v1/maintenance_proposals", None, None)
+        return self.request("POST", "/v1/maintenance_proposals", None, body)
 
-    def post_v1_maintenance_proposals_by_id_decide(self, id):
+    def post_v1_maintenance_proposals_by_id_decide(self, id, body=None):
         """POST /v1/maintenance_proposals/{id}/decide — A person's answer to a proposal (human principals only)"""
-        return self.request("POST", f"/v1/maintenance_proposals/{urllib.parse.quote(id, safe='')}/decide", None, None)
+        return self.request("POST", f"/v1/maintenance_proposals/{urllib.parse.quote(id, safe='')}/decide", None, body)
 
     def get_v1_dream_runs(self, query=None):
         """GET /v1/dream_runs — What dreaming did: the newest automatic consolidation runs of a scope (read:maintenance_proposals, human principals only)"""
         return self.request("GET", "/v1/dream_runs", query, None)
 
-    def post_v1_dream_runs_by_id_undo(self, id):
+    def post_v1_dream_runs_by_id_undo(self, id, body=None):
         """POST /v1/dream_runs/{id}/undo — Undo one change of a dream run, or the whole run (human principals only)"""
-        return self.request("POST", f"/v1/dream_runs/{urllib.parse.quote(id, safe='')}/undo", None, None)
+        return self.request("POST", f"/v1/dream_runs/{urllib.parse.quote(id, safe='')}/undo", None, body)
 
     def get_v1_context_pins(self, query=None):
         """GET /v1/context/pins — Resolved pins of a work agent or team (read:crew, context:read)"""
         return self.request("GET", "/v1/context/pins", query, None)
 
-    def post_v1_context_pins(self):
+    def post_v1_context_pins(self, body=None):
         """POST /v1/context/pins — Resolve pins a host is injecting and record them (context:read)"""
-        return self.request("POST", "/v1/context/pins", None, None)
+        return self.request("POST", "/v1/context/pins", None, body)
 
     def get_v1_spaces(self, query=None):
         """GET /v1/spaces — Spaces of one workspace visible to the caller, with project-level record counts (read:memories)"""
@@ -652,21 +652,21 @@ class ArkismClient(BaseClient):
         """GET /v1/spaces/imports/{job} — An import job's state and report {imported, approved, merged, rejected, config, skipped} (read:memories)"""
         return self.request("GET", f"/v1/spaces/imports/{urllib.parse.quote(job, safe='')}", query, None)
 
-    def post_v1_spaces_by_workspace_by_project_aliases(self, workspace, project):
+    def post_v1_spaces_by_workspace_by_project_aliases(self, workspace, project, body=None):
         """POST /v1/spaces/{workspace}/{project}/aliases — Add an alias to a space (human principals only)"""
-        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/aliases", None, None)
+        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/aliases", None, body)
 
     def delete_v1_spaces_by_workspace_by_project_aliases_by_alias(self, workspace, project, alias):
         """DELETE /v1/spaces/{workspace}/{project}/aliases/{alias} — Remove an alias from a space (human principals only)"""
         return self.request("DELETE", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/aliases/{urllib.parse.quote(alias, safe='')}", None, None)
 
-    def post_v1_spaces_by_workspace_by_project_clone(self, workspace, project):
+    def post_v1_spaces_by_workspace_by_project_clone(self, workspace, project, body=None):
         """POST /v1/spaces/{workspace}/{project}/clone — Copy a space into another (export then import in one job)"""
-        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/clone", None, None)
+        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/clone", None, body)
 
-    def post_v1_spaces_delete(self, query=None):
+    def post_v1_spaces_delete(self, query=None, body=None):
         """POST /v1/spaces/delete — Delete several spaces of one workspace (human principals only, delete:spaces)"""
-        return self.request("POST", "/v1/spaces/delete", query, None)
+        return self.request("POST", "/v1/spaces/delete", query, body)
 
     def delete_v1_spaces_by_workspace_by_project(self, workspace, project, query=None):
         """DELETE /v1/spaces/{workspace}/{project} — Delete a space and everything in it (human principals only, delete:spaces)"""
@@ -676,9 +676,9 @@ class ArkismClient(BaseClient):
         """DELETE /v1/spaces/{workspace}/{project}/memories — Clear a space's memories (human principals only, delete:memories)"""
         return self.request("DELETE", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/memories", query, None)
 
-    def post_v1_spaces_by_workspace_by_project_rename(self, workspace, project):
+    def post_v1_spaces_by_workspace_by_project_rename(self, workspace, project, body=None):
         """POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (human principals only, write:space_configs on both names)"""
-        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/rename", None, None)
+        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/rename", None, body)
 
     def get_v1_spaces_by_workspace_by_project_config(self, workspace, project):
         """GET /v1/spaces/{workspace}/{project}/config — A space's settings (read:space_configs)"""
@@ -696,33 +696,33 @@ class ArkismClient(BaseClient):
         """GET /v1/spaces/{workspace}/{project}/config/effective — A space's resolved settings and where each came from (search:memories)"""
         return self.request("GET", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/config/effective", None, None)
 
-    def post_v1_spaces_by_workspace_by_project_export(self, workspace, project):
+    def post_v1_spaces_by_workspace_by_project_export(self, workspace, project, body=None):
         """POST /v1/spaces/{workspace}/{project}/export — Start exporting a space as a versioned JSONL bundle (read:memories with a transfer grant)"""
-        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/export", None, None)
+        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/export", None, body)
 
-    def post_v1_spaces_by_workspace_by_project_import(self, workspace, project, query=None):
+    def post_v1_spaces_by_workspace_by_project_import(self, workspace, project, query=None, body=None):
         """POST /v1/spaces/{workspace}/{project}/import — Import a bundle into a space (human principals only)"""
-        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/import", query, None)
+        return self.request("POST", f"/v1/spaces/{urllib.parse.quote(workspace, safe='')}/{urllib.parse.quote(project, safe='')}/import", query, body)
 
     def get_v1_merge_proposals(self, query=None):
         """GET /v1/merge_proposals — Memory merge proposals of one status (default open), newest first, up to 500 (read:merge_proposals)"""
         return self.request("GET", "/v1/merge_proposals", query, None)
 
-    def post_v1_merge_proposals(self):
+    def post_v1_merge_proposals(self, body=None):
         """POST /v1/merge_proposals — Submit a judge's verdicts for a pool (write:merge_proposals)"""
-        return self.request("POST", "/v1/merge_proposals", None, None)
+        return self.request("POST", "/v1/merge_proposals", None, body)
 
-    def post_v1_merge_proposals_pool(self):
+    def post_v1_merge_proposals_pool(self, body=None):
         """POST /v1/merge_proposals/pool — Build a pool of undecided memory candidates and their most similar approved memories (human principals only)"""
-        return self.request("POST", "/v1/merge_proposals/pool", None, None)
+        return self.request("POST", "/v1/merge_proposals/pool", None, body)
 
     def get_v1_merge_proposals_by_id(self, id, query=None):
         """GET /v1/merge_proposals/{id} — One merge proposal with its candidate and targets read now"""
         return self.request("GET", f"/v1/merge_proposals/{urllib.parse.quote(id, safe='')}", query, None)
 
-    def post_v1_merge_proposals_by_id_decide(self, id):
+    def post_v1_merge_proposals_by_id_decide(self, id, body=None):
         """POST /v1/merge_proposals/{id}/decide — A person's answer to a merge proposal (human principals only)"""
-        return self.request("POST", f"/v1/merge_proposals/{urllib.parse.quote(id, safe='')}/decide", None, None)
+        return self.request("POST", f"/v1/merge_proposals/{urllib.parse.quote(id, safe='')}/decide", None, body)
 
     def get_v1_crew_templates_research(self, query=None):
         """GET /v1/crew/templates/research — Preview an upgrade of the existing research workflow (read:crew)"""
@@ -752,157 +752,157 @@ class ArkismClient(BaseClient):
         """GET /v1/crew — Live workflows, templates and personas of the scope (one page of 1000)"""
         return self.request("GET", "/v1/crew", query, None)
 
-    def post_v1_crew(self):
+    def post_v1_crew(self, body=None):
         """POST /v1/crew — Add a workflow, template or persona (human principals only)"""
-        return self.request("POST", "/v1/crew", None, None)
+        return self.request("POST", "/v1/crew", None, body)
 
     def get_v1_crew_resolve(self, query=None):
         """GET /v1/crew/resolve — Resolve a $handle to the live workflow"""
         return self.request("GET", "/v1/crew/resolve", query, None)
 
-    def post_v1_crew_by_id(self, id):
+    def post_v1_crew_by_id(self, id, body=None):
         """POST /v1/crew/{id} — Replace an item's definition, or archive it (expected_revision required; the type never changes; human principals only)"""
-        return self.request("POST", f"/v1/crew/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("POST", f"/v1/crew/{urllib.parse.quote(id, safe='')}", None, body)
 
     def get_v1_crew_assists(self, query=None):
         """GET /v1/crew/assists — Waiting AI-help requests for the host runner, oldest first (read:crew)"""
         return self.request("GET", "/v1/crew/assists", query, None)
 
-    def post_v1_crew_assists(self):
+    def post_v1_crew_assists(self, body=None):
         """POST /v1/crew/assists — Ask for AI help while editing (human principals only)"""
-        return self.request("POST", "/v1/crew/assists", None, None)
+        return self.request("POST", "/v1/crew/assists", None, body)
 
-    def get_v1_crew_assists_by_request_by_request_id(self, request_id):
+    def get_v1_crew_assists_by_request_by_request_id(self, request_id, query=None):
         """GET /v1/crew/assists/by-request/{request_id} — Recover own AI-help receipt by client request ID"""
-        return self.request("GET", f"/v1/crew/assists/by-request/{urllib.parse.quote(request_id, safe='')}", None, None)
+        return self.request("GET", f"/v1/crew/assists/by-request/{urllib.parse.quote(request_id, safe='')}", query, None)
 
-    def get_v1_crew_assists_by_id(self, id):
+    def get_v1_crew_assists_by_id(self, id, query=None):
         """GET /v1/crew/assists/{id} — One AI-help request and its answer (read:crew)"""
-        return self.request("GET", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("GET", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}", query, None)
 
     def post_v1_crew_assists_by_id_merge_inputs(self, id, body=None):
         """POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview"""
         return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/merge-inputs", None, body)
 
-    def post_v1_crew_assists_by_id_result(self, id):
+    def post_v1_crew_assists_by_id_result(self, id, body=None):
         """POST /v1/crew/assists/{id}/result — The host runner's answer, once (write:crew_runs; service or agent principals)"""
-        return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/result", None, None)
+        return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/result", None, body)
 
     def get_v1_unsplash_search(self, query=None):
         """GET /v1/unsplash/search — Search Unsplash photos for a team or automation card background (read:crew; the server holds the key)"""
         return self.request("GET", "/v1/unsplash/search", query, None)
 
-    def post_v1_unsplash_photos_by_id_use(self, id):
+    def post_v1_unsplash_photos_by_id_use(self, id, body=None):
         """POST /v1/unsplash/photos/{id}/use — Tell Unsplash a photo was picked (download tracking; read:crew)"""
-        return self.request("POST", f"/v1/unsplash/photos/{urllib.parse.quote(id, safe='')}/use", None, None)
+        return self.request("POST", f"/v1/unsplash/photos/{urllib.parse.quote(id, safe='')}/use", None, body)
 
     def get_v1_crew_runs(self, query=None):
         """GET /v1/crew/runs — Graph runs of the scope, newest first (read:crew)"""
         return self.request("GET", "/v1/crew/runs", query, None)
 
-    def post_v1_crew_runs(self):
+    def post_v1_crew_runs(self, body=None):
         """POST /v1/crew/runs — Start a run of a live workflow (write:crew_runs; human, service or agent principals)"""
-        return self.request("POST", "/v1/crew/runs", None, None)
+        return self.request("POST", "/v1/crew/runs", None, body)
 
     def get_v1_crew_runs_by_id(self, id, query=None):
         """GET /v1/crew/runs/{id} — One graph run (read:crew)"""
         return self.request("GET", f"/v1/crew/runs/{urllib.parse.quote(id, safe='')}", query, None)
 
-    def post_v1_crew_runs_by_id_progress(self, id):
+    def post_v1_crew_runs_by_id_progress(self, id, body=None):
         """POST /v1/crew/runs/{id}/progress — Replace a run's progress (expected_revision required; write:crew_runs; human, service or agent principals)"""
-        return self.request("POST", f"/v1/crew/runs/{urllib.parse.quote(id, safe='')}/progress", None, None)
+        return self.request("POST", f"/v1/crew/runs/{urllib.parse.quote(id, safe='')}/progress", None, body)
 
-    def post_v1_crew_runs_by_id_decision(self, id):
+    def post_v1_crew_runs_by_id_decision(self, id, body=None):
         """POST /v1/crew/runs/{id}/decision — Decide the approval node a run waits on (human principals only)"""
-        return self.request("POST", f"/v1/crew/runs/{urllib.parse.quote(id, safe='')}/decision", None, None)
+        return self.request("POST", f"/v1/crew/runs/{urllib.parse.quote(id, safe='')}/decision", None, body)
 
-    def get_v1_crew_meetings(self):
+    def get_v1_crew_meetings(self, query=None):
         """GET /v1/crew/meetings — Team meetings, newest first, with counts (read:crew)"""
-        return self.request("GET", "/v1/crew/meetings", None, None)
+        return self.request("GET", "/v1/crew/meetings", query, None)
 
-    def post_v1_crew_meetings(self):
+    def post_v1_crew_meetings(self, body=None):
         """POST /v1/crew/meetings — Ask for a team meeting (write:crew_meetings; human, service or agent)"""
-        return self.request("POST", "/v1/crew/meetings", None, None)
+        return self.request("POST", "/v1/crew/meetings", None, body)
 
-    def get_v1_crew_meetings_by_id(self, id):
+    def get_v1_crew_meetings_by_id(self, id, query=None):
         """GET /v1/crew/meetings/{id} — One meeting with its turns (read:crew)"""
-        return self.request("GET", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("GET", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}", query, None)
 
-    def post_v1_crew_meetings_by_id_notes(self, id):
+    def post_v1_crew_meetings_by_id_notes(self, id, body=None):
         """POST /v1/crew/meetings/{id}/notes — A person's note for the next round (human, or the Discord host with by)"""
-        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/notes", None, None)
+        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/notes", None, body)
 
-    def post_v1_crew_meetings_by_id_stop(self, id):
+    def post_v1_crew_meetings_by_id_stop(self, id, body=None):
         """POST /v1/crew/meetings/{id}/stop — Stop a meeting (human or service)"""
-        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/stop", None, None)
+        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/stop", None, body)
 
-    def post_v1_crew_meetings_by_id_decision(self, id):
+    def post_v1_crew_meetings_by_id_decision(self, id, body=None):
         """POST /v1/crew/meetings/{id}/decision — Answer a budget wait (human or service)"""
-        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/decision", None, None)
+        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/decision", None, body)
 
-    def post_v1_crew_meetings_by_id_progress(self, id):
+    def post_v1_crew_meetings_by_id_progress(self, id, body=None):
         """POST /v1/crew/meetings/{id}/progress — Engine progress write (service or agent)"""
-        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/progress", None, None)
+        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/progress", None, body)
 
-    def post_v1_crew_meetings_by_id_discord(self, id):
+    def post_v1_crew_meetings_by_id_discord(self, id, body=None):
         """POST /v1/crew/meetings/{id}/discord — Discord thread and posted seq of a meeting (service)"""
-        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/discord", None, None)
+        return self.request("POST", f"/v1/crew/meetings/{urllib.parse.quote(id, safe='')}/discord", None, body)
 
-    def get_v1_crew_usage(self):
+    def get_v1_crew_usage(self, query=None):
         """GET /v1/crew/usage — Usage of workflows, agents and teams (read:crew; costs are list-price estimates)"""
-        return self.request("GET", "/v1/crew/usage", None, None)
+        return self.request("GET", "/v1/crew/usage", query, None)
 
-    def get_v1_crew_agents_status(self):
+    def get_v1_crew_agents_status(self, query=None):
         """GET /v1/crew/agents/status — Work agents: working|idle|off (read:crew)"""
-        return self.request("GET", "/v1/crew/agents/status", None, None)
+        return self.request("GET", "/v1/crew/agents/status", query, None)
 
-    def get_v1_crew_teams_by_id_stats(self, id):
+    def get_v1_crew_teams_by_id_stats(self, id, query=None):
         """GET /v1/crew/teams/{id}/stats — A team's finished meetings, tokens and cost over days (default 30)"""
-        return self.request("GET", f"/v1/crew/teams/{urllib.parse.quote(id, safe='')}/stats", None, None)
+        return self.request("GET", f"/v1/crew/teams/{urllib.parse.quote(id, safe='')}/stats", query, None)
 
-    def post_v1_crew_teams_estimate(self):
+    def post_v1_crew_teams_estimate(self, body=None):
         """POST /v1/crew/teams/estimate — Estimate one meeting of a team: tokens, cost_usd, minutes_min, minutes_max"""
-        return self.request("POST", "/v1/crew/teams/estimate", None, None)
+        return self.request("POST", "/v1/crew/teams/estimate", None, body)
 
-    def get_v1_discord(self):
+    def get_v1_discord(self, query=None):
         """GET /v1/discord — Discord bots, settings and stats{bots, open_threads, calls_week, today_usd, by_target}"""
-        return self.request("GET", "/v1/discord", None, None)
+        return self.request("GET", "/v1/discord", query, None)
 
-    def post_v1_discord_bots(self):
+    def post_v1_discord_bots(self, body=None):
         """POST /v1/discord/bots — Add a bot (human)"""
-        return self.request("POST", "/v1/discord/bots", None, None)
+        return self.request("POST", "/v1/discord/bots", None, body)
 
-    def post_v1_discord_bots_by_id_update(self, id):
+    def post_v1_discord_bots_by_id_update(self, id, body=None):
         """POST /v1/discord/bots/{id}/update — Change or archive a bot (human)"""
-        return self.request("POST", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/update", None, None)
+        return self.request("POST", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/update", None, body)
 
-    def get_v1_discord_bots_by_id_channels(self, id):
+    def get_v1_discord_bots_by_id_channels(self, id, query=None):
         """GET /v1/discord/bots/{id}/channels — Channels the host saw for a bot"""
-        return self.request("GET", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/channels", None, None)
+        return self.request("GET", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/channels", query, None)
 
-    def post_v1_discord_bots_by_id_check(self, id):
+    def post_v1_discord_bots_by_id_check(self, id, body=None):
         """POST /v1/discord/bots/{id}/check — Ask the host to check permissions now (human)"""
-        return self.request("POST", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/check", None, None)
+        return self.request("POST", f"/v1/discord/bots/{urllib.parse.quote(id, safe='')}/check", None, body)
 
-    def post_v1_discord_settings(self):
+    def post_v1_discord_settings(self, body=None):
         """POST /v1/discord/settings — Discord settings (human)"""
-        return self.request("POST", "/v1/discord/settings", None, None)
+        return self.request("POST", "/v1/discord/settings", None, body)
 
-    def get_v1_discord_handoff(self):
+    def get_v1_discord_handoff(self, query=None):
         """GET /v1/discord/handoff — Host only (handoff:discord): every live bot, each token once, and settings"""
-        return self.request("GET", "/v1/discord/handoff", None, None)
+        return self.request("GET", "/v1/discord/handoff", query, None)
 
-    def post_v1_discord_report(self):
+    def post_v1_discord_report(self, body=None):
         """POST /v1/discord/report — Host only (handoff:discord): a bot's state, guilds, channels, missing permissions and posted meeting seqs"""
-        return self.request("POST", "/v1/discord/report", None, None)
+        return self.request("POST", "/v1/discord/report", None, body)
 
     def get_v1_providers(self, query=None):
         """GET /v1/providers — Model settings of the scope: providers, CLI accounts, quota, stored keys (last four only), models, switched-off models, requests, assist_model, roles (설정 › 역할별 모델 picks), role_defaults and role_options (what each role runs with nothing picked and the engines this server can run)"""
         return self.request("GET", "/v1/providers", query, None)
 
-    def post_v1_providers(self):
+    def post_v1_providers(self, body=None):
         """POST /v1/providers — Host runner report (handoff:providers)"""
-        return self.request("POST", "/v1/providers", None, None)
+        return self.request("POST", "/v1/providers", None, body)
 
     def get_v1_providers_handoff(self, query=None):
         """GET /v1/providers/handoff — Pending requests for the host runner (handoff:providers); each typed key is handed out once and never stored"""
@@ -912,85 +912,85 @@ class ArkismClient(BaseClient):
         """POST /v1/providers/cli_update — Queue a CLI update (human write:providers only)"""
         return self.request("POST", "/v1/providers/cli_update", None, body)
 
-    def post_v1_providers_models(self):
+    def post_v1_providers_models(self, body=None):
         """POST /v1/providers/models — Turn one model on or off for experts (human principals only)"""
-        return self.request("POST", "/v1/providers/models", None, None)
+        return self.request("POST", "/v1/providers/models", None, body)
 
-    def post_v1_providers_keys(self):
+    def post_v1_providers_keys(self, body=None):
         """POST /v1/providers/keys — Add a provider key, or test it with test_only (human principals only)"""
-        return self.request("POST", "/v1/providers/keys", None, None)
+        return self.request("POST", "/v1/providers/keys", None, body)
 
-    def post_v1_providers_assist_model(self):
+    def post_v1_providers_assist_model(self, body=None):
         """POST /v1/providers/assist_model — Pick the model that answers AI help requests (human principals only)"""
-        return self.request("POST", "/v1/providers/assist_model", None, None)
+        return self.request("POST", "/v1/providers/assist_model", None, body)
 
-    def post_v1_providers_keys_remove(self):
+    def post_v1_providers_keys_remove(self, body=None):
         """POST /v1/providers/keys/remove — Ask the host runner to delete a stored key (human principals only)"""
-        return self.request("POST", "/v1/providers/keys/remove", None, None)
+        return self.request("POST", "/v1/providers/keys/remove", None, body)
 
-    def get_v1_routing_overview(self):
+    def get_v1_routing_overview(self, query=None):
         """GET /v1/routing/overview — Routing screen totals (read:routing)"""
-        return self.request("GET", "/v1/routing/overview", None, None)
+        return self.request("GET", "/v1/routing/overview", query, None)
 
-    def get_v1_routing_skills(self):
+    def get_v1_routing_skills(self, query=None):
         """GET /v1/routing/skills — Recent route_skills decisions (read:routing)"""
-        return self.request("GET", "/v1/routing/skills", None, None)
+        return self.request("GET", "/v1/routing/skills", query, None)
 
-    def post_v1_routing_skills_by_id_use(self, id):
+    def post_v1_routing_skills_by_id_use(self, id, body=None):
         """POST /v1/routing/skills/{id}/use — Report the load and outcome of a route_skills decision (search:skill_versions, the principal that routed)"""
-        return self.request("POST", f"/v1/routing/skills/{urllib.parse.quote(id, safe='')}/use", None, None)
+        return self.request("POST", f"/v1/routing/skills/{urllib.parse.quote(id, safe='')}/use", None, body)
 
-    def post_v1_routing_policy(self):
+    def post_v1_routing_policy(self, body=None):
         """POST /v1/routing/policy — Change auto routing, auto failover, the fixed model or failover conditions (human principals only)"""
-        return self.request("POST", "/v1/routing/policy", None, None)
+        return self.request("POST", "/v1/routing/policy", None, body)
 
-    def get_v1_routing_models(self):
+    def get_v1_routing_models(self, query=None):
         """GET /v1/routing/models — Models turned on in model settings, with their routing settings (read:routing)"""
-        return self.request("GET", "/v1/routing/models", None, None)
+        return self.request("GET", "/v1/routing/models", query, None)
 
-    def post_v1_routing_models(self):
+    def post_v1_routing_models(self, body=None):
         """POST /v1/routing/models — Routing settings of one provider/model (human principals only)"""
-        return self.request("POST", "/v1/routing/models", None, None)
+        return self.request("POST", "/v1/routing/models", None, body)
 
-    def get_v1_routing_attributions(self):
+    def get_v1_routing_attributions(self, query=None):
         """GET /v1/routing/attributions — Routing attribution records, read-only export (read:routing)"""
-        return self.request("GET", "/v1/routing/attributions", None, None)
+        return self.request("GET", "/v1/routing/attributions", query, None)
 
-    def post_v1_routing_attributions(self):
+    def post_v1_routing_attributions(self, body=None):
         """POST /v1/routing/attributions — The host runner records one routed step for later attribution (write:routing_calls)"""
-        return self.request("POST", "/v1/routing/attributions", None, None)
+        return self.request("POST", "/v1/routing/attributions", None, body)
 
-    def get_v1_routing_groups(self):
+    def get_v1_routing_groups(self, query=None):
         """GET /v1/routing/groups — Arkism routing groups (read:routing)"""
-        return self.request("GET", "/v1/routing/groups", None, None)
+        return self.request("GET", "/v1/routing/groups", query, None)
 
-    def post_v1_routing_groups(self):
+    def post_v1_routing_groups(self, body=None):
         """POST /v1/routing/groups — Replace routing groups (human write:routing)"""
-        return self.request("POST", "/v1/routing/groups", None, None)
+        return self.request("POST", "/v1/routing/groups", None, body)
 
-    def post_v1_routing_decide(self):
+    def post_v1_routing_decide(self, body=None):
         """POST /v1/routing/decide — Pick a model for a task (route:models)"""
-        return self.request("POST", "/v1/routing/decide", None, None)
+        return self.request("POST", "/v1/routing/decide", None, body)
 
-    def get_v1_routing_systemone(self):
+    def get_v1_routing_systemone(self, query=None):
         """GET /v1/routing/systemone — Configured decision models (route:models)"""
-        return self.request("GET", "/v1/routing/systemone", None, None)
+        return self.request("GET", "/v1/routing/systemone", query, None)
 
-    def post_v1_routing_systemone(self):
+    def post_v1_routing_systemone(self, body=None):
         """POST /v1/routing/systemone — Evaluate System One questions through the existing decision engine (route:models and write:routing_calls)"""
-        return self.request("POST", "/v1/routing/systemone", None, None)
+        return self.request("POST", "/v1/routing/systemone", None, body)
 
-    def post_v1_routing_calls(self):
+    def post_v1_routing_calls(self, body=None):
         """POST /v1/routing/calls — The host runner reports one routed run (write:routing_calls)"""
-        return self.request("POST", "/v1/routing/calls", None, None)
+        return self.request("POST", "/v1/routing/calls", None, body)
 
     def get_v1_usage_sessions(self, query=None):
         """GET /v1/usage/sessions — Query sessions across the authorized scope"""
         return self.request("GET", "/v1/usage/sessions", query, None)
 
-    def post_v1_usage_sessions(self):
+    def post_v1_usage_sessions(self, body=None):
         """POST /v1/usage/sessions — The host collector reports count-only usage rows per agent session (write:routing_calls)"""
-        return self.request("POST", "/v1/usage/sessions", None, None)
+        return self.request("POST", "/v1/usage/sessions", None, body)
 
     def get_v1_decisions_summary(self, query=None):
         """GET /v1/decisions/summary — Counts of people's and the AI's decisions by kind, reason code and period (read:routing, human principals only)"""
@@ -1076,25 +1076,25 @@ class ArkismClient(BaseClient):
         """POST /v1/sync/push — Apply writes an offline client queued (read:memory_candidates)"""
         return self.request("POST", "/v1/sync/push", None, body)
 
-    def post_v1_decisions(self):
+    def post_v1_decisions(self, body=None):
         """POST /v1/decisions — Record a decision only the desktop sees (write:crew, human principals only)"""
-        return self.request("POST", "/v1/decisions", None, None)
+        return self.request("POST", "/v1/decisions", None, body)
 
-    def get_v1_usage_summary(self):
+    def get_v1_usage_summary(self, query=None):
         """GET /v1/usage/summary — 사용량 화면 집계 (read:routing)"""
-        return self.request("GET", "/v1/usage/summary", None, None)
+        return self.request("GET", "/v1/usage/summary", query, None)
 
-    def get_v1_design_systems(self):
+    def get_v1_design_systems(self, query=None):
         """GET /v1/design_systems — Active design systems of the scope (newest first, one page of 500)"""
-        return self.request("GET", "/v1/design_systems", None, None)
+        return self.request("GET", "/v1/design_systems", query, None)
 
-    def post_v1_design_systems(self):
+    def post_v1_design_systems(self, body=None):
         """POST /v1/design_systems — Add a design system to the library (human principals only)"""
-        return self.request("POST", "/v1/design_systems", None, None)
+        return self.request("POST", "/v1/design_systems", None, body)
 
-    def post_v1_design_systems_by_id(self, id):
+    def post_v1_design_systems_by_id(self, id, body=None):
         """POST /v1/design_systems/{id} — Replace a design system's fields, or archive it (expected_revision required)"""
-        return self.request("POST", f"/v1/design_systems/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("POST", f"/v1/design_systems/{urllib.parse.quote(id, safe='')}", None, body)
 
     def get_readyz(self):
         """GET /readyz — Live Atlas connection and exact three-vector/native-text readiness (10-second bound), internal network only"""
@@ -1888,9 +1888,9 @@ class ArkismClient(BaseClient):
         """DELETE /v1/entities/{id} — Entities: delete"""
         return self.request("DELETE", f"/v1/entities/{urllib.parse.quote(id, safe='')}", None, body)
 
-    def draft_entity_summary(self, id):
+    def draft_entity_summary(self, id, body=None):
         """POST /v1/entities/{id}/summary — Entities: draft a cited summary (human or service principals)"""
-        return self.request("POST", f"/v1/entities/{urllib.parse.quote(id, safe='')}/summary", None, None)
+        return self.request("POST", f"/v1/entities/{urllib.parse.quote(id, safe='')}/summary", None, body)
 
     def merge_entity(self, id, body=None):
         """POST /v1/entities/{id}/merge — Entities: merge"""
@@ -1972,13 +1972,13 @@ class ArkismClient(BaseClient):
         """DELETE /v1/observations — Delete observations in bulk (human principals only)"""
         return self.request("DELETE", "/v1/observations", None, body)
 
-    def post_v1_observations_consolidate(self):
+    def post_v1_observations_consolidate(self, body=None):
         """POST /v1/observations/consolidate — Consolidate approved memories into proposed observations (human or service principals)"""
-        return self.request("POST", "/v1/observations/consolidate", None, None)
+        return self.request("POST", "/v1/observations/consolidate", None, body)
 
-    def post_v1_observations_review_batch(self):
+    def post_v1_observations_review_batch(self, body=None):
         """POST /v1/observations/review_batch — Review several observations (human principals only)"""
-        return self.request("POST", "/v1/observations/review_batch", None, None)
+        return self.request("POST", "/v1/observations/review_batch", None, body)
 
     def get_v1_observations_by_id(self, id, query=None):
         """GET /v1/observations/{id} — One observation"""
@@ -1988,41 +1988,41 @@ class ArkismClient(BaseClient):
         """GET /v1/observations/{id}/history — All revisions of one observation with line diffs"""
         return self.request("GET", f"/v1/observations/{urllib.parse.quote(id, safe='')}/history", query, None)
 
-    def post_v1_observations_by_id_review(self, id):
+    def post_v1_observations_by_id_review(self, id, body=None):
         """POST /v1/observations/{id}/review — A person's decision on an observation (human principals only)"""
-        return self.request("POST", f"/v1/observations/{urllib.parse.quote(id, safe='')}/review", None, None)
+        return self.request("POST", f"/v1/observations/{urllib.parse.quote(id, safe='')}/review", None, body)
 
     def get_v1_mental_models(self, query=None):
         """GET /v1/mental-models — Mental models of the scope, paginated (read:mental_models)"""
         return self.request("GET", "/v1/mental-models", query, None)
 
-    def post_v1_mental_models(self):
+    def post_v1_mental_models(self, body=None):
         """POST /v1/mental-models — Create a mental model (a person's is active; an agent's is stored with status proposed, never refreshed or read into answers until a person saves it, at most 20 open proposals per scope)"""
-        return self.request("POST", "/v1/mental-models", None, None)
+        return self.request("POST", "/v1/mental-models", None, body)
 
     def get_v1_mental_models_by_id(self, id, query=None):
         """GET /v1/mental-models/{id} — One mental model"""
         return self.request("GET", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}", query, None)
 
-    def patch_v1_mental_models_by_id(self, id):
+    def patch_v1_mental_models_by_id(self, id, body=None):
         """PATCH /v1/mental-models/{id} — Change a mental model's title, query or refresh (human principals only)"""
-        return self.request("PATCH", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("PATCH", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}", None, body)
 
-    def delete_v1_mental_models_by_id(self, id):
+    def delete_v1_mental_models_by_id(self, id, body=None):
         """DELETE /v1/mental-models/{id} — Delete a mental model (human principals only)"""
-        return self.request("DELETE", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}", None, None)
+        return self.request("DELETE", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}", None, body)
 
     def get_v1_mental_models_by_id_history(self, id, query=None):
         """GET /v1/mental-models/{id}/history — All summary revisions of one mental model with line diffs"""
         return self.request("GET", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}/history", query, None)
 
-    def post_v1_mental_models_by_id_refresh(self, id):
+    def post_v1_mental_models_by_id_refresh(self, id, body=None):
         """POST /v1/mental-models/{id}/refresh — Write a new draft summary (human or service principals)"""
-        return self.request("POST", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}/refresh", None, None)
+        return self.request("POST", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}/refresh", None, body)
 
-    def post_v1_mental_models_by_id_review(self, id):
+    def post_v1_mental_models_by_id_review(self, id, body=None):
         """POST /v1/mental-models/{id}/review — Approve or reject the draft summary (human principals only)"""
-        return self.request("POST", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}/review", None, None)
+        return self.request("POST", f"/v1/mental-models/{urllib.parse.quote(id, safe='')}/review", None, body)
 
     def clear_mental_model(self, id, body=None):
         """POST /v1/mental-models/{id}/clear — Clear a mental model's summary (human principals only)"""
