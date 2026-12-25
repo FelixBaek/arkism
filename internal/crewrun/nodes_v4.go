@@ -95,18 +95,18 @@ type MeetingCreator interface {
 	CreateMeeting(ctx context.Context, teamID, title, topic string) (MeetingRecord, error)
 }
 
-// teamPoll is how often runTeam looks at a meeting the poller took over.
+// teamPoll is how often a team step looks at its meeting while another engine drives it or the server is away.
 var teamPoll = 2 * time.Second
 
 // runTeam holds one meeting for the node. 실행 범위: fence and done join the meeting topic, and a failed meeting is
-// held again up to retries (0-3) times; one waiting on a person, a bad config or a timeout is not repeated
-// (a timed-out meeting is not ended by the engine, so a retry would leave it open beside a new one).
+// held again up to retries (0-3) times; one waiting on a person, a bad config, a timeout or a meeting that
+// could not be closed is not repeated.
 func (e *Engine) runTeam(ctx context.Context, c map[string]string, input any) (any, error) {
 	retries := intIn(c["retries"], 0, 3, 0)
 	for try := 0; ; try++ {
 		out, err := e.runMeeting(ctx, c, input)
 		var f *nodeError
-		if err == nil || try >= retries || ctx.Err() != nil || !errors.As(err, &f) || f.code == "team_waiting" || f.code == "team_timeout" || f.code == "bad_config" {
+		if err == nil || try >= retries || ctx.Err() != nil || !errors.As(err, &f) || f.code == "team_waiting" || f.code == "team_timeout" || f.code == "team_open" || f.code == "bad_config" {
 			return out, err
 		}
 	}
@@ -139,33 +139,153 @@ func (e *Engine) runMeeting(ctx context.Context, c map[string]string, input any)
 	if err != nil {
 		return nil, failf("team", "회의를 만들지 못했어요")
 	}
-	if err := e.DriveMeeting(ctx, rec.ID); err != nil {
+	e.holdMeeting(rec.ID)
+	m, err := e.followMeeting(ctx, rec.ID)
+	if err != nil {
+		// The step ends without an answer, so its meeting must not go on being paid for.
+		closed := e.closeMeeting(ctx, rec.ID)
+		switch {
+		case parent.Err() != nil:
+			return nil, parent.Err()
+		case ctx.Err() != nil:
+			return nil, failf("team_timeout", "%s 회의가 정해진 시간 안에 끝나지 않았어요", team.Crew.Name)
+		case !closed:
+			return nil, failf("team_open", "회의를 진행하지 못했고 아직 닫지 못했어요: %s", clip(err.Error(), 200))
+		}
 		return nil, failf("team", "회의를 진행하지 못했어요: %s", clip(err.Error(), 200))
 	}
+	e.dropMeeting(rec.ID)
+	switch {
+	case m.Status == "concluded" && m.Conclusion != nil:
+		return map[string]any{"summary": m.Conclusion.Summary, "decisions": m.Conclusion.Decisions, "todos": m.Conclusion.Todos,
+			"open_questions": m.Conclusion.OpenQuestions, "meeting_id": rec.ID}, nil
+	case m.Status == "waiting":
+		return nil, failf("team_waiting", "%s 회의가 사람의 결정을 기다리며 멈췄어요", team.Crew.Name)
+	}
+	return nil, failf("team_failed", "%s 회의가 결론 없이 끝났어요 (%s)", team.Crew.Name, cmp.Or(m.EndedReason, m.Status))
+}
+
+// followMeeting drives a step's meeting until it ends or waits for a person. While the server is away it
+// keeps to the same meeting; the step's own time limit is what ends the wait.
+func (e *Engine) followMeeting(ctx context.Context, id string) (Meeting, error) {
+	drive := true
 	for {
-		got, err := e.Meetings.GetMeeting(ctx, rec.ID)
-		if err != nil {
-			return nil, failf("team", "회의를 읽지 못했어요")
+		var err error
+		if drive {
+			err = e.DriveMeeting(ctx, id)
 		}
-		m := got.Meeting
-		switch {
-		case m.Status == "concluded" && m.Conclusion != nil:
-			return map[string]any{"summary": m.Conclusion.Summary, "decisions": m.Conclusion.Decisions, "todos": m.Conclusion.Todos,
-				"open_questions": m.Conclusion.OpenQuestions, "meeting_id": rec.ID}, nil
-		case m.Status == "waiting":
-			return nil, failf("team_waiting", "%s 회의가 사람의 결정을 기다리며 멈췄어요", team.Crew.Name)
-		case terminalMeeting(m.Status):
-			return nil, failf("team_failed", "%s 회의가 결론 없이 끝났어요 (%s)", team.Crew.Name, cmp.Or(m.EndedReason, m.Status))
+		var rec MeetingRecord
+		if err == nil {
+			rec, err = e.Meetings.GetMeeting(ctx, id)
 		}
+		if ctx.Err() != nil {
+			return Meeting{}, ctx.Err()
+		}
+		if err != nil && !transient(err) {
+			return Meeting{}, err
+		}
+		m := rec.Meeting
+		if err == nil && (terminalMeeting(m.Status) || m.Status == "waiting") {
+			return m, nil
+		}
+		drive = err == nil && e.mayDrive(id, m) // another engine may have taken it
 		select {
 		case <-ctx.Done():
-			if parent.Err() != nil {
-				return nil, parent.Err()
-			}
-			return nil, failf("team_timeout", "%s 회의가 정해진 시간 안에 끝나지 않았어요", team.Crew.Name)
+			return Meeting{}, ctx.Err()
 		case <-time.After(teamPoll):
 		}
 	}
+}
+
+// meetingCloseWait bounds how long an ending step tries to close its meeting.
+var meetingCloseWait = 10 * time.Second
+
+// closeMeeting ends the meeting of a step that is over, also after the step's context ended. When the server
+// cannot be reached the next polls try again. It reports whether the meeting is closed.
+func (e *Engine) closeMeeting(ctx context.Context, id string) bool {
+	e.changeStepMeeting(id, func(s *stepMeeting) { s.over = true })
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), meetingCloseWait)
+	defer cancel()
+	for wait := meetingSaveWait; ; wait *= 2 {
+		rec, err := e.Meetings.GetMeeting(ctx, id)
+		if err == nil && !terminalMeeting(rec.Meeting.Status) {
+			m := rec.Meeting
+			m.EndedReason = "error"
+			if m.Status == "stopping" {
+				m.EndedReason = "human_stop"
+			}
+			m.Status, m.Speaking, m.Waiting = "failed", "", nil
+			_, err = e.Meetings.UpdateMeeting(ctx, MeetingRecord{ID: id, Revision: rec.Revision, Meeting: m}, e.meetingLease())
+		}
+		if err == nil {
+			e.dropMeeting(id)
+			return true
+		}
+		if !transient(err) && apiCode(err) != "revision_conflict" {
+			e.log().Warn("crew meeting not closed", "meeting_id", id, "error", err.Error())
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+	}
+}
+
+// stepMeeting is a meeting a workflow step holds: over once the step ended without closing it, and the lease
+// this engine's last drive of it left.
+type stepMeeting struct {
+	over  bool
+	lease *time.Time
+}
+
+func (e *Engine) holdMeeting(id string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.stepMeetings == nil {
+		e.stepMeetings = map[string]stepMeeting{}
+	}
+	e.stepMeetings[id] = stepMeeting{}
+}
+
+func (e *Engine) dropMeeting(id string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.stepMeetings, id)
+}
+
+func (e *Engine) changeStepMeeting(id string, change func(*stepMeeting)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if s, held := e.stepMeetings[id]; held {
+		change(&s)
+		e.stepMeetings[id] = s
+	}
+}
+
+// mayDrive reports whether no other engine holds the meeting: nobody's lease is live, or it is still the
+// one this engine's last drive left.
+func (e *Engine) mayDrive(id string, m Meeting) bool {
+	if m.Status == "pending" || m.LeaseUntil == nil || !m.LeaseUntil.After(e.now()) {
+		return true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ours := e.stepMeetings[id].lease
+	return ours != nil && ours.Equal(*m.LeaseUntil)
+}
+
+// heldByStep reports whether a workflow step of this engine holds the meeting, so a poll must not drive
+// it, and closes it when that step is over.
+func (e *Engine) heldByStep(ctx context.Context, id string) bool {
+	e.mu.Lock()
+	s, held := e.stepMeetings[id]
+	e.mu.Unlock()
+	if s.over {
+		e.closeMeeting(ctx, id)
+	}
+	return held
 }
 
 // CreateMeeting asks Arkism for a meeting started by a workflow; the engine drives it.

@@ -69,10 +69,12 @@ type Engine struct {
 	mu     sync.Mutex
 	crew   map[string]CrewItem
 	active map[string]bool
-	fired  map[string]time.Time
-	owed   map[string]time.Time // scheduled minutes whose start the server has not answered yet
-	crons  map[string]*Cron
-	wg     sync.WaitGroup
+	// stepMeetings: meetings a workflow step holds, or left open when it ended.
+	stepMeetings map[string]stepMeeting
+	fired        map[string]time.Time
+	owed         map[string]time.Time // scheduled minutes whose start the server has not answered yet
+	crons        map[string]*Cron
+	wg           sync.WaitGroup
 	// Tests may shorten these intervals; production uses 3 s polls and 20 s renewals.
 	flowPollInterval  time.Duration
 	flowRenewInterval time.Duration
