@@ -13,7 +13,7 @@ import (
 
 // fakeRecovery is memoryd --recovery on a restored database, as far as replay-deletions uses it.
 type fakeRecovery struct {
-	status, identity string               // /healthz status; identity "" = no review is pending
+	status, identity string               // /healthz status; identity "" = the server cannot say which database it holds
 	present          map[string]bool      // records of the backup, as "collection/id"; false: locked by a deletion, so nobody can read it
 	known            map[string][2]string // privacy deletions of the backup: state and legal hold
 	refuse           map[string]int       // "METHOD path" -> status code
@@ -177,11 +177,18 @@ func TestReplayDeletionsFindsAMemoryThatWasStillASuggestion(t *testing.T) {
 }
 
 // The answer of POST /v1/deletions/export names no database, and older ones have no requests.
-func TestReplayDeletionsTakesTheListOfOneScope(t *testing.T) {
-	f := &fakeRecovery{present: backupRecords()}
-	code, _, messages := replayDeletions(t, f, `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`, "--execute")
-	if want := []string{"delete p memories/m1", "ask p source_event s1", "expire p"}; code != 0 || !reflect.DeepEqual(f.changes, want) {
-		t.Errorf("exit %d, %q, changes %v", code, messages, f.changes)
+const deletionListOfOneScope = `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`
+
+// Whoever knows that the list and the database belong together says so where nothing else can tell.
+func TestReplayDeletionsWithoutTheIdentityCheck(t *testing.T) {
+	for name, c := range map[string]struct{ identity, list string }{
+		"a list that names no database": {"db-1", deletionListOfOneScope}, "a server that names none": {"", deletionListOfOneScope},
+	} {
+		f := &fakeRecovery{identity: c.identity, present: backupRecords()}
+		code, _, messages := replayDeletions(t, f, c.list, "--execute", "--no-identity-check")
+		if want := []string{"delete p memories/m1", "ask p source_event s1", "expire p"}; code != 0 || !reflect.DeepEqual(f.changes, want) {
+			t.Errorf("%s: exit %d, %q, changes %v", name, code, messages, f.changes)
+		}
 	}
 }
 
@@ -196,6 +203,9 @@ func TestReplayDeletionsRefusesTheWrongServerOrList(t *testing.T) {
 		"a server open to everyone": {fakeRecovery{status: "ok"}, deletionLists, nil, "is not memoryd --recovery; nothing was deleted", true},
 		"another computer":          {fakeRecovery{}, deletionLists, []string{"--url", "http://192.0.2.1:8092"}, "listens on this computer only", true},
 		"another database":          {fakeRecovery{identity: "db-2"}, deletionLists, nil, "another Arkism database", false},
+		"another one all the same":  {fakeRecovery{identity: "db-2"}, deletionLists, []string{"--no-identity-check"}, "another Arkism database", false},
+		"a server that names none":  {fakeRecovery{}, deletionLists, nil, "cannot say which database it holds; nothing was deleted", false},
+		"a list that names none":    {fakeRecovery{identity: "db-1"}, deletionListOfOneScope, nil, "does not say which database it comes from; nothing was deleted", true},
 		"the restored list":         {fakeRecovery{}, `{"version":4,"restored_identity":"db-1","ledgers":[]}`, nil, "the list of a restored database", true},
 		"not a list":                {fakeRecovery{}, `{"memories":[]}`, nil, "is not a deletion list", true},
 		"not JSON":                  {fakeRecovery{}, `deleted`, nil, "is not a deletion list", true},

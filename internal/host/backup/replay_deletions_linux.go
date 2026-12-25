@@ -26,6 +26,7 @@ func init() { host.Register("replay-deletions", replayMain) }
 type replay struct {
 	base, token string
 	execute     bool
+	unchecked   bool           // the owner vouches that list and server belong together
 	deleted     map[string]int // per collection; in a preview, what would be deleted
 	gone        int            // not in the backup, or deleted there already
 	expired     int            // session originals past their date
@@ -56,10 +57,11 @@ func replayMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	base := fs.String("url", host.BaseURL, "address of memoryd --recovery on the restored database")
 	tokenFile := fs.String("token-file", host.TokenFile, "the owner's token of the time of the backup")
 	execute := fs.Bool("execute", false, "delete instead of previewing")
+	unchecked := fs.Bool("no-identity-check", false, "go on although the list or the server does not say which database it belongs to")
 	if code := parse(fs, args, "input"); code >= 0 {
 		return code
 	}
-	r := &replay{base: strings.TrimRight(*base, "/"), execute: *execute, deleted: map[string]int{}, asked: map[string]bool{}, failed: map[string]bool{}, stderr: stderr}
+	r := &replay{base: strings.TrimRight(*base, "/"), execute: *execute, unchecked: *unchecked, deleted: map[string]int{}, asked: map[string]bool{}, failed: map[string]bool{}, stderr: stderr}
 	if err := r.run(*input, *tokenFile); err != nil {
 		fmt.Fprintln(stderr, "replay-deletions:", err)
 		return 1
@@ -75,6 +77,9 @@ func (r *replay) run(input, tokenFile string) error {
 	lists, identity, err := readDeletionLists(input)
 	if err != nil {
 		return err
+	}
+	if identity == "" && !r.unchecked {
+		return fmt.Errorf("%s does not say which database it comes from; nothing was deleted. If you know that it is the list of the server this backup was made of, run this again with --no-identity-check", input)
 	}
 	token, err := os.ReadFile(tokenFile)
 	if err != nil {
@@ -157,8 +162,11 @@ func (r *replay) connect(identity string, wait time.Duration) error {
 		return nil
 	}
 	restored, err := r.call(http.MethodGet, "/recovery-identity", nil)
-	if host.HTTPCode(err) == http.StatusServiceUnavailable { // no review is pending: the volumes were restored as they were
-		return nil
+	if host.HTTPCode(err) == http.StatusServiceUnavailable {
+		if r.unchecked {
+			return nil
+		}
+		return fmt.Errorf("the server at %s cannot say which database it holds; nothing was deleted. Check its MEMORY_DATABASE_URL and use the memoryd that came with this arkism. If you know that the list belongs to that database, run this again with --no-identity-check", r.base)
 	}
 	if err != nil {
 		return err
