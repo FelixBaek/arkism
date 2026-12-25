@@ -1397,7 +1397,28 @@ go build -o arkism-crew ./cmd/arkism-crew && sudo install -m 0755 arkism-crew /s
 
 The binary must be executable by uid 65532, because the backup job runs part of it as that user.
 
-To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository has no unit files for these four, because their users and settings differ from server to server.
+To keep these running, write a systemd unit for each long-running command (`memoryd`, `memoryd --worker`, `arkism-crew serve`, `arkism discord run`). Keep binaries in `/srv/arkism/bin` and settings and tokens in `/srv/arkism/config`, and load machine-specific values with `EnvironmentFile=/srv/arkism/config/arkism.env`. The repository has no unit files for these four, because their users and settings differ from server to server. `arkism-crew serve` reads its service token from `ARKISM_TOKEN_FILE` (default `/srv/arkism/config/crew.token`), `arkism discord run` from `ARKISM_DISCORD_TOKEN_FILE` ([Discord bots](discord.md)). A fifth command, the [model runner](#model-runner), has an example unit.
+
+### Model runner
+
+`arkism crew providers watch` asks the models for everything that is not a workflow step: AI help in the app, one question to one expert (from the app, a Discord channel, or `@name` for an expert on an [agent runner connection](agent-backends.md)), model checks, and the accounts, limits and keys under **Settings › Agents**. When it is not running, such a request waits ten minutes; then the app says that the server's model runner is off, and in Discord the thread gets that instead of an answer. (In **이 PC** mode the desktop app runs it itself.)
+
+Run it as the SSH user the app connects with, because it uses the agent CLIs that user is signed in to. The server takes its answers from a service token only, not from the owner's. With the `arkism_init` connection in `MEMORY_DATABASE_URL`, create one where the unit reads it, then start the unit:
+
+```bash
+install -d -m 700 ~/.config/arkism
+go run ./cmd/memory-principal --generate-token-file ~/.config/arkism/crew-runner.token
+MEMORY_PRINCIPAL_TOKEN="$(cat ~/.config/arkism/crew-runner.token)" go run ./cmd/memory-principal \
+  --principal crew-runner --role service --organization default --project default --actions '*'
+
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/user/arkism-providers.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now arkism-providers.service
+sudo loginctl enable-linger "$USER"                            # keeps it running after you log out
+```
+
+`arkism-providers.service` sets the token file with `ARKISM_CREW_TOKEN_FILE`. `journalctl --user -u arkism-providers` shows what it could not do.
 
 ### Scheduled jobs
 

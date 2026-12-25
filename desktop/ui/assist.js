@@ -25,6 +25,7 @@ window.ArkismAssist = (ctx) => {
 
   // The server fails a request no runner took within 10 minutes (crewAssistTTL); one more minute lets that answer arrive.
   const LIMIT_MS = 11 * 60 * 1000, OUTAGE_MS = 90 * 1000;
+  const NO_ANSWER = "11분 안에 답이 오지 않았어요. 다시 시도해 주세요.";
   const cancelled = () => Object.assign(new Error("취소했어요"), { code: "cancelled" });
   // A cancel wakes the sleep at once.
   const sleep = (ms, signal) => new Promise((r) => { setTimeout(r, ms); signal?.addEventListener("abort", r, { once: true }); });
@@ -60,11 +61,11 @@ window.ArkismAssist = (ctx) => {
       stop(); failingFrom = 0;
       if (x.crew_assist.status !== "pending") return x.crew_assist;
     }
-    return { status: "failed", error: "11분 안에 답이 오지 않았어요. 다시 시도해 주세요." };
+    return { status: "failed", error: NO_ANSWER };
   }
-  const assistError = (a) => (a.error || "").startsWith("expired")
-    ? "서버의 모델 실행기가 꺼져 있어요. arkism-providers 서비스를 켜 주세요."
-    : `AI가 답하지 못했어요 (${(a.error || "실패").slice(0, 120)}).`;
+  // No runner took it. 이 PC에서 쓰기: the app starts the runner itself, so there is no command to name.
+  const assistError = (a) => !(a.error || "").startsWith("expired") ? `AI가 답하지 못했어요 (${(a.error || "실패").slice(0, 120)}).`
+    : state.mode === "local" ? NO_ANSWER : "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.";
 
   return { assist, assistError, personas, parseJSON };
 };

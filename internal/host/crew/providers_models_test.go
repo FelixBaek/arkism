@@ -221,22 +221,33 @@ func TestFinishedCLIUpdateReportsTheInventoryWithItsResult(t *testing.T) {
 
 func TestProvidersWatchReportsFailuresAndStops(t *testing.T) {
 	f := &providersFake{fail: map[string]error{"/v1/providers/handoff": errors.New("down")}}
-	stop := make(chan struct{})
-	var once sync.Once
-	patch(t, &runnerCall, func(path string, payload any, d time.Duration) (map[string]any, error) {
-		once.Do(func() { close(stop) })
-		return f.call(path, payload, d)
-	})
-	var errb bytes.Buffer
-	done := make(chan struct{})
-	go func() { providersWatchUntil(time.Millisecond, time.Hour, &errb, stop); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("watch did not stop")
+	watch := func() string {
+		stop := make(chan struct{})
+		var once sync.Once
+		patch(t, &runnerCall, func(path string, payload any, d time.Duration) (map[string]any, error) {
+			once.Do(func() { close(stop) })
+			return f.call(path, payload, d)
+		})
+		var errb bytes.Buffer
+		done := make(chan struct{})
+		go func() { providersWatchUntil(time.Millisecond, time.Hour, &errb, stop); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("watch did not stop")
+		}
+		if !strings.Contains(errb.String(), "모델 설정 동기화 실패") {
+			t.Fatalf("stderr = %q", errb.String())
+		}
+		return errb.String()
 	}
-	if !strings.Contains(errb.String(), "모델 설정 동기화 실패") {
-		t.Fatalf("stderr = %q", errb.String())
+	// The server takes answers from a service or an agent only: with the owner token every answer is lost, so say it at the start.
+	if out := watch(); !strings.Contains(out, "ARKISM_CREW_TOKEN_FILE") || !strings.Contains(out, host.RunnerTokenFile) {
+		t.Fatalf("missing token not reported: %q", out)
+	}
+	t.Setenv("ARKISM_CREW_ASSIST_TOKEN_FILE", "agent.token") // the desktop app's runner answers with this one
+	if out := watch(); strings.Contains(out, "ARKISM_CREW_TOKEN_FILE") {
+		t.Fatalf("the app's runner needs no token file: %q", out)
 	}
 }
 

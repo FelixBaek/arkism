@@ -40,6 +40,8 @@ On a server with systemd:
 2. Save it as `/srv/arkism/config/discord.token`, the path the unit sets in `ARKISM_DISCORD_TOKEN_FILE` (the default outside the unit is `~/.config/arkism/discord.token`). Without a token file, the owner token is used.
 3. Write a systemd unit named `arkism-discord` that runs `arkism discord run` with `ARKISM_DISCORD_TOKEN_FILE` set, then run `systemctl enable --now arkism-discord`.
 
+The bot only passes work on. Workflows, team meetings and most `@name` questions are done by `arkism-crew serve`; a channel that starts an agent, and an agent on an [agent runner connection](agent-backends.md), are answered by the [model runner](server.md#model-runner). Without them the thread gets no answer.
+
 Other commands:
 
 ```bash
