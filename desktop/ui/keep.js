@@ -70,14 +70,13 @@
   // errorText(e): a failed request in plain words; a code nobody wrote words for is kept, in brackets.
   const ERROR_TEXT = { access_denied: "이 계정은 이 작업을 할 수 없어요.", unauthorized: "로그인이 풀렸어요. 다시 연결해 주세요.", revision_conflict: "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러온 뒤 다시 해 주세요.",
     not_found: "찾을 수 없어요. 이미 지워졌을 수 있어요.", invalid_request: "서버가 받지 못하는 내용이에요. 내용을 확인해 주세요.", dependency_unavailable: "서버가 지금 처리하지 못해요. 잠시 뒤 다시 시도해 주세요.",
-    api_context_changed: "연결이 바뀌었어요. 다시 시도해 주세요." };
+    secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.", api_context_changed: "연결이 바뀌었어요. 다시 시도해 주세요." };
   function errorText(e) {
-    const code = String(e?.code || e?.message || "");
-    if (Object.hasOwn(ERROR_TEXT, code)) return ERROR_TEXT[code];
-    if (Object.hasOwn(ERROR_TEXT, e?.message)) return ERROR_TEXT[e.message];
-    if (/^HTTP 5\d\d$/.test(e?.message || "")) return ERROR_TEXT.dependency_unavailable;
-    if (/failed to fetch|networkerror|load failed/i.test(e?.message || "")) return "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
-    return e?.message ? `다시 시도해 주세요. (${e.message})` : "다시 시도해 주세요.";
+    const message = typeof e === "string" ? e : String(e?.message || ""), known = [String(e?.code || ""), message].find((c) => Object.hasOwn(ERROR_TEXT, c));
+    if (known) return ERROR_TEXT[known];
+    if (/^HTTP 5\d\d$/.test(message)) return ERROR_TEXT.dependency_unavailable;
+    if (/failed to fetch|networkerror|load failed/i.test(message)) return "서버에 닿지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+    return message ? `다시 시도해 주세요. (${message})` : "다시 시도해 주세요.";
   }
 
   const api = { latest, view, each, listOf, errorText };

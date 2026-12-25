@@ -350,7 +350,7 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   s.state.applyFails = true; s.state.readFails = true;
   await s.doc.querySelector("#change-apply").click();
   await flush();
-  assert.match(s.notices.at(-1), /적용하지 못했어요 \(conflict\)/);
+  assert.match(s.notices.at(-1), /적용하지 못했어요\. .*\(conflict\)/);
   assert.equal(s.state.pending.size, 1);
   s.doc.querySelector("#change-revert").click();
   assert.equal(s.state.pending.size, 0);
@@ -468,7 +468,7 @@ test("deprecated detail restores the skill, and restore failures are reported", 
   s.state.restoreFails = true;
   btn(d, "되돌리기").click();
   await flush();
-  assert.match(s.notices.at(-1), /되돌리지 못했어요 \(locked\)/);
+  assert.match(s.notices.at(-1), /되돌리지 못했어요\. .*\(locked\)/);
 });
 
 test("detail lists the skills a version needs and warns about the missing ones", async () => {

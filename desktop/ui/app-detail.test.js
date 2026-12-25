@@ -581,6 +581,12 @@ test("a failed load shows the retry notice, and 다시 시도 loads again", asyn
   assert.equal(app.$("#notice").hidden, false);
   const retry = byText("#notice button", /다시/);
   assert.ok(retry, "no retry button");
+  // nothing was ever loaded: the side panel must not call that an empty memory
+  const { state } = deps.ArkismPages, kept = [state.memoryTotals, state.data.memories];
+  state.memoryTotals = null; state.data.memories = []; deps.ArkismHome.go("memories", "active"); await app.settle(100);
+  assert.match(app.$("#detail").textContent, /기억을 불러오지 못했어요/);
+  assert.doesNotMatch(app.$("#detail").textContent, /아직 저장된 기억이 없어요/);
+  [state.memoryTotals, state.data.memories] = kept;
   const loads = (name) => app.apiCalls.filter(([m, path]) => m === "GET" && (path === `/v1/${name}` || path.startsWith(`/v1/${name}?`))).length;
   const before = { memories: loads("memories"), skills: loads("skills") };
   await app.click(retry, 2000);

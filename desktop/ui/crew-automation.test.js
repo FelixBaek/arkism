@@ -74,7 +74,7 @@ test("cover picker: search, more, pick, clear, upload and errors", async () => {
   assert.match(d.textContent, /ARKISM_UNSPLASH_KEY/);
   reply = () => new Error("boom");
   h.btn(d.querySelector(".tp-cover-chips"), "숲").click(); await h.settle();
-  assert.match(d.textContent, /찾지 못했어요 \(boom\)/);
+  assert.match(d.textContent, /찾지 못했어요\. .*\(boom\)/);
   // a pick closes the window and tells Unsplash
   reply = () => ({ items: [{ id: "p3", url: "u3", thumb: "t3", author: "다" }], total_pages: 1 });
   h.btn(d.querySelector(".tp-cover-chips"), "바다").click(); await h.settle();

@@ -407,7 +407,7 @@ export function createMemoryList(deps) {
       deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
       deps.state.selected = null;
       await reloadMemories();
-    } catch (e) { deps.failNotice(e, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요 (${e.message}).`); trigger.disabled = false; }
+    } catch (e) { deps.failNotice(e, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); trigger.disabled = false; }
   }
 
   async function reloadMemories() {

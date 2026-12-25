@@ -58,7 +58,7 @@ export const createCrew = (ctx) => {
     revision_conflict: "다른 곳에서 먼저 고쳤어요. 닫고 다시 열어 주세요.",
     handle_taken: "이미 쓰는 이름이에요. 다른 이름을 써 주세요."
   };
-  const errorText = (e) => ERRORS[e.message] || (e.message === "HTTP 409" ? ERRORS.handle_taken : `저장하지 못했어요 (${e.message}).`);
+  const errorText = (e) => ERRORS[e.message] || (e.message === "HTTP 409" ? ERRORS.handle_taken : `저장하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
   async function save(rec, crew) {
     if (rec) return request(`/v1/crew/${encodeURIComponent(rec.id)}`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: rec.revision, crew }) });
     return request("/v1/crew", { method: "POST", body: JSON.stringify({ scope: state.scope, crew }) });
@@ -881,7 +881,7 @@ export const createCrew = (ctx) => {
       } catch (e) {
         status.textContent = e.message === "dependency_unavailable"
           ? "사진 검색을 쓸 수 없어요. 서버에 Unsplash 키(MEMORY_UNSPLASH_ACCESS_KEY)가 있는지 확인해 주세요."
-          : `찾지 못했어요 (${e.message}).`;
+          : `찾지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
       } finally {
         go.disabled = more.disabled = false;
       }

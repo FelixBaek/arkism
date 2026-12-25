@@ -98,7 +98,7 @@ test("a prompt try-out ignores short text, falls back to lexical search on 503 a
   assert.match(text(dlg()), /이 질문에는 더 들어가는 기억이 없어요/);
   api["/v1/search"] = () => { throw new Error("HTTP 500"); };
   await ask("검색이 실패하는 질문이에요");
-  assert.match(text(dlg()), /찾지 못했어요 \(HTTP 500\)/);
+  assert.match(text(dlg()), /찾지 못했어요\. 서버가 지금 처리하지 못해요/);
   api["/v1/search"] = () => ({ items: [{ id: "x", kind: "user", text: "토큰을 못 세는 글", tags: [] }] });
   api["/v1/context/tokens"] = () => ({ tokens: "many" });
   await ask("토큰 수를 셀 수 없는 질문");
@@ -112,7 +112,7 @@ test("a changed connection starts fresh; failures, missing stats and empty memor
   window.dispatchEvent(new dom.Event("arkism:inject-preview"));
   await settle();
   let t = text(dlg());
-  assert.match(t, /불러오지 못했어요 \(offline\)/);
+  assert.match(t, /불러오지 못했어요\. .*\(offline\)/);
   assert.match(t, /들어간 기억 없음 · 대화 10개/);
   assert.match(t, /답에 보인 기억이 아직 없어요/);
   assert.equal(dlg().querySelector("textarea").value, ""); // the old question is gone

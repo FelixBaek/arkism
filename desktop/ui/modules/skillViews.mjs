@@ -571,7 +571,7 @@ export function createSkillViews(deps) {
       deps.notice(`${sk.name}를 되돌렸어요.`);
       deps.render(false);
       deps.renderDetail();
-    } catch (e) { deps.notice(`되돌리지 못했어요 (${e.message}).`); }
+    } catch (e) { deps.notice(`되돌리지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
   }
 
   const FINDING_KO = { secret: "키나 토큰 같은 비밀값이 그대로 적혀 있어요", remote_exec: "인터넷에서 받은 코드를 바로 실행해요",
@@ -1105,7 +1105,7 @@ export function createSkillViews(deps) {
       }
       deps.notice(`스킬 ${done}개에 적용했어요. 에이전트가 바로 받아요.`);
     } catch (e) {
-      if (current()) deps.notice(`적용하지 못했어요 (${e.message}). 남은 칸은 그대로 둘게요.`);
+      if (current()) deps.notice(`적용하지 못했어요. ${globalThis.ArkismKeep.errorText(e)} 남은 칸은 그대로 둘게요.`);
     } finally {
       btn.disabled = false;
       if (current()) {

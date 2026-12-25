@@ -20,7 +20,7 @@ window.ArkismGalleryDelete = (ctx) => {
     try { S.items = (await request(`/v1/${col}/archived?${query()}`)).items || []; } catch (_) { S.items = null; }
     S.loading = false;
   }
-  const failText = (err) => ({ revision_conflict: "다른 곳에서 먼저 고쳤어요. 새로 불러온 뒤 다시 해 주세요.", forbidden: "삭제할 권한이 없어요." }[err.message] || `삭제하지 못했어요 (${err.message}).`);
+  const failText = (err) => ({ revision_conflict: "다른 곳에서 먼저 고쳤어요. 새로 불러온 뒤 다시 해 주세요.", forbidden: "삭제할 권한이 없어요." }[err.message] || `삭제하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`);
   const del = (col, r) => request(`/v1/${col}/${encodeURIComponent(r.id)}`, { method: "DELETE", body: JSON.stringify({ scope: state.scope, expected_revision: r.revision }) })
     .catch((err) => { if (err.message !== "not_found") throw err; });
 
@@ -57,7 +57,7 @@ window.ArkismGalleryDelete = (ctx) => {
       await Promise.all([reload(col), loadArchived(col)]);
       render(false);
       notice("되살렸어요. 목록에 다시 보여요.");
-    } catch (err) { notice(`되살리지 못했어요 (${err.message}).`); }
+    } catch (err) { notice(`되살리지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`); }
   }
 
   // The 삭제 button for a detail's action row.

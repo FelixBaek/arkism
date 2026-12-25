@@ -82,7 +82,7 @@ export function createMemoryDetail(deps) {
         try {
           await deps.request(`/v1/memories/${encodeURIComponent(m.id)}/review-due`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, expected_revision: m.revision, review_due_at: value }) });
           deps.notice("재검토 예정일을 변경했어요."); await deps.reloadMemories();
-        } catch (error) { deps.notice(`변경하지 못했어요 (${error.message}).`); }
+        } catch (error) { deps.notice(`변경하지 못했어요. ${globalThis.ArkismKeep.errorText(error)}`); }
       });
       more.append(deps.button("예정일 저장", "small", null, () => {
         const when = new Date(`${date.value}T23:59:59`);
@@ -157,7 +157,7 @@ export function createMemoryDetail(deps) {
     try {
       const item = await captureMemory(text, m.kind, m, "Arkism 앱에서 사용자가 이전 내용으로 되돌림");
       await finishMemoryCapture(item, "이전 내용으로 되돌렸어요.", "검토 대기에 들어갔어요. 기억 › 확인해 주세요에서 저장하면 되돌려져요.");
-    } catch (e) { deps.notice(`되돌리지 못했어요 (${e.message}).`); trigger.disabled = false; }
+    } catch (e) { deps.notice(`되돌리지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); trigger.disabled = false; }
   }
 
   // 잊기 / 지우기: the reason picker opens inside host; the memory leaves recall and stays in history with the reason.
@@ -170,7 +170,7 @@ export function createMemoryDetail(deps) {
         deps.notice("지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.", ["되돌리기", () => deps.restore({ ...m, revision: gone?.revision ?? m.revision + 1 })]);
         deps.state.selected = null;
         await deps.reloadMemories();
-      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요 (${e.message}).`); return { error: `지우지 못했어요: ${e.message}` }; }
+      } catch (e) { deps.failNotice(e, "이 계정은 기억을 지울 수 없어요.", `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); return { error: `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}` }; }
     } }));
   }
 
@@ -230,7 +230,7 @@ export function createMemoryDetail(deps) {
         dlg.close();
         await finishMemoryCapture(item, m ? "고쳤어요. 옛 기억은 바뀐 이력에 남아요." : "저장했어요.",
           "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.");
-      } catch (error_) { deps.notice(`저장하지 못했어요 (${error_.message}).`); ok.disabled = false; }
+      } catch (error_) { deps.notice(`저장하지 못했어요. ${globalThis.ArkismKeep.errorText(error_)}`); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());

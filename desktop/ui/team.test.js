@@ -143,7 +143,7 @@ test("meetings: polling while live and failed loads", async () => {
   for (const t of document.querySelectorAll(".tm-seg-tab")) { t.click(); await h.settle(); }
   assert.match(table().textContent, /지원하지 않아요/);
   await bootTeams("meetings", { meetings: [], routes: [["GET", /^\/v1\/crew\/meetings/, () => new Error("boom")]] });
-  assert.match(table().textContent, /회의를 불러오지 못했어요 \(boom\)/);
+  assert.match(table().textContent, /회의를 불러오지 못했어요\. .*\(boom\)/);
   assert.deepEqual(clean(), []);
 });
 
