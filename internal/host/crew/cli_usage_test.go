@@ -1,10 +1,38 @@
 package crew
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
+
+func init() {
+	// The model CLI's own first argument: it answers with the folder it runs in.
+	helperModes["-p"] = func([]string) int {
+		dir, _ := os.Getwd()
+		fmt.Println(host.MustDumps(map[string]any{"structured_output": map[string]any{"dir": dir, "verdicts": []any{dir}, "pairs": []any{dir}}}, host.DumpOpts{}))
+		return 0
+	}
+}
+
+// The first run on a new computer has no capture state folder yet.
+func TestFirstModelCallMakesItsFolder(t *testing.T) {
+	patch(t, &host.ClaudeBin, testBinary(t))
+	for name, call := range map[string]func() (any, error){
+		"digests":         func() (any, error) { out, _, err := digestModel("sonnet", "", "{}", "x"); return out["dir"], err },
+		"merge-proposals": func() (any, error) { out, _, err := mergeJudge("x"); return append(out, nil)[0], err },
+		"maintain":        func() (any, error) { out, err := judge(nil); return append(out, nil)[0], err },
+	} {
+		patch(t, &host.CaptureState, filepath.Join(t.TempDir(), "new", "state"))
+		if dir, err := call(); err != nil || !strings.HasSuffix(pyStr(dir), filepath.Join("new", "state")) {
+			t.Fatal(name, dir, err)
+		}
+	}
+}
 
 func TestCLIUsageFromClaudeJSON(t *testing.T) {
 	v, err := host.Loads(`{"structured_output":{},"usage":{"input_tokens":3,"output_tokens":9},

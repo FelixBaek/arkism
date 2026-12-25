@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -86,7 +85,7 @@ func memorySignalsMain(args []string, stdin io.Reader, stdout, stderr io.Writer)
 	workspace, project := p.str("--workspace-id", ""), p.str("--project-id", "")
 	user, agent := p.str("--user-id", ""), p.str("--agent-id", "")
 	maxBatches := p.int("--max-batches", 100)
-	endpoint := p.str("--url", host.DefaultURL)
+	endpoint := p.str("--url", host.BaseURL)
 	execute := p.flag("--execute")
 	if !p.parse(args, 0, 0) || !p.need("--workspace-id", "--project-id") {
 		return 2
@@ -103,7 +102,7 @@ func memorySignalsMain(args []string, stdin io.Reader, stdout, stderr io.Writer)
 		_, _ = io.WriteString(stdout, host.MustDumps(host.Obj{{Key: "dry_run", Value: true}, {Key: "max_batches", Value: *maxBatches}}, host.DumpOpts{})+"\n")
 		return 0
 	}
-	result, err := recomputeSignals(*endpoint, os.Getenv("MEMORY_API_TOKEN"), scope, *maxBatches)
+	result, err := recomputeSignals(*endpoint, commandToken(), scope, *maxBatches)
 	if err != nil {
 		_, _ = io.WriteString(stderr, "Signal recompute failed; earlier batches may have committed. Inputs, credentials and response bodies suppressed.\n")
 		return 2
