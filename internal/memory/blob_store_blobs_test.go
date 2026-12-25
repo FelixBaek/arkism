@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -12,15 +14,6 @@ import (
 	"testing"
 	"time"
 )
-
-func blobTestDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
 
 func TestBlobStore(t *testing.T) {
 	dir := blobTestDir(t)
@@ -49,9 +42,14 @@ func TestBlobStore(t *testing.T) {
 		t.Fatal("stored bytes differ")
 	}
 	for _, entry := range entries {
-		info, _ := entry.Info()
-		if info.Mode().Perm() != 0600 {
-			t.Fatal("unsafe file mode")
+		f, err := os.Open(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = privateBlobFile(f)
+		f.Close()
+		if err != nil {
+			t.Fatal("unsafe file access", err)
 		}
 	}
 	if err := put("world", ContentHash("other")); !errors.Is(err, errBlobDigestMismatch) {
@@ -104,20 +102,22 @@ func TestBlobStoreBoundaries(t *testing.T) {
 			var err error
 			switch kind {
 			case "symlink":
-				err = os.Symlink(outside, target)
+				err = blobSymlink(t, outside, target)
 			case "hardlink":
 				err = os.Link(outside, target)
 			case "directory":
 				err = os.Mkdir(target, 0700)
 			case "permissions":
-				err = os.WriteFile(target, []byte("hello"), 0644)
+				if err = os.WriteFile(target, []byte("hello"), 0600); err == nil {
+					err = blobChmod(t, target, 0644)
+				}
 			case "lock_symlink":
-				err = os.Symlink(outside, filepath.Join(dir, ".lock"))
+				err = blobSymlink(t, outside, filepath.Join(dir, ".lock"))
 			case "root_permissions":
-				err = os.Chmod(dir, 0755)
+				err = blobChmod(t, dir, 0755)
 			case "root_symlink":
 				root = filepath.Join(t.TempDir(), "link")
-				err = os.Symlink(dir, root)
+				err = blobSymlink(t, dir, root)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -211,7 +211,7 @@ func TestBlobStoreRejectsInternalAliases(t *testing.T) {
 			if err := os.Rename(path, filepath.Join(f.svc.BlobDirectory, "alias")); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink("alias", path); err != nil {
+			if err := blobSymlink(t, "alias", path); err != nil {
 				t.Fatal(err)
 			}
 			if err := f.svc.CheckBlobStorage(testCtx); err == nil {

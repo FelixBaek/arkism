@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -128,7 +130,7 @@ func TestBlobGCRefuses(t *testing.T) {
 						t.Fatal(e)
 					}
 				} else if scenario == "symlink" {
-					if e := os.Symlink(".database", path); e != nil {
+					if e := blobSymlink(t, ".database", path); e != nil {
 						t.Fatal(e)
 					}
 				} else if scenario == "hardlink" {
@@ -140,7 +142,7 @@ func TestBlobGCRefuses(t *testing.T) {
 						t.Fatal(e)
 					}
 					if scenario == "permissions" {
-						if e := os.Chmod(path, 0644); e != nil {
+						if e := blobChmod(t, path, 0644); e != nil {
 							t.Fatal(e)
 						}
 					}

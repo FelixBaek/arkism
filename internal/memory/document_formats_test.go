@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || windows
 
 package memory
 
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -108,6 +109,9 @@ func TestDocumentZipBombIsBounded(t *testing.T) {
 }
 
 func TestDocumentConverter(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the converter fixture is a shell script")
+	}
 	dir := t.TempDir()
 	script := filepath.Join(dir, "convert")
 	body := "#!/bin/sh\nprintf '# converted\\n'\nwhile IFS= read -r l; do printf '%s\\n' \"$l\"; done < \"$1\"\n[ -z \"$SECRET_TOKEN\" ] || printf 'env leaked\\n'\n"

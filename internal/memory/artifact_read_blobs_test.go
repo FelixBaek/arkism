@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -156,7 +158,7 @@ func TestArtifactReadRefuses(t *testing.T) {
 			case "missing":
 				err = os.Remove(path)
 			case "permissions":
-				err = os.Chmod(path, 0644)
+				err = blobChmod(t, path, 0644)
 			case "hardlink":
 				err = os.Link(path, filepath.Join(t.TempDir(), "outside"))
 			case "symlink", "symlink_inside":
@@ -165,7 +167,7 @@ func TestArtifactReadRefuses(t *testing.T) {
 					external = filepath.Join(f.svc.BlobDirectory, "alias")
 				}
 				if err = os.Rename(path, external); err == nil {
-					err = os.Symlink(external, path)
+					err = blobSymlink(t, external, path)
 				}
 			case "count":
 				r, e := f.repo.Get(testCtx, colBlobs, blobScope(), out.Artifact.Digest)

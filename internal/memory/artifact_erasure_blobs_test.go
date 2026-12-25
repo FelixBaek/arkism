@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -124,7 +126,7 @@ func exerciseArtifactErasure(t *testing.T, repo Repository) {
 			if err := f.svc.eraseSourceMemories(testCtx, token, stale); !errors.Is(err, ErrConflict) {
 				t.Fatal("stale lease", err)
 			}
-			if err := os.Chmod(path, 0400); err != nil {
+			if err := blobChmod(t, path, 0400); err != nil {
 				t.Fatal(err)
 			}
 			if err := f.svc.eraseSourceMemories(testCtx, token, job); err == nil {
@@ -134,7 +136,7 @@ func exerciseArtifactErasure(t *testing.T, repo Repository) {
 			if err != nil || len(saved.SourceMemoryErasure.PendingArtifacts) != 1 {
 				t.Fatal("failure lost cleanup intent", err)
 			}
-			if err := os.Chmod(path, 0600); err != nil {
+			if err := blobChmod(t, path, 0600); err != nil {
 				t.Fatal(err)
 			}
 			f.svc.Repo = artifactAuditFailure{repo}

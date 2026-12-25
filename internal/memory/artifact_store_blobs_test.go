@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -222,7 +224,7 @@ func exerciseArtifactFailures(t *testing.T, repo Repository) {
 			return e
 		}
 		// A file permission failure happens after the pending marker commits.
-		if e = os.Chmod(filepath.Join(store.dir, data.Digest), 0400); e != nil {
+		if e = blobChmod(t, filepath.Join(store.dir, data.Digest), 0400); e != nil {
 			return e
 		}
 		if e = b.detach(repo, saved, "tester"); e == nil {
@@ -232,7 +234,7 @@ func exerciseArtifactFailures(t *testing.T, repo Repository) {
 		if e != nil || pending.Status != JobStatusPending || pending.Blob.References != 0 {
 			t.Fatal("missing recoverable GC marker", e)
 		}
-		if e = os.Chmod(filepath.Join(store.dir, data.Digest), 0600); e != nil {
+		if e = blobChmod(t, filepath.Join(store.dir, data.Digest), 0600); e != nil {
 			return e
 		}
 		if e = repo.Transaction(testCtx, func(ctx context.Context, tx Tx) error {

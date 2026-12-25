@@ -1,3 +1,5 @@
+//go:build linux || windows
+
 package memory
 
 import (
@@ -32,7 +34,7 @@ func TestPostgresRecoveryBinaryWorkDeletion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bin := filepath.Join(t.TempDir(), "memoryd")
+	bin := filepath.Join(t.TempDir(), "memoryd.exe")
 	build := exec.Command("go", "build", "-o", bin, "../../cmd/memoryd")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build failed: %v %s", err, out)

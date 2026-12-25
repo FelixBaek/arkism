@@ -1,4 +1,4 @@
-//go:build linux
+//go:build (linux || windows) && linux
 
 package memory
 
