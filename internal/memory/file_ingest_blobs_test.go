@@ -118,6 +118,12 @@ func exerciseFileIngestHTTP(t *testing.T, repo Repository) {
 	}
 	baseProperties := schema.Components.Schemas["CreateInput"].Properties
 	fileProperties := schema.Components.Schemas["FileSourceInput"].Properties
+	for _, candidateOnly := range []string{"classification", "occurred"} { // a source has neither
+		if _, ok := baseProperties[candidateOnly]; !ok {
+			t.Fatal("CreateInput lacks", candidateOnly)
+		}
+		delete(baseProperties, candidateOnly)
+	}
 	if len(baseProperties) == 0 || len(baseProperties) != len(fileProperties) {
 		t.Fatal("source input schemas have different fields")
 	}
