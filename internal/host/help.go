@@ -16,7 +16,10 @@ type commandGroup struct {
 	commands []commandHelp
 }
 
-const scopeArgs = " --workspace-id ID --project-id ID [--user-id ID] [--agent-id ID]"
+const (
+	scopeArgs       = " --workspace-id ID --project-id ID [--user-id ID] [--agent-id ID]"
+	scheduledServer = "The server is ARKISM_URL, the token MEMORY_API_TOKEN or else the file ARKISM_TOKEN_FILE names."
+)
 
 var commandGroups = []commandGroup{
 	{"Set up and check this computer", []commandHelp{
@@ -37,8 +40,8 @@ var commandGroups = []commandGroup{
 		{"digests", "propose topic summaries from approved memories", ""},
 		{"maintain", "propose merges for memories that repeat or contradict", ""},
 		{"merge-proposals", "propose store, merge or skip for new candidates", ""},
-		{"memory-signals", "recompute how often each memory helped", "usage: arkism memory-signals" + scopeArgs + " [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. The token is read from MEMORY_API_TOKEN."},
-		{"expire-candidates", "expire candidates nobody reviewed", "usage: arkism expire-candidates" + scopeArgs + " --retention-days N [--batch-size N] [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. The token is read from MEMORY_API_TOKEN."},
+		{"memory-signals", "recompute how often each memory helped", "usage: arkism memory-signals" + scopeArgs + " [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. " + scheduledServer},
+		{"expire-candidates", "expire candidates nobody reviewed", "usage: arkism expire-candidates" + scopeArgs + " --retention-days N [--batch-size N] [--max-batches N] [--url URL] [--execute]\nPreviews without --execute. " + scheduledServer},
 		{"session-archive", "collect, move and expire full session transcripts", ""},
 		{"archive-retention", "decide which local transcripts may be deleted", "usage: arkism archive-retention < request.json\nReads {\"version\": 1, \"items\": [...]} on stdin and prints a decision for each item. Deletes nothing."},
 		{"export-zcode", "export ZCode sessions for capture", ""},

@@ -16,13 +16,9 @@ package crew
 // The proposal carries the signal's counts as evidence; a person decides, and deciding changes no memory.
 
 import (
-	"bytes"
-	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -335,35 +331,13 @@ func judge(pairs []memPair) ([]any, error) {
 		lines = append(lines, fmt.Sprintf("PAIR %d (kind %s)\n a (%s): %s\n b (%s): %s", i, pyStr(p.older["kind"]),
 			when(p.older).Format("2006-01-02"), clipRunes(sOr(p.older["text"]), 600), when(p.newer).Format("2006-01-02"), clipRunes(sOr(p.newer["text"]), 600)))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
-	defer cancel()
 	model, via := maintainModel()
 	env, err := host.RoleEnviron(model, via)
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, host.ClaudeBin, "-p", "--model", model, "--output-format", "json", "--system-prompt", maintainPrompt,
-		"--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--json-schema", maintainSchema)
-	cmd.Env, cmd.Dir, cmd.Stdin = env, host.CaptureState, strings.NewReader(strings.Join(lines, "\n\n"))
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && ctx.Err() == nil {
-			return nil, fmt.Errorf("judge_exit_%d", exitCode(exit.ProcessState))
-		}
-		return nil, err
-	}
-	v, err := host.Loads(out.String())
-	if err != nil {
-		return nil, err
-	}
-	res := obj(v)
-	so, ok := res["structured_output"].(map[string]any)
-	if truthy(res["is_error"]) || !ok {
-		return nil, errors.New("judge_no_json")
-	}
-	return list(so["pairs"]), nil
+	answer, _, err := modelAnswer("judge", env, model, maintainPrompt, maintainSchema, strings.Join(lines, "\n\n"))
+	return list(answer["pairs"]), err
 }
 
 // pairIndex is isinstance(v, int) and 0 <= v < n (a bool counts, as in Python).

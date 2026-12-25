@@ -51,6 +51,15 @@ func positiveInt(v any) bool {
 	return ok && !strings.ContainsAny(s, ".eE-") && s != "0"
 }
 
+// commandToken is the token of a scheduled command: MEMORY_API_TOKEN, else this client's own (ARKISM_TOKEN_FILE).
+func commandToken() string {
+	if token := os.Getenv("MEMORY_API_TOKEN"); token != "" {
+		return token
+	}
+	token, _ := readToken(host.TokenFile) // none is refused by validExpiryEndpoint
+	return token
+}
+
 func validExpiryEndpoint(raw, token string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || token == "" || strings.ContainsAny(token, "\r\n") {
@@ -162,7 +171,7 @@ func expireMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	workspace, project := p.str("--workspace-id", ""), p.str("--project-id", "")
 	user, agent := p.str("--user-id", ""), p.str("--agent-id", "")
 	days, batchSize, maxBatches := p.int("--retention-days", 0), p.int("--batch-size", 50), p.int("--max-batches", 1)
-	endpoint := p.str("--url", host.DefaultURL)
+	endpoint := p.str("--url", host.BaseURL)
 	execute := p.flag("--execute")
 	if !p.parse(args, 0, 0) || !p.need("--workspace-id", "--project-id", "--retention-days") {
 		return 2
@@ -177,7 +186,7 @@ func expireMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			before, _ := payload.Get("before")
 			return host.Obj{{Key: "dry_run", Value: true}, {Key: "before", Value: before}, {Key: "batch_size", Value: *batchSize}, {Key: "max_batches", Value: *maxBatches}}, nil
 		}
-		return executeExpiry(*endpoint, os.Getenv("MEMORY_API_TOKEN"), payload, *maxBatches)
+		return executeExpiry(*endpoint, commandToken(), payload, *maxBatches)
 	}()
 	if err != nil {
 		_, _ = io.WriteString(stderr, "Expiry failed; earlier batches may have committed. Inputs, credentials and response bodies suppressed.\n")

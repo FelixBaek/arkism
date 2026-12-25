@@ -1416,7 +1416,7 @@ Schedule these too when you use the feature:
 | Command | Interval | For |
 | --- | --- | --- |
 | `memoryd --audit-expiry execute` | daily | removing old access records (`deploy/systemd/arkism-audit-retention.*`) |
-| `arkism expire-candidates --workspace-id … --project-id … --retention-days 14 --execute` | hourly | dropping candidates nobody reviewed; the token comes from `MEMORY_API_TOKEN` |
+| `arkism expire-candidates --workspace-id … --project-id … --retention-days 14 --execute` | hourly | dropping candidates nobody reviewed; the token comes from `MEMORY_API_TOKEN`, else from the file `ARKISM_TOKEN_FILE` names |
 | `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server |
 | `arkism skill-gitops push` and `arkism skill-gitops pull` | 10 minutes | keeping skills in a Git repository (`ARKISM_SKILLS_REPO`) |
 | `arkism capture outcomes` | daily | the [memory outcome spool](#memory-outcome-spool) |
