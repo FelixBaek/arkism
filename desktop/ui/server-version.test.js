@@ -45,6 +45,15 @@ test("update errors read as plain words, unknown codes keep the code", async () 
   assert.match(updateErrorText("needs_write /srv/arkism/bin"), /쓸 권한이 없어요/);
   assert.match(updateErrorText("needs_sudo_restart: memoryd.service"), /sudo가 필요해요/);
   assert.match(updateErrorText("health_failed_rolled_back"), /되돌렸어요/);
+  assert.doesNotMatch(updateErrorText("health_failed_rolled_back"), /init-db/, "the old program is back and cannot migrate");
+  assert.match(updateErrorText("schema_incompatible"), /이 버전보다 새로워요/);
+  assert.match(updateErrorText("update_running"), /다른 업데이트가 진행 중/);
+  assert.match(updateErrorText("needs_flock"), /flock/);
+  // the whole path, spaces included, as a command that can be pasted
+  const command = (path) => /서버에서 (.*) --init-db를/.exec(updateErrorText(`needs_migration${path}`))[1];
+  assert.equal(command(" /srv/arkism/bin/.next-1.2.3/memoryd"), "/srv/arkism/bin/.next-1.2.3/memoryd");
+  assert.equal(command(" /srv/my apps/$(x)'s/memoryd\u001b"), "'/srv/my apps/$(x)'\\''s/memoryd'");
+  assert.equal(command(""), "memoryd");
   assert.equal(updateErrorText("weird"), "서버를 업데이트하지 못했어요 (weird).");
 });
 
