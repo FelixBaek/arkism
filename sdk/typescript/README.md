@@ -35,7 +35,8 @@ agent's token the server answers 403 until a person lists `add_document` under t
 MCP tools (`mcp_tools`).
 
 A failed request throws `ArkismError` with the status and the server's reason. In releases
-after 0.2.1, status 0 means that no answer came within `timeoutMs` (30000 by default).
+after 0.2.1, status 0 means that no answer came within `timeoutMs` (60000 by default, longer than
+any server call takes).
 
 Each API route is one method named by its `operationId`; `request(method, path, query, body, headers)`
 reaches any route. Retries, errors and the helper methods are described in

@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,16 @@ class GenerateSDKTest(unittest.TestCase):
         self.assertEqual(t({"type": "array", "items": {"type": "integer"}}), "Array<number>")
         self.assertEqual(t({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": False}), '{ "id": string }')
         self.assertEqual(t({"type": "object", "additionalProperties": {"type": "boolean"}}), "{ [key: string]: boolean }")
+
+    def test_clients_wait_longer_than_the_server_works(self):
+        handler = (generate_sdk.ROOT / "internal/memory/http.go").read_text(encoding="utf-8")
+        daemon = (generate_sdk.ROOT / "cmd/memoryd/daemon_runtime.go").read_text(encoding="utf-8")
+        work = int(re.search(r"func Handler\(.*handler\(s, (\d+)\*time\.Second\)", handler)[1])
+        write = int(re.search(r"WriteTimeout:\s*(\d+) \* time\.Second", daemon)[1])
+        self.assertEqual(generate_sdk.SERVER_TIMEOUT_S, max(work, write))
+        ts, py = generate_sdk.render(json.loads(generate_sdk.SPEC.read_text(encoding="utf-8")))
+        self.assertIn(f"timeoutMs ?? {generate_sdk.CLIENT_TIMEOUT_S}000;", ts)
+        self.assertIn(f"timeout={generate_sdk.CLIENT_TIMEOUT_S}, ", py)
 
     def test_composed_schemas_preserve_known_siblings(self):
         t = generate_sdk.ts_type
