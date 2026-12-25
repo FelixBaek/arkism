@@ -83,7 +83,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	registerContextCoreHTTP(mux, s, stats)
 	registerSearchCoreHTTP(mux, s, stats)
 	registerCaptureCoreHTTP(mux, s, stats)
-	registerRecordsCoreHTTP(mux, s, stats)
+	registerRecordsCoreHTTP(mux, s, recovery)
 	registerReflectCoreHTTP(mux, s, stats)
 	registerFileextractCoreHTTP(mux, s, stats)
 	registerDocs2CoreHTTP(mux, s, stats)

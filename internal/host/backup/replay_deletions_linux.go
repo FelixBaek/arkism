@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,12 +90,29 @@ func (r *replay) run(input, tokenFile string) error {
 	if err := r.connect(identity, 30*time.Second); err != nil {
 		return err
 	}
+	spaces, err := r.spaces()
+	if err != nil {
+		return err
+	}
 	for _, list := range lists {
+		space := list.Scope["workspace_id"] + "/" + list.Scope["project_id"]
+		if held, said := spaces[space]; !held {
+			if !said && namesDeletions(list) {
+				spaces[space] = false
+				r.notDone("the restored database has no space %s that this token opens, so its deletions are left out. If you renamed the space after the backup, repeat the rename (guide/backup-restore.md, step 4) and run this again. If you made it after the backup, there is nothing to do. Otherwise let the token into it with memory-principal (guide/principal-tokens.md)", space)
+			}
+			continue
+		}
 		if err := r.replayList(list); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func namesDeletions(list memory.DeletionLedger) bool {
+	return len(list.Targets) > 0 || list.PrivacyRequests != nil &&
+		slices.ContainsFunc(*list.PrivacyRequests, func(request memory.RecoveryPrivacyRequest) bool { return request.State != "cancelled" })
 }
 
 func (r *replay) result() host.Obj {
@@ -175,6 +193,25 @@ func (r *replay) connect(identity string, wait time.Duration) error {
 		return errors.New("the list comes from another Arkism database than the restored one; nothing was deleted")
 	}
 	return nil
+}
+
+// spaces asks which spaces the restored database holds for this token. The backup knows a space that was
+// renamed since by its old name, and nothing may be written under the new one: a rename needs a free name.
+func (r *replay) spaces() (map[string]bool, error) {
+	answer, err := r.call(http.MethodGet, "/recovery-spaces", nil)
+	if err != nil && host.HTTPCode(err) != http.StatusUnauthorized {
+		return nil, fmt.Errorf("the server at %s does not name its spaces; use the memoryd that came with this arkism: %w", r.base, err)
+	}
+	spaces := map[string]bool{}
+	list, _ := answer["spaces"].([]any)
+	for _, item := range list {
+		space, _ := item.(map[string]any)
+		spaces[fmt.Sprint(space["workspace_id"], "/", space["project_id"])] = true
+	}
+	if len(spaces) == 0 {
+		return nil, errors.New("the token is not accepted: it opens no space of the restored database, which knows the tokens of the time of the backup")
+	}
+	return spaces, nil
 }
 
 // replayList repeats the deletions of one scope. Memories go before the sources they came from, which
@@ -337,8 +374,6 @@ func (r *replay) count(collection, id string, scope map[string]string, err error
 		r.gone++
 	case code == http.StatusForbidden:
 		r.notDone("%s %s in %s: the token may not act there; allow it with memory-principal --users (guide/principal-tokens.md) or run this again with that person's token", collection, id, scopeName(scope))
-	case code == http.StatusUnauthorized:
-		return errors.New("the token is not accepted; the restored database knows the tokens of the time of the backup")
 	case code != 0:
 		r.notDone("%s %s in %s: %v", collection, id, scopeName(scope), host.WithServerReason(err))
 	default:

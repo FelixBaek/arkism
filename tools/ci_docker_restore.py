@@ -1,9 +1,11 @@
 """Run the backup and restore commands of the guides on the shipped Docker stack (.github/workflows/docker.yml).
 
-The commands come out of docs/guides/docker.md and guide/backup-restore.md as they stand there, so one that
-stops working fails here and not at somebody's restore. The stack of deploy/docker must be running. Its data is
-deleted on the way, so this runs only on a computer that GitHub throws away afterwards.
+The commands come out of docs/guides/docker.md, guide/backup-restore.md and guide/server.md (a new key for the
+encrypted spaces) as they stand there, so one that stops working fails here and not at somebody's restore. The
+stack of deploy/docker must be running. Its data is deleted on the way, so this runs only on a computer that
+GitHub throws away afterwards.
 """
+import base64
 import json
 import os
 from pathlib import Path
@@ -19,7 +21,7 @@ import urllib.request
 import uuid
 
 REPOSITORY = Path(__file__).resolve().parent.parent
-DOCKER_GUIDE, BACKUP_GUIDE = "docs/guides/docker.md", "guide/backup-restore.md"
+DOCKER_GUIDE, BACKUP_GUIDE, SERVER_GUIDE = "docs/guides/docker.md", "guide/backup-restore.md", "guide/server.md"
 API = "http://127.0.0.1:8091"
 ROOT = ("sudo", "bash")
 SPACE = {"workspace_id": "default", "project_id": "default", "user_id": "management:owner", "agent_id": ""}
@@ -124,6 +126,22 @@ def address(kind, record):
     return f"/v1/{kind}/{record}?" + urllib.parse.urlencode(SPACE)
 
 
+def new_keys(owner, kept):  # last, because the archive key is not needed any more after it
+    """Move the encrypted space from the key that the server made to one of the owner, and then to another."""
+    settings = REPOSITORY / "deploy/docker/.env"
+    rest, old = settings.read_text(encoding="utf-8"), ""
+    restart = inline(SERVER_GUIDE, "docker compose -f deploy/docker/compose.yaml up -d")
+    for _ in range(2):
+        new = f"MEMORY_KEK={base64.b64encode(os.urandom(32)).decode()}\n"
+        settings.write_text(rest + new + old.replace("KEK", "KEK_PREVIOUS", 1), encoding="utf-8")
+        run(restart)
+        run(inline(SERVER_GUIDE, "docker compose -f deploy/docker/compose.yaml run --rm --no-deps api memoryd --rewrap-keys"))
+        settings.write_text(rest + new, encoding="utf-8")
+        run(restart)
+        owner.reads(kept)
+        old = new
+
+
 def copy_of_the_volumes(owner, kept):
     copy, restore = blocks(DOCKER_GUIDE, "## Back up and restore")
     run(copy)
@@ -167,6 +185,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         encrypted_archive(owner, kept, folder)
     owner.remember("A memory saved after the restore.")
+    new_keys(owner, kept)
 
 
 if __name__ == "__main__":

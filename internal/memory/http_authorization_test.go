@@ -22,6 +22,7 @@ func TestHTTPRoutePolicyCoverage(t *testing.T) {
 	public := map[string]bool{
 		"GET /{$}": true, "GET /healthz": true, "GET /readyz": true, "GET /livez": true,
 		"GET /recovery-identity": true, // recovery listener only; loopback identity
+		"GET /recovery-spaces":   true, // recovery listener only; its own token check, and row security picks the spaces
 		"GET /v1/auth/google":    true, "POST /v1/auth/google": true,
 		"GET /v1/auth/oidc": true, "POST /v1/auth/oidc": true, "POST /v1/auth/oidc/start": true, // person sign-in; its own state, PKCE and ID token checks (oidc_login.go)
 		"GET /app/":               true, // static web UI files only; the API calls they make need a Bearer token

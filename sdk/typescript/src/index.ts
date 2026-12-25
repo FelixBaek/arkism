@@ -1278,6 +1278,10 @@ export class ArkismClient {
   getRecoveryIdentity(): Promise<{ "restored_identity": string; "restore_manifest": string }> {
     return this.request("GET", `/recovery-identity`, undefined, undefined);
   }
+  /** GET /recovery-spaces — Recovery-only list of the spaces that the restored database holds */
+  getRecoverySpaces(): Promise<{ "spaces": Array<{ "workspace_id": string; "project_id": string }> }> {
+    return this.request("GET", `/recovery-spaces`, undefined, undefined);
+  }
   /** GET /.well-known/oauth-authorization-server — OAuth authorization server metadata (RFC 8414) for the remote MCP endpoint */
   getWellKnownOauthAuthorizationServer(): Promise<{ "issuer": string; "authorization_endpoint": string; "token_endpoint": string; "registration_endpoint"?: string; "revocation_endpoint"?: string; "code_challenge_methods_supported": Array<string>; "scopes_supported"?: Array<string> }> {
     return this.request("GET", `/.well-known/oauth-authorization-server`, undefined, undefined);

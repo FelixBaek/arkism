@@ -243,6 +243,8 @@ func blobRestoreObjectScenario(t *testing.T, scenario string) {
 	}
 	if scenario == "object" {
 		fake.objects["/bucket/blobs/"+digest] = []byte("restored bytes")
+		// A copy of the old bucket may hold more than the backup lists.
+		fake.objects["/bucket/blobs/"+ContentHash("a later file")] = []byte("a later file")
 	}
 	checkBlobRestoreObjectScenario(t, scenario, f, fake, digest, f.svc.AdoptRestoredBlobs(testCtx, f.work))
 }

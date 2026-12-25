@@ -5,9 +5,13 @@ import (
 	"strconv"
 )
 
-func registerRecordsCoreHTTP(mux routeRegistrar, s *Service, stats *requestMetrics) {
+func registerRecordsCoreHTTP(mux routeRegistrar, s *Service, recovery bool) {
+	get := s.coreHTTPGetV1CollectionId
+	if recovery {
+		get = s.recoveryRecord
+	}
 	mux.HandleFunc("POST /v1/{collection}", s.coreHTTPPostV1Collection)
-	mux.HandleFunc("GET /v1/{collection}/{id}", s.coreHTTPGetV1CollectionId)
+	mux.HandleFunc("GET /v1/{collection}/{id}", get)
 	mux.HandleFunc("POST /v1/{collection}/{id}/transition", s.coreHTTPPostV1CollectionIdTransition)
 	mux.HandleFunc("DELETE /v1/{collection}/{id}", s.coreHTTPDeleteV1CollectionId)
 }

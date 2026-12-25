@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -204,7 +205,11 @@ func (p *Postgres) checkPausedRecoveryGate(ctx context.Context, generation strin
 func (p *Postgres) recoverySnapshotManifest(ctx context.Context, restored bool) ([]byte, error) {
 	var manifest []byte
 	if restored {
-		if err := p.tx.QueryRow(ctx, `SELECT value FROM memory_storage_metadata WHERE key='restore_review_pending'`).Scan(&manifest); err != nil || !sourceHashPattern.Match(manifest) {
+		err := p.tx.QueryRow(ctx, `SELECT value FROM memory_storage_metadata WHERE key='restore_review_pending'`).Scan(&manifest)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, &StoreProblem{"no restore review is pending in the database at MEMORY_DATABASE_URL: this works only between --adopt-restored-blobs and --release-restore-review", ErrUnavailable}
+		}
+		if err != nil || !sourceHashPattern.Match(manifest) {
 			return nil, ErrUnavailable
 		}
 	} else if err := p.checkRestorePublicationMarker(ctx); err != nil {

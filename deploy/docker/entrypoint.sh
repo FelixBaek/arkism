@@ -111,10 +111,13 @@ setup | roles)
 	psql -q -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | grep -q 1 ||
 		# The file folder knows its database by name and number, and the first database of every new cluster has the
 		# same number. With a number of its own, a restored database does not pass for the one that was backed up.
+		# CREATE DATABASE takes a number since PostgreSQL 15.
 		psql -q -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d postgres \
 			-c "CREATE DATABASE $DB_NAME OID $((16384 + $(od -An -tu4 -N4 /dev/urandom) % 2000000000))"
-	psql -q -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d "$DB_NAME" \
-		-v init_pw="$(secret init.pass)" -v app_pw="$(secret app.pass)" -f /usr/local/share/arkism/roles.sql
+	# Every user of the host can see the command line of psql, but not its environment.
+	INIT_PASSWORD="$(secret init.pass)" APP_PASSWORD="$(secret app.pass)" \
+		psql -q -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "${POSTGRES_USER:-postgres}" -d "$DB_NAME" \
+		-c '\getenv init_pw INIT_PASSWORD' -c '\getenv app_pw APP_PASSWORD' -f /usr/local/share/arkism/roles.sql
 	unset PGPASSWORD
 	[ "$1" = setup ] || exit 0
 	INIT=$(url arkism_init "$(secret init.pass)")
@@ -179,7 +182,7 @@ memoryd)
 	shift
 	wait_db
 	role=init
-	case " $* " in "  " | *-listen* | *"-recovery "* | *"-worker "* | *-consolidate* | *-privacy-backup-expiry*) role=app ;; esac
+	case " $* " in "  " | *-listen* | *" -recovery "* | *" --recovery "* | *"-worker "* | *-consolidate* | *-privacy-backup-expiry*) role=app ;; esac
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url "arkism_$role" "$(cat "$SECRETS/$role.pass")")" \
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
 		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd "$@"
