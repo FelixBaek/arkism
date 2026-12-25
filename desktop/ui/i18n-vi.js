@@ -2784,7 +2784,6 @@
  "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Có thể còn sót nội dung từ tài liệu đã xóa. Bạn hãy tự sửa nhé.",
  "저장하고 잠그기": "Lưu và khóa",
  "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Đã lưu. Trang này đã bị khóa nên AI sẽ không sửa.",
- "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "Chỉ đổi được tiêu đề nếu địa chỉ vẫn giữ nguyên.",
  "지금 보이는 글": "Nội dung đang hiển thị",
  "검토본과 비교": "So với bản đã duyệt",
  "나가는 링크가 없어요.": "Không có liên kết đi ra.",
@@ -6280,7 +6279,15 @@
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Đang tạo wiki. Khi xong, bản nháp sẽ xuất hiện trong thẻ Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Chưa tạo được. Lát nữa máy chủ sẽ thử lại.",
  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Máy chủ này không có mô hình để viết nên không thể tạo wiki.",
- "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Kết nối chậm hoặc bị ngắt nên tệp chưa được nhận đầy đủ. Hãy kiểm tra kết nối rồi tải lên lại."
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Kết nối chậm hoặc bị ngắt nên tệp chưa được nhận đầy đủ. Hãy kiểm tra kết nối rồi tải lên lại.",
+ "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Với tiêu đề, bạn chỉ có thể đổi khoảng trắng, chữ hoa chữ thường và dấu câu.",
+ "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Không dùng được tiêu đề này. Bạn chỉ có thể đổi khoảng trắng, chữ hoa chữ thường và dấu câu.",
+ "글이 비어 있거나 너무 길어요 (16KB까지).": "Nội dung trống hoặc quá dài (tối đa 16 KB).",
+ "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "Chưa lưu được. Nội dung bạn viết vẫn còn đây. Hãy lưu lại.",
+ "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Trang này đã thay đổi trong lúc đó. Nội dung bạn viết vẫn còn đây.",
+ "지금 저장된 글": "Nội dung đang được lưu",
+ "다시 저장하면 이 글이 내 글로 바뀌어요.": "Nếu bạn lưu lại, nội dung của bạn sẽ thay thế nội dung này.",
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Trang này đã bị xóa trong lúc đó. Hãy sao chép nội dung của bạn nếu vẫn cần."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

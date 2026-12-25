@@ -2784,7 +2784,6 @@
  "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Du contenu d'une source supprimée peut subsister. Veuillez le corriger vous-même.",
  "저장하고 잠그기": "Enregistrer et verrouiller",
  "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Enregistré. Cette page est verrouillée, l'IA ne la modifiera pas.",
- "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "Le titre ne peut être modifié que s'il garde la même adresse.",
  "지금 보이는 글": "Texte actuel",
  "검토본과 비교": "Comparer avec la version relue",
  "나가는 링크가 없어요.": "Aucun lien sortant.",
@@ -6280,7 +6279,15 @@
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Création du wiki en cours. Une fois terminé, le brouillon apparaît dans l'onglet Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Pas encore créé. Le serveur réessaiera dans quelques instants.",
  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Ce serveur n'a aucun modèle pour rédiger ; il ne peut donc pas créer de wiki.",
- "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "La connexion était lente ou a été coupée, le fichier n'est donc pas arrivé en entier. Vérifie la connexion et envoie-le à nouveau."
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "La connexion était lente ou a été coupée, le fichier n'est donc pas arrivé en entier. Vérifie la connexion et envoie-le à nouveau.",
+ "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Dans le titre, tu ne peux changer que les espaces, les majuscules et la ponctuation.",
+ "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Ce titre ne peut pas être utilisé. Tu ne peux changer que les espaces, les majuscules et la ponctuation.",
+ "글이 비어 있거나 너무 길어요 (16KB까지).": "Le texte est vide ou trop long (16 Ko au maximum).",
+ "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "L'enregistrement a échoué. Ton texte est toujours là. Enregistre-le à nouveau.",
+ "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Cette page a changé entre-temps. Ton texte est toujours là.",
+ "지금 저장된 글": "Texte enregistré actuellement",
+ "다시 저장하면 이 글이 내 글로 바뀌어요.": "Si tu enregistres à nouveau, ton texte remplace celui-ci.",
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Cette page a été supprimée entre-temps. Copie ton texte si tu en as encore besoin."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",

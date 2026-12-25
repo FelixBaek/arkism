@@ -2784,7 +2784,6 @@
  "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Pode haver conteúdo de um material apagado. Corrija você mesmo.",
  "저장하고 잠그기": "Salvar e bloquear",
  "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Salvei. Esta página está bloqueada, então a IA não vai alterá-la.",
- "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "O título só pode mudar se continuar com o mesmo endereço.",
  "지금 보이는 글": "Texto atual",
  "검토본과 비교": "Comparar com a versão revisada",
  "나가는 링크가 없어요.": "Não há links de saída.",
@@ -6280,7 +6279,15 @@
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Criando a wiki. Quando terminar, o rascunho aparece na aba Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Ainda não foi criada. O servidor tentará de novo em instantes.",
  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Este servidor não tem um modelo para escrever, por isso não consegue criar a wiki.",
- "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "A conexão estava lenta ou caiu, por isso o arquivo não chegou inteiro. Verifique a conexão e envie de novo."
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "A conexão estava lenta ou caiu, por isso o arquivo não chegou inteiro. Verifique a conexão e envie de novo.",
+ "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "No título, você só pode mudar espaços, maiúsculas e pontuação.",
+ "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Este título não pode ser usado. Você só pode mudar espaços, maiúsculas e pontuação.",
+ "글이 비어 있거나 너무 길어요 (16KB까지).": "O texto está vazio ou é longo demais (até 16 KB).",
+ "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "Não foi salvo. Seu texto continua aqui. Salve de novo.",
+ "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Esta página mudou nesse meio-tempo. Seu texto continua aqui.",
+ "지금 저장된 글": "Texto salvo agora",
+ "다시 저장하면 이 글이 내 글로 바뀌어요.": "Se você salvar de novo, seu texto substitui este.",
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Esta página foi excluída nesse meio-tempo. Copie seu texto se ainda precisar dele."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",

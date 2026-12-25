@@ -2784,7 +2784,6 @@
  "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Es können noch Inhalte aus einer gelöschten Quelle enthalten sein. Bitte korrigiere sie selbst.",
  "저장하고 잠그기": "Speichern und sperren",
  "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Gespeichert. Diese Seite ist gesperrt, die KI ändert sie nicht.",
- "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "Der Titel kann nur geändert werden, solange die Adresse gleich bleibt.",
  "지금 보이는 글": "Aktueller Text",
  "검토본과 비교": "Mit geprüfter Version vergleichen",
  "나가는 링크가 없어요.": "Keine ausgehenden Links.",
@@ -6280,7 +6279,15 @@
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Das Wiki wird erstellt. Wenn es fertig ist, steht der Entwurf im Tab „Wiki“.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Noch nicht erstellt. Der Server versucht es in Kürze noch einmal.",
  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Dieser Server hat kein Modell, das schreiben kann, und kann deshalb kein Wiki erstellen.",
- "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Die Verbindung war zu langsam oder ist abgebrochen, deshalb kam die Datei nicht vollständig an. Prüfe die Verbindung und lade sie erneut hoch."
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "Die Verbindung war zu langsam oder ist abgebrochen, deshalb kam die Datei nicht vollständig an. Prüfe die Verbindung und lade sie erneut hoch.",
+ "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Am Titel lassen sich nur Leerzeichen, Groß- und Kleinschreibung und Satzzeichen ändern.",
+ "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "Dieser Titel geht nicht. Ändern lassen sich nur Leerzeichen, Groß- und Kleinschreibung und Satzzeichen.",
+ "글이 비어 있거나 너무 길어요 (16KB까지).": "Der Text ist leer oder zu lang (höchstens 16 KB).",
+ "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "Das wurde nicht gespeichert. Dein Text ist noch da. Speichere ihn noch einmal.",
+ "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Diese Seite wurde inzwischen geändert. Dein Text ist noch da.",
+ "지금 저장된 글": "Jetzt gespeicherter Text",
+ "다시 저장하면 이 글이 내 글로 바뀌어요.": "Wenn du noch einmal speicherst, ersetzt dein Text diesen hier.",
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Diese Seite wurde inzwischen gelöscht. Kopiere deinen Text, wenn du ihn noch brauchst."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",

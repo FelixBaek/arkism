@@ -2784,7 +2784,6 @@
  "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Puede quedar contenido de materiales eliminados. Corrígelo tú mismo.",
  "저장하고 잠그기": "Guardar y bloquear",
  "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Guardado. Esta página está bloqueada, así que la IA no la cambiará.",
- "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "El título solo se puede cambiar si la dirección sigue siendo la misma.",
  "지금 보이는 글": "Texto actual",
  "검토본과 비교": "Comparar con la versión revisada",
  "나가는 링크가 없어요.": "No hay enlaces salientes.",
@@ -6280,7 +6279,15 @@
  "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Creando la wiki. Cuando termine, el borrador aparecerá en la pestaña Wiki.",
  "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Aún no se pudo crear. El servidor lo intentará de nuevo en unos minutos.",
  "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "Este servidor no tiene ningún modelo que escriba, así que no puede crear una wiki.",
- "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "La conexión era lenta o se cortó y el archivo no llegó completo. Revisa la conexión y vuelve a subirlo."
+ "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "La conexión era lenta o se cortó y el archivo no llegó completo. Revisa la conexión y vuelve a subirlo.",
+ "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "En el título solo puedes cambiar los espacios, las mayúsculas y la puntuación.",
+ "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "No se puede usar este título. Solo puedes cambiar los espacios, las mayúsculas y la puntuación.",
+ "글이 비어 있거나 너무 길어요 (16KB까지).": "El texto está vacío o es demasiado largo (hasta 16 KB).",
+ "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "No se guardó. Tu texto sigue aquí. Guárdalo otra vez.",
+ "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "Esta página cambió mientras tanto. Tu texto sigue aquí.",
+ "지금 저장된 글": "Lo guardado ahora",
+ "다시 저장하면 이 글이 내 글로 바뀌어요.": "Si guardas otra vez, tu texto sustituye a este.",
+ "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Esta página se eliminó mientras tanto. Copia tu texto si todavía lo necesitas."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

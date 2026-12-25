@@ -89,7 +89,7 @@ window.ArkismKnowledge = (ctx) => {
     if (!ticket.live()) return;
     const tree = t.status === "fulfilled" ? t.value : null; // an older server has no tree: no folders
     if (p.status === "fulfilled" && Array.isArray(p.value?.items)) { K.pages = [...p.value.items, ...queryPages(tree)]; K.wiki = "ready"; }
-    else { K.pages = []; K.wiki = p.status === "rejected" && off(p.reason) ? "off" : "error"; }
+    else if (!K.edit) { K.pages = []; K.wiki = p.status === "rejected" && off(p.reason) ? "off" : "error"; } // a page being written stays open
     K.links = g.status === "fulfilled" && Array.isArray(g.value?.links) ? g.value.links : [];
     K.jobs = j.status === "fulfilled" && Array.isArray(j.value?.items) ? j.value.items : [];
     K.folders = Array.isArray(tree?.folders) ? tree.folders : [];
@@ -999,6 +999,20 @@ window.ArkismKnowledge = (ctx) => {
     acts.append(button("주제 요약에서 열기", "primary", null, () => { state.openTopic = p.id; ctx.go?.("memories", "digests"); }));
     box.append(sec("고치기", null, el("p", "meta", "질문 페이지는 주제 요약에서 고치고 승인해요. 승인한 글이 여기에 보여요."), acts));
   }
+  // Saving a page a person wrote. What they wrote stays in the editor until the server has it.
+  const EDIT_MOVED = "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.";
+  function saveEdit(p) {
+    const e = K.edit;
+    Object.assign(e, { error: "", badTitle: false });
+    return act(async () => { await post(`/v1/wiki/pages/${encodeURIComponent(p.id)}/edit`, { expected_revision: p.revision, title: e.title.trim(), text: e.text }); K.edit = null; },
+      "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.", (x) => {
+        const field = x?.message === "invalid_request" ? String(x.detail || "").split(":")[0] : "";
+        e.badTitle = field === "title";
+        e.error = e.badTitle ? "" : field === "text" ? "글이 비어 있거나 너무 길어요 (16KB까지)." : x?.message === "revision_conflict" ? EDIT_MOVED
+          : ["secret_detected", "access_denied"].includes(x?.message) ? errText(x) : "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.";
+        return "";
+      });
+  }
   function openPage(id) { K.tab = "wiki"; K.doc = ""; K.pageSel = id; K.compare = false; K.edit = null; K.notice = ""; paint(); showDetail(); }
   function pageDetail() {
     const p = K.pages.find((x) => x.id === K.pageSel);
@@ -1011,20 +1025,24 @@ window.ArkismKnowledge = (ctx) => {
     head.append(noI18n(el("h2", "", titleOf(p))), lead(...[p.type === "entity" ? "개체" : p.type === "concept" ? "개념" : p.type, MERGE[p.last_merge] || "고침", ago(p.updated_at), p.reviewed && p.draft ? "검토본 있음" : ""].filter(Boolean)));
     box.append(head);
     const review = (decision) => act(() => post(`/v1/wiki/pages/${id}/review`, { expected_revision: p.revision, decision }), decision === "approve" ? "검토됨으로 표시했어요. 이제 검색에 나와요." : p.reviewed ? "버렸어요. 검토본은 그대로예요." : "버렸어요.");
-    const startEdit = () => { K.edit = { title: titleOf(p), text: (p.reviewed || p.draft)?.text || "" }; if (p.draft) K.edit.text = p.draft.text; paint(); };
+    const startEdit = () => { if (!K.edit) K.edit = { title: titleOf(p), text: b.text, revision: p.revision }; paint(); };
     if (p.review_state === "draft") box.append(card(p.reviewed ? "AI가 고친 초안이에요. 지금 보이는 글과 비교하고 검토해 주세요." : "AI가 새로 만든 초안이에요. 검토해 주세요.",
       [button("검토됨으로 표시", "primary", null, () => review("approve")), button("고치기", "", null, startEdit), link("버리기", () => review("reject"))], "고치면 바로 검토된 글이 되고, 잠겨서 AI가 더 고치지 않아요."));
     else if (p.stale_sources?.length) box.append(card("지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.", [button("고치기", "primary", null, startEdit)]));
     // 본문 · 비교 · 고치기
     if (K.edit) {
-      const t = el("input", "v4s-input"); t.value = K.edit.title; t.setAttribute("aria-label", "제목");
-      const area = el("textarea", "v4s-input v4k-edit"); area.value = K.edit.text; area.rows = 12; area.setAttribute("aria-label", "본문");
-      t.addEventListener("input", () => { K.edit.title = t.value; }); area.addEventListener("input", () => { K.edit.text = area.value; });
+      const e = K.edit, gone = p.review_state === "deleted", moved = !gone && e.revision !== p.revision; // changed elsewhere since the editor opened
+      const t = el("input", "v4s-input"); t.value = e.title; t.setAttribute("aria-label", "제목");
+      const area = el("textarea", "v4s-input v4k-edit"); area.value = e.text; area.rows = 12; area.setAttribute("aria-label", "본문");
+      t.addEventListener("input", () => { e.title = t.value; }); area.addEventListener("input", () => { e.text = area.value; });
+      const warn = (line) => { const x = el("p", "v4k-warn", line); x.setAttribute("role", "alert"); return x; };
+      const why = gone ? "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요." : moved ? EDIT_MOVED : e.error;
       const acts = el("div", "v4s-actions");
-      acts.append(button("저장하고 잠그기", "primary", null, () => { const e = K.edit; K.edit = null; void act(() => post(`/v1/wiki/pages/${id}/edit`, { expected_revision: p.revision, title: e.title.trim(), text: e.text }), "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요."); }),
-        link("취소", () => { K.edit = null; paint(); }));
+      acts.append(button("저장하고 잠그기", "primary", null, () => saveEdit(p)), link("취소", () => { K.edit = null; paint(); }));
       for (const x of acts.querySelectorAll("button")) x.disabled = K.busy;
-      box.append(sec("고치기", null, t, area, el("p", "meta", "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요."), acts));
+      acts.firstChild.disabled = K.busy || gone;
+      box.append(sec("고치기", null, t, e.badTitle ? warn("이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.") : el("p", "meta", "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요."), area, why ? warn(why) : null, acts));
+      if (moved) box.append(sec("지금 저장된 글", null, el("p", "meta", "다시 저장하면 이 글이 내 글로 바뀌어요."), wikiText(b.text, cited(p))));
     } else if (K.compare && p.reviewed && p.draft) {
       const pair = el("div", "v4k-compare");
       const side = (label, b) => { const c = el("div", "v4k-side"); c.append(el("small", "", label), wikiText(b.text, cited(p, b))); return c; };

@@ -2778,7 +2778,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "지워진 자료의 내용이 남아 있을 수 있어요. 직접 고쳐 주세요.": "Content from a deleted source may remain. Please fix it yourself.",
   "저장하고 잠그기": "Save and lock",
   "저장했어요. 이 페이지는 잠겨서 AI가 고치지 않아요.": "Saved. This page is locked, so AI won't change it.",
-  "제목은 같은 주소가 되는 범위에서만 바꿀 수 있어요.": "The title can only change if it keeps the same address.",
   "지금 보이는 글": "Current text",
   "검토본과 비교": "Compare with reviewed",
   "나가는 링크가 없어요.": "No outgoing links.",
@@ -7576,7 +7575,15 @@ Object.assign(window.ArkismI18nEN.strings, {
   "위키를 만들고 있어요. 다 되면 초안이 위키 탭에 나와요.": "Building the wiki. The draft appears in the Wiki tab when it is done.",
   "아직 만들지 못했어요. 잠시 뒤 서버가 다시 만들어요.": "Not built yet. The server tries again shortly.",
   "이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요.": "This server has no model to write with, so it cannot build a wiki.",
-  "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "The connection was slow or dropped, so the file didn't arrive in full. Check the connection and upload it again." });
+  "연결이 느리거나 끊겨서 파일을 끝까지 받지 못했어요. 연결을 확인하고 다시 올려 주세요.": "The connection was slow or dropped, so the file didn't arrive in full. Check the connection and upload it again.",
+  "제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "You can change only the title's spacing, capital letters and punctuation.",
+  "이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요.": "This title can't be used. You can change only its spacing, capital letters and punctuation.",
+  "글이 비어 있거나 너무 길어요 (16KB까지).": "The text is empty or too long (up to 16 KB).",
+  "저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요.": "It wasn't saved. Your text is still here. Save it again.",
+  "그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요.": "This page changed in the meantime. Your text is still here.",
+  "지금 저장된 글": "The page as it is now",
+  "다시 저장하면 이 글이 내 글로 바뀌어요.": "If you save again, your text replaces this one.",
+  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "This page was deleted in the meantime. Copy your text if you still need it." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

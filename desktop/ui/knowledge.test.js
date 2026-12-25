@@ -1317,3 +1317,51 @@ test("a wiki cannot be built on a server without a model, and the page says so",
     assert.match(k.detail().textContent, /이 서버에는 글을 쓸 모델이 없어서 위키를 만들 수 없어요\./, name);
   }
 });
+
+test("a wiki page that could not be saved stays in the editor with what the person wrote and why", async () => {
+  const list = memoryPages(), fails = [];
+  let down = false;
+  const k = await setup({ ...filesOff, "/v1/wiki/pages?": () => { if (down) throw new Error("Failed to fetch"); return { items: structuredClone(list) }; },
+    "/v1/wiki/pages/w2/edit": () => { const e = fails.shift(); if (e) throw Object.assign(new Error(e.code), e); return {}; } });
+  const d = () => k.detail().textContent, area = () => k.detail().querySelector("textarea"), title = () => k.detail().querySelector("input.v4s-input");
+  const save = async (e) => { fails.push(e); await k.press(k.detail(), "저장하고 잠그기"); await dom.flush(); };
+  const alerts = () => k.detail().querySelectorAll("p").filter((n) => n.getAttribute("role") === "alert").map((n) => n.textContent);
+  await k.start("");
+  await k.press(k.detail(), "고치기");
+  assert.match(d(), /제목은 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요/); assert.deepEqual(alerts(), []);
+  dom.input(title(), "Another name"); dom.input(area(), "내가 쓴 글");
+  // the reason stands at its field, not above the list
+  await save({ code: "invalid_request", detail: "title: only its spacing may change" });
+  assert.equal(title().value, "Another name"); assert.equal(area().value, "내가 쓴 글");
+  assert.deepEqual(alerts(), ["이 제목으로는 바꿀 수 없어요. 띄어쓰기·대소문자·문장 부호만 바꿀 수 있어요."]);
+  assert.doesNotMatch(k.table().textContent, /파일을 읽지 못했어요/);
+  await save({ code: "invalid_request", detail: "text: 1 to 16384 bytes" });
+  assert.deepEqual(alerts(), ["글이 비어 있거나 너무 길어요 (16KB까지)."]);
+  await save({ code: "secret_detected" });
+  assert.deepEqual(alerts(), ["비밀값이 들어 있어 받지 않았어요."]);
+  // a server that does not say why, and pressing 고치기 again
+  await save({ code: "invalid_request" });
+  assert.deepEqual(alerts(), ["저장하지 못했어요. 쓰던 글은 그대로 있어요. 다시 저장해 주세요."]);
+  await k.press(k.detail(), "고치기");
+  assert.equal(area().value, "내가 쓴 글");
+  // a lost connection: neither the save nor the list arrives
+  down = true; await save({ code: "Failed to fetch" }); down = false;
+  assert.equal(area().value, "내가 쓴 글"); assert.equal(alerts().length, 1);
+  // changed elsewhere: the page as it is now stands below, and only a save after seeing it replaces it
+  Object.assign(list.find((p) => p.id === "w2"), { revision: 5, draft: { title: "Stripe", text: "newer words", links: [] } });
+  await save({ code: "revision_conflict" });
+  assert.equal(area().value, "내가 쓴 글");
+  assert.deepEqual(alerts(), ["그새 이 페이지가 바뀌었어요. 쓰던 글은 그대로 있어요."]);
+  assert.match(d(), /지금 저장된 글.*다시 저장하면 이 글이 내 글로 바뀌어요\.newer words/);
+  await save(null);
+  const sent = k.posted("/v1/wiki/pages/w2/edit").map((c) => c.body);
+  assert.deepEqual(sent.map((b) => b.expected_revision), [1, 1, 1, 1, 1, 1, 5]);
+  assert.equal(sent.at(-1).text, "내가 쓴 글");
+  assert.ok(!area(), "the editor closes once the server has the text"); assert.match(k.table().textContent, /저장했어요/);
+  // deleted meanwhile: the words can still be copied
+  await k.press(k.detail(), "고치기"); dom.input(area(), "더 쓴 글");
+  list.find((p) => p.id === "w2").review_state = "deleted";
+  await save({ code: "revision_conflict" });
+  assert.equal(area().value, "더 쓴 글"); assert.match(alerts()[0], /지워졌어요/);
+  assert.equal(k.btn(k.detail(), "저장하고 잠그기").disabled, true); assert.equal(k.btn(k.detail(), "취소").disabled, false);
+});

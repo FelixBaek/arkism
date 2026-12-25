@@ -62,7 +62,9 @@ test("transport discards replies from an old connection", async () => {
 test("transport retains status and server machine error code", async () => {
   const { createAppApi } = await import("./modules/appApi.mjs");
   const api = createAppApi({state:{server:"local",token:"fixture",scope:{}},tauri:{invoke:async()=>({status:409,body:'{"code":"revision_conflict"}'})},trimSlash:x=>x,readJSON:JSON.parse});
-  await assert.rejects(api.request("/v1/crew"), error => error.status === 409 && error.code === "revision_conflict" && error.message === "revision_conflict");
+  await assert.rejects(api.request("/v1/crew"), error => error.status === 409 && error.code === "revision_conflict" && error.message === "revision_conflict" && !("detail" in error));
+  const refused = createAppApi({state:{server:"local",token:"fixture",scope:{}},tauri:{invoke:async()=>({status:400,body:'{"code":"invalid_request","detail":"title: too long"}'})},trimSlash:x=>x,readJSON:JSON.parse});
+  await assert.rejects(refused.request("/v1/wiki/pages/p/edit"), error => error.message === "invalid_request" && error.detail === "title: too long");
 });
 
 test("ZIP repair exposes the optional entry name from an unsupported text response", async () => {
