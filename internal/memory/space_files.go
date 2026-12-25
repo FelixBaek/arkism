@@ -105,6 +105,9 @@ func (r *spaceReader) files(ctx context.Context, name string, emit func(spaceBun
 	}
 	return r.eachLevel(ctx, name, emit, func(level Scope, emit func(spaceBundleLine) error) error {
 		return eachCatalogRecord(ctx, r.s.Repo, level, spaceLevelCollection(name), func(rec Record) error {
+			if r.dry {
+				return nil
+			}
 			file, why := each(ctx, r.token, r.d, rec)
 			if ctx.Err() != nil {
 				return ErrUnavailable
@@ -197,7 +200,7 @@ func (imp *spaceImporter) addFile(ctx context.Context, section string, f SpaceBu
 		if f, content, ok = imp.joinPiece(section, f); !ok {
 			return
 		}
-		err = imp.s.restoreSpaceAttachment(ctx, imp.token, imp.d, scope, f, content)
+		err = imp.s.restoreSpaceAttachment(ctx, imp.token, scope, f, content)
 	}
 	switch {
 	case err != nil:
@@ -266,7 +269,7 @@ type spacePiece struct {
 // text or JSON file goes through IngestFile; any other file gets a source and the
 // bytes attached as its original. The idempotency key comes from the original
 // source id and digest, so a second import of the same file returns the first copy.
-func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, d Decision, scope Scope, f SpaceBundleFile, content []byte) error {
+func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, scope Scope, f SpaceBundleFile, content []byte) error {
 	if len(content) == 0 {
 		return ErrInvalid
 	}
@@ -281,6 +284,11 @@ func (s *Service) restoreSpaceAttachment(ctx context.Context, token string, d De
 	if strings.TrimSpace(src.Text) == "" {
 		// A source needs text; a file source that had none is named by its format.
 		src.Text = "attachment " + f.MIME
+	}
+	// The right to the space is not the right to the level: ask for the level the file goes to.
+	d, err := s.authorize(ctx, token, "write:artifacts", scope, "", "")
+	if err != nil {
+		return err
 	}
 	rec, err := s.Create(ctx, token, "sources", src)
 	if err != nil {

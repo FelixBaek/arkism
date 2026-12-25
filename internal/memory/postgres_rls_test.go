@@ -24,7 +24,7 @@ func restrictedPostgres(t testing.TB, admin *Postgres) *Postgres {
 			t.Error(err)
 		}
 	})
-	if _, err := admin.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+`; GRANT SELECT ON memory_storage_metadata TO `+quoted+`; GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records TO `+quoted+`; GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),reserve_candidate_quota(text,text,date,integer),artifact_gc_held(text),artifact_cleanup_pending(text,text,text,text,text,text) TO `+quoted); err != nil {
+	if _, err := admin.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+`; GRANT SELECT ON memory_storage_metadata TO `+quoted+`; GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records TO `+quoted+`; GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),reserve_candidate_quota(text,text,date,integer),artifact_gc_held(text),artifact_cleanup_pending(text,text,text,text,text,text),blob_references(text) TO `+quoted); err != nil {
 		t.Fatal(err)
 	}
 	grantUserScopeFunctions(t, admin, role)

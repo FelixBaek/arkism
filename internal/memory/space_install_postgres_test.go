@@ -182,3 +182,81 @@ func TestPostgresSpaceListCountsOwnMemories(t *testing.T) {
 		}
 	}
 }
+
+// original attaches a file to a new source of one level, as an upload does that keeps its original.
+func (e *userScopeEnv) original(t *testing.T, token, principal string, level Scope, mime string, raw []byte) (sourceID, id string) {
+	t.Helper()
+	ctx := ContextWithPostgresToken(testCtx, token)
+	src, err := e.svc.Create(ctx, token, "sources", sourceInput(CreateInput{Scope: level, Text: "The plan as " + principal + " sent it"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Decision{Allowed: true, PrincipalID: principal, Role: roleHuman, Scope: level}
+	if err = e.svc.attachOriginal(ctx, d, level, Ref{Collection: "sources", ID: src.ID, Revision: src.Revision}, uploadArtifactKind(mime), mime, raw); err != nil {
+		t.Fatal(err)
+	}
+	return src.ID, artifactID(level, src.ID, ContentHash(string(raw)))
+}
+
+// originals are the bytes of every kept file of a space by level, read as the given person.
+func (e *userScopeEnv) originals(t *testing.T, token string, space Scope) map[Scope][]string {
+	t.Helper()
+	ctx, out := ContextWithPostgresToken(testCtx, token), map[Scope][]string{}
+	for _, r := range pgCollection(t, e.admin, colArtifacts) {
+		if r.Scope.WorkspaceID != space.WorkspaceID || r.Scope.ProjectID != space.ProjectID {
+			continue
+		}
+		raw, err := e.svc.ReadArtifact(ctx, token, r.Scope, r.Target.ID, r.ID)
+		if err != nil {
+			t.Fatalf("original %s of %+v: %v", r.ID, r.Scope, err)
+		}
+		out[r.Scope] = append(out[r.Scope], r.Artifact.MIME+" "+ContentHash(string(raw)))
+	}
+	for _, files := range out {
+		slices.Sort(files)
+	}
+	return out
+}
+
+// Files kept with their memories go with the space, each in its level: into the bundle and back, and
+// into a clone. A copy made by the administrator takes nobody's own file away from them.
+func TestPostgresSpaceTakesOriginalFilesAlong(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	e.svc.BlobDirectory = blobTestDir(t)
+	own := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: e.project.ProjectID, UserID: "team:owner"}
+	pdf, text := []byte("%PDF-1.7 the quokka plan"), []byte("The quokka plan in plain words.")
+	e.original(t, e.owner, "team:owner", own, "application/pdf", pdf)
+	e.original(t, e.owner, "team:owner", own, "text/plain", text)
+	e.original(t, e.owner, "team:owner", e.project, "text/plain", text)
+	source, id := e.original(t, e.alice, "team:alice", e.aliceS, "application/pdf", []byte("%PDF-1.7 what Alice drew"))
+	before := e.originals(t, e.owner, e.project)
+
+	parts := SpaceExportInput{Parts: []string{"data", spaceSectionAttachments}}
+	bundle, m := e.exportSpace(t, e.owner, e.project, parts)
+	if i := slices.IndexFunc(m.Sections, func(s SpaceSection) bool { return s.Name == spaceSectionAttachments }); i < 0 || m.Sections[i].Count != 4 {
+		t.Fatalf("export = %+v", m)
+	}
+	copied := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: "team-copy"}
+	grant := PrincipalGrant{PrincipalID: "team:owner", OrganizationID: copied.WorkspaceID, ProjectID: copied.ProjectID, Role: roleHuman, Token: e.owner, Actions: []string{"*", AsUserAction + "*"}}
+	if err := e.admin.ProvisionPrincipal(testCtx, grant); err != nil {
+		t.Fatal(err)
+	}
+	job := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/clone"), SpaceCloneInput{Target: copied, Parts: parts.Parts})
+	want := map[Scope][]string{}
+	for level, files := range before {
+		level.ProjectID = copied.ProjectID
+		want[level] = files
+	}
+	if got := e.originals(t, e.owner, copied); !sameLevels(got, want) || len(job.Report.Skipped) != 0 {
+		t.Fatalf("clone holds %v, want %v (%+v)", got, want, job.Report)
+	}
+	if raw, err := e.svc.ReadArtifact(ContextWithPostgresToken(testCtx, e.alice), e.alice, e.aliceS, source, id); err != nil || string(raw) != "%PDF-1.7 what Alice drew" {
+		t.Fatalf("Alice's own file after the clone = %q %v", raw, err)
+	}
+
+	e.want(t, 200, e.owner, "DELETE", spacePath(e.project, "?confirm="+e.project.ProjectID), nil)
+	job = e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle})
+	if got := e.originals(t, e.owner, e.project); !sameLevels(got, before) || len(job.Report.Skipped) != 0 {
+		t.Fatalf("import holds %v, want %v (%+v)", got, before, job.Report)
+	}
+}

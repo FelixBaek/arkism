@@ -38,6 +38,7 @@ type spaceReader struct {
 	space  Scope    // the shared level
 	docs   []string // when set, the documents part takes only these
 	now    time.Time
+	dry    bool // walks every row and leaves the files' contents alone
 	gate   *subScopeGate
 	report SpaceReport
 }

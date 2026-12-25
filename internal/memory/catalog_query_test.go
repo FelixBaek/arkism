@@ -11,8 +11,11 @@ import (
 	"time"
 )
 
-// The fixture implements the same ID seek as Postgres, including one lookahead.
+// The fixture implements the same ID seek as Postgres, including one lookahead, and refuses the same collections.
 func (f *fakeRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, after string, limit int) ([]Record, error) {
+	if !listedCollection(col) {
+		return nil, ErrInvalid
+	}
 	rows, err := f.ListRecords(ctx, scope, col, 1<<30)
 	if err != nil {
 		return nil, err

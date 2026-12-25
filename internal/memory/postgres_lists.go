@@ -438,7 +438,7 @@ func (p *Postgres) BlobReferences(ctx context.Context, digest string) (int64, er
 		return 0, ErrInvalid
 	}
 	var n int64
-	err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE collection='artifacts' AND doc->'artifact'->>'digest'=$1`, digest).Scan(&n)
+	err := p.q().QueryRow(ctx, `SELECT arkism.blob_references($1)`, digest).Scan(&n)
 	return n, pgErr(err)
 }
 

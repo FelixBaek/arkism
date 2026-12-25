@@ -785,9 +785,11 @@ wiki. What a person approves and how is described in
     before). Observations arrive as
     memory candidates. History (the shared level's audit rows and model-call
     traces without their text) is only for people; an uploaded bundle's history
-    is never written, and only a clone inside the server copies it. An import or
-    a clone that stops keeps what it stored; the same one again adds only the
-    rest. `as_template` takes the
+    is never written, and only a clone inside the server copies it. A clone
+    reads the whole space once before it writes, so one that cannot read it
+    leaves nothing behind. An import or a clone that stops later keeps what it
+    stored, says how much in the job's `report`, and the same one again adds
+    only the rest. `as_template` takes the
     settings and definitions of any bundle into a space without settings.
     Rules (directives) arrive switched off in every import and clone: they bind
     every agent, so a person reads them and turns them on. Only

@@ -43,7 +43,6 @@ const (
 	spaceAliasMax         = 16
 	spaceListMax          = 200
 	spaceImportChunk      = 32
-	spaceJobTimeout       = 10 * time.Minute
 	spaceExportTTL        = 24 * time.Hour
 	spaceSectionConfig    = "config"
 	spaceSectionEntities  = "entities"
@@ -51,6 +50,9 @@ const (
 	// the principal's external:transfer grant, as every other transfer does.
 	spaceExportDestination = "external:space_bundle"
 )
+
+// spaceJobTimeout bounds one export, import or clone; a test shortens it.
+var spaceJobTimeout = 10 * time.Minute
 
 var (
 	// spaceExportable: collections a bundle may carry. Names missing from
@@ -917,6 +919,12 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 	// Lines go straight from the source pages into the target: no bundle is built or held.
 	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
 		now := time.Now().UTC().Truncate(time.Millisecond)
+		// Read everything once before the first write: a space that cannot be read leaves no half copy behind.
+		check := s.newSpaceReader(token, d, scope, nil, now)
+		check.dry = true
+		if _, _, err := check.lines(ctx, spaceSections(export), func(spaceBundleLine) error { return nil }); err != nil {
+			return err
+		}
 		r := s.newSpaceReader(token, d, scope, nil, now)
 		manifest := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: job.BundleID, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx), CreatedAt: now}
 		imp := &spaceImporter{s: s, token: token, d: td, scope: target, m: manifest, approved: approved, history: true}
@@ -954,7 +962,10 @@ func (s *Service) startSpaceJob(ctx context.Context, scope Scope, d Decision, jo
 		if err != nil {
 			result.State, result.Error, result.Bundle = "failed", captureErrorCode(err), ""
 		}
-		_ = s.Repo.Transaction(runCtx, func(ctx context.Context, tx Tx) error {
+		// The time for the work may be up; how far it got is still written down.
+		endCtx, done := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer done()
+		_ = s.Repo.Transaction(endCtx, func(ctx context.Context, tx Tx) error {
 			cur, err := tx.Get(ctx, colJobs, scope, rec.ID)
 			if err != nil {
 				return err

@@ -3,6 +3,7 @@
 package memory
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -150,6 +151,66 @@ func TestSpaceCloneHistoryPartIsHumanOnlyAndCopiesTraces(t *testing.T) {
 	}
 	if cloned == 0 || done.Manifest.Sections[len(done.Manifest.Sections)-1].Count != 1 {
 		t.Fatalf("cloned audit rows %d manifest %+v", cloned, done.Manifest)
+	}
+}
+
+// brokenRepo lets the store fail on the nth read of one collection of the source space, and like the
+// real store it does nothing for a caller whose time is up.
+type brokenRepo struct {
+	*fakeRepo
+	col   string
+	nth   int
+	reads int
+	fail  func(context.Context) error
+}
+
+func (r *brokenRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, after string, limit int) ([]Record, error) {
+	if col == r.col && scope == scopeA {
+		if r.reads++; r.reads == r.nth {
+			return nil, r.fail(ctx)
+		}
+	}
+	return r.fakeRepo.ListCatalogRecords(ctx, scope, col, after, limit)
+}
+
+func (r *brokenRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
+	return r.fakeRepo.Transaction(ctx, fn)
+}
+
+func brokenClone(t *testing.T, repo *brokenRepo) (*fixture, SpaceJobView) {
+	t.Helper()
+	f, _ := spaceHistoryFixture(t)
+	repo.fakeRepo, repo.col = f.repo, colObservations
+	f.svc.Repo = repo
+	job, err := f.svc.CloneSpace(testCtx, f.human, scopeA, SpaceCloneInput{Target: scopeB, Parts: []string{"data", colObservations}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Minute); job.State == "queued" && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if job, err = f.svc.GetSpaceJob(testCtx, f.human, scopeA, job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f, job
+}
+
+func TestSpaceCloneThatCannotReadTheSourceWritesNothing(t *testing.T) {
+	f, job := brokenClone(t, &brokenRepo{nth: 1, fail: func(context.Context) error { return ErrInvalid }})
+	if job.State != "failed" || job.Error != ErrInvalid.Error() || len(scopeRecords(f, "memory_candidates", scopeB))+len(scopeRecords(f, colSpaceConfigs, scopeB)) != 0 {
+		t.Fatalf("clone = %s %s, target holds %d", job.State, job.Error, len(scopeRecords(f, "memory_candidates", scopeB)))
+	}
+}
+
+func TestSpaceCloneThatRunsOutOfTimeSaysHowFarItGot(t *testing.T) {
+	defer func(d time.Duration) { spaceJobTimeout = d }(spaceJobTimeout)
+	spaceJobTimeout = 2 * time.Second
+	f, job := brokenClone(t, &brokenRepo{nth: 2, fail: func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable }})
+	written := len(scopeRecords(f, "memory_candidates", scopeB))
+	if job.State != "failed" || job.Report == nil || written != spaceImportChunk || job.Report.Imported != written {
+		t.Fatalf("clone = %s %s %+v, target holds %d", job.State, job.Error, job.Report, written)
 	}
 }
 
