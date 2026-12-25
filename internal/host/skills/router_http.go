@@ -13,9 +13,12 @@ package skills
 //     '.', '_', ':', '-', at most 128); the workspace and user stay this server's own.
 //   - initialize issues an Mcp-Session-Id; a later request must carry a live one. DELETE ends it.
 //   - A browser Origin other than a loopback one is refused (DNS rebinding).
-//   - The tools keep process-wide state, so requests are handled one at a time.
+//   - Loaded skills, their pins and route decisions belong to the Mcp-Session-Id.
+//   - The tools keep process-wide state, so they run one at a time. A request body is read before its
+//     turn, ping needs none, and waiting for a workflow gives the turn away between looks.
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -42,11 +45,34 @@ const (
 var mcpNamespace = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 type mcpHTTP struct {
-	token    [32]byte  // sha256 of the bearer token
-	oauth    *mcpOAuth // nil unless ARKISM_MCP_OAUTH=on (router_oauth.go)
-	mu       sync.Mutex
-	sessions map[string]time.Time
+	token    [32]byte   // sha256 of the bearer token
+	oauth    *mcpOAuth  // nil unless ARKISM_MCP_OAUTH=on (router_oauth.go)
+	mu       sync.Mutex // guards sessions
+	sessions map[string]*mcpSession
+	tools    sync.Mutex // held while a tool runs; guards every mcpSession's tool state
 	now      func() time.Time
+}
+
+// mcpSession is what one remote session's tools remember between requests.
+type mcpSession struct {
+	seen   time.Time
+	thread string
+	loaded map[string]loadedSkill
+	routes map[string]string
+}
+
+// remoteSession is true while a remote session's request runs.
+var remoteSession bool
+
+// use puts the session's tool state in place of the process's and returns what puts it back. The
+// caller holds mcpHTTP.tools.
+func (m *mcpSession) use() func() {
+	remote, thread, loaded, routes := remoteSession, sessionThread, loadedSkills, routeOf
+	remoteSession, sessionThread, loadedSkills, routeOf = true, m.thread, m.loaded, m.routes
+	return func() {
+		m.loaded, m.routes = loadedSkills, routeOf
+		remoteSession, sessionThread, loadedSkills, routeOf = remote, thread, loaded, routes
+	}
 }
 
 // newMCPHTTP reads the bearer token file; an empty or unreadable one is an error.
@@ -58,7 +84,7 @@ func newMCPHTTP(tokenFile string) (*mcpHTTP, error) {
 	if err != nil || len(tok) < 16 {
 		return nil, errors.New("the remote MCP token file is missing, unreadable or shorter than 16 characters")
 	}
-	return &mcpHTTP{token: sha256.Sum256([]byte(tok)), sessions: map[string]time.Time{}, now: time.Now}, nil
+	return &mcpHTTP{token: sha256.Sum256([]byte(tok)), sessions: map[string]*mcpSession{}, now: time.Now}, nil
 }
 
 func (s *mcpHTTP) authorized(r *http.Request) bool {
@@ -120,56 +146,135 @@ func mcpFail(w http.ResponseWriter, status int, code int, msg string) {
 
 // session checks the request's session id, or issues one for initialize. It returns the id to send
 // back and false when the request must be refused.
-func (s *mcpHTTP) session(r *http.Request, initialize bool) (string, bool) {
+func (s *mcpHTTP) session(r *http.Request, initialize bool) (string, *mcpSession, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := s.now()
-	for id, seen := range s.sessions {
-		if now.Sub(seen) > mcpSessionIdle {
+	for id, m := range s.sessions {
+		if now.Sub(m.seen) > mcpSessionIdle {
 			delete(s.sessions, id)
 		}
 	}
 	if initialize {
 		if len(s.sessions) >= mcpSessionLimit {
-			return "", false
+			return "", nil, false
 		}
 		id := randHex(16)
-		s.sessions[id] = now
-		return id, true
+		m := &mcpSession{seen: now, thread: "skill-session-" + randHex(16), loaded: map[string]loadedSkill{}, routes: map[string]string{}}
+		s.sessions[id] = m
+		return id, m, true
 	}
 	id := r.Header.Get("Mcp-Session-Id")
-	if _, live := s.sessions[id]; !live {
+	m, live := s.sessions[id]
+	if !live {
+		return "", nil, false
+	}
+	m.seen = now
+	return id, m, true
+}
+
+// turn handles one message with the session's tool state, after the tools of other requests.
+func (s *mcpHTTP) turn(m *mcpSession, line string, run func(func()) error) (string, error) {
+	s.tools.Lock()
+	defer s.tools.Unlock()
+	defer m.use()()
+	var out strings.Builder
+	err := run(func() { handleRouterMessage(&out, line, nil) })
+	return strings.TrimSpace(out.String()), err
+}
+
+// mcpWaitPoll is how often a waiting call looks at its run.
+var mcpWaitPoll = 2 * time.Second
+
+// wait handles one message. A call that waits for a workflow run looks at it again and again instead of
+// holding its turn, so other clients are answered meanwhile.
+func (s *mcpHTTP) wait(ctx context.Context, line string, turn func(line string) (string, error)) (string, error) {
+	first, id, wait := waitingCall(line)
+	if wait <= 0 {
+		return turn(line)
+	}
+	end := time.Now().Add(wait)
+	answer, err := turn(first)
+	for err == nil {
+		look, open := lookAgain(answer, id)
+		left := time.Until(end)
+		if !open || left <= 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return answer, nil
+		case <-time.After(min(mcpWaitPoll, left)):
+		}
+		next, lookErr := turn(look)
+		if lookErr != nil || field(asMap(answerResult(next)), "structuredContent") == nil {
+			break // the last answer still names the run
+		}
+		answer = next
+	}
+	return answer, err
+}
+
+// waitingCall is line without its wait, its request id and the wait it asked for; 0 for any other message.
+func waitingCall(line string) (string, any, time.Duration) {
+	v, err := loadsStrict(line)
+	m, ok := v.(map[string]any)
+	if err != nil || !ok || m["method"] != "tools/call" || m["id"] == nil {
+		return line, nil, 0
+	}
+	params, _ := m["params"].(map[string]any)
+	args, _ := params["arguments"].(map[string]any)
+	name := params["name"]
+	if args == nil || name != "run_workflow" && name != "wait_workflow" && name != "decide_workflow" {
+		return line, nil, 0
+	}
+	wait, err := workflowWait(args)
+	if err != nil {
+		return line, nil, 0 // the tool refuses it
+	}
+	args["wait_seconds"] = 0
+	return host.MustDumps(m, host.DumpOpts{Compact: true, NoASCII: true}), m["id"], wait
+}
+
+func answerResult(answer string) any {
+	v, _ := loadsStrict(answer)
+	return asMap(v)["result"]
+}
+
+// lookAgain is the next wait_workflow call for an answer whose run goes on; false when it ended or a person must act.
+func lookAgain(answer string, id any) (string, bool) {
+	run := asMap(field(asMap(answerResult(answer)), "structuredContent"))
+	if run["terminal"] != false || run["requires_decision"] == true || truthy(run["waiting"]) || !truthy(run["run_id"]) {
 		return "", false
 	}
-	s.sessions[id] = now
-	return id, true
+	return host.MustDumps(map[string]any{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": map[string]any{"name": "wait_workflow",
+		"arguments": map[string]any{"run_id": run["run_id"], "run_kind": run["run_kind"], "wait_seconds": 0}}}, host.DumpOpts{Compact: true, NoASCII: true}), true
+}
+
+// namespaceHeaders name the environment the tools read their project and agent from.
+var namespaceHeaders = []struct{ header, env string }{{"X-Arkism-Project", "ARKISM_PROJECT"}, {"X-Arkism-Agent", "ARKISM_AGENT"}}
+
+func namespaceError(r *http.Request) error {
+	for _, o := range namespaceHeaders {
+		if v := r.Header.Get(o.header); v != "" && !mcpNamespace.MatchString(v) {
+			return fmt.Errorf("%s must be 1-128 letters, digits or . _ : -", o.header)
+		}
+	}
+	return nil
 }
 
 // withNamespace runs fn with the request's project and agent in the environment the tools read.
 func withNamespace(r *http.Request, fn func()) error {
-	type override struct{ header, env string }
-	var restore []func()
-	defer func() {
-		for _, f := range restore {
-			f()
-		}
-	}()
-	for _, o := range []override{{"X-Arkism-Project", "ARKISM_PROJECT"}, {"X-Arkism-Agent", "ARKISM_AGENT"}} {
-		v := r.Header.Get(o.header)
-		if v == "" {
-			continue
-		}
-		if !mcpNamespace.MatchString(v) {
-			return fmt.Errorf("%s must be 1-128 letters, digits or . _ : -", o.header)
-		}
-		prev, had := os.LookupEnv(o.env)
-		_ = os.Setenv(o.env, v)
-		restore = append(restore, func() {
-			if had {
-				_ = os.Setenv(o.env, prev)
-			} else {
-				_ = os.Unsetenv(o.env)
-			}
-		})
+	if err := namespaceError(r); err != nil {
+		return err
 	}
+	vars := map[string]string{}
+	for _, o := range namespaceHeaders {
+		if v := r.Header.Get(o.header); v != "" {
+			vars[o.env] = v
+		}
+	}
+	defer setEnv(vars)()
 	fn()
 	return nil
 }
@@ -190,11 +295,11 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	switch r.Method {
 	case http.MethodDelete:
+		s.mu.Lock()
 		delete(s.sessions, r.Header.Get("Mcp-Session-Id"))
+		s.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 		return
 	case http.MethodPost:
@@ -209,28 +314,35 @@ func (s *mcpHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	line := strings.TrimSpace(string(body))
-	initialize := strings.Contains(line, `"initialize"`) && !strings.HasPrefix(line, "[")
-	if initialize {
-		if v, err := loadsStrict(line); err != nil || getOr(asMap(v), "method", "") != "initialize" {
-			initialize = false
+	method := ""
+	if !strings.HasPrefix(line, "[") {
+		if v, err := loadsStrict(line); err == nil {
+			method = str(asMap(v)["method"])
 		}
 	}
-	id, ok := s.session(r, initialize)
+	id, session, ok := s.session(r, method == "initialize")
 	if !ok {
 		mcpFail(w, http.StatusNotFound, -32001, "unknown or expired Mcp-Session-Id: send initialize again")
 		return
 	}
-	var out strings.Builder
-	run := withNamespace
-	if grant != nil {
-		run = func(r *http.Request, fn func()) error { return withGrant(grant, r, fn) }
+	var answer string
+	switch {
+	case method == "ping" && grant == nil && namespaceError(r) == nil:
+		var out strings.Builder
+		handleRouterMessage(&out, line, nil) // reads no tool state
+		answer = strings.TrimSpace(out.String())
+	case grant != nil: // workflow tools are never offered to a grant
+		answer, err = s.turn(session, line, func(fn func()) error { return withGrant(grant, r, fn) })
+	default:
+		answer, err = s.wait(r.Context(), line, func(line string) (string, error) {
+			return s.turn(session, line, func(fn func()) error { return withNamespace(r, fn) })
+		})
 	}
-	if err := run(r, func() { handleRouterMessage(&out, line, nil) }); err != nil {
+	if err != nil {
 		mcpFail(w, http.StatusBadRequest, -32602, err.Error())
 		return
 	}
 	w.Header().Set("Mcp-Session-Id", id)
-	answer := strings.TrimSpace(out.String())
 	if answer == "" { // notifications and responses alone are accepted without a body
 		w.WriteHeader(http.StatusAccepted)
 		return
