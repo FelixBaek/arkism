@@ -501,7 +501,7 @@ func TestCrewChangedFailsResume(t *testing.T) {
 	fs.crew[0].Revision = 2
 	_ = e.LoadCrew(context.Background())
 	_ = e.Drive(context.Background(), r.ID)
-	if got, _ := fs.GetRun(context.Background(), r.ID); got.State.Status != "failed" || !strings.HasPrefix(got.State.Summary, "crew_changed") {
+	if got, _ := fs.GetRun(context.Background(), r.ID); got.State.Status != "failed" || got.State.Summary != errNoDefinition.Error() {
 		t.Fatal("changed definition", got.State.Status, got.State.Summary)
 	}
 }

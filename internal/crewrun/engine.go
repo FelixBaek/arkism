@@ -283,16 +283,16 @@ func (e *Engine) Drive(ctx context.Context, id string) (err error) {
 }
 
 func (x *runExec) advance(ctx context.Context) error {
-	e, run, flow := x.e, x.run, x.flow
-	it, ok := e.item(run.State.CrewID)
-	if flow != nil && run.State.Definition == nil {
+	e, flow := x.e, x.flow
+	if flow != nil && x.run.State.Definition == nil {
 		return x.finish(ctx, "failed", "flow_definition_missing: the pinned definition is unavailable", "")
 	}
-	if run.State.InvocationMode == "flow" && run.State.Definition != nil {
-		it, ok = CrewItem{ID: run.State.CrewID, Revision: run.State.CrewRevision, Crew: *run.State.Definition}, true
+	it, err := x.definition(ctx)
+	if errors.Is(err, errNoDefinition) {
+		return x.finish(ctx, "failed", err.Error(), "")
 	}
-	if !ok || it.Revision != run.State.CrewRevision {
-		return x.finish(ctx, "failed", "crew_changed: the definition changed or was archived after the run started", "")
+	if err != nil {
+		return err
 	}
 	g, err := graphFor(it)
 	if err != nil {
@@ -317,6 +317,33 @@ func (x *runExec) advance(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+var errNoDefinition = errors.New("시작할 때의 워크플로우를 찾지 못해 멈췄어요. 그사이 지웠거나 여러 번 고쳤어요. 다시 실행해 주세요")
+
+// definition is the workflow the run started with: pinned in the run (@name), the live one, or the one a later save
+// replaced.
+func (x *runExec) definition(ctx context.Context) (CrewItem, error) {
+	st := x.run.State
+	if st.InvocationMode == "flow" && st.Definition != nil {
+		return CrewItem{ID: st.CrewID, Revision: st.CrewRevision, Crew: *st.Definition}, nil
+	}
+	if it, ok := x.e.item(st.CrewID); ok && it.Revision == st.CrewRevision {
+		return it, nil
+	}
+	if s, ok := x.e.Store.(VersionStore); ok {
+		kept, err := s.CrewVersions(ctx, st.CrewID)
+		var refused *APIError
+		if err != nil && !(errors.As(err, &refused) && refused.Status == http.StatusNotFound) {
+			return CrewItem{}, err
+		}
+		for _, it := range kept {
+			if it.Revision == st.CrewRevision {
+				return it, nil
+			}
+		}
+	}
+	return CrewItem{}, errNoDefinition
 }
 
 func terminal(s string) bool { return s == "succeeded" || s == "failed" || s == "stopped" }

@@ -179,6 +179,11 @@ type Store interface {
 	UpdateRun(ctx context.Context, r Run) (Run, error)
 }
 
+// VersionStore also gives the definitions of a crew item that later saves replaced, with the live one.
+type VersionStore interface {
+	CrewVersions(ctx context.Context, id string) ([]CrewItem, error)
+}
+
 // APIError is a non-200 answer; Code is Arkism's error code.
 type APIError struct {
 	Status int
@@ -284,6 +289,17 @@ func (c *Client) ListCrew(ctx context.Context) ([]CrewItem, error) {
 		Items []CrewItem `json:"items"`
 	}
 	err := c.do(ctx, "GET", "/v1/crew?"+c.query(nil), nil, &page)
+	return page.Items, err
+}
+
+func (c *Client) CrewVersions(ctx context.Context, id string) ([]CrewItem, error) {
+	var page struct {
+		Items []CrewItem `json:"items"`
+	}
+	err := c.do(ctx, "GET", "/v1/crew/versions/"+url.PathEscape(id)+"?"+c.query(nil), nil, &page)
+	for i := range page.Items {
+		page.Items[i].ID = id
+	}
 	return page.Items, err
 }
 

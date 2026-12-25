@@ -477,14 +477,29 @@ func (s *Service) UpdateCrewRun(ctx context.Context, token, id string, in CrewRu
 }
 
 // runApprovals are the approval nodes of the graph a run follows: a flow run's
-// pinned definition, else the crew item's current graph.
+// pinned definition, else the crew item as it was when the run started. The
+// current graph stands in for a definition that is no longer kept; the engine
+// ends such a run.
 func (s *Service) runApprovals(ctx context.Context, tx Tx, scope Scope, old *CrewRun) (map[string]bool, error) {
+	approvals := map[string]bool{}
 	if old.InvocationMode == "flow" && old.Definition != nil {
-		approvals := map[string]bool{}
 		addApprovals(approvals, old.Definition)
 		return approvals, nil
 	}
-	return s.approvalNodes(ctx, tx, scope, old.CrewID)
+	it, err := tx.Get(ctx, colCrew, scope, old.CrewID)
+	if err != nil {
+		return nil, err
+	}
+	if it.Revision != old.CrewRevision {
+		kept, err := tx.Get(ctx, colCrewVersions, scope, crewVersionID(old.CrewID, old.CrewRevision))
+		if err == nil {
+			it = kept
+		} else if !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+	}
+	addApprovals(approvals, it.Crew)
+	return approvals, nil
 }
 
 // keepCrewRunFields copies onto a progress update the fields only the store
@@ -556,17 +571,7 @@ func checkCrewRunProgress(r Record, in CrewRunUpdate) error {
 	return nil
 }
 
-// approvalNodes are the approval node IDs of a crew item's graph.
-func (s *Service) approvalNodes(ctx context.Context, tx Tx, scope Scope, crewID string) (map[string]bool, error) {
-	out := map[string]bool{}
-	it, err := tx.Get(ctx, colCrew, scope, crewID)
-	if err != nil {
-		return nil, err
-	}
-	addApprovals(out, it.Crew)
-	return out, nil
-}
-
+// addApprovals adds the approval node IDs of a definition's graph.
 func addApprovals(out map[string]bool, c *Crew) {
 	if c == nil || c.Graph == nil {
 		return
