@@ -95,7 +95,7 @@ window.ArkismPages = (ctx) => {
       if (update.info.newer) {
         setUpdate(`새 버전 ${update.info.latest}이 있어요. 설치하면 앱이 잠깐 닫혔다 다시 열려요.`, "지금 업데이트");
         // Said once per version: the daily check stays quiet after that; the dot on 설정 stays.
-        if (quiet && update.told !== update.info.latest) { update.told = update.info.latest; notice(`Arkism ${update.info.latest} 새 버전이 있어요. 설정 › 정보에서 설치할 수 있어요.`); }
+        if (quiet && update.told !== update.info.latest) { update.told = update.info.latest; notice(`Arkism ${update.info.latest} 새 버전이 있어요. 설정 › 더 보기 › 정보에서 설치할 수 있어요.`); }
       } else setUpdate("최신 버전이에요.", "다시 확인");
     } catch (err) {
       update.busy = false;
@@ -431,8 +431,10 @@ window.ArkismPages = (ctx) => {
       }));
     }
     acts.append(button("API 키로 연결", found.length ? "" : "primary", null, () => models.addProvider((pid) => { selAgent = `provider:${pid}`; }, openAddCLI)));
-    const where = state.mode === "local" ? "이 PC" : "서버";
-    c.append(steps, el("small", "dim", found.length ? `${where}에서 찾은 AI: ${found.map((a) => a.name).join(" · ")}` : `${where}에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요.`), acts);
+    const local = state.mode === "local", names = found.map((a) => a.name).join(" · ");
+    c.append(steps, el("small", "dim", found.length ? (local ? `이 PC에서 찾은 AI: ${names}` : `서버에서 찾은 AI: ${names}`)
+      : local ? "이 PC에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요."
+        : "서버에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요."), acts);
     return [c];
   }
   // A provider row: logo, name, how many keys and models are on; no switch (its models are turned on one by one).
@@ -499,7 +501,7 @@ window.ArkismPages = (ctx) => {
           if (!setup?.skipped.length) throw new Error(setup?.error || "not connected");
           notice(`설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: ${setup.skipped.join(", ")}`); fix.disabled = false;
         }
-        catch { notice("기억을 연결하지 못했어요. 설정 › 정보 › 문제 해결에서 고치기를 눌러 보세요."); fix.disabled = false; }
+        catch { notice("기억을 연결하지 못했어요. 설정 › 더 보기 › 정보 › 문제 해결에서 바로 고치기를 눌러 보세요."); fix.disabled = false; }
       });
       memRow.append(fix);
     }
@@ -1042,7 +1044,7 @@ window.ArkismPages = (ctx) => {
       const pick = d().roles?.[role] || {};
       const current = pick.model ? (pick.provider ? globalThis.ArkismModelPick.pickValue({ id: pick.provider, billing: pick.via }, pick.model) : pick.model) : "";
       const sel = el("select", claude ? "mp-assist" : "ag-select");
-      sel.setAttribute("aria-label", `${title} 모델`);
+      sel.setAttribute("aria-label", `${title}: 모델`);
       // The host roles' defaults arrive with the runner's report; until then the server cannot name them.
       sel.append(Object.assign(el("option", "", `서버 기본값 · ${defaultLabel || "아직 확인 안 됨"}`), { value: "" }));
       for (const [v, name] of options) sel.append(Object.assign(el("option", "", name), { value: v }));
@@ -1361,7 +1363,7 @@ window.ArkismPages = (ctx) => {
       try {
         const identity = await verifiedSkillOwner(owner);
         const n = window.ArkismPreferenceTransfer.importSkills(text, identity, owner.read, owner.write);
-        notice(owner.sessionOnly ? "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요." : `스킬 제안 초안 ${n}개를 가져왔어요. 할 일에서 볼 수 있어요.`);
+        notice(owner.sessionOnly ? "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요." : `스킬 제안 초안 ${n}개를 가져왔어요. 검토에서 볼 수 있어요.`);
       } catch (e) { notice(importError(e)); }
     }));
     if (["arkism.skillSuggest", "arkism.similarDismissed"].some(k => stored(k) !== null)) {
@@ -1448,7 +1450,7 @@ window.ArkismPages = (ctx) => {
     return [g];
   }
 
-  // 진단: arkism doctor. 고치기는 에이전트 다시 연결·실패한 수집 재시도만 한다.
+  // 진단: arkism doctor. 바로 고치기는 에이전트 다시 연결·실패한 수집 재시도만 한다.
   function doctorGroup() {
     if (!tauri) return [];
     const g = group("문제 해결", "연결·에이전트·수집·디스크 상태를 점검하고, 고칠 수 있는 것은 고쳐요.");
@@ -1469,7 +1471,7 @@ window.ArkismPages = (ctx) => {
       busy = false;
     };
     const actions = el("div", "pg-actions");
-    actions.append(button("점검", "", null, run(false)), button("고치기", "", null, run(true)));
+    actions.append(button("점검", "", null, run(false)), button("바로 고치기", "", null, run(true)));
     g.append(out, actions);
     return [g];
   }

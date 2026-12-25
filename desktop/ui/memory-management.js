@@ -45,7 +45,7 @@
   // 기억 관리 › 활동 기록 (GET /v1/audit-events): "verb:collection[:detail]" in plain words; anything unknown keeps its code.
   const VERB = { write: "바꿈", create: "만듦", update: "고침", delete: "지움", review: "검토함", read: "읽음", start: "시작함", decide: "결정함", expire: "기한 지나 정리됨", cancel: "취소함", erase: "지움", finish: "끝냄", confirm: "확인함" };
   const THING = { memories: "기억", memory_candidates: "기억 후보", sources: "자료", space_configs: "공간 설정", directives: "규칙", entities: "이름", observations: "관찰",
-    mental_models: "정리 틀", wiki_pages: "위키", webhooks: "웹훅", jobs: "작업", tags: "태그", session_archives: "대화 원문", memory_relations: "기억 연결", crew: "워크플로우", crew_runs: "워크플로우 실행", providers: "모델 연결", skills: "스킬", llm_requests: "모델 호출 기록", audit_events: "활동 기록" };
+    mental_models: "주제 요약", wiki_pages: "위키", webhooks: "웹훅", jobs: "작업", tags: "태그", session_archives: "대화 원문", memory_relations: "기억 연결", crew: "워크플로우", crew_runs: "워크플로우 실행", providers: "모델 연결", skills: "스킬", llm_requests: "모델 호출 기록", audit_events: "활동 기록" };
   function auditLine(e) {
     const [verb, thing = "", ...rest] = String(e?.action || "").split(":");
     const known = VERB[verb] && (!thing || THING[thing]);
@@ -56,7 +56,7 @@
   // 기억 관리 › 모델 호출 (GET /v1/llm-requests): what each server-side call was for
   const OPERATION = { embed: "검색용 색인 만들기", embedding_query: "검색어 색인 만들기", embedding_document: "검색용 색인 만들기", embedding_review: "검토용 색인 만들기", embedding_knowledge: "자료 색인 만들기",
     rerank: "검색 결과 다시 고르기", recall_rerank: "검색 결과 다시 고르기", reflect: "질문에 답하기", wiki_memory_extract: "파일에서 기억 뽑기", wiki_entities: "이름 찾기",
-    wiki_analyse: "위키 내용 살피기", wiki_write: "위키 쓰기", wiki_observation: "관찰 정리 제안", wiki_causal: "원인과 결과 제안", wiki_mental_model: "정리 틀 만들기",
+    wiki_analyse: "위키 내용 살피기", wiki_write: "위키 쓰기", wiki_observation: "관찰 정리 제안", wiki_causal: "원인과 결과 제안", wiki_mental_model: "주제 요약 만들기",
     wiki_file_vision: "그림 읽기", wiki_file_transcribe: "소리 받아쓰기", skill_routing: "스킬 고르기", model_routing: "모델 고르기", skill_draft: "스킬 초안 쓰기", skill_analysis: "스킬 살피기" };
   const opLabel = (op) => OPERATION[op] || "";
   // a call's kind from its operation, for the 하는 일 list and traces filed before the server stored call_kind (llmCallKind in llm_requests.go)
