@@ -127,8 +127,9 @@
     const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
     const ERR = { no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 연결에서 범위를 먼저 정해 주세요.", access_denied: "이 계정으로는 공간 설정을 볼 수 없어요.",
       unsupported: "이 서버는 아직 공간 설정을 지원하지 않아요.", not_found: "이 서버는 아직 공간 설정을 지원하지 않아요.", invalid_request: "값을 확인해 주세요. 규칙 패턴이나 숫자 범위가 맞지 않아요.",
-      secret_detected: "키나 토큰처럼 보이는 글이 있어 저장하지 않았어요.", revision_conflict: "다른 곳에서 먼저 바꿨어요. 새로 불러왔어요." };
-    const errText = (e) => ERR[e?.message] || (/HTTP 404|HTTP 501|not_implemented/.test(e?.message || "") ? ERR.unsupported : "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.");
+      secret_detected: "키나 토큰처럼 보이는 글이 있어 저장하지 않았어요.", revision_conflict: "다른 곳에서 먼저 바꿨어요. 새로 불러왔어요.",
+      extraction_disabled: "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요." };
+    const errText = (e) => ERR[e?.message] || (/HTTP 404|HTTP 501|not_implemented/.test(e?.message || "") ? ERR.unsupported : `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
 
     async function load() {
       if (S.loading) return;

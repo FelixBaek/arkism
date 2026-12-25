@@ -63,14 +63,14 @@ test("update errors read as plain words, unknown codes keep the code", async () 
   assert.equal(updateErrorText("weird"), "서버를 업데이트하지 못했어요 (weird).");
 });
 
-function setup({ health, mode = "remote", ssh = mode === "remote" ? { host: "me@srv" } : null, invoke }) {
+function setup({ health, mode = "remote", ssh = mode === "remote" ? { host: "me@srv" } : null, server, invoke }) {
   const doc = createDocument();
   globalThis.document = doc;
   const h = house(doc);
   doc.body.append(Object.assign(h.el("div"), { id: "server-banner" }));
   const notices = [], calls = [], steps = [];
   let listener = null;
-  const state = { mode, ssh };
+  const state = { mode, ssh, server };
   return import("./modules/serverVersion.mjs").then(({ createServerBanner }) => {
     const banner = createServerBanner({
       ...h, state,
@@ -146,10 +146,10 @@ test("a current server shows nothing; a built-in one offers reconnect, not a dow
 });
 
 test("a server reached by address shows why it cannot be updated from the app", async () => {
-  const t = await setup({ health: { status: "ok", version: "0.1.6", api_level: 1, features: [] }, mode: "remote", ssh: null });
+  const t = await setup({ health: { status: "ok", version: "0.1.6", api_level: 1, features: [] }, mode: "remote", ssh: null, server: "https://brain.example.org:8443/base" });
   await t.banner.check();
   const line = t.line();
-  assert.match(line.textContent, /서버 · 서버 주소/);
+  assert.match(line.textContent, /서버 · brain\.example\.org:8443(?!\/)/);
   assert.match(line.textContent, /서버에서 직접 업데이트해 주세요/);
   assert.equal(line.querySelector("button").disabled, true);
 });

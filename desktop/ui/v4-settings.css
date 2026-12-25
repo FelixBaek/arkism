@@ -359,6 +359,7 @@ button.v4-tr:hover { background: var(--nc-raised); }
 .v4-set-space .sp-rule-fixed { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; padding: 8px 10px; border-radius: var(--nc-radius-control); background: var(--nc-raised); color: var(--nc-muted); }
 .v4-set-space .sp-rule code { overflow-wrap: anywhere; }
 .v4-set-space .sp-test-out { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 10px 12px; border-radius: var(--nc-radius-control); background: var(--nc-raised); }
+.v4-set-space .sp-test-out:empty { display: none; }
 .v4-set-space .sp-test-out p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nc-text); }
 .v4-set-space .sp-test-out small { color: var(--nc-quiet); }
 .v4-set-space .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

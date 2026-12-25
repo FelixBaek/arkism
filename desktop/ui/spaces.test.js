@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const dom = require("./testdata/fake-dom.cjs");
 const { document } = dom.install();
 require("./memory-time.js"); // the shared day helpers
+require("./failure.js"); // the shared words of a failed request
 const h = dom.helpers(document);
 require("./spaces.js");
 const S = window.ArkismSpaces;

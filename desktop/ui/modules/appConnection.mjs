@@ -36,6 +36,7 @@ export function createAppConnection(deps) {
     deps.generation++;
     deps.state.token = "";
     deps.state.caps = null;
+    deps.forgetAccount?.();
     serverBanner.reset();
     serverBanner.draw();
     deps.store("arkism.token", null);
@@ -249,7 +250,7 @@ export function createAppConnection(deps) {
       throw new Error("연결은 됐지만 서버의 Arkism을 열지 못했어요. 서버에서 Arkism이 켜져 있는지 확인하세요.", { cause: err });
     }
     // 서버는 이미 열렸으니 확정이 실패해도 되돌리지 않는다(에이전트 설정만 못 바꾼 것).
-    await deps.tauri.invoke("ssh_connect_done", { ok: true }).catch((err) => deps.notice(`연결했지만 마무리하지 못했어요 (${String(err?.message || err)}).`));
+    await deps.tauri.invoke("ssh_connect_done", { ok: true }).catch(() => deps.notice("서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요."));
     sshPassword = form.password || "";
     deps.state.ssh = { ...form, password: null };
     deps.store("arkism.ssh", JSON.stringify(deps.state.ssh));
@@ -519,6 +520,8 @@ export function createAppConnection(deps) {
     // "choose", not cleared: no choice at all reads as an older install that used this PC.
     deps.store("arkism.mode", deps.state.defaults.local ? "choose" : null);
     if (deps.state.defaults.local) { location.reload(); return; }
+    // A new form without the token or password: one click on 연결하기 must not sign the same person in again.
+    unlockForm = null; sshPassword = "";
     lock();
   }
 
@@ -529,7 +532,7 @@ export function createAppConnection(deps) {
       if (deps.state.mode === "remote" && deps.tauri && deps.state.ssh) await sshConnect({ ...deps.state.ssh, password: sshPassword || null });
       else if (deps.state.mode === "local" && deps.tauri) await startLocal();
       else if (deps.state.mode === "managed" && deps.tauri) await startManaged();
-      else await deps.loadAll();
+      else { await deps.loadAll(); if (deps.state.away) deps.notice("아직 서버에 닿지 못했어요."); }
     } catch (e) { deps.notice(e.message); } finally { if (b?.isConnected) b.disabled = false; }
   }
 
@@ -634,7 +637,7 @@ export function createAppConnection(deps) {
           return loc;
         } catch (e) {
           const m = String(e?.message || e);
-          err.textContent = STORAGE_ERRORS[m.split(":")[0]] || m;
+          err.textContent = STORAGE_ERRORS[m.split(":")[0]] || "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.";
           return null;
         }
       },

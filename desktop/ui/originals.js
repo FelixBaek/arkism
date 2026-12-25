@@ -172,5 +172,6 @@ window.ArkismOriginals = (ctx) => {
     selection = null; paint(); detail();
     if (index >= 0) $("#table").querySelectorAll(".original-row")[index]?.focus();
   }
+  window.addEventListener?.("arkism:server-back", () => { if (originalView() && error) void load(!!next); });
   return { draw, detail, sourceDetails, reset, close, reload: () => load() };
 };

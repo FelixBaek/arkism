@@ -477,6 +477,9 @@ test("home: agents that are not installed stay grey, and a broken memory extract
   assert.equal(app.$('#status-agents [data-agent="claude_code"]').hidden, false);
   assert.match(text(app.$("#status-list")), /기억 뽑을 모델로그인 필요/);
   assert.equal(text(app.$("#status-badge")), "주의 1", "only the extractor, not the six missing agents");
+  await app.window.ArkismI18n.setLang("en");
+  try { await app.click("#status-toggle", 100); assert.doesNotMatch(text(app.$("#status-card")), /[가-힣]/, "the values are words too, not only the labels"); }
+  finally { await app.window.ArkismI18n.setLang("ko"); await app.click("#status-toggle", 100); }
   // the host picked a model but its last run failed: the code turns into words, never shown as the main text
   off(); off = tools({ model: "codex", cli: "codex", state: "ready" }, { at: ago(0.1), jobs: 1, done: 0, failed: 1, reason: "extractor_no_json", error: "" });
   app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(150);

@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js");
+require("./failure.js");
 const dom = require("./testdata/fake-dom.cjs");
 
 const SCOPE = { workspace_id: "w", project_id: "p" };
@@ -125,6 +126,29 @@ test("rules list, turn off, edit and delete with the revision; agents only read"
   agent.h.$("#table .original-row").click();
   assert.equal(dom.buttons(agent.h.$("#detail"), "끄기").length, 0);
   assert.match(agent.h.$("#detail").textContent, /사람만 만들고 바꿀 수 있어요/);
+});
+
+test("a rule that could not be saved keeps what was typed and can be sent again; a conflict shows the rule as it is now", async () => {
+  let fail = err("서버에 닿지 못했어요", 0);
+  const t = setup("rules", [["/v1/directives?", () => ({ items: [rule({ title: "새로 바뀐 제목", revision: 4 })] })], ["/v1/directives", (p, o) => { if (fail) throw fail; return { ...rule({ id: "d9" }), ...JSON.parse(o.body) }; }]]);
+  t.view.draw(); await dom.flush();
+  dom.buttons(t.h.$("#chips"), "규칙 추가")[0].click();
+  const form = t.h.$("#detail form"), save = dom.buttons(form, "저장")[0];
+  form.querySelector("input").value = "새 규칙"; form.querySelector("textarea").value = "짧게 답한다.";
+  dom.fire(form, "submit"); await dom.flush();
+  assert.equal(t.notices.at(-1), "처리하지 못했어요 (서버에 닿지 못했어요).");
+  assert.equal(t.h.$("#detail textarea").value, "짧게 답한다.");
+  assert.equal(save.disabled, false);
+  fail = null; dom.fire(form, "submit"); await dom.flush();
+  assert.equal(t.notices.at(-1), "규칙을 만들었어요. 지금부터 지켜요.");
+  assert.ok(!t.h.$("#detail form"));
+
+  t.h.$("#table .original-row").click();
+  dom.buttons(t.h.$("#detail"), "고치기")[0].click();
+  fail = err("revision_conflict", 409); dom.fire(t.h.$("#detail form"), "submit"); await dom.flush();
+  assert.match(t.notices.at(-1), /그사이 다른 곳에서 바뀌었어요/);
+  assert.ok(!t.h.$("#detail form"), "the old revision could never be saved");
+  assert.match(t.h.$("#detail").textContent, /새로 바뀐 제목/);
 });
 
 test("an agent's proposed rule waits for a person: 승인 saves it on, 거절 deletes it; an agent sees no buttons", async () => {

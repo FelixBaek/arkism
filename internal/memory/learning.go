@@ -422,7 +422,9 @@ func learningCandidateErr(err error) (bool, error) {
 	return false, nil
 }
 
-func learningTag(taskType string) string { return "learning:" + ContentHash(taskType) }
+const learningTagPrefix = "learning:"
+
+func learningTag(taskType string) string { return learningTagPrefix + ContentHash(taskType) }
 
 // lessonMatchMin is the character-pair overlap at which two lessons of one task type count as the same
 // repeated lesson, so agents' rewordings of one workflow add up across runs (set on the promotion eval).

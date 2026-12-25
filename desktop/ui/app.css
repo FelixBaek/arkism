@@ -912,6 +912,10 @@ textarea.code { font: 12px/1.5 var(--mono); }
 .skill-trial-status .btn { justify-self: start; }
 .skill-trial-status h4, .skill-trial-status strong { font-size: inherit; line-height: inherit; font-weight: 400; }
 .notice.dlg-notice { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 48px)); margin: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+/* On a narrow screen the open detail covers the page: a message shows above it, as in a window. */
+@media (max-width: 1180px) {
+  .app.detail-open:not(.keep-detail) .panel-main > .notice { position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+}
 /* 드롭다운 (combo.js): the one app-styled list for every select and model/skill input */
 .combo-pop { position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-width: min(420px, calc(100vw - 16px)); padding: 4px; overflow-y: auto; overscroll-behavior: contain;
   border: 1px solid var(--nc-line); border-radius: var(--nc-radius-control); background: var(--nc-raised); color: var(--nc-text); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); scrollbar-width: thin; }

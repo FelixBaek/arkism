@@ -86,10 +86,10 @@ window.ArkismModels = (ctx) => {
 
   const ERR = {
     access_denied: "이 계정은 모델·키 설정을 바꿀 수 없어요.",
-    invalid_request: "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.",
+    invalid_request: "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.",
     secret_detected: "이름이나 주소에 키처럼 보이는 값이 있어요."
   };
-  const errText = (e) => ERR[e.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+  const errText = (e) => ERR[e.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
   // An endpoint saved without a key has no last four characters; its extra headers show by name only.
   const masked = (k) => [k.last4 ? `••••${k.last4}` : "키 없음", k.header_names?.length ? `헤더 ${k.header_names.join(", ")}` : ""].filter(Boolean).join(" · ");
 
@@ -872,13 +872,31 @@ window.ArkismModels = (ctx) => {
     } else body.append(field("이름 (선택)", name, el("small", "dim", "키가 여러 개일 때 구분하는 이름이에요")), field("API 키", keyRow, keyHint),
       field("월 예산 (선택)", budget, el("small", "dim", "정해 두면 쓴 만큼 빼서 보여 줘요")), adv, result, chips, err);
     const hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };
-    const defaultName = () => (p.custom ? hostOf(base.value.trim()) || "엔드포인트" : `${p.name} 키`);
+    const defaultName = () => (p.custom ? hostOf(base.value.trim()).slice(0, 60) || "엔드포인트" : `${p.name} 키`);
     const payload = (testOnly) => ({
       scope: state.scope, provider: p.id, name: name.value.trim() || (testOnly ? "" : defaultName()), key: key.value.trim(), ...(p.custom && headerList().length ? { headers: headerList() } : {}),
       base_url: base.value.trim(), ...(budget.value !== "" ? { monthly_budget_usd: Number(budget.value) } : {}), ...(testOnly ? { test_only: true } : {})
     });
-    // Z.ai keys go to its https address only; say so here instead of after the dialog closes (#171)
-    const baseError = () => p.id === "zai" && base.value.trim() && !base.value.trim().startsWith("https://") ? "Z.ai 주소는 https://로 시작해야 해요." : "";
+    // What the server would refuse (validProviderKeyTarget, validProviderKeyLabel), said in the words of the field that is
+    // wrong, before the form is sent. Shows the first one and goes to its field; false when the form is fine.
+    function wrongField(testing) {
+      const at = base.value.trim(), k = key.value.trim(), usd = Number(budget.value);
+      const hit = [
+        [p.custom && !at, base, testing ? "주소를 먼저 넣어 주세요." : "주소를 넣어 주세요."],
+        [!p.custom && !k, key, testing ? "키를 먼저 넣어 주세요." : "키를 넣어 주세요."],
+        [at && !/^https?:\/\/[^\s/]\S*$/.test(at), base, "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요."],
+        [at.length > 200, base, "주소가 너무 길어요. 200자까지 쓸 수 있어요."],
+        [p.id === "zai" && at && !at.startsWith("https://"), base, "Z.ai 주소는 https://로 시작해야 해요."], // #171
+        [k && (k.length < 8 || k.length > 512 || /\s/.test(k)), key, "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요."],
+        [new TextEncoder().encode(name.value.trim()).length > 60, name, "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요."],
+        [budget.value !== "" && !(usd >= 0 && usd <= 1e6), budget, "월 예산은 0달러에서 100만 달러까지 적을 수 있어요."],
+        [headerError(), hrows[0]?.n, headerError()]
+      ].find(([bad]) => bad);
+      err.textContent = hit ? hit[2] : "";
+      if (hit?.[1] === base && !p.custom) adv.open = true; // the address is folded away there
+      hit?.[1]?.focus();
+      return !!hit;
+    }
     function say(ok, title, text) {
       result.hidden = false;
       result.className = `key-result ${ok ? "ok" : "bad"}`;
@@ -899,10 +917,7 @@ window.ArkismModels = (ctx) => {
     const spacer = el("span", "grow");
     foot.append(test, spacer, cancel, ok);
     test.addEventListener("click", async () => {
-      err.textContent = "";
-      if (p.custom && !base.value.trim()) { err.textContent = "주소를 먼저 넣어 주세요."; return; }
-      if (!p.custom && !key.value.trim()) { err.textContent = "키를 먼저 넣어 주세요."; return; }
-      if (baseError() || headerError()) { err.textContent = baseError() || headerError(); return; }
+      if (wrongField(true)) return;
       test.disabled = true;
       say(true, "확인하는 중…", "서버가 공급자에 물어보고 있어요.");
       try {
@@ -923,10 +938,7 @@ window.ArkismModels = (ctx) => {
     form.addEventListener("submit", async (e) => {
       if (e.submitter?.value !== "save") return;
       e.preventDefault();
-      err.textContent = "";
-      if (p.custom && !base.value.trim()) { err.textContent = "주소를 넣어 주세요."; return; }
-      if (!p.custom && !key.value.trim()) { err.textContent = "키를 넣어 주세요."; return; }
-      if (baseError() || headerError()) { err.textContent = baseError() || headerError(); return; }
+      if (wrongField(false)) return;
       ok.disabled = true;
       try {
         const r = await request("/v1/providers/keys", { method: "POST", body: JSON.stringify(payload(false)) });

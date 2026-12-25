@@ -7,6 +7,7 @@ import { openCatalogComparison } from "./modules/catalogComparison.mjs";
 import { createSkillSimilarity, fingerprintComparison, similarEvidence, singleBundleSource } from "./modules/skillSimilarity.mjs";
 import { retainListFocus } from "./modules/listFocus.mjs";
 import { createVisibleSync } from "./modules/visibleSync.mjs";
+import { createServerWatch } from "./modules/serverWatch.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
 import { createVirtualList } from "./modules/virtualList.mjs";
 import { createAppState } from "./modules/state.mjs";
@@ -92,7 +93,8 @@ export function startApp() {
     skillTotal: null, // every skill on the server, while the list shows only its first page
     listErrors: {}, // list name -> loadFailure() for a list that failed while the memories loaded (#186)
     loading: true,
-    ready: null,
+    ready: null, // the database answers (null = not asked yet)
+    away: false, // the server itself does not answer (serverWatch.mjs)
     pending: new Map() // "skillId|agent" -> "allow" | "block", until 적용
   });
 
@@ -334,7 +336,15 @@ export function startApp() {
     get tauri() { return tauri; },
     get trimSlash() { return trimSlash; },
     // the app's language, sent as Accept-Language so the server reads numeric dates in its order
-    lang: () => document.documentElement.lang
+    lang: () => document.documentElement.lang,
+    heard: (answered, status) => serverWatch.heard(answered, status)
+  });
+  const serverWatch = createServerWatch({
+    state, request: appApi.request, busy: () => syncVisible.blocked(),
+    changed: () => { renderStatusCard(); appConnection.serverBanner.draw(); },
+    // it may be a newer server now; a page with its own list that failed (규칙, 대화, 기억 문서) loads it again on the event
+    back: () => { void appConnection.serverBanner.check(); void syncVisible(); window.dispatchEvent(new CustomEvent("arkism:server-back")); },
+    reload: () => { notice(""); void loadAll(); }
   });
 
   function renderSearchResults(reset) {
@@ -444,6 +454,7 @@ export function startApp() {
     $("#status-text").parentElement.hidden = mode === "ready";
   }
   function dbLabel() {
+    if (state.away) return "알 수 없음";
     if (state.ready === null) return "확인 중";
     return state.ready ? "Postgres" : "응답 없음";
   }
@@ -470,15 +481,15 @@ export function startApp() {
     const host = (() => { try { return new URL(state.server).host; } catch (_) { return state.server; } })();
     const skills = listCount("skills", state.skillTotal), skillsUnknown = skills.state === "failed";
     const items = [
-      ["brain", "메모리 DB", dbLabel(), state.ready !== false],
-      ["database", "서버", host, true],
-      ["git-merge", "스킬 허브", skillsUnknown ? "—" : `${skills.text}개`, !skillsUnknown],
-      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || "SSH 연결", true]])
+      ["brain", "메모리 DB", tr(dbLabel()), state.ready !== false && !state.away],
+      ["database", "서버", state.away ? tr("응답 없음") : host, !state.away],
+      ["git-merge", "스킬 허브", skillsUnknown ? "—" : tr(`${skills.text}개`), !skillsUnknown],
+      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
     ];
     const ex = extractorIssue();
-    if (ex) items.push(["warning-circle", "기억 뽑을 모델", ex.short, false]);
+    if (ex) items.push(["warning-circle", "기억 뽑을 모델", tr(ex.short), false]);
     const failedLists = Object.keys(state.listErrors).length;
-    if (failedLists) items.push(["database", "불러오지 못한 목록", `${failedLists}개`, false]); // #186
+    if (failedLists) items.push(["database", "불러오지 못한 목록", tr(`${failedLists}개`), false]); // #186
     // 설정 › 에이전트에서 끈 에이전트는 타일과 목록에서 뺀다.
     syncExtraAgents();
     const tiles = [...document.querySelectorAll("#status-agents [data-agent]")];
@@ -566,6 +577,7 @@ export function startApp() {
     n.classList.remove("st-notice");
     n.hidden = !text;
     if (!text) return;
+    text = globalThis.ArkismFailure.plain(text); // no message ends in a raw code
     const close = el("button", "notice-close");
     close.type = "button";
     close.setAttribute("aria-label", "알림 닫기");
@@ -628,7 +640,7 @@ export function startApp() {
       if (g !== state.connection.generation) return;
       const loadingSkillsFor = skillPrefs.current();
       const canReview = !!state.caps?.actions?.review_list;
-      void appApi.request("/readyz").then(() => true, () => false).then((ok) => { if (g === state.connection.generation) { state.ready = ok; renderStatusCard(); } });
+      void serverWatch.look(true);
       const reviewsReq = reviews.load();
       const trashReq = loadTrash();
       const usageReq = appApi.request(`/v1/skills/usage?${appApi.query({ days: 60 })}`).then((r) => new Map((r.items || []).map((u) => [u.skill_id, u])), () => null);
@@ -664,12 +676,13 @@ export function startApp() {
     } catch (e) {
       if (g !== state.connection.generation) return;
       state.loading = false;
-      state.loadError = loadFailure(e); // { code, reached, title, text }
+      state.loadError = loadFailure(e); // { code, reached, retry, title, text }
+      if (!state.loadError.reached) state.away = true; // the watch asks again, and loads by itself once the server is back
       // the last good load stays on screen; counts read "—" and Home's to-dos stay empty while loadError is set (#187)
       setStatus("error", "연결 확인 필요");
       render();
-      // Home (and 전체 항목) already show the lost-connection card with its own retry
-      if (state.view !== "todo" || homePage().kind === "start") stateNotice("loadFailed", { retry: () => { notice(""); void loadAll(); } }, { note: state.loadError.reached ? state.loadError.text : "연결을 확인하고 다시 시도해 주세요." });
+      // Home (and 전체 항목) already show the lost-connection card with its own retry, and the banner says it on every other screen
+      if (state.loadError.reached && (state.view !== "todo" || homePage().kind === "start")) stateNotice("loadFailed", { retry: () => { notice(""); void loadAll(); } }, { note: state.loadError.text });
     }
   }
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
@@ -742,8 +755,10 @@ export function startApp() {
     if (event.target.closest("#detail") && event.target.matches("input, textarea, select, [contenteditable=true]")) event.target.dataset.syncDirty = "true";
   });
   setInterval(syncVisible, 10000);
+  setInterval(() => { if (!document.hidden) void serverWatch.look(); }, 10000);
   setInterval(() => void window.ArkismAlerts?.check({ state, request: appApi.request, query: appApi.query, tauri, runsOff: menuOff("agent") }), 10000); // 설정 › 일반 › 알림 (alerts.js)
   window.addEventListener("focus", syncVisible);
+  window.addEventListener("online", () => void serverWatch.look());
   // 언어를 바꾸면 미리 번역한 글자(tr)와 날짜 형식도 새로 그린다.
   let drawnLang = window.ArkismI18n?.lang();
   window.addEventListener("arkism-look", () => { const l = window.ArkismI18n?.lang(); if (l !== drawnLang) { drawnLang = l; render(false); } });
@@ -1058,7 +1073,7 @@ export function startApp() {
         const row = el("div", "actions");
         row.append(imageViews.copyButton(() => ta.value));
         out.replaceChildren(md, row);
-      } catch (e) { if (skillPrefs.current() === owner) out.replaceChildren(...previous, el("p", "warn-text", e.message)); } finally { preview.disabled = false; }
+      } catch (e) { if (skillPrefs.current() === owner) out.replaceChildren(...previous, el("p", "warn-text", globalThis.ArkismFailure.words(e))); } finally { preview.disabled = false; }
     });
     const no = button("다른 스킬이에요", "ghost", null, () => {
       if (!owner || owner !== homeOwner()) return;
@@ -2097,8 +2112,18 @@ export function startApp() {
     if (panel) { panel.close(); return; }
     markSelected(); renderDetail();
   }
+  // 연결 끊기: nothing of the account stays behind the sign-in screen, neither its records nor the numbers in the menu.
+  // Cleared by hand: render() asks the server for some counts, and there is no sign-in left to ask with.
+  function forgetAccount() {
+    Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, away: false, usage: new Map(), versions: new Map(), pending: new Map(),
+      memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
+    for (const id of ["#table", "#detail", "#chips", "#stats", "#controls"]) $(id).replaceChildren();
+    document.querySelectorAll(".rail-counts output").forEach((n) => { n.textContent = ""; });
+    shell?.sync();
+    renderStatusCard();
+  }
   const appConnection = createAppConnection({
-    skillPrefs,
+    skillPrefs, forgetAccount,
     get overview() { return overview; },
     get knowledge() { return knowledge; },
     get collectionPaging() { return collectionPaging; },

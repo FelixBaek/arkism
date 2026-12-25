@@ -12,7 +12,7 @@ window.ArkismPrivacy = (ctx) => {
   const SCAN_CAP = 1000;
   const identity = () => JSON.stringify([state.server, state.token, state.scope]);
   const idempotency = () => `desktop:${Date.now().toString(36)}:${crypto.randomUUID()}`;
-  const fail = (e) => ({ access_denied: "이 계정은 개인정보를 지울 수 없어요.", revision_conflict: "다른 지우기 요청이 진행 중이거나 그새 바뀌었어요. 잠시 뒤 다시 시도하세요.", not_found: "이미 지워졌거나 찾을 수 없어요." })[e?.message] || `지우지 못했어요 (${e?.message || "오류"}).`;
+  const fail = (e) => ({ access_denied: "이 계정은 개인정보를 지울 수 없어요.", revision_conflict: "다른 지우기 요청이 진행 중이거나 그새 바뀌었어요. 잠시 뒤 다시 시도하세요.", not_found: "이미 지워졌거나 찾을 수 없어요." })[e?.message] || `지우지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
 
   function sourceIds(m) {
     const ids = new Set((m.sources || []).map((s) => s.source_id).filter(Boolean));
@@ -112,7 +112,7 @@ window.ArkismPrivacy = (ctx) => {
       notice(at ? `${fmt(at)}까지만 써요.` : "만료일을 지웠어요. 계속 써요.");
       await afterChange();
     } catch (e) {
-      notice(e.message === "revision_conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요." : e.message === "access_denied" ? "이 계정은 만료일을 바꿀 수 없어요." : `만료일을 바꾸지 못했어요 (${e.message}).`);
+      notice(e.message === "revision_conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요." : e.message === "access_denied" ? "이 계정은 만료일을 바꿀 수 없어요." : `만료일을 바꾸지 못했어요 (${globalThis.ArkismFailure.words(e)}).`);
       for (const b of box.querySelectorAll("button, input")) b.disabled = false;
     }
   }

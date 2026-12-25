@@ -64,7 +64,7 @@ export function offerProjects(deps, field, known) {
 }
 
 const failure = (e, denied) => e?.message === "revision_conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요."
-  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요 (${e?.message}).`;
+  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
 
 /**
  * The two sections, or [] when this person cannot edit this memory.

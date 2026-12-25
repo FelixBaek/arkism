@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared typed-list reader
+require("./failure.js"); // the shared words of a failed request
 const dom = require("./testdata/fake-dom.cjs");
 const { document } = dom.install();
 const h = dom.helpers(document);
@@ -128,8 +129,10 @@ test("the small helpers: draft overrides for the extraction test, label values, 
 test("a person edits the new groups: a block starts from the resolved value, on/off goes back with null, and the tests call the preview routes", async () => {
   const state = { view: "settings", settingsTab: "space", server: "s", scope: { workspace_id: "w", project_id: "p" }, caps: { actions: {} } };
   const sent = [];
+  let refuse = "";
   const stored = { extract_causal: true, extraction_mode: "verbose" };
   const request = async (path, o) => {
+    if (refuse) throw Object.assign(new Error(refuse), { code: refuse, status: 409 });
     if (o?.method) { sent.push([path, JSON.parse(o.body)]); return path.includes("/prompts/") ? { system: "SYS", user: "USER" } : path.includes("/extract/") ? { claims: [{ content: "금요일 배포 안 함", kind: "decision" }], skipped: [] } : {}; }
     if (path.endsWith("/config")) return { revision: 5, config: structuredClone(stored) };
     return { revision: 5, config: { ...stored, recall_quality: { conflict_pending: "exclude" }, memory_language: "auto" }, sources: { extract_causal: "space", recall_quality: "template", memory_language: "server" } };
@@ -161,6 +164,12 @@ test("a person edits the new groups: a block starts from the resolved value, on/
   box.querySelectorAll("button").find((b) => b.textContent === "시험해 보기").click(); await dom.flush(); await dom.flush();
   assert.deepEqual(sent.at(-1), ["/v1/extract/preview", { scope: { workspace_id: "w", project_id: "p" }, text: "어제 회의에서 금요일 배포는 하지 않기로 했어요.", prompt_only: true, overrides: { extract_causal: false } }]);
   assert.match(box.textContent, /후보 1개가 나와요/);
+  // a refused test says what to do, not to check the connection
+  for (const [code, re] of [["extraction_disabled", /자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요/], ["model_not_configured", /처리하지 못했어요 \(쓸 모델이 정해져 있지 않아요\)/]]) {
+    refuse = code; box.querySelectorAll("button").find((b) => b.textContent === "시험해 보기").click(); await dom.flush(); await dom.flush();
+    assert.match(box.textContent, re);
+  }
+  refuse = "";
   box.querySelectorAll("button").find((b) => b.textContent === "프롬프트 보기").click(); await dom.flush(); await dom.flush();
   assert.deepEqual(sent.at(-1), ["/v1/prompts/preview", { scope: { workspace_id: "w", project_id: "p" }, operation: "retain" }]);
   assert.match(box.textContent, /SYS/);

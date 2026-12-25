@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 require("./model-pick.js"); // the shared model picker rule
 const { install, byText, text, flush } = require("./testdata/router-dom.js");
 
@@ -162,7 +163,7 @@ test("models: test a connection, switch, add, remove, rename and filter", async 
   label(main(), "gpt-5 켜기").click(); await settle();
   assert.equal(v.calls.at(-1)[1].enabled, false);
   v.fail["/v1/providers/models"] = "odd"; label(main(), "gpt-5 켜기").click(); await settle();
-  assert.equal(v.notes.at(-1), "처리하지 못했어요. 다시 시도해 주세요. (odd)");
+  assert.equal(v.notes.at(-1), "처리하지 못했어요 (알 수 없는 문제가 생겼어요).");
   delete v.fail["/v1/providers/models"];
   // models come from 새로고침 only: no hand-typed 모델 추가
   assert.equal(main().all((x) => x.tagName === "BUTTON" && x.textContent === "모델 추가").length, 0);
@@ -262,7 +263,7 @@ test("accounts: refresh, CLI update, account help and key removal", async () => 
   v.outcome = "failed"; label(v.nodes.side, "업무 키 지우기").click(); await settle();
   assert.equal(v.notes.at(-1), "지우지 못했어요: 알 수 없음");
   v.fail["/v1/providers/keys/remove"] = "invalid_request"; label(v.nodes.side, "업무 키 지우기").click(); await settle();
-  assert.match(v.notes.at(-1), /칸 형식을 확인해/);
+  assert.match(v.notes.at(-1), /^서버가 받지 않는 값이 있어요/);
   const plain = mk(); plain.state.data.providers = { ...serverDoc(), collected_at: "" }; plain.draw();
   assert.equal(plain.nodes.main.all((x) => x.textContent === "새로고침")[0].title, "지금 확인");
   const srv = mk(); await srv.m.load(); srv.draw();
@@ -361,7 +362,7 @@ test("key dialog: peek, test, pick found models and save", async () => {
   const err = () => d.all((x) => x.classList.contains("form-error"))[0].textContent;
   click(d, "보기"); assert.equal(key.type, "text"); click(d, "숨기기"); assert.equal(key.type, "password");
   click(d, "연결 테스트"); assert.equal(err(), "키를 먼저 넣어 주세요.");
-  key.value = "sk-1"; budget.value = "10";
+  key.value = "sk-12345678"; budget.value = "10";
   click(d, "연결 테스트"); await settle();
   assert.match(text(d), /모델 2개를 찾았어요/);
   click(d, "m-a"); click(d, "m-a"); click(d, "m-b");
@@ -371,13 +372,13 @@ test("key dialog: peek, test, pick found models and save", async () => {
   assert.match(text(d), /답이 없어요/);
   v.outcome = "done";
   v.fail["/v1/providers/keys"] = "boom"; click(d, "연결 테스트"); await settle();
-  assert.match(err(), /boom/);
+  assert.match(err(), /처리하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   // submit: other buttons, empty key, a server error, then a save that turns off the unpicked model
   const form = d.all((x) => x.tagName === "FORM")[0];
   form.fire("submit", { submitter: { value: "cancel" } });
   key.value = ""; form.fire("submit", { submitter: { value: "save" } }); assert.equal(err(), "키를 넣어 주세요.");
-  key.value = "sk-1"; form.fire("submit", { submitter: { value: "save" } }); await settle();
-  assert.match(err(), /boom/);
+  key.value = "sk-12345678"; form.fire("submit", { submitter: { value: "save" } }); await settle();
+  assert.match(err(), /처리하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   delete v.fail["/v1/providers/keys"];
   form.fire("submit", { submitter: { value: "save" } }); await settle();
   assert.equal(v.notes.at(-1), "키를 저장했어요.");
@@ -386,7 +387,7 @@ test("key dialog: peek, test, pick found models and save", async () => {
   for (const [outcome, re] of [["failed", /저장하지 못했어요: 알 수 없음/], ["stay", /아직 저장되지 않았어요/]]) {
     click(v.nodes.side, "키 추가"); d = dialog();
     v.outcome = outcome;
-    d.all((x) => x.placeholder === "키를 붙여 넣어요")[0].value = "sk";
+    d.all((x) => x.placeholder === "키를 붙여 넣어요")[0].value = "sk-12345678";
     d.all((x) => x.tagName === "FORM")[0].fire("submit", { submitter: { value: "save" } }); await settle(1000);
     assert.match(v.notes.at(-1), re);
   }
@@ -454,6 +455,35 @@ test("key dialog for Z.ai checks the https address; a new provider needs an addr
   v.ctx.request = async (path) => (path.startsWith("/v1/providers?") ? { providers: v.server } : { providers: { ...v.server, requests: [{ id: "q-last" }] } });
   d.all((x) => x.tagName === "FORM")[0].fire("submit", { submitter: { value: "save" } }); await settle();
   assert.equal(v.notes.at(-1), "키를 저장했어요.");
+});
+
+test("the key form names the field that is wrong, goes to it and sends nothing", async () => {
+  const v = mk();
+  await v.m.load(); v.draw();
+  const check = (d, input, value, re, good = "") => {
+    for (const press of [() => click(d, "연결 테스트"), () => d.all((x) => x.tagName === "FORM")[0].fire("submit", { submitter: { value: "save" } })]) {
+      input.value = value; input.focused = false; press();
+      assert.match(d.all((x) => x.classList.contains("form-error"))[0].textContent, re);
+      assert.equal(input.focused, true, String(re));
+    }
+    input.value = good;
+  };
+  const field = (d, p) => d.all((x) => x.placeholder === p)[0];
+  const before = v.calls.length;
+  v.m.openKeyDialog({ id: "custom", name: "C", custom: true });
+  let d = dialog();
+  for (const bad of ["주소아님", "localhost:11434/v1", "ftp://x", "http://a b", "https://"]) check(d, field(d, "http://localhost:11434/v1"), bad, /^주소는 http:\/\/나 https:\/\/로 시작하고/, "http://a");
+  check(d, field(d, "http://localhost:11434/v1"), `http://${"a".repeat(200)}`, /^주소가 너무 길어요/, "http://a");
+  check(d, field(d, "sk-…"), "a b c d e f g", /^키를 다시 확인해 주세요/, "");
+  check(d, field(d, "집 Ollama"), "우리 회사에서 함께 쓰는 아주 긴 이름의 서버예요", /^이름이 너무 길어요/, "집");
+  d.close();
+  v.pick("openai"); click(v.nodes.side, "키 추가"); d = dialog();
+  check(d, field(d, "키를 붙여 넣어요"), "short", /^키를 다시 확인해 주세요/, "sk-12345678");
+  check(d, field(d, "https://…/v1"), "주소아님", /^주소는 http/);
+  assert.equal(d.all((x) => x.tagName === "DETAILS")[0].open, true, "the folded address opens");
+  check(d, field(d, "$30"), "-1", /^월 예산은 0달러에서/);
+  d.close();
+  assert.deepEqual(v.calls.slice(before).filter(([p]) => p === "/v1/providers/keys"), []);
 });
 
 test("accounts: in-app login on this PC opens the CLI's sign-in, adds a second account and says what failed", async () => {

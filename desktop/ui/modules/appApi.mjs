@@ -1,14 +1,15 @@
 // Owns transport and API errors. Dependencies are explicit live ports, never a global scope.
+import "../failure.js"; // the words of a failed request, shared with the classic screens
 
-// A failed load in words, never the raw code: the server was not reached, or it answered
-// with an error or a shape this app cannot read (HTTP errors carry status; *_invalid is a bad shape).
-export function loadFailure(error) {
-  const code = String(error?.code || error?.message || ""), status = Number(error?.status) || 0;
-  if (code.endsWith("_invalid")) return { code, reached: true, title: "서버 답을 읽지 못했어요", text: "서버가 이 앱이 읽을 수 없는 형식으로 답했어요. 앱과 서버의 Arkism 버전을 맞춰 주세요." };
-  if (status === 401 || status === 403 || code === "access_denied") return { code, reached: true, title: "서버가 접속을 거절했어요", text: "접속 토큰이나 이 계정의 권한을 확인해 주세요." };
-  if (status >= 500) return { code, reached: true, title: "서버에 문제가 생겼어요", text: "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
-  if (status) return { code, reached: true, title: "서버가 요청을 받지 않았어요", text: "앱과 서버의 Arkism 버전이 맞지 않을 수 있어요. 둘 다 업데이트해 주세요." };
-  return { code, reached: false, title: "서버 연결이 끊겼어요", text: "" };
+export const loadFailure = globalThis.ArkismFailure.load;
+
+// No answer came: the server is stopped, the network is down, or the proxy in front of it answers in its place.
+// The message is words, because many screens print it. A refusal of the desktop shell itself keeps its own code.
+function noAnswer(error) {
+  const text = String(error?.message || error);
+  if (error?.name === "AbortError" || /^(?!server_unreachable)[a-z]+(?:_[a-z0-9]+)+(?::|$)/.test(text)) return error instanceof Error ? error : new Error(text);
+  const code = /timed? ?out|HTTP (?:504|524)$/i.test(text) ? "server_timeout" : "server_unreachable";
+  return Object.assign(new Error(globalThis.ArkismFailure.words(code)), { status: 0, code, cause: error });
 }
 
 export function createAppApi(deps) {
@@ -19,8 +20,7 @@ export function createAppApi(deps) {
   // a plain browser (development) talks to the server directly.
   /** @returns {Promise<object>} Failed requests retain HTTP status and machine code. */
   const identity = () => JSON.stringify([deps.state.server, deps.state.token, deps.state.scope, deps.state.connection?.generation]);
-  async function request(path, options = {}) {
-    const session = identity();
+  async function send(path, options) {
     let status, text = "", bytes = null;
     if (options.form) {
       // form: a multipart upload (POST /v1/files/memories/batch, the only route the app passes it to) goes as bytes, not base64 JSON
@@ -39,15 +39,25 @@ export function createAppApi(deps) {
       status = res.status;
       if (options.binary && res.ok) bytes = new Uint8Array(await res.arrayBuffer()); else text = await res.text();
     }
+    return { status, text, bytes };
+  }
+  async function request(path, options = {}) {
+    const session = identity();
+    // heard: the app's watch over the server (serverWatch.mjs) learns from every call whether it answers
+    const missed = (cause) => { const e = noAnswer(cause); if (e.cause && session === identity()) deps.heard?.(false); return e; };
+    const { status, text, bytes } = await send(path, options).catch((e) => { throw missed(e); });
     if (session !== identity()) {
       const error = new Error("api_context_changed");
       error.status = 0; error.code = "api_context_changed";
       throw error;
     }
-    const body = ((options.raw || bytes) && status >= 200 && status < 300 ? null : deps.readJSON(text)) || {};
+    const answer = (options.raw || bytes) && status >= 200 && status < 300 ? {} : deps.readJSON(text), body = answer || {};
+    if (status > 501 && !answer) throw missed(new Error(`HTTP ${status}`)); // Arkism refuses in JSON; a page of text comes from the proxy in front of it
+    deps.heard?.(true, status);
     if (status < 200 || status >= 300) {
       const error = new Error(body.code || `HTTP ${status}`);
       error.status = status; error.code = body.code || "http_error";
+      if (typeof body.detail === "string") error.detail = body.detail; // the server's own English, to pick a sentence by; never shown
       if (error.code === "zip_repair_non_text" && typeof body.entry === "string") error.entry = body.entry;
       throw error;
     }
