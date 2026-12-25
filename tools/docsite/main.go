@@ -1,4 +1,4 @@
-// Command docsite builds the static documentation site from guide/*.md:
+// Command docsite builds the static documentation site from guide/*.md and docs/guides/*.md:
 // one HTML page per guide, an index, the guide images, the Markdown sources,
 // llms.txt and llms-full.txt. It uses only goldmark, already a pinned module
 // dependency, and fails when a guide links to a file or heading that does not

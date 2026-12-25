@@ -19,11 +19,16 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// repoURL is where links to files outside guide/ point: the site only
+// guideDirs hold the guides, one page per Markdown file. A file name is used
+// once across them, because the site is flat.
+var guideDirs = []string{"guide", "docs/guides"}
+
+// repoURL is where links to files outside guideDirs point: the site only
 // carries the guides.
 const repoURL = "https://github.com/FelixBaek/arkism"
 
 type page struct {
+	dir   string // the guideDirs entry it is in
 	name  string // file name without .md
 	src   []byte
 	doc   ast.Node
@@ -81,21 +86,30 @@ func (g *githubIDs) Put(value []byte) { g.seen[string(value)]++ }
 
 // load parses every guide, then resolves and checks every link.
 func load(root string) (*site, error) {
-	files, err := filepath.Glob(filepath.Join(root, "guide", "*.md"))
-	if err != nil || len(files) == 0 {
-		return nil, fmt.Errorf("no guides under %s", filepath.Join(root, "guide"))
-	}
-	sort.Strings(files)
 	s := &site{root: root, byName: map[string]*page{}}
 	md := markdown()
-	for _, f := range files {
-		p, err := parsePage(md, f)
+	for _, dir := range guideDirs {
+		files, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(dir), "*.md"))
 		if err != nil {
 			return nil, err
 		}
-		s.pages = append(s.pages, p)
-		s.byName[p.name] = p
+		for _, f := range files {
+			p, err := parsePage(md, f)
+			if err != nil {
+				return nil, err
+			}
+			p.dir = dir
+			if other := s.byName[p.name]; other != nil {
+				return nil, fmt.Errorf("%s and %s have the same page name", other.file(), p.file())
+			}
+			s.pages = append(s.pages, p)
+			s.byName[p.name] = p
+		}
 	}
+	if len(s.pages) == 0 {
+		return nil, fmt.Errorf("no guides under %s", root)
+	}
+	sort.Slice(s.pages, func(i, j int) bool { return s.pages[i].name < s.pages[j].name })
 	for _, p := range s.pages {
 		s.relink(p)
 		var buf bytes.Buffer
@@ -106,6 +120,9 @@ func load(root string) (*site, error) {
 	}
 	return s, nil
 }
+
+// file is the page's path in the repository.
+func (p *page) file() string { return p.dir + "/" + p.name + ".md" }
 
 func parsePage(md goldmark.Markdown, file string) (*page, error) {
 	src, err := os.ReadFile(file)
@@ -193,7 +210,7 @@ func external(dest string) bool {
 }
 
 func (s *site) brokenLink(p *page, dest, why string) {
-	s.broken = append(s.broken, fmt.Sprintf("guide/%s.md: %s: %s", p.name, dest, why))
+	s.broken = append(s.broken, fmt.Sprintf("%s: %s: %s", p.file(), dest, why))
 }
 
 func (s *site) resolve(p *page, dest string) string {
@@ -210,14 +227,14 @@ func (s *site) resolve(p *page, dest string) string {
 		s.brokenLink(p, dest, "bad path")
 		return dest
 	}
-	repoPath := path.Clean(path.Join("guide", unescaped))
+	repoPath := path.Clean(path.Join(p.dir, unescaped))
 	if strings.HasPrefix(repoPath, "../") || repoPath == ".." {
 		s.brokenLink(p, dest, "outside the repository")
 		return dest
 	}
-	if name, ok := strings.CutSuffix(strings.TrimPrefix(repoPath, "guide/"), ".md"); ok && !strings.Contains(name, "/") && s.byName[name] != nil {
-		s.checkFragment(p, s.byName[name], dest, frag)
-		return withFragment(name+".html", frag)
+	if to := s.byName[strings.TrimSuffix(path.Base(repoPath), ".md")]; to != nil && to.file() == repoPath {
+		s.checkFragment(p, to, dest, frag)
+		return withFragment(to.name+".html", frag)
 	}
 	info, err := os.Stat(filepath.Join(s.root, filepath.FromSlash(repoPath)))
 	if err != nil {
@@ -249,6 +266,6 @@ func (s *site) checkFragment(from, to *page, dest, frag string) {
 	}
 	id, err := url.PathUnescape(frag)
 	if err != nil || !to.ids[strings.ToLower(id)] {
-		s.brokenLink(from, dest, "no such heading in guide/"+to.name+".md")
+		s.brokenLink(from, dest, "no such heading in "+to.file())
 	}
 }

@@ -23,20 +23,41 @@ func TestRepositoryGuidesBuildWithoutBrokenLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(s.broken) > 0 {
-		t.Fatalf("broken links in guide/*.md:\n%s", strings.Join(s.broken, "\n"))
+		t.Fatalf("broken links in the guides:\n%s", strings.Join(s.broken, "\n"))
 	}
 	out := t.TempDir()
 	if err := s.write(out); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"index.html", "llms.txt", "llms-full.txt", "style.css", ".nojekyll", "server.html", "server.md"} {
+	for _, name := range []string{"index.html", "llms.txt", "llms-full.txt", "style.css", ".nojekyll", "server.html", "server.md", "docker.html", "remote-mcp.html"} {
 		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
 			t.Error("missing", name)
 		}
 	}
 	llms, _ := os.ReadFile(filepath.Join(out, "llms.txt"))
-	if !strings.HasPrefix(string(llms), "# Arkism\n\n> ") || !strings.Contains(string(llms), "- [Server mode](server.md): ") {
+	if !strings.HasPrefix(string(llms), "# Arkism\n\n> ") || !strings.Contains(string(llms), "- [Server mode](server.md): ") ||
+		!strings.Contains(string(llms), "](docker.md): ") || !strings.Contains(string(llms), "](remote-mcp.md): ") {
 		t.Fatalf("llms.txt:\n%s", llms)
+	}
+}
+
+func TestTwoGuideFoldersShareOneFlatSite(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "guide", "a.md"), "# A\n\n[docker](../docs/guides/d.md#run)\n")
+	writeFile(t, filepath.Join(root, "docs", "guides", "d.md"), "# D\n\n## Run\n\n[a](../../guide/a.md) [gone](a.md)\n")
+	s, err := load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.byName["a"].html + s.byName["d"].html; !strings.Contains(got, `href="d.html#run"`) || !strings.Contains(got, `href="a.html"`) {
+		t.Fatalf("links:\n%s", got)
+	}
+	if len(s.broken) != 1 || s.broken[0] != "docs/guides/d.md: a.md: no such file" {
+		t.Fatalf("broken: %q", s.broken)
+	}
+	writeFile(t, filepath.Join(root, "docs", "guides", "a.md"), "# Other A\n")
+	if _, err := load(root); err == nil || !strings.Contains(err.Error(), "same page name") {
+		t.Fatalf("a repeated page name: %v", err)
 	}
 }
 

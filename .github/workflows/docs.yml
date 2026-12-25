@@ -1,6 +1,6 @@
 name: Docs site
 
-# Builds the static docs site from guide/*.md (go run ./tools/docsite) and
+# Builds the static docs site from guide/ and docs/guides/ (go run ./tools/docsite) and
 # publishes it with GitHub Pages. It does nothing until the owner turns it on:
 # enable Pages with "GitHub Actions" as the source, then set the repository
 # variable ARKISM_DOCS_PAGES to "on" (guide/development.md, "Docs site").
@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "guide/**"
+      - "docs/guides/**"
       - "tools/docsite/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
