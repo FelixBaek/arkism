@@ -191,6 +191,8 @@ func improvementErrorCode(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, errModelAnswer): // the model answered and nothing was made of it: a failure, not an unknown outcome
+		return errModelAnswer.Error()
 	case errors.Is(err, ErrUnavailable):
 		return "outcome_unknown"
 	case errors.Is(err, ErrDenied):

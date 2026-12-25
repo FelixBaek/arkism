@@ -165,7 +165,7 @@ func (a *AnthropicSkillDrafter) DraftAuthorized(ctx context.Context, token strin
 		return zero, usage, e
 	}
 	if stop != "end_turn" {
-		return zero, usage, ErrUnavailable
+		return zero, usage, errModelAnswer
 	}
 	out, e := decodeSkillDraft(in, text)
 	return out, usage, e

@@ -8602,6 +8602,16 @@
               }
             }
           },
+          "502": {
+            "description": "invalid_model_output: the model answered, but the answer was cut short or did not have the requested shape. Nothing was stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Error",
             "content": {
@@ -39578,7 +39588,7 @@
           "Management"
         ],
         "summary": "FLOW: advance one explicit improvement action",
-        "description": "Reserves action ID, request hash, actor and revision before calling the existing generation/comparison/approval/trial/apply/monitor service. Independent comparison and current permissions remain required. Agent/pipeline approval is forbidden. Observe/monitor require an existing authorized service policy; no policy is installed here. recover=true reconciles the same uncertain action with canonical receipts and never repeats generation or effects.",
+        "description": "Reserves action ID, request hash, actor and revision before calling the existing generation/comparison/approval/trial/apply/monitor service. Independent comparison and current permissions remain required. Agent/pipeline approval is forbidden. Observe/monitor require an existing authorized service policy; no policy is installed here. recover=true reconciles the same uncertain action with canonical receipts and never repeats generation or effects. A model answer that was cut short or lacks the requested shape is 502 invalid_model_output: it is stored as a failed receipt, and a new action_id can generate again.",
         "parameters": [
           {
             "in": "path",

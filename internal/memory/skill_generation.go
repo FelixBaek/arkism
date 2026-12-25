@@ -136,7 +136,7 @@ func (s *Service) draftSkill(ctx context.Context, token string, drafter SkillDra
 		if invalidSkillDraftUsage(usage, generation.Model) {
 			usage = ProviderUsage{Provider: "skill_llm", Model: generation.Model, Requests: 1}
 			if err == nil {
-				err = ErrUnavailable
+				err = errModelAnswer
 			}
 		}
 		return draft, usage, err
