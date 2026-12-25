@@ -103,6 +103,18 @@ class IsolatedFailureReportingTests(unittest.TestCase):
         self.assertIn("archive read timed out", output.getvalue())
 
 
+class HarnessPackageTests(unittest.TestCase):
+    def test_every_harness_test_runs_once_in_its_own_group(self):
+        import tempfile
+        from unittest.mock import Mock, patch
+        import ci_go_test as ci
+        names = [f"TestNative{i}" for i in range(32)]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ci, "checked", side_effect=["", "\n".join(names)]):
+            groups, serial = ci.start_groups("./cmd/memory-harness-dynamics", 3, ["-race"], False, 6, tmp, Mock())
+        self.assertEqual(serial, [])
+        self.assertEqual([g[2][2] for g in groups], [f"^({n})$" for n in names])
+
+
 class SerialDaemonPackageTests(unittest.TestCase):
     def test_all_discovered_daemon_tests_stay_in_one_deferred_batch(self):
         import tempfile
@@ -128,15 +140,16 @@ class SerialDaemonPackageTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         import ci_go_test as ci
         module = "github.com/FelixBaek/arkism"
-        packages = [module + "/cmd/memoryd", module + "/cmd/memory-principal", module + "/internal/memory", module + "/internal/host/crew"]
+        packages = [module + "/cmd/memoryd", module + "/cmd/memory-principal", module + "/cmd/memory-harness-dynamics", module + "/internal/memory", module + "/internal/host/crew"]
         pool = Mock()
         with patch.object(ci, "checked", side_effect=["\n".join(packages), module]):
             ci.start_rest(["-race"], [], False, "/tmp", pool)
         command = pool.submit.call_args.args[1]
+        self.assertNotIn(module + "/cmd/memory-harness-dynamics", command)
         self.assertNotIn(module + "/cmd/memoryd", command)
         self.assertIn(module + "/cmd/memory-principal", command)
 
-    def test_coverage_merges_the_third_package(self):
+    def test_coverage_merges_every_heavy_package(self):
         import tempfile
         from pathlib import Path
         from unittest.mock import patch
@@ -145,7 +158,7 @@ class SerialDaemonPackageTests(unittest.TestCase):
             Path(tmp, "rest.out").write_text("mode: atomic\nrest.go:1 1 1\n")
             output = Path(tmp, "merged.out")
             def checked(command):
-                self.assertEqual(next(x for x in command if x.startswith("-i=")), "-i=" + ",".join(str(Path(tmp, "cov" + str(i))) for i in range(3)))
+                self.assertEqual(next(x for x in command if x.startswith("-i=")), "-i=" + ",".join(str(Path(tmp, "cov" + str(i))) for i in range(len(ci.HEAVY))))
                 Path(tmp, "heavy.out").write_text("mode: atomic\ncmd/memoryd/main.go:1 1 1\n")
             with patch.object(ci, "checked", side_effect=checked), patch.object(ci, "COVERAGE_FILE", str(output)):
                 ci.merge_coverage(tmp)

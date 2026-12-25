@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run `go test ./...` with the slow packages split into parallel processes.
 
-internal/memory and internal/host/crew run their tests one after another (no t.Parallel) and
-take most of the CI time. Every Postgres test gets its own database, so the same compiled test
-binary can run disjoint `-test.run` groups side by side. All other packages run as one plain
+internal/memory, internal/host/crew and cmd/memory-harness-dynamics run their tests one after
+another (no t.Parallel) and take most of the CI time. Every Postgres test gets its own database
+and every harness test its own temporary tree, so the same compiled test binary can run disjoint
+`-test.run` groups side by side. As one group the harness package took 440 to 600 seconds under
+the race detector, right at the 10-minute limit of one test binary. All other packages run as one plain
 `go test` at the same time. The complete cmd/memoryd suite is deferred as one
 serial group so its publication/freshness tests retain their within-package
 execution order without competing with sibling test groups.
@@ -26,7 +28,7 @@ import sys
 import tempfile
 import time
 
-HEAVY = ["./internal/memory", "./internal/host/crew", "./cmd/memoryd"]
+HEAVY = ["./internal/memory", "./internal/host/crew", "./cmd/memoryd", "./cmd/memory-harness-dynamics"]
 # Keep daemon tests in their original within-package order, after sibling work.
 SERIAL_PACKAGES = {"./cmd/memoryd"}
 COVERAGE_FILE = "go-coverage.out"
