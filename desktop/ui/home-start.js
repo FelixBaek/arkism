@@ -45,6 +45,9 @@
     return age > 15 ? ["bad", "끊김", `서버 보고가 ${age}분째 없어요`] : null;
   }
 
+  // What 다시 연결 says: the command answers with the new result, and a failure is in that result, not an error.
+  const retryText = (setup) => setupSummary(setup)?.ok ? "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요."
+    : "다시 연결하지 못했어요. 설정 › 고급 › 진단에서 점검해 보세요.";
   function setupSummary(rec) {
     if (!rec || typeof rec !== "object") return null;
     if (rec.ok === false) return { ok: false, agents: [], backup: "", error: String(rec.error || "") };
@@ -107,8 +110,8 @@
         const retry = button("다시 연결", "small primary", null, async (e) => {
           const b = e.currentTarget;
           b.disabled = true;
-          try { G.setup = await tauri.invoke("agents_setup_retry"); notice("에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요."); }
-          catch (_) { notice("다시 연결하지 못했어요. 설정 › 고급 › 진단에서 점검해 보세요."); }
+          try { G.setup = await tauri.invoke("agents_setup_retry"); notice(retryText(G.setup)); }
+          catch (_) { notice(retryText(null)); }
           render(false);
         });
         row(list, "에이전트 연결", "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요.", ["warn", "연결 안 됨"], [retry]);
@@ -180,7 +183,7 @@
 
   // The CLI that runs 기억 추출, as every screen names it; "" before the host reports one.
   const extractorName = (tools) => (tools?.extractor?.cli ? cliName(tools.extractor.cli) : "");
-  const api = { create, extractorIssue, extractorName, setupSummary, inventoryStatus, EXTRACTOR_CODES };
+  const api = { create, extractorIssue, extractorName, setupSummary, retryText, inventoryStatus, EXTRACTOR_CODES };
   if (typeof window === "undefined" && typeof module === "object" && module.exports) module.exports = api;
   else root.ArkismHomeStart = api;
 })(typeof window === "object" ? window : globalThis);
