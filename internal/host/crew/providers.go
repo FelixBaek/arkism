@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -285,11 +284,7 @@ func agyModels() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "models")
-	env := osEnv()
-	if host.PCProxy != "" {
-		env["HTTPS_PROXY"], env["HTTP_PROXY"], env["ALL_PROXY"] = host.PCProxy, host.PCProxy, host.PCProxy
-	}
-	cmd.Env = envList(env)
+	cmd.Env = envList(host.ProxyEnv(osEnv()))
 	raw, err := cmd.Output()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) || ctx.Err() != nil {
@@ -579,13 +574,8 @@ func providerAccounts(pid, home string, refreshUsage bool) ([]any, error) {
 // cliLogin is the sign-in row of a CLI without account profiles.
 func cliLogin(row host.CLI, home string, isDefault bool) host.Obj {
 	status := "connected"
-	if login, ok := logins[row.Name]; ok && !exists(filepath.Join(home, login)) {
+	if login, ok := logins[row.Name]; ok && !exists(filepath.Join(home, login)) || row.Name == "agy" && !host.AgySignedIn(binOf(row), home) {
 		status = "missing"
-		// Antigravity on Windows keeps its sign-in outside ~/.gemini (no token file there);
-		// a CLI that has already held conversations here counts as signed in.
-		if row.Name == "agy" && runtime.GOOS == "windows" && exists(filepath.Join(home, ".gemini", "antigravity-cli", "conversations")) {
-			status = "connected"
-		}
 	}
 	account := host.Obj{{Key: "id", Value: row.Name}, {Key: "label", Value: row.Name + " CLI 로그인"},
 		{Key: "cli", Value: row.Name}, {Key: "status", Value: status}, {Key: "default", Value: isDefault}}

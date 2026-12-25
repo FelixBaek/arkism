@@ -112,6 +112,31 @@ func TestAgyModelsRunsTheCLIOnceADay(t *testing.T) {
 	eq(t, agyModels(), []string{"antigravity-old"}) // stale, and the CLI printed nothing
 }
 
+// The account row says what agy itself says: a sign-in file left behind by a sign-out is not a sign-in.
+func TestAntigravityAccountRowFollowsTheProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script CLI")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "agy")
+	os.WriteFile(exe, []byte("#!/bin/sh\n[ \"$1\" = login ] && [ ! -e \"$0.in\" ] && exit 1\nexit 0\n"), 0o755)
+	t.Setenv("ARKISM_AGY_BIN", exe)
+	writeHome(t, ".gemini/antigravity-cli/antigravity-oauth-token", "left over")
+	t.Cleanup(func() { os.RemoveAll(filepath.Join(host.Home, ".gemini", "antigravity-cli")); host.ForgetAgySignIn() })
+	status := func() any {
+		host.ForgetAgySignIn()
+		accounts, err := providerAccounts("google", host.Home, false)
+		if err != nil || len(accounts) != 1 {
+			t.Fatal(accounts, err)
+		}
+		v, _ := accounts[0].(host.Obj).Get("status")
+		return v
+	}
+	eq(t, status(), "missing")
+	os.WriteFile(exe+".in", nil, 0o600)
+	eq(t, status(), "connected")
+}
+
 type providersFake struct {
 	mu      sync.Mutex
 	items   []any

@@ -69,9 +69,10 @@ var CLIS = []CLI{
 	{"agy", regexp.MustCompile(`^antigravity-`), "ARKISM_AGY_BIN", "agy", "google", "", "", "flag", true},
 }
 
-// CLILogins is each CLI's sign-in file under the home folder (모델 설정 and 기억 추출 read it).
+// CLILogins is each CLI's sign-in file under the home folder (모델 설정 and 기억 추출 read it). agy is not in it: its file
+// says nothing (AgySignedIn).
 var CLILogins = map[string]string{"claude": ".claude/.credentials.json", "codex": ".codex/auth.json", "gemini": ".gemini/oauth_creds.json",
-	"grok": ".grok/auth.json", "agy": ".gemini/antigravity-cli/antigravity-oauth-token"}
+	"grok": ".grok/auth.json"}
 
 // Extractors are the CLIs 기억 추출 can run on, in the order it picks a signed-in one, each with the model
 // that runs when nothing is picked in 설정 › 역할별 모델: Claude's small model, or the CLI's own default.

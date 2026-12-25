@@ -33,7 +33,7 @@ func extractorState(cli string) string {
 	if row.KeyEnv != "" && os.Getenv(row.KeyEnv) != "" {
 		return "ready"
 	}
-	if login := host.CLILogins[cli]; login != "" && !exists(filepath.Join(host.Home, login)) {
+	if login := host.CLILogins[cli]; login != "" && !exists(filepath.Join(host.Home, login)) || cli == "agy" && !host.AgySignedIn(exe, host.Home) {
 		return "login_needed"
 	}
 	return "ready"

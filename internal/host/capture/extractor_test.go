@@ -154,6 +154,7 @@ func TestExtractorDefaultPicksTheSignedInCLI(t *testing.T) {
 	codex := fakeCLI(t, "codex", "exit 0\n")
 	t.Setenv("ARKISM_CODEX_BIN", filepath.Join(codex, "codex"))
 	t.Setenv("ARKISM_GEMINI_BIN", filepath.Join(home, "no-gemini"))
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(home, "no-agy"))
 	if got := extractorDefault(); got != "haiku" { // codex installed but not signed in: nothing is ready
 		t.Fatalf("no login: %q", got)
 	}
@@ -176,5 +177,36 @@ func TestExtractorDefaultPicksTheSignedInCLI(t *testing.T) {
 	}
 	if state, _ := st.Get("state"); state != "ready" {
 		t.Fatal(st)
+	}
+}
+
+// Antigravity's sign-in file stays behind after a sign-out: only the program's own answer counts.
+func TestExtractorStateAsksAntigravity(t *testing.T) {
+	home := t.TempDir()
+	oldHome, oldState := host.Home, host.AgentsState
+	t.Cleanup(func() { host.Home, host.AgentsState = oldHome, oldState })
+	host.Home, host.AgentsState = home, filepath.Join(home, "state")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(home, "no-agy"))
+	if got := extractorState("agy"); got != "missing" {
+		t.Fatal(got)
+	}
+	dir := fakeCLI(t, "agy", `[ "$1" = login ] && [ ! -e "$0.in" ] && exit 1; exit 0`+"\n")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(dir, "agy"))
+	token := filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified")
+	if err := os.MkdirAll(filepath.Dir(token), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(token, []byte("left over"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := extractorState("agy"); got != "login_needed" {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agy.in"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	host.ForgetAgySignIn()
+	if got := extractorState("agy"); got != "ready" {
+		t.Fatal(got)
 	}
 }
