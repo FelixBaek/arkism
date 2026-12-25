@@ -48,12 +48,13 @@ test("captureMessages sends a transcript once, appending to the session document
 });
 
 test("tools recall approved memories and propose candidates", { skip }, async () => {
-  const { calls, client } = fake([hits, { items: [] }, { candidate_ids: ["c1"] }]);
+  const { calls, client } = fake([hits, { items: [] }, { items: [{ status: "candidate", reason: "review_required" }] }, { items: [{ status: "rejected", reason: "secret_detected" }] }]);
   const tools = adapter!.arkismTools(client, scope);
   const opts = { toolCallId: "t", messages: [] } as never;
   assert.equal(await tools.recall_memory.execute!({ query: "deploy" }, opts), `${RECALL_HEADER}\n- [procedural] Run staging first`);
   assert.equal(await tools.recall_memory.execute!({ query: "none" }, opts), "No matching memories.");
   assert.match(String(await tools.remember.execute!({ text: "Uses pnpm" }, opts)), /candidate/);
+  assert.match(String(await tools.remember.execute!({ text: "a secret" }, opts)), /Not saved.*secret_detected/);
   const capture = calls[2].body as { event: { type: string; origin_product: string }; claims: Array<{ text: string }> };
   assert.deepEqual([calls[2].url, capture.event.type, capture.event.origin_product, capture.claims[0].text],
     ["http://x/v1/capture", "explicit_remember", "ai-sdk-adapter", "Uses pnpm"]);

@@ -24,6 +24,8 @@ except ImportError:
 
 HITS = {"items": [{"id": "m1", "kind": "procedural", "text": "Run staging first", "score": 0.9, "created_at": "2026-01-02T03:04:05Z"},
                   {"id": "m2", "kind": "semantic", "text": "Uses pnpm", "score": 0.5}, {"kind": "semantic"}]}
+SAVED = {"items": [{"status": "candidate", "reason": "review_required", "candidate_id": "c1"}]}
+REFUSED = {"items": [{"status": "rejected", "reason": "secret_detected"}]}
 RECORD = {"id": "m1", "status": "active", "kind": "procedural", "text": "Run staging first",
           "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-03T03:04:05Z"}
 
@@ -67,7 +69,7 @@ class LanggraphStoreTest(unittest.TestCase):
             store.get(("memories",), "m1")
 
     def test_put_proposes_a_candidate_and_delete_is_refused(self):
-        server, store = self.serve([(200, {"candidate_ids": ["c1"]})])
+        server, store = self.serve([(200, SAVED)])
         store.put(("memories", "u1"), "package-manager", {"text": "Uses pnpm", "extra": 1})
         store.put(("memories", "u1"), "style", {"tone": "short", "lang": "en"})
         bodies = [c[3] for c in server.calls]
@@ -78,15 +80,25 @@ class LanggraphStoreTest(unittest.TestCase):
             store.delete(("memories", "u1"), "package-manager")
         self.assertEqual(len(server.calls), 2)
 
+    def test_a_refused_put_is_logged_or_raised(self):
+        server, store = self.serve([(200, REFUSED)])
+        with self.assertLogs("arkism_langgraph", "WARNING") as logs:
+            store.put(("m",), "k", {"text": "a secret"})
+        self.assertIn("secret_detected", logs.output[0])
+        self.assertNotIn("a secret", logs.output[0])
+        strict = arkism_langgraph.ArkismStore(ArkismClient(server.url), SCOPE, strict=True)
+        with self.assertRaisesRegex(ValueError, "secret_detected"):
+            strict.put(("m",), "k", {"text": "a secret"})
+
     def test_async_and_batch(self):
-        server, store = self.serve([(200, HITS), (200, {"candidate_ids": ["c1"]})])
+        server, store = self.serve([(200, HITS), (200, SAVED)])
         got = asyncio.run(store.asearch(("m",), query="deploy", limit=1))
         self.assertEqual([i.key for i in got], ["m1"])
         self.assertIsNone(asyncio.run(store.aput(("m",), "k", {"text": "Uses pnpm"})))
         self.assertEqual([c[1] for c in server.calls], ["/v1/search", "/v1/capture"])
 
     def test_graph_node_uses_the_store(self):
-        server, store = self.serve([(200, HITS), (200, {"candidate_ids": ["c1"]})])
+        server, store = self.serve([(200, HITS), (200, SAVED)])
 
         def answer(state: State, runtime: Runtime):
             memories = runtime.store.search(("memories",), query=state["question"], limit=1)

@@ -18,6 +18,8 @@ try:
 except ImportError:
     arkism_langchain = None
 
+SAVED = {"items": [{"status": "candidate", "reason": "review_required", "candidate_id": "c1"}]}
+REFUSED = {"items": [{"status": "rejected", "reason": "secret_detected"}]}
 HITS = {"items": [{"id": "m1", "kind": "procedural", "text": "Run staging first", "score": 0.9}, {"kind": "semantic"}]}
 
 
@@ -50,12 +52,15 @@ class LangchainAdapterTest(unittest.TestCase):
             {"content": "human: I prefer pnpm\nai: Noted.", "context": "agent conversation", "document_id": "s1", "update_mode": "append"}]}))
 
     def test_tools(self):
-        server, client = self.serve([HITS, {"items": []}, {"candidate_ids": ["c1"]}])
+        server, client = self.serve([HITS, {"items": []}, SAVED, REFUSED])
         recall, remember = arkism_langchain.memory_tools(client, SCOPE)
         self.assertEqual((recall.name, remember.name), ("recall_memory", "remember"))
         self.assertEqual(recall.invoke({"query": "deploy"}), RECALL_HEADER + "\n- [procedural] Run staging first")
         self.assertEqual(recall.invoke({"query": "none"}), "No matching memories.")
         self.assertIn("candidate", remember.invoke({"text": "Uses pnpm"}))
+        refused = remember.invoke({"text": "Uses pnpm"})
+        self.assertIn("Not saved", refused)
+        self.assertIn("secret_detected", refused)
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
                          ("/v1/capture", "explicit_remember", "langchain-adapter", "Uses pnpm"))

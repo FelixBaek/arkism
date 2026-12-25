@@ -13,13 +13,16 @@ Arkism is a reviewed memory, not a key-value table, so the store keeps its rules
 import asyncio
 import datetime
 import json
+import logging
 
-from arkism_client import ArkismError
+from arkism_client import ArkismError, remember_message
 from langgraph.store.base import BaseStore, GetOp, Item, ListNamespacesOp, PutOp, SearchItem, SearchOp
 
 __all__ = ["ArkismStore"]
 
+log = logging.getLogger("arkism_langgraph")
 _USABLE = ("approved", "active")
+_KEPT = ("accepted", "candidate", "merged")
 
 
 def _when(value):
@@ -45,12 +48,13 @@ def _claim_text(value):
 
 class ArkismStore(BaseStore):
     """A BaseStore over one Arkism scope. Namespaces are labels the graph chooses; Arkism keeps every memory
-    in the scope given here, and results carry the namespace that was asked for."""
+    in the scope given here, and results carry the namespace that was asked for. A value Arkism refuses is
+    logged; strict=True raises ValueError instead."""
 
     supports_ttl = False
 
-    def __init__(self, client, scope, origin="langgraph-adapter"):
-        self.client, self.scope, self.origin = client, scope, origin
+    def __init__(self, client, scope, origin="langgraph-adapter", strict=False):
+        self.client, self.scope, self.origin, self.strict = client, scope, origin, strict
 
     def batch(self, ops):
         return [self._run(op) for op in ops]
@@ -94,5 +98,10 @@ class ArkismStore(BaseStore):
     def _put(self, op):
         if op.value is None:
             raise NotImplementedError("Arkism memories are not deleted by agents; a person retires them in Arkism.")
-        self.client.remember(self.scope, _claim_text(op.value), subject=op.key or "memory", origin=self.origin)
+        result = self.client.remember(self.scope, _claim_text(op.value), subject=op.key or "memory", origin=self.origin)
+        if [i for i in (result or {}).get("items") or [] if i.get("status") in _KEPT]:
+            return None
+        if self.strict:
+            raise ValueError("put %r: %s" % (op.key, remember_message(result)))
+        log.warning("put %r: %s", op.key, remember_message(result))
         return None

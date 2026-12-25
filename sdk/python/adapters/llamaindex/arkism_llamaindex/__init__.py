@@ -61,8 +61,7 @@ def memory_tools(client, scope, limit=8):
         return client.recall_text(scope, query, limit=limit) or "No matching memories."
 
     def remember(text: str) -> str:
-        client.remember(scope, text, origin="llamaindex-adapter")
-        return "Saved as a candidate; it is used once the review activates it."
+        return client.remember_text(scope, text, origin="llamaindex-adapter")
 
     return [
         FunctionTool.from_defaults(recall_memory, name="recall_memory", description=(

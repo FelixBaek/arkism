@@ -1,7 +1,7 @@
 // Offline tests of the generated client: a fake fetch stands in for the server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ArkismClient, ArkismError, RECALL_HEADER, retryAfterMs } from "../src/index.ts";
+import { ArkismClient, ArkismError, RECALL_HEADER, rememberMessage, retryAfterMs } from "../src/index.ts";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
@@ -80,6 +80,24 @@ test("recall, reflect and remember send the documented bodies", async () => {
   assert.equal(capture.event.session_id, "s1");
   assert.ok(!Number.isNaN(Date.parse(capture.event.occurred_at)));
   assert.deepEqual([capture.claims[0].kind, capture.claims[0].text, capture.claims[0].basis], ["procedural", "Run staging first", "inferred"]);
+});
+
+test("a token is trimmed, and a bad one is refused without being repeated", async () => {
+  const { calls, fetchFn } = fake([{ status: 200, body: {} }]);
+  await new ArkismClient({ baseUrl: "http://x", token: "secret-token\r\n", fetch: fetchFn }).request("GET", "/v1/ping");
+  assert.equal(calls[0].headers.Authorization, "Bearer secret-token");
+  for (const token of ["secret\ntoken", "secret token", "secret\u00e9"]) {
+    assert.throws(() => new ArkismClient({ baseUrl: "http://x", token }), (e: Error) => e instanceof TypeError && !e.message.includes("secret"));
+  }
+});
+
+test("rememberText reports whether the claim was saved", async () => {
+  const { fetchFn } = fake([{ status: 200, body: { items: [{ status: "rejected", reason: "secret_detected" }] } }]);
+  assert.equal(await new ArkismClient({ baseUrl: "http://x", fetch: fetchFn }).rememberText(scope, "x"), "Not saved: Arkism refused it (secret_detected).");
+  for (const [status, start] of [["accepted", /^Saved;/], ["candidate", /^Saved as a candidate/], ["merged", /^Nothing new was saved/]] as const) {
+    assert.match(rememberMessage({ items: [{ status, reason: "r" }] }), start);
+  }
+  for (const empty of [undefined, {}, { items: [] }]) assert.match(rememberMessage(empty), /^Not saved/);
 });
 
 test("recallText formats approved hits; captureText queues one ingest item", async () => {

@@ -25,6 +25,8 @@ try:
 except ImportError:
     arkism_crewai = None
 
+SAVED = {"items": [{"status": "candidate", "reason": "review_required", "candidate_id": "c1"}]}
+REFUSED = {"items": [{"status": "rejected", "reason": "secret_detected"}]}
 HITS = {"items": [{"id": "m1", "kind": "procedural", "text": "Run staging first", "score": 0.9}, {"kind": "semantic"}]}
 RECALLED = RECALL_HEADER + "\n- [procedural] Run staging first"
 
@@ -59,13 +61,16 @@ class CrewAIAdapterTest(unittest.TestCase):
         return server, ArkismClient(server.url)
 
     def test_tools(self):
-        server, client = self.serve([HITS, {"items": []}, {"candidate_ids": ["c1"]}])
+        server, client = self.serve([HITS, {"items": []}, SAVED, REFUSED])
         recall, remember = arkism_crewai.memory_tools(client, SCOPE, limit=3)
         self.assertEqual((recall.name, remember.name), ("recall_memory", "remember"))
         self.assertEqual(recall.run(query="deploy"), RECALLED)
         self.assertEqual(server.calls[0][1:4:2], ("/v1/search", {"limit": 3, "scope": SCOPE, "query": "deploy"}))
         self.assertEqual(recall.run(query="none"), "No matching memories.")
         self.assertIn("candidate", remember.run(text="Uses pnpm"))
+        refused = remember.run(text="Uses pnpm")
+        self.assertIn("Not saved", refused)
+        self.assertIn("secret_detected", refused)
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
                          ("/v1/capture", "explicit_remember", "crewai-adapter", "Uses pnpm"))

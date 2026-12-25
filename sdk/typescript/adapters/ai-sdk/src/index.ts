@@ -67,10 +67,7 @@ export function arkismTools(client: ArkismClient, scope: Scope, options: MemoryO
       inputSchema: jsonSchema<{ text: string }>({
         type: "object", properties: { text: { type: "string", description: "One self-contained statement" } }, required: ["text"], additionalProperties: false,
       }),
-      execute: async ({ text }) => {
-        await client.remember(scope, text, { origin: "ai-sdk-adapter" });
-        return "Saved as a candidate; it is used once the review activates it.";
-      },
+      execute: ({ text }) => client.rememberText(scope, text, { origin: "ai-sdk-adapter" }),
     }),
   };
 }
