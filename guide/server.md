@@ -135,6 +135,29 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    go run ./cmd/memoryd --worker    # embedding and index worker (needs MEMORY_EMBEDDER)
    ```
 
+5. Delete old access records once a day. The server writes one for each request and
+   cannot delete them, because only the `arkism_init` role may. Without this step the
+   database keeps growing. On a server with systemd, put `memoryd` in place, keep that
+   connection in a file that only root can read, and turn on the timer:
+
+   ```bash
+   go build -o memoryd ./cmd/memoryd        # not needed when /srv/arkism/bin has it
+   sudo install -D -m 755 memoryd /srv/arkism/bin/memoryd
+   sudo install -d /srv/arkism/config
+   printf 'MEMORY_DATABASE_URL=%s\n' 'postgres://arkism_init:PASSWORD@127.0.0.1:5432/arkism?sslmode=disable' \
+     | sudo install -m 600 /dev/stdin /srv/arkism/config/arkism-init.env
+   sudo cp deploy/systemd/arkism-audit-retention.* /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now arkism-audit-retention.timer
+   sudo systemctl start arkism-audit-retention.service      # the first run, now
+   journalctl -u arkism-audit-retention.service -n 5        # how many records it deleted
+   ```
+
+   Records are kept for 30 days. For another time add `MEMORY_AUDIT_RETENTION_DAYS`,
+   `ARKISM_LLM_TRACE_RETENTION_DAYS` or `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` (a number
+   of days, `0` keeps them all) to the same file. Without systemd, let your scheduler run
+   `memoryd --audit-expiry execute` with that connection; `preview` only counts.
+
 `/healthz` says the process is alive. `/readyz` says the schema, extensions and indexes are ready. Indexes are never created at startup.
 
 ## Use Supabase Cloud as the database
@@ -403,14 +426,8 @@ wiki. What a person approves and how is described in
    | `ARKISM_OTLP_METRICS_ENDPOINT`, `ARKISM_OTLP_METRICS_INTERVAL` | Metrics export (see [Metrics](#metrics)). Off by default |
    | `ARKISM_PROMETHEUS`, `ARKISM_PROMETHEUS_TOKEN` | `GET /metrics/prometheus` (see [Metrics](#metrics)). Off by default |
    | `ARKISM_LLM_TRACE_OPERATIONS`, `ARKISM_LLM_TRACE_EXCLUDE_OPERATIONS` | Which model call operations get a trace row (see [Model call traces](#model-call-traces)). Empty records all |
-   | `MEMORY_AUDIT_RETENTION_DAYS` | Days access records (audit events) are kept by `memoryd --audit-expiry execute` (default `30`, `0` keeps them all). The Docker install and the desktop app run it once a day; on a server installed by hand, enable a daily timer (`deploy/systemd/arkism-audit-retention.*`), or the database keeps growing |
-   | `ARKISM_LLM_TRACE_RETENTION_DAYS` | Days model call traces are kept by `memoryd --audit-expiry execute` (default `30`) |
-   | `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | The same for recall traces, which hold the search questions (default `30`). `0` keeps them, here and in the two other retention settings |
-   | `MEMORY_MODEL_BUDGET_POLICY` | One line of JSON with a spending limit for service principals in one space (see `ModelBudgetPolicy` in `internal/memory/model_budget.go`). Unset means no limit of this kind |
-   | `MEMORY_PRICING_REVISION` | A label for your price list. Required as soon as `SKILL_LLM_INPUT_USD_PER_MILLION_TOKENS`, `SKILL_LLM_OUTPUT_USD_PER_MILLION_TOKENS` or `JEV_USD_PER_REQUEST` is set |
-   | `ARKISM_RANK_SIGNAL` | `off` makes recall ranking ignore which memories were judged useful before |
-   | `ARKISM_SKILL_JUDGE`, `ARKISM_MODEL_JUDGE` | Who picks the skill and the model when a space does not choose: `fixed` (rules, or the fixed model), `clef` or `jev`. Unset takes the first one that is set up |
-   | `ARKISM_ROUTING_PICKER_URL`, `ARKISM_ROUTING_PICKER_MODEL`, `ARKISM_ROUTING_PICKER_KEY` | Your own chat model picks the model for each request instead. URL and model are both needed |
+   | `MEMORY_AUDIT_RETENTION_DAYS` | Days access records (audit events) are kept by `memoryd --audit-expiry execute` (default `30`, `0` keeps them all). The Docker install and the desktop app run it once a day; on a server [installed by hand](#install-by-hand) turn on the timer of step 5, or the database keeps growing |
+   | `ARKISM_LLM_TRACE_RETENTION_DAYS`, `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` | Days model call traces and search traces are kept by the same command (default `30`, `0` keeps them all) |
    | `MEMORY_AUDIT_EXPIRY_BATCH` | Rows one `memoryd --audit-expiry execute` delete statement removes, each in its own transaction (default `50000`, at most `500000`). The run has no overall time limit; an interrupted run resumes where it stopped when started again |
    | `ARKISM_RECALL_GRAPH` | `1` adds the relations-graph recall lane. Off by default |
    | `ARKISM_RECALL_LANE_WEIGHTS` | Server default fusion weight per recall lane, e.g. `graph=2,temporal=4` (lanes `exact keyword vector relation temporal graph causal semantic`, weights 0.25-8; entries it cannot read are skipped). A space's `recall_lane_weights` and a request's `lane_weights` lay over it. Unset keeps every lane at 1, so recall order does not change |
@@ -1478,7 +1495,8 @@ Schedule these too when you use the feature:
 
 | Command | Interval | For |
 | --- | --- | --- |
-| `memoryd --audit-expiry execute` | daily | removing old access records (`deploy/systemd/arkism-audit-retention.*`) |
+| `memoryd --audit-expiry execute` | daily | removing old access records: the timer of step 5 in [Install by hand](#install-by-hand) |
+| `memory-principal --principal worker --renew-token-file …` | daily | replacing the worker token [before it ends](principal-tokens.md#one-command-for-a-token-file) |
 | `arkism expire-candidates --workspace-id … --project-id … --retention-days 14 --execute` | hourly | dropping candidates nobody reviewed; the token comes from `MEMORY_API_TOKEN`, else from the file `ARKISM_TOKEN_FILE` names |
 | `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server |
 | `arkism skill-gitops push` and `arkism skill-gitops pull` | 10 minutes | keeping skills in a Git repository (`ARKISM_SKILLS_REPO`) |

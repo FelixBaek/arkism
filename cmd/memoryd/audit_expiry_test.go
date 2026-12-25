@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -109,5 +110,42 @@ func TestRetentionBatchReadsEnvironment(t *testing.T) {
 		if _, err := retentionBatch(); !errors.As(err, &usage) || !strings.Contains(daemonFailureMessage(err), "MEMORY_AUDIT_EXPIRY_BATCH") {
 			t.Fatal(raw, err)
 		}
+	}
+}
+
+// The timer for a server installed by hand starts a command this program takes, and the guide names every file
+// that its owner has to write or copy.
+func TestAuditRetentionUnitRunsAsTheGuideInstallsIt(t *testing.T) {
+	read := func(path string) string {
+		raw, err := os.ReadFile("../../" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	const name = "deploy/systemd/arkism-audit-retention"
+	guide, ran := read("guide/server.md"), 0
+	for line := range strings.Lines(read(name+".service") + read(name+".timer")) {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+		switch key {
+		case "EnvironmentFile":
+			if !strings.HasPrefix(value, "-") && !strings.Contains(guide, value) {
+				t.Errorf("the guide does not say how to write %s", value)
+			}
+		case "ExecStart":
+			ran++
+			program, args, _ := strings.Cut(value, " ")
+			if !strings.Contains(guide, program) {
+				t.Errorf("the guide does not install %s", program)
+			}
+			addr, dials := fakeDatabase(t)
+			_, code := runDaemon(t, map[string]string{"MEMORY_DATABASE_URL": "postgres://arkism_init@" + addr.String() + "/arkism?sslmode=disable&connect_timeout=2"}, strings.Fields(args)...)
+			if code == 0 || dials.Load() == 0 {
+				t.Errorf("%s did not reach the database: exit %d", value, code)
+			}
+		}
+	}
+	if ran != 1 || !strings.Contains(guide, name+".* /etc/systemd/system/") {
+		t.Error("units:", ran, "or the guide does not copy them")
 	}
 }
