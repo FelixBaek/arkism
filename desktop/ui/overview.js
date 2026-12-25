@@ -137,7 +137,7 @@ window.ArkismOverview = (ctx) => {
         step: tidy ? `대기 ${num(tidy)}` : "확인 끝", row: new Array(24).fill(""), counts: new Array(24).fill(0), open: () => go("memories", "idle") },
       { key: "dream", group: "dream", label: "정리하는 중", tone: "n",
         big: `${num(nProp)}건`, bigSub: "정리 제안", small: nProp ? ago(latest(proposals)) : "—", smallSub: "마지막 제안",
-        step: nProp ? `제안 ${num(nProp)}` : "제안 없음", row: row(proposals, "n"), counts: slots(proposals), open: () => go("memories", "merge") },
+        step: nProp ? `제안 ${num(nProp)}` : "제안 없음", row: row(proposals, "n"), counts: slots(proposals), open: () => go("memories", "proposals") },
       { key: "review", group: "approve", label: "새 기억 확인", tone: nWait ? "a" : "n",
         big: `${waitText}건`, bigSub: "대기 중", small: oldest ? (days ? `${days}일` : ago(oldest)) : "—", smallSub: "제일 오래된 것",
         step: `${waitText}건`, row: waitRow, counts: slots(fresh.map((m) => time(m.created_at))), open: () => go("memories", "candidate") }
