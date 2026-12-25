@@ -111,11 +111,11 @@ Before an upgrade, run your backup script once more and see that a new archive a
 
 ### Restore
 
-A restore makes a **new** database and a new file folder; the old ones stay as they are. Keep every writer (API, worker, timers) stopped until step 6. You need the Arkism version that made the backup or a newer one, `psql` and `pg_restore` of PostgreSQL 17 or newer, and a copy of this repository: run the commands in its folder. An automated test runs them as they stand here.
+A restore makes a **new** database and a new file folder; the old ones stay as they are. Keep every writer (API, worker, timers) stopped until step 6. You need the Arkism version that made the backup or a newer one, `psql` and `pg_restore` of PostgreSQL 17 or newer, and a copy of this repository: run the commands in its folder. An automated test runs them as they stand here. For the Docker stack there is a way of its own: [Restore into Docker](#restore-into-docker).
 
 A backup brings back everything that was deleted after it was taken. If the old database still exists, keep it at least until step 4, which reads from it what to delete again.
 
-Set these values first, with your own passwords. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
+Set these values first, with your own passwords. `NEW_DATABASE` must be a name that the old server did not use for its database. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
 
 ```bash
 export ADMIN_DATABASE_URL='postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable'
@@ -222,3 +222,63 @@ names the next command: `--adopt-restored-blobs --restored-dump` for a file
 directory bound to another database, `--adopt-restored-blobs` for a written but
 unadopted manifest, `--recovery-write-gate resume` for paused writes, and
 `--release-restore-review` for a pending review.
+
+### Restore into Docker
+
+This puts an archive of [Back up a server in Docker](#back-up-a-server-in-docker) into a new stack. You need this repository in the version that made the backup or a newer one, with a `deploy/docker/.env`, and `openssl`. Work in a folder outside the repository that holds the archive (`X.cms`), `secrets.tar` and the two key files. In every block, a command that fails stops the ones after it: go on only when a block has ended without an error. First name the compose file of your copy of the repository. If the server is open to the internet, also run `export COMPOSE_PROFILES=public` (or `tunnel`), and at the very end `docker compose up -d`, which starts that service too. The `Docker server` check runs these commands as they stand here.
+
+```bash
+umask 077
+export COMPOSE_FILE="$HOME/arkism/deploy/docker/compose.yaml"
+docker compose build
+```
+
+1. Only where the old stack still exists: save the list of what was deleted since the backup, stop the stack, and give the new one a name of its own. The old data stays as it is. If the old stack is on another computer, run the block above and the first two commands there, and copy `deleted.json`. If the old database no longer starts, there is no list: run only the last two commands.
+
+   ```bash
+   docker compose up -d --wait --wait-timeout 1200 db embed &&
+   docker compose run --rm -T --no-deps api memoryd --export-recovery-snapshot > deleted.json &&
+   docker compose stop &&
+   printf '\nCOMPOSE_PROJECT_NAME=arkism-restored\n' >> "$(dirname "$COMPOSE_FILE")/.env"
+   ```
+
+2. Unpack the archive, and put the keys and tokens into the new stack:
+
+   ```bash
+   docker run --rm --entrypoint cat arkism-server /usr/local/bin/arkism > arkism && chmod +x arkism &&
+   ./arkism backup-archive decrypt --cert backup-recipient.pem --key backup-recipient.key --input X.cms --output bundle.zip &&
+   ./arkism backup-bundle extract --input bundle.zip --output restore &&
+   docker compose up -d --wait --wait-timeout 1200 db embed &&
+   docker compose run --rm -T --no-deps --entrypoint tar api -C /var/lib/arkism -xkf - < secrets.tar
+   ```
+
+3. Load the database and the files, as steps 2 and 3 of [Restore](#restore) do:
+
+   ```bash
+   docker compose run --rm --no-deps setup roles &&
+   docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U arkism_init -d arkism \
+     -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON TABLES FROM arkism_app" \
+     -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON SEQUENCES FROM arkism_app" &&
+   docker compose exec -T db pg_restore --exit-on-error --single-transaction --no-owner -n arkism -U arkism_init -d arkism < restore/database.archive &&
+   docker compose run --rm --no-deps setup &&
+   tar -C restore/files -cf - . | docker compose run --rm -T --no-deps --entrypoint tar api -C /var/lib/arkism/blobs -xkf - &&
+   docker compose run --rm --no-deps api memoryd --adopt-restored-blobs &&
+   docker compose run --rm --no-deps api memoryd --check-indexes
+   ```
+
+4. Delete again what was deleted after the backup. Skip this without `deleted.json`. Step 4 of [Restore](#restore) says what the list does not hold, and what an error means.
+
+   ```bash
+   docker compose run --rm -T --no-deps --entrypoint sh api -c '
+     arkism-entrypoint memoryd --recovery --listen 127.0.0.1:8092 &
+     arkism replay-deletions --input /dev/stdin --url http://127.0.0.1:8092 --token-file secrets/owner.token --execute' < deleted.json
+   ```
+
+5. Open the server:
+
+   ```bash
+   docker compose run --rm --no-deps api memoryd --release-restore-review &&
+   docker compose up -d --wait --wait-timeout 1200 api worker retention mcp
+   ```
+
+The server answers at the same address with the same tokens. After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good.
