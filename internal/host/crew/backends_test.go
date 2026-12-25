@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FelixBaek/arkism/internal/host"
 	"github.com/FelixBaek/arkism/internal/httpguard"
 )
 
@@ -535,6 +536,67 @@ func TestTryAgentOnBackend(t *testing.T) {
 	}
 	if run := assistRun(map[string]any{"id": "x", "crew_assist": map[string]any{"status": "running", "trace": map[string]any{"task_id": "t-11"}}}, nil); run["resume"] != "1" || run["task_id"] != "t-11" {
 		t.Fatal(run)
+	}
+}
+
+// An expert asked over a connection takes its skills along, as a workflow step does, but not the ones switched off.
+func TestExpertOnABackendTakesItsSkillsAlong(t *testing.T) {
+	backendEnv(t)
+	f := newFakeRunner(t, "status", "tool_restriction", "instructions")
+	f.start = func(w http.ResponseWriter, _ map[string]any) {
+		reply(w, 202, map[string]any{"task_id": "t-12", "status": "accepted"})
+	}
+	f.status = func(w http.ResponseWriter, id string) {
+		reply(w, 200, map[string]any{"task_id": id, "status": "succeeded", "result": map[string]any{"text": "답"}})
+	}
+	addFake(t, f, "mine", false, false)
+	skills := []any{"agent/brief", "agent/old", "agent/cite@3"}
+	patch(t, &runnerCall, func(path string, _ any, _ time.Duration) (map[string]any, error) {
+		if strings.HasPrefix(path, "/v1/crew/resolve") {
+			return map[string]any{"item": map[string]any{"id": "e1", "crew": map[string]any{"type": "agent", "role": "작가", "backend": "mine",
+				"skills": skills, "skills_off": []any{"agent/old"}}}}, nil
+		}
+		return map[string]any{}, nil
+	})
+	var refs []string
+	var hubErr error
+	patch(t, &resolveSkills, func(r []string) ([]map[string]any, error) {
+		refs = r
+		out := make([]map[string]any, len(r))
+		for i, ref := range r {
+			out[i] = map[string]any{"name": ref, "instructions": "본문 " + ref}
+		}
+		return out, hubErr
+	})
+	ask := func(id string, assist map[string]any) (sent []string) { // what the trace says went along
+		t.Helper()
+		res, err := tryAgent(map[string]any{"id": id, "crew_assist": assist}, map[string]any{"expert": "@writer", "prompt": "써 줘"}, runNode)
+		if err != nil || res["status"] != "done" || res["output"] != "답" {
+			t.Fatal(res, err)
+		}
+		v, _ := res["trace"].(host.Obj).Get("context")
+		return v.([]string)
+	}
+	fresh := map[string]any{"kind": "try", "status": "pending"}
+	sent := ask("assist-4", fresh)
+	eq(t, refs, []string{"agent/brief@latest-approved", "agent/cite@3"})
+	if docs := sOr(f.starts[0]["skill_documents"]); !strings.Contains(docs, "본문 agent/brief") || !strings.Contains(docs, "본문 agent/cite@3") {
+		t.Fatal("the runner got no skills:", f.starts[0])
+	}
+	eq(t, sent, []string{"instructions", "skill:agent/brief", "skill:agent/cite@3"})
+
+	// After a restart the task is only asked about: a skill that cannot be read now must not lose its answer.
+	hubErr = errors.New("hub down")
+	sent = ask("assist-4", map[string]any{"kind": "try", "status": "running", "trace": map[string]any{"backend": "mine", "task_id": "t-12"}})
+	eq(t, sent, []string{"instructions", "skill:agent/brief", "skill:agent/cite@3"})
+
+	// The server refuses an answer whose trace is over its limits, so the names past them stay out.
+	hubErr, skills = nil, []any{"agent/한글"}
+	for i := range 40 {
+		skills = append(skills, fmt.Sprintf("agent/s%d", i))
+	}
+	if sent = ask("assist-5", fresh); len(refs) != 41 || len(sent) != 32 || sent[1] != "skill:agent/s0" {
+		t.Fatal(len(refs), sent)
 	}
 }
 
