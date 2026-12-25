@@ -5,6 +5,7 @@ package memory
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -49,7 +50,7 @@ func TestSpaceStreamBundleCarriesPartsAndHistoryWithoutText(t *testing.T) {
 		t.Fatalf("bundle parts wrong:\n%s", bundle)
 	}
 	m, _, err := parseSpaceBundle(bundle)
-	if err != nil || m.FormatVersion != 2 || m.Sections[0].Name != colMemories || m.Sections[len(m.Sections)-1].Name != colLLMRequests {
+	if err != nil || m.FormatVersion != spaceBundleVersion || m.Sections[0].Name != colMemories || m.Sections[len(m.Sections)-1].Name != colLLMRequests {
 		t.Fatalf("manifest = %+v %v", m, err)
 	}
 	// A cut transfer has no trailer; an appended line after it is refused too.
@@ -176,16 +177,21 @@ func TestSpaceImportAsTemplateKeepsOnlySettingsAndDefinitions(t *testing.T) {
 func TestSpaceStreamHTTPRoutes(t *testing.T) {
 	f, _ := spaceHistoryFixture(t)
 	bundle := exportBundle(t, f, scopeA, SpaceExportInput{})
-	req := httptest.NewRequest("POST", "/v1/spaces/ws-a/proj-b/import?import_as=candidate", strings.NewReader(bundle))
-	req.Header.Set("Authorization", "Bearer "+f.human)
-	req.Header.Set("Content-Type", "application/x-ndjson")
-	w := httptest.NewRecorder()
-	Handler(f.svc).ServeHTTP(w, req)
-	var job SpaceJobView
-	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Kind != spaceJobImport {
-		t.Fatalf("ndjson import = %d %s", w.Code, w.Body.String())
+	var req *http.Request
+	var w *httptest.ResponseRecorder
+	// The bundle itself as the body: by its content type, or by raw=true from a client that cannot set one.
+	for query, contentType := range map[string]string{"import_as=candidate": "application/x-ndjson", "import_as=candidate&raw=true": "application/json"} {
+		req = httptest.NewRequest("POST", "/v1/spaces/ws-a/proj-b/import?"+query, strings.NewReader(bundle))
+		req.Header.Set("Authorization", "Bearer "+f.human)
+		req.Header.Set("Content-Type", contentType)
+		w = httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, req)
+		var job SpaceJobView
+		if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Kind != spaceJobImport {
+			t.Fatalf("%s import as %s = %d %s", query, contentType, w.Code, w.Body.String())
+		}
+		waitSpaceJob(t, f, scopeB, job.ID)
 	}
-	waitSpaceJob(t, f, scopeB, job.ID)
 	exp, err := f.svc.ExportSpace(testCtx, f.human, scopeA, SpaceExportInput{})
 	if err != nil {
 		t.Fatal(err)

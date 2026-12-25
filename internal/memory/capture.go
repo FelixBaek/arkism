@@ -96,8 +96,10 @@ type CaptureClaim struct {
 	Tags     []string          `json:"tags,omitempty"`
 	Metadata map[string]string `json:"metadata,omitempty"`
 	occurred *RecallTimeWindow
-	// effectiveAt and expiresAt are the times a space bundle recorded for the memory; only import sets them.
+	// effectiveAt and expiresAt are the times a space bundle recorded for the memory, and restored lets
+	// its text be as long as any stored memory's; only import sets them.
 	effectiveAt, expiresAt *time.Time
+	restored               bool
 	// locator names where in the source the claim came from (a file page or
 	// chunk); only server-side extraction sets it, clients always get "original".
 	locator string
@@ -200,7 +202,7 @@ func captureClaimProblem(c CaptureClaim) string {
 		detail string
 	}{
 		{strings.TrimSpace(c.Text) != "", "text: empty"},
-		{runes(c.Text) <= maxClaimText, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
+		{runes(c.Text) <= maxClaimText || c.restored && len(c.Text) <= 64000, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
 		{validRunLabel(c.Subject, 128), "subject: required, one line of at most 128 bytes"},
 		{slices.Contains(captureKinds, c.Kind), "kind: must be one of " + strings.Join(captureKinds, ", ")},
 		{slices.Contains(captureBases, c.Basis), "basis: must be one of " + strings.Join(captureBases, ", ")},

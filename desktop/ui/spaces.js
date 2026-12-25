@@ -4,6 +4,7 @@
 // searchable, where a person deletes one or several spaces (POST /v1/spaces/delete, after typing a confirm). Over /v1/spaces/{workspace}/{project}/…:
 // export · import · clone answer with a job read until done; aliases and the name are a person's own config writes.
 // Nothing imported or cloned is saved directly: memories land as candidates, a template's rules and outlines as proposals.
+// A finished export says what its file holds and what it does not (exportLines): people delete a space on the strength of it.
 (function (root) {
   "use strict";
   // ------------------------------------------------------------ pure helpers (node tests require them)
@@ -39,7 +40,7 @@
       let v; try { v = JSON.parse(l); } catch (_) { continue; }
       if (v?.config && typeof v.config === "object") out.settings = Object.keys(v.config).filter((k) => { const x = v.config[k]; return x !== "" && x !== null && !(Array.isArray(x) && !x.length); });
       const r = v?.record;
-      const name = r?.directive?.title || r?.mental_model?.name;
+      const name = r?.directive?.title || r?.mental_model?.title;
       if (typeof name === "string" && out.names.length < 20) out.names.push(name);
     }
     return out;
@@ -50,16 +51,42 @@
     const hay = [s.project_id, s.config?.display_name, ...(s.config?.aliases || []).map((a) => `@${a}`)].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   }
+  // What stayed out of a file, a copy or an import, in the person's words (reasons: space_stream.go, space_files.go). A refused or
+  // approved candidate and a deleted rule are no loss worth a line; an approved one is counted as the memory it became.
+  const QUIET = new Set(["inactive", "erased", "label"]);
+  const LEFT = { privacy_excluded: "private", private: "private", other_user: "other", too_large: "big", too_many: "big", personal_history: "history", history_archive_only: "history", secret_detected: "unsafe", defense_blocked: "unsafe" };
+  const LEFT_LINE = { private: (n) => `비공개로 표시한 것 ${n}개`, other: (n) => `다른 사람의 것 ${n}개`, old: (n) => `만료되거나 바뀐 기억 ${n}개`, big: (n) => `너무 큰 것 ${n}개`,
+    unsafe: (n) => `안전 검사에 걸린 것 ${n}개`, rest: (n) => `그 밖의 것 ${n}개`, history: () => "사람마다의 활동 기록" };
+  function leftOut(skipped, report) {
+    const n = {}, why = report?.rejected_reasons || [{ reason: "secret_detected", count: report?.rejected }]; // a server before the reasons sends only the number
+    for (const { section, reason, count } of [...(skipped || []), ...why]) {
+      const kind = section === "memories" && QUIET.has(reason) ? "old" : QUIET.has(reason) ? "" : LEFT[reason] || "rest";
+      if (kind) n[kind] = (n[kind] || 0) + (Number(count) || 0);
+    }
+    return Object.keys(LEFT_LINE).filter((k) => n[k]).map((k) => LEFT_LINE[k](n[k]));
+  }
+  // What an export's file holds and what it does not, from its manifest, so nobody deletes a space on the strength of a file that lacks
+  // part of it. A server before format version 3 (no covers) writes only what everyone in the project shares.
+  function exportLines(m) {
+    if (!m?.covers) return ["이 서버는 모두가 함께 쓰는 기억만 내보내요. 내 기억은 이 파일에 없어요. 서버를 먼저 업데이트해 주세요."];
+    const count = (name) => Number((m.sections || []).find((x) => x?.name === name)?.count) || 0, rules = count("directives"), docs = count("documents");
+    const left = leftOut(m.skipped);
+    if (m.covers === "own" && !(m.skipped || []).some((x) => x.reason === "other_user")) left.push("이 계정이 볼 수 없는 다른 사람의 것");
+    return [`들어 있는 것: ${[`기억 ${count("memories")}개`, `승인을 기다리는 기억 ${count("memory_candidates")}개`, ...(rules ? [`규칙 ${rules}개`] : []), ...(docs ? [`문서 ${docs}개`] : [])].join(" · ")}`,
+      `들어 있지 않은 것: ${[...left, "자료·첨부 파일·위키·스킬·대화 기록"].join(" · ")}`];
+  }
   // a bulk delete answer → the ids that went and the ones that did not, with their error codes
   function deleteOutcome(batch) {
     const done = [], failed = [];
     for (const r of batch?.results || []) (r.error ? failed : done).push(r.error ? [r.project_id, r.error] : r.project_id);
     return { done, failed };
   }
-  const lib = { ALIAS, PARTS, MORE_PARTS, DOC_CONFLICT, primaryMoves, bundlePreview, settingAreas, matchSpace, deleteOutcome };
+  const lib = { ALIAS, PARTS, MORE_PARTS, DOC_CONFLICT, primaryMoves, bundlePreview, settingAreas, matchSpace, leftOut, exportLines, deleteOutcome };
 
   function create(ctx) {
-    const { state, el, button, request, query, notice, render, go, pickFile, saveFile, spaceJob } = ctx;
+    const { state, el, button, request, query, notice, render, go, pickFile, saveFile, spaceJob, tauri } = ctx;
+    // The import route takes 8 MB as JSON and 1 GB as the body itself; the desktop shell hands over 64 MB either way.
+    const JSON_MAX = 8 << 20, [FILE_MAX, FILE_MAX_NAME] = tauri ? [64 << 20, "64MB"] : [1 << 30, "1GB"];
     const ask = (m, ok) => globalThis.ask(m, ok), askText = (m, v, o) => globalThis.askText(m, v, o), askTyped = (m, match, ok) => globalThis.askTyped(m, match, ok);
     const human = () => state.caps?.actions?.review_decide !== false; // these writes take people only; an agent token never sees them
     const S = { busy: false, line: "", warn: false, review: [], key: "", view: null, list: null, listErr: "", next: "", preview: null, parts: new Set(["config", "data"]), target: "", find: "", picked: new Set(), newID: "", plan: null,
@@ -71,17 +98,22 @@
       if (!w || !p) throw new Error("no_space");
       return `/v1/spaces/${enc(w)}/${enc(p)}`;
     };
-    const answer = (at) => (S.line && (S.at || "move") === at ? [el("p", `pg-hint${S.warn ? " warn" : ""}`, S.line)] : []);
+    const answer = (at) => (S.line && (S.at || "move") === at ? [el("p", `pg-hint sp-answer${S.warn ? " warn" : ""}`, S.line)] : []);
     const redraw = () => { if (state.view === "settings" && state.settingsTab === "space") render(false); };
     const show = (line, warn = false, review = []) => { if (!S.busy) S.at = "move"; Object.assign(S, { line, warn, review }); redraw(); };
     const ERR = { access_denied: "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.",
-      invalid_request: "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.", payload_too_large: "파일이 너무 커요. 8MB까지 가져올 수 있어요.",
+      invalid_request: "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.", payload_too_large: "파일이 너무 커서 서버가 받지 않았어요. 서버 관리자에게 물어봐 주세요.",
+      download_failed: "파일을 내려받지 못했어요. 64MB가 넘는 파일은 웹 브라우저로 연 Arkism에서 내보내 주세요.",
       no_space: "작업 공간과 프로젝트가 정해지지 않았어요. 설정 › 연결에서 범위를 먼저 정해 주세요.",
       conflict: "설정을 저장한 적 있는 공간에는 템플릿을 넣을 수 없어요. 새 공간에 가져와 주세요.", handle_taken: "이미 다른 공간이 쓰는 별칭이에요.",
       revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", not_found: "찾을 수 없는 공간이에요.",
       space_busy: "작업이 돌고 있거나 법적 보존 중인 공간이에요. 작업이 끝난 뒤 다시 지워 주세요.", id_taken: "이미 있는 프로젝트 ID예요. 다른 이름을 적어 주세요.",
       unavailable: "이 서버에서는 지금 할 수 없어요. 서버 관리자에게 물어봐 주세요." };
-    const errText = (e) => ERR[e?.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
+    // An import or a copy that stops keeps what it stored, and doing it again adds only the rest.
+    const errText = (e) => {
+      const r = e?.job?.report, n = (r?.imported || 0) + (r?.merged || 0);
+      return [ERR[e?.status === 413 ? "payload_too_large" : e?.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`, ...(n ? [`지금까지 ${n}개를 넣고 멈췄어요. 같은 일을 다시 하면 남은 것만 이어서 넣어요.`] : [])].join("\n");
+    };
     // at: the group that shows the answer line (move, name or list)
     async function run(work, at = "move") {
       if (S.busy) return;
@@ -108,30 +140,38 @@
       show("내보낼 파일을 만드는 중…");
       const body = template ? { template: true } : docs ? { parts: ["config", "data", "documents"], document_ids: [...S.pickedDocs] } : {};
       const job = await spaceJob("exports", await request(`${spacePath()}/export`, { method: "POST", body: JSON.stringify(body) }));
-      const text = await request(`/v1/spaces/exports/${enc(job.id)}/download?${query()}`, { raw: true });
-      saveFile(`arkism-${template ? "template" : "space"}-${state.scope.project_id}.jsonl`, text, "application/x-ndjson");
+      // binary: the desktop shell cuts a text answer off at 10 MB
+      const file = await request(`/v1/spaces/exports/${enc(job.id)}/download?${query()}`, { binary: true }).catch((e) => { throw tauri && !e?.status ? new Error("download_failed") : e; });
+      saveFile(`arkism-${template ? "template" : "space"}-${state.scope.project_id}.jsonl`, file, "application/x-ndjson");
       show(template ? "템플릿 파일 다운로드를 시작했어요. 기억은 빠지고 설정·규칙·주제 요약만 들어 있어요."
-        : "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.");
+        : ["파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.", ...exportLines(job.manifest)].join("\n"), !template && !job.manifest?.covers);
     });
+    // a bundle to import: text up to the JSON size, above it the file itself (the shell sends text only)
+    const pickBundle = (text) => pickFile(".jsonl,application/x-ndjson", FILE_MAX, () => show(`파일이 너무 커요. ${FILE_MAX_NAME}까지 가져올 수 있어요.`, true), (f) => (text || tauri || f.size <= JSON_MAX ? f.text() : f));
+    function sendBundle(bundle, opts) {
+      const path = `${spacePath()}/import`, body = typeof bundle === "string" ? JSON.stringify({ bundle, ...opts }) : "";
+      if (body && new Blob([body]).size <= JSON_MAX) return request(path, { method: "POST", body });
+      return request(`${path}?${new URLSearchParams({ ...opts, raw: "true" })}`, { method: "POST", body: bundle, type: "application/x-ndjson" });
+    }
     // An imported rule stays off until a person turns it on; the screen says so and leads there.
     const rulesOff = (r) => (r.directives ? [`새 규칙 ${r.directives}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.`] : []);
     const candidates = (r) => r.candidates ?? r.imported ?? 0; // a server before this count sends only the total
     const toReview = (r) => [...(candidates(r) ? [["후보 확인하러 가기", ["todo", "new"]]] : []), ...(r.directives ? [["규칙 보러 가기", ["memories", "rules"]]] : [])];
     const importSpace = async () => {
-      const bundle = await pickFile(".jsonl,application/x-ndjson", 8 << 20, () => show(ERR.payload_too_large, true));
+      const bundle = await pickBundle(false);
       if (!bundle) return;
       void run(async () => {
-        const path = spacePath();
+        spacePath();
         if (!(await ask("이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.", "가져오기"))) return;
         show("가져오는 중…");
-        const job = await spaceJob("imports", await request(`${path}/import`, { method: "POST", body: JSON.stringify({ bundle, import_as: "candidate", document_conflict: S.conflict }) }));
-        const r = job.report || {};
-        show([`후보 ${candidates(r)}개를 가져왔어요. 이미 있는 것 ${r.merged || 0}개는 건너뛰었고, 받지 않은 것 ${(r.rejected || 0) + (r.skipped || []).reduce((n, x) => n + (x.count || 0), 0)}개예요.`, ...rulesOff(r)].join("\n"), false, toReview(r));
+        const job = await spaceJob("imports", await sendBundle(bundle, { import_as: "candidate", document_conflict: S.conflict }));
+        const r = job.report || {}, left = leftOut(r.skipped, r);
+        show([`후보 ${candidates(r)}개를 가져왔어요. 이미 있는 것 ${r.merged || 0}개는 건너뛰었어요.`, ...(left.length ? [`받지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r)].join("\n"), false, toReview(r));
       });
     };
     // 템플릿 가져오기: pick any bundle, see what it holds, then take only its settings and definitions (as_template)
     const browseTemplate = async () => {
-      const bundle = await pickFile(".jsonl,application/x-ndjson", 8 << 20, () => show(ERR.payload_too_large, true));
+      const bundle = await pickBundle(true);
       if (!bundle) return;
       const schema = await request(`/v1/spaces/template-schema?${query()}`).catch(() => null); // an older server: the file is still read, unchecked
       const p = bundlePreview(bundle, schema);
@@ -142,7 +182,7 @@
       const bundle = S.preview?.bundle;
       if (!bundle) return;
       show("가져오는 중…");
-      const start = await request(`${spacePath()}/import`, { method: "POST", body: JSON.stringify({ bundle, as_template: true, import_as: "candidate" }) })
+      const start = await sendBundle(bundle, { as_template: true, import_as: "candidate" })
         .catch((e) => { throw e?.message === "revision_conflict" ? new Error("conflict") : e; }); // a space with stored settings refuses a template
       const job = await spaceJob("imports", start);
       S.preview = null; void reload();
@@ -296,8 +336,8 @@
       if (!(await ask(`이 공간을 ‘${target}’에 복제할까요?\n기억은 그 공간의 검토에 올라가고, 규칙은 꺼진 채로 들어가요.`, "복제"))) return;
       show("복제하는 중…");
       const job = await spaceJob("exports", await request(`${spacePath()}/clone`, { method: "POST", body: JSON.stringify({ target: { workspace_id: state.scope.workspace_id, project_id: target }, parts }) }));
-      const r = job.report || {};
-      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간으로 바꾼 뒤 검토에서 저장해 주세요.`, ...rulesOff(r)].join("\n"));
+      const r = job.report || {}, left = leftOut([...(job.manifest?.skipped || []), ...(r.skipped || [])], r);
+      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간으로 바꾼 뒤 검토에서 저장해 주세요.`, ...(left.length ? [`복제하지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r)].join("\n"));
       void reload();
     });
     function cloneGroup(kit) {
@@ -306,7 +346,7 @@
       input.addEventListener("input", () => { S.target = input.value; });
       const box = (list) => { const row = el("div", "v4s-actions"); for (const [k, l] of list) { const lab = el("label", "sp-check"), c = el("input"); c.type = "checkbox"; c.checked = S.parts.has(k); c.addEventListener("change", () => { if (c.checked) S.parts.add(k); else S.parts.delete(k); }); lab.append(c, el("span", "", l)); row.append(lab); } return row; };
       const run = button("복제하기", "", null, cloneSpace), act = el("div", "v4s-actions"); run.disabled = S.busy || !human(); act.append(run);
-      g.append(kit.line("새 공간", "", input), box(PARTS), kit.more("자세히 · 더 고르기", box(MORE_PARTS), el("p", "pg-hint", "이력은 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.")), act);
+      g.append(kit.line("새 공간", "", input), box(PARTS), kit.more("자세히 · 더 고르기", box(MORE_PARTS), el("p", "pg-hint", "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.")), act);
       return g;
     }
 
@@ -318,9 +358,10 @@
     }
     // 지우기: one space after typing its project id, several after typing how many; the server deletes each on its own
     const deleteSpaces = (ids) => run(async () => {
+      const memories = (S.list || []).filter((s) => ids.includes(s.project_id)).reduce((n, s) => n + (s.counts?.memories || 0), 0);
       const ok = ids.length === 1
-        ? await askTyped(`‘${ids[0]}’ 공간을 지울까요?\n이 공간의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 프로젝트 ID를 그대로 적어 주세요.`, ids[0], "지우기")
-        : await askTyped(`고른 공간 ${ids.length}개를 지울까요?\n${ids.join(", ")}\n안의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 공간 수(${ids.length})를 적어 주세요.`, String(ids.length), "모두 지우기");
+        ? await askTyped(`‘${ids[0]}’ 공간을 지울까요?\n기억 ${memories}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 프로젝트 ID를 그대로 적어 주세요.`, ids[0], "지우기")
+        : await askTyped(`고른 공간 ${ids.length}개를 지울까요?\n${ids.join(", ")}\n기억 ${memories}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 공간 수(${ids.length})를 적어 주세요.`, String(ids.length), "모두 지우기");
       if (!ok) return;
       show("지우는 중…");
       const { done, failed } = deleteOutcome(await request(`/v1/spaces/delete?${query()}`, { method: "POST", body: JSON.stringify({ spaces: ids.map((id) => ({ project_id: id, confirm: id })) }) }));
@@ -331,13 +372,14 @@
     }, "list");
     // 기억만 비우기: the space's memories, candidates and observations go after typing its project id; settings, documents, wiki and attachments stay
     const clearMemories = (id) => run(async () => {
-      if (!(await askTyped(`‘${id}’ 공간의 기억만 비울까요?\n기억·후보·관찰이 모두 지워지고 되돌릴 수 없어요. 설정·문서·위키·첨부 파일은 그대로 남아요. 비우려면 프로젝트 ID를 그대로 적어 주세요.`, id, "비우기"))) return;
+      const n = (S.list || []).find((x) => x.project_id === id)?.counts?.memories || 0;
+      if (!(await askTyped(`‘${id}’ 공간의 기억만 비울까요?\n기억 ${n}개와 후보·관찰이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 설정·문서·위키·첨부 파일은 그대로 남아요. 비우려면 프로젝트 ID를 그대로 적어 주세요.`, id, "비우기"))) return;
       show("비우는 중…");
       const r = await request(`${spacePath(id)}/memories?confirm=${enc(id)}`, { method: "DELETE" });
-      const n = Object.values(r?.deleted || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      const gone = Object.values(r?.deleted || {}).reduce((a, b) => a + (Number(b) || 0), 0);
       const row = (S.list || []).find((x) => x.project_id === id);
       if (row) row.counts = { ...(row.counts || {}), memories: 0 };
-      show(`‘${id}’ 공간에서 기록 ${n}개를 지웠어요.`);
+      show(`‘${id}’ 공간에서 기록 ${gone}개를 지웠어요.`);
     }, "list");
     const day = (v) => window.ArkismMemoryTime.boundDay(v) || "—"; // in the UI language, the day the server wrote
     function spaceRow(s, can, canClear) {

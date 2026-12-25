@@ -10195,8 +10195,8 @@
         }}},
     "/v1/spaces": {
       "get": {
-        "summary": "Spaces of one workspace visible to the caller, with project-level record counts (read:memories)",
-        "description": "Paged by project id: after = the last project_id seen, limit 1-200 (200). Spaces the caller may not read are left out.",
+        "summary": "Spaces of one workspace visible to the caller, with record counts (read:memories)",
+        "description": "Paged by project id: after = the last project_id seen, limit 1-200 (200). Spaces the caller may not read are left out. counts holds every record the caller reaches in the space: the level everyone in the project shares and the caller's own user levels, or everyone's for an administrator of the space.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -10238,9 +10238,9 @@
     },
     "/v1/spaces/exports/{job}": {"get": {"summary": "An export or clone job's state (read:memories)", "description": "Scope is the space the job was started in.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesExportsByJob"}},
-    "/v1/spaces/exports/{job}/download": {"get": {"summary": "Download a finished export bundle (read:memories with a transfer grant)", "description": "application/x-ndjson, streamed fresh from the store with the caller's role (no size cap, no Content-Length). Available for 24 hours. A record erased or made ineligible since the export is left out and counted in the trailer's skipped. Format version 2: the manifest line, the body lines, then a trailer {end: {sha256 of every body line, sections, skipped}}; a transfer cut short has no trailer and import refuses it. Model-call traces carry no prompt or answer text.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The bundle, one JSON object per line"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces/exports/{job}/download": {"get": {"summary": "Download a finished export bundle (read:memories with a transfer grant)", "description": "application/x-ndjson, streamed fresh from the store with the caller's role (no size cap, no Content-Length). Available for 24 hours. A record erased or made ineligible since the export is left out and counted in the trailer's skipped. Format version 3: the manifest line, the body lines, then a trailer {end: {sha256 of every body line, sections, skipped}}; a transfer cut short has no trailer and import refuses it. A line names the level its record came from in user_id and agent_id (neither: the level everyone in the project shares), and the manifest names the exporter in exported_by. A server that knows only versions 1 and 2 refuses this version. Model-call traces carry no prompt or answer text.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The bundle, one JSON object per line"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesExportsByJobDownload"}},
-    "/v1/spaces/imports/{job}": {"get": {"summary": "An import job's state and report {imported, approved, merged, rejected, config, skipped} (read:memories)", "description": "Scope is the space the job was started in.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces/imports/{job}": {"get": {"summary": "An import job's state and report {imported, candidates, directives, mental_models, approved, merged, rejected, config, skipped} (read:memories)", "description": "Scope is the space the job was started in. A failed job keeps the report of what it had stored; the same import again adds only the rest.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesImportsByJob"}},
     "/v1/spaces/{workspace}/{project}/aliases": {
       "post": {
@@ -10276,7 +10276,7 @@
     "/v1/spaces/{workspace}/{project}/clone": {
       "post": {
         "summary": "Copy a space into another (export then import in one job)",
-        "description": "Body {target {workspace_id, project_id}, include[] or parts[] (config, data, observations, history, knowledge, attachments, documents; default config and data), import_as}. Lines go page by page from this space into the target, with no size cap. The caller needs read:memories with a transfer grant here and write:memory_candidates on the target; Records arrive as with an import: memories as candidates and directives switched off, unless import_as=approved. import_as=approved and the history part (audit rows copied as cloned:<action>, model-call traces without text) need a human principal on both.",
+        "description": "Body {target {workspace_id, project_id}, include[] or parts[] (config, data, observations, history, knowledge, attachments, documents; default config and data), import_as}. Lines go page by page from this space into the target, with no size cap. What is read follows the export route, manifest.covers and manifest.skipped included, and each record lands in the same level of the target. The caller needs read:memories with a transfer grant here and write:memory_candidates on the target; Records arrive as with an import: memories as candidates and directives switched off, unless import_as=approved. import_as=approved and the history part (the shared level's audit rows copied as cloned:<action>, model-call traces without text) need a human principal on both. A failed job keeps the report of what it had stored; the same clone again adds only the rest.",
         "parameters": [{"name": "workspace", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "project", "in": "path", "required": true, "schema": {"type": "string"}}],
         "responses": {"202": {"description": "Job {id, workspace_id, project_id, kind, state queued|done|failed, include, template, import_as, target, bundle_id, manifest, report, error, finished_at}"}, "403": {"description": "denied"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "postV1SpacesByWorkspaceByProjectClone",
@@ -10414,7 +10414,7 @@
         "operationId": "getV1SpacesByWorkspaceByProjectConfigEffective"
       }
     },
-    "/v1/spaces/{workspace}/{project}/export": {"post": {"summary": "Start exporting a space as a versioned JSONL bundle (read:memories with a transfer grant)", "description": "Body {include[] (config, memories, memory_candidates, mental_models, directives, entities, observations, audit_events, llm_requests) or parts[] (config, data, observations, history, knowledge, attachments, documents; default config and data), template, document_ids[]}. Not both include and parts. document_ids (at most 200, needs the documents part) exports only those documents. A template carries settings and definitions only, never memories. Memories, candidates, definitions and entities come from the project-level scope only: user- and agent-level memories are personal and never travel in a space bundle. The entities section carries the named entities a person confirmed (name, type, aliases; no mention edges, since imported memories link their names again when approved); model proposals and deleted names are skipped as inactive, and an entity only private or erased memories mention as privacy_excluded. Erased, quarantined, private, restricted and secret-bearing records are left out and counted in manifest.skipped. History (audit rows and model-call traces) goes only to a human; others get it counted as skipped not_human. The knowledge part (knowledge files as text, from the space's user and agent sub-scopes) and the attachments part (source attachments of any format up to MEMORY_FILE_BUNDLE_MAX_BYTES, default MEMORY_FILE_MAX_BYTES, base64; one larger than 2 MiB is split into consecutive lines with part/parts that import joins again; a larger one is skipped as too_large) and the documents part (each extracted document with its chunks' text read back from its evidence sources; restored as new evidence and a done document under the importing person, with no model call) also go only to a human: knowledge files only the caller supplied, private attachments only the caller created, restricted ones never. Each file line names its sub-scope; import and clone restore it there, knowledge as a draft source, and a second import adds nothing. Nothing is left out silently: every skipped line is counted in manifest.skipped with its reason (not_live, private, too_large, knowledge_part, incomplete_file, ...). The job counts the sections; the download streams the bundle (format version 2, see the download route).", "parameters": [{"name": "workspace", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "project", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"202": {"description": "Job {id, workspace_id, project_id, kind, state queued|done|failed, include, template, import_as, target, bundle_id, manifest, report, error, finished_at}"}, "403": {"description": "No transfer grant"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces/{workspace}/{project}/export": {"post": {"summary": "Start exporting a space as a versioned JSONL bundle (read:memories with a transfer grant)", "description": "Body {include[] (config, memories, memory_candidates, mental_models, directives, entities, observations, audit_events, llm_requests) or parts[] (config, data, observations, history, knowledge, attachments, documents; default config and data), template, document_ids[]}. Not both include and parts. document_ids (at most 200, needs the documents part) exports only those documents. A template carries settings and definitions only, never memories. Every section is read from the level everyone in the project shares and from the caller's own levels (their user scope and its agents), and for an administrator of the space from everyone's; manifest.covers says which (own or everyone). Records of other people that the caller sees but may not export are counted as skipped other_user. Settings and directives exist at the shared level only, and history is the shared level's: the levels whose own history stays behind are counted as personal_history. The entities section carries the named entities a person confirmed (name, type, aliases; no mention edges, since imported memories link their names again when approved); model proposals and deleted names are skipped as inactive, and an entity only private or erased memories mention as privacy_excluded. Erased, quarantined, private, restricted and secret-bearing records are left out and counted in manifest.skipped. History (audit rows and model-call traces) goes only to a human; others get it counted as skipped not_human. The knowledge part (knowledge files as text) and the attachments part (source attachments of any format up to MEMORY_FILE_BUNDLE_MAX_BYTES, default MEMORY_FILE_MAX_BYTES, base64; one larger than 2 MiB is split into consecutive lines with part/parts that import joins again; a larger one is skipped as too_large) and the documents part (each extracted document with its chunks' text read back from its evidence sources; restored as new evidence and a done document under the importing person, with no model call) also go only to a human: knowledge files only the caller supplied, private attachments only the caller created, restricted ones never. Each line names its level, and import and clone restore it there (see the import route), knowledge as a draft source; a second import adds nothing. A document_ids entry that no level holds is counted as not_found. Nothing is left out silently: every skipped line is counted in manifest.skipped with its reason (not_live, private, too_large, knowledge_part, incomplete_file, ...). The job counts the sections; the download streams the bundle (format version 3, see the download route).", "parameters": [{"name": "workspace", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "project", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"202": {"description": "Job {id, workspace_id, project_id, kind, state queued|done|failed, include, template, import_as, target, bundle_id, manifest, report, error, finished_at}"}, "403": {"description": "No transfer grant"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "postV1SpacesByWorkspaceByProjectExport",
         "x-go-request": "SpaceExportInput",
         "requestBody": {
@@ -10430,8 +10430,78 @@
     "/v1/spaces/{workspace}/{project}/import": {
       "post": {
         "summary": "Import a bundle into a space (human principals only)",
-        "description": "Body {bundle, import_as candidate|approved, as_template, document_conflict replace|skip|new_id} (JSON, up to 8 MB) or {default_template: true, import_as} to import the server's default template (404 when none is set). With Content-Type application/x-ndjson the body is the bundle itself, up to 1 GiB, spooled to a temp file, with import_as, as_template=true and document_conflict in the query. document_conflict says what a bundle document does when the importer already has one of the same name: replace (default) brings it up to the bundle's text, skip leaves it (skipped exists), new_id stores a copy beside it. Format versions 1 and 2 import. A bundle whose sha256 does not match (or a version 2 bundle without its trailer) is refused before any job starts. Observations arrive as memory candidates. Entity lines merge into the space's entities by name (missing aliases are added and a concept entity takes the bundle's type) or become new confirmed entities; a name a person deleted in the target stays deleted (skipped deleted_here) and label entities come back from the label settings (skipped label). History lines in an uploaded bundle are never written (skipped history_archive_only). as_template=true takes only the settings and definitions of any bundle, under the template rule below. Memories arrive as candidates through the capture checks, carrying the bundle id and original ids; import_as=approved approves only records approved in the bundle. Directives arrive switched off (inactive) until a person turns them on; import_as=approved keeps those that were active in the bundle active. A directive or mental model the space already has (a rule with the same title and text, a mental model with the same title and query) is left as it is and counted in merged. The report counts what was added in imported, of which candidates, directives and mental_models. report.rejected counts memories that were not taken and report.rejected_reasons says why ({section, reason, count}, e.g. candidate_daily_limit once the space reached its daily limit of generated candidates; import the bundle again the next day for the rest). Importing the same bundle again changes nothing. Settings apply only to a space without its own, without aliases. A template bundle (exported with template=true: settings, directives and mental model definitions, no memories) goes only into a space without stored settings; otherwise 409 revision_conflict.",
-        "parameters": [{"name": "workspace", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "project", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "import_as", "in": "query", "required": false, "description": "application/x-ndjson bodies only", "schema": {"type": "string", "enum": ["candidate", "approved"]}}, {"name": "as_template", "in": "query", "required": false, "description": "application/x-ndjson bodies only", "schema": {"type": "string", "enum": ["true", "false"]}}, {"name": "document_conflict", "in": "query", "required": false, "description": "application/x-ndjson bodies only", "schema": {"type": "string", "enum": ["replace", "skip", "new_id"]}}],
+        "description": "Body {bundle, import_as candidate|approved, as_template, document_conflict replace|skip|new_id} (JSON, up to 8 MB) or {default_template: true, import_as} to import the server's default template (404 when none is set). With Content-Type application/x-ndjson, or raw=true in the query for a client that cannot set it, the body is the bundle itself, up to 1 GiB, spooled to a temp file, with import_as, as_template=true and document_conflict in the query. document_conflict says what a bundle document does when the importer already has one of the same name: replace (default) brings it up to the bundle's text, skip leaves it (skipped exists), new_id stores a copy beside it. Format versions 1, 2 and 3 import. A bundle whose sha256 does not match (or a bundle of version 2 or later without its trailer) is refused before any job starts. Each line goes back to its level: a shared line (and every record of a version 1 or 2 bundle) to the shared level, a line of the exporter's own to the importing person's own level, and another person's line to that person, which only an administrator of this space may do (otherwise skipped other_user). Observations arrive as memory candidates. Entity lines merge into the space's entities by name (missing aliases are added and a concept entity takes the bundle's type) or become new confirmed entities; a name a person deleted in the target stays deleted (skipped deleted_here) and label entities come back from the label settings (skipped label). History lines in an uploaded bundle are never written (skipped history_archive_only). as_template=true takes only the settings and definitions of any bundle, under the template rule below. Memories arrive as candidates through the capture checks, carrying the bundle id and original ids; import_as=approved approves only records approved in the bundle. Directives arrive switched off (inactive) until a person turns them on; import_as=approved keeps those that were active in the bundle active. A directive or mental model the space already has (a rule with the same title and text, a mental model with the same title and query) is left as it is and counted in merged. The report counts what was added in imported, of which candidates, directives and mental_models. report.rejected counts memories that were not taken and report.rejected_reasons says why ({section, reason, count}, e.g. secret_detected; a person's own import does not use up the daily limit of generated candidates). Importing the same bundle again changes nothing. Settings apply only to a space without its own, without aliases. A template bundle (exported with template=true: settings, directives and mental model definitions, no memories) goes only into a space without stored settings; otherwise 409 revision_conflict.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "raw",
+            "in": "query",
+            "required": false,
+            "description": "true: the body is the bundle itself, whatever its Content-Type says",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "import_as",
+            "in": "query",
+            "required": false,
+            "description": "Bodies that are the bundle itself only",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "candidate",
+                "approved"
+              ]
+            }
+          },
+          {
+            "name": "as_template",
+            "in": "query",
+            "required": false,
+            "description": "Bodies that are the bundle itself only",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "document_conflict",
+            "in": "query",
+            "required": false,
+            "description": "Bodies that are the bundle itself only",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "replace",
+                "skip",
+                "new_id"
+              ]
+            }
+          }
+        ],
         "responses": {"202": {"description": "Job {id, workspace_id, project_id, kind, state queued|done|failed, include, template, import_as, target, bundle_id, manifest, report, error, finished_at}"}, "400": {"description": "invalid_request (tampered or unknown bundle)"}, "403": {"description": "Not a human principal"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}, "404": {"description": "not_found (no default template)"}, "409": {"description": "revision_conflict (template into a space that has settings)"}},
         "operationId": "postV1SpacesByWorkspaceByProjectImport",
         "x-go-request": "SpaceImportInput",
@@ -94478,7 +94548,7 @@
         "additionalProperties": false,
         "x-go-type": "memory.SpaceExportInput",
         "x-go-source": "internal/memory/spaces.go",
-        "description": "SpaceExportInput picks sections by Include (collection names) or by Parts\n(config, data, observations, history, knowledge, attachments; default config\nand data), not both. Knowledge and attachments read the space's sub-scopes too."
+        "description": "SpaceExportInput picks sections by Include (collection names) or by Parts\n(config, data, observations, history, knowledge, attachments, documents; default\nconfig and data), not both."
       },
       "WireRequestSpaceImportInput": {
         "type": "object",

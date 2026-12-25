@@ -681,7 +681,7 @@ class ArkismClient(BaseClient):
         return self.request("POST", "/v1/context/pins", None, body)
 
     def get_v1_spaces(self, query=None):
-        """GET /v1/spaces — Spaces of one workspace visible to the caller, with project-level record counts (read:memories)"""
+        """GET /v1/spaces — Spaces of one workspace visible to the caller, with record counts (read:memories)"""
         return self.request("GET", "/v1/spaces", query, None)
 
     def get_v1_spaces_exports_by_job(self, job, query=None):
@@ -693,7 +693,7 @@ class ArkismClient(BaseClient):
         return self.request("GET", f"/v1/spaces/exports/{urllib.parse.quote(job, safe='')}/download", query, None)
 
     def get_v1_spaces_imports_by_job(self, job, query=None):
-        """GET /v1/spaces/imports/{job} — An import job's state and report {imported, approved, merged, rejected, config, skipped} (read:memories)"""
+        """GET /v1/spaces/imports/{job} — An import job's state and report {imported, candidates, directives, mental_models, approved, merged, rejected, config, skipped} (read:memories)"""
         return self.request("GET", f"/v1/spaces/imports/{urllib.parse.quote(job, safe='')}", query, None)
 
     def post_v1_spaces_by_workspace_by_project_aliases(self, workspace, project, body=None):

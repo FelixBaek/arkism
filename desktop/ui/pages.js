@@ -1491,10 +1491,10 @@ window.ArkismPages = (ctx) => {
     return [g];
   }
 
-  // A file the person picks, read as text; nothing for no pick, an unreadable file or one over max (tooBig says so).
-  const pickFile = (accept = "application/json,.json", max = 1048576, tooBig = () => {}) => new Promise((resolve) => {
+  // A file the person picks, read as text (or as read makes of it); nothing for no pick, an unreadable file or one over max (tooBig says so).
+  const pickFile = (accept = "application/json,.json", max = 1048576, tooBig = () => {}, read = (f) => f.text()) => new Promise((resolve) => {
     const input = el("input"); input.type = "file"; input.accept = accept;
-    input.addEventListener("change", () => { const f = input.files?.[0]; if (!f) return resolve(null); if (f.size > max) { tooBig(); return resolve(null); } f.text().then(resolve, () => resolve(null)); });
+    input.addEventListener("change", () => { const f = input.files?.[0]; if (!f) return resolve(null); if (f.size > max) { tooBig(); return resolve(null); } Promise.resolve(read(f)).then(resolve, () => resolve(null)); });
     input.click();
   });
 
@@ -1504,7 +1504,7 @@ window.ArkismPages = (ctx) => {
       await new Promise((r) => setTimeout(r, 1500));
       job = await request(`/v1/spaces/${kind}/${encodeURIComponent(job.id)}?${query()}`);
     }
-    if (job.state !== "done") throw new Error(job.error || "space_job_failed");
+    if (job.state !== "done") throw Object.assign(new Error(job.error || "space_job_failed"), { job }); // job.report says how far it got
     return job;
   }
   const spaces = window.ArkismSpaces({ ...ctx, pickFile, spaceJob });

@@ -10,8 +10,9 @@ import (
 var candidateQuotaScope = Scope{WorkspaceID: "101-internal", ProjectID: "candidate-quota"}
 
 // personGenerators name a person instead of a model as the author of a captured text: the app's own
-// add and fix form, and the ark:remember command.
-var personGenerators = []string{"user", "user-command"}
+// add and fix form, the ark:remember command, and a space bundle the person imports or clones, whose
+// records are that person's kept memories and not new writing.
+var personGenerators = []string{"user", "user-command", spaceGenerator.Model}
 
 // aiWritten reports whether the daily limit counts a new candidate. The credential's role decides
 // first: what an agent, a service or a pipeline writes counts whatever its request says. Only a

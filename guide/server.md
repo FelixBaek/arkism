@@ -758,21 +758,36 @@ wiki. What a person approves and how is described in
     target must exist at the revision the agent saw, secrets and private spans
     are refused, and only a person accepts or dismisses it. Deciding changes
     nothing: the person makes the change through its own screen or route.
-18. **Space bundles stream.** Export downloads are now format version 2:
-    the manifest line, the body, then a trailer line `{"end": {sha256,
-    sections, skipped}}`. They stream fresh from the database, with no 8 MB or
-    5,000 record cap, so a record erased after the export is left out instead
-    of failing the download with 409. Older servers cannot import version 2
-    bundles; this server still imports version 1. `POST
-    /v1/spaces/{workspace}/{project}/import` also takes the bundle itself as an
-    `application/x-ndjson` body (up to 1 GiB, spooled to a temp file and checked
-    before anything is written), with `import_as` and `as_template=true` in the
-    query. Export and clone take `parts` (`config`, `data`, `observations`,
-    `history`, `knowledge`, `attachments`, `documents`; default `config` and
-    `data`, as before). Observations arrive as
-    memory candidates. History (audit rows and model-call traces without their
-    text) is only for people; an uploaded bundle's history is never written,
-    and only a clone inside the server copies it. `as_template` takes the
+18. **Space bundles stream, and hold every level of the space.** Export
+    downloads are now format version 3: the manifest line, the body, then a
+    trailer line `{"end": {sha256, sections, skipped}}`. They stream fresh from
+    the database, with no 8 MB or 5,000 record cap, so a record erased after the
+    export is left out instead of failing the download with 409. Older servers
+    cannot import version 3 bundles; this server still imports versions 1 and 2.
+    A space is a project with every level in it: what everyone in the project
+    shares (no user), each person's own memories and those of their agents. The
+    app, the hooks and the MCP tools store in the person's own level, which
+    versions 1 and 2 left out: **a bundle exported by an older server holds only
+    the shared level, so export again before you delete a space.** Export and
+    clone read the shared level and the caller's own, and everyone's for an
+    administrator of the space (`--users '*'`, see
+    [principal-tokens.md](principal-tokens.md#user-scopes)). Each line names its
+    level and returns to it: the exporter's own lines go to the person who
+    imports, other people's lines back to them, which again only an
+    administrator may do. The manifest says whose levels were read (`covers`)
+    and counts what stayed out (`skipped`), such as records marked private.
+    `POST /v1/spaces/{workspace}/{project}/import` also takes the bundle itself
+    as an `application/x-ndjson` body, or any body with `raw=true` in the query
+    (up to 1 GiB, spooled to a temp file and checked before anything is
+    written), with `import_as` and `as_template=true` in the query. Export and
+    clone take `parts` (`config`, `data`, `observations`, `history`,
+    `knowledge`, `attachments`, `documents`; default `config` and `data`, as
+    before). Observations arrive as
+    memory candidates. History (the shared level's audit rows and model-call
+    traces without their text) is only for people; an uploaded bundle's history
+    is never written, and only a clone inside the server copies it. An import or
+    a clone that stops keeps what it stored; the same one again adds only the
+    rest. `as_template` takes the
     settings and definitions of any bundle into a space without settings.
     Rules (directives) arrive switched off in every import and clone: they bind
     every agent, so a person reads them and turns them on. Only
@@ -782,8 +797,8 @@ wiki. What a person approves and how is described in
     The `knowledge` part carries knowledge files as their stored text and the
     `attachments` part carries source attachments of any format (base64, up
     to `MEMORY_FILE_BUNDLE_MAX_BYTES`, default `MEMORY_FILE_MAX_BYTES`; a file
-    over 2 MiB goes as consecutive pieces that import joins again), both from
-    the space's user and agent sub-scopes. The `documents` part carries each
+    over 2 MiB goes as consecutive pieces that import joins again). The
+    `documents` part carries each
     extracted document with its chunks' text read back from its evidence;
     import stores the chunks as new evidence and records the document as done
     under the importing person without calling a model (reprocess it to
@@ -791,8 +806,8 @@ wiki. What a person approves and how is described in
     its reason (`too_large`, `private`, `not_live`, `incomplete_file`, ...). Only a person
     gets them, and only their own: knowledge files the caller supplied,
     private attachments the caller created; restricted attachments never
-    leave. Import and clone restore each file into the same sub-scope of the
-    target, knowledge as a draft source, and importing again adds nothing.
+    leave. Knowledge arrives as a draft source, and importing again adds
+    nothing.
     Old bundle text on export job rows is cleared on the next download
     or by `memoryd --space-repair execute`.
 19. **Webhooks.** A webhook can set its `method` (POST, PUT or PATCH),

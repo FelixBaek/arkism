@@ -6417,7 +6417,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "복제하기": "Copy",
   "새 공간": "New space",
   "자세히 · 더 고르기": "Details · Pick more",
-  "이력은 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "History is model calls and activity logs. Only a person's account can copy it.",
   "공간 목록을 더 불러오지 못했어요.": "Couldn't load more spaces.",
   "이 작업 공간의 공간": "Spaces in this workspace",
   "아직 공간이 없어요.": "No spaces yet.",
@@ -6510,7 +6509,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "프로젝트 ID를 ‘{0}’로 바꿨어요. 설정 › 연결에서 프로젝트를 ‘{1}’로 바꿔 주세요.{2}": "Changed the project ID to ‘{0}’. Switch the project to ‘{1}’ in Settings › Connection.{2}",
   "기록 {0}개가 ‘{1}’로 옮겨져요.": "{0} records will move to ‘{1}’.",
   "‘{0}’ 공간을 지울까요?\n이 공간의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 프로젝트 ID를 그대로 적어 주세요.": "Delete the space ‘{0}’?\nAll memories, documents, attachments and settings of this space are deleted and can't be brought back. To delete, type the project ID exactly.",
-  "고른 공간 {0}개를 지울까요?\n{1}\n안의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 공간 수({2})를 적어 주세요.": "Delete the {0} selected spaces?\n{1}\nAll memories, documents, attachments and settings in them are deleted and can't be brought back. To delete, type the number of spaces ({2}).",
   "공간 {0}개를 지웠어요.": "Deleted {0} spaces.",
   "{0} 고르기": "Select {0}",
   "고른 공간 {0}개 지우기": "Delete {0} selected spaces" });
@@ -7231,7 +7229,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "템플릿을 넣었어요.": "Template applied.",
   "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Import the server's default template into this space?\nRules arrive switched off." });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Imported {0} candidates. Skipped {1} already present; {2} not accepted.",
   "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} new rules are switched off. Read them under Memory › More › Rules, then turn them on.",
   });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7983,3 +7980,31 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "회의를 불러오지 못했어요 ({0}).": "Couldn't load the meeting ({0}).",
   "결정 수를 불러오지 못했어요 ({0}).": "Couldn't load decision counts ({0}).",
   "저장을 취소하지 못했어요 ({0}). 기억 목록에서 지워 주세요.": "Couldn't undo the save ({0}). Please delete it from the memory list." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "사람마다의 활동 기록": "each person's activity history",
+  "이 서버는 모두가 함께 쓰는 기억만 내보내요. 내 기억은 이 파일에 없어요. 서버를 먼저 업데이트해 주세요.": "This server exports only the memories everyone shares. Your own memories are not in this file. Update the server first.",
+  "이 계정이 볼 수 없는 다른 사람의 것": "what belongs to other people and this account can't see",
+  "자료·첨부 파일·위키·스킬·대화 기록": "sources, attachments, wiki, skills and conversations",
+  "파일이 너무 커서 서버가 받지 않았어요. 서버 관리자에게 물어봐 주세요.": "The server refused the file because it is too large. Ask your server admin.",
+  "파일을 내려받지 못했어요. 64MB가 넘는 파일은 웹 브라우저로 연 Arkism에서 내보내 주세요.": "Couldn't download the file. If it is over 64 MB, export it from Arkism opened in a web browser.",
+  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "History is the model calls and activity logs everyone shares. Only a person's account can copy it." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "비공개로 표시한 것 {0}개": "{0} marked private",
+  "다른 사람의 것 {0}개": "{0} belonging to other people",
+  "만료되거나 바뀐 기억 {0}개": "{0} expired or replaced memories",
+  "너무 큰 것 {0}개": "{0} too large",
+  "안전 검사에 걸린 것 {0}개": "{0} stopped by the safety check",
+  "그 밖의 것 {0}개": "{0} others",
+  "승인을 기다리는 기억 {0}개": "{0} memories waiting for approval",
+  "규칙 {0}개": "{0} rules",
+  "문서 {0}개": "{0} documents",
+  "들어 있는 것: {0}": "In the file: {0}",
+  "들어 있지 않은 것: {0}": "Not in the file: {0}",
+  "파일이 너무 커요. {0}까지 가져올 수 있어요.": "The file is too large. Up to {0}.",
+  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었어요.": "Imported {0} candidates. Skipped {1} already present.",
+  "받지 않은 것: {0}": "Not accepted: {0}",
+  "복제하지 않은 것: {0}": "Not copied: {0}",
+  "‘{0}’ 공간을 지울까요?\n기억 {1}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 프로젝트 ID를 그대로 적어 주세요.": "Delete the space ‘{0}’?\nIts {1} memories, documents, attachments and settings are all deleted and can't be brought back. Export the memories you want to keep from that space first. To delete, type the project ID exactly.",
+  "고른 공간 {0}개를 지울까요?\n{1}\n기억 {2}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 공간 수({3})를 적어 주세요.": "Delete the {0} selected spaces?\n{1}\nTheir {2} memories, documents, attachments and settings are all deleted and can't be brought back. Export the memories you want to keep from those spaces first. To delete, type the number of spaces ({3}).",
+  "‘{0}’ 공간의 기억만 비울까요?\n기억 {1}개와 후보·관찰이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 설정·문서·위키·첨부 파일은 그대로 남아요. 비우려면 프로젝트 ID를 그대로 적어 주세요.": "Clear only the memories of the ‘{0}’ space?\nIts {1} memories, all candidates and observations are deleted and cannot be restored. Export the memories you want to keep from that space first. Settings, documents, wiki and attached files stay. To clear, type the project ID exactly.",
+  "지금까지 {0}개를 넣고 멈췄어요. 같은 일을 다시 하면 남은 것만 이어서 넣어요.": "It stopped after adding {0}. Do the same again and only the rest is added." });

@@ -1,0 +1,184 @@
+//go:build linux
+
+package memory
+
+import (
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Whole-space operations as a person runs them over HTTP, on a database with the rights of a real
+// install (installedPostgres). team:owner administers the project, team:alice is a member.
+
+func spacePath(s Scope, rest string) string {
+	return "/v1/spaces/" + s.WorkspaceID + "/" + s.ProjectID + rest
+}
+
+// finishSpaceJob waits for an export, import or clone and returns it, failed or not.
+func (e *userScopeEnv) finishSpaceJob(t *testing.T, token string, job SpaceJobView) SpaceJobView {
+	t.Helper()
+	at := url.Values{"workspace_id": {job.WorkspaceID}, "project_id": {job.ProjectID}}.Encode()
+	for deadline := time.Now().Add(2 * time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if code := e.call(t, token, "GET", "/v1/spaces/exports/"+job.ID+"?"+at, nil, &job); code != 200 {
+			t.Fatalf("job = %d", code)
+		}
+		if job.State != "queued" {
+			return job
+		}
+	}
+	t.Fatal("space job did not finish")
+	return job
+}
+
+func (e *userScopeEnv) spaceJob(t *testing.T, token, method, path string, in any) SpaceJobView {
+	t.Helper()
+	var job SpaceJobView
+	if code := e.call(t, token, method, path, in, &job); code != 202 {
+		t.Fatalf("%s %s = %d", method, path, code)
+	}
+	if job = e.finishSpaceJob(t, token, job); job.State != "done" {
+		t.Fatalf("%s %s ended as %s %s %+v", method, path, job.State, job.Error, job.Report)
+	}
+	return job
+}
+
+func (e *userScopeEnv) exportSpace(t *testing.T, token string, space Scope, in SpaceExportInput) (string, SpaceManifest) {
+	t.Helper()
+	job := e.spaceJob(t, token, "POST", spacePath(space, "/export"), in)
+	req, err := http.NewRequest("GET", e.server.URL+"/v1/spaces/exports/"+job.ID+"/download?"+userScopeQuery(space), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("download = %d %v", res.StatusCode, err)
+	}
+	m, _, err := parseSpaceBundle(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw), m
+}
+
+// levelRows is what every level of a space holds of one collection, read past row security.
+func (e *userScopeEnv) levelRows(t *testing.T, col string, space Scope) map[Scope][]string {
+	t.Helper()
+	out := map[Scope][]string{}
+	for _, r := range pgCollection(t, e.admin, col) {
+		if r.Scope.WorkspaceID == space.WorkspaceID && r.Scope.ProjectID == space.ProjectID {
+			out[r.Scope] = append(out[r.Scope], r.Text)
+		}
+	}
+	for _, texts := range out {
+		slices.Sort(texts)
+	}
+	return out
+}
+
+func sameLevels(got, want map[Scope][]string) bool {
+	return maps.EqualFunc(got, want, func(a, b []string) bool { return slices.Equal(a, b) })
+}
+
+// A person exports their space, deletes it and imports the file: everything the file said it holds is
+// back in the levels it came from, and what a member may not read is named and not in the member's file.
+func TestPostgresSpaceExportDeleteImportBringsEveryLevelBack(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: e.project.ProjectID, UserID: "team:owner"}
+	agent := own
+	agent.AgentID = "codex"
+	e.remember(t, e.owner, e.owner, own, "The owner keeps the quokka budget in euros")
+	e.remember(t, e.owner, e.owner, agent, "The quokka build needs the long timeout")
+	e.remember(t, e.owner, e.owner, e.project, "The team quokka board lives in the shared wiki")
+	e.remember(t, e.aliceAI, e.alice, e.aliceS, "Alice keeps her draft OKRs in the quokka notebook")
+	now := time.Now().UTC()
+	entity := NamedEntity{ID: ID(), Name: "Quokka Board", Type: "product", CreatedAt: now, UpdatedAt: now}
+	entity.Keys = entityKeys(entity)
+	if err := e.admin.PutNamedEntity(testCtx, own, entity); err != nil {
+		t.Fatal(err)
+	}
+	ownerCtx := ContextWithPostgresToken(testCtx, e.owner)
+	doc := SpaceBundleDocument{ID: "doc-1", Ref: "file:rules.txt", Label: "rules.txt", Chunks: []SpaceDocumentChunk{{Locator: "p1", Text: "The quokka rules, page one."}}}
+	if _, err := e.svc.restoreSpaceDocument(ownerCtx, e.owner, Decision{Allowed: true, PrincipalID: "team:owner", Role: roleHuman, Scope: own}, own, doc, ""); err != nil {
+		t.Fatal(err)
+	}
+	before := e.levelRows(t, colMemories, e.project)
+	if len(before) != 4 {
+		t.Fatalf("levels before = %v", before)
+	}
+
+	parts := SpaceExportInput{Parts: []string{spaceSectionConfig, "data", spaceSectionDocuments}}
+	bundle, m := e.exportSpace(t, e.owner, e.project, parts)
+	counts, lines := map[string]int{}, 0
+	for _, s := range m.Sections {
+		counts[s.Name], lines = s.Count, lines+s.Count
+	}
+	if m.Covers != spaceCoversEveryone || counts[colMemories] != 4 || !strings.Contains(bundle, `"name":"Quokka Board"`) || counts[spaceSectionDocuments] != 1 || strings.Contains(bundle, `"other_user"`) {
+		t.Fatalf("administrator's export = %+v", m)
+	}
+	member, mm := e.exportSpace(t, e.alice, e.project, parts)
+	if mm.Covers != spaceCoversOwn || strings.Contains(member, "euros") || !strings.Contains(member, "draft OKRs") || !strings.Contains(member, "shared wiki") {
+		t.Fatalf("member's export = %+v\n%s", mm, member)
+	}
+
+	e.want(t, 403, e.alice, "DELETE", spacePath(e.project, "?confirm="+e.project.ProjectID), nil)
+	e.want(t, 200, e.owner, "DELETE", spacePath(e.project, "?confirm="+e.project.ProjectID), nil)
+	if left := e.levelRows(t, colMemories, e.project); len(left) != 0 {
+		t.Fatalf("delete left %v", left)
+	}
+
+	job := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
+	// An entity that approving its memory made already counts as merged.
+	if job.Report.Imported+job.Report.Merged != lines || job.Report.Approved != 4 || job.Report.Rejected != 0 || len(job.Report.Skipped) != 0 {
+		t.Fatalf("import = %+v", job.Report)
+	}
+	if after := e.levelRows(t, colMemories, e.project); !sameLevels(after, before) {
+		t.Fatalf("after the import %v, before %v", after, before)
+	}
+	if ents, err := e.admin.NamedEntities(testCtx, own, 10); err != nil || !slices.ContainsFunc(ents, func(n NamedEntity) bool { return n.Name == "Quokka Board" && !n.Proposed }) {
+		t.Fatalf("own entity = %+v %v", ents, err)
+	}
+	if docs, err := e.app.ListRecords(ownerCtx, own, colJobs, 100); err != nil || !slices.ContainsFunc(docs, func(r Record) bool { return r.Kind == fileExtractDocKind }) {
+		t.Fatalf("own document = %d rows %v", len(docs), err)
+	}
+	// Agents recall the person's own level: what was found before the round trip is found after it.
+	if ids := e.search(t, e.owner, own); len(ids) != 1 {
+		t.Fatalf("search in the owner's own memories = %v", ids)
+	}
+	again := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
+	if again.Report.Imported != 0 || again.Report.Merged != lines {
+		t.Fatalf("second import = %+v", again.Report)
+	}
+}
+
+// The space list counts what a person has there, not only what everyone shares.
+func TestPostgresSpaceListCountsOwnMemories(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: e.project.ProjectID, UserID: "team:owner"}
+	e.remember(t, e.owner, e.owner, own, "The owner keeps the quokka budget in euros")
+	e.remember(t, e.aliceAI, e.alice, e.aliceS, "Alice keeps her draft OKRs in the quokka notebook")
+	for token, want := range map[string]int64{e.owner: 2, e.alice: 1, e.bob: 0} {
+		var page SpacePage
+		if code := e.call(t, token, "GET", "/v1/spaces?"+userScopeQuery(e.project), nil, &page); code != 200 {
+			t.Fatalf("list = %d", code)
+		}
+		got := int64(0)
+		for _, v := range page.Items {
+			got += v.Counts[colMemories]
+		}
+		if got != want {
+			t.Fatalf("memories counted = %d, want %d", got, want)
+		}
+	}
+}

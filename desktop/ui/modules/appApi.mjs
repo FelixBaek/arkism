@@ -35,7 +35,7 @@ export function createAppApi(deps) {
       status = r.status; text = r.body;
       if (options.binary && status >= 200 && status < 300) bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); // the app sends a file base64
     } else {
-      const res = await fetch(deps.trimSlash(deps.state.server) + path, { ...options, headers: { Authorization: `Bearer ${deps.state.token}`, "Content-Type": "application/json", ...(deps.lang?.() ? { "Accept-Language": deps.lang() } : {}) } });
+      const res = await fetch(deps.trimSlash(deps.state.server) + path, { ...options, headers: { Authorization: `Bearer ${deps.state.token}`, "Content-Type": options.type || "application/json", ...(deps.lang?.() ? { "Accept-Language": deps.lang() } : {}) } });
       status = res.status;
       if (options.binary && res.ok) bytes = new Uint8Array(await res.arrayBuffer()); else text = await res.text();
     }

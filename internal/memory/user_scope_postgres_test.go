@@ -28,7 +28,20 @@ type userScopeEnv struct {
 func newUserScopeEnv(t *testing.T) *userScopeEnv {
 	t.Helper()
 	admin := isolatedPostgres(t)
-	e := &userScopeEnv{admin: admin, project: Scope{WorkspaceID: "ws-team", ProjectID: "team"},
+	app := restrictedPostgres(t, admin)
+	var appRole string
+	if err := app.pool.QueryRow(testCtx, "SELECT current_user").Scan(&appRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.q().Exec(testCtx, "GRANT SELECT,INSERT,UPDATE,DELETE ON execution_traces,source_events,entities,relations,retrieval_traces,sync_tombstones,sync_mutations TO "+pgx.Identifier{appRole}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	return userScopeEnvOn(t, admin, app)
+}
+
+func userScopeEnvOn(t *testing.T, admin, app *Postgres) *userScopeEnv {
+	t.Helper()
+	e := &userScopeEnv{admin: admin, app: app, project: Scope{WorkspaceID: "ws-team", ProjectID: "team"},
 		alice: testPrincipalToken("user scope alice"), bob: testPrincipalToken("user scope bob"),
 		owner: testPrincipalToken("user scope owner"), aliceAI: testPrincipalToken("user scope alice agent")}
 	e.aliceS = Scope{WorkspaceID: e.project.WorkspaceID, ProjectID: e.project.ProjectID, UserID: "team:alice"}
@@ -43,14 +56,6 @@ func newUserScopeEnv(t *testing.T) *userScopeEnv {
 		if err := admin.ProvisionPrincipal(testCtx, g); err != nil {
 			t.Fatal(err)
 		}
-	}
-	e.app = restrictedPostgres(t, admin)
-	var appRole string
-	if err := e.app.pool.QueryRow(testCtx, "SELECT current_user").Scan(&appRole); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.q().Exec(testCtx, "GRANT SELECT,INSERT,UPDATE,DELETE ON execution_traces,source_events,entities,relations,retrieval_traces,sync_tombstones,sync_mutations TO "+pgx.Identifier{appRole}.Sanitize()); err != nil {
-		t.Fatal(err)
 	}
 	auth, err := NewPostgresAuthorizer(e.app)
 	if err != nil {

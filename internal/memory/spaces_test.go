@@ -20,7 +20,7 @@ func (f *fakeRepo) SpaceCounts(_ context.Context, workspace, after string, colle
 	for _, col := range collections {
 		for _, r := range f.store[col] {
 			s := r.Scope
-			if s.WorkspaceID != workspace || s.UserID != "" || s.AgentID != "" || s.ProjectID <= after {
+			if s.WorkspaceID != workspace || s.ProjectID <= after {
 				continue
 			}
 			if counts[s.ProjectID] == nil {
@@ -70,6 +70,20 @@ func (f *fakeRepo) SpaceSubScopes(_ context.Context, space Scope, collections []
 	}
 	slices.SortFunc(out, func(a, b Scope) int { return strings.Compare(a.UserID+"\x00"+a.AgentID, b.UserID+"\x00"+b.AgentID) })
 	return out[:min(limit, len(out))], nil
+}
+
+// The entity repo keeps one set of names whatever the scope; a space export finds it at the shared level.
+func (r *entityTestRepo) SpaceCounts(ctx context.Context, workspace, after string, collections []string, limit int) ([]SpaceCount, error) {
+	return r.Repository.(spaceStore).SpaceCounts(ctx, workspace, after, collections, limit)
+}
+func (r *entityTestRepo) SpaceAliasOwners(ctx context.Context, workspace, alias string) ([]Record, error) {
+	return r.Repository.(spaceStore).SpaceAliasOwners(ctx, workspace, alias)
+}
+func (r *entityTestRepo) SpaceSubScopes(ctx context.Context, space Scope, collections []string, limit int) ([]Scope, error) {
+	if slices.Contains(collections, spaceSectionEntities) && len(r.ents) > 0 {
+		return []Scope{space}, nil
+	}
+	return r.Repository.(spaceStore).SpaceSubScopes(ctx, space, collections, limit)
 }
 
 func waitSpaceJob(t *testing.T, f *fixture, scope Scope, id string) SpaceJobView {
