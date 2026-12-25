@@ -346,7 +346,8 @@ func TestOldestRetainedIsToldToThePrivacyWorker(t *testing.T) {
 }
 
 // shippedEntrypoint runs the entrypoint of the shipped image, with stand-ins for the programs it starts:
-// memoryd prints what it was given, and psql prints the databases it is told to create.
+// memoryd prints what it was given, and psql prints the databases and the roles it is told to create, and
+// says when a password stands on its command line, where every user of the computer can see it.
 func shippedEntrypoint(t *testing.T, args ...string) string {
 	t.Helper()
 	const entrypoint = "../../../deploy/docker/entrypoint.sh"
@@ -361,7 +362,9 @@ func shippedEntrypoint(t *testing.T, args ...string) string {
 	for name, script := range map[string]string{
 		"pg_isready": "exit 0",
 		"memoryd":    `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`,
-		"psql":       `for last in "$@"; do :; done; case "$last" in "CREATE DATABASE "*) echo "$last" ;; esac`,
+		"psql": `case "$*" in *-pass*) echo "a password is on the command line" ;; esac
+for last in "$@"; do :; done
+case "$last" in "CREATE DATABASE "*) echo "$last" ;; */roles.sql) echo "roles with $INIT_PASSWORD $APP_PASSWORD" ;; esac`,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
 			t.Fatal(err)
@@ -394,7 +397,7 @@ func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
 // roles does not start memoryd.
 func TestShippedEntrypointGivesEveryNewDatabaseANumberOfItsOwn(t *testing.T) {
 	first, second := shippedEntrypoint(t, "roles"), shippedEntrypoint(t, "roles")
-	if form := regexp.MustCompile(`^CREATE DATABASE arkism OID [1-9][0-9]{4,9}\n$`); !form.MatchString(first) || !form.MatchString(second) || first == second {
+	if form := regexp.MustCompile(`^CREATE DATABASE arkism OID [1-9][0-9]{4,9}\nroles with init-pass app-pass\n$`); !form.MatchString(first) || !form.MatchString(second) || first == second {
 		t.Errorf("%q, %q", first, second)
 	}
 }

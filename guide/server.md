@@ -91,11 +91,13 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
 
 ## Install by hand
 
-1. Prepare Postgres 17 with pgvector and two roles: `arkism_init` owns the schema, `arkism_app` is used by the API and the worker. The `vector` extension must live in the `extensions` schema. [`tools/roles.sql`](../tools/roles.sql) does all of it in the database `psql` is connected to. Run it once as the PostgreSQL administrator, with two passwords of your own:
+1. Prepare Postgres 17 with pgvector and two roles: `arkism_init` owns the schema, `arkism_app` is used by the API and the worker. The `vector` extension must live in the `extensions` schema. [`tools/roles.sql`](../tools/roles.sql) does all of it in the database `psql` is connected to. Run it once as the PostgreSQL administrator, with that one's password and two of your own. They stand before `psql` because every user of the computer can see its command line:
 
    ```bash
-   psql 'postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable' -v ON_ERROR_STOP=1 \
-     -v init_pw='...' -v app_pw='...' -c 'CREATE DATABASE arkism' -c '\connect arkism' -f tools/roles.sql
+   PGPASSWORD='...' INIT_PASSWORD='...' APP_PASSWORD='...' \
+     psql 'postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable' -v ON_ERROR_STOP=1 \
+     -c '\getenv init_pw INIT_PASSWORD' -c '\getenv app_pw APP_PASSWORD' \
+     -c 'CREATE DATABASE arkism' -c '\connect arkism' -f tools/roles.sql
    ```
 
 2. Create and check the schema with the `arkism_init` connection:

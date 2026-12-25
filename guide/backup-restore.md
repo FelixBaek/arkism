@@ -67,7 +67,7 @@ bin/arkism backup-retention --directory backups --execute --privacy-worker arkis
 
 ### Back up a server without containers
 
-Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem`, with `arkism` in `PATH`. `ADMIN_DATABASE_URL` is the server's database on the connection of the PostgreSQL administrator: a dump as `arkism_init` or `arkism_app` fails, because row security would keep rows from it. The API and the worker are stopped while it runs; put the names of your two services in.
+Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem`, with `arkism` in `PATH`. `ADMIN_DATABASE_URL` is the server's database on the connection of the PostgreSQL administrator: a dump as `arkism_init` or `arkism_app` fails, because row security would keep rows from it. Leave the password out of it, because every user of the computer can see the command line of `pg_dump`: put the line `127.0.0.1:5432:*:postgres:PASSWORD` into `~/.pgpass` of the user that runs this (`chmod 600`). The API and the worker are stopped while it runs; put the names of your two services in.
 
 ```bash
 set -eu
@@ -115,12 +115,12 @@ A restore makes a **new** database and a new file folder; the old ones stay as t
 
 A backup brings back everything that was deleted after it was taken. If the old database still exists, keep it at least until step 4, which reads from it what to delete again.
 
-Set these values first, with your own passwords. `NEW_DATABASE` must be a name that the old server did not use for its database. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
+Set these values first, with your own passwords. `NEW_DATABASE` must be a name that the old server did not use for its database. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in. `ADMIN_DATABASE_URL` and `INIT_DATABASE_URL` hold no password, because every user of the computer can see the command lines of `psql` and `pg_restore`: they take it from `PGPASSWORD`, and so does `memoryd`.
 
 ```bash
-export ADMIN_DATABASE_URL='postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?sslmode=disable'
+export ADMIN_DATABASE_URL='postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable' ADMIN_PASSWORD='...'
 export NEW_DATABASE=arkism_restored INIT_PASSWORD='...' APP_PASSWORD='...'
-export INIT_DATABASE_URL="postgres://arkism_init:$INIT_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
+export INIT_DATABASE_URL="postgres://arkism_init@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable" PGPASSWORD="$INIT_PASSWORD"
 export APP_DATABASE_URL="postgres://arkism_app:$APP_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
 export OLD_DATABASE_URL='postgres://arkism_init:PASSWORD@127.0.0.1:5432/arkism?sslmode=disable'   # the old database, for step 4
 export MEMORY_WORKER_TOKEN="$(cat worker-token)"           # the worker's token of the old server
@@ -139,7 +139,8 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
 2. Create the new database with its roles, then load the backup into it. Do not run `memoryd --init-db` before the load.
 
    ```bash
-   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -v init_pw="$INIT_PASSWORD" -v app_pw="$APP_PASSWORD" \
+   PGPASSWORD="$ADMIN_PASSWORD" psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -c '\getenv init_pw INIT_PASSWORD' -c '\getenv app_pw APP_PASSWORD' \
      -c "CREATE DATABASE $NEW_DATABASE" -c "\connect $NEW_DATABASE" -f tools/roles.sql
    psql "$INIT_DATABASE_URL" -v ON_ERROR_STOP=1 \
      -c "ALTER DEFAULT PRIVILEGES IN SCHEMA arkism REVOKE ALL ON TABLES FROM arkism_app" \
