@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Windows and minimal images have no zone database, so "Asia/Seoul" would be refused
 
 	"github.com/FelixBaek/arkism/internal/memory"
 )
