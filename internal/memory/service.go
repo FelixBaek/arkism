@@ -100,6 +100,9 @@ type Service struct {
 	// connectorURLs replaces provider URLs in tests (a fake provider server); nil in production.
 	connectorURLs   map[string]string
 	connectorStates connectorStateHold
+	// connectorRuns holds the runs that go on after their request; connectorTimes is shorter in tests.
+	connectorRuns  sync.Map
+	connectorTimes connectorTimes
 	// SessionArchiveNow replaces the service clock in tests so expiry
 	// boundaries are exact. Nil means time.Now.
 	SessionArchiveNow func() time.Time
@@ -159,6 +162,8 @@ type Service struct {
 	CostRates CostRates
 	// Wiki, when set, is the model the optional LLM-Wiki jobs call.
 	Wiki WikiLLM
+	// ModelDailyLimit caps its wiki_ calls (operationCap) per scope and UTC day; 0 keeps the default of 40.
+	ModelDailyLimit int
 	// ExtractModel is the configured model for file extraction alone, set where Wiki is off.
 	ExtractModel WikiLLM
 	// DreamModel, when configured, is the model the dream's generative stages call (dream_model.go).

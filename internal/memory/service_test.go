@@ -346,6 +346,17 @@ func (f *fakeRepo) ListRecordsByStatus(ctx context.Context, scope Scope, col, st
 	return out, nil
 }
 
+func (f *fakeRepo) CountProviderCalls(ctx context.Context, scope Scope, prefix string, since time.Time) (int, error) {
+	rows, _ := f.ListRecords(ctx, scope, colProviderUsage, 1<<30)
+	n := 0
+	for _, r := range rows {
+		if strings.HasPrefix(r.Cost.Operation, prefix) && !r.CreatedAt.Before(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRepo) ListMatching(ctx context.Context, scope Scope, col string, match map[string]any, limit int) ([]Record, error) {
 	rows, _ := f.ListRecords(ctx, scope, col, 1<<30)
 	want, out := asDoc(match), []Record{}

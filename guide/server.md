@@ -205,6 +205,7 @@ Write comments on lines of their own: systemd makes a comment after a value part
 | `MEMORY_LOCAL_STANDALONE` | `true` for single-owner mode. The API then listens on loopback only |
 | `MEMORY_WORKER_TOKEN` | Service token for the worker and readiness checks |
 | `MEMORY_CANDIDATE_DAILY_LIMIT` | Daily cap (1–100000) for AI-written memory candidates, counted from 00:00 UTC. Unset means none are accepted, assistant API `remember` included. What a person writes or fixes in the app is never counted. The desktop app and the Docker stack set 50 |
+| `MEMORY_MODEL_DAILY_LIMIT` | Daily cap (1–100000, default 40) for the calls one space makes to the server model, counted from 00:00 UTC. Files and texts read for memory, documents of connected services, images, scans and audio, wiki pages, topic summaries, observations, causal links, model name extraction and decision calls share it. A long document takes one call per part. Answers (`/v1/reflect`), search and the dream have caps of their own. When it is used up, uploads get `429 model_budget_exceeded`, and a connected service says so and goes on the next day. Give the API and the worker the same value; one outside the range stops the server at start |
 | `MEMORY_CAPTURE_MERGE_SIMILARITY` | Cosine similarity (0–1, default 0.92) at which a captured claim gets a merge proposal toward the closest approved memory instead of a plain review entry. Needs an embedder; a person still decides |
 | `MEMORY_CAPTURE_GATE_BUDGET` | How long one capture request may wait on the embedder for that merge check, over all its claims (Go duration, up to 40s, default 15s). Claims past the budget stay ordinary candidates, so a busy embedder no longer turns a capture into a request timeout; their check is queued (job kind `capture_merge_gate`, one per candidate revision) and the worker runs it later with its own credentials, opening the same proposal a person decides. A candidate decided before then is skipped. A worker registered with narrowed actions needs `search:memories`, `context:read` and `external:transfer` for it; without them the queued check ends with a warning in the log and the candidate stays on plain review |
 | `ARKISM_REFLECT_REREAD` | `on` (or `1`) makes `POST /v1/reflect` reread the conversation before answering; off by default. One extra model call copies at most 25 lines from the conversation sources of up to 10 capture batches (those the retrieved memories came from, then those of the 5 turns the question matches best, then the other batches of the same sessions, found through the `session:` tag of their memories); only lines that are word for word in those sources are added to the answer prompt. `ARKISM_REFLECT_REREAD_MODEL` names a cheaper model on the server model's endpoint for that call (default: the server model). With `prompt_only` the lines are added to the returned prompt the same way. The call has its own daily cap, apart from the reflect cap (`ARKISM_REFLECT_REREAD_DAILY_LIMIT`), and needs `read:sources`; optional lookup/model failures or timeouts (45s) retain the baseline; a selected source or dependency changing during the operation rejects delivery |
@@ -361,7 +362,9 @@ wiki. What a person approves and how is described in
    | `ARKISM_AUDIT_BODIES` | `1` keeps the first 4 KiB of each JSON request body, redacted, on its audit events, and the response status and first 4 KiB of a JSON response in a `response:<action>` follow-up event (see [Audit events](#audit-events)). Off by default |
 
    Without it these routes answer `503 model_not_configured`; everything else
-   keeps working. Calls share one daily cap and are recorded in the usage ledger.
+   keeps working. Calls are recorded in the usage ledger. Answers have a daily
+   cap of their own (100); the other calls of a space share
+   `MEMORY_MODEL_DAILY_LIMIT` (40 a day unless you set it).
 3. **Optional settings.**
 
    | Name | Meaning |
@@ -372,7 +375,7 @@ wiki. What a person approves and how is described in
    | `MEMORY_CONNECTOR_KEY` | 32-byte hex key that seals connector OAuth grants. Required to connect a connector; an invalid value stops startup (see [Connectors](connectors.md)) |
    | `ARKISM_CONNECTOR_REDIRECT_URL` | The OAuth callback every connector app registers, ending in `/v1/connectors/oauth/callback` |
    | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET`, `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | The OAuth clients of the connector apps you created. A provider without its client stays unavailable |
-   | `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run connectors whose owner turned their schedule on, every five minutes. Off by default |
+   | `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run connectors whose owner turned their schedule on. It looks for due ones every five minutes; a large sync goes on in short turns between the worker's other jobs. Off by default |
    | `ARKISM_RERANK_URL`, `ARKISM_RERANK_TIMEOUT` | Base URL of a `POST /rerank` service and its timeout (Go duration, at most `1m`). On error or timeout recall keeps the fused order |
    | `ARKISM_RERANK_MODEL`, `ARKISM_RERANK_API_KEY` | Model name and bearer key of a hosted rerank API. Setting the model switches to the hosted request shape (see [Model providers](#model-providers)) |
    | `ARKISM_RERANK_PROTOCOL` | Empty, `passages` or `records`: two other hosted rerank shapes. With either, `ARKISM_RERANK_URL` is the full endpoint and `ARKISM_RERANK_MODEL` is required. Any other value stops startup |

@@ -36,6 +36,34 @@ func TestPostgresProviderCallReservationsHoldTheCap(t *testing.T) {
 	}
 }
 
+// Other calls, such as one per search, do not push the day's counted ones out of sight.
+func TestPostgresCountsTheDaysCalls(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	f.svc.Repo = p
+	now := time.Now().UTC()
+	today := now.Truncate(24 * time.Hour)
+	call := func(id, operation, status string, scope Scope, at time.Time) Record {
+		return Record{ID: id, Scope: scope, Kind: providerUsageKind, Status: status, Revision: 1, CreatedAt: at, UpdatedAt: today.Add(time.Second),
+			Cost: &ProviderCost{Operation: operation, Provider: wikiProvider, Model: "m", Requests: 1}}
+	}
+	search := call("search", "embedding_query", JobStatusDone, scopeA, now)
+	search.UpdatedAt = now.Add(time.Second)
+	insertPGRecords(t, p, colProviderUsage, search,
+		call("done", "wiki_write", JobStatusDone, scopeA, today), call("failed", "wiki_file_vision", JobStatusFailed, scopeA, today),
+		call("open", fileExtractOperation, JobStatusPending, scopeA, today),
+		call("yesterday", "wiki_write", JobStatusDone, scopeA, today.Add(-time.Millisecond)),
+		call("other space", "wiki_write", JobStatusDone, scopeB, today), call("other call", "wikipedia", JobStatusDone, scopeA, today))
+	schemaExec(t, p, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,updated_at,payload,doc)
+SELECT collection,id||n,workspace_id,project_id,user_id,agent_id,revision,status,kind,updated_at,payload,doc FROM memory_records, generate_series(1,1000) n WHERE collection='provider_usage' AND id='search'`)
+	if n, err := f.svc.dailyModelCalls(testCtx, scopeA, "wiki_", now); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	if n, err := f.svc.dailyModelCalls(testCtx, scopeA, "embedding_query", now); err != nil || n != 1001 {
+		t.Fatal("searches", n, err)
+	}
+}
+
 func TestPostgresWaitingExtractBatchesListsOnlyWaitingBatches(t *testing.T) {
 	p := isolatedPostgres(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)

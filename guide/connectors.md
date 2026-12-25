@@ -29,7 +29,7 @@ server, where Arkism is the provider.
 | `ARKISM_CONNECTOR_REDIRECT_URL` | The callback every provider app registers, for example `http://localhost:8080/v1/connectors/oauth/callback` on one machine or `https://arkism.example.com/v1/connectors/oauth/callback` on a server. It must match the app's registered redirect URI exactly |
 | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET` | The Google OAuth client (Google Drive and Gmail share it) |
 | `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | The Notion OAuth client |
-| `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run scheduled connectors every five minutes. Off by default: without it connectors run only when the owner presses **Sync now** |
+| `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run scheduled connectors. It looks for due ones every five minutes. Off by default: without it connectors run only when the owner presses **Sync now** |
 
 A provider whose client is missing is listed as unavailable and cannot be
 connected.
@@ -37,7 +37,8 @@ connected.
 ## What is stored, and where
 
 - One record per provider and space (collection `connectors`): settings, state,
-  the sealed grant, the provider's change cursor and the items already synced.
+  the sealed grant, the provider's change cursor, the items already synced and
+  the titles and links of those still to be read.
 - The grant (access and refresh tokens) is sealed with AES-256-GCM under
   `MEMORY_CONNECTOR_KEY`, bound to the space and the provider. It is never
   shown by the API, never logged and never exported.
@@ -51,25 +52,47 @@ connected.
 
 1. Refresh the access token when it expires (a provider that rotates refresh
    tokens hands back a new one, which replaces the old).
-2. Read the provider's changes from the stored cursor: at most 20 pages or 200
-   items a run. When more is waiting, the next scheduled run comes a minute
-   later.
-3. Store changed items. An unchanged item (same title, link and text) costs
-   nothing. A connector remembers at most 2000 items.
+2. List what changed since the stored cursor, page by page. The listed items
+   wait in the connector's record (`waiting` counts them).
+3. Read and store them one after another. An unchanged item (same title, link
+   and text) costs nothing. A connector remembers at most 2000 items.
+   An item that fails by itself does not hold up the others: it is tried again
+   after 15 minutes, then after longer and longer waits up to a day, and at
+   once when the owner presses **Sync now**. When three new items in a row
+   fail, the run ends with their error.
 4. Delete the documents of removed items. A scheduled run (the worker) may not
    delete; those items wait as `pending_deletes` until the owner's next run.
-5. Save the new cursor. When an item failed for a reason that may pass (the
-   model, a budget), the cursor stays so the next run reads it again.
+   An item that comes back later (restored from the trash, or connected again
+   after `remove_documents`) is imported again. A text a person deleted in
+   Arkism is not: the item is skipped with the reason `source_deleted`.
+
+A run saves its progress every few seconds, and the next one goes on from
+there. Nothing starts over after a limit, an error or a restart.
+
+- **Sync now** works for up to an hour. The answer comes after about ten
+  seconds at most: when the run is not over by then it says `running: true`,
+  the run goes on by itself, and the connector shows how far it is.
+- **A scheduled run** takes turns of about five seconds between the worker's
+  other jobs (embeddings, extraction, webhooks) until nothing is left.
+- Only one run works on a connector at a time. When the server or the worker
+  stops in the middle of one, the next can start after at most three minutes.
 
 The calls keep the provider's rate limit. A `429` (or a Google rate-limit
-`403`) stops the run, keeps the cursor and sets the next run after
-`Retry-After`. A refused grant sets the state `needs_reauth`; the owner
-connects again.
+`403`) stops the run and sets the next one after `Retry-After`. A refused
+grant sets the state `needs_reauth`; the owner connects again.
 
-**Dry run.** `POST /v1/connectors/{provider}/sync` with `dry_run: true` reads
-the same changes and lists what a run would import, update or remove (titles,
-links, sizes). It stores nothing and keeps the cursor. It still calls the
-provider.
+Reading a text also takes the server's own limits into account. When the day's
+AI candidates (`MEMORY_CANDIDATE_DAILY_LIMIT`) or model calls
+(`MEMORY_MODEL_DAILY_LIMIT`, 40 a day for each space unless you set it) are used
+up, the space's extraction is off or its model is missing, the run stops before
+it loses anything. `last_error` names the reason, the rest stays in `waiting`,
+and a scheduled connector goes on by itself (after a daily limit at 00:00 UTC).
+
+**Dry run.** `POST /v1/connectors/{provider}/sync` with `dry_run: true` takes
+the same steps for about ten seconds and lists what a run would import, update
+or remove (titles, links, sizes); `more` says that there is more. It stores
+nothing it read and keeps the cursor. It still calls the provider, and a grant
+the provider renewed on the way is kept.
 
 ## API
 
@@ -78,13 +101,13 @@ and when the scope names a user, that user.
 
 | Route | What it does |
 |---|---|
-| `GET /v1/connectors` | Every provider with its state, schedule, filters and last counts |
+| `GET /v1/connectors` | Every provider with its state, schedule, filters and last counts; `running` and `waiting` show a run at work; `skipped` names the first 20 items that were left out or wait for another try, with the reason |
 | `GET /v1/connectors/{provider}` | One provider |
-| `PATCH /v1/connectors/{provider}` | Schedule (`enabled`, `interval_minutes` 15–10080) and filters (`config`) |
+| `PATCH /v1/connectors/{provider}` | Schedule (`enabled`, `interval_minutes` 15–10080, counted from the last run) and filters (`config`) |
 | `POST /v1/connectors/{provider}/authorize` | The provider's authorization URL for the owner's browser |
 | `GET /v1/connectors/oauth/callback` | Public. The provider's redirect; seals the grant |
-| `POST /v1/connectors/{provider}/sync` | Run now, or preview with `dry_run` |
-| `POST /v1/connectors/{provider}/disconnect` | Revoke and forget the grant; `remove_documents` also deletes what it synced |
+| `POST /v1/connectors/{provider}/sync` | Run now (`running` says that it goes on after the answer), or preview with `dry_run` (`409 connector_running` while a run is at work) |
+| `POST /v1/connectors/{provider}/disconnect` | Forget and revoke the grant; `remove_documents` also deletes what it synced. With many documents this goes on after the answer (`running`); `pending_deletes` counts what is left, and the same request tries documents again that could not be deleted |
 
 ## Google app (Google Drive and Gmail)
 
@@ -162,7 +185,9 @@ next run picks them up.
 
 **How it syncs:** Notion has no change feed, so each run searches pages,
 newest edit first, and stops at the newest edit the previous complete scan
-saw. Each page is read with `GET /v1/pages/{id}/markdown`; when that is
+saw. Notion gives edit times in whole minutes and its search shows an edit
+with some delay, so pages edited in the ten minutes before that scan are read
+once more; an unchanged text is not stored again. Each page is read with `GET /v1/pages/{id}/markdown`; when that is
 refused, from its blocks (three levels deep, at most 2000 blocks). A page
 moved to the trash, or no longer shared, has its document deleted when the
 search shows it in the trash or the page can no longer be read. A page that

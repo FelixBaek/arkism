@@ -25,7 +25,7 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if candidateLimit == 0 {
 		slog.Warn("MEMORY_CANDIDATE_DAILY_LIMIT is unset or 0; every AI-written memory candidate will be refused")
 	}
-	rereadLimit, e := rereadLimitFromEnv()
+	modelLimit, rereadLimit, e := dailyLimitsFromEnv()
 	if e != nil {
 		return nil, e
 	}
@@ -53,7 +53,7 @@ func newDaemonService(ctx context.Context, pg *memory.Postgres, cfg daemonOption
 	if err != nil {
 		return nil, during("the object storage settings", err, "MEMORY_BLOB_*")
 	}
-	svc := &memory.Service{BlobObjects: objects, OAuth: oauth, SyntheticHandoff: syntheticHandoff == "1", BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), Repo: pg, Auth: auth, Embedder: embed, CandidateDailyLimit: candidateLimit, ReflectRereadDailyLimit: rereadLimit, ReflectPassages: passages, CaptureMergeSimilarity: mergeSimilarity, CaptureGateBudget: gateBudget, CostRates: costRates,
+	svc := &memory.Service{BlobObjects: objects, OAuth: oauth, SyntheticHandoff: syntheticHandoff == "1", BlobDirectory: os.Getenv("MEMORY_BLOB_DIRECTORY"), Repo: pg, Auth: auth, Embedder: embed, CandidateDailyLimit: candidateLimit, ModelDailyLimit: modelLimit, ReflectRereadDailyLimit: rereadLimit, ReflectPassages: passages, CaptureMergeSimilarity: mergeSimilarity, CaptureGateBudget: gateBudget, CostRates: costRates,
 		Reranker: reranker, RecallGraph: os.Getenv("ARKISM_RECALL_GRAPH") == "1"}
 
 	if err := configurePersonSignIn(svc); err != nil {
@@ -334,15 +334,23 @@ func envList(name string) []string {
 // reflectPassagesDefault is ARKISM_REFLECT_PASSAGES when unset.
 const reflectPassagesDefault = 0
 
-// rereadLimitFromEnv reads ARKISM_REFLECT_REREAD_DAILY_LIMIT; 0 (unset) keeps the default cap.
-func rereadLimitFromEnv() (int, error) {
-	raw := os.Getenv("ARKISM_REFLECT_REREAD_DAILY_LIMIT")
+// dailyLimitsFromEnv reads the daily caps on model calls: MEMORY_MODEL_DAILY_LIMIT and
+// ARKISM_REFLECT_REREAD_DAILY_LIMIT; 0 (unset) keeps the default cap.
+func dailyLimitsFromEnv() (model, reread int, err error) {
+	if model, err = dailyLimitFromEnv("MEMORY_MODEL_DAILY_LIMIT"); err == nil {
+		reread, err = dailyLimitFromEnv("ARKISM_REFLECT_REREAD_DAILY_LIMIT")
+	}
+	return model, reread, err
+}
+
+func dailyLimitFromEnv(name string) (int, error) {
+	raw := os.Getenv(name)
 	if raw == "" {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 || n > 100000 {
-		return 0, daemonUsageError{"ARKISM_REFLECT_REREAD_DAILY_LIMIT must be 1-100000"}
+		return 0, daemonUsageError{name + " must be 1-100000"}
 	}
 	return n, nil
 }

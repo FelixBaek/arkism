@@ -33,6 +33,24 @@ var errSourceOtherProvenance = reasonError{ErrConflict, "text: this scope alread
 // the text can never be saved again in this scope (it stays an ErrConflict).
 var errSourceDeleted = reasonError{ErrConflict, "text: the source with this text was deleted, so the text cannot be saved here again"}
 
+// sourceDigestID is the pointer from a text to the one source that holds it in the scope.
+func sourceDigestID(scope Scope, contentHash string) string {
+	return "source-digest-" + ContentHash(structuredText(scope)+"\n"+contentHash)
+}
+
+// releaseSourceDigest lets the text of a source that is about to be deleted be stored again. It is
+// for a text an outside service took away and may bring back, never for one a person deleted here.
+func releaseSourceDigest(ctx context.Context, tx Tx, source Record) error {
+	pointer, err := tx.Get(ctx, "jobs", source.Scope, sourceDigestID(source.Scope, source.ContentHash))
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil || pointer.Kind != "source_digest" || pointer.Target == nil || pointer.Target.ID != source.ID {
+		return err // another source holds the text: its pointer stays
+	}
+	return tx.Delete(ctx, "jobs", source.Scope, pointer.ID, pointer.Revision)
+}
+
 // Registration pointers contain hashes and references only. Keeping them after
 // source deletion prevents the same digest from resurrecting an old source ID.
 func (s *Service) createSource(ctx context.Context, token string, in CreateInput, proposed Record, decision Decision, file *sourceArtifact) (Record, error) {
@@ -53,7 +71,7 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 		proposed.ExpiresAt = &normalized
 	}
 	proposed.ContentHash = ContentHash(proposed.Text)
-	digestID := "source-digest-" + ContentHash(structuredText(in.Scope)+"\n"+proposed.ContentHash)
+	digestID := sourceDigestID(in.Scope, proposed.ContentHash)
 	receiptID := "source-receipt-" + ContentHash(structuredText(in.Scope)+"\n"+actor+"\n"+in.IdempotencyKey)
 	requestHash := ContentHash(structuredText(in))
 	if proposed.ConversationOrder != nil {

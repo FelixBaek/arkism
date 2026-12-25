@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeNotion serves the Notion token, search, markdown and block routes.
@@ -18,6 +20,8 @@ type fakeNotion struct {
 	noMD     bool // the markdown route answers 400, so the blocks are read
 	versions []string
 	tokens   []map[string]string
+	reads    []string // the pages read
+	size     int      // results per search answer; 0 gives all
 }
 
 type notionFakePage struct {
@@ -39,9 +43,10 @@ func (n *fakeNotion) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch p := r.URL.Path; {
 	case p == "/v1/search" && r.Method == http.MethodPost:
-		n.search(w)
+		n.search(w, r)
 	case strings.HasSuffix(p, "/markdown"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/pages/"), "/markdown")
+		n.reads = append(n.reads, id)
 		pg, ok := n.pages[id]
 		switch {
 		case !ok:
@@ -72,19 +77,29 @@ func (n *fakeNotion) token(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "ntn-1", "token_type": "bearer", "refresh_token": "nref-1", "workspace_name": "Felix Notes", "bot_id": "bot"})
 }
 
-func (n *fakeNotion) search(w http.ResponseWriter) {
+func (n *fakeNotion) search(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Start string `json:"start_cursor"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&in)
 	ids := make([]string, 0, len(n.pages))
 	for id := range n.pages {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return n.pages[ids[i]].Edited > n.pages[ids[j]].Edited })
-	results := []map[string]any{}
+	results, next := []map[string]any{}, any(nil)
+	if in.Start != "" {
+		ids = ids[slices.Index(ids, in.Start):]
+	}
+	if n.size > 0 && len(ids) > n.size {
+		ids, next = ids[:n.size], ids[n.size]
+	}
 	for _, id := range ids {
 		pg := n.pages[id]
 		results = append(results, map[string]any{"object": "page", "id": id, "last_edited_time": pg.Edited, "in_trash": pg.Trash, "url": "https://www.notion.so/" + id,
 			"properties": map[string]any{"Name": map[string]any{"type": "title", "title": []map[string]string{{"plain_text": pg.Title}}}}})
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "results": results, "has_more": false, "next_cursor": nil})
+	_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "results": results, "has_more": next != nil, "next_cursor": next})
 }
 
 func (n *fakeNotion) set(id string, pg notionFakePage) {
@@ -93,7 +108,9 @@ func (n *fakeNotion) set(id string, pg notionFakePage) {
 	n.pages[id] = pg
 }
 
-func TestNotionConnectorSyncsEditedPagesAndTrash(t *testing.T) {
+// connectNotion connects a space to a fake Notion.
+func connectNotion(t *testing.T) (*fixture, *fakeNotion) {
+	t.Helper()
 	f, _ := connectorFixture(t)
 	nt := &fakeNotion{pages: map[string]notionFakePage{}}
 	srv := httptest.NewServer(http.HandlerFunc(nt.serve))
@@ -107,6 +124,11 @@ func TestNotionConnectorSyncsEditedPagesAndTrash(t *testing.T) {
 	if _, err = f.svc.CompleteConnector(testCtx, stateOf(t, auth.AuthorizationURL), "good", ""); err != nil {
 		t.Fatal(err)
 	}
+	return f, nt
+}
+
+func TestNotionConnectorSyncsEditedPagesAndTrash(t *testing.T) {
+	f, nt := connectNotion(t)
 	if nt.tokens[0]["grant_type"] != "authorization_code" || nt.tokens[0]["redirect_uri"] != f.svc.ConnectorRedirectURL {
 		t.Fatalf("token body %v", nt.tokens)
 	}
@@ -138,5 +160,42 @@ func TestNotionConnectorSyncsEditedPagesAndTrash(t *testing.T) {
 	got, err = f.svc.SyncConnector(testCtx, f.human, "notion", ConnectorSyncInput{Scope: scopeA})
 	if err != nil || got.Stats.Imported != 1 || connectorCandidate(f, "Backups run nightly.").ID == "" {
 		t.Fatalf("blocks %+v %v", got, err)
+	}
+}
+
+// Edit times are whole minutes, so an edit in the minute a page was read in does not show. Pages
+// edited shortly before a sync are read again by the next one, and older ones are not.
+func TestNotionConnectorReadsRecentEditsAgain(t *testing.T) {
+	f, nt := connectNotion(t)
+	run := func(want ConnectorStats, reads ...string) {
+		t.Helper()
+		nt.mu.Lock()
+		nt.reads = nil
+		nt.mu.Unlock()
+		got, err := f.svc.SyncConnector(testCtx, f.human, "notion", ConnectorSyncInput{Scope: scopeA})
+		if err != nil || got.Stats != want || !slices.Equal(nt.reads, reads) {
+			t.Fatalf("sync %+v %v, read %v, want %+v", got, err, nt.reads, want)
+		}
+	}
+	minute := time.Now().UTC().Truncate(time.Minute).Format("2006-01-02T15:04:05.000Z")
+	nt.set("old", notionFakePage{Edited: "2026-12-01T10:00:00.000Z", Title: "Roadmap", Body: "Falcon ships in March."})
+	nt.set("new", notionFakePage{Edited: minute, Title: "Meeting", Body: "The team meets on Mondays."})
+	run(ConnectorStats{Imported: 2}, "new", "old")
+	nt.set("new", notionFakePage{Edited: minute, Title: "Meeting", Body: "The team meets on Tuesdays."})
+	run(ConnectorStats{Updated: 1}, "new")
+	run(ConnectorStats{Unchanged: 1}, "new")
+	nt.size = 1 // the listing comes in parts
+	run(ConnectorStats{Unchanged: 1}, "new")
+	run(ConnectorStats{Unchanged: 1}, "new")
+
+	for _, c := range []struct{ since, top, at, want string }{
+		{"2026-12-01T09:00:00Z", "2026-12-01T10:05:00.000Z", "2026-12-01T10:05:40Z", "2026-12-01T09:55:40Z"},
+		{"2026-12-01T09:00:00Z", "2026-12-01T10:05:00.000Z", "2026-12-01T10:15:00Z", "2026-12-01T10:05:00.000Z"},
+		{"2026-12-01T09:00:00Z", "", "2026-12-01T09:01:00Z", "2026-12-01T09:00:00Z"},
+		{"", "", "2026-12-01T09:01:00Z", ""},
+	} {
+		if got := (notionCursor{Since: c.since, Top: c.top, At: c.at}).after(); got != c.want {
+			t.Errorf("after %+v: %q", c, got)
+		}
 	}
 }

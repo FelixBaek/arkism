@@ -31,7 +31,7 @@ const (
 	wikiMaxCallTokens    = 4096
 	wikiDefaultJobTokens = 40000
 	wikiMaxJobTokens     = 120000
-	// wikiDailyCallLimit caps model calls per scope per UTC day.
+	// wikiDailyCallLimit caps model calls per scope per UTC day unless Service.ModelDailyLimit sets another.
 	wikiDailyCallLimit = 40
 	wikiJobLease       = 5 * time.Minute
 	wikiMaxAttempts    = 3
@@ -337,18 +337,7 @@ func (s *Service) wikiDailyCalls(ctx context.Context, scope Scope, now time.Time
 
 // dailyModelCalls counts provider calls whose operation starts with prefix made in the scope today.
 func (s *Service) dailyModelCalls(ctx context.Context, scope Scope, prefix string, now time.Time) (int, error) {
-	rows, err := s.Repo.ListRecords(ctx, scope, colProviderUsage, wikiListLimit)
-	if err != nil {
-		return 0, err
-	}
-	day := now.UTC().Format(time.DateOnly)
-	n := 0
-	for _, r := range rows {
-		if r.Kind == providerUsageKind && r.Cost != nil && strings.HasPrefix(r.Cost.Operation, prefix) && r.CreatedAt.UTC().Format(time.DateOnly) == day {
-			n++
-		}
-	}
-	return n, nil
+	return s.Repo.CountProviderCalls(ctx, scope, prefix, now.UTC().Truncate(24*time.Hour))
 }
 
 var errWikiBudget = errors.New("wiki_budget_exceeded")

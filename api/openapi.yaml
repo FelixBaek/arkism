@@ -54160,7 +54160,7 @@
           "Management"
         ],
         "summary": "List the space's connectors",
-        "description": "Owner only (a human with write:connectors; a scope with user_id must be the caller's own). Lists every provider this server knows (Google Drive, Notion, Gmail) with available (the operator configured its OAuth app, ARKISM_CONNECTOR_REDIRECT_URL and MEMORY_CONNECTOR_KEY), state (not_connected, connected, needs_reauth, error), schedule, filters and the last run's counts. Tokens, cursors and item lists are never shown. scheduled says whether the worker runs schedules (MEMORY_CONNECTOR_SYNC=on). Every connector is off until its owner connects it.",
+        "description": "Owner only (a human with write:connectors; a scope with user_id must be the caller's own). Lists every provider this server knows (Google Drive, Notion, Gmail) with available (the operator configured its OAuth app, ARKISM_CONNECTOR_REDIRECT_URL and MEMORY_CONNECTOR_KEY), state (not_connected, connected, needs_reauth, error), schedule, filters and the last run's counts. running says that a sync works on it right now, waiting how many listed items are still to be read, and last_error why the last run stopped. Tokens, cursors and item lists are never shown. scheduled says whether the worker runs schedules (MEMORY_CONNECTOR_SYNC=on). Every connector is off until its owner connects it.",
         "parameters": [
           {
             "in": "query",
@@ -54542,7 +54542,7 @@
           "Management"
         ],
         "summary": "Change a connector's schedule and filters",
-        "description": "Owner only. enabled turns the scheduled sync on or off (409 connector_not_connected before the connector is connected); interval_minutes is 15..10080 (default 60). config.query and config.labels choose the mail a mail connector reads (it reads nothing without one); config.folders limits a document connector to some folders. Changing a filter reads from the start again; unchanged items cost nothing. Audited.",
+        "description": "Owner only. enabled turns the scheduled sync on or off (409 connector_not_connected before the connector is connected); interval_minutes is 15..10080 (default 60); a change also moves the next run, counted from the last one. config.query and config.labels choose the mail a mail connector reads (it reads nothing without one); config.folders limits a document connector to some folders. Changing a filter reads from the start again; unchanged items cost nothing. Audited.",
         "parameters": [
           {
             "in": "path",
@@ -54908,7 +54908,7 @@
           "Management"
         ],
         "summary": "Sync a connector now (or preview it)",
-        "description": "Owner only. Reads the provider's changes since the stored cursor (at most 20 pages or 200 items a run; more says another run continues) and stores each changed item as an extraction document connector:<provider>:<item>: the privacy filter, the space's defense rules and the secret gate run on every item as for any upload, so a secret is masked (skipped lists privacy_redacted) and its candidates wait for review. An item the provider removed has its document deleted (waiting candidates rejected) and its evidence sources deleted through the normal source deletion. dry_run reads the same changes and lists what a run would import, update or remove, storing nothing and keeping the cursor. A provider rate limit (429) keeps the cursor and sets the next run after Retry-After; a refused grant sets needs_reauth (409 connector_auth). 409 connector_not_connected before connecting.",
+        "description": "Owner only. Lists the provider's changes since the stored cursor and stores each changed item as an extraction document connector:<provider>:<item>: the privacy filter, the space's defense rules and the secret gate run on every item as for any upload, so a secret is masked (skipped lists privacy_redacted) and its candidates wait for review. An item the provider removed has its document deleted (waiting candidates rejected) and its evidence sources deleted through the normal source deletion. The answer comes after about ten seconds at most: running says that the run goes on by itself (GET /v1/connectors/{provider} shows running, waiting and the counts), more that a later run goes on with the rest. A run saves its progress as it goes, so nothing starts over. dry_run takes the same steps for as long as an answer may wait and lists what a run would import, update or remove, storing nothing it read and keeping the cursor. An item that fails by itself is tried again later and does not stop the others. A provider rate limit (429) sets the next run after Retry-After; the day's AI candidate or model call limit, a missing model and extraction that is off end the run with that code in error, and the rest waits. A refused grant sets needs_reauth (409 connector_auth). 409 connector_not_connected before connecting, 409 connector_running for a dry run while another run is at work.",
         "parameters": [
           {
             "in": "path",
@@ -55091,7 +55091,7 @@
           "Management"
         ],
         "summary": "Disconnect a connector",
-        "description": "Owner only. Asks the provider to revoke the grant (best effort), forgets the sealed tokens and the cursor and turns the schedule off. remove_documents also deletes every document the connector synced, as a removed item would be; otherwise they stay. Audited.",
+        "description": "Owner only. Ends a sync that is at work, forgets the sealed tokens and the cursor, turns the schedule off and asks the provider to revoke the grant (best effort). remove_documents also deletes every document the connector synced, as a removed item would be; otherwise they stay. The answer comes after about ten seconds at most: running says that the deletion goes on by itself, and pending_deletes counts the documents that are left. One that cannot be deleted right now stays counted; the same request tries it again. Audited.",
         "parameters": [
           {
             "in": "path",
@@ -89233,6 +89233,25 @@
           },
           "description": {
             "type": "string"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseExtractSkip"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "integer"
           }
         },
         "additionalProperties": false,
@@ -89245,7 +89264,10 @@
           "state",
           "items",
           "pending_deletes",
+          "running",
+          "waiting",
           "stats",
+          "skipped",
           "revision",
           "description"
         ],
@@ -89306,7 +89328,7 @@
         ],
         "x-go-type": "memory.ConnectorStats",
         "x-go-source": "internal/memory/connectors.go",
-        "description": "ConnectorStats counts what the last run did."
+        "description": "ConnectorStats counts what the last pass over the provider's changes did."
       },
       "WireRequestConnectorInput": {
         "type": "object",
@@ -89433,20 +89455,24 @@
           },
           "error": {
             "type": "string"
+          },
+          "running": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
         "required": [
           "provider",
           "dry_run",
+          "running",
           "stats",
           "more",
           "skipped",
           "state"
         ],
         "x-go-type": "memory.ConnectorSyncResult",
-        "x-go-source": "internal/memory/connector_sync.go",
-        "description": "ConnectorSyncResult is what one run did (or a dry run would do)."
+        "x-go-source": "internal/memory/connector_run.go",
+        "description": "ConnectorSyncResult is what a run did (or a dry run would do). Running says that it still goes\non: the connector shows how far it is. More says that a later run goes on with the rest."
       },
       "WireResponseConnectorPreview": {
         "type": "object",
@@ -89469,7 +89495,7 @@
           "action"
         ],
         "x-go-type": "memory.ConnectorPreview",
-        "x-go-source": "internal/memory/connector_sync.go",
+        "x-go-source": "internal/memory/connector_run.go",
         "description": "ConnectorPreview is one item a dry run would import, update or remove."
       },
       "WireRequestConnectorSyncInput": {
@@ -89484,8 +89510,8 @@
         },
         "additionalProperties": false,
         "x-go-type": "memory.ConnectorSyncInput",
-        "x-go-source": "internal/memory/connector_sync.go",
-        "description": "ConnectorSyncInput runs a connector now; DryRun stores nothing."
+        "x-go-source": "internal/memory/connector_run.go",
+        "description": "ConnectorSyncInput runs a connector now; DryRun stores nothing it read."
       },
       "WireRequestConnectorDisconnect": {
         "type": "object",

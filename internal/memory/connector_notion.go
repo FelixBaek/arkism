@@ -2,8 +2,8 @@ package memory
 
 // The Notion connector reads the pages a Notion workspace shared with the
 // integration. Notion has no change feed, so a run searches pages newest edit
-// first and stops at the last edit time the previous complete scan saw. Each
-// page is read as Markdown (GET /v1/pages/{id}/markdown), or from its blocks
+// first and stops where the previous complete scan had seen everything. Each
+// page is then read as Markdown (GET /v1/pages/{id}/markdown), or from its blocks
 // when that is refused. A page in the trash, or one that is gone, is removed.
 
 import (
@@ -17,9 +17,13 @@ import (
 
 const (
 	notionVersion    = "2026-12-01"
-	notionPageSize   = 25
+	notionPageSize   = 100
 	notionBlockDepth = 3
 	notionBlocksMax  = 2000
+	// notionRecent: pages edited this shortly before a scan are read again by the next one. Edit
+	// times are whole minutes, so a page may change again without a newer time, and the search
+	// shows an edit with some delay.
+	notionRecent = 10 * time.Minute
 )
 
 func init() {
@@ -27,17 +31,30 @@ func init() {
 		oauth: connectorOAuth{App: "notion", AuthURL: "https://api.notion.com/v1/oauth/authorize", TokenURL: "https://api.notion.com/v1/oauth/token",
 			BasicJSON: true, AuthParams: map[string]string{"owner": "user"}},
 		api: "https://api.notion.com", headers: map[string]string{"Notion-Version": notionVersion}, gap: 350 * time.Millisecond,
-		list: notionList, account: notionAccount, validConfig: func(c ConnectorConfig) bool { return c.Query == "" && len(c.Labels) == 0 && len(c.Folders) == 0 }})
+		list: notionList, read: notionText, account: notionAccount, validConfig: func(c ConnectorConfig) bool { return c.Query == "" && len(c.Labels) == 0 && len(c.Folders) == 0 }})
 }
 
-func notionAccount(_ context.Context, _ *connectorCall, g connectorGrant) string { return g.Extra["workspace_name"] }
+func notionAccount(_ context.Context, _ *connectorCall, g connectorGrant) string {
+	return g.Extra["workspace_name"]
+}
 
-// notionCursor: Since is the newest edit the last complete scan saw; Top the
-// newest edit of the scan in progress, Next its search cursor.
+// notionCursor: a scan reads the pages edited after Since. Top is the newest edit
+// of the scan in progress, At when it began and Next its search cursor.
 type notionCursor struct {
 	Since string `json:"since,omitempty"`
 	Top   string `json:"top,omitempty"`
+	At    string `json:"at,omitempty"`
 	Next  string `json:"next,omitempty"`
+}
+
+// after is the Since of the next scan: the newest edit this one saw, or notionRecent before it began
+// when pages were edited later than that.
+func (c notionCursor) after() string {
+	at, _ := time.Parse(time.RFC3339, c.At)
+	if recent := at.Add(-notionRecent).Format(time.RFC3339); notionTime(c.Top) > notionTime(recent) {
+		return recent
+	}
+	return cmpOr(c.Top, c.Since)
 }
 
 type notionPage struct {
@@ -59,6 +76,8 @@ func notionList(ctx context.Context, c *connectorCall, _ ConnectorConfig, raw st
 		"sort": map[string]string{"timestamp": "last_edited_time", "direction": "descending"}}
 	if cur.Next != "" {
 		body["start_cursor"] = cur.Next
+	} else {
+		cur.At = time.Now().UTC().Format(time.RFC3339)
 	}
 	var res struct {
 		Results    []notionPage `json:"results"`
@@ -68,28 +87,25 @@ func notionList(ctx context.Context, c *connectorCall, _ ConnectorConfig, raw st
 	if err := c.postJSON(ctx, "/v1/search", body, &res); err != nil {
 		return connectorPage{}, err
 	}
-	page, done, err := notionRead(ctx, c, &cur, res.Results)
-	if err != nil {
-		return connectorPage{}, err
-	}
-	next := notionCursor{Since: cur.Since, Top: cur.Top, Next: res.NextCursor}
+	page, done := notionRefs(&cur, res.Results)
+	next := notionCursor{Since: cur.Since, Top: cur.Top, At: cur.At, Next: res.NextCursor}
 	if done || !res.HasMore || res.NextCursor == "" {
-		next = notionCursor{Since: cmpOr(cur.Top, cur.Since)}
+		next = notionCursor{Since: cur.after()}
 	}
 	b, _ := json.Marshal(next)
 	page.Cursor, page.More = string(b), next.Next != ""
 	return page, nil
 }
 
-// notionRead reads the pages edited after the last scan; done says the scan reached it.
-func notionRead(ctx context.Context, c *connectorCall, cur *notionCursor, results []notionPage) (connectorPage, bool, error) {
+// notionRefs names the pages edited after the last scan; done says the scan reached it.
+func notionRefs(cur *notionCursor, results []notionPage) (connectorPage, bool) {
 	page := connectorPage{}
 	for _, p := range results {
 		if p.Object != "page" || p.ID == "" {
 			continue
 		}
 		if cur.Since != "" && notionTime(p.LastEditedTime) <= notionTime(cur.Since) {
-			return page, true, nil
+			return page, true
 		}
 		if notionTime(p.LastEditedTime) > notionTime(cur.Top) {
 			cur.Top = p.LastEditedTime
@@ -98,18 +114,10 @@ func notionRead(ctx context.Context, c *connectorCall, cur *notionCursor, result
 			page.Removed = append(page.Removed, p.ID)
 			continue
 		}
-		text, err := notionText(ctx, c, p.ID)
-		if errors.Is(err, ErrNotFound) {
-			page.Removed = append(page.Removed, p.ID)
-			continue
-		}
-		if err != nil {
-			return page, false, err
-		}
 		modified, _ := time.Parse(time.RFC3339, p.LastEditedTime)
-		page.Items = append(page.Items, connectorItem{ID: p.ID, Title: notionTitle(p), URL: p.URL, Text: text, Modified: modified})
+		page.Items = append(page.Items, ConnectorRef{ID: p.ID, Title: notionTitle(p), URL: p.URL, Modified: modified})
 	}
-	return page, false, nil
+	return page, false
 }
 
 // notionTime orders edit times; an unreadable time sorts first.
@@ -148,11 +156,11 @@ func notionPlain(rt []notionRichText) string {
 }
 
 // notionText reads a page as Markdown, or from its blocks when the Markdown route is refused.
-func notionText(ctx context.Context, c *connectorCall, id string) (string, error) {
+func notionText(ctx context.Context, c *connectorCall, ref *ConnectorRef) (string, error) {
 	var md struct {
 		Markdown string `json:"markdown"`
 	}
-	err := c.getJSON(ctx, "/v1/pages/"+url.PathEscape(id)+"/markdown", url.Values{"markdown_version": {"v2"}}, &md)
+	err := c.getJSON(ctx, "/v1/pages/"+url.PathEscape(ref.ID)+"/markdown", url.Values{"markdown_version": {"v2"}}, &md)
 	if err == nil {
 		return md.Markdown, nil
 	}
@@ -161,7 +169,7 @@ func notionText(ctx context.Context, c *connectorCall, id string) (string, error
 	}
 	var b strings.Builder
 	n := 0
-	if err = notionBlocks(ctx, c, id, 0, &b, &n); err != nil {
+	if err = notionBlocks(ctx, c, ref.ID, 0, &b, &n); err != nil {
 		return "", err
 	}
 	return b.String(), nil

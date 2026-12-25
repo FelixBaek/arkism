@@ -408,6 +408,8 @@ type Repository interface {
 	// EachUsageRow calls each, in no order, with what the usage pages count (pgUsageDoc) of the rows of
 	// one collection that changed since from or are waiting.
 	EachUsageRow(ctx context.Context, scope Scope, collection string, from time.Time, each func(Record)) error
+	// CountProviderCalls counts a scope's provider calls made since a time whose operation starts with a prefix.
+	CountProviderCalls(ctx context.Context, scope Scope, prefix string, since time.Time) (int, error)
 	SearchRelatedMemories(context.Context, SearchInput, Record) ([]Hit, error)
 	// SearchMemoriesInWindow returns up to in.Limit approved memories whose event time
 	// (hitEventTime) falls in [from, to), newest event first.

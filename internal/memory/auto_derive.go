@@ -229,7 +229,7 @@ func (s *Service) autoDerivePass(ctx context.Context, token string, scope Scope,
 	}
 	if calls, err := s.wikiDailyCalls(ctx, scope, time.Now()); err != nil {
 		return "", err
-	} else if calls >= wikiDailyCallLimit {
+	} else if calls >= s.modelCallCap(fileExtractOperation).limit {
 		return "model_budget_exceeded", nil
 	}
 	var err error

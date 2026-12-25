@@ -282,6 +282,9 @@ type FileExtractJob struct {
 	// and sourceRef is the evidence provenance (e.g. url:https://...) instead of file:<label>.
 	docOwner  string
 	sourceRef string
+	// until is set only for a connector sync (never stored): when it passes, the job stops after
+	// the chunk it is at and waits as pending for the next run.
+	until time.Time
 	// known is set while the job runs: the facts of the document's earlier uploads (knownClaims).
 	known map[string]string
 }
@@ -1033,6 +1036,7 @@ func (s *Service) launchExtract(ctx context.Context, token string, d Decision, s
 	if err != nil || !ok {
 		return out, err
 	}
+	r.FileExtract.until = plan.until
 	r, runErr, err := s.runExtractJob(ctx, token, d, r)
 	if runErr != nil { // the job stays failed at its chunk; its run route resumes it
 		out.Status = r.Status

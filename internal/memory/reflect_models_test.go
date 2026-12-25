@@ -229,6 +229,33 @@ func TestParallelConsolidationKeepsDailyCap(t *testing.T) {
 	}
 }
 
+// The day's limit of server model calls is a setting; the scheduled passes and every call keep the set one.
+func TestModelDailyLimitIsConfigurable(t *testing.T) {
+	f, llm, ms := obsFixture(t)
+	llm.answers = []string{obsAnswer(t, obsDraft("Staging deploys need the staging flag.", ms[0].ID, ms[1].ID))}
+	for range wikiDailyCallLimit {
+		if _, err := f.svc.beginProviderCall(testCtx, scopeA, "wiki_write", wikiProvider, "fake-wiki"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const spent = "model_budget_exceeded"
+	for _, c := range []struct {
+		limit           int
+		scheduled, auto string
+	}{{0, spent, spent}, {wikiDailyCallLimit + 1, "denied:search:memories", "ok"}, {wikiDailyCallLimit + 1, spent, spent}} {
+		f.svc.ModelDailyLimit = c.limit
+		if got, err := f.svc.derivePass(testCtx, f.work, scopeA, &DeriveScheduleJob{}, time.Now().UTC()); err != nil || got != c.scheduled {
+			t.Fatalf("scheduled pass under %d: %q %v", c.limit, got, err)
+		}
+		if got, err := f.svc.autoDerivePass(testCtx, f.human, scopeA, 0, nil); err != nil || got != c.auto {
+			t.Fatalf("automatic pass under %d: %q %v", c.limit, got, err)
+		}
+	}
+	if len(llm.prompts) != 1 || f.svc.modelCallCap(reflectOperation) != operationCap(reflectOperation) {
+		t.Fatal("model calls", len(llm.prompts), f.svc.modelCallCap(reflectOperation))
+	}
+}
+
 func TestMentalModelClearCronPreviewAndOutcome(t *testing.T) {
 	f, llm, ms := obsFixture(t)
 	mm, err := f.svc.CreateMentalModel(testCtx, f.human, MentalModelInput{Scope: scopeA, Title: "Staging", Query: "staging flag", Refresh: MentalModelRefresh{Mode: mmRefreshManual}})
