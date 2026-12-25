@@ -658,7 +658,6 @@ test("improve pages walk the four steps and their side text", async () => {
   assert.equal(s.state.skillPage.step, 2);
   s.v.renderSkills();
   assert.ok(s.doc.querySelector("#table .review-review"));
-  assert.match(s.doc.querySelector("#table .v4s-steps").textContent, /✓/);
   // 198:4328: only the step tabs move between steps, no 이전/다음 buttons
   assert.equal(s.doc.querySelector("#table .v4s-actions"), null);
   s.doc.querySelectorAll("#table .v4s-steps button")[1].click();
@@ -730,6 +729,30 @@ test("waiting versions: the newest usable one per skill, a row for 검토 and a 
   assert.doesNotMatch(s.doc.querySelectorAll(".detail").at(-1).textContent, /새 버전이 기다려요/);
   s.deps.request = async () => { throw new Error("offline"); };
   assert.equal(await s.v.loadDrafts(), null, "a failed read is not an empty list");
+});
+
+test("the step bar ticks only what the version of the page has been through", async () => {
+  const bar = async (page, version, eligible = []) => {
+    const s = await views({ skills: [SK("a")], handler: (path) => path.startsWith("/v1/skills/a?") ? { id: "a", version_history: ["v-0", "v-1"] }
+      : path.startsWith("/v1/skill_versions/v-1?") ? { id: "v-1", revision: 2, ...version } : path === "/v1/evaluations/summary" ? { eligible_validation_ids: eligible } : {} });
+    s.v.openSkillPage({ kind: "improve", id: "a", ...page });
+    s.v.renderSkills();
+    await flush();
+    return s.doc.querySelectorAll("#table .v4s-steps i").map((i) => i.textContent).join(" ");
+  };
+  const plan = { comparison_plan: {} }, synced = { base_version: "v-0" };
+  // never evaluated, nothing proposed: 개선하기 › 자세히 › 시험 적용
+  assert.equal(await bar({ step: 3 }, { status: "active" }), "1 2 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "active", ...synced }), "1 2 3 4", "the last proposal is closed");
+  // a version from a changed folder waits: there is a proposal, nobody compared it
+  assert.equal(await bar({ step: 2, version: "v-1" }, { status: "candidate", ...synced }), "✓ 2 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "candidate", ...synced }), "✓ 2 3 4");
+  // a comparison plan counts when a comparison passed
+  assert.equal(await bar({ step: 2 }, { status: "candidate", ...synced, ...plan }), "✓ 2 3 4");
+  assert.equal(await bar({ step: 2 }, { status: "candidate", ...synced, ...plan }, ["e"]), "✓ ✓ 3 4");
+  assert.equal(await bar({ step: 3 }, { status: "approved", ...synced, ...plan }), "✓ ✓ ✓ 4");
+  assert.equal(await bar({ step: 3, version: "v-1" }, { status: "active", ...synced }), "✓ 2 ✓ 4");
+  assert.equal(await bar({ step: 3 }, { status: undefined }), "1 2 3 4", "an answer that says nothing ticks nothing");
 });
 
 test("a skill page keeps the version it was opened with, and its right column cannot be closed", async () => {
