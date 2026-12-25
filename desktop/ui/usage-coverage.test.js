@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 const { install, byText, text, flush } = require("./testdata/router-dom.js");
 
 const dom = install();
@@ -197,17 +198,17 @@ test("결정 tab sums the server's decision counts per kind and reason over the 
   reply = { rows: [] };
   click(v.nodes["#controls"], "전체");
   for (let i = 0; i < 4; i++) await flush();
-  assert.match(text(v.table), /결정 수를 불러오지 못했어요\. .*\(invalid_response\)/);
+  assert.match(text(v.table), /결정 수를 불러오지 못했어요 \(서버 답을 읽지 못했어요\)/);
 });
 
 test("errors: an old server is unsupported, others can retry, bad replies are invalid", async () => {
   const old = await open(mk({ fail: "HTTP 404" }));
   assert.match(text(old.table), /아직 사용량을 지원하지 않아요/);
   const bad = await open(mk({ fail: "boom" }));
-  assert.match(text(bad.table), /사용량을 불러오지 못했어요\. .*\(boom\)/);
+  assert.match(text(bad.table), /사용량을 불러오지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   click(bad.table, "다시 시도");
   const junk = await open(mk({ doc: { authority: "other" } }));
-  assert.match(text(junk.table), /invalid_response/);
+  assert.match(text(junk.table), /서버 답을 읽지 못했어요/);
   await junk.u.refresh(); // quiet refresh before ready does nothing
 });
 

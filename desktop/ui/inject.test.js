@@ -3,6 +3,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+require("./failure.js");
 const core = require("./inject.js");
 
 test("indexLine matches the hook's pointer line", () => {

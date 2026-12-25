@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // the shared stale-reply and redraw guards the screens use
+require("./failure.js"); // the words of a failed request
 require("./model-pick.js"); // the shared model picker rule
 const { install, byText, text, flush } = require("./testdata/router-dom.js");
 
@@ -162,7 +163,7 @@ test("models: test a connection, switch, add, remove, rename and filter", async 
   label(main(), "gpt-5 켜기").click(); await settle();
   assert.equal(v.calls.at(-1)[1].enabled, false);
   v.fail["/v1/providers/models"] = "odd"; label(main(), "gpt-5 켜기").click(); await settle();
-  assert.equal(v.notes.at(-1), "처리하지 못했어요. 다시 시도해 주세요. (odd)");
+  assert.equal(v.notes.at(-1), "처리하지 못했어요 (알 수 없는 문제가 생겼어요).");
   delete v.fail["/v1/providers/models"];
   // models come from 새로고침 only: no hand-typed 모델 추가
   assert.equal(main().all((x) => x.tagName === "BUTTON" && x.textContent === "모델 추가").length, 0);
@@ -371,13 +372,13 @@ test("key dialog: peek, test, pick found models and save", async () => {
   assert.match(text(d), /답이 없어요/);
   v.outcome = "done";
   v.fail["/v1/providers/keys"] = "boom"; click(d, "연결 테스트"); await settle();
-  assert.match(err(), /boom/);
+  assert.match(err(), /처리하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   // submit: other buttons, empty key, a server error, then a save that turns off the unpicked model
   const form = d.all((x) => x.tagName === "FORM")[0];
   form.fire("submit", { submitter: { value: "cancel" } });
   key.value = ""; form.fire("submit", { submitter: { value: "save" } }); assert.equal(err(), "키를 넣어 주세요.");
   key.value = "sk-1"; form.fire("submit", { submitter: { value: "save" } }); await settle();
-  assert.match(err(), /boom/);
+  assert.match(err(), /처리하지 못했어요 \(알 수 없는 문제가 생겼어요\)/);
   delete v.fail["/v1/providers/keys"];
   form.fire("submit", { submitter: { value: "save" } }); await settle();
   assert.equal(v.notes.at(-1), "키를 저장했어요.");

@@ -79,3 +79,38 @@ test("a call the server answers later (202) is followed to its operation: the re
   await assert.rejects(api.request("/v1/skills/generate", { method: "POST", body: "{}" }), (e) => e.code === "conflict" && e.status === 500);
   assert.deepEqual(await api.request("/v1/spaces/w/p/export", { method: "POST" }), { job_id: "j" }); // other 202 answers pass through
 });
+
+test("no answer reads as words, whoever failed: the browser, the app's bridge or the proxy in front of the server", async () => {
+  const { createAppApi } = await import("./modules/appApi.mjs");
+  const heard = [], readJSON = (t) => { try { return JSON.parse(t); } catch (_) { return null; } };
+  const deps = { state: { server: "http://s", token: "t", scope: {} }, trimSlash: (s) => s, readJSON, heard: (...a) => heard.push(a) };
+  const bridge = (answer) => createAppApi({ ...deps, tauri: { invoke: async () => { if (typeof answer === "string") throw answer; return answer; } } }).request("/v1/x").then(() => null, (e) => e);
+  const saved = global.fetch;
+  global.fetch = async () => { throw new TypeError("Failed to fetch"); };
+  const direct = () => createAppApi({ ...deps, tauri: null }).request("/v1/x").then(() => null, (e) => e);
+  let browser, aborted;
+  try {
+    browser = await direct();
+    global.fetch = async () => { throw new DOMException("stopped", "AbortError"); };
+    aborted = await direct();
+  } finally { global.fetch = saved; }
+  const html = "<html><body>502 Bad Gateway</body></html>";
+  for (const [e, code, words] of [
+    [browser, "server_unreachable", "서버에 닿지 못했어요"],
+    [await bridge("server_unreachable: error sending request for url"), "server_unreachable", "서버에 닿지 못했어요"],
+    [await bridge({ status: 502, body: html }), "server_unreachable", "서버에 닿지 못했어요"],
+    [await bridge({ status: 504, body: html }), "server_timeout", "서버가 제때 답하지 않았어요"],
+    [await bridge("server_unreachable: operation timed out"), "server_timeout", "서버가 제때 답하지 않았어요"]
+  ]) {
+    assert.deepEqual([e.code, e.message, e.status], [code, words, 0]);
+    assert.ok(e.cause, "the technical reason stays on the error");
+  }
+  assert.deepEqual(heard.splice(0), [[false], [false], [false], [false], [false]]);
+
+  const busy = await bridge({ status: 503, body: "{\"code\":\"dependency_unavailable\"}" });
+  assert.deepEqual([busy.code, busy.status], ["dependency_unavailable", 503]); // Arkism itself answered: its code decides
+  const refused = await bridge("path_not_allowed");
+  assert.deepEqual([refused.message, refused.code], ["path_not_allowed", undefined]); // the app's own refusal says nothing about the server
+  assert.equal(aborted.name, "AbortError"); // the app stopped it itself
+  assert.deepEqual(heard, [[true, 503]]);
+});

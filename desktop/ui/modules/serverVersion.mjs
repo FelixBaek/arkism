@@ -122,6 +122,7 @@ export function createServerBanner(deps) {
     deps.state.view === "settings" && deps.state.settingsTab === "info";
 
   function viewChanged() {
+    drawBanner(); // 검토 has its own card for a lost connection
     const visible = onManagedInfo();
     if (visible === managedInfoVisible) return;
     managedInfoVisible = visible;
@@ -141,19 +142,24 @@ export function createServerBanner(deps) {
     draw();
   }
 
-  // The banner stays one short line; the update itself lives in 설정 › 정보.
-  function draw() {
-    deps.changed?.();
+  // The banner stays one short line: the server does not answer, or is older than the app (the update itself lives in 설정 › 정보).
+  let said = "";
+  function drawBanner() {
     const box = deps.$("#server-banner");
     if (!box) return;
-    const info = deps.state.serverInfo, app = deps.appVersion();
-    box.hidden = !busy && (deps.state.mode === "managed" || !serverOlder(info, app));
+    const { state } = deps, info = state.serverInfo, app = deps.appVersion();
+    const away = !busy && !!state.away && !(state.view === "todo" && state.loadError);
+    box.hidden = !busy && !away && (state.mode === "managed" || !serverOlder(info, app));
+    const text = away ? "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요." : busy ? progress : box.hidden ? "" : bannerText(info, app);
+    if (text === said) return; // drawn with every screen: keep the button a person may be on
+    said = text;
     if (box.hidden) return;
-    const b = deps.el("button", "btn", "업데이트 보기");
+    const b = deps.el("button", "btn", away ? "지금 다시 연결" : "업데이트 보기");
     b.type = "button";
-    b.addEventListener("click", () => deps.openInfo?.());
-    box.replaceChildren(deps.el("span", "server-banner-text", busy ? progress : bannerText(info, app)), b);
+    b.addEventListener("click", () => (away ? void deps.reconnect(b) : deps.openInfo?.()));
+    box.replaceChildren(deps.el("span", "server-banner-text", text), b);
   }
+  function draw() { deps.changed?.(); drawBanner(); }
 
   // 설정 › 정보: "서버 v0.1.5 (10월 26일 판 · abc1234) · 업데이트 있음" with its button or the reason it has none.
   function row() {

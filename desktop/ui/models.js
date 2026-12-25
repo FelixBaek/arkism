@@ -89,7 +89,7 @@ window.ArkismModels = (ctx) => {
     invalid_request: "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.",
     secret_detected: "이름이나 주소에 키처럼 보이는 값이 있어요."
   };
-  const errText = (e) => ERR[e.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+  const errText = (e) => ERR[e.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
   // An endpoint saved without a key has no last four characters; its extra headers show by name only.
   const masked = (k) => [k.last4 ? `••••${k.last4}` : "키 없음", k.header_names?.length ? `헤더 ${k.header_names.join(", ")}` : ""].filter(Boolean).join(" · ");
 

@@ -142,7 +142,7 @@ test("a confirm that fails keeps the opened server, and connects do not overlap"
   app.fake.ssh_connect_done = ({ ok }) => { if (ok) throw "agents_write_failed"; return null; };
   await home.reconnect();
   assert.deepEqual(app.calls.slice(n).filter(([c]) => c === "ssh_connect_done").map(([, a]) => a), [{ ok: true }]);
-  assert.match(t(app.$("#notice")), /마무리하지 못했어요 \(agents_write_failed\)/);
+  assert.match(t(app.$("#notice")), /서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요/);
   assert.equal(pages.state.token, "preview");
   app.fake.ssh_connect_done = null;
   const first = pages.sshConnect({ ...pages.state.ssh, password: null });

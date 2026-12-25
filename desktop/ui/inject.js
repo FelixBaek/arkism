@@ -245,7 +245,7 @@
         res.count = await countTokens(res.text).catch(() => null);
         if (!t.live()) return;
         session = res;
-      } catch (e) { if (t.live()) error = `불러오지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; }
+      } catch (e) { if (t.live()) error = `불러오지 못했어요 (${globalThis.ArkismFailure.words(e)}).`; }
       if (t.live()) { busy = ""; paint(); }
     }
     async function tryPrompt(text) {
@@ -259,7 +259,7 @@
         res.count = await countTokens(res.text).catch(() => null);
         if (!t.live()) return;
         prompt = res;
-      } catch (e) { if (t.live()) error = `찾지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; }
+      } catch (e) { if (t.live()) error = `찾지 못했어요 (${globalThis.ArkismFailure.words(e)}).`; }
       if (t.live()) { busy = ""; paint(); }
     }
 

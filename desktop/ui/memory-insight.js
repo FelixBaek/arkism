@@ -654,6 +654,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     if (selected) selected = rows().find((r) => r.id === selected.id) || selected;
     paintList();
   }
+  window.addEventListener?.("arkism:server-back", () => { if (active() && page().error) void loadList("retry"); });
   function drawList() {
     if (!formHere()) {
       const bar = el("div", "mem-tools insight-form"); bar.dataset.tab = tab;
@@ -717,7 +718,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   const ruleState = (r) => RULE_SOURCE[r.source_state]?.[0] || (r.proposed ? "AI 제안" : r.active ? "켜짐" : "꺼짐");
   function ruleError(e) {
     return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 규칙을 바꿀 수 없어요.",
-      secret_detected: "비밀번호나 키처럼 보이는 내용은 규칙에 넣을 수 없어요." }[e?.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+      secret_detected: "비밀번호나 키처럼 보이는 내용은 규칙에 넣을 수 없어요." }[e?.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
   }
   async function writeRule(work, done, keep = true) {
     const id = selected?.id;
@@ -725,7 +726,11 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       const out = await work();
       notice(done);
       selected = keep && out?.id ? out : null; editing = null;
-    } catch (e) { notice(ruleError(e)); }
+    } catch (e) {
+      notice(ruleError(e));
+      if (editing && e?.message !== "revision_conflict") return; // the open form keeps what was typed
+      editing = null;
+    }
     if (tab !== "rules") { editing = null; detail(); return; } // a draft from 물어보기: no rule list on this tab
     await loadList();
     if (keep && id && !selected) selected = rows().find((r) => r.id === id) || null;
@@ -779,7 +784,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       const p = priority.value === "" ? null : Number(priority.value);
       save.disabled = true;
       void saveRule({ title: title.value.trim(), rule: rule.value.trim(), applies_to: where.value, ...(Number.isInteger(p) && p >= 0 && p <= 100 ? { priority: p } : {}),
-        active: r ? needsRuleReview(r) || r.active || !!r.proposed : true, tags: r?.tags || [] }, r);
+        active: r ? needsRuleReview(r) || r.active || !!r.proposed : true, tags: r?.tags || [] }, r).finally(() => { save.disabled = false; });
     });
     body.append(form);
     title.focus();
@@ -787,7 +792,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
 
   // ------------------------------------------------------------ 자주 나온 이름 detail
   function entityError(e) {
-    return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 이름을 고칠 수 없어요.", not_found: "이미 없어진 이름이에요." }[e?.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+    return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 이름을 고칠 수 없어요.", not_found: "이미 없어진 이름이에요." }[e?.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
   }
   // codes: plain sentences for this write's own error codes, ahead of entityError.
   async function editEntity(id, work, done, next, codes = {}) {
