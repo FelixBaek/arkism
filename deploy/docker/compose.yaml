@@ -158,7 +158,8 @@ services:
     image: caddy:2.11
     profiles: [public]
     environment:
-      ARKISM_DOMAIN: ${ARKISM_DOMAIN:-} # required for this profile; see env.example
+      # Required. Compose cannot demand a variable for one profile only, so without it Caddy's log has this name.
+      ARKISM_DOMAIN: ${ARKISM_DOMAIN:-set-ARKISM_DOMAIN-in-env.invalid}
       ARKISM_ACME_EMAIL: ${ARKISM_ACME_EMAIL:-}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
