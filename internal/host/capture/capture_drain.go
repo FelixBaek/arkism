@@ -1171,7 +1171,7 @@ func captureOutage(err error) bool {
 	}
 	// Not a time-out or an unexplained exit of the model: one conversation can cause those every time.
 	switch code := errorCode(err); code {
-	case "URLError", "TimeoutError", "capture_retryable", "extractor_missing", "extractor_no_key", "unavailable",
+	case "URLError", "TimeoutError", "capture_retryable", "extractor_missing", "extractor_no_key", "extractor_region", "unavailable",
 		"review_api_unreachable", "review_api_not_configured", "review_api_bad_base_url", "review_api_bad_protocol", "review_api_http_404":
 		return true
 	default:

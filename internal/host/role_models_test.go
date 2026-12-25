@@ -41,9 +41,9 @@ func TestRolePickReadsTheScopeAndFallsBack(t *testing.T) {
 
 func TestBillingEnvPicksKeyOrLogin(t *testing.T) {
 	dir := t.TempDir()
-	old := KeysFile
-	t.Cleanup(func() { KeysFile = old })
-	KeysFile = filepath.Join(dir, "keys.json")
+	old, oldState := KeysFile, AgentsState
+	t.Cleanup(func() { KeysFile, AgentsState = old, oldState })
+	KeysFile, AgentsState = filepath.Join(dir, "keys.json"), dir
 	inherited := func() map[string]string {
 		return map[string]string{"ANTHROPIC_API_KEY": "sk-env-inherited", "ANTHROPIC_AUTH_TOKEN": "tok", "CLAUDE_CODE_OAUTH_TOKEN": "oauth", "PATH": "/bin"}
 	}
@@ -70,6 +70,24 @@ func TestBillingEnvPicksKeyOrLogin(t *testing.T) {
 	env = map[string]string{}
 	if err := BillingEnv(env, "gpt-5.5", BillingAPI); err != nil || env["OPENAI_API_KEY"] != "sk-openai-1234" || env["CODEX_API_KEY"] != "sk-openai-1234" {
 		t.Fatal("codex key", env, err)
+	}
+	// Antigravity's program has only its own login: that is what "subscription" means, and there is no key to bill.
+	const agyModel = "antigravity-gemini-3.8-flash-low"
+	if err := BillingEnv(env, agyModel, BillingSubscription); err != nil {
+		t.Fatal(err)
+	}
+	if err := BillingEnv(env, agyModel, BillingAPI); err == nil {
+		t.Fatal("Antigravity cannot run on an API key")
+	}
+	if err := BillingEnv(env, "no-such-model", BillingSubscription); err == nil {
+		t.Fatal("a model of no known program has no billing")
+	}
+	t.Setenv("SSH_CLIENT", "192.0.2.1 50000 22")
+	if list, err := RoleEnviron(agyModel, ""); err != nil || slices.Contains(list, "SSH_CLIENT=192.0.2.1 50000 22") {
+		t.Fatal("Antigravity runs the way its sign-in was found", err)
+	}
+	if list, _ := RoleEnviron("sonnet", ""); !slices.Contains(list, "SSH_CLIENT=192.0.2.1 50000 22") {
+		t.Fatal("only Antigravity's program")
 	}
 	list, err := RoleEnviron("sonnet", BillingAPI)
 	if err != nil || !slices.Contains(list, "ARKISM_CAPTURE_CHILD=1") || !slices.Contains(list, "ANTHROPIC_API_KEY=sk-ant-stored-5678") {

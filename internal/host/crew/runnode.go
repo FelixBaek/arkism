@@ -545,13 +545,7 @@ func spawnNode(spec map[string]any, row host.CLI, model, effort, task, own, skil
 	observation, owned := startHostObservation(spec)
 	defer func() { finishHostObservation(observation, owned, spec, res, callErr) }()
 	if !supportsToolEvents(row.Name) {
-		if observation != nil {
-			observation.begin()
-			observation.notDispatched = true
-		}
-		res = result(false, "", model, effort, row.Name, time.Time{}, "tool_call_count_unsupported")
-		res["tool_usage"] = toolUsage{Protocol: "crew-tool-calls-v1", Limit: toolCallCap, Complete: true, Enforcement: "not_dispatched"}
-		return res, nil
+		return uncountedRun(observation, spec, row.Name, model, effort, chatInstructions(own, skills), task, timeout, started), nil
 	}
 	outFile := ""
 	if row.Name == "codex" {

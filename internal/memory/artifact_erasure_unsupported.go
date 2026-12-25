@@ -30,5 +30,5 @@ func (s *Service) CollectBlobGarbage(context.Context, string) (BlobGCResult, err
 	return BlobGCResult{}, ErrUnavailable
 }
 
-func (s *Service) AdoptRestoredBlobs(context.Context, string) error { return ErrUnavailable }
+func (s *Service) AdoptRestoredBlobs(context.Context, string) error           { return ErrUnavailable }
 func (s *Service) PrepareRestoredBlobs(context.Context, string, string) error { return ErrUnavailable }

@@ -69,13 +69,26 @@ var CLIS = []CLI{
 	{"agy", regexp.MustCompile(`^antigravity-`), "ARKISM_AGY_BIN", "agy", "google", "", "", "flag", true},
 }
 
-// CLILogins is each CLI's sign-in file under the home folder (모델 설정 and 기억 추출 read it).
+// CLILogins is each CLI's sign-in file under the home folder (모델 설정 and 기억 추출 read it). agy is not in it: its file
+// says nothing (AgySignedIn).
 var CLILogins = map[string]string{"claude": ".claude/.credentials.json", "codex": ".codex/auth.json", "gemini": ".gemini/oauth_creds.json",
-	"grok": ".grok/auth.json", "agy": ".gemini/antigravity-cli/antigravity-oauth-token"}
+	"grok": ".grok/auth.json"}
 
 // Extractors are the CLIs 기억 추출 can run on, in the order it picks a signed-in one, each with the model
-// that runs when nothing is picked in 설정 › 역할별 모델: Claude's small model, or the CLI's own default.
-var Extractors = []struct{ CLI, Model string }{{"claude", "haiku"}, {"codex", "codex"}, {"gemini", "gemini"}}
+// that runs when nothing is picked in 설정 › 역할별 모델: Claude's small model, or the CLI's own default. One without a
+// model never runs by itself: conversations go to Antigravity only when a person picks one of its models.
+var Extractors = []struct{ CLI, Model string }{{"claude", "haiku"}, {"codex", "codex"}, {"gemini", "gemini"}, {"agy", ""}}
+
+// ExtractorCLI is the one of Extractors that runs model: "claude" when no other's names match.
+func ExtractorCLI(model string) string {
+	cli := ModelCLI(model)
+	for _, e := range Extractors {
+		if e.CLI == cli {
+			return cli
+		}
+	}
+	return "claude"
+}
 
 // ModelCLI is the CLIS row name whose pattern model matches first, or "" for none.
 func ModelCLI(model string) string {

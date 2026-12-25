@@ -36,6 +36,7 @@ const captureDoc = `Claude Code / Codex / ZCode -> Arkism automatic memory captu
   review    let the AI reviewer rate the waiting candidates; --dry-run prints its calls and saves nothing
   backfill  import a reviewed plan of existing Claude memory files
   import-agents  propose the statements of the agents' instruction files as candidates; --dry-run counts them
+            the reply names what was not saved (file:line) under the reason for it
   stats     capture metrics from the local log
   utility   record_memory_usage receipts per recalled memory, with transcript text overlap as an estimate
   trial     retire trial memories that prompt search keeps injecting and no answer uses (reflect runs it too)

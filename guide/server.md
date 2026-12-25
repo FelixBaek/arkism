@@ -1510,6 +1510,7 @@ Schedule these too when you use the feature:
 | `arkism sync-skills --execute --limit 5000` | 10 minutes | importing the skill folders of this server |
 | `arkism skill-gitops push` and `arkism skill-gitops pull` | 10 minutes | keeping skills in a Git repository (`ARKISM_SKILLS_REPO`) |
 | `arkism capture outcomes` | daily | the [memory outcome spool](#memory-outcome-spool) |
+| `arkism codegraph index PATH` | after a change, or daily | keeping the [code graph](#code-graph) of a repository current |
 | the backup job | nightly | [backup-restore.md](backup-restore.md) |
 
 #### Agents that run on the server itself
@@ -1517,6 +1518,19 @@ Schedule these too when you use the feature:
 An agent used on the server, not on a PC, calls the same binary without SSH. Its hook command is `env ARKISM_ORIGIN=codex /srv/arkism/bin/arkism capture hook` (events `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`) and its MCP server is `env ARKISM_RUNTIME=codex /srv/arkism/bin/arkism skill-router`. Its queue is `~/.local/state/arkism-capture`; for a timer, copy `arkism-capture@` without its `ARKISM_CLIENT` and `ARKISM_CAPTURE_STATE` lines. For Claude Code leave `ARKISM_ORIGIN` out: the hook reads its transcript at the end of a turn. Every other agent's prompts are saved as they are typed; `ARKISM_CAPTURE_ON_PROMPT` (`1` or `0`) overrides this.
 
 Gemini CLI, Grok and DeepSeek have no hooks, only the MCP server. Their conversations come from their own chat logs: as the user who runs the agent, enable `arkism-logs@gemini.timer` (or `grok`, `deepseek`). The first run reads the last three hours. On a PC only **이 PC** mode collects them; a PC that uses a server keeps those logs to itself, so their conversations do not reach the server.
+
+### Code graph
+
+`arkism codegraph index PATH` reads a repository on the computer where it lies and gives the server a map of it: its functions, methods and types with their signature and the first line of their comment, and what calls, uses, implements or imports what. The source text stays on that computer. Connected agents ask the map with `code_search_symbols`, `code_callers`, `code_callees` and `code_impact`.
+
+```bash
+arkism codegraph index ~/src/shop   # on the server the repository is called shop; --repo NAME changes that
+arkism codegraph repos              # what the server has
+```
+
+It reads Go (the `go` command must be on `PATH`), JavaScript and TypeScript. Source files of other languages are left out: the result counts them by extension under `unread_files` and names them in a warning, and a repository without a single readable file ends with an error and exit code 1. These are never read: folders with generated code or code of others (`node_modules`, `vendor`, `dist`, `build`, `target`, `out`, `coverage`, `testdata`), folders whose name starts with `.` or `_`, `.min.js` and `.d.ts` files. JavaScript and TypeScript files over 1 MiB are counted under `skipped_large`.
+
+A later run sends only what changed. `--only DIR,...` limits a run to some folders, `--tests` adds Go test files, `--full` reads everything again, and `--dry-run` prints the numbers and sends nothing.
 
 Backups for a server: [backup-restore.md](backup-restore.md). Discord bots: [discord.md](discord.md).
 

@@ -73,6 +73,8 @@ type ProviderAccount struct {
 	UsageCheckedAt *time.Time       `json:"usage_checked_at,omitempty"`
 	Credits        *ProviderCredits `json:"credits,omitempty"`
 	CLIInfo        *ProviderCLIInfo `json:"cli_info,omitempty"`
+	// Blocked says why its models cannot answer although it is signed in: "region", the place this computer is in.
+	Blocked string `json:"blocked,omitempty"`
 }
 
 // ProviderKey is what the screen may know about a stored key: never the key.
@@ -395,7 +397,8 @@ func validProvider(p Provider) bool {
 func validProviderAccount(a ProviderAccount) bool {
 	if !validRunLabel(a.ID, 64) || !validRunLabel(a.Label, 120) || len(a.CLI) > 40 || !slices.Contains(providerAccountStates, a.Status) ||
 		a.Plan != "" && (!validRunLabel(a.Plan, 240) || runes(a.Plan) > 60) ||
-		a.UsageStatus != "" && !slices.Contains([]string{"ok", "unavailable", "expired"}, a.UsageStatus) {
+		a.UsageStatus != "" && !slices.Contains([]string{"ok", "unavailable", "expired"}, a.UsageStatus) ||
+		a.Blocked != "" && a.Blocked != "region" {
 		return false
 	}
 	if info := a.CLIInfo; info != nil && !validProviderCLIInfo(info) {

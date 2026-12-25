@@ -40,33 +40,39 @@ func pgSubgraph(t *testing.T, p *Postgres, start string, depth int) ([]string, b
 func TestPostgresKnowledgeSubgraphHopsCyclesValidity(t *testing.T) {
 	p := isolatedPostgres(t)
 	pgPutEdges(t, p, [2]string{"a", "b"}, [2]string{"b", "c"}, [2]string{"c", "d"}, [2]string{"d", "e"}, [2]string{"c", "a"}, [2]string{"b", "a"})
-	if got, cut := pgSubgraph(t, p, "a", 2); cut || !slices.Equal(got, []string{"a>b", "b>a", "b>c"}) {
+	if got, cut := pgSubgraph(t, p, "a", 2); cut || !slices.Equal(got, []string{"a>b", "b>a", "c>a", "b>c", "c>d"}) {
 		t.Fatal("two hops", got, cut)
 	}
-	// The cycle edges back to a are returned once and not followed.
-	if got, _ := pgSubgraph(t, p, "a", 3); !slices.Equal(got, []string{"a>b", "b>a", "b>c", "c>a", "c>d"}) {
+	// Each relation comes once, those that close a circle too.
+	if got, _ := pgSubgraph(t, p, "a", 3); !slices.Equal(got, []string{"a>b", "b>a", "c>a", "b>c", "c>d", "d>e"}) {
 		t.Fatal("three hops", got)
 	}
 	if _, _, err := p.KnowledgeSubgraph(testCtx, scopeA, GraphEntity{"task", "a"}, 4); !errors.Is(err, ErrInvalid) {
 		t.Fatal("four hops", err)
 	}
-	// An ended relation is not followed, so it is no bridge either; one not yet valid neither.
+	// An ended relation is not followed, so it is no bridge either; one not yet valid neither. The same from its far end.
+	pgPutEdges(t, p, [2]string{"x", "y"}, [2]string{"y", "z"})
 	for _, window := range []string{`valid_until=now()-interval '1 minute'`, `valid_from=now()+interval '1 hour'`} {
-		if _, err := p.q().Exec(testCtx, `UPDATE relations SET `+window+` WHERE source_id='b' AND target_id='c'`); err != nil {
+		if _, err := p.q().Exec(testCtx, `UPDATE relations SET `+window+` WHERE source_id='y' AND target_id='z'`); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := pgSubgraph(t, p, "a", 3); !slices.Equal(got, []string{"a>b", "b>a"}) {
+		if got, _ := pgSubgraph(t, p, "x", 3); !slices.Equal(got, []string{"x>y"}) {
 			t.Fatal(window, got)
 		}
-		if _, err := p.q().Exec(testCtx, `UPDATE relations SET valid_from=NULL,valid_until=NULL WHERE source_id='b' AND target_id='c'`); err != nil {
+		if got, _ := pgSubgraph(t, p, "z", 3); len(got) != 0 {
+			t.Fatal(window, got)
+		}
+		if _, err := p.q().Exec(testCtx, `UPDATE relations SET valid_from=NULL,valid_until=NULL WHERE source_id='y' AND target_id='z'`); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := p.q().Exec(testCtx, `UPDATE relations SET valid_until=now()+interval '1 day' WHERE source_id='b' AND target_id='c'`); err != nil {
+	if _, err := p.q().Exec(testCtx, `UPDATE relations SET valid_until=now()+interval '1 day' WHERE source_id='y' AND target_id='z'`); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := pgSubgraph(t, p, "a", 3); len(got) != 5 {
-		t.Fatal("a relation still valid is followed", got)
+	for start, want := range map[string][]string{"x": {"x>y", "y>z"}, "z": {"y>z", "x>y"}} {
+		if got, _ := pgSubgraph(t, p, start, 3); !slices.Equal(got, want) {
+			t.Fatal("a relation still valid is followed", start, got)
+		}
 	}
 }
 

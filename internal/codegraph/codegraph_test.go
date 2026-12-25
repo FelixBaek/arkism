@@ -314,6 +314,42 @@ func TestOversizedFileIsSkippedWithoutLoading(t *testing.T) {
 	}
 }
 
+// Files of languages the index cannot read are counted by extension and named in
+// a warning; documents, generated code and other people's code are not.
+func TestIndexCountsSourceFilesItCannotRead(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.js", "tool.py", "src/main.rs", "src/LIB.RS", "src/ui/App.vue", "vendor/x.py", ".cache/y.py", "README.md", "logo.png", "Makefile", "x.min.js"} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("// text\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		opt   Options
+		files int
+		list  string
+	}{
+		{Options{Root: root}, 1, ".rs 2, .py 1, .vue 1"},
+		{Options{Root: root, Known: map[string]string{"a.js": HashBytes([]byte("// text\n"))}}, 1, ".rs 2, .py 1, .vue 1"},
+		{Options{Root: root, Only: []string{"src/ui"}}, 0, ".vue 1"},
+		{Options{Root: root, Only: []string{"a.js"}}, 1, ""},
+	} {
+		res, err := Index(context.Background(), tt.opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Stats.Files != tt.files || res.Stats.UnreadList() != tt.list {
+			t.Errorf("%+v: %d files, unread %q", tt.opt, res.Stats.Files, res.Stats.UnreadList())
+		}
+		if warned := strings.Contains(strings.Join(res.Warnings, "\n"), "left out: "+tt.list+" ("); warned != (tt.list != "") {
+			t.Errorf("%+v: warnings %q", tt.opt, res.Warnings)
+		}
+	}
+}
+
 func TestIndexJSExportListsGeneratorsGenericsAndTypeBlocks(t *testing.T) {
 	src := `function* gen() { yield 1 }
 function pick<T>(x: T): T { return x }

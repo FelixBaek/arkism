@@ -38,8 +38,9 @@
       },
       "/v1/responses": {
         "method": "POST",
-        "request": "Stateless Responses (explicit store:false), string/message input, user images, function calls/results, instructions, sampling, parallel tools, explicit strict:false function schemas and output limits. Uses existing Chat/Messages execution. Unsupported state/storage/background/reasoning/built-in tools/structured-output semantics fail before generation.",
+        "request": "Stateless Responses (a missing store means false, store:true is refused), string/message input, user images, function calls/results, instructions, sampling, parallel tools, explicit strict:false function schemas and output limits. Uses existing Chat/Messages execution. Null options, user, safety_identifier, prompt_cache_retention and the default service_tier and top_logprobs are ignored. Unsupported state/storage/background/reasoning/built-in tools/structured-output semantics fail before generation; the error names the field.",
         "response": "Response JSON or named SSE with sequential sequence_number. Text/refusal deltas arrive before EOF; tools and terminal events require validated EOF and actual usage. Length/content filtering are incomplete, transport/truncation errors never complete or replay. Responses subresource methods are not forwarded upstream.",
+        "errors": "Same error object as the Chat entrance, with the Responses names of the fields (input[1].content[0], text.format, max_output_tokens).",
         "authentication": "Same host-only provider credentials and existing group/attempt boundaries as the Chat entrance.",
         "limits": {
           "input_bytes": 8388608,
@@ -71,8 +72,9 @@
       },
       "/v1/chat/completions": {
         "method": "POST",
-        "request": "Chat messages, model (provider/model or group/slug), single choice, text/image/function tools, stream and include_usage. Unsupported options are rejected before execution; omitted Messages limit is 4096 tokens. Codex cannot enforce an explicit output-token limit and rejects that option; without it the backend limit applies.",
+        "request": "Chat messages, model (provider/model or group/slug), single choice, text/image/function tools, stream and include_usage. Fields that change nothing are ignored and never forwarded: null options, user, safety_identifier, prompt_cache_key, prompt_cache_retention, metadata, seed, the default value of frequency_penalty, presence_penalty, logprobs, top_logprobs, logit_bias, service_tier, store, modalities and response_format, and refusal:null, annotations and empty tool_calls on messages. Every other unsupported option is rejected before execution and named in the error; omitted Messages limit is 4096 tokens. Codex cannot enforce an explicit output-token limit and rejects that option; without it the backend limit applies.",
         "response": "Chat completion JSON or SSE delta chunks. Uses the existing execution and group failover. Native Chat providers receive the validated original Chat request without double translation; parallel tool indices and settings are preserved. Truncated/error streams never finish with [DONE].",
+        "errors": "OpenAI error object. code is the fixed machine code, param the refused field by its path (tools[0].function.strict, messages[1].name) and message repeats both with what to do. A model no connection here can run is 404 model_not_found. A provider refusal keeps its status as upstream_http_<status> with the provider Retry-After; other provider failures are upstream_error. Provider text is never returned.",
         "authentication": "Caller credentials are never sent upstream. Host Claude API key, selected Codex account or stored provider key is used. Claude subscriptions use the host-selected CLI and SDK MCP caller tools. Exact owner/model/settings/history matches resume the same process. Tools wait for caller results; expired/mismatched results are rejected without replay. Up to 8 runs, 600-second active deadline, 300-second idle expiry and 16 MiB lifetime stdout. No host built-in tools or hooks. Unsupported sampling/forced tools/parallel-disable options fail before launch. OAuth is not copied into the gateway.",
         "limits": {
           "input_bytes": 8388608,
@@ -1717,7 +1719,7 @@
             }
           }
         },
-        "description": "Bounded directed traversal with current evidence checks, at most 3 hops, 50 returned edges and 200 inspected edges. Requires read:memory_relations.",
+        "description": "Bounded traversal with current evidence checks, at most 3 hops, 50 returned edges and 200 inspected edges. Relations are followed from either end; source and target keep the direction. Requires read:memory_relations.",
         "operationId": "expandKnowledgeGraph"
       }
     },
@@ -40267,7 +40269,7 @@
           "Management"
         ],
         "summary": "Providers: role model",
-        "description": "Human only. Returns the providers record envelope. Sets or clears (model and off empty) the owner's pick for one role, stored as providers.roles[role]. route_judge takes fixed|clef|jev|chat and skill_judge fixed|clef|jev (memoryd applies them per request; an engine this server lacks keeps the default); skill_candidates takes 1-8; extract, reflect and skill_summary take an anthropic model (skill_summary also basic) that the host runs through the Claude CLI, falling back to its default when the pick cannot run; with a model, via (subscription|api, optional) says how those three are billed: subscription runs the CLI on its own login with every key taken out, api puts the provider's stored key in its environment and fails (no fallback) when none is stored; skill_scan takes off, a subset of spector|evaluator|cisco not to run. GET /v1/providers adds role_defaults (memoryd's own roles plus what the runner reported) and role_options (engines this server can run); the embedder is one per server and is shown, not picked.",
+        "description": "Human only. Returns the providers record envelope. Sets or clears (model and off empty) the owner's pick for one role, stored as providers.roles[role]. route_judge takes fixed|clef|jev|chat and skill_judge fixed|clef|jev (memoryd applies them per request; an engine this server lacks keeps the default); skill_candidates takes 1-8; extract and reflect take a model of a provider listed in role_options.extract and role_options.reflect that one of the host's agent CLIs runs (an antigravity-<model> of google runs on Antigravity's) and skill_summary an anthropic model or basic, falling back to the default when the pick cannot run; with a model, via (subscription|api, optional) says how those three are billed: subscription runs the CLI on its own login with every key taken out, api puts the provider's stored key in its environment and fails (no fallback) when none is stored (antigravity-<model> takes subscription only); skill_scan takes off, a subset of spector|evaluator|cisco not to run. GET /v1/providers adds role_defaults (memoryd's own roles plus what the runner reported) and role_options (engines this server can run); the embedder is one per server and is shown, not picked.",
         "parameters": [],
         "responses": {
           "200": {
@@ -72434,6 +72436,9 @@
           },
           "cli_info": {
             "$ref": "#/components/schemas/WireResponseProviderCLIInfo"
+          },
+          "blocked": {
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -92923,6 +92928,9 @@
                 "type": "null"
               }
             ]
+          },
+          "blocked": {
+            "type": "string"
           }
         },
         "additionalProperties": false,

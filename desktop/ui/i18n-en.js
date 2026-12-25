@@ -2957,7 +2957,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "연결하지 못했어요 ({0}).": "Couldn't connect ({0}).",
   "정상 {0} · 확인 필요 {1} · 문제 {2}": "OK {0} · Check {1} · Problem {2}",
   "기억 {0}개를 파일 {1}개에서 찾았어요. 검토 대기로 가져올까요?": "Found {0} memories in {1} files. Add them to the review queue?",
-  "검토 대기에 {0}개를 올렸어요. {1}개는 실패했어요.": "Added {0} to the review queue. {1} failed.",
   "검토 대기에 {0}개를 올렸어요.": "Added {0} to the review queue.",
   "자동 · {0}": "Auto · {0}",
   "{0}분 전": "{0} min ago",
@@ -7652,7 +7651,13 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "문서 {0}개는 아직 지우지 못했어요. 조금 뒤 다시 해 주세요.": "{0} documents couldn't be deleted yet. Try again in a moment.",
   "동기화 설정 · {0}": "Sync settings · {0}",
   "가져온 문서 {0}개가 남아 있어요.": "{0} imported documents are still here.",
-  "위키 {0}": "{0} wiki" });
+  "위키 {0}": "{0} wiki",
+  "{0}개는 키나 비밀번호처럼 보이는 값이 있어 저장하지 않았어요: {1}": "{0} not saved because of a value that looks like a key or password: {1}",
+  "{0}개는 <private> 표시가 있어 저장하지 않았어요: {1}": "{0} not saved because of a <private> mark: {1}",
+  "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} not saved because of your 'Blocked content' rules: {1}",
+  "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} went over today's limit. Import again tomorrow to add them.",
+  "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} got no answer from the server. Import again in a moment to add them.",
+  "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} not saved ({1}): {2}" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

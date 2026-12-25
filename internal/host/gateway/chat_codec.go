@@ -9,6 +9,7 @@ import (
 	"iter"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,7 +39,11 @@ var codes = set("invalid_request", "unsupported_field", "invalid_messages", "inv
 	"stream_frame_too_large", "tool_arguments_too_large", "upstream_stream_error",
 	"upstream_error", "invalid_error_status",
 	"login_unavailable", "claude_subscription_requires_cli", "input_too_large",
-	"upstream_interrupted", "upstream_invalid_response", "model_busy", "model_rate_limited")
+	"upstream_interrupted", "upstream_invalid_response", "model_busy", "model_rate_limited",
+	"model_not_found", "conversation_mismatch")
+
+// upstreamRefusal is the code of a request the provider itself turned away.
+var upstreamRefusal = regexp.MustCompile(`^upstream_http_4[0-9]{2}$`)
 
 // Code is a fixed public failure code (Python's ValueError(code)); never upstream text.
 type Code string
@@ -50,11 +55,43 @@ type emitError struct{ err error }
 
 func fail(code string) { panic(Code(code)) }
 
+// refusal is a Code about one request field, named by its path ("tools[0].function.strict").
+type refusal struct {
+	code  Code
+	field string
+}
+
+func (r refusal) Error() string { return string(r.code) }
+func (r refusal) Unwrap() error { return r.code }
+
+func failAt(code, field string) { panic(refusal{Code(code), field}) }
+
+// naming, when deferred, puts *field in front of the field a refusal below it is about.
+func naming(field *string) {
+	switch r := recover().(type) {
+	case nil:
+	case Code:
+		panic(refusal{r, *field})
+	case refusal:
+		if *field != "" && r.field != "" {
+			r.field = "." + r.field
+		}
+		panic(refusal{r.code, *field + r.field})
+	default:
+		panic(r)
+	}
+}
+
+// nth is the path of one element of a list field.
+func nth(field string, index int) string { return field + "[" + strconv.Itoa(index) + "]" }
+
 // catch turns a fail or emit panic back into the returned error at an exported boundary.
 func catch(err *error) {
 	if r := recover(); r != nil {
 		switch x := r.(type) {
 		case Code:
+			*err = x
+		case refusal:
 			*err = x
 		case emitError:
 			*err = x.err
@@ -66,10 +103,11 @@ func catch(err *error) {
 
 // rethrow re-raises an error returned by a nested exported call.
 func rethrow(err error) {
-	if c, ok := err.(Code); ok {
+	switch c := err.(type) {
+	case nil:
+	case Code, refusal:
 		panic(c)
-	}
-	if err != nil {
+	default:
 		panic(emitError{err})
 	}
 }
@@ -90,7 +128,7 @@ func keys(value any, allowed map[string]bool, code string) host.Obj {
 	}
 	for _, kv := range o {
 		if !allowed[kv.Key] {
-			fail("unsupported_field")
+			failAt("unsupported_field", kv.Key)
 		}
 	}
 	return o
@@ -172,6 +210,8 @@ func jsonShape(value any, depth int) {
 // responseFormat only validates Chat structured output: Messages cannot express it, so the key
 // never reaches the Anthropic request and the caller's schema is never shared or rewritten.
 func responseFormat(value any) {
+	field := "response_format"
+	defer naming(&field)
 	if _, ok := value.(host.Obj); !ok {
 		fail("invalid_request")
 	}
@@ -184,6 +224,7 @@ func responseFormat(value any) {
 		fail("unsupported_field")
 	}
 	keys(value, set("type", "json_schema"), "invalid_request")
+	field = "response_format.json_schema"
 	format, ok := get(value, "json_schema").(host.Obj)
 	if !ok {
 		fail("invalid_request")
@@ -197,10 +238,10 @@ func responseFormat(value any) {
 	jsonShape(schema, 0)
 	strict, ok := getd(format, "strict", false).(bool)
 	if !ok {
-		fail("invalid_request")
+		failAt("invalid_request", "strict")
 	}
 	if strict {
-		fail("unsupported_field")
+		failAt("unsupported_field", "strict")
 	}
 }
 
@@ -213,12 +254,15 @@ func content(value any, images bool) []any {
 	if s, ok := value.(string); ok {
 		return []any{host.Obj{{Key: "type", Value: "text"}, {Key: "text", Value: s}}}
 	}
+	field := "content"
+	defer naming(&field)
 	parts, ok := value.([]any)
 	if !ok || len(parts) == 0 {
 		fail("invalid_content")
 	}
 	result := []any{}
-	for _, part := range parts {
+	for i, part := range parts {
+		field = nth("content", i)
 		if _, ok := part.(host.Obj); !ok {
 			fail("invalid_content")
 		}
@@ -393,7 +437,7 @@ func toMessages(value any) host.Obj {
 	if format, ok := body.Get("response_format"); ok {
 		responseFormat(format)
 	}
-	out := host.Obj{{Key: "model", Value: str(get(body, "model"), "invalid_request", true)}}
+	out := host.Obj{{Key: "model", Value: requestModel(body)}}
 	requestOptions(body, &out)
 	streamOptions(body, &out)
 	stopSequences(body, &out)
@@ -404,8 +448,16 @@ func toMessages(value any) host.Obj {
 	return out
 }
 
+func requestModel(body host.Obj) string {
+	field := "model"
+	defer naming(&field)
+	return str(get(body, "model"), "invalid_request", true)
+}
+
 // requestOptions validates n and copies the token limit and sampling options.
 func requestOptions(body host.Obj, out *host.Obj) {
+	field := "n"
+	defer naming(&field)
 	if n := get(body, "n"); n != nil {
 		if count, ok := host.Int(n); !ok || !isInt(n) || count != 1 {
 			fail("invalid_option")
@@ -414,6 +466,7 @@ func requestOptions(body host.Obj, out *host.Obj) {
 	var limits []any
 	var values []int64
 	for _, key := range []string{"max_tokens", "max_completion_tokens"} {
+		field = key
 		if limit := get(body, key); limit != nil {
 			limits, values = append(limits, limit), append(values, integer(limit, "invalid_option", 1))
 		}
@@ -427,6 +480,7 @@ func requestOptions(body host.Obj, out *host.Obj) {
 		out.Set("max_tokens", 4096)
 	}
 	for _, key := range []string{"temperature", "top_p"} {
+		field = key
 		if v := get(body, key); v != nil {
 			if !isNumber(v) || !(number(v) >= 0 && number(v) <= 1) {
 				fail("invalid_option")
@@ -437,12 +491,15 @@ func requestOptions(body host.Obj, out *host.Obj) {
 }
 
 func streamOptions(body host.Obj, out *host.Obj) {
+	field := "stream"
+	defer naming(&field)
 	if v, ok := body.Get("stream"); ok {
 		if _, ok := v.(bool); !ok {
 			fail("invalid_option")
 		}
 		out.Set("stream", v)
 	}
+	field = "stream_options"
 	if options := get(body, "stream_options"); options != nil {
 		o := keys(options, set("include_usage"), "invalid_option")
 		include, has := o.Get("include_usage")
@@ -454,6 +511,8 @@ func streamOptions(body host.Obj, out *host.Obj) {
 }
 
 func stopSequences(body host.Obj, out *host.Obj) {
+	field := "stop"
+	defer naming(&field)
 	if stop := get(body, "stop"); stop != nil {
 		stops, ok := stop.([]any)
 		if s, isStr := stop.(string); isStr {
@@ -472,6 +531,8 @@ func stopSequences(body host.Obj, out *host.Obj) {
 
 // codecTools converts the tools and returns their names.
 func codecTools(body host.Obj, out *host.Obj) map[string]bool {
+	field := "tools"
+	defer naming(&field)
 	names := map[string]bool{}
 	if v, ok := body.Get("tools"); ok {
 		list, ok := v.([]any)
@@ -479,14 +540,16 @@ func codecTools(body host.Obj, out *host.Obj) map[string]bool {
 			fail("invalid_tools")
 		}
 		tools := []any{}
-		for _, tool := range list {
+		for i, tool := range list {
+			field = nth("tools", i)
 			keys(tool, set("type", "function"), "invalid_tools")
 			if get(tool, "type") != "function" {
 				fail("invalid_tools")
 			}
+			field += ".function"
 			function := keys(get(tool, "function"), set("name", "description", "parameters", "strict"), "invalid_tools")
 			if strict := get(function, "strict"); strict != nil && strict != false {
-				fail("unsupported_field")
+				failAt("unsupported_field", "strict")
 			}
 			toolName := name(get(function, "name"), "invalid_tools")
 			if names[toolName] {
@@ -509,6 +572,8 @@ func codecTools(body host.Obj, out *host.Obj) map[string]bool {
 }
 
 func toolChoice(body host.Obj, out *host.Obj, names map[string]bool) any {
+	field := "tool_choice"
+	defer naming(&field)
 	choice := get(body, "tool_choice")
 	if choice != nil {
 		if s, ok := choice.(string); ok && (s == "auto" || s == "none" || s == "required") {
@@ -536,6 +601,8 @@ func toolChoice(body host.Obj, out *host.Obj, names map[string]bool) any {
 }
 
 func parallelToolCalls(body host.Obj, out *host.Obj, names map[string]bool, choice any) {
+	field := "parallel_tool_calls"
+	defer naming(&field)
 	if parallel, ok := body.Get("parallel_tool_calls"); ok {
 		p, ok := parallel.(bool)
 		if !ok {
@@ -554,6 +621,8 @@ func parallelToolCalls(body host.Obj, out *host.Obj, names map[string]bool, choi
 }
 
 func codecMessages(body host.Obj, out *host.Obj) {
+	field := "messages"
+	defer naming(&field)
 	messages, ok := get(body, "messages").([]any)
 	if !ok || len(messages) == 0 {
 		fail("invalid_messages")
@@ -565,7 +634,8 @@ func codecMessages(body host.Obj, out *host.Obj) {
 	var system []any
 	var converted []*turn
 	pending, seen := map[string]bool{}, map[string]bool{}
-	for _, message := range messages {
+	for i, message := range messages {
+		field = nth("messages", i)
 		m := keys(message, set("role", "content", "tool_calls", "tool_call_id"), "invalid_messages")
 		role := messageRole(m, pending)
 		if role == "system" || role == "developer" {
@@ -588,6 +658,7 @@ func codecMessages(body host.Obj, out *host.Obj) {
 			converted = append(converted, &turn{role, blocks})
 		}
 	}
+	field = "messages"
 	if len(converted) == 0 || len(pending) > 0 {
 		if len(pending) > 0 {
 			fail("invalid_tool_sequence")
@@ -632,6 +703,8 @@ func toolResult(m host.Obj, pending map[string]bool) []any {
 
 // turnBlocks converts a user or assistant message, with any tool calls, to content blocks.
 func turnBlocks(m host.Obj, role string, pending, seen map[string]bool) []any {
+	field := ""
+	defer naming(&field)
 	var blocks []any
 	calls := get(m, "tool_calls")
 	if get(m, "content") == nil && truthy(calls) {
@@ -640,11 +713,13 @@ func turnBlocks(m host.Obj, role string, pending, seen map[string]bool) []any {
 		blocks = content(get(m, "content"), role == "user")
 	}
 	if calls != nil {
+		field = "tool_calls"
 		list, ok := calls.([]any)
 		if !ok || len(list) == 0 {
 			fail("invalid_tools")
 		}
-		for _, call := range list {
+		for i, call := range list {
+			field = nth("tool_calls", i)
 			keys(call, set("id", "type", "function"), "invalid_tools")
 			function := keys(get(call, "function"), set("name", "arguments"), "invalid_tools")
 			callID := str(get(call, "id"), "invalid_tool_sequence", true)
@@ -1092,7 +1167,7 @@ func CodecError(message string, status int) (out host.Obj, err error) {
 		}
 	}
 	code := message
-	if !codes[message] {
+	if !codes[message] && !upstreamRefusal.MatchString(message) {
 		code = "upstream_error"
 		if status < 500 {
 			code = "invalid_request"

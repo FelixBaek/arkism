@@ -382,7 +382,7 @@ func TestModelSettingsSubscriptionUsageValidation(t *testing.T) {
 	zero, unlimited, balance := 0, false, 0.0
 	quota := ProviderQuota{Window: "week", Model: "sonnet", LeftPct: &zero}
 	base := ProviderAccount{ID: "claude", Label: "Claude", Status: "connected", Default: true,
-		Plan: "Max", UsageStatus: "ok", UsageCheckedAt: &now, Credits: &ProviderCredits{Balance: &balance, Unlimited: &unlimited}, Quotas: []ProviderQuota{quota}}
+		Plan: "Max", UsageStatus: "ok", UsageCheckedAt: &now, Credits: &ProviderCredits{Balance: &balance, Unlimited: &unlimited}, Quotas: []ProviderQuota{quota}, Blocked: "region"}
 	for _, tc := range []struct {
 		name  string
 		edit  func(*ProviderAccount)
@@ -403,6 +403,7 @@ func TestModelSettingsSubscriptionUsageValidation(t *testing.T) {
 		{"plan whitespace", func(a *ProviderAccount) { a.Plan = " Max" }, false},
 		{"unknown usage status", func(a *ProviderAccount) { a.UsageStatus = "failed" }, false},
 		{"usage status whitespace", func(a *ProviderAccount) { a.UsageStatus = "ok " }, false},
+		{"unknown block", func(a *ProviderAccount) { a.Blocked = "country" }, false},
 		{"zero checked time", func(a *ProviderAccount) { z := time.Time{}; a.UsageCheckedAt = &z }, false},
 		{"non UTC checked time", func(a *ProviderAccount) { z := now.In(time.FixedZone("KST", 9*3600)); a.UsageCheckedAt = &z }, false},
 		{"checked year overflow", func(a *ProviderAccount) { z := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC); a.UsageCheckedAt = &z }, false},

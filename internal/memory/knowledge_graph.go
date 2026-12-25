@@ -56,7 +56,16 @@ type KnowledgeGraphResult struct {
 }
 type knowledgeGraphStore interface {
 	PutKnowledgeRelation(context.Context, KnowledgeRelation) error
+	// KnowledgeRelations is the relations that have the entity at either end, those it is the source of first.
 	KnowledgeRelations(context.Context, Scope, GraphEntity, int) ([]KnowledgeRelation, error)
+}
+
+// otherEnd is the entity a relation leads to from node, which is one of its ends.
+func (r KnowledgeRelation) otherEnd(node GraphEntity) GraphEntity {
+	if r.Source == node {
+		return r.Target
+	}
+	return r.Source
 }
 
 // graphKindStore tells whether any relation of a scope has an end of this kind.
@@ -266,8 +275,9 @@ func (s *Service) PutKnowledgeRelation(ctx context.Context, token string, in Kno
 	return out, nil
 }
 
-// Expansion is directed, breadth-first and bounded to three hops (two by default) and fifty
-// returned edges. It follows only relations valid now. The store reads the candidate subgraph in
+// Expansion follows relations from either end (what an entity uses, and what uses it), breadth-first
+// and bounded to three hops (two by default) and fifty returned edges; each edge keeps its source and
+// target. It follows only relations valid now. The store reads the candidate subgraph in
 // one pass (a recursive query on Postgres, knowledge_graph_walk.go) under a hard scan bound that is
 // independent of the authorized result count; the walk below then rechecks each edge's evidence,
 // so a denied node cannot become a bridge into otherwise accessible parts of the graph.
@@ -288,7 +298,7 @@ func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in Kno
 	in.Start = graph.node(in.Start)
 	out, err := s.readKnowledgeGraph(ctx, token, graph, in)
 	if err == nil && len(out.Items) == 0 {
-		// Nothing starts there: the caller may have given a name, or something that is no entity.
+		// Nothing is related to it: the caller may have given a name, or something that is no entity.
 		given := in.Start
 		if in.Start, err = s.knownGraphStart(ctx, token, in); err == nil && in.Start != given {
 			out, err = s.readKnowledgeGraph(ctx, token, graph, in)
@@ -301,7 +311,7 @@ func (s *Service) ExpandKnowledgeGraph(ctx context.Context, token string, in Kno
 }
 
 // knownGraphStart is the start the caller means, or ErrInvalid saying what to send instead. An
-// entity or kind that has relations, none of which starts here for this caller, is a known start.
+// entity or kind that has relations, none of which this caller may see here, is a known start.
 func (s *Service) knownGraphStart(ctx context.Context, token string, in KnowledgeGraphInput) (GraphEntity, error) {
 	if in.Start.Kind == namedEntityKind {
 		return s.namedNode(ctx, token, in.Scope, "start", in.Start)
@@ -336,19 +346,21 @@ func (s *Service) readKnowledgeGraph(ctx context.Context, token string, graph jo
 // walkKnowledgeSubgraph visits the subgraph breadth-first from in.Start, keeping each edge whose
 // evidence the caller can read; a node is expanded only once it was reached over such an edge.
 func (s *Service) walkKnowledgeSubgraph(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, out *KnowledgeGraphResult) error {
-	next := knowledgeAdjacency(edges)
+	next, seen := knowledgeAdjacency(edges), map[KnowledgeRelationInput]bool{}
 	return walkFrontier(in.Start, in.MaxDepth, func(node GraphEntity) ([]GraphEntity, bool, error) {
-		return s.keepKnowledgeEdges(ctx, token, in, next[node], node, out)
+		return s.keepKnowledgeEdges(ctx, token, in, next[node], node, seen, out)
 	})
 }
 
-// keepKnowledgeEdges adds a node's edges whose evidence the caller can read; done once the limit is reached.
-func (s *Service) keepKnowledgeEdges(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, node GraphEntity, out *KnowledgeGraphResult) ([]GraphEntity, bool, error) {
-	targets := []GraphEntity{}
+// keepKnowledgeEdges adds a node's edges whose evidence the caller can read; done once the limit is
+// reached. seen holds the edges already looked at from their other end.
+func (s *Service) keepKnowledgeEdges(ctx context.Context, token string, in KnowledgeGraphInput, edges []KnowledgeRelation, node GraphEntity, seen map[KnowledgeRelationInput]bool, out *KnowledgeGraphResult) ([]GraphEntity, bool, error) {
+	reached := []GraphEntity{}
 	for _, edge := range edges {
-		if !knowledgeEdgeCandidate(edge, in.Scope, node) {
+		if seen[edge.KnowledgeRelationInput] || !knowledgeEdgeCandidate(edge, in.Scope, node) {
 			continue
 		}
+		seen[edge.KnowledgeRelationInput] = true
 		ok, err := s.readableKnowledgeEvidence(ctx, token, in.Scope, edge)
 		if err != nil {
 			return nil, true, err
@@ -361,9 +373,9 @@ func (s *Service) keepKnowledgeEdges(ctx context.Context, token string, in Knowl
 			return nil, true, nil
 		}
 		out.Items = append(out.Items, edge)
-		targets = append(targets, edge.Target)
+		reached = append(reached, edge.otherEnd(node))
 	}
-	return targets, false, nil
+	return reached, false, nil
 }
 
 // fenceKnowledgeGraph rechecks every returned edge's evidence and fences those exact snapshots in
@@ -412,7 +424,7 @@ func knowledgeGraphInputError(in KnowledgeGraphInput) error {
 	})...)
 }
 func knowledgeEdgeCandidate(edge KnowledgeRelation, scope Scope, node GraphEntity) bool {
-	return edge.Scope == scope && edge.Source == node && validGraphEntity(edge.Target) && edge.Evidence.Collection == colMemories
+	return edge.Scope == scope && (edge.Source == node || edge.Target == node) && validGraphEntity(edge.otherEnd(node)) && edge.Evidence.Collection == colMemories
 }
 
 // readableKnowledgeEvidence skips evidence the caller cannot read instead of failing the expansion.

@@ -13,12 +13,7 @@ import (
 var extractors = host.Extractors
 
 // extractorCLI is the CLI that runs model (claude when no other CLI's names match).
-func extractorCLI(model string) string {
-	if cli := host.ModelCLI(model); cli == "codex" || cli == "gemini" {
-		return cli
-	}
-	return "claude"
-}
+func extractorCLI(model string) string { return host.ExtractorCLI(model) }
 
 // extractorState: "ready" (installed and signed in), "login_needed" or "missing".
 func extractorState(cli string) string {
@@ -33,7 +28,7 @@ func extractorState(cli string) string {
 	if row.KeyEnv != "" && os.Getenv(row.KeyEnv) != "" {
 		return "ready"
 	}
-	if login := host.CLILogins[cli]; login != "" && !exists(filepath.Join(host.Home, login)) {
+	if login := host.CLILogins[cli]; login != "" && !exists(filepath.Join(host.Home, login)) || cli == "agy" && !host.AgySignedIn(exe, host.Home) {
 		return "login_needed"
 	}
 	return "ready"
@@ -42,7 +37,7 @@ func extractorState(cli string) string {
 // extractorDefault is the first signed-in CLI's model; with none, Claude's (the app says what is missing).
 func extractorDefault() string {
 	for _, e := range extractors {
-		if extractorState(e.CLI) == "ready" {
+		if e.Model != "" && extractorState(e.CLI) == "ready" {
 			return e.Model
 		}
 	}

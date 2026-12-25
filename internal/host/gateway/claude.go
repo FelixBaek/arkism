@@ -1245,7 +1245,7 @@ func claudeCatch(f func()) (err *ClaudeError) {
 			switch x := r.(type) {
 			case *ClaudeError:
 				err = x
-			case Code, runtime.Error:
+			case Code, refusal, runtime.Error:
 				err = claudeErr("upstream_protocol", 502)
 			default:
 				panic(r)

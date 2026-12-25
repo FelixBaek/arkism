@@ -177,7 +177,7 @@
   },
   "status": 429,
   "ctype": "application/json",
-  "want": "{\"error\": {\"message\": \"invalid_request\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"invalid_request\"}}"
+  "want": "{\"error\": {\"message\": \"upstream_http_429: the provider limits this host's requests: try again later\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"upstream_http_429\"}}"
  },
  {
   "name": "chat_upstream_broken",
@@ -201,7 +201,7 @@
   "reply": null,
   "status": 400,
   "ctype": "application/json",
-  "want": "{\"error\": {\"message\": \"invalid_request\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": \"invalid_request\"}}"
+  "want": "{\"error\": {\"message\": \"invalid_request: model must be provider/model or group/name\", \"type\": \"invalid_request_error\", \"param\": \"model\", \"code\": \"invalid_request\"}}"
  },
  {
   "name": "responses_text",
@@ -243,7 +243,7 @@
   },
   "status": 429,
   "ctype": "application/json",
-  "want": "{\"error\": {\"message\": \"invalid_request\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"invalid_request\"}}"
+  "want": "{\"error\": {\"message\": \"upstream_http_429: the provider limits this host's requests: try again later\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"upstream_http_429\"}}"
  },
  {
   "name": "responses_subpath",

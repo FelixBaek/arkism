@@ -72,7 +72,10 @@ func clientMetadata(value any) {
 // textFormat builds the Chat response_format. Messages cannot express it, so it stays out of
 // the final Messages self-check and a non-Chat target rejects the key.
 func textFormat(text any) host.Obj {
+	field := "text"
+	defer naming(&field)
 	keys(text, set("format"), "invalid_request")
+	field = "text.format"
 	format, ok := get(text, "format").(host.Obj)
 	if !ok {
 		fail("invalid_request")
@@ -97,10 +100,10 @@ func textFormat(text any) host.Obj {
 	jsonShape(schema, 0)
 	strict, ok := getd(format, "strict", false).(bool)
 	if !ok {
-		fail("invalid_request")
+		failAt("invalid_request", "strict")
 	}
 	if strict {
-		fail("unsupported_field")
+		failAt("unsupported_field", "strict")
 	}
 	// The caller's schema object is never shared, rewritten or normalized.
 	return host.Obj{{Key: "type", Value: "json_schema"}, {Key: "json_schema", Value: host.Obj{
@@ -111,12 +114,19 @@ func chatContent(value any, role string) any {
 	if s, ok := value.(string); ok {
 		return str(s, "invalid_content", false)
 	}
+	where := "content"
+	if role == "tool" {
+		where = "output"
+	}
+	field := where
+	defer naming(&field)
 	list, ok := value.([]any)
 	if !ok {
 		fail("invalid_content")
 	}
 	parts := []any{}
-	for _, part := range list {
+	for i, part := range list {
+		field = nth(where, i)
 		p, ok := part.(host.Obj)
 		if !ok {
 			fail("invalid_content")
@@ -152,6 +162,7 @@ func chatContent(value any, role string) any {
 	if len(parts) == 0 {
 		result = ""
 	}
+	field = ""
 	content(result, role == "user")
 	return result
 }
@@ -182,15 +193,15 @@ func functionTool(tool any) host.Obj {
 	}
 	strict, ok := t.Get("strict")
 	if !ok {
-		fail("unsupported_field")
+		failAt("unsupported_field", "strict")
 	}
 	if b, ok := strict.(bool); !ok {
-		fail("invalid_tools")
+		failAt("invalid_tools", "strict")
 	} else if b {
-		fail("unsupported_field")
+		failAt("unsupported_field", "strict")
 	}
 	if _, ok := get(t, "parameters").(host.Obj); !ok {
-		fail("invalid_tools")
+		failAt("invalid_tools", "parameters")
 	}
 	function := host.Obj{}
 	for _, kv := range t {
@@ -204,6 +215,8 @@ func functionTool(tool any) host.Obj {
 // namespaceTools flattens a Codex tool group: Chat has no groups, so the children keep their own
 // names and the group name and description are dropped.
 func namespaceTools(tool any) []host.Obj {
+	field := ""
+	defer naming(&field)
 	t := keys(tool, set("type", "name", "description", "tools"), "invalid_tools")
 	name(get(t, "name"), "invalid_tools")
 	if description, ok := t.Get("description"); ok {
@@ -215,6 +228,7 @@ func namespaceTools(tool any) []host.Obj {
 	}
 	out := make([]host.Obj, len(children))
 	for i, child := range children {
+		field = nth("tools", i)
 		out[i] = functionTool(child)
 	}
 	return out
@@ -224,7 +238,7 @@ func namespaceTools(tool any) []host.Obj {
 func webSearchTools(tool any) []host.Obj {
 	keys(tool, set("type", "external_web_access"), "invalid_tools")
 	if get(tool, "external_web_access") != false {
-		fail("unsupported_field")
+		failAt("unsupported_field", "external_web_access")
 	}
 	return nil
 }
@@ -245,18 +259,18 @@ func ResponsesToChat(body any) (out host.Obj, err error) {
 	responseFormat := responsesDropped(b)
 
 	// The local default is explicit so the response can report what was sent.
-	out = host.Obj{{Key: "model", Value: str(get(b, "model"), "invalid_request", true)}, {Key: "parallel_tool_calls", Value: true}}
+	out = host.Obj{{Key: "model", Value: requestModel(b)}, {Key: "parallel_tool_calls", Value: true}}
 	for _, key := range []string{"parallel_tool_calls", "temperature", "top_p", "stream"} {
 		if v, ok := b.Get(key); ok {
 			if v == nil {
-				fail("invalid_option")
+				failAt("invalid_option", key)
 			}
 			out.Set(key, v)
 		}
 	}
 	if v, ok := b.Get("max_output_tokens"); ok {
 		if v == nil {
-			fail("invalid_option")
+			failAt("invalid_option", "max_output_tokens")
 		}
 		out.Set("max_completion_tokens", v)
 	}
@@ -270,24 +284,7 @@ func ResponsesToChat(body any) (out host.Obj, err error) {
 		out.Set("tool_choice", responsesToolChoice(choice))
 	}
 
-	messages := []any{}
-	if v, ok := b.Get("instructions"); ok {
-		messages = append(messages, host.Obj{{Key: "role", Value: "system"}, {Key: "content", Value: str(v, "invalid_request", false)}})
-	}
-	switch items := get(b, "input").(type) {
-	case string:
-		messages = append(messages, host.Obj{{Key: "role", Value: "user"}, {Key: "content", Value: str(items, "invalid_content", false)}})
-	case []any:
-		for _, item := range items {
-			messages = responsesItem(item, messages)
-		}
-		if len(items) == 0 {
-			fail("invalid_messages")
-		}
-	default:
-		fail("invalid_messages")
-	}
-	out.Set("messages", messages)
+	out.Set("messages", responsesMessages(b))
 	// The self-check covers the Messages-convertible part; response_format is a Chat-only key
 	// added afterwards, which a Messages target must keep rejecting.
 	toMessages(out)
@@ -297,9 +294,37 @@ func ResponsesToChat(body any) (out host.Obj, err error) {
 	return out, nil
 }
 
+// responsesMessages is the instructions and input as Chat messages.
+func responsesMessages(b host.Obj) []any {
+	field := "instructions"
+	defer naming(&field)
+	messages := []any{}
+	if v, ok := b.Get("instructions"); ok {
+		messages = append(messages, host.Obj{{Key: "role", Value: "system"}, {Key: "content", Value: str(v, "invalid_request", false)}})
+	}
+	field = "input"
+	switch items := get(b, "input").(type) {
+	case string:
+		messages = append(messages, host.Obj{{Key: "role", Value: "user"}, {Key: "content", Value: str(items, "invalid_content", false)}})
+	case []any:
+		if len(items) == 0 {
+			fail("invalid_messages")
+		}
+		for i, item := range items {
+			field = nth("input", i)
+			messages = responsesItem(item, messages)
+		}
+	default:
+		fail("invalid_messages")
+	}
+	return messages
+}
+
 // responsesDropped validates the fields that never reach Chat and returns the text format, the
 // one of them that does.
 func responsesDropped(b host.Obj) host.Obj {
+	field := "store"
+	defer naming(&field)
 	store, ok := b.Get("store")
 	if !ok {
 		fail("unsupported_field")
@@ -310,6 +335,7 @@ func responsesDropped(b host.Obj) host.Obj {
 		fail("unsupported_field")
 	}
 	for _, key := range []string{"previous_response_id", "conversation"} {
+		field = key
 		if v := get(b, key); v != nil {
 			_, isStr := v.(string)
 			_, isObj := v.(host.Obj)
@@ -319,6 +345,7 @@ func responsesDropped(b host.Obj) host.Obj {
 			fail("unsupported_field")
 		}
 	}
+	field = "background"
 	if v := get(b, "background"); v != nil {
 		if background, ok := v.(bool); !ok {
 			fail("invalid_request")
@@ -326,26 +353,23 @@ func responsesDropped(b host.Obj) host.Obj {
 			fail("unsupported_field")
 		}
 	}
-	if v, ok := b.Get("metadata"); ok {
-		responsesMetadata(v)
+	// The fields after metadata have no Chat equivalent: they are validated and then dropped, never forwarded.
+	for _, check := range []struct {
+		key string
+		run func(any)
+	}{{"metadata", responsesMetadata}, {"include", include}, {"reasoning", reasoning},
+		{"prompt_cache_key", func(v any) { token(v, "invalid_request", cacheKeyPattern, 128) }}, {"client_metadata", clientMetadata}} {
+		field = check.key
+		if v, ok := b.Get(check.key); ok {
+			check.run(v)
+		}
 	}
-	// Fields with no Chat equivalent are validated and then dropped, never forwarded.
-	if v, ok := b.Get("include"); ok {
-		include(v)
-	}
-	if v, ok := b.Get("reasoning"); ok {
-		reasoning(v)
-	}
-	if v, ok := b.Get("prompt_cache_key"); ok {
-		token(v, "invalid_request", cacheKeyPattern, 128)
-	}
-	if v, ok := b.Get("client_metadata"); ok {
-		clientMetadata(v)
-	}
+	field = ""
 	var responseFormat host.Obj
 	if v, ok := b.Get("text"); ok {
 		responseFormat = textFormat(v)
 	}
+	field = "truncation"
 	if v, ok := b.Get("truncation"); ok && str(v, "invalid_request", false) != "disabled" {
 		fail("unsupported_field")
 	}
@@ -365,12 +389,15 @@ func responsesMetadata(v any) {
 }
 
 func responsesTools(v any) []any {
+	field := "tools"
+	defer naming(&field)
 	list, ok := v.([]any)
 	if !ok {
 		fail("invalid_tools")
 	}
 	tools, names := []any{}, map[string]bool{}
-	for _, tool := range list {
+	for i, tool := range list {
+		field = nth("tools", i)
 		t, ok := tool.(host.Obj)
 		if !ok {
 			fail("invalid_tools")
@@ -388,7 +415,7 @@ func responsesTools(v any) []any {
 			// or non-string type is a malformed tool.
 			keys(t, functionKeys, "invalid_tools")
 			str(kind, "invalid_tools", true)
-			fail("unsupported_field")
+			failAt("unsupported_field", "type")
 		}
 		for _, item := range flattened {
 			// Flattened names must stay unique, or the model cannot tell the tools apart.
@@ -404,6 +431,8 @@ func responsesTools(v any) []any {
 }
 
 func responsesToolChoice(choice any) any {
+	field := "tool_choice"
+	defer naming(&field)
 	switch c := choice.(type) {
 	case string:
 		if !set("auto", "none", "required")[c] {

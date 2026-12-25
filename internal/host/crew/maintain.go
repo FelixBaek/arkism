@@ -332,11 +332,7 @@ func judge(pairs []memPair) ([]any, error) {
 			when(p.older).Format("2006-01-02"), clipRunes(sOr(p.older["text"]), 600), when(p.newer).Format("2006-01-02"), clipRunes(sOr(p.newer["text"]), 600)))
 	}
 	model, via := maintainModel()
-	env, err := host.RoleEnviron(model, via)
-	if err != nil {
-		return nil, err
-	}
-	answer, _, err := modelAnswer("judge", env, model, maintainPrompt, maintainSchema, strings.Join(lines, "\n\n"))
+	answer, _, err := modelAnswer("judge", model, via, maintainPrompt, maintainSchema, strings.Join(lines, "\n\n"))
 	return list(answer["pairs"]), err
 }
 
