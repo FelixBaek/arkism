@@ -879,7 +879,6 @@
  "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Nous avons demandé au serveur de préparer la connexion. La fenêtre de connexion s'ouvre dans la minute…",
  "요청을 찾지 못했어요": "Demande introuvable",
  "로그인 창을 열지 못했어요": "Impossible d'ouvrir la fenêtre de connexion",
- "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Connectez-vous dans votre navigateur et cliquez sur Autoriser. Revenez ensuite à cette fenêtre.",
  "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "Le port pour recevoir l'adresse de connexion est déjà utilisé sur ce PC",
  "10분 안에 로그인하지 않았어요": "Connexion non effectuée dans les 10 minutes",
  "로그인을 마무리하는 중이에요…": "Finalisation de la connexion…",
@@ -889,7 +888,6 @@
  "확인": "Confirmer",
  "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Collez une adresse commençant par http://localhost:",
  "창을 닫았어요": "Fenêtre fermée",
- "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Ouvrez la fenêtre de connexion, autorisez l'accès, puis collez l'adresse ci-dessous.",
  "최근 요청": "Requêtes récentes",
  "적용됨": "Appliqué",
  "Claude Code 플러그인": "Plugins Claude Code",
@@ -7399,7 +7397,9 @@
  "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} règles sont laissées de côté faute de place. Raccourcissez vos règles.",
  "자리가 모자라 빠지는 기억 {0}개": "{0} souvenirs laissés de côté faute de place",
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} souvenirs réservés à d'autres projets sont laissés de côté ici.",
- "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} souvenirs déjà entrés au début de la conversation ne sont pas ajoutés de nouveau."
+ "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} souvenirs déjà entrés au début de la conversation ne sont pas ajoutés de nouveau.",
+ "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "La page de connexion de {0} est ouverte dans votre navigateur. Vérifiez que l'adresse est la bonne, puis cliquez sur Autoriser. Revenez ensuite à cette fenêtre.",
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Ouvrez la fenêtre de connexion de {0}, autorisez l'accès, puis collez l'adresse ci-dessous."
  },
  "fallback": [
  "현재 순위 기준 보기",

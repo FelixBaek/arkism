@@ -879,7 +879,6 @@
  "서버에 로그인 준비를 부탁했어요. 1분 안에 로그인 창이 열려요…": "Se le pidió al servidor que prepare el inicio de sesión. La ventana de inicio de sesión se abrirá en menos de un minuto…",
  "요청을 찾지 못했어요": "No se encontró la solicitud",
  "로그인 창을 열지 못했어요": "No se pudo abrir la ventana de inicio de sesión",
- "브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Inicia sesión en el navegador y pulsa Permitir. Cuando termines, vuelve a esta ventana.",
  "이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요": "El puerto para recibir la dirección de inicio de sesión ya está en uso en este PC",
  "10분 안에 로그인하지 않았어요": "No se inició sesión en 10 minutos",
  "로그인을 마무리하는 중이에요…": "Terminando el inicio de sesión…",
@@ -889,7 +888,6 @@
  "확인": "Confirmar",
  "http://localhost: 로 시작하는 주소를 붙여 넣어 주세요.": "Pega una dirección que empiece por http://localhost:",
  "창을 닫았어요": "Cerraste la ventana",
- "로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abre la ventana de inicio de sesión, permite el acceso y pega la dirección aquí abajo.",
  "최근 요청": "Solicitudes recientes",
  "적용됨": "Aplicado",
  "Claude Code 플러그인": "Plugins de Claude Code",
@@ -7399,7 +7397,9 @@
  "자리가 모자라 빠지는 규칙이 {0}개 있어요. 규칙을 짧게 줄여 주세요.": "{0} reglas quedan fuera por falta de sitio. Acorta tus reglas.",
  "자리가 모자라 빠지는 기억 {0}개": "{0} recuerdos quedan fuera por falta de sitio",
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} recuerdos que solo se usan en otros proyectos quedan fuera aquí.",
- "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} recuerdos que ya entraron al empezar la conversación no se añaden otra vez."
+ "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} recuerdos que ya entraron al empezar la conversación no se añaden otra vez.",
+ "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Se abrió en el navegador la página de inicio de sesión de {0}. Comprueba que la dirección es la correcta y pulsa Permitir. Cuando termines, vuelve a esta ventana.",
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abre la ventana de inicio de sesión de {0}, permite el acceso y pega la dirección aquí abajo."
  },
  "fallback": [
  "현재 순위 기준 보기",

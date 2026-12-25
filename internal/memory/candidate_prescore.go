@@ -124,8 +124,10 @@ func (s *Service) PrescoreCandidates(ctx context.Context, token string, in Candi
 	if !validPrescoreInput(in) {
 		return out, ErrInvalid
 	}
-	if _, e := s.authorize(ctx, token, "classify:memory_candidates", in.Scope, "", ""); e != nil {
+	if d, e := s.authorize(ctx, token, "classify:memory_candidates", in.Scope, "", ""); e != nil {
 		return out, e
+	} else if !reviewerRole(d.Role) {
+		return out, ErrDenied
 	}
 	if s.ReviewPrescorer == nil || s.ReviewPrescorer.APIKey == "" {
 		return out, nil

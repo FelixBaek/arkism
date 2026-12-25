@@ -836,7 +836,7 @@ func (s *Service) ProviderHandoff(ctx context.Context, token string, scope Scope
 	if !validScope(scope) {
 		return ProviderHandoffPage{}, ErrInvalid
 	}
-	if _, err := s.authorize(ctx, token, actionProviderHandoff, scope, providersID(scope), ""); err != nil {
+	if _, err := s.authorizeHost(ctx, token, actionProviderHandoff, scope, providersID(scope)); err != nil {
 		return ProviderHandoffPage{}, err
 	}
 	r, err := s.Repo.Get(ctx, colProviders, scope, providersID(scope))
@@ -887,7 +887,7 @@ func (s *Service) ReportProviders(ctx context.Context, token string, in Provider
 	if err := noSecrets(in); err != nil {
 		return Record{}, err
 	}
-	if _, err := s.authorize(ctx, token, actionProviderHandoff, in.Scope, providersID(in.Scope), ""); err != nil {
+	if _, err := s.authorizeHost(ctx, token, actionProviderHandoff, in.Scope, providersID(in.Scope)); err != nil {
 		return Record{}, err
 	}
 	return s.updateProviders(ctx, in.Scope, func(p *Providers, now time.Time) error {

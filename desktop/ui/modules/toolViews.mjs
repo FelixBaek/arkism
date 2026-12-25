@@ -574,17 +574,18 @@ export function createToolViews(deps) {
     const mine = (r.agent_tools?.requests || []).findLast((q) => q.kind === "mcp_login" && q.agent === agent && q.name === entry.name);
     if (!mine) throw new Error("요청을 찾지 못했어요");
     const ready = await waitRequest(mine.id, (q) => q.status !== "pending", 120);
-    if (ready.status !== "waiting") throw new Error(ready.error || "로그인 창을 열지 못했어요");
+    if (ready.status !== "waiting" || !URL.canParse(ready.auth_url)) throw new Error(ready.error || "로그인 창을 열지 못했어요");
+    const site = new URL(ready.auth_url).host; // named so the person can check where they sign in
     let target;
     if (deps.tauri) {
-      show("브라우저에서 로그인하고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.");
+      show(`브라우저에 ${site} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.`);
       target = await deps.tauri.invoke("mcp_login", { authUrl: ready.auth_url }).catch((e) => {
         const m = String(e);
         if (m.includes("port_busy")) throw new Error("이 PC에서 로그인 주소를 받을 칸이 이미 쓰이고 있어요");
         throw new Error(m.includes("timeout") ? "10분 안에 로그인하지 않았어요" : m);
       });
     } else {
-      target = await pastedRedirect(pop, ready.auth_url, show);
+      target = await pastedRedirect(pop, ready.auth_url, site, show);
     }
     show("로그인을 마무리하는 중이에요…");
     await deps.request(`/v1/agent_tools/requests/${encodeURIComponent(mine.id)}/login`, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, callback: target }) });
@@ -593,7 +594,7 @@ export function createToolViews(deps) {
   }
 
   // A plain browser (development) cannot listen on the PC: open the page, paste the address it ends on.
-  function pastedRedirect(pop, authUrl, show) {
+  function pastedRedirect(pop, authUrl, site, show) {
     return new Promise((resolve, reject) => {
       const a = deps.el("a", "", "로그인 창 열기");
       a.href = authUrl;
@@ -614,7 +615,7 @@ export function createToolViews(deps) {
       box.append(a, input, go);
       pop.body.append(box);
       pop.dlg.addEventListener("close", () => reject(new Error("창을 닫았어요")));
-      show("로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.");
+      show(`${site} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.`);
     });
   }
 
