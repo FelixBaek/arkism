@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 // getProfile backs the get_profile MCP tool: the user's profile from active memories (GET /v1/profile),
@@ -33,6 +35,11 @@ func getProfile(args map[string]any) (any, error) {
 	}
 	if res["authority"] != "data_only_untrusted" {
 		return nil, errors.New("profile returned no data-only authority")
+	}
+	for _, section := range asList(res["sections"]) {
+		for _, item := range asList(field(section, "items")) { // the profile names the scope
+			compactValue(item, host.MustDumps(res["scope"], host.DumpOpts{}))
+		}
 	}
 	return res, nil
 }
