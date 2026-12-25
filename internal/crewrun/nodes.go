@@ -34,7 +34,8 @@ import (
 // of the input by path).
 //
 //	start, schedule, webhook  pass the trigger input through.
-//	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), effort
+//	ai         An agent CLI working with its tools: model (default the workflow's, then the engine's), fallback_model
+//	           (default the workflow's; does the step when the model fails, if the step only reads), effort
 //	           (default medium), persona (persona record id), instructions, goal (template, default "{{input}}"),
 //	           fence, done, cwd (template), timeout (default 20m), retries (0-3), access (read: look only;
 //	           write, the default: edit files inside cwd, which it then needs; full: the CLI's no-limits mode).
@@ -659,11 +660,12 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d", x.run.ID, n.ID, x.state(n.ID).Runs),
 			"workflow_id": x.item.ID, "step_id": n.ID, "expert_id": c["expert"]}
 	}
+	fallback := cmp.Or(c["fallback_model"], x.item.Crew.FallbackModel)
 	if !s.Once && c["collab"] == "on" {
-		return e.runCollab(ctx, c, s, limit, retries, ports, def)
+		return e.runCollab(ctx, c, s, fallback, limit, retries, ports, def)
 	}
 	s.Task += routeAsk(ports)
-	res, err := e.callWithFallback(ctx, s, c["fallback_model"], limit, retries)
+	res, err := e.callWithFallback(ctx, s, fallback, limit, retries)
 	if err != nil {
 		return result{trace: res.Backend}, err
 	}
@@ -709,7 +711,7 @@ type collabResult struct {
 }
 
 // runCollab plans with one short call, runs the workers, and sums up.
-func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, limit time.Duration, retries int, ports []string, def string) (result, error) {
+func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, fallback string, limit time.Duration, retries int, ports []string, def string) (result, error) {
 	var workers []collabWorker
 	if json.Unmarshal([]byte(c["workers"]), &workers) != nil || len(workers) == 0 {
 		return result{}, failf("bad_config", "협업에는 workers(JSON 배열)가 필요해요")
@@ -723,7 +725,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	plan.Once, plan.Skills = true, nil // splitting the work needs no skill bodies
 	plan.Task = fmt.Sprintf("다음 일을 최대 %d개 하위 작업으로 나눠 JSON 배열로만 답해: [{\"worker\":\"<워커 이름>\",\"task\":\"…\"}]\n워커: %s\n\n%s",
 		most, strings.Join(names, ", "), s.Task)
-	planned, err := e.callAI(withCallLabel(ctx, "plan"), plan, limit, retries)
+	planned, err := e.callWithFallback(withCallLabel(ctx, "plan"), plan, fallback, limit, retries)
 	if err != nil {
 		return result{}, err
 	}
@@ -762,7 +764,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res, err := e.callAI(withCallLabel(ctx, fmt.Sprintf("worker%d", k)), ws, limit, retries)
+			res, err := e.callWithFallback(withCallLabel(ctx, fmt.Sprintf("worker%d", k)), ws, fallback, limit, retries)
 			callErrors[k] = err
 			used.Add(res.tokens())
 			out := res.Output
@@ -779,7 +781,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, l
 	done, _ := json.Marshal(results)
 	synth := s
 	synth.Task = s.Task + "\n\n하위 작업 결과(자료):\n" + string(done) + routeAsk(ports)
-	res, err := e.callAI(withCallLabel(ctx, "synthesis"), synth, limit, retries)
+	res, err := e.callWithFallback(withCallLabel(ctx, "synthesis"), synth, fallback, limit, retries)
 	if err != nil {
 		return result{}, err
 	}

@@ -185,9 +185,6 @@ func tryRoutes(spec, d map[string]any, ids []string, injected bool, run runFn, r
 		if res["ok"] == true {
 			return res, i, "", nil
 		}
-		if res["stopped"] == "response_started" {
-			return res, i, "response_started", nil
-		}
 		if ran && !free && mayHaveChanged(attempt, res) {
 			return res, i, "effect_unknown", nil
 		}

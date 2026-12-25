@@ -969,6 +969,10 @@ func fakeRunner() {
 	case strings.Contains(s.Task, "FAIL"):
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "모델 CLI가 없어요"})
 		return
+	case strings.Contains(s.Task, "BUSY") && s.Model == "opus": // a read-only step whose CLI stopped halfway
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": false, "error": "exit_1: You've hit your limit",
+			"tool_usage": map[string]any{"protocol": "crew-tool-calls-v1", "limit": 50, "observed_calls": 10, "complete": false, "enforcement": "post_run"}})
+		return
 	case strings.Contains(s.Task, "하위 작업으로 나눠"):
 		out = `계획: [{"worker":"조사원","task":"A 조사"},{"worker":"작성자","task":"B 쓰기"},{"worker":"없는이","task":"C"}]`
 	case strings.Contains(s.Task, "하위 작업 결과"):
@@ -1110,6 +1114,53 @@ func TestCollabPlansRunsWorkersAndSumsUp(t *testing.T) {
 	if len(s) != 4 || !s[0].Once || !strings.Contains(s[0].Task, "최대 2개") || s[1].Instructions != "조사한다\n\n울타리: 읽기만" && s[2].Instructions != "조사한다\n\n울타리: 읽기만" ||
 		!strings.Contains(s[3].Task, "하위 작업 결과") || !strings.HasSuffix(s[3].Task, "골라 적어: done, more") {
 		t.Fatalf("collab specs %+v", s)
+	}
+}
+
+// The fallback model of the step, its expert or the workflow does the step when the first model cannot; without one
+// the step says why it failed.
+func TestFallbackModelDoesTheStep(t *testing.T) {
+	line := func(n Node) *Graph {
+		return &Graph{Nodes: []Node{node("start", "start"), n, node("end", "end")}, Edges: []Edge{edge("start", n.ID), edge(n.ID, "end")}}
+	}
+	busy := func(typ string, kv ...string) Node {
+		return node("a", typ, append([]string{"goal", "BUSY", "prompt", "BUSY", "access", "read"}, kv...)...)
+	}
+	expert := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "opus", FallbackModel: "sonnet"}}
+	own := wf("own", line(busy("ai", "model", "opus", "fallback_model", "sonnet")))
+	once := wf("once", line(busy("ai_once", "model", "opus", "fallback_model", "sonnet")))
+	who := wf("who", line(busy("expert", "expert", "ex")))
+	whole := wf("whole", line(busy("ai")))
+	whole.Crew.Model, whole.Crew.FallbackModel = "opus", "sonnet"
+	none := wf("none", line(busy("ai", "model", "opus")))
+	e := testEngine(t, newFakeStore(expert, own, once, who, whole, none))
+	for _, id := range []string{"own", "once", "who", "whole"} {
+		log := fakeAI(t, e)
+		r := runOnce(t, e, id, "주제")
+		got := specs(t, log)
+		if r.State.Status != "succeeded" || len(got) != 2 || got[0].Model != "opus" || got[1].Model != "sonnet" || got[0].Task != got[1].Task {
+			t.Errorf("%s: %s %q, %d calls", id, r.State.Status, r.State.Nodes["a"].Error, len(got))
+		}
+	}
+	if r := runOnce(t, e, "none", "주제"); r.State.Status != "failed" || r.State.Nodes["a"].Error != "ai_failed: exit_1: You've hit your limit" {
+		t.Errorf("no fallback: %s %q", r.State.Status, r.State.Nodes["a"].Error)
+	}
+}
+
+// Working together, every part of the step (the plan, a worker, the sum) may go to the fallback model.
+func TestFallbackModelInACollaboration(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("team", "ai", "collab", "on", "workers", `[{"name":"조사원"}]`, "max_workers", "1",
+		"access", "read", "model", "opus", "fallback_model", "sonnet", "goal", "BUSY")}, Edges: []Edge{edge("start", "team")}}
+	e := testEngine(t, newFakeStore(wf("w", g)))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", "주제")
+	models := []string{}
+	for _, s := range specs(t, log) {
+		models = append(models, s.Model)
+	}
+	// The fake's plan gives the worker a task that does not say BUSY.
+	if r.State.Status != "succeeded" || strings.Join(models, " ") != "opus sonnet opus opus sonnet" {
+		t.Fatal(r.State.Status, r.State.Nodes["team"].Error, models)
 	}
 }
 

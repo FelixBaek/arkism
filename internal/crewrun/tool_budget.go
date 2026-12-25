@@ -51,9 +51,8 @@ func (b *aiToolBudget) consume(answer *aiAnswer, err error) error {
 	if b.observed > ToolCallLimit {
 		return stopAITools(answer, "tool_call_limit_exceeded")
 	}
-	if !u.Complete && u.Enforcement == "post_run" && answer.Error != "cli_not_found" {
-		return stopAITools(answer, "tool_call_count_unknown")
-	}
+	// A CLI that crashed or timed out leaves an incomplete count: what was seen counts, and the step goes on to its
+	// retry or fallback model. A runner that must not be followed by another call says so itself (terminalAIAnswer).
 	return err
 }
 

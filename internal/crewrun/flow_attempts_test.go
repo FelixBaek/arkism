@@ -143,7 +143,7 @@ func TestFlowAttemptWrapsActualRunnerRetriesAndCollaboration(t *testing.T) {
 	}
 	ctx = withCallLabel(ctx, "collaboration")
 	c := map[string]string{"workers": `[{"name":"조사원"},{"name":"작성자"}]`, "concurrency": "2"}
-	if _, err := e.runCollab(ctx, c, aiSpec{Task: "research", Model: "test-model"}, 5*time.Second, 0, nil, ""); err != nil {
+	if _, err := e.runCollab(ctx, c, aiSpec{Task: "research", Model: "test-model"}, "", 5*time.Second, 0, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(fs.attempts) != 7 || len(fs.settlements) != 7 || len(specs(t, log)) != 7 {

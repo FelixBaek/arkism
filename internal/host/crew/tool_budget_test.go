@@ -177,23 +177,83 @@ func TestToolBudgetAtLimitRefusesAnotherRoute(t *testing.T) {
 	}
 }
 
-func TestToolBudgetPartialFailureNeverFallsOver(t *testing.T) {
-	for _, failure := range []error{nil, errTimeout} {
-		t.Run(fmt.Sprint(failure), func(t *testing.T) {
-			stream := strings.TrimSuffix(claudeBudgetFixture(10), claudeBudgetFixture(0))
-			calls := 0
-			patch(t, &spawnCLI, func([]string, string, string, map[string]string, time.Duration, string) (string, string, int, error) {
-				calls++
-				return stream, "", 1, failure
+// failedCLIs are the ways a model's CLI ends when the model cannot do the step: what a fallback model is for.
+func failedCLIs() []failedCLI {
+	say := func(text string) string {
+		return budgetEvent(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}})
+	}
+	end := func(text string) string {
+		return budgetEvent(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": text})
+	}
+	tools := strings.TrimSuffix(claudeBudgetFixture(10), claudeBudgetFixture(0))
+	return []failedCLI{
+		{"usage limit", say("You've hit your limit · resets 3pm") + end("You've hit your limit · resets 3pm"), "", 1, nil, "exit_1: You've hit your limit · resets 3pm"},
+		{"overload", say("먼저 파일을 볼게요") + tools + end("API Error: 529 Overloaded"), "a warning", 1, nil, "exit_1: API Error: 529 Overloaded"},
+		{"error with exit 0", end("API Error: 529 Overloaded"), "", 0, nil, "cli_run_failed: API Error: 529 Overloaded"},
+		{"half an answer", say("partial answer") + budgetEvent(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": ""}), "", 0, nil, "cli_run_failed"},
+		{"turn limit", tools + budgetEvent(map[string]any{"type": "result", "subtype": "error_max_turns", "is_error": true}), "", 1, nil, "exit_1: error_max_turns"},
+		{"crash", say("먼저 파일을 볼게요") + tools, "fatal: out of memory", 137, nil, "exit_137: fatal: out of memory"},
+		{"time-out", say("먼저 파일을 볼게요") + tools, "", 0, errTimeout, "timeout"},
+	}
+}
+
+type failedCLI struct {
+	name, stream, stderr string
+	code                 int
+	err                  error
+	want                 string
+}
+
+// A step that only reads goes to the fallback model after any failure, with the calls it already made counted. A step
+// that may write is not repeated. Either way the CLI's own reason stays the error.
+func TestFallbackModelRunsAfterAFailedCLI(t *testing.T) {
+	for _, c := range failedCLIs() {
+		for access, runs := range map[string]int{"read": 2, "write": 1} {
+			t.Run(c.name+"/"+access, func(t *testing.T) {
+				var ran []any
+				var first map[string]any
+				patch(t, &spawnCLI, func([]string, string, string, map[string]string, time.Duration, string) (string, string, int, error) {
+					if len(ran) > 1 {
+						return claudeBudgetFixture(1), "", 0, nil
+					}
+					return c.stream, c.stderr, c.code, c.err
+				})
+				run := func(spec map[string]any) (map[string]any, error) {
+					ran = append(ran, spec["model"])
+					res, err := spawnNode(spec, row(t, "opus"), "opus", "low", "synthetic", "", "", access, t.TempDir(), nil, nil, time.Second, time.Now().Add(-time.Second))
+					if first == nil {
+						first = withKey(res, "copy", true)
+					}
+					return res, err
+				}
+				res, _, stopped, err := tryRoutes(map[string]any{"task": "synthetic", "access": access}, nil, []string{"a/opus", "b/sonnet"}, true, run, func(map[string]any) {})
+				if err != nil || first["error"] != c.want || len(ran) != runs {
+					t.Fatalf("models %v, error %q, want %q, %v", ran, first["error"], c.want, err)
+				}
+				if access == "read" && (res["ok"] != true || stopped != "" || res["output"] != "final answer") {
+					t.Fatalf("read step: %+v, stopped %q", res, stopped)
+				}
+				if access == "write" && (res["ok"] != false || stopped != "effect_unknown") {
+					t.Fatalf("write step: %+v, stopped %q", res, stopped)
+				}
 			})
-			run := func(spec map[string]any) (map[string]any, error) {
-				return spawnNode(spec, row(t, "opus"), "opus", "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
-			}
-			res, i, stopped, err := tryRoutes(map[string]any{"task": "synthetic", "access": "read"}, nil, []string{"a/opus", "b/opus"}, true, run, func(map[string]any) {})
-			if err != nil || calls != 1 || i != 0 || stopped != "tool_call_count_unknown" || res["ok"] != false {
-				t.Fatal("partial stream replayed", calls, i, stopped, err)
-			}
-		})
+		}
+	}
+}
+
+// Calls made before a cut stream are counted, so a fallback never gets a fresh budget from a crash.
+func TestToolBudgetCountsCallsBeforeACrash(t *testing.T) {
+	runs := 0
+	patch(t, &spawnCLI, func([]string, string, string, map[string]string, time.Duration, string) (string, string, int, error) {
+		runs++
+		return strings.TrimSuffix(claudeBudgetFixture(30), claudeBudgetFixture(0)), "", 1, nil
+	})
+	run := func(spec map[string]any) (map[string]any, error) {
+		return spawnNode(spec, row(t, "opus"), "opus", "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
+	}
+	res, i, stopped, err := tryRoutes(map[string]any{"task": "synthetic", "access": "read"}, nil, []string{"a/opus", "b/opus", "c/opus"}, true, run, func(map[string]any) {})
+	if usage := res["tool_usage"].(toolUsage); err != nil || runs != 2 || i != 1 || stopped != "tool_call_limit_exceeded" || usage.ObservedCalls != 60 || usage.Complete {
+		t.Fatal("cut stream reset the tool budget", runs, i, stopped, usage, err)
 	}
 }
 
@@ -202,18 +262,6 @@ func TestToolBudgetMalformedSuccessIsTerminal(t *testing.T) {
 	res, err := spawnNode(nil, row(t, "opus"), "opus", "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
 	if err != nil || res["ok"] != false || res["error"] != "tool_call_count_unknown" || res["output"] != "" {
 		t.Fatal("unknown count passed as zero", res, err)
-	}
-}
-
-func TestToolBudgetPartialAnswerCannotSwitchModel(t *testing.T) {
-	stream := budgetEvent(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "partial answer"}}}}) + budgetEvent(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": ""})
-	calls := fakeEventSpawn(t, stream)
-	run := func(spec map[string]any) (map[string]any, error) {
-		return spawnNode(spec, row(t, "opus"), "opus", "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
-	}
-	_, i, stopped, err := tryRoutes(map[string]any{"task": "synthetic", "access": "read"}, nil, []string{"a/opus", "b/opus"}, true, run, func(map[string]any) {})
-	if err != nil || len(*calls) != 1 || i != 0 || stopped != "response_started" {
-		t.Fatal("partial response replayed", len(*calls), i, stopped, err)
 	}
 }
 

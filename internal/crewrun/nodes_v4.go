@@ -3,8 +3,8 @@ package crewrun
 // Node kinds of the Figma v4 graph editor.
 //
 //	expert  A saved expert (crew record id in "expert", type agent/persona/template) does the step. Works like ai,
-//	        with the expert's model, effort and instructions as defaults; the node's own model, effort and
-//	        instructions win (instructions add to the expert's).
+//	        with the expert's model, fallback model, effort and instructions as defaults; the node's own model,
+//	        fallback_model, effort and instructions win (instructions add to the expert's).
 //	team    A team meeting on a topic: team (team record id), topic (template, default "{{input}}"). Starts a
 //	        meeting (trigger "workflow"), drives it here and outputs its conclusion
 //	        {summary, decisions, todos, open_questions, meeting_id}.
@@ -66,6 +66,7 @@ func (e *Engine) runExpert(ctx context.Context, x *runExec, n Node, input any) (
 	}
 	c["model"] = cmp.Or(c["model"], it.Crew.Model)
 	c["effort"] = cmp.Or(c["effort"], it.Crew.Effort)
+	c["fallback_model"] = cmp.Or(c["fallback_model"], it.Crew.FallbackModel)
 	c["instructions"] = joinText(it.Crew.Instructions, c["instructions"])
 	if _, flow := ctx.Value(flowCallScopeKey{}).(flowCallScope); flow {
 		applyFlowExpert(c, it.Crew, n.Config)
@@ -87,7 +88,6 @@ func applyFlowExpert(c map[string]string, role Crew, own map[string]string) {
 	if own["skills"] == "" {
 		c["skills"] = strings.Join(role.Skills, ",")
 	}
-	c["fallback_model"] = cmp.Or(own["fallback_model"], role.FallbackModel)
 }
 
 // MeetingCreator is the optional MeetingStore part that asks for a new meeting (Client implements it).
