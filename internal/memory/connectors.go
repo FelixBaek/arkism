@@ -12,12 +12,14 @@ package memory
 // never leave the server, never appear in a read and never reach a log.
 //
 // One record per provider and space (collection connectors) holds the settings,
-// the sealed tokens, the provider's change cursor and the items already synced,
-// so a later run only reads what changed and can delete what the provider lost.
+// the sealed tokens, the provider's change cursor, the items already synced and
+// those still to be read, so a later run only reads what changed, goes on where the
+// last one stopped and can delete what the provider lost.
 
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -61,7 +63,23 @@ type ConnectorItem struct {
 	Modified time.Time `json:"modified" bson:"modified"`
 }
 
-// ConnectorStats counts what the last run did.
+// ConnectorRef is an item the provider listed whose text is not read, or not read to its end, yet.
+type ConnectorRef struct {
+	ID       string    `bson:"id"`
+	Title    string    `bson:"title,omitempty"`
+	URL      string    `bson:"url,omitempty"`
+	MIME     string    `bson:"mime,omitempty"`
+	Modified time.Time `bson:"modified,omitempty"`
+	// Job goes on reading the text already stored for the item; Hash is that text's.
+	Job  string `bson:"job,omitempty"`
+	Hash string `bson:"hash,omitempty"`
+	// Tries counts the failed tries, Reason is why the last one failed and After when the next may be.
+	Tries  int       `bson:"tries,omitempty"`
+	Reason string    `bson:"reason,omitempty"`
+	After  time.Time `bson:"after,omitempty"`
+}
+
+// ConnectorStats counts what the last pass over the provider's changes did.
 type ConnectorStats struct {
 	Imported  int `json:"imported" bson:"imported"`
 	Updated   int `json:"updated" bson:"updated"`
@@ -81,34 +99,127 @@ type Connector struct {
 	Account     string                   `bson:"account,omitempty"`
 	Owner       string                   `bson:"owner"`
 	SealedToken string                   `bson:"sealed_token,omitempty"`
-	Cursor      string                   `bson:"cursor,omitempty"`
 	Items       map[string]ConnectorItem `bson:"items,omitempty"`
+	// Cursor is where the next listing request reads from. Listing says that a listing is not over
+	// yet, and Start is where it began. Open says that the last run only ran out of time.
+	Cursor  string `bson:"cursor,omitempty"`
+	Listing bool   `bson:"listing,omitempty"`
+	Start   string `bson:"start,omitempty"`
+	Open    bool   `bson:"open,omitempty"`
+	// Queue holds the listed items still to be read, in the listed order. Failed counts the new
+	// items that failed one after another.
+	Queue  []ConnectorRef `bson:"queue,omitempty"`
+	Failed int            `bson:"failed,omitempty"`
 	// Pending are removed items whose document the last run could not delete (a worker run may not).
 	Pending    []string       `bson:"pending,omitempty"`
 	LastSyncAt *time.Time     `bson:"last_sync_at,omitempty"`
 	NextSyncAt *time.Time     `bson:"next_sync_at,omitempty"`
 	LastError  string         `bson:"last_error,omitempty"`
 	Stats      ConnectorStats `bson:"stats"`
+	// Skipped names the first items the last pass left out for good, and why.
+	Skipped []ExtractSkip `bson:"skipped,omitempty"`
+}
+
+// clone is a copy a run may change while others read the stored one.
+func (c *Connector) clone() Connector {
+	out := *c
+	out.Items, out.Queue, out.Pending, out.Skipped = maps.Clone(c.Items), slices.Clone(c.Queue), slices.Clone(c.Pending), slices.Clone(c.Skipped)
+	if out.Items == nil {
+		out.Items = map[string]ConnectorItem{}
+	}
+	return out
+}
+
+// readFrom takes over another state's place in the provider's changes; an empty one reads all of it again.
+func (c *Connector) readFrom(o Connector) {
+	c.Cursor, c.Listing, c.Start, c.Open, c.Queue, c.Failed = o.Cursor, o.Listing, o.Start, o.Open, o.Queue, o.Failed
+}
+
+// waiting counts the listed items no run has come to yet.
+func (c *Connector) waiting() int {
+	n := 0
+	for _, ref := range c.Queue {
+		if ref.Tries == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// unread says that the last run stopped before everything that changed was listed and tried.
+func (c *Connector) unread() bool { return c.Listing || c.waiting() > 0 }
+
+// next is the item to read now: one not tried yet, else one whose next try is due.
+func (c *Connector) next(now time.Time) (ConnectorRef, bool) {
+	due := -1
+	for i, ref := range c.Queue {
+		if ref.Tries == 0 {
+			return ref, true
+		}
+		if due < 0 && !ref.After.After(now) {
+			due = i
+		}
+	}
+	if due < 0 {
+		return ConnectorRef{}, false
+	}
+	return c.Queue[due], true
+}
+
+// put stores an item's new state in its place in the queue; drop takes the item out.
+func (c *Connector) put(ref ConnectorRef) {
+	if i := slices.IndexFunc(c.Queue, func(r ConnectorRef) bool { return r.ID == ref.ID }); i >= 0 {
+		c.Queue[i] = ref
+	}
+}
+
+func (c *Connector) drop(id string) {
+	c.Queue = slices.DeleteFunc(c.Queue, func(r ConnectorRef) bool { return r.ID == id })
+}
+
+// wait puts the next try off: longer after each failure, at most a day.
+func (ref *ConnectorRef) wait(reason string, now time.Time) {
+	ref.After = now.Add(min(connectorRetryFirst<<min(ref.Tries, 7), connectorRetryMax))
+	ref.Reason = reason
+	ref.Tries++
+}
+
+// leftOut counts and names the items that are not stored: for good, or until another try.
+func (c *Connector) leftOut() (int, []ExtractSkip) {
+	n, list := c.Stats.Skipped, append([]ExtractSkip{}, c.Skipped...)
+	for _, ref := range c.Queue {
+		if ref.Tries == 0 {
+			continue
+		}
+		if n++; len(list) < connectorSkipsMax {
+			list = append(list, ExtractSkip{Locator: connectorTitle(ref.Title), Reason: ref.Reason})
+		}
+	}
+	return n, list
 }
 
 // ConnectorView is a connector as the API shows it.
 type ConnectorView struct {
-	Provider    string          `json:"provider"`
-	Available   bool            `json:"available"`
-	Enabled     bool            `json:"enabled"`
-	Interval    int             `json:"interval_minutes"`
-	Config      ConnectorConfig `json:"config"`
-	State       string          `json:"state"`
-	Account     string          `json:"account,omitempty"`
-	Items       int             `json:"items"`
-	Pending     int             `json:"pending_deletes"`
-	LastSyncAt  *time.Time      `json:"last_sync_at,omitempty"`
-	NextSyncAt  *time.Time      `json:"next_sync_at,omitempty"`
-	LastError   string          `json:"last_error,omitempty"`
-	Stats       ConnectorStats  `json:"stats"`
-	Revision    int64           `json:"revision"`
-	UpdatedAt   *time.Time      `json:"updated_at,omitempty"`
-	Description string          `json:"description"`
+	Provider  string          `json:"provider"`
+	Available bool            `json:"available"`
+	Enabled   bool            `json:"enabled"`
+	Interval  int             `json:"interval_minutes"`
+	Config    ConnectorConfig `json:"config"`
+	State     string          `json:"state"`
+	Account   string          `json:"account,omitempty"`
+	Items     int             `json:"items"`
+	Pending   int             `json:"pending_deletes"`
+	// Running: a sync works on it right now. Waiting are the items it listed and has not read yet.
+	Running     bool           `json:"running"`
+	Waiting     int            `json:"waiting"`
+	LastSyncAt  *time.Time     `json:"last_sync_at,omitempty"`
+	NextSyncAt  *time.Time     `json:"next_sync_at,omitempty"`
+	LastError   string         `json:"last_error,omitempty"`
+	Stats       ConnectorStats `json:"stats"`
+	Skipped     []ExtractSkip  `json:"skipped"`
+	Revision    int64          `json:"revision"`
+	UpdatedAt   *time.Time     `json:"updated_at,omitempty"`
+	Description string         `json:"description"`
 }
 
 // ConnectorList is every known provider for a space, connected or not.
@@ -136,15 +247,30 @@ var (
 	errConnectorNotConnected = errors.New("connector_not_connected")
 	// errConnectorNotConfigured: the operator has not set the provider's OAuth app, the redirect URL or the key.
 	errConnectorNotConfigured = errors.New("connector_not_configured")
+	// errConnectorRunning: another run of this connector works right now.
+	errConnectorRunning = errors.New("connector_running")
 )
 
+// connectorID names a provider in a permission check. A space's own record adds the scope
+// to it (scopedSingletonID); one stored before that keeps this id in its space.
 func connectorID(provider string) string { return "connector-" + provider }
+
+func connectorDoc(ctx context.Context, repo interface {
+	Get(context.Context, string, Scope, string) (Record, error)
+}, scope Scope, provider string) (Record, error) {
+	return scopedSingletonDoc(ctx, repo, colConnectors, connectorID(provider), scope)
+}
 
 func (c *Connector) interval() time.Duration {
 	if c.Interval < connectorIntervalMin {
 		return connectorIntervalDefault * time.Minute
 	}
 	return time.Duration(c.Interval) * time.Minute
+}
+
+// due says that the schedule wants a run now.
+func (c *Connector) due(now time.Time) bool {
+	return c.Enabled && c.SealedToken != "" && c.NextSyncAt != nil && !c.NextSyncAt.After(now) && connectorProviders[c.Provider] != nil
 }
 
 func validConnectorText(v string, limit int) bool {
@@ -181,36 +307,38 @@ func (s *Service) connectorOwner(ctx context.Context, token string, scope Scope,
 	return d, p, nil
 }
 
-// connectorRecord reads the space's connector, or a fresh one when there is none yet.
-func (s *Service) connectorRecord(ctx context.Context, tx Tx, scope Scope, provider string) (Record, bool, error) {
-	r, err := tx.Get(ctx, colConnectors, scope, connectorID(provider))
+// connectorRecord reads the space's connector, or a fresh one (revision 0) when there is none yet.
+func (s *Service) connectorRecord(ctx context.Context, tx Tx, scope Scope, provider string) (Record, error) {
+	r, err := connectorDoc(ctx, tx, scope, provider)
 	if errors.Is(err, ErrNotFound) {
 		now := time.Now().UTC()
-		return Record{ID: connectorID(provider), Scope: scope, Kind: connectorKind, Status: statusActive, CreatedAt: now, UpdatedAt: now,
-			Connector: &Connector{Provider: provider, Interval: connectorIntervalDefault, State: connectorNotConnected}}, false, nil
+		return Record{ID: scopedSingletonID(connectorID(provider), scope), Scope: scope, Kind: connectorKind, Status: statusActive, CreatedAt: now, UpdatedAt: now,
+			Connector: &Connector{Provider: provider, Interval: connectorIntervalDefault, State: connectorNotConnected}}, nil
 	}
 	if err != nil {
-		return Record{}, false, err
+		return Record{}, err
 	}
 	if r.Connector == nil || r.Kind != connectorKind {
-		return Record{}, false, ErrUnavailable
+		return Record{}, ErrUnavailable
 	}
-	return r, true, nil
+	return r, nil
 }
 
-// saveConnector writes the record (insert or replace) and audits the action.
-func saveConnector(ctx context.Context, tx Tx, r Record, prev Record, exists bool, actor, action string) (Record, error) {
+// keepConnector writes the record without an audit row: a run's lease and progress.
+func keepConnector(ctx context.Context, tx Tx, r Record) (Record, error) {
 	r.UpdatedAt = time.Now().UTC().Truncate(time.Millisecond)
-	if !exists {
-		r.Revision = 1
-		if err := tx.Insert(ctx, colConnectors, r); err != nil {
-			return Record{}, err
-		}
-	} else {
-		r.Revision = prev.Revision + 1
-		if err := tx.Replace(ctx, colConnectors, r, prev.Revision); err != nil {
-			return Record{}, err
-		}
+	r.Revision++
+	if r.Revision == 1 {
+		return r, tx.Insert(ctx, colConnectors, r)
+	}
+	return r, tx.Replace(ctx, colConnectors, r, r.Revision-1)
+}
+
+// saveConnector writes the record and audits the action.
+func saveConnector(ctx context.Context, tx Tx, r Record, actor, action string) (Record, error) {
+	r, err := keepConnector(ctx, tx, r)
+	if err != nil {
+		return Record{}, err
 	}
 	return r, audit(ctx, tx, r.Scope, actor, action+":"+colConnectors, r.ID)
 }
@@ -218,21 +346,23 @@ func saveConnector(ctx context.Context, tx Tx, r Record, prev Record, exists boo
 func (s *Service) connectorView(p *connectorProvider, r Record) ConnectorView {
 	c := r.Connector
 	v := ConnectorView{Provider: p.name, Available: s.connectorReady(p), Interval: connectorIntervalDefault, State: connectorNotConnected,
-		Config: ConnectorConfig{Labels: []string{}, Folders: []string{}}, Description: p.description}
+		Config: ConnectorConfig{Labels: []string{}, Folders: []string{}}, Skipped: []ExtractSkip{}, Description: p.description}
 	if c == nil {
 		return v
 	}
 	v.Enabled, v.Interval, v.State, v.Account, v.Items, v.Pending = c.Enabled, int(c.interval()/time.Minute), c.State, c.Account, len(c.Items), len(c.Pending)
 	v.Config, v.LastSyncAt, v.NextSyncAt, v.LastError, v.Stats, v.Revision = c.Config, c.LastSyncAt, c.NextSyncAt, c.LastError, c.Stats, r.Revision
 	v.Config.Labels, v.Config.Folders = cmpSlice(c.Config.Labels), cmpSlice(c.Config.Folders)
+	v.Running, v.Waiting = connectorRunning(r), c.waiting()
+	v.Stats.Skipped, v.Skipped = c.leftOut()
 	at := r.UpdatedAt
 	v.UpdatedAt = &at
 	return v
 }
 
-func cmpSlice(v []string) []string {
+func cmpSlice[T any](v []T) []T {
 	if v == nil {
-		return []string{}
+		return []T{}
 	}
 	return v
 }
@@ -244,7 +374,7 @@ func (s *Service) ListConnectors(ctx context.Context, token string, scope Scope)
 		if _, _, err := s.connectorOwner(ctx, token, scope, name); err != nil {
 			return ConnectorList{}, err
 		}
-		r, err := s.Repo.Get(ctx, colConnectors, scope, connectorID(name))
+		r, err := connectorDoc(ctx, s.Repo, scope, name)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return ConnectorList{}, err
 		}
@@ -259,7 +389,7 @@ func (s *Service) GetConnector(ctx context.Context, token string, scope Scope, p
 	if err != nil {
 		return ConnectorView{}, err
 	}
-	r, err := s.Repo.Get(ctx, colConnectors, scope, connectorID(provider))
+	r, err := connectorDoc(ctx, s.Repo, scope, provider)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return ConnectorView{}, err
 	}
@@ -285,12 +415,11 @@ func (s *Service) UpdateConnector(ctx context.Context, token, provider string, i
 	}
 	var out Record
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		prev, exists, err := s.connectorRecord(ctx, tx, in.Scope, provider)
+		r, err := s.connectorRecord(ctx, tx, in.Scope, provider)
 		if err != nil {
 			return err
 		}
-		r := prev
-		c := *prev.Connector
+		c := *r.Connector
 		applyConnectorInput(&c, in)
 		if c.Enabled && c.SealedToken == "" {
 			return errConnectorNotConnected
@@ -300,7 +429,7 @@ func (s *Service) UpdateConnector(ctx context.Context, token, provider string, i
 			c.NextSyncAt = &next
 		}
 		r.Connector, c.Owner = &c, cmpOr(c.Owner, d.PrincipalID)
-		out, err = saveConnector(ctx, tx, r, prev, exists, d.PrincipalID, "update")
+		out, err = saveConnector(ctx, tx, r, d.PrincipalID, "update")
 		return err
 	})
 	if err != nil {
@@ -324,12 +453,22 @@ func applyConnectorInput(c *Connector, in ConnectorInput) {
 		}
 	}
 	if in.Interval != nil {
+		old := c.interval()
 		c.Interval = *in.Interval
+		// The run the old interval had set moves; one that is due or waits for a limit to pass stays.
+		if c.NextSyncAt != nil && c.LastSyncAt != nil && c.NextSyncAt.Equal(c.LastSyncAt.Add(old)) {
+			next := c.LastSyncAt.Add(c.interval())
+			c.NextSyncAt = &next
+		}
 	}
 	if in.Config != nil {
-		if !slices.Equal(c.Config.Labels, in.Config.Labels) || c.Config.Query != in.Config.Query || !slices.Equal(c.Config.Folders, in.Config.Folders) {
-			c.Cursor = "" // a new filter reads from the start again; unchanged items still cost nothing
+		if !c.Config.same(*in.Config) {
+			c.readFrom(Connector{}) // a new filter reads from the start again; unchanged items still cost nothing
 		}
 		c.Config = *in.Config
 	}
+}
+
+func (c ConnectorConfig) same(o ConnectorConfig) bool {
+	return c.Query == o.Query && slices.Equal(c.Labels, o.Labels) && slices.Equal(c.Folders, o.Folders)
 }

@@ -41,7 +41,8 @@ Two ingest modes:
   deployment with a server model does. The server model is reached through
   `bench/benchlib/shim.py`, a loopback bridge that sends each call to the chosen backend and
   logs its tokens and cost. The server allows 40 extraction calls per scope per UTC day,
-  which fits a LoCoMo conversation but not a LongMemEval history (about 50 sessions each).
+  which fits a LoCoMo conversation but not a LongMemEval history (about 50 sessions each);
+  `MEMORY_MODEL_DAILY_LIMIT` raises it.
 
 Models are set per run: `--answer-model` and `--judge-model` take `claude-cli:<model>`
 (the local Claude Code CLI), `opencode:<provider/model>`, or `openai:<model>` for any
@@ -163,7 +164,7 @@ them before quoting):
   own prompt to each call, so the table overstates a direct API call.
 - LoCoMo extract mode adds about 370 server-model calls (about $0.64 with Haiku 5.5).
 - LongMemEval extract mode needs about 48 extraction calls per question, above the server's
-  40 per scope per UTC day, and about 24,000 calls in all; it is not practical as is.
+  default of 40 per scope per UTC day, and about 24,000 calls in all; it is not practical as is.
 - Wall time on the machine below is bound by ingest, not by the model: about 1.5 hours for
   LoCoMo and about 60 hours for LongMemEval-S chunks mode with one worker (7.4 minutes per
   question).

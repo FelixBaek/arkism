@@ -499,7 +499,7 @@ func (s *Service) DeleteExtractDocument(ctx context.Context, token, id string, i
 func (s *Service) rejectDocumentCandidates(ctx context.Context, token string, scope Scope, ids []string, out *DocumentDeleteResult) error {
 	for _, cid := range ids {
 		cand, err := s.Repo.Get(ctx, "memory_candidates", scope, cid)
-		if errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrNotFound) || err == nil && cand.PrivacyQuarantined { // its source is being erased
 			continue
 		}
 		if err != nil {

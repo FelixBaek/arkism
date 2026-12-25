@@ -45,6 +45,18 @@ func (p *Postgres) ListRecordsByStatus(ctx context.Context, scope Scope, collect
 	return p.selectRecords(ctx, collection, scope, `status=$6`, []any{status}, "updated_at DESC, id ASC", limit)
 }
 
+func (p *Postgres) CountProviderCalls(ctx context.Context, scope Scope, prefix string, since time.Time) (int, error) {
+	if checkScope(scope) != nil {
+		return 0, ErrInvalid
+	}
+	// A call is never updated before it is made, so status and updated_at keep the scan to the index's newest rows.
+	n := 0
+	err := p.q().QueryRow(ctx, `SELECT count(*) FROM memory_records WHERE collection='provider_usage' AND workspace_id=$1 AND project_id=$2 AND user_id=$3 AND agent_id=$4
+ AND status=ANY($5) AND updated_at>=$6 AND `+pgDate+`>=$6 AND starts_with(doc->'cost'->>'operation',$7)`,
+		scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, []string{JobStatusPending, JobStatusDone, JobStatusFailed}, since, prefix).Scan(&n)
+	return n, pgErr(err)
+}
+
 func (p *Postgres) ListMatching(ctx context.Context, scope Scope, collection string, match map[string]any, limit int) ([]Record, error) {
 	doc, err := json.Marshal(match)
 	if err != nil || !knownCollection(collection) || limit < 1 || limit > 1000 {

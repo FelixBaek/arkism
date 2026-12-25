@@ -319,6 +319,7 @@ func TestDaemonRefusesInvalidServiceSettings(t *testing.T) {
 		"vector distance":         {db.env("MEMORY_VECTOR_MAX_DISTANCE", "2"), nil},
 		"topic digest":            {db.env("MEMORY_TOPIC_DIGEST_MAX", "0"), nil},
 		"candidate limit":         {db.env("MEMORY_CANDIDATE_DAILY_LIMIT", "-1"), nil},
+		"model limit":             {db.env("MEMORY_MODEL_DAILY_LIMIT", "0"), nil},
 		"reread limit":            {db.env("ARKISM_REFLECT_REREAD_DAILY_LIMIT", "0"), nil},
 		"merge similarity":        {db.env("MEMORY_CAPTURE_MERGE_SIMILARITY", "1.5"), nil},
 		"capture gate budget":     {db.env("MEMORY_CAPTURE_GATE_BUDGET", "1m"), nil},
@@ -369,11 +370,17 @@ func TestDaemonWorkerRunsRoundsUntilSIGTERM(t *testing.T) {
 	}
 }
 
-func TestRereadLimitFromEnv(t *testing.T) {
+func TestDailyLimitsFromEnv(t *testing.T) {
 	for raw, want := range map[string]int{"": 0, "250": 250, "0": -1, "-3": -1, "many": -1, "100001": -1} {
+		t.Setenv("MEMORY_MODEL_DAILY_LIMIT", raw)
+		t.Setenv("ARKISM_REFLECT_REREAD_DAILY_LIMIT", "7")
+		if model, reread, err := dailyLimitsFromEnv(); (want < 0) != (err != nil) || (want >= 0 && (model != want || reread != 7)) {
+			t.Fatal("model", raw, model, reread, err)
+		}
+		t.Setenv("MEMORY_MODEL_DAILY_LIMIT", "60")
 		t.Setenv("ARKISM_REFLECT_REREAD_DAILY_LIMIT", raw)
-		if n, err := rereadLimitFromEnv(); (want < 0) != (err != nil) || (want >= 0 && n != want) {
-			t.Fatal(raw, n, err)
+		if model, reread, err := dailyLimitsFromEnv(); (want < 0) != (err != nil) || (want >= 0 && (model != 60 || reread != want)) {
+			t.Fatal("reread", raw, model, reread, err)
 		}
 	}
 }

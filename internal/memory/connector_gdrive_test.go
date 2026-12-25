@@ -142,7 +142,7 @@ func TestGDriveConnectorListsThenFollowsChanges(t *testing.T) {
 	if !strings.Contains(drive.queries[0], "trashed=false") || !strings.Contains(drive.queries[0], gdriveDocMIME) {
 		t.Fatalf("query %q", drive.queries[0])
 	}
-	r, _ := f.repo.Get(testCtx, colConnectors, scopeA, connectorID("gdrive"))
+	r, _ := connectorDoc(testCtx, f.repo, scopeA, "gdrive")
 	if !strings.Contains(r.Connector.Cursor, `"changes"`) {
 		t.Fatalf("cursor after the listing %q", r.Connector.Cursor)
 	}

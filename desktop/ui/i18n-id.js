@@ -6208,7 +6208,18 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Ini teks yang Arkism berikan ke agen pada setiap percakapan baru dan pertanyaan.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Saat percakapan dimulai; jika tidak ada ruang, saat pertanyaan terkait",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Berapa kali masuk bersama pertanyaan. Yang masuk saat percakapan dimulai tidak dihitung.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Server tidak dapat menyimpan webhook. Pastikan MEMORY_SESSION_ARCHIVE_KEY sudah diatur di server."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Server tidak dapat menyimpan webhook. Pastikan MEMORY_SESSION_ARCHIVE_KEY sudah diatur di server.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "Tidak diimpor lagi karena Anda sudah menghapus teks ini di sini.",
+ "공간의 방어 규칙이 막았어요.": "Diblokir oleh aturan pertahanan ruang.",
+ "너무 크거나 글로 읽을 수 없어요.": "Terlalu besar atau tidak dapat dibaca sebagai teks.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Koneksi ini sudah mencapai batas 2.000 dokumen.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Sinkronisasi sedang berjalan. Coba lagi setelah selesai.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Tidak dapat menjangkau server atau layanan. Coba lagi sebentar lagi.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Batas kandidat hari ini sudah habis. Dokumen yang tersisa bisa dilanjutkan mulai besok.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Panggilan model untuk hari ini sudah habis. Dokumen yang tersisa bisa dilanjutkan mulai besok.",
+ "저장할 수 없는 글이에요.": "Teks ini tidak dapat disimpan.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "Teksnya panjang, jadi dibaca bertahap. Sisanya dibaca di proses berikutnya.",
+ "동기화하는 중": "Sedang menyinkronkan"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7312,7 +7323,6 @@
  "사용자 {0}": "Pengguna {0}",
  "만료 {0}": "Kedaluwarsa {0}",
  "마지막 사용 {0}": "Terakhir dipakai {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Halaman masuk {0} sudah dibuka. Setelah mengizinkan, segarkan di sini.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "Putuskan {0}? Dokumen yang sudah diimpor tetap ada.",
  "마지막 동기화 {0} · {1}": "Sinkronisasi terakhir {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} dokumen yang perlu dihapus akan dihapus di proses berikutnya.",
@@ -7399,7 +7409,12 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} ingatan yang hanya dipakai di proyek lain tidak masuk di sini.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ingatan yang sudah masuk saat percakapan dimulai tidak ditambahkan lagi.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Halaman masuk {0} sudah dibuka di browser. Periksa apakah alamatnya benar, lalu klik Izinkan. Setelah selesai, kembali ke jendela ini.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Halaman masuk {0} sudah dibuka. Izinkan aksesnya, lalu kembali ke sini.",
+ "건너뛴 문서 {0}개": "Dokumen yang dilewati: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Tidak dapat dibaca. Akan dibaca lagi nanti ({0}).",
+ "남은 문서 {0}개": "sisa {0} dokumen",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya."
  },
  "fallback": [
  "현재 순위 기준 보기",

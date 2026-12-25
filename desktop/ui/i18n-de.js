@@ -6208,7 +6208,18 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Diesen Text gibt Arkism den Agenten bei jedem neuen Gespräch und jeder Frage.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Beim Start eines Gesprächs; ohne Platz dann, wenn eine Frage davon handelt",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "So oft kam es mit einer Frage hinein. Der Start eines Gesprächs zählt nicht mit.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Der Server konnte den Webhook nicht speichern. Prüfe, ob MEMORY_SESSION_ARCHIVE_KEY auf dem Server gesetzt ist."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Der Server konnte den Webhook nicht speichern. Prüfe, ob MEMORY_SESSION_ARCHIVE_KEY auf dem Server gesetzt ist.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "Nicht erneut importiert, weil du diesen Text hier gelöscht hast.",
+ "공간의 방어 규칙이 막았어요.": "Von den Abwehrregeln des Bereichs blockiert.",
+ "너무 크거나 글로 읽을 수 없어요.": "Zu groß oder nicht als Text lesbar.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Diese Verbindung hat ihre Grenze von 2.000 Dokumenten erreicht.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Gerade läuft eine Synchronisierung. Versuch es noch einmal, wenn sie fertig ist.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Der Server oder der Dienst war nicht erreichbar. Versuch es gleich noch einmal.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Das Limit für Kandidaten heute ist erreicht. Die übrigen Dokumente können ab morgen folgen.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Du hast die heutigen Modellaufrufe aufgebraucht. Die übrigen Dokumente können ab morgen folgen.",
+ "저장할 수 없는 글이에요.": "Dieser Text kann nicht gespeichert werden.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "Ein langer Text, der in Teilen gelesen wird. Der Rest folgt im nächsten Lauf.",
+ "동기화하는 중": "Synchronisierung läuft"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7312,7 +7323,6 @@
  "사용자 {0}": "Benutzer {0}",
  "만료 {0}": "Läuft ab {0}",
  "마지막 사용 {0}": "Zuletzt benutzt {0}",
- "{0} 로그인 창을 열었어요. 허락한 뒤 여기서 새로 고쳐 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Nach dem Erlauben hier aktualisieren.",
  "{0} 연결을 끊을까요? 가져온 문서는 남아요.": "{0} trennen? Importierte Dokumente bleiben.",
  "마지막 동기화 {0} · {1}": "Letzte Synchronisierung {0} · {1}",
  "지울 문서 {0}개는 다음 실행에서 지워요.": "{0} zu löschende Dokumente werden im nächsten Lauf entfernt.",
@@ -7399,7 +7409,12 @@
  "다른 프로젝트에서만 쓰는 기억 {0}개는 여기서 빠져요.": "{0} Erinnerungen, die nur in anderen Projekten gelten, fehlen hier.",
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} Erinnerungen, die schon beim Start hineinkamen, kommen nicht noch einmal.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Die Anmeldeseite von {0} wurde im Browser geöffnet. Prüfe, ob die Adresse stimmt, und klicke dann auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
- "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein."
+ "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein.",
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Erlaube dort den Zugriff und komm dann hierher zurück.",
+ "건너뛴 문서 {0}개": "Übersprungene Dokumente: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Konnte nicht gelesen werden. Es wird später noch einmal gelesen ({0}).",
+ "남은 문서 {0}개": "noch {0} Dokumente",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Die übrigen {0} Dokumente folgen im nächsten Lauf."
  },
  "fallback": [
  "현재 순위 기준 보기",

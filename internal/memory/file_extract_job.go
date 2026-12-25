@@ -283,10 +283,14 @@ func (s *Service) runExtractJob(ctx context.Context, token string, d Decision, r
 		job.Skipped = append(job.Skipped, skipped...)
 		job.Chunks[job.Next].Text, job.Chunks[job.Next].Candidates = "", ids
 		job.Next++
+		stop := !job.until.IsZero() && time.Now().After(job.until)
+		if stop {
+			r.Status = JobStatusPending
+		}
 		if job.Next == len(job.Chunks) {
 			r.Status = JobStatusDone
 		}
-		if r, err = s.saveExtractJob(ctx, r); err != nil {
+		if r, err = s.saveExtractJob(ctx, r); err != nil || stop {
 			return r, nil, err
 		}
 		job = r.FileExtract

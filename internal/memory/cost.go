@@ -149,10 +149,13 @@ type callCap struct {
 
 // operationCap is the daily cap a metered operation reserves under: the server model's
 // wiki_ operations (wiki, extraction, media) share one; reflect, its source reread, model rerank and recall expansion have their own.
-// modelCallCap is operationCap with the configured reread cap in place of the default.
+// modelCallCap is operationCap with the configured caps in place of the defaults.
 func (s *Service) modelCallCap(operation string) callCap {
 	c := operationCap(operation)
-	if operation == reflectRereadOperation && s.ReflectRereadDailyLimit > 0 {
+	switch {
+	case c.prefix == "wiki_" && s.ModelDailyLimit > 0:
+		c.limit = s.ModelDailyLimit
+	case operation == reflectRereadOperation && s.ReflectRereadDailyLimit > 0:
 		c.limit = s.ReflectRereadDailyLimit
 	}
 	return c
