@@ -66,7 +66,7 @@ func TestLegacyExpertAsksTheRunnerAndWaitsForItsAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eq(t, view, map[string]any{"run_id": "assist-1", "run_kind": "assist", "terminal": true, "status": "succeeded", "summary": "검토 끝", "waiting": nil})
+	eq(t, view, map[string]any{"run_id": "assist-1", "run_kind": "assist", "terminal": true, "status": "succeeded", "summary": "검토 끝", "result": "검토 끝", "waiting": nil, "idempotency_supported": false})
 	a := obj(plain(t, posts[0].body).(map[string]any)["assist"])
 	if posts[0].path != "/v1/crew/assists" || a["kind"] != "try" || a["expert"] != "@리뷰어" || a["prompt"] != "PR 봐 줘\n\n작업 폴더: /w" {
 		t.Fatal(posts)

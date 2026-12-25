@@ -3,6 +3,7 @@ package crewrun
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,12 +27,14 @@ type fakeStore struct {
 	crew []CrewItem
 	runs map[string]Run
 	n    int
+	// asked maps a request ID to the run it created, as the server does.
+	asked map[string]string
 	// refuse makes outputs containing it fail as the server's invalid_request.
 	refuse string
 }
 
 func newFakeStore(items ...CrewItem) *fakeStore {
-	return &fakeStore{crew: items, runs: map[string]Run{}}
+	return &fakeStore{crew: items, runs: map[string]Run{}, asked: map[string]string{}}
 }
 
 func clone(r Run) Run {
@@ -69,12 +72,37 @@ func (f *fakeStore) GetRun(_ context.Context, id string) (Run, error) {
 	return clone(r), nil
 }
 
+func (f *fakeStore) CrewRuns(_ context.Context, crewID string, limit int) ([]Run, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Run
+	for _, r := range f.runs {
+		if r.State.CrewID == crewID {
+			c := clone(r)
+			c.State.Input = "" // the server's brief list leaves the texts out
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) CreateRun(_ context.Context, st RunState) (Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if id, ok := f.asked[st.RequestID]; ok && st.RequestID != "" {
+		old := clone(f.runs[id])
+		if old.State.CrewRevision != st.CrewRevision || old.State.Input != st.Input {
+			return Run{}, &APIError{409, "revision_conflict"}
+		}
+		old.Duplicate = true
+		return old, nil
+	}
 	f.n++
-	r := clone(Run{ID: fmt.Sprintf("run-%d", f.n), Revision: 1, State: st})
+	r := clone(Run{ID: fmt.Sprintf("run-%d", f.n), Revision: 1, State: st, CreatedAt: time.Now()})
 	f.runs[r.ID] = r
+	if st.RequestID != "" {
+		f.asked[st.RequestID] = r.ID
+	}
 	return clone(r), nil
 }
 
@@ -534,6 +562,72 @@ func TestWebhookTokenCheck(t *testing.T) {
 	}
 }
 
+// countingStore counts how often the definitions are read and can fail to answer.
+type countingStore struct {
+	*fakeStore
+	reads int
+	down  error
+}
+
+func (s *countingStore) ListCrew(ctx context.Context) ([]CrewItem, error) {
+	s.reads++
+	if s.down != nil {
+		return nil, s.down
+	}
+	return s.fakeStore.ListCrew(ctx)
+}
+
+func TestWebhookUsesTheWorkflowAsItIsNow(t *testing.T) {
+	steps := func(summary string) *Graph {
+		return &Graph{Nodes: []Node{node("hook", "webhook"), node("end", "end", "summary", summary)}, Edges: []Edge{edge("hook", "end")}}
+	}
+	fs := &countingStore{fakeStore: newFakeStore()}
+	e := testEngine(t, nil)
+	e.Store = fs
+	ctx := context.Background()
+	if err := e.LoadCrew(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := HookToken(e.HooksFile, "auto", true)
+	srv := httptest.NewServer(e.Handler(ctx))
+	defer srv.Close()
+	post := func(token string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", srv.URL+"/hooks/auto", nil)
+		req.Header.Set("X-Arkism-Hook-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]string
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		e.Wait()
+		run, _ := fs.GetRun(ctx, out["run_id"])
+		return resp.StatusCode, run.State.Summary
+	}
+	fs.crew = []CrewItem{wf("auto", steps("first"))} // saved after the last read
+	if code, got := post(tok); code != 202 || got != "first" {
+		t.Fatalf("just created: %d %q", code, got)
+	}
+	fs.crew[0].Crew.Graph, fs.crew[0].Revision = steps("second"), 2
+	if code, got := post(tok); code != 202 || got != "second" {
+		t.Fatalf("just changed: %d %q", code, got)
+	}
+	reads := fs.reads
+	if code, _ := post("guess"); code != 403 || fs.reads != reads {
+		t.Fatalf("a wrong token: %d, %d reads", code, fs.reads-reads)
+	}
+	fs.down = errors.New("connection refused")
+	if code, _ := post(tok); code != 503 {
+		t.Fatalf("Arkism away: %d", code)
+	}
+	fs.down, fs.crew[0].Crew.Enabled, fs.crew[0].Revision = nil, false, 3
+	if code, _ := post(tok); code != 404 || len(fs.runs) != 2 {
+		t.Fatalf("just switched off: %d, %d runs", code, len(fs.runs))
+	}
+}
+
 func TestScheduleFiresOncePerMinute(t *testing.T) {
 	g := &Graph{Nodes: []Node{node("s", "schedule")}}
 	a := wf("brief", g)
@@ -733,6 +827,16 @@ func TestClientSpeaksRunsAPI(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{"id":"r1","revision":5,"crew_run":{"status":"running"}}`))
+		case r.URL.Path == "/v1/crew/runs" && r.Method == "GET":
+			if q := r.URL.Query(); q.Get("crew_id") != "a" || q.Get("brief") != "1" || q.Has("status") || q.Get("limit") != "200" {
+				w.WriteHeader(400)
+				return
+			}
+			_, _ = w.Write([]byte(`{"items":[{"id":"r2","revision":1,"created_at":"2026-10-02T09:00:01Z","crew_run":{"trigger":"schedule"}}]}`))
+		case r.URL.Path == "/v1/crew/runs":
+			var body map[string]json.RawMessage
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_, _ = fmt.Fprintf(w, `{"id":"r3","duplicate":%t,"crew_run":{"status":"running"}}`, string(body["request_id"]) == `"due"` && !strings.Contains(string(body["run"]), "due"))
 		default:
 			w.WriteHeader(409)
 			_, _ = w.Write([]byte(`{"code":"revision_conflict"}`))
@@ -752,6 +856,15 @@ func TestClientSpeaksRunsAPI(t *testing.T) {
 	}
 	if _, err = c.GetRun(context.Background(), "r1"); apiCode(err) != "revision_conflict" {
 		t.Fatal("error code", err)
+	}
+	if runs, err := c.CrewRuns(context.Background(), "a", 200); err != nil || len(runs) != 1 || runs[0].CreatedAt.IsZero() {
+		t.Fatal("runs of one workflow", runs, err)
+	}
+	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a", RequestID: "due"}); err != nil || !r.Duplicate {
+		t.Fatal("start under a request ID", r, err)
+	}
+	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a"}); err != nil || r.Duplicate {
+		t.Fatal("start without one", r, err)
 	}
 	if seen[0] != "GET /v1/crew Bearer tok-1" || seen[1] != "POST /v1/crew/runs/r1/progress Bearer tok-1" {
 		t.Fatal("requests", seen)

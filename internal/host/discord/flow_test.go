@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -55,27 +56,93 @@ func TestExpertAndTeamMentionsUseDurableFlowUntilFinalDelivery(t *testing.T) {
 	}
 }
 
-type unsupportedFlowAPI struct{ API }
+// The definitions the bot has in memory are up to a minute old when a call comes.
+func TestCallsUseTheWorkflowsAsTheyAreNow(t *testing.T) {
+	h := setup(t)
+	obj(h.f.bots[0]["bot"].(map[string]any)["discord_bot"])["channels"] = []any{
+		map[string]any{"channel_id": "c1", "auto_start": true, "action": map[string]any{"kind": "workflow", "id": "wf1"}},
+		map[string]any{"channel_id": "c2", "action": map[string]any{"kind": "workflow", "id": "wf1"}}}
+	h.m.Tick()
+	h.m.crewItems()
+	h.f.mu.Lock()
+	h.f.crew[2].(map[string]any)["revision"] = 8 // edited
+	h.f.crew = append(h.f.crew, map[string]any{"id": "wf2", "revision": 1, "crew": map[string]any{"type": "workflow", "name": "주간", "handle": "주간"}})
+	h.f.mu.Unlock()
+	h.post("u1", "c1", "정리해 주세요") // the channel starts wf1
+	h.post("u1", "c2", "@주간 이번 주")
+	var got []string
+	for _, c := range h.f.find("POST", "/v1/crew/runs") {
+		run := obj(c.Body["run"])
+		got = append(got, fmt.Sprint(run["crew_id"], " ", run["crew_revision"]))
+	}
+	if strings.Join(got, ", ") != "wf1 8, wf2 1" {
+		t.Fatalf("started %q, told %q", got, h.sess.sentTo("t2"))
+	}
+}
+
+type unsupportedFlowAPI struct {
+	API
+	fields []any
+}
 
 func (a unsupportedFlowAPI) Get(path string) (map[string]any, error) {
 	if strings.HasPrefix(path, "/v1/flow/capabilities/") {
-		return map[string]any{"supported": false, "unsupported": []any{"tools"}}, nil
+		return map[string]any{"supported": false, "unsupported": a.fields}, nil
 	}
 	return a.API.Get(path)
 }
 
 func TestDiscordUnsupportedFlowDoesNotFallBackToLegacyAssist(t *testing.T) {
+	for name, c := range map[string]struct {
+		handle string
+		fields []any
+	}{
+		"expert's tools":                  {"리서처", []any{"ag1:tools"}},
+		"expert's connection and tools":   {"리서처", []any{"ag1:backend", "ag1:tools"}},
+		"connection of a team's member":   {"기획팀", []any{"ag2:backend"}},
+		"connection of a workflow's step": {"요약", []any{"ag2:backend"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := setup(t)
+			h.m.Tick()
+			h.m.api = unsupportedFlowAPI{h.m.api, c.fields}
+			h.post("u1", "c1", "@"+c.handle+" 질문")
+			for _, path := range []string{"/v1/crew/runs", "/v1/crew/assists", "/v1/crew/meetings"} {
+				if len(h.f.find("POST", path)) != 0 {
+					t.Fatal("unsupported field was ignored", path)
+				}
+			}
+			if told := strings.Join(h.sess.sentTo("t1"), ""); !strings.Contains(told, str(c.fields[len(c.fields)-1])) {
+				t.Fatal("unsupported setting not explained", told)
+			}
+		})
+	}
+}
+
+// guide/agent-backends.md: an expert on an agent-runner connection answers @name there.
+func TestExpertOnAConnectionAnswersInDiscord(t *testing.T) {
 	h := setup(t)
 	h.m.Tick()
-	h.m.api = unsupportedFlowAPI{h.m.api}
-	h.post("u1", "c1", "@리서처 질문")
-	for _, path := range []string{"/v1/crew/runs", "/v1/crew/assists", "/v1/crew/meetings"} {
-		if len(h.f.find("POST", path)) != 0 {
-			t.Fatal("unsupported field was ignored", path)
-		}
+	h.m.api = unsupportedFlowAPI{h.m.api, []any{"ag1:backend"}}
+	h.post("u1", "c1", "@리서처 이 논문 요약해 줘")
+	h.post("u1", "c1", "@리서처 이 논문 요약해 줘") // the same message, delivered twice
+	asked := h.f.find("POST", "/v1/crew/assists")
+	if len(asked) != 2 || len(h.f.find("POST", "/v1/crew/runs")) != 0 {
+		t.Fatal("not asked", asked, h.sess.sentTo("t1"))
 	}
-	if !strings.Contains(strings.Join(h.sess.sentTo("t1"), ""), "tools") {
-		t.Fatal("unsupported setting not explained")
+	a := obj(asked[0].Body["assist"])
+	if id := str(asked[0].Body["request_id"]); a["kind"] != "try" || a["expert"] != "리서처" || !strings.Contains(str(a["prompt"]), "이 논문 요약해 줘") ||
+		len(id) != 32 || asked[1].Body["request_id"] != id {
+		t.Fatal(asked)
+	}
+	obj(h.f.assists["as1"]["crew_assist"])["status"] = "running"
+	h.m.Tick()
+	h.f.assists["as1"]["crew_assist"] = map[string]any{"status": "done", "output": "요약: 셋이에요"}
+	h.m.Tick()
+	h.m.Tick()
+	told := strings.Join(h.sess.sentTo("t1"), "\n")
+	if strings.Count(told, "외부 실행기가 받았어요") != 1 || strings.Count(told, "요약: 셋이에요") != 1 || len(h.m.st.Jobs) != 0 {
+		t.Fatal(told, h.m.st.Jobs)
 	}
 }
 

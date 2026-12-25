@@ -149,6 +149,70 @@ func TestFlowUnsupportedRoleSettingsRefuseBeforeStarting(t *testing.T) {
 	}
 }
 
+// The FLOW path cannot use an agent-runner connection. A direct question to the expert can, and only there: the
+// call takes that way instead of a refusal, unless something else is unsupported too.
+func TestAtCallOfAnExpertOnAConnectionAsksTheExpert(t *testing.T) {
+	expert := func(extra map[string]any) map[string]any { return atFixture("agent", "검토", extra) }
+	oneStep := map[string]any{"graph": map[string]any{"nodes": []any{map[string]any{"id": "work"}}}}
+	converted := atFixture("workflow", "검토", oneStep)
+	converted["item"].(map[string]any)["id"] = "wrapper"
+	converted["part"] = expert(nil)["item"]
+	for name, c := range map[string]struct {
+		resolved    map[string]any
+		unsupported []any
+		asks        bool
+	}{
+		"expert":                     {expert(nil), []any{"id-검토:backend"}, true},
+		"converted expert":           {converted, []any{"id-검토:backend"}, true},
+		"expert with tools":          {expert(nil), []any{"id-검토:backend", "id-검토:tools"}, false},
+		"expert that has a workflow": {expert(map[string]any{"workflow": "$검토흐름"}), []any{"id-검토:backend"}, false},
+		"team with such a member":    {atFixture("team", "검토", nil), []any{"id-다른이:backend"}, false},
+		"workflow with such a step":  {atFixture("workflow", "검토", oneStep), []any{"id-다른이:backend"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var posts []post
+			patch(t, &apiPost, func(path string, body any, _ time.Duration) (map[string]any, error) {
+				posts = append(posts, post{path, plain(t, body)})
+				return map[string]any{"id": "assist-1", "crew_assist": map[string]any{"status": "pending"}}, nil
+			})
+			patch(t, &apiGet, func(path string, _ time.Duration) (map[string]any, error) {
+				if strings.Contains(path, "/v1/flow/capabilities/") {
+					return map[string]any{"supported": false, "unsupported": c.unsupported}, nil
+				}
+				if !strings.HasPrefix(path, "/v1/crew/assists/assist-1?") {
+					t.Fatal(path)
+				}
+				return map[string]any{"id": "assist-1", "crew_assist": map[string]any{"status": "done", "output": "검토 끝"}}, nil
+			})
+			ask := func() (map[string]any, error) {
+				return startWorkflowRequest("@검토", "검토 요청", 0, "/work", "event-4", func(string) (map[string]any, error) { return c.resolved, nil })
+			}
+			view, err := ask()
+			if !c.asks {
+				if err == nil || !strings.Contains(err.Error(), "backend") || len(posts) != 0 {
+					t.Fatal("started", posts, view, err)
+				}
+				return
+			}
+			if err != nil || view["run_kind"] != "assist" || view["terminal"] != false || view["idempotency_supported"] != true {
+				t.Fatal(view, err)
+			}
+			if _, err := ask(); err != nil { // the caller lost the first answer
+				t.Fatal(err)
+			}
+			first, again := obj(posts[0].body), obj(posts[1].body)
+			eq(t, first["assist"], map[string]any{"kind": "try", "expert": "@검토", "prompt": "검토 요청\n\n작업 폴더: /work"})
+			if id := pyStr(first["request_id"]); posts[0].path != "/v1/crew/assists" || len(id) != 32 || again["request_id"] != id {
+				t.Fatal("not one question", posts)
+			}
+			final, err := waitWorkflow(pyStr(view["run_id"]), pyStr(view["run_kind"]), 0)
+			if err != nil || final["terminal"] != true || final["result"] != "검토 끝" {
+				t.Fatal(final, err)
+			}
+		})
+	}
+}
+
 func TestFlowChildApprovalRetainsParentDecisionIdentity(t *testing.T) {
 	waiting := map[string]any{"node_id": "delegate", "kind": "child", "child_run_id": "child-1", "child_kind": "workflow", "child_revision": 3, "decision_kind": "approval", "question": "진행할까요?"}
 	rec := runRec("waiting", waiting, nil, "", 7)

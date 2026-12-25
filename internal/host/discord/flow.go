@@ -6,17 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-func (m *Manager) requireFlowCapability(id string) error {
+// requireFlowCapability refuses a call the FLOW path cannot run. direct is true for an expert whose own agent-runner
+// connection is all that keeps it off that path: a direct question runs on the connection, and nowhere else
+// (guide/agent-backends.md).
+func (m *Manager) requireFlowCapability(rec map[string]any) (direct bool, e error) {
+	id := str(rec["id"])
 	capability, e := m.api.Get("/v1/flow/capabilities/" + url.PathEscape(id) + "?" + scopeQuery())
 	if e != nil {
-		return e
+		return false, e
 	}
 	if capability["supported"] == true {
-		return nil
+		return false, nil
 	}
 	var fields []string
 	for _, v := range list(capability["unsupported"]) {
@@ -24,10 +29,13 @@ func (m *Manager) requireFlowCapability(id string) error {
 			fields = append(fields, name)
 		}
 	}
-	if len(fields) > 0 {
-		return errors.New("이 FLOW 실행 경로에서 지원하지 않는 설정: " + strings.Join(fields, ", "))
+	if c := body(rec, "crew"); str(c["type"]) == "agent" && str(c["workflow"]) == "" && slices.Equal(fields, []string{id + ":backend"}) {
+		return true, nil
 	}
-	return errors.New("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요")
+	if len(fields) > 0 {
+		return false, errors.New("이 FLOW 실행 경로에서 지원하지 않는 설정: " + strings.Join(fields, ", "))
+	}
+	return false, errors.New("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요")
 }
 
 func flowWaitKind(waiting map[string]any) string {

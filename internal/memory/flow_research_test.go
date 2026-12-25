@@ -2,7 +2,10 @@ package memory
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -183,5 +186,56 @@ func TestResearchDirectApprovalDescribesSkippedQuickSearchTruthfully(t *testing.
 	}
 	if !found {
 		t.Fatal("direct research lost its approval")
+	}
+}
+
+type researchHelper struct{ asked []string }
+
+func (r *researchHelper) RoundTrip(q *http.Request) (*http.Response, error) {
+	r.asked = append(r.asked, q.URL.Path)
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("found")), Request: q}, nil
+}
+
+// The upgraded graph through the real handler and engine: a no to the deeper search leaves the quick report as the
+// result, without another search. Asked for directly there is no report, and the run stops.
+func TestUpgradedResearchKeepsTheQuickReportAfterANo(t *testing.T) {
+	for mode, want := range map[string]struct {
+		status, result string
+		asked          []string
+	}{
+		"auto": {"succeeded", "Fixture gap", []string{"/search"}},
+		"deep": {"stopped", "승인하지 않아", nil},
+	} {
+		t.Run(mode, func(t *testing.T) {
+			f, h, _ := flowHTTPFixture(t)
+			c, _, err := ProposeResearch(researchFixture())
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Budget, c.Research.DeepAlias = nil, "깊은연구" // a workflow has no budget; the fixture has the usual alias
+			item := f.crew(c)
+			var run Record
+			h.call("POST", "/v1/crew/runs", tokEngine, CrewRunInput{Scope: scopeA, RequestID: "research-" + mode, Run: CrewRun{CrewID: item.ID, CrewRevision: item.Revision, Trigger: "manual",
+				Status: "running", InvocationMode: "flow", ResearchMode: mode, Input: "Fixture question", Nodes: map[string]CrewRunNode{}}}, 200, &run)
+			engine, _ := commonFlowEngine(t, h)
+			helper := &researchHelper{}
+			engine.HTTP = &http.Client{Transport: helper}
+			if err := engine.Drive(testCtx, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			h.call("GET", "/v1/crew/runs/"+run.ID+flowHTTPQuery, f.human, nil, 200, &run)
+			if run.CrewRun.Status != "waiting" || run.CrewRun.Waiting.NodeID != "approve" {
+				t.Fatalf("not waiting for the approval: %s %s", run.CrewRun.Status, run.CrewRun.Summary)
+			}
+			h.call("POST", "/v1/crew/runs/"+run.ID+"/decision", f.human, CrewRunDecisionInput{Scope: scopeA, ExpectedRevision: run.Revision, NodeID: "approve"}, 200, nil)
+			if err := engine.Drive(testCtx, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			var got FlowResultView
+			h.call("GET", "/v1/crew/runs/"+run.ID+"/result"+flowHTTPQuery, f.human, nil, 200, &got)
+			if got.Status != want.status || !strings.Contains(got.Result, want.result) || !slices.Equal(helper.asked, want.asked) {
+				t.Fatal(got.Status, got.Result, helper.asked)
+			}
+		})
 	}
 }

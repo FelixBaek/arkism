@@ -134,6 +134,14 @@ func apiErr(err error) error {
 	return crewErr("Arkism에 연결하지 못했어요")
 }
 
+// startErr is apiErr for a start: a request_id that another run already has is told as such.
+func startErr(err error) error {
+	if host.HTTPCode(err) == http.StatusConflict && strings.HasPrefix(refusalDetail(err), "request_id: ") {
+		return crewErr("이 request_id는 다른 실행에 이미 썼어요. 새 실행이면 새 request_id를 보내 주세요")
+	}
+	return apiErr(err)
+}
+
 // refusalDetail is the reason the server gave with a refusal, "" without one.
 func refusalDetail(err error) string {
 	var answer struct{ Detail string }
@@ -222,8 +230,12 @@ func startWorkflowAsRequest(trigger, handle, task string, wait float64, cwd, req
 		return nil, err
 	}
 	if flow {
-		if err := requireFlowCapabilities(pyStr(item["id"])); err != nil {
+		direct, err := requireFlowCapabilities(pyStr(item["id"]), atPart(res))
+		if err != nil {
 			return nil, err
+		}
+		if direct {
+			return askExpert("@"+strings.TrimLeft(strings.TrimSpace(handle), "@"), inFolder(strings.TrimSpace(task), cwd), wait, requestID)
 		}
 	}
 	input := host.Obj{{Key: "request", Value: strings.TrimSpace(task)}}
@@ -243,11 +255,8 @@ func startWorkflowAsRequest(trigger, handle, task string, wait float64, cwd, req
 		body = append(body, host.KV{Key: "request_id", Value: requestID})
 	}
 	rec, err := apiPost("/v1/crew/runs", body, 15*time.Second)
-	if host.HTTPCode(err) == http.StatusConflict && strings.HasPrefix(refusalDetail(err), "request_id: ") {
-		return nil, crewErr("이 request_id는 다른 실행에 이미 썼어요. 새 실행이면 새 request_id를 보내 주세요")
-	}
 	if err != nil {
-		return nil, apiErr(err)
+		return nil, startErr(err)
 	}
 	view, err := waitRun(pyStr(rec["id"]), wait, rec)
 	if err == nil && flow {

@@ -384,8 +384,8 @@ func (s *Service) ListCrewMeetings(ctx context.Context, token string, scope Scop
 	if _, err := s.authorize(ctx, token, "read:"+colCrew, scope, "", ""); err != nil {
 		return CrewMeetingPage{}, err
 	}
-	// shortcut: the newest 1000 meetings; page with a cursor if a scope outgrows it.
-	rows, err := s.Repo.ListRecords(ctx, scope, colCrewMeetings, 1000)
+	// shortcut: the newest 1000 meetings (of the team, when one is asked for); page with a cursor if a team outgrows it.
+	rows, err := s.crewMeetings(ctx, scope, teamID)
 	if err != nil {
 		return CrewMeetingPage{}, err
 	}
@@ -415,6 +415,13 @@ func (s *Service) ListCrewMeetings(ctx context.Context, token string, scope Scop
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) crewMeetings(ctx context.Context, scope Scope, teamID string) ([]Record, error) {
+	if teamID == "" {
+		return s.Repo.ListRecords(ctx, scope, colCrewMeetings, 1000)
+	}
+	return s.Repo.ListMatching(ctx, scope, colCrewMeetings, map[string]any{"crew_meeting": map[string]any{"teamid": teamID}}, 1000) // the stored name
 }
 
 func validCrewMeetingQuery(scope Scope, status, teamID string, limit int) bool {

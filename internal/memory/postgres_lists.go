@@ -45,11 +45,52 @@ func (p *Postgres) ListRecordsByStatus(ctx context.Context, scope Scope, collect
 	return p.selectRecords(ctx, collection, scope, `status=$6`, []any{status}, "updated_at DESC, id ASC", limit)
 }
 
-func (p *Postgres) ListCrewRunsByStatus(ctx context.Context, scope Scope, status string, limit int) ([]Record, error) {
-	if limit < 1 || limit > 1000 {
+func (p *Postgres) ListMatching(ctx context.Context, scope Scope, collection string, match map[string]any, limit int) ([]Record, error) {
+	doc, err := json.Marshal(match)
+	if err != nil || !knownCollection(collection) || limit < 1 || limit > 1000 {
 		return nil, ErrInvalid
 	}
-	return p.selectRecords(ctx, colCrewRuns, scope, `doc->'crew_run'->>'status'=$6`, []any{status}, "updated_at DESC, id ASC", limit)
+	return p.selectRecords(ctx, collection, scope, `doc @> $6::jsonb`, []any{string(doc)}, "updated_at DESC, id ASC", limit)
+}
+
+// pgUsageDoc is the part of a row (d is its document) the usage pages count: no input, output or transcript,
+// so that a year of runs is a light read.
+var pgUsageDoc = map[string]string{
+	colCrewRuns: `'crew_run',jsonb_build_object('crew_id',d->'crew_run'->'crew_id','trigger',d->'crew_run'->'trigger','status',d->'crew_run'->'status',
+'nodes',CASE WHEN d->'crew_run'->>'status'='failed' THEN (SELECT jsonb_object_agg(key,jsonb_build_object('status',value->'status')) FROM jsonb_each(d->'crew_run'->'nodes') WHERE value->>'status'='failed') END)`,
+	colCrewMeetings: `'crew_meeting',jsonb_build_object('teamid',d->'crew_meeting'->'teamid','status',d->'crew_meeting'->'status','round',d->'crew_meeting'->'round',
+'costusd',d->'crew_meeting'->'costusd','waiting',d->'crew_meeting'->'waiting')`, // a CrewMeeting has no names for the store
+	colRoutingCalls: `'routing_call',d->'routing_call'`,
+}
+
+func (p *Postgres) EachUsageRow(ctx context.Context, scope Scope, collection string, from time.Time, each func(Record)) error {
+	part, ok := pgUsageDoc[collection]
+	if !ok || checkScope(scope) != nil {
+		return ErrInvalid
+	}
+	// A row's updated_at starts at its created_at and only grows, so memory_records_scope_state finds the range.
+	rows, err := p.q().Query(ctx, `SELECT jsonb_build_object('_id',d->'_id','scope',d->'scope','created_at',d->'created_at','updated_at',d->'updated_at',`+part+`)::text
+FROM (SELECT doc #> '{}' AS d FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5 AND status='active'
+ AND (updated_at >= $6 OR doc @> $7::jsonb) OFFSET 0) r`, collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, from,
+		`{"`+strings.TrimSuffix(collection, "s")+`":{"status":"waiting"}}`)
+	if err != nil {
+		return pgErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var doc []byte
+		if err := rows.Scan(&doc); err != nil {
+			return ErrUnavailable
+		}
+		r, err := pgDecode(doc)
+		if err != nil {
+			return err
+		}
+		if sameScope(r.Scope, scope) {
+			each(r)
+		}
+	}
+	return pgErr(rows.Err())
 }
 
 func (p *Postgres) ListSources(ctx context.Context, in SourceListInput) ([]Record, error) {

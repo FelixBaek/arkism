@@ -71,6 +71,7 @@ type CrewAvatar struct {
 type CrewTrigger struct {
 	Kind  string `json:"kind"`
 	Cron  string `json:"cron,omitempty"`
+	Zone  string `json:"zone,omitempty"` // IANA time zone of the schedule; empty is the runner's
 	Label string `json:"label,omitempty"`
 }
 
@@ -413,9 +414,9 @@ func validCrewTrigger(t *CrewTrigger) bool {
 		return false
 	}
 	if t.Kind == "schedule" {
-		return len(strings.Fields(t.Cron)) == 5 && len(t.Cron) <= 64
+		return strings.TrimSpace(t.Cron) != "" && len(t.Cron) <= 64 && len(t.Zone) <= 64 // checkCrewSettings reads them
 	}
-	return t.Cron == ""
+	return t.Cron == "" && t.Zone == ""
 }
 
 // A photo the person uploaded: the desktop shrinks it to a small JPEG and sends it as a data URL (id "mine").
@@ -705,6 +706,9 @@ func (s *Service) CreateCrew(ctx context.Context, token string, in CrewInput) (R
 	c := in.Crew
 	r := Record{ID: ID(), Scope: in.Scope, Kind: colCrew, Status: statusActive, Revision: 1, Text: c.Name, Crew: &c,
 		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
+	if err := checkCrewSettings(c, nil); err != nil {
+		return Record{}, err
+	}
 	if err := s.checkCrewRefs(ctx, in.Scope, c, ""); err != nil {
 		return Record{}, err
 	}
@@ -750,6 +754,9 @@ func (s *Service) UpdateCrew(ctx context.Context, token, id string, in CrewUpdat
 			// The type never changes, except that a template becomes an agent (once, on its next save).
 			if in.Crew.Type != r.Crew.Type && !(r.Crew.Type == "template" && in.Crew.Type == "agent") {
 				return ErrInvalid
+			}
+			if err := checkCrewSettings(*in.Crew, r.Crew); err != nil {
+				return err
 			}
 			if err := s.checkCrewRefs(ctx, in.Scope, *in.Crew, id); err != nil {
 				return err

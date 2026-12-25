@@ -7501,7 +7501,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "대화가 끝나면 AI가 읽고 기억할 내용을 뽑아요.": "When a conversation ends, the AI reads it and picks out what to remember.",
   "쓰는 AI": "AI in use",
   "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More › Memory settings of another Arkism. It holds your memories, so keep it somewhere safe.",
-  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Import the memories in this file?\nMemories go to Review, and rules arrive switched off." });
+  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Import the memories in this file?\nMemories go to Review, and rules arrive switched off.",
+  "실행기 시간대": "runner's time zone" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

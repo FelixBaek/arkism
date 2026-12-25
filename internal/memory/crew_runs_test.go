@@ -84,6 +84,31 @@ func TestCrewRunCreateUpdateList(t *testing.T) {
 	}
 }
 
+// The runner starts a scheduled run under a request ID of its due time: asking again must return that run,
+// marked as a repeat, and never make a second one.
+func TestCrewRunStartRepeatedUnderOneRequestID(t *testing.T) {
+	f, auto := crewRunFixture(t)
+	in := CrewRunInput{Scope: scopeA, RequestID: "schedule " + auto.ID + " 2026-10-02T09:00:00Z", Run: newCrewRun(auto.ID)}
+	first, err := f.svc.CreateCrewRun(testCtx, tokEngine, in)
+	if err != nil || first.Duplicate {
+		t.Fatal("first start", first.Duplicate, err)
+	}
+	again, err := f.svc.CreateCrewRun(testCtx, tokEngine, in)
+	if err != nil || again.ID != first.ID || !again.Duplicate {
+		t.Fatal("repeat", again.ID, again.Duplicate, err)
+	}
+	if got, err := f.svc.GetCrewRun(testCtx, tokEngine, scopeA, first.ID); err != nil || got.Duplicate {
+		t.Fatal("the stored run is no repeat", got.Duplicate, err)
+	}
+	in.Run.Input = "other"
+	if _, err := f.svc.CreateCrewRun(testCtx, tokEngine, in); !errors.Is(err, ErrConflict) {
+		t.Fatal("another run under the same request ID", err)
+	}
+	if page, _ := f.svc.ListCrewRuns(testCtx, tokEngine, scopeA, auto.ID, "", 0); len(page.Items) != 1 {
+		t.Fatal("runs", len(page.Items))
+	}
+}
+
 func TestCrewRunRejectsBadShapesAndSecrets(t *testing.T) {
 	f, auto := crewRunFixture(t)
 	bad := []func(c *CrewRun){

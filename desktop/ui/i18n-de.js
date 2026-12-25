@@ -6195,7 +6195,8 @@
  "대화가 끝나면 AI가 읽고 기억할 내용을 뽑아요.": "Wenn ein Gespräch endet, liest die KI es und zieht heraus, was gemerkt werden soll.",
  "쓰는 AI": "Verwendete KI",
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Der Download läuft. Importiere die Datei in einem anderen Arkism unter Einstellungen › Mehr anzeigen › Einstellungen für Erinnerungen. Sie enthält deine Erinnerungen, bewahre sie sicher auf.",
- "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Die Erinnerungen in dieser Datei importieren?\nErinnerungen kommen unter „Prüfen“, Regeln kommen ausgeschaltet an."
+ "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Die Erinnerungen in dieser Datei importieren?\nErinnerungen kommen unter „Prüfen“, Regeln kommen ausgeschaltet an.",
+ "실행기 시간대": "Zeitzone des Runners"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
