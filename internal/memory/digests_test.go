@@ -454,6 +454,20 @@ func TestTopicLimitFollowsTheEmbeddingModel(t *testing.T) {
 	}
 }
 
+// Letter pairs count in every script the app speaks; only Korean and plain Latin letters used to.
+func TestLetterOverlapReadsEveryScript(t *testing.T) {
+	for _, tc := range [][3]string{
+		{"支付服务器每周二上午部署", "支付服务器每周四上午部署", "会议室在日历里预订"},
+		{"決済サーバーは毎週火曜の午前に配備する", "決済サーバーは毎週木曜の午前に配備する", "会議室はカレンダーで予約する"},
+		{"Máy chủ thanh toán được triển khai vào sáng thứ ba", "Máy chủ thanh toán được triển khai vào sáng thứ năm", "Phòng họp được đặt trong lịch"},
+	} {
+		same, apart := digestDice(digestGrams(tc[0]), digestGrams(tc[1])), digestDice(digestGrams(tc[0]), digestGrams(tc[2]))
+		if same < digestLetterLink || apart >= digestLetterLink {
+			t.Errorf("%s: alike %.2f, unrelated %.2f", tc[0], same, apart)
+		}
+	}
+}
+
 func TestDiffLines(t *testing.T) {
 	out := []string{}
 	for _, l := range diffLines("a\nb\nc", "a\nx\nc\nd") {

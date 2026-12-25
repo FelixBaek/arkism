@@ -139,7 +139,8 @@ func diffLines(before, after string) []DigestDiffLine {
 	return out
 }
 
-var digestNotWordish = regexp.MustCompile(`[^0-9a-z가-힣]`)
+// digestNotWordish is all but letters, their marks and digits, of any script.
+var digestNotWordish = regexp.MustCompile(`[^\p{L}\p{M}\p{N}]`)
 
 func digestGrams(text string) map[string]int {
 	s := []rune(digestNotWordish.ReplaceAllString(strings.ToLower(text), ""))

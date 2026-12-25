@@ -118,7 +118,8 @@ var signalProposalType = map[string]string{"user": "rule_often_violated", "proce
 // signalKey is the seen-set key of a memory's signal proposal (pairOf keys hold a NUL between two ids).
 func signalKey(id any) string { return "signal\x00" + pyStr(id) }
 
-var notWordish = regexp.MustCompile(`[^0-9a-z가-힣]`)
+// notWordish is all but letters, their marks and digits, of any script (the server's digestNotWordish).
+var notWordish = regexp.MustCompile(`[^\p{L}\p{M}\p{N}]`)
 
 func bigrams(text string) map[string]int {
 	s := []rune(notWordish.ReplaceAllString(strings.ToLower(text), ""))
