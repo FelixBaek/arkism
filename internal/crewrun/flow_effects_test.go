@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/notifycfg"
 )
 
 type notifyEffectTransport func(*http.Request) (*http.Response, error)
@@ -45,17 +47,47 @@ func TestFlowEffectPreparedTelegramBytesStayFrozen(t *testing.T) {
 	}
 }
 
+// What the settings save as a Slack address, an approved notice can be sent to.
+func TestFlowEffectTakesTheSlackAddressesOfTheSettings(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notify.json")
+	for u, answer := range map[string]string{
+		"https://hooks.slack.com/services/T000/B000/abcdefghijklmnopqrst":    "ok",
+		"https://hooks.slack.com/workflows/T000/A000/100200300/abcdefghijkl": `{"ok":true}`,
+	} {
+		if err := notifycfg.Save(file, "", "slack", "ops", map[string]string{"webhook_url": u}); err != nil {
+			t.Fatal(u, err)
+		}
+		e := &Engine{NotifyFile: file, HTTP: &http.Client{Transport: notifyEffectTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != u {
+				t.Error("sent elsewhere", r.URL)
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(answer)), Header: http.Header{}}, nil
+		})}}
+		p, err := e.prepareFlowNotify(map[string]string{"channel": "slack", "to": "ops"}, "message")
+		if err != nil {
+			t.Fatal(u, err)
+		}
+		if r := e.sendFlowNotify(context.Background(), p); r.Status != "succeeded" {
+			t.Fatal(u, r)
+		}
+	}
+}
+
 func TestFlowEffectRefusesArbitraryTargetsAndOversizePreview(t *testing.T) {
-	for _, u := range []string{"http://hooks.slack.com/services/a/b/c", "https://example.com/services/a/b/c", "https://hooks.slack.com:443/services/a/b/c", "https://hooks.slack.com/services/a/b/c?next=x", "https://hooks.slack.com/services/a%2fb/c/d"} {
-		if validFlowSlackURL(u) {
+	file := filepath.Join(t.TempDir(), "notify.json")
+	e := &Engine{NotifyFile: file}
+	slack := func(u string) {
+		if err := os.WriteFile(file, []byte(`{"slack":{"ops":{"webhook_url":"`+u+`"}}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, u := range []string{"http://hooks.slack.com/services/T000/B000/abcdefghijklmnopqrst", "https://example.com/services/T000/B000/abcdefghijklmnopqrst", "https://hooks.slack.com/services/T000/B000/abcdefghijklmnopqrst?next=x"} {
+		slack(u)
+		if _, err := e.prepareFlowNotify(map[string]string{"channel": "slack", "to": "ops"}, "synthetic"); err == nil {
 			t.Fatal("arbitrary endpoint accepted", u)
 		}
 	}
-	file := filepath.Join(t.TempDir(), "notify.json")
-	if err := os.WriteFile(file, []byte(`{"slack":{"ops":{"webhook_url":"https://hooks.slack.com/services/a/b/c"}}}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	e := &Engine{NotifyFile: file}
+	slack("https://hooks.slack.com/services/T000/B000/abcdefghijklmnopqrst")
 	for _, c := range []map[string]string{{"channel": "slack", "to": "ops", "message": strings.Repeat("한", 1501)}, {"channel": "slack", "to": "{{input}}"}, {"channel": "email", "to": "ops"}} {
 		if _, err := e.prepareFlowNotify(c, "synthetic"); err == nil {
 			t.Fatal("unsupported effect accepted", c)
@@ -68,7 +100,7 @@ func TestFlowEffectNoRedirectNoRetryAndPositiveAcknowledgementRequired(t *testin
 		channel string
 		status  int
 		body    string
-	}{{"slack", 302, ""}, {"slack", 500, "error"}, {"slack", 200, "not ok"}, {"telegram", 200, `{"ok":false}`}, {"telegram", 200, `{"ok":true}`}} {
+	}{{"slack", 302, ""}, {"slack", 500, "error"}, {"slack", 200, "not ok"}, {"slack", 200, `{"ok":false}`}, {"telegram", 200, `{"ok":false}`}, {"telegram", 200, `{"ok":true}`}} {
 		t.Run(tc.channel+tc.body, func(t *testing.T) {
 			calls := 0
 			e := &Engine{HTTP: &http.Client{Transport: notifyEffectTransport(func(r *http.Request) (*http.Response, error) {

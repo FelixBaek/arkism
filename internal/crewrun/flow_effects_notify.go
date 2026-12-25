@@ -10,11 +10,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/notifycfg"
 )
 
 // The private URL and exact bytes are prepared together. After claim, sending
@@ -79,8 +80,8 @@ func (p *preparedFlowNotify) configure(cfg NotifyConfig, scope, msg string) (str
 		return d.ChatID, nil
 	case "slack":
 		d, ok := pickDest(cfg.Slack, scope, p.to)
-		if !ok || !validFlowSlackURL(d.WebhookURL) {
-			return "", failf("notify", "a hooks.slack.com incoming webhook is required")
+		if !ok || !notifycfg.SlackWebhook(d.WebhookURL) {
+			return "", failf("notify", "a hooks.slack.com webhook address is required")
 		}
 		p.url = d.WebhookURL
 		p.body, _ = json.Marshal(map[string]string{"text": msg})
@@ -88,15 +89,6 @@ func (p *preparedFlowNotify) configure(cfg NotifyConfig, scope, msg string) (str
 	default:
 		return "", failf("effect_unsupported", "FLOW effects support existing Telegram and Slack notifications only")
 	}
-}
-
-func validFlowSlackURL(raw string) bool {
-	u, e := url.Parse(raw)
-	if e != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return false
-	}
-	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
-	return len(parts) == 4 && parts[0] == "services" && parts[1] != "" && parts[2] != "" && parts[3] != "" && u.RawPath == ""
 }
 
 func (p preparedFlowNotify) result(id string) result {
@@ -135,8 +127,8 @@ func (e *Engine) sendFlowNotify(ctx context.Context, p preparedFlowNotify) FlowE
 }
 
 func flowNotifyAcknowledged(channel string, b []byte) bool {
-	if channel == "slack" {
-		return strings.TrimSpace(string(b)) == "ok"
+	if channel == "slack" && strings.TrimSpace(string(b)) == "ok" {
+		return true
 	}
 	var out struct {
 		OK     bool `json:"ok"`
@@ -144,5 +136,6 @@ func flowNotifyAcknowledged(channel string, b []byte) bool {
 			MessageID int64 `json:"message_id"`
 		} `json:"result"`
 	}
-	return json.Unmarshal(b, &out) == nil && out.OK && out.Result.MessageID > 0
+	ok := json.Unmarshal(b, &out) == nil && out.OK
+	return ok && (channel == "slack" || out.Result.MessageID > 0) // an address that starts a Slack workflow answers {"ok":true}
 }
