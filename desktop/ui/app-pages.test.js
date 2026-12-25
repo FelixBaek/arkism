@@ -531,6 +531,16 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   const comfy = side().querySelector('input[type="url"]');
   comfy.value = "http://127.0.0.1:8188//"; app.dom.fire(comfy, "change"); await app.settle();
   assert.match(notice(), /ComfyUI 주소를 저장/);
+  const kept = () => JSON.parse(app.window.localStorage.getItem("arkism.prefs")).comfyUrl;
+  assert.equal(kept(), "http://127.0.0.1:8188");
+  for (const typed of ["javascript:alert(1)", "127.0.0.1:8188", "http://a b", "http://"]) {
+    comfy.value = typed; app.dom.fire(comfy, "change"); await app.settle();
+    assert.equal(kept(), "http://127.0.0.1:8188", typed);
+    assert.equal(comfy.getAttribute("aria-invalid"), "true"); assert.match(text(side()), /주소는 http:\/\/나 https:\/\/로 시작하고/);
+    assert.equal(comfy.value, typed, "what was typed stays, to be corrected");
+  }
+  comfy.value = "https://comfy.example/ui/"; app.dom.fire(comfy, "change"); await app.settle();
+  assert.equal(kept(), "https://comfy.example/ui"); assert.equal(comfy.getAttribute("aria-invalid"), "false"); assert.doesNotMatch(text(side()), /주소는 http/);
 
   // 문제 해결 sits at the top of 정보.
   await settings("info");
@@ -538,7 +548,7 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   await press("점검", app.$("#table"));
   assert.match(table(), /정상 1 · 확인 필요 1 · 문제 1/);
   assert.match(table(), /디스크 부족/);
-  await press("고치기", app.$("#table"));
+  await press("바로 고치기", app.$("#table"));
   assert.match(table(), /수집을 다시 시도했어요/);
   app.fake.doctor = new Error("x");
   await press("점검", app.$("#table"));
@@ -641,8 +651,11 @@ test("고급: ComfyUI address, settings transfer, doctor, backups and erase", as
   await settings("advanced");
   assert.match(table(), /검색 방식을 확인하지 못했어요/);
   assert.doesNotMatch(table(), /확인하는 중…/);
-  const clear = find("기록 지우기");
-  if (clear) { clear.click(); await app.settle(); assert.match(notice(), /속도 기록을 지웠어요/); }
+  app.window.ArkismPerf.note("load.all", 12); app.window.ArkismPerf.note("render.memories", 8, 40); app.window.ArkismPerf.note("sync.settings", 5); app.window.ArkismPerf.note("render.crew", 3); app.window.ArkismPerf.note("longtask", 60);
+  await settings("advanced");
+  assert.match(table(), /목록 모두 불러오기/); assert.match(table(), /기억 · 화면 그리기/); assert.match(table(), /설정 · 새로고침/); assert.match(table(), /다른 화면 · 화면 그리기/); assert.match(table(), /화면이 멈칫한 시간/);
+  assert.doesNotMatch(table(), /load\.|render\.|sync\.|longtask/, "no names of the program");
+  await press("기록 지우기"); assert.match(notice(), /속도 기록을 지웠어요/);
   answers.push(false); await press("가져오기");
 });
 
@@ -713,31 +726,31 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   const choose = async (label, value) => { sel(label).value = value; app.dom.fire(sel(label), "change"); await app.settle(); };
   assert.doesNotMatch(text(roles()), /서버가 정함/);
   // the first option names what the server runs: its own engines, and the models the host reported
-  assert.equal(sel("스킬 판정 모델").options[0].textContent, "서버 기본값 · Clef");
+  assert.equal(sel("스킬 판정: 모델").options[0].textContent, "서버 기본값 · Clef");
   // 반성·검토 names both models when the review runs another one (an endpoint model the server set)
-  assert.equal(sel("반성·검토 모델").options[0].textContent, "서버 기본값 · 반성 Claude Sonnet · 검토 gpt-6-luna (API)");
+  assert.equal(sel("반성·검토: 모델").options[0].textContent, "서버 기본값 · 반성 Claude Sonnet · 검토 gpt-6-luna (API)");
   assert.doesNotMatch(text(roles()), /Claude Haiku가 해요/); // the hint names no model: the default can be any
   // the embedder shows as its model; the full space id (dimensions, prefix hash) stays in the title
   assert.equal(sel("임베딩 모델").options[0].textContent, "서버 기본값 · qwen3-embedding:0.6b");
   assert.match(sel("임베딩 모델").options[0].title, /^ollama:qwen3-embedding:0\.6b:1024d:[0-9a-f]{64}$/);
   assert.ok(sel("임베딩 모델").closest(".v4-role-pick"), "the embedder select sits in the row's controls (app.css keeps them from squeezing the title)");
-  assert.equal(sel("스킬 요약 모델").options[0].textContent, "서버 기본값 · 스킬 설명 그대로");
-  assert.equal(sel("기억 추출 모델").value, "anthropic|claude-haiku-4-5"); // the preview's pick
+  assert.equal(sel("스킬 요약: 모델").options[0].textContent, "서버 기본값 · 스킬 설명 그대로");
+  assert.equal(sel("기억 추출: 모델").value, "anthropic|claude-haiku-4-5"); // the preview's pick
   // 기억 추출 offers every provider the server says it can run (role_options.extract); 반성·검토 only Anthropic
   const groups = (label) => [...sel(label).querySelectorAll("optgroup")].map((g) => g.querySelector("option").value.split("|")[0]);
-  assert.ok(groups("기억 추출 모델").includes("openai"));
-  assert.deepEqual([...new Set(groups("반성·검토 모델"))], ["anthropic"]);
+  assert.ok(groups("기억 추출: 모델").includes("openai"));
+  assert.deepEqual([...new Set(groups("반성·검토: 모델"))], ["anthropic"]);
   assert.ok(sel("임베딩 모델").disabled);
-  await choose("스킬 판정 모델", "jev");
+  await choose("스킬 판정: 모델", "jev");
   assert.deepEqual(rolePosts.at(-1), { scope: rolePosts.at(-1).scope, role: "skill_judge", model: "jev" });
   assert.match(notice(), /스킬 판정: Jev/);
-  assert.equal(sel("스킬 판정 모델").value, "jev");
-  await choose("스킬 후보 찾기 모델", "4");
+  assert.equal(sel("스킬 판정: 모델").value, "jev");
+  await choose("스킬 후보 찾기: 모델", "4");
   assert.equal(rolePosts.at(-1).model, "4");
-  await choose("반성·검토 모델", sel("반성·검토 모델").options[1].value);
+  await choose("반성·검토: 모델", sel("반성·검토: 모델").options[1].value);
   assert.equal(rolePosts.at(-1).provider, "anthropic");
   assert.match(notice(), /바꿀 수 없어요/);
-  assert.equal(sel("반성·검토 모델").value, ""); // refused: stays on the server default
+  assert.equal(sel("반성·검토: 모델").value, ""); // refused: stays on the server default
   const evaluator = roles().querySelector('[aria-label="NVIDIA SkillEvaluator"]');
   assert.equal(evaluator.getAttribute("aria-checked"), "false"); // switched off in the preview
   evaluator.click(); await app.settle();
@@ -751,11 +764,11 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   providersPatch = (d) => { delete d.role_defaults; delete d.role_options; };
   try {
     for (let i = 0; i < 2; i++) { await settings("info"); await settings("roles"); }
-    assert.equal(sel("스킬 판정 모델"), null);
+    assert.equal(sel("스킬 판정: 모델"), null);
     assert.match(text(roles()), /서버가 정함/);
   } finally { providersPatch = null; }
   await settings("info"); await settings("roles"); await settings("info"); await settings("roles");
-  assert.ok(sel("스킬 판정 모델"));
+  assert.ok(sel("스킬 판정: 모델"));
   await settings("advanced");
   assert.doesNotMatch(text(app.$("#table")), /지금 백업/);
   await settings("connect");

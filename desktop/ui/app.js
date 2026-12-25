@@ -484,7 +484,7 @@ export function startApp() {
       ["brain", "메모리 DB", tr(dbLabel()), state.ready !== false && !state.away],
       ["database", "서버", state.away ? tr("응답 없음") : host, !state.away],
       ["git-merge", "스킬 허브", skillsUnknown ? "—" : tr(`${skills.text}개`), !skillsUnknown],
-      ...(state.mode === "local" ? [] : [["lock-simple", "로그인", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
+      ...(state.mode === "local" ? [] : [["lock-simple", "로그인 상태", state.email || tr(state.defaults.web ? "로그인됨" : "SSH 연결"), true]])
     ];
     const ex = extractorIssue();
     if (ex) items.push(["warning-circle", "기억 뽑을 모델", tr(ex.short), false]);
@@ -1800,7 +1800,7 @@ export function startApp() {
     get store() { return store; },
     get stored() { return stored; },
     get tr() { return tr; },
-    get trimSlash() { return trimSlash; }
+    get comfyAddress() { return window.ArkismPreferenceTransfer.comfyAddress; }
   });
 
   const designViews = createDesignViews({
@@ -2228,7 +2228,7 @@ export function startApp() {
   };
   const fileSize = window.ArkismCatalog.fileSize;
   const pages = window.ArkismPages({ state, skillPrefs, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
-    request: appApi.request, reloadTools: async () => { await toolViews.refreshTools(); toolViews.pollTools(); }, assist: (...a) => crew.assist(...a), privacyGroup: () => privacy.settingsGroup() });
+    kindLabel, request: appApi.request, reloadTools: async () => { await toolViews.refreshTools(); toolViews.pollTools(); }, assist: (...a) => crew.assist(...a), privacyGroup: () => privacy.settingsGroup() });
   // A record another screen names: one that still waits for a decision opens as the first card of 검토, a saved one in 기억.
   // A saved memory that is held back (approved_by) is asked about together with the other one, by the id of their relation.
   function openIntelligenceRecord(record) {

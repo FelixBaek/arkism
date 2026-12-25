@@ -16,8 +16,8 @@ the low- and medium-risk ones it keeps and leaves high-risk ones for a person.
 | Causal link | `candidate` | `POST /v1/causal-links/{id}/review` (`approve`, `reject`) | approved links only |
 | File extract | memory candidate | the AI review and the dream, or a person with the normal candidate review (`POST /v1/memory_candidates/{id}/review`) | active memories only |
 
-In the desktop app the drafts appear in MEMORY's review list (확인해 주세요),
-next to merge proposals. Starting a consolidation run or creating a topic
+In the desktop app the drafts appear under **Review (검토)**, next to merge
+proposals. Starting a consolidation run or creating a topic
 summary is API-only for now.
 
 ## What the model reads

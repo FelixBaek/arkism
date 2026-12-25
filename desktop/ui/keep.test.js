@@ -57,6 +57,25 @@ test("view: a rebuild keeps the typed text, caret, focus and open sections (#395
   assert.equal(host.scrollTop, 120);
 });
 
+test("view: in another language the rebuilt box is still Korean, and the same sections and field are found", (t) => {
+  const EN = { "자세히": "Details", "뽑기": "Try", "검토 메모": "Review note" };
+  globalThis.ArkismI18n = { translate: (s) => EN[s] ?? s }; t.after(() => { delete globalThis.ArkismI18n; });
+  const doc = createDocument(); house(doc);
+  const host = doc.createElement("div"); doc.body.append(host);
+  const fold = (...words) => { const d = doc.createElement("details"), s = doc.createElement("summary"); for (const w of words) { const n = doc.createElement("span"); n.textContent = w; s.append(n); } d.append(s); return d; };
+  let { root, box, det } = field(doc); const second = fold("자세히", "뽑기"); second.open = true; root.append(second); host.append(root);
+  det.open = false; det.querySelector("summary").textContent = EN["자세히"]; box.setAttribute("aria-label", EN["검토 메모"]); // what the person sees
+  second.querySelectorAll("span").forEach((n) => { n.textContent = EN[n.textContent]; });
+  box.focus(); box.value = "half a senten";
+  const restore = keep.view(host);
+  root.remove(); doc.activeElement = doc.body;
+  ({ root } = field(doc)); root.querySelector("details").open = false; root.append(fold("자세히", "뽑기")); host.append(root);
+  restore();
+  assert.deepEqual([...host.querySelectorAll("details")].map((d) => !!d.open), [false, true]);
+  assert.equal(host.querySelector("textarea").value, "half a senten");
+  assert.equal(doc.activeElement, host.querySelector("textarea"));
+});
+
 test("view: focus that moved to a live control stays there; a pressed button is not put back", () => {
   const doc = createDocument(); house(doc);
   const { root, box } = field(doc); doc.body.append(root);

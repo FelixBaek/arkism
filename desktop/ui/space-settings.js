@@ -109,7 +109,7 @@
   }
   // a renamed strategy keeps its place
   const renameKey = (map, from, to) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k === from ? to : k, v]));
-  const lib = { MODES, sourceLabel, configPatch, resetBody, compile, testRules, TOOL, extractOverrides, labelValues, rulesText, parseRules, renameKey, moveAt, strategyIssue };
+  const lib = { MODES, EDIT, sourceLabel, configPatch, resetBody, compile, testRules, TOOL, extractOverrides, labelValues, rulesText, parseRules, renameKey, moveAt, strategyIssue };
 
   // ------------------------------------------------------------ the tab
   function create(ctx) {
@@ -364,7 +364,7 @@
     function paintTrial(box, r) {
       const p = r.prompt;
       if (p) {
-        if (p.skipped_reason) box.append(el("small", "warn", `뽑지 않아요 · ${p.skipped_reason}`));
+        if (p.skipped_reason) box.append(el("small", "warn", p.skipped_reason === "chunks_mode_calls_no_model" ? "조각 그대로 방식은 모델을 쓰지 않아요. 글을 나눈 조각이 그대로 후보가 돼요." : "지금 설정으로는 뽑지 않아요."));
         box.append(el("small", "", [p.strategy ? `방식 ${p.strategy}` : "", p.timezone ? `시간대 ${p.timezone}` : ""].filter(Boolean).join(" · ") || "기본 방식"));
         if (p.system) box.append(el("strong", "", "시스템 안내"), pre(p.system));
         if (p.user) box.append(el("strong", "", "보낼 글"), pre(p.user));
@@ -373,7 +373,7 @@
       if (!p) box.append(el("strong", "", claims.length ? `후보 ${claims.length}개가 나와요` : "뽑힌 후보가 없어요"));
       for (const c of claims) {
         const row = el("div", "sp-claim");
-        row.append(pre(c.content || ""), el("small", "", [c.kind, c.fact_type, c.occurred_from ? `${c.occurred_from.slice(0, 10)}${c.occurred_to ? ` ~ ${c.occurred_to.slice(0, 10)}` : ""}` : ""].filter(Boolean).join(" · ")));
+        row.append(pre(c.content || ""), el("small", "", [c.kind && ctx.kindLabel(c.kind), c.occurred_from ? `${c.occurred_from.slice(0, 10)}${c.occurred_to ? ` ~ ${c.occurred_to.slice(0, 10)}` : ""}` : ""].filter(Boolean).join(" · ")));
         box.append(row);
       }
       if (r.causes?.length) box.append(el("small", "", `원인과 결과 연결 ${r.causes.length}개`));
@@ -692,7 +692,7 @@
         kit.line("읽을 기억의 양", "답하기 전에 기억을 얼마나 많이 찾아 읽을지예요.", edit ? select([["", "기본값"], ...BUDGET], o.budget || "", "읽을 기억의 양", (v) => set({ budget: v || undefined })) : readOnly(BUDGET.find(([k]) => k === o.budget)?.[1] || "기본값")),
         kit.line("읽을 종류", "", edit ? select(FACTS, ft, "읽을 종류", (v) => set({ fact_types: v ? [v] : undefined })) : readOnly(FACTS.find(([k]) => k === ft)[1])),
         sw("exclude_mental_models", "주제 요약은 빼고 답하기", "승인한 주제 요약을 읽지 않고 기억만으로 답해요."),
-        sw("tag_scoped_directives", "태그가 맞는 지시만 쓰기", "태그를 붙인 지시는 같은 태그로 물을 때만 따라요."),
+        sw("tag_scoped_directives", "태그가 맞는 규칙만 쓰기", "태그를 붙인 규칙은 같은 태그로 물을 때만 따라요."),
         field("도구 한 번에 읽는 양 (토큰)", caps, "비우면 기본값을 써요."),
         ...decisionModel(kit, edit, "reflect", "답하기 전에 관계없는 기억 거르기", "작은 판정 모델이 질문과 관계없는 기억을 먼저 빼고, 이미 답할 수 있으면 더 찾지 않게 해요."),
         origin("reflect_default_options", () => { d.reflect_default_options = null; redraw(); })];
@@ -818,7 +818,7 @@
 
     // mental_model_defaults: the trigger a summary made without one takes, and the shortest gap between refreshes
     const MM_MODES = [["manual", "직접 할 때만"], ["on_change", "기억이 바뀌면"], ["daily", "하루마다"]];
-    const GAPS = [["", "기본값"], ["1h", "1시간"], ["6h", "6시간"], ["24h", "하루"], ["168h", "일주일"]];
+    const GAPS = [["", "기본값"], ["1h", "1시간"], ["6h", "6시간"], ["24h", "24시간"], ["168h", "일주일"]];
     function mentalModels(kit) {
       const d = S.draft, edit = human() && d;
       const m = (d?.mental_model_defaults ? d.mental_model_defaults : S.eff.mental_model_defaults) || {};

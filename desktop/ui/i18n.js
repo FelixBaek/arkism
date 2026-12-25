@@ -53,7 +53,8 @@
       const lits = parts.filter((_, n) => n % 2 === 0).join("\u0000");
       const seps = [" · ", " — ", " / "].filter((x) => lits.includes(x));
       const hl = (lits.match(/[가-힣]/g) || []).length;
-      patterns.push({ re: new RegExp(src + "$"), order, edges, seps, hl, en: v, literal, need });
+      const sentence = parts.some((x, n) => n % 2 === 0 && /[.!?]|요(?=$|\s)/.test(x));
+      patterns.push({ re: new RegExp(src + "$"), order, edges, seps, hl, sentence, en: v, literal, need });
     }
     // 글자가 많이 고정된 패턴부터: "{0}개"보다 "스킬 {0}개를 옮길까요?"가 먼저.
     patterns.sort((a, b) => b.literal - a.literal);
@@ -81,9 +82,12 @@
   function makeTranslator(dict) {
     const { exact, loose, patterns } = compile(dict);
     const cache = new Map();
+    // A label pattern that takes several " · " pieces into one place ("작업 {0}" for "작업 규칙 · 5시간 전") only counts
+    // when neither another pattern nor the pieces on their own say it. A sentence may hold a name with " · " in it.
+    const swallows = (p, m) => !p.sentence && !p.seps.includes(" · ") && m.slice(1).some((c) => c.includes(" · "));
     function fromPattern(core, depth) {
       const flat = collapse(core);
-      let first = null;
+      let first = null, loosely = null;
       for (const p of patterns) {
         if (p.need && !flat.includes(p.need)) continue;
         const m = p.re.exec(core);
@@ -94,10 +98,15 @@
         if (caps.some((c) => HANGUL.test(c) && (p.hl < 2 || /\s[·—/]\s|: /.test(c)))) continue;
         const r = p.en.replace(/\{(\d+)\}/g, (_, i) => caps[Number(i)] ?? "");
         // 한글이 남으면 다음 패턴도 본다: "{0} · {1}명"보다 조각마다 맞는 패턴이 나을 수 있다.
-        if (!HANGUL.test(r)) return r;
+        if (!HANGUL.test(r)) {
+          if (!swallows(p, m)) return r;
+          loosely ??= r;
+        }
         if (first === null) first = r;
       }
-      return first;
+      if (loosely === null) return first;
+      const bits = core.split(" · ").map((b) => (HANGUL.test(b) && depth < 3 ? tr(b, depth + 1) : ""));
+      return bits.every((b) => b && !HANGUL.test(b)) ? bits.join(" · ") : loosely;
     }
     // "빠진 곳 있음 10"처럼 끝에 숫자만 붙은 말
     function fromNumber(core, depth) {

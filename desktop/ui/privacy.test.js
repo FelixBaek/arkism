@@ -152,10 +152,11 @@ test("deletion history reads each stored receipt and never treats a failed read 
   assert.equal(t.calls.length, 0);
   box.open = true; dom.fire(box, "toggle"); dom.fire(box, "toggle"); await dom.flush();
   assert.deepEqual(t.calls.map((c) => c.path.split("?")[0]), ["/v1/privacy/deletions/bad", "/v1/privacy/deletions/ok-1"]);
-  assert.match(box.textContent, /서버 처리 완료/);
-  assert.match(box.textContent, /접근 차단: 서버 완료 보고/);
-  assert.match(box.textContent, /실행 데이터: 완료 보고 전/);
-  assert.match(box.textContent, /처리 기록을 읽지 못했어요/);
+  assert.match(box.textContent, /서버에서 다 지웠어요/);
+  assert.match(box.textContent, /목록과 검색에서 빼기: 끝났어요/);
+  assert.match(box.textContent, /실행 기록 지우기: 아직이에요/);
+  assert.match(box.textContent, /백업: 지우기 전에 만든 백업에 아직 남아 있을 수 있어요/);
+  assert.match(box.textContent, /상태를 읽지 못했어요\. 다 지워졌는지는 아직 알 수 없어요/);
   store.set(key, "not json"); box.open = true; dom.fire(box, "toggle"); await dom.flush();
   assert.match(box.textContent, /접수한 삭제 요청 기록이 없어요/);
   store.set(key, JSON.stringify({ id: "x" })); dom.fire(box, "toggle"); await dom.flush();
@@ -167,8 +168,10 @@ test("the storage audit says what it checked and never claims a clean archive on
   let result = null;
   const t = setup(() => { if (!result) throw new Error("x"); return result; });
   const g = t.api.settingsGroup();
-  const audit = btn(g, "보관소 잔여 점검"), out = audit.nextSibling;
-  for (const [r, want] of [[{ state: "checked_scope", orphan_candidates: 2 }, /후보 2개\./], [{ state: "partial", orphan_candidates: 5 }, /5개 이상/], [{ state: "timeout" }, /마치지 못했어요/], [null, /점검하지 못했어요/]]) {
+  const audit = btn(g, "남은 조각 찾아보기"), out = audit.nextSibling;
+  assert.match(out.textContent, /지우지는 않아요/);
+  for (const [r, want] of [[{ state: "checked_scope", orphan_candidates: 0 }, /남은 조각이 없어요\. 따로 만든 백업과 내려받은 파일은 확인하지 못해요/], [{ state: "checked_scope", orphan_candidates: 2 }, /조각이 2개 있어요/], [{ state: "partial", orphan_candidates: 5 }, /5개 이상/],
+    [{ state: "incomplete" }, /끝까지 찾아보지 못했어요\. 남은 조각이 없다는 뜻은 아니에요/], [null, /찾아보지 못했어요 \(.+\)\. 남은 조각이 없다는 뜻은 아니에요/]]) {
     result = r; audit.click(); await dom.flush();
     assert.match(out.textContent, want);
     assert.equal(audit.disabled, false);

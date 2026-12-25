@@ -51,9 +51,9 @@ window.ArkismPrivacy = (ctx) => {
           const job = await request(`/v1/privacy/deletions/${encodeURIComponent(receipt.id)}?${query()}`);
           const status = window.ArkismMemoryManagement.deletionStatus(job);
           card.append(el("strong", "", status.label));
-          for (const [label, done] of [["접근 차단", status.accessRemoved], ["실행 데이터", status.runtimePurged], ["파생 데이터", status.derivedPurged], ["첨부 파일", status.artifactsPurged]]) card.append(el("p", "meta", `${label}: ${done ? "서버 완료 보고" : "완료 보고 전"}`));
+          for (const [label, done] of [["목록과 검색에서 빼기", status.accessRemoved], ["실행 기록 지우기", status.runtimePurged], ["여기서 나온 기억 지우기", status.derivedPurged], ["첨부 파일 지우기", status.artifactsPurged]]) card.append(el("p", "meta", `${label}: ${done ? "끝났어요" : "아직이에요"}`));
           card.append(el("p", "meta", `백업: ${status.backup}`), el("p", "meta", status.externalVerification));
-        } catch (_) { card.append(el("p", "meta", "처리 기록을 읽지 못했어요. 완료로 간주하지 않아요.")); }
+        } catch (_) { card.append(el("p", "meta", "상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.")); }
         nodes.push(card);
       }
       if (owner === identity() && box.isConnected) content.replaceChildren(...(nodes.length ? nodes : [el("p", "meta", "이 앱에서 접수한 삭제 요청 기록이 없어요.")]));
@@ -163,16 +163,17 @@ window.ArkismPrivacy = (ctx) => {
     form.append(label, actions);
     actions.append(find);
     g.append(form, status, deletionHistory());
-    const auditResult = el("p", "pg-hint", "보관소 점검은 읽기 전용이며 외부 백업과 사용자 앱 사본은 별도 확인이 필요해요.");
-    const audit = el("details", "key-adv"); audit.append(el("summary", "", "자세히 · 보관소 점검"));
+    const auditResult = el("p", "pg-hint", "보관 기간이 지난 대화 원문의 조각이 서버에 남았는지 찾아봐요. 지우지는 않아요. 따로 만든 백업과 내려받은 파일은 확인하지 못해요.");
+    const audit = el("details", "key-adv"); audit.append(el("summary", "", "자세히 · 남은 대화 원문 찾기"));
     g.append(audit);
-    audit.append(button("보관소 잔여 점검", "ghost small", null, async event => {
+    audit.append(button("남은 조각 찾아보기", "ghost small", null, async event => {
       const trigger = event.currentTarget; trigger.disabled = true;
       try {
         const result = await request(`/v1/session-archives/storage-audit?${query()}`);
-        auditResult.textContent = result.state === "checked_scope" ? `이 범위의 고아 청크 후보 ${result.orphan_candidates}개. 외부 사본은 별도 확인이 필요해요.`
-          : result.state === "partial" ? `일부만 확인했어요. 고아 청크 후보 ${result.orphan_candidates}개 이상이에요.` : "시간 제한이나 읽기 오류로 점검을 마치지 못했어요. 잔여 데이터가 없다고 확인한 것은 아니에요.";
-      } catch (_) { auditResult.textContent = "점검하지 못했어요. 삭제 완료로 간주하지 않아요."; }
+        const n = result.orphan_candidates;
+        auditResult.textContent = result.state === "checked_scope" ? (n ? `남은 조각이 ${n}개 있어요. 보관 기간이 지난 대화를 정리할 때 함께 지워져요.` : "남은 조각이 없어요. 따로 만든 백업과 내려받은 파일은 확인하지 못해요.")
+          : result.state === "partial" ? `남은 조각이 ${n}개 이상 있어요. 보관 기간이 지난 대화를 정리할 때 함께 지워져요.` : "끝까지 찾아보지 못했어요. 남은 조각이 없다는 뜻은 아니에요. 잠시 뒤 다시 해 주세요.";
+      } catch (e) { auditResult.textContent = `찾아보지 못했어요 (${globalThis.ArkismFailure.words(e)}). 남은 조각이 없다는 뜻은 아니에요.`; }
       finally { trigger.disabled = false; }
     }), auditResult);
     const show = () => {

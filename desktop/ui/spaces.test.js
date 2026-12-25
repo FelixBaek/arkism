@@ -8,6 +8,7 @@ require("./memory-time.js"); // the shared day helpers
 require("./failure.js"); // the shared words of a failed request
 const h = dom.helpers(document);
 require("./spaces.js");
+require("./space-settings.js");
 const S = window.ArkismSpaces;
 
 const manifest = (o) => JSON.stringify({ manifest: { format: "arkism.space", format_version: 1, template: false, sections: [], ...o } });
@@ -23,6 +24,13 @@ test("bundlePreview reads the manifest, the settings keys and the names of rules
   assert.equal(S.bundlePreview(manifest({ format: "other" }), schema).error, "not_bundle");
   assert.equal(S.bundlePreview(manifest({ format_version: 2 }), schema).error, "newer");
   assert.equal(S.bundlePreview(manifest({}), null).template, false, "no schema (an older server): read unchecked");
+});
+
+test("a template's settings are named by the headings of the page, in its order, and a newer key as 그 밖의 설정", () => {
+  assert.deepEqual(S.settingAreas(["recall_quality", "defense_rules", "extraction_mode", "extraction_mission", "memory_language", "recall_budget", "default_reach", "a_newer_key"]),
+    ["기억 뽑기", "막을 내용", "질문에 답하는 방식", "기억 찾기", "그 밖의 설정"]);
+  const own = Object.keys(window.ArkismSpaceSettings.EDIT).filter((k) => S.settingAreas([k])[0] === "그 밖의 설정");
+  assert.deepEqual(own, [], "every setting the page edits has a heading");
 });
 
 test("primaryMoves takes out and re-adds only the aliases in front of the pick", () => {
@@ -86,8 +94,9 @@ test("clone sends the target and the picked parts after asking; a template impor
   await t.press("복제하기");
   assert.match(t.asks[0], /orbit-copy/);
   assert.deepEqual(t.sent.at(-1), ["POST", "/v1/spaces/w/p/clone", { target: { workspace_id: "w", project_id: "orbit-copy" }, parts: ["config", "data"] }]);
-  t.files.push([manifest({ template: true, sections: [{ name: "directives", count: 1 }] }), JSON.stringify({ record: { directive: { title: "리뷰는 파일별로" } } })].join("\n"));
+  t.files.push([manifest({ template: true, sections: [{ name: "directives", count: 1 }] }), JSON.stringify({ config: { extraction_mode: "verbose", mcp_tools: ["recall"] } }), JSON.stringify({ record: { directive: { title: "리뷰는 파일별로" } } })].join("\n"));
   await t.press("템플릿 가져오기");
+  assert.match(t.box.textContent, /들어 있는 설정기억 뽑기 · 에이전트가 쓸 도구/); assert.doesNotMatch(t.box.textContent, /extraction_mode|mcp_tools/);
   assert.match(t.box.textContent, /템플릿 파일이에요/); assert.match(t.box.textContent, /규칙 1/); assert.match(t.box.textContent, /리뷰는 파일별로/);
   await t.press("이 공간에 템플릿으로 넣기");
   assert.deepEqual(t.sent.at(-1).slice(0, 2), ["POST", "/v1/spaces/w/p/import"]);

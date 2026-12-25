@@ -16,7 +16,7 @@ window.ArkismPages = (ctx) => {
   function loadPrefs() {
     let saved = null;
     try { saved = JSON.parse(stored(PREFS_KEY) || "null"); } catch (_) { /* start fresh */ }
-    return { agentsOff: saved?.agentsOff || [], categories: saved?.categories || structuredClone(DEFAULT_CATEGORIES), collectUnused: saved?.collectUnused !== false, comfyUrl: saved?.comfyUrl || "" };
+    return { agentsOff: saved?.agentsOff || [], categories: saved?.categories || structuredClone(DEFAULT_CATEGORIES), collectUnused: saved?.collectUnused !== false, comfyUrl: window.ArkismPreferenceTransfer.comfyAddress(saved?.comfyUrl) || "" };
   }
   const prefs = loadPrefs();
   const savePrefs = () => store(PREFS_KEY, JSON.stringify(prefs));
@@ -95,7 +95,7 @@ window.ArkismPages = (ctx) => {
       if (update.info.newer) {
         setUpdate(`새 버전 ${update.info.latest}이 있어요. 설치하면 앱이 잠깐 닫혔다 다시 열려요.`, "지금 업데이트");
         // Said once per version: the daily check stays quiet after that; the dot on 설정 stays.
-        if (quiet && update.told !== update.info.latest) { update.told = update.info.latest; notice(`Arkism ${update.info.latest} 새 버전이 있어요. 설정 › 정보에서 설치할 수 있어요.`); }
+        if (quiet && update.told !== update.info.latest) { update.told = update.info.latest; notice(`Arkism ${update.info.latest} 새 버전이 있어요. 설정 › 더 보기 › 정보에서 설치할 수 있어요.`); }
       } else setUpdate("최신 버전이에요.", "다시 확인");
     } catch (err) {
       update.busy = false;
@@ -431,8 +431,10 @@ window.ArkismPages = (ctx) => {
       }));
     }
     acts.append(button("API 키로 연결", found.length ? "" : "primary", null, () => models.addProvider((pid) => { selAgent = `provider:${pid}`; }, openAddCLI)));
-    const where = state.mode === "local" ? "이 PC" : "서버";
-    c.append(steps, el("small", "dim", found.length ? `${where}에서 찾은 AI: ${found.map((a) => a.name).join(" · ")}` : `${where}에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요.`), acts);
+    const local = state.mode === "local", names = found.map((a) => a.name).join(" · ");
+    c.append(steps, el("small", "dim", found.length ? (local ? `이 PC에서 찾은 AI: ${names}` : `서버에서 찾은 AI: ${names}`)
+      : local ? "이 PC에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요."
+        : "서버에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요."), acts);
     return [c];
   }
   // A provider row: logo, name, how many keys and models are on; no switch (its models are turned on one by one).
@@ -499,7 +501,7 @@ window.ArkismPages = (ctx) => {
           if (!setup?.skipped.length) throw new Error(setup?.error || "not connected");
           notice(`설정 파일을 고치지 못해 연결하지 못했어요. 형식, 쓰기 권한, 같은 이름의 항목을 확인하고 다시 누르세요: ${setup.skipped.join(", ")}`); fix.disabled = false;
         }
-        catch { notice("기억을 연결하지 못했어요. 설정 › 정보 › 문제 해결에서 고치기를 눌러 보세요."); fix.disabled = false; }
+        catch { notice("기억을 연결하지 못했어요. 설정 › 더 보기 › 정보 › 문제 해결에서 바로 고치기를 눌러 보세요."); fix.disabled = false; }
       });
       memRow.append(fix);
     }
@@ -1042,7 +1044,7 @@ window.ArkismPages = (ctx) => {
       const pick = d().roles?.[role] || {};
       const current = pick.model ? (pick.provider ? globalThis.ArkismModelPick.pickValue({ id: pick.provider, billing: pick.via }, pick.model) : pick.model) : "";
       const sel = el("select", claude ? "mp-assist" : "ag-select");
-      sel.setAttribute("aria-label", `${title} 모델`);
+      sel.setAttribute("aria-label", `${title}: 모델`);
       // The host roles' defaults arrive with the runner's report; until then the server cannot name them.
       sel.append(Object.assign(el("option", "", `서버 기본값 · ${defaultLabel || "아직 확인 안 됨"}`), { value: "" }));
       for (const [v, name] of options) sel.append(Object.assign(el("option", "", name), { value: v }));
@@ -1281,16 +1283,21 @@ window.ArkismPages = (ctx) => {
     cu.type = "url";
     cu.placeholder = "http://127.0.0.1:8188";
     cu.value = prefs.comfyUrl || "";
+    cu.maxLength = 512;
+    const bad = el("p", "pg-hint warn"); bad.setAttribute("role", "alert"); bad.hidden = true;
     cu.addEventListener("change", () => {
-      let url = cu.value.trim();
-      while (url.endsWith("/")) url = url.slice(0, -1); // strips trailing slashes without a backtracking regex
+      const url = window.ArkismPreferenceTransfer.comfyAddress(cu.value);
+      bad.textContent = url === null ? "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요." : "";
+      bad.hidden = url !== null;
+      cu.setAttribute("aria-invalid", String(url === null));
+      if (url === null) return; // the address saved before stays
       prefs.comfyUrl = url;
       savePrefs();
       notice("ComfyUI 주소를 저장했어요.");
     });
     const cf = el("label", "field wide", "주소");
     cf.append(cu);
-    comfy.append(cf);
+    comfy.append(cf, bad);
     // 가져오기: 파일을 고르면 내용을 검사하고, 하나라도 틀리면 아무것도 바꾸지 않는다.
     const currentAccount = async () => {
       const owner = JSON.stringify([state.server, state.token, state.scope]);
@@ -1356,7 +1363,7 @@ window.ArkismPages = (ctx) => {
       try {
         const identity = await verifiedSkillOwner(owner);
         const n = window.ArkismPreferenceTransfer.importSkills(text, identity, owner.read, owner.write);
-        notice(owner.sessionOnly ? "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요." : `스킬 제안 초안 ${n}개를 가져왔어요. 할 일에서 볼 수 있어요.`);
+        notice(owner.sessionOnly ? "스킬 제안을 가져왔어요. 이 브라우저에서 저장할 수 없어 이번 연결에서만 볼 수 있어요." : `스킬 제안 초안 ${n}개를 가져왔어요. 검토에서 볼 수 있어요.`);
       } catch (e) { notice(importError(e)); }
     }));
     if (["arkism.skillSuggest", "arkism.similarDismissed"].some(k => stored(k) !== null)) {
@@ -1373,12 +1380,15 @@ window.ArkismPages = (ctx) => {
     return [...dataGroup(), ctx.privacyGroup(), more("자세히 · 속도 기록", speedGroup())];
   }
   // 속도 기록 (perf.js): the slowest kinds first; 100ms or more is what a person notices as a stall.
+  const SPEED = { "load.all": "목록 모두 불러오기", "load.usage": "사용 기록 불러오기", longtask: "화면이 멈칫한 시간" };
+  const SPEED_SCREEN = { todo: "검토", memories: "기억", skills: "스킬", tools: "플러그인", settings: "설정" };
+  const speedName = (kind) => SPEED[kind] || `${SPEED_SCREEN[kind.split(".")[1]] || "다른 화면"} · ${kind.startsWith("sync.") ? "새로고침" : "화면 그리기"}`;
   function speedGroup() {
     const g = group("속도 기록", "화면을 불러오고 그린 시간이에요. 100ms를 넘으면 느리게 느껴져요.");
     const rows = Object.entries(window.ArkismPerf?.summary() || {}).sort((a, b) => b[1].p95 - a[1].p95).slice(0, 15);
     if (!rows.length) g.append(el("p", "pg-hint", "아직 기록이 없어요."));
     for (const [kind, x] of rows) {
-      g.append(line(kind, `보통 ${x.p50}ms · 느릴 때 ${x.p95}ms · 가장 느림 ${x.max}ms · ${x.n}번${x.size ? ` · 최대 ${x.size}개` : ""}`, el("span", x.p95 >= 100 ? "badge warn" : "badge", `${x.p95}ms`)));
+      g.append(line(speedName(kind), `보통 ${x.p50}ms · 느릴 때 ${x.p95}ms · 가장 느림 ${x.max}ms · ${x.n}번${x.size ? ` · 최대 ${x.size}개` : ""}`, el("span", x.p95 >= 100 ? "badge warn" : "badge", `${x.p95}ms`)));
     }
     if (rows.length) g.append(button("기록 지우기", "", null, () => { window.ArkismPerf.clear(); notice("속도 기록을 지웠어요."); render(false); }));
     return g;
@@ -1440,7 +1450,7 @@ window.ArkismPages = (ctx) => {
     return [g];
   }
 
-  // 진단: arkism doctor. 고치기는 에이전트 다시 연결·실패한 수집 재시도만 한다.
+  // 진단: arkism doctor. 바로 고치기는 에이전트 다시 연결·실패한 수집 재시도만 한다.
   function doctorGroup() {
     if (!tauri) return [];
     const g = group("문제 해결", "연결·에이전트·수집·디스크 상태를 점검하고, 고칠 수 있는 것은 고쳐요.");
@@ -1461,7 +1471,7 @@ window.ArkismPages = (ctx) => {
       busy = false;
     };
     const actions = el("div", "pg-actions");
-    actions.append(button("점검", "", null, run(false)), button("고치기", "", null, run(true)));
+    actions.append(button("점검", "", null, run(false)), button("바로 고치기", "", null, run(true)));
     g.append(out, actions);
     return [g];
   }

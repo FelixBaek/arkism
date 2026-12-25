@@ -16,11 +16,11 @@
   }
   function deletionStatus(job) {
     const d = job?.privacy_deletion || {}, r = d.report || {};
-    const labels = { requested: "삭제 요청 접수", authorized: "처리 허용됨", quarantined: "접근 차단 단계", discovering_impact: "영향 범위 확인 중", purging_runtime: "실행 데이터 정리 중", purging_derived: "파생 데이터 정리 중", waiting_for_retention_or_backup: "백업 보관 기한 대기", verifying: "서버 검증 중", completed: "서버 처리 완료", partial: "일부 처리됨", failed: "처리 실패", held: "보류 중", cancelled: "취소됨" };
-    return { label: labels[d.state] || "처리 상태 미확인", accessRemoved: r.live_access_removed === true,
+    const labels = { requested: "지우기 요청을 받았어요", authorized: "곧 지우기 시작해요", quarantined: "아무도 볼 수 없게 막았고 곧 지워요", discovering_impact: "함께 지울 것을 찾고 있어요", purging_runtime: "실행 기록을 지우고 있어요", purging_derived: "원본과 여기서 나온 기억을 지우고 있어요", waiting_for_retention_or_backup: "서버에서 지웠고 예전 백업이 사라지기를 기다려요", verifying: "다 지워졌는지 확인하고 있어요", completed: "서버에서 다 지웠어요", partial: "아직 남은 것이 있어 다시 지우고 있어요", failed: "끝까지 지우지 못했어요", held: "보관해야 하는 자료라 지우기를 멈췄어요", cancelled: "지우기를 취소했어요" };
+    return { label: labels[d.state] || "상태를 알 수 없어요", accessRemoved: r.live_access_removed === true,
       runtimePurged: r.runtime_purged === true, derivedPurged: r.derived_purged === true, artifactsPurged: r.artifacts_purged === true,
-      backup: r.backup_expiry_pending ? "보관 기한 대기" : r.backup_oldest_retained_at ? "보관 시점 확인 기록 있음" : "확인 기록 없음",
-      externalVerification: "외부 사본 직접 검증은 별도 확인" };
+      backup: r.backup_expiry_pending ? "지우기 전에 만든 백업에 아직 남아 있을 수 있어요" : r.backup_oldest_retained_at ? "지우기 전에 만든 백업은 이제 없어요" : "아직 확인하지 않았어요",
+      externalVerification: "내려받은 파일이나 따로 만든 사본은 여기서 지워지지 않아요." };
   }
   // 기억 관리 › 태그 (GET /v1/tags): "session:" tags record where a memory came from; the server refuses edits to them.
   const SYSTEM_TAG = "session:";
@@ -45,7 +45,7 @@
   // 기억 관리 › 활동 기록 (GET /v1/audit-events): "verb:collection[:detail]" in plain words; anything unknown keeps its code.
   const VERB = { write: "바꿈", create: "만듦", update: "고침", delete: "지움", review: "검토함", read: "읽음", start: "시작함", decide: "결정함", expire: "기한 지나 정리됨", cancel: "취소함", erase: "지움", finish: "끝냄", confirm: "확인함" };
   const THING = { memories: "기억", memory_candidates: "기억 후보", sources: "자료", space_configs: "공간 설정", directives: "규칙", entities: "이름", observations: "관찰",
-    mental_models: "정리 틀", wiki_pages: "위키", webhooks: "웹훅", jobs: "작업", tags: "태그", session_archives: "대화 원문", memory_relations: "기억 연결", crew: "워크플로우", crew_runs: "워크플로우 실행", providers: "모델 연결", skills: "스킬", llm_requests: "모델 호출 기록", audit_events: "활동 기록" };
+    mental_models: "주제 요약", wiki_pages: "위키", webhooks: "웹훅", jobs: "작업", tags: "태그", session_archives: "대화 원문", memory_relations: "기억 연결", crew: "워크플로우", crew_runs: "워크플로우 실행", providers: "모델 연결", skills: "스킬", llm_requests: "모델 호출 기록", audit_events: "활동 기록" };
   function auditLine(e) {
     const [verb, thing = "", ...rest] = String(e?.action || "").split(":");
     const known = VERB[verb] && (!thing || THING[thing]);
@@ -56,7 +56,7 @@
   // 기억 관리 › 모델 호출 (GET /v1/llm-requests): what each server-side call was for
   const OPERATION = { embed: "검색용 색인 만들기", embedding_query: "검색어 색인 만들기", embedding_document: "검색용 색인 만들기", embedding_review: "검토용 색인 만들기", embedding_knowledge: "자료 색인 만들기",
     rerank: "검색 결과 다시 고르기", recall_rerank: "검색 결과 다시 고르기", reflect: "질문에 답하기", wiki_memory_extract: "파일에서 기억 뽑기", wiki_entities: "이름 찾기",
-    wiki_analyse: "위키 내용 살피기", wiki_write: "위키 쓰기", wiki_observation: "관찰 정리 제안", wiki_causal: "원인과 결과 제안", wiki_mental_model: "정리 틀 만들기",
+    wiki_analyse: "위키 내용 살피기", wiki_write: "위키 쓰기", wiki_observation: "관찰 정리 제안", wiki_causal: "원인과 결과 제안", wiki_mental_model: "주제 요약 만들기",
     wiki_file_vision: "그림 읽기", wiki_file_transcribe: "소리 받아쓰기", skill_routing: "스킬 고르기", model_routing: "모델 고르기", skill_draft: "스킬 초안 쓰기", skill_analysis: "스킬 살피기" };
   const opLabel = (op) => OPERATION[op] || "";
   // a call's kind from its operation, for the 하는 일 list and traces filed before the server stored call_kind (llmCallKind in llm_requests.go)

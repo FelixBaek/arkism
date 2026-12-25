@@ -218,7 +218,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       form.append(box, go, more(
         group("찾을 기억", field("얼마나 찾아볼까요", choose("budget", BUDGETS)), field("참고할 기억 수 (1~20)", num("limit", "1", "20")),
           grid(check("fact:memory", "기억"), check("fact:observation", "정리된 관찰")), el("p", "meta", "둘 다 비워 두면 둘 다 봐요."),
-          ...tagFields(), check("nomodels", "생각 정리(정신 모델)는 보지 않기"), skipTopics()),
+          ...tagFields(), check("nomodels", "주제 요약은 보지 않기"), skipTopics()),
         group("답하는 방법", field("AI가 더 찾아볼 수 있는 횟수 (1~8, 1이면 처음 찾은 기억만 봐요)", num("iterations", "1", "8")),
           field("답 길이 한도 (64~4096 토큰)", num("tokens", "64", "4096")), field("이번 질문의 목표", opt(goal, "mission")),
           el("p", "meta", "이번 질문의 성향 (1 낮음 ~ 5 높음, 비워 두면 공간 설정을 따라요)"),
@@ -243,7 +243,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   // 이것만 빼고 보기: exclude_mental_model_ids, picked from the space's topics (read once per form).
   function skipTopics() {
     const box = grid(...topics.map((m) => check(`skip:${m.id}`, m.title || m.query || m.id)));
-    const wrap = el("div"); wrap.append(el("p", "meta", "읽지 않을 생각 정리"), box);
+    const wrap = el("div"); wrap.append(el("p", "meta", "읽지 않을 주제 요약"), box);
     if (!topics.length) {
       wrap.hidden = true;
       const owner = identity();
@@ -298,7 +298,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     return callout("답을 받지 못했어요", "잠시 뒤 다시 물어봐 주세요.");
   }
   // One step the model took before answering: what it looked for, and what came back.
-  const TOOLS = { recall: "기억 다시 찾기", observations: "정리된 관찰 찾기", mental_models: "생각 정리 읽기", entity: "이름으로 찾기", expand: "이어진 기억 펼치기" };
+  const TOOLS = { recall: "기억 다시 찾기", observations: "정리된 관찰 찾기", mental_models: "주제 요약 읽기", entity: "이름으로 찾기", expand: "이어진 기억 펼치기" };
   const TOOL_ERRORS = { unknown_tool: "없는 방법이라 건너뛰었어요", invalid_arguments: "요청이 맞지 않아 건너뛰었어요", denied: "권한이 없어 건너뛰었어요" };
   function toolStep(step) {
     const li = el("li", "insight-step"), args = isGroup(step.args) ? step.args : {};
@@ -421,7 +421,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
       const label = cited.has(r.id) ? "답변에 인용됨" : "답변에 인용되지 않음";
       list.append(memoryLink(r.id, undefined, answer.prompt ? "" : label));
     }
-    const tabs = [["all", "전체", got.length], ...kinds.map((k) => [k, k === "observation" ? "정리된 관찰" : k === "mental_model" ? "생각 정리" : ctx.kindLabel(k) || "기타", got.filter((r) => String(r.kind || "") === k).length])];
+    const tabs = [["all", "전체", got.length], ...kinds.map((k) => [k, k === "observation" ? "정리된 관찰" : k === "mental_model" ? "주제 요약" : ctx.kindLabel(k) || "기타", got.filter((r) => String(r.kind || "") === k).length])];
     const files = shown.flatMap((r) => (Array.isArray(r.attachments) ? r.attachments : []));
     return [el("h3", "insight-head", "찾아본 기억"), seg(tabs, evidence, (k) => { evidence = k; paintAsk(); }), list,
       ...(files.length ? [el("h3", "insight-head", "보관된 원본 파일"), attachments(files)] : []),
