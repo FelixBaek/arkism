@@ -413,6 +413,28 @@ func (f *fakeRepo) rows(col string) []Record {
 // ClaimJob leases one runnable job. Retry backoff is not modelled: the fake
 // only has to prove lease exclusivity and revision binding.
 func (f *fakeRepo) ClaimJob(_ context.Context, now time.Time, lease time.Duration) (Record, error) {
+	return f.claim(now, lease, func(job Record) bool {
+		switch job.Kind {
+		case "embedding", autoDeriveJobKind, deriveScheduleKind, localPreviewKind, captureMergeGateKind, approvedEntitiesJobKind,
+			sourceMemoryErasureKind, sourceRecordErasureKind, sourceSkillErasureKind, sourceRelationErasureKind, sourceMemoryDependentsErasureKind:
+			return true
+		}
+		return isMemoryErasureKind(job.Kind)
+	})
+}
+
+// ClaimWebhookDelivery leases one delivery whose receiver is not busy.
+func (f *fakeRepo) ClaimWebhookDelivery(_ context.Context, now time.Time, lease time.Duration, busy []string) (Record, error) {
+	return f.claim(now, lease, func(job Record) bool {
+		if job.Kind != webhookDeliveryKind {
+			return false
+		}
+		hook, ok := f.store[colWebhooks][recKey(job.Scope, job.WebhookDelivery.WebhookID)]
+		return !ok || !slices.Contains(busy, webhookReceiver(hook.Webhook.URL))
+	})
+}
+
+func (f *fakeRepo) claim(now time.Time, lease time.Duration, takes func(Record) bool) (Record, error) {
 	if lease <= 0 {
 		return Record{}, ErrInvalid
 	}
@@ -421,7 +443,7 @@ func (f *fakeRepo) ClaimJob(_ context.Context, now time.Time, lease time.Duratio
 	for _, job := range f.rowsLocked("jobs") {
 		runnable := job.Status == JobStatusPending || job.Status == JobStatusRetry ||
 			(job.Status == JobStatusRunning && !job.LeaseUntil.After(now))
-		if (job.Kind != "embedding" && job.Kind != webhookDeliveryKind && job.Kind != autoDeriveJobKind && job.Kind != deriveScheduleKind && job.Kind != localPreviewKind && job.Kind != captureMergeGateKind && job.Kind != approvedEntitiesJobKind && job.Kind != sourceMemoryErasureKind && job.Kind != sourceRecordErasureKind && job.Kind != sourceSkillErasureKind && job.Kind != sourceRelationErasureKind && job.Kind != sourceMemoryDependentsErasureKind && !isMemoryErasureKind(job.Kind)) || !runnable {
+		if !runnable || !takes(job) {
 			continue
 		}
 		job.Status = JobStatusRunning

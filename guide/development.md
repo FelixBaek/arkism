@@ -483,7 +483,7 @@ which fill the same fields.
 | `OperationHook` | `BeforeOperation(ctx, actor, op, input) error` and `AfterOperation(ctx, actor, op, input, result, err)` | Around capture, recall, reflect, consolidate and mental model refresh and update (`Op*` names), after authorization and the built-in input checks | `BeforeOperation`: the operation answers 400 (`ErrInvalid` and `ErrExtensionRefused`); `AfterOperation` only observes |
 | `TenantHook` | `CheckTenant(ctx, actor, action) error` | After every allowed authorization decision | The action is denied (403) |
 | `Endpoints` | `ExtensionEndpoints` | Serves extension routes and MCP tools under Arkism's authorization | A failure answers 503 |
-| `JobHook` | `BeforeJob(ctx, job Record) error` | After the worker claims an embedding or webhook job. Erasure jobs skip it | The attempt fails and the job is retried later |
+| `JobHook` | `BeforeJob(ctx, job Record) error` | After the worker claims an embedding or webhook job, several at once: webhooks are sent beside the other jobs. Erasure jobs skip it | The attempt fails and the job is retried later |
 | `ApproveHook` | `AfterApprove(ctx, Record)` | After a candidate approval is committed | None: it only observes; a panic is logged and contained |
 | `RequestHook` | `BeforeRequest(*http.Request) error` | Before routing and authorization of every HTTP request; it gets a copy without a readable body | The request answers 403 (`ErrDenied` and `ErrExtensionRefused`) |
 

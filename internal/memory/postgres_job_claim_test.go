@@ -26,7 +26,7 @@ func TestPostgresJobClaimPriorityAndEligibility(t *testing.T) {
 	oldest, old, future := now.Add(-2*time.Hour), now.Add(-time.Hour), now.Add(time.Hour)
 	queueTestJob(t, p, "outside", "memory_evaluation", JobStatusPending, &oldest, time.Time{})
 	// Lease order is deliberately opposite to run_at priority.
-	queueTestJob(t, p, "running-old", webhookDeliveryKind, JobStatusRunning, &oldest, now.Add(-time.Second))
+	queueTestJob(t, p, "running-old", dreamJobKind, JobStatusRunning, &oldest, now.Add(-time.Second))
 	queueTestJob(t, p, "a-pending", "embedding", JobStatusPending, &old, time.Time{})
 	queueTestJob(t, p, "b-retry", captureMergeGateKind, JobStatusRetry, &old, time.Time{})
 	queueTestJob(t, p, "c-running", autoDeriveJobKind, JobStatusRunning, &old, now.Add(-time.Hour))

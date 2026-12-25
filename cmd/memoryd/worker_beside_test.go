@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/FelixBaek/arkism/internal/memory"
 )
 
 // waitFor polls until ok or fails after five seconds.
@@ -81,7 +83,7 @@ func TestRecoveryWorkerRunsNothingBesideItsRounds(t *testing.T) {
 	if n := len((&daemonWorkerStep{recovery: true}).beside()); n != 0 {
 		t.Fatalf("%d jobs beside a recovery worker", n)
 	}
-	if len((&daemonWorkerStep{}).beside()) == 0 {
-		t.Fatal("no wiki builds in an ordinary worker")
+	if n := len((&daemonWorkerStep{}).beside()); n != 1+memory.WebhookLanes {
+		t.Fatalf("%d jobs beside an ordinary worker, want the wiki builds and the webhook lanes", n)
 	}
 }

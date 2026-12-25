@@ -794,6 +794,8 @@ wiki. What a person approves and how is described in
     their events; subscribe to the new ones to receive them. Changing a
     webhook's URL to another scheme, host or port drops its sealed headers and
     query values unless the same update sends them again.
+    The worker sends deliveries beside its other jobs, up to four at once and
+    one at a time to each receiver, so a slow receiver delays only its own.
 20. **Wiki folders and query pages.** `PATCH /v1/wiki/folders` renames or
     moves a folder with everything in it, `DELETE /v1/wiki/folders` deletes an
     empty folder (or, with `recursive=true`, its pages too), and `DELETE

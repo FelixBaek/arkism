@@ -1021,6 +1021,11 @@ func (s *Service) WorkOnce(ctx context.Context, workerToken string) (result erro
 	if e != nil {
 		return e
 	}
+	return s.workClaimed(ctx, workerToken, job)
+}
+
+// workClaimed runs a job this worker holds the lease of and settles it, after a panic too.
+func (s *Service) workClaimed(ctx context.Context, workerToken string, job Record) (result error) {
 	defer func(start time.Time) { observeOperation(job.Kind, result, time.Since(start)) }(time.Now())
 	success := false
 	handled := false
@@ -1043,12 +1048,12 @@ func (s *Service) WorkOnce(ctx context.Context, workerToken string) (result erro
 	if job.Attempts > maxJobAttempts {
 		return ErrUnavailable
 	}
-	success, handled, e = s.runClaimedJob(ctx, workerToken, &job)
-	return e
+	success, handled, result = s.runClaimedJob(ctx, workerToken, &job)
+	return result
 }
 
 // runClaimedJob runs one claimed job by kind. success and handled tell
-// WorkOnce's deferred FinishJob how to settle the claim.
+// workClaimed's deferred FinishJob how to settle the claim.
 func (s *Service) runClaimedJob(ctx context.Context, workerToken string, job *Record) (success, handled bool, e error) {
 	if sourceErasureJob(job.Kind) {
 		e := s.eraseSourceMemories(ctx, workerToken, *job)

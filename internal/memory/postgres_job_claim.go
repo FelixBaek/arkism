@@ -58,8 +58,9 @@ func checkJobClaimPriority(current, snapshot *time.Time) error {
 // waiting jobs, and expired leases. Merge Append can stop at the first unlocked
 // job without sorting the queue or visiting unrelated kinds. Branches must not
 // LIMIT or lock their heads: a locked head must not hide the next job, and losing
-// candidates must remain available to other workers.
-func claimJobSelectSQL(kindCount int) string {
+// candidates must remain available to other workers. A condition (" AND ...")
+// on the job leaves out rows that this caller must not take now.
+func claimJobSelectSQL(kindCount int, conditions ...string) string {
 	branches := make([]string, 0, kindCount*3)
 	for i := 1; i <= kindCount; i++ {
 		for _, state := range []string{
@@ -84,7 +85,7 @@ job.revision,job.kind,job.status,job.attempts,job.payload,job.run_at
 FROM memory_records AS job
 WHERE job.collection='jobs' AND job.id=ready.id AND job.kind=ANY($1::text[]) AND
 ((job.status IN ('pending','retry') AND (job.run_at IS NULL OR job.run_at<=$2))
- OR (job.status='running' AND job.lease_until<=$2))
+ OR (job.status='running' AND job.lease_until<=$2))` + strings.Join(conditions, "") + `
 FOR UPDATE OF job SKIP LOCKED
 ) AS claimed ON true
 ORDER BY ready.run_at ASC NULLS LAST,ready.id LIMIT 1`
