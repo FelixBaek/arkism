@@ -230,6 +230,35 @@ func (s *Service) MemoryUsageSummary(ctx context.Context, token string, scope Sc
 	return out, nil
 }
 
+// MemoryUsageLevels is MemoryUsageSummary over every level whose active memories a person's lists show together.
+func (s *Service) MemoryUsageLevels(ctx context.Context, token string, scope Scope) (UsageSummaryPage, error) {
+	if _, e := s.authorize(ctx, token, "read:usage", scope, "", ""); e != nil {
+		return UsageSummaryPage{}, e
+	}
+	levels, e := s.personLevels(ctx, scope, colMemories, statusActive)
+	if e != nil {
+		return UsageSummaryPage{}, e
+	}
+	return s.memoryUsageLevels(ctx, token, scope, levels)
+}
+
+func (s *Service) memoryUsageLevels(ctx context.Context, token string, scope Scope, levels []Scope) (UsageSummaryPage, error) {
+	var out UsageSummaryPage
+	err := eachPersonLevel(scope, levels, func(level Scope) error {
+		page, err := s.MemoryUsageSummary(ctx, token, level)
+		if err != nil {
+			return err
+		}
+		page.Items = append(out.Items, page.Items...)
+		out = page
+		return nil
+	})
+	if err != nil {
+		return UsageSummaryPage{}, err
+	}
+	return out, nil
+}
+
 // scopeOnlyAuthorizer is an Authorizer whose decision never depends on the resource id or content.
 type scopeOnlyAuthorizer interface{ ScopeOnly() bool }
 

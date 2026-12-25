@@ -6962,7 +6962,7 @@
     "/v1/capabilities": {
       "get": {
         "summary": "Advisory UI capability probe (screen visibility)",
-        "description": "Probes the same policy path as every other request for the UI action catalog (read:sources, read:memories, read:artifacts, review:memory_candidates, transition:memory_candidates, write:memory_candidates, transition:memories, delete:memories, delete:sources, delete:spaces, search:memories, context:read) within one exact scope. The answer is advisory: every real action is still authorized at request time and can still be refused. An action the token does not hold is false; a token that holds none of them is refused with 403. Actions the service refuses for non-human principals are reported false regardless of policy allowance. Any provider failure fails the whole answer with 503 (fail-closed); the response never carries a partial allow list. Identity (principal_id, role) is included only from verified decisions. assist_request_lookup=true advertises optional client request IDs and own completed-receipt lookup; it grants no action. One connect runs the probe once; repeated connects repeat the probes.",
+        "description": "Probes the same policy path as every other request for the UI action catalog (read:sources, read:memories, read:artifacts, review:memory_candidates, transition:memory_candidates, write:memory_candidates, transition:memories, delete:memories, delete:sources, delete:spaces, search:memories, context:read) within one exact scope. The answer is advisory: every real action is still authorized at request time and can still be refused. An action the token does not hold is false; a token that holds none of them is refused with 403. Actions the service refuses for non-human principals are reported false regardless of policy allowance. Any provider failure fails the whole answer with 503 (fail-closed); the response never carries a partial allow list. Identity (principal_id, role) is included only from verified decisions. assist_request_lookup=true advertises optional client request IDs and own completed-receipt lookup; it grants no action. record_levels=true advertises the levels option of the memory, review and usage lists. One connect runs the probe once; repeated connects repeat the probes.",
         "parameters": [
           { "name": "workspace_id", "in": "query", "required": true, "schema": { "type": "string" } },
           { "name": "project_id", "in": "query", "required": true, "schema": { "type": "string" } },
@@ -10240,7 +10240,7 @@
         "operationId": "getV1SpacesExportsByJob"}},
     "/v1/spaces/exports/{job}/download": {"get": {"summary": "Download a finished export bundle (read:memories with a transfer grant)", "description": "application/x-ndjson, streamed fresh from the store with the caller's role (no size cap, no Content-Length). Available for 24 hours. A record erased or made ineligible since the export is left out and counted in the trailer's skipped. Format version 3: the manifest line, the body lines, then a trailer {end: {sha256 of every body line, sections, skipped}}; a transfer cut short has no trailer and import refuses it. A line names the level its record came from in user_id and agent_id (neither: the level everyone in the project shares), and the manifest names the exporter in exported_by. A server that knows only versions 1 and 2 refuses this version. Model-call traces carry no prompt or answer text.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The bundle, one JSON object per line"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesExportsByJobDownload"}},
-    "/v1/spaces/imports/{job}": {"get": {"summary": "An import job's state and report {imported, candidates, directives, mental_models, approved, merged, rejected, config, skipped} (read:memories)", "description": "Scope is the space the job was started in. A failed job keeps the report of what it had stored; the same import again adds only the rest.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+    "/v1/spaces/imports/{job}": {"get": {"summary": "An import job's state and report {imported, candidates, others, directives, mental_models, approved, merged, rejected, config, skipped} (read:memories)", "description": "Scope is the space the job was started in. A failed job keeps the report of what it had stored; the same import again adds only the rest.", "parameters": [{"name": "job", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "The job"}, "404": {"description": "not_found"}, "401": {"description": "Missing bearer credentials.", "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer realm=\"arkism\""}}, "X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         "operationId": "getV1SpacesImportsByJob"}},
     "/v1/spaces/{workspace}/{project}/aliases": {
       "post": {
@@ -10439,7 +10439,7 @@
     "/v1/spaces/{workspace}/{project}/import": {
       "post": {
         "summary": "Import a bundle into a space (human principals only)",
-        "description": "Body {bundle, import_as candidate|approved, as_template, document_conflict replace|skip|new_id} (JSON, up to 8 MB) or {default_template: true, import_as} to import the server's default template (404 when none is set). With Content-Type application/x-ndjson, or raw=true in the query for a client that cannot set it, the body is the bundle itself, up to 1 GiB, spooled to a temp file, with import_as, as_template=true and document_conflict in the query. document_conflict says what a bundle document does when the importer already has one of the same name: replace (default) brings it up to the bundle's text, skip leaves it (skipped exists), new_id stores a copy beside it. Format versions 1, 2 and 3 import. A bundle whose sha256 does not match (or a bundle of version 2 or later without its trailer) is refused before any job starts. Each line goes back to its level: a shared line (and every record of a version 1 or 2 bundle) to the shared level, a line of the exporter's own to the importing person's own level, and another person's line to that person, which only an administrator of this space may do (otherwise skipped other_user). Observations arrive as memory candidates. Entity lines merge into the space's entities by name (missing aliases are added and a concept entity takes the bundle's type) or become new confirmed entities; a name a person deleted in the target stays deleted (skipped deleted_here) and label entities come back from the label settings (skipped label). History lines in an uploaded bundle are never written (skipped history_archive_only). as_template=true takes only the settings and definitions of any bundle, under the template rule below. Memories arrive as candidates through the capture checks, carrying the bundle id and original ids; import_as=approved approves only records approved in the bundle. Directives arrive switched off (inactive) until a person turns them on; import_as=approved keeps those that were active in the bundle active. A directive or mental model the space already has (a rule with the same title and text, a mental model with the same title and query) is left as it is and counted in merged. The report counts what was added in imported, of which candidates, directives and mental_models. report.rejected counts memories that were not taken and report.rejected_reasons says why ({section, reason, count}, e.g. secret_detected; a person's own import does not use up the daily limit of generated candidates). Importing the same bundle again changes nothing. Settings apply only to a space without its own, without aliases. A template bundle (exported with template=true: settings, directives and mental model definitions, no memories) goes only into a space without stored settings; otherwise 409 revision_conflict.",
+        "description": "Body {bundle, import_as candidate|approved, as_template, document_conflict replace|skip|new_id} (JSON, up to 8 MB) or {default_template: true, import_as} to import the server's default template (404 when none is set). With Content-Type application/x-ndjson, or raw=true in the query for a client that cannot set it, the body is the bundle itself, up to 1 GiB, spooled to a temp file, with import_as, as_template=true and document_conflict in the query. document_conflict says what a bundle document does when the importer already has one of the same name: replace (default) brings it up to the bundle's text, skip leaves it (skipped exists), new_id stores a copy beside it. Format versions 1, 2 and 3 import. A bundle whose sha256 does not match (or a bundle of version 2 or later without its trailer) is refused before any job starts. Each line goes back to its level: a shared line (and every record of a version 1 or 2 bundle) to the shared level, a line of the exporter's own to the importing person's own level, and another person's line to that person, which only an administrator of this space may do (otherwise skipped other_user). Observations arrive as memory candidates. Entity lines merge into the space's entities by name (missing aliases are added and a concept entity takes the bundle's type) or become new confirmed entities; a name a person deleted in the target stays deleted (skipped deleted_here) and label entities come back from the label settings (skipped label). History lines in an uploaded bundle are never written (skipped history_archive_only). as_template=true takes only the settings and definitions of any bundle, under the template rule below. Memories arrive as candidates through the capture checks, carrying the bundle id and original ids; import_as=approved approves only records approved in the bundle. Directives arrive switched off (inactive) until a person turns them on; import_as=approved keeps those that were active in the bundle active. A directive or mental model the space already has (a rule with the same title and text, a mental model with the same title and query) is left as it is and counted in merged. The report counts what was added in imported, of which candidates, directives and mental_models; others is the part of candidates that belongs to other people, who review it themselves. report.rejected counts memories that were not taken and report.rejected_reasons says why ({section, reason, count}, e.g. secret_detected; a person's own import does not use up the daily limit of generated candidates). Importing the same bundle again changes nothing. Settings apply only to a space without its own, without aliases. A template bundle (exported with template=true: settings, directives and mental model definitions, no memories) goes only into a space without stored settings; otherwise 409 revision_conflict.",
         "parameters": [
           {
             "name": "workspace",
@@ -16281,7 +16281,7 @@
     "/v1/memory_candidates": {
       "get": {
         "summary": "Human candidate review queue",
-        "description": "Requires review:memory_candidates (approve authority plus candidate read access) on exact scope and every fetched record, including lookahead. Scope user_id/agent_id default to empty, never wildcard. Unknown or repeated query parameters are invalid. created_from inclusive, created_to exclusive, UTC millisecond precision. Cursor binds scope and filters; page size may change. Each page reauthorizes and is not a frozen snapshot. group=true is not implemented. Source problems remain visible for review; this endpoint grants no approval and is not answer context. Policy or audit failure fails closed. List authorization does not grant transition:memory_candidates; configure decision permission separately.",
+        "description": "Requires review:memory_candidates (approve authority plus candidate read access) on exact scope and every fetched record, including lookahead. Scope user_id/agent_id default to empty, never wildcard. Unknown or repeated query parameters are invalid. created_from inclusive, created_to exclusive, UTC millisecond precision. Cursor binds scope and filters; page size may change. levels=true lists the exact scope first and then one level after another, each in the same order. Each page reauthorizes and is not a frozen snapshot. group=true is not implemented. Source problems remain visible for review; this endpoint grants no approval and is not answer context. Policy or audit failure fails closed. List authorization does not grant transition:memory_candidates; configure decision permission separately.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -16400,6 +16400,16 @@
             "schema": {
               "type": "boolean",
               "const": false,
+              "default": false
+            }
+          },
+          {
+            "name": "levels",
+            "in": "query",
+            "required": false,
+            "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Every item names its own scope; send that scope with any change to it. Supported when capabilities.record_levels is true.",
+            "schema": {
+              "type": "boolean",
               "default": false
             }
           }
@@ -17921,6 +17931,16 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "levels",
+            "in": "query",
+            "required": false,
+            "description": "Also count at the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Supported when capabilities.record_levels is true.",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -37313,6 +37333,11 @@
                   },
                   {
                     "properties": {
+                      "levels": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Every item names its own scope; send that scope with any change to it. Supported when capabilities.record_levels is true."
+                      },
                       "limit": {
                         "type": "integer",
                         "minimum": 0,
@@ -37562,6 +37587,11 @@
                   },
                   {
                     "properties": {
+                      "levels": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Every item names its own scope; send that scope with any change to it. Supported when capabilities.record_levels is true."
+                      },
                       "limit": {
                         "type": "integer",
                         "minimum": 0,
@@ -58079,7 +58109,11 @@
           "principal_id": {"type": "string"}, "role": {"type": "string"},
           "actions": {"type": "object", "additionalProperties": {"type": "boolean"}},
           "advisory": {"type": "boolean"},
-          "assist_request_lookup": {"type": "boolean", "description": "Optional protocol support flag, not authorization; older servers omit it."}
+          "assist_request_lookup": {"type": "boolean", "description": "Optional protocol support flag, not authorization; older servers omit it."},
+          "record_levels": {
+            "type": "boolean",
+            "description": "Optional protocol support flag, not authorization; older servers omit it."
+          }
         }
       },
       "TacitEdge": {
@@ -58274,6 +58308,11 @@
           "cursor": {
             "type": "string",
             "maxLength": 2048
+          },
+          "levels": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents, one level after another. Every item then names its scope. Supported when capabilities.record_levels is true."
           }
         }
       },
@@ -58319,6 +58358,9 @@
           "current_revision": {
             "type": "integer",
             "minimum": 1
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
           }
         }
       },
@@ -81499,6 +81541,10 @@
           "saved_from": {
             "type": "string",
             "description": "memories and candidates only: records saved from this agent id or app name (case-insensitive)"
+          },
+          "levels": {
+            "type": "boolean",
+            "description": "memories and candidates only: also the shared level of the project and the levels of the scope user's agents; each item names its own scope"
           }
         },
         "additionalProperties": false,

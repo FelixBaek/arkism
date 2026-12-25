@@ -170,6 +170,7 @@
     // An imported rule stays off until a person turns it on; the screen says so and leads there.
     const rulesOff = (r) => (r.directives ? [`새 규칙 ${r.directives}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.`] : []);
     const candidates = (r) => r.candidates ?? r.imported ?? 0; // a server before this count sends only the total
+    const others = (r) => (r.others ? [`이 중 ${r.others}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.`] : []);
     const toReview = (r) => [...(candidates(r) ? [["후보 확인하러 가기", () => go("todo", "new")]] : []), ...(r.directives ? [["규칙 보러 가기", () => go("memories", "rules")]] : [])];
     const importSpace = async () => {
       const bundle = await pickBundle(false);
@@ -180,7 +181,7 @@
         show("가져오는 중…");
         const job = await spaceJob("imports", await sendBundle(bundle, { import_as: "candidate", document_conflict: S.conflict }));
         const r = job.report || {}, left = leftOut(r.skipped, r);
-        show([`후보 ${candidates(r)}개를 가져왔어요. 이미 있는 것 ${r.merged || 0}개는 건너뛰었어요.`, ...(left.length ? [`받지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r)].join("\n"), false, toReview(r));
+        show([`후보 ${candidates(r)}개를 가져왔어요. 이미 있는 것 ${r.merged || 0}개는 건너뛰었어요.`, ...others(r), ...(left.length ? [`받지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r)].join("\n"), false, toReview(r));
       });
     };
     // 템플릿 가져오기: pick any bundle, see what it holds, then take only its settings and definitions (as_template)
@@ -351,7 +352,7 @@
       show("복제하는 중…");
       const job = await spaceJob("exports", await request(`${spacePath()}/clone`, { method: "POST", body: JSON.stringify({ target: { workspace_id: state.scope.workspace_id, project_id: target }, parts }) }));
       const r = job.report || {}, left = leftOut([...(job.manifest?.skipped || []), ...(r.skipped || [])], r);
-      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간을 열고 검토에서 저장해 주세요.`, ...(left.length ? [`복제하지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r),
+      show([`‘${target}’에 후보 ${candidates(r)}개를 넣었어요. 그 공간을 열고 검토에서 저장해 주세요.`, ...others(r), ...(left.length ? [`복제하지 않은 것: ${left.join(" · ")}`] : []), ...rulesOff(r),
         ...(job.new_target ? ["새 공간은 지금 이 계정만 쓸 수 있어요. 다른 사람과 에이전트에게는 서버 관리자가 권한을 줘야 해요."] : [])].join("\n"), false, [["복제한 공간 열기", () => useSpace(target)]]);
       void reload();
     }, "copy", COPY);

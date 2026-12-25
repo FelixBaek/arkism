@@ -124,11 +124,12 @@ test("clone sends the target and the picked parts after asking; a template impor
 });
 
 test("an import says which rules arrived switched off and leads to them, apart from the candidates", async () => {
-  const t = setup({ revision: 0, report: { imported: 5, candidates: 2, directives: 3, mental_models: 0, merged: 1, rejected: 0, skipped: [] } }); await dom.flush(); await dom.flush();
+  const t = setup({ revision: 0, report: { imported: 5, candidates: 2, others: 1, directives: 3, mental_models: 0, merged: 1, rejected: 0, skipped: [] } }); await dom.flush(); await dom.flush();
   t.files.push(manifest({ sections: [{ name: "directives", count: 3 }] }));
   await t.press("기억 가져오기");
   assert.match(t.asks[0], /기억은 검토에 올라가고, 규칙은 꺼진 채로/);
   assert.match(t.box.textContent, /후보 2개를 가져왔어요\. 이미 있는 것 1개는/); assert.match(t.box.textContent, /새 규칙 3개는 꺼 두었어요/);
+  assert.match(t.box.textContent, /이 중 1개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요/);
   await t.press("후보 확인하러 가기"); await t.press("규칙 보러 가기");
   assert.deepEqual(t.went, [["todo", "new"], ["memories", "rules"]]);
   const only = setup({ revision: 0, report: { imported: 1, candidates: 0, directives: 1 } }); await dom.flush(); await dom.flush();
@@ -306,14 +307,14 @@ test("a bundle over 8 MB goes as the body itself; the limit and the server's ref
 });
 
 test("an import and a copy say what they left out, and one that stopped says how far it got", async () => {
-  const report = { imported: 5, candidates: 5, merged: 0, rejected: 1, skipped: [{ section: "memories", reason: "other_user", count: 2 }] };
+  const report = { imported: 5, candidates: 5, others: 4, merged: 0, rejected: 1, skipped: [{ section: "memories", reason: "other_user", count: 2 }] };
   const t = setup({ revision: 0, report, job: { manifest: { skipped: [{ section: "memories", reason: "privacy_excluded", count: 3 }] } } }); await dom.flush(); await dom.flush();
   t.files.push(manifest({})); await t.press("기억 가져오기");
   assert.match(t.box.textContent, /받지 않은 것: 다른 사람의 것 2개 · 안전 검사에 걸린 것 1개/);
   const input = t.box.querySelectorAll("input").find((n) => n.getAttribute("aria-label") === "새 프로젝트 이름");
   input.value = "orbit-copy"; input.dispatchEvent(new dom.Event("input"));
   await t.press("복제하기");
-  assert.match(t.box.textContent, /복제하지 않은 것: 비공개로 표시한 것 3개 · 다른 사람의 것 2개 · 안전 검사에 걸린 것 1개/);
+  assert.match(t.box.textContent, /검토에서 저장해 주세요\.\s이 중 4개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요\.\s복제하지 않은 것: 비공개로 표시한 것 3개 · 다른 사람의 것 2개 · 안전 검사에 걸린 것 1개/);
   const stopped = setup({ revision: 0, failed: { error: "dependency_unavailable", report: { imported: 40, merged: 10 } } }); await dom.flush(); await dom.flush();
   stopped.files.push(manifest({})); await stopped.press("기억 가져오기");
   assert.match(stopped.box.textContent, /지금까지 50개를 넣고 멈췄어요\. 같은 일을 다시 하면 남은 것만/);

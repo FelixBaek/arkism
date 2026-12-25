@@ -3,6 +3,8 @@ package memory
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // SpaceCounts counts the records of every level the caller reaches, per collection, for up to
@@ -61,6 +63,33 @@ func (p *Postgres) SpaceAliasOwners(ctx context.Context, workspace, alias string
 	return out, pgErr(rows.Err())
 }
 
+// PersonLevels lists the shared level of a project and the levels of the scope's user, as far as they hold a row of the
+// collection in one of the statuses (nil: any), ordered, at most limit.
+func (p *Postgres) PersonLevels(ctx context.Context, scope Scope, collection string, statuses []string, limit int) ([]Scope, error) {
+	if !validScope(scope) || collection == "" || limit < 1 {
+		return nil, ErrInvalid
+	}
+	rows, err := p.q().Query(ctx, `SELECT DISTINCT user_id, agent_id FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id IN ('',$4) AND ($5::text[] IS NULL OR status=ANY($5)) ORDER BY 1,2 LIMIT $6`,
+		collection, scope.WorkspaceID, scope.ProjectID, scope.UserID, statuses, limit)
+	if err != nil {
+		return nil, pgErr(err)
+	}
+	return scanLevels(rows, scope)
+}
+
+func scanLevels(rows pgx.Rows, space Scope) ([]Scope, error) {
+	defer rows.Close()
+	out := []Scope{}
+	for rows.Next() {
+		level := Scope{WorkspaceID: space.WorkspaceID, ProjectID: space.ProjectID}
+		if err := rows.Scan(&level.UserID, &level.AgentID); err != nil {
+			return nil, ErrUnavailable
+		}
+		out = append(out, level)
+	}
+	return out, pgErr(rows.Err())
+}
+
 // SpaceSubScopes lists the scopes of one space holding rows of the collections (nil: any), ordered, at most limit.
 // Named entities have a table of their own; the name "entities" asks for the scopes that hold one.
 func (p *Postgres) SpaceSubScopes(ctx context.Context, space Scope, collections []string, limit int) ([]Scope, error) {
@@ -73,14 +102,5 @@ ORDER BY 1,2 LIMIT $4`, space.WorkspaceID, space.ProjectID, collections, limit)
 	if err != nil {
 		return nil, pgErr(err)
 	}
-	defer rows.Close()
-	out := []Scope{}
-	for rows.Next() {
-		sub := Scope{WorkspaceID: space.WorkspaceID, ProjectID: space.ProjectID}
-		if err := rows.Scan(&sub.UserID, &sub.AgentID); err != nil {
-			return nil, ErrUnavailable
-		}
-		out = append(out, sub)
-	}
-	return out, pgErr(rows.Err())
+	return scanLevels(rows, space)
 }

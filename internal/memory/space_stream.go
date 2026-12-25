@@ -464,7 +464,11 @@ func (imp *spaceImporter) flush(ctx context.Context) error {
 	if imp.chunks == nil {
 		imp.chunks = map[Scope]int{}
 	}
+	before := imp.report.Candidates
 	err := imp.s.importSpaceChunk(ctx, imp.token, imp.at, imp.m, imp.chunks[imp.at], imp.claims, imp.origin, imp.approved, &imp.report)
+	if imp.at.UserID != "" && imp.at.UserID != imp.d.PrincipalID {
+		imp.report.Others += imp.report.Candidates - before
+	}
 	imp.chunks[imp.at]++
 	imp.claims, imp.origin = imp.claims[:0], imp.origin[:0]
 	return err

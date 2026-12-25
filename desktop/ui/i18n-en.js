@@ -8022,3 +8022,11 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0} 열기": "Open {0}",
   "API 키 {0}개는 새로 만들어야 해요.": "{0} API keys have to be created again.",
   "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} connected apps have to be connected again." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "모두가 함께 쓰는 기억": "Shared by everyone",
+  "내 에이전트는 이 기억을 찾지 않아요.": "Your agents do not find this memory.",
+  "저장해도 내 에이전트는 이 기억을 찾지 않아요.": "Your agents will not find this memory, even after you save it." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0}만 쓰는 기억": "Only {0} uses this",
+  "{0}저장해도 내 에이전트는 이 기억을 찾지 않아요.": "{0}Your agents will not find this memory, even after you save it.",
+  "이 중 {0}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.": "{0} of them belong to other people, and only those people can review them." });

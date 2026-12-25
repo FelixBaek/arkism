@@ -1,5 +1,6 @@
 // Owns transport and API errors. Dependencies are explicit live ports, never a global scope.
 import "../failure.js"; // the words of a failed request, shared with the classic screens
+import { createRecordLevels } from "./recordLevels.mjs";
 
 export const loadFailure = globalThis.ArkismFailure.load;
 
@@ -13,6 +14,7 @@ function noAnswer(error) {
 }
 
 export function createAppApi(deps) {
+  const levels = createRecordLevels(deps.state);
 
   const query = (extra = {}) => new URLSearchParams(Object.fromEntries(Object.entries({ ...deps.state.scope, ...extra }).filter(([, v]) => v !== ""))).toString();
 
@@ -42,7 +44,8 @@ export function createAppApi(deps) {
     return { status, text, bytes };
   }
   async function request(path, options = {}) {
-    const session = identity();
+    const session = identity(), at = levels.at(path); // a record of another level is asked for where it is kept
+    if (at) [path, options] = levels.ask(path, options, at);
     // heard: the app's watch over the server (serverWatch.mjs) learns from every call whether it answers
     const missed = (cause) => { const e = noAnswer(cause); if (e.cause && session === identity()) deps.heard?.(false); return e; };
     const { status, text, bytes } = await send(path, options).catch((e) => { throw missed(e); });
@@ -63,6 +66,7 @@ export function createAppApi(deps) {
     }
     if (bytes) return bytes; // binary: a file (a kept original, the wiki archive) as bytes
     if (status === 202 && body.kind === "deferred_call" && body.location) return later(body.location);
+    levels.learn(body, at);
     return options.raw ? text : body; // raw: a file body (NDJSON download) the caller saves as is
   }
 

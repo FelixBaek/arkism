@@ -319,6 +319,7 @@ type SpaceReport struct {
 	Imported int `json:"imported" bson:"imported"`
 	// Parts of Imported: candidates (Approved of them went on to memories), directives and mental models.
 	Candidates   int         `json:"candidates" bson:"candidates"`
+	Others       int         `json:"others" bson:"others"` // part of Candidates: other people's own, which only they review
 	Directives   int         `json:"directives" bson:"directives"`
 	MentalModels int         `json:"mental_models" bson:"mental_models"`
 	Approved     int         `json:"approved" bson:"approved"`

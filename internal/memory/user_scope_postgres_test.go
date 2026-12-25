@@ -104,10 +104,10 @@ func (e *userScopeEnv) want(t *testing.T, code int, token, method, path string, 
 	}
 }
 
-// remember stores one approved memory in scope: the agent proposes it, a person approves it.
-func (e *userScopeEnv) remember(t *testing.T, proposer, approver string, scope Scope, text string) Record {
+// propose stores one candidate that waits for review in scope.
+func (e *userScopeEnv) propose(t *testing.T, proposer string, scope Scope, text string) Record {
 	t.Helper()
-	var src, cand, mem Record
+	var src, cand Record
 	if code := e.call(t, proposer, "POST", "/v1/sources", sourceInput(CreateInput{Scope: scope, Text: text + " (source)"}), &src); code != 201 {
 		t.Fatalf("source %d", code)
 	}
@@ -115,6 +115,14 @@ func (e *userScopeEnv) remember(t *testing.T, proposer, approver string, scope S
 	if code := e.call(t, proposer, "POST", "/v1/memory_candidates", in, &cand); code != 201 {
 		t.Fatalf("candidate %d", code)
 	}
+	return cand
+}
+
+// remember stores one approved memory in scope: the agent proposes it, a person approves it.
+func (e *userScopeEnv) remember(t *testing.T, proposer, approver string, scope Scope, text string) Record {
+	t.Helper()
+	cand := e.propose(t, proposer, scope, text)
+	var mem Record
 	if code := e.call(t, approver, "POST", "/v1/memory_candidates/"+cand.ID+"/review", CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "approve"}, &mem); code != 200 {
 		t.Fatalf("approve %d", code)
 	}
@@ -138,6 +146,9 @@ func userScopeQuery(s Scope) string {
 	v := url.Values{"workspace_id": {s.WorkspaceID}, "project_id": {s.ProjectID}}
 	if s.UserID != "" {
 		v.Set("user_id", s.UserID)
+	}
+	if s.AgentID != "" {
+		v.Set("agent_id", s.AgentID)
 	}
 	return v.Encode()
 }

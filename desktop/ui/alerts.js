@@ -23,7 +23,7 @@ window.ArkismAlerts = (() => {
       // The window's own lists stop refreshing while it is hidden (visibleSync), so the review count and the
       // connection are read here. Runs are read only while 작업 완료 알림 is on.
       const [counted, error, runs, waits] = await Promise.all([
-        state.caps?.actions?.review_list ? request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "candidate", limit: 1 }) })
+        state.caps?.actions?.review_list ? request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "candidate", limit: 1 }) })
           .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null) : null,
         request("/readyz").then(() => false, (e) => (e?.code === "api_context_changed" ? null : true)),
         prefs.done && !runsOff ? request(`/v1/crew/runs?${query({ limit: 20 })}`).then((r) => r.items || [], () => null) : null,

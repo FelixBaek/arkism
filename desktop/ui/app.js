@@ -98,6 +98,8 @@ export function startApp() {
     away: false, // the server itself does not answer (serverWatch.mjs)
     pending: new Map() // "skillId|agent" -> "allow" | "block", until 적용
   });
+  // What the memory and review lists ask for besides this scope: what everyone in the project shares and what only one agent uses (recordLevels.mjs).
+  Object.defineProperty(state, "around", { get: () => (state.caps?.record_levels ? { levels: true } : {}) });
 
   const skillPrefs = createSkillPreferenceStore(state, { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
   let skillDataOwner = null;
@@ -151,7 +153,7 @@ export function startApp() {
     const generation = state.connection.generation;
     if (!state.token || webSeen.generation === generation) return;
     const mine = webSeen = { generation, keys: new Set() };
-    void appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "active", sort: "recent", limit: 1 }) }).then((r) => {
+    void appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "active", sort: "recent", limit: 1 }) }).then((r) => {
       if (webSeen !== mine) return;
       mine.keys = new Set(Object.keys(r?.facets?.saved_from || {}));
       if (state.view === "skills" && WEB_AGENTS.some(([k]) => mine.keys.has(k))) render(false);
@@ -691,11 +693,11 @@ export function startApp() {
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
   // A server without the query keeps memoryTotals null and screens say "loaded so far" instead.
   async function loadMemoryTotals(g) {
-    const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
+    const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r : null), () => null);
-    const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "candidate", limit: 1 }) })
+    const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "candidate", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null) : null;
-    const waiting = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
+    const waiting = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? { total: r.total, unclassified: Number.isSafeInteger(r.facets?.unclassified) ? r.facets.unclassified : null } : null), () => null) : null;
     const skills = appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null);
@@ -712,7 +714,7 @@ export function startApp() {
     memoryPaging.lastMemoryUsage = Date.now();
     const t0 = performance.now();
     void loadMemoryTotals(g);
-    const items = await appApi.request(`/v1/memory_usage?${appApi.query()}`).then((r) => r.items || [], () => null);
+    const items = await appApi.request(`/v1/memory_usage?${appApi.query(state.around)}`).then((r) => r.items || [], () => null);
     if (g !== state.connection.generation) return;
     if (!items) { state.usageFailed = true; render(false); return; } // older server, no read:usage or a timeout: 쓰임 stays "…" instead of calling every memory one by one
     state.usage = new Map(items.map((u) => [u.id, u]));

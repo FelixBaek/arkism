@@ -783,7 +783,9 @@ wiki. What a person approves and how is described in
     clone take `parts` (`config`, `data`, `observations`, `history`,
     `knowledge`, `attachments`, `documents`; default `config` and `data`, as
     before). Observations arrive as
-    memory candidates. History (the shared level's audit rows and model-call
+    memory candidates. The app's review list shows a person what arrived for
+    everyone, for them and for their agents; `others` in the job's `report`
+    counts what other people have to review themselves. History (the shared level's audit rows and model-call
     traces without their text) is only for people; an uploaded bundle's history
     is never written, and only a clone inside the server copies it. A clone
     reads the whole space once before it writes, so one that cannot read it

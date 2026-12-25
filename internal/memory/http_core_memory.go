@@ -116,11 +116,22 @@ func (s *Service) coreHTTPGetV1Memories(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Service) coreHTTPGetV1MemoryUsage(w http.ResponseWriter, r *http.Request) {
-	scope, e := parseSourceTraceQuery(r.URL.RawQuery)
+	q := r.URL.Query()
+	levels, e := levelsOption(q)
 	if e != nil {
 		respond(w, nil, e)
 		return
 	}
-	out, e := s.MemoryUsageSummary(r.Context(), bearer(r), scope)
+	q.Del("levels")
+	scope, e := parseSourceTraceQuery(q.Encode())
+	if e != nil {
+		respond(w, nil, e)
+		return
+	}
+	read := s.MemoryUsageSummary
+	if levels {
+		read = s.MemoryUsageLevels
+	}
+	out, e := read(r.Context(), bearer(r), scope)
 	respond(w, out, e)
 }

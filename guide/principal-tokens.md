@@ -71,6 +71,15 @@ memory-principal.exe --principal agent:alice --role agent `
   --organization default --project team --actions '*' --users team:alice
 ```
 
+The app's lists show a person more than their own level: the review list, its
+counters and the memory list also hold what the project shares and what the
+person's named agents keep (`agent_id` set), and say who uses each one. Other
+people's levels never show there, not even with `as_user:*`. The list routes
+do this with `levels` (`true`) on a server whose `/v1/capabilities` answers
+`record_levels: true`. Search and recall still read exactly the scope they are
+asked for, so an agent that works under a user scope does not find a memory of
+the project-level scope.
+
 The service checks this for every request and forced RLS checks it again on
 every row. Operations on a whole space across its users (erase, clearing its
 memories, rename, the space-wide retrieval trace list) need `as_user:*`; a space

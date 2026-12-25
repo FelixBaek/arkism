@@ -6386,7 +6386,10 @@
  "암호화해 둔 내용을 서버가 열지 못했어요. 서버 관리자에게 암호화 키 설정을 확인해 달라고 해 주세요.": "Le serveur n'a pas pu ouvrir le contenu chiffré de cet espace. Demandez à l'administrateur du serveur de vérifier la configuration des clés de chiffrement.",
  "새 ID로 옮기는 중…": "Déplacement vers le nouvel ID…",
  "새 공간은 지금 이 계정만 쓸 수 있어요. 다른 사람과 에이전트에게는 서버 관리자가 권한을 줘야 해요.": "Pour l'instant, seul ce compte peut utiliser le nouvel espace. L'administrateur du serveur doit donner accès aux autres personnes et aux agents.",
- "복제한 공간 열기": "Ouvrir la copie"
+ "복제한 공간 열기": "Ouvrir la copie",
+ "모두가 함께 쓰는 기억": "Mémoire partagée par tous",
+ "내 에이전트는 이 기억을 찾지 않아요.": "Vos agents ne trouvent pas cette mémoire.",
+ "저장해도 내 에이전트는 이 기억을 찾지 않아요.": "Même enregistrée, cette mémoire ne sera pas trouvée par vos agents."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7657,7 +7660,10 @@
  "‘{0}’ 공간을 열었어요.": "L'espace « {0} » est ouvert.",
  "{0} 열기": "Ouvrir {0}",
  "API 키 {0}개는 새로 만들어야 해요.": "{0} clés API doivent être recréées.",
- "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} applications doivent être reconnectées."
+ "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} applications doivent être reconnectées.",
+ "{0}만 쓰는 기억": "Mémoire utilisée seulement par {0}",
+ "{0}저장해도 내 에이전트는 이 기억을 찾지 않아요.": "{0}Même enregistrée, cette mémoire ne sera pas trouvée par vos agents.",
+ "이 중 {0}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.": "{0} d'entre elles appartiennent à d'autres personnes, qui sont seules à pouvoir les vérifier."
  },
  "fallback": [
  "현재 순위 기준 보기",

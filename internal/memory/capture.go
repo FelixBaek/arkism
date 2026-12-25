@@ -470,7 +470,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	if rejected, ok := s.rejectCaptureClaim(ctx, in, c); ok {
 		return rejected, nil
 	}
-	ctx, scope := captureClaimScope(ctx, in, c)
+	ctx, scope := s.captureScope(ctx, in, c)
 	c, key, legacyKey := captureClaimKeys(in, c, scope)
 	item := CaptureItem{DedupeKey: key}
 	if _, err := s.authorize(ctx, token, "read:memory_candidates", scope, "", ""); err != nil {
@@ -567,6 +567,17 @@ func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c Cap
 func claimHasPrivateMarker(c CaptureClaim) bool {
 	texts := append([]string{c.Text, c.Subject, c.Reason, c.EvidenceSpan, c.importQuote}, c.Keywords...)
 	return slices.ContainsFunc(texts, hasPrivateMarker)
+}
+
+// captureScope is where a claim is kept: a correction stays with the memory it corrects, so a person can
+// correct what only one agent uses too; every other claim goes where captureClaimScope says.
+func (s *Service) captureScope(ctx context.Context, in CaptureInput, c CaptureClaim) (context.Context, Scope) {
+	if c.Supersedes != nil && in.Scope.AgentID != "" {
+		if _, err := s.Repo.Get(ctx, colMemories, in.Scope, c.Supersedes.ID); err == nil {
+			return ctx, in.Scope
+		}
+	}
+	return captureClaimScope(ctx, in, c)
 }
 
 func captureClaimScope(ctx context.Context, in CaptureInput, c CaptureClaim) (context.Context, Scope) {

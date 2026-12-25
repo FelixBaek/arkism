@@ -14,7 +14,7 @@ import (
 )
 
 // Whole-space operations as a person runs them over HTTP, on a database with the rights of a real
-// install (installedPostgres). team:owner administers the project, team:alice is a member.
+// install (shippedRolesPostgres). team:owner administers the project, team:alice is a member.
 
 func spacePath(s Scope, rest string) string {
 	return "/v1/spaces/" + s.WorkspaceID + "/" + s.ProjectID + rest
@@ -140,7 +140,7 @@ func TestPostgresSpaceExportDeleteImportBringsEveryLevelBack(t *testing.T) {
 
 	job := e.spaceJob(t, e.owner, "POST", spacePath(e.project, "/import"), SpaceImportInput{Bundle: bundle, ImportAs: "approved"})
 	// An entity that approving its memory made already counts as merged.
-	if job.Report.Imported+job.Report.Merged != lines || job.Report.Approved != 4 || job.Report.Rejected != 0 || len(job.Report.Skipped) != 0 {
+	if job.Report.Imported+job.Report.Merged != lines || job.Report.Approved != 4 || job.Report.Others != 1 || job.Report.Rejected != 0 || len(job.Report.Skipped) != 0 {
 		t.Fatalf("import = %+v", job.Report)
 	}
 	if after := e.levelRows(t, colMemories, e.project); !sameLevels(after, before) {

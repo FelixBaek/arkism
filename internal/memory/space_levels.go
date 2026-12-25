@@ -1,7 +1,11 @@
 package memory
 
 import (
+	"cmp"
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 )
@@ -17,7 +21,11 @@ import (
 //     level, the exporter's own line to the own level of the person who imports, and another
 //     person's line back to that person, which again only an administrator of the space may do.
 //   - Delete and clear take every level, so only an administrator may (authorizeAllUsers).
-//   - The review list shows a person their own level and the shared one (catalog_memory.go).
+//   - The app's review and memory lists show a person their own level, their agents' levels and the
+//     shared one together (personLevels, the levels option of the lists). Each row names its level,
+//     and every change to it goes there: a record stays at the level of the sources it came from.
+//
+// Search and recall take one exact level, so an agent does not find what is kept at another one.
 //
 // Settings and directives exist at the shared level only. History stays there too: a person's own
 // level gains an audit row with every read, millions over time, so it is reported and left behind.
@@ -93,6 +101,100 @@ func (r *spaceReader) eachLevel(ctx context.Context, section string, emit func(s
 			return emit(l)
 		})
 		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// personLevels are the levels a person's lists show together: the scope's own first, then the shared one and those of
+// this person's agents, as far as they hold a row of the collection in one of the statuses (none given: in any).
+func (s *Service) personLevels(ctx context.Context, scope Scope, collection string, statuses ...string) ([]Scope, error) {
+	store, ok := s.Repo.(interface {
+		PersonLevels(context.Context, Scope, string, []string, int) ([]Scope, error)
+	})
+	if !ok {
+		return nil, ErrUnavailable
+	}
+	levels, err := store.PersonLevels(ctx, scope, collection, statuses, spaceSubScopeMax+1)
+	if err != nil || len(levels) > spaceSubScopeMax {
+		return nil, ErrUnavailable
+	}
+	levels = append(levels, scope)
+	slices.SortFunc(levels, personLevelOrder(scope))
+	return slices.Compact(levels), nil
+}
+
+func personLevelOrder(own Scope) func(a, b Scope) int {
+	return func(a, b Scope) int {
+		switch {
+		case a == b:
+			return 0
+		case a == own:
+			return -1
+		case b == own:
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.UserID, b.UserID), cmp.Compare(a.AgentID, b.AgentID))
+	}
+}
+
+// levelCursor is where the next page of pageLevels starts: a level, and the list's own cursor inside it.
+type levelCursor struct {
+	UserID  string `json:"user_id"`
+	AgentID string `json:"agent_id"`
+	After   string `json:"after"`
+	Binding string `json:"binding"`
+}
+
+// pageLevels fills one page of a list from the levels one after another, the scope's own first, so a page of a long list
+// costs what it did. read returns how many rows of a level it took and that level's own cursor for the rest. A level that
+// was emptied since the cursor was given is passed over, and so is one the caller may not read.
+func pageLevels(scope Scope, levels []Scope, limit int, cursor, binding string, read func(level Scope, limit int, after string) (int, string, error)) (string, error) {
+	at := levelCursor{UserID: scope.UserID, AgentID: scope.AgentID}
+	if cursor != "" {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
+		if len(cursor) > 2048 || err != nil || json.Unmarshal(raw, &at) != nil || structuredText(at) != string(raw) || at.Binding != binding {
+			return "", errPageCursor
+		}
+	}
+	next := func(level Scope, after string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(structuredText(levelCursor{level.UserID, level.AgentID, after, binding})))
+	}
+	from, order := scope, personLevelOrder(scope)
+	from.UserID, from.AgentID = at.UserID, at.AgentID
+	for i, level := range levels {
+		if order(level, from) < 0 {
+			continue
+		}
+		after := ""
+		if level == from {
+			after = at.After
+		}
+		n, rest, err := read(level, limit, after)
+		if err != nil && level != scope && errors.Is(err, ErrDenied) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if limit -= n; rest != "" {
+			return next(level, rest), nil
+		}
+		if limit < 1 && i+1 < len(levels) {
+			return next(levels[i+1], ""), nil
+		}
+		if limit < 1 {
+			break
+		}
+	}
+	return "", nil
+}
+
+// eachPersonLevel calls read for the levels in turn. A level around the scope that the caller may not read is left out.
+func eachPersonLevel(scope Scope, levels []Scope, read func(Scope) error) error {
+	for _, level := range levels {
+		if err := read(level); err != nil && (level == scope || !errors.Is(err, ErrDenied)) {
 			return err
 		}
 	}

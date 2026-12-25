@@ -6386,7 +6386,10 @@
  "암호화해 둔 내용을 서버가 열지 못했어요. 서버 관리자에게 암호화 키 설정을 확인해 달라고 해 주세요.": "Server tidak bisa membuka isi terenkripsi di ruang ini. Minta admin server memeriksa pengaturan kunci enkripsi.",
  "새 ID로 옮기는 중…": "Memindahkan ke ID baru…",
  "새 공간은 지금 이 계정만 쓸 수 있어요. 다른 사람과 에이전트에게는 서버 관리자가 권한을 줘야 해요.": "Untuk saat ini hanya akun ini yang bisa memakai ruang baru. Admin server harus memberi akses kepada orang lain dan agen.",
- "복제한 공간 열기": "Buka salinannya"
+ "복제한 공간 열기": "Buka salinannya",
+ "모두가 함께 쓰는 기억": "Memori yang dipakai bersama",
+ "내 에이전트는 이 기억을 찾지 않아요.": "Agen Anda tidak menemukan memori ini.",
+ "저장해도 내 에이전트는 이 기억을 찾지 않아요.": "Meski disimpan, agen Anda tidak akan menemukan memori ini."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7657,7 +7660,10 @@
  "‘{0}’ 공간을 열었어요.": "Ruang ‘{0}’ dibuka.",
  "{0} 열기": "Buka {0}",
  "API 키 {0}개는 새로 만들어야 해요.": "{0} kunci API harus dibuat ulang.",
- "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} aplikasi harus dihubungkan lagi."
+ "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} aplikasi harus dihubungkan lagi.",
+ "{0}만 쓰는 기억": "Memori yang hanya dipakai {0}",
+ "{0}저장해도 내 에이전트는 이 기억을 찾지 않아요.": "{0}Meski disimpan, agen Anda tidak akan menemukan memori ini.",
+ "이 중 {0}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.": "{0} di antaranya milik orang lain dan hanya mereka yang bisa memeriksanya."
  },
  "fallback": [
  "현재 순위 기준 보기",

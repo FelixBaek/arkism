@@ -6386,7 +6386,10 @@
  "암호화해 둔 내용을 서버가 열지 못했어요. 서버 관리자에게 암호화 키 설정을 확인해 달라고 해 주세요.": "El servidor no pudo abrir el contenido cifrado de este espacio. Pide al administrador del servidor que revise la configuración de las claves de cifrado.",
  "새 ID로 옮기는 중…": "Moviendo al nuevo ID…",
  "새 공간은 지금 이 계정만 쓸 수 있어요. 다른 사람과 에이전트에게는 서버 관리자가 권한을 줘야 해요.": "Por ahora solo esta cuenta puede usar el espacio nuevo. El administrador del servidor debe dar acceso a otras personas y a los agentes.",
- "복제한 공간 열기": "Abrir la copia"
+ "복제한 공간 열기": "Abrir la copia",
+ "모두가 함께 쓰는 기억": "Memoria compartida por todos",
+ "내 에이전트는 이 기억을 찾지 않아요.": "Tus agentes no encuentran esta memoria.",
+ "저장해도 내 에이전트는 이 기억을 찾지 않아요.": "Aunque la guardes, tus agentes no encontrarán esta memoria."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7657,7 +7660,10 @@
  "‘{0}’ 공간을 열었어요.": "Has abierto el espacio ‘{0}’.",
  "{0} 열기": "Abrir {0}",
  "API 키 {0}개는 새로 만들어야 해요.": "Hay que volver a crear {0} claves de API.",
- "연결한 앱 {0}개는 다시 연결해야 해요.": "Hay que volver a conectar {0} aplicaciones."
+ "연결한 앱 {0}개는 다시 연결해야 해요.": "Hay que volver a conectar {0} aplicaciones.",
+ "{0}만 쓰는 기억": "Memoria que solo usa {0}",
+ "{0}저장해도 내 에이전트는 이 기억을 찾지 않아요.": "{0}Aunque la guardes, tus agentes no encontrarán esta memoria.",
+ "이 중 {0}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.": "{0} de ellas son de otras personas y solo esas personas pueden revisarlas."
  },
  "fallback": [
  "현재 순위 기준 보기",

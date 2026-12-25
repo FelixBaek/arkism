@@ -1,6 +1,8 @@
 // 검토: what waits for a person, as cards on one page. A card shows what it asks, the whole text and its choices; how risky
 // it is, why it came up and where it was said open under 자세히 in the card itself. Nothing opens a window or a side panel.
 import { aboutMemory, CHANGES, changeName, proposedText } from "./changeProposals.mjs";
+import { levelText } from "./memoryLabels.mjs";
+import { recordLevel } from "./recordLevels.mjs";
 
 const PAGE = 20;
 const HOLD = 700; // ms: a click right after cards moved or buttons changed is dropped, so a double click never decides what nobody has read
@@ -117,7 +119,8 @@ export function createReviewInbox(deps) {
   };
   const act = (...nodes) => { const a = el("div", "rv-act"); a.append(...nodes.filter(Boolean)); return a; };
   const day = (at) => (at ? deps.shortDate(at) : "");
-  const meta = (m) => [day(m.created_at), deps.agentOf(m) && `${deps.agentOf(m)} 대화`];
+  const levelOf = (m) => recordLevel(deps.state.scope, m);
+  const meta = (m) => [day(m.created_at), deps.agentOf(m) && `${deps.agentOf(m)} 대화`, levelOf(m) && levelText(levelOf(m), m)];
   const loading = () => el("p", "meta", "불러오는 중…");
   function facts(rows) {
     const dl = el("dl", "facts"), said = rows.filter(([, v]) => [v].flat().some(Boolean));
@@ -240,6 +243,7 @@ export function createReviewInbox(deps) {
       !like && k.risk === "high" && [deps.riskLabel(c), k.risk_reasons?.join(" · ")], !like && drop && v.action === "discard" && ["AI는 버리는 게 좋다고 봤어요", v.reason]);
     if (editing.has(c.id)) return editor(c.id, card, c.text, (text) => deps.decide(c, ...(text === c.text ? ["approve", picksOf(c)] : ["edit_approve", { content: text, ...picksOf(c) }])));
     card.append(raw(el("p", "rv-text", c.text)));
+    if (levelOf(c) === "shared") card.append(el("p", "meta", "저장해도 내 에이전트는 이 기억을 찾지 않아요."));
     card.append(...near.map((m) => quote(merge?.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", m.text)));
     if (fixed) card.append(quote("AI가 고친 문장", fixed, true));
     if (!canDecide()) return close(card, more(c));

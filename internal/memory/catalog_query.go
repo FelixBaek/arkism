@@ -18,6 +18,7 @@ import (
 // Category rules and kept IDs are presentation preferences supplied by the user.
 type CatalogQueryInput struct {
 	Scope         Scope             `json:"scope"`
+	Levels        bool              `json:"levels,omitempty"` // memories and candidates only: also the shared level of the project and the levels of the scope user's agents; each item names its own scope
 	Query         string            `json:"q,omitempty"`
 	State         string            `json:"state,omitempty"`
 	Kind          string            `json:"kind,omitempty"`
@@ -144,7 +145,7 @@ func validateCatalogFilters(in CatalogQueryInput, domain string) error {
 	if in.Kind != "" && !validCreateKind("memory_candidates", in.Kind) {
 		return ErrInvalid
 	}
-	if len(in.IDs) > 0 && domain != "memories" && domain != "candidates" || len(in.IDs) > 100 {
+	if (len(in.IDs) > 0 || in.Levels) && domain != "memories" && domain != "candidates" || len(in.IDs) > 100 {
 		return ErrInvalid
 	}
 	for _, id := range in.IDs {
