@@ -1322,6 +1322,83 @@ func TestSharedStateReadsAnyFinishedNode(t *testing.T) {
 	}
 }
 
+// decideAndDrive answers the approval "ok" and runs on.
+func decideAndDrive(t *testing.T, e *Engine, fs *fakeStore, r Run, approve bool) Run {
+	t.Helper()
+	fs.decide(t, r.ID, "ok", approve)
+	if err := e.Drive(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := fs.GetRun(context.Background(), r.ID)
+	return got
+}
+
+// What a person approved is what the step after the approval works with; {approved, note} stays readable.
+func TestApprovedDraftReachesTheNextStep(t *testing.T) {
+	var posted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		posted = append(posted, string(b))
+	}))
+	defer srv.Close()
+	draft := func(out string) Node { return node("draft", "code", "lang", "sh", "code", "cat <<'E'\n"+out+"\nE") }
+	post := node("post", "http", "url", srv.URL, "headers", "Content-Type: text/plain", "body", "[{{in}}] {{in.output}} / {{in.note}} / {{in.approved}}")
+	line := func(steps ...Node) *Graph {
+		g := &Graph{Nodes: append([]Node{node("start", "start")}, steps...)}
+		for i := 1; i < len(g.Nodes); i++ {
+			g.Edges = append(g.Edges, edge(g.Nodes[i-1].ID, g.Nodes[i].ID))
+		}
+		return g
+	}
+	ok := node("ok", "approval", "question", "{{in}}")
+	for name, c := range map[string]struct {
+		g    *Graph
+		want string
+	}{
+		"object":      {line(draft(`{"output":"초안","v":1}`), ok, post), `[{"output":"초안","v":1}] 초안 / ok / true`},
+		"text":        {line(draft("초안"), ok, post), `[초안] 초안 / ok / true`},
+		"list":        {line(draft(`[1,2]`), ok, post), `[[1,2]] [1,2] / ok / true`},
+		"passed on":   {line(draft("초안"), ok, node("late", "wait", "duration", "0s"), node("yes", "condition", "expr", "in.approved and in.output == '초안'"), post), `[초안] 초안 / ok / true`},
+		"script":      {line(draft("초안"), ok, node("cat", "code", "lang", "sh", "code", "cat"), post), `[{"approved":true,"note":"ok","output":"초안"}] 초안 / ok / true`},
+		"nothing":     {line(ok, post), `[{"approved":true,"note":"ok"}]  / ok / true`},
+		"asked twice": {line(draft("초안"), node("first", "approval"), ok, post), `[초안] 초안 / ok / true`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			posted = nil
+			fs := newFakeStore(wf("auto", c.g))
+			e := testEngine(t, fs)
+			r := runOnce(t, e, "auto", nil)
+			if name == "asked twice" {
+				fs.decide(t, r.ID, "first", true)
+				if err := e.Drive(context.Background(), r.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r = decideAndDrive(t, e, fs, r, true)
+			if r.State.Status != "succeeded" || len(posted) != 1 || posted[0] != c.want {
+				t.Fatalf("%s %v posted %q, want %q", r.State.Status, statuses(r), posted, c.want)
+			}
+			if got := r.State.Nodes["ok"].Output; got != `{"approved":true,"note":"ok"}` {
+				t.Fatalf("the approval's own output changed: %s", got)
+			}
+		})
+	}
+}
+
+// A refused draft must not look like a result, and a join that already holds the draft keeps its shape.
+func TestApprovalRefusedOrJoined(t *testing.T) {
+	g := &Graph{Nodes: []Node{node("start", "start"), node("draft", "code", "lang", "sh", "code", "echo 초안"), node("ok", "approval"), node("end", "end", "summary", "{{in}}")},
+		Edges: []Edge{edge("start", "draft"), edge("draft", "ok"), edge("ok", "end", "reject")}}
+	fs := newFakeStore(wf("no", g), wf("both", &Graph{Nodes: g.Nodes, Edges: []Edge{edge("start", "draft"), edge("draft", "ok"), edge("ok", "end", "approve"), edge("draft", "end")}}))
+	e := testEngine(t, fs)
+	if r := decideAndDrive(t, e, fs, runOnce(t, e, "no", nil), false); r.State.Summary != `{"approved":false,"note":"ok"}` {
+		t.Fatalf("refused: %q", r.State.Summary)
+	}
+	if r := decideAndDrive(t, e, fs, runOnce(t, e, "both", nil), true); r.State.Summary != `{"draft":"초안","ok":{"approved":true,"note":"ok"}}` {
+		t.Fatalf("joined: %q", r.State.Summary)
+	}
+}
+
 // AI and expert steps read the run's shared state like every other step, once: text from outside that looks like
 // a placeholder stays text, and it never picks the model.
 func TestSharedStateReachesAIAndExpertSteps(t *testing.T) {

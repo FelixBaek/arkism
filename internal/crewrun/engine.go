@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,8 +25,9 @@ import (
 // branch the source took ("yes"/"no" for condition, "approve"/"reject" for
 // approval). A decided node runs if at least one incoming edge is followed,
 // otherwise it is skipped; nodes without incoming edges are roots and get the
-// trigger input. A node with one followed edge gets that source's output; with
-// several (and always for merge) it gets an object keyed by source node id.
+// trigger input. A node with one followed edge gets that source's output (after
+// an approval: what was approved, see handed); with several (and always for
+// merge) it gets an object keyed by source node id.
 // Nodes whose config "access" is "read" run together with other ready read
 // nodes; every other node runs alone.
 //
@@ -595,13 +597,79 @@ func (x *runExec) inputFor(id string) any {
 		return decodeStored(x.run.State.Input)
 	}
 	if len(sources) == 1 && x.nodes[id].Type != "merge" {
-		return decodeStored(x.state(sources[0]).Output)
+		return x.handed(sources[0])
 	}
 	m := map[string]any{}
 	for _, s := range sources {
-		m[s] = decodeStored(x.state(s).Output)
+		m[s] = x.handed(s)
+		if a, ok := m[s].(approvedInput); ok && x.beside(s, sources) {
+			m[s] = a.said // the approved value is in this join already
+		}
 	}
 	return m
+}
+
+// handed is what a finished node gives the nodes after it: its output, but an approval gives what the person
+// approved. That is the approval's own input, unchanged since: a source that runs again makes it ask again
+// (followBack). A condition and a wait pass it on.
+func (x *runExec) handed(id string) any {
+	st := x.state(id)
+	out := decodeStored(st.Output)
+	switch x.nodes[id].Type {
+	case "approval":
+		said, _ := out.(map[string]any)
+		v := approvedValue(x.inputFor(id))
+		if text := textOf(v); st.Port == "approve" && text != "" && text != "{}" { // else there was nothing to approve
+			return approvedInput{v, said}
+		}
+	case "condition", "wait":
+		if in, ok := x.inputFor(id).(approvedInput); ok {
+			return in
+		}
+	}
+	return out
+}
+
+// beside tells whether every source the node followed is one of these.
+func (x *runExec) beside(id string, sources []string) bool {
+	_, _, from := x.decided(id)
+	return len(from) > 0 && !slices.ContainsFunc(from, func(s string) bool { return !slices.Contains(sources, s) })
+}
+
+// approvedInput is an approved value with the person's {approved, note}. As text it is the value; by path both can
+// be read; as JSON (a script's stdin, a stored output) it is one object, with a value that is no object as "output".
+type approvedInput struct {
+	value any
+	said  map[string]any
+}
+
+func (a approvedInput) at(key string) any {
+	if v, ok := a.said[key]; ok {
+		return v
+	}
+	if _, object := a.value.(map[string]any); !object && key == "output" {
+		return a.value
+	}
+	return walkPath(a.value, []string{key})
+}
+
+func (a approvedInput) MarshalJSON() ([]byte, error) {
+	m := map[string]any{}
+	if v, ok := a.value.(map[string]any); ok {
+		maps.Copy(m, v)
+	} else {
+		m["output"] = a.value
+	}
+	maps.Copy(m, a.said)
+	return json.Marshal(m)
+}
+
+// approvedValue is the value itself, without the person's words when it carries them.
+func approvedValue(v any) any {
+	if a, ok := v.(approvedInput); ok {
+		return a.value
+	}
+	return v
 }
 
 // startLocked marks a batch running and returns each node's input.
@@ -782,7 +850,7 @@ func (x *runExec) lastSummary() string {
 	}
 	for i := len(x.order) - 1; i >= 0; i-- {
 		if st := x.state(x.order[i]); st.Status == "done" && st.Output != "" {
-			return summaryOf(decodeStored(st.Output))
+			return summaryOf(x.handed(x.order[i]))
 		}
 	}
 	return ""
@@ -1000,6 +1068,7 @@ func clip(s string, n int) string {
 
 // summaryOf is a value as summary text: an AI node's answer, else textOf.
 func summaryOf(v any) string {
+	v = approvedValue(v)
 	if m, ok := v.(map[string]any); ok {
 		if s, ok := m["output"].(string); ok {
 			return s
@@ -1010,6 +1079,7 @@ func summaryOf(v any) string {
 
 // textOf is a value as text: a string as is, anything else as JSON.
 func textOf(v any) string {
+	v = approvedValue(v)
 	if s, ok := v.(string); ok {
 		return s
 	}

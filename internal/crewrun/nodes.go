@@ -59,7 +59,8 @@ import (
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
-//	           port "approve" or "reject"; output {approved, note}.
+//	           port "approve" or "reject"; output {approved, note}. After an approval the next step gets what
+//	           the approval itself got ({{in}}), with {{in.approved}} and {{in.note}}; after a refusal only those two.
 //	condition  expr (see EvalCondition). Port "yes" or "no"; output is the input.
 //	merge      output is an object keyed by source node id.
 //	loop       path (to a list in the input; empty means the input itself), concurrency (1-16, default 1).

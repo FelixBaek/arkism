@@ -136,11 +136,13 @@ func walkPath(v any, path []string) any {
 				return nil
 			}
 			v = x[i]
+		case approvedInput:
+			v = x.at(k)
 		default:
 			return nil
 		}
 	}
-	return v
+	return approvedValue(v)
 }
 
 func splitPath(p string) []string {
