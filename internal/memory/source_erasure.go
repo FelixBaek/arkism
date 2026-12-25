@@ -474,9 +474,9 @@ func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, currentPar
 	if e = enqueueErasureDependents(ctx, tx, job, ref, r, progress); e != nil {
 		return e
 	}
-	// A lesson-derived source may itself be input to later skill versions.
+	// A source made from lessons or memories may itself be input to later skill versions.
 	// Deleting that source must enqueue its descendants before it vanishes.
-	if ref.Collection == "sources" && r.Kind == proposedSkillSourceKind {
+	if ref.Collection == "sources" && derivedSkillKind(r.Kind) {
 		if e = enqueueDerivedSourceErasure(ctx, tx, job, r, progress); e != nil {
 			return e
 		}

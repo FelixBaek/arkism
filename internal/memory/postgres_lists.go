@@ -543,7 +543,7 @@ func (p *Postgres) MemoryErasureBatch(ctx context.Context, s Scope, id string, p
 	w := "(" + strings.Join(parts, " OR ") + ")"
 	if kind == memoryEvaluationErasureKind || kind == candidateEvaluationErasureKind {
 		for _, col := range []string{colSkillVersions, "sources"} {
-			rows, e := p.selectRecords(ctx, col, s, w+" AND kind IN ('lesson_skill_proposal','lesson_skill_source')", args, "id ASC", sourceMemoryErasureBatch)
+			rows, e := p.selectRecords(ctx, col, s, w+" AND kind IN ('lesson_skill_proposal','lesson_skill_source','memory_skill_draft','memory_skill_source')", args, "id ASC", sourceMemoryErasureBatch)
 			if e != nil {
 				return nil, e
 			}

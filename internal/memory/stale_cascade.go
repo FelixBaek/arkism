@@ -93,7 +93,7 @@ func staleDigests(ctx context.Context, tx Tx, lister statusLister, scope Scope, 
 func staleSkillProposals(ctx context.Context, tx Tx, lister statusLister, scope Scope, mark *StaleMark, actor string) error {
 	for _, status := range []string{"candidate", "approved", statusActive} {
 		if e := walkStaleDependents(ctx, lister, scope, colSkillVersions, status, mark.Memory.ID, func(row Record) error {
-			if row.Kind != proposedSkillKind || !namesMemory(row.Relations, mark.Memory.ID) {
+			if !staleSkillVersion(row, mark.Memory.ID) {
 				return nil
 			}
 			return markStale(ctx, tx, colSkillVersions, scope, row.ID, mark, actor, nil)

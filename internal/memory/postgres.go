@@ -360,7 +360,7 @@ func sameProvenance(a, b Record) bool {
 	if !reflect.DeepEqual(a.SkillBasis, b.SkillBasis) || a.SkillBasis != nil && a.SkillID != b.SkillID {
 		return false
 	}
-	return ((a.Kind != proposedSkillKind && a.Kind != proposedSkillSourceKind) || a.Kind == b.Kind && reflect.DeepEqual(a.Relations, b.Relations)) && reflect.DeepEqual(a.ComparisonPlan, b.ComparisonPlan) && reflect.DeepEqual(a.ArchiveMessages, b.ArchiveMessages) && a.ErasureParentID == b.ErasureParentID && reflect.DeepEqual(a.Proposal, b.Proposal) && sameOrigin(a, b)
+	return (!derivedSkillKind(a.Kind) || a.Kind == b.Kind && reflect.DeepEqual(a.Relations, b.Relations)) && reflect.DeepEqual(a.ComparisonPlan, b.ComparisonPlan) && reflect.DeepEqual(a.ArchiveMessages, b.ArchiveMessages) && a.ErasureParentID == b.ErasureParentID && reflect.DeepEqual(a.Proposal, b.Proposal) && sameOrigin(a, b)
 }
 
 func sameOrigin(a, b Record) bool {

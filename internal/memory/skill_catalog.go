@@ -33,6 +33,8 @@ type ImportSkillInput struct {
 	// validates their shape and fixed state codes.
 	Origin        *SkillOrigin      `json:"origin,omitempty"`
 	Compatibility map[string]string `json:"compatibility,omitempty"`
+	// Memories are the approved memories a person wrote this text from (skill_from_memories.go).
+	Memories []Ref `json:"memories,omitempty"`
 }
 
 type ImportSkillResult struct {
@@ -493,6 +495,9 @@ func skillImportVersionID(in ImportSkillInput, contentHash string, proposal *Pro
 	if in.ComparisonPlan != nil {
 		versionID = "skill-" + ContentHash(versionID+"\n"+structuredText(in.ComparisonPlan))
 	}
+	if len(in.Memories) > 0 {
+		versionID = "skill-" + ContentHash(versionID+"\n"+structuredText(in.Memories))
+	}
 	if proposal != nil {
 		versionID = "skill-" + ContentHash(versionID+"\n"+structuredText(proposal)+"\n"+decision.PrincipalID+"\n"+decision.Role)
 		if evidence.Basis != nil {
@@ -527,6 +532,10 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	if invalidImportSkillInput(in) {
 		return out, ErrInvalid
 	}
+	if err := checkSkillMemories(in, proposal != nil); err != nil {
+		return out, err
+	}
+	in.Memories = sortedSkillMemories(in.Memories)
 	if in.ComparisonPlan != nil {
 		plan := *in.ComparisonPlan
 		in.ComparisonPlan = &plan
@@ -559,6 +568,8 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 		if evidence, err = s.authorizeSkillProposal(ctx, token, in, proposal, decision); err != nil {
 			return out, err
 		}
+	} else if evidence, err = s.authorizeSkillMemories(ctx, token, in, decision); err != nil {
+		return out, err
 	}
 	contentHash := ContentHash(in.Content)
 	versionID := skillImportVersionID(in, contentHash, proposal, evidence, decision)
@@ -581,12 +592,17 @@ func (s *Service) importSkill(ctx context.Context, token string, in ImportSkillI
 	}
 	if proposal != nil {
 		applyProposalEvidence(&source, &version, in.SkillID, proposal, evidence, clean.Sensitivity)
+	} else if len(in.Memories) > 0 {
+		applyMemoryEvidence(&source, &version, evidence)
 	}
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		if proposal != nil {
 			if e := checkProposalEvidence(ctx, tx, in.Scope, proposal, evidence); e != nil {
 				return e
 			}
+		}
+		if e := checkMemoryEvidence(ctx, tx, in, evidence); e != nil {
+			return e
 		}
 		if e := checkRepairBase(ctx, tx, in, versionID); e != nil {
 			return e
@@ -718,11 +734,14 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 		if err := checkImportBaseline(ctx, tx, in.Scope, parent.ActiveVersion); err != nil {
 			return parent, err
 		}
+	}
+	draft := in.ComparisonPlan != nil || len(in.Memories) > 0
+	if draft {
 		version.Status, version.ApprovedBy, version.BaseVersion = "candidate", "", parent.ActiveVersion
 	}
 	if errors.Is(e, ErrNotFound) {
 		parent = Record{ID: in.SkillID, Scope: in.Scope, Kind: "skill", Status: statusActive, Revision: 1, ActiveVersion: versionID, VersionHistory: []string{versionID}, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role}
-		if in.ComparisonPlan != nil {
+		if draft {
 			parent.ActiveVersion = ""
 		}
 		if e = insertSourceRecord(ctx, tx, colSkills, parent); e != nil {
@@ -730,7 +749,7 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 		}
 	} else if e != nil {
 		return parent, e
-	} else if in.ComparisonPlan != nil || parent.ActiveVersion != "" && parent.ActiveVersion != versionID {
+	} else if draft || parent.ActiveVersion != "" && parent.ActiveVersion != versionID {
 		// Changed content never overwrites: it becomes the next immutable
 		// version as a candidate based on the active one. Approval and
 		// apply stay the existing human + independent-evaluation path.
