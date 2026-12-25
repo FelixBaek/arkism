@@ -88,10 +88,11 @@ export function createSkillViews(deps) {
   const blockedAny = (sk) => deps.shownAgents().some(([k]) => !allowed(sk, k));
 
 
-  // 최근 60일 사용 (skill.usage traces); null while the server has no usage API.
+  // 최근 60일 사용: runs agents reported and the ones in their session logs. A row with count 0 ran before that; no
+  // row means nothing was ever recorded, which is not the same as unused. skillUse is null while the server has no usage API.
   const useOf = (sk) => deps.state.data.skillUse?.get(sk.id) || null;
 
-  const unused = (sk) => !!deps.state.data.skillUse && sk.status !== "deprecated" && !useOf(sk);
+  const unused = (sk) => sk.status !== "deprecated" && useOf(sk)?.count === 0;
 
   const fromPlugin = (sk) => /[\\/]plugins?[\\/]/.test(sk.source_path || "");
 
@@ -290,12 +291,12 @@ export function createSkillViews(deps) {
       detail: (body) => {
         const head = deps.el("div", "home-sum-head");
         head.append(deps.raw(deps.el("h2", "", title)), deps.el("p", "meta", sub));
-        body.append(head, ...list.map((d) => draftCard(d.name, deps.ago(d.created_at), () => open(d))));
+        body.append(head, ...list.map((d) => draftCard(deps.raw(deps.el("strong", "", d.name)), deps.ago(d.created_at), () => open(d))));
       } };
   }
   function draftCard(title, text, onOpen) {
     const card = deps.el("div", "v4s-attn small"), t = deps.el("div", "v4s-attn-text");
-    t.append(deps.raw(deps.el("strong", "", title)), deps.el("p", "", text));
+    t.append(title, deps.el("p", "", text));
     card.append(t, deps.button("검토하기", "primary", null, onOpen));
     return card;
   }
@@ -398,7 +399,7 @@ export function createSkillViews(deps) {
     if (i) meta.append(deps.el("span", "mono copy-path", sk.source_path || ""));
     cell.append(meta);
     const u = useOf(sk);
-    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : u ? `${u.count}번` : "안 씀");
+    const uses = deps.el("span", "v4s-uses", !deps.state.data.skillUse ? "…" : !u ? "기록 없음" : u.count ? `${u.count}번` : "안 씀");
     const side = [skillBadge(sk), uses].filter(Boolean); // which agents get it is in the skill itself
     const r = deps.row(`skill:${sk.id}`, "", [cell, ...side], deps.renderDetail);
     r.classList.add("v4s-row");
@@ -675,7 +676,7 @@ export function createSkillViews(deps) {
       greeting: "무엇이 궁금하세요?\n쉽게 설명하거나, 바로 고쳐 볼 수 있어요.",
       placeholder: "궁금한 것을 물어보세요", quick: ["쉽게 설명해 줘", "언제 쓰면 좋아?", "예시를 들어 줘"],
       footer: sk.status === "deprecated" ? null : { label: "이 스킬 개선하기", hint: "교훈을 모아 새 버전을 만들고, 기존 버전과 비교해요", onClick: openBetter },
-      ask: async (q, history) => ({ say: await deps.crew.explain(`Skill name: ${sk.name}\nDescription: ${sk.description || ""}\n${history.length ? `Conversation so far:\n${history.map((m) => `${m.who === "me" ? "User" : "You"}: ${m.text}`).join("\n")}\n` : ""}\nQuestion: ${q}\n\nAnswer in two or three plain Korean sentences about what this skill does and when to use it.`) }) });
+      ask: async (q, history) => ({ say: await deps.crew.explainSkill((deps.state.data.skills || []).find((x) => x.id === sk.id) || sk, q, history) }) });
     titleRow.append(aiBtn);
     const u = useOf(sk);
     // What the checks say: the card under the name, the pills and 품질·보안 검사. The version record and the check of
@@ -695,7 +696,7 @@ export function createSkillViews(deps) {
         if (c.securityScanPath && !c.file) security.title = c.securityScanPath;
         pills.push(quality, security);
       }
-      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", u ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
+      if (deps.state.data.skillUse) pills.push(deps.el("span", "v4s-pill muted", !u ? "사용 기록 없음" : u.count ? `${u.count}번 사용 · ${deps.ago(u.last_used_at)}` : "최근 60일 안 씀"));
       chips.replaceChildren(...pills);
       checksBox.replaceChildren(deps.checksSection(sk));
       warning?.remove();
@@ -707,7 +708,7 @@ export function createSkillViews(deps) {
     const parts = [top];
     if (warning) parts.push(warning);
     const draft = sk.status !== "deprecated" && drafts().find((d) => d.skill_id === sk.id);
-    if (draft) parts.push(draftCard("새 버전이 기다려요", "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
+    if (draft) parts.push(draftCard(deps.el("strong", "", "새 버전이 기다려요"), "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));
@@ -789,7 +790,12 @@ export function createSkillViews(deps) {
     const more = deps.el("div", "v4s-more");
     more.hidden = true;
     more.append(checksBox);
-    if (u) { const s = deps.section("최근 60일 사용", `마지막 ${deps.ago(u.last_used_at)}`); s.append(deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))); more.append(s); }
+    if (deps.state.data.skillUse) {
+      const s = deps.section("최근 60일 사용", u ? `마지막 ${deps.ago(u.last_used_at)}` : "");
+      s.append(u?.count ? deps.facts(Object.entries(u.by_runtime || {}).sort((a, b) => b[1] - a[1]).map(([rt, n]) => [deps.agentName(rt) || rt, `${n}번`]))
+        : deps.el("p", "meta", u ? "60일 동안 안 썼어요." : "사용 기록이 없어요. 안 썼거나, 에이전트가 기록을 남기지 않은 거예요."));
+      more.append(s);
+    }
     const pcs = skSection("에이전트 PC 연결");
     const pcRow = deps.el("div", "v4s-chips");
     for (const [k, n] of deps.shownAgents()) { const t = deps.el("span", "v4s-pc"); t.append(deps.pcLink(k), n); pcRow.append(t); }

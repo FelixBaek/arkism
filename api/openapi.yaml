@@ -9598,8 +9598,8 @@
           }
         }}
     },
-    "/v1/agent_tools/handoff": {
-      "get": {"summary": "Keys of the waiting mcp_add requests, for the host that writes them into the agents' configs (handoff:agent_tools)", "description": "Each request's headers or environment variables are held in memory for ten minutes, handed out once and never stored; the request itself carries their names in secret_names. A request whose values were already collected or have expired is left out, and the host reports it failed.", "parameters": [{"name": "workspace_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "project_id", "in": "query", "required": true, "schema": {"type": "string"}}, {"name": "user_id", "in": "query", "required": false, "schema": {"type": "string"}}], "responses": {"200": {"description": "items[{id, secrets{name: value}}]"}, "403": {"description": "No handoff:agent_tools permission"},
+    "/v1/agent_tools/requests": {
+      "post": {"summary": "Owner asks to switch an MCP server or plugin on or off for one agent (human principals only)", "description": "The host sync tool applies it with the agent's own CLI within a minute. A newer switch for the same thing replaces one still waiting. kind mcp_restart takes a server out of the agent's config and puts it back as it was, in one step. kind mcp_login (claude_code or codex) starts an MCP OAuth sign-in: see /v1/agent_tools/requests/{id}/login. Server entries carry login{agent: needed} where a sign-in is missing.", "responses": {"200": {"description": "Updated document"}, "403": {"description": "Not a human principal"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -11447,7 +11447,7 @@
             }
           }},
         "operationId": "getV1CrewAssists"},
-      "post": {"summary": "Ask for AI help while editing (human principals only)", "description": "Body {scope, request_id? (32 lowercase hex; supported when capabilities.assist_request_lookup is true), assist{kind fill|polish|recommend|classify|try, persona (<=8000), expert ($handle, try only), prompt (<=20000; install_skill JSON envelope <=120512, runner content <=20000), model (optional: the model to ask; letters, digits, . _ - and spaces, <=80)}}. The host runner answers with a fill persona on that model, else the 모델 설정 AI 도움 model or ARKISM_ASSIST_MODEL, or runs the expert for try. Memoryd makes no model call. Unanswered after 10 minutes reads failed (expired). kind fix accepts a JSON prompt with repo, number, path, line, text and optional expected_head_sha (40/64 lowercase hex). The runner checks that head before cloning, before the model and before push; changed or closed PRs are refused. native_request_id may correlate an ambiguous receipt; it is not a server idempotency key. With request_id, a record ID is derived from scope, authenticated creator and request_id; duplicate creation returns 409 and never queues another job, except that a question to an expert (kind try) sent again word for word gets the record it made, with duplicate true. POST body is limited to 1 MiB. Credentials are refused.", "responses": {"200": {"description": "Created record, status pending"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "409": {"description": "request_id already created; use read-only lookup"}, "422": {"description": "secret_detected"},
+      "post": {"summary": "Ask for AI help while editing (human principals only)", "description": "Body {scope, request_id? (32 lowercase hex; supported when capabilities.assist_request_lookup is true), assist{kind fill|polish|recommend|classify|try, persona (<=8000), expert ($handle, try only), prompt (<=20000; install_skill JSON envelope <=120512, runner content <=20000), model (optional: the model to ask; letters, digits, . _ - and spaces, <=80)}}. The host runner answers with a fill persona on that model, else the 모델 설정 AI 도움 model or ARKISM_ASSIST_MODEL, or runs the expert for try. Memoryd makes no model call. Unanswered after 10 minutes reads failed (expired). kind fix accepts a JSON prompt with repo, number, path, line, text and optional expected_head_sha (40/64 lowercase hex). The runner checks that head before cloning, before the model and before push; changed or closed PRs are refused. kind explain_skill accepts a JSON prompt with skill {skill_id, version_id, content_hash}, question and optional talk: it names the approved version (409 when that is not the current one) and never quotes it, needs the right to transfer the skill, and the runner reads the SKILL.md through merge-inputs. native_request_id may correlate an ambiguous receipt; it is not a server idempotency key. With request_id, a record ID is derived from scope, authenticated creator and request_id; duplicate creation returns 409 and never queues another job, except that a question to an expert (kind try) sent again word for word gets the record it made, with duplicate true. POST body is limited to 1 MiB. Credentials are refused.", "responses": {"200": {"description": "Created record, status pending"}, "400": {"description": "invalid_request"}, "403": {"description": "Not a human principal"}, "409": {"description": "request_id already created; use read-only lookup"}, "422": {"description": "secret_detected"},
           "401": {
             "description": "Missing bearer credentials.",
             "headers": {
@@ -11544,8 +11544,8 @@
     "/v1/crew/assists/{id}/merge-inputs": {
       "post": {
         "operationId": "postV1CrewAssistsByIdMergeInputs",
-        "summary": "Read the two approved skill documents for a pending merge preview",
-        "description": "The runner submits its scope. Access and transfer permission are checked again for both selected versions.",
+        "summary": "Read the approved skill documents that a pending request names (a merge preview or a question about one skill)",
+        "description": "The runner submits its scope. Access and transfer permission are checked again for every selected version.",
         "parameters": [
           {
             "name": "id",
@@ -31110,7 +31110,7 @@
           "Management"
         ],
         "summary": "List recent skill usage",
-        "description": "Counts by runtime across agents for the workspace/project/user. Repositories without persisted trace events return an empty list.",
+        "description": "Uses by runtime across agents for the workspace/project/user: the runs agents reported plus the ones in the agents' own session logs (`logged`, matched by the skill's name or folder name; a log does not say how a run ended, so it adds nothing to `failures`). A skill last used before the window has count 0; a skill without any record is not listed. Logged and older uses can be five minutes old. Repositories without persisted trace events return an empty list.",
         "parameters": [
           {
             "in": "query",
@@ -72041,11 +72041,26 @@
                 "type": "null"
               }
             ]
+          },
+          "server_checks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseAgentServerCheck"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "always present: a host reports the checks only to a server that keeps them"
           }
         },
         "additionalProperties": false,
         "required": [
           "skill_install_receipts",
+          "server_checks",
           "servers",
           "plugins",
           "requests"
@@ -72219,7 +72234,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "mcp | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check"
+            "description": "mcp | mcp_restart | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check"
           },
           "skills_dir": {
             "type": "string"
@@ -78635,19 +78650,24 @@
           "failures": {
             "type": "integer",
             "description": "status failure or validation_failed"
+          },
+          "logged": {
+            "type": "integer",
+            "description": "part of Count from session logs, which do not say how a run ended"
           }
         },
         "additionalProperties": false,
         "required": [
           "skill_id",
           "count",
+          "logged",
           "failures",
           "last_used_at",
           "by_runtime"
         ],
         "x-go-type": "memory.SkillUse",
         "x-go-source": "internal/memory/skill_usage.go",
-        "description": "SkillUse is how often one skill ran lately (skill.usage trace events), per runtime."
+        "description": "SkillUse is how often one skill ran lately, per runtime: the runs agents reported (skill.usage trace\nevents) and the ones in the agents' own session logs. Count 0 means it last ran before the window; a\nskill nothing was ever recorded for has no row, so a caller can tell the two apart."
       },
       "WireResponseTokenCount": {
         "type": "object",
@@ -89686,6 +89706,13 @@
                 "type": "null"
               }
             ]
+          },
+          "server_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireRequestAgentServerCheck"
+            },
+            "description": "of the servers in this report"
           }
         },
         "additionalProperties": false,
@@ -94995,6 +95022,55 @@
         "x-go-type": "memory.ConfirmSkillCheckInput",
         "x-go-source": "internal/memory/skill_version_check.go",
         "description": "ConfirmSkillCheckInput is a person's answer to the check of one version."
+      },
+      "WireResponseAgentServerCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "ok",
+          "at"
+        ],
+        "x-go-type": "memory.AgentServerCheck",
+        "x-go-source": "internal/memory/agent_tools.go",
+        "description": "AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not\nchecked: the host starts the programs itself and asks Claude Code about addresses, nothing else."
+      },
+      "WireRequestAgentServerCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.AgentServerCheck",
+        "x-go-source": "internal/memory/agent_tools.go",
+        "description": "AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not\nchecked: the host starts the programs itself and asks Claude Code about addresses, nothing else."
       }
     },
     "headers": {

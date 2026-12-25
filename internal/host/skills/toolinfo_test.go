@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -51,9 +52,9 @@ func TestRiskyAndCachedToolLists(t *testing.T) {
 	}
 	swapToolinfo(t, "u.json")
 	calls := 0
-	prober := func(map[string]any) []any {
+	prober := func(map[string]any) ([]any, string) {
 		calls++
-		return []any{map[string]any{"name": "send_mail"}, map[string]any{"name": "search"}}
+		return []any{map[string]any{"name": "send_mail"}, map[string]any{"name": "search"}}, ""
 	}
 	defs := map[string]any{"mail": map[string]any{"command": "mail-mcp"}, "web": map[string]any{"url": "https://x"}}
 	got, err := serverTools(defs, 1, prober)
@@ -75,9 +76,144 @@ func TestStdioToolsListsAServer(t *testing.T) {
 		t.Skip("no sh")
 	}
 	script := `read a; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; read b; read c; echo 'noise'; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"x"}]}}'`
-	got := stdioTools(map[string]any{"command": "sh", "args": []any{"-c", script}})
-	if len(got) != 1 || asMap(got[0])["name"] != "x" {
+	got, why := stdioTools(map[string]any{"command": "sh", "args": []any{"-c", script}})
+	if why != "" || len(got) != 1 || asMap(got[0])["name"] != "x" {
+		t.Fatal(got, why)
+	}
+}
+
+func TestStdioToolsSaysWhyAServerDoesNotAnswer(t *testing.T) {
+	if _, why := stdioTools(map[string]any{"command": "arkism-no-such-program"}); why != whyNotFound {
+		t.Error("missing program:", why)
+	}
+	if _, why := stdioTools(map[string]any{"command": filepath.Join(t.TempDir(), "gone")}); why != whyNotFound {
+		t.Error("missing file:", why)
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	hello := `read a; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; read b; read c; `
+	for _, c := range []struct{ name, script, why string }{
+		{"ends at once", `exit 3`, whyStopped},
+		{"answers with an error", `read a; echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"no"}}'; read b`, whyRefused},
+		{"ends before the list", hello + `exit 1`, whyStopped},
+		{"offers no tools", hello + `echo '{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}'; read d`, ""},
+	} {
+		got, why := stdioTools(map[string]any{"command": "sh", "args": []any{"-c", c.script}})
+		if why != c.why || len(got) != 0 || (got == nil) != (why != "") {
+			t.Errorf("%s: %v %q", c.name, got, why)
+		}
+	}
+	if _, why := listTools(io.Discard, make(chan []byte), time.Now().Add(20*time.Millisecond)); why != whyTimeout {
+		t.Error("silent server:", why)
+	}
+}
+
+// checkRows is serverChecks as {name: "ok" or the reason}.
+func checkRows(defs map[string]any, calls host.Obj) map[string]string {
+	out := map[string]string{}
+	for _, r := range serverChecks(defs, calls) {
+		row := asObj(r)
+		out[pyStr(objGet(row, "name"))] = pyStr(firstOr(objGet(row, "reason"), "ok"))
+		if objGet(row, "ok") != (objGet(row, "reason") == nil) {
+			out[pyStr(objGet(row, "name"))] = "contradicts itself"
+		}
+	}
+	return out
+}
+
+func TestServerChecksKeepTheReasonAndAskAgain(t *testing.T) {
+	swapToolinfo(t, "u.json")
+	oldState := agentsState
+	agentsState = tiState
+	t.Cleanup(func() { agentsState = oldState })
+	answer := map[string]string{"gone": whyNotFound, "slow": whyTimeout, "works": ""}
+	asked := map[string]int{}
+	prober := func(d map[string]any) ([]any, string) {
+		name := pyStr(d["command"])
+		asked[name]++
+		if answer[name] != "" {
+			return nil, answer[name]
+		}
+		return []any{}, ""
+	}
+	defs := map[string]any{"web": map[string]any{"type": "http", "url": "https://x.example"}, "idle": map[string]any{"command": "idle"}}
+	for name := range answer {
+		defs[name] = map[string]any{"command": name}
+	}
+	age := func(seconds float64) { // as if the last answers were that old
+		cache := readOrdered(toolsCache)
+		for i, kv := range cache {
+			row := asObj(kv.Value)
+			row.Set("at", nowFloat()-seconds)
+			cache[i].Value = row
+		}
+		if err := writeState(toolsCache, cache); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probe := func(budget int) {
+		t.Helper()
+		if _, err := serverTools(defs, budget, prober); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := defs["idle"]
+	delete(defs, "idle")
+	probe(3)
+	defs["idle"] = idle // not asked yet, like the address
+	if got := checkRows(defs, nil); len(got) != 3 || got["gone"] != whyNotFound || got["slow"] != whyTimeout || got["works"] != "ok" {
 		t.Fatal(got)
+	}
+	delete(defs, "idle")
+	age(7200)
+	probe(9)
+	if asked["gone"] != 2 || asked["slow"] != 1 || asked["works"] != 1 {
+		t.Fatal("after two hours only the failure that costs nothing is tried again:", asked)
+	}
+	age(25 * 3600)
+	forgetServer("works")
+	probe(1)
+	if asked["works"] != 2 || asked["gone"] != 2 {
+		t.Fatal("a server that was just switched on is asked first:", asked)
+	}
+	// an agent's own call worked after the failed try
+	later := host.Obj{{Key: "slow", Value: host.Obj{{Key: "recent", Value: []any{host.Obj{{Key: "tool", Value: "x"}, {Key: "ok", Value: true}, {Key: "at", Value: time.Now().UTC().Format(time.RFC3339)}}}}}}}
+	if got := checkRows(defs, later); got["slow"] != "ok" {
+		t.Fatal(got)
+	}
+	defs["gone"] = map[string]any{"command": "gone", "args": []any{"--new"}}
+	if got := checkRows(defs, nil); got["gone"] != "" {
+		t.Fatal("the answer belongs to the old definition:", got)
+	}
+	// Claude Code's own word about an address, while it is fresh
+	for _, c := range []struct {
+		at    float64
+		state string
+		want  string
+	}{{nowFloat(), claudeFailed, whyUnreachable}, {nowFloat(), claudeConnected, "ok"}, {nowFloat(), "", ""}, {nowFloat() - 7200, claudeFailed, ""}} {
+		write(t, claudeAuthPath(), host.MustDumps(map[string]any{"web": []any{c.at, false, c.state}}, host.DumpOpts{}))
+		if got := checkRows(defs, nil); got["web"] != c.want {
+			t.Fatal(c, got)
+		}
+	}
+	forgetServer("web")
+	if answers, _ := readJSONMap(claudeAuthPath()); len(answers) != 0 {
+		t.Fatal(answers)
+	}
+}
+
+func TestClaudeConnectionReadsTheStatusLine(t *testing.T) {
+	for out, want := range map[string]string{
+		"docs:\n  Scope: User config\n  Status: \u2713 Connected\n  Type: http\n": claudeConnected,
+		"docs:\n  Status: \u2717 Failed to connect\n":                             claudeFailed,
+		"docs:\n  Status: \u2717 Connection error\n":                              claudeFailed,
+		"Connected:\n  Status: ! Needs authentication\n":                          "",
+		"": "",
+	} {
+		if got := claudeConnection(out); got != want {
+			t.Errorf("%q: %q", out, got)
+		}
 	}
 }
 

@@ -27,9 +27,10 @@ const (
 // text), recommend (ideas from what you asked lately), classify (pick a
 // category), try (run the expert on a task).
 // explain (plain-words answer) and draft (a SKILL.md or a merged one) serve the skills screens.
+// merge_skills and explain_skill name approved skill versions instead of quoting them (skillAssistPins).
 // suggest proposes new skills from recent memories; install_skill has the runner write a SKILL.md
 // (prompt is {"name","content","agents"} JSON, no model call) into the agents' skill folders.
-var crewAssistKinds = []string{"fill", "polish", "recommend", "classify", "try", "explain", "draft", "merge_skills", "suggest", "install_skill", "fix", "comfy", "review", "build", "title", "json"}
+var crewAssistKinds = []string{"fill", "polish", "recommend", "classify", "try", "explain", "explain_skill", "draft", "merge_skills", "suggest", "install_skill", "fix", "comfy", "review", "build", "title", "json"}
 var crewAssistStates = []string{"pending", "running", "done", "failed"}
 
 // crewTraceStates are an external runner's task states as the host runner reports them (backends.go).
@@ -145,7 +146,7 @@ func (s *Service) CreateCrewAssist(ctx context.Context, token string, in CrewAss
 	if d.Role != roleHuman && !((d.Role == roleService || d.Role == roleAgent) && in.Assist.Kind == "try") {
 		return Record{}, ErrDenied
 	}
-	if in.Assist.Kind == "merge_skills" {
+	if in.Assist.namesSkills() {
 		if _, err := s.resolveMergeSources(ctx, token, in); err != nil {
 			return Record{}, err
 		}
@@ -230,7 +231,7 @@ func (s *Service) GetCrewAssistByRequest(ctx context.Context, token string, scop
 }
 
 func (s *Service) readCrewAssist(ctx context.Context, token string, r Record) (Record, error) {
-	if r.CrewAssist.Kind == "merge_skills" && r.CrewAssist.Output != "" {
+	if r.CrewAssist.namesSkills() && r.CrewAssist.Output != "" {
 		if _, err := s.readMergeSources(ctx, token, CrewAssistInput{Scope: r.Scope, Assist: *r.CrewAssist}, false); err != nil {
 			return Record{}, err
 		}

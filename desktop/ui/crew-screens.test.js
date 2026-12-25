@@ -839,3 +839,27 @@ test("a trial run in progress lights the line into the working step and keeps a 
   assert.ok(document.querySelector("circle.g-edge-flow animateMotion"), "a light runs along the line into it");
   assert.deepEqual(clean(), []);
 });
+
+test("AI 설명 asks about the version agents use and leaves the reading to the server", async () => {
+  const h = await boot();
+  const sk = { id: "team/notes", name: "notes", description: "Write notes.", version_id: "v2", content_hash: "a".repeat(64) };
+  h.assistReply = (kind) => ({ status: "done", output: ` ${kind}\n` });
+  assert.equal(await h.crew.explainSkill(sk, "회의가 없으면?", [{ who: "me", text: "쉽게" }, { who: "ai", text: "회의록이에요" }]), "explain_skill");
+  const sent = h.assists.at(-1);
+  assert.deepEqual(JSON.parse(sent.prompt), { skill: { skill_id: "team/notes", version_id: "v2", content_hash: "a".repeat(64) }, question: "회의가 없으면?", talk: "User: 쉽게\nYou: 회의록이에요" });
+  assert.match(sent.extra.persona.crew.instructions, /^You explain agent skills/, "not the persona that writes skills");
+  // A long talk keeps its end, and the request stays below the server's limit.
+  await h.crew.explainSkill(sk, "마지막 질문", Array.from({ length: 300 }, (_, i) => ({ who: "me", text: `"${i}" 번째 말` })));
+  assert.ok(h.assists.at(-1).prompt.length < 20000);
+  assert.match(JSON.parse(h.assists.at(-1).prompt).talk, /"299" 번째 말$/);
+  // In the trash there is no version to read: the AI has to say so.
+  assert.equal(await h.crew.explainSkill({ ...sk, status: "deprecated" }, "언제 써?", []), "explain");
+  assert.match(h.assists.at(-1).prompt, /Skill name: notes\nDescription: Write notes\.\nIts SKILL\.md cannot be read now\. Say so/);
+  for (const [status, re] of [[409, /지금 버전을 읽지 못했어요/], [400, /서버를 새 버전으로 올려 주세요/], [403, /^Error: no$/]]) {
+    h.assistReply = () => Object.assign(new Error("no"), { status });
+    await assert.rejects(h.crew.explainSkill(sk, "왜?", []), re);
+  }
+  h.assistReply = () => ({ status: "failed", error: "모델이 답하지 않았어요" });
+  await assert.rejects(h.crew.explainSkill(sk, "왜?", []), /AI 실패 \(failed\)/);
+  assert.deepEqual(clean(), []);
+});
