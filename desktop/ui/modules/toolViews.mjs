@@ -147,8 +147,9 @@ export function createToolViews(deps) {
     how.addEventListener("change", sync);
     sync();
     // Every agent on the server the app can add one to starts picked; 자세히 narrows it. Until the host reports them, all do.
-    const here = (deps.state.data.tools?.agents || []).filter((a) => a.found).map((a) => a.id);
-    const picked = new Set(deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k) && (!here.length || here.includes(k))).map(([k]) => k));
+    const known = deps.state.data.tools?.agents || [];
+    const here = known.filter((a) => a.found).map((a) => a.id);
+    const picked = new Set(deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k) && (!known.length || here.includes(k))).map(([k]) => k));
     const agents = deps.el("div", "mcp-agents");
     for (const [k, n, spec] of deps.AGENTS.filter(([k]) => SWITCHABLE.mcp.includes(k))) {
       const r = deps.el("div", "mcp-agent");

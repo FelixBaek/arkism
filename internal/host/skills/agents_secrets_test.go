@@ -42,6 +42,11 @@ func TestMCPAddWritesTheKeyIntoEachAgentsConfig(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
+		if agent == "codex" { // a config other users could read is closed to them
+			if err := os.WriteFile(path, []byte("model = \"m\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := addServer(keyRequest(agent, http)); err != nil {
 			t.Fatal(agent, err)
 		}
@@ -60,16 +65,29 @@ func TestMCPAddWritesTheKeyIntoEachAgentsConfig(t *testing.T) {
 
 func TestMCPAddProgramKeyIsAnEnvironmentVariable(t *testing.T) {
 	home := secretHome(t)
-	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o700); err != nil {
-		t.Fatal(err)
+	agentRun = func(time.Duration, ...string) (string, error) {
+		t.Fatal("a key on a command line")
+		return "", nil
 	}
-	req := keyRequest("gemini", map[string]any{"command": []any{"npx", "server"}, "secret_names": []any{"GITHUB_TOKEN"}, "_secrets": map[string]any{"GITHUB_TOKEN": "k-2"}})
-	if err := addServer(req); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(filepath.Join(home, ".gemini", "settings.json"))
-	if !strings.Contains(string(raw), `"GITHUB_TOKEN": "k-2"`) {
-		t.Fatal(string(raw))
+	oldCodex := codexServers
+	codexServers = func() map[string]any { return codexFile.servers() }
+	t.Cleanup(func() { codexServers = oldCodex })
+	for agent, file := range map[string]string{"gemini": ".gemini/settings.json", "codex": ".codex/config.toml"} {
+		path := filepath.Join(home, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := addServer(keyRequest(agent, map[string]any{"command": []any{"npx", "server"}, "secret_names": []any{"GITHUB_TOKEN"}, "_secrets": map[string]any{"GITHUB_TOKEN": "k-2"}})); err != nil {
+			t.Fatal(agent, err)
+		}
+		got := map[string]any{"gemini": mcpFileAgents[0].servers(), "codex": codexFile.servers()}[agent]
+		notes := asMap(asMap(got)["notes"])
+		if notes["command"] != "npx" || orMap(notes["env"])["GITHUB_TOKEN"] != "k-2" {
+			t.Fatal(agent, got)
+		}
+		if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+			t.Fatal(agent, st.Mode())
+		}
 	}
 }
 

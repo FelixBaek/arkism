@@ -1,7 +1,6 @@
 package skills
 
 import (
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -92,8 +91,8 @@ func hideSecrets(req map[string]any, err error) error {
 	return runtimeError{msg}
 }
 
-// codexFile edits ~/.codex/config.toml directly: "codex mcp add" has no option for headers.
+// codexFile edits ~/.codex/config.toml directly, for a server with keys.
 var codexFile = mcpFileAgent{id: "codex", name: "Codex", home: ".codex", file: ".codex/config.toml"}
 
-// ownerOnly closes a config file to other users once a key is in it.
-func ownerOnly(path string) error { return os.Chmod(path, 0o600) }
+// hasKeys: the definition carries headers or environment variables, so its file is for the owner only.
+func hasKeys(d map[string]any) bool { return truthy(d["headers"]) || truthy(d["env"]) }

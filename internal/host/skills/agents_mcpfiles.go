@@ -194,13 +194,10 @@ func (a mcpFileAgent) addNew(name string, d map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(a.filePath(), out); err != nil {
-		return err
+	if hasKeys(d) {
+		return writeAtomicMode(a.filePath(), out, 0o600)
 	}
-	if truthy(d["headers"]) || truthy(d["env"]) {
-		return ownerOnly(a.filePath())
-	}
-	return nil
+	return writeAtomic(a.filePath(), out)
 }
 
 // switchMCP turns name off (stash, then remove) or on (restore) in this agent's config file.
@@ -302,12 +299,17 @@ func otherDef(name, except string, stash map[string]any) map[string]any {
 
 // writeAtomic replaces path (through a symlink) with data, keeping its mode.
 func writeAtomic(path, data string) error {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
 	mode := os.FileMode(0o600)
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
+	}
+	return writeAtomicMode(path, data, mode)
+}
+
+// writeAtomicMode replaces path with data under mode; the new file never has a wider one.
+func writeAtomicMode(path, data string, mode os.FileMode) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".arkism-*")
 	if err != nil {

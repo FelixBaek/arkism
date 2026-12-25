@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -51,6 +52,39 @@ func TestMCPAddKeyIsHandedOutOnceAndNeverStored(t *testing.T) {
 	if _, err := f.svc.AgentToolHandoff(testCtx, testPrincipalToken("nobody"), scopeA); err == nil {
 		t.Fatal("handed to a stranger")
 	}
+}
+
+// A key nobody can collect any more is forgotten at once: its request was replaced or never stored.
+func TestMCPAddKeyIsDroppedWithItsRequest(t *testing.T) {
+	f := newFixture(t)
+	add := AgentToolSwitch{Scope: scopeA, Agent: "codex", Kind: "mcp_add", Name: "notes", Enabled: true,
+		URL: "https://mcp.example.com/mcp", Secrets: []AgentToolSecret{{Name: "X-API-Key", Value: "v-1"}}}
+	if _, err := f.svc.RequestAgentTool(testCtx, f.human, add); err != nil {
+		t.Fatal(err)
+	}
+	add.Secrets[0].Value = "v-2"
+	r, err := f.svc.RequestAgentTool(testCtx, f.human, add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := f.svc.agentToolSecrets.keys
+	if v, ok := held[r.AgentTools.Requests[0].ID]; len(held) != 1 || !ok || v.headers["X-API-Key"] != "v-2" {
+		t.Fatal("the replaced request's key was kept, or the new one lost", len(held), ok)
+	}
+	f.svc.Repo = failingTransactions{f.svc.Repo}
+	add.Name = "other"
+	if _, err := f.svc.RequestAgentTool(testCtx, f.human, add); err == nil {
+		t.Fatal("stored without a transaction")
+	}
+	if len(held) != 1 {
+		t.Fatal("the key of a request that was not stored was kept")
+	}
+}
+
+type failingTransactions struct{ Repository }
+
+func (failingTransactions) Transaction(context.Context, func(context.Context, Tx) error) error {
+	return ErrUnavailable
 }
 
 func TestMCPAddKeyExpires(t *testing.T) {
