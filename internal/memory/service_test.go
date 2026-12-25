@@ -509,6 +509,21 @@ type fixture struct {
 	human, human2, agent, work string
 }
 
+// editRecord changes one stored record as another writer would.
+func (f *fixture) editRecord(col, id string, change func(*Record)) Record {
+	f.t.Helper()
+	r, err := f.repo.Get(testCtx, col, scopeA, id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	change(&r)
+	r.Revision++
+	if err := f.repo.Replace(testCtx, col, r, r.Revision-1); err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{
@@ -569,14 +584,25 @@ func (f *fixture) search(token string, in SearchInput) ContextBundle {
 }
 func (f *fixture) source() Record {
 	f.t.Helper()
-	return f.create(f.human, "sources", sourceInput(CreateInput{Scope: scopeA, Text: "the original message"}))
+	return f.sourceIn(scopeA)
 }
+
+func (f *fixture) sourceIn(scope Scope) Record {
+	f.t.Helper()
+	return f.create(f.human, "sources", sourceInput(CreateInput{Scope: scope, Text: "the original message"}))
+}
+
 func (f *fixture) activeMemory(text string, keywords ...string) Record {
 	f.t.Helper()
-	src := f.source()
-	cand := f.create(f.human, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: text, Keywords: keywords, Sources: refs(src)}))
-	approved := f.transition(f.human, "memory_candidates", cand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: cand.Revision, Status: "approved"})
-	return f.transition(f.human, "memories", approved.ID, ChangeInput{Scope: scopeA, ExpectedRevision: approved.Revision, Status: "active"})
+	return f.activeMemoryIn(scopeA, text, keywords...)
+}
+
+func (f *fixture) activeMemoryIn(scope Scope, text string, keywords ...string) Record {
+	f.t.Helper()
+	src := f.sourceIn(scope)
+	cand := f.create(f.human, "memory_candidates", candidateInput(CreateInput{Scope: scope, Text: text, Keywords: keywords, Sources: refs(src)}))
+	approved := f.transition(f.human, "memory_candidates", cand.ID, ChangeInput{Scope: scope, ExpectedRevision: cand.Revision, Status: "approved"})
+	return f.transition(f.human, "memories", approved.ID, ChangeInput{Scope: scope, ExpectedRevision: approved.Revision, Status: "active"})
 }
 
 func refs(rec Record) []SourceRef {

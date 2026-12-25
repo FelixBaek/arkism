@@ -209,7 +209,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     recall: ["질문과 관련 있는 기억을 찾아 답에 넣어요", "쓰는 중인 기억", "에이전트가 질문할 때마다", "자동 (검색)"],
     trace: ["어떤 기억이 어느 세션에 들어갔는지 남겨요", "불러오기", "불러올 때마다", "자동"],
     judge: ["에이전트에게 건넨 기억이 실제 답에 쓰였는지 확인해요", "사용 기록", "세션이 끝난 뒤", "자동 집계 + 사람 확인"],
-    dream: ["겹치거나 낡은 기억을 찾아 정리를 제안해요", "쓰는 중인 기억 · 잘 쓰이나 확인 결과", "주기적으로", "AI 제안 → 사람 승인"],
+    dream: ["겹치거나 낡은 기억을 찾아 정리하고, 애매하면 제안으로 남겨요", "쓰는 중인 기억 · 잘 쓰이나 확인 결과", "주기적으로", "자동 + 애매하면 사람 확인"],
     active: ["승인된 기억이에요. 불러오기가 여기서 찾아요", "승인 대기", "승인되면 바로 추가", "사람이 승인한 것만"]
   };
   const LIST_TITLE = { extract: "최근 추출된 후보·기억", classify: "분류 기다리는 후보", judge: "확인 기다리는 기억", dream: "정리 제안" };
@@ -678,7 +678,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     into.append(advice); act.append(choices, ai, drop);
   }
   function wideReview(focusId, startKind) {
-    const all = waiting(), dreams = dreamItems(), d = shell("새 기억 확인", `${num(all.length + dreams.length)}건`, "AI는 분류만 해요. 승인은 사람이 해요.", "review");
+    const all = waiting(), dreams = dreamItems(), d = shell("새 기억 확인", `${num(all.length + dreams.length)}건`, "위험하지 않은 것은 서버가 스스로 저장해요. 여기 남은 것은 내가 정해요.", "review");
     recipe(d, { wide: "review", args: [focusId, startKind] });
     let q = "", kindF = startKind || "new", picked = false, typeF = "", sel = focusId || (startKind === "dream" ? dreams[0]?.id : all[0]?.id), order = "old"; const checked = new Set();
     const list = el("div", "ov-wide-list"), detail = el("div", "ov-wide-detail"), more = el("div", "ov-wide-foot-note");

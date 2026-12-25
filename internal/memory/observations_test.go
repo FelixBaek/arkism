@@ -332,20 +332,6 @@ func approveMentalModelRefresh(t *testing.T, f *fixture, id string, want int) Me
 	return v
 }
 
-func (f *fixture) editRecord(col, id string, change func(*Record)) Record {
-	f.t.Helper()
-	r, err := f.repo.Get(testCtx, col, scopeA, id)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	change(&r)
-	r.Revision++
-	if err := f.repo.Replace(testCtx, col, r, r.Revision-1); err != nil {
-		f.t.Fatal(err)
-	}
-	return r
-}
-
 func TestObservationTransferGateIsPerMemory(t *testing.T) {
 	f, llm := wikiFixture(t)
 	text := "deploy to staging requires the staging flag in the deploy script"

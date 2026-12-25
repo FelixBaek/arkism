@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -143,17 +144,59 @@ func resolveOccurred(from, to, text string, ref time.Time) *RecallTimeWindow {
 	}
 	if a, ok := parseTimeIntent(from, "", ref); ok {
 		if b, ok := parseTimeIntent(to, "", ref); ok {
+			a, b = occurredYear(a, text, ref), occurredYear(b, text, ref)
 			if w := (&RecallTimeWindow{From: a.From, To: b.To}); validOccurred(w, ref) {
 				return w
 			}
 		}
 	}
 	if w, ok := firstTimeIntent(text, ref); ok {
+		w = occurredYear(w, text, ref)
 		if out := (&RecallTimeWindow{Phrase: runeCutString(w.Phrase, 64), From: w.From, To: w.To}); validOccurred(out, ref) {
 			return out
 		}
 	}
 	return nil
+}
+
+var (
+	englishPast    = regexp.MustCompile(`\b(was|were|did|had|went|began|came|met|left|took|made|[a-z]{2,}ed)\b`)
+	englishPlanned = regexp.MustCompile(`\b(will|planned|scheduled|expected|due)\b|\b(to|for|until|till|by)\s*$`)
+)
+
+// occurredYear chooses the year of a date that named none ("1월 25일"). A question about it means the last
+// one, which is what the parser gives; an event told in December may as well lie in January. So the nearer
+// one counts, unless the words around the date say that it already happened.
+func occurredYear(w timeWindow, text string, ref time.Time) timeWindow {
+	next := timeWindow{From: w.From.AddDate(1, 0, 0), To: w.To.AddDate(1, 0, 0), Phrase: w.Phrase}
+	if !w.yearless || w.To.After(ref) || next.From.Day() != w.From.Day() || next.From.Sub(ref) >= ref.Sub(w.To) {
+		return w
+	}
+	before, after, _ := strings.Cut(foldTimeText(strings.Join(strings.Fields(text), " ")), w.Phrase)
+	if koreanPast(after) || englishPast.MatchString(before+after) && !englishPlanned.MatchString(before) && !englishPlanned.MatchString(after) {
+		return w
+	}
+	return next
+}
+
+// koreanPast: the first verb after a date is in the past tense ("에 출시했다"). A past tense that only
+// tells of a plan is not: "로 미뤘다", "에 점검하기로 했다", "에 끝난다고 했다".
+func koreanPast(after string) bool {
+	if strings.HasPrefix(after, "로 ") {
+		return false
+	}
+	prev := rune(0)
+	for _, r := range after {
+		switch final := (r - '가') % 28; {
+		case r < '가' || r > '힣':
+		case final == 20 && r != '있' && r != '겠': // ㅆ
+			return true
+		case r == '다' && (prev == '이' || prev >= '가' && (prev-'가')%28 == 4), r == '로' && prev == '기': // -이다, -ㄴ다, -기로
+			return false
+		}
+		prev = r
+	}
+	return false
 }
 
 // firstTimeIntent is the time phrase that comes first in text. parseTimeIntent picks by rule

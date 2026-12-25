@@ -259,6 +259,21 @@ test("이 프로젝트만 asks for the project key before it sends", async () =>
   assert.deepEqual(h.calls.find(([route]) => route.endsWith("/reach"))[1], {scope: {workspace_id: "w"}, expected_revision: 4, reach: "project", reach_project: "owner/repo"});
 });
 
+test("이 프로젝트만 refuses a key no session sends, takes a repository address, and offers the known projects", async () => {
+  const h = await setup({caps: {supersede: true}});
+  h.ctx.state.data = {memories: [{id: "a", tags: ["repo:Acme/Orbit-App"]}, {id: "b", reach_project: "billing"}, {id: "c", reach_project: "https://github.com/acme/old"}]};
+  await h.ctx.memoryDetail(memory);
+  click(find(h.shell, "이 프로젝트만"));
+  const [key] = inputs(h.shell).filter(node => node.attrs["aria-label"] === "프로젝트 키");
+  const save = async (typed) => { key.value = typed; key.validity = ""; const n = h.calls.length; click(find(h.shell, "이 프로젝트로 정하기")); await settle(); return h.calls.slice(n).find(([route]) => route.endsWith("/reach"))?.[1].reach_project; };
+  assert.equal(await save("orbit app"), undefined);
+  assert.equal(key.validity, "owner/repo처럼 적거나 저장소 주소를 붙여 넣어 주세요.");
+  const list = all(h.shell).find(node => node.tag === "datalist");
+  assert.equal(key.attrs.list, list.id);
+  assert.deepEqual(all(list).filter(node => node.tag === "option").map(node => node.value), ["acme/orbit-app", "billing"]);
+  assert.equal(await save("https://github.com/acme/orbit-app"), "https://github.com/acme/orbit-app", "the server keeps its owner/repo");
+});
+
 test("tags are added and removed one at a time; system tags stay out of reach", async () => {
   const h = await setup({caps: {supersede: true}});
   await h.ctx.memoryDetail({...memory, tags: ["capture", "session:abc", "보고", "repo:o/r"]});
@@ -302,7 +317,7 @@ test("a refused or stale edit says why and gives the controls back", async () =>
 });
 
 test("memory edit helpers match the server's checks", async () => {
-  const {currentReach, editableTags, tagToAdd, reachBody} = await import("./modules/memoryEdits.mjs");
+  const {currentReach, editableTags, tagToAdd, reachBody, projectKeyProblem} = await import("./modules/memoryEdits.mjs");
   assert.equal(currentReach({kind: "user"}), "personal");
   assert.equal(currentReach({kind: "procedural"}), "general");
   assert.equal(currentReach({kind: "user", reach: "project"}), "project");
@@ -312,4 +327,9 @@ test("memory edit helpers match the server's checks", async () => {
   assert.equal(reachBody({}, {revision: 1}, "project", " "), null);
   assert.equal(reachBody({}, {revision: 1}, "everywhere"), null);
   assert.deepEqual(reachBody({}, {revision: 1}, "general"), {scope: {}, expected_revision: 1, reach: "general"});
+  for (const key of ["acme/orbit-app", "path:0123456789abcdef", "https://github.com/acme/orbit-app", "git@github.com:acme/orbit-app.git", "github.com/acme/orbit-app", "ssh://git@git.example.com:2222/acme/orbit-app"])
+    assert.equal(projectKeyProblem(key), "", key);
+  for (const key of ["orbit-app", "orbit app", "acme/team/orbit", "https://github.com", "https://github.com/acme", "path:orbit", "a".repeat(200) + "/" + "b".repeat(200)])
+    assert.notEqual(projectKeyProblem(key), "", key);
+  assert.equal(projectKeyProblem("Billing", ["billing"]), "", "a key already in use may have any shape");
 });

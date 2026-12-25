@@ -124,7 +124,7 @@ func (s *Service) GetProfile(ctx context.Context, token string, in ProfileInput)
 	if err := checkFields(scopeRule(in.Scope), rangeRule("max_tokens", in.MaxTokens, profileMinTokens, profileMaxTokens)); err != nil {
 		return Profile{}, err
 	}
-	if !validProjectKey(in.ProjectKey) {
+	if in.ProjectKey = projectKey(in.ProjectKey); !validProjectKey(in.ProjectKey) {
 		return Profile{}, errProjectKey
 	}
 	actor, err := s.authorize(ctx, token, "read:memories", in.Scope, "", "")

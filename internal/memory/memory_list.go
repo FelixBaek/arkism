@@ -140,7 +140,8 @@ func parseMemoryListOptions(in MemoryListInput, q url.Values) (MemoryListInput, 
 		in.FoldQuery = v[0] == "true"
 	}
 	if v, ok := q["project_key"]; ok {
-		in.ProjectKey = &v[0]
+		key := projectKey(v[0])
+		in.ProjectKey = &key
 	}
 	if v, ok := q["updated_since"]; ok {
 		t, e := time.Parse(time.RFC3339Nano, v[0])

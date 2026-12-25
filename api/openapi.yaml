@@ -16621,7 +16621,7 @@
     "/v1/memories/{id}/reach": {
       "post": {
         "summary": "Change an active memory's reach",
-        "description": "Human transition:memories only; agent and pipeline principals get 403. personal and general forbid reach_project; project requires it. Revision pinned; quarantined or erased memories are 404. Audit records set_reach:memories without content.",
+        "description": "Human transition:memories only; agent and pipeline principals get 403. personal and general forbid reach_project; project requires it, as the owner/name sessions send as project_key; a repository address is kept as its owner/name. Revision pinned; quarantined or erased memories are 404. Audit records set_reach:memories without content.",
         "parameters": [
           {
             "name": "id",

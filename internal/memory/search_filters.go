@@ -157,7 +157,7 @@ func normalizeSearchCriteria(in SearchCriteria) (SearchCriteria, error) {
 	if len(in.Kinds) > 16 || !validTags(in.Kinds) || slices.ContainsFunc(in.Kinds, func(k string) bool { return !validRunLabel(k, 64) || containsSecret(k) }) {
 		return in, invalidf("kinds: up to 16 different names of at most 64 bytes")
 	}
-	if !validProjectKey(in.ProjectKey) {
+	if in.ProjectKey = projectKey(in.ProjectKey); !validProjectKey(in.ProjectKey) {
 		return in, errProjectKey
 	}
 	in.Kinds = slices.Clone(in.Kinds)

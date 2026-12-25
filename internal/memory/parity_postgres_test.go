@@ -319,3 +319,15 @@ func TestPostgresSpaceConfigPerSpace(t *testing.T) {
 		}
 	}
 }
+
+// The hourly seed also finds a scope that holds nothing but memories.
+func TestPostgresDeriveScheduleScopesIncludeActiveMemories(t *testing.T) {
+	f, p := pgFixture(t)
+	if got, err := p.DeriveScheduleScopes(testCtx, 10); err != nil || len(got) != 0 {
+		t.Fatal("empty store", got, err)
+	}
+	entityMemory(t, f, p, "m1", "The release day is Thursday.", time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC))
+	if got, err := p.DeriveScheduleScopes(testCtx, 10); err != nil || !slices.Equal(got, []Scope{scopeA}) {
+		t.Fatal("scopes", got, err)
+	}
+}

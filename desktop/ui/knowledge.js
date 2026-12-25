@@ -557,7 +557,7 @@ window.ArkismKnowledge = (ctx) => {
       if (key === "chunks" && extract) acts.append(button("이 자료로 만든 기억 후보 보기", "", null, () => { pop.dialog.close(); openParts({ title, doc: extract }); }));
       if (acts.childElementCount) body.append(acts);
     };
-    const sub = source ? "검색에 쓰는 부분과 올린 버전이에요. 내용은 사람에게만 보여요." : "파일에서 읽은 부분과 그 부분에서 나온 기억 후보예요. 후보는 '확인해 주세요'에서 승인해야 쓰여요.";
+    const sub = source ? "검색에 쓰는 부분과 올린 버전이에요. 내용은 사람에게만 보여요." : "파일에서 읽은 부분과 그 부분에서 나온 기억 후보예요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.";
     pop = window.ArkismCrewPopup({ el, button }).open({ title, sub, cls: "v4k-parts", initial, tabs: [
       { key: "chunks", label: "부분", render: tab("chunks", chunk, "부분이 없어요.") },
       { key: "history", label: source ? "버전" : "올린 이력", render: tab("history", version, "이력이 없어요.") },
@@ -1116,7 +1116,7 @@ window.ArkismKnowledge = (ctx) => {
       body.append(pick, list, el("p", "meta", `${KINDS} 파일을 한 번에 여러 개 고를 수 있어요.`), options(true),
         ...actions(A.files.length > 1 ? `파일 ${A.files.length}개로 기억 후보 만들기` : "기억 후보 만들기", () => A.files.length > 0, () => extractFiles(A)));
     };
-    pop = window.ArkismCrewPopup({ el, button }).open({ title: "기억 후보 만들기", sub: "AI가 뽑은 내용은 후보로만 남아요. 내가 승인해야 기억이 돼요.", cls: "v4k-add", initial, tabs: [
+    pop = window.ArkismCrewPopup({ el, button }).open({ title: "기억 후보 만들기", sub: "AI가 뽑은 내용은 후보로 남아요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요.", cls: "v4k-add", initial, tabs: [
       { key: "text", label: "글 붙여넣기", render: textTab }, { key: "files", label: "파일", render: filesTab }] });
   }
   // The pasted text first, then the added cells in order; empty text cells are left out.

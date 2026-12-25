@@ -336,6 +336,35 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     return panel;
   }
 
+  // The model names each record it used as [id] (internal/memory/reflect.go). cite(id) gives the node to show in its place, or null for nothing.
+  const CITED = /(\s*)(?:\[([^[\]\n]{1,700})\]|\b([0-9a-f]{32})\b)/g;
+  function citedText(text, known, cite) {
+    const out = [];
+    let at = 0;
+    for (const m of text.matchAll(CITED)) {
+      const ids = (m[2] ?? m[3]).split(/[\s,;]+/).map((x) => x.replace(/^id:/i, "")).filter(Boolean);
+      if (!ids.length || !ids.every((id) => known.has(id) || /^[0-9a-f]{32}$/.test(id))) continue; // brackets of the sentence itself
+      const nodes = ids.map(cite).filter(Boolean);
+      out.push(text.slice(at, m.index), ...(nodes.length ? [m[1], ...nodes] : []));
+      at = m.index + m[0].length;
+    }
+    return [...out, text.slice(at)];
+  }
+  // The answer with a small button in place of each id: [1] opens the first memory below, [원문 1] the first original.
+  function answerText(words, known, links, panels) {
+    if (!words) return el("p", "", "답할 만한 기억을 찾지 못했어요.");
+    const tr = window.ArkismI18n?.translate ?? String, memories = [...links.keys()], sources = [...panels.keys()], p = raw(el("p"));
+    p.append(...citedText(words, known, (id) => {
+      const n = memories.indexOf(id) + 1, s = sources.indexOf(id) + 1;
+      if (!n && !s) return null;
+      const show = () => { const d = panels.get(id); d.open = true; d.scrollIntoView({ block: "nearest" }); };
+      const b = button(n ? `[${n}]` : `[${tr(`원문 ${s}`)}]`, "link-btn insight-cite", null, n ? () => links.get(id).click() : show);
+      b.setAttribute("aria-label", tr(n ? `근거 기억 ${n} 열기` : `인용 원문 ${s} 보기`));
+      return b;
+    }));
+    return p;
+  }
+
   function paintAsk() {
     const table = $("#table"); table.replaceChildren(); table.setAttribute("aria-busy", String(busy));
     const status = el("p", "meta original-notice", busy ? "기억에서 답을 찾는 중…" : !answer && !failure ? "승인된 기억만 보고 답해요. 답은 저장하지 않아요." : "");
@@ -345,19 +374,22 @@ window.ArkismMemoryInsight = (ctx, tab) => {
     if (answer.prompt) { table.append(promptCard()); return; }
     const box = el("div", "quote dg-quote insight-answer"), shaped = answer.structured_answer;
     if (shaped && typeof shaped === "object" && !Array.isArray(shaped)) box.append(dataFacts(Object.entries(shaped)));
-    else box.append(raw(el("p", "", answer.answer || "답할 만한 기억을 찾지 못했어요.")));
-    const ids = answer.cited_memory_ids.slice(0, 20), list = el("div", "dg-list");
-    for (const id of ids) list.append(memoryLink(id));
+    const words = String(answer.answer || ""), where = (id) => words.indexOf(id) >>> 0; // numbered as the answer names them, the unnamed last
+    const ids = answer.cited_memory_ids.slice(0, 20).sort((a, b) => where(a) - where(b)), list = el("div", "dg-list");
+    const links = new Map(ids.map((id, i) => [id, memoryLink(id, undefined, `[${i + 1}]`)]));
+    list.append(...links.values());
     const card = el("div", "insight-ask");
     const m = missionLine(answer.mission_used === "own");
     const sources = [...new Set(Array.isArray(answer.cited_source_ids) ? answer.cited_source_ids.filter((id) => typeof id === "string" && id) : [])].slice(0, 25);
+    const known = new Set([...answer.cited_memory_ids, ...sources]), panels = new Map(sources.map((id, i) => [id, citedSource(id, i)]));
+    if (!box.children.length) box.append(answerText(words, known, links, panels));
     card.append(box, ...(m ? [m] : []));
     if (ids.length || !sources.length) card.append(el("h3", "insight-head", ids.length ? `근거 기억 ${ids.length}개` : "근거로 든 기억이 없어요"), list);
-    if (sources.length) card.append(el("h3", "insight-head", `인용 원문 ${sources.length}개`), ...sources.map(citedSource));
+    if (sources.length) card.append(el("h3", "insight-head", `인용 원문 ${sources.length}개`), ...panels.values());
     // An answer can become a rule only through the rule form: a person reads, edits and saves it.
     if (human() && answer.answer) {
       const row = el("div", "d-buttons");
-      row.append(button("규칙으로 만들기", "small", null, () => { editing = { title: question.slice(0, 200), rule: String(answer.answer).slice(0, 4000) }; openDetail(); detail(); }));
+      row.append(button("규칙으로 만들기", "small", null, () => { editing = { title: question.slice(0, 200), rule: citedText(words, known, () => null).join("").trim().slice(0, 4000) }; openDetail(); detail(); }));
       card.append(row);
     }
     card.append(...evidenceTabs());

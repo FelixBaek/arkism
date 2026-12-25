@@ -495,6 +495,19 @@ func applySpaceLanes(c *SpaceConfig, in SpaceConfigInput) {
 	}
 }
 
+// checkSpaceLanes refuses lane switches that leave neither fts nor vector on, whoever set the other one:
+// what is left finds only names and codes written alike, or adds to what those two find. Other
+// edits pass, so a space stored that way before stays editable.
+func (s *Service) checkSpaceLanes(c SpaceConfig, in SpaceConfigInput) error {
+	if in.Lanes == nil {
+		return nil
+	}
+	if out, _ := s.resolveSpaceSettings(c); !out.lane("fts") && !out.lane("vector") {
+		return invalidf("lanes: keep fts or vector on; without both, recall finds almost nothing")
+	}
+	return nil
+}
+
 // mergeAutoDerive lays the fields a PATCH sent over the stored block; an all-empty block clears it.
 func mergeAutoDerive(cur *SpaceAutoDerive, in SpaceAutoDerive) *SpaceAutoDerive {
 	if in == (SpaceAutoDerive{}) {

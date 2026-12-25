@@ -332,6 +332,42 @@ func TestDeriveScheduleQueuesAndRuns(t *testing.T) {
 	}
 }
 
+// The space's schedule covers what each person keeps for themselves too: the app, the hooks and the MCP
+// tools all store there.
+func TestConsolidationScheduleCoversAPersonsOwnMemories(t *testing.T) {
+	t.Setenv("MEMORY_DERIVE_SCHEDULE", "on")
+	f, llm, _ := obsFixture(t)
+	f.auth.actors[f.work] = actor("worker-1", "service", true, allVerbs...)
+	daily := "daily"
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeA, SpaceConfigInput{ExpectedRevision: -1, ConsolidationSchedule: &daily}, false); err != nil {
+		t.Fatal(err)
+	}
+	mine := scopeA
+	mine.UserID = "human-1"
+	ids := []string{}
+	for _, text := range []string{"release builds need the signing key on the build machine", "release builds need the signing key on every build machine", "release builds need the signing key on the main build machine"} {
+		m := f.activeMemoryIn(mine, text)
+		ids = append(ids, m.ID)
+	}
+	job, err := f.repo.Get(testCtx, colJobs, mine, deriveScheduleJobID(mine))
+	if err != nil || job.Status != JobStatusPending {
+		t.Fatalf("approving a person's own memories queues the space's schedule: %+v %v", job, err)
+	}
+	llm.answers = []string{obsAnswer(t, obsDraft("Release builds need the signing key on the build machine.", ids...))}
+	state := DeriveScheduleJob{}
+	if outcome, err := f.svc.derivePass(testCtx, f.work, mine, &state, time.Now().UTC()); err != nil || outcome != "ok" || state.LastConsolidation == nil {
+		t.Fatal("scheduled run", outcome, err)
+	}
+	if rows, err := f.repo.ListRecordsByStatus(testCtx, mine, colObservations, obsProposed, 10); err != nil || len(rows) != 1 {
+		t.Fatal("no observation proposed from a person's own memories", len(rows), err)
+	}
+	agents := mine
+	agents.AgentID = "agent-1"
+	if _, due := consolidationDue(SpaceConfig{ConsolidationSchedule: daily}, agents, DeriveScheduleJob{}, time.Now()); due {
+		t.Fatal("an agent's own scope is not consolidated")
+	}
+}
+
 func TestReflectDefaultsAndDirectiveScoping(t *testing.T) {
 	in := ReflectInput{}
 	run := &reflectRun{}

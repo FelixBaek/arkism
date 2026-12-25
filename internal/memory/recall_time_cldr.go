@@ -133,7 +133,9 @@ func cldrTimeIntent(q string, now time.Time) (timeWindow, bool) {
 				continue
 			}
 			if from, to, ok := e.span(raw, i, n, now); ok {
-				return timeWindow{From: from, To: to, Phrase: strings.Join(raw[i:i+n], " "), relative: e.kind != 'm' && e.kind != 'i'}, true
+				_, year, _ := cldrMonthNumbers(raw, i, n)
+				month := e.kind == 'm' || e.kind == 'i'
+				return timeWindow{From: from, To: to, Phrase: strings.Join(raw[i:i+n], " "), relative: !month, yearless: month && year == ""}, true
 			}
 		}
 	}
