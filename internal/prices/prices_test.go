@@ -30,3 +30,19 @@ func TestEstimateTokens(t *testing.T) {
 		t.Fatal(EstimateTokens("abcd"), EstimateTokens("안녕하세요"))
 	}
 }
+
+// Input, output, 5-minute cache write and cache read as listed on the Anthropic pricing page on 2026-12-25.
+func TestAnthropicListPrices(t *testing.T) {
+	for model, want := range map[string]Price{
+		"claude-fable-5-2": {8, 40, 10, .2}, "claude-mythos-5-2": {8, 40, 10, .2}, "claude-fable-5-1": {10, 50, 12.5, .25}, "claude-fable-5": {10, 50, 12.5, 1},
+		"claude-opus-5-6": {4, 20, 5, .2}, "opus 5.6": {4, 20, 5, .2}, "claude-opus-5-5": {4, 20, 5, .2}, "claude-opus-5": {5, 25, 6.25, .5},
+		"claude-opus-4-8": {5, 25, 6.25, .5}, "claude-opus-4-5-20251101": {5, 25, 6.25, .5},
+		"claude-opus-4-1": {15, 75, 18.75, 1.5}, "claude-opus-4-1-20250805": {15, 75, 18.75, 1.5}, "claude-opus-4-20250514": {15, 75, 18.75, 1.5}, "opus 4": {15, 75, 18.75, 1.5},
+		"claude-sonnet-5-6": {2, 10, 2.5, .1}, "claude-sonnet-5-5": {2, 10, 2.5, .1}, "claude-sonnet-5": {2, 10, 2.5, .2}, "claude-sonnet-4-6": {3, 15, 3.75, .3},
+		"claude-haiku-5-5": {.1, .5, .125, .01}, "claude-haiku-4-5-20251001": {1, 5, 1.25, .1},
+	} {
+		if got, ok := Of(model); !ok || got != want {
+			t.Error(model, got, want)
+		}
+	}
+}
