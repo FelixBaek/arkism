@@ -129,11 +129,11 @@ test("the small helpers: draft overrides for the extraction test, label values, 
 test("a person edits the new groups: a block starts from the resolved value, on/off goes back with null, and the tests call the preview routes", async () => {
   const state = { view: "settings", settingsTab: "space", server: "s", scope: { workspace_id: "w", project_id: "p" }, caps: { actions: {} } };
   const sent = [];
-  let refuse = "";
+  let refuse = "", skipped;
   const stored = { extract_causal: true, extraction_mode: "verbose" };
   const request = async (path, o) => {
     if (refuse) throw Object.assign(new Error(refuse), { code: refuse, status: 409 });
-    if (o?.method) { sent.push([path, JSON.parse(o.body)]); return path.includes("/prompts/") ? { system: "SYS", user: "USER" } : path.includes("/extract/") ? { claims: [{ content: "금요일 배포 안 함", kind: "decision" }], skipped: [] } : {}; }
+    if (o?.method) { sent.push([path, JSON.parse(o.body)]); return path.includes("/prompts/") ? { system: "SYS", user: "USER" } : path.includes("/extract/") ? { claims: [{ content: "금요일 배포 안 함", kind: "decision", fact_type: "world" }], skipped: [], prompt: skipped && { skipped_reason: skipped } } : {}; }
     if (path.endsWith("/config")) return { revision: 5, config: structuredClone(stored) };
     return { revision: 5, config: { ...stored, recall_quality: { conflict_pending: "exclude" }, memory_language: "auto" }, sources: { extract_causal: "space", recall_quality: "template", memory_language: "server" } };
   };
@@ -143,7 +143,7 @@ test("a person edits the new groups: a block starts from the resolved value, on/
   const kit = { side() {}, sideSec: () => h.el("div"), kvRow: () => h.el("div"), sideNote: () => h.el("p"), group, line, more: (s, ...n) => { const d = h.el("details", "", s); d.append(...n); return d; }, spaceJob: async () => ({}),
     sw: (on, label, set) => { const b = h.el("button", "", `sw:${label}:${on}`); sws[label] = set; return b; } };
   let box;
-  const tab = S({ state, ...h, request, notice() {}, render() { box = h.el("div"); box.append(...tab.tab(kit)); } });
+  const tab = S({ state, ...h, request, notice() {}, kindLabel: (k) => ({ decision: "결정" })[k] || k, render() { box = h.el("div"); box.append(...tab.tab(kit)); } });
   tab.tab(kit); await dom.flush(); await dom.flush();
   const t = box.textContent;
   for (const s of ["이름 정리", "활동 기록", "승인 전 후보도 보여 주기", "세션 원문에서도 찾기", "기억을 쓰는 언어", "기준 시간대", "이름 붙은 뽑기 방식", "관찰 정리 방식", "주제 요약 기본값", "찾는 방법별 무게", "작업 상태를 후보로"])
@@ -164,6 +164,12 @@ test("a person edits the new groups: a block starts from the resolved value, on/
   box.querySelectorAll("button").find((b) => b.textContent === "시험해 보기").click(); await dom.flush(); await dom.flush();
   assert.deepEqual(sent.at(-1), ["/v1/extract/preview", { scope: { workspace_id: "w", project_id: "p" }, text: "어제 회의에서 금요일 배포는 하지 않기로 했어요.", prompt_only: true, overrides: { extract_causal: false } }]);
   assert.match(box.textContent, /후보 1개가 나와요/);
+  assert.match(box.textContent, /금요일 배포 안 함결정/); assert.doesNotMatch(box.textContent, /decision|world/);
+  // a way of extracting without a model says so in words
+  skipped = "chunks_mode_calls_no_model";
+  box.querySelectorAll("button").find((b) => b.textContent === "시험해 보기").click(); await dom.flush(); await dom.flush();
+  assert.match(box.textContent, /조각 그대로 방식은 모델을 쓰지 않아요/); assert.doesNotMatch(box.textContent, /chunks_mode/);
+  skipped = undefined;
   // a refused test says what to do, not to check the connection
   for (const [code, re] of [["extraction_disabled", /자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요/], ["model_not_configured", /처리하지 못했어요 \(쓸 모델이 정해져 있지 않아요\)/]]) {
     refuse = code; box.querySelectorAll("button").find((b) => b.textContent === "시험해 보기").click(); await dom.flush(); await dom.flush();

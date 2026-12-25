@@ -43,6 +43,12 @@ window.ArkismPreferenceTransfer = {
     if (new TextEncoder().encode(text).length > 262144) throw new Error("file_too_large");
     return text;
   },
+  // The ComfyUI address as it is kept: http(s), no spaces, up to 512 characters, no slash at its end. "" is none, null is refused.
+  comfyAddress(text) {
+    let url = typeof text === "string" ? text.trim() : "";
+    while (url.endsWith("/")) url = url.slice(0, -1); // strips trailing slashes without a backtracking regex
+    return url === "" || (url.length <= 512 && /^https?:\/\/[^\s/]\S*$/.test(url) && !/\p{Cc}/u.test(url)) ? url : null;
+  },
   // Imports accept only what the matching export writes, check every value, and change nothing on any error.
   import(text, read, write) {
     const data = JSON.parse(text);
@@ -50,8 +56,9 @@ window.ArkismPreferenceTransfer = {
     const v = data.values, out = {}, short = (x, max = 256) => typeof x === "string" && x.length <= max && !/\p{Cc}/u.test(x);
     if (v.look !== undefined) {
       const fonts = ["sm", "md", "lg", "xl"], zoom = Number(v.look?.zoom);
-      if (!["system", "dark", "light"].includes(v.look?.theme) || !fonts.includes(v.look?.font) || !(zoom >= 0.7 && zoom <= 1.6)) throw new Error("invalid_look");
-      out["arkism.look"] = JSON.stringify({ theme: v.look.theme, font: v.look.font, zoom });
+      const lang = v.look?.lang ?? JSON.parse(read("arkism.look") || "{}").lang; // a file that names no language leaves the one picked here
+      if (!["system", "dark", "light"].includes(v.look?.theme) || !fonts.includes(v.look?.font) || !(zoom >= 0.7 && zoom <= 1.6) || (lang !== undefined && !/^[a-z]{2}(-[A-Z]{2})?$/.test(lang))) throw new Error("invalid_look");
+      out["arkism.look"] = JSON.stringify({ theme: v.look.theme, font: v.look.font, zoom, lang });
     }
     if (v.designGroup !== undefined) { if (!["product", "purpose"].includes(v.designGroup)) throw new Error("invalid_design_group"); out["arkism.designGroup"] = v.designGroup; }
     for (const key of ["skillSort", "skillDir", "gitHost", "gitRepo"]) {
@@ -70,8 +77,9 @@ window.ArkismPreferenceTransfer = {
       prefs.categories = v.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, rules: c.rules.map(r => [r[0], r[1]]) }));
     }
     if (v.comfyUrl !== undefined) {
-      if (v.comfyUrl !== "" && !(short(v.comfyUrl, 512) && /^https?:\/\/[^\s]+$/.test(v.comfyUrl))) throw new Error("invalid_comfy_url");
-      prefs.comfyUrl = v.comfyUrl;
+      const url = typeof v.comfyUrl === "string" ? this.comfyAddress(v.comfyUrl) : null;
+      if (url === null) throw new Error("invalid_comfy_url");
+      prefs.comfyUrl = url;
     }
     out["arkism.prefs"] = JSON.stringify(prefs);
     for (const [key, value] of Object.entries(out)) write(key, value);

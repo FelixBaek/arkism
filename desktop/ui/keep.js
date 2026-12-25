@@ -22,9 +22,12 @@
   }
 
   // What names a control across a rebuild: its label, name, id or placeholder; a <details> by data-keep, else its summary.
+  // The old box is on the screen in the picked language and the rebuilt one is still Korean, so both names are translated.
+  const say = (s) => globalThis.ArkismI18n?.translate?.(s) ?? s;
+  const words = (node) => (node.childNodes?.length ? [...node.childNodes].map(words).join("") : say(node.textContent || ""));
   function name(node) {
-    if (node.tagName === "DETAILS") return node.dataset?.keep || node.querySelector("summary")?.textContent || "";
-    return node.getAttribute("aria-label") || node.getAttribute("name") || node.id || node.getAttribute("placeholder") || "";
+    if (node.tagName === "DETAILS") { if (node.dataset?.keep) return node.dataset.keep; const s = node.querySelector("summary"); return s ? words(s) : ""; }
+    return say(node.getAttribute("aria-label") || node.getAttribute("name") || node.id || node.getAttribute("placeholder") || "");
   }
   function mark(root, node) {
     const tag = node.tagName, label = name(node);

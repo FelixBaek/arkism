@@ -146,7 +146,7 @@
             const now = setupSummary(G.setup);
             notice(now?.ok && !now.skipped.length ? "에이전트를 다시 연결했어요. 열려 있는 에이전트는 다시 시작하세요." : "아직 연결하지 못한 에이전트가 있어요.");
           }
-          catch (_) { notice("다시 연결하지 못했어요. 설정 › 정보에서 점검해 보세요."); }
+          catch (_) { notice("다시 연결하지 못했어요. 설정 › 더 보기 › 정보에서 점검해 보세요."); }
           render(false);
         });
         const parts = [setup.connected.length ? "설정 파일을 고치지 못한 에이전트의 대화는 모으지 못해요." : "에이전트 설정 파일을 고치지 못해 대화를 모으지 못해요."];

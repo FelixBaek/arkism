@@ -579,7 +579,7 @@ test("ask can leave out picked topics (exclude_mental_model_ids)", async () => {
   const t = setup("ask", [["/v1/mental-models?", () => ({ items: [{ id: "mm1", title: "배포 정리" }, { id: "mm2", query: "휴가 규칙?" }] })], ["/v1/reflect", () => ({ answer: "네", cited_memory_ids: [], retrieved: [] })]]);
   t.view.draw(); await dom.flush();
   const form = t.h.$("#chips form");
-  assert.match(form.textContent, /읽지 않을 생각 정리/); assert.match(form.textContent, /휴가 규칙\?/);
+  assert.match(form.textContent, /읽지 않을 주제 요약/); assert.match(form.textContent, /휴가 규칙\?/);
   t.h.$("#chips input").value = "배포?";
   form.querySelector('[data-opt="skip:mm2"]').checked = true;
   dom.fire(form, "submit"); await dom.flush();

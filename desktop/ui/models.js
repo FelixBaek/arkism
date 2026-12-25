@@ -357,7 +357,8 @@ window.ArkismModels = (ctx) => {
         if (!queued(a.cli)) { render(false); throw e; } // else the earlier request still waits for the runner: go on with that one
       });
       if (r?.providers) publish(r.providers);
-      notice(`${CLI_NAMES[a.cli] || a.cli} 업데이트를 요청했어요. ${state.mode === "local" ? "이 PC" : "서버"}에서 설치하면 버전이 바뀌어요.`);
+      const name = CLI_NAMES[a.cli] || a.cli;
+      notice(state.mode === "local" ? `${name} 업데이트를 요청했어요. 이 PC에서 설치하면 버전이 바뀌어요.` : `${name} 업데이트를 요청했어요. 서버에서 설치하면 버전이 바뀌어요.`);
       const q = queued(a.cli);
       const wait = q && followUpdate(q);
       render(false);
@@ -396,9 +397,11 @@ window.ArkismModels = (ctx) => {
     nameRow.append(nameIn, button("이름 저장", "", null, () => renameTo("account", p.id, a.id, nameIn.value)));
     box.append(nameRow);
     if (a.status !== "connected") {
-      const where = state.mode === "local" ? "이 PC에서" : "서버에서";
+      const local = state.mode === "local", cli = a.cli || "CLI";
       // Gemini CLI renews its own sign-in whenever it runs; Arkism never refreshes it.
-      const hint = a.cli === "gemini" && a.status === "expired" ? `${where} Gemini CLI를 한 번 실행하면 로그인이 갱신돼요.` : `${where} ${a.cli || "CLI"} 로그인을 다시 해 주세요.`;
+      const hint = a.cli === "gemini" && a.status === "expired"
+        ? (local ? "이 PC에서 Gemini CLI를 한 번 실행하면 로그인이 갱신돼요." : "서버에서 Gemini CLI를 한 번 실행하면 로그인이 갱신돼요.")
+        : local ? `이 PC에서 ${cli} 로그인을 다시 해 주세요.` : `서버에서 ${cli} 로그인을 다시 해 주세요.`;
       box.append(el("div", "mp-warn", hint));
       if (canAppLogin(a.cli)) { const again = el("div", "mp-actions"); again.append(button("다시 로그인", "primary", null, () => openAccountHelp(p))); box.append(again); }
     }

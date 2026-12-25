@@ -151,6 +151,20 @@ test("a one-letter unit stays with the last piece", () => {
   assert.equal(t("개인 · 교훈 · 쓰임 3회"), "Personal · Lesson · Used 3 times"); // not "{0}회" over the whole line
 });
 
+test("a line of joined labels is read label by label", () => {
+  const dict = {
+    strings: { "사실": "Fakt", "작업 규칙": "Arbeitsregel", "사용자 말": "Ihre Worte" },
+    patterns: { "{0}시간 전": "vor {0} Std.", "작업 {0}": "Aufgabe {0}", "{0} 저장소에서만": "Nur in {0}", "{0} 저장소에서만 써요.": "Gilt nur in {0}.", "사실 · {0} · 끝": "Fakt: {0} (Ende)" }
+  };
+  const t = makeTranslator(dict).translate;
+  assert.equal(t("사실 · 5시간 전"), "Fakt · vor 5 Std."); // not "vor Fakt · 5 Std."
+  assert.equal(t("작업 규칙 · 5시간 전"), "Arbeitsregel · vor 5 Std.");
+  assert.equal(t("사용자 말 · orbit-app 저장소에서만"), "Ihre Worte · Nur in orbit-app");
+  assert.equal(t("orbit · app 저장소에서만"), "Nur in orbit · app"); // a name may hold the separator
+  assert.equal(t("orbit · 사실 저장소에서만 써요."), "Gilt nur in orbit · Fakt."); // a sentence stays one sentence
+  assert.equal(t("사실 · 1시간 전 · 끝"), "Fakt: vor 1 Std. (Ende)"); // a pattern that names the separator still counts
+});
+
 test("one API key is singular", () => {
   assert.equal(translate("API 키"), "API key"); // #192: the key dialog labels a single key
 });

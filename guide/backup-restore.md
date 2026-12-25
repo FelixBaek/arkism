@@ -2,7 +2,7 @@
 
 ## Desktop app (built-in mode)
 
-Open **Settings › 고급 (Advanced) › 데이터 (Data)**.
+Open **Settings › 더 보기 (More) › 데이터와 개인정보 (Data and privacy)**.
 
 - **지금 백업 (Back up now)** saves a full backup to `Documents/Arkism Backups`.
 - The app also makes one backup a day and keeps the last seven automatic ones. Backups you make by hand are never pruned.
