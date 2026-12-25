@@ -26,7 +26,7 @@ openssl req -x509 -newkey rsa:3072 -nodes -subj /CN=arkism-backup -days 3650 \
   -keyout backup-recipient.key -out backup-recipient.pem
 ```
 
-The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`): `arkism backup-retention` looks for them and reads from the name when the backup began.
+The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`): `arkism backup-retention` looks for them and reads from the name when the backup began. So take that time first, as both scripts do. With a later one, a text erased in between passes for gone although the archive still holds it.
 
 ### Back up a server in Docker
 
@@ -99,7 +99,7 @@ It also completes deletions. What you erase is gone from the server at once, but
 - **Other files in the folder.** One of them may be an older copy, so the command names no time while they are there. Keep only the archives in it.
 - **No backups at all.** Nobody tells the worker anything then. If you keep no copy of the server, not even of its disk or volumes, set `MEMORY_PRIVACY_NO_BACKUPS=true` for the worker (in Docker: in `deploy/docker/.env`), and it completes the waiting deletions within an hour.
 
-Copies you make another way, such as disk snapshots, are not known to the command. Delete them after seven days too, or an erased text lives on in them.
+Copies you make another way are not known to the command: disk snapshots, a copy of the Docker volumes, and the old database, files or volumes after a restore. Delete them after seven days too, or an erased text lives on in them.
 
 ### Object storage and upgrades
 
@@ -194,7 +194,7 @@ export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; se
    on, the manifest lists the objects the storage holds now. Remove leftover
    `.upload-*` files from the copy first; they are unfinished uploads.
 
-4. Delete again what was deleted after the backup was taken. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup. If you renamed a space after the backup, repeat that before them, because the restored database still knows the space by its old name: `memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
+4. Delete again what was deleted after the backup was taken. Stop the old API and worker for good first: what is deleted there after the list was written is missing from it. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup. If you renamed a space after the backup, repeat that before them, because the restored database still knows the space by its old name: `memoryd --space-rename execute --from WORKSPACE/OLD_NAME --to WORKSPACE/NEW_NAME`.
 
    ```bash
    MEMORY_DATABASE_URL="$OLD_DATABASE_URL" memoryd --export-recovery-snapshot > deleted.json
@@ -241,9 +241,10 @@ export COMPOSE_FILE="$HOME/arkism/deploy/docker/compose.yaml"
 docker compose build
 ```
 
-1. Only where the old stack still exists: save the list of what was deleted since the backup, stop the stack, and give the new one a name of its own. The old data stays as it is. If the old stack is on another computer, run the block above and the first two commands there, and copy `deleted.json`. If the old database no longer starts, there is no list: run only the last two commands.
+1. Only where the old stack still exists: stop it, save the list of what was deleted since the backup, and give the new one a name of its own. The old data stays as it is. If the old stack is on another computer, run the block above and all commands but the last one there, and copy `deleted.json`. If the old database no longer starts, there is no list: run only the last two commands.
 
    ```bash
+   docker compose stop &&
    docker compose up -d --wait --wait-timeout 1200 db embed &&
    docker compose run --rm -T --no-deps api memoryd --export-recovery-snapshot > deleted.json &&
    docker compose stop &&
@@ -289,4 +290,4 @@ docker compose build
    docker compose up -d --wait --wait-timeout 1200 api worker retention mcp
    ```
 
-The server answers at the same address with the same tokens. After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good.
+The server answers at the same address with the same tokens. After step 1 its containers and volumes are called `arkism-restored-…` and `arkism-restored_…`: change the names in your backup script. When you no longer need the old data, `docker compose -p arkism down --volumes` deletes it for good. Do that within seven days: until then the old volumes still hold what you delete on the new server.
