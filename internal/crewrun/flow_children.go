@@ -361,7 +361,7 @@ func (x *runExec) childOutcome(ctx context.Context, ref FlowChild) (result, erro
 			return result{out: childWorkflowOutput(run)}, nil
 		}
 		if terminal(run.State.Status) {
-			return result{}, failf("child_failed", "workflow %s ended %s", ref.ID, run.State.Status)
+			return result{}, failf("child_failed", "workflow %s ended %s: %s", ref.ID, run.State.Status, clip(run.State.Summary, 300))
 		}
 		res := childWaiting(ref)
 		res.wait.ChildRevision = run.Revision
@@ -403,12 +403,14 @@ func childWaiting(ref FlowChild) result {
 	return result{wait: &Waiting{Kind: "child", NodeID: ref.NodeID, ChildRunID: ref.ID, ChildKind: ref.Kind}}
 }
 
+// childWorkflowOutput is what a called workflow answers: its end step's own text, or the result of its last steps.
 func childWorkflowOutput(run Run) string {
 	if c := run.State.Definition; c != nil && c.Graph != nil {
 		for _, n := range c.Graph.Nodes {
 			st := run.State.Nodes[n.ID]
 			if n.Type == "end" && st != nil && st.Status == "done" && (n.Config["summary"] != "" || n.Config["message"] != "") {
-				return run.State.Summary
+				run.State.Definition = nil // the result is then read from the summary, as for a $name run
+				break
 			}
 		}
 	}
@@ -495,6 +497,10 @@ func (x *runExec) completeState(ctx context.Context, summary string) error {
 				return nil
 			}
 		}
+	}
+	if why := x.deadEnd(); why != "" {
+		x.closeRun("stopped", why)
+		return nil
 	}
 	x.closeRun("succeeded", summary)
 	return nil

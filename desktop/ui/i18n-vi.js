@@ -1052,8 +1052,6 @@
  "슬랙": "Slack",
  "메일": "Email",
  "보낼 말": "Nội dung gửi",
- "보고 형식": "Dạng báo cáo",
- "요약 + 링크": "Tóm tắt + liên kết",
  "결과 받기": "Nhận kết quả",
  "바로 응답 (짧은 일)": "Trả lời ngay (việc ngắn)",
  "끝나면 알려줌 (오래 걸리는 일)": "Báo khi xong (việc lâu)",
@@ -3159,7 +3157,6 @@
  "기다릴 시간": "Thời gian chờ",
  "예: 30m, 2h": "Ví dụ: 30m, 2h",
  "넘길 일": "Việc cần giao",
- "부른 대화나 화면에 이 형식으로 돌려줘요.": "Kết quả được trả về cuộc trò chuyện hoặc màn hình đã gọi theo định dạng này.",
  "n8n 웹훅 주소": "Địa chỉ webhook n8n",
  "오래 걸리는 일은 n8n이 끝나면 결과를 보내 줘요.": "Với việc chạy lâu, n8n sẽ gửi kết quả khi làm xong.",
  "모델 자동": "Model: tự động",
@@ -6196,7 +6193,9 @@
  "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "Đã bắt đầu tải tệp. Hãy nhập ở một Arkism khác tại Cài đặt › Xem thêm › Cài đặt ký ức. Tệp chứa nội dung ký ức nên hãy cất ở nơi an toàn.",
  "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Nhập các ký ức trong tệp này nhé?\nKý ức vào Xem xét, còn quy tắc được nhập ở trạng thái tắt.",
  "실행기 시간대": "múi giờ của trình chạy",
- "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Trình chạy mô hình trên máy chủ đang tắt. Vui lòng chạy arkism crew providers watch trên máy chủ."
+ "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "Trình chạy mô hình trên máy chủ đang tắt. Vui lòng chạy arkism crew providers watch trên máy chủ.",
+ "결과 글": "Văn bản kết quả",
+ "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Để trống thì kết quả của bước trước được trả về nguyên văn. Nếu bạn viết nội dung, kết quả sẽ được thêm vào sau đó."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",

@@ -79,7 +79,7 @@ func (e *Engine) notify(ctx context.Context, c map[string]string, input any) (an
 	if c["message"] != "" {
 		msg = render(c["message"], input)
 	}
-	msg = clip(msg, 4000)
+	msg = cutText(msg, 4000)
 	switch c["channel"] {
 	case "telegram":
 		err = e.notifyTelegram(ctx, cfg, to, msg)

@@ -144,8 +144,12 @@ func resultMessageV1(run map[string]any) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	return "**워크플로** · " + label + "\n" + runResult(run), true
+}
+
+func runResult(run map[string]any) string {
 	raw, _ := json.Marshal(run)
-	return "**워크플로** · " + label + "\n" + flowresult.Text(raw), true
+	return flowresult.Text(raw)
 }
 
 func (m *Manager) deliverResult(b *bot, record map[string]any) {

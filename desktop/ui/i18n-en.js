@@ -1053,8 +1053,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "슬랙": "Slack",
   "메일": "Email",
   "보낼 말": "Message",
-  "보고 형식": "Report format",
-  "요약 + 링크": "Summary + link",
   "결과 받기": "Getting results",
   "바로 응답 (짧은 일)": "Respond immediately (short tasks)",
   "끝나면 알려줌 (오래 걸리는 일)": "Notify when done (long tasks)",
@@ -3862,7 +3860,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "기다릴 시간": "Time to wait",
   "예: 30m, 2h": "e.g. 30m, 2h",
   "넘길 일": "Work to hand over",
-  "부른 대화나 화면에 이 형식으로 돌려줘요.": "Returned to the calling chat or screen in this format.",
   "n8n 웹훅 주소": "n8n webhook URL",
   "오래 걸리는 일은 n8n이 끝나면 결과를 보내 줘요.": "For long jobs, n8n sends the result when it finishes.",
   "모델 자동": "Model: auto",
@@ -7502,7 +7499,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "파일 다운로드를 시작했어요. 다른 Arkism의 설정 › 더 보기 › 기억 설정에서 가져오세요. 기억 내용이 들어 있으니 안전한 곳에 두세요.": "The download has started. Import it in Settings › More › Memory settings of another Arkism. It holds your memories, so keep it somewhere safe.",
   "이 파일의 기억을 가져올까요?\n기억은 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Import the memories in this file?\nMemories go to Review, and rules arrive switched off.",
   "실행기 시간대": "runner's time zone",
-  "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "The server's model runner is off. Start arkism crew providers watch on the server." });
+  "서버의 모델 실행기가 꺼져 있어요. 서버에서 arkism crew providers watch를 켜 주세요.": "The server's model runner is off. Start arkism crew providers watch on the server.",
+  "결과 글": "Result text",
+  "비워 두면 앞 단계 결과를 그대로 돌려줘요. 글을 적으면 그 뒤에 앞 단계 결과를 붙여요.": "Leave empty to return the previous step's result as is. If you write a text, the result is added after it." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",

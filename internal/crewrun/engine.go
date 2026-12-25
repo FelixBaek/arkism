@@ -1,6 +1,7 @@
 package crewrun
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -10,10 +11,13 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/FelixBaek/arkism/internal/flowresult"
 )
 
 // Engine runs graphs. Progress lives in the runs API after every node change,
@@ -279,16 +283,16 @@ func (e *Engine) Drive(ctx context.Context, id string) (err error) {
 }
 
 func (x *runExec) advance(ctx context.Context) error {
-	e, run, flow := x.e, x.run, x.flow
-	it, ok := e.item(run.State.CrewID)
-	if flow != nil && run.State.Definition == nil {
+	e, flow := x.e, x.flow
+	if flow != nil && x.run.State.Definition == nil {
 		return x.finish(ctx, "failed", "flow_definition_missing: the pinned definition is unavailable", "")
 	}
-	if run.State.InvocationMode == "flow" && run.State.Definition != nil {
-		it, ok = CrewItem{ID: run.State.CrewID, Revision: run.State.CrewRevision, Crew: *run.State.Definition}, true
+	it, err := x.definition(ctx)
+	if errors.Is(err, errNoDefinition) {
+		return x.finish(ctx, "failed", err.Error(), "")
 	}
-	if !ok || it.Revision != run.State.CrewRevision {
-		return x.finish(ctx, "failed", "crew_changed: the definition changed or was archived after the run started", "")
+	if err != nil {
+		return err
 	}
 	g, err := graphFor(it)
 	if err != nil {
@@ -313,6 +317,33 @@ func (x *runExec) advance(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+var errNoDefinition = errors.New("시작할 때의 워크플로우를 찾지 못해 멈췄어요. 그사이 지웠거나 여러 번 고쳤어요. 다시 실행해 주세요")
+
+// definition is the workflow the run started with: pinned in the run (@name), the live one, or the one a later save
+// replaced.
+func (x *runExec) definition(ctx context.Context) (CrewItem, error) {
+	st := x.run.State
+	if st.InvocationMode == "flow" && st.Definition != nil {
+		return CrewItem{ID: st.CrewID, Revision: st.CrewRevision, Crew: *st.Definition}, nil
+	}
+	if it, ok := x.e.item(st.CrewID); ok && it.Revision == st.CrewRevision {
+		return it, nil
+	}
+	if s, ok := x.e.Store.(VersionStore); ok {
+		kept, err := s.CrewVersions(ctx, st.CrewID)
+		var refused *APIError
+		if err != nil && !(errors.As(err, &refused) && refused.Status == http.StatusNotFound) {
+			return CrewItem{}, err
+		}
+		for _, it := range kept {
+			if it.Revision == st.CrewRevision {
+				return it, nil
+			}
+		}
+	}
+	return CrewItem{}, errNoDefinition
 }
 
 func terminal(s string) bool { return s == "succeeded" || s == "failed" || s == "stopped" }
@@ -428,17 +459,20 @@ func (x *runExec) stamp(st *NodeState) {
 
 // closeRun ends the run and skips whatever never ran.
 func (x *runExec) closeRun(status, summary string) {
+	summary = cutText(summary, flowresult.SummaryLimit)
 	if !terminal(x.run.State.Status) {
 		switch status {
 		case "failed":
 			x.progress("fail", "실패: "+cmp.Or(summary, "이유를 알 수 없어요"))
 		case "succeeded":
 			x.progress("end", "끝: "+cmp.Or(summary, x.run.State.Summary, "마쳤어요"))
+		case "stopped":
+			x.progress("end", "멈춤: "+cmp.Or(summary, "중간에 멈췄어요"))
 		}
 	}
 	x.run.State.Status, x.run.State.Waiting = status, nil
 	if summary != "" {
-		x.run.State.Summary = clip(summary, 4000)
+		x.run.State.Summary = summary
 	}
 	for _, st := range x.run.State.Nodes {
 		if st.Status == "pending" || st.Status == "waiting" {
@@ -861,10 +895,56 @@ func (x *runExec) lastSummary() string {
 	return ""
 }
 
+// deadEnd says why a run ended before its last step: a finished step has lines, but none for how it ended. "" when an
+// end step was reached (in a graph without one: any step with no line after it), or when there was only nothing to do.
+func (x *runExec) deadEnd() string {
+	if x.run.State.Only != "" {
+		return ""
+	}
+	ends := false
+	for _, n := range x.nodes {
+		ends = ends || n.Type == "end"
+	}
+	why := ""
+	for _, id := range x.order {
+		if x.state(id).Status != "done" {
+			continue
+		}
+		if ends && x.nodes[id].Type == "end" || !ends && len(x.out[id]) == 0 {
+			return ""
+		}
+		why = cmp.Or(why, x.noLine(id))
+	}
+	return why
+}
+
+// noLine says why no line was followed after a finished step. "" when one was, and when the missing line says that
+// nothing is left to do: the other answer of a condition, an approval or a check that ended well.
+func (x *runExec) noLine(id string) string {
+	n, port, lines := x.nodes[id], x.state(id).Port, x.out[id]
+	if len(lines) == 0 || n.Type == "loop" || slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" || e.Port == port }) {
+		return ""
+	}
+	switch {
+	case n.Type == "approval" && port == "reject":
+		why := fmt.Sprintf("'%s' 단계를 거절해서 여기서 멈췄어요", x.title(id))
+		if note := strings.TrimSpace(x.run.State.Decisions[id].Note); note != "" {
+			why += ": " + note
+		}
+		return why
+	case n.Type == "code" && port == "fail":
+		return fmt.Sprintf("'%s' 단계가 실패로 끝났는데 '실패 시' 선이 없어서 여기서 멈췄어요", x.title(id))
+	case port == "" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
+		return fmt.Sprintf("'%s' 단계 뒤의 선(%s)을 고를 수 없어서 여기서 멈췄어요", x.title(id), strings.Join(x.ports(id), ", "))
+	}
+	return ""
+}
+
 // result is what an executor hands back.
 type result struct {
 	out     any
 	port    string
+	note    string // what a person should know about a step that went well; shown where a failed one says why
 	wait    *Waiting
 	end     bool
 	summary string
@@ -915,7 +995,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 	case res.wait != nil:
 		st.Status = "skipped"
 	default:
-		st.Status, st.Port, st.Output, st.Tokens = "done", res.port, encodeStored(res.out), res.tokens
+		st.Status, st.Port, st.Output, st.Error, st.Tokens = "done", res.port, encodeStored(res.out), clip(res.note, 500), res.tokens
 		x.stamp(st)
 		for other, out := range res.also {
 			o := x.state(other)
@@ -923,7 +1003,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			x.stamp(o)
 		}
 		if open && stepNode(n.Type) {
-			x.progress("step", "단계 끝: "+x.title(id))
+			x.progress("step", strings.TrimSpace("단계 끝: "+x.title(id)+" "+res.note))
 		}
 		if res.end && open {
 			if err := x.completeState(ctx, res.summary); err != nil {
@@ -1045,8 +1125,9 @@ func readyToResume(r Run, now time.Time) bool {
 	}
 }
 
-// encodeStored turns a value into the stored output text (≤ 20000 chars).
-// Longer values become {"truncated": true, "text": as many first chars as fit}.
+// encodeStored turns a value into the stored output text (≤ 20000 chars). Of a longer value the longest texts are cut
+// (cutTexts). What is long for another reason becomes {"truncated": true, "text": as many first chars as fit}: a list
+// that lost items without a word would look whole to a loop.
 func encodeStored(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -1055,6 +1136,9 @@ func encodeStored(v any) string {
 	s := string(b)
 	if utf8.RuneCountInString(s) <= maxStored {
 		return s
+	}
+	if cut := cutTexts(b); cut != "" {
+		return cut
 	}
 	// Re-encoding escapes quotes, backslashes and <>& again, so shrink the
 	// kept text until the result fits.
@@ -1066,6 +1150,60 @@ func encodeStored(v any) string {
 			n = n*maxStored/size - 100
 		}
 	}
+}
+
+// minCutText: a shorter text is a name, a link or an id, which is wrong, not short, when it is cut.
+const minCutText = 500
+
+// cutTexts cuts the longest texts of a JSON value to one length until it fits. The value keeps its shape, so a later
+// step still finds the fields it names, and an object says "truncated": true. "" when that is not enough.
+func cutTexts(raw []byte) string {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	_ = d.Decode(&v)
+	if m, ok := v.(map[string]any); ok {
+		m["truncated"] = true
+	}
+	fit := ""
+	sort.Search(maxStored-minCutText+1, func(less int) bool {
+		b, _ := json.Marshal(cutLonger(v, maxStored-less))
+		if utf8.RuneCount(b) > maxStored {
+			return false
+		}
+		fit = string(b)
+		return true
+	})
+	return fit
+}
+
+// cutText is s within n characters; a longer one ends with the mark that it was cut.
+func cutText(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return clip(s, n-utf8.RuneCountInString(flowresult.CutMark)) + flowresult.CutMark
+}
+
+// cutLonger is v with every text longer than n cut to n characters.
+func cutLonger(v any, n int) any {
+	switch v := v.(type) {
+	case string:
+		return cutText(v, n)
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = cutLonger(v[i], n)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k := range v {
+			out[k] = cutLonger(v[k], n)
+		}
+		return out
+	}
+	return v
 }
 
 func decodeStored(s string) any {
