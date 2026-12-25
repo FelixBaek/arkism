@@ -45,3 +45,5 @@
 .ak-dialog .ak-field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; color: var(--nc-muted); font: 500 calc(12.5px * var(--fs, 1))/1.4 var(--sans); }
 .ak-dialog .ak-field input, .ak-dialog .ak-field select { padding: 7px 10px; border: 1px solid var(--nc-line); border-radius: 8px; background: var(--nc-raised); color: var(--nc-text); font: 400 calc(13px * var(--fs, 1))/1.4 var(--sans); }
 .ak-dialog .ak-key { width: 100%; font-family: var(--mono); }
+.ak-dialog .form-error { color: var(--warn); }
+.ak-dialog .form-error:empty { display: none; }

@@ -263,7 +263,6 @@
  "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.": "Dieses Konto darf keine Erinnerungen exportieren. Bitte den Serveradministrator um die Berechtigung „external:space_bundle“.",
  "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.": "Prüfe, ob das eine aus Arkism exportierte Datei eines Erinnerungsraums ist.",
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "Die Datei ist zu groß. Maximal 8 MB.",
- "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
  "내보낼 파일을 만드는 중…": "Exportdatei wird erstellt…",
  "가져오는 중…": "Wird importiert…",
  "기억 공간 옮기기": "Erinnerungsraum übertragen",
@@ -1352,7 +1351,6 @@
  "주간 한도": "Wochenlimit",
  "일일 한도": "Tageslimit",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Dieses Konto kann die Modell- und Schlüsseleinstellungen nicht ändern.",
- "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.": "Bitte prüfe das Format der Felder. Schlüssel dürfen keine Leerzeichen enthalten.",
  "이름이나 주소에 키처럼 보이는 값이 있어요.": "Im Namen oder in der Adresse steht etwas, das wie ein Schlüssel aussieht.",
  "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.": "Der Server-Runner hat noch nicht geantwortet. Prüfe es in einem Moment noch einmal.",
  "응답 받음": "Antwort erhalten",
@@ -5853,7 +5851,6 @@
  "키를 폐기했어요.": "Schlüssel widerrufen.",
  "키를 폐기하지 못했어요.": "Der Schlüssel konnte nicht widerrufen werden.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Dieser Bereich hat zu viele Schlüssel. Widerrufe die, die du nicht mehr nutzt.",
- "키를 만들지 못했어요.": "Der Schlüssel konnte nicht erstellt werden.",
  "키 만들기": "Schlüssel erstellen",
  "다시 연결 필요": "Neu verbinden nötig",
  "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Der Server hat für diesen Dienst keine App eingerichtet. Sag dem Server-Admin Bescheid.",
@@ -6237,7 +6234,18 @@
  "서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요.": "Mit dem Server verbunden, aber die Agenten-Einstellungen dieses PCs konnten nicht geändert werden. Bitte noch einmal verbinden.",
  "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.": "Der Wechsel zu diesem Ordner hat nicht geklappt. Bitte wähle einen anderen.",
  "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요.": "Die Serververbindung ist abgebrochen. Sie kommt von selbst zurück, sobald der Server wieder da ist.",
- "아직 서버에 닿지 못했어요.": "Der Server ist noch nicht erreichbar."
+ "아직 서버에 닿지 못했어요.": "Der Server ist noch nicht erreichbar.",
+ "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요.": "Der Name darf bis zu 80 normale Zeichen haben. Ein Schlüssel oder Passwort geht nicht als Name.",
+ "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요.": "Der Benutzerbereich ist zu lang oder enthält unerlaubte Zeichen.",
+ "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요.": "Dieses Konto ist für diesen Benutzer nicht zuständig. Gib als Benutzerbereich deinen eigenen Benutzer ein oder lass das Feld leer.",
+ "API 키는 이 공간의 주인만 만들 수 있어요.": "Nur der Eigentümer dieses Bereichs kann API-Schlüssel erstellen.",
+ "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.": "Der Server nimmt einen der Werte nicht an. Prüfe deine Eingaben.",
+ "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.": "Die Adresse muss mit http:// oder https:// beginnen und darf keine Leerzeichen enthalten.",
+ "주소가 너무 길어요. 200자까지 쓸 수 있어요.": "Die Adresse ist zu lang. Erlaubt sind bis zu 200 Zeichen.",
+ "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Prüfe den Schlüssel noch einmal. Er hat 8 bis 512 Zeichen und keine Leerzeichen.",
+ "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "Der Name ist zu lang. Erlaubt sind bis zu 60 Buchstaben.",
+ "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "Das Monatsbudget kann zwischen 0 und 1 Million Dollar liegen.",
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "Das automatische Extrahieren ist aus und lässt sich nicht testen. Schalte es ein, speichere und versuche es noch einmal."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7431,7 +7439,8 @@
  "건너뛴 문서 {0}개": "Übersprungene Dokumente: {0}",
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Konnte nicht gelesen werden. Es wird später noch einmal gelesen ({0}).",
  "남은 문서 {0}개": "noch {0} Dokumente",
- "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Die übrigen {0} Dokumente folgen im nächsten Lauf."
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Die übrigen {0} Dokumente folgen im nächsten Lauf.",
+ "키를 만들지 못했어요 ({0}).": "Der Schlüssel konnte nicht erstellt werden ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

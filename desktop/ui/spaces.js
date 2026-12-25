@@ -75,7 +75,7 @@
       revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", not_found: "찾을 수 없는 공간이에요.",
       space_busy: "작업이 돌고 있거나 법적 보존 중인 공간이에요. 작업이 끝난 뒤 다시 지워 주세요.", id_taken: "이미 있는 프로젝트 ID예요. 다른 이름을 적어 주세요.",
       unavailable: "이 서버에서는 지금 할 수 없어요. 서버 관리자에게 물어봐 주세요." };
-    const errText = (e) => ERR[e?.message] || "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.";
+    const errText = (e) => ERR[e?.message] || `처리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
     // at: the group that shows the answer line (move, name or list)
     async function run(work, at = "move") {
       if (S.busy) return;

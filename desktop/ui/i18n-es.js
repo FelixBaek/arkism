@@ -263,7 +263,6 @@
  "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.": "Esta cuenta no tiene permiso para sacar recuerdos fuera. Pide al administrador del servidor el permiso «external:space_bundle».",
  "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.": "Comprueba que sea un archivo de espacio de recuerdos exportado desde Arkism.",
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "El archivo es demasiado grande. Puedes importar hasta 8 MB.",
- "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "No se pudo completar. Comprueba la conexión e inténtalo de nuevo.",
  "내보낼 파일을 만드는 중…": "Creando el archivo para exportar…",
  "가져오는 중…": "Importando…",
  "기억 공간 옮기기": "Mover un espacio de recuerdos",
@@ -1352,7 +1351,6 @@
  "주간 한도": "Límite semanal",
  "일일 한도": "Límite diario",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Esta cuenta no puede cambiar la configuración de modelos y claves.",
- "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.": "Revisa el formato del campo. Las claves no deben tener espacios.",
  "이름이나 주소에 키처럼 보이는 값이 있어요.": "El nombre o la dirección contiene algo que parece una clave.",
  "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.": "El ejecutor del servidor aún no ha respondido. Vuelve a comprobar en un momento.",
  "응답 받음": "Respuesta recibida",
@@ -5853,7 +5851,6 @@
  "키를 폐기했어요.": "Clave revocada.",
  "키를 폐기하지 못했어요.": "No se pudo revocar la clave.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Este espacio tiene demasiadas claves. Revoca las que ya no uses.",
- "키를 만들지 못했어요.": "No se pudo crear la clave.",
  "키 만들기": "Crear clave",
  "다시 연결 필요": "Hay que volver a conectar",
  "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "El servidor no tiene una app configurada para este servicio. Avisa al administrador del servidor.",
@@ -6237,7 +6234,18 @@
  "서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요.": "Se conectó al servidor, pero no se pudo cambiar la configuración de los agentes de este PC. Conéctate una vez más.",
  "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.": "No se pudo cambiar a esta carpeta. Elige otra.",
  "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요.": "Se perdió la conexión con el servidor. Volverá sola cuando el servidor esté disponible.",
- "아직 서버에 닿지 못했어요.": "Todavía no se puede llegar al servidor."
+ "아직 서버에 닿지 못했어요.": "Todavía no se puede llegar al servidor.",
+ "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요.": "Usa hasta 80 caracteres normales para el nombre. No puede ser una clave ni una contraseña.",
+ "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요.": "El ámbito de usuario es demasiado largo o tiene caracteres no permitidos.",
+ "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요.": "Esta cuenta no lleva a ese usuario. Escribe tu propio usuario en el ámbito de usuario o déjalo vacío.",
+ "API 키는 이 공간의 주인만 만들 수 있어요.": "Solo el propietario de este espacio puede crear claves de API.",
+ "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.": "El servidor no acepta uno de los valores. Revisa lo que has escrito.",
+ "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.": "La dirección debe empezar por http:// o https:// y no llevar espacios.",
+ "주소가 너무 길어요. 200자까지 쓸 수 있어요.": "La dirección es demasiado larga. Admite hasta 200 caracteres.",
+ "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Revisa la clave. Tiene de 8 a 512 caracteres y no lleva espacios.",
+ "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "El nombre es demasiado largo. Admite hasta 60 letras.",
+ "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "El presupuesto mensual puede ir de 0 a 1 millón de dólares.",
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "La extracción automática está desactivada y no se puede probar. Actívala, guarda y vuelve a intentarlo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7431,7 +7439,8 @@
  "건너뛴 문서 {0}개": "Documentos omitidos: {0}",
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "No se pudo leer. Se volverá a leer más tarde ({0}).",
  "남은 문서 {0}개": "quedan {0} documentos",
- "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Los {0} documentos restantes llegarán en la próxima ejecución."
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Los {0} documentos restantes llegarán en la próxima ejecución.",
+ "키를 만들지 못했어요 ({0}).": "No se pudo crear la clave ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

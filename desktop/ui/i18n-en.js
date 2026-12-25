@@ -265,7 +265,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.": "This account may not send memories out. Ask the server admin for the 'external:space_bundle' permission.",
   "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.": "Check that this is a memory space file exported from Arkism.",
   "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "The file is too large. Up to 8 MB.",
-  "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Couldn't do it. Check the connection and try again.",
   "내보낼 파일을 만드는 중…": "Making the export file…",
   "가져오는 중…": "Importing…",
   "기억 공간 옮기기": "Move a memory space",
@@ -1352,7 +1351,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "주간 한도": "Weekly limit",
   "일일 한도": "Daily limit",
   "이 계정은 모델·키 설정을 바꿀 수 없어요.": "This account can't change model and key settings.",
-  "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.": "Check the field format. Keys must not contain spaces.",
   "이름이나 주소에 키처럼 보이는 값이 있어요.": "The name or URL contains something that looks like a key.",
   "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.": "The server runner hasn't responded yet. Check again in a moment.",
   "응답 받음": "Response received",
@@ -7075,7 +7073,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "키를 폐기했어요.": "Key revoked.",
   "키를 폐기하지 못했어요.": "Couldn't revoke the key.",
   "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "This space has too many keys. Revoke the ones you no longer use.",
-  "키를 만들지 못했어요.": "Couldn't create the key.",
   "키 만들기": "Create key" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "사용자 {0}": "User {0}",
@@ -7539,7 +7536,18 @@ Object.assign(window.ArkismI18nEN.strings, {
   "서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요.": "Connected to the server, but this PC's agent settings couldn't be changed. Connect once more.",
   "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.": "Couldn't change to this folder. Choose another one.",
   "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요.": "The server connection dropped. It reconnects on its own once the server is back.",
-  "아직 서버에 닿지 못했어요.": "Still can't reach the server." });
+  "아직 서버에 닿지 못했어요.": "Still can't reach the server.",
+  "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요.": "Use up to 80 plain characters for the name. A key or password can't be the name.",
+  "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요.": "The user scope is too long or has characters that aren't allowed.",
+  "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요.": "This account doesn't look after that user. Enter your own user as the user scope, or leave it empty.",
+  "API 키는 이 공간의 주인만 만들 수 있어요.": "Only the owner of this space can create API keys.",
+  "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.": "The server doesn't accept one of the values. Check what you entered.",
+  "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.": "The address must start with http:// or https:// and have no spaces.",
+  "주소가 너무 길어요. 200자까지 쓸 수 있어요.": "The address is too long. It can have up to 200 characters.",
+  "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Check the key again. It has 8 to 512 characters and no spaces.",
+  "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "The name is too long. It can have up to 60 letters (20 in Korean).",
+  "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "The monthly budget can be from 0 to 1 million dollars.",
+  "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "Automatic extraction is off, so it can't be tested. Turn it on, save, and try again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7578,4 +7586,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "건너뛴 문서 {0}개": "Skipped documents: {0}",
   "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Couldn't read it. It will be read again later ({0}).",
   "남은 문서 {0}개": "{0} documents left",
-  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "The remaining {0} documents come in the next run." });
+  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "The remaining {0} documents come in the next run.",
+  "키를 만들지 못했어요 ({0}).": "Couldn't create the key ({0})." });

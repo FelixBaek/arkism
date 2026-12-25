@@ -263,7 +263,6 @@
  "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.": "Esta conta não tem permissão para exportar memórias. Peça ao administrador do servidor a permissão 'external:space_bundle'.",
  "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.": "Confira se é um arquivo de espaço de memória exportado do Arkism.",
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "O arquivo é grande demais. O limite para importar é 8MB.",
- "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Não foi possível concluir. Confira a conexão e tente de novo.",
  "내보낼 파일을 만드는 중…": "Criando o arquivo de exportação…",
  "가져오는 중…": "Importando…",
  "기억 공간 옮기기": "Mover um espaço de memória",
@@ -1352,7 +1351,6 @@
  "주간 한도": "Limite semanal",
  "일일 한도": "Limite diário",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Esta conta não pode alterar as configurações de modelo e chave.",
- "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.": "Confira o formato do campo. A chave não pode ter espaços.",
  "이름이나 주소에 키처럼 보이는 값이 있어요.": "O nome ou o endereço contém algo que parece uma chave.",
  "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.": "O executor do servidor ainda não respondeu. Confira de novo daqui a pouco.",
  "응답 받음": "Resposta recebida",
@@ -5853,7 +5851,6 @@
  "키를 폐기했어요.": "Chave revogada.",
  "키를 폐기하지 못했어요.": "Não foi possível revogar a chave.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Este espaço tem chaves demais. Revogue as que você não usa mais.",
- "키를 만들지 못했어요.": "Não foi possível criar a chave.",
  "키 만들기": "Criar chave",
  "다시 연결 필요": "É preciso reconectar",
  "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "O servidor não tem um app configurado para este serviço. Avise o administrador do servidor.",
@@ -6237,7 +6234,18 @@
  "서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요.": "Conectado ao servidor, mas não foi possível mudar a configuração dos agentes deste PC. Conecte mais uma vez.",
  "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.": "Não foi possível mudar para esta pasta. Escolha outra.",
  "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요.": "A conexão com o servidor caiu. Ela volta sozinha quando o servidor voltar.",
- "아직 서버에 닿지 못했어요.": "Ainda não é possível alcançar o servidor."
+ "아직 서버에 닿지 못했어요.": "Ainda não é possível alcançar o servidor.",
+ "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요.": "Use até 80 caracteres comuns no nome. Uma chave ou senha não pode ser o nome.",
+ "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요.": "O escopo de usuário é longo demais ou tem caracteres não permitidos.",
+ "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요.": "Esta conta não cuida desse usuário. Digite seu próprio usuário no escopo de usuário ou deixe em branco.",
+ "API 키는 이 공간의 주인만 만들 수 있어요.": "Só o dono deste espaço pode criar chaves de API.",
+ "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.": "O servidor não aceita um dos valores. Confira o que você digitou.",
+ "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.": "O endereço deve começar com http:// ou https:// e não ter espaços.",
+ "주소가 너무 길어요. 200자까지 쓸 수 있어요.": "O endereço é longo demais. Use até 200 caracteres.",
+ "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Confira a chave. Ela tem de 8 a 512 caracteres, sem espaços.",
+ "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "O nome é longo demais. Use até 60 letras.",
+ "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "O orçamento mensal pode ir de 0 a 1 milhão de dólares.",
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "A extração automática está desligada e não pode ser testada. Ligue, salve e tente de novo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7431,7 +7439,8 @@
  "건너뛴 문서 {0}개": "Documentos ignorados: {0}",
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Não foi possível ler. Será lido de novo mais tarde ({0}).",
  "남은 문서 {0}개": "faltam {0} documentos",
- "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Os {0} documentos restantes virão na próxima execução."
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Os {0} documentos restantes virão na próxima execução.",
+ "키를 만들지 못했어요 ({0}).": "Não foi possível criar a chave ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

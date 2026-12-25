@@ -263,7 +263,6 @@
  "이 계정에는 기억을 밖으로 내보낼 권한이 없어요. 서버 관리자에게 'external:space_bundle' 권한을 받아 주세요.": "Akun ini tidak punya izin untuk mengekspor memori. Minta izin 'external:space_bundle' kepada admin server.",
  "Arkism에서 내보낸 기억 공간 파일인지 확인해 주세요.": "Pastikan ini file ruang memori yang diekspor dari Arkism.",
  "파일이 너무 커요. 8MB까지 가져올 수 있어요.": "File terlalu besar. Maksimal 8MB yang bisa diimpor.",
- "처리하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.": "Tidak berhasil. Periksa koneksi lalu coba lagi.",
  "내보낼 파일을 만드는 중…": "Sedang membuat file ekspor…",
  "가져오는 중…": "Sedang mengimpor…",
  "기억 공간 옮기기": "Pindahkan ruang memori",
@@ -1352,7 +1351,6 @@
  "주간 한도": "Batas mingguan",
  "일일 한도": "Batas harian",
  "이 계정은 모델·키 설정을 바꿀 수 없어요.": "Akun ini tidak bisa mengubah pengaturan model dan kunci.",
- "칸 형식을 확인해 주세요. 키에는 띄어쓰기가 없어야 해요.": "Periksa format isiannya. Kunci tidak boleh memakai spasi.",
  "이름이나 주소에 키처럼 보이는 값이 있어요.": "Nama atau alamat berisi sesuatu yang tampak seperti kunci.",
  "서버 실행기가 아직 답하지 않았어요. 잠시 뒤 다시 확인해 주세요.": "Penjalan server belum menjawab. Coba cek lagi sebentar lagi.",
  "응답 받음": "Respons diterima",
@@ -5853,7 +5851,6 @@
  "키를 폐기했어요.": "Kunci dicabut.",
  "키를 폐기하지 못했어요.": "Kunci tidak bisa dicabut.",
  "이 공간의 키가 너무 많아요. 안 쓰는 키를 폐기해 주세요.": "Ruang ini punya terlalu banyak kunci. Cabut kunci yang tidak dipakai lagi.",
- "키를 만들지 못했어요.": "Kunci tidak bisa dibuat.",
  "키 만들기": "Buat kunci",
  "다시 연결 필요": "Perlu sambung ulang",
  "서버에 이 서비스의 앱이 설정되지 않았어요. 서버 관리자에게 알려 주세요.": "Server belum menyiapkan aplikasi untuk layanan ini. Beri tahu admin server.",
@@ -6237,7 +6234,18 @@
  "서버에 연결했지만 이 PC의 에이전트 설정은 바꾸지 못했어요. 한 번 더 연결해 주세요.": "Terhubung ke server, tetapi pengaturan agen di PC ini tidak bisa diubah. Hubungkan sekali lagi.",
  "이 폴더로 바꾸지 못했어요. 다른 폴더를 골라 주세요.": "Tidak bisa beralih ke folder ini. Pilih folder lain.",
  "서버 연결이 끊겼어요. 서버가 돌아오면 저절로 다시 이어져요.": "Koneksi ke server terputus. Akan tersambung sendiri begitu server kembali.",
- "아직 서버에 닿지 못했어요.": "Server masih belum bisa dijangkau."
+ "아직 서버에 닿지 못했어요.": "Server masih belum bisa dijangkau.",
+ "이름은 80자 안의 보통 글자로 적어 주세요. 키나 비밀번호는 이름으로 쓸 수 없어요.": "Pakai paling banyak 80 karakter biasa untuk nama. Kunci atau kata sandi tidak bisa jadi nama.",
+ "사용자 범위가 너무 길거나 쓸 수 없는 글자가 있어요.": "Cakupan pengguna terlalu panjang atau berisi karakter yang tidak diizinkan.",
+ "이 계정이 맡은 사용자가 아니에요. 사용자 범위에 내 사용자를 적거나 비워 주세요.": "Akun ini tidak mengurus pengguna itu. Isi cakupan pengguna dengan penggunamu sendiri, atau kosongkan.",
+ "API 키는 이 공간의 주인만 만들 수 있어요.": "Hanya pemilik ruang ini yang bisa membuat kunci API.",
+ "서버가 받지 않는 값이 있어요. 적은 내용을 다시 확인해 주세요.": "Server tidak menerima salah satu nilai. Periksa lagi isianmu.",
+ "주소는 http://나 https://로 시작하고 띄어쓰기가 없어야 해요.": "Alamat harus diawali http:// atau https:// dan tanpa spasi.",
+ "주소가 너무 길어요. 200자까지 쓸 수 있어요.": "Alamat terlalu panjang. Paling banyak 200 karakter.",
+ "키를 다시 확인해 주세요. 띄어쓰기 없이 8자에서 512자까지예요.": "Periksa lagi kuncinya. Panjangnya 8 sampai 512 karakter tanpa spasi.",
+ "이름이 너무 길어요. 한글은 20자, 영문은 60자까지예요.": "Nama terlalu panjang. Paling banyak 60 huruf.",
+ "월 예산은 0달러에서 100만 달러까지 적을 수 있어요.": "Anggaran bulanan bisa dari 0 sampai 1 juta dolar.",
+ "자동으로 기억 뽑기가 꺼져 있어 시험할 수 없어요. 켜고 저장한 뒤 다시 해 주세요.": "Pengambilan otomatis sedang mati, jadi tidak bisa diuji. Nyalakan, simpan, lalu coba lagi."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7431,7 +7439,8 @@
  "건너뛴 문서 {0}개": "Dokumen yang dilewati: {0}",
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Tidak dapat dibaca. Akan dibaca lagi nanti ({0}).",
  "남은 문서 {0}개": "sisa {0} dokumen",
- "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya."
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya.",
+ "키를 만들지 못했어요 ({0}).": "Kunci tidak bisa dibuat ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",
