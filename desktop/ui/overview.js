@@ -58,7 +58,8 @@ window.ArkismOverview = (ctx) => {
     const unclassified = waiting.filter((m) => !m.classification);
     // the server totals when only the first page of candidates is loaded (#188); the loaded rows otherwise
     const wt = state.waitingTotals, paged = wt && wt.total > waiting.length;
-    const nWait = paged ? wt.total : waiting.length, nUnclassified = paged && wt.unclassified !== null ? wt.unclassified : unclassified.length;
+    // 새 기억 확인 counts what Home and the memory page count; 서로 다른 기억 has its own tab there
+    const fresh = d.candidates || [], counted = ctx.newMemories?.(), nWait = counted?.n ?? fresh.length, waitText = counted?.text ?? num(nWait), nUnclassified = paged && wt.unclassified !== null ? wt.unclassified : unclassified.length;
     const recalls = [...(state.usage?.values?.() || [])];
     const recallTimes = recalls.map((u) => time(u.last)).filter(Boolean);
     const w = d.tools?.memory_use || null, reported = time(d.tools?.collected_at);
@@ -76,14 +77,14 @@ window.ArkismOverview = (ctx) => {
     const stalledHours = Math.floor((now - since) / HOUR);
     const rate = w?.injections ? Math.round((w.used / w.injections) * 100) : null;
     const kept = ctx.kept?.() || [], tidy = (d.memories || []).filter((m) => { const u = w?.items?.find((x) => x.id === m.id); return u && u.injected >= 3 && !u.used && !kept.includes(m.id); }).length;
-    const oldest = waiting.length ? Math.min(...waiting.map((m) => time(m.created_at)).filter(Boolean)) : 0;
+    const oldest = fresh.length ? Math.min(...fresh.map((m) => time(m.created_at)).filter(Boolean)) : 0;
     const days = oldest ? Math.floor((now - oldest) / 86400000) : 0;
 
     const row = (times, tone) => slots(times).map((n) => (n ? tone : ""));
     const extractRow = row(extracted, "n");
     if (stalled) slots(sessions).forEach((n, i) => { if (n && new Date().setMinutes(0, 0, 0) - (23 - i) * HOUR > since) extractRow[i] = "r"; });
     const classRow = row(classified, "n"); slots(unclassified.map((m) => time(m.created_at))).forEach((n, i) => { if (n && !classRow[i]) classRow[i] = "d"; });
-    const waitRow = row(waiting.map((m) => time(m.created_at)), "a");
+    const waitRow = row(fresh.map((m) => time(m.created_at)), "a");
     const reportRow = row(reported ? [reported] : [], "n");
 
     const n24 = (arr) => num(slots(arr).reduce((x, y) => x + y, 0));
@@ -92,13 +93,13 @@ window.ArkismOverview = (ctx) => {
     // the last run failed (기억 추출 cannot run, or the run stopped on an error): 확인 필요 in plain words, not 정상
     const runIssue = window.ArkismHomeStart?.extractorIssue(d.tools), runFailed = stalled ? "" : runIssue?.short || (d.tools?.analysis_run?.error ? "분석 실패" : "");
     const BADGE = { collect: [lastSession ? "정상" : "기록 없음", "n"], extract: stalled ? [stallWords.stopped, "r"] : runFailed ? [runFailed, "a"] : ["정상", "n"],
-      classify: [nUnclassified ? `대기 ${num(nUnclassified)}` : "모두 분류됨", "n"], review: [nWait ? `${num(nWait)}건` : "비어 있음", nWait ? "a" : "n"],
+      classify: [nUnclassified ? `대기 ${num(nUnclassified)}` : "모두 분류됨", "n"], review: [nWait ? `${waitText}건` : "비어 있음", nWait ? "a" : "n"],
       recall: ["정상", "n"], trace: [reported ? "정상" : "보고 없음", "n"], judge: [tidy ? `확인 전 ${tidy}` : "확인 끝", "n"], dream: [nProp ? `제안 ${nProp}` : "제안 없음", "n"] };
     const TILES = {
       collect: [[`${num(savedToday)}건`, "오늘 저장"], [lastSession ? ago(lastSession) : "—", "마지막 저장"], [`${num(S.total)}건`, "최근 7일"]],
       extract: [[stalled ? stallWords.span : `${num(extracted.filter(today).length)}건`, stalled ? "멈춘 시간" : "오늘 추출"], [`${n24(extracted)}건`, "최근 24시간 추출"], [lastExtract ? ago(lastExtract) : "—", "마지막 추출"]],
       classify: [[`${num(nUnclassified)}건`, "대기"], [classified.length ? ago(latest(classified)) : "—", "마지막 처리"], [`${n24(classified)}건`, "최근 24시간 분류"]],
-      review: [[`${num(nWait)}건`, "대기"], [oldest ? (days ? `${days}일` : ago(oldest)) : "—", "제일 오래된 것"], [`${num(todayCount(waiting))}건`, "오늘 들어온 것"]],
+      review: [[`${waitText}건`, "대기"], [oldest ? (days ? `${days}일` : ago(oldest)) : "—", "제일 오래된 것"], [`${num(todayCount(fresh))}건`, "오늘 들어온 것"]],
       recall: [[`${num(recalls.reduce((a, u) => a + (u.d7 || 0), 0))}회`, "최근 7일 불러오기"], [recallTimes.length ? ago(latest(recallTimes)) : "—", "마지막"], [`${num(recalls.filter((u) => u.d7 > 0).length)}개`, "7일 안에 불러온 기억"]],
       trace: [[reported ? ago(reported) : "—", "마지막 기록"], [w ? `${num(w.sessions)}` : "—", w ? `세션 · ${w.days}일` : "보고 없음"], [rate === null ? "—" : `${rate}%`, "쓰인 비율"]],
       judge: [[`${num(tidy)}건`, "확인할 기억"], [rate === null ? "—" : `${rate}%`, "답에 쓰인 비율"], [w ? `${num(w.injections)}회` : "—", "건넨 횟수"]],
@@ -108,7 +109,7 @@ window.ArkismOverview = (ctx) => {
     const age = (t, yMax = 3 * 24 * HOUR) => !t ? "n" : now - t < 24 * HOUR ? "g" : now - t < yMax ? "y" : "o";
     const oldestUnclassified = unclassified.length ? Math.min(...unclassified.map((m) => time(m.created_at) || now)) : 0;
     const HEALTH = { collect: age(lastSession), extract: stalled ? "r" : runFailed ? "o" : age(lastExtract), classify: !unclassified.length ? "g" : now - oldestUnclassified < 6 * HOUR ? "y" : "o",
-      review: !waiting.length ? "g" : now - oldest < 3 * 24 * HOUR ? "y" : "o", recall: age(latest(recallTimes), 7 * 24 * HOUR), trace: age(reported),
+      review: !fresh.length ? "g" : now - oldest < 3 * 24 * HOUR ? "y" : "o", recall: age(latest(recallTimes), 7 * 24 * HOUR), trace: age(reported),
       judge: !w ? "n" : tidy ? "y" : "g", dream: nProp ? "y" : "g" };
     const gone = missing();
     const withItems = (list) => list.map((s) => ({ ...s, tiles: TILES[s.key], badge: BADGE[s.key], health: HEALTH[s.key] }))
@@ -138,8 +139,8 @@ window.ArkismOverview = (ctx) => {
         big: `${num(nProp)}건`, bigSub: "정리 제안", small: nProp ? ago(latest(proposals)) : "—", smallSub: "마지막 제안",
         step: nProp ? `제안 ${num(nProp)}` : "제안 없음", row: row(proposals, "n"), counts: slots(proposals), open: () => go("memories", "merge") },
       { key: "review", group: "approve", label: "새 기억 확인", tone: nWait ? "a" : "n",
-        big: `${num(nWait)}건`, bigSub: "대기 중", small: oldest ? (days ? `${days}일` : ago(oldest)) : "—", smallSub: "제일 오래된 것",
-        step: `${num(nWait)}건`, row: waitRow, counts: slots(waiting.map((m) => time(m.created_at))), open: () => go("memories", "candidate") }
+        big: `${waitText}건`, bigSub: "대기 중", small: oldest ? (days ? `${days}일` : ago(oldest)) : "—", smallSub: "제일 오래된 것",
+        step: `${waitText}건`, row: waitRow, counts: slots(fresh.map((m) => time(m.created_at))), open: () => go("memories", "candidate") }
     ]);
   }
 
@@ -353,7 +354,8 @@ window.ArkismOverview = (ctx) => {
   return {
     reset() { sessionLoads.cancel(); Object.assign(S, { sessions:null,total:0,sums:null,cursor:"",at:0,g:-1,loading:false,failed:false }); win?.reset(); },
     stages, loadSessions, openStage, // 연결 상태 card (app.js renderStatusStages)
-    proposals: () => windows().proposals(), // memoryList.checkCounts: 정리 제안 waiting in the review window
+    proposals: () => windows().proposals(), // memoryList.checkCounts: 정리 제안
+    review: () => windows().review, // memoryReview.mjs: the bodies of its proposal and conflict cards
     usageChanged: () => win?.usageChanged(), // app.js loadUsage: an open 사용량 window shows the result
     views: { overview: { title: "개요", render: renderView, head: () => [button("새로고침", "ghost", "arrows-clockwise", () => { S.at = 0; void loadSessions(); })] } }
   };

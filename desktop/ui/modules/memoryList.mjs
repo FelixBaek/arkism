@@ -2,7 +2,7 @@ import { createReachSuggestions } from "./memoryReachSuggestions.mjs";
 import { onSearchInput } from "./searchComposition.mjs";
 // @ts-check
 import { tagFilterControls } from "./memoryTagFilter.mjs";
-import { candidateGroup } from "./candidateGroups.mjs";
+import { createMemoryReview, REVIEW_TABS } from "./memoryReview.mjs";
 import { collectionFooter, serverCount } from "./collectionPaging.mjs";
 import { memoryLabels, labelLine, rowLabels } from "./memoryLabels.mjs";
 import { whenPick as pickDay } from "./memoryTimeline.mjs";
@@ -16,7 +16,7 @@ export function createMemoryList(deps) {
   // Figma v4 Brain › 기억 (198:630): 확인해 주세요 card → search + dropdowns → kind chips → list.
   // 확인할 것 (검토 대기·확인 필요·안 쓰임) and 모아보기 (작업 관계·사용자 특성·반성 교훈·과거 시점·대화) are sub-screens with "← 기억".
   // One name per review concept across the app: 새 기억 확인 · 서로 다른 기억 · 합치기 제안. 승인 경로 has nothing to decide, so it is a 모아보기 view.
-  const MEM_CHECK = [["candidate", "새 기억 확인"], ["conflicted", "서로 다른 기억"], ["merge", "합치기 제안"], ["notes", "AI 정리"], ["idle", "다시 볼 기억"]];
+  const MEM_CHECK = [["candidate", "새 기억 확인"], ["conflicted", "서로 다른 기억"], ["proposals", "정리 제안"], ["merge", "합치기 제안"], ["notes", "AI 정리"], ["idle", "다시 볼 기억"]];
  // merge, notes: digests.js
   const MEM_LOOK = [["digests", "주제 요약"], ["relations", "작업 관계"], ["traits", "사용자 특성"], ["reflections", "반성 교훈"], ["past", "과거 시점"], ["originals", "대화"], ["ask", "물어보기"], ["search", "검색 살펴보기"], ["rules", "규칙"], ["entities", "자주 나온 이름"]];
 
@@ -26,9 +26,9 @@ export function createMemoryList(deps) {
   function checkCounts() {
     const d = deps.state.data, merge = deps.digests.mergeCount(), notes = deps.digests.notesCount();
     return { candidate: deps.listCount("candidates", deps.state.candidateTotal), provenance: serverCount(d.memories.filter(deps.approvalUnproven), { more: deps.partialMemories() }),
-      conflicted: deps.listCount("conflicted"), idle: deps.idleCount(), merge: serverCount(merge === null ? undefined : merge === false ? null : merge),
-      notes: serverCount(notes === null ? undefined : notes === false ? null : notes),
-      proposals: serverCount(deps.overview?.proposals() ?? 0) }; // 정리 제안: cleanup and agent change proposals, answered in the review window
+      conflicted: deps.listCount("conflicted"), proposals: serverCount(deps.overview?.proposals() ?? 0), // 정리 제안: cleanup and agent change proposals
+      idle: deps.idleCount(), merge: serverCount(merge === null ? undefined : merge === false ? null : merge),
+      notes: serverCount(notes === null ? undefined : notes === false ? null : notes) };
   }
 
   // What is known to wait, with "+" when a part is still unknown or partial.
@@ -42,7 +42,7 @@ export function createMemoryList(deps) {
   function memTitle() {
     const t = deps.memory.memTab;
     if (t === "reach") return ["기억 범위 제안", "기존 기억을 어느 프로젝트에서 불러올지 검토해요.", ""];
-    const check = { candidate: "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.", conflicted: "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.",
+    const check = { candidate: "AI가 대화에서 새로 뽑은 기억이에요. 저장할지 버릴지 정해 주세요.", conflicted: "이미 있는 기억과 다른 내용이 들어왔어요. 어느 쪽이 맞는지 골라 주세요.", proposals: "겹치거나 낡은 기억을 정리하자는 제안이에요. 고르기 전에는 아무것도 바뀌지 않아요.",
       idle: "재검토 예정일이 지났거나 최근에 잘 안 불리거나 답에 잘 안 보이는 기억이에요. 실제 활용 여부와는 구분해요.", merge: "새로 들어온 기억이 이미 있는 기억과 비슷해요. AI 제안을 보고 저장할지, 합칠지, 건너뛸지 골라 주세요.",
       notes: "AI가 승인된 기억을 읽고 쓴 정리와 주제 요약 초안이에요. 근거를 보고 쓸지 버릴지 정해 주세요." }[t];
     // everything waiting, as on the 한눈에 chip: each sub-tab already shows its own count
@@ -84,9 +84,9 @@ export function createMemoryList(deps) {
   // 확인해 주세요 tab: the first list with something waiting, and the total next to the open tab.
   const firstCheck = () => { const n = checkCounts(); return MEM_CHECK.find(([k]) => n[k].min)?.[0] || "candidate"; };
   // 확인할 것 (side panel): [label, count] of each list with something waiting; what a person decides first, then what tidies up
-  const checkLines = () => { const n = checkCounts(), label = { ...Object.fromEntries(MEM_CHECK), proposals: "정리 제안" }; return ["candidate", "conflicted", "idle", "merge", "notes", "proposals"].filter((k) => n[k].min).map((k) => [label[k], n[k].text]); };
-  // 하나씩 확인하기: the first memory list with something waiting; with only proposals left, the review window on 정리 제안
-  const openCheck = () => { const n = checkCounts(); if (!MEM_CHECK.some(([k]) => n[k].min) && n.proposals.min && deps.openProposals) deps.openProposals(); else deps.go("memories", firstCheck()); };
+  const checkLines = () => { const n = checkCounts(), label = Object.fromEntries(MEM_CHECK); return ["candidate", "conflicted", "idle", "merge", "notes", "proposals"].filter((k) => n[k].min).map((k) => [label[k], n[k].text]); };
+  // 하나씩 확인하기: the first list with something waiting
+  const openCheck = () => deps.go("memories", firstCheck());
 
   // One badge per row: how often it is used, or why it needs a look.
   function memBadge(m) {
@@ -158,6 +158,9 @@ export function createMemoryList(deps) {
     const tools = deps.el("div", "mem-tools"), past = !!deps.memory.validAt;
     tools.append(memSearch());
     if (past) tools.append(whenPick());
+    // the way in to the review at every width (the side panel with 확인할 것 is hidden in a narrow window)
+    const waiting = checkCounts().candidate;
+    if (waiting.min) tools.append(deps.button(waiting.state === "partial" ? `새 기억 ${waiting.min}개 이상 확인` : `새 기억 ${waiting.text}개 확인`, "small mem-new", null, () => deps.go("memories", "candidate")));
     tools.append(deps.button("기억 추가", "primary small", null, deps.openMemoryAdd));
     // 목록 · 타임라인: one page, two ways to see the same filtered memories; the choice is remembered
     const view = VIEWS.some(([k]) => k === deps.memory.memView) ? deps.memory.memView : "list";
@@ -296,7 +299,7 @@ export function createMemoryList(deps) {
   let memPaging = { key: "", n: MEM_PAGE };
 
   function memPage(items) {
-    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
+    const key = [deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.state.reviewSort, deps.memory.query, JSON.stringify(deps.memory.tagsAll)].join("|");
     if (memPaging.key !== key) memPaging = { key, n: MEM_PAGE };
     const n = Math.max(memPaging.n, items.findIndex((m) => m.id === deps.state.selected) + 1);
     return items.slice(0, n);
@@ -306,7 +309,7 @@ export function createMemoryList(deps) {
     deps.virtualList.mount({ container: deps.$("#table"), items, row, key: JSON.stringify([deps.generation, deps.memory.memTab, deps.memory.kind, deps.memory.repo, deps.memory.savedFrom, deps.memory.sort, deps.memory.query, deps.memory.tagsAll]) });
   }
 
-  function memMore(total, shown) {
+  function memMore(total, shown, host = deps.$("#table")) {
     const tab = deps.memory.memTab, generation = deps.generation;
     const collection = catalogName();
     const foot = collectionFooter({ document, name: collection, total, shown,
@@ -316,7 +319,7 @@ export function createMemoryList(deps) {
       render: () => deps.render(false),
       isCurrent: () => generation === deps.generation && deps.state.view === "memories" && tab === deps.memory.memTab
     });
-    if (foot) deps.$("#table").append(foot);
+    if (foot) host.append(foot);
   }
 
   // 확인해 주세요 (198:716 · 198:1748 · 198:3984): one 3-way segment, rows with a reason badge, ✓ ✕ on new ones.
@@ -352,7 +355,7 @@ export function createMemoryList(deps) {
   }
 
   function renderMemoryCheck() {
-    const d = deps.state.data, n = checkCounts();
+    const n = checkCounts();
     // a known 0 shows no number: an empty list is not news; … (loading) and — (failed) stay
     const seg = deps.segment(MEM_CHECK.map(([k, l]) => [k, l, n[k].state === "loaded" && n[k].n === 0 ? undefined : n[k], true]), deps.memory.memTab, (k) => deps.go("memories", k)); seg.classList.add("mem-seg");
     deps.$("#controls").replaceChildren(...(deps.memory.memTab === "provenance" ? [] : [seg]));
@@ -360,48 +363,20 @@ export function createMemoryList(deps) {
     deps.$("#controls").append(tools); // 합치기 제안 too: paintMerge filters by the same query (Figma 383:29822)
     if (deps.memory.memTab === "merge") { deps.digests.drawMerge(); return; }
     if (deps.memory.memTab === "notes") { deps.digests.drawNotes(); return; }
-    deps.$("#stats").replaceChildren(catalogNote());
-    const items = memorySource();
-    const canDecide = !!deps.state.caps?.actions?.review_decide;
-    if (deps.memory.memTab === "candidate" && items.length) {
-      const hint = deps.el("div", "mem-hint");
-      const p = deps.el("p", "");
-      const grouped = window.ArkismMemoryManagement.groups(items).some((g) => g.items.length > 1);
-      p.append(grouped ? `새 기억 ${items.length}개 · 비슷한 것은 한 줄로 묶여 있어요. 펼쳐서 하나씩 저장하거나 버려 주세요.` : `새 기억 ${items.length}개 · 하나씩 눌러 저장하거나 버려 주세요.`);
-      hint.append(p);
-      if (canDecide && d.candidates.length > 1) hint.append(deps.button("한 번에 확인", "small", null, () => { deps.state.selected = "batch"; deps.markSelected(); deps.renderDetail(); deps.openDetail(); }));
-      const stale = canDecide ? staleCandidates() : [];
-      if (stale.length) hint.append(deps.button(`30일 지난 것 정리 ${stale.length}`, "ghost small", null, (e) => expireStale(stale.length, e.currentTarget)));
-      deps.$("#chips").replaceChildren(hint);
-    } else deps.$("#chips").replaceChildren();
-    const table = deps.$("#table");
-    if (deps.memory.memTab === "candidate") {
-      const groups = window.ArkismMemoryManagement.groups(items);
-      const shownGroups = memPage(groups);
-      const candidateRow = c => deps.row(c.id, "minmax(0,1fr) auto", [
-        memCell(c, [deps.kindLabel(c.kind), deps.riskLabel(c), deps.withAgent(c), deps.ago(c.created_at), deps.memRepo(c).split("/").pop()]),
-        deps.el("span", "mem-badge", "확인하기")
-      ], deps.renderDetail);
-      drawRows(shownGroups, group => candidateGroup(group, { el: deps.el, button: deps.button, row: candidateRow, request: deps.request, query: deps.query }));
-      if (!groups.length && catalogComplete()) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 새 기억이 없어요. AI와 대화하면 기억할 만한 내용이 여기에 올라와요."));
-      memMore(groups.length, shownGroups.length);
-      return;
-    }
+    deps.$("#stats").replaceChildren(...(deps.memory.memTab === "proposals" ? [] : [catalogNote()])); // proposals come with the page, not from the catalog
+    deps.$("#chips").replaceChildren();
+    if (reviewing()) { deps.$("#controls").append(review.controls()); review.draw(); return; }
+    const table = deps.$("#table"), items = memorySource();
     const shown = memPage(items);
     if (deps.memory.memTab === "provenance") {
       drawRows(shown, m => deps.row(m.id, "minmax(0,1fr) auto", [memCell(m, [deps.kindLabel(m.kind), deps.savedHow(m)]), deps.el("span", "mem-badge warn", "확인 기록 없음")], deps.renderDetail));
-    } else if (deps.memory.memTab === "idle") {
+    } else {
       const w = deps.memUse();
       drawRows(shown, (m) => {
         const s = deps.memStat(m.id), often = deps.overlapReview(m);
         const due = deps.reviewOverdue(m);
         const use = due ? "재검토 예정일이 지났어요" : often && w ? `최근 ${w.days}일 ${s.injected}번 전달 · 답에 보임 ${s.used}번` : "30일 넘게 참고 안 됨";
         return deps.row(m.id, "minmax(0,1fr) auto", [memCell(m, [deps.kindLabel(m.kind), use]), deps.el("span", `mem-badge${often ? " warn" : ""}`, due ? "재검토 예정일 지남" : often ? "답에 안 보임" : "최근 호출 없음")], deps.renderDetail);
-      });
-    } else {
-      drawRows(shown, c => {
-        const [why, warn] = deps.waitReason(c);
-        return deps.row(c.id, "minmax(0,1fr) auto", [memCell(c, [deps.kindLabel(c.kind), deps.riskLabel(c), deps.withAgent(c), deps.ago(c.created_at), deps.memRepo(c).split("/").pop()]), ...(why ? [deps.el("span", `mem-badge${warn ? " warn" : ""}`, why.split(" — ")[0])] : [])], deps.renderDetail);
       });
     }
     if (!items.length && catalogComplete()) table.append(deps.el("div", "empty", deps.memory.query ? "검색과 맞는 기억이 없어요." : "확인할 기억이 없어요."));
@@ -453,19 +428,25 @@ export function createMemoryList(deps) {
   // Conflict resolution and candidate review commit together on the server.
   const CONFLICT_REASON = "Arkism 앱에서 사용자가 선택";
 
+  const review = createMemoryReview(deps, { source: memorySource, page: memPage, select: memSelect, more: memMore, complete: () => deps.memory.memTab === "proposals" || catalogComplete(), reload: () => reloadMemories(),
+    kinds: () => deps.catalogQuery.snapshot(catalogName()).facets.kinds || {},
+    staleButton: () => { const n = staleCandidates().length; return n ? [deps.button(`30일 지난 것 정리 ${n}`, "ghost small", null, (e) => expireStale(n, e.currentTarget))] : []; } });
+  // 새 기억 확인 · 서로 다른 기억 · 정리 제안 take the full width: every card shows all of it, so there is no side panel
+  const reviewing = () => deps.state.view === "memories" && REVIEW_TABS.includes(deps.memory.memTab);
+
   // One review action per item at a time: a second click on the same item would only meet the first one's new revision.
-  const reviewing = new Set();
+  const running = new Set();
 
   // true once the work went through; false when it failed (already said) or was already running
   async function reviewOnce(id, work) {
-    if (reviewing.has(id)) return false;
-    reviewing.add(id);
+    if (running.has(id)) return false;
+    running.add(id);
     try { await work(); return true; } catch (e) {
       if (e.message === "revision_conflict") deps.stateNotice("changed", {}, { text: "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러왔어요." });
-      else deps.notice(`처리하지 못했어요: ${e.message}`);
+      else deps.notice(`처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
       await reloadMemories().catch(() => {});
       return false;
-    } finally { reviewing.delete(id); }
+    } finally { running.delete(id); }
   }
 
   // why ({code, note}, from the 지우기 picker) is stored on the rejected candidate and, for drop, on the removed memory.
@@ -501,21 +482,7 @@ export function createMemoryList(deps) {
     });
   }
 
-  // reason: a note, or {reason_code, reason} from the 지우기 picker
-  function decide(item, action, reason) {
-    const extra = typeof reason === "object" ? reason : reason ? { reason } : {};
-    return reviewOnce(item.id, async () => {
-      await deps.request(`/v1/memory_candidates/${encodeURIComponent(item.id)}/review`, {
-        method: "POST", body: JSON.stringify(window.ArkismMemoryEvaluation.reviewPayload(item.id, { scope: deps.state.scope, expected_revision: item.revision, action, ...extra }))
-      });
-      deps.notice(action === "approve" ? "기억으로 저장했어요." : "후보를 버렸어요.");
-      deps.state.selected = null;
-      await reloadMemories();
-    });
-  }
-
   return {
-    get decide() { return decide; },
     get checkTotal() { return checkTotal; },
     get firstCheck() { return firstCheck; },
     get checkLines() { return checkLines; },
@@ -528,6 +495,8 @@ export function createMemoryList(deps) {
     get reloadMemories() { return reloadMemories; },
     get renderMemories() { return renderMemories; },
     get resolveConflict() { return resolveConflict; },
-    get reviewOnce() { return reviewOnce; }
+    get reviewOnce() { return reviewOnce; },
+    get reviewing() { return reviewing; },
+    get openReview() { return review.open; }
   };
 }

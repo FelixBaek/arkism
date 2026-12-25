@@ -118,66 +118,6 @@ test("분석 and 대화 저장 summarize what went in and what came out, each re
   win.reset();
 });
 
-test("AI 도움 then 승인 or 버리기 tells the server whether the person followed the advice (#466)", async () => {
-  window.ArkismMemoryEvaluation = { reviewPayload: (id, p) => p };
-  let pick = "approve";
-  window.ArkismAIChat = { kit: { assist: async () => ({ status: "done", output: "x" }), assistError: () => "", parseJSON: () => ({ pick, reason: "좋아요" }) } };
-  const cand = (id) => ({ id, kind: "fact", text: `후보 ${id}`, revision: 1, created_at: new Date().toISOString() });
-  const state = { data: { memories: [], candidates: [cand("c1"), cand("c2"), cand("c3")], conflicted: [] }, scope: { project_id: "p" }, connection: { generation: 1 } };
-  const posts = [];
-  const request = async (path, opts) => { if (path === "/v1/decisions") posts.push(JSON.parse(opts.body)); return {}; };
-  const ctx = { state, ...h, query: (o = {}) => h.query(o), request, ago: () => "방금", go() {}, render() {} };
-  const win = window.ArkismOverviewWindows(ctx, { stages: () => [{ key: "classify", label: "분류", tiles: [] }], sessions: () => [] });
-  win.open("classify"); // 분류 lists waiting candidates with 승인·버리기·AI 도움
-  const row = (id) => document.querySelectorAll(".ov-win-item").find((r) => r.textContent.includes(`후보 ${id}`));
-  const press = async (id, label) => { dom.buttons(row(id), label)[0].click(); await dom.flush(); };
-  await press("c1", "AI 도움"); await press("c1", "승인"); // followed
-  pick = "reject";
-  await press("c2", "AI 도움"); await press("c2", "승인"); // went against it
-  await press("c3", "승인"); // no AI help asked: nothing to count
-  await dom.flush();
-  assert.deepEqual(posts, [
-    { scope: { project_id: "p" }, kind: "ai_help_accepted", target_id: "c1" },
-    { scope: { project_id: "p" }, kind: "ai_help_discarded", target_id: "c2" },
-  ]);
-  delete window.ArkismAIChat; delete window.ArkismMemoryEvaluation;
-});
-
-test("분류 AI 도움 can be cancelled, a late answer is ignored, and 다시 시도 asks again", async () => {
-  const { win, state } = windows([], null, () => ({}));
-  state.data.candidates = [{ id: "c1", kind: "lesson", text: "Keep PRs small", created_at: "2026-10-29T00:00:00Z" }];
-  const asks = [];
-  window.ArkismAIChat = { kit: {
-    assist: (kind, prompt, opts) => new Promise((resolve, reject) => { asks.push({ resolve, signal: opts.signal, model: opts.model }); opts.signal.addEventListener("abort", () => reject(Object.assign(Error("취소했어요"), { code: "cancelled" }))); }),
-    assistError: (a) => a.error, parseJSON: (t) => JSON.parse(t) } };
-  win.open("classify");
-  const ai = () => dom.buttons(document.body, "AI 도움").concat(dom.buttons(document.body, "취소"), dom.buttons(document.body, "다시 시도")).find((b) => b.querySelector("svg"));
-  const note = () => document.querySelector(".ov-win-err").textContent;
-  ai().click();
-  assert.match(ai().textContent, /취소/);
-  assert.match(note(), /1분 안에/);
-  assert.equal(asks[0].model, "haiku", "one short pick goes to the fast model");
-  assert.ok(dom.buttons(document.body, "승인")[0].disabled, "승인 waits while AI reads");
-  ai().click(); await dom.flush();
-  assert.ok(asks[0].signal.aborted);
-  assert.equal(note(), "AI 도움을 취소했어요. 후보는 그대로예요.");
-  assert.match(ai().textContent, /다시 시도/);
-  asks[0].resolve({ status: "done", output: '{"pick":"approve","reason":"late"}' }); await dom.flush();
-  assert.ok(document.querySelector(".ov-verdict").hidden, "an answer after cancel changes nothing");
-  ai().click(); // 다시 시도
-  asks[1].resolve({ status: "failed", error: "11분 안에 답이 오지 않았어요. 다시 시도해 주세요." }); await dom.flush();
-  assert.match(note(), /AI 도움을 받지 못했어요: 11분 안에/);
-  assert.match(ai().textContent, /다시 시도/);
-  assert.ok(!dom.buttons(document.body, "승인")[0].disabled);
-  ai().click();
-  asks[2].resolve({ status: "done", output: '{"pick":"reject","reason":"one-off"}' }); await dom.flush();
-  assert.match(document.querySelector(".ov-verdict").textContent, /AI 추천 · 버리기/);
-  assert.match(ai().textContent, /AI 도움/);
-  assert.equal(state.data.candidates[0].text, "Keep PRs small");
-  delete window.ArkismAIChat;
-  win.reset();
-});
-
 test("분석 explains an extractor failure in plain words with one fix, the code only under 자세히", () => {
   const cases = [["extractor_exit_1", "로그인하기", "agents"], ["extractor_no_json", "다른 모델 고르기", "roles"], ["TimeoutExpired", "다시 시도", null]];
   for (const [code, label, tab] of cases) {
@@ -199,26 +139,6 @@ test("분석 explains an extractor failure in plain words with one fix, the code
     if (tab) { assert.equal(went, "settings"); assert.equal(state.settingsTab, tab); } else assert.equal(reloaded, 1);
     win.reset();
   }
-});
-
-// 분류 › 자세히 used to open 승인 대기, which looked like the same screen; it now opens the row's own classification.
-test("분류 자세히 shows the classification in the row", async () => {
-  const { win, state } = windows([], null, () => ({}));
-  state.data.candidates = [{ id: "c1", kind: "fact", text: "Deploy on Fridays", created_at: "2026-10-29T00:00:00Z" },
-    { id: "c2", kind: "fact", text: "Uses port 8091", created_at: "2026-10-29T00:00:00Z", classification: { risk_reasons: ["개인 정보"] } }];
-  win.open("classify");
-  const dialogs = () => document.querySelectorAll("dialog").length, before = dialogs();
-  const row = document.querySelectorAll(".ov-win-item").find((r) => r.textContent.includes("Deploy on Fridays"));
-  const more = row.querySelector(".ov-class-more");
-  assert.ok(more.hidden);
-  dom.buttons(row, "자세히")[0].click(); await dom.flush();
-  assert.ok(!more.hidden);
-  assert.match(more.textContent, /아직 위험도와 중복 힌트가 붙지 않았어요/);
-  assert.equal(dialogs(), before, "no second window");
-  dom.buttons(row, "자세히")[0].click();
-  assert.ok(more.hidden, "자세히 again folds it");
-  assert.ok(!document.body.textContent.includes("Uses port 8091"), "a classified candidate has left 분류");
-  win.reset();
 });
 
 test("기억 관리: numbers, a merge that asks first, retry on stopped work; an agent token gets no change buttons", async () => {
@@ -385,7 +305,7 @@ test("기억 관리 ops: link kinds, an audit event's detail and transport filte
   win.reset?.();
 });
 
-test("새 기억 확인 and 쓰는 중인 기억 rows show one label; the detail keeps them all", async () => {
+test("쓰는 중인 기억 rows show one label; the detail keeps them all", async () => {
   const { memoryLabels, labelLine, provisionalBlock, rowLabels } = await import("./modules/memoryLabels.mjs");
   window.ArkismMemoryLabels = { memoryLabels, labelLine, provisionalBlock, rowLabels };
   require("./memory-time.js");
@@ -394,17 +314,13 @@ test("새 기억 확인 and 쓰는 중인 기억 rows show one label; the detail
   const tags = ["temporary", "rule:always", "review:pending_correction"], at = new Date().toISOString();
   const cand = { id: "c1", kind: "fact", text: "Deploy on Fridays", tags, revision: 1, created_at: at };
   const mem = { id: "m1", kind: "fact", text: "Port 8091", tags, status: "active", revision: 1, created_at: at };
-  let items = [cand];
+  const items = [mem];
   const state = { data: { memories: [mem], candidates: [cand], tools: {} }, scope: {}, connection: { generation: 1 } };
   const ctx = { state, ...h, query: (o = {}) => h.query(o), request: async () => ({ items: [] }), ago: () => "방금", go() {}, render() {},
     remoteCollection: () => ({ load: async () => {}, reset() {}, footer() {}, snapshot: () => ({ items, total: items.length, facets: {}, loading: false }) }) };
   const win = window.ArkismOverviewWindows(ctx, { stages: () => [], sessions: () => [] });
   const last = () => document.querySelectorAll("dialog.ov-wide-win").at(-1);
   const rowText = () => last().querySelectorAll(".ov-wide-row .mem-label").map((n) => n.textContent);
-  win.wide("review"); await dom.flush(); await dom.flush();
-  assert.deepEqual(rowText(), ["정정 검토 중"], "a review row carries only its leading label");
-  assert.deepEqual(last().querySelectorAll(".ov-detail-head .mem-label").map((n) => n.textContent), ["정정 검토 중", "이번만 · 7일 뒤 만료", "규칙: 항상"]);
-  items = [mem];
   win.wide("active"); await dom.flush(); await dom.flush();
   assert.deepEqual(rowText(), ["정정 검토 중"], "an active memory row carries only its leading label");
   win.reset(); delete window.ArkismMemoryLabels;

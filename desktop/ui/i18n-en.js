@@ -450,8 +450,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "기존 기억은 어디서 왔나요": "Where the existing memory came from",
   "AI가 고르지 못했어요.": "The AI could not pick one.",
   "이 세션을 찾지 못했어요. 지워졌거나 보관 기간이 지났을 수 있어요.": "Could not find this session. It may have been deleted or passed its retention period.",
-  "필터 ⌄": "Filter ⌄",
-  "필터 1 ⌄": "Filter 1 ⌄",
   "+ 채널 연결": "+ Connect channel",
   "글이 올라오면 답해요": "Answers every post",
   "바꿨어요.": "Changed.",
@@ -525,12 +523,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "바로 저장돼요. 모든 에이전트가 자료로 써요.": "Saved at once. Every agent uses it as reference.",
   "이미 수집한 내용이에요. 기억 목록에서 상태를 확인하세요.": "This was already captured. Check its status in the memory list.",
   "검토 대기에 들어갔어요. 기억 › 검토 대기에서 승인하면 저장돼요.": "Added for review. Approve it in Memory › Pending review to save it.",
-  "기억 검토 규칙 보기": "How memory review works",
-  "새로 수집한 모든 기억": "Every newly captured memory",
-  "AI 역할": "AI's role",
-  "위험도 분류와 근거 정리": "Classify risk and organize evidence",
   "사람 결정": "Your decision",
-  "승인·고쳐서 승인·거절": "Approve, edit and approve, or reject",
   "에이전트 연결": "Agent connections",
   "끊기": "Disconnect",
   "연결했어요. 에이전트를 다시 시작하면 적용돼요.": "Connected. Restart the agent to apply it.",
@@ -759,9 +752,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "저장": "Save",
   "버리기": "Discard",
   "지시처럼 보이는 문장": "Reads like an instruction",
-  "Arkism 앱 묶음 검토에서 버림": "Discarded in Arkism app batch review",
-  "하나씩 보기": "Review one by one",
-  "이게 전부예요.": "That's everything.",
   "업데이트를 요청했어요. 1분 안에 받아져요.": "Update requested. It will be pulled within a minute.",
   "업데이트 가능": "Update available",
   "원본 저장소에 새 버전이 있어요": "A new version is in the source repository",
@@ -781,7 +771,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "휴지통으로": "Move to Trash",
   "기억 검토": "Memory review",
   "자동으로 저장하지 않은 후보예요": "Candidates that weren't saved automatically",
-  "한 번에 확인": "Review all at once",
   "기존 기억과 내용이 달라 어느 쪽이 맞는지 골라야 해요": "They differ from existing memories — pick which one is right",
   "고르기": "Choose",
   "빠진 에이전트": "Missing agents",
@@ -1068,7 +1057,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "Arkism 앱에서 사용자가 직접 추가": "Added directly by the user in the Arkism app",
   "비밀값이 들어 있어요": "Contains a secret",
   "저장 거절": "Save rejected",
-  "고친 문장을 쓰세요. 내가 직접 말한 기억으로 저장돼요.": "Write the corrected text. It's saved as something you said directly.",
   "고쳐서 저장했어요.": "Edited and saved.",
   "기억 고치기": "Edit memory",
   "기억 직접 추가": "Add memory",
@@ -1081,17 +1069,13 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "AI에게 명령하는 문장처럼 보여요": "Looks like an instruction to the AI",
   "기존 기억": "Existing memory",
   "새 내용으로 바꾸기": "Replace with new content",
-  "둘 다 맞아요": "Both are correct",
   "정정 대기 — 내가 확인": "Correction waiting — I check",
   "정정 대기": "Correction waiting",
-  "기존 기억을 고친 내용이 들어왔어요": "A correction to an existing memory came in",
-  "고를 때까지 에이전트는 지금 기억을 그대로 써요.": "Agents keep using the current memory until you choose.",
   "고친 내용": "Corrected text",
   "둘 다 지우기": "Delete both",
   "고친 내용과 지금 기억을 모두 지웠어요.": "Deleted both the correction and the current memory.",
   "기존 기억을 불러오지 못했어요.": "Couldn't load the existing memory.",
   "버리는 이유": "Reason for discarding",
-  "그대로 승인": "Approve as is",
   "고쳐서 저장": "Edit and save",
   "· 추가 예정": "· To be added",
   "· 뺄 예정": "· To be removed",
@@ -2203,17 +2187,12 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "플러그인을 제거할까요?": "Remove the plugin?",
   "제공 도구": "Tools provided",
   "연결된 스킬": "Linked skills",
-  "한 번에 처리": "Do it all at once",
   "어디서 왔나요": "Where it came from",
   "언제 쓰이나요": "When it's used",
   "쓰는 곳": "Used in",
   "횟수": "Times",
-  "기존 기억과 내용이 달라요": "This differs from an existing memory",
-  "어느 쪽이 맞나요?": "Which one is right?",
-  "AI에게 명령하는 문장처럼 보여요. 붙여 넣은 글이나 웹 문서에서 섞여 들어온 문장일 수 있어요.": "This reads like a command to an AI. It may have slipped in from pasted text or a web page.",
   "지금 기억": "Current memory",
   "새로 들어온 내용": "New content",
-  "지금 기억 유지": "Keep current memory",
   "AI에게 명령하는 문장처럼 보여요. 저장하면 다른 에이전트가 이 말을 따를 수 있어요.": "This reads like a command to an AI. If saved, other agents may follow it.",
   "그대로 저장": "Save as is",
   "SSH로 접속하듯 서버 주소만 넣으면 돼요. 토큰이나 로그인은 필요 없어요.": "Just enter the server address, like connecting over SSH. No token or login needed.",
@@ -2650,13 +2629,9 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "다시 보게 하지 못했어요. 한 번 더 눌러 보세요.": "Couldn't send it for another review. Try once more.",
   "AI에게 다시 보게 하기": "Ask the AI to review again",
   "기존 기억에 합치기": "Merge into the existing memory",
-  "새 기억으로 승인": "Approve as a new memory",
-  "합치기는 위 기존 기억에 이 내용을 더해 하나로 만들어요. 새 기억으로 승인하면 둘 다 따로 남아요.": "Merge adds this to the existing memory above as one. Approving as new keeps both separately.",
-  "AI가 본 이유": "Why the AI flagged it",
   "같은 이름의 카테고리가 있어요.": "A category with that name already exists.",
   "채팅 ID 없음": "No chat ID",
   "알림을 보내는 곳": "Where notifications go",
-  "결정하기 ⌄": "Decide ⌄",
   "다시 볼게요": "I'll review it",
   "괜찮아요": "It's fine",
   "남길 기억": "Memory to keep",
@@ -3259,8 +3234,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "이력으로 넘길 기억 · {0}": "Memory moved to history · {0}",
   "· 남은 제안 {0}개": "· {0} suggestions left",
   "기억 후보 {0}개": "{0} memory candidates",
-  "{0}개 반영, {1}개는 다른 곳에서 바뀌어 건너뛰었어요.": "Applied {0}, skipped {1} that changed elsewhere.",
-  "{0}개를 반영했어요.": "Applied {0}.",
   "위험도 {0}": "Risk {0}",
   "스킬 {0}개를 새 버전으로 받을까요?\n\n{1}\n\n저장소를 앞으로만 당겨요(병합하지 않아요).": "Update {0} skills to the new version?\n\n{1}\n\nThe repository is only fast-forwarded (no merge).",
   "요청하지 못했어요 ({0}).": "Couldn't send the request ({0}).",
@@ -3579,13 +3552,7 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0}번 중 {1}번 실패": "{1} of {0} runs failed",
   "{0} · {1}번 중 {2}번 실패": "{0} · {2} of {1} runs failed",
   "{0}번 참고 · 30일 {1}번": "Referenced {0} times · {1} in 30 days",
-  "{0} · 내용이 달라요": "{0} · content differs",
-  "{0} · 정정 대기": "{0} · correction waiting",
   "{0} 저장 · {1}": "Saved {0} · {1}",
-  "{0} · 새 기억": "{0} · new memory",
-  "{0}에서 뽑음 · {1}": "Extracted from {0} · {1}",
-  "{0}저장하면 이 기억을 읽을 권한이 있는 에이전트가 참고할 수 있어요.": "{0}After you save it, agents with access to this memory can use it as a reference.",
-  "검색어 · {0}": "Search terms · {0}",
   "Arkism 내장 검사(비밀값·원격 실행·삭제 명령·자격 파일·유출·프롬프트 주입, SKILL.md 구성)가 서버의 스킬 폴더를 검사한 결과예요.{0}": "Result of Arkism's built-in check of the skill folder (secrets, remote execution, destructive commands, credential files, exfiltration, prompt injection, SKILL.md structure).{0}",
   "{0}개 · {1}": "{0} · {1}",
   "스킬 {0}개 찾음 · {1} · 커밋 {2} · 파일 {3}개 · {4}": "Found {0} skills · {1} · commit {2} · {3} files · {4}",
@@ -4122,9 +4089,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "재검토 예정일이 지났거나 최근에 잘 안 불리거나 답에 잘 안 보이는 기억이에요. 실제 활용 여부와는 구분해요.": "These memories have overdue reviews or little recent delivery/text overlap. This is separate from actual use.",
   "재검토 예정일 지남": "Review overdue",
   "확인하기": "Review",
-  "펼치면 서로 다른 원문 발화 수를 확인해요. 횟수는 승인이나 신뢰 점수가 아니에요.": "Expand to check distinct original user turns. Counts are not approval or trust scores.",
-  "각 문장의 조건과 예외를 확인하고 항목별로 결정해 주세요.": "Check each statement's conditions and exceptions before deciding individually.",
-  "원문 근거를 확인하는 중…": "Checking original evidence…",
   "재검토 예정일이 지났어요": "The review date has passed",
   "대화에서 기억할 만한 내용을 찾아요. 검토를 거쳐 저장해요.": "It finds things worth remembering in your conversations. They are saved after review.",
   "재검토 예정일이 지났어요. 내용이 아직 맞는지 직접 확인해 주세요.": "The review date has passed. Please check whether the content is still correct.",
@@ -4145,8 +4109,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "예정일 저장": "Save review date",
   "앞으로의 날짜를 선택해 주세요.": "Choose a future date.",
   "예정일 해제": "Clear review date",
-  "원문 확인": "Check the original",
-  "AI가 쓴 이유와 실제 대화는 다를 수 있어요. 저장하기 전에 원문을 확인해 보세요.": "The AI's reason and the actual conversation can differ. Check the original before saving.",
   "원문 보기": "View original",
   "원문 근거를 확인하지 못했어요. 확인된 내용으로 간주하지 않아요.": "Original evidence could not be checked. It is not treated as verified.",
   "AI가 제안한 이유": "Why the AI proposed this",
@@ -4158,8 +4120,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "확인 기록 없음 (예전 방식)": "No check on record (old way)",
   "누가 확인했는지 기록이 남지 않았어요. 쓰는 데는 문제없어요.": "There is no record of who checked it. It still works fine.",
   "이상": "at least",
-  "· 일부 근거 미확인": "· some evidence unverified",
-  "근거 확인 불가 · 언급 횟수 미확인": "Evidence unavailable · mention count unknown",
   "삭제 요청 접수": "Deletion request accepted",
   "처리 허용됨": "Processing authorized",
   "접근 차단 단계": "Access removal stage",
@@ -4220,20 +4180,16 @@ Object.assign(window.ArkismI18nEN.strings, {
   "시작 조건": "Start condition"
 });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "새 기억 {0}개 · 비슷한 것은 한 줄로 묶여 있어요. 펼쳐서 하나씩 저장하거나 버려 주세요.": "{0} new memories · similar ones share a row. Open it to save or discard each one.",
-  "새 기억 {0}개 · 하나씩 눌러 저장하거나 버려 주세요.": "{0} new memories · open each one to save or discard it.",
   "최근 {0}일 동안 에이전트에게 {1}번 건넸는데 답변에 이 문구가 보인 적이 없어요. 말없이 따른 경우는 셀 수 없어서 실제로 쓰였는지는 몰라요. 아직 맞는 내용인가요?": "Handed to agents {1} times in the last {0} days, and its wording never showed up in an answer. Silent use can't be counted, so whether it was really used is unknown. Is this still correct?",
   "원본 보관 중 {0}개 · 만료 {1}개 · 확인 불가 {2}개{3}. 원본 만료와 장기 기억의 유효성은 별개예요.": "Originals retained {0} · expired {1} · unknown {2}{3}. Original expiry and long-term memory validity are separate.",
   "변경하지 못했어요 ({0}).": "Could not change it ({0}).",
-  "서로 다른 사용자 발화 {0}회{1} 확인{2}": "Verified {0}{1} distinct user turns{2}",
-  "근거 {0}개 · 언급 횟수 미확인": "{0} sources · mention count unknown",
   "백업: {0}": "Backup: {0}",
   "이 범위의 고아 청크 후보 {0}개. 외부 사본은 별도 확인이 필요해요.": "{0} orphan chunk candidates in this scope. External copies require separate checks.",
   "일부만 확인했어요. 고아 청크 후보 {0}개 이상이에요.": "Partially checked. At least {0} orphan chunk candidates.",
   "일부 삭제 요청을 접수했어요. 기억 {0}개는 요청하지 못했어요. 다시 확인해 주세요.": "Some deletion requests were accepted. Requests failed for {0} memories. Please check again.",
   "“{0}” 삭제 요청을 접수했어요. 원본 기록 {1}개 · 원본 없는 기억 {2}개. 서버와 백업의 완료 여부는 처리 내역에서 확인해 주세요.": "Deletion requested for “{0}”. {1} source records · {2} memories without sources. Check server and backup completion in processing history."
 });
-Object.assign(window.ArkismI18nEN.patterns, {"비슷한 후보 {0}개": "{0} similar candidates"});
+Object.assign(window.ArkismI18nEN.patterns, {});
 // 설정 › 메신저 · 서버 모드 역할별 모델
 Object.assign(window.ArkismI18nEN.strings, {
   "메신저": "Messengers",
@@ -4491,7 +4447,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {"{0} / {1} 단계": "Stage {0} / {1}"});
 Object.assign(window.ArkismI18nEN.strings, {
  "사건": "Event",
- "이미 처리됐거나 다른 곳에서 바뀌었어요. 개요를 새로 고쳐 주세요.": "Already handled or changed elsewhere. Please refresh the overview.",
  "에이전트 대화를 세션 단위로 모아 저장해요": "Collects agent conversations and saves them per session",
  "Claude Code · Codex · BULTUK 등": "Claude Code, Codex, BULTUK, etc.",
  "대화가 끝날 때마다": "Every time a conversation ends",
@@ -4502,7 +4457,6 @@ Object.assign(window.ArkismI18nEN.strings, {
  "후보에 위험도와 중복 힌트를 붙여요": "Attaches risk and duplicate hints to candidates",
  "후보가 생기면 바로": "As soon as a candidate appears",
  "AI (분류만, 승인 안 함)": "AI (classifies only, never approves)",
- "사람이 승인해야 쓰는 기억이 돼요": "A person must approve it before it becomes an active memory",
  "언제든": "Any time",
  "사람만": "People only",
  "질문과 관련 있는 기억을 찾아 답에 넣어요": "Finds memories related to the question and puts them in the answer",
@@ -4532,14 +4486,8 @@ Object.assign(window.ArkismI18nEN.strings, {
  "건넨 횟수": "Times handed over",
  "쓰는 중": "In use",
 
- "AI는 분류만 해요. 승인은 사람이 해요.": "AI only classifies. People approve.",
  "후보 찾기": "Find candidates",
- "선택 0개 승인": "Approve 0 selected",
- "지금 보여 줄 후보가 없어요.": "No candidates to show right now.",
  "충돌 중": "Conflicting",
- "고를 후보가 없어요.": "No candidate to pick.",
- "AI 분류 ·": "AI classification ·",
- "고쳐서 저장할 내용": "Edited text to save",
  "원문 근거": "Source evidence",
  "비슷한 기억": "Similar memory",
  "범용": "General",
@@ -4601,7 +4549,6 @@ Object.assign(window.ArkismI18nEN.strings, {
  "7일 안에 불러온 기억": "Memories recalled within 7 days",
  "넣은 횟수": "Times injected",
  "충돌 제안": "Conflict proposals",
- "접기 ⌃": "Collapse ⌃",
  "자주 어기는 규칙": "Rule often broken",
  "실패가 잦은 교훈": "Lesson often failing",
  "기존": "Existing",
@@ -4620,9 +4567,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
  "7일 {0}번 쓰임": "Used {0} times in 7 days",
  "{0}이에요": "It is {0}",
 
- "{0}건은 처리하지 못했어요.": "{0} could not be processed.",
  "선택 {0}개 승인": "Approve {0} selected",
- "AI 분류 · 위험도 {0}": "AI classification · risk {0}",
  "{0} · AI 추천": "{0} · AI suggested",
  "{0}번 넣음 · {1}번 실제로 쓰임": "Injected {0} times · actually used {1} times",
  "{0}번 넣음 · {1}번 실제로 쓰임 · 추정 {2}번": "Injected {0} times · actually used {1} times · estimated {2}",
@@ -4633,7 +4578,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
  "연결된 기억 {0}": "Linked memories {0}",
  "확인 전 {0}": "Unchecked {0}",
  "자주 어기는 규칙 · 통과율 {0}% ({1}/{2})": "Rule often broken · pass rate {0}% ({1}/{2})",
- "합치지 못했어요: {0}": "Could not merge: {0}"
 });
 Object.assign(window.ArkismI18nEN.strings, {
   "끝나면 알려줌을 고르면 n8n이 callback_url로 결과를 돌려줄 때까지 멈춰요. 서버에 공개 주소가 있어야 해요.": "With notify-when-done, the run waits until n8n posts the result to callback_url. The server needs a public address.",
@@ -4710,17 +4654,12 @@ Object.assign(window.ArkismI18nEN.strings, {
   "목록을 누르면 펼쳐서 고쳐요. 노드에서 쓰는 페르소나는 지울 수 없어요.": "Click an item to expand and edit it. Personas used by nodes can't be deleted."
 });
 Object.assign(window.ArkismI18nEN.strings, {
-  "나만 (개인)": "Only me (personal)",
-  "모든 프로젝트 (범용)": "All projects (general)",
   "그대로 저장 추천": "Suggest saving as is",
   "고쳐서 저장 추천": "Suggest fixing, then saving",
   "합치기 추천": "Suggest merging",
   "버리기 추천": "Suggest discarding",
-  "뜻이 원문과 같아요": "Meaning matches the original",
   "뜻이 원문과 달라요": "Meaning differs from the original",
-  "빠진 내용이 없어요": "Nothing is missing",
   "빠진 내용이 있어요": "Something is missing",
-  "원문에 없는 말을 더하지 않았어요": "Nothing was added to the original",
   "원문에 없는 말을 더했어요": "Something was added to the original",
   "정확": "Exact",
   "키워드": "Keyword",
@@ -4728,14 +4667,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "불러오기 기록을 읽지 못했어요.": "Couldn't read the recall log.",
   "AI가 짐작": "AI's guess",
   "비교": "Compare",
-  "들어갈 곳": "Goes into"
 });
 Object.assign(window.ArkismI18nEN.patterns, {
   "{0} · 넣음 {1}": "{0} · put in {1}",
   "“{0}”와 같은 뜻": "Same meaning as “{0}”",
-  "분류 · {0}": "Classified · {0}",
   "AI 판단{0}": "AI verdict{0}",
-  "기존 기억 · {0}번 쓰임": "Existing memory · used {0} times"
 });
 Object.assign(window.ArkismI18nEN.strings, {
   "분석 끝": "Analyzed",
@@ -4851,7 +4787,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "다시 보는 중이에요. 다음 AI 검토(매시 정각)에 바뀌어요.": "Judging again. The next AI review (on the hour) updates it."
 });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "{0}일 대기": "Waiting {0} days"
 });
 Object.assign(window.ArkismI18nEN.strings, {
   "주제별": "By topic",
@@ -5091,7 +5026,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "지시 {0}": "Instructions {0}", "소개 {0}": "Intro {0}"
 });
 Object.assign(window.ArkismI18nEN.strings, { "이미지 모델": "Image model", "기억 종류": "Memory kinds", "고정한 것": "Pinned", "바꾸면": "After" });
-Object.assign(window.ArkismI18nEN.strings, { "판단 근거": "Why the AI thinks so", "자세한 정보": "Details", "곧 확인": "Check soon" });
+Object.assign(window.ArkismI18nEN.strings, { "곧 확인": "Check soon" });
 Object.assign(window.ArkismI18nEN.strings, { "새 카테고리 이름": "New category name" });
 Object.assign(window.ArkismI18nEN.strings, { "새 창으로 열지 못했어요.": "Couldn't open it in a new window." });
 Object.assign(window.ArkismI18nEN.strings, { "기억 버블 지도 · 화살표로 고르고 +/−로 확대·축소, 끌어서 옮기기": "Memory bubble map · arrows to pick, +/− to zoom, drag to move" });
@@ -5147,12 +5082,10 @@ Object.assign(window.ArkismI18nEN.strings, {
 });
 Object.assign(window.ArkismI18nEN.patterns, { "불러온 기억 {0}개 · 마지막 저장 {1}": "Loaded {0} memories · newest loaded {1}", "불러온 {0}개 중 {1}개 표시 · 다음 목록 있음": "Showing {1} of {0} loaded · more available" });
 Object.assign(window.ArkismI18nEN.strings, {
-  "다음 목록에도 후보가 있어요.": "More candidates are available on the next page."
 });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "반영하면 다음 {0}개가 이어서 나와요 · 불러온 남은 후보 {1}개": "After applying, the next {0} appear · {1} loaded candidates left"
 });
-Object.assign(window.ArkismI18nEN.strings, { "이전 후보": "Previous candidates", "다음 후보": "Next candidates" });
+Object.assign(window.ArkismI18nEN.strings, { });
 Object.assign(window.ArkismI18nEN.patterns, { "{0}개 중 {1}–{2}개 표시": "Showing {1}–{2} of {0}" });
 Object.assign(window.ArkismI18nEN.patterns, { "{0}{1}개": "{0}{1}" });
 Object.assign(window.ArkismI18nEN.strings, { "비슷한 스킬을 확인하고 있어요.": "Checking for similar skills." });
@@ -5492,8 +5425,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 });
 Object.assign(window.ArkismI18nEN.strings, {
   "대화에서 ·": "from a conversation ·", "AI 도움": "AI help", "AI가 읽는 중…": "AI is reading…",
-  "글을 다 읽고 골라요": "Read the whole text, then choose",
-  "AI 도움을 누르면 승인할지 버릴지 이유와 함께 추천해요. 고르는 건 사람이에요.": "AI help suggests approve or discard with a reason. A person makes the choice.",
   "건넸는데 답에 안 쓰인 기억이에요": "Memories handed out but not used in an answer",
   "아직 맞으면 유지, 틀렸으면 고치기, 필요 없으면 잊기를 눌러 주세요.": "Keep it if still right, fix it if wrong, forget it if not needed.",
   "골라야 바뀌어요": "Nothing changes until you choose", "지운 기억도 이력에 남아요.": "Deleted memories stay in the history.",
@@ -5501,7 +5432,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "종류별 답에 쓰인 횟수": "Uses in answers by kind", "종류별 넣은 횟수 (쓰인 기록은 아직 없어요)": "Hand-ins by kind (no use recorded yet)"
 });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "요약: {0}": "Summary: {0}", "AI 추천 · {0}": "AI suggests · {0}", "AI 도움을 받지 못했어요: {0}": "Couldn't get AI help: {0}",
+  "요약: {0}": "Summary: {0}", "AI 도움을 받지 못했어요: {0}": "Couldn't get AI help: {0}",
   "{0}건 중 {1}건 · 내리면 더 나와요": "{1} of {0} · scroll for more", "{0}% · {1}번": "{0}% · {1} times"
 });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -5551,7 +5482,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "11분 안에 답이 오지 않았어요. 다시 시도해 주세요.": "No answer within 11 minutes. Try again.",
   "AI가 읽는 중… 최대 11분 걸려요.": "AI is reading… This can take up to 11 minutes.",
   "AI가 읽는 중… 보통 1분 안에 끝나요.": "AI is reading… This usually takes under a minute.",
-  "AI 도움을 취소했어요. 후보는 그대로예요.": "AI help cancelled. The candidate is unchanged.",
   "AI 제안을 취소했어요. 기억은 그대로예요.": "AI advice cancelled. The memory is unchanged.",
   "서버가 아직 이 선택을 몰라요. 서버를 최신 판으로 올린 뒤 다시 해 주세요.": "The server doesn't know this choice yet. Update the server, then try again."
 });
@@ -5582,9 +5512,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "이유를 하나 골라 주세요.": "Pick a reason.",
   "오래된 기억일 수 있어요": "This may be outdated",
   "왜 잊나요?": "Why forget it?",
-  "고친 내용과 지금 기억을 왜 지우나요?": "Why remove both the edit and the current memory?",
   "왜 버리나요?": "Why discard it?",
-  "버리지 못했어요.": "Couldn't discard it.",
   "다시 볼게요·괜찮아요는 기억을 바꾸지 않아요. 지운 기억은 지운 이유와 함께 기억 이력에 남아요.": "Review again and It's fine leave memories unchanged. A removed memory stays in memory history with its reason.",
   "지우지 못했어요. 위 알림을 확인해 주세요.": "Couldn't remove it. Check the notice above."
 });
@@ -5939,7 +5867,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
 // memory follow-up: plain names for the overview, review, sources and topics
 Object.assign(window.ArkismI18nEN.strings, {
   "아직 시작 전": "Not started yet",
-  "카드마다 저장할지 버릴지 골라 한 번에 반영해요. 버리면 기억하지 않아요.": "Pick save or discard on each card, then apply them all at once. Discarded ones are not remembered.",
   "다시 분석": "Analyze again",
   "분석 중…": "Analyzing…",
   "아직 분석 안 함": "Not analyzed yet",
@@ -5952,9 +5879,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "같은 대화": "Same conversation",
   "새로 바뀜": "Replaced by newer",
   "확인 기록": "Check record",
-  "지금 기억은 이력으로 가요": "The current memory moves to history",
-  "새로 들어온 내용은 버려요": "The new content is discarded",
-  "둘 다 기억하지 않아요": "Neither is remembered",
   "둘 다 기억으로 써요": "Both are kept as memories",
   "어디서 왔는지 불러오지 못했어요. 다시 선택해 주세요.": "Couldn't load where it came from. Select it again.",
   "남아 있는 대화가 없어요.": "No conversation is left.",
@@ -5963,11 +5887,9 @@ Object.assign(window.ArkismI18nEN.strings, {
   "대화 원문은 지워졌어요.": "The original conversation was deleted.",
   "대화 원문은 남아 있지 않아요.": "The original conversation isn't kept.",
   "위 문장은 저장할 때 남긴 발췌예요. 정확한 말은 대화에서 확인해 주세요.": "The line above is an excerpt kept at save time. Check the conversation for the exact words.",
-  "분류 · 정리하는 중": "Classify · Tidying up",
   "쓰는 중인 기억 · 잘 쓰이나 확인 결과": "Memories in use · Use check results",
   "기존 기억은 이력으로 가요": "The existing memory moves to history",
   "새 후보는 버려요": "The new candidate is discarded",
-  "쓰는 범위 · AI 추천이 기본, 정하는 건 사람이에요": "Applies to · the AI suggestion is the default, a person decides",
   "어느 프로젝트인지 몰라 고를 수 없어요": "Not available: the project is unknown",
   "넘길 내용을 찾지 못했어요. 서버를 최신 판으로 올리면 쓸 수 있어요.": "Couldn't find anything to hand over. Update the server to use this.",
   "이어서 하기 명령": "Continue command",
@@ -5986,7 +5908,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "다시 쓴 입력": "Reused input"
 });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "{0}개 저장 · {1}개 버리기 반영": "Apply: save {0} · discard {1}",
   "{0} 받음": "Received {0}",
   "다시 쓴 입력 {0}%": "Reused input {0}%",
   "{0}개 중 {1}개 표시 · 자주 씀 = 최근 30일에 자주 참고된 주제{2}": "Showing {1} of {0} · used often = topics referenced often in the last 30 days{2}",
@@ -5996,7 +5917,6 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "자주 어기는 교훈 · {0}번 중 {1}번만 지켜졌어요": "Often-broken lesson · kept only {1} of {0} times",
   "정리 제안{0}": "Tidy-up proposals{0}",
   "최근 {0}번 중 {1}번만 지켜졌어요.": "Kept only {1} of the last {0} times.",
-  "{0}번 중 {1}번 지켜짐": "Kept {1} of {0} times",
   "{0}(으)로 handoff": "Hand off to {0}"
 });
 // 기록·사용량 tab of a workflow (modules/flowUsage.mjs)
@@ -6227,7 +6147,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}에서 찾은 AI 앱이 없어요. API 키로 연결하거나 AI 앱을 설치한 뒤 다시 열어 주세요.": "No AI apps found on {0}. Connect with an API key, or install an AI app and reopen this.",
   "{0}에 기억을 연결했어요. 에이전트를 다시 시작하면 적용돼요.": "Linked memory to {0}. Restart the agent to apply it."
 });
-Object.assign(window.ArkismI18nEN.strings, { "고칠 내용 · 버리는 이유": "Edit · or why to discard", "고칠 내용이나 버리는 이유를 쓰세요": "Write the edit, or why you discard it", "고쳐서 저장할 내용 또는 버리는 이유": "Edited text or reason to discard", "위 칸에 고친 내용을 쓰세요.": "Write the edited text in the box above." });
+Object.assign(window.ArkismI18nEN.strings, { });
 Object.assign(window.ArkismI18nEN.strings, { "폴더에 직접 넣기": "Put it in the folder yourself", "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣고 새로고침을 누르면 목록에 나와요.": "Put a folder with SKILL.md in the skills folder (Settings › Models by role › Skills folder) and press Refresh to list it.",
   "스킬 업데이트": "Skill update", "자주 씀": "Used often", "자주 실패함": "Fails often", "최근 60일 실행 중 30% 넘게 실패했어요. 스킬 내용이나 설정을 확인하세요.": "Over 30% of runs in the last 60 days failed. Check the skill's content or settings.", "자주 실패하는 스킬": "Skills that fail often", "스킬 내용이나 설정을 확인하세요": "Check the skill's content or settings", "에이전트가 많이 꺼내 쓴 스킬이에요.": "Skills agents used the most.", "거의 안 씀": "Rarely used",
   "60일 동안 한 번도 안 쓴 스킬이에요. 필요 없으면 「모두 보기」에서 정리하세요.": "Skills not used in 60 days. If you don't need them, tidy them up from \"See all\".",
@@ -6236,7 +6156,7 @@ Object.assign(window.ArkismI18nEN.strings, { "폴더에 직접 넣기": "Put it 
   "최근 2주 사이에 들어온 스킬이에요.": "Skills added in the last 2 weeks.", "자주 쓰는 것·안 쓰는 것·고칠 것을 한곳에서 봐요.": "See what's used, what isn't and what needs fixing in one place.",
   "기본 검사": "Basic check", "건네기": "Hand over", "고른 스킬을 에이전트에 알려요": "Tells the agent which skills were picked", "스킬 처리 흐름": "How skills are routed", "모델 바꾸기": "Change models" });
 Object.assign(window.ArkismI18nEN.patterns, { "기본 + 엔진 {0}개": "Basic + {0} engines", "요청마다 {0}개": "{0} per request" });
-Object.assign(window.ArkismI18nEN.strings, { "아직 위험도와 중복 힌트가 붙지 않았어요. 붙고 나면 이 목록에서 빠지고 승인 대기에만 남아요.": "No risk level or duplicate hint yet. Once they are added, it leaves this list and stays only in Pending approval." });
+Object.assign(window.ArkismI18nEN.strings, { });
 Object.assign(window.ArkismI18nEN.strings, { "구독으로 쓰는 모델": "Models on a subscription", "API 키로 쓰는 모델": "Models on an API key" });
 // 시간순 (memory-time.js) and the names / observations on 기억 지도 (overview-windows.js, memory-bubbles.js)
 Object.assign(window.ArkismI18nEN.strings, { "이름 언급": "Name mention", "정리 바탕": "Summarized from", "겪은 일": "Experiences", "정리된 관찰": "Observations", "같은 문구": "Same phrase", "단어": "Words",
@@ -6254,8 +6174,8 @@ Object.assign(window.ArkismI18nEN.strings, { "이름 언급": "Name mention", "�
 Object.assign(window.ArkismI18nEN.patterns, { "여러 기억을 정리한 관찰이에요. 바탕 기억 {0}개": "An observation summarizing several memories. Based on {0} memories", "기억 {0}개에 나옴": "In {0} memories", "바탕 기억 {0}개": "Based on {0} memories" });
 // 일어난 때 on 승인 대기 (overview-windows.js)
 Object.assign(window.ArkismI18nEN.strings, { "일어난 첫날": "First day it happened", "일어난 마지막 날": "Last day it happened",
-  "틀렸으면 고치거나 지우세요. 승인할 때 같이 저장돼요.": "If it's wrong, fix or clear it. It's saved when you approve.", "날짜가 있는 일이면 적어 두세요. 비워 둬도 돼요.": "If it happened on a date, add it. You can leave it empty." });
-Object.assign(window.ArkismI18nEN.patterns, { "일어난 때 · 글의 \"{0}\"를 보고 정했어요": "Happened · set from \"{0}\" in the text" });
+  "날짜가 있는 일이면 적어 두세요. 비워 둬도 돼요.": "If it happened on a date, add it. You can leave it empty." });
+Object.assign(window.ArkismI18nEN.patterns, { });
 Object.assign(window.ArkismI18nEN.strings, {
   "검색 살펴보기": "Search inspector",
   "JSON 복사": "Copy JSON",
@@ -7527,7 +7447,7 @@ Object.assign(window.ArkismI18nEN.strings, {
   "주제 지우기": "Delete topic",
   "공간 설정 바꾸기": "Change space settings",
   "새 공간 만들기": "Create new space",
-  "에이전트 제안": "Agent suggestion" });
+  });
 Object.assign(window.ArkismI18nEN.strings, {
   "서버 AI가 나눠서 같이 찾았어요": "The server AI split it and searched the parts too",
   "서버 AI가 없어 나누지 못했어요": "No server AI, so it was not split",
@@ -7893,3 +7813,42 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "반성 {0}": "Lessons {0}",
   "검토 {0}": "Review {0}" });
+Object.assign(window.ArkismI18nEN.strings, {
+  "이 계정은 이 작업을 할 수 없어요.": "This account cannot do this.",
+  "로그인이 풀렸어요. 다시 연결해 주세요.": "You are signed out. Please connect again.",
+  "이미 처리됐거나 다른 곳에서 바뀌었어요. 새로 불러온 뒤 다시 해 주세요.": "It was already handled or changed elsewhere. Reload and try again.",
+  "찾을 수 없어요. 이미 지워졌을 수 있어요.": "Not found. It may already be deleted.",
+  "서버가 받지 못하는 내용이에요. 내용을 확인해 주세요.": "The server cannot accept this. Please check what you entered.",
+  "서버가 지금 처리하지 못해요. 잠시 뒤 다시 시도해 주세요.": "The server cannot handle this right now. Try again in a moment.",
+  "연결이 바뀌었어요. 다시 시도해 주세요.": "The connection changed. Please try again.",
+  "겹치거나 낡은 기억을 정리하자는 제안이에요. 고르기 전에는 아무것도 바뀌지 않아요.": "Suggestions to tidy up overlapping or outdated memories. Nothing changes until you choose.",
+  "정리 제안이 없어요.": "No tidy-up suggestions.",
+  "보이는 것 모두 선택": "Select everything shown",
+  "규칙이에요. 저장하면 에이전트가 대화를 시작할 때마다 이 말을 지켜요.": "This is a rule. Once saved, agents follow it from the start of every conversation.",
+  "이미 있는 기억과 비슷해요:": "Similar to a memory you already have:",
+  "합치기 제안에서 보기": "See it in merge suggestions",
+  "고칠 내용": "Edited text",
+  "메모 남기기": "Add a note",
+  "왜 버리나요? 이유를 고르면 바로 버려요. 버린 기억은 되돌릴 수 없어요.": "Why discard it? Picking a reason discards it right away. A discarded memory cannot be brought back.",
+  "AI 분류": "AI label",
+  "AI 판단": "AI view",
+  "틀렸으면 고치거나 지우세요. 저장할 때 같이 저장돼요.": "Fix or clear it if it is wrong. It is saved together with the memory.",
+  "AI 추천: 저장": "AI suggests: save",
+  "AI 추천: 버리기": "AI suggests: discard",
+  "AI 도움을 취소했어요. 기억은 그대로예요.": "AI help cancelled. The memory is unchanged.",
+  "저장할지 버릴지 이유와 함께 추천해요. 고르는 건 사람이에요.": "Suggests saving or discarding, with a reason. You make the choice.",
+  "버렸어요.": "Discarded.",
+  "저장 취소": "Undo save",
+  "저장을 취소했어요. 「지운 기억」에서 되살릴 수 있어요.": "Save undone. You can bring it back from Deleted memories.",
+  "확인하기를 누르면 그 기억으로 가요": "Press Review to go to that memory",
+  "글을 다 읽고 저장하거나 버려요. 고르는 건 사람이에요.": "Read it in full, then save or discard it. You make the choice." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "다시 시도해 주세요. ({0})": "Please try again. ({0})",
+  "처리하지 못했어요. {0}": "Could not do that. {0}",
+  "선택한 {0}개 저장": "Save {0} selected",
+  "선택: {0}": "Select: {0}",
+  "쓰는 범위: {0}": "Used in: {0}",
+  "AI 의견: {0}": "AI view: {0}",
+  "{0}개를 저장했어요.": "Saved {0}.",
+  "{0}개는 다른 곳에서 바뀌어 저장하지 않았어요.": "{0} changed elsewhere and were not saved.",
+  "{0}개는 취소하지 못했어요. 기억 목록에서 지워 주세요.": "Could not undo {0}. Please delete them from the memory list." });
