@@ -255,6 +255,20 @@ var winRun = func(argv []string, input []byte, timeout time.Duration) (int, []by
 	return 0, stdout.Bytes(), nil
 }
 
+// ProbeServer reports whether this PC reaches the server's Arkism over SSH the way its agents do.
+func ProbeServer(timeout time.Duration) error {
+	argv, err := winSSHCommand("codex", "hook")
+	if err != nil {
+		return err
+	}
+	argv[len(argv)-1] = host.Env("ARKISM_SERVER_BIN", "/srv/arkism/bin/arkism") + " version"
+	code, _, err := winRun(argv, nil, timeout)
+	if err == nil && code != 0 {
+		err = errors.New("ssh_failed")
+	}
+	return err
+}
+
 func winSendWorkEvent(origin string, data []byte) (any, error) {
 	argv, err := winSSHCommand(origin, "work-event")
 	if err != nil {
@@ -576,6 +590,7 @@ func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
 		// Zcode may invoke SessionStart before its SQLite session exists.
 		fmt.Fprintln(stderr, "Arkism: 작업 인계 기록을 만들지 못했습니다. 다음 훅에서 다시 확인합니다.")
 	}
+	started := time.Now()
 	// Persist before sending: an interrupted hook must not lose the prompt.
 	var output []byte
 	if prompt, _ := event.Get("prompt"); name == "UserPromptSubmit" && truthy(prompt) {
@@ -601,15 +616,21 @@ func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
 		// The exporter uses a nonblocking OS lock; the hook never waits on DB work.
 		winSpawnExport()
 	}
-	winHookRetry(origin, queuedWork, stderr)
+	winHookRetry(origin, queuedWork, started, stderr)
 	return output, nil
 }
+
+// winRetryAfter is how fast the hook's own request must have been for it to also resend a queued one.
+const winRetryAfter = 3 * time.Second
 
 // errPromptNotSaved marks a prompt that is neither sent nor in the spool.
 var errPromptNotSaved = errors.New("prompt not saved")
 
 // winHookRetry spends a hook's spare request on a queued work event or else one older prompt.
-func winHookRetry(origin, queuedWork string, stderr io.Writer) {
+func winHookRetry(origin, queuedWork string, started time.Time, stderr io.Writer) {
+	if time.Since(started) > winRetryAfter { // a slow server gets no second request while the agent waits
+		return
+	}
 	// Keep at most two SSH requests per hook; work retries take the second slot.
 	if len(winWorkFiles(queuedWork)) > 0 {
 		if _, err := outboxDrain(queuedWork, func(raw []byte) (any, error) { return winSendWorkEvent(origin, raw) }, 1); err != nil {

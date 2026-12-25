@@ -1145,6 +1145,9 @@ func workContext(hook map[string]any) string {
 	return out
 }
 
+// hookCallTime is what all API calls of one hook may take together; the agent waits for the hook.
+const hookCallTime = 8 * time.Second
+
 // hookMain is `arkism capture hook`: it never fails the agent session.
 func hookMain(stdin io.Reader, stdout io.Writer) int {
 	if os.Getenv("ARKISM_CAPTURE_CHILD") != "" || capAgentOff(capOrigin) {
@@ -1173,6 +1176,7 @@ func hookMain(stdin io.Reader, stdout io.Writer) int {
 	if captureSkipped(str(or(data["cwd"], ""))) {
 		return 0 // paused, or a folder the user excluded
 	}
+	defer host.LimitCalls(hookCallTime)()
 	name := data["hook_event_name"]
 	// A PC relay's transcript lines are stored before the drain this hook starts looks for them.
 	if receipt := func() (r host.Obj) {

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -266,6 +267,46 @@ func Post(path string, payload any, timeout time.Duration) (map[string]any, erro
 // (a managed PC's capture identity); it is sent only with that credential.
 var RuntimeID string
 
+// callLimit is the shared deadline of the API calls between LimitCalls and its end.
+type callLimit struct {
+	mu    sync.Mutex
+	until time.Time
+}
+
+// afterTimeout is what is left for the remaining calls once one call got no answer in time.
+const afterTimeout = 2 * time.Second
+
+var calls atomic.Pointer[callLimit]
+
+// LimitCalls makes all later Arkism API calls of this process share total, until the returned
+// function runs. A hook uses it: a hung server then costs the agent seconds, not one timeout per call.
+func LimitCalls(total time.Duration) (end func()) {
+	calls.Store(&callLimit{until: time.Now().Add(total)})
+	return func() { calls.Store(nil) }
+}
+
+// room is the time one call may take, at most timeout.
+func (l *callLimit) room(timeout time.Duration) time.Duration {
+	if l == nil {
+		return timeout
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return min(timeout, time.Until(l.until))
+}
+
+// timedOut shortens what is left after a call without an answer.
+func (l *callLimit) timedOut() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if at := time.Now().Add(afterTimeout); at.Before(l.until) {
+		l.until = at
+	}
+}
+
 func call(tokenFile, method, path string, payload any, timeout time.Duration) (map[string]any, error) {
 	tok, err := tokenFrom(tokenFile)
 	if err != nil {
@@ -279,7 +320,8 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 		}
 		body = strings.NewReader(raw)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	limit := calls.Load()
+	ctx, cancel := context.WithTimeout(context.Background(), limit.room(timeout))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, BaseURL+path, body)
 	if err != nil {
@@ -301,6 +343,9 @@ func call(tokenFile, method, path string, payload any, timeout time.Duration) (m
 		req.Header.Set("Content-Type", "application/json")
 	}
 	out, err := DoJSON(direct, req)
+	if errors.Is(err, context.DeadlineExceeded) {
+		limit.timedOut()
+	}
 	var op *net.OpError
 	if errors.As(err, &op) && op.Op == "dial" {
 		err = &UnreachableError{err}

@@ -67,6 +67,7 @@ func healthy(t *testing.T, ready int) *fixture {
 			f.writeAgents(true)
 			return nil
 		},
+		probeServer: func() error { return nil },
 	}
 	token := filepath.Join(home, "data", "dev.arkism.desktop", "runtime", "token")
 	write(t, token, "SECRET-TOKEN-VALUE", 0o600)
@@ -349,5 +350,34 @@ func TestManagedMCPClientCountsAsConnected(t *testing.T) {
 		"skill-router": map[string]any{"command": managed}}}), 0o600)
 	if _, r, _ = f.run(); find(t, r, "agent.claude").Status != Fail {
 		t.Fatal("managed client accepted where there is none")
+	}
+}
+
+// Server mode asks the server and counts the prompts that wait on this PC.
+func TestServerModeReportsUnreachableServerAndUnsentPrompts(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	write(t, f.env.connPath, `{"mode": "server"}`, 0o600)
+	for _, name := range []string{"a.json", "b.json"} {
+		write(t, filepath.Join(f.env.folder(), "spool", "codex", name), `{"prompt": "SECRET"}`, 0o600)
+	}
+	f.env.probeServer = func() error { return errors.New("SECRET host") }
+	code, r, _ := f.run()
+	if c := find(t, r, "server.ssh"); code != 1 || c.Status != Fail || c.Fix == "" {
+		t.Fatalf("server: %d %+v", code, c)
+	}
+	if c := find(t, r, "unsent.codex"); c.Status != Warn || c.Details["unsent"] != float64(2) {
+		t.Fatalf("unsent: %+v", c)
+	}
+	// No connection file: a PC with the installed client warns, the server itself is not asked.
+	os.Remove(f.env.connPath)
+	if _, r, _ := f.run(); find(t, r, "server.ssh").Status != Warn {
+		t.Fatalf("no file: %+v", r.Checks)
+	}
+	os.Remove(f.env.client())
+	_, r, _ = f.run()
+	for _, c := range r.Checks {
+		if c.ID == "server.ssh" {
+			t.Fatalf("server asked without a client: %+v", c)
+		}
 	}
 }
