@@ -22,8 +22,11 @@ import (
 var routerSessions = host.DefaultSessionStore
 
 // routerSessionKey is the agent session this MCP server serves: the id its hooks linked (or
-// ARKISM_SESSION_ID), else this process's own thread.
+// ARKISM_SESSION_ID), else this process's own thread. A remote MCP session is its own.
 func routerSessionKey() string {
+	if remoteSession {
+		return "mcp:" + sessionThread
+	}
 	if sid := routerSessions().AgentSession(); sid != "" {
 		return sid
 	}

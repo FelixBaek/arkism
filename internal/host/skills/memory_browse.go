@@ -64,7 +64,7 @@ func browseMemory(args map[string]any) (any, error) {
 	}
 	id, query, cursor := argStr(args, "id", ""), strings.TrimSpace(argStr(args, "query", "")), argStr(args, "cursor", "")
 	limit, lok := host.Int(arg(args, "limit", 20))
-	if _, isBool := args["limit"].(bool); isBool || !lok || limit < 1 || limit > 50 || len(query) > 200 || len(cursor) > browseCursorLimit(kind) || !browseID(id, k.fixed == "" && !k.noID) {
+	if _, isBool := args["limit"].(bool); isBool || !lok || limit < 1 || limit > 50 || len(query) > 200 || len(cursor) > browseCursorMax || !browseID(id, k.fixed == "" && !k.noID) {
 		return nil, errors.New("invalid browse_memory arguments")
 	}
 	if id == "" && !k.list {
@@ -353,9 +353,5 @@ func browseLabels(args map[string]any, kind string) (string, error) {
 	return "&tags_all=" + url.QueryEscape(string(raw)) + "&project_key=" + url.QueryEscape(sessionProjectKey()), nil
 }
 
-func browseCursorLimit(kind string) int {
-	if kind == "memories" {
-		return 2048
-	} // server cursor encodes the full ID and filter binding
-	return 256
-}
+// browseCursorMax holds the server's cursors: some encode a full record id and the filters they belong to.
+const browseCursorMax = 2048

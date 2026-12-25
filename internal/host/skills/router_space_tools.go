@@ -34,8 +34,19 @@ type spaceToolLists struct {
 	Space, Server []string
 }
 
+// spaceTools holds the lists of the space being served. The remote MCP serves many spaces in one
+// process, so the state of the others waits in kept.
 var spaceTools struct {
-	mu          sync.Mutex
+	mu sync.Mutex
+	spaceToolState
+	scope string
+	kept  map[string]spaceToolState
+}
+
+// spaceToolsKept bounds the spaces remembered at once; past it they are read again.
+const spaceToolsKept = 256
+
+type spaceToolState struct {
 	at          time.Time
 	read        bool
 	space, srv  map[string]bool // nil = every tool
@@ -108,8 +119,25 @@ func spaceConfigPath() string {
 	return "/v1/spaces/" + url.PathEscape(str(scope["workspace_id"])) + "/" + url.PathEscape(str(scope["project_id"])) + "/config/effective"
 }
 
+// selectSpaceTools makes spaceTools the state of the request's scope; the caller holds the lock.
+func selectSpaceTools() {
+	scope := scopeQueryAll()
+	if scope == spaceTools.scope {
+		return
+	}
+	if spaceTools.scope != "" {
+		if spaceTools.kept == nil || len(spaceTools.kept) >= spaceToolsKept {
+			spaceTools.kept = map[string]spaceToolState{}
+		}
+		spaceTools.kept[spaceTools.scope] = spaceTools.spaceToolState
+		spaceTools.spaceToolState = spaceTools.kept[scope]
+	}
+	spaceTools.scope = scope
+}
+
 // refreshSpaceTools rereads the lists when they are old; the caller holds the lock.
 func refreshSpaceTools() {
+	selectSpaceTools()
 	wait := spaceToolsTTL
 	if !spaceTools.read {
 		wait = spaceToolsRetry
@@ -169,6 +197,7 @@ func spaceToolsUnreachable() bool {
 	}
 	spaceTools.mu.Lock()
 	defer spaceTools.mu.Unlock()
+	selectSpaceTools()
 	return spaceTools.unreachable
 }
 
