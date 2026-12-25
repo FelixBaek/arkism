@@ -19,44 +19,41 @@ type RecoveryPrivacyRequest struct {
 }
 
 type recoveryDeletionReader interface {
-	RecoveryPrivacyRecords(context.Context, Scope) ([]Record, error)
+	RecoveryPrivacyRecords(ctx context.Context, scope Scope, after string) ([]Record, error)
 }
 
-func (p *Postgres) RecoveryPrivacyRecords(ctx context.Context, scope Scope) ([]Record, error) {
+func (p *Postgres) RecoveryPrivacyRecords(ctx context.Context, scope Scope, after string) ([]Record, error) {
 	if checkScope(scope) != nil {
 		return nil, ErrInvalid
 	}
-	return p.selectRecords(ctx, colJobs, scope, "kind=$6", []any{privacyDeletionKind}, "id ASC", deletionLedgerLimit+1)
+	return p.selectRecords(ctx, colJobs, scope, "kind=$6 AND id>$7", []any{privacyDeletionKind, after}, "id ASC", deletionLedgerLimit+1)
 }
 
-func recoveryPrivacyRequests(ctx context.Context, tx Tx, scope Scope, check ledgerReadCheck) ([]RecoveryPrivacyRequest, error) {
+func recoveryPrivacyRequests(ctx context.Context, tx Tx, scope Scope, whole bool, check ledgerReadCheck) ([]RecoveryPrivacyRequest, error) {
 	reader, ok := tx.(recoveryDeletionReader)
 	if !ok {
 		return nil, ErrUnavailable
 	}
-	rows, err := reader.RecoveryPrivacyRecords(ctx, scope)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) > deletionLedgerLimit {
-		return nil, ErrUnavailable
-	}
-	out := make([]RecoveryPrivacyRequest, 0, len(rows))
+	out := []RecoveryPrivacyRequest{}
 	seen := map[string]bool{}
-	for _, row := range rows {
+	err := ledgerPages(whole, func(after string) ([]Record, error) { return reader.RecoveryPrivacyRecords(ctx, scope, after) }, func(row Record) error {
 		pd := row.PrivacyDeletion
 		if row.Scope != scope || row.Kind != privacyDeletionKind || row.Revision < 1 || pd == nil || seen[row.ID] {
-			return nil, ErrUnavailable
+			return ErrUnavailable
 		}
 		request, ok := recoveryPrivacyRequest(scope, row.ID, pd)
 		if !ok {
-			return nil, ErrUnavailable
+			return ErrUnavailable
 		}
-		if err = check("read:privacy_deletion", row.ID); err != nil {
-			return nil, err
+		if err := check("read:privacy_deletion", row.ID); err != nil {
+			return err
 		}
 		seen[row.ID] = true
 		out = append(out, RecoveryPrivacyRequest{ID: row.ID, Revision: row.Revision, TargetType: pd.TargetType, TargetIDs: request.TargetIDs, State: pd.State, LegalHoldStatus: pd.LegalHoldStatus, RequestedAt: pd.RequestedAt})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

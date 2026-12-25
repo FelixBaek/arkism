@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,38 +25,44 @@ import (
 
 const restoreGuide = "../../guide/backup-restore.md"
 
+// guideRecovery is where the guide starts memoryd --recovery; a test uses a free port instead.
+const guideRecovery = "127.0.0.1:8092"
+
 // guide/backup-restore.md, run as an owner runs it: a server with the roles of tools/roles.sql is backed
 // up and restored by the commands printed there, and a server started as arkism_app must then hold
-// everything. A command that stops working fails here and not at somebody's restore.
+// everything but what was deleted after the backup. A command that stops working fails here and not at
+// somebody's restore.
 func TestRestoreGuideEndsInAServerWithAllData(t *testing.T) {
 	o := newGuideOwner(t)
 	source := o.newServer(t, "source")
-	memoryID, file := source.fill(t)
+	data := source.fill(t)
 	o.pack(t, source)
+	source.forget(t, data)
 	blocks := guideBlocks(t, "### Restore")
-	o.setValues(t, blocks[0])
+	o.setValues(t, blocks[0], source)
 	for i, block := range blocks {
 		if strings.Contains(block, "--restored-dump") { // the way without a bundle has its own test
 			blocks[i] = ""
 		}
 	}
-	o.bash(t, strings.Join(blocks[1:], "\n"))
+	o.bash(t, atFreeAddress(t, strings.Join(blocks[1:], "\n")))
 	restored := guideServer{owner: o, database: o.values["NEW_DATABASE"], blobs: filepath.Join(o.work, "restore", "files"), token: source.token}
-	restored.check(t, source, memoryID, file)
+	restored.check(t, source, data)
 }
 
 // The same steps for a plain dump and a copy of the file folder, which have no bundle to unpack.
 func TestRestoreGuideWithoutABundle(t *testing.T) {
 	o := newGuideOwner(t)
 	source := o.newServer(t, "source")
-	memoryID, file := source.fill(t)
+	data := source.fill(t)
 	restore := filepath.Join(o.work, "restore")
 	o.run(t, "mkdir", restore)
 	o.run(t, "pg_dump", "-Fc", "-f", filepath.Join(o.work, "old.dump"), source.url(t, ""))
 	o.run(t, "cp", filepath.Join(o.work, "old.dump"), filepath.Join(restore, "database.archive"))
 	o.run(t, "cp", "-r", source.blobs, filepath.Join(restore, "files"))
+	source.forget(t, data)
 	blocks := guideBlocks(t, "### Restore")
-	o.setValues(t, blocks[0])
+	o.setValues(t, blocks[0], source)
 	var steps []string
 	adopt := ""
 	for _, block := range blocks[1:] {
@@ -71,9 +78,18 @@ func TestRestoreGuideWithoutABundle(t *testing.T) {
 	if adopt == "" || !strings.Contains(script, adopt) {
 		t.Fatal("the guide no longer has the adoption without a bundle")
 	}
-	o.bash(t, script)
+	o.bash(t, atFreeAddress(t, script))
 	restored := guideServer{owner: o, database: o.values["NEW_DATABASE"], blobs: filepath.Join(restore, "files"), token: source.token}
-	restored.check(t, source, memoryID, file)
+	restored.check(t, source, data)
+}
+
+// atFreeAddress moves the guide's recovery server to a port that nothing on this computer uses.
+func atFreeAddress(t *testing.T, script string) string {
+	t.Helper()
+	if !strings.Contains(script, guideRecovery) {
+		t.Fatal("the guide no longer starts the recovery server at", guideRecovery)
+	}
+	return strings.ReplaceAll(script, guideRecovery, freeAddress(t))
 }
 
 // guideBlocks returns the bash blocks of one section of the guide in order, up to the next heading of its level.
@@ -168,12 +184,13 @@ func (o *guideOwner) roleURL(t *testing.T, database, role string) string {
 }
 
 // setValues fills in what the guide's first block asks for, and fails when that block asks for more.
-func (o *guideOwner) setValues(t *testing.T, block string) {
+func (o *guideOwner) setValues(t *testing.T, block string, old guideServer) {
 	t.Helper()
 	database := fmt.Sprintf("arkism_restored_%d", time.Now().UnixNano())
 	t.Cleanup(func() { o.sql(t, o.dsn, "DROP DATABASE IF EXISTS "+database+" WITH (FORCE)") })
 	mine := map[string]string{"ADMIN_DATABASE_URL": o.dsn, "NEW_DATABASE": database, "INIT_PASSWORD": "unused", "APP_PASSWORD": "unused",
-		"INIT_DATABASE_URL": o.roleURL(t, database, "arkism_init"), "APP_DATABASE_URL": o.roleURL(t, database, "arkism_app"), "MEMORY_WORKER_TOKEN": o.read(t, "worker-token")}
+		"INIT_DATABASE_URL": o.roleURL(t, database, "arkism_init"), "APP_DATABASE_URL": o.roleURL(t, database, "arkism_app"), "OLD_DATABASE_URL": old.url(t, "arkism_init"),
+		"MEMORY_WORKER_TOKEN": o.read(t, "worker-token"), "MEMORY_SESSION_ARCHIVE_KEY": o.read(t, "archive-key")}
 	for _, name := range regexp.MustCompile(`\b([A-Z][A-Z_]+)=`).FindAllStringSubmatch(block, -1) {
 		if _, known := mine[name[1]]; !known {
 			t.Fatalf("the guide asks for %s, which this test does not set", name[1])
@@ -217,7 +234,13 @@ func (o *guideOwner) runWith(t *testing.T, extra map[string]string, args ...stri
 	cmd.Dir, cmd.Env = o.work, o.env(extra)
 	var out, diagnostics bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diagnostics
-	if err := cmd.Run(); err != nil {
+	// A script that fails may leave the server it started: that must not outlive the test.
+	cmd.SysProcAttr, cmd.WaitDelay = &syscall.SysProcAttr{Setpgid: true}, 5*time.Second
+	err := cmd.Run()
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if err != nil {
 		t.Fatalf("%s: %v\n%s\n%s", args[0], err, out.String(), diagnostics.String())
 	}
 	return out.String()
@@ -278,6 +301,9 @@ func (o *guideOwner) newServer(t *testing.T, name string) guideServer {
 		o.runWith(t, owner, "memory-principal", "--principal", principal[1], "--role", principal[2], "--organization", "default", "--project", "default", "--actions", "*")
 	}
 	s.token = o.read(t, "owner-token")
+	if err = os.WriteFile(filepath.Join(o.work, "archive-key"), []byte(strings.Repeat("5a", 32)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 
@@ -285,7 +311,8 @@ func (o *guideOwner) newServer(t *testing.T, name string) guideServer {
 func (s guideServer) serve(t *testing.T, use func(base string)) {
 	t.Helper()
 	address := freeAddress(t)
-	env := map[string]string{"MEMORY_DATABASE_URL": s.url(t, "arkism_app"), "MEMORY_BLOB_DIRECTORY": s.blobs, "MEMORY_WORKER_TOKEN": s.owner.read(t, "worker-token")}
+	env := map[string]string{"MEMORY_DATABASE_URL": s.url(t, "arkism_app"), "MEMORY_BLOB_DIRECTORY": s.blobs, "MEMORY_WORKER_TOKEN": s.owner.read(t, "worker-token"),
+		"MEMORY_SESSION_ARCHIVE_KEY": s.owner.read(t, "archive-key")}
 	served := false
 	code := serveUntilSIGTERM(t, env, func(string) bool {
 		response, err := http.Get("http://" + address + "/healthz")
@@ -346,21 +373,64 @@ var guideScope = map[string]any{"workspace_id": "default", "project_id": "defaul
 
 const guideQuery = "?workspace_id=default&project_id=default&user_id=&agent_id="
 
-// fill saves one approved memory and one file, and returns the memory's id and the file's address.
-func (s guideServer) fill(t *testing.T) (memoryID, file string) {
-	t.Helper()
-	s.serve(t, func(base string) { memoryID, file = s.remember(t, base, guideMemory), s.attach(t, base) })
-	return memoryID, file
+// guideData is what the server holds when it is backed up. The doomed records are deleted after that.
+type guideData struct {
+	memory, file string // the memory's id and the file's address
+	doomed       struct{ memory, candidate, source, fromSource, work string }
 }
 
-func (s guideServer) remember(t *testing.T, base, text string) string {
+func (s guideServer) fill(t *testing.T) (d guideData) {
+	t.Helper()
+	s.serve(t, func(base string) {
+		d.memory, _ = s.remember(t, base, guideMemory)
+		d.file = s.attach(t, base)
+		d.doomed.memory, _ = s.remember(t, base, "The gate code is on the blue card.")
+		candidate, _ := s.propose(t, base, "The fence should be green.")
+		d.doomed.candidate = candidate["id"].(string)
+		d.doomed.fromSource, d.doomed.source = s.remember(t, base, "The appointment is on the ninth.")
+		d.doomed.work = s.post(t, base+"/v1/work-checkpoints/save", map[string]any{"scope": guideScope, "id": "restore-guide", "event_id": "restore-guide-1",
+			"expected_revision": 0, "package": map[string]any{"title": "sample work", "goal": "sample goal", "repository": "https://example.test/repo", "origin": "test"}}, http.StatusOK)["id"].(string)
+	})
+	return d
+}
+
+// forget deletes the doomed records as a person does, after the backup. The deletions of the source and
+// the work record stay unfinished: the server is stopped before a worker comes to them.
+func (s guideServer) forget(t *testing.T, d guideData) {
+	t.Helper()
+	s.serve(t, func(base string) {
+		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate} {
+			var record struct{ Revision int64 }
+			if err := json.Unmarshal(s.request(t, http.MethodGet, base+path+guideQuery, "", nil, http.StatusOK), &record); err != nil {
+				t.Fatal(err)
+			}
+			body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": record.Revision})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.request(t, http.MethodDelete, base+path, "application/json", body, http.StatusAccepted)
+		}
+		for kind, id := range map[string]string{"source_event": d.doomed.source, "work_checkpoint": d.doomed.work} {
+			s.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": kind, "target_ids": []string{id},
+				"reason": "owner_request", "idempotency_key": "restore-guide-" + kind}, http.StatusAccepted)
+		}
+	})
+}
+
+// propose saves a source with a memory candidate drawn from it.
+func (s guideServer) propose(t *testing.T, base, text string) (candidate map[string]any, sourceID string) {
 	t.Helper()
 	source := s.post(t, base+"/v1/sources", map[string]any{"scope": guideScope, "kind": "document", "text": text, "origin_product": "brain",
 		"source_ref": "restore-guide", "collected_at": "2026-01-01T00:00:00Z", "idempotency_key": fmt.Sprintf("source-%d", time.Now().UnixNano())}, http.StatusCreated)
-	candidate := s.post(t, base+"/v1/memory_candidates", map[string]any{"scope": guideScope, "kind": "decision", "text": text,
-		"sources": []any{map[string]any{"source_id": source["id"], "locator": "original", "span": map[string]any{"content_hash": source["content_hash"], "start": 0, "end": len(text)}}}}, http.StatusCreated)
+	return s.post(t, base+"/v1/memory_candidates", map[string]any{"scope": guideScope, "kind": "decision", "text": text,
+		"sources": []any{map[string]any{"source_id": source["id"], "locator": "original", "span": map[string]any{"content_hash": source["content_hash"], "start": 0, "end": len(text)}}}}, http.StatusCreated), source["id"].(string)
+}
+
+func (s guideServer) remember(t *testing.T, base, text string) (memoryID, sourceID string) {
+	t.Helper()
+	candidate, sourceID := s.propose(t, base, text)
 	memory := s.post(t, base+"/v1/memory_candidates/"+candidate["id"].(string)+"/review", map[string]any{"scope": guideScope, "expected_revision": candidate["revision"], "action": "approve"}, http.StatusOK)
-	return memory["id"].(string)
+	return memory["id"].(string), sourceID
 }
 
 func (s guideServer) attach(t *testing.T, base string) string {
@@ -416,19 +486,23 @@ func (o *guideOwner) pack(t *testing.T, s guideServer) {
 }
 
 // check starts the restored server and reads everything back; its schema, row policies and rights must be the source's.
-func (s guideServer) check(t *testing.T, source guideServer, memoryID, file string) {
+func (s guideServer) check(t *testing.T, source guideServer, d guideData) {
 	t.Helper()
 	if got, want := s.schema(t), source.schema(t); got != want {
 		t.Error("the restored schema, policies or rights differ from the source's:\n" + firstDifference(got, want))
 	}
 	s.serve(t, func(base string) {
 		var memory struct{ Text string }
-		if err := json.Unmarshal(s.request(t, http.MethodGet, base+"/v1/memories/"+memoryID+guideQuery, "", nil, http.StatusOK), &memory); err != nil || memory.Text != guideMemory {
+		if err := json.Unmarshal(s.request(t, http.MethodGet, base+"/v1/memories/"+d.memory+guideQuery, "", nil, http.StatusOK), &memory); err != nil || memory.Text != guideMemory {
 			t.Error("restored memory", memory.Text, err)
 		}
-		if got := s.request(t, http.MethodGet, base+file, "", nil, http.StatusOK); string(got) != guideFile {
+		if got := s.request(t, http.MethodGet, base+d.file, "", nil, http.StatusOK); string(got) != guideFile {
 			t.Errorf("restored file %q", got)
 		}
+		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/sources/" + d.doomed.source, "/v1/memories/" + d.doomed.fromSource} {
+			s.request(t, http.MethodGet, base+path+guideQuery, "", nil, http.StatusNotFound) // deleted after the backup
+		}
+		s.post(t, base+"/v1/work-checkpoints/get", map[string]any{"scope": guideScope, "id": d.doomed.work}, http.StatusNotFound)
 		s.remember(t, base, "A memory saved after the restore.")
 	})
 }

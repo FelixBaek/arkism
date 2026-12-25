@@ -168,6 +168,50 @@ func TestPostgresRecoveryCommandsWithTheShippedRoles(t *testing.T) {
 	}
 }
 
+// A space may hold more deletions than the API returns at once. The owner's list, which a restore needs,
+// has them all; the API still refuses instead of leaving some out.
+func TestPostgresRecoverySnapshotHoldsEveryDeletionOfASpace(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := deletionReplayFixture(t, p)
+	const many = 2*deletionLedgerLimit + 1
+	if err := p.Transaction(testCtx, func(ctx context.Context, tx Tx) error {
+		for i := range many {
+			id := strconv.Itoa(i)
+			receipt := Record{ID: sourceDeletionID(scopeA, id), Scope: scopeA, Kind: "source_deletion", Status: "done", Revision: 1, CreatedAt: time.Now().Add(-time.Second), Target: &Ref{Collection: "sources", ID: id, Revision: 1}}
+			for _, row := range []Record{receipt, recoveryLedgerRequest(scopeA, "restore-source-"+ContentHash(id))} {
+				if err := tx.Insert(ctx, colJobs, row); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	whole := func(ledgers []DeletionLedger) {
+		t.Helper()
+		if len(ledgers) != 1 || len(ledgers[0].Targets) != many || len(*ledgers[0].PrivacyRequests) != many {
+			t.Fatal("deletions are missing from the list")
+		}
+	}
+	raw, err := p.ExportRecoverySnapshot(testCtx)
+	whole(decodeSnapshot(t, raw, err).Ledgers)
+	if out, err := f.svc.ExportRecoveryDeletions(testCtx, f.human, scopeA); !errors.Is(err, ErrUnavailable) || out.Targets != nil {
+		t.Fatal("the API left deletions out", len(out.Targets), err)
+	}
+	if err = p.RequireRestoreReview(testCtx, ContentHash("many")); err != nil {
+		t.Fatal(err)
+	}
+	var restored RestoredRecoverySnapshot
+	if raw, err = p.InspectRestoredRecovery(testCtx); err != nil || json.Unmarshal(raw, &restored) != nil {
+		t.Fatal(err)
+	}
+	whole(restored.Ledgers)
+	if len(restored.ReplayKeys) != many {
+		t.Fatal("repeated deletions are missing", len(restored.ReplayKeys))
+	}
+}
+
 func TestPostgresRecoverySnapshotConcurrentDeletion(t *testing.T) {
 	p := isolatedPostgres(t)
 	snapshotReceipt(t, p, scopeA, "before")

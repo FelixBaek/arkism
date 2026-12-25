@@ -5,6 +5,7 @@ import (
 	"slices"
 )
 
+// deletionLedgerLimit is all that one request of the API returns, and one page of the owner's own list.
 const deletionLedgerLimit = 1000
 
 var deletionLedgerKinds = []string{"source_deletion", memoryRelationErasureKind, memoryEvaluationErasureKind, candidateEvaluationErasureKind, workDeletionKind}
@@ -20,8 +21,31 @@ type DeletionLedger struct {
 	PrivacyRequests *[]RecoveryPrivacyRequest `json:"privacy_requests,omitempty"`
 }
 
-// shortcut: bounded full-scope export; add snapshot-aware pagination if a
-// scope exceeds 1000 receipts. Never return a silently truncated ledger.
+// ledgerPages gives use every row of read, which returns the rows after an id in id order and one more
+// than a page when there are more. Only a reader that holds one database snapshot may read them all
+// (whole); for anyone else more than a page is an error, never a silently truncated ledger.
+func ledgerPages(whole bool, read func(after string) ([]Record, error), use func(Record) error) error {
+	for after := ""; ; {
+		rows, err := read(after)
+		if err != nil {
+			return err
+		}
+		more := len(rows) > deletionLedgerLimit
+		if more && !whole {
+			return ErrUnavailable
+		}
+		rows = rows[:min(len(rows), deletionLedgerLimit)]
+		for _, row := range rows {
+			if err = use(row); err != nil {
+				return err
+			}
+		}
+		if !more {
+			return nil
+		}
+		after = rows[len(rows)-1].ID
+	}
+}
 
 func (s *Service) ExportDeletions(ctx context.Context, token string, scope Scope) (DeletionLedger, error) {
 	return s.exportDeletions(ctx, token, scope, 1)
@@ -58,7 +82,7 @@ func (s *Service) exportDeletions(ctx context.Context, token string, scope Scope
 			return nil
 		}
 		var err error
-		out, err = buildDeletionLedger(ctx, tx, scope, version, check)
+		out, err = buildDeletionLedger(ctx, tx, scope, version, false, check)
 		if err != nil {
 			return err
 		}
@@ -75,26 +99,20 @@ func (s *Service) exportDeletions(ctx context.Context, token string, scope Scope
 // already established database authorization instead of per-record API policy.
 type ledgerReadCheck func(action, id string) error
 
-func buildDeletionLedger(ctx context.Context, tx Tx, scope Scope, version int, check ledgerReadCheck) (DeletionLedger, error) {
+func buildDeletionLedger(ctx context.Context, tx Tx, scope Scope, version int, whole bool, check ledgerReadCheck) (DeletionLedger, error) {
 	if !validScope(scope) || check == nil || (version != 1 && version != 2) {
 		return DeletionLedger{}, ErrInvalid
 	}
 	out := DeletionLedger{Version: version, Scope: map[string]string{"workspace_id": scope.WorkspaceID, "project_id": scope.ProjectID, "user_id": scope.UserID, "agent_id": scope.AgentID}, Targets: []DeletionTarget{}}
-	rows, e := tx.DeletionRecords(ctx, scope)
-	if e != nil {
-		return DeletionLedger{}, e
-	}
-	if len(rows) > deletionLedgerLimit {
-		return DeletionLedger{}, ErrUnavailable
-	}
 	seen := map[DeletionTarget]bool{}
 	// As in deletion preview, row policies run within this bounded snapshot.
-	for _, r := range rows {
+	e := ledgerPages(whole, func(after string) ([]Record, error) { return tx.DeletionRecords(ctx, scope, after) }, func(r Record) error {
 		if !validDeletionLedgerRow(r, scope) {
-			return DeletionLedger{}, ErrUnavailable
+			return ErrUnavailable
 		}
-		if e = check("read:deletion", r.Target.ID); e != nil {
-			return DeletionLedger{}, e
+		e := check("read:deletion", r.Target.ID)
+		if e != nil {
+			return e
 		}
 		if r.Kind == workDeletionKind {
 			e = verifyWorkPrivacyImpact(ctx, tx, scope, PrivacyImpact{Records: []Ref{*r.Target}})
@@ -102,17 +120,21 @@ func buildDeletionLedger(ctx context.Context, tx Tx, scope Scope, version int, c
 			e = erasedTargetAbsent(ctx, tx, r)
 		}
 		if e != nil {
-			return DeletionLedger{}, e
+			return e
 		}
 		target := DeletionTarget{Collection: r.Target.Collection, ID: r.Target.ID}
 		if seen[target] {
-			return DeletionLedger{}, ErrUnavailable
+			return ErrUnavailable
 		}
 		seen[target] = true
 		out.Targets = append(out.Targets, target)
+		return nil
+	})
+	if e != nil {
+		return DeletionLedger{}, e
 	}
 	if version == 2 {
-		requests, err := recoveryPrivacyRequests(ctx, tx, scope, check)
+		requests, err := recoveryPrivacyRequests(ctx, tx, scope, whole, check)
 		if err != nil {
 			return DeletionLedger{}, err
 		}

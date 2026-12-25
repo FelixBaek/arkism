@@ -376,7 +376,7 @@ type Tx interface {
 	// CheckArtifactPrivacyHold fences GC against holds on detached cleanup intents.
 	CheckArtifactPrivacyHold(context.Context, string) error
 	BlobReferences(context.Context, string) (int64, error)
-	DeletionRecords(context.Context, Scope) ([]Record, error)
+	DeletionRecords(ctx context.Context, scope Scope, after string) ([]Record, error)
 	ErasureChildren(context.Context, Scope, string) ([]Record, error)
 	MemoryErasureBatch(context.Context, Scope, string, bool, string, string) ([]Ref, error)
 	FenceRelationMember(context.Context, Scope, string, string) error

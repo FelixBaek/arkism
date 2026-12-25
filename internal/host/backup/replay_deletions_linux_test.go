@@ -1,0 +1,214 @@
+package backup
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// fakeRecovery is memoryd --recovery on a restored database, as far as replay-deletions uses it.
+type fakeRecovery struct {
+	status, identity string            // /healthz status; identity "" = no review is pending
+	present          map[string]bool   // records of the backup, as "collection/id"
+	known            map[string]string // privacy deletions of the backup, with their legal hold
+	refuse           map[string]int    // "METHOD path" -> status code
+	changes          []string          // everything that was not a GET, in order
+	reads            int
+	tokens           map[string]bool
+}
+
+func (f *fakeRecovery) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.tokens[r.Header.Get("Authorization")] = true
+	raw, _ := io.ReadAll(r.Body)
+	var body struct {
+		Scope            map[string]string
+		ExpectedRevision int64    `json:"expected_revision"`
+		TargetType       string   `json:"target_type"`
+		TargetIDs        []string `json:"target_ids"`
+		Reason           string
+		IdempotencyKey   string `json:"idempotency_key"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	record := strings.TrimPrefix(r.URL.Path, "/v1/")
+	project := body.Scope["project_id"]
+	if r.Method == http.MethodGet {
+		f.reads++
+	}
+	code, answer := http.StatusNotFound, map[string]any{"code": "not_found"}
+	switch path := r.URL.Path; {
+	case f.refuse[r.Method+" "+path] != 0:
+		code, answer = f.refuse[r.Method+" "+path], map[string]any{"code": "refused_here"}
+	case path == "/healthz":
+		code, answer = http.StatusOK, map[string]any{"status": f.status}
+	case path == "/recovery-identity" && f.identity != "":
+		code, answer = http.StatusOK, map[string]any{"restored_identity": f.identity}
+	case path == "/recovery-identity":
+		code = http.StatusServiceUnavailable
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/privacy/deletions/"):
+		if hold, ok := f.known[strings.TrimPrefix(path, "/v1/privacy/deletions/")]; ok {
+			code, answer = http.StatusOK, map[string]any{"privacy_deletion": map[string]any{"legal_hold_status": hold}}
+		}
+	case r.Method == http.MethodGet && f.present[record]:
+		code, answer = http.StatusOK, map[string]any{"revision": 7}
+	case r.Method == http.MethodDelete && f.present[record] && body.ExpectedRevision == 7:
+		f.changes = append(f.changes, "delete "+project+" "+record)
+		delete(f.present, record)
+		code, answer = http.StatusAccepted, map[string]any{}
+	case path == "/v1/privacy/deletions" && body.Reason == "restore_replay" && restoreKey(body.IdempotencyKey):
+		f.changes = append(f.changes, "ask "+project+" "+body.TargetType+" "+strings.Join(body.TargetIDs, ","))
+		code, answer = http.StatusAccepted, map[string]any{}
+	case path == "/v1/session-archives/expire":
+		f.changes = append(f.changes, "expire "+project)
+		code, answer = http.StatusOK, map[string]any{"expired": []string{}}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(answer)
+}
+
+// restoreKey is the form in which memoryd --inspect-restored-recovery finds a repeated deletion.
+func restoreKey(key string) bool {
+	for _, kind := range []string{"restore-source-", "restore-work-", "restore-request-"} {
+		if hash, ok := strings.CutPrefix(key, kind); ok && len(hash) == 64 {
+			return true
+		}
+	}
+	return false
+}
+
+const deletionLists = `{"version":3,"source_identity":"db-1","ledgers":[
+ {"version":2,"scope":{"workspace_id":"w","project_id":"p","user_id":"","agent_id":""},
+  "targets":[{"collection":"sources","id":"s1"},{"collection":"work_checkpoints","id":"w1"},{"collection":"memories","id":"m1"},
+             {"collection":"memories","id":"newer"},{"collection":"memory_candidates","id":"c1"}],
+  "privacy_requests":[
+   {"id":"p1","target_type":"source_event","target_ids":["s1","s2"],"state":"quarantined","legal_hold_status":"none"},
+   {"id":"p2","target_type":"work_checkpoint","target_ids":["w2"],"state":"quarantined","legal_hold_status":"none"},
+   {"id":"p3","target_type":"trace","target_ids":["t1"],"state":"completed","legal_hold_status":"none"},
+   {"id":"asked-before","target_type":"work_checkpoint","target_ids":["w3"],"state":"completed","legal_hold_status":"none"},
+   {"id":"cancelled","target_type":"work_checkpoint","target_ids":["w4"],"state":"cancelled","legal_hold_status":"none"}]},
+ {"version":2,"scope":{"workspace_id":"w","project_id":"other","user_id":"","agent_id":""},"targets":[{"collection":"memories","id":"m2"}],"privacy_requests":[]}]}`
+
+// replayDeletions runs the command against f and returns its exit code, its answer and its messages.
+func replayDeletions(t *testing.T, f *fakeRecovery, list string, args ...string) (int, map[string]any, string) {
+	t.Helper()
+	f.tokens = map[string]bool{}
+	if f.status == "" {
+		f.status = "recovery"
+	}
+	server := httptest.NewServer(f)
+	defer server.Close()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "deleted.json"), list)
+	write(t, filepath.Join(dir, "token"), "the-token\n")
+	code, out, messages := run(t, append([]string{"replay-deletions", "--input", filepath.Join(dir, "deleted.json"), "--url", server.URL, "--token-file", filepath.Join(dir, "token")}, args...))
+	var answer map[string]any
+	if out != "" {
+		if err := json.Unmarshal([]byte(out), &answer); err != nil {
+			t.Fatal(err, out)
+		}
+	}
+	return code, answer, messages
+}
+
+func backupRecords() map[string]bool {
+	return map[string]bool{"memories/m1": true, "memories/m2": true, "memories/kept": true, "memory_candidates/c1": true, "sources/s1": true, "sources/s2": true}
+}
+
+// Each kind goes to the route that deletes it, memories before the sources that would lock them; what the
+// backup does not hold, what was asked for before it and what was cancelled is left alone.
+func TestReplayDeletionsDeletesEachKindOnItsOwnRoute(t *testing.T) {
+	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string]string{"asked-before": "none"}}
+	code, answer, messages := replayDeletions(t, f, deletionLists, "--execute")
+	want := []string{"delete p memories/m1", "delete p memory_candidates/c1", "ask p source_event s1", "ask p source_event s2", "ask p work_checkpoint w2", "ask p trace t1",
+		"ask p work_checkpoint w1", "expire p", "delete other memories/m2", "expire other"}
+	if code != 0 || messages != "" || !reflect.DeepEqual(f.changes, want) {
+		t.Errorf("exit %d, %q\ngot  %v\nwant %v", code, messages, f.changes, want)
+	}
+	if !f.present["memories/kept"] {
+		t.Error("a memory that nobody deleted is gone")
+	}
+	deleted := map[string]any{"memories": 2.0, "memory_candidates": 1.0, "sources": 2.0, "work_checkpoints": 2.0, "execution_traces": 1.0, "subjects": 0.0}
+	if !reflect.DeepEqual(answer, map[string]any{"mode": "execute", "deleted": deleted, "already_gone": 1.0, "expired_sessions": 0.0, "not_done": 0.0}) {
+		t.Errorf("answer %v", answer)
+	}
+}
+
+func TestReplayDeletionsPreviewChangesNothing(t *testing.T) {
+	f := &fakeRecovery{identity: "db-1", present: backupRecords()}
+	code, answer, _ := replayDeletions(t, f, deletionLists)
+	if code != 0 || len(f.changes) != 0 || answer["mode"] != "preview" || answer["to_delete"].(map[string]any)["memories"] != 2.0 {
+		t.Errorf("exit %d, changes %v, answer %v", code, f.changes, answer)
+	}
+}
+
+// The answer of POST /v1/deletions/export names no database, and older ones have no requests.
+func TestReplayDeletionsTakesTheListOfOneScope(t *testing.T) {
+	f := &fakeRecovery{present: backupRecords()}
+	code, _, messages := replayDeletions(t, f, `{"version":1,"scope":{"workspace_id":"w","project_id":"p"},"targets":[{"collection":"memories","id":"m1"},{"collection":"sources","id":"s1"}]}`, "--execute")
+	if want := []string{"delete p memories/m1", "ask p source_event s1", "expire p"}; code != 0 || !reflect.DeepEqual(f.changes, want) {
+		t.Errorf("exit %d, %q, changes %v", code, messages, f.changes)
+	}
+}
+
+func TestReplayDeletionsRefusesTheWrongServerOrList(t *testing.T) {
+	for name, c := range map[string]struct {
+		server fakeRecovery
+		list   string
+		args   []string
+		want   string
+		quiet  bool // the token must not leave this computer's file
+	}{
+		"a server open to everyone": {fakeRecovery{status: "ok"}, deletionLists, nil, "is not memoryd --recovery; nothing was deleted", true},
+		"another computer":          {fakeRecovery{}, deletionLists, []string{"--url", "http://192.0.2.1:8092"}, "listens on this computer only", true},
+		"another database":          {fakeRecovery{identity: "db-2"}, deletionLists, nil, "another Arkism database", false},
+		"the restored list":         {fakeRecovery{}, `{"version":4,"restored_identity":"db-1","ledgers":[]}`, nil, "the list of a restored database", true},
+		"not a list":                {fakeRecovery{}, `{"memories":[]}`, nil, "is not a deletion list", true},
+		"not JSON":                  {fakeRecovery{}, `deleted`, nil, "is not a deletion list", true},
+		"a refused token":           {fakeRecovery{identity: "db-1", refuse: map[string]int{"GET /v1/memories/m1": http.StatusUnauthorized}}, deletionLists, nil, "the token is not accepted", false},
+	} {
+		c.server.present = backupRecords()
+		code, answer, messages := replayDeletions(t, &c.server, c.list, append(c.args, "--execute")...)
+		if code != 1 || answer != nil || len(c.server.changes) != 0 || !strings.Contains(messages, c.want) {
+			t.Errorf("%s: exit %d, changes %v, %q", name, code, c.server.changes, messages)
+		}
+		if c.quiet && c.server.tokens["Bearer the-token"] {
+			t.Errorf("%s: the token was sent", name)
+		}
+	}
+}
+
+// What the command cannot do is said and ends in a failure, and the rest is deleted all the same.
+func TestReplayDeletionsReportsWhatIsLeft(t *testing.T) {
+	list := `{"version":3,"source_identity":"db-1","ledgers":[{"version":2,"scope":{"workspace_id":"w","project_id":"p","user_id":"","agent_id":""},
+	 "targets":[{"collection":"memories","id":"m1"},{"collection":"memories","id":"m2"},{"collection":"memory_candidates","id":"c1"},{"collection":"later_kind","id":"x"}],
+	 "privacy_requests":[
+	  {"id":"held","target_type":"source_event","target_ids":["s1"],"state":"quarantined","legal_hold_status":"held"},
+	  {"id":"held-since","target_type":"source_event","target_ids":["s2"],"state":"quarantined","legal_hold_status":"held"}]}]}`
+	f := &fakeRecovery{identity: "db-1", present: backupRecords(), known: map[string]string{"held-since": "none"},
+		refuse: map[string]int{"GET /v1/memories/m1": http.StatusForbidden, "DELETE /v1/memories/m2": http.StatusConflict}}
+	code, answer, messages := replayDeletions(t, f, list, "--execute")
+	if want := []string{"delete p memory_candidates/c1", "expire p"}; code != 1 || answer["not_done"] != 5.0 || !reflect.DeepEqual(f.changes, want) {
+		t.Errorf("exit %d, answer %v, changes %v", code, answer, f.changes)
+	}
+	for _, part := range []string{"memories m1 in w/p//: the token may not act there", "memories m2 in w/p//: ", "refused_here", "later_kind x", "held in w/p// is on legal hold and was not repeated",
+		"held-since in w/p// was put on legal hold after the backup"} {
+		if !strings.Contains(messages, part) {
+			t.Errorf("no %q in\n%s", part, messages)
+		}
+	}
+}
+
+func TestReplayDeletionsNeedsItsFiles(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "deleted.json")
+	if code, _, _ := run(t, []string{"replay-deletions"}); code != 2 {
+		t.Error("exit without --input:", code)
+	}
+	if code, out, messages := run(t, []string{"replay-deletions", "--input", missing, "--token-file", missing}); code != 1 || out != "" || !strings.Contains(messages, "no such file") {
+		t.Error(code, out, messages)
+	}
+}

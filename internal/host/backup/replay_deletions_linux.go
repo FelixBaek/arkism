@@ -1,0 +1,347 @@
+package backup
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/FelixBaek/arkism/internal/buildinfo"
+	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/memory"
+)
+
+func init() { host.Register("replay-deletions", replayMain) }
+
+// replay deletes again, on a restored database, what the old server's list says was deleted: a backup
+// brings back everything deleted after it was taken. It talks to memoryd --recovery, where a memory, a
+// candidate, a source and a work record are each deleted on a route of their own.
+type replay struct {
+	base, token string
+	execute     bool
+	deleted     map[string]int // per collection; in a preview, what would be deleted
+	gone        int            // not in the backup, or deleted there already
+	expired     int            // session originals past their date
+	open        int            // what this run could not do
+	asked       map[string]bool
+	stderr      io.Writer
+}
+
+// privacyTargets are the kinds a privacy deletion takes, with the collection they count under and the
+// key of the repeated request (memoryd --inspect-restored-recovery finds it by that form).
+var privacyTargets = map[string]struct{ collection, key string }{
+	"source_event":    {"sources", "restore-source-"},
+	"work_checkpoint": {"work_checkpoints", "restore-work-"},
+	"trace":           {"execution_traces", "restore-request-"},
+	"subject":         {"subjects", "restore-request-"},
+}
+
+var recoveryClient = &http.Client{
+	Timeout:       2 * time.Minute,
+	Transport:     &http.Transport{Proxy: nil},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func replayMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+	fs := flags("replay-deletions", stderr)
+	input := fs.String("input", "", "the old server's deletion list: memoryd --export-recovery-snapshot, or the answer of POST /v1/deletions/export")
+	base := fs.String("url", host.BaseURL, "address of memoryd --recovery on the restored database")
+	tokenFile := fs.String("token-file", host.TokenFile, "the owner's token of the time of the backup")
+	execute := fs.Bool("execute", false, "delete instead of previewing")
+	if code := parse(fs, args, "input"); code >= 0 {
+		return code
+	}
+	r := &replay{base: strings.TrimRight(*base, "/"), execute: *execute, deleted: map[string]int{}, asked: map[string]bool{}, stderr: stderr}
+	if err := r.run(*input, *tokenFile); err != nil {
+		fmt.Fprintln(stderr, "replay-deletions:", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, host.MustDumps(r.result(), host.DumpOpts{}))
+	if r.open > 0 {
+		return 1
+	}
+	return 0
+}
+
+func (r *replay) run(input, tokenFile string) error {
+	lists, identity, err := readDeletionLists(input)
+	if err != nil {
+		return err
+	}
+	token, err := os.ReadFile(tokenFile)
+	if err != nil {
+		return err
+	}
+	r.token = strings.TrimSpace(string(token))
+	if err := r.connect(identity, 30*time.Second); err != nil {
+		return err
+	}
+	for _, list := range lists {
+		if err := r.replayList(list); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *replay) result() host.Obj {
+	mode, count := "preview", "to_delete"
+	if r.execute {
+		mode, count = "execute", "deleted"
+	}
+	found := host.Obj{}
+	for _, collection := range []string{"memories", "memory_candidates", "sources", "work_checkpoints", "execution_traces", "subjects"} {
+		found.Set(collection, r.deleted[collection])
+	}
+	return host.Obj{{Key: "mode", Value: mode}, {Key: count, Value: found}, {Key: "already_gone", Value: r.gone},
+		{Key: "expired_sessions", Value: r.expired}, {Key: "not_done", Value: r.open}}
+}
+
+// readDeletionLists reads the list of every scope (with the identity of its database) or of one scope.
+func readDeletionLists(path string) ([]memory.DeletionLedger, string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	var all struct {
+		memory.RecoverySnapshot
+		RestoredIdentity string `json:"restored_identity"`
+	}
+	var one memory.DeletionLedger
+	if json.Unmarshal(raw, &all) != nil || json.Unmarshal(raw, &one) != nil {
+		return nil, "", fmt.Errorf("%s is not a deletion list", path)
+	}
+	switch {
+	case all.RestoredIdentity != "":
+		return nil, "", fmt.Errorf("%s is the list of a restored database; the list of the old one is needed (memoryd --export-recovery-snapshot)", path)
+	case all.SourceIdentity != "" && all.Ledgers != nil:
+		return all.Ledgers, all.SourceIdentity, nil
+	case one.Scope != nil && one.Targets != nil:
+		return []memory.DeletionLedger{one}, "", nil
+	}
+	return nil, "", fmt.Errorf("%s is not a deletion list", path)
+}
+
+// connect waits for the recovery API and refuses any other server: deletions may only be repeated on
+// the restored database that the list belongs to, and it is not open to anyone else yet.
+func (r *replay) connect(identity string, wait time.Duration) error {
+	if u, err := url.Parse(r.base); err != nil || u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return fmt.Errorf("--url %s: memoryd --recovery listens on this computer only (http://127.0.0.1:PORT)", r.base)
+	}
+	var health buildinfo.Health
+	for deadline := time.Now().Add(wait); ; time.Sleep(500 * time.Millisecond) {
+		response, err := recoveryClient.Get(r.base + "/healthz")
+		if err == nil {
+			err = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&health)
+			_ = response.Body.Close()
+		}
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("no answer at %s; start memoryd --recovery on the restored database first", r.base)
+		}
+	}
+	if health.Status != "recovery" {
+		return fmt.Errorf("the server at %s is not memoryd --recovery; nothing was deleted", r.base)
+	}
+	if identity == "" {
+		return nil
+	}
+	restored, err := r.call(http.MethodGet, "/recovery-identity", nil)
+	if host.HTTPCode(err) == http.StatusServiceUnavailable { // no review is pending: the volumes were restored as they were
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if restored["restored_identity"] != identity {
+		return errors.New("the list comes from another Arkism database than the restored one; nothing was deleted")
+	}
+	return nil
+}
+
+// replayList repeats the deletions of one scope. Memories go before the sources they came from, which
+// would lock them.
+func (r *replay) replayList(list memory.DeletionLedger) error {
+	for _, target := range list.Targets {
+		switch target.Collection {
+		case "memories", "memory_candidates":
+			if err := r.deleteRecord(list.Scope, target.Collection, target.ID); err != nil {
+				return err
+			}
+		case "sources", "work_checkpoints": // below
+		default:
+			r.notDone("%s %s: this arkism cannot delete that kind; use the version of the old server", target.Collection, target.ID)
+		}
+	}
+	if list.PrivacyRequests != nil {
+		for _, request := range *list.PrivacyRequests {
+			if err := r.repeatRequest(list.Scope, request); err != nil {
+				return err
+			}
+		}
+	}
+	for _, target := range list.Targets {
+		var err error
+		switch target.Collection {
+		case "sources":
+			err = r.ask(list.Scope, "source_event", target.ID)
+		case "work_checkpoints":
+			err = r.ask(list.Scope, "work_checkpoint", target.ID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return r.expireSessions(list.Scope)
+}
+
+func (r *replay) deleteRecord(scope map[string]string, collection, id string) error {
+	path := "/v1/" + collection + "/" + url.PathEscape(id)
+	record, err := r.call(http.MethodGet, path+scopeQuery(scope), nil)
+	if err == nil && r.execute {
+		_, err = r.call(http.MethodDelete, path, map[string]any{"scope": scope, "expected_revision": record["revision"]})
+	}
+	return r.count(collection, id, scope, err)
+}
+
+// repeatRequest repeats one privacy deletion. One that the restored database knows was asked for before
+// the backup, and the server finishes it by itself. One on legal hold stays with the owner: the recovery
+// API cannot put a deletion on hold, and the worker would erase what has to be kept.
+func (r *replay) repeatRequest(scope map[string]string, request memory.RecoveryPrivacyRequest) error {
+	known, err := r.call(http.MethodGet, "/v1/privacy/deletions/"+url.PathEscape(request.ID)+scopeQuery(scope), nil)
+	held := request.LegalHoldStatus == "held"
+	switch {
+	case err == nil:
+		for _, id := range request.TargetIDs {
+			r.asked[askKey(scope, request.TargetType, id)] = true
+		}
+		if state, _ := known["privacy_deletion"].(map[string]any); held && state["legal_hold_status"] != "held" {
+			r.notDone("%s in %s was put on legal hold after the backup: put it on hold again when the API runs, before you start the worker", request.ID, scopeName(scope))
+		}
+		return nil
+	case host.HTTPCode(err) != http.StatusNotFound:
+		return r.count(request.TargetType, request.ID, scope, err)
+	case request.State == "cancelled":
+		return nil
+	case held:
+		r.notDone("%s in %s is on legal hold and was not repeated: ask for it again and put it on hold when the API runs, before you start the worker", request.ID, scopeName(scope))
+		return nil
+	}
+	for _, id := range request.TargetIDs {
+		if err := r.ask(scope, request.TargetType, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ask requests one privacy deletion under a stable key, so a second run does not ask twice.
+func (r *replay) ask(scope map[string]string, targetType, id string) error {
+	key := askKey(scope, targetType, id)
+	if r.asked[key] {
+		return nil
+	}
+	r.asked[key] = true
+	target := privacyTargets[targetType]
+	if targetType == "source_event" { // the only kind the recovery API can look up
+		if _, err := r.call(http.MethodGet, "/v1/sources/"+url.PathEscape(id)+scopeQuery(scope), nil); err != nil {
+			return r.count(target.collection, id, scope, err)
+		}
+	}
+	var err error
+	if r.execute {
+		_, err = r.call(http.MethodPost, "/v1/privacy/deletions", map[string]any{"scope": scope, "target_type": targetType, "target_ids": []string{id},
+			"reason": "restore_replay", "idempotency_key": target.key + memory.ContentHash(key)})
+	}
+	return r.count(target.collection, id, scope, err)
+}
+
+// expireSessions removes the session originals whose time ran out since the backup. Nobody can read them
+// any more either way, so a private space of somebody else is left to that person's own computer.
+func (r *replay) expireSessions(scope map[string]string) error {
+	for r.execute {
+		out, err := r.call(http.MethodPost, "/v1/session-archives/expire", map[string]any{"scope": scope})
+		if host.HTTPCode(err) == http.StatusForbidden {
+			return nil
+		}
+		if err != nil {
+			return r.count("session archives", "", scope, err)
+		}
+		expired, _ := out["expired"].([]any)
+		if len(expired) == 0 {
+			return nil
+		}
+		r.expired += len(expired)
+	}
+	return nil
+}
+
+// count files the answer for one record: deleted, already gone, or not done with the server's reason.
+// Only a lost connection ends the run.
+func (r *replay) count(collection, id string, scope map[string]string, err error) error {
+	switch code := host.HTTPCode(err); {
+	case err == nil:
+		r.deleted[collection]++
+	case code == http.StatusNotFound:
+		r.gone++
+	case code == http.StatusForbidden:
+		r.notDone("%s %s in %s: the token may not act there; allow it with memory-principal --users (guide/principal-tokens.md) or run this again with that person's token", collection, id, scopeName(scope))
+	case code == http.StatusUnauthorized:
+		return errors.New("the token is not accepted; the restored database knows the tokens of the time of the backup")
+	case code != 0:
+		r.notDone("%s %s in %s: %v", collection, id, scopeName(scope), host.WithServerReason(err))
+	default:
+		return fmt.Errorf("the recovery API stopped answering; run this again: %w", err)
+	}
+	return nil
+}
+
+func (r *replay) notDone(format string, args ...any) {
+	r.open++
+	fmt.Fprintf(r.stderr, "replay-deletions: "+format+"\n", args...)
+}
+
+func (r *replay) call(method, path string, body any) (map[string]any, error) {
+	var payload io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		payload = bytes.NewReader(raw)
+	}
+	request, err := http.NewRequest(method, r.base+path, payload)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+r.token)
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	return host.DoJSON(recoveryClient, request)
+}
+
+func scopeQuery(scope map[string]string) string {
+	query := url.Values{}
+	for name, value := range scope {
+		query.Set(name, value)
+	}
+	return "?" + query.Encode()
+}
+
+func scopeName(scope map[string]string) string {
+	return scope["workspace_id"] + "/" + scope["project_id"] + "/" + scope["user_id"] + "/" + scope["agent_id"]
+}
+
+func askKey(scope map[string]string, targetType, id string) string {
+	return scopeName(scope) + "\n" + targetType + "\n" + id
+}

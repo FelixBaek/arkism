@@ -90,7 +90,7 @@ Before an upgrade, `tools/pre_upgrade_backup.sh` starts your backup unit (`arkis
 
 A restore makes a **new** database and a new file folder; the old ones stay as they are. Keep every writer (API, worker, timers) stopped until step 6. You need the Arkism version that made the backup or a newer one, `psql` and `pg_restore` of PostgreSQL 17 or newer, and a copy of this repository: run the commands in its folder. An automated test runs them as they stand here.
 
-If the old server still runs, save its deletion list first: `POST /v1/deletions/export` with `{"scope": ...}` returns every deletion for that scope.
+A backup brings back everything that was deleted after it was taken. If the old database still exists, keep it at least until step 4, which reads from it what to delete again.
 
 Set these values first, with your own passwords. Step 2 gives the two passwords to the roles `arkism_init` (owns the data) and `arkism_app` (runs the server). If the PostgreSQL server already has these roles, use the passwords they have now, or the Arkism that uses them can no longer log in.
 
@@ -99,7 +99,9 @@ export ADMIN_DATABASE_URL='postgres://postgres:PASSWORD@127.0.0.1:5432/postgres?
 export NEW_DATABASE=arkism_restored INIT_PASSWORD='...' APP_PASSWORD='...'
 export INIT_DATABASE_URL="postgres://arkism_init:$INIT_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
 export APP_DATABASE_URL="postgres://arkism_app:$APP_PASSWORD@127.0.0.1:5432/$NEW_DATABASE?sslmode=disable"
-export MEMORY_WORKER_TOKEN="$(cat worker-token)"   # the worker's token of the old server
+export OLD_DATABASE_URL='postgres://arkism_init:PASSWORD@127.0.0.1:5432/arkism?sslmode=disable'   # the old database, for step 4
+export MEMORY_WORKER_TOKEN="$(cat worker-token)"           # the worker's token of the old server
+export MEMORY_SESSION_ARCHIVE_KEY="$(cat archive-key)"     # its archive key; set its MEMORY_KEK too, if it had one
 ```
 
 1. Decrypt and unpack the archive:
@@ -161,7 +163,22 @@ export MEMORY_WORKER_TOKEN="$(cat worker-token)"   # the worker's token of the o
    on, the manifest lists the objects the storage holds now. Remove leftover
    `.upload-*` files from the copy first; they are unfinished uploads.
 
-4. Replay deletions made after the backup was taken. Start `memoryd --recovery`. It listens on loopback only, serves just the deletion and expiry endpoints, and needs the same `MEMORY_SESSION_ARCHIVE_KEY` as before. Encrypted spaces also need the same `MEMORY_KEK` (or, when it was unset, the same archive key): the dump holds only their ciphertext and wrapped data keys. For each target in the saved list, send `POST /v1/privacy/deletions` with a stable idempotency key such as `restore-<target id>`, so a repeated replay does not create a second request. Then call `POST /v1/session-archives/expire` for each scope. To see which deletions the restored database knows, write them to a file, as `arkism_init` too:
+4. Delete again what was deleted after the backup was taken. The first command asks the old database for the list, as `arkism_init` on that database; on another computer, run it there and copy `deleted.json`. The other three delete those records from the restored database, with the owner's token from the time of the backup:
+
+   ```bash
+   MEMORY_DATABASE_URL="$OLD_DATABASE_URL" memoryd --export-recovery-snapshot > deleted.json
+   MEMORY_DATABASE_URL="$APP_DATABASE_URL" memoryd --recovery --listen 127.0.0.1:8092 &
+   arkism replay-deletions --input deleted.json --url http://127.0.0.1:8092 --token-file owner-token --execute
+   kill $!
+   ```
+
+   `memoryd --recovery` listens on this computer only and serves just the deletion and expiry endpoints. It needs the keys of the old server: without them it cannot open an encrypted space. `arkism replay-deletions` waits for it, skips what the backup does not hold, and also removes session originals whose time has run out. It may run again; without `--execute` it only counts. When it ends with an error it says what is left for you to do, such as a deletion on legal hold.
+
+   The list names memories, candidates, sources and work records of every space, by id only. **Everything else deleted since the backup is back as well**: spaces you deleted or emptied, sessions, documents, skills and wiki pages, and also tokens, API keys and members you removed. Delete or revoke those again after step 6. That is also all you can do when the old database is gone; then skip this step.
+
+   Without `arkism`: the old API returns the list of one scope, up to 1,000 deletions, on `POST /v1/deletions/export` with `{"scope": ..., "version": 2}`. The recovery API takes `DELETE /v1/memories/{id}` and `DELETE /v1/memory_candidates/{id}` with the revision that `GET` on the same path shows, `POST /v1/privacy/deletions` for a source (`source_event`) or a work record (`work_checkpoint`), and `POST /v1/session-archives/expire` for each scope.
+
+   To see which deletions the restored database knows, write them to a file, as `arkism_init` again:
 
    ```bash
    memoryd --inspect-restored-recovery > restored-deletions.json

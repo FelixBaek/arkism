@@ -425,11 +425,11 @@ func (p *Postgres) BlobGCBatch(ctx context.Context, after string) ([]string, err
 	return out, pgErr(rows.Err())
 }
 
-func (p *Postgres) DeletionRecords(ctx context.Context, s Scope) ([]Record, error) {
+func (p *Postgres) DeletionRecords(ctx context.Context, s Scope, after string) ([]Record, error) {
 	if checkScope(s) != nil {
 		return nil, ErrInvalid
 	}
-	return p.selectRecords(ctx, "jobs", s, "kind=ANY($6)", []any{deletionLedgerKinds}, "id ASC", deletionLedgerLimit+1)
+	return p.selectRecords(ctx, "jobs", s, "kind=ANY($6) AND id>$7", []any{deletionLedgerKinds, after}, "id ASC", deletionLedgerLimit+1)
 }
 
 func (p *Postgres) ErasureChildren(ctx context.Context, s Scope, parent string) ([]Record, error) {

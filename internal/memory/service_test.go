@@ -1483,20 +1483,20 @@ func (f *fakeRepo) ErasureChildren(ctx context.Context, scope Scope, parent stri
 	return f.view().ErasureChildren(ctx, scope, parent)
 }
 
-func (x fakeTx) DeletionRecords(_ context.Context, scope Scope) ([]Record, error) {
+func (x fakeTx) DeletionRecords(_ context.Context, scope Scope, after string) ([]Record, error) {
 	rows := []Record{}
 	for _, r := range x.store["jobs"] {
-		if r.Scope == scope && slices.Contains(deletionLedgerKinds, r.Kind) {
+		if r.Scope == scope && slices.Contains(deletionLedgerKinds, r.Kind) && r.ID > after {
 			rows = append(rows, r)
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows[:min(len(rows), deletionLedgerLimit+1)], nil
 }
-func (f *fakeRepo) DeletionRecords(ctx context.Context, scope Scope) ([]Record, error) {
+func (f *fakeRepo) DeletionRecords(ctx context.Context, scope Scope, after string) ([]Record, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.view().DeletionRecords(ctx, scope)
+	return f.view().DeletionRecords(ctx, scope, after)
 }
 
 func (x fakeTx) BlobReferences(_ context.Context, digest string) (int64, error) {

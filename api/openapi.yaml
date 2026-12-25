@@ -19103,7 +19103,7 @@
     "/v1/deletions/export": {
       "post": {
         "summary": "Export retained deletion targets",
-        "description": "Requires human export:deletions and same-principal read:deletion for every target. Exact four-field scope, one transaction including audit, no payload bodies. Source receipts plus memory/candidate erasure jobs; parent source jobs excluded. Validates evidence and target absence. Any denied/malformed record, audit failure, or over 1000 records fails without a partial ledger. Empty scope yields empty targets. Optional version 2 also exports all retained privacy requests, including pending and held, with same-principal read:privacy_deletion authorization per request and an independent 1000-request limit. Default version 1 is unchanged. Does not prove deleted historical receipts, external persistence, subsequent deletions or full erasure.",
+        "description": "Requires human export:deletions and same-principal read:deletion for every target. Exact four-field scope, one transaction including audit, no payload bodies. Source and work record receipts plus memory/candidate erasure jobs; parent source jobs excluded. Validates evidence and target absence. Any denied/malformed record, audit failure, or over 1000 records fails without a partial ledger. Empty scope yields empty targets. Optional version 2 also exports all retained privacy requests, including pending and held, with same-principal read:privacy_deletion authorization per request and an independent 1000-request limit. Default version 1 is unchanged. Does not prove deleted historical receipts, external persistence, subsequent deletions or full erasure.",
         "requestBody": {
           "required": true,
           "content": {
@@ -57425,7 +57425,8 @@
                   "enum": [
                     "sources",
                     "memories",
-                    "memory_candidates"
+                    "memory_candidates",
+                    "work_checkpoints"
                   ]
                 },
                 "id": {
@@ -65244,7 +65245,8 @@
                   "enum": [
                     "sources",
                     "memories",
-                    "memory_candidates"
+                    "memory_candidates",
+                    "work_checkpoints"
                   ]
                 },
                 "id": {

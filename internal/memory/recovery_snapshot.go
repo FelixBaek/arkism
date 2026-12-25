@@ -216,7 +216,8 @@ func (p *Postgres) recoverySnapshotManifest(ctx context.Context, restored bool) 
 // snapshotRecoveryScope appends one scope's ledger and privacy evidence to out
 // and returns the byte budget spent so far.
 func (p *Postgres) snapshotRecoveryScope(ctx context.Context, scope Scope, restored, causes bool, out *RecoverySnapshot, replayKeys map[string]string, budget int) (int, error) {
-	ledger, err := buildDeletionLedger(ctx, p, scope, 2, func(string, string) error { return nil })
+	// The review of receipt causes compares single rows and stays with one page.
+	ledger, err := buildDeletionLedger(ctx, p, scope, 2, !causes, func(string, string) error { return nil })
 	if err != nil {
 		return budget, err
 	}
@@ -238,11 +239,12 @@ func (p *Postgres) snapshotRecoveryScope(ctx context.Context, scope Scope, resto
 }
 
 func (p *Postgres) snapshotPrivacyEvidence(ctx context.Context, scope Scope, ledger DeletionLedger, restored, causes bool, out *RecoverySnapshot, replayKeys map[string]string, budget int) (int, error) {
-	rows, err := p.RecoveryPrivacyRecords(ctx, scope)
-	if err != nil {
-		return budget, err
-	}
+	read := func(after string) ([]Record, error) { return p.RecoveryPrivacyRecords(ctx, scope, after) }
 	if causes {
+		rows, err := read("")
+		if err != nil {
+			return budget, err
+		}
 		item, err := recoveryReceiptCauses(ctx, p, scope, ledger, rows)
 		if err != nil {
 			return budget, err
@@ -257,11 +259,16 @@ func (p *Postgres) snapshotPrivacyEvidence(ctx context.Context, scope Scope, led
 		}
 		*out.ReceiptCauses = append(*out.ReceiptCauses, item)
 	}
-	for _, row := range rows {
-		pd := row.PrivacyDeletion
-		if restored && pd != nil && pd.RequesterType == "human" && pd.RetentionPolicyRef == "external_backup_default_v1" && restoreReplayKeyPattern.MatchString(pd.IdempotencyKey) {
-			replayKeys[row.ID] = ContentHash(pd.IdempotencyKey)
-			budget += len(row.ID) + 70
+	if restored {
+		if err := ledgerPages(!causes, read, func(row Record) error {
+			pd := row.PrivacyDeletion
+			if pd != nil && pd.RequesterType == "human" && pd.RetentionPolicyRef == "external_backup_default_v1" && restoreReplayKeyPattern.MatchString(pd.IdempotencyKey) {
+				replayKeys[row.ID] = ContentHash(pd.IdempotencyKey)
+				budget += len(row.ID) + 70
+			}
+			return nil
+		}); err != nil {
+			return budget, err
 		}
 	}
 	if budget > recoverySnapshotByteLimit {
