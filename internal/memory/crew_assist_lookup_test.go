@@ -46,6 +46,10 @@ func TestCrewAssistRequestLookup(t *testing.T) {
 		if e != nil || got.ID != r.ID || got.CrewAssist.Status != want {
 			t.Fatal("lookup state", state, got, e)
 		}
+		// The app looks at the first word; a person needs the command that was not running.
+		if reason := got.CrewAssist.Error; state == "expired" && (!strings.HasPrefix(reason, "expired: ") || !strings.Contains(reason, "arkism crew providers watch")) {
+			t.Fatal("expired without the missing command", reason)
+		}
 	}
 	if page, e := f.svc.PendingCrewAssists(testCtx, tokEngine, scopeA, false); e != nil || len(page.Items) != 0 {
 		t.Fatal("completed/expired still queued", e)

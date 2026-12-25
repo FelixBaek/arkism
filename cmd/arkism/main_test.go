@@ -124,7 +124,8 @@ func TestEveryCommandExplainsItself(t *testing.T) {
 	}
 }
 
-// The example units in deploy/systemd/user only run commands this program has, and both server guides name every timer.
+// The example units in deploy/systemd/user only run commands this program has, and both server guides name every one.
+// A unit that ends after its work has a timer; one that keeps running starts with the user's session.
 func TestExampleUnitsRunRealCommands(t *testing.T) {
 	const dir = "../../deploy/systemd/user/"
 	units, _ := filepath.Glob(dir + "*.service")
@@ -140,15 +141,19 @@ func TestExampleUnitsRunRealCommands(t *testing.T) {
 	}
 	guides := []string{read("../../guide/server.md"), read("../../guide/server.ko.md")}
 	for _, unit := range units {
-		timer := strings.TrimSuffix(unit, ".service") + ".timer"
-		read(timer)
+		text, name := read(unit), strings.TrimSuffix(filepath.Base(unit), ".service")
+		if strings.Contains(text, "Type=oneshot") {
+			read(strings.TrimSuffix(unit, ".service") + ".timer")
+		} else if !strings.Contains(text, "Restart=always") || !strings.Contains(text, "WantedBy=default.target") {
+			t.Errorf("%s has no timer and does not keep running", unit)
+		}
 		for i, guide := range guides {
-			if name := strings.TrimSuffix(filepath.Base(timer), ".timer"); !strings.Contains(guide, "`"+name) {
+			if !strings.Contains(guide, "`"+name) {
 				t.Errorf("guide %d does not name %s", i, name)
 			}
 		}
 		ran := 0
-		for line := range strings.Lines(read(unit)) {
+		for line := range strings.Lines(text) {
 			cmd, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
 			if !ok {
 				continue
@@ -163,6 +168,10 @@ func TestExampleUnitsRunRealCommands(t *testing.T) {
 			code, help, _ := runArkism(t, t.TempDir(), words[0]+" --help")
 			if code != 0 {
 				t.Errorf("%s: arkism %s --help exits %d", unit, words[0], code)
+			}
+			if len(words) > 2 { // a command of a command: the usage of the first two words names it
+				_, out, errOut := runArkism(t, t.TempDir(), words[0]+" "+words[1]+" --help")
+				help += out + errOut
 			}
 			for _, word := range words[1:] {
 				if !strings.Contains(help, word) {

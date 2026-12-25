@@ -114,7 +114,7 @@ func validCrewAssist(a CrewAssist) bool {
 func expireAssist(r Record, now time.Time) Record {
 	if a := r.CrewAssist; a != nil && a.Status == "pending" && now.Sub(r.CreatedAt) > crewAssistTTL {
 		c := *a
-		c.Status, c.Error = "failed", "expired: 서버의 모델 설정 실행기(arkism-providers)가 받지 않았어요"
+		c.Status, c.Error = "failed", "expired: 모델 실행기(arkism crew providers watch)가 받지 않았어요"
 		if c.LocalPreview {
 			c.Error = "이 PC의 스킬 미리 보기 요청이 만료됐어요. 저장소 상태를 확인하고 다시 요청해 주세요."
 		}

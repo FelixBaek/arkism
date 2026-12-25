@@ -45,7 +45,10 @@ test("assist: personas, body, polling, too long, timeout and error text", async 
   await assert.rejects(kit.assist("install_skill", "y".repeat(20001)), /2만 자까지/);
   pendingFor = Infinity;
   assert.deepEqual(await kit.assist("fill", "p"), { status: "failed", error: "11분 안에 답이 오지 않았어요. 다시 시도해 주세요." });
-  assert.match(kit.assistError({ error: "expired: x" }), /arkism-providers/);
+  assert.match(kit.assistError({ error: "expired: x" }), /모델 실행기.*arkism crew providers watch/);
+  state.mode = "local"; // the app starts that runner itself, so it has no command to name
+  assert.equal(kit.assistError({ error: "expired: x" }), "11분 안에 답이 오지 않았어요. 다시 시도해 주세요.");
+  state.mode = "remote";
   assert.equal(kit.assistError({}), "AI가 답하지 못했어요 (실패).");
   assert.equal(kit.assistError({ error: "bad" }), "AI가 답하지 못했어요 (bad).");
   // parseJSON: the first object or array in free text

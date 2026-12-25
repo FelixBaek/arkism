@@ -912,6 +912,10 @@ func providersWatch(interval, reportEvery time.Duration, stderr io.Writer) {
 }
 
 func providersWatchUntil(interval, reportEvery time.Duration, stderr io.Writer, stop <-chan struct{}) {
+	if !exists(host.RunnerTokenFile) && os.Getenv("ARKISM_CREW_ASSIST_TOKEN_FILE") == "" {
+		// The server takes answers from a service or an agent only: with the owner's token every one is lost.
+		fmt.Fprintf(stderr, "실행기 토큰 파일이 없어서(ARKISM_CREW_TOKEN_FILE: %s) %s의 토큰을 써요. 소유자 토큰이면 AI 도움과 전문가의 답을 저장하지 못해요.\n", host.RunnerTokenFile, host.TokenFile)
+	}
 	var last, installed time.Time
 	watchLoop(desktopcontrol.Default, stop, interval, func() {
 		due := time.Since(last) >= reportEvery
