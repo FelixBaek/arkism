@@ -51,11 +51,28 @@ On the PC:
 The banner's **서버 업데이트** button installs the server bundle with the app's own version from the GitHub release (`arkism-server-<version>-linux-<amd64|arm64>.tar.gz`). The PC checks the bundle's signature with the same key it uses for app updates, then sends it over the same SSH login. On the server it:
 
 1. finds the install folder (`/srv/arkism/bin`, the form's path, or `arkism` on `PATH`) and the running systemd services that start programs from it,
-2. backs up `arkism`, `arkism-crew`, `memoryd` and `memory-principal` to `.backup-<time>` in that folder,
-3. swaps in the new files, restarts those services and waits for `/healthz` to report the new version,
-4. restores the backup and restarts again if the new version does not come up.
+2. asks the new `memoryd` whether the database schema fits it, using the running service's own settings,
+3. backs up `arkism`, `arkism-crew`, `memoryd` and `memory-principal` to `.backup-<time>` in that folder (the three newest are kept),
+4. swaps in the new files, restarts those services, waits for `/healthz` to report the new version and checks that every service, the worker too, keeps running,
+5. restores the backup and restarts again if that check fails.
 
-The SSH user needs to be root, or have passwordless sudo (`sudo -n`) for the copy and `systemctl restart`. If something is missing (write access, sudo, a systemd service), the app stops before changing anything and says what is needed. Database migrations are not run: if the new `memoryd` needs one, the update rolls back; run `memoryd --init-db` with the migration credentials, then update again.
+The SSH user needs to be root, or have passwordless sudo (`sudo -n`) for the copy and `systemctl restart`. If something is missing (write access, sudo, a systemd service), the app stops before changing anything and says what is needed.
+
+If the connection drops after the files have arrived, the server finishes the update, or the rollback, on its own; connect again to see the version. If the server itself went down in the middle, press the button again: the last good backup is remembered in `.update-pending` and stays the one to roll back to.
+
+#### When the update needs a database migration
+
+Migrations are never run by the button, because an older program cannot use a migrated database. The update stops before it changes anything, with `needs_migration` and the path of the new `memoryd`, which it leaves on the server. Then:
+
+1. Back up the database ([backup-restore.md](backup-restore.md)).
+2. Run the new program with the `arkism_init` connection. The `memoryd` that is already installed cannot do this; it only knows its own schema.
+
+   ```bash
+   sudo sh -c 'MEMORY_DATABASE_URL="$(cat /srv/arkism/config/init.url)" /srv/arkism/bin/.next-0.1.49/memoryd --init-db'
+   ```
+
+   Use the path from the message, and your own place for the `arkism_init` address if it is not `init.url`.
+3. Press the update button again right away. The old programs cannot start on the new schema, so do not restart them in between.
 
 ### Open the screens in a browser
 

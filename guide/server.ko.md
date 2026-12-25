@@ -36,7 +36,7 @@ API가 `http://127.0.0.1:8091`이 아닌 곳에 열려 있으면(예: Docker 설
 printf '%s\n' 'ARKISM_URL=http://127.0.0.1:18091' | sudo tee /srv/arkism/config/client.env >/dev/null
 ```
 
-이미 설치한 서버를 올릴 때는 새 바이너리로 `memoryd --init-db`를 먼저 돌려요(마이그레이션 `0006_named_entities`). AI 정리·주제 요약·물어보기·파일 추출은 서버 모델 설정이, 웹훅은 `MEMORY_WEBHOOK_KEY`가 있어야 해요. 토큰에 권한을 하나씩 적었다면 새 권한도 더해요. 자세한 목록은 [Upgrade to the memory review features](server.md#upgrade-to-the-memory-review-features)에 있어요.
+이미 설치한 서버를 직접 올릴 때는 DB를 백업하고 **새** 바이너리로 `memoryd --init-db`를 먼저 돌려요. 앱의 **서버 업데이트** 버튼은 DB 변경이 필요하면 아무것도 바꾸지 않고 멈춘 뒤, 서버에 남겨 둔 새 `memoryd`의 위치를 `needs_migration`으로 알려 줘요. 그 파일로 `--init-db`를 돌리고 바로 다시 업데이트하세요([When the update needs a database migration](server.md#when-the-update-needs-a-database-migration)). AI 정리·주제 요약·물어보기·파일 추출은 서버 모델 설정이, 웹훅은 `MEMORY_WEBHOOK_KEY`가 있어야 해요. 토큰에 권한을 하나씩 적었다면 새 권한도 더해요. 자세한 목록은 [Upgrade to the memory review features](server.md#upgrade-to-the-memory-review-features)에 있어요.
 
 ### OpenCode Go 모델로 서버 작업 돌리기
 
