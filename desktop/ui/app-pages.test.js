@@ -486,6 +486,23 @@ test("카테고리 › AI로 전부 다시 분류 proposes and applies before �
   await press("되돌리기");
 });
 
+test("에이전트 · 카테고리: a picked row brings its detail into view where that stands below the list (a narrow window)", async () => {
+  const side = app.$("#detail"), table = app.$("#table");
+  const place = (top) => { side._rect = { left: 0, top, width: 400, height: 500 }; table._rect = { left: 0, top: 150, width: 400, height: 600 }; side._scrolled = null; };
+  try {
+    for (const [tab, rows] of [["agents", ".ag-row-main"], ["agents", ".ag-chev"], ["categories", ".cat-table button.v4-tr"]]) {
+      await settings(tab); await app.settle(20);
+      place(750); app.$$(rows)[1].click(); await app.settle();
+      assert.equal(side._scrolled?.block, "start", `${rows}: below the list`);
+      place(150); app.$$(rows)[0].click(); await app.settle();
+      assert.equal(side._scrolled, null, `${rows}: beside the list nothing moves`);
+    }
+    place(750); await press("새 카테고리");
+    assert.equal(side._scrolled?.block, "start", "a new category opens its editor");
+    await press("취소");
+  } finally { delete side._rect; delete table._rect; }
+});
+
 test("카테고리: draft edits, the save bar, order and delete", async () => {
   await settings("categories");
   await press("새 카테고리");

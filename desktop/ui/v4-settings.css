@@ -208,6 +208,12 @@ button.v4-tr:hover { background: var(--nc-raised); }
 
 /* 카테고리 */
 .v4-set-categories .pg-save { border-radius: var(--nc-radius-control); background: var(--nc-amber-bg); border-color: transparent; padding: 12px 16px; }
+/* narrow windows: list and editor are one long column, so the save bar stays at the bottom of the window whichever of them is on screen */
+@media (max-width: 1180px) {
+  .v4-set-categories .pg-save { position: fixed; z-index: 6; left: calc(var(--nc-rail-w) + 52px); right: 52px; bottom: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+  .panel:has(.v4-set-categories .pg-save) { --save-bar: 64px; } /* messages stand above it */
+  .panel:has(.v4-set-categories .pg-save) > .detail { padding-bottom: 88px; }
+}
 .v4-side .cat-body { padding: 0; gap: 12px; }
 .v4-side .cat-top { grid-template-columns: 1fr; gap: 12px; }
 .v4-side .cat-body .field input { height: 38px; border-color: var(--nc-line); background: var(--nc-surface); }
@@ -402,6 +408,9 @@ button.v4-tr:hover { background: var(--nc-raised); }
 .v4-kv.sp-kv > span:first-child { width: auto; min-width: 72px; max-width: 50%; }
 /* ---------------------------------------------------------------- 휴대폰: 이름과 단추는 한 줄, 설명은 아래로 */
 @media (max-width: 760px) {
+  .v4-set-categories .pg-save { left: 20px; right: 20px; bottom: calc(80px + env(safe-area-inset-bottom)); } /* above the menu */
+  .v4-set-connect .setting .pg-actions { align-items: center; }
+  .v4-set-connect .setting .pg-actions > strong { white-space: nowrap; } /* a service keeps its name on one line beside its state */
   .v4-role > .setting:has(> .v4-role-pick) { flex-direction: column; align-items: stretch; gap: 8px; }
   .v4-role > .setting > .v4-role-pick { flex-wrap: nowrap; justify-content: flex-start; max-width: 100%; }
   .v4-role > .setting > .v4-role-pick > select { flex: 1; width: auto; }

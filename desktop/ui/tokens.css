@@ -11,7 +11,7 @@
   --neutral-750: #353432; --neutral-800: #2b2a28; --neutral-850: #232221; --neutral-900: #1d1c1b;
   --amber-50: #f2ecdf; --amber-100: #ede4d3; --amber-200: #dccfb6; --amber-300: #cdbe9f; --amber-400: #c9a86a; --amber-600: #94692a; --amber-900: #35312a;
   --green-100: #dde5da; --green-500: #7fb38a; --green-900: #343c34;
-  --red-100: #ebddda; --red-500: #d9705f; --red-900: #44302c;
+  --red-100: #ebddda; --red-500: #d9705f; --red-600: #a34333; --red-900: #44302c;
   --blue-100: #dce3ea; --purple-100: #e3ddea; --teal-100: #d8e6e4;
   --brand-claude: #d97757; --brand-gemini: #3186ff; --brand-openai: #10a37f;
 
@@ -103,7 +103,7 @@
     --accent: var(--neutral-650); --accent-on: var(--neutral-100); --accent-tint: var(--neutral-250);
     --warn: var(--amber-600); --warn-tint: var(--amber-50);
     --logo-tile: var(--neutral-0);
-    --status-ok-tint: var(--green-100); --status-danger-tint: var(--red-100);
+    --status-ok-tint: var(--green-100); --status-danger: var(--red-600); --status-danger-tint: var(--red-100);
   }
 }
 :root[data-theme="light"] {
@@ -115,7 +115,7 @@
   --accent: var(--neutral-650); --accent-on: var(--neutral-100); --accent-tint: var(--neutral-250);
   --warn: var(--amber-600); --warn-tint: var(--amber-50);
   --logo-tile: var(--neutral-0);
-  --status-ok-tint: var(--green-100); --status-danger-tint: var(--red-100);
+  --status-ok-tint: var(--green-100); --status-danger: var(--red-600); --status-danger-tint: var(--red-100);
 }
 
 /* ===================================================================================

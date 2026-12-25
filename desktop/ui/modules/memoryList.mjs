@@ -198,7 +198,7 @@ export function createMemoryList(deps) {
       return group;
     });
     // a failed or loading list says so in #stats; only a list that answered empty is a fresh start
-    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || deps.memory.repo || deps.memory.savedFrom || (!past && deps.memory.tagsAll?.length) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : emptyMemories());
+    if (!items.length && catalogComplete(snap)) deps.$("#table").append(deps.memory.query || (deps.memory.kind && deps.memory.kind !== "all") || (!past && (deps.memory.repo || deps.memory.savedFrom || deps.memory.tagsAll?.length)) ? deps.el("div", "empty", "검색과 맞는 기억이 없어요.") : past ? emptyDay() : emptyMemories());
     memMore(items.length, shown.length);
   }
 
@@ -253,6 +253,12 @@ export function createMemoryList(deps) {
     const box = deps.el("div", "empty");
     box.append(deps.el("p", "", "아직 기억이 없어요. AI와 대화하면 기억할 만한 내용이 「검토」에 올라와요. 직접 적어 둘 수도 있어요."));
     if (deps.state.caps?.actions?.propose) box.append(deps.button("기억 직접 추가", "primary small", null, () => deps.openMemoryAdd()));
+    return box;
+  }
+  // A past day with nothing on it is not a fresh install.
+  function emptyDay() {
+    const box = deps.el("div", "empty");
+    box.append(deps.el("p", "", "고른 날에는 맞던 기억이 없어요."), deps.button("지금 기억 보기", "small", null, () => setDay("", "")));
     return box;
   }
 
@@ -326,12 +332,13 @@ export function createMemoryList(deps) {
   }
   function catalogNote() {
     const snap = deps.catalogQuery.snapshot("memories");
-    const past = deps.memory.memTab === "active" && deps.memory.validAt;
+    const past = deps.memory.memTab === "active" && deps.memory.validAt && snap.items.length;
     const message = snap.error ? "전체 목록을 불러오지 못했어요. 다시 불러오기를 눌러 주세요." : snap.loading || !snap.ready ? "전체 목록에서 찾는 중…" : past ? "고른 날 맞던 내용이에요. 누르면 지금 내용이 열려요." : ""; // only trouble, waiting or a past day is worth a line
     return deps.el("p", "meta memory-page-note", message);
   }
   // 시점 (next to search): which memories were true on a past day. Empty = now.
-  const whenPick = () => pickDay(deps.memory.validAt, (day, asOf) => { deps.memory.validAt = day; deps.memory.validAsOf = asOf; deps.render(false); }, deps);
+  const setDay = (day, asOf) => { deps.memory.validAt = day; deps.memory.validAsOf = asOf; deps.render(false); };
+  const whenPick = () => pickDay(deps.memory.validAt, setDay, deps);
   // A row of a past day carries that day's text only: open the current record so actions use its revision.
   async function openCurrent(id) {
     const rec = await deps.request(`/v1/memories/${encodeURIComponent(id)}?${deps.query()}`).catch(() => null);

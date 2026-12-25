@@ -137,6 +137,13 @@ window.ArkismPages = (ctx) => {
   let sideParts = [], headParts = [];
   const toSide = (...nodes) => { sideParts.push(...nodes); };
   const toHead = (...nodes) => { headParts.push(...nodes); };
+  // A picked row of 에이전트 or 스킬 카테고리. In a narrow window the right column stands below the list (shell.css): bring it into view.
+  function openSide() {
+    render(false);
+    const side = $("#detail");
+    if (side.getBoundingClientRect().top < $("#table").getBoundingClientRect().bottom) return; // beside the list
+    side.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   function sideSec(title, ...nodes) {
     const s = el("section", "v4-side-sec");
     if (title) s.append(el("h3", "", title));
@@ -343,12 +350,12 @@ window.ArkismPages = (ctx) => {
       if (a.custom) top.append(el("span", "tag", "직접 추가"));
       const sub = [arkismOn(a.id) ? "기억" : "", `스킬 ${skillCount(a)}`, hook(a.id)[0] === "off" ? "" : "훅", mcpOn(a.id) ? "MCP" : ""].filter(Boolean).join(" · ");
       info.append(top, el("small", "", sub));
-      info.addEventListener("click", () => { selAgent = e.key; render(false); });
+      info.addEventListener("click", () => { selAgent = e.key; openSide(); });
       const go = el("button", "icon-btn plain ag-chev");
       go.type = "button";
       go.setAttribute("aria-label", `${a.name} 자세히`);
       go.append(icon("caret-right"));
-      go.addEventListener("click", () => { selAgent = e.key; render(false); });
+      go.addEventListener("click", () => { selAgent = e.key; openSide(); });
       if (a.found === false) top.append(el("span", "tag", "설치 안 됨"));
       row.append(logoOf(a), info, agentSwitch(a, on, toggle), go);
       list.append(row);
@@ -447,7 +454,7 @@ window.ArkismPages = (ctx) => {
     top.append(el("strong", "", p.name || p.id), el("span", "tag", p.custom || p.id.startsWith("custom-") ? "직접 추가" : "공급자"));
     const live = models.enabledByProvider().find((x) => x.id === p.id)?.models.length || 0;
     info.append(top, el("small", "", models.usable(p) ? [`키 ${(p.keys || []).length}`, `모델 ${live}개 켜짐`].join(" · ") : "아직 연결 안 됨 · 로그인하거나 키를 넣어요"));
-    const pick = () => { selAgent = e.key; render(false); };
+    const pick = () => { selAgent = e.key; openSide(); };
     info.addEventListener("click", pick);
     const go = el("button", "icon-btn plain ag-chev");
     go.type = "button";
@@ -738,7 +745,7 @@ window.ArkismPages = (ctx) => {
       const name = el("strong", "");
       name.append(icon(cat.icon, "icon dim"), cat.name || "이름 없음");
       row.append(name, el("span", "mono", String(mine.length)), el("span", "cat-rules", ruleSummary(cat)));
-      row.addEventListener("click", () => { open = cat.id; render(false); });
+      row.addEventListener("click", () => { open = cat.id; openSide(); });
       list.append(row);
       if (open === cat.id) toSide(catEditor(cat, i, mine));
     });
@@ -747,7 +754,7 @@ window.ArkismPages = (ctx) => {
       const id = `c${Date.now().toString(36)}`;
       draft.push({ id, name: "새 카테고리", icon: "stack", rules: [["name", ""]] });
       open = id;
-      render(false);
+      openSide();
     });
     const rest = skills.filter((sk) => !categoryOf(sk, draft)).length;
     // AI로 전부 다시 분류 (ai-chat.js): the category persona puts each unsorted skill in one category; each category

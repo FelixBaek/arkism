@@ -151,6 +151,22 @@ test("a one-letter unit stays with the last piece", () => {
   assert.equal(t("개인 · 교훈 · 쓰임 3회"), "Personal · Lesson · Used 3 times"); // not "{0}회" over the whole line
 });
 
+test("after a lone 1 the words are in the singular", () => {
+  const say = (code, text) => makeTranslator(dicts[code]).translate(text);
+  assert.equal(say("en", "1번 참고"), "Referenced 1 time");
+  assert.equal(say("en", "12번 참고"), "Referenced 12 times");
+  assert.equal(say("en", "작업 규칙 · 1일 전"), "Work rule · 1 day ago");
+  assert.equal(say("en", "기억 1개"), "1 memory");
+  assert.equal(say("de", "기억 1개"), "1 Erinnerung");
+  assert.equal(say("es", "1번 참고"), "Consultado 1 vez");
+  assert.equal(say("fr", "기억 1개"), "1 souvenir");
+  assert.equal(say("pt", "1일 전"), "há 1 dia");
+  // only the words right after the number, as far as the list knows them: "1 of these skills" stays
+  const { translate } = makeTranslator({ strings: {}, patterns: { "이 스킬들 중 {0}개": "{0} of these skills", "새 스킬 {0}개": "{0} new skills" }, one: { new: "new", skills: "skill" } });
+  assert.equal(translate("이 스킬들 중 1개"), "1 of these skills");
+  assert.equal(translate("새 스킬 1개"), "1 new skill");
+});
+
 test("a line of joined labels is read label by label", () => {
   const dict = {
     strings: { "사실": "Fakt", "작업 규칙": "Arbeitsregel", "사용자 말": "Ihre Worte" },

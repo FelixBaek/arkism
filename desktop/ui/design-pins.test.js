@@ -60,6 +60,32 @@ test("on a phone the space rows of 기억 설정 and the category names keep a r
   assert.match(rule(phone("v5.css"), ".mem-pops > .mem-pop"), /position: static/);
 });
 
+test("on a phone a menu column is never narrower than its name (Einstellungen and Configurações were cut off at the edge)", () => {
+  const phone = css("shell.css").split("@media (max-width: 760px) {").slice(1).join("\n");
+  assert.match(rule(phone, ":root.rail-collapsed .app"), /repeat\(2, 1fr\)/);
+  assert.match(rule(phone, ":root.rail-collapsed .sidebar .rail-settings"), /min-width: max-content/);
+  assert.match(rule(phone, ":root.rail-collapsed .sidebar .nav"), /repeat\(4, 1fr\)/);
+});
+
+test("on a phone a connected service keeps its name on one line, and its state is not stretched beside it", () => {
+  const phone = css("v4-settings.css").split("@media (max-width: 760px) {").slice(1).join("\n");
+  assert.match(rule(phone, ".v4-set-connect .setting .pg-actions"), /align-items: center/);
+  assert.match(rule(phone, ".v4-set-connect .setting .pg-actions > strong"), /white-space: nowrap/);
+});
+
+test("in a narrow window 설정 scrolls as one column, and still the save bar of 스킬 카테고리 and every message stay in sight", () => {
+  assert.match(css("v4-settings.css"), /@media \(max-width: 1180px\) \{\s+\.v4-set-categories \.pg-save \{ position: fixed; z-index: 6/, "above the detail, which has 5");
+  assert.match(css("app.css"), /@media \(max-width: 1180px\) \{\s+[^{}]*\.app\.keep-detail:not\(\.home-mode\) \.panel-main > \.notice \{ position: fixed/);
+});
+
+test("in the light theme red text reads on white and on its own tint: at least 4.5:1", () => {
+  const [all, light] = [css("tokens.css"), css("tokens.css").split("Color · Light")[1]];
+  assert.equal(light.match(/--status-danger: var\(--red-600\)/g)?.length, 2, "for the theme picked here and for the system's");
+  const hex = (name) => all.match(new RegExp(`--${name}: #([0-9a-f]{6})`))[1];
+  const lum = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const ground of ["ffffff", hex("red-100")]) assert.ok((lum(ground) + 0.05) / (lum(hex("red-600")) + 0.05) >= 4.5, ground);
+});
+
 test("the way back to 기억 stays on every 모아보기 tab, and no button is left without the app's style", () => {
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);

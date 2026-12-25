@@ -167,6 +167,19 @@ test("an empty main list explains why and kinds show no numbers on an older serv
   env.deps.memory.memTab = "digests"; api.renderMemories(); assert.ok(env.log.includes("digests"));
 });
 
+test("a past day without memories says so and leads back to now; it is not a fresh install", async () => {
+  const env = setup({ savedFromName: (k) => k }); const api = await list(env), { deps, h } = env, table = () => h.$("#table").textContent;
+  Object.assign(deps.memory, { validAt: "2026-09-15", validAsOf: now, repo: "o/r", savedFrom: "codex" }); // a past day is read without these two
+  api.renderMemories();
+  assert.match(table(), /고른 날에는 맞던 기억이 없어요/); assert.doesNotMatch(table(), /아직 기억이 없어요|검색과 맞는/);
+  assert.equal(h.$("#stats").textContent, "", "no line about the content of that day");
+  dom.buttons(h.$("#table"), "지금 기억 보기")[0].click();
+  assert.deepEqual([deps.memory.validAt, deps.memory.validAsOf, env.log.at(-1)], ["", "", "render:false"]);
+  api.renderMemories(); assert.match(table(), /검색과 맞는 기억이 없어요/, "now the repository counts again");
+  env.snap("memories").items = [{ id: "a", text: "a", created_at: old }]; deps.memory.validAt = "2026-09-15";
+  api.renderMemories(); assert.match(h.$("#stats").textContent, /고른 날 맞던 내용이에요/);
+});
+
 test("memory tabs show an empty search only after the last page succeeds", async () => {
   const env = setup(); const api = await list(env);
   for (const [tab, none] of [["active", "검색과 맞는 기억이 없어요"], ["removed", "검색과 맞는 기억이 없어요"], ["archived", "검색과 맞는 기억이 없어요"], ["idle", "확인할 기억이 없어요"]]) {
