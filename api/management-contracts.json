@@ -554,7 +554,7 @@
           "default": 60
         }
       },
-      "description": "Counts by runtime across agents for the workspace/project/user. Repositories without persisted trace events return an empty list."
+      "description": "Uses by runtime across agents for the workspace/project/user: the runs agents reported plus the ones in the agents' own session logs (`logged`, matched by the skill's name or folder name; a log does not say how a run ended, so it adds nothing to `failures`). A skill last used before the window has count 0; a skill without any record is not listed. Logged and older uses can be five minutes old. Repositories without persisted trace events return an empty list."
     },
     {
       "method": "get",

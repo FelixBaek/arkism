@@ -45,6 +45,17 @@ type AgentToolEntry struct {
 	Contents []PluginItem    `json:"contents,omitempty"`
 }
 
+// AgentServerCheck is the host's last try to reach one of Servers. A server without a row was not
+// checked: the host starts the programs itself and asks Claude Code about addresses, nothing else.
+type AgentServerCheck struct {
+	Name string    `json:"name"`
+	OK   bool      `json:"ok"`
+	At   time.Time `json:"at"`
+	// Reason is why it did not answer: not_found, not_allowed, stopped, refused, timeout or unreachable.
+	// The app puts the code into words and has a plain sentence for one it does not know.
+	Reason string `json:"reason,omitempty"`
+}
+
 // AgentTool is one tool an MCP server lists; Risky when it changes or sends something
 // (the server's destructive hint, or a write-like name when it gives none).
 type AgentTool struct {
@@ -118,7 +129,7 @@ type AgentInfo struct {
 type AgentToolRequest struct {
 	ID        string   `json:"id"`
 	Agent     string   `json:"agent"`
-	Kind      string   `json:"kind"` // mcp | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
+	Kind      string   `json:"kind"` // mcp | mcp_restart | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
 	SkillsDir string   `json:"skills_dir,omitempty"`
 	ChatsDir  string   `json:"chats_dir,omitempty"`
 	Command   []string `json:"command,omitempty"` // mcp_add over stdio: program then arguments
@@ -172,6 +183,7 @@ type SkillInstallReceipt struct {
 
 type AgentTools struct {
 	SkillInstallReceipts []SkillInstallReceipt `json:"skill_install_receipts"`
+	ServerChecks         []AgentServerCheck    `json:"server_checks"` // always present: a host reports the checks only to a server that keeps them
 	CollectedAt          *time.Time            `json:"collected_at,omitempty"`
 	Servers              []AgentToolEntry      `json:"servers"`
 	Plugins              []AgentToolEntry      `json:"plugins"`
@@ -290,6 +302,7 @@ type AgentToolResult struct {
 
 type AgentToolsReport struct {
 	SkillInstallReceipts *[]SkillInstallReceipt `json:"skill_install_receipts,omitempty"`
+	ServerChecks         []AgentServerCheck     `json:"server_checks,omitempty"` // of the servers in this report
 	Scope                Scope                  `json:"scope"`
 	Servers              []AgentToolEntry       `json:"servers"`
 	Plugins              []AgentToolEntry       `json:"plugins"`
@@ -449,6 +462,18 @@ func validToolCalls(c *AgentToolCalls) bool {
 	}
 	for _, call := range c.Recent {
 		if !validRunLabel(call.Tool, 128) {
+			return false
+		}
+	}
+	return true
+}
+
+func validServerChecks(list []AgentServerCheck) bool {
+	if len(list) > 200 {
+		return false
+	}
+	for _, c := range list {
+		if !validRunLabel(c.Name, 128) || c.At.IsZero() || c.Reason != "" && (c.OK || !agentIDRe.MatchString(c.Reason)) {
 			return false
 		}
 	}
@@ -744,6 +769,9 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 			t.Requests = t.Requests[over:]
 		}
 	}, func(ctx context.Context, tx Tx) error {
+		if in.Kind == "mcp_restart" {
+			return nil // nothing is switched on or off
+		}
 		// Only the newest 50 requests are kept; the count of every switch outlives them.
 		kind := map[bool]string{true: "agent_tool_on", false: "agent_tool_off"}[in.Enabled]
 		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
@@ -759,7 +787,7 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 // knownMCPServer refuses an MCP on/off switch for a server the host never
 // reported for that agent; before the first report nothing is known, so it passes.
 func (s *Service) knownMCPServer(ctx context.Context, in AgentToolSwitch) error {
-	if in.Kind != "mcp" {
+	if in.Kind != "mcp" && in.Kind != "mcp_restart" {
 		return nil
 	}
 	r, err := agentToolsDoc(ctx, s.Repo, in.Scope)
@@ -785,8 +813,15 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 		return invalidf("secrets: only an mcp_add switch takes these")
 	}
 	switch in.Kind {
-	case "mcp", "plugin", "plugin_remove", "mcp_login":
-		return validNamedSwitch(in)
+	case "mcp", "mcp_restart", "plugin", "plugin_remove", "mcp_login": // mcp_restart: out of the agent's config and back in one step
+		switch {
+		case !slices.Contains(agentToolAgents, in.Agent):
+			return invalidf("agent: use one of %s", strings.Join(agentToolAgents, ", "))
+		case !validRunLabel(in.Name, 128):
+			return invalidf("name: needs 1 to 128 printable characters")
+		case switchHasExtras(in):
+			return invalidf("skills_dir, chats_dir, command, url: a %s switch takes none of these", in.Kind)
+		}
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
 	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; its key only in secrets
@@ -880,7 +915,7 @@ func validAgentToolsReport(in AgentToolsReport) bool {
 	if !validScope(in.Scope) || !validAgentToolEntries(in.Servers, false) || !validAgentToolEntries(in.Plugins, true) || len(in.Results) > agentToolRequestsKept || len(in.SkillCheckTools) > 120 {
 		return false
 	}
-	if !validAgentToolsSections(in) {
+	if !validAgentToolsSections(in) || !validServerChecks(in.ServerChecks) {
 		return false
 	}
 	if !validMemoryUse(in.MemoryUse) || !validMemoryUse(in.MemoryUse30) || !validAnalysisRun(in.AnalysisRun) || !validExtractor(in.Extractor) {
@@ -945,7 +980,7 @@ func (s *Service) ReportAgentTools(ctx context.Context, token string, in AgentTo
 		return Record{}, err
 	}
 	return s.updateAgentTools(ctx, in.Scope, func(t *AgentTools, now time.Time) {
-		t.Servers, t.Plugins, t.CollectedAt = in.Servers, in.Plugins, &now
+		t.Servers, t.ServerChecks, t.Plugins, t.CollectedAt = in.Servers, in.ServerChecks, in.Plugins, &now
 		if in.SkillChecks != nil {
 			t.SkillChecks, t.SkillCheckTools = *in.SkillChecks, in.SkillCheckTools
 		}

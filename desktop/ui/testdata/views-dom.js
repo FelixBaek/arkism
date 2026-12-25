@@ -136,7 +136,7 @@ function house(doc) {
   const $ = sel => doc.querySelector(sel);
   const section = (title, aside) => { const s = el("section", "section"); const h = el("h3", "", title); if (aside) h.append(el("small", "", aside)); s.append(h); return s; };
   const switchButton = (on, label, onClick) => { const b = el("button", "switch"); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", label); b.append(el("i")); b.addEventListener("click", onClick); return b; };
-  return { el, button, $, section, switchButton, raw: n => n, icon: name => el("i", "icon", name), tr: t => t };
+  return { el, button, $, section, switchButton, raw: n => { n.setAttribute("data-no-i18n", ""); return n; }, icon: name => el("i", "icon", name), tr: t => t };
 }
 
 // A stand-in for the 개선하기 page's right panel (skillViews.mjs improveMain): box, extra card slot and its helpers.

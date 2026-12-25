@@ -68,8 +68,9 @@ var (
 	loginCLIs = map[string]func() string{"claude_code": func() string { return claudeBin }, "codex": func() string { return codexBin }}
 )
 
-func stashPath() string    { return filepath.Join(agentsState, "agent-stash.json") }
-func registryPath() string { return filepath.Join(agentsState, "agents.json") }
+func stashPath() string      { return filepath.Join(agentsState, "agent-stash.json") }
+func registryPath() string   { return filepath.Join(agentsState, "agents.json") }
+func claudeAuthPath() string { return filepath.Join(agentsState, "claude-auth.json") }
 
 // runAgentCLI runs an agent CLI; a failure carries the CLI's last output line.
 func runAgentCLI(timeout time.Duration, args ...string) (string, error) {
@@ -276,26 +277,47 @@ func claudeSignedIn(name string) bool {
 	return false
 }
 
+const (
+	claudeConnected = "connected"
+	claudeFailed    = "failed"
+	claudeAnswerAge = 1800 // seconds; an older answer is from before a sign-in or from a removed server
+)
+
+// claudeConnection is what "claude mcp get" says about the connection on its Status line; "" when it says nothing.
+func claudeConnection(out string) string {
+	for _, line := range splitLines(out) {
+		status, found := strings.CutPrefix(strings.TrimSpace(line), "Status:")
+		switch {
+		case !found:
+		case strings.Contains(status, "Failed to connect"), strings.Contains(status, "Connection error"):
+			return claudeFailed
+		case strings.Contains(status, "Connected"):
+			return claudeConnected
+		}
+	}
+	return ""
+}
+
 // claudeNeedsLogin asks Claude itself about an http server it has no token for (cached 10 minutes).
 var claudeNeedsLogin = func(name string, d map[string]any) bool {
 	if isStdio(d) || claudeSignedIn(name) {
 		return false
 	}
-	cacheFile := filepath.Join(agentsState, "claude-auth.json")
+	cacheFile := claudeAuthPath()
 	cache, _ := readJSONMap(cacheFile)
 	if cache == nil {
 		cache = map[string]any{}
 	}
 	hit := asList(cache[name])
-	if len(hit) == 2 && nowFloat()-numFloat(hit[0]) < 600 {
+	if len(hit) >= 2 && nowFloat()-numFloat(hit[0]) < 600 {
 		return truthy(hit[1])
 	}
 	out, err := agentRun(40*time.Second, claudeBin, "mcp", "get", name)
 	if err != nil {
-		return len(hit) == 2 && truthy(hit[1])
+		return len(hit) >= 2 && truthy(hit[1])
 	}
 	needed := strings.Contains(out, "Needs authentication")
-	cache[name] = []any{nowFloat(), needed}
+	cache[name] = []any{nowFloat(), needed, claudeConnection(out)}
 	if os.MkdirAll(agentsState, 0o700) == nil {
 		_ = os.WriteFile(cacheFile, []byte(host.MustDumps(cache, host.DumpOpts{})), 0o666) // a cache
 	}
@@ -338,7 +360,8 @@ func serverEntry(name string, d map[string]any, claude, codex map[string]any, ot
 	return entry
 }
 
-func inventory(previousPlugins []any) ([]any, []any, error) {
+// inventory is every server any agent has, the last check of those that were asked, and the plugins.
+func inventory(previousPlugins []any) (servers, checks, plugins []any, err error) {
 	claude, codex, stash, others := claudeServers(), codexServers(), loadStash(), fileAgentServers()
 	var srcs []map[string]any
 	for _, a := range mcpFileAgents {
@@ -354,15 +377,16 @@ func inventory(previousPlugins []any) ([]any, []any, error) {
 			defs[k] = v
 		}
 	}
-	servers := []any{}
+	servers = []any{}
 	for _, name := range sortedKeys(defs) {
 		servers = append(servers, serverEntry(name, asMap(defs[name]), claude, codex, others))
 	}
 	// Each server's tools (asked once a day) and today's calls from the transcripts. Only servers
 	// switched on for some agent are started to ask for their tools; switched-off ones stay off.
-	tools, err := serverTools(inventoryLive(defs, claude, codex, others), 1, nil)
+	live := inventoryLive(defs, claude, codex, others)
+	tools, err := serverTools(live, 1, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	calls := toolCalls(time.Time{})
 	for i, s := range servers {
@@ -376,7 +400,7 @@ func inventory(previousPlugins []any) ([]any, []any, error) {
 		}
 		servers[i] = e // Set may grow e past the row stored in servers
 	}
-	return servers, inventoryPlugins(previousPlugins), nil
+	return servers, serverChecks(live, calls), inventoryPlugins(previousPlugins), nil
 }
 
 // inventoryLive is the servers switched on for some agent.
@@ -1077,7 +1101,40 @@ func applyRequest(req, stash map[string]any) error {
 	if !ok {
 		return runtimeError{"이 에이전트는 아직 켜고 끄기를 지원하지 않아요"}
 	}
+	if kind == "mcp_restart" {
+		return restartServer(agent, name, stash)
+	}
+	if enabled {
+		forgetServer(name)
+	}
 	return sw(name, enabled, stash)
+}
+
+// codexFile is Codex's own config, edited as text like Grok's. A restart uses it instead of the Codex CLI,
+// which does not list a whole entry: what it leaves out (a working folder, time limits) would be lost.
+var codexFile = mcpFileAgent{id: "codex", name: "Codex", file: "config.toml", root: func(home string) string {
+	return host.Env("CODEX_HOME", filepath.Join(home, ".codex"))
+}}
+
+// restartServer takes a server out of one agent's config and puts it back as it was, so that an agent that
+// watches the file starts it anew. In between the entry is in the stash: a sync that was stopped halfway
+// finds the request still waiting, and puts the entry back when it runs it again.
+func restartServer(agent, name string, stash map[string]any) error {
+	sw := switches[agent]
+	if agent == "codex" {
+		sw = codexFile.switchMCP
+	}
+	if err := sw(name, false, stash); err != nil {
+		return err
+	}
+	if orMap(stash[agent])[name] == nil {
+		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
+	}
+	forgetServer(name)
+	if err := sw(name, true, stash); err != nil {
+		return runtimeError{"설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: " + err.Error()}
+	}
+	return nil
 }
 
 func syncAgents() error {
@@ -1099,7 +1156,7 @@ func syncAgents() error {
 	if err != nil {
 		return err
 	}
-	servers, plugins, err := inventory(asList(doc["plugins"]))
+	servers, checks, plugins, err := inventory(asList(doc["plugins"]))
 	if err != nil {
 		return err
 	}
@@ -1123,6 +1180,9 @@ func syncAgents() error {
 	updates, err := skillUpdates(dirs, 0) // checked every six hours; between checks the cached list is sent
 	if err != nil {
 		return err
+	}
+	if _, supported := doc["server_checks"]; supported {
+		body.Set("server_checks", checks)
 	}
 	if _, supported := doc["skill_install_receipts"]; supported {
 		body.Set("skill_install_receipts", skillInstallReceipts(dirs))
@@ -1432,7 +1492,7 @@ func agentsLogin(reqID, agent, name string) error {
 		_ = loginStep(reqID, host.Obj{{Key: "status", Value: "failed"}, {Key: "error", Value: runeCut(err.Error(), 300)}}) // the request times out on its own
 	}
 	os.Remove(marker)
-	os.Remove(filepath.Join(agentsState, "claude-auth.json")) // re-check sign-ins now, not in ten minutes
+	os.Remove(claudeAuthPath()) // re-check sign-ins now, not in ten minutes
 	return syncAgents()
 }
 
@@ -1448,9 +1508,9 @@ func agentsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case cmd == "login" && len(args) == 4 && loginCLIs[args[2]] != nil:
 		err = agentsLogin(args[1], args[2], args[3])
 	case cmd == "inventory":
-		var servers, plugins []any
-		if servers, plugins, err = inventory(nil); err == nil {
-			printJSON(stdout, host.Obj{{Key: "servers", Value: servers}, {Key: "plugins", Value: plugins}}, 1)
+		var servers, checks, plugins []any
+		if servers, checks, plugins, err = inventory(nil); err == nil {
+			printJSON(stdout, host.Obj{{Key: "servers", Value: servers}, {Key: "server_checks", Value: checks}, {Key: "plugins", Value: plugins}}, 1)
 		}
 	default:
 		_, _ = io.WriteString(stdout, agentsUsage+"\n")

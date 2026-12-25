@@ -820,7 +820,7 @@ class ArkismClient(BaseClient):
         return self.request("GET", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}", query, None)
 
     def post_v1_crew_assists_by_id_merge_inputs(self, id, body=None):
-        """POST /v1/crew/assists/{id}/merge-inputs — Read the two approved skill documents for a pending merge preview"""
+        """POST /v1/crew/assists/{id}/merge-inputs — Read the approved skill documents that a pending request names (a merge preview or a question about one skill)"""
         return self.request("POST", f"/v1/crew/assists/{urllib.parse.quote(id, safe='')}/merge-inputs", None, body)
 
     def post_v1_crew_assists_by_id_result(self, id, body=None):

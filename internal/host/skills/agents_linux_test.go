@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,11 +15,22 @@ import (
 )
 
 // TestMain lets the test binary stand in for an agent CLI: it prints a sign-in address and waits on its loopback.
+// It also gives the tests a state folder of their own: one that forgets to redirect a path must not reach the
+// state of the Arkism that is installed on this computer.
 func TestMain(m *testing.M) {
 	if os.Getenv("ARKISM_FAKE_LOGIN_CLI") == "1" {
 		os.Exit(fakeLoginCLI())
 	}
-	os.Exit(m.Run())
+	state, err := os.MkdirTemp("", "arkism-skills-test-")
+	if err != nil {
+		panic(err)
+	}
+	host.AgentsState, agentsState, tiState, checksState = state, state, state, state
+	toolsCache, updatesCache = filepath.Join(state, "mcp-tools.json"), filepath.Join(state, "skill-updates.json")
+	checksCache, reviewsCache = filepath.Join(state, "skill-checks.json"), filepath.Join(state, "code-reviews.json")
+	code := m.Run()
+	os.RemoveAll(state)
+	os.Exit(code)
 }
 
 func fakeLoginCLI() int {

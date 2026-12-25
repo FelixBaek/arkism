@@ -40,6 +40,45 @@ func TestAgentToolSwitchesFlowThroughTheHostReport(t *testing.T) {
 	}
 }
 
+// A restart is one request that the host finishes on its own. It stands beside a switch for the same server that
+// still waits, in the order the person asked, and is not counted as switching a tool on.
+func TestServerRestartIsOneRequestOfAPerson(t *testing.T) {
+	f := newFixture(t)
+	notes := AgentToolEntry{Name: "notes", Transport: "stdio", Target: "python3", Agents: map[string]string{"claude_code": "on", "gemini": "on"}}
+	if _, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: []AgentToolEntry{notes}}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(token, agent, kind, name string) (Record, error) {
+		return f.svc.RequestAgentTool(testCtx, token, AgentToolSwitch{Scope: scopeA, Agent: agent, Kind: kind, Name: name, Enabled: true})
+	}
+	if _, err := ask(f.agent, "gemini", "mcp_restart", "notes"); !errors.Is(err, ErrDenied) {
+		t.Fatal("an agent token restarted a server", err)
+	}
+	if _, err := ask(f.human, "gemini", "mcp_restart", "nowhere"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("a server nobody reported was accepted", err)
+	}
+	if _, err := ask(f.human, "gemini", "mcp_restart", "notes"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(decisionsOf(f.repo, "agent_tool_on")); n != 0 {
+		t.Fatal("a restart was counted as switching on", n)
+	}
+	if _, err := ask(f.human, "gemini", "mcp", "notes"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ask(f.human, "gemini", "mcp_restart", "notes") // asked again: the newer one takes the place of the first
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, q := range got.AgentTools.Requests {
+		kinds = append(kinds, q.Kind+" "+q.Status)
+	}
+	if strings.Join(kinds, ", ") != "mcp pending, mcp_restart pending" {
+		t.Fatal(kinds)
+	}
+}
+
 func TestAgentToolReportsRefuseSecretsAndUnknownShapes(t *testing.T) {
 	f := newFixture(t)
 	leak := AgentToolEntry{Name: "slack", Transport: "http", Target: "https://user:hunter2secret@mcp.slack.com/x", Agents: map[string]string{"codex": "on"}}
@@ -281,6 +320,33 @@ func TestInstallReceiptReport(t *testing.T) {
 	got, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, SkillInstallReceipts: &rows})
 	if err != nil || len(got.AgentTools.SkillInstallReceipts) != 0 {
 		t.Fatal("stale receipt", err)
+	}
+}
+
+func TestServerChecksBelongToTheServersOfTheirReport(t *testing.T) {
+	f := newFixture(t)
+	empty, err := f.svc.AgentTools(testCtx, f.human, scopeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(empty)
+	if !strings.Contains(string(raw), `"server_checks"`) {
+		t.Fatal("a host cannot see that this server keeps the checks: " + string(raw))
+	}
+	at := time.Now().UTC().Truncate(time.Second)
+	checks := []AgentServerCheck{{Name: "ci", At: at, Reason: "not_found"}, {Name: "docs", OK: true, At: at}}
+	servers := []AgentToolEntry{{Name: "ci", Transport: "stdio", Target: "ci-mcp", Agents: map[string]string{"claude_code": "on"}}}
+	got, err := f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: servers, ServerChecks: checks})
+	if err != nil || len(got.AgentTools.ServerChecks) != 2 || got.AgentTools.ServerChecks[0] != checks[0] {
+		t.Fatal(got.AgentTools, err)
+	}
+	if got, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, Servers: servers}); err != nil || len(got.AgentTools.ServerChecks) != 0 {
+		t.Fatal("an older check stayed with a newer list", got.AgentTools.ServerChecks, err)
+	}
+	for _, bad := range []AgentServerCheck{{Name: "", At: at}, {Name: "ci"}, {Name: "ci", OK: true, At: at, Reason: "stopped"}, {Name: "ci", At: at, Reason: "Error: key=abc"}} {
+		if _, err = f.svc.ReportAgentTools(testCtx, f.human, AgentToolsReport{Scope: scopeA, ServerChecks: []AgentServerCheck{bad}}); !errors.Is(err, ErrInvalid) {
+			t.Fatal("invalid check accepted", bad, err)
+		}
 	}
 }
 
