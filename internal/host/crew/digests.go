@@ -75,9 +75,7 @@ func digestSchema(fields ...string) string {
 var digestModelFn = digestModel
 
 func digestModel(model, system, schema, input string) (map[string]any, host.Obj, error) {
-	env := osEnv()
-	env["ARKISM_CAPTURE_CHILD"] = "1"
-	return modelAnswer("digest", envList(env), model, system, schema, input)
+	return modelAnswer("digest", model, "", system, schema, input)
 }
 
 func digestMemoriesText(members []any) string {

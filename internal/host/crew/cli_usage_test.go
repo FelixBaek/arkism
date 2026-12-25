@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -34,6 +35,27 @@ func TestFirstModelCallMakesItsFolder(t *testing.T) {
 	}
 }
 
+// A judge picked on another program than Claude Code is asked there.
+func TestModelAnswerAsksThePickedProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	patch(t, &host.ClaudeBin, filepath.Join(t.TempDir(), "no-claude"))
+	exe := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\ncase $1 in conversations|login|--version) exit 0 ;; esac\ncat >/dev/null\n"+
+		`echo '{"event":"result","result":{"status":"SUCCESS","structured_output":{"verdicts":["v"]}}}'`+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARKISM_AGY_BIN", exe)
+	out, usage, err := modelAnswer("judge", "antigravity-x", host.BillingSubscription, "system", mergeSchema, "input")
+	if err != nil || usage != nil || len(list(out["verdicts"])) != 1 {
+		t.Fatal(out, usage, err)
+	}
+	if _, _, err := modelAnswer("judge", "gpt-5.5", host.BillingAPI, "system", mergeSchema, "input"); err == nil || err.Error() != "extractor_no_key" {
+		t.Fatal("a missing key must be said, not billed elsewhere", err)
+	}
+}
+
 func TestCLIUsageFromClaudeJSON(t *testing.T) {
 	v, err := host.Loads(`{"structured_output":{},"usage":{"input_tokens":3,"output_tokens":9},
 		"modelUsage":{"claude-haiku-5":{"inputTokens":10,"outputTokens":1},"claude-sonnet-5-5":{"inputTokens":200,"cacheReadInputTokens":50,"cacheCreationInputTokens":25,"outputTokens":40}}}`)
@@ -47,6 +69,10 @@ func TestCLIUsageFromClaudeJSON(t *testing.T) {
 	v, _ = host.Loads(`{"usage":{"input_tokens":7,"cache_read_input_tokens":3,"output_tokens":5}}`)
 	if u = cliUsage(obj(v), "haiku"); u[0].Value != "haiku" || u[2].Value != int64(10) || u[3].Value != int64(5) {
 		t.Fatalf("usage only: %v", u)
+	}
+	v, _ = host.Loads(`{"usage":{"input_tokens":7,"cache_read_tokens":3,"output_tokens":5,"thinking_tokens":2}}`)
+	if u = cliUsage(obj(v), "antigravity-x"); u[2].Value != int64(10) || u[3].Value != int64(5) {
+		t.Fatalf("Antigravity's names: %v", u)
 	}
 	if u = cliUsage(map[string]any{}, "haiku"); u != nil {
 		t.Fatalf("nothing reported: %v", u)

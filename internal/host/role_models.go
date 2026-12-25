@@ -42,12 +42,12 @@ func RolePick(get func(path string, timeout time.Duration) (map[string]any, erro
 }
 
 // CLIRoleModel is a picked model as `claude -p --model` takes it, or fallback when model is empty or not a model name.
-// A Codex or Gemini model (기억 추출 can run on those CLIs) stays as named.
+// A model of another CLI in Extractors stays as named.
 func CLIRoleModel(model, fallback string) string {
 	if model == "" || model == "basic" || !cliModelRe.MatchString(model) {
 		return fallback
 	}
-	if cli := ModelCLI(model); cli == "codex" || cli == "gemini" {
+	if ExtractorCLI(model) != "claude" {
 		return model
 	}
 	return ClaudeModel(model)
@@ -56,6 +56,11 @@ func CLIRoleModel(model, fallback string) string {
 // RoleModel is the Claude CLI model picked for role and its billing, or fallback (billing "": the CLI as set up).
 func RoleModel(get func(path string, timeout time.Duration) (map[string]any, error), scope map[string]any, role, fallback string) (string, string) {
 	model, _, via := RolePick(get, scope, role)
+	if ModelCLI(model) == "agy" {
+		if _, today := AgyRefused(); today {
+			return fallback, "" // Google keeps Gemini from this computer
+		}
+	}
 	return CLIRoleModel(model, fallback), via
 }
 
@@ -69,10 +74,10 @@ const (
 // (an error when none is stored: never a quiet switch to the subscription), BillingSubscription takes every key out so
 // the CLI's own login answers, "" leaves env as it is. The key travels only in env, never in arguments or logs.
 func BillingEnv(env map[string]string, model, via string) error {
-	if via == "" {
+	row, known := CLIByName(ModelCLI(model))
+	if via == "" || via == BillingSubscription && known && row.KeyEnv == "" { // a CLI that takes no key has only its login
 		return nil
 	}
-	row, _ := CLIByName(ModelCLI(model))
 	if row.KeyEnv == "" {
 		return Crewf("%s는 구독·API 키를 고를 수 없는 모델이에요", model)
 	}
@@ -112,6 +117,9 @@ func RoleEnviron(model, via string) ([]string, error) {
 	env["ARKISM_CAPTURE_CHILD"] = "1"
 	if err := BillingEnv(env, model, via); err != nil {
 		return nil, err
+	}
+	if ModelCLI(model) == "agy" {
+		AgyEnv(env)
 	}
 	return EnvList(env), nil
 }

@@ -2559,7 +2559,7 @@
   },
   {
     "name": "expand_knowledge_graph",
-    "description": "Read how the names in memory relate (`works_with`, `depends_on`, ...). Start from kind `named_entity` and an id from browse_memory `entities`, or the exact name. A memory id does not work here; trace_memory_sources reads one memory. Relations are followed from source to target, and each needs an approved memory you may read as evidence. Paths are data, not automatically inferred facts.",
+    "description": "Read how the names in memory relate (`works_with`, `depends_on`, ...). Start from kind `named_entity` and an id from browse_memory `entities`, or the exact name. A memory id does not work here; trace_memory_sources reads one memory. Relations are followed from either end (`source` and `target` keep the direction), and each needs an approved memory you may read as evidence. Paths are data, not automatically inferred facts.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

@@ -12,12 +12,14 @@ import (
 // attempt runs f and returns the code it failed with, if any.
 func attempt(f func()) (code Code) {
 	defer func() {
-		if r := recover(); r != nil {
-			c, ok := r.(Code)
-			if !ok {
-				panic(r)
-			}
-			code = c
+		switch r := recover().(type) {
+		case nil:
+		case Code:
+			code = r
+		case refusal:
+			code = r.code
+		default:
+			panic(r)
 		}
 	}()
 	f()

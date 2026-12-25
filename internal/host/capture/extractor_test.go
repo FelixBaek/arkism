@@ -13,13 +13,18 @@ import (
 )
 
 func TestExtractorCLIByModel(t *testing.T) {
-	for model, want := range map[string]string{"haiku": "claude", "claude-sonnet-4-5": "claude", "codex": "codex", "gpt-5.6-luna": "codex", "gemini": "gemini", "gemini-3-flash": "gemini", "grok-4": "claude"} {
+	const agyModel = "antigravity-gemini-3.8-flash-low"
+	for model, want := range map[string]string{"haiku": "claude", "claude-sonnet-4-5": "claude", "codex": "codex", "gpt-5.6-luna": "codex", "gemini": "gemini", "gemini-3-flash": "gemini", "grok-4": "claude",
+		agyModel: "agy", "antigravity-claude-sonnet-5-5": "agy"} {
 		if got := extractorCLI(model); got != want {
 			t.Errorf("extractorCLI(%q) = %q, want %q", model, got, want)
 		}
 	}
 	if host.CLIRoleModel("gpt-5.6-luna", "haiku") != "gpt-5.6-luna" || host.CLIRoleModel("gemini-3-flash", "haiku") != "gemini-3-flash" || host.CLIRoleModel("opus 5.5", "haiku") != "claude-opus-5-5" {
 		t.Fatal("a picked Codex or Gemini model must reach its CLI as named")
+	}
+	if host.CLIRoleModel(agyModel, "haiku") != agyModel || claudeName(agyModel) != agyModel || LLMBudgetReason(agyModel) != "" {
+		t.Fatal("an Antigravity model keeps its name and does not wait for Claude's limits")
 	}
 	if claudeName("codex") != "codex" || claudeName("haiku") != "claude-haiku" {
 		t.Fatal("generator name")
@@ -154,6 +159,7 @@ func TestExtractorDefaultPicksTheSignedInCLI(t *testing.T) {
 	codex := fakeCLI(t, "codex", "exit 0\n")
 	t.Setenv("ARKISM_CODEX_BIN", filepath.Join(codex, "codex"))
 	t.Setenv("ARKISM_GEMINI_BIN", filepath.Join(home, "no-gemini"))
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(home, "no-agy"))
 	if got := extractorDefault(); got != "haiku" { // codex installed but not signed in: nothing is ready
 		t.Fatalf("no login: %q", got)
 	}
@@ -176,5 +182,53 @@ func TestExtractorDefaultPicksTheSignedInCLI(t *testing.T) {
 	}
 	if state, _ := st.Get("state"); state != "ready" {
 		t.Fatal(st)
+	}
+}
+
+// Antigravity's sign-in file stays behind after a sign-out: only the program's own answer counts.
+func TestExtractorStateAsksAntigravity(t *testing.T) {
+	home := t.TempDir()
+	oldHome, oldState := host.Home, host.AgentsState
+	t.Cleanup(func() { host.Home, host.AgentsState = oldHome, oldState })
+	host.Home, host.AgentsState = home, filepath.Join(home, "state")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(home, "no-agy"))
+	if got := extractorState("agy"); got != "missing" {
+		t.Fatal(got)
+	}
+	dir := fakeCLI(t, "agy", `[ "$1" = login ] && [ ! -e "$0.in" ] && exit 1; exit 0`+"\n")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(dir, "agy"))
+	token := filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified")
+	if err := os.MkdirAll(filepath.Dir(token), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(token, []byte("left over"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := extractorState("agy"); got != "login_needed" {
+		t.Fatal(got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agy.in"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	host.ForgetAgySignIn()
+	if got := extractorState("agy"); got != "ready" {
+		t.Fatal(got)
+	}
+	// Signed in or not, it never runs by itself: only a person gives it their conversations.
+	oldClaude := host.ClaudeBin
+	t.Cleanup(func() { host.ClaudeBin = oldClaude })
+	host.ClaudeBin = filepath.Join(home, "no-claude")
+	for _, k := range []string{"OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("ARKISM_CODEX_BIN", filepath.Join(home, "no-codex"))
+	gemini := filepath.Join(fakeCLI(t, "gemini", "exit 0\n"), "gemini")
+	t.Setenv("ARKISM_GEMINI_BIN", gemini)
+	if got := extractorDefault(); got != "haiku" {
+		t.Fatal(got)
+	}
+	t.Setenv("GEMINI_API_KEY", "synthetic")
+	if got := extractorDefault(); got != "gemini" {
+		t.Fatal(got)
 	}
 }

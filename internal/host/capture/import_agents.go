@@ -9,15 +9,18 @@ package capture
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -51,7 +54,16 @@ type importStatement struct {
 	Kind    string
 	Repo    string
 	Label   string
+	Line    int // where it starts in the file; 0 for a file that is one memory
 	At      time.Time
+}
+
+// place is where a person finds the statement: the file, from the home folder on, and the line.
+func (s importStatement) place() string {
+	if s.Line == 0 {
+		return s.Label
+	}
+	return s.Label + ":" + strconv.Itoa(s.Line)
 }
 
 type importReport struct {
@@ -66,6 +78,9 @@ type importSent struct {
 	Candidates int `json:"candidates"`
 	Duplicates int `json:"duplicates"`
 	Failed     int `json:"failed"`
+	// FailedByReason has the places of the failed statements under the server's reason for each,
+	// "no_answer" when it gave none. A later run sends them again.
+	FailedByReason map[string][]string `json:"failed_by_reason,omitempty"`
 }
 
 // importKinds maps a Claude auto-memory frontmatter type to an Arkism kind.
@@ -89,10 +104,10 @@ func importAgentsMain(args []string, stdout io.Writer) error {
 	return importPrint(stdout, res)
 }
 
+// importPrint writes one line: the desktop app reads the last line that starts with "{".
 func importPrint(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	enc.SetIndent("", " ")
 	return enc.Encode(v)
 }
 
@@ -236,13 +251,20 @@ func importManaged(level int, title string) bool {
 	return false
 }
 
+// importChunk is a finished statement, heading context already prefixed, and its first line.
+type importChunk struct {
+	text string
+	line int
+}
+
 // importSplit cuts one file into statements: bullets and paragraphs under their nearest heading.
 // A Claude auto-memory file is one memory, so its body stays whole when it fits.
 func importSplit(src importSource, text string, skip map[string]int) []importStatement {
 	text = strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n")
-	text, kind, name := importMeta(src, text)
+	body, kind, name := importMeta(src, text)
+	n := strings.Count(text[:len(text)-len(body)], "\n") // number of the line being read
 	var (
-		chunks  []string // finished statements, heading context already prefixed
+		chunks  []importChunk
 		heading string
 		cur     []string
 		fence   string
@@ -254,18 +276,19 @@ func importSplit(src importSource, text string, skip map[string]int) []importSta
 		if len(cur) == 0 {
 			return
 		}
-		s := strings.Join(cur, " ")
+		s, start := strings.Join(cur, " "), n-len(cur)
 		cur = nil
 		if s = importClean(s, skip); s != "" {
 			if heading != "" {
 				s = heading + ": " + s
 			}
-			chunks = append(chunks, s)
+			chunks = append(chunks, importChunk{s, start})
 		}
 	}
-	sc := bufio.NewScanner(strings.NewReader(text))
+	sc := bufio.NewScanner(strings.NewReader(body))
 	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
 	for sc.Scan() {
+		n++
 		line := sc.Text()
 		if fence != "" {
 			if strings.HasPrefix(strings.TrimSpace(line), fence) {
@@ -330,6 +353,7 @@ func importSplit(src importSource, text string, skip map[string]int) []importSta
 		}
 		cur = append(cur, trim)
 	}
+	n++
 	flush() // an unclosed fence hides the rest of the file, as a renderer would
 	return importStatements(src, kind, name, chunks, whole)
 }
@@ -353,16 +377,17 @@ func importBreak(line, trim string) bool {
 }
 
 // importStatements turns the split chunks into statements; an auto-memory body that fits stays one.
-func importStatements(src importSource, kind, name string, chunks, whole []string) []importStatement {
+func importStatements(src importSource, kind, name string, chunks []importChunk, whole []string) []importStatement {
 	if src.auto {
 		body := strings.TrimSpace(strings.Join(whole, "\n"))
 		if body != "" && utf8.RuneCountInString(body) <= importMaxChars && importClean(body, map[string]int{}) != "" {
-			chunks = []string{importTidy(body)}
+			chunks = []importChunk{{text: importTidy(body)}}
 		}
 	}
 	subject := importSubject(src, name)
 	out := make([]importStatement, 0, len(chunks))
-	for _, c := range chunks {
+	for _, chunk := range chunks {
+		c := chunk.text
 		if name != "" && src.auto {
 			c = name + ": " + c
 		}
@@ -371,7 +396,7 @@ func importStatements(src importSource, kind, name string, chunks, whole []strin
 		if kind == "user" {
 			repo = ""
 		}
-		out = append(out, importStatement{ID: importID(src.label, c), Origin: src.origin, Subject: subject, Text: c, Kind: kind, Repo: repo, Label: src.label})
+		out = append(out, importStatement{ID: importID(src.label, c), Origin: src.origin, Subject: subject, Text: c, Kind: kind, Repo: repo, Label: src.label, Line: chunk.line})
 	}
 	return out
 }
@@ -625,7 +650,13 @@ func importEventID(batch []importStatement) string {
 }
 
 func importSend(stmts []importStatement, alreadySent int) importSent {
-	res := importSent{Duplicates: alreadySent}
+	res := importSent{Duplicates: alreadySent, FailedByReason: map[string][]string{}}
+	fail := func(reason string, stmts ...importStatement) {
+		for _, s := range stmts {
+			res.Failed++
+			res.FailedByReason[reason] = append(res.FailedByReason[reason], s.place())
+		}
+	}
 	trace := "agent-import-" + time.Now().UTC().Format("20060102T150405Z")
 	gen := host.Obj{{Key: "model", Value: "rule-based"}, {Key: "prompt_version", Value: "agent-import-split-v1"},
 		{Key: "pipeline_version", Value: "agent-memory-import-v1"}}
@@ -650,7 +681,7 @@ func importSend(stmts []importStatement, alreadySent int) importSent {
 		reply, err := capPost("/v1/capture", payload, 60*time.Second)
 		items := listOf(reply["items"])
 		if err != nil || len(items) != len(batch) {
-			res.Failed += len(batch)
+			fail(importRefusal(err), batch...)
 			metric(kv("event", "agent_import_failure"), kv("origin", batch[0].Origin), kv("error", fmt.Sprint(err)))
 			continue
 		}
@@ -659,6 +690,7 @@ func importSend(stmts []importStatement, alreadySent int) importSent {
 		for i, v := range items {
 			item, _ := v.(map[string]any)
 			status, _ := item["status"].(string)
+			reason, _ := item["reason"].(string)
 			metric(kv("event", "agent_import"), kv("status", status), kv("reason", item["reason"]), kv("candidate_id", item["candidate_id"]))
 			switch status {
 			case "candidate", "accepted":
@@ -668,7 +700,7 @@ func importSend(stmts []importStatement, alreadySent int) importSent {
 				res.Duplicates++
 				done = append(done, batch[i].ID)
 			default: // rejected: a transient one is retried by the next run
-				res.Failed++
+				fail(cmp.Or(reason, "rejected"), batch[i])
 			}
 		}
 		if err := importLedgerAdd(done); err != nil {
@@ -676,6 +708,16 @@ func importSend(stmts []importStatement, alreadySent int) importSent {
 		}
 	}
 	return res
+}
+
+// importRefusal is the server's code for a batch it refused as a whole, "no_answer" when it gave none.
+func importRefusal(err error) string {
+	var refused *host.HTTPError
+	var answer struct{ Code string }
+	if errors.As(err, &refused) && json.Unmarshal(refused.Body, &answer) == nil && answer.Code != "" {
+		return answer.Code
+	}
+	return "no_answer"
 }
 
 // importReasonPath keeps the reason under the server's 500-byte limit.

@@ -14,7 +14,7 @@ import (
 
 // 설정 › 역할별 모델: the owner picks, per scope, what each background role runs. memoryd applies its own roles
 // (route_judge, skill_judge, skill_candidates) on each request; the host reads the rest from GET /v1/providers
-// (extract, reflect, skill_summary through the Claude CLI; skill_scan as engines to skip). A role without a pick,
+// (extract, reflect, skill_summary through an agent CLI; skill_scan as engines to skip). A role without a pick,
 // or whose pick cannot run, uses the server default. The embedder is one per server, so it is shown, not picked.
 
 // ProviderRole is the owner's pick for one role.
@@ -41,8 +41,8 @@ var (
 	// Engines memoryd can be told to use per role ("fixed" is the rules / fixed model, no engine).
 	roleEngines = map[string][]string{"route_judge": {"fixed", "clef", "jev", "chat"}, "skill_judge": {"fixed", "clef", "jev", "codex"}}
 	scanEngines = []string{"spector", "evaluator", "cisco"}
-	// The host runs these through the Claude CLI, so only Anthropic models are accepted; extract also runs
-	// on the other CLIs in host.Extractors (extractProviders).
+	// The host runs these through an agent CLI: extract and reflect on any in host.Extractors (extractProviders),
+	// skill_summary on Claude's, so that one takes only Anthropic models.
 	cliRoles       = []string{"extract", "reflect", "skill_summary"}
 	roleDefaultRe  = regexp.MustCompile(`^[A-Za-z0-9._:/ ,-]{0,120}$`)
 	maxSkillPicked = 8
@@ -58,13 +58,14 @@ func validRoleModel(in ProviderRoleModel) bool {
 	return len(in.Off) == 0 && validRolePick(in) && (in.Via == "" || slices.Contains(cliRoles, in.Role) && validVia(in.Provider, in.Model, in.Via))
 }
 
-// validVia: a billing goes with a model of a provider whose CLI can run on its login or on a stored key.
+// validVia: a billing goes with a model of a provider whose CLI can run on its login or on a stored key; a CLI that
+// takes no key (Antigravity's) has only its login.
 func validVia(provider, model, via string) bool {
 	if via != host.BillingSubscription && via != host.BillingAPI {
 		return false
 	}
 	row, ok := host.CLIByName(host.ModelCLI(model))
-	return ok && row.KeyEnv != "" && row.Provider == provider
+	return ok && row.Provider == provider && (row.KeyEnv != "" || via == host.BillingSubscription)
 }
 
 // validScanOff: known engines, each once.
@@ -94,31 +95,29 @@ func validRolePick(in ProviderRoleModel) bool {
 		if !providerModelRe.MatchString(in.Model) {
 			return false
 		}
-		if in.Role == "extract" && in.Provider != "anthropic" {
-			cli := extractCLI(in.Provider)
-			return cli != "" && host.ModelCLI(in.Model) == cli // the host picks the CLI by the model's name
-		}
-		return in.Provider == "anthropic"
+		return in.Provider == "anthropic" || in.Role != "skill_summary" && extractorRuns(in.Provider, in.Model)
 	}
 	return false
 }
 
-// extractCLI is the 기억 추출 CLI of provider, or "".
-func extractCLI(provider string) string {
+// extractorRuns reports whether one of host.Extractors runs provider's model: the host picks the CLI by the model's name.
+func extractorRuns(provider, model string) bool {
+	cli, _ := host.CLIByName(host.ModelCLI(model))
 	for _, e := range host.Extractors {
-		if c, _ := host.CLIByName(e.CLI); c.Provider == provider {
-			return e.CLI
+		if e.CLI == cli.Name {
+			return cli.Provider == provider
 		}
 	}
-	return ""
+	return false
 }
 
-// extractProviders are the providers whose models 기억 추출 can run (role_options.extract).
+// extractProviders are the providers whose models 기억 추출 and 반성·검토 can run (role_options.extract, .reflect).
 func extractProviders() []string {
 	out := []string{}
 	for _, e := range host.Extractors {
-		c, _ := host.CLIByName(e.CLI)
-		out = append(out, c.Provider)
+		if c, _ := host.CLIByName(e.CLI); !slices.Contains(out, c.Provider) {
+			out = append(out, c.Provider)
+		}
 	}
 	return out
 }
@@ -251,7 +250,7 @@ func (s *Service) addRoleDefaults(p *Providers) {
 	if s.Embedder != nil {
 		defaults["embed"] = s.Embedder.Space()
 	}
-	options := map[string][]string{"embed": {defaults["embed"]}, "extract": extractProviders()}
+	options := map[string][]string{"embed": {defaults["embed"]}, "extract": extractProviders(), "reflect": extractProviders()}
 	for role, all := range roleEngines {
 		have := []string{"fixed"}
 		for _, k := range all[1:] {

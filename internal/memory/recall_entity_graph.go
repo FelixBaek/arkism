@@ -80,15 +80,17 @@ func (s *Service) relatedEntities(ctx context.Context, kg knowledgeGraphStore, s
 		}
 	}
 	for _, id := range entities {
-		edges, err := kg.KnowledgeRelations(ctx, scope, GraphEntity{Kind: namedEntityKind, ID: id}, knowledgeScanMax)
+		node := GraphEntity{Kind: namedEntityKind, ID: id}
+		edges, err := kg.KnowledgeRelations(ctx, scope, node, knowledgeScanMax)
 		if err != nil {
 			return nil, err
 		}
 		for _, e := range edges {
-			if e.Target.Kind != namedEntityKind || !seed[id] && !seed[e.Target.ID] || !relationValidAt(e, now) || !s.relationEvidenceActive(ctx, scope, e) {
+			other := e.otherEnd(node)
+			if other.Kind != namedEntityKind || !seed[id] && !seed[other.ID] || !relationValidAt(e, now) || !s.relationEvidenceActive(ctx, scope, e) {
 				continue
 			}
-			note(e.Target.ID, relationWeight(e))
+			note(other.ID, relationWeight(e))
 			note(id, relationWeight(e))
 		}
 	}

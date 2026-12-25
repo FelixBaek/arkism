@@ -100,15 +100,9 @@ func detachedDrainCommand(state string) *exec.Cmd {
 var llm = func(system, user, model string, timeout time.Duration, schema, key string) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	run := claudeJSON
-	switch extractorCLI(model) {
-	case "codex":
-		run = codexJSON
-	case "gemini":
-		run = geminiJSON
-	}
-	if strings.HasPrefix(model, reviewAPIPrefix) {
-		run = apiJSON // ARKISM_REVIEW_PROVIDER=openai-compatible (review_provider.go)
+	run := apiJSON // ARKISM_REVIEW_PROVIDER=openai-compatible (review_provider.go)
+	if !apiModel(model) {
+		run = cliRunner(model)
 	}
 	out, err := run(ctx, system, user, model, schema)
 	if ctx.Err() != nil {
@@ -123,13 +117,49 @@ var llm = func(system, user, model string, timeout time.Duration, schema, key st
 	return or(out[key], []any{}), nil
 }
 
-// runExtractor runs one headless model call; its failures are codes the app can explain (기억 추출 상태).
-// model's billing is the one picked with it in 설정 › 역할별 모델 (modelVia); a picked API key that is not stored stops
-// the run with extractor_no_key instead of billing the subscription.
-func runExtractor(ctx context.Context, model string, argv []string, stdin string) ([]byte, error) {
-	env, err := host.RoleEnviron(model, modelVia[model])
+// cliRunner is the way to ask model's CLI for one answer that follows a schema.
+func cliRunner(model string) func(ctx context.Context, system, user, model, schema string) (map[string]any, error) {
+	switch extractorCLI(model) {
+	case "codex":
+		return codexJSON
+	case "gemini":
+		return geminiJSON
+	case "agy":
+		return agyJSON
+	}
+	return claudeJSON
+}
+
+// RoleAnswer is one answer of a picked model for a role that runs outside this package, billed as via.
+func RoleAnswer(ctx context.Context, system, user, model, via, schema string) (map[string]any, error) {
+	if err := os.MkdirAll(capState, 0o700); err != nil {
+		return nil, err
+	}
+	return cliRunner(model)(context.WithValue(ctx, billedAs{}, via), system, user, model, schema)
+}
+
+// billedAs carries RoleAnswer's billing; without it a model is billed as it was picked for this package's roles (modelVia).
+type billedAs struct{}
+
+// roleEnviron is the environment of a model call. A picked API key that is not stored stops the run with
+// extractor_no_key instead of billing the subscription.
+func roleEnviron(ctx context.Context, model string) ([]string, error) {
+	via, given := ctx.Value(billedAs{}).(string)
+	if !given {
+		via = modelVia[model]
+	}
+	env, err := host.RoleEnviron(model, via)
 	if err != nil {
 		return nil, runtimeErr("extractor_no_key")
+	}
+	return env, nil
+}
+
+// runExtractor runs one headless model call; its failures are codes the app can explain (기억 추출 상태).
+func runExtractor(ctx context.Context, model string, argv []string, stdin string) ([]byte, error) {
+	env, err := roleEnviron(ctx, model)
+	if err != nil {
+		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
@@ -142,7 +172,9 @@ func runExtractor(ctx context.Context, model string, argv []string, stdin string
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		err = runtimeErr(fmt.Sprintf("extractor_exit_%d", exit.ExitCode()))
-		if extractorAwayRE.MatchString(lastSaid(exit.Stderr)) {
+		if said := lastSaid(exit.Stderr); host.IsGeminiRefused(said) {
+			err = runtimeErr("extractor_region")
+		} else if extractorAwayRE.MatchString(said) {
 			err = outageErr{err}
 		}
 		return stdout, err

@@ -155,7 +155,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("ARKISM_CAPTURE_SETTINGS", filepath.Join(dir, "capture.json"))
-	host.AgentsState = dir
+	os.Setenv("ARKISM_AGY_BIN", filepath.Join(dir, "no-agy")) // nor start this computer's program
+	host.AgentsState, capState = dir, filepath.Join(dir, "state")
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

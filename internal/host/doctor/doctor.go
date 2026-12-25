@@ -80,6 +80,8 @@ type env struct {
 	http         *http.Client
 	freeBytes    func(dir string) (uint64, error)
 	runInstall   func() (skipped []string, err error) // skipped: settings files the installer left alone
+	// agy is the state of Antigravity's program; nil leaves it out.
+	agy func() (installed, signedIn, refused bool)
 }
 
 func defaultEnv() *env {
@@ -96,8 +98,17 @@ func defaultEnv() *env {
 		http:          &http.Client{Timeout: 2 * time.Second},
 		freeBytes:     freeBytes,
 		runInstall:    runInstaller,
-		probeServer:   func() error { return capture.ProbeServer(8 * time.Second) },
+		agy:           agyState,
 	}
+}
+
+func agyState() (installed, signedIn, refused bool) {
+	exe := host.Bin("ARKISM_AGY_BIN", "agy")
+	if _, err := exec.LookPath(exe); err != nil {
+		return false, false, false
+	}
+	refused, _ = host.AgyRefused()
+	return true, host.AgySignedIn(exe, host.Home), refused
 }
 
 // connPath is the app's agents.json, in Tauri's local data folder (same rule as the capture client).

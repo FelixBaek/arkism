@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,8 +62,10 @@ type Stats struct {
 	TypeErrors   int            `json:"type_errors"`
 	ExternalCall int            `json:"external_calls"`
 	SkippedLarge int            `json:"skipped_large"`
-	DurationMS   int64          `json:"duration_ms"`
-	JSParser     string         `json:"js_parser"`
+	// Unread counts source files in languages this package cannot read, by extension.
+	Unread     map[string]int `json:"unread_files,omitempty"`
+	DurationMS int64          `json:"duration_ms"`
+	JSParser   string         `json:"js_parser"`
 }
 
 // Result is what to upload: the complete facts of every file in Files (they
@@ -79,15 +82,46 @@ var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": tru
 
 var jsExts = map[string]bool{".js": true, ".mjs": true, ".cjs": true, ".jsx": true, ".ts": true, ".tsx": true, ".mts": true, ".cts": true}
 
+// unreadExts are the source files of other languages. They are only counted, so
+// that a person learns what is missing from the graph.
+var unreadExts = func() map[string]bool {
+	out := map[string]bool{}
+	for _, ext := range strings.Fields(`.py .pyi .pyx .rb .php .pl .pm .lua .r .jl .sh .bash .zsh .ps1
+		.java .kt .kts .scala .groovy .clj .cljs .cs .fs .vb .swift .m .mm .dart
+		.c .h .cc .cpp .cxx .hh .hpp .hxx .rs .zig .nim .pas .f90 .sol
+		.ex .exs .erl .hs .ml .mli .elm .vue .svelte .astro`) {
+		out[ext] = true
+	}
+	return out
+}()
+
+// UnreadList is ".rs 12, .py 3", the most files first.
+func (s Stats) UnreadList() string {
+	exts := make([]string, 0, len(s.Unread))
+	for ext := range s.Unread {
+		exts = append(exts, ext)
+	}
+	sort.Slice(exts, func(i, j int) bool {
+		a, b := s.Unread[exts[i]], s.Unread[exts[j]]
+		return a > b || a == b && exts[i] < exts[j]
+	})
+	for i, ext := range exts {
+		exts[i] = ext + " " + strconv.Itoa(s.Unread[ext])
+	}
+	return strings.Join(exts, ", ")
+}
+
 type srcFile struct {
 	path, hash, lang string
 	abs              string
 	size             int64
 }
 
-// scan lists the Go and JS/TS files under root with their content hashes.
-func scan(root string, keep func(string) bool) (map[string]srcFile, []string, error) {
+// scan lists the Go and JS/TS files under root with their content hashes, the
+// module directories, and how many files of other languages it passed by.
+func scan(root string, keep func(string) bool) (map[string]srcFile, []string, map[string]int, error) {
 	files := map[string]srcFile{}
+	unread := map[string]int{}
 	var modules []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -118,6 +152,9 @@ func scan(root string, keep func(string) bool) (map[string]srcFile, []string, er
 		case jsExts[ext] && !strings.HasSuffix(name, ".min.js") && !strings.HasSuffix(name, ".d.ts"):
 			lang = LangJS
 		default:
+			if ext = strings.ToLower(ext); unreadExts[ext] && keep(rel) {
+				unread[ext]++
+			}
 			return nil
 		}
 		if !keep(rel) {
@@ -131,7 +168,7 @@ func scan(root string, keep func(string) bool) (map[string]srcFile, []string, er
 		return nil
 	})
 	sort.Strings(modules)
-	return files, modules, err
+	return files, modules, unread, err
 }
 
 // hashFile streams the file, so the scan never holds a whole file in memory;
@@ -179,11 +216,14 @@ func Index(ctx context.Context, opt Options) (Result, error) {
 	if opt.MaxFileBytes <= 0 {
 		opt.MaxFileBytes = 1 << 20
 	}
-	files, modules, err := scan(root, opt.inOnly)
+	files, modules, unread, err := scan(root, opt.inOnly)
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Stats: Stats{Mode: "full", Files: len(files), ByKind: map[string]int{}, JSParser: "lexer-v1"}}
+	res := Result{Stats: Stats{Mode: "full", Files: len(files), Unread: unread, ByKind: map[string]int{}, JSParser: "lexer-v1"}}
+	if len(unread) > 0 {
+		res.Warnings = append(res.Warnings, "source files in languages this index cannot read were left out: "+res.Stats.UnreadList()+" (it reads Go, JavaScript and TypeScript)")
+	}
 	full := opt.Known == nil
 	if !full {
 		res.Stats.Mode = "incremental"

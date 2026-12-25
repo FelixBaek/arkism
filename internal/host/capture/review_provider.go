@@ -213,15 +213,19 @@ func apiJSON(ctx context.Context, system, user, model, schema string) (map[strin
 		text, _ = host.ChatText(res)
 	}
 	out, err := answerObject(text)
-	// The review keeps its own check (as before: semantic notes are optional there); every other schema is checked whole.
-	valid := validReviewAnswer
-	if schema != reviewSchema {
-		valid = func(out map[string]any) bool { return schemaAnswer(out, schema) }
-	}
-	if err != nil || !valid(out) {
+	if err != nil || !answerFits(out, schema) {
 		return nil, errReviewAPI("no_json")
 	}
 	return out, nil
+}
+
+// answerFits checks an answer that nothing else checked against schema. The review keeps its own check (as before:
+// semantic notes are optional there); every other schema is checked whole.
+func answerFits(out map[string]any, schema string) bool {
+	if schema == reviewSchema {
+		return validReviewAnswer(out)
+	}
+	return schemaAnswer(out, schema)
 }
 
 var reviewEnums = map[string][]string{"risk": {"high", "medium", "low"}, "relation": {"", "duplicate", "contradiction", "newer_version"},

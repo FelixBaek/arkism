@@ -220,7 +220,7 @@ const toolFree = "\x00tool_free"
 // started or an account refused before the start (no start time) falls over, as does any read-only step.
 func mayHaveChanged(attempt, res map[string]any) bool {
 	access, _ := nodeAccess(attempt) // an invalid access was refused before the run
-	notStarted := res["error"] == "cli_not_found" || (res["error"] == "quota_exhausted" || res["error"] == "tool_call_count_unsupported") && neverStarted(res)
+	notStarted := res["error"] == "cli_not_found" || (res["error"] == "quota_exhausted" || res["error"] == "tool_call_count_unsupported" || res["error"] == host.GeminiRefused) && neverStarted(res)
 	return access != "read" && !notStarted
 }
 

@@ -163,8 +163,8 @@ func (p *Postgres) KnowledgeRelations(ctx context.Context, scope Scope, node Gra
 		return nil, ErrInvalid
 	}
 	rows, err := p.q().Query(ctx, `SELECT `+knowledgeRelationColumns+` FROM relations r
- WHERE r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4 AND r.source_kind=$5 AND r.source_id=$6
- AND starts_with(r.relation_kind,$7) ORDER BY r.relation_kind,r.target_kind,r.target_id LIMIT $8`, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, knowledgeGraphPrefix+node.Kind, node.ID, knowledgeGraphPrefix, limit)
+ WHERE r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4 AND (r.source_kind=$5 AND r.source_id=$6 OR r.target_kind=$5 AND r.target_id=$6)
+ AND starts_with(r.relation_kind,$7) ORDER BY (r.source_kind=$5 AND r.source_id=$6) DESC,r.relation_kind,r.target_kind,r.target_id,r.source_kind,r.source_id LIMIT $8`, scope.WorkspaceID, scope.ProjectID, scope.UserID, scope.AgentID, knowledgeGraphPrefix+node.Kind, node.ID, knowledgeGraphPrefix, limit)
 	if err != nil {
 		return nil, pgErr(err)
 	}
@@ -176,7 +176,7 @@ func (p *Postgres) KnowledgeRelations(ctx context.Context, scope Scope, node Gra
 			return nil, pgErr(err)
 		}
 		edge, err := row.decode(scope)
-		if err != nil || edge.Source != node {
+		if err != nil || edge.Source != node && edge.Target != node {
 			return nil, ErrInvalid
 		}
 		out = append(out, edge)
@@ -184,29 +184,33 @@ func (p *Postgres) KnowledgeRelations(ctx context.Context, scope Scope, node Gra
 	return out, pgErr(rows.Err())
 }
 
-// knowledgeSubgraphSQL walks the relations valid now from one node. A path carries the nodes it
-// visited: an edge back onto its own path is still returned (it is an edge of the subgraph) but
-// not followed, which ends every cycle. The walk stops after $9 paths, so a dense graph cannot
+// knowledgeStepSQL picks the relations valid now of the walk's scope.
+const knowledgeStepSQL = `r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4 AND starts_with(r.relation_kind,$7) AND ` + relationActiveSQL
+
+// knowledgeSubgraphSQL walks the relations valid now around one node ($5, $6), from either end. A path
+// carries the nodes it visited and never goes back to one, which ends every cycle; the edge that
+// closes a cycle is found from its other end. The walk stops after $9 rows, so a dense graph cannot
 // make it enumerate every path (Postgres evaluates a recursive query only as far as its reader
-// asks); each edge is then kept once, at its nearest depth, nearest first, at most $10 of them.
-// walked is how many paths were read, to tell a cut walk.
-const knowledgeSubgraphSQL = `WITH RECURSIVE walk(source_kind,source_id,target_kind,target_id,relation_kind,depth,path,closes) AS (
- SELECT r.source_kind,r.source_id,r.target_kind,r.target_id,r.relation_kind,1,
-  ARRAY[r.source_kind||'/'||r.source_id, r.target_kind||'/'||r.target_id], r.target_kind=r.source_kind AND r.target_id=r.source_id
- FROM relations r WHERE r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4
-  AND r.source_kind=$5 AND r.source_id=$6 AND starts_with(r.relation_kind,$7) AND ` + relationActiveSQL + `
+// asks); each edge is then kept once, at its nearest depth, nearest first and those the start node
+// is the source of before the others, at most $10 of them. walked is how many rows were read, to
+// tell a cut walk.
+const knowledgeSubgraphSQL = `WITH RECURSIVE walk(source_kind,source_id,target_kind,target_id,relation_kind,depth,node_kind,node_id,path) AS (
+ SELECT ''::text,''::text,''::text,''::text,''::text,0,$5::text,$6::text,ARRAY[$5::text||'/'||$6::text]
  UNION ALL
- SELECT r.source_kind,r.source_id,r.target_kind,r.target_id,r.relation_kind,w.depth+1,
-  w.path || (r.target_kind||'/'||r.target_id), (r.target_kind||'/'||r.target_id) = ANY(w.path)
- FROM walk w JOIN relations r ON r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4
-  AND r.source_kind=w.target_kind AND r.source_id=w.target_id AND starts_with(r.relation_kind,$7) AND ` + relationActiveSQL + `
- WHERE NOT w.closes AND w.depth < $8),
+ SELECT e.source_kind,e.source_id,e.target_kind,e.target_id,e.relation_kind,w.depth+1,e.node_kind,e.node_id,w.path||(e.node_kind||'/'||e.node_id)
+ FROM walk w CROSS JOIN LATERAL (
+  SELECT r.source_kind,r.source_id,r.target_kind,r.target_id,r.relation_kind,r.target_kind AS node_kind,r.target_id AS node_id
+  FROM relations r WHERE r.source_kind=w.node_kind AND r.source_id=w.node_id AND ` + knowledgeStepSQL + `
+  UNION ALL
+  SELECT r.source_kind,r.source_id,r.target_kind,r.target_id,r.relation_kind,r.source_kind,r.source_id
+  FROM relations r WHERE r.target_kind=w.node_kind AND r.target_id=w.node_id AND ` + knowledgeStepSQL + `) e
+ WHERE w.depth < $8 AND (e.node_kind||'/'||e.node_id) <> ALL(w.path)),
 bounded AS (SELECT source_kind,source_id,target_kind,target_id,relation_kind,depth FROM walk LIMIT $9),
-edges AS (SELECT source_kind,source_id,target_kind,target_id,relation_kind,min(depth) AS depth FROM bounded GROUP BY 1,2,3,4,5)
+edges AS (SELECT source_kind,source_id,target_kind,target_id,relation_kind,min(depth) AS depth FROM bounded WHERE depth>0 GROUP BY 1,2,3,4,5)
 SELECT ` + knowledgeRelationColumns + `,(SELECT count(*) FROM bounded) AS walked
 FROM edges e JOIN relations r ON r.organization_id=$1 AND r.project_id=$2 AND r.user_id=$3 AND r.agent_id=$4
  AND r.source_kind=e.source_kind AND r.source_id=e.source_id AND r.target_kind=e.target_kind AND r.target_id=e.target_id AND r.relation_kind=e.relation_kind
-ORDER BY e.depth,e.source_kind,e.source_id,e.relation_kind,e.target_kind,e.target_id LIMIT $10`
+ORDER BY e.depth,(e.source_kind=$5 AND e.source_id=$6) DESC,e.source_kind,e.source_id,e.relation_kind,e.target_kind,e.target_id LIMIT $10`
 
 // KnowledgeSubgraph is the expansion's candidate subgraph in one recursive query (knowledgeGraphWalker).
 func (p *Postgres) KnowledgeSubgraph(ctx context.Context, scope Scope, start GraphEntity, maxDepth int) ([]KnowledgeRelation, bool, error) {

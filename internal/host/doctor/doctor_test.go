@@ -382,6 +382,33 @@ func TestNoAgentsAndMissingCLIs(t *testing.T) {
 	}
 }
 
+// Antigravity's program is named only where it is installed, with what a person can do about it.
+func TestAntigravityCLI(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	var installed, signedIn, refused bool
+	f.env.agy = func() (bool, bool, bool) { return installed, signedIn, refused }
+	_, r, _ := f.run()
+	for _, c := range r.Checks {
+		if c.ID == "cli.agy" {
+			t.Fatalf("not installed, and nobody asked for it: %+v", c)
+		}
+	}
+	for _, want := range []struct {
+		signedIn, refused bool
+		status, said, fix string
+	}{
+		{true, false, OK, "로그인됨", ""},
+		{false, false, Warn, "로그인되어 있지 않음", "agy login --no-browser"},
+		{true, true, Warn, host.GeminiRefused, "역할별 모델"},
+	} {
+		installed, signedIn, refused = true, want.signedIn, want.refused
+		code, r, _ := f.run()
+		if c := find(t, r, "cli.agy"); code != 0 || c.Status != want.status || !strings.Contains(c.Message, want.said) || !strings.Contains(c.Fix, want.fix) {
+			t.Fatalf("%d %+v", code, c)
+		}
+	}
+}
+
 func TestWindowsClaudeShim(t *testing.T) {
 	f := healthy(t, http.StatusOK)
 	f.env.goos = "windows"

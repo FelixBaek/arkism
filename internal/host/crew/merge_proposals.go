@@ -146,11 +146,7 @@ func mergeVerdicts(p mergePool, raw []any) (verdicts []any, dropped int) {
 // mergeJudge is one model call for the whole pool: [{candidate, action, targets, reason_code, reason}].
 func mergeJudge(input string) ([]any, host.Obj, error) {
 	model, via := mergePick()
-	env, err := host.RoleEnviron(model, via)
-	if err != nil {
-		return nil, nil, err
-	}
-	answer, usage, err := modelAnswer("judge", env, model, mergePrompt, mergeSchema, input)
+	answer, usage, err := modelAnswer("judge", model, via, mergePrompt, mergeSchema, input)
 	return list(answer["verdicts"]), usage, err
 }
 

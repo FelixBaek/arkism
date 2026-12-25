@@ -93,6 +93,7 @@ func isolateAgents(t *testing.T) (*agentsArkism, string, *[][]string) {
 	checksCache = filepath.Join(state, "skill-checks.json")
 	reviewsCache, reviewSettings, reviewOrg = filepath.Join(state, "code-reviews.json"), filepath.Join(state, "review-settings.json"), ""
 	t.Setenv("ARKISM_REVIEW_REPOS", "")
+	t.Setenv("ARKISM_AGY_BIN", filepath.Join(home, "no-agy")) // it would be asked whether it is signed in
 	host.SkillsRoot, host.CaptureState, host.AgentsState = filepath.Join(home, "skills"), filepath.Join(home, "capture"), state
 	host.BaseURL, host.TokenFile = srv.URL, tok
 	claudeServers, codexServers = readClaudeServers, readCodexServers

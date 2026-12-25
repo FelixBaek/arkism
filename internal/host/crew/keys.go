@@ -389,6 +389,9 @@ func childEnv(row host.CLI, keys []map[string]any, model string, key map[string]
 	if row.Name == "glm" && !glmWrapper() {
 		return zaiEnv(env, model, keys)
 	}
+	if row.Name == "agy" {
+		host.AgyEnv(env)
+	}
 	if row.Proxy && host.PCProxy != "" {
 		env["HTTPS_PROXY"], env["HTTP_PROXY"], env["ALL_PROXY"] = host.PCProxy, host.PCProxy, host.PCProxy
 	}
