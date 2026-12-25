@@ -566,10 +566,14 @@ window.ArkismOverviewWindows = (ctx, env) => {
     else if (!signal) pair([x.keep], [x.retire]);
     const why = [{ same_meaning: "두 기억이 같은 말을 해요.", more_specific: "남길 기억이 더 자세해요. 다른 하나의 내용이 거기에 들어 있다고 봤어요.", newer_replaces_older: "새 기억이 예전 기억과 반대예요. 지금 생각은 새 기억이라고 봤어요." }[x.reason], doubt?.[1], doubt?.[3]].filter(Boolean);
     const st = el("p", "ov-win-err", ""), act = el("div", "ov-detail-actions");
+    // done with the message above the window kept: it hangs on the window that done draws anew
+    const redone = () => { const said = dlg?.querySelector(":scope > .dlg-notice"); done(); if (said && dlg && !said.isConnected) dlg.append(said); };
     // invalid_request here means an older server without this decision (forget_both)
     const go2 = async (decision, extra = {}) => { act.querySelectorAll("button").forEach((b) => (b.disabled = true));
       try { await request(`/v1/maintenance_proposals/${encodeURIComponent(p.id)}/decide`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: p.revision, decision, ...extra }) }); await reload(); done(); }
-      catch (er) { const error = er.message === "revision_conflict" ? "기억이 바뀌어 이 제안은 낡았어요." : er.message === "invalid_request" ? "서버가 아직 이 선택을 몰라요. 서버를 최신 판으로 올린 뒤 다시 해 주세요." : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(er)}`; st.textContent = error; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); return { error }; } };
+      catch (er) {
+        if (er.message === "revision_conflict") { ctx.notice?.("기억이 바뀌어 이 제안은 낡았어요."); await reload(); redone(); return; } // nothing left to decide: the row goes
+        const error = er.message === "invalid_request" ? "서버가 아직 이 선택을 몰라요. 서버를 최신 판으로 올린 뒤 다시 해 주세요." : `처리하지 못했어요: ${er.message}`; st.textContent = error; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); return { error }; } };
     // 지우기: either memory or both, with a reason; each removed memory keeps it in its history
     // an older server answers forget_both with invalid_request, so 둘 다 is left out there (the banner asks for an update)
     const pairTargets = [["forget_retire", "넘길 기억"], ["forget_keep", "남길 기억"], ["forget_both", "둘 다"]].filter(([v]) => v !== "forget_both" || !state.serverLacks?.has("forget_both"));
@@ -584,7 +588,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         act.append(chg.ask ? button(chg.ok, "small danger", null, async () => { if (await window.askTyped(chg.ask(id), id, chg.ok)) void go2("accept", { confirm: id }); })
           : button("좋아요", "small primary", null, () => go2("accept")), button("그대로 두기", "small", null, () => go2("dismiss")));
       else act.append(el("small", "ov-detail-hint", "이 제안은 사람만 정할 수 있어요."));
-    } else if (doubt) act.append(forget, button("고치기", "small", null, () => editMemory(memOf(x.memory.id), x.memory.id)), button("그대로 두기", "small", null, () => go2("dismiss")), ...stale);
+    } else if (doubt) act.append(forget, button("고치기", "small", null, () => editMemory(memOf(x.memory.id), x.memory.id, redone)), button("그대로 두기", "small", null, () => go2("dismiss")), ...stale);
     else if (signal) act.append(button("다시 볼게요", "small primary", null, () => go2("accept")), button("괜찮아요", "small", null, () => go2("dismiss")), forget, ...stale);
     else {
       // a choice first shows its result in place; only 이대로 적용 sends it, 취소 puts the proposal back
@@ -1852,9 +1856,9 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const ETYPE = { person: "사람", project: "프로젝트", repo: "저장소", tool: "도구", product: "제품", file: "파일", service: "서비스", place: "장소", organization: "단체", concept: "개념" };
   const NAMES_STEP = 20, NAMES_MAX = 100;
   // 고치기: the edit popup over this window (it stays open), reading the memory first when the map has only its label
-  async function editMemory(m, id) {
+  async function editMemory(m, id, saved) {
     m = m || await request(`/v1/memories/${encodeURIComponent(id)}?${query()}`).catch(() => null);
-    if (m && (m.status ?? "active") === "active" && ctx.fixMemory) { ctx.fixMemory(m); return; }
+    if (m && (m.status ?? "active") === "active" && ctx.fixMemory) { ctx.fixMemory(m, saved); return; }
     dlg?.close(); go("memories", "active");
   }
   async function wideMap() {
