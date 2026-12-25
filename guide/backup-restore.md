@@ -26,7 +26,7 @@ openssl req -x509 -newkey rsa:3072 -nodes -subj /CN=arkism-backup -days 3650 \
   -keyout backup-recipient.key -out backup-recipient.pem
 ```
 
-The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`), because `arkism backup-retention` looks for them.
+The repository ships the commands, not the job: save them as a script and run it every night with a systemd timer or cron. Keep the names of the archives (`arkism-prod-pg-<UTC time>.cms`): `arkism backup-retention` looks for them and reads from the name when the backup began.
 
 ### Back up a server in Docker
 
@@ -46,18 +46,24 @@ Move `secrets.tar` and `backup-recipient.key` away from the server. Every backup
 set -eu
 umask 077
 cd /srv/arkism
+archive="backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms"
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/arkism-backup.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 bin/arkism backup-snapshot --container arkism-db-1 --db-user postgres \
   --writer arkism-api-1 --writer arkism-worker-1 --owner 0 \
   --blob-root "$(docker volume inspect -f '{{.Mountpoint}}' arkism_blobs)" \
   --output "$work/database.pgdump" --snapshot-root "$work/files"
-bin/arkism backup-archive encrypt --cert backup-recipient.pem \
-  --output "backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms" -- \
+bin/arkism backup-archive encrypt --cert backup-recipient.pem --output "$archive" -- \
   bin/arkism backup-bundle create --writers-stopped --database-archive "$work/database.pgdump" --blob-root "$work/files"
 ```
 
 `arkism backup-snapshot` stops the API and the worker, pins the database at that moment, copies the files, and starts both again after a few seconds. The dump then runs from the pinned moment while the server works. Add `--ready-url http://127.0.0.1:PORT/readyz` if the API does not answer on port 8091. `arkism backup-snapshot -h` lists the flags for other container names or another database user.
+
+Then, at the end of the same script, delete the archives older than seven days (see [Old archives and finished deletions](#old-archives-and-finished-deletions)):
+
+```bash
+bin/arkism backup-retention --directory backups --execute --privacy-worker arkism-worker-1
+```
 
 ### Back up a server without containers
 
@@ -66,25 +72,42 @@ Run it as the user that runs `memoryd`, in the folder with `backup-recipient.pem
 ```bash
 set -eu
 umask 077
+archive="backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms"
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/arkism-backup.XXXXXX")
 trap 'sudo systemctl start arkism-api arkism-worker; rm -rf "$work"' EXIT   # also when a step fails
 sudo systemctl stop arkism-worker arkism-api
 pg_dump -Fc -f "$work/database.pgdump" "$ADMIN_DATABASE_URL"
 mkdir -p backups
-arkism backup-archive encrypt --cert backup-recipient.pem \
-  --output "backups/arkism-prod-pg-$(date -u +%Y%m%dT%H%M%SZ).cms" -- \
+arkism backup-archive encrypt --cert backup-recipient.pem --output "$archive" -- \
   arkism backup-bundle create --writers-stopped --database-archive "$work/database.pgdump" --blob-root "$MEMORY_BLOB_DIRECTORY"
 ```
 
-### Object storage, old archives and upgrades
+Then, in the same folder, delete the archives older than seven days. `MEMORY_DATABASE_URL` and `MEMORY_WORKER_TOKEN` are the ones of the worker:
+
+```bash
+arkism backup-retention --directory backups --execute > retention.json
+oldest=$(sed -n 's/.*"oldest_retained": "\([^"]*\)".*/\1/p' retention.json)
+if [ -n "$oldest" ]; then memoryd --privacy-backup-expiry "$oldest"; fi
+```
+
+### Old archives and finished deletions
+
+`arkism backup-retention` deletes the archives of that folder that are older than seven days; `--keep N` also deletes the oldest ones beyond N, and without `--execute` it only lists what would go. Run it after the backup, so that a backup that fails deletes nothing.
+
+It also completes deletions. What you erase is gone from the server at once, but an older archive still holds it. So the deletion of a source or a work record stays at `waiting_for_retention_or_backup` until the worker hears that the oldest archive left is newer than the deletion. The commands above tell it that time. Two things keep deletions waiting:
+
+- **Other files in the folder.** One of them may be an older copy, so the command names no time while they are there. Keep only the archives in it.
+- **No backups at all.** Nobody tells the worker anything then. If you keep no copy of the server, not even of its disk or volumes, set `MEMORY_PRIVACY_NO_BACKUPS=true` for the worker (in Docker: in `deploy/docker/.env`), and it completes the waiting deletions within an hour.
+
+Copies you make another way, such as disk snapshots, are not known to the command. Delete them after seven days too, or an erased text lives on in them.
+
+### Object storage and upgrades
 
 Attached files kept in object storage (`MEMORY_BLOB_S3_*`, `MEMORY_BLOB_SHAREDKEY_*` or `MEMORY_BLOB_SERVICE_ACCOUNT_*`, see [server.md](server.md#upgrade-to-the-memory-review-features)) are not copied into this backup. When those settings are in the environment of `arkism backup-bundle create`, the bundle lists every stored object's digest and size, and the restore checks the storage still holds each one. Back the bucket up separately (versioning or a scheduled copy) and restore it to the same time as the database.
 
 A bundle made with object storage on carries an extra `objects` list in its manifest. Only `arkism` and `memoryd` binaries that include this change can read it; an older binary refuses the bundle as an unsupported manifest, so restore it with the same or a newer version. Bundles made without object storage have no `objects` list and still restore with older binaries, and the new binaries restore every older bundle.
 
-Add a second job of your own for `arkism backup-retention --directory /srv/arkism/backups --execute`: it removes old archives, then, with `--privacy-worker <worker container>`, tells the memory worker the oldest archive it kept so privacy deletions finished before that time can complete.
-
-Before an upgrade, `tools/pre_upgrade_backup.sh` starts your backup unit (`arkism-backup.service`, or the name in `ARKISM_BACKUP_UNIT`) once more and exits non-zero when no new archive appeared (the backup unit exits 0 without one while another backup holds its lock), so the upgrade stops; it then keeps only the newest `ARKISM_BACKUP_KEEP` archives (10 by default) with `arkism backup-retention --keep`, so repeated upgrades cannot fill the disk. The desktop app takes a backup into `Documents/Arkism Backups` right before it installs an update and keeps the last seven automatic ones.
+Before an upgrade, run your backup script once more and see that a new archive appeared. If the script is a systemd service and works in `/srv/arkism`, `tools/pre_upgrade_backup.sh` does both: as root it starts `arkism-backup.service` (`ARKISM_BACKUP_UNIT` names another service) and exits non-zero when no new archive appeared, so the upgrade stops. It then deletes the archives older than seven days and keeps at most `ARKISM_BACKUP_KEEP` of the others (10 by default), so repeated upgrades cannot fill the disk. The desktop app takes a backup into `Documents/Arkism Backups` right before it installs an update and keeps the last seven automatic ones.
 
 ### Restore
 

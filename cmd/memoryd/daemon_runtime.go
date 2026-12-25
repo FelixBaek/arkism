@@ -58,6 +58,7 @@ type daemonWorkerStep struct {
 	service                  *memory.Service
 	token                    string
 	recovery, noAgentRuntime bool
+	noBackups                bool
 	expiryScope              memory.Scope
 	expiryDays               int
 	nextSweep, nextWatch     time.Time
@@ -66,6 +67,7 @@ type daemonWorkerStep struct {
 	nextLeaseSweep           time.Time
 	nextEvaluationSettle     time.Time
 	nextConnectorSync        time.Time
+	nextBackupExpiry         time.Time
 	nextFileCleanup          time.Time
 	cleanedFiles             string // where the file cleanup goes on
 }
@@ -79,7 +81,8 @@ func serveDaemonWorker(ctx context.Context, svc *memory.Service, cfg daemonOptio
 	if err != nil {
 		return during("the candidate expiry settings", err, "MEMORY_CANDIDATE_EXPIRY_SCOPE", "MEMORY_CANDIDATE_EXPIRY_DAYS")
 	}
-	worker := &daemonWorkerStep{service: svc, token: token, recovery: cfg.Recovery, noAgentRuntime: privacyNoAgentRuntime(), expiryScope: scope, expiryDays: days}
+	worker := &daemonWorkerStep{service: svc, token: token, recovery: cfg.Recovery, noAgentRuntime: privacyNoAgentRuntime(),
+		noBackups: os.Getenv("MEMORY_PRIVACY_NO_BACKUPS") == "true", expiryScope: scope, expiryDays: days}
 	interval := 2 * time.Second
 	if cfg.dynamicsPlan != nil {
 		interval = time.Duration(cfg.dynamicsPlan.config.Limits.PollIntervalNS)
@@ -131,6 +134,7 @@ func (w *daemonWorkerStep) run(ctx context.Context) {
 	}
 	w.connectorPass(op)
 	w.fileCleanup(op)
+	w.backupExpiry(op)
 	slog.Debug("memory worker iteration")
 	drainWorkerJobs(op, workerDrainBudget, func(ctx context.Context) error { return w.service.WorkOnce(ctx, w.token) })
 }
@@ -199,6 +203,22 @@ func (w *daemonWorkerStep) fileCleanup(op context.Context) {
 	}
 	if w.cleanedFiles = next; next == "" {
 		w.nextFileCleanup = time.Now().Add(time.Hour)
+	}
+}
+
+// backupExpiry completes, at start and hourly, the deletions that wait until no backup holds the deleted
+// text any more, where the owner says there are no backups (MEMORY_PRIVACY_NO_BACKUPS=true). Everywhere
+// else `arkism backup-retention` or memoryd --privacy-backup-expiry names the oldest backup that is left.
+func (w *daemonWorkerStep) backupExpiry(op context.Context) {
+	if !w.noBackups || w.recovery || time.Now().Before(w.nextBackupExpiry) {
+		return
+	}
+	n, err := w.service.ExpirePrivacyBackups(op, w.token, time.Now())
+	if err != nil {
+		slog.Warn("a deletion that waits for backups to expire is not complete; retried next hour")
+	}
+	if n == 0 || err != nil { // else more may wait: the next round looks again
+		w.nextBackupExpiry = time.Now().Add(time.Hour)
 	}
 }
 

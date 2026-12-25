@@ -35,8 +35,9 @@ const guideRecovery = "127.0.0.1:8092"
 func TestRestoreGuideEndsInAServerWithAllData(t *testing.T) {
 	o := newGuideOwner(t)
 	source := o.newServer(t, "source")
+	erased := source.erase(t)
 	data := source.fill(t)
-	o.pack(t, source)
+	o.pack(t, source, erased)
 	source.forget(t, data)
 	blocks := guideBlocks(t, "### Restore")
 	o.setValues(t, blocks[0], source)
@@ -464,8 +465,39 @@ func (s guideServer) attach(t *testing.T, base string) string {
 	return "/v1/sources/" + out.Source.ID + "/artifacts/" + out.Artifact.ID + guideQuery
 }
 
+// erase deletes a source and runs the worker until only a backup can still hold it.
+func (s guideServer) erase(t *testing.T) (deletionID string) {
+	t.Helper()
+	s.serve(t, func(base string) {
+		_, source := s.propose(t, base, "The old address is on the red card.")
+		deletionID = s.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": "source_event", "target_ids": []string{source},
+			"reason": "owner_request", "idempotency_key": "restore-guide-before"}, http.StatusAccepted)["id"].(string)
+	})
+	env := map[string]string{"MEMORY_DATABASE_URL": s.url(t, "arkism_app"), "MEMORY_WORKER_TOKEN": s.owner.read(t, "worker-token"),
+		"MEMORY_SESSION_ARCHIVE_KEY": s.owner.read(t, "archive-key"), "MEMORY_EMBEDDER": "none"}
+	waits := func(string) bool { return s.deletionState(t, deletionID) == "waiting_for_retention_or_backup" }
+	if code := serveUntilSIGTERM(t, env, waits, "-worker"); code != 0 {
+		t.Fatal("the worker stopped with", code)
+	}
+	time.Sleep(time.Second) // the name of an archive counts whole seconds
+	return deletionID
+}
+
+func (s guideServer) deletionState(t *testing.T, id string) (state string) {
+	t.Helper()
+	conn, err := pgx.Connect(context.Background(), s.url(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	if err = conn.QueryRow(context.Background(), "SELECT doc->'privacy_deletion'->>'state' FROM arkism.memory_records WHERE collection='jobs' AND id=$1", id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
 // pack backs the server up with the guide's own commands for a server without containers.
-func (o *guideOwner) pack(t *testing.T, s guideServer) {
+func (o *guideOwner) pack(t *testing.T, s guideServer, erased string) {
 	t.Helper()
 	services := filepath.Join(o.work, "services")
 	if err := os.WriteFile(filepath.Join(o.work, "bin", "sudo"), []byte("#!/bin/sh\necho \"$*\" >>'"+services+"'\n"), 0o700); err != nil {
@@ -473,7 +505,8 @@ func (o *guideOwner) pack(t *testing.T, s guideServer) {
 	}
 	o.values["ADMIN_DATABASE_URL"], o.values["MEMORY_BLOB_DIRECTORY"], o.values["TMPDIR"] = s.url(t, ""), s.blobs, o.work
 	o.bash(t, guideBlocks(t, "## Server")[0]) // the key pair
-	o.bash(t, guideBlocks(t, "### Back up a server without containers")[0])
+	blocks := guideBlocks(t, "### Back up a server without containers")
+	o.bash(t, blocks[0])
 	delete(o.values, "MEMORY_BLOB_DIRECTORY")
 	if calls := o.read(t, "services"); calls != "systemctl stop arkism-worker arkism-api\nsystemctl start arkism-api arkism-worker" {
 		t.Error("the server is not stopped and started again:", calls)
@@ -481,6 +514,16 @@ func (o *guideOwner) pack(t *testing.T, s guideServer) {
 	archives, err := filepath.Glob(filepath.Join(o.work, "backups", "arkism-prod-pg-*.cms"))
 	if err != nil || len(archives) != 1 {
 		t.Fatal("archives", archives, err)
+	}
+	// The cleanup counts the archive, and no older one can hold what was erased before it.
+	o.values["MEMORY_DATABASE_URL"], o.values["MEMORY_WORKER_TOKEN"] = s.url(t, "arkism_app"), o.read(t, "worker-token")
+	o.bash(t, blocks[1])
+	delete(o.values, "MEMORY_DATABASE_URL")
+	if report := o.read(t, "retention.json"); !strings.Contains(report, `"retained": 1, "excluded": 0`) {
+		t.Error("the cleanup does not know the archive:", report)
+	}
+	if state := s.deletionState(t, erased); state != "verifying" { // the worker's last step
+		t.Error("the deletion does not go on after the cleanup:", state)
 	}
 	o.run(t, "mv", archives[0], "X.cms")
 }

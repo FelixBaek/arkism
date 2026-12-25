@@ -94,6 +94,7 @@ services:
     env_file: *server-env
     environment:
       <<: *embedding
+      MEMORY_PRIVACY_NO_BACKUPS: ${MEMORY_PRIVACY_NO_BACKUPS:-}
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on: {api: {condition: service_healthy}}
     restart: unless-stopped
