@@ -24,4 +24,36 @@ The first start downloads the embedding model, so `up` can take several minutes.
   `docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token` (the app), `agent.token` (agents), `mcp.token` (remote MCP callers).
 - `retention` deletes access records (audit events) and model call and search traces older than 30 days, once a day. Set `MEMORY_AUDIT_RETENTION_DAYS`, `ARKISM_LLM_TRACE_RETENTION_DAYS` or `ARKISM_RETRIEVAL_TRACE_RETENTION_DAYS` in `.env` for another number of days; `0` keeps them all. Memories and their sources are never touched. An install made before this service existed starts it with the next `up -d`; to see first what it would delete:
   `docker compose -f deploy/docker/compose.yaml run --rm --entrypoint sh retention -c 'MEMORY_DATABASE_URL="postgres://arkism_init:$(cat secrets/init.pass)@db:5432/arkism?sslmode=disable" memoryd -audit-expiry preview'`.
-- Back up the `db`, `secrets` and `blobs` volumes together: `blobs` holds uploaded files, and the archive key in `secrets` decrypts the stored session originals.
+
+## Back up and restore
+
+A server is three volumes and one file, and a restore needs all of them from the same moment. The `Docker server` check runs the commands below as they stand here.
+
+- `db`: the database,
+- `blobs`: the attached files. The API does not start without the folder its database was used with,
+- `secrets`: the passwords, the tokens and the archive key. Without that key nobody can open the saved session originals and the encrypted spaces again,
+- `deploy/docker/.env`: the password of the database.
+
+For a backup every night, use the encrypted archive of [Backup and restore](../../guide/backup-restore.md#back-up-a-server-in-docker): it stops the server only for a few seconds, and [Restore into Docker](../../guide/backup-restore.md#restore-into-docker) brings it back. The way below copies the volumes as they are and stops the server while it copies. It is good before an upgrade, or to move the server to another computer with the same kind of processor. Run it in the repository folder; the copy goes next to that folder, not into it, because an image build reads everything in it:
+
+```sh
+docker compose -f deploy/docker/compose.yaml stop
+(umask 077; docker run --rm --entrypoint tar -v arkism_db:/v/db:ro -v arkism_secrets:/v/secrets:ro -v arkism_blobs:/v/blobs:ro \
+  pgvector/pgvector:pg17 -C /v --numeric-owner -cf - db secrets blobs > ../arkism-volumes.tar)
+docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker retention mcp
+```
+
+Move `arkism-volumes.tar` and a copy of `.env` to another computer, and keep them private: they open everything on the server.
+
+To restore, you need the repository in the same version or a newer one, the copied `.env` in `deploy/docker`, and `arkism-volumes.tar` next to the repository folder. The volumes must be new: `docker run` refuses when one of them already holds something. Where the stack has already run, make a copy of what it holds now under another name, then remove it with `docker compose -f deploy/docker/compose.yaml down --volumes`, which deletes its data. Then:
+
+```sh
+docker compose -f deploy/docker/compose.yaml build &&
+docker compose -f deploy/docker/compose.yaml create &&
+docker run --rm -i --entrypoint sh -v arkism_db:/v/db -v arkism_secrets:/v/secrets -v arkism_blobs:/v/blobs pgvector/pgvector:pg17 -c '
+  if [ -n "$(find /v -mindepth 2 -print -quit)" ]; then echo "a volume is not empty: nothing was restored" >&2; exit 1; fi
+  tar -C /v --numeric-owner -xf -' < ../arkism-volumes.tar &&
+docker compose -f deploy/docker/compose.yaml up -d --wait --wait-timeout 1200 api worker retention mcp
+```
+
+The restored server is the one of the moment of the copy, with the same tokens. What you deleted after that moment is back, so delete it again.

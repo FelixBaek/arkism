@@ -1,72 +1,223 @@
-// 검토: what waits for a person, as cards on one page. A card shows the whole memory and its choices; nothing opens a
-// window or a side panel. New memories, conflicts, tidy-up proposals and AI notes each have a chip.
+// 검토: what waits for a person, as cards on one page. A card shows what it asks, the whole text and its choices; how risky
+// it is, why it came up and where it was said open under 자세히 in the card itself. Nothing opens a window or a side panel.
+import { aboutMemory, CHANGES, changeName, proposedText } from "./changeProposals.mjs";
+
 const PAGE = 20;
 const DROPPED = "Arkism 앱 검토에서 버림";
+const KINDS = [["new", "새 기억"], ["conflict", "서로 다른 기억"], ["tidy", "정리 제안"], ["change", "변경 제안"], ["note", "AI 정리"]];
+const ADVICE = { keep: "그대로 저장 추천", fix: "고쳐서 저장 추천", merge: "기존 기억에 합치기 추천", discard: "버리기 추천" };
+const UNSURE = { same_meaning: "뜻이 원문과 달라요", missing_content: "빠진 내용이 있어요", no_additions: "원문에 없는 말을 더했어요" };
+const SUSPECT = "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있어요.";
+const REACH = { personal: "나만 (개인)", general: "모든 프로젝트 (범용)", project: "이 프로젝트만" };
+const reachOf = (c) => c.reach || (c.kind === "user" ? "personal" : "general"); // where it is used when nobody picks (memoryReach)
+const kindOf = (c) => (c.conflict_id || c.status === "conflicted" ? "conflict" : "new");
+const idOf = (x) => x.p?.id || x.id;
 
 export function createReviewInbox(deps) {
   const { el, raw, button } = deps;
-  const KINDS = [["new", "새 기억"], ["conflict", "서로 다른 기억"], ["tidy", "정리 제안"], ["note", "AI 정리"]];
-  let picked = "", shown = PAGE;
+  const DR = () => window.ArkismDeleteReason;
+  let picked = "", lead = "", shown = PAGE, owner = ""; // lead: the item another screen opened, drawn first
   const editing = new Map(); // id → the text being typed, kept over redraws
   const gone = new Set();    // decided here, still in the loaded list until the reload lands
   const old = new Map();     // conflict id → the memory it disagrees with (undefined: loading, null: failed)
+  const extra = new Map();   // id → a candidate another screen opened that the loaded page does not hold
+  const folds = new Map();   // id → 자세히 of its card; the node itself moves into the next drawing, open as it was
+  const asking = new Map();  // id → the open 왜 지우나요 box of its card
+  const picks = new Map();   // candidate id → where it is used and when it happened, as picked so far
+  const named = new Map();   // change proposal id → the record it names, {title, text} (undefined: loading, null: failed)
 
   const canDecide = () => !!deps.state.caps?.actions?.review_decide;
   const redraw = () => { if (deps.state.view === "todo" && !deps.state.selected) deps.render(false); };
+  const cardOf = (id) => [...document.querySelectorAll(".rv-card")].find((c) => c.dataset.id === id);
 
-  // One card's work: the buttons rest while it runs, and the card leaves at once when it went through.
-  async function run(id, card, work) {
-    card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    gone.add(id);
+  // Another account or space: nothing picked, typed or read for the earlier one is kept.
+  function mine() {
+    const who = JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);
+    if (who === owner) return;
+    owner = who; lead = "";
+    for (const kept of [editing, gone, old, extra, folds, asking, picks, named]) kept.clear();
+  }
+
+  // Another screen asks for one item (its id, or the record itself): its tab opens and its card comes first.
+  // One the loaded page does not hold is read on its own.
+  function open(kind = "", item = "") {
+    mine();
+    const id = item?.id || item || "", d = deps.state.data;
+    picked = kind; lead = id; shown = PAGE;
+    if (item?.id) extra.set(id, item);
+    const here = [...d.candidates, ...d.conflicted, ...extra.values()].find((c) => c.id === id);
+    if (here) picked = kindOf(here); else if (id && ["", "new", "conflict"].includes(kind)) void readOne(id);
+  }
+  async function readOne(id) {
+    const c = await reread(id);
+    if (lead !== id) return;
+    if (!extra.has(id)) { deps.notice(c ? "이미 정한 기억이에요." : "기억을 불러오지 못했어요."); return; }
+    picked = kindOf(extra.get(id)); redraw();
+  }
+  // null when it could not be read; one that was decided meanwhile is no longer kept
+  async function reread(id) {
+    const c = await deps.request(`/v1/memory_candidates/${encodeURIComponent(id)}?${deps.query()}`).catch(() => null);
+    if (["candidate", "conflicted"].includes(c?.status)) extra.set(id, c); else if (c) extra.delete(id);
+    return c;
+  }
+
+  // One card's work: its buttons rest while it runs, and the card leaves once it went through. A refused one comes back.
+  async function run(id, work) {
+    cardOf(id)?.querySelectorAll(".rv-act button, .del-reason button").forEach((b) => { b.disabled = true; });
+    gone.add(id); asking.delete(id);
     const ok = await Promise.resolve().then(work).catch(() => false);
-    if (ok === false) gone.delete(id); else editing.delete(id);
+    if (ok !== false) { editing.delete(id); extra.delete(id); if (lead === id) lead = ""; }
+    else { if (extra.has(id)) await reread(id); gone.delete(id); } // no list reload brings this one up to date
     redraw();
   }
 
-  function shell(id, kind, meta, warn) {
+  // a value is a text, or [our words, the AI's own words]: only ours are translated
+  function say(node, value) {
+    const [ours, theirs] = [value].flat();
+    if (ours) node.append(el("span", "", ours));
+    if (theirs) node.append(ours ? " · " : "", raw(el("span", "", theirs)));
+    return node;
+  }
+  function shell(id, kind, meta, ...warns) {
     const card = el("article", "rv-card"); card.dataset.id = id;
     const top = el("p", "rv-meta"); top.append(el("strong", "", kind), ...meta.filter(Boolean).map((m) => el("span", "", m)));
-    card.append(top);
-    if (warn) card.append(el("p", "rv-warn", warn));
+    card.append(top, ...warns.filter(Boolean).map((w) => say(el("p", "rv-warn"), w)));
     return card;
   }
-  const quote = (label, text, on) => {
+  const quote = (label, text, on, cls = "") => {
     const q = el("div", `rv-quote${on ? " on" : ""}`);
-    q.append(el("small", "", label), text ? raw(el("p", "", text)) : el("p", "rv-wait", text === null ? "내용을 불러오지 못했어요." : "불러오는 중…"));
+    q.append(el("small", "", label), text ? raw(el("p", cls, text)) : el("p", "rv-wait", text === null ? "내용을 불러오지 못했어요." : "불러오는 중…"));
     return q;
   };
   const act = (...nodes) => { const a = el("div", "rv-act"); a.append(...nodes.filter(Boolean)); return a; };
-  const meta = (m) => [deps.shortDate(m.created_at), deps.agentOf(m) && `${deps.agentOf(m)} 대화`];
+  const day = (at) => (at ? deps.shortDate(at) : "");
+  const meta = (m) => [day(m.created_at), deps.agentOf(m) && `${deps.agentOf(m)} 대화`];
+  const loading = () => el("p", "meta", "불러오는 중…");
+  function facts(rows) {
+    const dl = el("dl", "facts"), said = rows.filter(([, v]) => [v].flat().some(Boolean));
+    for (const [label, value] of said) dl.append(el("dt", "", label), say(el("dd"), value));
+    return said.length ? dl : null;
+  }
+
+  // 자세히: about() is drawn on every opening and redraw, load(box) once, when it is first opened (it answers false when it failed).
+  function fold(id, rev, about, load) {
+    let f = folds.get(id);
+    if (!f || f.rev !== rev) {
+      const node = el("details", "rv-fold"), now = el("div", "rv-facts"), later = el("div", "rv-facts");
+      node.dataset.keep = `rv:${id}`; node.append(el("summary", "", "자세히"), now, later);
+      f = { rev, node, now, later, loaded: false };
+      node.addEventListener("toggle", () => { if (node.open) void fill(folds.get(id)); });
+      folds.set(id, f);
+    }
+    Object.assign(f, { about, load });
+    if (f.node.open && !(document.activeElement?.tagName === "INPUT" && f.now.contains(document.activeElement))) void fill(f);
+    return f.node;
+  }
+  async function fill(f) {
+    f.now.replaceChildren(...f.about().filter(Boolean));
+    if (!f.load || f.loaded) return;
+    f.loaded = true;
+    f.loaded = await f.load(f.later);
+  }
+  // 지우기 with a reason, asked in the card itself
+  const askWhy = (id, label, opts) => button(label, "", null, () => {
+    if (asking.delete(id)) { redraw(); return; }
+    const box = DR().picker({ ...opts, onConfirm: async (why) => { asking.delete(id); opts.onConfirm(why); }, onCancel: () => { asking.delete(id); redraw(); } });
+    asking.set(id, box); redraw();
+    box.querySelector(".del-reason-chips button")?.focus?.();
+  });
+  // The parts every card ends with: its choices, 자세히, and the reason it is asking for.
+  const close = (card, ...nodes) => { const box = asking.get(card.dataset.id); card.append(...[...nodes, box].filter(Boolean)); return card; };
 
   // 고치기: the text itself becomes the box, with its own two buttons
   function editor(id, card, text, label, save) {
     const box = el("textarea", "rv-edit"); box.value = editing.get(id) ?? text; box.rows = 4;
     box.setAttribute("aria-label", `고칠 내용 ${id}`);
     box.addEventListener("input", () => editing.set(id, box.value));
-    card.append(box, act(button(label, "primary", null, () => { const t = box.value.trim(); if (!t) { box.focus(); return; } void run(id, card, () => save(t)); }),
+    card.append(box, act(button(label, "primary", null, () => { const t = box.value.trim(); if (!t) { box.focus(); return; } void run(id, () => save(t)); }),
       button("취소", "ghost", null, () => { editing.delete(id); redraw(); })));
+    return card;
   }
-  const edit = (id, text) => button("고치기", "", null, () => { editing.set(id, text); redraw(); [...document.querySelectorAll(".rv-card")].find((c) => c.dataset.id === id)?.querySelector("textarea")?.focus(); });
+  const edit = (id, text) => button("고치기", "", null, () => { editing.set(id, text); redraw(); cardOf(id)?.querySelector("textarea")?.focus(); });
+
+  // Where a new memory will be used and when it happened: the AI's suggestion and the days the server read, until the person
+  // picks others. A suggested project nobody can name cannot be sent, so nothing is picked then.
+  function pickOf(c) {
+    let p = picks.get(c.id);
+    if (!p || p.rev !== c.revision) {
+      const s = c.reach_suggestion, o = c.occurred, { boundDay } = window.ArkismMemoryTime;
+      const from = o?.from ? boundDay(o.from, undefined, 0, true) : "", to = o?.from ? boundDay(o.to, undefined, -1, true) || from : "";
+      p = { rev: c.revision, reach: s && (s.reach !== "project" || s.reach_project) ? s.reach : "", from, to, was: `${from}~${to}` };
+      picks.set(c.id, p);
+    }
+    return p;
+  }
+  // What goes along with 저장: the reach that was suggested or picked, and the days only when they changed ({} clears them).
+  function picksOf(c) {
+    const p = pickOf(c), s = c.reach_suggestion, { dayStart } = window.ArkismMemoryTime, out = {};
+    if (s && p.reach) Object.assign(out, { reach: p.reach, ...(p.reach === "project" ? { reach_project: s.reach_project } : {}) });
+    if (`${p.from}~${p.to}` !== p.was) {
+      const [first, last] = [p.from || p.to, p.to || p.from].sort();
+      out.occurred = first ? { from: dayStart(first), to: dayStart(last, 1) } : {};
+    }
+    return out;
+  }
+  function reachRow(c) {
+    const s = c.reach_suggestion, p = pickOf(c), box = el("div", "rv-picks");
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", "쓰는 범위");
+    for (const [value, label] of Object.entries(REACH)) {
+      const b = button(value === s.reach ? `${label} · AI 추천` : label, "small", null, () => { p.reach = value; redraw(); });
+      b.setAttribute("aria-pressed", String(p.reach === value));
+      if (value === "project" && !s.reach_project) { b.disabled = true; b.title = "어느 프로젝트인지 몰라 고를 수 없어요"; }
+      box.append(b);
+    }
+    return box;
+  }
+  function dayRow(c) {
+    const p = pickOf(c), box = el("div", "rv-picks");
+    const pick = (key, label) => { const i = el("input"); i.type = "date"; i.value = p[key]; i.setAttribute("aria-label", label); i.addEventListener("change", () => { p[key] = i.value; }); return i; };
+    box.append(pick("from", "일어난 첫날"), el("span", "", "~"), pick("to", "일어난 마지막 날"));
+    return box;
+  }
+  function aboutCandidate(c) {
+    const k = c.classification || {}, v = k.verdict || {}, s = c.reach_suggestion, decides = canDecide() && kindOf(c) === "new";
+    const words = (c.keywords || []).filter((w, i) => i || w !== "memory" || !c.tags?.includes("capture")); // captured rows start with "memory"
+    return [facts([["종류", deps.kindLabel(c.kind)], ["위험도", deps.riskLabel(c).replace("위험도 ", "")], ["AI 판단", ADVICE[v.action]],
+      ["AI가 본 이유", ["", [...new Set([v.reason, c.summary, ...(k.risk_reasons || [])].filter(Boolean))].join(" · ")]],
+      ...(k.semantic || []).filter((x) => !x.ok && UNSURE[x.check]).map((x) => ["다시 볼 점", [UNSURE[x.check], x.note]]),
+      ["검색어", ["", words.join(", ")]], ["쓰는 곳", decides && s ? "" : REACH[reachOf(c)]]]),
+    ...(decides && s ? [el("p", "rv-label", "쓰는 곳"), reachRow(c), s.reason && raw(el("p", "meta", s.reason))] : []),
+    ...(decides ? [el("p", "rv-label", "일어난 때"), dayRow(c)] : [])];
+  }
+  // Where it was said: the conversation, else the sentence the AI took it from; then which model wrote it.
+  async function source(c, box) {
+    box.replaceChildren(loading());
+    const r = await deps.request(`/v1/memory_candidates/${encodeURIComponent(c.id)}/sources?${deps.query()}`).catch(() => null);
+    const said = c.classification?.evidence_span, from = el("div");
+    box.replaceChildren(...[from, !r?.sources?.length && said && quote("대화에서 한 말", said), deps.modelRecord(c)].filter(Boolean));
+    return deps.originals.sourceDetails(from, c, r, "어디서 왔는지 불러오지 못했어요. 접었다가 다시 펼쳐 주세요.");
+  }
+  const more = (c) => fold(c.id, c.revision, () => aboutCandidate(c), (box) => source(c, box));
 
   function newCard(c) {
-    const tags = c.tags || [], like = tags.includes("review:instruction_like");
-    const merge = deps.digests.mergeFor(c.id); // {action, target, ready, accept(text)} when the AI saw a memory like this one
-    const warn = like ? "AI에게 시키는 말처럼 보여요. 붙여 넣은 글에서 섞였을 수 있어요."
+    const tags = c.tags || [], k = c.classification || {}, v = k.verdict || {}, like = tags.includes("review:instruction_like"), p = pickOf(c);
+    const merge = deps.digests.mergeFor(c.id); // {action, targets, accept()} when the AI compared it with the saved memories
+    const near = merge ? (merge.action === "store" ? [] : merge.targets) : deps.state.data.memories.filter((m) => m.id === k.dup_hint);
+    const together = merge?.action === "merge" && near.length > 0, drop = like || merge?.action === "skip" || !together && v.action === "discard";
+    const fixed = !together && !drop && v.action === "fix" && v.text !== c.text && v.text;
+    const warn = like ? SUSPECT
       : deps.isRule(c) ? "저장하면 AI가 매번 지키는 규칙이 돼요." : tags.includes("temporary") ? "이번만 쓰는 내용이에요. 저장해도 7일 뒤에 사라져요." : "";
-    const card = shell(c.id, "새 기억", meta(c), warn);
-    const together = merge?.action === "merge" && merge.ready;
-    if (editing.has(c.id)) {
-      editor(c.id, card, c.text, "고쳐서 저장", (text) => deps.decide(c, "edit_approve", { content: text }));
-      return card;
-    }
+    const card = shell(c.id, "새 기억", [...meta(c), p.reach && p.reach !== reachOf(c) && REACH[p.reach]], warn,
+      !like && k.risk === "high" && [deps.riskLabel(c), k.risk_reasons?.join(" · ")], !like && drop && v.action === "discard" && ["AI는 버리는 게 좋다고 봤어요", v.reason]);
+    if (editing.has(c.id)) return editor(c.id, card, c.text, "고쳐서 저장", (text) => deps.decide(c, ...(text === c.text ? ["approve", picksOf(c)] : ["edit_approve", { content: text, ...picksOf(c) }])));
     card.append(raw(el("p", "rv-text", c.text)));
-    if (merge?.target && merge.action !== "store") card.append(quote(merge.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", merge.target.text));
-    if (!canDecide()) return card;
-    const drop = like || merge?.action === "skip";
-    card.append(act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, card, () => deps.decide(c, "reject", DROPPED))), edit(c.id, c.text),
-      button(together ? "따로 저장" : "저장", together || drop ? "" : "primary", null, () => run(c.id, card, () => deps.decide(c, "approve", ""))),
-      together && button("하나로 합치기", "primary", null, () => run(c.id, card, () => merge.accept()))));
-    return card;
+    card.append(...near.map((m) => quote(merge?.action === "skip" ? "이미 있는 같은 기억" : "이미 있는 비슷한 기억", m.text)));
+    if (fixed) card.append(quote("AI가 고친 문장", fixed, true));
+    if (!canDecide()) return close(card, more(c));
+    return close(card, act(button("버리기", drop ? "primary" : "ghost", null, () => run(c.id, () => deps.decide(c, "reject", DROPPED))), edit(c.id, fixed || c.text),
+      button(together ? "따로 저장" : fixed ? "그대로 저장" : "저장", together || drop || fixed ? "" : "primary", null, () => run(c.id, () => deps.decide(c, "approve", picksOf(c)))),
+      together && button("하나로 합치기", "primary", null, () => run(c.id, () => merge.accept())),
+      fixed && button("고친 문장 저장", "primary", null, () => run(c.id, () => deps.decide(c, "edit_approve", { content: fixed, ...picksOf(c) })))), more(c));
   }
 
   async function readOld(id) {
@@ -78,68 +229,127 @@ export function createReviewInbox(deps) {
     old.set(id, text); redraw();
   }
   function conflictCard(c) {
-    const card = shell(c.id, "서로 다른 기억", meta(c), "");
+    const card = shell(c.id, "서로 다른 기억", meta(c), (c.tags || []).includes("review:instruction_like") && SUSPECT);
     if (!old.has(c.conflict_id)) {
       old.set(c.conflict_id, undefined);
       void readOld(c.conflict_id);
     }
     card.append(el("p", "rv-ask", "어느 쪽이 맞나요?"), quote("지금 기억", old.get(c.conflict_id)), quote("새로 들어온 내용", c.text, true));
-    const pick = (label, cls, choice) => button(label, cls, null, () => run(c.id, card, () => deps.resolveConflict(c, choice)));
-    if (canDecide()) card.append(act(pick("새 내용이 맞아요", "primary", "new"), pick("지금 기억이 맞아요", "", "keep_old"), pick("둘 다 맞아요", "ghost", "both")));
-    return card;
+    if (!canDecide()) return close(card, more(c));
+    const pick = (label, cls, choice, why) => button(label, cls, null, () => run(c.id, () => deps.resolveConflict(c, choice, why)));
+    const both = askWhy(c.id, "둘 다 지우기", { title: "두 내용을 왜 지우나요?", onConfirm: (why) => run(c.id, () => deps.resolveConflict(c, "drop", why)) });
+    return close(card, act(pick("새 내용이 맞아요", "primary", "new"), pick("지금 기억이 맞아요", "", "keep_old"), pick("둘 다 맞아요", "ghost", "both")),
+      fold(c.id, c.revision, () => [...aboutCandidate(c), both], (box) => source(c, box)));
   }
 
   function tidyCard(t) {
-    const change = t.type === "contradiction", card = shell(t.p.id, "정리 제안", [deps.shortDate(t.p.created_at)], "");
+    const change = t.type === "contradiction", id = t.p.id, card = shell(id, "정리 제안", [day(t.p.created_at)]);
     card.append(el("p", "rv-ask", change ? "두 기억이 서로 달라요. 위쪽만 남길까요?" : "두 기억이 같은 말이에요. 위쪽만 남길까요?"), quote("남길 기억", t.keep.text, true), quote("뺄 기억", t.retire.text));
-    const pick = (label, cls, decision, done) => button(label, cls, null, () => run(t.p.id, card, () => deps.decideTidy(t, decision, done)));
-    if (canDecide()) card.append(act(pick("위쪽만 남기기", "primary", "accept", "위쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."), pick("아래쪽만 남기기", "", "swap", "아래쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."),
-      pick("둘 다 두기", "ghost", "dismiss", "둘 다 그대로 뒀어요.")));
-    return card;
+    const send = (decision, done, fields) => run(id, () => deps.decideTidy(t, decision, done, fields)), pick = (label, cls, decision, done) => button(label, cls, null, () => send(decision, done));
+    const from = (m) => [day(m.effective_at || m.created_at), deps.agentOf(m)].filter(Boolean).join(" · ");
+    const both = canDecide() && !deps.state.serverLacks?.has("forget_both") && askWhy(id, "둘 다 지우기", { title: "두 기억을 왜 지우나요?",
+      onConfirm: (why) => send("forget_both", "둘 다 지웠어요. 「지운 기억」에서 되살릴 수 있어요.", DR().rejectFields(why)) });
+    const details = fold(id, t.p.revision, () => [facts([["제안한 이유", deps.tidyReason[t.reason]], ["남길 기억", from(t.keep)], ["뺄 기억", from(t.retire)]]), both]);
+    if (!canDecide()) return close(card, details);
+    return close(card, act(pick("위쪽만 남기기", "primary", "accept", "위쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."), pick("아래쪽만 남기기", "", "swap", "아래쪽 기억만 남겼어요. 뺀 기억은 이력에 있어요."),
+      pick("둘 다 두기", "ghost", "dismiss", "둘 다 그대로 뒀어요.")), details);
   }
 
-  function noteCard(n) {
-    const card = shell(n.id, "AI 정리", [n.label], n.usable ? "" : "바탕이 된 기억이 바뀌어서 쓸 수 없어요. 버려 주세요.");
-    if (n.effect) card.append(el("p", "rv-ask", "앞의 일 때문에 뒤의 일이 생긴 게 맞나요?"), quote("앞의 일", n.title), quote("뒤의 일", n.effect, true));
-    else {
-      card.append(raw(el("p", "rv-text", n.title)));
-      if (n.body) card.append(raw(el("p", "rv-body", n.body)));
+  // One memory that may no longer hold, or a rule that is often broken: keep it, fix it or delete it.
+  function doubtCard(x) {
+    const id = x.p.id, { ask, why, code } = aboutMemory(x), card = shell(id, "변경 제안", [day(x.p.created_at), deps.kindLabel(x.memory.kind)]);
+    if (editing.has(id)) return editor(id, card, x.memory.text, "고쳐서 저장", (text) => deps.fixMemory(x.memory, text));
+    card.append(el("p", "rv-ask", ask), quote("지금 기억", x.memory.text, true), ...why.map((t) => el("p", "rv-why", t)));
+    if (!canDecide()) return card;
+    const send = (decision, done, fields) => run(id, () => deps.decideTidy(x, decision, done, fields));
+    const forget = (reason) => send("forget", "지웠어요. 「지운 기억」에서 되살릴 수 있어요.", DR().rejectFields(reason));
+    return close(card, act(button("그대로 두기", code ? "ghost" : "primary", null, () => send("dismiss", "그대로 뒀어요.")), edit(id, x.memory.text),
+      code ? button("지우기", "primary", null, () => forget({ code })) : askWhy(id, "지우기", { onConfirm: forget })));
+  }
+  function targetOf(x, [path, pick]) {
+    const { id } = x.p, { target } = x.change;
+    if (!named.has(id)) {
+      const got = (v) => { named.set(id, v || null); redraw(); };
+      named.set(id, undefined);
+      deps.request(`${path(encodeURIComponent(target))}?${deps.query()}`).then((r) => got(pick(r, target)), () => got(null));
     }
-    if (n.send) card.append(act(n.usable && button(n.effect ? "맞아요" : "저장", "primary", null, () => run(n.id, card, () => n.send("approve"))),
-      button(n.effect ? "아니에요" : "버리기", n.usable ? "ghost" : "primary", null, () => run(n.id, card, () => n.send("reject")))));
-    return card;
+    return named.get(id);
+  }
+  // A change an agent asks for. Most only record that a person agrees; the two that delete run at once, after the project id is typed.
+  function changeCard(x) {
+    if (x.memory) return doubtCard(x);
+    const id = x.p.id, chg = CHANGES[x.change.action], now = chg.target && targetOf(x, chg.target), text = proposedText(x.change), name = now?.title || changeName(x.change);
+    const card = shell(id, "변경 제안", [day(x.p.created_at)], chg.ask && chg.what);
+    card.append(el("p", "rv-ask", chg.title), ...(chg.ask ? [] : [quote(chg.label, name || deps.state.scope.project_id, true)]));
+    if (now?.text) card.append(quote("지금 내용", now.text, false, "rv-body"));
+    if (text) card.append(quote("바꿀 내용", text, true, "rv-body"));
+    if (!chg.ask) card.append(el("p", "rv-why", chg.what));
+    if (!canDecide() || deps.state.caps.actions[chg.cap] === false) { card.append(el("p", "rv-why", "이 제안은 사람만 정할 수 있어요.")); return card; }
+    const send = (decision, done, fields) => run(id, () => deps.decideTidy(x, decision, done, fields)), space = deps.state.scope.project_id;
+    return close(card, act(button("그대로 두기", chg.ask ? "primary" : "ghost", null, () => send("dismiss", "그대로 뒀어요.")),
+      chg.ask ? button(chg.ok, "", null, async () => { if (await window.askTyped(chg.ask(space), space, chg.ok)) void send("accept", chg.done, { confirm: space }); })
+        : button("좋아요", "primary", null, () => send("accept", "동의했다고 적어 뒀어요."))));
   }
 
-  function lists() {
-    const d = deps.state.data, left = (items, id = (x) => x.id) => (items || []).filter((x) => !gone.has(id(x)));
-    return { new: left(d.candidates), conflict: left(d.conflicted), tidy: left(deps.tidy(), (t) => t.p.id), note: left(deps.digests.noteItems()) };
+  // What the AI wrote from saved memories (digests.js noteItems).
+  function basis({ count, texts, facts: known }) {
+    const list = el("ul", "plain rv-basis"), rest = count - texts.length;
+    for (const t of texts) list.append(t ? raw(el("li", "", t)) : el("li", "meta", t === null ? "읽을 수 없는 기억이에요 (지워졌거나 바뀜)" : "불러오는 중…"));
+    return [...(count ? [el("p", "rv-label", `바탕이 된 기억 ${count}개`), list, rest > 0 && el("p", "meta", `외 ${rest}개`)] : []), facts(known)];
   }
-  // What is still in the loaded lists stays hidden; once the server dropped it the mark goes too.
-  function sweep() {
-    const d = deps.state.data, live = new Set([...d.candidates, ...d.conflicted, ...deps.tidy().map((t) => t.p), ...deps.digests.noteItems()].map((x) => x.id));
-    for (const id of gone) if (!live.has(id)) gone.delete(id);
+  function noteCard(n) {
+    const card = shell(n.id, "AI 정리", [n.label], !n.usable && "바탕이 된 기억이 바뀌어서 쓸 수 없어요. 버려 주세요.", n.suspect && SUSPECT);
+    if (n.pair) {
+      const [cause, effect] = n.pair();
+      card.append(el("p", "rv-ask", "앞의 일 때문에 뒤의 일이 생긴 게 맞나요?"), quote("앞의 일", cause), quote("뒤의 일", effect, true));
+    } else {
+      if (n.ask) card.append(el("p", "rv-ask", n.ask));
+      if (n.title) card.append(raw(el("p", "rv-text", n.title)));
+      if (n.body) card.append(raw(el("p", "rv-body", n.body)));
+      if (n.lines?.length) card.append(deps.digests.diffBox(n.lines));
+    }
+    const details = fold(n.id, n.rev, () => basis(n.about()));
+    if (!n.decide) return close(card, details);
+    return close(card, act(button(n.pair ? "아니에요" : "버리기", n.usable ? "ghost" : "primary", null, () => run(n.id, () => n.decide("reject"))),
+      n.usable && button(n.pair ? "맞아요" : "저장", "primary", null, () => run(n.id, () => n.decide("approve")))), details);
+  }
+
+  // What waits, by tab: an item another screen opened comes first, one decided here is left out.
+  function lists() {
+    const d = deps.state.data, from = (kind, loaded) => [...[...extra.values()].filter((c) => kindOf(c) === kind), ...loaded];
+    for (const c of [...d.candidates, ...d.conflicted]) extra.delete(c.id); // the loaded list knows it now, and knows when it is gone
+    const all = { new: from("new", d.candidates), conflict: from("conflict", d.conflicted), tidy: deps.tidy(), change: deps.changes(), note: deps.digests.noteItems() };
+    // what is still in the loaded lists stays hidden after a decision; once the server dropped it, nothing of it is kept
+    const live = new Set(Object.values(all).flat().map(idOf));
+    for (const kept of [gone, folds, asking, picks, named]) for (const id of [...kept.keys()]) if (!live.has(id)) kept.delete(id);
+    return Object.fromEntries(Object.entries(all).map(([kind, items]) => {
+      const left = items.filter((x) => !gone.has(idOf(x)));
+      return [kind, [...left.filter((x) => idOf(x) === lead), ...left.filter((x) => idOf(x) !== lead)]];
+    }));
   }
 
   // The part of 검토 a person decides; null when nothing waits.
   function draw() {
-    sweep();
+    mine();
     const all = lists(), count = deps.counts();
-    const open = KINDS.filter(([k]) => all[k].length);
-    if (!open.length) return null;
-    const now = open.some(([k]) => k === picked) ? picked : open[0][0];
+    const waiting = KINDS.filter(([k]) => all[k].length);
+    if (!waiting.length) return null;
+    const now = waiting.some(([k]) => k === picked) ? picked : waiting[0][0];
     const box = el("section", "rv"), chips = el("div", "rv-chips");
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "검토할 것");
-    for (const [k, label] of open) {
+    for (const [k, label] of waiting) {
       const b = el("button", `rv-chip${k === now ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(k === now));
       b.append(el("span", "", label), el("output", "", count[k] ?? String(all[k].length)));
       b.addEventListener("click", () => { picked = k; shown = PAGE; redraw(); });
       chips.append(b);
     }
-    const draws = { new: newCard, conflict: conflictCard, tidy: tidyCard, note: noteCard };
+    const draws = { new: newCard, conflict: conflictCard, tidy: tidyCard, change: changeCard, note: noteCard };
     box.append(chips, ...all[now].slice(0, shown).map((x) => draws[now](x)));
     if (all[now].length > shown) box.append(button("더 보기", "rv-more", null, () => { shown += PAGE; redraw(); }));
     else if (parseInt(count[now], 10) > all[now].length + gone.size) box.append(el("p", "meta", "정하면 다음 것이 이어서 나와요.")); // the server holds more than one page
+    const stale = now === "new" && canDecide() ? deps.staleCandidates().length : 0;
+    if (stale) box.append(button(`30일 지난 것 정리 ${stale}`, "ghost rv-more", null, (e) => deps.expireStale(stale, e.currentTarget)));
     return box;
   }
-  return { draw };
+  return { draw, open };
 }

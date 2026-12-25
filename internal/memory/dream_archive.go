@@ -8,8 +8,9 @@ package memory
 // A person brings one back with POST /v1/memories/{id}/restore or undoes the run (dream_undo.go).
 //
 // No model is needed and nothing a person relies on is touched: a pinned memory, a rule, what the
-// user stated, a memory used recently, one in an open conflict, one a person undid before, and kinds
-// without a half-life (user, procedural) are never archived.
+// user stated, a memory used recently, one in an open conflict, one a person undid before, one a person
+// set a review date for that is still to come, and kinds without a half-life (user, procedural) are
+// never archived.
 //
 // Settings: MEMORY_DREAM_ARCHIVE_SCORE (0.05; 0 turns archiving off), MEMORY_DREAM_ARCHIVE_AGE (1440h:
 // untouched this long first), MEMORY_DREAM_ARCHIVE_RECENT (720h: a use this recent keeps it) and
@@ -91,6 +92,7 @@ func archiveScore(r Record, use MemoryUseCount, now time.Time) (score float64, i
 func archiveExempt(r Record, pinned map[string]bool, now time.Time) bool {
 	return r.Status != statusActive || r.ConflictID != "" || r.ContentErased || r.PrivacyQuarantined || pinned[r.ID] ||
 		userStated(r) || statedByUser(r) || ruleOf(r) != "" || slices.Contains(r.Tags, dreamUndoneTag) ||
+		r.ReviewDueAt != nil && r.ReviewDueAt.After(now) ||
 		r.ExpiresAt != nil && !r.ExpiresAt.After(now) // the expire stage retires those
 }
 

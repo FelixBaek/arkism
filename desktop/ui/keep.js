@@ -21,9 +21,9 @@
     };
   }
 
-  // What names a control across a rebuild: its label, name, id or placeholder; a <details> by its summary.
+  // What names a control across a rebuild: its label, name, id or placeholder; a <details> by data-keep, else its summary.
   function name(node) {
-    if (node.tagName === "DETAILS") return node.querySelector("summary")?.textContent || "";
+    if (node.tagName === "DETAILS") return node.dataset?.keep || node.querySelector("summary")?.textContent || "";
     return node.getAttribute("aria-label") || node.getAttribute("name") || node.id || node.getAttribute("placeholder") || "";
   }
   function mark(root, node) {

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -344,9 +345,10 @@ func TestOldestRetainedIsToldToThePrivacyWorker(t *testing.T) {
 	}
 }
 
-// The entrypoint of the shipped image, with stand-ins for the two programs it starts: a command gets the
-// settings of the server, as the role that may run it.
-func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
+// shippedEntrypoint runs the entrypoint of the shipped image, with stand-ins for the programs it starts:
+// memoryd prints what it was given, and psql prints the databases it is told to create.
+func shippedEntrypoint(t *testing.T, args ...string) string {
+	t.Helper()
 	const entrypoint = "../../../deploy/docker/entrypoint.sh"
 	if _, err := os.Stat(entrypoint); errors.Is(err, fs.ErrNotExist) {
 		t.Skip("deploy files are not in this checkout")
@@ -356,22 +358,44 @@ func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
 	for name, value := range map[string]string{"init.pass": "init-pass", "app.pass": "app-pass", "archive.key": "archive-key", "worker.token": "worker-token\n"} {
 		write(t, filepath.Join(secrets, name), value)
 	}
-	for name, script := range map[string]string{"pg_isready": "exit 0", "memoryd": `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`} {
+	for name, script := range map[string]string{
+		"pg_isready": "exit 0",
+		"memoryd":    `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`,
+		"psql":       `for last in "$@"; do :; done; case "$last" in "CREATE DATABASE "*) echo "$last" ;; esac`,
+	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
+	cmd := exec.Command("/bin/sh", append([]string{entrypoint}, args...)...)
+	cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "ARKISM_SECRETS=" + secrets, "POSTGRES_PASSWORD=unused"}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Errorf("%q: %v", args, err)
+	}
+	return string(out)
+}
+
+// A maintenance command gets the settings of the server, as the role that may run it.
+func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
 	for flags, role := range map[string]string{
 		"--privacy-backup-expiry 2026-10-01T00:00:00Z": "app", "--recovery --listen 127.0.0.1:8092": "app", "": "app",
 		"--adopt-restored-blobs": "init", "--recovery-write-gate status": "init",
 	} {
-		cmd := exec.Command("/bin/sh", append([]string{entrypoint, "memoryd"}, strings.Fields(flags)...)...)
-		cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "ARKISM_SECRETS=" + secrets}
-		out, err := cmd.CombinedOutput()
 		want := "postgres://arkism_" + role + ":" + role + "-pass@db:5432/arkism?sslmode=disable archive-key worker-token /var/lib/arkism/blobs [" + flags + "]\n"
-		if err != nil || string(out) != want {
-			t.Errorf("%q: %v\n got %s want %s", flags, err, out, want)
+		if out := shippedEntrypoint(t, append([]string{"memoryd"}, strings.Fields(flags)...)...); out != want {
+			t.Errorf("%q\n got %s want %s", flags, out, want)
 		}
+	}
+}
+
+// The files of a backup are not accepted into the database they come from, which is known by its name and its
+// number. The name is the same in every stack, so the number must not be. A restore loads the schema itself:
+// roles does not start memoryd.
+func TestShippedEntrypointGivesEveryNewDatabaseANumberOfItsOwn(t *testing.T) {
+	first, second := shippedEntrypoint(t, "roles"), shippedEntrypoint(t, "roles")
+	if form := regexp.MustCompile(`^CREATE DATABASE arkism OID [1-9][0-9]{4,9}\n$`); !form.MatchString(first) || !form.MatchString(second) || first == second {
+		t.Errorf("%q, %q", first, second)
 	}
 }
 

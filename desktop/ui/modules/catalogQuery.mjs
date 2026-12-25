@@ -3,7 +3,7 @@
 // result pages; query/scope changes discard late replies and old cursors.
 import { endOfDay, validPage } from "./memoryTimeline.mjs";
 export { endOfDay };
-const paths = { memories: "/v1/memories/query", candidates: "/v1/memory_candidates/query", conflicted: "/v1/memory_candidates/query", skills: "/v1/skills/query", skillTrash: "/v1/skills/query" };
+const paths = { memories: "/v1/memories/query", skills: "/v1/skills/query", skillTrash: "/v1/skills/query" };
 export function createCatalogQuery({ state, request, createPager, preferences, render }) {
   const entries = new Map(); let picked = null;
   const identity = () => JSON.stringify([state.server, state.scope, state.connection.generation]);
@@ -16,7 +16,7 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     const tags = name === "memories" && state.memTab === "active" && state.tagsAll?.length ? { tags_all: state.tagsAll } : {};
     // 출처 goes only when picked: a server without saved_from refuses the field, and offers no choice to pick.
     const from = name === "memories" && state.savedFrom ? { saved_from: state.savedFrom } : {};
-    return { ...base, ...tags, ...from, state: name === "candidates" ? "candidate" : name === "conflicted" ? "conflicted" : ["idle", "provenance", "removed", "archived"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: name === "candidates" ? "risk" : name === "conflicted" || ["removed", "archived"].includes(state.memTab) ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
+    return { ...base, ...tags, ...from, state: ["idle", "removed", "archived"].includes(state.memTab) ? state.memTab : "active", kind: state.kind === "all" ? "" : state.kind, repository: state.repo || "", sort: ["removed", "archived"].includes(state.memTab) ? "recent" : state.memView === "timeline" && state.memTab === "active" ? "recent" : state.sort, kept_ids: preferences().kept, collect_unused: preferences().collectUnused };
   }
   const key = name => JSON.stringify({ identity: identity(), body: spec(name) });
   function entry(name) {
@@ -39,12 +39,12 @@ export function createCatalogQuery({ state, request, createPager, preferences, r
     const current = snap.key === serialized ? { ...snap, total: snap.metadata?.total ?? null, facets: snap.metadata?.facets || {} } : { key: serialized, items: [], cursor: "", ready: false, loading: false, error: "", total: null, facets: {} };
     if (current.ready) value.last = { identity: identity(), shown: current };
     // While a changed skill filter loads, keep the last result of the same connection on screen (stale) instead of an empty list.
-    // Memory views render items without checking stale, and one entry serves the active/idle/provenance tabs, so they never reuse it.
+    // Memory views render items without checking stale, and one entry serves the active/idle/removed/archived tabs, so they never reuse it.
     else if (["skills", "skillTrash"].includes(name) && !current.error && value.last?.identity === identity()) return { ...current, items: value.last.shown.items, total: value.last.shown.total, facets: value.last.shown.facets, stale: true };
     return current;
   }
-  const currentName = () => state.view === "skills" ? state.skillTab === "trash" ? "skillTrash" : "skills" : ({ candidate: "candidates", conflicted: "conflicted" }[state.memTab] || "memories");
-  const visible = () => state.view === "skills" && !state.skillPage || state.view === "memories" && ["active", "idle", "provenance", "removed", "archived", "candidate", "conflicted"].includes(state.memTab);
+  const currentName = () => state.view === "skills" ? state.skillTab === "trash" ? "skillTrash" : "skills" : "memories";
+  const visible = () => state.view === "skills" && !state.skillPage || state.view === "memories" && ["active", "idle", "removed", "archived"].includes(state.memTab);
   async function read(name, refresh = false) {
     const value = entry(name), serialized = key(name);
     try { await (refresh ? value.pager.refresh(serialized) : snapshot(name).error ? value.pager.retry(serialized) : value.pager.load(serialized)); }

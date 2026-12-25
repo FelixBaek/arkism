@@ -483,6 +483,9 @@ class Document extends Node {
     this.execCommands = [];
   }
   get isConnected() { return true; }
+  // a focused element that left the page gives the focus back to the body, as in browsers
+  get activeElement() { return this._active?.isConnected ? this._active : this.body; }
+  set activeElement(n) { this._active = n; }
   get title() { return this.querySelector("title")?.textContent || ""; }
   set title(v) { let t = this.querySelector("title"); if (!t) this.head.append((t = this.createElement("title"))); t.textContent = v; }
   createElement(t) { return new Element(this, t); }

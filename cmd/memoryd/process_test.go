@@ -127,6 +127,7 @@ func serveUntilSIGTERM(t *testing.T, env map[string]string, probe func(stderr st
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = d.cmd.Process.Kill() }() // a probe may fail the test: the server must not outlive it
 	done := make(chan error, 1)
 	go func() { done <- d.cmd.Wait() }()
 	for deadline := time.Now().Add(30 * time.Second); !probe(d.stderr.String()); time.Sleep(20 * time.Millisecond) {
@@ -136,7 +137,6 @@ func serveUntilSIGTERM(t *testing.T, env map[string]string, probe func(stderr st
 		default:
 		}
 		if time.Now().After(deadline) {
-			_ = d.cmd.Process.Kill()
 			t.Fatalf("memoryd %v never became ready; stderr: %s", args, d.stderr.String())
 		}
 	}
@@ -148,7 +148,6 @@ func serveUntilSIGTERM(t *testing.T, env map[string]string, probe func(stderr st
 		t.Logf("memoryd %v: exit %d; stderr: %s", args, exitCode(err), d.stderr.String())
 		return exitCode(err)
 	case <-time.After(time.Minute):
-		_ = d.cmd.Process.Kill()
 		t.Fatalf("memoryd %v ignored SIGTERM", args)
 		return -1
 	}

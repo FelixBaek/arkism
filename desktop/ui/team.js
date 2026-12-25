@@ -1407,7 +1407,7 @@ window.ArkismTeams = (ctx) => {
     }
     const n = m.saved?.candidate_ids?.length || 0;
     const save = el("div", "tm-saved");
-    if (n) { save.append(el("span", "", `기억 후보 ${n}개로 보냈어요.`), link("검토하기 →", () => go("memories", "candidate"))); }
+    if (n) { save.append(el("span", "", `기억 후보 ${n}개로 보냈어요.`), link("검토하기 →", () => go("todo", "new"))); }
     else save.append(el("span", "", m.status === "concluded" ? "결정과 교훈은 기억 후보로 보내져요. 위험하지 않은 것은 서버가 스스로 저장하고, 나머지는 내 확인을 기다려요." : ""));
     c.append(save);
     return c;

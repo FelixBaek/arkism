@@ -6,7 +6,6 @@ window.ArkismShell = (ctx) => {
   const { state, $, el, go } = ctx;
   // A zero count is left out (an empty 홈 is not 「홈 0」) unless the screen marks its count with data-show-zero.
   const count = (id) => () => { const c = $(`#count-${id}`), n = c?.textContent || ""; return n.trim() === "0" && !c.hasAttribute("data-show-zero") ? "" : n; };
-  const check = () => ctx.memoryCheck;
   const noZero = (n) => () => (n() === "0" ? "" : n()); // 홈 · 기억: an empty count shows no number
 
   const SETTINGS_MORE = [["roles", "역할별 모델"], ["space", "기억 설정"], ["categories", "스킬 카테고리"], ["advanced", "데이터와 개인정보"], ["info", "정보"]];
@@ -16,8 +15,7 @@ window.ArkismShell = (ctx) => {
       ["home", "검토", () => go("todo"), () => state.view === "todo", noZero(count("todo"))]
     ] },
     memory: { label: "MEMORY", tabs: [
-      ["memories", "기억", () => { state.memView = "list"; go("memories", "active"); }, () => state.view === "memories" && !check().isCheck(state.memTab), noZero(count("memories"))],
-      ["check", "확인해 주세요", () => check().openCheck(), () => state.view === "memories" && check().isCheck(state.memTab), () => { const t = check().checkTotal(); return t.sum ? t.text : ""; }] // nothing known to wait: no 0 / 0+
+      ["memories", "기억", () => { state.memView = "list"; go("memories", "active"); }, () => state.view === "memories", noZero(count("memories"))]
     ] },
     // 스킬 · 플러그인: one menu each. 플러그인 holds the MCP servers as its second tab.
     skills: { label: "SKILLS", tabs: [

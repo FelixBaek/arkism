@@ -128,8 +128,8 @@ func TestStartRequestedDrivesOnlyUntouchedHumanAndHarnessRuns(t *testing.T) {
 	}
 	mk := func(by, nodeStatus string) string {
 		trigger := "manual"
-		if by == "service/agent" { // an expert's workflow the assist runner starts on a service token
-			by, trigger = "service", "agent"
+		if role, started, ok := strings.Cut(by, "/"); ok {
+			by, trigger = role, started
 		}
 		r, err := e.StartRun(ctx, "w", trigger, nil)
 		if err != nil {
@@ -146,14 +146,15 @@ func TestStartRequestedDrivesOnlyUntouchedHumanAndHarnessRuns(t *testing.T) {
 		return r.ID
 	}
 	human, harness, engine, busy := mk("human", "pending"), mk("agent", "pending"), mk("service", "pending"), mk("human", "running")
-	expert := mk("service/agent", "pending")
+	expert := mk("service/agent", "pending")    // an expert's workflow the assist runner starts on a service token
+	channel := mk("service/discord", "pending") // a Discord auto-start channel, started by the bot on a service token
 	if err := e.PollWaiting(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.Wait()
 	get := func(id string) string { r, _ := fs.GetRun(ctx, id); return r.State.Status }
-	if get(human) != "succeeded" || get(harness) != "succeeded" || get(expert) != "succeeded" || get(engine) != "running" || get(busy) != "running" {
-		t.Fatalf("human=%s harness=%s expert=%s engine=%s busy=%s", get(human), get(harness), get(expert), get(engine), get(busy))
+	if get(human) != "succeeded" || get(harness) != "succeeded" || get(expert) != "succeeded" || get(channel) != "succeeded" || get(engine) != "running" || get(busy) != "running" {
+		t.Fatalf("human=%s harness=%s expert=%s channel=%s engine=%s busy=%s", get(human), get(harness), get(expert), get(channel), get(engine), get(busy))
 	}
 	// ResumeRunning takes every running run, whoever made it.
 	if err := e.ResumeRunning(ctx); err != nil {

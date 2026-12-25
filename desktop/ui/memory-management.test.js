@@ -1,8 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const management = require("./memory-management.js");
-const candidate = (id, overrides = {}) => ({ id, status: "candidate", kind: "user", text: "응답은 짧게", scope: { workspace_id: "w", project_id: "p", user_id: "u" },
-  memory_context: { applicability: "응답", domains: ["personal"], evidence_kind: "user_statement" }, ...overrides });
 
 test("approval labels do not turn user speech, trust or old actor names into a human decision", () => {
   for (const record of [
@@ -10,7 +8,7 @@ test("approval labels do not turn user speech, trust or old actor names into a h
     { status: "active", trust_level: "user_verified", approved_by: "owner", review: { person: true, by: "owner", action: "approve" } },
     { status: "active", approved_by: "service", review: { by: "service", action: "approve" } }
   ]) assert.notEqual(management.approval(record).state, "review_recorded");
-  assert.equal(management.approval(candidate("a")).state, "pending");
+  assert.equal(management.approval({ status: "candidate" }).state, "pending");
   const reviewed = { status: "active", approved_by: "owner", review: { receipt_id: "receipt", actor_role: "human", channel: "explicit_review_api", by: "owner", action: "approve" } };
   assert.equal(management.approval(reviewed).state, "review_recorded");
   assert.notEqual(management.approval({ ...reviewed, approved_by: "different" }).state, "review_recorded");

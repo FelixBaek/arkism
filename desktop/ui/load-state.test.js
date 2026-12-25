@@ -173,17 +173,6 @@ test("#465 design systems: only a missing route reads as an older server", withR
   assert.ok(!app.window.document.querySelector("#table .callout"));
 }));
 
-test("#465 memory map: failed topics are said on the map; an older server without topics is quiet", withRoutes(async (add) => {
-  add("GET", "/v1/memory-graph", () => ok({ nodes: [{ id: "m1", label: "하나", kind: "decision", reach: "general" }], edges: [] }));
-  let topics = () => fail(500, "boom");
-  add("GET", "/v1/digests", () => topics());
-  const open = async () => { for (const d of app.$$("dialog[open]")) d.close(); app.window.dispatchEvent(new app.window.CustomEvent("arkism:open-overview-window", { detail: { wide: "map" } })); await app.settle(80); return text(app.$("dialog.ov-win[open]")); };
-  assert.match(await open(), /주제를 불러오지 못해 주제별 보기가 빠졌어요/);
-  topics = () => fail(404, "not_found");
-  assert.doesNotMatch(await open(), /주제를 불러오지 못해/);
-  for (const d of app.$$("dialog[open]")) d.close();
-}));
-
 test("#465 knowledge: a full page of sources reads N+ on Home, not the page as the whole", withRoutes(async (add) => {
   const src = (i) => ({ id: `ks${i}`, lifecycle_status: "draft", trust_level: "unreviewed" });
   add("GET", "/v1/knowledge/sources?", () => ok({ items: Array.from({ length: 500 }, (_, i) => src(i)) }));

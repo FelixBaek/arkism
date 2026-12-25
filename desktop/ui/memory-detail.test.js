@@ -1,4 +1,4 @@
-// Drive the memory and candidate detail views through a small DOM/API stand-in.
+// Drive the memory detail, 고치기 and 지우기 through a small DOM/API stand-in.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./keep.js"); // errorText: a failed request in plain words
@@ -24,12 +24,12 @@ const click = button => button.onClick({currentTarget: button});
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function setup({caps = {}, routes = {}, ...overrides} = {}) {
-  const calls = [], notices = [], decisions = [], conflicts = [], sources = [], restored = [];
-  let reloads = 0, renders = 0, needs = 0;
+  const calls = [], notices = [], sources = [], restored = [], pinned = [], went = [];
+  let reloads = 0;
   const shell = el("section");
   const ctx = {
-    state: {selected: "m1", scope: {workspace_id: "w"}, caps: {actions: caps}},
-    generation: 1, KEEP_KEY: "keep",
+    state: {selected: "m1", scope: {workspace_id: "w"}, caps: {actions: caps}, data: {conflicted: [], candidates: []}},
+    generation: 1,
     el, raw: node => node, facts: rows => el("dl", "", rows.flat().join(" ")),
     section: (title, meta) => el("section", "", title + (meta ? ` ${meta}` : "")),
     actionCard: (text, ...buttons) => { const card = el("div", "card", text); card.append(...buttons); return card; },
@@ -37,17 +37,16 @@ async function setup({caps = {}, routes = {}, ...overrides} = {}) {
     detailShell: () => shell, detailHead: (body, ...head) => body.append(el("header", "", head.join(" | "))),
     usageOf: () => ({last: "2026-10-01", label7: 2, d30: 5}), memStat: () => ({injected: 3, used: 0}),
     memUse: () => ({days: 7}), kindLabel: kind => kind, originOf: () => "chat", shortDate: when => String(when || "-").slice(0, 10),
-    memRepo: () => "", ago: () => "어제", standing: () => false, savedHow: () => "직접", tr: text => text, withAgent: () => "Claude",
+    memRepo: () => "", ago: () => "어제", standing: () => false, savedHow: () => "직접",
     overlapReview: () => false, reviewOverdue: () => false, idle: () => false,
     renderMemoryContext: () => el("div", "", "context"), renderModelGeneration: () => el("div", "", "model"),
     privacy: {memorySections: () => [el("section", "", "privacy")]},
     originals: {sourceDetails: (box, record, response) => sources.push([record.id, response])},
-    query: () => "scope=w", reviewOnce: (key, fn) => fn(),
+    query: () => "scope=w", pin: (id, record) => pinned.push([id, record.revision]), go: (...to) => went.push(to),
+    // the app's own helper says what went wrong; here it only has to end the same way
+    reviewOnce: async (key, work) => { try { await work(); return true; } catch (error) { notices.push(`refused: ${error.message}`); return false; } },
     notice: (text, action) => { notices.push(text); notices.action = action; }, restore: m => restored.push(m), failNotice: (error, denied, other) => notices.push(other),
-    render: () => renders++, renderDetail: () => {}, reloadMemories: async () => { reloads++; },
-    decide: async (c, action, reason) => decisions.push([action, reason]),
-    resolveConflict: async (c, choice, why) => conflicts.push(why ? [choice, why] : choice),
-    waitReason: () => ["반복해서 나온 말이에요"], isCorrection: () => false,
+    reloadMemories: async () => { reloads++; },
     request: async (route, options) => {
       calls.push([route, options && JSON.parse(options.body)]);
       for (const [prefix, answer] of Object.entries(routes)) if (route.startsWith(prefix)) return typeof answer === "function" ? answer(route) : answer;
@@ -55,12 +54,9 @@ async function setup({caps = {}, routes = {}, ...overrides} = {}) {
     },
     ...overrides
   };
-  const stored = {};
-  globalThis.localStorage = {setItem: (key, value) => { stored[key] = value; }};
   globalThis.window = {
     ArkismMemoryManagement: {approval: () => ({label: "직접 승인", detail: "사람이 승인"})},
-    ArkismMemoryEvaluation: {mount: () => {}},
-    ArkismNeed: () => { needs++; }
+    ArkismMemoryEvaluation: {mount: () => {}}
   };
   // the real reason helpers; only the picker is a stand-in that keeps what it was opened with
   delete require.cache[require.resolve("./delete-reason.js")];
@@ -68,11 +64,9 @@ async function setup({caps = {}, routes = {}, ...overrides} = {}) {
   const picks = [];
   window.ArkismDeleteReason.picker = opts => { picks.push(opts); return el("div", "del-reason", opts.title || "왜 지우나요?"); };
   globalThis.ask = async () => true;
-  globalThis.askText = async () => "고친 문장";
   const { createMemoryDetail } = await moduleTask;
   Object.assign(ctx, createMemoryDetail(ctx));
-  return {ctx, shell, calls, notices, restored, decisions, conflicts, sources, stored, picks,
-    reloads: () => reloads, renders: () => renders, needs: () => needs};
+  return {ctx, shell, calls, notices, restored, pinned, went, sources, picks, reloads: () => reloads};
 }
 
 const memory = {id: "m1", revision: 4, text: "결론부터 쓴다", kind: "procedural", status: "active", created_at: "2026-09-01T00:00:00Z"};
@@ -131,16 +125,45 @@ test("memory detail stops when the selection changed while reading", async () =>
   assert.doesNotMatch(texts(h.shell), /변경 이력/, "the lineage answer for another selection is not drawn");
 });
 
-test("an unconfirmed memory can be kept or forgotten", async () => {
-  const h = await setup({overlapReview: () => true, keptMemories: () => ["old"]});
+const DAY = 864e5, person = {review_decide: true, propose: true};
+for (const [name, doubt, asks] of [
+  ["never seen in an answer", {overlapReview: () => true}, /3번 건넸는데 답변에 이 문구가 보인 적이 없어요/],
+  ["idle", {idle: () => true}, /검색으로 전달된 기록이 없어요/],
+  ["overdue", {reviewOverdue: () => true}, /재검토 예정일이 지났어요/]
+]) test(`a memory that is ${name} asks once: 지우기, 고치기 or 맞아요, and 맞아요 leaves it alone for half a year`, async () => {
+  const h = await setup({caps: person, ...doubt, routes: {"/v1/memories/m1/review-due": {id: "m1", revision: 5}}});
   await h.ctx.memoryDetail(memory);
-  assert.match(texts(h.shell), /3번 건넸는데/);
-  find(h.shell, "맞아요, 유지").onClick();
-  assert.deepEqual(JSON.parse(h.stored.keep), ["old", "m1"]);
-  assert.equal(h.notices.at(-1), "유지할게요. 이 기억은 다시 묻지 않아요.");
-  assert.equal(h.renders(), 1);
-  await find(h.shell, "잊기").onClick();
-  assert.equal(h.picks[0].reason, "unused", "잊기 starts on 사용하지 않음");
+  assert.match(texts(h.shell), asks);
+  const card = all(h.shell).find(node => node.className === "card");
+  assert.deepEqual(card.children.map(b => b.textContent), ["지우기", "고치기", "맞아요"]);
+  assert.equal(all(h.shell).filter(node => node.textContent === "고치기").length, 1, "the card replaces the buttons at the top");
+  click(find(h.shell, "맞아요")); await settle();
+  const [route, body] = h.calls.at(-1);
+  assert.equal(route, "/v1/memories/m1/review-due");
+  assert.deepEqual([body.scope, body.expected_revision], [{workspace_id: "w"}, 4]);
+  const days = (Date.parse(body.review_due_at) - Date.now()) / DAY;
+  assert.ok(days > 181 && days <= 182, `${days} days ahead`);
+  assert.equal(h.notices.at(-1), "그대로 둘게요. 반년 뒤에 다시 물어볼게요.");
+  assert.deepEqual(h.pinned, [["m1", 5]], "the open memory goes on at the revision the server answered");
+  assert.equal(h.reloads(), 1);
+});
+
+test("someone who may not decide sees the question without buttons, and an agent may still suggest a fix", async () => {
+  const reader = await setup({overlapReview: () => true});
+  await reader.ctx.memoryDetail(memory);
+  assert.match(texts(reader.shell), /3번 건넸는데/);
+  for (const name of ["지우기", "고치기", "맞아요"]) assert.equal(find(reader.shell, name), undefined, name);
+  const agent = await setup({caps: {propose: true}, idle: () => true});
+  await agent.ctx.memoryDetail(memory);
+  assert.ok(find(agent.shell, "고치기"));
+  for (const name of ["지우기", "맞아요"]) assert.equal(find(agent.shell, name), undefined, name);
+});
+
+test("지우기 on a doubted memory starts on 안 씀, sends the reason and can be undone", async () => {
+  const h = await setup({caps: person, overlapReview: () => true, routes: {"/v1/memories/m1/transition": {revision: 9}}});
+  await h.ctx.memoryDetail(memory);
+  click(find(h.shell, "지우기"));
+  assert.equal(h.picks[0].reason, "unused");
   assert.ok(!h.calls.some(([, b]) => b), "nothing changes before the reason is confirmed");
   await h.picks[0].onConfirm({code: "unused", note: "안 씀"});
   const [route, body] = h.calls.at(-1);
@@ -148,15 +171,15 @@ test("an unconfirmed memory can be kept or forgotten", async () => {
   assert.deepEqual(body, {scope: {workspace_id: "w"}, expected_revision: 4, status: "rejected", reason_code: "unused", reason: "안 씀"});
   assert.equal(h.notices.at(-1), "지웠어요. 「지운 기억」에서 언제든 되살릴 수 있어요.");
   assert.equal(h.notices.action[0], "되돌리기", "the delete notice offers one-click undo");
-  h.notices.action[1](); assert.equal(h.restored[0].id, "m1"); assert.equal(h.restored[0].revision, 5, "undo sends the revision after the delete");
+  h.notices.action[1](); assert.equal(h.restored[0].id, "m1"); assert.equal(h.restored[0].revision, 9, "undo sends the revision the delete answered with");
   assert.equal(h.ctx.state.selected, null);
   assert.equal(h.reloads(), 1);
 });
 
-test("forgetting reports a refused delete and keeps the picker open", async () => {
-  const h = await setup({idle: () => true, request: async () => { throw new Error("forbidden"); }});
+test("a refused 지우기 is said and keeps the reason picker open", async () => {
+  const h = await setup({caps: person, idle: () => true, request: async () => { throw new Error("forbidden"); }});
   await h.ctx.memoryDetail(memory);
-  await find(h.shell, "잊기").onClick();
+  click(find(h.shell, "지우기"));
   const res = await h.picks[0].onConfirm({code: "stale", note: ""});
   assert.equal(h.notices.at(-1), "지우지 못했어요. 다시 시도해 주세요. (forbidden)");
   assert.match(res.error, /forbidden/);
@@ -190,18 +213,13 @@ test("a memory whose end date passed says so and can be brought back, marked exp
   assert.ok(find(running.shell, "지우기"), "a later end date changes nothing yet");
 });
 
-for (const [name, overrides, expected] of [
-  ["overdue", {reviewOverdue: () => true}, /재검토 예정일이 지났어요/],
-  ["idle", {idle: () => true, caps: {propose: true}}, /검색으로 전달된 기록이 없어요/],
-  ["standing", {standing: () => true}, /대화를 시작할 때마다/]
-]) {
-  test(`memory detail explains the ${name} state`, async () => {
-    const h = await setup(overrides);
-    await h.ctx.memoryDetail({...memory, conflict_id: "x", scope: {agent_id: "codex"}});
-    assert.match(texts(h.shell), expected);
-    assert.match(texts(h.shell), /정정 또는 충돌 검토가 대기 중/);
-  });
-}
+test("a memory every session starts with says so, and one with a waiting correction is decided there first", async () => {
+  const h = await setup({caps: person, standing: () => true, idle: () => true});
+  await h.ctx.memoryDetail({...memory, conflict_id: "x", scope: {agent_id: "codex"}});
+  assert.match(texts(h.shell), /대화를 시작할 때마다/);
+  assert.match(texts(h.shell), /정정 또는 충돌 검토가 대기 중/);
+  for (const name of ["지우기", "맞아요", "예정일 저장"]) assert.equal(find(h.shell, name), undefined, name);
+});
 
 test("original retention status reports both answers and failures", async () => {
   const h = await setup({routes: {"/v1/memories/m1/management-status": {originals_available: 2, originals_expired: 1, originals_unknown: 0, complete: false}}});
@@ -216,28 +234,41 @@ test("original retention status reports both answers and failures", async () => 
 });
 
 test("review due dates must lie ahead and can be saved or cleared", async () => {
-  const h = await setup({caps: {review_decide: true}});
-  await h.ctx.memoryDetail({...memory, review_due_at: "2026-11-01T00:00:00Z"});
+  const h = await setup({caps: person});
+  await h.ctx.memoryDetail({...memory, review_due_at: "2026-11-01T12:00:00Z"});
   const date = all(h.shell).find(node => node.tag === "input");
   assert.equal(date.value, "2026-11-01");
   date.value = "2000-01-01";
-  find(h.shell, "예정일 저장").onClick();
+  click(find(h.shell, "예정일 저장"));
   assert.equal(date.validity, "앞으로의 날짜를 선택해 주세요.");
   date.listeners.input();
   assert.equal(date.validity, "");
   date.value = "2999-01-01";
-  find(h.shell, "예정일 저장").onClick();
-  await settle();
+  click(find(h.shell, "예정일 저장")); await settle();
   let [route, body] = h.calls.at(-1);
   assert.equal(route, "/v1/memories/m1/review-due");
-  assert.equal(body.review_due_at.slice(0, 4), "2999");
+  assert.equal(new Date(body.review_due_at).toString().slice(4, 24), "Jan 01 2999 23:59:59", "the whole picked day, in this computer's time");
   assert.equal(h.notices.at(-1), "재검토 예정일을 변경했어요.");
-  await find(h.shell, "예정일 해제").onClick();
+  await click(find(h.shell, "예정일 해제"));
   [, body] = h.calls.at(-1);
   assert.equal(body.review_due_at, null);
-  h.ctx.request = async () => { throw new Error("stale"); };
-  await find(h.shell, "예정일 해제").onClick();
-  assert.equal(h.notices.at(-1), "변경하지 못했어요. 다시 시도해 주세요. (stale)");
+  const reloads = h.reloads();
+  h.ctx.request = async () => { throw new Error("revision_conflict"); };
+  await click(find(h.shell, "예정일 해제"));
+  assert.equal(h.notices.at(-1), "refused: revision_conflict");
+  assert.equal(h.reloads(), reloads, "the shared helper reads the lists again, not this one");
+});
+
+test("the date field shows the day this computer's clock is on", async () => {
+  const zone = process.env.TZ;
+  try {
+    for (const [tz, day] of [["America/New_York", "2026-11-01"], ["Asia/Seoul", "2026-11-02"]]) {
+      process.env.TZ = tz;
+      const h = await setup({caps: person});
+      await h.ctx.memoryDetail({...memory, review_due_at: "2026-11-02T04:59:59Z"});
+      assert.equal(all(h.shell).find(node => node.tag === "input").value, day, tz);
+    }
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
 });
 
 // 쓰는 범위 · 태그 (memoryEdits.mjs): human-only edits of a live memory, POST …/reach and POST …/tags.
