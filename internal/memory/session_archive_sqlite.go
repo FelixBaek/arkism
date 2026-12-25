@@ -186,9 +186,7 @@ func (s *Service) searchArchiveSQLite(ctx context.Context, h Record, in ArchiveS
 		}
 		return ErrInvalid
 	}
-	cursor.After = h.ID
-	cursor.Ref = ArchiveMessageRef{}
-	cursor.Skip = false
+	cursor.finish(h)
 	return nil
 }
 func archiveSQLiteSearchRow(ctx context.Context, db *sqlite.Conn, reader *archiveSQLiteReader, stmt *sqlite.Stmt, query string, cursor *archiveSearchCursor, out *ArchiveSearchOutput) error {
@@ -213,7 +211,7 @@ func archiveSQLiteSearchRow(ctx context.Context, db *sqlite.Conn, reader *archiv
 		} else if text != "" {
 			if containsSecret(text) {
 				out.Secrets++
-			} else if at := strings.Index(text, query); at >= 0 {
+			} else if at := archiveQueryAt(text, query); at >= 0 {
 				begin := max(0, at-256)
 				for begin > 0 && !utf8.RuneStart(text[begin]) {
 					begin--

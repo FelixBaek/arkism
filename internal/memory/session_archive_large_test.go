@@ -85,8 +85,11 @@ func TestSessionArchiveLargeLateSecretAndEnvelope(t *testing.T) {
 			if err != nil || len(out.Items) != 0 || out.Oversized != 0 {
 				t.Fatal("unsafe large message exposed", mode, err)
 			}
-			if (mode == "secret" || mode == "array-secret") && (out.Secrets != 1 || len(out.SecretRefs) != 1 || out.SecretRefs[0].ArchiveID != id) {
-				t.Fatal("missing secret result")
+			if mode == "secret" || mode == "array-secret" {
+				all, err := f.svc.SearchSessionArchiveMessages(testCtx, f.agent, ArchiveSearchInput{Scope: scopeA, ArchiveID: id})
+				if err != nil || out.Secrets != 1 || len(out.SecretRefs) != 0 || all.Secrets != 1 || len(all.SecretRefs) != 1 || all.SecretRefs[0].ArchiveID != id {
+					t.Fatal("missing secret result", err)
+				}
 			}
 			if mode == "invalid" && out.Invalid != 1 {
 				t.Fatal("missing invalid result")
