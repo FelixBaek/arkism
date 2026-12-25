@@ -311,6 +311,8 @@ type SpaceReport struct {
 	Rejected int         `json:"rejected" bson:"rejected"`
 	Config   string      `json:"config,omitempty" bson:"config,omitempty"`
 	Skipped  []SpaceSkip `json:"skipped" bson:"skipped"`
+	// RejectedReasons says why the Rejected memories were not taken (candidate_daily_limit, invalid_claim, ...).
+	RejectedReasons []SpaceSkip `json:"rejected_reasons,omitempty" bson:"rejected_reasons,omitempty"`
 }
 
 type SpaceJob struct {
@@ -1084,6 +1086,7 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 			report.Merged++
 		default:
 			report.Rejected++
+			report.RejectedReasons = countSpaceSkip(report.RejectedReasons, colMemories, item.Reason, 1)
 		}
 	}
 	return nil
@@ -1117,6 +1120,17 @@ func (s *Service) importSpaceConfig(ctx context.Context, d Decision, scope Scope
 // importSpaceDefinition hands a definition to its own collection's create path and rules.
 func (s *Service) importSpaceDefinition(ctx context.Context, token, role string, scope Scope, line spaceBundleLine, report *SpaceReport) {
 	r := line.Record
+	if role == roleHuman {
+		known, err := s.knownSpaceDefinition(ctx, scope, line.Section, *r)
+		if err != nil {
+			report.skip(line.Section, captureErrorCode(err), 1)
+			return
+		}
+		if known {
+			report.Merged++
+			return
+		}
+	}
 	// Both are human-written: an agent importer would only turn them into its own proposals.
 	err := ErrInvalid
 	switch {
@@ -1136,6 +1150,38 @@ func (s *Service) importSpaceDefinition(ctx context.Context, token, role string,
 		return
 	}
 	report.Imported++
+}
+
+// knownSpaceDefinition: the space already holds this rule (title and text) or mental model (title and
+// question), whatever its status, so importing a bundle again adds no copy.
+func (s *Service) knownSpaceDefinition(ctx context.Context, scope Scope, section string, r SpaceBundleRecord) (bool, error) {
+	var same func(Record) bool
+	switch {
+	case section == colDirectives && r.Directive != nil:
+		scope = projectScope(scope)
+		title, text := strings.TrimSpace(r.Directive.Title), strings.TrimSpace(r.Text)
+		same = func(have Record) bool {
+			return have.Directive != nil && have.Directive.Title == title && have.Text == text
+		}
+	case section == colMentalModels && r.MentalModel != nil:
+		title, query := strings.TrimSpace(r.MentalModel.Title), strings.TrimSpace(r.MentalModel.Query)
+		same = func(have Record) bool {
+			return have.MentalModel != nil && have.MentalModel.Title == title && have.MentalModel.Query == query
+		}
+	default:
+		return false, nil // the create path refuses it
+	}
+	known := false
+	for _, status := range []string{statusActive, "inactive", obsProposed} {
+		err := walkStatusRows(ctx, s.Repo, scope, section, status, func(have Record) error {
+			known = known || same(have)
+			return nil
+		})
+		if known || err != nil {
+			return known, err
+		}
+	}
+	return false, nil
 }
 
 func spaceDefinitionCollection(col string) bool { return slices.Contains(spaceDefinitions, col) }

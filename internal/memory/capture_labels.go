@@ -149,6 +149,54 @@ func ruleDirective(ctx context.Context, tx Tx, memory Record, d Decision) error 
 	return audit(ctx, tx, scope, d.PrincipalID, "create:directive", dir.ID)
 }
 
+// reinstateRule enforces the rule of a memory a person brought back. The directive that retired with
+// the memory returns; one a person turned off or rewrote is theirs and stays as it is.
+func reinstateRule(ctx context.Context, tx Tx, memory Record, d Decision) error {
+	if ruleOf(memory) == "" {
+		return nil
+	}
+	lister, scope := listerOf(ctx, tx), projectScope(memory.Scope)
+	if lister == nil {
+		return ErrUnavailable
+	}
+	var retired *Record
+	kept := false
+	for _, status := range []string{statusActive, "inactive"} {
+		if e := walkStatusRows(ctx, lister, scope, colDirectives, status, func(r Record) error {
+			if r.Directive == nil || r.Proposal == nil || r.Proposal.Collection != colMemories || r.Proposal.ID != memory.ID {
+				return nil
+			}
+			switch {
+			case r.Directive.Independent:
+				kept = true
+			case r.Directive.SourceScope == nil || directiveSourceDrifted(memory, r):
+			case status == statusActive:
+				kept = true
+			default:
+				retired = &r
+			}
+			return nil
+		}); e != nil {
+			return e
+		}
+	}
+	if kept {
+		return nil
+	}
+	if retired == nil {
+		return ruleDirective(ctx, tx, memory, d)
+	}
+	if e := checkDirectiveCapacity(ctx, tx, scope, d.PrincipalID, retired.ID); e != nil {
+		return e
+	}
+	prev := retired.Revision
+	retired.Status, retired.Revision, retired.UpdatedAt = statusActive, prev+1, time.Now().UTC()
+	if e := tx.Replace(ctx, colDirectives, *retired, prev); e != nil {
+		return e
+	}
+	return audit(ctx, tx, scope, d.PrincipalID, "restore:directive:source", retired.ID)
+}
+
 // applyEntityRelations writes the relations a person approved with a memory as graph
 // edges between the memory's named entities, the memory as their evidence. Best effort,
 // like the entity pass before it: an approval never fails on it.

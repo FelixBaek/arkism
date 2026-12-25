@@ -103,7 +103,7 @@ func (s *Service) UndoDream(ctx context.Context, token, runID string, in DreamUn
 		return out, ErrInvalid
 	}
 	for _, i := range todo {
-		err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 			return undoDreamChange(ctx, tx, in.Scope, runID, i, d.PrincipalID)
 		})
 		switch {
@@ -139,15 +139,22 @@ func undoDreamChange(ctx context.Context, tx Tx, scope Scope, runID string, i in
 		return errDreamUndone
 	}
 	now := time.Now().UTC()
+	replaced, err := undoSupersessions(ctx, tx, scope, c.Rows, principal, now)
+	if err != nil {
+		return err
+	}
 	for j := len(c.Rows) - 1; j >= 0; j-- {
 		if c.Rows[j].Collection == dreamRelationRows {
-			err = undoDreamRelation(ctx, tx, scope, runID, c.Rows[j], principal)
-		} else {
-			err = undoDreamRow(ctx, tx, scope, c.Rows[j], principal, now)
+			if err = undoDreamRelation(ctx, tx, scope, runID, c.Rows[j], principal); err != nil {
+				return err
+			}
+			continue
 		}
+		left, err := undoDreamRow(ctx, tx, scope, c.Rows[j], replaced, principal, now)
 		if err != nil {
 			return err
 		}
+		followUndoneRow(run.DreamRun.Changes[:i], c.Rows[j], left)
 	}
 	c.UndoneAt, c.UndoneBy = &now, principal
 	prev := run.Revision
@@ -158,42 +165,136 @@ func undoDreamChange(ctx context.Context, tx Tx, scope Scope, runID string, i in
 	return audit(ctx, tx, scope, principal, "dream:undo", runID+"#"+strconv.Itoa(i))
 }
 
-// undoDreamRow puts one row back, only at the revision the dream left it.
-func undoDreamRow(ctx context.Context, tx Tx, scope Scope, row dreamRow, principal string, now time.Time) error {
+// followUndoneRow points the change of the same run that wrote row just before at the revision this
+// undo left, so that change can be undone in its turn. A row someone else wrote in between is not one.
+func followUndoneRow(older []DreamChange, row dreamRow, revision int64) {
+	if row.BeforeRevision < 1 {
+		return
+	}
+	for i := len(older) - 1; i >= 0; i-- {
+		for j, prior := range older[i].Rows {
+			if prior.Collection == row.Collection && prior.ID == row.ID {
+				if older[i].UndoneAt == nil && prior.AfterRevision == row.BeforeRevision {
+					older[i].Rows[j].AfterRevision = revision
+				}
+				return
+			}
+		}
+	}
+}
+
+// undoSupersessions withdraws the "supersedes" links between the memories of one change and names
+// the ones each memory replaced there.
+func undoSupersessions(ctx context.Context, tx Tx, scope Scope, rows []dreamRow, principal string, now time.Time) (map[string][]string, error) {
+	replaced := map[string][]string{}
+	for _, row := range rows {
+		if row.Collection != colMemories || row.BeforeStatus == "" {
+			continue
+		}
+		old, err := tx.Get(ctx, colMemories, scope, row.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue // undoDreamRow reports it
+		}
+		if err != nil {
+			return nil, err
+		}
+		if old.Status != "superseded" || old.SupersededBy == nil {
+			continue
+		}
+		next := old.SupersededBy.ID
+		replaced[next] = append(replaced[next], old.ID)
+		if err = withdrawSupersession(ctx, tx, scope, old.ID, next, principal, now); err != nil {
+			return nil, err
+		}
+	}
+	return replaced, nil
+}
+
+func withdrawSupersession(ctx context.Context, tx Tx, scope Scope, old, next, principal string, now time.Time) error {
+	for after := ""; ; {
+		refs, err := tx.MemoryErasureBatch(ctx, scope, old, false, after, memoryRelationErasureKind)
+		if err != nil {
+			return err
+		}
+		for _, ref := range refs {
+			after = ref.ID
+			rel, err := tx.Get(ctx, "memory_relations", scope, ref.ID)
+			if err != nil {
+				return err
+			}
+			if rel.Kind != GraphSupersedes || rel.Status != statusActive || !namesMemory(rel.Relations, next) {
+				continue
+			}
+			prev := rel.Revision
+			rel.Status, rel.Revision, rel.UpdatedAt = "rejected", prev+1, now
+			if err = tx.Replace(ctx, "memory_relations", rel, prev); err != nil {
+				return err
+			}
+			if err = audit(ctx, tx, scope, principal, "dream:undo:memory_relations", rel.ID); err != nil {
+				return err
+			}
+		}
+		if len(refs) < sourceMemoryErasureBatch {
+			return nil
+		}
+	}
+}
+
+// undoDreamRow puts one row back, only at the revision the dream left it, and returns its new revision.
+func undoDreamRow(ctx context.Context, tx Tx, scope Scope, row dreamRow, replaced map[string][]string, principal string, now time.Time) (int64, error) {
 	cur, err := tx.Get(ctx, row.Collection, scope, row.ID)
 	if errors.Is(err, ErrNotFound) {
-		return ErrConflict // deleted since: nothing to put back, the rest of the run still undoes
+		return 0, ErrConflict // deleted since: nothing to put back, the rest of the run still undoes
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if cur.Revision != row.AfterRevision || cur.ContentErased || cur.PrivacyQuarantined {
-		return ErrConflict
+		return 0, ErrConflict
 	}
 	next := undoneRow(cur, row, principal, now)
 	if !slices.Contains(next.Tags, dreamUndoneTag) {
 		next.Tags = append(slices.Clone(next.Tags), dreamUndoneTag)
 	}
+	if row.Collection == colMemories {
+		undoSupersessionLinks(&next, cur, replaced[row.ID])
+	}
 	next.Revision, next.UpdatedAt = cur.Revision+1, now
 	if err = tx.Replace(ctx, row.Collection, next, cur.Revision); err != nil {
-		return err
+		return 0, err
 	}
 	if row.BeforeConflict != "" {
 		if err = rebindConflictMember(ctx, tx, scope, row.BeforeConflict, next); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	if row.Collection == colMemories && row.BeforeStatus == "" {
-		if err = requeueUndoneApproval(ctx, tx, scope, row.ID, now); err != nil {
-			return err
-		}
+	if err = undoneRowEffects(ctx, tx, scope, row, cur, next, principal); err != nil {
+		return 0, err
 	}
-	if row.Collection == colSkillVersions && next.Status == statusActive {
-		if err = enqueue(ctx, tx, colSkillVersions, next); err != nil { // the skill search finds it again
-			return err
-		}
+	return next.Revision, audit(ctx, tx, scope, principal, "dream:undo:"+row.Collection, row.ID)
+}
+
+// undoneRowEffects does what follows from the row's restored status.
+func undoneRowEffects(ctx context.Context, tx Tx, scope Scope, row dreamRow, cur, next Record, principal string) error {
+	switch {
+	case row.Collection == colMemories && row.BeforeStatus == "":
+		return requeueUndoneApproval(ctx, tx, scope, row.ID, next.UpdatedAt)
+	case row.Collection == colMemories && cur.Status != statusActive && live(next):
+		return reinstateRule(ctx, tx, next, Decision{PrincipalID: principal, Role: roleHuman})
+	case row.Collection == colSkillVersions && next.Status == statusActive:
+		return enqueue(ctx, tx, colSkillVersions, next) // the skill search finds it again
 	}
-	return audit(ctx, tx, scope, principal, "dream:undo:"+row.Collection, row.ID)
+	return nil
+}
+
+// undoSupersessionLinks drops the links an undone supersede left on either memory.
+func undoSupersessionLinks(next *Record, cur Record, replaced []string) {
+	if cur.Status == "superseded" && next.Status != cur.Status {
+		next.SupersededBy = nil
+	}
+	if len(replaced) > 0 {
+		next.Supersedes = slices.DeleteFunc(slices.Clone(next.Supersedes), func(r Ref) bool { return slices.Contains(replaced, r.ID) })
+	}
 }
 
 // requeueUndoneApproval puts the claim back in front of a person once the dream's approval is
@@ -236,6 +337,12 @@ func undoneRow(cur Record, row dreamRow, principal string, now time.Time) Record
 		next.Status, next.ConflictID = row.BeforeStatus, row.BeforeConflict
 		if row.Collection == "memory_candidates" {
 			next.Review = nil
+		}
+		if row.BeforeKind != "" {
+			next.Kind = row.BeforeKind
+			if row.BeforeRule == "" { // the rule it took over goes back with the memory it replaced
+				next.Tags = slices.DeleteFunc(slices.Clone(next.Tags), func(t string) bool { return strings.HasPrefix(t, ruleTagPrefix) })
+			}
 		}
 		if row.Collection == "memory_relations" && cur.Conflict != nil {
 			open := ConflictDetails{Hold: cur.Conflict.Hold} // the conflict is open again
