@@ -1066,7 +1066,7 @@ func TestRoutePick(t *testing.T) {
 			t.Errorf("%q → %q %q", answer, text, port)
 		}
 	}
-	if text, port := routePick("x\nROUTE: b", []string{"b"}, "b"); text != "x\nROUTE: b" || port != "" {
+	if text, port := routePick("x\nROUTE: b", []string{"b"}, ""); text != "x\nROUTE: b" || port != "" {
 		t.Error("one port still routed", text, port)
 	}
 	if routeAsk([]string{"a"}) != "" || !strings.Contains(routeAsk(ports), "ROUTE: <이름>` 으로 다음 중 하나를 골라 적어: a, b") {

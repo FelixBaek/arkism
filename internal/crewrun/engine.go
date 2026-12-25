@@ -436,6 +436,8 @@ func (x *runExec) closeRun(status, summary string) {
 			x.progress("fail", "실패: "+cmp.Or(summary, "이유를 알 수 없어요"))
 		case "succeeded":
 			x.progress("end", "끝: "+cmp.Or(summary, x.run.State.Summary, "마쳤어요"))
+		case "stopped":
+			x.progress("end", "멈춤: "+cmp.Or(summary, "중간에 멈췄어요"))
 		}
 	}
 	x.run.State.Status, x.run.State.Waiting = status, nil
@@ -859,6 +861,51 @@ func (x *runExec) lastSummary() string {
 		if st := x.state(x.order[i]); st.Status == "done" && st.Output != "" {
 			return summaryOf(x.handed(x.order[i]))
 		}
+	}
+	return ""
+}
+
+// deadEnd says why a run ended before its last step: a finished step has lines, but none for how it ended. "" when an
+// end step was reached (in a graph without one: any step with no line after it), or when there was only nothing to do.
+func (x *runExec) deadEnd() string {
+	if x.run.State.Only != "" {
+		return ""
+	}
+	ends := false
+	for _, n := range x.nodes {
+		ends = ends || n.Type == "end"
+	}
+	why := ""
+	for _, id := range x.order {
+		if x.state(id).Status != "done" {
+			continue
+		}
+		if ends && x.nodes[id].Type == "end" || !ends && len(x.out[id]) == 0 {
+			return ""
+		}
+		why = cmp.Or(why, x.noLine(id))
+	}
+	return why
+}
+
+// noLine says why no line was followed after a finished step. "" when one was, and when the missing line says that
+// nothing is left to do: the other answer of a condition, an approval or a check that ended well.
+func (x *runExec) noLine(id string) string {
+	n, port, lines := x.nodes[id], x.state(id).Port, x.out[id]
+	if len(lines) == 0 || n.Type == "loop" || slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" || e.Port == port }) {
+		return ""
+	}
+	switch {
+	case n.Type == "approval" && port == "reject":
+		why := fmt.Sprintf("'%s' 단계를 거절해서 여기서 멈췄어요", x.title(id))
+		if note := strings.TrimSpace(x.run.State.Decisions[id].Note); note != "" {
+			why += ": " + note
+		}
+		return why
+	case n.Type == "code" && port == "fail":
+		return fmt.Sprintf("'%s' 단계가 실패로 끝났는데 '실패 시' 선이 없어서 여기서 멈췄어요", x.title(id))
+	case port == "" && (n.Type != "code" || slices.Contains(x.ports(id), "pass")):
+		return fmt.Sprintf("'%s' 단계 뒤의 선(%s)을 고를 수 없어서 여기서 멈췄어요", x.title(id), strings.Join(x.ports(id), ", "))
 	}
 	return ""
 }

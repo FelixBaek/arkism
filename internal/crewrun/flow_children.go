@@ -361,7 +361,7 @@ func (x *runExec) childOutcome(ctx context.Context, ref FlowChild) (result, erro
 			return result{out: childWorkflowOutput(run)}, nil
 		}
 		if terminal(run.State.Status) {
-			return result{}, failf("child_failed", "workflow %s ended %s", ref.ID, run.State.Status)
+			return result{}, failf("child_failed", "workflow %s ended %s: %s", ref.ID, run.State.Status, clip(run.State.Summary, 300))
 		}
 		res := childWaiting(ref)
 		res.wait.ChildRevision = run.Revision
@@ -495,6 +495,10 @@ func (x *runExec) completeState(ctx context.Context, summary string) error {
 				return nil
 			}
 		}
+	}
+	if why := x.deadEnd(); why != "" {
+		x.closeRun("stopped", why)
+		return nil
 	}
 	x.closeRun("succeeded", summary)
 	return nil

@@ -54,7 +54,7 @@ import (
 //	           GOTOOLCHAIN=local), input JSON on stdin, stdout as output (JSON if it parses, else text).
 //	           sh runs "sh main.sh"; go runs "go run main.go" (a full package main). ARKISM_CREW_SANDBOX
 //	           (e.g. "bwrap --ro-bind / / --dev /dev --bind {dir} {dir} --unshare-net") is put in front.
-//	           An output object with a bool "ok" takes port "pass" or "fail".
+//	           An output object with a bool "ok" takes port "pass" or "fail"; without an "ok" it takes a "pass" line.
 //	http       method (default GET, POST when body is set), url, headers ("Name: value" lines), body
 //	           (templates), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
@@ -76,6 +76,9 @@ import (
 //
 // Every node may set access=read to run alongside other ready read nodes.
 //
+// A run ends as succeeded at an end step or when nothing is left to run. It ends as stopped, with the reason, when a
+// refused approval, a failed check ({"ok": false}) or a step that chooses no port has no line to go on (deadEnd).
+//
 // Shared state: any template (not code, expr or control keys) may also read {{trigger}} / {{trigger.a.b}} (the run's
 // input) and {{nodes.<id>}} / {{nodes.<id>.a.b}} (a finished node's output), not
 // only what the incoming edges hand over. A node not done yet reads as empty. In an AI or expert step only goal,
@@ -90,7 +93,14 @@ func (e *Engine) execute(ctx context.Context, x *runExec, n Node, input any) (re
 		return result{}, err
 	}
 	if out, ok := x.fake(n, input); ok {
-		return result{out: out}, nil
+		res := result{out: out}
+		switch n.Type {
+		case "ai", "ai_once", "expert":
+			res.port = x.firstLine(n.ID)
+		case "code":
+			res.port = x.codePort(n.ID, out)
+		}
+		return res, nil
 	}
 	if x.flow != nil && flowChildNode(n) {
 		return x.runFlowChild(ctx, n, input)
@@ -118,7 +128,7 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 		return result{out: out}, err
 	case "code":
 		out, err := e.runCode(ctx, c, input)
-		return result{out: out, port: codePort(out)}, err
+		return result{out: out, port: x.codePort(n.ID, out)}, err
 	case "http":
 		out, err := e.runHTTP(ctx, c, input)
 		return result{out: out}, err
@@ -152,12 +162,17 @@ func (e *Engine) executeNode(ctx context.Context, x *runExec, n Node, input any)
 	return result{}, failf("unknown_node", "node type %q", n.Type)
 }
 
-// codePort routes a code step's {ok: bool} output to pass or fail.
-func codePort(out any) string {
-	if m, ok := out.(map[string]any); ok {
-		if b, ok := m["ok"].(bool); ok {
-			return map[bool]string{true: "pass", false: "fail"}[b]
-		}
+// codePort routes a code step's {ok: bool} output to pass or fail. A script that says no ok and did not fail takes its
+// pass line.
+func (x *runExec) codePort(id string, out any) string {
+	m, _ := out.(map[string]any)
+	switch ok, said := m["ok"]; {
+	case ok == true:
+		return "pass"
+	case ok == false:
+		return "fail"
+	case !said && slices.Contains(x.ports(id), "pass"):
+		return "pass"
 	}
 	return ""
 }
@@ -602,6 +617,16 @@ func (x *runExec) ports(id string) []string {
 	return out
 }
 
+// firstLine is the port an AI step takes when it has no choice to make or its choice cannot be read: that of its first
+// line. One named line beside a plain one is no choice, and only the plain one is followed.
+func (x *runExec) firstLine(id string) string {
+	lines := x.out[id]
+	if len(lines) == 0 || len(x.ports(id)) < 2 && slices.ContainsFunc(lines, func(e Edge) bool { return e.Port == "" }) {
+		return ""
+	}
+	return lines[0].Port
+}
+
 // routeAsk is what an AI step's task ends with when it must pick a port.
 func routeAsk(ports []string) string {
 	if len(ports) < 2 {
@@ -614,7 +639,7 @@ func routeAsk(ports []string) string {
 // and the port it names; a missing or unknown name takes def.
 func routePick(answer string, ports []string, def string) (string, string) {
 	if len(ports) < 2 {
-		return answer, ""
+		return answer, def
 	}
 	lines := strings.Split(answer, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -648,10 +673,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		limit, s.Task = durationOr(c["timeout"], 5*time.Minute), x.taskText(c["prompt"], input)
 	}
 	retries := intIn(c["retries"], 0, 3, 0)
-	ports, def := x.ports(n.ID), ""
-	if len(x.out[n.ID]) > 0 {
-		def = x.out[n.ID][0].Port
-	}
+	ports, def := x.ports(n.ID), x.firstLine(n.ID)
 	if b := backendName(c["backend"]); b != "" {
 		if c["collab"] == "on" || retries > 0 {
 			// one step is one external task: workers or retries would start more of them under one key
