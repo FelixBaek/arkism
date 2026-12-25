@@ -53,8 +53,10 @@ test("English is never filled from a fallback, only from a translation file", as
 
 test("writing the current dictionaries changes nothing, and the result loads like the browser loads it", async () => {
   const { load, merge, render } = await tool;
-  const dicts = load(["en", "ja"]);
+  const dicts = load(["en", "ja", "es"]);
   const { next } = merge(dicts);
+  assert.ok(next.es.one.recuerdos, "the hand-written singular list stays");
+  assert.equal(render("es", next.es, "Spanish"), fs.readFileSync(path.join(__dirname, "i18n-es.js"), "utf8"));
   const ja = fs.readFileSync(path.join(__dirname, "i18n-ja.js"), "utf8");
   assert.equal(render("ja", next.ja, "Japanese"), ja);
   const withFallback = render("ja", { ...next.ja, fallback: ["저장"] }, "Japanese");

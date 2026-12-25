@@ -74,6 +74,7 @@ export function merge(dicts, given = {}, { fallback = false } = {}) {
       else if (fallback) { out[kind][ko] = en[kind][ko]; fb.add(ko); }
     }
     out.fallback = [...fb].filter((ko) => KINDS.some((kind) => Object.hasOwn(out[kind], ko)));
+    if (d.one) out.one = d.one; // written by hand: how a word reads after a lone 1
     next[code] = out;
   }
   return { next, addEN, rejected };
@@ -83,6 +84,7 @@ const j = (x) => JSON.stringify(x);
 export function render(code, d, language) {
   const body = KINDS.map((kind) => ` "${kind}": {\n` + Object.entries(d[kind]).map(([k, v]) => ` ${j(k)}: ${j(v)}`).join(",\n") + "\n }");
   if (d.fallback.length) body.push(` "fallback": [\n` + d.fallback.map((k) => ` ${j(k)}`).join(",\n") + "\n ]");
+  if (d.one) body.push(` "one": {\n` + Object.entries(d.one).map(([k, v]) => ` ${j(k)}: ${j(v)}`).join(",\n") + "\n }");
   return `// ${language} UI dictionary for i18n.js: the same keys as i18n-en.js (Korean source → ${language}).\n`
     + "// i18n.test.js checks it has every key with the same placeholders; keep it in step with node tools/i18n_sync.mjs.\n"
     + `(window.ArkismI18nDicts ||= {})["${code}"] = {\n` + body.join(",\n") + "\n};\n";
