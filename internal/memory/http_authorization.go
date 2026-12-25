@@ -50,10 +50,41 @@ type routePolicy struct {
 type authorizationMux struct {
 	mux     *http.ServeMux
 	service *Service
+	large   chan struct{} // one slot per request whose large body is in memory
 }
 
+const (
+	// A body up to largeBodyBytes is read before its token is checked, since the scope is in it.
+	largeBodyBytes = 1 << 20
+	largeBodySlots = 16
+)
+
 func newAuthorizationMux(s *Service) *authorizationMux {
-	return &authorizationMux{mux: http.NewServeMux(), service: s}
+	return &authorizationMux{mux: http.NewServeMux(), service: s, large: make(chan struct{}, largeBodySlots)}
+}
+
+// tokenChecker tells an unknown or revoked token (ErrDenied) from one that names a principal, without a scope.
+type tokenChecker interface {
+	CheckToken(ctx context.Context, token string) error
+}
+
+// admitLargeBody checks the token of a request with a large or unannounced body before a byte of it is
+// read, and bounds how many such bodies are held at once. release ends the hold.
+func (m *authorizationMux) admitLargeBody(r *http.Request) (release func(), err error) {
+	if r.ContentLength >= 0 && r.ContentLength <= largeBodyBytes {
+		return func() {}, nil
+	}
+	if auth, ok := m.service.Auth.(tokenChecker); ok {
+		if err := auth.CheckToken(r.Context(), bearer(r)); err != nil {
+			return nil, err
+		}
+	}
+	select {
+	case m.large <- struct{}{}:
+		return func() { <-m.large }, nil
+	case <-r.Context().Done():
+		return nil, ErrUnavailable
+	}
 }
 
 func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {
@@ -71,6 +102,12 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "authentication_required"})
 			return
 		}
+		release, err := m.admitLargeBody(r)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		defer release()
 		actor, err := m.service.authorizeHTTPRoute(w, r, policy)
 		if err != nil {
 			respond(w, nil, err)

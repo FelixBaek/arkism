@@ -20,6 +20,21 @@ func NewPostgresAuthorizer(store *Postgres) (*PostgresAuthorizer, error) {
 // ScopeOnly: the decision reads only the token, scope and action, never the resource id.
 func (a *PostgresAuthorizer) ScopeOnly() bool { return true }
 
+// CheckToken refuses a token no active principal holds. It grants nothing: the action is checked per scope.
+func (a *PostgresAuthorizer) CheckToken(ctx context.Context, token string) error {
+	if strings.TrimSpace(token) == "" {
+		return ErrDenied
+	}
+	var known bool
+	if err := a.store.q().QueryRow(ContextWithPostgresToken(ctx, token), `SELECT EXISTS(SELECT 1 FROM authorize_principal('','',''))`).Scan(&known); err != nil {
+		return ErrUnavailable
+	}
+	if !known {
+		return ErrDenied
+	}
+	return nil
+}
+
 func (a *PostgresAuthorizer) Authorize(ctx context.Context, token string, request Authorization) (Decision, error) {
 	if a == nil || a.store == nil || strings.TrimSpace(token) == "" || strings.TrimSpace(request.Action) == "" || !validScope(request.Scope) {
 		return Decision{}, ErrDenied
