@@ -184,6 +184,8 @@
   .mem-pops > .mem-more-pop > summary { padding: 0 6px; }
   .app .page-head .v4s-bar > .btn:has(> .icon) { width: auto; padding: 0 16px; gap: 6px; font-size: calc(14.5px * var(--fs, 1)); }
   .page-head .v4s-bar { position: static; }
+  .head-actions:has(> .mem-pops) { position: relative; } /* 더 보기 and 필터 open from the right edge: under its own button a small phone cut one off */
+  .mem-pops > .mem-pop { position: static; }
   .area-tabs, .rv-chips { gap: 20px; margin: 0; }
   .area-tab { height: 48px; }
   .mem-filter-line:has(> .mem-kind) { gap: 20px; }

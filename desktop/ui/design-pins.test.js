@@ -47,6 +47,19 @@ test("every stylesheet is linked, and the settings screens keep theirs (lost wit
   for (const sel of [".v4-side-sec", ".v4-table", ".v4-set > .pg-group", ".ag-row", ".ag-select", ".v4-version", ".mp-card", ".v4-set-space .sp-chip"]) rule(s, sel);
 });
 
+test("a date box follows the theme of the app: its calendar icon is drawn in the element's color-scheme, so only tokens.css sets that", () => {
+  for (const f of fs.readdirSync(__dirname).filter((x) => x.endsWith(".css") && x !== "tokens.css")) assert.doesNotMatch(css(f), /[{;]\s*color-scheme\s*:/, `${f} sets color-scheme`);
+});
+
+test("on a phone the space rows of 기억 설정 and the category names keep a readable width, and the 기억 menus open from the right edge", () => {
+  const phone = (f) => css(f).split("@media (max-width: 760px) {").slice(1).join("\n");
+  const s = phone("v4-settings.css");
+  assert.match(rule(s, ".v4-set-space .sp-row"), /flex-wrap: wrap/);
+  assert.match(rule(s, ".v4-set-space .setting:has(> :is(select, input:not([type])))"), /flex-direction: column/);
+  assert.match(rule(s, ".cat-table .v4-tr"), /minmax\(0, 1\.6fr\) 48px/);
+  assert.match(rule(phone("v5.css"), ".mem-pops > .mem-pop"), /position: static/);
+});
+
 test("the way back to 기억 stays on every 모아보기 tab, and no button is left without the app's style", () => {
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);

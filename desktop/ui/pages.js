@@ -1115,7 +1115,7 @@ window.ArkismPages = (ctx) => {
     kitHasProviders = state.data.providers != null;
     kitProviders = state.data.providers; kitRedraw = [];
     // The runner reports new accounts, keys and their models on its own schedule: read the report again each time the tab opens.
-    if (kitHasProviders) void models.load().then(() => { if (state.view === "settings" && state.settingsTab === "roles") render(false); });
+    if (state.data.providers !== null) void models.load().then(() => { if (state.view === "settings" && state.settingsTab === "roles") render(false); });
     const roles = roleSections();
     assistRow = null;
     const kit = group("스킬·MCP·플러그인");
@@ -1569,7 +1569,7 @@ window.ArkismPages = (ctx) => {
     state.settingsTab = SETTINGS_WAS[state.settingsTab] || state.settingsTab;
     if (!SETTINGS_TABS[state.settingsTab]) state.settingsTab = "general";
     const tab = state.settingsTab;
-    if (shownTab !== tab) { draft = null; open = null; kitCard = null; shownTab = tab; }
+    if (shownTab !== tab) { kitCard = null; shownTab = tab; } // a category draft stays until 저장 or 취소
     $("#controls").replaceChildren();
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
@@ -1616,8 +1616,8 @@ window.ArkismPages = (ctx) => {
     try { saved = localStorage.getItem(AG_KEY); } catch (_) { /* storage off: the default */ }
     set(saved ?? AG_DEFAULT, false);
     let start = null;
-    h.addEventListener("pointerdown", (e) => { start = { x: e.clientX, w: detail.getBoundingClientRect().width || w }; h.setPointerCapture(e.pointerId); h.classList.add("on"); e.preventDefault(); });
-    h.addEventListener("pointermove", (e) => { if (start) set(start.w + start.x - e.clientX, false); }); // dragging left widens the column
+    h.addEventListener("pointerdown", (e) => { const px = detail.getBoundingClientRect().width; start = { x: e.clientX, w: detail.offsetWidth || w, zoom: px / detail.offsetWidth || 1 }; h.setPointerCapture(e.pointerId); h.classList.add("on"); e.preventDefault(); });
+    h.addEventListener("pointermove", (e) => { if (start) set(start.w + (start.x - e.clientX) / start.zoom, false); }); // dragging left widens the column
     const end = () => { if (!start) return; start = null; h.classList.remove("on"); set(w, true); };
     h.addEventListener("pointerup", end);
     h.addEventListener("pointercancel", end);

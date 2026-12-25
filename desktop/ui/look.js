@@ -33,15 +33,34 @@ window.ArkismLook = (() => {
     };
   }
   let look = read();
+  // The zoom is CSS zoom, which neither the rules for narrow windows nor lengths in vw/vh see: at 160% a 1440px window has
+  // the room of a 900px one. So both are written again for the zoom, the way the browser's own zoom takes them.
+  let fitted = 1; // the zoom the sheets are written for now; a popout window copies them as they are (popup-drag.js)
+  const round = (n) => Math.round(n * 1e4) / 1e4;
+  /** @param {Iterable<any>} rules @param {number} by */
+  function fit(rules, by) {
+    for (const r of rules) {
+      const when = r.media?.mediaText || "", css = r.style?.cssText || "";
+      // "min-width: 1181px" is the first pixel after "max-width: 1180px", and stays that
+      if (/(width|height): /.test(when)) r.media.mediaText = when.replace(/(max|min)-(width|height): ([\d.]+)px/g, (_, end, side, n) => `${end}-${side}: ${round(end === "max" ? n * by : (n - 1) * by + 1)}px`);
+      if (/\d[dsl]?v[wh]\b/.test(css)) r.style.cssText = css.replace(/([\d.]+)([dsl]?v[wh])\b/g, (_, n, unit) => round(n / by) + unit);
+      if (r.cssRules) fit(r.cssRules, by);
+    }
+  }
   // This page and every popout window (popup-drag.js) open now. CSSOM only: the CSP blocks a style attribute or element.
   function apply() {
+    const by = look.zoom / fitted;
     for (const d of [document, ...window.ArkismPopout?.docs() || []]) {
       const root = d.documentElement;
       if (look.theme === "system") root.removeAttribute("data-theme");
       else root.setAttribute("data-theme", look.theme);
       root.style.setProperty("--fs", String(FONTS[look.font]));
       root.style.zoom = String(look.zoom);
+      if (by !== 1) for (const sheet of [...d.styleSheets || [], ...d.adoptedStyleSheets || []]) {
+        try { fit(sheet.cssRules, by); } catch (_) { /* a sheet that did not load: its rules stay as they are */ }
+      }
     }
+    fitted = look.zoom;
   }
   function set(patch) {
     look = { ...look, ...patch };

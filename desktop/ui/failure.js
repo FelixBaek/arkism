@@ -22,7 +22,14 @@
     candidate_daily_limit: "오늘 받을 수 있는 새 기억 수를 다 썼어요",
     model_not_configured: "쓸 모델이 정해져 있지 않아요",
     dependency_unavailable: "서버가 지금 처리하지 못해요",
-    api_context_changed: "그사이 연결이 바뀌었어요"
+    api_context_changed: "그사이 연결이 바뀌었어요",
+    // from the runner: a program update, a model's run
+    timeout: "제시간에 끝나지 않았어요",
+    busy: "다른 작업이 아직 끝나지 않았어요",
+    cli_not_found: "실행할 프로그램이 설치돼 있지 않아요",
+    quota_exhausted: "쓸 수 있는 한도를 다 썼어요",
+    manager_unavailable: "npm이나 Homebrew를 찾지 못했어요",
+    command_failed: "설치 명령이 실패했어요"
   };
   /** @type {Record<number, string>} */
   const STATUS = { 401: "access_denied", 403: "access_denied", 409: "revision_conflict", 413: "payload_too_large", 429: "rate_limited" };

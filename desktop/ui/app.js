@@ -1926,8 +1926,7 @@ export function startApp() {
     if (state.view === "memories" && state.memTab === "originals") return originals.detail();
     if (state.view === "memories" && state.memTab === "documents") return knowledge.documents.detail();
     if (state.view === "memories" && state.memTab === "digests") return digests.detail();
-    if (state.view === "memories" && insight[state.memTab]) return insight[state.memTab].detail();
-    if (memoryList.reviewing()) { $("#app").classList.remove("detail-open"); $("#detail").replaceChildren(); return; } // its cards show everything
+    if (state.view === "memories" && insight[state.memTab] && !(state.memTab === "ask" && state.selected)) return insight[state.memTab].detail(); // picked in 물어보기: a memory the answer names
     const id = state.selected;
     // Nothing is picked (a filter or a chip cleared it): in a narrow window the drawer would cover the list with the overview.
     if (!id && state.view !== "todo") $("#app").classList.remove("detail-open");
@@ -2117,6 +2116,7 @@ export function startApp() {
   function forgetAccount() {
     Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, away: false, usage: new Map(), versions: new Map(), pending: new Map(),
       memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
+    for (const panel of Object.values(insight)) panel.reset(); // the last answer of 물어보기
     for (const id of ["#table", "#detail", "#chips", "#stats", "#controls"]) $(id).replaceChildren();
     document.querySelectorAll(".rail-counts output").forEach((n) => { n.textContent = ""; });
     shell?.sync();
@@ -2235,8 +2235,11 @@ export function startApp() {
     if (["candidate", "conflicted"].includes(record.status)) { go("todo", record.conflict_id ? "conflict" : "new", (record.approved_by && record.conflict_id) || record); return; }
     // The record may be beyond the first list page. Keep the freshly checked revision.
     state.data.memories = [record, ...state.data.memories.filter(item => item.id !== record.id)];
-    state.query = ""; $("#search").value = "";
-    go("memories", "active");
+    // A memory that an answer in 물어보기 names opens next to it: going to the list would cost the answer.
+    if (state.view !== "memories" || state.memTab !== "ask") {
+      state.query = ""; $("#search").value = "";
+      go("memories", "active");
+    }
     state.selected = record.id; catalogQuery.pin(record.id, record); markSelected(); renderDetail(); openDetail();
     const heading = $("#detail h2");
     if (heading) { heading.tabIndex = -1; heading.focus(); }
@@ -2269,17 +2272,19 @@ export function startApp() {
       const generation = state.connection.generation;
       if (decisions.generation === generation) return;
       const current = decisions = { generation, items: [] };
-      void appApi.request(`/v1/routing/skills?${appApi.query({})}`).then((response) => {
-        if (state.connection.generation !== generation || decisions !== current || !Array.isArray(response?.items)) return;
-        current.items = response.items;
-        if (state.view === "manage") render(false);
-      }, () => {});
+      void appApi.request(`/v1/routing/skills?${appApi.query({})}`).then((r) => { current.items = r.items || []; }, (e) => { current.failed = e; }).then(() => {
+        current.answered = true;
+        if (state.connection.generation === generation && decisions === current && state.view === "manage") render(false);
+      });
     }
     const DAY = 864e5, uses = (sk) => state.data.skillUse?.get(sk.id)?.count || 0;
     const openSkill = (sk) => () => { go("skills"); state.selected = `skill:${sk.id}`; render(); };
+    // rows null: could not be read, the hint says why
     function box(title, hint, rows, more) {
       const g = el("section", "mg-box");
-      const h = el("div", "mg-head"); h.append(el("h3", "", title), el("output", "", String(rows.length)));
+      const h = el("div", "mg-head"); h.append(el("h3", "", title));
+      if (!rows) { g.append(h, el("p", "mg-hint", hint)); return g; }
+      h.append(el("output", "", String(rows.length)));
       if (more && rows.length) h.append(button(more[0], "ghost small", null, more[1]));
       g.append(h, el("p", "mg-hint", hint));
       const ul = el("ul", "mg-list");
@@ -2303,6 +2308,10 @@ export function startApp() {
       const ver = (v) => (/^\d/.test(v || "") ? `v${v}` : v || "");
       const KIND = { skill_update: "스킬 업데이트", mcp: "MCP", plugin: "플러그인", skill: "스킬" };
       const grid = el("div", "mg-grid");
+      // 설정 › 역할별 모델 › 최근 판정 opens this page, so the decisions come first, also when there are none yet
+      const judged = skillCard(decisions.items);
+      if (!judged && decisions.answered) grid.append(decisions.failed ? box("최근 판정", `최근 판정을 불러오지 못했어요 (${globalThis.ArkismFailure.words(decisions.failed)}).`, null)
+        : box("최근 판정", "에이전트가 스킬을 찾으면 어떤 스킬을 골랐는지 여기에 남아요.", []));
       grid.append(
         box("자주 씀", "에이전트가 많이 꺼내 쓴 스킬이에요.", often.map((sk) => [sk.name, `${uses(sk)}번`, openSkill(sk)])),
         box("거의 안 씀", "60일 동안 한 번도 안 쓴 스킬이에요. 필요 없으면 「모두 보기」에서 정리하세요.", rare.map((sk) => [sk.name, "안 씀", openSkill(sk)]), ["모두 보기", () => go("skills", "unused")]),
@@ -2311,7 +2320,7 @@ export function startApp() {
         box("업데이트·설치 실패", "마지막 요청이 실패했어요. 이유를 보고 다시 시도하세요.", failed.map((q) => [q.name, `${KIND[q.kind] || q.kind} · ${q.error || "이유 모름"}`, null])),
         box("최근 추가", "최근 2주 사이에 들어온 스킬이에요.", recent.map((sk) => [sk.name, ago(sk.created_at), openSkill(sk)])));
       $("#table").className = "page-wrap";
-      $("#table").replaceChildren(...[grid, skillCard(decisions.items)].filter(Boolean));
+      $("#table").replaceChildren(...[judged, grid].filter(Boolean));
     }
     return { manage: { title: "관리", sub: () => "자주 쓰는 것·안 쓰는 것·고칠 것을 한곳에서 봐요.", render: renderView, head: () => [] } };
   }

@@ -158,7 +158,7 @@ test("docked button, a newer copy of the box, scroll to the list", async () => {
 });
 
 test("bubble: capped to the room above when docked, below otherwise, so the first message never leaves the screen", async () => {
-  const rect = Element.prototype.getBoundingClientRect, h = globalThis.innerHeight;
+  const rect = Element.prototype.getBoundingClientRect, h = globalThis.innerHeight, width = Object.getOwnPropertyDescriptor(Element.prototype, "offsetWidth");
   Element.prototype.getBoundingClientRect = () => ({ top: 100, bottom: 300, left: 0, right: 100, width: 100, height: 200 });
   globalThis.innerHeight = 400;
   try {
@@ -173,10 +173,13 @@ test("bubble: capped to the room above when docked, below otherwise, so the firs
     await flush();
     up.dock.querySelector(".ex-ai-btn").click(); await flush();
     assert.equal(up.dock.querySelector(".ex-ai-pop").style.maxHeight, "292px"); // bottom 300 − 8
+    Object.defineProperty(Element.prototype, "offsetWidth", { configurable: true, value: 80 }); // the page zoomed to 125%: 100 of the window's pixels
+    up.dock.querySelector(".ex-ai-btn").click(); up.dock.querySelector(".ex-ai-btn").click(); await flush();
+    assert.equal(up.dock.querySelector(".ex-ai-pop").style.maxHeight, "232px"); // 300 / 1.25 − 8
     globalThis.innerHeight = 50; // no room: a floor keeps the input usable
     below.querySelector(".ex-ai-btn").click(); below.querySelector(".ex-ai-btn").click(); await flush();
     assert.equal(below.querySelector(".ex-ai-pop").style.maxHeight, "160px");
-  } finally { Element.prototype.getBoundingClientRect = rect; globalThis.innerHeight = h; }
+  } finally { Element.prototype.getBoundingClientRect = rect; globalThis.innerHeight = h; if (width) Object.defineProperty(Element.prototype, "offsetWidth", width); else delete Element.prototype.offsetWidth; }
 });
 
 test("field: previews a fill beside the original, 저장 applies, 취소 drops only the preview, and reports failures", async () => {

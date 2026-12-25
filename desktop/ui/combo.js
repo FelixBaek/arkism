@@ -50,12 +50,13 @@
   }
   function place() {
     const r = open.ctl.getBoundingClientRect(), { innerWidth, innerHeight } = open.ctl.ownerDocument.defaultView; // the window it is in
-    const below = innerHeight - r.bottom - 8, above = r.top - 8;
+    const zoom = r.width / open.ctl.offsetWidth || 1; // measured in the window's pixels, set in the page's own (look.js zooms the page)
+    const left = r.left / zoom, below = (innerHeight - r.bottom) / zoom - 8, above = r.top / zoom - 8;
     const up = below < 180 && above > below;
-    pop.style.minWidth = `${Math.round(r.width)}px`;
-    pop.style.left = `${Math.round(Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.minWidth = `${Math.round(r.width / zoom)}px`;
+    pop.style.left = `${Math.round(Math.min(left, innerWidth / zoom - pop.offsetWidth - 8))}px`;
     pop.style.maxHeight = `${Math.round(Math.min(320, up ? above : below))}px`;
-    pop.style.top = up ? `${Math.round(r.top - 4 - Math.min(pop.scrollHeight, 320, above))}px` : `${Math.round(r.bottom + 4)}px`;
+    pop.style.top = up ? `${Math.round(r.top / zoom - 4 - Math.min(pop.scrollHeight, 320, above))}px` : `${Math.round(r.bottom / zoom + 4)}px`;
   }
   // data-badges ("Max,API"): how the model is connected, the same small marks as 설정 › 에이전트's rows (.ag-plan), after the name.
   const badges = (t, list) => { for (const b of (list || "").split(",").filter(Boolean)) { const s = document.createElement("span"); s.className = b === "API" ? "ag-plan api" : "ag-plan"; s.textContent = b; t.append(" ", s); } };
