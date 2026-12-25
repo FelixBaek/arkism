@@ -584,14 +584,25 @@ func (f *fixture) search(token string, in SearchInput) ContextBundle {
 }
 func (f *fixture) source() Record {
 	f.t.Helper()
-	return f.create(f.human, "sources", sourceInput(CreateInput{Scope: scopeA, Text: "the original message"}))
+	return f.sourceIn(scopeA)
 }
+
+func (f *fixture) sourceIn(scope Scope) Record {
+	f.t.Helper()
+	return f.create(f.human, "sources", sourceInput(CreateInput{Scope: scope, Text: "the original message"}))
+}
+
 func (f *fixture) activeMemory(text string, keywords ...string) Record {
 	f.t.Helper()
-	src := f.source()
-	cand := f.create(f.human, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: text, Keywords: keywords, Sources: refs(src)}))
-	approved := f.transition(f.human, "memory_candidates", cand.ID, ChangeInput{Scope: scopeA, ExpectedRevision: cand.Revision, Status: "approved"})
-	return f.transition(f.human, "memories", approved.ID, ChangeInput{Scope: scopeA, ExpectedRevision: approved.Revision, Status: "active"})
+	return f.activeMemoryIn(scopeA, text, keywords...)
+}
+
+func (f *fixture) activeMemoryIn(scope Scope, text string, keywords ...string) Record {
+	f.t.Helper()
+	src := f.sourceIn(scope)
+	cand := f.create(f.human, "memory_candidates", candidateInput(CreateInput{Scope: scope, Text: text, Keywords: keywords, Sources: refs(src)}))
+	approved := f.transition(f.human, "memory_candidates", cand.ID, ChangeInput{Scope: scope, ExpectedRevision: cand.Revision, Status: "approved"})
+	return f.transition(f.human, "memories", approved.ID, ChangeInput{Scope: scope, ExpectedRevision: approved.Revision, Status: "active"})
 }
 
 func refs(rec Record) []SourceRef {
