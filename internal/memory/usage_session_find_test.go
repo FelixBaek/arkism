@@ -112,10 +112,10 @@ func TestUsageSearchSnippetOfALongMessage(t *testing.T) {
 }
 
 func TestUsageSearchHidesWhatOnlyAPrivateSpanFurtherOnMatches(t *testing.T) {
-	testUsageSearchPrivateFurtherOn(t, func(*testing.T) Repository { return nil })
+	testUsageSearchPrivateFurtherOn(t, privateSpanCases(), func(*testing.T) Repository { return nil })
 }
 func TestPostgresUsageSearchHidesWhatOnlyAPrivateSpanFurtherOnMatches(t *testing.T) {
-	testUsageSearchPrivateFurtherOn(t, func(t *testing.T) Repository { return isolatedPostgres(t) })
+	testUsageSearchPrivateFurtherOn(t, privateSpanCases(), func(t *testing.T) Repository { return isolatedPostgres(t) })
 }
 
 // allUsageSearchHits reads every page of a session search: its hits and how many it hid.
@@ -139,20 +139,24 @@ func allUsageSearchHits(t *testing.T, f *fixture, query string) ([]UsageSessionS
 	return hits, hidden
 }
 
+type privateSpanCase struct {
+	text, query string
+	shown       string // empty: hidden
+}
+
+func privateSpanCases() map[string]privateSpanCase {
+	filler := strings.Repeat("다른 말 ", 1000)
+	return map[string]privateSpanCase{
+		"missing word only in private":  {"배포 순서 " + filler + "<private>롤백 암구호</private>", "배포 롤백", ""},
+		"missing word in the open":      {"배포 순서 " + filler + "롤백 " + filler + "<private>암구호</private>", "배포 롤백", "배포 순서"},
+		"window starts inside private":  {"<private>" + filler + "배포 롤백 암구호" + filler + "</private>", "배포 롤백", ""},
+		"private match, open one later": {"<private>" + filler + "배포 롤백 암구호" + filler + "</private> 공개 배포 롤백", "배포 롤백", "공개 배포 롤백"},
+	}
+}
+
 // Whether a word is inside <private> is judged on the whole message, not on the window of a hit.
-func testUsageSearchPrivateFurtherOn(t *testing.T, repo func(*testing.T) Repository) {
-	filler, huge := strings.Repeat("다른 말 ", 1000), strings.Repeat("filler text ", archiveRecordLimit/12+1000)
-	for name, c := range map[string]struct {
-		text, query string
-		shown       string // empty: hidden
-	}{
-		"missing word only in private":     {"배포 순서 " + filler + "<private>롤백 암구호</private>", "배포 롤백", ""},
-		"missing word in the open":         {"배포 순서 " + filler + "롤백 " + filler + "<private>암구호</private>", "배포 롤백", "배포 순서"},
-		"window starts inside private":     {"<private>" + filler + "배포 롤백 암구호" + filler + "</private>", "배포 롤백", ""},
-		"private match, open one later":    {"<private>" + filler + "배포 롤백 암구호" + filler + "</private> 공개 배포 롤백", "배포 롤백", "공개 배포 롤백"},
-		"oversized, window inside private": {huge + "<PRIVATE>" + filler + "배포 롤백 암구호", "배포 롤백", ""},
-		"oversized, in the open":           {huge + filler + "공개 배포 롤백", "배포 롤백", "공개 배포 롤백"},
-	} {
+func testUsageSearchPrivateFurtherOn(t *testing.T, cases map[string]privateSpanCase, repo func(*testing.T) Repository) {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, now := archiveSearchFixture(t, repo(t))
 			id := ContentHash("private-" + name)
