@@ -1295,6 +1295,21 @@ func (f *fakeRepo) FenceSource(ctx context.Context, scope Scope, id string) erro
 	defer f.mu.Unlock()
 	return f.view().FenceSource(ctx, scope, id)
 }
+func (x fakeTx) SkillVersionsAfter(_ context.Context, scope Scope, skillID, after string, limit int) ([]Record, error) {
+	rows := []Record{}
+	for _, v := range x.store[colSkillVersions] {
+		if v.Scope == scope && v.SkillID == skillID && v.ID > after {
+			rows = append(rows, v)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	return rows[:min(len(rows), limit)], nil
+}
+func (f *fakeRepo) SkillVersionsAfter(ctx context.Context, scope Scope, skillID, after string, limit int) ([]Record, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.view().SkillVersionsAfter(ctx, scope, skillID, after, limit)
+}
 func (x fakeTx) SourceErasureBatch(_ context.Context, scope Scope, id, kind string) ([]Ref, error) {
 	out := []Ref{}
 	for _, col := range sourceErasureCollections(kind) {
@@ -1314,7 +1329,7 @@ func (x fakeTx) SourceErasureBatch(_ context.Context, scope Scope, id, kind stri
 			if col == colSkills {
 				children := []Record{}
 				for _, v := range x.store[colSkillVersions] {
-					if v.Scope == scope && v.SkillID == r.ID {
+					if v.Scope == scope && v.SkillID == r.ID && !slices.ContainsFunc(v.Sources, func(s SourceRef) bool { return s.SourceID == skillVersionFile(v.ID) }) {
 						children = append(children, v)
 					}
 				}
@@ -1333,6 +1348,9 @@ func (x fakeTx) SourceErasureBatch(_ context.Context, scope Scope, id, kind stri
 						}
 					}
 					return out, nil
+				}
+				if slices.ContainsFunc(out, func(ref Ref) bool { return ref.Collection == colSkillVersions }) {
+					continue
 				}
 			}
 			out = append(out, Ref{Collection: col, ID: r.ID, Revision: r.Revision})

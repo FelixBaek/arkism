@@ -66,7 +66,7 @@ func (s *Service) deleteMemoryAndProposal(ctx context.Context, token, id string,
 		if e = tx.Delete(ctx, "memories", in.Scope, id, in.ExpectedRevision); e != nil {
 			return e
 		}
-		if e = enqueueMemoryErasure(ctx, tx, "memories", in.Scope, id, in.ExpectedRevision, actor.PrincipalID, current.Proposal, ""); e != nil {
+		if e = enqueueMemoryErasure(ctx, tx, "memories", in.Scope, id, in.ExpectedRevision, actor.PrincipalID, current.Proposal, "", current.Text); e != nil {
 			return e
 		}
 		if e = eraseMemoryFromDerived(ctx, tx, in.Scope, current, actor.PrincipalID); e != nil {
@@ -96,11 +96,12 @@ func memoryEvaluationReferences(r Record, id string, proposal bool, kind string)
 	return r.Target != nil && r.Target.ID == id && slices.Contains(memoryErasureTargets(kind, proposal), r.Target.Collection)
 }
 
-func enqueueMemoryErasure(ctx context.Context, tx Tx, col string, scope Scope, id string, revision int64, actor string, proposal *Ref, parentID string) error {
-	return enqueueMemoryErasureAs(ctx, tx, col, scope, id, revision, actor, "human", proposal, parentID)
+func enqueueMemoryErasure(ctx context.Context, tx Tx, col string, scope Scope, id string, revision int64, actor string, proposal *Ref, parentID, text string) error {
+	return enqueueMemoryErasureAs(ctx, tx, col, scope, id, revision, actor, "human", proposal, parentID, text)
 }
 
-func enqueueMemoryErasureAs(ctx context.Context, tx Tx, col string, scope Scope, id string, revision int64, actor, actorType string, proposal *Ref, parentID string) error {
+// text is the erased text to look for in other skill versions; "" skips the search.
+func enqueueMemoryErasureAs(ctx context.Context, tx Tx, col string, scope Scope, id string, revision int64, actor, actorType string, proposal *Ref, parentID, text string) error {
 	kind := memoryEvaluationErasureKind
 	if col == "memory_candidates" {
 		kind = candidateEvaluationErasureKind
@@ -117,7 +118,35 @@ func enqueueMemoryErasureAs(ctx context.Context, tx Tx, col string, scope Scope,
 	}
 	now := time.Now().UTC()
 	job := Record{ErasureParentID: parentID, ID: deletionJobID(col, scope, id), Scope: scope, Kind: kind, Status: JobStatusPending, Revision: 1, CreatedBy: actor, CreatedByType: actorType, CreatedAt: now, UpdatedAt: now, Target: &Ref{Collection: col, ID: id, Revision: revision}, Proposal: proposal, SourceMemoryErasure: &SourceMemoryErasure{}}
-	return tx.Insert(ctx, "jobs", job)
+	if col == colMemories {
+		if e := eraseSkillTextCopies(ctx, tx, &job, text); e != nil {
+			return e
+		}
+	}
+	return insertMemoryErasure(ctx, tx, job)
+}
+
+// insertMemoryErasure: a memory a dream derived got a job when its text was erased. Deleting the
+// empty row runs that job again.
+func insertMemoryErasure(ctx context.Context, tx Tx, job Record) error {
+	old, e := tx.Get(ctx, colJobs, job.Scope, job.ID)
+	if errors.Is(e, ErrNotFound) {
+		return tx.Insert(ctx, colJobs, job)
+	}
+	if e != nil {
+		return e
+	}
+	if !validSourceErasureJob(old) || old.Kind != job.Kind {
+		return ErrConflict
+	}
+	if job.ErasureParentID == "" {
+		job.ErasureParentID = old.ErasureParentID
+	}
+	if e = tx.Delete(ctx, colJobs, job.Scope, old.ID, old.Revision); e != nil {
+		return e
+	}
+	job.Revision = old.Revision + 1
+	return tx.Insert(ctx, colJobs, job)
 }
 
 func memoryErasureTargets(kind string, proposal bool) []string {

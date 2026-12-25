@@ -759,8 +759,9 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 			return parent, e
 		}
 	} else {
+		// The sources stay: a stored record's provenance never changes, and Replace refuses it.
 		previous := parent.Revision
-		parent.ActiveVersion, parent.Sources, parent.UpdatedAt, parent.Revision = versionID, source.Sources, now, previous+1
+		parent.ActiveVersion, parent.UpdatedAt, parent.Revision = versionID, now, previous+1
 		if !slices.Contains(parent.VersionHistory, versionID) {
 			parent.VersionHistory = append(parent.VersionHistory, versionID)
 		}

@@ -23,7 +23,7 @@ func TestPostgresDeletionChildSummary(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = enqueueMemoryErasureAs(testCtx, f.svc.Repo, colMemories, scopeA, "child", 1, "human-1", roleHuman, nil, root.ID); e != nil {
+	if e = enqueueMemoryErasureAs(testCtx, f.svc.Repo, colMemories, scopeA, "child", 1, "human-1", roleHuman, nil, root.ID, ""); e != nil {
 		t.Fatal(e)
 	}
 	root.Status = JobStatusDone

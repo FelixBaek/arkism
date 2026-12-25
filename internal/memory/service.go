@@ -1963,7 +1963,7 @@ func (s *Service) Delete(ctx context.Context, token, col, id string, in ChangeIn
 			return e
 		}
 		if col == "memory_candidates" {
-			if e := enqueueMemoryErasure(ctx, tx, col, in.Scope, id, in.ExpectedRevision, d.PrincipalID, nil, ""); e != nil {
+			if e := enqueueMemoryErasure(ctx, tx, col, in.Scope, id, in.ExpectedRevision, d.PrincipalID, nil, "", ""); e != nil {
 				return e
 			}
 		}
@@ -1973,7 +1973,7 @@ func (s *Service) Delete(ctx context.Context, token, col, id string, in ChangeIn
 			if e := tx.Insert(ctx, "jobs", receipt); e != nil {
 				return e
 			}
-			if e := enqueueSourceMemoryErasure(ctx, tx, in.Scope, id, in.ExpectedRevision, d.PrincipalID); e != nil {
+			if e := enqueueSourceMemoryErasureAs(ctx, tx, in.Scope, id, in.ExpectedRevision, d.PrincipalID, roleHuman, "", current.Text); e != nil {
 				return e
 			}
 		}

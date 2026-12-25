@@ -728,7 +728,7 @@ func purgePrivacySource(ctx context.Context, tx Tx, scope Scope, sourceID, paren
 		return err
 	}
 	if _, err := tx.Get(ctx, colJobs, scope, sourceMemoryErasureID(scope, sourceID)); errors.Is(err, ErrNotFound) {
-		if err = enqueueSourceMemoryErasureAs(ctx, tx, scope, sourceID, source.Revision, who.PrincipalID, who.Role, parentID); err != nil {
+		if err = enqueueSourceMemoryErasureAs(ctx, tx, scope, sourceID, source.Revision, who.PrincipalID, who.Role, parentID, source.Text); err != nil {
 			return err
 		}
 	} else if err != nil {

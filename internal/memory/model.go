@@ -367,6 +367,8 @@ type Tx interface {
 	FenceSource(context.Context, Scope, string) error
 	SourceErasureBatch(context.Context, Scope, string, string) ([]Ref, error)
 	DeletionReferences(context.Context, string, Scope, Ref, int) ([]Ref, error)
+	// SkillVersionsAfter returns up to limit versions of one skill, in any status, by id.
+	SkillVersionsAfter(ctx context.Context, scope Scope, skillID, after string, limit int) ([]Record, error)
 	EvaluationsFor(context.Context, Scope, Ref) ([]Record, error)
 	CheckRunToolTimes(context.Context, Scope, string, time.Time) error
 	FenceRunCall(context.Context, Scope, string, int64) error
