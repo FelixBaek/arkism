@@ -1,7 +1,6 @@
 package crew
 
 import (
-	"bufio"
 	"cmp"
 	"encoding/json"
 	"strings"
@@ -12,7 +11,8 @@ import (
 const toolCallCap = crewrun.ToolCallLimit
 
 // cliEventError is the failure the event stream shows and the exit code does not. A CLI that failed keeps its own
-// reason: a crash or a time-out cuts the stream, and "the count is unknown" would hide that.
+// reason: a crash or a time-out cuts the stream, and "the count is unknown" would hide that. A line of an unknown kind
+// only makes the count incomplete: the answer of a CLI that finished is used.
 func cliEventError(counted bool, calls toolUsage, failed bool, code int) string {
 	switch {
 	case !counted:
@@ -25,7 +25,7 @@ func cliEventError(counted bool, calls toolUsage, failed bool, code int) string 
 		return "cli_run_failed: " + calls.problem
 	case failed:
 		return "cli_run_failed"
-	case !calls.Complete:
+	case !calls.finished:
 		return "tool_call_count_unknown"
 	}
 	return ""
@@ -41,6 +41,7 @@ type toolUsage struct {
 	Complete      bool   `json:"complete"`
 	Exceeded      bool   `json:"exceeded"`
 	Enforcement   string `json:"enforcement"`
+	finished      bool   // the CLI's closing event was read, so it is the whole answer
 	problem       string // the last line the CLI itself gave as the reason it failed
 }
 
@@ -62,24 +63,21 @@ func toolEventCommand(argv []string, cli string) ([]string, bool) {
 }
 
 type toolEventReader struct {
-	usage    toolUsage
-	seen     map[string]bool
-	terminal bool
-	invalid  bool
-	answer   string
-	failure  bool
+	usage   toolUsage
+	seen    map[string]bool
+	invalid bool
+	answer  string
+	failure bool
 }
 
 func readToolEvents(raw, cli string) (string, toolUsage, bool) {
 	r := toolEventReader{usage: toolUsage{Protocol: "crew-tool-calls-v1", Limit: toolCallCap, Enforcement: "post_run"}, seen: map[string]bool{}}
-	s := bufio.NewScanner(strings.NewReader(raw))
-	s.Buffer(make([]byte, 4096), 8<<20)
-	for s.Scan() {
-		if strings.TrimSpace(s.Text()) == "" {
+	for line := range strings.Lines(raw) { // of any length: a line can hold the files a tool read
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		var event map[string]any
-		if json.Unmarshal(s.Bytes(), &event) != nil {
+		if json.Unmarshal([]byte(line), &event) != nil {
 			r.invalid = true
 			continue
 		}
@@ -89,7 +87,7 @@ func readToolEvents(raw, cli string) (string, toolUsage, bool) {
 			r.claude(event)
 		}
 	}
-	r.usage.Complete = r.terminal && !r.invalid && s.Err() == nil
+	r.usage.Complete = r.usage.finished && !r.invalid
 	r.usage.Exceeded = r.usage.ObservedCalls > r.usage.Limit
 	return r.answer, r.usage, r.failure
 }
@@ -131,7 +129,7 @@ func (r *toolEventReader) claude(event map[string]any) {
 			}
 		}
 	case "result":
-		r.terminal = true
+		r.usage.finished = true
 		r.answer = sOr(event["result"])
 		if r.failure = event["is_error"] == true || event["subtype"] != "success"; r.failure {
 			r.usage.problem = lastLine(cmp.Or(r.answer, strings.Join(stringList(event["errors"]), "\n"), namedFailure(sOr(event["subtype"]))))
@@ -200,7 +198,7 @@ func (r *toolEventReader) codex(event map[string]any) {
 			r.invalid = true
 		}
 	case "turn.completed", "turn.failed":
-		r.terminal = true
+		r.usage.finished = true
 		if r.failure = event["type"] == "turn.failed"; r.failure {
 			r.usage.problem = lastLine(sOr(obj(event["error"])["message"]))
 		}

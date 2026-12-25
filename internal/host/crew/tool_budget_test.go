@@ -257,6 +257,40 @@ func TestToolBudgetCountsCallsBeforeACrash(t *testing.T) {
 	}
 }
 
+// A CLI update can add a kind of line. The finished answer is used and the count is marked incomplete; the calls that
+// were seen still count.
+func TestUnknownCLIEventsKeepTheAnswer(t *testing.T) {
+	big := budgetEvent(map[string]any{"type": "user", "message": map[string]any{"content": strings.Repeat("x", 9<<20)}})
+	for _, c := range []struct {
+		name, model, line string
+		calls             int
+		complete          bool
+	}{
+		{"event", "opus", `{"type":"tool_use_summary"}`, 1, false},
+		{"content", "opus", `{"type":"assistant","message":{"content":[{"type":"new_block"}]}}`, 1, false},
+		{"call without an id", "opus", `{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}`, 1, false},
+		{"not an event", "opus", "(node:7) Warning: something is deprecated", 1, false},
+		{"very long line", "opus", big, 1, true},
+		{"over the limit", "opus", `{"type":"tool_use_summary"}`, 51, false},
+		{"codex event", "gpt-6.1-sol", `{"type":"turn.summary"}`, 1, false},
+		{"codex item", "gpt-6.1-sol", `{"type":"item.completed","item":{"type":"new_item","id":"n"}}`, 1, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cli := row(t, c.model)
+			stream := claudeBudgetFixture(c.calls)
+			if cli.Name == "codex" {
+				stream = budgetEvent(map[string]any{"type": "item.completed", "item": map[string]any{"type": "command_execution", "id": "1"}}) + fakeCLIOutput([]string{"exec", "--json"}, "final answer", 0)
+			}
+			fakeEventSpawn(t, strings.TrimSpace(c.line)+"\n"+stream)
+			res, err := spawnNode(nil, cli, c.model, "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
+			usage, _ := res["tool_usage"].(toolUsage)
+			if err != nil || res["ok"] != (c.calls <= 50) || res["output"] != "final answer" || usage.ObservedCalls != c.calls || usage.Complete != c.complete {
+				t.Fatalf("answer %v, error %v, usage %+v, %v", res["output"], res["error"], usage, err)
+			}
+		})
+	}
+}
+
 func TestToolBudgetMalformedSuccessIsTerminal(t *testing.T) {
 	fakeEventSpawn(t, "a successful-looking plain answer")
 	res, err := spawnNode(nil, row(t, "opus"), "opus", "low", "synthetic", "", "", "read", t.TempDir(), nil, nil, time.Second, time.Now())
