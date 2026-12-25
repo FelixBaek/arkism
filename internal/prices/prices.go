@@ -12,7 +12,7 @@ import (
 )
 
 // Revision names this table in cost records priced from it.
-const Revision = "list-2026-10"
+const Revision = "list-2026-12"
 
 // Price is $/1M tokens: input, output, cache write, cache read.
 type Price struct {
@@ -21,16 +21,21 @@ type Price struct {
 
 // Table is matched in order against a normalized model id (see Normalize);
 // the first match wins, so more specific names come first. Anthropic list
-// prices 2026-10; DeepSeek, OpenAI, Z.ai (GLM) and Google (Gemini) public list
+// prices 2026-12-25 (platform.claude.com pricing page; cache write is the 5-minute one, and Haiku 5.5
+// is the price for prompts up to 100,000 tokens); DeepSeek, OpenAI, Z.ai (GLM) and Google (Gemini) public list
 // prices as published by each provider. Unknown models stay unpriced instead
 // of guessed.
 var Table = []struct {
 	Re *regexp.Regexp
 	P  Price
 }{
-	{regexp.MustCompile(`^claude-(fable|mythos)-5`), Price{10, 50, 12.5, .25}},
-	{regexp.MustCompile(`^claude-opus-5-5`), Price{4, 20, 5, .2}},
+	{regexp.MustCompile(`^claude-(fable|mythos)-5-2\b`), Price{8, 40, 10, .2}},
+	{regexp.MustCompile(`^claude-(fable|mythos)-5-1\b`), Price{10, 50, 12.5, .25}},
+	{regexp.MustCompile(`^claude-(fable|mythos)-5`), Price{10, 50, 12.5, 1}},
+	{regexp.MustCompile(`^claude-opus-5-[56]\b`), Price{4, 20, 5, .2}},
+	{regexp.MustCompile(`^claude-opus-4($|[^-]|-[01]\b|-\d{8})`), Price{15, 75, 18.75, 1.5}}, // Opus 4 and 4.1; 4.5 and later cost less
 	{regexp.MustCompile(`^claude-opus-(5|4)`), Price{5, 25, 6.25, .5}},
+	{regexp.MustCompile(`^claude-sonnet-5-[56]\b`), Price{2, 10, 2.5, .1}},
 	{regexp.MustCompile(`^claude-sonnet-5`), Price{2, 10, 2.5, .2}},
 	{regexp.MustCompile(`^claude-sonnet-4`), Price{3, 15, 3.75, .3}},
 	{regexp.MustCompile(`^claude-haiku-5`), Price{.1, .5, .125, .01}},
