@@ -84,6 +84,60 @@ func TestDaemonWorkerRemovesTheFilesOfADeletedSpace(t *testing.T) {
 	}
 }
 
+// Deleted text may still be in a backup, so its deletion waits until the worker hears that none is left. A
+// server without backups never tells it; there the owner's setting lets the worker finish.
+func TestDaemonWorkerFinishesDeletionsWithoutBackups(t *testing.T) {
+	db := newTestDB(t, true)
+	pg, err := memory.NewPostgres(context.Background(), db.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
+	auth, err := memory.NewPostgresAuthorizer(pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &memory.Service{Repo: pg, Auth: auth}
+	owner, _ := memory.NewPrincipalToken()
+	if err = pg.ProvisionPrincipal(context.Background(), memory.PrincipalGrant{PrincipalID: "owner", Role: "human", Token: owner,
+		OrganizationID: "default", ProjectID: "default", Actions: []string{"*", "as_user:*"}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, scope, now := memory.ContextWithPostgresToken(context.Background(), owner), memory.Scope{WorkspaceID: "default", ProjectID: "default"}, time.Now().UTC()
+	source, err := svc.Create(ctx, owner, "sources", memory.CreateInput{Scope: scope, Kind: "document", Text: "to be erased", OriginProduct: "brain", SourceRef: "fixture/source", CollectedAt: &now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deletion, err := svc.RequestPrivacyDeletion(ctx, owner, memory.PrivacyDeletionRequest{Scope: scope, TargetType: "source_event", TargetIDs: []string{source.ID}, Reason: "owner_request", IdempotencyKey: "without-backups"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		got, err := svc.GetPrivacyDeletion(ctx, owner, deletion.ID, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.PrivacyDeletion.State
+	}
+	const waiting = "waiting_for_retention_or_backup"
+	reaches := func(want string) func(string) bool { return func(string) bool { return state() == want } }
+	iterated := func(stderr string) bool { return strings.Contains(stderr, "memory worker iteration") }
+	env := []string{"MEMORY_EMBEDDER", "none"}
+	if code := serveUntilSIGTERM(t, db.env(env...), reaches(waiting), "-worker"); code != 0 {
+		t.Fatal("worker", code)
+	}
+	if code := serveUntilSIGTERM(t, db.env(env...), iterated, "-worker", "-log-level", "debug"); code != 0 || state() != waiting {
+		t.Fatal("completed although a backup may hold the text", code, state())
+	}
+	env = append(env, "MEMORY_PRIVACY_NO_BACKUPS", "true")
+	if code := serveUntilSIGTERM(t, db.env(env...), iterated, "-worker", "-recovery", "-log-level", "debug"); code != 0 || state() != waiting {
+		t.Fatal("completed on a server restored from a backup", code, state())
+	}
+	if code := serveUntilSIGTERM(t, db.env(env...), reaches("completed"), "-worker"); code != 0 {
+		t.Fatal("worker without backups", code)
+	}
+}
+
 func TestDaemonRecallBaseline(t *testing.T) {
 	db := newTestDB(t, true)
 	out, code := runDaemon(t, db.env(), "-recall-baseline", "self")
