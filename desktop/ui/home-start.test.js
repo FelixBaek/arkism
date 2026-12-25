@@ -2,7 +2,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { extractorIssue, setupSummary, inventoryStatus, EXTRACTOR_CODES } = require("./home-start.js");
+const { extractorIssue, setupSummary, retryText, inventoryStatus, EXTRACTOR_CODES } = require("./home-start.js");
 
 test("each extractor state and failure code turns into a plain sentence with the right fix", () => {
   assert.equal(extractorIssue(null), null, "nothing reported yet");
@@ -54,4 +54,9 @@ test("stale or unreadable inventory cannot indicate a live agent connection", ()
   assert.equal(inventoryStatus(state, now + 16 * 60000)[1], "끊김");
   state.data.tools.collected_at = "invalid";
   assert.equal(inventoryStatus({...state, loading:true}, now)[1], "확인 중");
+});
+
+test("다시 연결 reports a failure that comes back as an answer, not as an error", () => {
+  assert.match(retryText({ ok: true, summary: { files: [] } }), /다시 연결했어요/);
+  for (const failed of [{ ok: false, error: "install failed" }, null]) assert.match(retryText(failed), /다시 연결하지 못했어요/);
 });
