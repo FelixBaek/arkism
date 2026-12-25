@@ -223,7 +223,7 @@ func (d *dreamer) draftRefusal(ctx context.Context, v Record, baseVersion string
 func (d *dreamer) versionFile(ctx context.Context, v Record) string {
 	out := ""
 	for _, ref := range v.Sources {
-		if src, err := d.s.Repo.Get(ctx, "sources", d.scope, ref.SourceID); err == nil && (src.Kind == "skill_file" || src.Kind == proposedSkillSourceKind) {
+		if src, err := d.s.Repo.Get(ctx, "sources", d.scope, ref.SourceID); err == nil && (src.Kind == "skill_file" || derivedSkillKind(src.Kind)) {
 			out += "\n" + src.Text
 		}
 	}

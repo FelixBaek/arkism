@@ -573,6 +573,9 @@ func checkDirectRelations(ctx context.Context, tx Tx, r Record) error {
 			return e
 		}
 	}
+	if r.Kind == memorySkillKind && (r.Status == statusActive || r.Status == "superseded") {
+		return checkAppliedSkillMemories(ctx, tx, r)
+	}
 	for _, ref := range r.Relations {
 		if r.Kind == proposedSkillKind && ref.Collection == "memory_candidates" {
 			continue

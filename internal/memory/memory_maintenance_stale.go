@@ -103,7 +103,7 @@ func staleMaintenanceRow(ctx context.Context, p *Postgres, j *memoryMaintenance,
 		}
 		return err
 	case colSkillVersions:
-		if r.Kind != proposedSkillKind || !namesMemory(r.Relations, j.Mark.Memory.ID) {
+		if !staleSkillVersion(r, j.Mark.Memory.ID) {
 			return nil
 		}
 		return markStale(ctx, p, col, j.Scope, r.ID, j.Mark, j.Actor, nil)

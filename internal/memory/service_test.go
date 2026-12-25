@@ -1387,7 +1387,7 @@ func (x fakeTx) MemoryErasureBatch(_ context.Context, scope Scope, id string, pr
 		for _, col := range []string{colSkillVersions, "sources"} {
 			var rows []Ref
 			for _, r := range x.store[col] {
-				if r.Scope == scope && (r.Kind == proposedSkillKind || r.Kind == proposedSkillSourceKind) && memoryRelationReferences(r, id, proposal, kind) {
+				if r.Scope == scope && derivedSkillKind(r.Kind) && memoryRelationReferences(r, id, proposal, kind) {
 					rows = append(rows, Ref{Collection: col, ID: r.ID, Revision: r.Revision})
 				}
 			}

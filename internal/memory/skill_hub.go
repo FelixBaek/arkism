@@ -569,7 +569,7 @@ func skillRefVersion(parent Record, history []string, number int, deprecated boo
 
 func unavailableSkillVersion(version Record, id string) bool {
 	return version.PrivacyQuarantined || version.ContentErased || version.Analysis == nil || version.SkillID != id || !slices.Contains([]string{"candidate", "approved", "active", "superseded"}, version.Status) ||
-		len(version.Sources) == 0 || version.Kind != proposedSkillKind && len(version.Sources) != 1
+		len(version.Sources) == 0 || !derivedSkillKind(version.Kind) && len(version.Sources) != 1
 }
 
 func staleSkillSource(source, version Record) bool {
