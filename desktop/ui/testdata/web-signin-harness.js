@@ -5,8 +5,8 @@ const { boot, startPreview } = require("./app-harness.js");
 const realFetch = globalThis.fetch;
 const json = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-/** @param {number} finish the status of POST /v1/auth/oidc */
-module.exports = async function bootSignIn(finish) {
+/** @param {number} finish the status of POST /v1/auth/oidc @param {object} answer more fields of its answer */
+module.exports = async function bootSignIn(finish, answer = {}) {
   const out = { posted: [], went: [], startStatus: 200, app: null, pages: null, preview: await startPreview() };
   const origin = out.preview.origin;
   out.app = await boot({
@@ -23,7 +23,7 @@ module.exports = async function bootSignIn(finish) {
         if (!init?.method) return json({ client_id: "c", issuer: "https://accounts.google.com" });
         out.posted.push([path, JSON.parse(init.body)]);
         if (path.endsWith("/start")) return json(out.startStatus === 200 ? { authorization_url: "https://accounts.google.com/auth?s=2", state: "s2" } : {}, out.startStatus);
-        return json(finish === 200 ? { token: "role-token", email: "me@example.com", role: "owner", workspace_id: "ws", project_id: "pr" } : { code: "denied" }, finish);
+        return json(finish === 200 ? { token: "role-token", email: "me@example.com", role: "owner", workspace_id: "ws", project_id: "pr", ...answer } : { code: "denied" }, finish);
       };
       let fn;
       Object.defineProperty(env.window, "ArkismPages", { configurable: true, get: () => fn, set: (f) => { fn = (d) => { out.pages = d; return f(d); }; } });

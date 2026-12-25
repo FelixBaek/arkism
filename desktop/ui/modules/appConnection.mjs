@@ -331,7 +331,7 @@ export function createAppConnection(deps) {
       if (answer.error) throw Object.assign(new Error(answer.error), { status: answer.error });
       const r = await finishWebSignIn(location.origin, answer);
       const scope = deps.state.scope;
-      await webConnect({ token: r.token, workspace_id: r.workspace_id || scope.workspace_id, project_id: r.project_id || scope.project_id, user_id: scope.user_id }, true);
+      await webConnect({ token: r.token, workspace_id: r.workspace_id || scope.workspace_id, project_id: r.project_id || scope.project_id, user_id: r.principal_id || scope.user_id }, true); // the server names the account; an older one does not
     } catch (err) {
       deps.$("#unlock-error").textContent = err.message === "sign_in_failed" || answer.error ? signInErrorText(err.status) : err.message;
       unlocked(false);
