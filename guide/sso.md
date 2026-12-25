@@ -27,8 +27,10 @@ maps to.
      PS256/384, ES256/384; `none` and HMAC are refused), then `iss`, `aud`
      (and `azp` with several audiences), `exp`, `iat` and the `nonce`, allowing
      one minute of clock skew, and refuses a nonce it has already accepted;
-   - admits the person and returns `{token, email, role, workspace_id, project_id}`;
-     the last two are `MEMORY_SIGNIN_AUDIT_SCOPE`, the space a browser opens.
+   - admits the person and returns
+     `{token, email, role, principal_id, workspace_id, project_id}`: the principal
+     the token belongs to, which a browser sends as `user_id`, and
+     `MEMORY_SIGNIN_AUDIT_SCOPE`, the space it opens.
 
 `GET /v1/auth/oidc` returns the provider name, issuer, client ID,
 authorization endpoint and scopes (never the secret). All three routes answer

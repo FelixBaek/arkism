@@ -107,6 +107,8 @@ type OIDCSignIn struct {
 	Token string `json:"token"`
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	// PrincipalID is the principal Token belongs to: the only user_id it may name without a wider grant.
+	PrincipalID string `json:"principal_id,omitempty"`
 	// WorkspaceID and ProjectID name the space to open (MEMORY_SIGNIN_AUDIT_SCOPE), so a browser need not ask.
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	ProjectID   string `json:"project_id,omitempty"`

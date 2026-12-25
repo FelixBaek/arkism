@@ -1,6 +1,9 @@
 package memory
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // The UI capability contract: one advisory probe per action the product
 // screens show, answered by the same policy path every other request uses.
@@ -47,15 +50,21 @@ type Capabilities struct {
 }
 
 // Capabilities probes actions sequentially: denial audits use serializable
-// transactions and concurrent probes can exhaust their own retries. Any
-// policy failure fails the whole answer (fail-closed), never a partial list.
+// transactions and concurrent probes can exhaust their own retries. A denied
+// action is a false in the answer; a caller denied everything gets ErrDenied.
+// Any provider failure fails the whole answer (fail-closed), never a partial list.
 func (s *Service) Capabilities(ctx context.Context, token string, scope Scope) (Capabilities, error) {
 	if s.Auth == nil || token == "" || !validScope(scope) || containsSecret(structuredText(scope)) {
 		return Capabilities{}, ErrDenied
 	}
 	out := Capabilities{Scope: scope, Actions: make(map[string]bool, len(capabilityCatalog)), Advisory: true, AssistRequestLookup: true}
+	granted := false
 	for _, capability := range capabilityCatalog {
 		d, err := s.authorize(ctx, token, capability.Action, scope, "", "")
+		if errors.Is(err, ErrDenied) {
+			out.Actions[capability.Key] = false
+			continue
+		}
 		if err != nil {
 			return Capabilities{}, err
 		}
@@ -64,11 +73,15 @@ func (s *Service) Capabilities(ctx context.Context, token string, scope Scope) (
 			allowed = allowed && d.Role == roleHuman
 		}
 		out.Actions[capability.Key] = allowed
+		granted = true
 		// Identity comes only from decisions that passed verification; an
 		// unverified answer never names a principal to the UI.
 		if out.Principal == "" && d.Allowed && d.PrincipalID != "" && !containsSecret(d.PrincipalID) && decisionRoles[d.Role] {
 			out.Principal, out.Role = d.PrincipalID, d.Role
 		}
+	}
+	if !granted {
+		return Capabilities{}, ErrDenied
 	}
 	return out, nil
 }

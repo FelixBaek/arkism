@@ -51,6 +51,22 @@ func TestCapabilitiesFailClosed(t *testing.T) {
 	}
 }
 
+// An account without one catalogue action still opens the app; the missing one reads false.
+func TestCapabilitiesReportADeniedActionAsFalse(t *testing.T) {
+	f := newFixture(t)
+	member := testPrincipalToken("tok-member")
+	f.auth.actors[member] = actor("member", "human", true, "read", "write", "search", "context", "review", "transition")
+	caps, err := f.svc.Capabilities(testCtx, member, scopeA)
+	if err != nil || len(caps.Actions) != len(capabilityCatalog) || caps.Principal != "member" || !caps.Actions["read_memories"] || !caps.Actions["review_decide"] {
+		t.Fatalf("%+v %v", caps, err)
+	}
+	for _, key := range []string{"delete_memories", "delete_sources", "delete_spaces"} {
+		if allowed, listed := caps.Actions[key]; allowed || !listed {
+			t.Fatalf("%s = %v (listed %v), want false", key, allowed, listed)
+		}
+	}
+}
+
 // denied probes must not contend with their own audit
 // transactions and exhaust PostgreSQL serializable retries into HTTP 503.
 func TestPostgresCapabilityDenialsRemainForbidden(t *testing.T) {

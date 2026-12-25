@@ -105,9 +105,30 @@ func oidcLoginRoutes(mux routeRegistrar, s *Service) {
 		s.recordSignIn(r.Context(), o, out, e)
 		if e == nil {
 			out.WorkspaceID, out.ProjectID = s.SignInAuditScope.WorkspaceID, s.SignInAuditScope.ProjectID
+			out.PrincipalID = s.signInPrincipal(r.Context(), out.Token)
 		}
 		respond(w, out, e)
 	})
+}
+
+// signInPrincipal names the principal of a token a sign-in just handed out, "" when it reaches no space.
+func (s *Service) signInPrincipal(ctx context.Context, token string) string {
+	const action = "read:sources"
+	scope := projectScope(s.SignInAuditScope)
+	if s.Auth == nil {
+		return ""
+	}
+	if !validScope(scope) {
+		var err error
+		if scope, err = s.principalScope(ctx, token, action); err != nil {
+			return ""
+		}
+	}
+	d, err := s.Auth.Authorize(ctx, token, Authorization{Action: action, Scope: scope, Context: NewContextScope(scope, action, "")})
+	if err != nil || containsSecret(d.PrincipalID) {
+		return ""
+	}
+	return d.PrincipalID
 }
 
 // recordSignIn writes one audit event per sign-in that reached the provider:
