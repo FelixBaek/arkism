@@ -50,13 +50,13 @@ On the PC:
 
 The banner's **서버 업데이트** button installs the server bundle with the app's own version from the GitHub release (`arkism-server-<version>-linux-<amd64|arm64>.tar.gz`). The PC checks the bundle's signature with the same key it uses for app updates, then sends it over the same SSH login. On the server it:
 
-1. finds the install folder (`/srv/arkism/bin`, the form's path, or `arkism` on `PATH`) and the running systemd services that start programs from it,
-2. asks the new `memoryd` whether the database schema fits it, using the running service's own settings,
+1. finds the install folder (`/srv/arkism/bin`, the form's path, or `arkism` on `PATH`) and the running systemd services that start programs from it (not jobs a timer starts),
+2. asks the new `memoryd` whether the database schema fits it, as the service's own user and with its database settings,
 3. backs up `arkism`, `arkism-crew`, `memoryd` and `memory-principal` to `.backup-<time>` in that folder (the three newest are kept),
-4. swaps in the new files, restarts those services, waits for `/healthz` to report the new version and checks that every service, the worker too, keeps running,
-5. restores the backup and restarts again if that check fails.
+4. swaps in the new files, restarts those services, waits for `/healthz` to report the new version and checks that the API, and every service that ran steadily before, keeps running,
+5. restores the backup and restarts again if that check fails. When the old `memoryd` cannot use the database any more (after a migration), the new files stay and the message is `health_failed_kept`: read the service's log (`journalctl -u <service>`), or install a newer version.
 
-The SSH user needs to be root, or have passwordless sudo (`sudo -n`) for the copy and `systemctl restart`. If something is missing (write access, sudo, a systemd service), the app stops before changing anything and says what is needed.
+The SSH user needs to be root, or have passwordless sudo (`sudo -n`) for the copy and `systemctl restart`. If something is missing (write access, sudo, a systemd service), the app stops before changing anything and says what is needed. `disk_full` means the folder needs free space. `restart_needed` means the installed programs are not the ones that run, and no saved copy matches the running one: restart the services yourself, check that they work, then update again.
 
 If the connection drops after the files have arrived, the server finishes the update, or the rollback, on its own; connect again to see the version. If the server itself went down in the middle, press the button again: the last good backup is remembered in `.update-pending` and stays the one to roll back to.
 
