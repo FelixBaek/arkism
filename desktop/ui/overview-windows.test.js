@@ -323,6 +323,9 @@ test("쓰는 중인 기억 rows show one label; the detail keeps them all", asyn
   const rowText = () => last().querySelectorAll(".ov-wide-row .mem-label").map((n) => n.textContent);
   win.wide("active"); await dom.flush(); await dom.flush();
   assert.deepEqual(rowText(), ["정정 검토 중"], "an active memory row carries only its leading label");
+  // the keyboard reaches a row and opens it (finding 7)
+  const row = last().querySelector(".ov-wide-row");
+  assert.deepEqual([row.tabIndex, row.getAttribute("role"), row.getAttribute("aria-pressed")], [0, "button", "true"]);
   win.reset(); delete window.ArkismMemoryLabels;
 });
 

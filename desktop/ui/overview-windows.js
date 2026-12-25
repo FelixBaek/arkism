@@ -70,13 +70,17 @@ window.ArkismOverviewWindows = (ctx, env) => {
   }
 
   let dlg = null;
+  // a list drawn again after a key press on one of its rows: the picked row takes the focus back, or Tab starts over
+  const rowFocused = () => !!document.activeElement?.matches?.(".ov-wide-row") && !!dlg?.contains(document.activeElement);
+  const focusRow = () => dlg?.querySelector(".ov-wide-row.on")?.focus({ preventScroll: true });
   // beside: a non-modal window over the content area only, so the left menu stays usable (a menu click closes it)
   function modal(cls, beside = false) {
     // the same window drawn again (a row click): keep where each list was scrolled, or it jumps to the top
     const same = !!dlg && !!cls && cls.split(" ").every((c) => dlg.classList.contains(c));
     const kept = same ? [...dlg.querySelectorAll("*")].filter((e) => e.scrollTop > 0 && typeof e.className === "string" && e.className).map((e) => [e.className, [...dlg.getElementsByClassName(e.className.split(" ")[0])].indexOf(e), e.scrollTop]) : [];
-    const pageY = window.scrollY;
+    const pageY = window.scrollY, onRow = same && rowFocused();
     dlg?.close();
+    if (onRow) requestAnimationFrame(focusRow);
     if (kept.length || pageY) requestAnimationFrame(() => {
       if (pageY && window.scrollY !== pageY) window.scrollTo(0, pageY);
       for (const [name, i, top] of kept) { const e = dlg?.getElementsByClassName(name.split(" ")[0])[i]; if (e) e.scrollTop = top; }
@@ -676,11 +680,14 @@ window.ArkismOverviewWindows = (ctx, env) => {
         t.append(l1, el("small", "", [tag(m, "repo:"), when ? `일어난 때 ${when}` : ago(m.created_at)].filter(Boolean).join(" · ")));
         const labels = labels0(m, true); if (labels) t.append(labels);
         const u = usage(m.id); r.append(t, el("span", "ov-wide-row-r", u ? (u.d7 ? `7일 ${num(u.d7)}번 쓰임` : "안 쓰임") : ""));
-        r.addEventListener("click", () => { sel = m.id; paint(); }); list.append(r);
+        r.tabIndex = 0; r.setAttribute("role", "button"); r.setAttribute("aria-pressed", String(m.id === sel));
+        const pick = () => { const back = rowFocused(); sel = m.id; paint(); if (back) focusRow(); };
+        r.addEventListener("click", pick); r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+        list.append(r);
       }
       if (past()) list.prepend(el("p", "ov-wide-foot-note", "고른 날 맞던 내용이에요. 누르면 지금 내용이 열려요."));
       remote.footer(list);
-      const cur = items.find((m) => m.id === sel) || items[0]; sel = cur?.id; list.querySelectorAll(".ov-wide-row").forEach((rw, k) => rw.classList.toggle("on", items[k]?.id === sel));
+      const cur = items.find((m) => m.id === sel) || items[0]; sel = cur?.id; list.querySelectorAll(".ov-wide-row").forEach((rw, k) => { const on = items[k]?.id === sel; rw.classList.toggle("on", on); rw.setAttribute("aria-pressed", String(on)); });
       if (!past() || !cur) { detailFor(cur); return; }
       // a past row holds that day's text at revision 0: actions need the current record
       if (current.has(cur.id)) { detailFor(current.get(cur.id)); return; }
@@ -922,7 +929,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     }
     function rowEl(x, seen = agentsSeen()) {
       const wrap = el("div", "ss-row"), r = el("div", `ov-wide-row${x.id === opened ? " on" : ""}`), t = el("div", "ov-wide-row-t");
-      r.setAttribute("role", "button"); r.tabIndex = 0; r.setAttribute("aria-expanded", String(x.id === opened));
+      r.setAttribute("role", "button"); r.tabIndex = 0; r.dataset.session = x.id; r.setAttribute("aria-expanded", String(x.id === opened));
       const title = el("span", "ov-win-item-title", x.title || "제목 없음"); title.dataset.noI18n = "";
       t.append(title, el("small", "", [SL.label(x.agent), x.project, ago(x.ended_at || x.started_at), `메시지 ${num(x.messages)}개`].filter(Boolean).join(" · ")));
       const st = sessionState(x), rr = el("span", "ov-wide-row-r"), tok = el("span", "ss-num", x.tokens > 0 ? `${SL.tokens(x)} 토큰` : `토큰 ${SL.NONE}`);
@@ -935,7 +942,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
       more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", String(menuFor === x.id));
       rr.append(resume, more);
       r.append(t, rr);
-      const toggle = () => { opened = opened === x.id ? "" : x.id; menuFor = ""; paint(); };
+      const toggle = () => { const back = rowFocused(); opened = opened === x.id ? "" : x.id; menuFor = ""; paint(); if (back) [...list.querySelectorAll(".ov-wide-row")].find((n) => n.dataset.session === x.id)?.focus({ preventScroll: true }); };
       r.addEventListener("click", toggle); r.addEventListener("keydown", (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === r) { ev.preventDefault(); toggle(); } });
       wrap.append(r);
       if (menuFor === x.id) wrap.append(continueMenu(x, seen));

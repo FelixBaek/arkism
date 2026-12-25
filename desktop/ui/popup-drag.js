@@ -137,12 +137,23 @@
     labelOf: (d) => [...kids].find(([, k]) => docOf(k.w) === d)?.[0] || ""
   };
 
+  // A screen reader names a popup by its first heading; a popup that set its own name keeps it.
+  let named = 0;
+  function nameDialog(d) {
+    if (!d.open || d.hasAttribute("aria-label") || document.getElementById(d.getAttribute("aria-labelledby") || "")) return;
+    const head = d.querySelector("h1, h2, h3, h4");
+    if (!head) return;
+    if (!head.id) head.id = `dialog-title-${++named}`;
+    d.setAttribute("aria-labelledby", head.id);
+  }
+
   // 처음부터 창으로: a popup that can live alone opens in its own window at once, where it would have appeared here.
   new MutationObserver((list) => {
     for (const m of list) {
       const n = m.type === "attributes" ? m.target : null;
       // a popup that can go names the keyboard's way out (Alt+Shift+O below), whichever script made it poppable
       if (n?.tagName === "DIALOG") { if (n.dataset.popout) n.setAttribute("aria-keyshortcuts", "Alt+Shift+O"); else if (m.attributeName === "data-popout") n.removeAttribute("aria-keyshortcuts"); }
+      if (n?.tagName === "DIALOG") nameDialog(n);
       const kid = focusedKid();
       if (kid) {
         for (const a of m.addedNodes || []) if (a.nodeType === 1 && a.parentNode === document.body && FLOAT(a)) place(kid, a);
