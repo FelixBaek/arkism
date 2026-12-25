@@ -3,7 +3,6 @@ package memory
 import (
 	"cmp"
 	"context"
-	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -55,16 +54,9 @@ const (
 	eventWebhookTest      = "webhook.test"
 )
 
-// webhookKeyInfo labels the derived webhook key, apart from every other use of the archive key.
-const webhookKeyInfo = "arkism/webhook-key/v1"
-
-// DeriveWebhookKey makes the key that seals webhook secrets from the session-archive key, which the
-// desktop app and the Docker image already hold, so a server needs no new secret to send webhooks.
+// DeriveWebhookKey makes the key that seals webhook secrets from the session-archive key.
 func DeriveWebhookKey(archiveKey []byte) ([]byte, error) {
-	if len(archiveKey) != 32 {
-		return nil, ErrInvalid
-	}
-	return hkdf.Key(sha256.New, archiveKey, nil, webhookKeyInfo, 32)
+	return deriveSealingKey(archiveKey, "arkism/webhook-key/v1")
 }
 
 var errWebhookKeyMissing = reasonError{ErrUnavailable, "webhooks: this server holds no key to seal signing secrets; start memoryd with MEMORY_SESSION_ARCHIVE_KEY or MEMORY_WEBHOOK_KEY"}
@@ -79,11 +71,7 @@ func (s *Service) sealWebhook(plain, aad []byte) (string, error) {
 
 // openWebhook opens a value sealed under the current key or the one before it.
 func (s *Service) openWebhook(sealed string, aad []byte) ([]byte, error) {
-	plain, err := openAEAD(s.WebhookKey, sealed, aad, errWebhookSecret)
-	if err != nil && len(s.WebhookKeyBefore) > 0 {
-		return openAEAD(s.WebhookKeyBefore, sealed, aad, errWebhookSecret)
-	}
-	return plain, err
+	return openAEADEither(s.WebhookKey, s.WebhookKeyBefore, sealed, aad, errWebhookSecret)
 }
 
 var webhookEvents = []string{EventCandidateCreated, EventMemoryApproved, EventMemoryRejected, EventMemoryUpdated, EventMemoryDeleted,

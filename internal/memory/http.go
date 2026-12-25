@@ -357,12 +357,15 @@ func respond(w http.ResponseWriter, v any, e error) {
 	if errors.As(e, &why) {
 		body["detail"] = why.detail
 	} else if errors.As(e, new(rlsRefusal)) {
-		body["detail"] = "the database row policy refused a write this call needs (reads write an audit row); the token lacks write access to this scope"
+		body["detail"] = rowPolicyDetail
 	} else if status == http.StatusBadRequest {
 		body["detail"] = invalidRequestDetail // no 400 goes out without a message
 	}
 	writeJSON(w, status, body)
 }
+
+// rowPolicyDetail is the 403 message for a write the row policies refused.
+const rowPolicyDetail = "the database row policy refused a write this call needs (a read writes an audit row): the token's principal lacks db:read or db:write in this space; register it again with memory-principal, which adds both (guide/principal-tokens.md)"
 
 // invalidRequestDetail is the 400 message when the check that failed names no field.
 const invalidRequestDetail = "the request does not match this endpoint's schema (a field is missing, out of range or not allowed here); see api/openapi.yaml"

@@ -86,9 +86,13 @@ type Service struct {
 	// (ARKISM_URL_ALLOW_PRIVATE=1, development and tests). Link-local and
 	// metadata addresses stay refused.
 	URLAllowPrivate bool
-	// ConnectorKey is the 32-byte AES-256-GCM key sealing connector grants
-	// (MEMORY_CONNECTOR_KEY). Unset: no connector can be connected.
+	// ConnectorKey is the 32-byte AES-256-GCM key sealing connector grants:
+	// MEMORY_CONNECTOR_KEY, else DeriveConnectorKey of the session-archive key.
+	// Unset: no connector can be connected.
 	ConnectorKey []byte
+	// ConnectorKeyBefore still opens the grants the derived key sealed before
+	// MEMORY_CONNECTOR_KEY was set. Nothing new is sealed under it.
+	ConnectorKeyBefore []byte
 	// ConnectorApps are the operator's OAuth clients by app (google, notion), from
 	// ARKISM_<APP>_CLIENT_ID and ARKISM_<APP>_CLIENT_SECRET.
 	ConnectorApps map[string]ConnectorApp
@@ -354,7 +358,7 @@ func (s *Service) authorizeAt(ctx context.Context, token, action string, scope S
 		// An unknown or revoked token has no principal, so FORCE RLS may refuse
 		// its audit row; the denial stays a denial and the write is best effort.
 		s.auditDeniedInput(ctx, action, scope, id)
-		return Decision{}, ErrDenied
+		return Decision{}, e
 	}
 	if e != nil {
 		// A provider failure is recorded without trusting any answer field.

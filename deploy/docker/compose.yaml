@@ -11,7 +11,8 @@
 #
 # The API, the worker and the remote MCP share the embed service's network, so they reach the model
 # and the API on localhost: memoryd sends memory text over plain HTTP only to a loopback address, and
-# in public mode only loopback counts as local. Text never leaves the host.
+# in public mode only loopback counts as local. Text leaves the host only for a hosted model you set up
+# (SKILL_LLM_*).
 name: arkism
 x-embedding: &embedding
   MEMORY_EMBEDDER: ${ARKISM_EMBEDDER:-ollama}
@@ -27,6 +28,21 @@ x-embedding: &embedding
   MEMORY_CANDIDATE_DAILY_LIMIT: ${MEMORY_CANDIDATE_DAILY_LIMIT:-50}
   # Calls one space may make a day to a server model you set up (guide/server.md).
   MEMORY_MODEL_DAILY_LIMIT: ${MEMORY_MODEL_DAILY_LIMIT:-40}
+  # That model: a hosted one, or one the embed service below runs. Empty: none.
+  SKILL_LLM_PRESET: ${SKILL_LLM_PRESET:-}
+  SKILL_LLM_BASE_URL: ${SKILL_LLM_BASE_URL:-}
+  SKILL_LLM_ENDPOINT_URL: ${SKILL_LLM_ENDPOINT_URL:-}
+  SKILL_LLM_PROTOCOL: ${SKILL_LLM_PROTOCOL:-}
+  SKILL_LLM_MODEL: ${SKILL_LLM_MODEL:-}
+  SKILL_LLM_API_KEY: ${SKILL_LLM_API_KEY:-}
+  ARKISM_WIKI: ${ARKISM_WIKI:-}
+  # Google Drive, Notion and Gmail (guide/connectors.md).
+  ARKISM_CONNECTOR_REDIRECT_URL: ${ARKISM_CONNECTOR_REDIRECT_URL:-}
+  ARKISM_GOOGLE_CLIENT_ID: ${ARKISM_GOOGLE_CLIENT_ID:-}
+  ARKISM_GOOGLE_CLIENT_SECRET: ${ARKISM_GOOGLE_CLIENT_SECRET:-}
+  ARKISM_NOTION_CLIENT_ID: ${ARKISM_NOTION_CLIENT_ID:-}
+  ARKISM_NOTION_CLIENT_SECRET: ${ARKISM_NOTION_CLIENT_SECRET:-}
+  MEMORY_CONNECTOR_SYNC: ${MEMORY_CONNECTOR_SYNC:-}
   # The calendar of a space that sets no time zone ("yesterday", daily limits). Empty means Asia/Seoul.
   TZ: ${TZ:-}
 services:
@@ -42,9 +58,18 @@ services:
     restart: unless-stopped
   embed:
     # The same embedding model the desktop app uses. The first start downloads it (about 640 MB).
-    # With ARKISM_EMBEDDER=none nothing is downloaded; the service stays for its network and ports.
+    # The API, the worker and the remote MCP are cut off when this container ends, because they share its network.
+    # So a model server that stops and a download that fails are tried again in here.
     image: ollama/ollama:0.40.22
-    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen3-embedding:0.6b && wait"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap 'exit 0' TERM
+        while :; do ollama serve; sleep 2; done &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        until ollama show qwen3-embedding:0.6b >/dev/null 2>&1 || ollama pull qwen3-embedding:0.6b; do sleep 10; done
+        wait
     environment:
       # Keep the model in memory (about 1.2 GB). Ollama drops it after 5 idle minutes by default, and the next
       # search, the one a new agent session waits for, then takes 2 to 3 seconds instead of a tenth.
@@ -87,7 +112,7 @@ services:
     volumes: [secrets:/var/lib/arkism/secrets, blobs:/var/lib/arkism/blobs]
     depends_on:
       setup: {condition: service_completed_successfully}
-      embed: {condition: service_healthy}
+      embed: {condition: service_healthy, restart: true}
     healthcheck:
       test: ["CMD", "arkism-entrypoint", "health"]
       interval: 15s
@@ -133,7 +158,8 @@ services:
     image: caddy:2.11
     profiles: [public]
     environment:
-      ARKISM_DOMAIN: ${ARKISM_DOMAIN:-} # required for this profile; see env.example
+      # Required. Compose cannot demand a variable for one profile only, so without it Caddy's log has this name.
+      ARKISM_DOMAIN: ${ARKISM_DOMAIN:-set-ARKISM_DOMAIN-in-env.invalid}
       ARKISM_ACME_EMAIL: ${ARKISM_ACME_EMAIL:-}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]

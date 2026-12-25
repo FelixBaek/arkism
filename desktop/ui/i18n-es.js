@@ -3738,7 +3738,6 @@
  "서버 답을 읽지 못했어요": "No se pudo leer la respuesta del servidor",
  "서버가 이 앱이 읽을 수 없는 형식으로 답했어요. 앱과 서버의 Arkism 버전을 맞춰 주세요.": "El servidor respondió en un formato que esta app no puede leer. Haz que la app y el servidor tengan la misma versión de Arkism.",
  "서버가 접속을 거절했어요": "El servidor rechazó la conexión",
- "접속 토큰이나 이 계정의 권한을 확인해 주세요.": "Revisa el token de acceso o los permisos de esta cuenta.",
  "서버에 문제가 생겼어요": "El servidor tuvo un problema",
  "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "El servidor no pudo procesar la solicitud. Inténtalo de nuevo en un momento.",
  "서버가 요청을 받지 않았어요": "El servidor no aceptó la solicitud",
@@ -6261,7 +6260,8 @@
  "로그인 상태": "Sesión",
  "자주 씀 = 최근 30일에 자주 참고된 주제": "de uso frecuente = temas consultados a menudo en los últimos 30 días",
  "고른 날에는 맞던 기억이 없어요.": "El día elegido no había recuerdos válidos.",
- "지금 기억 보기": "Ver los recuerdos actuales"
+ "지금 기억 보기": "Ver los recuerdos actuales",
+ "접속 토큰이나 이 계정의 권한을 확인해 주세요. 토큰은 90일이 지나면 끝나서 새로 받아야 해요.": "Revisa el token de acceso o los permisos de esta cuenta. Un token caduca a los 90 días y entonces necesitas uno nuevo."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",

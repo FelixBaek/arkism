@@ -100,3 +100,39 @@ func TestPostgresCapabilityDenialsRemainForbidden(t *testing.T) {
 		}
 	}
 }
+
+// The app asks for this list when a person signs in, so one who may only read must get an answer: true for
+// what they hold, false for the rest.
+func TestPostgresCapabilitiesOfAReadOnlyPerson(t *testing.T) {
+	p := isolatedPostgres(t)
+	f := newFixture(t)
+	if err := p.ProvisionPrincipal(testCtx, PrincipalGrant{
+		PrincipalID: "reader", Role: roleHuman, Token: f.human,
+		OrganizationID: scopeA.WorkspaceID, ProjectID: scopeA.ProjectID,
+		Actions: []string{"db:read", "db:write", "read:sources", "read:memories"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := NewPostgresAuthorizer(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Repo, f.svc.Auth = p, auth
+	caps, err := f.svc.Capabilities(ContextWithPostgresToken(testCtx, f.human), f.human, scopeA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caps.Principal != "reader" || caps.Role != roleHuman || len(caps.Actions) != len(capabilityCatalog) {
+		t.Fatalf("%+v", caps)
+	}
+	for key, held := range caps.Actions {
+		if held != (key == "read_sources" || key == "read_memories") {
+			t.Errorf("%s = %v", key, held)
+		}
+	}
+	// Asking is not trying: no refusal is recorded.
+	var recorded int
+	if err := p.q().QueryRow(testCtx, `SELECT count(*) FROM memory_records WHERE collection=$1`, "audit_events").Scan(&recorded); err != nil || recorded != 0 {
+		t.Fatal("audit rows", recorded, err)
+	}
+}

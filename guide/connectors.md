@@ -25,11 +25,11 @@ server, where Arkism is the provider.
 
 | Name | Meaning |
 |---|---|
-| `MEMORY_CONNECTOR_KEY` | 32-byte hex key (`openssl rand -hex 32`) that seals every grant. Without it nothing can connect. Keep it with your other server keys; losing it means connecting again |
-| `ARKISM_CONNECTOR_REDIRECT_URL` | The callback every provider app registers, for example `http://localhost:8080/v1/connectors/oauth/callback` on one machine or `https://arkism.example.com/v1/connectors/oauth/callback` on a server. It must match the app's registered redirect URI exactly |
+| `ARKISM_CONNECTOR_REDIRECT_URL` | The callback every provider app registers, for example `http://localhost:8091/v1/connectors/oauth/callback` on one machine or `https://arkism.example.com/v1/connectors/oauth/callback` on a server. It must match the app's registered redirect URI exactly |
 | `ARKISM_GOOGLE_CLIENT_ID`, `ARKISM_GOOGLE_CLIENT_SECRET` | The Google OAuth client (Google Drive and Gmail share it) |
 | `ARKISM_NOTION_CLIENT_ID`, `ARKISM_NOTION_CLIENT_SECRET` | The Notion OAuth client |
 | `MEMORY_CONNECTOR_SYNC` | `on` lets the worker run scheduled connectors. It looks for due ones every five minutes. Off by default: without it connectors run only when the owner presses **Sync now** |
+| `MEMORY_CONNECTOR_KEY` | Optional: a 32-byte hex key (`openssl rand -hex 32`) of its own that seals every grant. Unset: a key derived (HKDF-SHA256, label `arkism/connector-key/v1`) from `MEMORY_SESSION_ARCHIVE_KEY` is used, which the desktop app and the Docker image already set; with neither, nothing can connect. Set later, it seals from then on and the derived key still opens the rest. The API and the worker need the same value |
 
 A provider whose client is missing is listed as unavailable and cannot be
 connected.
@@ -39,9 +39,10 @@ connected.
 - One record per provider and space (collection `connectors`): settings, state,
   the sealed grant, the provider's change cursor, the items already synced and
   the titles and links of those still to be read.
-- The grant (access and refresh tokens) is sealed with AES-256-GCM under
-  `MEMORY_CONNECTOR_KEY`, bound to the space and the provider. It is never
-  shown by the API, never logged and never exported.
+- The grant (access and refresh tokens) is sealed with AES-256-GCM under the
+  connector key (see the settings above), bound to the space and the provider.
+  It is never shown by the API, never logged and never exported. When the key
+  it was sealed under is gone, the next run asks the owner to connect again.
 - The OAuth state and the PKCE verifier live only in the server's memory for
   ten minutes and are used once.
 - The synced text is stored as evidence sources (unless the space's

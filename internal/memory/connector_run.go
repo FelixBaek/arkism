@@ -252,12 +252,12 @@ func (s *Service) claimConnector(ctx context.Context, scope Scope, p *connectorP
 		return nil, errConnectorNotConfigured
 	}
 	run := &connectorRun{p: p, scope: scope, tried: map[string]bool{}}
-	rec, err := s.leaseConnector(ctx, scope, p.name, wait, func(c *Connector) (err error) {
+	rec, err := s.leaseConnector(ctx, scope, p.name, wait, func(c *Connector) error {
 		if c.SealedToken == "" {
 			return errConnectorNotConnected
 		}
-		run.grant, err = s.openGrant(scope, p.name, c.SealedToken)
-		return err
+		run.grant, _ = s.openGrant(scope, p.name, c.SealedToken) // unreadable stays empty: see callProvider
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -595,8 +595,12 @@ func connectorLost(res FileMemoriesResult, tries int) error {
 }
 
 // callProvider makes one provider request with the connector's grant: renewed when it is about to
-// expire, and once more when the provider refuses it.
+// expire, and once more when the provider refuses it. A grant this server cannot open, because the
+// key it was sealed under is gone, ends the run like one the provider refuses: connect again.
 func (s *Service) callProvider(ctx context.Context, run *connectorRun, request func() error) error {
+	if run.grant.Access == "" {
+		return errConnectorAuth
+	}
 	if time.Since(run.renewed) > connectorRefreshSkew {
 		if err := s.renewConnectorGrant(ctx, run, false); err != nil {
 			return err

@@ -294,7 +294,12 @@ export function createAppConnection(deps) {
     deps.state.token = token;
     deps.state.scope = { ...deps.defaults, workspace_id: form.workspace_id, project_id: form.project_id, user_id: form.user_id };
     try {
-      await open(showHome);
+      await open(showHome).catch((err) => {
+        // An account that may not act for the owner still reaches what the project shares: no user in the scope.
+        if (err.status !== 403 || form.user_id !== deps.defaults.user_id) throw err;
+        deps.state.scope = { ...deps.state.scope, user_id: "" };
+        return open(showHome);
+      });
     } catch (err) {
       deps.state.token = "";
       saveWebToken(globalThis.sessionStorage, "");
