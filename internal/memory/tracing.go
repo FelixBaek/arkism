@@ -254,7 +254,7 @@ func tracingMetrics() *TracingMetrics {
 
 // StartTracing turns tracing on and exports spans to endpoint (an OTLP/HTTP
 // traces URL such as https://collector:4318/v1/traces; plain http only on
-// loopback). sampleRatio in (0,1] keeps that share of new traces (0 or out of
+// loopback). sampleRatio from 0 to 1 keeps that share of new traces (out of
 // range keeps all); a caller's traceparent decides for its own trace. stop
 // flushes what is queued (at most 5 seconds) and turns tracing off.
 func StartTracing(endpoint, service string, sampleRatio float64) (stop func(), err error) {
@@ -264,7 +264,7 @@ func StartTracing(endpoint, service string, sampleRatio float64) (stop func(), e
 	if strings.TrimSpace(service) == "" {
 		service = "arkism-memoryd"
 	}
-	if !(sampleRatio > 0 && sampleRatio <= 1) {
+	if !(sampleRatio >= 0 && sampleRatio <= 1) {
 		sampleRatio = 1
 	}
 	e := &spanExporter{endpoint: endpoint, service: service, ratio: sampleRatio, client: providerClient(nil, 5*time.Second),

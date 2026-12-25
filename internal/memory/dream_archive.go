@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -52,21 +51,13 @@ type ArchiveCandidate struct {
 }
 
 func archiveConfig() archiveSettings {
-	set := archiveSettings{score: 0.05, age: 60 * 24 * time.Hour, recent: 30 * 24 * time.Hour, max: 50}
-	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_DREAM_ARCHIVE_SCORE"), 64); err == nil && f >= 0 && f <= 1 {
-		set.score = f
+	const day = 24 * time.Hour
+	return archiveSettings{
+		score:  SettingIn("MEMORY_DREAM_ARCHIVE_SCORE", 0, 1, 0.05, ParseFraction),
+		age:    SettingIn("MEMORY_DREAM_ARCHIVE_AGE", 7*day, 10*365*day, 60*day, time.ParseDuration),
+		recent: SettingIn("MEMORY_DREAM_ARCHIVE_RECENT", day, 365*day, 30*day, time.ParseDuration),
+		max:    SettingIn("MEMORY_DREAM_ARCHIVE_MAX", 0, 500, 50, strconv.Atoi),
 	}
-	envDuration := func(name string, low, high time.Duration, into *time.Duration) {
-		if d, err := time.ParseDuration(os.Getenv(name)); err == nil && d >= low && d <= high {
-			*into = d
-		}
-	}
-	envDuration("MEMORY_DREAM_ARCHIVE_AGE", 7*24*time.Hour, 10*365*24*time.Hour, &set.age)
-	envDuration("MEMORY_DREAM_ARCHIVE_RECENT", 24*time.Hour, 365*24*time.Hour, &set.recent)
-	if n, err := strconv.Atoi(os.Getenv("MEMORY_DREAM_ARCHIVE_MAX")); err == nil && n >= 0 && n <= 500 {
-		set.max = n
-	}
-	return set
 }
 
 // archiveScore is importance × 2^(−idle/half-life) × (1 + ln(1+uses)), idle counted from the later of

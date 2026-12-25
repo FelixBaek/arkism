@@ -254,6 +254,9 @@ func configureDaemonProviders(svc *memory.Service, cfg daemonOptions) error {
 			svc.ExtractModel = &memory.ChatWikiLLM{Config: config}
 		}
 	}
+	if !cfg.Recovery {
+		warnNeedsModel(svc)
+	}
 	svc.SignalRankingOff = os.Getenv("ARKISM_RANK_SIGNAL") == "off" // recall ranking ignores judged outcomes
 	// Empty: no web screens, and GET / keeps the plain text.
 	if err := svc.SetWebUIDir(os.Getenv("ARKISM_WEB_UI_DIR")); err != nil {
@@ -330,9 +333,7 @@ func configureDaemonRouting(svc *memory.Service) {
 	}
 	svc.Router = judges[pickJudge("ARKISM_SKILL_JUDGE")]
 	svc.ModelPicker = pickers[pickJudge("ARKISM_MODEL_JUDGE")]
-	if n, err := strconv.Atoi(os.Getenv("ARKISM_SKILL_CANDIDATES")); err == nil && n >= 1 && n <= 8 {
-		svc.SkillCandidates = n
-	}
+	svc.SkillCandidates = memory.SettingIn("ARKISM_SKILL_CANDIDATES", 1, 8, 0, strconv.Atoi)
 	// 라우팅 with the user's own chat model (Ollama, OpenAI, OpenRouter…): replaces Clef or Jev for picking models.
 	if endpoint, model := os.Getenv("ARKISM_ROUTING_PICKER_URL"), os.Getenv("ARKISM_ROUTING_PICKER_MODEL"); endpoint != "" && model != "" {
 		pickers["chat"] = &memory.ChatModelPicker{Endpoint: endpoint, APIKey: os.Getenv("ARKISM_ROUTING_PICKER_KEY"), Model: model}

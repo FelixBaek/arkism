@@ -13,7 +13,6 @@ package memory
 import (
 	"context"
 	"math"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,13 +48,8 @@ type tripleNote struct {
 // dreamTripleConfig reads MEMORY_DREAM_TRIPLES (0-200 applied per run, default 20; 0 turns the
 // stage off) and MEMORY_DREAM_TRIPLE_CONFIDENCE (0.5-1, default 0.8) into set.
 func dreamTripleConfig(set *dreamSettings) {
-	set.triples, set.tripleMin = dreamTripleDefault, 0.8
-	if n, err := strconv.Atoi(os.Getenv("MEMORY_DREAM_TRIPLES")); err == nil && n >= 0 && n <= dreamTriplesMax {
-		set.triples = n
-	}
-	if f, err := strconv.ParseFloat(os.Getenv("MEMORY_DREAM_TRIPLE_CONFIDENCE"), 64); err == nil && f >= 0.5 && f <= 1 {
-		set.tripleMin = f
-	}
+	set.triples = SettingIn("MEMORY_DREAM_TRIPLES", 0, dreamTriplesMax, dreamTripleDefault, strconv.Atoi)
+	set.tripleMin = SettingIn("MEMORY_DREAM_TRIPLE_CONFIDENCE", 0.5, 1, 0.8, ParseFraction)
 }
 
 // triples is the dream stage.
