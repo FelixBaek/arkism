@@ -716,10 +716,10 @@ const skillZipMaxBytes = 160 << 10
 // skillInstallTargets are the skill folders skill_install may write: ~/.claude/skills, ~/.codex/skills, ~/.agents/skills, ~/.zcode/skills.
 var (
 	skillInstallTargets = []string{"claude_code", "codex", "agents", "zcode"}
-	skillSourceRe       = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.-]+)*(@[A-Za-z0-9_./-]+)?$`)
+	skillSourceRe       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}/[A-Za-z0-9_.-]{1,100}(/[A-Za-z0-9_.-]+)*(@[A-Za-z0-9_./-]+)?$`)
 )
 
-// validSkillSource is owner/repo[/path][@ref] with no . or .. segment.
+// validSkillSource is owner/repo[/path][@ref] with no . or .. segment. An owner has no dot, so no other site passes as one.
 func validSkillSource(s string) bool {
 	if len(s) > 400 || !skillSourceRe.MatchString(s) {
 		return false

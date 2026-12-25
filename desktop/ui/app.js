@@ -1414,8 +1414,8 @@ export function startApp() {
   function openInstall() {
     const groups = [
       ["skills", "스킬", [["GitHub에서 가져오기", "저장소 주소를 넣으면 스킬을 미리 보고 고른 곳에 설치해요.", () => { if (state.view !== "skills") go("skills"); skillViews.openSkillPage({ kind: "install" }); }],
-        ["AI에게 새 스킬 제안 받기", "최근 기억에서 반복한 요청을 찾아 스킬 초안을 홈의 할 일에 올려요.", analyze],
-        ["폴더에 직접 넣기", "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣으면 잠시 뒤 목록에 나와요.", null]]],
+        ["AI에게 새 스킬 제안 받기", "최근 기억에서 반복한 요청을 찾아 스킬 초안을 검토에 올려요.", analyze],
+        ["폴더에 직접 넣기", "SKILL.md가 든 폴더를 Arkism이 도는 컴퓨터의 스킬 폴더(예: ~/.claude/skills)에 넣으면 10분 안에 목록에 나와요.", null]]],
       ["mcp", "MCP 서버", [["MCP 서버 추가", "실행할 프로그램이나 https 주소로 추가해요. 자주 쓰는 서버를 골라 채울 수도 있어요.", toolViews.openAddServer]]],
       ["plugin", "플러그인", [["Claude Code에서 설치", "새 플러그인은 Claude Code에서 /plugin 으로 설치해요.", null]]]];
     const first = state.view === "skills" ? "skills" : state.toolTab === "plugin" ? "plugin" : "mcp";

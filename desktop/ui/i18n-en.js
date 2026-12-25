@@ -4689,7 +4689,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "GitHub에서 가져오기": "Get from GitHub",
   "저장소 주소를 넣으면 스킬을 미리 보고 고른 곳에 설치해요.": "Enter a repository address to preview its skills and install them where you choose.",
   "AI에게 새 스킬 제안 받기": "Ask AI to suggest new skills",
-  "최근 기억에서 반복한 요청을 찾아 스킬 초안을 홈의 할 일에 올려요.": "Finds repeated requests in recent memories and puts skill drafts in Home's to-do list.",
   "실행할 프로그램이나 https 주소로 추가해요. 자주 쓰는 서버를 골라 채울 수도 있어요.": "Add one by a program to run or an https address. You can also pick a common server to fill it in.",
   "Claude Code에서 설치": "Install in Claude Code",
   "새 플러그인은 Claude Code에서 /plugin 으로 설치해요.": "Install new plugins in Claude Code with /plugin."
@@ -7197,7 +7196,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "뒤의 일": "Second",
   "아니에요": "No",
   "검토할 것": "To review",
-  "SKILL.md가 든 폴더를 스킬 폴더(설정 › 역할별 모델 › 스킬 폴더)에 넣으면 잠시 뒤 목록에 나와요.": "Put a folder with SKILL.md into the skills folder (Settings › Models by role › Skills folder); it shows in the list shortly.",
   "정하면 다음 것이 이어서 나와요.": "The next ones appear as you decide.",
   "목록으로 보기": "Show as a list",
   "날짜별로 보기": "Show by date",
@@ -7644,7 +7642,23 @@ Object.assign(window.ArkismI18nEN.strings, {
   "파일 전체 보기": "Show the whole file",
   "빈 줄이나 줄 순서만 바뀌었어요.": "Only blank lines or the order of lines changed.",
   "빈 파일이에요.": "This file is empty.",
-  "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism cannot see what is in this file." });
+  "Arkism이 내용을 볼 수 없는 파일이에요.": "Arkism cannot see what is in this file.",
+  "최근 기억에서 반복한 요청을 찾아 스킬 초안을 검토에 올려요.": "Finds repeated requests in recent memories and puts skill drafts into Review.",
+  "SKILL.md가 든 폴더를 Arkism이 도는 컴퓨터의 스킬 폴더(예: ~/.claude/skills)에 넣으면 10분 안에 목록에 나와요.": "Put a folder with a SKILL.md into a skills folder on the computer that runs Arkism (such as ~/.claude/skills). It shows in the list within 10 minutes.",
+  "zip 파일을 확인하지 못했어요. 파일을 다시 골라 주세요.": "Could not check the zip file. Choose the file again.",
+  "zip 파일을 읽지 못했어요": "Could not read the zip file",
+  "이 경로에서 SKILL.md를 찾지 못했어요": "No SKILL.md found at this path",
+  "GitHub에서 찾지 못했어요 (공개 저장소만 설치할 수 있어요)": "Not found on GitHub (only public repositories can be installed)",
+  "저장소가 너무 커서 받지 않았어요": "The repository is too large, so it was not downloaded",
+  "기본 브랜치를 알 수 없어요": "Could not tell the default branch",
+  "커밋을 알 수 없어요": "Could not tell the commit",
+  "링크(심볼릭·하드 링크)가 들어 있어서 설치하지 않아요": "It contains links (symbolic or hard links), so it is not installed",
+  "저장소 밖을 가리키는 경로가 있어서 설치하지 않아요": "A path points outside the repository, so it is not installed",
+  "zip 밖을 가리키는 경로가 있어서 설치하지 않아요": "A path points outside the zip, so it is not installed",
+  "일반 파일이 아닌 항목이 있어서 설치하지 않아요": "It contains something that is not a regular file, so it is not installed",
+  "같은 경로의 파일이 두 번 들어 있어서 설치하지 않아요": "The same file path appears twice, so it is not installed",
+  "이 경로가 너무 커요. 스킬 폴더 경로까지 넣어 주세요": "This path is too large. Add the path down to the skill's folder",
+  "설치하지 못했어요.": "Couldn't install it." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7738,7 +7752,13 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0} 다시 연결": "Reconnect {0}",
   "함께 오는 파일 {0}개가 바뀌었어요.": "Companion files changed: {0}",
   "함께 오는 파일 {0}개": "Companion files: {0}",
-  "나머지 {0}줄 보기": "Show the remaining lines ({0})" });
+  "나머지 {0}줄 보기": "Show the remaining lines ({0})",
+  "GitHub에서 받지 못했어요 (HTTP {0}). 잠시 뒤 다시 해 주세요": "Could not get it from GitHub (HTTP {0}). Try again in a moment",
+  "zip이 너무 커요. 한 번에 파일 {0}개, 5MB까지만 설치해요": "The zip is too large. One install takes at most {0} files and 5MB",
+  "파일 {0}개 · {1}MB예요. 한 번에 파일 {2}개, 5MB까지만 설치해요": "{0} files · {1}MB. One install takes at most {2} files and 5MB",
+  "스킬이 {0}개나 있어요. 설치할 스킬 폴더 경로를 넣어 주세요": "There are {0} skills. Enter the path of the skill folder to install",
+  "스킬 이름이 올바르지 않거나 겹쳐요: {0}": "The skill's name is not valid or is used twice: {0}",
+  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "The skill {1} is already in {0}. Choose the update option and install again" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",
