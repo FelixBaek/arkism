@@ -71,7 +71,7 @@ type CrewAvatar struct {
 type CrewTrigger struct {
 	Kind  string `json:"kind"`
 	Cron  string `json:"cron,omitempty"`
-	Zone  string `json:"zone,omitempty"` // IANA time zone of the schedule; empty is the runner's
+	Zone  string `json:"zone,omitempty"` // IANA time zone of the schedule; empty is the runner's. A save without one keeps the stored zone
 	Label string `json:"label,omitempty"`
 }
 
@@ -750,18 +750,22 @@ func (s *Service) UpdateCrew(ctx context.Context, token, id string, in CrewUpdat
 		if r.Revision != in.ExpectedRevision || r.Status != statusActive || r.Crew == nil {
 			return ErrConflict
 		}
+		var c Crew
 		if in.Crew != nil {
 			// The type never changes, except that a template becomes an agent (once, on its next save).
 			if in.Crew.Type != r.Crew.Type && !(r.Crew.Type == "template" && in.Crew.Type == "agent") {
 				return ErrInvalid
 			}
-			if err := checkCrewSettings(*in.Crew, r.Crew); err != nil {
+			if c, err = keepCrewZone(ctx, tx, r, *in.Crew); err != nil {
 				return err
 			}
-			if err := s.checkCrewRefs(ctx, in.Scope, *in.Crew, id); err != nil {
+			if err := checkCrewSettings(c, r.Crew); err != nil {
 				return err
 			}
-			if err := checkCrewPins(ctx, tx, in.Scope, *in.Crew, r.Crew); err != nil {
+			if err := s.checkCrewRefs(ctx, in.Scope, c, id); err != nil {
+				return err
+			}
+			if err := checkCrewPins(ctx, tx, in.Scope, c, r.Crew); err != nil {
 				return err
 			}
 		}
@@ -772,7 +776,6 @@ func (s *Service) UpdateCrew(ctx context.Context, token, id string, in CrewUpdat
 			if err := keepCrewVersion(ctx, tx, r); err != nil {
 				return err
 			}
-			c := *in.Crew
 			r.Crew, r.Text = &c, c.Name
 		}
 		r.Revision++

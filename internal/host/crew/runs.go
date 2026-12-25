@@ -230,7 +230,7 @@ func startWorkflowAsRequest(trigger, handle, task string, wait float64, cwd, req
 		return nil, err
 	}
 	if flow {
-		direct, err := requireFlowCapabilities(pyStr(item["id"]), atPart(res))
+		direct, err := requireFlowCapabilities(item, atPart(res))
 		if err != nil {
 			return nil, err
 		}

@@ -124,9 +124,10 @@ func (x *runExec) researchApproval(n Node) error {
 
 // researchDeclined applies a person's no to the deeper search. The searches behind the approval are left out and the
 // quick report is the result: the run goes on where the quick step leads when its report is enough. A deep search
-// asked for directly has no quick report, so the run stops. A graph with its own way for a no keeps it.
+// asked for directly has no quick report, so the run stops. A graph with its own way for a no keeps it, and a run that
+// this no has ended already (a line back at its limit) stays as it ended.
 func (x *runExec) researchDeclined(gate string) {
-	if x.item.Crew.Research == nil || x.state(gate).Port != "reject" {
+	if x.item.Crew.Research == nil || x.state(gate).Port != "reject" || terminal(x.run.State.Status) {
 		return
 	}
 	gated := false

@@ -344,7 +344,7 @@ func (s *Service) CreateCrewRun(ctx context.Context, token string, in CrewRunInp
 					return e
 				}
 				r = old
-				r.Duplicate = true // the runner drives only the runs it made
+				r.Duplicate = true
 				return nil
 			} else if !errors.Is(e, ErrNotFound) {
 				return e

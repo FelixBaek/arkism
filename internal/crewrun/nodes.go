@@ -259,7 +259,7 @@ func (x *runExec) sharedText(name string) string {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if path[0] == "trigger" {
-		return textOf(walkPath(decodeStored(x.run.State.Input), path[1:]))
+		return textOf(walkPath(x.given(), path[1:]))
 	}
 	if len(path) < 2 {
 		return ""

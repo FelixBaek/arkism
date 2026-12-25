@@ -264,9 +264,10 @@ func prepareBackend(spec map[string]any) (*backendStep, error) {
 	caps, err := fetchCaps(ctx, b)
 	var he *backendHTTPError
 	run := obj(spec["run"])
-	if known := readEntry(sOr(run["key"])); err != nil && errors.As(err, &he) && b.Caps != nil &&
-		(sOr(run["task_id"]) != "" || known != nil && known.TaskID != "") {
-		caps, err = b.Caps, nil // a task already runs there: a brief outage must not drop its answer (follow keeps asking)
+	known := readEntry(sOr(run["key"]))
+	started := sOr(run["task_id"]) != "" || known != nil && known.TaskID != "" // the task runs there already
+	if err != nil && errors.As(err, &he) && b.Caps != nil && started {
+		caps, err = b.Caps, nil // a brief outage must not drop its answer (follow keeps asking)
 	}
 	if err != nil {
 		return nil, crewErr("외부 연결 " + name + "을(를) 확인하지 못해 보내지 않았어요: " + err.Error())
@@ -275,17 +276,20 @@ func prepareBackend(spec map[string]any) (*backendStep, error) {
 	if err := st.policy(spec, access); err != nil {
 		return nil, err
 	}
-	return st, st.request(spec, task, access, timeout)
+	return st, st.request(spec, task, access, timeout, started)
 }
 
 // request builds the start body and the trace; it refuses instructions or skills a runner cannot take apart from the task.
-func (st *backendStep) request(spec map[string]any, task, access string, timeout time.Duration) error {
+// A started task is only asked about: it took its skills along, so they are named but not read again.
+func (st *backendStep) request(spec map[string]any, task, access string, timeout time.Duration, started bool) error {
 	name, caps := st.b.Name, st.caps
 	instructions := strings.TrimSpace(sOr(spec["instructions"]))
-	skillIDs := stringList(spec["skills"])
-	skills, err := skillText(skillIDs, "")
-	if err != nil {
-		return err
+	skillIDs, skills := stringList(spec["skills"]), ""
+	if !started {
+		var err error
+		if skills, err = skillText(skillIDs, ""); err != nil {
+			return err
+		}
 	}
 	if (instructions != "" || skills != "") && !caps["instructions"] {
 		return crewErr("외부 연결 " + name + "은(는) 지시를 따로 받지 못해요: 지시나 스킬이 있는 단계는 보내지 않아요")

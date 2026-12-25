@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -686,9 +687,11 @@ func assistBackend(rec, c map[string]any) string {
 	return b
 }
 
-// onBackend points an assist's call at connection b: its run key, a freed pool slot and the "accepted" report.
+// onBackend points an assist's call at connection b: the expert's skills, its run key, a freed pool slot and the
+// "accepted" report.
 func onBackend(spec, rec, item map[string]any, b string) {
 	spec["backend"] = b
+	spec["skills"] = expertSkills(obj(item["crew"]))
 	spec["run"] = assistRun(rec, item)
 	id := sOr(rec["id"])
 	releaseAssistSlot(id) // the step only waits on the runner (up to hours): its slot goes to the next local job
@@ -698,6 +701,15 @@ func onBackend(spec, rec, item map[string]any, b string) {
 			fmt.Fprintf(os.Stderr, "AI 도움 접수 알림 실패: %s\n", errName(err))
 		}
 	}
+}
+
+// expertSkills is the skills an expert works with: the ones chosen for it, less those switched off.
+func expertSkills(c map[string]any) []any {
+	off := stringList(c["skills_off"])
+	return slices.DeleteFunc(slices.Clone(list(c["skills"])), func(ref any) bool {
+		id, _, _ := strings.Cut(pyStr(ref), "@")
+		return in(off, id) || in(off, pyStr(ref))
+	})
 }
 
 // agentWorkflow runs the workflow an agent works by ($handle) with the caller's prompt, and reports it like an answer.
@@ -771,11 +783,17 @@ func ownsAssist(rec map[string]any, b string) bool {
 	return err == nil && all[b] != nil
 }
 
-// traceBody is the trace in the server's shape (CrewAssistTrace); counters the host keeps for itself stay out.
+// traceBody is the trace in the server's shape (CrewAssistTrace); counters the host keeps for itself stay out, and so
+// do names the server would refuse the whole answer for: over 32 of them, or not a label.
 func traceBody(t map[string]any) host.Obj {
 	out := host.Obj{}
 	for _, k := range []string{"backend", "task_id", "state", "requested_model", "model", "not_applied", "context", "usage", "fallback"} {
-		if v, ok := t[k]; ok && v != nil && v != "" {
+		v := t[k]
+		if names, many := v.([]string); many {
+			names = slices.DeleteFunc(slices.Clone(names), func(s string) bool { return !backendLabel.MatchString(s) })
+			v = names[:min(len(names), 32)]
+		}
+		if v != nil && v != "" {
 			out = append(out, host.KV{Key: k, Value: v})
 		}
 	}

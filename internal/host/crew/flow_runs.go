@@ -3,6 +3,7 @@ package crew
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -35,7 +36,8 @@ func startRunNodes(c map[string]any, handle string, flow bool) (map[string]any, 
 // direct is true for an expert whose own agent-runner connection is all that
 // keeps it off the FLOW path: a direct question runs on that connection, and
 // nowhere else (guide/agent-backends.md).
-func requireFlowCapabilities(id string, part map[string]any) (direct bool, err error) {
+func requireFlowCapabilities(item, part map[string]any) (direct bool, err error) {
+	id := pyStr(item["id"])
 	if !runIDRe.MatchString(id) {
 		return false, crewErr("FLOW 작업 id가 올바르지 않아요")
 	}
@@ -47,13 +49,57 @@ func requireFlowCapabilities(id string, part map[string]any) (direct bool, err e
 		return false, nil
 	}
 	unsupported := stringList(capability["unsupported"])
-	if c := obj(part["crew"]); c["type"] == "agent" && !truthy(c["workflow"]) && slices.Equal(unsupported, []string{pyStr(part["id"]) + ":backend"}) {
+	if c := obj(part["crew"]); c["type"] == "agent" && !truthy(c["workflow"]) && slices.Equal(unsupported, []string{pyStr(part["id"]) + ":backend"}) && onlyAsks(item, part) {
 		return true, nil
 	}
 	if len(unsupported) > 0 {
-		return false, crewErr(fmt.Sprintf("이 FLOW 실행 경로에서 지원하지 않는 설정: %s. 기존 설정은 보존했어요", strings.Join(unsupported, ", ")))
+		say := fmt.Sprintf("이 FLOW 실행 경로에서 지원하지 않는 설정: %s. 기존 설정은 보존했어요", strings.Join(unsupported, ", "))
+		if w := obj(item["crew"]); w["type"] == "workflow" && !slices.ContainsFunc(unsupported, func(s string) bool { return !strings.HasSuffix(s, ":backend") }) {
+			say += ". 외부 실행기 연결에서 일하는 전문가가 든 워크플로우는 $" + pyStr(w["handle"]) + "처럼 $이름으로 불러 주세요"
+		}
+		return false, crewErr(say)
 	}
 	return false, crewErr("이 작업은 아직 공통 FLOW 실행을 지원하지 않아요. 기존 설정은 보존했어요")
+}
+
+// onlyAsks tells whether calling item does nothing but ask the expert part: it is the expert, or the workflow that
+// `crew convert` made around it, with nothing added since. A step or a limit of its own would be left out otherwise.
+func onlyAsks(item, part map[string]any) bool {
+	id, w := pyStr(part["id"]), obj(item["crew"])
+	if pyStr(item["id"]) == id {
+		return true
+	}
+	made := wrapperCrew(id, obj(part["crew"]))
+	for k, v := range w {
+		if _, same := made[k]; truthy(v) && !same && !in([]string{"role", "category", "avatar", "cover", "trigger", "enabled"}, k) {
+			return false
+		}
+	}
+	return slices.Equal(graphShape(w), graphShape(made))
+}
+
+// graphShape is what a workflow's graph does: its steps with their settings and the lines between them, not their
+// names and places.
+func graphShape(c map[string]any) []string {
+	g, kinds, shape := obj(c["graph"]), map[string]string{}, []string{}
+	for _, n := range list(g["nodes"]) {
+		step := obj(n)
+		kinds[pyStr(step["id"])] = pyStr(step["type"])
+		line := "step " + pyStr(step["type"])
+		config := obj(step["config"])
+		for _, k := range slices.Sorted(maps.Keys(config)) {
+			if v := strings.TrimSpace(pyStr(config[k])); v != "" {
+				line += "\n" + k + "=" + v
+			}
+		}
+		shape = append(shape, line)
+	}
+	for _, e := range list(g["edges"]) {
+		line := obj(e)
+		shape = append(shape, fmt.Sprintf("line %s>%s %v %v", kinds[pyStr(line["from"])], kinds[pyStr(line["to"])], getOr(line, "port", ""), getOr(line, "max", "")))
+	}
+	slices.Sort(shape)
+	return shape
 }
 
 // Child waits carry the durable child link and observed decision revision.

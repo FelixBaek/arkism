@@ -72,6 +72,7 @@ type Engine struct {
 	MeetingAI func(context.Context, aiSpec) (aiAnswer, error)
 
 	lease  string // this process's meeting lease token
+	name   string // this process in the schedule runs it starts (see process)
 	mu     sync.Mutex
 	crew   map[string]CrewItem
 	active map[string]bool
@@ -632,11 +633,11 @@ func (x *runExec) next(only string) (ready, skip []string) {
 
 func (x *runExec) inputFor(id string) any {
 	if x.run.State.Only == id {
-		return decodeStored(x.run.State.Input)
+		return x.given()
 	}
 	_, _, sources := x.decided(id)
 	if len(x.in[id]) == 0 {
-		return decodeStored(x.run.State.Input)
+		return x.given()
 	}
 	if len(sources) == 1 && x.nodes[id].Type != "merge" {
 		return x.handed(sources[0])
@@ -649,6 +650,15 @@ func (x *runExec) inputFor(id string) any {
 		}
 	}
 	return m
+}
+
+// given is what the run started with, as its steps see it.
+func (x *runExec) given() any {
+	v := decodeStored(x.run.State.Input)
+	if m, ok := v.(map[string]any); ok && x.run.State.Trigger == "schedule" {
+		delete(m, "runner") // scheduleInput.Runner
+	}
+	return v
 }
 
 // handed is what a finished node gives the nodes after it: its output, but an approval gives what the person
