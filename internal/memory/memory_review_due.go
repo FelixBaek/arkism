@@ -45,8 +45,11 @@ func (s *Service) SetMemoryReviewDue(ctx context.Context, token, id string, in M
 		if r.ContentErased || r.PrivacyQuarantined {
 			return ErrNotFound
 		}
-		if r.Revision != in.ExpectedRevision || !live(r) || r.ConflictID != "" {
-			return ErrConflict
+		if err = unchangedMemory(r, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if !live(r) {
+			return errMemoryNotInUse
 		}
 		if err = checkSources(ctx, tx, r); err != nil {
 			return err

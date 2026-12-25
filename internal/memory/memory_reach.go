@@ -81,7 +81,7 @@ func (s *Service) SetMemoryReach(ctx context.Context, token, id string, in Memor
 			}
 			if reachReviewHash(*r, sg) != in.ExpectedSuggestionHash || r.ReachSuggestionDismissed == reachSuggestionKey(sg.Reach, sg.ReachProject) ||
 				sg.Reach != in.Reach || sg.ReachProject != "" && sg.ReachProject != in.ReachProject {
-				return ErrConflict
+				return reasonError{ErrConflict, "expected_suggestion_hash: the suggestion changed since it was read"}
 			}
 		}
 		r.Reach, r.ReachProject, r.ReachOrigin = in.Reach, in.ReachProject, reachOriginHuman
@@ -123,8 +123,11 @@ func editLiveMemoryTx(ctx context.Context, tx Tx, scope Scope, id string, expect
 	if r.PrivacyQuarantined || r.ContentErased {
 		return Record{}, ErrNotFound
 	}
-	if r.ConflictID != "" || expected > 0 && r.Revision != expected || !live(r) {
-		return Record{}, ErrConflict
+	if e = unchangedMemory(r, expected); e != nil {
+		return Record{}, e
+	}
+	if !live(r) {
+		return Record{}, errMemoryNotInUse
 	}
 	if e = mutate(tx, &r); errors.Is(e, errMemoryUnchanged) {
 		return r, nil

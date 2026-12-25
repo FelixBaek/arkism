@@ -1,11 +1,19 @@
 """Focused contracts for explicitly bounded recall candidate pools."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from update_api_contracts import Schemas, check_request_fields, fill_request_bodies
+from update_api_contracts import Schemas, unique_keys
+
+
+class UniqueKeysTest(unittest.TestCase):
+    def test_a_key_written_twice_in_one_object_is_refused(self):
+        self.assertEqual(json.loads('{"a": {"b": 1}, "b": 2}', object_pairs_hook=unique_keys), {"a": {"b": 1}, "b": 2})
+        with self.assertRaisesRegex(SystemExit, "'description' is written twice"):
+            json.loads('{"get": {"description": "old", "description": "new"}}', object_pairs_hook=unique_keys)
 
 
 class RecallCandidateContractTest(unittest.TestCase):

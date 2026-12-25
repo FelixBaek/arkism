@@ -39,8 +39,11 @@ func (s *Service) ConfirmMemory(ctx context.Context, token, col, id string, in M
 		if r.ContentErased || r.PrivacyQuarantined {
 			return ErrNotFound
 		}
-		if col == colMemories && !live(r) || col != colMemories && r.Status != "candidate" {
-			return ErrConflict
+		if col == colMemories && !live(r) {
+			return errMemoryNotInUse
+		}
+		if col != colMemories && r.Status != "candidate" {
+			return reasonError{ErrConflict, "status: the candidate is no longer waiting for review"}
 		}
 		now := time.Now().UTC().Truncate(time.Millisecond)
 		r.ProofCount++

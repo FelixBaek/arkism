@@ -52,6 +52,21 @@ func revisionConflict(sent, stored int64) error {
 	return reasonError{ErrConflict, fmt.Sprintf("revision: sent %d, stored %d", sent, stored)}
 }
 
+// errMemoryNotInUse refuses a change that only a memory in use can take.
+var errMemoryNotInUse = reasonError{ErrConflict, "status: the memory is not in use (deleted, archived, expired or replaced)"}
+
+// unchangedMemory refuses a change to a memory that changed since it was read (an expected revision of 0 was not
+// sent) or that is part of an open conflict.
+func unchangedMemory(r Record, expected int64) error {
+	if expected > 0 && r.Revision != expected {
+		return revisionConflict(expected, r.Revision)
+	}
+	if r.ConflictID != "" {
+		return reasonError{ErrConflict, "conflict_id: the memory is part of an open conflict; settle that first"}
+	}
+	return nil
+}
+
 var Collections = []string{"skill_trials", "knowledge_sources", "knowledge_documents", "knowledge_chunks", "knowledge_bindings", "retrieval_logs", "consultations", "agent_handoffs", "sources", "memories", "memory_candidates", "memory_relations", "skills", "skill_versions", "agent_runs", "execution_traces", "tool_calls", "evaluations", "reflections", "audit_events", "jobs", "provider_usage", "blobs", "artifacts", "agent_tools", "prompts", "design_systems", "crew", "crew_runs", "providers", "crew_assists", "code_reviews", "maintenance_proposals", "routing", "routing_calls", "skill_routes", "usage_sessions", "crew_meetings", "discord_bots", "merge_proposals", "topic_digests", "user_digests", "wiki_pages", "wiki_links", "eval_tasks", "eval_runs", "eval_trials", "judge_calibrations", "directives", "observations", "mental_models", "ext_data"}
 
 const (

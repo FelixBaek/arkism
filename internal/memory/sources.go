@@ -3,7 +3,6 @@ package memory
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"time"
 )
@@ -28,11 +27,11 @@ func checkSourceArtifact(in CreateInput, proposed Record, decision Decision, fil
 // errSourceOtherProvenance: a live source already holds this exact text in the
 // scope, saved with other provenance (kind, origin, generator...). Capture reads
 // it as a duplicate; every other source conflict stays a plain ErrConflict.
-var errSourceOtherProvenance = fmt.Errorf("%w: same text is saved with other provenance", ErrConflict)
+var errSourceOtherProvenance = reasonError{ErrConflict, "text: this scope already holds the same text with other details (source_ref, origin_product, kind, sensitivity, expiry or generator)"}
 
 // errSourceDeleted: the digest still points at a deleted or erased source, so
 // the text can never be saved again in this scope (it stays an ErrConflict).
-var errSourceDeleted = fmt.Errorf("%w: the source with this text was deleted", ErrConflict)
+var errSourceDeleted = reasonError{ErrConflict, "text: the source with this text was deleted, so the text cannot be saved here again"}
 
 // Registration pointers contain hashes and references only. Keeping them after
 // source deletion prevents the same digest from resurrecting an old source ID.
@@ -201,8 +200,11 @@ func (s *Service) createSource(ctx context.Context, token string, in CreateInput
 }
 
 func replayedSource(ctx context.Context, tx Tx, scope Scope, receipt Record, requestHash string) (Record, error) {
-	if receipt.Kind != "source_receipt" || receipt.RequestHash != requestHash || receipt.Target == nil {
+	if receipt.Kind != "source_receipt" || receipt.Target == nil {
 		return Record{}, ErrConflict
+	}
+	if receipt.RequestHash != requestHash {
+		return Record{}, reasonError{ErrConflict, "idempotency_key: already used for another request"}
 	}
 	saved, e := tx.Get(ctx, "sources", scope, receipt.Target.ID)
 	if errors.Is(e, ErrNotFound) {
