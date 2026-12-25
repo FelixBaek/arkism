@@ -316,13 +316,62 @@ func TestOldestRetainedIsToldToThePrivacyWorker(t *testing.T) {
 	if err != nil || field(result, "oldest_retained") != want {
 		t.Fatal(result, err)
 	}
-	if err := notifyPrivacy("worker-1", result); err != nil || !reflect.DeepEqual(calls, [][]string{{"exec", "worker-1", "/memoryd", "--privacy-backup-expiry", want}}) {
+	shipped := []string{"exec", "worker-1", "arkism-entrypoint", "memoryd", "--privacy-backup-expiry", want}
+	if err := notifyPrivacy("worker-1", result); err != nil || !reflect.DeepEqual(calls, [][]string{shipped}) {
 		t.Fatal(calls, err)
 	}
-	// An unknown file could be an older copy, so the oldest time is withheld.
+	// An image without the entrypoint has the program at /memoryd; when neither answers, the command says so.
+	for _, works := range []string{"/memoryd", ""} {
+		calls = nil
+		docker = func(_ context.Context, _ time.Duration, _ dockerIO, args ...string) (string, error) {
+			if calls = append(calls, args); args[2] == works {
+				return "", nil
+			}
+			return "", errors.New("no such program")
+		}
+		err := notifyPrivacy("worker-1", result)
+		if (err == nil) != (works != "") || !reflect.DeepEqual(calls, [][]string{shipped, {"exec", "worker-1", "/memoryd", "--privacy-backup-expiry", want}}) {
+			t.Fatal(works, calls, err)
+		}
+	}
+	// An unknown file could be an older copy, so the oldest time is withheld and the owner is told why.
 	write(t, filepath.Join(managed, "copy.cms"), "unknown")
 	if hidden, _ := expire(managed, true, now, 0); field(hidden, "oldest_retained") != nil {
 		t.Fatal(hidden)
+	}
+	if code, _, errOut := run(t, []string{"backup-retention", "--directory", managed, "--execute", "--privacy-worker", "worker-1"}); code != 0 || !strings.Contains(errOut, "1 other file(s)") {
+		t.Fatal(code, errOut)
+	}
+}
+
+// The entrypoint of the shipped image, with stand-ins for the two programs it starts: a command gets the
+// settings of the server, as the role that may run it.
+func TestShippedEntrypointRunsMemorydWithTheServersSettings(t *testing.T) {
+	const entrypoint = "../../../deploy/docker/entrypoint.sh"
+	if _, err := os.Stat(entrypoint); errors.Is(err, fs.ErrNotExist) {
+		t.Skip("deploy files are not in this checkout")
+	}
+	root := t.TempDir()
+	secrets, bin := privateDir(t, filepath.Join(root, "secrets")), privateDir(t, filepath.Join(root, "bin"))
+	for name, value := range map[string]string{"init.pass": "init-pass", "app.pass": "app-pass", "archive.key": "archive-key", "worker.token": "worker-token\n"} {
+		write(t, filepath.Join(secrets, name), value)
+	}
+	for name, script := range map[string]string{"pg_isready": "exit 0", "memoryd": `echo "$MEMORY_DATABASE_URL $MEMORY_SESSION_ARCHIVE_KEY $MEMORY_WORKER_TOKEN $MEMORY_BLOB_DIRECTORY [$*]"`} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for flags, role := range map[string]string{
+		"--privacy-backup-expiry 2026-10-01T00:00:00Z": "app", "--recovery --listen 127.0.0.1:8092": "app", "": "app",
+		"--adopt-restored-blobs": "init", "--recovery-write-gate status": "init",
+	} {
+		cmd := exec.Command("/bin/sh", append([]string{entrypoint, "memoryd"}, strings.Fields(flags)...)...)
+		cmd.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "ARKISM_SECRETS=" + secrets}
+		out, err := cmd.CombinedOutput()
+		want := "postgres://arkism_" + role + ":" + role + "-pass@db:5432/arkism?sslmode=disable archive-key worker-token /var/lib/arkism/blobs [" + flags + "]\n"
+		if err != nil || string(out) != want {
+			t.Errorf("%q: %v\n got %s want %s", flags, err, out, want)
+		}
 	}
 }
 

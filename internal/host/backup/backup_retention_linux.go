@@ -162,8 +162,18 @@ func notifyPrivacy(container string, result host.Obj) error {
 	if container == "" || oldest == nil {
 		return nil
 	}
-	_, err := docker(context.Background(), 5*time.Minute, dockerIO{capture: true}, "exec", container, "/memoryd", "--privacy-backup-expiry", oldest.(string))
-	return err
+	// The shipped image keeps its settings in files that its entrypoint reads; "docker exec" of memoryd alone
+	// would miss them. Images that get their settings from the container's environment have /memoryd.
+	var failed error
+	for _, memoryd := range [][]string{{"arkism-entrypoint", "memoryd"}, {"/memoryd"}} {
+		args := append(append([]string{"exec", container}, memoryd...), "--privacy-backup-expiry", oldest.(string))
+		_, err := docker(context.Background(), 5*time.Minute, dockerIO{capture: true}, args...)
+		if err == nil {
+			return nil
+		}
+		failed = err
+	}
+	return failed
 }
 
 func retentionMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
@@ -186,6 +196,9 @@ func retentionMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, host.MustDumps(result, host.DumpOpts{}))
 	if *execute {
+		if other, _ := result.Get("excluded"); *worker != "" && other != 0 {
+			fmt.Fprintf(stderr, "privacy deletions stay waiting: %d other file(s) in the folder may be older copies; move them to another folder\n", other)
+		}
 		if err := notifyPrivacy(*worker, result); err != nil {
 			fmt.Fprintln(stderr, "privacy backup expiry notice failed; deletions stay waiting until the next run")
 			return 1
