@@ -21,6 +21,12 @@ func (e *CrewError) Error() string { return e.Msg }
 // Crewf builds a *CrewError.
 func Crewf(format string, args ...any) error { return &CrewError{fmt.Sprintf(format, args...)} }
 
+// DecideCommand is what a person types on the Arkism server to answer the approval a run waits on. An agent's or a
+// bot's token may not decide, and the app has no page for runs while its workflow screens are hidden.
+func DecideCommand(runID string, approve bool) string {
+	return "arkism crew decide " + runID + map[bool]string{true: " --approve", false: " --reject"}[approve]
+}
+
 // Crew runner settings shared with the gateway.
 var (
 	KeysFile        = Env("ARKISM_CREW_KEYS", filepath.Join(AgentsState, "provider-keys.json"))

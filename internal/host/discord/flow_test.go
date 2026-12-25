@@ -180,7 +180,7 @@ func TestFlowBudgetButtonRechecksCurrentChannelConfiguration(t *testing.T) {
 	}
 }
 
-func TestFlowChildApprovalUsesAppAndChildBudgetUsesParentRevision(t *testing.T) {
+func TestFlowChildApprovalHasNoButtonAndChildBudgetUsesParentRevision(t *testing.T) {
 	for _, kind := range []string{"approval", "budget"} {
 		t.Run(kind, func(t *testing.T) {
 			h, a, s := waitingFlow(t, "child")
@@ -191,9 +191,10 @@ func TestFlowChildApprovalUsesAppAndChildBudgetUsesParentRevision(t *testing.T) 
 				t.Fatal("child decision was not announced")
 			}
 			if kind == "approval" {
-				if len(s.lastButtons()) != 0 || !strings.Contains(s.sent[0].Out.Content, "Arkism 앱") {
+				if len(s.lastButtons()) != 0 {
 					t.Fatal("general child approval used service controls")
 				}
+				saysHowToDecide(t, s.sent[0].Out.Content)
 				return
 			}
 			button := s.lastButtons()[0].ID

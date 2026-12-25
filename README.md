@@ -189,6 +189,6 @@ See the [development guide](https://github.com/FelixBaek/arkism/blob/main/guide/
 
 > Not supported right now. The team-execution code remains, but memory, skills, MCP and plugins come first.
 
-`@리서치` starts normal research; the configured `@딥리서치` alias enters deep research in the same definition. Review and save the existing research upgrade in FLOW to enable source/gap checks while preserving models, search services, approvals, and budgets. Elapsed time alone never escalates research. Existing `$handle` calls remain available.
+`@리서치` starts normal research; the configured `@딥리서치` alias enters deep research in the same definition. Take the [upgrade of a saved research workflow](guide/flow.md) over the API to enable source/gap checks while preserving models, search services, approvals, and budgets. Elapsed time alone never escalates research. Existing `$handle` calls remain available.
 
 Connected agents use `run_workflow` and repeat `wait_workflow` on the same run until completion. Closed conversations are not automatically awakened; reconnect and retrieve the same run. Discord persists final-delivery receipts and resumes acknowledged message parts after restarts. Unknown send outcomes are not blindly retried. [Call and support contract](guide/flow.md)

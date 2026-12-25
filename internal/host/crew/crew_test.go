@@ -380,14 +380,15 @@ func TestDecideAnswersTheWaitingApprovalThenWaitsPastIt(t *testing.T) {
 	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) { return runRec("running", nil, nil, "", 1), nil })
 	_, err = decideRun("run-1", false, "", 0)
 	mustCrewErr(t, err, "not waiting")
-	// An agent's token is refused by rule, a person's for a permission it lacks: each is told its own reason.
+	// An agent's token is refused by rule, a person's for a permission it lacks: each is told its own reason, and the
+	// agent what its user can do. The app has no page for runs while its workflow screens are hidden.
 	patch(t, &apiGet, func(string, time.Duration) (map[string]any, error) { return asking, nil })
 	for body, want := range map[string]string{`{"code":"access_denied","detail":"role: only a person may decide this"}`: "사람만", `{"code":"access_denied"}`: "이 토큰에는"} {
 		patch(t, &apiPost, func(string, any, time.Duration) (map[string]any, error) {
 			return nil, &host.HTTPError{Code: 403, Body: []byte(body)}
 		})
 		_, err = decideRun("run-1", true, "", 0)
-		if mustCrewErr(t, err, 403); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "사람만") != (want == "사람만") || !strings.Contains(err.Error(), "Arkism 앱") {
+		if mustCrewErr(t, err, 403); !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "arkism crew decide run-1 --approve") != (want == "사람만") || strings.Contains(err.Error(), "앱") {
 			t.Fatal(body, err)
 		}
 	}

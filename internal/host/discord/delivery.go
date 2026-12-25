@@ -99,11 +99,11 @@ func (m *Manager) followFlowWait(b *bot, record map[string]any) {
 	if index >= 0 {
 		j = m.st.Jobs[index]
 	}
-	out := Out{Content: "**FLOW** · " + question + "\n실행 ID: `" + id + "`"}
+	out := Out{Content: "**확인 필요** · " + question + "\n실행 ID: `" + id + "`"}
 	if kind == "budget" {
 		out.Buttons = budgetButtons(&j, node, revision)
 	} else {
-		out.Content += "\nArkism 앱의 FLOW에서 이 실행을 열어 승인해 주세요. 승인 후 이 대화에 최종 결과를 올립니다."
+		out.Content += howToDecide(id)
 	}
 	if !m.send(b, str(origin["thread_id"]), out) {
 		return
