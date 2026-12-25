@@ -1,10 +1,12 @@
 #!/bin/sh
-# arkism-entrypoint setup|api|worker|mcp|health|rotate
+# arkism-entrypoint setup|api|worker|mcp|health|rotate|retention
 #   setup   roles, schema (memoryd -init-db) and the owner/worker/agent principals; safe to run again
 #   api     the HTTP API on 0.0.0.0:8091
 #   worker  embeddings, dreams and maintenance
 #   mcp     the remote MCP on 0.0.0.0:8787 (docs/guides/remote-mcp.md)
 #   rotate  [owner|agent|worker]: a new token in place of the current one (default owner)
+#   retention  [preview|execute]: count or delete old audit events, model call and recall traces
+#   -FLAG...   memoryd with these arguments, for tools/audit_retention.sh
 # Tokens live 90 days. setup and api renew the worker's own token when 30 days are left and say how
 # many days the owner and agent tokens have; those two are copied to clients, so rotate is manual.
 # Secrets live in $ARKISM_SECRETS (a volume): generated once, never printed.
@@ -167,11 +169,20 @@ rotate)
 	rotate_token "$name" || { echo "the $name token was not rotated; run the same command again" >&2; exit 1; }
 	echo "the $name token was replaced and the old one no longer works; the new one is in $SECRETS/$name.token"
 	;;
+retention)
+	wait_db
+	MEMORY_STORE=postgres MEMORY_DATABASE_URL=$(url arkism_init "$(cat "$SECRETS/init.pass")")
+	export MEMORY_STORE MEMORY_DATABASE_URL
+	exec memoryd -audit-expiry "${2:-preview}"
+	;;
+-*)
+	exec memoryd "$@"
+	;;
 health)
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
-	echo "usage: arkism-entrypoint setup|api|worker|mcp|rotate" >&2
+	echo "usage: arkism-entrypoint setup|api|worker|mcp|rotate|retention" >&2
 	exit 2
 	;;
 esac
