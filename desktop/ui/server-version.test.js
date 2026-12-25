@@ -49,6 +49,12 @@ test("update errors read as plain words, unknown codes keep the code", async () 
   assert.match(updateErrorText("schema_incompatible"), /이 버전보다 새로워요/);
   assert.match(updateErrorText("update_running"), /다른 업데이트가 진행 중/);
   assert.match(updateErrorText("needs_flock"), /flock/);
+  assert.match(updateErrorText("disk_full /srv/arkism/bin"), /공간을 비운 뒤/);
+  assert.match(updateErrorText("health_failed_kept 1.2.3"), /새 버전을 그대로 뒀어요/);
+  assert.match(updateErrorText("restart_needed memoryd.service"), /서버에서 memoryd\.service를 다시 시작/);
+  const stuck = updateErrorText("rollback_failed /srv/arkism/bin/.backup-20261225-101010");
+  assert.match(stuck, /바꾸지 않았다면 \/srv\/arkism\/bin\/\.backup-20261225-101010의 예전 파일로/);
+  assert.match(stuck, /바꿨다면 예전 파일로는 뜨지 않으니/, "true after a migration too");
   // the whole path, spaces included, as a command that can be pasted
   const command = (path) => /서버에서 (.*) --init-db를/.exec(updateErrorText(`needs_migration${path}`))[1];
   assert.equal(command(" /srv/arkism/bin/.next-1.2.3/memoryd"), "/srv/arkism/bin/.next-1.2.3/memoryd");

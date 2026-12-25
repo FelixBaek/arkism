@@ -432,7 +432,6 @@
  "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.": "Para reiniciar el servicio se necesita sudo. Permite sudo sin contraseña (sudo -n) a este usuario SSH, o actualiza directamente en el servidor.",
  "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.": "No se encontró el servicio systemd que ejecuta el servidor de Arkism. Ejecuta el servidor como servicio y vuelve a intentarlo, o actualízalo directamente.",
  "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.": "Los archivos del paquete de servidor no eran los esperados, así que no se instaló.",
- "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요.": "El nuevo servidor no se inició y tampoco se pudo volver atrás. Restáuralo tú mismo desde .backup-* en la carpeta de instalación del servidor.",
  "서버 묶음 내려받는 중": "Descargando el paquete del servidor",
  "서명 확인 중": "Comprobando la firma",
  "서버에 설치하는 중 (백업 → 교체 → 재시작 → 확인)": "Instalando en el servidor (copia de seguridad → reemplazo → reinicio → comprobación)",
@@ -6584,7 +6583,9 @@
  "새 서버가 정상으로 뜨지 않아 예전 버전으로 되돌렸어요.": "El nuevo servidor no arrancó bien, así que se restauró la versión anterior.",
  "서버 DB가 이 버전보다 새로워요. 더 새로운 버전으로 업데이트해 주세요.": "La base de datos del servidor es más nueva que esta versión. Actualiza a una versión más reciente.",
  "다른 업데이트가 진행 중이에요. 잠시 뒤 다시 확인해 주세요.": "Hay otra actualización en curso. Vuelve a comprobarlo en un momento.",
- "서버에 flock(util-linux)이 필요해요.": "El servidor necesita flock (util-linux)."
+ "서버에 flock(util-linux)이 필요해요.": "El servidor necesita flock (util-linux).",
+ "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "El servidor no tiene espacio en disco. Libera espacio y vuelve a actualizar.",
+ "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "El nuevo servidor no arrancó bien. La base de datos ya había cambiado, así que se dejó la versión nueva en vez de volver a la anterior. Revisa el registro del servidor."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7825,7 +7826,9 @@
  "기억은 {0}개까지 넣을 수 있어요.": "Puedes añadir hasta {0} recuerdos.",
  "{0} 관련 일을 할 때": "En trabajos sobre {0}",
  "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "Primero hay que cambiar la estructura de la base de datos. Aún no se ha cambiado nada. Haz una copia de la base de datos, ejecuta {0} --init-db en el servidor y vuelve a actualizar.",
- "{0}개는 저장하지 못했어요.": "No se pudieron guardar {0}."
+ "{0}개는 저장하지 못했어요.": "No se pudieron guardar {0}.",
+ "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "Los archivos instalados no coinciden con el servidor en marcha. No se cambió nada. Reinicia {0} en el servidor y vuelve a actualizar.",
+ "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "El nuevo servidor no arrancó y tampoco se pudo volver atrás. Revisa primero el registro del servidor. Si no se cambió la estructura de la base de datos, puedes restaurar los archivos antiguos desde {0}. Si se cambió, esos archivos no arrancarán: actualiza de nuevo a la versión nueva."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -434,7 +434,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "서비스를 다시 시작하려면 sudo가 필요해요. 이 SSH 사용자에게 비밀번호 없는 sudo(sudo -n)를 허용하거나, 서버에서 직접 업데이트해 주세요.": "Restarting the service needs sudo. Allow passwordless sudo (sudo -n) for this SSH user, or update on the server yourself.",
   "Arkism 서버를 돌리는 systemd 서비스를 찾지 못했어요. 서버를 서비스로 띄운 뒤 다시 시도하거나, 직접 업데이트해 주세요.": "Could not find a systemd service running the Arkism server. Run the server as a service and try again, or update it yourself.",
   "서버 묶음 안의 파일이 예상과 달라 설치하지 않았어요.": "The files in the server package were not the expected ones, so nothing was installed.",
-  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버의 설치 폴더 .backup-* 에서 직접 되돌려 주세요.": "The new server did not come up and restoring failed too. Restore it yourself from .backup-* in the server's install folder.",
   "서버 묶음 내려받는 중": "Downloading the server package",
   "서명 확인 중": "Checking the signature",
   "서버에 설치하는 중 (백업 → 교체 → 재시작 → 확인)": "Installing on the server (back up → replace → restart → check)",
@@ -7897,3 +7896,9 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "DB 구조를 먼저 바꿔야 해요. 아직 아무것도 바꾸지 않았어요. DB를 백업하고 서버에서 {0} --init-db를 실행한 뒤 다시 업데이트해 주세요.": "The database structure must be changed first. Nothing has been changed yet. Back up the database, run {0} --init-db on the server, then update again." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "{0}개는 저장하지 못했어요.": "{0} could not be saved." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "서버 디스크 공간이 부족해요. 공간을 비운 뒤 다시 업데이트해 주세요.": "The server is out of disk space. Free some space, then update again.",
+  "새 서버가 정상으로 뜨지 않았어요. DB가 이미 바뀌어서 예전 버전으로 되돌리지 않고 새 버전을 그대로 뒀어요. 서버 로그를 확인해 주세요.": "The new server did not start properly. The database had already changed, so the new version was kept instead of going back. Check the server log." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "설치된 파일과 지금 실행 중인 서버가 달라요. 아무것도 바꾸지 않았어요. 서버에서 {0}를 다시 시작한 뒤 다시 업데이트해 주세요.": "The installed files differ from the running server. Nothing was changed. Restart {0} on the server, then update again.",
+  "새 서버가 뜨지 않았고 되돌리기도 실패했어요. 서버 로그를 먼저 확인해 주세요. DB 구조를 바꾸지 않았다면 {0}의 예전 파일로 되돌릴 수 있어요. 바꿨다면 예전 파일로는 뜨지 않으니 새 버전으로 다시 업데이트해 주세요.": "The new server did not start and going back failed too. Check the server log first. If the database structure was not changed, you can restore the old files from {0}. If it was, the old files will not start, so update to the new version again." });
