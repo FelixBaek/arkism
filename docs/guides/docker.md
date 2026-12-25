@@ -22,4 +22,18 @@ The first start downloads the embedding model, so `up` can take several minutes.
 - `api` applies new schema on start (`ARKISM_AUTO_MIGRATE=0` turns it off).
 - Tokens are created once in the `secrets` volume and never printed. To read one for a client:
   `docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token` (the app), `agent.token` (agents), `mcp.token` (remote MCP callers).
+- Tokens are valid for 90 days. The server renews its own worker token when 30 days are left; you renew the owner and agent tokens (see below).
 - Back up the `db` and `secrets` volumes together: the archive key in `secrets` decrypts the stored session originals.
+
+## Renew tokens
+
+Every token stops working 90 days after it was made. The worker token is only used inside the stack, so `setup` and `api` renew it for you, also while the server keeps running; the API and the worker then start again by themselves.
+
+The owner and agent tokens are copied to your apps and agents, so they are never replaced without you. From 30 days before the end, `docker compose -f deploy/docker/compose.yaml logs setup api` shows a warning with the days left. Then run:
+
+```sh
+docker compose -f deploy/docker/compose.yaml exec api arkism-entrypoint rotate owner   # or: rotate agent
+docker compose -f deploy/docker/compose.yaml exec api cat secrets/owner.token          # the new token
+```
+
+The old token stops working at once: put the new one in every app and agent that used it, also in `/srv/arkism/config/owner.token` if the desktop app connects over SSH. The command works after the 90 days too, and permissions stay as they are. If it is cut off, run it again; it finishes the same rotation. The remote MCP of this stack reads the new agent token by itself, and `mcp.token` does not expire.

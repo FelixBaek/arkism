@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -166,6 +167,7 @@ type PrincipalTokenStatus struct {
 	Active        bool       `json:"active"`
 	RotateBefore  time.Time  `json:"rotate_before"`
 	NeedsRotation bool       `json:"needs_rotation"`
+	DaysLeft      int        `json:"days_left"` // whole days until ExpiresAt; negative once expired
 }
 
 // PrincipalTokenStatus requires the init connection and the current secret. It
@@ -184,5 +186,6 @@ WHERE p.id=$1 AND p.token_sha256=$2`, id, digest[:]).Scan(&out.IssuedAt, &out.Ex
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, ErrDenied
 	}
+	out.DaysLeft = int(math.Floor(time.Until(out.ExpiresAt).Hours() / 24))
 	return out, pgErr(err)
 }

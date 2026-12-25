@@ -82,7 +82,8 @@ memory-principal.exe --principal management:owner --token-status
 ```
 
 The JSON contains `principal_id`, `issued_at`, `expires_at`, `active`,
-`rotate_before` and `needs_rotation`; it contains neither a secret nor a digest.
+`rotate_before`, `needs_rotation` and `days_left` (negative once expired); it
+contains neither a secret nor a digest.
 New tokens request rotation with 720 hours remaining. Already expired tokens
 can still be inspected by this offline administrator command.
 
@@ -134,7 +135,9 @@ tokens. When rotation is due it first saves a pending secret privately, stops
 the local consumers, commits the database change, and records completion. A
 restart can replay either side of a crash. Agent connection files are refreshed
 before consumers resume. External/self-hosted principals require operator
-rotation; the desktop does not possess their administrative connection.
+rotation; the desktop does not possess their administrative connection. The
+[Docker server](../docs/guides/docker.md#renew-tokens) renews its worker token by
+itself and has a `rotate` command for the owner and agent tokens.
 
 Backups now use format 2 and preserve pending token state as well as current
 tokens. Format 1 backups remain readable. Older apps reject format 2 rather
