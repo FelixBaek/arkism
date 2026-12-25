@@ -273,7 +273,8 @@ a `Blob` or string in TypeScript, bytes or text in Python). `request(method,
 path, query, body, headers)` reaches any route. A non-2xx answer raises
 `ArkismError` with the status and the server's JSON error body; its message
 repeats the server's `code` and `detail`. When no answer came, the status is 0 and
-the code is `timeout` or `network_error`. One request waits up to 30 s: set
+the code is `timeout` or `network_error`. One request waits up to 60 s,
+longer than the server works on any call (45 s): set
 TypeScript `timeoutMs` (0 turns it off) or Python `timeout=` (seconds).
 
 Both clients retry `429` and `503` answers: up to 2 extra attempts by default,
