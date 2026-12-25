@@ -443,7 +443,9 @@ func winSendPrompt(origin, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = outboxLocked(filepath.Dir(path), func(string) error {
+	// The server has stored it. A copy that cannot be removed now is sent again later, where the server
+	// recognizes it; the answer in hand still goes to the agent.
+	_ = outboxLocked(filepath.Dir(path), func(string) error {
 		if !isFile(path) || isSymlink(path) {
 			return nil
 		}
@@ -460,9 +462,6 @@ func winSendPrompt(origin, path string) ([]byte, error) {
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
 	return output, nil
 }
 
@@ -524,8 +523,8 @@ var winSpawnExport = func() {
 // winHook relays one app hook: records work transitions, persists prompts before
 // sending, and uses a spare request to retry a queued work event or older prompt.
 func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
-	if _, err := winCleanPrompts(origin); err != nil {
-		return nil, err
+	if _, err := winCleanPrompts(origin); err != nil && !errors.Is(err, errBusy) {
+		return nil, err // a busy queue is cleaned by the hook that holds it
 	}
 	v, err := winLoadEvent(data)
 	if err != nil {
@@ -582,7 +581,7 @@ func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
 	if prompt, _ := event.Get("prompt"); name == "UserPromptSubmit" && truthy(prompt) {
 		pending, err := winQueuePrompt(origin, data)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", errPromptNotSaved, err)
 		}
 		if output, err = winSendPrompt(origin, pending); err != nil {
 			return nil, err
@@ -602,30 +601,30 @@ func winHook(origin string, data []byte, stderr io.Writer) ([]byte, error) {
 		// The exporter uses a nonblocking OS lock; the hook never waits on DB work.
 		winSpawnExport()
 	}
-	if err := winHookRetry(origin, queuedWork, stderr); err != nil {
-		return nil, err
-	}
+	winHookRetry(origin, queuedWork, stderr)
 	return output, nil
 }
 
+// errPromptNotSaved marks a prompt that is neither sent nor in the spool.
+var errPromptNotSaved = errors.New("prompt not saved")
+
 // winHookRetry spends a hook's spare request on a queued work event or else one older prompt.
-func winHookRetry(origin, queuedWork string, stderr io.Writer) error {
+func winHookRetry(origin, queuedWork string, stderr io.Writer) {
 	// Keep at most two SSH requests per hook; work retries take the second slot.
 	if len(winWorkFiles(queuedWork)) > 0 {
 		if _, err := outboxDrain(queuedWork, func(raw []byte) (any, error) { return winSendWorkEvent(origin, raw) }, 1); err != nil {
 			fmt.Fprintln(stderr, "Arkism: 작업 인계 신호를 보관했습니다. 다음 훅에서 재전송합니다.")
 		}
-		return nil
+		return
 	}
 	// Retry one older prompt when no work signal is waiting.
 	if _, err := winCleanPrompts(origin); err != nil {
-		return err
+		return // the next hook retries; this hook's answer still goes out
 	}
 	old, _ := filepath.Glob(filepath.Join(globEscape(winSpool(origin)), "*.json"))
 	if len(old) > 0 && !isSymlink(old[0]) {
 		_, _ = winSendPrompt(origin, old[0]) // a failed send stays in the spool for the next pass
 	}
-	return nil
 }
 
 const winUsage = "usage: arkism windows [-h] [--ssh-host SSH_HOST] {hook,mcp,drain-work} {codex,claude_code,zcode,gemini,grok,deepseek}\n"
@@ -736,6 +735,10 @@ func winHookMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var out []byte
 	if err == nil {
 		out, err = winHook(origin, data, stderr)
+	}
+	if errors.Is(err, errPromptNotSaved) {
+		fmt.Fprintln(stderr, "Arkism: 이 요청을 저장하지 못했습니다. 기억에 남지 않습니다.")
+		return 0
 	}
 	if err != nil {
 		// SessionStart failures have no prompt to save; submit failures remain in the spool.

@@ -83,9 +83,11 @@ func archiveISO(at float64) string {
 type APIError struct {
 	Status int
 	Code   string
+	Err    error // the transport failure behind Status 0
 }
 
 func (e *APIError) Error() string { return fmt.Sprintf("(%d, %q)", e.Status, e.Code) }
+func (e *APIError) Unwrap() error { return e.Err }
 
 // archivePoster sends one session-archive request; tests fake it.
 type archivePoster interface {
@@ -137,7 +139,7 @@ func (c archiveClient) post(endpoint string, payload map[string]any) (map[string
 			return nil, valueErr(err.Error())
 		default:
 			if attempt == 2 {
-				return nil, &APIError{Status: 0, Code: "unavailable"}
+				return nil, &APIError{Status: 0, Code: "unavailable", Err: err}
 			}
 		}
 		archiveSleep(time.Duration(200*(attempt+1)) * time.Millisecond)

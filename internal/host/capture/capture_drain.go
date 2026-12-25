@@ -997,6 +997,15 @@ func parkBatch(job map[string]any, path, code string, park func(string) error, s
 
 // retryJob schedules a job that is only waiting, else spends one of its attempts.
 func retryJob(job map[string]any, path string, err error, code, sid string, park func(string) error, save func() error) error {
+	if host.Unreachable(err) { // the server is off, which says nothing about this job
+		job["last_error"] = code
+		if err := save(); err != nil {
+			return err
+		}
+		metric(kv("event", "server_unreachable"), kv("session", sid), kv("error", code))
+		count("waiting", code)
+		return nil
+	}
 	// Only a real wait is free; any other pending code spends an attempt so it parks instead of re-calling the model forever.
 	waiting := code == "429" || code == "session_batch_wait" || code == "session_model_budget_wait" || code == "session_batch_parent_pending"
 	if sessionProcessorOn() && waiting {

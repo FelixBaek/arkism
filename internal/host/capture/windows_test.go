@@ -1,13 +1,16 @@
 package capture
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -408,5 +411,68 @@ func TestWinLocalHookHandsTheDrainTheCaptureCredential(t *testing.T) {
 	host.TokenFile, host.RuntimeID = token, ""
 	if err := captureIdentity(); err != nil || host.TokenFile != token {
 		t.Fatal("changed the credential without a capture credential")
+	}
+}
+
+// A prompt whose hook overlaps another hook of the same agent waits for the queue instead of being lost.
+func TestWinPromptIsSavedWhileAnotherHookHoldsTheQueue(t *testing.T) {
+	dir := winFixture(t)
+	winSendHook = func(string, []byte) ([]byte, error) { return nil, errTimeoutExpired } // keep the saved copy
+	held, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- outboxLocked(winSpool("codex"), func(string) error { close(held); <-release; return nil })
+	}()
+	<-held
+	time.AfterFunc(300*time.Millisecond, func() { close(release) })
+	prompt := []byte(`{"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "remember this"}`)
+	if _, err := winHook("codex", prompt, io.Discard); !errors.Is(err, errTimeoutExpired) {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil || len(winJSONFiles(dir)) != 1 {
+		t.Fatal(err, winJSONFiles(dir))
+	}
+}
+
+// Several hooks at once: every prompt is delivered or still queued, and every hook gets its answer.
+func TestWinParallelPromptsAreAllDelivered(t *testing.T) {
+	dir := winFixture(t)
+	var mu sync.Mutex
+	sent := map[string]bool{}
+	winSendHook = func(_ string, data []byte) ([]byte, error) {
+		body, _ := loadObjBytes(data)
+		mu.Lock()
+		sent[str(body["prompt"])] = true
+		mu.Unlock()
+		return []byte("context"), nil
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			out, err := winHook("codex", []byte(fmt.Sprintf(`{"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "p%d"}`, i)), io.Discard)
+			if err != nil || string(out) != "context" {
+				t.Errorf("hook %d: %q %v", i, out, err)
+			}
+		})
+	}
+	wg.Wait()
+	if len(sent) != 8 || len(winJSONFiles(dir)) != 0 {
+		t.Fatal(sent, winJSONFiles(dir))
+	}
+}
+
+// When the queue stays locked the hook says the prompt was not saved, not that it will be retried.
+func TestWinHookSaysWhenThePromptWasNotSaved(t *testing.T) {
+	winFixture(t)
+	wait := outboxLockWait
+	t.Cleanup(func() { outboxLockWait = wait })
+	outboxLockWait = 50 * time.Millisecond
+	var out, stderr bytes.Buffer
+	err := outboxLocked(winSpool("codex"), func(string) error {
+		winHookMain("codex", strings.NewReader(`{"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "x"}`), &out, &stderr)
+		return nil
+	})
+	if err != nil || !strings.Contains(stderr.String(), "저장하지 못했습니다") || strings.Contains(stderr.String(), "재시도") {
+		t.Fatal(err, stderr.String())
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/host"
 )
@@ -18,8 +19,15 @@ const outboxTTL = 7 * 86400
 
 var outboxKey = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 
-// outboxLocked runs fn holding root's nonblocking OS lock; a held lock is an OSError.
+// outboxLockWait bounds the wait for a lock another hook holds: the holder only writes small files.
+var outboxLockWait = 3 * time.Second
+
+// outboxLocked runs fn holding root's OS lock; a lock still held after outboxLockWait is errBusy.
 func outboxLocked(root string, fn func(folder string) error) error {
+	return outboxLockedWithin(root, outboxLockWait, fn)
+}
+
+func outboxLockedWithin(root string, wait time.Duration, fn func(folder string) error) error {
 	root = absPath(root)
 	if !resolved(root) {
 		return valueErr("work_pc_state_alias")
@@ -31,7 +39,7 @@ func outboxLocked(root string, fn func(folder string) error) error {
 	if isSymlink(lockPath) {
 		return valueErr("work_pc_state_alias")
 	}
-	lock, err := lockFile(lockPath, false)
+	lock, err := lockFileWithin(lockPath, wait)
 	if err != nil {
 		return err
 	}
@@ -198,7 +206,8 @@ func outboxDrain(root string, send func(raw []byte) (any, error), limit int) (ou
 		return nil, valueErr("work_pc_limit_invalid")
 	}
 	acknowledged, expired := 0, 0
-	err = outboxLocked(root, func(folder string) (err error) {
+	// The lock is held while sending, so a second drain leaves at once instead of waiting.
+	err = outboxLockedWithin(root, 0, func(folder string) (err error) {
 		defer recovered(&err)
 		paths, _ := filepath.Glob(filepath.Join(globEscape(folder), "*-pc-work-*.json"))
 		for _, path := range paths {

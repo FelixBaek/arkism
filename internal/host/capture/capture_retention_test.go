@@ -3,10 +3,16 @@ package capture
 import (
 	"bytes"
 	"math"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/FelixBaek/arkism/internal/host"
 )
 
 func spoolJobs(t *testing.T, dir string) []map[string]any {
@@ -94,5 +100,45 @@ func TestSpoolServerServerCleanupAndLegacyRetryPreserveFirstTime(t *testing.T) {
 	}
 	if exists(filepath.Join(failed, "legacy.json")) {
 		t.Fatal("failed copy kept")
+	}
+}
+
+// A server that is off says nothing about the queued job: it stays queued with its attempts, and is
+// sent when the server answers again.
+func TestServerOffDoesNotUseUpAttempts(t *testing.T) {
+	for _, processor := range []string{"", "1"} {
+		t.Run("processor="+processor, func(t *testing.T) {
+			capFake(t)
+			t.Setenv("ARKISM_SESSION_PROCESSOR", processor)
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			url := "http://" + listener.Addr().String()
+			listener.Close()
+			base, token, process := host.BaseURL, host.TokenFile, processJob
+			t.Cleanup(func() { host.BaseURL, host.TokenFile, processJob = base, token, process })
+			host.BaseURL, host.TokenFile = url, put(t, filepath.Join(t.TempDir(), "token"), "t")
+			processJob = func(map[string]any, func() error) error {
+				_, err := host.Post("/v1/capture", map[string]any{}, 5*time.Second)
+				return err
+			}
+			path := put(t, filepath.Join(spoolDir(), "a.json"), dumps(map[string]any{"queued_at": archiveISO(timeNow()), "session_id": "s", "users": []any{}}))
+			for range capMaxAttempts + 1 {
+				if err := drain(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			job, err := readJob(path)
+			if err != nil || truthy(job["attempts"]) {
+				t.Fatal("a refused connection used an attempt", err, job)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{}`)) }))
+			defer server.Close()
+			host.BaseURL = server.URL
+			if err := drain(false); err != nil || exists(path) {
+				t.Fatal("not sent once the server was back", err)
+			}
+		})
 	}
 }
