@@ -10,6 +10,8 @@ import sys
 import socket
 import threading
 import unittest
+import unittest.mock
+import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -127,6 +129,19 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ArkismError) as caught:
                 ArkismClient("http://127.0.0.1:%d" % silent.getsockname()[1], timeout=0.2).request("GET", "/v1/ping")
         self.assertEqual(str(caught.exception), "arkism api did not answer: timeout: no answer within 0.2 s")
+
+    def test_waits_longer_than_the_server_unless_told_otherwise(self):
+        server, waits, send = self.serve([(200, {"text": "ok"}, None)]), [], urllib.request.urlopen
+
+        def urlopen(req, timeout):
+            waits.append(timeout)
+            return send(req, timeout=timeout)
+
+        with unittest.mock.patch("urllib.request.urlopen", urlopen):
+            for client in (ArkismClient(server.url), ArkismClient(server.url, timeout=5)):
+                client.reflect(SCOPE, "why?")
+                client.request("GET", "/v1/ping")
+        self.assertEqual(waits, [60, 60, 5, 5])  # the server works up to 45 s on any call
 
     def test_best_effort_logs_or_raises(self):
         client = ArkismClient(dead_url())
