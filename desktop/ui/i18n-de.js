@@ -6564,19 +6564,24 @@
  "할 일을 모두 지켰어요": "Alle Schritte wurden befolgt",
  "결과를 할 일과 하나씩 비교해요": "Das Ergebnis mit jedem Schritt vergleichen",
  "스킬로 만들기": "Skill daraus machen",
- "아래 할 일이 필요할 때": "Wenn die Schritte unten nötig sind",
- "관련 없는 일을 할 때": "Bei Arbeit ohne Bezug dazu",
  "할 일 (한 줄에 하나)": "Schritte (einer pro Zeile)",
  "SKILL.md 미리 보기": "Vorschau von SKILL.md",
  "다른 기억도 넣기": "Weitere Erinnerungen hinzufügen",
  "넣을 기억 찾기": "Erinnerungen zum Hinzufügen suchen",
  "넣기": "Hinzufügen",
  "후보로 저장": "Als Entwurf speichern",
- "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Bitte Name, Verwendung und Schritte ausfüllen.",
  "저장하는 중…": "Wird gespeichert…",
  "검토하러 가기": "Zur Prüfung",
- "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Der Skill-Entwurf ist fertig. Agenten nutzen ihn erst nach deiner Freigabe.",
- "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Nur genutzte Erinnerungen lassen sich hinzufügen. Entferne die geänderte."
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Nur genutzte Erinnerungen lassen sich hinzufügen. Entferne die geänderte.",
+ "스킬로 저장": "Als Skill speichern",
+ "예: 배포하기 전에": "z. B. vor einem Deployment",
+ "예: 문서만 고칠 때 (비워도 돼요)": "z. B. wenn nur Doku geändert wird (optional)",
+ "언제 쓰는 스킬인지 적어 주세요. 에이전트가 이 말을 보고 골라요.": "Gib an, wann dieser Skill gilt. Agenten wählen ihn nach diesen Worten.",
+ "할 일을 적어 주세요.": "Bitte die Schritte eingeben.",
+ "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요.": "Als Skill gespeichert. Agenten können ihn jetzt nutzen.",
+ "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Als Entwurf einer neuen Version eines vorhandenen Skills gespeichert. Agenten nutzen ihn erst nach deiner Freigabe.",
+ "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.": "Ein anderer Bereich hat schon einen Skill mit diesem Namen. Wähle einen anderen Namen.",
+ "이 스킬 보기": "Skill ansehen"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7814,7 +7819,8 @@
  "고치지 못했어요. {0}": "Beheben nicht möglich. {0}",
  "회의를 불러오지 못했어요. {0}": "Das Meeting konnte nicht geladen werden. {0}",
  "결정 수를 불러오지 못했어요. {0}": "Die Anzahl der Entscheidungen konnte nicht geladen werden. {0}",
- "기억은 {0}개까지 넣을 수 있어요.": "Du kannst bis zu {0} Erinnerungen hinzufügen."
+ "기억은 {0}개까지 넣을 수 있어요.": "Du kannst bis zu {0} Erinnerungen hinzufügen.",
+ "{0} 관련 일을 할 때": "Bei Arbeit an {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

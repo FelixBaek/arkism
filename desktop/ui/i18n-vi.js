@@ -6564,19 +6564,24 @@
  "할 일을 모두 지켰어요": "Đã làm đủ mọi bước",
  "결과를 할 일과 하나씩 비교해요": "So kết quả với từng bước",
  "스킬로 만들기": "Tạo skill",
- "아래 할 일이 필요할 때": "Khi cần các bước dưới đây",
- "관련 없는 일을 할 때": "Khi làm việc không liên quan",
  "할 일 (한 줄에 하나)": "Các bước (mỗi dòng một bước)",
  "SKILL.md 미리 보기": "Xem trước SKILL.md",
  "다른 기억도 넣기": "Thêm ký ức khác",
  "넣을 기억 찾기": "Tìm ký ức để thêm",
  "넣기": "Thêm",
  "후보로 저장": "Lưu làm bản nháp",
- "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Hãy điền tên, khi nào dùng và các bước.",
  "저장하는 중…": "Đang lưu…",
  "검토하러 가기": "Đi tới xem xét",
- "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Bản nháp skill đã sẵn sàng. Tác nhân chỉ dùng sau khi bạn duyệt.",
- "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Chỉ thêm được ký ức đang dùng. Hãy bỏ ký ức đã thay đổi."
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Chỉ thêm được ký ức đang dùng. Hãy bỏ ký ức đã thay đổi.",
+ "스킬로 저장": "Lưu thành skill",
+ "예: 배포하기 전에": "vd: trước khi triển khai",
+ "예: 문서만 고칠 때 (비워도 돼요)": "vd: khi chỉ sửa tài liệu (có thể để trống)",
+ "언제 쓰는 스킬인지 적어 주세요. 에이전트가 이 말을 보고 골라요.": "Hãy ghi khi nào dùng skill này. Tác nhân chọn dựa vào những từ này.",
+ "할 일을 적어 주세요.": "Hãy nhập các bước.",
+ "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요.": "Đã lưu thành skill. Tác nhân có thể dùng ngay.",
+ "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Đã lưu làm bản nháp phiên bản mới của skill có sẵn. Tác nhân chỉ dùng sau khi bạn duyệt.",
+ "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.": "Không gian khác đã có skill trùng tên. Hãy đổi tên.",
+ "이 스킬 보기": "Xem skill"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7814,7 +7819,8 @@
  "고치지 못했어요. {0}": "Không sửa được. {0}",
  "회의를 불러오지 못했어요. {0}": "Không tải được cuộc họp. {0}",
  "결정 수를 불러오지 못했어요. {0}": "Không tải được số quyết định. {0}",
- "기억은 {0}개까지 넣을 수 있어요.": "Có thể thêm tối đa {0} ký ức."
+ "기억은 {0}개까지 넣을 수 있어요.": "Có thể thêm tối đa {0} ký ức.",
+ "{0} 관련 일을 할 때": "Khi làm việc về {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

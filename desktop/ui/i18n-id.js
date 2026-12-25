@@ -6564,19 +6564,24 @@
  "할 일을 모두 지켰어요": "Semua langkah diikuti",
  "결과를 할 일과 하나씩 비교해요": "Bandingkan hasil dengan setiap langkah",
  "스킬로 만들기": "Jadikan skill",
- "아래 할 일이 필요할 때": "Saat langkah di bawah diperlukan",
- "관련 없는 일을 할 때": "Untuk pekerjaan yang tidak terkait",
  "할 일 (한 줄에 하나)": "Langkah (satu per baris)",
  "SKILL.md 미리 보기": "Pratinjau SKILL.md",
  "다른 기억도 넣기": "Tambahkan memori lain",
  "넣을 기억 찾기": "Cari memori untuk ditambahkan",
  "넣기": "Tambahkan",
  "후보로 저장": "Simpan sebagai draf",
- "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Isi nama, kapan dipakai, dan langkahnya.",
  "저장하는 중…": "Menyimpan…",
  "검토하러 가기": "Buka peninjauan",
- "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Draf skill sudah siap. Agen tidak memakainya sebelum Anda menyetujui.",
- "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Hanya memori yang dipakai yang bisa ditambahkan. Keluarkan yang berubah."
+ "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Hanya memori yang dipakai yang bisa ditambahkan. Keluarkan yang berubah.",
+ "스킬로 저장": "Simpan sebagai skill",
+ "예: 배포하기 전에": "mis. sebelum deploy",
+ "예: 문서만 고칠 때 (비워도 돼요)": "mis. saat hanya mengubah dokumen (opsional)",
+ "언제 쓰는 스킬인지 적어 주세요. 에이전트가 이 말을 보고 골라요.": "Tulis kapan skill ini dipakai. Agen memilihnya dari kata-kata ini.",
+ "할 일을 적어 주세요.": "Isi langkahnya.",
+ "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요.": "Disimpan sebagai skill. Agen sudah bisa memakainya.",
+ "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Disimpan sebagai draf versi baru dari skill yang ada. Agen tidak memakainya sebelum Anda menyetujui.",
+ "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.": "Ruang lain sudah punya skill dengan nama ini. Pilih nama lain.",
+ "이 스킬 보기": "Lihat skill"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7814,7 +7819,8 @@
  "고치지 못했어요. {0}": "Tidak bisa diperbaiki. {0}",
  "회의를 불러오지 못했어요. {0}": "Tidak bisa memuat rapat. {0}",
  "결정 수를 불러오지 못했어요. {0}": "Jumlah keputusan tidak bisa dimuat. {0}",
- "기억은 {0}개까지 넣을 수 있어요.": "Anda bisa menambahkan hingga {0} memori."
+ "기억은 {0}개까지 넣을 수 있어요.": "Anda bisa menambahkan hingga {0} memori.",
+ "{0} 관련 일을 할 때": "Untuk pekerjaan tentang {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",
