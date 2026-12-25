@@ -65,8 +65,12 @@ func (e *Engine) scheduled() []CrewItem {
 
 // startsBy tells whether the item is a workflow that is on and starts by this kind of trigger.
 func (it CrewItem) startsBy(kind string) bool {
+	return it.Crew.Enabled && it.hasTrigger(kind)
+}
+
+func (it CrewItem) hasTrigger(kind string) bool {
 	t := it.Crew.Trigger
-	return it.Crew.Type == "workflow" && it.Crew.Enabled && t != nil && t.Kind == kind
+	return it.Crew.Type == "workflow" && t != nil && t.Kind == kind
 }
 
 // fire starts the run of the workflow's latest due time that has none yet. The run ID is empty when there

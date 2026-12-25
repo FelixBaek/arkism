@@ -4,7 +4,7 @@
 //
 //	arkism-crew serve                         daemon: schedules, webhooks, callbacks, waiting runs
 //	arkism-crew run CREW_ID [--input JSON]    start a run now and drive it until it ends or waits
-//	arkism-crew hook-url WORKFLOW_ID          print the webhook URL and its token (created on first use)
+//	arkism-crew hook-url WORKFLOW_ID          print the URL and token (created on first use) of a workflow a webhook starts
 package main
 
 import (
@@ -107,15 +107,30 @@ func run(ctx context.Context, args []string, out io.Writer, cfg crewrun.Config) 
 			fmt.Fprintln(os.Stderr, usage)
 			return 2
 		}
-		tok, err := crewrun.HookToken(cfg.Engine.HooksFile, args[1], true)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "hook token:", err)
+		if err := hookURL(ctx, args[1], out, cfg.Engine); err != nil {
+			fmt.Fprintln(os.Stderr, "hook-url:", err)
 			return 1
 		}
-		// For the owner at the terminal only; never logged.
-		fmt.Fprintf(out, "POST %s/hooks/%s\nX-Arkism-Hook-Token: %s\n", cfg.Engine.PublicURL, args[1], tok)
 		return 0
 	}
 	fmt.Fprintln(os.Stderr, usage)
 	return 2
+}
+
+// hookURL prints where a call starts the workflow and the token it must send. For the owner at the
+// terminal only; never logged.
+func hookURL(ctx context.Context, id string, out io.Writer, e *crewrun.Engine) error {
+	it, err := e.WebhookWorkflow(ctx, id)
+	if err != nil {
+		return err
+	}
+	tok, err := crewrun.HookToken(e.HooksFile, it.ID, true)
+	if err != nil {
+		return fmt.Errorf("token: %w", err)
+	}
+	fmt.Fprintf(out, "POST %s/hooks/%s\nX-Arkism-Hook-Token: %s\n", e.PublicURL, it.ID, tok)
+	if !it.Crew.Enabled {
+		fmt.Fprintln(os.Stderr, "this workflow is switched off: the URL answers 404 until it is on")
+	}
+	return nil
 }
