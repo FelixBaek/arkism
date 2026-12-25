@@ -56,19 +56,25 @@ func TestFlowDeadlinePollClosesAnUndecidedApproval(t *testing.T) {
 	}
 }
 
-func TestFlowReadModelRecoveryKeepsAttemptAndDoesNotRedispatch(t *testing.T) {
-	e, fs, root := childFixture(t, node("call", "ai", "access", "read", "model", "test-model"), waitingChild())
-	log := fakeAI(t, e)
-	fs.settleErr = &APIError{503, "unavailable"}
-	if err := e.Drive(context.Background(), root.ID); err == nil {
-		t.Fatal("lost receipt unexpectedly completed")
-	}
-	fs.settleErr = nil
-	if err := e.Drive(context.Background(), root.ID); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := fs.GetRun(context.Background(), root.ID)
-	if len(specs(t, log)) != 1 || got.State.Nodes["call"].Runs != 1 || got.State.Status != "failed" || !strings.Contains(got.State.Summary, "attempt_replay_blocked") {
-		t.Fatal("recovery spent again after an uncertain receipt", got.State, fs.requests)
+// A runner that stopped, or that lost the receipt of an answer, leaves a call without an answer. The step makes it
+// again, but not without end.
+func TestFlowReadModelRecoveryKeepsAttemptAndAsksAgain(t *testing.T) {
+	for lost, want := range map[int]string{1: "succeeded", callRepeats: "succeeded", callRepeats + 1: "failed"} {
+		e, fs, root := childFixture(t, node("call", "ai", "access", "read", "model", "test-model"), waitingChild())
+		log := fakeAI(t, e)
+		fs.settleErr = &APIError{503, "unavailable"}
+		for range lost {
+			if err := e.Drive(context.Background(), root.ID); err == nil {
+				t.Fatal("lost receipt unexpectedly completed")
+			}
+		}
+		fs.settleErr = nil
+		if err := e.Drive(context.Background(), root.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := fs.GetRun(context.Background(), root.ID)
+		if calls := len(specs(t, log)); calls != min(lost, callRepeats)+1 || got.State.Nodes["call"].Runs != 1 || got.State.Status != want || (want == "failed") != strings.Contains(got.State.Summary, "attempt_replay_blocked: 이 단계를 하는 동안 실행기가 멈춰") {
+			t.Fatal(lost, "lost answers led to", calls, "calls", got.State, fs.requests)
+		}
 	}
 }

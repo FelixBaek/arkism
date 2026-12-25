@@ -1,11 +1,16 @@
 package memory
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/FelixBaek/arkism/internal/crewrun"
 )
@@ -153,7 +158,88 @@ func TestFlowGoesOnAfterAFailedModelCallThroughActualHandler(t *testing.T) {
 func oneStepWorkflow(config map[string]string) Crew {
 	config["access"], config["goal"] = "read", "{{input}}"
 	w := crewWorkflow("Fixture step", "fixture-step")
+	w.Model = "" // the runner's default model
 	w.Graph = &CrewGraph{Nodes: []CrewNode{{ID: "start", Type: "start"}, {ID: "work", Type: "ai", Config: config}, {ID: "end", Type: "end"}},
 		Edges: []CrewEdge{{From: "start", To: "work"}, {From: "work", To: "end"}}}
 	return w
+}
+
+// stopDuringCall drives the run until its model hangs, then stops the runner. A killed runner tells the server nothing:
+// its call stays open and its lease runs out.
+func stopDuringCall(t *testing.T, f *fixture, h flowHTTPHarness, run, log string, killed bool) {
+	t.Helper()
+	var dead atomic.Bool
+	engine, _ := commonFlowEngine(t, h)
+	engine.Runner, engine.DefaultModel = fixtureCrewRunner(log), "model that hangs once"
+	engine.Store.(*crewrun.Client).HTTP = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if dead.Load() {
+			return nil, errors.New("the runner is gone")
+		}
+		return flowHandlerTransport{h.handler}.RoundTrip(r)
+	})}
+	ctx, stop := context.WithTimeout(testCtx, 20*time.Second)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- engine.Drive(ctx, run) }()
+	for sent := []byte(nil); !bytes.Contains(sent, []byte("model that hangs once")); time.Sleep(5 * time.Millisecond) {
+		if sent, _ = os.ReadFile(log); ctx.Err() != nil {
+			t.Fatal("the model was not asked")
+		}
+	}
+	dead.Store(killed)
+	stop()
+	if e := <-done; e == nil {
+		t.Fatal("the run ended although its runner stopped")
+	}
+	for _, col := range []string{colCrewRuns, colCrewMeetings} {
+		for _, r := range f.repo.rows(col) {
+			if r.LeaseToken != "" { // of a killed runner, or of a meeting: they are not given back
+				r.LeaseUntil = time.Now().Add(-time.Second)
+				if e := f.repo.Replace(testCtx, col, r, r.Revision); e != nil {
+					t.Fatal(e)
+				}
+			}
+		}
+	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFlowGoesOnAfterItsRunnerStoppedThroughActualHandler(t *testing.T) {
+	step := func(f *fixture) Record { return f.crew(oneStepWorkflow(map[string]string{})) }
+	for name, c := range map[string]struct {
+		item   func(f *fixture) Record
+		killed bool
+		model  string // the next runner's default model
+	}{
+		"stopped":           {step, false, "model that hangs once"},
+		"killed":            {step, true, "model that hangs once"},
+		"new default model": {step, false, "opus 5.5"},
+		"in a called workflow": {func(f *fixture) Record {
+			return f.crew(flowChildGraph("fixture-caller", step(f).Crew.Handle))
+		}, true, "opus 5.5"},
+		"in a meeting": {func(f *fixture) Record {
+			a, b := f.crew(crewAgent("Fixture author", "fixture-author")), crewAgent("Fixture reviewer", "fixture-reviewer")
+			b.Model = "model that hangs once"
+			return f.crew(crewTeam("fixture-team", CrewMember{AgentID: a.ID, Order: 1, Role: "moderator"}, CrewMember{AgentID: f.crew(b).ID, Order: 2, Role: "worker"}))
+		}, false, "opus 5.5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, h, _ := flowHTTPFixture(t)
+			run := commonFlowStart(t, h, c.item(f), "restart")
+			engine, log := commonFlowEngine(t, h)
+			stopDuringCall(t, f, h, run.ID, log, c.killed)
+			engine.DefaultModel = c.model
+			if e := engine.Drive(testCtx, run.ID); e != nil {
+				t.Fatal(e)
+			}
+			var result FlowResultView
+			h.call("GET", "/v1/crew/runs/"+run.ID+"/result"+flowHTTPQuery, f.human, nil, 200, &result)
+			if result.Status != "succeeded" || !strings.Contains(result.Result, "Fixture co") || result.Budget.UnknownUsage != 1 || len(result.Budget.Pending) != 0 {
+				t.Fatal(result.Status, result.Result, result.Budget)
+			}
+		})
+	}
 }

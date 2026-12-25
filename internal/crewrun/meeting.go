@@ -320,7 +320,7 @@ func (x *meetingExec) drive(ctx context.Context) error {
 	}
 	err := x.run(ctx)
 	if errors.Is(err, errFlowAttemptUnavailable) {
-		return err // leave the call recoverable; never spend again after an ambiguous receipt
+		return err // the meeting stays running: the next drive makes the call again (reserveCall)
 	}
 	if errors.Is(err, errMeetingGone) {
 		return nil

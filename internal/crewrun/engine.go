@@ -365,6 +365,7 @@ type runExec struct {
 	// spent is the run's estimated cost so far; budgetOK: a person let it go over a money limit (run_budget.go)
 	spent    float64
 	budgetOK bool
+	asked    sync.Map // the model calls of this drive (reserveCall)
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent

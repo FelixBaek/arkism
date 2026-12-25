@@ -1400,7 +1400,7 @@
       "response": "FlowAttemptReservation",
       "summary": "FLOW: reserve one model attempt",
       "query": {},
-      "description": "Reserves the root budget before dispatch under current run/ancestor authority and a live lease. Same request identity never redispatches. Hard token/cost bounds fail closed when the adapter cannot provide enforceable bounds. Unknown attempts retain reservations and block retries.",
+      "description": "Reserves the root budget before dispatch under current run/ancestor authority and a live lease. Same request identity never redispatches. Hard token/cost bounds fail closed when the adapter cannot provide enforceable bounds. Unknown attempts retain reservations and block retries until a new executor leases the run; that lease also closes the calls the last one never settled.",
       "required_body": [
         "scope",
         "lease_token",
