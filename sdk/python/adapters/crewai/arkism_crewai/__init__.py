@@ -44,8 +44,7 @@ class RememberTool(BaseTool):
     scope: dict
 
     def _run(self, text: str) -> str:
-        self.client.remember(self.scope, text, origin="crewai-adapter")
-        return "Saved as a candidate; it is used once the review activates it."
+        return self.client.remember_text(self.scope, text, origin="crewai-adapter")
 
 
 def memory_tools(client, scope, limit=8):

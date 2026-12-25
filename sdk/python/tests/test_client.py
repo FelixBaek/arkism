@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from arkism_client import RECALL_HEADER, ArkismClient, ArkismError, retry_after_seconds  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError, remember_message, retry_after_seconds  # noqa: E402
 
 SCOPE = {"workspace_id": "w", "project_id": "p"}
 
@@ -119,6 +119,23 @@ class ClientTest(unittest.TestCase):
         self.assertTrue(capture["event"]["occurred_at"].endswith("Z"))
         claim = capture["claims"][0]
         self.assertEqual((claim["kind"], claim["text"], claim["basis"]), ("procedural", "Run staging first", "inferred"))
+
+    def test_token_is_cleaned_and_never_repeated(self):
+        server = self.serve([(200, {}, None)])
+        ArkismClient(server.url, token="secret-token\r\n").request("GET", "/v1/ping")
+        self.assertEqual(server.calls[0][2]["Authorization"], "Bearer secret-token")
+        for bad in ("secret\ntoken", "secret token", "secret\u00e9"):
+            with self.assertRaises(ValueError) as caught:
+                ArkismClient(server.url, token=bad)
+            self.assertNotIn("secret", str(caught.exception))
+
+    def test_remember_text_reports_the_outcome(self):
+        server = self.serve([(200, {"items": [{"status": "rejected", "reason": "secret_detected"}]}, None)])
+        self.assertEqual(ArkismClient(server.url).remember_text(SCOPE, "x"), "Not saved: Arkism refused it (secret_detected).")
+        for status, start in (("accepted", "Saved;"), ("candidate", "Saved as a candidate"), ("merged", "Nothing new was saved")):
+            self.assertTrue(remember_message({"items": [{"status": status, "reason": "r"}]}).startswith(start))
+        for empty in (None, {}, {"items": []}):
+            self.assertTrue(remember_message(empty).startswith("Not saved"))
 
     def test_recall_text_and_capture_text(self):
         hits = {"items": [{"kind": "procedural", "text": "Run staging first"}, {"kind": "semantic"}]}

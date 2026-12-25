@@ -121,7 +121,6 @@ def memory_tools(client, scope, limit=8):
         Args:
             text: The fact, preference or decision, in one sentence.
         """
-        client.remember(scope, text, origin="openai-agents-adapter")
-        return "Saved as a candidate; it is used once the review activates it."
+        return client.remember_text(scope, text, origin="openai-agents-adapter")
 
     return [function_tool(recall_memory), function_tool(remember)]
