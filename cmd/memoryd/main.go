@@ -7,10 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math"
+	"net"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,8 +31,9 @@ func main() {
 }
 
 // daemonFailureMessage keeps raw errors, which may carry connection strings, out of the log. The
-// exceptions are a daemonUsageError, whose text is fixed and names the accepted flag forms, and the
-// restore states in restoreFailureMessages, whose fixed text names the command that clears them.
+// exceptions are a daemonUsageError, whose text is fixed and names the accepted flag forms, the
+// restore states in restoreFailureMessages, whose fixed text names the command that clears them,
+// the parts safeFailureText recognises, and the step a daemonStepError names.
 func daemonFailureMessage(err error) string {
 	var usage daemonUsageError
 	if errors.As(err, &usage) {
@@ -40,7 +44,66 @@ func daemonFailureMessage(err error) string {
 			return "memoryd stopped: " + known.message
 		}
 	}
+	cause := err
+	var step daemonStepError
+	if errors.As(err, &step) {
+		cause = step.err // the step's own text also names settings
+	}
+	if text := safeFailureText(cause); text != "" {
+		return "memoryd stopped: " + text
+	}
+	if step.message != "" {
+		return "memoryd stopped: " + step.message + " (raw errors suppressed)"
+	}
 	return "memoryd stopped: configuration or dependency failure (raw errors suppressed)"
+}
+
+// The two shapes of error text that may be logged. Neither can hold a connection string or a quoted
+// value: the match ends at the first quote, colon, slash, at sign or equals sign.
+var (
+	schemaFailureText  = regexp.MustCompile(`database schema [a-z0-9 ;-]+(?:\(SQLSTATE [0-9A-Za-z]{5,7}\))?`)
+	settingFailureText = regexp.MustCompile(`\b(?:ARKISM|GEMINI|JEV|MEMORY|OLLAMA|SKILL_LLM|TEI)_[A-Z0-9_]*[A-Z0-9][A-Za-z0-9 ,;.()|_-]*`)
+)
+
+// safeFailureText is what the error says about the schema (schema_migrations.go) or about a setting it
+// names by its variable, or "" when it says neither.
+func safeFailureText(err error) string {
+	if errors.Is(err, memory.ErrUnavailable) {
+		if text := schemaFailureText.FindString(err.Error()); text != "" {
+			return strings.TrimSpace(text)
+		}
+	}
+	if text := settingFailureText.FindString(err.Error()); text != "" {
+		return "check this setting: " + strings.TrimSpace(text)
+	}
+	var listen *net.OpError
+	if errors.As(err, &listen) && listen.Op == "listen" {
+		return "cannot listen on the --listen address; it is in use by another program or not an address of this computer"
+	}
+	return ""
+}
+
+// daemonStepError names, in fixed text, the start-up step that failed.
+type daemonStepError struct {
+	message string
+	err     error
+}
+
+func (e daemonStepError) Error() string { return e.message + ": " + e.err.Error() }
+func (e daemonStepError) Unwrap() error { return e.err }
+
+// startupError describes a failure to set up the service. The file store check is the only step that
+// uses a token, the worker's, and the only one that opens a folder; with a refused token or another
+// database's folder it reads as unavailable.
+func startupError(err error) error {
+	var path *fs.PathError
+	switch {
+	case errors.Is(err, memory.ErrDenied), errors.Is(err, memory.ErrUnavailable):
+		return daemonStepError{"the token in MEMORY_WORKER_TOKEN is missing, wrong, revoked or expired (tokens last 90 days, see guide/principal-tokens.md), or MEMORY_BLOB_DIRECTORY is not the folder this database was used with", err}
+	case errors.As(err, &path):
+		return daemonStepError{"a file or folder named in the settings, such as MEMORY_BLOB_DIRECTORY, is missing or not accessible", err}
+	}
+	return daemonStepError{"a setting is not valid, or the folder in MEMORY_BLOB_DIRECTORY is open to other users", err}
 }
 
 // restoreFailureMessages names, for each state a restore leaves behind, the
@@ -59,7 +122,7 @@ var restoreFailureMessages = []struct {
 func run() error {
 	cfg := daemonFlags()
 	if err := configureLogging(cfg.LogLevel); err != nil {
-		return err
+		return daemonStepError{"the log level must be debug, info, warn or error", err}
 	}
 	standalone, err := validateDaemonOptions(cfg)
 	if err != nil {
@@ -88,7 +151,7 @@ func run() error {
 	pg, err := memory.NewPostgres(op, os.Getenv("MEMORY_DATABASE_URL"))
 	cancel()
 	if err != nil {
-		return err
+		return daemonStepError{"the database in MEMORY_DATABASE_URL does not answer or refuses the login", err}
 	}
 	defer pg.Close()
 	if cfg.usesWorkerToken() {
@@ -126,7 +189,7 @@ func run() error {
 	defer closeDaemonExtensions()
 	svc, err := newDaemonService(ctx, pg, cfg, store, standalone, synthetic, auth, selection.Embedder)
 	if err != nil {
-		return err
+		return startupError(err)
 	}
 	svc.EmbedderSelection = selection.Code
 	if cfg.Consolidate != "" {
@@ -215,7 +278,7 @@ func costRatesFromEnv() (memory.CostRates, error) {
 		}
 		value, err := strconv.ParseFloat(raw, 64)
 		if err != nil || value <= 0 || value > 1000 {
-			return 0, memory.ErrInvalid
+			return 0, fmt.Errorf("%s must be a number above 0 and up to 1000: %w", name, memory.ErrInvalid)
 		}
 		return int64(math.Round(value * 1_000_000)), nil
 	}
@@ -226,7 +289,7 @@ func costRatesFromEnv() (memory.CostRates, error) {
 		}
 		value, err := strconv.ParseFloat(raw, 64)
 		if err != nil || value <= 0 || value > 1000 {
-			return 0, memory.ErrInvalid
+			return 0, fmt.Errorf("%s must be a number above 0 and up to 1000: %w", name, memory.ErrInvalid)
 		}
 		return int64(math.Round(value * 1_000_000_000_000)), nil
 	}
@@ -243,7 +306,7 @@ func costRatesFromEnv() (memory.CostRates, error) {
 		return rates, err
 	}
 	if rates.Revision == "" && (rates.SkillLLMInputTokenPicoUSD > 0 || rates.SkillLLMOutputTokenPicoUSD > 0 || rates.JEVRequestPicoUSD > 0) {
-		return rates, memory.ErrInvalid
+		return rates, fmt.Errorf("MEMORY_PRICING_REVISION is required with a price: %w", memory.ErrInvalid)
 	}
 	return rates, nil
 }
