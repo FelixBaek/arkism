@@ -86,6 +86,20 @@ test("no answer is an ArkismError with status 0", async () => {
     (e: unknown) => e instanceof ArkismError && e.status === 0 && e.message === "arkism api did not answer: network_error: ECONNREFUSED");
 });
 
+test("waits longer than the server works unless told otherwise", async (t) => {
+  const waits: number[] = [];
+  const timeout = AbortSignal.timeout;
+  t.after(() => { AbortSignal.timeout = timeout; });
+  AbortSignal.timeout = (ms: number) => { waits.push(ms); return new AbortController().signal; };
+  const { fetchFn } = fake([{ status: 200, body: { text: "ok" } }]);
+  for (const timeoutMs of [undefined, 5000, 0]) {
+    const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn, timeoutMs });
+    await client.reflect(scope, "why?");
+    await client.request("GET", "/v1/ping");
+  }
+  assert.deepEqual(waits, [60000, 60000, 5000, 5000]); // the server works up to 45 s on any call; 0 sets no limit
+});
+
 test("retryAfterMs reads seconds and HTTP dates", () => {
   assert.equal(retryAfterMs("3"), 3000);
   assert.equal(retryAfterMs(new Date(1_000_000 + 4000).toUTCString(), 1_000_000), 4000);
