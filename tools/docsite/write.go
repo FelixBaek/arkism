@@ -100,7 +100,7 @@ func (s *site) write(out string) error {
 	}
 	for _, p := range s.pages {
 		d := pageData{Lang: lang(string(p.src)), Title: p.title, Desc: p.desc, Body: template.HTML(p.html), Nav: s.nav(p.name),
-			Source: repoURL + "/blob/main/guide/" + p.name + ".md"}
+			Source: repoURL + "/blob/main/" + p.file()}
 		if err := render(filepath.Join(out, p.name+".html"), d); err != nil {
 			return err
 		}
@@ -133,7 +133,7 @@ func (s *site) writeIndex(out string) error {
 	return render(filepath.Join(out, "index.html"), pageData{Lang: "en", Title: "Arkism documentation", Desc: intro, Body: template.HTML(b.String()), Nav: s.nav("")})
 }
 
-const intro = "Arkism is an open-source app that lets AI coding agents share memories and skills. These are its guides, built from guide/*.md in the repository."
+const intro = "Arkism is an open-source app that lets AI coding agents share memories and skills. These are its guides, built from guide/ and docs/guides/ in the repository."
 
 // writeLLMs writes llms.txt (the index, linking each guide's Markdown source)
 // and llms-full.txt (every guide in one file), following llmstxt.org.
@@ -147,7 +147,7 @@ func (s *site) writeLLMs(out string) error {
 			idx.WriteString(": " + p.desc)
 		}
 		idx.WriteString("\n")
-		fmt.Fprintf(&full, "\n---\n\n<!-- guide/%s.md -->\n\n%s", p.name, strings.TrimRight(string(p.src), "\n")+"\n")
+		fmt.Fprintf(&full, "\n---\n\n<!-- %s -->\n\n%s", p.file(), strings.TrimRight(string(p.src), "\n")+"\n")
 	}
 	idx.WriteString("\n## Optional\n\n- [Repository](" + repoURL + "): source code, README and roadmap\n")
 	if err := os.WriteFile(filepath.Join(out, "llms.txt"), []byte(idx.String()), 0o644); err != nil {

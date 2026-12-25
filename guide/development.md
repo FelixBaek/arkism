@@ -171,7 +171,8 @@ Coverage floors, measured complexity, repository rules and runner setup:
 
 ## Docs site
 
-`go run ./tools/docsite -out DIR` builds a static site from `guide/*.md`:
+`go run ./tools/docsite -out DIR` builds a static site from `guide/*.md`
+and `docs/guides/*.md` (a file name is used once across both):
 one page per guide, an index, the guide images, each guide's Markdown source,
 and [`llms.txt`](https://llmstxt.org/) plus `llms-full.txt` for AI tools. It
 needs nothing beyond the Go module (goldmark is already a pinned
@@ -188,7 +189,7 @@ skips every job until the owner turns it on:
 2. Settings → Secrets and variables → Actions → Variables: add
    `ARKISM_DOCS_PAGES` with the value `on`.
 3. Run the "Docs site" workflow once (Actions → Docs site → Run workflow).
-   After that, each push to `main` that changes `guide/` publishes again.
+   After that, each push to `main` that changes `guide/` or `docs/guides/` publishes again.
 
 The site is served at `https://<owner>.github.io/<repository>/`, with
 `llms.txt` and `llms-full.txt` at its root. To stop publishing, remove the
