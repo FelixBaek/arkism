@@ -55,6 +55,12 @@ storage and write-maintenance cost. The existing general job index is retained.
 See the [queue integration record](work-records/2026-11-08-memory-quality-queue-integration.md)
 for the measured improvements and remaining workload-dependent limits.
 
+Version twenty-three (`0023_oauth_client_eviction`) replaces the function that
+registers an OAuth client. When the client table is full, the oldest clients
+nobody approved make room instead of refusing the new one. Approved clients,
+their grants and clients with a code still to redeem are kept. No row is
+rewritten by the migration itself.
+
 ## Upgrade
 
 1. Keep a tested backup and its matching binary. Stop the API, worker, timers and

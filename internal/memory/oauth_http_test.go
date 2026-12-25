@@ -2,6 +2,7 @@ package memory
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -186,6 +187,65 @@ func (c *oauthHTTP) session(access string) int {
 	req := httptest.NewRequest("GET", "/v1/oauth/session", nil)
 	req.Header.Set("Authorization", "Bearer "+access)
 	return c.do(req).Code
+}
+
+// One address that floods registration and the token endpoint leaves the others working.
+func TestPostgresOAuthLimitsCountByAddress(t *testing.T) {
+	c := newOAuthHTTP(t)
+	send := func(path, body, client string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = "127.0.0.1:40000" // the MCP endpoint forwards from loopback
+		req.Header.Set("X-Forwarded-For", client)
+		return c.do(req).Code
+	}
+	registration := `{"client_name":"x","redirect_uris":["https://client.example/cb"]}`
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"nobody"}, "client_id": {"mcp-" + strings.Repeat("0", 32)}}.Encode()
+	flood := func(path, body string, n int) {
+		t.Helper()
+		last := 0
+		for i := range n {
+			last = send(path, body, fmt.Sprintf("10.9.9.%d, 203.0.113.7", i)) // a client may write anything to the left
+		}
+		if last != http.StatusTooManyRequests {
+			t.Fatalf("%s: the flooding address was not limited: %d", path, last)
+		}
+	}
+	flood("/oauth/register", registration, 12)
+	flood("/oauth/token", refresh, 70)
+	if code := send("/oauth/register", registration, "203.0.113.8"); code != http.StatusCreated {
+		t.Fatalf("registration from another address = %d", code)
+	}
+	if code := send("/oauth/token", refresh, "203.0.113.8"); code != http.StatusBadRequest {
+		t.Fatalf("refresh from another address = %d", code)
+	}
+	for range 12 { // refused before it costs anything
+		if code := send("/oauth/register", `{"redirect_uris":["http://evil.example/cb"]}`, "203.0.113.9"); code != http.StatusBadRequest {
+			t.Fatalf("malformed registration = %d", code)
+		}
+	}
+	if code := send("/oauth/register", registration, "203.0.113.9"); code != http.StatusCreated {
+		t.Fatalf("a malformed request used the allowance: %d", code)
+	}
+	a, b := httptest.NewRequest("POST", "/", nil), httptest.NewRequest("POST", "/", nil)
+	a.RemoteAddr, b.RemoteAddr = "[2001:db8:1:2::1]:1", "[2001:db8:1:2:ffff::9]:1"
+	if oauthClientAddress(a) != oauthClientAddress(b) {
+		t.Fatal("one IPv6 network counts as many clients")
+	}
+}
+
+func TestOAuthLimitHasACeilingForAllAddresses(t *testing.T) {
+	l, now, allowed := newOAuthLimit(2, time.Hour), time.Now(), 0
+	for i := range 100 {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1", i)
+		if l.allow(r, now) {
+			allowed++
+		}
+	}
+	if allowed != 2*oauthGlobalFactor {
+		t.Fatalf("%d requests passed the ceiling of %d", allowed, 2*oauthGlobalFactor)
+	}
 }
 
 const oauthHTTPVerifier = "http-verifier-0123456789-0123456789-0123456789"

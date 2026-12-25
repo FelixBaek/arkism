@@ -8,8 +8,9 @@ package memory
 //     The MCP endpoint (the skill router) serves the RFC 9728 resource metadata
 //     and forwards these paths here, so one public origin carries both.
 //   - Clients register dynamically (RFC 7591) as public clients: no secret,
-//     redirect URIs https or loopback http only. Registration is rate limited,
-//     capped, and a client nobody approved within a day is dropped.
+//     redirect URIs https or loopback http only. Registration is rate limited by
+//     client address and capped; a client nobody approved is dropped after a day,
+//     or earlier, oldest first, when the cap is reached.
 //   - Authorization code with PKCE (S256 only). The code, and every token, is
 //     bound to the client, the redirect URI and the resource (RFC 8707).
 //   - The owner approves on the consent page by pasting the owner token once.
@@ -30,6 +31,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -65,10 +67,55 @@ type OAuthServer struct {
 	Resource   string // Issuer + "/mcp", the only audience tokens are issued for
 	AuditToken string // a service token for events no owner or grant token covers
 	key        [32]byte
-	register   *httpguard.Limiter
-	consent    *httpguard.Limiter
-	token      *httpguard.Limiter
+	register   *oauthLimit
+	consent    *oauthLimit
+	token      *oauthLimit
 	now        func() time.Time
+}
+
+// oauthLimit gives every client address its own allowance, so that one of them cannot use up the
+// others' requests, under a ceiling for the whole process oauthGlobalFactor times as high.
+type oauthLimit struct {
+	each *rateBuckets
+	all  *httpguard.Limiter
+}
+
+const oauthGlobalFactor = 20
+
+func newOAuthLimit(burst int, interval time.Duration) *oauthLimit {
+	return &oauthLimit{each: &rateBuckets{perMin: time.Minute.Seconds() / interval.Seconds(), burst: float64(burst), buckets: map[string]*rateBucket{}},
+		all: httpguard.NewLimiter(burst*oauthGlobalFactor, interval/oauthGlobalFactor)}
+}
+
+func (l *oauthLimit) allow(r *http.Request, now time.Time) bool {
+	return l.each.allow(oauthClientAddress(r), now) && l.all.Allow()
+}
+
+// oauthClientAddress is the address a request is counted against. Public mode already knows the client.
+// Without it the MCP endpoint forwards these requests from loopback and names the peer in
+// X-Forwarded-For; the right-most hop that is not loopback counts. An IPv6 client counts by its /64.
+func oauthClientAddress(r *http.Request) string {
+	addr := remoteAddr(r)
+	if c := publicClientFrom(r.Context()); c != nil {
+		addr = c.addr
+	} else if addr.IsLoopback() {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		for _, hop := range slices.Backward(hops) {
+			a, err := netip.ParseAddr(strings.TrimSpace(hop))
+			if err != nil {
+				break
+			}
+			if !a.Unmap().IsLoopback() {
+				addr = a.Unmap()
+				break
+			}
+		}
+	}
+	if addr.Is6() {
+		prefix, _ := addr.WithZone("").Prefix(64)
+		return prefix.String()
+	}
+	return addr.String()
 }
 
 // NewOAuthServer validates the public URL: https, or http on a loopback host
@@ -83,8 +130,8 @@ func NewOAuthServer(publicURL, auditToken string) (*OAuthServer, error) {
 	}
 	issuer := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
 	s := &OAuthServer{Issuer: issuer, Resource: issuer + "/mcp", AuditToken: auditToken,
-		register: httpguard.NewLimiter(10, time.Minute), consent: httpguard.NewLimiter(10, 6*time.Second),
-		token: httpguard.NewLimiter(60, time.Second), now: time.Now}
+		register: newOAuthLimit(10, time.Minute), consent: newOAuthLimit(10, 6*time.Second),
+		token: newOAuthLimit(60, time.Second), now: time.Now}
 	if _, err := rand.Read(s.key[:]); err != nil {
 		return nil, ErrUnavailable
 	}
@@ -264,11 +311,6 @@ func (in *oauthRegistration) validate() string {
 }
 
 func (s *Service) oauthRegister(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
-	if !o.register.Allow() {
-		w.Header().Set("Retry-After", "60")
-		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "too many registrations; retry later")
-		return
-	}
 	var in oauthRegistration
 	r.Body = http.MaxBytesReader(w, r.Body, oauthFormMax)
 	if json.NewDecoder(r.Body).Decode(&in) != nil {
@@ -277,6 +319,11 @@ func (s *Service) oauthRegister(w http.ResponseWriter, r *http.Request, o *OAuth
 	}
 	if code := in.validate(); code != "" {
 		oauthError(w, http.StatusBadRequest, code, "redirect URIs must be https, or http on a loopback host; the client is public (token_endpoint_auth_method none)")
+		return
+	}
+	if !o.register.allow(r, o.now()) {
+		w.Header().Set("Retry-After", "60")
+		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "too many registrations; retry later")
 		return
 	}
 	// A client id is public. It is plain hex so audit events may name it (a
@@ -458,7 +505,7 @@ func (s *Service) oauthConsent(w http.ResponseWriter, r *http.Request, o *OAuthS
 		o.redirectError(w, r, in.req.RedirectURI, in.req.State, "access_denied")
 		return
 	}
-	if !o.consent.Allow() {
+	if !o.consent.allow(r, o.now()) {
 		w.Header().Set("Retry-After", "6")
 		oauthPage(w, http.StatusTooManyRequests, consentView{Problem: "too many attempts; wait a few seconds and start again"})
 		return
@@ -518,11 +565,6 @@ type oauthTokenAnswer struct {
 }
 
 func (s *Service) oauthToken(w http.ResponseWriter, r *http.Request, o *OAuthServer, store OAuthStore) {
-	if !o.token.Allow() {
-		w.Header().Set("Retry-After", "1")
-		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "")
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, oauthFormMax)
 	if r.ParseForm() != nil {
 		oauthError(w, http.StatusBadRequest, "invalid_request", "send application/x-www-form-urlencoded")
@@ -531,6 +573,11 @@ func (s *Service) oauthToken(w http.ResponseWriter, r *http.Request, o *OAuthSer
 	f := r.PostForm
 	if f.Get("resource") != "" && strings.TrimRight(f.Get("resource"), "/") != o.Resource {
 		oauthError(w, http.StatusBadRequest, "invalid_target", "")
+		return
+	}
+	if !o.token.allow(r, o.now()) {
+		w.Header().Set("Retry-After", "1")
+		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "")
 		return
 	}
 	access, refresh, err := oauthRandomPair()
