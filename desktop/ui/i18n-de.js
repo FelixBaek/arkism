@@ -6208,7 +6208,11 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Diesen Text gibt Arkism den Agenten bei jedem neuen Gespräch und jeder Frage.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Beim Start eines Gesprächs; ohne Platz dann, wenn eine Frage davon handelt",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "So oft kam es mit einer Frage hinein. Der Start eines Gesprächs zählt nicht mit.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Der Server konnte den Webhook nicht speichern. Prüfe, ob MEMORY_SESSION_ARCHIVE_KEY auf dem Server gesetzt ist."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Der Server konnte den Webhook nicht speichern. Prüfe, ob MEMORY_SESSION_ARCHIVE_KEY auf dem Server gesetzt ist.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "Nicht erneut importiert, weil du diesen Text hier gelöscht hast.",
+ "공간의 방어 규칙이 막았어요.": "Von den Abwehrregeln des Bereichs blockiert.",
+ "너무 크거나 글로 읽을 수 없어요.": "Zu groß oder nicht als Text lesbar.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Diese Verbindung hat ihre Grenze von 2.000 Dokumenten erreicht."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7399,7 +7403,8 @@
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} Erinnerungen, die schon beim Start hineinkamen, kommen nicht noch einmal.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Die Anmeldeseite von {0} wurde im Browser geöffnet. Prüfe, ob die Adresse stimmt, und klicke dann auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein.",
- "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Erlaube dort den Zugriff und komm dann hierher zurück."
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Erlaube dort den Zugriff und komm dann hierher zurück.",
+ "건너뛴 문서 {0}개": "Übersprungene Dokumente: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

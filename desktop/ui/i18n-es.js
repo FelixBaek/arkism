@@ -6208,7 +6208,11 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Este es el texto que Arkism da a los agentes en cada conversación nueva y en cada pregunta.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Al empezar una conversación; si no hay sitio, cuando una pregunta trata de él",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Cuántas veces entró con una pregunta. No se cuenta lo que entra al empezar una conversación.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "El servidor no pudo guardar el webhook. Comprueba que MEMORY_SESSION_ARCHIVE_KEY esté configurada en el servidor."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "El servidor no pudo guardar el webhook. Comprueba que MEMORY_SESSION_ARCHIVE_KEY esté configurada en el servidor.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "No se volvió a importar porque borraste este texto aquí.",
+ "공간의 방어 규칙이 막았어요.": "Bloqueado por las reglas de defensa del espacio.",
+ "너무 크거나 글로 읽을 수 없어요.": "Es demasiado grande o no se puede leer como texto.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Esta conexión ya tiene su límite de 2.000 documentos."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7399,7 +7403,8 @@
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} recuerdos que ya entraron al empezar la conversación no se añaden otra vez.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Se abrió en el navegador la página de inicio de sesión de {0}. Comprueba que la dirección es la correcta y pulsa Permitir. Cuando termines, vuelve a esta ventana.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abre la ventana de inicio de sesión de {0}, permite el acceso y pega la dirección aquí abajo.",
- "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Se abrió la página de inicio de sesión de {0}. Permite el acceso y vuelve aquí."
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Se abrió la página de inicio de sesión de {0}. Permite el acceso y vuelve aquí.",
+ "건너뛴 문서 {0}개": "Documentos omitidos: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -28,7 +28,10 @@ const (
 	connectorBodyMax    = 10 << 20
 	connectorItemText   = fileExtractMaxText
 	connectorPreviewMax = 50
+	connectorSkipsMax   = 20
 	connectorDueMax     = 100
+	// connectorSourceDeleted: a person deleted this text here, so a sync does not store it again.
+	connectorSourceDeleted = "source_deleted"
 )
 
 var (
@@ -225,6 +228,15 @@ type connectorRun struct {
 	out   ConnectorSyncResult
 }
 
+// skip counts an item the run left out and keeps its name and reason for the card.
+func (run *connectorRun) skip(title, reason string) {
+	run.out.Stats.Skipped++
+	run.out.Skipped = append(run.out.Skipped, ExtractSkip{Locator: title, Reason: reason})
+	if len(run.c.Skipped) < connectorSkipsMax {
+		run.c.Skipped = append(run.c.Skipped, ExtractSkip{Locator: title, Reason: reason})
+	}
+}
+
 // runConnector reads, applies and saves one run. A failure is recorded on the
 // connector (state and last error) and also returned.
 func (s *Service) runConnector(ctx context.Context, token string, d Decision, scope Scope, p *connectorProvider, dryRun bool) (ConnectorSyncResult, error) {
@@ -264,6 +276,7 @@ func (s *Service) startConnectorRun(ctx context.Context, scope Scope, p *connect
 	}
 	run := &connectorRun{p: p, scope: scope, rec: rec, c: *rec.Connector, grant: grant,
 		out: ConnectorSyncResult{Provider: p.name, DryRun: dryRun, Skipped: []ExtractSkip{}}}
+	run.c.Skipped = nil
 	if run.c.Items == nil {
 		run.c.Items = map[string]ConnectorItem{}
 	}
@@ -388,22 +401,20 @@ func (s *Service) applyConnectorPage(ctx context.Context, token string, d Decisi
 
 func (s *Service) applyConnectorItem(ctx context.Context, token string, d Decision, run *connectorRun, it connectorItem) {
 	hash := connectorHash(it)
+	run.c.Pending = removeString(run.c.Pending, it.ID) // it is back: nothing to delete any more
 	old, known := run.c.Items[it.ID]
 	if known && old.Hash == hash {
 		run.out.Stats.Unchanged++
 		return
 	}
 	if !known && len(run.c.Items) >= connectorItemsMax {
-		run.out.Stats.Skipped++
-		run.out.Skipped = append(run.out.Skipped, ExtractSkip{Reason: "connector_item_limit"})
+		run.skip(connectorTitle(it), "connector_item_limit")
 		return
 	}
 	res, err := s.connectorIngest(ctx, token, d, run, it)
 	if err != nil {
-		code, _ := errorResponse(err)
 		run.retry = run.retry || errors.Is(err, ErrUnavailable) || errors.Is(err, ErrModelBudget) || errors.Is(err, ErrModelNotConfigured)
-		run.out.Stats.Skipped++
-		run.out.Skipped = append(run.out.Skipped, ExtractSkip{Locator: connectorTitle(it), Reason: code})
+		run.skip(connectorTitle(it), connectorErrorCode(err))
 		return
 	}
 	for _, note := range res.Skipped {
@@ -497,32 +508,77 @@ func removeString(list []string, v string) []string {
 	return out
 }
 
-// deleteConnectorDocument removes the document (its waiting candidates are
-// rejected) and then deletes its evidence sources through the normal source
-// deletion, which erases their text and what was derived from them.
+// deleteConnectorDocument rejects the document's waiting candidates, deletes its evidence sources
+// through the normal source deletion, which erases their text and what was derived from them, and
+// then deletes the document. It goes last, so a try that failed half way finds the rest again.
+// The service took the text away, not a person, so the same text may be stored again.
 func (s *Service) deleteConnectorDocument(ctx context.Context, token string, scope Scope, docID string) error {
-	chunks, _, err := s.extractDocState(ctx, scope, docID)
+	if _, err := s.opsAuthorize(ctx, token, "delete:jobs", scope, docID, roleHuman); err != nil {
+		return err // a worker run touches nothing: the owner's next run deletes all of it
+	}
+	doc, err := s.extractDocument(ctx, token, scope, docID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if len(chunks) > 0 {
-		if _, err = s.DeleteExtractDocument(ctx, token, docID, WikiScopeInput{Scope: scope}); err != nil && !errors.Is(err, ErrNotFound) {
+	job, err := s.stopConnectorJob(ctx, scope, doc.Target.ID)
+	if errors.Is(err, ErrNotFound) {
+		return nil // the upload was removed by hand
+	}
+	if err != nil {
+		return err
+	}
+	jobs, err := s.documentJobs(ctx, s.Repo, scope, docID, job.ID)
+	if err != nil {
+		return err
+	}
+	if err = s.rejectDocumentCandidates(ctx, token, scope, documentCandidateIDs(jobs), &DocumentDeleteResult{}); err != nil {
+		return err
+	}
+	for _, id := range job.FileExtract.Sources {
+		if err = s.deleteConnectorSource(ctx, token, scope, id); err != nil {
 			return err
 		}
 	}
-	for _, id := range extractSourceIDs(chunks) {
-		src, err := s.Repo.Get(ctx, "sources", scope, id)
-		if errors.Is(err, ErrNotFound) || err == nil && (src.Status == "deleted" || src.ContentErased) {
-			continue
-		}
-		if err != nil {
+	_, err = s.DeleteExtractDocument(ctx, token, docID, WikiScopeInput{Scope: scope})
+	return err
+}
+
+// stopConnectorJob ends a document's extraction that still waits, so the document can be deleted.
+func (s *Service) stopConnectorJob(ctx context.Context, scope Scope, id string) (Record, error) {
+	var job Record
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		if job, err = s.extractJob(ctx, tx, scope, id); err != nil || job.Status == JobStatusDone || job.Status == JobStatusFailed {
 			return err
 		}
-		if err = s.Delete(ctx, token, "sources", id, ChangeInput{Scope: scope, ExpectedRevision: src.Revision}); err != nil && !errors.Is(err, ErrConflict) {
-			return err
+		if !extractJobClaimable(job, time.Now()) {
+			return ErrConflict // being read right now
 		}
+		job.Status, job.LeaseToken, job.LeaseUntil, job.UpdatedAt = JobStatusFailed, "", time.Time{}, time.Now().UTC()
+		job.Revision++
+		return tx.Replace(ctx, "jobs", job, job.Revision-1)
+	})
+	return job, err
+}
+
+func (s *Service) deleteConnectorSource(ctx context.Context, token string, scope Scope, id string) error {
+	src, err := s.Repo.Get(ctx, "sources", scope, id)
+	if errors.Is(err, ErrNotFound) || err == nil && (src.Status == "deleted" || src.ContentErased || src.PrivacyQuarantined) {
+		return nil
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return releaseSourceDigest(ctx, tx, src) }); err != nil {
+		return err
+	}
+	if err = s.Delete(ctx, token, "sources", id, ChangeInput{Scope: scope, ExpectedRevision: src.Revision}); errors.Is(err, ErrConflict) {
+		return nil
+	}
+	return err
 }
 
 // finishConnectorRun saves the run: the new cursor (only after every page was
@@ -585,6 +641,9 @@ func (s *Service) finishConnectorRun(ctx context.Context, run *connectorRun, act
 }
 
 func connectorErrorCode(err error) string {
+	if errors.Is(err, errSourceDeleted) {
+		return connectorSourceDeleted
+	}
 	code, _ := errorResponse(err)
 	return code
 }
@@ -615,7 +674,7 @@ func (s *Service) DisconnectConnector(ctx context.Context, token, provider strin
 		}
 		c.Items, c.Pending = nil, nil
 	}
-	c.SealedToken, c.Cursor, c.Enabled, c.NextSyncAt, c.State, c.Account, c.LastError = "", "", false, nil, connectorNotConnected, "", ""
+	c.SealedToken, c.Cursor, c.Enabled, c.NextSyncAt, c.State, c.Account, c.LastError, c.Skipped = "", "", false, nil, connectorNotConnected, "", "", nil
 	var out Record
 	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
 		cur, err := tx.Get(ctx, colConnectors, in.Scope, prev.ID)

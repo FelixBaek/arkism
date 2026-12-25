@@ -7511,7 +7511,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "This is the text Arkism gives agents at each new conversation and question.",
   "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "When a conversation starts; if there is no room, when a question is about it",
   "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "How often it went in with a question. Going in at the start of a conversation isn't counted.",
-  "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "The server could not store the webhook. Check that MEMORY_SESSION_ARCHIVE_KEY is set on the server." });
+  "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "The server could not store the webhook. Check that MEMORY_SESSION_ARCHIVE_KEY is set on the server.",
+  "여기서 지운 글이라 다시 가져오지 않았어요.": "Not imported again: you deleted this text here.",
+  "공간의 방어 규칙이 막았어요.": "Blocked by the space's defense rules.",
+  "너무 크거나 글로 읽을 수 없어요.": "Too large, or not readable as text.",
+  "한 연결로 가져올 수 있는 2,000개가 찼어요.": "This connection already holds its limit of 2,000 documents." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7546,4 +7550,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} memories that already went in at the start of the conversation aren't added again.",
   "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Opened the sign-in page of {0} in your browser. Check that the address is right, then click Allow. Come back to this window when you're done.",
   "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window of {0}, allow access, then paste the URL below.",
-  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Opened the {0} sign-in page. Allow access there, then come back here." });
+  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Opened the {0} sign-in page. Allow access there, then come back here.",
+  "건너뛴 문서 {0}개": "Skipped documents: {0}" });

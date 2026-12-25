@@ -89,6 +89,8 @@ type Connector struct {
 	NextSyncAt *time.Time     `bson:"next_sync_at,omitempty"`
 	LastError  string         `bson:"last_error,omitempty"`
 	Stats      ConnectorStats `bson:"stats"`
+	// Skipped names the first items the last run left out, and why.
+	Skipped []ExtractSkip `bson:"skipped,omitempty"`
 }
 
 // ConnectorView is a connector as the API shows it.
@@ -106,6 +108,7 @@ type ConnectorView struct {
 	NextSyncAt  *time.Time      `json:"next_sync_at,omitempty"`
 	LastError   string          `json:"last_error,omitempty"`
 	Stats       ConnectorStats  `json:"stats"`
+	Skipped     []ExtractSkip   `json:"skipped"`
 	Revision    int64           `json:"revision"`
 	UpdatedAt   *time.Time      `json:"updated_at,omitempty"`
 	Description string          `json:"description"`
@@ -226,21 +229,21 @@ func saveConnector(ctx context.Context, tx Tx, r Record, prev Record, exists boo
 func (s *Service) connectorView(p *connectorProvider, r Record) ConnectorView {
 	c := r.Connector
 	v := ConnectorView{Provider: p.name, Available: s.connectorReady(p), Interval: connectorIntervalDefault, State: connectorNotConnected,
-		Config: ConnectorConfig{Labels: []string{}, Folders: []string{}}, Description: p.description}
+		Config: ConnectorConfig{Labels: []string{}, Folders: []string{}}, Skipped: []ExtractSkip{}, Description: p.description}
 	if c == nil {
 		return v
 	}
 	v.Enabled, v.Interval, v.State, v.Account, v.Items, v.Pending = c.Enabled, int(c.interval()/time.Minute), c.State, c.Account, len(c.Items), len(c.Pending)
 	v.Config, v.LastSyncAt, v.NextSyncAt, v.LastError, v.Stats, v.Revision = c.Config, c.LastSyncAt, c.NextSyncAt, c.LastError, c.Stats, r.Revision
-	v.Config.Labels, v.Config.Folders = cmpSlice(c.Config.Labels), cmpSlice(c.Config.Folders)
+	v.Config.Labels, v.Config.Folders, v.Skipped = cmpSlice(c.Config.Labels), cmpSlice(c.Config.Folders), cmpSlice(c.Skipped)
 	at := r.UpdatedAt
 	v.UpdatedAt = &at
 	return v
 }
 
-func cmpSlice(v []string) []string {
+func cmpSlice[T any](v []T) []T {
 	if v == nil {
-		return []string{}
+		return []T{}
 	}
 	return v
 }

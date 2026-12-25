@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,7 @@ func (f *fakeDocs) put(id, title, text string) {
 	defer f.mu.Unlock()
 	f.version++
 	f.items[id] = fakeDoc{ID: id, Title: title, Text: text, Version: f.version}
+	f.removed = removeString(f.removed, id)
 }
 
 func (f *fakeDocs) drop(id string) {
@@ -310,6 +312,58 @@ func connectorSource(t *testing.T, f *fixture, text string) Record {
 	return Record{}
 }
 
+// A page that left the service and came back, or a service connected again, is stored again
+// with the same text; only a text a person deleted here stays out, and the card says which.
+func TestConnectorBringsBackWhatItRemoved(t *testing.T) {
+	f, docs := connectorFixture(t)
+	connectTestDocs(t, f)
+	const text = "Project Falcon ships on Fridays."
+	run := func(want ConnectorStats) ConnectorSyncResult {
+		t.Helper()
+		got, err := f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA})
+		if err != nil || got.Stats != want {
+			t.Fatalf("sync %+v %v, want %+v", got, err, want)
+		}
+		return got
+	}
+	docs.put("a", "Release plan", text)
+	run(ConnectorStats{Imported: 1})
+	docs.drop("a")
+	run(ConnectorStats{Removed: 1})
+	docs.put("a", "Release plan", text)
+	run(ConnectorStats{Imported: 1})
+	if c := connectorCandidate(f, text); c.Status != "candidate" {
+		t.Fatalf("a restored page gives no candidate: %+v", c)
+	}
+	if _, err := f.svc.DisconnectConnector(testCtx, f.human, "testdocs", ConnectorDisconnect{Scope: scopeA, RemoveDocuments: true}); err != nil {
+		t.Fatal(err)
+	}
+	connectTestDocs(t, f)
+	run(ConnectorStats{Imported: 1})
+	if c := connectorCandidate(f, text); c.Status != "candidate" {
+		t.Fatalf("a service connected again gives no candidate: %+v", c)
+	}
+
+	src := connectorSource(t, f, "Falcon")
+	if err := f.svc.Delete(testCtx, f.human, "sources", src.ID, ChangeInput{Scope: scopeA, ExpectedRevision: src.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	docs.drop("a")
+	run(ConnectorStats{Removed: 1})
+	docs.put("a", "Release plan", text)
+	got := run(ConnectorStats{Skipped: 1})
+	want := []ExtractSkip{{Locator: "Release plan", Reason: "source_deleted"}}
+	v, err := f.svc.GetConnector(testCtx, f.human, scopeA, "testdocs")
+	if err != nil || !slices.Equal(got.Skipped, want) || !slices.Equal(v.Skipped, want) {
+		t.Fatalf("a deleted text: run %+v, card %+v %v", got.Skipped, v.Skipped, err)
+	}
+	docs.put("b", "Tabs", "The team indents with tabs.")
+	run(ConnectorStats{Imported: 1})
+	if v, err = f.svc.GetConnector(testCtx, f.human, scopeA, "testdocs"); err != nil || len(v.Skipped) != 0 {
+		t.Fatalf("the card still lists an earlier run: %+v %v", v.Skipped, err)
+	}
+}
+
 func TestConnectorSyncGatesSecretsAndWaitsOnRateLimit(t *testing.T) {
 	f, docs := connectorFixture(t)
 	connectTestDocs(t, f)
@@ -446,6 +500,46 @@ func TestConnectorWorkerRunLeavesDeletesForTheOwner(t *testing.T) {
 	r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs")
 	if err != nil || got.Stats.Removed != 1 || len(r.Connector.Pending) != 0 || len(r.Connector.Items) != 1 {
 		t.Fatalf("owner run %+v %v %+v", got, err, r.Connector)
+	}
+}
+
+// A worker run may not delete, so a page can come back before the owner's run: it is not deleted then.
+func TestConnectorKeepsAPageThatCameBackBeforeItsDelete(t *testing.T) {
+	f, docs := connectorFixture(t)
+	f.svc.Repo, f.svc.ConnectorSchedule = scheduledRepo{f.repo}, true
+	f.auth.actors[f.work] = actor("worker-1", "service", true, allVerbs...)
+	connectTestDocs(t, f)
+	if _, err := f.svc.UpdateConnector(testCtx, f.human, "testdocs", ConnectorInput{Scope: scopeA, Enabled: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	pass := func() Connector {
+		t.Helper()
+		r, _ := connectorDoc(testCtx, f.repo, scopeA, "testdocs")
+		r.Connector.NextSyncAt = ptr(time.Now().Add(-time.Second))
+		if err := f.repo.Replace(testCtx, colConnectors, r, r.Revision); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := f.svc.RunConnectorSyncs(testCtx, f.work); n != 1 || err != nil {
+			t.Fatalf("worker run %d %v", n, err)
+		}
+		r, _ = connectorDoc(testCtx, f.repo, scopeA, "testdocs")
+		return *r.Connector
+	}
+	docs.put("a", "Plan", "Falcon ships on Fridays.")
+	pass()
+	docs.drop("a")
+	if c := pass(); len(c.Pending) != 1 {
+		t.Fatalf("pending %+v", c)
+	}
+	docs.put("a", "Plan", "Falcon ships on Fridays.")
+	if c := pass(); len(c.Pending) != 0 || len(c.Items) != 1 {
+		t.Fatalf("still waits to be deleted: %+v", c)
+	}
+	if got, err := f.svc.SyncConnector(testCtx, f.human, "testdocs", ConnectorSyncInput{Scope: scopeA}); err != nil || got.Stats.Removed != 0 {
+		t.Fatalf("owner run %+v %v", got, err)
+	}
+	if src := connectorSource(t, f, "Falcon"); src.Status != "active" {
+		t.Fatalf("source %+v", src)
 	}
 }
 

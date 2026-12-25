@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // connectorDB is the connector server on PostgreSQL with row-level security, so
@@ -35,13 +37,20 @@ func newConnectorDB(t *testing.T) *connectorDB {
 		}
 	}
 	app := restrictedPostgres(t, admin)
+	var appRole string
+	if err := app.pool.QueryRow(context.Background(), "SELECT current_user").Scan(&appRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.q().Exec(context.Background(), "GRANT SELECT,INSERT,UPDATE,DELETE ON execution_traces,source_events,entities,relations TO "+pgx.Identifier{appRole}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
 	auth, err := NewPostgresAuthorizer(app)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(c.docs.serve))
 	t.Cleanup(srv.Close)
-	c.svc = &Service{Repo: app, Auth: auth, ConnectorKey: make([]byte, 32), ConnectorApps: map[string]ConnectorApp{"testapp": {ClientID: "client-1", ClientSecret: "secret-1"}},
+	c.svc = &Service{Repo: app, Auth: auth, CandidateDailyLimit: 100, ConnectorKey: make([]byte, 32), ConnectorApps: map[string]ConnectorApp{"testapp": {ClientID: "client-1", ClientSecret: "secret-1"}},
 		ConnectorRedirectURL: "http://127.0.0.1:7777/v1/connectors/oauth/callback",
 		connectorURLs:        map[string]string{"testdocs:token": srv.URL + "/token", "testdocs:revoke": srv.URL + "/revoke", "testdocs:api": srv.URL}}
 	c.h = Handler(c.svc)
@@ -159,5 +168,79 @@ func TestPostgresConnectorIsPerSpace(t *testing.T) {
 	}
 	if a, b, o := c.view("owner", first), c.view("owner", second), c.view("second", own); a.State != connectorNotConnected || b.State != connectorConnected || o.State != connectorConnected {
 		t.Fatalf("after disconnecting one: %s %s %s", a.State, b.State, o.State)
+	}
+}
+
+// sync runs the connector now.
+func (c *connectorDB) sync(principal string, scope Scope) ConnectorSyncResult {
+	c.t.Helper()
+	var out ConnectorSyncResult
+	if code := c.call(principal, "POST", "/v1/connectors/testdocs/sync", ConnectorSyncInput{Scope: scope}, &out); code != http.StatusOK {
+		c.t.Fatal("sync", code)
+	}
+	return out
+}
+
+func (c *connectorDB) chunks(principal string, scope Scope) {
+	c.t.Helper()
+	if code := c.call(principal, "PATCH", "/v1/spaces/"+scope.WorkspaceID+"/"+scope.ProjectID+"/config", SpaceConfigInput{ExtractionMode: ptr(spaceExtractChunks)}, nil); code != http.StatusOK {
+		c.t.Fatal("space settings", code)
+	}
+}
+
+func TestPostgresConnectorBringsBackWhatItRemoved(t *testing.T) {
+	c := newConnectorDB(t)
+	scope := connectorDBScope("proj-a")
+	c.chunks("owner", scope)
+	c.connect("owner", scope)
+	const text = "Project Falcon ships on Fridays."
+	run := func(step string, want ConnectorStats) {
+		t.Helper()
+		if got := c.sync("owner", scope); got.Stats != want {
+			t.Fatalf("%s: %+v, want %+v", step, got, want)
+		}
+	}
+	waiting := func(step string) {
+		t.Helper()
+		var list struct{ Items []Record }
+		q := url.Values{"workspace_id": {scope.WorkspaceID}, "project_id": {scope.ProjectID}, "status": {"candidate"}}
+		if code := c.call("owner", "GET", "/v1/memory_candidates?"+q.Encode(), nil, &list); code != http.StatusOK || len(list.Items) != 1 || !strings.Contains(list.Items[0].Text, text) {
+			t.Fatalf("%s: waiting candidates %d %+v", step, code, list.Items)
+		}
+	}
+	c.docs.put("a", "Release plan", text)
+	run("first run", ConnectorStats{Imported: 1})
+	waiting("first run")
+	c.docs.drop("a")
+	run("page gone", ConnectorStats{Removed: 1})
+	c.docs.put("a", "Release plan", text)
+	run("page back", ConnectorStats{Imported: 1})
+	waiting("page back")
+	if code := c.call("owner", "POST", "/v1/connectors/testdocs/disconnect", ConnectorDisconnect{Scope: scope, RemoveDocuments: true}, nil); code != http.StatusOK {
+		t.Fatal("disconnect", code)
+	}
+	c.connect("owner", scope)
+	run("connected again", ConnectorStats{Imported: 1})
+	waiting("connected again")
+
+	// A text the person deleted here stays out, and the card says so.
+	ctx := ContextWithPostgresToken(context.Background(), c.token["owner"])
+	sources, err := c.svc.Repo.ListRecords(ctx, scope, "sources", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range sources {
+		if !src.PrivacyQuarantined {
+			if err = c.svc.Delete(ctx, c.token["owner"], "sources", src.ID, ChangeInput{Scope: scope, ExpectedRevision: src.Revision}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	c.docs.drop("a")
+	run("page gone after the person deleted its text", ConnectorStats{Removed: 1})
+	c.docs.put("a", "Release plan", text)
+	run("a text the person deleted", ConnectorStats{Skipped: 1})
+	if v := c.view("owner", scope); len(v.Skipped) != 1 || v.Skipped[0] != (ExtractSkip{Locator: "Release plan", Reason: "source_deleted"}) {
+		t.Fatalf("card: %+v", v.Skipped)
 	}
 }

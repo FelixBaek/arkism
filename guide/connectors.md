@@ -58,6 +58,9 @@ connected.
    nothing. A connector remembers at most 2000 items.
 4. Delete the documents of removed items. A scheduled run (the worker) may not
    delete; those items wait as `pending_deletes` until the owner's next run.
+   An item that comes back later (restored from the trash, or connected again
+   after `remove_documents`) is imported again. A text a person deleted in
+   Arkism is not: the item is skipped with the reason `source_deleted`.
 5. Save the new cursor. When an item failed for a reason that may pass (the
    model, a budget), the cursor stays so the next run reads it again.
 
@@ -78,7 +81,7 @@ and when the scope names a user, that user.
 
 | Route | What it does |
 |---|---|
-| `GET /v1/connectors` | Every provider with its state, schedule, filters and last counts |
+| `GET /v1/connectors` | Every provider with its state, schedule, filters and last counts; `skipped` names the first 20 items the last run left out, with the reason |
 | `GET /v1/connectors/{provider}` | One provider |
 | `PATCH /v1/connectors/{provider}` | Schedule (`enabled`, `interval_minutes` 15–10080) and filters (`config`) |
 | `POST /v1/connectors/{provider}/authorize` | The provider's authorization URL for the owner's browser |

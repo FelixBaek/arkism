@@ -6208,7 +6208,11 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Ini teks yang Arkism berikan ke agen pada setiap percakapan baru dan pertanyaan.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Saat percakapan dimulai; jika tidak ada ruang, saat pertanyaan terkait",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Berapa kali masuk bersama pertanyaan. Yang masuk saat percakapan dimulai tidak dihitung.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Server tidak dapat menyimpan webhook. Pastikan MEMORY_SESSION_ARCHIVE_KEY sudah diatur di server."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Server tidak dapat menyimpan webhook. Pastikan MEMORY_SESSION_ARCHIVE_KEY sudah diatur di server.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "Tidak diimpor lagi karena Anda sudah menghapus teks ini di sini.",
+ "공간의 방어 규칙이 막았어요.": "Diblokir oleh aturan pertahanan ruang.",
+ "너무 크거나 글로 읽을 수 없어요.": "Terlalu besar atau tidak dapat dibaca sebagai teks.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Koneksi ini sudah mencapai batas 2.000 dokumen."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7399,7 +7403,8 @@
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ingatan yang sudah masuk saat percakapan dimulai tidak ditambahkan lagi.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Halaman masuk {0} sudah dibuka di browser. Periksa apakah alamatnya benar, lalu klik Izinkan. Setelah selesai, kembali ke jendela ini.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini.",
- "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Halaman masuk {0} sudah dibuka. Izinkan aksesnya, lalu kembali ke sini."
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Halaman masuk {0} sudah dibuka. Izinkan aksesnya, lalu kembali ke sini.",
+ "건너뛴 문서 {0}개": "Dokumen yang dilewati: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

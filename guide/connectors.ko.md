@@ -49,6 +49,9 @@
    커넥터 하나는 최대 2000개 항목을 기억합니다.
 4. 지워진 항목의 문서를 지웁니다. 워커가 돌린 실행은 지울 수 없어서, 그런 항목은
    주인이 다음에 돌릴 때까지 `pending_deletes`로 기다립니다.
+   나중에 돌아온 항목(휴지통에서 되살렸거나, `remove_documents`로 끊은 뒤 다시 연결)은
+   다시 가져옵니다. 사람이 Arkism에서 지운 글은 다시 가져오지 않고, 이유
+   `source_deleted`로 건너뜁니다.
 5. 새 커서를 저장합니다. 모델·예산처럼 지나갈 수 있는 이유로 실패한 항목이 있으면
    커서를 그대로 두어 다음에 다시 읽습니다.
 
@@ -67,7 +70,7 @@
 
 | 경로 | 하는 일 |
 |---|---|
-| `GET /v1/connectors` | 모든 서비스의 상태, 일정, 범위, 마지막 결과 |
+| `GET /v1/connectors` | 모든 서비스의 상태, 일정, 범위, 마지막 결과. `skipped`는 마지막 실행이 건너뛴 항목 중 처음 20개의 이름과 이유 |
 | `GET /v1/connectors/{provider}` | 서비스 하나 |
 | `PATCH /v1/connectors/{provider}` | 일정(`enabled`, `interval_minutes` 15–10080)과 범위(`config`) |
 | `POST /v1/connectors/{provider}/authorize` | 주인의 브라우저가 열 승인 주소 |

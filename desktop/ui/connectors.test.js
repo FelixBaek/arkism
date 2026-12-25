@@ -109,6 +109,15 @@ test("coming back from the sign-in page shows the connection", async () => {
   assert.equal(lists(), seen, "connected: no more looking");
 });
 
+test("documents the last run left out: name and reason", async () => {
+  const skipped = [{ locator: "Release plan", reason: "source_deleted" }, { locator: "untitled", reason: "secret_detected" }, { locator: "Odd", reason: "not_found" }];
+  const s = setup({ "/v1/connectors?": { items: [{ provider: "notion", available: true, state: "connected", stats: { skipped: 25 }, skipped }], scheduled: true } });
+  s.view(); await flush();
+  const box = all(s.view(), "details")[0];
+  for (const t of ["건너뛴 문서 25개", "Release plan · 여기서 지운 글이라", "제목 없음 · 키나 토큰처럼", "Odd · 처리하지 못했어요 (not_found)"]) assert.ok(has(box, t), t);
+  assert.ok(all(box, "[data-no-i18n]").some((n) => n.textContent === "Release plan"), "a title is never translated");
+});
+
 test("errors: an old server and a refused owner", async () => {
   const old = setup({ "/v1/connectors?": () => { throw new Error("HTTP 404"); } });
   old.view(); await flush();

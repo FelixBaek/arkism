@@ -12,7 +12,13 @@
     connector_rate_limited: "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.", connector_provider_error: "서비스에서 읽지 못했어요. 설정을 확인해 주세요.",
     access_denied: "이 공간의 주인만 연결을 바꿀 수 있어요.", invalid_request: "설정 값을 확인해 주세요.",
   };
-  const errText = (code) => ERR[code] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(code)}`;
+  // Why the last run left a document out.
+  const SKIP = {
+    source_deleted: "여기서 지운 글이라 다시 가져오지 않았어요.", secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.",
+    defense_blocked: "공간의 방어 규칙이 막았어요.", payload_too_large: "너무 크거나 글로 읽을 수 없어요.",
+    connector_item_limit: "한 연결로 가져올 수 있는 2,000개가 찼어요.",
+  };
+  const errText = (code) => ERR[code] || `처리하지 못했어요 (${code}).`;
   // One line of what the last run did, for the card.
   function statsLine(s) {
     const st = s || {};
@@ -73,6 +79,16 @@
       return "연결을 끊었어요.";
     });
 
+    function skippedList(v) {
+      const box = el("details", "d-rules");
+      box.append(el("summary", "", `건너뛴 문서 ${v.stats?.skipped || v.skipped.length}개`));
+      for (const { locator, reason } of v.skipped) {
+        const line = el("small"), title = locator === "untitled" ? el("span", "", "제목 없음") : raw(el("span", "", locator));
+        line.append(title, " · ", el("span", "", SKIP[reason] || errText(reason)));
+        box.append(line);
+      }
+      return box;
+    }
     function card(kit, v) {
       const name = raw(el("strong", "", NAMES[v.provider] || v.provider));
       const [label, tone] = STATE[v.state] || [v.state, ""];
@@ -83,6 +99,7 @@
       if (v.last_sync_at) info.push(el("small", "", `마지막 동기화 ${new Date(v.last_sync_at).toLocaleString()} · ${statsLine(v.stats)}`));
       if (v.last_error) info.push(el("small", "warn", errText(v.last_error)));
       if (v.pending_deletes) info.push(el("small", "", `지울 문서 ${v.pending_deletes}개는 다음 실행에서 지워요.`));
+      if (v.skipped?.length) info.push(skippedList(v));
       const right = el("div", "pg-actions");
       for (const a of actions(v)) {
         if (a === "connect") right.append(button(v.state === "needs_reauth" ? "다시 연결" : "연결", "primary", null, () => void connect(v)));

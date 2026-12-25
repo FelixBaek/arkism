@@ -6208,7 +6208,11 @@
  "새 대화와 질문마다 Arkism이 에이전트에게 넣는 글이에요.": "Đây là nội dung Arkism đưa cho tác nhân ở mỗi cuộc trò chuyện mới và mỗi câu hỏi.",
  "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때": "Khi bắt đầu trò chuyện; nếu hết chỗ thì khi câu hỏi liên quan",
  "질문에 자료로 들어간 횟수예요. 대화를 시작할 때 들어간 것은 세지 않아요.": "Số lần được thêm cùng câu hỏi. Lần thêm lúc bắt đầu trò chuyện không được tính.",
- "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Máy chủ không lưu được webhook. Hãy kiểm tra xem MEMORY_SESSION_ARCHIVE_KEY đã được đặt trên máy chủ chưa."
+ "서버가 웹훅을 저장하지 못했어요. 서버에 MEMORY_SESSION_ARCHIVE_KEY가 설정돼 있는지 확인해 주세요.": "Máy chủ không lưu được webhook. Hãy kiểm tra xem MEMORY_SESSION_ARCHIVE_KEY đã được đặt trên máy chủ chưa.",
+ "여기서 지운 글이라 다시 가져오지 않았어요.": "Không nhập lại vì bạn đã xóa nội dung này ở đây.",
+ "공간의 방어 규칙이 막았어요.": "Bị quy tắc bảo vệ của không gian chặn.",
+ "너무 크거나 글로 읽을 수 없어요.": "Quá lớn hoặc không đọc được dưới dạng văn bản.",
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Kết nối này đã đạt giới hạn 2.000 tài liệu."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7399,7 +7403,8 @@
  "대화를 시작할 때 이미 들어간 기억 {0}개는 다시 넣지 않아요.": "{0} ký ức đã được thêm lúc bắt đầu trò chuyện sẽ không thêm lại.",
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Đã mở trang đăng nhập của {0} trong trình duyệt. Hãy kiểm tra địa chỉ có đúng không rồi bấm Cho phép. Xong thì quay lại cửa sổ này.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập của {0}, cho phép truy cập, rồi dán địa chỉ vào bên dưới.",
- "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Đã mở trang đăng nhập {0}. Hãy cho phép truy cập rồi quay lại đây."
+ "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Đã mở trang đăng nhập {0}. Hãy cho phép truy cập rồi quay lại đây.",
+ "건너뛴 문서 {0}개": "Tài liệu đã bỏ qua: {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

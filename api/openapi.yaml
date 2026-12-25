@@ -89233,6 +89233,19 @@
           },
           "description": {
             "type": "string"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WireResponseExtractSkip"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -89246,6 +89259,7 @@
           "items",
           "pending_deletes",
           "stats",
+          "skipped",
           "revision",
           "description"
         ],
