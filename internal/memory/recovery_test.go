@@ -2,7 +2,9 @@ package memory
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"testing"
+	"time"
 )
 
 func TestRecoveryRoutes(t *testing.T) {
@@ -61,4 +63,41 @@ func TestRecoveryPrivacyPermissionsAndIsolation(t *testing.T) {
 	}
 	recoveryHTTP(t, server.URL, f.human, "POST", "/v1/privacy/deletions/fence", nil, nil, 405)
 	recoveryHTTP(t, server.URL, f.human, "GET", "/readyz", nil, nil, 503)
+}
+
+// Who repeats a deletion on a restored database needs to know that a record is there, and its revision. The
+// recovery listener tells no more than that, and also when the source has expired: an ordinary read refuses
+// such a memory.
+func TestRecoveryNamesARecordWithoutItsContent(t *testing.T) {
+	f := newFixture(t)
+	src := f.source()
+	candidate := f.create(f.human, "memory_candidates", candidateInput(CreateInput{Scope: scopeA, Text: "a private note", Sources: refs(src)}))
+	approved := f.transition(f.human, "memory_candidates", candidate.ID, ChangeInput{Scope: scopeA, ExpectedRevision: candidate.Revision, Status: "approved"})
+	past := time.Now().Add(-time.Hour)
+	f.patchRecord("sources", scopeA, src.ID, func(r *Record) { r.ExpiresAt = &past })
+	if _, err := f.svc.Get(testCtx, f.human, colMemories, scopeA, approved.ID); err != ErrDenied {
+		t.Fatal("an ordinary read of a memory whose source has expired", err)
+	}
+	server := httptest.NewServer(RecoveryHandler(f.svc))
+	defer server.Close()
+	path := func(collection, id string) string {
+		return "/v1/" + collection + "/" + id + "?workspace_id=" + scopeA.WorkspaceID + "&project_id=" + scopeA.ProjectID
+	}
+	for collection, id := range map[string]string{"sources": src.ID, "memories": approved.ID, "memory_candidates": candidate.ID} {
+		stored, err := f.repo.Get(testCtx, collection, scopeA, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		recoveryHTTP(t, server.URL, f.human, "GET", path(collection, id), nil, &got, 200)
+		if want := map[string]any{"collection": collection, "id": id, "revision": float64(stored.Revision)}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", collection, got, want)
+		}
+		recoveryHTTP(t, server.URL, f.human, "GET", path(collection, "unknown"), nil, nil, 404)
+		recoveryHTTP(t, server.URL, "", "GET", path(collection, id), nil, nil, 401)
+	}
+	f.auth.actors[f.work] = actor("worker-1", "service", true, "embed")
+	recoveryHTTP(t, server.URL, f.work, "GET", path("memories", approved.ID), nil, nil, 403)
+	f.patchRecord("memories", scopeA, approved.ID, func(r *Record) { r.PrivacyQuarantined = true })
+	recoveryHTTP(t, server.URL, f.human, "GET", path("memories", approved.ID), nil, nil, 404)
 }

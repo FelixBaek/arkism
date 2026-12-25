@@ -11,7 +11,7 @@ import (
 // SetRecoveryMode (postgres.go) restricts job claims to erasure jobs. Recovery
 // never initializes the schema; a restored database must already contain it.
 
-// RecoveryHandler exposes only the existing authorized deletion workflow.
+// RecoveryHandler exposes only the existing authorized deletion workflow, and no content.
 // It must be bound to loopback. Readiness deliberately remains unavailable so
 // this process cannot be mistaken for a restored production API.
 func RecoveryHandler(s *Service) http.Handler {
@@ -75,4 +75,29 @@ func RecoveryHandler(s *Service) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// recoveryRecord answers GET for one record with its reference alone. Who repeats a deletion needs the
+// revision, not the content, and has to reach a memory whose source is gone or has expired too: Get refuses
+// to show that one.
+func (s *Service) recoveryRecord(w http.ResponseWriter, r *http.Request) {
+	scope, found := scopeQuery(r), Ref{Collection: r.PathValue("collection"), ID: r.PathValue("id")}
+	action := "read:" + found.Collection
+	actor, err := s.authorize(r.Context(), bearer(r), action, scope, found.ID, "")
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	err = s.Repo.Transaction(r.Context(), func(ctx context.Context, tx Tx) error {
+		record, err := tx.Get(ctx, found.Collection, scope, found.ID)
+		if err != nil {
+			return err
+		}
+		if record.PrivacyQuarantined {
+			return ErrNotFound
+		}
+		found.Revision = record.Revision
+		return audit(ctx, tx, scope, actor.PrincipalID, action, found.ID)
+	})
+	respond(w, found, err)
 }

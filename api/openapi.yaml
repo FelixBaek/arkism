@@ -7634,7 +7634,7 @@
             }
           }
         },
-        "description": " For a content_erased memory_relations conflict, authorized reads return only validated control metadata without original sources or payload. All other records retain normal source validation.",
+        "description": " For a content_erased memory_relations conflict, authorized reads return only validated control metadata without original sources or payload. All other records retain normal source validation. In recovery mode only sources, memories and memory_candidates are served, and the answer is just collection, id and revision, without content; their sources are not validated there, so a deletion can be repeated after the source has expired.",
         "operationId": "getV1ByCollectionById"
       },
       "delete": {

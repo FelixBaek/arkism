@@ -414,11 +414,7 @@ func (s guideServer) forget(t *testing.T, d guideData) {
 	s.serve(t, func(base string) {
 		s.approve(t, base, d.doomed.open)
 		for _, path := range []string{"/v1/memories/" + d.doomed.memory, "/v1/memory_candidates/" + d.doomed.candidate, "/v1/memories/" + d.doomed.open, "/v1/memory_candidates/" + d.memory} {
-			body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": s.revision(t, base+path)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.request(t, http.MethodDelete, base+path, "application/json", body, http.StatusAccepted)
+			s.delete(t, base+path)
 		}
 		for kind, id := range map[string]string{"source_event": d.doomed.source, "work_checkpoint": d.doomed.work} {
 			s.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": kind, "target_ids": []string{id},
@@ -455,6 +451,16 @@ func (s guideServer) revision(t *testing.T, address string) int64 {
 		t.Fatal(err)
 	}
 	return record.Revision
+}
+
+// delete removes a memory or a suggestion as a person does.
+func (s guideServer) delete(t *testing.T, address string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"scope": guideScope, "expected_revision": s.revision(t, address)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.request(t, http.MethodDelete, address, "application/json", body, http.StatusAccepted)
 }
 
 func (s guideServer) attach(t *testing.T, base string) string {

@@ -37,6 +37,16 @@ func (o *guideOwner) replayWithRest(t *testing.T) (answer, messages string) {
 	return "", ""
 }
 
+// replay runs the guide's step 4 as it stands.
+func (o *guideOwner) replay(t *testing.T) {
+	t.Helper()
+	for _, block := range guideBlocks(t, "### Restore") {
+		if strings.Contains(block, "arkism replay-deletions") {
+			o.bash(t, atFreeAddress(t, block))
+		}
+	}
+}
+
 // The replay against a real server whose copy holds deletions in a state that the old one has left behind:
 // one on legal hold, released since, and one that failed and was asked for again.
 func TestReplayNamesWhatIsLeftToTheOwner(t *testing.T) {
@@ -57,7 +67,9 @@ func TestReplayNamesWhatIsLeftToTheOwner(t *testing.T) {
 		}
 		hold(base, "/hold", 1)
 	})
-	source.failDeletion(t, deletions["failed"])
+	source.change(t, "jobs", deletions["failed"], func(r *memory.Record) { // as after the worker's last attempt
+		r.PrivacyDeletion.State, r.Status = "failed", memory.JobStatusFailed
+	})
 	copied := source.copied(t)
 	source.serve(t, func(base string) {
 		hold(base, "/hold/release", 2)
@@ -76,23 +88,54 @@ func TestReplayNamesWhatIsLeftToTheOwner(t *testing.T) {
 	copied.finish(t, copied.value(t, "SELECT id FROM arkism.memory_records WHERE collection='jobs' AND doc->'privacy_deletion'->'target_ids'->>0=$1 AND doc->'privacy_deletion'->>'idempotency_key' LIKE 'restore-%'", sources["failed"]))
 }
 
-// failDeletion leaves a deletion as the worker leaves it after its last attempt.
-func (s guideServer) failDeletion(t *testing.T, id string) {
+// change edits a record of this stopped server in place, as its worker would.
+func (s guideServer) change(t *testing.T, collection, id string, edit func(*memory.Record)) {
 	t.Helper()
 	store, err := memory.NewPostgres(context.Background(), s.url(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	job, err := store.Get(context.Background(), "jobs", memory.Scope{WorkspaceID: "default", ProjectID: "default"}, id)
+	record, err := store.Get(context.Background(), collection, memory.Scope{WorkspaceID: "default", ProjectID: "default"}, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	job.PrivacyDeletion.State, job.Status = "failed", memory.JobStatusFailed
-	job.Revision++
-	if err = store.Replace(context.Background(), "jobs", job, job.Revision-1); err != nil {
+	edit(&record)
+	record.Revision++
+	if err = store.Replace(context.Background(), collection, record, record.Revision-1); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A memory outlives the source it came from, and an ordinary read refuses it from then on. What was deleted
+// after the backup is deleted again all the same, the expired source too.
+func TestReplayDeletesAMemoryWhoseSourceHasExpired(t *testing.T) {
+	o := newGuideOwner(t)
+	source := o.newServer(t, "source")
+	var memoryID, candidateID string
+	var sources [2]string
+	source.serve(t, func(base string) {
+		memoryID, sources[0] = source.remember(t, base, guideDoomedMemory)
+		candidate, from := source.propose(t, base, "A suggestion with a source of its own.")
+		candidateID, sources[1] = candidate["id"].(string), from
+	})
+	copied := source.copied(t)
+	source.serve(t, func(base string) {
+		source.delete(t, base+"/v1/memories/"+memoryID)
+		source.delete(t, base+"/v1/memory_candidates/"+candidateID)
+		source.post(t, base+"/v1/privacy/deletions", map[string]any{"scope": guideScope, "target_type": "source_event", "target_ids": sources[1:],
+			"reason": "owner_request", "idempotency_key": "expired"}, http.StatusAccepted)
+	})
+	for _, id := range sources {
+		copied.change(t, "sources", id, func(r *memory.Record) { r.ExpiresAt = &r.CreatedAt })
+	}
+	o.replay(t)
+	for _, id := range []string{memoryID, candidateID} {
+		if left := copied.value(t, "SELECT count(*)::text FROM arkism.memory_records WHERE collection IN ('memories','memory_candidates') AND id=$1", id); left != "0" {
+			t.Error("a deleted record is still there:", id)
+		}
+	}
+	copied.finish(t, copied.value(t, "SELECT id FROM arkism.memory_records WHERE collection='jobs' AND doc->'privacy_deletion'->'target_ids'->>0=$1", sources[1]))
 }
 
 // A space that was renamed after the backup has its old name in the backup. The replay says so and leaves the
@@ -121,11 +164,7 @@ func TestReplayAsksForTheRenameOfASpace(t *testing.T) {
 		t.Error("answer", answer, "messages", messages)
 	}
 	copied.rename(t)
-	for _, block := range guideBlocks(t, "### Restore") {
-		if strings.Contains(block, "arkism replay-deletions") {
-			o.bash(t, atFreeAddress(t, block))
-		}
-	}
+	o.replay(t)
 	if left := copied.value(t, "SELECT count(*)::text FROM arkism.memory_records WHERE collection='memories' AND id=$1", doomed); left != "0" {
 		t.Error("the memory deleted after the rename is still there")
 	}
