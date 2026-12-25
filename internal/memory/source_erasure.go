@@ -66,11 +66,17 @@ func sourceMemoryErasureID(scope Scope, id string) string {
 	return "source-memory-erasure-" + ContentHash(structuredText(scope)+"\n"+id)
 }
 func enqueueSourceMemoryErasure(ctx context.Context, tx Tx, scope Scope, id string, revision int64, actor string) error {
-	return enqueueSourceMemoryErasureAs(ctx, tx, scope, id, revision, actor, "human", "")
+	return enqueueSourceMemoryErasureAs(ctx, tx, scope, id, revision, actor, "human", "", "")
 }
-func enqueueSourceMemoryErasureAs(ctx context.Context, tx Tx, scope Scope, id string, revision int64, actor, actorType, parentID string) error {
+
+// text is the erased text to look for in other skill versions; "" skips the search.
+func enqueueSourceMemoryErasureAs(ctx context.Context, tx Tx, scope Scope, id string, revision int64, actor, actorType, parentID, text string) error {
 	now := time.Now().UTC()
-	return tx.Insert(ctx, "jobs", Record{ErasureParentID: parentID, ID: sourceMemoryErasureID(scope, id), Scope: scope, Kind: sourceMemoryDependentsErasureKind, Status: JobStatusPending, Revision: 1, CreatedBy: actor, CreatedByType: actorType, CreatedAt: now, UpdatedAt: now, Target: &Ref{Collection: "sources", ID: id, Revision: revision}, SourceMemoryErasure: &SourceMemoryErasure{}})
+	job := Record{ErasureParentID: parentID, ID: sourceMemoryErasureID(scope, id), Scope: scope, Kind: sourceMemoryDependentsErasureKind, Status: JobStatusPending, Revision: 1, CreatedBy: actor, CreatedByType: actorType, CreatedAt: now, UpdatedAt: now, Target: &Ref{Collection: "sources", ID: id, Revision: revision}, SourceMemoryErasure: &SourceMemoryErasure{}}
+	if e := eraseSkillTextCopies(ctx, tx, &job, text); e != nil {
+		return e
+	}
+	return tx.Insert(ctx, "jobs", job)
 }
 
 // This write must be in the same transaction as inserting a source-backed record.
@@ -239,10 +245,15 @@ func erasedTargetAbsent(ctx context.Context, tx Tx, job Record) error {
 		targets = append(targets, *job.Proposal)
 	}
 	for _, ref := range targets {
-		if _, e := tx.Get(ctx, ref.Collection, job.Scope, ref.ID); !errors.Is(e, ErrNotFound) {
-			if e != nil {
-				return e
-			}
+		r, e := tx.Get(ctx, ref.Collection, job.Scope, ref.ID)
+		if errors.Is(e, ErrNotFound) {
+			continue
+		}
+		if e != nil {
+			return e
+		}
+		// A memory or review entry a dream derived stays as an empty row (eraseDerivedText).
+		if ref.Collection == "sources" || !r.ContentErased || r.Text != "" {
 			return ErrConflict
 		}
 	}
@@ -325,8 +336,7 @@ func (s *Service) eraseSourceMemories(ctx context.Context, token string, job Rec
 			}
 			return deferHeldErasure(ctx, tx, lease, actor.PrincipalID, action)
 		}
-		currentParents, e := currentErasureSkillParents(ctx, tx, job, parents)
-		if e != nil {
+		if e = checkErasureSkillParents(ctx, tx, job, parents); e != nil {
 			return e
 		}
 		progress := *lease.SourceMemoryErasure
@@ -337,7 +347,7 @@ func (s *Service) eraseSourceMemories(ctx context.Context, token string, job Rec
 			progress.DeletedRecords = map[string]int64{}
 		}
 		for _, ref := range rows {
-			if e := eraseErasureRow(ctx, tx, job, ref, currentParents, &progress, actor.PrincipalID); e != nil {
+			if e := eraseErasureRow(ctx, tx, job, ref, &progress, actor.PrincipalID); e != nil {
 				return e
 			}
 		}
@@ -421,39 +431,44 @@ func (s *Service) erasureSkillParents(ctx context.Context, job Record, rows []Re
 	return parents, authRows, nil
 }
 
-func currentErasureSkillParents(ctx context.Context, tx Tx, job Record, parents map[string]Record) (map[string]Record, error) {
-	currentParents := maps.Clone(parents)
+// checkErasureSkillParents: no skill changed since its erasure was authorized.
+func checkErasureSkillParents(ctx context.Context, tx Tx, job Record, parents map[string]Record) error {
 	for id, parent := range parents {
 		current, e := tx.Get(ctx, colSkills, job.Scope, id)
 		if parent.ID == "" {
 			if !errors.Is(e, ErrNotFound) {
 				if e != nil {
-					return nil, e
+					return e
 				}
-				return nil, ErrConflict
+				return ErrConflict
 			}
 		} else {
 			if e != nil {
-				return nil, e
+				return e
 			}
 			if current.Revision != parent.Revision {
-				return nil, ErrConflict
+				return ErrConflict
 			}
-			currentParents[id] = current
 		}
 	}
-	return currentParents, nil
+	return nil
 }
 
-func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, currentParents map[string]Record, progress *SourceMemoryErasure, principalID string) error {
+func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, progress *SourceMemoryErasure, principalID string) error {
 	r, e := tx.Get(ctx, ref.Collection, job.Scope, ref.ID)
+	if errors.Is(e, ErrNotFound) {
+		return nil // the batch was read in this transaction, so an earlier row of it took this one along
+	}
 	if e != nil {
 		return e
+	}
+	if ref.Collection == colSkillVersions {
+		ref.Revision = r.Revision // likewise, an earlier version of its skill may have rebased it
 	}
 	if r.Revision != ref.Revision {
 		return ErrConflict
 	}
-	found, e := erasureRowReferencesTarget(ctx, tx, job, ref, r, currentParents, progress)
+	found, e := erasureRowReferencesTarget(ctx, tx, job, ref, r, progress)
 	if e != nil {
 		return e
 	}
@@ -481,18 +496,7 @@ func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, currentPar
 			return e
 		}
 	}
-	if ref.Collection == colArtifacts {
-		if e = detachArtifactMetadata(ctx, tx, r, principalID); e != nil {
-			return e
-		}
-		progress.PendingArtifacts = append(progress.PendingArtifacts, artifactCleanup{ID: r.ID, Digest: r.Artifact.Digest})
-	} else if ref.Collection == "jobs" {
-		if e = scrubUsageReceipt(ctx, tx, r, job.Target.ID); e != nil {
-			return e
-		}
-		progress.DeletedRecords["context_usage"]++
-		return nil
-	} else if e = tx.Delete(ctx, ref.Collection, job.Scope, ref.ID, ref.Revision); e != nil {
+	if deleted, e := deleteErasureRow(ctx, tx, job, ref, r, progress, principalID); e != nil || !deleted {
 		return e
 	}
 	if e = eraseCopiesOfErasedRow(ctx, tx, job.Scope, ref.Collection, r, principalID); e != nil {
@@ -508,9 +512,37 @@ func eraseErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, currentPar
 	return nil
 }
 
-// erasureRowReferencesTarget also clears a parent skill's active version when
-// the erased row is that version.
-func erasureRowReferencesTarget(ctx context.Context, tx Tx, job Record, ref Ref, r Record, currentParents map[string]Record, progress *SourceMemoryErasure) (bool, error) {
+// deleteErasureRow reports false for a row it kept without the target: a usage receipt, or a skill
+// whose own versions remain.
+func deleteErasureRow(ctx context.Context, tx Tx, job Record, ref Ref, r Record, progress *SourceMemoryErasure, principalID string) (bool, error) {
+	switch ref.Collection {
+	case colArtifacts:
+		if e := detachArtifactMetadata(ctx, tx, r, principalID); e != nil {
+			return false, e
+		}
+		progress.PendingArtifacts = append(progress.PendingArtifacts, artifactCleanup{ID: r.ID, Digest: r.Artifact.Digest})
+		return true, nil
+	case colJobs:
+		if e := scrubUsageReceipt(ctx, tx, r, job.Target.ID); e != nil {
+			return false, e
+		}
+		progress.DeletedRecords["context_usage"]++
+		return false, nil
+	case colSkillVersions:
+		gone, e := eraseSkillVersion(ctx, tx, job.Scope, r)
+		if gone {
+			progress.DeletedRecords[colSkills]++
+		}
+		return true, e
+	case colSkills:
+		if kept, e := keepSkillWithoutSource(ctx, tx, r, job.Target.ID); e != nil || kept {
+			return false, e
+		}
+	}
+	return true, tx.Delete(ctx, ref.Collection, job.Scope, ref.ID, ref.Revision)
+}
+
+func erasureRowReferencesTarget(ctx context.Context, tx Tx, job Record, ref Ref, r Record, progress *SourceMemoryErasure) (bool, error) {
 	found := false
 	if isMemoryErasureKind(job.Kind) {
 		if ref.Collection == "evaluations" {
@@ -532,28 +564,12 @@ func erasureRowReferencesTarget(ctx context.Context, tx Tx, job Record, ref Ref,
 	if job.Target.Collection == "sources" && r.SourceEventID == job.Target.ID && r.ID != job.Target.ID {
 		found = true
 	}
-	if ref.Collection == colSkillVersions {
-		parent, ok := currentParents[r.SkillID]
-		if !ok {
-			return false, ErrConflict
+	if ref.Collection == colSkillVersions && !found && job.Target.Collection == "sources" {
+		parent, e := tx.Get(ctx, colSkills, job.Scope, r.SkillID)
+		if e != nil {
+			return false, e
 		}
-		for _, src := range parent.Sources {
-			if job.Target.Collection == "sources" && src.SourceID == job.Target.ID {
-				found = true
-			}
-		}
-		if !found {
-			return false, ErrConflict
-		}
-		if parent.ID != "" && parent.ActiveVersion == r.ID {
-			prev := parent.Revision
-			parent.ActiveVersion = ""
-			parent.Revision++
-			parent.UpdatedAt = time.Now().UTC()
-			if e := tx.Replace(ctx, colSkills, parent, prev); e != nil {
-				return false, e
-			}
-		}
+		found = slices.ContainsFunc(parent.Sources, func(src SourceRef) bool { return src.SourceID == job.Target.ID })
 	}
 	return found, nil
 }
@@ -594,7 +610,7 @@ func redactSurvivingConflict(ctx context.Context, tx Tx, job Record, ref Ref, r 
 
 func enqueueErasureDependents(ctx context.Context, tx Tx, job Record, ref Ref, r Record, progress *SourceMemoryErasure) error {
 	if job.Kind == sourceMemoryDependentsErasureKind && ref.Collection == "memory_candidates" {
-		if e := enqueueMemoryErasureAs(ctx, tx, "memory_candidates", r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, nil, job.ID); e != nil {
+		if e := enqueueMemoryErasureAs(ctx, tx, "memory_candidates", r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, nil, job.ID, ""); e != nil {
 			return e
 		}
 		progress.QueuedCandidateJobs++
@@ -612,7 +628,7 @@ func enqueueErasureDependents(ctx context.Context, tx Tx, job Record, ref Ref, r
 				return err
 			}
 		}
-		if e := enqueueMemoryErasureAs(ctx, tx, colMemories, r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, proposal, job.ID); e != nil {
+		if e := enqueueMemoryErasureAs(ctx, tx, colMemories, r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, proposal, job.ID, r.Text); e != nil {
 			return e
 		}
 		progress.QueuedMemoryJobs++
@@ -633,7 +649,7 @@ func enqueueDerivedSourceErasure(ctx context.Context, tx Tx, job Record, r Recor
 		return e
 	}
 	if old, getErr := tx.Get(ctx, colJobs, r.Scope, sourceMemoryErasureID(r.Scope, r.ID)); errors.Is(getErr, ErrNotFound) {
-		if e := enqueueSourceMemoryErasureAs(ctx, tx, r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, parentID); e != nil {
+		if e := enqueueSourceMemoryErasureAs(ctx, tx, r.Scope, r.ID, r.Revision, job.CreatedBy, job.CreatedByType, parentID, ""); e != nil {
 			return e
 		}
 	} else if getErr != nil {

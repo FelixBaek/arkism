@@ -235,8 +235,8 @@ func eraseMemoryFromDirectives(ctx context.Context, tx Tx, lister statusLister, 
 
 // dreamDerivedStatuses: every status a memory a dream merged or derived, or its review entry, can hold.
 var dreamDerivedStatuses = []struct{ col, status string }{
-	{colMemories, statusActive}, {colMemories, "superseded"}, {colMemories, "expired"}, {colMemories, "rejected"}, {colMemories, memoryArchived},
-	{"memory_candidates", "candidate"}, {"memory_candidates", "approved"}, {"memory_candidates", "rejected"},
+	{colMemories, statusActive}, {colMemories, "superseded"}, {colMemories, "expired"}, {colMemories, "rejected"}, {colMemories, memoryArchived}, {colMemories, "approved"},
+	{"memory_candidates", "candidate"}, {"memory_candidates", "approved"}, {"memory_candidates", "rejected"}, {"memory_candidates", "expired"},
 }
 
 // eraseOrphanDirectives finds the rules whose memory was deleted before a deletion erased them too,
@@ -273,24 +273,42 @@ func eraseOrphanDirectives(ctx context.Context, tx Tx, scope Scope, actor string
 
 // eraseDreamDerived blanks every memory and review entry a dream merged or derived from the erased
 // memory, and in turn what it derived from those, so the erased text survives in none of them.
+// Each blanked row gets an erasure job of its own, a child of the erased memory's, so what names it
+// (skills, evaluations, relations, usage receipts) goes as it does for a deleted memory.
 // It returns the ids of the memory and of every row derived from it.
 func eraseDreamDerived(ctx context.Context, tx Tx, lister statusLister, scope Scope, memoryID, actor string, now time.Time) ([]string, error) {
-	ids := []string{memoryID}
+	ids, root := []string{memoryID}, deletionJobID(colMemories, scope, memoryID)
+	queued := map[string]int64{}
 	for i := 0; i < len(ids); i++ {
 		derived, err := dreamDerivedOf(ctx, lister, scope, ids[i])
 		if err != nil {
 			return nil, err
 		}
 		for _, ref := range derived {
-			if err = eraseDerivedText(ctx, tx, lister, scope, ref, actor, now); err != nil {
+			erased, err := eraseDerivedText(ctx, tx, lister, scope, ref, root, actor, now)
+			if err != nil {
 				return nil, err
+			}
+			if erased {
+				queued[ref.Collection]++
 			}
 			if !slices.Contains(ids, ref.ID) {
 				ids = append(ids, ref.ID)
 			}
 		}
 	}
-	return ids, nil
+	if len(queued) == 0 {
+		return ids, nil
+	}
+	job, err := tx.Get(ctx, colJobs, scope, root)
+	if err != nil {
+		return nil, err
+	}
+	progress := *job.SourceMemoryErasure
+	progress.QueuedMemoryJobs += queued[colMemories]
+	progress.QueuedCandidateJobs += queued["memory_candidates"]
+	job.SourceMemoryErasure, job.Revision = &progress, job.Revision+1
+	return ids, tx.Replace(ctx, colJobs, job, job.Revision-1)
 }
 
 // dreamDerivedOf lists the rows that name id as one they were derived from.
@@ -311,21 +329,24 @@ func dreamDerivedOf(ctx context.Context, lister statusLister, scope Scope, id st
 }
 
 // eraseDerivedText blanks one derived row and takes it out of use; one already erased is left alone.
-func eraseDerivedText(ctx context.Context, tx Tx, lister statusLister, scope Scope, ref Ref, actor string, now time.Time) error {
+func eraseDerivedText(ctx context.Context, tx Tx, lister statusLister, scope Scope, ref Ref, parentJob, actor string, now time.Time) (bool, error) {
 	cur, err := tx.Get(ctx, ref.Collection, scope, ref.ID)
 	if err != nil || cur.ContentErased && cur.Text == "" {
-		return err
+		return false, err
 	}
 	if ref.Collection == colMemories {
 		if err = eraseMemoryFromDirectives(ctx, tx, lister, cur, actor, now); err != nil {
-			return err
+			return false, err
 		}
 	}
-	prev := cur.Revision
+	prev, text := cur.Revision, cur.Text
 	cur.Text, cur.Summary, cur.Keywords, cur.KeywordsLower, cur.Embedding, cur.Entities, cur.EntityRelations = "", "", nil, nil, nil, nil, nil
 	cur.Status, cur.ContentErased, cur.Revision, cur.UpdatedAt = "rejected", true, prev+1, now
 	if err = tx.Replace(ctx, ref.Collection, cur, prev); err != nil {
-		return err
+		return false, err
 	}
-	return audit(ctx, tx, scope, actor, "erase:dream_derived:"+ref.Collection, cur.ID)
+	if err = enqueueMemoryErasure(ctx, tx, ref.Collection, scope, cur.ID, cur.Revision, actor, nil, parentJob, text); err != nil {
+		return false, err
+	}
+	return true, audit(ctx, tx, scope, actor, "erase:dream_derived:"+ref.Collection, cur.ID)
 }

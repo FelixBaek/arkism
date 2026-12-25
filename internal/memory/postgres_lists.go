@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -473,6 +474,13 @@ func (p *Postgres) DeletionReferences(ctx context.Context, col string, s Scope, 
 	return out, nil
 }
 
+func (p *Postgres) SkillVersionsAfter(ctx context.Context, s Scope, skillID, after string, limit int) ([]Record, error) {
+	if checkScope(s) != nil || skillID == "" || limit < 1 || limit > 100 {
+		return nil, ErrInvalid
+	}
+	return p.selectRecords(ctx, colSkillVersions, s, `doc->>'skill_id'=$6 AND id>$7`, []any{skillID, after}, "id ASC", limit)
+}
+
 func (p *Postgres) SourceErasureBatch(ctx context.Context, s Scope, id, kind string) ([]Ref, error) {
 	if checkScope(s) != nil || id == "" {
 		return nil, ErrInvalid
@@ -493,7 +501,8 @@ func (p *Postgres) SourceErasureBatch(ctx context.Context, s Scope, id, kind str
 		}
 		for _, r := range rows {
 			if col == colSkills {
-				children, e := p.selectRecords(ctx, colSkillVersions, s, `doc->>'skill_id'=$6`, []any{r.ID}, "id ASC", sourceMemoryErasureBatch-len(out))
+				// A version without a file of its own goes with the skill; one that has it is judged by its own sources.
+				children, e := p.selectRecords(ctx, colSkillVersions, s, `doc->>'skill_id'=$6 AND NOT COALESCE(doc->'sources' @> jsonb_build_array(jsonb_build_object('source_id','source-'||id)),false)`, []any{r.ID}, "id ASC", sourceMemoryErasureBatch-len(out))
 				if e != nil {
 					return nil, e
 				}
@@ -509,6 +518,10 @@ func (p *Postgres) SourceErasureBatch(ctx context.Context, s Scope, id, kind str
 						}
 					}
 					return out, nil
+				}
+				// Erasing a version changes its skill, so a skill waits for a batch without versions.
+				if slices.ContainsFunc(out, func(ref Ref) bool { return ref.Collection == colSkillVersions }) {
+					continue
 				}
 			}
 			out = append(out, Ref{Collection: col, ID: r.ID, Revision: r.Revision})
