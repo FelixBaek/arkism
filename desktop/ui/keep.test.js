@@ -160,3 +160,12 @@ test("each runs at most limit at a time and starts nothing once alive() turns fa
   assert.deepEqual(seen, [1, 2, 3, 4], "the item in flight when alive() turned false finishes; no new one starts");
   await keep.each([], 4, () => assert.fail("no items, no calls"));
 });
+
+test("errorText: known codes become a sentence, an unknown one stays in brackets", () => {
+  assert.match(keep.errorText(new Error("dependency_unavailable")), /서버가 지금 처리하지 못해요/);
+  assert.match(keep.errorText("revision_conflict"), /다른 곳에서 바뀌었어요/);
+  assert.match(keep.errorText({ code: "access_denied", message: "HTTP 403" }), /이 계정은/);
+  assert.match(keep.errorText(new Error("HTTP 503")), /서버가 지금 처리하지 못해요/);
+  assert.equal(keep.errorText(new Error("odd_code")), "다시 시도해 주세요. (odd_code)");
+  for (const none of [undefined, null, "", {}]) assert.equal(keep.errorText(none), "다시 시도해 주세요.");
+});

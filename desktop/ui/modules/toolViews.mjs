@@ -86,7 +86,7 @@ export function createToolViews(deps) {
       deps.notice(`${deps.agentName(agent)}에서 ${entry.name} ${enabled ? "켜기" : "끄기"}를 요청했어요. 1분 안에 적용돼요.`);
       pollTools();
     } catch (err) {
-      deps.notice(`요청하지 못했어요: ${err.message}`);
+      deps.notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`);
     }
   }
 
@@ -231,7 +231,7 @@ export function createToolViews(deps) {
         deps.render(false);
         pollTools();
         deps.catalog.watchAdd(r, n);
-      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 빼고 다시 넣어 주세요. 키가 필요한 서버는 아직 여기서 추가할 수 없어요." : `요청하지 못했어요 (${error_.message}).`); ok.disabled = false; }
+      } catch (error_) { deps.notice(error_.message === "secret_detected" ? "키나 토큰처럼 보이는 값이 있어요. 빼고 다시 넣어 주세요. 키가 필요한 서버는 아직 여기서 추가할 수 없어요." : `요청하지 못했어요. ${globalThis.ArkismKeep.errorText(error_)}`); ok.disabled = false; }
     });
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -678,7 +678,7 @@ export function createToolViews(deps) {
         deps.notice(`${entry.name} 제거를 요청했어요. 1분 안에 지워져요.`);
         deps.render(false);
         pollTools();
-      } catch (e) { deps.notice(`요청하지 못했어요 (${e.message}).`); }
+      } catch (e) { deps.notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
     }));
     if (foot.childElementCount) parts.push(foot);
     d.append(...parts);

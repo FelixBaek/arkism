@@ -216,7 +216,7 @@ test("loose candidates, quiet topics, regenerate and the empty detail", async ()
   assert.match(t.notices.at(-1), /다시 만들 수 없어요/);
   regen = () => { throw new Error("boom"); };
   const again = btn(t.h.$("#detail"), "다시 만들기"); again.click(); await dom.flush();
-  assert.match(t.notices.at(-1), /요청하지 못했어요 \(boom\)/);
+  assert.match(t.notices.at(-1), /요청하지 못했어요\. .*\(boom\)/);
   assert.equal(again.disabled, false);
   t.view.close();
   assert.match(detailText(t), /주제를 고르세요/);
@@ -388,7 +388,7 @@ test("병합 제안 lists AI proposals and accepts, edits or dismisses them", as
   assert.match(d, /이미 있는 기억/);
   assert.equal(t.h.$("#detail").querySelectorAll(".dg-more").length, 1);
   btn(t.h.$("#detail"), "무시").click(); await dom.flush();
-  assert.match(t.notices[2], /처리하지 못했어요: weird/);
+  assert.match(t.notices[2], /처리하지 못했어요\. .*\(weird\)/);
   t.view.close();
   assert.match(detailText(t), /제안을 고르세요/);
   t.view.detail(true); // soft with nothing selected: no-op

@@ -153,7 +153,7 @@ export function createImageViews(deps) {
       deps.render();
       deps.notice("복제했어요. 사본을 고쳐서 쓰세요.");
     } catch (err) {
-      deps.notice({ secret_detected: "키나 토큰처럼 보이는 값이 있어 복제하지 않았어요.", invalid_request: "복제하지 못했어요. 이름이나 이미지 크기를 확인해 주세요." }[err.message] || `복제하지 못했어요 (${err.message}).`);
+      deps.notice({ secret_detected: "키나 토큰처럼 보이는 값이 있어 복제하지 않았어요.", invalid_request: "복제하지 못했어요. 이름이나 이미지 크기를 확인해 주세요." }[err.message] || `복제하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`);
     }
   }
 
@@ -227,7 +227,7 @@ export function createImageViews(deps) {
           // {prompt} sits inside a JSON string in the workflow: put it in JSON-escaped so quotes and new lines keep it valid.
           const a = await deps.crew.assist("comfy", JSON.stringify({ url, workflow: ip.script.split("{prompt}").join(JSON.stringify(filled()).slice(1, -1)) }));
           deps.notice(a.status === "done" ? a.output.replaceAll("\n", " ") : `만들지 못했어요: ${a.error || "알 수 없음"}`);
-        } catch (e) { deps.notice(`만들지 못했어요 (${e.message}).`); } finally { if (btn) btn.disabled = false; }
+        } catch (e) { deps.notice(`만들지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); } finally { if (btn) btn.disabled = false; }
       },
       async comfyOpen() {
         const url = await comfyUrl("ComfyUI 주소를 넣어 주세요.");
@@ -515,7 +515,7 @@ export function createImageViews(deps) {
       put("#p-size", (dialogImages[0] === firstImage && size) || out.size); // the first image changed meanwhile: not its shape
       autoNote("AI가 이름과 빈 칸을 채웠어요. 맞게 고쳐서 저장하세요.");
     } catch (e) {
-      if (seq.live()) autoNote(`AI가 답하지 못했어요 (${e.message}). 직접 넣어 주세요.`);
+      if (seq.live()) autoNote(`AI가 답하지 못했어요. ${globalThis.ArkismKeep.errorText(e)} 직접 넣어 주세요.`);
     } finally {
       if (seq.live()) btn.disabled = false;
     }
@@ -588,7 +588,7 @@ export function createImageViews(deps) {
       deps.render();
       deps.notice("저장했어요.");
     } catch (err) {
-      deps.$("#prompt-error").textContent = { secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.", invalid_request: "이름·프롬프트·카테고리(40자까지)를 확인해 주세요.", revision_conflict: "다른 곳에서 먼저 고쳤어요. 닫고 다시 열어 주세요." }[err.message] || `저장하지 못했어요 (${err.message}).`;
+      deps.$("#prompt-error").textContent = { secret_detected: "키나 토큰처럼 보이는 값이 있어 저장하지 않았어요.", invalid_request: "이름·프롬프트·카테고리(40자까지)를 확인해 주세요.", revision_conflict: "다른 곳에서 먼저 고쳤어요. 닫고 다시 열어 주세요." }[err.message] || `저장하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`;
     }
   });
 
@@ -601,7 +601,7 @@ export function createImageViews(deps) {
       deps.render();
       deps.notice("보관함에서 뺐어요. 기록은 남아 있어요.");
     } catch (err) {
-      deps.notice(`처리하지 못했어요: ${err.message}`);
+      deps.notice(`처리하지 못했어요. ${globalThis.ArkismKeep.errorText(err)}`);
     }
   }
 

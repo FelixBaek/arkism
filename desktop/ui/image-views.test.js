@@ -306,7 +306,7 @@ test("duplicate and archive from the detail, with their failures", async () => {
     await b.find((x) => x.textContent === "복제").click(); await flush();
     assert.match(f.notices.at(-1), re);
     await b.find((x) => x.textContent === "보관함에서 빼기").click(); await flush();
-    assert.match(f.notices.at(-1), new RegExp(`처리하지 못했어요: ${m}`));
+    assert.match(f.notices.at(-1), new RegExp(`처리하지 못했어요\\. .*(\\(${m}\\)|키나 토큰|받지 못하는 내용)`));
   }
   const e = await views({ prompts: [p], requests: { "/v1/prompts": {}, "/v1/prompts?q=1": {} } });
   e.v.promptDetail(p);
@@ -419,7 +419,7 @@ test("AI naming fills only empty fields and steps aside when the dialog or promp
   await ai.click(); await flush();
   assert.equal($("#p-title").value, "내가 쓴 이름");
   assert.equal($("#p-tags").value, "a, b");
-  for (const [assist, re] of [[{ status: "done", output: "{}" }, /이름을 정하지 못했어요/], [{ status: "failed", error: "busy" }, /오류 busy/], [new Error("net"), /AI가 답하지 못했어요 \(net\)/]]) {
+  for (const [assist, re] of [[{ status: "done", output: "{}" }, /이름을 정하지 못했어요/], [{ status: "failed", error: "busy" }, /오류 busy/], [new Error("net"), /AI가 답하지 못했어요\. .*\(net\)/]]) {
     s.state.assist = assist;
     await ai.click(); await flush();
     assert.match($("#prompt-auto").textContent, re);

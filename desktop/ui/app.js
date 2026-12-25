@@ -924,7 +924,7 @@ export function startApp() {
         await setSkillStatus(sk, "deprecated");
         writeKey(TRASH_KEY, [...readKey(TRASH_KEY, []).filter((x) => x.id !== sk.id), { id: sk.id, name: sk.name, description: sk.description || "", status: "deprecated", skill_compatibility: sk.skill_compatibility || {}, updated_at: new Date().toISOString() }]);
         done++;
-      } catch (e) { notice(`${sk.name}를 옮기지 못했어요 (${e.message}).`); }
+      } catch (e) { notice(`${sk.name}를 옮기지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
     }
     state.data.skills = await collectionPaging.read("skills", true).catch(() => state.data.skills);
     state.data.skillTrash = await loadTrash();
@@ -1201,7 +1201,7 @@ export function startApp() {
       }
       notice("업데이트를 요청했어요. 1분 안에 받아져요.");
       toolViews.pollTools();
-    } catch (e) { notice(`요청하지 못했어요 (${e.message}).`); }
+    } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
   }
   // 먼저 확인 holds three rows; 기억 처리 멈춤 is a fourth row on top while it lasts (Figma 523:35767).
   const firstCount = (items) => (items[0]?.id === "stalled" ? 4 : 3);
@@ -2183,9 +2183,9 @@ export function startApp() {
       body.append(c);
     }
     // Kinds across every memory on the server; without its totals, the loaded rows say so in the title.
-    const kinds = state.memoryTotals?.kinds;
+    const kinds = state.memoryTotals?.kinds, unread = state.loadError && !kinds; // a failed load is not an empty memory
     const byKind = Object.keys(KINDS).map((k) => [kindLabel(k), `${kinds ? kinds[k] || 0 : d.memories.filter((m) => m.kind === k).length}개`]).filter(([, v]) => v !== "0개");
-    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", "아직 저장된 기억이 없어요.")); body.append(s);
+    const s = section(kinds || !memoryPaging.partialMemories() ? "사용 중인 기억" : `사용 중인 기억 · 불러온 ${d.memories.length}개 기준`); s.append(byKind.length ? facts(byKind) : el("p", "meta", unread ? "기억을 불러오지 못했어요." : "아직 저장된 기억이 없어요.")); body.append(s);
     const r = section("어떻게 쓰이나요");
     r.append(facts([["대화 시작", "선호·작업 규칙을 모두 넣어요"], ["질문할 때", "관련 있는 기억만 최대 6개"], ["새 기억", "대화에서 기억할 만한 내용을 찾아요. 검토를 거쳐 저장해요."], ["저장소", "저장소에서 나온 기억은 그 저장소에서만, 나머지는 어디서나 써요"]]));
     body.append(r);
@@ -2315,7 +2315,7 @@ export function startApp() {
       notice("확인을 요청했어요. 1분 안에 갱신돼요.");
       toolViews.pollTools();
       renderDetail();
-    } catch (e) { notice(`요청하지 못했어요 (${e.message}).`); }
+    } catch (e) { notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
   }
   // 스킬이 든 저장소: 원본 주소, 지금 커밋, 새 버전이 있는지, 서버가 마지막으로 확인한 때 (서버가 6시간마다 git fetch)
   const repoOf = (sk) => (state.data.tools?.skill_repos || []).filter((r) => skillInRepo(sk.source_path, r.repo))

@@ -1,6 +1,7 @@
 // 디자인 시스템 라이브러리 (modules/designViews.mjs): grouping, cards, detail, the editor dialog and its saves.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+require("./keep.js"); // errorText: a failed request in plain words
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 
 function setup({ systems = [], requests = {}, picking = false, pick = false, galleryOpen = false } = {}) {
@@ -174,7 +175,7 @@ test("duplicate and archive failures are explained", async () => {
     assert.match(s.notices.at(-1), re);
     await body.querySelectorAll(".btn").find((b) => b.textContent === "보관함에서 빼기").click();
     await flush();
-    assert.match(s.notices.at(-1), new RegExp(`처리하지 못했어요: ${err}`));
+    assert.match(s.notices.at(-1), new RegExp(`처리하지 못했어요\\. .*(\\(${err}\\)|키나 토큰|받지 못하는 내용)`));
   }
   // An older server: no list to copy into, nothing is sent.
   const s = await views({ systems: [sys] });

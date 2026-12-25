@@ -1,6 +1,7 @@
 // Drive the memory and candidate detail views through a small DOM/API stand-in.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+require("./keep.js"); // errorText: a failed request in plain words
 const moduleTask = import("./modules/memoryDetail.mjs");
 
 function el(tag, className = "", text = "") {
@@ -157,7 +158,7 @@ test("forgetting reports a refused delete and keeps the picker open", async () =
   await h.ctx.memoryDetail(memory);
   await find(h.shell, "잊기").onClick();
   const res = await h.picks[0].onConfirm({code: "stale", note: ""});
-  assert.equal(h.notices.at(-1), "지우지 못했어요 (forbidden).");
+  assert.equal(h.notices.at(-1), "지우지 못했어요. 다시 시도해 주세요. (forbidden)");
   assert.match(res.error, /forbidden/);
   assert.equal(h.reloads(), 0);
 });
@@ -222,7 +223,7 @@ test("review due dates must lie ahead and can be saved or cleared", async () => 
   assert.equal(body.review_due_at, null);
   h.ctx.request = async () => { throw new Error("stale"); };
   await find(h.shell, "예정일 해제").onClick();
-  assert.equal(h.notices.at(-1), "변경하지 못했어요 (stale).");
+  assert.equal(h.notices.at(-1), "변경하지 못했어요. 다시 시도해 주세요. (stale)");
 });
 
 // 쓰는 범위 · 태그 (memoryEdits.mjs): human-only edits of a live memory, POST …/reach and POST …/tags.
@@ -286,7 +287,7 @@ test("reach and tag edits stay hidden without the right, on a waiting correction
 });
 
 test("a refused or stale edit says why and gives the controls back", async () => {
-  const h = await setup({caps: {supersede: true}, request: async () => { throw new Error("conflict"); }});
+  const h = await setup({caps: {supersede: true}, request: async () => { throw new Error("revision_conflict"); }});
   await h.ctx.memoryDetail(memory);
   click(find(h.shell, "개인")); await settle();
   assert.equal(h.notices.at(-1), "그새 바뀐 기억이에요. 다시 선택해 주세요.");

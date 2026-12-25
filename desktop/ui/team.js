@@ -48,7 +48,7 @@ window.ArkismTeams = (ctx) => {
     revision_conflict: "다른 곳에서 먼저 고쳤어요. 다시 불러와 주세요.",
     handle_taken: "같은 @이름이 이미 있어요. 전문가와 팀은 이름을 함께 써요."
   };
-  const errorText = (e) => ERRORS[e.message] || (e.message === "HTTP 409" ? ERRORS.handle_taken : `처리하지 못했어요 (${e.message}).`);
+  const errorText = (e) => ERRORS[e.message] || (e.message === "HTTP 409" ? ERRORS.handle_taken : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
   const unsupported = (e) => /HTTP 404|not_found|HTTP 501|not_implemented/.test(e?.message || "");
 
   // ---------------------------------------------------------------- data
@@ -1269,7 +1269,7 @@ window.ArkismTeams = (ctx) => {
       if (i >= 0) S.meetings[i] = { ...S.meetings[i], ...m };
       if (!silent && !same && here("meetings")) repaintMeetings();
     } catch (e) {
-      if (!silent) notice(`회의를 불러오지 못했어요 (${e.message}).`);
+      if (!silent) notice(`회의를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
     }
     schedule();
   }
@@ -1297,7 +1297,7 @@ window.ArkismTeams = (ctx) => {
     table.className = "tm-wrap tm-meet";
     if (S.meetings == null) { S.meetings = []; S.meetLoading = true; void loadMeetings().finally(() => { S.meetLoading = false; }); }
     if (S.meetErr) {
-      table.replaceChildren(empty(S.meetErr === "unsupported" ? "이 서버는 아직 회의를 지원하지 않아요. 서버를 새 버전으로 올리면 팀 회의를 여기서 볼 수 있어요." : `회의를 불러오지 못했어요 (${S.meetErr}).`));
+      table.replaceChildren(empty(S.meetErr === "unsupported" ? "이 서버는 아직 회의를 지원하지 않아요. 서버를 새 버전으로 올리면 팀 회의를 여기서 볼 수 있어요." : `회의를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.meetErr)}`));
       meetingSide(null);
       return;
     }
@@ -1529,7 +1529,7 @@ window.ArkismTeams = (ctx) => {
     if (S.discordErr === "unsupported") { table.replaceChildren(empty("이 서버는 아직 디스코드 연결을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.")); $("#detail").replaceChildren(); return; }
     if (S.connect) { table.replaceChildren(...connectSteps()); connectSide(); return; }
     const kids = [];
-    if (S.discordErr) kids.push(empty(`디스코드 상태를 불러오지 못했어요 (${S.discordErr}).`));
+    if (S.discordErr) kids.push(empty(`디스코드 상태를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(S.discordErr)}`));
     for (const b of bots().filter((x) => ["needs_permission", "token_invalid"].includes(x.state))) {
       const a = el("div", "wf-attn");
       const miss = (b.missing || []).map((m) => `#${channelName(b, m.channel_id)}`).join(", ");

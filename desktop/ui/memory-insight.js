@@ -685,7 +685,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
   const ruleState = (r) => RULE_SOURCE[r.source_state]?.[0] || (r.proposed ? "AI 제안" : r.active ? "켜짐" : "꺼짐");
   function ruleError(e) {
     return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 규칙을 바꿀 수 없어요.",
-      secret_detected: "비밀번호나 키처럼 보이는 내용은 규칙에 넣을 수 없어요." }[e?.message] || `처리하지 못했어요 (${e?.message})`;
+      secret_detected: "비밀번호나 키처럼 보이는 내용은 규칙에 넣을 수 없어요." }[e?.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
   }
   async function writeRule(work, done, keep = true) {
     const id = selected?.id;
@@ -755,7 +755,7 @@ window.ArkismMemoryInsight = (ctx, tab) => {
 
   // ------------------------------------------------------------ 자주 나온 이름 detail
   function entityError(e) {
-    return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 이름을 고칠 수 없어요.", not_found: "이미 없어진 이름이에요." }[e?.message] || `처리하지 못했어요 (${e?.message})`;
+    return { revision_conflict: "그사이 다른 곳에서 바뀌었어요. 새로 불러왔어요.", access_denied: "이 계정은 이름을 고칠 수 없어요.", not_found: "이미 없어진 이름이에요." }[e?.message] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
   }
   // codes: plain sentences for this write's own error codes, ahead of entityError.
   async function editEntity(id, work, done, next, codes = {}) {

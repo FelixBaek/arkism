@@ -1,6 +1,7 @@
 // MCP·플러그인 (modules/toolViews.mjs): the list, details, switches, sign-in, reconnect and the add-server dialog.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+require("./keep.js"); // errorText: a failed request in plain words
 const { createDocument, house, flush } = require("./testdata/views-dom.js");
 const mod = import("./modules/toolViews.mjs");
 
@@ -327,9 +328,9 @@ test("login and broken callouts in the detail, and a plugin's contents, remove a
   btn(p, "제거").click(); btn(dialogs(s).at(-1), "제거").click(); await flush();
   answer = new Error("fail");
   btn(p, "제거").click(); btn(dialogs(s).at(-1), "제거").click();
-  await until(() => s.notices.some((x) => x === "요청하지 못했어요 (fail)."));
+  await until(() => s.notices.some((x) => x === "요청하지 못했어요. 다시 시도해 주세요. (fail)"));
   btn(p, "끄기").click(); btn(dialogs(s).at(-1), "끄기").click();
-  await until(() => s.notices.some((x) => x === "요청하지 못했어요: fail"));
+  await until(() => s.notices.some((x) => /요청하지 못했어요\. .*\(fail\)/.test(x)));
   // A plugin with a note and nothing read yet.
   s.v.toolDetail(tools().plugins[1]);
   const q = s.doc.querySelectorAll(".detail")[3];
@@ -550,7 +551,7 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   d4.querySelectorAll(".mcp-preset")[1].click();
   await d4.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} });
   assert.equal(s.calls.at(-1)[1].url, "https://cf.example/mcp");
-  for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요 \(boom\)/]]) {
+  for (const [f, re] of [["secret_detected", /키나 토큰처럼 보이는 값/], ["boom", /요청하지 못했어요\. .*\(boom\)/]]) {
     fail = f;
     s.v.openAddServer();
     const d3 = dialogs(s).at(-1);

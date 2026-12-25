@@ -125,7 +125,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     function footer(host) {
       const snap = snapshot();
       // an empty list already says 불러오는 중… itself, so the note would repeat it (#182)
-      if (!snap.loading || snap.items.length) host.append(el("p", "ov-wide-foot-note", snap.loading ? "불러오는 중…" : snap.error ? `불러오지 못했어요 (${snap.error}).` : snap.total == null ? `${num(snap.items.length)}개` : `${num(snap.items.length)} / ${num(snap.total)} · 전체에서 검색·정렬`));
+      if (!snap.loading || snap.items.length) host.append(el("p", "ov-wide-foot-note", snap.loading ? "불러오는 중…" : snap.error ? `불러오지 못했어요. ${globalThis.ArkismKeep.errorText(snap.error)}` : snap.total == null ? `${num(snap.items.length)}개` : `${num(snap.items.length)} / ${num(snap.total)} · 전체에서 검색·정렬`));
       if (snap.cursor || snap.error) { const b = button(snap.error ? "다시 시도" : "더 보기", "small", null, () => load(true)); b.disabled = snap.loading; host.append(b); }
     }
     d.addEventListener("close", () => { loads.cancel(); pages.reset(); });
@@ -182,7 +182,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
       if (!items.length) { msgs.replaceChildren(el("p", "ov-win-empty", st === "missing" ? "이 세션을 찾지 못했어요. 지워졌거나 보관 기간이 지났을 수 있어요." : { none: "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.", expired: "보관된 대화가 만료됐거나 지워졌어요.", unsupported: "이 형식의 대화는 아직 볼 수 없어요." }[st] || "보여 줄 대화가 없어요.")); return; }
       const at = mark ? items.findIndex((x) => x.text.includes(mark)) : -1, from2 = at >= 0 ? Math.max(0, at - 2) : 0;
       msgs.replaceChildren(...items.slice(from2, at >= 0 ? at + 3 : 4).map((m, i, all) => msgLine(m, mark, agent, all[i - 1])[0]));
-    }, (e) => msgs.replaceChildren(el("p", "ov-win-empty", /HTTP 404|not_found/.test(e?.message || "") ? "이 서버는 아직 대화 보기를 지원하지 않아요." : `대화를 불러오지 못했어요 (${e.message}).`)));
+    }, (e) => msgs.replaceChildren(el("p", "ov-win-empty", /HTTP 404|not_found/.test(e?.message || "") ? "이 서버는 아직 대화 보기를 지원하지 않아요." : `대화를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`)));
     return box;
   }
 
@@ -426,7 +426,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const left = soon ? Math.max(0, Math.ceil((soon - Date.now()) / (24 * HOUR))) : null;
     const savedBox = block("저장한 대화", el("p", "ov-sum-line", `${seenLine(ses)}, 메시지 ${num(msgSum(ses))}개, 토큰 ${num(tokSum(ses))}개를 저장했어요.`),
       barList([["기억·후보가 나온 대화", st.filter((x) => x.tone === "ok").length], ["아직 안 나온 대화", st.filter((x) => x.tone !== "ok").length]], Math.max(1, ses.length)), ...barsNote(ses));
-    const keptBox = block("원문 보관", ...(arc.err ? [el("p", "ov-win-empty", /HTTP 4(00|04)|not_found|invalid/.test(arc.err.message || "") ? "이 서버는 원문 보관 상태를 아직 알려 주지 않아요." : `보관 상태를 읽지 못했어요 (${arc.err.message}).`)]
+    const keptBox = block("원문 보관", ...(arc.err ? [el("p", "ov-win-empty", /HTTP 4(00|04)|not_found|invalid/.test(arc.err.message || "") ? "이 서버는 원문 보관 상태를 아직 알려 주지 않아요." : `보관 상태를 읽지 못했어요. ${globalThis.ArkismKeep.errorText(arc.err)}`)]
       : !arc.v ? [el("p", "ov-win-empty", "불러오는 중…")]
       : [cellRow([["보관 중", `${num(states.active || 0)}개`], ["만료됨", `${num(states.expired || 0)}개`], ["원문 없음", `${num((states.none || 0) + (states.unsupported || 0) + (arc.v.missing?.length || 0))}개`]]),
         el("p", "ov-sum-line", `원문은 저장 뒤 7일 동안만 보관돼요.${left == null ? "" : left ? ` 가장 먼저 지워지는 원문은 ${num(left)}일 남았어요.` : " 오늘 지워지는 원문이 있어요."}`)]));
@@ -542,7 +542,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     // invalid_request here means an older server without this decision (forget_both)
     const go2 = async (decision, extra = {}) => { act.querySelectorAll("button").forEach((b) => (b.disabled = true));
       try { await request(`/v1/maintenance_proposals/${encodeURIComponent(p.id)}/decide`, { method: "POST", body: JSON.stringify({ scope: state.scope, expected_revision: p.revision, decision, ...extra }) }); await reload(); done(); }
-      catch (er) { const error = er.message === "revision_conflict" ? "기억이 바뀌어 이 제안은 낡았어요." : er.message === "invalid_request" ? "서버가 아직 이 선택을 몰라요. 서버를 최신 판으로 올린 뒤 다시 해 주세요." : `처리하지 못했어요: ${er.message}`; st.textContent = error; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); return { error }; } };
+      catch (er) { const error = er.message === "revision_conflict" ? "기억이 바뀌어 이 제안은 낡았어요." : er.message === "invalid_request" ? "서버가 아직 이 선택을 몰라요. 서버를 최신 판으로 올린 뒤 다시 해 주세요." : `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(er)}`; st.textContent = error; act.querySelectorAll("button").forEach((b) => (b.disabled = false)); return { error }; } };
     // 지우기: either memory or both, with a reason; each removed memory keeps it in its history
     // an older server answers forget_both with invalid_request, so 둘 다 is left out there (the banner asks for an update)
     const pairTargets = [["forget_retire", "넘길 기억"], ["forget_keep", "남길 기억"], ["forget_both", "둘 다"]].filter(([v]) => v !== "forget_both" || !state.serverLacks?.has("forget_both"));
@@ -635,7 +635,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         for (const b of picks) b.classList.toggle("primary", b.dataset.choice === j.pick);
         advice.replaceChildren(el("strong", "", `AI 제안 · ${tr(CONFLICT_PICK[j.pick])}`), ...(j.reason ? [el("p", "", String(j.reason).slice(0, 200))] : [])); advice.hidden = false;
         st.textContent = ""; failed = false;
-      } catch (e) { st.textContent = e.code === "cancelled" ? "AI 제안을 취소했어요. 기억은 그대로예요." : `AI 제안을 받지 못했어요: ${e.message}`; }
+      } catch (e) { st.textContent = e.code === "cancelled" ? "AI 제안을 취소했어요. 기억은 그대로예요." : `AI 제안을 받지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; }
       finally { running = null; ai.textContent = tr(failed ? "다시 시도" : "AI 제안"); }
     });
     const drop = button("지우기", "small danger", null, () => DR().openAfter(act, { targets: [["keep_old", "새 후보"], ["drop", "둘 다"]], target: "keep_old",
@@ -766,7 +766,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         if (t.mark && t.next && t.pages < 10 && !t.items.some((m) => m.text.includes(t.mark))) { void readTalk(x, t.mark, true); return; }
       } catch (e) {
         if (talk !== t) return;
-        t.loading = false; t.error = /HTTP 404|not_found/.test(e?.message || "") && !t.items.length ? "이 서버는 아직 대화 보기를 지원하지 않아요." : `대화를 불러오지 못했어요 (${e.message}).`;
+        t.loading = false; t.error = /HTTP 404|not_found/.test(e?.message || "") && !t.items.length ? "이 서버는 아직 대화 보기를 지원하지 않아요." : `대화를 불러오지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
       }
       if (d.isConnected) paint();
     }
@@ -802,7 +802,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         Object.assign(f, { next: r.next_cursor || "", hidden: f.hidden + (r.hidden || 0), secrets: f.secrets + (r.secret_records || 0), loading: false });
       } catch (e) {
         if (find !== f) return;
-        f.loading = false; f.error = /HTTP 404/.test(e?.message || "") ? "이 서버는 아직 대화 찾기를 지원하지 않아요." : `찾지 못했어요 (${e.message}).`;
+        f.loading = false; f.error = /HTTP 404/.test(e?.message || "") ? "이 서버는 아직 대화 찾기를 지원하지 않아요." : `찾지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
       }
       if (d.isConnected) paint();
     }
@@ -839,7 +839,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
           if (h?.authority !== "data_only_untrusted") throw new Error("invalid_response");
           handoffs.set(x.id, h);
         }
-      } catch (e) { say(x.id, /HTTP 404|not_found/.test(e?.message || "") ? "넘길 내용을 찾지 못했어요. 서버를 최신 판으로 올리면 쓸 수 있어요." : `넘길 내용을 읽지 못했어요 (${e.message}).`); return; }
+      } catch (e) { say(x.id, /HTTP 404|not_found/.test(e?.message || "") ? "넘길 내용을 찾지 못했어요. 서버를 최신 판으로 올리면 쓸 수 있어요." : `넘길 내용을 읽지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); return; }
       const cmd = SL.continueCommand(target, h);
       if (!cmd) { say(x.id, "넘겨줄 작업 상태나 보관된 대화가 없어요."); return; }
       const what = h.work ? `저장된 작업 "${h.work.title || h.work.id}"` : "보관된 대화";
@@ -906,7 +906,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
           if (typeof r?.content !== "string") throw new Error("invalid_response");
           saveFile(r.filename || (format === "json" ? "arkism-session.json" : "arkism-session.md"), r.content, r.content_type || "text/plain");
           xp.note = r.truncated ? "다운로드를 시작했어요. 너무 길어 일부 대화는 잘렸어요." : "세션 다운로드를 시작했어요."; // a link click cannot tell whether the save went through
-        } catch (e) { xp.note = `내보내지 못했어요 (${e.message}).`; }
+        } catch (e) { xp.note = `내보내지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; }
         finally { xp.busy = false; if (d.isConnected) paint(); }
       };
       if (xp.id === x.id) st.textContent = xp.busy ? "내보내는 중…" : xp.note;
@@ -915,7 +915,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
       act.append(talk?.id === x.id ? button("대화 닫기", "small", null, closeTalk) : button("대화 보기", "primary small", "chat-text", () => readTalk(x)), md, js,
         button("세션 지우기", "small", "trash", () => askConfirm("이 세션을 지울까요?", "세션과 보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일은 그대로 남고, 이 대화를 출처로 둔 기억은 내용은 남고 출처 연결만 사라져요.", async () => {
           try { await request("/v1/usage/sessions/delete", { method: "POST", body: JSON.stringify({ scope: state.scope, ids: [x.id] }) }); await env.reloadSessions(); wideSessions(); }
-          catch (e) { st.textContent = /access_denied/.test(e?.message || "") ? "지울 권한이 없어요." : `지우지 못했어요: ${e.message}`; }
+          catch (e) { st.textContent = /access_denied/.test(e?.message || "") ? "지울 권한이 없어요." : `지우지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; }
         })));
       const cv = el("div", "ov-detail-sec"); cv.append(el("small", "", "대화"), act, st); box.append(cv);
       return box;
@@ -971,7 +971,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
           if (hit) { opened = hit.id; void readTalk(hit, quote.trim()); return; } // readTalk paints again with it open
           list.append(el("p", "ov-win-empty", "이 세션을 찾지 못했어요. 지워졌거나 보관 기간이 지났을 수 있어요."));
         }
-        if (!rows.length) list.append(el("p", "ov-win-empty", snap.loading || !snap.ready ? "불러오는 중…" : snap.error ? `불러오지 못했어요 (${snap.error}).` : "찾은 세션이 없어요."));
+        if (!rows.length) list.append(el("p", "ov-win-empty", snap.loading || !snap.ready ? "불러오는 중…" : snap.error ? `불러오지 못했어요. ${globalThis.ArkismKeep.errorText(snap.error)}` : "찾은 세션이 없어요."));
         const seen = agentsSeen();
         for (const x of rows) list.append(rowEl(x, seen));
         if (early) { if (rows.length) list.append(el("p", "ov-wide-foot-note", "최근 목록을 먼저 보여 줘요. 새 목록을 불러오는 중…")); }

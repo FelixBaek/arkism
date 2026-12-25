@@ -12,7 +12,7 @@
     connector_rate_limited: "서비스가 잠시 쉬라고 했어요. 조금 뒤 다시 해 주세요.", connector_provider_error: "서비스에서 읽지 못했어요. 설정을 확인해 주세요.",
     access_denied: "이 공간의 주인만 연결을 바꿀 수 있어요.", invalid_request: "설정 값을 확인해 주세요.",
   };
-  const errText = (code) => ERR[code] || `처리하지 못했어요 (${code}).`;
+  const errText = (code) => ERR[code] || `처리하지 못했어요. ${globalThis.ArkismKeep.errorText(code)}`;
   // One line of what the last run did, for the card.
   function statsLine(s) {
     const st = s || {};

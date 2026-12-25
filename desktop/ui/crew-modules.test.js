@@ -1,6 +1,7 @@
 // Workflow building blocks with no screen: node vocabulary, graph model, cron and run commands.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+require("./keep.js"); // errorText: a failed request in plain words
 
 const load = async () => {
   const { createCrewVocabulary } = await import("./modules/crewVocabulary.mjs");
@@ -180,7 +181,7 @@ test("run commands: start, resume from a past run, stop at a step, approve and s
   assert.equal(again.id, "r");
   fail = { test: () => true, message: "offline" };
   assert.equal(await ex.startRun(rec, ""), null);
-  assert.equal(notes.pop(), "실행하지 못했어요 (offline).");
+  assert.equal(notes.pop(), "실행하지 못했어요. 다시 시도해 주세요. (offline)");
   const run = { id: "r 1", revision: 4, crew_run: { status: "waiting", waiting: { node_id: "a" } } };
   fail = null;
   await ex.decide(run, true);
@@ -193,9 +194,9 @@ test("run commands: start, resume from a past run, stop at a step, approve and s
   assert.match(notes.pop(), /실행 상태가 바뀌었어요/);
   fail = { test: () => true, message: "down" };
   await ex.decide(run, true);
-  assert.equal(notes.pop(), "보내지 못했어요 (down).");
+  assert.equal(notes.pop(), "보내지 못했어요. 다시 시도해 주세요. (down)");
   await ex.stopRun(run);
-  assert.equal(notes.pop(), "멈추지 못했어요 (down).");
+  assert.equal(notes.pop(), "멈추지 못했어요. 다시 시도해 주세요. (down)");
   fail = null;
   await ex.stopRun(run);
   assert.equal(calls.at(-1).body.run.status, "stopped");

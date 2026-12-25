@@ -274,7 +274,7 @@ window.ArkismPages = (ctx) => {
       notice(okText);
       await reloadTools();
     } catch (e) {
-      notice(`보내지 못했어요 (${e.message}).`);
+      notice(`보내지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`);
     }
   }
   const pendingAgent = (id) => (state.data.tools?.requests || []).filter((q) => q.status === "pending" && q.kind === "agent" && q.agent === id).pop();

@@ -39,8 +39,8 @@ export function reachBody(scope, m, reach, project = "") {
   return { scope, expected_revision: m.revision, reach, ...(reach === "project" ? { reach_project: key } : {}) };
 }
 
-const failure = (e, denied) => e?.message === "conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요."
-  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요 (${e?.message}).`;
+const failure = (e, denied) => e?.message === "revision_conflict" ? "그새 바뀐 기억이에요. 다시 선택해 주세요."
+  : e?.message === "access_denied" || e?.message === "denied" ? denied : `바꾸지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
 
 /**
  * The two sections, or [] when this person cannot edit this memory.

@@ -197,14 +197,14 @@ test("결정 tab sums the server's decision counts per kind and reason over the 
   reply = { rows: [] };
   click(v.nodes["#controls"], "전체");
   for (let i = 0; i < 4; i++) await flush();
-  assert.match(text(v.table), /결정 수를 불러오지 못했어요 \(invalid_response\)/);
+  assert.match(text(v.table), /결정 수를 불러오지 못했어요\. .*\(invalid_response\)/);
 });
 
 test("errors: an old server is unsupported, others can retry, bad replies are invalid", async () => {
   const old = await open(mk({ fail: "HTTP 404" }));
   assert.match(text(old.table), /아직 사용량을 지원하지 않아요/);
   const bad = await open(mk({ fail: "boom" }));
-  assert.match(text(bad.table), /사용량을 불러오지 못했어요 \(boom\)/);
+  assert.match(text(bad.table), /사용량을 불러오지 못했어요\. .*\(boom\)/);
   click(bad.table, "다시 시도");
   const junk = await open(mk({ doc: { authority: "other" } }));
   assert.match(text(junk.table), /invalid_response/);

@@ -264,7 +264,7 @@ test("새 기억 확인 lists every candidate in full and clears the old ones th
   assert.equal(env.notices.at(-1), "정리할 후보가 없었어요.");
   stale.disabled = false; deps.reply = () => { throw new Error("forbidden"); };
   stale.click(); await dom.flush();
-  assert.equal(env.notices.at(-1), "정리하지 못했어요 (forbidden).");
+  assert.equal(env.notices.at(-1), "정리하지 못했어요. 다시 시도해 주세요. (forbidden)");
   assert.equal(stale.disabled, false);
   // no decide capability: no batch or stale buttons; empty list message
   state.caps = {}; api.renderMemories();

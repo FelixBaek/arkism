@@ -162,7 +162,7 @@ test("models: test a connection, switch, add, remove, rename and filter", async 
   label(main(), "gpt-5 켜기").click(); await settle();
   assert.equal(v.calls.at(-1)[1].enabled, false);
   v.fail["/v1/providers/models"] = "odd"; label(main(), "gpt-5 켜기").click(); await settle();
-  assert.equal(v.notes.at(-1), "처리하지 못했어요 (odd).");
+  assert.equal(v.notes.at(-1), "처리하지 못했어요. 다시 시도해 주세요. (odd)");
   delete v.fail["/v1/providers/models"];
   // models come from 새로고침 only: no hand-typed 모델 추가
   assert.equal(main().all((x) => x.tagName === "BUTTON" && x.textContent === "모델 추가").length, 0);
