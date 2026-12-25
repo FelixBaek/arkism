@@ -486,6 +486,35 @@ func TestShippedEntrypointStartsAgainWithANewWorkerToken(t *testing.T) {
 	}
 }
 
+// The API, the worker and the remote MCP share the network of another container. When that one ends, only lo is
+// left in here: the health check says so, and the server ends so that compose starts it again in the new network.
+func TestShippedEntrypointNoticesThatItIsCutOff(t *testing.T) {
+	network := func(state string) string {
+		return `case "$1" in /sys/class/net/*) echo ` + state + ` ;; *) exec /bin/cat "$@" ;; esac`
+	}
+	programs := map[string]string{
+		"cat": network("down"), "curl": "exit 0", "arkism": "exec /bin/sleep 30",
+		"memoryd": `case " $* " in *" -listen "* | *" -worker "*) exec /bin/sleep 30 ;; esac`,
+	}
+	for _, action := range []string{"api", "worker", "mcp"} {
+		started := time.Now()
+		out, err := entrypointWith(t, programs, action)
+		if err == nil || !strings.Contains(out, "the embed service has a new network") || time.Since(started) > 20*time.Second {
+			t.Errorf("%s ran on where nobody can reach it: %v %s", action, err, out)
+		}
+	}
+	if out, err := entrypointWith(t, programs, "health"); err == nil {
+		t.Error("healthy although nobody can reach it", out)
+	}
+	if devices, err := filepath.Glob("/sys/class/net/*"); err != nil || len(devices) < 2 {
+		t.Skip("this computer has no network device but lo")
+	}
+	programs["cat"] = network("up")
+	if out, err := entrypointWith(t, programs, "health"); err != nil {
+		t.Error(err, out)
+	}
+}
+
 func TestKeepExpiresTheOldestFreshBundlesBeyondTheCount(t *testing.T) {
 	const now = 1791158400
 	root := privateDir(t, filepath.Join(t.TempDir(), "managed"))

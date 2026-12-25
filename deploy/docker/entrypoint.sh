@@ -111,10 +111,20 @@ tokens() { # A token lasts at most 90 days. One caller at a time: setup, api and
 		done
 	) 9> "$SECRETS/tokens.lock" || echo "WARNING: the tokens were not looked after" >&2
 }
-stop_on_new_token() { # memoryd reads the worker token once, so a new one needs a new start: compose restarts the container
-	used=$(cat "$SECRETS/worker.token")
+online() { # false when nothing but lo is left: the container whose network this one shares (embed) has ended
+	for i in /sys/class/net/*/operstate; do
+		case $i in */lo/*) ;; *) [ "$(cat "$i" 2> /dev/null)" = down ] || return 0 ;; esac
+	done
+	return 1
+}
+watch() { # watch [FILE]: end this container when the file or the network it started with was replaced. Compose starts it again.
+	used=$(cat "$@" /dev/null)
 	while sleep 20 && kill -0 $$ 2> /dev/null; do
-		[ "$(cat "$SECRETS/worker.token")" = "$used" ] || { echo "the worker token is new: starting again with it" >&2; kill $$; break; }
+		if [ "$(cat "$@" /dev/null)" != "$used" ]; then why="the worker token is new"
+		# Docker does not try again when the other container is not running yet: give it time to be back.
+		elif ! online && sleep 10 && ! online; then why="the embed service has a new network"
+		else continue; fi
+		echo "$why: starting again with it" >&2; kill $$; break
 	done &
 }
 wait_db() {
@@ -179,7 +189,7 @@ api)
 		echo "$want" > "$SECRETS/embedder"
 	fi
 	tokens
-	stop_on_new_token
+	watch "$SECRETS/worker.token" # memoryd reads it once
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
 		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" MEMORY_PRIVACY_NO_AGENT_RUNTIME=true \
@@ -187,7 +197,7 @@ api)
 	;;
 worker)
 	wait_db
-	stop_on_new_token
+	watch "$SECRETS/worker.token" # memoryd reads it once
 	MEMORY_STORE=postgres MEMORY_DATABASE_URL="$(url arkism_app "$(cat "$SECRETS/app.pass")")" \
 		MEMORY_SESSION_ARCHIVE_KEY="$(cat "$SECRETS/archive.key")" MEMORY_BLOB_DIRECTORY=/var/lib/arkism/blobs \
 		MEMORY_WORKER_TOKEN="$(tr -d '\n' < "$SECRETS/worker.token")" exec memoryd -worker
@@ -222,6 +232,7 @@ memoryd)
 	;;
 mcp)
 	[ -s "$SECRETS/mcp.token" ] || secret mcp.token > /dev/null
+	watch
 	ARKISM_URL=${ARKISM_URL:-http://api:8091} ARKISM_TOKEN_FILE="$SECRETS/agent.token" ARKISM_MCP_HTTP_TOKEN_FILE="$SECRETS/mcp.token" \
 		ARKISM_WORKSPACE="$WORKSPACE" ARKISM_PROJECT="$PROJECT" ARKISM_USER=${ARKISM_USER:-management:owner} \
 		exec arkism skill-router --http "${ARKISM_MCP_LISTEN:-0.0.0.0:8787}"
@@ -244,6 +255,7 @@ retention)
 	exec memoryd "$@"
 	;;
 health)
+	online || { echo "cut off: the container whose network this one shares has ended" >&2; exit 1; }
 	exec curl -fsS -o /dev/null http://127.0.0.1:8091/healthz
 	;;
 *)
