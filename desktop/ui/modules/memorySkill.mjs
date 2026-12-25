@@ -1,15 +1,39 @@
 // @ts-check
-// 스킬로 만들기 on an approved memory: a person turns it, with other memories if they like, into a skill draft.
-// The SKILL.md comes from one fixed template (no model call) and lands as a candidate on 스킬 › 검토·승인.
+// 스킬로 만들기 on an approved memory: a person turns it, with other memories if they like, into a skill.
+// The SKILL.md comes from one fixed template (no model call). Saving is the person's approval: a new skill is in
+// use at once, and a new text for a skill already in use waits on 스킬 › 검토·승인.
 const MEMORIES_MAX = 16, FOUND = 8;
 const lines = (text) => String(text || "").split("\n").map((s) => s.trim()).filter(Boolean);
 const oneLine = (text) => lines(text).join(" ");
 
-/** The first words of a memory, short enough for a name. */
+const NAME_MAX = 40;
+const phrases = (text) => oneLine(text).split(/(?<=[.!?])\s+|[,;:]\s+|[。、，；：！？]\s*/).map((s) => s.replace(/[\s.!?]+$/, "")).filter(Boolean);
+
+/** A name from the first phrase of a memory: whole, or cut after a whole word. */
 export function nameFrom(text) {
-  const words = oneLine(text), cut = words.slice(0, 40);
-  return words.length <= 40 ? words.replace(/[.。]$/, "") : cut.slice(0, cut.lastIndexOf(" ") > 10 ? cut.lastIndexOf(" ") : 40);
+  const first = phrases(text)[0] || "";
+  if (first.length <= NAME_MAX) return first;
+  const cut = first.slice(0, NAME_MAX + 1), end = cut.lastIndexOf(" ");
+  return end > 0 ? cut.slice(0, end) : first.slice(0, NAME_MAX);
 }
+
+// Endings of verbs that look like the topic marker 은/는 ("하는", "같은"): no topic is read from those.
+const NOT_TOPIC = /[하되쓰보오가주나지리키치이있없읽맞]는$|[같많좋받작높낮맞짧늦찾남넣놓않]은$/;
+
+/** When to use it, in the memory's own words: the condition it names, or what it is about. "" when it says neither. */
+export function whenFrom(text) {
+  for (const phrase of phrases(text)) {
+    const ko = phrase.match(/^(.*\S\s*(?:때|전에|후에|뒤에|경우|경우에)|.*(?:하|되|으|려)면)(?:는|마다|마다는)?(?=\s|$)/);
+    if (ko && ko[1].includes(" ")) return ko[1];
+    const en = phrase.match(/\b(?:when|whenever|before|after|while|if)\s+\S.*$/i);
+    if (en) return en[0][0].toUpperCase() + en[0].slice(1);
+  }
+  const words = (phrases(text)[0] || "").split(" "), at = words.findIndex((w) => /[가-힣A-Za-z0-9)][은는]$/.test(w));
+  return at >= 1 && at <= 4 && !NOT_TOPIC.test(words[at]) ? `${words.slice(0, at + 1).join(" ").slice(0, -1)} 관련 일을 할 때` : "";
+}
+
+/** The skill's id, from its name: another name is another skill. */
+export const skillId = (name) => `from-memory/${oneLine(name).normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 60).replace(/^-+|-+$/g, "")}`;
 
 /** What the person typed as SKILL.md. tr gives the fixed headings in the app's language. */
 export function skillText(form, tr) {
@@ -35,7 +59,7 @@ export function importBody(scope, id, form, memories, tr) {
 /**
  * { open, box }: the button for the memory's actions and the place its form opens in, or null when this
  * person cannot make a skill of this memory. The server takes people only, and memories of one space.
- * deps: el, raw, button, request, state, tr, openSkillDraft.
+ * deps: el, raw, button, request, state, tr, openSavedSkill.
  */
 export function memorySkill(m, deps) {
   const agent = deps.state.scope.agent_id || "";
@@ -46,21 +70,22 @@ export function memorySkill(m, deps) {
   const close = () => { open.hidden = false; box.replaceChildren(); };
 
   function form() {
-    const id = `from-memory/${crypto.randomUUID().slice(0, 13)}`; // one per form, so a retry lands on the same skill
     const chosen = [m], root = deps.el("form", "mem-skill"), status = deps.el("p", "meta"); status.setAttribute("role", "status");
-    const field = (label, tag, value, max) => {
+    const field = (label, tag, value, max, rows = 0, hint = "") => {
       const wrap = deps.el("label", "field", label), input = deps.el(tag);
       if (tag === "input") input.type = "text";
+      if (rows) input.rows = rows;
+      if (hint) input.placeholder = hint;
       input.value = value; input.maxLength = max; input.addEventListener("input", preview);
       wrap.append(input); return { wrap, input };
     };
     const name = field("이름", "input", nameFrom(m.text), 100);
-    const use = field("언제 쓰나요", "textarea", deps.tr("아래 할 일이 필요할 때"), 2000);
-    const avoid = field("쓰지 않을 때", "textarea", deps.tr("관련 없는 일을 할 때"), 2000);
-    const steps = field("할 일 (한 줄에 하나)", "textarea", oneLine(m.text), 12000);
-    use.input.rows = avoid.input.rows = 2; steps.input.rows = 5;
+    const use = field("언제 쓰나요", "textarea", whenFrom(m.text), 2000, 2, "예: 배포하기 전에");
+    const avoid = field("쓰지 않을 때", "textarea", "", 2000, 1, "예: 문서만 고칠 때 (비워도 돼요)");
+    const steps = field("할 일 (한 줄에 하나)", "textarea", oneLine(m.text), 12000, 4);
     const typed = () => ({ name: name.input.value, use: use.input.value, avoid: avoid.input.value, steps: steps.input.value });
     const full = deps.el("details", ""), text = deps.raw(deps.el("pre", "mono", ""));
+    full.open = true; // saving approves this text, so it is in sight
     full.append(deps.el("summary", "", "SKILL.md 미리 보기"), text);
     function preview() { text.textContent = skillText(typed(), deps.tr); }
 
@@ -99,17 +124,24 @@ export function memorySkill(m, deps) {
     row.append(search, deps.button("찾기", "small", null, () => look()));
     more.append(row, found, added);
 
-    const save = deps.button("후보로 저장", "primary small", null, async () => {
-      const now = typed();
-      if (!oneLine(now.name) || !lines(now.use).length || !lines(now.steps).length) { status.textContent = "이름, 언제 쓰나요, 할 일을 적어 주세요."; return; }
+    const ask = (text, at) => { status.textContent = text; at.input.focus?.(); };
+    const save = deps.button("스킬로 저장", "primary small", null, async () => {
+      const now = typed(), id = skillId(now.name);
+      if (id === skillId("")) return ask("이름을 적어 주세요.", name);
+      if (!lines(now.use).length) return ask("언제 쓰는 스킬인지 적어 주세요. 에이전트가 이 말을 보고 골라요.", use);
+      if (!lines(now.steps).length) return ask("할 일을 적어 주세요.", steps);
       save.disabled = true; status.textContent = "저장하는 중…";
       try {
         const made = await deps.request("/v1/skills/import", { method: "POST", body: JSON.stringify(importBody(deps.state.scope, id, now, chosen, deps.tr)) });
-        const actions = deps.el("div", "d-buttons"), done = deps.el("div", "mem-skill");
-        actions.append(deps.button("검토하러 가기", "primary small", null, () => deps.openSkillDraft({ id: made.skill?.id || id, name: oneLine(now.name) })), deps.button("닫기", "ghost small", null, close));
-        const said = deps.el("p", "", "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요."); said.setAttribute("role", "status");
-        done.append(said, actions); box.replaceChildren(done);
-      } catch (e) { status.textContent = `저장하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`; save.disabled = false; }
+        const active = made.record?.status === "active", saved = { id: made.skill?.id || id, name: oneLine(now.name), active };
+        const links = deps.el("div", "d-buttons"), done = deps.el("div", "mem-skill");
+        links.append(deps.button(active ? "이 스킬 보기" : "검토하러 가기", "primary small", null, () => deps.openSavedSkill(saved)), deps.button("닫기", "ghost small", null, close));
+        const said = deps.el("p", "", active ? "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요." : "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요."); said.setAttribute("role", "status");
+        done.append(said, links); box.replaceChildren(done);
+      } catch (e) {
+        save.disabled = false; status.textContent = `저장하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`;
+        if ((e?.code || e?.message) === "skill_id_taken") name.input.focus?.();
+      }
     });
     const actions = deps.el("div", "d-buttons");
     actions.append(save, deps.button("취소", "ghost small", null, close));

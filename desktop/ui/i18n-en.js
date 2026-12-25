@@ -7865,18 +7865,27 @@ Object.assign(window.ArkismI18nEN.strings, {
   "할 일을 모두 지켰어요": "Every step was followed",
   "결과를 할 일과 하나씩 비교해요": "Compare the result with each step",
   "스킬로 만들기": "Make a skill",
-  "아래 할 일이 필요할 때": "When the steps below are needed",
-  "관련 없는 일을 할 때": "For unrelated work",
   "할 일 (한 줄에 하나)": "Steps (one per line)",
   "SKILL.md 미리 보기": "Preview SKILL.md",
   "다른 기억도 넣기": "Add other memories",
   "넣을 기억 찾기": "Find memories to add",
   "넣기": "Add",
   "후보로 저장": "Save as a draft",
-  "이름, 언제 쓰나요, 할 일을 적어 주세요.": "Fill in the name, when to use it, and the steps.",
   "저장하는 중…": "Saving…",
   "검토하러 가기": "Go to review",
-  "스킬 후보를 만들었어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "The skill draft is ready. Agents do not use it until you approve it.",
   "지금 쓰는 기억만 넣을 수 있어요. 바뀐 기억을 빼 주세요.": "Only memories in use can be added. Take out the one that changed." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "기억은 {0}개까지 넣을 수 있어요.": "You can add up to {0} memories." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "스킬로 저장": "Save as a skill",
+  "예: 배포하기 전에": "e.g. before a deployment",
+  "예: 문서만 고칠 때 (비워도 돼요)": "e.g. when only editing docs (optional)",
+  "언제 쓰는 스킬인지 적어 주세요. 에이전트가 이 말을 보고 골라요.": "Say when to use this skill. Agents pick it by these words.",
+  "할 일을 적어 주세요.": "Enter the steps.",
+  "스킬로 저장했어요. 이제 에이전트가 쓸 수 있어요.": "Saved as a skill. Agents can use it now.",
+  "이미 있는 스킬의 새 버전 후보로 저장했어요. 승인하기 전에는 에이전트가 쓰지 않아요.": "Saved as a new version draft of an existing skill. Agents do not use it until you approve it.",
+  "다른 공간에 같은 이름의 스킬이 있어요. 이름을 바꿔 주세요.": "Another space already has a skill with this name. Choose another name." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "이 스킬 보기": "View this skill" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0} 관련 일을 할 때": "For work on {0}" });

@@ -2226,7 +2226,7 @@ export function startApp() {
     get memStat() { return memStat; },
     get memUse() { return memUse; },
     get notice() { return notice; },
-    get openSkillDraft() { return openSkillDraft; },
+    get openSavedSkill() { return openSavedSkill; },
     get originals() { return originals; },
     get originOf() { return originOf; },
     get overlapReview() { return overlapReview; },
@@ -2399,14 +2399,20 @@ export function startApp() {
   }
   const isPicked = (n) => n.matches(".selected, .active, .on, [aria-selected=true], [aria-current], [aria-pressed=true], [aria-expanded=true]");
   const models = window.ArkismModels({ state, el, icon, button, go, render, request: appApi.request, query: appApi.query, notice, agentLogo, ago });
-  // a skill draft just made from memories: 검토·승인 opens at once, the skill list catches up behind it
-  const openSkillDraft = async (draft) => {
-    const generation = state.connection.generation;
-    go("skills"); skillViews.openSkillPage({ kind: "improve", step: 2, ...draft });
+  // a skill just saved from memories: its own page when it is in use, 검토·승인 when it waits; the skill list catches up behind it
+  const openSavedSkill = async ({ id, name, active }) => {
+    const generation = state.connection.generation, here = () => generation === state.connection.generation && state.view === "skills";
+    go("skills");
+    if (!active) skillViews.openSkillPage({ kind: "improve", step: 2, id, name });
     try {
-      const rows = await collectionPaging.read("skills", true);
-      if (generation === state.connection.generation) { state.data.skills = rows; await catalogQuery.refreshVisible(); }
-    } catch (_) { /* the next refresh reads the list again */ }
+      state.data.skills = await collectionPaging.read("skills", true);
+      await catalogQuery.refreshVisible();
+      if (!active || !here()) return;
+      const found = await appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, q: name, state: "all", limit: 50 }) });
+      const row = [...(found.items || []), ...state.data.skills].find((s) => s.id === id);
+      if (!row || !here()) return;
+      state.selected = `skill:${id}`; catalogQuery.pin(state.selected, row); render(); renderDetail();
+    } catch (_) { /* the skill list stays open; the next refresh reads it again */ }
   };
   const openMemory = (id) => { state.menu = "memory"; go("memories", "active"); state.selected = id; renderDetail(); }; // one memory's detail (its 바뀐 이력 too)
   const usage = window.ArkismUsage({ state, $, el, button, segment, render, request: appApi.request, query: appApi.query, agentLogo, AGENTS, ago, go, detailShell,
