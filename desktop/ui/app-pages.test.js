@@ -488,6 +488,10 @@ test("카테고리: draft edits, the save bar, order and delete", async () => {
   kind.value = "path"; app.dom.fire(kind, "change"); await app.settle();
   const val = side().querySelector('[aria-label="규칙 값"]');
   val.value = "release"; app.dom.fire(val, "change"); await app.settle();
+  // another page in between: nothing typed is lost, and the bar still says that it is not saved
+  await settings("general"); await settings("categories");
+  assert.match(text(app.$("#table")), /저장하지 않은 변경/);
+  assert.deepEqual([side().querySelector('[aria-label="카테고리 이름"]').value, side().querySelector('[aria-label="규칙 값"]').value], ["릴리스", "release"]);
   await press("조건 추가");
   await press("조건 지우기");
   await press("위로");

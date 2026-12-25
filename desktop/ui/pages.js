@@ -1569,7 +1569,7 @@ window.ArkismPages = (ctx) => {
     state.settingsTab = SETTINGS_WAS[state.settingsTab] || state.settingsTab;
     if (!SETTINGS_TABS[state.settingsTab]) state.settingsTab = "general";
     const tab = state.settingsTab;
-    if (shownTab !== tab) { draft = null; open = null; kitCard = null; shownTab = tab; }
+    if (shownTab !== tab) { kitCard = null; shownTab = tab; } // a category draft stays until 저장 or 취소
     $("#controls").replaceChildren();
     sideParts = []; headParts = [];
     const kit = { side: toSide, head: toHead, sideSec, kvRow, sideNote, group, line, sw, more, spaceJob };
