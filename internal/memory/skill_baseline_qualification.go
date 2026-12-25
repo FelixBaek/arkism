@@ -7,7 +7,7 @@ const baselineQualificationKind = "measured_baseline_qualification"
 // The comparison recorder already verified all paired cases, their fixed plan,
 // hashes and scope. Score the baseline independently of the candidate.
 func recordBaselineQualification(ctx context.Context, tx Tx, in RecordSkillComparisonInput, base Record, plan *SkillComparisonPlan, measured SkillComparisonReport, paired Record, ref, run Ref) error {
-	if base.Status != "active" || base.Kind != importedSkillBaselineKind || base.ID != in.Result.BaselineID || base.Revision != in.Result.BaselineRevision || base.CreatedBy == paired.CreatedBy || base.ApprovedBy == paired.CreatedBy {
+	if base.Status != "active" || !personSkillKind(base.Kind) || base.ID != in.Result.BaselineID || base.Revision != in.Result.BaselineRevision || base.CreatedBy == paired.CreatedBy || base.ApprovedBy == paired.CreatedBy {
 		return ErrConflict
 	}
 	if err := tx.Replace(ctx, colSkillVersions, base, base.Revision); err != nil {

@@ -24,7 +24,6 @@ func TestPostgresSkillFromMemories(t *testing.T) {
 }
 
 func checkSkillFromMemories(t *testing.T, f *fixture) {
-	t.Helper()
 	first, second := f.activeMemory("run the release step"), f.activeMemory("tag after the release step")
 	in := memorySkillInput(first, second)
 	raw, _ := json.Marshal(in)
@@ -37,8 +36,8 @@ func checkSkillFromMemories(t *testing.T, f *fixture) {
 		t.Fatal(w.Code, w.Body.String(), e)
 	}
 	v := got.Record
-	if v.Status != "candidate" || v.ApprovedBy != "" || got.Skill.ActiveVersion != "" || v.Kind != memorySkillKind || len(v.Relations) != 2 || len(v.Sources) != 2 {
-		t.Fatalf("draft = %+v, skill = %+v", v, got.Skill)
+	if v.Status != statusActive || v.ApprovedBy != "human-1" || got.Skill.ActiveVersion != v.ID || v.Kind != memorySkillKind || len(v.Relations) != 2 || len(v.Sources) != 2 {
+		t.Fatalf("version = %+v, skill = %+v", v, got.Skill)
 	}
 	source, e := f.svc.Get(testCtx, f.human, "sources", scopeA, v.Sources[0].SourceID)
 	if e != nil || len(source.Relations) != 2 || len(source.Sources) != 2 {
@@ -48,23 +47,16 @@ func checkSkillFromMemories(t *testing.T, f *fixture) {
 	if again, e := f.svc.ImportSkill(testCtx, f.human, in); e != nil || !again.Reused || again.Record.ID != v.ID {
 		t.Fatal("retry in another order", e)
 	}
-	drafts, e := f.svc.ListSkillDrafts(testCtx, f.human, scopeA)
-	if e != nil || len(drafts.Items) != 1 || drafts.Items[0].ID != v.ID {
-		t.Fatal("review queue", drafts, e)
+	routed := func() bool {
+		t.Helper()
+		out, e := f.svc.RouteSkills(testCtx, f.human, SearchInput{Scope: scopeA, Query: in.SkillID, Limit: 5})
+		if e != nil {
+			t.Fatal("route", e)
+		}
+		return out.SelectedID == v.ID
 	}
-	resolved, e := f.svc.ResolveSkills(testCtx, f.human, SkillResolveInput{Scope: scopeA, Refs: []string{in.SkillID + "@1"}})
-	if e != nil || len(resolved.Items) != 1 || resolved.Items[0].Instructions != in.Content {
-		t.Fatal("a person cannot open the draft", resolved, e)
-	}
-
-	// The existing path: an independent check, a person's approval, then apply.
-	passed := true
-	target := Ref{Collection: colSkillVersions, ID: v.ID, Revision: v.Revision}
-	ev := f.create(f.human2, "evaluations", CreateInput{Scope: scopeA, Text: "independent check", Sources: refs(f.source()), Target: &target, Evaluation: &Evaluation{EvalType: "user_rating", Passed: &passed}})
-	approved := f.transition(f.human, colSkillVersions, v.ID, ChangeInput{Scope: scopeA, ExpectedRevision: v.Revision, Status: "approved", ValidationID: ev.ID})
-	parent, e := f.svc.ApplySkill(testCtx, f.human, in.SkillID, ChangeInput{Scope: scopeA, ExpectedRevision: got.Skill.Revision, VersionID: approved.ID}, false)
-	if e != nil || parent.ActiveVersion != v.ID {
-		t.Fatal("apply", e)
+	if !routed() {
+		t.Fatal("a new skill is not offered at once")
 	}
 	// A later change of a memory does not stop the skill a person approved.
 	f.transition(f.human, colMemories, second.ID, ChangeInput{Scope: scopeA, ExpectedRevision: second.Revision, Status: "expired"})
@@ -75,12 +67,18 @@ func checkSkillFromMemories(t *testing.T, f *fixture) {
 	if e != nil {
 		t.Fatal("applied skill stopped", e)
 	}
+	if !routed() {
+		t.Fatal("skill no longer offered after an edit of its memory")
+	}
 	// Erasing one does, and it reaches the copied text.
 	if e = f.svc.Delete(testCtx, f.human, colMemories, first.ID, ChangeInput{Scope: scopeA, ExpectedRevision: first.Revision}); e != nil {
 		t.Fatal("delete", e)
 	}
 	if e = checkActiveSkill(testCtx, f.svc.Repo, active); e == nil {
 		t.Fatal("skill still served after its memory was deleted")
+	}
+	if routed() {
+		t.Fatal("skill still offered after its memory was deleted")
 	}
 	worker := erasureWorker(f)
 	for i := 0; i < 20; i++ {
@@ -96,18 +94,22 @@ func checkSkillFromMemories(t *testing.T, f *fixture) {
 	}
 }
 
-func TestSkillFromMemoriesNeverActivates(t *testing.T) {
+func TestSkillFromMemoriesSecondVersionWaits(t *testing.T) {
 	f := newFixture(t)
 	first := f.activeMemory("run the release step")
 	in := memorySkillInput(first)
-	if _, e := f.svc.ImportSkill(testCtx, f.human, in); e != nil {
+	base, e := f.svc.ImportSkill(testCtx, f.human, in)
+	if e != nil {
 		t.Fatal(e)
 	}
-	// The skill exists with no active version; a second draft must not become it.
 	in.Content += "\nMore."
 	got, e := f.svc.ImportSkill(testCtx, f.human, in)
-	if e != nil || got.Record.Status != "candidate" || got.Skill.ActiveVersion != "" || got.Version != 2 {
+	if e != nil || got.Record.Status != "candidate" || got.Record.ApprovedBy != "" || got.Record.BaseVersion != base.Record.ID || got.Skill.ActiveVersion != base.Record.ID || got.Version != 2 {
 		t.Fatal(got, e)
+	}
+	drafts, e := f.svc.ListSkillDrafts(testCtx, f.human, scopeA)
+	if e != nil || len(drafts.Items) != 1 || drafts.Items[0].ID != got.Record.ID {
+		t.Fatal("review queue", drafts, e)
 	}
 	// An outdated memory marks the waiting draft and blocks its approval.
 	if _, e = f.svc.Supersede(testCtx, f.human, first.ID, SupersedeInput{Scope: scopeA, ExpectedRevision: first.Revision, Reason: "replace", NewContent: "run the new release step", Sources: refs(f.source())}); e != nil {

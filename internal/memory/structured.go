@@ -175,7 +175,7 @@ func checkActiveSkill(ctx context.Context, tx Tx, r Record) error {
 	if e = checkRelations(ctx, tx, r); e != nil {
 		return e
 	}
-	if r.ComparisonPlan == nil && r.Kind == importedSkillBaselineKind && r.Revision == 1 && r.ValidationID == "" && r.ApprovedBy != "" && r.CreatedByType == roleHuman && validAnalysis(r.Analysis) {
+	if r.ComparisonPlan == nil && personSkillKind(r.Kind) && r.Revision == 1 && r.ValidationID == "" && r.ApprovedBy != "" && r.CreatedByType == roleHuman && validAnalysis(r.Analysis) {
 		return nil
 	}
 	// A version the dream promoted from repeated lessons runs before any trial; undo takes it back.

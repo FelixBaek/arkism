@@ -2075,7 +2075,7 @@ func revalidateImportedBaseline(ctx context.Context, tx Tx, d Decision, skill, t
 }
 
 func eligibleImportedBaseline(skill, r, target Record) bool {
-	return live(skill) && live(r) && r.Revision == target.Revision && r.Kind == importedSkillBaselineKind &&
+	return live(skill) && live(r) && r.Revision == target.Revision && personSkillKind(r.Kind) &&
 		r.CreatedByType == roleHuman && r.ApprovedBy != "" && r.ValidationID == "" && r.ComparisonPlan == nil &&
 		!unavailableSkillVersion(r, skill.ID) && validAnalysis(r.Analysis)
 }

@@ -501,7 +501,7 @@ func comparisonWriteTargets(auth func(string, string, string) error, actor Decis
 	prefix := "comparison-" + ContentHash(structuredText(in.Scope)+"\n"+actor.PrincipalID+"\n"+actor.Role+"\n"+eventID)
 	out := RecordSkillComparisonResult{SourceID: prefix + "-source", Runs: []Ref{{Collection: "agent_runs", ID: prefix + "-baseline", Revision: 1}, {Collection: "agent_runs", ID: prefix + "-candidate", Revision: 1}}, Evaluation: Ref{Collection: "evaluations", ID: prefix + "-evaluation", Revision: 1}, Authority: AuthorityDataOnly}
 	if in.QualifyBaseline {
-		if baseline.ID == candidate.ID || baseline.Kind != importedSkillBaselineKind || baseline.CreatedBy == actor.PrincipalID || baseline.ApprovedBy == actor.PrincipalID {
+		if baseline.ID == candidate.ID || !personSkillKind(baseline.Kind) || baseline.CreatedBy == actor.PrincipalID || baseline.ApprovedBy == actor.PrincipalID {
 			return RecordSkillComparisonResult{}, "", ErrDenied
 		}
 		ref := Ref{Collection: "evaluations", ID: prefix + "-baseline-qualification", Revision: 1}
