@@ -2217,7 +2217,6 @@
  "설정 파일 경로 복사": "Salin path file konfigurasi",
  "AI가 고쳐서 올리기": "Perbaiki dan unggah dengan AI",
  "고쳐서 올리기": "Perbaiki dan unggah",
- "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Tiap langkah memakan waktu sekitar 1 menit. Setelah selesai, buka ulang agen agar tersambung kembali.",
  "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.": "Tekan ‘Hubungkan ulang’, atau buka /mcp di agen pada server lalu masuk lagi. Hasilnya tampil di sini dalam 1 menit.",
  "이미지 프롬프트": "Prompt gambar",
  "자체 업데이트": "pembaruan mandiri",
@@ -6340,7 +6339,13 @@
  "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Setelah diperbaiki, tekan ‘Hubungkan ulang’ untuk langsung mengecek lagi.",
  "연결되지 않아 도구 목록을 읽지 못했어요.": "Tidak terhubung, jadi daftar alatnya tidak bisa dibaca.",
  "이 서버는 도구를 제공하지 않아요.": "Server ini tidak menyediakan alat.",
- "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code tidak dapat terhubung ke alamat ini. Periksa alamatnya, atau tekan ‘Hubungkan ulang’ untuk login lagi."
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code tidak dapat terhubung ke alamat ini. Periksa alamatnya, atau tekan ‘Hubungkan ulang’ untuk login lagi.",
+ "· 다시 연결 중": "· Sedang dihubungkan ulang",
+ "이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.": "Server ini belum bisa melakukannya. Perbarui server ke versi terbaru.",
+ "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Perlu sekitar 1 menit. Server menyelesaikannya meski jendela ini ditutup. Setelah selesai, buka ulang agen agar tersambung kembali.",
+ "서버에 부탁하는 중…": "Sedang meminta ke server…",
+ "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Server sedang memasangnya lagi. Perlu sekitar 1 menit…",
+ "다시 넣었지만 아직 연결되지 않아요.": "Sudah dipasang lagi, tetapi masih belum tersambung."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -6841,8 +6846,6 @@
  "{0}건 모두 고쳐서 올렸어요.": "Semua {0} sudah diperbaiki dan diunggah.",
  "다시 연결 · {0}": "Hubungkan ulang · {0}",
  "{0} 설정에서 {1} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.": "{1} dilepas dari pengaturan {0} lalu dipasang lagi. Isi pengaturan tidak berubah.",
- "{0}에서 빼는 중…": "Sedang dilepas dari {0}…",
- "{0}에 다시 넣는 중…": "Sedang dipasang lagi ke {0}…",
  "다시 연결했어요. {0} 창을 새로 열면 바로 써요.": "Sudah terhubung ulang. Buka {0} yang baru agar langsung bisa dipakai.",
  "다시 연결하지 못했어요: {0}": "Tidak bisa menghubungkan ulang: {0}",
  "{0} 업데이트를 요청했어요. {1}에서 설치하면 버전이 바뀌어요.": "Permintaan pembaruan {0} sudah dikirim. Versi akan berubah setelah dipasang di {1}.",
@@ -7576,7 +7579,8 @@
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} kali dipakai dalam 60 hari · dibaca di {1} tempat",
  "사용 기록 없음 · {0}곳에서 읽음": "Tidak ada riwayat pemakaian · dibaca di {0} tempat",
  "{0}곳에서 읽음": "Dibaca di {0} tempat",
- "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Program ‘{0}’ tidak ditemukan. Jika sudah terpasang, tulis jalur lengkapnya di pengaturan MCP."
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Program ‘{0}’ tidak ditemukan. Jika sudah terpasang, tulis jalur lengkapnya di pengaturan MCP.",
+ "{0} 다시 연결": "Hubungkan ulang {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

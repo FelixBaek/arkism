@@ -2217,7 +2217,6 @@
  "설정 파일 경로 복사": "Copier le chemin du fichier de configuration",
  "AI가 고쳐서 올리기": "Laisser l’IA corriger et envoyer",
  "고쳐서 올리기": "Corriger et envoyer",
- "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Chaque étape prend environ une minute. Rouvrez ensuite l’agent pour qu’il se reconnecte.",
  "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.": "Cliquez sur « Se reconnecter », ou ouvrez /mcp dans l’agent sur le serveur et authentifiez-vous de nouveau. Le changement apparaîtra ici dans la minute.",
  "이미지 프롬프트": "Prompts d’image",
  "자체 업데이트": "mise à jour automatique",
@@ -6340,7 +6339,13 @@
  "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Une fois corrigé, cliquez sur « Se reconnecter » pour vérifier aussitôt.",
  "연결되지 않아 도구 목록을 읽지 못했어요.": "Pas de connexion, donc la liste d'outils n'a pas pu être lue.",
  "이 서버는 도구를 제공하지 않아요.": "Ce serveur ne propose aucun outil.",
- "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code n'a pas pu se connecter à cette adresse. Vérifiez l'adresse ou cliquez sur « Se reconnecter » pour vous authentifier de nouveau."
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code n'a pas pu se connecter à cette adresse. Vérifiez l'adresse ou cliquez sur « Se reconnecter » pour vous authentifier de nouveau.",
+ "· 다시 연결 중": "· Reconnexion en cours",
+ "이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.": "Ce serveur ne sait pas encore le faire. Mettez le serveur à jour.",
+ "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Cela prend environ une minute. Le serveur termine même si vous fermez cette fenêtre. Rouvrez ensuite l’agent pour qu’il se reconnecte.",
+ "서버에 부탁하는 중…": "Demande envoyée au serveur…",
+ "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Le serveur le réajoute. Cela prend environ une minute…",
+ "다시 넣었지만 아직 연결되지 않아요.": "Il est de nouveau dans les réglages, mais il ne se connecte toujours pas."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -6841,8 +6846,6 @@
  "{0}건 모두 고쳐서 올렸어요.": "Les {0} ont tous été corrigés et envoyés.",
  "다시 연결 · {0}": "Reconnecter · {0}",
  "{0} 설정에서 {1} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.": "Retire {1} de la configuration de {0}, puis le remet. Les réglages restent inchangés.",
- "{0}에서 빼는 중…": "Retrait de {0} en cours…",
- "{0}에 다시 넣는 중…": "Réajout à {0} en cours…",
  "다시 연결했어요. {0} 창을 새로 열면 바로 써요.": "Reconnecté. Rouvrez {0} pour l’utiliser.",
  "다시 연결하지 못했어요: {0}": "Impossible de reconnecter : {0}",
  "{0} 업데이트를 요청했어요. {1}에서 설치하면 버전이 바뀌어요.": "Mise à jour de {0} demandée. La version changera dès que {1} l’aura installée.",
@@ -7576,7 +7579,8 @@
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} utilisations en 60 jours · lue à {1} endroits",
  "사용 기록 없음 · {0}곳에서 읽음": "Aucune utilisation enregistrée · lue à {0} endroits",
  "{0}곳에서 읽음": "Lue à {0} endroits",
- "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Le programme « {0} » est introuvable. S'il est installé, indiquez son chemin complet dans les réglages MCP."
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Le programme « {0} » est introuvable. S'il est installé, indiquez son chemin complet dans les réglages MCP.",
+ "{0} 다시 연결": "Reconnecter {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

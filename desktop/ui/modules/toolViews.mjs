@@ -59,7 +59,8 @@ export function createToolViews(deps) {
   }
 
   function requestsFor(entry) {
-    return (deps.state.data.tools?.requests || []).filter((q) => q.name === entry.name && q.kind === toolKind(entry));
+    const kind = toolKind(entry);
+    return (deps.state.data.tools?.requests || []).filter((q) => q.name === entry.name && (q.kind === kind || kind === "mcp" && q.kind === "mcp_restart"));
   }
 
   const needsLogin = (entry, agent) => entry.agents?.[agent] === "on" && entry.login?.[agent] === "needed";
@@ -476,6 +477,7 @@ export function createToolViews(deps) {
   }
 
   function switchNote(waiting, can, login) {
+    if (waiting?.kind === "mcp_restart") return " · 다시 연결 중";
     if (waiting) return waiting.enabled ? " · 켜는 중" : " · 끄는 중";
     if (login) return " · 로그인 필요";
     return can ? "" : " · 지원 안 함";
@@ -529,7 +531,7 @@ export function createToolViews(deps) {
     status.hidden = true;
     body.append(steps, status);
     const foot = deps.el("div", "dialog-foot");
-    foot.append(...actions(dlg, (text, cls = "") => { status.hidden = !text; status.className = `apply-status ${cls}`; status.textContent = text || ""; }));
+    foot.append(...actions(dlg, (text, cls = "") => { status.hidden = !text; status.className = `apply-status ${cls}`; status.replaceChildren(...sentences(text)); }));
     form.append(head, body, foot);
     dlg.append(form);
     dlg.addEventListener("close", () => dlg.remove());
@@ -659,12 +661,14 @@ export function createToolViews(deps) {
     return dl;
   }
 
-  // text is a sentence, or a list of them (each is translated on its own).
+  // A sentence, or a list of them: each is translated on its own.
+  const sentences = (text) => [].concat(text || []).flatMap((line, i) => (i ? [" ", line] : [line]));
+
   function cnCallout(title, text, buttons = []) {
     const c = deps.el("div", "cn-callout");
     const p = deps.el("p", "");
     if (title) p.append(deps.el("strong", "", title), " ");
-    [].concat(text || []).forEach((line, i) => p.append(i ? " " : "", line));
+    p.append(...sentences(text));
     c.append(p);
     if (buttons.length) { const b = deps.el("div", "cn-btns"); b.append(...buttons); c.append(b); }
     return c;
@@ -679,7 +683,8 @@ export function createToolViews(deps) {
     hist.forEach((q) => {
       const r = deps.el("div", "cn-subrow");
       const t = deps.el("div", "cn-subrow-body");
-      t.append(deps.el("span", "", `${deps.agentName(q.agent)} ${q.enabled ? "켜기" : "끄기"}`), deps.el("small", "", [deps.ago(q.requested_at), q.error].filter(Boolean).join(" · ")));
+      const what = q.kind === "mcp_restart" ? "다시 연결" : q.enabled ? "켜기" : "끄기";
+      t.append(deps.el("span", "", `${deps.agentName(q.agent)} ${what}`), deps.el("small", "", [deps.ago(q.requested_at), q.error].filter(Boolean).join(" · ")));
       const [l, c] = label[q.status] || [q.status, ""];
       r.append(t, cnBadge(l, c));
       box.append(r);
@@ -747,17 +752,17 @@ export function createToolViews(deps) {
     body.append(d);
   }
 
-  // 다시 연결: a server that signs in is signed in again (mcp_login); a program server is taken out of each
-  // agent's config and put back (two switches, one after the other), so the agent starts it fresh next time.
+  // 다시 연결: a server that signs in is signed in again (mcp_login). A program server is taken out of each agent's
+  // config and put back by the host in one step (mcp_restart), so closing the app never leaves it out.
   const reconnectAgents = (entry) => Object.keys(entry.agents || {}).filter((k) => entry.agents[k] === "on" && SWITCHABLE.mcp.includes(k));
 
-  async function sendSwitch(entry, agent, enabled) {
-    const r = await deps.request("/v1/agent_tools/requests", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, agent, kind: "mcp", name: entry.name, enabled }) });
+  async function askRestart(entry, agent) {
+    const r = await deps.request("/v1/agent_tools/requests", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, agent, kind: "mcp_restart", name: entry.name, enabled: true }) })
+      .catch((e) => { throw e.status === 400 ? new Error("이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.") : e; });
     deps.state.data.tools.requests = r.agent_tools?.requests || deps.state.data.tools.requests;
-    const mine = (r.agent_tools?.requests || []).findLast((q) => q.kind === "mcp" && q.agent === agent && q.name === entry.name && q.enabled === enabled);
+    const mine = (r.agent_tools?.requests || []).findLast((q) => q.kind === "mcp_restart" && q.agent === agent && q.name === entry.name);
     if (!mine) throw new Error("요청을 찾지 못했어요");
-    const end = await waitRequest(mine.id, (q) => q.status === "done" || q.status === "failed", 120);
-    if (end.status === "failed") throw new Error(end.error || "실패");
+    return mine.id;
   }
 
   function reconnectTool(entry) {
@@ -767,22 +772,30 @@ export function createToolViews(deps) {
     let busy = false;
     applyPopup(`다시 연결 · ${entry.name}`, "MCP 서버", [
       `${names} 설정에서 ${entry.name} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.`,
-      "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요."
+      "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요."
     ], (dlg, show) => {
       const go_ = deps.button("다시 연결", "primary", null, async () => {
         if (busy) return;
         busy = true;
         go_.disabled = true;
         try {
-          for (const k of on) {
-            show(`${deps.agentName(k)}에서 빼는 중…`);
-            await sendSwitch(entry, k, false);
-            show(`${deps.agentName(k)}에 다시 넣는 중…`);
-            await sendSwitch(entry, k, true);
+          show("서버에 부탁하는 중…");
+          const asked = [];
+          for (const k of on) asked.push([k, await askRestart(entry, k)]);
+          show("서버가 다시 넣고 있어요. 1분쯤 걸려요…");
+          const failed = [];
+          for (const [k, id] of asked) {
+            const end = await waitRequest(id, (q) => q.status === "done" || q.status === "failed", 120);
+            if (end.status === "failed") failed.push(`${deps.agentName(k)} ${end.error || "실패"}`);
           }
-          show(`다시 연결했어요. ${names} 창을 새로 열면 바로 써요.`, "ok");
           await refreshTools();
-          setTimeout(() => dlg.close(), 1500);
+          if (failed.length) throw new Error(failed.join(" · "));
+          const now = toolEntries().find((e) => e.name === entry.name && toolKind(e) === "mcp");
+          if (now?.check?.ok === false) show(["다시 넣었지만 아직 연결되지 않아요.", checkWhy(now)], "error");
+          else {
+            show(`다시 연결했어요. ${names} 창을 새로 열면 바로 써요.`, "ok");
+            setTimeout(() => dlg.close(), 1500);
+          }
         } catch (e) {
           show(`다시 연결하지 못했어요: ${e.message}`, "error");
           void refreshTools();

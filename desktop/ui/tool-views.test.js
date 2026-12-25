@@ -499,37 +499,58 @@ test("sign-in in a plain browser takes the pasted address; closing the popup or 
   try { await until(() => /서버가 답하지 않아요/.test(p3.textContent)); } finally { Date.now = realNow; }
 });
 
-test("reconnect a program server: out and back in per agent, with its failures", async () => {
+test("reconnect a program server: one request per agent, sent together, that the host finishes on its own", async () => {
   const s = await views();
-  const broken = { name: "broken", transport: "stdio", note: "끊김", agents: { claude_code: "on", codex: "on", kiro: "on" } };
-  let fail = null, missing = false;
+  const broken = { name: "broken", transport: "stdio", note: "연결 안 됨", check: { ok: false, at: NOW, reason: "stopped" }, agents: { claude_code: "on", codex: "on", kiro: "on" } };
+  let fail = "", missing = false, still = false, old = false, waiting = 0;
   s.deps.request = async (path, opt) => {
     const body = opt?.body && JSON.parse(opt.body);
-    s.calls.push([path, body]);
-    if (path === "/v1/agent_tools/requests") return { agent_tools: missing ? {} : { requests: [{ id: `${body.agent}${body.enabled}`, kind: "mcp", agent: body.agent, name: body.name, enabled: body.enabled }] } };
-    return { agent_tools: { requests: ["claude_codefalse", "claude_codetrue", "codexfalse", "codextrue"].map((id) => ({ id, status: fail && id === "codextrue" ? "failed" : "done", error: fail === "e" ? "bad" : undefined })) } };
+    if (body) {
+      s.calls.push(body);
+      if (old) throw Object.assign(new Error("값이 올바르지 않아요"), { status: 400 });
+      return { agent_tools: missing ? {} : { requests: [{ id: body.agent, kind: "mcp_restart", agent: body.agent, name: body.name, status: "pending", enabled: true }] } };
+    }
+    s.calls.push("read");
+    const status = waiting-- > 0 ? "pending" : "done";
+    return { agent_tools: { servers: [{ name: "broken", transport: "stdio", agents: broken.agents }], server_checks: [{ name: "broken", ok: !still, at: NOW, ...(still ? { reason: "stopped" } : {}) }],
+      requests: [{ id: "claude_code", status }, { id: "codex", status: fail ? "failed" : status, error: fail }] } };
   };
-  s.v.toolDetail(broken);
-  const d = s.doc.querySelector(".detail");
-  btn(d.querySelector(".cn-callout"), "다시 연결").click();
-  const pop = dialogs(s).at(-1);
-  assert.match(pop.textContent, /Claude Code·Codex 설정에서 broken 항목을 뺐다가/);
-  const go = btn(pop.querySelector(".dialog-foot"), "다시 연결");
-  go.click(); go.disabled = false; go.click();
-  await until(() => /다시 연결했어요/.test(pop.textContent));
-  assert.deepEqual(s.calls.filter((c) => c[0] === "/v1/agent_tools/requests").map((c) => [c[1].agent, c[1].enabled]), [["claude_code", false], ["claude_code", true], ["codex", false], ["codex", true]]);
-  for (const [f, m, re] of [["e", false, /다시 연결하지 못했어요: bad/], ["x", false, /다시 연결하지 못했어요: 실패/], [null, true, /요청을 찾지 못했어요/]]) {
-    fail = f; missing = m;
+  const press = () => {
     s.v.toolDetail(broken);
     btn(s.doc.querySelectorAll(".detail").at(-1).querySelector(".cn-callout"), "다시 연결").click();
-    const p = dialogs(s).at(-1);
-    btn(p.querySelector(".dialog-foot"), "다시 연결").click();
+    const pop = dialogs(s).at(-1), go = btn(pop.querySelector(".dialog-foot"), "다시 연결");
+    go.click(); go.disabled = false; go.click(); // a second press while it runs does nothing
+    return pop;
+  };
+  waiting = 2;
+  const pop = press();
+  assert.match(pop.textContent, /Claude Code·Codex 설정에서 broken 항목을 뺐다가/);
+  assert.match(pop.textContent, /창을 닫아도 서버가 끝까지 해요/);
+  await until(() => /다시 연결했어요/.test(pop.textContent));
+  assert.deepEqual(s.calls.filter((c) => c !== "read").map((c) => [c.agent, c.kind, c.enabled]), [["claude_code", "mcp_restart", true], ["codex", "mcp_restart", true]]);
+  assert.deepEqual(s.calls.slice(0, 2).filter((c) => c === "read"), [], "every agent is asked before the app waits for the first one");
+  await until(() => !pop.open);
+  still = true;
+  const p2 = press();
+  await until(() => /다시 넣었지만 아직 연결되지 않아요\. 켜자마자 꺼졌어요/.test(p2.textContent));
+  assert.equal(p2.open, true);
+  still = false;
+  for (const [f, m, o, re] of [["bad", false, false, /다시 연결하지 못했어요: Codex bad/], ["", true, false, /요청을 찾지 못했어요/], ["", false, true, /서버를 새 버전으로 올려 주세요/]]) {
+    fail = f; missing = m; old = o;
+    const p = press();
     await until(() => re.test(p.textContent));
   }
   // A healthy program server shows 다시 연결 among the buttons too.
   s.v.toolDetail({ name: "fine", transport: "stdio", agents: { codex: "on" } });
   btn(s.doc.querySelectorAll(".detail").at(-1).querySelector(".cn-btns"), "다시 연결").click();
   assert.match(dialogs(s).at(-1).textContent, /다시 연결 · fine/);
+  // While it waits, the list, the agent and the history say so.
+  s.state.data.tools = { ...tools(), servers: [broken], requests: [{ id: "r1", name: "broken", kind: "mcp_restart", agent: "codex", status: "pending", enabled: true, requested_at: NOW }] };
+  s.v.toolDetail(broken);
+  const d = s.doc.querySelectorAll(".detail").at(-1);
+  assert.match(d.textContent, /MCP 서버 · 적용 대기/);
+  assert.equal(btn(d, "Codex").textContent, "Codex · 다시 연결 중");
+  assert.match(d.textContent, /최근 요청1건Codex 다시 연결방금적용 대기/);
 });
 
 test("add server: presets, method switch, agent picks, validation, sends per agent and its errors", async () => {

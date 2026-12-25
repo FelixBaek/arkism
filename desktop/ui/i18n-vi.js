@@ -2217,7 +2217,6 @@
  "설정 파일 경로 복사": "Sao chép đường dẫn tệp cấu hình",
  "AI가 고쳐서 올리기": "Để AI sửa rồi đẩy lên",
  "고쳐서 올리기": "Sửa rồi đẩy lên",
- "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Mỗi lần mất khoảng 1 phút. Xong rồi hãy mở lại agent để kết nối lại.",
  "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.": "Bấm ‘Kết nối lại’, hoặc mở /mcp trong agent trên máy chủ rồi xác thực lại. Trong vòng 1 phút sau khi xong, kết quả sẽ hiện ở đây.",
  "이미지 프롬프트": "Prompt hình ảnh",
  "자체 업데이트": "tự cập nhật",
@@ -6340,7 +6339,13 @@
  "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "Sau khi sửa, bấm ‘Kết nối lại’ để kiểm tra lại ngay.",
  "연결되지 않아 도구 목록을 읽지 못했어요.": "Chưa kết nối nên không đọc được danh sách công cụ.",
  "이 서버는 도구를 제공하지 않아요.": "Máy chủ này không cung cấp công cụ nào.",
- "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code không kết nối được tới địa chỉ này. Hãy kiểm tra địa chỉ, hoặc bấm ‘Kết nối lại’ để đăng nhập lại."
+ "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code không kết nối được tới địa chỉ này. Hãy kiểm tra địa chỉ, hoặc bấm ‘Kết nối lại’ để đăng nhập lại.",
+ "· 다시 연결 중": "· Đang kết nối lại",
+ "이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.": "Máy chủ này chưa làm được việc này. Hãy cập nhật máy chủ lên phiên bản mới.",
+ "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Mất khoảng 1 phút. Máy chủ vẫn làm xong dù bạn đóng cửa sổ này. Xong rồi hãy mở lại agent để kết nối lại.",
+ "서버에 부탁하는 중…": "Đang gửi yêu cầu tới máy chủ…",
+ "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "Máy chủ đang thêm lại. Mất khoảng 1 phút…",
+ "다시 넣었지만 아직 연결되지 않아요.": "Đã thêm lại nhưng vẫn chưa kết nối được."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6841,8 +6846,6 @@
  "{0}건 모두 고쳐서 올렸어요.": "Đã sửa và đẩy lên cả {0} lỗi.",
  "다시 연결 · {0}": "Kết nối lại · {0}",
  "{0} 설정에서 {1} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.": "Gỡ {1} khỏi cấu hình {0} rồi thêm lại. Nội dung cài đặt vẫn giữ nguyên.",
- "{0}에서 빼는 중…": "Đang gỡ khỏi {0}…",
- "{0}에 다시 넣는 중…": "Đang thêm lại vào {0}…",
  "다시 연결했어요. {0} 창을 새로 열면 바로 써요.": "Đã kết nối lại. Mở {0} lại là dùng được ngay.",
  "다시 연결하지 못했어요: {0}": "Không thể kết nối lại: {0}",
  "{0} 업데이트를 요청했어요. {1}에서 설치하면 버전이 바뀌어요.": "Đã yêu cầu cập nhật {0}. Phiên bản sẽ đổi sau khi {1} cài đặt xong.",
@@ -7576,7 +7579,8 @@
  "60일 동안 {0}번 · {1}곳에서 읽음": "{0} lần trong 60 ngày · được đọc ở {1} nơi",
  "사용 기록 없음 · {0}곳에서 읽음": "Không có lịch sử sử dụng · được đọc ở {0} nơi",
  "{0}곳에서 읽음": "Được đọc ở {0} nơi",
- "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Không tìm thấy chương trình ‘{0}’. Nếu đã cài, hãy ghi đường dẫn đầy đủ trong cài đặt MCP."
+ "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "Không tìm thấy chương trình ‘{0}’. Nếu đã cài, hãy ghi đường dẫn đầy đủ trong cài đặt MCP.",
+ "{0} 다시 연결": "Kết nối lại {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

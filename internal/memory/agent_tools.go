@@ -129,7 +129,7 @@ type AgentInfo struct {
 type AgentToolRequest struct {
 	ID        string   `json:"id"`
 	Agent     string   `json:"agent"`
-	Kind      string   `json:"kind"` // mcp | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
+	Kind      string   `json:"kind"` // mcp | mcp_restart | plugin | agent (add or remove an agent) | shared (a folder several agents read) | skill_update | skill_check
 	SkillsDir string   `json:"skills_dir,omitempty"`
 	ChatsDir  string   `json:"chats_dir,omitempty"`
 	Command   []string `json:"command,omitempty"` // mcp_add over stdio: program then arguments
@@ -769,6 +769,9 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 			t.Requests = t.Requests[over:]
 		}
 	}, func(ctx context.Context, tx Tx) error {
+		if in.Kind == "mcp_restart" {
+			return nil // nothing is switched on or off
+		}
 		// Only the newest 50 requests are kept; the count of every switch outlives them.
 		kind := map[bool]string{true: "agent_tool_on", false: "agent_tool_off"}[in.Enabled]
 		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
@@ -784,7 +787,7 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 // knownMCPServer refuses an MCP on/off switch for a server the host never
 // reported for that agent; before the first report nothing is known, so it passes.
 func (s *Service) knownMCPServer(ctx context.Context, in AgentToolSwitch) error {
-	if in.Kind != "mcp" {
+	if in.Kind != "mcp" && in.Kind != "mcp_restart" {
 		return nil
 	}
 	r, err := agentToolsDoc(ctx, s.Repo, in.Scope)
@@ -810,8 +813,15 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 		return invalidf("secrets: only an mcp_add switch takes these")
 	}
 	switch in.Kind {
-	case "mcp", "plugin", "plugin_remove", "mcp_login":
-		return validNamedSwitch(in)
+	case "mcp", "mcp_restart", "plugin", "plugin_remove", "mcp_login": // mcp_restart: out of the agent's config and back in one step
+		switch {
+		case !slices.Contains(agentToolAgents, in.Agent):
+			return invalidf("agent: use one of %s", strings.Join(agentToolAgents, ", "))
+		case !validRunLabel(in.Name, 128):
+			return invalidf("name: needs 1 to 128 printable characters")
+		case switchHasExtras(in):
+			return invalidf("skills_dir, chats_dir, command, url: a %s switch takes none of these", in.Kind)
+		}
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
 	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; its key only in secrets

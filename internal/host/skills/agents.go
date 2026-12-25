@@ -1101,10 +1101,40 @@ func applyRequest(req, stash map[string]any) error {
 	if !ok {
 		return runtimeError{"이 에이전트는 아직 켜고 끄기를 지원하지 않아요"}
 	}
+	if kind == "mcp_restart" {
+		return restartServer(agent, name, stash)
+	}
 	if enabled {
 		forgetServer(name)
 	}
 	return sw(name, enabled, stash)
+}
+
+// codexFile is Codex's own config, edited as text like Grok's. A restart uses it instead of the Codex CLI,
+// which does not list a whole entry: what it leaves out (a working folder, time limits) would be lost.
+var codexFile = mcpFileAgent{id: "codex", name: "Codex", file: "config.toml", root: func(home string) string {
+	return host.Env("CODEX_HOME", filepath.Join(home, ".codex"))
+}}
+
+// restartServer takes a server out of one agent's config and puts it back as it was, so that an agent that
+// watches the file starts it anew. In between the entry is in the stash: a sync that was stopped halfway
+// finds the request still waiting, and puts the entry back when it runs it again.
+func restartServer(agent, name string, stash map[string]any) error {
+	sw := switches[agent]
+	if agent == "codex" {
+		sw = codexFile.switchMCP
+	}
+	if err := sw(name, false, stash); err != nil {
+		return err
+	}
+	if orMap(stash[agent])[name] == nil {
+		return runtimeError{"이 서버의 설정을 찾지 못했어요"}
+	}
+	forgetServer(name)
+	if err := sw(name, true, stash); err != nil {
+		return runtimeError{"설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: " + err.Error()}
+	}
+	return nil
 }
 
 func syncAgents() error {

@@ -2203,7 +2203,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "설정 파일 경로 복사": "Copy config file path",
   "AI가 고쳐서 올리기": "Let AI fix and push",
   "고쳐서 올리기": "Fix and push",
-  "한 번에 1분쯤 걸려요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "Each step takes about a minute. Reopen the agent afterwards to reconnect.",
   "‘다시 연결’을 누르거나, 서버의 에이전트에서 /mcp 를 열어 다시 인증해 주세요. 끝나면 1분 안에 여기 반영돼요.": "Press ‘Reconnect’, or open /mcp in the agent on the server and sign in again. It shows here within a minute.",
   // v4c-router
   "이미지 프롬프트": "Image prompts",
@@ -3351,8 +3350,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0}건 모두 고쳐서 올렸어요.": "Fixed and pushed all {0}.",
   "다시 연결 · {0}": "Reconnect · {0}",
   "{0} 설정에서 {1} 항목을 뺐다가 다시 넣어요. 설정 내용은 그대로예요.": "Takes {1} out of the {0} config and puts it back. The settings stay the same.",
-  "{0}에서 빼는 중…": "Removing from {0}…",
-  "{0}에 다시 넣는 중…": "Adding back to {0}…",
   "다시 연결했어요. {0} 창을 새로 열면 바로 써요.": "Reconnected. Reopen {0} to use it.",
   "다시 연결하지 못했어요: {0}": "Could not reconnect: {0}",
   // v4c-router
@@ -7633,7 +7630,13 @@ Object.assign(window.ArkismI18nEN.strings, {
   "고친 뒤 ‘다시 연결’을 누르면 바로 다시 확인해요.": "After you fix it, press ‘Reconnect’ to check again right away.",
   "연결되지 않아 도구 목록을 읽지 못했어요.": "It is not connected, so its tool list could not be read.",
   "이 서버는 도구를 제공하지 않아요.": "This server offers no tools.",
-  "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code could not connect to this address. Check the address, or press ‘Reconnect’ to sign in again." });
+  "Claude Code가 이 주소에 연결하지 못했어요. 주소가 맞는지 확인하거나, ‘다시 연결’을 눌러 다시 로그인해 주세요.": "Claude Code could not connect to this address. Check the address, or press ‘Reconnect’ to sign in again.",
+  "· 다시 연결 중": "· Reconnecting",
+  "이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.": "This server cannot do this yet. Update the server.",
+  "1분쯤 걸려요. 창을 닫아도 서버가 끝까지 해요. 끝나면 에이전트를 새로 열어야 다시 붙어요.": "It takes about a minute. The server finishes it even if you close this window. Reopen the agent afterwards to reconnect.",
+  "서버에 부탁하는 중…": "Asking the server…",
+  "서버가 다시 넣고 있어요. 1분쯤 걸려요…": "The server is putting it back. This takes about a minute…",
+  "다시 넣었지만 아직 연결되지 않아요.": "It is back in the settings, but it still does not connect." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7723,7 +7726,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "60일 동안 {0}번 · {1}곳에서 읽음": "{0} uses in 60 days · read in {1} places",
   "사용 기록 없음 · {0}곳에서 읽음": "No usage record · read in {0} places",
   "{0}곳에서 읽음": "Read in {0} places",
-  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "The program ‘{0}’ was not found. If it is installed, write its full path in the MCP settings." });
+  "‘{0}’ 프로그램을 찾지 못했어요. 설치돼 있다면 MCP 설정에 전체 경로를 적어 주세요.": "The program ‘{0}’ was not found. If it is installed, write its full path in the MCP settings.",
+  "{0} 다시 연결": "Reconnect {0}" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",
