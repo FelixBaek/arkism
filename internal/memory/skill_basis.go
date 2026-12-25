@@ -77,7 +77,7 @@ func invalidSkillBasisBaseline(baseline, r Record, ref Ref, basis *SkillBasis) b
 
 func checkSkillBasisValidation(ctx context.Context, tx Tx, r Record, basis *SkillBasis, baseline Record) error {
 	if basis.Validation == nil {
-		if baseline.ComparisonPlan != nil || baseline.Kind != importedSkillBaselineKind || baseline.CreatedByType != roleHuman || baseline.ApprovedBy == "" {
+		if baseline.ComparisonPlan != nil || !personSkillKind(baseline.Kind) || baseline.CreatedByType != roleHuman || baseline.ApprovedBy == "" {
 			return ErrDenied
 		}
 		return nil

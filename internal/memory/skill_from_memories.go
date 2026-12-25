@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// A person turned approved memories into a skill draft. Both records name those
+// A person wrote a skill from approved memories. It is imported like any text of theirs: the first
+// version of a skill is active, new content waits as a candidate. Both records name those
 // memories, so permanently deleting one of them also reaches the copied text.
 const memorySkillKind = "memory_skill_draft"
 const memorySkillSourceKind = "memory_skill_source"
@@ -17,6 +18,11 @@ const maxSkillMemories = 16
 // derivedSkillKind: the version or source text was made from other records, which its relations name.
 func derivedSkillKind(kind string) bool {
 	return slices.Contains([]string{proposedSkillKind, proposedSkillSourceKind, memorySkillKind, memorySkillSourceKind}, kind)
+}
+
+// personSkillKind: a person imported the version, so it needs no evaluation while it is their first one.
+func personSkillKind(kind string) bool {
+	return kind == importedSkillBaselineKind || kind == memorySkillKind
 }
 
 func checkSkillMemories(in ImportSkillInput, proposed bool) error {
@@ -137,7 +143,16 @@ func checkMemoryEvidence(ctx context.Context, tx Tx, in ImportSkillInput, eviden
 // checkAppliedSkillMemories: a person approved the text of an applied version, so a later edit of a
 // memory does not stop the skill. A memory that is gone or quarantined does.
 func checkAppliedSkillMemories(ctx context.Context, tx Tx, r Record) error {
+	fenced, searching := tx.(searchReadTx)
+	if searching {
+		tx = fenced.Tx // its fence accepts only live rows, but an expired memory does not stop the skill
+	}
 	for _, ref := range r.Relations {
+		if searching && ref.Collection == colMemories {
+			if e := tx.FenceRelationMember(ctx, r.Scope, ref.Collection, ref.ID); e != nil {
+				return e
+			}
+		}
 		v, e := tx.Get(ctx, ref.Collection, r.Scope, ref.ID)
 		if e != nil && !errors.Is(e, ErrNotFound) {
 			return e
@@ -149,8 +164,8 @@ func checkAppliedSkillMemories(ctx context.Context, tx Tx, r Record) error {
 	return nil
 }
 
-// staleSkillVersion: a changed memory outdates every lesson draft that names it, but a draft made
-// from memories only until a person applied it.
+// staleSkillVersion: a changed memory outdates every lesson draft that names it, but a version made
+// from memories only while it is not the active one.
 func staleSkillVersion(r Record, memoryID string) bool {
 	return (r.Kind == proposedSkillKind || r.Kind == memorySkillKind && r.Status != statusActive) && namesMemory(r.Relations, memoryID)
 }

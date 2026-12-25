@@ -734,14 +734,11 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 		if err := checkImportBaseline(ctx, tx, in.Scope, parent.ActiveVersion); err != nil {
 			return parent, err
 		}
-	}
-	draft := in.ComparisonPlan != nil || len(in.Memories) > 0
-	if draft {
 		version.Status, version.ApprovedBy, version.BaseVersion = "candidate", "", parent.ActiveVersion
 	}
 	if errors.Is(e, ErrNotFound) {
 		parent = Record{ID: in.SkillID, Scope: in.Scope, Kind: "skill", Status: statusActive, Revision: 1, ActiveVersion: versionID, VersionHistory: []string{versionID}, Sources: source.Sources, CreatedAt: now, UpdatedAt: now, CreatedBy: decision.PrincipalID, CreatedByType: decision.Role}
-		if draft {
+		if in.ComparisonPlan != nil {
 			parent.ActiveVersion = ""
 		}
 		if e = insertSourceRecord(ctx, tx, colSkills, parent); errors.Is(e, errDuplicateID) {
@@ -751,7 +748,7 @@ func upsertImportedSkillParent(ctx context.Context, tx Tx, in ImportSkillInput, 
 		}
 	} else if e != nil {
 		return parent, e
-	} else if draft || parent.ActiveVersion != "" && parent.ActiveVersion != versionID {
+	} else if in.ComparisonPlan != nil || parent.ActiveVersion != "" && parent.ActiveVersion != versionID {
 		// Changed content never overwrites: it becomes the next immutable
 		// version as a candidate based on the active one. Approval and
 		// apply stay the existing human + independent-evaluation path.
