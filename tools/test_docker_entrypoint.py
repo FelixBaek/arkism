@@ -23,6 +23,7 @@ FAKES = {
     "psql": 'case "$*" in *pg_database*) echo 1;; esac\n',
     "memoryd": r'''echo "$* token=${MEMORY_WORKER_TOKEN:-} url=${MEMORY_DATABASE_URL%%:*}//$(echo "${MEMORY_DATABASE_URL:-}" | sed 's,.*//\([^:]*\):.*,\1,')" >> "$FAKE/memoryd"
 case "$1" in
+-reindex) [ "${MEMORY_EMBEDDER:-none}" != none ] || exit 1;; # nothing to queue for: the real one refuses
 -listen|-worker) [ ! -e "$FAKE/exit" ] || exit "$(cat "$FAKE/exit")"; while [ -d "$FAKE" ] && [ ! -e "$FAKE/stop" ]; do sleep 0.1; done;;
 esac
 ''',
@@ -138,8 +139,10 @@ class DockerEntrypoint(unittest.TestCase):
 
     def test_a_half_written_next_token_is_replaced(self):
         self.setup_stack()
+        before = self.token("worker")
         (self.secrets / "worker.token.next").write_text("short")
         self.setup_stack()
+        self.assertNotEqual(self.token("worker"), before)
         self.assertEqual(self.token("worker"), self.database_token("worker"))
 
     def test_rotate_replaces_the_named_token(self):
@@ -163,11 +166,24 @@ class DockerEntrypoint(unittest.TestCase):
     def test_the_api_renews_before_it_starts(self):
         self.setup_stack()
         self.days("worker", -3)
+        before = self.token("worker")
         self.start("api")
         self.wait_for(lambda: self.starts("-listen"), "memoryd did not start")
+        self.assertNotEqual(self.token("worker"), before)
         self.assertIn(self.token("worker"), self.starts("-listen")[0])
         self.assertEqual(self.token("worker"), self.database_token("worker"))
         self.assertIn("//arkism_app", self.starts("-listen")[0])
+
+    def test_turning_the_embedder_off_starts_and_on_again_queues_every_record(self):
+        self.setup_stack()
+        (self.fake / "exit").write_text("0")
+        queued = []
+        for embedder in ("ollama", "ollama", "none", "none", "ollama"):
+            r = self.run_role("api", MEMORY_EMBEDDER=embedder, OLLAMA_MODEL="m")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            queued.append(len(self.starts("-reindex")))
+        self.assertEqual(queued, [1, 1, 1, 1, 2])
+        self.assertEqual(len(self.starts("-listen")), 5)
 
     def test_memoryd_exit_code_ends_the_role(self):
         self.setup_stack()

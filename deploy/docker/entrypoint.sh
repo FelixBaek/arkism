@@ -141,9 +141,10 @@ api)
 	[ "${ARKISM_AUTO_MIGRATE:-1}" != 1 ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -init-db
 	check_tokens
 	# A new embedding model re-queues every record once; only the owner role may (as the desktop app does).
+	# Without one there is nothing to queue, but the marker changes, so turning it on again queues them all.
 	want="${MEMORY_EMBEDDER:-none}:${OLLAMA_MODEL:-}"
-	if [ "$(cat "$SECRETS/embedder" 2>/dev/null)" != "$want" ] && { [ "${MEMORY_EMBEDDER:-none}" != none ] || [ -e "$SECRETS/embedder" ]; }; then
-		MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -reindex
+	if [ "$(cat "$SECRETS/embedder" 2>/dev/null)" != "$want" ]; then
+		[ "${MEMORY_EMBEDDER:-none}" = none ] || MEMORY_STORE=postgres MEMORY_DATABASE_URL="$INIT" memoryd -reindex
 		echo "$want" > "$SECRETS/embedder"
 	fi
 	app_env
