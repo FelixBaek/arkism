@@ -158,7 +158,7 @@ SSH connection, the built-in Arkism, backups and agent setup stay in the desktop
    of days, `0` keeps them all) to the same file. Without systemd, let your scheduler run
    `memoryd --audit-expiry execute` with that connection; `preview` only counts.
 
-`/healthz` says the process is alive. `/readyz` says the schema, extensions and indexes are ready. Indexes are never created at startup.
+`/healthz` and `/livez` say the process is alive, whatever the state of the database. `/readyz` says the schema, extensions and indexes are ready. Indexes are never created at startup.
 
 ## Use Supabase Cloud as the database
 
