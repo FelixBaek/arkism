@@ -375,7 +375,8 @@ type aiSpec struct {
 	Once         bool                           `json:"once"`
 	Research     bool                           `json:"research,omitempty"` // compact fallback only; saved multi-model research keeps its own calls
 	Skills       []string                       `json:"skills,omitempty"`   // hub skill ids the runner puts into the instructions
-	// Origin tags the runner's routing call (meetings: kind, meeting_id, team_id, agent_id, trigger).
+	// Origin says what the call works for, so usage and money limits count it: kind, workflow_id, run_id, node_id,
+	// agent_id and trigger for a run's step; kind, meeting_id, team_id, agent_id and trigger for a meeting's turn.
 	Origin map[string]string `json:"origin,omitempty"`
 	// Backend sends the step to that agent-runner connection instead of a local CLI; Run then names the step
 	// (kind, id, key, workflow_id, step_id, expert_id). key stays the same when an interrupted step is resumed.
@@ -660,6 +661,10 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 		s.Run = map[string]string{"kind": "workflow", "id": x.run.ID, "key": fmt.Sprintf("%s/%s/%d", x.run.ID, n.ID, x.state(n.ID).Runs),
 			"workflow_id": x.item.ID, "step_id": n.ID, "expert_id": c["expert"]}
 	}
+	s.Origin = x.origin(ctx, n)
+	if wait := x.askBudget(ctx, n, s); wait != nil {
+		return result{wait: wait}, nil
+	}
 	fallback := cmp.Or(c["fallback_model"], x.item.Crew.FallbackModel)
 	if !s.Once && c["collab"] == "on" {
 		return e.runCollab(ctx, c, s, fallback, limit, retries, ports, def)
@@ -692,7 +697,7 @@ func (e *Engine) runAI(ctx context.Context, x *runExec, n Node, input any) (resu
 			return result{}, err
 		}
 	}
-	return result{out: out, port: port, tokens: res.tokens(), trace: res.Backend}, nil
+	return result{out: out, port: port, tokens: res.tokens(), cost: res.cost(), trace: res.Backend}, nil
 }
 
 type collabWorker struct {
@@ -744,6 +749,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	subs = subs[:min(len(subs), most)]
 	results := make([]collabResult, len(subs))
 	callErrors := make([]error, len(subs))
+	costs := make([]float64, len(subs))
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
 	for k, sub := range subs {
@@ -755,7 +761,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 		}
 		ws := s
 		ws.Model, ws.Instructions, ws.Task = cmp.Or(w.Model, s.Model), joinText(w.Instructions, fenceOf(c)), sub.Task
-		ws.Skills = mergeSkills(s.Skills, w.skills)
+		ws.Skills, ws.Origin = mergeSkills(s.Skills, w.skills), originFor(s.Origin, w.Expert)
 		if flowContext(ctx) {
 			ws.Instructions = joinText(s.Instructions, ws.Instructions)
 		}
@@ -767,6 +773,7 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 			res, err := e.callWithFallback(withCallLabel(ctx, fmt.Sprintf("worker%d", k)), ws, fallback, limit, retries)
 			callErrors[k] = err
 			used.Add(res.tokens())
+			costs[k] = res.cost()
 			out := res.Output
 			if err != nil {
 				out = errText(err)
@@ -790,7 +797,11 @@ func (e *Engine) runCollab(ctx context.Context, c map[string]string, s aiSpec, f
 	if res.Rules != "" {
 		out["rules"] = res.Rules
 	}
-	return result{out: out, port: port, tokens: used.Load() + res.tokens()}, nil
+	cost := planned.cost() + res.cost()
+	for _, c := range costs {
+		cost += c
+	}
+	return result{out: out, port: port, tokens: used.Load() + res.tokens(), cost: cost}, nil
 }
 
 // skillList reads a node's "skills" config: hub skill ids separated by commas or new lines.
@@ -841,6 +852,9 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 		cx := &runExec{e: e, run: got}
 		if err := cx.finish(ctx, "failed", "subflow_waiting: 다른 워크플로우가 부른 실행은 기다릴 수 없어요", ""); err != nil {
 			return nil, err
+		}
+		if w := got.State.Waiting; w != nil && w.Kind == "budget" {
+			return nil, failf("subflow_waiting", "%s이(가) 예산 확인을 기다리다 멈췄어요: %s", it.Crew.Name, w.Question)
 		}
 		return nil, failf("subflow_waiting", "%s이(가) 기다리는 단계(승인·기다리기·콜백)에서 멈췄어요", it.Crew.Name)
 	}
@@ -1016,7 +1030,11 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 	}
 	conc, _ := strconv.Atoi(n.Config["concurrency"])
 	conc = max(1, min(conc, 16))
-	results := make([]any, len(items))
+	if wait := x.askBudget(ctx, body, aiSpec{}); wait != nil {
+		return result{wait: wait}, nil
+	}
+	ctx = context.WithValue(ctx, budgetAskedKey{}, true)
+	done := make([]result, len(items))
 	errs := make([]error, len(items))
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
@@ -1026,12 +1044,14 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			r, err := e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
-			results[i], errs[i] = r.out, err
+			done[i], errs[i] = e.execute(withCallLabel(ctx, fmt.Sprintf("item%d", i)), x, body, item)
 		}()
 	}
 	wg.Wait()
+	results := make([]any, len(items))
+	res := result{out: results, also: map[string]any{body.ID: results}}
 	for i, err := range errs {
+		results[i], res.tokens, res.cost = done[i].out, res.tokens+done[i].tokens, res.cost+done[i].cost
 		if err != nil {
 			if flowCallControl(err) {
 				return result{}, err
@@ -1039,7 +1059,7 @@ func (e *Engine) runLoop(ctx context.Context, x *runExec, n Node, input any) (re
 			return result{}, failf("loop_item", "item %d: %s", i, errText(err))
 		}
 	}
-	return result{out: results, also: map[string]any{body.ID: results}}, nil
+	return res, nil
 }
 
 func expandHome(p string) string {

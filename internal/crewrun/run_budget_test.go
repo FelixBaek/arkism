@@ -1,0 +1,256 @@
+package crewrun
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"strings"
+	"testing"
+)
+
+// chain is start → the steps in a row → end.
+func chain(steps ...Node) *Graph {
+	g := &Graph{Nodes: append(append([]Node{node("start", "start")}, steps...), node("end", "end"))}
+	for i := 1; i < len(g.Nodes); i++ {
+		g.Edges = append(g.Edges, edge(g.Nodes[i-1].ID, g.Nodes[i].ID))
+	}
+	return g
+}
+
+func budgetEngine(t *testing.T, items ...CrewItem) (*Engine, *childStoreFake) {
+	t.Helper()
+	fs := &childStoreFake{fakeStore: newFakeStore(items...), meetingStatus: "pending",
+		meetings: &fakeMeetings{recs: map[string]MeetingRecord{}, lease: map[string]string{}, spend: map[string]float64{}}}
+	return budgetRestart(t, fs), fs
+}
+
+// budgetRestart is a new engine on the same records.
+func budgetRestart(t *testing.T, fs *childStoreFake) *Engine {
+	t.Helper()
+	e := testEngine(t, fs.fakeStore)
+	e.Meetings = fs.meetings
+	if err := e.LoadCrew(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// called stores a run started by @name: its graph and every definition pinned, as the server makes it.
+func called(t *testing.T, fs *childStoreFake, it CrewItem, g *Graph) Run {
+	t.Helper()
+	def := it.Crew
+	def.Type, def.Graph = "workflow", g
+	st := RunState{InvocationMode: "flow", SourceType: it.Crew.Type, CrewID: it.ID, CrewRevision: it.Revision, Definition: &def,
+		Definitions: map[string]CrewItem{}, Trigger: "discord", Status: "running", Input: `"질문"`, Nodes: map[string]*NodeState{}}
+	for _, item := range fs.crew {
+		st.Definitions[item.ID] = item
+	}
+	for _, n := range g.Nodes {
+		st.Nodes[n.ID] = &NodeState{Status: "pending"}
+	}
+	r, err := fs.CreateRun(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.State.RootID = r.ID
+	fs.runs[r.ID] = clone(r)
+	return r
+}
+
+func driven(t *testing.T, e *Engine, id string) Run {
+	t.Helper()
+	if err := e.Drive(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Store.GetRun(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// Every AI call of a run says what it works for and what set it off, so usage, an expert's limits and the daily
+// Discord budget count it.
+func TestAICallsSayWhatTheyWorkFor(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "glm-5"}}
+	byFlow := CrewItem{ID: "ex2", Revision: 1, Crew: Crew{Type: "agent", Name: "편집자", Workflow: "inner"}}
+	w := wf("w", chain(node("a", "ai"), node("b", "expert", "expert", "ex"),
+		node("team", "ai", "collab", "on", "workers", `[{"name":"조사원"},{"name":"작성자","expert":"ex"}]`), node("sub", "subflow", "workflow", "other")))
+	e, fs := budgetEngine(t, ex, byFlow, w, wf("other", chain(node("one", "ai_once"))), wf("inner", chain(node("one", "ai_once", "access", "read"), node("two", "expert", "expert", "ex"))))
+	log := fakeAI(t, e)
+	got := map[string]int{}
+	add := func(all []aiSpec) {
+		for _, s := range all {
+			got[fmt.Sprint(s.Origin)]++
+		}
+	}
+	r, err := e.StartRun(context.Background(), "w", "discord", "질문")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r = driven(t, e, r.ID); r.State.Status != "succeeded" {
+		t.Fatal(r.State.Summary)
+	}
+	e.Store = fs
+	runs := []string{r.ID}
+	for _, r := range []Run{called(t, fs, ex, chain(node("work", "expert", "expert", "ex"))), called(t, fs, byFlow, chain(node("work", "subflow", "workflow", "inner")))} {
+		if r = driven(t, e, r.ID); r.State.Status != "succeeded" {
+			t.Fatal(r.State.Summary)
+		}
+		runs = append(runs, r.ID)
+	}
+	add(specs(t, log))
+	want := map[string]int{
+		"map[kind:workflow node_id:a run_id:" + runs[0] + " trigger:discord workflow_id:w]":                          1,
+		"map[agent_id:ex kind:workflow node_id:b run_id:" + runs[0] + " trigger:discord workflow_id:w]":              1,
+		"map[kind:workflow node_id:team run_id:" + runs[0] + " trigger:discord workflow_id:w]":                       4, // plan, two workers, the sum
+		"map[agent_id:ex kind:workflow node_id:team run_id:" + runs[0] + " trigger:discord workflow_id:w]":           1,
+		"map[kind:workflow node_id:one run_id:run-2 trigger:discord workflow_id:other]":                              1,
+		"map[agent_id:ex kind:agent node_id:work run_id:" + runs[1] + " trigger:discord workflow_id:ex]":             1,
+		"map[agent_id:ex2 kind:agent node_id:one run_id:" + runs[2] + "-work:1 trigger:discord workflow_id:inner]":   1,
+		"map[agent_id:ex kind:workflow node_id:two run_id:" + runs[2] + "-work:1 trigger:discord workflow_id:inner]": 1,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("origins %v\nwant %v", got, want)
+	}
+}
+
+// A meeting that a run holds counts for what set the run off.
+func TestMeetingOfARunCountsForItsTrigger(t *testing.T) {
+	items := baseItems(teamItem("round_robin", &TeamEnding{MaxRounds: 1}, threeMembers()...))
+	e, fs := budgetEngine(t, items...)
+	turns := &fakeTurns{answer: defaultAnswer}
+	e.Store, e.MeetingAI = fs, turns.call
+	if r := driven(t, e, called(t, fs, items[0], chain(node("work", "team", "team", "team"))).ID); r.State.Status != "succeeded" {
+		t.Fatal(r.State.Summary)
+	}
+	for _, s := range turns.specs {
+		if s.Origin["kind"] != "meeting" || s.Origin["trigger"] != "discord" {
+			t.Fatal(s.Origin)
+		}
+	}
+}
+
+// An expert's money limit stops the run before the step that would pass it and asks. A yes covers the rest of the run,
+// also after a restart; a no ends it.
+func TestExpertLimitAsksOnceARun(t *testing.T) {
+	expert := func(id string, kv ...string) Node { return node(id, "expert", append(kv, "expert", "ex")...) }
+	long := strings.Repeat("가나다라 ", 100) // about 400 tokens
+	for name, c := range map[string]struct {
+		budget   AgentBudget
+		month    float64
+		steps    []Node
+		waits    string // the step that asks, "" for none
+		before   int    // AI calls made by then
+		calls    int
+		question string
+	}{
+		"month":                {AgentBudget{MonthlyUSD: 5}, 5.2, []Node{expert("a"), expert("b")}, "a", 0, 2, "작가의 월 예산 $5.00에 닿았어요"},
+		"month, still room":    {AgentBudget{MonthlyUSD: 5}, 4.9, []Node{expert("a"), expert("b")}, "", 2, 2, ""},
+		"one run":              {AgentBudget{AskOverUSD: .0005}, 0, []Node{node("a", "ai"), expert("b"), expert("c")}, "b", 1, 3, "작가의 확인 기준 $0.00를 넘어요"},
+		"one call":             {AgentBudget{AskOverUSD: .001}, 0, []Node{expert("a", "model", "opus 5.5", "goal", long)}, "a", 0, 1, "확인 기준"},
+		"one run, still room":  {AgentBudget{AskOverUSD: 1}, 0, []Node{node("a", "ai"), expert("b", "goal", long)}, "", 2, 2, ""},
+		"worker of a team":     {AgentBudget{MonthlyUSD: 5}, 5.2, []Node{node("a", "ai", "collab", "on", "workers", `[{"expert":"ex"}]`)}, "a", 0, 5, "월 예산"},
+		"another expert's own": {AgentBudget{}, 9, []Node{expert("a")}, "", 1, 1, ""},
+	} {
+		for _, yes := range []bool{true, false} {
+			t.Run(fmt.Sprint(name, " ", yes), func(t *testing.T) {
+				ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "glm-5", Budget: &c.budget}}
+				e, fs := budgetEngine(t, ex, wf("w", chain(c.steps...)))
+				fs.meetings.spend["ex"] = c.month
+				log := fakeAI(t, e)
+				r := runOnce(t, e, "w", "질문")
+				if n := len(specs(t, log)); n != c.before {
+					t.Fatal("calls before the question", n, statuses(r))
+				}
+				if c.waits != "" {
+					w := r.State.Waiting
+					if r.State.Status != "waiting" || w == nil || w.Kind != "budget" || w.NodeID != c.waits || !strings.Contains(w.Question, c.question) {
+						t.Fatal("no question", r.State.Status, w)
+					}
+					fs.decide(t, r.ID, c.waits, yes)
+					runner := e.Runner
+					e = budgetRestart(t, fs)
+					e.Runner = runner
+					r = driven(t, e, r.ID)
+				}
+				if n := len(specs(t, log)); c.waits != "" && !yes {
+					if r.State.Status != "stopped" || n != c.before || r.State.Summary != "예산을 넘어 사람이 멈췄어요" {
+						t.Fatal("a no went on", r.State.Status, r.State.Summary, n)
+					}
+				} else if r.State.Status != "succeeded" || n != c.calls {
+					t.Fatal("not finished", r.State.Status, r.State.Summary, n)
+				}
+				for id, st := range r.State.Nodes {
+					if st.Runs > 1 {
+						t.Fatal("a step counted twice", id, st.Runs)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The spend of a run survives a wait: the steps stored as done count for the limit of one run.
+func TestRunSpendSurvivesAWait(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "glm-5", Budget: &AgentBudget{AskOverUSD: .0005}}}
+	e, fs := budgetEngine(t, ex, wf("w", chain(node("a", "ai"), node("ok", "approval"), node("b", "expert", "expert", "ex"))))
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", "질문")
+	runner := e.Runner
+	e = budgetRestart(t, fs)
+	e.Runner = runner
+	if r = decideAndDrive(t, e, fs.fakeStore, r, true); r.State.Status != "waiting" || r.State.Waiting.Kind != "budget" || len(specs(t, log)) != 1 {
+		t.Fatal(r.State.Status, r.State.Waiting, statuses(r))
+	}
+}
+
+// Two steps of one turn may both need the answer: one asks, the other starts after it.
+func TestParallelExpertsAskOnce(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	g := &Graph{Nodes: []Node{node("start", "start"), node("a", "expert", "expert", "ex", "access", "read"), node("b", "expert", "expert", "ex", "access", "read"), node("end", "end")},
+		Edges: []Edge{edge("start", "a"), edge("start", "b"), edge("a", "end"), edge("b", "end")}}
+	e, fs := budgetEngine(t, ex, wf("w", g))
+	fs.meetings.spend["ex"] = 5.2
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "w", "질문")
+	if r.State.Status != "waiting" || len(specs(t, log)) != 0 {
+		t.Fatal(r.State.Status, statuses(r))
+	}
+	fs.decide(t, r.ID, r.State.Waiting.NodeID, true)
+	if r = driven(t, e, r.ID); r.State.Status != "succeeded" || len(specs(t, log)) != 2 || r.State.Nodes["a"].Runs != 1 || r.State.Nodes["b"].Runs != 1 {
+		t.Fatal(r.State.Status, r.State.Summary, statuses(r))
+	}
+}
+
+// A run called by @name asks too, for the expert that was called, also when that expert works by a workflow: the call
+// waits with its child. A $ workflow that another one calls cannot wait, so it says why it stopped.
+func TestCalledExpertLimit(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Workflow: "inner", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	inner := wf("inner", chain(node("one", "ai", "access", "read"), node("two", "ai", "access", "read")))
+	e, fs := budgetEngine(t, ex, inner, wf("outer", chain(node("sub", "subflow", "workflow", "inner"))))
+	fs.meetings.spend["ex"] = 5.2
+	log := fakeAI(t, e)
+	r := runOnce(t, e, "outer", "질문")
+	if msg := r.State.Nodes["sub"].Error; r.State.Status != "failed" || !strings.Contains(msg, "예산 확인") || !strings.Contains(msg, "작가의 월 예산") {
+		t.Fatal(r.State.Status, msg)
+	}
+	e.Store = fs
+	direct := driven(t, e, called(t, fs, ex, chain(node("work", "expert", "expert", "ex"))).ID)
+	if w := direct.State.Waiting; direct.State.Status != "waiting" || w.Kind != "budget" {
+		t.Fatal(direct.State.Status, w)
+	}
+	fs.decide(t, direct.ID, "work", true)
+	if direct = driven(t, e, direct.ID); direct.State.Status != "succeeded" || len(fs.requests) != 1 || fs.requests[0].Attempt != 1 {
+		t.Fatal(direct.State.Status, direct.State.Summary, fs.requests)
+	}
+	parent := driven(t, e, called(t, fs, ex, chain(node("work", "subflow", "workflow", "inner"))).ID)
+	w := parent.State.Waiting
+	if parent.State.Status != "waiting" || w.Kind != "child" || w.DecisionKind != "budget" || !strings.Contains(w.Question, "작가의 월 예산") {
+		t.Fatal(parent.State.Status, w)
+	}
+	fs.decide(t, w.ChildRunID, "one", true)
+	if parent = driven(t, e, parent.ID); parent.State.Status != "succeeded" || len(specs(t, log)) != 3 {
+		t.Fatal(parent.State.Status, parent.State.Summary, len(specs(t, log)))
+	}
+}

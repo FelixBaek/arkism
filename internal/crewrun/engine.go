@@ -255,6 +255,7 @@ func (e *Engine) Drive(ctx context.Context, id string) (err error) {
 	if terminal(run.State.Status) {
 		return nil
 	}
+	ctx = e.originContext(ctx, run)
 	var flow *flowExecution
 	if run.State.InvocationMode == "flow" {
 		run, flow, err = e.beginFlow(ctx, run)
@@ -295,6 +296,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	}
 	x.item = it
 	x.index(g)
+	x.loadBudget()
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
 		t := e.now().UTC().Add(time.Duration(l.MaxMinutes) * time.Minute).Truncate(time.Millisecond)
@@ -329,6 +331,9 @@ type runExec struct {
 	back  map[string][]Edge // back edges (max > 0) by source
 	// traced: this run's end was already handed to recordFinished
 	traced bool
+	// spent is the run's estimated cost so far; budgetOK: a person let it go over a money limit (run_budget.go)
+	spent    float64
+	budgetOK bool
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent
@@ -865,6 +870,7 @@ type result struct {
 	summary string
 	also    map[string]any // other nodes finished by this one (loop body)
 	tokens  int64          // AI tokens the node used
+	cost    float64        // their estimated price
 	trace   map[string]any // agent-runner trace of a step on a connection
 }
 
@@ -896,6 +902,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 	if res.trace != nil {
 		st.Backend = res.trace
 	}
+	x.spent += res.cost
 	switch {
 	case err != nil:
 		st.Status, st.Error = "failed", clip(errText(err), 500)
@@ -904,12 +911,7 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			x.closeRun("failed", strings.TrimSpace(n.Title+" "+st.Error))
 		}
 	case res.wait != nil && open:
-		st.Status = "waiting"
-		res.wait.NodeID = id
-		x.run.State.Status, x.run.State.Waiting = "waiting", res.wait
-		if res.wait.Kind == "approval" {
-			x.progress("approval", "확인이 필요해요: "+cmp.Or(res.wait.Question, x.title(id)))
-		}
+		x.waitLocked(id, res.wait)
 	case res.wait != nil:
 		st.Status = "skipped"
 	default:
@@ -932,6 +934,21 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 		}
 	}
 	return x.saveLocked(ctx, id)
+}
+
+// waitLocked parks the run on a step. When another step of this turn is asking already, this one starts again after
+// the answer.
+func (x *runExec) waitLocked(id string, w *Waiting) {
+	st := x.state(id)
+	if x.run.State.Status == "waiting" {
+		st.Status, st.StartedAt, st.Runs = "pending", nil, max(0, st.Runs-1)
+		return
+	}
+	st.Status, w.NodeID = "waiting", id
+	x.run.State.Status, x.run.State.Waiting = "waiting", w
+	if w.Kind == "approval" || w.Kind == "budget" {
+		x.progress("approval", "확인이 필요해요: "+cmp.Or(w.Question, x.title(id)))
+	}
 }
 
 func errText(err error) string {
@@ -985,8 +1002,11 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 			x.closeRun("stopped", "예산을 넘어 사람이 멈췄어요")
 			return false, x.saveLocked(ctx, w.NodeID)
 		}
-		st.Status, x.run.State.Status = "pending", "running"
-		return true, x.saveLocked(ctx, w.NodeID)
+		// The step starts again under the same number. Only that start is stored: the server drops the decision of a
+		// step stored as pending.
+		x.budgetOK = true
+		st.Status, st.StartedAt, st.Runs, x.run.State.Status = "pending", nil, max(0, st.Runs-1), "running"
+		return true, nil
 	case "wait":
 		if w.ResumeAt != nil && now.Before(*w.ResumeAt) {
 			return false, nil

@@ -450,6 +450,48 @@ func TestRoutingCallOriginAndCrewUsage(t *testing.T) {
 	}
 }
 
+// The calls of a run count for its workflow, the expert of the step and the day's Discord budget. A meeting that a
+// workflow holds is counted too.
+func TestRunCallsCountForWorkflowExpertAndDiscord(t *testing.T) {
+	f := newMeetingFixture(t)
+	runner := "tok-runner"
+	f.auth.actors[runner] = actor("crew-runner", "service", true, "read", "write")
+	w := f.crew(crewWorkflow("아침 브리핑", "아침브리핑"))
+	run, err := f.svc.CreateCrewRun(testCtx, tokEngine, CrewRunInput{Scope: scopeA, Run: newCrewRun(w.ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []RoutingOrigin{
+		{Kind: "workflow", WorkflowID: w.ID, RunID: run.ID, NodeID: "a", AgentID: f.a.ID, Trigger: "discord"},
+		{Kind: "agent", WorkflowID: f.b.ID, RunID: "flow-1", NodeID: "work", AgentID: f.b.ID, Trigger: "discord"},
+		{Kind: "meeting", TeamID: f.team.ID, MeetingID: "m-1", AgentID: f.a.ID, Trigger: "workflow"},
+	} {
+		if _, err := f.svc.RecordRoutingCall(testCtx, runner, RoutingCallInput{Scope: scopeA, Call: RoutingCall{Model: "anthropic/claude-opus-5-5", Decision: "fixed", OK: true, InputTokens: 1_000_000, Origin: &o}}); err != nil {
+			t.Fatal(o, err)
+		}
+	}
+	u, err := f.svc.CrewUsage(testCtx, f.human, scopeA, "30d", "workflow", "", "", w.ID)
+	if err != nil || len(u.Workflows) != 1 || u.Workflows[0].CostUSD != 4 || u.Workflows[0].Tokens != 1_000_000 {
+		t.Fatal("workflow", u.Workflows, err)
+	}
+	u, err = f.svc.CrewUsage(testCtx, f.human, scopeA, "30d", "agent", "", "", "")
+	got := map[string][3]float64{}
+	for _, a := range u.Agents {
+		got[a.ID] = [3]float64{float64(a.Calls), float64(a.Direct), a.CostUSD}
+	}
+	if err != nil || got[f.a.ID] != [3]float64{2, 0, 8} || got[f.b.ID] != [3]float64{1, 1, 4} {
+		t.Fatal("experts", u.Agents, err)
+	}
+	page, err := f.svc.Discord(testCtx, f.human, scopeA)
+	targets := map[string]int{}
+	for _, x := range page.Stats.ByTarget {
+		targets[x.Kind+" "+x.ID] = x.Calls
+	}
+	if err != nil || page.Stats.TodayUSD != 8 || len(targets) != 2 || targets["workflow "+w.ID] != 1 || targets["agent "+f.b.ID] != 1 {
+		t.Fatal("discord", page.Stats, err)
+	}
+}
+
 func TestCrewRunBudgetWaitAndDiscordOrigin(t *testing.T) {
 	f, w := crewRunFixture(t)
 	f.auth.actors[tokHost] = actor("discord-host", "service", true, "read", "write", "handoff")

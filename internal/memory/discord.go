@@ -619,7 +619,7 @@ func discordCallTarget(o RoutingOrigin) (string, string) {
 	switch {
 	case o.TeamID != "":
 		kind, id = "meeting", o.TeamID
-	case o.AgentID != "" && o.Kind != "meeting":
+	case o.AgentID != "" && callKind(&o) == "agent": // an expert's step in a workflow was a call to the workflow
 		kind, id = "agent", o.AgentID
 	}
 	return kind, id
