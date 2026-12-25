@@ -67,6 +67,12 @@ test("on a phone a menu column is never narrower than its name (Einstellungen an
   assert.match(rule(phone, ":root.rail-collapsed .sidebar .nav"), /repeat\(4, 1fr\)/);
 });
 
+test("on a phone a connected service keeps its name on one line, and its state is not stretched beside it", () => {
+  const phone = css("v4-settings.css").split("@media (max-width: 760px) {").slice(1).join("\n");
+  assert.match(rule(phone, ".v4-set-connect .setting .pg-actions"), /align-items: center/);
+  assert.match(rule(phone, ".v4-set-connect .setting .pg-actions > strong"), /white-space: nowrap/);
+});
+
 test("in a narrow window 설정 scrolls as one column, and still the save bar of 스킬 카테고리 and every message stay in sight", () => {
   assert.match(css("v4-settings.css"), /@media \(max-width: 1180px\) \{\s+\.v4-set-categories \.pg-save \{ position: fixed; z-index: 6/, "above the detail, which has 5");
   assert.match(css("app.css"), /@media \(max-width: 1180px\) \{\s+[^{}]*\.app\.keep-detail:not\(\.home-mode\) \.panel-main > \.notice \{ position: fixed/);
