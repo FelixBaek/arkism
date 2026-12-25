@@ -47,6 +47,10 @@ test("every stylesheet is linked, and the settings screens keep theirs (lost wit
   for (const sel of [".v4-side-sec", ".v4-table", ".v4-set > .pg-group", ".ag-row", ".ag-select", ".v4-version", ".mp-card", ".v4-set-space .sp-chip"]) rule(s, sel);
 });
 
+test("a date box follows the theme of the app: its calendar icon is drawn in the element's color-scheme, so only tokens.css sets that", () => {
+  for (const f of fs.readdirSync(__dirname).filter((x) => x.endsWith(".css") && x !== "tokens.css")) assert.doesNotMatch(css(f), /[{;]\s*color-scheme\s*:/, `${f} sets color-scheme`);
+});
+
 test("the way back to 기억 stays on every 모아보기 tab, and no button is left without the app's style", () => {
   assert.match(css("v4-memory.css"), /:has\(#head-actions > \*, \.mem-back:not\(\[hidden\]\)\)/);
   for (const f of fs.readdirSync(path.join(__dirname, "modules"))) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "modules", f), "utf8"), /el\("button", ?"small"/, `${f}: use "btn small"`);
