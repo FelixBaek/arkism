@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 )
@@ -28,48 +29,67 @@ func (p *Postgres) SearchMemoriesInWindow(ctx context.Context, in SearchInput, f
 	// valid_from dates get a day of slack each side: an RFC3339 value in another offset can carry the neighbouring date.
 	args := []any{to, from, from, to, from.AddDate(0, 0, -1).Format(time.DateOnly), to.AddDate(0, 0, 1).Format(time.DateOnly), from, to, from, to}
 	where, params := pgSearchWhere(criteria, colMemories, now, recallWindowSQL, args)
-	// Stream the SQL superset instead of cutting it before event-time precedence
-	// is checked. Retain only the best Limit hits; request cancellation bounds work.
-	query := "SELECT payload FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5 AND (" + where + ") ORDER BY updated_at DESC,id ASC"
-	values := append([]any{colMemories, in.Scope.WorkspaceID, in.Scope.ProjectID, in.Scope.UserID, in.Scope.AgentID}, params...)
-	rows, err := p.q().Query(ctx, query, values...)
+	// Order the whole SQL superset by event time before any cut, but read only the time
+	// fields for that: decoding every payload of a wide window took seconds.
+	query := "SELECT id," + windowTimesSQL + " FROM (SELECT id,updated_at,doc #> '{}' AS doc FROM memory_records WHERE " + windowScopeSQL + " OFFSET 0) memory_records WHERE (" + where + ") ORDER BY updated_at DESC,id ASC"
+	fence := []any{colMemories, in.Scope.WorkspaceID, in.Scope.ProjectID, in.Scope.UserID, in.Scope.AgentID}
+	w := timeWindow{From: from, To: to}
+	ids, err := p.windowIDs(ctx, query, append(slices.Clone(fence), params...), w, loc)
+	if err != nil {
+		return nil, err
+	}
+	hits := []Hit{}
+	// The full check runs on the payloads, so a refused row makes room for the next id.
+	for size := 2 * in.Limit; len(ids) > 0 && len(hits) < in.Limit; size *= 2 {
+		batch := ids[:min(size, len(ids))]
+		ids = ids[len(batch):]
+		rows, _, err := p.queryRecords(ctx, colMemories, in.Scope, "SELECT payload FROM memory_records WHERE "+windowScopeSQL+" AND id=ANY($6::text[]) ORDER BY array_position($6::text[],id)", []any{batch}, len(batch))
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			hits = append(hits, windowHits([]Record{r}, criteria, now, w, loc, 1)...)
+		}
+	}
+	return hits[:min(in.Limit, len(hits))], nil
+}
+
+const windowScopeSQL = "collection=$1 AND workspace_id=$2 AND project_id=$3 AND user_id=$4 AND agent_id=$5"
+
+// windowTimesSQL is the part of a record that hitEventTime reads.
+const windowTimesSQL = `jsonb_strip_nulls(jsonb_build_object('occurred',doc->'occurred','memory_context',jsonb_build_object('observed_at',doc->'memory_context'->'observed_at','valid_from',doc->'memory_context'->'valid_from'),'effective_at',doc->'effective_at','created_at',doc->'created_at','updated_at',doc->'updated_at'))::text`
+
+// windowIDs lists the ids whose event time is in w, newest event first, ties in query order.
+func (p *Postgres) windowIDs(ctx context.Context, query string, args []any, w timeWindow, loc *time.Location) ([]string, error) {
+	rows, err := p.q().Query(ctx, query, args...)
 	if err != nil {
 		return nil, pgErr(err)
 	}
 	defer rows.Close()
 	hits := []Hit{}
 	for rows.Next() {
-		var payload []byte
-		if err := rows.Scan(&payload); err != nil {
+		var id, times string
+		if err := rows.Scan(&id, &times); err != nil {
 			return nil, ErrUnavailable
 		}
-		r, err := p.decode(ctx, payload)
+		r, err := pgDecode([]byte(times))
 		if err != nil {
 			return nil, ErrUnavailable
 		}
-		if r.ID == "" || r.Scope != in.Scope {
-			continue
-		}
-		eligible := windowHits([]Record{r}, criteria, now, timeWindow{From: from, To: to}, loc, 1)
-		if len(eligible) == 0 {
-			continue
-		}
-		h := eligible[0]
-		at := sort.Search(len(hits), func(i int) bool { return hitEventTime(hits[i], loc).Before(hitEventTime(h, loc)) })
-		if at >= in.Limit {
-			continue
-		}
-		hits = append(hits, Hit{})
-		copy(hits[at+1:], hits[at:])
-		hits[at] = h
-		if len(hits) > in.Limit {
-			hits = hits[:in.Limit]
+		h := Hit{ID: id, Occurred: r.Occurred, MemoryContext: r.MemoryContext, CreatedAt: &r.CreatedAt, EffectiveAt: r.EffectiveAt, UpdatedAt: r.UpdatedAt}
+		if hitInWindow(h, w, loc) {
+			hits = append(hits, h)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, pgErr(err)
 	}
-	return hits, nil
+	sort.SliceStable(hits, func(i, j int) bool { return hitEventTime(hits[i], loc).After(hitEventTime(hits[j], loc)) })
+	ids := make([]string, len(hits))
+	for i, h := range hits {
+		ids[i] = h.ID
+	}
+	return ids, nil
 }
 
 // windowHits keeps the live approved memories whose event time is in w, newest event first.
