@@ -290,12 +290,12 @@ export function createSkillViews(deps) {
       detail: (body) => {
         const head = deps.el("div", "home-sum-head");
         head.append(deps.raw(deps.el("h2", "", title)), deps.el("p", "meta", sub));
-        body.append(head, ...list.map((d) => draftCard(d.name, deps.ago(d.created_at), () => open(d))));
+        body.append(head, ...list.map((d) => draftCard(deps.raw(deps.el("strong", "", d.name)), deps.ago(d.created_at), () => open(d))));
       } };
   }
   function draftCard(title, text, onOpen) {
     const card = deps.el("div", "v4s-attn small"), t = deps.el("div", "v4s-attn-text");
-    t.append(deps.raw(deps.el("strong", "", title)), deps.el("p", "", text));
+    t.append(title, deps.el("p", "", text));
     card.append(t, deps.button("검토하기", "primary", null, onOpen));
     return card;
   }
@@ -707,7 +707,7 @@ export function createSkillViews(deps) {
     const parts = [top];
     if (warning) parts.push(warning);
     const draft = sk.status !== "deprecated" && drafts().find((d) => d.skill_id === sk.id);
-    if (draft) parts.push(draftCard("새 버전이 기다려요", "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
+    if (draft) parts.push(draftCard(deps.el("strong", "", "새 버전이 기다려요"), "승인하기 전에는 에이전트가 지금 버전을 계속 써요.", () => openDraft(draft)));
     if (sk.status === "deprecated") {
       const card = deps.el("div", "v4s-attn small");
       const t = deps.el("div", "v4s-attn-text"); t.append(deps.el("strong", "", "휴지통에 있어요"), deps.el("p", "", "에이전트가 읽지 않아요. 되돌리면 바로 다시 받아요."));

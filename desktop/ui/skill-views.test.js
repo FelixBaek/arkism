@@ -695,7 +695,8 @@ test("waiting versions: the newest usable one per skill, a row for 검토 and a 
   // the skill's own detail
   await s.v.skillDetailV4(SK("a"));
   const detail = s.doc.querySelectorAll(".detail").at(-1);
-  assert.match(detail.textContent, /새 버전이 기다려요/);
+  const title = detail.querySelectorAll("strong").find((x) => x.textContent === "새 버전이 기다려요");
+  assert.equal(title.getAttribute("data-no-i18n"), null, "a sentence of the app is translated; only names are left as they are");
   btn(detail, "검토하기").click();
   assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "a3" });
   await s.v.skillDetailV4(SK("b"));
