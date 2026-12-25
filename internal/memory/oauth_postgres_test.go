@@ -2,6 +2,7 @@ package memory
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -33,6 +34,43 @@ func newOAuthPGFixture(t *testing.T) *oauthPGFixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// A full table drops its oldest unapproved client; approved ones and one with a live code stay.
+func TestPostgresOAuthFullClientTableMakesRoom(t *testing.T) {
+	f := newOAuthPGFixture(t)
+	const verifier = "eviction-verifier-0123456789-0123456789-01234"
+	f.code(t, "approved", verifier, "read")
+	if _, err := f.redeem("approved", verifier, testPrincipalToken("evict-access"), "evict-refresh"); err != nil {
+		t.Fatal(err)
+	}
+	register := func(n int) (string, error) {
+		id := fmt.Sprintf("mcp-%032d", n)
+		return id, f.p.RegisterOAuthClient(testCtx, OAuthClient{ID: id, Name: "n", RedirectURIs: []string{f.redirect}}, 4)
+	}
+	var ids []string
+	for n := range 3 {
+		id, err := register(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	approved := f.clientID
+	f.clientID = ids[0] // the oldest unapproved client is being approved right now
+	f.code(t, "pending", verifier, "read")
+	newest, err := register(3)
+	if err != nil {
+		t.Fatalf("a full table refused a new client: %v", err)
+	}
+	for id, kept := range map[string]bool{approved: true, ids[0]: true, ids[1]: false, ids[2]: true, newest: true} {
+		if _, err := f.p.OAuthClientByID(testCtx, id); (err == nil) != kept {
+			t.Fatalf("client %s: %v, want kept=%v", id, err, kept)
+		}
+	}
+	if err := f.p.RegisterOAuthClient(testCtx, OAuthClient{ID: "mcp-" + ID(), Name: "n", RedirectURIs: []string{f.redirect}}, 2); !errors.Is(err, errOAuthClientLimit) {
+		t.Fatalf("only approved clients are left: %v", err)
+	}
 }
 
 func (f *oauthPGFixture) code(t *testing.T, secret, verifier, access string) {
