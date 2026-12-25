@@ -6810,7 +6810,7 @@
     "/v1/tags/rename": {
       "post": {
         "summary": "Rename a tag across a scope's active memories (human transition:memories)",
-        "description": "Up to 500 memories per call (more=true asks for another call; it stays false when a full batch made no progress). Each memory is its own audited revision; one changed meanwhile or not live is counted in skipped. session: tags are system provenance and cannot be renamed.",
+        "description": "Up to 500 memories per call (more=true asks for another call; it stays false when a full batch made no progress). Each memory is its own audited revision; one changed meanwhile or not live is counted in skipped. Tags the server sets or reads itself (session:, event:, basis:, rule:, decision_status:, review:, temporary and the like) are neither renamed nor taken as the new name; a repo: or meta: tag may change its value, not its key.",
         "requestBody": {
           "required": true,
           "content": {

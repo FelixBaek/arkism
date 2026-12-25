@@ -67,6 +67,18 @@ var systemTagPrefixes = recalltext.SystemTagPrefixes()
 // idTagPrefixes are system tags that hold one event's id: no use as a filter, so the tag list leaves them out.
 var idTagPrefixes = []string{"event_id:", "trace:"}
 
+// Marks the server acts on: a rule, how a decision stands, a one-time request, where a memory comes from, what waits
+// for a person's look, what the nightly tidying wrote or a person took back. Renaming one would undo it on every
+// memory that has it, or forge it on others, without saying so.
+var (
+	markTags        = []string{"capture", "preference", temporaryTag, dreamGeneratedTag, dreamInsightTag, dreamUndoneTag}
+	markTagPrefixes = []string{ruleTagPrefix, decisionStatusTagPrefix, obsReviewTagPrefix, twinTagPrefix, learningTagPrefix}
+)
+
+func isMarkTag(tag string) bool {
+	return slices.Contains(markTags, tag) || tagHasPrefix(tag, markTagPrefixes)
+}
+
 func tagHasPrefix(tag string, prefixes []string) bool {
 	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(tag, p) })
 }
@@ -169,11 +181,17 @@ func (s *Service) SetMemoryTags(ctx context.Context, token, id string, in Memory
 }
 
 // RenameTag replaces one tag on up to tagRenameBatch active memories of the
-// scope per call; More reports that another call can make progress.
+// scope per call; More reports that another call can make progress. A repository
+// or metadata tag may change its value ("repo:old" to "repo:new"), not its key.
 func (s *Service) RenameTag(ctx context.Context, token string, in TagRenameInput) (TagRenameResult, error) {
 	var out TagRenameResult
-	if !validScope(in.Scope) || in.From == in.To || !validTagEdit([]string{in.From}) || !validTagInput([]string{in.To}) {
-		return out, ErrInvalid
+	const plain = "a tag of at most 128 bytes that the server neither sets nor reads itself (not session:, rule:, temporary and the like)"
+	if err := checkFields(scopeRule(in.Scope),
+		fieldRule{validTagEdit([]string{in.From}) && !isMarkTag(in.From), "from", plain},
+		fieldRule{validTagInput([]string{in.To}) && !isMarkTag(in.To), "to", plain + ", without a key or password in it"},
+		fieldRule{in.From != in.To, "to", "must differ from the tag it replaces"},
+		fieldRule{tagKey(in.From) == tagKey(in.To), "to", "a repo: or meta: tag keeps the part before its value, and no other tag becomes one"}); err != nil {
+		return out, err
 	}
 	if _, err := s.opsAuthorize(ctx, token, "transition:memories", in.Scope, "", roleHuman); err != nil {
 		return out, err

@@ -236,6 +236,40 @@ func TestOpsTagEditsKeepSystemTagsAndCountSkips(t *testing.T) {
 	}
 }
 
+func TestRenameTagLeavesTheServersOwnMarksAlone(t *testing.T) {
+	f := newOpsFixture(t)
+	marks := []string{"rule:always", "decision_status:dropped", "temporary", "review:instruction_like", "capture", "preference", "dream-undone", "dream-generated", "twin:trait", learningTag("review")}
+	tags := append(slices.Clone(marks), "old", "repo:me/old", "meta:team=a")
+	f.put(colMemories, Record{ID: "m1", Kind: "decision", Status: "active", Text: "a", Tags: tags})
+	kept := func() []string { return f.repo.rows(colMemories)[0].Tags }
+	refused := func(from, to, field string) {
+		t.Helper()
+		_, err := f.svc.RenameTag(testCtx, f.human, TagRenameInput{Scope: scopeA, From: from, To: to})
+		if d := detailOf(t, err); !strings.HasPrefix(d, field+": ") {
+			t.Errorf("rename %s to %s: %s", from, to, d)
+		}
+	}
+	for _, mark := range marks {
+		refused(mark, "mine", "from")
+		refused("old", mark, "to")
+	}
+	// A repository or metadata tag keeps its key, and no plain tag turns into one.
+	refused("repo:me/old", "mine", "to")
+	refused("old", "repo:me/new", "to")
+	refused("meta:team=a", "meta:org=a", "to")
+	if !slices.Equal(kept(), tags) {
+		t.Fatalf("tags after refused renames = %v", kept())
+	}
+	for from, to := range map[string]string{"repo:me/old": "repo:me/new", "meta:team=a": "meta:team=b", "old": "legacy"} {
+		if res, err := f.svc.RenameTag(testCtx, f.human, TagRenameInput{Scope: scopeA, From: from, To: to}); err != nil || res.Renamed != 1 {
+			t.Errorf("rename %s to %s = %+v, %v", from, to, res, err)
+		}
+	}
+	if want := append(slices.Clone(marks), "legacy", "repo:me/new", "meta:team=b"); !slices.Equal(kept(), want) {
+		t.Fatalf("tags after renames = %v, want %v", kept(), want)
+	}
+}
+
 // TestOpsSQLReadsTheStoredDocForm ties every doc path the operator SQL reads to
 // what encodeRecord writes into the jsonb doc: dates are {"$date": ...} objects,
 // so a time filter, cursor or bucket must go through pgDate, never doc->>'created_at'.
