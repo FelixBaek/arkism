@@ -174,7 +174,7 @@ def build(doc, manifest, types):
         params.extend({"in": "query", "name": n, "required": n in operation.get("required_query", []), "schema": v} for n, v in operation.get("query", {}).items())
         result = {"$ref": "#/components/schemas/" + operation["response"]} if operation["response"] in extra else s.named(operation["response"], "Response")
         responses = {}
-        for code in [200, 400, 401, 403, 404, 409, 413, 429, 503]:
+        for code in sorted([200, 400, 401, 403, 404, 409, 413, 429, 503, *operation.get("codes", [])]):
             responses[str(code)] = {"description": "Success" if code == 200 else "Request, authorization, concurrency, size, budget or dependency error; see Error.code.", "headers": {"X-Request-ID": {"$ref": "#/components/headers/RequestID"}}, "content": {JSON_MEDIA: {"schema": result if code == 200 else {"$ref": "#/components/schemas/Error"}}}}
         op = {"operationId": method + "_" + re.sub(r"\W+", "_", path).strip("_"), "tags": ["Management"], "summary": operation["summary"], "description": operation.get("description", ""), "parameters": params, "responses": responses, "x-go-contract": True}
         if operation["request"]:
@@ -254,6 +254,16 @@ def patch_json(raw, old, new, depth=0):
     return raw
 
 
+def unique_keys(pairs):
+    """A JSON object whose keys are all different: json.loads would keep the last of two and hide the first."""
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise SystemExit(f"api/openapi.yaml: the key {key!r} is written twice in one object ({str(value)[:80]!r})")
+        out[key] = value
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
@@ -261,7 +271,7 @@ def main():
     args = parser.parse_args()
     types = json.loads(read_ci_text(args.types, input_roots(ROOT / "api"))) if args.types else json.loads(subprocess.check_output(["go", "run", "./tools/apitypes"], cwd=ROOT, env={**os.environ, "GOTOOLCHAIN": "local", "GOPROXY": "off"}))
     dest = ROOT / "api/openapi.yaml"
-    original = json.loads(dest.read_text(encoding="utf-8"))
+    original = json.loads(dest.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
     manifest = json.loads((ROOT / "api/management-contracts.json").read_text(encoding="utf-8"))
     generated = build(copy.deepcopy(original), manifest, types, read_sources())
     if args.check:

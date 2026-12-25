@@ -60,9 +60,12 @@ func (s *Service) SetMemoryExpiry(ctx context.Context, token, id string, in Memo
 		if r.PrivacyQuarantined || r.ContentErased {
 			return ErrNotFound
 		}
+		if e = unchangedMemory(r, in.ExpectedRevision); e != nil {
+			return e
+		}
 		revived = memoryExpired(r) && r.ApprovedBy != ""
-		if r.ConflictID != "" || r.Revision != in.ExpectedRevision || !live(r) && !revived {
-			return ErrConflict
+		if !live(r) && !revived {
+			return errMemoryNotInUse
 		}
 		if in.ExpiresAt != nil && !in.ExpiresAt.After(now) && (revived || r.ValidToProposal == nil || !r.ValidToProposal.At.Equal(*in.ExpiresAt)) {
 			return invalidf("expires_at: must be later than now")

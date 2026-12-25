@@ -681,14 +681,19 @@ func extractRedactionNote(n int) []ExtractSkip {
 }
 
 // fileUpload decodes an uploaded file within the file size limit.
+var errEmptyFile = invalidf("file: it is empty")
+
 // decodeUpload decodes a base64 file no larger than the per-file limit.
 func decodeUpload(content string, limit int64) ([]byte, error) {
 	if int64(len(content)) > int64(base64.StdEncoding.EncodedLen(int(limit))) {
 		return nil, errBlobTooLarge
 	}
 	raw, err := base64.StdEncoding.DecodeString(content)
-	if err != nil || len(raw) == 0 {
-		return nil, ErrInvalid
+	if err != nil {
+		return nil, invalidf("content_base64: not valid base64")
+	}
+	if len(raw) == 0 {
+		return nil, errEmptyFile
 	}
 	if int64(len(raw)) > limit {
 		return nil, errBlobTooLarge
@@ -740,15 +745,15 @@ func extractFileChunks(pages []string, paged bool, st ExtractStrategy) ([]FileEx
 		return nil, 0, errBlobTooLarge
 	}
 	if len(chunks) == 0 {
-		return nil, 0, ErrInvalid
+		return nil, 0, invalidf("file: there is no text in it")
 	}
 	return chunks, redacted, nil
 }
 
 // ExtractFileMemories turns one uploaded file into review candidates.
 func (s *Service) ExtractFileMemories(ctx context.Context, token string, in FileMemoriesInput) (FileMemoriesResult, error) {
-	if !validScope(in.Scope) || !validUploadName(in.Filename) {
-		return FileMemoriesResult{}, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope), uploadNameRule(in.Filename)); err != nil {
+		return FileMemoriesResult{}, err
 	}
 	opts := ExtractOptions{Context: in.Context, Timestamp: in.Timestamp, Tags: in.Tags, Strategy: in.Strategy}
 	if !validExtractOptions(opts, time.Now()) {
@@ -772,6 +777,10 @@ func (s *Service) ExtractFileMemories(ctx context.Context, token string, in File
 // validUploadName is a plain file name: no folders, no control characters, no secret.
 func validUploadName(name string) bool {
 	return validRunLabel(name, 200) && !strings.ContainsAny(name, "/\\") && !containsSecret(name)
+}
+
+func uploadNameRule(name string) fieldRule {
+	return fieldRule{validUploadName(name), "filename", "1 to 200 bytes, a plain file name without folders, control characters or a key"}
 }
 
 // extractUploaded reads one checked upload and proposes candidates from it.

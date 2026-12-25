@@ -53,9 +53,12 @@ var htmlPageSkipped = func() map[string]bool {
 
 // ExtractURLMemories fetches a page and proposes candidates from its main text.
 func (s *Service) ExtractURLMemories(ctx context.Context, token string, in URLMemoriesInput) (FileMemoriesResult, error) {
-	target, ok := importURL(in.URL)
-	if !validScope(in.Scope) || !ok {
-		return FileMemoriesResult{}, ErrInvalid
+	if err := checkFields(scopeRule(in.Scope)); err != nil {
+		return FileMemoriesResult{}, err
+	}
+	target, err := importURL(in.URL)
+	if err != nil {
+		return FileMemoriesResult{}, err
 	}
 	opts := ExtractOptions{Context: in.Context, Timestamp: in.Timestamp, Tags: in.Tags, Strategy: in.Strategy}
 	if !validExtractOptions(opts, time.Now()) {
@@ -92,13 +95,20 @@ func (s *Service) ExtractURLMemories(ctx context.Context, token string, in URLMe
 }
 
 // importURL is an absolute http(s) URL without credentials or a secret; the fragment is dropped.
-func importURL(raw string) (*url.URL, bool) {
+func importURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || len(raw) > urlMaxLength || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || containsSecret(raw) {
-		return nil, false
+	switch {
+	case len(raw) > urlMaxLength:
+		return nil, invalidf("url: %d bytes, at most %d", len(raw), urlMaxLength)
+	case err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http":
+		return nil, invalidf("url: must be a full http or https address")
+	case u.User != nil:
+		return nil, invalidf("url: must not carry a user name or password")
+	case containsSecret(raw):
+		return nil, reasonError{ErrSecretDetected, "url: it carries a key or token; send the address without it"}
 	}
 	u.Fragment, u.RawFragment = "", ""
-	return u, true
+	return u, nil
 }
 
 func (s *Service) urlClient() *http.Client {
