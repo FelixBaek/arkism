@@ -12,7 +12,7 @@ SDK = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [os.path.join(HERE, ".."), SDK, os.path.join(SDK, "tests")]
 
 from arkism_client import ArkismClient, ArkismError  # noqa: E402
-from test_client import SCOPE, FakeServer  # noqa: E402
+from test_client import SCOPE, FakeServer, dead_url  # noqa: E402
 
 try:
     from langgraph.graph import END, START, StateGraph  # noqa: E402
@@ -89,6 +89,19 @@ class LanggraphStoreTest(unittest.TestCase):
         strict = arkism_langgraph.ArkismStore(ArkismClient(server.url), SCOPE, strict=True)
         with self.assertRaisesRegex(ValueError, "secret_detected"):
             strict.put(("m",), "k", {"text": "a secret"})
+
+    def test_an_outage_is_logged_or_raised(self):
+        store = arkism_langgraph.ArkismStore(ArkismClient(dead_url()), SCOPE)
+        with self.assertLogs("arkism_langgraph", "WARNING") as logs:
+            self.assertEqual(store.search(("m",), query="q"), [])
+            store.put(("m",), "k", {"text": "x"})
+        self.assertEqual(len(logs.output), 2)
+        with self.assertRaises(ArkismError):
+            store.get(("m",), "m1")
+        strict = arkism_langgraph.ArkismStore(ArkismClient(dead_url()), SCOPE, strict=True)
+        for call in (lambda: strict.search(("m",), query="q"), lambda: strict.put(("m",), "k", {"text": "x"})):
+            with self.assertRaises(ArkismError):
+                call()
 
     def test_async_and_batch(self):
         server, store = self.serve([(200, HITS), (200, SAVED)])

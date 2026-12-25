@@ -1,7 +1,7 @@
 // Offline tests of the adapter: a fake fetch stands in for the server. They skip when the "ai" package is not installed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ArkismClient, RECALL_HEADER } from "../../../src/index.ts";
+import { ArkismClient, ArkismError, RECALL_HEADER } from "../../../src/index.ts";
 
 let adapter: typeof import("../src/index.ts") | undefined;
 try {
@@ -58,4 +58,20 @@ test("tools recall approved memories and propose candidates", { skip }, async ()
   const capture = calls[2].body as { event: { type: string; origin_product: string }; claims: Array<{ text: string }> };
   assert.deepEqual([calls[2].url, capture.event.type, capture.event.origin_product, capture.claims[0].text],
     ["http://x/v1/capture", "explicit_remember", "ai-sdk-adapter", "Uses pnpm"]);
+});
+
+test("an outage is logged and the agent goes on; strict raises", { skip }, async (t) => {
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch });
+  const warn = t.mock.method(console, "warn", () => {});
+  const params = { prompt: [user("hi")] };
+  const opts = { toolCallId: "t", messages: [] } as never;
+  const uses = (strict: boolean) => [
+    async () => (await adapter!.arkismMemory(client, scope, { strict }).transformParams!({ type: "generate", params, model: {} } as never)) === params,
+    async () => (await adapter!.captureMessages(client, scope, params.prompt, { strict })) === undefined,
+    async () => /search failed/.test(String(await adapter!.arkismTools(client, scope, { strict }).recall_memory.execute!({ query: "q" }, opts))),
+    async () => /did not confirm/.test(String(await adapter!.arkismTools(client, scope, { strict }).remember.execute!({ text: "x" }, opts))),
+  ];
+  for (const use of uses(false)) assert.equal(await use(), true);
+  assert.equal(warn.mock.callCount(), 4);
+  for (const use of uses(true)) await assert.rejects(use(), ArkismError);
 });

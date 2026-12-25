@@ -19,9 +19,25 @@ export function transcript(messages: ReadonlyArray<{ role: string; content: Cont
     .filter(([, text]) => text).map(([role, text]) => `${role}: ${text}`).join("\n");
 }
 
-export interface MemoryOptions {
+export interface FailureOptions {
+  /** Raise a failed Arkism request. By default it is logged with console.warn and the agent goes on without the memory. */
+  strict?: boolean;
+}
+
+export interface MemoryOptions extends FailureOptions {
   /** Most memories to recall per call (default 8). */
   limit?: number;
+}
+
+/** call(), or fallback with a warning when the API failed (an ArkismError, known by its status). */
+async function bestEffort<T>(what: string, call: () => Promise<T>, fallback: T, options: FailureOptions): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (options.strict || typeof (error as { status?: unknown } | undefined)?.status !== "number") throw error;
+    console.warn(`arkism-ai-sdk: ${what} failed, going on without it: ${(error as Error).message}`);
+    return fallback;
+  }
 }
 
 /**
@@ -35,7 +51,7 @@ export function arkismMemory(client: ArkismClient, scope: Scope, options: Memory
       const lastUser = [...params.prompt].reverse().find((m) => m.role === "user");
       const query = lastUser ? messageText(lastUser.content) : "";
       if (!query) return params;
-      const text = await client.recallText(scope, query, { limit: options.limit ?? 8 });
+      const text = await bestEffort("recall", () => client.recallText(scope, query, { limit: options.limit ?? 8 }), "", options);
       return text ? { ...params, prompt: [{ role: "system", content: text }, ...params.prompt] } : params;
     },
   };
@@ -46,10 +62,10 @@ export function arkismMemory(client: ArkismClient, scope: Scope, options: Memory
  * it into memory candidates; each is used once the review activates it. The same sessionId appends to one document.
  */
 export async function captureMessages(client: ArkismClient, scope: Scope, messages: ModelMessage[] | ReadonlyArray<{ role: string; content: Content }>,
-  options: { sessionId?: string; context?: string } = {}): Promise<unknown> {
+  options: { sessionId?: string; context?: string } & FailureOptions = {}): Promise<unknown> {
   const text = transcript(messages);
   if (!text) return undefined;
-  return client.captureText(scope, text, { documentId: options.sessionId, context: options.context ?? "agent conversation" });
+  return bestEffort("capture", () => client.captureText(scope, text, { documentId: options.sessionId, context: options.context ?? "agent conversation" }), undefined, options);
 }
 
 /** Tools the model can call: recall_memory (search approved memories) and remember (propose one memory as a candidate). */
@@ -60,14 +76,16 @@ export function arkismTools(client: ArkismClient, scope: Scope, options: MemoryO
       inputSchema: jsonSchema<{ query: string }>({
         type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"], additionalProperties: false,
       }),
-      execute: async ({ query }) => (await client.recallText(scope, query, { limit: options.limit ?? 8 })) || "No matching memories.",
+      execute: ({ query }) => bestEffort("recall_memory", async () => (await client.recallText(scope, query, { limit: options.limit ?? 8 })) || "No matching memories.",
+        "The memory search failed. Go on without it.", options),
     }),
     remember: tool({
       description: "Propose one durable fact, preference or decision to remember. It is saved as a candidate and used once Arkism's review activates it.",
       inputSchema: jsonSchema<{ text: string }>({
         type: "object", properties: { text: { type: "string", description: "One self-contained statement" } }, required: ["text"], additionalProperties: false,
       }),
-      execute: ({ text }) => client.rememberText(scope, text, { origin: "ai-sdk-adapter" }),
+      execute: ({ text }) => bestEffort("remember", () => client.rememberText(scope, text, { origin: "ai-sdk-adapter" }),
+        "Arkism did not confirm that this was saved. Do not say it was.", options),
     }),
   };
 }

@@ -10,8 +10,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SDK = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [os.path.join(HERE, ".."), SDK, os.path.join(SDK, "tests")]
 
-from arkism_client import RECALL_HEADER, ArkismClient  # noqa: E402
-from test_client import SCOPE, FakeServer  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError  # noqa: E402
+from test_client import SCOPE, FakeServer, dead_url  # noqa: E402
 
 try:
     from llama_index.core.llms import ChatMessage  # noqa: E402
@@ -97,6 +97,25 @@ class LlamaIndexAdapterTest(unittest.TestCase):
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
                          ("/v1/capture", "explicit_remember", "llamaindex-adapter", "Uses pnpm"))
+
+    def test_an_outage_is_logged_or_raised(self):
+        client, ask = ArkismClient(dead_url()), [ChatMessage(role="user", content="hi")]
+
+        def uses(strict):
+            block = arkism_llamaindex.ArkismMemoryBlock(client=client, scope=SCOPE, strict=strict)
+            return [(lambda: asyncio.run(block.aget(ask)), ""),
+                    (lambda: asyncio.run(block.aput(ask, from_short_term_memory=True)), None)]
+
+        for call, want in uses(False):
+            with self.assertLogs("arkism_llamaindex", "WARNING"):
+                self.assertEqual(call(), want)
+        for call, _ in uses(True):
+            with self.assertRaises(ArkismError):
+                call()
+        recall, remember = arkism_llamaindex.memory_tools(client, SCOPE)
+        with self.assertLogs("arkism_llamaindex", "WARNING"):
+            self.assertIn("failed", recall.call(query="q").content)
+            self.assertIn("did not confirm", remember.call(text="x").content)
 
 
 if __name__ == "__main__":

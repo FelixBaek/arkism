@@ -8,8 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SDK = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [os.path.join(HERE, ".."), SDK, os.path.join(SDK, "tests")]
 
-from arkism_client import RECALL_HEADER, ArkismClient  # noqa: E402
-from test_client import SCOPE, FakeServer  # noqa: E402
+from arkism_client import RECALL_HEADER, ArkismClient, ArkismError  # noqa: E402
+from test_client import SCOPE, FakeServer, dead_url  # noqa: E402
 
 try:
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage  # noqa: E402
@@ -64,6 +64,24 @@ class LangchainAdapterTest(unittest.TestCase):
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
                          ("/v1/capture", "explicit_remember", "langchain-adapter", "Uses pnpm"))
+
+    def test_an_outage_is_logged_or_raised(self):
+        client, ask = ArkismClient(dead_url()), [HumanMessage(content="hi")]
+
+        def uses(strict):
+            recall, remember = arkism_langchain.memory_tools(client, SCOPE, strict=strict)
+            return [(lambda: arkism_langchain.ArkismRetriever(client=client, scope=SCOPE, strict=strict).invoke("q"), []),
+                    (lambda: arkism_langchain.recall_message(client, SCOPE, "q", strict=strict), None),
+                    (lambda: arkism_langchain.capture_messages(client, SCOPE, ask, strict=strict), None),
+                    (lambda: recall.invoke({"query": "q"}), "The memory search failed. Go on without it."),
+                    (lambda: remember.invoke({"text": "x"}), "Arkism did not confirm that this was saved. Do not say it was.")]
+
+        for call, want in uses(False):
+            with self.assertLogs("arkism_langchain", "WARNING"):
+                self.assertEqual(call(), want)
+        for call, _ in uses(True):
+            with self.assertRaises(ArkismError):
+                call()
 
 
 if __name__ == "__main__":
