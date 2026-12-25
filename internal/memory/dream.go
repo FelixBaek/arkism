@@ -100,6 +100,11 @@ type dreamRow struct {
 	ID            string `bson:"id"`
 	BeforeStatus  string `bson:"before_status,omitempty"`
 	AfterRevision int64  `bson:"after_revision"`
+	// BeforeRevision ties a row to an earlier change of the same run, so undoing both works.
+	BeforeRevision int64 `bson:"before_revision,omitempty"`
+	// BeforeKind and BeforeRule are a memory's kind and rule: one that replaces a rule takes them over (keepRule).
+	BeforeKind string `bson:"before_kind,omitempty"`
+	BeforeRule string `bson:"before_rule,omitempty"`
 	// BeforeConflict is the open conflict a resolved member was held in; undo holds it there again.
 	BeforeConflict string `bson:"before_conflict,omitempty"`
 	// BeforeActive is a skill header's active version before a promotion (Header marks such a row).
@@ -471,7 +476,10 @@ func (d *dreamer) snapshot(ctx context.Context, refs ...Ref) ([]dreamRow, []*Rec
 		if err != nil {
 			return nil, nil, err
 		}
-		rows[i].BeforeStatus, recs[i] = r.Status, &r
+		rows[i].BeforeStatus, rows[i].BeforeRevision, recs[i] = r.Status, r.Revision, &r
+		if ref.Collection == colMemories {
+			rows[i].BeforeKind, rows[i].BeforeRule = r.Kind, ruleOf(r)
+		}
 	}
 	return rows, recs, nil
 }
@@ -883,7 +891,7 @@ func (d *dreamer) expireOne(ctx context.Context, r Record, now time.Time) error 
 		if err = audit(ctx, tx, d.scope, d.principal, "dream:expire:memories", r.ID); err != nil {
 			return err
 		}
-		return d.logInTx(ctx, tx, &c, []dreamRow{{Collection: colMemories, ID: r.ID, BeforeStatus: r.Status}})
+		return d.logInTx(ctx, tx, &c, []dreamRow{{Collection: colMemories, ID: r.ID, BeforeStatus: r.Status, BeforeRevision: r.Revision}})
 	})
 	if changed(err) {
 		d.skip(colMemories+"/"+r.ID, r.Revision, "changed", 1)

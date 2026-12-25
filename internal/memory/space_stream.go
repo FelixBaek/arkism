@@ -54,13 +54,17 @@ func sliceLines(lines []spaceBundleLine) spaceLines {
 
 // skip counts one line left out, merged per section and reason so a long stream keeps the report small.
 func (r *SpaceReport) skip(section, reason string, n int) {
-	for i := range r.Skipped {
-		if r.Skipped[i].Section == section && r.Skipped[i].Reason == reason {
-			r.Skipped[i].Count += n
-			return
+	r.Skipped = countSpaceSkip(r.Skipped, section, reason, n)
+}
+
+func countSpaceSkip(list []SpaceSkip, section, reason string, n int) []SpaceSkip {
+	for i := range list {
+		if list[i].Section == section && list[i].Reason == reason {
+			list[i].Count += n
+			return list
 		}
 	}
-	r.Skipped = append(r.Skipped, SpaceSkip{Section: section, Reason: reason, Count: n})
+	return append(list, SpaceSkip{Section: section, Reason: reason, Count: n})
 }
 
 // writeSpaceBundle streams the bundle of one space to w; it reads only that exact scope.

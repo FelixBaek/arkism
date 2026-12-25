@@ -31,7 +31,7 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 	}
 	ctx = bindRequestActor(ctx, actor)
 	var out Record
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+	err = s.Repo.Transaction(s.digestCtx(ctx), func(ctx context.Context, tx Tx) error {
 		r, err := tx.Get(ctx, colMemories, in.Scope, id)
 		if err != nil {
 			return err
@@ -50,6 +50,9 @@ func (s *Service) RestoreMemory(ctx context.Context, token, id string, in Memory
 		r.Revision++
 		r.UpdatedAt = time.Now().UTC()
 		if _, err = writeTransition(ctx, tx, colMemories, r, in.ExpectedRevision, nil, nil, actor); err != nil {
+			return err
+		}
+		if err = reinstateRule(ctx, tx, r, actor); err != nil {
 			return err
 		}
 		if err = audit(ctx, tx, in.Scope, actor.PrincipalID, "transition:memories:restored", id); err != nil {

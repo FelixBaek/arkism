@@ -241,7 +241,7 @@ func (d *dreamer) archiveOne(ctx context.Context, a ArchiveCandidate, now time.T
 		if err = audit(ctx, tx, d.scope, d.principal, "dream:archive:memories", a.ID); err != nil {
 			return err
 		}
-		return d.logInTx(ctx, tx, &c, []dreamRow{{Collection: colMemories, ID: a.ID, BeforeStatus: statusActive}})
+		return d.logInTx(ctx, tx, &c, []dreamRow{{Collection: colMemories, ID: a.ID, BeforeStatus: statusActive, BeforeRevision: a.revision}})
 	})
 	if changed(err) {
 		d.skip(colMemories+"/"+a.ID, a.revision, "changed", 1)
