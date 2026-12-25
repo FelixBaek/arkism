@@ -24,8 +24,8 @@ from crewai import Agent, Crew, Task
 from arkism_client import ArkismClient
 from arkism_crewai import capture_task_output, memory_tools, recall_context
 
-client = ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8787"), token=os.environ["ARKISM_TOKEN"])
-scope = {"workspace_id": "my-team", "project_id": "my-app"}
+client = ArkismClient(os.environ.get("ARKISM_URL", "http://127.0.0.1:8091"), token=os.environ["ARKISM_TOKEN"])
+scope = {"workspace_id": "default", "project_id": "default"}  # the space of a new install
 helper = Agent(role="release helper", goal="Answer deploy questions", backstory="Knows the team.", tools=memory_tools(client, scope))
 question = "How do we deploy?"
 task = Task(description=question + "\n\n" + recall_context(client, scope, question), expected_output="One sentence.", agent=helper)
@@ -35,8 +35,20 @@ print(Crew(agents=[helper], tasks=[task], task_callback=capture_task_output(clie
 CrewAI warns that a function callback is not saved in a crew checkpoint; after a
 restore, set `task_callback` again.
 
-Install from a checkout until the package is published:
+This package is not on PyPI; install it from a checkout:
 `python3 -m pip install ./sdk/python ./sdk/python/adapters/crewai`.
+
+## When a call fails, and when recall is empty
+
+- A failed request (server down, permission missing) is logged (`arkism_crewai`) and the
+  run goes on without the memory. `strict=True` raises the error instead.
+- Capturing tasks needs more than recall: with an agent's
+  token the server answers 403 until a person lists `add_document` under the
+  space's MCP tools (`mcp_tools`).
+- Recall stays empty right after `remember`: a new memory is only used once
+  Arkism's review has activated it.
+
+## Tests
 
 Tests (offline, against the SDK's local fake server, including a crew kickoff
 driven by a scripted LLM; they skip when `crewai` is not installed):

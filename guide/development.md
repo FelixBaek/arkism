@@ -272,7 +272,10 @@ parameters (for example `X-Arkism-Client` on `POST /v1/search`). A
 the order the spec lists them (JSON parts as JSON text, binary parts as given:
 a `Blob` or string in TypeScript, bytes or text in Python). `request(method,
 path, query, body, headers)` reaches any route. A non-2xx answer raises
-`ArkismError` with the status and the server's JSON error body.
+`ArkismError` with the status and the server's JSON error body; its message
+repeats the server's `code` and `detail`. When no answer came, the status is 0 and
+the code is `timeout` or `network_error`. One request waits up to 30 s: set
+TypeScript `timeoutMs` (0 turns it off) or Python `timeout=` (seconds).
 
 Both clients retry `429` and `503` answers: up to 2 extra attempts by default,
 waiting what `Retry-After` asks (seconds or an HTTP date) or a doubling delay
@@ -282,11 +285,15 @@ from 500 ms, never longer than 30 s at once. Set it per client: TypeScript
 retried only when the answer carries `Retry-After` (the request was turned
 away before any work); a bare `503` may follow partial work, so those surface
 unless the caller sets TypeScript `retryUnsafe: true` / Python
-`retry_unsafe=True`. Besides the per-route methods
+`retry_unsafe=True`. The routes that only read (`READ_ONLY_POSTS` in
+`tools/generate_sdk.py`, for example `POST /v1/search`) are retried like a `GET`.
+A failed connection is not retried. Besides the per-route methods
 they have helpers: `recall(scope, query, options)` (`POST /v1/search`),
 `reflect(scope, query, options)` (`POST /v1/reflect`), `remember(scope, text,
 options)` (one `explicit_remember` capture; it becomes a candidate that the AI
-review activates, or holds for a person when it is high risk), `recall_text`/`recallText(scope, query, options)` (the recall
+review activates, or holds for a person when it is high risk; the answer is 200 even
+when the claim was refused), `remember_text`/`rememberText` (the same, answered as one
+sentence that says whether it was saved, already known or refused and why), `recall_text`/`recallText(scope, query, options)` (the recall
 hits as prompt lines under a header that marks them as data, `""` when nothing
 matched), `capture_text`/`captureText(scope, content, options)` (one queued
 `POST /v1/memories/ingest` item; extracted claims stay candidates; a document id
@@ -302,10 +309,11 @@ python3 -m unittest discover -s sdk/python/tests
 node --experimental-strip-types --test sdk/typescript/test/*.test.ts
 ```
 
-Both packages carry publishing metadata (`sdk/typescript/package.json` builds
-`dist/` with `npm run build`; `sdk/python/pyproject.toml` builds a wheel) but
-are not published to a registry yet. Bump both versions together. Until the
-first release, install them from this repository:
+Both packages are on their registries as `arkism-client` (`pip install
+arkism-client`, `npm install arkism-client`), with `arkism-langchain` on PyPI and
+`arkism-ai-sdk` on npm. `sdk/typescript/package.json` builds `dist/` with `npm run
+build`; `sdk/python/pyproject.toml` builds a wheel. Bump both versions together. To
+use changes that are not released yet, install from this repository:
 
 ```bash
 pip install "arkism-client @ git+https://github.com/FelixBaek/arkism.git#subdirectory=sdk/python"
@@ -347,6 +355,11 @@ Each adapter offers the same three pieces in the framework's own shape:
 | Memory read | Recalls approved memories for the current question and puts them into the model's context as a system message under a header that marks them as data, not instructions (a retriever, a message helper or a model middleware). |
 | Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; each is used once the AI review and the dream activate it, and high-risk ones wait for a person. A session id appends to one document. |
 | Tools | `recall_memory` (search approved memories) and `remember` (propose one memory as a candidate). |
+
+A failed request (server down, permission missing) is logged and the agent run goes
+on without the memory; `strict=True` (TypeScript `strict: true`) raises it instead.
+Sending a conversation needs more than recall: the server answers an agent token
+403 unless a person has added `add_document` to the space's MCP tools.
 
 No adapter approves anything: model output always starts as a candidate.
 Arkism's AI review and the dream then activate low- and medium-risk ones and

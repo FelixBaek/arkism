@@ -3,26 +3,39 @@
 Typed client for the Arkism memory server API, generated from `api/openapi.yaml`.
 No runtime dependencies; Node 20 or later (or any runtime with `fetch`).
 
-`npm install arkism-client` works once a release is on [npm](https://www.npmjs.com/package/arkism-client).
-Until then, build it from a checkout and install the packed file in your project:
+```bash
+npm install arkism-client
+```
+
+For changes that are not on [npm](https://www.npmjs.com/package/arkism-client) yet, build it from a checkout and install the packed file in your project:
 
 ```bash
 git clone --depth 1 https://github.com/FelixBaek/arkism.git
 npm install --prefix arkism/sdk/typescript --no-audit --no-fund
 npm run build --prefix arkism/sdk/typescript
-npm pack ./arkism/sdk/typescript        # writes arkism-client-0.2.0.tgz
-npm install ./arkism-client-0.2.0.tgz   # run in your project, with the path to that file
+npm pack ./arkism/sdk/typescript        # writes arkism-client-X.Y.Z.tgz
+npm install ./arkism-client-X.Y.Z.tgz   # run in your project, with the path to that file
 ```
 
 ```ts
 import { ArkismClient } from "arkism-client";
 
-const client = new ArkismClient({ baseUrl: "http://127.0.0.1:8080", token: process.env.ARKISM_TOKEN });
-const scope = { workspace_id: "default", project_id: "my-project" };
+const client = new ArkismClient({ baseUrl: "http://127.0.0.1:8091", token: process.env.ARKISM_TOKEN });
+const scope = { workspace_id: "default", project_id: "default" }; // the space of a new install
 
 const lines = await client.recallText(scope, "what did we decide about the cache?");
-await client.remember(scope, "The cache keeps entries for one hour."); // a candidate until the AI review activates it
+await client.remember(scope, "The cache keeps entries for one hour.");
 ```
+
+Recall stays empty right after `remember`: a new memory is a candidate, and it is only used
+once Arkism's review has activated it. `remember` also resolves normally when Arkism refused
+the memory: read `items[0].status`, or use `rememberText` (releases after 0.2.1), which says
+in one sentence whether it was saved. `captureText` needs more than recall: with an
+agent's token the server answers 403 until a person lists `add_document` under the space's
+MCP tools (`mcp_tools`).
+
+A failed request throws `ArkismError` with the status and the server's reason. In releases
+after 0.2.1, status 0 means that no answer came within `timeoutMs` (30000 by default).
 
 Each API route is one method named by its `operationId`; `request(method, path, query, body, headers)`
 reaches any route. Retries, errors and the helper methods are described in
