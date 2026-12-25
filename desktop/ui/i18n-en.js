@@ -7515,7 +7515,14 @@ Object.assign(window.ArkismI18nEN.strings, {
   "여기서 지운 글이라 다시 가져오지 않았어요.": "Not imported again: you deleted this text here.",
   "공간의 방어 규칙이 막았어요.": "Blocked by the space's defense rules.",
   "너무 크거나 글로 읽을 수 없어요.": "Too large, or not readable as text.",
-  "한 연결로 가져올 수 있는 2,000개가 찼어요.": "This connection already holds its limit of 2,000 documents." });
+  "한 연결로 가져올 수 있는 2,000개가 찼어요.": "This connection already holds its limit of 2,000 documents.",
+  "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "A sync is running now. Try again when it is done.",
+  "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Couldn't reach the server or the service. Try again in a moment.",
+  "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Today's candidate limit is used up. The remaining documents can follow from tomorrow.",
+  "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Today's model calls are used up. The remaining documents can follow from tomorrow.",
+  "저장할 수 없는 글이에요.": "This text can't be stored.",
+  "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "A long text, read in parts. The rest is read in the next run.",
+  "동기화하는 중": "Syncing" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7551,4 +7558,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Opened the sign-in page of {0} in your browser. Check that the address is right, then click Allow. Come back to this window when you're done.",
   "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Open the sign-in window of {0}, allow access, then paste the URL below.",
   "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Opened the {0} sign-in page. Allow access there, then come back here.",
-  "건너뛴 문서 {0}개": "Skipped documents: {0}" });
+  "건너뛴 문서 {0}개": "Skipped documents: {0}",
+  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Couldn't read it. It will be read again later ({0}).",
+  "남은 문서 {0}개": "{0} documents left",
+  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "The remaining {0} documents come in the next run." });

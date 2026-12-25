@@ -76,7 +76,7 @@ func (s *Service) ExtractURLMemories(ctx context.Context, token string, in URLMe
 	if err != nil {
 		return FileMemoriesResult{}, err
 	}
-	shown, label := connectorShownURL(target.String()), connectorTitle(connectorItem{Title: cmpOr(title, target.Host)})
+	shown, label := connectorShownURL(target.String()), connectorTitle(cmpOr(title, target.Host))
 	page := "# " + label + "\n\nSource: " + cmpOr(shown, target.Host) + "\n\n" + strings.TrimSpace(text)
 	if err = s.defendItem(ctx, in.Scope, "write:memory_candidates", &plan.Options, &page); err != nil {
 		return FileMemoriesResult{}, err

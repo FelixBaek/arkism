@@ -62,8 +62,11 @@ type connectorProvider struct {
 	// gap is the least time between two calls (the provider's rate limit).
 	gap time.Duration
 	// account names the grant (an email, a workspace) from the token answer and API; optional.
-	account     func(ctx context.Context, c *connectorCall, grant connectorGrant) string
+	account func(ctx context.Context, c *connectorCall, grant connectorGrant) string
+	// list names one page of changed items; read returns the text of one of them, and fills in
+	// what the listing did not say of it.
 	list        func(ctx context.Context, c *connectorCall, cfg ConnectorConfig, cursor string) (connectorPage, error)
+	read        func(ctx context.Context, c *connectorCall, ref *ConnectorRef) (string, error)
 	validConfig func(ConnectorConfig) bool
 }
 
@@ -273,15 +276,15 @@ func (s *Service) storeConnectorGrant(ctx context.Context, st connectorState, gr
 		account = ""
 	}
 	return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		prev, exists, err := s.connectorRecord(ctx, tx, st.scope, st.provider)
+		r, err := s.connectorRecord(ctx, tx, st.scope, st.provider)
 		if err != nil {
 			return err
 		}
-		c := *prev.Connector
+		c := *r.Connector
 		c.SealedToken, c.State, c.Account, c.Owner, c.LastError = sealed, connectorConnected, account, st.owner, ""
-		r := prev
+		c.readFrom(Connector{}) // another account or more shared pages: read all of it; what is unchanged costs nothing
 		r.Connector = &c
-		_, err = saveConnector(ctx, tx, r, prev, exists, d.PrincipalID, "connect")
+		_, err = saveConnector(ctx, tx, r, d.PrincipalID, "connect")
 		return err
 	})
 }

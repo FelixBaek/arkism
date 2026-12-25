@@ -9,7 +9,6 @@ package memory
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -21,7 +20,7 @@ import (
 
 const (
 	gdriveDocMIME  = "application/vnd.google-apps.document"
-	gdrivePageSize = 50
+	gdrivePageSize = 100
 	// gdriveFileMax is the largest text file read (the export limit of Google Docs is 10 MB).
 	gdriveFileMax = 10 << 20
 	gdriveFields  = "id,name,mimeType,modifiedTime,trashed,size,webViewLink,parents"
@@ -36,7 +35,7 @@ func init() {
 	oauth := googleOAuth
 	oauth.Scopes = []string{"https://www.googleapis.com/auth/drive.readonly"}
 	registerConnector(&connectorProvider{name: "gdrive", description: "Google Drive: Google Docs and text files", oauth: oauth,
-		api: "https://www.googleapis.com", gap: 100 * time.Millisecond, list: gdriveList, account: gdriveAccount, validConfig: validGDriveConfig})
+		api: "https://www.googleapis.com", gap: 100 * time.Millisecond, list: gdriveList, read: gdriveText, account: gdriveAccount, validConfig: validGDriveConfig})
 }
 
 // validGDriveConfig: folders are Drive folder ids; a document store has no mail filters.
@@ -126,9 +125,7 @@ func gdriveListing(ctx context.Context, c *connectorCall, cfg ConnectorConfig, c
 		return connectorPage{}, err
 	}
 	page := connectorPage{}
-	if err := gdriveRead(ctx, c, cfg, res.Files, &page); err != nil {
-		return connectorPage{}, err
-	}
+	gdriveRefs(cfg, res.Files, &page)
 	next := gdriveCursor{Start: cur.Start, List: res.NextPageToken}
 	if res.NextPageToken == "" {
 		next = gdriveCursor{Changes: cur.Start}
@@ -167,9 +164,7 @@ func gdriveChanges(ctx context.Context, c *connectorCall, cfg ConnectorConfig, c
 		}
 		files = append(files, *ch.File)
 	}
-	if err := gdriveRead(ctx, c, cfg, files, &page); err != nil {
-		return connectorPage{}, err
-	}
+	gdriveRefs(cfg, files, &page)
 	next := cmpOr(res.NextPageToken, res.NewStartPageToken)
 	if next == "" {
 		return connectorPage{}, errConnectorProvider
@@ -186,36 +181,24 @@ func gdriveWanted(cfg ConnectorConfig, f gdriveFile) bool {
 	return len(cfg.Folders) == 0 || slices.ContainsFunc(f.Parents, func(p string) bool { return slices.Contains(cfg.Folders, p) })
 }
 
-// gdriveRead reads each file's text into the page. A file too large or not
-// UTF-8 is left out; a file deleted meanwhile counts as removed.
-func gdriveRead(ctx context.Context, c *connectorCall, cfg ConnectorConfig, files []gdriveFile, page *connectorPage) error {
+// gdriveRefs names the files in the page; one too large to read is left out.
+func gdriveRefs(cfg ConnectorConfig, files []gdriveFile, page *connectorPage) {
 	for _, f := range files {
 		if !gdriveWanted(cfg, f) {
 			continue
 		}
 		if n, err := strconv.ParseInt(f.Size, 10, 64); err == nil && n > gdriveFileMax {
+			page.Skipped = append(page.Skipped, ExtractSkip{Locator: f.Name, Reason: connectorErrorCode(errBlobTooLarge)})
 			continue
-		}
-		text, err := gdriveText(ctx, c, f)
-		if errors.Is(err, ErrNotFound) {
-			page.Removed = append(page.Removed, f.ID)
-			continue
-		}
-		if errors.Is(err, errBlobTooLarge) {
-			continue
-		}
-		if err != nil {
-			return err
 		}
 		modified, _ := time.Parse(time.RFC3339, f.ModifiedTime)
-		page.Items = append(page.Items, connectorItem{ID: f.ID, Title: f.Name, URL: f.WebViewLink, Text: text, Modified: modified})
+		page.Items = append(page.Items, ConnectorRef{ID: f.ID, Title: f.Name, URL: f.WebViewLink, MIME: f.MIMEType, Modified: modified})
 	}
-	return nil
 }
 
-func gdriveText(ctx context.Context, c *connectorCall, f gdriveFile) (string, error) {
-	path, q := "/drive/v3/files/"+url.PathEscape(f.ID), url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}
-	if f.MIMEType == gdriveDocMIME {
+func gdriveText(ctx context.Context, c *connectorCall, ref *ConnectorRef) (string, error) {
+	path, q := "/drive/v3/files/"+url.PathEscape(ref.ID), url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}
+	if ref.MIME == gdriveDocMIME {
 		path, q = path+"/export", url.Values{"mimeType": {"text/plain"}}
 	}
 	raw, err := c.do(ctx, http.MethodGet, path, q, nil)

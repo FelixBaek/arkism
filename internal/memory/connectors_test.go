@@ -16,22 +16,30 @@ import (
 )
 
 // fakeDocs is a provider server for the connector tests: an OAuth token
-// endpoint and a change feed the test edits between runs.
+// endpoint, a change feed the test edits between runs and the documents it names.
 type fakeDocs struct {
 	mu       sync.Mutex
 	items    map[string]fakeDoc
 	removed  []string
 	version  int
+	page     int // changes per answer; 0 gives all of them at once
 	limited  bool
-	expire   string // an access token the API refuses as expired
+	expire   string         // an access token the API refuses as expired
+	stale    string         // a feed cursor it no longer knows
+	fail     map[string]int // documents it answers with an error status
+	onRead   func(id string)
 	grants   []url.Values
 	revoked  []string
 	accesses []string
+	lists    []string // the feed cursors asked for
+	reads    []string // the documents read
 }
 
 type fakeDoc struct {
-	ID, Title, Text string
-	Version         int
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Text    string `json:"-"`
+	Version int    `json:"-"`
 }
 
 func (f *fakeDocs) put(id, title, text string) {
@@ -61,13 +69,57 @@ func (f *fakeDocs) serve(w http.ResponseWriter, r *http.Request) {
 	case "/revoke":
 		_ = r.ParseForm()
 		f.revoked = append(f.revoked, r.PostForm.Get("token"))
-	case "/api/changes":
+	case "/api/changes", "/api/doc":
 		access := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		f.accesses = append(f.accesses, access)
-		f.changes(w, r, access)
+		switch {
+		case f.limited:
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
+		case access == f.expire || !strings.HasPrefix(access, "acc-"):
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/api/doc":
+			f.doc(w, r.URL.Query().Get("id"))
+		default:
+			f.changes(w, r.URL.Query().Get("cursor"))
+		}
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// doc answers with one document's text.
+func (f *fakeDocs) doc(w http.ResponseWriter, id string) {
+	f.reads = append(f.reads, id)
+	if f.onRead != nil {
+		f.mu.Unlock()
+		f.onRead(id)
+		f.mu.Lock()
+	}
+	d, ok := f.items[id]
+	switch {
+	case f.fail[id] != 0:
+		w.WriteHeader(f.fail[id])
+	case !ok:
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": d.Text})
+	}
+}
+
+// set changes the server's settings between two runs.
+func (f *fakeDocs) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
+// calls returns the feed cursors and documents asked for since the last call.
+func (f *fakeDocs) calls() (lists, reads []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	lists, reads, f.lists, f.reads = f.lists, f.reads, nil, nil
+	return lists, reads
 }
 
 func (f *fakeDocs) token(w http.ResponseWriter, form url.Values) {
@@ -85,34 +137,26 @@ func (f *fakeDocs) token(w http.ResponseWriter, form url.Values) {
 	}
 }
 
-func (f *fakeDocs) changes(w http.ResponseWriter, r *http.Request, access string) {
-	switch {
-	case f.limited:
-		w.Header().Set("Retry-After", "120")
-		w.WriteHeader(http.StatusTooManyRequests)
-		return
-	case access == f.expire || !strings.HasPrefix(access, "acc-"):
-		w.WriteHeader(http.StatusUnauthorized)
+// changes answers with what changed since the cursor, oldest first; more says that the page was full.
+func (f *fakeDocs) changes(w http.ResponseWriter, cursor string) {
+	f.lists = append(f.lists, cursor)
+	if cursor != "" && cursor == f.stale {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	since := 0
-	if c := r.URL.Query().Get("cursor"); c != "" {
-		_ = json.Unmarshal([]byte(c), &since)
-	}
-	type item struct {
-		ID    string `json:"id"`
-		Title string `json:"title"`
-		Text  string `json:"text"`
-	}
-	out := struct {
-		Items   []item   `json:"items"`
-		Removed []string `json:"removed"`
-		Cursor  string   `json:"cursor"`
-	}{Items: []item{}, Removed: f.removed, Cursor: fmt.Sprint(f.version)}
+	_ = json.Unmarshal([]byte(cursor), &since)
+	changed := []fakeDoc{}
 	for _, d := range f.items {
 		if d.Version > since {
-			out.Items = append(out.Items, item{d.ID, d.Title, d.Text})
+			changed = append(changed, d)
 		}
+	}
+	slices.SortFunc(changed, func(a, b fakeDoc) int { return a.Version - b.Version })
+	out := map[string]any{"items": changed, "removed": f.removed, "cursor": fmt.Sprint(f.version)}
+	if f.page > 0 && len(changed) > f.page {
+		changed = changed[:f.page]
+		out = map[string]any{"items": changed, "cursor": fmt.Sprint(changed[f.page-1].Version), "more": true}
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }
@@ -123,20 +167,24 @@ func init() {
 		oauth: connectorOAuth{App: "testapp", AuthURL: "https://docs.invalid/authorize", TokenURL: "https://docs.invalid/token", RevokeURL: "https://docs.invalid/revoke", Scopes: []string{"read"}},
 		list: func(ctx context.Context, c *connectorCall, _ ConnectorConfig, cursor string) (connectorPage, error) {
 			var res struct {
-				Items []struct {
-					ID, Title, Text string
-				}
+				Items   []fakeDoc
 				Removed []string
 				Cursor  string
+				More    bool
 			}
 			if err := c.getJSON(ctx, "/api/changes", url.Values{"cursor": {cursor}}, &res); err != nil {
 				return connectorPage{}, err
 			}
-			page := connectorPage{Removed: res.Removed, Cursor: res.Cursor}
+			page := connectorPage{Removed: res.Removed, Cursor: res.Cursor, More: res.More}
 			for _, it := range res.Items {
-				page.Items = append(page.Items, connectorItem{ID: it.ID, Title: it.Title, Text: it.Text, URL: "https://docs.invalid/d/" + it.ID})
+				page.Items = append(page.Items, ConnectorRef{ID: it.ID, Title: it.Title, URL: "https://docs.invalid/d/" + it.ID})
 			}
 			return page, nil
+		},
+		read: func(ctx context.Context, c *connectorCall, ref *ConnectorRef) (string, error) {
+			var res struct{ Text string }
+			err := c.getJSON(ctx, "/api/doc", url.Values{"id": {ref.ID}}, &res)
+			return res.Text, err
 		}})
 }
 
@@ -168,13 +216,29 @@ func connectTestDocs(t *testing.T, f *fixture) {
 	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("redirect_uri") != f.svc.ConnectorRedirectURL || q.Get("client_id") != "client-1" {
 		t.Fatalf("authorize url %s", auth.AuthorizationURL)
 	}
-	if _, err = f.svc.CompleteConnector(testCtx, q.Get("state"), "good", ""); err != nil {
+	if err = completeTestDocs(f, auth); err != nil {
 		t.Fatal(err)
 	}
 	// A state is used once.
-	if _, err = f.svc.CompleteConnector(testCtx, q.Get("state"), "good", ""); !errors.Is(err, ErrInvalid) {
+	if err = completeTestDocs(f, auth); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("state replay %v", err)
 	}
+}
+
+// completeTestDocs comes back from the provider's sign-in page.
+func completeTestDocs(f *fixture, auth ConnectorAuthorization) error {
+	u, _ := url.Parse(auth.AuthorizationURL)
+	_, err := f.svc.CompleteConnector(testCtx, u.Query().Get("state"), "good", "")
+	return err
+}
+
+// longText has parts of n sentences, each of which is a chunk of its own.
+func longText(parts, n int) string {
+	var b strings.Builder
+	for i := range parts {
+		fmt.Fprintf(&b, "Part %d. %s\n\n", i, strings.Repeat("The team ships on Fridays. ", n))
+	}
+	return b.String()
 }
 
 func TestConnectorOwnerOnlyAndOffByDefault(t *testing.T) {
@@ -454,11 +518,12 @@ type scheduledRepo struct{ *fakeRepo }
 func (r scheduledRepo) ScheduledConnectors(_ context.Context, limit int) ([]Record, error) {
 	out := []Record{}
 	for _, row := range r.rows(colConnectors) {
-		if row.Connector != nil && row.Connector.Enabled && len(out) < limit {
+		if row.Connector != nil && row.Connector.Enabled {
 			out = append(out, row)
 		}
 	}
-	return out, nil
+	slices.SortStableFunc(out, func(a, b Record) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	return out[:min(limit, len(out))], nil
 }
 
 func TestConnectorWorkerRunLeavesDeletesForTheOwner(t *testing.T) {

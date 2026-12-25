@@ -244,3 +244,51 @@ func TestPostgresConnectorBringsBackWhatItRemoved(t *testing.T) {
 		t.Fatalf("card: %+v", v.Skipped)
 	}
 }
+
+// The worker and a person take turns in the same sync, each with its own database identity, and a
+// person's run goes on after the request that started it is over.
+func TestPostgresConnectorSyncGoesOnAcrossRuns(t *testing.T) {
+	c := newConnectorDB(t)
+	scope := connectorDBScope("proj-a")
+	c.chunks("owner", scope)
+	c.connect("owner", scope)
+	if code := c.call("owner", "PATCH", "/v1/connectors/testdocs", ConnectorInput{Scope: scope, Enabled: ptr(true)}, nil); code != http.StatusOK {
+		t.Fatal("schedule", code)
+	}
+	c.docs.page = 3
+	c.docs.put("long", "Handbook", longText(3, 35))
+	for _, id := range []string{"a", "b", "c", "d"} {
+		c.docs.put(id, "Doc "+id, "Note "+id+" says the team ships on Fridays.")
+	}
+	c.svc.ConnectorSchedule, c.svc.connectorTimes = true, connectorTimes{turn: 1, answer: 1}
+	turn := func() {
+		t.Helper()
+		if n, err := c.svc.RunConnectorSyncs(ContextWithPostgresToken(context.Background(), c.token["worker"]), c.token["worker"]); n != 1 || err != nil {
+			t.Fatalf("worker turn %d %v", n, err)
+		}
+	}
+	for range 4 { // two pages of the listing, then two chunks of the first document
+		turn()
+	}
+	if v := c.view("owner", scope); v.Waiting != 5 || v.Items != 1 || v.Stats.Imported != 0 {
+		t.Fatalf("after four turns %+v", v)
+	}
+	if got := c.sync("owner", scope); !got.Running {
+		t.Fatalf("the request waited for the whole run: %+v", got)
+	}
+	v := c.view("owner", scope)
+	for end := time.Now().Add(20 * time.Second); v.Running && time.Now().Before(end); v = c.view("owner", scope) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if v.Running || v.Waiting != 0 || v.Stats != (ConnectorStats{Imported: 5}) || v.State != connectorConnected {
+		t.Fatalf("in the end %+v", v)
+	}
+	if lists, reads := c.docs.calls(); strings.Join(lists, ",") != ",3,5" || strings.Join(reads, ",") != "long,long,a,b,c,d" {
+		t.Fatalf("asked for lists %q and documents %q", lists, reads)
+	}
+	var waiting struct{ Items []Record }
+	q := url.Values{"workspace_id": {scope.WorkspaceID}, "project_id": {scope.ProjectID}, "status": {"candidate"}, "limit": {"100"}}
+	if code := c.call("owner", "GET", "/v1/memory_candidates?"+q.Encode(), nil, &waiting); code != http.StatusOK || len(waiting.Items) != 8 {
+		t.Fatalf("candidates %d %d", code, len(waiting.Items))
+	}
+}

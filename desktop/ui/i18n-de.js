@@ -6212,7 +6212,14 @@
  "여기서 지운 글이라 다시 가져오지 않았어요.": "Nicht erneut importiert, weil du diesen Text hier gelöscht hast.",
  "공간의 방어 규칙이 막았어요.": "Von den Abwehrregeln des Bereichs blockiert.",
  "너무 크거나 글로 읽을 수 없어요.": "Zu groß oder nicht als Text lesbar.",
- "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Diese Verbindung hat ihre Grenze von 2.000 Dokumenten erreicht."
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Diese Verbindung hat ihre Grenze von 2.000 Dokumenten erreicht.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Gerade läuft eine Synchronisierung. Versuch es noch einmal, wenn sie fertig ist.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Der Server oder der Dienst war nicht erreichbar. Versuch es gleich noch einmal.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Das Limit für Kandidaten heute ist erreicht. Die übrigen Dokumente können ab morgen folgen.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Du hast die heutigen Modellaufrufe aufgebraucht. Die übrigen Dokumente können ab morgen folgen.",
+ "저장할 수 없는 글이에요.": "Dieser Text kann nicht gespeichert werden.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "Ein langer Text, der in Teilen gelesen wird. Der Rest folgt im nächsten Lauf.",
+ "동기화하는 중": "Synchronisierung läuft"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} Skills verglichen · Bis zu 20 Paare angezeigt",
@@ -7404,7 +7411,10 @@
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Die Anmeldeseite von {0} wurde im Browser geöffnet. Prüfe, ob die Adresse stimmt, und klicke dann auf Erlauben. Danach kommst du zu diesem Fenster zurück.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Öffne das Anmeldefenster von {0}, erlaube den Zugriff und füge dann die Adresse unten ein.",
  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Die Anmeldeseite von {0} wurde geöffnet. Erlaube dort den Zugriff und komm dann hierher zurück.",
- "건너뛴 문서 {0}개": "Übersprungene Dokumente: {0}"
+ "건너뛴 문서 {0}개": "Übersprungene Dokumente: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Konnte nicht gelesen werden. Es wird später noch einmal gelesen ({0}).",
+ "남은 문서 {0}개": "noch {0} Dokumente",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Die übrigen {0} Dokumente folgen im nächsten Lauf."
  },
  "fallback": [
  "현재 순위 기준 보기",

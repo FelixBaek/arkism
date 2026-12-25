@@ -20,13 +20,13 @@ import (
 	"time"
 )
 
-const gmailPageSize = 25
+const gmailPageSize = 100
 
 func init() {
 	oauth := googleOAuth
 	oauth.Scopes = []string{"https://www.googleapis.com/auth/gmail.readonly"}
 	registerConnector(&connectorProvider{name: "gmail", description: "Gmail: messages matching a query or labels", oauth: oauth,
-		api: "https://gmail.googleapis.com", gap: 100 * time.Millisecond, list: gmailList, account: gmailAccount, validConfig: validGmailConfig})
+		api: "https://gmail.googleapis.com", gap: 100 * time.Millisecond, list: gmailList, read: gmailMessage, account: gmailAccount, validConfig: validGmailConfig})
 }
 
 // validGmailConfig: a query or labels is required, so the whole mailbox is never read.
@@ -137,15 +137,7 @@ func gmailListing(ctx context.Context, c *connectorCall, query string, labels []
 	}
 	page := connectorPage{}
 	for _, m := range res.Messages {
-		item, err := gmailMessage(ctx, c, m.ID)
-		if errors.Is(err, ErrNotFound) {
-			page.Removed = append(page.Removed, m.ID)
-			continue
-		}
-		if err != nil {
-			return connectorPage{}, err
-		}
-		page.Items = append(page.Items, item)
+		page.Items = append(page.Items, ConnectorRef{ID: m.ID})
 	}
 	next := cur
 	next.Page = res.NextPageToken
@@ -227,16 +219,16 @@ type gmailPart struct {
 	Parts []gmailPart `json:"parts"`
 }
 
-// gmailMessage reads one message: subject as the title, sender and date, then
-// the plain-text body (or the HTML body as text). Attachments are not read.
-func gmailMessage(ctx context.Context, c *connectorCall, id string) (connectorItem, error) {
+// gmailMessage reads one message: sender and date, then the plain-text body (or the HTML body
+// as text). The subject becomes the title. Attachments are not read.
+func gmailMessage(ctx context.Context, c *connectorCall, ref *ConnectorRef) (string, error) {
 	var m struct {
 		ID           string    `json:"id"`
 		InternalDate string    `json:"internalDate"`
 		Payload      gmailPart `json:"payload"`
 	}
-	if err := c.getJSON(ctx, "/gmail/v1/users/me/messages/"+url.PathEscape(id), url.Values{"format": {"full"}}, &m); err != nil {
-		return connectorItem{}, err
+	if err := c.getJSON(ctx, "/gmail/v1/users/me/messages/"+url.PathEscape(ref.ID), url.Values{"format": {"full"}}, &m); err != nil {
+		return "", err
 	}
 	body := gmailBody(m.Payload, "text/plain")
 	if body == "" {
@@ -251,7 +243,8 @@ func gmailMessage(ctx context.Context, c *connectorCall, id string) (connectorIt
 		}
 	}
 	ms, _ := strconv.ParseInt(m.InternalDate, 10, 64)
-	return connectorItem{ID: id, Title: gmailHeader(m.Payload, "Subject"), Text: strings.TrimSpace(head.String() + "\n" + body), Modified: time.UnixMilli(ms).UTC()}, nil
+	ref.Title, ref.Modified = gmailHeader(m.Payload, "Subject"), time.UnixMilli(ms).UTC()
+	return strings.TrimSpace(head.String() + "\n" + body), nil
 }
 
 func gmailHeader(p gmailPart, name string) string {

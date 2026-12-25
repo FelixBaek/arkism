@@ -79,7 +79,7 @@ func connectorErrorResponse(e error) (string, int) {
 		status int
 	}{{errConnectorUnknown, http.StatusNotFound}, {errConnectorNotConfigured, http.StatusServiceUnavailable}, {errConnectorNotConnected, http.StatusConflict},
 		{errConnectorAuth, http.StatusConflict}, {errConnectorRateLimit, http.StatusTooManyRequests}, {errConnectorProvider, http.StatusBadGateway},
-		{errConnectorBusy, http.StatusTooManyRequests}} {
+		{errConnectorRunning, http.StatusConflict}} {
 		if errors.Is(e, c.err) {
 			return c.err.Error(), c.status
 		}

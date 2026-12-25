@@ -6212,7 +6212,14 @@
  "여기서 지운 글이라 다시 가져오지 않았어요.": "Không nhập lại vì bạn đã xóa nội dung này ở đây.",
  "공간의 방어 규칙이 막았어요.": "Bị quy tắc bảo vệ của không gian chặn.",
  "너무 크거나 글로 읽을 수 없어요.": "Quá lớn hoặc không đọc được dưới dạng văn bản.",
- "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Kết nối này đã đạt giới hạn 2.000 tài liệu."
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Kết nối này đã đạt giới hạn 2.000 tài liệu.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Đang đồng bộ. Hãy thử lại khi xong.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Không kết nối được với máy chủ hoặc dịch vụ. Hãy thử lại sau ít phút.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Đã hết số ứng viên có thể tạo hôm nay. Các tài liệu còn lại có thể tiếp tục từ ngày mai.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Bạn đã dùng hết lượt gọi mô hình hôm nay. Các tài liệu còn lại có thể tiếp tục từ ngày mai.",
+ "저장할 수 없는 글이에요.": "Không thể lưu văn bản này.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "Văn bản dài nên được đọc từng phần. Phần còn lại sẽ được đọc ở lần chạy sau.",
+ "동기화하는 중": "Đang đồng bộ"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7404,7 +7411,10 @@
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Đã mở trang đăng nhập của {0} trong trình duyệt. Hãy kiểm tra địa chỉ có đúng không rồi bấm Cho phép. Xong thì quay lại cửa sổ này.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Hãy mở cửa sổ đăng nhập của {0}, cho phép truy cập, rồi dán địa chỉ vào bên dưới.",
  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Đã mở trang đăng nhập {0}. Hãy cho phép truy cập rồi quay lại đây.",
- "건너뛴 문서 {0}개": "Tài liệu đã bỏ qua: {0}"
+ "건너뛴 문서 {0}개": "Tài liệu đã bỏ qua: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Không đọc được. Sẽ đọc lại sau ({0}).",
+ "남은 문서 {0}개": "còn {0} tài liệu",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} tài liệu còn lại sẽ được lấy ở lần chạy sau."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -114,8 +114,49 @@ test("documents the last run left out: name and reason", async () => {
   const s = setup({ "/v1/connectors?": { items: [{ provider: "notion", available: true, state: "connected", stats: { skipped: 25 }, skipped }], scheduled: true } });
   s.view(); await flush();
   const box = all(s.view(), "details")[0];
-  for (const t of ["건너뛴 문서 25개", "Release plan · 여기서 지운 글이라", "제목 없음 · 키나 토큰처럼", "Odd · 처리하지 못했어요 (not_found)"]) assert.ok(has(box, t), t);
+  for (const t of ["건너뛴 문서 25개", "Release plan · 여기서 지운 글이라", "제목 없음 · 키나 토큰처럼", "Odd · 읽지 못했어요. 나중에 다시 읽어요 (not_found)"]) assert.ok(has(box, t), t);
   assert.ok(all(box, "[data-no-i18n]").some((n) => n.textContent === "Release plan"), "a title is never translated");
+});
+
+test("a sync that goes on after its request: the card follows it and says how it ended", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let v = { provider: "notion", available: true, enabled: false, state: "connected", last_sync_at: "2026-12-01T10:00:00Z", stats: { imported: 1 }, waiting: 0, running: false };
+  let down = false;
+  const s = setup({
+    "/v1/connectors?": () => { if (down) throw new Error("unreachable"); return { items: [v], scheduled: true }; },
+    "/v1/connectors/notion/sync": () => { v = { ...v, running: true, stats: { imported: 12 }, waiting: 128 }; return { running: true, more: true, stats: {} }; },
+  });
+  const lists = () => s.calls.filter(([, p]) => p.startsWith("/v1/connectors?")).length;
+  const later = async () => { t.mock.timers.tick(3000); await flush(); };
+  s.view(); await flush();
+  btn(s.view(), "지금 동기화").click();
+  assert.ok(has(s.view(), "동기화하는 중") && !has(s.view(), "가져옴 1"), "at once, without the last run's counts");
+  await flush();
+  let card = s.view();
+  assert.ok(has(card, "동기화하는 중 · 가져옴 12 · 남은 문서 128개"));
+  assert.ok(btn(card, "지금 동기화").disabled && !btn(card, "연결 끊기").disabled, "it can still be disconnected");
+  down = true; await later();
+  assert.ok(has(s.view(), "남은 문서 128개"), "a look that failed changes nothing");
+  down = false; v = { ...v, stats: { imported: 90 }, waiting: 50 }; await later();
+  assert.ok(has(s.view(), "가져옴 90 · 남은 문서 50개"));
+  assert.deepEqual(s.notices, []);
+  v = { ...v, running: false, stats: { imported: 140 }, waiting: 0 }; await later();
+  assert.equal(s.notices.at(-1), "Notion: 가져옴 140");
+  card = s.view();
+  assert.ok(has(card, "마지막 동기화") && !btn(card, "지금 동기화").disabled);
+  const seen = lists();
+  await later();
+  assert.equal(lists(), seen, "over: no more looking");
+});
+
+test("a sync that waits: what for, and how many documents are left", async () => {
+  const { working } = window.ArkismConnectors;
+  const s = setup({ "/v1/connectors?": { items: [{ provider: "notion", available: true, enabled: true, state: "connected", last_sync_at: new Date().toISOString(), last_error: "candidate_daily_limit", stats: { imported: 50 }, waiting: 90 }], scheduled: true } });
+  s.view(); await flush();
+  for (const t of ["마지막 동기화", "가져옴 50", "오늘 만들 수 있는 후보 수가 찼어요", "남은 문서 90개는 다음 실행에서"]) assert.ok(has(s.view(), t), t);
+  const between = { enabled: true, waiting: 5, last_sync_at: new Date().toISOString() };
+  assert.ok(working(between, true), "between two of the worker's turns");
+  assert.ok(!working(between, false) && !working({ ...between, last_sync_at: "2026-12-01T10:00:00Z" }, true) && !working({ ...between, waiting: 0 }, true));
 });
 
 test("errors: an old server and a refused owner", async () => {

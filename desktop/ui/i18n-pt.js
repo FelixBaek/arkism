@@ -6212,7 +6212,14 @@
  "여기서 지운 글이라 다시 가져오지 않았어요.": "Não importado de novo porque você apagou este texto aqui.",
  "공간의 방어 규칙이 막았어요.": "Bloqueado pelas regras de defesa do espaço.",
  "너무 크거나 글로 읽을 수 없어요.": "Grande demais ou não pode ser lido como texto.",
- "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Esta conexão já atingiu o limite de 2.000 documentos."
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Esta conexão já atingiu o limite de 2.000 documentos.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Há uma sincronização em andamento. Tente de novo quando ela terminar.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Não foi possível acessar o servidor ou o serviço. Tente de novo daqui a pouco.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "O limite de candidatas de hoje acabou. Os documentos restantes podem continuar a partir de amanhã.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Você já usou todas as chamadas de modelo de hoje. Os documentos restantes podem continuar a partir de amanhã.",
+ "저장할 수 없는 글이에요.": "Este texto não pode ser guardado.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "É um texto longo, lido em partes. O resto será lido na próxima execução.",
+ "동기화하는 중": "Sincronizando"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7404,7 +7411,10 @@
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "A página de login de {0} foi aberta no navegador. Confira se o endereço está certo e clique em Permitir. Quando terminar, volte para esta janela.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Abra a janela de login de {0}, permita o acesso e cole o endereço abaixo.",
  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Abrimos a página de login do {0}. Permita o acesso e volte para cá.",
- "건너뛴 문서 {0}개": "Documentos ignorados: {0}"
+ "건너뛴 문서 {0}개": "Documentos ignorados: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Não foi possível ler. Será lido de novo mais tarde ({0}).",
+ "남은 문서 {0}개": "faltam {0} documentos",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Os {0} documentos restantes virão na próxima execução."
  },
  "fallback": [
  "현재 순위 기준 보기",

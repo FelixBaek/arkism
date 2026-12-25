@@ -6212,7 +6212,14 @@
  "여기서 지운 글이라 다시 가져오지 않았어요.": "Tidak diimpor lagi karena Anda sudah menghapus teks ini di sini.",
  "공간의 방어 규칙이 막았어요.": "Diblokir oleh aturan pertahanan ruang.",
  "너무 크거나 글로 읽을 수 없어요.": "Terlalu besar atau tidak dapat dibaca sebagai teks.",
- "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Koneksi ini sudah mencapai batas 2.000 dokumen."
+ "한 연결로 가져올 수 있는 2,000개가 찼어요.": "Koneksi ini sudah mencapai batas 2.000 dokumen.",
+ "지금 동기화하고 있어요. 끝난 뒤 다시 해 주세요.": "Sinkronisasi sedang berjalan. Coba lagi setelah selesai.",
+ "서버나 서비스에 닿지 못했어요. 조금 뒤 다시 해 주세요.": "Tidak dapat menjangkau server atau layanan. Coba lagi sebentar lagi.",
+ "오늘 만들 수 있는 후보 수가 찼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Batas kandidat hari ini sudah habis. Dokumen yang tersisa bisa dilanjutkan mulai besok.",
+ "오늘 쓸 수 있는 모델 호출을 다 썼어요. 남은 문서는 내일부터 이어서 가져올 수 있어요.": "Panggilan model untuk hari ini sudah habis. Dokumen yang tersisa bisa dilanjutkan mulai besok.",
+ "저장할 수 없는 글이에요.": "Teks ini tidak dapat disimpan.",
+ "긴 글이라 나눠서 읽어요. 나머지는 다음 실행에서 읽어요.": "Teksnya panjang, jadi dibaca bertahap. Sisanya dibaca di proses berikutnya.",
+ "동기화하는 중": "Sedang menyinkronkan"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7404,7 +7411,10 @@
  "브라우저에 {0} 로그인 창을 열었어요. 주소가 맞는지 보고 허용을 눌러 주세요. 끝나면 이 창으로 돌아와요.": "Halaman masuk {0} sudah dibuka di browser. Periksa apakah alamatnya benar, lalu klik Izinkan. Setelah selesai, kembali ke jendela ini.",
  "{0} 로그인 창을 열고 허용한 뒤, 주소를 아래에 붙여 넣어 주세요.": "Buka jendela masuk {0}, izinkan, lalu tempel alamatnya di bawah ini.",
  "{0} 로그인 창을 열었어요. 허용한 뒤 여기로 돌아와 주세요.": "Halaman masuk {0} sudah dibuka. Izinkan aksesnya, lalu kembali ke sini.",
- "건너뛴 문서 {0}개": "Dokumen yang dilewati: {0}"
+ "건너뛴 문서 {0}개": "Dokumen yang dilewati: {0}",
+ "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Tidak dapat dibaca. Akan dibaca lagi nanti ({0}).",
+ "남은 문서 {0}개": "sisa {0} dokumen",
+ "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -100,6 +100,9 @@ type Service struct {
 	// connectorURLs replaces provider URLs in tests (a fake provider server); nil in production.
 	connectorURLs   map[string]string
 	connectorStates connectorStateHold
+	// connectorRuns holds the runs that go on after their request; connectorTimes is shorter in tests.
+	connectorRuns  sync.Map
+	connectorTimes connectorTimes
 	// SessionArchiveNow replaces the service clock in tests so expiry
 	// boundaries are exact. Nil means time.Now.
 	SessionArchiveNow func() time.Time

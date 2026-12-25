@@ -1,11 +1,9 @@
 package memory
 
-// One connector sync: read the provider's changes since the stored cursor,
-// store every changed item as an extraction document (the privacy filter, the
-// space's defense rules and the secret gate run on each item as for any
-// upload), delete the documents of items the provider lost, then save the new
-// cursor. A dry run reads the same changes and reports what a run would do,
-// storing nothing and keeping the cursor.
+// What a connector run does to one item: every changed item is stored as an extraction
+// document (the privacy filter, the space's defense rules and the secret gate run on each item
+// as for any upload), and the document of an item the provider lost is deleted. The run itself,
+// its order, its time and its progress, is in connector_run.go.
 
 import (
 	"bytes"
@@ -14,22 +12,22 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
 
 const (
-	// connectorPagesMax and connectorRunItems bound one run; the cursor resumes the rest next run.
-	connectorPagesMax   = 20
-	connectorRunItems   = 200
-	connectorCallsMax   = 600
 	connectorBodyMax    = 10 << 20
 	connectorItemText   = fileExtractMaxText
 	connectorPreviewMax = 50
 	connectorSkipsMax   = 20
 	connectorDueMax     = 100
+	// connectorDisconnectWait is how long disconnecting waits for a run to end.
+	connectorDisconnectWait = 20 * time.Second
 	// connectorSourceDeleted: a person deleted this text here, so a sync does not store it again.
 	connectorSourceDeleted = "source_deleted"
 )
@@ -38,7 +36,6 @@ var (
 	errConnectorAuth      = errors.New("connector_auth")
 	errConnectorRateLimit = errors.New("connector_rate_limited")
 	errConnectorProvider  = errors.New("connector_provider_error")
-	errConnectorBusy      = errors.New("connector_call_budget")
 )
 
 // connectorRateLimit is a provider's 429 (or rate-limit 403): the run stops and resumes after Wait.
@@ -47,24 +44,17 @@ type connectorRateLimit struct{ Wait time.Duration }
 func (e *connectorRateLimit) Error() string { return errConnectorRateLimit.Error() }
 func (e *connectorRateLimit) Unwrap() error { return errConnectorRateLimit }
 
-// connectorItem is one changed provider item, already read as text.
-type connectorItem struct {
-	ID       string
-	Title    string
-	URL      string
-	Text     string
-	Modified time.Time
-}
-
-// connectorPage is one page of changes. More says another page waits under Cursor.
+// connectorPage names one page of changes. More says another page waits under Cursor.
 type connectorPage struct {
-	Items   []connectorItem
+	Items   []ConnectorRef
 	Removed []string
+	// Skipped are items the provider names but nobody could read.
+	Skipped []ExtractSkip
 	Cursor  string
 	More    bool
 }
 
-// connectorCall makes a provider's API calls: bearer token, rate gap, call budget, bounded bodies.
+// connectorCall makes a provider's API calls: bearer token, rate gap, bounded bodies.
 type connectorCall struct {
 	client  *http.Client
 	base    string
@@ -72,7 +62,6 @@ type connectorCall struct {
 	headers map[string]string
 	gap     time.Duration
 	last    time.Time
-	calls   int
 }
 
 func (s *Service) newConnectorCall(p *connectorProvider, access string) *connectorCall {
@@ -81,10 +70,6 @@ func (s *Service) newConnectorCall(p *connectorProvider, access string) *connect
 
 // wait keeps the provider's rate: at least gap between two calls.
 func (c *connectorCall) wait(ctx context.Context) error {
-	if c.calls >= connectorCallsMax {
-		return errConnectorBusy
-	}
-	c.calls++
 	if d := c.gap - time.Since(c.last); c.gap > 0 && !c.last.IsZero() && d > 0 {
 		t := time.NewTimer(d)
 		defer t.Stop()
@@ -180,165 +165,6 @@ func (c *connectorCall) postJSON(ctx context.Context, path string, body, out any
 	return nil
 }
 
-// ConnectorSyncInput runs a connector now; DryRun stores nothing.
-type ConnectorSyncInput struct {
-	Scope  Scope `json:"scope"`
-	DryRun bool  `json:"dry_run,omitempty"`
-}
-
-// ConnectorPreview is one item a dry run would import, update or remove.
-type ConnectorPreview struct {
-	Action string `json:"action"`
-	Title  string `json:"title,omitempty"`
-	URL    string `json:"url,omitempty"`
-	Bytes  int    `json:"bytes,omitempty"`
-}
-
-// ConnectorSyncResult is what one run did (or a dry run would do).
-type ConnectorSyncResult struct {
-	Provider string             `json:"provider"`
-	DryRun   bool               `json:"dry_run"`
-	Stats    ConnectorStats     `json:"stats"`
-	More     bool               `json:"more"`
-	Skipped  []ExtractSkip      `json:"skipped"`
-	Preview  []ConnectorPreview `json:"preview,omitempty"`
-	State    string             `json:"state"`
-	Error    string             `json:"error,omitempty"`
-}
-
-// SyncConnector runs the space's connector now, as its owner.
-func (s *Service) SyncConnector(ctx context.Context, token, provider string, in ConnectorSyncInput) (ConnectorSyncResult, error) {
-	d, p, err := s.connectorOwner(ctx, token, in.Scope, provider)
-	if err != nil {
-		return ConnectorSyncResult{}, err
-	}
-	return s.runConnector(ctx, token, d, in.Scope, p, in.DryRun)
-}
-
-// connectorRun is one run's working state.
-type connectorRun struct {
-	p        *connectorProvider
-	scope    Scope
-	rec      Record
-	c        Connector
-	grant    connectorGrant
-	resealed bool
-	// retry: an item failed for a reason that may pass (the model, a budget), so the cursor stays.
-	retry bool
-	out   ConnectorSyncResult
-}
-
-// skip counts an item the run left out and keeps its name and reason for the card.
-func (run *connectorRun) skip(title, reason string) {
-	run.out.Stats.Skipped++
-	run.out.Skipped = append(run.out.Skipped, ExtractSkip{Locator: title, Reason: reason})
-	if len(run.c.Skipped) < connectorSkipsMax {
-		run.c.Skipped = append(run.c.Skipped, ExtractSkip{Locator: title, Reason: reason})
-	}
-}
-
-// runConnector reads, applies and saves one run. A failure is recorded on the
-// connector (state and last error) and also returned.
-func (s *Service) runConnector(ctx context.Context, token string, d Decision, scope Scope, p *connectorProvider, dryRun bool) (ConnectorSyncResult, error) {
-	run, err := s.startConnectorRun(ctx, scope, p, dryRun)
-	if err != nil {
-		return ConnectorSyncResult{}, err
-	}
-	pages, readErr := s.readConnectorPages(ctx, run)
-	if dryRun {
-		previewConnector(run, pages)
-		if readErr != nil {
-			run.out.Error, _ = errorResponse(readErr)
-		}
-		return run.out, readErr
-	}
-	for _, page := range pages {
-		s.applyConnectorPage(ctx, token, d, run, page)
-	}
-	s.retryPendingDeletes(ctx, token, run)
-	return run.out, s.finishConnectorRun(ctx, run, d.PrincipalID, pages, readErr)
-}
-
-func (s *Service) startConnectorRun(ctx context.Context, scope Scope, p *connectorProvider, dryRun bool) (*connectorRun, error) {
-	if !s.connectorReady(p) {
-		return nil, errConnectorNotConfigured
-	}
-	rec, err := connectorDoc(ctx, s.Repo, scope, p.name)
-	if errors.Is(err, ErrNotFound) || err == nil && (rec.Connector == nil || rec.Connector.SealedToken == "") {
-		return nil, errConnectorNotConnected
-	}
-	if err != nil {
-		return nil, err
-	}
-	grant, err := s.openGrant(scope, p.name, rec.Connector.SealedToken)
-	if err != nil {
-		return nil, err
-	}
-	run := &connectorRun{p: p, scope: scope, rec: rec, c: *rec.Connector, grant: grant,
-		out: ConnectorSyncResult{Provider: p.name, DryRun: dryRun, Skipped: []ExtractSkip{}}}
-	run.c.Skipped = nil
-	if run.c.Items == nil {
-		run.c.Items = map[string]ConnectorItem{}
-	}
-	return run, nil
-}
-
-// readConnectorPages reads changes page by page from the stored cursor. An
-// expired grant is refreshed once and the page read again.
-func (s *Service) readConnectorPages(ctx context.Context, run *connectorRun) ([]connectorPage, error) {
-	grant, changed, err := s.freshGrant(ctx, run.p, run.grant, false)
-	if err != nil {
-		return nil, err
-	}
-	run.grant, run.resealed = grant, changed
-	call := s.newConnectorCall(run.p, grant.Access)
-	pages, cursor, items := []connectorPage{}, run.c.Cursor, 0
-	for len(pages) < connectorPagesMax && items < connectorRunItems {
-		page, err := run.p.list(ctx, call, run.c.Config, cursor)
-		if errors.Is(err, errConnectorAuth) && !run.resealed {
-			if grant, _, err = s.freshGrant(ctx, run.p, run.grant, true); err != nil {
-				return pages, err
-			}
-			run.grant, run.resealed, call.token = grant, true, grant.Access
-			continue
-		}
-		if err != nil {
-			return pages, err
-		}
-		pages, cursor, items = append(pages, page), page.Cursor, items+len(page.Items)
-		if !page.More {
-			return pages, nil
-		}
-	}
-	run.out.More = true
-	return pages, nil
-}
-
-func previewConnector(run *connectorRun, pages []connectorPage) {
-	for _, page := range pages {
-		for _, it := range page.Items {
-			action := "import"
-			if old, ok := run.c.Items[it.ID]; ok {
-				action = "update"
-				if old.Hash == connectorHash(it) {
-					action = "unchanged"
-				}
-			}
-			countConnector(&run.out.Stats, action)
-			if len(run.out.Preview) < connectorPreviewMax {
-				run.out.Preview = append(run.out.Preview, ConnectorPreview{Action: action, Title: connectorTitle(it), URL: connectorShownURL(it.URL), Bytes: len(it.Text)})
-			}
-		}
-		for _, id := range page.Removed {
-			if _, ok := run.c.Items[id]; ok {
-				run.out.Stats.Removed++
-				run.out.Preview = append(run.out.Preview, ConnectorPreview{Action: "remove"})
-			}
-		}
-	}
-	run.out.State = run.c.State
-}
-
 func countConnector(st *ConnectorStats, action string) {
 	switch action {
 	case "import":
@@ -350,13 +176,13 @@ func countConnector(st *ConnectorStats, action string) {
 	}
 }
 
-func connectorHash(it connectorItem) string {
-	return ContentHash(it.Title + "\x00" + it.URL + "\x00" + it.Text)
+func connectorHash(ref ConnectorRef, text string) string {
+	return ContentHash(ref.Title + "\x00" + ref.URL + "\x00" + text)
 }
 
-// connectorTitle is the item's title, or a neutral label when it is empty or holds a secret.
-func connectorTitle(it connectorItem) string {
-	t := strings.TrimSpace(runeCutString(strings.Join(strings.Fields(it.Title), " "), 200))
+// connectorTitle is an item's title, or a neutral label when it is empty or holds a secret.
+func connectorTitle(raw string) string {
+	t := strings.TrimSpace(runeCutString(strings.Join(strings.Fields(raw), " "), 200))
 	if t == "" || containsSecret(t) {
 		return "untitled"
 	}
@@ -377,59 +203,19 @@ func connectorShownURL(raw string) string {
 }
 
 // connectorText is the stored text: a title line, the link, then the body.
-func connectorText(it connectorItem) string {
+func connectorText(ref ConnectorRef, text string) string {
 	var b strings.Builder
-	b.WriteString("# " + connectorTitle(it) + "\n\n")
-	if link := connectorShownURL(it.URL); link != "" {
-		b.WriteString("Source: " + link + "\n\n")
+	b.WriteString("# " + ref.Title + "\n\n")
+	if ref.URL != "" {
+		b.WriteString("Source: " + ref.URL + "\n\n")
 	}
-	b.WriteString(strings.TrimSpace(it.Text))
+	b.WriteString(strings.TrimSpace(text))
 	return runeCutString(b.String(), connectorItemText)
 }
 
-// applyConnectorPage stores the page's changed items and deletes its removed ones.
-func (s *Service) applyConnectorPage(ctx context.Context, token string, d Decision, run *connectorRun, page connectorPage) {
-	for _, it := range page.Items {
-		s.applyConnectorItem(ctx, token, d, run, it)
-	}
-	for _, id := range page.Removed {
-		if _, ok := run.c.Items[id]; ok {
-			s.removeConnectorItem(ctx, token, run, id)
-		}
-	}
-}
-
-func (s *Service) applyConnectorItem(ctx context.Context, token string, d Decision, run *connectorRun, it connectorItem) {
-	hash := connectorHash(it)
-	run.c.Pending = removeString(run.c.Pending, it.ID) // it is back: nothing to delete any more
-	old, known := run.c.Items[it.ID]
-	if known && old.Hash == hash {
-		run.out.Stats.Unchanged++
-		return
-	}
-	if !known && len(run.c.Items) >= connectorItemsMax {
-		run.skip(connectorTitle(it), "connector_item_limit")
-		return
-	}
-	res, err := s.connectorIngest(ctx, token, d, run, it)
-	if err != nil {
-		run.retry = run.retry || errors.Is(err, ErrUnavailable) || errors.Is(err, ErrModelBudget) || errors.Is(err, ErrModelNotConfigured)
-		run.skip(connectorTitle(it), connectorErrorCode(err))
-		return
-	}
-	for _, note := range res.Skipped {
-		run.out.Skipped = append(run.out.Skipped, ExtractSkip{Locator: connectorTitle(it), Reason: note.Reason})
-	}
-	run.c.Items[it.ID] = ConnectorItem{Document: res.DocumentID, Hash: hash, Modified: it.Modified}
-	if known {
-		run.out.Stats.Updated++
-	} else {
-		run.out.Stats.Imported++
-	}
-}
-
-// connectorIngest stores one item as the owner's extraction document connector:<provider>:<item id>.
-func (s *Service) connectorIngest(ctx context.Context, token string, d Decision, run *connectorRun, it connectorItem) (FileMemoriesResult, error) {
+// connectorIngest stores one item as the owner's extraction document connector:<provider>:<item id>
+// and reads it until its end or until the given time.
+func (s *Service) connectorIngest(ctx context.Context, token string, d Decision, run *connectorRun, ref ConnectorRef, body string, until time.Time) (FileMemoriesResult, error) {
 	settings, err := s.spaceSettings(ctx, run.scope)
 	if err != nil {
 		return FileMemoriesResult{}, err
@@ -438,15 +224,15 @@ func (s *Service) connectorIngest(ctx context.Context, token string, d Decision,
 		return FileMemoriesResult{}, ErrExtractionDisabled
 	}
 	opts := ExtractOptions{Metadata: map[string]string{"connector": run.p.name}}
-	if !it.Modified.IsZero() && it.Modified.Before(time.Now()) {
-		at := it.Modified.UTC()
+	if !ref.Modified.IsZero() && ref.Modified.Before(time.Now()) {
+		at := ref.Modified.UTC()
 		opts.Timestamp = &at
 	}
 	plan, err := s.extractPlan(settings, opts, nil)
 	if err != nil {
 		return FileMemoriesResult{}, err
 	}
-	text := connectorText(it)
+	text := connectorText(ref, body)
 	if err = s.defendItem(ctx, run.scope, "write:memory_candidates", &plan.Options, &text); err != nil {
 		return FileMemoriesResult{}, err
 	}
@@ -454,36 +240,27 @@ func (s *Service) connectorIngest(ctx context.Context, token string, d Decision,
 	if err != nil {
 		return FileMemoriesResult{}, err
 	}
-	plan.Label, plan.docOwner = connectorTitle(it), run.c.Owner
-	plan.sourceRef = run.p.name + ":" + cmpOr(connectorShownURL(it.URL), "item")
-	docRef := "connector:" + run.p.name + ":" + it.ID
-	return s.extractStored(ctx, token, d, run.scope, plan, docRef, "", chunks, FileMemoriesResult{Skipped: extractRedactionNote(redacted)}, fileExtractSyncChunks, false)
+	plan.Label, plan.docOwner, plan.until = ref.Title, run.c.Owner, until
+	plan.sourceRef = run.p.name + ":" + cmpOr(ref.URL, "item")
+	docRef := "connector:" + run.p.name + ":" + ref.ID
+	return s.extractStored(ctx, token, d, run.scope, plan, docRef, "", chunks, FileMemoriesResult{Skipped: extractRedactionNote(redacted)}, len(chunks), false)
 }
 
-// removeConnectorItem deletes a lost item's document and erases its evidence
-// sources (which cascades to what was derived from them). When this principal
-// may not delete (a worker run), the item waits in Pending for the owner's run.
+// removeConnectorItem deletes a lost item's document and erases its evidence sources (which
+// cascades to what was derived from them). One that cannot be deleted waits in Pending for the
+// owner's next run.
 func (s *Service) removeConnectorItem(ctx context.Context, token string, run *connectorRun, id string) {
-	item := run.c.Items[id]
-	if err := s.deleteConnectorDocument(ctx, token, run.scope, item.Document); err != nil {
-		if !containsString(run.c.Pending, id) {
-			run.c.Pending = append(run.c.Pending, id)
+	run.tried[id] = true
+	if item, ok := run.c.Items[id]; ok {
+		if run.dry {
+			run.preview = append(run.preview, ConnectorPreview{Action: "remove"})
+		} else if s.deleteConnectorDocument(ctx, token, run.scope, item.Document) != nil {
+			return
 		}
-		return
+		run.c.Stats.Removed++
 	}
 	delete(run.c.Items, id)
 	run.c.Pending = removeString(run.c.Pending, id)
-	run.out.Stats.Removed++
-}
-
-func (s *Service) retryPendingDeletes(ctx context.Context, token string, run *connectorRun) {
-	for _, id := range append([]string(nil), run.c.Pending...) {
-		if _, ok := run.c.Items[id]; !ok {
-			run.c.Pending = removeString(run.c.Pending, id)
-			continue
-		}
-		s.removeConnectorItem(ctx, token, run, id)
-	}
 }
 
 func containsString(list []string, v string) bool {
@@ -581,115 +358,82 @@ func (s *Service) deleteConnectorSource(ctx context.Context, token string, scope
 	return err
 }
 
-// finishConnectorRun saves the run: the new cursor (only after every page was
-// applied), the item map, the counts, the next due time and any failure.
-func (s *Service) finishConnectorRun(ctx context.Context, run *connectorRun, actor string, pages []connectorPage, readErr error) error {
-	now := time.Now().UTC()
-	c := &run.c
-	if len(pages) > 0 && !run.retry {
-		c.Cursor = pages[len(pages)-1].Cursor
-	}
-	c.LastSyncAt, c.Stats, c.LastError = &now, run.out.Stats, ""
-	c.State = connectorConnected
-	next := now.Add(c.interval())
-	if run.out.More {
-		next = now.Add(time.Minute)
-	}
-	var limited *connectorRateLimit
-	switch {
-	case errors.As(readErr, &limited):
-		next, c.LastError = now.Add(limited.Wait), errConnectorRateLimit.Error()
-	case errors.Is(readErr, errConnectorAuth):
-		c.State, c.LastError = connectorNeedsAuth, errConnectorAuth.Error()
-	case readErr != nil:
-		c.State, c.LastError = connectorError, connectorErrorCode(readErr)
-	}
-	if c.Enabled {
-		c.NextSyncAt = &next
-	}
-	if run.resealed {
-		sealed, err := s.sealGrant(run.scope, run.p.name, run.grant)
-		if err != nil {
-			return err
-		}
-		c.SealedToken = sealed
-	}
-	run.out.State = c.State
-	if c.LastError != "" {
-		run.out.Error = c.LastError
-	}
-	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		cur, err := tx.Get(ctx, colConnectors, run.scope, run.rec.ID)
-		if err != nil {
-			return err
-		}
-		if cur.Revision != run.rec.Revision {
-			return ErrConflict // changed (or disconnected) while this run read; the next run starts over
-		}
-		r := cur
-		r.Connector = c
-		_, err = saveConnector(ctx, tx, r, cur, true, actor, "sync")
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if readErr != nil && !errors.As(readErr, &limited) {
-		return readErr
-	}
-	return nil
-}
-
 func connectorErrorCode(err error) string {
 	if errors.Is(err, errSourceDeleted) {
 		return connectorSourceDeleted
+	}
+	var note connectorNote
+	if errors.As(err, &note) {
+		return note.Error()
 	}
 	code, _ := errorResponse(err)
 	return code
 }
 
-// DisconnectConnector forgets the grant (and asks the provider to revoke it),
-// turns the schedule off and, with RemoveDocuments, deletes what it synced.
+// DisconnectConnector ends a run that is at work, forgets the grant (and asks the provider to
+// revoke it), turns the schedule off and, with RemoveDocuments, deletes what it synced. A removal
+// that takes longer than its request can wait goes on by itself, and the answer says so.
 func (s *Service) DisconnectConnector(ctx context.Context, token, provider string, in ConnectorDisconnect) (ConnectorView, error) {
 	d, p, err := s.connectorOwner(ctx, token, in.Scope, provider)
 	if err != nil {
 		return ConnectorView{}, err
 	}
-	prev, err := connectorDoc(ctx, s.Repo, in.Scope, provider)
-	if errors.Is(err, ErrNotFound) {
+	if run, busy := s.connectorRuns.Load(connectorKey{in.Scope, provider}); busy {
+		run.(*connectorRun).cancel()
+	}
+	r, err := s.leaseConnector(ctx, in.Scope, provider, connectorDisconnectWait, func(*Connector) error { return nil })
+	if errors.Is(err, errConnectorNotConnected) {
 		return s.connectorView(p, Record{}), nil
 	}
-	if err != nil || prev.Connector == nil {
-		return ConnectorView{}, cmpErr(err, ErrUnavailable)
-	}
-	if g, err := s.openGrant(in.Scope, provider, prev.Connector.SealedToken); err == nil {
-		s.revokeConnectorGrant(ctx, p, g)
-	}
-	c := *prev.Connector
-	if in.RemoveDocuments {
-		for id := range c.Items {
-			if err := s.deleteConnectorDocument(ctx, token, in.Scope, c.Items[id].Document); err != nil {
-				return ConnectorView{}, err
-			}
-		}
-		c.Items, c.Pending = nil, nil
-	}
-	c.SealedToken, c.Cursor, c.Enabled, c.NextSyncAt, c.State, c.Account, c.LastError, c.Skipped = "", "", false, nil, connectorNotConnected, "", "", nil
-	var out Record
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		cur, err := tx.Get(ctx, colConnectors, in.Scope, prev.ID)
-		if err != nil {
-			return err
-		}
-		r := cur
-		r.Connector = &c
-		out, err = saveConnector(ctx, tx, r, cur, true, d.PrincipalID, "disconnect")
-		return err
-	})
 	if err != nil {
 		return ConnectorView{}, err
 	}
-	return s.connectorView(p, out), nil
+	run, err := s.forgetConnector(ctx, d, p, r, in.RemoveDocuments)
+	if err != nil {
+		return ConnectorView{}, cmpErr(err, s.releaseConnector(ctx, r))
+	}
+	if in.RemoveDocuments {
+		_, err = s.goOn(ctx, run, func(ctx context.Context) error {
+			return cmpErr(s.connectorSteps(ctx, token, d, run, time.Now().Add(s.connectorTimes.orDefault().run)),
+				s.saveConnectorRun(ctx, run, "", func(*Connector) bool { return false }))
+		})
+	}
+	if err == nil {
+		r, err = connectorDoc(ctx, s.Repo, in.Scope, provider)
+	}
+	return s.connectorView(p, r), err
+}
+
+// forgetConnector stores the connector whose lease is r's without its grant and gives the grant
+// back. With removeDocuments it returns the run that deletes them, which keeps the lease: they wait
+// in Pending, so that a run cut short or a document that cannot be deleted now loses nothing.
+func (s *Service) forgetConnector(ctx context.Context, d Decision, p *connectorProvider, r Record, removeDocuments bool) (*connectorRun, error) {
+	c := r.Connector.clone()
+	c.readFrom(Connector{})
+	c.SealedToken, c.Enabled, c.NextSyncAt, c.State, c.Account, c.LastError, c.Skipped = "", false, nil, connectorNotConnected, "", "", nil
+	if removeDocuments {
+		c.Stats, c.Pending = ConnectorStats{}, slices.Sorted(maps.Keys(c.Items))
+	}
+	run := &connectorRun{p: p, scope: r.Scope, tried: map[string]bool{}}
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		cur, err := tx.Get(ctx, colConnectors, r.Scope, r.ID)
+		if err != nil {
+			return err
+		}
+		if cur.Connector = &c; !removeDocuments {
+			cur.LeaseToken, cur.LeaseUntil = "", time.Time{}
+		}
+		run.rec, err = saveConnector(ctx, tx, cur, d.PrincipalID, "disconnect")
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if g, err := s.openGrant(r.Scope, p.name, r.Connector.SealedToken); err == nil {
+		s.revokeConnectorGrant(ctx, p, g)
+	}
+	run.c = c.clone()
+	return run, nil
 }
 
 func cmpErr(err, def error) error {
@@ -704,9 +448,10 @@ type connectorLister interface {
 	ScheduledConnectors(ctx context.Context, limit int) ([]Record, error)
 }
 
-// RunConnectorSyncs runs every scheduled connector that is due, as the worker
-// (MEMORY_CONNECTOR_SYNC=on). A worker run stores items but leaves deletes it
-// may not make for the owner's next run.
+// RunConnectorSyncs gives the scheduled connectors that are due one turn, as the worker
+// (MEMORY_CONNECTOR_SYNC=on), and returns how many it worked on. The worker has other jobs, so a
+// turn is a few seconds for all of them together: one with work left is due again at once, after
+// the others. A worker run stores items but leaves deletes it may not make for the owner's next run.
 func (s *Service) RunConnectorSyncs(ctx context.Context, workerToken string) (int, error) {
 	lister, ok := s.Repo.(connectorLister)
 	if !s.ConnectorSchedule || !ok {
@@ -717,24 +462,37 @@ func (s *Service) RunConnectorSyncs(ctx context.Context, workerToken string) (in
 		return 0, err
 	}
 	now, n := time.Now(), 0
-	for _, r := range rows {
-		c := r.Connector
-		p := connectorProviders[c.Provider]
-		if p == nil || !c.Enabled || c.NextSyncAt == nil || c.NextSyncAt.After(now) || c.SealedToken == "" {
-			continue
+	until := now.Add(s.connectorTimes.orDefault().turn)
+	rows = slices.DeleteFunc(rows, func(r Record) bool { return !r.Connector.due(now) })
+	for i, r := range rows {
+		if i > 0 && !time.Now().Before(until) {
+			break
 		}
-		d, err := s.authorize(ctx, workerToken, "write:"+colConnectors, r.Scope, r.ID, "")
-		if err == nil {
-			_, err = s.runConnector(ctx, workerToken, d, r.Scope, p, false)
+		err := s.runDueConnector(ctx, workerToken, r, until)
+		if errors.Is(err, errConnectorRunning) {
+			continue // a person's run is at work
 		}
 		if err != nil {
 			code, _ := errorResponse(err)
-			slog.Warn("connector sync deferred", "provider", c.Provider, "reason", code)
+			slog.Warn("connector sync deferred", "provider", r.Connector.Provider, "reason", code)
 			continue
 		}
 		n++
 	}
 	return n, nil
+}
+
+func (s *Service) runDueConnector(ctx context.Context, workerToken string, r Record, until time.Time) error {
+	d, err := s.authorize(ctx, workerToken, "write:"+colConnectors, r.Scope, r.ID, "")
+	if err != nil {
+		return err
+	}
+	run, err := s.claimConnector(ctx, r.Scope, connectorProviders[r.Connector.Provider], 0)
+	if err != nil {
+		return err
+	}
+	run.begin(false)
+	return s.workConnector(ctx, workerToken, d, run, until)
 }
 
 // ScheduledConnectors lists, across scopes, the connectors whose schedule is on.

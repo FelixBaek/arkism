@@ -222,13 +222,19 @@ func (w *daemonWorkerStep) backupExpiry(op context.Context) {
 	}
 }
 
-// connectorPass runs connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on), every five minutes.
+// connectorPass gives the connectors whose schedule is on (MEMORY_CONNECTOR_SYNC=on) a turn every
+// five minutes, and the next one sooner while they have work: once the other jobs had as much time.
 func (w *daemonWorkerStep) connectorPass(op context.Context) {
 	if w.recovery || time.Now().Before(w.nextConnectorSync) {
 		return
 	}
-	if _, err := w.service.RunConnectorSyncs(op, w.token); err != nil {
+	start, pause := time.Now(), 5*time.Minute
+	n, err := w.service.RunConnectorSyncs(op, w.token)
+	if err != nil {
 		slog.Warn("connector sync deferred; retried in five minutes")
 	}
-	w.nextConnectorSync = time.Now().Add(5 * time.Minute)
+	if n > 0 {
+		pause = time.Since(start)
+	}
+	w.nextConnectorSync = time.Now().Add(pause)
 }
