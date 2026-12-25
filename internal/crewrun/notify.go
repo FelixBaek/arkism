@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	mathrand "math/rand/v2"
+	"mime"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"strconv"
@@ -123,14 +126,29 @@ func (e *Engine) notifyEmail(ctx context.Context, cfg NotifyConfig, c map[string
 	if subject == "" {
 		subject = "Arkism 알림"
 	}
-	body := "From: " + d.From + "\r\nTo: " + strings.Join(d.To, ", ") + "\r\nSubject: " + strings.ReplaceAll(subject, "\n", " ") +
-		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + msg
+	body := "From: " + d.From + "\r\nTo: " + strings.Join(d.To, ", ") + "\r\nSubject: " + mailSubject(subject) +
+		"\r\nDate: " + e.now().Format(time.RFC1123Z) + "\r\nMessage-ID: " + mailID(d.From) + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + msg
 	if retryMail(ctx, func() error {
 		return sendMail(ctx, net.JoinHostPort(d.Host, port), d.Host, auth, d.From, d.To, []byte(body))
 	}) != nil {
 		return failf("notify", "email send failed")
 	}
 	return nil
+}
+
+// mailSubject is subject on one line, encoded when it is not plain ASCII.
+func mailSubject(subject string) string {
+	subject = strings.Join(strings.FieldsFunc(subject, func(r rune) bool { return r == '\r' || r == '\n' }), " ")
+	return mime.BEncoding.Encode("UTF-8", subject)
+}
+
+// mailID is a new Message-ID under the sender's domain; retries of one mail keep it.
+func mailID(from string) string {
+	domain := "arkism.local"
+	if a, err := mail.ParseAddress(from); err == nil {
+		domain = a.Address[strings.LastIndex(a.Address, "@")+1:]
+	}
+	return "<" + rand.Text() + "@" + domain + ">"
 }
 
 // sendMail is smtp.SendMail bounded by a minute and by ctx, so a server that

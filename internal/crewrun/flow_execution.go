@@ -32,6 +32,7 @@ type flowExecution struct {
 	parent context.Context
 	ctx    context.Context
 	cancel context.CancelCauseFunc
+	until  time.Time // when the lease ends unless renewed; monitor owns it
 	stop   chan struct{}
 	done   chan struct{}
 }
@@ -59,7 +60,7 @@ func (e *Engine) beginFlow(ctx context.Context, run Run) (Run, *flowExecution, e
 		_, _ = f.lease(context.WithoutCancel(ctx), "release")
 		return Run{}, nil, err
 	}
-	fresh.LeaseToken = f.token
+	fresh.LeaseToken, f.until = f.token, lease.LeaseUntil
 	f.ctx, f.cancel = context.WithCancelCause(ctx)
 	if lease.CancelRequested || fresh.State.CancelRequested {
 		f.cancel(errFlowCancelled)
@@ -72,6 +73,12 @@ func (f *flowExecution) lease(ctx context.Context, action string) (FlowLease, er
 	bounded, cancel := context.WithTimeout(ctx, flowRequestTimeout)
 	defer cancel()
 	return f.store.LeaseRun(bounded, f.id, action, f.token)
+}
+
+// rideOut reports whether a failed request may be ignored: the server was only unreachable for the
+// moment, and no other engine can take the run before the next look.
+func (f *flowExecution) rideOut(err error) bool {
+	return transient(err) && time.Until(f.until) > 2*flowRequestTimeout
 }
 
 func (f *flowExecution) monitor() {
@@ -96,6 +103,9 @@ func (f *flowExecution) monitor() {
 			bounded, cancel := context.WithTimeout(f.parent, flowRequestTimeout)
 			run, err := f.e.Store.GetRun(bounded, f.id)
 			cancel()
+			if f.rideOut(err) {
+				continue
+			}
 			if err != nil {
 				f.cancel(fmt.Errorf("flow access or state unavailable: %w", err))
 				return
@@ -110,10 +120,14 @@ func (f *flowExecution) monitor() {
 			}
 		case <-renew.C:
 			lease, err := f.lease(f.parent, "renew")
+			if f.rideOut(err) {
+				continue
+			}
 			if err != nil {
 				f.cancel(fmt.Errorf("flow execution lease lost: %w", err))
 				return
 			}
+			f.until = lease.LeaseUntil
 			if lease.CancelRequested {
 				f.cancel(errFlowCancelled)
 			}

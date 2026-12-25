@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -185,6 +186,17 @@ func apiCode(err error) string {
 	return ""
 }
 
+// transient reports a store error that says nothing about the run: the server was unreachable, too
+// slow, or failed on its side for the moment.
+func transient(err error) bool {
+	var api *APIError
+	if errors.As(err, &api) {
+		return api.Status >= 500 || api.Status == http.StatusTooManyRequests
+	}
+	var network net.Error // *url.Error, which http.Client returns, is one
+	return errors.As(err, &network) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
 type Scope struct {
 	WorkspaceID string `json:"workspace_id"`
 	ProjectID   string `json:"project_id"`
@@ -287,6 +299,13 @@ func (c *Client) GetRun(ctx context.Context, id string) (Run, error) {
 func (c *Client) CreateRun(ctx context.Context, st RunState) (Run, error) {
 	var r Run
 	err := c.do(ctx, "POST", "/v1/crew/runs", map[string]any{"scope": c.Scope, "run": st}, &r)
+	return r, err
+}
+
+// CreateRunOnce creates the run named by key; asked again, it answers the run that exists.
+func (c *Client) CreateRunOnce(ctx context.Context, key string, st RunState) (Run, error) {
+	var r Run
+	err := c.do(ctx, "POST", "/v1/crew/runs", map[string]any{"request_id": key, "scope": c.Scope, "run": st}, &r)
 	return r, err
 }
 

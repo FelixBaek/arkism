@@ -828,6 +828,21 @@ func (e *Engine) runSubflow(ctx context.Context, c map[string]string, input any)
 	return nil, failf("subflow_failed", "%s: %s", it.Crew.Name, clip(got.State.Summary, 300))
 }
 
+// windowsCodeEnv is what Windows programs need to find the system, a temporary folder and their
+// cache; none of it holds a secret.
+func windowsCodeEnv() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	var env []string
+	for _, key := range []string{"SystemRoot", "TEMP", "TMP", "LOCALAPPDATA", "USERPROFILE", "PATHEXT"} {
+		if v := os.Getenv(key); v != "" {
+			env = append(env, key+"="+v)
+		}
+	}
+	return env
+}
+
 func (e *Engine) runCode(ctx context.Context, c map[string]string, input any) (any, error) {
 	lang, code := c["lang"], c["code"]
 	if strings.TrimSpace(code) == "" || lang != "sh" && lang != "go" {
@@ -839,7 +854,7 @@ func (e *Engine) runCode(ctx context.Context, c map[string]string, input any) (a
 	}
 	defer os.RemoveAll(dir)
 	home, _ := os.UserHomeDir()
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
+	env := append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, windowsCodeEnv()...)
 	var args []string
 	if lang == "sh" {
 		err = os.WriteFile(filepath.Join(dir, "main.sh"), []byte(code), 0o600)
