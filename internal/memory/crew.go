@@ -413,7 +413,7 @@ func validCrewTrigger(t *CrewTrigger) bool {
 		return false
 	}
 	if t.Kind == "schedule" {
-		return len(strings.Fields(t.Cron)) == 5 && len(t.Cron) <= 64
+		return strings.TrimSpace(t.Cron) != "" && len(t.Cron) <= 64 // checkCrewSettings reads it
 	}
 	return t.Cron == ""
 }
@@ -705,6 +705,9 @@ func (s *Service) CreateCrew(ctx context.Context, token string, in CrewInput) (R
 	c := in.Crew
 	r := Record{ID: ID(), Scope: in.Scope, Kind: colCrew, Status: statusActive, Revision: 1, Text: c.Name, Crew: &c,
 		CreatedAt: now, UpdatedAt: now, CreatedBy: d.PrincipalID, CreatedByType: d.Role}
+	if err := checkCrewSettings(c, nil); err != nil {
+		return Record{}, err
+	}
 	if err := s.checkCrewRefs(ctx, in.Scope, c, ""); err != nil {
 		return Record{}, err
 	}
@@ -750,6 +753,9 @@ func (s *Service) UpdateCrew(ctx context.Context, token, id string, in CrewUpdat
 			// The type never changes, except that a template becomes an agent (once, on its next save).
 			if in.Crew.Type != r.Crew.Type && !(r.Crew.Type == "template" && in.Crew.Type == "agent") {
 				return ErrInvalid
+			}
+			if err := checkCrewSettings(*in.Crew, r.Crew); err != nil {
+				return err
 			}
 			if err := s.checkCrewRefs(ctx, in.Scope, *in.Crew, id); err != nil {
 				return err
