@@ -1315,7 +1315,7 @@ export function startApp() {
     const page = pages.views[state.view] || crew.pages[state.view];
     $("#app").classList.toggle("wide", (!!page && !page.keepDetail) || popupDetail() || plainList()); // TOOLS lists take the full width; an item opens in a popup
     if (!popupDetail()) itemPop?.dialog.close();
-    $("#app").classList.toggle("keep-detail", state.view === "todo" || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
+    $("#app").classList.toggle("keep-detail", state.view === "todo" || !!state.skillPage || (!!page && !!page.keepDetail)); // narrow windows: this detail (and the side column of 홈) sits under the list, not in a drawer
     $("#app").classList.toggle("memory-mode", state.view === "memories");
     $("#app").classList.toggle("knowledge-mode", state.view === "knowledge" || (state.view === "memories" && state.memTab === "documents"));
     $("#app").classList.toggle("skills-mode", state.view === "skills");
@@ -2250,7 +2250,7 @@ export function startApp() {
   const catalog = window.ArkismCatalog({ state, el, button, request: appApi.request, notice, agentLogo, reload: loadAll, pollTools: toolViews.pollTools, shownAgents, findingText: skillViews.findingText });
   const skillExecution = window.ArkismSkillExecution({ state, el, button, tauri });
   const skillTrial = window.ArkismSkillTrial({ state, el, button, request: appApi.request, query: appApi.query });
-  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial });
+  const skillReview = window.ArkismSkillReview({ selection: (id, version) => skillSelectionView({state, el, request: appApi.request, query: appApi.query}, id, version), state, el, button, request: appApi.request, query: appApi.query, reload: loadAll, execution: skillExecution, trial: skillTrial, findingText: skillViews.findingText });
   const relations = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, notice }, "relations");
   const traits = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord }, "traits");
   const reflections = window.ArkismIntelligence({ canRefresh: () => !syncVisible.blocked(), state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });

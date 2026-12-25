@@ -351,6 +351,7 @@ var httpRoutePolicies = map[string]routePolicy{
 	"POST /v1/session-archives/search":                     {action: "read:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/settings":                   {action: "write:session_archives", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/session-archives/used":                       {action: "use:session_archives", scope: routeJSON, limit: 256 << 10},
+	"POST /v1/skill_versions/{id}/check":                   {action: "transition:skill_versions", scope: routeJSON, limit: 16 << 10, roles: []string{roleHuman}},
 	"POST /v1/skill-trial-outcomes":                        {action: "write:evaluations", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/skill-trials":                                {action: "apply:skills", scope: routeJSON, limit: 256 << 10},
 	"POST /v1/skill-trials/list":                           {action: "read:skills", scope: routeJSON, limit: 256 << 10},

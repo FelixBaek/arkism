@@ -19,6 +19,14 @@
       "description": "Requires read:skill_versions and read:sources for the same version and its source. Runs Arkism's own offline rules, the same as arkism skill-checks on a host, over the stored SKILL.md and companion files; stores nothing. problems (front_matter_missing, too_large, secret_like_text, content_changed) stop an approval. verdict and findings are what a person should know first: category, pattern, severity, file and line, never the matched text; what the importer found in a file the server keeps no text of is included. sha256 names exactly this result. 409: the stored source no longer matches the version."
     },
     {
+      "method": "post",
+      "path": "/v1/skill_versions/{id}/check",
+      "request": "ConfirmSkillCheckInput",
+      "response": "Ref",
+      "summary": "Confirm a version's check, as the evaluation an approval needs",
+      "description": "Requires transition:skill_versions and a person: an agent or service token gets 403. Runs the check of GET /v1/skill_versions/{id}/check again and records it as an automated_check evaluation made by the server. It approves nothing by itself: send the returned id as validation_id to POST /v1/skill_versions/{id}/transition (status approved) or, for an earlier version, to POST /v1/skills/{id}/rollback. expected_revision is the version's, sha256 the check the person saw; the same answer twice returns the same evaluation. 409 with a detail that starts with revision, status (already in use), comparison_plan (needs a passing comparison instead), sha256 (the check says something else now), problems (what stops an approval) or accept_findings (the verdict is not SAFE: show the findings and send accept_findings true once the person confirmed them)."
+    },
+    {
       "method": "get",
       "path": "/v1/code_graph/repos",
       "request": null,

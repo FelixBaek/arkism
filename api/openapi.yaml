@@ -54984,6 +54984,178 @@
           }
         },
         "x-go-contract": true
+      },
+      "post": {
+        "operationId": "post_v1_skill_versions_id_check",
+        "tags": [
+          "Management"
+        ],
+        "summary": "Confirm a version's check, as the evaluation an approval needs",
+        "description": "Requires transition:skill_versions and a person: an agent or service token gets 403. Runs the check of GET /v1/skill_versions/{id}/check again and records it as an automated_check evaluation made by the server. It approves nothing by itself: send the returned id as validation_id to POST /v1/skill_versions/{id}/transition (status approved) or, for an earlier version, to POST /v1/skills/{id}/rollback. expected_revision is the version's, sha256 the check the person saw; the same answer twice returns the same evaluation. 409 with a detail that starts with revision, status (already in use), comparison_plan (needs a passing comparison instead), sha256 (the check says something else now), problems (what stops an approval) or accept_findings (the verdict is not SAFE: show the findings and send accept_findings true once the person confirmed them).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireResponseRef"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing bearer credentials.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "const": "Bearer realm=\"arkism\""
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Request, authorization, concurrency, size, budget or dependency error; see Error.code.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-go-contract": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WireRequestConfirmSkillCheckInput"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -94800,6 +94972,29 @@
         "x-go-type": "memory.SkillUnreadFile",
         "x-go-source": "internal/memory/skill_version_check.go",
         "description": "SkillUnreadFile is a companion the server keeps no text of; Reason is binary, too_large, limit or secret."
+      },
+      "WireRequestConfirmSkillCheckInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/WireRequestScope"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "description": "of the version"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "of the check the person saw"
+          },
+          "accept_findings": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "x-go-type": "memory.ConfirmSkillCheckInput",
+        "x-go-source": "internal/memory/skill_version_check.go",
+        "description": "ConfirmSkillCheckInput is a person's answer to the check of one version."
       }
     },
     "headers": {

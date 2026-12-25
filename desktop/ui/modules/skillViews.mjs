@@ -261,6 +261,7 @@ export function createSkillViews(deps) {
     deps.state.skillPage = page;
     if (page.id) deps.state.selected = `skill:${page.id}`; else deps.state.selected = null;
     skillPageCache = null;
+    deps.$("#app").classList.remove("detail-open"); // the page has its own right column, there is no drawer to close
     deps.$("#table").scrollTop = 0;
     deps.render();
   }
@@ -587,7 +588,7 @@ export function createSkillViews(deps) {
     if (at) parts.pop();
     const sev = parts.find((x) => SEVERITY_KO[x.toUpperCase()]);
     const what = FINDING_KO[parts[0]] || parts.filter((x) => x !== sev).join(" · ");
-    return [what, at ? `${at[1]} ${at[2]}번째 줄` : "", sev ? SEVERITY_KO[sev.toUpperCase()] : ""].filter(Boolean).join(" · ");
+    return [what, at ? (at[2] === "0" ? at[1] : `${at[1]} ${at[2]}번째 줄`) : "", sev ? SEVERITY_KO[sev.toUpperCase()] : ""].filter(Boolean).join(" · ");
   }
   // 보안 주의·위험 says why right under the name; the verdict is advice, only a paused skill is held back.
   function securityCard(sk, c) {
@@ -1023,8 +1024,8 @@ export function createSkillViews(deps) {
       if (!sk) { deps.state.skillPage = null; return renderSkills(); }
       if (fresh) {
         const side = deps.el("div", "v4s-side");
-        const main = p.kind === "improve" ? improveMain(sk, p.step, side)
-          : deps.skillImprove.page(sk, { box: side, section: skSection, facts: skFacts, table: improveTable }, (step) => openSkillPage({ kind: "improve", id: sk.id, step }));
+        const main = p.kind === "improve" ? improveMain(sk, p, side)
+          : deps.skillImprove.page(sk, { box: side, section: skSection, facts: skFacts, table: improveTable }, (step, version) => openSkillPage(improvePage(sk.id, step, version)));
         skillPageCache = { key, side, main };
       }
     } else if (p.kind === "install") {
@@ -1034,7 +1035,10 @@ export function createSkillViews(deps) {
   }
 
   // The step's module fills the right panel (side.box) with its live status and actions, and may add a second card (side.extra).
-  function improveMain(sk, step, box) {
+  // version: the version the page is about; without it the steps take the newest one.
+  const improvePage = (id, step, version) => ({ kind: "improve", id, step, ...(version && { version }) });
+  function improveMain(sk, { step, version }, box) {
+    const open = (i) => openSkillPage(improvePage(sk.id, i, version));
     const wrap = deps.el("div", "v4s-improve");
     const steps = deps.el("ol", "v4s-steps");
     IMPROVE_STEPS.forEach(([label], i) => {
@@ -1042,7 +1046,7 @@ export function createSkillViews(deps) {
       const b = deps.el("button", "", ""); b.type = "button";
       b.append(deps.el("i", "", i < step ? "✓" : String(i + 1)), deps.el("span", "", label));
       if (i === step) b.setAttribute("aria-current", "step");
-      b.addEventListener("click", () => { if (i !== step) openSkillPage({ kind: "improve", id: sk.id, step: i }); });
+      b.addEventListener("click", () => { if (i !== step) open(i); });
       li.append(b);
       steps.append(li);
     });
@@ -1051,7 +1055,7 @@ export function createSkillViews(deps) {
     card.append(deps.el("h3", "", title), ...(step === 2 ? [] : [deps.el("p", "v4s-card-lead", lead)])); // 검토·승인 has no lead (Figma 198:4070)
     const [, sideTitle, sideLead] = IMPROVE_SIDE[step];
     box.replaceChildren(deps.el("h2", "", sideTitle), deps.el("p", "v4s-lead", sideLead));
-    const side = { box, extra: deps.el("div", "v4s-improve-extra"), go: (i) => openSkillPage({ kind: "improve", id: sk.id, step: i }), section: skSection, facts: skFacts, table: improveTable };
+    const side = { box, version, extra: deps.el("div", "v4s-improve-extra"), go: open, section: skSection, facts: skFacts, table: improveTable };
     const part = step === 0 ? deps.skillGenerate(sk, side) : deps.skillReview(sk, ["compare", "review", "trial"][step - 1], side);
     part.open = true;
     card.append(part);
@@ -1078,12 +1082,13 @@ export function createSkillViews(deps) {
   const IMPROVE_SIDE = [
     ["개선 목표", "이만큼 좋아지면 통과예요", "통과 기준은 평가 서버의 기본값으로 채워요. 바꾸려면 고급 설정을 여세요."],
     ["지금 상태", "평가 서버에서 비교해요", "앱의 API 연결과 같은 평가 서버에서, 등록된 고정 과제와 실행 조건만 써요. 실행만으로 승인·적용되지는 않아요."],
-    ["결정", "후보 버전을 승인할까요?", "다른 사람이 만든 통과 평가가 있어야 승인할 수 있어요."],
+    ["결정", "후보 버전을 승인할까요?", "바뀐 내용과 자동 검사 결과를 보고 결정해요."],
     ["시험 상태", "정한 기간만 시험해요", "기본 버전은 그대로 두고, 고른 프로그램에서만 승인된 후보를 써요. 끝나는 시각이 지나면 기본 버전으로 돌아가요."]];
 
   function skillPageDetail() {
     const p = deps.state.skillPage;
     const body = deps.detailShell(p.kind === "install" ? "설치" : p.kind === "better" ? "개선하기" : IMPROVE_SIDE[p.step][0]);
+    body.parentNode?.querySelector(".detail-close")?.remove(); // part of the page, not a drawer: ← 스킬 leaves it
     body.append(skillPageCache?.side || "");
   }
 

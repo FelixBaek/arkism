@@ -920,6 +920,7 @@ export type WireRequestMentalModelReviewInput = { "scope"?: WireRequestScope; "e
 export type WireResponseSkillVersionCheck = { "authority": string; "skill_id": string; "version_id": string; "revision": number; "status": string; "problems": ((Array<string> | null)); "verdict": string; "risk_score": number; "findings": ((Array<WireResponseskillscan_Finding> | null)); "findings_total": number; "unread_files": ((Array<WireResponseSkillUnreadFile> | null)); "sha256": string };
 export type WireResponseskillscan_Finding = { "category": string; "pattern": string; "severity": string; "file": string; "line": number };
 export type WireResponseSkillUnreadFile = { "path": string; "reason": string };
+export type WireRequestConfirmSkillCheckInput = { "scope"?: WireRequestScope; "expected_revision"?: number; "sha256"?: string; "accept_findings"?: boolean };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8091 */
@@ -3136,5 +3137,9 @@ export class ArkismClient {
   /** GET /v1/skill_versions/{id}/check — Check one skill version: what stops an approval and what its files do */
   get_v1_skill_versions_id_check(id: string, query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<WireResponseSkillVersionCheck> {
     return this.request("GET", `/v1/skill_versions/${encodeURIComponent(id)}/check`, query, undefined);
+  }
+  /** POST /v1/skill_versions/{id}/check — Confirm a version's check, as the evaluation an approval needs */
+  post_v1_skill_versions_id_check(id: string, body: WireRequestConfirmSkillCheckInput): Promise<WireResponseRef> {
+    return this.request("POST", `/v1/skill_versions/${encodeURIComponent(id)}/check`, undefined, body);
   }
 }

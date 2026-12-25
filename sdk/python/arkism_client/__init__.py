@@ -2242,3 +2242,7 @@ class ArkismClient(BaseClient):
     def get_v1_skill_versions_id_check(self, id, query=None):
         """GET /v1/skill_versions/{id}/check — Check one skill version: what stops an approval and what its files do"""
         return self.request("GET", f"/v1/skill_versions/{urllib.parse.quote(id, safe='')}/check", query, None)
+
+    def post_v1_skill_versions_id_check(self, id, body=None):
+        """POST /v1/skill_versions/{id}/check — Confirm a version's check, as the evaluation an approval needs"""
+        return self.request("POST", f"/v1/skill_versions/{urllib.parse.quote(id, safe='')}/check", None, body)

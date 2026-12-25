@@ -43,7 +43,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
   const chats = [];
   globalThis.window = { matchMedia: () => ({ matches: wide }), ArkismAIChat: { button: (o) => { chats.push(o); return doc.createElement("button"); } } };
   const h = house(doc);
-  for (const id of ["head-actions", "controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
+  for (const id of ["app", "head-actions", "controls", "chips", "stats", "table", "title-count", "change-count", "change-text"]) doc.body.append(Object.assign(h.el("div"), { id }));
   doc.body.append(Object.assign(h.el("input"), { id: "search" }));
   doc.body.append(Object.assign(h.el("div"), { id: "change-bar" }));
   for (const id of ["change-apply", "change-revert"]) doc.body.append(Object.assign(h.el("button"), { id }));
@@ -70,7 +70,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     collectionPaging: { read: async () => { if (state.readFails) throw new Error("r"); return state.data.skills; } },
     loadTrash: async () => [],
     notice: (t) => notices.push(t),
-    detailShell: (t) => { const b = h.el("div", "detail"); b.heading = t; doc.body.append(b); return b; },
+    detailShell: (t) => { const panel = h.el("aside", "panel"), b = h.el("div", "detail"); b.heading = t; panel.append(h.el("button", "detail-close"), b); doc.body.append(panel); return b; },
     crew: { explain: async (q) => `설명: ${q.length}`, skillExperts: (sk) => (sk.experts ? h.el("section", "experts") : null) },
     ago: () => "방금", repoOf: (sk) => sk.repo || null,
     updateSkills: (u) => log.push(["update", u.length]), checkSkillRepo: (r) => log.push(["check", r.repo]),
@@ -80,7 +80,7 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
     query: () => "q=1",
     pageBack: (label, fn) => { const b = h.el("button", "page-back", label); b.addEventListener("click", fn); doc.body.prepend(b); },
     catalog: { installPage: (side, alive) => { side.append("설치 안내"); const m = h.el("div", "install"); m.alive = alive; return m; } },
-    skillGenerate: () => h.el("details", "generate"), skillImprove: { status: () => h.el("div", "better-status"), page: () => h.el("div", "better-page") }, skillReview: (sk, part) => h.el("details", `review-${part}`),
+    skillGenerate: () => h.el("details", "generate"), skillImprove: { status: () => h.el("div", "better-status"), page: () => h.el("div", "better-page") }, skillReview: (sk, part, side) => Object.assign(h.el("details", `review-${part}`), { version: side.version }),
     request: async (path, opt) => { const body = opt?.body && JSON.parse(opt.body); calls.push([path, body]); return handler ? handler(path, body) : {}; },
   };
   return { doc, h, deps, state, snap, calls, notices, log, keys, chats };
@@ -88,6 +88,12 @@ function setup({ skills = [], snapshot = {}, handler, wide = true } = {}) {
 async function views(o) { const s = setup(o); const { createSkillViews } = await mod; s.v = createSkillViews(s.deps); return s; }
 const btn = (root, label) => root.querySelectorAll("button").find((b) => b.textContent.includes(label));
 const SK = (id, x = {}) => ({ id, name: id, version_id: `v-${id}`, revision: 1, status: "active", description: "", source_path: `/home/u/.claude/skills/${id}/SKILL.md`, ...x });
+
+test("a finding names its line, or only the file when no line is known", async () => {
+  const { v } = await views();
+  assert.equal(v.findingText("remote_exec · curl_pipe_shell · CRITICAL · scripts/run.sh:4"), "인터넷에서 받은 코드를 바로 실행해요 · scripts/run.sh 4번째 줄 · 심각도 아주 높음");
+  assert.equal(v.findingText("secret · withheld_file · HIGH · .env:0"), "키나 토큰 같은 비밀값이 그대로 적혀 있어요 · .env · 심각도 높음");
+});
 
 test("checks: derived analysis, host scans, verdict order and finding text", async () => {
   const s = await views();
@@ -610,9 +616,24 @@ test("improve pages walk the four steps and their side text", async () => {
   assert.equal(typeof opened.side.facts, "function");
   opened.openStep(1);
   assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 1 });
+  opened.openStep(2, "v-2");
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 2, version: "v-2" });
   s.state.skillPage = { kind: "better", id: "a" };
   s.v.skillPageDetail();
   assert.equal(s.doc.querySelectorAll(".detail").at(-1).heading, "개선하기");
+});
+
+test("a skill page keeps the version it was opened with, and its right column cannot be closed", async () => {
+  const s = await views({ skills: [SK("a")] });
+  const app = s.doc.querySelector("#app"); app.classList.add("detail-open");
+  s.v.openSkillPage({ kind: "improve", id: "a", step: 2, version: "v-1" });
+  assert.equal(app.classList.contains("detail-open"), false); // no drawer over the page, and Esc has nothing to close
+  s.v.renderSkills();
+  assert.equal(s.doc.querySelector("#table .review-review").version, "v-1");
+  s.v.skillPageDetail();
+  assert.ok(!s.doc.querySelector(".detail-close"));
+  s.doc.querySelectorAll("#table .v4s-steps button")[1].click();
+  assert.deepEqual(s.state.skillPage, { kind: "improve", id: "a", step: 1, version: "v-1" });
 });
 
 test("install page: the catalog install form in the list, its guide in the side", async () => {

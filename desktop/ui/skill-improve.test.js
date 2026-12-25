@@ -20,7 +20,7 @@ const refs = (n) => Array.from({ length: n }, (_, i) => ({ collection: "memory_c
 const profile = { id: "fixed", name: "고정 과제", cases: 4, dataset_sha256: hex, environment_sha256: hex, default_plan: { min_score_gain: 0.05, max_cost: 1e6, max_duration_ms: 240000 } };
 const report = (extra = {}) => ({ baseline_score: 0.8, candidate_score: 0.9, baseline_cost: 0.24, candidate_cost: 0.3, baseline_duration_ms: 32000, candidate_duration_ms: 41000, regression_passed: true, safety_passed: true, ...extra });
 
-function setup({ eligible = ["ev1"], history = ["v1"], versions = {}, jobs = [], lessons = refs(4), statusJob = { status: "published", passed: true, report: report(), evaluation: { id: "ev1" } }, watch = null, role = "human" } = {}) {
+function setup({ eligible = ["ev1"], history = ["v1"], versions = {}, jobs = [], lessons = refs(4), statusJob = { status: "published", passed: true, report: report(), evaluation: { id: "ev1" } }, watch = null, role = "human", check = {} } = {}) {
   const doc = createDocument(); globalThis.document = doc;
   const h = house(doc), state = { server: "s", token: "t", scope: { ...scope }, view: "skills", caps: { role }, defaults: { ssh_host: "box" } };
   const calls = [], invokes = [];
@@ -31,6 +31,7 @@ function setup({ eligible = ["ev1"], history = ["v1"], versions = {}, jobs = [],
     calls.push([path, body]);
     if (path.startsWith("/v1/reflections")) return { authority: "data_only_untrusted", items: lessons ? [{ scope, subject: "skill:sk1", interpretation: "배포 전 묻기", status: "candidate", candidate_refs: lessons }] : [] };
     if (path.startsWith("/v1/skills/sk1?")) return { id: "sk1", scope, revision: skillRev, active_version: active, version_history: history };
+    if (path.includes("/check?")) return { version_id: path.split("/")[3], verdict: "SAFE", problems: [], ...check };
     if (path.startsWith("/v1/skill_versions/") && !body) return all[decodeURIComponent(path.split("/")[3].split("?")[0])];
     if (path === "/v1/skills/generate") { const v = { id: "v2", scope, revision: 1, skill_id: "sk1", status: "candidate", base_version: "v1", comparison_plan: body.comparison_plan, text: "# A\nNew line" }; all.v2 = v; history.push("v2"); return { record: v }; }
     if (path.endsWith("/transition")) { const id = path.split("/")[3]; all[id] = { ...all[id], status: body.status, revision: all[id].revision + 1 }; return {}; }
@@ -53,7 +54,7 @@ function setup({ eligible = ["ev1"], history = ["v1"], versions = {}, jobs = [],
   const improve = window.ArkismSkillImprove({ state, el: h.el, button: h.button, request, query: (q) => (q ? `subject=${encodeURIComponent(q.subject)}` : "q=1"), tauri, reload: async () => { reloads++; }, generate });
   const steps = [];
   const side = improveSide(h);
-  const page = improve.page(sk, side, (i) => steps.push(i));
+  const page = improve.page(sk, side, (...at) => steps.push(at));
   doc.body.append(page, side.box);
   return { doc, page, side, calls, invokes, improve, steps, all, reloads: () => reloads, posts: (end) => calls.filter(([p, b]) => b && p.endsWith(end)) };
 }
@@ -85,7 +86,7 @@ test("one 시작 makes the version, compares it and shows a better result; 적�
   assert.match(card.textContent, /Old line · New line/);
   assert.match(ctx.page.querySelector(".v4s-better-more").textContent, /고정 과제 · 4개/);
   btn(ctx.page.querySelector(".v4s-better-more"), "비교 평가").click();
-  assert.deepEqual(ctx.steps, [1]);
+  assert.deepEqual(ctx.steps, [[1]]);
   btn(card, "적용").click();
   await idle();
   const order = ctx.calls.filter(([, b]) => b && !b.target && !b.event_id).map(([p]) => p.split("/").at(-1));
@@ -94,6 +95,20 @@ test("one 시작 makes the version, compares it and shows a better result; 적�
   assert.equal(ctx.posts("/watch")[0][1].version_id, "v2");
   assert.match(card.textContent, /새 버전을 적용했어요/);
   assert.equal(ctx.reloads(), 1);
+});
+
+test("a better version with something found by the automatic check is read in 검토·승인 first, not applied with one click", async () => {
+  for (const check of [{ verdict: "DO_NOT_INSTALL" }, { problems: ["secret_like_text"] }, { version_id: "other" }]) {
+    const ctx = setup({ check });
+    await idle(); btn(ctx.page, "시작").click(); await idle();
+    const card = ctx.page.querySelector(".v4s-better");
+    assert.match(card.textContent, /새 버전이 더 나아요/);
+    assert.match(card.textContent, /적용하기 전에 자동 검사 결과를 확인해 주세요/);
+    btn(card, "검토하고 적용").click(); await idle();
+    assert.deepEqual(ctx.steps, [[2, "v2"]]);
+    assert.equal(ctx.posts("/transition").length, 0);
+    assert.equal(ctx.posts("/apply").length, 0);
+  }
 });
 
 test("the same 시작 twice sends the same event ids, so a repeat is a replay", async () => {
@@ -174,7 +189,7 @@ test("a higher score with no qualifying evaluation retains the comparison but of
   btn(card, "시작").click();
   await idle();
   assert.match(card.textContent, /새 버전이 더 나아요/);
-  assert.match(card.textContent, /통과 평가가 있어야/);
+  assert.match(card.textContent, /서버가 이 비교를 통과로 인정하지 않아서/);
   assert.equal(btn(card, "적용"), undefined);
   eligible.push("ev1");
   btn(card, "다시 확인").click();
