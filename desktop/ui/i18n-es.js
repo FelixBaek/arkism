@@ -7447,7 +7447,8 @@
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "No se pudo leer. Se volverá a leer más tarde ({0}).",
  "남은 문서 {0}개": "quedan {0} documentos",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "Los {0} documentos restantes llegarán en la próxima ejecución.",
- "키를 만들지 못했어요 ({0}).": "No se pudo crear la clave ({0})."
+ "키를 만들지 못했어요 ({0}).": "No se pudo crear la clave ({0}).",
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "No se pudo cargar la información de cuentas y modelos ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

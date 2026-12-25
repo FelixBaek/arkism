@@ -7594,4 +7594,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Couldn't read it. It will be read again later ({0}).",
   "남은 문서 {0}개": "{0} documents left",
   "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "The remaining {0} documents come in the next run.",
-  "키를 만들지 못했어요 ({0}).": "Couldn't create the key ({0})." });
+  "키를 만들지 못했어요 ({0}).": "Couldn't create the key ({0}).",
+  "계정·모델 정보를 불러오지 못했어요 ({0}).": "Couldn't load the account and model info ({0})." });

@@ -38,15 +38,18 @@ window.ArkismModels = (ctx) => {
   const loads = globalThis.ArkismKeep.latest();
   // POST answers (assist_model, role_model) leave out role_defaults: keep the ones the last read brought, or every role shows 아직 확인 안 됨.
   const publish = (next) => { loads.cancel(); const rd = state.data.providers?.role_defaults; if (next && !next.role_defaults && rd) next = { ...next, role_defaults: rd }; state.data.providers = next; return next; };
+  let readFor = "", lost = null; // the server and space the report on screen came from; why the last read failed
   async function load() {
-    const turn = loads.begin();
-    let next;
+    const turn = loads.begin(), here = `${state.server}?${query()}`;
+    let next, failed = null;
     try {
       next = (await request(`/v1/providers?${query()}`, { signal: turn.signal })).providers || null;
-    } catch (_) {
-      next = null; // older server: the tab says so
+    } catch (e) {
+      // only a missing route means an older server (the tab says so); a server that is away for a moment takes nothing off the screen
+      failed = e;
+      next = e?.status === 404 ? null : readFor === here ? state.data.providers : undefined;
     }
-    if (turn.live()) state.data.providers = next;
+    if (turn.live()) { state.data.providers = next; lost = failed; readFor = here; }
     return state.data.providers;
   }
   // The list always shows the four known providers, so a key can be added before the first report.
@@ -701,7 +704,8 @@ window.ArkismModels = (ctx) => {
   // Above 설정 › 에이전트: an older server without the providers report, or a runner that has not reported yet.
   function notices() {
     if (state.data.providers === null) return [el("p", "pg-hint", "이 서버는 아직 계정·모델 정보를 보내지 않아요. 서버를 새 버전으로 바꾸면 보여요.")];
-    if (!state.data.providers || doc().collected_at) return [];
+    if (!state.data.providers) return lost ? [el("p", "callout-line", `계정·모델 정보를 불러오지 못했어요 (${globalThis.ArkismFailure.words(lost)}).`)] : [];
+    if (doc().collected_at) return [];
     return [el("p", "callout-line", state.mode === "local" ? "이 PC의 Arkism이 아직 로그인 상태를 읽는 중이에요. 잠시 뒤 보여요." : "서버 실행기가 아직 보고하지 않았어요. 실행기를 켜면 로그인 상태와 한도가 보여요.")];
   }
   // 제공자 추가 (Figma 1355:50848): how the new provider connects. 구독요금제 → subscribe (the CLI picker, pages.js),

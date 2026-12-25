@@ -7447,7 +7447,8 @@
  "읽지 못했어요. 나중에 다시 읽어요 ({0}).": "Tidak dapat dibaca. Akan dibaca lagi nanti ({0}).",
  "남은 문서 {0}개": "sisa {0} dokumen",
  "남은 문서 {0}개는 다음 실행에서 이어서 가져와요.": "{0} dokumen yang tersisa akan diambil di proses berikutnya.",
- "키를 만들지 못했어요 ({0}).": "Kunci tidak bisa dibuat ({0})."
+ "키를 만들지 못했어요 ({0}).": "Kunci tidak bisa dibuat ({0}).",
+ "계정·모델 정보를 불러오지 못했어요 ({0}).": "Info akun dan model tidak bisa dimuat ({0})."
  },
  "fallback": [
  "현재 순위 기준 보기",

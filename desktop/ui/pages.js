@@ -1115,7 +1115,7 @@ window.ArkismPages = (ctx) => {
     kitHasProviders = state.data.providers != null;
     kitProviders = state.data.providers; kitRedraw = [];
     // The runner reports new accounts, keys and their models on its own schedule: read the report again each time the tab opens.
-    if (kitHasProviders) void models.load().then(() => { if (state.view === "settings" && state.settingsTab === "roles") render(false); });
+    if (state.data.providers !== null) void models.load().then(() => { if (state.view === "settings" && state.settingsTab === "roles") render(false); });
     const roles = roleSections();
     assistRow = null;
     const kit = group("스킬·MCP·플러그인");

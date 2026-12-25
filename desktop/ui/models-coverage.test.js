@@ -64,7 +64,7 @@ function mk({ mode = "server", fail = {}, outcome = "done" } = {}) {
       const body = opt?.body && JSON.parse(opt.body); // a read passes only its abort signal
       calls.push([path, body]);
       const f = v.fail[path];
-      if (f) throw new Error(f);
+      if (f) throw f instanceof Error ? f : new Error(f);
       if (path.startsWith("/v1/providers?")) {
         for (const q of server.requests) if (q.id?.startsWith("q") && q.status === "pending" && v.outcome !== "stay") { q.status = v.outcome; q.models = ["m-a", "m-b"]; q.error = v.outcome === "failed" ? "" : undefined; }
         return { providers: server };
@@ -169,9 +169,8 @@ test("the runner's codes are said in words", async () => {
 });
 
 test("an old server says the tab is unsupported; a missing report says the runner has not reported", async () => {
-  const v = mk({ fail: { "/v1/providers?": "x" } });
-  v.fail["/v1/providers?"] = "x";
-  v.ctx.request = async () => { throw new Error("HTTP 404"); };
+  const v = mk();
+  v.fail["/v1/providers?"] = Object.assign(new Error("HTTP 404"), { status: 404 });
   assert.equal(await v.m.load(), null);
   v.draw();
   assert.match(text(v.nodes.main), /아직 계정·모델 정보를 보내지 않아요/);
@@ -183,6 +182,24 @@ test("an old server says the tab is unsupported; a missing report says the runne
   const fresh = mk();
   fresh.state.data.providers = undefined;
   assert.deepEqual(fresh.m.enabledModels(), []);
+});
+
+test("a server that is away for a moment is not called old and takes no account off the screen", async () => {
+  const away = new Error("server_unreachable");
+  const v = mk({ fail: { "/v1/providers?": away } });
+  await v.m.load(); v.draw(); // nothing was read yet
+  assert.match(text(v.nodes.main), /계정·모델 정보를 불러오지 못했어요 \(서버에 닿지 못했어요\)\./);
+  assert.doesNotMatch(text(v.nodes.main), /새 버전으로 바꾸면/);
+  delete v.fail["/v1/providers?"];
+  await v.m.load(); v.draw();
+  assert.match(text(v.nodes.main), /Codex 1\.0/);
+  v.fail["/v1/providers?"] = away;
+  await v.m.load(); v.draw();
+  assert.match(text(v.nodes.main), /Codex 1\.0/);
+  assert.doesNotMatch(text(v.nodes.main), /새 버전으로 바꾸면|불러오지 못했어요/);
+  v.state.server = "https://other.example"; // the accounts of one server are never shown for another
+  await v.m.load(); v.draw();
+  assert.doesNotMatch(text(v.nodes.main), /Codex 1\.0/);
 });
 
 test("models: test a connection, switch, add, remove, rename and filter", async () => {
