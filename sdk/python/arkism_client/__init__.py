@@ -103,7 +103,7 @@ class BaseClient:
     of the work. No answer within timeout seconds, or no connection, raises
     ArkismError with status 0."""
 
-    def __init__(self, base_url, token=None, timeout=30, headers=None, retries=2, base_delay=0.5, max_delay=30.0, sleep=time.sleep,
+    def __init__(self, base_url, token=None, timeout=60, headers=None, retries=2, base_delay=0.5, max_delay=30.0, sleep=time.sleep,
                  retry_unsafe=False):
         self.base_url = base_url.rstrip("/")
         self.token = _clean_token(token)
