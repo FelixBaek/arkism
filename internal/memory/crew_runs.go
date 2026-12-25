@@ -337,6 +337,7 @@ func (s *Service) CreateCrewRun(ctx context.Context, token string, in CrewRunInp
 					return e
 				}
 				r = old
+				r.Duplicate = true // the runner drives only the runs it made
 				return nil
 			} else if !errors.Is(e, ErrNotFound) {
 				return e
@@ -375,6 +376,7 @@ func (s *Service) CreateCrewRun(ctx context.Context, token string, in CrewRunInp
 			if e = s.authorizeFlowSources(ctx, token, old); e != nil {
 				return Record{}, e
 			}
+			old.Duplicate = true
 			return old, nil
 		}
 	}

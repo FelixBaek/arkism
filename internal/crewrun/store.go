@@ -83,9 +83,10 @@ type Crew struct {
 }
 
 type CrewItem struct {
-	ID       string `json:"id"`
-	Revision int64  `json:"revision"`
-	Crew     Crew   `json:"crew"`
+	ID        string    `json:"id"`
+	Revision  int64     `json:"revision"`
+	Crew      Crew      `json:"crew"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"` // a schedule set or changed after a due time does not run for it
 }
 
 type NodeState struct {
@@ -150,6 +151,8 @@ type RunState struct {
 	Only            string                `json:"only,omitempty"`  // run this one node, skip the rest
 	Loops           map[string]int        `json:"loops,omitempty"` // back edge uses, keyed "from>to:port"
 	Deadline        *time.Time            `json:"deadline,omitempty"`
+	// RequestID goes beside the run, not in it: a start repeated under the same one returns the same run.
+	RequestID string `json:"-"`
 }
 
 type Run struct {
@@ -158,13 +161,17 @@ type Run struct {
 	Revision   int64    `json:"revision"`
 	State      RunState `json:"crew_run"`
 	// CreatedByType tells a run a person started from the desktop (시험 실행·지금 실행) apart from the engine's own.
-	CreatedByType string `json:"created_by_type,omitempty"`
+	CreatedByType string    `json:"created_by_type,omitempty"`
+	CreatedAt     time.Time `json:"created_at,omitzero"`
+	// Duplicate marks the answer to a repeated start: the run was there already.
+	Duplicate bool `json:"duplicate,omitempty"`
 }
 
 // Store is the Arkism side the engine needs. Client implements it over HTTP.
 type Store interface {
 	ListCrew(ctx context.Context) ([]CrewItem, error)
 	ListRuns(ctx context.Context, status string, limit int) ([]Run, error)
+	CrewRuns(ctx context.Context, crewID string, limit int) ([]Run, error)
 	GetRun(ctx context.Context, id string) (Run, error)
 	CreateRun(ctx context.Context, st RunState) (Run, error)
 	UpdateRun(ctx context.Context, r Run) (Run, error)
@@ -279,12 +286,21 @@ func (c *Client) ListCrew(ctx context.Context) ([]CrewItem, error) {
 }
 
 func (c *Client) ListRuns(ctx context.Context, status string, limit int) ([]Run, error) {
+	return c.listRuns(ctx, "status", status, limit)
+}
+
+// CrewRuns are the newest runs of one crew item, in any status.
+func (c *Client) CrewRuns(ctx context.Context, crewID string, limit int) ([]Run, error) {
+	return c.listRuns(ctx, "crew_id", crewID, limit)
+}
+
+func (c *Client) listRuns(ctx context.Context, filter, value string, limit int) ([]Run, error) {
 	var page struct {
 		Items []Run `json:"items"`
 	}
 	q := url.Values{"limit": {strconv.Itoa(limit)}, "brief": {"1"}}
-	if status != "" {
-		q.Set("status", status)
+	if value != "" {
+		q.Set(filter, value)
 	}
 	err := c.do(ctx, "GET", "/v1/crew/runs?"+c.query(q), nil, &page)
 	return page.Items, err
@@ -298,7 +314,11 @@ func (c *Client) GetRun(ctx context.Context, id string) (Run, error) {
 
 func (c *Client) CreateRun(ctx context.Context, st RunState) (Run, error) {
 	var r Run
-	err := c.do(ctx, "POST", "/v1/crew/runs", map[string]any{"scope": c.Scope, "run": st}, &r)
+	body := map[string]any{"scope": c.Scope, "run": st}
+	if st.RequestID != "" {
+		body["request_id"] = st.RequestID
+	}
+	err := c.do(ctx, "POST", "/v1/crew/runs", body, &r)
 	return r, err
 }
 

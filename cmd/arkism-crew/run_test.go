@@ -42,6 +42,7 @@ func (s *memStore) ListCrew(context.Context) ([]crewrun.CrewItem, error) {
 }
 
 func (s *memStore) ListRuns(context.Context, string, int) ([]crewrun.Run, error) { return nil, nil }
+func (s *memStore) CrewRuns(context.Context, string, int) ([]crewrun.Run, error) { return nil, nil }
 
 func (s *memStore) GetRun(_ context.Context, id string) (crewrun.Run, error) {
 	s.mu.Lock()
