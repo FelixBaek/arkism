@@ -362,13 +362,17 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(d2.querySelector(".v4s-confirm"), null); // one apply bar: the change bar
   assert.match(d2.textContent, /적용을 눌러야 바뀌어요/);
   assert.match(d2.querySelectorAll(".v4s-agent")[0].title, /예정을 취소해요/);
+  // until it is applied the detail says what is planned, not that it already is so
+  assert.match(d2.textContent, /적용하면 \d개 에이전트가 이 스킬을 받아요/);
+  assert.deepEqual([...d2.querySelectorAll(".v4s-agent")].slice(0, 2).map((x) => x.textContent), ["Claude Code끌 예정", "Codex켤 예정"]);
   assert.match(d2.textContent, /claude_code|Claude Code:3번/);
   // the switch stages every shown agent off, and then stages them all back on (pending for a empties).
   d2.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending].filter(([k]) => k.startsWith("a|")).map(([, w]) => w).every((w) => w === "block"), true);
   await s.v.skillDetailV4(skills[0]);
   const d3 = s.doc.querySelectorAll(".detail").at(-1);
-  assert.match(d3.textContent, /지금은 어느 에이전트도 받지 않아요/);
+  assert.match(d3.textContent, /적용하면 어느 에이전트도 받지 않아요/);
+  assert.doesNotMatch(d3.textContent, /지금은 어느 에이전트도/);
   d3.querySelector(".v4s-switch .switch").click();
   assert.deepEqual([...s.state.pending.keys()].filter((k) => k.startsWith("a|")), ["a|codex"]);
   s.state.pending.delete("a|codex");
@@ -399,6 +403,29 @@ test("staged agent changes: chips, change bar, apply per skill, revert and failu
   assert.equal(s.state.pending.size, 0);
   s.state.view = "home"; s.v.stage("a", "codex", "allow"); s.v.renderChangeBar();
   assert.equal(s.doc.querySelector("#change-bar").hidden, true);
+});
+
+test("a planned switch is applied or taken back in the detail, for that skill alone, and an opened section stays open", async () => {
+  const skills = [SK("a"), SK("b")];
+  const s = await views({ skills, handler: (path) => (path.startsWith("/v1/skills/a?") ? { revision: 4, status: "active", skill_compatibility: {} } : {}) });
+  const open = async (sk) => { s.state.selected = `skill:${sk.id}`; await s.v.skillDetailV4(sk); return s.doc.querySelectorAll(".detail").at(-1); };
+  s.v.stage("b", "codex", "block");
+  let d = await open(skills[0]);
+  assert.ok(!btn(d, "되돌리기") && !btn(d, "적용"), "nothing is planned for this one");
+  for (const sel of [".v4s-pick", ".v4s-rec"]) { d.querySelector(sel).open = true; d.querySelector(sel).fire("toggle"); }
+  d.querySelectorAll(".v4s-agent")[1].click();
+  d = await open(skills[0]);
+  assert.deepEqual([d.querySelector(".v4s-pick").open, d.querySelector(".v4s-rec").open], [true, true]);
+  btn(d, "되돌리기").click();
+  assert.deepEqual([...s.state.pending.keys()], ["b|codex"]);
+  d.querySelectorAll(".v4s-agent")[1].click();
+  d = await open(skills[0]);
+  await btn(d, "적용").click();
+  await flush();
+  assert.deepEqual(s.calls.filter(([path]) => path.endsWith("/availability")).map(([path, body]) => [path, body.compatibility]), [["/v1/skills/a/availability", { codex: "unsupported" }]]);
+  assert.deepEqual([...s.state.pending.keys()], ["b|codex"]);
+  d = await open(skills[1]);
+  assert.ok(!d.querySelector(".v4s-pick").open && !d.querySelector(".v4s-rec").open, "another skill starts folded");
 });
 
 test("detail: security card, updates, repo check, experts, AI chat, version facts and the late analysis", async () => {

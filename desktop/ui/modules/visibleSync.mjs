@@ -5,7 +5,7 @@ export function createVisibleSync(deps) {
   const { state, memoryPaging, collectionPaging } = deps;
   let syncing = false, again = false, pairsAt = 0;
   const pageKey = () => [state.view, state.memTab, state.skillTab, state.settingsTab].join("|");
-  const blocked = () => !state.token || state.loading || document.hidden || state.pending.size > 0 ||
+  const blocked = () => !state.token || state.loading || document.hidden || (state.view === "skills" && state.pending.size > 0) ||
     !!document.querySelector("dialog[open], #detail [data-sync-dirty]") || (document.activeElement?.id !== "search" && !!document.activeElement?.matches("input, textarea, select, [contenteditable=true]"));
   const eligible = () => ["todo", "memories", "skills", "tools", "crew", "images", "design", "settings"].includes(state.view) &&
     !(state.view === "memories" && ["originals", "past"].includes(state.memTab)) && !(state.view === "settings" && state.settingsTab !== "agents");

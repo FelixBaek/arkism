@@ -122,6 +122,18 @@ test("visible sync reads the marked pairs with the review lists, but only once a
   assert.equal(reads(), 2);
 });
 
+test("a planned skill change holds back only the refresh of the skill list", async () => {
+  const { createVisibleSync } = await import("./modules/visibleSync.mjs");
+  document.body.replaceChildren(); document.activeElement = document.body;
+  const { state, deps, calls } = syncFixture({ state: { pending: new Map([["a|codex", "block"]]), view: "skills" } });
+  const sync = createVisibleSync(deps);
+  await sync();
+  assert.deepEqual(calls, []);
+  state.view = "todo";
+  await sync();
+  assert.ok(calls.some(([k]) => k === "render"));
+});
+
 test("visible sync keeps an in-flight memory page and hands visible catalog pages to catalogQuery", async () => {
   const { createVisibleSync } = await import("./modules/visibleSync.mjs");
   let refreshed = 0;

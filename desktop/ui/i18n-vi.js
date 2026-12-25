@@ -6324,7 +6324,10 @@
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Trước khi bạn duyệt, agent vẫn dùng phiên bản hiện tại",
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Trước khi bạn duyệt, agent vẫn dùng phiên bản hiện tại.",
  "스킬 새 버전": "Phiên bản kỹ năng mới",
- "새 버전이 기다려요": "Có phiên bản mới đang chờ"
+ "새 버전이 기다려요": "Có phiên bản mới đang chờ",
+ "끌 예정": "Sẽ tắt",
+ "켤 예정": "Sẽ bật",
+ "적용하면 어느 에이전트도 받지 않아요.": "Sau khi áp dụng, không tác nhân nào nhận skill này."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7554,7 +7557,8 @@
  "예전 버전 {0}, 다시 쓸까요?": "Dùng lại phiên bản cũ {0}?",
  "버전 {0} · 사용 중": "Phiên bản {0} · đang dùng",
  "스킬 새 버전 {0}개 확인": "Xem {0} phiên bản kỹ năng mới",
- "스킬 새 버전 확인: {0}": "Xem phiên bản mới của {0}"
+ "스킬 새 버전 확인: {0}": "Xem phiên bản mới của {0}",
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Sau khi áp dụng, {0} tác nhân nhận skill này."
  },
  "fallback": [
  "현재 순위 기준 보기",

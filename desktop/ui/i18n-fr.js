@@ -6324,7 +6324,10 @@
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Tant que vous ne l'approuvez pas, les agents gardent la version actuelle",
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Tant que vous ne l'approuvez pas, les agents gardent la version actuelle.",
  "스킬 새 버전": "Nouvelle version de compétence",
- "새 버전이 기다려요": "Une nouvelle version attend"
+ "새 버전이 기다려요": "Une nouvelle version attend",
+ "끌 예정": "Sera désactivé",
+ "켤 예정": "Sera activé",
+ "적용하면 어느 에이전트도 받지 않아요.": "Après application, aucun agent ne recevra ce skill."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} compétences comparées · Jusqu’à 20 paires affichées",
@@ -7554,7 +7557,8 @@
  "예전 버전 {0}, 다시 쓸까요?": "Réutiliser l'ancienne version {0} ?",
  "버전 {0} · 사용 중": "Version {0} · utilisée",
  "스킬 새 버전 {0}개 확인": "Vérifier {0} nouvelles versions de compétences",
- "스킬 새 버전 확인: {0}": "Vérifier la nouvelle version de {0}"
+ "스킬 새 버전 확인: {0}": "Vérifier la nouvelle version de {0}",
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Après application, {0} agent(s) recevront ce skill."
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -7619,7 +7619,10 @@ Object.assign(window.ArkismI18nEN.strings, {
   "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Agents keep using the current version until you approve it",
   "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Agents keep using the current version until you approve it.",
   "스킬 새 버전": "New skill version",
-  "새 버전이 기다려요": "A new version is waiting" });
+  "새 버전이 기다려요": "A new version is waiting",
+  "끌 예정": "Will turn off",
+  "켤 예정": "Will turn on",
+  "적용하면 어느 에이전트도 받지 않아요.": "After you apply this, no agent gets this skill." });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7701,7 +7704,8 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "예전 버전 {0}, 다시 쓸까요?": "Use the earlier version {0} again?",
   "버전 {0} · 사용 중": "Version {0} · in use",
   "스킬 새 버전 {0}개 확인": "Review {0} new skill versions",
-  "스킬 새 버전 확인: {0}": "Review the new version of {0}" });
+  "스킬 새 버전 확인: {0}": "Review the new version of {0}",
+  "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "After you apply this, {0} agents get this skill." });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

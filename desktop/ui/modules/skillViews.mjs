@@ -148,7 +148,7 @@ export function createSkillViews(deps) {
  // 표시 이름이 아니라 SKILL.md가 든 폴더 이름
   const updatesOf = (sk) => (deps.state.data.tools?.skill_updates || []).filter((u) => u.name === skillFolder(sk) && skillInRepo(sk.source_path, u.repo));
 
-  // stageAll: the 이 스킬 켜기/끄기 switch stages every shown agent at once; the change bar applies it.
+  // stageAll: the 이 스킬 켜기/끄기 switch stages every shown agent at once; 적용 applies it.
   function stageAll(sk, want) {
     for (const [k] of deps.shownAgents()) {
       const key = `${sk.id}|${k}`;
@@ -520,9 +520,17 @@ export function createSkillViews(deps) {
     return s;
   }
 
+  // The detail is drawn again after every change and refresh: what the person opened in this skill stays open.
+  let folds = { of: "", open: new Set() };
+  function keepOpen(box, name) {
+    const { open } = folds;
+    box.open = open.has(name);
+    box.addEventListener("toggle", () => open[box.open ? "add" : "delete"](name));
+    return box;
+  }
   // A section that starts folded: only its name shows until the owner opens it.
   function skFold(title) {
-    const s = deps.el("details", "v4s-sec v4s-fold");
+    const s = keepOpen(deps.el("details", "v4s-sec v4s-fold"), title);
     const h = deps.el("summary", "v4s-sec-head"); h.append(deps.el("h3", "", title));
     s.append(h);
     return s;
@@ -566,29 +574,33 @@ export function createSkillViews(deps) {
     return sec;
   }
 
-  // 쓰는 에이전트: one 이 스킬 켜기/끄기 switch; the per-agent chips sit under 자세히. Both only stage changes:
-  // the change bar at the bottom (renderChangeBar) is the one place that applies them.
+  // 쓰는 에이전트: one 이 스킬 켜기/끄기 switch; the per-agent chips sit under 에이전트마다 고르기. Both only stage changes: until
+  // 적용 (here for this skill, or in the change bar for all of them) every sentence says what will change, not what is.
   function skillAgentsSection(sk) {
     const shown = deps.shownAgents();
-    const now = (k) => { const w = deps.state.pending.get(`${sk.id}|${k}`); return w ? w === "allow" : allowed(sk, k); };
-    const on = shown.filter(([k]) => now(k)).length;
+    const planned = (k) => deps.state.pending.get(`${sk.id}|${k}`);
+    const on = shown.filter(([k]) => (planned(k) ? planned(k) === "allow" : allowed(sk, k))).length;
+    const waiting = [...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`));
     const sec = deps.el("section", "v4s-sec v4s-agents-sec"), row = deps.el("div", "v4s-switch"), text = deps.el("div", "");
-    text.append(deps.el("h3", "", "이 스킬 쓰기"), deps.el("p", "meta", on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요."));
+    const now = on ? `${on}개 에이전트가 이 스킬을 받아요.` : paused(sk) ? "보안 위험이라 멈춰 있어요. 켜면 에이전트에게 다시 추천해요." : "지금은 어느 에이전트도 받지 않아요.";
+    const then = on ? `적용하면 ${on}개 에이전트가 이 스킬을 받아요.` : "적용하면 어느 에이전트도 받지 않아요.";
+    text.append(deps.el("h3", "", "이 스킬 쓰기"), deps.el("p", "meta", waiting ? then : now));
     row.append(text, deps.switchButton(!!on, "이 스킬 쓰기", () => stageAll(sk, on ? "block" : "allow")));
     sec.append(row);
-    if ([...deps.state.pending.keys()].some((key) => key.startsWith(`${sk.id}|`))) {
+    if (waiting) { // on a phone the detail covers the change bar
       const wait = deps.el("div", "v4s-switch");
-      wait.append(deps.el("p", "meta", "적용을 눌러야 바뀌어요."), deps.button("적용", "primary small", null, () => deps.$("#change-apply").click())); // on a phone the detail covers the bar
+      wait.append(deps.el("p", "meta", "적용을 눌러야 바뀌어요."), deps.button("되돌리기", "small", null, () => dropChanges(sk.id)), deps.button("적용", "primary small", null, () => applyChanges(sk.id)));
       sec.append(wait);
     }
-    const more = deps.el("details", "v4s-pick");
+    const more = keepOpen(deps.el("details", "v4s-pick"), "agents");
     more.append(deps.el("summary", "", "에이전트마다 고르기"));
     const grid = deps.el("div", "v4s-agent-chips");
     for (const [k, n, logo] of shown) {
-      const staged = deps.state.pending.get(`${sk.id}|${k}`);
-      const a = deps.el("button", `v4s-agent${allowed(sk, k) ? " on" : " off"}${staged ? " staged" : ""}`); a.type = "button";
+      const plan = planned(k);
+      const a = deps.el("button", `v4s-agent${allowed(sk, k) ? " on" : " off"}${plan ? " staged" : ""}`); a.type = "button";
       a.append(deps.agentLogo(logo, n), deps.el("span", "", n));
-      a.title = `${staged ? "누르면 예정을 취소해요" : allowed(sk, k) ? `${n}에서 써요 · 누르면 뺄 예정` : `${n}에서 못 써요 · 누르면 추가 예정`} · ${deps.pcLink(k).title}`;
+      if (plan) a.append(deps.el("span", "", plan === "allow" ? "켤 예정" : "끌 예정"));
+      a.title = `${plan ? "누르면 예정을 취소해요" : allowed(sk, k) ? `${n}에서 써요 · 누르면 뺄 예정` : `${n}에서 못 써요 · 누르면 추가 예정`} · ${deps.pcLink(k).title}`;
       a.addEventListener("click", () => toggleCell(sk, k));
       grid.append(a);
     }
@@ -642,6 +654,7 @@ export function createSkillViews(deps) {
   const skillTalk = new Map(); // AI talks per skill, kept while the app is open
   async function skillDetailV4(sk) {
     const openBetter = () => { openSkillPage({ kind: "better", id: sk.id }); focusPage(); };
+    if (folds.of !== sk.id) folds = { of: sk.id, open: new Set() }; // another skill starts folded
     const cat = deps.pages.categoryOf(sk)?.name || "분류 안 됨";
     const body = deps.detailShell(cat);
     const top = deps.el("div", "v4s-head");
@@ -732,7 +745,7 @@ export function createSkillViews(deps) {
     }
     if (r?.checked_at) verCell.append(deps.el("small", "meta", `마지막 확인 ${deps.ago(r.checked_at)}`));
     const originBox = skFold("원본 저장소와 버전");
-    originBox.open = ups.length > 0; // a waiting update must be seen
+    if (ups.length) originBox.open = true; // a waiting update must be seen
     const originRows = deps.el("div", "");
     originBox.append(originRows);
     parts.push(originBox);
@@ -1147,13 +1160,15 @@ export function createSkillViews(deps) {
 
   // One availability call per skill: the owner's labels are replaced as a whole, so
   // read the current ones first and change only the staged agents.
-  async function applyChanges() {
+  // only: the one skill to apply (its detail); without it, all of them (the change bar).
+  async function applyChanges(only = "") {
     const generation = deps.generation;
     const scope = deps.state.scope;
     const current = () => generation === deps.generation && scope === deps.state.scope;
     const bySkill = new Map();
     for (const [k, want] of deps.state.pending) {
       const [id, agent] = k.split("|");
+      if (only && id !== only) continue;
       if (!bySkill.has(id)) bySkill.set(id, []);
       bySkill.get(id).push([agent, want]);
     }
@@ -1192,9 +1207,15 @@ export function createSkillViews(deps) {
     }
   }
 
-  deps.$("#change-apply").addEventListener("click", applyChanges);
+  function dropChanges(only = "") {
+    for (const k of [...deps.state.pending.keys()]) if (!only || k.split("|")[0] === only) deps.state.pending.delete(k);
+    deps.render(false);
+    deps.renderDetail();
+  }
 
-  deps.$("#change-revert").addEventListener("click", () => { deps.state.pending.clear(); deps.render(false); deps.renderDetail(); });
+  deps.$("#change-apply").addEventListener("click", () => applyChanges());
+
+  deps.$("#change-revert").addEventListener("click", () => dropChanges());
 
 
   // ---------------------------------------------------------------- MCP·플러그인 (TOOLS)

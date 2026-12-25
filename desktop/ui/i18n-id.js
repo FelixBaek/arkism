@@ -6324,7 +6324,10 @@
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요": "Sebelum disetujui, agen tetap memakai versi sekarang",
  "승인하기 전에는 에이전트가 지금 버전을 계속 써요.": "Sebelum disetujui, agen tetap memakai versi sekarang.",
  "스킬 새 버전": "Versi baru skill",
- "새 버전이 기다려요": "Ada versi baru yang menunggu"
+ "새 버전이 기다려요": "Ada versi baru yang menunggu",
+ "끌 예정": "Akan dimatikan",
+ "켤 예정": "Akan dinyalakan",
+ "적용하면 어느 에이전트도 받지 않아요.": "Setelah diterapkan, tidak ada agen yang menerima skill ini."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7554,7 +7557,8 @@
  "예전 버전 {0}, 다시 쓸까요?": "Pakai lagi versi lama {0}?",
  "버전 {0} · 사용 중": "Versi {0} · dipakai",
  "스킬 새 버전 {0}개 확인": "Tinjau {0} versi baru skill",
- "스킬 새 버전 확인: {0}": "Tinjau versi baru {0}"
+ "스킬 새 버전 확인: {0}": "Tinjau versi baru {0}",
+ "적용하면 {0}개 에이전트가 이 스킬을 받아요.": "Setelah diterapkan, {0} agen menerima skill ini."
  },
  "fallback": [
  "현재 순위 기준 보기",
