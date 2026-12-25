@@ -96,7 +96,6 @@ func (f *fakeStore) CreateRun(_ context.Context, st RunState) (Run, error) {
 		if old.State.CrewRevision != st.CrewRevision || old.State.Input != st.Input {
 			return Run{}, &APIError{409, "revision_conflict"}
 		}
-		old.Duplicate = true
 		return old, nil
 	}
 	f.n++
@@ -842,7 +841,11 @@ func TestClientSpeaksRunsAPI(t *testing.T) {
 		case r.URL.Path == "/v1/crew/runs":
 			var body map[string]json.RawMessage
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			_, _ = fmt.Fprintf(w, `{"id":"r3","duplicate":%t,"crew_run":{"status":"running"}}`, string(body["request_id"]) == `"due"` && !strings.Contains(string(body["run"]), "due"))
+			id := "r3"
+			if string(body["request_id"]) == `"due"` && !strings.Contains(string(body["run"]), "due") {
+				id = "r-due"
+			}
+			_, _ = fmt.Fprintf(w, `{"id":%q,"crew_run":{"status":"running"}}`, id)
 		default:
 			w.WriteHeader(409)
 			_, _ = w.Write([]byte(`{"code":"revision_conflict"}`))
@@ -866,10 +869,10 @@ func TestClientSpeaksRunsAPI(t *testing.T) {
 	if runs, err := c.CrewRuns(context.Background(), "a", 200); err != nil || len(runs) != 1 || runs[0].CreatedAt.IsZero() {
 		t.Fatal("runs of one workflow", runs, err)
 	}
-	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a", RequestID: "due"}); err != nil || !r.Duplicate {
+	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a", RequestID: "due"}); err != nil || r.ID != "r-due" {
 		t.Fatal("start under a request ID", r, err)
 	}
-	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a"}); err != nil || r.Duplicate {
+	if r, err = c.CreateRun(context.Background(), RunState{CrewID: "a"}); err != nil || r.ID != "r3" {
 		t.Fatal("start without one", r, err)
 	}
 	if seen[0] != "GET /v1/crew Bearer tok-1" || seen[1] != "POST /v1/crew/runs/r1/progress Bearer tok-1" {

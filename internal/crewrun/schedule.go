@@ -2,6 +2,8 @@ package crewrun
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,8 +17,31 @@ const scheduleWindow = 24 * time.Hour
 // firing is what this process knows of one schedule workflow's due times.
 type firing struct {
 	settled time.Time // times up to here ran or are skipped
-	asked   time.Time // the time a run was asked for without a clear answer
 	warned  time.Time // the time whose failure is in the log already
+}
+
+// scheduleInput is what a schedule run starts with.
+type scheduleInput struct {
+	At     time.Time `json:"scheduled_at"`
+	Runner string    `json:"runner,omitempty"` // the runner process that started it (Engine.process); no step sees it
+}
+
+func scheduleOf(r Run) (in scheduleInput) {
+	_ = json.Unmarshal([]byte(r.State.Input), &in)
+	return in
+}
+
+// process names this runner process. Its schedule runs carry the name: a start is the same request again only when this
+// process repeats it, another runner's is refused, and a run it started but does not drive is found (leftUndriven).
+func (e *Engine) process() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.name == "" {
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		e.name = hex.EncodeToString(b)
+	}
+	return e.name
 }
 
 // FireSchedules starts the schedule workflows that are due, each due time once. A time missed while the
@@ -88,16 +113,14 @@ func (e *Engine) fire(ctx context.Context, it CrewItem, f *firing, minute time.T
 	if due, ok = e.dueTime(it, f.settled, minute); !ok {
 		return due, "", nil
 	}
-	asked := f.asked.Equal(due)
-	if f.settled.IsZero() && !asked {
+	if f.settled.IsZero() {
 		if ran, err := e.alreadyRan(ctx, it.ID, due); ran || err != nil {
 			return due, "", err
 		}
 	}
-	f.asked = due
-	run, err := e.startRun(ctx, "schedule "+it.ID+" "+due.UTC().Format(time.RFC3339), it.ID, "schedule", map[string]any{"scheduled_at": due.Format(time.RFC3339)})
-	if apiCode(err) == "revision_conflict" || run.Duplicate && !asked {
-		return due, "", nil // it ran under an earlier version of the workflow, or is another runner's
+	run, err := e.startRun(ctx, "schedule "+it.ID+" "+due.UTC().Format(time.RFC3339), it.ID, "schedule", scheduleInput{due, e.process()})
+	if apiCode(err) == "revision_conflict" {
+		return due, "", nil // another runner's, or this one's from before the workflow was changed (see StartRequested)
 	}
 	return due, run.ID, err
 }
@@ -163,16 +186,17 @@ func (e *Engine) alreadyRan(ctx context.Context, crewID string, due time.Time) (
 		return false, nil
 	}
 	last, err := e.Store.GetRun(ctx, slices.MaxFunc(runs, func(a, b Run) int { return a.CreatedAt.Compare(b.CreatedAt) }).ID)
-	return err == nil && !scheduledAt(last).Before(due), err
+	return err == nil && !scheduleOf(last).At.Before(due), err
 }
 
-// scheduledAt is the due time a schedule run was started for.
-func scheduledAt(r Run) time.Time {
-	var in struct {
-		At time.Time `json:"scheduled_at"`
+// leftUndriven tells whether it is a schedule run this process started and nothing has touched: the answer to its
+// start was lost, or an update was being installed.
+func (e *Engine) leftUndriven(ctx context.Context, r Run) bool {
+	if r.State.Trigger != "schedule" || !untouched(r) {
+		return false
 	}
-	_ = json.Unmarshal([]byte(r.State.Input), &in)
-	return in.At
+	r, err := e.Store.GetRun(ctx, r.ID) // the list leaves the input out
+	return err == nil && scheduleOf(r).Runner == e.process()
 }
 
 // mayPass tells an error a later call may not meet (no connection, a server that restarts, a token being
