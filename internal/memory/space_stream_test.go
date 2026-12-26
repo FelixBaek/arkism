@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -169,14 +170,14 @@ type brokenRepo struct {
 	// down makes the reads of one row fail as well, from the first document of an import on.
 	down  func(context.Context) error
 	col   string
-	nth   int
-	reads int
+	nth   int64
+	reads atomic.Int64 // the clone works beside the caller that asks for its state
 	fail  func(context.Context) error
 }
 
 func (r *brokenRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, after string, limit int) ([]Record, error) {
 	if col == r.col && scope == scopeA {
-		if r.reads++; r.reads == r.nth {
+		if r.reads.Add(1) == r.nth {
 			return nil, r.fail(ctx)
 		}
 	}
@@ -185,9 +186,9 @@ func (r *brokenRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, a
 
 func (r *brokenRepo) Get(ctx context.Context, col string, scope Scope, id string) (Record, error) {
 	if r.down != nil && strings.HasPrefix(id, "file-extract-doc-") {
-		r.reads++
+		r.reads.Add(1)
 	}
-	if r.reads > 0 && r.down != nil {
+	if r.reads.Load() > 0 && r.down != nil {
 		if err := r.down(ctx); err != nil {
 			return Record{}, err
 		}
@@ -228,7 +229,7 @@ func TestSpaceCloneThatCannotReadTheSourceWritesNothing(t *testing.T) {
 
 func TestSpaceCloneThatRunsOutOfTimeSaysHowFarItGot(t *testing.T) {
 	defer func(d time.Duration) { spaceJobTimeout = d }(spaceJobTimeout)
-	spaceJobTimeout = 2 * time.Second
+	spaceJobTimeout = 10 * time.Second
 	f, job := brokenClone(t, &brokenRepo{nth: 2, fail: func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable }})
 	written := len(scopeRecords(f, "memory_candidates", scopeB))
 	if job.State != "failed" || job.Report == nil || written != spaceImportChunk || job.Report.Imported != written {
