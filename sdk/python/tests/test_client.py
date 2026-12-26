@@ -209,7 +209,7 @@ class ClientTest(unittest.TestCase):
         _, path, _, capture = server.calls[2]
         self.assertEqual(path, "/v1/capture")
         self.assertTrue(capture["event"]["id"].startswith("sdk:"))
-        self.assertEqual((capture["event"]["type"], capture["event"]["session_id"]), ("explicit_remember", "s1"))
+        self.assertEqual((capture["event"]["type"], capture["event"]["session_id"]), ("turn_completed", "s1"))
         self.assertTrue(capture["event"]["occurred_at"].endswith("Z"))
         claim = capture["claims"][0]
         self.assertEqual((claim["kind"], claim["text"], claim["basis"]), ("procedural", "Run staging first", "inferred"))
@@ -236,8 +236,17 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(ArkismClient(server.url).remember_text(SCOPE, "x"), "Not saved: Arkism refused it (secret_detected).")
         for status, start in (("accepted", "Saved;"), ("candidate", "Saved as a candidate"), ("merged", "Nothing new was saved")):
             self.assertTrue(remember_message({"items": [{"status": status, "reason": "r"}]}).startswith(start))
+        self.assertIn("waits for a person", remember_message({"items": [{"status": "merged", "reason": "review_required:credential"}]}))
         for empty in (None, {}, {"items": []}):
             self.assertTrue(remember_message(empty).startswith("Not saved"))
+
+    def test_remember_is_an_order_only_when_the_user_asked(self):
+        server = self.serve([(200, {"items": []}, None)])
+        client = ArkismClient(server.url)
+        client.remember(SCOPE, "Allergic to peanuts", basis="explicit_user")
+        client.remember(SCOPE, "Meetings are on Tuesday", user_request=True)
+        sent = [(c["event"]["type"], c["claims"][0]["basis"], c["generator"]["pipeline_version"]) for c in (call[3] for call in server.calls)]
+        self.assertEqual(sent, [("turn_completed", "explicit_user", "sdk-v2"), ("explicit_remember", "explicit_user", "sdk-v2")])
 
     def test_recall_text_and_capture_text(self):
         hits = {"items": [{"kind": "procedural", "text": "Run staging first"}, {"kind": "semantic"}]}

@@ -4,8 +4,9 @@ package memory
 // authority first (what the user stated beats what was inferred or observed for them) and then by
 // time (the one that took effect, was observed or was written later, at least a minute apart). A
 // correction the user stated names the memory it corrects, so it is the later one by itself. The
-// other is superseded, or rejected when it is still a review entry. A pair neither rule
-// separates stays for a person, and so does one whose memory automation may not retire (mayRetire).
+// other is superseded, or rejected when one side is still a review entry. When neither rule separates
+// them, an inferred review entry is rejected and two statements of the user stay for a person. So does
+// an open conflict whose memory automation may not retire (mayRetire).
 
 import (
 	"context"
@@ -30,7 +31,7 @@ func dreamWhen(r Record) time.Time {
 // currentOf picks the current one of two contradicting memories: its index, the rule and how sure the
 // rule is; -1 when neither rule separates them or one side only takes effect in the future.
 func currentOf(a, b Record) (int, string, float64) {
-	if ua, ub := saidByUser(a), saidByUser(b); ua != ub {
+	if ua, ub := usersOwn(a), usersOwn(b); ua != ub {
 		return map[bool]int{true: 0, false: 1}[ua], "user_stated", 0.9
 	}
 	ta, tb := dreamWhen(a), dreamWhen(b)
@@ -47,23 +48,30 @@ func currentOf(a, b Record) (int, string, float64) {
 
 // judgeContradiction decides a review entry the classifier found contradicting a memory: a current
 // entry is approved and supersedes the memory, an outdated one is rejected.
-func (d *dreamer) judgeContradiction(ctx context.Context, c Record, j candidateJudgement) candidateJudgement {
+func (d *dreamer) judgeContradiction(ctx context.Context, c Record, j candidateJudgement) (candidateJudgement, error) {
 	old, err := d.s.Repo.Get(ctx, colMemories, d.scope, c.Classification.DupHint)
-	if err != nil || old.Status != statusActive {
-		return candidateJudgement{action: "skip", reason: "contradicted_memory_gone"}
+	switch {
+	case err != nil && !errors.Is(err, ErrNotFound):
+		return j, err
+	case err == nil && inConflict(old):
+		return candidateJudgement{action: "skip", reason: "contradicted_memory_in_conflict", open: true}, nil
+	case err != nil || old.Status != statusActive: // nothing stands against it any more
+		return judgeCandidate(alone(c), d.set.minConfidence), nil
 	}
 	w, rule, confidence := currentOf(c, old)
 	switch {
+	case w < 0 && !usersOwn(c):
+		return candidateJudgement{action: "reject", reason: "contradiction:inferred kept " + old.ID, confidence: j.confidence}, nil
 	case w < 0:
-		return candidateJudgement{action: "skip", reason: "contradiction_undecidable"}
+		return candidateJudgement{action: "skip", reason: "contradiction_undecidable"}, nil
 	case confidence < d.set.minConfidence:
-		return candidateJudgement{action: "skip", reason: "low_confidence", confidence: confidence}
-	case w == 0 && j.confidence < d.set.minConfidence: // current, but too risky to activate without a person
-		return candidateJudgement{action: "skip", reason: "low_confidence", confidence: j.confidence}
+		return candidateJudgement{action: "skip", reason: "low_confidence", confidence: confidence}, nil
+	case w == 0 && c.Classification.Verdict == nil && j.confidence < d.set.minConfidence: // current, but too risky to activate before anybody looked
+		return candidateJudgement{action: "skip", reason: "low_confidence", confidence: j.confidence}, nil
 	case w == 0:
-		return candidateJudgement{action: "supersede", reason: "contradiction:" + rule + " replaces " + old.ID, confidence: confidence, replaces: []string{old.ID}}
+		return candidateJudgement{action: "supersede", reason: "contradiction:" + rule + " replaces " + old.ID, confidence: confidence, content: j.content, replaces: []string{old.ID}}, nil
 	}
-	return candidateJudgement{action: "reject", reason: "contradiction:" + rule + " kept " + old.ID, confidence: confidence}
+	return candidateJudgement{action: "reject", reason: "contradiction:" + rule + " kept " + old.ID, confidence: confidence}, nil
 }
 
 // contradictions resolves open conflicts between two memories (or a memory and a held review entry).
@@ -91,7 +99,7 @@ func (d *dreamer) contradictions(ctx context.Context) error {
 // is the current one however soon it came.
 func currentMember(rel Record, recs []*Record) (int, string, float64) {
 	for i, r := range recs[:2] {
-		if rel.Relations[i].Collection == "memory_candidates" && slices.Contains(r.Tags, pendingCaptureCorrectionTag) && saidByUser(*r) && !dreamWhen(*r).After(time.Now()) {
+		if rel.Relations[i].Collection == "memory_candidates" && slices.Contains(r.Tags, pendingCaptureCorrectionTag) && usersOwn(*r) && !dreamWhen(*r).After(time.Now()) {
 			return i, "user_corrected", 0.9
 		}
 	}

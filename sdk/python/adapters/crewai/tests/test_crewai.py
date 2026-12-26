@@ -73,7 +73,7 @@ class CrewAIAdapterTest(unittest.TestCase):
         self.assertIn("secret_detected", refused)
         body = server.calls[2][3]
         self.assertEqual((server.calls[2][1], body["event"]["type"], body["event"]["origin_product"], body["claims"][0]["text"]),
-                         ("/v1/capture", "explicit_remember", "crewai-adapter", "Uses pnpm"))
+                         ("/v1/capture", "turn_completed", "crewai-adapter", "Uses pnpm"))
 
     def test_recall_context(self):
         server, client = self.serve([HITS, {"items": []}])

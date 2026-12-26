@@ -129,7 +129,7 @@ test("recall, reflect and remember send the documented bodies", async () => {
   const capture = calls[2].body as { event: { id: string; type: string; session_id: string; occurred_at: string }; claims: Array<{ kind: string; text: string; basis: string }>; generator: object };
   assert.equal(calls[2].url, "http://x/v1/capture");
   assert.match(capture.event.id, /^sdk:/);
-  assert.equal(capture.event.type, "explicit_remember");
+  assert.equal(capture.event.type, "turn_completed");
   assert.equal(capture.event.session_id, "s1");
   assert.ok(!Number.isNaN(Date.parse(capture.event.occurred_at)));
   assert.deepEqual([capture.claims[0].kind, capture.claims[0].text, capture.claims[0].basis], ["procedural", "Run staging first", "inferred"]);
@@ -152,7 +152,18 @@ test("rememberText reports whether the claim was saved", async () => {
   for (const [status, start] of [["accepted", /^Saved;/], ["candidate", /^Saved as a candidate/], ["merged", /^Nothing new was saved/]] as const) {
     assert.match(rememberMessage({ items: [{ status, reason: "r" }] }), start);
   }
+  assert.match(rememberMessage({ items: [{ status: "merged", reason: "review_required:credential" }] }), /waits for a person/);
   for (const empty of [undefined, {}, { items: [] }]) assert.match(rememberMessage(empty), /^Not saved/);
+});
+
+test("remember is an order only when the user asked", async () => {
+  const { calls, fetchFn } = fake([{ status: 200, body: { items: [] } }]);
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn });
+  await client.remember(scope, "Allergic to peanuts", { basis: "explicit_user" });
+  await client.remember(scope, "Meetings are on Tuesday", { userRequest: true });
+  const sent = calls.map(call => call.body as { event: { type: string }; claims: Array<{ basis: string }>; generator: { pipeline_version: string } });
+  assert.deepEqual(sent.map(c => [c.event.type, c.claims[0].basis, c.generator.pipeline_version]),
+    [["turn_completed", "explicit_user", "sdk-v2"], ["explicit_remember", "explicit_user", "sdk-v2"]]);
 });
 
 test("recallText formats approved hits; captureText queues one ingest item", async () => {

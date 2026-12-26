@@ -6,7 +6,7 @@ It is a thin layer over `arkism-client`; every request goes through that client.
 | Piece | What it does |
 |---|---|
 | `recall_filter(client, scope, limit=8)` | A `RunConfig.call_model_input_filter`. Before each model call it recalls approved memories for the latest user message and appends them to the instructions, under a header that marks them as data. It recalls once per user message; tool-loop calls reuse the result. The input items are not changed. |
-| `ArkismSession(inner, client, scope)` | A `Session` that keeps the history in another session (for example `SQLiteSession`) and sends each added user or assistant message to `POST /v1/memories/ingest`, appended to one document per `session_id`. The server extracts memory candidates; each is used once the AI review activates it, and high-risk ones wait for a person. |
+| `ArkismSession(inner, client, scope)` | A `Session` that keeps the history in another session (for example `SQLiteSession`) and sends each added user or assistant message to `POST /v1/memories/ingest`, appended to one document per `session_id`. The server extracts memory candidates; each is used once the AI review activates it, and a few, such as a password written out, wait for a person. |
 | `capture_items(client, scope, items, session_id=None)` | The same capture for items you hold yourself (for example `result.to_input_list()`). |
 | `memory_tools(client, scope, limit=8)` | Two function tools: `recall_memory` (search approved memories) and `remember` (propose one memory; it waits as a candidate for a person's review). |
 
@@ -27,8 +27,9 @@ print(Runner.run_sync(agent, "How do we deploy?", session=session, run_config=co
 ```
 
 Model output never becomes an active memory here: `remember` and the session
-capture only create candidates. Arkism's AI review activates the low- and
-medium-risk ones and leaves high-risk ones for a person.
+capture only create candidates. Arkism's AI review activates what is
+worth keeping and rejects the rest; a few, such as a password written out, wait
+for a person.
 
 This package is not on PyPI; install it from a checkout:
 `python3 -m pip install ./sdk/python ./sdk/python/adapters/openai-agents`.

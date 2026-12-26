@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,8 +79,9 @@ func TestPostgresSessionArchiveUsageMCPProfiles(t *testing.T) {
 			args := map[string]any{"memory_id": m.ID, "event_id": "actual-" + runtime}
 			failResponse.Store(true)
 			response, err = call(runtime, "record_memory_usage", args)
-			if err != nil || response["error"] == nil {
-				t.Fatal("lost response not surfaced", err)
+			// The router keeps what the server did not answer for and says so; it does not report it as done.
+			if err != nil || response["error"] == nil && !strings.Contains(string(response["result"]), `"queued":true`) {
+				t.Fatal("lost response not surfaced", err, string(response["result"]))
 			}
 			stored, err := p.Get(testCtx, colSessionArchives, scopeA, id)
 			if err != nil || !stored.ExpiresAt.Equal(f.svc.sessionArchiveNow().Add(SessionArchiveTTL)) {

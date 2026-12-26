@@ -38,12 +38,7 @@ func ExtractClaims(userText, today string, related []map[string]any, guidance, d
 	if err := os.MkdirAll(capState, 0o700); err != nil {
 		return BenchExtraction{}, err
 	}
-	eventType := "turn_completed"
-	if rememberRE.MatchString(userText) {
-		eventType = "explicit_remember"
-	} else if correctionRE.MatchString(userText) {
-		eventType = "user_corrected_fact"
-	}
+	eventType := captureEventType(strings.Split(userText, "\n")...)
 	lines := make([]string, len(related))
 	for i, r := range related {
 		lines[i] = fmt.Sprintf("%s: %s", str(r["id"]), redactPrivate(str(or(r["text"], ""))))

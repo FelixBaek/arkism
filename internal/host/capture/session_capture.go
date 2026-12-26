@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -403,18 +404,15 @@ func sessionProcess(job map[string]any, persist func() error, origin string) (er
 	if held, err := sessionHeld(job, scope); held {
 		return err
 	}
-	userText := func() string {
+	explicit := func(fallback string) string {
 		var texts []string
 		for _, u := range anyList(job["users"]) {
 			texts = append(texts, str(autosaveGet(u, "text")))
 		}
-		return strings.Join(texts, "\n")
-	}
-	explicit := func(fallback string) string {
-		switch text := userText(); {
-		case correctionRE.MatchString(text):
+		switch {
+		case correctionRE.MatchString(strings.Join(texts, "\n")):
 			return "explicit_correction"
-		case rememberRE.MatchString(text):
+		case slices.Contains(standingOrders(texts), true):
 			return "explicit_remember_request"
 		}
 		return fallback

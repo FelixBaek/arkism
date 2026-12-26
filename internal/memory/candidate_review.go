@@ -27,6 +27,8 @@ type CandidateReviewInput struct {
 	reconcile bool
 	// counted is the reason code the review is counted with (decisions.go); empty lets reviewDecision choose.
 	counted string
+	// ordered: the user ordered this claim to be remembered; the approval records it so (asOrdered).
+	ordered bool
 }
 type ReviewDecision struct {
 	ReceiptID string    `json:"receipt_id,omitempty" bson:"receipt_id,omitempty"`

@@ -8,7 +8,7 @@ graphs whose nodes take and return its messages. It is a thin layer over
 |---|---|
 | `ArkismRetriever(client=, scope=, limit=8)` | A retriever: approved memories matching the query as `Document`s (`page_content` is the memory text; `id`, `kind`, `score`, `created_at` in metadata). |
 | `recall_message(client, scope, query, limit=8)` | A `SystemMessage` with the matching memories under a header that marks them as data, or `None` when nothing matched. Put it before the conversation. |
-| `capture_messages(client, scope, messages, session_id=None)` | Sends the conversation (one `role: text` line per message, system messages left out) to `POST /v1/memories/ingest`. The server extracts memory candidates; each is used once the AI review activates it, and high-risk ones wait for a person. The same `session_id` appends to one document. |
+| `capture_messages(client, scope, messages, session_id=None)` | Sends the conversation (one `role: text` line per message, system messages left out) to `POST /v1/memories/ingest`. The server extracts memory candidates; each is used once the AI review activates it, and a few, such as a password written out, wait for a person. The same `session_id` appends to one document. |
 | `memory_tools(client, scope, limit=8)` | Two tools: `recall_memory` (search approved memories) and `remember` (propose one memory; it waits as a candidate for a person's review). |
 
 ```bash
@@ -32,8 +32,9 @@ capture_messages(client, scope, history + [HumanMessage(question), reply], sessi
 ```
 
 Model output never becomes an active memory here: `remember` and
-`capture_messages` only create candidates. Arkism's AI review activates the
-low- and medium-risk ones and leaves high-risk ones for a person.
+`capture_messages` only create candidates. Arkism's AI review activates
+what is worth keeping and rejects the rest; a few, such as a password written
+out, wait for a person.
 
 ## When a call fails, and when recall is empty
 

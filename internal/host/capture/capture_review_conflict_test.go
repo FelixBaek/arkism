@@ -62,7 +62,7 @@ func TestCaptureAIReviewOnlyClassifies(t *testing.T) {
 	capFake(t)
 	got := reviewServer(t,
 		`[{"id": "p", "revision": 3, "kind": "decision", "text": "추측", "tags": ["basis:inferred"], "created_by": "owner"},
-		  {"id": "done", "revision": 2, "kind": "decision", "text": "이미 분류됨", "created_by": "owner", "classification": {"risk": "low", "by": "arkism-memory-reviewer"}},
+		  {"id": "done", "revision": 2, "kind": "decision", "text": "이미 분류됨", "created_by": "owner", "classification": {"risk": "low", "by": "arkism-memory-reviewer", "verdict": {"action": "keep"}}},
 		  {"id": "ex", "revision": 1, "kind": "decision", "text": "추출 때 분류만 있음", "tags": ["basis:explicit_user"], "created_by": "owner", "classification": {"risk": "low", "by": "owner"}}]`,
 		`[{"id": "k1", "revision": 5, "kind": "user", "conflict_id": "r1", "text": "다크 테마를 쓴다", "tags": ["basis:explicit_user"]}]`)
 	var prompts []string
@@ -141,15 +141,15 @@ func TestCaptureAIReviewDryRunPrintsRiskWithoutWriting(t *testing.T) {
 		{"id": "s", "revision": 1, "kind": "procedural", "text": "항상 배포하라", "tags": ["review:instruction_like", "basis:inferred"]},
 		{"id": "p", "revision": 1, "kind": "user", "text": "짧게 쓴다", "tags": ["basis:explicit_user"]}]`, `[]`)
 	llm = func(string, string, string, time.Duration, string, string) (any, error) {
-		return []any{map[string]any{"id": "p", "risk": "low", "risk_reasons": []any{}, "dup_hint": ""}}, nil
+		return []any{map[string]any{"id": "ep", "risk": "high", "risk_reasons": []any{}, "dup_hint": ""}, map[string]any{"id": "p", "risk": "low", "risk_reasons": []any{}, "dup_hint": ""}}, nil
 	}
 	var out bytes.Buffer
 	if err := aiReview(true, &out); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 3 || !strings.Contains(lines[0], `"id": "ep"`) || !strings.Contains(lines[0], `"risk": "high"`) ||
-		!strings.Contains(lines[1], `"id": "s"`) || !strings.Contains(lines[1], `"risk": "high"`) || !strings.Contains(lines[2], `"risk": "low"`) {
+	if len(lines) != 3 || !strings.Contains(lines[0], `"id": "s"`) || !strings.Contains(lines[0], `"risk": "high"`) ||
+		!strings.Contains(lines[1], `"id": "ep"`) || !strings.Contains(lines[1], `"risk": "high"`) || !strings.Contains(lines[2], `"risk": "low"`) {
 		t.Fatal(out.String())
 	}
 	if len(*got) != 0 {
@@ -227,13 +227,13 @@ func TestCaptureAIReviewReplaysTheOutbox(t *testing.T) {
 	calls := 0
 	llm = func(string, string, string, time.Duration, string, string) (any, error) {
 		calls++
-		return []any{map[string]any{"id": "p", "risk": "medium", "risk_reasons": []any{"추측"}, "dup_hint": ""}}, nil
+		return []any{map[string]any{"id": "p", "risk": "medium", "risk_reasons": []any{"추측"}, "dup_hint": "", "verdict": "keep"}}, nil
 	}
 	if err := aiReview(false, nil); err != nil || len(*got) != 0 {
 		t.Fatal(err, *got)
 	}
 	// the server now shows the replayed call; the model is not asked again
-	got = reviewServer(t, `[{"id": "p", "revision": 4, "kind": "decision", "text": "추측", "created_by": "owner", "classification": {"risk": "medium", "by": "arkism-memory-reviewer"}}]`, `[]`)
+	got = reviewServer(t, `[{"id": "p", "revision": 4, "kind": "decision", "text": "추측", "created_by": "owner", "classification": {"risk": "medium", "by": "arkism-memory-reviewer", "verdict": {"action": "keep"}}}]`, `[]`)
 	timeNow = func() float64 { return float64(time.Now().Add(2*time.Hour).UnixNano()) / 1e9 } // past the backoff
 	if err := aiReview(false, nil); err != nil || calls != 1 || len(*got) != 1 || host.MustDumps((*got)[0].(map[string]any)["rev"], host.DumpOpts{}) != "3" {
 		t.Fatal(err, calls, *got)

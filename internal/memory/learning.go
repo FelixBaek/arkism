@@ -422,6 +422,7 @@ func learningCandidateErr(err error) (bool, error) {
 	return false, nil
 }
 
+// learningTagPrefix marks a lesson recorded from a run, which waits as a candidate for skill promotion.
 const learningTagPrefix = "learning:"
 
 func learningTag(taskType string) string { return learningTagPrefix + ContentHash(taskType) }
