@@ -8,6 +8,7 @@ import (
 
 func TestRememberOrderIsAnOrderAndNotJustTheWord(t *testing.T) {
 	for _, text := range []string{
+		"이거 기억하도록해", "이거 기억하도록 해.", "이거 저장해놔", "회의는 화요일이야. 이거 저장해둬.", "이 내용 꼭 저장해 놔!",
 		"회의는 화요일 10시야. 이거 까먹지말고 기억해.", "이거 까먹지 마", "절대 잊지 마세요", "잊어버리지 말고 꼭 저장해",
 		"구체적으로 arkism에 넣어서 기억해줘.", "arkism에 저장해 줘", "아키즘에 이 내용 넣어줘", "메모리에 저장해둬", "이걸 기억으로 남겨 둬!",
 		"기억을 저장해 줘", "기억해: 항상 한국어로 답해", "기억해 줘", "앞으로 회의는 화요일이라고 기억해 줘", "이 조건과 예외를 포함해서 기억해.",
@@ -47,6 +48,7 @@ func TestRememberOrderIsAnOrderAndNotJustTheWord(t *testing.T) {
 	}
 	for _, text := range []string{
 		"그거 기억해?", "어제 말한 거 기억해 줘서 고마워", "내가 뭐라고 했는지 기억해?", "기억나?", "기억이 안 나", "기억해낸 게 있어?",
+		"저장해놔", "파일 저장해놔", "이거 저장해 줘", "이거 저장해놔?", "이거 파일로 저장해놔", "이거 저장해놨어",
 		"잊지 말고 테스트 돌려", "까먹지 말고 커밋해", "기억 기능을 고쳐줘", "메모리가 부족해", "메모리 사용량 줄여줘", "기억은 어디에 저장돼?", "arkism 저장소 열어봐", "저장해 줘",
 		"I remember that day", "do you remember the port?", "what did you remember", "don't forget to run the tests", "reduce memory use", "the remembered value",
 		// Refusals.
