@@ -104,14 +104,27 @@ func AgySignedIn(exe, home string) bool {
 	} else {
 		now.SignedIn, now.SSH = last.SignedIn, last.SSH // no answer in time: what it said last stands until the next check
 	}
+	keepAgySignIn(now)
+	return now.SignedIn
+}
+
+func keepAgySignIn(now agySignIn) {
 	if raw, err := json.Marshal(now); err == nil && os.MkdirAll(AgentsState, 0o700) == nil {
 		_ = AtomicWrite(agySignInFile(), string(raw))
 	}
-	return now.SignedIn
 }
 
 // ForgetAgySignIn makes the next AgySignedIn ask again: a run that was refused for its sign-in knows better.
 func ForgetAgySignIn() { _ = os.Remove(agySignInFile()) }
+
+// AskAgySignInAgain does so for a person who just signed in and presses the refresh button. The last answer stays, for
+// a program that does not answer in time.
+func AskAgySignInAgain() {
+	if last := keptAgySignIn(); last.At != 0 {
+		last.At = 0
+		keepAgySignIn(last)
+	}
+}
 
 // askAgySignIn runs `agy login --status`, whose exit code is the answer: 0 signed in, 1 not. The way that found the
 // sign-in last time (ssh) is asked first, then the other.

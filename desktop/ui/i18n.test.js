@@ -117,6 +117,14 @@ test("each pattern keeps its placeholders and translates a sample, in every lang
   assert.deepEqual(bad, []);
 });
 
+test("the host's sentence about a place without Gemini reads in every language, also inside a longer line", () => {
+  const said = "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요."; // host.GeminiRefused
+  for (const code of codes) {
+    const t = makeTranslator(dicts[code]).translate;
+    for (const s of [said, `agy CLI: ${said}`, `gemini-x 시험 실패: ${said}`, `${said} 지금은 기본값으로 일해요.`]) assert.doesNotMatch(t(s), HANGUL, `${code}: ${s}`);
+  }
+});
+
 test("translator details", () => {
   // exact, surrounding whitespace kept, collapsed whitespace, captures translated recursively, unknown text untouched
   const t = makeTranslator({ strings: { "저장": "Save", "기억": "Memory" }, patterns: { "{0}개 지웠어요": "Deleted {0}", "{0} 화면": "{0} screen" } }).translate;

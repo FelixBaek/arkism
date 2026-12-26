@@ -474,6 +474,7 @@ test("home: agents that are not installed stay grey, and a broken memory extract
   assert.match(text(app.$("#table")), /기억을 뽑으려면 로그인이 필요해요/);
   assert.match(text(app.$("#table")), /로그인하기/);
   for (const id of ids.slice(1, 5)) assert.equal(app.$(`#status-agents [data-agent="${id}"]`).hidden, true, id); // the tiles in index.html
+  assert.equal(app.$('#status-agents [data-agent="antigravity"]').hidden, true, "an older host does not know it");
   assert.equal(app.$('#status-agents [data-agent="claude_code"]').hidden, false);
   assert.match(text(app.$("#status-list")), /기억 뽑을 모델로그인 필요/);
   assert.equal(text(app.$("#status-badge")), "주의 1", "only the extractor, not the six missing agents");

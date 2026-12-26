@@ -1350,7 +1350,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "시험 중": "Testing",
   "시험 실패": "Test failed",
   "gemini  →  로그인 선택": "gemini  →  choose sign-in",
-  "agy  →  로그인": "agy  →  sign in",
   "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요.": "You sign in to a subscription once, on the server. It shows up here within a minute.",
   "여러 계정을 번갈아 쓰려면 계정마다 따로 로그인한 홈 폴더를 쓰세요. API로 쓰려면 '키 넣기'를 눌러요.": "To take turns between several accounts, give each its own home folder that is signed in separately. To use the API, press ‘Add key’.",
   "키 넣기": "Add key",
@@ -1389,8 +1388,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "저장됨 · 바꿀 때만 입력": "Saved · enter only to change",
   "판정 모델": "Judge model",
   "고정": "Fixed",
-  "기억 추출 모델": "Memory extraction model",
-  "반성·검토 모델": "Reflection and review model",
   "Clef를 쓰려면 Cloudflare 계정 ID와 토큰이 필요해요.": "Clef needs a Cloudflare account ID and token.",
   "저장하지 못했어요.": "Couldn't save.",
   "역할별 모델을 읽지 못했어요.": "Couldn't read the models by role.",
@@ -7583,7 +7580,20 @@ Object.assign(window.ArkismI18nEN.strings, {
   "지금 저장된 글": "The page as it is now",
   "다시 저장하면 이 글이 내 글로 바뀌어요.": "If you save again, your text replaces this one.",
   "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "This page was deleted in the meantime. Copy your text if you still need it.",
-  "문서": "Document" });
+  "문서": "Document",
+  "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요": "Google blocks Gemini in the region this computer is in",
+  "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요.": "Google blocks Gemini in the region this computer is in.",
+  "다른 회사의 모델을 고르면 대화에서 기억 후보를 다시 뽑아요.": "Pick another company's model and memory candidates come from your conversations again.",
+  "이 지역에서 못 씀": "Not available in this region",
+  "터미널에서 아래 명령으로 로그인하세요. 로그인한 뒤 새로고침을 누르면 여기 보여요.": "Sign in with the command below in a terminal. Then press Refresh and it shows here.",
+  "개인 Google 계정은 이제 Gemini CLI 대신 Antigravity에 로그인해요.": "Personal Google accounts now sign in to Antigravity instead of Gemini CLI.",
+  "로그인하면 이 모델들을 쓸 수 있어요.": "Sign in to use these models.",
+  "추가를 누르면 로그인 명령이 보여요.": "Press Add to see the sign-in command.",
+  "Antigravity에 로그인되어 있지 않아요. 터미널에서 agy login을 실행하세요.": "Not signed in to Antigravity. Run agy login in a terminal.",
+  "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "Antigravity did not answer. Check your usage limit and internet connection.",
+  "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "Memory work goes on with the model used before. Pick another company's model in Settings › Models by role",
+  "agy CLI에 로그인되어 있지 않음": "Not signed in to the agy CLI",
+  "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Leave it if you don't use it. To use it, run agy login in a terminal (on a server: agy login --no-browser)" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7657,7 +7667,9 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} not saved because of your 'Blocked content' rules: {1}",
   "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} went over today's limit. Import again tomorrow to add them.",
   "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} got no answer from the server. Import again in a moment to add them.",
-  "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} not saved ({1}): {2}" });
+  "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} not saved ({1}): {2}",
+  "{0} 지금은 기본값으로 일해요.": "{0} For now it runs on the default.",
+  "기본값 · {0}": "Default · {0}" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

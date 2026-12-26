@@ -12,7 +12,7 @@
 
 **기억은 이어집니다.** Arkism은 여러 AI 코딩 에이전트가 기억과 스킬을 함께 쓰게 해 주는 오픈 소스 앱입니다.
 
-Claude Code, Codex, Gemini CLI를 오가도 맥락이 이어집니다. Arkism은 대화에서 남길 내용을 모으고, AI 검토자가 이를 가려냅니다. 그리고 지금 하는 일에 맞는 활성 기억을 건넵니다. 사람은 꼭 필요한 곳에서만 나섭니다. 실제 에이전트 시험에서 기억은 작업에 전달됐지만, 정적 지침 문서보다 낫다는 증거는 아직 없습니다([보고서](evaluation/reuse-20261015/REPORT.ko.md)). 기억과 스킬, MCP·플러그인 연결을 한곳에서 관리합니다.
+Claude Code, Codex, Gemini CLI, Antigravity를 오가도 맥락이 이어집니다. Arkism은 대화에서 남길 내용을 모으고, AI 검토자가 이를 가려냅니다. 그리고 지금 하는 일에 맞는 활성 기억을 건넵니다. 사람은 꼭 필요한 곳에서만 나섭니다. 실제 에이전트 시험에서 기억은 작업에 전달됐지만, 정적 지침 문서보다 낫다는 증거는 아직 없습니다([보고서](evaluation/reuse-20261015/REPORT.ko.md)). 기억과 스킬, MCP·플러그인 연결을 한곳에서 관리합니다.
 
 > 아래의 제품 소개와 [앞으로의 로드맵](ROADMAP.ko.md)을 구분해 읽어 주세요.
 
@@ -97,7 +97,7 @@ AI 검토자가 후보마다 위험도를 매기고, 중복·새 버전·모순�
 1. [Releases](https://github.com/FelixBaek/arkism/releases/latest)에서 설치 파일을 받습니다. Windows는 `Arkism-X.Y.Z-setup.exe`, Linux(x86_64)는 0.1.40부터 `Arkism_X.Y.Z_amd64.AppImage` 또는 `Arkism_X.Y.Z_amd64.deb`입니다. AppImage는 `chmod +x` 후 실행하고, deb는 `sudo apt install ./Arkism_X.Y.Z_amd64.deb`로 설치합니다. macOS는 지원하지 않습니다.
 2. 앱을 열고 **이 PC에서 쓰기**를 고른 뒤 **시작**을 누릅니다. 서버와 데이터베이스가 내 PC에서 실행됩니다.
 3. 앱이 Claude Code·Codex 같은 에이전트 설정에 Arkism을 자동으로 잇습니다. 바꾸기 전 파일은 먼저 백업하고, 홈의 **시작하기**에 그 경로를 보여 줍니다. 열려 있던 에이전트는 다시 시작하세요.
-4. 기억 후보를 뽑고 검토하려면 Claude Code, Codex, Gemini CLI 중 하나에 로그인돼 있어야 합니다. 홈의 **시작하기 › 기억 뽑을 모델**이 준비됐는지 알려 줍니다.
+4. 기억 후보를 뽑고 검토하려면 Claude Code, Codex, Gemini CLI, Antigravity 중 하나에 로그인돼 있어야 합니다. 홈의 **시작하기 › 기억 뽑을 모델**이 준비됐는지 알려 줍니다. 개인 Google 계정으로 Gemini 모델을 쓰려면 Antigravity에 로그인하고(`agy login`, Gemini CLI는 이제 개인 계정을 받지 않습니다) **설정 › 더 보기 › 역할별 모델**에서 모델을 고릅니다. Antigravity는 직접 고르기 전에는 쓰지 않습니다.
 5. 평소처럼 일하면 됩니다. 기억은 저절로 활성이 됩니다. 가끔 홈의 **기억 검토**나 **MEMORY**에서 나를 기다리는 후보를 처리하고, 틀린 기억은 고치거나 지우세요.
 
 처음 쓰는 순서는 [처음 시작하기](https://github.com/FelixBaek/arkism/blob/main/guide/start.ko.md)에 화면 이름 그대로 정리했습니다.

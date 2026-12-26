@@ -1350,7 +1350,6 @@
  "시험 중": "Em teste",
  "시험 실패": "Falha no teste",
  "gemini  →  로그인 선택": "gemini  →  escolher login",
- "agy  →  로그인": "agy  →  login",
  "구독 로그인은 서버에서 한 번 해 두면 돼요. 로그인하면 1분 안에 여기 보여요.": "O login da assinatura só precisa ser feito uma vez no servidor. Depois de entrar, ele aparece aqui em até 1 minuto.",
  "여러 계정을 번갈아 쓰려면 계정마다 따로 로그인한 홈 폴더를 쓰세요. API로 쓰려면 '키 넣기'를 눌러요.": "Para alternar entre várias contas, use uma pasta pessoal com login separado para cada uma. Para usar pela API, clique em 'Adicionar chave'.",
  "키 넣기": "Adicionar chave",
@@ -1389,8 +1388,6 @@
  "저장됨 · 바꿀 때만 입력": "Salvo · digite só para alterar",
  "판정 모델": "Modelo de avaliação",
  "고정": "Fixo",
- "기억 추출 모델": "Modelo de extração de memórias",
- "반성·검토 모델": "Modelo de reflexão e revisão",
  "Clef를 쓰려면 Cloudflare 계정 ID와 토큰이 필요해요.": "Para usar o Clef, você precisa do ID da conta Cloudflare e do token.",
  "저장하지 못했어요.": "Não foi possível salvar.",
  "역할별 모델을 읽지 못했어요.": "Não foi possível ler os modelos por função.",
@@ -6288,7 +6285,20 @@
  "지금 저장된 글": "Texto salvo agora",
  "다시 저장하면 이 글이 내 글로 바뀌어요.": "Se você salvar de novo, seu texto substitui este.",
  "그새 이 페이지가 지워졌어요. 쓰던 글이 필요하면 복사해 두세요.": "Esta página foi excluída nesse meio-tempo. Copie seu texto se ainda precisar dele.",
- "문서": "Documento"
+ "문서": "Documento",
+ "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요": "O Google bloqueia o Gemini na região onde este computador está",
+ "이 컴퓨터가 있는 지역에서는 Google이 Gemini를 막고 있어요.": "O Google bloqueia o Gemini na região onde este computador está.",
+ "다른 회사의 모델을 고르면 대화에서 기억 후보를 다시 뽑아요.": "Escolha um modelo de outra empresa e as candidatas a memória voltam a ser extraídas das suas conversas.",
+ "이 지역에서 못 씀": "Indisponível nesta região",
+ "터미널에서 아래 명령으로 로그인하세요. 로그인한 뒤 새로고침을 누르면 여기 보여요.": "Entre com o comando abaixo em um terminal. Depois toque em Atualizar e ele aparece aqui.",
+ "개인 Google 계정은 이제 Gemini CLI 대신 Antigravity에 로그인해요.": "Contas pessoais do Google agora entram no Antigravity em vez do Gemini CLI.",
+ "로그인하면 이 모델들을 쓸 수 있어요.": "Entre para usar estes modelos.",
+ "추가를 누르면 로그인 명령이 보여요.": "Toque em Adicionar para ver o comando de login.",
+ "Antigravity에 로그인되어 있지 않아요. 터미널에서 agy login을 실행하세요.": "Você não entrou no Antigravity. Execute agy login em um terminal.",
+ "Antigravity가 답하지 않았어요. 사용 한도와 인터넷 연결을 확인해 주세요.": "O Antigravity não respondeu. Verifique seu limite de uso e a conexão com a internet.",
+ "기억 작업은 그 전에 쓰던 모델이 이어서 해요. 설정 › 역할별 모델에서 다른 회사 모델을 고르세요": "O trabalho de memória continua com o modelo usado antes. Escolha um modelo de outra empresa em Configurações › Modelos por função",
+ "agy CLI에 로그인되어 있지 않음": "Sem login no agy CLI",
+ "쓰지 않으면 그대로 두세요. 쓰려면 터미널에서 agy login(서버에서는 agy login --no-browser)": "Se você não usa, deixe como está. Para usar, execute agy login em um terminal (em um servidor: agy login --no-browser)"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7510,7 +7520,9 @@
  "{0}개는 '막을 내용' 규칙에 걸려 저장하지 않았어요: {1}": "{0} não foram salvas por causa das suas regras de \"Conteúdo bloqueado\": {1}",
  "{0}개는 오늘 올릴 수 있는 수를 넘었어요. 내일 다시 가져오면 이어서 올려요.": "{0} passaram do limite de hoje. Importe de novo amanhã para adicioná-las.",
  "{0}개는 서버 답을 받지 못했어요. 잠시 뒤 다시 가져오면 이어서 올려요.": "{0} ficaram sem resposta do servidor. Importe de novo daqui a pouco para adicioná-las.",
- "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} não puderam ser salvas ({1}): {2}"
+ "{0}개는 저장하지 못했어요 ({1}): {2}": "{0} não puderam ser salvas ({1}): {2}",
+ "{0} 지금은 기본값으로 일해요.": "{0} Por enquanto, funciona com o padrão.",
+ "기본값 · {0}": "Padrão · {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

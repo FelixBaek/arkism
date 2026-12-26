@@ -129,10 +129,19 @@ func TestAgySignInIsAskedAgainAfterAWhile(t *testing.T) {
 	if AgySignedIn(exe, Home) {
 		t.Fatal("the sign-out was not seen")
 	}
-	// The time went backwards (a clock set back): the kept answer is not trusted for hours.
+	// Signing in leaves no trace in a key store either: the refresh button asks at once.
+	starts()
 	put(t, in, "", 0o600)
+	AskAgySignInAgain()
+	if !AgySignedIn(exe, Home) || starts() != "login --status captured=1\n" {
+		t.Fatal("the refresh button did not ask")
+	}
+	// The time went backwards (a clock set back): the kept answer is not trusted for hours.
+	if err := os.Remove(in); err != nil {
+		t.Fatal(err)
+	}
 	age(t, -time.Hour)
-	if !AgySignedIn(exe, Home) {
+	if AgySignedIn(exe, Home) {
 		t.Fatal("an answer from the future still stood")
 	}
 }
@@ -163,6 +172,9 @@ func TestAgySignInWithoutAnAnswer(t *testing.T) {
 	age(t, agySignedInFor)
 	if !AgySignedIn(exe, Home) {
 		t.Fatal("a slow program read as a sign-out")
+	}
+	if AskAgySignInAgain(); !AgySignedIn(exe, Home) {
+		t.Fatal("the refresh button turned a slow program into a sign-out")
 	}
 }
 
@@ -220,7 +232,7 @@ func TestAgySignInOfAnSSHSession(t *testing.T) {
 
 func TestAgyRefusedHere(t *testing.T) {
 	agyStandIn(t, "1.6.4")
-	// The answer of the real program (January 2027), word for word.
+	// The answer of the real program (December 2026), word for word.
 	const said = "FAILED_PRECONDITION (code 400): User location is not supported for the API use."
 	if !IsGeminiRefused(said) || IsGeminiRefused("FAILED_PRECONDITION (code 400): Billing is off") {
 		t.Fatal("the refusal is known by its words")

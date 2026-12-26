@@ -307,7 +307,7 @@ test("에이전트: switches, removal, shared folders and the add dialog", async
   keyDlg.close(); await app.settle();
   // built-in agents: the switch only shows or hides them in this app's skill tables; an added one: whether Arkism reads its skills and chats
   const swOf = (name) => find(`${name} 스킬 표에 보이기`) || find(`${name} 스킬·대화 읽기`);
-  for (const name of ["Codex", "Gemini CLI", "ZCode", "Grok", "Cursor", "OpenCode", "Hermes Agent"]) { const b = swOf(name); if (b) { b.click(); await app.settle(); } }
+  for (const name of ["Codex", "Gemini CLI", "Antigravity", "ZCode", "Grok", "Cursor", "OpenCode", "Hermes Agent"]) { const b = swOf(name); if (b) { b.click(); await app.settle(); } }
   await press("Claude Code 스킬 표에 보이기");
   assert.match(notice(), /하나는 켜져 있어야/);
   await press("Codex 스킬 표에 보이기");
@@ -377,7 +377,7 @@ test("역할별 모델 › 판정 모델과 폴더 위치는 빠진 값을 알�
   await choose("스킬 판정 모델", "fixed");
   answers.push(false); await choose("임베딩", "ollama"); // re-indexing is asked first; no keeps the old one
   assert.equal(roles().querySelector('[aria-label="임베딩"]').value, "auto");
-  await choose("기억 추출 모델", "opus"); await choose("임베딩", "none");
+  await choose("임베딩", "none");
   kit().querySelector('[aria-label="스킬 폴더"]').value = "relative/path";
   await save();
   assert.match(notice(), /전체 경로여야/);
@@ -385,7 +385,7 @@ test("역할별 모델 › 판정 모델과 폴더 위치는 빠진 값을 알�
   await press("저장", kit());
   await until(/^저장했어요/);
   assert.equal(cmd("set_model_roles").at(-1)[1].roles.skills_root, "C:\\skills");
-  assert.equal(cmd("set_model_roles").at(-1)[1].roles.extract_model, "opus");
+  assert.equal(cmd("set_model_roles").at(-1)[1].roles.extract_model, "haiku"); // what runs with nothing picked stays
   assert.equal(cmd("set_model_roles").at(-1)[1].roles.embedder, "none");
   app.fake.set_model_roles = new Error("invalid model");
   await save();
@@ -399,6 +399,34 @@ test("역할별 모델 › 판정 모델과 폴더 위치는 빠진 값을 알�
   await settings("info"); await settings("roles");
   assert.match(text(app.$(".ag-roles")), /역할별 모델을 읽지 못했어요/);
   app.fake.model_roles = saved;
+});
+
+// The built-in Arkism keeps these two picks as a server does, so every program of this PC that can do the work is offered.
+test("역할별 모델 on this PC: memory work takes another program's model at once, and what is typed below stays", async () => {
+  await settings("info"); await settings("roles");
+  const field = (label) => app.$(".ag-roles").parentNode.querySelector(`[aria-label^="${label}"]`);
+  const choose = async (label, value) => { field(label).value = value; app.dom.fire(field(label), "change"); await app.settle(); };
+  assert.equal(field("기억 추출").options[0].textContent, "기본값 · Claude Haiku");
+  assert.equal(field("반성·검토").options[0].textContent, "기본값 · 반성 Claude Sonnet · 검토 gpt-6-luna (API)");
+  assert.doesNotMatch(text(app.$(".ag-roles")), /서버/);
+  await choose("스킬 판정 모델", "jev");
+  field("Jev API 키").value = "typed";
+  await choose("기억 추출", "google|antigravity-gemini-3-pro");
+  assert.deepEqual({ ...rolePosts.at(-1), scope: 0 }, { scope: 0, role: "extract", model: "antigravity-gemini-3-pro", provider: "google", via: "subscription" });
+  assert.match(notice(), /^기억 추출: gemini-3-pro · .+\. 다음 실행부터 써요\.$/);
+  assert.equal(field("기억 추출").value, "google|antigravity-gemini-3-pro");
+  assert.equal(field("Jev API 키").value, "typed");
+  await choose("기억 추출", "");
+  assert.equal(rolePosts.at(-1).model, "");
+  assert.equal(notice(), "기억 추출: 기본값 · Claude Haiku. 다음 실행부터 써요.");
+  // before the first report the PC's own setting names what runs
+  providersPatch = (d) => { delete d.role_defaults; d.roles = {}; };
+  try {
+    for (let i = 0; i < 2; i++) { await settings("info"); await settings("roles"); }
+    assert.equal(field("기억 추출").selectedOptions[0].textContent, "기본값 · Claude Haiku");
+    assert.equal(field("반성·검토").selectedOptions[0].textContent, "기본값 · Claude Sonnet");
+  } finally { providersPatch = null; }
+  await settings("info"); await settings("roles");
 });
 
 // 직접 입력 금지: with this PC's Ollama list the embedding and judge models are picked, embedding models only for embedding.
@@ -753,10 +781,11 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   assert.ok(sel("임베딩 모델").closest(".v4-role-pick"), "the embedder select sits in the row's controls (app.css keeps them from squeezing the title)");
   assert.equal(sel("스킬 요약: 모델").options[0].textContent, "서버 기본값 · 스킬 설명 그대로");
   assert.equal(sel("기억 추출: 모델").value, "anthropic|claude-haiku-4-5"); // the preview's pick
-  // 기억 추출 offers every provider the server says it can run (role_options.extract); 반성·검토 only Anthropic
-  const groups = (label) => [...sel(label).querySelectorAll("optgroup")].map((g) => g.querySelector("option").value.split("|")[0]);
-  assert.ok(groups("기억 추출: 모델").includes("openai"));
-  assert.deepEqual([...new Set(groups("반성·검토: 모델"))], ["anthropic"]);
+  // 기억 추출 and 반성·검토 offer every provider the server says it can run (role_options), 스킬 요약 only Anthropic
+  const groups = (label) => [...new Set([...sel(label).querySelectorAll("optgroup")].map((g) => g.querySelector("option").value.split("|")[0]))];
+  for (const label of ["기억 추출: 모델", "반성·검토: 모델"]) assert.deepEqual(groups(label), ["anthropic", "openai", "google"], label);
+  assert.deepEqual(groups("스킬 요약: 모델"), ["anthropic"]);
+  assert.ok([...sel("기억 추출: 모델").options].some((o) => o.value === "google|antigravity-gemini-3-pro" && /^gemini-3-pro( |$)/.test(o.textContent)), "a model without its program's prefix");
   assert.ok(sel("임베딩 모델").disabled);
   await choose("스킬 판정: 모델", "jev");
   assert.deepEqual(rolePosts.at(-1), { scope: rolePosts.at(-1).scope, role: "skill_judge", model: "jev" });
@@ -764,7 +793,7 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   assert.equal(sel("스킬 판정: 모델").value, "jev");
   await choose("스킬 후보 찾기: 모델", "4");
   assert.equal(rolePosts.at(-1).model, "4");
-  await choose("반성·검토: 모델", sel("반성·검토: 모델").options[1].value);
+  await choose("반성·검토: 모델", [...sel("반성·검토: 모델").options].find((o) => o.value.startsWith("anthropic|")).value);
   assert.equal(rolePosts.at(-1).provider, "anthropic");
   assert.match(notice(), /바꿀 수 없어요/);
   assert.equal(sel("반성·검토: 모델").value, ""); // refused: stays on the server default
@@ -777,6 +806,15 @@ test("연결: SSH test, connect, failure, then the server side", async () => {
   // 관리 is off the menu (no tab of its own) but still opens here, under Skills
   assert.equal(app.$(".nav-item.active").dataset.menu, "skills");
   assert.ok(app.$("#table .mg-box"), "the 관리 screen draws");
+  // a picked model Google keeps from this place: the row says so and what works instead
+  providersPatch = (d) => { d.roles.extract = { model: "antigravity-gemini-3-pro", provider: "google" }; d.providers.find((p) => p.id === "google").accounts[1].blocked = "region"; };
+  try {
+    for (let i = 0; i < 2; i++) { await settings("info"); await settings("roles"); }
+    const extract = roles().querySelector('[aria-label^="기억 추출"]');
+    assert.equal(extract.value, "google|antigravity-gemini-3-pro");
+    assert.match(extract.selectedOptions[0].textContent, /^이 지역에서 못 씀 · gemini-3-pro/);
+    assert.equal(text(roles()).match(/Google이 Gemini를 막고 있어요\. 지금은 기본값으로 일해요\./g).length, 1, "only at the role that picked it");
+  } finally { providersPatch = null; }
   // a server without role_defaults has no POST /v1/providers/role_model: no picker that would snap back
   providersPatch = (d) => { delete d.role_defaults; delete d.role_options; };
   try {

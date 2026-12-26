@@ -404,6 +404,82 @@ test("a provider with a login and a key is two picker groups, subscription and A
   assert.equal(v.m.assistPicker().value, "openai|api|gpt-5"); // a key pick reads back on the API group
 });
 
+// Google's models run through two programs: each is a provider of its own here, with its own sign-in and models.
+const google = (agy, keys = []) => ({ id: "google", name: "Google", kind: "subscription", keys, models: ["gemini-3-flash", "antigravity-gemini-x", "antigravity-claude-opus-5-5"],
+  accounts: [{ id: "g1", cli: "gemini", label: "Gemini CLI", status: "expired" }, { id: "g2", cli: "agy", label: "Antigravity", status: "connected", ...agy }] });
+
+test("Gemini CLI and Antigravity are two providers, and a key pays for Gemini CLI's models only", async () => {
+  const v = mk();
+  v.server.providers.push(google({}, [{ id: "k9", name: "g", last4: "2222" }]));
+  await v.m.load();
+  const mine = (list) => list.filter((p) => p.id === "google").map((p) => [v.m.rowKey(p), p.name, p.usable, p.billing, p.models]);
+  const own = ["antigravity-gemini-x", "antigravity-claude-opus-5-5"];
+  assert.deepEqual(mine(v.m.enabledByProvider()), [["google:gemini", "Google", true, undefined, ["gemini-3-flash"]], ["google:agy", "Antigravity", true, undefined, own]]);
+  assert.deepEqual(mine(v.m.pickerGroups()), [["google:gemini", "Google", true, "api", ["gemini-3-flash"]], ["google:agy", "Antigravity", true, "subscription", own]]);
+  const gemini = v.m.agentSource("gemini"), agy = v.m.agentSource("antigravity");
+  assert.deepEqual([gemini.main.id, gemini.keys.length, agy.main.id, agy.keys.length], ["g1", 1, "g2", 0]);
+  assert.deepEqual(v.m.looseProviders(new Set(["google:gemini"])).filter((p) => p.id === "google").map(v.m.rowKey), ["google:agy"]);
+  // the models read without the prefix, and there is no place for a key
+  v.nodes.main.replaceChildren(...v.m.providerDetail(agy.p));
+  const t = text(v.nodes.main);
+  assert.match(t, /Antigravity · 구독 계정이에요/); assert.match(t, /claude-opus-5-5/);
+  assert.doesNotMatch(t, /antigravity-|gemini-3-flash|키 넣기|저장된 키/);
+  v.ctx.render = () => {};
+  label(v.nodes.main, "gemini-x 연결 시험").click(); await settle();
+  assert.deepEqual(v.calls.find(([p]) => p === "/v1/providers/test")[1].model, "antigravity-gemini-x");
+  assert.match(v.notes[0], /^gemini-x에 시험 문장을/);
+  // each filter keeps its own text
+  const filter = label(v.nodes.main, "모델 찾기");
+  filter.value = "claude"; filter.fire("input");
+  v.nodes.main.replaceChildren(...v.m.providerDetail(gemini.p));
+  assert.equal(label(v.nodes.main, "모델 찾기").value, "");
+});
+
+test("the way to sign in to Antigravity: a command, on a server the one without a browser", async () => {
+  for (const [mode, command, words] of [["server", "agy login --no-browser", /서버에서 한 번 해 두면/], ["local", "agy login", /터미널에서 아래 명령으로 로그인하세요/]]) {
+    const v = mk({ mode });
+    v.server.providers.push(google({ status: "missing" }));
+    await v.m.load();
+    window.__TAURI__ = { core: { invoke: async () => null } };
+    try {
+      const agy = v.m.agentSource("antigravity"), gemini = v.m.agentSource("gemini");
+      const codes = (root) => root.all((x) => x.tagName === "CODE").map((x) => x.textContent);
+      v.nodes.main.replaceChildren(...v.m.providerDetail(agy.p));
+      assert.ok(codes(v.nodes.main).includes(command), mode); // under the account row
+      assert.match(text(v.nodes.main), /로그인하면 이 모델들을 쓸 수 있어요/);
+      v.m.openAccountHelp(agy.p);
+      assert.deepEqual(codes(dialog()), [command]);
+      assert.match(text(dialog()), words); assert.match(text(dialog()), /Antigravity 계정 추가.*Antigravity CLI/);
+      assert.doesNotMatch(text(dialog()), /키 넣기|개인 Google 계정/);
+      dialog().close();
+      // whoever is sent to Gemini CLI reads that personal accounts moved
+      v.nodes.main.replaceChildren(...v.m.providerDetail(gemini.p));
+      assert.match(text(v.nodes.main), /Gemini CLI를 한 번 실행하면.*개인 Google 계정은 이제 Gemini CLI 대신 Antigravity에 로그인해요/);
+      v.m.openAccountHelp(gemini.p);
+      assert.match(text(dialog()), /개인 Google 계정은 이제/); assert.match(text(dialog()), /키 넣기/);
+      dialog().close();
+    } finally { delete window.__TAURI__; }
+  }
+});
+
+test("where Google keeps Gemini from this computer, the account, its models and the pickers say so", async () => {
+  const v = mk();
+  v.server.providers.push(google({ blocked: "region" }));
+  await v.m.load();
+  const agy = v.m.agentSource("antigravity");
+  for (const parts of [v.m.providerDetail(agy.p), [v.m.agentAccounts(agy, "Antigravity")], [v.m.modelsCard(agy.p, true)]]) {
+    v.nodes.main.replaceChildren(...parts);
+    assert.ok(text(v.nodes.main).includes(v.m.REGION));
+    assert.doesNotMatch(text(v.nodes.main), /로그인 필요|사용 한도를 알려 주지 않아요/);
+  }
+  const group = v.m.pickerGroups().find((p) => v.m.rowKey(p) === "google:agy");
+  assert.deepEqual([group.usable, group.why, group.badges], [false, v.m.REGION, []]);
+  assert.equal(v.m.enabledByProvider().find((p) => v.m.rowKey(p) === "google:gemini").why, "", "Gemini CLI is only signed out");
+  // a second, unblocked sign-in would still work
+  agy.p.accounts.push({ id: "g3", cli: "agy", status: "connected" });
+  assert.ok(v.m.usable(agy.p));
+});
+
 test("a login's tier reads from what the CLI reports, and an unknown tier says only 구독", () => {
   const v = mk();
   for (const [plan, name] of [["pro", "Pro"], ["max", "Max"], ["Claude Max", "Max"], ["default_claude_max_20x", "Max"], ["ultra", "Ultra"], ["ULTRA", "Ultra"], ["super_grok", "SuperGrok"], ["galaxy", ""], ["", ""], [null, ""]]) {

@@ -84,3 +84,10 @@ test("first run: an agent the app connects later turns up on the open card withi
   await app.settle(60000);
   assert.match(t(app.$("#table")), /Claude Code · Codex · Gemini CLI에 Arkism을 이었어요/);
 });
+
+test("first run: the card names the program that extracts, Antigravity as well", async () => {
+  routes.unshift(["GET", "/v1/agent_tools", () => ok({ agent_tools: { collected_at: new Date().toISOString(), servers: [], plugins: [], requests: [],
+    agents: [{ id: "antigravity", name: "Antigravity", found: true, enabled: true }], extractor: { model: "antigravity-gemini-x", cli: "agy", state: "ready" } } })]);
+  app.dom.fire(app.window, "storage", { key: "arkism.popout-saved" }); await app.settle(1000);
+  assert.match(t(app.$("#table")), /Antigravity로 대화에서 기억 후보를 뽑아요/);
+});

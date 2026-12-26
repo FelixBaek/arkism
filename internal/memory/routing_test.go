@@ -118,6 +118,7 @@ func TestRoutingQuotaModelBoundaries(t *testing.T) {
 		{"sonnet", "sonnetish", false}, {"opus", "opusology", false}, {"fable", "fablex", false},
 		{"sonnet", "not-sonnet-5-5", false}, {"sonnet", "opus 5.5", false}, {"gpt-6.1", "gpt-6.10", false},
 		{"claude-", "opus 5.5", false},
+		{"antigravity-gemini", "antigravity-gemini-x-high", true}, {"antigravity-gemini", "antigravity-claude-x", false}, {"antigravity-gemini", "gemini-x", false},
 	} {
 		if got := quotaMatchesModel(tc.window, tc.model); got != tc.matches {
 			t.Errorf("quota %q model %q = %v", tc.window, tc.model, got)

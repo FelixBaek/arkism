@@ -12,7 +12,7 @@
 
 **Memory, passed on.** Arkism is an open-source app that lets AI coding agents share memories and skills.
 
-Carry context between Claude Code, Codex and Gemini CLI. Arkism collects what is worth keeping from your conversations, has an AI reviewer sort it, and hands over the active memories that match the current job. People step in only where it matters. A test with real agents showed memories reaching the task, but no gain over a static instructions file yet ([report](evaluation/reuse-20261015/REPORT.ko.md), Korean). Manage memory, skills, and MCP and plugin connections in one place.
+Carry context between Claude Code, Codex, Gemini CLI and Antigravity. Arkism collects what is worth keeping from your conversations, has an AI reviewer sort it, and hands over the active memories that match the current job. People step in only where it matters. A test with real agents showed memories reaching the task, but no gain over a static instructions file yet ([report](evaluation/reuse-20261015/REPORT.ko.md), Korean). Manage memory, skills, and MCP and plugin connections in one place.
 
 > The product overview below and the [future roadmap](ROADMAP.md) describe different stages of the work.
 
@@ -97,7 +97,7 @@ Arkism currently focuses on memory, skills, MCP and plugins. Team execution come
 1. Download the latest installer from [Releases](https://github.com/FelixBaek/arkism/releases/latest): `Arkism-X.Y.Z-setup.exe` for Windows, or from 0.1.40 on `Arkism_X.Y.Z_amd64.AppImage` or `Arkism_X.Y.Z_amd64.deb` for Linux (x86_64; `chmod +x` and run the AppImage, or `sudo apt install ./Arkism_X.Y.Z_amd64.deb`). macOS is not supported.
 2. Open the app, choose **Use on this PC** (이 PC에서 쓰기) and press **Start**. The server and database run on your PC.
 3. The app connects your agents (Claude Code, Codex and others) to Arkism by itself. Their settings files are backed up first, and **Get started** (시작하기) on Home shows where. Restart any agent that was open.
-4. Extracting and reviewing memory candidates needs a signed-in Claude Code, Codex or Gemini CLI. **Get started › Memory extraction model** on Home says whether it is ready.
+4. Extracting and reviewing memory candidates needs a signed-in Claude Code, Codex, Gemini CLI or Antigravity. **Get started › Memory extraction model** on Home says whether it is ready. For Gemini models on a personal Google account, sign in to Antigravity (`agy login`; Gemini CLI no longer takes these accounts) and pick a model in **Settings › Show more › Models by role**. Arkism never picks Antigravity by itself.
 5. Work as usual. Memories become active on their own. Now and then, open **Memory review** (기억 검토) on Home or **MEMORY** for the few that wait for you, and fix or delete anything that looks wrong.
 
 A step-by-step first-run guide with the screen names is in [Getting started](https://github.com/FelixBaek/arkism/blob/main/guide/start.ko.md) (Korean).

@@ -1078,7 +1078,7 @@ impl Runtime {
                 run(&["capture", "logs"], &[("ARKISM_ORIGIN", PathBuf::from(origin)), ("ARKISM_CAPTURE_STATE", queue)]);
             }
         }
-        for origin in ["claude_code", "codex", "zcode", "gemini", "grok", "deepseek"] {
+        for origin in ["claude_code", "codex", "zcode", "gemini", "grok", "deepseek", "antigravity"] {
             let queue = home.join(".config").join("arkism").join(format!("local-capture-{origin}"));
             if !queue.join("spool").is_dir() {
                 continue;

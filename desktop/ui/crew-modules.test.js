@@ -19,7 +19,7 @@ const load = async () => {
 test("vocabulary names the CLI for each model family and the colour of each node kind", async () => {
   const { voc } = await load();
   const cases = { auto: "Arkism 라우터", "gpt-5": "Codex CLI", o3: "Codex CLI", codex: "Codex CLI", "Opus 5": "Claude Code CLI", sonnet: "Claude Code CLI", "gemini-2.5": "Gemini CLI",
-    antigravity: "Gemini CLI", "glm-4": "claude-glm", "deepseek-v4": "claude-ds", "grok-4": "Grok CLI", "": "호스트 CLI", qwen: "호스트 CLI" };
+    "antigravity-gemini-x": "Antigravity", "glm-4": "claude-glm", "deepseek-v4": "claude-ds", "grok-4": "Grok CLI", "": "호스트 CLI", qwen: "호스트 CLI" };
   for (const [m, cli] of Object.entries(cases)) assert.equal(voc.cliOf(m), cli, m);
   assert.equal(voc.cliOf(undefined), "호스트 CLI");
   assert.deepEqual(["ai", "team", "http", "n8n", "approval", "code"].map(voc.KIND_OF), ["ai", "ai", "http", "http", "human", "plain"]);

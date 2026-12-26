@@ -4,7 +4,7 @@ export function createToolViews(deps) {
 
   // ---------------------------------------------------------------- MCP·플러그인
   // The host tool (arkism agents sync) applies a switch within a minute and reports back.
-  const SWITCHABLE = { mcp: ["claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes"], plugin: ["claude_code"] };
+  const SWITCHABLE = { mcp: ["claude_code", "codex", "gemini", "antigravity", "zcode", "grok", "opencode", "cursor", "hermes"], plugin: ["claude_code"] };
 
   // What only an unused agent holds (not installed here, or switched off in 설정 › 에이전트) is left out: nobody can act on it.
   function inUse(entries, agents) {
@@ -268,7 +268,7 @@ export function createToolViews(deps) {
 
   // The file each agent keeps its MCP servers in (internal/host/skills/agents_mcpfiles.go).
   const CONFIG_FILES = { claude_code: "~/.claude.json", codex: "~/.codex/config.toml", gemini: "~/.gemini/settings.json", zcode: "~/.zcode/cli/config.json", grok: "~/.grok/config.toml",
-    opencode: "~/.config/opencode/opencode.json", cursor: "~/.cursor/mcp.json", hermes: "~/.hermes/config.yaml" };
+    antigravity: "~/.gemini/config/mcp_config.json", opencode: "~/.config/opencode/opencode.json", cursor: "~/.cursor/mcp.json", hermes: "~/.hermes/config.yaml" };
 
   function toolLogos(entry) {
     const on = deps.AGENTS.filter(([k]) => entry.agents[k] === "on");
