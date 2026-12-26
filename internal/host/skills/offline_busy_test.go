@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,7 +26,10 @@ type busyServer struct {
 	reason string
 	stored map[string]string // event id -> text
 	pushes int
-	refuse bool // pushed writes are refused for good
+	refuse bool     // pushed writes are refused for good
+	order  []string // the goals of the saved checkpoints as they came
+	again  string   // the goal of a pushed save that is answered "later"
+	token  string   // when set, the only token the server knows
 	srv    *httptest.Server
 }
 
@@ -49,11 +53,16 @@ func (b *busyServer) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	b.mu.Lock()
 	slow, status, reason := b.slow, b.status, b.reason
+	if b.token != "" && r.Header.Get("Authorization") != "Bearer "+b.token {
+		status = http.StatusUnauthorized
+	}
 	answer := any(map[string]any{"status": "ready", "items": []any{map[string]any{"status": "candidate"}}})
 	switch {
 	case status != 0:
 	case r.URL.Path == "/v1/capture":
 		b.keep(body)
+	case r.URL.Path == "/v1/work-checkpoints/save":
+		b.save(body)
 	case r.URL.Path == "/v1/sync/push":
 		b.pushes++
 		results := []any{}
@@ -62,8 +71,14 @@ func (b *busyServer) serve(w http.ResponseWriter, r *http.Request) {
 			result := map[string]any{"mutation_id": m["mutation_id"], "status": "applied"}
 			if b.refuse {
 				result = map[string]any{"mutation_id": m["mutation_id"], "status": "rejected", "reason": "secret_detected"}
-			} else {
-				b.keep(asMap(m["payload"]))
+			} else if payload := asMap(m["payload"]); m["kind"] == "save_work" {
+				if goal := str(asMap(payload["package"])["goal"]); goal == b.again {
+					result = map[string]any{"mutation_id": m["mutation_id"], "status": "rejected", "reason": "dependency_unavailable", "retryable": true}
+				} else {
+					b.save(payload)
+				}
+			} else if m["kind"] == "remember" {
+				b.keep(payload)
 			}
 			results = append(results, result)
 		}
@@ -82,6 +97,16 @@ func (b *busyServer) serve(w http.ResponseWriter, r *http.Request) {
 		answer = map[string]any{"code": reason}
 	}
 	_ = json.NewEncoder(w).Encode(answer)
+}
+
+func (b *busyServer) save(checkpoint map[string]any) {
+	b.order = append(b.order, str(asMap(checkpoint["package"])["goal"]))
+}
+
+func (b *busyServer) saved() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.order)
 }
 
 func (b *busyServer) keep(capture map[string]any) {
@@ -189,6 +214,7 @@ func TestOnlyABusyStatusQueuesAWrite(t *testing.T) {
 	}
 	for _, status := range []int{502, 503, 504} {
 		b.set(false, status, "dependency_unavailable")
+		writes[1].args["id"] = fmt.Sprintf("task.busy-%d", status) // a save behind a queued one of its checkpoint waits for that
 		for _, w := range writes {
 			before := len(queuedNow(t))
 			out, err := callToolWithOffline(w.tool, w.args)
@@ -198,6 +224,7 @@ func TestOnlyABusyStatusQueuesAWrite(t *testing.T) {
 		}
 	}
 	before := len(queuedNow(t))
+	writes[1].args["id"] = "task.refused"
 	for _, status := range []int{400, 401, 403, 404, 409, 413, 429, 500} {
 		b.set(false, status, "refused")
 		for _, w := range writes {

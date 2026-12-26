@@ -1,15 +1,24 @@
 package skills
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	sqlite "github.com/ncruces/go-sqlite3"
+
+	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/processlock"
 )
 
 // offlineRetryWaits are the waits between two tries to send the queue; the last one repeats.
@@ -94,17 +103,81 @@ func (s *offlineSender) run(ctx context.Context) {
 
 // sendOfflineQueue tries the queue once and reports whether something is left to send.
 func sendOfflineQueue(ctx context.Context) bool {
+	busy := adoptOldQueues()
 	db, err := openOfflineDB(false)
 	if err != nil {
-		return !errors.Is(err, os.ErrNotExist)
+		return busy || !errors.Is(err, os.ErrNotExist)
 	}
 	defer db.close()
 	if n, err := db.countPending(); err == nil && n == 0 {
+		return busy
+	}
+	_ = pushOffline(ctx, db, &offlineSyncReport{}) // what failed stays queued with its reason
+	n, err := db.countPending()
+	return busy || err != nil || n > 0
+}
+
+var (
+	offlineAdoptMu sync.Mutex
+	offlineAdopted string // the queue the old ones were moved into
+)
+
+// adoptOldQueues moves into this router's queue what was queued for the same server and scope before a setting
+// changed: the address (the desktop app takes another port when its own is taken) or the token inside the same token
+// file. Another agent's queue is left to that agent, whose token says who wrote. True when a queue was in use and has
+// to be looked at again.
+func adoptOldQueues() (busy bool) {
+	own, err := offlineCachePath()
+	if err != nil {
 		return false
 	}
-	_ = pushOffline(ctx, db, &offlineSyncReport{}) // what failed stays queued
-	n, err := db.countPending()
-	return err != nil || n > 0
+	offlineAdoptMu.Lock()
+	defer offlineAdoptMu.Unlock()
+	if offlineAdopted == own {
+		return false
+	}
+	for _, path := range offlineFiles() {
+		if path != own && adoptQueue(path) {
+			busy = true
+		}
+	}
+	if !busy {
+		offlineAdopted = own
+	}
+	return busy
+}
+
+func adoptQueue(path string) (busy bool) {
+	old, err := openOfflineFile(path)
+	if err != nil {
+		return false // arkism sync names a queue that cannot be read
+	}
+	defer old.close()
+	state, err := old.state()
+	if err != nil || state.queued+state.rejected == 0 {
+		return false
+	}
+	if known, err := old.readQueueTarget(); err != nil || !known || !maps.Equal(old.scope, host.Scope()) {
+		return false
+	}
+	sameToken := old.queuedWithOurToken()
+	if !sameToken && strings.TrimRight(old.base, "/") != strings.TrimRight(routerBaseURL, "/") {
+		return false
+	}
+	unlock, err := processlock.Acquire(path + ".push")
+	if err != nil {
+		return true
+	}
+	defer unlock()
+	own, err := openOfflineDB(true)
+	if err != nil {
+		return true
+	}
+	defer own.close()
+	if err := own.writeQueueTarget(); err != nil {
+		return true
+	}
+	return own.takeQueue(path, sameToken) != nil
 }
 
 func offlineFiles() []string {
@@ -119,7 +192,9 @@ func pushOtherQueues(ctx context.Context, rep *offlineSyncReport) error {
 	var failed []error
 	for _, path := range offlineFiles() {
 		if path != own {
-			failed = append(failed, pushQueueFile(ctx, path, rep))
+			if err := pushQueueFile(ctx, path, rep); err != nil {
+				failed = append(failed, fmt.Errorf("%s: %w", path, err))
+			}
 		}
 	}
 	return errors.Join(failed...)
@@ -140,7 +215,18 @@ func pushQueueFile(ctx context.Context, path string, rep *offlineSyncReport) err
 	} else if !known {
 		return fmt.Errorf("%d writes were queued by an older arkism with other settings; start the agent that queued them once", n)
 	}
+	if db.queuedWithOurToken() {
+		db.base = routerBaseURL
+	} else if own := strings.TrimRight(routerBaseURL, "/"); strings.TrimRight(db.base, "/") != own && loopback(db.base) {
+		// Whatever listens there now would get the token and the text.
+		return fmt.Errorf("%d writes are for an Arkism at %s on this computer, not the one this command uses (%s); start the agent that queued them, or set ARKISM_URL and ARKISM_TOKEN_FILE as it has them", n, db.base, own)
+	}
 	return pushOffline(ctx, db, rep)
+}
+
+func loopback(base string) bool {
+	u, err := url.Parse(base)
+	return err == nil && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback())
 }
 
 // showRejected lists the writes the server refused, without their text, and forgets them when clear is set.
@@ -177,6 +263,7 @@ func showRejected(w io.Writer, clear bool) error {
 type OfflineWrites struct {
 	Queued, Rejected             int
 	OldestQueued, OldestRejected time.Time
+	Error                        string // why the oldest one that was tried still waits: a short code
 }
 
 // CountOfflineWrites reads every queue of this computer without changing one (arkism doctor).
@@ -200,6 +287,13 @@ func CountOfflineWrites() (OfflineWrites, error) {
 }
 
 func (d *offlineDB) countWrites(out *OfflineWrites) error {
+	err := d.each(`SELECT `+oldestQueueError, nil, func(s *sqlite.Stmt) error {
+		out.Error = cmp.Or(out.Error, s.ColumnText(0))
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	return d.each(`SELECT state, count(*), min(created_at) FROM pending_mutations GROUP BY state`, nil, func(s *sqlite.Stmt) error {
 		n, oldest := &out.Queued, &out.OldestQueued
 		if s.ColumnText(0) == "rejected" {

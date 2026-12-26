@@ -45,7 +45,11 @@ func offlineCachePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	key, err := host.Dumps([]any{strings.TrimRight(routerBaseURL, "/"), digest([]byte(tok)), host.Scope()}, host.DumpOpts{SortKeys: true})
+	return offlinePathOf(routerBaseURL, tok, host.Scope())
+}
+
+func offlinePathOf(base, tok string, scope map[string]any) (string, error) {
+	key, err := host.Dumps([]any{strings.TrimRight(base, "/"), digest([]byte(tok)), scope}, host.DumpOpts{SortKeys: true})
 	if err != nil {
 		return "", err
 	}
@@ -191,17 +195,21 @@ func (d *offlineDB) enqueue(m offlineMutation) error {
 	if m.BaseRevision != nil {
 		base = *m.BaseRevision
 	}
-	scope, err := host.Dumps(d.scope, host.DumpOpts{SortKeys: true})
-	if err != nil {
-		return err
-	}
-	// Where the queue goes, for an arkism sync that runs with other settings than the agent (pushOtherQueues).
-	if err := d.exec(`INSERT INTO queue_target (name,base_url,scope) VALUES ('push',?,?)
-ON CONFLICT(name) DO UPDATE SET base_url=excluded.base_url, scope=excluded.scope`, d.base, scope); err != nil {
+	if err := d.writeQueueTarget(); err != nil {
 		return err
 	}
 	return d.exec(`INSERT INTO pending_mutations (mutation_id,kind,token_file,payload,base_revision,created_at) VALUES (?,?,?,?,?,?)`,
 		m.MutationID, m.Kind, m.TokenFile, m.Payload, base, isoMillis(time.Now()))
+}
+
+// writeQueueTarget keeps where the queue goes, for one that finds it under other settings (adoptOldQueues, pushOtherQueues).
+func (d *offlineDB) writeQueueTarget() error {
+	scope, err := host.Dumps(d.scope, host.DumpOpts{SortKeys: true})
+	if err != nil {
+		return err
+	}
+	return d.exec(`INSERT INTO queue_target (name,base_url,scope) VALUES ('push',?,?)
+ON CONFLICT(name) DO UPDATE SET base_url=excluded.base_url, scope=excluded.scope`, d.base, scope)
 }
 
 // readQueueTarget takes the server and scope the queued writes were made for; false when none is known.
@@ -212,6 +220,36 @@ func (d *offlineDB) readQueueTarget() (bool, error) {
 		return err
 	})
 	return d.base != "" && d.scope != nil, err
+}
+
+// queuedWithOurToken says the queue was made with the very token this process has, so it is for the same server even
+// when the address changed since.
+func (d *offlineDB) queuedWithOurToken() bool {
+	tok, err := readToken(routerTokenFile)
+	if err != nil {
+		return false
+	}
+	path, err := offlinePathOf(d.base, tok, d.scope)
+	return err == nil && path == d.path
+}
+
+// takeQueue moves the writes of another queue file to the end of this one: all of them, or only those that name one
+// of this router's token files.
+func (d *offlineDB) takeQueue(path string, all bool) error {
+	if err := d.exec(`ATTACH DATABASE ? AS old`, path); err != nil {
+		return err
+	}
+	which := []any{0, routerTokenFile, agentTokenFile}
+	if all {
+		which[0] = 1
+	}
+	return d.tx(func() error {
+		if err := d.exec(`INSERT OR IGNORE INTO pending_mutations (mutation_id,kind,token_file,payload,base_revision,created_at,state,attempts,last_error)
+ SELECT mutation_id,kind,token_file,payload,base_revision,created_at,state,attempts,last_error FROM old.pending_mutations WHERE ?=1 OR token_file IN (?,?) ORDER BY seq`, which...); err != nil {
+			return err
+		}
+		return d.exec(`DELETE FROM old.pending_mutations WHERE ?=1 OR token_file IN (?,?)`, which...)
+	})
 }
 
 // rejectedWrite is a queued write the server refused for good; its text is never shown.
@@ -254,18 +292,32 @@ func (d *offlineDB) countPending() (int, error) {
 	return n, err
 }
 
-// offlineState is what this cache holds; syncedAt is "" before the first pull.
+// saveQueued says a save_work of this checkpoint still waits; before, when set, counts only those queued earlier.
+func (d *offlineDB) saveQueued(id string, before int64) (bool, error) {
+	n := 0
+	err := d.each(`SELECT count(*) FROM pending_mutations WHERE state='pending' AND kind='save_work' AND (?=0 OR seq<?) AND json_extract(payload,'$.id')=?`,
+		[]any{before, before, id}, func(s *sqlite.Stmt) error {
+			n = s.ColumnInt(0)
+			return nil
+		})
+	return n > 0, err
+}
+
+// offlineState is what this cache holds; syncedAt is "" before the first pull. queueError is why the oldest write
+// that was tried still waits: a short code.
 type offlineState struct {
 	memories, skills, queued, rejected int
-	syncedAt                           string
+	syncedAt, queueError               string
 }
+
+const oldestQueueError = `(SELECT last_error FROM pending_mutations WHERE state='pending' AND last_error<>'' ORDER BY seq LIMIT 1)`
 
 func (d *offlineDB) state() (offlineState, error) {
 	var out offlineState
 	err := d.each(`SELECT (SELECT count(*) FROM memories), (SELECT count(*) FROM skills),
  (SELECT count(*) FROM pending_mutations WHERE state='pending'), (SELECT count(*) FROM pending_mutations WHERE state='rejected'),
- (SELECT updated_at FROM sync_cursor WHERE name=?)`, []any{offlineCursorName}, func(s *sqlite.Stmt) error {
-		out = offlineState{memories: s.ColumnInt(0), skills: s.ColumnInt(1), queued: s.ColumnInt(2), rejected: s.ColumnInt(3), syncedAt: s.ColumnText(4)}
+ (SELECT updated_at FROM sync_cursor WHERE name=?), `+oldestQueueError, []any{offlineCursorName}, func(s *sqlite.Stmt) error {
+		out = offlineState{memories: s.ColumnInt(0), skills: s.ColumnInt(1), queued: s.ColumnInt(2), rejected: s.ColumnInt(3), syncedAt: s.ColumnText(4), queueError: s.ColumnText(5)}
 		return nil
 	})
 	return out, err

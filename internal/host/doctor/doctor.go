@@ -90,7 +90,7 @@ type env struct {
 func defaultEnv() *env {
 	return &env{
 		home:          host.Home,
-		connPath:      connPath(host.Home),
+		connPath:      host.AppConnectionPath(host.Home),
 		managedClient: managedClient(host.Home),
 		serverClient:  serverClient(),
 		stateDir:      host.Env("ARKISM_PC_STATE", filepath.Join(host.Home, ".local", "state")),
@@ -113,20 +113,6 @@ func agyState() (installed, signedIn, refused bool) {
 	}
 	refused, _ = host.AgyRefused()
 	return true, host.AgySignedIn(exe, host.Home), refused
-}
-
-// connPath is the app's agents.json, in Tauri's local data folder (same rule as the capture client).
-func connPath(home string) string {
-	var local string
-	switch runtime.GOOS {
-	case "windows":
-		local = host.Env("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
-	case "darwin":
-		local = filepath.Join(home, "Library", "Application Support")
-	default:
-		local = host.Env("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
-	}
-	return host.Env("ARKISM_AGENT_CONNECTION", filepath.Join(local, "dev.arkism.desktop", "runtime", "agents.json"))
 }
 
 // managedClient is the managed desktop's MCP client, beside the app's data folder (Windows only).

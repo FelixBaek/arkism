@@ -54,12 +54,22 @@ type offlineSyncReport struct {
 	Cursor                                                 string
 }
 
+// syncNoToken: the token file of the queued writes cannot be read.
+type syncNoToken struct{ error }
+
+// syncRefused is a status the server answered a sync request with.
+type syncRefused struct{ routerRefusal }
+
+func (e syncRefused) Error() string {
+	return fmt.Sprintf("sync refused: http_%d", int(e.routerRefusal))
+}
+
 // syncRequest calls the server outside the tool path (never the offline write
 // capture): GET when payload is nil. A transport failure is routerUnreachable.
 func syncRequest(ctx context.Context, base, path string, payload any, tokenFile string) (map[string]any, error) {
 	tok, err := readToken(tokenFile)
 	if err != nil {
-		return nil, err
+		return nil, syncNoToken{err}
 	}
 	method, body := http.MethodGet, io.Reader(nil)
 	if payload != nil {
@@ -80,7 +90,7 @@ func syncRequest(ctx context.Context, base, path string, payload any, tokenFile 
 	req.Header.Set("Content-Type", "application/json")
 	res, err := host.DoJSON(http.DefaultClient, req)
 	if code := host.HTTPCode(err); code != 0 {
-		return nil, fmt.Errorf("sync refused: http_%d", code)
+		return nil, syncRefused{routerRefusal(code)}
 	}
 	if err != nil {
 		return nil, routerUnreachable("Arkism request failed")
@@ -106,6 +116,7 @@ func offlineNodeID() (string, error) {
 // SQLite transaction, so a failed apply pulls the same page again next time.
 func runOfflineSync(reset bool) (offlineSyncReport, error) {
 	rep := offlineSyncReport{}
+	adoptOldQueues()
 	db, err := openOfflineDB(true)
 	if err != nil {
 		return rep, err
@@ -116,13 +127,14 @@ func runOfflineSync(reset bool) (offlineSyncReport, error) {
 			return rep, err
 		}
 	}
-	if err := pushOffline(context.Background(), db, &rep); err != nil {
-		return rep, err
+	pushErr := pushOffline(context.Background(), db, &rep)
+	if isRouterUnreachable(pushErr) || routerBusy(pushErr) {
+		return rep, pushErr
 	}
-	if err := pullOffline(db, &rep); err != nil {
-		return rep, err
+	if err := pullOffline(db, &rep); err != nil { // a refused write does not keep the cache old
+		return rep, errors.Join(pushErr, err)
 	}
-	return rep, keepOfflineSpaceTools(db, rep.Cacheable)
+	return rep, errors.Join(pushErr, keepOfflineSpaceTools(db, rep.Cacheable))
 }
 
 // pushOffline sends the queue, one process at a time: agents run several routers over one queue.
@@ -144,18 +156,76 @@ func pushOffline(ctx context.Context, db *offlineDB, rep *offlineSyncReport) err
 	if err != nil {
 		return err
 	}
-	// Writes go in queue order, in runs of one token (skill usage is recorded under the agent token).
-	for start := 0; start < len(pending); {
-		end := start + 1
-		for end < len(pending) && end-start < offlinePushBatch && pending[end].TokenFile == pending[start].TokenFile {
-			end++
+	var refused []error
+	for len(pending) > 0 {
+		var batch []offlineMutation
+		if batch, pending, err = nextPushBatch(db, pending); err != nil {
+			return errors.Join(append(refused, err)...)
 		}
-		if err := pushOfflineBatch(ctx, db, node, pending[start:end], rep); err != nil {
-			return err
+		if len(batch) == 0 {
+			continue
 		}
-		start = end
+		err := pushOfflineBatch(ctx, db, node, batch, rep)
+		if err == nil {
+			continue
+		}
+		code, next := pushFailure(err)
+		if code != "" && ctx.Err() == nil {
+			for _, m := range batch {
+				_ = db.retryLater(m.MutationID, code)
+			}
+		}
+		if refused = append(refused, err); !next {
+			break
+		}
 	}
-	return nil
+	return errors.Join(refused...)
+}
+
+// nextPushBatch takes the next writes that go out together, in queue order: one run of one token (skill usage is
+// recorded under the agent token). The server makes the last save of a checkpoint the current one, so a save_work
+// waits for the next batch, or the next try, while an earlier save of the same checkpoint is still queued.
+func nextPushBatch(db *offlineDB, pending []offlineMutation) (batch, rest []offlineMutation, err error) {
+	saves := map[string]bool{}
+	for i, m := range pending {
+		if len(batch) == offlinePushBatch || len(batch) > 0 && m.TokenFile != batch[0].TokenFile {
+			return batch, pending[i:], nil
+		}
+		if m.Kind == "save_work" {
+			payload, err := host.Loads(m.Payload)
+			if err != nil {
+				return nil, nil, err
+			}
+			id := str(asMap(payload)["id"])
+			if saves[id] {
+				return batch, pending[i:], nil
+			}
+			if waits, err := db.saveQueued(id, m.Seq); err != nil {
+				return nil, nil, err
+			} else if waits {
+				continue
+			}
+			saves[id] = true
+		}
+		batch = append(batch, m)
+	}
+	return batch, nil, nil
+}
+
+// pushFailure is the short code of a batch that did not go out ("" for a fault of this computer), and whether the
+// next batch may still: a refusal is about this batch or its token, a server that is away or busy is about all.
+func pushFailure(err error) (code string, next bool) {
+	var noToken syncNoToken
+	status := host.HTTPCode(err)
+	switch {
+	case errors.As(err, &noToken):
+		return "token_unreadable", true
+	case status != 0:
+		return fmt.Sprintf("http_%d", status), !routerBusy(err) && status != http.StatusTooManyRequests
+	case isRouterUnreachable(err):
+		return "no_answer", false
+	}
+	return "", false
 }
 
 func pushOfflineBatch(ctx context.Context, db *offlineDB, node string, batch []offlineMutation, rep *offlineSyncReport) error {
@@ -371,6 +441,24 @@ func startOfflineSync() (stop func()) {
 	return stop
 }
 
+// useAppConnection points a sync run by hand at the Arkism of the desktop app, which otherwise only the agents it
+// starts are told about. Settings of this command win.
+func useAppConnection() {
+	_, url := host.LookupClientSetting("ARKISM_URL")
+	_, token := host.LookupClientSetting("ARKISM_TOKEN_FILE")
+	app, ok := host.LocalApp()
+	if url || token || !ok {
+		return
+	}
+	routerBaseURL, routerTokenFile = app.URL, app.TokenFile
+	agentTokenFile = host.Env("ARKISM_AGENT_TOKEN_FILE", app.TokenFile)
+	for key, value := range map[string]string{"ARKISM_WORKSPACE": app.Scope.WorkspaceID, "ARKISM_PROJECT": app.Scope.ProjectID, "ARKISM_USER": app.Scope.UserID} {
+		if value != "" && os.Getenv(key) == "" {
+			_ = os.Setenv(key, value)
+		}
+	}
+}
+
 func offlineSyncMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	reset, clear := false, false
 	for _, a := range args {
@@ -387,6 +475,7 @@ func offlineSyncMain(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	useAppConnection()
 	offlineSyncMu.Lock()
 	rep, err := runOfflineSync(reset)
 	offlineSyncMu.Unlock()

@@ -84,7 +84,8 @@ const (
 	offlineStatusNote = "서버가 다시 답할 때까지 recall과 search_knowledge는 이 컴퓨터의 캐시가 있으면 그것으로 답하고, remember·save_work·record_memory_usage·record_skill_usage는 대기열에 넣었다가 저절로 보냅니다."
 	queuedNote        = "Arkism 서버에 연결되지 않아 이 컴퓨터의 대기열에 넣었습니다. 아직 서버에 저장되지 않았습니다. 연결되면 저절로 보내니 다시 부르지 마세요. "
 	queuedBusyNote    = "Arkism 서버가 바빠 저장됐는지 확인하지 못했습니다. 저장했다고 말하지 마세요. 같은 요청을 이 컴퓨터의 대기열에 넣었고 저절로 다시 보내니 다시 부르지 마세요. 서버가 이미 저장했어도 두 번 저장되지 않습니다. "
-	queuedLookNote    = "router_status의 queued_writes가 남은 건수, rejected_writes가 서버가 거부한 건수입니다."
+	queuedSaveNote    = "이 작업의 먼저 저장한 내용이 아직 대기열에 있어, 순서가 바뀌지 않게 이번 것도 그 뒤에 넣었습니다. 아직 서버에 저장되지 않았습니다. 차례대로 저절로 보내니 다시 부르지 마세요. "
+	queuedLookNote    = "router_status의 queued_writes가 남은 건수, queued_error가 보내지 못한 이유, rejected_writes가 서버가 거부한 건수입니다."
 )
 
 func isRouterUnreachable(err error) bool {
@@ -108,6 +109,7 @@ func notReadyStatus(why error) host.Obj {
 		return out
 	}
 	var state offlineState
+	adoptOldQueues()
 	db, err := openOfflineDB(false)
 	if err == nil {
 		state, err = db.state()
@@ -120,9 +122,17 @@ func notReadyStatus(why error) host.Obj {
 	if state.syncedAt != "" {
 		cache = host.Obj{{Key: "synced_at", Value: state.syncedAt}, {Key: "memories", Value: state.memories}, {Key: "skills", Value: state.skills}}
 	}
-	out = append(out, host.KV{Key: "offline_cache", Value: cache}, host.KV{Key: "queued_writes", Value: state.queued}, host.KV{Key: "rejected_writes", Value: state.rejected})
+	out = append(append(out, host.KV{Key: "offline_cache", Value: cache}), state.queueCounts()...)
 	if isRouterUnreachable(why) || isRouterTimeout(why) {
 		out = append(out, host.KV{Key: "note", Value: offlineStatusNote})
+	}
+	return out
+}
+
+func (s offlineState) queueCounts() host.Obj {
+	out := host.Obj{{Key: "queued_writes", Value: s.queued}, {Key: "rejected_writes", Value: s.rejected}}
+	if s.queueError != "" {
+		out = append(out, host.KV{Key: "queued_error", Value: s.queueError})
 	}
 	return out
 }
@@ -133,6 +143,7 @@ func offlineQueueCounts() host.Obj {
 	if !routerOffline {
 		return nil
 	}
+	adoptOldQueues()
 	db, err := openOfflineDB(false)
 	if err != nil {
 		return nil
@@ -142,7 +153,25 @@ func offlineQueueCounts() host.Obj {
 	if err != nil {
 		return nil
 	}
-	return host.Obj{{Key: "queued_writes", Value: state.queued}, {Key: "rejected_writes", Value: state.rejected}}
+	return state.queueCounts()
+}
+
+// errSaveWaits holds a save_work back behind an earlier one of the same checkpoint that is still queued: sent later,
+// the earlier one would replace this one on the server.
+var errSaveWaits = errors.New("an earlier save of this checkpoint still waits on this computer")
+
+func earlierSaveQueued(id string) bool {
+	if !routerOffline {
+		return false
+	}
+	adoptOldQueues()
+	db, err := openOfflineDB(false)
+	if err != nil {
+		return false
+	}
+	defer db.close()
+	waits, err := db.saveQueued(id, 0)
+	return err == nil && waits
 }
 
 // callToolWithOffline answers a tool call online; when the server cannot be
@@ -161,7 +190,7 @@ func callToolWithOffline(name, argsAny any) (host.Obj, error) {
 		return out, nil
 	}
 	_, write := offlineQueuedKinds[n]
-	if !isRouterUnreachable(err) && !isRouterTimeout(err) && !(write && routerBusy(err)) {
+	if !isRouterUnreachable(err) && !isRouterTimeout(err) && !(write && (routerBusy(err) || errors.Is(err, errSaveWaits))) {
 		return out, err
 	}
 	note := offlineNote
@@ -354,6 +383,7 @@ func queueOfflineWrite(n string, args map[string]any, why error) (host.Obj, erro
 		return nil, err
 	}
 	m.Payload = raw
+	adoptOldQueues()
 	db, err := openOfflineDB(true)
 	if err != nil {
 		return nil, err
@@ -362,9 +392,11 @@ func queueOfflineWrite(n string, args map[string]any, why error) (host.Obj, erro
 	if err := db.enqueue(m); err != nil {
 		return nil, err
 	}
-	offlineSend.noteQueued()
 	reason, note := "not_connected", queuedNote
-	if routerBusy(why) {
+	if errors.Is(why, errSaveWaits) {
+		reason, note = "earlier_save_waits", queuedSaveNote
+		offlineSend.noteOnline() // the server may well be there: both go out now, in order
+	} else if offlineSend.noteQueued(); routerBusy(why) {
 		reason, note = "server_busy", queuedBusyNote
 	}
 	return host.Obj{{Key: "queued", Value: true}, {Key: "reason", Value: reason}, {Key: "mutation_id", Value: m.MutationID}, {Key: "kind", Value: m.Kind},

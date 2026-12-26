@@ -1839,6 +1839,9 @@ func callWorkTool(n string, args map[string]any) (map[string]any, error) {
 		if payload == nil {
 			return routerRequest(path, nil)
 		}
+		if n == "save_work" && earlierSaveQueued(argStr(args, "id", "")) {
+			return nil, unsentWrite{errSaveWaits, payload, routerTokenFile}
+		}
 		return routerRequest(path, payload)
 	}
 	if _, isHandoff := host.HandoffPaths[n]; isHandoff {
