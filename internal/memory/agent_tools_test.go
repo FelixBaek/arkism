@@ -79,6 +79,29 @@ func TestServerRestartIsOneRequestOfAPerson(t *testing.T) {
 	}
 }
 
+// Only what a person switches, installs or removes is counted. The look at a skill before it is installed, a check
+// for a newer version and a sign-in change nothing.
+func TestOnlySwitchesInstallsAndRemovalsAreCounted(t *testing.T) {
+	f := newFixture(t)
+	ask := func(in AgentToolSwitch) {
+		t.Helper()
+		in.Scope = scopeA
+		if _, err := f.svc.RequestAgentTool(testCtx, f.human, in); err != nil {
+			t.Fatal(in.Kind, err)
+		}
+	}
+	ask(AgentToolSwitch{Agent: "shared", Kind: "skill_install", Name: "acme/skills"})
+	ask(AgentToolSwitch{Agent: "shared", Kind: "skill_check", Name: "~/skills/acme", Enabled: true})
+	ask(AgentToolSwitch{Agent: "claude_code", Kind: "mcp_login", Name: "docs", Enabled: true})
+	if on, off := len(decisionsOf(f.repo, "agent_tool_on")), len(decisionsOf(f.repo, "agent_tool_off")); on+off != 0 {
+		t.Fatal("a request that changes nothing was counted", on, off)
+	}
+	ask(AgentToolSwitch{Agent: "shared", Kind: "skill_install", Name: "acme/skills", Enabled: true, Targets: []string{"claude_code"}})
+	ask(AgentToolSwitch{Agent: "claude_code", Kind: "plugin_remove", Name: "old@market"})
+	requireDecision(t, f.repo, "agent_tool_on", "skill_install")
+	requireDecision(t, f.repo, "agent_tool_off", "plugin_remove")
+}
+
 // Taking a server off the list is one request for all agents, of a person, about a server the host has reported.
 func TestServerRemovalIsOneRequestOfAPerson(t *testing.T) {
 	f := newFixture(t)

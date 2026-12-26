@@ -769,12 +769,11 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 			t.Requests = t.Requests[over:]
 		}
 	}, func(ctx context.Context, tx Tx) error {
-		if in.Kind == "mcp_restart" {
-			return nil // nothing is switched on or off
-		}
 		// Only the newest 50 requests are kept; the count of every switch outlives them.
-		kind := map[bool]string{true: "agent_tool_on", false: "agent_tool_off"}[in.Enabled]
-		return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
+		if kind := switchDecision(in); kind != "" {
+			return recordDecision(ctx, tx, in.Scope, d.PrincipalID, kind, in.Agent, in.Kind, in.Name)
+		}
+		return nil
 	})
 	if err != nil {
 		s.agentToolSecrets.takeHeld(id, in.Scope, time.Now())
@@ -782,6 +781,18 @@ func (s *Service) RequestAgentTool(ctx context.Context, token string, in AgentTo
 	}
 	s.dropAgentToolSecrets(in.Scope, before, r.AgentTools.Requests)
 	return r, nil
+}
+
+// switchDecision is the decision a request counts as: something switched on or installed, or switched off or removed.
+// It is empty for a restart, a sign-in, a check for a newer version and the look at a skill before it is installed.
+func switchDecision(in AgentToolSwitch) string {
+	switch {
+	case in.Kind == "mcp_restart", in.Kind == "mcp_login", in.Kind == "skill_check", in.Kind == "skill_install" && !in.Enabled:
+		return ""
+	case in.Enabled:
+		return "agent_tool_on"
+	}
+	return "agent_tool_off"
 }
 
 // knownMCPServer refuses an MCP on/off switch for a server the host never
@@ -825,9 +836,7 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
 	case "mcp_remove": // forget a server that is off for every agent: the settings the host keeps to switch it on again
-		if in.Agent != "shared" || in.Enabled || !validRunLabel(in.Name, 128) || switchHasExtras(in) {
-			return invalidf("mcp_remove: agent is shared, enabled is false, name is the server's; it takes nothing else")
-		}
+		return validMCPRemoveSwitch(in)
 	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; no keys or headers
 		return validMCPAddSwitch(in)
 	case "skill_update", "skill_check": // update: pull one skill repository forward (git pull --ff-only); check: ask its upstream again now. Name is the repository folder
@@ -875,6 +884,13 @@ func skillInstallExtras(in AgentToolSwitch) bool {
 // switchHasExtras reports fields only agent, mcp_add and skill_install switches carry.
 func switchHasExtras(in AgentToolSwitch) bool {
 	return in.SkillsDir != "" || in.ChatsDir != "" || len(in.Command) > 0 || in.URL != ""
+}
+
+func validMCPRemoveSwitch(in AgentToolSwitch) error {
+	if in.Agent != "shared" || in.Enabled || !validRunLabel(in.Name, 128) || switchHasExtras(in) {
+		return invalidf("mcp_remove: agent is shared, enabled is false, name is the server's; it takes nothing else")
+	}
+	return nil
 }
 
 func validMCPAddSwitch(in AgentToolSwitch) error {
