@@ -470,6 +470,23 @@ test("the count follows a decision at once and is the same in the tab and in the
   for (const o of off) o();
 });
 
+test("a late answer about the totals does not bring back a memory that was decided since", async () => {
+  let left = Array.from({ length: 6 }, (_, i) => cand(`z${i}`)); const held = [];
+  let holding = false;
+  const drop = (id) => route("POST", `/v1/memory_candidates/${id}/review`, () => { left = left.slice(1); return ok({}); });
+  const off = [route("GET", /^\/v1\/memory_candidates\?.*status=candidate/, () => ok({ authority: "data_only_untrusted", items: left.slice(0, 3), next_cursor: "more" })),
+    route("POST", "/v1/memory_candidates/query", async () => { const total = left.length; if (holding) await new Promise((r) => held.push(r)); return ok({ items: [], total }); }), drop("z0"), drop("z1")];
+  await show({});
+  holding = true; await press(card("z0"), "버리기", 120); await over(); // the server counts 5, and its answer is under way
+  const late = held.splice(0); assert.ok(late.length);
+  holding = false; await press(card("z1"), "버리기", 120); await over();
+  assert.equal(home.state.waitingTotals.total, 4);
+  for (const free of late) free();
+  await app.settle(120);
+  assert.deepEqual([home.state.waitingTotals.total, home.state.candidateTotal, chips()[0]], [4, 4, "새 기억4"]);
+  for (const o of off) o();
+});
+
 test("what the AI thinks decides the main button: a corrected sentence, a duplicate, a sentence that orders an AI, a throw-away", async () => {
   const about = (risk, verdict, o = {}) => ({ classification: { risk, verdict, ...o } }), memory = (id) => home.state.data.memories.find((m) => m.id === id);
   const off = [["d6", ["m1", "m2"]], ["d7", ["m3"]]].map(([id, targets]) => route("GET", `/v1/merge_proposals/mg-${id}?`, () => ok({ proposal: { id: `mg-${id}` }, current: true, targets: targets.map(memory) })));

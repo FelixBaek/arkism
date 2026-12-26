@@ -698,7 +698,9 @@ export function startApp() {
   }
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
   // A server without the query keeps memoryTotals null and screens say "loaded so far" instead.
+  let totalsRead = 0; // only the newest reading counts: an older answer that comes late still has what was decided since
   async function loadMemoryTotals(g) {
+    const reading = ++totalsRead;
     const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r : null), () => null);
     const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "candidate", limit: 1 }) })
@@ -708,7 +710,7 @@ export function startApp() {
     const skills = appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null);
     const [active, idleRows, candidateTotal, waitingTotals, skillTotal] = await Promise.all([read("active"), read("idle"), candidates, waiting, skills]);
-    if (g !== state.connection.generation) return;
+    if (g !== state.connection.generation || reading !== totalsRead) return;
     state.candidateTotal = candidateTotal; // kept even when the memory totals failed
     state.waitingTotals = waitingTotals;
     state.skillTotal = skillTotal;
