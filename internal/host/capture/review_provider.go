@@ -17,7 +17,7 @@ import (
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
-// The AI reviewer's model (tier 3) runs on an agent CLI (claude, codex, gemini) by default. With
+// The AI reviewer's model (tier 3) runs on an agent CLI (claude, codex, gemini, agy) by default. With
 // ARKISM_REVIEW_PROVIDER=openai-compatible it asks an OpenAI-compatible endpoint instead, so a cheap model such as
 // qwen3.8-flash can review: ARKISM_REVIEW_BASE_URL (https, or http on loopback), ARKISM_REVIEW_MODEL,
 // ARKISM_REVIEW_PROTOCOL ("" or "chat" for chat completions, "responses" for the Responses protocol), and the key
