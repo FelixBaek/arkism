@@ -779,6 +779,7 @@ export function startApp() {
   window.addEventListener("arkism-look", () => { const l = window.ArkismI18n?.lang(); if (l !== drawnLang) { drawnLang = l; render(false); } });
   window.addEventListener("online", syncVisible);
   document.addEventListener("visibilitychange", syncVisible);
+  window.addEventListener("arkism:connects", (e) => { state.data.connects = e.detail; updateCounts(); }); // answered in 설정 › 연결: the count of 검토 follows
 
   // ---------------------------------------------------------------- shell
   let shell = null; // shell.js: left menus and area tabs, set up once the screens exist

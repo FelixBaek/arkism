@@ -182,7 +182,8 @@ window.ArkismApiKeys = (() => {
       try {
         const [keys, grants] = await Promise.all([request(`/v1/api-keys?${query()}`),
           request(`/v1/oauth/grants?${query()}`).catch(() => ({ items: [] }))]); // OAuth off answers 404
-        list.replaceChildren(...rows([...(keys.items || []), ...(grants.items || []).map(fromGrant)], deps, revoke));
+        const all = [...(keys.items || []), ...(grants.items || []).map(fromGrant)], live = (k) => (k.status === "active" ? 0 : 1);
+        list.replaceChildren(...rows(all.sort((a, b) => live(a) - live(b)), deps, revoke)); // what still works comes first
       } catch (e) {
         list.replaceChildren(el("p", "pg-hint warn", e?.status === 403 ? "API 키는 이 공간의 주인만 관리할 수 있어요." : "키 목록을 불러오지 못했어요."));
       }

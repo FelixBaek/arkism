@@ -147,6 +147,7 @@ func (m *oauthWaitingRoom) open(client OAuthClient, req oauthRequest, named Scop
 		return ""
 	}
 	id, ends := ID(), now.Add(oauthConsentTTL)
+	req.Waiting = id // the page drawn again from here binds the same request
 	m.items[id] = &oauthWaiting{req: req, address: address, ends: ends,
 		OAuthConnectRequest: OAuthConnectRequest{ID: id, Number: number, ClientName: client.Name, RedirectHost: redirectHost(req.RedirectURI),
 			RedirectURI: req.RedirectURI, Loopback: loopbackRedirectHost(req.RedirectURI), Access: req.Access,

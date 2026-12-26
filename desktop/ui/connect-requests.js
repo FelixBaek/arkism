@@ -72,7 +72,7 @@ window.ArkismConnectRequests = (() => {
   // ctx: { el, button, group, request, query, scope(), notice, generation(), changed() }. changed: a new app may be connected.
   function section(ctx) {
     const { request, notice } = ctx, g = ctx.group("연결 요청"), list = ctx.el("div", "cr-list"), read = reader(ctx), cards = new Map();
-    let movedAt = 0, first = true, joining = 0;
+    let movedAt = 0, first = true, joining = 0, told = "";
     g.hidden = true;
     g.append(list);
     // Cards stay as they are while their request waits, so a choice made in one and the focus are not lost.
@@ -81,6 +81,7 @@ window.ArkismConnectRequests = (() => {
       for (const [id, node] of cards) if (!now.has(id)) { node.remove(); cards.delete(id); movedAt = performance.now(); }
       for (const r of items) if (!cards.has(r.id)) { const node = card(r, ctx, answer); cards.set(r.id, node); list.append(node); }
       g.hidden = !items.length;
+      if (String([...now]) !== told) { told = String([...now]); window.dispatchEvent(new CustomEvent("arkism:connects", { detail: items })); }
     }
     async function load() {
       const items = await read();

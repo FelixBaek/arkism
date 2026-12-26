@@ -94,6 +94,26 @@ func TestOAuthRequestRoutesNeedAToken(t *testing.T) {
 
 // The owner allows a waiting request in the app: the page shows the number the app shows, only its own
 // browser gets the code, once, and the grant is what was picked.
+// The page loads again when its person reloads it or comes back to a tab the phone had thrown away.
+func TestPostgresOAuthPageLoadedAgainWaitsForTheSameAnswer(t *testing.T) {
+	c := newOAuthHTTP(t)
+	c.register()
+	p := c.open("arkism:read")
+	_, items := c.requests(c.owner, scopeA)
+	again := c.wait(p, p.cookie, "")
+	cookies := again.Result().Cookies()
+	if len(items) != 1 || again.Code != 200 || len(cookies) != 1 || !strings.Contains(again.Body.String(), items[0].Number) ||
+		!strings.Contains(again.Body.String(), `data-wait="/oauth/authorize?request=`+p.id) {
+		t.Fatalf("the page loaded again = %d %s", again.Code, again.Body)
+	}
+	if status := c.decide(c.owner, p.id, "approve", ""); status != 200 {
+		t.Fatalf("allow = %d", status)
+	}
+	if q := c.callback(c.wait(p, cookies[0], "")); q.Get("code") == "" {
+		t.Fatalf("the page loaded again got no answer: %v", q)
+	}
+}
+
 func TestPostgresOAuthAllowedInTheApp(t *testing.T) {
 	c := newOAuthHTTP(t)
 	c.register()

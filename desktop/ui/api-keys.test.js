@@ -79,7 +79,8 @@ test("the group lists the space's keys, revokes after asking, and says when only
   assert.match(asked[0], /^이 키를 폐기할까요\?/);
   assert.deepEqual(calls, ["GET /v1/api-keys?workspace_id=w&project_id=p", "DELETE /v1/api-keys/k1?workspace_id=w&project_id=p", "GET /v1/api-keys?workspace_id=w&project_id=p"]);
   assert.deepEqual(notes, ["키를 폐기했어요."]);
-  // The OAuth app is listed and revoked in the same group.
+  // The OAuth app is listed and revoked in the same group, above what no longer works.
+  assert.match(text(g), /Chat app.*휴대폰 비서/);
   assert.match(text(g), /Chat app.*OAuth.*읽기만.*사용 중/);
   await all(g, (x) => x.tag === "button" && x.textContent === "연결 끊기")[0].on();
   assert.match(asked[1], /^이 앱의 연결을 끊을까요\?/);

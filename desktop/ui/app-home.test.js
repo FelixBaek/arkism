@@ -698,12 +698,14 @@ test("검토 names an assistant that waits to be connected, and its row opens th
   await again();
   const row = app.$('.todo-item[data-id="todo:connect"]');
   assert.match(text(row), /연결 요청 1개/);
+  const count = () => text(app.$('.nav-item[data-menu="home"]')), before = count();
   row.click(); await app.settle(50);
   assert.equal(text(app.$(".cr-number")), "482 913");
   await app.settle(1000);
   await press("거절하기", app.$(".cr-card"), 50);
   assert.deepEqual([sent.length, sent[0].decision], [1, "deny"]);
   assert.ok(!app.$(".cr-card"));
+  assert.notEqual(count(), before, "the count goes down without a reload");
   await home();
   await again();
   assert.ok(!app.$('.todo-item[data-id="todo:connect"]'));

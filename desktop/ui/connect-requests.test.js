@@ -15,8 +15,8 @@ function open(over = {}) {
   const dom = require("./testdata/fake-dom.cjs"), { document } = dom.install();
   const el = (tag, cls = "", text = "") => { const n = document.createElement(tag); if (cls) n.className = cls; n.textContent = text; return n; };
   const button = (label, cls, _icon, on) => { const b = el("button", cls, label); b.addEventListener("click", on); return b; };
-  const s = { items: [structuredClone(ASK)], calls: [], notes: [], timers: [], now: 5000, changed: 0, fail: null, refuse: null };
-  const sandbox = { window: {}, document, Intl, performance: { now: () => s.now }, setTimeout: (f) => s.timers.push(f), globalThis: { ArkismFailure: require("./failure.js") } };
+  const s = { items: [structuredClone(ASK)], calls: [], notes: [], timers: [], told: [], now: 5000, changed: 0, fail: null, refuse: null };
+  const sandbox = { window: { dispatchEvent: (e) => s.told.push(e.detail.length) }, CustomEvent: class { constructor(_, o) { this.detail = o.detail; } }, document, Intl, performance: { now: () => s.now }, setTimeout: (f) => s.timers.push(f), globalThis: { ArkismFailure: require("./failure.js") } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "connect-requests.js"), "utf8"), sandbox);
   const request = async (url, opts = {}) => {
     s.calls.push([opts.method || "GET", url, opts.body && JSON.parse(opts.body)]);
@@ -49,6 +49,7 @@ test("a waiting request shows the number, the address and the space, and reading
   await press("허용하기");
   assert.deepEqual(s.calls.find(([m]) => m === "POST"), ["POST", "/v1/oauth/requests/r1/decide", { scope: { workspace_id: "w", project_id: "p" }, decision: "approve", access: "read" }]);
   assert.match(s.notes[0], /^연결을 허용했어요/);
+  assert.deepEqual(s.told, [1, 0], "the count of 검토 follows");
   assert.equal(g.hidden, true);
 });
 
