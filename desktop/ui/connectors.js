@@ -1,5 +1,5 @@
 // @ts-check
-// 설정 › 서비스 연결: the space's connectors (GET /v1/connectors). The space's owner connects one through the provider's
+// 설정 › 연결 › 서비스 연결: the space's connectors (GET /v1/connectors). The space's owner connects one through the provider's
 // sign-in page (POST …/authorize opens it in the browser; the server keeps the grant), says what it reads and how often,
 // syncs it now, turns the schedule on or off and disconnects it, with or without what it imported. Tokens never reach
 // this screen; it shows the state, the account and the last run only.

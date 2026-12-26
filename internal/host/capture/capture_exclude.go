@@ -1,7 +1,7 @@
 package capture
 
 // Where Arkism stays out on this computer. The app writes ~/.config/arkism/capture.json
-// (설정 › 고급 › 수집): {"paused": true} stops it everywhere, "exclude" lists folders it leaves
+// (설정 › 화면 › 수집): {"paused": true} stops it everywhere, "exclude" lists folders it leaves
 // alone. A .arkism-ignore file in a folder or any folder above it does the same for that folder,
 // so a repository can carry its own opt-out. Skipped means nothing at all: no capture, no queue,
 // no memories put into the conversation. capture_history.go keeps what is typed meanwhile out for good.

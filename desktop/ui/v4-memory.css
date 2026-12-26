@@ -255,7 +255,7 @@
 /* the list panel starts right under the area tabs (Figma 383:29822: tabs 32–72, panel 96) */
 .app.memory-mode .main > .page-head:has(#title.sr-only):not(:has(#head-actions > *, .mem-back:not([hidden]))) { display: none; } /* ← 기억 stays: it is the only way back */
 /* the picked area tab: surface fill, a 1px line, accent text (Figma 02 Brain) */
-.app:is(.memory-mode, .overview-mode) .area-tab.active { background: var(--nc-surface); box-shadow: inset 0 0 0 0.0625rem var(--nc-line); color: var(--nc-accent); }
+.app.memory-mode .area-tab.active { background: var(--nc-surface); box-shadow: inset 0 0 0 0.0625rem var(--nc-line); color: var(--nc-accent); }
 
 /* Memory › 물어보기 · 규칙 · 자주 나온 이름 (memory-insight.js) and the AI 정리 detail */
 .insight-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }

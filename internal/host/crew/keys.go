@@ -369,7 +369,7 @@ func zaiEnv(env map[string]string, model string, keys []map[string]any) (map[str
 			return customEnv(env, model, map[string]any{"key": k["key"], "base_url": base})
 		}
 	}
-	return nil, crewErr("Z.ai API 키가 없어요. 모델 설정 › Z.ai › API 키에서 키를 넣어 주세요")
+	return nil, crewErr("Z.ai API 키가 없어요. 설정 › 에이전트에서 키를 넣어 주세요")
 }
 
 // childEnv is the child's environment: never re-trigger the capture hook; a stored key only for a CLI in API mode

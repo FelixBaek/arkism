@@ -1,5 +1,5 @@
 // @ts-check
-// 설정 › 기억 공간, below the space's own settings: moving a space (bundle export/import, also as a template), its name
+// 설정 › 더 보기 › 기억 설정, below the space's own settings: moving a space (bundle export/import, also as a template), its name
 // and aliases, its project id (rename, preview first), cloning it, and every space of the workspace (GET /v1/spaces),
 // searchable, where a person opens another one or deletes one or several (POST /v1/spaces/delete, after typing a confirm). Over /v1/spaces/{workspace}/{project}/…:
 // export · import · clone answer with a job read until done; aliases and the name are a person's own config writes.
@@ -14,7 +14,7 @@
   // what an imported document does when the space already has one of that name (space_documents.go docConflict*)
   const DOC_CONFLICT = [["replace", "새 내용으로 바꾸기"], ["skip", "건너뛰기"], ["new_id", "둘 다 두기"]];
   const SECTION = { config: "설정", directives: "규칙", mental_models: "주제 요약", memories: "기억", observations: "정리된 관찰" };
-  // The settings of a file by the heading they stand under in 설정 › 기억 설정, in that order; a key without one is 그 밖의 설정.
+  // The settings of a file by the heading they stand under in 설정 › 더 보기 › 기억 설정, in that order; a key without one is 그 밖의 설정.
   /** @type {[string, RegExp][]} */
   const AREAS = [["이름과 별칭", /^(display_name|aliases)$/], ["기억 뽑기", /^(extract|capture_|default_timezone$|memory_language$|work_state_|store_document_)/], ["막을 내용", /^defense_rules$/],
     ["에이전트가 쓸 도구", /^mcp_tools$/], ["활동 기록", /^audit$/], ["이름 정리", /^(entity|entities)_/], ["질문에 답하는 방식", /^(reflect_|recall_budget$)/],

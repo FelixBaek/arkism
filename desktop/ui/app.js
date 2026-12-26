@@ -580,6 +580,10 @@ export function startApp() {
       n.hidden = true;
       n = top.querySelector(":scope > .dlg-notice") || top.appendChild(el("output", "notice dlg-notice"));
     }
+    messageLine(n, text, action && [action[0], () => { notice(""); action[1](); }], () => notice(""));
+  }
+  // One message line, n: its text, its button and ×; hidden without a text.
+  function messageLine(n, text, action, onClose) {
     n.replaceChildren();
     n.classList.remove("st-notice");
     n.hidden = !text;
@@ -589,9 +593,9 @@ export function startApp() {
     close.type = "button";
     close.setAttribute("aria-label", "알림 닫기");
     close.append(icon("x"));
-    close.addEventListener("click", () => notice(""));
+    close.addEventListener("click", onClose);
     n.append(el("span", "", text));
-    if (action) n.append(button(action[0], "small", null, () => { notice(""); action[1](); }));
+    if (action) n.append(button(action[0], "small", null, action[1]));
     n.append(close);
   }
 
@@ -617,7 +621,7 @@ export function startApp() {
   let memoryFilterOwner = "";
   async function loadAll(verifiedCaps) {
     const owner = JSON.stringify([state.server, state.scope, state.token]);
-    if (memoryFilterOwner !== owner) state.tagsAll = [];
+    if (memoryFilterOwner !== owner) { state.tagsAll = []; inbox.over(); }
     memoryFilterOwner = owner;
     const g = ++state.connection.generation, t0 = performance.now();
     state.loading = true;
@@ -694,7 +698,9 @@ export function startApp() {
   }
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
   // A server without the query keeps memoryTotals null and screens say "loaded so far" instead.
+  let totalsRead = 0; // only the newest reading counts: an older answer that comes late still has what was decided since
   async function loadMemoryTotals(g) {
+    const reading = ++totalsRead;
     const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r : null), () => null);
     const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "candidate", limit: 1 }) })
@@ -704,7 +710,7 @@ export function startApp() {
     const skills = appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null);
     const [active, idleRows, candidateTotal, waitingTotals, skillTotal] = await Promise.all([read("active"), read("idle"), candidates, waiting, skills]);
-    if (g !== state.connection.generation) return;
+    if (g !== state.connection.generation || reading !== totalsRead) return;
     state.candidateTotal = candidateTotal; // kept even when the memory totals failed
     state.waitingTotals = waitingTotals;
     state.skillTotal = skillTotal;
@@ -1176,7 +1182,9 @@ export function startApp() {
     crew: "FLOW 목록을 불러오지 못했어요", prompts: "프롬프트 목록을 불러오지 못했어요", designSystems: "디자인 시스템 목록을 불러오지 못했어요" };
   // A paged server list as a count (#465): its server total while more pages wait, "N+" without one, "—" when the list failed.
   function listCount(name, total) {
-    const more = !!collectionPaging.snapshot(name).cursor, rows = name === "conflicted" ? [...state.data.conflicted, ...state.data.pairs] : state.data[name];
+    const more = !!collectionPaging.snapshot(name).cursor;
+    let rows = name === "conflicted" ? [...state.data.conflicted, ...state.data.pairs] : state.data[name];
+    if (name === "candidates") ({ rows, total } = inbox.undecided(rows, total));
     return serverCount(state.listErrors[name] || state.loadError ? null : rows, { more, total: more ? total : null });
   }
   // Memories to look at again: the server's idle total, else the loaded rows ("N+" while more pages wait); "…" until use counts load, "—" when they failed.
@@ -1235,7 +1243,7 @@ export function startApp() {
         sub: "휴지통으로 옮기면 에이전트가 더 읽지 않아요", action: "휴지통으로", run: () => confirmBatch(unusedSkills, () => trashSkills(unusedSkills)), preview: unusedSkills.slice(0, 5).map((sk) => sk.name) },
       { id: "flaky", n: flaky.length, icon: "warning-circle", label: "자주 실패하는 스킬", title: fk ? `${fk.name} · ${ranKnown(fkUse)}번 중 ${fkUse.failures}번 실패` : "",
         sub: "스킬 내용이나 설정을 확인하세요", warn: true, action: "보기", go: ["skills", "all"], preview: flaky.slice(0, 5).map((sk) => sk.name) },
-      { id: "review", ...review, label: "새 기억 확인", warn: d.candidates.some((c) => (c.tags || []).includes("review:instruction_like")) },
+      { id: "review", ...review, label: "새 기억 확인", warn: inbox.undecided(d.candidates).rows.some((c) => (c.tags || []).includes("review:instruction_like")) },
       { id: "conflicted", ...conflicted, label: "서로 다른 기억", warn: true },
       { id: "changes", n: changesShown().length, label: "변경 제안" },
       { id: "notes", n: digests.noteItems().length, label: "AI 정리" },
@@ -1294,7 +1302,7 @@ export function startApp() {
   function renderNow(resetDetail) {
     appConnection.serverBanner.viewChanged();
     virtualList.clear();
-    if (state.view !== "todo") state.start = 0; // 시작 2·3단계 lives on 홈 only
+    if (state.view !== "todo") { state.start = 0; inbox.over(); } // 시작 2·3단계 and the 되돌리기 of 버리기 live on 홈 only
     if (state.view !== "memories" || state.memTab !== "originals") originals.reset();
     if (state.view !== "knowledge") knowledge.leave();
     if (state.view !== "memories" || state.memTab !== "past") memoryTime.reset();
@@ -1711,6 +1719,7 @@ export function startApp() {
     get relations() { return relations; },
     get render() { return render; },
     get renderDetail() { return renderDetail; },
+    get pinned() { return appApi.pinned; },
     get request() { return appApi.request; },
     get reviewOverdue() { return reviewOverdue; },
     get row() { return row; },
@@ -2000,9 +2009,9 @@ export function startApp() {
     if (buttons.length) { const row = el("div", "d-buttons"); row.append(...buttons); c.append(row); }
     return c;
   }
-  const inbox = createReviewInbox({ el, raw, button, state, render, notice, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
+  const inbox = createReviewInbox({ el, raw, button, state, render, notice, messageLine, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
     get digests() { return digests; }, get originals() { return originals; }, modelRecord: renderModelGeneration, tidy: maintenanceShown, changes: changesShown, tidyReason: TIDY_REASON,
-    decide: (...a) => memoryList.decide(...a), resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
+    decide: (...a) => memoryList.decide(...a), dropper: (...a) => memoryList.dropper(...a), settled: (n) => memoryList.settled(n), reload: () => memoryList.reloadMemories(), refresh: () => { void syncVisible({ type: "decision" }); void loadMemoryTotals(state.connection.generation); }, resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
     staleCandidates: () => memoryList.staleCandidates(), expireStale: (...a) => memoryList.expireStale(...a),
     counts: () => ({ new: listCount("candidates", state.candidateTotal).text, conflict: listCount("conflicted").text }) });
   const memoryDetail = createMemoryDetail({
@@ -2129,6 +2138,7 @@ export function startApp() {
   // 연결 끊기: nothing of the account stays behind the sign-in screen, neither its records nor the numbers in the menu.
   // Cleared by hand: render() asks the server for some counts, and there is no sign-in left to ask with.
   function forgetAccount() {
+    inbox.over();
     Object.assign(state, { data: emptyData(), selected: null, loading: true, loadError: "", listErrors: {}, ready: null, away: false, usage: new Map(), versions: new Map(), pending: new Map(),
       memoryTotals: null, candidateTotal: null, waitingTotals: null, skillTotal: null });
     for (const panel of Object.values(insight)) panel.reset(); // the last answer of 물어보기

@@ -3,7 +3,7 @@
 // The engine's node errors are "code: message" (crewrun failf), often in English. The screen says what happened in plain
 // words; the raw text stays in the tooltip and under 자세히.
 const PLAIN_ERRORS = {
-  key: "모델 키를 찾지 못했어요. 설정 › 모델에서 키를 확인해 주세요.",
+  key: "모델 키를 찾지 못했어요. 설정 › 에이전트에서 키를 확인해 주세요.",
   http: "주소에 연결하지 못했어요. 주소와 인터넷 연결을 확인해 주세요.",
   http_status: "상대 서버가 오류로 답했어요. 주소와 권한을 확인해 주세요.",
   read: "상대 서버의 답을 끝까지 읽지 못했어요.",

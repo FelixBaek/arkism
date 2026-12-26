@@ -227,7 +227,7 @@ window.ArkismDigests = (ctx) => {
     const id = (state.selected || "").replace(/^digest:/, "");
     if (id === "user") return userDetail();
     const e = entries().find((x) => x.id === id);
-    const body = detailShell("모아보기");
+    const body = detailShell("주제 요약");
     if (!e) { body.append(el("h2", "", "주제를 고르세요"), el("p", "lead", "비슷한 기억을 묶은 요약이에요. 사실이나 지시가 아니라 참고 자료로 쓰여요.")); return; }
     const d = e.digest, c = e.cand;
     const head = el("div", "d-head");
@@ -259,9 +259,9 @@ window.ArkismDigests = (ctx) => {
   }
   function userDetail() {
     const u = data.user, c = data.userCand[0];
-    const body = detailShell("모아보기");
+    const body = detailShell("주제 요약");
     const head = el("div", "d-head");
-    head.append(el("p", "d-kind", "모아보기 · 나에 대한 요약"), el("h2", "", "나에 대한 요약"));
+    head.append(el("p", "d-kind", "주제 요약 · 나에 대한 요약"), el("h2", "", "나에 대한 요약"));
     head.append(el("p", "meta", u ? `기억 ${u.members?.length || 0}개 · ${day(u.review?.at || u.updated_at)}` : "승인하면 새 세션 시작 때 에이전트에게 참고 자료로 전달돼요(지시가 아님)."));
     body.append(head);
     if (c) body.append(toReview(`digest:${c.id}`, userLead(c)));
