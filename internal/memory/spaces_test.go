@@ -293,6 +293,69 @@ func TestSpaceAliasResolution(t *testing.T) {
 	}
 }
 
+func TestSpaceAliasIsNoOtherSpacesID(t *testing.T) {
+	f := newFixture(t)
+	add := func(scope Scope, alias string) error {
+		_, err := f.svc.SetSpaceAlias(testCtx, f.human, scope, alias, true)
+		return err
+	}
+	// An id nothing is stored under is free, also when access records of it are left (after a rename).
+	if err := f.repo.Insert(testCtx, "audit_events", Record{ID: "left", Scope: Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: "old-name"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(scopeA, "old-name"); err != nil {
+		t.Fatalf("alias of a free id: %v", err)
+	}
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, scopeB, SpaceConfigInput{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(scopeA, scopeB.ProjectID); !errors.Is(err, ErrHandleTaken) {
+		t.Fatalf("alias that is another space's id: %v", err)
+	}
+	if err := add(scopeB, scopeB.ProjectID); err != nil {
+		t.Fatalf("alias that is the space's own id: %v", err)
+	}
+	// The app puts an alias first by adding the ones in front of it again. That also has to work for
+	// an alias from before a space with that id existed.
+	if _, err := f.svc.PutSpaceConfig(testCtx, f.human, Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: "old-name"}, SpaceConfigInput{}, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{"front", "old-name"} {
+		if err := add(scopeA, alias); err != nil {
+			t.Fatalf("alias %s: %v", alias, err)
+		}
+	}
+	view, err := f.svc.GetSpaceConfig(testCtx, f.human, scopeA)
+	if err != nil || !slices.Equal(view.Config.Aliases, []string{"front", "old-name"}) {
+		t.Fatalf("aliases = %+v %v", view.Config.Aliases, err)
+	}
+}
+
+func TestRemovingAnUnknownSpaceAliasChangesNothing(t *testing.T) {
+	f := newFixture(t)
+	remove := func(alias string) SpaceView {
+		t.Helper()
+		view, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeA, alias, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	if view := remove("nothere"); view.Revision != 0 || len(f.repo.store[colSpaceConfigs]) != 0 {
+		t.Fatalf("a space without settings got some: %+v", view)
+	}
+	stored, err := f.svc.SetSpaceAlias(testCtx, f.human, scopeA, "front", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view := remove("nothere"); view.Revision != stored.Revision || !slices.Equal(view.Config.Aliases, []string{"front"}) {
+		t.Fatalf("after removing an alias it does not carry: %+v, stored %+v", view, stored)
+	}
+	if view := remove("front"); view.Revision != stored.Revision+1 || len(view.Config.Aliases) != 0 {
+		t.Fatalf("after removing its alias: %+v", view)
+	}
+}
+
 // transferAuth grants external transfer only for an external destination, as
 // the Postgres authorizer does (external:transfer is checked only then).
 type transferAuth struct{ inner *fakeAuth }

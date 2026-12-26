@@ -33,7 +33,7 @@ test("a template's settings are named by the headings of the page, in its order,
   assert.deepEqual(own, [], "every setting the page edits has a heading");
 });
 
-test("primaryMoves takes out and re-adds only the aliases in front of the pick", () => {
+test("primaryMoves adds again only the aliases in front of the pick", () => {
   assert.deepEqual(S.primaryMoves(["a", "b", "c"], "c"), ["a", "b"]);
   assert.deepEqual(S.primaryMoves(["a", "b"], "a"), []);
   assert.deepEqual(S.primaryMoves(["a"], "zz"), []);
@@ -84,7 +84,7 @@ test("the list shows every space with its count, the current one as accent text;
   assert.deepEqual(t.sent[0], ["PATCH", "/v1/spaces/w/p/config", { expected_revision: 2, display_name: "새 이름" }]);
   t.sent.length = 0;
   await t.press("대표로");
-  assert.deepEqual(t.sent.map(([m, p, b]) => [m, p, b]), [["DELETE", "/v1/spaces/w/p/aliases/front", null], ["POST", "/v1/spaces/w/p/aliases", { alias: "front" }]], "web becomes first");
+  assert.deepEqual(t.sent.map(([m, p, b]) => [m, p, b]), [["POST", "/v1/spaces/w/p/aliases", { alias: "front" }]], "web becomes first, and front is never without its name");
 });
 
 test("clone sends the target and the picked parts after asking; a template import shows the file first and goes in as_template", async () => {

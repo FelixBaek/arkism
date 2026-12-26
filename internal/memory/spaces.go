@@ -621,7 +621,23 @@ func (s *Service) changeSpaceConfig(ctx context.Context, scope Scope, d Decision
 	return spaceView(scope, out, err)
 }
 
-// SetSpaceAlias adds (add) or removes an alias; an alias names one space per workspace.
+// spaceNamed is the space whose project id is name, as far as the caller may see it: one that holds
+// settings or content, as the list of spaces does. An id with only access records left (renamed,
+// deleted) is free, so own comes back for it.
+func (s *Service) spaceNamed(ctx context.Context, own Scope, name string) (Scope, error) {
+	store, ok := s.Repo.(spaceStore)
+	if !ok {
+		return Scope{}, ErrUnavailable
+	}
+	named := Scope{WorkspaceID: own.WorkspaceID, ProjectID: name}
+	subs, err := store.SpaceSubScopes(ctx, named, append(slices.Clone(spaceExportable), colSpaceConfigs), 1)
+	if err != nil || len(subs) == 0 {
+		return own, err
+	}
+	return named, nil
+}
+
+// SetSpaceAlias adds (add) or removes an alias; an alias names one space per workspace and is no other space's id.
 func (s *Service) SetSpaceAlias(ctx context.Context, token string, scope Scope, alias string, add bool) (SpaceView, error) {
 	scope, err := s.resolveSpace(ctx, scope)
 	if err != nil {
@@ -636,11 +652,20 @@ func (s *Service) SetSpaceAlias(ctx context.Context, token string, scope Scope, 
 	}
 	if add {
 		owner, err := s.resolveSpace(ctx, Scope{WorkspaceID: scope.WorkspaceID, ProjectID: "@" + alias})
+		if errors.Is(err, ErrNotFound) {
+			owner, err = s.spaceNamed(ctx, scope, alias)
+		}
 		if err == nil && owner != scope || errors.Is(err, ErrConflict) {
 			return SpaceView{}, ErrHandleTaken
 		}
-		if err != nil && !errors.Is(err, ErrNotFound) {
+		if err != nil {
 			return SpaceView{}, err
+		}
+	} else {
+		rec, err := spaceConfigDoc(ctx, s.Repo, scope)
+		view, err := spaceView(scope, rec, err)
+		if err != nil || !slices.Contains(view.Config.Aliases, alias) {
+			return view, err // nothing to take off, so no new revision
 		}
 	}
 	return s.changeSpaceConfig(ctx, scope, d, -1, func(c *SpaceConfig) error {
