@@ -52,6 +52,7 @@ func (s *Service) decideFlowChild(ctx context.Context, tx Tx, token string, pare
 	run, wait := *parent.CrewRun, *w
 	wait.DecisionKind = ""
 	run.Waiting = &wait
+	keepClock(&run, parent)
 	parent.CrewRun = &run
 	return storeFlowDecision(ctx, tx, colCrewRuns, parent, actor)
 }
@@ -109,6 +110,7 @@ func (s *Service) decideLinkedRun(ctx context.Context, tx Tx, token string, chil
 	}
 	decisions[w.NodeID] = CrewRunDecision{Approve: in.Approve, Note: in.Note, DecidedBy: actor.PrincipalID, DecidedAt: time.Now().UTC().Truncate(time.Millisecond)}
 	run.Decisions = decisions
+	keepClock(&run, child)
 	child.CrewRun = &run
 	_, err := storeFlowDecision(ctx, tx, colCrewRuns, child, actor)
 	return err

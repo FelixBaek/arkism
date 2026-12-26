@@ -68,7 +68,7 @@ func (s *Service) flowAccountingRoot(ctx context.Context, tx Tx, token string, r
 		if !settle && (current.CrewRun.CancelRequested || terminalCrewRun(current.CrewRun.Status)) {
 			return Record{}, ErrConflict
 		}
-		if !settle && current.CrewRun.Deadline != nil && !current.CrewRun.Deadline.After(time.Now()) {
+		if !settle && timeUp(current.CrewRun) {
 			return Record{}, errFlowTimeLimit
 		}
 		if _, e := s.flowAttemptActor(ctx, token, current.ID, current.Scope); e != nil {

@@ -519,7 +519,7 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 		}
 		r, err := x.e.Store.UpdateRun(ctx, x.run)
 		if err == nil {
-			x.run.Revision, x.run.State.Decisions = r.Revision, r.State.Decisions
+			x.run.Revision, x.run.State.Decisions, x.run.State.Deadline = r.Revision, r.State.Decisions, r.State.Deadline
 			x.run.State.CancelRequested = r.State.CancelRequested
 			x.keepStored()
 			if terminal(x.run.State.Status) && !x.traced {
@@ -544,6 +544,9 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 			}
 			x.run.Revision, x.run.State.Decisions = fresh.Revision, fresh.State.Decisions
 			x.run.State.CancelRequested = fresh.State.CancelRequested
+			if fresh.State.Deadline != nil { // moved on by an answer that came while other steps were at work
+				x.run.State.Deadline = fresh.State.Deadline
+			}
 		case "secret_detected":
 			// The credential may sit in the output or error of any node the
 			// server has not taken yet, or in the summary copied from one.

@@ -33,10 +33,13 @@ type fakeStore struct {
 	asked map[string]string
 	// refuse makes outputs containing it fail as the server's invalid_request.
 	refuse string
+	// now is the server's clock; questions is when each run that waits for a person asked (the server's keepClock).
+	now       func() time.Time
+	questions map[string]time.Time
 }
 
 func newFakeStore(items ...CrewItem) *fakeStore {
-	return &fakeStore{crew: items, runs: map[string]Run{}, asked: map[string]string{}}
+	return &fakeStore{crew: items, runs: map[string]Run{}, asked: map[string]string{}, now: time.Now, questions: map[string]time.Time{}}
 }
 
 func clone(r Run) Run {
@@ -148,9 +151,25 @@ func (f *fakeStore) UpdateRun(_ context.Context, r Run) (Run, error) {
 			c.State.Decisions[id] = d
 		}
 	}
+	if c.State.InvocationMode == "flow" {
+		c.State.Deadline = old.State.Deadline // the server's own
+	}
+	f.keepClock(&c, old)
 	c.Revision = old.Revision + 1
 	f.runs[r.ID] = c
 	return clone(c), nil
+}
+
+// keepClock moves a run's deadline on by the time a person needed to answer, like the server.
+func (f *fakeStore) keepClock(r *Run, old Run) {
+	if waitsForPerson(r.State) {
+		if !waitsForPerson(old.State) {
+			f.questions[r.ID] = f.now()
+		}
+	} else if waitsForPerson(old.State) && r.State.Deadline != nil {
+		moved := r.State.Deadline.Add(f.now().Sub(f.questions[r.ID]))
+		r.State.Deadline = &moved
+	}
 }
 
 func (f *fakeStore) asksForMoney(st RunState, id string) bool {
@@ -177,7 +196,9 @@ func (f *fakeStore) decide(t *testing.T, id, node string, approve bool) {
 	if r.State.Decisions == nil {
 		r.State.Decisions = map[string]Decision{}
 	}
+	old := clone(r)
 	r.State.Decisions[node] = Decision{Approve: approve, Note: "ok", DecidedBy: "human-1", DecidedAt: time.Now()}
+	f.keepClock(&r, old)
 	r.Revision++
 	f.runs[id] = r
 }

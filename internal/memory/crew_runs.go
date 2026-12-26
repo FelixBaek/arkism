@@ -56,6 +56,8 @@ type CrewRunWaiting struct {
 	Kind          string     `json:"kind" bson:"kind"`
 	ResumeAt      *time.Time `json:"resume_at,omitempty" bson:"resume_at,omitempty"`
 	Question      string     `json:"question,omitempty" bson:"question,omitempty"`
+	// AskedAt is since when the run waits for a person's answer; set by the store (keepClock).
+	AskedAt *time.Time `json:"asked_at,omitempty" bson:"asked_at,omitempty"`
 	// CallbackHash is the SHA-256 (hex) of a one-time callback token; the token
 	// itself stays with the engine.
 	CallbackHash string `json:"callback_hash,omitempty" bson:"callback_hash,omitempty"`
@@ -96,7 +98,8 @@ type CrewRun struct {
 	Only string `json:"only,omitempty" bson:"only,omitempty"`
 	// Loops counts how often each back edge was followed, keyed "from>to:port".
 	Loops map[string]int `json:"loops,omitempty" bson:"loops,omitempty"`
-	// Deadline is when the run fails with time_limit (the workflow's limits.max_minutes).
+	// Deadline is when the run fails with time_limit (the workflow's limits.max_minutes). Time in which a person is
+	// asked does not count: the answer moves it on.
 	Deadline *time.Time `json:"deadline,omitempty" bson:"deadline,omitempty"`
 	// Origin is the Discord thread a discord run came from.
 	Origin *CrewRunOrigin `json:"origin,omitempty" bson:"origin,omitempty"`
@@ -459,6 +462,7 @@ func (s *Service) UpdateCrewRun(ctx context.Context, token, id string, in CrewRu
 			return ErrInvalid
 		}
 		keepCrewRunFields(&run, old, def, r.Revision)
+		keepClock(&run, r)
 		if run.Nodes == nil {
 			run.Nodes = map[string]CrewRunNode{}
 		}
@@ -563,7 +567,7 @@ func checkCrewRunProgress(r Record, in CrewRunUpdate) error {
 		return ErrInvalid
 	}
 	if old.InvocationMode == "flow" {
-		if old.Deadline != nil && !old.Deadline.After(time.Now()) && in.Run.Status == "succeeded" {
+		if timeUp(old) && in.Run.Status == "succeeded" {
 			return ErrConflict
 		}
 		if in.Run.Input != old.Input {
@@ -697,6 +701,7 @@ func (s *Service) DecideCrewRun(ctx context.Context, token, id string, in CrewRu
 		now := time.Now().UTC().Truncate(time.Millisecond)
 		decisions[in.NodeID] = CrewRunDecision{Approve: in.Approve, Note: in.Note, DecidedBy: d.PrincipalID, DecidedAt: now}
 		run.Decisions = decisions
+		keepClock(&run, r)
 		prev := r.Revision
 		r.CrewRun = &run
 		r.Revision++

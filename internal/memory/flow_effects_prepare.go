@@ -112,6 +112,7 @@ func prepareFlowEffect(ctx context.Context, tx Tx, run Record, root string, in F
 	st.Effects[flowChildKey(in.NodeID, in.Attempt)] = id
 	st.Status = "waiting"
 	st.Waiting = &CrewRunWaiting{NodeID: in.NodeID, Kind: "approval", Question: in.Preview, EffectID: id, EffectHash: hash}
+	keepClock(&st, run)
 	run.CrewRun = &st
 	if e = tx.Insert(ctx, colJobs, r); e != nil {
 		return FlowEffectView{}, e
