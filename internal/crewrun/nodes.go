@@ -59,8 +59,9 @@ import (
 //	           (e.g. "bwrap --ro-bind / / --dev /dev --bind {dir} {dir} --unshare-net") is put in front.
 //	           An output object with a bool "ok" takes port "pass" or "fail"; without an "ok" it takes a "pass" line.
 //	http       method (default GET, POST when body is set), url, headers ("Name: value" lines), body
-//	           (templates; in a JSON body write a text as "{{in.output}}", its quotes and line breaks are
-//	           escaped), key (id or name in provider-keys.json, sent as Authorization: Bearer), timeout.
+//	           (templates; in a JSON body write a text as "{{in.output}}": it arrives as it is, because its
+//	           quotes, line breaks and backslashes are escaped here), key (id or name in provider-keys.json,
+//	           sent as Authorization: Bearer), timeout.
 //	           Response ≤ 1 MB; JSON if it parses, else text; status ≥ 400 fails.
 //	github     args (JSON list or space-separated, each a template), repo_dir. Runs gh with no shell, 2 min.
 //	approval   question (template). Waits until a person decides (POST /v1/crew/runs/{id}/decision);
@@ -292,8 +293,8 @@ func (x *runExec) fill(tpl string, input any) string {
 	})
 }
 
-// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes that would break the quoted text is
-// escaped; every other value goes in as it is.
+// fillBody is fill for an HTTP body. In a body that is JSON, a value between quotes is escaped, so that it arrives as it
+// is; every other value goes in unchanged.
 func (x *runExec) fillBody(tpl string, input any) string {
 	var body, empty strings.Builder // empty: the template without the values
 	quoted, end := false, 0
@@ -319,11 +320,8 @@ func (x *runExec) fillBody(tpl string, input any) string {
 	return body.String() + tpl[end:]
 }
 
-// quotable is a text as it can stand between quotes in JSON. One that already can (escaped by hand) stays as it is.
+// quotable is a text as it stands between quotes in JSON.
 func quotable(s string) string {
-	if json.Valid([]byte(`"` + s + `"`)) {
-		return s
-	}
 	b, _ := json.Marshal(s)
 	return string(b[1 : len(b)-1])
 }
