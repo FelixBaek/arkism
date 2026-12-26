@@ -413,6 +413,9 @@ func featureErrorResponse(e error) (string, int) {
 	if errors.Is(e, errUploadTimeout) {
 		return "upload_timeout", http.StatusRequestTimeout
 	}
+	if errors.Is(e, errLargeBodiesBusy) {
+		return "too_many_large_requests", http.StatusServiceUnavailable
+	}
 	if errors.Is(e, ErrSkillIDTaken) {
 		return "skill_id_taken", http.StatusConflict
 	}

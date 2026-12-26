@@ -19,6 +19,7 @@ import (
 const (
 	uploadIdle = 15 * time.Second
 	uploadRate = 16 << 10 // bytes a second
+	uploadDrop = 5 * time.Second
 
 	requestTimeoutBody = `{"code":"request_timeout"}`
 )
@@ -60,6 +61,9 @@ func serveUpload(w http.ResponseWriter, r *http.Request, work http.Handler, limi
 	r = r.WithContext(ctx)
 	r.Body = u
 	http.TimeoutHandler(work, uploadLongest(r.ContentLength, limit), requestTimeoutBody).ServeHTTP(&uploadAnswer{ResponseWriter: w, body: u}, r)
+	if w.Header().Get("Content-Length") != "" { // without it the client would not see the answer end before this does
+		u.drop()
+	}
 }
 
 // uploadBody is the body of a request that serveUpload answers.
@@ -131,6 +135,20 @@ func (u *uploadBody) finish() {
 	u.ended, u.closed = true, true
 }
 
+// drop sends an answer given before the whole body was here, and throws away what still comes of the body for a
+// short time. Closing at once would reset the connection of a client that reads no answer before all is sent.
+func (u *uploadBody) drop() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.ended {
+		return
+	}
+	u.ended = true
+	if u.conn.SetReadDeadline(time.Now().Add(uploadDrop)) == nil && u.conn.Flush() == nil {
+		_, _ = io.Copy(io.Discard, u.ReadCloser)
+	}
+}
+
 // failed is why the request ended early, or nil. net/http cancels a request whose read reaches its deadline
 // before that read returns, so this looks at the time and not at the read's error.
 func (u *uploadBody) failed() error {
@@ -155,6 +173,9 @@ type uploadAnswer struct {
 func (w *uploadAnswer) WriteHeader(status int) {
 	_ = w.body.conn.SetWriteDeadline(time.Now().Add(w.body.limit + 5*time.Second))
 	failed := w.body.failed()
+	if failed != nil {
+		w.Header().Del("Content-Length") // of the answer that is replaced
+	}
 	switch {
 	case errors.Is(failed, errUploadTimeout) && status >= http.StatusBadRequest:
 		respond(w.ResponseWriter, nil, failed)

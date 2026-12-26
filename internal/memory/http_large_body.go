@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -15,15 +16,21 @@ const (
 	largeBodySlots = 16
 	// largeBodyTokenSlots keeps half the slots out of one token's reach, so its slow uploads stop only itself.
 	largeBodyTokenSlots = largeBodySlots / 2
-	// A body still arriving after the ordinary read limit goes on in one of these slots, or ends when there is
-	// none, so that slow uploads never keep the others from the requests that arrive in time.
-	slowBodySlots       = 4
-	slowBodyTokenSlots  = slowBodySlots / 2
+	// A body still arriving after the ordinary read limit goes on in one of these slots, so that slow uploads
+	// never keep the others from the requests that arrive in time.
+	slowBodySlots      = 4
+	slowBodyTokenSlots = slowBodySlots / 2
+	// Without one it pauses: nothing more of it is read until one is free. All the bodies a token may start at
+	// once fit, two tokens can do so together, and a body beyond that ends.
+	pausedBodySlots      = 2 * pausedBodyTokenSlots
+	pausedBodyTokenSlots = largeBodyTokenSlots - slowBodyTokenSlots
+	// The fetch of Node.js gives up when nothing moves for five minutes.
+	pausedBodyLongest   = 4 * time.Minute
 	largeBodyWait       = 3 * time.Second
 	largeBodyRetryAfter = "5" // seconds
 )
 
-var errLargeBodiesBusy = errors.New("too many large requests at once")
+var errLargeBodiesBusy = reasonError{errors.New("too_many_large_requests"), "body: too many large requests at once; send what is missing again, one file after another"}
 
 // largeBodies counts the requests whose large body is in memory, in all and per token.
 type largeBodies struct {
@@ -33,16 +40,15 @@ type largeBodies struct {
 	held  map[string]int
 	total int
 	freed chan struct{} // closed and replaced when a slot is freed
-	wait  time.Duration
 }
 
-func newLargeBodies(slots, tokenSlots int, wait time.Duration) *largeBodies {
-	return &largeBodies{slots: slots, tokenSlots: tokenSlots, held: map[string]int{}, freed: make(chan struct{}), wait: wait}
+func newLargeBodies(slots, tokenSlots int) *largeBodies {
+	return &largeBodies{slots: slots, tokenSlots: tokenSlots, held: map[string]int{}, freed: make(chan struct{})}
 }
 
-// acquire waits shortly for a slot; release gives it back.
-func (l *largeBodies) acquire(ctx context.Context, token string) (release func(), err error) {
-	timer := time.NewTimer(l.wait)
+// acquire waits for a slot, at most as long as wait; release gives it back.
+func (l *largeBodies) acquire(ctx context.Context, token string, wait time.Duration) (release func(), err error) {
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for {
 		l.mu.Lock()
@@ -90,24 +96,38 @@ type largeBody struct {
 	busy    bool
 }
 
-// hold takes the slot the body needs by now, and gives up the one it had.
+// hold takes the slot the body needs by now, or pauses the body until there is one.
 func (b *largeBody) hold() error {
-	need := b.mux.large
-	if b.waited > b.mux.readLimit {
-		need = b.mux.slow
+	if b.waited <= b.mux.readLimit {
+		return b.take(b.mux.large, b.mux.largeWait)
 	}
-	if b.in == need {
+	if b.take(b.mux.slow, 0) == nil {
 		return nil
 	}
-	release, err := need.acquire(b.ctx, b.token)
+	if err := b.take(b.mux.paused, 0); err != nil {
+		return err
+	}
+	// A pause counts as waiting for the bytes (http_upload.go), so it lasts as long as the ones that came allow,
+	// and the whole upload takes no longer than its size says.
+	if u, ok := b.ReadCloser.(*uploadBody); ok && u.wait() {
+		defer u.arrived(0, nil)
+	}
+	return b.take(b.mux.slow, min(pausedBodyLongest, time.Duration(b.read/uploadRate)*time.Second-b.waited))
+}
+
+// take moves the body to a slot of l, and leaves it where it is when none gets free in time.
+func (b *largeBody) take(l *largeBodies, wait time.Duration) error {
+	if b.in == l {
+		return nil
+	}
+	release, err := l.acquire(b.ctx, b.token, wait)
 	if err != nil {
-		b.busy = true
 		return err
 	}
 	if b.release != nil {
 		b.release()
 	}
-	b.in, b.release = need, release
+	b.in, b.release = l, release
 	return nil
 }
 
@@ -120,6 +140,7 @@ func (b *largeBody) Read(p []byte) (int, error) {
 		p = p[:min(int64(len(p)), largeBodyBytes+1-b.read)]
 	case b.read != b.length: // nothing is left to wait for once all of it is here
 		if err := b.hold(); err != nil {
+			b.busy = true
 			return 0, err
 		}
 	}
@@ -139,7 +160,7 @@ func (h *largeBodyHold) done() {
 	}
 }
 
-// refused: the body was cut off for lack of a slot, so whatever the handler made of the rest is void.
+// refused: the body was cut off for lack of a slot.
 func (h *largeBodyHold) refused() bool { return h.body != nil && h.body.busy }
 
 // tokenChecker tells an unknown or revoked token (ErrDenied) from one that names a principal, without a scope.
@@ -187,6 +208,10 @@ func (m *authorizationMux) admitLargeBody(r *http.Request) (*largeBodyHold, erro
 }
 
 func respondLargeBodiesBusy(w http.ResponseWriter) {
+	const answer = `{"code":"too_many_large_requests"}`
 	w.Header().Set("Retry-After", largeBodyRetryAfter)
-	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "too_many_large_requests"})
+	w.Header().Set(headerContentType, "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(answer))) // see uploadBody.drop
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = io.WriteString(w, answer)
 }

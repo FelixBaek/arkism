@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -57,14 +58,16 @@ type routePolicy struct {
 type authorizationMux struct {
 	mux     *http.ServeMux
 	service *Service
-	// large holds the slots of large bodies, slow those of the ones that take longer than readLimit to arrive.
-	large, slow *largeBodies
-	readLimit   time.Duration
+	// large holds the slots of large bodies, slow those of the ones that take longer than readLimit to arrive,
+	// and paused those of the ones that wait for a slow one.
+	large, slow, paused  *largeBodies
+	largeWait, readLimit time.Duration
 }
 
 func newAuthorizationMux(s *Service) *authorizationMux {
-	return &authorizationMux{mux: http.NewServeMux(), service: s, readLimit: uploadIdle,
-		large: newLargeBodies(largeBodySlots, largeBodyTokenSlots, largeBodyWait), slow: newLargeBodies(slowBodySlots, slowBodyTokenSlots, 0)}
+	return &authorizationMux{mux: http.NewServeMux(), service: s, largeWait: largeBodyWait, readLimit: uploadIdle,
+		large: newLargeBodies(largeBodySlots, largeBodyTokenSlots), slow: newLargeBodies(slowBodySlots, slowBodyTokenSlots),
+		paused: newLargeBodies(pausedBodySlots, pausedBodyTokenSlots)}
 }
 
 func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {
@@ -120,8 +123,12 @@ func (m *authorizationMux) HandleFunc(pattern string, next func(http.ResponseWri
 		response := &routeResponse{headers: make(http.Header), conn: w}
 		next(response, r.WithContext(ctx))
 		if hold.refused() {
-			respondLargeBodiesBusy(w)
-			return
+			if response.status/100 != 2 {
+				respondLargeBodiesBusy(w)
+				return
+			}
+			// A good answer stands: it tells of the files that were stored before the cut.
+			response.headers.Set("Content-Length", strconv.Itoa(response.body.Len())) // see uploadBody.drop
 		}
 		if bound.changed.Load() {
 			respond(w, nil, ErrDenied)
