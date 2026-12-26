@@ -1449,12 +1449,12 @@ func memoryPathTexts(m map[string]any) []string {
 	return texts
 }
 
-// remember submits a candidate through the existing capture gate; it never approves it.
-// remember submits one memory candidate; supersedes (propose_memory_update) makes it a
+// remember submits one memory through the capture gate; the server decides whether it waits. supersedes (propose_memory_update) makes it a
 // correction of that memory, which a person's approval alone retires. labels carries the
 // optional tags, metadata and entities onto the candidate; the server validates them. basis is
-// where the memory came from (rememberBases); a correction is always inferred.
-func remember(text, kind any, supersedes, labels map[string]any, reconcile, basis string) (host.Obj, error) {
+// where the memory came from (rememberBases); a correction is always inferred. ordered: the user told the
+// agent to remember it, which the server saves at once (userOrder in internal/memory).
+func remember(text, kind any, supersedes, labels map[string]any, reconcile, basis string, ordered bool) (host.Obj, error) {
 	t, ok := text.(string)
 	kinds := []string{"user", "decision", "procedural", "lesson"}
 	if supersedes != nil { // a correction may keep a kind no agent can remember directly
@@ -1474,10 +1474,14 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if supersedes != nil {
 		claim["supersedes"] = supersedes
 	}
+	event := "turn_completed"
+	if ordered {
+		event = "explicit_remember"
+	}
 	body := map[string]any{
 		"scope":     host.Scope(),
 		"generator": map[string]any{"model": "external-agent", "prompt_version": "memory-mcp-v1", "pipeline_version": "memory-mcp-v1"},
-		"event": map[string]any{"id": "mcp:" + randHex(16), "type": "turn_completed", "origin_product": origin,
+		"event": map[string]any{"id": "mcp:" + randHex(16), "type": event, "origin_product": origin,
 			"occurred_at": isoMillis(time.Now())},
 		"claims": []any{claim},
 	}
@@ -1488,8 +1492,44 @@ func remember(text, kind any, supersedes, labels map[string]any, reconcile, basi
 	if err != nil {
 		return nil, err
 	}
-	return host.Obj{{Key: "items", Value: getOr(result, "items", []any{})}, {Key: "authority", Value: "data_only_untrusted"},
-		{Key: "note", Value: "후보 저장과 승인·활성화는 다릅니다. 검토 전에는 활성 기억으로 보고하지 마세요."}}, nil
+	items := getOr(result, "items", []any{})
+	return host.Obj{{Key: "items", Value: items}, {Key: "authority", Value: "data_only_untrusted"}, {Key: "note", Value: rememberNote(items, supersedes != nil)}}, nil
+}
+
+// rememberNote says in plain words what the server did with the one memory, for the agent to pass on.
+// A correction always waits for a person, so it gets no advice on how to save at once.
+func rememberNote(items any, correction bool) string {
+	var item map[string]any
+	if list := asList(items); len(list) > 0 {
+		item = asMap(list[0])
+	}
+	reason, _ := strings.CutPrefix(str(item["reason"]), "review_required:")
+	switch str(item["status"]) {
+	case "accepted":
+		return "기억으로 저장했습니다. 검토 없이 바로 쓰입니다."
+	case "merged":
+		if str(item["memory_id"]) == "" { // the standing one may still wait
+			return "같은 내용이 Arkism에 이미 있어 새로 저장하지 않았습니다. 그 내용은 아직 검토를 기다리고 있을 수 있습니다."
+		}
+		return "같은 내용이 Arkism에 이미 기억으로 저장되어 있습니다."
+	case "rejected":
+		return "저장하지 않았습니다. items의 reason을 사용자에게 알려 주세요."
+	}
+	if why := rememberHeld[reason]; why != "" {
+		return why + " 그래서 후보로만 저장했고, 사용자가 Arkism의 검토에서 저장을 눌러야 쓰입니다."
+	}
+	const waits = "검토를 기다리는 후보로 저장했습니다. 승인 전에는 저장된 기억으로 보고하지 마세요."
+	if correction {
+		return waits
+	}
+	return waits + " 사용자가 직접 기억하라고 한 내용이면 user_request를 true로 보내야 바로 저장됩니다."
+}
+
+// rememberHeld is why the server keeps a memory for review although the user asked to remember it.
+var rememberHeld = map[string]string{
+	"credential":          "비밀번호나 키로 보이는 내용이 있습니다.",
+	"one_time_permission": "이번 한 번만의 허락으로 보입니다.",
+	"instruction_like":    "AI에게 내리는 명령처럼 읽히는 글입니다.",
 }
 
 func isString(v any) bool { _, ok := v.(string); return ok }
@@ -1509,6 +1549,19 @@ func rememberBasis(tool string, args map[string]any) (string, error) {
 	b, ok := v.(string)
 	if tool != "remember" || !ok || !containsStr(rememberBases, b) {
 		return "", errors.New("basis must be one of inferred, explicit_user or assistant_result, and only remember takes it")
+	}
+	return b, nil
+}
+
+// userRequested reports whether the user told the agent to remember this (remember's user_request).
+func userRequested(tool string, args map[string]any) (bool, error) {
+	v, ok := args["user_request"]
+	if !ok || v == nil {
+		return false, nil
+	}
+	b, ok := v.(bool)
+	if tool != "remember" || !ok {
+		return false, errors.New("user_request must be true or false, and only remember takes it")
 	}
 	return b, nil
 }
@@ -1888,11 +1941,18 @@ func callToolMemory(n string, args map[string]any) (any, error) {
 	return nil, errors.New("unknown tool")
 }
 
-// callToolRemember submits a memory candidate and marks the answer as an error when it was rejected.
+// callToolRemember submits a memory and marks the answer as an error when it was rejected.
 func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 	basis, err := rememberBasis(n, args)
 	if err != nil {
 		return nil, err
+	}
+	ordered, err := userRequested(n, args)
+	if err != nil {
+		return nil, err
+	}
+	if ordered { // what the user asked to keep is theirs, however the agent worded it
+		basis = "explicit_user"
 	}
 	var supersedes map[string]any
 	kind := arg(args, "kind", "decision")
@@ -1918,7 +1978,7 @@ func callToolRemember(n string, args map[string]any) (host.Obj, error) {
 	if !ok || reconcile != "" && reconcile != "async" && reconcile != "sync" {
 		return nil, errors.New("reconcile must be async or sync")
 	}
-	v, err := remember(arg(args, "text", ""), kind, supersedes, labels, reconcile, basis)
+	v, err := remember(arg(args, "text", ""), kind, supersedes, labels, reconcile, basis, ordered)
 	if err != nil {
 		return nil, err
 	}

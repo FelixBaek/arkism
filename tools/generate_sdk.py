@@ -340,7 +340,7 @@ export class ArkismClient {
     return this.request("POST", "/v1/search", undefined, { ...options, scope, query });
   }
 
-  /** Remember: propose one memory (POST /v1/capture, explicit_remember). It becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. The answer is 200 even when the claim was refused: read items[0].status, or use rememberText. */
+  /** Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. */
   remember(scope: Scope, text: string, options: RememberOptions = {}): Promise<unknown> {
     const event = { id: "sdk:" + globalThis.crypto.randomUUID(), type: "explicit_remember", origin_product: options.origin ?? "sdk",
       occurred_at: new Date().toISOString(), ...(options.sessionId ? { session_id: options.sessionId } : {}) };
@@ -567,8 +567,7 @@ class BaseClient:
 
     def remember(self, scope, text, kind="semantic", subject="memory", reason="Saved through the client library; a person reviews it.",
                  basis="inferred", origin="sdk", session_id=None):
-        """Remember: propose one memory (POST /v1/capture, explicit_remember). It becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk.
-        The answer is 200 even when the claim was refused: read items[0]["status"], or use remember_text."""
+        """Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk."""
         event = {"id": "sdk:" + str(uuid.uuid4()), "type": "explicit_remember", "origin_product": origin,
                  "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")}
         if session_id:

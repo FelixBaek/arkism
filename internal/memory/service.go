@@ -1128,7 +1128,7 @@ func (s *Service) checkCreateTx(ctx context.Context, tx Tx, col string, in Creat
 		}
 	}
 	if col == "memory_candidates" && aiWritten(d.Role, in) {
-		if e := reserveCandidate(ctx, tx, r.Scope, now, s.CandidateDailyLimit); e != nil {
+		if e := reserveCandidate(ctx, tx, r.Scope, now, candidateLimit(s.CandidateDailyLimit, r)); e != nil {
 			return e
 		}
 	}

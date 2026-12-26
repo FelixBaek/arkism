@@ -481,7 +481,7 @@ func TestRememberIsACandidateAndReportsRejection(t *testing.T) {
 		t.Fatal("an unknown reconcile mode was sent")
 	}
 	for _, text := range []any{"", "    ", strings.Repeat("a", 4001), strings.Repeat("가", 4001), json123()} {
-		if _, err := remember(text, "decision", nil, nil, "", ""); err == nil {
+		if _, err := remember(text, "decision", nil, nil, "", "", false); err == nil {
 			t.Fatal(text)
 		}
 	}
@@ -521,6 +521,53 @@ func TestRememberPassesTheStatedBasis(t *testing.T) {
 	}
 	if len(*calls) != 4 {
 		t.Fatal("a refused call reached the server", len(*calls))
+	}
+}
+
+// What the user told the agent to remember goes to the server as an order in the user's name; the
+// note tells the agent what became of it, so it never says "waiting" of a saved memory or the reverse.
+func TestRememberSendsWhatTheUserAskedToKeepAsAnOrder(t *testing.T) {
+	swapRouter(t)
+	calls := fakeRequest(t, `{"items":[{"status":"accepted","reason":"instant_activation","memory_id":"m1"}]}`)
+	out := call(t, "remember", `{"text":"회의는 매주 화요일 10시","user_request":true,"basis":"inferred"}`)
+	sent := (*calls)[0].payload.(map[string]any)
+	if claim := sent["claims"].([]any)[0].(map[string]any); claim["basis"] != "explicit_user" || sent["event"].(map[string]any)["type"] != "explicit_remember" {
+		t.Fatal(sent)
+	}
+	if note := str(field(structured(t, out), "note")); !strings.Contains(note, "바로 쓰입니다") || strings.Contains(note, "후보") {
+		t.Fatal(note)
+	}
+	call(t, "remember", `{"text":"회의는 매주 화요일 10시","user_request":false}`)
+	sent = (*calls)[1].payload.(map[string]any)
+	if claim := sent["claims"].([]any)[0].(map[string]any); claim["basis"] != "inferred" || sent["event"].(map[string]any)["type"] != "turn_completed" {
+		t.Fatal(sent)
+	}
+	for _, bad := range []string{`{"text":"x","user_request":"yes"}`, `{"text":"x","user_request":1}`} {
+		if _, err := callTool("remember", j(t, bad)); err == nil {
+			t.Fatal("sent", bad)
+		}
+	}
+	if _, err := callTool("propose_memory_update", j(t, `{"memory_id":"m1","revision":1,"text":"x","user_request":true}`)); err == nil || len(*calls) != 2 {
+		t.Fatal("a correction was sent as an order", err)
+	}
+	for _, c := range []struct{ item, want, not string }{
+		{`{"status":"candidate","reason":"review_required"}`, "user_request", "바로 쓰입니다"},
+		{`{"status":"candidate","reason":"review_required:credential"}`, "비밀번호나 키", "user_request"},
+		{`{"status":"candidate","reason":"review_required:one_time_permission"}`, "이번 한 번만", "user_request"},
+		{`{"status":"candidate","reason":"review_required:instruction_like"}`, "명령처럼", "user_request"},
+		{`{"status":"merged","reason":"duplicate_memory","memory_id":"m0"}`, "이미 기억으로", "검토"},
+		{`{"status":"merged","reason":"duplicate_claim","candidate_id":"c0"}`, "이미 있어", "이미 기억으로"},
+		{`{"status":"rejected","reason":"secret_detected"}`, "저장하지 않았습니다", "후보"},
+	} {
+		fakeRequest(t, `{"items":[`+c.item+`]}`)
+		note := str(field(structured(t, call(t, "remember", `{"text":"회의는 매주 화요일 10시","user_request":true}`)), "note"))
+		if !strings.Contains(note, c.want) || strings.Contains(note, c.not) {
+			t.Error(c.item, note)
+		}
+	}
+	fakeRequest(t, `{"items":[{"status":"candidate","reason":"review_required"}]}`)
+	if note := str(field(structured(t, call(t, "propose_memory_update", `{"memory_id":"m1","revision":1,"text":"x","kind":"decision"}`)), "note")); strings.Contains(note, "user_request") {
+		t.Fatal("a correction cannot be saved at once", note)
 	}
 }
 

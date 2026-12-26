@@ -577,13 +577,10 @@ func sanitizeLegacyUsers(job map[string]any, users []any, persist func() error) 
 
 // cuedUsers is the turns whose text carries a memory cue; a malformed turn panics into recovered.
 func cuedUsers(users []any) []any {
-	cue := cueRE
-	if !extractionOn() { // only what the user asked to remember, as the server takes it
-		cue = rememberRE
-	}
+	all := extractionOn() // off: only what the user asked to remember, as the server takes it
 	var cued []any
 	for _, u := range users {
-		if cue.MatchString(u.(map[string]any)["text"].(string)) {
+		if text := u.(map[string]any)["text"].(string); rememberRE.MatchString(text) || all && cueRE.MatchString(text) {
 			cued = append(cued, u)
 		}
 	}
@@ -612,7 +609,7 @@ func captureCued(job map[string]any, cued []any, sid, origin string, started flo
 		if err != nil {
 			return err
 		}
-		items, err := sendCapture(eventType, job["event_id"].(string), sid, prepared["occurred_at"], claims, origin, started, gen)
+		items, err := sendPrepared(prepared, job["event_id"].(string), sid, origin, started, gen)
 		if err != nil {
 			return err
 		}
@@ -697,6 +694,7 @@ func prepareCapture(job map[string]any, cued []any, sid, origin string, checkPol
 	}
 	tagClaimRepo(job, claims)
 	prepared := map[string]any{"event_type": eventType, "occurred_at": cued[len(cued)-1].(map[string]any)["at"], "claims": claims, "generator": extractionGenerator(strings.ReplaceAll(origin, "_", "-") + "-hook-v1")}
+	splitOrder(prepared, linked)
 	if contextReceipt != nil {
 		prepared["context_rejections"], err = bindClaimContextReceipt(contextReceipt, job["event_id"], cued)
 		if err != nil {

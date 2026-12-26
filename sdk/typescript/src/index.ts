@@ -1107,7 +1107,7 @@ export class ArkismClient {
     return this.request("POST", "/v1/search", undefined, { ...options, scope, query });
   }
 
-  /** Remember: propose one memory (POST /v1/capture, explicit_remember). It becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. The answer is 200 even when the claim was refused: read items[0].status, or use rememberText. */
+  /** Remember: save one memory (POST /v1/capture, explicit_remember). With basis explicit_user (the user told you to keep it) it is active at once; with any other basis it becomes a candidate that Arkism's AI review activates, or holds for a person when it is high risk. */
   remember(scope: Scope, text: string, options: RememberOptions = {}): Promise<unknown> {
     const event = { id: "sdk:" + globalThis.crypto.randomUUID(), type: "explicit_remember", origin_product: options.origin ?? "sdk",
       occurred_at: new Date().toISOString(), ...(options.sessionId ? { session_id: options.sessionId } : {}) };
@@ -1973,7 +1973,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/assistant/session`, undefined, undefined);
   }
   /** POST /v1/assistant/remember — Remember one fact (read:memory_candidates; write key) */
-  postV1AssistantRemember(body: { "text": string; "kind"?: "user" | "decision" | "procedural" | "lesson"; "basis"?: "inferred" | "explicit_user" | "assistant_result"; "tags"?: Array<string> }): Promise<unknown> {
+  postV1AssistantRemember(body: { "text": string; "kind"?: "user" | "decision" | "procedural" | "lesson"; "basis"?: "inferred" | "explicit_user" | "assistant_result"; "user_request"?: boolean; "tags"?: Array<string> }): Promise<unknown> {
     return this.request("POST", `/v1/assistant/remember`, undefined, body);
   }
   /** POST /v1/assistant/recall — Recall active memories (search:memories) */
