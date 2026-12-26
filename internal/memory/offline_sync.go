@@ -435,6 +435,9 @@ func (s *Service) syncRemember(ctx context.Context, token string, scope Scope, r
 	}
 	for _, item := range out.Items {
 		if item.Status == "rejected" {
+			if item.Reason == ErrUnavailable.Error() { // capture kept no receipt either: the client sends it again
+				return nil, ErrUnavailable
+			}
 			return out, syncRefusal(item.Reason)
 		}
 	}
