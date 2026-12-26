@@ -795,21 +795,9 @@ func (x *runExec) loop(ctx context.Context) error {
 			}
 			continue
 		}
-		if edges := x.openBacks(); len(edges) > 0 {
-			x.followBacks(edges)
+		ready, settled := x.settleTurn()
+		if settled {
 			// Saved before a step starts again: the server drops an approval's old answer when it sees it pending.
-			err := x.saveLocked(ctx, "")
-			x.mu.Unlock()
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		ready, skip := x.next(st.Only)
-		if len(skip) > 0 {
-			for _, id := range skip {
-				x.state(id).Status = "skipped"
-			}
 			err := x.saveLocked(ctx, "")
 			x.mu.Unlock()
 			if err != nil {
@@ -863,6 +851,20 @@ func (x *runExec) loop(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// settleTurn takes the open back edges, else it skips the steps that cannot run any more; settled is true for both. When
+// neither is left, ready are the steps that can start.
+func (x *runExec) settleTurn() (ready []string, settled bool) {
+	if edges := x.openBacks(); len(edges) > 0 {
+		x.followBacks(edges)
+		return nil, true
+	}
+	ready, skip := x.next(x.run.State.Only)
+	for _, id := range skip {
+		x.state(id).Status = "skipped"
+	}
+	return ready, len(skip) > 0
 }
 
 // concurrent: read nodes may share a turn, except kinds that wait, repeat
