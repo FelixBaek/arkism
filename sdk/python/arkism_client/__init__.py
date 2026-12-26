@@ -41,6 +41,33 @@ def _longest_wait(path, data):
     return (610 if _SPACE_ROUTES.match(path) else 60) + upload
 
 
+def _reads_early_answer(connection):
+    """connection, a class of http.client, but one that reads the answer of a server that stopped taking the body.
+    http.client only reports the broken connection then, which hides an answer such as 503 with Retry-After."""
+
+    class Connection(connection):
+        def send(self, data):
+            connected = self.sock is not None
+            try:
+                super().send(data)
+            except ConnectionError:
+                if not connected:
+                    raise
+
+    return Connection
+
+
+class _EarlyAnswer:
+    def do_open(self, http_class, req, **options):
+        return super().do_open(_reads_early_answer(http_class), req, **options)
+
+
+def _opener():
+    """What urllib.request.urlopen uses, with connections that read an early answer."""
+    kinds = [getattr(urllib.request, name) for name in ("HTTPHandler", "HTTPSHandler") if hasattr(urllib.request, name)]
+    return urllib.request.build_opener(*(type(kind.__name__, (_EarlyAnswer, kind), {}) for kind in kinds))
+
+
 def _clean_token(token):
     """The token without surrounding white space (a token file ends with a line break); one that
     cannot go into a header is refused without repeating it."""
@@ -128,6 +155,7 @@ class BaseClient:
         self.max_delay = max_delay
         self._sleep = sleep
         self.retry_unsafe = retry_unsafe
+        self._opener = _opener()
 
     def request(self, method, path, query=None, body=None, headers=None, form=None):
         """Any route, including ones newer than this client. form is a list of
@@ -166,7 +194,7 @@ class BaseClient:
         """One HTTP exchange: (status, Retry-After, decoded body); no answer becomes ArkismError status 0."""
         try:
             try:
-                res = urllib.request.urlopen(req, timeout=timeout)
+                res = self._opener.open(req, timeout=timeout)
             except urllib.error.HTTPError as err:
                 res = err  # a non-2xx answer, read like any other
             with res:
