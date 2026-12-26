@@ -49,8 +49,8 @@ func restartKeepsTheFile(t *testing.T, agent, file, text string) {
 	home := mcpHome(t, map[string]any{})
 	p := filepath.Join(home, file)
 	write(t, p, text)
-	before, err := os.Stat(p)
-	if err != nil {
+	old := time.Now().Add(-time.Hour) // the time tells a new file; its inode may be the old one's, freed by the first of the two writes
+	if err := os.Chtimes(p, old, old); err != nil {
 		t.Fatal(err)
 	}
 	// A second name keeps the old file: without it the disk may give its number to the new one.
@@ -61,7 +61,7 @@ func restartKeepsTheFile(t *testing.T, agent, file, text string) {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(p)
-	if err != nil || os.SameFile(before, after) {
+	if err != nil || after.ModTime().Before(old.Add(time.Minute)) {
 		t.Fatal("the config was not written again", err)
 	}
 	if got := mcpRead(t, p); got != text {
