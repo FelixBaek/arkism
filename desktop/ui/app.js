@@ -1846,7 +1846,6 @@ export function startApp() {
   const toolViews = createToolViews({
     get switchButton() { return switchButton; },
     get $() { return $; },
-    get AGENT_SYNC() { return skillViews.AGENT_SYNC; },
     get agentLogo() { return agentLogo; },
     get agentName() { return agentName; },
     get agentsOff() { return pages.prefs.agentsOff; },

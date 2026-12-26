@@ -52,7 +52,6 @@ function setup({ handler, data = tools(), tauri = null } = {}) {
   const state = { token: "t", toolTab: "mcp", toolAgent: "", toolCat: "all", toolStatus: "all", selected: null, scope: { project_id: "p" }, server: "local", data: { tools: data, skills: [], crew: [] } };
   const deps = {
     ...h, state, AGENTS, generation: 1, tauri,
-    AGENT_SYNC: { claude_code: "x", codex: "y" },
     agentName: (k) => Object.fromEntries(AGENTS.map(([a, n]) => [a, n]))[k] || k,
     agentLogo: (logo, n) => Object.assign(h.el("img", "logo"), { title: n }),
     query: () => "q=1",
@@ -168,7 +167,7 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   btn(rows[3], "다시 연결").click();
   assert.match(dialogs(s).at(-1).textContent, /Codex · remote-broken/);
   dialogs(s).at(-1).close();
-  // Agent filter: an agent the host does not read gets a note; an unknown one resets.
+  // Agent filter: the host reads every agent's servers, so no agent has a note; an unknown one resets.
   const menu = s.doc.querySelector("#head-actions .v4s-filter");
   assert.equal(menu.key, "mcp");
   assert.deepEqual(menu.groups.map((g) => g.title), ["카테고리", "상태", "에이전트"]);
@@ -180,8 +179,16 @@ test("renderTools: stale warning, agent filter, rows, mini buttons and the plugi
   assert.equal(s.state.toolAgent, "gemini");
   s.v.renderTools();
   assert.equal(s.doc.querySelector("#head-actions .v4s-filter").groups[2].set, true);
-  assert.match(s.doc.querySelector("#chips").textContent, /Gemini의 MCP 설정은 아직 읽지 않아요/);
+  assert.equal(s.doc.querySelector("#chips").textContent, "");
   assert.match(s.doc.querySelector("#table").textContent, /조건에 맞는 항목이 없어요/);
+  // A chip counts what picking it shows: the other filters stay on, its own does not.
+  const counted = () => s.doc.querySelector("#head-actions .v4s-filter").groups.map((g) => g.chips.filter((c) => c[1] !== "" && c[1]).map((c) => `${c[0]} ${c[1]}`).join(", "));
+  s.state.toolAgent = "codex"; s.v.renderTools();
+  assert.deepEqual(counted(), ["전체 2, 주소로 연결 2", "로그인 필요 1, 연결 안 됨 1", "Claude Code 3, Codex 2"]);
+  s.state.toolStatus = "broken"; s.v.renderTools();
+  assert.equal(s.doc.querySelectorAll("#table .cn-row").length, 1);
+  assert.deepEqual(counted(), ["전체 1, 주소로 연결 1", "로그인 필요 1, 연결 안 됨 1", "Claude Code 1, Codex 1"]);
+  s.state.toolStatus = "all";
   s.state.toolAgent = "kiro"; s.v.renderTools();
   assert.equal(s.state.toolAgent, "");
   // A fresh install: no 0개 tiles, one next step in the list (MCP: add a server; plugins: where they come from).
@@ -278,7 +285,7 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   assert.equal(d.heading, "MCP 서버");
   assert.match(d.textContent, /MCP 서버 · 적용 대기/);
   assert.match(d.textContent, /stdio · npx gh/);
-  assert.match(d.textContent, /~\/\.claude\.json · ~\/\.codex\/config\.toml/);
+  assert.match(d.textContent, /설정 파일~\/\.claude\.json마지막 확인/, "only the file of the agent that has it on");
   const chips = d.querySelectorAll(".cn-chip");
   assert.deepEqual(chips.map((c) => c.textContent), ["Claude Code · 켜는 중", "Codex", "Gemini"]);
   assert.match(d.textContent, /‘확인’ 표시는 바꾸거나 보내는 도구예요 · 1개/);
@@ -293,7 +300,7 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   assert.match(d.textContent, /scripts\/run\.sh/);
   assert.match(d.textContent, /스크립트 목록을 불러오지 못했어요/, "k2's failed read says so instead of hiding (#465)");
   assert.match(d.textContent, /최근 요청3건/);
-  assert.match(d.textContent, /Codex 끄기방금 · denied/);
+  assert.match(d.textContent, /Codex · 끄기방금 · denied/);
   assert.equal(btn(d, "다시 연결").textContent, "다시 연결");
   // Cached scripts: a second detail asks again only for k2, whose read failed (#465); a server change asks for both.
   const before = s.calls.length;
@@ -325,7 +332,8 @@ test("server detail: facts, switches, tools with more, calls, history, skills, w
   assert.match(bare.textContent, /주소로 연결하는 서버는 로그인이 필요해/);
   assert.match(bare.textContent, /오늘은 이 서버의 도구를 부르지 않았어요/);
   assert.match(bare.textContent, /아직 없어요/);
-  assert.equal(bare.querySelector(".cn-foot"), null);
+  assert.ok(!btn(bare, "연결 끊기"));
+  assert.ok(!/설정 파일/.test(bare.textContent), "no agent's file holds it");
   s.v.toolDetail({ name: "abc", transport: "stdio", agents: { gemini: "on" }, calls: { today: 0 } });
   assert.match(s.doc.querySelectorAll(".detail").at(-1).textContent, /하루에 한 번 도구 목록을/);
 });
@@ -535,7 +543,7 @@ test("reconnect a program server: one request per agent, sent together, that the
   await until(() => /다시 넣었지만 아직 연결되지 않아요\. 켜자마자 꺼졌어요/.test(p2.textContent));
   assert.equal(p2.open, true);
   still = false;
-  for (const [f, m, o, re] of [["bad", false, false, /다시 연결하지 못했어요: Codex bad/], ["", true, false, /요청을 찾지 못했어요/], ["", false, true, /서버를 새 버전으로 올려 주세요/]]) {
+  for (const [f, m, o, re] of [["bad", false, false, /다시 연결하지 못했어요: Codex: bad/], ["", true, false, /요청을 찾지 못했어요/], ["", false, true, /서버를 새 버전으로 올려 주세요/]]) {
     fail = f; missing = m; old = o;
     const p = press();
     await until(() => re.test(p.textContent));
@@ -550,7 +558,7 @@ test("reconnect a program server: one request per agent, sent together, that the
   const d = s.doc.querySelectorAll(".detail").at(-1);
   assert.match(d.textContent, /MCP 서버 · 적용 대기/);
   assert.equal(btn(d, "Codex").textContent, "Codex · 다시 연결 중");
-  assert.match(d.textContent, /최근 요청1건Codex 다시 연결방금적용 대기/);
+  assert.match(d.textContent, /최근 요청1건Codex · 다시 연결방금적용 대기/);
 });
 
 test("add server: presets, method switch, agent picks, validation, sends per agent and its errors", async () => {
@@ -561,8 +569,8 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   const dlg = dialogs(s).at(-1);
   assert.equal(dlg.open, true);
   assert.match(dlg.textContent, /최근 요청5건/);
-  assert.match(dlg.textContent, /cloudflare 로그인로그인 대기 · x/);
-  assert.match(dlg.textContent, /zz 끄기weird/);
+  assert.match(dlg.textContent, /cloudflare · 로그인방금 · x로그인 대기/);
+  assert.match(dlg.textContent, /zz · 끄기방금weird/);
   const inputs = dlg.querySelectorAll("input");
   const [name, cmd, url] = [inputs[0], inputs.find((i) => i.placeholder.startsWith("npx")), inputs.find((i) => i.placeholder.startsWith("https"))];
   const form = dlg.querySelector("form");
@@ -656,6 +664,63 @@ test("add server: presets, method switch, agent picks, validation, sends per age
   s.state.data.tools = null;
   s.v.openAddServer();
   dialogs(s).at(-1).close();
+});
+
+test("the requests in the add window: the app's words are translated, a server's name is not", async () => {
+  const s = await views();
+  s.deps.raw = (n) => { n.setAttribute("data-no-i18n", ""); return n; };
+  const ask = (kind, more) => ({ id: kind, name: "로그인", kind, agent: "codex", status: "done", enabled: true, requested_at: NOW, ...more });
+  s.state.data.tools.requests = [ask("skill_install"), ask("mcp_add"), ask("mcp", { enabled: false }), ask("mcp_login"), ask("mcp_restart"), ask("mcp_remove", { agent: "shared", status: "failed", error: "why" })];
+  s.v.openAddServer();
+  const rows = dialogs(s).at(-1).querySelectorAll(".mcp-side .cn-subrow");
+  assert.deepEqual(rows.map((r) => r.textContent), ["로그인 · 목록에서 지우기방금 · why실패", "로그인 · 다시 연결Codex · 방금적용됨", "로그인 · 로그인Codex · 방금적용됨", "로그인 · 끄기Codex · 방금적용됨", "로그인 · 추가Codex · 방금적용됨"]);
+  for (const r of rows) assert.deepEqual(r.querySelectorAll("[data-no-i18n]").map((n) => n.textContent), ["로그인"]);
+});
+
+test("an address without a word of its own still gives a name an agent takes", async () => {
+  const s = await views();
+  s.state.data.tools.requests = [];
+  for (const [url, name] of [["https://127.0.0.1:9/mcp", "127-0-0-1"], ["https://[2001:db8::1]/mcp", "2001-db8-1"], ["https://localhost:3000/mcp", "localhost"], ["https://mcp.example.com/mcp", "example"],
+    ["https://mcp.example.co.kr/", "example"], ["https://api.go.dev/mcp", "go"], ["https://x.ai", "x"]]) {
+    s.v.openAddServer();
+    const dlg = dialogs(s).at(-1);
+    dlg.querySelectorAll("input").find((i) => i.placeholder.startsWith("https")).value = url;
+    await dlg.querySelector("form").fire("submit", { submitter: { value: "ok" }, preventDefault() {} });
+    assert.equal(s.calls.at(-1)[1].name, name, url);
+  }
+});
+
+// Switched off everywhere, a server used to stay in the list for good.
+test("a server that is off everywhere can be taken off the list, asked once more inside the card", async () => {
+  const s = await views();
+  const off = { name: "typo", transport: "http", target: "https://typo.example", agents: { claude_code: "off", codex: "off" } };
+  let fail = null;
+  s.deps.request = async (path, opt) => { if (fail) throw fail; const body = JSON.parse(opt.body); s.calls.push(body); return { agent_tools: { requests: [{ id: "r1", status: "pending", requested_at: NOW, ...body }] } }; };
+  const open = (e) => { s.v.toolDetail(e); return s.doc.querySelectorAll(".detail").at(-1); };
+  assert.ok(!btn(open({ ...off, agents: { codex: "on" } }), "목록에서 지우기"), "on somewhere: only 연결 끊기");
+  assert.ok(!btn(open({ ...off, name: "arkism" }), "목록에서 지우기"), "Arkism's own server stays");
+  const d = open(off);
+  btn(d, "목록에서 지우기").click();
+  assert.match(d.textContent, /목록에서 지울까요\? 보관해 둔 설정도 함께 지워요\./);
+  assert.equal(dialogs(s).length, 0, "no window on top of the card");
+  btn(d, "취소").click();
+  assert.ok(!/지울까요/.test(d.textContent));
+  assert.equal(s.calls.length, 0);
+  btn(d, "목록에서 지우기").click();
+  assert.match(open(off).textContent, /지울까요/, "the question stays when the card is drawn again");
+  const yes = () => d.querySelectorAll("button").find((b) => b.textContent === "목록에서 지우기" && b.closest(".cn-callout"));
+  fail = Object.assign(new Error("invalid"), { status: 400 });
+  yes().click();
+  await until(() => s.notices.some((x) => /새 버전으로 올려 주세요/.test(x)));
+  assert.equal(yes().disabled, false);
+  fail = null;
+  yes().click();
+  await until(() => s.notices.some((x) => /typo 제거를 요청했어요/.test(x)));
+  assert.deepEqual(s.calls, [{ scope: { project_id: "p" }, agent: "shared", kind: "mcp_remove", name: "typo", enabled: false }]);
+  const after = open(off);
+  assert.match(after.textContent, /MCP 서버 · 적용 대기/);
+  assert.match(after.textContent, /최근 요청1건목록에서 지우기방금적용 대기/);
+  assert.equal(after.querySelectorAll("button").filter((b) => /지우기/.test(b.textContent)).length, 0);
 });
 
 test("confirmPop resolves from the dialog's answer", async () => {

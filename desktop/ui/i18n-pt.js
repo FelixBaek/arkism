@@ -760,8 +760,6 @@
  "조건에 맞는 스킬이 없어요.": "Nenhuma skill corresponde a esses filtros.",
  "에 추가": "Adicionar a",
  "에서 빼기": "Remover de",
- "서버의 ~/.claude.json을 1분마다 읽어요": "Lê o ~/.claude.json no servidor a cada minuto",
- "서버의 codex mcp list를 1분마다 읽어요": "Lê o codex mcp list no servidor a cada minuto",
  "쓰는 스킬": "Skills em uso",
  "못 쓰는 스킬": "Skills indisponíveis",
  "플러그인": "Plugins",
@@ -771,7 +769,6 @@
  "쓰기": "Usar",
  "연결": "Conexão",
  "MCP 설정": "Configurações do MCP",
- "아직 읽지 않아요": "Ainda não foi lido",
  "켜고 끄기": "Ativar/desativar",
  "마지막 확인": "Última verificação",
  "상태": "Status",
@@ -6367,7 +6364,17 @@
  "일반 파일이 아닌 항목이 있어서 설치하지 않아요": "Contém um item que não é um arquivo comum, por isso não é instalado",
  "같은 경로의 파일이 두 번 들어 있어서 설치하지 않아요": "O mesmo caminho de arquivo aparece duas vezes, por isso não é instalado",
  "이 경로가 너무 커요. 스킬 폴더 경로까지 넣어 주세요": "Este caminho é grande demais. Informe o caminho até a pasta da skill",
- "설치하지 못했어요.": "Não foi possível instalar."
+ "설치하지 못했어요.": "Não foi possível instalar.",
+ "목록에서 지우기": "Remover da lista",
+ "목록에서 지울까요?": "Remover da lista?",
+ "보관해 둔 설정도 함께 지워요. 다시 쓰려면 새로 추가해야 해요.": "As configurações guardadas também são apagadas. Para usar de novo, você precisa adicioná-lo outra vez.",
+ "이 서버의 설정을 찾지 못했어요": "As configurações deste servidor não foram encontradas",
+ "같은 이름의 서버가 이미 있어요": "Já existe um servidor com o mesmo nome",
+ "이름이 올바르지 않아요": "O nome não é válido",
+ "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "Este agente ainda não pode ser ativado ou desativado",
+ "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "Um servidor que precisa de cabeçalhos tem de ser adicionado direto no Codex",
+ "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "O arquivo de configuração não podia ser alterado com segurança e ficou como estava",
+ "이 서버 설정은 TOML로 옮길 수 없어요": "As configurações deste servidor não podem ser escritas em TOML"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -6513,7 +6520,6 @@
  "{0}가 {1}에 없음": "{0} ausente em {1}",
  "스킬 {0}개에 적용했어요. 에이전트가 바로 받아요.": "Aplicado a {0} skills. Os agentes já recebem na hora.",
  "/ {0}개{1}": "/ {0}{1}",
- "{0}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.": "As configurações de MCP de {0} ainda não são lidas. Só dá para ativar e desativar no Claude Code e no Codex.",
  "복사하지 못했어요 ({0}).": "Não foi possível copiar ({0}).",
  "이미지 {0}": "Imagem {0}",
  "크기 {0}": "Tamanho {0}",
@@ -7611,7 +7617,10 @@
  "파일 {0}개 · {1}MB예요. 한 번에 파일 {2}개, 5MB까지만 설치해요": "{0} arquivos · {1} MB. Cada instalação aceita no máximo {2} arquivos e 5 MB",
  "스킬이 {0}개나 있어요. 설치할 스킬 폴더 경로를 넣어 주세요": "Há {0} skills. Informe o caminho da pasta da skill que quer instalar",
  "스킬 이름이 올바르지 않거나 겹쳐요: {0}": "O nome da skill não é válido ou está repetido: {0}",
- "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "A skill {1} já está em {0}. Escolha a opção de atualizar e instale de novo"
+ "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "A skill {1} já está em {0}. Escolha a opção de atualizar e instale de novo",
+ "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Ainda ativado em {0}. Desative primeiro",
+ "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "Não foi possível colocar de volta e agora está desativado. Clique em Ativar: {0}",
+ "{0}가 이 컴퓨터에 없어요": "{0} não está neste computador"
  },
  "fallback": [
  "현재 순위 기준 보기",

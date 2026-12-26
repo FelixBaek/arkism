@@ -761,8 +761,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "조건에 맞는 스킬이 없어요.": "No skills match these filters.",
   "에 추가": " (add)",
   "에서 빼기": " (remove)",
-  "서버의 ~/.claude.json을 1분마다 읽어요": "Reads ~/.claude.json on the server every minute",
-  "서버의 codex mcp list를 1분마다 읽어요": "Reads codex mcp list on the server every minute",
   "쓰는 스킬": "Skills in use",
   "못 쓰는 스킬": "Unavailable skills",
   "플러그인": "Plugins",
@@ -772,7 +770,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "쓰기": "Use",
   "연결": "Connection",
   "MCP 설정": "MCP settings",
-  "아직 읽지 않아요": "Not read yet",
   "켜고 끄기": "Toggle",
   "마지막 확인": "Last checked",
   "상태": "Status",
@@ -2992,7 +2989,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "{0}가 {1}에 없음": "{0} missing in {1}",
   "스킬 {0}개에 적용했어요. 에이전트가 바로 받아요.": "Applied to {0} skills. Agents pick them up right away.",
   "/ {0}개{1}": "/ {0}{1}",
-  "{0}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.": "{0}'s MCP settings aren't read yet. Only Claude Code and Codex can be toggled.",
   "복사하지 못했어요 ({0}).": "Couldn't copy ({0}).",
   "이미지 {0}": "Image {0}",
   "크기 {0}": "Size {0}",
@@ -7658,7 +7654,17 @@ Object.assign(window.ArkismI18nEN.strings, {
   "일반 파일이 아닌 항목이 있어서 설치하지 않아요": "It contains something that is not a regular file, so it is not installed",
   "같은 경로의 파일이 두 번 들어 있어서 설치하지 않아요": "The same file path appears twice, so it is not installed",
   "이 경로가 너무 커요. 스킬 폴더 경로까지 넣어 주세요": "This path is too large. Add the path down to the skill's folder",
-  "설치하지 못했어요.": "Couldn't install it." });
+  "설치하지 못했어요.": "Couldn't install it.",
+  "목록에서 지우기": "Remove from the list",
+  "목록에서 지울까요?": "Remove it from the list?",
+  "보관해 둔 설정도 함께 지워요. 다시 쓰려면 새로 추가해야 해요.": "Its saved settings are deleted too. To use it again, you have to add it as new.",
+  "이 서버의 설정을 찾지 못했어요": "This server's settings weren't found",
+  "같은 이름의 서버가 이미 있어요": "A server with the same name already exists",
+  "이름이 올바르지 않아요": "The name isn't valid",
+  "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "This agent can't be toggled yet",
+  "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "A server that needs headers has to be added to Codex by hand",
+  "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "The settings file couldn't be changed safely, so it was left as it is",
+  "이 서버 설정은 TOML로 옮길 수 없어요": "This server's settings can't be written as TOML" });
 Object.assign(window.ArkismI18nEN.patterns, {
   "웹 화면으로 이 서버({0})에 연결돼 있어요.": "This web page is connected to this server ({0}).",
   "{0} 스킬로 도와줘": "Help me with the {0} skill",
@@ -7758,7 +7764,10 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "파일 {0}개 · {1}MB예요. 한 번에 파일 {2}개, 5MB까지만 설치해요": "{0} files · {1}MB. One install takes at most {2} files and 5MB",
   "스킬이 {0}개나 있어요. 설치할 스킬 폴더 경로를 넣어 주세요": "There are {0} skills. Enter the path of the skill folder to install",
   "스킬 이름이 올바르지 않거나 겹쳐요: {0}": "The skill's name is not valid or is used twice: {0}",
-  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "The skill {1} is already in {0}. Choose the update option and install again" });
+  "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "The skill {1} is already in {0}. Choose the update option and install again",
+  "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Still on in {0}. Turn it off first",
+  "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "It couldn't be put back, so it is off now. Press Turn on: {0}",
+  "{0}가 이 컴퓨터에 없어요": "{0} isn't on this computer" });
 window.ArkismI18nEN.one = {
   "activities": "activity",
   "agents": "agent",

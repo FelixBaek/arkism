@@ -59,8 +59,25 @@ export function createToolViews(deps) {
   }
 
   function requestsFor(entry) {
-    const kind = toolKind(entry);
-    return (deps.state.data.tools?.requests || []).filter((q) => q.name === entry.name && (q.kind === kind || kind === "mcp" && q.kind === "mcp_restart"));
+    const kinds = toolKind(entry) === "plugin" ? ["plugin"] : ["mcp", "mcp_restart", "mcp_remove"];
+    return (deps.state.data.tools?.requests || []).filter((q) => q.name === entry.name && kinds.includes(q.kind));
+  }
+
+  // The requests sent lately. What was asked, the agent, the server's name and the reason are texts of their own: each is
+  // translated by itself, and a name never is.
+  const ASKED = { mcp_add: "추가", mcp_login: "로그인", mcp_restart: "다시 연결", mcp_remove: "목록에서 지우기" };
+  const ASK_STATE = { pending: ["적용 대기", "warn"], waiting: ["로그인 대기", "warn"], done: ["적용됨", ""], failed: ["실패", "warn"] };
+
+  function requestRows(list, named) {
+    const box = deps.el("div", "cn-sublist");
+    const line = (tag, ...parts) => { const e = deps.el(tag, ""); e.append(...parts.filter(Boolean).flatMap((p, i) => (i ? [" · ", p] : [p]))); return e; };
+    for (const q of list) {
+      const r = deps.el("div", "cn-subrow"), t = deps.el("div", "cn-subrow-body"), agent = q.agent === "shared" ? "" : deps.agentName(q.agent);
+      t.append(line("span", named ? deps.raw(deps.el("span", "", q.name)) : agent, ASKED[q.kind] || (q.enabled ? "켜기" : "끄기")), line("small", named && agent, deps.ago(q.requested_at), q.error));
+      r.append(t, cnBadge(...(ASK_STATE[q.status] || [q.status])));
+      box.append(r);
+    }
+    return box;
   }
 
   const needsLogin = (entry, agent) => entry.agents?.[agent] === "on" && entry.login?.[agent] === "needed";
@@ -137,8 +154,11 @@ export function createToolViews(deps) {
   // autoName: a server name from its address (the site's own word: mcp.example.com → example) or its program's last part.
   function autoName(raw, http) {
     let n;
-    if (http) { try { n = new URL(raw.trim()).hostname.split(".").filter((p) => !["mcp", "www", "api"].includes(p)).at(-2) || ""; } catch (_) { n = ""; } }
-    else n = (splitArgs(raw.trim()).filter((a) => !a.startsWith("-")).at(-1) || "").split("/").at(-1).replace(/^server-/, "").replace(/^mcp-|-mcp$/g, "");
+    if (http) {
+      const host = URL.canParse(raw.trim()) ? new URL(raw.trim()).hostname : "";
+      if (/^[\d.]+$|^\[/.test(host)) n = host.replace(/[^0-9a-f]+/g, "-").replace(/^-|-$/g, ""); // numbers have no word to pick: all of them
+      else n = host.replace(/(\.(co|com|or|ne|go|ac|net|org|gov|edu)(?=\.[a-z]{2}$))?\.[a-z]{2,}$/, "").split(".").findLast((p) => !["mcp", "www", "api"].includes(p)) || "";
+    } else n = (splitArgs(raw.trim()).filter((a) => !a.startsWith("-")).at(-1) || "").split("/").at(-1).replace(/^server-/, "").replace(/^mcp-|-mcp$/g, "");
     return n.replace(/[^A-Za-z0-9@._-]/g, "").slice(0, 128);
   }
 
@@ -226,22 +246,11 @@ export function createToolViews(deps) {
     main.append(preset, urlF, cmdF, keyF, keyEnvF, more);
     // Right column: the add requests sent lately, and what the two methods mean.
     const side = deps.el("aside", "mcp-side");
-    const reqs = (deps.state.data.tools?.requests || []).filter((q) => ["mcp_add", "mcp", "mcp_login"].includes(q.kind)).slice(-5).reverse();
+    const reqs = (deps.state.data.tools?.requests || []).filter((q) => q.kind === "mcp" || ASKED[q.kind]).slice(-5).reverse();
     const sideHead = (title, aside) => { const h = deps.el("div", "cn-sec-head"); h.append(deps.el("h3", "", title)); if (aside) h.append(deps.el("small", "", aside)); return h; };
     side.append(sideHead("최근 요청", reqs.length ? `${reqs.length}건` : ""));
-    if (reqs.length) {
-      const box = deps.el("div", "cn-sublist");
-      const label = { pending: ["적용 대기", "warn"], done: ["적용됨", ""], failed: ["실패", "warn"], waiting: ["로그인 대기", "warn"] };
-      for (const q of reqs) {
-        const r = deps.el("div", "cn-subrow");
-        const what = q.kind === "mcp_add" ? "추가" : q.kind === "mcp_login" ? "로그인" : q.enabled ? "켜기" : "끄기";
-        const [l, c] = label[q.status] || [q.status, ""];
-        const tt = deps.el("div", "cn-subrow-body"); tt.append(deps.raw(deps.el("span", "", `${q.name} ${what}`)));
-        r.append(tt, cnBadge(q.error ? `${l} · ${q.error}` : l, c));
-        box.append(r);
-      }
-      side.append(box, deps.el("p", "cn-note", "적용될 때까지 상태를 다시 읽어요."));
-    } else side.append(deps.el("p", "cn-note", "아직 보낸 요청이 없어요."));
+    if (reqs.length) side.append(requestRows(reqs, true), deps.el("p", "cn-note", "적용될 때까지 상태를 다시 읽어요."));
+    else side.append(deps.el("p", "cn-note", "아직 보낸 요청이 없어요."));
     const ways = deps.el("dl", "mcp-ways");
     ways.append(deps.el("dt", "", "주소 (http)"), deps.el("dd", "", "원격 서버 주소로 연결해요. 로그인이 필요하면 추가한 뒤 로그인해요."),
       deps.el("dt", "", "프로그램 실행 (stdio)"), deps.el("dd", "", "서버 컴퓨터에서 프로그램을 실행해요. Node.js(npx)나 uv(uvx)가 필요할 수 있어요."));
@@ -313,7 +322,7 @@ export function createToolViews(deps) {
     r.setAttribute("role", "button");
     r.dataset.id = id;
     r.append(...parts);
-    const open = () => { deps.state.selected = id; document.querySelectorAll(".cn-row[data-id]").forEach((x) => x.classList.toggle("selected", x.dataset.id === id)); onOpen(); deps.openDetail(); };
+    const open = () => { removing = ""; deps.state.selected = id; document.querySelectorAll(".cn-row[data-id]").forEach((x) => x.classList.toggle("selected", x.dataset.id === id)); onOpen(); deps.openDetail(); };
     r.addEventListener("click", (e) => { if (!e.target.closest(".cn-mini, .switch")) open(); });
     r.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === r) { e.preventDefault(); open(); } });
     return r;
@@ -409,19 +418,20 @@ export function createToolViews(deps) {
     const who = deps.state.toolAgent;
     // 검색 · 필터 (분류 · 상태 · 에이전트) · 설치 in one row, the same parts as the 스킬 list.
     const all = plugin ? t.plugins : t.servers;
-    const cats = (plugin ? TOOL_CATS.plugin : TOOL_CATS.mcp).map(([id, label, test]) => [id, label, test, all.filter(test).length]).filter(([, , , c]) => c);
+    const cats = (plugin ? TOOL_CATS.plugin : TOOL_CATS.mcp).filter(([, , test]) => all.some(test));
     if (!cats.some(([id]) => id === deps.state.toolCat)) deps.state.toolCat = "all";
+    const has = (agent) => (e) => !agent || e.agents?.[agent] === "on", is = (group) => (e) => group === "all" || toolGroup(e) === group;
+    const inCat = cats.find(([id]) => id === deps.state.toolCat)?.[2] || (() => true), inState = is(deps.state.toolStatus), inAgent = has(who);
+    const count = (...tests) => all.filter((e) => tests.every((ok) => ok(e))).length; // a chip counts what picking it shows: the other two filters stay
     const pick = (field, v) => () => { deps.state[field] = v; deps.state.selected = null; deps.render(); };
     const bar = deps.el("div", "v4s-bar");
     bar.append(deps.filterMenu(plugin ? "plugin" : "mcp", [
-      { title: "카테고리", set: deps.state.toolCat !== "all", chips: cats.length ? [["전체", all.length, deps.state.toolCat === "all", pick("toolCat", "all")], ...cats.map(([id, label, , c]) => [label, c, deps.state.toolCat === id, pick("toolCat", id)])] : [] },
-      { title: "상태", set: deps.state.toolStatus !== "all", chips: TOOL_STATES.map(([k, l]) => [l, k === "all" ? "" : all.filter((e) => toolGroup(e) === k).length, deps.state.toolStatus === k, pick("toolStatus", k)]) },
-      { title: "에이전트", set: !!who, zero: true, chips: [["모든 에이전트", "", !who, pick("toolAgent", "")], ...keys.map((k) => [deps.agentName(k), all.filter((e) => e.agents?.[k] === "on").length, who === k, pick("toolAgent", k)])] }]),
+      { title: "카테고리", set: deps.state.toolCat !== "all", chips: cats.length ? [["전체", count(inState, inAgent), deps.state.toolCat === "all", pick("toolCat", "all")], ...cats.map(([id, label, test]) => [label, count(test, inState, inAgent), deps.state.toolCat === id, pick("toolCat", id)])] : [] },
+      { title: "상태", set: deps.state.toolStatus !== "all", chips: TOOL_STATES.map(([k, l]) => [l, k === "all" ? "" : count(is(k), inCat, inAgent), deps.state.toolStatus === k, pick("toolStatus", k)]) },
+      { title: "에이전트", set: !!who, zero: true, chips: [["모든 에이전트", "", !who, pick("toolAgent", "")], ...keys.map((k) => [deps.agentName(k), count(has(k), inCat, inState), who === k, pick("toolAgent", k)])] }]),
     ...deps.barActions());
     deps.$("#head-actions").replaceChildren(bar);
-    if (who && !deps.AGENT_SYNC[who]) deps.$("#chips").append(deps.el("p", "cn-note", `${deps.agentName(who)}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.`));
-    const inCat = cats.find(([id]) => id === deps.state.toolCat)?.[2] || (() => true);
-    const list = all.filter((e) => (!who || e.agents?.[who] === "on") && (deps.state.toolStatus === "all" || toolGroup(e) === deps.state.toolStatus) && inCat(e) && deps.matches(`${e.name} ${e.target || ""} ${e.desc || ""}`));
+    const list = all.filter((e) => inAgent(e) && inState(e) && inCat(e) && deps.matches(`${e.name} ${e.target || ""} ${e.desc || ""}`));
     table.className = "cn-list";
     table.replaceChildren(...list.map((e) => {
       const [label, cls] = toolState(e);
@@ -678,18 +688,7 @@ export function createToolViews(deps) {
     const hist = requestsFor(entry).slice(-5).reverse();
     if (!hist.length) return null;
     const sec = cnSection("최근 요청", `${hist.length}건`);
-    const label = { pending: ["적용 대기", "warn"], done: ["적용됨", ""], failed: ["실패", "warn"] };
-    const box = deps.el("div", "cn-sublist");
-    hist.forEach((q) => {
-      const r = deps.el("div", "cn-subrow");
-      const t = deps.el("div", "cn-subrow-body");
-      const what = q.kind === "mcp_restart" ? "다시 연결" : q.enabled ? "켜기" : "끄기";
-      t.append(deps.el("span", "", `${deps.agentName(q.agent)} ${what}`), deps.el("small", "", [deps.ago(q.requested_at), q.error].filter(Boolean).join(" · ")));
-      const [l, c] = label[q.status] || [q.status, ""];
-      r.append(t, cnBadge(l, c));
-      box.append(r);
-    });
-    sec.append(box);
+    sec.append(requestRows(hist));
     return sec;
   }
 
@@ -715,15 +714,16 @@ export function createToolViews(deps) {
         kind === "mcp" && reconnectAgents(entry).length ? [deps.button("다시 연결", "primary", null, () => reconnectTool(entry))] : []));
     }
     const btns = deps.el("div", "cn-btns");
-    const files = kind === "plugin" ? "~/.claude/plugins" : [...new Set(Object.keys(entry.agents || {}).filter((k) => entry.agents[k] === "on").map((k) => CONFIG_FILES[k]).filter(Boolean))].join("\n");
+    const on = Object.entries(entry.agents || {}).filter(([, v]) => v === "on").map(([k]) => k);
+    const files = kind === "plugin" ? ["~/.claude/plugins"] : on.map((k) => CONFIG_FILES[k]).filter(Boolean); // the ones that hold it now
     if (kind === "mcp" && reconnectAgents(entry).length && (loginFor.length || !entry.note)) btns.append(deps.button("다시 연결", "", null, () => reconnectTool(entry)));
     // The config sits on the server, so the app hands over its path (copy) rather than opening it here.
-    if (files) { const cp = deps.copyButton(files, "설정 파일 경로 복사", ""); cp.title = files; btns.append(cp); }
+    if (files.length) { const cp = deps.copyButton(files.join("\n"), "설정 파일 경로 복사", ""); cp.title = files.join("\n"); btns.append(cp); }
     if (btns.childElementCount) parts.push(btns);
     const conn = cnSection("연결");
     const seen = entry.check?.at || (kind === "plugin" || answered(entry) ? deps.state.data.tools?.collected_at : "");
     conn.append(cnFacts([["방식", kind === "plugin" ? "Claude Code 플러그인" : [entry.transport, entry.target].filter(Boolean).join(" · "), "mono"],
-      ["설정 파일", kind === "plugin" ? "~/.claude/plugins" : Object.keys(entry.agents || {}).map((k) => CONFIG_FILES[k]).filter(Boolean).join(" · "), "mono"],
+      ["설정 파일", files.join(" · "), "mono"],
       ["마지막 확인", seen ? deps.ago(seen) : "확인 안 함"]]));
     if (kind === "plugin") parts.push(pluginContents(entry), toolSwitches(entry, kind));
     else parts.push(conn, toolSwitches(entry, kind), serverTools(entry), serverCalls(entry));
@@ -731,7 +731,6 @@ export function createToolViews(deps) {
     parts.push(...toolSkillSections(entry), ...(flowOff() ? [] : [toolExperts(entry)]));
     const hist = toolHistory(entry);
     if (hist) parts.push(hist);
-    const on = Object.entries(entry.agents || {}).filter(([, v]) => v === "on").map(([k]) => k);
     const foot = deps.el("div", "cn-foot");
     if (on.length) foot.append(deps.button(kind === "plugin" ? "끄기" : "연결 끊기", "cn-link", null, async () => {
       if (!await confirmPop(kind === "plugin" ? "플러그인을 끌까요?" : "연결을 끊을까요?", `${entry.name}를 ${on.map(value => deps.agentName(value)).join("·")}에서 끌까요? 설정은 보관돼서 다시 켜면 그대로 돌아와요.`, kind === "plugin" ? "끄기" : "연결 끊기")) return;
@@ -748,8 +747,48 @@ export function createToolViews(deps) {
       } catch (e) { deps.notice(`요청하지 못했어요. ${globalThis.ArkismKeep.errorText(e)}`); }
     }));
     if (foot.childElementCount) parts.push(foot);
+    else if (kind === "mcp" && entry.name !== "arkism" && !requestsFor(entry).some((q) => q.kind === "mcp_remove" && q.status === "pending")) parts.push(removeServer(entry));
     d.append(...parts);
     body.append(d);
+  }
+
+  // A server that is off everywhere stays in the list only for the settings kept to switch it on again. They go for good,
+  // so the card asks once more, in its own place. What it asks about outlives a redraw of the card.
+  let removing = "";
+  function removeServer(entry) {
+    const box = deps.el("div", "");
+    const show = (name) => { removing = name; draw(); box.querySelector("button")?.focus(); box.scrollIntoView?.({ block: "nearest" }); };
+    const draw = () => {
+      if (removing !== entry.name) {
+        const foot = deps.el("div", "cn-foot");
+        foot.append(deps.button("목록에서 지우기", "cn-link", null, () => show(entry.name)));
+        return box.replaceChildren(foot);
+      }
+      const yes = deps.button("목록에서 지우기", "danger", null, async () => {
+        yes.disabled = true;
+        try {
+          await askHost({ agent: "shared", kind: "mcp_remove", name: entry.name, enabled: false });
+          removing = "";
+          deps.notice(`${entry.name} 제거를 요청했어요. 1분 안에 지워져요.`);
+          deps.render(false);
+          deps.renderDetail();
+          pollTools();
+        } catch (e) { yes.disabled = false; deps.notice(`요청하지 못했어요: ${e.message}`); }
+      });
+      const ask = cnCallout("목록에서 지울까요?", "보관해 둔 설정도 함께 지워요. 다시 쓰려면 새로 추가해야 해요.", [deps.button("취소", "", null, () => show("")), yes]);
+      ask.classList.add("ask");
+      box.replaceChildren(ask);
+    };
+    draw();
+    return box;
+  }
+
+  // One request the host carries out (POST /v1/agent_tools/requests). It answers with the requests it knows; the lists follow.
+  async function askHost(body) {
+    const r = await deps.request("/v1/agent_tools/requests", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, ...body }) })
+      .catch((e) => { throw e.status === 400 ? new Error("이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.") : e; });
+    deps.state.data.tools.requests = r.agent_tools?.requests || deps.state.data.tools.requests;
+    return r.agent_tools?.requests || [];
   }
 
   // 다시 연결: a server that signs in is signed in again (mcp_login). A program server is taken out of each agent's
@@ -757,10 +796,7 @@ export function createToolViews(deps) {
   const reconnectAgents = (entry) => Object.keys(entry.agents || {}).filter((k) => entry.agents[k] === "on" && SWITCHABLE.mcp.includes(k));
 
   async function askRestart(entry, agent) {
-    const r = await deps.request("/v1/agent_tools/requests", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, agent, kind: "mcp_restart", name: entry.name, enabled: true }) })
-      .catch((e) => { throw e.status === 400 ? new Error("이 서버는 아직 이 방법을 지원하지 않아요. 서버를 새 버전으로 올려 주세요.") : e; });
-    deps.state.data.tools.requests = r.agent_tools?.requests || deps.state.data.tools.requests;
-    const mine = (r.agent_tools?.requests || []).findLast((q) => q.kind === "mcp_restart" && q.agent === agent && q.name === entry.name);
+    const mine = (await askHost({ agent, kind: "mcp_restart", name: entry.name, enabled: true })).findLast((q) => q.kind === "mcp_restart" && q.agent === agent && q.name === entry.name);
     if (!mine) throw new Error("요청을 찾지 못했어요");
     return mine.id;
   }
@@ -786,7 +822,7 @@ export function createToolViews(deps) {
           const failed = [];
           for (const [k, id] of asked) {
             const end = await waitRequest(id, (q) => q.status === "done" || q.status === "failed", 120);
-            if (end.status === "failed") failed.push(`${deps.agentName(k)} ${end.error || "실패"}`);
+            if (end.status === "failed") failed.push(`${deps.agentName(k)}: ${end.error || "실패"}`);
           }
           await refreshTools();
           if (failed.length) throw new Error(failed.join(" · "));

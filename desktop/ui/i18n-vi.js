@@ -760,8 +760,6 @@
  "조건에 맞는 스킬이 없어요.": "Không có skill nào phù hợp với bộ lọc.",
  "에 추가": " – thêm vào",
  "에서 빼기": " – bỏ khỏi",
- "서버의 ~/.claude.json을 1분마다 읽어요": "Đọc ~/.claude.json trên máy chủ mỗi phút",
- "서버의 codex mcp list를 1분마다 읽어요": "Đọc codex mcp list trên máy chủ mỗi phút",
  "쓰는 스킬": "Skill đang dùng",
  "못 쓰는 스킬": "Skill không dùng được",
  "플러그인": "Plugin",
@@ -771,7 +769,6 @@
  "쓰기": "Dùng",
  "연결": "Kết nối",
  "MCP 설정": "Cài đặt MCP",
- "아직 읽지 않아요": "Chưa đọc",
  "켜고 끄기": "Bật/tắt",
  "마지막 확인": "Kiểm tra lần cuối",
  "상태": "Trạng thái",
@@ -6367,7 +6364,17 @@
  "일반 파일이 아닌 항목이 있어서 설치하지 않아요": "Có mục không phải tệp thông thường nên không cài đặt",
  "같은 경로의 파일이 두 번 들어 있어서 설치하지 않아요": "Cùng một đường dẫn tệp xuất hiện hai lần nên không cài đặt",
  "이 경로가 너무 커요. 스킬 폴더 경로까지 넣어 주세요": "Đường dẫn này quá lớn. Hãy nhập đường dẫn tới tận thư mục của skill",
- "설치하지 못했어요.": "Không cài đặt được."
+ "설치하지 못했어요.": "Không cài đặt được.",
+ "목록에서 지우기": "Xóa khỏi danh sách",
+ "목록에서 지울까요?": "Xóa khỏi danh sách?",
+ "보관해 둔 설정도 함께 지워요. 다시 쓰려면 새로 추가해야 해요.": "Cài đặt đã lưu cũng bị xóa. Muốn dùng lại, bạn phải thêm mới.",
+ "이 서버의 설정을 찾지 못했어요": "Không tìm thấy cài đặt của máy chủ này",
+ "같은 이름의 서버가 이미 있어요": "Đã có máy chủ cùng tên",
+ "이름이 올바르지 않아요": "Tên không hợp lệ",
+ "이 에이전트는 아직 켜고 끄기를 지원하지 않아요": "Agent này chưa thể bật/tắt được",
+ "헤더가 필요한 서버는 Codex에 직접 추가해야 해요": "Máy chủ cần header phải được thêm trực tiếp vào Codex",
+ "설정 파일을 안전하게 고칠 수 없어서 그대로 두었어요": "Không thể sửa tệp cài đặt một cách an toàn nên đã giữ nguyên",
+ "이 서버 설정은 TOML로 옮길 수 없어요": "Không thể chuyển cài đặt của máy chủ này sang TOML"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -6513,7 +6520,6 @@
  "{0}가 {1}에 없음": "{0} không có trong {1}",
  "스킬 {0}개에 적용했어요. 에이전트가 바로 받아요.": "Đã áp dụng cho {0} kỹ năng. Tác tử nhận được ngay.",
  "/ {0}개{1}": "/ {0}{1}",
- "{0}의 MCP 설정은 아직 읽지 않아요. 켜고 끄기는 Claude Code·Codex만 돼요.": "Chưa đọc được cài đặt MCP của {0}. Chỉ bật/tắt được với Claude Code và Codex.",
  "복사하지 못했어요 ({0}).": "Không sao chép được ({0}).",
  "이미지 {0}": "Ảnh {0}",
  "크기 {0}": "Kích thước {0}",
@@ -7611,7 +7617,10 @@
  "파일 {0}개 · {1}MB예요. 한 번에 파일 {2}개, 5MB까지만 설치해요": "{0} tệp · {1} MB. Mỗi lần chỉ cài tối đa {2} tệp và 5 MB",
  "스킬이 {0}개나 있어요. 설치할 스킬 폴더 경로를 넣어 주세요": "Có tới {0} skill. Hãy nhập đường dẫn thư mục của skill cần cài",
  "스킬 이름이 올바르지 않거나 겹쳐요: {0}": "Tên skill không hợp lệ hoặc bị trùng: {0}",
- "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "Skill {1} đã có trong {0}. Hãy chọn cập nhật rồi cài lại"
+ "{0}에 {1} 스킬이 이미 있어요. 업데이트로 다시 요청해 주세요": "Skill {1} đã có trong {0}. Hãy chọn cập nhật rồi cài lại",
+ "{0}에서 아직 켜져 있어요. 먼저 꺼 주세요": "Vẫn đang bật trong {0}. Hãy tắt trước",
+ "설정에 다시 넣지 못해 꺼진 상태예요. 켜기를 눌러 주세요: {0}": "Không thêm lại được nên hiện đang tắt. Hãy bấm Bật: {0}",
+ "{0}가 이 컴퓨터에 없어요": "{0} không có trên máy tính này"
  },
  "fallback": [
  "현재 순위 기준 보기",

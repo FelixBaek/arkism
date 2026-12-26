@@ -1245,16 +1245,10 @@ export function createSkillViews(deps) {
 
   deps.$("#change-revert").addEventListener("click", () => dropChanges());
 
-
-  // ---------------------------------------------------------------- MCP·플러그인 (TOOLS)
-  // Which agents' tool servers the host sync reads; the rest are only filtered by what the server reported.
-  const AGENT_SYNC = { claude_code: "서버의 ~/.claude.json을 1분마다 읽어요", codex: "서버의 codex mcp list를 1분마다 읽어요" };
-
   return {
     get draftsTodo() { return draftsTodo; },
     get findingText() { return findingText; },
     get loadDrafts() { return loadDrafts; },
-    get AGENT_SYNC() { return AGENT_SYNC; },
     get allowed() { return allowed; },
     get compatOf() { return compatOf; },
     get openSkillPage() { return openSkillPage; },

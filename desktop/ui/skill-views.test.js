@@ -167,7 +167,6 @@ test("checks: derived analysis, host scans, verdict order and finding text", asy
   s.state.versions.set("v-held", { skill_security_check: { verdict: "DO_NOT_INSTALL", top_findings: ["destructive · CRITICAL · SKILL.md:7"] } });
   assert.deepEqual(s.v.skillChecks(SK("held", { enabled_after_scan: [] })).security, { label: "위험", cls: "bad", reasons: ["destructive · CRITICAL · SKILL.md:7"] });
   assert.notEqual(s.v.skillChecks(SK("held")).security.cls, "bad");
-  assert.equal(s.v.AGENT_SYNC.codex.includes("codex"), true);
 });
 
 // Nothing noticed at import is not a passed check: the skill says it was not checked until its files were.
