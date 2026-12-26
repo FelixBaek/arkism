@@ -96,13 +96,63 @@ func TestPrivacyPhraseInADocument(t *testing.T) {
 		// ids, accounts and checksums only tell which record it is
 		{"hollis", `{"_id":"hollis-1","created_by":"team:hollis","kind":"hollis","source_id":"hollis","scope":{"user_id":"team:hollis"}}`, false},
 		{"abcd", `{"content_hash":"0123456789abcdef0123456789abcdef"}`, false},
-		{"abcd", `{"text":"0123456789abcdef0123456789abcdef and more"}`, true},
+		{"abcde", `{"text":"0123456789abcdef0123456789abcdef and more"}`, true},
 		// an object below such a key is read all the same
 		{"hollis", `{"kind":{"text":"hollis"}}`, true},
 	} {
-		if got := mustPhrase(t, c.q).inDoc([]byte(c.doc)); got != c.want {
+		if _, _, got := mustPhrase(t, c.q).inDoc([]byte(c.doc)); got != c.want {
 			t.Errorf("%q in %s = %v", c.q, c.doc, got)
 		}
+	}
+}
+
+// A short Latin name is part of too many words, so only the word itself counts. A longer one inside a word is found but
+// marked, and the passage shows the place that says it best.
+func TestPrivacyPhraseStandsAlone(t *testing.T) {
+	for _, c := range []struct {
+		q, text       string
+		said, partial bool
+		passage       string
+	}{
+		{"Ann", "We cannot plan the annual channel.", false, false, ""},
+		{"Ann", "The annual plan. Ann signs it.", true, false, "The annual plan. Ann signs it."},
+		{"Ann", "ann@example.com", true, false, "ann@example.com"},
+		{"42", "Room 1428", false, false, ""},
+		{"Kim", "Kimchi, and KIM's tea", true, false, "Kimchi, and KIM's tea"},
+		{"Marie", "Mariella called", true, true, "Mariella called"},
+		{"Marie", "Mariella met\n\n Marie", true, false, "Mariella met Marie"},
+		{"Marie", "Rosemarie-Anne", true, true, "Rosemarie-Anne"},
+		{"José", "Josélito", true, true, "Josélito"},
+		{"Иван", "Иванов", true, true, "Иванов"},
+		// what follows a Korean name is written onto it
+		{"김철수", "김철수가 왔어요", true, false, "김철수가 왔어요"},
+		{"kim", "김kim님", true, false, "김kim님"},
+		{"Marie", strings.Repeat("before ", 40) + "Marie" + strings.Repeat(" after", 40), true, false,
+			"…"},
+	} {
+		p := mustPhrase(t, c.q)
+		doc, _ := json.Marshal(map[string]any{"text": c.text})
+		text, place, said := p.inDoc(doc)
+		if said != c.said || place.partial != c.partial {
+			t.Errorf("%q in %q: said %v, partial %v", c.q, c.text, said, place.partial)
+			continue
+		}
+		if !said {
+			continue
+		}
+		if got := p.passage(text, place); !strings.HasPrefix(got, c.passage) || len([]rune(got)) > passageBefore+passageAfter+len([]rune(c.q))+2 || !strings.Contains(strings.ToLower(got), strings.ToLower(c.q)) {
+			t.Errorf("%q in %q shows %q", c.q, c.text, got)
+		}
+	}
+	// a word of its own in any field goes before a longer word in another
+	if _, place, said := mustPhrase(t, "Marie").inDoc([]byte(`{"a":"Mariella","b":["x","Marie"],"c":"Mariella"}`)); !said || place.partial {
+		t.Error("the better place was not taken")
+	}
+	secret := "gh" + "p_" + strings.Repeat("a1B2", 9)
+	p := mustPhrase(t, "Marie")
+	text := "Marie uses " + secret
+	if place, _ := p.find(text); strings.Contains(p.passage(text, place), secret[:12]) {
+		t.Error("the passage shows a secret")
 	}
 }
 
@@ -137,8 +187,21 @@ func TestPrivacyPhraseInAConversationFile(t *testing.T) {
 		{"nora", `C:\nora`, false, true},
 		{"nolan", `{"content":"line\nolan and nolan"}`, true, true},
 	} {
-		if got := mustPhrase(t, c.q).inFile([]byte(c.part), c.inJSON); got != c.want {
+		if got, _ := mustPhrase(t, c.q).inFile([]byte(c.part), c.inJSON); got != c.want {
 			t.Errorf("%q in %s = %v", c.q, c.part, got)
+		}
+	}
+}
+
+func TestPrivacyPhraseInsideAWordOfAConversationFile(t *testing.T) {
+	for part, want := range map[string]bool{
+		`{"content":"Mariella"}`:           true,
+		`{"content":"Mariella and Marie"}`: false,
+		`{"content":"a\nMarie"}`:           false, // the n belongs to the end of the line
+		`{"content":"MARIE,"}`:             false,
+	} {
+		if said, partial := mustPhrase(t, "marie").inFile([]byte(part), true); !said || partial != want {
+			t.Errorf("%s: said %v, partial %v", part, said, partial)
 		}
 	}
 }
@@ -159,7 +222,9 @@ func TestPrivacyPhraseOnTheBorderOfTwoParts(t *testing.T) {
 			for cut := range file {
 				first, second := file[:cut], file[cut:]
 				kept := first[max(0, len(first)-p.overlap()):]
-				if !p.inFile(first, true) && !p.inFile(slices.Concat(kept, second), true) {
+				before, _ := p.inFile(first, true)
+				after, _ := p.inFile(slices.Concat(kept, second), true)
+				if !before && !after {
 					t.Fatalf("%q was lost by a cut at %d", said, cut)
 				}
 			}
@@ -180,6 +245,7 @@ func TestPrivacySearchCursorIsBoundToItsSearch(t *testing.T) {
 		"another search":  {Binding: "other", Store: privacyStores[0]},
 		"unknown store":   {Binding: "b", Store: "audit_events"},
 		"a negative part": {Binding: "b", Store: privacyStores[0], Part: -1},
+		"too many rows":   {Binding: "b", Store: privacyStores[0], Rows: privacySearchRows + 1},
 	} {
 		if _, err := decodePrivacyMark(bad.encode(), "b"); err == nil {
 			t.Errorf("%s was taken", name)
@@ -210,6 +276,10 @@ func (r privacyContractRepo) PrivacyRows(_ context.Context, q privacyRowsQuery) 
 		rows = append(rows, privacyRow{privacyKey{rec.Scope.UserID, rec.Scope.AgentID, rec.ID}, rec, doc})
 	}
 	return rows, privacyKey{}, len(rows), nil
+}
+
+func (r privacyContractRepo) PrivacyErasureOf(context.Context, Scope, Ref) (string, error) {
+	return privacyPurgingDerived, nil
 }
 
 // privacyHTTPContractResponses records the answers of the two personal data routes: a memory and its candidate are

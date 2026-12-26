@@ -328,6 +328,10 @@ type SpaceReport struct {
 	Rejected     int         `json:"rejected" bson:"rejected"`
 	Config       string      `json:"config,omitempty" bson:"config,omitempty"`
 	Skipped      []SpaceSkip `json:"skipped" bson:"skipped"`
+	// ApprovalFailed counts the memories that import_as=approved left waiting for review: the approval was refused or failed.
+	ApprovalFailed int `json:"approval_failed,omitempty" bson:"approval_failed,omitempty"`
+	// UnknownUsers names people whose lines were stored here and who have no access to the space yet.
+	UnknownUsers []string `json:"unknown_users,omitempty" bson:"unknown_users,omitempty"`
 	// RejectedReasons says why the Rejected memories were not taken (candidate_daily_limit, invalid_claim, ...).
 	RejectedReasons []SpaceSkip `json:"rejected_reasons,omitempty" bson:"rejected_reasons,omitempty"`
 }
@@ -724,12 +728,12 @@ func spaceRecordSkip(col string, r Record, now time.Time) string {
 		return "inactive"
 	}
 	switch col {
-	case colMemories:
-		if r.Status != "approved" && r.Status != statusActive {
+	case colMemories: // one held in a conflict waits for the person, as a candidate does
+		if r.Status != "approved" && r.Status != statusActive && r.Status != "conflicted" {
 			return "inactive"
 		}
 	case "memory_candidates":
-		if r.Status != "candidate" {
+		if r.Status != "candidate" && r.Status != "conflicted" {
 			return "inactive"
 		}
 	default:
@@ -1188,7 +1192,7 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 		at = time.Now().UTC().Truncate(time.Millisecond)
 	}
 	gen := spaceGenerator
-	out, err := s.Capture(ctx, token, CaptureInput{Scope: scope, Claims: claims, Generator: &gen,
+	out, err := s.Capture(ctx, token, CaptureInput{Scope: scope, Claims: claims, Generator: &gen, noReceipt: true,
 		Event: CaptureEvent{ID: "space-import:" + m.BundleID + ":" + strconv.Itoa(n), Type: "backfill", OriginProduct: "space_import", SessionID: m.BundleID, OccurredAt: &at}})
 	if err != nil {
 		return err
@@ -1198,14 +1202,17 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 		case "candidate":
 			report.Imported++
 			report.Candidates++
-			if approved && origin[i] && item.Reason == "review_required" && s.approveImported(ctx, token, scope, item.CandidateID) == nil {
-				report.Approved++
+			if approved && origin[i] && item.Reason == "review_required" {
+				s.approveImported(ctx, token, scope, item.CandidateID, report)
 			}
 		case "accepted": // the server settled it on arrival, so it is a memory already
 			report.Imported++
 			report.Approved++
 		case "merged":
 			report.Merged++
+			if approved && origin[i] && item.CandidateID != "" { // an import that stopped before its approvals
+				s.approveImported(ctx, token, scope, item.CandidateID, report)
+			}
 		default:
 			report.Rejected++
 			report.RejectedReasons = countSpaceSkip(report.RejectedReasons, colMemories, item.Reason, 1)
@@ -1214,14 +1221,21 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 	return nil
 }
 
-// approveImported is the person's own approval, through the candidate review path.
-func (s *Service) approveImported(ctx context.Context, token string, scope Scope, id string) error {
+// approveImported is the person's own approval, through the candidate review path. A candidate that is decided already,
+// or that a person has to look at first, stays as it is.
+func (s *Service) approveImported(ctx context.Context, token string, scope Scope, id string, report *SpaceReport) {
 	cand, err := s.Repo.Get(ctx, "memory_candidates", scope, id)
-	if err != nil {
-		return err
+	if err == nil && (cand.Status != "candidate" || slices.Contains(cand.Tags, instructionLikeTag)) {
+		return
 	}
-	_, err = s.ReviewCandidate(ctx, token, id, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "approve"})
-	return err
+	if err == nil {
+		_, err = s.ReviewCandidate(ctx, token, id, CandidateReviewInput{Scope: scope, ExpectedRevision: cand.Revision, Action: "approve"})
+	}
+	if err != nil {
+		report.ApprovalFailed++
+		return
+	}
+	report.Approved++
 }
 
 // importSpaceConfig sets a bundle's settings only on a space that has none; aliases stay with their source space.

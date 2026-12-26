@@ -22,6 +22,7 @@ func (p *Postgres) discoverWorkPrivacyImpact(ctx context.Context, scope Scope, s
 	// Retention expiry does not invoke this discovery or erase independent work.
 	// The SQL identity predicate mirrors sameSourceArchiveMessages: stable record
 	// key plus message digest, or position plus digest (legacy archive hash).
+	// The messages of the evidence are read once, not for every checkpoint.
 	for round := 0; limit == 0 || round < 64; round++ {
 		evidence := impact.Records
 		if evidence == nil {
@@ -36,10 +37,10 @@ func (p *Postgres) discoverWorkPrivacyImpact(ctx context.Context, scope Scope, s
  JOIN jsonb_array_elements($7::jsonb) evidence ON w->>'collection'=evidence->>'collection' AND w->>'id'=evidence->>'id'
  ) OR EXISTS (
  SELECT 1 FROM jsonb_array_elements(COALESCE(memory_records.doc->'work_checkpoint'->'archive_messages','[]'::jsonb)) w
- JOIN memory_records basis ON basis.workspace_id=$2 AND basis.project_id=$3 AND basis.user_id=$4 AND basis.agent_id=$5
- CROSS JOIN LATERAL jsonb_array_elements(COALESCE(basis.doc->'archive_messages','[]'::jsonb) || COALESCE(basis.doc->'work_checkpoint'->'archive_messages','[]'::jsonb)) a
- WHERE EXISTS (SELECT 1 FROM jsonb_array_elements($7::jsonb) evidence WHERE evidence->>'collection'=basis.collection AND evidence->>'id'=basis.id)
- AND w->>'archive_id'=a->>'archive_id' AND COALESCE(w->>'sqlite_step','')=COALESCE(a->>'sqlite_step','')
+ CROSS JOIN jsonb_array_elements((SELECT COALESCE(jsonb_agg(told.value),'[]'::jsonb) FROM jsonb_array_elements($7::jsonb) evidence
+  JOIN memory_records basis ON basis.collection=evidence->>'collection' AND basis.id=evidence->>'id' AND basis.workspace_id=$2 AND basis.project_id=$3 AND basis.user_id=$4 AND basis.agent_id=$5
+  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(basis.doc->'archive_messages','[]'::jsonb) || COALESCE(basis.doc->'work_checkpoint'->'archive_messages','[]'::jsonb)) told)) a
+ WHERE w->>'archive_id'=a->>'archive_id' AND COALESCE(w->>'sqlite_step','')=COALESCE(a->>'sqlite_step','')
  AND ((COALESCE(w->>'record_key','')<>'' AND w->>'record_key'=a->>'record_key' AND COALESCE(w->>'message_sha256','')<>'' AND w->>'message_sha256'=a->>'message_sha256')
  OR (w->>'chunk_index'=a->>'chunk_index' AND w->>'chunk_offset'=a->>'chunk_offset'
  AND CASE WHEN COALESCE(w->>'message_sha256','')<>'' AND COALESCE(a->>'message_sha256','')<>'' THEN w->>'message_sha256'=a->>'message_sha256' ELSE w->>'sha256'=a->>'sha256' END))

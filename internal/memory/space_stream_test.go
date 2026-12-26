@@ -158,6 +158,8 @@ func TestSpaceCloneHistoryPartIsHumanOnlyAndCopiesTraces(t *testing.T) {
 // real store it does nothing for a caller whose time is up.
 type brokenRepo struct {
 	*fakeRepo
+	// down makes the reads of one row fail as well, from the first document of an import on.
+	down  func(context.Context) error
 	col   string
 	nth   int
 	reads int
@@ -171,6 +173,18 @@ func (r *brokenRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, a
 		}
 	}
 	return r.fakeRepo.ListCatalogRecords(ctx, scope, col, after, limit)
+}
+
+func (r *brokenRepo) Get(ctx context.Context, col string, scope Scope, id string) (Record, error) {
+	if r.down != nil && strings.HasPrefix(id, "file-extract-doc-") {
+		r.reads++
+	}
+	if r.reads > 0 && r.down != nil {
+		if err := r.down(ctx); err != nil {
+			return Record{}, err
+		}
+	}
+	return r.fakeRepo.Get(ctx, col, scope, id)
 }
 
 func (r *brokenRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
@@ -211,6 +225,38 @@ func TestSpaceCloneThatRunsOutOfTimeSaysHowFarItGot(t *testing.T) {
 	written := len(scopeRecords(f, "memory_candidates", scopeB))
 	if job.State != "failed" || job.Report == nil || written != spaceImportChunk || job.Report.Imported != written {
 		t.Fatalf("clone = %s %s %+v, target holds %d", job.State, job.Error, job.Report, written)
+	}
+}
+
+// Documents and files are restored one by one; when the time is up or the store is gone in between, the import did not
+// finish, and it must not say so.
+func TestSpaceImportThatStopsAmongTheDocumentsHasFailed(t *testing.T) {
+	defer func(d time.Duration) { spaceJobTimeout = d }(spaceJobTimeout)
+	for name, down := range map[string]func(context.Context) error{
+		"time":  func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable },
+		"store": func(ctx context.Context) error { return ErrUnavailable },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := wikiFixture(t, extractAnswer(extractRuleClaim))
+			extractUpload(t, f, "The first rule.", "The second rule.")
+			bundle := exportBundle(t, f, scopeA, SpaceExportInput{Parts: []string{spaceSectionDocuments}})
+			spaceJobTimeout = time.Second
+			d := Decision{Allowed: true, PrincipalID: "human-1", Role: roleHuman, Scope: scopeB}
+			m, _, err := parseSpaceBundle(bundle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.svc.Repo = &brokenRepo{fakeRepo: f.repo, down: down}
+			ctx, cancel := context.WithTimeout(testCtx, spaceJobTimeout)
+			defer cancel()
+			lines := func(yield func(spaceBundleLine) error) error {
+				_, err := readSpaceBundle(strings.NewReader(bundle), yield)
+				return err
+			}
+			if r, err := f.svc.importSpaceLines(ctx, f.human, d, scopeB, m, lines, false); !errors.Is(err, ErrUnavailable) || r.Imported != 0 {
+				t.Fatalf("import = %+v %v", r, err)
+			}
+		})
 	}
 }
 

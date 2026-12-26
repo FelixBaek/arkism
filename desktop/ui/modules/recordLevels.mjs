@@ -29,7 +29,10 @@ export function byLevel(own, records) {
   return [...groups.values()];
 }
 
-/** @param {any} state the app state; the ids are forgotten when its connection or scope changes */
+/**
+ * @param {any} state the app state; the ids are forgotten when its server or scope changes. A reload keeps them: until its
+ * answers are there, a record of the last load can still be on screen.
+ */
 export function createRecordLevels(state) {
   let owner = "";
   const found = new Map(); // id -> the scope of a record kept at another level than the app's own
@@ -40,13 +43,14 @@ export function createRecordLevels(state) {
   // Whatever a record of another level points at (its sources, relation, versions) is kept at that level too.
   function putAll(value, at) {
     if (!value || typeof value !== "object") return;
-    if (!Array.isArray(value)) put(value.id, value.scope ? recordScope(state.scope, value) : at);
+    if (value.scope) at = recordScope(state.scope, value);
+    if (!Array.isArray(value)) { put(value.id, at); put(value.source_id, at); }
     for (const inner of Object.values(value)) putAll(inner, at);
   }
   return {
     /** The scope to ask in for the record the path names, or null when that is the app's own. */
     at(path) {
-      const now = JSON.stringify([state.server, state.scope, state.connection?.generation]);
+      const now = JSON.stringify([state.server, state.scope]);
       if (now !== owner) { owner = now; found.clear(); }
       const id = BY_ID.exec(path)?.[1];
       return id && found.get(decodeURIComponent(id)) || null;
@@ -69,6 +73,7 @@ export function createRecordLevels(state) {
         if (!row?.scope || !same(row.scope, state.scope, SPACE)) continue;
         const scope = recordScope(state.scope, row);
         put(row.id, scope); put(row.conflict_id, scope);
+        for (const s of Array.isArray(row.sources) ? row.sources : []) put(s?.source_id, scope);
       }
     }
   };

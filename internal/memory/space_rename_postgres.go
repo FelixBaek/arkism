@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -69,6 +70,10 @@ const spaceRenameLock = `LOCK TABLE arkism.memory_records, arkism.entities, arki
  arkism.code_repos, arkism.code_symbols, arkism.code_edges, arkism.retrieval_traces, arkism.task_leases, arkism.namespace_keys,
  arkism.sync_tombstones, arkism.sync_mutations IN SHARE ROW EXCLUSIVE MODE`
 
+// spaceRenameWait is how long a person's rename waits for the writers before it. Every later write waits behind it, so it
+// gives up soon and says that the server is busy.
+const spaceRenameWait = `SET LOCAL lock_timeout='3s'; `
+
 // renameSpace moves one project to a new project id of the same workspace in
 // one serializable transaction: memory records (scope columns, payload and doc,
 // remapped ids), the graph, traces and source events, code index, grants and
@@ -85,8 +90,20 @@ func (p *Postgres) renameSpace(ctx context.Context, mv spaceMove, execute bool) 
 		_, report, err := p.planSpaceRename(ctx, mv)
 		return report, err
 	}
+	lock := spaceRenameLock
+	if mv.actor != "" {
+		lock = spaceRenameWait + lock
+		// A space that is too large is refused before any write has to wait.
+		report, err := p.spaceInventory(ctx, mv.from)
+		if err == nil {
+			err = p.checkOnlineRename(ctx, mv.from, report)
+		}
+		if err != nil {
+			return SpaceRenameReport{}, err
+		}
+	}
 	var report SpaceRenameReport
-	err := p.runTransaction(ctx, pgx.Serializable, nil, spaceRenameLock, func(ctx context.Context, tx Tx) error {
+	err := p.runTransaction(ctx, pgx.Serializable, nil, lock, func(ctx context.Context, tx Tx) error {
 		pg, ok := tx.(*Postgres)
 		if !ok {
 			return ErrUnavailable
@@ -96,7 +113,10 @@ func (p *Postgres) renameSpace(ctx context.Context, mv spaceMove, execute bool) 
 			return err
 		}
 		report = planned
-		if err = pg.moveSpace(ctx, m, slices.Sorted(maps.Keys(report.Records))); err != nil || mv.actor == "" {
+		if err = pg.moveSpace(ctx, m, slices.Sorted(maps.Keys(report.Records))); err == nil && m.lost {
+			err = pg.keepFormerName(ctx, mv.from, mv.to)
+		}
+		if err != nil || mv.actor == "" {
 			return err
 		}
 		return audit(ctx, pg, mv.to, mv.actor, "rename:space", mv.from.ProjectID)
@@ -116,10 +136,10 @@ func (p *Postgres) planSpaceRename(ctx context.Context, mv spaceMove) (*spaceRen
 	}
 	report.From, report.To = mv.from, mv.to
 	if mv.actor != "" {
-		err = p.checkOnlineRename(ctx, mv.from, report.Records)
+		err = p.checkOnlineRename(ctx, mv.from, report)
 	}
 	if err == nil {
-		err = p.checkSpaceRename(ctx, mv.from, mv.to)
+		err = p.checkSpaceRename(ctx, mv)
 	}
 	if err != nil {
 		return nil, SpaceRenameReport{}, err
@@ -168,11 +188,16 @@ func (p *Postgres) spaceInventory(ctx context.Context, space Scope) (SpaceRename
 	return report, spaceGrantErr(err)
 }
 
-// checkOnlineRename refuses a space whose move would hold back a running server's writes for long.
-func (p *Postgres) checkOnlineRename(ctx context.Context, space Scope, records map[string]int64) error {
-	n, size := records[colMemories]*(spaceRenameMemoryRecords-1), int64(0)
-	for _, count := range records {
-		n += count
+// checkOnlineRename refuses a space whose move would hold back a running server's writes for long. A row of another
+// table counts like a record; what such a row holds does not move with it, so only the records are weighed.
+func (p *Postgres) checkOnlineRename(ctx context.Context, space Scope, report SpaceRenameReport) error {
+	records := report.Records
+	// A memory's own weight has its rows of the graph in it, for itself and its source.
+	n, size := records[colMemories]*(spaceRenameMemoryRecords-3), int64(0)
+	for _, counts := range []map[string]int64{records, report.Tables} {
+		for _, count := range counts {
+			n += count
+		}
 	}
 	if n > spaceRenameOnlineRecords {
 		return errSpaceTooLarge
@@ -188,9 +213,11 @@ func (p *Postgres) checkOnlineRename(ctx context.Context, space Scope, records m
 	return nil
 }
 
-// checkSpaceRename refuses a name in use and a source with a running job.
-func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
-	free, err := p.spaceNameFree(ctx, from, to, true)
+// checkSpaceRename refuses a name in use and a source with a running job. An import, an export or a copy that reads or
+// fills the space runs in the server without a lease, so it does not outlive a server that was stopped for the command.
+func (p *Postgres) checkSpaceRename(ctx context.Context, mv spaceMove) error {
+	from := mv.from
+	free, err := p.spaceNameFree(ctx, from, mv.to, true)
 	if err != nil {
 		return err
 	}
@@ -198,8 +225,10 @@ func (p *Postgres) checkSpaceRename(ctx context.Context, from, to Scope) error {
 		return ErrHandleTaken
 	}
 	var busy bool
-	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND status=$4 AND lease_until > now())`,
-		colJobs, from.WorkspaceID, from.ProjectID, JobStatusRunning).Scan(&busy)
+	err = p.q().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND workspace_id=$2 AND project_id=$3 AND status=$4 AND lease_until > now())
+ OR $5 AND EXISTS (SELECT 1 FROM memory_records WHERE collection=$1 AND kind=ANY($6) AND updated_at > $7 AND workspace_id=$2
+  AND doc->'space_job'->>'state'='queued' AND (project_id=$3 OR doc->'space_job'->'target'->>'project_id'=$3))`,
+		colJobs, from.WorkspaceID, from.ProjectID, JobStatusRunning, mv.actor != "", []string{spaceJobExport, spaceJobImport, spaceJobClone}, time.Now().Add(-spaceJobTimeout-time.Minute)).Scan(&busy)
 	if err != nil {
 		return pgErr(err)
 	}
@@ -268,13 +297,35 @@ func (p *Postgres) moveSpace(ctx context.Context, m *spaceRenamer, collections [
 	return spaceGrantErr(err)
 }
 
+// keepFormerName adds the old name to those the space had (formerNames); a record of an earlier rename has moved along.
+func (p *Postgres) keepFormerName(ctx context.Context, from, to Scope) error {
+	now, id := time.Now().UTC(), scopedSingletonID(formerNames, to)
+	r, err := p.Get(ctx, colJobs, to, id)
+	if errors.Is(err, ErrNotFound) {
+		return p.Insert(ctx, colJobs, Record{ID: id, Scope: to, Kind: "space_former_names", Status: JobStatusDone, Revision: 1, Tags: []string{from.ProjectID}, CreatedAt: now, UpdatedAt: now})
+	}
+	if err != nil || slices.Contains(r.Tags, from.ProjectID) {
+		return err
+	}
+	r.Tags, r.Revision, r.UpdatedAt = append(r.Tags, from.ProjectID), r.Revision+1, now
+	return p.Replace(ctx, colJobs, r, r.Revision-1)
+}
+
 // moveSpaceTables moves the rows outside memory_records. Parent and child of
 // each foreign key move in one statement, so the keys hold at its end.
 func (p *Postgres) moveSpaceTables(ctx context.Context, m *spaceRenamer) error {
-	if _, err := p.q().Exec(ctx, `WITH e AS (UPDATE entities SET project_id=$3, external_id=COALESCE($4::jsonb->>external_id, external_id) WHERE organization_id=$1 AND project_id=$2)
-UPDATE relations SET project_id=$3, source_id=COALESCE($4::jsonb->>source_id, source_id), target_id=COALESCE($4::jsonb->>target_id, target_id),
- metadata=CASE WHEN $4::jsonb ? (metadata->'evidence'->>'id') THEN jsonb_set(metadata, '{evidence,id}', $4::jsonb->(metadata->'evidence'->>'id')) ELSE metadata END
-WHERE organization_id=$1 AND project_id=$2`, m.from.WorkspaceID, m.from.ProjectID, m.to.ProjectID, m.ids); err != nil {
+	// The ids go as two lists: one jsonb holds at most 256 MB, which a very large space exceeds.
+	olds, news := make([]string, 0, len(m.ids)), make([]string, 0, len(m.ids))
+	for was, is := range m.ids {
+		olds, news = append(olds, was), append(news, is)
+	}
+	if _, err := p.q().Exec(ctx, `WITH m AS MATERIALIZED (SELECT x.was, x.is_now FROM unnest($4::text[],$5::text[]) AS x(was,is_now)),
+ e AS (UPDATE entities e SET project_id=$3, external_id=COALESCE(m.is_now, o.external_id)
+  FROM entities o LEFT JOIN m ON m.was=o.external_id WHERE o.organization_id=$1 AND o.project_id=$2 AND e.ctid=o.ctid)
+UPDATE relations r SET project_id=$3, source_id=COALESCE(s.is_now, o.source_id), target_id=COALESCE(t.is_now, o.target_id),
+ metadata=CASE WHEN v.is_now IS NULL THEN o.metadata ELSE jsonb_set(o.metadata, '{evidence,id}', to_jsonb(v.is_now)) END
+FROM relations o LEFT JOIN m s ON s.was=o.source_id LEFT JOIN m t ON t.was=o.target_id LEFT JOIN m v ON v.was=o.metadata->'evidence'->>'id'
+WHERE o.organization_id=$1 AND o.project_id=$2 AND r.ctid=o.ctid`, m.from.WorkspaceID, m.from.ProjectID, m.to.ProjectID, olds, news); err != nil {
 		return pgErr(err)
 	}
 	for _, sql := range []string{

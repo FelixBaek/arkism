@@ -89,7 +89,9 @@ people kept could be neither opened nor kept again. No row is rewritten.
 
 Version twenty-six (`0026_space_grants`) adds functions that let a person who administers a space copy
 or rename it to a project name nobody uses, with the grants that belong to it. Only the schema owner can
-write grants otherwise, so both were refused on every install. No row is rewritten.
+write grants otherwise, so both were refused on every install. An import can ask which of the people in a
+bundle have no access to the space. Deleting or renaming a space now also deletes its unredeemed OAuth
+codes. No row is rewritten.
 
 ## Upgrade
 

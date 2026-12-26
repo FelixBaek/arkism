@@ -923,14 +923,14 @@ export type WireRequestAgentServerCheck = { "name"?: string; "ok"?: boolean; "at
 export type WireRequestMentalModelDeleteInput = { "scope"?: WireRequestScope; "expected_revision"?: number };
 export type WireRequestSpaceAliasInput = { "alias"?: string };
 export type WireRequestUnsplashUseInput = { "scope"?: WireRequestScope };
-export type WireResponsePrivacySearchOutput = { "items": ((Array<WireResponsePrivacyFinding> | null)); "next_cursor"?: string; "store"?: string; "covers": string; "erasing": number; "unreadable": number; "denied": ((Array<string> | null)) };
-export type WireResponsePrivacyFinding = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string; "erasable": boolean };
+export type WireResponsePrivacySearchOutput = { "items": ((Array<WireResponsePrivacyFinding> | null)); "next_cursor"?: string; "store"?: string; "covers": string; "erasing": number; "unreadable": number; "denied": ((Array<string> | null)); "held": number };
+export type WireResponsePrivacyFinding = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string; "erasable": boolean; "partial"?: boolean; "passage"?: string };
 export type WireResponsePrivacyRecord = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string };
 export type WireRequestPrivacySearchInput = { "scope"?: WireRequestScope; "q"?: string; "cursor"?: string };
-export type WireResponsePrivacyEraseOutput = { "erased": number; "deletions": ((Array<WireResponsePrivacyErasure> | null)); "failed": ((Array<WireResponsePrivacyEraseFailure> | null)) };
+export type WireResponsePrivacyEraseOutput = { "erased": number; "deletions": ((Array<WireResponsePrivacyErasure> | null)); "failed": ((Array<WireResponsePrivacyEraseFailure> | null)); "takes"?: Array<WireResponsePrivacyRecord> };
 export type WireResponsePrivacyErasure = { "id": string; "user_id"?: string; "agent_id"?: string };
 export type WireResponsePrivacyEraseFailure = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string; "code": string };
-export type WireRequestPrivacyEraseInput = { "scope"?: WireRequestScope; "q"?: string; "items"?: ((Array<WireRequestPrivacyRecord> | null)) };
+export type WireRequestPrivacyEraseInput = { "scope"?: WireRequestScope; "q"?: string; "items"?: ((Array<WireRequestPrivacyRecord> | null)); "dry_run"?: boolean };
 export type WireRequestPrivacyRecord = { "collection"?: string; "id"?: string; "user_id"?: string; "agent_id"?: string };
 
 export interface ClientOptions {

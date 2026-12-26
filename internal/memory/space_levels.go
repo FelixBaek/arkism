@@ -19,7 +19,9 @@ import (
 //     reason is counted as other_user, and the manifest's covers says whose levels were read.
 //   - Writing (import, clone): each bundle line names its level. A shared line goes to the shared
 //     level, the exporter's own line to the own level of the person who imports, and another
-//     person's line back to that person, which again only an administrator of the space may do.
+//     person's line back to that person, which again only an administrator of the space may do. The
+//     report names the people the target does not know, whose lines wait until they are registered.
+//   - A template is written and read at the shared level alone.
 //   - Delete and clear take every level, so only an administrator may (authorizeAllUsers).
 //   - The app's review and memory lists show a person their own level, their agents' levels and the
 //     shared one together (personLevels, the levels option of the lists). Each row names its level,
@@ -36,19 +38,23 @@ const (
 	// skipPersonalHistory counts the personal levels whose history stays out of a bundle or clone.
 	skipPersonalHistory = "personal_history"
 	skipOtherUser       = "other_user"
+	// skipPersonal counts what a template leaves with the people it belongs to.
+	skipPersonal = "personal"
 )
 
 // spaceReader reads one space for a bundle or a clone, with the reader's own rights.
 type spaceReader struct {
-	s      *Service
-	token  string
-	d      Decision
-	space  Scope    // the shared level
-	docs   []string // when set, the documents part takes only these
-	now    time.Time
-	dry    bool // walks every row and leaves the files' contents alone
-	gate   *subScopeGate
-	report SpaceReport
+	s     *Service
+	token string
+	d     Decision
+	space Scope    // the shared level
+	docs  []string // when set, the documents part takes only these
+	now   time.Time
+	dry   bool // walks every row and leaves the files' contents alone
+	// template keeps to the shared level: a template is handed to others, and what a person keeps for themselves is not theirs.
+	template bool
+	gate     *subScopeGate
+	report   SpaceReport
 }
 
 func (s *Service) newSpaceReader(token string, d Decision, space Scope, docs []string, now time.Time) *spaceReader {
@@ -56,8 +62,12 @@ func (s *Service) newSpaceReader(token string, d Decision, space Scope, docs []s
 		gate: &subScopeGate{s: s, token: token, action: "read:memories", d: d, space: space}}
 }
 
+// covers names the personal levels a bundle holds; a template holds none.
 func (r *spaceReader) covers(ctx context.Context) string {
-	if r.gate.everyone(ctx) {
+	switch {
+	case r.template:
+		return ""
+	case r.gate.everyone(ctx):
 		return spaceCoversEveryone
 	}
 	return spaceCoversOwn
@@ -84,13 +94,13 @@ func (r *spaceReader) eachLevel(ctx context.Context, section string, emit func(s
 		return err
 	}
 	for _, level := range levels {
-		if !r.gate.reaches(ctx, level) {
+		if why := r.levelSkip(ctx, level); why != "" {
 			n, err := r.levelRows(ctx, section, level)
 			if err != nil {
 				return err
 			}
 			if n > 0 {
-				r.report.skip(section, skipOtherUser, n)
+				r.report.skip(section, why, n)
 			}
 			continue
 		}
@@ -105,6 +115,17 @@ func (r *spaceReader) eachLevel(ctx context.Context, section string, emit func(s
 		}
 	}
 	return nil
+}
+
+// levelSkip says why the reader leaves a level out, "" when it reads it.
+func (r *spaceReader) levelSkip(ctx context.Context, level Scope) string {
+	switch {
+	case r.template && level != r.space:
+		return skipPersonal
+	case !r.gate.reaches(ctx, level):
+		return skipOtherUser
+	}
+	return ""
 }
 
 // personLevels are the levels a person's lists show together: the scope's own first, then the shared one and those of
@@ -137,6 +158,31 @@ func personLevelOrder(own Scope) func(a, b Scope) int {
 		}
 		return cmp.Or(cmp.Compare(a.UserID, b.UserID), cmp.Compare(a.AgentID, b.AgentID))
 	}
+}
+
+type levelsAuditedKey struct{}
+
+// auditLevels writes the one audit row of a list over several levels, at the scope that was asked for. The reads of the
+// single levels then write none (auditListRead): the app repeats these lists every few seconds, and the shared level
+// would gain a row for each person every time.
+func (s *Service) auditLevels(ctx context.Context, scope Scope, actor, action string) (context.Context, error) {
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return audit(ctx, tx, scope, actor, action, "") })
+	return context.WithValue(ctx, levelsAuditedKey{}, true), err
+}
+
+func auditListRead(ctx context.Context, tx Tx, scope Scope, actor, action string) error {
+	if ctx.Value(levelsAuditedKey{}) != nil {
+		return nil
+	}
+	return audit(ctx, tx, scope, actor, action, "")
+}
+
+// auditList is auditListRead for a list that needs no other transaction.
+func (s *Service) auditList(ctx context.Context, scope Scope, actor, action string) error {
+	if ctx.Value(levelsAuditedKey{}) != nil {
+		return nil
+	}
+	return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return audit(ctx, tx, scope, actor, action, "") })
 }
 
 // levelCursor is where the next page of pageLevels starts: a level, and the list's own cursor inside it.
@@ -244,5 +290,12 @@ func (imp *spaceImporter) level(ctx context.Context, userID, agentID string) (Sc
 	if imp.gate == nil {
 		imp.gate = &subScopeGate{s: imp.s, token: imp.token, action: "write:memory_candidates", d: imp.d, space: imp.scope}
 	}
-	return at, imp.gate.reaches(ctx, at)
+	ok := imp.gate.reaches(ctx, at)
+	if ok && at.UserID != "" && at.UserID != imp.d.PrincipalID {
+		if imp.people == nil {
+			imp.people = map[string]bool{}
+		}
+		imp.people[at.UserID] = true
+	}
+	return at, ok
 }

@@ -280,8 +280,10 @@ type FileExtractJob struct {
 	// docOwner and sourceRef are set only while a connector or URL import plans a document (never
 	// stored): docOwner names the person whose document it is when another principal runs the sync,
 	// and sourceRef is the evidence provenance (e.g. url:https://...) instead of file:<label>.
-	docOwner  string
-	sourceRef string
+	docOwner string
+	// restoredFor is the person whose document a space import brings back (never stored).
+	restoredFor string
+	sourceRef   string
 	// until is set only for a connector sync (never stored): when it passes, the job stops after
 	// the chunk it is at and waits as pending for the next run.
 	until time.Time

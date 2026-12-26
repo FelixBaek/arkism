@@ -24,9 +24,9 @@ const asked = (path) => at(Object.fromEntries(new URLSearchParams(path.split("?"
 
 test("a request about a listed record goes to the level the record is kept at, any other one to the app's own", async () => {
   const state = { server: "http://s", token: "t", scope: { ...OWN } };
-  const list = { items: [{ id: "own", scope: OWN }, { id: "shared", scope: SHARED, conflict_id: "clash" }, { id: "codex", scope: CODEX }, { id: "elsewhere", scope: { ...SHARED, project_id: "other" } }] };
+  const list = { items: [{ id: "own", scope: OWN }, { id: "shared", scope: SHARED, conflict_id: "clash", sources: [{ source_id: "said" }] }, { id: "codex", scope: CODEX }, { id: "elsewhere", scope: { ...SHARED, project_id: "other" } }] };
   const { request, query, sent } = await api(state, (a) => (a.path.startsWith("/v1/memory_candidates?") ? list
-    : a.path.startsWith("/v1/memories/shared/lineage") ? { links: [{ relation: "supersedes", record: { id: "before" } }] } : {}));
+    : a.path.startsWith("/v1/memories/shared/lineage") ? { links: [{ relation: "supersedes", record: { id: "before", sources: [{ source_id: "said before" }] } }] } : {}));
   const get = async (path) => { await request(`${path}?${query()}`); return asked(sent.at(-1)[1]); };
   assert.deepEqual(await get("/v1/memory_candidates/shared"), OWN, "not known before a list named it");
   await get("/v1/memory_candidates");
@@ -35,6 +35,7 @@ test("a request about a listed record goes to the level the record is kept at, a
   assert.deepEqual(await get("/v1/memories/before"), OWN);
   await get("/v1/memories/shared/lineage");
   assert.deepEqual(await get("/v1/memories/before"), at(SHARED), "so is what its answers point at");
+  for (const id of ["said", "said%20before"]) assert.deepEqual(await get(`/v1/sources/${id}`), at(SHARED), "and what it was made from");
   assert.deepEqual(await get("/v1/skills/shared"), OWN, "another kind of record with the same name");
 
   const post = async (path, scope) => { await request(path, { method: "POST", body: JSON.stringify({ scope, expected_revision: 3 }) }); return sent.at(-1)[2]; };
@@ -43,6 +44,8 @@ test("a request about a listed record goes to the level the record is kept at, a
   assert.deepEqual((await post("/v1/memory_candidates/own/review", state.scope)).scope, OWN);
   assert.deepEqual((await post("/v1/capture", state.scope)).scope, OWN);
 
+  state.connection = { generation: 2 };
+  assert.deepEqual(await get("/v1/memory_candidates/shared"), at(SHARED), "a reload keeps the levels: the last list is still on screen");
   state.scope = { ...OWN, project_id: "other" };
   assert.deepEqual(await get("/v1/memory_candidates/shared"), state.scope, "another space starts over");
 });

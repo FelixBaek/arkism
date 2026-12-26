@@ -254,7 +254,7 @@ type SpaceRenameInput struct {
 func (s *Service) RenameSpace(ctx context.Context, token string, scope Scope, in SpaceRenameInput) (SpaceRenameReport, error) {
 	from, ok := literalSpace(scope, scope.ProjectID)
 	to := Scope{WorkspaceID: from.WorkspaceID, ProjectID: in.ProjectID}
-	if !ok || !validScope(to) || strings.HasPrefix(to.ProjectID, "@") || to == from {
+	if !ok || !validScope(to) || to == from {
 		return SpaceRenameReport{}, ErrInvalid
 	}
 	d, err := s.opsAuthorize(ctx, token, "write:space_configs", from, "", roleHuman)
@@ -280,6 +280,9 @@ func (s *Service) moveSpace(ctx context.Context, mv spaceMove, execute bool) (Sp
 	store, ok := s.Repo.(spaceRenameStore)
 	if !ok {
 		return SpaceRenameReport{}, errors.Join(ErrUnavailable, errSpaceRenameStore)
+	}
+	if strings.HasPrefix(mv.to.ProjectID, "@") {
+		return SpaceRenameReport{}, ErrInvalid // a path reads it as an alias, so nobody could open the space
 	}
 	mv.reseal = s.resealed
 	return store.renameSpace(ctx, mv, execute)

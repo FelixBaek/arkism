@@ -394,18 +394,21 @@ export function createMemoryList(deps) {
     if (!await ask(`불러온 목록에 오래된 후보 ${n}개가 있어요. 서버에서 ${STALE_DAYS}일 넘게 결정하지 않은 후보를 최대 100개 정리할까요?\n\n저장되지 않고 만료돼요. 에이전트는 쓰지 않아요.`)) return;
     if (!current()) return;
     trigger.disabled = true;
-    try {
-      const before = new Date(Date.now() - STALE_DAYS * deps.DAY).toISOString();
-      let done = 0;
-      for (const level of byLevel(scope, staleCandidates())) { // one request takes one scope; 100 in all, as the question said
+    const before = new Date(Date.now() - STALE_DAYS * deps.DAY).toISOString();
+    let done = 0, failed = null;
+    for (const level of byLevel(scope, staleCandidates())) { // one request takes one scope; 100 in all, as the question said
+      try {
         if (done < 100) done += (await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope: level.scope, before, limit: 100 - done }) }))?.expired?.length ?? 0;
-        if (!current()) return;
-      }
-      settled(done);
-      deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
-      deps.state.selected = null;
-      await reloadMemories();
-    } catch (e) { deps.failNotice(e, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요 (${globalThis.ArkismFailure.words(e)}).`); trigger.disabled = false; }
+      } catch (e) { failed = e; } // what another level answers stands on its own
+      if (!current()) return;
+    }
+    settled(done);
+    const why = failed && globalThis.ArkismFailure.words(failed);
+    if (!failed) deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
+    else if (done) deps.notice(`후보 ${done}개를 정리했고, 나머지는 정리하지 못했어요 (${why}).`);
+    else { deps.failNotice(failed, "이 계정은 후보를 정리할 수 없어요.", `정리하지 못했어요 (${why}).`); trigger.disabled = false; }
+    deps.state.selected = null;
+    await reloadMemories();
   }
 
   // Read again after a change. The change itself is saved by then, so this never fails: a list that does not load keeps

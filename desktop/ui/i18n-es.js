@@ -6396,7 +6396,6 @@
  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Escribe un nombre o un correo electrónico para encontrar tus memorias y registros originales que lo contengan. Para buscar también en otros registros, como reglas y conversaciones, actualiza el servidor.",
  "그만 찾기": "Dejar de buscar",
  "지울 기록": "Registros que se borrarán",
- "다른 사람의 기록도 지우기": "Borrar también los registros de otras personas",
  "볼 권한이 없어 찾지 못했어요": "No se buscó: falta el permiso",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Solo un administrador puede buscar en los registros de otras personas.",
  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "No se busca en los adjuntos originales, la estructura del código, las cuentas y claves de acceso, las copias de seguridad del servidor ni los archivos de conversación que quedan en cada equipo.",
@@ -6407,7 +6406,18 @@
  "개인정보를 지웠어요.": "Datos personales borrados.",
  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Puede que algunos ya se hayan borrado. Busca de nuevo para comprobarlo.",
  "다른 곳에서 먼저 바꿔서 새로 불러왔어요. 고른 값은 그대로 있으니 확인하고 다시 저장해 주세요.": "Alguien lo cambió antes en otro lugar y se cargó la versión nueva. Lo que elegiste sigue aquí: revísalo y guarda de nuevo.",
- "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Otro espacio ya lo usa como ID o alias. Escribe otro alias."
+ "다른 공간이 ID나 별칭으로 쓰고 있어요. 다른 별칭을 적어 주세요.": "Otro espacio ya lo usa como ID o alias. Escribe otro alias.",
+ "대화와 문서는 전체가 지워져요.": "Las conversaciones y los documentos se borran por completo.",
+ "법적 보존 중인 기록이에요.": "Están bajo retención legal.",
+ "지우다가 멈춘 기록이에요. 서버 관리자에게 알려 주세요.": "Su borrado se detuvo a medias. Avisa al administrador del servidor.",
+ "서버가 바빠요. 잠시 뒤 다시 시도하세요.": "El servidor está ocupado. Vuelve a intentarlo en un momento.",
+ "함께 지워질 기록을 확인하는 중…": "Comprobando qué más se borraría…",
+ "아직 찾아보지 않은 곳이 있어요. 다시 찾아 주세요.": "Quedan lugares sin buscar. Vuelve a buscar.",
+ "내용을 여기서 보여 줄 수 없는 기록이에요.": "Su contenido no se puede mostrar aquí.",
+ "다른 낱말의 일부로 들어간 기록": "Solo dentro de otra palabra",
+ "다른 사람의 기록": "Registros de otras personas",
+ "모두가 함께 쓰는 기록": "Registros que comparten todos",
+ "이어서 찾기": "Seguir buscando"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Hasta 20 pares",
@@ -7691,7 +7701,18 @@
  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Borrados: {0}. Consulta el estado de la limpieza y las copias de seguridad en el historial de eliminación.",
  "{0}개는 지우지 못했어요. {1}": "No se pudieron borrar {0}. {1}",
  "기록 {0}개는 지우지 못했어요.": "No se pudieron borrar {0}.",
- "오류 ({0})": "Error ({0})"
+ "오류 ({0})": "Error ({0})",
+ "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "También se borrarán {0} registros de la conversación original y los demás recuerdos del mismo origen. No se pudo comprobar cuántos son.",
+ "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "La búsqueda se detuvo ({0}). Hasta ahora encontró {1} y quedan lugares sin buscar.",
+ "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "{0} de ellos los comparten todos.",
+ "같은 원본에서 나와 함께 지워지는 기록: {0}": "También se borra, del mismo origen: {0}",
+ "함께 지워질 기록을 확인하는 중… {0}/{1}": "Comprobando qué más se borraría… {0}/{1}",
+ "{0}개는 지울 수 없어요. {1}": "{0} no se pueden borrar. {1}",
+ "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "No se borró nada, porque no se pudo comprobar qué más se borraría ({0}).",
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} bajo retención legal no se pueden borrar.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Algunas memorias son de personas que no están registradas en este espacio: {0}. Podrán verlas cuando el administrador del servidor las registre con el mismo nombre.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "No se pudo volver a abrir el espacio ‘{0}’. Ahora está abierto ‘{1}’.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Se limpiaron {0} candidatos; los demás no se pudieron limpiar ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

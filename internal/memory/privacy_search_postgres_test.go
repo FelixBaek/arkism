@@ -3,13 +3,18 @@ package memory
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Finding and erasing one person's data in a whole space, on a database with the rights of a real install. The made-up
@@ -37,7 +42,7 @@ func (e *userScopeEnv) personalData(t *testing.T, token string, scope Scope, q s
 
 func (out *PrivacySearchOutput) add(page PrivacySearchOutput) {
 	out.Items, out.Denied = append(out.Items, page.Items...), append(out.Denied, page.Denied...)
-	out.Covers, out.Erasing, out.Unreadable = page.Covers, out.Erasing+page.Erasing, out.Unreadable+page.Unreadable
+	out.Covers, out.Erasing, out.Held, out.Unreadable = page.Covers, out.Erasing+page.Erasing, out.Held+page.Held, out.Unreadable+page.Unreadable
 }
 
 // where counts the records found: store and level to how many.
@@ -80,6 +85,11 @@ func (e *userScopeEnv) say(t *testing.T, scope Scope) {
 			switch id := ID(); col {
 			case storeEntities:
 				if err := e.admin.PutNamedEntity(testCtx, scope, NamedEntity{ID: id, Name: text, Type: "person", Aliases: []string{}}); err != nil {
+					t.Fatal(err)
+				}
+			case storeRelations:
+				edge := KnowledgeRelation{KnowledgeRelationInput: KnowledgeRelationInput{Scope: scope, Source: GraphEntity{"person", text}, Target: GraphEntity{"task", id}, Relation: "works_on", Evidence: Ref{Collection: colMemories, ID: id, Revision: 1}}, AssertedBy: "hollis marrow"}
+				if err := e.admin.PutKnowledgeRelation(testCtx, edge); err != nil {
 					t.Fatal(err)
 				}
 			case storeRetrievalTraces:
@@ -156,7 +166,7 @@ func TestPostgresPersonalDataSearchKeepsToTheCallersRights(t *testing.T) {
 	e.grant(t, e.project, "team:reader", roleHuman, reader, "db:read", "db:write", "read:sources", "read:memories")
 	e.grant(t, e.project, "team:blind", roleHuman, blind, "db:write", "delete:sources", "read:sources", "read:memories")
 	got := e.personalData(t, clerk, e.project, personalName)
-	if !maps.Equal(got.where(), map[string]int{"sources": 1, "memories": 1}) || len(got.Denied) != len(privacyStores)-2 || slices.Contains(got.Denied, "memories") {
+	if !maps.Equal(got.where(), map[string]int{"sources": 1, "memories": 1, storeRelations: 1}) || len(got.Denied) != len(privacyStores)-3 || slices.Contains(got.Denied, "memories") {
 		t.Fatalf("a clerk finds %v, denied %v", got.where(), got.Denied)
 	}
 	in := PrivacySearchInput{Scope: e.project, Query: personalName}
@@ -310,4 +320,140 @@ func storedMarkerRowsIn(t *testing.T, p *Postgres, marker string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// planOf runs a statement with EXPLAIN as one caller of the app: row security keeps some indexes out of use.
+func (e *userScopeEnv) planOf(t *testing.T, token, sql string, args ...any) (plan string) {
+	t.Helper()
+	if err := e.app.ReadTransaction(ContextWithPostgresToken(testCtx, token), func(ctx context.Context, tx Tx) error {
+		rows, err := tx.(*Postgres).q().Query(ctx, `EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) `+sql, args...)
+		if err != nil {
+			return err
+		}
+		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		plan = strings.Join(lines, "\n")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+// readsManyRows reports whether a step of the plan reads rows by the hundred to leave them out.
+func readsManyRows(plan string) bool {
+	return regexp.MustCompile(`Rows Removed by [\w ]+: \d{3}`).MatchString(plan) || strings.Contains(plan, "Seq Scan on memory_records")
+}
+
+// A member's search reads the shared level and their own, however much the others keep, and one deletion reads what
+// rests on its sources, however much the level holds.
+func TestPostgresPersonalDataReadsNoOtherRows(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	seed := e.store(t, colMemories, Record{Scope: e.aliceS, Kind: "semantic", Text: "Nobody is named"})
+	if _, err := e.admin.q().Exec(testCtx, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,payload,doc)
+ SELECT collection,id||'-'||n,workspace_id,project_id,user_id,agent_id,revision,status,kind,payload,doc FROM memory_records, generate_series(1,1500) n WHERE id=$1`, seed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.admin.q().Exec(testCtx, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,payload,doc)
+ SELECT 'audit_events',id||'-'||n,workspace_id,project_id,'team:bob',agent_id,revision,status,kind,payload,doc FROM memory_records, generate_series(1,1500) n WHERE id=$1`, seed.ID); err != nil {
+		t.Fatal(err)
+	}
+	mine := e.store(t, colMemories, Record{Scope: e.bobS, Kind: "semantic", Text: "Hollis Marrow is loud"})
+	if _, err := e.admin.q().Exec(testCtx, `ANALYZE memory_records`); err != nil {
+		t.Fatal(err)
+	}
+	q := privacyRowsQuery{Store: colMemories, Space: e.bobS, Users: []string{"team:bob", "", "team:bob"}, Phrase: mustPhrase(t, personalName), Limit: 10}
+	rows, last, seen, err := e.admin.PrivacyRows(testCtx, q)
+	if err != nil || seen != 1 || len(rows) != 1 || rows[0].ID != mine.ID || last != rows[0].privacyKey {
+		t.Fatalf("read %d rows to %+v, found %v: %v", seen, last, rows, err)
+	}
+	user := "team:bob"
+	plan := e.planOf(t, e.bob, privacyRowsSQL(colMemories, true, false), e.bobS.WorkspaceID, e.bobS.ProjectID, q.Phrase.quoted, user, nil, "", "", "", 10, colMemories, false)
+	if readsManyRows(plan) {
+		t.Fatalf("the search reads other rows:\n%s", plan)
+	}
+	plan = e.planOf(t, e.bob, privacyImpactRecordsSQL, e.bobS.WorkspaceID, e.bobS.ProjectID, user, "", []string{"nowhere"}, []string{"no-trace"}, []string{}, privacyCitingStores, 1000)
+	if readsManyRows(plan) {
+		t.Fatalf("a deletion reads the audit log:\n%s", plan)
+	}
+}
+
+// slowRows is a database on which more than a few rows take too long.
+type slowRows struct {
+	*Postgres
+	fast  int
+	asked []int
+}
+
+func (r *slowRows) PrivacyRows(ctx context.Context, q privacyRowsQuery) ([]privacyRow, privacyKey, int, error) {
+	if r.asked = append(r.asked, q.Limit); q.Within > 0 && q.Limit > r.fast {
+		return nil, q.After, 0, errPrivacySlow
+	}
+	return r.Postgres.PrivacyRows(ctx, q)
+}
+
+func TestPostgresPersonalDataSearchGetsOnWithSlowRows(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	for range 25 {
+		e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "Hollis Marrow likes tea"})
+	}
+	slow := &slowRows{Postgres: e.app, fast: 10}
+	svc := &Service{Repo: slow, Auth: e.svc.Auth}
+	found := 0
+	for cursor, answers := "", 0; answers == 0 || cursor != ""; answers++ {
+		out, err := svc.searchPersonalData(ContextWithPostgresToken(testCtx, e.owner), e.owner, PrivacySearchInput{Scope: own, Query: personalName, Cursor: cursor}, time.Time{})
+		if err != nil || answers > 500 {
+			t.Fatalf("answer %d: %v", answers, err)
+		}
+		found += len(out.Items)
+		cursor = out.Next
+	}
+	if found != 25 {
+		t.Fatalf("found %d of 25", found)
+	}
+	if n := len(slow.asked); n > 3*len(privacyStores)+25 { // the cursor remembers how many rows are fast
+		t.Fatalf("%d statements", n)
+	}
+
+	// The database ends a statement in time.
+	tx, err := e.admin.pool.Begin(testCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(testCtx) }()
+	if _, err := tx.Exec(testCtx, `LOCK TABLE memory_records IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	q := privacyRowsQuery{Store: colMemories, Space: own, Phrase: mustPhrase(t, personalName), Limit: 10, Within: 50 * time.Millisecond}
+	if _, _, _, err := e.admin.PrivacyRows(testCtx, q); !errors.Is(err, errPrivacySlow) {
+		t.Fatalf("a statement without end = %v", err)
+	}
+}
+
+// The person sees what a record says before they erase it: the words around the phrase, not a secret or a restricted text.
+func TestPostgresPersonalDataSearchShowsPassages(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	want := map[string]PrivacyFinding{}
+	add := func(text, sensitivity string, partial bool, passage string) {
+		r := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: text, Sensitivity: sensitivity})
+		want[r.ID] = PrivacyFinding{Partial: partial, Passage: passage}
+	}
+	add("Marie  signs\nthe annual plan", "", false, "Marie signs the annual plan")
+	add("Mariella signs it", "", true, "Mariella signs it")
+	add("Marie is ill", "restricted", false, "")
+	e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "Nobody signs"})
+	got := e.personalData(t, e.owner, own, "marie")
+	if len(got.Items) != len(want) {
+		t.Fatalf("found %+v", got.Items)
+	}
+	for _, it := range got.Items {
+		if w := want[it.ID]; it.Partial != w.Partial || it.Passage != w.Passage {
+			t.Errorf("%+v, want %+v", it, w)
+		}
+	}
+	e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "We cannot plan the channel"})
+	if got := e.personalData(t, e.owner, own, "Ann"); len(got.Items) != 0 {
+		t.Fatalf("Ann is found inside words: %+v", got.Items)
+	}
 }
