@@ -205,7 +205,7 @@ func TestTheGuidesReadOnlyRoleOpensTheApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := regexp.MustCompile(`memory-principal (--principal team:reader [^\\]+)\\\n +--actions '([^']+)'`).FindSubmatch(guide)
+	command := regexp.MustCompile(`memory-principal (--principal team:reader [^\\]+)\\\n +--actions '([^']+)'`).FindSubmatch(bytes.ReplaceAll(guide, []byte("\r\n"), []byte("\n"))) // a Windows checkout ends lines with CRLF
 	if command == nil {
 		t.Fatal("guide/sso.md does not show how to register the read-only role")
 	}
