@@ -203,7 +203,7 @@ func TestAnEndpointExtractorIsKeptOverRolePicksAndReportedAsReady(t *testing.T) 
 	t.Setenv("ARKISM_REVIEW_BASE_URL", "https://opencode.example/go/v1")
 	t.Setenv("ARKISM_REVIEW_PROTOCOL", "responses")
 	t.Setenv("ARKISM_REVIEW_API_KEY", "k")
-	st := ExtractorStatus()
+	st := ExtractorStatus(capGet)
 	if cli, _ := st.Get("cli"); cli != "api" {
 		t.Fatal(st)
 	}
@@ -215,7 +215,7 @@ func TestAnEndpointExtractorIsKeptOverRolePicksAndReportedAsReady(t *testing.T) 
 	keysKeep := host.KeysFile
 	t.Cleanup(func() { host.KeysFile = keysKeep })
 	host.KeysFile = filepath.Join(t.TempDir(), "keys.json")
-	if state, _ := ExtractorStatus().Get("state"); state != "not_configured" {
+	if state, _ := ExtractorStatus(capGet).Get("state"); state != "not_configured" {
 		t.Fatal(state)
 	}
 }
