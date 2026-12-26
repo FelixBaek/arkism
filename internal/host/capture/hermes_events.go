@@ -77,10 +77,7 @@ func hermesHook(stdin io.Reader, stdout, stderr io.Writer, send func(event host.
 		}
 		return 0
 	}
-	turn := hermesTurn{in: in, row: row, prompt: hermesPersonText(in.Extra.Prompt), stderr: stderr, send: send, began: time.Now()}
-	if turn.prompt != "" && hermesNotice(in.SessionID, hermesText(in.Extra.Prompt)) {
-		turn.prompt = ""
-	}
+	turn := hermesTurn{in: in, row: row, prompt: hermesTurnText(in), stderr: stderr, send: send, began: time.Now()}
 	switch in.Name {
 	case "pre_llm_call":
 		if answer := turn.begin(); answer != nil {
@@ -109,6 +106,15 @@ func hermesPersonText(content any) string {
 		text = strings.TrimSpace(said)
 	}
 	if hermesRuntimeRE.MatchString(text) {
+		return ""
+	}
+	return text
+}
+
+// hermesTurnText is what the person typed for this turn, "" when Hermes wrote the message.
+func hermesTurnText(in hermesEvent) string {
+	text := hermesPersonText(in.Extra.Prompt)
+	if text != "" && hermesNotice(in.SessionID, hermesText(in.Extra.Prompt)) {
 		return ""
 	}
 	return text
