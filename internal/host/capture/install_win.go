@@ -18,8 +18,8 @@ import (
 	"github.com/FelixBaek/arkism/internal/host"
 )
 
-// Install central memory into Codex, Claude and ZCode (and the skill hub into Gemini CLI and
-// Grok); preserve other settings. Written for Windows first; macOS and Linux use the same files
+// Install central memory into Codex, Claude, ZCode and Antigravity (and the skill hub into Gemini CLI
+// and Grok); preserve other settings. Written for Windows first; macOS and Linux use the same files
 // in their own places, and run the client directly where Windows needs a .cmd wrapper.
 
 const (
@@ -35,7 +35,7 @@ var instClient = map[bool]string{true: "arkism.exe", false: "arkism"}[runtime.GO
 const instUnixClient = "/.config/arkism/arkism"
 
 // instOldHooks name every handler this installer (or its Python predecessor) wrote.
-var instOldHooks = []string{"honcho-memory-router", "arkism_windows.py", "hook-codex.cmd", "arkism_capture.py", "arkism.exe", instUnixClient}
+var instOldHooks = []string{"honcho-memory-router", "arkism_windows.py", "hook-codex.cmd", instAgyWrapper, "arkism_capture.py", "arkism.exe", instUnixClient}
 
 var errInstTOML = valueErr("unsupported MCP TOML layout; configuration was not updated")
 
@@ -1097,11 +1097,14 @@ func instAgents(userRoot, roaming, local, client string) []instAgent {
 			}
 			return instGuide(s, at(".zcode", "AGENTS.md"), "arkism")
 		}},
-		{"gemini", isDir(at(instGemini)), func(s *instSaver) error {
+		{"gemini", host.GeminiCLIHere(userRoot), func(s *instSaver) error {
 			if err := instGeminiServer(s, at(instGemini, "settings.json"), client); err != nil {
 				return err
 			}
 			return instGuide(s, at(instGemini, "GEMINI.md"), "skill-router")
+		}},
+		{"antigravity", host.AntigravityHere(userRoot) || instHasCLI(userRoot, "ARKISM_AGY_BIN", "agy"), func(s *instSaver) error {
+			return instAntigravity(s, userRoot, client, runtime.GOOS == "windows")
 		}},
 		// Grok's own entry wins over the Claude entry it would otherwise borrow (as claude_code).
 		{"grok", isDir(at(".grok")), func(s *instSaver) error {
@@ -1259,8 +1262,10 @@ func instSetServer(s *instSaver, path, name string, entry host.Obj) (err error) 
 		args, _ := prior.(host.Obj).Get("args")
 		desired, _ := entry.Get("args")
 		if reflect.DeepEqual(args, desired) {
-			// A reconnect changes the executable location but keeps the user's own settings on the entry.
-			entry = instKeep(prior, instOursCommand, entry)
+			// A reconnect changes only the executable's location: the user's workspace, project and switches stay.
+			command, _ := entry.Get("command")
+			entry = append(host.Obj(nil), current...)
+			entry.Set("command", command)
 		}
 	}
 	servers.Set(name, entry)

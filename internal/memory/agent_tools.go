@@ -25,7 +25,7 @@ const (
 	agentToolsID  = "agent-tools"
 )
 
-var agentToolAgents = []string{"claude_code", "codex", "zcode", "gemini", "grok", "opencode", "cursor", "hermes"}
+var agentToolAgents = []string{"claude_code", "codex", "zcode", "gemini", "grok", "opencode", "cursor", "hermes", "antigravity"}
 var agentToolTransports = []string{"stdio", "http", "sse", "plugin"}
 
 type AgentToolEntry struct {

@@ -382,7 +382,7 @@ func postCapture(eventType, eventID, sid string, occurredAt any, claims []any, o
 	return asList(raw)
 }
 
-var captureOrigins = map[string]bool{"claude_code": true, "codex": true, "zcode": true, "gemini": true, "grok": true, "deepseek": true, "langgraph": true, "hermes": true}
+var captureOrigins = map[string]bool{"claude_code": true, "codex": true, "zcode": true, "gemini": true, "grok": true, "deepseek": true, "langgraph": true, "hermes": true, "antigravity": true}
 
 // queuedOrigin: a shared spool must retain the producer, independent of its next drainer.
 func queuedOrigin(job map[string]any) (string, error) {

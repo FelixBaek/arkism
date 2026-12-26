@@ -266,14 +266,14 @@ func TestServerListReportsTheFileAgents(t *testing.T) {
 	write(t, filepath.Join(home, ".grok/config.toml"), grokConfig+"\n[mcp_servers.off]\ncommand = \"x\"\nenabled = false\n")
 	others := fileAgentServers()
 	e := serverEntry("wake", asMap(others["gemini"]["wake"]), map[string]any{}, map[string]any{}, others)
-	if got := canon(t, objGet(e, "agents")); got != `{"claude_code":"off","codex":"off","cursor":"off","gemini":"on","grok":"on","hermes":"off","opencode":"off","zcode":"off"}` {
+	if got := canon(t, objGet(e, "agents")); got != `{"antigravity":"off","claude_code":"off","codex":"off","cursor":"off","gemini":"on","grok":"on","hermes":"off","opencode":"off","zcode":"off"}` {
 		t.Fatal(got)
 	}
 	if objGet(e, "target") != "wake-mcp x" || objGet(e, "transport") != "stdio" {
 		t.Fatal(e)
 	}
 	e = serverEntry("off", asMap(others["grok"]["off"]), map[string]any{}, map[string]any{}, others)
-	if got := canon(t, objGet(e, "agents")); got != `{"claude_code":"off","codex":"off","cursor":"off","gemini":"off","grok":"off","hermes":"off","opencode":"off","zcode":"off"}` {
+	if got := canon(t, objGet(e, "agents")); got != `{"antigravity":"off","claude_code":"off","codex":"off","cursor":"off","gemini":"off","grok":"off","hermes":"off","opencode":"off","zcode":"off"}` {
 		t.Fatal(got)
 	}
 }

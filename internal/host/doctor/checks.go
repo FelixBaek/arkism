@@ -163,11 +163,12 @@ func norm(s string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(s, `\\`, `\`), `\`, "/"))
 }
 
-// ours reports whether s names the installed client, the Windows Codex wrapper, a managed desktop's
+// ours reports whether s names the installed client, a Windows hook wrapper, a managed desktop's
 // MCP client (its MCP settings name that one; its hooks still name the installed one), or a server's client.
+// Antigravity's wrapper can be named from the folder of its hooks.
 func (e *env) ours(s string) bool {
 	s = norm(s)
-	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), e.managedClient, e.serverClient} {
+	for _, m := range []string{e.client(), filepath.Join(e.folder(), "hook-codex.cmd"), "/.config/arkism/hook-antigravity.cmd", e.managedClient, e.serverClient} {
 		if m != "" && strings.Contains(s, norm(m)) {
 			return true
 		}
@@ -223,6 +224,22 @@ func (e *env) hookEvents(path string, events []string, keys ...string) ([]string
 	return missing, nil
 }
 
+// namedHooks are the events for which none of Antigravity's named hooks starts the client. One the person switched
+// off is still connected.
+func (e *env) namedHooks(path string, events ...string) (missing []string) {
+	hooks, _ := readJSON(path) // one that cannot be read is named on its own
+	for _, ev := range events {
+		found := false
+		for name := range hooks {
+			found = found || e.mentions(child(hooks, name, ev))
+		}
+		if !found {
+			missing = append(missing, ev)
+		}
+	}
+	return missing
+}
+
 // jsonServer reports whether obj[keys...] is a server entry that runs the client.
 func (e *env) jsonServer(path string, keys ...string) bool {
 	obj, err := readJSON(path)
@@ -267,7 +284,7 @@ func (e *env) yamlServer(path, name string) bool {
 // anyNamesClient reports whether any settings file the checks read for this agent names the client.
 func (e *env) anyNamesClient(dir string) bool {
 	paths := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, "hooks.json"), filepath.Join(dir, "config.toml"),
-		filepath.Join(dir, "config.yaml"), filepath.Join(dir, "cli", "config.json")}
+		filepath.Join(dir, "config.yaml"), filepath.Join(dir, "cli", "config.json"), filepath.Join(dir, "mcp_config.json")}
 	if filepath.Base(dir) == ".claude" {
 		paths = append(paths, dir+".json")
 	}
@@ -300,12 +317,16 @@ func (e *env) checkAgents() []Check {
 		probe     func() []string // what is missing
 	}
 	const hooksAndMCP, onlyMCP = "훅·MCP 연결됨", "MCP 연결됨(훅 없음)"
-	hooksProblem := func(file, label string, events []string, keys ...string) []string {
-		missing, _ := e.hookEvents(file, events, keys...)
+	agy := filepath.Join(h, ".gemini", "config")
+	noHooks := func(label string, missing []string) []string {
 		if len(missing) > 0 {
 			return []string{label + " 훅 없음(" + strings.Join(missing, ",") + ")"}
 		}
 		return nil
+	}
+	hooksProblem := func(file, label string, events []string, keys ...string) []string {
+		missing, _ := e.hookEvents(file, events, keys...)
+		return noHooks(label, missing)
 	}
 	agents := []agent{
 		{"claude", filepath.Join(h, ".claude"), hooksAndMCP, []string{filepath.Join(h, ".claude", "settings.json"), filepath.Join(h, ".claude.json")}, func() (p []string) {
@@ -336,6 +357,13 @@ func (e *env) checkAgents() []Check {
 			}
 			return p
 		}},
+		{"antigravity", agy, hooksAndMCP, []string{filepath.Join(agy, "hooks.json"), filepath.Join(agy, "mcp_config.json")}, func() (p []string) {
+			p = noHooks("hooks.json", e.namedHooks(filepath.Join(agy, "hooks.json"), "SessionStart", "PreInvocation"))
+			if !e.jsonServer(filepath.Join(agy, "mcp_config.json"), "mcpServers", "skill-router") {
+				p = append(p, "mcp_config.json MCP(skill-router) 없음")
+			}
+			return p
+		}},
 		{"grok", filepath.Join(h, ".grok"), onlyMCP, nil, func() (p []string) {
 			if !e.tomlServer(filepath.Join(h, ".grok", "config.toml")) {
 				p = append(p, "config.toml [mcp_servers.skill-router] 없음")
@@ -351,7 +379,7 @@ func (e *env) checkAgents() []Check {
 	}
 	var out []Check
 	for _, a := range agents {
-		if !isDir(a.dir) {
+		if !agentHere(h, a.name, a.dir) {
 			continue
 		}
 		id := "agent." + a.name
@@ -376,6 +404,17 @@ func (e *env) checkAgents() []Check {
 			Fix: "Claude Code나 Codex를 설치한 뒤 arkism doctor --fix"})
 	}
 	return out
+}
+
+// agentHere reports whether the agent is on this computer. Gemini CLI and Antigravity share ~/.gemini.
+func agentHere(home, name, dir string) bool {
+	switch name {
+	case "gemini":
+		return host.GeminiCLIHere(home)
+	case "antigravity":
+		return host.AntigravityHere(home)
+	}
+	return isDir(dir)
 }
 
 // ---- 3. model CLIs ----

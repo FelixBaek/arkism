@@ -2,8 +2,8 @@ package skills
 
 import "github.com/FelixBaek/arkism/internal/host"
 
-// OpenCode and Cursor keep their MCP servers in a JSON file like Gemini CLI and ZCode do, and Hermes
-// Agent in its config.yaml, so they are file-edited agents too (mcpFileAgents). Here: the two JSON
+// OpenCode, Cursor and Antigravity keep their MCP servers in a JSON file like Gemini CLI and ZCode do, and
+// Hermes Agent in its config.yaml, so they are file-edited agents too (mcpFileAgents). Here: the three JSON
 // entry formats, and their ids on the lists that name the agents the skill router and the on/off
 // switches know.
 
@@ -13,7 +13,7 @@ func init() {
 			switches[a.id] = a.switchMCP
 		}
 	}
-	for _, id := range []string{"opencode", "cursor", "hermes"} {
+	for _, id := range []string{"opencode", "cursor", "hermes", "antigravity"} {
 		if !containsStr(routerRuntimes, id) {
 			routerRuntimes = append(routerRuntimes, id)
 		}
@@ -84,6 +84,28 @@ func toCursor(d map[string]any) host.Obj {
 		return o
 	}
 	o := host.Obj{{Key: "url", Value: d["url"]}}
+	setIf(&o, d, "headers")
+	return o
+}
+
+// Antigravity (~/.gemini/config/mcp_config.json, "mcpServers"): {"command", "args", "env", "cwd"} or
+// {"serverUrl", "headers"} for a remote server ("url" is read too); "disabled": true switches one off.
+func fromAntigravity(g map[string]any) map[string]any {
+	d := copyExcept(g, "serverUrl", "disabled", "type")
+	d["type"], d["_enabled"] = "stdio", !truthy(g["disabled"])
+	if url := firstOr(g["serverUrl"], g["url"]); !truthy(g["command"]) && truthy(url) {
+		d["type"], d["url"] = "http", url
+	}
+	return d
+}
+
+func toAntigravity(d map[string]any) host.Obj {
+	if isStdio(d) {
+		o := host.Obj{{Key: "command", Value: d["command"]}}
+		setIf(&o, d, "args", "env", "cwd")
+		return o
+	}
+	o := host.Obj{{Key: "serverUrl", Value: d["url"]}}
 	setIf(&o, d, "headers")
 	return o
 }

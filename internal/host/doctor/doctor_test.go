@@ -576,6 +576,57 @@ func TestManagedMCPClientCountsAsConnected(t *testing.T) {
 	}
 }
 
+// Antigravity keeps its connection beside Gemini CLI's, and each is asked for only where it is installed.
+func TestAntigravityIsConnectedByNamedHooks(t *testing.T) {
+	f := healthy(t, http.StatusOK)
+	config := filepath.Join(f.home, ".gemini", "config")
+	hooks, servers := filepath.Join(config, "hooks.json"), filepath.Join(config, "mcp_config.json")
+	if err := os.MkdirAll(filepath.Join(f.home, ".gemini", "antigravity-cli"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	status := func() Check {
+		t.Helper()
+		_, r, raw := f.run()
+		if strings.Contains(raw, "agent.gemini") {
+			t.Fatal("Gemini CLI is not here", raw)
+		}
+		return find(t, r, "agent.antigravity")
+	}
+	write(t, servers, "", 0o600) // as Antigravity's first start leaves it
+	if c := status(); c.Status != Fail || !strings.Contains(c.Message, "SessionStart,PreInvocation") || !strings.Contains(c.Message, "mcp_config.json MCP") {
+		t.Fatalf("not connected: %+v", c)
+	}
+	connect := func(command string, more string) {
+		handler := jsonText(t, []any{map[string]any{"type": "command", "command": command}})
+		write(t, hooks, `{"lint": {"PostToolUse": []}, "arkism": {`+more+`"SessionStart": `+handler+`, "PreInvocation": `+handler+`}}`, 0o600)
+		write(t, servers, jsonText(t, map[string]any{"mcpServers": map[string]any{"skill-router": map[string]any{"command": f.env.client()}}}), 0o600)
+	}
+	for _, command := range []string{`"` + f.env.client() + `" windows hook antigravity`, `C:\Users\x\.config\arkism\hook-antigravity.cmd`,
+		`..\..\.config\arkism\hook-antigravity.cmd`} {
+		connect(command, "")
+		if c := status(); c.Status != OK {
+			t.Fatalf("%s: %+v", command, c)
+		}
+	}
+	connect(`"`+f.env.client()+`" windows hook antigravity`, `"enabled": false, `)
+	if c := status(); c.Status != OK {
+		t.Fatalf("switched off by the person: %+v", c)
+	}
+	connect("/usr/bin/other hook", "")
+	if c := status(); c.Status != Fail {
+		t.Fatalf("a hook of another program: %+v", c)
+	}
+	write(t, hooks, `{"arkism": `, 0o600)
+	if c := status(); c.Status != Fail || !strings.Contains(c.Fix, "hooks.json의 JSON 문법") {
+		t.Fatalf("broken file: %+v", c)
+	}
+	// Gemini CLI installed as well: two agents, two rows.
+	write(t, filepath.Join(f.home, ".gemini", "settings.json"), `{}`, 0o600)
+	if _, r, _ := f.run(); find(t, r, "agent.gemini").Status != Fail || find(t, r, "agent.antigravity").Status != Fail {
+		t.Fatalf("%+v", r.Checks)
+	}
+}
+
 // On a server install the hooks and MCP entries run the server's client and the queues live in the
 // state folder: that is connected, not broken, and --fix must not install a PC client over it.
 func TestServerInstallIsConnected(t *testing.T) {

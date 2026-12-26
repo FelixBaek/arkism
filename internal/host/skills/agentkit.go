@@ -21,7 +21,7 @@ import (
 const kitManifest = "arkism-mcp.json" // {"name", "command", "args", "env", "description"}
 
 // kitMCPAgents are the agents whose MCP config Arkism writes (the 연결 › MCP switches).
-var kitMCPAgents = []string{"claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes"}
+var kitMCPAgents = []string{"claude_code", "codex", "gemini", "zcode", "grok", "opencode", "cursor", "hermes", "antigravity"}
 
 // kitHookFiles: the agents that take plugin hooks, and the file holding them.
 var kitHookFiles = []struct{ agent, file string }{{"claude_code", ".claude/settings.json"}, {"codex", ".codex/hooks.json"}}
@@ -124,7 +124,7 @@ func kitPlugins() []kitPlugin {
 func kitAgents() []string {
 	var out []string
 	for _, a := range knownAgents {
-		if containsStr(kitMCPAgents, a.id) && isDir(expand(a.home)) && !host.AgentOff(a.id) {
+		if containsStr(kitMCPAgents, a.id) && a.here() && !host.AgentOff(a.id) {
 			out = append(out, a.id)
 		}
 	}
