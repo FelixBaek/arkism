@@ -836,9 +836,7 @@ func validAgentToolSwitch(in AgentToolSwitch) error {
 	case "agent": // add (enabled) or remove an agent; Name is its display name
 		return validAgentSwitch(in)
 	case "mcp_remove": // forget a server that is off for every agent: the settings the host keeps to switch it on again
-		if in.Agent != "shared" || in.Enabled || !validRunLabel(in.Name, 128) || switchHasExtras(in) {
-			return invalidf("mcp_remove: agent is shared, enabled is false, name is the server's; it takes nothing else")
-		}
+		return validMCPRemoveSwitch(in)
 	case "mcp_add": // a new MCP server for one agent: a program to run, or an https address; no keys or headers
 		return validMCPAddSwitch(in)
 	case "skill_update", "skill_check": // update: pull one skill repository forward (git pull --ff-only); check: ask its upstream again now. Name is the repository folder
@@ -886,6 +884,13 @@ func skillInstallExtras(in AgentToolSwitch) bool {
 // switchHasExtras reports fields only agent, mcp_add and skill_install switches carry.
 func switchHasExtras(in AgentToolSwitch) bool {
 	return in.SkillsDir != "" || in.ChatsDir != "" || len(in.Command) > 0 || in.URL != ""
+}
+
+func validMCPRemoveSwitch(in AgentToolSwitch) error {
+	if in.Agent != "shared" || in.Enabled || !validRunLabel(in.Name, 128) || switchHasExtras(in) {
+		return invalidf("mcp_remove: agent is shared, enabled is false, name is the server's; it takes nothing else")
+	}
+	return nil
 }
 
 func validMCPAddSwitch(in AgentToolSwitch) error {
