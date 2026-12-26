@@ -215,3 +215,39 @@ func TestPostgresCorrectionStaysWithItsMemory(t *testing.T) {
 	}
 	e.want(t, 200, e.owner, "GET", "/v1/memory_candidates/"+capture("a new statement", nil)+"?"+userScopeQuery(own), nil)
 }
+
+// The app reads these lists again every few seconds. Each time is one entry in the record of accesses, at the level the
+// person asked for; the levels that everybody shares would otherwise fill with everybody's.
+func TestPostgresLevelListsAreRecordedOnce(t *testing.T) {
+	e, own, _, waiting := recordLevelsEnv(t)
+	for _, text := range []string{"shared one", "own one", "agent one"} {
+		r := waiting[text]
+		e.want(t, 200, e.owner, "POST", "/v1/memory_candidates/"+r.ID+"/review", CandidateReviewInput{Scope: r.Scope, ExpectedRevision: r.Revision, Action: "approve"})
+	}
+	recorded := func(kind string) map[Scope]int {
+		out := map[Scope]int{}
+		for _, r := range pgCollection(t, e.admin, "audit_events") {
+			if r.Kind == kind {
+				out[r.Scope]++
+			}
+		}
+		return out
+	}
+	query := CatalogQueryInput{Scope: own, Levels: true, Limit: 50}
+	for _, list := range []struct {
+		kind, method, path string
+		in                 any
+	}{
+		{"review:list", "GET", "/v1/memory_candidates?" + userScopeQuery(own) + "&levels=true", nil},
+		{"review:list", "POST", "/v1/memory_candidates/query", query},
+		{"read:memory_list", "POST", "/v1/memories/query", query},
+		{"read:memory_usage", "GET", "/v1/memory_usage?" + userScopeQuery(own) + "&levels=true", nil},
+	} {
+		want := recorded(list.kind)
+		e.want(t, 200, e.owner, list.method, list.path, list.in)
+		want[own]++
+		if got := recorded(list.kind); !maps.Equal(got, want) {
+			t.Errorf("%s %s is recorded at %v, want %v", list.method, list.path, got, want)
+		}
+	}
+}

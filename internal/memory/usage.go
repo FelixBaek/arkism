@@ -222,9 +222,7 @@ func (s *Service) MemoryUsageSummary(ctx context.Context, token string, scope Sc
 		}
 		out.Items = append(out.Items, r)
 	}
-	if e = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		return audit(ctx, tx, scope, who.PrincipalID, "read:memory_usage", "")
-	}); e != nil {
+	if e = s.auditList(ctx, scope, who.PrincipalID, "read:memory_usage"); e != nil {
 		return UsageSummaryPage{}, e
 	}
 	return out, nil
@@ -232,11 +230,15 @@ func (s *Service) MemoryUsageSummary(ctx context.Context, token string, scope Sc
 
 // MemoryUsageLevels is MemoryUsageSummary over every level whose active memories a person's lists show together.
 func (s *Service) MemoryUsageLevels(ctx context.Context, token string, scope Scope) (UsageSummaryPage, error) {
-	if _, e := s.authorize(ctx, token, "read:usage", scope, "", ""); e != nil {
+	who, e := s.authorize(ctx, token, "read:usage", scope, "", "")
+	if e != nil {
 		return UsageSummaryPage{}, e
 	}
 	levels, e := s.personLevels(ctx, scope, colMemories, statusActive)
 	if e != nil {
+		return UsageSummaryPage{}, e
+	}
+	if ctx, e = s.auditLevels(ctx, scope, who.PrincipalID, "read:memory_usage"); e != nil {
 		return UsageSummaryPage{}, e
 	}
 	return s.memoryUsageLevels(ctx, token, scope, levels)

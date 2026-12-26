@@ -160,6 +160,31 @@ func pageLevels(scope Scope, levels []Scope, limit int, cursor, binding string, 
 	}
 	next := func(level Scope, after string) string {
 		return base64.RawURLEncoding.EncodeToString([]byte(structuredText(levelCursor{level.UserID, level.AgentID, after, binding})))
+type levelsAuditedKey struct{}
+
+// auditLevels writes the one audit row of a list over several levels, at the scope that was asked for. The reads of the
+// single levels then write none (auditListRead): the app repeats these lists every few seconds, and the shared level
+// would gain a row for each person every time.
+func (s *Service) auditLevels(ctx context.Context, scope Scope, actor, action string) (context.Context, error) {
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return audit(ctx, tx, scope, actor, action, "") })
+	return context.WithValue(ctx, levelsAuditedKey{}, true), err
+}
+
+func auditListRead(ctx context.Context, tx Tx, scope Scope, actor, action string) error {
+	if ctx.Value(levelsAuditedKey{}) != nil {
+		return nil
+	}
+	return audit(ctx, tx, scope, actor, action, "")
+}
+
+// auditList is auditListRead for a list that needs no other transaction.
+func (s *Service) auditList(ctx context.Context, scope Scope, actor, action string) error {
+	if ctx.Value(levelsAuditedKey{}) != nil {
+		return nil
+	}
+	return s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error { return audit(ctx, tx, scope, actor, action, "") })
+}
+
 	}
 	from, order := scope, personLevelOrder(scope)
 	from.UserID, from.AgentID = at.UserID, at.AgentID

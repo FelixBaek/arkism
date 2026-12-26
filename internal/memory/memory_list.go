@@ -259,7 +259,7 @@ func (s *Service) ListMemories(ctx context.Context, token string, in MemoryListI
 				return e
 			}
 		}
-		return audit(ctx, tx, in.Scope, actor.PrincipalID, "read:memory_list", "")
+		return auditListRead(ctx, tx, in.Scope, actor.PrincipalID, "read:memory_list")
 	})
 	if e != nil {
 		return MemoryPage{}, e
@@ -403,7 +403,7 @@ func listReadLocked(ctx context.Context, tx Tx, locker readLocker, in MemoryList
 	if e = listLockSources(ctx, tx, locker, in.Scope, rows); e != nil {
 		return e
 	}
-	return audit(ctx, tx, in.Scope, actor, "read:memory_list", "")
+	return auditListRead(ctx, tx, in.Scope, actor, "read:memory_list")
 }
 
 func memoryListTagMatch(r Record, in MemoryListInput) bool {
