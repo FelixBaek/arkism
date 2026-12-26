@@ -22,7 +22,7 @@ func fakeAgy(t *testing.T) (exe string, answers func(result, exit string)) {
 	}
 	exe = filepath.Join(t.TempDir(), "agy")
 	if err := os.WriteFile(exe, []byte(`#!/bin/sh
-case $1 in --version) echo 1.6.4; exit 0 ;; login) [ ! -e "$0.out" ]; exit $? ;; conversations|models) exit 0 ;; esac
+case $1 in --version) echo 1.6.4; exit 0 ;; login) [ ! -e "$0.out" ]; exit $? ;; conversations|models|usage) exit 0 ;; esac
 IFS= read -r in; printf '%s\n' "$*" >> "$0.argv"; printf '%s\n' "$in" > "$0.in"
 IFS= read -r result < "$0.result"; read -r code < "$0.exit"
 printf '{"event":"result","result":%s}\n' "$result"; exit "$code"

@@ -121,7 +121,8 @@ var freshModels atomic.Bool
 
 // refreshModels asks every provider for its current models now; the lists land in the caches the next report reads.
 func refreshModels() error {
-	_ = os.Remove(stateFile(agyUsageFile)) // the button reads the limits again too
+	_ = os.Remove(stateFile(agyUsageFile)) // the button reads the limits again too, and a sign-in made a moment ago
+	host.AskAgySignInAgain()
 	freshModels.Store(true)
 	defer freshModels.Store(false)
 	_, err := inventory("", nil, true)

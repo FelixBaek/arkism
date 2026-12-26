@@ -91,6 +91,10 @@ func TestAntigravityAccountRowShowsWhatIsLeft(t *testing.T) {
 	if r := row(); field(r, "status") != "missing" || field(r, "quotas") != nil || asked() != before {
 		t.Fatal("asked signed out", r)
 	}
+	os.Remove(exe + ".out") // the person signs in and presses the button
+	if err := refreshModels(); err != nil || field(row(), "status") != "connected" {
+		t.Fatal("the button did not see the sign-in", err)
+	}
 }
 
 func TestKeptQuotaAsksOnlyWhenOld(t *testing.T) {
