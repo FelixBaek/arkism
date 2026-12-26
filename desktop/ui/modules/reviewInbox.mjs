@@ -31,7 +31,7 @@ export function createReviewInbox(deps) {
   const picks = new Map();   // candidate id → where it is used and when it happened, as picked so far
   const named = new Map();   // change proposal id → the record it names, {title, text} (undefined: loading, null: failed)
 
-  let held = null, owed = "";    // the new memory thrown away last, not sent yet · a failure to tell once its 되돌리기 is over
+  let held = null;               // the new memory thrown away last, not sent yet
   const dropping = new Set();    // thrown away here, not yet answered by the server: its own total still counts them
   const missed = new Map();      // id → why its 버리기 did not go through
 
@@ -56,14 +56,14 @@ export function createReviewInbox(deps) {
   const who = () => JSON.stringify([deps.state.server, deps.state.scope, deps.state.token]);
   function mine() {
     if (who() === owner) return;
-    owner = who(); over(); lead = wanted = owed = ""; order = [];
+    owner = who(); over(); lead = wanted = ""; order = [];
     for (const kept of [editing, gone, old, extra, folds, asking, picks, named, dropping, missed]) kept.clear();
   }
 
   // Another screen asks for one item (its id, or the record itself): its tab opens and its card comes first.
   // One the loaded page does not hold is read on its own.
   function open(kind = "", item = "") {
-    mine(); over();
+    mine();
     const id = item?.id || item || "", d = deps.state.data;
     picked = kind; lead = wanted = id; shown = PAGE; if (id) pause();
     if (item?.id) extra.set(id, item);
@@ -106,46 +106,50 @@ export function createReviewInbox(deps) {
     return () => { if (here) focusCard(cardOf(id) || drawn()[Math.min(at, drawn().length - 1)]); };
   }
 
-  // 버리기 of a new memory: the card leaves at once, and the server is told when the 되돌리기 in the message is gone: after a while,
-  // with the next decision, on another screen, account or server, or when the page closes. Sent once; a refused one comes back.
+  // 버리기 of a new memory: the card leaves at once, and the server is told when its 되돌리기 is gone: after a while, by ×, with the
+  // next decision, on another screen, account or server, or when the page is hidden or closes. Sent once; a refused one comes back.
+  // It has a line of its own (#undo) above the other messages, so none of them, such as the answer to an earlier card, ends it.
   function discard(c) {
-    over(); missed.delete(c.id);
+    over(); deps.notice(""); missed.delete(c.id);
     const next = nextTo(c.id), rec = { id: c.id, owner, send: deps.dropper(c, DROPPED), timer: 0 };
     held = rec; gone.add(c.id); dropping.add(c.id);
     redraw();
-    deps.notice("버렸어요.", ["되돌리기", () => takeBack(rec)], () => void finish(rec));
-    undoButton()?.setAttribute("aria-keyshortcuts", "Control+Z Meta+Z");
+    undoLine("버렸어요.", ["되돌리기", takeBack], over);
+    undoButton().setAttribute("aria-keyshortcuts", "Control+Z Meta+Z");
     wait(rec, UNDO); next();
   }
-  const undoButton = () => document.querySelector("#notice .btn");
-  // Someone who has the pointer or the focus on the message is about to press it: it stays until they leave it.
+  const undoLine = (...line) => deps.messageLine(document.querySelector("#undo"), ...line);
+  const undoButton = () => document.querySelector("#undo .btn");
+  // Someone who has the pointer or the focus on the line is about to press it: it stays until they leave it.
   function wait(rec, ms) {
     rec.timer = setTimeout(() => {
-      const n = document.querySelector("#notice");
-      if (n.contains(document.activeElement) || n.matches(":hover")) { wait(rec, 1000); return; }
-      tellOwed();
+      const n = document.querySelector("#undo");
+      if (n.contains(document.activeElement) || n.matches(":hover")) wait(rec, 1000); else over();
     }, ms);
   }
-  const tellOwed = () => { const text = owed; owed = ""; deps.notice(text); };
-  function takeBack(rec) {
-    if (held !== rec) return;
-    held = null; clearTimeout(rec.timer); dropping.delete(rec.id); gone.delete(rec.id);
+  // Closes the line; answers the memory it was about, if one is still held.
+  function letGo() {
+    const rec = held;
+    if (rec) { held = null; clearTimeout(rec.timer); undoLine(""); }
+    return rec;
+  }
+  function takeBack() {
+    const rec = letGo();
+    if (!rec) return;
+    dropping.delete(rec.id); gone.delete(rec.id);
     picked = "new"; redraw();
     const card = cardOf(rec.id); if (card) toCard(card);
-    if (owed) tellOwed();
   }
   // Ends the 되돌리기 that is still open, if any.
-  function over() { const rec = held; if (rec) { deps.notice(""); void finish(rec); } }
+  function over() { const rec = letGo(); if (rec) void finish(rec); }
   async function finish(rec) {
-    if (held !== rec) return;
-    held = null; clearTimeout(rec.timer);
     const { id } = rec, why = await rec.send(), here = rec.owner === who();
     dropping.delete(id);
     if (why) gone.delete(id); else forget(id);
     if (!here) return; // another account is open by now: this is no news of its own, and the memory still waits where it was
     if (!why) { deps.settled(1); deps.refresh(); return; } // what is on screen already shows it gone
     missed.set(id, why);
-    if (held) owed = why; else deps.notice(why); // the message on screen still has its 되돌리기
+    deps.notice(why);
     if (extra.has(id)) await reread(id);
     if (deps.state.view === "todo") { redraw(); await deps.reload(); } else deps.render(false);
   }

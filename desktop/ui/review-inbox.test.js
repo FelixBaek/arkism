@@ -71,7 +71,8 @@ const press = async (root, label, ms = 60) => { later(); const b = btn(root, lab
 const chips = () => [...app.$$(".rv-chip")].map(text);
 const tab = async (label) => { [...app.$$(".rv-chip")].find((c) => text(c).startsWith(label)).click(); await app.settle(30); };
 const notice = () => text(app.$("#notice"));
-const undo = () => btn(app.$("#notice"), "되돌리기");
+const dropped = () => text(app.$("#undo")); // the line of 버리기 with its 되돌리기, apart from the other messages
+const undo = () => btn(app.$("#undo"), "되돌리기");
 const over = () => app.settle(6100); // the time of 되돌리기 after 버리기 runs out
 const posted = (path) => app.apiCalls.filter(([m, p]) => m === "POST" && p === path).map(([, , b]) => JSON.parse(String(b)));
 const last = (path) => posted(path).at(-1);
@@ -178,18 +179,18 @@ test("버리기 is one press that can be taken back for a while; only then is th
   const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => posted(review(id)).length, count = () => [chips()[0], text(app.$('.nav-item[data-menu="home"] .nav-count'))];
   const off = ["n1", "n2", "n3"].map((id) => takes("candidates", "POST", review(id)));
   btn(card("n1"), "버리기").focus(); await press(card("n1"), "버리기");
-  assert.match(notice(), /^버렸어요\./); assert.ok(undo());
+  assert.match(dropped(), /^버렸어요\./); assert.ok(undo()); assert.equal(app.$("#undo").hidden, false);
   assert.deepEqual(ids(), ["n2", "n3"]); assert.equal(focused(), card("n2")); assert.deepEqual(count(), ["새 기억2", "2"]);
   await refresh(); await app.settle(3000); // the server still has it, and it stays away all the same
   assert.deepEqual([ids(), count(), sent("n1")], [["n2", "n3"], ["새 기억2", "2"], 0]);
   undo().click(); await app.settle(60);
-  assert.deepEqual([ids(), count(), notice()], [["n1", "n2", "n3"], ["새 기억3", "3"], ""]);
+  assert.deepEqual([ids(), count(), dropped()], [["n1", "n2", "n3"], ["새 기억3", "3"], ""]);
   assert.equal(focused(), card("n1"), "back where it was, with the focus");
   await over(); await over();
   assert.equal(sent("n1"), 0, "taken back is not sent at all");
   // left alone: sent when the time is over
   await press(card("n1"), "버리기"); await over();
-  assert.equal(notice(), ""); assert.equal(sent("n1"), 1);
+  assert.equal(app.$("#undo").hidden, true); assert.equal(sent("n1"), 1);
   assert.deepEqual([last(review("n1")).action, last(review("n1")).reason, last(review("n1")).expected_revision], ["reject", "Arkism 앱 검토에서 버림", 4]);
   assert.deepEqual([ids(), count()], [["n2", "n3"], ["새 기억2", "2"]]);
   await over(); assert.equal(sent("n1"), 1);
@@ -197,7 +198,7 @@ test("버리기 is one press that can be taken back for a while; only then is th
   await press(card("n2"), "버리기"); assert.equal(sent("n2"), 0);
   await press(card("n3"), "버리기"); assert.deepEqual([sent("n2"), sent("n3")], [1, 0]);
   assert.equal(cards().length, 0); assert.ok(undo(), "of the last one");
-  app.$("#notice .notice-close").click(); await app.settle(60); assert.equal(sent("n3"), 1);
+  app.$("#undo .notice-close").click(); await app.settle(60); assert.equal(sent("n3"), 1);
   await over(); assert.deepEqual([sent("n1"), sent("n2"), sent("n3")], [1, 1, 1]);
   for (const o of off) o();
 });
@@ -217,7 +218,7 @@ test("되돌리기 waits for whoever is on it, answers to Ctrl+Z, and is over wh
   await press(card("o3"), "고치기"); await press(card("o2"), "버리기"); card("o3").querySelector("textarea").focus();
   assert.ok(key(), "in a text box it belongs to the text"); assert.ok(!card("o2"));
   // another screen
-  home.go("skills"); await app.settle(80); assert.equal(sent("o2"), 1); assert.equal(notice(), "");
+  home.go("skills"); await app.settle(80); assert.equal(sent("o2"), 1); assert.equal(dropped(), "");
   home.go("todo"); await app.settle(120);
   // the page is hidden or closed
   await press(card("o4"), "버리기"); app.dom.fire(app.window, "pagehide"); await app.dom.flush(10); assert.equal(sent("o4"), 1);
@@ -236,11 +237,11 @@ test("a 버리기 that does not go through brings the memory back with the reaso
   assert.match(notice(), /처리하지 못했어요 \(/); assert.deepEqual(ids(), ["p1", "p2", "p3"]); assert.equal(chips()[0], "새 기억3");
   assert.match(text(card("p1").querySelector(".rv-warn")), /처리하지 못했어요 \(/);
   assert.equal(posted(review("p1")).length, 1);
-  // refused while the next one is waiting: its 되돌리기 stays, the reason is told afterwards
+  // refused while the next one is waiting: the reason is told at once, and the 되돌리기 of the next one stays
   await press(card("p1"), "버리기"); await press(card("p2"), "버리기", 120);
-  assert.ok(undo()); assert.deepEqual(ids(), ["p1", "p3"]); assert.match(text(card("p1")), /처리하지 못했어요/);
+  assert.ok(undo()); assert.deepEqual(ids(), ["p1", "p3"]); assert.match(text(card("p1")), /처리하지 못했어요/); assert.match(notice(), /처리하지 못했어요/);
   undo().click(); await app.settle(60);
-  assert.match(notice(), /처리하지 못했어요/); assert.deepEqual(ids(), ["p1", "p2", "p3"]); assert.equal(posted(review("p2")).length, 0);
+  assert.deepEqual(ids(), ["p1", "p2", "p3"]); assert.equal(posted(review("p2")).length, 0);
   off();
   // no answer at all, and the person is on another screen by then: it is back when they return
   off = route("POST", review("p1"), () => { throw new Error("server_unreachable: connection closed"); });
@@ -255,6 +256,38 @@ test("a 버리기 that does not go through brings the memory back with the reaso
   assert.ok(!card("p1"));
 });
 
+test("the answer to an earlier card, another message or a refresh does not end the 되돌리기 of a later 버리기", async () => {
+  await show({ candidates: ["w1", "w2", "w3", "w4"].map((id) => cand(id)), conflicted: [clash("w5", "r1")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => posted(review(id)).length;
+  const slow = (id, answer) => { let free; const wait = new Promise((r) => { free = r; }); const off = route("POST", review(id), async () => { await wait; return answer(); }); return async () => { free(); await app.settle(150); off(); }; };
+  const off = takes("candidates", "POST", review("w2"));
+  const saved = slow("w1", () => { drop("candidates", "w1"); return ok({ id: "w1", revision: 2, status: "active" }); });
+  await press(card("w1"), "저장"); await press(card("w2"), "버리기"); await saved();
+  assert.match(notice(), /^기억으로 저장했어요\./); assert.ok(btn(app.$("#notice"), "저장 취소"));
+  assert.match(dropped(), /^버렸어요\./); assert.ok(undo()); assert.equal(sent("w2"), 0);
+  home.notice("다른 소식"); home.notice(""); await refresh(); home.go("todo"); await app.settle(120);
+  assert.ok(undo(), "the same screen opened again is no way out of it"); assert.equal(sent("w2"), 0);
+  undo().click(); await app.settle(60); assert.deepEqual(ids(), ["w2", "w3", "w4"]);
+  // an earlier decision that is refused, with a message of its own shape
+  const refused = slow("w3", () => fail(409, "revision_conflict"));
+  await press(card("w3"), "저장"); await press(card("w2"), "버리기"); await refused();
+  assert.match(notice(), /다른 곳에서 바뀌었어요/); assert.ok(undo()); assert.equal(sent("w2"), 0);
+  await over(); assert.equal(sent("w2"), 1); off();
+});
+
+test("the reason of a refused 버리기 is not told again after a later one of the same memory went through", async () => {
+  await show({ candidates: [cand("v1"), cand("v2")] });
+  const review = (id) => `/v1/memory_candidates/${id}/review`, two = takes("candidates", "POST", review("v2"));
+  let one = route("POST", review("v1"), () => fail(503, "dependency_unavailable"));
+  await press(card("v1"), "버리기"); await press(card("v2"), "버리기", 120); one();
+  app.$("#undo .notice-close").click(); await app.settle(120);
+  assert.match(notice(), /처리하지 못했어요/, "told, though the next one ended by ×"); assert.deepEqual(ids(), ["v1"]);
+  one = takes("candidates", "POST", review("v1"));
+  await press(card("v1"), "버리기"); assert.equal(notice(), "", "decided again: the old reason goes");
+  await over(); one(); two();
+  assert.deepEqual([notice(), dropped(), cards().length, posted(review("v1")).length], ["", "", 0, 2]);
+});
+
 test("버리기 goes to the server, account and space it was pressed in, or nowhere", async () => {
   await show({ candidates: [cand("z1"), cand("z2")] });
   const review = (id) => `/v1/memory_candidates/${id}/review`, sent = (id) => app.calls.filter(([cmd, a]) => cmd === "api" && a.path === review(id)).map(([, a]) => [a.token, JSON.parse(a.body).scope.project_id]);
@@ -263,7 +296,7 @@ test("버리기 goes to the server, account and space it was pressed in, or nowh
   home.state.token = "another"; home.state.scope = { ...scope, project_id: "elsewhere" }; // another account signs in; the app draws anew
   home.render(false); await app.settle(120);
   assert.deepEqual(sent("z1"), [[token, scope.project_id]]);
-  assert.equal(notice(), "", "its failure is no news of this account");
+  assert.deepEqual([notice(), dropped()], ["", ""], "its failure is no news of this account");
   home.state.token = token; home.state.scope = scope; await over();
   assert.equal(sent("z1").length, 1);
   await show({ candidates: [cand("z1"), cand("z2")] }); assert.deepEqual(ids(), ["z1", "z2"], "still waiting where it was");

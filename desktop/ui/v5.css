@@ -53,6 +53,8 @@
 /* 검토 scrolls as a whole: the message and its 되돌리기, which is there for a few seconds only, stay in sight beside any card */
 .app.home-mode .panel-main > .notice { position: sticky; z-index: 3; top: 8px; }
 @media (min-width: 761px) { body:has(> .window-bar:not([hidden])) .app.home-mode .panel-main > .notice { top: 36px; } } /* under the 창 버튼 */
+/* one of the two stays, or they would cover each other: 되돌리기, as long as it is there */
+.app.home-mode .panel-main > #undo:not([hidden]) ~ #notice { position: static; }
 
 /* ---------------------------------------------------------------- lists: no frame, a hairline between rows, the picked one in yellow */
 .app:is(.memory-mode, .skills-mode, .v4-connect) :is(.table, .v4s-list, .cn-list) { border: 0; border-radius: 0; background: none; }

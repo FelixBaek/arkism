@@ -569,11 +569,8 @@ export function startApp() {
   dialogKeys(document);
   (window.ArkismPopoutSetup ||= {}).dialogKeys = dialogKeys;
   // 알림 줄: 문구 하나와 닫기(×). 다른 화면으로 가도 지워진다.
-  // action: [label, run] adds one button to the message (되돌리기 right after a delete). over: called once when that button is gone
-  // unpressed, whether by ×, by the next message or by leaving the screen.
-  let noticeOver = null;
-  function notice(text, action, over = null) {
-    const ended = noticeOver; noticeOver = null; ended?.();
+  // action: [label, run] adds one button to the message (되돌리기 right after a delete).
+  function notice(text, action) {
     // An open window (dialog) covers the page, so its messages show inside that window instead.
     const doc = window.ArkismPopout?.current() || document; // the window the user is in: a popout's popup too
     const top = [...doc.querySelectorAll("dialog[open]")].pop();
@@ -583,6 +580,10 @@ export function startApp() {
       n.hidden = true;
       n = top.querySelector(":scope > .dlg-notice") || top.appendChild(el("output", "notice dlg-notice"));
     }
+    messageLine(n, text, action && [action[0], () => { notice(""); action[1](); }], () => notice(""));
+  }
+  // One message line, n: its text, its button and ×; hidden without a text.
+  function messageLine(n, text, action, onClose) {
     n.replaceChildren();
     n.classList.remove("st-notice");
     n.hidden = !text;
@@ -592,11 +593,10 @@ export function startApp() {
     close.type = "button";
     close.setAttribute("aria-label", "알림 닫기");
     close.append(icon("x"));
-    close.addEventListener("click", () => notice(""));
+    close.addEventListener("click", onClose);
     n.append(el("span", "", text));
-    if (action) n.append(button(action[0], "small", null, () => { noticeOver = null; notice(""); action[1](); }));
+    if (action) n.append(button(action[0], "small", null, action[1]));
     n.append(close);
-    noticeOver = over;
   }
 
   // 알림 자리에 공통 상태 화면 하나 (Figma 198:3554, home-checks.js ArkismState.of), 닫기(×)는 그대로.
@@ -1300,7 +1300,7 @@ export function startApp() {
   function renderNow(resetDetail) {
     appConnection.serverBanner.viewChanged();
     virtualList.clear();
-    if (state.view !== "todo") state.start = 0; // 시작 2·3단계 lives on 홈 only
+    if (state.view !== "todo") { state.start = 0; inbox.over(); } // 시작 2·3단계 and the 되돌리기 of 버리기 live on 홈 only
     if (state.view !== "memories" || state.memTab !== "originals") originals.reset();
     if (state.view !== "knowledge") knowledge.leave();
     if (state.view !== "memories" || state.memTab !== "past") memoryTime.reset();
@@ -2007,7 +2007,7 @@ export function startApp() {
     if (buttons.length) { const row = el("div", "d-buttons"); row.append(...buttons); c.append(row); }
     return c;
   }
-  const inbox = createReviewInbox({ el, raw, button, state, render, notice, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
+  const inbox = createReviewInbox({ el, raw, button, state, render, notice, messageLine, shortDate, agentOf, kindLabel, riskLabel, isRule, decideTidy, request: (...a) => appApi.request(...a), query: (...a) => appApi.query(...a),
     get digests() { return digests; }, get originals() { return originals; }, modelRecord: renderModelGeneration, tidy: maintenanceShown, changes: changesShown, tidyReason: TIDY_REASON,
     decide: (...a) => memoryList.decide(...a), dropper: (...a) => memoryList.dropper(...a), settled: (n) => memoryList.settled(n), reload: () => memoryList.reloadMemories(), refresh: () => void syncVisible({ type: "decision" }), resolveConflict: (...a) => memoryList.resolveConflict(...a), fixMemory: (m, text) => memoryDetail.fixMemory(m, text),
     staleCandidates: () => memoryList.staleCandidates(), expireStale: (...a) => memoryList.expireStale(...a),
