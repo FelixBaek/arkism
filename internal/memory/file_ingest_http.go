@@ -17,6 +17,9 @@ func fileReadError(err error) error {
 	if errors.As(err, &tooLarge) {
 		return errBlobTooLarge
 	}
+	if errors.Is(err, errLargeBodiesBusy) {
+		return errLargeBodiesBusy
+	}
 	return ErrInvalid
 }
 

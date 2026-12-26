@@ -97,7 +97,18 @@ test("waits longer than the server works unless told otherwise", async (t) => {
     await client.reflect(scope, "why?");
     await client.request("GET", "/v1/ping");
   }
-  assert.deepEqual(waits, [60000, 60000, 5000, 5000]); // the server works up to 45 s on any call; 0 sets no limit
+  assert.deepEqual(waits.splice(0), [60000, 60000, 5000, 5000]); // the server works up to 45 s on a call; 0 sets no limit
+  const client = new ArkismClient({ baseUrl: "http://x", fetch: async () => new Response("{}") });
+  const form = new FormData();
+  form.append("metadata", "{}");
+  form.append("file", new Blob(["가".repeat(1 << 20)])); // 3 MB
+  await client.request("POST", "/v1/files/memories", undefined, { data: "가".repeat(1 << 20) });
+  await client.request("POST", "/v1/files/memories/batch", undefined, form);
+  await client.request("POST", "/v1/spaces/w/p/rename", undefined, {});
+  await client.request("POST", "/v1/spaces/w/p/import", undefined, {});
+  await client.request("GET", "/v1/spaces/exports/j1/download");
+  // A whole space has 10 minutes, and a body may come at 16 KB a second: 3 MB takes 192 s.
+  assert.deepEqual(waits, [268000, 268000, 610000, 610000, 610000]);
 });
 
 test("retryAfterMs reads seconds and HTTP dates", () => {
@@ -157,12 +168,12 @@ test("recallText formats approved hits; captureText queues one ingest item", asy
 });
 
 test("getProfile reads GET /v1/profile with its options", async () => {
-  const { calls, fetchFn } = fake([{ status: 200, body: { memory_ids: [], text: "" } }]);
+  const { calls, fetchFn } = fake([{ status: 200, body: { memory_ids: [], sections: [], text: "" } }]);
   const client = new ArkismClient({ baseUrl: "http://x", fetch: fetchFn });
-  await client.getProfile(scope);
-  await client.getProfile(scope, { maxTokens: 300, projectKey: "billing", includePrivate: true, includeSections: true });
+  assert.deepEqual((await client.getProfile(scope)).sections.map((s) => s.name), []); // the type says they are there
+  await client.getProfile(scope, { maxTokens: 300, projectKey: "billing", includePrivate: true, includeSections: false });
   assert.deepEqual([calls[0].method, calls[0].url], ["GET", "http://x/v1/profile?workspace_id=w&project_id=p"]);
-  assert.equal(calls[1].url, "http://x/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=true");
+  assert.equal(calls[1].url, "http://x/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=false");
 });
 
 test("pages follows next_cursor until empty and stops at maxPages", async () => {

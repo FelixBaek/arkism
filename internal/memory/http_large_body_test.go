@@ -1,12 +1,16 @@
 package memory
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -73,7 +77,7 @@ func TestLargeBodiesAreHeldInBoundedNumber(t *testing.T) {
 		f.auth.actors[token] = actor(token, "agent", false)
 	}
 	m := newAuthorizationMux(f.svc)
-	m.large.wait = 20 * time.Millisecond
+	m.largeWait = 20 * time.Millisecond
 	admit := func(token string) (*largeBodyHold, error) {
 		return m.admitLargeBody(largeRequest(token, largeBodyBytes+1, nil))
 	}
@@ -151,5 +155,170 @@ func TestSlowUploadsOfOneTokenLeaveRoomForOthers(t *testing.T) {
 		if res, err := send(ctx, "weak", length, strings.NewReader(big)); err != nil || res.StatusCode != http.StatusServiceUnavailable || res.Header.Get("Retry-After") == "" {
 			t.Fatalf("one more slow upload, length %d: %+v %v", length, res, err)
 		}
+	}
+}
+
+// Two tokens fill every slot with slow bodies. A third caller's large request still gets one, because a body that
+// takes longer than the ordinary read limit goes on in the few slots for slow ones, or pauses until one is free:
+// every upload arrives, though some pause for longer than a request may take.
+func TestSlowUploadsLeaveTheOrdinarySlots(t *testing.T) {
+	f := newFixture(t)
+	f.auth.actors["weak"], f.auth.actors["other"] = actor("weak-1", "agent", false), actor("other-1", "agent", false)
+	srv := httptest.NewServer(handler(f.svc, uploadLimit))
+	defer srv.Close()
+	client := &http.Client{Transport: &http.Transport{}, Timeout: 30 * time.Second}
+	defer client.CloseIdleConnections()
+	send := func(token string, body io.Reader) (*http.Response, error) {
+		r, _ := http.NewRequestWithContext(testCtx, "POST", srv.URL+"/v1/files/memories", body)
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.ContentLength = largeBodyBytes + 1
+		res, err := client.Do(r)
+		if err == nil {
+			res.Body.Close()
+		}
+		return res, err
+	}
+	const parts = 100 // one every 50 ms: longer than the third caller would wait for a slot
+	part := strings.Repeat(" ", (largeBodyBytes+1)/parts)
+	var uploads sync.WaitGroup
+	for i := range largeBodySlots {
+		token := []string{"weak", "other"}[i%2]
+		pr, pw := io.Pipe()
+		go func() {
+			for range parts {
+				if _, err := io.WriteString(pw, part); err != nil {
+					return
+				}
+				time.Sleep(uploadLimit / 20)
+			}
+			_, _ = io.WriteString(pw, strings.Repeat(" ", (largeBodyBytes+1)%parts))
+			pw.Close()
+		}()
+		uploads.Go(func() {
+			if res, err := send(token, pr); err != nil || res.StatusCode != http.StatusBadRequest {
+				t.Errorf("a slow upload of %s: %+v %v", token, res, err)
+			}
+		})
+	}
+	time.Sleep(uploadLimit / 2)
+	if res, err := send(f.human, strings.NewReader(strings.Repeat(" ", largeBodyBytes+1))); err != nil || res.StatusCode != http.StatusBadRequest {
+		t.Errorf("an ordinary large request behind slow ones: %+v %v", res, err)
+	}
+	uploads.Wait()
+}
+
+// fillSlots takes every slot of l and returns what frees them.
+func fillSlots(t *testing.T, l *largeBodies) func() {
+	t.Helper()
+	var held []func()
+	for range l.slots {
+		release, err := l.acquire(testCtx, ID(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, release)
+	}
+	return func() {
+		for _, release := range held {
+			release()
+		}
+	}
+}
+
+// slowPart is a part of a body that takes a while to come.
+type slowPart struct {
+	io.Reader
+	wait time.Duration
+}
+
+func (p *slowPart) Read(b []byte) (int, error) {
+	time.Sleep(p.wait)
+	p.wait = 0
+	return p.Reader.Read(b)
+}
+
+// A batch whose first file is stored waits for a slot. When it gets none, the answer still tells of that file, and
+// what was not read is named with the reason; a batch cut off at its first file is turned away as a whole.
+func TestSlowBatchKeepsWhatItStored(t *testing.T) {
+	const second = `name="file"; filename="b.txt"`
+	files := map[string]string{"a.md": "첫 파일 본문", "b.txt": strings.Repeat("둘째 ", 150<<10)}
+	meta := `{"scope":` + string(mustJSON(t, scopeA)) + `}`
+	send := func(t *testing.T, order []string, free time.Duration) (*httptest.ResponseRecorder, *fakeWikiLLM) {
+		t.Helper()
+		f, llm := mediaFixture(t, extractAnswer(), extractAnswer())
+		m := newAuthorizationMux(f.svc)
+		registerFilesCoreHTTP(m, f.svc, nil)
+		m.readLimit = 20 * time.Millisecond
+		release := fillSlots(t, m.slow)
+		if free > 0 {
+			time.AfterFunc(free, release)
+		} else {
+			fillSlots(t, m.paused)
+		}
+		r := batchRequest(t, meta, files, order, f.human)
+		raw, _ := io.ReadAll(r.Body)
+		cut := bytes.Index(raw, []byte(second)) + 900<<10 // in the middle of b.txt
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(raw[:cut]), &slowPart{bytes.NewReader(raw[cut:]), 50 * time.Millisecond}))
+		w := httptest.NewRecorder()
+		m.ServeHTTP(w, r)
+		return w, llm
+	}
+	for name, free := range map[string]time.Duration{"waits": 300 * time.Millisecond, "gets no slot": 0} {
+		t.Run(name, func(t *testing.T) {
+			w, _ := send(t, []string{"a.md", "b.txt"}, free)
+			var out FileBatchOutput
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Files) < 2 || out.Files[0].Result == nil {
+				t.Fatalf("%d %.300s", w.Code, w.Body)
+			}
+			got := out.Files[1]
+			if free > 0 && got.Error == "too_many_large_requests" || free == 0 && (got.Error != "too_many_large_requests" || got.Filename != "b.txt" || got.Detail == "" || w.Header().Get("Content-Length") != strconv.Itoa(w.Body.Len())) {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+	w, llm := send(t, []string{"b.txt"}, 0)
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" || len(llm.prompts) != 0 {
+		t.Fatalf("%d %.300s, model calls %d", w.Code, w.Body, len(llm.prompts))
+	}
+}
+
+// A pause ends when the bytes that came no longer allow it.
+func TestSlowBodyPausesForAsLongAsItsBytesAllow(t *testing.T) {
+	m := newAuthorizationMux(newFixture(t).svc)
+	fillSlots(t, m.slow)
+	b := &largeBody{mux: m, ctx: testCtx, token: "slow", waited: uploadIdle + time.Second, read: 16 * uploadRate}
+	started := time.Now()
+	if err := b.hold(); !errors.Is(err, errLargeBodiesBusy) || time.Since(started) > time.Second {
+		t.Fatal(err, time.Since(started))
+	}
+	b.read += uploadRate / 2 // rounded down
+	b.waited -= 500 * time.Millisecond
+	started = time.Now()
+	if err := b.hold(); !errors.Is(err, errLargeBodiesBusy) || time.Since(started) < 400*time.Millisecond {
+		t.Fatal(err, time.Since(started))
+	}
+	b.release()
+	if m.paused.total != 0 {
+		t.Fatal("slots leaked", m.paused.total)
+	}
+}
+
+// A slow body that is all here needs no slot for slow ones any more, whatever its reader asks for next.
+func TestSlowBodyThatIsCompleteIsNotCutOff(t *testing.T) {
+	f := newFixture(t)
+	m := newAuthorizationMux(f.svc)
+	m.readLimit = 0
+	fillSlots(t, m.slow)
+	fillSlots(t, m.paused)
+	r := largeRequest(f.human, largeBodyBytes+1, strings.NewReader(strings.Repeat(" ", largeBodyBytes+1)))
+	hold, err := m.admitLargeBody(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(r.Body, make([]byte, largeBodyBytes+1)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.Body.Read(make([]byte, 1)); n != 0 || err != io.EOF || hold.refused() {
+		t.Fatal(n, err)
 	}
 }

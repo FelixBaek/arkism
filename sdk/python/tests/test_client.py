@@ -135,13 +135,24 @@ class ClientTest(unittest.TestCase):
 
         def urlopen(req, timeout):
             waits.append(timeout)
-            return send(req, timeout=timeout)
+            return send(server.url + "/", timeout=timeout)  # what is sent does not matter here
 
         with unittest.mock.patch("urllib.request.urlopen", urlopen):
             for client in (ArkismClient(server.url), ArkismClient(server.url, timeout=5)):
                 client.reflect(SCOPE, "why?")
                 client.request("GET", "/v1/ping")
-        self.assertEqual(waits, [60, 60, 5, 5])  # the server works up to 45 s on any call
+            client = ArkismClient(server.url)
+            client.request("POST", "/v1/files/memories", None, {"data": "a" * (80 << 20)})
+            client.request("POST", "/v1/files/memories/batch", form=[("metadata", {}, True), ("file", b"a" * (1 << 20), False)])
+            client.post_v1_spaces_by_workspace_by_project_rename("w", "p", {})
+            client.request("GET", "/v1/spaces/exports/j1/download")
+            ArkismClient(server.url, timeout=None).request("GET", "/v1/ping")
+            ArkismClient(server.url, timeout=5).request("POST", "/v1/files/memories", None, {"data": "a" * (1 << 20)})
+        # The server works up to 45 s on a call and 10 minutes on a whole space, and takes a body at 16 KB a second.
+        self.assertEqual(waits[:4], [60, 60, 5, 5])
+        self.assertGreaterEqual(waits[4], 60 + 15 + (80 << 20) / (16 << 10))
+        self.assertTrue(60 + 15 + 64 <= waits[5] < 60 + 15 + 70, waits[5])
+        self.assertEqual(waits[6:], [610, 610, None, 5])
 
     def test_best_effort_logs_or_raises(self):
         client = ArkismClient(dead_url())
@@ -246,9 +257,9 @@ class ClientTest(unittest.TestCase):
         server = self.serve([(200, {"sections": [], "text": ""}, None), (200, {"sections": [], "text": ""}, None)])
         client = ArkismClient(server.url)
         client.get_profile({"workspace_id": "w", "project_id": "p"})
-        client.get_profile({"workspace_id": "w", "project_id": "p"}, max_tokens=300, project_key="billing", include_private=True, include_sections=True)
+        client.get_profile({"workspace_id": "w", "project_id": "p"}, max_tokens=300, project_key="billing", include_private=True, include_sections=False)
         self.assertEqual(server.calls[0][1], "/v1/profile?workspace_id=w&project_id=p")
-        self.assertEqual(server.calls[1][1], "/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=true")
+        self.assertEqual(server.calls[1][1], "/v1/profile?workspace_id=w&project_id=p&max_tokens=300&project_key=billing&include_private=true&include_sections=false")
 
 if __name__ == "__main__":
     unittest.main()

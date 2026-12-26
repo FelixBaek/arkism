@@ -87,7 +87,6 @@ func failureReason(err error) string {
 	}{
 		{syscall.EADDRINUSE, "the address is already in use"},
 		{syscall.EADDRNOTAVAIL, "the address does not belong to this computer"},
-		{syscall.ECONNREFUSED, "nothing accepts connections there"},
 		{fs.ErrPermission, "permission denied"},
 		{fs.ErrNotExist, "the file or directory does not exist"},
 		{context.DeadlineExceeded, "no answer within the time limit"},
@@ -99,9 +98,20 @@ func failureReason(err error) string {
 			return known.reason
 		}
 	}
+	if memory.ConnectionRefused(err) {
+		return "nothing accepts connections there"
+	}
 	var address *net.AddrError
 	if errors.As(err, &address) {
 		return "it is not an address such as 127.0.0.1:8091"
+	}
+	// Windows reports a taken port with a number that is not syscall.EADDRINUSE; the failed call says enough.
+	var listen *net.OpError
+	if errors.As(err, &listen) && listen.Op == "listen" {
+		if errors.Is(err, syscall.Errno(10013)) { // Hyper-V, WSL and Docker reserve ranges of ports
+			return "Windows does not allow this port: it is reserved, or another program holds it"
+		}
+		return "it is in use by another program or is not an address of this computer"
 	}
 	return ""
 }

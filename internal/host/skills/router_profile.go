@@ -2,6 +2,7 @@ package skills
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -30,7 +31,10 @@ func getProfile(args map[string]any) (any, error) {
 			q += "&project_key=" + url.QueryEscape(key)
 		}
 	}
-	res, err := routerRequest("/v1/profile?"+q, nil)
+	res, err := routerRequest("/v1/profile?"+q+"&include_sections=false", nil)
+	if host.HTTPCode(err) == http.StatusBadRequest { // a 0.1.48 server does not know the word and refuses it
+		res, err = routerRequest("/v1/profile?"+q, nil)
+	}
 	if err != nil {
 		return nil, err
 	}

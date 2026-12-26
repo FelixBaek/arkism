@@ -350,9 +350,11 @@ func TestEmbedderFailureKindClassification(t *testing.T) {
 	if kind := embedderFailureKind(timeout); kind != "embedder_timeout" {
 		t.Fatalf("timeout classified as %s", kind)
 	}
-	refused := fmt.Errorf("call dependency: dial tcp 127.0.0.1:8099: connect: %w: %w", syscall.ECONNREFUSED, ErrUnavailable)
-	if kind := embedderFailureKind(refused); kind != "embedder_connect_failed" {
-		t.Fatalf("connection refused classified as %s", kind)
+	for _, code := range []syscall.Errno{syscall.ECONNREFUSED, 10061} { // 10061 is what Windows returns
+		refused := fmt.Errorf("call dependency: dial tcp 127.0.0.1:8099: connect: %w: %w", code, ErrUnavailable)
+		if kind := embedderFailureKind(refused); kind != "embedder_connect_failed" {
+			t.Fatalf("connection refused (%d) classified as %s", code, kind)
+		}
 	}
 	if kind := embedderFailureKind(ErrUnavailable); kind != "embedder_unavailable" {
 		t.Fatalf("generic outage classified as %s", kind)

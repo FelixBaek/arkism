@@ -52,6 +52,7 @@ func handlerMode(s *Service, timeout time.Duration, recovery bool) http.Handler 
 	stats := &requestMetrics{}
 	lastRequestStats.Store(stats)
 	mux := newAuthorizationMux(s)
+	mux.readLimit = min(timeout, uploadIdle)
 	registerHandoffsCoreHTTP(mux, s, stats)
 	registerHealthCoreHTTP(mux, s, stats)
 	registerWebuiCoreHTTP(mux, s, stats)
@@ -411,6 +412,9 @@ func featureErrorResponse(e error) (string, int) {
 	}
 	if errors.Is(e, errUploadTimeout) {
 		return "upload_timeout", http.StatusRequestTimeout
+	}
+	if errors.Is(e, errLargeBodiesBusy) {
+		return "too_many_large_requests", http.StatusServiceUnavailable
 	}
 	if errors.Is(e, ErrSkillIDTaken) {
 		return "skill_id_taken", http.StatusConflict
