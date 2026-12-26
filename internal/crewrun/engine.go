@@ -37,7 +37,7 @@ import (
 //
 // Back edges (max > 0) are left out of that rule: when a node ends on a back
 // edge's port, the edge's target and every node after it go back to pending,
-// at most max times per edge (see followBack).
+// at most max times per edge (see followBacks).
 type Engine struct {
 	Store Store
 	Now   func() time.Time
@@ -301,6 +301,7 @@ func (x *runExec) advance(ctx context.Context) error {
 	}
 	x.item = it
 	x.index(g)
+	x.keepStored()
 	x.loadBudget()
 	// The deadline counts from the first drive; it is stored with the next save.
 	if l := it.Crew.Limits; l != nil && l.MaxMinutes > 0 && x.run.State.Deadline == nil {
@@ -367,6 +368,8 @@ type runExec struct {
 	spent    float64
 	budgetOK bool
 	asked    sync.Map // the model calls of this drive (reserveCall)
+	// stored is each node as the server has it: what a refused save may keep (dropOutputs)
+	stored map[string]NodeState
 	// events: 진행 알림 moments waiting for the next stored save (progress.go)
 	events  []progressEvent
 	sending chan struct{} // the last batch of notices still being sent
@@ -495,12 +498,21 @@ func (x *runExec) finish(ctx context.Context, status, errMsg, summary string) er
 	return x.saveLocked(ctx, "")
 }
 
+// keepStored remembers the nodes as the server has them now.
+func (x *runExec) keepStored() {
+	x.stored = make(map[string]NodeState, len(x.run.State.Nodes))
+	for id, st := range x.run.State.Nodes {
+		x.stored[id] = *st
+	}
+}
+
 // saveLocked persists the run. On a revision conflict it re-reads: a run
 // finished elsewhere (a person stopped it) ends the drive; otherwise the
 // engine's progress wins on the fresh revision. A refused output (looks like
-// a credential) is withheld and the node fails.
+// a credential, does not fit) is withheld and the node fails; the results the
+// server took before stay.
 func (x *runExec) saveLocked(ctx context.Context, node string) error {
-	wait := time.Second
+	wait, refused := time.Second, 0
 	for attempt := 0; attempt < 8; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -509,6 +521,7 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 		if err == nil {
 			x.run.Revision, x.run.State.Decisions = r.Revision, r.State.Decisions
 			x.run.State.CancelRequested = r.State.CancelRequested
+			x.keepStored()
 			if terminal(x.run.State.Status) && !x.traced {
 				x.traced = true
 				x.e.recordFinished(ctx, x.run, x.nodes)
@@ -532,16 +545,23 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 			x.run.Revision, x.run.State.Decisions = fresh.Revision, fresh.State.Decisions
 			x.run.State.CancelRequested = fresh.State.CancelRequested
 		case "secret_detected":
-			// The credential may sit in any node's output or error, or in the
-			// summary copied from one, so none of them is kept.
-			x.dropOutputs(node, true, "secret_detected: the output looked like a credential and was not stored",
-				"secret_detected: an output looked like a credential, so outputs were not stored")
+			// The credential may sit in the output or error of any node the
+			// server has not taken yet, or in the summary copied from one.
+			x.dropOutputs(node, true, refused > 0, "secret_detected: the output looked like a credential and was not stored",
+				"secret_detected: an output looked like a credential and was not stored")
+			refused++
 		case "invalid_request":
-			// The server refused the progress (outputs too large for the run,
-			// say). End the run rather than leave it "running" with nothing
-			// driving it.
-			x.dropOutputs(node, false, "store_refused: the result could not be stored",
-				"store_refused: the run's progress could not be stored, so outputs were dropped")
+			// The server refused the progress. End the run rather than leave it
+			// "running" with nothing driving it, and keep what people paid for:
+			// every result when the state was at fault, else (outputs too large
+			// for the run, say) those the server took before.
+			if refused == 0 {
+				x.closeRefused("store_refused: the run's progress could not be stored; the results so far are kept")
+			} else {
+				x.dropOutputs(node, false, refused > 1, "store_refused: the result could not be stored",
+					"store_refused: the run's progress could not be stored, so outputs were dropped")
+			}
+			refused++
 		default:
 			// A network error or a 5xx: wait and try again, so a short server
 			// outage does not leave the run "running" with nothing driving it.
@@ -561,13 +581,17 @@ func (x *runExec) saveLocked(ctx context.Context, node string) error {
 	return fmt.Errorf("save run %s: gave up", x.run.ID)
 }
 
-// dropOutputs clears stored outputs (and errors too, when they may hold what
-// was refused), fails the node being saved and ends the run.
-func (x *runExec) dropOutputs(node string, errorsToo bool, nodeErr, summary string) {
+// dropOutputs clears the outputs the server has not taken yet, or all of them
+// (and errors too, when they may hold what was refused), fails the node being
+// saved and ends the run.
+func (x *runExec) dropOutputs(node string, errorsToo, all bool, nodeErr, summary string) {
 	for id, st := range x.run.State.Nodes {
 		// A decided approval's output is the person's {approved, note}, never a
 		// credential; the server refuses a done approval without it.
 		if n, ok := x.nodes[id]; ok && n.Type == "approval" && st.Status == "done" {
+			continue
+		}
+		if was := x.stored[id]; !all && st.Output == was.Output && st.Error == was.Error {
 			continue
 		}
 		st.Output = ""
@@ -578,7 +602,12 @@ func (x *runExec) dropOutputs(node string, errorsToo bool, nodeErr, summary stri
 	if st := x.state(node); st != nil {
 		st.Status, st.Error = "failed", nodeErr
 	}
-	x.run.State.Summary = ""
+	x.closeRefused(summary)
+}
+
+// closeRefused fails a run whose progress was refused, also one that was about to end another way.
+func (x *runExec) closeRefused(summary string) {
+	x.run.State.Status, x.run.State.Summary = "running", ""
 	x.events = nil // queued notices may quote the refused text
 	x.closeRun("failed", summary)
 }
@@ -663,7 +692,7 @@ func (x *runExec) given() any {
 
 // handed is what a finished node gives the nodes after it: its output, but an approval gives what the person
 // approved. That is the approval's own input, unchanged since: a source that runs again makes it ask again
-// (followBack). A condition and a wait pass it on.
+// (followBacks). A condition and a wait pass it on.
 func (x *runExec) handed(id string) any {
 	st := x.state(id)
 	out := decodeStored(st.Output)
@@ -755,6 +784,16 @@ func (x *runExec) loop(ctx context.Context) error {
 			resumed, err := x.resumeLocked(ctx)
 			x.mu.Unlock()
 			if err != nil || !resumed {
+				return err
+			}
+			continue
+		}
+		if edges := x.openBacks(); len(edges) > 0 {
+			x.followBacks(edges)
+			// Saved before a step starts again: the server drops an approval's old answer when it sees it pending.
+			err := x.saveLocked(ctx, "")
+			x.mu.Unlock()
+			if err != nil {
 				return err
 			}
 			continue
@@ -854,19 +893,62 @@ func (x *runExec) overLimit(n int) string {
 
 func (x *runExec) title(id string) string { return cmp.Or(x.nodes[id].Title, id) }
 
-// followBack takes the node's back edge for the port it ended on (no port: an
-// edge without one). Under its max the edge's target and every node after it
-// (forward edges only) go back to pending; other finished nodes stay. At the
-// max the run fails.
-func (x *runExec) followBack(id string) {
-	if x.run.State.Only != "" {
-		return
+// backEdge is the back edge for the port a node ended on (no port: an edge without one).
+func (x *runExec) backEdge(id string) (Edge, bool) {
+	i := slices.IndexFunc(x.back[id], func(ed Edge) bool { return ed.Port == x.state(id).Port })
+	if i < 0 || x.run.State.Only != "" {
+		return Edge{}, false
 	}
-	port := x.state(id).Port
-	for _, ed := range x.back[id] {
-		if ed.Port != port {
+	return x.back[id][i], true
+}
+
+// openBacks are the back edges that finished steps have still to take. They are taken between turns, when no step is at
+// work or asks a person: a step that is reset under way would keep its result for the old round, and a run cannot wait
+// on a step that was reset. An edge over its own step leaves that step pending, so while the step is done the edge is
+// open, also after a restart; for an edge to another branch the stamps tell. The body of a loop never started itself.
+func (x *runExec) openBacks() []Edge {
+	var open []Edge
+	for _, id := range x.order {
+		st := x.state(id)
+		ed, ok := x.backEdge(id)
+		if !ok || st.Status != "done" || st.Runs == 0 {
 			continue
 		}
+		to := x.state(ed.To)
+		if x.behind(ed.To)[id] || to.StartedAt != nil && st.FinishedAt != nil && to.StartedAt.Before(*st.FinishedAt) {
+			open = append(open, ed)
+		}
+	}
+	return open
+}
+
+// behind is a node with every node after it (forward edges only).
+func (x *runExec) behind(id string) map[string]bool {
+	todo, seen := []string{id}, map[string]bool{}
+	for len(todo) > 0 {
+		id, todo = todo[0], todo[1:]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		for _, next := range x.out[id] {
+			todo = append(todo, next.To)
+		}
+	}
+	return seen
+}
+
+// followBack takes the back edge of a node that ran alone.
+func (x *runExec) followBack(id string) {
+	if ed, ok := x.backEdge(id); ok {
+		x.followBacks([]Edge{ed})
+	}
+}
+
+// followBacks counts the edges; under their max each target and every node after it go back to pending, other finished
+// nodes stay. At a max the run fails.
+func (x *runExec) followBacks(edges []Edge) {
+	for _, ed := range edges {
 		key := ed.From + ">" + ed.To + ":" + ed.Port
 		if x.run.State.Loops[key] >= ed.Max {
 			x.closeRun("failed", fmt.Sprintf("loop_limit: %s → %s 최대 %d번", x.title(ed.From), x.title(ed.To), ed.Max))
@@ -876,22 +958,15 @@ func (x *runExec) followBack(id string) {
 			x.run.State.Loops = map[string]int{}
 		}
 		x.run.State.Loops[key]++
-		todo, seen := []string{ed.To}, map[string]bool{}
-		for len(todo) > 0 {
-			n := todo[0]
-			todo = todo[1:]
-			if seen[n] {
-				continue
-			}
-			seen[n] = true
+	}
+	for _, ed := range edges {
+		for n := range x.behind(ed.To) {
 			st := x.state(n)
 			st.Status, st.Port, st.Output, st.Error, st.StartedAt, st.FinishedAt, st.Tokens = "pending", "", "", "", nil, nil, 0
-			delete(x.run.State.Decisions, n) // an approval asks again; the server drops it too
-			for _, next := range x.out[n] {
-				todo = append(todo, next.To)
+			if t := x.nodes[n].Type; t == "approval" || t == "notify" { // asks again; the server drops the answer too
+				delete(x.run.State.Decisions, n)
 			}
 		}
-		return
 	}
 }
 
@@ -964,7 +1039,7 @@ type result struct {
 	summary string
 	also    map[string]any // other nodes finished by this one (loop body)
 	tokens  int64          // AI tokens the node used
-	cost    float64        // their estimated price
+	cost    float64        // their estimated price; 0 for a loop, whose items are paid one by one (pay)
 	trace   map[string]any // agent-runner trace of a step on a connection
 }
 
@@ -997,6 +1072,9 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 		st.Backend = res.trace
 	}
 	x.spent += res.cost
+	if n.Type == "loop" && res.out != nil { // also the items finished before a failure or a question
+		st.Output, st.Tokens = encodeStored(res.out), res.tokens
+	}
 	switch {
 	case err != nil:
 		st.Status, st.Error = "failed", clip(errText(err), 500)
@@ -1023,8 +1101,6 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 			if err := x.completeState(ctx, res.summary); err != nil {
 				return err
 			}
-		} else if open {
-			x.followBack(id)
 		}
 	}
 	return x.saveLocked(ctx, id)
@@ -1096,8 +1172,8 @@ func (x *runExec) resumeLocked(ctx context.Context) (bool, error) {
 			x.closeRun("stopped", "예산을 넘어 사람이 멈췄어요")
 			return false, x.saveLocked(ctx, w.NodeID)
 		}
-		// The step starts again under the same number. Only that start is stored: the server drops the decision of a
-		// step stored as pending.
+		// The step starts again under the same number. Only that start is stored: an older server drops the decision
+		// of a step stored as pending.
 		x.budgetOK = true
 		st.Status, st.StartedAt, st.Runs, x.run.State.Status = "pending", nil, max(0, st.Runs-1), "running"
 		return true, nil
