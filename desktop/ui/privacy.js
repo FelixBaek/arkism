@@ -29,49 +29,75 @@ window.ArkismPrivacy = (ctx) => {
     } while (cursor && items.length < SCAN_CAP);
     return { items, more: Boolean(cursor) };
   }
-  // Keep only bodyless request ids, scoped to the current server and owner. No token is stored.
+  // Keep only bodyless request ids, scoped to the current server and owner. No token is stored. One erasure may ask the
+  // server for many deletions: they share a run and are told as one.
+  const KEEP = 500, RUNS = 12;
   const receiptKey = () => `arkism.privacyReceipts:${JSON.stringify([state.server, state.scope])}`;
-  const receipts = () => { try { const rows = JSON.parse(localStorage.getItem(receiptKey()) || "[]"); return Array.isArray(rows) ? rows.filter(r => typeof r.id === "string" && /^[A-Za-z0-9_.:-]{1,256}$/.test(r.id) && Number.isFinite(Date.parse(r.at)) && Date.now() - Date.parse(r.at) < 7 * 86400000).slice(-32) : []; } catch (_) { return []; } };
+  const receipts = () => { try { const rows = JSON.parse(localStorage.getItem(receiptKey()) || "[]"); return Array.isArray(rows) ? rows.filter(r => typeof r.id === "string" && /^[A-Za-z0-9_.:-]{1,256}$/.test(r.id) && Number.isFinite(Date.parse(r.at)) && Date.now() - Date.parse(r.at) < 7 * 86400000).slice(-KEEP) : []; } catch (_) { return []; } };
   // A request is kept at the level its records had. One without a level is of the app's own scope.
   /** @param {any} at */
   const levelOf = (at) => ({ user_id: at.user_id || "", agent_id: at.agent_id || "" });
   const receiptLevel = (r) => ([r.user_id, r.agent_id].every((id) => typeof id === "string") ? levelOf(r) : {});
-  function rememberReceipt(job, level) {
+  function rememberReceipt(job, level, run) {
     if (!job?.id) return;
-    try { localStorage.setItem(receiptKey(), JSON.stringify([...receipts().filter(r => r.id !== job.id), { id: job.id, at: new Date().toISOString(), ...level }].slice(-32))); } catch (_) { /* status can still be read from the server */ }
+    try { localStorage.setItem(receiptKey(), JSON.stringify([...receipts().filter(r => r.id !== job.id), { id: job.id, at: new Date().toISOString(), run, ...level }].slice(-KEEP))); } catch (_) { /* status can still be read from the server */ }
+  }
+  // How far one deletion is; null when the server does not say.
+  async function deletionOf(receipt) {
+    try { return window.ArkismMemoryManagement.deletionStatus(await request(`/v1/privacy/deletions/${encodeURIComponent(receipt.id)}?${query(receiptLevel(receipt))}`)); } catch (_) { return null; }
+  }
+  function deletionCard(states) {
+    const card = el("div", "quote"), known = states.filter(Boolean), unread = states.length - known.length;
+    if (states.length === 1 && known.length) {
+      const [status] = known;
+      card.append(el("strong", "", status.label));
+      for (const [label, done] of [["목록과 검색에서 빼기", status.accessRemoved], ["실행 기록 지우기", status.runtimePurged], ["여기서 나온 기억 지우기", status.derivedPurged], ["첨부 파일 지우기", status.artifactsPurged]]) card.append(el("p", "meta", `${label}: ${done ? "끝났어요" : "아직이에요"}`));
+      card.append(el("p", "meta", `백업: ${status.backup}`), el("p", "meta", status.externalVerification));
+      return card;
+    }
+    if (states.length > 1) {
+      card.append(el("strong", "", `한 번에 접수한 삭제 요청 ${states.length}건 중 ${known.filter((status) => status.erased).length}건이 서버에서 끝났어요`));
+      const line = (text, n) => { const p = el("p", "meta", text); p.append(" · ", el("span", "", `${n}건`)); card.append(p); };
+      for (const [label, of] of grouped(known, (status) => status.label)) line(label, of.length);
+      for (const [backup, of] of grouped(known.filter((status) => status.erased), (status) => status.backup)) line(`백업: ${backup}`, of.length);
+      if (known.length) card.append(el("p", "meta", known[0].externalVerification));
+    }
+    if (unread) card.append(el("p", "meta", states.length === 1 ? "상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요." : `${unread}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.`));
+    return card;
   }
   function deletionHistory() {
     const box = el("details", "d-history"); box.append(el("summary", "", "삭제 처리 내역"));
     const content = el("div", ""); box.append(content);
     let loading = false;
-    box.addEventListener("toggle", async () => {
-      if (!box.open || loading) return;
-      loading = true; const owner = identity(); content.replaceChildren(el("p", "meta", "서버 처리 기록을 확인하는 중…"));
-      const nodes = [];
-      for (const receipt of receipts().slice(-12).reverse()) {
-        if (!box.open || owner !== identity()) break;
-        const card = el("div", "quote");
-        try {
-          const job = await request(`/v1/privacy/deletions/${encodeURIComponent(receipt.id)}?${query(receiptLevel(receipt))}`);
-          const status = window.ArkismMemoryManagement.deletionStatus(job);
-          card.append(el("strong", "", status.label));
-          for (const [label, done] of [["목록과 검색에서 빼기", status.accessRemoved], ["실행 기록 지우기", status.runtimePurged], ["여기서 나온 기억 지우기", status.derivedPurged], ["첨부 파일 지우기", status.artifactsPurged]]) card.append(el("p", "meta", `${label}: ${done ? "끝났어요" : "아직이에요"}`));
-          card.append(el("p", "meta", `백업: ${status.backup}`), el("p", "meta", status.externalVerification));
-        } catch (_) { card.append(el("p", "meta", "상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.")); }
-        nodes.push(card);
+    const load = async (runs, from) => {
+      loading = true; const owner = identity(), here = () => box.open && owner === identity() && box.isConnected;
+      const busy = el("p", "meta", "서버 처리 기록을 확인하는 중…"); content.append(busy);
+      for (const run of runs.slice(from, from + RUNS)) {
+        const states = [];
+        for (let i = 0; i < run.length && here(); i += 8) states.push(...await Promise.all(run.slice(i, i + 8).map(deletionOf)));
+        if (!here()) break;
+        busy.before(deletionCard(states));
       }
-      if (owner === identity() && box.isConnected) content.replaceChildren(...(nodes.length ? nodes : [el("p", "meta", "이 앱에서 접수한 삭제 요청 기록이 없어요.")]));
-      loading = false;
+      busy.remove(); loading = false;
+      if (!here()) { content.replaceChildren(); return; }
+      const rest = runs.length - from - RUNS;
+      if (rest > 0) { const more = button(`이전 내역 ${rest}개 더 보기`, "ghost small", null, () => { if (!loading) { more.remove(); void load(runs, from + RUNS); } }); content.append(more); } else content.append(el("p", "meta", `이 앱에서 지난 7일 동안 접수한 요청만, 최근 ${KEEP}건까지 보여 드려요.`));
+    };
+    box.addEventListener("toggle", () => {
+      if (!box.open || loading) return;
+      const runs = [...grouped(receipts(), (receipt) => receipt.run || receipt.id).values()].reverse();
+      content.replaceChildren();
+      if (runs.length) void load(runs, 0); else content.append(el("p", "meta", "이 앱에서 접수한 삭제 요청 기록이 없어요."));
     });
     return box;
   }
   // Ask the server to erase these source records (and what came from them), 64 at a time, at the level they are kept at.
   async function eraseSources(ids, scope = state.scope) {
     const list = [...ids].sort((a, b) => String(a).localeCompare(String(b)));
-    const done = [];
+    const done = [], run = crypto.randomUUID();
     for (let i = 0; i < list.length; i += BATCH) {
       const r = await request("/v1/privacy/deletions", { method: "POST", body: JSON.stringify({ scope, idempotency_key: idempotency(), target_type: "source_event", target_ids: list.slice(i, i + BATCH), reason: REASON }) });
-      rememberReceipt(r, scope === state.scope ? {} : levelOf(scope));
+      rememberReceipt(r, scope === state.scope ? {} : levelOf(scope), run);
       done.push(r);
     }
     return done;
@@ -190,7 +216,7 @@ window.ArkismPrivacy = (ctx) => {
   const rowOf = (store, rows) => rows.find(([, stores]) => stores.includes(store))?.[0] || RECORDS;
 
   // The search on screen survives a redrawn settings page: { owner, scope, phrase, phase, text, found, own, on, open }.
-  // found: the server's answer, with the cursor it goes on from when it broke off; own: what the app itself found on an
+  // found: the server's answer, with the cursor it goes on from when it broke off or was stopped; own: what the app itself found on an
   // older server. on: the picked records; open: the rows that show their records, and how many.
   let job = null;
   let paint = () => {}; // draws job into the settings page on screen
@@ -271,9 +297,11 @@ window.ArkismPrivacy = (ctx) => {
     if (shared) lines.push(`모두가 함께 쓰는 기록 ${shared}개도 들어 있어요.`);
     if (!j.found) lines.push("기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.");
     else if (list.some((item) => WHOLE.has(item.collection))) lines.push("대화와 문서는 전체가 지워져요.");
-    // What rests on the same originals goes too, also of kinds this screen has no box for.
-    const chosen = new Set(list.map(thing)), kinds = grouped(preview.takes.filter((item) => !chosen.has(thing(item))), (item) => rowOf(item.collection, EVERYWHERE));
-    if (kinds.size) lines.push(`같은 원본에서 나와 함께 지워지는 기록: ${[...kinds].map(([label, items]) => `${label} (${counted(items)})`).join(" · ")}`);
+    // What rests on the same originals or was written from a picked memory goes too, also of kinds this screen has no
+    // box for, and of everyone: a rule made from an own memory is shared.
+    const chosen = new Set(list.map(thing)), along = preview.takes.filter((item) => !chosen.has(thing(item))), kinds = grouped(along, (item) => rowOf(item.collection, EVERYWHERE));
+    if (kinds.size) lines.push(`함께 지워지는 기록: ${[...kinds].map(([label, items]) => `${label} (${counted(items)})`).join(" · ")}`);
+    if (along.some(ofAll)) lines.push(`함께 지워지는 기록 가운데 ${counted(along.filter(ofAll))}개는 모두가 함께 쓰는 것이에요.`);
     return [...lines, ...reasons(preview.left, true)].join("\n").trim();
   }
   // Every picked record goes to the server, first only to ask what would go with it (dry), then to be erased.
@@ -282,12 +310,12 @@ window.ArkismPrivacy = (ctx) => {
     const row = (item) => KINDS.findIndex(([, stores]) => stores.includes(item.collection));
     const level = (item) => JSON.stringify([item.user_id || "", item.agent_id || ""]);
     // Level by level and what goes together side by side: the server ends each such group with one deletion.
-    const list = picked(j).sort((a, b) => level(a).localeCompare(level(b)) || row(a) - row(b)), left = new Map(), takes = [];
+    const list = picked(j).sort((a, b) => level(a).localeCompare(level(b)) || row(a) - row(b)), left = new Map(), takes = [], run = crypto.randomUUID();
     for (let i = 0; i < list.length; i += ERASE) {
       if (list.length > ERASE) say(j, dry ? `함께 지워질 기록을 확인하는 중… ${i}/${list.length}` : `지우는 중… ${i}/${list.length}`);
       const items = list.slice(i, i + ERASE).map(({ collection, id, user_id, agent_id }) => ({ collection, id, user_id, agent_id }));
       const answer = await request("/v1/privacy/erase", { method: "POST", body: JSON.stringify({ scope: j.scope, q: j.phrase, items, ...(dry ? { dry_run: true } : {}) }) });
-      for (const d of answer.deletions) rememberReceipt(d, levelOf(d));
+      for (const d of answer.deletions) rememberReceipt(d, levelOf(d), run);
       for (const f of answer.failed) left.set(thing(f), f.code);
       takes.push(...(answer.takes || []));
       if (!current(j)) throw new Error("changed"); // never go on in another space
@@ -416,11 +444,12 @@ window.ArkismPrivacy = (ctx) => {
   function remarks(j) {
     const { covers, erasing, held, unreadable } = j.found;
     return [
+      ...(/^[\x20-\x7e]{1,4}$/.test(j.phrase) ? ["짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요."] : []),
       ...(erasing ? [`이미 지우고 있는 기록 ${erasing}개는 뺐어요.`] : []),
       ...(held ? [`법적 보존 중인 기록 ${held}개는 지울 수 없어요.`] : []),
       ...(unreadable ? [`열 수 없는 기록 ${unreadable}개는 안을 확인하지 못했어요.`] : []),
       ...(covers === "everyone" ? [] : ["다른 사람의 기록은 관리자만 찾을 수 있어요."]),
-      "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요."
+      "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요."
     ].map((text) => el("p", "pg-hint", text));
   }
   function settingsGroup() {
@@ -435,7 +464,15 @@ window.ArkismPrivacy = (ctx) => {
     const find = button("찾아보기", "", null, null); find.type = "submit";
     const status = el("p", "pg-hint privacy-status"); status.setAttribute("role", "status");
     const result = el("div", "privacy-result"), actions = el("div", "pg-actions");
-    const stop = button("그만 찾기", "ghost", null, () => { if (job?.phase === "search") { job = { ...job, phase: "end", text: "" }; paint(); } });
+    const stop = button("그만 찾기", "ghost", null, () => {
+      if (job?.phase !== "search") return;
+      // A new job, so that the answer still under way is not taken. What was found so far stays, like in a search that broke off.
+      const { found, phrase } = job;
+      job = !found?.cursor ? { ...job, phase: "end", text: "" } : { ...job, phase: "found", found: { ...found, stopped: "stopped" },
+        text: `“${phrase}” 찾기를 멈췄어요. 지금까지 ${counted(found.items)}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.` };
+      paint();
+      if (!further.hidden) further.focus();
+    });
     const further = button("이어서 찾기", "", null, () => { if (job?.found?.stopped && current(job)) void look(job.phrase, job); });
     form.append(label, actions);
     actions.append(find, further, stop);

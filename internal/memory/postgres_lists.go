@@ -38,6 +38,14 @@ func (p *Postgres) ListRecords(ctx context.Context, scope Scope, collection stri
 	return p.selectRecords(ctx, collection, scope, "", nil, "updated_at DESC, id ASC", limit)
 }
 
+// RecordsAfter pages through a collection by id.
+func (p *Postgres) RecordsAfter(ctx context.Context, scope Scope, collection, after string, limit int) ([]Record, error) {
+	if !knownCollection(collection) || limit < 1 || limit > maxListRows {
+		return nil, ErrInvalid
+	}
+	return p.selectRecords(ctx, collection, scope, `id>$6`, []any{after}, "id ASC", limit)
+}
+
 func (p *Postgres) ListRecordsByStatus(ctx context.Context, scope Scope, collection, status string, limit int) ([]Record, error) {
 	if !knownCollection(collection) || limit < 1 || limit > 1000 {
 		return nil, ErrInvalid

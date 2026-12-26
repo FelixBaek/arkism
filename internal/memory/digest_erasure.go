@@ -139,8 +139,10 @@ func scrubRevisions(history []DerivedRevision, ids []string) ([]DerivedRevision,
 	return out, changed
 }
 
+var mentalModelStatuses = []string{statusActive, obsProposed}
+
 func eraseFromMentalModels(ctx context.Context, tx Tx, lister statusLister, scope Scope, ids []string, actor string, now time.Time) error {
-	for _, status := range []string{statusActive, obsProposed} {
+	for _, status := range mentalModelStatuses {
 		err := walkStatusRows(ctx, lister, scope, colMentalModels, status, func(row Record) error {
 			return eraseFromMentalModel(ctx, tx, scope, row.ID, ids, actor, now)
 		})

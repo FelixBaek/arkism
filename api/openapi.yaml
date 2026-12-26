@@ -97574,7 +97574,7 @@
             "items": {
               "$ref": "#/components/schemas/WireResponsePrivacyRecord"
             },
-            "description": "dry run: other records that rest on the same sources and go too"
+            "description": "dry run: other records that rest on the same sources, or were written from what goes, and go too"
           }
         },
         "additionalProperties": false,

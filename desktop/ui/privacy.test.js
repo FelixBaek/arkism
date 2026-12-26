@@ -183,6 +183,40 @@ test("the storage audit says what it checked and never claims a clean archive on
   }
 });
 
+test("deletion history tells one erasure as one, however many requests it took, and hides nothing", async () => {
+  store.clear();
+  const at = new Date().toISOString(), states = { a1: "completed", a2: "waiting_for_retention_or_backup", a3: "failed", a4: "purging_derived" };
+  const receipts = [...Array.from({ length: 13 }, (_, i) => ({ id: `old-${i}`, at })), ...["a1", "a2", "a3", "a4", "a5"].map((id) => ({ id, at, run: "a" }))];
+  const t = setup((path) => {
+    const id = path.split("/").at(-1).split("?")[0];
+    if (id === "a5") throw new Error("x");
+    return { privacy_deletion: { state: states[id] || "completed", report: { backup_expiry_pending: id === "a2" } } };
+  });
+  store.set(`arkism.privacyReceipts:${JSON.stringify(["s", t.state.scope])}`, JSON.stringify(receipts));
+  const g = t.api.settingsGroup(); document.body.append(g);
+  const box = g.querySelector("details"); box.open = true; dom.fire(box, "toggle"); await dom.flush(60);
+  const cards = () => box.querySelectorAll(".quote");
+  assert.equal(cards().length, 12); assert.equal(t.calls.length, 16);
+  assert.match(cards()[0].textContent, /^한 번에 접수한 삭제 요청 5건 중 2건이 서버에서 끝났어요/);
+  assert.match(cards()[0].textContent, /끝까지 지우지 못했어요 · 1건.*백업에 아직 남아 있을 수 있어요 · 1건.*1건은 상태를 읽지 못했어요/);
+  assert.doesNotMatch(box.textContent, /지난 7일/);
+  btn(box, "이전 내역 2개 더 보기").click(); await dom.flush(20);
+  assert.equal(cards().length, 14); assert.equal(t.calls.length, 18); assert.equal(btn(box, "더 보기"), undefined);
+  assert.match(box.textContent, /지난 7일 동안 접수한 요청만/);
+  g.remove();
+});
+
+test("the requests of one large erasure are all remembered, as one", async () => {
+  store.clear();
+  const many = Array.from({ length: 2000 }, (_, i) => found("sources", `s${i}`));
+  const t = whole((path, opts) => { if (path === "/v1/privacy/search") return page(many); const body = JSON.parse(opts.body); return { ...allGo(body), deletions: body.dry_run ? [] : [{ id: `del-${body.items[0].id}`, user_id: "me" }] }; });
+  const s = screen(t); await s.search("홍길동"); answers = [true]; texts = ["홍길동"];
+  btn(s.g, "고른 2000개 영구 삭제").click(); await dom.flush(400);
+  const saved = JSON.parse([...store.values()][0]);
+  assert.equal(saved.length, 40); assert.equal(new Set(saved.map((r) => r.run)).size, 1); assert.ok(saved[0].run);
+  s.g.remove();
+});
+
 test("a memory of another level is erased where it is kept, and its receipt says where", async () => {
   store.clear();
   const t = setup((path) => {
@@ -237,8 +271,8 @@ test("the whole search lists every kind it found, what it cannot erase and where
   assert.deepEqual(kinds(s.g), [
     ["기억과 원본 기록", "3개", true], ["모두가 함께 쓰는 기록", "1개", true], ["다른 사람의 기록", "1개", false], ["다른 낱말의 일부로 들어간 기록", "1개", false],
     ["스킬", "2개 · 여기서 지울 수 없어요", null], ["처리 기록", "1개 · 여기서 지울 수 없어요", null], ["에이전트 작업", "볼 권한이 없어 찾지 못했어요", null]]);
-  for (const line of [/이미 지우고 있는 기록 2개/, /법적 보존 중인 기록 4개는 지울 수 없어요/, /열 수 없는 기록 3개/, /서버 백업.*찾지 않아요/]) assert.match(s.g.textContent, line);
-  assert.doesNotMatch(s.g.textContent, /관리자만/);
+  for (const line of [/이미 지우고 있는 기록 2개/, /법적 보존 중인 기록 4개는 지울 수 없어요/, /열 수 없는 기록 3개/, /활동 기록에 남은 이유와 요청 내용.*서버 백업.*찾지 않아요/]) assert.match(s.g.textContent, line);
+  assert.doesNotMatch(s.g.textContent, /관리자만/); assert.doesNotMatch(s.g.textContent, /짧은 영어 낱말/);
   // the choice changes how many go, and a redrawn page keeps it
   assert.ok(btn(s.g, "고른 4개 영구 삭제"));
   tick(s.g, "모두가 함께 쓰는 기록", false); assert.ok(btn(s.g, "고른 3개 영구 삭제"));
@@ -296,8 +330,12 @@ test("the question names what else goes and what cannot go, and nothing is erase
   answers = [false]; asked.length = 0;
   btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
   assert.equal(asked[0][0], ["“홍길동”가 들어간 기록 1개를 영구히 지울까요?", "", "대화와 문서는 전체가 지워져요.",
-    "같은 원본에서 나와 함께 지워지는 기록: 스킬 (1) · 반성 교훈 (1) · 기억과 원본 기록 (1) · 검색 기록 (1)", "1개는 지울 수 없어요. 법적 보존 중인 기록이에요."].join("\n"));
+    "함께 지워지는 기록: 스킬 (1) · 반성 교훈 (1) · 기억과 원본 기록 (1) · 검색 기록 (1)", "1개는 지울 수 없어요. 법적 보존 중인 기록이에요."].join("\n"));
   assert.equal(erased(), 0); assert.match(s.status.textContent, /기록 3개를 찾았어요/); assert.ok(row(s.g, "반성 교훈") === rowsNow, "the choice stays");
+  // a rule made from an own memory is everyone's, and that is said
+  preview = () => ({ erased: 2, deletions: [], failed: [], takes: [found("directives", "d1", { user_id: undefined }), found("observations", "o1")] }); answers = [false];
+  btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
+  assert.match(asked.pop()[0], /함께 지워지는 기록: 규칙 \(1\) · 정리된 관찰 \(1\)\n함께 지워지는 기록 가운데 1개는 모두가 함께 쓰는 것이에요\./);
   // nothing can go: no question
   preview = () => ({ erased: 0, deletions: [], takes: [], failed: [{ ...found("sources", "s1"), code: "legal_hold" }, { ...found("memories", "m1"), code: "deletion_failed" }] });
   btn(s.g, "고른 2개 영구 삭제").click(); await dom.flush(20);
@@ -385,6 +423,15 @@ test("a search can be stopped, never mixes two spaces and says what stopped it",
   assert.equal(s.status.textContent, ""); assert.equal(btn(s.g, "그만 찾기").hidden, true);
   release(page([found("memories", "m1")])); await dom.flush();
   assert.equal(s.status.textContent, ""); assert.equal(kinds(s.g).length, 0);
+  // what was found before the stop stays and can be erased or gone on with; the answer under way is not taken
+  const parts = [page([found("memories", "m1")], { next_cursor: "x", store: "sources" }), new Promise((r) => { release = r; })];
+  answer = () => parts.shift(); await s.search("홍길동"); btn(s.g, "그만 찾기").click();
+  release(page([found("directives", "late")])); await dom.flush();
+  assert.equal(s.status.textContent, "“홍길동” 찾기를 멈췄어요. 지금까지 1개를 찾았고, 아직 찾아보지 않은 곳이 있어요.");
+  assert.deepEqual(kinds(s.g), [["기억과 원본 기록", "1개", true]]); assert.ok(btn(s.g, "고른 1개 영구 삭제"));
+  answer = () => page([found("sources", "s1")]); btn(s.g, "이어서 찾기").click(); await dom.flush(20);
+  assert.equal(t.calls.at(-1).body.cursor, "x"); assert.match(s.status.textContent, /기록 2개를 찾았어요/); assert.deepEqual(kinds(s.g), [["기억과 원본 기록", "2개", true]]);
+  t.calls.length = 1; answer = () => new Promise((r) => { release = r; });
   // the account changes while the server answers
   await s.search("홍길동"); t.state.token = "other"; release(page([found("memories", "m1")], { next_cursor: "x", store: "sources" })); await dom.flush();
   assert.equal(t.calls.length, 2); t.state.token = "t";
@@ -396,6 +443,16 @@ test("a search can be stopped, never mixes two spaces and says what stopped it",
   answer = () => { throw new Error("access_denied"); }; await u.search("홍길동"); assert.match(u.status.textContent, /이 계정은 개인정보를 찾아 지울 수 없어요/);
   answer = () => page([]); await u.search("홍길동"); assert.equal(u.status.textContent, "“홍길동”가 들어간 기록을 찾지 못했어요."); assert.match(u.g.textContent, /서버 백업/);
   s.g.remove(); u.g.remove();
+});
+
+test("a short Latin word says that only the word alone is found", async () => {
+  const t = whole(() => page([]));
+  const s = screen(t);
+  for (const [phrase, said] of [["Kim", true], ["1234", true], ["Kimmy", false], ["김철수", false]]) {
+    await s.search(phrase);
+    assert.equal(/짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요/.test(s.g.textContent), said, phrase);
+  }
+  s.g.remove();
 });
 
 test("an erasure that breaks off says that some records may be gone", async () => {

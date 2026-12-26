@@ -359,3 +359,120 @@ func TestPostgresErasePersonalDataDryRun(t *testing.T) {
 		t.Error("a dry run changed something")
 	}
 }
+
+// dryRun is what erasing the records would take, without erasing them.
+func (e *userScopeEnv) dryRun(t *testing.T, scope Scope, q string, items ...PrivacyRecord) PrivacyEraseOutput {
+	t.Helper()
+	var out PrivacyEraseOutput
+	if code := e.call(t, e.owner, "POST", "/v1/privacy/erase", PrivacyEraseInput{Scope: scope, Query: q, Items: items, DryRun: true}, &out); code != 200 {
+		t.Fatalf("dry run = %d", code)
+	}
+	return out
+}
+
+// What was written from a memory goes with it, whether it rests on a source or not: the dry run names all of it, the
+// rule everyone shares among it, and nothing that stays.
+func TestPostgresErasePersonalDataDryRunNamesWhatWasWrittenFromAMemory(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	at := func(col string, r Record) PrivacyRecord {
+		return PrivacyRecord{Collection: col, ID: r.ID, UserID: r.Scope.UserID, AgentID: r.Scope.AgentID}
+	}
+	cites := func(col string, r Record) []Ref { return []Ref{{Collection: col, ID: r.ID, Revision: 1}} }
+	rule := func(from Record, text string, independent bool) Record {
+		return e.store(t, colDirectives, Record{Scope: e.project, Kind: "directive", Text: text, Proposal: &cites(colMemories, from)[0],
+			Directive: &Directive{Title: "Rule", AppliesTo: "both", SourceScope: &from.Scope, SourceRule: "x", Independent: independent}})
+	}
+	page := func(refs []Ref) Record {
+		return e.store(t, colMentalModels, Record{ID: "mm_" + ID(), Scope: own, Kind: mentalModelKind, MentalModel: &MentalModelData{Title: "Seats", Query: "Who sits where?", Active: &DerivedRevision{Version: 1, Text: "By the window", Citations: refs}}})
+	}
+	bare := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "Always give Hollis Marrow the window seat"})
+	other := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "The office has windows"})
+	merged := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "Someone sits by the window", DreamDerivedFrom: []string{bare.ID, other.ID}})
+	again := e.store(t, "memory_candidates", Record{Scope: own, Kind: "semantic", Status: "candidate", Text: "Windows matter", DreamDerivedFrom: []string{merged.ID}})
+	seen := e.store(t, colObservations, Record{ID: "ob_" + ID(), Scope: own, Kind: observationKind, Text: "Seats matter", Observation: &ObservationData{SourceMemories: cites(colMemories, merged)}})
+	digest := e.store(t, colTopicDigests, Record{Scope: own, Kind: digestKindTopic, Text: "Seats", Digest: &DigestData{Title: "Seats", Members: cites(colMemories, bare)}})
+	goes := []PrivacyRecord{at(colMemories, merged), at("memory_candidates", again), at(colObservations, seen), at(colTopicDigests, digest),
+		at(colDirectives, rule(bare, bare.Text, false)), at(colDirectives, rule(merged, merged.Text, true)), at(colMentalModels, page(cites(colObservations, seen)))}
+	// What a person wrote anew, and what was made of other memories, stays.
+	stays := []PrivacyRecord{at(colDirectives, rule(bare, "Never move seats", true)), at(colDirectives, rule(other, other.Text, false)), at(colMentalModels, page(cites(colMemories, other)))}
+
+	sourced := e.remember(t, e.owner, e.owner, own, "Always greet Hollis Marrow first")
+	more := []PrivacyRecord{at(colDirectives, rule(sourced, sourced.Text, false)), at(colMentalModels, page(cites(colMemories, sourced)))}
+
+	named := e.dryRun(t, own, personalName, at(colMemories, bare))
+	if len(named.Takes) != len(goes) || slices.ContainsFunc(goes, func(r PrivacyRecord) bool { return !slices.Contains(named.Takes, r) }) {
+		t.Fatalf("without a source: %+v instead of %+v", named.Takes, goes)
+	}
+	named = e.dryRun(t, own, personalName, at(colMemories, sourced))
+	for _, r := range more {
+		if !slices.Contains(named.Takes, r) {
+			t.Fatalf("with a source: %+v is not named in %+v", r, named.Takes)
+		}
+	}
+	if slices.ContainsFunc(slices.Concat(goes, stays), func(r PrivacyRecord) bool { return slices.Contains(named.Takes, r) }) {
+		t.Fatalf("with a source: too much is named: %+v", named.Takes)
+	}
+
+	// The dry run said the truth.
+	if out := e.erase(t, e.owner, own, personalName, []PrivacyRecord{at(colMemories, bare)}); out.Erased != 1 {
+		t.Fatalf("erase = %+v", out)
+	}
+	says := func(r PrivacyRecord) bool {
+		rec, err := e.admin.Get(testCtx, r.Collection, Scope{WorkspaceID: own.WorkspaceID, ProjectID: own.ProjectID, UserID: r.UserID, AgentID: r.AgentID}, r.ID)
+		return err == nil && (rec.Text != "" || rec.MentalModel != nil && rec.MentalModel.Active != nil)
+	}
+	for _, r := range goes {
+		if says(r) {
+			t.Errorf("%+v was named and is still there", r)
+		}
+	}
+	for _, r := range stays {
+		if !says(r) {
+			t.Errorf("%+v was not named and is gone", r)
+		}
+	}
+}
+
+// A legal hold on something that would go along is named as what it is, and nothing is promised to go.
+func TestPostgresErasePersonalDataNamesAHoldOnWhatGoesAlong(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own := ownersScope(e.project)
+	memory := e.remember(t, e.owner, e.owner, own, "Hollis Marrow likes the window seat")
+	sibling := e.store(t, colMemories, Record{Scope: own, Kind: "semantic", Text: "The window seat is by the garden", Sources: memory.Sources})
+	e.store(t, colJobs, Record{Scope: own, Kind: privacyDeletionKind, Status: JobStatusPending, PrivacyDeletion: &PrivacyDeletion{State: privacyHeld, TargetType: "source_event",
+		LegalHoldStatus: privacyHoldHeld, Impact: PrivacyImpact{Records: []Ref{{Collection: colMemories, ID: sibling.ID, Revision: 1}}}}})
+	item := PrivacyRecord{Collection: colMemories, ID: memory.ID, UserID: own.UserID}
+	for name, out := range map[string]PrivacyEraseOutput{"dry run": e.dryRun(t, own, personalName, item), "erase": e.erase(t, e.owner, own, personalName, []PrivacyRecord{item})} {
+		if out.Erased != 0 || len(out.Takes) != 0 || len(out.Deletions) != 0 || len(out.Failed) != 1 || out.Failed[0].Code != privacyCodeHeld {
+			t.Errorf("%s = %+v", name, out)
+		}
+	}
+}
+
+// A page of a wiki of any size can be erased, and a page that was not written for long loses its link to it.
+func TestPostgresErasePersonalDataInALargeWiki(t *testing.T) {
+	e := newInstalledScopeEnv(t)
+	own, now := ownersScope(e.project), time.Now().UTC().Truncate(time.Millisecond)
+	page := func(slug, title, text string, links ...string) Record {
+		body := &WikiBody{Title: title, Text: text, Links: links, By: "team:owner", At: now}
+		return e.store(t, colWikiPages, Record{ID: wikiPageID(own, slug), Scope: own, Kind: "wiki_page", Text: text, Wiki: &WikiRecord{Page: &WikiPage{Slug: slug, Type: "concept", ReviewState: "reviewed", Reviewed: body}}})
+	}
+	page("hollis-marrow", "Hollis Marrow", "Lives by the garden.")
+	old := page("garden", "Garden", "Ask [[hollis-marrow]].", "hollis-marrow")
+	folder := e.store(t, colWikiPages, Record{Scope: own, Kind: "wiki_folder", Wiki: &WikiRecord{Folder: &WikiFolder{Path: "notes"}}})
+	if _, err := e.admin.q().Exec(testCtx, `INSERT INTO memory_records(collection,id,workspace_id,project_id,user_id,agent_id,revision,status,kind,payload,doc,updated_at)
+ SELECT collection,id||'-'||n,workspace_id,project_id,user_id,agent_id,revision,status,kind,convert_to(replace(convert_from(payload,'UTF8'),id,id||'-'||n),'UTF8'),replace(doc::text,id,id||'-'||n)::jsonb,now()+interval '1 hour' FROM memory_records, generate_series(1,$2) n WHERE id=$1`, folder.ID, wikiListLimit); err != nil {
+		t.Fatal(err)
+	}
+	item := PrivacyRecord{Collection: colWikiPages, ID: wikiPageID(own, "hollis-marrow"), UserID: own.UserID}
+	if out := e.dryRun(t, own, personalName, item); out.Erased != 1 || len(out.Failed) != 0 {
+		t.Fatalf("dry run = %+v", out)
+	}
+	if out := e.erase(t, e.owner, own, personalName, []PrivacyRecord{item}); out.Erased != 1 || len(out.Failed) != 0 {
+		t.Fatalf("erase = %+v", out)
+	}
+	if r := pgRecord(t, e.admin, colWikiPages, old.ID); strings.Contains(r.Text, "[[") || len(r.Wiki.Page.Reviewed.Links) != 0 {
+		t.Fatalf("the other page still links to it: %q", r.Text)
+	}
+}

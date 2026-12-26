@@ -6387,7 +6387,6 @@
  "지울 기록": "Bản ghi cần xóa",
  "볼 권한이 없어 찾지 못했어요": "Không tìm được vì không có quyền xem",
  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Chỉ quản trị viên mới tìm được bản ghi của người khác.",
- "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Không tìm trong tệp đính kèm gốc, cấu trúc mã, tài khoản và khóa truy cập, bản sao lưu máy chủ và tệp trò chuyện còn trên từng máy tính.",
  "이 계정은 개인정보를 찾아 지울 수 없어요.": "Tài khoản này không thể tìm và xóa dữ liệu cá nhân.",
  "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "Ký ức sẽ bị xóa cùng bản gốc của nó và các ký ức khác từ bản gốc đó. Cuộc trò chuyện và tài liệu bị xóa toàn bộ.",
  "이 계정에 지울 권한이 없어요.": "Tài khoản này không có quyền xóa.",
@@ -6517,7 +6516,9 @@
  "설정을 저장하지 못했어요.": "Không lưu được cài đặt.",
  "대화 지우기": "Xóa cuộc trò chuyện",
  "이 대화를 지울까요?": "Xóa cuộc trò chuyện này?",
- "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Cuộc trò chuyện đã lưu sẽ bị xóa và không thể khôi phục. Tệp gốc của tác nhân và nội dung ký ức vẫn còn."
+ "보관된 대화가 지워지고 되돌릴 수 없어요. 에이전트의 원래 파일과 기억 내용은 남아요.": "Cuộc trò chuyện đã lưu sẽ bị xóa và không thể khôi phục. Tệp gốc của tác nhân và nội dung ký ức vẫn còn.",
+ "짧은 영어 낱말이나 숫자는 따로 떨어져 있을 때만 찾아요. 긴 이름이나 전체 번호로도 찾아보세요.": "Từ La-tinh ngắn và số chỉ được tìm thấy khi đứng riêng. Hãy thử cả tên dài hơn hoặc số đầy đủ.",
+ "활동 기록에 남은 이유와 요청 내용, 첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Không tìm trong lý do và nội dung yêu cầu lưu ở nhật ký hoạt động, tệp đính kèm gốc, cấu trúc mã, tài khoản và khóa truy cập, bản sao lưu máy chủ và tệp trò chuyện còn trên từng máy tính."
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7805,7 +7806,6 @@
  "원본 대화 기록 {0}개와 같은 원본에서 나온 다른 기억도 함께 지워져요. 다른 기억이 몇 개인지는 확인하지 못했어요.": "{0} bản ghi trò chuyện gốc và các ký ức khác từ cùng nguồn cũng sẽ bị xóa. Không kiểm tra được có bao nhiêu ký ức khác.",
  "찾다가 멈췄어요 ({0}). 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Việc tìm kiếm đã dừng ({0}). Đến giờ tìm thấy {1}, và vẫn còn nơi chưa được tìm.",
  "모두가 함께 쓰는 기록 {0}개도 들어 있어요.": "Trong đó có {0} bản ghi mọi người dùng chung.",
- "같은 원본에서 나와 함께 지워지는 기록: {0}": "Cũng bị xóa vì cùng nguồn: {0}",
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Đang kiểm tra những gì sẽ bị xóa cùng… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} bản ghi không thể xóa. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Chưa xóa gì cả vì không kiểm tra được những gì sẽ bị xóa cùng ({0}).",
@@ -7818,7 +7818,14 @@
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Việc sửa, xóa, khôi phục và duyệt kỹ năng được đếm từ {0}.",
  "연결 요청 {0}개": "Yêu cầu kết nối: {0}",
  "답을 보내지 못했어요 ({0}).": "Không gửi được câu trả lời ({0}).",
- "적어도 {0}까지 보관해요": "Được giữ ít nhất đến {0}"
+ "적어도 {0}까지 보관해요": "Được giữ ít nhất đến {0}",
+ "한 번에 접수한 삭제 요청 {0}건 중 {1}건이 서버에서 끝났어요": "Trong {0} yêu cầu xóa gửi cùng lúc, {1} yêu cầu đã xong trên máy chủ",
+ "{0}건은 상태를 읽지 못했어요. 다 지워졌는지는 아직 알 수 없어요.": "Không đọc được trạng thái của {0} yêu cầu. Chưa biết đã xóa hết hay chưa.",
+ "이전 내역 {0}개 더 보기": "Hiện thêm {0} mục trước đó",
+ "이 앱에서 지난 7일 동안 접수한 요청만, 최근 {0}건까지 보여 드려요.": "Chỉ hiện các yêu cầu gửi từ ứng dụng này trong 7 ngày qua, tối đa {0} yêu cầu gần nhất.",
+ "함께 지워지는 기록: {0}": "Cũng bị xóa: {0}",
+ "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Trong số cũng bị xóa, {0} mục là của chung mọi người.",
+ "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Đã dừng tìm “{0}”. Đến giờ tìm thấy {1} mục, vẫn còn chỗ chưa tìm."
  },
  "fallback": [
  "현재 순위 기준 보기",

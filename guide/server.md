@@ -921,12 +921,19 @@ wiki. What a person approves and how is described in
     phrase only inside a longer word are not chosen from the start; a Latin word
     of up to four letters counts only where it stands alone. A memory goes
     together with its sources and what else came from them, a skill or a lesson
-    included, a conversation or a document as a whole: the last question says
-    how many of which kind (`dry_run`). Skills, knowledge, crew work, settings,
+    included, and with what was written from it: the rule it became, which
+    everyone shares, digests, observations, summaries that cite it and memories
+    a dream made of it. A conversation or a document goes as a whole. The last
+    question says how many of which kind (`dry_run`). Skills, knowledge, crew work, settings,
     wiki folders and relations between names are counted but must be changed
     where they are; a relation goes with the memory it rests on. A record on
-    legal hold stays and is named as such. Original attachments, code outlines, accounts and keys, backups
-    and the conversation files on each computer are not searched.
+    legal hold stays and is named as such. The activity log is not searched: it
+    keeps the reason a person gave when they rejected or decided something and,
+    with `ARKISM_AUDIT_BODIES=1`, the start of request bodies, until
+    `MEMORY_AUDIT_RETENTION_DAYS` removes them (`0` keeps them for ever).
+    Original attachments, code outlines, accounts and keys, backups and the
+    conversation files on each computer are not searched either. A search that
+    is stopped keeps what it found and can go on.
     An administrator of the space (`--users '*'`) finds everyone's records,
     anyone else the shared ones and their own. API: `POST /v1/privacy/search`
     names the records and hands over a cursor, `POST /v1/privacy/erase` takes at
