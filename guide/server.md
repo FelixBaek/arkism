@@ -1617,15 +1617,17 @@ Gemini CLI, Grok and DeepSeek have no hooks, only the MCP server. Their conversa
 
 #### When the server does not answer an agent in time
 
-A write an agent makes (`remember`, `save_work`, `record_memory_usage`, `record_skill_usage`) waits up to 40 seconds for the server, a read 15. When no answer comes, or the server says that it is busy (HTTP 502, 503 or 504), the write goes into a queue on the computer the agent's MCP server runs on. The agent is told that it is not confirmed as saved. The queued request is the same one that was sent, so a memory the server had stored after all is not stored twice. A refusal, such as 400, 403 or 409, is an answer and is never queued.
+`remember`, `save_work` and `record_skill_usage` wait up to 40 seconds for the server to store something. Reads, and each step of `record_memory_usage`, wait 15. The answer to any of these four writes comes within about 50 seconds of the call, also when an agent sends several at once. When the server did not answer by then, or says that it is busy (HTTP 502, 503 or 504), the write goes into a queue on the computer the agent's MCP server runs on. The agent is told that it is not confirmed as saved. The queued request is the same one that was sent, so a memory the server had stored after all is not stored twice. A refusal, such as 400, 403 or 409, is an answer and is never queued. A `save_work` also goes into the queue while an earlier one of the same work waits there, so the newer state stays the current one.
 
-The queue sends itself while an agent is running: after 15 and 30 seconds, 1 and 2 minutes, then every 5 minutes, at once when another call works, and when an agent starts. Several agents share it, and one of them sends at a time.
+Only the local MCP server (`arkism skill-router`, also over SSH) has this queue. The [remote MCP](../docs/guides/remote-mcp.md) (`arkism skill-router --http`) has none: there the call fails, nothing is kept, and the agent has to call again.
 
-- `router_status` tells an agent how many writes wait (`queued_writes`) and how many the server refused (`rejected_writes`).
+The queue sends itself while an agent is running: after 15 and 30 seconds, 1 and 2 minutes, then every 5 minutes, at once when another call works, and when an agent starts. Several agents share it, and one of them sends at a time. It goes on when the server gets another address, or when the token in the agent's token file is replaced. When both change, the old queue stays until `arkism sync` or an agent with the old settings sends it.
+
+- `router_status` tells an agent how many writes wait (`queued_writes`), why (`queued_error`, such as `http_401` for a refused token) and how many the server refused (`rejected_writes`). `waiting_for_review` is how many memories wait for a person; `remember` says it too when the new memory is one of them. It is left out when the token may not read the space's numbers.
 - `arkism doctor` warns about both, with the age of the oldest and never the text. On a PC that uses a server it repeats what the server found.
-- `arkism sync` sends the queue now, also what an agent queued under settings of its own such as `ARKISM_AGENT`, and shows why something was refused. `arkism sync --clear-rejected` forgets the refused ones.
+- `arkism sync` sends the queue now, also what an agent queued under settings of its own such as `ARKISM_AGENT`, and shows why something was refused. On a PC in **이 PC** mode it uses the running app's address and token. It never sends to another address on the same computer that only an old queue names. `arkism sync --clear-rejected` forgets the refused ones.
 
-On a server, `arkism doctor` counts an agent as connected when its settings name the server's program: `/srv/arkism/bin/arkism`, or the script beside `arkism.bin` that started doctor, or the path in `ARKISM_SERVER_BIN`. An agent whose settings never named Arkism is only a note, and `--fix` changes no agent setting there.
+On a server, `arkism doctor` counts an agent as connected when its settings start the server's program, directly or with `env NAME=value` before it. `/srv/arkism/bin/arkism`, the script beside `arkism.bin` that started doctor and the path in `ARKISM_SERVER_BIN` all count. An entry of Hermes Agent, Codex or Grok that is switched off (`enabled: false`) is a warning. An agent whose settings never named Arkism is only a note, and `--fix` changes no agent setting there.
 
 ### Code graph
 

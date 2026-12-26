@@ -1,7 +1,6 @@
 package capture
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -11,14 +10,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/FelixBaek/arkism/internal/host"
+	"github.com/FelixBaek/arkism/internal/secretscan"
 )
 
-const hermesHookBytes = 8 << 20
+const (
+	hermesHookBytes   = 8 << 20
+	hermesPromptChars = 4000 // as much of a message as a queued prompt keeps
+)
 
 var (
 	hermesSessionID         = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,120}$`)
@@ -50,12 +54,16 @@ func hermesHookMainWithDiagnostic(stdin io.Reader, stdout, stderr io.Writer) int
 	}
 	raw, err := io.ReadAll(io.LimitReader(stdin, hermesHookBytes+1))
 	if err != nil || len(raw) > hermesHookBytes || !utf8.Valid(raw) || json.Unmarshal(raw, &hook) != nil ||
-		hook.Event != "pre_llm_call" || hook.Extra.Platform != "cli" || !hermesSessionID.MatchString(hook.SessionID) ||
+		hook.Event != "pre_llm_call" || !slices.Contains(hermesPlatforms, hook.Extra.Platform) || !hermesSessionID.MatchString(hook.SessionID) ||
 		len(hook.Extra.TurnID) > 256 || !strings.HasPrefix(hook.Extra.TurnID, hook.SessionID+":") ||
 		!filepath.IsAbs(hook.CWD) {
 		return 0
 	}
-	hook.CWD = hermesWorkingDirectory(hook.CWD, hook.SessionID)
+	if hook.Extra.Platform == "cli" {
+		hook.CWD = hermesWorkingDirectory(hook.CWD, hook.SessionID)
+	} else { // the app and the TUI run in a folder of their own
+		hook.CWD = hermesSessionProject(hook.SessionID)
+	}
 	if hook.CWD == "" || captureSkipped(hook.CWD) {
 		return 0
 	}
@@ -118,27 +126,11 @@ func hermesStoreWorkingDirectory(reported, sessionID string) string {
 // Look up only the folder bound to this exact Hermes session. A missing row on
 // the first turn leaves recall and capture off until the workspace is known.
 func hermesSessionProject(id string) string {
-	dbPath := filepath.Join(host.HermesHome(host.Home), "state.db")
-	if !filepath.IsAbs(dbPath) || strings.HasPrefix(filepath.VolumeName(dbPath), `\`) || !isFile(dbPath) || !resolved(dbPath) {
+	cwd, _ := hermesSession(id)["cwd"].(string)
+	if len(cwd) > 4096 {
 		return ""
 	}
-	db, err := openRO(dbPath)
-	if err != nil {
-		return ""
-	}
-	defer db.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	db.SetInterrupt(ctx)
-	stmt, _, err := db.Prepare("SELECT cwd FROM sessions WHERE id=? AND typeof(cwd)='text' AND length(cwd) BETWEEN 1 AND 4096")
-	if err != nil {
-		return ""
-	}
-	defer stmt.Close()
-	if stmt.BindText(1, id) != nil || !stmt.Step() {
-		return ""
-	}
-	return stmt.ColumnText(0)
+	return cwd
 }
 
 func queueHermesPrompt(sid, turnID, cwd, prompt string, stderr io.Writer) bool {
@@ -331,7 +323,7 @@ func replayHermesTurn(path, binding string, raw []byte) (bool, error) {
 }
 
 func hermesPromptAllowed(prompt string) bool {
-	return prompt != "" && utf8.RuneCountInString(prompt) <= 4000 && clean(prompt) == prompt &&
+	return prompt != "" && utf8.RuneCountInString(prompt) <= hermesPromptChars && clean(prompt) == prompt &&
 		!privatePayload(prompt) && maskSensitive(prompt) == prompt
 }
 
@@ -403,7 +395,7 @@ func ensureHermesReceiptFile(path string, job map[string]any, event, cwd, prompt
 func evidencePrepareHermes(locator map[string]any, users []any, cwd string) ([]any, error) {
 	turn, sid, device := str(locator["turn"]), str(locator["session_id"]), str(locator["device"])
 	if len(users) != 1 || locator["origin"] != "hermes" || device != client() || !hermesSessionID.MatchString(sid) ||
-		!hermesTurnHash.MatchString(turn) || !filepath.IsAbs(cwd) {
+		!hermesTurnHash.MatchString(turn) || !filepath.IsAbs(cwd) && !windowsCapturePath(cwd) {
 		return nil, runtimeErr("archive_locator_invalid")
 	}
 	user, ok := evidenceDict(users[0])
@@ -412,8 +404,12 @@ func evidencePrepareHermes(locator map[string]any, users []any, cwd string) ([]a
 	}
 	prompt, _ := autosaveGet(user, "text").(string)
 	at, valid := archiveTimestamp(autosaveGet(user, "at"))
-	if !valid || at <= 0 || !hermesPromptAllowed(prompt) || sha256Hex([]byte(prompt)) != locator["prompt_sha256"] {
+	if !valid || at <= 0 || prompt == "" || utf8.RuneCountInString(prompt) > hermesPromptChars || privatePayload(prompt) ||
+		sha256Hex([]byte(prompt)) != locator["prompt_sha256"] {
 		return nil, runtimeErr("archive_prompt_invalid")
+	}
+	if secretscan.Redact(prompt, secretMask) != prompt || device == "pc" && relayPrivate(sid) {
+		return evidenceWithoutArchiveLinks(users), nil // a credential, or words of a conversation the PC keeps to itself
 	}
 	message := map[string]string{"role": "user", "content": prompt}
 	line, err := json.Marshal(message)

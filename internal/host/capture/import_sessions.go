@@ -19,7 +19,7 @@ import (
 )
 
 // `arkism import-sessions`: cold start from old conversations. It reads the agent transcripts this
-// host already reads for reflect (Claude Code projects, Codex sessions, ZCode), asks a model for
+// host already reads for reflect (Claude Code projects, Codex sessions, ZCode, Hermes), asks a model for
 // lesson/decision/skill CANDIDATES that cite the message they come from, and sends them to
 // POST /v1/import/sessions, where they enter the ordinary review queue. Nothing becomes active
 // without a person.
@@ -140,6 +140,9 @@ type siMeta struct {
 // A transcript without timestamps (or ZCode) falls back to the file's change time.
 var siReadMeta = func(c chat) (siMeta, error) {
 	m := siMeta{ended: time.Unix(0, int64(c.mtime*1e9)).UTC()}
+	if c.origin == "hermes" {
+		return hermesMeta(c.sid, m), nil
+	}
 	if c.origin == "zcode" || !strings.HasSuffix(c.key, ".jsonl") {
 		m.started = m.ended
 		return m, nil

@@ -438,7 +438,7 @@ func evidenceReaderSession(source io.Reader, origin string) (string, error) {
 			sid = p["id"]
 		case origin == "claude_code":
 			sid = row["sessionId"]
-		case origin == "zcode":
+		case origin == "zcode", origin == "hermes":
 			sid = obj(row["session"])["id"]
 		default:
 			continue
@@ -451,10 +451,10 @@ func evidenceReaderSession(source io.Reader, origin string) (string, error) {
 }
 
 // evidencePromptLocator names a prompt by session and hash, for sources the hook cannot
-// point at by byte offset.
+// point at by byte offset. A Hermes prompt is archived by itself, under a name made of its words.
 func evidencePromptLocator(origin, device string, sid, prompt any) host.Obj {
 	switch origin + "/" + device {
-	case "codex/server", "codex/pc", "claude_code/pc", "zcode/server", "zcode/pc":
+	case "codex/server", "codex/pc", "claude_code/pc", "zcode/server", "zcode/pc", "hermes/server", "hermes/pc":
 	default:
 		return nil
 	}
@@ -466,8 +466,12 @@ func evidencePromptLocator(origin, device string, sid, prompt any) host.Obj {
 	if privatePayload([]any{s, p}) {
 		return nil
 	}
-	return host.Obj{{Key: "origin", Value: origin}, {Key: "device", Value: device}, {Key: "session_id", Value: s},
+	locator := host.Obj{{Key: "origin", Value: origin}, {Key: "device", Value: device}, {Key: "session_id", Value: s},
 		{Key: "prompt_sha256", Value: sha256Hex([]byte(p))}}
+	if origin == "hermes" {
+		locator.Set("turn", sha256Hex([]byte(s + "\x00" + p))[:32])
+	}
+	return locator
 }
 
 func evidenceLocatorRoot(locator host.Obj) (string, error) {

@@ -678,21 +678,8 @@ func (p *usageParser) hermesDB(path string) error {
 	defer db.Close()
 	sessions := map[string]*usageSession{}
 	err = eachRow(db, "SELECT * FROM sessions ORDER BY started_at", nil, func(cols []string, v []any) error {
-		row := map[string]any{}
-		for i, c := range cols {
-			row[c] = v[i]
-		}
-		if truthy(row["archived"]) {
-			return nil
-		}
-		s := p.get(str(row["id"]))
-		s.Title = usageText(row["title"], "")
-		s.Project, s.Folder = usageProject(sstr(row["cwd"])), sstr(row["cwd"])
-		sessions[str(row["id"])] = s
-		tok := usageTok{Input: usageInt(row["input_tokens"]), Output: usageInt(row["output_tokens"]) + usageInt(row["reasoning_tokens"]),
-			CacheRead: usageInt(row["cache_read_tokens"]), CacheWrite: usageInt(row["cache_write_tokens"]), Requests: max(1, usageInt(row["api_call_count"]))}
-		if when := hermesWhen(row["started_at"]); when != nil && tok.sum() > 1 {
-			s.tokens(*when, usageText(row["model"], ""), tok)
+		if row := hermesRow(cols, v); !truthy(row["archived"]) {
+			sessions[str(row["id"])] = p.hermesSession(row)
 		}
 		return nil
 	})
@@ -700,21 +687,49 @@ func (p *usageParser) hermesDB(path string) error {
 		return err
 	}
 	return eachRow(db, "SELECT session_id, role, tool_name, timestamp FROM messages ORDER BY session_id, timestamp", nil, func(_ []string, v []any) error {
-		s := sessions[str(v[0])]
-		if s == nil {
-			return nil
-		}
-		when := hermesWhen(v[3])
-		switch str(v[1]) {
-		case "user":
-			s.message(when)
-		case "tool":
-			s.tool(usageText(v[2], "?"), "")
-			s.stamp(when)
-		default:
-			s.stamp(when)
+		if s := sessions[str(v[0])]; s != nil {
+			s.hermesMessage(str(v[1]), v[2], hermesWhen(v[3]))
 		}
 		return nil
+	})
+}
+
+// hermesSession takes a conversation's row. The title of a messenger chat, where others write too, stays here.
+func (p *usageParser) hermesSession(row map[string]any) *usageSession {
+	s := p.get(str(row["id"]))
+	if _, told := row["source"]; !told || hermesLocal(row) {
+		s.Title = usageText(row["title"], "")
+	}
+	s.Project, s.Folder = usageProject(sstr(row["cwd"])), sstr(row["cwd"])
+	tok := usageTok{Input: usageInt(row["input_tokens"]), Output: usageInt(row["output_tokens"]) + usageInt(row["reasoning_tokens"]),
+		CacheRead: usageInt(row["cache_read_tokens"]), CacheWrite: usageInt(row["cache_write_tokens"]), Requests: max(1, usageInt(row["api_call_count"]))}
+	if when := hermesWhen(row["started_at"]); when != nil && tok.sum() > 1 {
+		s.tokens(*when, usageText(row["model"], ""), tok)
+	}
+	return s
+}
+
+func (s *usageSession) hermesMessage(role string, tool any, when *int64) {
+	switch role {
+	case "user":
+		s.message(when)
+	case "tool":
+		s.tool(usageText(tool, "?"), "")
+		s.stamp(when)
+	default:
+		s.stamp(when)
+	}
+}
+
+// hermesFile reads a conversation that a PC sent along (hermesSnapshot).
+func (p *usageParser) hermesFile(path string) error {
+	var s *usageSession
+	return usageLines(path, func(d map[string]any) {
+		if row := obj(d["session"]); len(row) > 0 {
+			s = p.hermesSession(row)
+		} else if m := obj(d["message"]); s != nil && len(m) > 0 {
+			s.hermesMessage(sstr(m["role"]), m["tool_name"], usageTS(d["timestamp"]))
+		}
 	})
 }
 
@@ -908,7 +923,11 @@ func usageParse(origin, device, path string) (*usageFile, error) {
 	case "zcode", "opencode": // OpenCode keeps the same session/message/part tables
 		err = p.zcodeDB(path)
 	case "hermes":
-		err = p.hermesDB(path)
+		if strings.HasSuffix(path, ".jsonl") {
+			err = p.hermesFile(path)
+		} else {
+			err = p.hermesDB(path)
+		}
 	default:
 		err = p.generic(path)
 	}

@@ -704,44 +704,42 @@ func winMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return winMCPMain(origin, stdin, stdout, stderr)
 	}
 	hook := func(in io.Reader, out io.Writer) int { return winHookMain(origin, in, out, stderr) }
-	if origin == "antigravity" {
+	switch origin {
+	case "antigravity":
 		return agyHook(stdin, stdout, hook)
+	case "hermes":
+		return hermesHook(stdin, stdout, stderr, func(event host.Obj) ([]byte, error) {
+			return winHook(origin, []byte(host.MustDumps(event, host.DumpOpts{NoASCII: true})), stderr)
+		})
 	}
 	return hook(stdin, stdout)
 }
 
 // winHookMain relays the hook event on stdin; it never fails the app's hook.
 func winHookMain(origin string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if origin == "hermes" {
-		stdin = io.LimitReader(stdin, hermesHookBytes+1)
-	}
 	data, err := io.ReadAll(stdin)
-	if origin == "hermes" {
-		if err != nil || len(data) > hermesHookBytes {
-			return 0
-		}
-		var header struct {
-			Event string `json:"hook_event_name"`
-		}
-		if json.Unmarshal(data, &header) == nil && header.Event == "pre_llm_call" {
-			return winHermesTurn(data, stdout, stderr)
-		}
-	}
 	var out []byte
 	if err == nil {
 		out, err = winHook(origin, data, stderr)
 	}
-	if errors.Is(err, errPromptNotSaved) {
-		fmt.Fprintln(stderr, "Arkism: 이 요청을 저장하지 못했습니다. 기억에 남지 않습니다.")
-		return 0
+	if !winHookFailed(err, stderr) {
+		stdout.Write(out)
 	}
-	if err != nil {
+	return 0
+}
+
+// winHookFailed reports a hook's failure and says it without the content.
+func winHookFailed(err error, stderr io.Writer) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, errPromptNotSaved):
+		fmt.Fprintln(stderr, "Arkism: 이 요청을 저장하지 못했습니다. 기억에 남지 않습니다.")
+	default:
 		// SessionStart failures have no prompt to save; submit failures remain in the spool.
 		fmt.Fprintln(stderr, "Arkism: 연결 실패. 전송 대기 기록은 다음 훅에서 재시도합니다.")
-		return 0
 	}
-	stdout.Write(out)
-	return 0
+	return true
 }
 
 func init() { host.Register("windows", winMain) }
