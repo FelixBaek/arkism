@@ -303,6 +303,32 @@ func TestSlowBodyPausesForAsLongAsItsBytesAllow(t *testing.T) {
 	}
 }
 
+// A body of known size pauses until the ones in front are done, as long as the rest can still come in the time that
+// its size gives it: three files of 8 MB that share a line of 125 KB a second all arrive.
+func TestSlowBodyOfKnownSizePausesForTheOnesInFront(t *testing.T) {
+	const size, speed = 8 << 20, 125 << 10 / 3
+	b := &largeBody{length: size, waited: uploadIdle, read: int64(uploadIdle.Seconds()) * speed}
+	if inFront := time.Duration((size-b.read)*2/(125<<10)) * time.Second; b.pause() < inFront {
+		t.Fatal("it pauses for", b.pause(), "and the two in front need", inFront)
+	}
+	b.read = int64(uploadIdle.Seconds()) * uploadRate // as slow as it may be: nothing to spare but the first wait
+	if got := b.pause(); got > uploadIdle {
+		t.Fatal(got)
+	}
+	b.length, b.read = 200<<20, 100<<20
+	if got := b.pause(); got != pausedBodyLongest {
+		t.Fatal(got)
+	}
+	u := &uploadBody{ReadCloser: io.NopCloser(strings.NewReader("")), conn: http.NewResponseController(httptest.NewRecorder()), limit: time.Minute, left: time.Minute, clock: time.NewTimer(time.Minute), since: time.Now()}
+	m := newAuthorizationMux(newFixture(t).svc)
+	time.AfterFunc(200*time.Millisecond, fillSlots(t, m.slow))
+	b = &largeBody{ReadCloser: u, mux: m, ctx: testCtx, token: "slow", length: size, waited: uploadIdle + time.Second, read: size / 2}
+	if err := b.hold(); err != nil || u.waited != 0 || u.failed() != nil {
+		t.Fatal(err, u.waited, u.failed())
+	}
+	b.release()
+}
+
 // A slow body that is all here needs no slot for slow ones any more, whatever its reader asks for next.
 func TestSlowBodyThatIsCompleteIsNotCutOff(t *testing.T) {
 	f := newFixture(t)

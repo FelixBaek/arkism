@@ -37,7 +37,9 @@ MCP tools (`mcp_tools`).
 A failed request throws `ArkismError` with the status and the server's reason. In releases
 after 0.2.1, status 0 means that no answer came within `timeoutMs`. The default is 60000, more for calls
 that the server gives more time: 610000 to rename, import or download a space, and for a body
-over 240 KB 15 s and 1 s for every 16 KB more, so that a slow upload can finish.
+over 240 KB 15 s and 1 s for every 16 KB more, so that a slow upload can finish. Node.js itself
+ends a `fetch` that gets no answer for 5 minutes, also while its body is still being sent: to rename
+a large space, or to send a file that takes longer than that, pass a `fetch` with a longer limit.
 
 Each API route is one method named by its `operationId`; `request(method, path, query, body, headers)`
 reaches any route. Retries, errors and the helper methods are described in

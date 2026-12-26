@@ -24,7 +24,7 @@ const (
 	// once fit, two tokens can do so together, and a body beyond that ends.
 	pausedBodySlots      = 2 * pausedBodyTokenSlots
 	pausedBodyTokenSlots = largeBodyTokenSlots - slowBodyTokenSlots
-	// The fetch of Node.js gives up when nothing moves for five minutes.
+	// Longer than the slow uploads in front usually need; a fetch of Node.js ends 5 minutes after it began anyway.
 	pausedBodyLongest   = 4 * time.Minute
 	largeBodyWait       = 3 * time.Second
 	largeBodyRetryAfter = "5" // seconds
@@ -107,12 +107,26 @@ func (b *largeBody) hold() error {
 	if err := b.take(b.mux.paused, 0); err != nil {
 		return err
 	}
-	// A pause counts as waiting for the bytes (http_upload.go), so it lasts as long as the ones that came allow,
-	// and the whole upload takes no longer than its size says.
 	if u, ok := b.ReadCloser.(*uploadBody); ok && u.wait() {
-		defer u.arrived(0, nil)
+		if b.length > 0 {
+			defer u.resumed()
+		} else {
+			defer u.arrived(0, nil)
+		}
 	}
-	return b.take(b.mux.slow, min(pausedBodyLongest, time.Duration(b.read/uploadRate)*time.Second-b.waited))
+	return b.take(b.mux.slow, b.pause())
+}
+
+// pause is how long the body may wait for a slow slot. Of the time that its announced size gives the whole upload
+// (uploadLongest) it leaves what the rest needs at the speed seen so far. The size of the others is not known, so
+// their pause counts as waiting for bytes (http_upload.go) and lasts as long as the bytes that came allow.
+func (b *largeBody) pause() time.Duration {
+	spare := time.Duration(b.read/uploadRate)*time.Second - b.waited
+	if b.length > 0 && b.read > 0 {
+		rest := time.Duration(float64(b.waited) * float64(b.length-b.read) / float64(b.read))
+		spare = uploadIdle + time.Duration(b.length/uploadRate)*time.Second - b.waited - rest
+	}
+	return min(pausedBodyLongest, spare)
 }
 
 // take moves the body to a slot of l, and leaves it where it is when none gets free in time.
