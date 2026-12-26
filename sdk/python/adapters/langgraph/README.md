@@ -11,7 +11,7 @@ Arkism is a reviewed memory, not a key-value table, so the store keeps its rules
 |---|---|
 | `search(namespace, query=...)` | Recalls approved memories for the query (`POST /v1/search`). Results are `SearchItem`s with `value = {"text", "kind"}`, the memory id as `key`, the score, and the namespace you asked for. `filter` matches on those value fields; `limit` and `offset` page the result. |
 | `search(namespace)` with no query, `list_namespaces()` | Return nothing: Arkism recalls by meaning, not by listing. |
-| `put(namespace, key, value)` | Proposes `value["text"]` (or `content`, or the whole value as JSON) as one memory candidate, with `key` as its subject. Search and get return it once Arkism's AI review activates it; a high-risk one waits for a person. |
+| `put(namespace, key, value)` | Proposes `value["text"]` (or `content`, or the whole value as JSON) as one memory candidate, with `key` as its subject. Search and get return it once Arkism's AI review activates it; a few, such as a password written out, wait for a person. |
 | `get(namespace, key)` | Reads one approved memory by its Arkism id; `None` for candidates, rejected or missing ones. |
 | `delete(namespace, key)` | Refused with `NotImplementedError`: retiring a memory is a person's decision in Arkism. |
 

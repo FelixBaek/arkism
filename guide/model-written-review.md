@@ -6,8 +6,9 @@ candidates extracted from files. Observations, topic summaries and causal links
 never reach an agent until a person approves them. The model never approves
 them, and a service token cannot approve them. Memory candidates extracted from
 files follow the same path as every other captured claim: the AI reviewer
-rates them, and the dream (`MEMORY_DREAM` in [server mode](server.md)) activates
-the low- and medium-risk ones it keeps and leaves high-risk ones for a person.
+gives a verdict on them, and the dream (`MEMORY_DREAM` in [server mode](server.md))
+activates what it keeps and rejects the rest; a person is asked only about the few
+things listed there, such as a password written out.
 
 | Content | Model output starts as | Approve with | Readers see |
 | --- | --- | --- | --- |

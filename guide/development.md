@@ -375,7 +375,7 @@ Each adapter offers the same three pieces in the framework's own shape:
 | Piece | What it does |
 |---|---|
 | Memory read | Recalls approved memories for the current question and puts them into the model's context as a system message under a header that marks them as data, not instructions (a retriever, a message helper or a model middleware). |
-| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; each is used once the AI review and the dream activate it, and high-risk ones wait for a person. A session id appends to one document. |
+| Memory write | Sends the conversation as `role: text` lines to `POST /v1/memories/ingest`. Extracted claims become candidates; the AI review and the dream activate what is worth keeping and reject the rest; a few, such as a password written out, wait for a person. A session id appends to one document. |
 | Tools | `recall_memory` (search approved memories) and `remember` (propose one memory as a candidate). |
 
 A failed request (server down, permission missing) is logged and the agent run goes
@@ -384,8 +384,8 @@ Sending a conversation needs more than recall: the server answers an agent token
 403 unless a person has added `add_document` to the space's MCP tools.
 
 No adapter approves anything: model output always starts as a candidate.
-Arkism's AI review and the dream then activate low- and medium-risk ones and
-leave high-risk ones for a person ([server mode](server.md)).
+Arkism's AI review and the dream then activate or reject them; a few, such as a
+password written out, wait for a person ([server mode](server.md)).
 
 | Framework | Package (folder) | Shape |
 |---|---|---|

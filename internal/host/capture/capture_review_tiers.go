@@ -74,6 +74,8 @@ type reviewRun struct {
 	dryRun bool
 	stdout io.Writer
 	tally  reviewTally
+	// listed are the candidates the server still holds, by triesKey (countTries).
+	listed map[string]bool
 	queue  []reviewInput // waiting for the model, so Clef's leftovers fill whole batches
 }
 

@@ -13,7 +13,7 @@ crew's own `memory` setting stays as you choose.
 |---|---|
 | `memory_tools(client, scope, limit=8)` | Two tools for `Agent(tools=...)`: `recall_memory` (search approved memories) and `remember` (propose one memory; it waits as a candidate for a person's review). |
 | `recall_context(client, scope, query, limit=8)` | Approved memories for a query under a header that marks them as data, to add to a task description or an agent backstory; `""` when nothing matched. |
-| `capture_task_output(client, scope, session_id=None)` | A callback for `Task(callback=...)` or `Crew(task_callback=...)`. It sends each finished task (`task: description` and `<agent role>: result`) to `POST /v1/memories/ingest`, appended to one document per `session_id`. The server makes candidates; each is used once the AI review activates it, and high-risk ones wait for a person. |
+| `capture_task_output(client, scope, session_id=None)` | A callback for `Task(callback=...)` or `Crew(task_callback=...)`. It sends each finished task (`task: description` and `<agent role>: result`) to `POST /v1/memories/ingest`, appended to one document per `session_id`. The server makes candidates; each is used once the AI review activates it, and a few, such as a password written out, wait for a person. |
 | `capture_crew_output(client, scope, crew_output, session_id=None)` | The same for a finished `kickoff()` result, all tasks in one call. |
 
 Quickstart (the token comes from the environment):

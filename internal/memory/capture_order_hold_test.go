@@ -127,18 +127,19 @@ func TestPublishedClientsRememberIsNoOrder(t *testing.T) {
 
 // Words that wait on an open question keep waiting when they come again as a rule.
 func TestOrderedRuleDoesNotAnswerAnOpenQuestion(t *testing.T) {
-	for name, open := range map[string]func(*Record){
-		"conflict": func(r *Record) { r.ConflictID = "conflict-1" },
-		"contradiction": func(r *Record) {
-			r.Classification = &CandidateClassification{Risk: "low", Relation: "contradiction", DupHint: "m1"}
+	for name, open := range map[string]func(*Record, string){
+		"conflict": func(r *Record, _ string) { r.ConflictID = "conflict-1" },
+		"contradiction": func(r *Record, old string) {
+			r.Classification = &CandidateClassification{Risk: "low", Relation: "contradiction", DupHint: old}
 		},
 	} {
 		s := newDreamSeed(t, nil)
 		f := s.f
 		f.instantService()
+		old := f.capture(f.agent, orderInput("old", explicit("배포는 금요일에 한다")))[0]
 		words := explicit("배포는 월요일에 한다")
 		noticed := f.capture(f.agent, captureInput(scopeA, "noticed", words))[0]
-		dreamPatch(t, f, "memory_candidates", noticed.CandidateID, open)
+		dreamPatch(t, f, "memory_candidates", noticed.CandidateID, func(r *Record) { open(r, old.MemoryID) })
 		if item := f.capture(f.agent, orderInput("plain", words))[0]; item.Status != "merged" || item.MemoryID != "" {
 			t.Fatalf("%s: %+v", name, item)
 		}
@@ -410,9 +411,9 @@ func TestHeldOrderWaitsInAnInstantSpaceToo(t *testing.T) {
 	}
 }
 
-// Nobody was told that a merely noticed claim waits, so the dream judges it as before: only a credential or a
-// one-time permission written out is left to a person, and what an order was held for since.
-func TestDreamHoldsOnlyWhatWasOrderedOrWrittenOut(t *testing.T) {
+// While the reviewer has given no verdict, the dream leaves waiting what gives a credential away or permits
+// something once, and what an order was held for since. Their verdicts are in TestVerdictSettlesACandidate.
+func TestDreamHoldsWhatNobodyHasLookedAt(t *testing.T) {
 	s := newDreamSeed(t, nil)
 	f := s.f
 	f.instantService()
@@ -420,7 +421,7 @@ func TestDreamHoldsOnlyWhatWasOrderedOrWrittenOut(t *testing.T) {
 		return f.capture(f.agent, captureInput(scopeA, "noticed "+text, explicit(text)))[0].CandidateID
 	}
 	want := map[string]string{
-		notice("사용자는 비밀번호를 자주 잊어버린다"): "approved", notice("OTP 앱은 Authy를 쓴다"): "approved", notice("Google 로그인 토큰은 매년 새로 만든다"): "approved",
+		notice("회의록은 표로 정리한다"):              "approved",
 		notice("공용 계정 비밀번호는 hunter2202 이다"): "candidate", notice("이번 한 번만 main에 바로 푸시해도 된다"): "candidate",
 	}
 	text := "집 와이파이 비밀번호는 푸른하늘바다 이다"

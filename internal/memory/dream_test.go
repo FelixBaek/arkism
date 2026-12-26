@@ -52,8 +52,8 @@ func TestDreamJudgeCandidate(t *testing.T) {
 	}{
 		"unclassified":       {Record{}, "skip"},
 		"keep low":           {cl("low", "", "keep", false), "approve"},
-		"keep medium failed": {cl("medium", "", "keep", true), "skip"},
-		"high risk":          {cl("high", "", "keep", false), "skip"},
+		"keep medium failed": {cl("medium", "", "keep", true), "approve"},
+		"high risk":          {cl("high", "", "keep", false), "approve"},
 		"duplicate":          {cl("low", "duplicate", "", false), "reject"},
 		"unreviewed low":     {cl("low", "", "", false), "approve"},
 		"unreviewed medium":  {cl("medium", "", "", false), "skip"},
@@ -201,12 +201,12 @@ func TestDreamAppliesJudgedChangesAndLogsThem(t *testing.T) {
 	for _, k := range run.Skipped {
 		skipped[k.Target] = k.Reason
 	}
-	if skipped["memory_candidates/"+s.contra.ID] != "contradiction_undecidable" || skipped["memory_candidates/"+s.risky.ID] != "low_confidence" {
+	if ops["reject memory_candidates/"+s.contra.ID].Reason != "contradiction:inferred kept "+s.keep.ID || skipped["memory_candidates/"+s.risky.ID] != "low_confidence" {
 		t.Fatal("skips", skipped)
 	}
 	s.expect(t, "after", map[string]map[string]string{
 		colMemories:         {s.retire.ID: "superseded", s.keep.ID: "active", s.stale.ID: "expired", s.fresh.ID: "active", s.old.ID: "superseded", s.newer.ID: "active"},
-		"memory_candidates": {s.dup.ID: "rejected", s.contra.ID: "candidate", s.risky.ID: "candidate"},
+		"memory_candidates": {s.dup.ID: "rejected", s.contra.ID: "rejected", s.risky.ID: "candidate"},
 	})
 	job, _ := s.f.svc.Repo.Get(testCtx, colJobs, scopeA, dreamJobID(scopeA))
 	if job.Status != JobStatusPending || job.Dream.Outcome != "ok" {
@@ -353,15 +353,15 @@ func TestPostgresDreamEndToEndAndUndo(t *testing.T) {
 		t.Logf("skip   %-48s %s", k.Target, k.Reason)
 	}
 	s.logTable(t, "after")
-	if len(run.Run.Changes) != 5 {
+	if len(run.Run.Changes) != 6 {
 		t.Fatal("changes", len(run.Run.Changes))
 	}
 	s.expect(t, "after", map[string]map[string]string{
 		colMemories:         {s.retire.ID: "superseded", s.old.ID: "superseded", s.stale.ID: "expired", s.newer.ID: "active", s.fresh.ID: "active"},
-		"memory_candidates": {s.dup.ID: "rejected", s.contra.ID: "candidate", s.risky.ID: "candidate"},
+		"memory_candidates": {s.dup.ID: "rejected", s.contra.ID: "rejected", s.risky.ID: "candidate"},
 	})
 	out, err := s.f.svc.UndoDream(testCtx, s.f.human, run.ID, DreamUndoInput{Scope: scopeA})
-	if err != nil || len(out.Undone) != 5 || len(out.Conflicts) != 0 {
+	if err != nil || len(out.Undone) != 6 || len(out.Conflicts) != 0 {
 		t.Fatal("undo", out, err)
 	}
 	s.logTable(t, "undone")

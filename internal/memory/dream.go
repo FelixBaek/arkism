@@ -10,9 +10,9 @@ package memory
 //
 // Every change is logged on the run with the rows it touched (their earlier
 // state, the revision it left them at), its reason and its confidence, so a
-// person can undo one change or the whole run (dream_undo.go). A change the AI is
-// not sure about, a contradiction with no known order, or one that would retire a
-// memory the user stated, is skipped and logged instead.
+// person can undo one change or the whole run (dream_undo.go). The reviewer's verdict
+// settles a candidate whatever its risk (dream_decide.go); what only a person can decide,
+// and a change that would retire a memory the user stated, is skipped and logged instead.
 //
 // It is on by default (MEMORY_DREAM=auto); MEMORY_DREAM=manual returns to
 // approving every item by hand. The time-limited AI review grant
@@ -448,6 +448,10 @@ func (d *dreamer) skip(target string, revision int64, reason string, confidence 
 // skipAs is skip with the item remembered under key, which may differ from the reported target.
 func (d *dreamer) skipAs(key, target string, revision int64, reason string, confidence float64) {
 	d.remember(key, revision)
+	d.reportSkip(target, reason, confidence)
+}
+
+func (d *dreamer) reportSkip(target, reason string, confidence float64) {
 	if len(d.run.Skipped) >= d.set.items {
 		d.run.SkippedMore++
 		return
@@ -527,10 +531,6 @@ func changed(err error) bool {
 func userStated(r Record) bool {
 	return r.MemoryContext != nil && r.MemoryContext.EvidenceKind == "user_statement"
 }
-
-// saidByUser: the user's own words, by the evidence or by the basis the capture gave (hooks and the
-// remember tool send only the basis).
-func saidByUser(r Record) bool { return userStated(r) || statedByUser(r) }
 
 // mayRetire: automation may retire old for next. What a person wrote or stated, or a standing rule,
 // gives way only to the user's own words. An agent can call a claim the user's words without showing
@@ -660,6 +660,7 @@ type candidateJudgement struct {
 	op         string                   // the logged op when it differs from action (merge, insight)
 	replaces   []string                 // memories the approved one supersedes
 	conflict   *CandidateReviewConflict // the open conflict the review settles, for a held correction
+	open       bool                     // a skip not to remember: it ends with a conflict of another memory, not with a change of the candidate
 }
 
 var riskConfidence = map[string]float64{"low": 0.9, "medium": 0.7, "high": 0.3}
@@ -699,9 +700,12 @@ func classifiedConfidence(c Record) float64 {
 	return confidence
 }
 
-// judgeCandidate turns the classifier's stored advice into an action. A failed meaning check lowers
-// confidence; a contradiction with no known order always waits for a person.
+// judgeCandidate turns the classifier's stored advice into an action. A verdict decides whatever the risk;
+// the confidence of the risk call counts only while there is none.
 func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
+	if j, ok := settledByRule(c); ok {
+		return j
+	}
 	cl := c.Classification
 	if cl == nil {
 		return candidateJudgement{action: "skip", reason: "not_classified"}
@@ -711,17 +715,21 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	if cl.Verdict != nil {
 		verdict = cl.Verdict.Action
 	}
+	verdict = ownWords(c, verdict)
+	if verdict == "fix" { // also the wording of a newer version or of the current side of a contradiction
+		j.content = cl.Verdict.Text
+	}
 	switch {
-	case cl.Relation == "contradiction":
-		j.action, j.reason = "contradiction", "contradicts "+cl.DupHint // dream_contradiction.go decides which is current
-	case cl.Relation == "duplicate" || verdict == "merge" && cl.DupHint != "":
-		j.action, j.reason = "reject", "duplicate of "+cl.DupHint
-	case cl.Relation == "newer_version":
-		j.action, j.reason, j.replaces = "supersede", "newer version of "+cl.DupHint, []string{cl.DupHint}
 	case verdict == "discard":
 		j.action, j.reason = "reject", "not_worth_keeping"
-	case verdict == "fix" && cl.Verdict.Text != "":
-		j.action, j.content, j.reason = "edit_approve", cl.Verdict.Text, "reworded"
+	case cl.Relation == "contradiction":
+		j.action, j.reason = "contradiction", "contradicts "+cl.DupHint // dream_contradiction.go decides which is current
+	case cl.Relation == "duplicate" || verdict == "merge":
+		j.action, j.reason = "reject", "duplicate of "+cmp.Or(cl.DupHint, "a memory")
+	case cl.Relation == "newer_version":
+		j.action, j.reason, j.replaces = "supersede", "newer version of "+cl.DupHint, []string{cl.DupHint}
+	case verdict == "fix" && j.content != "":
+		j.action, j.reason = "edit_approve", "reworded"
 	case verdict == "keep":
 		j.action, j.reason = "approve", "classified "+cl.Risk+" risk"
 	case verdict == "":
@@ -729,10 +737,10 @@ func judgeCandidate(c Record, minConfidence float64) candidateJudgement {
 	default:
 		j.action, j.reason = "skip", "no_verdict"
 	}
-	if j.action != "skip" && j.action != "contradiction" && j.confidence < minConfidence {
+	if verdict == "" && j.action != "skip" && j.action != "contradiction" && cl.Relation != "duplicate" && j.confidence < minConfidence {
 		j.action, j.reason = "skip", "low_confidence"
 	}
-	return leftForPerson(c, j)
+	return leftForPerson(c, unsaved(c, verdict, j))
 }
 
 // leftForPerson takes back a judgement that is not automation's to make.
@@ -746,9 +754,8 @@ func leftForPerson(c Record, j candidateJudgement) candidateJudgement {
 		}
 	default:
 		// What reads like an order to an AI waits for a person, whoever is said to have stated it: the capture sets the basis, not proof.
-		// So does what an order to remember is held for (orderHeld): its answer told the user that they decide. In what
-		// was only noticed nobody was told, so there only a credential or permission written out waits (noticedHeld).
-		if !readsLikeInstruction(c) && !needsPerson(c) && (!orderedByUser(c) || orderHeld(c) == "") && !noticedHeld(c) {
+		// What an order to remember is held for was left to them before (settledByRule).
+		if !readsLikeInstruction(c) {
 			return j
 		}
 	}
@@ -764,25 +771,26 @@ func (d *dreamer) candidates(ctx context.Context) error {
 	}
 	for _, c := range rows {
 		target := "memory_candidates/" + c.ID
-		// Lessons wait as candidates for skill promotion (dream_skill.go); held ones for their conflict.
-		if slices.Contains(c.Tags, dreamUndoneTag) || c.Kind == "lesson" || c.ConflictID != "" {
+		// Lessons learned from runs wait as candidates for skill promotion (dream_skill.go); held ones for their conflict.
+		if slices.Contains(c.Tags, dreamUndoneTag) || awaitsPromotion(c) || c.ConflictID != "" {
 			continue
 		}
 		// An unclassified candidate gets the server's heuristic risk call (dream_heuristic.go).
 		c = classifyByRule(c)
-		key := target
-		if heuristicJudged(c) {
-			key = heuristicSkipKey(target)
-		}
+		key := candidateSkipKey(c)
 		if d.skipped(key, c.Revision) {
 			continue
 		}
 		if d.stop() {
 			return nil
 		}
-		j := judgeCandidate(c, d.set.minConfidence)
-		if j.action == "contradiction" {
-			j = d.judgeContradiction(ctx, c, j)
+		j, err := d.judge(ctx, c)
+		if err != nil {
+			return err
+		}
+		if j.action == "skip" && j.open {
+			d.reportSkip(target, j.reason, j.confidence)
+			continue
 		}
 		if j.action == "skip" {
 			d.skipAs(key, target, c.Revision, j.reason, j.confidence)
@@ -800,7 +808,7 @@ var dreamAfter = map[string]string{"approve": "active", "edit_approve": "active"
 // settle applies one judgement through the review path a person uses. An approval that replaces
 // memories supersedes each of them, and the change is logged, in the review's own transaction. When the
 // supersession is refused, a newer version is approved on its own; a merge or an insight, which only
-// exists to replace, is not approved at all.
+// exists to replace, is not approved at all. An inferred claim that may not replace what stands is rejected.
 func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) error {
 	target := "memory_candidates/" + c.ID
 	refs := []Ref{{Collection: "memory_candidates", ID: c.ID}}
@@ -815,11 +823,14 @@ func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) er
 		return err
 	}
 	if reason := retireRefusal(c, j, recs[1:]); reason != "" {
-		// A memory the user stated, or one a person pinned, is left for a person with a proposal to retire it.
-		if (reason == "needs_person" || reason == "would_retire_user_statement") && j.op == "" {
-			d.proposeRetire(ctx, recs[1:], "outdated")
+		if other, ok := settledRefusal(c, j, recs[1:], reason); ok {
+			return d.settle(ctx, c, other)
 		}
-		d.skip(target, c.Revision, reason, j.confidence)
+		if j.op == "" && slices.ContainsFunc(recs[1:], conflicted) {
+			d.reportSkip(target, reason, j.confidence)
+			return nil
+		}
+		d.skipAs(candidateSkipKey(c), target, c.Revision, reason, j.confidence)
 		return nil
 	}
 	err = d.review(ctx, c, j, recs[1:], rows)
@@ -829,10 +840,10 @@ func (d *dreamer) settle(ctx context.Context, c Record, j candidateJudgement) er
 	}
 	switch {
 	case errors.Is(err, errReplaceRefused):
-		d.skip(target, c.Revision, j.op+"_refused", j.confidence)
+		d.skipAs(candidateSkipKey(c), target, c.Revision, j.op+"_refused", j.confidence)
 		return nil
 	case changed(err) || errors.Is(err, ErrSecretDetected):
-		d.skip(target, c.Revision, "review_refused", j.confidence)
+		d.skipAs(candidateSkipKey(c), target, c.Revision, "review_refused", j.confidence)
 		return nil
 	}
 	return err
@@ -849,6 +860,9 @@ func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, ol
 		in.Reason = "dream: " + j.reason
 	case "supersede":
 		in.Action = "approve"
+		if j.content != "" {
+			in.Action = "edit_approve"
+		}
 	}
 	change := DreamChange{Op: cmp.Or(j.op, j.action), Target: "memory_candidates/" + c.ID, Reason: j.reason, Confidence: j.confidence, Before: c.Status, After: dreamAfter[j.action]}
 	in.inTx = func(ctx context.Context, tx Tx, settled Record) error {
@@ -866,8 +880,8 @@ func (d *dreamer) review(ctx context.Context, c Record, j candidateJudgement, ol
 
 // retireRefusal: why the memories an approval would replace must stay ("" when none). The dream
 // never retires what a person wrote or stated, or a standing rule, unless the replacing claim is the
-// user's own statement (mayRetire): a classifier's newer_version or a
-// contradiction settled by time leaves it for a person, and a merge or an insight (text the dream's
+// user's own statement (mayRetire): a classifier's newer_version or a contradiction settled by time
+// leaves it standing (settledRefusal), and a merge or an insight (text the dream's
 // model wrote) never replaces it at all (consolidate leaves such memories out of its groups). A
 // write-time reconcile (op supersede) is left to its own refusal, which knows whether a person asked.
 func retireRefusal(c Record, j candidateJudgement, olds []*Record) string {

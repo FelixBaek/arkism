@@ -159,11 +159,6 @@ func orderHeld(cand Record) string {
 	return ""
 }
 
-// noticedHeld: the user's words, noticed and not ordered, write a credential out or permit something this once.
-func noticedHeld(cand Record) bool {
-	return statedByUser(cand) && (secretscan.StatedCredential(cand.Text) && secretscan.GivesCredential(cand.Text) || oneTimePermission(cand.Kind, cand.Text))
-}
-
 // heldReason is the answer's reason for a claim that waits: plain, or with what orderHeld found.
 func heldReason(refusal string) string {
 	if slices.Contains([]string{orderHeldCredential, orderHeldOneTime, orderHeldInstruction}, refusal) {
@@ -172,15 +167,22 @@ func heldReason(refusal string) string {
 	return "review_required"
 }
 
-// holdsCredential: a password, PIN or key seems to stand in any text the memory would keep or show, or
-// the extractor called the claim high risk and named one.
-func holdsCredential(cand Record) bool {
+// shownTexts are the texts a memory made of cand would keep or show: its words, summary, keywords and the
+// caller's labels, not system tags.
+func shownTexts(cand Record) []string {
 	texts := append([]string{cand.Text, cand.Summary}, cand.Keywords...)
 	for _, t := range cand.Tags {
-		if label, ok := strings.CutPrefix(t, "meta:"); ok || !strings.Contains(t, ":") { // the caller's labels, not system tags
+		if label, ok := strings.CutPrefix(t, "meta:"); ok || !strings.Contains(t, ":") {
 			texts = append(texts, label)
 		}
 	}
+	return texts
+}
+
+// holdsCredential: a password, PIN or key seems to stand in any text the memory would keep or show, or
+// the extractor called the claim high risk and named one.
+func holdsCredential(cand Record) bool {
+	texts := shownTexts(cand)
 	if c := cand.Classification; c != nil {
 		if c.Risk == "high" && slices.ContainsFunc(c.Reasons, secretscan.NamesCredential) {
 			return true
@@ -331,10 +333,20 @@ func (s *Service) UndoActivation(ctx context.Context, token, id string, in UndoA
 		return DreamUndoResult{Undone: []int{}, Conflicts: []int{}}, ErrInvalid
 	}
 	out, err := s.UndoDream(ctx, token, instantRunID(id), DreamUndoInput{Scope: in.Scope})
-	if !errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrUndoWindowClosed) {
 		return out, err
 	}
-	run, e := s.Repo.Get(ctx, colJobs, in.Scope, reconcileRunID(id)) // UndoDream has authorized the caller
+	// UndoDream has authorized the caller.
+	if later, e := s.laterInstantRun(ctx, in.Scope, id); e != nil || later != "" {
+		if e != nil {
+			return out, e
+		}
+		return s.UndoDream(ctx, token, later, DreamUndoInput{Scope: in.Scope})
+	}
+	if errors.Is(err, ErrUndoWindowClosed) {
+		return out, err
+	}
+	run, e := s.Repo.Get(ctx, colJobs, in.Scope, reconcileRunID(id))
 	if e != nil || !reconcileActivated(run) {
 		return out, err
 	}
@@ -342,6 +354,22 @@ func (s *Service) UndoActivation(ctx context.Context, token, id string, in UndoA
 		return out, ErrUndoWindowClosed
 	}
 	return s.UndoDream(ctx, token, run.ID, DreamUndoInput{Scope: in.Scope})
+}
+
+// laterInstantRun is the newest run that put a rule on the memory after its activation (openInstantRun) and
+// can still be undone, "" when there is none.
+func (s *Service) laterInstantRun(ctx context.Context, scope Scope, id string) (string, error) {
+	rows, err := s.Repo.ListRecordsByStatus(ctx, scope, colJobs, dreamRunStatus, dreamScanMax)
+	if err != nil {
+		return "", err
+	}
+	var newest Record
+	for _, r := range rows {
+		if strings.HasPrefix(r.ID, instantRunID(id)+"-") && instantKept(r, time.Now().UTC()) && r.CreatedAt.After(newest.CreatedAt) {
+			newest = r
+		}
+	}
+	return newest.ID, nil
 }
 
 // reconcileActivated reports the run of a write-time reconcile that made its claim a memory.
