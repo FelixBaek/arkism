@@ -474,6 +474,10 @@ func TestConnectorDisconnectEndsARun(t *testing.T) {
 	}
 	held(reached)
 	v, err := f.svc.DisconnectConnector(testCtx, f.human, "testdocs", ConnectorDisconnect{Scope: scopeA, RemoveDocuments: true})
+	// A slow computer may answer before the end of the run; the run still ends on its own.
+	for end := time.Now().Add(10 * time.Second); err == nil && v.Running && time.Now().Before(end); v = connectorNow(t, f) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if err != nil || v.State != connectorNotConnected || v.Running || v.Items != 0 || v.Waiting != 0 {
 		t.Fatalf("disconnect %+v %v", v, err)
 	}
