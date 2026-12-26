@@ -93,7 +93,7 @@ func cursorText(v any) (string, bool) {
 func (x *exchange) cursor(body host.Obj, w *where) error {
 	prompt, ok := cursorPrompt(body)
 	if !ok {
-		return x.refuse("unsupported_field")
+		return x.refuse("unsupported_field", x.unserved("tools"))
 	}
 	ctx, cancel := context.WithTimeout(x.r.Context(), upstreamWait)
 	defer cancel()

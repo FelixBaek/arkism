@@ -718,6 +718,7 @@ func (e *upstreamRejected) Error() string { return e.code }
 type targetUnavailable struct {
 	status int
 	code   string
+	field  string // the request field it is about, when our own checks refused one
 }
 
 func (e *targetUnavailable) Error() string { return e.code }
@@ -742,6 +743,7 @@ type exchange struct {
 	attemptErr string
 	attemptAt  time.Time
 	publicErr  string
+	errField   string        // the Chat request field publicErr is about
 	status     int           // the status last sent to the caller
 	retryAfter time.Duration // the provider's Retry-After on its last refusal, 0 when none
 
@@ -798,8 +800,11 @@ func (x *exchange) sendResponse(status int) {
 func (x *exchange) send(status int, data byteSeq, ctype string, headers [][2]string) error {
 	if x.chat && !x.nativeGemini {
 		status, data, ctype = x.chatResponse(status, data, ctype)
-		// Provider headers can describe the original body or contain private data.
+		// Provider headers can describe the original body or contain private data; only its wait passes.
 		headers = nil
+		if x.retryAfter > 0 && status >= 400 {
+			headers = [][2]string{{"Retry-After", retrySeconds(x.retryAfter)}}
+		}
 	}
 	if x.responses {
 		status, data, ctype = x.responsesResponse(status, data, ctype)
@@ -840,6 +845,19 @@ func (x *exchange) inputError(status int, message string) error {
 	return x.sendBytes(anthropicError(status, message))
 }
 
+// fieldError is inputError about one field of the request, in its Chat name.
+func (x *exchange) fieldError(status int, code, field string) error {
+	x.errField = field
+	return x.inputError(status, code)
+}
+
+// untranslated answers a request a translator refused: its code and the field it is about.
+func (x *exchange) untranslated(err error) error {
+	var r refusal
+	errors.As(err, &r)
+	return x.fieldError(400, err.Error(), r.field)
+}
+
 func bounded(source byteSeq) byteSeq {
 	return func(yield func([]byte, error) bool) {
 		total := 0
@@ -866,7 +884,7 @@ func (x *exchange) chatResponse(status int, data byteSeq, ctype string) (int, by
 		if code == "" {
 			code = "upstream_http_" + strconv.Itoa(status)
 		}
-		return status, once(chatError(code, status)), "application/json"
+		return status, once(chatRefusal(code, x.errField, status, x.responses)), "application/json"
 	}
 	request, model := x.chatReq, get(x.chatReq, "model").(string)
 	stream, response := CodecStream, CodecResponse
@@ -1415,7 +1433,7 @@ func (x *exchange) routePOST(path string, body host.Obj, raw []byte) error {
 		x.origin = traceOrigin(body, x.r.Header, time.Now())
 	}
 	if (strings.HasPrefix(model, "group/") || strings.HasPrefix(model, "anthropic/")) && !x.validClaudeRequest(body, model, counting) {
-		return x.inputError(400, "invalid_request")
+		return x.fieldError(400, "invalid_request", "model")
 	}
 	if strings.HasPrefix(model, "group/") {
 		return x.groupPOST(body, model, raw, counting)
@@ -1488,18 +1506,21 @@ func (x *exchange) entranceBody(raw []byte) (host.Obj, bool, error) {
 		}
 	}
 	if x.responses {
+		body = responsesDefaults(body)
 		converted, err := ResponsesToChat(body)
 		if err != nil {
-			return nil, true, x.inputError(400, "unsupported_or_invalid_request")
+			return nil, true, x.untranslated(err)
 		}
 		x.responsesReq, body = body, converted
+	} else if x.chat && x.geminiReq == nil {
+		body = chatDefaults(body)
 	}
 	if x.chat {
 		// A Chat-only response_format is validated by the codec and kept out of the converted
 		// body: only a chat target may forward it, decided before any egress.
 		converted, err := CodecToMessages(body)
 		if err != nil {
-			return nil, true, x.inputError(400, "unsupported_or_invalid_request")
+			return nil, true, x.untranslated(err)
 		}
 		x.chatReq, x.structured, body = body, has(body, "response_format"), converted
 	}
@@ -1530,7 +1551,7 @@ func (x *exchange) validClaudeRequest(body host.Obj, model string, counting bool
 // groupPOST serves an entrance request for a group/ model.
 func (x *exchange) groupPOST(body host.Obj, model string, raw []byte, counting bool) error {
 	if !groupID.MatchString(model) {
-		return x.sendBytes(anthropicError(400, "invalid_group"))
+		return x.fieldError(400, "invalid_group", "model")
 	}
 	if counting {
 		probe := host.Obj{{Key: "max_tokens", Value: 1}}
@@ -1559,10 +1580,10 @@ func (x *exchange) modelPOST(body host.Obj, model string, raw []byte, counting b
 		return err
 	}
 	if w == nil {
-		return x.sendBytes(anthropicError(400, "이 모델을 실행할 연결이 없어요. 모델 설정에서 로그인과 한도를 확인해 주세요."))
+		return x.noTarget()
 	}
 	if x.structured && w.kind != "chat" { // response_format is Chat-only, refused before egress
-		return x.inputError(400, "unsupported_field")
+		return x.fieldError(400, "unsupported_field", "response_format")
 	}
 	if counting && (w.kind == "google" || w.kind == "chat" && (strings.HasPrefix(model, "openai/") || strings.HasPrefix(model, "xai/"))) {
 		return x.inputError(501, "unsupported_method")
@@ -1582,6 +1603,14 @@ func (x *exchange) modelPOST(body host.Obj, model string, raw []byte, counting b
 		return x.sendBytes(200, mustPy(host.Obj{{Key: "input_tokens", Value: len(raw) / 4}}))
 	}
 	return x.runModel(body, w, model, counting)
+}
+
+// noTarget answers a request for a model no connection of this host runs.
+func (x *exchange) noTarget() error {
+	if x.chat || x.geminiAPI {
+		return x.fieldError(404, "model_not_found", "model")
+	}
+	return x.sendBytes(anthropicError(400, "이 모델을 실행할 연결이 없어요. 모델 설정에서 로그인과 한도를 확인해 주세요."))
 }
 
 // runModel executes a single-model request, admitted unless it only counts tokens.
@@ -1687,17 +1716,31 @@ func (x *exchange) googleContinuation(body host.Obj) (bool, error) {
 	return true, nil
 }
 
-func (x *exchange) refuse(code string) error {
+func (x *exchange) refuse(code, field string) error {
 	if x.group != nil {
-		return &targetUnavailable{400, code}
+		return &targetUnavailable{400, code, field}
 	}
-	return x.inputError(400, code)
+	return x.fieldError(400, code, field)
+}
+
+// unserved is the field of the Chat request that a target without these fields cannot serve: the first one
+// that is set to something, else the messages (an image by address, say).
+func (x *exchange) unserved(fields ...string) string {
+	for _, field := range fields {
+		switch value := get(x.chatReq, field); {
+		case value == nil, field == "tool_choice" && (value == "auto" || value == "none"),
+			field == "parallel_tool_calls" && value != false:
+		default:
+			return field
+		}
+	}
+	return "messages"
 }
 
 func (x *exchange) execute(body host.Obj, w *where) error {
 	x.nativeChat, x.nativeGemini = false, false
 	if x.structured && w.kind != "chat" { // group candidates that cannot express it are skipped
-		return x.refuse("unsupported_field")
+		return x.refuse("unsupported_field", "response_format")
 	}
 	if w.kind == "google" {
 		if x.geminiRaw != nil {
@@ -1706,7 +1749,7 @@ func (x *exchange) execute(body host.Obj, w *where) error {
 		return x.googleChat(body, w.model)
 	}
 	if x.geminiUnconvertible {
-		return x.refuse("unsupported_field")
+		return x.refuse("unsupported_field", "")
 	}
 	switch w.kind {
 	case "anthropic":
@@ -1782,7 +1825,7 @@ func (x *exchange) executeClaude(body host.Obj) error {
 		}
 		x.attemptErr = "login_unavailable"
 		if x.group != nil {
-			return &targetUnavailable{503, x.attemptErr}
+			return &targetUnavailable{503, x.attemptErr, ""}
 		}
 		return x.inputError(503, x.attemptErr)
 	}
@@ -1802,9 +1845,9 @@ func (x *exchange) executeClaude(body host.Obj) error {
 
 // executeCodex runs a request on a Codex subscription target.
 func (x *exchange) executeCodex(body host.Obj, w *where) error {
-	if x.chat && (get(x.chatReq, "max_tokens") != nil || get(x.chatReq, "max_completion_tokens") != nil) {
+	if limit := x.unserved("max_tokens", "max_completion_tokens"); x.chat && limit != "messages" {
 		// The Codex backend cannot enforce a requested output-token limit.
-		return x.refuse("unsupported_field")
+		return x.refuse("unsupported_field", limit)
 	}
 	request := with(body, "model", w.model)
 	if x.chat {
@@ -1812,10 +1855,7 @@ func (x *exchange) executeCodex(body host.Obj, w *where) error {
 			var ce *subscription.CodexError
 			errors.As(err, &ce)
 			if ce != nil && ce.Code == "unsupported_request" {
-				if x.group != nil {
-					return &targetUnavailable{400, "unsupported_field"}
-				}
-				return x.inputError(ce.Status, "unsupported_field")
+				return x.refuse("unsupported_field", x.unserved("temperature", "top_p", "stop"))
 			}
 			status := 400
 			if ce != nil {
@@ -1895,7 +1935,7 @@ func (x *exchange) runGroup(body host.Obj, group string) error {
 	}
 	task := groupTask(messages)
 	if task == "" {
-		return x.sendBytes(anthropicError(400, "group_task_missing"))
+		return x.fieldError(400, "group_task_missing", "messages")
 	}
 	googleResumed, done, err := x.groupGoogleResume()
 	if done {
@@ -2006,11 +2046,12 @@ func pinGroup(candidates []string, resumed, googleResumed string) ([]string, boo
 type groupFailure struct {
 	status        int
 	message, code string
+	field         string
 }
 
 // tryGroup runs the candidates in turn until one answers.
 func (x *exchange) tryGroup(body host.Obj, candidates []string, choice, rule string, ms int64) error {
-	last := groupFailure{503, "group_target_unavailable", ""}
+	last := groupFailure{503, "group_target_unavailable", "", ""}
 	var first *groupFailure // the first member actually refused: its error is the caller's when none answers
 	var limitErr error
 	var limitAfter time.Duration
@@ -2031,7 +2072,7 @@ func (x *exchange) tryGroup(body host.Obj, candidates []string, choice, rule str
 			}
 			limitAfter = shortestWait(limitErr, limitAfter, after)
 			limitErr = err
-			last = groupFailure{http.StatusTooManyRequests, err.Error(), err.Error()}
+			last = groupFailure{http.StatusTooManyRequests, err.Error(), err.Error(), ""}
 			continue
 		}
 		limitErr = nil
@@ -2057,7 +2098,7 @@ func (x *exchange) tryGroup(body host.Obj, candidates []string, choice, rule str
 	} else if first != nil {
 		last = *first
 	}
-	x.publicErr = last.code
+	x.publicErr, x.errField, x.retryAfter = last.code, last.field, 0 // the wait of the member tried last is not this error's
 	return x.sendBytes(anthropicError(last.status, last.message))
 }
 
@@ -2125,15 +2166,16 @@ func (x *exchange) groupAttempt(body host.Obj, mid string, release func(), last 
 		x.reportAttempt()
 		return true, false, nil
 	case errors.As(err, &rejectedErr):
-		x.attemptErr, last.status, last.message, last.code = rejectedErr.code, rejectedErr.status, rejectedErr.code, ""
+		x.attemptErr = rejectedErr.code
+		*last = groupFailure{rejectedErr.status, rejectedErr.code, "", ""}
 	case errors.As(err, &unavailable):
-		x.attemptErr, last.status, last.message = unavailable.code, unavailable.status, unavailable.code
+		x.attemptErr = unavailable.code
+		*last = groupFailure{unavailable.status, unavailable.code, "", ""}
 		// A candidate our own checks refused made no call: it is not reported as one, while
 		// its code reaches the client exactly like the single-model path.
 		skipped := noCall[unavailable.code]
-		last.code = ""
 		if skipped {
-			last.code = unavailable.code
+			last.code, last.field = unavailable.code, unavailable.field
 		}
 		return false, skipped, nil
 	default:
@@ -2196,14 +2238,14 @@ func (x *exchange) googleChat(body host.Obj, model string) error {
 	}()
 	var ge *GoogleError
 	if errors.As(err, &ge) {
-		if x.group != nil && ge.Code == "unsupported_field" {
-			return &targetUnavailable{ge.Status, ge.Code}
+		if ge.Code == "unsupported_field" {
+			return x.refuse(ge.Code, x.unserved("parallel_tool_calls"))
 		}
 		return x.inputError(ge.Status, ge.Code)
 	}
 	if err != nil {
 		if x.group != nil && strings.HasPrefix(err.Error(), "unsupported") {
-			return &targetUnavailable{400, "unsupported_field"}
+			return &targetUnavailable{400, "unsupported_field", ""}
 		}
 		return x.inputError(400, "unsupported_or_invalid_request")
 	}
@@ -2308,7 +2350,7 @@ func (x *exchange) googlePageError(err error) error {
 		x.attemptErr = ge.Code
 		if x.group != nil && !ge.Started && (retryStatuses[ge.Status] || ge.Code == "login_unavailable" ||
 			ge.Code == "google_setup_required" || ge.Code == "google_capacity") {
-			return &targetUnavailable{ge.Status, ge.Code}
+			return &targetUnavailable{ge.Status, ge.Code, ""}
 		}
 		return x.inputError(ge.Status, ge.Code)
 	}
@@ -2334,7 +2376,7 @@ func (x *exchange) google(model string) error {
 		x.attemptErr = ge.Code
 		if x.group != nil && !ge.Started && (retryStatuses[ge.Status] || ge.Code == "login_unavailable" ||
 			ge.Code == "google_setup_required" || ge.Code == "google_capacity" || ge.Code == "unsupported_field") {
-			return &targetUnavailable{ge.Status, ge.Code}
+			return &targetUnavailable{ge.Status, ge.Code, ""}
 		}
 		return x.inputError(ge.Status, ge.Code)
 	}
@@ -2393,7 +2435,7 @@ func (x *exchange) google(model string) error {
 // claude runs the request on the host's Claude CLI with the caller's tools.
 func (x *exchange) claude(body host.Obj) error {
 	if !x.chat && x.r.Header.Get("anthropic-beta") != "" {
-		return x.refuse("unsupported_field")
+		return x.refuse("unsupported_field", "")
 	}
 	ctx := x.r.Context()
 	cancelled := func() bool { return ctx.Err() != nil }
@@ -2409,8 +2451,11 @@ func (x *exchange) claude(body host.Obj) error {
 			return err
 		}
 		x.attemptErr = ce.Code
+		if x.chat && ce.Code == "unsupported_request" {
+			return x.refuse("unsupported_field", x.unserved("temperature", "top_p", "stop", "tool_choice", "parallel_tool_calls"))
+		}
 		if x.group != nil && !ce.Started {
-			return &targetUnavailable{ce.Status, ce.Code}
+			return &targetUnavailable{ce.Status, ce.Code, ""}
 		}
 		return x.inputError(ce.Status, ce.Code)
 	}
@@ -2656,7 +2701,7 @@ func (x *exchange) chatAPI(base, key string, body host.Obj, hostChatAPI bool, ex
 		if err.Error() == "unsupported_request" {
 			code = "unsupported_request"
 			if x.group != nil {
-				return &targetUnavailable{400, code}
+				return &targetUnavailable{400, code, ""}
 			}
 		}
 		return x.inputError(400, code)

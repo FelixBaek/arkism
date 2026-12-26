@@ -421,8 +421,7 @@ func TestResponsesParallelFunctionStreamAndFollowupRoundTrip(t *testing.T) {
 
 func TestResponsesStoreReferenceStrictAndMalformedInputFailWithoutGeneration(t *testing.T) {
 	f := newResponses(t)
-	requests := []string{`{"model":"custom-test/first","input":"안녕"}`,
-		responsesRequest("store", true), responsesRequest("previous_response_id", "resp_old"),
+	requests := []string{responsesRequest("store", true), responsesRequest("previous_response_id", "resp_old"),
 		responsesRequest("background", true), responsesRequest("conversation", "conv_old"),
 		responsesRequest("tools", []any{M{"type": "function", "name": "f", "parameters": M{}}}),
 		responsesRequest("input", []any{M{"type": "function_call_output", "call_id": "orphan", "output": "x"}})}
@@ -549,7 +548,7 @@ func refusesStructured(t *testing.T, f *fixture, request string, kinds map[strin
 		f.clear()
 		swap(t, &target, func(string) (*where, error) { return w, nil })
 		reply := f.post(request)
-		if reply.status != 400 || errorMessage(t, reply.body) != "unsupported_field" {
+		if reply.status != 400 || at(parsed(t, reply.body), "error", "code") != "unsupported_field" {
 			t.Fatalf("%s: %d %s", kind, reply.status, reply.body)
 		}
 		if f.seenCount() != 0 || len(f.authCalls) != 0 || f.reportCount() != 0 {
@@ -612,7 +611,7 @@ func TestResponsesGroupWhereEveryCandidateCannotExpressStructuredOutput(t *testi
 		return &where{kind: "direct", base: f.base, key: "host-secret", name: name}, nil
 	})
 	reply := f.post(responsesRequest("model", "group/test", "text", M{"format": M{"type": "json_object"}}))
-	if reply.status != 400 || errorMessage(t, reply.body) != "unsupported_field" {
+	if reply.status != 400 || at(parsed(t, reply.body), "error", "code") != "unsupported_field" {
 		t.Fatalf("%d %s", reply.status, reply.body)
 	}
 	if f.seenCount() != 0 || len(f.authCalls) != 0 || f.reportCount() != 0 {

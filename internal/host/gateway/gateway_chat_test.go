@@ -427,7 +427,7 @@ func TestChatTargetsThatCannotExpressResponseFormatRefuseBeforeAnyEgress(t *test
 			calls := noExecution(t)
 			reply := f.post(request)
 			mustStatus(t, reply, 400)
-			sameJSON(t, errorMessage(t, reply.body), `"unsupported_field"`)
+			sameJSON(t, at(parsed(t, reply.body), "error", "code"), `"unsupported_field"`)
 			if f.seenCount() != 0 || len(f.authList()) != 0 || f.reportCount() != 0 || *calls != 0 {
 				t.Fatal("egress before refusal")
 			}
@@ -469,7 +469,7 @@ func TestChatGroupWhereEveryCandidateIsNonChatReportsUnsupportedField(t *testing
 	f.route(f.defaultWhere)
 	reply := f.post(`{"model": "group/test", "messages": [{"role": "user", "content": "hi"}], "response_format": {"type": "json_object"}}`)
 	mustStatus(t, reply, 400)
-	sameJSON(t, errorMessage(t, reply.body), `"unsupported_field"`)
+	sameJSON(t, at(parsed(t, reply.body), "error", "code"), `"unsupported_field"`)
 	if f.seenCount() != 0 || len(f.authList()) != 0 || f.reportCount() != 0 {
 		t.Fatal("a skipped candidate made a call")
 	}
@@ -478,7 +478,7 @@ func TestChatGroupWhereEveryCandidateIsNonChatReportsUnsupportedField(t *testing
 func TestChatBadResponseFormatIsRefusedAtTheEntrance(t *testing.T) {
 	f := newFixture(t)
 	f.native(t) // a chat target would otherwise forward whatever it was given
-	for _, format := range []string{`{"type": "text"}`, `{"type": "json"}`, `{"type": "JSON_OBJECT"}`,
+	for _, format := range []string{`{"type": "json"}`, `{"type": "JSON_OBJECT"}`,
 		`{"type": "json_object", "name": "answer"}`, `{"type": "json_schema"}`,
 		`{"type": "json_schema", "json_schema": []}`,
 		`{"type": "json_schema", "json_schema": {"name": "answer"}}`,
@@ -539,7 +539,7 @@ func TestChatCodexCannotSilentlyDropAnExplicitOutputLimit(t *testing.T) {
 	for _, key := range []string{"max_tokens", "max_completion_tokens"} {
 		reply := f.post(`{"model": "openai/gpt-test", "messages": [{"role": "user", "content": "hi"}], "` + key + `": 12}`)
 		mustStatus(t, reply, 400)
-		sameJSON(t, errorMessage(t, reply.body), `"unsupported_field"`)
+		sameJSON(t, at(parsed(t, reply.body), "error", "code"), `"unsupported_field"`)
 	}
 	if *calls != 0 {
 		t.Fatal("codex ran")
