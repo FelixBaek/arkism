@@ -48,6 +48,11 @@ class GenerateSDKTest(unittest.TestCase):
         self.assertIn(f"((SPACE_ROUTES.test(path) ? {space} : {work}) + upload) * 1000;", ts)
         self.assertIn(f"return ({space} if _SPACE_ROUTES.match(path) else {work}) + upload", py)
         self.assertNotRegex(ts + py, r"@[A-Z_]+@")
+        # Node.js gives up earlier than that on a space rename; whoever reads about the limit learns it there.
+        limit = re.search(r"/\*\* (Longest wait .*?) \*/\n  timeoutMs", ts)[1]
+        readme = (generate_sdk.ROOT / "sdk/typescript/README.md").read_text(encoding="utf-8")
+        for text in (limit, readme):
+            self.assertRegex(" ".join(text.split()), r"Node\.js itself ends a `?fetch`? that gets no answer for 5 minutes")
 
     def test_composed_schemas_preserve_known_siblings(self):
         t = generate_sdk.ts_type
