@@ -317,6 +317,24 @@ func TestPostgresOAuthLimitsCountByAddress(t *testing.T) {
 	}
 }
 
+func TestOAuthClientBehindAProxyIsNotItsProxy(t *testing.T) {
+	for _, tc := range []struct{ peer, hops, want string }{
+		{"127.0.0.1:1", "203.0.113.7", "203.0.113.7"},
+		{"127.0.0.1:1", "198.51.100.1, 203.0.113.7, 172.18.0.1", "203.0.113.7"}, // the proxy on the host, seen from the container network's gateway
+		{"127.0.0.1:1", "203.0.113.7, 172.18.0.1, 127.0.0.1", "203.0.113.7"},
+		{"127.0.0.1:1", "192.168.0.9, 172.18.0.1", "172.18.0.1"},
+		{"127.0.0.1:1", "", "127.0.0.1"},
+		{"198.51.100.2:1", "203.0.113.7", "198.51.100.2"}, // straight from the internet: the header is its own word
+	} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.RemoteAddr = tc.peer
+		r.Header.Set("X-Forwarded-For", tc.hops)
+		if got := oauthClientAddress(r); got != tc.want {
+			t.Errorf("peer %s, hops %q: counted as %s, want %s", tc.peer, tc.hops, got, tc.want)
+		}
+	}
+}
+
 func TestOAuthLimitHasACeilingForAllAddresses(t *testing.T) {
 	l, now, allowed := newOAuthLimit(2, time.Hour), time.Now(), 0
 	for i := range 100 {

@@ -98,7 +98,10 @@ func (l *oauthLimit) allow(r *http.Request, now time.Time) bool {
 
 // oauthClientAddress is the address a request is counted against. Public mode already knows the client.
 // Without it the MCP endpoint forwards these requests from loopback and names the peer in
-// X-Forwarded-For; the right-most hop that is not loopback counts. An IPv6 client counts by its /64.
+// X-Forwarded-For. The right-most hop that is not this machine or a private network counts: a proxy on
+// the host reaches a container from the container network's gateway, and counting that would make one
+// client of the whole internet. A client on the private network counts by its own address when no hop
+// is public. An IPv6 client counts by its /64.
 func oauthClientAddress(r *http.Request) string {
 	addr := remoteAddr(r)
 	if c := publicClientFrom(r.Context()); c != nil {
@@ -110,8 +113,13 @@ func oauthClientAddress(r *http.Request) string {
 			if err != nil {
 				break
 			}
-			if !a.Unmap().IsLoopback() {
-				addr = a.Unmap()
+			if a = a.Unmap(); a.IsLoopback() {
+				continue
+			}
+			if addr.IsLoopback() || !a.IsPrivate() {
+				addr = a
+			}
+			if !a.IsPrivate() {
 				break
 			}
 		}
