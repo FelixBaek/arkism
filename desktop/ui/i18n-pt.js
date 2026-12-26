@@ -7709,7 +7709,10 @@
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Verificando o que mais seria apagado… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} não podem ser apagados. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Nada foi apagado, porque não foi possível verificar o que mais seria apagado ({0}).",
- "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} sob retenção legal não podem ser apagados."
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} sob retenção legal não podem ser apagados.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Algumas memórias são de pessoas não registradas neste espaço: {0}. Elas poderão vê-las quando o administrador do servidor as registrar com o mesmo nome.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Não foi possível abrir de novo o espaço ‘{0}’. Agora está aberto ‘{1}’.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} candidatos foram limpos; os demais não puderam ser ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

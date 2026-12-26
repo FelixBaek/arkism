@@ -7709,7 +7709,10 @@
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Vérification de ce qui serait aussi supprimé… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} ne peuvent pas être supprimés. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Rien n'a été supprimé, car il n'a pas été possible de vérifier ce qui le serait aussi ({0}).",
- "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} soumis à une conservation légale ne peuvent pas être supprimés."
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} soumis à une conservation légale ne peuvent pas être supprimés.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Certains souvenirs appartiennent à des personnes qui ne sont pas enregistrées dans cet espace : {0}. Elles pourront les voir une fois que l'administrateur du serveur les aura enregistrées sous le même nom.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "L'espace « {0} » n'a pas pu être rouvert. C'est « {1} » qui est ouvert.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} candidat(s) nettoyé(s) ; les autres n'ont pas pu l'être ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

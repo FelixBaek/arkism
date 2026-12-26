@@ -137,6 +137,17 @@ test("지금 다시 연결 uses the same connection, and a failure is a notice",
   b.remove();
 });
 
+test("지금 다시 연결 comes back to the space the person had open, and says so when that space is closed", async () => {
+  await pages.openSpace("orbit");
+  await home.reconnect();
+  assert.equal(pages.state.scope.project_id, "orbit", "the next memory would land in the server's own space");
+  app.window.apiOverride = (a) => (a.path.startsWith("/v1/capabilities") && a.path.includes("project_id=orbit") ? { status: 403, body: '{"error":"access_denied"}' } : null);
+  await home.reconnect();
+  app.window.apiOverride = null;
+  assert.equal(pages.state.scope.project_id, "default");
+  assert.match(t(app.$("#notice")), /‘orbit’ 공간을 다시 열지 못했어요\. 지금은 ‘default’ 공간이 열려 있어요\./);
+});
+
 test("a confirm that fails keeps the opened server, and connects do not overlap", async () => {
   const n = app.calls.length;
   app.fake.ssh_connect_done = ({ ok }) => { if (ok) throw "agents_write_failed"; return null; };

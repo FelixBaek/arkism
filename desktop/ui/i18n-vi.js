@@ -7709,7 +7709,10 @@
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Đang kiểm tra những gì sẽ bị xóa cùng… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} bản ghi không thể xóa. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Chưa xóa gì cả vì không kiểm tra được những gì sẽ bị xóa cùng ({0}).",
- "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} bản ghi đang được lưu giữ theo yêu cầu pháp lý không thể xóa."
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} bản ghi đang được lưu giữ theo yêu cầu pháp lý không thể xóa.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Một số ký ức thuộc về những người chưa được đăng ký trong không gian này: {0}. Họ có thể xem khi quản trị viên máy chủ đăng ký họ với cùng tên.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Không thể mở lại không gian ‘{0}’. Hiện ‘{1}’ đang mở.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "Đã dọn {0} ứng viên; phần còn lại không dọn được ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",

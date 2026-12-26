@@ -7709,7 +7709,10 @@
  "함께 지워질 기록을 확인하는 중… {0}/{1}": "Memeriksa apa saja yang ikut terhapus… {0}/{1}",
  "{0}개는 지울 수 없어요. {1}": "{0} tidak dapat dihapus. {1}",
  "함께 지워질 기록을 확인하지 못해 아무것도 지우지 않았어요 ({0}).": "Tidak ada yang dihapus karena apa saja yang ikut terhapus tidak dapat diperiksa ({0}).",
- "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} dalam penahanan hukum tidak dapat dihapus."
+ "법적 보존 중인 기록 {0}개는 지울 수 없어요.": "{0} dalam penahanan hukum tidak dapat dihapus.",
+ "이 공간에 등록되지 않은 사용자의 기억도 있어요: {0}. 서버 관리자가 같은 이름으로 등록해야 볼 수 있어요.": "Sebagian memori milik orang yang belum terdaftar di ruang ini: {0}. Mereka bisa melihatnya setelah administrator server mendaftarkan mereka dengan nama yang sama.",
+ "‘{0}’ 공간을 다시 열지 못했어요. 지금은 ‘{1}’ 공간이 열려 있어요.": "Ruang ‘{0}’ tidak dapat dibuka lagi. Sekarang ‘{1}’ yang terbuka.",
+ "후보 {0}개를 정리했고, 나머지는 정리하지 못했어요 ({1}).": "{0} kandidat dibersihkan; sisanya tidak dapat dibersihkan ({1})."
  },
  "fallback": [
  "현재 순위 기준 보기",
