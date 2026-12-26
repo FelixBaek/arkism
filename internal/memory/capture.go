@@ -96,8 +96,10 @@ type CaptureClaim struct {
 	Tags     []string          `json:"tags,omitempty"`
 	Metadata map[string]string `json:"metadata,omitempty"`
 	occurred *RecallTimeWindow
-	// effectiveAt and expiresAt are the times a space bundle recorded for the memory; only import sets them.
+	// effectiveAt and expiresAt are the times a space bundle recorded for the memory, and restored lets
+	// its text be as long as any stored memory's; only import sets them.
 	effectiveAt, expiresAt *time.Time
+	restored               bool
 	// locator names where in the source the claim came from (a file page or
 	// chunk); only server-side extraction sets it, clients always get "original".
 	locator string
@@ -200,7 +202,7 @@ func captureClaimProblem(c CaptureClaim) string {
 		detail string
 	}{
 		{strings.TrimSpace(c.Text) != "", "text: empty"},
-		{runes(c.Text) <= maxClaimText, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
+		{runes(c.Text) <= maxClaimText || c.restored && len(c.Text) <= 64000, fmt.Sprintf("text: %d characters, at most %d", runes(c.Text), maxClaimText)},
 		{validRunLabel(c.Subject, 128), "subject: required, one line of at most 128 bytes"},
 		{slices.Contains(captureKinds, c.Kind), "kind: must be one of " + strings.Join(captureKinds, ", ")},
 		{slices.Contains(captureBases, c.Basis), "basis: must be one of " + strings.Join(captureBases, ", ")},
@@ -468,7 +470,7 @@ func (s *Service) captureClaim(ctx context.Context, token string, in CaptureInpu
 	if rejected, ok := s.rejectCaptureClaim(ctx, in, c); ok {
 		return rejected, nil
 	}
-	ctx, scope := captureClaimScope(ctx, in, c)
+	ctx, scope := s.captureScope(ctx, in, c)
 	c, key, legacyKey := captureClaimKeys(in, c, scope)
 	item := CaptureItem{DedupeKey: key}
 	if _, err := s.authorize(ctx, token, "read:memory_candidates", scope, "", ""); err != nil {
@@ -565,6 +567,17 @@ func (s *Service) rejectCaptureClaim(ctx context.Context, in CaptureInput, c Cap
 func claimHasPrivateMarker(c CaptureClaim) bool {
 	texts := append([]string{c.Text, c.Subject, c.Reason, c.EvidenceSpan, c.importQuote}, c.Keywords...)
 	return slices.ContainsFunc(texts, hasPrivateMarker)
+}
+
+// captureScope is where a claim is kept: a correction stays with the memory it corrects, so a person can
+// correct what only one agent uses too; every other claim goes where captureClaimScope says.
+func (s *Service) captureScope(ctx context.Context, in CaptureInput, c CaptureClaim) (context.Context, Scope) {
+	if c.Supersedes != nil && in.Scope.AgentID != "" {
+		if _, err := s.Repo.Get(ctx, colMemories, in.Scope, c.Supersedes.ID); err == nil {
+			return ctx, in.Scope
+		}
+	}
+	return captureClaimScope(ctx, in, c)
 }
 
 func captureClaimScope(ctx context.Context, in CaptureInput, c CaptureClaim) (context.Context, Scope) {

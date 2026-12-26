@@ -67,8 +67,14 @@ func catalogRecordWindow(rows []Record, scope Scope, after string) ([]Record, st
 	}
 	return rows, "", nil
 }
+
+// listedCollection adds the attachments, which no generic read serves, for the space that takes them along.
+func listedCollection(collection string) bool {
+	return knownCollection(collection) || collection == colArtifacts
+}
+
 func (p *Postgres) ListCatalogRecords(ctx context.Context, scope Scope, collection, after string, limit int) ([]Record, error) {
-	if !validScope(scope) || !knownCollection(collection) || limit < 1 || limit > 500 {
+	if !validScope(scope) || !listedCollection(collection) || limit < 1 || limit > 500 {
 		return nil, ErrInvalid
 	}
 	where := ""

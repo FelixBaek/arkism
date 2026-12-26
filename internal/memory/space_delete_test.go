@@ -29,7 +29,7 @@ func (x fakeTx) EraseSpace(_ context.Context, space Scope, only *spaceClear) (ma
 	if only == nil {
 		for _, j := range x.store[colJobs] {
 			held := j.PrivacyDeletion != nil && (j.PrivacyDeletion.State == privacyHoldHeld || j.PrivacyDeletion.LegalHoldStatus == privacyHoldHeld)
-			if spaceScope(j.Scope) == space && (j.LeaseUntil.After(now) || held) {
+			if spaceScope(j.Scope) == space && (j.Status == JobStatusRunning && j.LeaseUntil.After(now) || held) {
 				return nil, ErrConflict
 			}
 		}

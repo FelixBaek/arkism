@@ -120,7 +120,7 @@ func TestPostgresClassifierAuditsSingleCandidateRead(t *testing.T) {
 	if err = app.pool.QueryRow(ctx, "SELECT current_user").Scan(&appRole); err != nil {
 		t.Fatal(err)
 	}
-	grantUserScopeFunctions(t, admin, appRole)
+	grantLaterFunctions(t, admin, appRole)
 	before, err := read()
 	if err != nil {
 		t.Fatalf("read before classification: %v", err)

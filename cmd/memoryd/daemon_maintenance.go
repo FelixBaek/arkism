@@ -72,17 +72,30 @@ func runDaemonSpaceRepair(ctx context.Context, pg *memory.Postgres, cfg daemonOp
 	return printDaemonReport(report, err)
 }
 
-// runDaemonSpaceRename previews unless told to execute; the report goes to stdout as JSON.
+// runDaemonSpaceRename previews unless told to execute; a rename that can be or was done is reported on stdout as JSON.
+// It has no time limit: a big space takes long, and stopping it undoes everything.
 func runDaemonSpaceRename(ctx context.Context, pg *memory.Postgres, cfg daemonOptions, standalone string) error {
 	from, okFrom := daemonSpace(cfg.SpaceFrom)
 	to, okTo := daemonSpace(cfg.SpaceTo)
 	if cfg.SpaceRename != "preview" && cfg.SpaceRename != "execute" || !okFrom || !okTo {
 		return memory.ErrInvalid
 	}
-	op, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
-	report, err := pg.RenameSpace(op, from, to, cfg.SpaceRename == "execute")
-	return printDaemonReport(report, err)
+	svc := &memory.Service{Repo: pg}
+	if err := configureSealingKeys(svc); err != nil {
+		return err
+	}
+	report, err := svc.MoveSpace(ctx, from, to, cfg.SpaceRename == "execute")
+	switch {
+	case err == nil:
+		return printDaemonReport(report, nil)
+	case errors.Is(err, memory.ErrNotFound):
+		return daemonUsageError{"-from names no space: nothing is kept under this project id"}
+	case errors.Is(err, memory.ErrHandleTaken):
+		return daemonUsageError{"-to is in use, or was before: choose another project id"}
+	case errors.Is(err, memory.ErrConflict):
+		return daemonUsageError{"-from names a space with a job still running; with the server stopped, wait until its lease ends and run this again"}
+	}
+	return during("the space rename, which changed nothing", err)
 }
 
 // runDaemonConsolidate runs (or with -dry-run plans) one dream for the -consolidate scope with the

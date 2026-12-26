@@ -4,6 +4,7 @@ import { onSearchInput } from "./searchComposition.mjs";
 import { tagFilterControls } from "./memoryTagFilter.mjs";
 import { collectionFooter } from "./collectionPaging.mjs";
 import { memoryLabels, labelLine, rowLabels } from "./memoryLabels.mjs";
+import { byLevel } from "./recordLevels.mjs";
 import { whenPick as pickDay } from "./memoryTimeline.mjs";
 import { pageTimeline, dayStart } from "./memoryViews.mjs";
 import { CONFLICT_REASON } from "./memoryPairs.mjs";
@@ -68,7 +69,7 @@ export function createMemoryList(deps) {
   // one label (memoryLabels.mjs rowLabels) leads the meta line in accent text; 규칙 · 결정 · 관계 are in the detail only
   function memCell(m, meta) {
     const cell = deps.el("div", "cell mem-cell"), line = deps.el("div", "mem-meta");
-    const labels = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.state.data.maintenance })), deps);
+    const labels = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.state.data.maintenance, scope: deps.state.scope })), deps);
     if (labels) line.append(labels);
     line.append(meta.filter(Boolean).join(" · "));
     cell.append(deps.raw(deps.el("div", "text", m.text)), line);
@@ -244,7 +245,7 @@ export function createMemoryList(deps) {
     deps.virtualList.clear?.();
     const ready = snap.cursor && !snap.error && !snap.loading;
     deps.$("#table").replaceChildren(pageTimeline(items, { el: deps.el, raw: deps.raw, kindLabel: deps.kindLabel, memStat: deps.memStat, idle: deps.idle, usageDone: deps.state.usageDone,
-      maintenance: deps.state.data.maintenance, selected: deps.state.selected, onPick: (id) => pick(id, past), covered: covered(snap),
+      maintenance: deps.state.data.maintenance, scope: deps.state.scope, selected: deps.state.selected, onPick: (id) => pick(id, past), covered: covered(snap),
       more: ready ? () => deps.catalogQuery.more("memories").catch(() => deps.render(false)) : null, loadUntil: ready ? loadUntil : null }, tl));
   }
 
@@ -395,9 +396,11 @@ export function createMemoryList(deps) {
     trigger.disabled = true;
     try {
       const before = new Date(Date.now() - STALE_DAYS * deps.DAY).toISOString();
-      const r = await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope, before, limit: 100 }) });
-      if (!current()) return;
-      const done = r?.expired?.length ?? 0;
+      let done = 0;
+      for (const level of byLevel(scope, staleCandidates())) { // one request takes one scope; 100 in all, as the question said
+        if (done < 100) done += (await deps.request("/v1/memory_candidates/expire", { method: "POST", body: JSON.stringify({ scope: level.scope, before, limit: 100 - done }) }))?.expired?.length ?? 0;
+        if (!current()) return;
+      }
       settled(done);
       deps.notice(done ? `후보 ${done}개를 정리했어요.` : "정리할 후보가 없었어요.");
       deps.state.selected = null;

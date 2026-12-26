@@ -67,8 +67,8 @@ async function api(a) {
   if (p === "/v1/session-archives/settings") { if (a.method === "POST") retentionDays = JSON.parse(a.body).days; return { status: 200, body: JSON.stringify({ days: retentionDays }) }; }
   // 기억 공간 옮기기: export and import answer with a job that is done on the first read
   if (a.method === "POST" && /^\/v1\/spaces\/[^/]+\/[^/]+\/(export|import)$/.test(p)) return { status: 202, body: JSON.stringify({ id: "sj", state: "queued" }) };
-  if (p === "/v1/spaces/exports/sj/download") return { status: 200, body: '{"format":"arkism.space"}\n' };
-  if (/^\/v1\/spaces\/(exports|imports)\/sj$/.test(p)) return { status: 200, body: JSON.stringify({ id: "sj", state: "done", report: { imported: 2, merged: 1, rejected: 0, skipped: [] } }) };
+  if (p === "/v1/spaces/exports/sj/download") return { status: 200, body: btoa('{"format":"arkism.space"}\n') }; // the desktop app sends a file base64
+  if (/^\/v1\/spaces\/(exports|imports)\/sj$/.test(p)) return { status: 200, body: JSON.stringify({ id: "sj", state: "done", manifest: { covers: "everyone", sections: [{ name: "memories", count: 4 }], skipped: [] }, report: { imported: 2, merged: 1, rejected: 0, skipped: [] } }) };
   if (postFails && a.method === "POST" && p === "/v1/agent_tools/requests") return { status: 500, body: JSON.stringify({ code: "boom" }) };
   return null;
 }
@@ -858,7 +858,7 @@ test("기억 공간: a space bundle goes out and comes back as candidates, in th
   for (let i = 0; i < 30 && !blobs.length; i++) await app.settle(200);
   assert.ok(blobs.length, text(app.$("#table")));
   assert.equal(await blobs.at(-1).text(), '{"format":"arkism.space"}\n');
-  assert.match(text(app.$("#table")), /파일 다운로드를 시작했어요/);
+  assert.match(text(app.$("#table")), /파일 다운로드를 시작했어요/); assert.match(text(app.$("#table")), /들어 있는 것: 기억 4개/);
   nextFile = file('{"format":"arkism.space"}\n'); answers.length = 0; answers.push(true);
   await press("기억 가져오기", app.$("#table"), 1600); await app.settle(1600);
   nextFile = null;

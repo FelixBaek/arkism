@@ -87,9 +87,11 @@ type MemoryAtInput struct {
 	Kind    string     `json:"kind,omitempty"`
 	Limit   int        `json:"limit,omitempty"`
 	Cursor  string     `json:"cursor,omitempty"`
+	Levels  bool       `json:"levels,omitempty"` // also the shared level of the project and the levels of the scope user's agents
 }
 type MemoryAtHit struct {
 	ID                 string     `json:"id"`
+	Scope              *Scope     `json:"scope,omitempty"` // with levels: where the memory is
 	Text               string     `json:"text"`
 	Summary            string     `json:"summary,omitempty"`
 	Kind               string     `json:"kind"`
@@ -148,8 +150,43 @@ func normalizeMemoryAt(in MemoryAtInput) (MemoryAtInput, MemoryListInput, error)
 	return in, list, nil
 }
 
+// memoriesAtLevels is MemoriesAt over every level a person's memory list shows together.
+func (s *Service) memoriesAtLevels(ctx context.Context, token string, in MemoryAtInput) (MemoryAtPage, error) {
+	if _, e := s.authorize(ctx, token, "read:memories", in.Scope, "", structuredText(in)); e != nil {
+		return MemoryAtPage{}, e
+	}
+	cursor := in.Cursor
+	in.Cursor = ""
+	in, _, e := normalizeMemoryAt(in)
+	if e != nil {
+		return MemoryAtPage{}, e
+	}
+	levels, e := s.personLevels(ctx, in.Scope, colMemories)
+	if e != nil {
+		return MemoryAtPage{}, e
+	}
+	out := MemoryAtPage{AsOf: in.AsOf, Items: []MemoryAtHit{}, Unknown: []MemoryAtUnknown{}, Authority: AuthorityDataOnly}
+	out.NextCursor, e = pageLevels(in.Scope, levels, in.Limit, cursor, memoryAtBinding(in), func(level Scope, limit int, after string) (int, string, error) {
+		page := in
+		page.Levels, page.Scope, page.Limit, page.Cursor = false, level, limit, after
+		got, e := s.MemoriesAt(ctx, token, page)
+		for i := range got.Items {
+			got.Items[i].Scope = &level
+		}
+		out.Items, out.Unknown = append(out.Items, got.Items...), append(out.Unknown, got.Unknown...)
+		return len(got.Items) + len(got.Unknown), got.NextCursor, e
+	})
+	if e != nil {
+		return MemoryAtPage{}, e
+	}
+	return out, nil
+}
+
 // MemoriesAt returns historical data under current authorization, never an execution context.
 func (s *Service) MemoriesAt(ctx context.Context, token string, in MemoryAtInput) (MemoryAtPage, error) {
+	if in.Levels {
+		return s.memoriesAtLevels(ctx, token, in)
+	}
 	in, scan, e := normalizeMemoryAt(in)
 	if e != nil {
 		return MemoryAtPage{}, e

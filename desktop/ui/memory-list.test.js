@@ -232,6 +232,15 @@ test("오래된 후보 정리 asks first, lets the server expire them and says h
   stale.disabled = false; deps.reply = () => ({});
   await api.expireStale(2, stale);
   assert.equal(env.notices.at(-1), "정리할 후보가 없었어요.");
+  // one request takes one scope: what is kept elsewhere gets its own, 100 in all
+  const mine = { workspace_id: "w", user_id: "me" }, sent = env.calls.length;
+  state.scope = mine;
+  state.data.candidates = [c("a", { scope: mine }), c("b", { scope: { workspace_id: "w" } }), c("e", { scope: { ...mine, agent_id: "codex" } })];
+  stale.disabled = false; deps.reply = (_, { body }) => ({ expired: JSON.parse(body).scope.user_id === "me" ? [1] : Array(99).fill(1) });
+  await api.expireStale(3, stale);
+  assert.deepEqual(env.calls.slice(sent).map(([, o]) => { const b = JSON.parse(o.body); return [b.scope.user_id, b.limit]; }), [["me", 100], ["", 99]]);
+  assert.equal(env.notices.at(-1), "후보 100개를 정리했어요.");
+  state.scope = { workspace_id: "w" };
   stale.disabled = false; deps.reply = () => { throw new Error("forbidden"); };
   await api.expireStale(2, stale);
   assert.equal(env.notices.at(-1), "정리하지 못했어요 (알 수 없는 문제가 생겼어요).");

@@ -12,9 +12,10 @@ import (
 	"unicode/utf8"
 )
 
-// Memory spaces: one workspace+project scope seen as a unit a person can name,
-// configure, export, import and clone. A space is the project-level scope
-// (user_id and agent_id empty); user and agent sub-scopes are not part of it.
+// Memory spaces: one workspace+project seen as a unit a person can name,
+// configure, export, import and clone. It holds the level everyone in the project
+// shares (user_id and agent_id empty) and each person's own levels; which of them
+// an operation reads or writes is one rule (space_levels.go).
 //
 // Settings live in space_configs, a private collection only these routes
 // touch. Export, import and clone are rows in jobs (kinds the job worker never
@@ -36,13 +37,12 @@ const (
 	spaceJobImport        = "space_import"
 	spaceJobClone         = "space_clone"
 	spaceBundleFormat     = "arkism.space.bundle"
-	spaceBundleVersion    = 2
+	spaceBundleVersion    = 3
 	spaceBundleMaxBytes   = 8 << 20
 	spaceBundleMaxRecords = 5000
 	spaceAliasMax         = 16
 	spaceListMax          = 200
 	spaceImportChunk      = 32
-	spaceJobTimeout       = 10 * time.Minute
 	spaceExportTTL        = 24 * time.Hour
 	spaceSectionConfig    = "config"
 	spaceSectionEntities  = "entities"
@@ -50,6 +50,9 @@ const (
 	// the principal's external:transfer grant, as every other transfer does.
 	spaceExportDestination = "external:space_bundle"
 )
+
+// spaceJobTimeout bounds one export, import or clone; a test shortens it.
+var spaceJobTimeout = 10 * time.Minute
 
 var (
 	// spaceExportable: collections a bundle may carry. Names missing from
@@ -257,15 +260,20 @@ type SpaceSkip struct {
 }
 
 type SpaceManifest struct {
-	Format        string         `json:"format" bson:"format"`
-	FormatVersion int            `json:"format_version" bson:"format_version"`
-	BundleID      string         `json:"bundle_id" bson:"bundle_id"`
-	Template      bool           `json:"template" bson:"template"`
-	Source        Scope          `json:"source" bson:"source"`
-	CreatedAt     time.Time      `json:"created_at" bson:"created_at"`
-	Sections      []SpaceSection `json:"sections" bson:"sections"`
-	Skipped       []SpaceSkip    `json:"skipped" bson:"skipped"`
-	SHA256        string         `json:"sha256" bson:"sha256"`
+	Format        string `json:"format" bson:"format"`
+	FormatVersion int    `json:"format_version" bson:"format_version"`
+	BundleID      string `json:"bundle_id" bson:"bundle_id"`
+	Template      bool   `json:"template" bson:"template"`
+	Source        Scope  `json:"source" bson:"source"`
+	// ExportedBy is the principal whose own levels are in the bundle: an import gives those lines to
+	// the person who imports. Covers says whose own levels were read besides the shared one: everyone's
+	// (an administrator's export) or only the exporter's own. Both are new in version 3.
+	ExportedBy string         `json:"exported_by,omitempty" bson:"exported_by,omitempty"`
+	Covers     string         `json:"covers,omitempty" bson:"covers,omitempty"`
+	CreatedAt  time.Time      `json:"created_at" bson:"created_at"`
+	Sections   []SpaceSection `json:"sections" bson:"sections"`
+	Skipped    []SpaceSkip    `json:"skipped" bson:"skipped"`
+	SHA256     string         `json:"sha256" bson:"sha256"`
 }
 
 // SpaceBundleRecord is the portable shape of one exported record.
@@ -291,8 +299,11 @@ type SpaceBundleRecord struct {
 }
 
 type spaceBundleLine struct {
-	Manifest   *SpaceManifest       `json:"manifest,omitempty"`
-	Section    string               `json:"section,omitempty"`
+	Manifest *SpaceManifest `json:"manifest,omitempty"`
+	Section  string         `json:"section,omitempty"`
+	// UserID and AgentID are the level the line came from; without them it is the shared level.
+	UserID     string               `json:"user_id,omitempty"`
+	AgentID    string               `json:"agent_id,omitempty"`
 	Config     *SpaceConfig         `json:"config,omitempty"`
 	Record     *SpaceBundleRecord   `json:"record,omitempty"`
 	Audit      *AuditEventView      `json:"audit,omitempty"`
@@ -308,6 +319,7 @@ type SpaceReport struct {
 	Imported int `json:"imported" bson:"imported"`
 	// Parts of Imported: candidates (Approved of them went on to memories), directives and mental models.
 	Candidates   int         `json:"candidates" bson:"candidates"`
+	Others       int         `json:"others" bson:"others"` // part of Candidates: other people's own, which only they review
 	Directives   int         `json:"directives" bson:"directives"`
 	MentalModels int         `json:"mental_models" bson:"mental_models"`
 	Approved     int         `json:"approved" bson:"approved"`
@@ -326,14 +338,16 @@ type SpaceJob struct {
 	Parts    []string `json:"parts,omitempty" bson:"parts,omitempty"`
 	Template bool     `json:"template" bson:"template"`
 	// DocumentIDs narrows the documents part to these documents.
-	DocumentIDs []string       `json:"document_ids,omitempty" bson:"document_ids,omitempty"`
-	ImportAs    string         `json:"import_as,omitempty" bson:"import_as,omitempty"`
-	Target      *Scope         `json:"target,omitempty" bson:"target,omitempty"`
-	BundleID    string         `json:"bundle_id,omitempty" bson:"bundle_id,omitempty"`
-	Manifest    *SpaceManifest `json:"manifest,omitempty" bson:"manifest,omitempty"`
-	Report      *SpaceReport   `json:"report,omitempty" bson:"report,omitempty"`
-	Error       string         `json:"error,omitempty" bson:"error,omitempty"`
-	FinishedAt  *time.Time     `json:"finished_at,omitempty" bson:"finished_at,omitempty"`
+	DocumentIDs []string `json:"document_ids,omitempty" bson:"document_ids,omitempty"`
+	ImportAs    string   `json:"import_as,omitempty" bson:"import_as,omitempty"`
+	Target      *Scope   `json:"target,omitempty" bson:"target,omitempty"`
+	// NewTarget says that a clone started its target, which then only the caller and the server's own workers may use.
+	NewTarget  bool           `json:"new_target,omitempty" bson:"new_target,omitempty"`
+	BundleID   string         `json:"bundle_id,omitempty" bson:"bundle_id,omitempty"`
+	Manifest   *SpaceManifest `json:"manifest,omitempty" bson:"manifest,omitempty"`
+	Report     *SpaceReport   `json:"report,omitempty" bson:"report,omitempty"`
+	Error      string         `json:"error,omitempty" bson:"error,omitempty"`
+	FinishedAt *time.Time     `json:"finished_at,omitempty" bson:"finished_at,omitempty"`
 	// Bundle is the text older exports kept on the row; a download clears it.
 	Bundle string `json:"-" bson:"bundle,omitempty"`
 }
@@ -346,8 +360,8 @@ type SpaceJobView struct {
 }
 
 // SpaceExportInput picks sections by Include (collection names) or by Parts
-// (config, data, observations, history, knowledge, attachments; default config
-// and data), not both. Knowledge and attachments read the space's sub-scopes too.
+// (config, data, observations, history, knowledge, attachments, documents; default
+// config and data), not both.
 type SpaceExportInput struct {
 	Include  []string `json:"include,omitempty"`
 	Parts    []string `json:"parts,omitempty"`
@@ -875,6 +889,7 @@ func (s *Service) checkSpaceImport(ctx context.Context, scope Scope, in SpaceImp
 
 // CloneSpace copies one space into another (export then import, inside the server).
 // Copies arrive as candidates; approved stays approved only for a human caller who asks.
+// The administrator of the space may also copy it to a project name nobody uses.
 func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in SpaceCloneInput) (SpaceJobView, error) {
 	scope, err := s.resolveSpace(ctx, scope)
 	if err != nil {
@@ -896,6 +911,10 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 		return SpaceJobView{}, err
 	}
 	td, err := s.authorize(ctx, token, "write:memory_candidates", target, "", "")
+	fresh := errors.Is(err, ErrDenied)
+	if fresh {
+		td, err = d, s.freeSpaceName(ctx, scope, target)
+	}
 	if err != nil {
 		return SpaceJobView{}, err
 	}
@@ -904,20 +923,70 @@ func (s *Service) CloneSpace(ctx context.Context, token string, scope Scope, in 
 	if (approved || history) && (d.Role != roleHuman || td.Role != roleHuman) {
 		return SpaceJobView{}, ErrDenied
 	}
-	job := SpaceJob{Kind: spaceJobClone, Include: in.Include, Parts: in.Parts, ImportAs: in.ImportAs, Target: &target, BundleID: "sb_" + ID()}
+	job := SpaceJob{Kind: spaceJobClone, Include: in.Include, Parts: in.Parts, ImportAs: in.ImportAs, Target: &target, NewTarget: fresh, BundleID: "sb_" + ID()}
 	// Lines go straight from the source pages into the target: no bundle is built or held.
 	return s.startSpaceJob(ctx, scope, d, job, func(ctx context.Context, job *SpaceJob) error {
 		now := time.Now().UTC().Truncate(time.Millisecond)
-		manifest := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: job.BundleID, Source: scope, CreatedAt: now}
+		// Read everything once before the first write: a space that cannot be read leaves no half copy behind.
+		check := s.newSpaceReader(token, d, scope, nil, now)
+		check.dry = true
+		if _, _, err := check.lines(ctx, spaceSections(export), func(spaceBundleLine) error { return nil }); err != nil {
+			return err
+		}
+		if fresh {
+			var err error
+			if td, err = s.openSpace(ctx, token, d, scope, target); err != nil {
+				return err
+			}
+		}
+		r := s.newSpaceReader(token, d, scope, nil, now)
+		manifest := SpaceManifest{Format: spaceBundleFormat, FormatVersion: spaceBundleVersion, BundleID: job.BundleID, Source: scope, ExportedBy: d.PrincipalID, Covers: r.covers(ctx), CreatedAt: now}
 		imp := &spaceImporter{s: s, token: token, d: td, scope: target, m: manifest, approved: approved, history: true}
 		report, err := s.runSpaceImport(ctx, imp, func(yield func(spaceBundleLine) error) error {
 			var err error
-			manifest.Sections, manifest.Skipped, err = s.eachSpaceLine(ctx, token, d, scope, spaceSections(export), nil, now, yield)
+			manifest.Sections, manifest.Skipped, err = r.lines(ctx, spaceSections(export), yield)
 			return err
 		})
 		job.Manifest, job.Report = &manifest, &report
 		return err
 	})
+}
+
+// spaceNameStore is the store that can start a space under a project name nobody has a grant for (space_rename_postgres.go).
+type spaceNameStore interface {
+	SpaceNameFree(ctx context.Context, source, target Scope) (bool, error)
+	OpenSpace(ctx context.Context, source, target Scope) error
+}
+
+// freeSpaceName is nil when the caller administers source and nobody uses or used the name of target.
+func (s *Service) freeSpaceName(ctx context.Context, source, target Scope) error {
+	store, ok := s.Repo.(spaceNameStore)
+	if !ok {
+		return ErrDenied
+	}
+	free, err := store.SpaceNameFree(ctx, source, target)
+	if err == nil && !free {
+		err = ErrHandleTaken
+	}
+	return err
+}
+
+// openSpace starts target for a copy of source and returns the caller's grant there.
+func (s *Service) openSpace(ctx context.Context, token string, d Decision, source, target Scope) (Decision, error) {
+	err := s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
+		store, ok := tx.(spaceNameStore)
+		if !ok {
+			return ErrUnavailable
+		}
+		if err := store.OpenSpace(ctx, source, target); err != nil {
+			return err
+		}
+		return audit(ctx, tx, target, d.PrincipalID, "open:space", source.ProjectID)
+	})
+	if err != nil {
+		return Decision{}, err
+	}
+	return s.authorize(ctx, token, "write:memory_candidates", target, "", "")
 }
 
 // startSpaceJob stores a queued job and runs it in the background with the caller's request values.
@@ -944,7 +1013,10 @@ func (s *Service) startSpaceJob(ctx context.Context, scope Scope, d Decision, jo
 		if err != nil {
 			result.State, result.Error, result.Bundle = "failed", captureErrorCode(err), ""
 		}
-		_ = s.Repo.Transaction(runCtx, func(ctx context.Context, tx Tx) error {
+		// The time for the work may be up; how far it got is still written down.
+		endCtx, done := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer done()
+		_ = s.Repo.Transaction(endCtx, func(ctx context.Context, tx Tx) error {
 			cur, err := tx.Get(ctx, colJobs, scope, rec.ID)
 			if err != nil {
 				return err
@@ -1057,7 +1129,7 @@ func spaceClaim(bundleID, section string, r SpaceBundleRecord) CaptureClaim {
 		subject = r.Keywords[0]
 	}
 	c := CaptureClaim{Subject: subject, Text: r.Text, Kind: kind, Basis: "inferred", MemoryContext: copyMemoryContext(r.MemoryContext),
-		Reason: cutUTF8("space bundle "+bundleID+" original "+section+"/"+r.ID, 500)}
+		Reason: cutUTF8("space bundle "+bundleID+" original "+section+"/"+r.ID, 500), restored: true}
 	// A memory with no time of its own began when it was made, so that is the time it keeps.
 	from := r.EffectiveAt
 	if from == nil && !r.CreatedAt.IsZero() {
@@ -1066,20 +1138,23 @@ func spaceClaim(bundleID, section string, r SpaceBundleRecord) CaptureClaim {
 	if from != nil && storableTime(*from) && (r.ExpiresAt == nil || r.ExpiresAt.After(*from) && storableTime(*r.ExpiresAt)) {
 		c.effectiveAt, c.expiresAt = from, r.ExpiresAt
 	}
-	if !validCaptureClaim(c) {
-		c.MemoryContext = nil
+	if c.MemoryContext != nil && !validCaptureClaim(c) {
+		// A bundle proves nobody's words, so where and when the memory applies stays, as an inference.
+		if c.MemoryContext.EvidenceKind = "inference"; !validCaptureClaim(c) {
+			c.MemoryContext = nil
+		}
 	}
-	// The person's own labels and entities move too; the system's tags are made again here.
+	// The person's own labels, entities and keywords move too; the system's tags are made again here.
 	// A label this server would refuse is left behind rather than failing the memory.
-	labelled := c
-	labelled.Tags, labelled.Metadata = spaceClaimLabels(r.Tags)
-	if validCaptureClaim(labelled) {
-		c = labelled
-	}
-	labelled = c
-	labelled.Entities = r.Entities
-	if validCaptureClaim(labelled) {
-		c = labelled
+	for _, label := range []func(*CaptureClaim){
+		func(l *CaptureClaim) { l.Tags, l.Metadata = spaceClaimLabels(r.Tags) },
+		func(l *CaptureClaim) { l.Entities = r.Entities },
+		func(l *CaptureClaim) { l.Keywords = r.Keywords[:min(len(r.Keywords), 20)] },
+	} {
+		labelled := c
+		if label(&labelled); validCaptureClaim(labelled) {
+			c = labelled
+		}
 	}
 	return c
 }
@@ -1117,6 +1192,9 @@ func (s *Service) importSpaceChunk(ctx context.Context, token string, scope Scop
 			if approved && origin[i] && item.Reason == "review_required" && s.approveImported(ctx, token, scope, item.CandidateID) == nil {
 				report.Approved++
 			}
+		case "accepted": // the server settled it on arrival, so it is a memory already
+			report.Imported++
+			report.Approved++
 		case "merged":
 			report.Merged++
 		default:
@@ -1155,7 +1233,7 @@ func (s *Service) importSpaceConfig(ctx context.Context, d Decision, scope Scope
 // addDefinition hands a definition to its own collection's create path and rules. One the space
 // already has is left as it is. A directive binds every agent, so it arrives switched off until a
 // person turns it on here; only import_as=approved, a person's own request, keeps an active one active.
-func (imp *spaceImporter) addDefinition(ctx context.Context, line spaceBundleLine) {
+func (imp *spaceImporter) addDefinition(ctx context.Context, at Scope, line spaceBundleLine) {
 	s, r, report := imp.s, line.Record, &imp.report
 	// Both are human-written: an agent importer would only turn them into its own proposals.
 	err, added := ErrInvalid, &report.Directives
@@ -1163,7 +1241,7 @@ func (imp *spaceImporter) addDefinition(ctx context.Context, line spaceBundleLin
 	case imp.d.Role != roleHuman:
 		err = ErrDenied
 	case line.Section == colDirectives && r.Directive != nil:
-		if err = imp.newDefinition(ctx, line.Section, r.Directive.Title, r.Text); err != nil {
+		if err = imp.newDefinition(ctx, imp.scope, line.Section, r.Directive.Title, r.Text); err != nil {
 			break
 		}
 		active := imp.approved && r.Status == statusActive
@@ -1171,11 +1249,11 @@ func (imp *spaceImporter) addDefinition(ctx context.Context, line spaceBundleLin
 			Priority: r.Directive.Priority, AppliesTo: r.Directive.AppliesTo, Active: &active, Tags: r.Tags})
 	case line.Section == colMentalModels && r.MentalModel != nil:
 		added = &report.MentalModels
-		if err = imp.newDefinition(ctx, line.Section, r.MentalModel.Title, r.MentalModel.Query); err != nil {
+		if err = imp.newDefinition(ctx, at, line.Section, r.MentalModel.Title, r.MentalModel.Query); err != nil {
 			break
 		}
 		in := *r.MentalModel
-		in.Scope, in.ExpectedRevision = imp.scope, 0
+		in.Scope, in.ExpectedRevision = at, 0
 		_, err = s.CreateMentalModel(ctx, imp.token, in)
 	}
 	switch {
@@ -1191,13 +1269,13 @@ func (imp *spaceImporter) addDefinition(ctx context.Context, line spaceBundleLin
 
 var errSpaceDefinitionExists = errors.New("the space already has this definition")
 
-// newDefinition answers errSpaceDefinitionExists when the space holds a definition of this title and
+// newDefinition answers errSpaceDefinitionExists when the level holds a definition of this title and
 // text, whatever its state, priority or refresh is now: those are the person's choices since.
-func (imp *spaceImporter) newDefinition(ctx context.Context, collection, title, text string) error {
+func (imp *spaceImporter) newDefinition(ctx context.Context, level Scope, collection, title, text string) error {
 	title, text = strings.TrimSpace(title), strings.TrimSpace(text)
-	scope := imp.scope
+	scope := level
 	if collection == colDirectives {
-		scope = projectScope(scope) // where a rule is kept
+		scope = projectScope(level) // where a rule is kept
 	}
 	return eachCatalogRecord(ctx, imp.s.Repo, scope, collection, func(r Record) error {
 		if d := r.Directive; d != nil && d.Title == title && r.Text == text {

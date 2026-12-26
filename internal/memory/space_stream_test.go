@@ -3,8 +3,10 @@
 package memory
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -49,7 +51,7 @@ func TestSpaceStreamBundleCarriesPartsAndHistoryWithoutText(t *testing.T) {
 		t.Fatalf("bundle parts wrong:\n%s", bundle)
 	}
 	m, _, err := parseSpaceBundle(bundle)
-	if err != nil || m.FormatVersion != 2 || m.Sections[0].Name != colMemories || m.Sections[len(m.Sections)-1].Name != colLLMRequests {
+	if err != nil || m.FormatVersion != spaceBundleVersion || m.Sections[0].Name != colMemories || m.Sections[len(m.Sections)-1].Name != colLLMRequests {
 		t.Fatalf("manifest = %+v %v", m, err)
 	}
 	// A cut transfer has no trailer; an appended line after it is refused too.
@@ -152,6 +154,66 @@ func TestSpaceCloneHistoryPartIsHumanOnlyAndCopiesTraces(t *testing.T) {
 	}
 }
 
+// brokenRepo lets the store fail on the nth read of one collection of the source space, and like the
+// real store it does nothing for a caller whose time is up.
+type brokenRepo struct {
+	*fakeRepo
+	col   string
+	nth   int
+	reads int
+	fail  func(context.Context) error
+}
+
+func (r *brokenRepo) ListCatalogRecords(ctx context.Context, scope Scope, col, after string, limit int) ([]Record, error) {
+	if col == r.col && scope == scopeA {
+		if r.reads++; r.reads == r.nth {
+			return nil, r.fail(ctx)
+		}
+	}
+	return r.fakeRepo.ListCatalogRecords(ctx, scope, col, after, limit)
+}
+
+func (r *brokenRepo) Transaction(ctx context.Context, fn func(context.Context, Tx) error) error {
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
+	return r.fakeRepo.Transaction(ctx, fn)
+}
+
+func brokenClone(t *testing.T, repo *brokenRepo) (*fixture, SpaceJobView) {
+	t.Helper()
+	f, _ := spaceHistoryFixture(t)
+	repo.fakeRepo, repo.col = f.repo, colObservations
+	f.svc.Repo = repo
+	job, err := f.svc.CloneSpace(testCtx, f.human, scopeA, SpaceCloneInput{Target: scopeB, Parts: []string{"data", colObservations}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Minute); job.State == "queued" && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if job, err = f.svc.GetSpaceJob(testCtx, f.human, scopeA, job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f, job
+}
+
+func TestSpaceCloneThatCannotReadTheSourceWritesNothing(t *testing.T) {
+	f, job := brokenClone(t, &brokenRepo{nth: 1, fail: func(context.Context) error { return ErrInvalid }})
+	if job.State != "failed" || job.Error != ErrInvalid.Error() || len(scopeRecords(f, "memory_candidates", scopeB))+len(scopeRecords(f, colSpaceConfigs, scopeB)) != 0 {
+		t.Fatalf("clone = %s %s, target holds %d", job.State, job.Error, len(scopeRecords(f, "memory_candidates", scopeB)))
+	}
+}
+
+func TestSpaceCloneThatRunsOutOfTimeSaysHowFarItGot(t *testing.T) {
+	defer func(d time.Duration) { spaceJobTimeout = d }(spaceJobTimeout)
+	spaceJobTimeout = 2 * time.Second
+	f, job := brokenClone(t, &brokenRepo{nth: 2, fail: func(ctx context.Context) error { <-ctx.Done(); return ErrUnavailable }})
+	written := len(scopeRecords(f, "memory_candidates", scopeB))
+	if job.State != "failed" || job.Report == nil || written != spaceImportChunk || job.Report.Imported != written {
+		t.Fatalf("clone = %s %s %+v, target holds %d", job.State, job.Error, job.Report, written)
+	}
+}
+
 func TestSpaceImportAsTemplateKeepsOnlySettingsAndDefinitions(t *testing.T) {
 	f := newFixture(t)
 	f.activeMemory("not part of a template", "x")
@@ -176,16 +238,21 @@ func TestSpaceImportAsTemplateKeepsOnlySettingsAndDefinitions(t *testing.T) {
 func TestSpaceStreamHTTPRoutes(t *testing.T) {
 	f, _ := spaceHistoryFixture(t)
 	bundle := exportBundle(t, f, scopeA, SpaceExportInput{})
-	req := httptest.NewRequest("POST", "/v1/spaces/ws-a/proj-b/import?import_as=candidate", strings.NewReader(bundle))
-	req.Header.Set("Authorization", "Bearer "+f.human)
-	req.Header.Set("Content-Type", "application/x-ndjson")
-	w := httptest.NewRecorder()
-	Handler(f.svc).ServeHTTP(w, req)
-	var job SpaceJobView
-	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Kind != spaceJobImport {
-		t.Fatalf("ndjson import = %d %s", w.Code, w.Body.String())
+	var req *http.Request
+	var w *httptest.ResponseRecorder
+	// The bundle itself as the body: by its content type, or by raw=true from a client that cannot set one.
+	for query, contentType := range map[string]string{"import_as=candidate": "application/x-ndjson", "import_as=candidate&raw=true": "application/json"} {
+		req = httptest.NewRequest("POST", "/v1/spaces/ws-a/proj-b/import?"+query, strings.NewReader(bundle))
+		req.Header.Set("Authorization", "Bearer "+f.human)
+		req.Header.Set("Content-Type", contentType)
+		w = httptest.NewRecorder()
+		Handler(f.svc).ServeHTTP(w, req)
+		var job SpaceJobView
+		if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Kind != spaceJobImport {
+			t.Fatalf("%s import as %s = %d %s", query, contentType, w.Code, w.Body.String())
+		}
+		waitSpaceJob(t, f, scopeB, job.ID)
 	}
-	waitSpaceJob(t, f, scopeB, job.ID)
 	exp, err := f.svc.ExportSpace(testCtx, f.human, scopeA, SpaceExportInput{})
 	if err != nil {
 		t.Fatal(err)

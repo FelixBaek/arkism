@@ -171,3 +171,7 @@ test("Memory has the way in for texts and files, and the documents made from the
   assert.ok(app.$("#table .v4s-search"), "the documents draw in the Memory view");
   assert.ok(app.$$("#head-actions button").some((b) => app.dom.text(b) === "글·파일 가져오기"));
 });
+
+test("a server that does not offer the levels of a list is never asked for them", () => {
+  assert.ok(app.apiCalls.length > 50 && !app.apiCalls.some(([, path, body]) => `${path}${body || ""}`.includes("levels")));
+});

@@ -37,9 +37,11 @@ type subScopeGate struct {
 }
 
 func (g *subScopeGate) reaches(ctx context.Context, sub Scope) bool {
-	if sub.UserID == "" || sub.UserID == g.d.PrincipalID {
-		return true
-	}
+	return sub.UserID == "" || sub.UserID == g.d.PrincipalID || g.everyone(ctx)
+}
+
+// everyone reports whether the caller administers the space, so that every user scope is included.
+func (g *subScopeGate) everyone(ctx context.Context) bool {
 	if !g.probed {
 		g.all, g.probed = g.s.authorizeAllUsers(ctx, g.token, g.action, g.space) == nil, true
 	}

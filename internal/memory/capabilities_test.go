@@ -22,6 +22,12 @@ func TestCapabilitiesProbe(t *testing.T) {
 	if !caps.Advisory || caps.Principal == "" || caps.Role != "human" {
 		t.Fatalf("identity: %q %q advisory=%v", caps.Principal, caps.Role, caps.Advisory)
 	}
+	if !caps.RecordLevels {
+		t.Fatal("the app asks for the shared and agent levels only of a server that says it knows them")
+	}
+	if !caps.PrivacySearch {
+		t.Fatal("the app searches a whole space for personal data only on a server that says it can")
+	}
 	// The service refuses these for agents regardless of policy allowance.
 	agentCaps, err := f.svc.Capabilities(testCtx, f.agent, scopeA)
 	if err != nil {

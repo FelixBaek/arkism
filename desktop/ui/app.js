@@ -13,6 +13,7 @@ import { createServerWatch } from "./modules/serverWatch.mjs";
 import { createCollectionPaging, serverCount } from "./modules/collectionPaging.mjs";
 import { createVirtualList } from "./modules/virtualList.mjs";
 import { createAppState } from "./modules/state.mjs";
+import { recordScope } from "./modules/recordLevels.mjs";
 import { createCrew } from "./crew.js";
 import { readSSH } from "./modules/storage.mjs";
 import { createAppApi, loadFailure } from "./modules/appApi.mjs";
@@ -98,6 +99,8 @@ export function startApp() {
     away: false, // the server itself does not answer (serverWatch.mjs)
     pending: new Map() // "skillId|agent" -> "allow" | "block", until 적용
   });
+  // What the memory and review lists ask for besides this scope: what everyone in the project shares and what only one agent uses (recordLevels.mjs).
+  Object.defineProperty(state, "around", { get: () => (state.caps?.record_levels ? { levels: true } : {}) });
 
   const skillPrefs = createSkillPreferenceStore(state, { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
   let skillDataOwner = null;
@@ -151,7 +154,7 @@ export function startApp() {
     const generation = state.connection.generation;
     if (!state.token || webSeen.generation === generation) return;
     const mine = webSeen = { generation, keys: new Set() };
-    void appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "active", sort: "recent", limit: 1 }) }).then((r) => {
+    void appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "active", sort: "recent", limit: 1 }) }).then((r) => {
       if (webSeen !== mine) return;
       mine.keys = new Set(Object.keys(r?.facets?.saved_from || {}));
       if (state.view === "skills" && WEB_AGENTS.some(([k]) => mine.keys.has(k))) render(false);
@@ -691,11 +694,11 @@ export function startApp() {
   // Server-wide totals (POST /v1/memories/query, one row each): every active memory and the idle ones, with kinds.
   // A server without the query keeps memoryTotals null and screens say "loaded so far" instead.
   async function loadMemoryTotals(g) {
-    const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
+    const read = (s) => appApi.request("/v1/memories/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: s, limit: 1, kept_ids: keptMemories(), collect_unused: pages.prefs.collectUnused !== false }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r : null), () => null);
-    const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "candidate", limit: 1 }) })
+    const candidates = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "candidate", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null) : null;
-    const waiting = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
+    const waiting = state.caps?.actions?.review_list ? appApi.request("/v1/memory_candidates/query", { method: "POST", body: JSON.stringify({ scope: state.scope, ...state.around, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? { total: r.total, unclassified: Number.isSafeInteger(r.facets?.unclassified) ? r.facets.unclassified : null } : null), () => null) : null;
     const skills = appApi.request("/v1/skills/query", { method: "POST", body: JSON.stringify({ scope: state.scope, state: "all", limit: 1 }) })
       .then((r) => (Number.isSafeInteger(r?.total) ? r.total : null), () => null);
@@ -712,7 +715,7 @@ export function startApp() {
     memoryPaging.lastMemoryUsage = Date.now();
     const t0 = performance.now();
     void loadMemoryTotals(g);
-    const items = await appApi.request(`/v1/memory_usage?${appApi.query()}`).then((r) => r.items || [], () => null);
+    const items = await appApi.request(`/v1/memory_usage?${appApi.query(state.around)}`).then((r) => r.items || [], () => null);
     if (g !== state.connection.generation) return;
     if (!items) { state.usageFailed = true; render(false); return; } // older server, no read:usage or a timeout: 쓰임 stays "…" instead of calling every memory one by one
     state.usage = new Map(items.map((u) => [u.id, u]));
@@ -1288,6 +1291,7 @@ export function startApp() {
   }
   // Every screen redraw is timed (설정 → 고급 → 속도 기록); size is how many rows or cards it drew.
   function render(resetDetail = true) {
+    if (!state.token) return; // signed out: a late answer draws nothing and asks for nothing more
     const t0 = performance.now(), restoreFocus = retainListFocus(document);
     try { renderNow(resetDetail); restoreFocus(); } finally { window.ArkismPerf?.note(`render.${state.view}`, performance.now() - t0, $("#table").childElementCount); }
   }
@@ -2238,7 +2242,7 @@ export function startApp() {
     try { const a = el("a"); a.href = url; a.download = name; a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   };
   const fileSize = window.ArkismCatalog.fileSize;
-  const pages = window.ArkismPages({ state, skillPrefs, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
+  const pages = window.ArkismPages({ state, skillPrefs, $, el, icon, button, segment, go, render, saveFile, fileSize, query: appApi.query, AGENTS, agentLogo, allowed: skillViews.allowed, notice, store, stored, lock: appConnection.lock, disconnect: appConnection.disconnect, useLocal: appConnection.useLocal, startLocal: appConnection.startLocal, sshFields: appConnection.sshFields, sshTest: appConnection.sshTest, sshConnect: appConnection.sshConnect, sshLabel: appConnection.sshLabel, storageRow: appConnection.storageRow, reopen: appConnection.open, openSpace: appConnection.openSpace, serverBanner: appConnection.serverBanner, trimSlash, tauri, stat, models, crew, catIconChoices: CAT_ICON_CHOICES, pcStatus,
     kindLabel, request: appApi.request, reloadTools: async () => { await toolViews.refreshTools(); toolViews.pollTools(); }, assist: (...a) => crew.assist(...a), privacyGroup: () => privacy.settingsGroup() });
   // A record another screen names: one that still waits for a decision opens as the first card of 검토, a saved one in 기억.
   // A saved memory that is held back (approved_by) is asked about together with the other one, by the id of their relation.
@@ -2272,7 +2276,7 @@ export function startApp() {
   const memoryTime = window.ArkismMemoryTime({ state, $, el, icon, button, request: appApi.request, query: appApi.query, detailShell, openDetail, openRecord: openIntelligenceRecord });
   const inject = window.ArkismInject({ state, el, button, request: appApi.request, query: appApi.query, section, facts, projects: () => knownProjects(state.data.memories) });
   const originals = window.ArkismOriginals({ state, $, el, icon, button, request: appApi.request, detailShell, openDetail, ago });
-  const privacy = window.ArkismPrivacy({ state, el, button, request: appApi.request, query: appApi.query, notice, section, afterChange: async () => { await memoryList.reloadMemories(); renderDetail(); } });
+  const privacy = window.ArkismPrivacy({ state, el, button, request: appApi.request, query: appApi.query, notice, section, recordScope, afterChange: async () => { await memoryList.reloadMemories(); renderDetail(); } });
   const knowledge = window.ArkismKnowledge({ go, openMemory, openDetail, remoteCollection, virtualList, state, $, el, button, icon, render, request: appApi.request, query: appApi.query, ago, detailShell, headExtras, confirmPop: toolViews.confirmPop, saveFile, fileSize }); // TOOLS › 지식 (knowledge.js)
   const overview = window.ArkismOverview({ remoteCollection, state, el, button, request: appApi.request, query: appApi.query, ago, go, saveFile, reload: loadAll }); // two windows: 분석, 세션 기록 (overview.js)
   // TOOLS › 관리: what to look after, from the lists already loaded (skill use counts, update offers, apply requests).

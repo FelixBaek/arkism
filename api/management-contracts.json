@@ -8,7 +8,13 @@
       "response": "Record",
       "summary": "Save or clear a comparison file for the active approved skill",
       "description": "A human with apply:skills can save a GitHub SKILL.md link pinned to a full commit for the active version and content hash. This is a comparison bookmark; the engine does not fetch the URL or change the approved version. An empty location clears the reference.",
-      "required_body": ["scope", "expected_revision", "version_id", "content_hash", "location"]
+      "required_body": [
+        "scope",
+        "expected_revision",
+        "version_id",
+        "content_hash",
+        "location"
+      ]
     },
     {
       "method": "get",
@@ -1084,6 +1090,11 @@
         "kept_ids": {
           "type": "array",
           "maxItems": 2048
+        },
+        "levels": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Every item names its own scope; send that scope with any change to it. Supported when capabilities.record_levels is true."
         }
       }
     },
@@ -1099,6 +1110,11 @@
         "scope"
       ],
       "body_properties": {
+        "levels": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also list the level everyone in the project shares (no user_id) and the levels of the scope user's agents. Every item names its own scope; send that scope with any change to it. Supported when capabilities.record_levels is true."
+        },
         "limit": {
           "type": "integer",
           "minimum": 0,
@@ -1909,7 +1925,9 @@
       "request": "ConnectorInput",
       "response": "ConnectorView",
       "summary": "Change a connector's schedule and filters",
-      "required_body": ["scope"],
+      "required_body": [
+        "scope"
+      ],
       "description": "Owner only. enabled turns the scheduled sync on or off (409 connector_not_connected before the connector is connected); interval_minutes is 15..10080 (default 60); a change also moves the next run, counted from the last one. config.query and config.labels choose the mail a mail connector reads (it reads nothing without one); config.folders limits a document connector to some folders. Changing a filter reads from the start again; unchanged items cost nothing. Audited."
     },
     {
@@ -1918,7 +1936,9 @@
       "request": "WikiScopeInput",
       "response": "ConnectorAuthorization",
       "summary": "Start connecting a provider (OAuth)",
-      "required_body": ["scope"],
+      "required_body": [
+        "scope"
+      ],
       "description": "Owner only. Returns the provider's authorization URL (OAuth 2.0 authorization code with PKCE S256, a one-time state, valid 10 minutes) for the owner's browser. The provider redirects to GET /v1/connectors/oauth/callback, which seals the grant. 503 connector_not_configured until the operator sets the provider's client id and secret and ARKISM_CONNECTOR_REDIRECT_URL, and while the server holds no sealing key (MEMORY_CONNECTOR_KEY or MEMORY_SESSION_ARCHIVE_KEY). Arkism is the OAuth client here; this is separate from the MCP authorization server."
     },
     {
@@ -1927,7 +1947,9 @@
       "request": "ConnectorSyncInput",
       "response": "ConnectorSyncResult",
       "summary": "Sync a connector now (or preview it)",
-      "required_body": ["scope"],
+      "required_body": [
+        "scope"
+      ],
       "description": "Owner only. Lists the provider's changes since the stored cursor and stores each changed item as an extraction document connector:<provider>:<item>: the privacy filter, the space's defense rules and the secret gate run on every item as for any upload, so a secret is masked (skipped lists privacy_redacted) and its candidates wait for review. An item the provider removed has its document deleted (waiting candidates rejected) and its evidence sources deleted through the normal source deletion. The answer comes after about ten seconds at most: running says that the run goes on by itself (GET /v1/connectors/{provider} shows running, waiting and the counts), more that a later run goes on with the rest. A run saves its progress as it goes, so nothing starts over. dry_run takes the same steps for as long as an answer may wait and lists what a run would import, update or remove, storing nothing it read and keeping the cursor. An item that fails by itself is tried again later and does not stop the others. A provider rate limit (429) sets the next run after Retry-After; the day's AI candidate or model call limit, a missing model and extraction that is off end the run with that code in error, and the rest waits. A refused grant sets needs_reauth (409 connector_auth). 409 connector_not_connected before connecting, 409 connector_running for a dry run while another run is at work."
     },
     {
@@ -1936,7 +1958,9 @@
       "request": "ConnectorDisconnect",
       "response": "ConnectorView",
       "summary": "Disconnect a connector",
-      "required_body": ["scope"],
+      "required_body": [
+        "scope"
+      ],
       "description": "Owner only. Ends a sync that is at work, forgets the sealed tokens and the cursor, turns the schedule off and asks the provider to revoke the grant (best effort). remove_documents also deletes every document the connector synced, as a removed item would be; otherwise they stay. The answer comes after about ten seconds at most: running says that the deletion goes on by itself, and pending_deletes counts the documents that are left. One that cannot be deleted right now stays counted; the same request tries it again. Audited."
     },
     {
@@ -1945,9 +1969,62 @@
       "request": "URLMemoriesInput",
       "response": "FileMemoriesResult",
       "summary": "Import a web page as memory candidates",
-      "required_body": ["scope", "url"],
-      "codes": [415, 422, 502],
+      "required_body": [
+        "scope",
+        "url"
+      ],
+      "codes": [
+        415,
+        422,
+        502
+      ],
       "description": "Fetches an absolute http(s) URL (no credentials, at most 2048 bytes, fragment dropped) through the outbound guard: only public addresses, checked after DNS and on each of at most 5 redirects (ARKISM_URL_ALLOW_PRIVATE=1 allows loopback and private addresses for development; link-local and metadata addresses stay refused), 20 s, at most the file size limit. HTML keeps the text of <article> or <main> when it holds enough text, else of the page, without navigation, header, footer, aside, form, script and style; plain text and Markdown are kept as is; PDF uses the built-in reader; other types are 415. The text, headed by the page title and the link (without its query), goes through the same privacy filter, defense rules and secret gate as an upload and becomes extraction document url:<url> whose evidence sources record source_ref url:<link>. Importing the same URL again re-fetches it and updates that document (only changed chunks are extracted again). dry_run fetches and returns the claims, storing nothing. 422 secret_detected when the address itself carries a key or token. 502 url_fetch_failed when the address is refused, the fetch fails or the answer is not 200. Claims become candidates for review; nothing is approved here."
+    },
+    {
+      "method": "post",
+      "path": "/v1/privacy/search",
+      "request": "PrivacySearchInput",
+      "response": "PrivacySearchOutput",
+      "summary": "Find the records of a space that say a phrase",
+      "query": {},
+      "description": "Human only, with delete:sources. Looks for a name, a mail address or another phrase in every store of the project that holds words, kept conversations included, in any letter case, and names the records, never their text. It reads the level everyone in the project shares and the caller's own levels (covers=own), or every person's when the caller may act for every user (covers=everyone). One answer looks at a bounded part, so it may hold no items: ask again with next_cursor until it is absent. Not searched: audit entries, usage counts, the bytes of kept files, the code index, accounts and keys, backups, and what other computers keep. Inside a kept conversation a Latin word or number of up to four characters is found only where it stands alone. Supported when capabilities.privacy_search is true.",
+      "required_body": [
+        "scope",
+        "q"
+      ],
+      "body_properties": {
+        "q": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 256
+        }
+      }
+    },
+    {
+      "method": "post",
+      "path": "/v1/privacy/erase",
+      "request": "PrivacyEraseInput",
+      "response": "PrivacyEraseOutput",
+      "summary": "Erase records a personal data search found",
+      "query": {},
+      "description": "Human only, with delete:sources and the right to delete each kind. Takes records that POST /v1/privacy/search marked as erasable, each with the level the search named (user_id, agent_id). Everything made from the same sources goes with a source, a memory or a candidate, the kept conversation goes with its session, and an uploaded document with all its uploads. Those records are out of use at once and a privacy deletion ends in the background: read each of deletions with GET /v1/privacy/deletions/{id} at its level. A record that no longer says q is left as it is. failed names what could not be erased and why, such as revision_conflict for a record on legal hold; the others are erased all the same. Supported when capabilities.privacy_search is true.",
+      "required_body": [
+        "scope",
+        "q",
+        "items"
+      ],
+      "body_properties": {
+        "q": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 256
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100
+        }
+      }
     }
   ],
   "request_required": {

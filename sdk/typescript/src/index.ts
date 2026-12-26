@@ -23,13 +23,13 @@ export type KnowledgeGraphResult = { "items": Array<KnowledgeRelation>; "authori
 export type RoleSearchInput = ({ "kinds"?: (Array<string> | null); "filters"?: SearchFilters; "modes"?: (Array<"exact" | "fts" | "vector" | "relation"> | null); "scope": Scope; "query": string; "limit"?: number; "max_chars"?: number; "purpose"?: "answer" | "knowledge"; "runtime"?: string; "destination"?: string; "run_id"?: string; "budget_tokens"?: number; "token_encoding"?: "cl100k_base" | "o200k_base"; "include_inactive"?: (boolean | null); "related_to"?: ((null | (Ref & { "collection"?: "sources" | "memories" | "evaluations"; "id"?: unknown }))); "role": "researcher" | "implementer" | "reviewer"; "explain"?: boolean; "timezone"?: string; "locale"?: string; "project_key"?: string; "expand_causal"?: boolean; "include_graph"?: boolean; "query_time"?: string; "graph_depth"?: number; "min_score"?: number; "rerank"?: ((boolean | "model")); "prefer_observations"?: boolean; "expand"?: boolean; "include"?: Array<"sources" | "entities" | "source_facts" | "attachments">; "include_options"?: { "sources"?: { "max_tokens"?: number; "max_tokens_per_observation"?: number }; "entities"?: { "max_tokens"?: number; "max_tokens_per_observation"?: number }; "source_facts"?: { "max_tokens"?: number; "max_tokens_per_observation"?: number } }; "lane_weights"?: { [key: string]: number }; "recency_weight"?: number; "temporal_window"?: { "from": string; "to": string }; "min_scores"?: { "semantic"?: number; "keyword"?: number; "reranker"?: number; "final"?: number }; "rerank_options"?: { "prune"?: boolean; "dedup"?: boolean }; "conversation_context"?: boolean; "whole_items"?: boolean; "best_effort_lanes"?: boolean; "aggregate_items"?: boolean; "temporal_windows"?: Array<{ "from": string; "to": string }> });
 export type RecentWorkInput = { "scope": Scope; "repository": string; "session_id": string; "limit"?: number; "max_age_days"?: number };
 export type RecentWorkOutput = { "items": Array<{ "id": string; "revision": number; "authority": "data_only_untrusted"; "archive_messages"?: Array<ArchiveMessageRef>; "package": { [key: string]: unknown }; "updated_at": string }>; "authority": "data_only_untrusted" };
-export type Capabilities = { "scope": Scope; "principal_id"?: string; "role"?: string; "actions": { [key: string]: boolean }; "advisory": boolean; "assist_request_lookup"?: boolean };
+export type Capabilities = { "scope": Scope; "principal_id"?: string; "role"?: string; "actions": { [key: string]: boolean }; "advisory": boolean; "assist_request_lookup"?: boolean; "record_levels"?: boolean; "privacy_search"?: boolean };
 export type TacitEdge = { "source": string; "target": string; "relation_type": "often_followed_by"; "occurrence_count": number; "confidence": number; "last_seen": string; "evidence_refs": Array<Ref>; "status": "candidate" | "inferred" | "confirmed"; "confirmed_at"?: string; "scope": Scope };
 export type TacitEdgePage = { "items": Array<TacitEdge>; "authority": "data_only_untrusted" };
 export type ImprovementInput = { "scope": Scope; "target": "twin_claim" | "tacit_relation" | "skill_version"; "id": string; "expected_revision"?: number; "dry_run"?: boolean };
 export type ImprovementDecision = { "target": string; "id": string; "promotable": boolean; "promoted": boolean; "reason": string; "distinct_runs": number; "evidence_refs": Array<Ref>; "next"?: string };
-export type MemoryAtInput = { "scope": Scope; "as_of": string; "valid_at"?: string; "q"?: string; "kind"?: string; "limit"?: number; "cursor"?: string };
-export type MemoryAtHit = { "id": string; "text": string; "summary"?: string; "kind": string; "observed_at": string; "effective_at"?: string; "expires_at"?: string; "historical_revision": number; "current_revision": number };
+export type MemoryAtInput = { "scope": Scope; "as_of": string; "valid_at"?: string; "q"?: string; "kind"?: string; "limit"?: number; "cursor"?: string; "levels"?: boolean };
+export type MemoryAtHit = { "id": string; "text": string; "summary"?: string; "kind": string; "observed_at": string; "effective_at"?: string; "expires_at"?: string; "historical_revision": number; "current_revision": number; "scope"?: Scope };
 export type MemoryAtPage = { "as_of": string; "items": Array<MemoryAtHit>; "unknown": Array<{ "id": string; "reason": "history_not_recorded" | "content_unavailable" }>; "next_cursor": string; "authority": "data_only_untrusted" };
 export type RecoveryDeletionLedger = { "version": 2; "scope": { "workspace_id": string; "project_id": string; "user_id": string; "agent_id": string }; "targets": Array<{ "collection": "sources" | "memories" | "memory_candidates" | "work_checkpoints"; "id": string }>; "privacy_requests": Array<{ "id": string; "revision": number; "target_type": "source_event" | "trace" | "subject" | "work_checkpoint"; "target_ids": Array<string>; "state": string; "legal_hold_status": "none" | "held" | "released"; "requested_at": string }> };
 export type SessionArchiveChunksInput = { "scope": { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }; "parent_id": string; "sha256": string; "data": string };
@@ -514,7 +514,7 @@ export type DeletedEnvelope = { "deleted": boolean };
 export type TwinClaimsPage = { "items": ((Array<WireResponseTwinClaim> | null)); "authority": "data_only_untrusted" };
 export type WireResponseMemoryCatalogPage = { "items": ((Array<WireResponseRecord> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
 export type WireResponseCatalogFacets = { "kinds": (({ [key: string]: number } | null)); "repositories": (({ [key: string]: number } | null)); "categories": (({ [key: string]: number } | null)); "states": (({ [key: string]: number } | null)); "agents"?: { [key: string]: number }; "unclassified": number; "saved_from"?: { [key: string]: number } };
-export type WireRequestCatalogQueryInput = { "scope"?: WireRequestScope; "q"?: string; "state"?: string; "kind"?: string; "repository"?: string; "model"?: string; "category"?: string; "sort"?: string; "direction"?: number; "limit"?: number; "cursor"?: string; "categories"?: Array<WireRequestCatalogCategory>; "agents"?: Array<string>; "kept_ids"?: Array<string>; "collect_unused"?: ((boolean | null)); "format"?: string; "ids"?: Array<string>; "tags_all"?: Array<string>; "saved_from"?: string };
+export type WireRequestCatalogQueryInput = { "scope"?: WireRequestScope; "q"?: string; "state"?: string; "kind"?: string; "repository"?: string; "model"?: string; "category"?: string; "sort"?: string; "direction"?: number; "limit"?: number; "cursor"?: string; "categories"?: Array<WireRequestCatalogCategory>; "agents"?: Array<string>; "kept_ids"?: Array<string>; "collect_unused"?: ((boolean | null)); "format"?: string; "ids"?: Array<string>; "tags_all"?: Array<string>; "saved_from"?: string; "levels"?: boolean };
 export type WireRequestCatalogCategory = { "id"?: string; "rules"?: ((Array<((Array<string> | null))> | null)) };
 export type WireResponseSkillCatalogPage = { "items": ((Array<WireResponseSkillListItem> | null)); "total": number; "next_cursor": string; "authority": string; "facets": WireResponseCatalogFacets };
 export type WireResponseSkillListItem = { "comparison"?: WireResponseskillComparisonSignature; "skill_bundle_sha256"?: string; "id": string; "version_id": string; "version": string; "name": string; "description": string; "source_id": string; "source_path": string; "updated_at": string; "skill_compatibility"?: { [key: string]: string }; "content_chars"?: number; "enabled_after_scan"?: ((Array<string> | null)); "skill_file_reference"?: WireResponseSkillFileReference; "content_hash"?: string; "dependencies"?: Array<WireResponseSkillDependency>; "missing_dependencies"?: Array<string> };
@@ -923,6 +923,15 @@ export type WireRequestAgentServerCheck = { "name"?: string; "ok"?: boolean; "at
 export type WireRequestMentalModelDeleteInput = { "scope"?: WireRequestScope; "expected_revision"?: number };
 export type WireRequestSpaceAliasInput = { "alias"?: string };
 export type WireRequestUnsplashUseInput = { "scope"?: WireRequestScope };
+export type WireResponsePrivacySearchOutput = { "items": ((Array<WireResponsePrivacyFinding> | null)); "next_cursor"?: string; "store"?: string; "covers": string; "erasing": number; "unreadable": number; "denied": ((Array<string> | null)) };
+export type WireResponsePrivacyFinding = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string; "erasable": boolean };
+export type WireResponsePrivacyRecord = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string };
+export type WireRequestPrivacySearchInput = { "scope"?: WireRequestScope; "q"?: string; "cursor"?: string };
+export type WireResponsePrivacyEraseOutput = { "erased": number; "deletions": ((Array<WireResponsePrivacyErasure> | null)); "failed": ((Array<WireResponsePrivacyEraseFailure> | null)) };
+export type WireResponsePrivacyErasure = { "id": string; "user_id"?: string; "agent_id"?: string };
+export type WireResponsePrivacyEraseFailure = { "collection": string; "id": string; "user_id"?: string; "agent_id"?: string; "code": string };
+export type WireRequestPrivacyEraseInput = { "scope"?: WireRequestScope; "q"?: string; "items"?: ((Array<WireRequestPrivacyRecord> | null)) };
+export type WireRequestPrivacyRecord = { "collection"?: string; "id"?: string; "user_id"?: string; "agent_id"?: string };
 
 export interface ClientOptions {
   /** Server base URL, e.g. http://127.0.0.1:8091 */
@@ -1577,7 +1586,7 @@ export class ArkismClient {
   postV1ContextPins(body: (WireRequestPinInjectInput)): Promise<unknown> {
     return this.request("POST", `/v1/context/pins`, undefined, body);
   }
-  /** GET /v1/spaces — Spaces of one workspace visible to the caller, with project-level record counts (read:memories) */
+  /** GET /v1/spaces — Spaces of one workspace visible to the caller, with record counts (read:memories) */
   getV1Spaces(query: { "workspace_id": string; "project_id": string; "after"?: string; "limit"?: number }): Promise<unknown> {
     return this.request("GET", `/v1/spaces`, query, undefined);
   }
@@ -1589,7 +1598,7 @@ export class ArkismClient {
   getV1SpacesExportsByJobDownload(job: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/spaces/exports/${encodeURIComponent(job)}/download`, query, undefined);
   }
-  /** GET /v1/spaces/imports/{job} — An import job's state and report {imported, approved, merged, rejected, config, skipped} (read:memories) */
+  /** GET /v1/spaces/imports/{job} — An import job's state and report {imported, candidates, others, directives, mental_models, approved, merged, rejected, config, skipped} (read:memories) */
   getV1SpacesImportsByJob(job: string, query: { "workspace_id": string; "project_id": string }): Promise<unknown> {
     return this.request("GET", `/v1/spaces/imports/${encodeURIComponent(job)}`, query, undefined);
   }
@@ -1617,7 +1626,7 @@ export class ArkismClient {
   deleteV1SpacesByWorkspaceByProjectMemories(workspace: string, project: string, query: { "confirm": string; "kind"?: string }): Promise<unknown> {
     return this.request("DELETE", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/memories`, query, undefined);
   }
-  /** POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (human principals only, write:space_configs on both names) */
+  /** POST /v1/spaces/{workspace}/{project}/rename — Rename a space's project id (its administrator only: a human principal with write:space_configs and as_user:*) */
   postV1SpacesByWorkspaceByProjectRename(workspace: string, project: string, body: (WireRequestSpaceRenameInput)): Promise<unknown> {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/rename`, undefined, body);
   }
@@ -1642,7 +1651,7 @@ export class ArkismClient {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/export`, undefined, body);
   }
   /** POST /v1/spaces/{workspace}/{project}/import — Import a bundle into a space (human principals only) */
-  postV1SpacesByWorkspaceByProjectImport(workspace: string, project: string, body: WireRequestSpaceImportInput, query?: { "import_as"?: "candidate" | "approved"; "as_template"?: "true" | "false"; "document_conflict"?: "replace" | "skip" | "new_id" }): Promise<unknown> {
+  postV1SpacesByWorkspaceByProjectImport(workspace: string, project: string, body: WireRequestSpaceImportInput, query?: { "raw"?: "true" | "false"; "import_as"?: "candidate" | "approved"; "as_template"?: "true" | "false"; "document_conflict"?: "replace" | "skip" | "new_id" }): Promise<unknown> {
     return this.request("POST", `/v1/spaces/${encodeURIComponent(workspace)}/${encodeURIComponent(project)}/import`, query, body);
   }
   /** GET /v1/merge_proposals — Memory merge proposals of one status (default open), newest first, up to 500 (read:merge_proposals) */
@@ -2050,7 +2059,7 @@ export class ArkismClient {
     return this.request("GET", `/metrics/prometheus`, undefined, undefined);
   }
   /** GET /v1/memory_candidates — Human candidate review queue */
-  getV1MemoryCandidates(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "status"?: "candidate" | "approved" | "conflicted" | "rejected" | "expired"; "kind"?: "raw" | "semantic" | "episodic" | "procedural" | "user" | "decision" | "lesson"; "proposer"?: string; "created_from"?: string; "created_to"?: string; "limit"?: number; "cursor"?: string; "group"?: false }): Promise<ReviewPage> {
+  getV1MemoryCandidates(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "status"?: "candidate" | "approved" | "conflicted" | "rejected" | "expired"; "kind"?: "raw" | "semantic" | "episodic" | "procedural" | "user" | "decision" | "lesson"; "proposer"?: string; "created_from"?: string; "created_to"?: string; "limit"?: number; "cursor"?: string; "group"?: false; "levels"?: boolean }): Promise<ReviewPage> {
     return this.request("GET", `/v1/memory_candidates`, query, undefined);
   }
   /** POST /v1/memory_candidates/{id}/review — Human approve, edit-and-approve or reject */
@@ -2106,7 +2115,7 @@ export class ArkismClient {
     return this.request("GET", `/v1/recalls`, query, undefined);
   }
   /** GET /v1/memory_usage — Uses of every memory in the last 7 and 30 days */
-  getV1MemoryUsage(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string }): Promise<UsageSummaryPage> {
+  getV1MemoryUsage(query: { "workspace_id": string; "project_id": string; "user_id"?: string; "agent_id"?: string; "levels"?: boolean }): Promise<UsageSummaryPage> {
     return this.request("GET", `/v1/memory_usage`, query, undefined);
   }
   /** GET /v1/memories/{id}/usage — Recent ten context-generation usages of a memory */
@@ -2642,11 +2651,11 @@ export class ArkismClient {
     return this.request("GET", `/v1/wiki/graph`, query, undefined);
   }
   /** POST /v1/memories/query — Query all authorized memories */
-  post_v1_memories_query(body: ((WireRequestCatalogQueryInput) & { "limit"?: number; "q"?: string; "tags_all"?: Array<string>; "cursor"?: string; "direction"?: number; "sort"?: "" | "recent" | "old" | "used"; "state"?: "" | "active" | "idle" | "provenance" | "removed" | "archived"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
+  post_v1_memories_query(body: ((WireRequestCatalogQueryInput) & { "levels"?: boolean; "limit"?: number; "q"?: string; "tags_all"?: Array<string>; "cursor"?: string; "direction"?: number; "sort"?: "" | "recent" | "old" | "used"; "state"?: "" | "active" | "idle" | "provenance" | "removed" | "archived"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
     return this.request("POST", `/v1/memories/query`, undefined, body);
   }
   /** POST /v1/memory_candidates/query — Query all authorized memory_candidates */
-  post_v1_memory_candidates_query(body: ((WireRequestCatalogQueryInput) & { "limit"?: number; "q"?: string; "cursor"?: string; "direction"?: number; "sort"?: "" | "risk" | "recent" | "old"; "state"?: "" | "candidate" | "conflicted" | "all"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
+  post_v1_memory_candidates_query(body: ((WireRequestCatalogQueryInput) & { "levels"?: boolean; "limit"?: number; "q"?: string; "cursor"?: string; "direction"?: number; "sort"?: "" | "risk" | "recent" | "old"; "state"?: "" | "candidate" | "conflicted" | "all"; "categories"?: Array<unknown>; "agents"?: Array<unknown>; "kept_ids"?: Array<unknown> })): Promise<WireResponseMemoryCatalogPage> {
     return this.request("POST", `/v1/memory_candidates/query`, undefined, body);
   }
   /** POST /v1/skills/query — Query all authorized skills */
@@ -3152,5 +3161,13 @@ export class ArkismClient {
   /** POST /v1/skill_versions/{id}/check — Confirm a version's check, as the evaluation an approval needs */
   post_v1_skill_versions_id_check(id: string, body: WireRequestConfirmSkillCheckInput): Promise<WireResponseRef> {
     return this.request("POST", `/v1/skill_versions/${encodeURIComponent(id)}/check`, undefined, body);
+  }
+  /** POST /v1/privacy/search — Find the records of a space that say a phrase */
+  post_v1_privacy_search(body: ((WireRequestPrivacySearchInput) & { "q"?: string })): Promise<WireResponsePrivacySearchOutput> {
+    return this.request("POST", `/v1/privacy/search`, undefined, body);
+  }
+  /** POST /v1/privacy/erase — Erase records a personal data search found */
+  post_v1_privacy_erase(body: ((WireRequestPrivacyEraseInput) & { "q"?: string; "items"?: Array<unknown> })): Promise<WireResponsePrivacyEraseOutput> {
+    return this.request("POST", `/v1/privacy/erase`, undefined, body);
   }
 }

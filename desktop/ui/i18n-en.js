@@ -508,13 +508,11 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "개인정보 지우기": "Erase personal data",
   "이 기억과 근거가 된 원본 기록을 영구히 지워요. 같은 원본에서 나온 다른 기억도 함께 지워져요.": "Permanently erases this memory and the source records behind it. Other memories from the same sources are erased too.",
   "영구 삭제": "Erase permanently",
-  "사람 이름이나 메일 주소처럼 지우고 싶은 말을 넣으면, 그 말이 들어간 기억과 원본 기록을 모두 찾아 영구히 지워요. 먼저 몇 개인지 보여 드려요.": "Enter what you want gone, like a person's name or an email address. Arkism finds every memory and source record containing it and erases them permanently. You see the count first.",
   "지울 말 (이름·메일 주소 등)": "Text to erase (name, email address…)",
   "예: 홍길동, name@example.com": "e.g. Jane Doe, name@example.com",
   "너무 많아 일부만 셌어요. 지운 뒤 다시 찾아보세요.": "Too many to count all of them. Search again after erasing.",
   "조금 짧게 입력하세요.": "Make it a little shorter.",
   "두 글자 이상 입력하세요.": "Enter at least two characters.",
-  "이 계정은 기억과 원본 기록을 찾을 수 없어요.": "This account can't search memories and source records.",
   "찾지 못했어요. 연결을 확인하고 다시 시도하세요.": "Couldn't search. Check the connection and try again.",
   "입력한 말이 달라 지우지 않았어요.": "The text didn't match, so nothing was erased.",
   "user@서버주소": "user@server-address",
@@ -2943,10 +2941,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "지우지 못했어요 ({0}).": "Couldn't delete it ({0}).",
   "같은 원본에서 나온 다른 기억 {0}개도 함께 지워져요.": "{0} other memories from the same sources are erased too.",
   "{0}까지만 써요.": "In use until {0}.",
-  "“{0}”가 들어간 기억이나 원본 기록이 없어요.": "No memory or source record contains “{0}”.",
-  "“{0}”가 들어간 기억 {1}개와 원본 기록 {2}개를 찾았어요.{3}": "Found {1} memories and {2} source records containing “{0}”.{3}",
-  "모두 영구 삭제 ({0})": "Erase all permanently ({0})",
-  "“{0}”가 들어간 기억 {1}개와 원본 기록 {2}개를 영구히 지울까요?\n\n같은 원본에서 나온 다른 기억도 함께 지워져요.": "Permanently erase {1} memories and {2} source records containing “{0}”?\n\nOther memories from the same sources are erased too.",
   "정말 지우려면 “{0}”를 그대로 입력하세요. 되돌릴 수 없어요.": "To really erase, type “{0}” exactly. This can't be undone.",
   "기억 {0}개는 지우지 못했어요.": "{0} memories couldn't be erased.",
   "서버의 Arkism이 접속 정보를 주지 못했어요 ({0}).": "The server's Arkism didn't return its connection details ({0}).",
@@ -3773,7 +3767,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "첨부 파일": "Attachments",
   "이 앱에서 접수한 삭제 요청 기록이 없어요.": "No deletion requests were recorded by this app.",
   "삭제 요청을 접수했어요. 정리·백업 처리 상태는 설정의 삭제 처리 내역에서 확인해 주세요.": "Deletion requested. See how the cleanup and the backups are doing in Settings, under Deletion history.",
-  "삭제 요청을 접수했어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Deletion requested. See how the cleanup and the backups are doing under Deletion history.",
   "페르소나·모델이 정해진 채로 들어가요": "Comes in with its persona and model set",
   "n8n으로 보내기": "Send to n8n",
   "그 밖의 연동": "Other integrations",
@@ -3801,9 +3794,7 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.patterns, {
   "최근 {0}일 동안 에이전트에게 {1}번 건넸는데 답변에 이 문구가 보인 적이 없어요. 말없이 따른 경우는 셀 수 없어서 실제로 쓰였는지는 몰라요. 아직 맞는 내용인가요?": "Handed to agents {1} times in the last {0} days, and its wording never showed up in an answer. Silent use can't be counted, so whether it was really used is unknown. Is this still correct?",
   "원본 보관 중 {0}개 · 만료 {1}개 · 확인 불가 {2}개{3}. 원본 만료와 장기 기억의 유효성은 별개예요.": "Originals retained {0} · expired {1} · unknown {2}{3}. Original expiry and long-term memory validity are separate.",
-  "백업: {0}": "Backup: {0}",
-  "일부 삭제 요청을 접수했어요. 기억 {0}개는 요청하지 못했어요. 다시 확인해 주세요.": "Some deletion requests were accepted. Requests failed for {0} memories. Please check again.",
-  "“{0}” 삭제 요청을 접수했어요. 원본 기록 {1}개 · 원본 없는 기억 {2}개. 서버와 백업의 완료 여부는 처리 내역에서 확인해 주세요.": "Deletion of “{0}” requested. {1} source records · {2} memories without a source. Deletion history says when the server and the backups are finished."
+  "백업: {0}": "Backup: {0}"
 });
 // 설정 › 메신저 · 서버 모드 역할별 모델
 Object.assign(window.ArkismI18nEN.strings, {
@@ -6417,7 +6408,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "복제하기": "Copy",
   "새 공간": "New space",
   "자세히 · 더 고르기": "Details · Pick more",
-  "이력은 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "History is model calls and activity logs. Only a person's account can copy it.",
   "공간 목록을 더 불러오지 못했어요.": "Couldn't load more spaces.",
   "이 작업 공간의 공간": "Spaces in this workspace",
   "아직 공간이 없어요.": "No spaces yet.",
@@ -6490,14 +6480,11 @@ Object.assign(window.ArkismI18nEN.strings, {
   "더 이전 불러오기": "Load earlier" });
 Object.assign(window.ArkismI18nEN.strings, {
   "작업이 돌고 있거나 법적 보존 중인 공간이에요. 작업이 끝난 뒤 다시 지워 주세요.": "A job is running in this space or it is under legal hold. Delete it again once the job is done.",
-  "이미 있는 프로젝트 ID예요. 다른 이름을 적어 주세요.": "That project ID is already in use. Enter a different one.",
   "이 서버에서는 지금 할 수 없어요. 서버 관리자에게 물어봐 주세요.": "This server can't do that right now. Ask your server admin.",
   "새 프로젝트 ID를 적어 주세요. 지금 ID와 달라야 하고 @로 시작할 수 없어요.": "Enter a new project ID. It must differ from the current one and can't start with @.",
-  "권한 표 몇 개는 서버 관리자가 옮겨야 해요.": "A few permission tables need to be moved by the server admin.",
   "새 프로젝트 ID": "New project ID",
   "보이는 이름과 달리 프로젝트 ID는 에이전트와 다른 기기가 이 공간을 부르는 이름이에요. 먼저 무엇이 옮겨지는지 보여 줘요.": "Unlike the display name, the project ID is how agents and other devices find this space. You'll see what moves first.",
   "새 ID": "New ID",
-  "구성원·권한 표는 이 계정으로 옮길 수 없어 예전 ID에 남아요. 서버 관리자가 memoryd --space-rename 으로 옮길 수 있어요.": "Member and permission tables can't be moved with this account, so they stay under the old ID. The server admin can move them with memoryd --space-rename.",
   "ID 바꾸기": "Change ID",
   "처리하지 못했어요.": "Couldn't do that.",
   "· 마지막 활동": "· Last activity",
@@ -6506,11 +6493,8 @@ Object.assign(window.ArkismI18nEN.strings, {
   "찾는 공간이 없어요.": "No matching spaces.",
   "고르기 취소": "Clear selection" });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "프로젝트 ID를 ‘{0}’에서 ‘{1}’로 바꿀까요?\n이 공간의 기억과 설정이 모두 새 ID로 옮겨져요. 에이전트와 다른 기기도 새 ID로 바꿔야 이 공간을 찾아요.": "Change the project ID from ‘{0}’ to ‘{1}’?\nAll memories and settings of this space move to the new ID. Agents and other devices must switch to the new ID to find this space.",
-  "프로젝트 ID를 ‘{0}’로 바꿨어요. 설정 › 연결에서 프로젝트를 ‘{1}’로 바꿔 주세요.{2}": "Changed the project ID to ‘{0}’. Switch the project to ‘{1}’ in Settings › Connection.{2}",
   "기록 {0}개가 ‘{1}’로 옮겨져요.": "{0} records will move to ‘{1}’.",
   "‘{0}’ 공간을 지울까요?\n이 공간의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 프로젝트 ID를 그대로 적어 주세요.": "Delete the space ‘{0}’?\nAll memories, documents, attachments and settings of this space are deleted and can't be brought back. To delete, type the project ID exactly.",
-  "고른 공간 {0}개를 지울까요?\n{1}\n안의 기억·자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 지우려면 공간 수({2})를 적어 주세요.": "Delete the {0} selected spaces?\n{1}\nAll memories, documents, attachments and settings in them are deleted and can't be brought back. To delete, type the number of spaces ({2}).",
   "공간 {0}개를 지웠어요.": "Deleted {0} spaces.",
   "{0} 고르기": "Select {0}",
   "고른 공간 {0}개 지우기": "Delete {0} selected spaces" });
@@ -7231,7 +7215,6 @@ Object.assign(window.ArkismI18nEN.strings, {
   "템플릿을 넣었어요.": "Template applied.",
   "서버의 기본 템플릿을 이 공간에 가져올까요?\n규칙은 꺼진 채로 들어가요.": "Import the server's default template into this space?\nRules arrive switched off." });
 Object.assign(window.ArkismI18nEN.patterns, {
-  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었고, 받지 않은 것 {2}개예요.": "Imported {0} candidates. Skipped {1} already present; {2} not accepted.",
   "새 규칙 {0}개는 꺼 두었어요. 기억 › 더 보기 › 규칙에서 읽어 보고 켜 주세요.": "{0} new rules are switched off. Read them under Memory › More › Rules, then turn them on.",
   });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7316,8 +7299,7 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "빠진 부분에서 나온 기억 후보 {0}개는 그대로 남아 있어요. 필요 없으면 검토에서 버려 주세요.": "{0} suggested memories from the removed parts are still there. Discard them in Review if you don't need them.",
   "바로 저장하지 못했어요 ({0}). 쓴 글은 검토에 있어요. 거기서 저장해 주세요.": "Couldn't save it right away ({0}). Your text is in Review. Save it there.",
   "바탕이 된 기억 {0}개": "Based on {0} memories",
-  "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Copy this space to ‘{0}’?\nMemories go to that space's Review, and rules arrive switched off.",
-  "‘{0}’에 후보 {1}개를 넣었어요. 그 공간으로 바꾼 뒤 검토에서 저장해 주세요.": "Added {1} suggested memories to ‘{0}’. Switch to that space and save them in Review." });
+  "이 공간을 ‘{0}’에 복제할까요?\n기억은 그 공간의 검토에 올라가고, 규칙은 꺼진 채로 들어가요.": "Copy this space to ‘{0}’?\nMemories go to that space's Review, and rules arrive switched off." });
 Object.assign(window.ArkismI18nEN.strings, {
   "실행기 시간대": "runner's time zone" });
 Object.assign(window.ArkismI18nEN.strings, {
@@ -7983,3 +7965,98 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "회의를 불러오지 못했어요 ({0}).": "Couldn't load the meeting ({0}).",
   "결정 수를 불러오지 못했어요 ({0}).": "Couldn't load decision counts ({0}).",
   "저장을 취소하지 못했어요 ({0}). 기억 목록에서 지워 주세요.": "Couldn't undo the save ({0}). Please delete it from the memory list." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "사람마다의 활동 기록": "each person's activity history",
+  "이 서버는 모두가 함께 쓰는 기억만 내보내요. 내 기억은 이 파일에 없어요. 서버를 먼저 업데이트해 주세요.": "This server exports only the memories everyone shares. Your own memories are not in this file. Update the server first.",
+  "이 계정이 볼 수 없는 다른 사람의 것": "what belongs to other people and this account can't see",
+  "자료·첨부 파일·위키·스킬·대화 기록": "sources, attachments, wiki, skills and conversations",
+  "파일이 너무 커서 서버가 받지 않았어요. 서버 관리자에게 물어봐 주세요.": "The server refused the file because it is too large. Ask your server admin.",
+  "파일을 내려받지 못했어요. 64MB가 넘는 파일은 웹 브라우저로 연 Arkism에서 내보내 주세요.": "Couldn't download the file. If it is over 64 MB, export it from Arkism opened in a web browser.",
+  "이력은 모두가 함께 쓰는 모델 호출·활동 기록이에요. 사람 계정만 복제할 수 있어요.": "History is the model calls and activity logs everyone shares. Only a person's account can copy it." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "비공개로 표시한 것 {0}개": "{0} marked private",
+  "다른 사람의 것 {0}개": "{0} belonging to other people",
+  "만료되거나 바뀐 기억 {0}개": "{0} expired or replaced memories",
+  "너무 큰 것 {0}개": "{0} too large",
+  "안전 검사에 걸린 것 {0}개": "{0} stopped by the safety check",
+  "그 밖의 것 {0}개": "{0} others",
+  "승인을 기다리는 기억 {0}개": "{0} memories waiting for approval",
+  "규칙 {0}개": "{0} rules",
+  "문서 {0}개": "{0} documents",
+  "들어 있는 것: {0}": "In the file: {0}",
+  "들어 있지 않은 것: {0}": "Not in the file: {0}",
+  "파일이 너무 커요. {0}까지 가져올 수 있어요.": "The file is too large. Up to {0}.",
+  "후보 {0}개를 가져왔어요. 이미 있는 것 {1}개는 건너뛰었어요.": "Imported {0} candidates. Skipped {1} already present.",
+  "받지 않은 것: {0}": "Not accepted: {0}",
+  "복제하지 않은 것: {0}": "Not copied: {0}",
+  "‘{0}’ 공간을 지울까요?\n기억 {1}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 프로젝트 ID를 그대로 적어 주세요.": "Delete the space ‘{0}’?\nIts {1} memories, documents, attachments and settings are all deleted and can't be brought back. Export the memories you want to keep from that space first. To delete, type the project ID exactly.",
+  "고른 공간 {0}개를 지울까요?\n{1}\n기억 {2}개와 자료·첨부 파일·설정이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 지우려면 공간 수({3})를 적어 주세요.": "Delete the {0} selected spaces?\n{1}\nTheir {2} memories, documents, attachments and settings are all deleted and can't be brought back. Export the memories you want to keep from those spaces first. To delete, type the number of spaces ({3}).",
+  "‘{0}’ 공간의 기억만 비울까요?\n기억 {1}개와 후보·관찰이 모두 지워지고 되돌릴 수 없어요. 남길 기억은 먼저 그 공간에서 내보내 주세요. 설정·문서·위키·첨부 파일은 그대로 남아요. 비우려면 프로젝트 ID를 그대로 적어 주세요.": "Clear only the memories of the ‘{0}’ space?\nIts {1} memories, all candidates and observations are deleted and cannot be restored. Export the memories you want to keep from that space first. Settings, documents, wiki and attached files stay. To clear, type the project ID exactly.",
+  "지금까지 {0}개를 넣고 멈췄어요. 같은 일을 다시 하면 남은 것만 이어서 넣어요.": "It stopped after adding {0}. Do the same again and only the rest is added." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "이 계정에는 이 일을 할 권한이 없어요. 서버 관리자에게 물어봐 주세요.": "This account may not do this. Ask your server admin.",
+  "이 공간의 모든 기억을 관리하는 계정만 할 수 있어요. 서버 관리자에게 이 공간의 'as_user:*' 권한을 받아 주세요.": "Only an account that manages every memory in this space can do this. Ask the server admin for the 'as_user:*' permission on this space.",
+  "이미 있는 공간인데 이 계정으로는 쓸 수 없어요. 다른 ID를 적어 주세요.": "That space exists already and this account may not use it. Enter a different ID.",
+  "쓸 수 없는 ID예요. 다른 ID를 적어 주세요.": "That ID can't be used. Enter a different ID.",
+  "쓰고 있거나 전에 쓴 ID예요. 다른 ID를 적어 주세요.": "That ID is in use or was used before. Enter a different ID.",
+  "이 공간에서 작업이 돌고 있어요. 끝난 뒤 다시 해 주세요.": "A job is running in this space. Try again once it is done.",
+  "기록이 많아서 서버를 켜 둔 채로는 바꿀 수 없어요. 서버 관리자가 서버를 멈추고 memoryd --space-rename 으로 바꿀 수 있어요.": "This space has too many records to change while the server runs. The server admin can stop the server and change it with memoryd --space-rename.",
+  "암호화해 둔 내용을 서버가 열지 못했어요. 서버 관리자에게 암호화 키 설정을 확인해 달라고 해 주세요.": "The server could not open what this space keeps encrypted. Ask the server admin to check the encryption key settings.",
+  "새 ID로 옮기는 중…": "Moving to the new ID…",
+  "새 공간은 지금 이 계정만 쓸 수 있어요. 다른 사람과 에이전트에게는 서버 관리자가 권한을 줘야 해요.": "Only this account can use the new space for now. The server admin has to give other people and agents access.",
+  "복제한 공간 열기": "Open the copy" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "프로젝트 ID를 ‘{0}’에서 ‘{1}’로 바꿀까요?\n이 공간의 기억과 설정, 사람들의 권한이 모두 새 ID로 옮겨져요. 에이전트와 다른 기기, 서버 설정(ARKISM_PROJECT)도 새 ID로 바꿔야 이 공간을 찾아요.": "Change the project ID from ‘{0}’ to ‘{1}’?\nAll memories, settings and people's permissions of this space move to the new ID. Agents, other devices and the server setting (ARKISM_PROJECT) must switch to the new ID to find this space.",
+  "프로젝트 ID를 ‘{0}’로 바꿨어요. 에이전트와 다른 기기, 서버 설정(ARKISM_PROJECT)도 ‘{1}’로 바꿔 주세요.": "Changed the project ID to ‘{0}’. Switch agents, other devices and the server setting (ARKISM_PROJECT) to ‘{1}’ too.",
+  "‘{0}’에 후보 {1}개를 넣었어요. 그 공간을 열고 검토에서 저장해 주세요.": "Added {1} suggested memories to ‘{0}’. Open that space and save them in Review.",
+  "‘{0}’ 공간을 열었어요.": "Opened the space ‘{0}’.",
+  "{0} 열기": "Open {0}",
+  "API 키 {0}개는 새로 만들어야 해요.": "{0} API keys have to be created again.",
+  "연결한 앱 {0}개는 다시 연결해야 해요.": "{0} connected apps have to be connected again." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "모두가 함께 쓰는 기억": "Shared by everyone",
+  "내 에이전트는 이 기억을 찾지 않아요.": "Your agents do not find this memory.",
+  "저장해도 내 에이전트는 이 기억을 찾지 않아요.": "Your agents will not find this memory, even after you save it." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "{0}만 쓰는 기억": "Only {0} uses this",
+  "{0}저장해도 내 에이전트는 이 기억을 찾지 않아요.": "{0}Your agents will not find this memory, even after you save it.",
+  "이 중 {0}개는 다른 사람의 기억이라 그 사람만 확인할 수 있어요.": "{0} of them belong to other people, and only those people can review them." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "기억과 원본 기록": "Memories and source records",
+  "올린 문서 기록": "Uploaded documents",
+  "저장한 작업": "Saved work",
+  "에이전트 실행 기록": "Agent runs",
+  "검색 기록": "Search history",
+  "에이전트 작업": "Agent work",
+  "처리 기록": "Processing records",
+  "이름이나 메일 주소를 넣으면 그 말이 들어간 기록을 종류별로 찾아 보여 드려요. 지울 것을 고른 뒤에 지워요.": "Enter a name or an email address to see which records contain it, by kind. Then choose what to erase.",
+  "이름이나 메일 주소를 넣으면 그 말이 들어간 내 기억과 원본 기록을 찾아 드려요. 규칙이나 대화 같은 다른 기록까지 찾으려면 서버를 업데이트하세요.": "Enter a name or an email address to find your memories and source records that contain it. To search other records too, such as rules and conversations, update the server.",
+  "그만 찾기": "Stop searching",
+  "지울 기록": "Records to erase",
+  "다른 사람의 기록도 지우기": "Also erase other people's records",
+  "볼 권한이 없어 찾지 못했어요": "Not searched, no access",
+  "다른 사람의 기록은 관리자만 찾을 수 있어요.": "Only an administrator can search other people's records.",
+  "첨부 파일 원본, 코드 구조, 계정과 접속 키, 서버 백업, 각 컴퓨터에 남은 대화 파일은 찾지 않아요.": "Not searched: original attachments, code structure, accounts and access keys, server backups, and conversation files left on each computer.",
+  "이 계정은 개인정보를 찾아 지울 수 없어요.": "This account can't search for personal data and erase it.",
+  "기억은 바탕이 된 원본과 거기서 나온 다른 기억까지, 대화와 문서는 전체가 지워져요.": "A memory goes with the source it came from and the other memories from that source. Conversations and documents are erased whole.",
+  "이 계정에 지울 권한이 없어요.": "This account may not erase them.",
+  "그새 바뀌었거나, 아직 쓰는 중이거나, 보존해야 하는 기록이에요.": "They changed meanwhile, are still in use or must be kept.",
+  "개인정보를 지웠어요.": "Personal data erased.",
+  "일부는 이미 지워졌을 수 있어요. 다시 찾아 확인해 주세요.": "Some may already be erased. Search again to check." });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "찾는 중… {0} 확인 중 · 지금까지 {1}개": "Searching… checking {0} · {1} so far",
+  "“{0}”가 들어간 기록 {1}개를 찾았어요.": "Records containing “{0}”: {1}",
+  "“{0}”가 들어간 기록을 찾지 못했어요.": "Found no records containing “{0}”.",
+  "“{0}”가 들어간 내 기억이나 원본 기록이 없어요.": "None of your memories or source records contain “{0}”.",
+  "“{0}”가 들어간 내 기억 {1}개와 원본 기록 {2}개를 찾았어요.{3}": "Found {1} of your memories and {2} source records containing “{0}”.{3}",
+  "{0}개 · 여기서 지울 수 없어요": "{0} · can't be erased here",
+  "이미 지우고 있는 기록 {0}개는 뺐어요.": "Left out {0} already being erased.",
+  "열 수 없는 기록 {0}개는 안을 확인하지 못했어요.": "{0} could not be opened, so they were not checked.",
+  "고른 {0}개 영구 삭제": "Erase permanently ({0})",
+  "“{0}”가 들어간 기록 {1}개를 영구히 지울까요?": "Erase the records containing “{0}” permanently ({1})?",
+  "다른 사람의 기록 {0}개도 들어 있어요.": "{0} of them belong to other people.",
+  "지우는 중… {0}/{1}": "Erasing… {0}/{1}",
+  "기록 {0}개를 지웠어요. 정리와 백업 처리 상태는 삭제 처리 내역에서 확인해 주세요.": "Erased {0}. Check cleanup and backup status in the deletion history.",
+  "{0}개는 지우지 못했어요. {1}": "Couldn't erase {0}. {1}",
+  "기록 {0}개는 지우지 못했어요.": "Couldn't erase {0}.",
+  "오류 ({0})": "Error ({0})" });

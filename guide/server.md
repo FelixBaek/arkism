@@ -192,7 +192,7 @@ remain supported.
 | `--semantic-index create\|drop` | Create or drop the optional pgvector index (`MEMORY_SEMANTIC_RETRIEVAL=1`) |
 | `--reindex` | Queue embedding jobs for records the current embedder has not indexed, then exit |
 | `--space-repair preview\|execute --space workspace/project` | Repair one space's derived state, then print a JSON report: observations whose cited memories are gone or retired (execute marks them stale, as a live delete would), rules copied from a memory that was permanently deleted (execute deletes them), and bundle text older exports left on job rows (execute clears it). Run `preview` first; it changes nothing |
-| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. The target must be empty and no job of the space may hold a lease. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, source receipts and consultations keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat |
+| `--space-rename preview\|execute --from workspace/project --to workspace/project2` | Move one space to a new project id of the same workspace in one transaction, then print a JSON report of what moved: records (scope columns, documents, and ids derived from the scope, recomputed with every reference to them), graph, traces, code index, memberships, permissions and decision counts. If anything stops it, nothing has changed and it exits non-zero without a report. The new name must be free (no rows, nobody else's grant) and no job of the space may be running. Stop the server first. Run `preview` first; it counts the same rows and changes nothing. Kept conversations, webhook secrets and connector grants are encrypted for the name of their space and are sealed again, so run it with the server's `MEMORY_SESSION_ARCHIVE_KEY` and, where the server has them, `MEMORY_WEBHOOK_KEY` and `MEMORY_CONNECTOR_KEY`; a missing or wrong key refuses the rename. OAuth grants and API keys of the old name end. A big space takes long (roughly five minutes per million small records, more with many memories) and needs free disk space of about twice its size. Stored files are keyed by digest and do not move. Privacy deletion requests move with their id, request hash and report reference, and graph relations follow their evidence id. Knowledge sources and bindings, the receipts of sources, captures and consultations, and skill versions keep their ids, and other idempotent writes keep their request hash, because the row does not keep the key or request body the value was hashed from; reads by id still work, but repeating an old request under the new name is not recognized as a repeat. Messenger destinations stay under the old name |
 | `--collect-blobs` | Check the whole file folder with the worker's settings, remove files nothing points to and the leftovers of broken uploads, then print the counts as JSON. The worker already removes, within an hour, the files of what was deleted, so this is only needed after a crash or a restore. With object storage it removes every object of the bucket (or prefix) that this database does not know, so [never let two servers use one](backup-restore.md#restore) |
 | `--privacy-backup-expiry TIME` | Tell the server the time (RFC 3339) of the oldest backup you still keep: deletions that finished before it are completed. Prints how many as JSON and exits; uses `MEMORY_WORKER_TOKEN`. See [Old archives and finished deletions](backup-restore.md#old-archives-and-finished-deletions) |
 | `--rewrap-keys` | Schema owner (the `arkism_init` connection; any other role is refused): re-wrap every encrypted space's data key under the current key-encryption key (`MEMORY_KEK`), then print a JSON report and exit. Keys it cannot open (no matching `MEMORY_KEK_PREVIOUS` or derived key) are counted as `failed` and make it exit non-zero. See [Encrypted spaces](#encrypted-spaces) for a rotation |
@@ -758,21 +758,44 @@ wiki. What a person approves and how is described in
     target must exist at the revision the agent saw, secrets and private spans
     are refused, and only a person accepts or dismisses it. Deciding changes
     nothing: the person makes the change through its own screen or route.
-18. **Space bundles stream.** Export downloads are now format version 2:
-    the manifest line, the body, then a trailer line `{"end": {sha256,
-    sections, skipped}}`. They stream fresh from the database, with no 8 MB or
-    5,000 record cap, so a record erased after the export is left out instead
-    of failing the download with 409. Older servers cannot import version 2
-    bundles; this server still imports version 1. `POST
-    /v1/spaces/{workspace}/{project}/import` also takes the bundle itself as an
-    `application/x-ndjson` body (up to 1 GiB, spooled to a temp file and checked
-    before anything is written), with `import_as` and `as_template=true` in the
-    query. Export and clone take `parts` (`config`, `data`, `observations`,
-    `history`, `knowledge`, `attachments`, `documents`; default `config` and
-    `data`, as before). Observations arrive as
-    memory candidates. History (audit rows and model-call traces without their
-    text) is only for people; an uploaded bundle's history is never written,
-    and only a clone inside the server copies it. `as_template` takes the
+18. **Space bundles stream, and hold every level of the space.** Export
+    downloads are now format version 3: the manifest line, the body, then a
+    trailer line `{"end": {sha256, sections, skipped}}`. They stream fresh from
+    the database, with no 8 MB or 5,000 record cap, so a record erased after the
+    export is left out instead of failing the download with 409. Older servers
+    cannot import version 3 bundles; this server still imports versions 1 and 2.
+    A space is a project with every level in it: what everyone in the project
+    shares (no user), each person's own memories and those of their agents. The
+    app, the hooks and the MCP tools store in the person's own level, which
+    versions 1 and 2 left out: **a bundle exported by an older server holds only
+    the shared level, so export again before you delete a space.** Export and
+    clone read the shared level and the caller's own, and everyone's for an
+    administrator of the space (`--users '*'`, see
+    [principal-tokens.md](principal-tokens.md#user-scopes)). Each line names its
+    level and returns to it: the exporter's own lines go to the person who
+    imports, other people's lines back to them, which again only an
+    administrator may do. The manifest says whose levels were read (`covers`)
+    and counts what stayed out (`skipped`), such as records marked private.
+    `POST /v1/spaces/{workspace}/{project}/import` also takes the bundle itself
+    as an `application/x-ndjson` body, or any body with `raw=true` in the query
+    (up to 1 GiB, spooled to a temp file and checked before anything is
+    written), with `import_as` and `as_template=true` in the query. Export and
+    clone take `parts` (`config`, `data`, `observations`, `history`,
+    `knowledge`, `attachments`, `documents`; default `config` and `data`, as
+    before). Observations arrive as
+    memory candidates. The app's review list shows a person what arrived for
+    everyone, for them and for their agents; `others` in the job's `report`
+    counts what other people have to review themselves. History (the shared level's audit rows and model-call
+    traces without their text) is only for people; an uploaded bundle's history
+    is never written, and only a clone inside the server copies it. A clone
+    reads the whole space once before it writes, so one that cannot read it
+    leaves nothing behind. An administrator of the space can copy it to a
+    project name that nobody uses: the copy starts that space with their own
+    grants and those of the server's workers (`new_target` in the job), and
+    other people and agents get theirs from
+    [`memory-principal`](principal-tokens.md). An import or a clone that stops later keeps what it
+    stored, says how much in the job's `report`, and the same one again adds
+    only the rest. `as_template` takes the
     settings and definitions of any bundle into a space without settings.
     Rules (directives) arrive switched off in every import and clone: they bind
     every agent, so a person reads them and turns them on. Only
@@ -782,8 +805,8 @@ wiki. What a person approves and how is described in
     The `knowledge` part carries knowledge files as their stored text and the
     `attachments` part carries source attachments of any format (base64, up
     to `MEMORY_FILE_BUNDLE_MAX_BYTES`, default `MEMORY_FILE_MAX_BYTES`; a file
-    over 2 MiB goes as consecutive pieces that import joins again), both from
-    the space's user and agent sub-scopes. The `documents` part carries each
+    over 2 MiB goes as consecutive pieces that import joins again). The
+    `documents` part carries each
     extracted document with its chunks' text read back from its evidence;
     import stores the chunks as new evidence and records the document as done
     under the importing person without calling a model (reprocess it to
@@ -791,8 +814,8 @@ wiki. What a person approves and how is described in
     its reason (`too_large`, `private`, `not_live`, `incomplete_file`, ...). Only a person
     gets them, and only their own: knowledge files the caller supplied,
     private attachments the caller created; restricted attachments never
-    leave. Import and clone restore each file into the same sub-scope of the
-    target, knowledge as a draft source, and importing again adds nothing.
+    leave. Knowledge arrives as a draft source, and importing again adds
+    nothing.
     Old bundle text on export job rows is cleared on the next download
     or by `memoryd --space-repair execute`.
 19. **Webhooks.** A webhook can set its `method` (POST, PUT or PATCH),
@@ -825,11 +848,14 @@ wiki. What a person approves and how is described in
 22. **Space rename.** `memoryd --space-rename preview|execute --from
     workspace/project --to workspace/project2` moves a space to a new project
     id offline (see the command table). Nothing changes until an administrator
-    runs it. A person can also rename from the Spaces screen
-    (`POST /v1/spaces/{workspace}/{project}/rename`, preview first); that runs
-    the same move under the person's own database permissions, so memberships,
-    permissions and decision counts, which the app role may not update, stay
-    under the old name and are listed in `skipped`. Use the command for those.
+    runs it. An administrator of the space (`--users '*'`) can also rename it in
+    the app (`POST /v1/spaces/{workspace}/{project}/rename`, preview first):
+    the same move, with everyone's grants. The new name needs no grant, and a
+    name that is in use, or that a deleted space still has its record under, is
+    refused. Every write of the server waits for the move, so the app moves up
+    to 30,000 records (a memory counts ten) and 64 MiB; use the command for
+    more. Afterwards set `ARKISM_PROJECT` and every agent and device to the new
+    id.
 24. **Space delete.** A person (never an agent) can delete a space with
     everything in it (`DELETE /v1/spaces/{workspace}/{project}?confirm=<project>`,
     or several at once with `POST /v1/spaces/delete`), or clear only its
@@ -857,6 +883,22 @@ wiki. What a person approves and how is described in
     is held in memory with its decoded file, so a small server should set
     `MEMORY_FILE_MAX_BYTES=4194304` to keep the old limit. The desktop app no
     longer stops files above 4 MB itself; the server's limit decides.
+26. **Erase personal data.** Under 설정 › 데이터와 개인정보 a person enters a
+    name or an address and sees, by kind, how many records of the space say it,
+    in any letter case: memories, candidates and their sources, uploaded
+    documents, rules, digests, observations, lessons, wiki pages, kept
+    conversations, saved work, agent runs, names and past searches. They choose
+    the kinds to erase. A memory goes together with its sources and what else
+    came from them, a conversation or a document as a whole. Skills, knowledge,
+    crew work, settings and wiki folders are counted but must be changed where
+    they are. Original attachments, code outlines, accounts and keys, backups
+    and the conversation files on each computer are not searched.
+    An administrator of the space (`--users '*'`) finds everyone's records,
+    anyone else the shared ones and their own. API: `POST /v1/privacy/search`
+    names the records and hands over a cursor, `POST /v1/privacy/erase` takes at
+    most 100 of them, looks at each once more and says which ones it left and
+    why (`privacy_search: true` in `/v1/capabilities`). Both need a person with
+    `delete:sources`; a store its account may not read is named in `denied`.
 
 ### Extraction labels and opt-ins
 

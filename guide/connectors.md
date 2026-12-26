@@ -48,7 +48,10 @@ connected.
 - The OAuth state and the PKCE verifier live only in the server's memory for
   ten minutes and are used once.
 - The synced text is stored as evidence sources (unless the space's
-  `store_document_text` is off) and its candidates go to review.
+  `store_document_text` is off) and its candidates go to review. They belong to
+  everyone in the project, and the app's review list says so. An agent that
+  works for one person does not find them after they are saved (see
+  [user scopes](principal-tokens.md#user-scopes)).
 - Deleting the space deletes the connector record with everything else.
 
 ## How a run works

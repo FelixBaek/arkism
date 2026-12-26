@@ -164,7 +164,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
     const n = { ok: st.filter((x) => x.tone === "ok").length, wait: st.filter((x) => x.tone === "wait").length };
     const inBox = block("분석한 대화", el("p", "ov-sum-line", `${seenLine(ses)}, 메시지 ${num(msgSum(ses))}개를 봤어요.`),
       barList([["후보가 나온 대화", n.ok], ...(n.wait ? [["분석 기다리는 대화", n.wait]] : []), ["후보가 안 나온 대화", ses.length - n.ok - n.wait]], Math.max(1, ses.length)), ...barsNote(ses));
-    const rej = readOnce("rejected", () => request(`/v1/memory_candidates?${query({ status: "rejected", created_from: new Date(wk).toISOString(), limit: 100 })}`));
+    const rej = readOnce("rejected", () => request(`/v1/memory_candidates?${query({ ...state.around, status: "rejected", created_from: new Date(wk).toISOString(), limit: 100 })}`));
     const rejected = rej.v?.items || [], pending = waiting(), approved = D().memories.filter((m) => tag(m, "event_id:") && time(m.created_at) >= wk);
     const kinds = {}; for (const m of [...pending, ...approved, ...rejected]) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
     const out = [...pending, ...approved, ...rejected].length, dup = pending.filter((c) => c.classification?.dup_hint).length, clash = pending.filter((c) => c.conflict_id || c.status === "conflicted").length;

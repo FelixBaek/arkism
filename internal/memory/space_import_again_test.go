@@ -7,15 +7,22 @@ import (
 	"testing"
 )
 
+// What a person imports is that person's kept memories and does not use up the daily limit for AI-written
+// candidates; an agent's copy does, and the report says so.
 func TestSpaceImportSaysWhyMemoriesWereNotTaken(t *testing.T) {
-	src := newFixture(t)
+	f := newFixture(t)
 	for i := 0; i < 4; i++ {
-		src.activeMemory(fmt.Sprintf("팀 규칙 %d번: 배포 단계 %d을 확인한다", i, i*7), "rule")
+		f.activeMemory(fmt.Sprintf("팀 규칙 %d번: 배포 단계 %d을 확인한다", i, i*7), "rule")
 	}
-	bundle := exportBundle(t, src, scopeA, SpaceExportInput{})
-	dst := newFixture(t)
-	dst.svc.CandidateDailyLimit = 3
-	report := importBundle(t, dst, scopeB, bundle, "")
+	f.svc.CandidateDailyLimit = 3
+	clone := func() SpaceReport {
+		job, err := f.svc.CloneSpace(testCtx, f.agent, scopeA, SpaceCloneInput{Target: scopeB})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *waitSpaceJob(t, f, scopeA, job.ID).Report
+	}
+	report := clone()
 	if report.Imported != 3 || report.Rejected != 1 || len(report.Skipped) != 0 {
 		t.Fatalf("report = %+v", report)
 	}
@@ -23,8 +30,11 @@ func TestSpaceImportSaysWhyMemoriesWereNotTaken(t *testing.T) {
 	if len(report.RejectedReasons) != 1 || report.RejectedReasons[0] != want {
 		t.Fatalf("reasons = %+v", report.RejectedReasons)
 	}
-	dst.svc.CandidateDailyLimit = 50 // the next day
-	if again := importBundle(t, dst, scopeB, bundle, ""); again.Imported != 1 || again.Merged != 3 || again.Rejected != 0 {
+	if own := importBundle(t, f, scopeB, exportBundle(t, f, scopeA, SpaceExportInput{}), ""); own.Imported+own.Merged != 4 || own.Rejected != 0 {
+		t.Fatalf("a person's import stopped at the daily limit: %+v", own)
+	}
+	f.svc.CandidateDailyLimit = 50 // the next day
+	if again := clone(); again.Imported+again.Merged != 4 || again.Rejected != 0 {
 		t.Fatalf("the rest was not taken: %+v", again)
 	}
 }

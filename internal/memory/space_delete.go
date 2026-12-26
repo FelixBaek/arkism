@@ -239,7 +239,7 @@ var errSpaceRenameStore = errors.New("space rename needs the database store")
 
 // spaceRenameStore is the store that moves a space to a new project id (space_rename_postgres.go).
 type spaceRenameStore interface {
-	RenameSpace(ctx context.Context, from, to Scope, execute bool) (SpaceRenameReport, error)
+	renameSpace(ctx context.Context, mv spaceMove, execute bool) (SpaceRenameReport, error)
 }
 
 // SpaceRenameInput names the new project id; Execute false only counts what would move.
@@ -249,8 +249,8 @@ type SpaceRenameInput struct {
 }
 
 // RenameSpace is the person's route to the administrator rename (memoryd
-// --space-rename): the same transaction, under the person's database permissions
-// on both names.
+// --space-rename): the same transaction, for the administrator of the space. The
+// new name needs no grant of theirs; everyone's grants move there with the space.
 func (s *Service) RenameSpace(ctx context.Context, token string, scope Scope, in SpaceRenameInput) (SpaceRenameReport, error) {
 	from, ok := literalSpace(scope, scope.ProjectID)
 	to := Scope{WorkspaceID: from.WorkspaceID, ProjectID: in.ProjectID}
@@ -264,26 +264,23 @@ func (s *Service) RenameSpace(ctx context.Context, token string, scope Scope, in
 	if err != nil {
 		return SpaceRenameReport{}, err
 	}
-	td, err := s.opsAuthorize(ctx, token, "write:space_configs", to, "", roleHuman)
-	if err != nil {
-		return SpaceRenameReport{}, err
+	report, err := s.moveSpace(ctx, spaceMove{from: from, to: to, actor: d.PrincipalID}, in.Execute)
+	if err == nil && in.Execute && s.SpaceTemplate != nil {
+		s.SpaceTemplate.applied.Delete(from)
 	}
-	if td.PrincipalID != d.PrincipalID {
-		return SpaceRenameReport{}, ErrDenied
-	}
+	return report, err
+}
+
+// MoveSpace is memoryd --space-rename: no person asks, the server is stopped, and a space of any size moves.
+func (s *Service) MoveSpace(ctx context.Context, from, to Scope, execute bool) (SpaceRenameReport, error) {
+	return s.moveSpace(ctx, spaceMove{from: from, to: to}, execute)
+}
+
+func (s *Service) moveSpace(ctx context.Context, mv spaceMove, execute bool) (SpaceRenameReport, error) {
 	store, ok := s.Repo.(spaceRenameStore)
 	if !ok {
 		return SpaceRenameReport{}, errors.Join(ErrUnavailable, errSpaceRenameStore)
 	}
-	report, err := store.RenameSpace(ctx, from, to, in.Execute)
-	if err != nil || !in.Execute {
-		return report, err
-	}
-	if s.SpaceTemplate != nil {
-		s.SpaceTemplate.applied.Delete(from)
-	}
-	err = s.Repo.Transaction(ctx, func(ctx context.Context, tx Tx) error {
-		return audit(ctx, tx, to, d.PrincipalID, "rename:space", from.ProjectID)
-	})
-	return report, err
+	mv.reseal = s.resealed
+	return store.renameSpace(ctx, mv, execute)
 }

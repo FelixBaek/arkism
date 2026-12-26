@@ -44,17 +44,17 @@ func TestPostgresSpaceRenameMovesEveryRow(t *testing.T) {
 	to := Scope{WorkspaceID: scopeA.WorkspaceID, ProjectID: "renamed"}
 	toSub := Scope{WorkspaceID: to.WorkspaceID, ProjectID: to.ProjectID, UserID: sub.UserID, AgentID: sub.AgentID}
 
-	if _, err := p.RenameSpace(testCtx, scopeA, Scope{WorkspaceID: "ws-other", ProjectID: "proj-a"}, true); !errors.Is(err, ErrInvalid) {
+	if _, err := f.svc.MoveSpace(testCtx, scopeA, Scope{WorkspaceID: "ws-other", ProjectID: "proj-a"}, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cross-workspace rename: %v", err)
 	}
-	preview, err := p.RenameSpace(testCtx, scopeA, to, false)
+	preview, err := f.svc.MoveSpace(testCtx, scopeA, to, false)
 	if err != nil || preview.Executed || preview.Records[colMemories] != 1 || preview.Records[colWikiPages] < 2 || preview.IDsRemapped < 3 {
 		t.Fatalf("preview %+v %v", preview, err)
 	}
 	if _, err = p.Get(testCtx, colMemories, scopeA, mem.ID); err != nil {
 		t.Fatalf("preview moved a row: %v", err)
 	}
-	done, err := p.RenameSpace(testCtx, scopeA, to, true)
+	done, err := f.svc.MoveSpace(testCtx, scopeA, to, true)
 	if err != nil || !done.Executed || done.Records[colMemories] != preview.Records[colMemories] || done.IDsRemapped != preview.IDsRemapped {
 		t.Fatalf("execute %+v %v (preview %+v)", done, err, preview)
 	}
@@ -65,8 +65,11 @@ func TestPostgresSpaceRenameMovesEveryRow(t *testing.T) {
 		t.Fatalf("memory under new name: %+v %v", got.Scope, err)
 	}
 	assertRenamedLookups(t, f, p, to, toSub, bleed, settings, req)
-	if _, err = p.RenameSpace(testCtx, scopeA, to, true); !errors.Is(err, ErrConflict) {
-		t.Fatalf("rename onto a used name: %v", err)
+	if _, err = f.svc.MoveSpace(testCtx, scopeA, to, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("rename of a name with nothing left: %v", err)
+	}
+	if _, err = f.svc.MoveSpace(testCtx, to, scopeA, true); err != nil {
+		t.Fatalf("rename back to a name with nothing left: %v", err)
 	}
 }
 

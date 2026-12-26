@@ -207,6 +207,8 @@ func (s *Service) saveExtractJob(ctx context.Context, r Record) (Record, error) 
 		r.UpdatedAt = time.Now().UTC()
 		if r.Status == JobStatusRunning { // each finished chunk renews the lease
 			r.LeaseUntil = r.UpdatedAt.Add(fileExtractJobLease)
+		} else {
+			r.LeaseToken, r.LeaseUntil = "", time.Time{}
 		}
 		r.Revision++
 		return tx.Replace(ctx, "jobs", r, current.Revision)

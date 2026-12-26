@@ -27,7 +27,7 @@ func restrictedPostgres(t testing.TB, admin *Postgres) *Postgres {
 	if _, err := admin.q().Exec(ctx, "GRANT USAGE ON SCHEMA arkism,extensions TO "+quoted+`; GRANT SELECT ON memory_storage_metadata TO `+quoted+`; GRANT SELECT,INSERT,UPDATE,DELETE ON memory_records TO `+quoted+`; GRANT EXECUTE ON FUNCTION current_principal(),has_permission(text,text,text),has_any_permission(text),permitted_scopes(text),authorize_principal(text,text,text),reserve_candidate_quota(text,text,date,integer),artifact_gc_held(text),artifact_cleanup_pending(text,text,text,text,text,text) TO `+quoted); err != nil {
 		t.Fatal(err)
 	}
-	grantUserScopeFunctions(t, admin, role)
+	grantLaterFunctions(t, admin, role)
 	cfg := admin.pool.Config().Copy()
 	cfg.MaxConns = 1
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
@@ -190,13 +190,14 @@ VALUES($1,$2,$3,$4,$5,'completed',now(),now(),$6,'internal','{}',$7,'test',now()
 	}
 }
 
-// grantUserScopeFunctions grants migration 0020's user scope functions to a test role when the
+// grantLaterFunctions grants the functions of migrations 0020 and 0025 to a test role when the
 // schema already has them; a test that migrates later calls it again afterwards.
-func grantUserScopeFunctions(t testing.TB, admin *Postgres, role string) {
+func grantLaterFunctions(t testing.TB, admin *Postgres, role string) {
 	t.Helper()
 	literal := "'" + strings.ReplaceAll(role, "'", "''") + "'"
 	if _, err := admin.q().Exec(context.Background(), `DO $$ BEGIN IF to_regprocedure('arkism.permitted_user_scopes()') IS NOT NULL THEN
- EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.user_scope_permitted(text,text,text),arkism.permitted_user_scopes() TO %I', `+literal+`); END IF; END $$`); err != nil {
+ EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.user_scope_permitted(text,text,text),arkism.permitted_user_scopes() TO %I', `+literal+`); END IF;
+ IF to_regprocedure('arkism.blob_references(text)') IS NOT NULL THEN EXECUTE format('GRANT EXECUTE ON FUNCTION arkism.blob_references(text) TO %I', `+literal+`); END IF; END $$`); err != nil {
 		t.Fatal(err)
 	}
 }

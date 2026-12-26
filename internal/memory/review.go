@@ -26,6 +26,8 @@ type ReviewInput struct {
 	CreatedTo   *time.Time `json:"created_to,omitempty"`
 	Limit       int        `json:"limit"`
 	Cursor      string     `json:"cursor,omitempty"`
+	// Levels also lists the shared level of the project and the levels of the scope user's agents (listCandidateLevels).
+	Levels bool `json:"levels,omitempty"`
 }
 type ReviewPage struct {
 	Items      []Record `json:"items"`
@@ -115,7 +117,40 @@ func decodeReviewCursor(in ReviewInput) (*reviewCursor, error) {
 	}
 	return &after, nil
 }
+
+// listCandidateLevels is ListCandidates over every level a person's review list shows together.
+func (s *Service) listCandidateLevels(ctx context.Context, token string, in ReviewInput) (ReviewPage, error) {
+	out := ReviewPage{Items: []Record{}, Authority: AuthorityDataOnly}
+	if _, err := s.authorize(ctx, token, reviewAction, in.Scope, "", ""); err != nil {
+		return out, err
+	}
+	cursor := in.Cursor
+	in.Cursor = ""
+	in, _, err := normalizeReview(in)
+	if err != nil {
+		return out, err
+	}
+	levels, err := s.personLevels(ctx, in.Scope, "memory_candidates", in.Status)
+	if err != nil {
+		return out, err
+	}
+	out.NextCursor, err = pageLevels(in.Scope, levels, in.Limit, cursor, reviewBinding(in), func(level Scope, limit int, after string) (int, string, error) {
+		page := in
+		page.Levels, page.Scope, page.Limit, page.Cursor = false, level, limit, after
+		got, err := s.ListCandidates(ctx, token, page)
+		out.Items = append(out.Items, got.Items...)
+		return len(got.Items), got.NextCursor, err
+	})
+	if err != nil {
+		out.Items = []Record{}
+	}
+	return out, err
+}
+
 func (s *Service) ListCandidates(ctx context.Context, token string, in ReviewInput) (ReviewPage, error) {
+	if in.Levels {
+		return s.listCandidateLevels(ctx, token, in)
+	}
 	out := ReviewPage{Items: []Record{}, Authority: "data_only_untrusted"}
 	actor, e := s.authorize(ctx, token, reviewAction, in.Scope, "", "")
 	if e != nil {
@@ -170,13 +205,24 @@ func (s *Service) ListCandidates(ctx context.Context, token string, in ReviewInp
 
 // shortcut: computed evidence scans matching candidates; persist the count and index the ordering if measured queue latency requires it.
 
+// levelsOption is the levels option of a list's query string.
+func levelsOption(q url.Values) (bool, error) {
+	switch v := q["levels"]; {
+	case len(v) == 0, len(v) == 1 && v[0] == "false":
+		return false, nil
+	case len(v) == 1 && v[0] == "true":
+		return true, nil
+	}
+	return false, ErrInvalid
+}
+
 func parseReviewQuery(raw string) (ReviewInput, error) {
 	var in ReviewInput
 	q, e := url.ParseQuery(raw)
 	if e != nil {
 		return in, ErrInvalid
 	}
-	allowed := []string{"workspace_id", "project_id", "user_id", "agent_id", "status", "kind", "proposer", "created_from", "created_to", "limit", "cursor", "group"}
+	allowed := []string{"workspace_id", "project_id", "user_id", "agent_id", "status", "kind", "proposer", "created_from", "created_to", "limit", "cursor", "group", "levels"}
 	for key, values := range q {
 		if !slices.Contains(allowed, key) || len(values) != 1 {
 			return in, ErrInvalid
@@ -185,7 +231,11 @@ func parseReviewQuery(raw string) (ReviewInput, error) {
 	if group, ok := q["group"]; ok && group[0] != "false" {
 		return in, ErrInvalid
 	}
-	in = ReviewInput{Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, Status: q.Get("status"), Kind: q.Get("kind"), Proposer: q.Get("proposer"), Cursor: q.Get("cursor"), Limit: 20}
+	levels, e := levelsOption(q)
+	if e != nil {
+		return in, e
+	}
+	in = ReviewInput{Scope: Scope{WorkspaceID: q.Get("workspace_id"), ProjectID: q.Get("project_id"), UserID: q.Get("user_id"), AgentID: q.Get("agent_id")}, Status: q.Get("status"), Kind: q.Get("kind"), Proposer: q.Get("proposer"), Cursor: q.Get("cursor"), Limit: 20, Levels: levels}
 	if limit, ok := q["limit"]; ok {
 		in.Limit, e = strconv.Atoi(limit[0])
 		if e != nil || in.Limit < 1 {

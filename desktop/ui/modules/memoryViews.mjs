@@ -43,7 +43,7 @@ function memRow(m, ctx, deps) {
   const c = kindColor(m.kind); if (c) dot.style.setProperty("--k", c);
   meta.append(dot, el("span", "", deps.kindLabel(m.kind)), " · ", el("span", "", `답에 보임 ${deps.memStat(m.id)?.used || 0}번`));
   b.append(raw(el("span", "mem-brief-text", m.text)), meta);
-  const label = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.maintenance })), { el });
+  const label = labelLine(rowLabels(memoryLabels(m, { maintenance: deps.maintenance, scope: deps.scope })), { el });
   if (label) b.append(label);
   b.addEventListener("click", () => deps.onPick(m.id));
   return b;

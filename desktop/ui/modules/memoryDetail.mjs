@@ -1,5 +1,6 @@
 import { timelineEntries, timelineView } from "./memoryTimeline.mjs";
-import { memoryLabels, labelLine } from "./memoryLabels.mjs";
+import { memoryLabels, labelLine, levelText } from "./memoryLabels.mjs";
+import { recordLevel, recordScope } from "./recordLevels.mjs";
 import { memoryEditSections } from "./memoryEdits.mjs";
 import { memorySkill } from "./memorySkill.mjs";
 // Owns memory details and capture. Dependencies are explicit live ports, never a global scope.
@@ -19,7 +20,9 @@ export function createMemoryDetail(deps) {
   async function memoryDetail(m) {
     const body = deps.detailShell("기억");
     const u = deps.usageOf(m.id), s = deps.memStat(m.id);
-    deps.detailHead(body, deps.kindLabel(m.kind), m.text, `${deps.originOf(m)} · ${deps.shortDate(m.created_at)} 저장 · ${deps.memRepo(m) ? `${deps.memRepo(m).split("/").pop()} 저장소에서만` : "모든 에이전트"}`);
+    const level = recordLevel(deps.state.scope, m), whose = level && levelText(level, m), repo = deps.memRepo(m);
+    deps.detailHead(body, deps.kindLabel(m.kind), m.text, [deps.originOf(m), `${deps.shortDate(m.created_at)} 저장`, whose, repo ? `${repo.split("/").pop()} 저장소에서만` : !whose && "모든 에이전트"].filter(Boolean).join(" · "));
+    if (level === "shared") body.append(deps.el("p", "meta", "내 에이전트는 이 기억을 찾지 않아요."));
     const can = deps.state.caps?.actions || {}, free = can.review_decide && !m.conflict_id;
     // A memory that asks to be looked at again: delete it, fix it, or say it still holds.
     const lookAgain = (text, reason) => {
@@ -57,14 +60,14 @@ export function createMemoryDetail(deps) {
     const rest = deps.el("details", "d-fold");
     rest.append(deps.el("summary", "", "자세히"));
     body.append(rest);
-    const labels = labelLine(memoryLabels(m, { maintenance: deps.state.data?.maintenance }), deps);
+    const labels = labelLine(memoryLabels(m, { maintenance: deps.state.data?.maintenance, scope: deps.state.scope }), deps);
     if (labels) rest.append(labels);
     const use = deps.section("언제 쓰이나요", u?.last ? `마지막 ${deps.ago(u.last)}` : "");
     const uses = s && deps.memUse() ? `${s.injected}번 전달 · 답에 보임 ${s.used}번` : u ? `${u.label7}번 참고 · 30일 ${u.d30}번` : "불러오는 중…";
     use.append(deps.facts([
       // Preferences and work rules open a conversation, but only as many as there is room for (inject.js shows which).
       ["들어가는 때", deps.standing(m) ? "대화를 시작할 때. 자리가 모자라면 질문과 관련 있을 때" : "질문과 관련 있을 때만"],
-      ["쓰는 곳", m.scope?.agent_id ? `에이전트 ${m.scope.agent_id}` : "모든 에이전트 · 내 기억"],
+      ["쓰는 곳", whose || "모든 에이전트 · 내 기억"],
       [`최근 ${deps.memUse()?.days || 7}일`, uses],
       ["저장 방식", deps.savedHow(m)],
       ...(deps.savedFromDetail?.(m) ? [["저장한 곳", deps.savedFromDetail(m)]] : []) // the agent or app it came from (server saved_from)
@@ -103,7 +106,7 @@ export function createMemoryDetail(deps) {
     }
     more.append(...deps.privacy.memorySections(m)); // 만료일 · 개인정보 지우기
     rest.append(management);
-    window.ArkismMemoryEvaluation.mount({ container: rest, record: m, scope: { ...deps.state.scope },
+    window.ArkismMemoryEvaluation.mount({ container: rest, record: m, scope: { ...recordScope(deps.state.scope, m) },
       onFix: m.status === "active" && can.propose ? () => openMemoryFix(m) : undefined,
       request: deps.request, el: deps.el, section: deps.section, facts: deps.facts });
     // 변경 이력 (design 198:630): a vertical date briefing (memoryTimeline.mjs) the lineage walk fills once it answers;
@@ -143,7 +146,7 @@ export function createMemoryDetail(deps) {
     if (!["candidate", "merged"].includes(item.status) || !item.candidate_id) return item;
     try {
       const id = encodeURIComponent(item.candidate_id);
-      const c = await deps.request(`/v1/memory_candidates/${id}?${deps.query()}`);
+      const c = await deps.request(`/v1/memory_candidates/${id}?${deps.query(recordScope(deps.state.scope, replaced))}`); // a correction waits where its memory is
       if (item.status === "merged" && !["candidate", "conflicted"].includes(c.status)) return item;
       if (c.conflict_id && !replaced) return item; // it differs from another memory: that choice is still open
       if (c.conflict_id) await deps.reviewConflict(c, "new", { against: replaced.id });
@@ -231,7 +234,7 @@ export function createMemoryDetail(deps) {
     if (replaces) claim.supersedes = { collection: "memories", id: replaces.id, revision: replaces.revision };
     const ev = { id: `desktop:${Date.now().toString(36)}:${crypto.randomUUID().slice(0, 8)}`, type: replaces ? "user_corrected_fact" : "explicit_remember",
       origin_product: "arkism_desktop", occurred_at: new Date().toISOString() };
-    const r = await deps.request("/v1/capture", { method: "POST", body: JSON.stringify({ scope: deps.state.scope, generator: { model: "user", prompt_version: "desktop-v1", pipeline_version: "arkism-desktop" }, claims: [claim], event: ev }) });
+    const r = await deps.request("/v1/capture", { method: "POST", body: JSON.stringify({ scope: recordScope(deps.state.scope, replaces), generator: { model: "user", prompt_version: "desktop-v1", pipeline_version: "arkism-desktop" }, claims: [claim], event: ev }) });
     const item = (r.items || [])[0] || {};
     if (item.status === "rejected") throw new Error(REFUSED[item.reason] || item.detail || item.reason || "저장 거절");
     return item;
