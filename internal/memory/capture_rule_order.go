@@ -158,13 +158,11 @@ func (d *dreamer) openInstantRun(ctx context.Context, memoryID string) (fresh bo
 	return true, d.save(ctx, true)
 }
 
-// waitingRule adds the rule the user ordered to the candidate that already waits with the same words, so
-// that whoever approves it adopts the rule too.
+// waitingRule makes the candidate that already waits with the same words the user's order and gives it the
+// rule: whoever approves it adopts the rule too, and the dream does not drop it (leftForPerson).
 func (s *Service) waitingRule(ctx context.Context, scope Scope, cand Record, rule string) (Record, error) {
-	if ruleOf(cand) != "" {
-		return cand, nil
-	}
 	next := cand
+	next.Tags = asOrdered(cand.Tags)
 	if err := ruleTag(&next, rule); err != nil {
 		return cand, err
 	}
@@ -209,11 +207,23 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 	if c.Supersedes != nil || !userOrder(in, c.Basis) {
 		return out, true, nil
 	}
+	// An order changes what is stored, which who may only read cannot do.
+	if _, err = s.authorize(ctx, token, "write:memory_candidates", scope, "", ""); errors.Is(err, ErrDenied) {
+		return out, true, nil
+	} else if err != nil {
+		return item, true, err
+	}
 	active := out
 	active.Status, active.Reason, active.MemoryID = "accepted", "instant_activation", standing
 	if cand.Status == "approved" {
 		if c.Rule == "" {
 			return out, true, nil
+		}
+		// A person may have approved it in other words: the rule in force says what the user ordered.
+		if m, err := s.Repo.Get(ctx, colMemories, scope, standing); err != nil {
+			return item, true, err
+		} else if statementOf(m.Text) != statementOf(c.Text) {
+			return item, false, nil
 		}
 		switch s.adoptOrderedRule(ctx, token, scope, standing, c.Rule) {
 		case ruleAdopted:
@@ -225,9 +235,10 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 	}
 	actor, _ := ctx.Value(requestActorKey{}).(Decision)
 	own := cand.CreatedBy == actor.PrincipalID
-	if c.Rule != "" && ruleOf(cand) == "" {
-		// Only the caller's own claim takes the rule over, and only from who may write rules (mayDirect).
-		if !own && actor.Role != roleHuman || slices.Contains(c.labels, needsPersonTag) {
+	if c.Rule != "" && (ruleOf(cand) == "" || !orderedByUser(cand)) {
+		// Only the caller's own claim takes the rule over, and only from who may write rules (mayDirect). What an
+		// old hook stored is no order even with the marks of one (looseHook).
+		if !own && actor.Role != roleHuman || slices.Contains(c.labels, needsPersonTag) || looseHook(cand.Generator) {
 			carryHolds(c, cand)
 			return item, false, nil
 		}
