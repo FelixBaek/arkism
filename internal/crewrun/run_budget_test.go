@@ -2,10 +2,14 @@ package crewrun
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/FelixBaek/arkism/internal/prices"
 )
 
 // chain is start → the steps in a row → end.
@@ -191,17 +195,31 @@ func TestExpertLimitAsksOnceARun(t *testing.T) {
 	}
 }
 
-// The spend of a run survives a wait: the steps stored as done count for the limit of one run.
+// The spend of a run survives a wait: the steps stored as done count for the limit of one run, a loop with all its
+// items at the price of the model that did them.
 func TestRunSpendSurvivesAWait(t *testing.T) {
-	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "glm-5", Budget: &AgentBudget{AskOverUSD: .0005}}}
-	e, fs := budgetEngine(t, ex, wf("w", chain(node("a", "ai"), node("ok", "approval"), node("b", "expert", "expert", "ex"))))
-	log := fakeAI(t, e)
-	r := runOnce(t, e, "w", "질문")
-	runner := e.Runner
-	e = budgetRestart(t, fs)
-	e.Runner = runner
-	if r = decideAndDrive(t, e, fs.fakeStore, r, true); r.State.Status != "waiting" || r.State.Waiting.Kind != "budget" || len(specs(t, log)) != 1 {
-		t.Fatal(r.State.Status, r.State.Waiting, statuses(r))
+	one, _ := prices.Cost("opus 5.5", 100, 20)
+	ok, b := node("ok", "approval"), node("b", "expert", "expert", "ex")
+	for _, c := range []struct {
+		g     *Graph
+		limit float64
+		calls int
+	}{
+		{chain(node("a", "ai", "model", "opus 5.5"), ok, b), .5 * one, 1},
+		{chain(node("each", "loop", "path", "items"), node("a", "ai", "model", "opus 5.5"), ok, b), 2.5 * one, 3},
+	} {
+		w := wf("w", c.g)
+		w.Crew.Model = "glm-5"
+		ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "glm-5", Budget: &AgentBudget{AskOverUSD: c.limit}}}
+		e, fs := budgetEngine(t, ex, w)
+		log := fakeAI(t, e)
+		r := runOnce(t, e, "w", map[string]any{"items": []any{"하나", "둘", "셋"}})
+		runner := e.Runner
+		e = budgetRestart(t, fs)
+		e.Runner = runner
+		if r = decideAndDrive(t, e, fs.fakeStore, r, true); r.State.Status != "waiting" || r.State.Waiting.Kind != "budget" || len(specs(t, log)) != c.calls {
+			t.Fatal(c.calls, r.State.Status, r.State.Waiting, statuses(r), len(specs(t, log)))
+		}
 	}
 }
 
@@ -252,5 +270,128 @@ func TestCalledExpertLimit(t *testing.T) {
 	fs.decide(t, w.ChildRunID, "one", true)
 	if parent = driven(t, e, parent.ID); parent.State.Status != "succeeded" || len(specs(t, log)) != 3 {
 		t.Fatal(parent.State.Status, parent.State.Summary, len(specs(t, log)))
+	}
+}
+
+// A loop keeps its expert's limits as the same steps in a row do: each item's cost counts before the next one starts.
+// After a yes only the items that are left run; after a no the finished ones stay.
+func TestLoopKeepsTheMoneyLimit(t *testing.T) {
+	one, _ := prices.Cost("opus 5.5", 100, 20) // what the fake runner says a call used
+	items := []any{"하나", "둘", "셋", "넷", "다섯"}
+	for name, c := range map[string]struct {
+		budget AgentBudget
+		month  float64
+		conc   string
+		before int // items done when the run asks
+	}{
+		"one run":          {AgentBudget{AskOverUSD: 2.5 * one}, 0, "1", 3},
+		"two at once":      {AgentBudget{AskOverUSD: 1.5 * one}, 0, "2", 3}, // one less when the first two end together
+		"month, first one": {AgentBudget{MonthlyUSD: 5}, 5.2, "1", 0},
+	} {
+		for _, flow := range []bool{false, true} {
+			for _, yes := range []bool{true, false} {
+				t.Run(fmt.Sprint(name, " flow ", flow, " yes ", yes), func(t *testing.T) {
+					ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "opus 5.5", Budget: &c.budget}}
+					g := chain(node("each", "loop", "path", "items", "concurrency", c.conc), node("body", "expert", "expert", "ex", "goal", "{{input}}", "access", "read"))
+					w := wf("w", g)
+					e, fs := budgetEngine(t, ex, w)
+					fs.meetings.spend["ex"] = c.month
+					log := fakeAI(t, e)
+					var r Run
+					if flow {
+						e.Store = fs
+						r = called(t, fs, w, g)
+						r.State.Input = encodeStored(map[string]any{"items": items})
+						fs.runs[r.ID] = clone(r)
+						r = driven(t, e, r.ID)
+					} else {
+						r = runOnce(t, e, "w", map[string]any{"items": items})
+					}
+					if q := r.State.Waiting; r.State.Status != "waiting" || q.Kind != "budget" || q.NodeID != "each" {
+						t.Fatal("no question", r.State.Status, r.State.Summary, len(specs(t, log)))
+					}
+					before := len(specs(t, log))
+					if before != c.before && (c.conc == "1" || before != c.before-1) {
+						t.Fatal("calls before the question", before)
+					}
+					fs.decide(t, r.ID, "each", yes)
+					runner, store := e.Runner, e.Store
+					e = budgetRestart(t, fs)
+					e.Runner, e.Store = runner, store
+					r = driven(t, e, r.ID)
+					var tasks []string
+					for _, s := range specs(t, log) {
+						tasks = append(tasks, s.Task)
+					}
+					slices.Sort(tasks)
+					var got []map[string]any
+					_ = json.Unmarshal([]byte(r.State.Nodes["each"].Output), &got)
+					want := len(items)
+					if !yes {
+						want = before
+						if r.State.Status != "stopped" || r.State.Summary != "예산을 넘어 사람이 멈췄어요" {
+							t.Fatal("a no went on", r.State.Status, r.State.Summary)
+						}
+					} else if r.State.Status != "succeeded" {
+						t.Fatal("not finished", r.State.Status, r.State.Summary)
+					}
+					if len(tasks) != want || len(slices.Compact(tasks)) != want || want > 0 && len(got) != len(items) || r.State.Nodes["each"].Tokens != int64(120*want) || r.State.Nodes["each"].Runs > 1 {
+						t.Fatal("items", tasks, len(got), r.State.Nodes["each"])
+					}
+					for i, item := range got {
+						if out, _ := item["output"].(string); i < want != strings.HasSuffix(out, "|"+items[i].(string)) {
+							t.Fatal("result of an item", i, out)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// When the finished items cannot be kept as a list to go on from, the loop does not ask for something it could only do
+// by paying them again: it stops, says why and leaves what it has.
+func TestLoopOverItsLimitWithLongResults(t *testing.T) {
+	one, _ := prices.Cost("opus 5.5", 100, 20)
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Model: "opus 5.5", Budget: &AgentBudget{AskOverUSD: 44.5 * one}}}
+	e, _ := budgetEngine(t, ex, wf("w", chain(node("each", "loop", "path", "items"), node("body", "expert", "expert", "ex"))))
+	log := fakeAI(t, e)
+	items := make([]any, 48)
+	for i := range items {
+		items[i] = fmt.Sprintf("%02d %s", i, strings.Repeat("가", 400))
+	}
+	r := runOnce(t, e, "w", map[string]any{"items": items})
+	st, n := r.State.Nodes["each"], len(specs(t, log))
+	if r.State.Status != "failed" || n <= 40 || n >= 48 || !strings.Contains(st.Error, fmt.Sprintf("48개 중 %d개까지", n)) || !strings.Contains(st.Output, "00 가가") {
+		t.Fatal(r.State.Status, r.State.Waiting, n, st.Error, len(st.Output))
+	}
+}
+
+// A loop that fails at one item keeps what the others made.
+func TestFailedLoopKeepsItsItems(t *testing.T) {
+	e, _ := budgetEngine(t, wf("w", chain(node("each", "loop", "path", "items"), node("body", "ai", "goal", "{{input}}"))))
+	fakeAI(t, e)
+	r := runOnce(t, e, "w", map[string]any{"items": []any{"하나", "FAIL", "셋"}})
+	var got []map[string]any
+	_ = json.Unmarshal([]byte(r.State.Nodes["each"].Output), &got)
+	if r.State.Status != "failed" || !strings.HasPrefix(r.State.Nodes["each"].Error, "loop_item: item 1") || len(got) != 3 || got[0] == nil || got[1] != nil || got[2] == nil {
+		t.Fatal(r.State.Status, r.State.Nodes["each"])
+	}
+}
+
+// A test run calls no model, and an empty list has nothing to pay: neither asks about money.
+func TestLoopWithoutCallsAsksNothing(t *testing.T) {
+	ex := CrewItem{ID: "ex", Revision: 1, Crew: Crew{Type: "agent", Name: "작가", Budget: &AgentBudget{MonthlyUSD: 5}}}
+	for trigger, items := range map[string][]any{"test": {"하나", "둘"}, "manual": {}} {
+		e, fs := budgetEngine(t, ex, wf("w", chain(node("each", "loop", "path", "items"), node("body", "expert", "expert", "ex"), node("after", "code", "lang", "sh", "code", "cat"))))
+		fs.meetings.spend["ex"] = 5.2
+		log := fakeAI(t, e)
+		r, err := e.StartRun(context.Background(), "w", trigger, map[string]any{"items": items})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r = driven(t, e, r.ID); r.State.Status != "succeeded" || len(specs(t, log)) != 0 {
+			t.Fatal(trigger, r.State.Status, r.State.Waiting, r.State.Summary, len(specs(t, log)))
+		}
 	}
 }

@@ -1037,7 +1037,7 @@ type result struct {
 	summary string
 	also    map[string]any // other nodes finished by this one (loop body)
 	tokens  int64          // AI tokens the node used
-	cost    float64        // their estimated price
+	cost    float64        // their estimated price; 0 for a loop, whose items are paid one by one (pay)
 	trace   map[string]any // agent-runner trace of a step on a connection
 }
 
@@ -1070,6 +1070,9 @@ func (x *runExec) runNode(ctx context.Context, id string, input any) error {
 		st.Backend = res.trace
 	}
 	x.spent += res.cost
+	if n.Type == "loop" && res.out != nil { // also the items finished before a failure or a question
+		st.Output, st.Tokens = encodeStored(res.out), res.tokens
+	}
 	switch {
 	case err != nil:
 		st.Status, st.Error = "failed", clip(errText(err), 500)
