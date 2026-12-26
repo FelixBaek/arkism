@@ -9,7 +9,7 @@ export const loadFailure = globalThis.ArkismFailure.load;
 function noAnswer(error) {
   const text = String(error?.message || error);
   if (error?.name === "AbortError" || /^(?!server_unreachable)[a-z]+(?:_[a-z0-9]+)+(?::|$)/.test(text)) return error instanceof Error ? error : new Error(text);
-  const code = /timed? ?out|HTTP (?:504|524)$/i.test(text) ? "server_timeout" : "server_unreachable";
+  const code = /(?:timed? ?out)|(?:HTTP (?:504|524)$)/i.test(text) ? "server_timeout" : "server_unreachable";
   return Object.assign(new Error(globalThis.ArkismFailure.words(code)), { status: 0, code, cause: error });
 }
 

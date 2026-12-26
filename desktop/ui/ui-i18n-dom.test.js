@@ -90,7 +90,7 @@ test("English translates text, attributes, the title and messages, but not user 
   // a question of several lines (ask.js) is one text in the dictionary, though the window shows a title and a body
   void window.ask("이 규칙을 지울까요?\n지우면 AI가 더 이상 지키지 않아요.", "지우기");
   await flush();
-  assert.equal($("dialog h2").textContent + "|" + $("dialog p").textContent, window.ArkismI18nEN.strings["이 규칙을 지울까요?\n지우면 AI가 더 이상 지키지 않아요."].replace("\n", "|"));
+  assert.equal($("dialog h2").textContent + "|" + $("dialog p").textContent, window.ArkismI18nEN.strings["이 규칙을 지울까요?\n지우면 AI가 더 이상 지키지 않아요."].replaceAll("\n", "|"));
   $("dialog").remove();
   // new and changed text is translated as it appears; translated text is not translated twice
   const p = document.createElement("p");

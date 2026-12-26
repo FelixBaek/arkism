@@ -262,7 +262,7 @@ export function createReviewInbox(deps) {
     const p = pickOf(c), s = c.reach_suggestion, { dayStart } = window.ArkismMemoryTime, out = {};
     if (s && p.reach) Object.assign(out, { reach: p.reach, ...(p.reach === "project" ? { reach_project: s.reach_project } : {}) });
     if (`${p.from}~${p.to}` !== p.was) {
-      const [first, last] = [p.from || p.to, p.to || p.from].sort();
+      const [first, last] = [p.from || p.to, p.to || p.from].sort((a, b) => a.localeCompare(b));
       out.occurred = first ? { from: dayStart(first), to: dayStart(last, 1) } : {};
     }
     return out;
