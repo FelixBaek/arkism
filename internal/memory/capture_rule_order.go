@@ -213,38 +213,53 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 	} else if err != nil {
 		return item, true, err
 	}
-	active := out
-	active.Status, active.Reason, active.MemoryID = "accepted", "instant_activation", standing
 	if cand.Status == "approved" {
 		if c.Rule == "" {
 			return out, true, nil
 		}
-		// A person may have approved it in other words: the rule in force says what the user ordered.
-		if m, err := s.Repo.Get(ctx, colMemories, scope, standing); err != nil {
-			return item, true, err
-		} else if statementOf(m.Text) != statementOf(c.Text) {
-			return item, false, nil
-		}
-		switch s.adoptOrderedRule(ctx, token, scope, standing, c.Rule) {
-		case ruleAdopted:
-			return active, true, nil
-		case ruleStands:
-			return out, true, nil
-		}
-		return item, false, nil
+		return s.standingMemory(ctx, token, c, scope, standing, out)
 	}
+	return s.standingCandidate(ctx, token, c, scope, cand, out)
+}
+
+// standingMemory puts the rule of an order in force on the memory that says the same.
+func (s *Service) standingMemory(ctx context.Context, token string, c *CaptureClaim, scope Scope, id string, out CaptureItem) (CaptureItem, bool, error) {
+	m, err := s.Repo.Get(ctx, colMemories, scope, id)
+	if err != nil {
+		return out, true, err
+	}
+	// A person may have approved it in other words: the rule in force says what the user ordered.
+	if statementOf(m.Text) != statementOf(c.Text) {
+		return out, false, nil
+	}
+	switch s.adoptOrderedRule(ctx, token, scope, id, c.Rule) {
+	case ruleAdopted:
+		return activated(out, id), true, nil
+	case ruleStands:
+		return out, true, nil
+	}
+	return out, false, nil
+}
+
+func activated(item CaptureItem, id string) CaptureItem {
+	item.Status, item.Reason, item.MemoryID = "accepted", "instant_activation", id
+	return item
+}
+
+// standingCandidate activates the candidate that waits with the words of an order, or says why it still waits.
+func (s *Service) standingCandidate(ctx context.Context, token string, c *CaptureClaim, scope Scope, cand Record, out CaptureItem) (_ CaptureItem, done bool, err error) {
 	actor, _ := ctx.Value(requestActorKey{}).(Decision)
 	own := cand.CreatedBy == actor.PrincipalID
 	if c.Rule != "" && (ruleOf(cand) == "" || !orderedByUser(cand)) {
 		// Only the caller's own claim takes the rule over, and only from who may write rules (mayDirect). What an
 		// old hook stored is no order even with the marks of one (looseHook).
-		if !own && actor.Role != roleHuman || slices.Contains(c.labels, needsPersonTag) || looseHook(cand.Generator) {
-			carryHolds(c, cand)
-			return item, false, nil
+		took := (own || actor.Role == roleHuman) && !slices.Contains(c.labels, needsPersonTag) && !looseHook(cand.Generator)
+		if took {
+			cand, err = s.waitingRule(ctx, scope, cand, c.Rule)
 		}
-		if cand, err = s.waitingRule(ctx, scope, cand, c.Rule); err != nil {
+		if !took || err != nil {
 			carryHolds(c, cand)
-			return item, false, nil
+			return out, false, nil
 		}
 	}
 	if slices.Contains(c.labels, needsPersonTag) { // this caller's rule waits (mayDirect)
@@ -257,21 +272,23 @@ func (s *Service) standingClaim(ctx context.Context, token string, in CaptureInp
 		out.Reason = held
 		return out, true, s.leaveToPerson(ctx, scope, cand)
 	}
-	// A rule only the AI saw, or one its caller may not write, keeps waiting beside the plain words the user ordered.
-	if c.Rule == "" && ruleOf(cand) != "" && (needsPerson(cand) || !statedByUser(cand)) && !openQuestion(cand) && !slices.Contains(cand.Tags, dreamUndoneTag) {
-		return item, false, nil
+	if c.Rule == "" && ruleHeld(cand) {
+		return out, false, nil
 	}
 	if why != "" {
 		return out, true, nil
 	}
 	ok, why := s.activateInstantly(ctx, token, scope, order, true)
 	if ok {
-		return active, true, nil
+		return activated(out, cand.ID), true, nil
 	}
-	if why == "not_permitted" && !own { // a write-only caller has only its own claim activated (instantDreamer)
-		return item, false, nil
-	}
-	return out, true, nil
+	return out, why != "not_permitted" || own, nil // a write-only caller has only its own claim activated (instantDreamer)
+}
+
+// ruleHeld: a rule only the AI saw, or one its caller may not write, keeps waiting beside the plain words the
+// user ordered.
+func ruleHeld(cand Record) bool {
+	return ruleOf(cand) != "" && (needsPerson(cand) || !statedByUser(cand)) && !openQuestion(cand) && !slices.Contains(cand.Tags, dreamUndoneTag)
 }
 
 // leaveToPerson marks a claim the AI had noticed once an order for the same words was held: the user was told

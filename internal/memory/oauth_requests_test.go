@@ -240,8 +240,8 @@ func TestPostgresOAuthRequestRules(t *testing.T) {
 		t.Fatalf("a failed approval = %d, %s", status, c.state(p, p.cookie))
 	}
 	c.o.waiting.items[p.id].req.ClientID = client
-	real := c.o.now
-	c.o.now = func() time.Time { return real().Add(oauthConsentTTL + time.Second) }
+	clock := c.o.now
+	c.o.now = func() time.Time { return clock().Add(oauthConsentTTL + time.Second) }
 	if status := c.decide(c.owner, p.id, "approve", ""); status != http.StatusNotFound || c.state(p, p.cookie) != "ended" {
 		t.Fatalf("an ended request = %d", status)
 	}

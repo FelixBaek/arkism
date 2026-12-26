@@ -960,7 +960,7 @@ func (s *instSaver) put(w instWrite) (err error) {
 			return err
 		}
 		if err = w.file.Commit(); err != nil {
-			os.Rename(aside, w.path)
+			err = errors.Join(err, os.Rename(aside, w.path))
 		}
 	}
 	return err

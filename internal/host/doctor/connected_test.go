@@ -26,23 +26,23 @@ func TestEveryPathOfTheServersProgramCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, usual, other := filepath.Join(dir, "data", "arkism"), filepath.Join(dir, "srv", "arkism"), filepath.Join(dir, "other")
-	write(t, real, "#!/bin/sh\n", 0o755)
-	write(t, real+".bin", "", 0o755)
+	target, usual, other := filepath.Join(dir, "data", "arkism"), filepath.Join(dir, "srv", "arkism"), filepath.Join(dir, "other")
+	write(t, target, "#!/bin/sh\n", 0o755)
+	write(t, target+".bin", "", 0o755)
 	write(t, other, "", 0o755)
 	if err := os.Symlink(filepath.Join(dir, "data"), filepath.Join(dir, "srv")); err != nil {
 		t.Fatal(err)
 	}
 	installedServerClient = usual
-	if got := serverClients(real + ".bin"); !slices.Equal(got, []string{usual, real}) {
+	if got := serverClients(target + ".bin"); !slices.Equal(got, []string{usual, target}) {
 		t.Fatal(got)
 	}
 	t.Setenv("ARKISM_SERVER_BIN", other)
-	if got := serverClients(real + ".bin"); !slices.Equal(got, []string{other, usual, real}) {
+	if got := serverClients(target + ".bin"); !slices.Equal(got, []string{other, usual, target}) {
 		t.Fatal(got)
 	}
 	t.Setenv("ARKISM_SERVER_BIN", filepath.Join(dir, "on-the-server"))
-	if got := serverClients(real + ".bin"); got != nil {
+	if got := serverClients(target + ".bin"); got != nil {
 		t.Fatal("a PC whose variable names a path of its server", got)
 	}
 	os.Unsetenv("ARKISM_SERVER_BIN")
@@ -53,8 +53,8 @@ func TestEveryPathOfTheServersProgramCounts(t *testing.T) {
 
 	t.Setenv("HERMES_HOME", "")
 	f := healthy(t, http.StatusOK)
-	f.env.serverClient, f.env.serverNames = usual, []string{usual, real}
-	for _, command := range []string{usual, real} {
+	f.env.serverClient, f.env.serverNames = usual, []string{usual, target}
+	for _, command := range []string{usual, target} {
 		write(t, filepath.Join(host.HermesHome(f.home), "config.yaml"), "mcp_servers:\n  arkism:\n    command: "+command+"\n    args: [skill-router]\n", 0o600)
 		if _, r, _ := f.run(); find(t, r, "agent.hermes").Status != OK {
 			t.Fatalf("%s: %+v", command, find(t, r, "agent.hermes"))
@@ -69,8 +69,21 @@ func TestMCPEntryThroughEnvAndSwitchedOff(t *testing.T) {
 	f := healthy(t, http.StatusOK)
 	hermes, codex := filepath.Join(host.HermesHome(f.home), "config.yaml"), filepath.Join(f.home, ".codex", "config.toml")
 	client := f.env.client()
+	hook := host.HermesHookCommand(client)
+	var approvals []any
+	for _, event := range host.HermesHookEvents {
+		approvals = append(approvals, map[string]any{"event": event, "command": hook})
+	}
+	write(t, filepath.Join(filepath.Dir(hermes), "shell-hooks-allowlist.json"), jsonText(t, map[string]any{"approvals": approvals}), 0o600)
 	yaml := func(more string) {
-		write(t, hermes, "mcp_servers:\n  arkism:\n    command: env\n    args: [ARKISM_RUNTIME=hermes, \""+client+"\", skill-router]\n"+more, 0o600)
+		text := "mcp_servers:\n  arkism:\n    command: env\n    args: [ARKISM_RUNTIME=hermes, \"" + client + "\", skill-router]\n" + more
+		for _, event := range host.HermesHookEvents {
+			var err error
+			if text, err = host.YAMLHookAdd(text, event, hook, 30); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(t, hermes, text, 0o600)
 	}
 	toml := func(more string) {
 		write(t, codex, "[mcp_servers.skill-router]\n# "+client+"\ncommand = \"env\"\nargs = [\n  \"ARKISM_RUNTIME=codex\",\n  '"+client+"',\n]\n"+more+"\n[mcp_servers.other]\nenabled = false\n", 0o600)

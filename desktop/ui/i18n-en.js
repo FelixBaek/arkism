@@ -8216,3 +8216,5 @@ Object.assign(window.ArkismI18nEN.patterns, {
   "함께 지워지는 기록: {0}": "Also erased: {0}",
   "함께 지워지는 기록 가운데 {0}개는 모두가 함께 쓰는 것이에요.": "Of what is also erased, shared with everyone: {0}",
   "“{0}” 찾기를 멈췄어요. 지금까지 {1}개를 찾았고, 아직 찾아보지 않은 곳이 있어요.": "Stopped looking for “{0}”. Found so far: {1}. Some places were not searched yet." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "비교할 기억이 다른 기억과 맞지 않아, 그것부터 골라야 해요.": "The memory to compare with disagrees with another one, so settle that first." });

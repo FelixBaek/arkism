@@ -5,76 +5,70 @@ source changes only; they do not claim that a signed installer is available.
 
 ## Unreleased
 
-- Tools › MCP can add a server that needs a key or token: a header for an address (Authorization: Bearer unless
-  another name is given), an environment variable for a program. The server keeps the key in memory for up to ten
-  minutes and hands it to the host once; it is written only into the agents' own config files. The request shows
-  the name of the header or variable, never the value. New servers start on the agents found on the host.
-- OpenCode's MCP servers are read from `opencode.jsonc` when there is no `opencode.json`, so a connected server no
-  longer shows as off.
-- The browser screens (`/app/`) show "Sign in with Google", or a work account for another OpenID Connect provider,
-  when person sign-in is on and the page is on https. Pasting an access token still works. `POST /v1/auth/oidc` also
-  returns the workspace and project to open.
-- Home shows only what waits for you. The picture, the weekly numbers, the side summary and the analysis links are gone;
-  asking the AI for new skills stays under Skills › Install.
-- On a phone the menu is a bar at the bottom and pages use the whole width. Settings tabs scroll sideways on one line.
-- The browser sign-in page is one centred button; the access token field opens from a link under it.
-- Memory shows Category and Tags as two separate filters, and each picked tag is a chip you can take out on its own.
-- MCP servers moved under Plugins, so the main menu is Home, Memory, Skills and Plugins. The messenger and persona pages left Settings. Memories show the logo of the agent or app they were saved from, and more agents have a logo.
-- Skills no longer shows the five-step processing card above the list; the models it named are under Settings › Role models.
-- Opening a skill now starts with what to say to an agent (tap a phrase to copy it), when to use it and one on/off switch.
-  Source, versions, checks, export and delete are folded, and the list names agents only when some cannot use the skill.
-- The memory list opens with what waits for you and one button to go through it, on phones too.
-- Home is now Review: every decision that waits for you is on one page, with new skill versions, merge suggestions and AI notes, and the number sits beside the menu.
-  Search, plugins, knowledge, notifications and Review no longer show workflows, experts or galleries while those menus are hidden.
-- Review opens each list with its first item picked, so save, discard and edit are in sight at once and the next item follows a decision. On a phone the choices fill the screen.
-- Every screen is shorter. Review shows the whole text of each item on one page, with its buttons at the right, without opening windows.
-  The old drawn overview is gone, so no button leads back to it. Memory keeps search, one filter and one "more" menu;
-  Settings has four tabs, and the rarely used pages are under More.
-- Plugins and MCP servers that only an unused agent holds (not installed, or switched off in Settings) are no longer listed.
-  The skill filter also lists agents that connect over the web, such as Muse, once they have saved a memory.
-- The screens have a new, plainer look: one wide reading column at the left without boxes, larger text, and yellow only on the main button and the picked item.
-  The magnifier searches everything, so Memory, Skills and Plugins lost their own search boxes. Skills and plugins are listed by what they do,
-  a skill opens beside the list, and each plugin has its own on/off switch.
-- Settings, Memory and Home no longer carry the lines that only explained what a menu is. Lines on cost, limits,
-  privacy and permanent deletion stay.
-- On a phone, toolbars, tabs and filter chips no longer break onto a second line in any menu: they scroll sideways, and
-  refresh and install show as icons.
-- New memories are reviewed in one list on the Memory page: the full text, where it came from, and save, fix or
-  discard beside it. The next one moves up by itself, a save can be undone, and no extra window opens. Text that
-  reads like an instruction to an AI shows a warning, and saving several saves exactly the number shown.
-- An approved memory, alone or with others, can be turned into a skill that is ready to use at once. Deleting one of
-  those memories for good also removes its text from the skill and keeps the versions you wrote yourself.
-- Deleting a memory for good also erases the rule made from it and all text derived from it, however many records
-  there are. A rule a person rewrote stays, without its link, and a rule you deleted does not come back.
-- Recall no longer fails because of one very long piece of text or a brief database conflict, and questions with a
-  time word answer faster. Profiles and session search leave out fewer matches, and session search no longer
-  shows or confirms words inside `<private>`.
-- Undoing a night's cleanup and restoring a rule now put everything back. Importing a space again adds no second
-  copy of a rule, and the report says why a memory was not taken.
-- Prompts are no longer lost when agent hooks overlap, and queued work no longer uses up its attempts while the
-  server is off. A server that does not answer holds up an agent for about 5 seconds at most.
-- OpenCode and Cursor are connected on a first install. One broken agent config no longer stops the others, and
-  reinstalling keeps your own settings.
-- Remote MCP sessions no longer share skill choices, tool lists or project state. Memory lists sent to agents are
-  smaller, and each workflow is listed once with its other names as aliases.
-- Workflows, meetings and schedules survive short server failures without losing or repeating paid work. Code steps
-  run on Windows when `sh` is available, and email notifications show Korean subjects.
-- The gateway accepts tool calls without arguments and answers that count reasoning tokens separately. Cost
-  estimates use the current published Claude prices.
-- The app opens for accounts with limited permissions, browser sign-in uses the account that signed in, and one
-  client can no longer block the connections of others.
-- Failures are explained in plain words, a failed load is no longer shown as an empty memory, and the overview works
-  on phones, in the light theme and with the keyboard.
-- The Docker server renews its own worker token and warns before the owner and agent tokens expire;
-  `arkism-entrypoint rotate` replaces them. It accepts every server setting through `server.env` and can delete old
-  audit events.
-- A server update finishes or rolls back by itself when the connection drops, and stops before changing anything
-  when the database must change first. memoryd names the setting that stops it from starting.
-- Renaming, uploading or downloading a large space is no longer cut after 45 seconds.
-- Agent adapters say when Arkism refused a memory and why, and keep the agent running when Arkism is down; strict
-  mode raises the error. The clients can now send everything the write calls need, wait up to 60 seconds, and never
-  repeat a token in an error.
-- `arkism --help` says what each command does.
+Before the update:
+
+- Docker installs now delete access records after 30 days, for the first time at the first start. Set
+  `MEMORY_AUDIT_RETENTION_DAYS` first to keep them longer (0 keeps them all).
+- Update the server and the program on each PC together, and stop old runners: one runner is enough.
+- Export a space again before you delete it. An owner registered with the old example registers once more with
+  `--users '*'`, and every further project needs the worker registered.
+- A person sets the ComfyUI address again. Agents, devices and keys need the new id after a space is renamed.
+
+Memory:
+
+- What you directly tell an agent to remember is saved at once, without a review, and can be undone for 24 hours.
+  Passwords and keys, text that reads like an order to an AI and one-time permissions still wait, and the agent says so.
+- The AI decides about the memories it noticed itself. A person is asked only about a password written out, text that
+  reads like an order, and two statements of theirs that disagree. What it discarded can be restored.
+- A memory shows who saved it, where and in which conversation, and opens the whole conversation when it is kept.
+- Contradicting memories wait together under Review. A rule you order never vanishes behind a similar memory.
+- An approved memory, alone or with others, can be turned into a skill that is ready to use.
+- Searching for a person or a phrase finds every place that holds it, and erasing it names beforehand all that goes along.
+- Deleting a memory for good also erases the rules, summaries and copies made from it. A rule you rewrote stays.
+- Recall answers from keywords when the embedding model is slow, and no longer fails because of one very long text.
+- Relations show from both ends, wiki drafts are approved in Review, and wiki pages are written by the server's worker.
+
+Agents and connections:
+
+- Assistants in the cloud, such as Claude on a phone, connect without a key: you allow each one in the app with a
+  six-digit number, read-only unless you choose more, and can disconnect it there.
+- Hermes and Antigravity connect like the other agents. Extraction, reflection and review can run on an Antigravity
+  model with your own Google sign-in, once you pick it.
+- What an agent saves while the server is slow is kept on the PC and sent later, once.
+- Agents keep their tools after a sleep, a network change or a server restart. OpenCode and Cursor connect at the first
+  install, one broken config stops no other, and prompts are no longer lost when hooks overlap.
+- MCP servers that need a key can be added in the app. The key is handed to the host once and is never shown.
+- Google Drive, Notion, Gmail and webhooks connect without a sealing key of their own, say what they read, and can
+  delete what they imported. The browser screens offer sign-in with Google or a work account.
+- The gateway accepts more kinds of requests, and names the field or the reason when it refuses one.
+
+Skills and workflows:
+
+- A waiting skill version is approved in the app, after its changes and the automatic check are shown. One with
+  dangerous commands stays locked until you confirm. You can go back to an earlier version.
+- A skill nobody has checked says so, and one without a record of use is never offered for the trash.
+- Workflows, meetings and schedules survive restarts without losing or repeating paid work. A step that may have
+  changed files is not started twice, and time spent waiting for you does not count towards the limit.
+
+Screens:
+
+- A new, plainer look on the PC and the phone: Review, Memory, Skills and Plugins, with Settings in four tabs. Review shows
+  every decision that waits on one page, with its buttons beside the text and no extra windows.
+- Settings has a statistics page: what was saved, discarded, edited and deleted, by you and by itself.
+- Messages say in plain words what failed and what to do, typed text survives an error, and the screens go on by
+  themselves when the server is back. All languages cover every screen; some rare texts are still English.
+
+Server:
+
+- Spaces can be renamed, copied, exported and imported without doubling or losing anything, whatever their size.
+- The Docker server renews its own token, warns 30 days before the others end, takes every setting from `.env` or
+  `server.env`, and names the setting that stops it from starting.
+- A server update finishes or rolls back by itself when the connection drops.
+- After a restore, what was deleted since the backup is deleted again.
+- Uploads over a slow line arrive, lists of many skills open faster, and a slow receiver delays no other webhook.
+- `arkism doctor` understands the computer that runs the server, and `arkism COMMAND --help` explains each command.
+- The Python and TypeScript clients can make all calls and never repeat a token in an error. `remember()` counts as an
+  order only when the caller says that the user asked for it.
 
 ## [0.1.48](https://github.com/FelixBaek/arkism/releases/tag/v0.1.48) — 2026-12-22
 
