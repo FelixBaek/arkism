@@ -65,5 +65,29 @@ window.ArkismSessionList = (() => {
     return !Number.isNaN(p.getTime()) && p.toDateString() === t.toDateString() ? hm : `${t.toLocaleDateString(locale, { month: "long", day: "numeric" })} ${hm}`;
   }
 
-  return { AGENTS, hitParts, msgTime, NONE, label, quote, resumeCommand, handoffPrompt, continueCommand, continueTargets, tokens, split, cost, mainModel, modelLine, models };
+  // a day; the year only when it is not this one
+  function day(at, locale = "ko-KR") {
+    const t = new Date(at || NaN);
+    return Number.isNaN(t.getTime()) ? "" : t.toLocaleDateString(locale, { month: "long", day: "numeric", ...(t.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+  }
+  // how long the text of a transcript answer stays: with its memory, or at least until its day: one a memory
+  // came from is marked kept only when that day is near
+  function kept(r, locale) {
+    const a = (r?.archives || []).find((x) => x.id === r.archive_id), until = day(a?.expires_at, locale);
+    return a?.kept ? "기억이 있는 동안 보관해요" : until && `적어도 ${until}까지 보관해요`;
+  }
+  // One message of a conversation: the person on the right, the agent (by its name when known) on the left, anything else muted,
+  // its own time when recorded, the quoted words marked → [its box, the mark].
+  function message(el, m, { mark = "", agent = "", prev = null, locale = "ko-KR" } = {}) {
+    const kind = m.role === "user" ? "user" : m.role === "assistant" ? "assistant" : "sys";
+    const b = el("div", `ss-msg ${kind}`), p = el("p", "", m.text); p.dataset.noI18n = "";
+    const at = mark ? m.text.indexOf(mark) : -1; let hit = null;
+    if (at >= 0) { hit = el("mark", "ss-hit", mark); hit.dataset.noI18n = ""; p.replaceChildren(m.text.slice(0, at), hit, m.text.slice(at + mark.length)); }
+    const who = el("b", "", kind === "user" ? "사용자" : kind === "sys" ? m.role || "기타" : agent ? label(agent) : "에이전트"), stamp = msgTime(m.at, prev?.at, locale);
+    if (stamp) { const tm = el("time", "", stamp); tm.dateTime = m.at; tm.dataset.noI18n = ""; who.append(tm); }
+    b.append(who, p); if (m.truncated) b.append(el("small", "ss-note", "길어서 앞부분만 보여요."));
+    return [b, hit];
+  }
+
+  return { AGENTS, hitParts, msgTime, day, kept, message, NONE, label, quote, resumeCommand, handoffPrompt, continueCommand, continueTargets, tokens, split, cost, mainModel, modelLine, models };
 })();

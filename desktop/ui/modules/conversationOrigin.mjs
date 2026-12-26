@@ -1,0 +1,118 @@
+// Where a memory was said: who · title (or project) · date, and 대화 보기, which shows the whole conversation in the place of what
+// was there, opened at the message the memory came from. No window opens. Names, titles and messages are data, drawn as plain text.
+const TRUSTED = "data_only_untrusted";
+const STATES = { expired: "보관된 대화가 만료됐거나 지워졌어요.", unsupported: "이 형식의 대화는 아직 볼 수 없어요." };
+
+export function createConversationOrigin(deps) {
+  const { el, raw, button } = deps;
+  const SL = () => window.ArkismSessionList;
+  const locale = () => globalThis.ArkismI18n?.locale() || "ko-KR";
+  const day = (at) => SL().day(at, locale());
+  const post = (path, data) => deps.request(path, { method: "POST", body: JSON.stringify({ scope: deps.state.scope, ...data }) });
+  const who = (c) => (c.agent ? deps.savedFromName(c.agent) : c.app || "");
+  const typed = (c) => c.channel === "app" || c.agent === "arkism_desktop"; // written in this app, so there was no conversation
+
+  // The conversations of one record; null when the server does not tell (an older one, or no right to ask).
+  async function read(id, collection = "memories") {
+    const r = await post("/v1/memories/conversations", { ids: [id], collection }).catch(() => null);
+    const item = r?.authority === TRUSTED && Array.isArray(r.items) ? r.items.find((x) => x?.id === id) : null;
+    return item?.conversation ? [item.conversation, ...(item.other_conversations || [])] : null;
+  }
+
+  function note(c) {
+    if (!c.known) return typed(c) ? "Arkism 앱에서 직접 쓴 기억이에요." : "어디서 나눈 대화인지 몰라요.";
+    if (c.full_text === "available") return "";
+    if (c.full_text !== "expired") return "볼 수 있는 대화 원문이 없어요.";
+    const text = c.deleted ? "사람이 지운 대화라 원문이 없어요" : "대화 원문은 지워졌어요", at = day(c.expired_at);
+    return at ? `${text} · ${at}` : `${text}.`;
+  }
+  // The link an assistant gave to its own chat: opened outside, https only.
+  function outside(c) {
+    if (!/^https:\/\//i.test(c.url || "")) return null;
+    const a = el("a", "btn ghost small", "원래 대화 열기"); a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
+  // One line for each conversation. view: {page: the box whose content gives way to the conversation, hide: a box out of the way meanwhile, back: where ← goes}
+  function lines(list, view) {
+    const box = el("div", "cv-list");
+    for (const c of list) {
+      const row = el("div", "cv-row"), where = el("div", "cv-where"), acts = el("div", "cv-acts"), say = note(c), link = outside(c);
+      const said = typed(c) && !c.known ? [] : [who(c), c.title || c.project].filter(Boolean), at = day(c.at), line = raw(el("p", "cv-line", said.join(" · ")));
+      if (at) line.append(said.length ? " · " : "", el("span", "cv-day", at));
+      if (said.length || at) where.append(line);
+      if (say) where.append(el("p", "cv-note", say));
+      if (link) acts.append(link);
+      if (c.full_text === "available" && c.archive_id) {
+        const open = button("대화 보기", "small", null, () => show(c, view, open));
+        acts.append(open);
+      }
+      row.append(where, ...(acts.childNodes.length ? [acts] : [])); box.append(row);
+    }
+    return box;
+  }
+
+  // The same nodes come back on ←, where they were: open 자세히, typed text and scroll stay.
+  function show(c, { page, hide, back }, trigger) {
+    const kept = [...page.childNodes], tops = [];
+    for (let n = page; n; n = n.parentElement) if (n.scrollTop) tops.push([n, n.scrollTop]);
+    const root = el("section", "cv-read"), title = raw(el("h2", "cv-title", c.title || c.project || who(c) || day(c.at)));
+    root.dataset.syncDirty = ""; // the ten-second refresh leaves the page alone while someone reads
+    const bar = el("div", "cv-bar"), link = outside(c);
+    bar.append(button(back, "ghost small", "arrow-left", () => {
+      page.replaceChildren(...kept); if (hide) hide.hidden = false;
+      for (const [n, top] of tops) n.scrollTop = top;
+      trigger.focus({ preventScroll: true });
+    }), ...(link ? [link] : []));
+    root.append(bar, title, raw(el("p", "meta", [c.title || c.project ? who(c) : "", c.title && c.project, day(c.at)].filter(Boolean).join(" · "))));
+    if (hide) hide.hidden = true;
+    page.replaceChildren(root);
+    title.tabIndex = -1; title.focus({ preventScroll: true }); root.scrollIntoView?.({ block: "nearest" });
+    reader(root, c);
+  }
+
+  // 30 messages a page. "message" starts at the one the memory came from, "start" at the first, "more" goes on.
+  function reader(root, c) {
+    const kept = el("p", "meta"), lost = el("p", "meta", "기억이 나온 메시지를 찾지 못해 처음부터 보여요."), list = el("div", "ss-msgs"), secret = el("p", "ss-note"), status = el("p", "meta");
+    status.setAttribute("role", "status");
+    let next = "", last = null, said = null, hidden = 0, busy = false, begun = false, failed = "";
+    const turn = button("처음부터 보기", "small cv-turn", null, () => load(begun ? "message" : "start"));
+    const more = button("메시지 더 보기", "small cv-more", null, () => load(failed || "more"));
+    lost.hidden = secret.hidden = turn.hidden = more.hidden = true;
+    root.append(kept, lost, turn, list, secret, status, more);
+
+    async function load(how) {
+      if (busy) return;
+      busy = true; turn.disabled = more.disabled = true; status.textContent = "불러오는 중…";
+      try {
+        const r = await post("/v1/usage/sessions/transcript", { archive_id: c.archive_id, limit: 30, ...(how === "more" ? { after: next } : how === "message" ? { message: c.message } : {}) });
+        if (!root.isConnected) return;
+        if (r?.authority !== TRUSTED || !Array.isArray(r.items)) throw new Error("invalid_response");
+        if (how !== "more") { list.replaceChildren(); last = null; hidden = 0; begun = !r.at_message; }
+        if (r.at_message) said = r.items[0] || null;
+        draw(r); failed = "";
+        lost.hidden = how !== "message" || !!r.at_message || r.state !== "active";
+        turn.hidden = !said; turn.textContent = begun ? "기억이 나온 메시지로 가기" : "처음부터 보기";
+        status.textContent = list.childNodes.length || next ? "" : STATES[r.state] || "보여 줄 대화가 없어요.";
+      } catch (e) {
+        if (!root.isConnected) return;
+        failed = how; status.textContent = `대화를 불러오지 못했어요 (${globalThis.ArkismFailure.words(e)}).`;
+      } finally {
+        busy = false; turn.disabled = more.disabled = false;
+        more.hidden = !failed && !next; more.textContent = failed ? "다시 불러오기" : "메시지 더 보기";
+      }
+    }
+    function draw(r) {
+      for (const m of r.items) {
+        const [node] = SL().message(el, m, { agent: who(c), prev: last, locale: locale() });
+        if (said && m.role === said.role && m.at === said.at && m.text === said.text) { node.classList.add("cv-said"); node.prepend(el("small", "cv-tag", "기억이 나온 메시지")); }
+        list.append(node); last = m;
+      }
+      next = r.next_cursor || ""; hidden += r.hidden?.secret_records || 0;
+      secret.hidden = !hidden; secret.textContent = `비밀값이 들어 있어 숨긴 메시지 ${hidden}개`;
+      kept.textContent = SL().kept(r, locale());
+    }
+    void load(c.message ? "message" : "start");
+  }
+
+  return { read, lines };
+}

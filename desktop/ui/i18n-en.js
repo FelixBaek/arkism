@@ -1701,7 +1701,6 @@ window.ArkismI18nEN = (window.ArkismI18nDicts ||= {}).en = {
   "활동": "Activity",
   "세션 ID": "Session ID",
   "이 서버는 아직 대화 보기를 지원하지 않아요.": "This server doesn't support viewing conversations yet.",
-  "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.": "No conversation was kept for this session. Transcripts are kept for only 7 days after capture.",
   "보관된 대화가 만료됐거나 지워졌어요.": "The archived conversation expired or was deleted.",
   "이 형식의 대화는 아직 볼 수 없어요.": "Conversations in this format can't be viewed yet.",
   "길어서 앞부분만 보여요.": "Too long; showing the beginning only.",
@@ -4890,7 +4889,6 @@ Object.assign(window.ArkismI18nEN.strings, {
 Object.assign(window.ArkismI18nEN.strings, {
   "대화에서 ·": "from a conversation ·", "AI 도움": "AI help",
   
-  "원문은 7일 동안 보관돼요": "Transcripts are kept for 7 days",
   
 });
 Object.assign(window.ArkismI18nEN.patterns, {
@@ -8183,3 +8181,19 @@ Object.assign(window.ArkismI18nEN.strings, {
   "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Too many requests you don't know? Refuse them all, then connect again.",
   "모두 거절하기": "Refuse all",
   "연결 요청을 모두 거절했어요.": "All connection requests refused." });
+Object.assign(window.ArkismI18nEN.strings, {
+  "Arkism 앱에서 직접 쓴 기억이에요.": "You wrote this memory in the Arkism app.",
+  "어디서 나눈 대화인지 몰라요.": "It isn't known which conversation this came from.",
+  "볼 수 있는 대화 원문이 없어요.": "There is no transcript to open.",
+  "사람이 지운 대화라 원문이 없어요": "The transcript is gone because someone deleted this conversation",
+  "대화 원문은 지워졌어요": "The transcript was deleted",
+  "기억이 나온 메시지를 찾지 못해 처음부터 보여요.": "The message this memory came from wasn't found, so the conversation starts at the beginning.",
+  "처음부터 보기": "Show from the beginning",
+  "기억이 나온 메시지로 가기": "Go to the message this memory came from",
+  "기억이 나온 메시지": "This memory came from here",
+  "저장할 때 남긴 말": "Words kept with the memory",
+  "원문은 정해 둔 기간 동안 보관돼요": "Transcripts are kept for the period you set",
+  "이 세션은 보관된 대화가 없어요.": "This session has no stored conversation.",
+  "기억이 있는 동안 보관해요": "Kept as long as the memory exists" });
+Object.assign(window.ArkismI18nEN.patterns, {
+  "적어도 {0}까지 보관해요": "Kept at least until {0}" });

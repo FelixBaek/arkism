@@ -52,3 +52,13 @@ test("a message shows its own time, the day only when it changes, nothing when u
   assert.equal(S.msgTime(undefined, a), "");
   assert.equal(S.msgTime("nope", a), "");
 });
+
+test("a day names its year only when it is another one, and how long a text stays is never promised too short", () => {
+  const year = new Date().getFullYear(), at = new Date(year, 5, 1, 12).toISOString();
+  assert.equal(S.day(at), "6월 1일");
+  assert.equal(S.day(new Date(year - 1, 5, 1, 12).toISOString()), `${year - 1}년 6월 1일`);
+  assert.equal(S.day(undefined), ""); assert.equal(S.day("nope"), "");
+  assert.equal(S.kept({ archive_id: "a", archives: [{ id: "a", expires_at: at, kept: true }] }), "기억이 있는 동안 보관해요");
+  assert.equal(S.kept({ archive_id: "a", archives: [{ id: "b", kept: true }, { id: "a", expires_at: at }] }), "적어도 6월 1일까지 보관해요");
+  assert.equal(S.kept({ archive_id: "a" }), ""); assert.equal(S.kept(null), "");
+});

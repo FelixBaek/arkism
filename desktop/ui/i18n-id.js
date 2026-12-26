@@ -1701,7 +1701,6 @@
  "활동": "Aktivitas",
  "세션 ID": "ID sesi",
  "이 서버는 아직 대화 보기를 지원하지 않아요.": "Server ini belum mendukung tampilan percakapan.",
- "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.": "Sesi ini tidak punya percakapan yang diarsipkan. Teks asli percakapan hanya disimpan selama 7 hari setelah dikumpulkan.",
  "보관된 대화가 만료됐거나 지워졌어요.": "Percakapan yang diarsipkan sudah kedaluwarsa atau dihapus.",
  "이 형식의 대화는 아직 볼 수 없어요.": "Percakapan dengan format ini belum bisa dilihat.",
  "길어서 앞부분만 보여요.": "Terlalu panjang, hanya bagian awal yang ditampilkan.",
@@ -3976,7 +3975,6 @@
  "복구 요청 결과를 확인하지 못했어요. 새로고침해 현재 상태와 권한을 확인해 주세요.": "Hasil permintaan pemulihan tidak bisa dipastikan. Muat ulang untuk memeriksa status dan izin saat ini.",
  "대화에서 ·": "Dari percakapan ·",
  "AI 도움": "Bantuan AI",
- "원문은 7일 동안 보관돼요": "Teks asli disimpan selama 7 hari",
  "zip으로 내보내기": "Ekspor sebagai zip",
  "zip을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Tidak bisa membuat zip. Coba lagi sebentar lagi.",
  "zip 파일": "File zip",
@@ -6498,7 +6496,20 @@
  "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Permintaan koneksi yang menunggu sudah berakhir. Jika aplikasinya belum terhubung, mulai lagi dari aplikasi itu.",
  "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Banyak permintaan yang tidak Anda kenal? Tolak semuanya, lalu hubungkan lagi.",
  "모두 거절하기": "Tolak semua",
- "연결 요청을 모두 거절했어요.": "Semua permintaan koneksi ditolak."
+ "연결 요청을 모두 거절했어요.": "Semua permintaan koneksi ditolak.",
+ "Arkism 앱에서 직접 쓴 기억이에요.": "Kamu menulis memori ini di aplikasi Arkism.",
+ "어디서 나눈 대화인지 몰라요.": "Tidak diketahui ini berasal dari percakapan mana.",
+ "볼 수 있는 대화 원문이 없어요.": "Tidak ada transkrip yang bisa dibuka.",
+ "사람이 지운 대화라 원문이 없어요": "Transkripnya tidak ada karena percakapan ini dihapus seseorang",
+ "대화 원문은 지워졌어요": "Transkrip percakapan sudah dihapus",
+ "기억이 나온 메시지를 찾지 못해 처음부터 보여요.": "Pesan asal memori ini tidak ditemukan, jadi percakapan ditampilkan dari awal.",
+ "처음부터 보기": "Lihat dari awal",
+ "기억이 나온 메시지로 가기": "Ke pesan asal memori ini",
+ "기억이 나온 메시지": "Memori ini berasal dari sini",
+ "저장할 때 남긴 말": "Kata-kata yang disimpan bersama memori",
+ "원문은 정해 둔 기간 동안 보관돼요": "Transkrip disimpan selama jangka waktu yang ditentukan",
+ "이 세션은 보관된 대화가 없어요.": "Sesi ini tidak punya percakapan tersimpan.",
+ "기억이 있는 동안 보관해요": "Disimpan selama memorinya masih ada"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} skill dibandingkan · Menampilkan hingga 20 pasangan",
@@ -7798,7 +7809,8 @@
  "통계를 불러오지 못했어요 ({0}).": "Tidak dapat memuat statistik ({0}).",
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Pengeditan, penghapusan, pemulihan, dan persetujuan skill dihitung sejak {0}.",
  "연결 요청 {0}개": "Permintaan koneksi: {0}",
- "답을 보내지 못했어요 ({0}).": "Tidak dapat mengirim jawaban ({0})."
+ "답을 보내지 못했어요 ({0}).": "Tidak dapat mengirim jawaban ({0}).",
+ "적어도 {0}까지 보관해요": "Disimpan setidaknya sampai {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

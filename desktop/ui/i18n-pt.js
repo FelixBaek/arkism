@@ -1701,7 +1701,6 @@
  "활동": "Atividade",
  "세션 ID": "ID da sessão",
  "이 서버는 아직 대화 보기를 지원하지 않아요.": "Este servidor ainda não oferece suporte à visualização de conversas.",
- "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.": "Esta sessão não tem conversa arquivada. O texto original da conversa fica guardado por apenas 7 dias após ser coletado.",
  "보관된 대화가 만료됐거나 지워졌어요.": "A conversa arquivada expirou ou foi apagada.",
  "이 형식의 대화는 아직 볼 수 없어요.": "Ainda não é possível ver conversas neste formato.",
  "길어서 앞부분만 보여요.": "É muito longa, então só o início é mostrado.",
@@ -3976,7 +3975,6 @@
  "복구 요청 결과를 확인하지 못했어요. 새로고침해 현재 상태와 권한을 확인해 주세요.": "Não foi possível confirmar o resultado do pedido de recuperação. Atualize a página e confira o estado atual e as permissões.",
  "대화에서 ·": "De uma conversa ·",
  "AI 도움": "Ajuda da IA",
- "원문은 7일 동안 보관돼요": "O texto original é guardado por 7 dias",
  "zip으로 내보내기": "Exportar como zip",
  "zip을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Não foi possível criar o zip. Tente de novo daqui a pouco.",
  "zip 파일": "Arquivo zip",
@@ -6498,7 +6496,20 @@
  "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "O pedido de conexão que esperava terminou. Se o aplicativo ainda não estiver conectado, comece de novo por ele.",
  "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Há muitos pedidos que você não conhece? Recuse todos e conecte de novo.",
  "모두 거절하기": "Recusar todos",
- "연결 요청을 모두 거절했어요.": "Todos os pedidos de conexão foram recusados."
+ "연결 요청을 모두 거절했어요.": "Todos os pedidos de conexão foram recusados.",
+ "Arkism 앱에서 직접 쓴 기억이에요.": "Você escreveu esta memória no app Arkism.",
+ "어디서 나눈 대화인지 몰라요.": "Não se sabe de qual conversa isto veio.",
+ "볼 수 있는 대화 원문이 없어요.": "Não há transcrição para abrir.",
+ "사람이 지운 대화라 원문이 없어요": "A transcrição não existe mais porque alguém excluiu esta conversa",
+ "대화 원문은 지워졌어요": "A transcrição foi excluída",
+ "기억이 나온 메시지를 찾지 못해 처음부터 보여요.": "A mensagem de onde veio a memória não foi encontrada, então a conversa começa do início.",
+ "처음부터 보기": "Ver do início",
+ "기억이 나온 메시지로 가기": "Ir para a mensagem de onde veio a memória",
+ "기억이 나온 메시지": "A memória veio daqui",
+ "저장할 때 남긴 말": "Palavras guardadas com a memória",
+ "원문은 정해 둔 기간 동안 보관돼요": "As transcrições ficam guardadas pelo período definido",
+ "이 세션은 보관된 대화가 없어요.": "Esta sessão não tem conversa guardada.",
+ "기억이 있는 동안 보관해요": "Fica guardada enquanto a memória existir"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "{0} habilidades comparadas · Até 20 pares exibidos",
@@ -7798,7 +7809,8 @@
  "통계를 불러오지 못했어요 ({0}).": "Não foi possível carregar as estatísticas ({0}).",
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Edições, remoções, restaurações e aprovações de skills são contadas desde {0}.",
  "연결 요청 {0}개": "Pedidos de conexão: {0}",
- "답을 보내지 못했어요 ({0}).": "Não foi possível enviar a resposta ({0})."
+ "답을 보내지 못했어요 ({0}).": "Não foi possível enviar a resposta ({0}).",
+ "적어도 {0}까지 보관해요": "Fica guardada pelo menos até {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

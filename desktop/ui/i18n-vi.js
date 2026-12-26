@@ -1701,7 +1701,6 @@
  "활동": "Hoạt động",
  "세션 ID": "ID phiên",
  "이 서버는 아직 대화 보기를 지원하지 않아요.": "Máy chủ này chưa hỗ trợ xem hội thoại.",
- "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.": "Phiên này không có hội thoại được lưu trữ. Nội dung gốc chỉ được giữ 7 ngày sau khi thu thập.",
  "보관된 대화가 만료됐거나 지워졌어요.": "Hội thoại đã lưu trữ đã hết hạn hoặc bị xóa.",
  "이 형식의 대화는 아직 볼 수 없어요.": "Hiện chưa xem được hội thoại ở định dạng này.",
  "길어서 앞부분만 보여요.": "Nội dung quá dài nên chỉ hiện phần đầu.",
@@ -3976,7 +3975,6 @@
  "복구 요청 결과를 확인하지 못했어요. 새로고침해 현재 상태와 권한을 확인해 주세요.": "Chưa xác nhận được kết quả yêu cầu khôi phục. Hãy làm mới để kiểm tra trạng thái và quyền hiện tại nhé.",
  "대화에서 ·": "Từ cuộc trò chuyện ·",
  "AI 도움": "AI hỗ trợ",
- "원문은 7일 동안 보관돼요": "Nội dung gốc được lưu trong 7 ngày",
  "zip으로 내보내기": "Xuất ra zip",
  "zip을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Không tạo được tệp zip. Hãy thử lại sau ít phút nhé.",
  "zip 파일": "Tệp zip",
@@ -6498,7 +6496,20 @@
  "기다리던 연결 요청이 끝났어요. 아직 연결하지 못했다면 연결하려던 앱에서 다시 시작해 주세요.": "Yêu cầu kết nối đang chờ đã kết thúc. Nếu ứng dụng vẫn chưa kết nối, hãy bắt đầu lại từ ứng dụng đó.",
  "모르는 요청이 많으면 모두 거절하고 다시 연결하세요.": "Có nhiều yêu cầu bạn không biết? Hãy từ chối tất cả rồi kết nối lại.",
  "모두 거절하기": "Từ chối tất cả",
- "연결 요청을 모두 거절했어요.": "Đã từ chối tất cả yêu cầu kết nối."
+ "연결 요청을 모두 거절했어요.": "Đã từ chối tất cả yêu cầu kết nối.",
+ "Arkism 앱에서 직접 쓴 기억이에요.": "Bạn đã tự viết ký ức này trong ứng dụng Arkism.",
+ "어디서 나눈 대화인지 몰라요.": "Không rõ điều này đến từ cuộc trò chuyện nào.",
+ "볼 수 있는 대화 원문이 없어요.": "Không có bản ghi trò chuyện nào để mở.",
+ "사람이 지운 대화라 원문이 없어요": "Không còn bản ghi vì có người đã xóa cuộc trò chuyện này",
+ "대화 원문은 지워졌어요": "Bản ghi cuộc trò chuyện đã bị xóa",
+ "기억이 나온 메시지를 찾지 못해 처음부터 보여요.": "Không tìm thấy tin nhắn tạo ra ký ức này nên cuộc trò chuyện hiển thị từ đầu.",
+ "처음부터 보기": "Xem từ đầu",
+ "기억이 나온 메시지로 가기": "Đến tin nhắn tạo ra ký ức này",
+ "기억이 나온 메시지": "Ký ức này đến từ đây",
+ "저장할 때 남긴 말": "Lời được giữ lại khi lưu",
+ "원문은 정해 둔 기간 동안 보관돼요": "Bản ghi được giữ trong khoảng thời gian đã đặt",
+ "이 세션은 보관된 대화가 없어요.": "Phiên này không có cuộc trò chuyện nào được lưu.",
+ "기억이 있는 동안 보관해요": "Được giữ chừng nào ký ức còn tồn tại"
  },
  "patterns": {
  "스킬 {0}개 비교 · 최대 20쌍 표시": "Đã so sánh {0} kỹ năng · Hiển thị tối đa 20 cặp",
@@ -7798,7 +7809,8 @@
  "통계를 불러오지 못했어요 ({0}).": "Không tải được thống kê ({0}).",
  "수정, 지움, 되돌림, 스킬 승인은 {0}부터 셌어요.": "Việc sửa, xóa, khôi phục và duyệt kỹ năng được đếm từ {0}.",
  "연결 요청 {0}개": "Yêu cầu kết nối: {0}",
- "답을 보내지 못했어요 ({0}).": "Không gửi được câu trả lời ({0})."
+ "답을 보내지 못했어요 ({0}).": "Không gửi được câu trả lời ({0}).",
+ "적어도 {0}까지 보관해요": "Được giữ ít nhất đến {0}"
  },
  "fallback": [
  "현재 순위 기준 보기",

@@ -79,18 +79,6 @@ window.ArkismOverviewWindows = (ctx, env) => {
     return { snapshot, footer };
   }
 
-  // one message of an archived dialogue; mark: words to underline (returns the line and the underline, if any): the person on the right, the agent (by its name when known) on the left, anything else muted; its own time when recorded
-  function msgLine(m, mark, agent = "", prev = null) {
-    const kind = m.role === "user" ? "user" : m.role === "assistant" ? "assistant" : "sys";
-    const b = el("div", `ss-msg ${kind}`), p = el("p", "", m.text); p.dataset.noI18n = "";
-    const at = mark ? m.text.indexOf(mark) : -1; let hit = null;
-    if (at >= 0) { hit = el("mark", "ss-hit", mark); hit.dataset.noI18n = ""; p.replaceChildren(m.text.slice(0, at), hit, m.text.slice(at + mark.length)); }
-    const who = el("b", "", kind === "user" ? "사용자" : kind === "sys" ? m.role || "기타" : agent ? SL.label(agent) : "에이전트"), stamp = SL.msgTime(m.at, prev?.at, loc());
-    if (stamp) { const tm = el("time", "", stamp); tm.dateTime = m.at; tm.dataset.noI18n = ""; who.append(tm); }
-    b.append(who, p); if (m.truncated) b.append(el("small", "ss-note", "길어서 앞부분만 보여요."));
-    return [b, hit];
-  }
-
   const waiting = () => [...D().candidates, ...(D().conflicted || [])].sort((a, b) => time(a.created_at) - time(b.created_at));
 
   // ------------------------------------------------------------ 대화 저장 · 분석 summaries (read-only; each read once per connection)
@@ -257,7 +245,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
   const copyText = async (text, from, done) => { let ok = true; try { await from.ownerDocument.defaultView.navigator.clipboard.writeText(text); } catch (_) { ok = false; } done(ok); }; // a popout copies in its own window
   function wideSessions(focus = "", quote = "") {
     const cached = env.sessions(); // the overview's last 7 days: shown at once while the window's own page loads
-    const d = shell("세션 기록", "", "원문은 7일 동안 보관돼요"), badge = d.querySelector(".ov-win-badge");
+    const d = shell("세션 기록", "", "원문은 정해 둔 기간 동안 보관돼요"), badge = d.querySelector(".ov-win-badge");
     recipe(d, { wide: "sessions", args: [focus, quote] });
     let q = focus, agent = "all", project = "", range = focus ? "all" : "7d", opened = "", menuFor = "", pending = focus, talk = null, find = null, facets = {};
     const xp = { busy: false, id: "", note: "" }, notes = new Map(), handoffs = new Map();
@@ -278,7 +266,7 @@ window.ArkismOverviewWindows = (ctx, env) => {
         const r = await request("/v1/usage/sessions/transcript", { method: "POST", body: JSON.stringify({ scope: state.scope, id, limit: 30, ...(t.next ? { archive_id: t.archive, after: t.next } : {}) }) });
         if (talk !== t) return;
         if (r?.authority !== "data_only_untrusted" || !Array.isArray(r.items)) throw new Error("invalid_response");
-        Object.assign(t, { state: r.state, archive: r.archive_id || "", next: r.next_cursor || "", items: [...t.items, ...r.items], hidden: t.hidden + (r.hidden?.secret_records || 0), pages: t.pages + 1, loading: false });
+        Object.assign(t, { state: r.state, archive: r.archive_id || "", kept: SL.kept(r, loc()), next: r.next_cursor || "", items: [...t.items, ...r.items], hidden: t.hidden + (r.hidden?.secret_records || 0), pages: t.pages + 1, loading: false });
         // shortcut: looks at most 10 pages (300 messages) for the quoted words; ask the transcript for a position if sessions get longer
         if (t.mark && t.next && t.pages < 10 && !t.items.some((m) => m.text.includes(t.mark))) { void readTalk(x, t.mark, true); return; }
       } catch (e) {
@@ -292,13 +280,14 @@ window.ArkismOverviewWindows = (ctx, env) => {
       const head = el("div", "ov-detail-head"), x = talk.session; head.append(button("‹ 세션 정보", "ghost small", null, closeTalk), el("span", "ov-win-tag", SL.label(x.agent)), el("small", "", when(x.started_at)));
       const h = el("h3", "", x.title || "제목 없음"); h.dataset.noI18n = ""; box.append(head, h);
       for (const [i, m] of talk.items.entries()) {
-        const [b, hit] = msgLine(m, talk.mark, x.agent, talk.items[i - 1]);
+        const [b, hit] = SL.message(el, m, { mark: talk.mark, agent: x.agent, prev: talk.items[i - 1], locale: loc() });
         if (hit && !talk.scrolled) { talk.scrolled = true; requestAnimationFrame(() => hit.scrollIntoView({ block: "center" })); } // from a memory or a search hit: bring the words into view once
         msgs.append(b);
       }
+      if (talk.kept) box.append(el("p", "ss-note", talk.kept));
       if (talk.items.length) box.append(msgs);
       if (talk.error) empty(talk.error);
-      else if (!talk.loading && !talk.items.length) empty({ none: "이 세션은 보관된 대화가 없어요. 대화 원문은 수집된 뒤 7일 동안만 보관돼요.", expired: "보관된 대화가 만료됐거나 지워졌어요.", unsupported: "이 형식의 대화는 아직 볼 수 없어요." }[talk.state] || "보여 줄 대화가 없어요.");
+      else if (!talk.loading && !talk.items.length) empty({ none: "이 세션은 보관된 대화가 없어요.", expired: "보관된 대화가 만료됐거나 지워졌어요.", unsupported: "이 형식의 대화는 아직 볼 수 없어요." }[talk.state] || "보여 줄 대화가 없어요.");
       if (talk.hidden) box.append(el("p", "ss-note", `비밀값이 들어 있어 숨긴 메시지 ${talk.hidden}개`));
       if (talk.loading) empty("불러오는 중…"); else if (talk.next) box.append(button("메시지 더 보기", "small", null, () => readTalk(x, talk.mark, true)));
       return box;
