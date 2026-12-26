@@ -5,10 +5,10 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE_PATH || path.resolve(__di
   const browser = await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   try {
     const page = await browser.newPage();
-    const modules = new Set(["testdata/skill-history-fixture.mjs","modules/skillFileHistory.mjs","modules/skillSelectionView.mjs","modules/skillReferenceContext.mjs","modules/skillReferencePaths.mjs"]);
+    const isModule = (name) => name === "testdata/skill-history-fixture.mjs" || /^modules\/\w+\.mjs$/.test(name);
     await page.route("http://127.0.0.1/**", route=>{
       const name = new URL(route.request().url()).pathname.slice(1);
-      if (modules.has(name)) return route.fulfill({contentType:"text/javascript",body:fs.readFileSync(path.resolve(__dirname,"../ui",name),"utf8")});
+      if (isModule(name)) return route.fulfill({contentType:"text/javascript",body:fs.readFileSync(path.resolve(__dirname,"../ui",name),"utf8")});
       return name ? route.abort() : route.fulfill({contentType:"text/html; charset=utf-8",body:"<!DOCTYPE html><html lang=ko><title>Skill file history</title><body></body></html>"});
     });
     await page.goto("http://127.0.0.1/");
